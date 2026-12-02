@@ -1,0 +1,60 @@
+# Gradle
+.gradle/
+build/
+out/
+classes/
+!gradle/wrapper/gradle-wrapper.jar
+
+# Development run directories (isolated client/server/gametest instances)
+run/
+runs/
+
+# Extracted Minecraft / dependency sources for terminal-side searching
+.dev-sources/
+
+# IDE local configuration
+.idea/
+*.iml
+*.ipr
+*.iws
+*.launch
+.settings/
+.vscode/
+bin/
+.classpath
+.project
+.factorypath
+.apt_generated/
+
+# Logs & crash reports
+*.log
+logs/
+hs_err_*.log
+replay_*.log
+*.hprof
+*.jfr
+
+# Minecraft game data that must never be committed
+*.jar
+!gradle/wrapper/gradle-wrapper.jar
+!libs/*.jar
+minecraft/
+assets/
+versions/
+saves/
+screenshots/
+resourcepacks/
+shaderpacks/
+crash-reports/
+usercache.json
+launcher_accounts.json
+launcher_profiles.json
+
+# OS / editor noise
+.DS_Store
+Thumbs.db
+*.swp
+*~
+
+# Agent workspace metadata (memory, local state)
+.workbuddy/

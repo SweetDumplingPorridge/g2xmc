@@ -1,0 +1,109 @@
+plugins {
+	id 'net.fabricmc.fabric-loom' version "${loom_version}"
+}
+
+// Minecraft 26.x is shipped unobfuscated, so Loom resolves the game directly:
+// no Yarn/intermediary mappings, no `modImplementation`, no `remapJar`.
+// Reference: https://fabricmc.net/2026/06/15/262.html
+
+base {
+	archivesName = project.archives_base_name
+}
+
+repositories {
+	// Mirrors are listed first on purpose: Gradle walks repositories in order and
+	// aborts the whole resolution on a connection error, so a reachable mirror must
+	// be tried before any host that may be blocked on this network.
+	maven {
+		name = "Aliyun Central Mirror"
+		url = "https://maven.aliyun.com/repository/public"
+	}
+	mavenCentral()
+}
+
+loom {
+	splitEnvironmentSourceSets()
+
+	mods {
+		"placeholder_mod" {
+			sourceSet sourceSets.main
+			sourceSet sourceSets.client
+		}
+	}
+
+	runs {
+		// Every run uses its own isolated run directory so that development
+		// instances can never touch the user's real .minecraft installation.
+		client {
+			client()
+			name = "Minecraft Client"
+			runDir "run/client"
+			vmArg "-Dfabric.log.level=info"
+		}
+
+		server {
+			server()
+			name = "Minecraft Server"
+			runDir "run/server"
+			programArg "--nogui"
+		}
+
+		// Headless GameTest run. `-Dfabric-api.gametest` swaps the dedicated
+		// server main for Fabric's GameTestServer, which exits on its own.
+		gameTest {
+			server()
+			name = "Game Test"
+			runDir "run/gametest"
+			vmArg "-Dfabric-api.gametest"
+			vmArg "-Dfabric-api.gametest.report-file=${project.layout.buildDirectory.get().asFile.absolutePath}/gametest/TEST-gametest.xml"
+		}
+	}
+}
+
+dependencies {
+	minecraft "com.mojang:minecraft:${project.minecraft_version}"
+	implementation "net.fabricmc:fabric-loader:${project.loader_version}"
+	implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
+
+	testImplementation platform("org.junit:junit-bom:${project.junit_version}")
+	testImplementation "org.junit.jupiter:junit-jupiter"
+	testRuntimeOnly "org.junit.platform:junit-platform-launcher"
+}
+
+processResources {
+	def version = project.version
+	inputs.property "version", version
+
+	filesMatching("fabric.mod.json") {
+		expand "version": version
+	}
+}
+
+tasks.withType(JavaCompile).configureEach {
+	it.options.release = 25
+	it.options.encoding = "UTF-8"
+}
+
+java {
+	toolchain {
+		languageVersion = JavaLanguageVersion.of(25)
+	}
+	withSourcesJar()
+}
+
+tasks.named("test") {
+	useJUnitPlatform()
+	testLogging {
+		events "passed", "skipped", "failed"
+		exceptionFormat = "full"
+	}
+}
+
+jar {
+	def projectName = project.name
+	inputs.property "projectName", projectName
+
+	from("LICENSE") {
+		rename { "${it}_$projectName" }
+	}
+}

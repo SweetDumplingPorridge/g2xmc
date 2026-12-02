@@ -1,0 +1,27 @@
+{
+	"schemaVersion": 1,
+	"id": "placeholder_mod",
+	"version": "${version}",
+	"name": "Fabric Mod Workspace",
+	"description": "Placeholder Fabric mod workspace for Minecraft 26.2. Contains no gameplay features; the real mod design plan has not been provided yet.",
+	"authors": [],
+	"license": "All-Rights-Reserved",
+	"environment": "*",
+	"entrypoints": {
+		"main": [
+			"dev.placeholder.mod.PlaceholderMod"
+		],
+		"client": [
+			"dev.placeholder.mod.client.PlaceholderModClient"
+		],
+		"fabric-gametest": [
+			"dev.placeholder.mod.gametest.WorkspaceGameTest"
+		]
+	},
+	"depends": {
+		"fabricloader": ">=0.20.1",
+		"minecraft": "~26.2",
+		"java": ">=25",
+		"fabric-api": "*"
+	}
+}
