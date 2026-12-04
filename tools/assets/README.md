@@ -11,3 +11,6 @@
 
 用法：在仓库根目录执行 `python tools/assets/gen_items.py`。
 仅依赖标准库（zlib/struct），不需要 Pillow。
+
+> 26.2 起物品还需要 `assets/<ns>/items/<id>.json` 模型定义（指向 `models/item/<id>.json`），
+> 只写 `models/item` 会让物品在游戏里显示为紫黑方块。
