@@ -90,9 +90,14 @@
 | 为什么不用原版刷怪笼 | worldgen 阶段拿不到可配置的 `SpawnerBlockEntity`，会退化成刷猪 |
 | 测试 | 12/12 GameTest（新增「玩家在旁时刷怪笼确实产出」） |
 
+### 抽查工具（2026-12-05 03:03）
+
+- `/g2 locate`：按结构标签 `g2xmc:markers` 查找最近神印，输出坐标与距离（200 区块半径）
+- 数据：`data/g2xmc/tags/worldgen/structure/markers.json`
+
 ### 待办
 
-1. 真实世界中抽查生成间距与地形贴合（`/locate structure g2xmc:marker_overworld`）
+1. 真实世界中抽查生成间距与地形贴合（`/g2 locate`）
 2. 下界/末地神印的落点高度按维度区分
 2. 技能点消费
 3. Jigsaw 结构生成
