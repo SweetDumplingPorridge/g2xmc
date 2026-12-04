@@ -1,12 +1,10 @@
 # G2 Depart × Minecraft
 
-[![Build](https://github.com/OWNER/REPO/actions/workflows/build.yml/badge.svg)](../../actions/workflows/build.yml)
-[![GameTest](https://github.com/OWNER/REPO/actions/workflows/gametest.yml/badge.svg)](../../actions/workflows/gametest.yml)
+[![Build](https://github.com/SweetDumplingPorridge/g2xmc/actions/workflows/build.yml/badge.svg)](https://github.com/SweetDumplingPorridge/g2xmc/actions/workflows/build.yml)
+[![GameTest](https://github.com/SweetDumplingPorridge/g2xmc/actions/workflows/gametest.yml/badge.svg)](https://github.com/SweetDumplingPorridge/g2xmc/actions/workflows/gametest.yml)
 
 把《G2 Depart》的玩法搬进 Minecraft Java 版 26.2：角色与技能、hitscan 枪械、
 神印结构与尸变体转化。当前是**可玩的纵向切片**，不是完整移植。
-
-> 徽章里的 `OWNER/REPO` 需要替换成真实仓库地址；替换前徽章不会显示。
 
 ---
 
