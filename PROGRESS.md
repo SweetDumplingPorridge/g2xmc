@@ -1,5 +1,40 @@
 # PROGRESS
 
+## 2026-12-05 01:30 — 仓库规范化 + 收尾完善
+
+### 代码完善
+
+| 项 | 内容 |
+| --- | --- |
+| 弹药反馈 | 开枪/换弹走动作栏（`sendOverlayMessage`），不再只刷聊天栏 |
+| 神印计时规则抽纯函数 | `MarkerCooldowns.nextDelaySeconds`，脱离 BlockEntity 可单测 |
+| 单测 | 9 → **12 项**（新增 3 条计时规则：失败 60s、成功 1200–3600s、边界钳制） |
+| 版本一致性 | 修正 `fabric_api_version` 被误改为 0.155.2，恢复 `docs/ENVIRONMENT.md` 的 0.161.0 |
+| 资源脚本归档 | 贴图/图标生成脚本移入 `tools/assets/`，`.deps/` 整目录忽略 |
+
+### 仓库规范化
+
+| 项 | 内容 |
+| --- | --- |
+| 分支 | `master` → `main` |
+| CI | `.github/workflows/build.yml`（JDK 25 + build + jar artifact）、`gametest.yml`（无头 GameTest + 报告） |
+| 协作 | issue 表单（bug/feature）、PR 模板、`CONTRIBUTING.md` |
+| 元数据 | `LICENSE`（All Rights Reserved）、`CHANGELOG.md`、`.editorconfig`、mod 图标、`fabric.mod.json` 补 icon/suggests |
+| 文档 | 重写 `README.md`（功能/构建/命令/结构/路线图）、新增 `docs/README.md` 索引 |
+| 提交 | 2 个语义化提交，工作区干净 |
+
+### 验收
+
+- `./gradlew build` ✅
+- `./gradlew test` ✅ 12/12
+- `./gradlew runGameTest` ✅ 8/8
+
+### 待办
+
+1. 推送前需 `gh auth login`（本机 gh 未登录，未创建远程）。
+2. 继续 HUD、技能点消费、弹药铸造机。
+
+
 > 每完成一个阶段性任务就更新本文件。会话重启或上下文压缩后，先读本文件恢复状态。
 
 ## 2026-12-04 03:05 — 撤回程序化肢体 + 导出 Blender 资产
