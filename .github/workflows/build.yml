@@ -31,6 +31,17 @@ jobs:
       - name: Build and test
         run: ./gradlew build --stacktrace
 
+      - name: Verify resources are bundled
+        run: |
+          set -euo pipefail
+          JAR=$(ls build/libs/*.jar | grep -v sources | head -1)
+          echo "checking $JAR"
+          jar tf "$JAR" | grep -q "assets/g2xmc/icon.png"
+          jar tf "$JAR" | grep -q "assets/g2xmc/textures/item/light_pistol.png"
+          jar tf "$JAR" | grep -q "assets/g2xmc/models/item/light_pistol.json"
+          jar tf "$JAR" | grep -q "assets/g2xmc/lang/zh_cn.json"
+          echo "resources OK"
+
       - name: Upload mod jar
         uses: actions/upload-artifact@v4
         with:
