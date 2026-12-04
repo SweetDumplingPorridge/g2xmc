@@ -30,6 +30,10 @@ public final class GunItem extends Item {
 	private final int reloadTicks;
 	private final double noise;
 
+	public int magazine() {
+		return this.magazine;
+	}
+
 	public GunItem(Properties properties, float damage, double range, int magazine, int reloadTicks, double noise) {
 		super(properties);
 		this.damage = damage;

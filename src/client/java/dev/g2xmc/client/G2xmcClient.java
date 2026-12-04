@@ -8,6 +8,11 @@ import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
+import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
+import dev.g2xmc.client.hud.G2Hud;
+import dev.g2xmc.client.hud.SkillCooldownState;
+import dev.g2xmc.net.SkillCooldownPayload;
 import net.fabricmc.fabric.api.client.rendering.v1.EntityRendererRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.ModelLayerRegistry;
 import net.minecraft.client.KeyMapping;
@@ -34,6 +39,11 @@ public final class G2xmcClient implements ClientModInitializer {
 		skillTwo = KeyMappingHelper.registerKeyMapping(new KeyMapping(
 				"key.g2xmc.skill_two", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_V,
 				KeyMapping.Category.GAMEPLAY));
+
+		HudElementRegistry.attachElementAfter(VanillaHudElements.HOTBAR, G2xmc.id("skill_hud"), new G2Hud());
+
+		ClientPlayNetworking.registerGlobalReceiver(SkillCooldownPayload.TYPE, (payload, context) ->
+				context.client().execute(() -> SkillCooldownState.start(payload.skillId(), payload.ticks())));
 
 		EntityRendererRegistry.register(G2Entities.NECROMORPH, NecromorphRenderer::new);
 		EntityRendererRegistry.register(G2Entities.NECROMORPH_SKELETON, NecromorphSkeletonRenderer::new);

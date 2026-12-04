@@ -131,6 +131,11 @@ public final class G2Events {
 			cow.setCustomNameVisible(true);
 		}
 
+		net.minecraft.world.item.ItemStack pistol = new net.minecraft.world.item.ItemStack(dev.g2xmc.registry.G2Items.LIGHT_PISTOL);
+		pistol.set(dev.g2xmc.registry.G2Components.MAGAZINE, 12);
+		player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, pistol);
+		player.getInventory().add(new net.minecraft.world.item.ItemStack(dev.g2xmc.registry.G2Items.AMMO_LIGHT, 24));
+
 		player.sendSystemMessage(net.minecraft.network.chat.Component.literal("[demo] marker + necromorphs spawned"));
 	}
 }

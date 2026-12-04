@@ -38,14 +38,16 @@ replay_*.log
 *.jar
 !gradle/wrapper/gradle-wrapper.jar
 !libs/*.jar
-minecraft/
-assets/
-versions/
-saves/
-screenshots/
-resourcepacks/
-shaderpacks/
-crash-reports/
+# Anchored: only the game-data folders that sit at the repository root.
+# Mod resources live under src/main/resources/assets and must stay tracked.
+/minecraft/
+/assets/
+/versions/
+/saves/
+/screenshots/
+/resourcepacks/
+/shaderpacks/
+/crash-reports/
 usercache.json
 launcher_accounts.json
 launcher_profiles.json

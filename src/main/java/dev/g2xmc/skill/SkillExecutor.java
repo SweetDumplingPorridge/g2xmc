@@ -48,8 +48,8 @@ public final class SkillExecutor {
 		long now = player.level().getGameTime();
 		long readyAt = COOLDOWNS.getOrDefault(player.getUUID(), Map.of()).getOrDefault(skillId, 0L);
 		if (now < readyAt) {
-			player.sendSystemMessage(Component.literal(
-					"冷却中：" + ((readyAt - now) / 20) + "s"));
+			long seconds = Math.max(1, (readyAt - now + 19) / 20);
+			player.sendSystemMessage(Component.literal("冷却中：" + seconds + "s"));
 			return false;
 		}
 
@@ -64,6 +64,8 @@ public final class SkillExecutor {
 		if (ok) {
 			COOLDOWNS.computeIfAbsent(player.getUUID(), key -> new HashMap<>())
 					.put(skillId, now + def.cooldownTicks());
+			net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking.send(player,
+					new dev.g2xmc.net.SkillCooldownPayload(skillId, def.cooldownTicks()));
 		}
 		return ok;
 	}

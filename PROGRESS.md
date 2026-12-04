@@ -42,9 +42,18 @@
 | GameTest | 8 → **9 项**（新增铸造机产出链路） |
 | 反馈 | 开枪/换弹走动栏 |
 
+### HUD（2026-12-05 02:10）
+
+| 项 | 内容 |
+| --- | --- |
+| 弹药 | 手持枪械时右下角显示 `当前 / 弹匣`，空弹匣变红 |
+| 技能冷却 | 左下角显示 `R 技能名`，冷却中转为灰色并倒计时，服务端通过 `skill_cooldown` 包下发 |
+| 注册 | `HudElementRegistry.attachElementAfter(VanillaHudElements.HOTBAR, ...)`（Fabric HUD API，非 Mixin） |
+| 实机验证 | 截图确认技能行显示与倒计时；弹药行需手持枪械才出现 |
+
 ### 待办
 
-1. HUD：弹药 + 技能冷却
+1. 技能点消费
 2. 技能点消费
 3. Jigsaw 结构生成
 
