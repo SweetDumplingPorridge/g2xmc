@@ -68,9 +68,22 @@
 | 初始点 | 新角色 2 点，刚好解锁两个技能 |
 | 测试 | 10 项 GameTest（新增「解锁扣点、重复解锁不扣」） |
 
+### 神印结构 worldgen 化（2026-12-05 02:42）
+
+| 项 | 内容 |
+| --- | --- |
+| 结构类型 | `g2xmc:marker`（`StructureType` + `StructurePieceType` 注册） |
+| 结构 JSON | `marker_overworld` / `marker_nether` / `marker_end`，各自 biome tag 与 step |
+| 结构集 | `random_spread`，间距 40/48/56，分离 12/16/20 |
+| 片段 | 代码生成平台 7×7 + 神印柱 + 战利品箱（不依赖 NBT 模板） |
+| 旧方案 | 区块加载放置已删除，`MarkerStructures.build()` 仅保留给 `/g2 marker` 和演示 |
+| 验证 | 服务器启动无解析错误；11/11 GameTest（新增结构注册检查） |
+| 未验证 | **实际地形中的生成位置**（GameTest 用超平坦，需进真实世界抽查） |
+
 ### 待办
 
-1. Jigsaw 神印结构
+1. 自然神印补刷怪笼与守卫（worldgen 期间不能生成实体，需要改用结构后处理/首次加载触发）
+2. 真实世界中抽查生成间距与地形贴合
 2. 技能点消费
 3. Jigsaw 结构生成
 

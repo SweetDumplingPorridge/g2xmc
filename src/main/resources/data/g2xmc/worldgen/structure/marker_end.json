@@ -1,0 +1,7 @@
+{
+  "type": "g2xmc:marker",
+  "biomes": "#minecraft:is_end",
+  "step": "surface_structures",
+  "terrain_adaptation": "beard_thin",
+  "spawn_overrides": {}
+}

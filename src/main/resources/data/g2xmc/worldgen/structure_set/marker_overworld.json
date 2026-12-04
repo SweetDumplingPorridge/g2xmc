@@ -1,0 +1,14 @@
+{
+  "structures": [
+    {
+      "structure": "g2xmc:marker_overworld",
+      "weight": 1
+    }
+  ],
+  "placement": {
+    "type": "minecraft:random_spread",
+    "spacing": 40,
+    "separation": 12,
+    "salt": 147852369
+  }
+}

@@ -29,6 +29,8 @@
 - 开枪/换弹的动作栏反馈
 - HUD：右下角弹药计数、左下角技能冷却倒计时（服务端下发冷却包）
 - 技能点消费：技能默认锁定，`/g2 skill unlock <id>` 花 1 点解锁，新角色初始 2 点
+- 神印改为真正的 worldgen structure（自定义 `StructureType` + 程序化片段），
+  三个维度各自的结构与 structure_set，取代区块加载放置
 - 修复：26.2 物品模型定义 `assets/g2xmc/items/*.json` 缺失导致所有物品显示紫黑方块
 
 ### Known issues

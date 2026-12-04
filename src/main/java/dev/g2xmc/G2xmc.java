@@ -8,7 +8,6 @@ import dev.g2xmc.entity.G2Entities;
 import dev.g2xmc.registry.G2Blocks;
 import dev.g2xmc.registry.G2Components;
 import dev.g2xmc.registry.G2Items;
-import dev.g2xmc.world.MarkerStructures;
 import dev.g2xmc.world.PatrolSpawner;
 import dev.g2xmc.skill.SkillExecutor;
 import net.fabricmc.api.ModInitializer;
@@ -39,7 +38,7 @@ public final class G2xmc implements ModInitializer {
 		G2Items.init();
 		G2Blocks.init();
 		G2Entities.init();
-		MarkerStructures.init();
+		dev.g2xmc.world.structure.G2Structures.init();
 		Profiles.init();
 		G2Events.init();
 		G2Commands.init();

@@ -3,11 +3,6 @@ package dev.g2xmc.world;
 import dev.g2xmc.entity.G2Entities;
 import dev.g2xmc.entity.Variant;
 import dev.g2xmc.registry.G2Blocks;
-import java.util.Queue;
-import java.util.concurrent.ConcurrentLinkedQueue;
-
-import net.fabricmc.fabric.api.event.lifecycle.v1.ServerChunkEvents;
-import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.minecraft.core.BlockPos;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.Container;
@@ -22,67 +17,11 @@ import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.server.level.ServerLevel;
 
 /**
- * Places marker structures deterministically on chunk load.
- *
- * <p>Event-driven placement avoids worldgen JSON/NBT templates in the slice and
- * works in all three dimensions; a data-driven jigsaw structure can replace this
- * later without touching the marker block itself.
+ * Builds a marker site directly in the world. Used by {@code /g2 marker} and the
+ * dev demo; natural generation now goes through {@link dev.g2xmc.world.structure.MarkerStructure}.
  */
 public final class MarkerStructures {
-	private static final int RARITY = 128;
-	private static final int MAX_PENDING = 64;
-
-	/** Guards against setBlockAndUpdate loading another chunk and re-entering. */
-	private static final ThreadLocal<Boolean> PLACING = ThreadLocal.withInitial(() -> false);
-	private static final Queue<Runnable> PENDING = new ConcurrentLinkedQueue<>();
-
 	private MarkerStructures() {
-	}
-
-	public static void init() {
-		ServerChunkEvents.CHUNK_LOAD.register((level, chunk, sync) -> {
-			if (PLACING.get() || PENDING.size() >= MAX_PENDING) {
-				return;
-			}
-			ChunkPos chunkPos = chunk.getPos();
-			long hash = mix(level.dimension().identifier().hashCode(),
-					chunkPos.getMinBlockX() >> 4, chunkPos.getMinBlockZ() >> 4);
-			if (Math.floorMod(hash, RARITY) != 0) {
-				return;
-			}
-			int x = chunkPos.getMinBlockX() + 8;
-			int z = chunkPos.getMinBlockZ() + 8;
-			PENDING.add(() -> placeDeferred(level, x, z));
-		});
-
-		// Placement runs on the server thread, one per tick: writing blocks can
-		// never recurse into chunk loading and never blocks world generation.
-		ServerTickEvents.END_SERVER_TICK.register(server -> {
-			Runnable task = PENDING.poll();
-			if (task != null) {
-				task.run();
-			}
-		});
-	}
-
-	private static void placeDeferred(ServerLevel level, int x, int z) {
-		if (PLACING.get()) {
-			return;
-		}
-		PLACING.set(true);
-		try {
-			int y = level.getHeight(Heightmap.Types.WORLD_SURFACE, x, z);
-			if (level.dimension() == Level.NETHER) {
-				y = Math.max(y, 34);
-			}
-			BlockPos center = new BlockPos(x, y, z);
-			if (level.getBlockState(center).is(G2Blocks.MARKER)) {
-				return;
-			}
-			build(level, center, level.getRandom());
-		} finally {
-			PLACING.set(false);
-		}
 	}
 
 	/** Builds the marker platform, spawners, guards and a supply chest. */

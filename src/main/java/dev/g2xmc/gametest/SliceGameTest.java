@@ -133,6 +133,24 @@ public final class SliceGameTest {
 	}
 
 	@GameTest(maxTicks = 40)
+	public void markerStructuresAreRegisteredForAllDimensions(GameTestHelper helper) {
+		var structures = helper.getLevel().getServer().registryAccess()
+				.lookupOrThrow(net.minecraft.core.registries.Registries.STRUCTURE);
+		for (String id : new String[] { "marker_overworld", "marker_nether", "marker_end" }) {
+			var key = net.minecraft.resources.ResourceKey.create(
+					net.minecraft.core.registries.Registries.STRUCTURE, G2xmc.id(id));
+			if (structures.get(key).isEmpty()) {
+				throw new AssertionError("structure not loaded: " + id);
+			}
+		}
+		if (net.minecraft.core.registries.BuiltInRegistries.STRUCTURE_TYPE
+				.getKey(dev.g2xmc.world.structure.G2Structures.MARKER) == null) {
+			throw new AssertionError("marker structure type not registered");
+		}
+		helper.succeed();
+	}
+
+	@GameTest(maxTicks = 40)
 	public void skeletonInheritsRangedVariant(GameTestHelper helper) {
 		if (NecromorphVariants.of(EntityTypes.SKELETON).variant() != Variant.RANGED) {
 			throw new AssertionError("skeleton should convert to a ranged necromorph");
