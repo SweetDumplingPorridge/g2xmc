@@ -184,6 +184,23 @@ public final class G2Commands {
 							ctx.getSource().sendSuccess(() -> Component.literal("已测试转化"), false);
 							return 1;
 						}))
+						.then(Commands.literal("locate").executes(ctx -> {
+							ServerPlayer player = ctx.getSource().getPlayerOrException();
+							ServerLevel level = (ServerLevel) player.level();
+							BlockPos origin = player.blockPosition();
+							var tag = net.minecraft.tags.TagKey.create(
+									net.minecraft.core.registries.Registries.STRUCTURE, dev.g2xmc.G2xmc.id("markers"));
+							BlockPos found = level.findNearestMapStructure(tag, origin, 200, false);
+							if (found == null) {
+								ctx.getSource().sendFailure(Component.literal("附近 200 区块内没有神印结构"));
+								return 0;
+							}
+							int distance = (int) Math.sqrt(found.distSqr(origin));
+							ctx.getSource().sendSuccess(() -> Component.literal(
+									"最近神印：" + found.getX() + " " + found.getY() + " " + found.getZ()
+											+ "（距离 " + distance + " 格）"), false);
+							return 1;
+						}))
 						.then(Commands.literal("noise").executes(ctx -> {
 							ctx.getSource().sendSuccess(() -> Component.literal(
 									"最近噪音: " + NoiseBus.lastPosition() + " 半径 " + NoiseBus.lastRadius()), false);

@@ -80,6 +80,7 @@ export JAVA_HOME=/path/to/jdk-25   # Windows: 指向 JDK 25 安装目录
 /g2 skill unlock wind_dash   # 花 1 点解锁技能（新角色自带 2 点）
 /g2 info                # 等级/点数/经济/扬升
 /g2 noise               # 上一次噪音位置与半径
+/g2 locate              # 找最近的神印结构（worldgen 抽查用）
 /g2 kit                 # 含弹药铸造机，可当场试「3 原料 → 6 发」
 ```
 
