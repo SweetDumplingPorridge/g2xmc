@@ -132,6 +132,31 @@ public final class SliceGameTest {
 		helper.succeed();
 	}
 
+	@GameTest(maxTicks = 240)
+	public void necromorphSpawnerEmitsWhenPlayerIsNear(GameTestHelper helper) {
+		ServerLevel level = helper.getLevel();
+		BlockPos pos = helper.absolutePos(new BlockPos(6, 2, 6));
+		level.setBlockAndUpdate(pos, dev.g2xmc.registry.G2Blocks.NECRO_SPAWNER.defaultBlockState());
+		if (!(level.getBlockEntity(pos) instanceof dev.g2xmc.block.NecromorphSpawnerBlockEntity spawner)) {
+			throw new AssertionError("spawner block entity missing");
+		}
+
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.setPos(pos.getX() + 0.5, pos.getY() + 1, pos.getZ() + 0.5);
+
+		AABB area = AABB.ofSize(Vec3.atCenterOf(pos), 24, 16, 24);
+		int before = countNecromorphs(level, area);
+		for (int i = 0; i < 250; i++) {
+			spawner.tick();
+		}
+
+		helper.succeedWhen(() -> {
+			if (countNecromorphs(level, area) <= before) {
+				throw new AssertionError("spawner produced nothing with a player nearby");
+			}
+		});
+	}
+
 	@GameTest(maxTicks = 40)
 	public void markerStructuresAreRegisteredForAllDimensions(GameTestHelper helper) {
 		var structures = helper.getLevel().getServer().registryAccess()

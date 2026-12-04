@@ -42,7 +42,7 @@ jobs:
           jar tf "$JAR" | grep -q "assets/g2xmc/lang/zh_cn.json"
           # 26.2 item model definitions: without these every item renders as a
           # missing-model cube (purple/black), even if textures exist.
-          for ITEM in light_pistol ammo_light marker ammo_press; do
+          for ITEM in light_pistol ammo_light marker ammo_press necro_spawner; do
             jar tf "$JAR" | grep -q "assets/g2xmc/items/$ITEM.json"
           done
           echo "resources OK"

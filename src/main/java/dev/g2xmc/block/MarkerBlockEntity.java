@@ -19,6 +19,7 @@ public class MarkerBlockEntity extends BlockEntity {
 	public static final int SUMMON_INTERVAL_SECONDS = 1200;
 
 	private boolean activated = true;
+	private boolean guardsSpawned;
 	private int secondsUntilSummon = SUMMON_INTERVAL_SECONDS;
 
 	public MarkerBlockEntity(BlockPos pos, BlockState state) {
@@ -54,6 +55,17 @@ public class MarkerBlockEntity extends BlockEntity {
 		if (!(this.level instanceof ServerLevel server) || !activated) {
 			return;
 		}
+		// Natural Markers have no entities baked in (worldgen cannot spawn mobs),
+		// so the first player to come close triggers the guard pair once.
+		if (!guardsSpawned && NecromorphSpawner.nearestPlayer(server, this.worldPosition, 24.0) != null) {
+			BlockPos left = NecromorphSpawner.surfaceNear(server, this.worldPosition, 3, 6, server.getRandom());
+			BlockPos right = NecromorphSpawner.surfaceNear(server, this.worldPosition, 3, 6, server.getRandom());
+			NecromorphSpawner.spawn(server, left, dev.g2xmc.entity.Variant.BRUTE, true, false);
+			NecromorphSpawner.spawn(server, right, dev.g2xmc.entity.Variant.RANGED, true, false);
+			guardsSpawned = true;
+			this.setChanged();
+		}
+
 		if (--secondsUntilSummon > 0) {
 			return;
 		}
@@ -69,6 +81,7 @@ public class MarkerBlockEntity extends BlockEntity {
 		super.saveAdditional(output);
 		output.putBoolean("activated", activated);
 		output.putInt("summon_timer", secondsUntilSummon);
+		output.putBoolean("guards_spawned", guardsSpawned);
 	}
 
 	@Override
@@ -76,5 +89,6 @@ public class MarkerBlockEntity extends BlockEntity {
 		super.loadAdditional(input);
 		this.activated = input.getBooleanOr("activated", true);
 		this.secondsUntilSummon = input.getIntOr("summon_timer", SUMMON_INTERVAL_SECONDS);
+		this.guardsSpawned = input.getBooleanOr("guards_spawned", false);
 	}
 }

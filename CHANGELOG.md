@@ -31,6 +31,8 @@
 - 技能点消费：技能默认锁定，`/g2 skill unlock <id>` 花 1 点解锁，新角色初始 2 点
 - 神印改为真正的 worldgen structure（自定义 `StructureType` + 程序化片段），
   三个维度各自的结构与 structure_set，取代区块加载放置
+- 尸变体刷怪笼方块：玩家 16 格内每 10–20 秒产出 1 只，本地上限 6
+- 自然神印首次被靠近时生成 1 近战精英 + 1 远程精英守卫
 - 修复：26.2 物品模型定义 `assets/g2xmc/items/*.json` 缺失导致所有物品显示紫黑方块
 
 ### Known issues

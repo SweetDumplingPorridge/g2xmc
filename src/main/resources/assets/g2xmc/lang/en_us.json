@@ -12,5 +12,6 @@
 	"key.g2xmc.skill_two": "Skill Two",
 	"block.g2xmc.marker": "Marker Core",
 	"block.g2xmc.marker_base": "Marker Base",
-	"block.g2xmc.ammo_press": "Ammo Press"
+	"block.g2xmc.ammo_press": "Ammo Press",
+	"block.g2xmc.necro_spawner": "Necromorph Spawner"
 }

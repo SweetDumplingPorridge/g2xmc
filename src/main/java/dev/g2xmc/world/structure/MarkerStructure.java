@@ -105,6 +105,13 @@ public class MarkerStructure extends Structure {
 				}
 			}
 
+			for (int side = -1; side <= 1; side += 2) {
+				BlockPos spawnerPos = new BlockPos(cx + side * 2, cy, cz + 2);
+				if (chunkBB.isInside(spawnerPos) && level.getBlockState(spawnerPos).isAir()) {
+					level.setBlock(spawnerPos, dev.g2xmc.registry.G2Blocks.NECRO_SPAWNER.defaultBlockState(), 2);
+				}
+			}
+
 			BlockPos chestPos = new BlockPos(cx, cy, cz + 3);
 			if (chunkBB.isInside(chestPos) && level.getBlockState(chestPos).isAir()) {
 				this.createChest(level, chunkBB, random, chestPos.getX(), chestPos.getY(), chestPos.getZ(),

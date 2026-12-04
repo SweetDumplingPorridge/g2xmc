@@ -12,5 +12,6 @@
 	"key.g2xmc.skill_two": "技能二",
 	"block.g2xmc.marker": "神印结构方块",
 	"block.g2xmc.marker_base": "神印基座",
-	"block.g2xmc.ammo_press": "弹药铸造机"
+	"block.g2xmc.ammo_press": "弹药铸造机",
+	"block.g2xmc.necro_spawner": "尸变体刷怪笼"
 }

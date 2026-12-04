@@ -56,6 +56,29 @@ public final class G2Blocks {
 					.setId(ResourceKey.create(Registries.ITEM, G2xmc.id("ammo_press")))
 					.useBlockDescriptionPrefix()));
 
+	public static final Block NECRO_SPAWNER = Registry.register(
+			BuiltInRegistries.BLOCK,
+			G2xmc.id("necro_spawner"),
+			new dev.g2xmc.block.NecromorphSpawnerBlock(BlockBehaviour.Properties.of()
+					.setId(ResourceKey.create(Registries.BLOCK, G2xmc.id("necro_spawner")))
+					.strength(5.0f, 9.0f)
+					.requiresCorrectToolForDrops()
+					.noLootTable()
+					.lightLevel(state -> 3)
+					.sound(SoundType.METAL)));
+
+	public static final Item NECRO_SPAWNER_ITEM = Registry.register(
+			BuiltInRegistries.ITEM,
+			G2xmc.id("necro_spawner"),
+			new BlockItem(NECRO_SPAWNER, new Item.Properties()
+					.setId(ResourceKey.create(Registries.ITEM, G2xmc.id("necro_spawner")))
+					.useBlockDescriptionPrefix()));
+
+	public static final BlockEntityType<dev.g2xmc.block.NecromorphSpawnerBlockEntity> SPAWNER_BE = Registry.register(
+			BuiltInRegistries.BLOCK_ENTITY_TYPE,
+			G2xmc.id("necro_spawner"),
+			new BlockEntityType<>(dev.g2xmc.block.NecromorphSpawnerBlockEntity::new, Set.of(NECRO_SPAWNER)));
+
 	public static final BlockEntityType<MarkerBlockEntity> MARKER_BE = Registry.register(
 			BuiltInRegistries.BLOCK_ENTITY_TYPE,
 			G2xmc.id("marker"),
