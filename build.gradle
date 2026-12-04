@@ -25,7 +25,7 @@ loom {
 	splitEnvironmentSourceSets()
 
 	mods {
-		"placeholder_mod" {
+		"g2xmc" {
 			sourceSet sourceSets.main
 			sourceSet sourceSets.client
 		}

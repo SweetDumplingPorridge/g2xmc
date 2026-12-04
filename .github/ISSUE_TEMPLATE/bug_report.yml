@@ -1,0 +1,43 @@
+name: Bug report
+description: 报告一个可复现的问题
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢反馈。请先确认使用的是 `docs/ENVIRONMENT.md` 中记录的版本组合。
+  - type: input
+    id: version
+    attributes:
+      label: 模组版本 / 构建号
+      placeholder: 0.1.0-slice
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: 现象
+      description: 发生了什么，预期是什么
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤
+      placeholder: |
+        1. /g2 kit
+        2. 右键开枪
+        3. ...
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: 日志 / 崩溃报告
+      description: 粘贴 `logs/latest.log` 或 crash report 相关片段
+      render: text
+  - type: input
+    id: env
+    attributes:
+      label: 环境
+      placeholder: Windows 11 / Fabric Loader 0.20.1 / Minecraft 26.2 / JDK 25

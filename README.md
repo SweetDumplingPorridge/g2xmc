@@ -1,171 +1,151 @@
-# Fabric Mod Workspace — Minecraft 26.2
+# G2 Depart × Minecraft
 
-Fabric mod workspace for **Minecraft Java Edition 26.2**.
+[![Build](https://github.com/OWNER/REPO/actions/workflows/build.yml/badge.svg)](../../actions/workflows/build.yml)
+[![GameTest](https://github.com/OWNER/REPO/actions/workflows/gametest.yml/badge.svg)](../../actions/workflows/gametest.yml)
 
-> **Status: infrastructure only.** The mod has no gameplay features yet: the
-> design plan in [`docs/PLAN.md`](docs/PLAN.md) is still a placeholder. The
-> current identity (`placeholder_mod` / `Fabric Mod Workspace` / `dev.placeholder.mod`)
-> is temporary and will be replaced in one pass once the real plan arrives.
+把《G2 Depart》的玩法搬进 Minecraft Java 版 26.2：角色与技能、hitscan 枪械、
+神印结构与尸变体转化。当前是**可玩的纵向切片**，不是完整移植。
+
+> 徽章里的 `OWNER/REPO` 需要替换成真实仓库地址；替换前徽章不会显示。
 
 ---
 
-## 1. Requirements
+## 现在能玩什么
 
-| Tool | Version | Notes |
-| --- | --- | --- |
-| JDK | **Eclipse Temurin 25** (`25.0.5.1+2`) | Minecraft 26.2 itself requires Java 25 |
-| Gradle | 9.8.2 | provided by the Gradle wrapper, do not install globally |
-| Git | any recent | |
+| 系统 | 内容 |
+| --- | --- |
+| 角色 | 射命丸文（+10% 移速，疾风突进 / 风刃）、犬走椛（+4 HP +2 护甲，铁壁 / 盾击） |
+| 存档 | 每个角色独立等级/经验/六维/技能，死亡不掉，切换角色不丢进度 |
+| 成长 | 1–100 级曲线，每级 1 技能点，每 5 级 2 属性点，满级归返并累计扬升 |
+| 枪械 | 轻型手枪：12 发弹匣、6t 射速、30t 换弹、32 格 hitscan、开枪产生噪音 |
+| 装备 | 野战外套/长裤/靴、幸运护符（+2 HP +1 护甲） |
+| 敌人 | 尸变体 5 个身体类型：僵尸 / 骷髅 / 蜘蛛 / 苦力怕 / 末影人，各自保留来源 AI |
+| 转化 | 神印半径（32 格）内死亡，或被尸变体杀死 → 转化为尸变体；精英不参与转化 |
+| 神印 | 主世界/下界/末地稀有生成；刷怪笼、精英守卫、战利品箱；激活后周期召唤 |
+| 巡逻 | 夜间与雷暴按区域等级（距神印远近）生成 2–12 只，高级区域带精英/首领 |
 
-`JAVA_HOME` must point at a JDK 25. On this machine:
+**还没做**：畸变肢体（等外部模型）、HUD、技能点消费、弹药铸造机、Jigsaw 结构生成。
+完整清单见 [`PROGRESS.md`](PROGRESS.md) 的「已知缺口」。
 
-```bash
-export JAVA_HOME=/c/Users/114514/.jdks/jdk-25.0.5.1+2
-```
+---
 
-(`cmd`: `set JAVA_HOME=C:\Users\114514\.jdks\jdk-25.0.5.1+2`,
-PowerShell: `$env:JAVA_HOME="C:\Users\114514\.jdks\jdk-25.0.5.1+2"`)
+## 环境要求
 
-Always call the wrapper (`./gradlew`, or `gradlew.bat` on cmd/PowerShell), never
-a globally installed `gradle`.
+| 项 | 版本 |
+| --- | --- |
+| Minecraft | 26.2（无混淆） |
+| Fabric Loader | 0.20.1 |
+| Fabric API | 0.155.2+26.2 |
+| Java | 25（`JAVA_HOME` 必须指向 25） |
+| Gradle | 通过 wrapper（9.x），无需本机安装 |
 
-## 2. Pinned versions
+版本固定在 [`gradle.properties`](gradle.properties)，不要随意升降；改动流程见
+[`docs/ENVIRONMENT.md`](docs/ENVIRONMENT.md)。
 
-| Component | Version | Source of truth |
-| --- | --- | --- |
-| Minecraft | `26.2` (release, 2026-06-16) | `gradle.properties` → `minecraft_version` |
-| Fabric Loader | `0.20.1` | <https://meta.fabricmc.net/v2/versions/loader/26.2> |
-| Fabric API | `0.161.0+26.2` | <https://maven.fabricmc.net/net/fabricmc/fabric-api/fabric-api/maven-metadata.xml> |
-| Fabric Loom | `1.19.7` | <https://maven.fabricmc.net/net/fabricmc/fabric-loom/maven-metadata.xml> |
-| Gradle | `9.8.2` | `gradle/wrapper/gradle-wrapper.properties` |
-| JUnit | `5.14.5` (JUnit 5 Jupiter + BOM) | `gradle.properties` → `junit_version` |
+---
 
-Minecraft 26.x is **not obfuscated**, so this project intentionally has:
-
-- no Yarn / intermediary mappings (`mappings` line does not exist),
-- plain `implementation` dependencies instead of `modImplementation`,
-- `jar` instead of `remapJar`,
-- no `Mixin` configuration yet (add it only when a Mixin is actually needed —
-  see `AGENTS.md`).
-
-## 3. Build
+## 构建与测试
 
 ```bash
-./gradlew build          # compile + unit tests + jar
-./gradlew compileJava    # common code only
-./gradlew compileClientJava
-./gradlew jar            # jar only
+export JAVA_HOME=/path/to/jdk-25   # Windows: 指向 JDK 25 安装目录
+
+./gradlew build          # 编译 + 单元测试 + 打包
+./gradlew test           # 仅单元测试（12 项）
+./gradlew runGameTest    # 无头 GameTest 服务器（8 项，含真实世界转化链路）
 ```
 
-## 4. Test
+产物：`build/libs/g2xmc-<version>.jar`。
+
+> 本机网络无法直连 `services.gradle.org` / `libraries.minecraft.net`，
+> `build.gradle` 已优先走阿里云镜像，不要通过升级 Gradle 来"解决"网络问题。
+
+## 运行开发客户端
 
 ```bash
-./gradlew test           # JUnit 5 unit tests (src/test/java)
-./gradlew runGameTest    # headless in-game GameTest (server, exits by itself)
+./gradlew runClient      # run/client
+./gradlew runServer      # run/server（已接受 EULA）
+./gradlew runGameTest    # run/gametest
 ```
 
-- Unit test report: `build/reports/tests/test/index.html`
-- GameTest JUnit XML: `build/gametest/TEST-gametest.xml`
-- GameTest classes live next to the mod code (`src/main/java/.../gametest`) and
-  are declared through the `fabric-gametest` entrypoint in `fabric.mod.json`.
-  They are annotated with `@net.fabricmc.fabric.api.gametest.v1.GameTest` and use
-  the built-in empty structure (`fabric-gametest-api-v1:empty`), so no structure
-  files are required.
-- `runGameTest` exits with a non-zero code when a test fails, which makes it
-  usable in scripts/CI.
+每个 run 使用独立目录，**不会**碰你的真实 `.minecraft`。`run/` 已被 git 忽略。
 
-## 5. Run the game
-
-```bash
-./gradlew runClient      # development client, run dir: run/client
-./gradlew runServer      # development server, run dir: run/server (EULA already accepted there)
-./gradlew runGameTest    # headless GameTest server, run dir: run/gametest
-```
-
-Every run uses its **own isolated directory** under `run/`. The real Minecraft
-installation (`C:\Program Files\MC\.minecraft`) and its worlds are never touched.
-`run/` is git-ignored and can be deleted at any time.
-
-## 6. Output
+### 切片试玩步骤
 
 ```text
-build/libs/placeholder_mod-0.1.0-dev.jar            # the mod jar
-build/libs/placeholder_mod-0.1.0-dev-sources.jar    # sources jar
+/g2 kit                 # 手枪 + 弹药 + 三件套 + 护符
+/g2 character set mmj   # 切换角色（aya / mmj）
+/g2 spawn               # 生成一只尸变体
+/g2 marker              # 就地生成神印结构（含刷怪笼/守卫/战利品箱）
+/g2 convert             # 杀死附近一只原版生物，测试转化
+/g2 info                # 等级/点数/经济/扬升
+/g2 noise               # 上一次噪音位置与半径
 ```
 
-The jar name comes from `archives_base_name` + `version` in `gradle.properties`.
+- 开枪：右键；换弹：潜行 + 右键；技能：`R` / `V`
+- 所有判定（伤害、冷却、转化、召唤）都在服务端执行，客户端只发意图
 
-## 7. Searching Minecraft / Fabric sources (for humans and agents)
+---
 
-```bash
-./gradlew genSources                     # decompile Minecraft 26.2 (Vineflower)
-tools/sources.sh --with-fabric-api       # extract sources into .dev-sources/
-```
-
-Result (git-ignored):
+## 项目结构
 
 ```text
-.dev-sources/minecraft/common/           # game code, both sides (~4850 files)
-.dev-sources/minecraft/client/           # client-only code (~2200 files)
-.dev-sources/deps/fabric-loader/         # Fabric Loader sources
-.dev-sources/deps/fabric-api/<module>/   # Fabric API module sources
+src/main/java/dev/g2xmc/
+├─ G2xmc.java              入口：注册表、事件、命令、网络
+├─ registry/               物品、方块、数据组件
+├─ player/                 每角色存档（Attachment + Codec）
+├─ character/              角色定义、被动与六维加成
+├─ skill/                  技能数据与服务端执行
+├─ combat/                 枪械、hitscan、转化、BossBar
+├─ entity/                 5 类尸变体 + 共享逻辑
+├─ world/                  神印注册表、结构生成、召唤、巡逻
+├─ block/                  神印方块与 BlockEntity
+├─ progression/            等级曲线
+├─ event/                  登录、重生、击杀、开发演示钩子
+├─ command/                /g2 子命令
+├─ net/                    C2S 技能包
+└─ gametest/               8 项行为测试
+
+src/client/java/dev/g2xmc/client/   渲染器注册、按键、模型导出钩子
+src/test/java/dev/g2xmc/            纯逻辑单测（等级、Codec、计时规则）
+docs/                               设计文档与决策记录
+export/blender/                     骨骼/网格导出与 Blender 导入脚本
 ```
 
-Examples:
+---
 
-```bash
-rg -n "class GameTestHelper" .dev-sources/minecraft
-rg -n "public void onInitializeClient" .dev-sources/deps
-rg -n "class .*Screen" .dev-sources/minecraft/client/net/minecraft/client/gui/screens
-```
+## 文档
 
-Check a signature without sources:
+| 文档 | 内容 |
+| --- | --- |
+| [`docs/README.md`](docs/README.md) | 文档索引（从这里开始） |
+| [`docs/PLAN.md`](docs/PLAN.md) | 总体设计计划 |
+| [`docs/详细设计-神印与转化-v0.1.md`](docs/详细设计-神印与转化-v0.1.md) | 尸变体、神印、转化、巡逻 |
+| [`docs/详细设计-敌人与Boss-v0.1.md`](docs/详细设计-敌人与Boss-v0.1.md) | 敌人阵营与 Boss |
+| [`docs/详细设计-属性与装备-v0.1.md`](docs/详细设计-属性与装备-v0.1.md) | 六维、词条、装备 |
+| [`docs/逻辑实现文档-v0.1.md`](docs/逻辑实现文档-v0.1.md) | 系统实现映射 |
+| [`docs/建模工具与流程-v0.1.md`](docs/建模工具与流程-v0.1.md) | Blockbench / Blender 工作流 |
+| [`PROGRESS.md`](PROGRESS.md) | 当前进度、缺口、下一步 |
+| [`DECISIONS.md`](DECISIONS.md) | 技术决策与理由 |
 
-```bash
-javap -classpath ~/.gradle/caches/fabric-loom/minecraftMaven/net/minecraft/minecraft-common-*/26.2/*.jar \
-      net.minecraft.world.level.Level
-```
+---
 
-See `docs/ENVIRONMENT.md` §4 for the exact jar paths and more search recipes.
+## 路线图
 
-## 8. FAQ
+- [ ] 自定义模型（双臂→触须）与动画
+- [ ] HUD：弹药、技能冷却
+- [ ] 技能点消费与天赋树
+- [ ] 弹药铸造机（经济闭环第一块）
+- [ ] 搜刮容器与结构 Jigsaw 化
+- [ ] 更多枪械与配件
 
-**`JAVA_HOME` is not JDK 25 / "Unsupported class file major version".**
-Set `JAVA_HOME` to a JDK 25 as shown in §1. The build declares a Java 25
-toolchain, and Loom refuses to run on older JDKs.
+---
 
-**Gradle wrapper cannot download the distribution.**
-`services.gradle.org` is unreachable from this network. The distribution
-`gradle-9.8.2-bin.zip` has been pre-seeded into
-`~/.gradle/wrapper/dists/gradle-9.8.2-bin/`, so `./gradlew` works offline. On a
-fresh machine use any Gradle 9.x to run `gradle wrapper --gradle-version 9.8.2`,
-or fetch the distribution from a mirror (e.g.
-`https://mirrors.cloud.tencent.com/gradle/gradle-9.8.2-bin.zip`).
+## 贡献
 
-**`libraries.minecraft.net` connection errors / TLS handshake failures.**
-The host is blocked on this network. `build.gradle` therefore declares the
-Aliyun Maven Central mirror *before* Loom's repositories — all libraries needed
-by 26.2 (LWJGL, slf4j, gson, …) resolve from Maven Central. If resolution still
-fails, check that the mirror entries are first in the `repositories` block:
-Gradle aborts the whole resolution when a repository fails to connect, it does
-not silently continue.
+先读 [`AGENTS.md`](AGENTS.md) 与 [`CONTRIBUTING.md`](CONTRIBUTING.md)。
+提 PR 前至少跑 `./gradlew build`，涉及游戏行为再跑 `./gradlew runGameTest`。
 
-**`runServer` stops with "You need to agree to the EULA".**
-`run/server/eula.txt` must contain `eula=true`. It is already set in this
-workspace; it is a disposable dev-only directory.
+## 许可
 
-**GameTest says "No tests found" or the run finishes instantly.**
-Check that (a) the test class is listed under the `fabric-gametest` entrypoint in
-`fabric.mod.json`, (b) methods are `public`, non-static, return `void` and take a
-single `GameTestHelper` parameter.
-
-**Where do I add a Mixin?**
-Only when no Fabric API event fits. Put common mixins in
-`src/main/java/<pkg>/mixin`, client mixins in `src/client/java/<pkg>/mixin`, add
-the config JSON under the matching `resources` folder and register it in the
-`mixins` array of `fabric.mod.json` (client configs get
-`"environment": "client"`). Verify the target signature in `.dev-sources` first.
-
-**Is the `icon` missing from `fabric.mod.json`?**
-Yes — on purpose. A placeholder logo has no value before the mod identity is
-known; add one together with the real name/id.
+专有，All Rights Reserved，见 [`LICENSE`](LICENSE)。
+Minecraft 是 Mojang Synergies AB 的商标，本项目与 Mojang/Microsoft 无关。

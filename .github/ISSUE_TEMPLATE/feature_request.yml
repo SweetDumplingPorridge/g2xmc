@@ -1,0 +1,28 @@
+name: Feature request
+description: 提出一个玩法或工程改进
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: 要解决的问题
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: 建议方案
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: 备选方案
+  - type: checkboxes
+    id: scope
+    attributes:
+      label: 影响范围
+      options:
+        - label: 涉及新玩法系统（需先更新 docs/）
+        - label: 涉及第三方依赖
+        - label: 涉及存档格式变更

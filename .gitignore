@@ -58,3 +58,11 @@ Thumbs.db
 
 # Agent workspace metadata (memory, local state)
 .workbuddy/
+
+# Local scratch used while generating assets (screenshots, extracted vanilla art)
+.deps/screen*.png
+.deps/vanilla/
+.deps/*.log
+
+# Dev scratch (.deps): screenshot helpers, extracted vanilla art
+.deps/
