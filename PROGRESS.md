@@ -29,10 +29,24 @@
 - `./gradlew test` ✅ 12/12
 - `./gradlew runGameTest` ✅ 8/8
 
+### 已发布
+
+- **https://github.com/SweetDumplingPorridge/g2xmc**（public，main）
+- CI 徽章已指向真实仓库
+
+### 本阶段新增
+
+| 项 | 内容 |
+| --- | --- |
+| 弹药铸造机 | `g2xmc:ammo_press`，右键 3 份原料 → 6 发子弹；`/g2 kit` 直接发放 |
+| GameTest | 8 → **9 项**（新增铸造机产出链路） |
+| 反馈 | 开枪/换弹走动栏 |
+
 ### 待办
 
-1. 推送前需 `gh auth login`（本机 gh 未登录，未创建远程）。
-2. 继续 HUD、技能点消费、弹药铸造机。
+1. HUD：弹药 + 技能冷却
+2. 技能点消费
+3. Jigsaw 结构生成
 
 
 > 每完成一个阶段性任务就更新本文件。会话重启或上下文压缩后，先读本文件恢复状态。

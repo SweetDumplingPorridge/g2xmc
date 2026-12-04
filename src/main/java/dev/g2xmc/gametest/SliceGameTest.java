@@ -84,6 +84,26 @@ public final class SliceGameTest {
 	}
 
 	@GameTest(maxTicks = 40)
+	public void ammoPressConvertsScrap(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.getInventory().clearContent();
+
+		net.minecraft.world.item.ItemStack scrap = new net.minecraft.world.item.ItemStack(G2Items.AMMO_SCRAP, 3);
+		boolean pressed = dev.g2xmc.block.AmmoPressBlock.press(player, scrap);
+
+		if (!pressed) {
+			throw new AssertionError("press rejected 3 scrap");
+		}
+		if (!scrap.isEmpty()) {
+			throw new AssertionError("scrap not consumed, left " + scrap.getCount());
+		}
+		if (!player.getInventory().contains(new net.minecraft.world.item.ItemStack(G2Items.AMMO_LIGHT))) {
+			throw new AssertionError("no ammo produced");
+		}
+		helper.succeed();
+	}
+
+	@GameTest(maxTicks = 40)
 	public void skeletonInheritsRangedVariant(GameTestHelper helper) {
 		if (NecromorphVariants.of(EntityTypes.SKELETON).variant() != Variant.RANGED) {
 			throw new AssertionError("skeleton should convert to a ranged necromorph");

@@ -1,0 +1,16 @@
+{
+	"item.g2xmc.light_pistol": "轻型手枪",
+	"item.g2xmc.ammo_light": "轻型手枪弹",
+	"item.g2xmc.ammo_scrap": "弹药原料",
+	"item.g2xmc.junk_valuable": "值钱杂物",
+	"item.g2xmc.tech_data": "技术资料",
+	"item.g2xmc.field_jacket": "野战外套",
+	"item.g2xmc.field_pants": "野战长裤",
+	"item.g2xmc.field_boots": "野战靴",
+	"item.g2xmc.lucky_charm": "幸运护符",
+	"key.g2xmc.skill_one": "技能一",
+	"key.g2xmc.skill_two": "技能二",
+	"block.g2xmc.marker": "神印结构方块",
+	"block.g2xmc.marker_base": "神印基座",
+	"block.g2xmc.ammo_press": "弹药铸造机"
+}

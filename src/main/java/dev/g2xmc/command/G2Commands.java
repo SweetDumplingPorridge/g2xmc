@@ -114,6 +114,7 @@ public final class G2Commands {
 							player.getInventory().add(new ItemStack(G2Items.FIELD_PANTS));
 							player.getInventory().add(new ItemStack(G2Items.FIELD_BOOTS));
 							player.getInventory().add(new ItemStack(G2Items.LUCKY_CHARM));
+							player.getInventory().add(new net.minecraft.world.item.ItemStack(dev.g2xmc.registry.G2Blocks.AMMO_PRESS_ITEM));
 							ctx.getSource().sendSuccess(() -> Component.literal("已发放切片测试装备"), false);
 							return 1;
 						}))

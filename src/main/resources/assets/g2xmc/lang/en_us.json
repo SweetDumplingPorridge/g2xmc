@@ -1,0 +1,16 @@
+{
+	"item.g2xmc.light_pistol": "Light Pistol",
+	"item.g2xmc.ammo_light": "Light Pistol Round",
+	"item.g2xmc.ammo_scrap": "Ammo Scrap",
+	"item.g2xmc.junk_valuable": "Valuable Junk",
+	"item.g2xmc.tech_data": "Tech Data",
+	"item.g2xmc.field_jacket": "Field Jacket",
+	"item.g2xmc.field_pants": "Field Pants",
+	"item.g2xmc.field_boots": "Field Boots",
+	"item.g2xmc.lucky_charm": "Lucky Charm",
+	"key.g2xmc.skill_one": "Skill One",
+	"key.g2xmc.skill_two": "Skill Two",
+	"block.g2xmc.marker": "Marker Core",
+	"block.g2xmc.marker_base": "Marker Base",
+	"block.g2xmc.ammo_press": "Ammo Press"
+}

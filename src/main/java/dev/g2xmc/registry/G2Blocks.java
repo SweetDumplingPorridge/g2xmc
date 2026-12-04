@@ -40,6 +40,22 @@ public final class G2Blocks {
 					.noLootTable()
 					.sound(SoundType.DEEPSLATE_BRICKS)));
 
+	public static final Block AMMO_PRESS = Registry.register(
+			BuiltInRegistries.BLOCK,
+			G2xmc.id("ammo_press"),
+			new dev.g2xmc.block.AmmoPressBlock(BlockBehaviour.Properties.of()
+					.setId(ResourceKey.create(Registries.BLOCK, G2xmc.id("ammo_press")))
+					.strength(3.5f, 6.0f)
+					.requiresCorrectToolForDrops()
+					.sound(SoundType.METAL)));
+
+	public static final Item AMMO_PRESS_ITEM = Registry.register(
+			BuiltInRegistries.ITEM,
+			G2xmc.id("ammo_press"),
+			new BlockItem(AMMO_PRESS, new Item.Properties()
+					.setId(ResourceKey.create(Registries.ITEM, G2xmc.id("ammo_press")))
+					.useBlockDescriptionPrefix()));
+
 	public static final BlockEntityType<MarkerBlockEntity> MARKER_BE = Registry.register(
 			BuiltInRegistries.BLOCK_ENTITY_TYPE,
 			G2xmc.id("marker"),

@@ -23,6 +23,11 @@
 - 单测 12 项、GameTest 8 项、GitHub Actions 构建与 GameTest 工作流
 - Blender 导出：`export/blender/`（6 套骨骼/网格 JSON + OBJ + 导入脚本）
 
+### Added (post-slice)
+
+- 弹药铸造机：右键消耗 3 份弹药原料产出 6 发轻型弹药
+- 开枪/换弹的动作栏反馈
+
 ### Known issues
 
 - 畸变肢体未实现，尸变体暂以异化皮肤区分（待外部模型）
