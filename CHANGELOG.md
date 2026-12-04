@@ -1,0 +1,30 @@
+# Changelog
+
+格式参考 [Keep a Changelog](https://keepachangelog.com/)，版本遵循 `0.MINOR.PATCH`。
+
+## [0.1.0-slice] — 2026-12-04
+
+首个可玩切片：能进世界、选角色、开枪、放技能、被尸变体追。
+
+### Added
+
+- 双角色：射命丸文（+10% 移速 / 疾风突进 / 风刃）、犬走椛（+4 HP +2 护甲 / 铁壁 / 盾击）
+- 每角色独立存档（`PlayerProfile` + `CharacterState`，Attachment + Codec，死亡不掉）
+- 等级曲线 1–100、技能点/属性点、满级归返 + 扬升
+- 轻型手枪：12 发弹匣、6t 射速、30t 换弹、32 格 hitscan、噪音
+- 装备：野战外套/长裤/靴、幸运护符；弹药原料/值钱杂物/技术资料
+- 尸变体：5 个身体类型（僵尸/骷髅/蜘蛛/苦力怕/末影人），保留来源 AI
+- 死亡转化：神印半径内或死于尸变体之手
+- 神印结构：主世界/下界/末地生成，刷怪笼、精英守卫、战利品箱
+- 神印召唤：成功 20–60 分钟，失败 1 分钟；同神印上限 8
+- 夜间/雷暴巡逻队，按区域等级 0–3 出兵
+- 精英体型缩放 + 首领 BossBar
+- 命令：`/g2 character|info|level|state|skill|kit|spawn|marker|convert|noise`
+- 单测 12 项、GameTest 8 项、GitHub Actions 构建与 GameTest 工作流
+- Blender 导出：`export/blender/`（6 套骨骼/网格 JSON + OBJ + 导入脚本）
+
+### Known issues
+
+- 畸变肢体未实现，尸变体暂以异化皮肤区分（待外部模型）
+- 神印结构用区块加载放置，不参与 `/locate structure`
+- 苦力怕变体爆炸仍破坏方块

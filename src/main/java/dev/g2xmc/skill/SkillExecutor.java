@@ -1,0 +1,152 @@
+package dev.g2xmc.skill;
+
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+import dev.g2xmc.G2xmc;
+import dev.g2xmc.character.Characters;
+import dev.g2xmc.noise.NoiseBus;
+import dev.g2xmc.noise.NoiseKind;
+import dev.g2xmc.player.PlayerProfile;
+import dev.g2xmc.player.Profiles;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+
+/**
+ * Server-authoritative skill execution: validate ownership, cooldown and cost,
+ * then run the effect. The client only asks; it never applies state.
+ */
+public final class SkillExecutor {
+	/** player -> skill -> game tick when the cooldown ends. */
+	private static final Map<UUID, Map<String, Long>> COOLDOWNS = new HashMap<>();
+
+	private SkillExecutor() {
+	}
+
+	public static boolean cast(ServerPlayer player, String skillId) {
+		Skills.Def def = Skills.of(skillId);
+		if (def == null) {
+			return false;
+		}
+		PlayerProfile profile = Profiles.get(player);
+		Characters.Def character = Characters.of(profile.active);
+		if (!character.id().equals(def.owner()) || !character.skills().contains(skillId)) {
+			player.sendSystemMessage(Component.literal("当前角色无法使用该技能"));
+			return false;
+		}
+		long now = player.level().getGameTime();
+		long readyAt = COOLDOWNS.getOrDefault(player.getUUID(), Map.of()).getOrDefault(skillId, 0L);
+		if (now < readyAt) {
+			player.sendSystemMessage(Component.literal(
+					"冷却中：" + ((readyAt - now) / 20) + "s"));
+			return false;
+		}
+
+		boolean ok = switch (skillId) {
+			case "wind_dash" -> windDash(player);
+			case "wind_blade" -> windBlade(player);
+			case "iron_wall" -> ironWall(player);
+			case "shield_bash" -> shieldBash(player);
+			default -> false;
+		};
+
+		if (ok) {
+			COOLDOWNS.computeIfAbsent(player.getUUID(), key -> new HashMap<>())
+					.put(skillId, now + def.cooldownTicks());
+		}
+		return ok;
+	}
+
+	public static long remaining(ServerPlayer player, String skillId) {
+		long now = player.level().getGameTime();
+		long readyAt = COOLDOWNS.getOrDefault(player.getUUID(), Map.of()).getOrDefault(skillId, 0L);
+		return Math.max(0, readyAt - now);
+	}
+
+	private static ServerLevel level(ServerPlayer player) {
+		return (ServerLevel) player.level();
+	}
+
+	/** Dash six blocks along the view direction, with a short particle trail. */
+	private static boolean windDash(ServerPlayer player) {
+		Vec3 look = player.getLookAngle();
+		double x = player.getX() + look.x * 6.0;
+		double y = player.getY() + Math.max(0, look.y * 4.0);
+		double z = player.getZ() + look.z * 6.0;
+		player.teleportTo(x, y, z);
+		level(player).sendParticles(ParticleTypes.CLOUD, x, y + 0.5, z, 24, 0.4, 0.4, 0.4, 0.02);
+		level(player).playSound(null, x, y, z, SoundEvents.PLAYER_ATTACK_SWEEP, SoundSource.PLAYERS, 0.9f, 1.2f);
+		NoiseBus.emit(level(player), player.position(), NoiseKind.SKILL, 1.2);
+		return true;
+	}
+
+	/** Short-range cone hit in front of the player. */
+	private static boolean windBlade(ServerPlayer player) {
+		ServerLevel level = level(player);
+		Vec3 look = player.getLookAngle();
+		AABB box = player.getBoundingBox().inflate(9.0);
+		List<LivingEntity> targets = level.getEntitiesOfClass(LivingEntity.class, box,
+				e -> e != player && e.isAlive() && player.hasLineOfSight(e));
+		int hits = 0;
+		for (LivingEntity target : targets) {
+			Vec3 to = target.position().subtract(player.position()).normalize();
+			if (to.dot(look) < 0.75) {
+				continue;
+			}
+			target.hurtServer(level, player.damageSources().playerAttack(player), 8.0f);
+			target.push(look.x * 0.6, 0.2, look.z * 0.6);
+			hits++;
+			if (hits >= 3) {
+				break;
+			}
+		}
+		level.sendParticles(ParticleTypes.SWEEP_ATTACK, player.getX() + look.x * 2, player.getY() + 1.2,
+				player.getZ() + look.z * 2, 6, 0.6, 0.3, 0.6, 0);
+		level.playSound(null, player.blockPosition(), SoundEvents.PLAYER_ATTACK_SWEEP, SoundSource.PLAYERS, 1.0f, 0.9f);
+		NoiseBus.emit(level, player.position(), NoiseKind.SKILL, 1.0);
+		return true;
+	}
+
+	/** Temporary shield: absorption plus resistance. */
+	private static boolean ironWall(ServerPlayer player) {
+		player.addEffect(new MobEffectInstance(MobEffects.ABSORPTION, 120, 1));
+		player.addEffect(new MobEffectInstance(MobEffects.RESISTANCE, 120, 1));
+		level(player).playSound(null, player.blockPosition(), SoundEvents.ANVIL_LAND, SoundSource.PLAYERS, 0.6f, 1.4f);
+		NoiseBus.emit(level(player), player.position(), NoiseKind.SKILL, 0.8);
+		return true;
+	}
+
+	/** Shield bash: damage and knock back everything in a short cone. */
+	private static boolean shieldBash(ServerPlayer player) {
+		ServerLevel level = level(player);
+		Vec3 look = player.getLookAngle();
+		AABB box = player.getBoundingBox().inflate(3.0);
+		List<LivingEntity> targets = level.getEntitiesOfClass(LivingEntity.class, box,
+				e -> e != player && e.isAlive());
+		boolean any = false;
+		for (LivingEntity target : targets) {
+			Vec3 to = target.position().subtract(player.position()).normalize();
+			if (to.dot(look) < 0.5) {
+				continue;
+			}
+			target.hurtServer(level, player.damageSources().playerAttack(player), 6.0f);
+			target.push(look.x * 1.2, 0.45, look.z * 1.2);
+			any = true;
+		}
+		level.playSound(null, player.blockPosition(), SoundEvents.SHIELD_BLOCK.value(), SoundSource.PLAYERS, 1.0f, 0.8f);
+		NoiseBus.emit(level, player.position(), NoiseKind.SKILL, 1.4);
+		G2xmc.LOGGER.debug("shield_bash by {} hit={}", player.getName().getString(), any);
+		return true;
+	}
+}

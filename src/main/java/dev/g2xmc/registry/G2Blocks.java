@@ -1,0 +1,68 @@
+package dev.g2xmc.registry;
+
+import java.util.Set;
+
+import dev.g2xmc.G2xmc;
+import dev.g2xmc.block.MarkerBlock;
+import dev.g2xmc.block.MarkerBlockEntity;
+import net.minecraft.core.Registry;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.SoundType;
+import net.minecraft.world.level.block.entity.BlockEntityType;
+import net.minecraft.world.level.block.state.BlockBehaviour;
+
+/** Blocks and their block entity types. */
+public final class G2Blocks {
+	/** Obsidian-grade hardness/blast resistance, no drops. */
+	public static final Block MARKER = Registry.register(
+			BuiltInRegistries.BLOCK,
+			G2xmc.id("marker"),
+			new MarkerBlock(BlockBehaviour.Properties.of()
+					.setId(ResourceKey.create(Registries.BLOCK, G2xmc.id("marker")))
+					.strength(50.0f, 1200.0f)
+					.requiresCorrectToolForDrops()
+					.noLootTable()
+					.lightLevel(state -> 7)
+					.sound(SoundType.STONE)));
+
+	public static final Block MARKER_BASE = Registry.register(
+			BuiltInRegistries.BLOCK,
+			G2xmc.id("marker_base"),
+			new Block(BlockBehaviour.Properties.of()
+					.setId(ResourceKey.create(Registries.BLOCK, G2xmc.id("marker_base")))
+					.strength(50.0f, 1200.0f)
+					.requiresCorrectToolForDrops()
+					.noLootTable()
+					.sound(SoundType.DEEPSLATE_BRICKS)));
+
+	public static final BlockEntityType<MarkerBlockEntity> MARKER_BE = Registry.register(
+			BuiltInRegistries.BLOCK_ENTITY_TYPE,
+			G2xmc.id("marker"),
+			new BlockEntityType<>(MarkerBlockEntity::new, Set.of(MARKER)));
+
+	public static final Item MARKER_ITEM = Registry.register(
+			BuiltInRegistries.ITEM,
+			G2xmc.id("marker"),
+			new BlockItem(MARKER, new Item.Properties()
+					.setId(ResourceKey.create(Registries.ITEM, G2xmc.id("marker")))
+					.useBlockDescriptionPrefix()));
+
+	public static final Item MARKER_BASE_ITEM = Registry.register(
+			BuiltInRegistries.ITEM,
+			G2xmc.id("marker_base"),
+			new BlockItem(MARKER_BASE, new Item.Properties()
+					.setId(ResourceKey.create(Registries.ITEM, G2xmc.id("marker_base")))
+					.useBlockDescriptionPrefix()));
+
+	private G2Blocks() {
+	}
+
+	public static void init() {
+		// Class initialisation registers blocks, block entity type and block items.
+	}
+}

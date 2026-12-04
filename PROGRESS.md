@@ -1,0 +1,236 @@
+# PROGRESS
+
+> 每完成一个阶段性任务就更新本文件。会话重启或上下文压缩后，先读本文件恢复状态。
+
+## 2026-12-04 03:05 — 撤回程序化肢体 + 导出 Blender 资产
+
+### 结论：肢体不自己做，交给美术
+
+| 项 | 状态 |
+| --- | --- |
+| 程序化触须层 | ❌ 已删除（朝向反复出错，且会让人误以为原版模型被改） |
+| 原版渲染器 | ✅ 未改动：注册表按 `EntityType` 键控，我们只注册了自己的类型 |
+| 观感问题根因 | 转化体沿用原版身体模型，只换皮肤 → 看起来像"原版生物长触须" |
+| Blender 资产 | ✅ `export/blender/`：6 套 JSON（权威）+ OBJ + 导入脚本 + 说明 |
+
+### 导出内容
+
+`export/blender/`：`zombie / skeleton / spider / creeper / enderman / player`
+
+- `<mob>.json`：部件层级、枢轴、旋转、立方体尺寸（1/16 格）
+- `<mob>.obj`：网格预览
+- `blender_import.py`：生成骨架 + 蒙皮网格（顶点组 = 骨骼名，权重 1.0）
+- `README.md`：用法、坐标系、骨骼命名约束、复现导出命令
+
+> 原版模型不是资源文件，是代码里 `LayerDefinition` 现搭的；JSON 是运行时烘焙结果 dump。
+
+### 本机工具链（2026-12-04 03:15）
+
+| 工具 | 状态 |
+| --- | --- |
+| Blender 5.3.0（Steam） | 运行中，MCP 端口 9876 已监听 |
+| MCP for Blender 插件 | 2.1（原 1.5 已禁用，已替换并持久启用） |
+| mcp-for-blender 服务端 | 1.30.0，已注册到 `~/.workbuddy/mcp.json`（需在连接器页点 Trust） |
+| MCprep | 3.6.3 已装入 Blender 5.3（启用时有 scene handler 警告，需 GUI 复核） |
+| Blockbench | 5.2.4（winget 安装） |
+| GeckoLib 插件 | 已放入 `%APPDATA%\Blockbench\plugins`；若未自动加载，在插件商店搜 GeckoLib 一键装 |
+
+> 注意：Blockbench 和 GeckoLib **不是 Blender 插件**。Blockbench 是独立软件，
+> GeckoLib 是它的导出插件 + 游戏内运行时库；Blender 侧的 MC 工具是 MCprep。
+
+### 工具调研
+
+- 新增 `docs/建模工具与流程-v0.1.md`：Blockbench / GeckoLib 插件 / MCprep / Animated Java 对比。
+- 结论：推荐 Blockbench（Modded Entity）建模，或继续 Blender（已有 `blender_import.py` 打底）；
+  两者最终都落成 `LayerDefinition`，不需要额外插件也能回灌。
+
+### 下一步
+
+1. 等美术在 Blender 里做出「双臂→触须」模型并回传骨骼命名。
+2. 我们按同名骨骼写回 `LayerDefinition`，替换 `necromorph` 的模型。
+3. HUD 与弹药铸造机。
+
+---
+
+## 2026-12-04 02:35 — 尸变体分族 + 神印召唤规则 + 实机渲染验证
+
+### 本阶段完成
+
+| 项 | 状态 | 说明 |
+| --- | --- | --- |
+| 尸变体按来源分族 | ✅ | 5 个实体类型：zombie / skeleton / spider / creeper / enderman |
+| 保留来源 AI | ✅ | 骷髅仍射箭、蜘蛛仍跳跃攀爬、苦力怕仍自爆、末影人仍瞬移 |
+| 共享逻辑抽到 `Necromorphs` | ✅ | 标签、变种、精英/首领强化、仇恨目标 |
+| 5 套异化皮肤 | ✅ | 基于原版 UV 重新上色，非直接复用像素 |
+| 精英体型 + BossBar | ✅ | `Attributes.SCALE` + 紫色 BossBar，按 UUID 跟踪 |
+| 神印召唤新规则 | ✅ | 成功 20–60 分钟；无人/达上限 1 分钟；上限 8 |
+| 实体计数改用接口 | ✅ | 转化上限、召唤上限都按 `NecromorphMob` 统计 |
+
+### 实机验证（runClient，非 GameTest）
+
+| 检查 | 结果 |
+| --- | --- |
+| 客户端启动 / 渲染器注册 | ✅ 无崩溃 |
+| 神印结构与 BossBar | ✅ 截图确认紫色 BossBar + 放大体型的尸变体 |
+| 异化皮肤可见 | ✅ 截图确认紫眼、灰绿皮肤、深色衣物（第一版 UV 错位已修） |
+| 转化链路 | ✅ 僵尸死亡后在神印内转化为尸变体 |
+| 修复的运行时崩溃 | **牛/羊无 `attack_damage` 属性**导致 `getAttributeValue` 抛异常（已加空值分支 + 回归测试） |
+| 修复的卡死 | 区块加载时直接放置结构导致递归加载（改为入队 + 每 tick 一个） |
+
+### 测试
+
+`./gradlew runGameTest` → **8/8 通过**（新增：骷髅转化后仍是骷髅身、被动生物无攻击属性也能转化）。
+
+### 已知缺口
+
+| # | 缺口 | 说明 |
+| --- | --- | --- |
+| 1 | 畸变肢体未实现 | 目前是异化皮肤 + 体型缩放，新增肢体需自定义模型/动画 |
+| 2 | 苦力怕变体爆炸破坏方块 | 沿用原版行为，待定是否改为不破坏 |
+| 3 | 首领在区块重载后丢 BossBar | 跟踪表是内存态，重载后需重新 `makeBoss` |
+| 4 | 结构非 Jigsaw | 不参与 `/locate structure`（D13） |
+
+### 下一步
+
+1. **畸变肢体**：目前只做了「异化皮肤 + 体型缩放」，没有新增肢体。
+   下一步用 GeckoLib/自定义 ModelPart 给每族加 1–2 条畸形附肢（骨刺/多臂/背部囊）。
+2. HUD（弹药 + 冷却）。
+3. 弹药铸造机。
+
+---
+
+## 2026-12-04 00:30 — 尸变体实体化 + 神印结构（v0.2 阶段一）
+
+### 本阶段完成
+
+| 项 | 状态 | 位置 |
+| --- | --- | --- |
+| 独立实体 `g2xmc:necromorph`（继承 Zombie 复用渲染） | ✅ | `entity/NecromorphEntity`、`G2Entities` |
+| 变种映射（骷髅→远程、苦力怕→自爆、末影人→潜行、劫掠兽→蛮力） | ✅ | `entity/NecromorphVariants` |
+| 死亡转化（神印半径内 / 被尸变体杀死） | ✅ | `combat/NecromorphConversion` |
+| 神印方块（硬度 50 / 爆抗 1200 / 无掉落 / 亮度 7） | ✅ | `block/MarkerBlock`、`registry/G2Blocks` |
+| 神印 BlockEntity（激活状态、1200s 计时、存档） | ✅ | `block/MarkerBlockEntity` |
+| 神印结构自动生成（主世界/下界/末地，区块加载时放置） | ✅ | `world/MarkerStructures` |
+| 结构内容：神印柱 + 2 刷怪笼（只刷尸变体） + 2 精英守卫 + 战利品箱 | ✅ | `MarkerStructures.build` |
+| 1200s 周期召唤（雷暴→Boss，否则 2–4 精英，同神印上限 8） | ✅ | `world/NecromorphSpawner` |
+| 夜间/雷暴巡逻队（按区域等级 0–3，2–12 只） | ✅ | `world/PatrolSpawner` |
+| 神印注册表（内存集合，避免世界扫描） | ✅ | `world/MarkerRegistry` |
+| 命令：`/g2 spawn`（尸变体）、`/g2 marker`（就地建结构）、`/g2 convert`（测试转化） | ✅ | `command/G2Commands` |
+
+### 验收
+
+| 验证 | 结果 |
+| --- | --- |
+| `./gradlew build` | ✅ 9/9 单测通过 |
+| `./gradlew runGameTest` | ✅ **6/6 通过**（含「僵尸在神印内死亡 → 生成尸变体」） |
+
+### 本阶段新增的 26.2 API 差异
+
+| 旧 | 新 |
+| --- | --- |
+| `WorldChunk` | `LevelChunk`（事件多一个 `boolean sync` 参数） |
+| `ChunkPos` 在 `world.level.chunk` | 在 `world.level` |
+| `ResourceKey.location()` | `identifier()` |
+| `BlockPos.getCenter()` | `Vec3.atCenterOf(pos)` |
+| `Entity.moveTo(...)` | `setPos(...)` + `setYRot(...)` |
+| `Level.getDayTime()` | `getGameTime()` |
+| 方块必须 `Properties.setId(...)` | 否则启动 NPE「Block id not set」 |
+
+### 已知缺口
+
+| # | 缺口 | 说明 |
+| --- | --- | --- |
+| 1 | 结构不用 Jigsaw | 不参与 `/locate structure`，不贴合地形（D13） |
+| 2 | 转化无动画 | 立即替换 + 黑烟，未做 1.5s 转化过程 |
+| 3 | 自爆变种未实现爆炸 | 苦力怕转化后是近战 |
+| 4 | 精英/Boss 共用僵尸外观 | 只放大了属性，没有体型缩放与 BossBar |
+| 5 | 神印开关无道具 | 只能靠代码/命令，缺「魔界之石」 |
+| 6 | 无 HUD / 技能点消费 / 工作方块 | 与上一阶段相同 |
+
+### 下一步
+
+1. 精英体型缩放 + BossBar + 自爆/瞬移变种行为。
+2. HUD（弹药 + 冷却）。
+3. 弹药铸造机（经济闭环第一块）。
+
+---
+
+## 2026-12-04 00:05 — 最小玩法切片完成（编译 / 单测 / GameTest 全绿）
+
+### 阶段目标
+
+「最小玩法切片 + 可扩展框架」：2 个可用角色（被动 + 技能组）、一套普通等级装备、
+1 个基础尸变体敌人、搜刮物、弹药回收物、轻型手枪。
+
+### 验收结果
+
+| 验证 | 命令 | 结果 |
+| --- | --- | --- |
+| 编译 | `./gradlew compileJava compileClientJava` | ✅ BUILD SUCCESSFUL |
+| 单测 | `./gradlew test` | ✅ 9/9 PASSED |
+| 完整构建 | `./gradlew build` | ✅ 产出 `build/libs/g2xmc-0.1.0-slice.jar`（57 KB） |
+| 游戏内测试 | `./gradlew runGameTest` | ✅ 5/5 PASSED，真实服务端加载 mod |
+
+GameTest 覆盖：物品注册、双角色档案默认值、aya 移速被动、mmj +4 HP 被动、
+尸变体标签与 40 HP、技能冷却拦截。**不是只测"注册成功"。**
+
+### 已完成
+
+| 模块 | 内容 | 位置 |
+| --- | --- | --- |
+| 标识 | mod id `g2xmc` / 包 `dev.g2xmc` / 产物 `g2xmc-0.1.0-slice.jar` | `gradle.properties`、`fabric.mod.json` |
+| 存档 | 每角色独立 `CharacterState`（等级/经验/点数/技能/六维），`copyOnDeath` | `player/` |
+| 角色 | aya（移速 +10%）、mmj（+4 HP / +2 护甲） | `character/Characters` |
+| 技能 | 疾风突进、风刃、铁壁、盾击；服务端校验归属 + 冷却 | `skill/` |
+| 枪械 | 轻型手枪：12 发弹匣、30t 换弹、6t 射速、hitscan 32 格、噪音 | `combat/GunItem`、`Hitscan` |
+| 敌人 | 尸变体：原版僵尸 + 标签 + 40 HP + 伤害强化 | `combat/InfectedMobs` |
+| 掉落 | 弹药原料 1–3、值钱杂物 25%、技术资料 10% | `event/G2Events` |
+| 成长 | 400×1.1^(lv-1) 曲线、每级 1 技能点、每 5 级 2 属性点、满级归返 + 扬升 | `progression/LevelCurve` |
+| 噪音 | 开枪/换弹/技能发声，半径内尸变体锁定玩家 | `noise/NoiseBus` |
+| 命令 | character / info / level / state / skill / kit / spawn / noise | `command/G2Commands` |
+| 客户端 | R / V 技能键，只发槽位 | `client/G2xmcClient` |
+| 美术 | 9 张 16×16 占位图标（脚本生成） | `assets/g2xmc/textures/item` |
+| 文档 | README 增加「切片试玩」章节 | `README.md` |
+
+### 当前代码状态
+
+**绿灯，可运行**。`runClient` 后按 README 5.1 的步骤即可试玩。
+未做图形环境实机验证（本机无显示会话），客户端逻辑仅通过编译与代码审查。
+
+### 已知缺口（按优先级）
+
+| # | 缺口 | 影响 | 计划 |
+| --- | --- | --- | --- |
+| 1 | 无 HUD（弹药/冷却） | 只能靠聊天栏提示，手感差 | 下一步 |
+| 2 | 技能默认全部解锁，技能点未消费 | 成长与技能未打通 | M2 接天赋树 |
+| 3 | DEX / INT 只存不用 | 六维有两个是空转 | M2 补攻速/技能伤害 |
+| 4 | 无搜刮容器（箱子/结构） | 只有击杀掉落，没有"搜刮"场景 | M4 |
+| 5 | 装备无词条随机 | 只有固定护符属性 | M2 接 55 条词条 |
+| 6 | 经验曲线是公式近似 | 与原作 100 行表有偏差 | M2 换精确数据 |
+| 7 | 无工作方块 / 经济闭环 | 弹药原料只能捡，不能造弹 | M3 |
+
+### 下一步计划
+
+1. HUD：弹药数 + 技能冷却环（`src/client`）。
+2. 技能解锁接技能点消耗（`/g2 skill learn`）。
+3. 弹药铸造机（第一个工作方块，打通「捡废料 → 造弹 → 开枪」闭环）。
+4. 补 DEX/INT 效果与装备词条随机。
+
+### 关键文件索引
+
+```
+src/main/java/dev/g2xmc/
+├─ G2xmc.java                 入口：组件/物品/档案/事件/命令/网络
+├─ registry/G2Components.java  magazine、quality 数据组件
+├─ registry/G2Items.java       9 件物品
+├─ player/                     CharacterState、PlayerProfile、Profiles
+├─ character/Characters.java   角色定义 + 被动/属性应用
+├─ skill/                      Skills、SkillExecutor
+├─ combat/                     GunItem、Hitscan、InfectedMobs
+├─ noise/                      NoiseBus、NoiseKind
+├─ progression/LevelCurve.java 等级与归返
+├─ event/G2Events.java         登录/重生/击杀
+├─ command/G2Commands.java     /g2 全部子命令
+├─ net/SkillCastPayload.java   C2S 技能包
+└─ gametest/SliceGameTest.java 5 个行为测试
+```
