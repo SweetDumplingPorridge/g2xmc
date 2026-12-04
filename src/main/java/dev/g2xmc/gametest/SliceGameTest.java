@@ -73,12 +73,41 @@ public final class SliceGameTest {
 	public void skillRespectsCooldown(GameTestHelper helper) {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
 		Profiles.get(player).active = "aya";
+		dev.g2xmc.skill.SkillProgression.unlock(player, "wind_dash");
 
 		boolean first = SkillExecutor.cast(player, "wind_dash");
 		boolean second = SkillExecutor.cast(player, "wind_dash");
 
 		if (!first || second) {
 			throw new AssertionError("cooldown not enforced (first=" + first + ", second=" + second + ")");
+		}
+		helper.succeed();
+	}
+
+	@GameTest(maxTicks = 40)
+	public void skillUnlockSpendsOnePoint(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		Profiles.get(player).active = "aya";
+		PlayerProfile profile = Profiles.get(player);
+
+		int before = profile.current().skillPoints;
+		var first = dev.g2xmc.skill.SkillProgression.unlock(player, "wind_dash");
+		if (first != dev.g2xmc.skill.SkillProgression.Result.UNLOCKED) {
+			throw new AssertionError("expected UNLOCKED, got " + first);
+		}
+		if (profile.current().skillPoints != before - 1) {
+			throw new AssertionError("skill point not spent");
+		}
+		if (!dev.g2xmc.skill.SkillProgression.isUnlocked(player, "wind_dash")) {
+			throw new AssertionError("skill still locked after unlock");
+		}
+
+		var again = dev.g2xmc.skill.SkillProgression.unlock(player, "wind_dash");
+		if (again != dev.g2xmc.skill.SkillProgression.Result.ALREADY_UNLOCKED) {
+			throw new AssertionError("second unlock should be ALREADY_UNLOCKED");
+		}
+		if (profile.current().skillPoints != before - 1) {
+			throw new AssertionError("second unlock must not spend another point");
 		}
 		helper.succeed();
 	}

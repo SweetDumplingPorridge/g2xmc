@@ -56,11 +56,18 @@ public final class PlayerProfile {
 	/** Makes sure every registered character has a state object. */
 	public void ensureDefaults() {
 		for (String id : Characters.ids()) {
-			characters.computeIfAbsent(id, key -> new CharacterState());
+			characters.computeIfAbsent(id, key -> starterState());
 		}
 		if (!characters.containsKey(active)) {
 			active = Characters.ids().iterator().next();
 		}
+	}
+
+	/** Fresh characters can unlock both starting skills immediately. */
+	private static CharacterState starterState() {
+		CharacterState state = new CharacterState();
+		state.skillPoints = 2;
+		return state;
 	}
 
 	public CharacterState current() {

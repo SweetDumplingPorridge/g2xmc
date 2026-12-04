@@ -131,6 +131,10 @@ public final class G2Events {
 			cow.setCustomNameVisible(true);
 		}
 
+		for (String skillId : dev.g2xmc.character.Characters.of(dev.g2xmc.player.Profiles.get(player).active).skills()) {
+			dev.g2xmc.skill.SkillProgression.unlock(player, skillId);
+		}
+
 		net.minecraft.world.item.ItemStack pistol = new net.minecraft.world.item.ItemStack(dev.g2xmc.registry.G2Items.LIGHT_PISTOL);
 		pistol.set(dev.g2xmc.registry.G2Components.MAGAZINE, 12);
 		player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, pistol);

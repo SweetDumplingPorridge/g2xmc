@@ -7,6 +7,7 @@ import dev.g2xmc.player.PlayerProfile;
 import dev.g2xmc.player.Profiles;
 import dev.g2xmc.registry.G2Items;
 import dev.g2xmc.skill.SkillExecutor;
+import dev.g2xmc.skill.SkillProgression;
 import dev.g2xmc.skill.Skills;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.minecraft.commands.CommandSourceStack;
@@ -96,6 +97,37 @@ public final class G2Commands {
 													return 1;
 												}))))
 						.then(Commands.literal("skill")
+								.then(Commands.literal("list").executes(ctx -> {
+									ServerPlayer player = ctx.getSource().getPlayerOrException();
+									PlayerProfile profile = Profiles.get(player);
+									Characters.Def character = Characters.of(profile.active);
+									ctx.getSource().sendSuccess(() -> Component.literal(
+											"技能点：" + profile.current().skillPoints), false);
+									for (String id : character.skills()) {
+										Skills.Def def = Skills.of(id);
+										boolean unlocked = profile.current().skillLevel(id) > 0;
+										ctx.getSource().sendSuccess(() -> Component.literal(
+												" - " + def.name() + " (" + id + ") "
+														+ (unlocked ? "已解锁" : "未解锁，1 点")), false);
+									}
+									return 1;
+								}))
+								.then(Commands.literal("unlock")
+										.then(Commands.argument("id", StringArgumentType.word())
+												.executes(ctx -> {
+													ServerPlayer player = ctx.getSource().getPlayerOrException();
+													String id = StringArgumentType.getString(ctx, "id");
+													SkillProgression.Result result = SkillProgression.unlock(player, id);
+													switch (result) {
+														case UNLOCKED -> ctx.getSource().sendSuccess(
+																() -> Component.literal("已解锁：" + Skills.of(id).name()), false);
+														case UNKNOWN_SKILL -> ctx.getSource().sendFailure(Component.literal("未知技能"));
+														case NOT_OWNER -> ctx.getSource().sendFailure(Component.literal("当前角色没有该技能"));
+														case ALREADY_UNLOCKED -> ctx.getSource().sendFailure(Component.literal("已经解锁"));
+														case NO_POINTS -> ctx.getSource().sendFailure(Component.literal("技能点不足"));
+													}
+													return result == SkillProgression.Result.UNLOCKED ? 1 : 0;
+												})))
 								.then(Commands.argument("id", StringArgumentType.word())
 										.executes(ctx -> {
 											ServerPlayer player = ctx.getSource().getPlayerOrException();

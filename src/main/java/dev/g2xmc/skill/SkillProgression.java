@@ -1,0 +1,68 @@
+package dev.g2xmc.skill;
+
+import dev.g2xmc.character.Characters;
+import dev.g2xmc.player.PlayerProfile;
+import dev.g2xmc.player.Profiles;
+import net.minecraft.server.level.ServerPlayer;
+
+/**
+ * Skill point spending. Skills start locked; one point unlocks a character's
+ * skill permanently for that character.
+ */
+public final class SkillProgression {
+	public enum Result {
+		UNLOCKED,
+		UNKNOWN_SKILL,
+		NOT_OWNER,
+		ALREADY_UNLOCKED,
+		NO_POINTS
+	}
+
+	private SkillProgression() {
+	}
+
+	public static boolean isUnlocked(ServerPlayer player, String skillId) {
+		return Profiles.get(player).current().skillLevel(skillId) > 0;
+	}
+
+	public static Result unlock(ServerPlayer player, String skillId) {
+		Skills.Def def = Skills.of(skillId);
+		if (def == null) {
+			return Result.UNKNOWN_SKILL;
+		}
+		PlayerProfile profile = Profiles.get(player);
+		Characters.Def character = Characters.of(profile.active);
+		if (!character.id().equals(def.owner()) || !character.skills().contains(skillId)) {
+			return Result.NOT_OWNER;
+		}
+		CharacterStateView state = new CharacterStateView(profile);
+		if (state.skillLevel(skillId) > 0) {
+			return Result.ALREADY_UNLOCKED;
+		}
+		if (state.skillPoints() <= 0) {
+			return Result.NO_POINTS;
+		}
+		state.spendPoint();
+		state.unlock(skillId);
+		return Result.UNLOCKED;
+	}
+
+	/** Thin alias so the command layer and tests do not touch profile internals. */
+	private record CharacterStateView(PlayerProfile profile) {
+		int skillLevel(String id) {
+			return profile.current().skillLevel(id);
+		}
+
+		int skillPoints() {
+			return profile.current().skillPoints;
+		}
+
+		void spendPoint() {
+			profile.current().skillPoints--;
+		}
+
+		void unlock(String id) {
+			profile.current().skills.put(id, 1);
+		}
+	}
+}

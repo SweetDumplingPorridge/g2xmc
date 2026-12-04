@@ -45,6 +45,11 @@ public final class SkillExecutor {
 			player.sendSystemMessage(Component.literal("当前角色无法使用该技能"));
 			return false;
 		}
+		if (!SkillProgression.isUnlocked(player, skillId)) {
+			player.sendSystemMessage(Component.literal(
+					"技能未解锁：" + def.name() + "（/g2 skill unlock " + skillId + "）"));
+			return false;
+		}
 		long now = player.level().getGameTime();
 		long readyAt = COOLDOWNS.getOrDefault(player.getUUID(), Map.of()).getOrDefault(skillId, 0L);
 		if (now < readyAt) {
