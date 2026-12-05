@@ -1,9 +1,11 @@
 package dev.g2xmc.gametest;
 
 import dev.g2xmc.G2xmc;
+import dev.g2xmc.ServerState;
 import dev.g2xmc.block.MarkerBlockEntity;
 import dev.g2xmc.character.Characters;
 import dev.g2xmc.combat.BossBars;
+import dev.g2xmc.combat.NecromorphConversion;
 import dev.g2xmc.entity.G2Entities;
 import dev.g2xmc.entity.NecromorphEntity;
 import dev.g2xmc.entity.NecromorphMob;
@@ -17,6 +19,7 @@ import dev.g2xmc.player.Profiles;
 import dev.g2xmc.registry.G2Blocks;
 import dev.g2xmc.registry.G2Items;
 import dev.g2xmc.skill.SkillExecutor;
+import dev.g2xmc.world.MarkerRegistry;
 import dev.g2xmc.world.MarkerStructures;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerEntityEvents;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
@@ -514,5 +517,106 @@ public final class SliceGameTest {
 				throw new AssertionError("zombie death inside marker did not convert");
 			}
 		});
+	}
+
+	/**
+	 * The marker set is static and server-scoped. Shutting the server down never
+	 * calls {@code BlockEntity#setRemoved} (the only caller of
+	 * {@code ServerLevel#unload} is the chunk unload queue), so without an
+	 * explicit reset the positions of an old world stay in memory; a second world
+	 * opened in the same JVM would then convert mobs at coordinates where it has
+	 * no marker. Both the registry content and the resulting behaviour are
+	 * asserted, and the "live marker does convert" guard keeps the second half
+	 * from passing for the wrong reason.
+	 */
+	@GameTest(maxTicks = 120)
+	public void markerStateDoesNotOutliveTheServer(GameTestHelper helper) {
+		ServerLevel level = helper.getLevel();
+		BlockPos center = helper.absolutePos(new BlockPos(8, 2, 8));
+		AABB wide = AABB.ofSize(Vec3.atCenterOf(center), 160, 80, 160);
+		clearNecromorphs(level, wide);
+		MarkerStructures.build(level, center);
+
+		helper.assertTrue(MarkerRegistry.isWithinActive(level, center, MarkerBlockEntity.RADIUS),
+				"a freshly built marker is not registered, so the reset below would pass vacuously");
+
+		Zombie live = helper.spawn(EntityTypes.ZOMBIE, 9, 2, 9);
+		helper.assertTrue(NecromorphConversion.tryConvert(level, live, false),
+				"a death at a live marker must convert; the rest of this test would be meaningless");
+		clearNecromorphs(level, wide);
+
+		ServerState.reset(level.getServer());
+
+		helper.assertFalse(MarkerRegistry.isWithinActive(level, center, MarkerBlockEntity.RADIUS),
+				"marker survived the server stop: the next world would convert mobs here");
+		helper.assertTrue(MarkerRegistry.count(level) == 0,
+				"marker registry still holds " + MarkerRegistry.count(level) + " entries after reset");
+
+		Zombie after = helper.spawn(EntityTypes.ZOMBIE, 9, 2, 9);
+		helper.assertFalse(NecromorphConversion.tryConvert(level, after, false),
+				"a mob still converts at a marker left over from the previous world session");
+		helper.succeed();
+	}
+
+	/** Same lifetime rule for boss bars: they pin their viewers, so they must not survive the server. */
+	@GameTest(maxTicks = 60)
+	public void bossBarStateDoesNotOutliveTheServer(GameTestHelper helper) {
+		ServerLevel level = helper.getLevel();
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		NecromorphEntity boss = helper.spawn(G2Entities.NECROMORPH, 4, 2, 4);
+		Necromorphs.makeBoss(boss);
+		player.setPos(boss.getX(), boss.getY(), boss.getZ());
+		BossBars.tick();
+		helper.assertTrue(BossBars.bar(boss.getUUID()) != null, "the boss never got a bar");
+
+		ServerState.reset(level.getServer());
+
+		helper.assertTrue(BossBars.bar(boss.getUUID()) == null,
+				"bar survived the server stop: it keeps the old viewers referenced for the JVM's lifetime");
+		helper.succeed();
+	}
+
+	/** Skill cooldowns are keyed by player UUID and would otherwise carry into the next world. */
+	@GameTest(maxTicks = 60)
+	public void skillCooldownsDoNotOutliveTheServer(GameTestHelper helper) {
+		ServerLevel level = helper.getLevel();
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		Profiles.get(player).active = "aya";
+		dev.g2xmc.skill.SkillProgression.unlock(player, "wind_dash");
+
+		helper.assertTrue(SkillExecutor.cast(player, "wind_dash"), "the first cast should succeed");
+		helper.assertTrue(SkillExecutor.remaining(player, "wind_dash") > 0,
+				"no cooldown recorded, the reset below would pass vacuously");
+
+		ServerState.reset(level.getServer());
+
+		helper.assertTrue(SkillExecutor.remaining(player, "wind_dash") == 0,
+				"cooldown survived the server stop: a new world would start on cooldown");
+		helper.succeed();
+	}
+
+	/**
+	 * The client mirror of cooldowns starts empty on every connection while the
+	 * server keeps its own table, so a relog inside a cooldown used to show a green
+	 * "ready" line in the HUD next to a server that still answered "冷却中". This
+	 * asserts what the join hook queues: live cooldowns only, with a real duration.
+	 */
+	@GameTest(maxTicks = 60)
+	public void joinResyncsLiveCooldowns(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		Profiles.get(player).active = "aya";
+		dev.g2xmc.skill.SkillProgression.unlock(player, "wind_dash");
+
+		helper.assertTrue(SkillExecutor.remainingCooldowns(player).isEmpty(),
+				"nothing is cooling down yet, so nothing should be queued for the client");
+
+		helper.assertTrue(SkillExecutor.cast(player, "wind_dash"), "the first cast should succeed");
+		var pending = SkillExecutor.remainingCooldowns(player);
+		helper.assertTrue(pending.containsKey("wind_dash"),
+				"a live cooldown was not queued: the HUD would show it as ready after a relog");
+		helper.assertTrue(pending.get("wind_dash") > 0, "the queued cooldown carries no ticks");
+		helper.assertFalse(pending.containsKey("wind_blade"),
+				"a ready skill must not be queued as cooling down");
+		helper.succeed();
 	}
 }

@@ -49,8 +49,8 @@
 export JAVA_HOME=/path/to/jdk-25   # Windows: 指向 JDK 25 安装目录
 
 ./gradlew build          # 编译 + 单元测试 + 打包
-./gradlew test           # 仅单元测试（12 项）
-./gradlew runGameTest    # 无头 GameTest 服务器（8 项，含真实世界转化链路）
+./gradlew test           # 仅单元测试（31 项）
+./gradlew runGameTest    # 无头 GameTest 服务器（21 项，含真实世界转化链路）
 ```
 
 产物：`build/libs/g2xmc-<version>.jar`。

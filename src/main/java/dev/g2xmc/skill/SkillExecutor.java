@@ -75,6 +75,47 @@ public final class SkillExecutor {
 		return ok;
 	}
 
+	/**
+	 * Remaining cooldowns of the skills this player could currently cast, in ticks.
+	 *
+	 * <p>The table above is server-side only and the client mirror starts empty on
+	 * every connection. Without a resync at join, a player who relogged inside a
+	 * cooldown saw a green "ready" line in the HUD while the server kept
+	 * answering "冷却中".
+	 */
+	public static Map<String, Integer> remainingCooldowns(ServerPlayer player) {
+		Map<String, Integer> pending = new java.util.LinkedHashMap<>();
+		Characters.Def character = Characters.of(Profiles.get(player).active);
+		for (String skillId : character.skills()) {
+			long left = remaining(player, skillId);
+			if (left > 0) {
+				pending.put(skillId, (int) Math.min(Integer.MAX_VALUE, left));
+			}
+		}
+		return pending;
+	}
+
+	/** Pushes {@link #remainingCooldowns} to the client so the HUD matches the server. */
+	public static void syncCooldowns(ServerPlayer player) {
+		remainingCooldowns(player).forEach((skillId, ticks) ->
+				net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking.send(player,
+						new dev.g2xmc.net.SkillCooldownPayload(skillId, ticks)));
+	}
+
+	/**
+	 * Forgets every recorded cooldown and returns how many players had one.
+	 *
+	 * <p>Keyed by player UUID, so the table outlives the player and, without a
+	 * reset, the world session: nothing else removes an entry — not a disconnect,
+	 * not a save — so a new world entered by the same account would start with the
+	 * previous world's cooldowns still running.
+	 */
+	public static int clearCooldowns() {
+		int dropped = COOLDOWNS.size();
+		COOLDOWNS.clear();
+		return dropped;
+	}
+
 	public static long remaining(ServerPlayer player, String skillId) {
 		long now = player.level().getGameTime();
 		long readyAt = COOLDOWNS.getOrDefault(player.getUUID(), Map.of()).getOrDefault(skillId, 0L);

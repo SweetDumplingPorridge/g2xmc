@@ -30,6 +30,8 @@ public final class G2Events {
 			Characters.applyPassive(player);
 			Characters.applyStats(player);
 			dev.g2xmc.net.ProfileSync.send(player);
+			// Server cooldowns survive a relog; the client mirror does not.
+			dev.g2xmc.skill.SkillExecutor.syncCooldowns(player);
 
 			// Dev-only visual check: G2XMC_DEV_DEMO=1 builds a marker and a few
 			// necromorphs in front of the player on join.

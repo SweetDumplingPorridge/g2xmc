@@ -110,6 +110,25 @@ public final class BossBars {
 		}
 	}
 
+	/**
+	 * Drops every bar and returns how many were held.
+	 *
+	 * <p>Bars are keyed by entity UUID and each one keeps its viewers referenced.
+	 * In a measured shutdown the entity unload path had already removed them, so
+	 * this is an invariant rather than the only cleanup: any future path that
+	 * stops the server without unloading entities would otherwise pin the old
+	 * {@code ServerPlayer}s (and what they reference) for the JVM's lifetime.
+	 */
+	public static int clear() {
+		int dropped = BARS.size();
+		for (ServerBossEvent bar : BARS.values()) {
+			bar.removeAllPlayers();
+		}
+		BARS.clear();
+		TRACKED.clear();
+		return dropped;
+	}
+
 	/** Test / diagnostic hook: the live bar of a boss, or {@code null} when none is shown. */
 	public static ServerBossEvent bar(UUID bossId) {
 		return BARS.get(bossId);

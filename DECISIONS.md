@@ -40,6 +40,7 @@
 | [D31](#d31--terrain_adaptation-保持-beard_thin否决-beard_box) | 2026-12-05 | 保持 `beard_thin` | 有效 |
 | [D32](#d32--首领血条绑定实体生命周期事件不绑定实例) | 2026-12-05 | 首领血条生命周期 | 有效 |
 | [D33](#d33--神印改为核心--侧翼多片段-jigsaw侧翼用战利品箱而非-vault) | 2026-12-05 | 神印多片段 + 侧翼变体 | 有效 |
+| [D34](#d34--服务器级静态表显式清空冷却在登录时补发) | 2026-12-05 | 服务器级静态表生命周期 | 有效 |
 
 ---
 
@@ -291,3 +292,14 @@
 - **关键约束（踩过）**：`StructurePoolElement.getGroundLevelDelta()` 在 26.2 返回 **1**，`JigsawPlacement` 据此把整段下移一格。因此调试路径的锚点必须放在**柱底**（`center`）而不是基座层（`center.below()`），否则基座会埋进地里一格。
 - **影响**：`size` 与 `MarkerStructures.MAX_DEPTH` 必须同步（单测已锁）；核心模板 `(3,0,3)` 被锚点占用，其 `final_state` 必须写回 `g2xmc:marker_base` 才不会在平台上留洞；侧翼的 `final_state` 一律为 air，兼作开口清场。要「四向侧翼」只需在核心另外两条边各加一个连接件，池不用改。
 - **验证**：种子 `g2xmc-wings` 实测 3 处，每处 111 个基座（49 + 31 + 31）、3 柱、3–4 刷怪笼、1–3 箱、**残留 jigsaw 0 个**；`tools/render_site.py` 渲染三处确认侧翼与基座同层贴地。单测 `MarkerTemplateTest`（连接件 NBT / final_state / 侧翼不可再生长 / 模板坐标唯一）与 GameTest `markerBuilderPlacesTheWorldgenTemplate`（侧翼存在、jigsaw 全部解析）共同守护。
+
+## D34 — 服务器级静态表显式清空，冷却在登录时补发
+
+- **日期**：2026-12-05
+- **决策**：新增 `ServerState.init()`，监听 Fabric 的 `ServerLifecycleEvents.SERVER_STOPPED`（`MinecraftServer#stopServer` 的 TAIL），在其中清空三张服务器级静态表——`MarkerRegistry`、`BossBars`（含 `TRACKED`）、`SkillExecutor` 冷却表——并打一行带计数的 INFO；另在 `G2Events` 的 JOIN 里、`ProfileSync.send` 之后调用 `SkillExecutor.syncCooldowns(player)`，把仍在冷却的技能剩余 tick 补发客户端。
+- **理由（已证实的缺口）**：`SkillExecutor.COOLDOWNS` 以玩家 UUID 为键，只在施法成功时写入，**全仓库没有任何移除路径**（不断线清、不随存档结束清）。客户端 `SkillCooldownState` 每次连接都是空表且从不查询服务端，于是在冷却内重连会看到绿色「就绪」，施法却被服务端以「冷却中」拒绝；同一 JVM 换一个存档，新世界还会继承上一个世界最长 20 秒的冷却。
+- **被实测否证的部分**：原本的假设是「关服不调用 `BlockEntity#setRemoved`，印记表会跨存档泄漏，导致新世界在旧坐标触发转化」。源码上 `ServerLevel#unload` 确实是唯一会走到 `clearAllBlockEntities` → `setRemoved` 的路径，而它的唯一调用者是 `ChunkMap` 的卸载队列；但实测关服时该队列确实被处理了——dev server 放 1 个印记（外加世界自带自然印记），日志为 10 次 register 对 10 次 unregister、`dropped 0 markers`；带 `g2_boss` 标签召唤的尸变体同样在实体卸载路径上被清（`dropped 0 boss bars`）。因此印记与血条不存在实质性泄漏，`ServerState` 对这两张表只是**显式声明生命周期**，不宣称修掉了不存在的 bug。
+- **为什么不改成按 server 实例键控/弱引用**：那样每次查询都要传 server 上下文（`MarkerRegistry.isWithinActive` 的调用点全部变形），且回收时机取决于 GC；显式生命周期事件可测、可观测，也更容易在没有卸载路径时兜住。
+- **影响**：以后新增服务器级静态表必须在这里登记清空；关服日志会输出 `dropped N markers, N boss bars, N skill cooldown holders`，可直接用来验证钩子是否触发。`syncCooldowns` 的发送时机与既有 `ProfileSync.send` 相同（D29），不新增包类型。
+- **验证**：4 项 GameTest——`markerStateDoesNotOutliveTheServer`（注册 → 转化成功 → reset → 不再转化）、`bossBarStateDoesNotOutliveTheServer`、`skillCooldownsDoNotOutliveTheServer`、`joinResyncsLiveCooldowns`（空集合 / 冷却项带正 tick / 就绪项不入列）。反向验证：把 `reset` 的三行改成 `= 0`，前三条分别精确失败。实机：`runServer` + RCON `setblock`、`summon`、`/stop` 走真实关服路径，计数与临时 register/unregister 探针一致（探针已移除）。
+- **未覆盖**：`syncCooldowns` 的调用点（JOIN 钩子内那一行）没有自动化测试，只断言了「该发什么」；客户端收到后的 HUD 表现仍需显示会话目视。

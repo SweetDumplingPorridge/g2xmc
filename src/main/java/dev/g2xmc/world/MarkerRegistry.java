@@ -12,7 +12,8 @@ import net.minecraft.world.level.Level;
  * Tracks activated markers per dimension without scanning chunks.
  *
  * <p>Marker block entities register on load and unregister on removal, so the
- * conversion check is a small set lookup instead of a world scan.
+ * conversion check is a small set lookup instead of a world scan. The map is
+ * server-scoped static state; {@link #clear()} runs when the server stops.
  */
 public final class MarkerRegistry {
 	private static final Map<ResourceKey<Level>, Set<BlockPos>> ACTIVE = new ConcurrentHashMap<>();
@@ -61,5 +62,25 @@ public final class MarkerRegistry {
 	public static int count(Level level) {
 		Set<BlockPos> set = ACTIVE.get(level.dimension());
 		return set == null ? 0 : set.size();
+	}
+
+	/**
+	 * Drops every registered marker and returns how many were held.
+	 *
+	 * <p>Markers normally leave the set on chunk unload, and a measured shutdown
+	 * (dev server, one natural site plus a placed block) unregistered all of them
+	 * — 10 registers, 10 unregisters — before {@code SERVER_STOPPED}. The reset is
+	 * therefore the explicit invariant, not the only mechanism: it states the
+	 * lifetime in one place and still covers a path that drops a chunk without
+	 * calling {@code ServerLevel#unload} (the only caller of
+	 * {@code BlockEntity#setRemoved} for chunk contents).
+	 */
+	public static int clear() {
+		int dropped = 0;
+		for (Set<BlockPos> set : ACTIVE.values()) {
+			dropped += set.size();
+		}
+		ACTIVE.clear();
+		return dropped;
 	}
 }

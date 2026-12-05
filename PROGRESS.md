@@ -1,5 +1,26 @@
 # PROGRESS
 
+## 2026-12-05 15:08 — 技能冷却的生命周期：重连补发 + 关服清空
+
+| 项 | 内容 |
+| --- | --- |
+| 选题 | 待办 1 卡在 owner 观感决策，待办 2/3 已完成，待办 4（四向侧翼）属可选增强。本轮取「HUD 收尾」里可无头验证的一处不一致：服务端冷却表在重连后仍生效，客户端镜像是空的 → HUD 显示绿色「就绪」，施法却被拒「冷却中」 |
+| 根因 | `SkillExecutor.COOLDOWNS` 以玩家 UUID 为键，只在施法成功时写入，**没有任何移除路径**：断线不清、存档结束不清、关服也不清。客户端 `SkillCooldownState` 每次连接都是空表，且从不查询服务端 |
+| 修复 1 | 新增 `SkillExecutor.remainingCooldowns(player)`（只返回当前角色技能中仍在冷却的项，单位 tick）与 `syncCooldowns(player)`；`G2Events` 的 JOIN 在 `ProfileSync.send` 之后补发，HUD 重连后即与服务端一致 |
+| 修复 2 | 新增 `ServerState.init()` 监听 Fabric `SERVER_STOPPED`（`MinecraftServer#stopServer` 的 TAIL），统一清空三张服务器级静态表（`MarkerRegistry` / `BossBars` / `SkillExecutor`），并打一行带计数的 INFO |
+| 顺带否证 | 本轮原本假设「关服不调用 `BlockEntity#setRemoved`，印记表会跨存档泄漏」。实测**否证**：dev server 下 1 个 `/setblock` 印记 + 世界自带自然印记，关服日志为 10 次 register 对 10 次 unregister、`dropped 0 markers`；带 `g2_boss` 的尸变体同样在实体卸载路径被清（`dropped 0 boss bars`）。真正残留的只有技能冷却表（最终关服 `dropped 2 skill cooldown holders`）。所以 `ServerState` 是「三张表的显式生命周期声明」，不是修一个已存在的印记泄漏——这条结论写进 D34，避免下一轮重复调查 |
+| 测试 | 新增 4 项 GameTest：`markerStateDoesNotOutliveTheServer`、`bossBarStateDoesNotOutliveTheServer`、`skillCooldownsDoNotOutliveTheServer`、`joinResyncsLiveCooldowns`（空集合、冷却项带正 tick、就绪项不入列，三条互相约束，避免空转） |
+| 反向验证 | 把 `reset` 的三行清空改成 `= 0` → 前三条精确失败（`marker survived the server stop…` / `bar survived…` / `cooldown survived…`），恢复后全绿 |
+| 实机验证 | `runServer` + RCON：`setblock` 放印记、`summon g2xmc:necromorph {Tags:["g2_boss"]}`、`/stop`；日志出现 `server stopped: dropped …`，计数与临时探针的 register/unregister 一致 |
+| 未覆盖 | JOIN 钩子的**调用点**（`syncCooldowns` 那行）没有 GameTest，只断言了「该发什么」；不过发送时机与既有的 `ProfileSync.send`（D29）完全相同 |
+| 验收 | `./gradlew build` ✅ 31/31 单测；`./gradlew runGameTest` ✅ 21/21（原 17） |
+
+### 待办（更新）
+
+1. 地基裙边：维持现状（owner 决定；残余边缘悬空见 D24/D31）
+2. 四向侧翼（可选增强，非缺陷）：核心另外两条边各加一个连接件，池不用改
+3. 新玩法缺口（转化动画、魔界之石、DEX/INT 生效）仍需 PLAN 授权，不自行动手
+
 ## 2026-12-05 14:55 — 神印多片段化（侧翼变体）+ 离线等距渲染
 
 | 项 | 内容 |
