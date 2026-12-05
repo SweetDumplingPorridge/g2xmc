@@ -1,5 +1,36 @@
 # PROGRESS
 
+## 2026-12-06 — P2-5 统一角色状态快照 + 51 点自动节点（D55）
+
+| 项 | 内容 |
+| --- | --- |
+| 触发 | 待办 1（B5 架构审查 `docs/REVIEW-ARCH-B5-2026-12-06.md` P2-5）。三项要求：升级/解锁/点天赋/切角色走同一发布入口、"能否购买/为何不能"提成共享纯函数、补 D43 的 51 点自动节点 |
+| 云端 | `fetch --prune` 后三个远端分支 `review/b4-damage-layer`、`docs/b5-architecture-review`、`fix/gradlew-executable` **均已合入**（PR #1/#3/#2，squash）：`git log origin/main..origin/<b>` 各只剩分支自身那条已被压缩的提交，`git diff origin/main origin/<b>` 显示它们整体落后于 main。PR 列表 3 条全 `MERGED`，无新 review 分支、无待处理项。工作区干净，无他人未提交改动 |
+| **缺陷 1（真实，玩法缺失）** | **第 11 层节点谁都拿不到**：`TalentRules.isAutoNode` 让 `canLevelUp` 对它恒假（不能买），而全仓库没有任何代码授予它 → 51 点投入后既不能买也没被给，`battle_121` 的「枪械伤害 +7.5%」等解码效果永远不生效。修法：`TalentProgression.grantAutoNodes(state)` 在发布入口统一补齐；`TalentRules.shouldGrantAuto` 以「当前等级 ≤ 0 且本类别已投入 ≥ 51」为准，写入即止，**不扣点** |
+| **缺陷 2（真实，客户端快照过期）** | **升级后天赋界面点数不更新**：`AFTER_DEATH` 的升级分支只调 `Characters.applyStats`，既不发 `ProfileSync` 也不发 `TalentSyncPayload`；技能解锁只发 `ProfileSync`（天赋界面头部显示的正是 `skillPoints`）。表现：杀怪升级后天赋界面仍显示旧点数，新点数对应的节点被画成"点数不足"，必须切角色或重登才能用。修法：新增 `player/Progression.publish(player)` 作为唯一发布入口（归一化 → 重算属性 → 记指纹 → 发两包），登录/重生/升级/技能解锁/点天赋/切角色全部改走它 |
+| **缺陷 3（真实，UI 与服务端不一致）** | **前置未满足的节点被画成可点**：`TalentScreen` 只调 `TalentRules.canLevelUp`（不看前置），服务端 `spend` 却会拒 → 绿节点点下去被拒。修法：新增 `TalentRules.refusal(...)` 返回唯一原因（`MAXED / AUTO_NODE / NO_POINTS / LAYER_LOCKED / PREREQUISITE`），服务端 `spend`、`canSpend`、命令列表、客户端渲染全部读它；顺序沿用服务端历史顺序（满级优先于点数、点数优先于锁层） |
+| 顺带修掉的分歧 | **`categoryPoints` 有两份实现**：`TalentRules` 里一份纯函数、`TalentProgression` 里又手写了一遍循环，两份各自演化。反向验证时第一次只破坏了纯函数那份，GameTest 全绿——因为没人调它。现已合并为一份（带 `category` 过滤参数），`TalentProgression` 两个重载都委托过去 |
+| 口径决定 | 自动节点**不计入**"已投入点数"：`categoryPoints` 跳过第 11 层。否则刚授予就变成 52，且以后每加一个阈值都会因为一个免费节点而偏移 1。授予是幂等的（等级已 >0 即不再写），所以登录/切角色/消费各跑一次不会双计，也不会重复扣点 |
+| 界面 | 第 11 层节点显示「自」而非「锁」，tooltip 增加「本类别投入 51 点后自动获得，不消耗技能点」；`/g2 talent list` 每行附拒绝原因（`可提升/已满级/自动获得/点数不足/该层未解锁/前置未满`），便于无头排查 |
+| 测试 | 单测 **123 → 127**（新增 4：`refusal` 的判定顺序、自动授予幂等、授予不计入投入、51 点授予一次且效果真的进通道）；GameTest **75 → 77**（新增 `fiftyOnePointsAutoGrantTheLayerElevenNode`：走真实 `spend` 路径投满 51 点 → 节点到手、点数只扣 51、再发布一次不重复；`sharedRefusalReportsAnUnmetPrerequisite`：共享规则与 `canSpend` 必须一致） |
+| 反向验证 | 三轮，均精确失败后恢复：① `grantAutoNodes` 提前返回 → 单测 `fiftyOnePointsGrantTheLayerElevenNodeOnceAndItsEffectApplies` + GameTest `51 points in battle must grant battle_121, level was 0`；② `categoryPoints` 的跳层条件失效 → 单测 2 项 + GameTest `the granted node must not count as a spent point`；③ `refusal` 忽略前置 → 单测 `refusalNamesTheFirstBlockingReason` + GameTest **2 项**（含既有的 `prerequisiteTalentIsEnforced`，说明 `spend` 确实已委托给共享函数，而不是各留一份判断） |
+| 验收 | `./gradlew build --rerun-tasks` ✅ 127/127 单测；`./gradlew runGameTest` ✅ 77/77（"All 77 required tests passed"） |
+| 未覆盖 | ① 客户端渲染未目视（无显示会话）：颜色/「自」标记/tooltip 新行只有静态推理；② 「升级后点数即时可见」修的是服务端发布路径，真实客户端是否立刻重绘仍要显示会话确认；③ 读档归一化只覆盖自动节点，`PlayerProfile` v1/v2 往返与"不兼容副武器"仍归 B6 |
+
+### 待裁定（本轮新增）
+
+1. **special 类别没有第 11 层节点**：`talents.json` 里第 11 层只有 `battle_121 / survival_122 / support_123`，`special` 一条也没有（`TalentRulesTest` 已断言这个形状）。于是 special 投满 51 点拿不到任何自动节点。是按"数据即真相"保持现状，还是补一条（需原作数据支持，不能臆造）——留给 owner
+2. **自动节点在界面上的语义**：当前按"已满级"显示（紫），与玩家花点满级的节点同色。若希望区分"自动获得"，需要额外的颜色/标记，属表现层取舍
+
+### 待办（更新）
+
+1. **B6 存档边界**：`PlayerProfile` v1/v2 往返样例、未知未来版本拒绝破坏性写回、满背包迁移不丢账、读档归一化副武器、改价前的已支付金额口径
+2. **B6 经济**：货币点数化 + 按枪备弹 + 铸造台 + 回收 1% + 副武器无限备弹 + 双持备弹独立
+3. **B7** 专属背包/菜单/HUD（耐力/护盾/护甲/忍痛条；客户端快照统一）
+4. 待 owner 裁定：`gunshot_ap` 是否进 `#bypasses_cooldown`；D48 的 R3/R4/R8；本轮的 special 第 11 层与自动节点配色
+5. 护甲容量池持久化与修甲台（P4）；犬走椛"闪避转免伤"、天赋背身角度、六角色近战特例（缺数据）
+6. 显示会话目视：开镜视觉、滑铲身位、新键位手感、HUD 当前槽高亮、天赋界面新标记
+
 ## 2026-12-06 — B5 架构审查修复（P1-1 会话出口 / P1-2 枪伤类别 / P1-3 切角色副武器 / P1-4 危险区归属）
 
 | 项 | 内容 |

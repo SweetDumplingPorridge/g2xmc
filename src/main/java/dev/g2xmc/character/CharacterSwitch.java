@@ -107,11 +107,10 @@ public final class CharacterSwitch {
 		profile.ensureDefaults();
 
 		Characters.applyPassive(player);
-		Characters.applyStats(player);
-		dev.g2xmc.net.ProfileSync.send(player);
+		// Progression publish: normalises the target's talent save (layer-11 auto
+		// node), applies attributes and refreshes both snapshots in one step.
+		dev.g2xmc.player.Progression.publish(player);
 		dev.g2xmc.net.CombatSyncPayload.send(player);
-		// Talent levels are per character, so the screen must be refreshed too.
-		dev.g2xmc.net.TalentSyncPayload.send(player);
 
 		player.sendOverlayMessage(Component.literal("切换角色：" + Characters.of(targetId).display()
 				+ (refund > 0 ? "（退回技能点 " + refund + "）" : "")));

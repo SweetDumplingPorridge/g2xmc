@@ -1996,6 +1996,62 @@ public final class SliceGameTest {
 	}
 
 	/**
+	 * Reaching 51 points in a category must hand out its layer-11 node, for free,
+	 * exactly once.
+	 *
+	 * <p>Before this the node was unreachable: {@code TalentRules.isAutoNode} made
+	 * it unbuyable and nothing ever granted it, so its decoded effects (for
+	 * battle_121: +7.5% gun damage) never applied to anyone.
+	 */
+	@GameTest(maxTicks = 120)
+	public void fiftyOnePointsAutoGrantTheLayerElevenNode(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		var state = Profiles.get(player).current();
+		state.skillPoints = 200;
+
+		spendInCategory(player, "battle", dev.g2xmc.talent.TalentRules.LAYER_11_POINTS, "", helper);
+
+		helper.assertTrue(state.talentLevel("battle_121") == 1,
+				"51 points in battle must grant battle_121, level was " + state.talentLevel("battle_121"));
+		helper.assertTrue(state.skillPoints == 200 - dev.g2xmc.talent.TalentRules.LAYER_11_POINTS,
+				"the auto node must be free, skill points left " + state.skillPoints);
+		helper.assertTrue(dev.g2xmc.talent.TalentProgression.categoryPoints(state, "battle")
+				== dev.g2xmc.talent.TalentRules.LAYER_11_POINTS,
+				"the granted node must not count as a spent point");
+
+		// Every later publish (join, respawn, character switch, another spend) runs
+		// the same normalisation and must be a no-op here.
+		dev.g2xmc.player.Progression.publish(player);
+		helper.assertTrue(state.talentLevel("battle_121") == 1, "the auto node was granted twice");
+		helper.assertTrue(state.skillPoints == 200 - dev.g2xmc.talent.TalentRules.LAYER_11_POINTS,
+				"a re-publish charged a point, left " + state.skillPoints);
+		helper.succeed();
+	}
+
+	/**
+	 * A node behind an unmet prerequisite must be reported as such by the shared
+	 * rule, because the client screen paints from the same function.
+	 */
+	@GameTest(maxTicks = 40)
+	public void sharedRefusalReportsAnUnmetPrerequisite(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		var state = Profiles.get(player).current();
+		state.skillPoints = 500;
+
+		var def = dev.g2xmc.data.GameplayData.talent("battle_065");
+		helper.assertTrue(def != null && def.prerequisite() != null, "battle_065 lost its prerequisite");
+		spendInCategory(player, "battle",
+				dev.g2xmc.talent.TalentRules.pointsRequiredForLayer(def.layer()), def.id(), helper);
+
+		var refusal = dev.g2xmc.talent.TalentProgression.refusal(state, def);
+		helper.assertTrue(refusal == dev.g2xmc.talent.TalentRules.Refusal.PREREQUISITE,
+				"expected PREREQUISITE from the shared rule, got " + refusal);
+		helper.assertTrue(!dev.g2xmc.talent.TalentProgression.canSpend(state, def),
+				"canSpend must agree with the refusal");
+		helper.succeed();
+	}
+
+	/**
 	 * Spends points inside one category until {@code target} points are in it,
 	 * walking layers from the bottom and skipping {@code skipId}.
 	 */

@@ -47,6 +47,66 @@ public final class TalentRules {
 	}
 
 	/**
+	 * Whether the auto node at {@code layer} still has to be handed out.
+	 *
+	 * <p>Granting is idempotent: once the level is recorded the threshold no
+	 * longer grants anything, so a save/load round trip cannot hand out a second
+	 * copy and cannot charge a point for the first one.
+	 */
+	public static boolean shouldGrantAuto(int layer, int currentLevel, int pointsSpentInCategory) {
+		return currentLevel <= 0 && isAutoNode(layer, pointsSpentInCategory);
+	}
+
+	/**
+	 * The single reason a node cannot be levelled right now.
+	 *
+	 * <p>Both the server ({@code TalentProgression.spend}) and the client screen
+	 * resolve this through the same function, so "greyed out" and "refused" can no
+	 * longer disagree — before this existed the screen ignored prerequisites and
+	 * painted a node green that the server would reject.
+	 */
+	public enum Refusal {
+		ALLOWED,
+		MAXED,
+		/** Layer 11: granted at 51 points, never bought. */
+		AUTO_NODE,
+		NO_POINTS,
+		LAYER_LOCKED,
+		PREREQUISITE
+	}
+
+	/**
+	 * Why a node cannot be levelled, or {@link Refusal#ALLOWED}.
+	 *
+	 * <p>Order matters and is the server's historical order: maxed first, then the
+	 * auto node, then affordability, then reachability, then the prerequisite.
+	 *
+	 * @param currentLevel          levels already bought
+	 * @param currentPoints         points available to spend
+	 * @param pointsSpentInCategory points already spent in this node's category
+	 * @param prerequisiteMet       whether the declared prerequisite is satisfied
+	 */
+	public static Refusal refusal(int layer, int maxLevel, int currentLevel, int currentPoints,
+			int pointsSpentInCategory, boolean prerequisiteMet) {
+		if (currentLevel >= maxLevel) {
+			return Refusal.MAXED;
+		}
+		if (isAutoNode(layer, pointsSpentInCategory)) {
+			return Refusal.AUTO_NODE;
+		}
+		if (currentPoints < minCost()) {
+			return Refusal.NO_POINTS;
+		}
+		if (!layerUnlocked(layer, pointsSpentInCategory)) {
+			return Refusal.LAYER_LOCKED;
+		}
+		if (!prerequisiteMet) {
+			return Refusal.PREREQUISITE;
+		}
+		return Refusal.ALLOWED;
+	}
+
+	/**
 	 * Whether a node can be levelled one more time.
 	 *
 	 * @param currentLevel         level already bought
@@ -55,16 +115,8 @@ public final class TalentRules {
 	 */
 	public static boolean canLevelUp(int layer, int maxLevel, int currentLevel, int currentPoints,
 			int pointsSpentInCategory) {
-		if (isAutoNode(layer, pointsSpentInCategory)) {
-			return false;
-		}
-		if (currentLevel >= maxLevel) {
-			return false;
-		}
-		if (currentPoints < minCost()) {
-			return false;
-		}
-		return layerUnlocked(layer, pointsSpentInCategory);
+		return refusal(layer, maxLevel, currentLevel, currentPoints, pointsSpentInCategory,
+				true) == Refusal.ALLOWED;
 	}
 
 	/** Every decoded talent costs 1 point per level; kept as a named constant. */
@@ -87,19 +139,40 @@ public final class TalentRules {
 		return levelOf.applyAsInt(prerequisiteTalent) >= requiredLevel;
 	}
 
-	/** Points spent in one category, for the layer/auto-node thresholds. */
-	public static int categoryPoints(java.util.Map<String, Integer> levels,
-			java.util.Map<String, String> categoryOf) {
+	/**
+	 * Points actually spent in one category, for the layer/auto-node thresholds.
+	 *
+	 * <p>Layer-11 nodes are <em>excluded</em>: they are granted by the 51-point
+	 * threshold, not paid for. Counting them would make the total read 52 right
+	 * after the grant, and a later threshold would then be off by one per granted
+	 * node.
+	 *
+	 * <p>This is the only implementation of the count. It used to exist twice —
+	 * once here and once as a hand-written loop in {@code TalentProgression} — and
+	 * the two could drift apart silently (the reverse-verification for this change
+	 * only broke the copy nothing called).
+	 *
+	 * @param category {@code null} to sum every category
+	 */
+	public static int categoryPoints(java.util.Map<String, Integer> levels, String category,
+			java.util.Map<String, String> categoryOf, java.util.function.ToIntFunction<String> layerOf) {
 		int total = 0;
 		for (java.util.Map.Entry<String, Integer> entry : levels.entrySet()) {
 			Integer level = entry.getValue();
 			if (level == null || level <= 0) {
 				continue;
 			}
-			String category = categoryOf.get(entry.getKey());
-			if (category != null) {
-				total += level;
+			if (layerOf.applyAsInt(entry.getKey()) >= LAYERS) {
+				continue;
 			}
+			String nodeCategory = categoryOf.get(entry.getKey());
+			if (nodeCategory == null) {
+				continue;
+			}
+			if (category != null && !category.equals(nodeCategory)) {
+				continue;
+			}
+			total += level;
 		}
 		return total;
 	}

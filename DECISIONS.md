@@ -61,6 +61,7 @@
 | [D52](#d52--枪伤类别与穿甲解耦新增-g2_bullet-承载普通弹的类别) | 2026-12-06 | 枪伤类别与穿甲解耦 | 有效 |
 | [D53](#d53--危险区域按维度归属不再共享一份全局列表) | 2026-12-06 | 危险区域按维度归属 | 有效 |
 | [D54](#d54--切角色时用同一规则复核副武器槽放不下就拒绝切换) | 2026-12-06 | 切角色复核副武器 | 有效 |
+| [D55](#d55--角色状态只有一个发布入口天赋自动节点按门槛幂等授予) | 2026-12-06 | 状态发布入口 + 自动节点 | 有效 |
 
 ---
 
@@ -720,3 +721,54 @@
   两条精确失败（`the incompatible sidearm must leave the rack` / `got SWITCHED`）。
 - **未覆盖**：读档归一化（存档里就存在不兼容副武器）尚未处理——审查建议"装入、切换、读档三处同规则"，
   读档那处需要定"载入时静默收回还是提示"，留待 B6 存档边界一起做；满背包读档同样会撞上同一问题。
+
+## D55 — 角色状态只有一个发布入口，天赋自动节点按门槛幂等授予
+
+- **日期**：2026-12-06
+- **背景**：架构审查 P2-5 指出「升级/解锁/点天赋/切角色各自维护一份发布逻辑」，并点名 D43 的
+  51 点自动节点「未授予」。逐条核实：**三条都成立**，其中前两条能落到玩家可见的症状上。
+- **缺陷 1（自动节点不可获得）**：`TalentRules.isAutoNode` 让 `canLevelUp` 对第 11 层恒假，
+  而全仓库没有第二处授予路径 → 51 点投满后节点既不能买也没被给，`battle_121` 的
+  「枪械伤害 +7.5%、散布 −5%、近战 +15%」等**已解码**效果永远不会生效。这不是平衡问题，
+  是「数据有值、通道也在，但节点拿不到」。
+- **缺陷 2（客户端快照过期）**：升级分支只 `applyStats`，既不发 `ProfileSync` 也不发
+  `TalentSyncPayload`；技能解锁只发 `ProfileSync`，而天赋界面头部的点数来自
+  `TalentSyncPayload`。于是「升级拿到的新点数」在界面上要等到切角色或重登才可用。
+- **缺陷 3（UI 与服务端判断不一致）**：界面只调 `canLevelUp`（层解锁 + 点数 + 满级），
+  不看前置；服务端 `spend` 看前置 → 绿节点点下去被拒。
+- **决策 1（一个发布入口）**：新增 `player/Progression.publish(player)`，固定四步：
+  归一化存档（补自动节点）→ 重算属性 → 记录 `StatRecompute` 指纹 → 发两个快照。
+  登录、重生、升级、技能解锁、点天赋、切角色全部改走它。
+  - 不把战斗状态并进来：它是会话状态，有 `CombatLifecycle` 自己的生命周期（D51），
+    混进「进度发布」会让退出战斗也得走这条路，语义反而更乱。
+  - 升级路径收进 `Progression.awardExp(player, amount)`：它负责 `LevelCurve.addExp`、转生、
+    提示与一次发布，事件回调只剩「判定击杀者是玩家」。
+- **决策 2（一条裁决规则）**：`TalentRules.refusal(...)` 返回唯一原因
+  （`ALLOWED / MAXED / AUTO_NODE / NO_POINTS / LAYER_LOCKED / PREREQUISITE`），
+  服务端 `spend`、`canSpend`、命令列表、客户端渲染全部读它。判定顺序沿用服务端历史顺序
+  （满级 > 自动节点 > 点数 > 层解锁 > 前置），所以既有测试的期望值不变。
+  `canLevelUp` 保留为 `refusal(...) == ALLOWED` 的薄封装，避免两套顺序。
+- **决策 3（自动节点：免费、幂等、不计入投入）**：`TalentProgression.grantAutoNodes(state)`
+  在 `currentLevel <= 0 && categoryPoints >= 51` 时写入等级 1，**不扣技能点**。
+  - 幂等：等级已 >0 即不再写，所以登录、切角色、消费、重生各跑一次只授予一次；
+    存档往返也不会双计（单测用 `CharacterState.copy()` 模拟读档验证）。
+  - `categoryPoints` 跳过第 11 层：授予不是「投入」。否则刚授予就从 51 变 52，
+    以后每新增一个阈值都会被免费节点顶偏 1；界面上的「已投入」也会与规则文案（51）矛盾。
+  - 选择「授予即写入 `talents`」而不是「按门槛动态计算」：`TalentModifiers` 是遍历
+    `talents` 求和的，动态计算需要改那条热路径，且存档里看不出玩家是否已获得。
+- **决策 4（`categoryPoints` 只留一份实现）**：反向验证时第一次只破坏了 `TalentRules` 里的
+  纯函数，GameTest 全绿——因为 `TalentProgression` 里还有一份手写循环在跑。两份同名规则
+  各自演化正是审查说的「分散」，现已合并为一份（带 `category` 过滤参数）。
+- **影响面**：新增 `player/Progression`；`TalentRules`（`Refusal`/`refusal`/`shouldGrantAuto`/
+  `categoryPoints` 签名）、`TalentProgression`（`grantAutoNodes`、`refusal`、`Result.AUTO_NODE`、
+  `describeRefusal`）、`SkillProgression`、`CharacterSwitch`、`G2Events`、`G2Commands`、
+  `TalentScreen`（共用裁决 + 第 11 层标记）。
+- **验证**：单测 123 → 127（`refusal` 顺序、授予幂等、授予不计入投入、51 点授予一次且
+  `battle_121` 的 +7.5% 真的进入 `GUN_DAMAGE` 通道）；GameTest 75 → 77
+  （`fiftyOnePointsAutoGrantTheLayerElevenNode` 走真实 `spend` 路径；`sharedRefusalReportsAnUnmetPrerequisite`）。
+  三轮反向验证分别精确失败：授予短路、跳层失效、忽略前置（后者同时打挂既有的
+  `prerequisiteTalentIsEnforced`，证明 `spend` 确实委托给了共享函数）。
+- **未覆盖 / 待裁定**：① 客户端渲染未目视（颜色、「自」标记、tooltip 新行）；② `special` 类别
+  数据里没有第 11 层节点，投满 51 点拿不到东西——按「数据即真相」保持现状，是否补一条需 owner
+  与原作数据支持，不臆造；③ 自动节点目前与「花点满级」同色，若要区分需表现层取舍；
+  ④ 读档归一化只做了自动节点，副武器与 `PlayerProfile` v1/v2 往返仍归 B6。

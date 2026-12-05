@@ -44,6 +44,10 @@ public final class SkillProgression {
 		}
 		state.spendPoint();
 		state.unlock(skillId);
+		// Unlocking spends a skill point, which the talent screen also displays.
+		// Publishing here keeps both snapshots in step instead of leaving the screen
+		// one point ahead until the next relog.
+		dev.g2xmc.player.Progression.publish(player);
 		return Result.UNLOCKED;
 	}
 

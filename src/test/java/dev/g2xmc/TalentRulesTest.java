@@ -199,6 +199,99 @@ class TalentRulesTest {
 	}
 
 	@Test
+	void refusalNamesTheFirstBlockingReason() {
+		// The server, the command listing and the client screen all read this one
+		// function, so the order is part of the contract.
+		assertEquals(TalentRules.Refusal.ALLOWED, TalentRules.refusal(1, 3, 0, 1, 0, true));
+		assertEquals(TalentRules.Refusal.MAXED, TalentRules.refusal(1, 3, 3, 9, 0, true));
+		assertEquals(TalentRules.Refusal.MAXED, TalentRules.refusal(1, 3, 3, 0, 0, true),
+				"a maxed node reports MAXED, not NO_POINTS");
+		assertEquals(TalentRules.Refusal.NO_POINTS, TalentRules.refusal(1, 3, 0, 0, 0, true));
+		assertEquals(TalentRules.Refusal.LAYER_LOCKED, TalentRules.refusal(2, 3, 0, 9, 0, true));
+		assertEquals(TalentRules.Refusal.PREREQUISITE, TalentRules.refusal(1, 3, 0, 9, 0, false));
+		assertEquals(TalentRules.Refusal.AUTO_NODE, TalentRules.refusal(11, 1, 0, 9, 51, true),
+				"the 51-point node is granted, never sold");
+	}
+
+	@Test
+	void autoGrantIsIdempotentAndNeverCharged() {
+		assertFalse(TalentRules.shouldGrantAuto(11, 0, 50));
+		assertTrue(TalentRules.shouldGrantAuto(11, 0, 51));
+		assertFalse(TalentRules.shouldGrantAuto(11, 1, 51), "an already granted node is left alone");
+		assertFalse(TalentRules.shouldGrantAuto(10, 0, 51), "only layer 11 is automatic");
+	}
+
+	@Test
+	void grantedAutoNodesDoNotCountAsSpentPoints() {
+		Map<String, Integer> levels = Map.of("normal_a", 3, "normal_b", 2, "auto", 1);
+		Map<String, String> categoryOf = Map.of("normal_a", "battle", "normal_b", "battle", "auto", "battle");
+		java.util.function.ToIntFunction<String> layerOf = id -> "auto".equals(id) ? TalentRules.LAYERS : 1;
+		assertEquals(5, TalentRules.categoryPoints(levels, "battle", categoryOf, layerOf),
+				"the granted node must not inflate the spend count to 6");
+		assertEquals(5, TalentRules.categoryPoints(levels, null, categoryOf, layerOf),
+				"a null category sums them all");
+		assertEquals(0, TalentRules.categoryPoints(levels, "support", categoryOf, layerOf));
+	}
+
+	@Test
+	void fiftyOnePointsGrantTheLayerElevenNodeOnceAndItsEffectApplies() {
+		dev.g2xmc.player.CharacterState state = new dev.g2xmc.player.CharacterState();
+		fillCategory(state, "battle", TalentRules.LAYER_11_POINTS);
+		assertEquals(TalentRules.LAYER_11_POINTS, dev.g2xmc.talent.TalentProgression.categoryPoints(state, "battle"));
+		assertEquals(0, state.talentLevel("battle_121"), "nothing is granted below the threshold");
+
+		double before = TalentModifiers.forCharacter(state)
+				.getOrDefault(TalentModifiers.Channel.GUN_DAMAGE, 0.0);
+		var granted = dev.g2xmc.talent.TalentProgression.grantAutoNodes(state);
+		assertEquals(java.util.List.of("battle_121"),
+				granted.stream().map(TalentDefinition::id).toList(),
+				"only the battle layer-11 node is earned here");
+		assertEquals(1, state.talentLevel("battle_121"));
+		assertEquals(0, state.skillPoints, "the auto node must not be charged");
+		assertEquals(TalentRules.LAYER_11_POINTS,
+				dev.g2xmc.talent.TalentProgression.categoryPoints(state, "battle"),
+				"a granted node is not a spent point");
+
+		// The decoded effect has to reach a real channel, otherwise the grant is
+		// cosmetic and the 51-point threshold means nothing.
+		double after = TalentModifiers.forCharacter(state)
+				.getOrDefault(TalentModifiers.Channel.GUN_DAMAGE, 0.0);
+		assertEquals(0.075, after - before, 1e-9, "battle_121 must add its +7.5% gun damage");
+
+		// Save/load: the level is already recorded, so a second normalisation is a
+		// no-op and the spend count stays at 51 instead of drifting to 52.
+		dev.g2xmc.player.CharacterState reloaded = state.copy();
+		assertTrue(dev.g2xmc.talent.TalentProgression.grantAutoNodes(reloaded).isEmpty(),
+				"a reload must not grant the node a second time");
+		assertEquals(TalentRules.LAYER_11_POINTS,
+				dev.g2xmc.talent.TalentProgression.categoryPoints(reloaded, "battle"));
+		assertEquals(0, reloaded.skillPoints, "a reload must not charge for the node");
+	}
+
+	/** Writes levels into one category, bottom layers first, until {@code target} points are in. */
+	private static void fillCategory(dev.g2xmc.player.CharacterState state, String category, int target) {
+		java.util.List<TalentDefinition> nodes = new java.util.ArrayList<>();
+		for (TalentDefinition def : GameplayData.talents().values()) {
+			if (def.category().equals(category) && def.layer() < TalentRules.LAYERS) {
+				nodes.add(def);
+			}
+		}
+		nodes.sort(java.util.Comparator.comparingInt(TalentDefinition::layer)
+				.thenComparingInt(TalentDefinition::number));
+		int spent = 0;
+		for (TalentDefinition def : nodes) {
+			while (spent < target && state.talentLevel(def.id()) < def.maxLevel()) {
+				state.talents.merge(def.id(), 1, Integer::sum);
+				spent++;
+			}
+			if (spent >= target) {
+				return;
+			}
+		}
+		throw new AssertionError("could not reach " + target + " points in " + category);
+	}
+
+	@Test
 	void onlyChannelsWithARealEffectAreMapped() {
 		// Most decoded keys describe G2 systems Minecraft does not have; they must
 		// not be silently treated as supported.

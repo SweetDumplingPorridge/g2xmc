@@ -129,11 +129,8 @@ public final class G2Commands {
 													String id = StringArgumentType.getString(ctx, "id");
 													SkillProgression.Result result = SkillProgression.unlock(player, id);
 													switch (result) {
-														case UNLOCKED -> {
-															dev.g2xmc.net.ProfileSync.send(player);
-															ctx.getSource().sendSuccess(
-																	() -> Component.literal("已解锁：" + Skills.of(id).name()), false);
-														}
+														case UNLOCKED -> ctx.getSource().sendSuccess(
+																() -> Component.literal("已解锁：" + Skills.of(id).name()), false);
 														case UNKNOWN_SKILL -> ctx.getSource().sendFailure(Component.literal("未知技能"));
 														case NOT_OWNER -> ctx.getSource().sendFailure(Component.literal("当前角色没有该技能"));
 														case ALREADY_UNLOCKED -> ctx.getSource().sendFailure(Component.literal("已经解锁"));
@@ -246,13 +243,14 @@ public final class G2Commands {
 															dev.g2xmc.data.TalentDefinition::number));
 													for (dev.g2xmc.data.TalentDefinition def : nodes) {
 														int level = state.talentLevel(def.id());
-														boolean can = dev.g2xmc.talent.TalentProgression
-																.canSpend(state, def);
+														dev.g2xmc.talent.TalentRules.Refusal refusal =
+																dev.g2xmc.talent.TalentProgression.refusal(state, def);
 														ctx.getSource().sendSuccess(() -> Component.literal(
 																" L" + def.layer() + " " + def.name()
 																		+ " (" + def.id() + ") " + level + "/"
-																		+ def.maxLevel()
-																		+ (can ? "  可提升" : "")), false);
+																		+ def.maxLevel() + "  "
+																		+ dev.g2xmc.talent.TalentProgression
+																				.describeRefusal(refusal)), false);
 													}
 													return 1;
 												})))

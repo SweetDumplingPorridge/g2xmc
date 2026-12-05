@@ -6,6 +6,14 @@
 
 ### Added
 
+- 角色状态统一发布入口 `player/Progression.publish(player)`（D55）：归一化存档 → 重算属性 → 记录指纹 →
+  发送 `ProfileSync` 与 `TalentSyncPayload`。登录、重生、升级、技能解锁、点天赋、切角色全部改走它
+- 天赋第 11 层自动节点真正生效：本类别投入 51 点后由 `TalentProgression.grantAutoNodes` 免费授予
+  （幂等、不扣点、不计入"已投入"）；此前 `isAutoNode` 让它不可购买而无人授予，`battle_121` 的
+  「枪械伤害 +7.5%」等解码效果永远不生效
+- `TalentRules.refusal(...)`：把"能否提升/为何不能"收成唯一纯函数（`MAXED / AUTO_NODE / NO_POINTS /
+  LAYER_LOCKED / PREREQUISITE`），服务端裁决、命令列表与客户端渲染共用
+- `/g2 talent list` 每行显示拒绝原因；天赋界面第 11 层节点标「自」并在 tooltip 说明自动获得规则
 - B5 架构审查修复（`docs/REVIEW-ARCH-B5-2026-12-06.md` P1）：
   - **战斗会话唯一出口**：新增 `CombatLifecycle.exit(player, Reason)`，手动退出 / 断线 / 重生走同一
     入口；新增 `CombatResources.exit(player)` 负责移除实体上的修饰符（满忍痛硬直此前会把 −60% 移速
@@ -80,6 +88,15 @@
 
 ### Fixed
 
+- 角色状态快照分散（D55）：
+  - **升级后天赋界面点数不更新**：`AFTER_DEATH` 的升级分支只重算属性、不发任何快照，天赋界面头部仍显示
+    旧点数，新点数对应的节点被画成"点数不足"，必须切角色或重登才能用。现由
+    `Progression.awardExp` 统一发布
+  - **解锁技能后天赋界面点数不更新**：该路径只发 `ProfileSync`，而界面点数来自 `TalentSyncPayload`
+  - **前置未满足的节点被画成可点**：界面只判断层解锁与点数，服务端却会以 `PREREQUISITE` 拒绝。
+    现在两侧都读 `TalentRules.refusal`
+  - **`categoryPoints` 两份实现合一**：`TalentRules` 的纯函数与 `TalentProgression` 的手写循环可能各自
+    演化；反向验证中只破坏前者时测试全绿（因为无人调用），已合并为一份
 - 架构审查 P1 修复（`docs/REVIEW-ARCH-B5-2026-12-06.md`）：
   - **满忍痛硬直退出战斗后永久减速**：移除修饰符的代码只对战斗态玩家运行，退出后无人清理。
     改由 `CombatResources.exit` 在会话出口移除；GameTest `leavingCombatRemovesTheStaggerSlow` 守住

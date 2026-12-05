@@ -121,12 +121,17 @@ public final class TalentScreen extends Screen {
 		return 0;
 	}
 
-	/** Points spent in one category, from the synced snapshot. */
+	/** Points actually spent in one category, from the synced snapshot. */
 	private int spentIn(String category) {
 		int total = 0;
 		for (Map.Entry<String, Integer> entry : levels.entrySet()) {
 			TalentDefinition def = GameplayData.talent(entry.getKey());
 			if (def == null || !def.category().equals(category)) {
+				continue;
+			}
+			// Layer-11 nodes are granted at 51 points, not paid for; counting them
+			// here would show 52 and disagree with the server's threshold maths.
+			if (def.layer() >= TalentRules.LAYERS) {
 				continue;
 			}
 			Integer level = entry.getValue();
@@ -138,6 +143,21 @@ public final class TalentScreen extends Screen {
 	private int levelOf(String talentId) {
 		Integer level = levels.get(talentId);
 		return level == null ? 0 : level;
+	}
+
+	/**
+	 * The server's own decision, evaluated against the last snapshot.
+	 *
+	 * <p>Resolving the prerequisite here too is what keeps the colour and the
+	 * click result consistent: a node behind an unmet prerequisite used to be
+	 * painted as available and then refused by the server.
+	 */
+	private TalentRules.Refusal refusalOf(TalentDefinition def) {
+		TalentDefinition.Prerequisite prereq = def.prerequisite();
+		boolean prerequisiteMet = prereq == null
+				|| TalentRules.prerequisiteMet(prereq.talentId(), prereq.level(), this::levelOf);
+		return TalentRules.refusal(def.layer(), def.maxLevel(), levelOf(def.id()), points,
+				spentIn(def.category()), prerequisiteMet);
 	}
 
 	@Override
@@ -165,7 +185,8 @@ public final class TalentScreen extends Screen {
 			int level = levelOf(def.id());
 			int spent = spentIn(def.category());
 			boolean unlocked = TalentRules.layerUnlocked(def.layer(), spent);
-			boolean canSpend = TalentRules.canLevelUp(def.layer(), def.maxLevel(), level, points, spent);
+			TalentRules.Refusal refusal = refusalOf(def);
+			boolean canSpend = refusal == TalentRules.Refusal.ALLOWED;
 
 			int color;
 			if (level >= def.maxLevel()) {
@@ -184,7 +205,12 @@ public final class TalentScreen extends Screen {
 				int px = box.x() + 2 + i * 3;
 				graphics.fill(px, box.y() + box.h() - 3, px + 2, box.y() + box.h() - 1, pipColor);
 			}
-			if (!unlocked) {
+			if (def.layer() >= TalentRules.LAYERS) {
+				// Layer 11 is never bought; the label says so instead of implying a price.
+				if (level <= 0) {
+					graphics.text(this.font, "自", box.x() + 3, box.y() + 3, COLOR_TEXT_DIM, false);
+				}
+			} else if (!unlocked) {
 				graphics.text(this.font, "锁", box.x() + 3, box.y() + 3, COLOR_TEXT_DIM, false);
 			}
 			if (box.contains(mouseX, mouseY)) {
@@ -202,6 +228,10 @@ public final class TalentScreen extends Screen {
 		List<String> lines = new ArrayList<>();
 		lines.add(def.name() + "  " + level + "/" + def.maxLevel());
 		lines.add("类别 " + def.category() + "  第 " + def.layer() + " 层");
+
+		if (def.layer() >= TalentRules.LAYERS) {
+			lines.add("本类别投入 " + TalentRules.LAYER_11_POINTS + " 点后自动获得，不消耗技能点");
+		}
 
 		if (def.prerequisite() != null) {
 			TalentDefinition prereq = GameplayData.talent(def.prerequisite().talentId());

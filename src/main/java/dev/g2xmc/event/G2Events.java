@@ -3,15 +3,10 @@ package dev.g2xmc.event;
 import dev.g2xmc.character.Characters;
 import dev.g2xmc.combat.NecromorphConversion;
 import dev.g2xmc.entity.NecromorphEntity;
-import dev.g2xmc.progression.LevelCurve;
-import dev.g2xmc.player.CharacterState;
-import dev.g2xmc.player.PlayerProfile;
-import dev.g2xmc.player.Profiles;
 import dev.g2xmc.registry.G2Items;
 import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
-import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Mob;
@@ -28,18 +23,15 @@ public final class G2Events {
 		ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
 			ServerPlayer player = handler.player;
 			Characters.applyPassive(player);
-			Characters.applyStats(player);
-			// Record what was applied so the throttled poll only fires on a change.
-			dev.g2xmc.player.StatRecompute.force(player);
-			dev.g2xmc.net.ProfileSync.send(player);
+			// One publish entry: normalises the save (layer-11 auto nodes), applies
+			// attributes, records the fingerprint and sends both snapshots.
+			dev.g2xmc.player.Progression.publish(player);
 			// Combat mode is session state: a fresh connection always starts out of
 			// it, and the client needs the (empty) weapon slots to render the HUD.
 			dev.g2xmc.combat.CombatState.set(player.getUUID(), false);
 			dev.g2xmc.net.CombatSyncPayload.send(player);
 			// Server cooldowns survive a relog; the client mirror does not.
 			dev.g2xmc.skill.SkillExecutor.syncCooldowns(player);
-			// Talent tree snapshot: points + spent levels for the talent screen.
-			dev.g2xmc.net.TalentSyncPayload.send(player);
 
 			// Dev-only visual check: G2XMC_DEV_DEMO=1 builds a marker and a few
 			// necromorphs in front of the player on join.
@@ -59,12 +51,11 @@ public final class G2Events {
 
 		ServerPlayerEvents.AFTER_RESPAWN.register((oldPlayer, newPlayer, alive) -> {
 			Characters.applyPassive(newPlayer);
-			Characters.applyStats(newPlayer);
 			// Dying drops back to normal mode; the hunger snapshot, pools and the
 			// handling records must not survive the respawn.
 			dev.g2xmc.combat.CombatLifecycle.exit(newPlayer,
 					dev.g2xmc.combat.CombatLifecycle.Reason.RESPAWN);
-			dev.g2xmc.player.StatRecompute.force(newPlayer);
+			dev.g2xmc.player.Progression.publish(newPlayer);
 			dev.g2xmc.net.CombatSyncPayload.send(newPlayer);
 		});
 
@@ -92,18 +83,10 @@ public final class G2Events {
 			if (!(source.getEntity() instanceof ServerPlayer killer) || !(entity instanceof Mob)) {
 				return;
 			}
-			PlayerProfile profile = Profiles.get(killer);
-			CharacterState state = profile.current();
-			int levels = LevelCurve.addExp(state, EXP_PER_KILL);
-			if (state.level >= LevelCurve.MAX_LEVEL && LevelCurve.rebirth(state)) {
-				profile.ascension = Math.min(LevelCurve.ASCENSION_MAX, profile.ascension + 1);
-				killer.sendSystemMessage(Component.literal("扬升 Lv." + profile.ascension));
-			}
-			if (levels > 0) {
-				killer.sendSystemMessage(Component.literal(
-						"等级提升 → Lv." + state.level + "（技能点 +" + levels + "）"));
-				Characters.applyStats(killer);
-			}
+			// awardExp owns the level-up side effects *and* the single publish entry,
+			// so the talent screen sees the new point immediately instead of after a
+			// relog (the old code only re-applied attributes here).
+			dev.g2xmc.player.Progression.awardExp(killer, EXP_PER_KILL);
 		});
 	}
 

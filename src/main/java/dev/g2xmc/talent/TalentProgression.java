@@ -1,6 +1,7 @@
 package dev.g2xmc.talent;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 import dev.g2xmc.data.GameplayData;
@@ -30,7 +31,9 @@ public final class TalentProgression {
 		NO_POINTS,
 		MAXED,
 		LAYER_LOCKED,
-		PREREQUISITE
+		PREREQUISITE,
+		/** Layer 11: handed out by the 51-point threshold, never bought. */
+		AUTO_NODE
 	}
 
 	private TalentProgression() {
@@ -38,6 +41,9 @@ public final class TalentProgression {
 
 	/** talent id -> category, computed once for the layer thresholds. */
 	private static final Map<String, String> CATEGORY_OF = buildCategories();
+
+	/** talent id -> layer, so the spend count can skip granted auto nodes. */
+	private static final Map<String, Integer> LAYER_OF = buildLayers();
 
 	private static Map<String, String> buildCategories() {
 		Map<String, String> out = new HashMap<>();
@@ -47,30 +53,66 @@ public final class TalentProgression {
 		return Map.copyOf(out);
 	}
 
-	public static int categoryPoints(CharacterState state) {
-		return TalentRules.categoryPoints(state.talents, CATEGORY_OF);
+	private static Map<String, Integer> buildLayers() {
+		Map<String, Integer> out = new HashMap<>();
+		for (TalentDefinition def : GameplayData.talents().values()) {
+			out.put(def.id(), def.layer());
+		}
+		return Map.copyOf(out);
 	}
 
+	/** Points spent across every category (diagnostics and the screen header). */
+	public static int categoryPoints(CharacterState state) {
+		return TalentRules.categoryPoints(state.talents, null, CATEGORY_OF, LAYER_OF::get);
+	}
+
+	/** Points spent in one category. Delegates to the one pure implementation. */
 	public static int categoryPoints(CharacterState state, String category) {
-		int total = 0;
-		for (Map.Entry<String, Integer> entry : state.talents.entrySet()) {
-			if (!category.equals(CATEGORY_OF.get(entry.getKey()))) {
-				continue;
-			}
-			Integer level = entry.getValue();
-			total += level == null ? 0 : Math.max(0, level);
-		}
-		return total;
+		return TalentRules.categoryPoints(state.talents, category, CATEGORY_OF, LAYER_OF::get);
+	}
+
+	/**
+	 * The single refusal decision for a node, shared by the server spend path, the
+	 * command listing and the client screen.
+	 */
+	public static TalentRules.Refusal refusal(CharacterState state, TalentDefinition def) {
+		return TalentRules.refusal(def.layer(), def.maxLevel(), state.talentLevel(def.id()),
+				state.skillPoints, categoryPoints(state, def.category()), prerequisiteMet(state, def));
 	}
 
 	/** Whether the player could spend a point on this talent right now (UI hint + server check). */
 	public static boolean canSpend(CharacterState state, TalentDefinition def) {
-		int level = state.talentLevel(def.id());
-		int spent = categoryPoints(state, def.category());
-		if (!TalentRules.canLevelUp(def.layer(), def.maxLevel(), level, state.skillPoints, spent)) {
-			return false;
+		return refusal(state, def) == TalentRules.Refusal.ALLOWED;
+	}
+
+	/**
+	 * Hands out every layer-11 node whose category has reached the 51-point
+	 * threshold.
+	 *
+	 * <p>Idempotent by construction: the level is only written when it is still 0,
+	 * so a join, a character switch and a spend all running this in one session
+	 * hand out exactly one level, and no point is ever deducted. Granting does not
+	 * raise {@link #categoryPoints} either, because auto nodes are excluded from
+	 * the spend count.
+	 *
+	 * @return the nodes granted by <em>this</em> call, empty when there was
+	 *         nothing left to hand out
+	 */
+	public static List<TalentDefinition> grantAutoNodes(CharacterState state) {
+		List<TalentDefinition> granted = new java.util.ArrayList<>();
+		for (TalentDefinition def : GameplayData.talents().values()) {
+			if (def.layer() < TalentRules.LAYERS) {
+				continue;
+			}
+			if (!TalentRules.shouldGrantAuto(def.layer(), state.talentLevel(def.id()),
+					categoryPoints(state, def.category()))) {
+				continue;
+			}
+			state.talents.put(def.id(), 1);
+			granted.add(def);
 		}
-		return prerequisiteMet(state, def);
+		granted.sort(java.util.Comparator.comparingInt(TalentDefinition::number));
+		return granted;
 	}
 
 	/** Resolves a talent's prerequisite against the character's recorded levels. */
@@ -89,27 +131,41 @@ public final class TalentProgression {
 		}
 		PlayerProfile profile = Profiles.get(player);
 		CharacterState state = profile.current();
-		int level = state.talentLevel(talentId);
-		if (level >= def.maxLevel()) {
-			return Result.MAXED;
-		}
-		if (state.skillPoints < def.costPerLevel()) {
-			return Result.NO_POINTS;
-		}
-		if (!TalentRules.layerUnlocked(def.layer(), categoryPoints(state, def.category()))) {
-			return Result.LAYER_LOCKED;
-		}
-		if (!prerequisiteMet(state, def)) {
-			return Result.PREREQUISITE;
+		Result result = toResult(refusal(state, def));
+		if (result != Result.SPENT) {
+			return result;
 		}
 
 		state.skillPoints -= def.costPerLevel();
-		state.talents.put(talentId, level + 1);
-		// Attribute channels (movement speed, melee damage) are recomputed now so
-		// the effect is live without a relog.
-		dev.g2xmc.character.Characters.applyStats(player);
-		dev.g2xmc.net.TalentSyncPayload.send(player);
+		state.talents.put(talentId, state.talentLevel(talentId) + 1);
+		// Attribute channels (movement speed, melee damage) are recomputed and both
+		// client snapshots are refreshed by the one publish entry, so a spend that
+		// crosses 51 points also hands out the layer-11 node in the same step.
+		dev.g2xmc.player.Progression.publish(player);
 		return Result.SPENT;
+	}
+
+	private static Result toResult(TalentRules.Refusal refusal) {
+		return switch (refusal) {
+			case ALLOWED -> Result.SPENT;
+			case MAXED -> Result.MAXED;
+			case AUTO_NODE -> Result.AUTO_NODE;
+			case NO_POINTS -> Result.NO_POINTS;
+			case LAYER_LOCKED -> Result.LAYER_LOCKED;
+			case PREREQUISITE -> Result.PREREQUISITE;
+		};
+	}
+
+	/** Short reason for the command listing, so a refusal is readable without a UI. */
+	public static String describeRefusal(TalentRules.Refusal refusal) {
+		return switch (refusal) {
+			case ALLOWED -> "可提升";
+			case MAXED -> "已满级";
+			case AUTO_NODE -> "自动获得";
+			case NO_POINTS -> "点数不足";
+			case LAYER_LOCKED -> "该层未解锁";
+			case PREREQUISITE -> "前置未满";
+		};
 	}
 
 	/** Human-readable refusal, used by the command and the screen. */
@@ -121,6 +177,7 @@ public final class TalentProgression {
 			case MAXED -> "该天赋已满级";
 			case LAYER_LOCKED -> "该层尚未解锁（需要先在本类别投入点数）";
 			case PREREQUISITE -> "需要先点满前置天赋";
+			case AUTO_NODE -> "该天赋在本类别投入 51 点后自动获得，无需花费";
 		};
 	}
 
