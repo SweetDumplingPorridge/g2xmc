@@ -45,6 +45,9 @@ public final class G2xmcClient implements ClientModInitializer {
 		ClientPlayNetworking.registerGlobalReceiver(SkillCooldownPayload.TYPE, (payload, context) ->
 				context.client().execute(() -> SkillCooldownState.start(payload.skillId(), payload.ticks())));
 
+		ClientPlayNetworking.registerGlobalReceiver(dev.g2xmc.net.ProfileSyncPayload.TYPE, (payload, context) ->
+				context.client().execute(() -> ClientProfile.apply(payload.active(), payload.unlockedSkills())));
+
 		EntityRendererRegistry.register(G2Entities.NECROMORPH, NecromorphRenderer::new);
 		EntityRendererRegistry.register(G2Entities.NECROMORPH_SKELETON, NecromorphSkeletonRenderer::new);
 		EntityRendererRegistry.register(G2Entities.NECROMORPH_SPIDER, NecromorphSpiderRenderer::new);
@@ -53,6 +56,7 @@ public final class G2xmcClient implements ClientModInitializer {
 
 		ClientTickEvents.END_CLIENT_TICK.register(client -> {
 			G2ModelExporter.tick();
+			G2SelfCheck.tick();
 			if (client.player == null) {
 				return;
 			}

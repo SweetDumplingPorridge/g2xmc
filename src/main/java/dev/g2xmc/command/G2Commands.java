@@ -49,6 +49,7 @@ public final class G2Commands {
 													profile.active = id;
 													profile.ensureDefaults();
 													Characters.applyPassive(player);
+													dev.g2xmc.net.ProfileSync.send(player);
 													Characters.applyStats(player);
 													ctx.getSource().sendSuccess(() -> Component.literal(
 															"当前角色: " + Characters.of(id).display()), false);
@@ -119,8 +120,11 @@ public final class G2Commands {
 													String id = StringArgumentType.getString(ctx, "id");
 													SkillProgression.Result result = SkillProgression.unlock(player, id);
 													switch (result) {
-														case UNLOCKED -> ctx.getSource().sendSuccess(
-																() -> Component.literal("已解锁：" + Skills.of(id).name()), false);
+														case UNLOCKED -> {
+															dev.g2xmc.net.ProfileSync.send(player);
+															ctx.getSource().sendSuccess(
+																	() -> Component.literal("已解锁：" + Skills.of(id).name()), false);
+														}
 														case UNKNOWN_SKILL -> ctx.getSource().sendFailure(Component.literal("未知技能"));
 														case NOT_OWNER -> ctx.getSource().sendFailure(Component.literal("当前角色没有该技能"));
 														case ALREADY_UNLOCKED -> ctx.getSource().sendFailure(Component.literal("已经解锁"));

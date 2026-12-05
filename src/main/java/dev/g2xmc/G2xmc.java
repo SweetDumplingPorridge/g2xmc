@@ -45,6 +45,7 @@ public final class G2xmc implements ModInitializer {
 
 		PayloadTypeRegistry.serverboundPlay().register(SkillCastPayload.TYPE, SkillCastPayload.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(dev.g2xmc.net.SkillCooldownPayload.TYPE, dev.g2xmc.net.SkillCooldownPayload.CODEC);
+		PayloadTypeRegistry.clientboundPlay().register(dev.g2xmc.net.ProfileSyncPayload.TYPE, dev.g2xmc.net.ProfileSyncPayload.CODEC);
 		ServerPlayNetworking.registerGlobalReceiver(SkillCastPayload.TYPE, (payload, context) ->
 				context.server().execute(() -> {
 					var player = context.player();

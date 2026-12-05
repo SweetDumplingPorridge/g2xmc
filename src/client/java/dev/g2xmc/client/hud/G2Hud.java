@@ -2,8 +2,6 @@ package dev.g2xmc.client.hud;
 
 import dev.g2xmc.character.Characters;
 import dev.g2xmc.combat.GunItem;
-import dev.g2xmc.player.PlayerProfile;
-import dev.g2xmc.player.Profiles;
 import dev.g2xmc.registry.G2Components;
 import dev.g2xmc.skill.Skills;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElement;
@@ -50,8 +48,7 @@ public final class G2Hud implements HudElement {
 	}
 
 	private void renderSkills(GuiGraphicsExtractor graphics, Font font, Minecraft minecraft, int height) {
-		PlayerProfile profile = Profiles.get(minecraft.player);
-		Characters.Def character = Characters.of(profile.active);
+		Characters.Def character = Characters.of(dev.g2xmc.client.ClientProfile.active());
 		int y = height - 52;
 
 		for (int i = 0; i < character.skills().size(); i++) {
@@ -61,11 +58,21 @@ public final class G2Hud implements HudElement {
 				continue;
 			}
 			int remaining = SkillCooldownState.remainingSeconds(id);
+			boolean unlocked = dev.g2xmc.client.ClientProfile.isUnlocked(id);
 			String key = i == 0 ? "R" : "V";
-			String text = remaining > 0
-					? key + " " + def.name() + "  " + remaining + "s"
-					: key + " " + def.name();
-			graphics.text(font, text, 10, y - i * 11, remaining > 0 ? COOLING : READY, true);
+			String text;
+			int color;
+			if (!unlocked) {
+				text = key + " " + def.name() + "  (锁定)";
+				color = COOLING;
+			} else if (remaining > 0) {
+				text = key + " " + def.name() + "  " + remaining + "s";
+				color = COOLING;
+			} else {
+				text = key + " " + def.name();
+				color = READY;
+			}
+			graphics.text(font, text, 10, y - i * 11, color, true);
 		}
 	}
 }

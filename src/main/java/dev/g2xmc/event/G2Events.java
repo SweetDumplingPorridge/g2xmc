@@ -29,6 +29,7 @@ public final class G2Events {
 			ServerPlayer player = handler.player;
 			Characters.applyPassive(player);
 			Characters.applyStats(player);
+			dev.g2xmc.net.ProfileSync.send(player);
 
 			// Dev-only visual check: G2XMC_DEV_DEMO=1 builds a marker and a few
 			// necromorphs in front of the player on join.
@@ -85,6 +86,10 @@ public final class G2Events {
 		if (!(player.level() instanceof ServerLevel level)) {
 			return;
 		}
+		// Demo/verification must not die to its own mobs.
+		player.setGameMode(net.minecraft.world.level.GameType.CREATIVE);
+		player.setInvulnerable(true);
+
 		// Clear leftovers from previous demo runs so boss bars do not stack up.
 		level.getEntitiesOfClass(net.minecraft.world.entity.Mob.class,
 				player.getBoundingBox().inflate(64.0),
@@ -104,7 +109,9 @@ public final class G2Events {
 		net.minecraft.world.phys.Vec3 look = player.getLookAngle();
 		net.minecraft.core.BlockPos base = net.minecraft.core.BlockPos.containing(
 				player.position().add(look.x * 6.0, 0, look.z * 6.0));
-		dev.g2xmc.world.MarkerStructures.build(level, base, level.getRandom());
+		if (level.getBlockState(base).isAir()) {
+			dev.g2xmc.world.MarkerStructures.build(level, base, level.getRandom());
+		}
 		dev.g2xmc.world.NecromorphSpawner.spawn(level, base.offset(2, 1, 2),
 				dev.g2xmc.entity.Variant.MELEE, false, false);
 		dev.g2xmc.world.NecromorphSpawner.spawn(level, base.offset(-2, 1, 2),
@@ -131,8 +138,12 @@ public final class G2Events {
 			cow.setCustomNameVisible(true);
 		}
 
-		for (String skillId : dev.g2xmc.character.Characters.of(dev.g2xmc.player.Profiles.get(player).active).skills()) {
-			dev.g2xmc.skill.SkillProgression.unlock(player, skillId);
+		var demoProfile = dev.g2xmc.player.Profiles.get(player);
+		dev.g2xmc.G2xmc.LOGGER.info("[demo] char={} points={} skills={}",
+				demoProfile.active, demoProfile.current().skillPoints, demoProfile.current().skills);
+		for (String skillId : dev.g2xmc.character.Characters.of(demoProfile.active).skills()) {
+			var unlockResult = dev.g2xmc.skill.SkillProgression.unlock(player, skillId);
+			dev.g2xmc.G2xmc.LOGGER.info("[demo] unlock {} -> {}", skillId, unlockResult);
 		}
 
 		net.minecraft.world.item.ItemStack pistol = new net.minecraft.world.item.ItemStack(dev.g2xmc.registry.G2Items.LIGHT_PISTOL);

@@ -48,6 +48,16 @@ loom {
 			programArg "--nogui"
 		}
 
+		// Verification client: jumps straight into the demo world so screenshots
+		// of HUD / models / structures can be taken without manual clicking.
+		verifyClient {
+			client()
+			name = "Verify Client"
+			runDir "run/client"
+			programArg "--quickPlaySingleplayer"
+			programArg "verify"
+		}
+
 		// Headless GameTest run. `-Dfabric-api.gametest` swaps the dedicated
 		// server main for Fabric's GameTestServer, which exits on its own.
 		gameTest {

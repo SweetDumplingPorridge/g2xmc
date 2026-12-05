@@ -42,6 +42,16 @@ public class MarkerBlockEntity extends BlockEntity {
 		super.setRemoved();
 	}
 
+	/**
+	 * A Marker pillar is several stacked Marker blocks, and every one of them owns
+	 * a block entity. Only the bottom block may act as the core, otherwise each
+	 * block of the pillar would run its own guard roll and summon timer (a 3-tall
+	 * pillar summoned three elites per cycle).
+	 */
+	public static boolean isCore(net.minecraft.world.level.BlockGetter level, BlockPos pos) {
+		return !level.getBlockState(pos.below()).is(dev.g2xmc.registry.G2Blocks.MARKER);
+	}
+
 	public boolean isActivated() {
 		return activated;
 	}
@@ -53,6 +63,10 @@ public class MarkerBlockEntity extends BlockEntity {
 
 	public void tick() {
 		if (!(this.level instanceof ServerLevel server) || !activated) {
+			return;
+		}
+		// Stacked pillar blocks are decoration; the core below drives the timer.
+		if (!isCore(server, this.worldPosition)) {
 			return;
 		}
 		// Natural Markers have no entities baked in (worldgen cannot spawn mobs),
