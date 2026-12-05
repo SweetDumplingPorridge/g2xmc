@@ -21,6 +21,7 @@ it only when a concrete need appears.
 | Drive a running dev server | `tools/dev_rcon.py "<command>" ...` (RCON, needs `enable-rcon=true`) | verified |
 | Inspect a generated chunk offline | `tools/inspect_chunk.py <region.mca> <chunkX> <chunkZ>` (structure starts, `g2xmc:*` blocks, biomes) | verified |
 | Summarise Marker sites | `tools/check_marker_sites.py [chunkX:chunkZ ...]` (terrain fit, cleared volume, 1/2/4-block ring profile, biome per site) | verified |
+| Render a site offline | `tools/render_site.py <chunkX:chunkZ> ...` → `build/renders/*.png` (isometric voxel view, no display needed) | verified |
 
 Piping commands into `./gradlew runServer` via stdin does **not** work: the
 console lines are consumed before the command source is usable and every command
@@ -36,6 +37,14 @@ instead of a result.
 The ring profile of `check_marker_sites.py` is limited to 1/2/4 blocks outside the
 platform on purpose: the 7-wide footprint usually straddles two chunks, so wider
 rings can leave the force-loaded 3×3 neighbourhood and read as missing chunk data.
+
+`tools/render_site.py` replaces the in-game screenshot for geometry checks: this
+machine has no display session, but the blocks are on disk after `forceload` +
+`save-all`. It draws an isometric view (painter's algorithm, exposed faces only,
+vegetation hidden by default — trees legitimately overhang a Marker, `--foliage`
+puts them back) and writes a PNG under `build/renders/`. It answers "do the wings
+attach, does the platform sit on the ground" but says nothing about lighting,
+textures or entities.
 
 This is enough for the loop *edit → compile → test → read log → fix* without any
 external service. External tools below add convenience (indexed search, call
