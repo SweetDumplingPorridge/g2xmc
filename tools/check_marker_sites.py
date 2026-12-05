@@ -128,10 +128,32 @@ def report(label, cx, cz):
     cores = sorted(p for p, b in g2.items() if b == "g2xmc:marker")
     biomes = Counter(biome_at(biome_sections, *p) for p in bases)
     spread = max(tops) - min(tops)
+
+    # Ground profile just outside the footprint. `beard_thin` tapers the terrain
+    # up towards the platform over ~12 blocks, so the near ring is already close
+    # to the base. `beard_box` would show up as a flat margin with a cliff right
+    # after it. Only distances 1/2/4 are reported: the footprint itself is 7
+    # wide and usually straddles two chunks, so a ring further out than 4 blocks
+    # can leave the force-loaded 3x3 neighbourhood and read as "no chunk data"
+    # (surface() then walks down to -64 and the drop becomes meaningless).
+    mean_under = sum(tops) / len(tops)
+    ring = {}
+    for distance in (1, 2, 4):
+        samples = []
+        for x in range(min(xs) - distance, max(xs) + distance + 1):
+            for z in (min(zs) - distance, max(zs) + distance):
+                samples.append(surface(x, z, base_y - 1)[0])
+        for z in range(min(zs) - distance + 1, max(zs) + distance):
+            for x in (min(xs) - distance, max(xs) + distance):
+                samples.append(surface(x, z, base_y - 1)[0])
+        if samples:
+            ring[distance] = round(mean_under - sum(samples) / len(samples), 1)
+
     print(f"{label}: start={'yes' if starts else 'NO'} base_y={base_y} footprint={len(bases)} "
           f"g2_blocks={len(g2)} cores={len(cores)} core_y={[c[1] for c in cores]} "
           f"terrain_under=[{min(tops)}..{max(tops)}] spread={spread} "
-          f"under={dict(under)} volume_hard={hard} volume_soft={soft} biome={dict(biomes)}")
+          f"under={dict(under)} volume_hard={hard} volume_soft={soft} "
+          f"ring_drop={ring} biome={dict(biomes)}")
 
 
 def main() -> int:

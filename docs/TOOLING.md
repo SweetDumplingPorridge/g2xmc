@@ -20,12 +20,22 @@ it only when a concrete need appears.
 | Server smoke test | `./gradlew runServer` (isolated `run/server`) | verified, graceful `stop` |
 | Drive a running dev server | `tools/dev_rcon.py "<command>" ...` (RCON, needs `enable-rcon=true`) | verified |
 | Inspect a generated chunk offline | `tools/inspect_chunk.py <region.mca> <chunkX> <chunkZ>` (structure starts, `g2xmc:*` blocks, biomes) | verified |
-| Summarise Marker sites | `tools/check_marker_sites.py [chunkX:chunkZ ...]` (terrain fit, cleared volume, biome per site) | verified |
+| Summarise Marker sites | `tools/check_marker_sites.py [chunkX:chunkZ ...]` (terrain fit, cleared volume, 1/2/4-block ring profile, biome per site) | verified |
 
 Piping commands into `./gradlew runServer` via stdin does **not** work: the
 console lines are consumed before the command source is usable and every command
 answers "An unexpected error occurred". Enable RCON in `run/server/server.properties`
 and use `tools/dev_rcon.py` instead; it prints each command's response.
+
+`/locate structure` walks outward ring by ring and can take well over a minute on
+a world where the chunk is not generated yet. `tools/dev_rcon.py` reads with a
+180 s timeout by default; override it with `G2_RCON_TIMEOUT=<seconds>` for larger
+search radii. A 20 s cap used to surface as `RuntimeError: connection closed`
+instead of a result.
+
+The ring profile of `check_marker_sites.py` is limited to 1/2/4 blocks outside the
+platform on purpose: the 7-wide footprint usually straddles two chunks, so wider
+rings can leave the force-loaded 3×3 neighbourhood and read as missing chunk data.
 
 This is enough for the loop *edit → compile → test → read log → fix* without any
 external service. External tools below add convenience (indexed search, call

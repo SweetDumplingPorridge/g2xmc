@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Minimal RCON client (standard library only) for the local dev server."""
+import os
 import socket
 import struct
 import sys
@@ -29,7 +30,11 @@ def recv_packet(sock: socket.socket) -> tuple[int, int, str]:
 
 def main() -> int:
     commands = sys.argv[1:]
-    with socket.create_connection((HOST, PORT), timeout=20) as sock:
+    # `/locate structure` can take a minute on a fresh world (it walks outward
+    # ring by ring), so the read timeout must be generous; a 20 s cap made the
+    # tool report "connection closed" instead of the coordinates.
+    timeout = float(os.environ.get("G2_RCON_TIMEOUT", "180"))
+    with socket.create_connection((HOST, PORT), timeout=timeout) as sock:
         sock.sendall(pack(1, 3, PASSWORD))
         auth_id, _, _ = recv_packet(sock)
         if auth_id == -1:
