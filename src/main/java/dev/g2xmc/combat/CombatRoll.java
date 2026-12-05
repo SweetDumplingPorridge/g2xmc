@@ -12,25 +12,35 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * Combat roll: a short burst of velocity with brief invulnerability.
+ * Combat roll and slide (plan v5 §4.9).
+ *
+ * <p>Sprint + roll key turns the move into a slide; the roll key alone rolls.
+ * Both spend stamina, both grant a short invulnerability window, and both only
+ * exist in combat mode. The dispatch itself is
+ * {@link #act(ServerPlayer, boolean)}; {@link #roll(ServerPlayer)} is the plain
+ * roll kept for commands and tests.
  *
  * <p>Implemented on the server by setting the player's delta movement, not by a
  * Mixin into {@code LivingEntity#travel}. Fabric has no player-movement event,
  * and `AGENTS.md` §4 asks for a Mixin only after proving no API exists; the
- * velocity approach uses only vanilla public API and is therefore preferred for
- * the first version (review §3.3). Vanilla friction and collision still apply,
- * so the roll cannot tunnel through walls.
+ * velocity approach uses only vanilla public API. Vanilla friction and collision
+ * still apply, so neither move can tunnel through walls — the slide's extra
+ * speed is a starting impulse that friction eats, which is what "前冲减速" means.
  *
- * <p>The invulnerability window is the original game's DEX 「翻滚无敌」 property
- * expressed in ticks. It uses {@code hurtTime} style immunity via
- * {@code invulnerableTime}: a short window is enough for the "i-frames" feel
- * without making the player permanently immune.
+ * <p>Not implemented: the lowered body profile of a slide. That is a camera/pose
+ * change with no vanilla public API and no `src/main` equivalent; it needs client
+ * work and is recorded as a gap instead of faking it with a swimming pose.
  */
 public final class CombatRoll {
-	/** Original DEX stat is in 1/4-second units; this is the per-roll base window. */
-	public static final int INVULNERABLE_TICKS = 8;
-	/** Horizontal speed in blocks/tick handed to the player. */
+	/** Invulnerability granted by a roll, in ticks (DEX 「翻滚无敌」 expressed in ticks). */
+	public static final int ROLL_INVULNERABLE_TICKS = 8;
+	/** Invulnerability granted by a slide: shorter, it is an approach move. */
+	public static final int SLIDE_INVULNERABLE_TICKS = 6;
+	/** Horizontal speed in blocks/tick for a roll. */
 	public static final double ROLL_SPEED = 1.2;
+	/** Horizontal speed in blocks/tick for a slide. */
+	public static final double SLIDE_SPEED = 1.55;
+	/** Base cooldown before the {@code roll_cooldown_percent} channel applies. */
 	public static final int COOLDOWN_TICKS = 20;
 
 	private static final Map<UUID, Long> READY_AT = new HashMap<>();
@@ -39,20 +49,42 @@ public final class CombatRoll {
 	}
 
 	/**
-	 * Rolls in the player's current horizontal facing.
+	 * Performs the plain roll.
 	 *
 	 * @return {@code true} when a roll actually happened
 	 */
 	public static boolean roll(ServerPlayer player) {
+		return act(player, false);
+	}
+
+	/**
+	 * Rolls, or slides when {@code slideWanted} and the player is sprinting.
+	 *
+	 * @return {@code true} when the move happened
+	 */
+	public static boolean act(ServerPlayer player, boolean slideWanted) {
 		if (!(player.level() instanceof ServerLevel level)) {
 			return false;
 		}
-		long now = level.getGameTime();
-		long readyAt = READY_AT.getOrDefault(player.getUUID(), 0L);
-		if (now < readyAt) {
+		if (!CombatState.isActive(player.getUUID())) {
+			player.sendOverlayMessage(net.minecraft.network.chat.Component.literal("不在战斗模式"));
 			return false;
 		}
-		READY_AT.put(player.getUUID(), now + COOLDOWN_TICKS);
+		if (Downed.isDowned(player) || CombatResources.isStunned(player)) {
+			return false;
+		}
+		long now = level.getGameTime();
+		if (remaining(player.getUUID(), now) > 0) {
+			return false;
+		}
+
+		boolean slide = slideWanted && player.isSprinting();
+		double cost = slide ? CombatResources.SLIDE_COST : CombatResources.ROLL_COST;
+		if (!CombatResources.spendStamina(player, cost)) {
+			player.sendOverlayMessage(net.minecraft.network.chat.Component.literal("耐力不足 — 无法翻滚"));
+			return false;
+		}
+		READY_AT.put(player.getUUID(), now + cooldownTicks(player));
 
 		Vec3 look = player.getLookAngle();
 		Vec3 horizontal = new Vec3(look.x, 0, look.z);
@@ -60,20 +92,36 @@ public final class CombatRoll {
 			horizontal = Vec3.directionFromRotation(0, player.getYRot());
 			horizontal = new Vec3(horizontal.x, 0, horizontal.z);
 		}
-		horizontal = horizontal.normalize().scale(ROLL_SPEED);
+		double speed = slide ? SLIDE_SPEED : ROLL_SPEED;
+		horizontal = horizontal.normalize().scale(speed);
 
-		// Keep any vertical motion (e.g. mid-air roll) but add a small hop so the
-		// roll reads as an evasive move rather than a slide.
-		double vy = Math.max(player.getDeltaMovement().y, 0.12);
+		// A roll adds a small hop so it reads as an evasive move; a slide stays on
+		// the ground and keeps its forward momentum low.
+		double vy = slide ? Math.min(0.0, player.getDeltaMovement().y)
+				: Math.max(player.getDeltaMovement().y, 0.12);
 		player.setDeltaMovement(horizontal.x, vy, horizontal.z);
 		player.hurtMarked = true;
-		player.invulnerableTime = Math.max(player.invulnerableTime, INVULNERABLE_TICKS);
+		int iFrames = slide ? SLIDE_INVULNERABLE_TICKS : ROLL_INVULNERABLE_TICKS;
+		player.invulnerableTime = Math.max(player.invulnerableTime, iFrames);
 
-		level.sendParticles(ParticleTypes.CLOUD, player.getX(), player.getY() + 0.2, player.getZ(),
-				18, 0.3, 0.1, 0.3, 0.05);
+		level.sendParticles(slide ? ParticleTypes.POOF : ParticleTypes.CLOUD,
+				player.getX(), player.getY() + 0.2, player.getZ(),
+				slide ? 24 : 18, 0.3, 0.1, 0.3, 0.05);
 		level.playSound(null, player.blockPosition(), SoundEvents.PLAYER_ATTACK_SWEEP, SoundSource.PLAYERS,
-				0.6f, 1.6f);
+				slide ? 0.5f : 0.6f, slide ? 1.2f : 1.6f);
 		return true;
+	}
+
+	/**
+	 * Cooldown after {@code roll_cooldown_percent} (DEX): the channel is a
+	 * reduction, so a negative value shortens the wait.
+	 */
+	public static int cooldownTicks(ServerPlayer player) {
+		var state = dev.g2xmc.player.Profiles.get(player).current();
+		double percent = dev.g2xmc.stats.StatMath.channel(
+				dev.g2xmc.player.EffectiveStats.of(player, state),
+				dev.g2xmc.stats.StatChannel.ROLL_COOLDOWN_PERCENT);
+		return (int) Math.max(1, Math.round(COOLDOWN_TICKS * (1.0 + percent)));
 	}
 
 	public static long remaining(UUID player, long gameTime) {

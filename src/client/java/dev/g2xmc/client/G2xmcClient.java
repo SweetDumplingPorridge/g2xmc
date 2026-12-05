@@ -38,6 +38,9 @@ public final class G2xmcClient implements ClientModInitializer {
 	private static KeyMapping combatFire;
 	private static KeyMapping combatReload;
 	private static KeyMapping combatRoll;
+	private static KeyMapping combatAim;
+	private static KeyMapping combatSwap;
+	private static KeyMapping combatMelee;
 	private static KeyMapping talentScreen;
 
 	@Override
@@ -48,8 +51,9 @@ public final class G2xmcClient implements ClientModInitializer {
 		skillTwo = KeyMappingHelper.registerKeyMapping(new KeyMapping(
 				"key.g2xmc.skill_two", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_V,
 				KeyMapping.Category.GAMEPLAY));
-		// Y toggles combat mode; F fires the active weapon slot, G reloads, and
-		// Left Alt rolls. Chosen to avoid the vanilla defaults (WASD/space/attack/use).
+		// Y toggles combat mode; F fires the active weapon slot, G reloads, Z aims,
+		// C cycles the weapon slots, H is the quick melee and Left Alt rolls.
+		// Chosen to avoid the vanilla defaults (WASD/space/attack/use).
 		combatToggle = KeyMappingHelper.registerKeyMapping(new KeyMapping(
 				"key.g2xmc.combat_toggle", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_Y,
 				KeyMapping.Category.GAMEPLAY));
@@ -61,6 +65,15 @@ public final class G2xmcClient implements ClientModInitializer {
 				KeyMapping.Category.GAMEPLAY));
 		combatRoll = KeyMappingHelper.registerKeyMapping(new KeyMapping(
 				"key.g2xmc.combat_roll", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_LEFT_ALT,
+				KeyMapping.Category.GAMEPLAY));
+		combatAim = KeyMappingHelper.registerKeyMapping(new KeyMapping(
+				"key.g2xmc.combat_aim", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_Z,
+				KeyMapping.Category.GAMEPLAY));
+		combatSwap = KeyMappingHelper.registerKeyMapping(new KeyMapping(
+				"key.g2xmc.combat_swap", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_C,
+				KeyMapping.Category.GAMEPLAY));
+		combatMelee = KeyMappingHelper.registerKeyMapping(new KeyMapping(
+				"key.g2xmc.combat_melee", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_H,
 				KeyMapping.Category.GAMEPLAY));
 		talentScreen = KeyMappingHelper.registerKeyMapping(new KeyMapping(
 				"key.g2xmc.talent_screen", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_T,
@@ -75,8 +88,9 @@ public final class G2xmcClient implements ClientModInitializer {
 				context.client().execute(() -> ClientProfile.apply(payload.active(), payload.unlockedSkills())));
 
 		ClientPlayNetworking.registerGlobalReceiver(CombatSyncPayload.TYPE, (payload, context) ->
-				context.client().execute(() -> ClientCombat.apply(payload.active(), payload.magazines(),
-						payload.capacities(), payload.names(), payload.automatic())));
+				context.client().execute(() -> ClientCombat.apply(payload.active(), payload.activeSlot(),
+						payload.aiming(), payload.magazines(), payload.capacities(), payload.names(),
+						payload.automatic())));
 
 		ClientPlayNetworking.registerGlobalReceiver(dev.g2xmc.net.DangerZonePayload.TYPE, (payload, context) ->
 				context.client().execute(() -> DangerZoneRenderer.apply(payload)));
@@ -114,7 +128,7 @@ public final class G2xmcClient implements ClientModInitializer {
 			while (combatToggle.consumeClick()) {
 				ClientPlayNetworking.send(new CombatActionPayload(CombatActionPayload.TOGGLE, 0));
 			}
-			int weaponSlot = ClientCombat.firstWeapon();
+			int weaponSlot = ClientCombat.firingSlot();
 			// Held-fire weapons send one "fire" per client tick while the key is
 			// down; the server's FireRateGate decides the actual cadence, so a
 			// spamming client cannot fire faster than the definition allows.
@@ -132,7 +146,25 @@ public final class G2xmcClient implements ClientModInitializer {
 					ClientPlayNetworking.send(new CombatActionPayload(CombatActionPayload.RELOAD, weaponSlot));
 				}
 			}
+			while (combatAim.consumeClick()) {
+				if (ClientCombat.isActive()) {
+					// The server owns the aim state; the client only asks to flip it.
+					ClientPlayNetworking.send(new CombatActionPayload(CombatActionPayload.AIM,
+							ClientCombat.isAiming() ? 0 : 1));
+				}
+			}
+			while (combatSwap.consumeClick()) {
+				if (ClientCombat.isActive()) {
+					ClientPlayNetworking.send(new CombatActionPayload(CombatActionPayload.CYCLE, 0));
+				}
+			}
+			while (combatMelee.consumeClick()) {
+				if (ClientCombat.isActive()) {
+					ClientPlayNetworking.send(new CombatActionPayload(CombatActionPayload.MELEE, 0));
+				}
+			}
 			while (combatRoll.consumeClick()) {
+				// Sprint + roll key slides; the server decides whether it is legal.
 				ClientPlayNetworking.send(new DodgePayload());
 			}
 			while (talentScreen.consumeClick()) {
@@ -156,6 +188,7 @@ public final class G2xmcClient implements ClientModInitializer {
 			dev.g2xmc.client.screen.ClientTalent.reset();
 		}));
 
-		LOGGER.info("[{}] client initialised (R/V skills, Y combat, F fire, G reload, Alt roll)", G2xmc.MOD_ID);
+		LOGGER.info("[{}] client initialised (R/V skills, Y combat, F fire, G reload, Z aim, C swap, H melee, Alt roll)",
+				G2xmc.MOD_ID);
 	}
 }

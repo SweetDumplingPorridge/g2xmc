@@ -14,6 +14,7 @@ import java.util.List;
  *
  * @param passive       passive implementation id (see {@code Characters.applyPassive})
  * @param skills        R/V skill ids, resolved from {@code skills.json}
+ * @param sidearm       weapon definition ids the sidearm slot accepts for this character
  * @param sourceAssets  original blueprint assets, for provenance only
  * @param skillDamage   decoded skill-damage formula, or {@code null} when UNKNOWN
  */
@@ -22,6 +23,7 @@ public record CharacterDefinition(
 		String display,
 		String passive,
 		List<String> skills,
+		List<String> sidearm,
 		List<String> sourceAssets,
 		SkillDamage skillDamage) {
 

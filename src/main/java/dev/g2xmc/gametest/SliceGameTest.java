@@ -597,14 +597,20 @@ public final class SliceGameTest {
 		first.set(G2Components.MAGAZINE, 4);
 		dev.g2xmc.combat.WeaponSlots.assign(player, 0, first);
 
-		player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, new ItemStack(G2Items.AMMO_LIGHT, 7));
+		// B5 gave slots admission rules, so the exchange is exercised with a second
+		// gun rather than with ammo (ammo would now be refused by a main slot).
+		ItemStack second = new ItemStack(G2Items.CAMERA);
+		second.set(G2Components.MAGAZINE, 3);
+		player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, second);
 		helper.assertTrue(dev.g2xmc.combat.WeaponSlots.assignHeld(player, 0), "assignHeld should swap");
 
 		helper.assertTrue(player.getMainHandItem().is(G2Items.LIGHT_PISTOL),
 				"the previous slot contents must come back to the hand");
-		helper.assertTrue(Profiles.get(player).loadout.get(0).is(G2Items.AMMO_LIGHT),
+		helper.assertTrue(Profiles.get(player).loadout.get(0).is(G2Items.CAMERA),
 				"the held item must end up in the slot");
-		helper.assertTrue(Profiles.get(player).loadout.get(0).getCount() == 7, "the stack count must be preserved");
+		helper.assertTrue(
+				Profiles.get(player).loadout.get(0).getOrDefault(G2Components.MAGAZINE, -1) == 3,
+				"the stack components must be preserved");
 		helper.succeed();
 	}
 
@@ -624,6 +630,9 @@ public final class SliceGameTest {
 
 		helper.assertFalse(dev.g2xmc.combat.CombatState.isActive(player.getUUID()),
 				"combat mode survived the disconnect cleanup");
+		// Rolling requires combat mode (B5), so the "cooldown was cleared" check
+		// re-enters combat first; otherwise it would pass for the wrong reason.
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
 		helper.assertTrue(dev.g2xmc.combat.CombatRoll.roll(player), "the roll cooldown survived the cleanup");
 		helper.succeed();
 	}
@@ -1335,6 +1344,245 @@ public final class SliceGameTest {
 		helper.assertFalse(fired, "a staggered player must not fire");
 		helper.assertTrue(gun.getOrDefault(G2Components.MAGAZINE, 0) == 12,
 				"a refused shot must not consume a round");
+		helper.succeed();
+	}
+
+	// ---- B5 handling: recoil, ADS, slots, swap, roll, quick melee --------
+
+	/**
+	 * Fills slot 0 with a loaded pistol and finishes its draw.
+	 *
+	 * <p>The swap delay is a countdown owned by {@link dev.g2xmc.combat.WeaponSwap},
+	 * so a test advances it the same way the server tick does instead of waiting.
+	 */
+	private static void equipAndDraw(ServerPlayer player, int slot, net.minecraft.world.item.Item gunItem) {
+		ItemStack gun = new ItemStack(gunItem);
+		int magazine = ((GunItem) gunItem).magazine();
+		gun.set(G2Components.MAGAZINE, magazine);
+		if (!dev.g2xmc.combat.WeaponSlots.assign(player, slot, gun)) {
+			throw new AssertionError("slot " + slot + " refused a gun");
+		}
+		if (!dev.g2xmc.combat.WeaponSlots.select(player, slot)) {
+			throw new AssertionError("slot " + slot + " could not be selected");
+		}
+		for (int i = 0; i < dev.g2xmc.combat.WeaponSwap.BASE_SWAP_TICKS + 2; i++) {
+			dev.g2xmc.combat.WeaponSwap.tick(player);
+		}
+	}
+
+	/**
+	 * A shot kicks the view up and the recovery pass returns it.
+	 *
+	 * <p>{@code xRot} grows downward in Minecraft, so "the view went up" means the
+	 * value dropped.
+	 */
+	@GameTest(maxTicks = 80)
+	public void recoilKicksTheViewUpAndThenRecovers(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.getInventory().clearContent();
+		player.setXRot(0.0f);
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		equipAndDraw(player, 0, G2Items.LIGHT_PISTOL);
+
+		float before = player.getXRot();
+		helper.assertTrue(dev.g2xmc.combat.WeaponSlots.fire(player, 0), "the shot should fire");
+		float afterShot = player.getXRot();
+		helper.assertTrue(afterShot < before,
+				"the shot must raise the aim: xRot " + before + " -> " + afterShot);
+		double pending = dev.g2xmc.combat.Recoil.pendingPitch(player.getUUID());
+		helper.assertTrue(pending > 0.0, "the shot must leave a pending recovery");
+
+		// The server loop calls Recoil.tick every tick; three of them return most of
+		// the kick, which is the plan's "2–3 tick 内回弹大部分".
+		for (int i = 0; i < 3; i++) {
+			dev.g2xmc.combat.Recoil.tick(player);
+		}
+		helper.assertTrue(player.getXRot() > afterShot,
+				"the recovery did not return any of the kick: " + afterShot + " -> " + player.getXRot());
+		helper.assertTrue(dev.g2xmc.combat.Recoil.pendingPitch(player.getUUID()) < pending * 0.1,
+				"three recovery ticks must clear more than 90% of the kick");
+		helper.succeed();
+	}
+
+	/**
+	 * Aiming tightens the cone, and a fully raised sight on a still player removes
+	 * the random spread entirely (plan v5 §4.4).
+	 */
+	@GameTest(maxTicks = 60)
+	public void aimingTightensTheConeAndZeroesItWhenStill(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		WeaponDefinition.Mc mc = GameplayData.weapon("light_pistol").mc();
+
+		helper.assertTrue(Math.abs(mc.spreadDegrees() - dev.g2xmc.combat.AimState.spread(player, 0, mc)) < 1e-9,
+				"hip fire must use the plain cone");
+
+		helper.assertTrue(dev.g2xmc.combat.AimState.setAiming(player, 0, true),
+				"aiming should be accepted in combat mode");
+		for (int i = 0; i < dev.g2xmc.combat.AimState.RAISE_TICKS; i++) {
+			dev.g2xmc.combat.AimState.tick(player);
+		}
+		helper.assertTrue(Math.abs(1.0 - dev.g2xmc.combat.AimState.progress(player, 0)) < 1e-9,
+				"the sights must be fully raised after RAISE_TICKS");
+		player.setDeltaMovement(Vec3.ZERO);
+		helper.assertTrue(Math.abs(dev.g2xmc.combat.AimState.spread(player, 0, mc)) < 1e-9,
+				"a fully aimed, still player must have no random spread");
+
+		player.setDeltaMovement(0.3, 0.0, 0.0);
+		helper.assertTrue(Math.abs(mc.spreadAdsDegrees() - dev.g2xmc.combat.AimState.spread(player, 0, mc)) < 1e-9,
+				"moving with the sights up still gets the aimed cone");
+
+		helper.assertTrue(dev.g2xmc.combat.AimState.setAiming(player, 0, false), "lowering the sights");
+		helper.assertTrue(Math.abs(mc.spreadDegrees() - dev.g2xmc.combat.AimState.spread(player, 0, mc)) < 1e-9,
+				"the cone must widen back to hip fire");
+		helper.succeed();
+	}
+
+	/** A downed player cannot aim, and the sights drop when they go down. */
+	@GameTest(maxTicks = 60)
+	public void downedPlayersCannotAim(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		helper.assertTrue(dev.g2xmc.combat.AimState.setAiming(player, 0, true), "aiming should start");
+
+		dev.g2xmc.combat.Downed.enter(player);
+		helper.assertFalse(dev.g2xmc.combat.AimState.isAiming(player, 0),
+				"going down must drop the sights");
+		helper.assertFalse(dev.g2xmc.combat.AimState.setAiming(player, 0, true),
+				"a downed player must not raise the sights");
+		dev.g2xmc.combat.Downed.clear(player.getUUID());
+		dev.g2xmc.combat.Downed.unrestrict(player);
+		helper.succeed();
+	}
+
+	/** Firing requires the slot to be selected and the draw to be finished. */
+	@GameTest(maxTicks = 80)
+	public void swapGateBlocksFireUntilTheDrawFinishes(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.getInventory().clearContent();
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+
+		for (int slot = 0; slot < 2; slot++) {
+			ItemStack pistol = new ItemStack(G2Items.LIGHT_PISTOL);
+			pistol.set(G2Components.MAGAZINE, 12);
+			helper.assertTrue(dev.g2xmc.combat.WeaponSlots.assign(player, slot, pistol),
+					"slot " + slot + " should accept a gun");
+		}
+
+		helper.assertTrue(dev.g2xmc.combat.WeaponSlots.select(player, 0), "selecting slot 0");
+		helper.assertFalse(dev.g2xmc.combat.WeaponSlots.fire(player, 0),
+				"the draw must block the first shot");
+		helper.assertTrue(dev.g2xmc.combat.WeaponSwap.remainingTicks(player) > 0,
+				"the draw must have a remaining time");
+		helper.assertFalse(dev.g2xmc.combat.WeaponSlots.fire(player, 1),
+				"an inactive slot must not fire");
+
+		for (int i = 0; i < dev.g2xmc.combat.WeaponSwap.BASE_SWAP_TICKS + 2; i++) {
+			dev.g2xmc.combat.WeaponSwap.tick(player);
+		}
+		helper.assertTrue(dev.g2xmc.combat.WeaponSwap.remainingTicks(player) == 0,
+				"the draw did not finish after its ticks");
+		helper.assertTrue(dev.g2xmc.combat.WeaponSlots.fire(player, 0),
+				"the active slot must fire once its draw is finished");
+		helper.succeed();
+	}
+
+	/** Slot 2 only takes the character's sidearm; slot 3 only takes a non-gun. */
+	@GameTest(maxTicks = 40)
+	public void slotsEnforceTheirAdmissionRules(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.getInventory().clearContent();
+		String character = Profiles.get(player).active;
+		java.util.List<String> sidearms = dev.g2xmc.combat.WeaponSlots.allowedSidearms(player);
+		helper.assertTrue(!sidearms.isEmpty(), "character " + character + " has no declared sidearm");
+
+		int sidearmSlot = dev.g2xmc.combat.WeaponLoadout.SIDEARM;
+		int meleeSlot = dev.g2xmc.combat.WeaponLoadout.MELEE;
+
+		// A rifle is not a sidearm for any character in the table.
+		helper.assertFalse(dev.g2xmc.combat.WeaponSlots.assign(player, sidearmSlot, new ItemStack(G2Items.AR)),
+				"a rifle must not enter the sidearm slot");
+		helper.assertTrue(Profiles.get(player).loadout.get(sidearmSlot).isEmpty(),
+				"a refused assign must leave the slot empty");
+
+		// The declared sidearm is accepted.
+		String sidearmId = sidearms.get(0);
+		net.minecraft.world.item.Item sidearmItem = G2Items.gunItem(sidearmId);
+		helper.assertTrue(sidearmItem != null, "the declared sidearm " + sidearmId + " has no item");
+		helper.assertTrue(dev.g2xmc.combat.WeaponSlots.assign(player, sidearmSlot,
+				new ItemStack(sidearmItem)), "the declared sidearm must be accepted");
+
+		// Ammo is not a gun: refused by a main slot, accepted by the melee slot.
+		ItemStack ammo = new ItemStack(G2Items.AMMO_LIGHT, 3);
+		helper.assertFalse(dev.g2xmc.combat.WeaponSlots.assign(player, 0, ammo),
+				"a main slot must refuse a non-gun");
+		helper.assertTrue(dev.g2xmc.combat.WeaponSlots.assign(player, meleeSlot, ammo),
+				"the melee slot takes a non-gun");
+		helper.assertFalse(dev.g2xmc.combat.WeaponSlots.assign(player, meleeSlot, new ItemStack(G2Items.AR)),
+				"the melee slot must refuse a gun");
+		helper.succeed();
+	}
+
+	/** Rolling and sliding cost stamina and are refused once the bar is empty. */
+	@GameTest(maxTicks = 60)
+	public void rollAndSlideSpendStamina(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		dev.g2xmc.combat.CombatResources.refill(player);
+
+		double before = dev.g2xmc.combat.CombatResources.stamina(player);
+		helper.assertTrue(dev.g2xmc.combat.CombatRoll.act(player, false), "a roll should pass");
+		double after = dev.g2xmc.combat.CombatResources.stamina(player);
+		helper.assertTrue(after < before, "the roll did not spend stamina: " + before + " -> " + after);
+
+		// Slide requires sprinting; the same key then slides instead of rolling.
+		dev.g2xmc.combat.CombatRoll.clear(player.getUUID());
+		player.setSprinting(true);
+		helper.assertTrue(player.isSprinting(), "the mock player must accept the sprint flag");
+		double beforeSlide = dev.g2xmc.combat.CombatResources.stamina(player);
+		helper.assertTrue(dev.g2xmc.combat.CombatRoll.act(player, true), "a slide should pass");
+		double spent = beforeSlide - dev.g2xmc.combat.CombatResources.stamina(player);
+		helper.assertTrue(spent > 0.0, "the slide did not spend stamina");
+		helper.assertTrue(spent < dev.g2xmc.combat.CombatResources.ROLL_COST,
+				"the slide is meant to be cheaper than the roll");
+
+		// Drain the bar; with the cooldown cleared, stamina is the only remaining gate.
+		dev.g2xmc.combat.CombatRoll.clear(player.getUUID());
+		dev.g2xmc.combat.CombatResources.spendStamina(player,
+				dev.g2xmc.combat.CombatResources.stamina(player));
+		helper.assertTrue(dev.g2xmc.combat.CombatResources.stamina(player)
+				< dev.g2xmc.combat.CombatResources.ROLL_COST, "the bar should be nearly empty");
+		helper.assertFalse(dev.g2xmc.combat.CombatRoll.act(player, false),
+				"an empty stamina bar must refuse the roll");
+		helper.succeed();
+	}
+
+	/** Quick melee hits what is in front, spends stamina and uses the attack cooldown. */
+	@GameTest(maxTicks = 60)
+	public void quickMeleeHitsAndCostsStamina(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		dev.g2xmc.combat.CombatResources.refill(player);
+
+		// Place the target above the floor and the player right behind it: the
+		// melee requires line of sight, and a zombie pushed into the ground would
+		// make the ray clip the floor instead of the mob.
+		Zombie zombie = helper.spawn(EntityTypes.ZOMBIE, 1, 2, 3);
+		player.setPos(zombie.getX(), zombie.getY(), zombie.getZ() - 1.6);
+		player.setYRot(0.0f);
+		player.setYHeadRot(0.0f);
+		player.setXRot(0.0f);
+		float healthBefore = zombie.getHealth();
+		double staminaBefore = dev.g2xmc.combat.CombatResources.stamina(player);
+
+		helper.assertTrue(dev.g2xmc.combat.QuickMelee.attack(player), "the swing should happen");
+		helper.assertTrue(zombie.getHealth() < healthBefore,
+				"the melee did not damage the target: " + healthBefore + " -> " + zombie.getHealth());
+		helper.assertTrue(dev.g2xmc.combat.CombatResources.stamina(player) < staminaBefore,
+				"the swing did not spend stamina");
+
+		helper.assertFalse(dev.g2xmc.combat.QuickMelee.attack(player),
+				"a second swing in the same tick must respect the attack cooldown");
 		helper.succeed();
 	}
 

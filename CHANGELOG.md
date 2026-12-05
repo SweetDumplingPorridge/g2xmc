@@ -6,6 +6,26 @@
 
 ### Added
 
+- B5 操作层（后坐/开镜/槽位/切枪/翻滚/近战）：
+  - **四个武器槽**：`WeaponLoadout` 由 3 槽扩为 4（0/1 主武器、2 副武器、3 近战），旧三槽存档无损读入；
+    准入规则集中为 `WeaponSlots.refusalReason(slot, isGun, weaponId, allowed)`（主槽只收枪、副槽只收
+    角色登记的副武器、近战槽只收非枪），`/g2 combat assign|fire|reload` 参数放宽到 0–3
+  - **副武器锁定数据**：`characters.json` schema 1→2 新增 `sidearm`（aya=照相机、ten=双持转轮、
+    其余=轻/重手枪），`CharacterDefinition` 携带，`WeaponSlots.allowedSidearms(player)`
+  - **切枪门禁**：新增 `combat/WeaponSwap`，切枪倒计时期间不能开火；枪↔枪 6 tick ÷ AGI 切枪通道，
+    涉及近战槽时取原版攻击间隔一半；进入战斗态免切枪；切枪强制落镜
+  - **开镜**：`weapons.json` 每把枪新增 `spread_ads_degrees`（腰射锥 × 0.35）；新增 `combat/AimState`
+    （抬镜 4 tick、锥角插值、满镜且静止时随机散布归零、倒地落镜且不能开镜）
+  - **后坐**：`weapons.json` 每把枪新增 `recoil_vertical/horizontal/recovery_ticks`（轻手枪锚点
+    0.9°/0.3°/3 tick，按每发伤害缩放）；新增 `combat/Recoil`（相对旋转上抬、每 tick 回弹 65%、
+    STR 通道缩放、多枪叠加）
+  - **翻滚 / 滑铲**：`CombatRoll.act(player, slideWanted)` 统一入口，扣耐力（15 / 10）、
+    8 / 6 tick 无敌、DEX 缩短冷却；冲刺 + 翻滚键 = 滑铲（冲刺状态由服务端判定）
+  - **快速近战**：新增 `combat/QuickMelee`（3 格正面、10 耐力、冷却取原版攻击间隔、伤害走近战通道，
+    并接入 `CriticalHit` 的暴击/背身/弱点——B4 审查 R7 关账）
+  - 客户端：Z 开镜、C 切枪、H 近战，开火改为打服务端认定的当前槽；HUD 标出当前槽、副/近标签与开镜状态
+  - `CombatSyncPayload` 增 `activeSlot`/`aiming`；`CombatActionPayload` 的 `SELECT` 由空实现改为真正切换，
+    新增 `AIM`/`MELEE`/`CYCLE`；`ServerState` 与离战清空四张新表
 - 属性点数据层（B1）：`stats.json` 定义六维 × 25 个通道，**单维上限 282**
   （12 槽 × 16 + 可分配 42 + 强化 48）；`StatChannel`（封闭枚举）、`StatDefinition`、`StatRules`
   （budget/caps/baseline/graduation）、`StatMath`（求和/夹取/缩放/概率钳制）；
@@ -75,6 +95,10 @@
 
 ### Changed
 
+- 武器槽由 3 个扩为 4 个（主 0/1、副 2、近战 3），客户端开火改为「服务端认定的当前槽」，
+  切枪/开镜/近战接入新键位（Z / C / H）；HUD 武器行标出当前槽并区分副武器与近战
+- 战斗模式翻滚键不再固定普通翻滚：冲刺时按滑铲处理（服务端读冲刺状态）
+- 进入战斗模式时自动选中第一个已装备槽且不计切枪时间
 - 美术 v0.2 接入（8 张）：`ammo_press` / `necro_spawner` 方块贴图、4 张分族尸变体皮肤
   （骷髅/蜘蛛/自爆/潜行）、野战套装的 2 张穿戴层贴图；与原包 SHA-256 逐字节一致
 - **野战套装的外观接入**：原 `ArmorMaterials.IRON` 的 `asset_id` 是 `minecraft:iron`，
@@ -94,7 +118,9 @@
   所以该层用「直接调用 `ALLOW_DAMAGE`/`ALLOW_DEATH` 回调」验证
 - 忍痛只延迟血肉承担的部分（护甲份额由容量池支付，见 D47）；护甲容量 `×4` 是标定参数，
   G2 原值未解码
-- 近战暴击/背身尚未接入（当前只有枪械路径），护甲容量池未持久化、无修甲台
+- 近战暴击/背身已接入快速近战（B5）；护甲容量池未持久化、无修甲台
+- 开镜的视野缩放/枪模位移与滑铲的降身位需要客户端渲染，尚未实现（只有数值与判定）
+- 「副武器必带」只做了槽位白名单，未强制发放；副武器无限备弹、按枪备弹、换枪回收随 B6
 - 护盾/护甲/忍痛三条 HUD 未做（B7）；犬走椛「闪避转免伤」与天赋背身角度扩展缺数据
 - 天赋中 64 条的效果在蓝图字节码里，未解码，`effects` 为空并标 `script_driven`
 - 63 个天赋效果键中只有 5 个有忠实通道；其余（护盾/耐力/后坐/掉落率/隐蔽等）属 G2 专有系统，

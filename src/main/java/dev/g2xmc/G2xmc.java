@@ -76,7 +76,7 @@ public final class G2xmc implements ModInitializer {
 		ServerPlayNetworking.registerGlobalReceiver(dev.g2xmc.net.CombatActionPayload.TYPE, (payload, context) ->
 				context.server().execute(() -> dev.g2xmc.combat.CombatNetwork.handle(context.player(), payload)));
 		ServerPlayNetworking.registerGlobalReceiver(dev.g2xmc.net.DodgePayload.TYPE, (payload, context) ->
-				context.server().execute(() -> dev.g2xmc.combat.CombatRoll.roll(context.player())));
+				context.server().execute(() -> dev.g2xmc.combat.CombatRoll.act(context.player(), true)));
 		ServerPlayNetworking.registerGlobalReceiver(dev.g2xmc.net.TalentSpendPayload.TYPE, (payload, context) ->
 				context.server().execute(() -> {
 					if (!payload.isValid()) {
@@ -118,6 +118,11 @@ public final class G2xmc implements ModInitializer {
 						// Freeze hunger and undo natural regen before the pools read health.
 						dev.g2xmc.combat.CombatSession.enforce(player);
 						dev.g2xmc.combat.G2Armor.tick(player);
+						// Aim raise and recoil recovery advance with the same tick as the
+						// pools, so a paused single-player game freezes all of them together.
+						dev.g2xmc.combat.AimState.tick(player);
+						dev.g2xmc.combat.Recoil.tick(player);
+						dev.g2xmc.combat.WeaponSwap.tick(player);
 						if (dev.g2xmc.combat.Downed.isDowned(player)) {
 							// A downed player is stable: the pain drain must not finish them
 							// off while the revive window is open.

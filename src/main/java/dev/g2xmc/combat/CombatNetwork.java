@@ -23,9 +23,10 @@ public final class CombatNetwork {
 			case CombatActionPayload.FIRE -> WeaponSlots.fire(player, slot);
 			case CombatActionPayload.RELOAD -> WeaponSlots.reload(player, slot);
 			case CombatActionPayload.ASSIGN_HELD -> WeaponSlots.assignHeld(player, slot);
-			// "Select" is purely a client HUD hint today; the server fires whatever
-			// slot the client names and re-validates it, so there is no state to set.
-			case CombatActionPayload.SELECT -> { }
+			case CombatActionPayload.SELECT -> WeaponSlots.select(player, slot);
+			case CombatActionPayload.AIM -> WeaponSlots.aim(player, slot != 0);
+			case CombatActionPayload.MELEE -> QuickMelee.attack(player);
+			case CombatActionPayload.CYCLE -> WeaponSwap.cycle(player);
 			default -> { }
 		}
 	}

@@ -31,6 +31,8 @@ public final class CombatResources {
 	public static final double BASE_STAMINA_DELAY_SECONDS = 1.2;
 	/** Stamina spent by one combat roll. */
 	public static final double ROLL_COST = 15.0;
+	/** Stamina spent by one slide; cheaper than a roll because it is a forward move. */
+	public static final double SLIDE_COST = 10.0;
 	/** Stamina spent per second while sprinting in combat mode. */
 	public static final double SPRINT_COST_PER_SECOND = 6.0;
 

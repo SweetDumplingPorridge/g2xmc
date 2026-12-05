@@ -291,10 +291,14 @@ public final class GameplayData {
 							integer(mc, "fire_rate_ticks", id),
 							integer(mc, "empty_magazine_cooldown_ticks", id),
 							number(mc, "spread_degrees", id).doubleValue(),
+							number(mc, "spread_ads_degrees", id).doubleValue(),
 							number(mc, "noise", id).doubleValue(),
 							string(mc, "ammo_type", id),
 							number(mc, "armour_pierce", id).doubleValue(),
-							bool(mc, "automatic", id)),
+							bool(mc, "automatic", id),
+							number(mc, "recoil_vertical", id).doubleValue(),
+							number(mc, "recoil_horizontal", id).doubleValue(),
+							integer(mc, "recoil_recovery_ticks", id)),
 					new WeaponDefinition.Original(
 							number(source, "gun_damage", id).doubleValue(),
 							number(source, "shooting_delay", id).doubleValue(),
@@ -321,6 +325,13 @@ public final class GameplayData {
 		}
 		if (mc.spreadDegrees() < 0 || mc.armourPierce() < 0 || mc.armourPierce() > 1) {
 			throw new IllegalStateException("weapon " + id + " has an out-of-range spread/pierce value");
+		}
+		// Aiming can only tighten the cone, never widen it.
+		if (mc.spreadAdsDegrees() < 0 || mc.spreadAdsDegrees() > mc.spreadDegrees()) {
+			throw new IllegalStateException("weapon " + id + " has an aimed spread outside [0, hip spread]");
+		}
+		if (mc.recoilVertical() < 0 || mc.recoilHorizontal() < 0 || mc.recoilRecoveryTicks() <= 0) {
+			throw new IllegalStateException("weapon " + id + " has an invalid recoil definition");
 		}
 		if (mc.noise() < 0) {
 			throw new IllegalStateException("weapon " + id + " has negative noise");
@@ -383,7 +394,7 @@ public final class GameplayData {
 
 	private static Map<String, CharacterDefinition> loadCharacters() {
 		JsonObject root = read(CHARACTERS_RESOURCE);
-		requireSchema(root, "characters.json", 1);
+		requireSchema(root, "characters.json", 2);
 		JsonArray rows = array(root, "characters", "characters.json");
 		Map<String, CharacterDefinition> out = new LinkedHashMap<>();
 		for (JsonElement element : rows) {
@@ -415,11 +426,24 @@ public final class GameplayData {
 				}
 			}
 
+			// The sidearm list is mandatory: a character without one could never fill
+			// the fixed sidearm slot, and a silent empty list would look like "any gun".
+			List<String> sidearm = new java.util.ArrayList<>();
+			for (JsonElement weapon : array(row, "sidearm", id)) {
+				String weaponId = weapon.getAsString();
+				if (!WEAPONS.containsKey(weaponId)) {
+					throw new IllegalStateException("character " + id
+							+ " declares unknown sidearm weapon " + weaponId);
+				}
+				sidearm.add(weaponId);
+			}
+
 			CharacterDefinition def = new CharacterDefinition(
 					id,
 					string(row, "display", id),
 					string(row, "passive", id),
 					List.copyOf(skills),
+					List.copyOf(sidearm),
 					List.copyOf(assets),
 					skillDamage(id, obj(row, "skill_damage", id)));
 			if (out.putIfAbsent(id, def) != null) {

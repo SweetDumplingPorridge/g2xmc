@@ -55,12 +55,14 @@ public final class G2Hud implements HudElement {
 
 	/**
 	 * Combat mode replaces the "held gun" ammo line with one line per weapon slot,
-	 * so the player can see what is equipped even though no gun is held.
+	 * so the player can see what is equipped even though no gun is held. The active
+	 * slot is marked so the swap key (C) has visible feedback.
 	 */
 	private void renderCombatLine(GuiGraphicsExtractor graphics, Font font, int width, int height) {
-		String header = "战斗模式  [Y 退出]";
+		String header = dev.g2xmc.client.ClientCombat.isAiming() ? "战斗模式  开镜  [Y 退出]" : "战斗模式  [Y 退出]";
 		graphics.text(font, header, width - 12 - font.width(header), height - 74, COMBAT, true);
 		int y = height - 63;
+		int activeSlot = dev.g2xmc.client.ClientCombat.activeSlot();
 		for (int slot = 0; slot < WeaponLoadout.SIZE; slot++) {
 			String name = dev.g2xmc.client.ClientCombat.name(slot);
 			if (name.isEmpty()) {
@@ -68,8 +70,11 @@ public final class G2Hud implements HudElement {
 			}
 			int rounds = dev.g2xmc.client.ClientCombat.magazines(slot);
 			int capacity = dev.g2xmc.client.ClientCombat.capacity(slot);
-			String text = "[" + (slot + 1) + "] " + name + "  " + rounds + "/" + capacity;
-			int color = rounds == 0 ? EMPTY : WHITE;
+			String label = slot == WeaponLoadout.SIDEARM ? "副"
+					: slot == WeaponLoadout.MELEE ? "近" : String.valueOf(slot + 1);
+			String text = (slot == activeSlot ? "> " : "  ") + "[" + label + "] " + name
+					+ (capacity > 0 ? "  " + rounds + "/" + capacity : "");
+			int color = capacity > 0 && rounds == 0 ? EMPTY : slot == activeSlot ? COMBAT : WHITE;
 			graphics.text(font, text, width - 12 - font.width(text), y, color, true);
 			y -= 11;
 		}

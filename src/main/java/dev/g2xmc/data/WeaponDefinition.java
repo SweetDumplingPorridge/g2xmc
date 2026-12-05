@@ -19,9 +19,13 @@ public record WeaponDefinition(
 		Original original) {
 
 	/**
-	 * @param spreadDegrees        cone half-angle in degrees (0 for a straight shot)
+	 * @param spreadDegrees        hip-fire cone half-angle in degrees (0 for a straight shot)
+	 * @param spreadAdsDegrees     aimed cone half-angle, always {@code <= spreadDegrees}
 	 * @param armourPierce         fraction of a hit that ignores vanilla armour, 0..1
 	 * @param automatic            whether holding the fire key keeps firing
+	 * @param recoilVertical       upward kick per shot in degrees
+	 * @param recoilHorizontal     maximum sideways kick per shot in degrees
+	 * @param recoilRecoveryTicks  ticks the kick needs to be mostly recovered
 	 */
 	public record Mc(
 			float damage,
@@ -31,10 +35,14 @@ public record WeaponDefinition(
 			int fireRateTicks,
 			int emptyMagazineCooldownTicks,
 			double spreadDegrees,
+			double spreadAdsDegrees,
 			double noise,
 			String ammoType,
 			double armourPierce,
-			boolean automatic) {
+			boolean automatic,
+			double recoilVertical,
+			double recoilHorizontal,
+			int recoilRecoveryTicks) {
 	}
 
 	public record Original(

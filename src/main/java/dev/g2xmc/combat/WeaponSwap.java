@@ -1,0 +1,162 @@
+package dev.g2xmc.combat;
+
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
+
+import dev.g2xmc.player.CharacterState;
+import dev.g2xmc.player.EffectiveStats;
+import dev.g2xmc.player.Profiles;
+import dev.g2xmc.stats.StatChannel;
+import dev.g2xmc.stats.StatMath;
+import net.minecraft.server.level.ServerPlayer;
+
+/**
+ * Which weapon slot is active, and the swap delay before it can fire
+ * (plan v5 §4.7: 「切换完成前不能用枪械」).
+ *
+ * <h2>Swap time</h2>
+ * Moving between guns is a draw: {@link #BASE_SWAP_TICKS} scaled by the AGI
+ * {@code swap_speed_percent} channel. Anything involving the melee slot reuses
+ * vanilla's own attack interval halved, because the melee slot is meant to feel
+ * like a vanilla weapon swap (the plan says 切枪 tick 复用原版工具
+ * {@code attack_speed}，约攻击间隔一半).
+ *
+ * <h2>Why a countdown instead of an absolute tick</h2>
+ * The delay is a countdown driven by {@link #tick}, not a {@code gameTime}
+ * deadline. Two reasons: a paused single-player game must freeze the draw along
+ * with everything else (same rule {@code CooldownClock} uses), and the GameTest
+ * level does not advance {@code gameTime}, so a deadline could never be observed
+ * as expired in a test.
+ *
+ * <p>The state is session-scoped and server-authoritative: the client only names
+ * a slot, the server decides whether the swap is finished.
+ */
+public final class WeaponSwap {
+	/** Ticks to draw a gun when no AGI bonus applies. */
+	public static final int BASE_SWAP_TICKS = 6;
+	/** Longest draw, so a negative AGI channel cannot make swapping impossible. */
+	private static final int MAX_SWAP_TICKS = 20;
+
+	private static final class Swap {
+		int slot;
+		int remaining;
+
+		Swap(int slot, int remaining) {
+			this.slot = slot;
+			this.remaining = remaining;
+		}
+	}
+
+	private static final Map<UUID, Swap> ACTIVE = new HashMap<>();
+
+	private WeaponSwap() {
+	}
+
+	/**
+	 * Pure swap-time computation.
+	 *
+	 * @param swapPercent   the {@code swap_speed_percent} channel (positive = faster)
+	 * @param attackDelay   vanilla {@code getCurrentItemAttackStrengthDelay()}
+	 * @param involvesMelee {@code true} when either end of the swap is the melee slot
+	 */
+	public static int swapTicks(double swapPercent, double attackDelay, boolean involvesMelee) {
+		if (involvesMelee) {
+			return (int) Math.max(1, Math.min(MAX_SWAP_TICKS, Math.round(attackDelay / 2.0)));
+		}
+		double scaled = BASE_SWAP_TICKS / Math.max(0.1, 1.0 + swapPercent);
+		return (int) Math.max(1, Math.min(MAX_SWAP_TICKS, Math.round(scaled)));
+	}
+
+	/** Swap ticks for a live player moving from one slot to another. */
+	public static int swapTicks(ServerPlayer player, int from, int to) {
+		CharacterState state = Profiles.get(player).current();
+		double percent = StatMath.channel(EffectiveStats.of(player, state), StatChannel.SWAP_SPEED_PERCENT);
+		boolean melee = from == WeaponLoadout.MELEE || to == WeaponLoadout.MELEE;
+		return swapTicks(percent, player.getCurrentItemAttackStrengthDelay(), melee);
+	}
+
+	/**
+	 * Makes {@code slot} active and starts its draw.
+	 *
+	 * @return {@code true} when the active slot changed
+	 */
+	public static boolean select(ServerPlayer player, int slot) {
+		if (slot < 0 || slot >= WeaponLoadout.SIZE) {
+			return false;
+		}
+		int current = activeSlot(player);
+		if (current == slot) {
+			// Re-selecting the active slot is a no-op, not a second draw.
+			return false;
+		}
+		int from = current < 0 ? WeaponLoadout.MAIN_FIRST : current;
+		ACTIVE.put(player.getUUID(), new Swap(slot, swapTicks(player, from, slot)));
+		// The sights always come down when the weapon changes.
+		AimState.clear(player.getUUID());
+		return true;
+	}
+
+	/**
+	 * Prepares a slot without a draw.
+	 *
+	 * <p>Entering combat is not a weapon swap: the player already had the gun
+	 * "out" conceptually, so making the first shot wait six ticks would only be a
+	 * tax on toggling the mode. Every change after that goes through
+	 * {@link #select} and pays the draw.
+	 */
+	public static void equip(ServerPlayer player, int slot) {
+		if (slot < 0 || slot >= WeaponLoadout.SIZE) {
+			return;
+		}
+		ACTIVE.put(player.getUUID(), new Swap(slot, 0));
+		AimState.clear(player.getUUID());
+	}
+
+	/** Counts the draw down. Called once per server tick for combat players. */
+	public static void tick(ServerPlayer player) {
+		Swap swap = ACTIVE.get(player.getUUID());
+		if (swap != null && swap.remaining > 0) {
+			swap.remaining--;
+		}
+	}
+
+	/** Active slot, or -1 when nothing has been selected yet. */
+	public static int activeSlot(ServerPlayer player) {
+		Swap swap = ACTIVE.get(player.getUUID());
+		return swap == null ? -1 : swap.slot;
+	}
+
+	public static int remainingTicks(ServerPlayer player) {
+		Swap swap = ACTIVE.get(player.getUUID());
+		return swap == null ? 0 : swap.remaining;
+	}
+
+	/** True when the draw is finished and {@code slot} is the active one. */
+	public static boolean canFire(ServerPlayer player, int slot) {
+		Swap swap = ACTIVE.get(player.getUUID());
+		return swap != null && swap.slot == slot && swap.remaining <= 0;
+	}
+
+	/** Cycles to the next occupied slot; returns the new active slot or -1. */
+	public static int cycle(ServerPlayer player) {
+		WeaponLoadout loadout = WeaponSlots.loadout(player);
+		int current = activeSlot(player);
+		int next = loadout.nextOccupied(current < 0 ? -1 : current);
+		if (next < 0) {
+			return -1;
+		}
+		select(player, next);
+		return next;
+	}
+
+	public static int clear(UUID player) {
+		return ACTIVE.remove(player) == null ? 0 : 1;
+	}
+
+	public static int clearAll() {
+		int dropped = ACTIVE.size();
+		ACTIVE.clear();
+		return dropped;
+	}
+}

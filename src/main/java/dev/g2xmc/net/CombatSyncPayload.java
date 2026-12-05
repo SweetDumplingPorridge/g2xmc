@@ -1,9 +1,11 @@
 package dev.g2xmc.net;
 
 import dev.g2xmc.G2xmc;
+import dev.g2xmc.combat.AimState;
 import dev.g2xmc.combat.CombatState;
 import dev.g2xmc.combat.GunItem;
 import dev.g2xmc.combat.WeaponLoadout;
+import dev.g2xmc.combat.WeaponSwap;
 import dev.g2xmc.player.Profiles;
 import dev.g2xmc.registry.G2Components;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
@@ -14,21 +16,24 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
 
 /**
- * Server -> client mirror of combat mode: the flag plus the three weapon slots
- * (occupancy, current magazine, capacity, display name and held-fire flag).
+ * Server -> client mirror of combat mode: the flag, the active slot, whether the
+ * sights are up, and the four weapon slots (occupancy, current magazine,
+ * capacity, display name and held-fire flag).
  *
  * <p>The client never writes this back. Round counts come from the same item
  * stacks the server fires from, which keeps the HUD honest even when a shot was
- * refused by the fire-rate gate.
+ * refused by the fire-rate or swap gate.
  */
-public record CombatSyncPayload(boolean active, int[] magazines, int[] capacities, String[] names,
-		boolean[] automatic) implements CustomPacketPayload {
+public record CombatSyncPayload(boolean active, int activeSlot, boolean aiming, int[] magazines, int[] capacities,
+		String[] names, boolean[] automatic) implements CustomPacketPayload {
 	public static final CustomPacketPayload.Type<CombatSyncPayload> TYPE = new CustomPacketPayload.Type<>(
 			G2xmc.id("combat_sync"));
 
 	public static final StreamCodec<RegistryFriendlyByteBuf, CombatSyncPayload> CODEC = CustomPacketPayload.codec(
 			(payload, buffer) -> {
 				buffer.writeBoolean(payload.active());
+				buffer.writeVarInt(payload.activeSlot());
+				buffer.writeBoolean(payload.aiming());
 				buffer.writeVarInt(payload.names().length);
 				for (int i = 0; i < payload.names().length; i++) {
 					buffer.writeVarInt(payload.magazines()[i]);
@@ -39,6 +44,8 @@ public record CombatSyncPayload(boolean active, int[] magazines, int[] capacitie
 			},
 			buffer -> {
 				boolean active = buffer.readBoolean();
+				int activeSlot = buffer.readVarInt();
+				boolean aiming = buffer.readBoolean();
 				int size = buffer.readVarInt();
 				int[] magazines = new int[size];
 				int[] capacities = new int[size];
@@ -50,7 +57,7 @@ public record CombatSyncPayload(boolean active, int[] magazines, int[] capacitie
 					names[i] = buffer.readUtf();
 					automatic[i] = buffer.readBoolean();
 				}
-				return new CombatSyncPayload(active, magazines, capacities, names, automatic);
+				return new CombatSyncPayload(active, activeSlot, aiming, magazines, capacities, names, automatic);
 			});
 
 	/** Builds the payload from the authoritative server state. */
@@ -70,7 +77,10 @@ public record CombatSyncPayload(boolean active, int[] magazines, int[] capacitie
 				automatic[i] = gun.definition().mc().automatic();
 			}
 		}
-		return new CombatSyncPayload(CombatState.isActive(player.getUUID()), magazines, capacities, names, automatic);
+		int activeSlot = WeaponSwap.activeSlot(player);
+		boolean aiming = activeSlot >= 0 && AimState.isAiming(player, activeSlot);
+		return new CombatSyncPayload(CombatState.isActive(player.getUUID()), activeSlot, aiming,
+				magazines, capacities, names, automatic);
 	}
 
 	public static void send(ServerPlayer player) {

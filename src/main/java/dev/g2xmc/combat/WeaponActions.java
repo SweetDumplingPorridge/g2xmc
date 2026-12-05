@@ -40,6 +40,17 @@ public final class WeaponActions {
 	 */
 	public static boolean shoot(ServerLevel level, ServerPlayer player, ItemStack stack, WeaponDefinition def,
 			boolean rateLimited) {
+		return shoot(level, player, stack, def, rateLimited, -1);
+	}
+
+	/**
+	 * Fires one round from a specific weapon slot.
+	 *
+	 * @param slot the combat weapon slot, which carries the aim state; {@code -1}
+	 *             for the held-item path (hip fire only)
+	 */
+	public static boolean shoot(ServerLevel level, ServerPlayer player, ItemStack stack, WeaponDefinition def,
+			boolean rateLimited, int slot) {
 		// A staggered player (full pain bar) cannot fire until it drains. Checked
 		// here because this is the single fire implementation both paths use.
 		if (CombatState.isActive(player.getUUID()) && CombatResources.isStunned(player)) {
@@ -73,10 +84,22 @@ public final class WeaponActions {
 		var talents = dev.g2xmc.talent.TalentModifiers.forCharacter(state);
 		finalDamage = (float) dev.g2xmc.talent.TalentModifiers.scale(finalDamage,
 				talents.getOrDefault(dev.g2xmc.talent.TalentModifiers.Channel.GUN_DAMAGE, 0.0));
-		double spread = dev.g2xmc.talent.TalentModifiers.scale(mc.spreadDegrees(),
+
+		// Spread: hip fire uses the weapon's plain cone; a weapon fired from a slot
+		// resolves through the aim state, which also removes it entirely once the
+		// sights are fully up and the player is standing still.
+		double spread = slot >= 0 && CombatState.isActive(player.getUUID())
+				? AimState.spread(player, slot, mc)
+				: mc.spreadDegrees();
+		spread = dev.g2xmc.talent.TalentModifiers.scale(spread,
 				talents.getOrDefault(dev.g2xmc.talent.TalentModifiers.Channel.GUN_SPREAD, 0.0));
 
 		Hitscan.fire(player, finalDamage, mc.range(), mc.noise(), spread, mc.armourPierce());
+		// The kick is applied after the shot so the round uses the aim the player
+		// had when the trigger was pulled.
+		if (CombatState.isActive(player.getUUID())) {
+			Recoil.apply(player, mc);
+		}
 		return true;
 	}
 

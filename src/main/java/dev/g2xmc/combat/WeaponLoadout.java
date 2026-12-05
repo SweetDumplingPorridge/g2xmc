@@ -10,7 +10,8 @@ import com.mojang.serialization.codecs.RecordCodecBuilder;
 import net.minecraft.world.item.ItemStack;
 
 /**
- * Three weapon slots that live outside the inventory.
+ * Weapon slots that live outside the inventory: two main weapons, one sidearm
+ * and one melee weapon (plan v5 §4.7).
  *
  * <p>This is the "武器模块独立于物品栏" requirement: the active weapon is not the
  * held stack, so combat mode can fire without selecting a hotbar slot, and the
@@ -19,9 +20,20 @@ import net.minecraft.world.item.ItemStack;
  * <p>Immutable so it can be stored directly in the player profile attachment
  * without sharing mutable state between the saved and live copies (see the
  * Fabric attachment contract). Out-of-range slots read as {@link ItemStack#EMPTY}.
+ * Older profiles saved with three slots load fine: the compact constructor pads
+ * the list to {@link #SIZE} with empty stacks.
  */
 public record WeaponLoadout(List<ItemStack> slots) {
-	public static final int SIZE = 3;
+	/** Total number of slots: two main weapons, one sidearm, one melee. */
+	public static final int SIZE = 4;
+	/** First main-weapon slot index. */
+	public static final int MAIN_FIRST = 0;
+	/** How many main-weapon slots exist (0–2 main weapons, plan v5 §4.7). */
+	public static final int MAIN_COUNT = 2;
+	/** The fixed sidearm slot. */
+	public static final int SIDEARM = 2;
+	/** The melee slot; its swap time reuses vanilla {@code attack_speed}. */
+	public static final int MELEE = 3;
 
 	public static final Codec<WeaponLoadout> CODEC = RecordCodecBuilder.create(instance -> instance.group(
 			// OPTIONAL_CODEC, not CODEC: an empty slot is ItemStack.EMPTY (air), and the
@@ -66,6 +78,44 @@ public record WeaponLoadout(List<ItemStack> slots) {
 		for (int i = 0; i < SIZE; i++) {
 			if (!slots.get(i).isEmpty()) {
 				return i;
+			}
+		}
+		return -1;
+	}
+
+	/** True when {@code slot} is one of the two main-weapon slots. */
+	public static boolean isMain(int slot) {
+		return slot >= MAIN_FIRST && slot < MAIN_FIRST + MAIN_COUNT;
+	}
+
+	/**
+	 * How many main weapons are carried (0–2).
+	 *
+	 * <p>Plan v5 §4.7 gives a movement/stamina compensation for carrying fewer
+	 * than two; the count is the input that decision needs, so it lives here
+	 * rather than being recomputed by every caller.
+	 */
+	public int mainWeaponCount() {
+		int count = 0;
+		for (int i = MAIN_FIRST; i < MAIN_FIRST + MAIN_COUNT; i++) {
+			if (!slots.get(i).isEmpty()) {
+				count++;
+			}
+		}
+		return count;
+	}
+
+	/**
+	 * Next occupied slot after {@code current}, wrapping around.
+	 *
+	 * @return {@code current} when it is the only occupied slot, or -1 when the
+	 *         loadout is empty
+	 */
+	public int nextOccupied(int current) {
+		for (int step = 1; step <= SIZE; step++) {
+			int candidate = Math.floorMod(current + step, SIZE);
+			if (!slots.get(candidate).isEmpty()) {
+				return candidate;
 			}
 		}
 		return -1;

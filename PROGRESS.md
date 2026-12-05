@@ -1,5 +1,34 @@
 # PROGRESS
 
+## 2026-12-06 — B5：后坐 / 开镜 / 四槽位（主 + 副 + 近战）/ 切枪门禁 / 翻滚滑铲 / 快速近战
+
+| 项 | 内容 |
+| --- | --- |
+| 授权 | `docs/PLAN.md` §8（里程碑 3）；计划 `combat-modality-plan-v6.md` §3（沿用 v5 §4.3/§4.4/§4.7/§4.9 与 §6）；审查 `docs/REVIEW-B4-2026-12-06.md` R7（近战暴击归 B5） |
+| 数据层 | `weapons.json` 每把枪新增 `spread_ads_degrees`（= 腰射锥 × 0.35，`conversion.aim`）与 `recoil_vertical/horizontal/recovery_ticks`（锚点：轻手枪 0.9°/0.3°/3 tick，其余按 `damage/6.0` 缩放，`conversion.recoil_conversion`）；`characters.json` schema 1→2，新增 `sidearm`（aya=camera、ten=revolve、其余=轻/重手枪）；`WeaponDefinition.Mc` +4 字段、`CharacterDefinition` +`sidearm`，`GameplayData` 校验「开镜锥 ≤ 腰射锥」与「后坐 ≥ 0」 |
+| 槽位语义 | `WeaponLoadout.SIZE` 3→4：0/1 主武器（可空、0–2 把）、2 副武器、3 近战；新增 `mainWeaponCount()`、`nextOccupied()`；准入规则集中在 `WeaponSlots.refusalReason(slot, isGun, weaponId, allowed)`；旧三槽存档由紧凑构造器补齐 |
+| 切枪 | 新增 `combat/WeaponSwap`：`select` 起倒计时、`tick` 自减、`canFire` 要求「是当前槽且倒计时为 0」；枪↔枪 6 tick ÷ (1+AGI 切枪通道)，涉及近战槽时取原版攻击间隔一半；进入战斗态用 `equip` 免切枪；切枪会强制落镜 |
+| 开镜 | 新增 `combat/AimState`：抬镜 4 tick 线性进度；`spread(hip, ads, raise, still)` 插值两套锥角，满镜 + 静止（水平速度 ≤ 0.05 格/tick）时归零；倒地即落镜且不能开；切枪落镜 |
+| 后坐 | 新增 `combat/Recoil`：`kick()` 纯函数（纵向 85–115% 随机、横向左右随机、STR 通道缩放、下限 0.1 防反向）；`apply()` 用 `forceSetRotation` 相对施加上抬；`tick()` 每 tick 反向回弹 65%，剩余 < 0.01° 丢弃；枪枪叠加而非互相抵消 |
+| 翻滚/滑铲 | `CombatRoll.act(player, slideWanted)` 成为唯一入口：战斗态限定、扣耐力（翻滚 15 / 滑铲 10）、DEX 缩短冷却、8/6 tick 无敌；`slideWanted && isSprinting()` 才滑铲（冲刺由服务端判定） |
+| 快速近战 | 新增 `combat/QuickMelee`：3 格、正面 dot ≥ 0.5、有视线、最近目标；10 耐力；冷却 = 原版攻击间隔 ÷ (1+攻速通道)；伤害 = `max(1, ATTACK_DAMAGE) × (1+近战通道)` 再乘 `CriticalHit.multiplier`，暴击率走 `melee_crit_chance`（**R7 关账**）；挥空也扣耐力并进冷却 |
+| 接线 | `CombatSyncPayload` 增 `activeSlot`/`aiming`；`CombatActionPayload` 增 `AIM`/`SELECT`（SELECT 此前是空实现，现在真正切换）/`MELEE`/`CYCLE`；客户端新增 Z 开镜、C 切枪、H 近战，开火打「服务端认定的当前槽」而非第一槽；HUD 标出当前槽、副/近标签与开镜状态；`ServerState` 与离开战斗态时清空四张新表；`/g2 combat` 增 `aim|select|cycle|melee`，槽位参数放宽到 0–3 |
+| 顺带修正 | `/g2 combat roll` 原为固定普通翻滚，现按 `player.isSprinting()` 走滑铲分支；`assigningAWeaponSlotExchangesInsteadOfDuplicating` 原先拿弹药当交换样本，与新准入规则冲突，改用第二把枪做交换（断言「交换而非复制」不变）；`combatStateClearsWhenThePlayerLeaves` 末尾补一次进入战斗态，避免「翻滚被战斗态门禁拒绝」而误判为「冷却已清」 |
+| 测试 | 单测 **123**（新增 `WeaponHandlingTest` 10 项）；GameTest **68**（新增 7：后坐上抬与 3 tick 回弹、开镜收锥与静止归零、倒地不能开镜、切枪门禁、槽位准入与副武器白名单、翻滚/滑铲耐力、快速近战命中扣耐力） |
+| 反向验证 | 一次打三处后恢复：去掉 `WeaponActions` 里的 `Recoil.apply` → `the shot must raise the aim: xRot 0.0 -> 0.0`；把 `AimState.spread` 的静止条件短路 → `a fully aimed, still player must have no random spread`；让 `WeaponSwap.canFire` 恒真 → `the draw must block the first shot`。三条各自精确失败，证明非空转 |
+| 验收 | `./gradlew build --rerun-tasks` ✅ 123/123 单测；`./gradlew runGameTest` ✅ 68/68（"All 68 required tests passed"） |
+| 未覆盖 | ① 开镜的视野/枪模视觉、滑铲降身位：都要客户端渲染，无显示会话，未目视；② 「副武器必带」只做了准入白名单，没有强制发弹/发枪（经济决策，随 B6）；③ 副武器无限备弹、按枪备弹、换枪回收 1% 全部随 B6；④ 情有独钟双持（两把同枪、备弹独立）随 B6；⑤ 六角色近战特例（徒手/自带/切副武器/藤蔓、犬走椛翻滚免费近战）需角色数据；⑥ 后坐的手感（回弹幅度）只有数值与单测，未实机调；⑦ 合并期注意到一次 `./gradlew build`（非 `--rerun-tasks`）因增量编译陈旧类导致 1 项假失败，`--rerun-tasks` 复跑即绿——验收一律用强制重跑 |
+
+### 待办（更新）
+
+1. **B6** 货币点数化 + 按枪备弹 + 铸造台 + 回收 + 旧物品迁移（含副武器无限备弹、换枪回收 1%、双持备弹独立）
+2. **B7** 专属背包 + 菜单/界面 + HUD（含护盾/护甲/忍痛条、耐力条；本轮的开镜/切枪提示已进 HUD 文本行）
+3. 护甲容量池持久化与修甲台渠道（P4 装备容器一起做）
+4. owner 裁定 D48 遗留三项（R3 覆盖/容量是否分离、R4 忍痛是否延迟护甲份额、R8 爆炸归类）
+5. 犬走椛「闪避转等值免伤」、天赋背身角度 ×2、六角色近战特例 —— 需角色/天赋数据，不自造
+6. 显示会话下的目视验收：开镜视觉、滑铲身位、新键位（Z/C/H）手感、HUD 当前槽高亮
+7. 存真实客户端连接时复验「接管后重施加」的伤害数值与死亡归属
+
 ## 2026-12-06 — B4 审查反馈修复（R1 / R2 / R5 / R6 / R9 / R10）
 
 | 项 | 内容 |

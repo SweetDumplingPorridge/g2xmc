@@ -45,6 +45,10 @@ public final class ServerState {
 		int combat = CombatState.clearAll();
 		int fireGates = FireRateGate.clearAll();
 		int rolls = CombatRoll.clearAll();
+		int swaps = dev.g2xmc.combat.WeaponSwap.clearAll();
+		int aims = dev.g2xmc.combat.AimState.clearAll();
+		int recoils = dev.g2xmc.combat.Recoil.clearAll();
+		int melee = dev.g2xmc.combat.QuickMelee.clearAll();
 		int zones = dev.g2xmc.combat.DangerZones.clear();
 		int statCaches = dev.g2xmc.player.StatRecompute.clearAll();
 		int sessions = dev.g2xmc.combat.CombatSession.clearAll();
@@ -52,9 +56,10 @@ public final class ServerState {
 		int plates = dev.g2xmc.combat.G2Armor.clearAll();
 		int downed = dev.g2xmc.combat.Downed.clearAll();
 		G2xmc.LOGGER.info("[{}] server stopped: dropped {} markers, {} boss bars, {} skill cooldown holders, "
-				+ "{} combat states, {} fire gates, {} roll cooldowns, {} danger zones, {} stat caches, "
+				+ "{} combat states, {} fire gates, {} roll cooldowns, {} weapon swaps, {} aim states, "
+				+ "{} recoil stacks, {} melee cooldowns, {} danger zones, {} stat caches, "
 				+ "{} combat sessions, {} combat pools, {} armour plates, {} downed states",
-				G2xmc.MOD_ID, markers, bars, cooldowns, combat, fireGates, rolls, zones, statCaches,
-				sessions, pools, plates, downed);
+				G2xmc.MOD_ID, markers, bars, cooldowns, combat, fireGates, rolls, swaps, aims, recoils, melee,
+				zones, statCaches, sessions, pools, plates, downed);
 	}
 }

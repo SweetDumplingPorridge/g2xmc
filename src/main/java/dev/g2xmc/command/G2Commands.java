@@ -298,7 +298,7 @@ public final class G2Commands {
 									return 1;
 								}))
 								.then(Commands.literal("assign")
-										.then(Commands.argument("slot", IntegerArgumentType.integer(0, 2))
+										.then(Commands.argument("slot", IntegerArgumentType.integer(0, 3))
 												.executes(ctx -> {
 													ServerPlayer player = ctx.getSource().getPlayerOrException();
 													int slot = IntegerArgumentType.getInteger(ctx, "slot");
@@ -321,14 +321,14 @@ public final class G2Commands {
 									return 1;
 								}))
 								.then(Commands.literal("fire")
-										.then(Commands.argument("slot", IntegerArgumentType.integer(0, 2))
+										.then(Commands.argument("slot", IntegerArgumentType.integer(0, 3))
 												.executes(ctx -> {
 													ServerPlayer player = ctx.getSource().getPlayerOrException();
 													int slot = IntegerArgumentType.getInteger(ctx, "slot");
 													return dev.g2xmc.combat.WeaponSlots.fire(player, slot) ? 1 : 0;
 												})))
 								.then(Commands.literal("reload")
-										.then(Commands.argument("slot", IntegerArgumentType.integer(0, 2))
+										.then(Commands.argument("slot", IntegerArgumentType.integer(0, 3))
 												.executes(ctx -> {
 													ServerPlayer player = ctx.getSource().getPlayerOrException();
 													int slot = IntegerArgumentType.getInteger(ctx, "slot");
@@ -336,7 +336,32 @@ public final class G2Commands {
 												})))
 								.then(Commands.literal("roll").executes(ctx -> {
 									ServerPlayer player = ctx.getSource().getPlayerOrException();
-									return dev.g2xmc.combat.CombatRoll.roll(player) ? 1 : 0;
+									return dev.g2xmc.combat.CombatRoll.act(player, player.isSprinting())
+											? 1 : 0;
+								}))
+								.then(Commands.literal("melee").executes(ctx -> {
+									ServerPlayer player = ctx.getSource().getPlayerOrException();
+									return dev.g2xmc.combat.QuickMelee.attack(player) ? 1 : 0;
+								}))
+								.then(Commands.literal("select")
+										.then(Commands.argument("slot", IntegerArgumentType.integer(0, 3))
+												.executes(ctx -> {
+													ServerPlayer player = ctx.getSource().getPlayerOrException();
+													int slot = IntegerArgumentType.getInteger(ctx, "slot");
+													return dev.g2xmc.combat.WeaponSlots.select(player, slot) ? 1 : 0;
+												})))
+								.then(Commands.literal("cycle").executes(ctx -> {
+									ServerPlayer player = ctx.getSource().getPlayerOrException();
+									int slot = dev.g2xmc.combat.WeaponSwap.cycle(player);
+									ctx.getSource().sendSuccess(() -> Component.literal("当前武器槽: " + slot), false);
+									return slot < 0 ? 0 : 1;
+								}))
+								.then(Commands.literal("aim").executes(ctx -> {
+									ServerPlayer player = ctx.getSource().getPlayerOrException();
+									int slot = dev.g2xmc.combat.WeaponSwap.activeSlot(player);
+									boolean aiming = slot >= 0
+											&& dev.g2xmc.combat.AimState.isAiming(player, slot);
+									return dev.g2xmc.combat.WeaponSlots.aim(player, !aiming) ? 1 : 0;
 								})))));
 	}
 }

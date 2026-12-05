@@ -13,7 +13,8 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
  * fire-rate gate.
  *
  * @param action one of {@link #TOGGLE}, {@link #FIRE}, {@link #RELOAD},
- *               {@link #ASSIGN_HELD}, {@link #SELECT}
+ *               {@link #ASSIGN_HELD}, {@link #SELECT}, {@link #AIM},
+ *               {@link #MELEE}, {@link #CYCLE}
  * @param slot   weapon slot for slot-scoped actions; ignored otherwise
  */
 public record CombatActionPayload(int action, int slot) implements CustomPacketPayload {
@@ -22,6 +23,12 @@ public record CombatActionPayload(int action, int slot) implements CustomPacketP
 	public static final int RELOAD = 2;
 	public static final int ASSIGN_HELD = 3;
 	public static final int SELECT = 4;
+	/** Raise or drop the sights; {@code slot} carries 1 = raise, 0 = drop. */
+	public static final int AIM = 5;
+	/** Quick melee with the melee slot. */
+	public static final int MELEE = 6;
+	/** Cycle to the next occupied slot. */
+	public static final int CYCLE = 7;
 
 	public static final CustomPacketPayload.Type<CombatActionPayload> TYPE = new CustomPacketPayload.Type<>(
 			G2xmc.id("combat_action"));

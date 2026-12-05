@@ -63,6 +63,8 @@ public final class Downed {
 		DOWNED.put(player.getUUID(), 0);
 		player.setHealth(FLOOR_HEALTH);
 		player.setInvulnerable(true);
+		// Going down drops the sights immediately (plan v5 §4.4: 倒地禁开镜).
+		AimState.clear(player.getUUID());
 		AttributeInstance speed = player.getAttribute(Attributes.MOVEMENT_SPEED);
 		if (speed != null) {
 			speed.addOrUpdateTransientModifier(new AttributeModifier(

@@ -1,7 +1,7 @@
 package dev.g2xmc.client;
 
 /**
- * Client mirror of the server's combat flag and weapon slots.
+ * Client mirror of the server's combat flag, active slot and weapon slots.
  *
  * <p>Written only by {@link dev.g2xmc.net.CombatSyncPayload}; the client uses it
  * to decide which key does what and what the HUD shows. It is never read back by
@@ -9,6 +9,8 @@ package dev.g2xmc.client;
  */
 public final class ClientCombat {
 	private static boolean active;
+	private static int activeSlot = -1;
+	private static boolean aiming;
 	private static int[] magazines = new int[0];
 	private static int[] capacities = new int[0];
 	private static String[] names = new String[0];
@@ -17,8 +19,11 @@ public final class ClientCombat {
 	private ClientCombat() {
 	}
 
-	public static void apply(boolean combatActive, int[] mags, int[] caps, String[] slotNames, boolean[] automaticFlags) {
+	public static void apply(boolean combatActive, int serverActiveSlot, boolean serverAiming, int[] mags,
+			int[] caps, String[] slotNames, boolean[] automaticFlags) {
 		active = combatActive;
+		activeSlot = serverActiveSlot;
+		aiming = serverAiming;
 		magazines = mags.clone();
 		capacities = caps.clone();
 		names = slotNames.clone();
@@ -27,6 +32,15 @@ public final class ClientCombat {
 
 	public static boolean isActive() {
 		return active;
+	}
+
+	/** The slot the server considers active, or -1 when none is selected. */
+	public static int activeSlot() {
+		return activeSlot;
+	}
+
+	public static boolean isAiming() {
+		return aiming;
 	}
 
 	public static int magazines(int slot) {
@@ -51,6 +65,17 @@ public final class ClientCombat {
 		return -1;
 	}
 
+	/**
+	 * The slot firing keys should target: the server's active slot when it is
+	 * known, otherwise the first occupied one.
+	 */
+	public static int firingSlot() {
+		if (activeSlot >= 0 && !name(activeSlot).isEmpty()) {
+			return activeSlot;
+		}
+		return firstWeapon();
+	}
+
 	/** Whether the weapon in {@code slot} is held-fire (auto). */
 	public static boolean isAutomatic(int slot) {
 		return slot >= 0 && slot < automatic.length && automatic[slot];
@@ -58,6 +83,8 @@ public final class ClientCombat {
 
 	public static void reset() {
 		active = false;
+		activeSlot = -1;
+		aiming = false;
 		magazines = new int[0];
 		capacities = new int[0];
 		names = new String[0];
