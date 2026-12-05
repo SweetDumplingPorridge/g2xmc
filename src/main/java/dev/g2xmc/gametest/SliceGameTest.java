@@ -443,6 +443,47 @@ public final class SliceGameTest {
 		helper.succeed();
 	}
 
+	/**
+	 * The summon timer stores seconds but the block entity ticks 20 times per
+	 * second. Decrementing it per tick made the designed 20–60 minute interval
+	 * fire after 60–180 seconds. This drives the real {@code tick()} so a
+	 * regression in the wiring (not just in {@code SummonClock}) fails here.
+	 */
+	@GameTest(maxTicks = 100)
+	public void markerSummonTimerAdvancesInSecondsNotTicks(GameTestHelper helper) {
+		ServerLevel level = helper.getLevel();
+		BlockPos relative = new BlockPos(3, 2, 3);
+		helper.setBlock(relative, G2Blocks.MARKER);
+
+		BlockPos pos = helper.absolutePos(relative);
+		helper.assertTrue(level.getBlockEntity(pos) instanceof MarkerBlockEntity,
+				"marker block entity missing, the timer assertions below would be vacuous");
+		MarkerBlockEntity marker = (MarkerBlockEntity) level.getBlockEntity(pos);
+
+		int start = marker.secondsUntilSummon();
+		helper.assertTrue(start == MarkerBlockEntity.SUMMON_INTERVAL_SECONDS,
+				"a fresh marker should start at " + MarkerBlockEntity.SUMMON_INTERVAL_SECONDS
+						+ " seconds, was " + start);
+
+		for (int i = 0; i < 19; i++) {
+			marker.tick();
+		}
+		helper.assertTrue(marker.secondsUntilSummon() == start,
+				"the timer lost a second after only 19 ticks (per-tick countdown)");
+
+		marker.tick();
+		helper.assertTrue(marker.secondsUntilSummon() == start - 1,
+				"20 ticks should advance the timer by exactly one second, was "
+						+ marker.secondsUntilSummon());
+
+		for (int i = 0; i < 20; i++) {
+			marker.tick();
+		}
+		helper.assertTrue(marker.secondsUntilSummon() == start - 2,
+				"40 ticks should be two seconds, was " + marker.secondsUntilSummon());
+		helper.succeed();
+	}
+
 	private static void clearNecromorphs(ServerLevel level, AABB area) {
 		level.getEntitiesOfClass(Mob.class, area, mob -> mob instanceof NecromorphMob)
 				.forEach(net.minecraft.world.entity.Entity::discard);

@@ -41,6 +41,7 @@
 | [D32](#d32--首领血条绑定实体生命周期事件不绑定实例) | 2026-12-05 | 首领血条生命周期 | 有效 |
 | [D33](#d33--神印改为核心--侧翼多片段-jigsaw侧翼用战利品箱而非-vault) | 2026-12-05 | 神印多片段 + 侧翼变体 | 有效 |
 | [D34](#d34--服务器级静态表显式清空冷却在登录时补发) | 2026-12-05 | 服务器级静态表生命周期 | 有效 |
+| [D35](#d35--神印召唤计时以秒为单位每-20-tick-折算一秒) | 2026-12-05 | 召唤计时按秒折算 | 有效 |
 
 ---
 
@@ -303,3 +304,12 @@
 - **影响**：以后新增服务器级静态表必须在这里登记清空；关服日志会输出 `dropped N markers, N boss bars, N skill cooldown holders`，可直接用来验证钩子是否触发。`syncCooldowns` 的发送时机与既有 `ProfileSync.send` 相同（D29），不新增包类型。
 - **验证**：4 项 GameTest——`markerStateDoesNotOutliveTheServer`（注册 → 转化成功 → reset → 不再转化）、`bossBarStateDoesNotOutliveTheServer`、`skillCooldownsDoNotOutliveTheServer`、`joinResyncsLiveCooldowns`（空集合 / 冷却项带正 tick / 就绪项不入列）。反向验证：把 `reset` 的三行改成 `= 0`，前三条分别精确失败。实机：`runServer` + RCON `setblock`、`summon`、`/stop` 走真实关服路径，计数与临时 register/unregister 探针一致（探针已移除）。
 - **未覆盖**：`syncCooldowns` 的调用点（JOIN 钩子内那一行）没有自动化测试，只断言了「该发什么」；客户端收到后的 HUD 表现仍需显示会话目视。
+
+## D35 — 神印召唤计时以秒为单位，每 20 tick 折算一秒
+
+- **日期**：2026-12-05
+- **决策**：召唤计时抽成纯类 `world/SummonClock`（秒 + 亚秒 tick 计数），`MarkerBlockEntity#tick()` 每 tick 调用一次，但**每 20 tick 才让秒数减一**；过期只在命中零的那一次返回 true，直到 `reset` 才可再次触发。存档键仍是 `summon_timer`，单位仍是秒。
+- **理由（已证实的缺陷）**：`MarkerBlockEntity` 原先是 `if (--secondsUntilSummon > 0) return;`，而 BlockEntity 的 `tick()` 每游戏刻调用一次（`MarkerBlock#getTicker`）。设计文档与 D16 的「成功 20–60 分钟、失败 1 分钟」因此快了 20 倍：1200「秒」实际 60 秒，60「秒」实际 3 秒。纯函数 `MarkerCooldowns.nextDelaySeconds` 是对的，单测也全绿——错在**消费方**把 tick 当秒，这类「规则对、单位错」的缺陷只有驱动真实 `tick()` 才暴露。
+- **为什么不改成以 tick 存盘**：设计文档（`docs/详细设计-神印与转化-v0.1.md`）与 D16/D30 都把 `summon_timer` 定义为秒，且数值 1200/60 直接对应分钟级区间；改成 tick 会让既有存档的 1200 变成 60 秒（反而更慢 20 倍的反向迁移），还要写迁移逻辑。
+- **影响**：亚秒余量不入存档，区块重载最多提前/推迟 1 秒；`SummonClock` 不依赖 Minecraft 类，可纯单测；新增召唤节奏相关改动只需改这个类和 `MarkerCooldowns`。
+- **验证**：单测 `SummonClockTest` 5 项（19/20/40 tick 边界、1 分钟 = 1200 tick、20 分钟 = 24000 tick 且只触发一次、过期不重复触发、reset 丢弃亚秒余量）；GameTest `markerSummonTimerAdvancesInSecondsNotTicks` 驱动真实 `MarkerBlockEntity#tick()`，断言 19 tick 不减、20 tick 减 1、40 tick 减 2。反向验证：把 `SummonClock#tick()` 的 `ticksUntilNextSecond` 门槛去掉（每 tick 减秒）→ 该 GameTest 在「19 tick 就掉了一秒」处精确失败。

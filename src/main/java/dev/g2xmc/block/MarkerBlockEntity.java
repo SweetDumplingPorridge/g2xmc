@@ -2,6 +2,7 @@ package dev.g2xmc.block;
 
 import dev.g2xmc.world.MarkerRegistry;
 import dev.g2xmc.world.NecromorphSpawner;
+import dev.g2xmc.world.SummonClock;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.Level;
@@ -20,7 +21,8 @@ public class MarkerBlockEntity extends BlockEntity {
 
 	private boolean activated = true;
 	private boolean guardsSpawned;
-	private int secondsUntilSummon = SUMMON_INTERVAL_SECONDS;
+	/** Seconds, not ticks: the clock only advances once per 20 ticks. */
+	private final SummonClock summonClock = new SummonClock(SUMMON_INTERVAL_SECONDS);
 
 	public MarkerBlockEntity(BlockPos pos, BlockState state) {
 		super(dev.g2xmc.registry.G2Blocks.MARKER_BE, pos, state);
@@ -80,13 +82,15 @@ public class MarkerBlockEntity extends BlockEntity {
 			this.setChanged();
 		}
 
-		if (--secondsUntilSummon > 0) {
+		// The counter is in seconds while this method runs once per tick; the
+		// clock folds 20 ticks into one second (see SummonClock).
+		if (!summonClock.tick()) {
 			return;
 		}
 		// Success -> 20..60 min; nothing summoned (no player, cap reached) -> 1 min.
 		boolean summoned = NecromorphSpawner.summonAtMarker(server, this.worldPosition, server.getRandom());
-		secondsUntilSummon = dev.g2xmc.world.MarkerCooldowns.nextDelaySeconds(summoned,
-				server.getRandom().nextInt(dev.g2xmc.world.MarkerCooldowns.SUCCESS_SPREAD_SECONDS));
+		summonClock.reset(dev.g2xmc.world.MarkerCooldowns.nextDelaySeconds(summoned,
+				server.getRandom().nextInt(dev.g2xmc.world.MarkerCooldowns.SUCCESS_SPREAD_SECONDS)));
 		this.setChanged();
 	}
 
@@ -94,7 +98,8 @@ public class MarkerBlockEntity extends BlockEntity {
 	protected void saveAdditional(ValueOutput output) {
 		super.saveAdditional(output);
 		output.putBoolean("activated", activated);
-		output.putInt("summon_timer", secondsUntilSummon);
+		// Seconds; the sub-second remainder is deliberately not persisted (<= 1 s drift).
+		output.putInt("summon_timer", summonClock.seconds());
 		output.putBoolean("guards_spawned", guardsSpawned);
 	}
 
@@ -102,7 +107,12 @@ public class MarkerBlockEntity extends BlockEntity {
 	protected void loadAdditional(ValueInput input) {
 		super.loadAdditional(input);
 		this.activated = input.getBooleanOr("activated", true);
-		this.secondsUntilSummon = input.getIntOr("summon_timer", SUMMON_INTERVAL_SECONDS);
+		this.summonClock.reset(input.getIntOr("summon_timer", SUMMON_INTERVAL_SECONDS));
 		this.guardsSpawned = input.getBooleanOr("guards_spawned", false);
+	}
+
+	/** Seconds left before the next summon roll; exposed so tests can assert the pace. */
+	public int secondsUntilSummon() {
+		return summonClock.seconds();
 	}
 }

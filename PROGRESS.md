@@ -1,5 +1,28 @@
 # PROGRESS
 
+## 2026-12-05 16:05 — 神印召唤计时单位错位（快 20 倍）
+
+| 项 | 内容 |
+| --- | --- |
+| 选题 | 待办 1（地基裙边）卡 owner 观感决策、待办 2（四向侧翼）属可选增强、待办 3 需 PLAN 授权；本轮取无头可验证的真实缺陷：神印召唤节奏与设计差 20 倍 |
+| 根因 | `MarkerBlockEntity.tick()` 里是 `if (--secondsUntilSummon > 0) return;`，而 `MarkerBlock#getTicker` 让该方法**每游戏刻**调用一次。字段与 `MarkerCooldowns.nextDelaySeconds` 的单位都是**秒**（设计文档 `docs/详细设计-神印与转化-v0.1.md` 与 D16 都写明 `summon_timer` 存秒） |
+| 实际表现 | 成功召唤的「20–60 分钟」变成 **60–180 秒**，失败重试的「1 分钟」变成 **3 秒**；上限 8 只的队伍在 1 分钟内即可堆满，站点压力远超设计 |
+| 为什么单测没抓到 | `MarkerCooldowns` 是纯函数且断言正确（1200–3600 秒），单测全绿；错的是**消费方**把 tick 当秒——规则对、单位错，只有驱动真实 `tick()` 才暴露 |
+| 修复 | 新增纯类 `world/SummonClock`（秒计数 + 亚秒 tick 计数，过期只报一次，直到 `reset`）；`MarkerBlockEntity` 改持 `SummonClock`，每 tick 调 `tick()` 但每 20 tick 才减 1 秒；`summon_timer` 存档键与单位（秒）不变，无需迁移 |
+| 有意取舍 | 亚秒余量不入存档，区块重载最多提前/推迟 1 秒；不改成「以 tick 存盘」，否则旧存档的 1200 会反向变成 60 秒 |
+| 新增测试 | 单测 `SummonClockTest` 5 项（19/20/40 tick 边界、1 分钟 = 1200 tick、20 分钟 = 24000 tick 且只触发一次、过期不重复触发、reset 丢弃亚秒余量）；GameTest `markerSummonTimerAdvancesInSecondsNotTicks` 驱动真实 `MarkerBlockEntity#tick()`（19 tick 不减、20 tick 减 1、40 tick 减 2） |
+| 反向验证 | 把 `SummonClock#tick()` 的 20-tick 门槛去掉（改回每 tick 减秒）→ 该 GameTest 精确失败于 `SliceGameTest.java:471`（"the timer lost a second after only 19 ticks"）；恢复后全绿 |
+| 未覆盖 | 真实世界中「20 分钟后是否真的召唤」需挂机 20 分钟，未实机计时；本次只断言计时速率与纯规则 |
+| 验收 | `./gradlew build` ✅ 36/36 单测（原 31）；`./gradlew runGameTest` ✅ 22/22（原 21） |
+
+### 待办（更新）
+
+1. 地基裙边：维持现状（owner 决定；残余边缘悬空见 D24/D31）
+2. 四向侧翼（可选增强，非缺陷）：核心另外两条边各加一个连接件，池不用改
+3. 新玩法缺口（转化动画、魔界之石、DEX/INT 生效）仍需 PLAN 授权，不自行动手
+
+> 本轮之后，「无头可做且免授权」的缺陷类工作再次收敛到零；剩余项都需要 owner 或 PLAN 决策。
+
 ## 2026-12-05 15:08 — 技能冷却的生命周期：重连补发 + 关服清空
 
 | 项 | 内容 |
