@@ -35,6 +35,9 @@ public final class G2xmc implements ModInitializer {
 
 	@Override
 	public void onInitialize() {
+		// Fail fast with a clear message if a definition table is missing/broken,
+		// before any registry or item touches it.
+		dev.g2xmc.data.GameplayData.init();
 		G2Components.init();
 		G2Items.init();
 		G2Blocks.init();

@@ -1,0 +1,84 @@
+{
+  "schema": 1,
+  "source": {
+    "tables": ["table_spell_data", "table_skill_CD", "UI_table_ability"],
+    "dump": "UAssetAPI 1.1.0 JSON dump, Exports[0].Table.Data",
+    "row_counts": {"table_spell_data": 123, "table_skill_CD": 6, "UI_table_ability": 48},
+    "note": "Effect logic lives in blueprint bytecode and is NOT decoded. Only table scalars and asset names are reproduced here."
+  },
+  "reference": {
+    "original_assets": {
+      "aya": ["BP_skill_aya_wind_attach", "BP_S_96_hammer", "BP_S_96_armor"],
+      "mmj": ["BP_MMJ_shield", "BP_MMJ_sword"]
+    },
+    "asset_gap": "aya has 3 original skills (wind/hammer/armour), mmj has 2 (shield/sword). The slice implements 2 per character; the missing slots are recorded here but NOT added to the runtime, because that would change save data, the R/V keybindings and existing tests.",
+    "table_skill_CD_seconds": [60.0, 150.0, 50.0, 1.5, 75.0, 60.0],
+    "table_skill_CD_ticks": [1200, 3000, 1000, 30, 1500, 1200],
+    "U_skill_CD_seconds": [900.0, 900.0, 900.0, 1500.0, 900.0, 60.0],
+    "U_skill_CD_ticks": [18000, 18000, 18000, 30000, 18000, 1200],
+    "cd_conversion": "1 second = 20 ticks (vanilla target rate). Applied to the original CD table for provenance only.",
+    "cd_mapping_note": "table_skill_CD has no readable character_type column in the dump, so no row can be assigned to a specific skill. Runtime cooldowns below remain the slice values (160/120/400/200 ticks); mapping them to this table would be an invented mapping.",
+    "spell_max_Lv_observed": [1, 3],
+    "spell_need_point": 1
+  },
+  "runtime_fields": ["id", "name", "owner", "cooldown_ticks"],
+  "schema_only_fields": ["cost", "power", "max_level", "gain_per_level", "unlock_level", "skill_point_cost", "source_asset"],
+  "characters": [
+    {"id": "aya", "skills": ["wind_dash", "wind_blade"]},
+    {"id": "mmj", "skills": ["iron_wall", "shield_bash"]}
+  ],
+  "skills": [
+    {
+      "id": "wind_dash",
+      "name": "疾风突进",
+      "owner": "aya",
+      "cooldown_ticks": 160,
+      "cost": 0,
+      "power": 1.0,
+      "max_level": 3,
+      "gain_per_level": 0.0,
+      "unlock_level": 1,
+      "skill_point_cost": 1,
+      "source_asset": "BP_skill_aya_wind_attach"
+    },
+    {
+      "id": "wind_blade",
+      "name": "风刃",
+      "owner": "aya",
+      "cooldown_ticks": 120,
+      "cost": 0,
+      "power": 8.0,
+      "max_level": 3,
+      "gain_per_level": 0.0,
+      "unlock_level": 1,
+      "skill_point_cost": 1,
+      "source_asset": "BP_skill_aya_wind_attach"
+    },
+    {
+      "id": "iron_wall",
+      "name": "铁壁",
+      "owner": "mmj",
+      "cooldown_ticks": 400,
+      "cost": 0,
+      "power": 1.0,
+      "max_level": 3,
+      "gain_per_level": 0.0,
+      "unlock_level": 1,
+      "skill_point_cost": 1,
+      "source_asset": "BP_MMJ_shield"
+    },
+    {
+      "id": "shield_bash",
+      "name": "盾击",
+      "owner": "mmj",
+      "cooldown_ticks": 200,
+      "cost": 0,
+      "power": 6.0,
+      "max_level": 3,
+      "gain_per_level": 0.0,
+      "unlock_level": 1,
+      "skill_point_cost": 1,
+      "source_asset": "BP_MMJ_shield"
+    }
+  ]
+}

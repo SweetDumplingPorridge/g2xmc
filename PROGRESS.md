@@ -1,5 +1,40 @@
 # PROGRESS
 
+## 2026-12-05 17:45 — 技能与武器数据化（PLAN 首个已授权里程碑）
+
+| 项 | 内容 |
+| --- | --- |
+| 授权 | owner 提出「技能还原原作角色 + 武器从物品独立」，本轮明确「按默认口径做」并追加「数值要用比例转换」；`docs/PLAN.md` 已按 AGENTS §0 完成授权登记（Status: one milestone is authorized），§2–§6 记录需求 / 技术约束 / 验收标准，登记完成后才写玩法代码 |
+| 事实基础 | 从 UAssetAPI dump 的 `Exports[0].Table.Data` 解出真实数值行（16:20 误把 `Exports[0].Data` 当行数据，才误判「数值未解码」）：`Table_gun_data` 10 行 × 40 字段、`table_spell_data` 123 行、`table_skill_CD` 6 行。UE 的 MCP 既不需要借，也不是运行时依赖 |
+| 交付 | 见下（数据层 + 两张 JSON 定义表 + 运行时改造 + 10 项单测） |
+| 验收 | `./gradlew build` ✅ 46/46 单测（新增 `GameplayDataTest` 10 项）；`./gradlew runGameTest` ✅ 22/22；均为新报告，非缓存命中 |
+| 反向验证 | ① 临时把 `conversion.coefficients.damage` 0.016→0.017、`light_pistol.mc.damage` 6.0→6.5 → `GameplayDataTest` 精确失败 2 项（`expected 6.0 but was 6.5`、`expected 6.375 but was 6.5`）；② 把 `G2Items` 默认弹匣硬编码为 11 → `itemsAreRegistered` 精确失败于 `default magazine component must match the weapon definition`；两次恢复后 `build` / `runGameTest` 全绿 |
+
+### 交付内容
+
+1. **数据层（纯 JDK/Gson，无 Minecraft 类、无新第三方库、无 Mixin）**：`src/main/java/dev/g2xmc/data/` 新增 `GameplayData`（惰性加载 + `init()` fail-fast、schema 校验、不可变注册表）、`WeaponDefinition`、`SkillDefinition`。定义表放 `src/main/resources/data/g2xmc/gameplay/`，从 classpath 读取，jar 自包含；`G2xmc.onInitialize` 首行调 `GameplayData.init()`，表损坏时启动即报错。
+2. **武器独立**：`weapons.json` 收录 9 把原作枪（第 10 行 PTRD/PTRS SDK 测试武器按计划书 §2 排除），每行同时保存解码原值（`gun_damage` / `shooting_delay` / `shooting_spread` / `shooting_range` / `reload_time` / `ammo_max`）与派生 MC 值。`GunItem` 只持有 `weaponId`，damage / range / magazine / reload / 射速 / 空弹匣冷却全部从定义读；`G2Items` 用定义的弹匣容量初始化 data component。物品退化为载体，调数值不再需要改物品代码。
+3. **技能数据化**：`skills.json` 字段对齐 `table_spell_data`（id / name / owner / cooldown / cost / power / `spell_max_Lv` / 每级增益 / 解锁等级 / 技能点成本 / `source_asset`）；`reference` 段保存 `table_skill_CD` 6 档秒数 ×20 的 tick 换算与 aya（风 / 锤 / 护甲 3 个）、mmj（盾 / 剑 2 个）原作资产清单。`Skills` / `Characters` 从数据层构建，`Def` record 与 `of()` / `all()` / `magazine()` 签名不变 → HUD、命令、网络包零改动；仅增强既有 `SliceGameTest.itemsAreRegistered` 一条断言（物品容量与默认 stack 组件均取自定义），GameTest 总数仍为 22。
+4. **比例转换口径（owner 明确要求）**：锚点 `light_pistol`（6.0 / 32 / 12 / 30t / 6t）对应原作 row 1（375 / 1600 / 12 / 2.5s / 0.2s），`mc = 锚点_mc × (原作 / 锚点原作)`；系数 damage ×0.016、range ×0.02、reload ×12、fire ×30，计数 1:1，1 s = 20 tick，tick 值 half-up（`Math.round`）。锚点回算精确得回 6.0 / 32 / 12 / 30 / 6，可玩物品数值不变。
+5. **不臆造**：`table_skill_CD` 无可读 `character_type`，不把任何一行映射到具体技能，运行时 4 个冷却保持 160 / 120 / 400 / 200；原作效果逻辑在蓝图字节码、未解码；`spread` / `noise` 无运行时通道，沿用锚点值。9 把枪只交定义表、不注册为物品（M1 计划书「先 3 种」）；技能组不改 3+2 布局（会动存档 / 键位 / 测试）；模型与动画暂缓；不做 datapack 热重载。
+
+### 本轮修掉的一处不一致
+
+初版 JSON 的 `ar` / `rf` / `lmg` / `revolve` 射速按向偶取整写为 4 / 22 / 4 / 4，而守护公式的单测按 `Math.round` 重算 0.15s×30 = 4.5→5、0.75s×30 = 22.5→23，首次 `build` 精确失败于 `ar fire rate ticks ==> expected: <5> but was: <4>`。统一到 half-up（5 / 23 / 5 / 5），并在 `weapons.json#conversion.rounding` 显式登记取整规则；`conversion.note` 同时澄清 `shooting_spread` 有原作列但运行时无通道、仅作溯源。
+
+### 已知限制
+
+- 定义表在 `ModInitializer` 一次性加载，不支持 datapack 覆盖 / 热重载。
+- 原作技能效果逻辑仍在蓝图字节码中；本轮只还原「表结构 + 数值溯源」，不改任何效果。
+- 运行时数值仍是切片口径，只有 `light_pistol` 作为物品存在；其余 8 把枪的定义尚未接入运行时。
+
+### 待办（更新）
+
+1. **技能还原 + 武器独立**：数据化里程碑已完成；剩余「按原作 3+2 布局重排技能组」「把其余枪械注册为物品」「技能 CD 真映射 / 效果逻辑还原」均需新授权与设计决策，不自行动手
+2. 地基裙边：维持现状（owner 决定；残余边缘悬空见 D24 / D31）
+3. 四向侧翼（可选增强，非缺陷）：核心另外两条边各加一个连接件，池不用改
+4. 其余新玩法缺口（转化动画、魔界之石、DEX/INT 生效、装备词条）仍需 PLAN 授权，不自行动手
+
 ## 2026-12-05 16:20 — 收尾验证 / 提交 + 登记「技能与武器还原」需求
 
 | 项 | 内容 |

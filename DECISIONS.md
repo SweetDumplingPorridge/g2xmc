@@ -42,6 +42,7 @@
 | [D33](#d33--神印改为核心--侧翼多片段-jigsaw侧翼用战利品箱而非-vault) | 2026-12-05 | 神印多片段 + 侧翼变体 | 有效 |
 | [D34](#d34--服务器级静态表显式清空冷却在登录时补发) | 2026-12-05 | 服务器级静态表生命周期 | 有效 |
 | [D35](#d35--神印召唤计时以秒为单位每-20-tick-折算一秒) | 2026-12-05 | 召唤计时按秒折算 | 有效 |
+| [D36](#d36--技能与武器改为-json-定义表数值按原作表等比例换算) | 2026-12-05 | 技能/武器数据化 + 比例换算 | 有效 |
 
 ---
 
@@ -313,3 +314,15 @@
 - **为什么不改成以 tick 存盘**：设计文档（`docs/详细设计-神印与转化-v0.1.md`）与 D16/D30 都把 `summon_timer` 定义为秒，且数值 1200/60 直接对应分钟级区间；改成 tick 会让既有存档的 1200 变成 60 秒（反而更慢 20 倍的反向迁移），还要写迁移逻辑。
 - **影响**：亚秒余量不入存档，区块重载最多提前/推迟 1 秒；`SummonClock` 不依赖 Minecraft 类，可纯单测；新增召唤节奏相关改动只需改这个类和 `MarkerCooldowns`。
 - **验证**：单测 `SummonClockTest` 5 项（19/20/40 tick 边界、1 分钟 = 1200 tick、20 分钟 = 24000 tick 且只触发一次、过期不重复触发、reset 丢弃亚秒余量）；GameTest `markerSummonTimerAdvancesInSecondsNotTicks` 驱动真实 `MarkerBlockEntity#tick()`，断言 19 tick 不减、20 tick 减 1、40 tick 减 2。反向验证：把 `SummonClock#tick()` 的 `ticksUntilNextSecond` 门槛去掉（每 tick 减秒）→ 该 GameTest 在「19 tick 就掉了一秒」处精确失败。
+
+## D36 — 技能与武器改为 JSON 定义表，数值按原作表等比例换算
+
+- **日期**：2026-12-05
+- **决策**：把技能与武器的定义从 Java 抽到 `src/main/resources/data/g2xmc/gameplay/*.json`，由 `dev.g2xmc.data.GameplayData` 在初始化时一次性加载（惰性单例 + `init()` fail-fast，schema 校验，不可变 Map）。`GunItem` 只持有 `weaponId`，全部数值从 `WeaponDefinition` 读；`Skills` / `Characters` 从 `SkillDefinition` 构建但保持 `Def` / `of()` / `all()` / `magazine()` 签名不变。数值采用**以现有 `light_pistol` 为锚点的等比例换算**，而不是沿用硬编码常量，也不是直接照搬 UE 原值。
+- **理由（授权与事实基础）**：owner 要求「技能更加还原原版 G2 的角色」「武器从物品中独立出来」，随后确认「按默认口径做」并纠正「数值我不是说了要用比例转换的吗」。16:20 一轮因 `docs/PLAN.md` 仍是 placeholder（AGENTS §0 禁止未授权玩法代码）且原作数值被误判为「未解码」而停手；本轮先在 PLAN.md §2–§6 完成授权登记，再从 UAssetAPI dump 的 `Exports[0].Table.Data`（而非只有标签的 `Exports[0].Data`）解出 `Table_gun_data` 10 行 × 40 字段、`table_spell_data` 123 行、`table_skill_CD` 6 行，才具备还原依据。
+- **换算口径**：锚点 `light_pistol`（6.0 伤害 / 32 格 / 12 发 / 30t 换弹 / 6t 射速）对应原作 row 1（375 / 1600 / 12 / 2.5s / 0.2s）；`mc = 锚点_mc × (原作 / 锚点原作)`，系数 damage 0.016、range 0.02、reload 12、fire 30，计数 1:1，1 s = 20 tick。UE 与 Minecraft 量纲不同，直接抄原值没有意义；以锚点取比例既保留原作枪与枪之间的强弱关系，又让可玩物品数值不变。tick 值统一 **half-up（`Math.round`）** 并写进 `weapons.json#conversion.rounding`：初版用向偶取整（4.5→4）与守护公式的单测冲突，首次 `build` 精确失败于 `ar fire rate ticks ==> expected: <5> but was: <4>`，统一后 `ar/rf/lmg/revolve` 为 5/23/5/5。
+- **刻意不做的部分（避免臆造）**：`table_skill_CD` 没有可读的 `character_type` 列，无法把任何一行对应到具体技能，因此 4 个运行时冷却保持 160/120/400/200，只把 6 档秒数的 ×20 tick 换算作为溯源登记；原作效果逻辑在蓝图字节码里、未解码，`spread` / `noise` 也没有运行时通道，均沿用锚点值。9 把枪只交定义表、不注册为物品（M1 计划书「先 3 种」），技能组不改 3+2 布局（会动存档 / 键位 / 既有测试），模型与动画按 owner 要求暂缓。
+- **为什么不引入第三方库 / Mixin / datapack 热重载**：Gson 2.14.0 已在 Minecraft 的 compileClasspath 上，纯 JDK 即可解析；数据层不引用任何 Minecraft 类，因此可脱离游戏引导做单测。热重载会牵扯注册表冻结（AGENTS §7）与客户端 / 服务端一致性，超出本里程碑范围，作为已知限制记录。
+- **影响**：以后调武器 / 技能数值只改 JSON；新增定义必须同时补 `GameplayDataTest` 的溯源与引用断言。`G2xmc.onInitialize()` 首行 `GameplayData.init()` 保证表损坏时启动即失败，而不是运行到第一次开枪才炸。HUD、命令、网络包未改动；`SliceGameTest.itemsAreRegistered` 增加一条断言，验证物品容量与默认 stack 组件均取自武器定义，GameTest 总数仍为 22。
+- **验证**：`./gradlew build` ✅ 46/46 单测（新增 `GameplayDataTest` 10 项：schema 完整性、9 行溯源值、比例公式逐行重算、锚点回算、引用一致性、`SkillExecutor` 4 个 case 与 JSON 集合相等、CD ×20 换算、运行时冷却不变）；`./gradlew runGameTest` ✅ 22/22。反向验证：把 `conversion.coefficients.damage` 0.016→0.017、`light_pistol.mc.damage` 6.0→6.5，`anchorRoundTripsToTheOriginalRuntimeValues` 与 `conversionFormulaReproducesEveryDerivedValue` 精确失败（`expected 6.0 but was 6.5`、`expected 6.375 but was 6.5`），恢复后全绿。另把 `G2Items` 的默认弹匣组件硬编码为 11 → `itemsAreRegistered` 精确失败于 `default magazine component must match the weapon definition`，确认新增的运行时断言非空转。
+- **未覆盖**：定义表不支持 datapack 覆盖 / 热重载；其余 8 把枪的定义未接入运行时；原作技能效果逻辑与 3+2 技能组布局未还原。

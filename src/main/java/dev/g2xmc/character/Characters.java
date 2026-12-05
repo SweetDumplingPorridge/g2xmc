@@ -6,6 +6,7 @@ import java.util.Map;
 import java.util.Set;
 
 import dev.g2xmc.G2xmc;
+import dev.g2xmc.data.GameplayData;
 import dev.g2xmc.player.PlayerProfile;
 import dev.g2xmc.player.Profiles;
 import net.minecraft.resources.Identifier;
@@ -25,8 +26,10 @@ public final class Characters {
 	private static final Map<String, Def> ALL = new LinkedHashMap<>();
 
 	static {
-		ALL.put("aya", new Def("aya", "射命丸文", "swift_wind", List.of("wind_dash", "wind_blade")));
-		ALL.put("mmj", new Def("mmj", "犬走椛", "stone_guard", List.of("iron_wall", "shield_bash")));
+		// Skill groups come from skills.json so the catalogue and the character
+		// definition cannot drift apart (see GameplayData.loadCharacterSkills).
+		ALL.put("aya", new Def("aya", "射命丸文", "swift_wind", GameplayData.skillsOf("aya")));
+		ALL.put("mmj", new Def("mmj", "犬走椛", "stone_guard", GameplayData.skillsOf("mmj")));
 	}
 
 	private Characters() {

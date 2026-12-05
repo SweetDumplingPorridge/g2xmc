@@ -4,6 +4,7 @@ import java.util.function.Function;
 
 import dev.g2xmc.G2xmc;
 import dev.g2xmc.combat.GunItem;
+import dev.g2xmc.data.GameplayData;
 import net.minecraft.core.Registry;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.Registries;
@@ -19,9 +20,11 @@ import net.minecraft.world.item.Rarity;
 
 /** Every item shipped by the slice. */
 public final class G2Items {
+	/** The item is a carrier: every number comes from {@code weapons.json}. */
 	public static final Item LIGHT_PISTOL = register("light_pistol",
-			props -> new GunItem(props, 6.0f, 32.0, 12, 30, 1.0),
-			new Item.Properties().stacksTo(1).component(G2Components.MAGAZINE, 12));
+			props -> new GunItem(props, "light_pistol"),
+			new Item.Properties().stacksTo(1)
+					.component(G2Components.MAGAZINE, GameplayData.weapon("light_pistol").mc().magazine()));
 
 	public static final Item AMMO_LIGHT = register("ammo_light",
 			Item::new, new Item.Properties().stacksTo(64));

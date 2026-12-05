@@ -1,5 +1,7 @@
 package dev.g2xmc.combat;
 
+import dev.g2xmc.data.GameplayData;
+import dev.g2xmc.data.WeaponDefinition;
 import dev.g2xmc.noise.NoiseBus;
 import dev.g2xmc.noise.NoiseKind;
 import dev.g2xmc.player.CharacterState;
@@ -20,27 +22,32 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 
 /**
- * Light pistol. One item, one short cooldown, magazine stored in a data
- * component so it survives inventory moves and world reloads.
+ * A weapon item that owns no combat numbers: it only carries a weapon id and
+ * reads every value from {@link GameplayData}. The definition table is the
+ * single source of truth, so balancing no longer requires touching item code.
+ *
+ * <p>Magazine rounds still live in a data component on the stack (so they
+ * survive inventory moves and world reloads); the capacity comes from the
+ * definition.
  */
 public final class GunItem extends Item {
-	private final float damage;
-	private final double range;
-	private final int magazine;
-	private final int reloadTicks;
-	private final double noise;
+	private final WeaponDefinition definition;
 
-	public int magazine() {
-		return this.magazine;
+	public GunItem(Properties properties, String weaponId) {
+		super(properties);
+		WeaponDefinition def = GameplayData.weapon(weaponId);
+		if (def == null) {
+			throw new IllegalArgumentException("no weapon definition for '" + weaponId + "'");
+		}
+		this.definition = def;
 	}
 
-	public GunItem(Properties properties, float damage, double range, int magazine, int reloadTicks, double noise) {
-		super(properties);
-		this.damage = damage;
-		this.range = range;
-		this.magazine = magazine;
-		this.reloadTicks = reloadTicks;
-		this.noise = noise;
+	public WeaponDefinition definition() {
+		return this.definition;
+	}
+
+	public int magazine() {
+		return this.definition.mc().magazine();
 	}
 
 	@Override
@@ -59,36 +66,37 @@ public final class GunItem extends Item {
 	}
 
 	private boolean shoot(ServerLevel level, ServerPlayer player, ItemStack stack) {
+		WeaponDefinition.Mc mc = this.definition.mc();
 		int rounds = stack.getOrDefault(G2Components.MAGAZINE, 0);
 		if (rounds <= 0) {
 			level.playSound(null, player.blockPosition(), SoundEvents.ITEM_BREAK.value(), SoundSource.PLAYERS, 0.4f, 1.8f);
 			player.sendSystemMessage(Component.literal("弹匣已空（潜行 + 右键换弹）"));
-			player.getCooldowns().addCooldown(stack, 10);
+			player.getCooldowns().addCooldown(stack, mc.emptyMagazineCooldownTicks());
 			return false;
 		}
 
-		// Fire rate: 6 ticks between shots.
-		player.getCooldowns().addCooldown(stack, 6);
+		player.getCooldowns().addCooldown(stack, mc.fireRateTicks());
 		stack.set(G2Components.MAGAZINE, rounds - 1);
-		player.sendOverlayMessage(Component.literal("弹匣 " + (rounds - 1) + "/" + magazine));
+		player.sendOverlayMessage(Component.literal("弹匣 " + (rounds - 1) + "/" + mc.magazine()));
 
-		float finalDamage = damage;
+		float finalDamage = mc.damage();
 		PlayerProfile profile = Profiles.get(player);
 		CharacterState state = profile.current();
 		// STR adds 4% gun damage per point; kept small on purpose in the slice.
 		finalDamage *= (float) (1.0 + state.stat("str") * 0.04);
 
-		Hitscan.fire(player, finalDamage, range, noise);
+		Hitscan.fire(player, finalDamage, mc.range(), mc.noise());
 		return true;
 	}
 
 	private boolean reload(ServerLevel level, ServerPlayer player, ItemStack stack) {
+		WeaponDefinition.Mc mc = this.definition.mc();
 		int rounds = stack.getOrDefault(G2Components.MAGAZINE, 0);
-		if (rounds >= magazine) {
+		if (rounds >= mc.magazine()) {
 			player.sendSystemMessage(Component.literal("弹匣已满"));
 			return false;
 		}
-		int needed = magazine - rounds;
+		int needed = mc.magazine() - rounds;
 		int available = countAmmo(player);
 		boolean creative = player.getAbilities().instabuild;
 		if (!creative && available < needed) {
@@ -98,9 +106,9 @@ public final class GunItem extends Item {
 		if (!creative) {
 			consumeAmmo(player, needed);
 		}
-		stack.set(G2Components.MAGAZINE, magazine);
-		player.sendOverlayMessage(Component.literal("已换弹 " + magazine + "/" + magazine));
-		player.getCooldowns().addCooldown(stack, reloadTicks);
+		stack.set(G2Components.MAGAZINE, mc.magazine());
+		player.sendOverlayMessage(Component.literal("已换弹 " + mc.magazine() + "/" + mc.magazine()));
+		player.getCooldowns().addCooldown(stack, mc.reloadTicks());
 		level.playSound(null, player.blockPosition(), SoundEvents.ITEM_PICKUP, SoundSource.PLAYERS, 0.7f, 0.8f);
 		NoiseBus.emit(level, player.position(), NoiseKind.RELOAD, 0.5);
 		return true;

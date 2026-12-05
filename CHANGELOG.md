@@ -58,6 +58,18 @@
 - 调试路径（`/g2 marker`、dev demo、转化测试）改用 `JigsawPlacement.generateJigsaw`，
   与 worldgen 同一装配入口；此前手工 `placeInWorld` 会把 jigsaw 方块留在世界里
 - 工具：`tools/render_site.py` 从存档离线渲染等距 PNG（无显示会话时的视觉抽查手段）
+- 技能与武器改为 JSON 数据驱动（`docs/PLAN.md` 首个已授权里程碑）：新增
+  `data/g2xmc/gameplay/weapons.json`、`skills.json` 与 `dev.g2xmc.data` 注册表；
+  `GunItem` 退化为只持有 weapon id 的载体，`Skills` / `Characters` 从定义表构建，
+  对外 API 签名不变，HUD / 命令 / 网络包无需改动；`itemsAreRegistered` 增加一条断言，
+  校验物品容量与默认 stack 组件都取自武器定义（GameTest 总数仍 22）
+- 9 把原作枪的解码数值与「按锚点等比例换算」派生值一并入库（锚点 `light_pistol`，
+  系数 damage ×0.016 / range ×0.02 / reload ×12 / fire ×30，计数 1:1，1 s = 20 tick，
+  tick 值 half-up）；第 10 行 PTRD/PTRS SDK 测试武器按计划书 §2 排除
+- 技能表字段对齐 `table_spell_data`，`reference` 段登记 `table_skill_CD` 6 档秒数的
+  ×20 tick 换算与 aya / mmj 原作技能资产清单；运行时 4 个冷却保持原值，不臆造映射
+- 新增 `GameplayDataTest` 10 项：锁 JSON schema 完整性、原作数值溯源、比例换算公式、
+  JSON ↔ 运行时 ↔ 效果实现引用一致性
 
 ### Fixed (post-slice)
 
@@ -88,3 +100,7 @@
 - 畸变肢体未实现，尸变体暂以异化皮肤区分（待外部模型）
 - 苦力怕变体爆炸仍破坏方块
 - 神印陆地落点的视觉贴合（悬空/埋入山体）未做截图抽查
+- 武器 / 技能定义表在模组初始化时一次性加载，不支持 datapack 覆盖或热重载
+- `table_skill_CD` 缺少可读 `character_type`，运行时 4 个技能冷却仍沿用切片值，
+  未映射到原作 CD 表；原作技能效果逻辑在蓝图字节码中，尚未解码
+- 9 把枪目前只交定义表，只有 `light_pistol` 注册为物品；其余 8 把未接入运行时

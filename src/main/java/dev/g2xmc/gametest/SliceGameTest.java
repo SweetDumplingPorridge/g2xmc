@@ -5,7 +5,9 @@ import dev.g2xmc.ServerState;
 import dev.g2xmc.block.MarkerBlockEntity;
 import dev.g2xmc.character.Characters;
 import dev.g2xmc.combat.BossBars;
+import dev.g2xmc.combat.GunItem;
 import dev.g2xmc.combat.NecromorphConversion;
+import dev.g2xmc.data.GameplayData;
 import dev.g2xmc.entity.G2Entities;
 import dev.g2xmc.entity.NecromorphEntity;
 import dev.g2xmc.entity.NecromorphMob;
@@ -17,6 +19,7 @@ import dev.g2xmc.entity.Variant;
 import dev.g2xmc.player.PlayerProfile;
 import dev.g2xmc.player.Profiles;
 import dev.g2xmc.registry.G2Blocks;
+import dev.g2xmc.registry.G2Components;
 import dev.g2xmc.registry.G2Items;
 import dev.g2xmc.skill.SkillExecutor;
 import dev.g2xmc.world.MarkerRegistry;
@@ -51,6 +54,7 @@ import net.minecraft.world.level.levelgen.structure.structures.JigsawStructure;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplateManager;
+import net.minecraft.world.item.ItemStack;
 import java.util.List;
 import java.util.Optional;
 
@@ -72,6 +76,19 @@ public final class SliceGameTest {
 		}
 		if (G2Items.LIGHT_PISTOL == null) {
 			throw new AssertionError("static item field not initialised");
+		}
+		// The item is only a carrier: both its own capacity and the default stack
+		// component must come from weapons.json, not from hard-coded numbers.
+		if (!(G2Items.LIGHT_PISTOL instanceof GunItem gun)) {
+			throw new AssertionError("light_pistol must be a GunItem");
+		}
+		int definitionMagazine = GameplayData.weapon("light_pistol").mc().magazine();
+		if (gun.magazine() != definitionMagazine) {
+			throw new AssertionError("light_pistol must read its magazine from the weapon definition");
+		}
+		ItemStack pistol = new ItemStack(G2Items.LIGHT_PISTOL);
+		if (pistol.getOrDefault(G2Components.MAGAZINE, -1) != definitionMagazine) {
+			throw new AssertionError("default magazine component must match the weapon definition");
 		}
 		helper.succeed();
 	}
