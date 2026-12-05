@@ -2,8 +2,10 @@ package dev.g2xmc.player;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
 
 import com.mojang.serialization.Codec;
+import com.mojang.serialization.Dynamic;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 
 /**
@@ -12,6 +14,11 @@ import com.mojang.serialization.codecs.RecordCodecBuilder;
  *
  * <p>Unlike the original, every character is persisted even when not active, so
  * switching characters never loses progress.
+ *
+ * <p>Fields this build does not know are preserved across a load/save cycle
+ * ({@link SchemaCompat}), because most future schema additions land here — one
+ * talent tree level or one new point pool is exactly the kind of field a newer
+ * build adds, and dropping it would silently delete a character's progress.
  */
 public final class CharacterState {
 	public int level = 1;
@@ -27,8 +34,14 @@ public final class CharacterState {
 	 * and merging them would make a talent spend look like a skill unlock.
 	 */
 	public final Map<String, Integer> talents = new HashMap<>();
+	/** Fields of a newer schema, preserved so a save cannot downgrade them away. */
+	private Map<String, Dynamic<?>> unknownFields = Map.of();
 
-	public static final Codec<CharacterState> CODEC = RecordCodecBuilder.create(instance -> instance.group(
+	/** Field names this build's codec emits; anything else is preserved verbatim. */
+	public static final Set<String> FIELDS = Set.of("level", "exp", "skill_points", "state_points", "stats",
+			"skills", "talents");
+
+	private static final Codec<CharacterState> RECORD = RecordCodecBuilder.<CharacterState>create(instance -> instance.group(
 			Codec.INT.optionalFieldOf("level", 1).forGetter(s -> s.level),
 			Codec.DOUBLE.optionalFieldOf("exp", 0.0).forGetter(s -> s.exp),
 			Codec.INT.optionalFieldOf("skill_points", 0).forGetter(s -> s.skillPoints),
@@ -37,6 +50,9 @@ public final class CharacterState {
 			Codec.unboundedMap(Codec.STRING, Codec.INT).optionalFieldOf("skills", Map.of()).forGetter(s -> s.skills),
 			Codec.unboundedMap(Codec.STRING, Codec.INT).optionalFieldOf("talents", Map.of()).forGetter(s -> s.talents)
 	).apply(instance, CharacterState::fromCodec));
+
+	public static final Codec<CharacterState> CODEC = SchemaCompat.preservingUnknown(RECORD, FIELDS,
+			CharacterState::unknownFields, CharacterState::unknownFields);
 
 	private static CharacterState fromCodec(int level, double exp, int skillPoints, int statePoints,
 			Map<String, Integer> stats, Map<String, Integer> skills, Map<String, Integer> talents) {
@@ -49,6 +65,19 @@ public final class CharacterState {
 		state.skills.putAll(skills);
 		state.talents.putAll(talents);
 		return state;
+	}
+
+	/** Names of the fields preserved from a newer schema, for diagnostics and tests. */
+	public Set<String> unknownFieldNames() {
+		return unknownFields.keySet();
+	}
+
+	Map<String, Dynamic<?>> unknownFields() {
+		return unknownFields;
+	}
+
+	void unknownFields(Map<String, Dynamic<?>> fields) {
+		unknownFields = Map.copyOf(fields);
 	}
 
 	public int stat(String key) {
@@ -72,6 +101,7 @@ public final class CharacterState {
 		state.stats.putAll(stats);
 		state.skills.putAll(skills);
 		state.talents.putAll(talents);
+		state.unknownFields = unknownFields;
 		return state;
 	}
 }

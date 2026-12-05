@@ -1856,6 +1856,99 @@ public final class SliceGameTest {
 		helper.succeed();
 	}
 
+	/**
+	 * A three-slot save loads into four slots with the order intact.
+	 *
+	 * <p>The loadout record pads short lists, so the old file must keep its weapons
+	 * in slots 0–2 and gain an empty slot 3 — not shift, not duplicate.
+	 */
+	@GameTest(maxTicks = 40)
+	public void legacyThreeSlotLoadoutIsPaddedToFour(GameTestHelper helper) {
+		var json = com.google.gson.JsonParser.parseString("""
+				{"slots": [{"id": "g2xmc:light_pistol"}, {"id": "g2xmc:ar"}, {"id": "g2xmc:camera"}]}
+				""");
+		var ops = com.mojang.serialization.JsonOps.INSTANCE;
+		dev.g2xmc.combat.WeaponLoadout decoded = dev.g2xmc.combat.WeaponLoadout.CODEC
+				.parse(ops, json).getOrThrow();
+
+		helper.assertTrue(decoded.get(0).is(G2Items.LIGHT_PISTOL), "slot 0 must keep its weapon");
+		helper.assertTrue(decoded.get(1).is(G2Items.AR), "slot 1 must keep its weapon");
+		helper.assertTrue(decoded.get(2).is(G2Items.CAMERA), "slot 2 must keep its weapon");
+		helper.assertTrue(decoded.get(3).isEmpty(), "the fourth slot must be empty, not a duplicate of a gun");
+
+		var encoded = dev.g2xmc.combat.WeaponLoadout.CODEC.encodeStart(ops, decoded).getOrThrow();
+		dev.g2xmc.combat.WeaponLoadout reloaded = dev.g2xmc.combat.WeaponLoadout.CODEC
+				.parse(ops, encoded).getOrThrow();
+		helper.assertTrue(reloaded.get(3).isEmpty() && reloaded.get(0).is(G2Items.LIGHT_PISTOL),
+				"the padded loadout must round-trip");
+		helper.succeed();
+	}
+
+	/** An equipped rack is part of the saved profile and survives a round trip. */
+	@GameTest(maxTicks = 40)
+	public void aProfileRoundTripsItsWeaponRack(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.getInventory().clearContent();
+		PlayerProfile profile = Profiles.get(player);
+		profile.active = "aya";
+		helper.assertTrue(dev.g2xmc.combat.WeaponSlots.assign(player,
+				dev.g2xmc.combat.WeaponLoadout.SIDEARM, new ItemStack(G2Items.CAMERA)), "assign failed");
+
+		var ops = com.mojang.serialization.JsonOps.INSTANCE;
+		var json = PlayerProfile.CODEC.encodeStart(ops, profile).getOrThrow().getAsJsonObject();
+		helper.assertTrue(json.has("loadout"), "an equipped rack must be written, or it vanishes on reload");
+		PlayerProfile reloaded = PlayerProfile.CODEC.parse(ops, json).getOrThrow();
+		helper.assertTrue(reloaded.loadout.get(dev.g2xmc.combat.WeaponLoadout.SIDEARM).is(G2Items.CAMERA),
+				"the sidearm must survive the round trip");
+		helper.succeed();
+	}
+
+	/**
+	 * A sidearm that the active character may not carry is handed back on load.
+	 *
+	 * <p>Only assigning and switching re-checked the whitelist, so a rack persisted
+	 * before that check existed could keep an illegal gun forever.
+	 */
+	@GameTest(maxTicks = 40)
+	public void anIllegalSidearmOnLoadIsReturnedToTheInventory(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.getInventory().clearContent();
+		PlayerProfile profile = Profiles.get(player);
+		// ten's sidearm is the revolver; the camera is aya's.
+		profile.active = "ten";
+		profile.loadout = profile.loadout.with(dev.g2xmc.combat.WeaponLoadout.SIDEARM,
+				new ItemStack(G2Items.CAMERA));
+
+		var result = dev.g2xmc.character.CharacterSwitch.normalizeSidearm(player);
+		helper.assertTrue(result == dev.g2xmc.character.CharacterSwitch.NormalizeResult.RETURNED,
+				"a stale sidearm must be handed back, got " + result);
+		helper.assertTrue(profile.loadout.get(dev.g2xmc.combat.WeaponLoadout.SIDEARM).isEmpty(),
+				"the rack must be clean afterwards");
+		helper.assertTrue(player.getInventory().contains(new ItemStack(G2Items.CAMERA)),
+				"the camera must be in the inventory, not lost");
+		helper.succeed();
+	}
+
+	/** The same stale sidearm cannot be fired, even when it is the selected slot. */
+	@GameTest(maxTicks = 60)
+	public void anIllegalSidearmCannotBeFired(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.getInventory().clearContent();
+		PlayerProfile profile = Profiles.get(player);
+		profile.active = "ten";
+		profile.loadout = profile.loadout.with(dev.g2xmc.combat.WeaponLoadout.SIDEARM,
+				new ItemStack(G2Items.CAMERA));
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		helper.assertTrue(dev.g2xmc.combat.WeaponSwap.activeSlot(player) == dev.g2xmc.combat.WeaponLoadout.SIDEARM,
+				"the test needs the illegal slot to be the selected one");
+
+		helper.assertFalse(dev.g2xmc.combat.WeaponSlots.fire(player,
+				dev.g2xmc.combat.WeaponLoadout.SIDEARM), "an illegal sidearm must not fire");
+		helper.assertTrue(profile.loadout.get(dev.g2xmc.combat.WeaponLoadout.SIDEARM).isEmpty(),
+				"the refused shot must hand the gun back so the rack converges");
+		helper.succeed();
+	}
+
 	/** A locked layer refuses the spend and leaves the point untouched. */
 	@GameTest(maxTicks = 60)
 	public void talentSpendRefusesALockedLayer(GameTestHelper helper) {

@@ -6,6 +6,20 @@
 
 ### Added
 
+- 存档字段保留 `player/SchemaCompat.preservingUnknown`（D56）：把本版本不认识的字段以 `Dynamic`
+  存下并在保存时合并回写，已知字段优先；`schemaVersion` 取 `max(载入值, SCHEMA)`（v1 升到 2、
+  未来的 v3 保持 3），`PlayerProfile.foreign()` 供登录告警。`PlayerProfile` 与 `CharacterState` 均套用
+- `CharacterSwitch.normalizeSidearm(player)`：读档后把与当前角色不符的副武器收回背包（背包满则
+  保留但不可用），登录时执行；`WeaponSlots.fire`/`reload` 增加副武器白名单守卫并在被拒时惰性重试归一化
+- `ProfileCodecTest` 覆盖 v1→v2 无损往返、未来 schema 字段与版本号保留、声明字段清单与实际编码键一致
+
+### Fixed
+
+- **未来版本存档被降级写回（静默数据丢失）**：此前所有字段都是 `optionalFieldOf`，schema 3 的存档
+  能读入但未知字段在下次保存时被抹掉，且版本号被强行改回 2。现在未知字段原样保留，版本号不再降低
+- **存档里的非法副武器仍可开火**：副武器白名单只在装备与切角色时校验，读档不校验、开火也不校验，
+  旧存档（白名单出现之前写的）或角色表改动后的存档可以带着别的角色的副武器开枪。现由读档归一化 +
+  开火/装填守卫双重拦截
 - 角色状态统一发布入口 `player/Progression.publish(player)`（D55）：归一化存档 → 重算属性 → 记录指纹 →
   发送 `ProfileSync` 与 `TalentSyncPayload`。登录、重生、升级、技能解锁、点天赋、切角色全部改走它
 - 天赋第 11 层自动节点真正生效：本类别投入 51 点后由 `TalentProgression.grantAutoNodes` 免费授予

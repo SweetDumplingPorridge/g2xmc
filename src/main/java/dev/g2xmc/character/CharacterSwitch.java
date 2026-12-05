@@ -42,6 +42,14 @@ public final class CharacterSwitch {
 		SIDEARM_NO_SPACE
 	}
 
+	/** Outcome of {@link #normalizeSidearm}. */
+	public enum NormalizeResult {
+		NOTHING_TO_DO,
+		RETURNED,
+		/** Illegal for the active character, but the inventory could not take it. */
+		NO_SPACE
+	}
+
 	private CharacterSwitch() {
 	}
 
@@ -117,7 +125,35 @@ public final class CharacterSwitch {
 		return Result.SWITCHED;
 	}
 
-	/** True when {@code stack} is empty or a sidearm the given character may carry. */
+	/**
+	 * Makes a loaded weapon rack legal again.
+	 *
+	 * <p>The rack is persisted, but the sidearm whitelist is data: a save written
+	 * before the whitelist existed, or one written while a different character was
+	 * active, can hold a gun the current character may not carry. Nothing checked
+	 * that on load — only assigning and switching did — so a stale sidearm stayed
+	 * equippable and fireable. This runs at join and lazily on a refused shot
+	 * (see {@code WeaponSlots}).
+	 *
+	 * <p>Quiet on failure: {@code NO_SPACE} is reported by the caller, because the
+	 * fire path calls this repeatedly and must not spam chat.
+	 *
+	 * @return {@code RETURNED} when the sidearm moved to the inventory,
+	 *         {@code NO_SPACE} when it is illegal but had nowhere to go (it stays on
+	 *         the rack and stays unusable), {@code NOTHING_TO_DO} otherwise
+	 */
+	public static NormalizeResult normalizeSidearm(ServerPlayer player) {
+		PlayerProfile profile = Profiles.get(player);
+		ItemStack sidearm = profile.loadout.get(WeaponLoadout.SIDEARM);
+		if (sidearmCompatible(profile.active, sidearm)) {
+			return NormalizeResult.NOTHING_TO_DO;
+		}
+		return returnSidearm(player, profile) ? NormalizeResult.RETURNED : NormalizeResult.NO_SPACE;
+	}
+
+	/**
+	 * True when {@code stack} is empty or a sidearm the given character may carry.
+	 */
 	public static boolean sidearmCompatible(String characterId, ItemStack stack) {
 		if (stack.isEmpty()) {
 			return true;

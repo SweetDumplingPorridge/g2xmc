@@ -2,9 +2,11 @@ package dev.g2xmc.player;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Function;
 
 import com.mojang.serialization.Codec;
+import com.mojang.serialization.Dynamic;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import dev.g2xmc.character.Characters;
 import dev.g2xmc.combat.WeaponLoadout;
@@ -21,10 +23,20 @@ public final class PlayerProfile {
 	 * field, so the optional codec falls back to {@link WeaponLoadout#empty()}. No
 	 * field was renamed or removed, so no explicit rewrite step is needed; the
 	 * number is still bumped so a future non-additive change has a base to branch
-	 * on. A save from a *newer* schema is read by ignoring unknown fields rather
-	 * than failing, per the design rule "never silently lose a save".
+	 * on.
+	 *
+	 * <p>A save from a <em>newer</em> schema is read leniently <b>and written back
+	 * with the fields this build does not understand intact</b> (see
+	 * {@link SchemaCompat}): the schema number is kept at the loaded value so the
+	 * newer build still recognises its own data, and no known field is allowed to
+	 * shadow an unknown one. Without that, "read leniently" would mean "silently
+	 * delete on the next autosave".
 	 */
 	public static final int SCHEMA = 2;
+
+	/** Field names this build's codec emits; anything else is preserved verbatim. */
+	public static final Set<String> FIELDS = Set.of("schema", "active", "characters", "loadout", "ascension",
+			"credits", "tech", "scrap");
 
 	public int schemaVersion = SCHEMA;
 	public String active = "aya";
@@ -39,8 +51,10 @@ public final class PlayerProfile {
 	public long tech;
 	/** ECO_bullet equivalent, kept as a counter next to the item form. */
 	public long scrap;
+	/** Fields of a newer schema, preserved so a save cannot downgrade them away. */
+	private Map<String, Dynamic<?>> unknownFields = Map.of();
 
-	public static final Codec<PlayerProfile> CODEC = RecordCodecBuilder.create(instance -> instance.group(
+	private static final Codec<PlayerProfile> RECORD = RecordCodecBuilder.<PlayerProfile>create(instance -> instance.group(
 			Codec.INT.optionalFieldOf("schema", SCHEMA).forGetter(p -> p.schemaVersion),
 			Codec.STRING.optionalFieldOf("active", "aya").forGetter(p -> p.active),
 			Codec.unboundedMap(Codec.STRING, CharacterState.CODEC)
@@ -53,10 +67,16 @@ public final class PlayerProfile {
 			Codec.LONG.optionalFieldOf("scrap", 0L).forGetter(p -> p.scrap)
 	).apply(instance, PlayerProfile::fromCodec));
 
+	public static final Codec<PlayerProfile> CODEC = SchemaCompat.preservingUnknown(RECORD, FIELDS,
+			PlayerProfile::unknownFields, PlayerProfile::unknownFields);
+
 	private static PlayerProfile fromCodec(int schema, String active, Map<String, CharacterState> characters,
 			WeaponLoadout loadout, int ascension, long credits, long tech, long scrap) {
 		PlayerProfile profile = new PlayerProfile();
-		profile.schemaVersion = SCHEMA;
+		// Never lower the number: after this build saves, the file really is at least
+		// SCHEMA. Never invent a higher one either, so a newer build can still see
+		// that the payload came from its own schema.
+		profile.schemaVersion = Math.max(schema, SCHEMA);
 		profile.active = active;
 		profile.characters.putAll(characters);
 		profile.loadout = loadout;
@@ -67,6 +87,25 @@ public final class PlayerProfile {
 		profile.ensureDefaults();
 		return profile;
 	}
+
+	/** True when the save was written by a build with a newer schema. */
+	public boolean foreign() {
+		return schemaVersion > SCHEMA;
+	}
+
+	/** Names of the fields preserved from a newer schema, for diagnostics and tests. */
+	public Set<String> unknownFieldNames() {
+		return unknownFields.keySet();
+	}
+
+	Map<String, Dynamic<?>> unknownFields() {
+		return unknownFields;
+	}
+
+	void unknownFields(Map<String, Dynamic<?>> fields) {
+		unknownFields = Map.copyOf(fields);
+	}
+
 
 	/** Makes sure every registered character has a state object. */
 	public void ensureDefaults() {

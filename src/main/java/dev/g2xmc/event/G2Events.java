@@ -7,6 +7,7 @@ import dev.g2xmc.registry.G2Items;
 import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Mob;
@@ -23,6 +24,22 @@ public final class G2Events {
 		ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
 			ServerPlayer player = handler.player;
 			Characters.applyPassive(player);
+			// The save boundary: a rack persisted by an older build (or with a different
+			// character table) may hold a sidearm the active character may not carry.
+			// Nothing re-checked that on load, so an illegal sidearm stayed fireable.
+			if (dev.g2xmc.character.CharacterSwitch.normalizeSidearm(player)
+					== dev.g2xmc.character.CharacterSwitch.NormalizeResult.NO_SPACE) {
+				player.sendSystemMessage(Component.literal(
+						"副武器与当前角色不符，但背包已满无法收回，暂时不能使用"));
+			}
+			// A save from a newer build is carried forward verbatim (SchemaCompat); say
+			// so, because this build cannot be expected to understand its new fields.
+			dev.g2xmc.player.PlayerProfile loaded = dev.g2xmc.player.Profiles.get(player);
+			if (loaded.foreign()) {
+				dev.g2xmc.G2xmc.LOGGER.warn("player {} loaded a save with schema {} (this build supports {})",
+						player.getGameProfile().name(), loaded.schemaVersion,
+						dev.g2xmc.player.PlayerProfile.SCHEMA);
+			}
 			// One publish entry: normalises the save (layer-11 auto nodes), applies
 			// attributes, records the fingerprint and sends both snapshots.
 			dev.g2xmc.player.Progression.publish(player);

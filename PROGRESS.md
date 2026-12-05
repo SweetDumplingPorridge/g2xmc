@@ -1,5 +1,37 @@
 # PROGRESS
 
+## 2026-12-06 — B6 存档边界：未来 schema 不再丢字段 / v1↔v2 往返 / 读档归一化副武器（D56）
+
+| 项 | 内容 |
+| --- | --- |
+| 触发 | 待办第 1 项（B6 存档边界）：`PlayerProfile` v1/v2 往返样例、未知未来版本拒绝破坏性写回、读档归一化副武器。另两项（满背包迁移不丢账、改价前已支付金额口径）依赖尚未实现的 B6 经济，见下 |
+| 云端 | `git fetch origin --prune` 后仍只有三个远端分支，**均已合入**（PR #1/#3/#2，squash）：`git log origin/main..origin/<b>` 各只剩分支自身那条已被压缩的提交，`git diff origin/main origin/<b>` 显示它们整体落后 main；`gh pr list --state all` 3 条全 `MERGED`，无新 review 分支、无待处理项。工作区干净，无他人未提交改动，`origin/main == HEAD == eaf2d86` |
+| **缺陷 1（真实，静默数据丢失）** | **未来版本存档会被降级写回**：所有字段都是 `optionalFieldOf`，所以 schema 3 的存档能正常读入，但 `fromCodec` 把 `schemaVersion` 强行改回 `SCHEMA`，且未知键在编码时直接消失 → 下一次自动保存就把新版本的字段抹掉，文件看起来仍然"合法"。旧 javadoc 写着"never silently lose a save"，实际行为正相反。**先写测试证明**：把 `{"schema":3,"future_bank":{…},"characters":{"ten":{"future_node":9}}}` 读入再写回，旧实现上精确失败于 `the schema number of a newer save must be kept ==> expected: <3> but was: <2>` |
+| **缺陷 2（真实，权限漏洞）** | **存档里的非法副武器仍能开火**：副武器白名单只在 `assign` 与切角色时校验，读档不校验，`fire`/`reload` 也不校验 → 旧存档（白名单出现之前写的）或角色表改动后的存档可以带着别的角色的副武器开枪。反向验证时把守卫短路，GameTest 直接报 `an illegal sidearm must not fire on tick 0`——**真的打出去了**，不是空转 |
+| 修复 1（字段保留） | 新增 `player/SchemaCompat.preservingUnknown(known, fields, reader, writer)`：解码时把不在声明清单里的键存成 `Dynamic`（与 NbtOps/JsonOps 无关），编码时合并回地图，**已知键优先**（未知字段不能遮蔽同名已知字段）；`schemaVersion = max(载入值, SCHEMA)`（v1 升到 2，v3 保持 3，从不降低也从不虚构）；新增 `foreign()` 供登录告警。`PlayerProfile` 与 `CharacterState` 都套用（嵌套层级也算），字段名清单以 `FIELDS` 常量声明，并有测试双向守护 |
+| 修复 2（读档归一化） | 新增 `CharacterSwitch.normalizeSidearm(player)`（`NOTHING_TO_DO / RETURNED / NO_SPACE`，**静默**，由调用方决定提示）：登录时执行，背包满则保持"留在架子上但不可用"；`WeaponSlots.fire`/`reload` 增加 `sidearmAllowed` 守卫，被拒时**惰性**再试一次归一化，使机架无需重登即可收敛，且重复请求不会刷屏 |
+| 顺带确认的 DFU 行为 | `Codec.optionalFieldOf(name, default)` 在值**等于默认值时不写该字段**（实测 `new PlayerProfile()` 编码出 `{}`）。这不是缺陷（读回由默认值补齐），但会让"字段清单守卫"测试空转，因此测试里每个字段都给非默认值，并把结论写进测试注释 |
+| 测试 | 单测 **127 → 132**（`ProfileCodecTest` 新增 5：未来 schema 保留字段与版本号、v1 存档无损读入并升级、已知字段不被当未知、声明清单与实际编码键一致、已知字段不被保留块遮蔽）；GameTest **77 → 81**（新增 4：三槽旧存档补齐为四槽且顺序不变、装备中的机架随存档往返、非法副武器读档后收回背包、非法副武器不能开火且机架收敛） |
+| 反向验证 | 两轮，均精确失败后恢复：① 让 `preservingUnknown` 直接返回原 codec → 单测 `an unknown top-level field must survive a save` 失败；② 短路 `sidearmAllowed` → GameTest `an illegal sidearm must not fire on tick 0`。恢复后单测 132/132、GameTest 81/81 |
+| 验收 | `./gradlew build --rerun-tasks` ✅ 132/132 单测；`./gradlew runGameTest` ✅ 81/81（"All 81 required tests passed"） |
+| 未覆盖 | ① `WeaponLoadout` 内部的未知字段仍会被丢（record 无处存"保留块"，已在 `SchemaCompat` javadoc 明写；schema 号是主要信号）；② 登录告警目前只进日志，没有玩家可见提示（见待裁定）；③ 迁移与定价两项见下 |
+
+### 待裁定（本轮新增）
+
+1. **未来 schema 的处理口径**：当前是「保留未知字段 + 保持版本号 + 继续正常存档」，即玩家的新版存档字段不丢，但本会话对这些字段的**语义**（若有变化）仍按 v2 解释。可选：
+   - A（现状，默认）：字段不丢、可以正常玩，风险是 v3 若改了某字段语义，本会话的写入按 v2 语义生效；
+   - B：登录时给玩家一条可见提示（"存档由更新版本写入，部分内容本版本无法理解"），不改行为；
+   - C：拒绝写回（保留原始字节、本会话进度不保存），最保守但会瞒着玩家丢进度。
+   已按 A 推进，若要 B 只需加一条 `sendSystemMessage`（现成字段 `PlayerProfile.foreign()` 已在用）。
+
+### 待办（更新）
+
+1. **B6 经济**（下一步）：货币点数化 + 按枪备弹 + 铸造台 + 回收 1% + 副武器无限备弹 + 双持备弹独立。**其中「满背包迁移不丢账」「改价前的已支付金额口径」两项属于它的验收条件**——旧物品迁移与定价尚未存在，本轮不凭空实现
+2. **B7** 专属背包/菜单/HUD（耐力/护盾/护甲/忍痛条；客户端快照统一）
+3. 待 owner 裁定：未来 schema 口径 A/B/C（见上）；`gunshot_ap` 是否进 `#bypasses_cooldown`；D48 的 R3/R4/R8；special 第 11 层与自动节点配色
+4. 护甲容量池持久化与修甲台（P4）；犬走椛"闪避转免伤"、天赋背身角度、六角色近战特例（缺数据）
+5. 显示会话目视：开镜视觉、滑铲身位、新键位手感、HUD 当前槽高亮、天赋界面新标记
+
 ## 2026-12-06 — P2-5 统一角色状态快照 + 51 点自动节点（D55）
 
 | 项 | 内容 |

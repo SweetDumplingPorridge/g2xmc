@@ -772,3 +772,46 @@
   数据里没有第 11 层节点，投满 51 点拿不到东西——按「数据即真相」保持现状，是否补一条需 owner
   与原作数据支持，不臆造；③ 自动节点目前与「花点满级」同色，若要区分需表现层取舍；
   ④ 读档归一化只做了自动节点，副武器与 `PlayerProfile` v1/v2 往返仍归 B6。
+
+## D56 — 未来 schema 的字段原样保留，副武器在读档时归一化
+
+- **日期**：2026-12-06
+- **背景**：B6 存档边界。逐条核实三项要求，其中两项是**可复现的真缺陷**，一项依赖尚未实现的
+  B6 经济（旧物品迁移 / 定价），不凭空实现。
+- **缺陷 1（静默数据丢失）**：`PlayerProfile`/`CharacterState` 的字段全是 `optionalFieldOf`，
+  schema 3 的存档能正常读入，但 `fromCodec` 把版本号改回 `SCHEMA`、未知字段在编码时消失。
+  下一次自动保存即完成一次「看起来合法」的降级。旧 javadoc 声称的 "never silently lose a save"
+  与实现相反。证据：旧实现上 `{"schema":3,...}` 读入再写回，断言精确失败于 `expected: <3> but was: <2>`。
+- **缺陷 2（权限漏洞）**：副武器白名单只在 `assign` 与切角色时校验。存档是持久化的，旧存档
+  （白名单出现之前写的）或角色表改动后的存档可以带着别的角色的副武器**开火**——把守卫短路后
+  GameTest 报 `an illegal sidearm must not fire on tick 0`，即真的打出去了。
+- **决策 1（保留而不是丢弃）**：新增 `player/SchemaCompat.preservingUnknown`，解码时记录声明清单
+  之外的键（存成 `Dynamic`，与 NbtOps/JsonOps 无关），编码时合并回地图，**已知键优先**。
+  - 为什么不做「拒绝写回」：Fabric attachment 每次保存都会编码，要真正不写就得接管持久化；
+    而「读了但不存」等于瞒着玩家丢掉本会话进度，代价更大。
+  - 为什么保留版本号而不是降级：降级会让未来的构建把已经升级过的数据再迁移一次；保留则让新版
+    仍然认得自己的存档。规则定为 `max(载入值, SCHEMA)`：v1→2（本次保存后文件确实是 v2 形态），
+    v3 保持 3（不虚构更高版本）。
+  - 为什么字段清单要写成常量而不是从 codec 反推：反推依赖「编码默认实例」能吐全所有键，而
+    `optionalFieldOf(name, default)` 在值等于默认值时**不写该字段**（实测默认实例编码为 `{}`），
+    反推会得到空集。清单 + 双向测试（已知字段不被当未知 / 声明字段确实被编码）更可靠。
+  - 覆盖范围：`PlayerProfile` 与 `CharacterState`（嵌套层级）；`WeaponLoadout` 是 record，
+    无处存保留块，其内部未知字段仍会丢——已在 javadoc 明写，schema 号是主要信号。
+- **决策 2（读档归一化 + 使用守卫）**：`CharacterSwitch.normalizeSidearm(player)` 在登录时把与
+  当前角色不符的副武器收回背包（复用切角色路径的 `returnSidearm`，背包满则 `NO_SPACE` 且不移动）；
+  `WeaponSlots.fire`/`reload` 增加 `sidearmAllowed` 守卫，被拒时**惰性**再试一次归一化。
+  - 归一化函数本身静默，提示由调用方给：登录时说一次；开火路径可能被连点，不能每次刷屏。
+  - 选择「收敛」而不是「永久拒绝」：背包满时玩家清出一个格子后应当自动恢复，不必重登。
+- **顺带发现（记录，不是缺陷）**：DFU 10 的 `optionalFieldOf(name, default)` 在值等于默认值时省略
+  该字段，所以新档默认值不落盘、由读档默认值补齐。字段清单测试因此必须给非默认值，这一点已写进
+  测试注释，避免后来者以为测试空转。
+- **影响面**：新增 `player/SchemaCompat`；`PlayerProfile`（`FIELDS`、`foreign()`、
+  `unknownFieldNames()`、版本号取 max）、`CharacterState`（`FIELDS`、`unknownFieldNames()`、
+  `copy()` 携带保留块）、`CharacterSwitch`（`NormalizeResult`、`normalizeSidearm`）、
+  `WeaponSlots`（`sidearmAllowed`）、`G2Events`（登录归一化 + 外来存档告警）。
+- **验证**：单测 127 → 132（v1 往返、未来 schema 保留、字段清单双向守护、已知字段不被遮蔽）；
+  GameTest 77 → 81（三槽补四槽、机架随存档往返、非法副武器读档收回、非法副武器不能开火）。
+  反向验证两轮均精确失败：`preservingUnknown` 退化为原 codec；`sidearmAllowed` 短路。
+- **未覆盖 / 待裁定**：① `WeaponLoadout` 内部未知字段（见上）；② 未来 schema 的玩家可见提示
+  （当前只写日志），口径 A/B/C 已写入 PROGRESS 待裁定，按 A 推进；③ 满背包迁移与改价前已支付
+  金额口径依赖 B6 经济，作为其验收条件。

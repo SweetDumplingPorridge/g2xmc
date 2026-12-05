@@ -130,6 +130,30 @@ public final class WeaponSlots {
 		return gun ? "近战槽只能放近战武器" : null;
 	}
 
+	/**
+	 * Guards the sidearm slot against a rack that only a save could produce.
+	 *
+	 * <p>Assigning and switching already apply the whitelist, but the rack is
+	 * persisted: a save written before the whitelist existed (or by a build whose
+	 * character table differed) can hold a gun the active character may not carry,
+	 * and nothing re-checked that on load. Rather than silently refusing forever,
+	 * this hands the gun back the first time there is room ({@link
+	 * dev.g2xmc.character.CharacterSwitch#normalizeSidearm}), so the rack converges
+	 * without a relog.
+	 *
+	 * @return {@code false} when the slot must not be used
+	 */
+	private static boolean sidearmAllowed(ServerPlayer player, int slot, ItemStack stack) {
+		if (slot != WeaponLoadout.SIDEARM) {
+			return true;
+		}
+		if (dev.g2xmc.character.CharacterSwitch.sidearmCompatible(Profiles.get(player).active, stack)) {
+			return true;
+		}
+		dev.g2xmc.character.CharacterSwitch.normalizeSidearm(player);
+		return false;
+	}
+
 	/** The sidearm weapon ids this player's character may carry. */
 	public static List<String> allowedSidearms(ServerPlayer player) {
 		CharacterDefinition def = GameplayData.character(Profiles.get(player).active);
@@ -195,6 +219,9 @@ public final class WeaponSlots {
 		if (!(stack.getItem() instanceof GunItem gun)) {
 			return false;
 		}
+		if (!sidearmAllowed(player, slot, stack)) {
+			return false;
+		}
 		if (!(player.level() instanceof ServerLevel level)) {
 			return false;
 		}
@@ -230,6 +257,9 @@ public final class WeaponSlots {
 		WeaponLoadout loadout = loadout(player);
 		ItemStack stack = loadout.get(slot);
 		if (!(stack.getItem() instanceof GunItem gun) || !(player.level() instanceof ServerLevel level)) {
+			return false;
+		}
+		if (!sidearmAllowed(player, slot, stack)) {
 			return false;
 		}
 		boolean reloaded = WeaponActions.reload(level, player, stack, gun.definition());
