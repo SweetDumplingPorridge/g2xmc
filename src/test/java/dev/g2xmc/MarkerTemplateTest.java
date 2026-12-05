@@ -43,7 +43,9 @@ class MarkerTemplateTest {
 		CompoundTag tag = read();
 		int paletteSize = tag.getListOrEmpty("palette").size();
 		ListTag blocks = tag.getListOrEmpty("blocks");
-		assertEquals(55, blocks.size(), "49 platform + 3 core + 2 spawners + 1 chest");
+		// 49 platform + 3 core + 2 spawners + 1 chest, plus the 141 air cells of the
+		// 7x3x7 volume above the platform that clear trees and tall grass on placement.
+		assertEquals(196, blocks.size(), "structure blocks + clearing volume");
 
 		for (int i = 0; i < blocks.size(); i++) {
 			CompoundTag block = blocks.getCompoundOrEmpty(i);
@@ -53,6 +55,34 @@ class MarkerTemplateTest {
 			ListTag pos = block.getListOrEmpty("pos");
 			assertEquals(3, pos.size(), "block " + i + " needs a 3 element pos");
 		}
+	}
+
+	/**
+	 * The air cells are load bearing: without them a Marker grown in a forest keeps
+	 * the leaves and tall grass that were inside the footprint.
+	 */
+	@Test
+	void footprintAboveThePlatformIsClearedToAir() throws Exception {
+		CompoundTag tag = read();
+		ListTag blocks = tag.getListOrEmpty("blocks");
+		List<String> palette = palette(tag);
+		int air = palette.indexOf("minecraft:air");
+		assertTrue(air >= 0, "palette must contain air");
+
+		java.util.Map<List<Integer>, String> byPos = new java.util.HashMap<>();
+		for (int i = 0; i < blocks.size(); i++) {
+			CompoundTag block = blocks.getCompoundOrEmpty(i);
+			ListTag pos = block.getListOrEmpty("pos");
+			byPos.put(List.of(pos.getIntOr(0, 0), pos.getIntOr(1, 0), pos.getIntOr(2, 0)),
+					palette.get(block.getIntOr("state", -1)));
+		}
+
+		for (List<Integer> corner : List.of(List.of(0, 1, 0), List.of(6, 3, 6), List.of(0, 3, 6))) {
+			assertEquals("minecraft:air", byPos.get(corner), "platform volume cell " + corner + " must be air");
+		}
+		assertEquals(141, byPos.values().stream().filter("minecraft:air"::equals).count(),
+				"one air cell per empty position in the 7x3x7 volume above the platform");
+		assertEquals("g2xmc:marker", byPos.get(List.of(3, 2, 3)), "the pillar centre must stay a Marker block");
 	}
 
 	@Test

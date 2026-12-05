@@ -12,6 +12,12 @@ Layout (template local coordinates, 7 x 4 x 7):
     y=1..3  Marker core pillar at (3, y, 3)
     y=1     two necromorph spawners at (1, 1, 5) and (5, 1, 5)
     y=1     supply chest at (3, 1, 6)
+    y=1..3  air everywhere else in the footprint
+
+The air volume is not decoration: `StructureTemplate.placeInWorld` writes every
+listed block, so air entries are what clear trees, tall grass and terrain that
+would otherwise poke through a Marker placed in a forest. Dropping them (the
+first version of this template) left leaves hanging inside the pillar.
 
 Usage:  python tools/structures/gen_marker_template.py
 Output: src/main/resources/data/g2xmc/structure/marker/marker.nbt
@@ -107,12 +113,14 @@ PALETTE = [
 def build_template() -> dict:
     palette_index = {name: index for index, name in enumerate(PALETTE)}
     blocks: list[dict] = []
+    occupied: set[tuple[int, int, int]] = set()
 
     def put(x: int, y: int, z: int, name: str, nbt: dict | None = None) -> None:
         block = {"pos": ListTag(TAG_INT, [x, y, z]), "state": palette_index[name]}
         if nbt is not None:
             block["nbt"] = nbt
         blocks.append(block)
+        occupied.add((x, y, z))
 
     for x in range(SIZE[0]):
         for z in range(SIZE[2]):
@@ -124,6 +132,13 @@ def build_template() -> dict:
     put(1, 1, 5, "g2xmc:necro_spawner")
     put(5, 1, 5, "g2xmc:necro_spawner")
     put(3, 1, 6, "minecraft:chest", CHEST_NBT)
+
+    # Air fills the rest of the platform volume so placement clears vegetation.
+    for y in range(1, SIZE[1]):
+        for x in range(SIZE[0]):
+            for z in range(SIZE[2]):
+                if (x, y, z) not in occupied:
+                    put(x, y, z, "minecraft:air")
 
     return {
         "DataVersion": DATA_VERSION,

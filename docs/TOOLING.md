@@ -20,6 +20,7 @@ it only when a concrete need appears.
 | Server smoke test | `./gradlew runServer` (isolated `run/server`) | verified, graceful `stop` |
 | Drive a running dev server | `tools/dev_rcon.py "<command>" ...` (RCON, needs `enable-rcon=true`) | verified |
 | Inspect a generated chunk offline | `tools/inspect_chunk.py <region.mca> <chunkX> <chunkZ>` (structure starts, `g2xmc:*` blocks, biomes) | verified |
+| Summarise Marker sites | `tools/check_marker_sites.py [chunkX:chunkZ ...]` (terrain fit, cleared volume, biome per site) | verified |
 
 Piping commands into `./gradlew runServer` via stdin does **not** work: the
 console lines are consumed before the command source is usable and every command

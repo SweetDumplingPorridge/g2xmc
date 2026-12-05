@@ -47,7 +47,9 @@
 - 移除：程序化神印结构 `MarkerStructure` 与 `g2xmc:marker` 结构类型/片断类型注册（D21 遗留）
 - 改进：`/g2 marker`、dev demo 与转化 GameTest 改为放置与 worldgen 相同的 NBT 模板，
   不再维护第二套手写布局（此前刷怪笼是原版 spawner、箱子是手填物品）
-- 工具：`tools/dev_rcon.py`（无头服务器命令）、`tools/inspect_chunk.py`（离线区块解析）
+- 工具：`tools/dev_rcon.py`（无头服务器命令）、`tools/inspect_chunk.py`（离线区块解析）、
+  `tools/check_marker_sites.py`（落点贴合/群系汇总）
+- 修复：神印模板未写入空气，森林里的树叶会留在平台内部；模板现在显式清空 7×3×7 平台体积
 
 ### Known issues
 

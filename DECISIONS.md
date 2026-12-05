@@ -167,3 +167,11 @@
 - **理由**：`/g2 marker`、dev demo、3 个转化 GameTest 原来自带一套手写布局，与模板只是「长得像」：刷怪笼是原版 `minecraft:spawner`（`setEntityId` 只能刷基础尸变体），箱子是手填物品而非战利品表。两套布局迟早会分叉，且调试时看到的东西不能代表真实生成。删掉程序化结构后，`g2xmc:marker` 这个 id 也不再被任何结构或数据引用。
 - **代价**：调试命令不再「先清空基座上方 5 格」，在山地就地执行 `/g2 marker` 可能被地形埋住——这与 worldgen 的行为一致（worldgen 靠 `beard_thin` 贴合），可接受。
 - **验证**：GameTest 断言构建器输出为 49 基座 / 3 核心 / 2 `necro_spawner` / 1 箱，且箱子保有战利品表；真实世界 `forceload` 后离线解析确认 worldgen 与调试路径布局一致。
+## D24 — 模板必须显式写入空气，否则平台内会残留植被
+
+- **日期**：2026-12-05
+- **决策**：`gen_marker_template.py` 在 7×3×7 的平台体积内、除结构方块外的全部位置写入 `minecraft:air`（141 条），模板方块数 55 → 196。
+- **理由**：`StructureTemplate.placeInWorld` 只会处理模板里列出的方块，没列出的位置原样保留。实测白桦林样本的平台内残留 4 个 `birch_leaves`、另一处残留 `wildflowers`——树叶直接长在神印柱里。原版结构模板同样靠空气条目清场，缺失是生成器的疏漏而非设计取舍。
+- **代价**：模板体积从 178 B 增到 722 B；放置时会清掉坡地上高于基座的地形（形成切面），与 `beard_thin` 只向下填充的行为叠加后，坡地边缘仍可能悬空（实测 8 处中 2 处，最大为单角 5 格）。
+- **验证**：单测 `footprintAboveThePlatformIsClearedToAir`（角落为空气、空气 141 条、柱心仍是 `g2xmc:marker`）；真实世界 3 个新样本（含 `dark_forest`）`volume_hard=0`，旧模板的白桦林样本仍是 4。
+- **未决**：是否把主世界 `terrain_adaptation` 从 `beard_thin` 换成 `beard_box` 以消除边缘悬空，需要先做 A/B 并确认下界/末地不受影响。
