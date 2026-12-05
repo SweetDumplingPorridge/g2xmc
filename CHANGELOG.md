@@ -6,6 +6,16 @@
 
 ### Added
 
+- B5 架构审查修复（`docs/REVIEW-ARCH-B5-2026-12-06.md` P1）：
+  - **战斗会话唯一出口**：新增 `CombatLifecycle.exit(player, Reason)`，手动退出 / 断线 / 重生走同一
+    入口；新增 `CombatResources.exit(player)` 负责移除实体上的修饰符（满忍痛硬直此前会把 −60% 移速
+    永久留在退出战斗的玩家身上，因为移除它的代码只对战斗态玩家运行）
+  - **枪伤类别**：新增伤害类型 `g2xmc:g2_bullet`（普通弹、不穿甲），`Hitscan` 普通段改用它，
+    `DamageKind.of` 显式映射为远程；此前普通段用 `player_attack`，被判成近战，护盾远程效率与
+    护甲近战效率全用错。类别与"是否穿甲"从此是两个独立属性
+  - **危险区域按维度归属**：`DangerZones` 由一份全局列表改为 `Map<dimension, List<Zone>>`，
+    倒计时/结算/广播只读本维度，修掉"每 tick 被每个维度各推进一次（三倍速）并在传入维度结算"
+  - `death.attack.g2xmc.bullet` 中英文案
 - B5 操作层（后坐/开镜/槽位/切枪/翻滚/近战）：
   - **四个武器槽**：`WeaponLoadout` 由 3 槽扩为 4（0/1 主武器、2 副武器、3 近战），旧三槽存档无损读入；
     准入规则集中为 `WeaponSlots.refusalReason(slot, isGun, weaponId, allowed)`（主槽只收枪、副槽只收
@@ -70,6 +80,18 @@
 
 ### Fixed
 
+- 架构审查 P1 修复（`docs/REVIEW-ARCH-B5-2026-12-06.md`）：
+  - **满忍痛硬直退出战斗后永久减速**：移除修饰符的代码只对战斗态玩家运行，退出后无人清理。
+    改由 `CombatResources.exit` 在会话出口移除；GameTest `leavingCombatRemovesTheStaggerSlow` 守住
+  - **重复「进入战斗」等于免费回血**：`setCombat` 拿返回值与新值比较（恒假）却仍执行
+    `CombatSession.enter` + `refill`。现在状态相同即返回，只补发一次快照；
+    `reEnteringCombatKeepsThePools` 守住
+  - **断线/重生不清开镜、切枪、后坐、近战冷却**：统一出口后一并清理，且快照不再可能给出
+    「非战斗但开镜」；`disconnectExitDropsHandlingState` 守住
+  - **枪击被判成近战**（见 Added 中的 `g2_bullet`）；`gunshotKeepsItsRangedCategory` 守住
+  - **切角色可造出非法副武器组合**：`CharacterSwitch` 切换前复核；不兼容则收回背包，
+    背包放不下就拒绝切换并保持原状（`SIDEARM_NO_SPACE`）；两条 GameTest 守住
+  - **危险区倒计时按维度数加速**（见 Added 中的按维度归属）；`dangerZonesBelongToTheirDimension` 守住
 - B4 审查反馈（`docs/REVIEW-B4-2026-12-06.md`）：
   - **救起被回血回滚**：`CombatSession.enforce` 把任何血量上升当自然回血，倒地期间基线是 1 HP，
     所以救起到 4 后下一 tick 被强制打回 1、再挨一下立刻二次倒地。新增 `CombatSession.acceptHealth`
@@ -120,6 +142,8 @@
   G2 原值未解码
 - 近战暴击/背身已接入快速近战（B5）；护甲容量池未持久化、无修甲台
 - 开镜的视野缩放/枪模位移与滑铲的降身位需要客户端渲染，尚未实现（只有数值与判定）
+- `gunshot_ap` 不在 `#minecraft:bypasses_cooldown`：10 tick 内的第二发穿甲命中只结算增量，「每发子弹是否都算」属平衡口径，待 owner 裁定
+- 存档里已存在的不兼容副武器尚未在读档时归一化（随 B6 存档边界处理）；跨维度时客户端危险圈不会立即清除
 - 「副武器必带」只做了槽位白名单，未强制发放；副武器无限备弹、按枪备弹、换枪回收随 B6
 - 护盾/护甲/忍痛三条 HUD 未做（B7）；犬走椛「闪避转免伤」与天赋背身角度扩展缺数据
 - 天赋中 64 条的效果在蓝图字节码里，未解码，`effects` 为空并标 `script_driven`

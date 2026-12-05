@@ -29,5 +29,6 @@
 	"block.g2xmc.necro_spawner": "尸变体刷怪笼",
 	"death.attack.g2xmc.ballistic": "%1$s 被 %2$s 的子弹打死",
 	"death.attack.g2xmc.impact": "%1$s 被 %2$s 打碎",
-	"death.attack.g2xmc.arcane": "%1$s 被 %2$s 的术法烧尽"
+	"death.attack.g2xmc.arcane": "%1$s 被 %2$s 的术法烧尽",
+	"death.attack.g2xmc.bullet": "%1$s 被 %2$s 射杀"
 }

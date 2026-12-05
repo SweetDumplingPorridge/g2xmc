@@ -343,6 +343,23 @@ public final class CombatResources {
 		STUNNED.remove(player.getUUID());
 	}
 
+	/**
+	 * Ends the player's combat pools and removes the effects they put on the entity.
+	 *
+	 * <p>The stagger is a movement modifier on the <em>entity</em>, so dropping the
+	 * UUID entry alone leaves a −60% slow behind: the only code that removed it was
+	 * the per-tick pass, which stops running the moment the player leaves combat.
+	 * This is why the exit path must remove modifiers, not just clear tables.
+	 */
+	public static int exit(ServerPlayer player) {
+		var speed = player.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MOVEMENT_SPEED);
+		if (speed != null) {
+			speed.removeModifier(dev.g2xmc.G2xmc.id("pain/stun"));
+		}
+		STUNNED.remove(player.getUUID());
+		return POOLS.remove(player.getUUID()) == null ? 0 : 1;
+	}
+
 	public static int clear(UUID player) {
 		STUNNED.remove(player);
 		return POOLS.remove(player) == null ? 0 : 1;

@@ -57,6 +57,10 @@
 | [D48](#d48--b4-审查修复护盾方向性硬直兜底回血声明) | 2026-12-06 | B4 审查修复与待裁口径 | 有效 |
 | [D49](#d49--b5-操作层四个槽位主--副--近战切枪倒计时双散布开后坐回弹) | 2026-12-06 | B5 槽位 / 切枪 / 开镜 / 后坐 | 有效 |
 | [D50](#d50--b5-翻滚与滑铲共用一条入口快速近战接上近战暴击通道) | 2026-12-06 | B5 翻滚滑铲 + 快速近战 | 有效 |
+| [D51](#d51--战斗会话只有一个出口退出即清实体效果重复入战是空操作) | 2026-12-06 | 战斗会话单一出口 | 有效 |
+| [D52](#d52--枪伤类别与穿甲解耦新增-g2_bullet-承载普通弹的类别) | 2026-12-06 | 枪伤类别与穿甲解耦 | 有效 |
+| [D53](#d53--危险区域按维度归属不再共享一份全局列表) | 2026-12-06 | 危险区域按维度归属 | 有效 |
+| [D54](#d54--切角色时用同一规则复核副武器槽放不下就拒绝切换) | 2026-12-06 | 切角色复核副武器 | 有效 |
 
 ---
 
@@ -622,3 +626,97 @@
 - **验证**：GameTest `rollAndSlideSpendStamina`（翻滚扣耐力、滑铲更便宜、空条拒绝）、
   `quickMeleeHitsAndCostsStamina`（真的掉血、扣耐力、同 tick 二次挥击被冷却拒绝）。
 - **未覆盖**：滑铲降身位（客户端）、六角色近战特例（数据）、按键重绑定后的手感（需显示会话）。
+
+## D51 — 战斗会话只有一个出口，退出即清实体效果，重复入战是空操作
+
+- **日期**：2026-12-06
+- **背景**：架构审查（`docs/REVIEW-ARCH-B5-2026-12-06.md` P1-1）指出同一件事由三处各自维护：
+  手动退出、断线/重生、关服清表。逐条核实成立，并复现出一条**玩家可见**的缺陷。
+- **缺陷（已复现）**：满忍痛硬直写的是实体上的 `MOVEMENT_SPEED` 临时修饰符，移除它的唯一代码是
+  `CombatResources.tick`，而该 tick 只对**战斗态**玩家运行。于是"满条硬直 → 退出战斗"会永久留下
+  −60% 移速，直到再次进入战斗并把忍痛条降下来。
+- **决策 1（单一出口）**：新增 `CombatLifecycle.exit(player, Reason)`，`Reason = MANUAL /
+  DISCONNECT / RESPAWN`。它统一做：关战斗标志、退会话快照、**退池并移除实体修饰符**
+  （`CombatResources.exit` 新增，移 `pain/stun`）、清护甲池、清 `FireRateGate`/`WeaponSwap`/
+  `AimState`/`Recoil`/`QuickMelee`、处理倒地、按需发一次 `CombatSyncPayload`。
+  - 各原因保留真正不同的语义：`MANUAL` 下倒地者按"离开战斗即死亡"结算；`DISCONNECT`/`RESPAWN`
+    只丢状态不杀人，且 `DISCONNECT` 不发包（客户端已不在，重连由 JOIN 自己发）。
+  - `ServerState` 继续负责关服时的静态表清空（那时已没有玩家实体可清）。
+- **决策 2（重复入战是空操作）**：`setCombat` 先比较当前状态，相同就直接回一包快照并返回。
+  原先 `CombatState.set` 返回新值、`setCombat` 却拿返回值与新值比较，比较结果恒假但**仍然**
+  执行 `CombatSession.enter` + `refill`：客户端只要重复请求"进入战斗"，就能反复重置饥饿快照、
+  补满护盾/护甲/耐力（等于无限回血）。
+- **决策 3（快照与状态同源）**：`CombatSyncPayload.of` 仍从权威状态读活动槽与开镜，但因为退出时
+  这些表被清掉，重连后快照里不可能再出现"非战斗但开镜"的组合。测试直接断言这一点。
+- **影响面**：新增 `CombatLifecycle`；`WeaponSlots`（`toggleCombat`/`setCombat` 改为委托，
+  删掉私有的 `exitCombat`）、`CombatResources.exit`、`G2Events`（DISCONNECT/AFTER_RESPAWN 改走同一入口）。
+- **验证**：GameTest 新增 3 项——`leavingCombatRemovesTheStaggerSlow`（退出后移速回到基准）、
+  `reEnteringCombatKeepsThePools`（重复入战不改耐力/忍痛）、`disconnectExitDropsHandlingState`
+  （断线后活动槽 −1、不开镜、无后坐，且快照一致）。反向验证：让 `exit` 在设完标志后直接返回 →
+  三项精确失败（`the stagger flag survived the exit` / `the active slot survived the disconnect`）。
+- **未覆盖**：`SERVER_STOP` 不作为 `Reason` 枚举值——那一刻没有玩家实体可清，静态表由
+  `ServerState` 处理；进维度的客户端危险圈残留见 D53。
+
+## D52 — 枪伤类别与穿甲解耦，新增 `g2_bullet` 承载普通弹的类别
+
+- **日期**：2026-12-06
+- **背景**：架构审查 P1-2。核实成立：`Hitscan` 把一发拆成穿甲段（`gunshot_ap`）与普通段，
+  普通段原先用 `player.damageSources().playerAttack(player)`；而 `DamageKind.of` 认的是
+  `#is_projectile` / `#is_explosion` / `magic` 等标签，`player_attack` 一个都不占 → **枪击被判成近战**，
+  管线于是用"近战"的效率读护盾（远程才 1.25）与护甲（近战擅长），混合弹两段还可能落到不同类别。
+- **决策**：类别（远程/近战/法术）与"是否绕过护甲"保持两个独立属性，两者都不再依赖原版标签的巧合。
+  新增伤害类型 `g2xmc:g2_bullet`（**不进** `#minecraft:bypasses_armor`，也不进 `#bypasses_cooldown`），
+  由 `Hitscan` 用于普通段；`DamageKind.of` 显式把它映射到 `RANGED`；`gunshot_ap` 继续承担穿甲段。
+  - `g2_bullet` **不进** `isOwnDamage`：它是"传入"类型，必须照常走分层；重施加仍用 `g2_ballistic`。
+  - 不给 `g2_bullet` 打 `#is_projectile` 标签：那会顺手改变原版减伤通道（弹射物保护等），
+    属于未授权的平衡改动；显式映射只影响本 mod 的分层判定。
+  - 死亡提示新增 `death.attack.g2xmc.bullet`（zh/en）。
+- **影响面**：`damage_type/g2_bullet.json`、`DamageKind`、`Hitscan`、两个 lang 文件。
+- **验证**：GameTest `gunshotKeepsItsRangedCategory` 分两段：① 类型映射与标签归属（普通段 ranged
+  且不穿甲、AP 段 ranged 且穿甲、`player_attack` 仍是 melee、`g2_bullet` 不算 own damage）；
+  ② 真实路径——用 `Hitscan.fire` 打一个僵尸，断言 `getLastDamageSource()` 的类型（普通段是
+  `g2_bullet`，全穿甲段是 `gunshot_ap`）。反向验证：把 `Hitscan` 改回 `playerAttack` →
+  `the normal half must be applied as g2_bullet, got ... player_attack` 精确失败。
+- **未覆盖 / 待定**：`gunshot_ap` 不在 `#minecraft:bypasses_cooldown`，所以 10 tick 无敌帧内
+  第二发 AP 命中只结算超出部分（实测 `pierced=4.0 / normal=0.5` 时后一段才是"最后一击"）。
+  这属于"每发子弹是否都算"的平衡口径，**未擅自改**，已登记为待裁定项。
+  另：真实客户端连接下的伤害链仍需单独验收（mock player 无法受伤，见 D47）。
+
+## D53 — 危险区域按维度归属，不再共享一份全局列表
+
+- **日期**：2026-12-06
+- **背景**：架构审查 P1-4。核实成立：`G2xmc` 每个服务端 tick 遍历**所有**维度调用
+  `DangerZones.tick(level)`，而 `ACTIVE` 是全局一份列表且 `Zone` 没有维度字段 → 倒计时被推进
+  N 次（主世界+下界+末地 = 3 倍速），到点又在"恰好这次传入"的维度结算。
+- **决策**：`ACTIVE` 改为 `Map<ResourceKey<Level>, List<Zone>>`。归属、计时、结算、广播四处
+  都只读 `level.dimension()` 对应的那一份；新增 `active(ServerLevel)`（payload/测试用）与
+  `clear(ServerLevel)`（测试隔离），`active()` 仍返回跨维度汇总供诊断，`clear()` 清全部。
+- **影响面**：仅 `DangerZones`（`DangerZonePayload.broadcast(level, List)` 签名未变）。
+- **验证**：GameTest `dangerZonesBelongToTheirDimension`：主世界公告 → 下界 tick 5 次后倒计时不变
+  （`30 -> 30`），随后主世界跑满 30 tick 恰好结算一次。反向验证：把 `tick` 改成读全局列表 →
+  `another dimension advanced the zone's countdown: 30 -> 25` 精确失败。
+- **未覆盖**：玩家跨维度时客户端已绘制的圈不会立刻清（`DangerZoneRenderer.clear()` 只在断线时调）。
+  影响仅是视觉残留，待 B7 统一客户端快照时处理。
+
+## D54 — 切角色时用同一规则复核副武器槽，放不下就拒绝切换
+
+- **日期**：2026-12-06
+- **背景**：架构审查 P1-3。核实成立：武器栏存在账户级 `PlayerProfile` 里（共享），副武器白名单
+  却随当前角色（aya=照相机、ten=转轮，两者不相交）；`assign` 时校验，`CharacterSwitch` 不校验，
+  实际开火也不再校验 → 切角色能把"合法装备"变成"非法组合"。
+- **决策**：保持账户共享武器栏（不改成每角色一份，那是更大的设计变更）。切换前用**与装入相同的规则**
+  （`CharacterSwitch.sidearmCompatible`）复核副武器槽：
+  - 不兼容 → 收回背包（`Inventory#add`，枪不可叠放，所以"有空槽"就是成功条件），
+    组件与弹匣随 `ItemStack.copy()` 原样保留；成功后发一次 `CombatSyncPayload` 并提示。
+  - 背包无空位 → **拒绝切换**，返回 `Result.SIDEARM_NO_SPACE`，什么都不移动。
+    理由：审查明确要求"不丢掉物品、组件或弹匣"；"自动掉在地上"会制造掉落物，
+    "静默吞掉"更差。命令层给出明确提示，让玩家先腾一格。
+  - 校验放在**退款之前**：被拒绝的切换不能提前退点或改属性。
+- **影响面**：`CharacterSwitch`（`Result.SIDEARM_NO_SPACE`、`sidearmCompatible`、`returnSidearm`）、
+  `/g2 character set` 的失败提示。
+- **验证**：GameTest 两项——`switchingCharacterReturnsAnIncompatibleSidearm`（相机回到背包、
+  槽位清空、角色已切换）、`switchingCharacterRefusesWithoutInventoryRoom`（背包塞满 → 返回
+  `SIDEARM_NO_SPACE`，角色未变、相机仍在槽里、目标角色点数未被退款）。反向验证：短路该项检查 →
+  两条精确失败（`the incompatible sidearm must leave the rack` / `got SWITCHED`）。
+- **未覆盖**：读档归一化（存档里就存在不兼容副武器）尚未处理——审查建议"装入、切换、读档三处同规则"，
+  读档那处需要定"载入时静默收回还是提示"，留待 B6 存档边界一起做；满背包读档同样会撞上同一问题。

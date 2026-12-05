@@ -3,6 +3,9 @@ package dev.g2xmc.character;
 import java.util.Map;
 
 import dev.g2xmc.combat.CombatState;
+import dev.g2xmc.combat.GunItem;
+import dev.g2xmc.combat.WeaponLoadout;
+import dev.g2xmc.data.CharacterDefinition;
 import dev.g2xmc.data.GameplayData;
 import dev.g2xmc.data.SkillDefinition;
 import dev.g2xmc.player.CharacterState;
@@ -10,6 +13,7 @@ import dev.g2xmc.player.PlayerProfile;
 import dev.g2xmc.player.Profiles;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.item.ItemStack;
 
 /**
  * Server-authoritative character switching.
@@ -29,7 +33,13 @@ public final class CharacterSwitch {
 		SWITCHED,
 		UNKNOWN_CHARACTER,
 		ALREADY_ACTIVE,
-		IN_COMBAT
+		IN_COMBAT,
+		/**
+		 * The shared weapon rack holds a sidearm the target character may not carry,
+		 * and there was no room in the inventory to hand it back. Nothing was moved
+		 * and nothing was refunded.
+		 */
+		SIDEARM_NO_SPACE
 	}
 
 	private CharacterSwitch() {
@@ -53,6 +63,15 @@ public final class CharacterSwitch {
 	/**
 	 * Switches the active character.
 	 *
+	 * <p>The weapon rack is account-shared but the sidearm whitelist is per
+	 * character (plan v5 §4.7), so a switch can turn a legal loadout into an
+	 * illegal one — aya may carry the camera, ten may carry the revolver, and those
+	 * sets do not overlap. The rack is re-validated here with the same rule the
+	 * assign path uses: if the equipped sidearm is not allowed for the target, it
+	 * goes back to the inventory (components and magazine intact). If the inventory
+	 * has no room it is <em>not</em> dropped: the switch is refused and the player
+	 * is told why, which keeps items and points exactly where they were.
+	 *
 	 * @param allowInCombat {@code false} for the normal path (design: 战斗中禁止切换);
 	 *                      tests and admin commands may pass {@code true}
 	 */
@@ -66,6 +85,12 @@ public final class CharacterSwitch {
 		}
 		if (!allowInCombat && CombatState.isActive(player.getUUID())) {
 			return Result.IN_COMBAT;
+		}
+		// Validation before any state change: a refused switch must not refund
+		// points or recompute stats (the refund below clears the target's skills).
+		if (!sidearmCompatible(targetId, profile.loadout.get(WeaponLoadout.SIDEARM))
+				&& !returnSidearm(player, profile)) {
+			return Result.SIDEARM_NO_SPACE;
 		}
 
 		// Refund the target character's spent skill points before switching, so a
@@ -91,5 +116,45 @@ public final class CharacterSwitch {
 		player.sendOverlayMessage(Component.literal("切换角色：" + Characters.of(targetId).display()
 				+ (refund > 0 ? "（退回技能点 " + refund + "）" : "")));
 		return Result.SWITCHED;
+	}
+
+	/** True when {@code stack} is empty or a sidearm the given character may carry. */
+	public static boolean sidearmCompatible(String characterId, ItemStack stack) {
+		if (stack.isEmpty()) {
+			return true;
+		}
+		if (!(stack.getItem() instanceof GunItem gun)) {
+			// The sidearm slot only accepts guns (WeaponSlots.refusalReason), so a
+			// non-gun here is already illegal and must be moved out too.
+			return false;
+		}
+		CharacterDefinition def = GameplayData.character(characterId);
+		return def != null && def.sidearm().contains(gun.definition().id());
+	}
+
+	/**
+	 * Hands the sidearm back to the inventory.
+	 *
+	 * @return {@code false} when the inventory cannot take it; nothing is moved in
+	 *         that case, so no item, component or magazine is lost
+	 */
+	private static boolean returnSidearm(ServerPlayer player, PlayerProfile profile) {
+		ItemStack sidearm = profile.loadout.get(WeaponLoadout.SIDEARM);
+		if (sidearm.isEmpty()) {
+			return true;
+		}
+		// Guns do not stack, so one free slot is the exact condition for a clean add.
+		if (player.getInventory().getFreeSlot() < 0) {
+			return false;
+		}
+		ItemStack moving = sidearm.copy();
+		if (!player.getInventory().add(moving)) {
+			return false;
+		}
+		profile.loadout = profile.loadout.with(WeaponLoadout.SIDEARM, ItemStack.EMPTY);
+		dev.g2xmc.net.CombatSyncPayload.send(player);
+		player.sendSystemMessage(Component.literal("副武器 " + sidearm.getHoverName().getString()
+				+ " 已收回背包（当前角色不允许携带）"));
+		return true;
 	}
 }

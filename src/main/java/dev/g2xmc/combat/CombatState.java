@@ -37,10 +37,6 @@ public final class CombatState {
 		return active;
 	}
 
-	public static boolean toggle(UUID player) {
-		return set(player, !isActive(player));
-	}
-
 	/** Called on disconnect and on server stop so the table cannot outlive its players. */
 	public static int clear(UUID player) {
 		return ACTIVE.remove(player) == null ? 0 : 1;

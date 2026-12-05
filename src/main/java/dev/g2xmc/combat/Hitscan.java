@@ -102,6 +102,14 @@ public final class Hitscan {
 	/**
 	 * Applies the pierced and unpierced portions separately so the armour formula
 	 * sees only the part it should.
+	 *
+	 * <p>The two portions are also the two <em>categories</em> the damage pipeline
+	 * classifies: both are ranged ({@link DamageKind#BULLET} and
+	 * {@link #AP_DAMAGE_TYPE} are mapped to {@link DamageKind#RANGED}), while only
+	 * the AP half is in {@code #minecraft:bypasses_armor}. Using
+	 * {@code playerAttack} for the normal half — as this method used to — made the
+	 * pipeline read it as melee, so the shield's ranged efficiency and the plate's
+	 * melee efficiency were applied to gunfire.
 	 */
 	private static void applyDamage(ServerLevel level, ServerPlayer player, LivingEntity target, float damage,
 			double armourPierce) {
@@ -115,7 +123,10 @@ public final class Hitscan {
 			normal = damage;
 		}
 		if (normal > 0.0f) {
-			target.hurtServer(level, player.damageSources().playerAttack(player), normal);
+			// Not AP: vanilla armour still applies to non-combat targets, because
+			// g2_bullet is absent from #minecraft:bypasses_armor.
+			DamageSource bullet = level.damageSources().source(DamageKind.BULLET, player, player);
+			target.hurtServer(level, bullet, normal);
 		}
 	}
 

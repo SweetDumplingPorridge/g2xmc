@@ -39,63 +39,44 @@ public final class WeaponSlots {
 
 	/** Turns combat mode on/off and tells the client the new state. */
 	public static boolean toggleCombat(ServerPlayer player) {
-		boolean active = CombatState.toggle(player.getUUID());
+		boolean next = !CombatState.isActive(player.getUUID());
+		setCombat(player, next);
+		return next;
+	}
+
+	/**
+	 * Turns combat mode on or off.
+	 *
+	 * <p>Repeating the current state is a no-op: before this check, a second
+	 * "enter combat" request re-snapshotted hunger and refilled the shield, plate
+	 * and stamina pools, which is a free heal a client could ask for at will.
+	 *
+	 * <p>Leaving goes through {@link CombatLifecycle#exit} — the single exit path
+	 * shared with disconnect and respawn — so no exit can forget a table or an
+	 * entity modifier.
+	 */
+	public static void setCombat(ServerPlayer player, boolean active) {
+		boolean wasActive = CombatState.isActive(player.getUUID());
+		if (wasActive == active) {
+			// Still answer the client so a stale HUD can resynchronise.
+			CombatSyncPayload.send(player);
+			return;
+		}
 		if (active) {
-			// Snapshot hunger before any pool is computed, then fill the bars.
+			CombatState.set(player.getUUID(), true);
 			CombatSession.enter(player);
 			CombatResources.refill(player);
 			G2Armor.refill(player);
-			// A player entering combat with a loaded slot should not have to press the
-			// swap key before the first shot.
-			if (WeaponSwap.activeSlot(player) < 0) {
-				int first = loadout(player).firstOccupied();
-				if (first >= 0) {
-					// Entering combat equips without a draw; see WeaponSwap#equip.
-					WeaponSwap.equip(player, first);
-				}
+			// Entering combat equips without a draw; see WeaponSwap#equip.
+			int first = loadout(player).firstOccupied();
+			if (first >= 0) {
+				WeaponSwap.equip(player, first);
 			}
 		} else {
-			exitCombat(player);
+			CombatLifecycle.exit(player, CombatLifecycle.Reason.MANUAL);
 		}
 		CombatSyncPayload.send(player);
 		player.sendOverlayMessage(Component.literal(active ? "进入战斗模式" : "退出战斗模式"));
-		return active;
-	}
-
-	public static void setCombat(ServerPlayer player, boolean active) {
-		boolean changed = CombatState.set(player.getUUID(), active) != active;
-		if (active) {
-			CombatSession.enter(player);
-			CombatResources.refill(player);
-			G2Armor.refill(player);
-			if (WeaponSwap.activeSlot(player) < 0) {
-				int first = loadout(player).firstOccupied();
-				if (first >= 0) {
-					// Entering combat equips without a draw; see WeaponSwap#equip.
-					WeaponSwap.equip(player, first);
-				}
-			}
-		} else {
-			exitCombat(player);
-		}
-		CombatSyncPayload.send(player);
-		if (changed) {
-			player.sendOverlayMessage(Component.literal(active ? "进入战斗模式" : "退出战斗模式"));
-		}
-	}
-
-	private static void exitCombat(ServerPlayer player) {
-		CombatSession.exit(player);
-		FireRateGate.clear(player.getUUID());
-		WeaponSwap.clear(player.getUUID());
-		AimState.clear(player.getUUID());
-		Recoil.clear(player.getUUID());
-		QuickMelee.clear(player.getUUID());
-		// Leaving combat while downed is a death: the downed state only exists
-		// inside combat mode (plan v5 §1).
-		if (Downed.isDowned(player)) {
-			Downed.kill(player);
-		}
 	}
 
 	public static WeaponLoadout loadout(ServerPlayer player) {

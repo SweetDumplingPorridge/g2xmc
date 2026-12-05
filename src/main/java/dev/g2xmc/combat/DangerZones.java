@@ -2,14 +2,18 @@ package dev.g2xmc.combat;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
@@ -29,6 +33,13 @@ import net.minecraft.world.phys.Vec3;
  * not an absolute {@code gameTime} deadline: {@code gameTime} does not advance in
  * every context (a GameTest level freezes it), while the server tick event always
  * fires. A tick counter also matches the unit the renderer draws with.
+ *
+ * <h2>Ownership: one list per dimension</h2>
+ * A zone belongs to the level that created it. The countdown, the strike and the
+ * client broadcast all read that one list. Before the split there was a single
+ * global list while the server tick loop visits every level, so a zone advanced
+ * once per level (three times faster with overworld + nether + end loaded) and
+ * could strike in a different dimension at the same coordinates.
  */
 public final class DangerZones {
 	/** Telegraph duration in ticks; the client draws the shrinking ring over it. */
@@ -70,9 +81,14 @@ public final class DangerZones {
 		}
 	}
 
-	private static final List<Zone> ACTIVE = new ArrayList<>();
+	/** Zones per dimension; see the class comment for why this is not one list. */
+	private static final Map<ResourceKey<Level>, List<Zone>> ACTIVE = new HashMap<>();
 
 	private DangerZones() {
+	}
+
+	private static List<Zone> zones(ServerLevel level) {
+		return ACTIVE.computeIfAbsent(level.dimension(), key -> new ArrayList<>());
 	}
 
 	/**
@@ -81,35 +97,38 @@ public final class DangerZones {
 	 */
 	public static Zone announce(ServerLevel level, LivingEntity caster, Vec3 center, double radius) {
 		Zone zone = new Zone(center, radius, caster.getUUID(), TELEGRAPH_TICKS);
-		ACTIVE.add(zone);
+		List<Zone> owned = zones(level);
+		owned.add(zone);
 		level.sendParticles(ParticleTypes.ELECTRIC_SPARK, center.x, center.y + 0.2, center.z,
 				12, radius * 0.4, 0.05, radius * 0.4, 0.0);
 		level.playSound(null, caster.blockPosition(), SoundEvents.RESPAWN_ANCHOR_CHARGE, SoundSource.HOSTILE,
 				0.9f, 0.7f);
-		dev.g2xmc.net.DangerZonePayload.broadcast(level, ACTIVE);
+		dev.g2xmc.net.DangerZonePayload.broadcast(level, List.copyOf(owned));
 		return zone;
 	}
 
 	/**
-	 * Advances the zones by one server tick: decrements countdowns and strikes the
-	 * zones that reached zero. Called once per server tick for each level.
+	 * Advances this level's zones by one server tick: decrements countdowns and
+	 * strikes the zones that reached zero. Called once per server tick for each
+	 * level, and only touches the zones that level owns.
 	 */
 	public static void tick(ServerLevel level) {
-		if (ACTIVE.isEmpty()) {
+		List<Zone> owned = ACTIVE.get(level.dimension());
+		if (owned == null || owned.isEmpty()) {
 			return;
 		}
 		boolean changed = false;
-		for (Zone zone : List.copyOf(ACTIVE)) {
+		for (Zone zone : List.copyOf(owned)) {
 			zone.ticksRemaining--;
 			if (!zone.isExpired()) {
 				continue;
 			}
-			ACTIVE.remove(zone);
+			owned.remove(zone);
 			changed = true;
 			strike(level, zone);
 		}
 		if (changed) {
-			dev.g2xmc.net.DangerZonePayload.broadcast(level, ACTIVE);
+			dev.g2xmc.net.DangerZonePayload.broadcast(level, List.copyOf(owned));
 		}
 	}
 
@@ -132,14 +151,34 @@ public final class DangerZones {
 				SoundEvents.GENERIC_EXPLODE.value(), SoundSource.HOSTILE, 0.8f, 0.9f);
 	}
 
-	public static List<Zone> active() {
-		return Collections.unmodifiableList(ACTIVE);
+	/** Zones owned by one level, for the payload and for tests. */
+	public static List<Zone> active(ServerLevel level) {
+		List<Zone> owned = ACTIVE.get(level.dimension());
+		return owned == null ? List.of() : Collections.unmodifiableList(owned);
 	}
 
-	/** Drops every zone; used on server stop and between test cases. */
+	/** Every zone across all dimensions; diagnostics and tests that predate the split. */
+	public static List<Zone> active() {
+		List<Zone> all = new ArrayList<>();
+		for (List<Zone> owned : ACTIVE.values()) {
+			all.addAll(owned);
+		}
+		return Collections.unmodifiableList(all);
+	}
+
+	/** Drops every zone in every dimension; used on server stop. */
 	public static int clear() {
-		int dropped = ACTIVE.size();
+		int dropped = 0;
+		for (List<Zone> owned : ACTIVE.values()) {
+			dropped += owned.size();
+		}
 		ACTIVE.clear();
 		return dropped;
+	}
+
+	/** Drops one level's zones, so a test cannot inherit another test's data. */
+	public static int clear(ServerLevel level) {
+		List<Zone> owned = ACTIVE.remove(level.dimension());
+		return owned == null ? 0 : owned.size();
 	}
 }

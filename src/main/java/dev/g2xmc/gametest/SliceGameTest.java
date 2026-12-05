@@ -1586,6 +1586,276 @@ public final class SliceGameTest {
 		helper.succeed();
 	}
 
+	// ---- architecture review P1 (docs/REVIEW-ARCH-B5-2026-12-06.md) -----
+
+	/**
+	 * Leaving combat removes the effects the session put on the entity, not only
+	 * the per-player tables.
+	 *
+	 * <p>The full pain bar writes a movement modifier. Before the unified exit the
+	 * only code that removed it was the per-tick pass, which stops running for
+	 * players outside combat mode — so leaving combat while staggered kept the
+	 * −60% slow until the player re-entered and drained the bar.
+	 */
+	@GameTest(maxTicks = 60)
+	public void leavingCombatRemovesTheStaggerSlow(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		double baseSpeed = player.getAttributeValue(Attributes.MOVEMENT_SPEED);
+
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		dev.g2xmc.combat.CombatResources.refill(player);
+		dev.g2xmc.combat.CombatResources.addPain(player,
+				dev.g2xmc.combat.CombatResources.painMax(player));
+		dev.g2xmc.combat.CombatResources.tick(player);
+		helper.assertTrue(dev.g2xmc.combat.CombatResources.isStunned(player),
+				"a full pain bar must stagger");
+		double stunnedSpeed = player.getAttributeValue(Attributes.MOVEMENT_SPEED);
+		helper.assertTrue(stunnedSpeed < baseSpeed, "the stagger did not slow the player");
+
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, false);
+
+		helper.assertFalse(dev.g2xmc.combat.CombatState.isActive(player.getUUID()),
+				"combat mode stayed on");
+		helper.assertFalse(dev.g2xmc.combat.CombatResources.isStunned(player),
+				"the stagger flag survived the exit");
+		double after = player.getAttributeValue(Attributes.MOVEMENT_SPEED);
+		helper.assertTrue(Math.abs(after - baseSpeed) < 1e-6,
+				"the stagger modifier survived the exit: " + baseSpeed + " -> " + after);
+		helper.succeed();
+	}
+
+	/** Repeating "enter combat" must not refill the pools: that was a free heal. */
+	@GameTest(maxTicks = 60)
+	public void reEnteringCombatKeepsThePools(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		dev.g2xmc.combat.CombatResources.refill(player);
+
+		// Spend some stamina and carry some pain, then ask to enter combat again.
+		helper.assertTrue(dev.g2xmc.combat.CombatRoll.act(player, false), "the roll should pass");
+		dev.g2xmc.combat.CombatResources.addPain(player, 2.0);
+		double stamina = dev.g2xmc.combat.CombatResources.stamina(player);
+		double pain = dev.g2xmc.combat.CombatResources.pain(player);
+
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+
+		helper.assertTrue(dev.g2xmc.combat.CombatState.isActive(player.getUUID()),
+				"the player must still be in combat mode");
+		helper.assertTrue(Math.abs(dev.g2xmc.combat.CombatResources.stamina(player) - stamina) < 1e-6,
+				"a repeated enter-combat refilled stamina: " + stamina + " -> "
+						+ dev.g2xmc.combat.CombatResources.stamina(player));
+		helper.assertTrue(Math.abs(dev.g2xmc.combat.CombatResources.pain(player) - pain) < 1e-6,
+				"a repeated enter-combat cleared pain: " + pain + " -> "
+						+ dev.g2xmc.combat.CombatResources.pain(player));
+		helper.succeed();
+	}
+
+	/** A disconnect drops aim, swap and recoil, so no stale snapshot can be built. */
+	@GameTest(maxTicks = 60)
+	public void disconnectExitDropsHandlingState(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.getInventory().clearContent();
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		equipAndDraw(player, 0, G2Items.LIGHT_PISTOL);
+		helper.assertTrue(dev.g2xmc.combat.AimState.setAiming(player, 0, true), "aiming should start");
+
+		helper.assertTrue(dev.g2xmc.combat.WeaponSlots.fire(player, 0), "the shot should fire");
+		helper.assertTrue(dev.g2xmc.combat.Recoil.pendingPitch(player.getUUID()) > 0.0,
+				"the shot must leave a pending recoil");
+
+		dev.g2xmc.combat.CombatLifecycle.exit(player,
+				dev.g2xmc.combat.CombatLifecycle.Reason.DISCONNECT);
+
+		helper.assertFalse(dev.g2xmc.combat.CombatState.isActive(player.getUUID()), "combat stayed on");
+		helper.assertTrue(dev.g2xmc.combat.WeaponSwap.activeSlot(player) == -1,
+				"the active slot survived the disconnect");
+		helper.assertFalse(dev.g2xmc.combat.AimState.isAiming(player, 0),
+				"the sights survived the disconnect");
+		helper.assertTrue(dev.g2xmc.combat.Recoil.pendingPitch(player.getUUID()) == 0.0,
+				"the recoil stack survived the disconnect");
+		// The client snapshot must agree, otherwise the HUD shows aim in non-combat.
+		var payload = dev.g2xmc.net.CombatSyncPayload.of(player);
+		helper.assertFalse(payload.active(), "the snapshot still says combat mode");
+		helper.assertTrue(payload.activeSlot() == -1 && !payload.aiming(),
+				"the snapshot still carries an active slot / aiming flag");
+		helper.succeed();
+	}
+
+	/**
+	 * A normal gunshot is ranged, an AP round is ranged, a real melee hit is melee —
+	 * and "bypasses armour" stays a separate property.
+	 *
+	 * <p>Before {@code g2_bullet} existed the normal half of a gunshot was applied as
+	 * {@code player_attack}, which has no projectile/explosion tag, so the pipeline
+	 * classified gunfire as melee and evaluated the shield's ranged efficiency and
+	 * the plate's melee efficiency with the wrong type. The second half of the test
+	 * fires through {@link dev.g2xmc.combat.Hitscan} itself, so the assertion covers
+	 * the wiring rather than only the name mapping.
+	 */
+	@GameTest(maxTicks = 60)
+	public void gunshotKeepsItsRangedCategory(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		ServerLevel level = helper.getLevel();
+
+		// 1. The mapping itself.
+		DamageSource bullet = level.damageSources().source(
+				dev.g2xmc.combat.DamageKind.BULLET, player, player);
+		DamageSource ap = level.damageSources().source(
+				dev.g2xmc.combat.Hitscan.AP_DAMAGE_TYPE, player);
+		DamageSource melee = player.damageSources().playerAttack(player);
+		helper.assertTrue(dev.g2xmc.combat.DamageKind.of(bullet) == dev.g2xmc.combat.DamageKind.RANGED,
+				"a normal bullet must be ranged, got " + dev.g2xmc.combat.DamageKind.of(bullet));
+		helper.assertTrue(dev.g2xmc.combat.DamageKind.of(ap) == dev.g2xmc.combat.DamageKind.RANGED,
+				"an AP round must be ranged, got " + dev.g2xmc.combat.DamageKind.of(ap));
+		helper.assertTrue(dev.g2xmc.combat.DamageKind.of(melee) == dev.g2xmc.combat.DamageKind.MELEE,
+				"a player attack must stay melee, got " + dev.g2xmc.combat.DamageKind.of(melee));
+		helper.assertFalse(bullet.is(net.minecraft.tags.DamageTypeTags.BYPASSES_ARMOR),
+				"the normal round must still go through vanilla armour");
+		helper.assertTrue(ap.is(net.minecraft.tags.DamageTypeTags.BYPASSES_ARMOR),
+				"the AP round must bypass vanilla armour");
+		helper.assertFalse(dev.g2xmc.combat.DamageKind.isOwnDamage(bullet),
+				"an incoming bullet must be layered, so it is not 'own damage'");
+		helper.assertTrue(dev.g2xmc.combat.DamageKind.isOwnDamage(level.damageSources().source(
+				dev.g2xmc.combat.DamageKind.BALLISTIC, player, player)),
+				"the re-applied ballistic type must be recognised as own damage");
+
+		// 2. The real path: what Hitscan applies to a target decides the category.
+		// Each shot gets a fresh target: a second hit on the same mob inside the
+		// 10-tick window is subject to vanilla i-frames (gunshot_ap is not in
+		// #bypasses_cooldown), which would make the assertion about the wrong thing.
+		Zombie normalTarget = helper.spawn(EntityTypes.ZOMBIE, 1, 2, 4);
+		player.setPos(normalTarget.getX(), normalTarget.getY(), normalTarget.getZ() - 3.0);
+		player.setYRot(0.0f);
+		player.setYHeadRot(0.0f);
+		player.setXRot(0.0f);
+
+		helper.assertTrue(dev.g2xmc.combat.Hitscan.fire(player, 3.0f, 32.0, 0.0, 0.0, 0.0),
+				"the normal shot should resolve");
+		DamageSource normalHit = normalTarget.getLastDamageSource();
+		helper.assertTrue(normalHit != null, "the normal shot did not land");
+		helper.assertTrue(normalHit.is(dev.g2xmc.combat.DamageKind.BULLET),
+				"the normal half must be applied as g2_bullet, got " + normalHit.typeHolder());
+		helper.assertTrue(dev.g2xmc.combat.DamageKind.of(normalHit)
+				== dev.g2xmc.combat.DamageKind.RANGED,
+				"a real gunshot must be ranged for the pipeline, got "
+						+ dev.g2xmc.combat.DamageKind.of(normalHit));
+		helper.assertFalse(normalHit.is(net.minecraft.tags.DamageTypeTags.BYPASSES_ARMOR),
+				"a normal round must not bypass vanilla armour");
+
+		// Reuse the same spot for the AP shot: a second target elsewhere in the
+		// structure is not guaranteed to be in line of sight from the test origin.
+		normalTarget.discard();
+		Zombie apTarget = helper.spawn(EntityTypes.ZOMBIE, 1, 2, 4);
+		player.setPos(apTarget.getX(), apTarget.getY(), apTarget.getZ() - 3.0);
+		player.setYRot(0.0f);
+		player.setYHeadRot(0.0f);
+		// 4.0 base x the crit/backstab multiplier stays a whole number, so the
+		// pierced part is the whole hit and no remainder falls back to the bullet
+		// type — otherwise the "last damage source" would be the non-AP half.
+		helper.assertTrue(dev.g2xmc.combat.Hitscan.fire(player, 4.0f, 32.0, 0.0, 0.0, 1.0),
+				"the AP shot should resolve");
+		DamageSource apHit = apTarget.getLastDamageSource();
+		helper.assertTrue(apHit != null, "the AP shot did not land");
+		helper.assertTrue(apHit.is(dev.g2xmc.combat.Hitscan.AP_DAMAGE_TYPE),
+				"a fully pierced shot must be applied as gunshot_ap, got " + apHit.typeHolder());
+		helper.assertTrue(dev.g2xmc.combat.DamageKind.of(apHit) == dev.g2xmc.combat.DamageKind.RANGED,
+				"a fully pierced hit must still be ranged, got "
+						+ dev.g2xmc.combat.DamageKind.of(apHit));
+		helper.assertTrue(apHit.is(net.minecraft.tags.DamageTypeTags.BYPASSES_ARMOR),
+				"the pierced half must bypass armour");
+		helper.succeed();
+	}
+
+	/**
+	 * Zones belong to the level that created them: another dimension's tick must not
+	 * advance or resolve them.
+	 */
+	@GameTest(maxTicks = 60)
+	public void dangerZonesBelongToTheirDimension(GameTestHelper helper) {
+		ServerLevel owner = helper.getLevel();
+		ServerLevel other = owner.getServer() == null ? null
+				: owner.getServer().getLevel(net.minecraft.world.level.Level.NETHER);
+		helper.assertTrue(other != null, "the nether level must exist for this test");
+		dev.g2xmc.combat.DangerZones.clear(owner);
+		dev.g2xmc.combat.DangerZones.clear(other);
+
+		Zombie caster = helper.spawn(EntityTypes.ZOMBIE, 3, 2, 3);
+		var zone = dev.g2xmc.combat.DangerZones.announce(owner, caster, caster.position(), 3.0);
+		helper.assertTrue(dev.g2xmc.combat.DangerZones.active(owner).size() == 1,
+				"the owner level must hold the zone");
+		helper.assertTrue(dev.g2xmc.combat.DangerZones.active(other).isEmpty(),
+				"the other dimension must not see the zone");
+
+		int before = zone.ticksRemaining();
+		for (int i = 0; i < 5; i++) {
+			dev.g2xmc.combat.DangerZones.tick(other);
+		}
+		helper.assertTrue(zone.ticksRemaining() == before,
+				"another dimension advanced the zone's countdown: " + before + " -> "
+						+ zone.ticksRemaining());
+
+		// The owner still resolves it exactly once, on its own tick budget.
+		for (int i = 0; i < dev.g2xmc.combat.DangerZones.TELEGRAPH_TICKS; i++) {
+			dev.g2xmc.combat.DangerZones.tick(owner);
+		}
+		helper.assertTrue(dev.g2xmc.combat.DangerZones.active(owner).isEmpty(),
+				"the zone never resolved in its own dimension");
+		dev.g2xmc.combat.DangerZones.clear(owner);
+		dev.g2xmc.combat.DangerZones.clear(other);
+		helper.succeed();
+	}
+
+	/** Switching character hands an incompatible sidearm back instead of keeping it. */
+	@GameTest(maxTicks = 60)
+	public void switchingCharacterReturnsAnIncompatibleSidearm(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.getInventory().clearContent();
+		Profiles.get(player).active = "aya";
+
+		// aya's sidearm is the camera; ten's is the revolver, so the sets disjoint.
+		ItemStack camera = new ItemStack(G2Items.CAMERA);
+		helper.assertTrue(dev.g2xmc.combat.WeaponSlots.assign(player,
+				dev.g2xmc.combat.WeaponLoadout.SIDEARM, camera), "the camera is aya's sidearm");
+
+		var result = dev.g2xmc.character.CharacterSwitch.switchTo(player, "ten", false);
+		helper.assertTrue(result == dev.g2xmc.character.CharacterSwitch.Result.SWITCHED,
+				"the switch should succeed when the inventory has room, got " + result);
+		helper.assertTrue("ten".equals(Profiles.get(player).active), "the character did not change");
+		helper.assertTrue(Profiles.get(player).loadout.get(dev.g2xmc.combat.WeaponLoadout.SIDEARM).isEmpty(),
+				"the incompatible sidearm must leave the rack");
+		helper.assertTrue(player.getInventory().contains(new ItemStack(G2Items.CAMERA)),
+				"the camera must be in the inventory, not lost");
+		helper.succeed();
+	}
+
+	/** With no inventory room the switch is refused and nothing moves or refunds. */
+	@GameTest(maxTicks = 60)
+	public void switchingCharacterRefusesWithoutInventoryRoom(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.getInventory().clearContent();
+		Profiles.get(player).active = "aya";
+		Profiles.get(player).of("ten").skillPoints = 7;
+		// Fill every inventory slot so the camera has nowhere to go.
+		for (int i = 0; i < player.getInventory().getContainerSize(); i++) {
+			player.getInventory().setItem(i, new ItemStack(G2Items.AMMO_LIGHT, 1));
+		}
+		helper.assertTrue(player.getInventory().getFreeSlot() < 0, "the inventory should be full");
+
+		helper.assertTrue(dev.g2xmc.combat.WeaponSlots.assign(player,
+				dev.g2xmc.combat.WeaponLoadout.SIDEARM, new ItemStack(G2Items.CAMERA)),
+				"the camera is aya's sidearm");
+
+		var result = dev.g2xmc.character.CharacterSwitch.switchTo(player, "ten", false);
+		helper.assertTrue(result == dev.g2xmc.character.CharacterSwitch.Result.SIDEARM_NO_SPACE,
+				"the switch must be refused with a full inventory, got " + result);
+		helper.assertTrue("aya".equals(Profiles.get(player).active), "the character changed anyway");
+		helper.assertTrue(Profiles.get(player).loadout.get(dev.g2xmc.combat.WeaponLoadout.SIDEARM)
+				.is(G2Items.CAMERA), "the sidearm must stay on the rack when it cannot be returned");
+		helper.assertTrue(Profiles.get(player).of("ten").skillPoints == 7,
+				"a refused switch must not refund or spend points");
+		helper.succeed();
+	}
+
 	/** A locked layer refuses the spend and leaves the point untouched. */
 	@GameTest(maxTicks = 60)
 	public void talentSpendRefusesALockedLayer(GameTestHelper helper) {

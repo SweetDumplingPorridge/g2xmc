@@ -20,12 +20,23 @@ import net.minecraft.world.damagesource.DamageTypes;
  *   <li><b>magic</b> — {@code magic}, {@code indirect_magic}, {@code wither},
  *       {@code dragon_breath}, plus our own {@code g2_magic};</li>
  *   <li><b>ranged</b> — anything in {@code #minecraft:is_projectile},
- *       {@code #minecraft:is_explosion}, or our own bullet types;</li>
+ *       {@code #minecraft:is_explosion}, or our own bullet types
+ *       ({@code gunshot_ap}, {@code g2_bullet}, {@code g2_ballistic});</li>
  *   <li><b>melee</b> — everything else that still has an attacker.</li>
  * </ol>
  *
  * <p>Magic wins over projectile on purpose: a wither skull is both, and treating
  * it as a bullet would let a shield eat a boss attack it should not.
+ *
+ * <h2>Category is not the same thing as "bypasses armour"</h2>
+ * The plan keeps the two properties independent, and so does this class. A
+ * non-AP bullet is {@link #RANGED} <em>and</em> goes through vanilla armour;
+ * an AP round is {@link #RANGED} <em>and</em> is in
+ * {@code #minecraft:bypasses_armor}. Before {@link #BULLET} existed the normal
+ * half of a gunshot was applied as {@code player_attack}, which has neither the
+ * projectile nor the explosion tag — so {@link #of} classified gunfire as melee
+ * and the shield's 1.25 ranged efficiency plus the plate's melee efficiency were
+ * both evaluated with the wrong type.
  */
 public enum DamageKind {
 	RANGED("ranged"),
@@ -36,6 +47,12 @@ public enum DamageKind {
 	public static final ResourceKey<DamageType> BALLISTIC = key("g2_ballistic");
 	public static final ResourceKey<DamageType> IMPACT = key("g2_impact");
 	public static final ResourceKey<DamageType> ARCANE = key("g2_arcane");
+	/**
+	 * A normal (non-AP) bullet: ranged for the pipeline, <em>not</em> in
+	 * {@code #bypasses_armor}, so vanilla armour still applies to non-combat
+	 * targets exactly as the content list describes.
+	 */
+	public static final ResourceKey<DamageType> BULLET = key("g2_bullet");
 
 	private final String id;
 
@@ -52,7 +69,13 @@ public enum DamageKind {
 		return ResourceKey.create(Registries.DAMAGE_TYPE, G2xmc.id(path));
 	}
 
-	/** True for a damage source this mod already produced, so it is not re-layered. */
+	/**
+	 * True for a damage source this mod already produced, so it is not re-layered.
+	 *
+	 * <p>{@link #BULLET} is deliberately absent: it is the <em>incoming</em> type of
+	 * a normal gunshot, produced by {@code Hitscan} before the pipeline runs, so it
+	 * must be layered like any other hit.
+	 */
 	public static boolean isOwnDamage(DamageSource source) {
 		return source.is(BALLISTIC) || source.is(IMPACT) || source.is(ARCANE);
 	}
@@ -73,7 +96,7 @@ public enum DamageKind {
 			return MAGIC;
 		}
 		if (source.is(DamageTypeTags.IS_PROJECTILE) || source.is(DamageTypeTags.IS_EXPLOSION)
-				|| source.is(Hitscan.AP_DAMAGE_TYPE) || source.is(BALLISTIC)) {
+				|| source.is(Hitscan.AP_DAMAGE_TYPE) || source.is(BALLISTIC) || source.is(BULLET)) {
 			return RANGED;
 		}
 		return MELEE;

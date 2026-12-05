@@ -57,6 +57,9 @@ public final class G2Commands {
 																Component.literal("已经是该角色"));
 														case IN_COMBAT -> ctx.getSource().sendFailure(
 																Component.literal("战斗中无法切换角色"));
+														case SIDEARM_NO_SPACE -> ctx.getSource().sendFailure(
+																Component.literal("背包已满，无法收回当前副武器；"
+																		+ "先腾出一格再切换角色"));
 													}
 													return result == dev.g2xmc.character.CharacterSwitch.Result.SWITCHED
 															? 1 : 0;

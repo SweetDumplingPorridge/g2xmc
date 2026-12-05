@@ -49,29 +49,21 @@ public final class G2Events {
 		});
 
 		ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
-			var uuid = handler.player.getUUID();
-			// Every per-player static table registers itself here so a rejoin (or a
-			// different player) never inherits stale combat/roll/fire state.
-			dev.g2xmc.combat.CombatState.clear(uuid);
-			dev.g2xmc.combat.CombatSession.clear(uuid);
-			dev.g2xmc.combat.CombatResources.clear(uuid);
-			dev.g2xmc.combat.G2Armor.clear(uuid);
-			dev.g2xmc.combat.Downed.clear(uuid);
-			dev.g2xmc.combat.FireRateGate.clear(uuid);
-			dev.g2xmc.combat.CombatRoll.clear(uuid);
-			dev.g2xmc.player.StatRecompute.clear(uuid);
+			// One exit path for every way a session ends (see CombatLifecycle): it
+			// clears the session tables *and* removes the effects they put on the
+			// entity, so a rejoin (or another player) cannot inherit stale state.
+			dev.g2xmc.combat.CombatLifecycle.exit(handler.player,
+					dev.g2xmc.combat.CombatLifecycle.Reason.DISCONNECT);
+			dev.g2xmc.player.StatRecompute.clear(handler.player.getUUID());
 		});
 
 		ServerPlayerEvents.AFTER_RESPAWN.register((oldPlayer, newPlayer, alive) -> {
 			Characters.applyPassive(newPlayer);
 			Characters.applyStats(newPlayer);
-			// Combat mode is session state: dying drops back to normal mode, so the
-			// hunger snapshot and the pools must not survive the respawn.
-			dev.g2xmc.combat.CombatState.set(newPlayer.getUUID(), false);
-			dev.g2xmc.combat.CombatSession.clear(newPlayer.getUUID());
-			dev.g2xmc.combat.CombatResources.clear(newPlayer.getUUID());
-			dev.g2xmc.combat.G2Armor.clear(newPlayer.getUUID());
-			dev.g2xmc.combat.Downed.clear(newPlayer.getUUID());
+			// Dying drops back to normal mode; the hunger snapshot, pools and the
+			// handling records must not survive the respawn.
+			dev.g2xmc.combat.CombatLifecycle.exit(newPlayer,
+					dev.g2xmc.combat.CombatLifecycle.Reason.RESPAWN);
 			dev.g2xmc.player.StatRecompute.force(newPlayer);
 			dev.g2xmc.net.CombatSyncPayload.send(newPlayer);
 		});

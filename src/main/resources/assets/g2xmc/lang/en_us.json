@@ -29,5 +29,6 @@
 	"block.g2xmc.necro_spawner": "Necromorph Spawner",
 	"death.attack.g2xmc.ballistic": "%1$s was shot dead by %2$s",
 	"death.attack.g2xmc.impact": "%1$s was beaten to death by %2$s",
-	"death.attack.g2xmc.arcane": "%1$s was burned away by %2$s"
+	"death.attack.g2xmc.arcane": "%1$s was burned away by %2$s",
+	"death.attack.g2xmc.bullet": "%1$s was shot by %2$s"
 }
