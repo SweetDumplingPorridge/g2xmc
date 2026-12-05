@@ -92,6 +92,11 @@ public final class CombatDamage {
 		if (!CombatState.isActive(player.getUUID())) {
 			return true;
 		}
+		// Void, /kill and anything else that is meant to be unavoidable must not
+		// become a 10-second downed state; those deaths keep their vanilla meaning.
+		if (source.is(DamageTypeTags.BYPASSES_INVULNERABILITY)) {
+			return true;
+		}
 		Downed.enter(player);
 		return false;
 	}

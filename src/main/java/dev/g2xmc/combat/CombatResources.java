@@ -37,14 +37,36 @@ public final class CombatResources {
 	// ---- shield ----
 	public static final double SHIELD_REGEN_PER_SECOND = 2.0;
 	public static final double BASE_SHIELD_DELAY_SECONDS = 5.0;
-	/** Half-angle of the frontal arc the shield covers, in degrees. */
-	public static final double BASE_SHIELD_ANGLE = 60.0;
+	/**
+	 * Total width of the frontal arc the shield covers, in degrees (± half to each
+	 * side), matching the convention {@code armor.json}'s {@code dodge.arc_degrees}
+	 * uses. 120 = ±60°, the "正面 60° 基准" of plan v5 §4.2 read as a half-angle.
+	 *
+	 * <p>The plan does not settle half vs total angle; this constant is the single
+	 * place to change it, and {@code DECISIONS.md} D48 records the reading.
+	 */
+	public static final double SHIELD_ARC_DEGREES = 120.0;
 
 	// ---- pain ----
 	/** Pain capacity as a fraction of max health. */
 	public static final double PAIN_CAP_FRACTION = 0.50;
 	/** Pain drained per second. */
 	public static final double PAIN_DECAY_PER_SECOND = 2.0;
+	/**
+	 * Movement penalty while staggered ("不可控硬直", plan v5 §4.6).
+	 *
+	 * <p>No decoded G2 value exists for the penalty, so this is the documented
+	 * generic fallback: a full bar staggers the player heavily and blocks firing.
+	 */
+	public static final double PAIN_STUN_MOVE_PENALTY = -0.6;
+	/**
+	 * Fraction of the bar the stun has to drain below before it releases.
+	 *
+	 * <p>A single threshold would stun for exactly one tick — the bar starts
+	 * draining on the same tick it fills. 0.5 gives a readable stagger: full bar
+	 * locks you, half a bar frees you.
+	 */
+	public static final double PAIN_STUN_RELEASE_FRACTION = 0.5;
 
 	private static final class Pool {
 		double stamina;
@@ -58,6 +80,8 @@ public final class CombatResources {
 	}
 
 	private static final Map<UUID, Pool> POOLS = new HashMap<>();
+	/** Players currently staggered by a full pain bar. */
+	private static final java.util.Set<UUID> STUNNED = new java.util.HashSet<>();
 
 	private CombatResources() {
 	}
@@ -212,6 +236,11 @@ public final class CombatResources {
 		double room = Math.max(0.0, pool.painMax - pool.pain);
 		double added = Math.min(room, amount);
 		pool.pain += added;
+		// Engage the stagger here, not in tick(): the bar starts draining on the same
+		// tick it fills, so a full-bar check after the drain would never fire.
+		if (pool.pain >= pool.painMax - 1e-6) {
+			STUNNED.add(player.getUUID());
+		}
 		return added;
 	}
 
@@ -260,6 +289,44 @@ public final class CombatResources {
 			double rate = PAIN_DECAY_PER_SECOND * Math.max(0.1, 1.0 + delay);
 			drainPain(player, rate * seconds);
 		}
+		updatePainStun(player);
+	}
+
+	/**
+	 * Keeps the stagger flag and its movement penalty in sync with the pain bar.
+	 *
+	 * <p>The bar is the source of truth with one piece of hysteresis: it engages at
+	 * full and releases once it has drained below
+	 * {@link #PAIN_STUN_RELEASE_FRACTION}. Without the hysteresis the stun would be
+	 * over on the next tick, because the bar starts draining immediately.
+	 */
+	private static void updatePainStun(ServerPlayer player) {
+		Pool pool = pool(player);
+		UUID id = player.getUUID();
+		// Engage happens in addPain(); this only releases once the bar has drained
+		// below the release fraction.
+		if (STUNNED.contains(id) && pool.pain <= pool.painMax * PAIN_STUN_RELEASE_FRACTION) {
+			STUNNED.remove(id);
+		}
+
+		var speed = player.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MOVEMENT_SPEED);
+		if (speed == null) {
+			return;
+		}
+		var modifierId = dev.g2xmc.G2xmc.id("pain/stun");
+		if (STUNNED.contains(id)) {
+			speed.addOrUpdateTransientModifier(
+					new net.minecraft.world.entity.ai.attributes.AttributeModifier(modifierId,
+							PAIN_STUN_MOVE_PENALTY,
+							net.minecraft.world.entity.ai.attributes.AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
+		} else {
+			speed.removeModifier(modifierId);
+		}
+	}
+
+	/** True while the player is staggered and cannot fire. */
+	public static boolean isStunned(ServerPlayer player) {
+		return STUNNED.contains(player.getUUID());
 	}
 
 	/** Fills every pool (login, respawn, entering combat). */
@@ -271,15 +338,18 @@ public final class CombatResources {
 		pool.stamina = pool.staminaMax;
 		pool.shield = pool.shieldMax;
 		pool.pain = 0;
+		STUNNED.remove(player.getUUID());
 	}
 
 	public static int clear(UUID player) {
+		STUNNED.remove(player);
 		return POOLS.remove(player) == null ? 0 : 1;
 	}
 
 	public static int clearAll() {
 		int dropped = POOLS.size();
 		POOLS.clear();
+		STUNNED.clear();
 		return dropped;
 	}
 

@@ -40,6 +40,12 @@ public final class WeaponActions {
 	 */
 	public static boolean shoot(ServerLevel level, ServerPlayer player, ItemStack stack, WeaponDefinition def,
 			boolean rateLimited) {
+		// A staggered player (full pain bar) cannot fire until it drains. Checked
+		// here because this is the single fire implementation both paths use.
+		if (CombatState.isActive(player.getUUID()) && CombatResources.isStunned(player)) {
+			player.sendOverlayMessage(Component.literal("忍痛满条 — 硬直中"));
+			return false;
+		}
 		WeaponDefinition.Mc mc = def.mc();
 		int rounds = stack.getOrDefault(G2Components.MAGAZINE, 0);
 		if (rounds <= 0) {

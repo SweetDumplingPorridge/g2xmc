@@ -1,5 +1,23 @@
 # PROGRESS
 
+## 2026-12-06 — B4 审查反馈修复（R1 / R2 / R5 / R6 / R9 / R10）
+
+| 项 | 内容 |
+| --- | --- |
+| 触发 | 审查分支 `review/b4-damage-layer`（提交 `d965fbc`，仅新增文档）。审查报告已落到 `docs/REVIEW-B4-2026-12-06.md`，与后续代码同仓，分支删除也不丢 |
+| 复核结论 | 逐条核实：**R1 成立且为阻断级**（已复现），R2/R5/R6/R9/R10 成立，R3/R4/R8 属口径/设计选择，R7 已知（归 B5）。审查者的复现探针与我的独立分析一致 |
+| **R1 救起被打回 1 血** | 根因确认：服务端每 tick 先跑 `CombatSession.enforce`，它把任何血量上升当自然回血回退；倒地期间基线一直是 1，于是救起到 4 后下一 tick 被强制回 1。修法：`CombatSession.acceptHealth(player)` 把一次「有意回血」写回基线，`Downed.revive` 调用它；这也是将来治疗道具的收窄点。审查者的探针已固化为 `reviveSurvivesTheNextCombatTick` |
+| **R2 护盾无正面锥** | 确认 `BASE_SHIELD_ANGLE` 全仓零引用。改为 `CombatResources.SHIELD_ARC_DEGREES = 120`（按「正面 60°」读作半角 ⇒ 总夹角 120°，与 `dodge.arc_degrees` 的"总夹角"约定一致），`DamagePipeline.Input` 新增 `inShieldArc`，`withinArc()` 同时服务闪避与护盾；无攻击者位置的结算一律视为"锥外"。**护盾发生器物品仍未做**（装备容器在 P4），已登记 |
+| **R5 满条硬直** | 确认 `painOverflowing()` 零调用者。实现为：满条即进入 `STUNNED`，移速 −60%、禁止开火（在 `WeaponActions.shoot` 这个唯一开火入口拦），**降到半条解除**（单阈值会让硬直只持续 1 tick，因为满条的同一 tick 就开始消痛）。数值是 `armor.json` 之外的通用兜底，已在注释与 D48 说明 |
+| **R6 弱点单测空转** | 确认原测试是"常量自比"。改为真正跑判定：`heightFraction` 的 0 / 0.5 / 0.74 与 `isWeakPoint` 的 0.74 否 / 0.75 是 / 1.0 是，另加零高包围盒不除零；为此把 `isWeakPoint` 拆出 `AABB` 重载，使其可无世界单测 |
+| **R9 虚空转倒地** | 确认 `onAllowDeath` 未排除 `#bypasses_invulnerability`。补上放行，掉虚空/`/kill` 保持原版死亡语义 |
+| **R10 换甲容量不涨** | 确认为有意行为（避免换甲白嫖修理），仅补注释说明"只夹上限、修甲台才回满" |
+| 需 owner 裁定（未擅自改） | **R3**：审查建议把 coverage 的输入改成"扣掉 VIT 之后的护甲值"。但本 mod 的装备只给属性点、不给原版护甲，于是**覆盖比例会恒为 0、护甲层永远不生效**——这不是修 bug 而是换设计。三个选项见 D48（A 保持一币两用并明文记录；B 增加"护甲覆盖率"独立词条通道，随 P4 词条落地；C 装备直接给原版护甲值）。**R4**：忍痛是否也延迟护甲份额。审查给的示例代码会把同一份伤害在容量池与血量各扣一次；要先定"忍痛是延迟扣血还是纯硬直计量"才能改。**R8**：爆炸归远程。三类型没覆盖爆炸，建议明确"爆炸按远程"或单列第四类 |
+| 测试 | 单测 **113**（`CombatLayerTest` 16 → 18，弱点两条改为真判定）；GameTest **61**（新增 `reviveSurvivesTheNextCombatTick`、`shieldOnlyCoversTheFront`、`fullPainBarStaggersAndBlocksFiring`） |
+| 反向验证 | 三次，均精确失败后恢复：注释 `acceptHealth` → `revive restored 4.0 but the next tick forced 1.0`；去掉 `inShieldArc` 判断 → `a shot from behind must not be absorbed, absorbed 4.25532`；`isStunned` 恒 false → `a full bar must stagger...` |
+| 验收 | `./gradlew build --rerun-tasks` ✅ 113/113；`./gradlew runGameTest` ✅ 61/61 |
+| 未覆盖 | R9 无自动化（mock player 无法死亡，`hasClientLoaded()` 永假）；护盾发生器物品（P4）；近战暴击（B5）；护甲容量持久化与修甲台（P4）；护盾/护甲/忍痛 HUD（B7） |
+
 ## 2026-12-06 — B4：伤害分层 + 暴击/背身/弱点 + 倒地
 
 | 项 | 内容 |

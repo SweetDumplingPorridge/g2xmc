@@ -100,6 +100,28 @@ public final class CombatSession {
 				snapshot.hungerFraction(), snapshot.initialHunger(), snapshot.saturation(), health));
 	}
 
+	/**
+	 * Accepts a deliberate health change as the new baseline.
+	 *
+	 * <p>{@link #enforce} rolls back any health increase, because while no healing
+	 * item exists every increase is natural regeneration. A revive is the one
+	 * legitimate exception, and this is the hook that makes it stick: without it the
+	 * next tick compares 4.0 against the previous baseline of 1.0 and forces the
+	 * player back to the downed floor.
+	 *
+	 * <p>When healing items land, this becomes the general "this heal is allowed"
+	 * entry point instead of a revive-only special case.
+	 */
+	public static void acceptHealth(ServerPlayer player) {
+		Snapshot snapshot = SESSIONS.get(player.getUUID());
+		if (snapshot == null) {
+			return;
+		}
+		SESSIONS.put(player.getUUID(), new Snapshot(
+				snapshot.hungerFraction(), snapshot.initialHunger(), snapshot.saturation(),
+				player.getHealth()));
+	}
+
 	/** Leaves combat mode and drops the snapshot. */
 	public static void exit(ServerPlayer player) {
 		SESSIONS.remove(player.getUUID());

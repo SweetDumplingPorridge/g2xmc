@@ -55,6 +55,7 @@ public final class DamagePipeline {
 	public record Input(
 			double shield,
 			double shieldEfficiency,
+			boolean inShieldArc,
 			double dodgeChance,
 			double dodgeRoll,
 			boolean inDodgeArc,
@@ -92,10 +93,10 @@ public final class DamagePipeline {
 	public static Result apply(Input input, double amount) {
 		double remaining = Math.max(0.0, amount);
 
-		// 1. shield — an empty or absent shield is simply skipped.
+		// 1. shield — only a hit arriving inside the frontal cone is caught.
 		double absorbedByShield = 0.0;
 		double shieldCost = 0.0;
-		if (input.shield() > 0 && remaining > 0) {
+		if (input.shield() > 0 && input.inShieldArc() && remaining > 0) {
 			double shieldCapacityInDamage = input.shield() * input.shieldEfficiency();
 			absorbedByShield = Math.min(shieldCapacityInDamage, remaining);
 			shieldCost = absorbedByShield / input.shieldEfficiency();
@@ -172,9 +173,10 @@ public final class DamagePipeline {
 		Input input = new Input(
 				CombatResources.shield(player),
 				ArmorMath.efficiency(rules, DamageLayer.SHIELD, kind, 0.0),
+				withinArc(player, sourcePosition, CombatResources.SHIELD_ARC_DEGREES),
 				dodgeChance,
 				dodgeRoll,
-				inFrontalArc(player, rules, sourcePosition),
+				withinArc(player, sourcePosition, rules.dodgeArcDegrees()),
 				bypassArmour ? 0.0 : G2Armor.coverage(player),
 				bypassArmour ? 0.0 : G2Armor.capacity(player),
 				G2Armor.efficiency(player, kind),
@@ -207,13 +209,13 @@ public final class DamagePipeline {
 	}
 
 	/**
-	 * True when the attacker is inside the frontal arc.
+	 * True when the attacker is inside a frontal cone of {@code arcDegrees} total
+	 * width (half to each side), measured horizontally against the player's look.
 	 *
-	 * <p>No attacker position (environmental damage) counts as "not in front": a
-	 * dodge cannot react to a hazard, and silently granting dodges against fire
-	 * would be worse than never granting them.
+	 * <p>No attacker position counts as "outside": a hazard has no direction to
+	 * block, and granting an arc effect against fire would be worse than denying it.
 	 */
-	private static boolean inFrontalArc(ServerPlayer player, ArmorRules rules, Vec3 attackerPosition) {
+	private static boolean withinArc(ServerPlayer player, Vec3 attackerPosition, double arcDegrees) {
 		if (attackerPosition == null) {
 			return false;
 		}
@@ -227,6 +229,6 @@ public final class DamagePipeline {
 		double cosine = Math.max(-1.0, Math.min(1.0,
 				toAttacker.normalize().dot(forward.normalize())));
 		double angle = Math.toDegrees(Math.acos(cosine));
-		return angle <= rules.dodgeArcDegrees() / 2.0;
+		return angle <= Math.max(0.0, Math.min(360.0, arcDegrees)) / 2.0;
 	}
 }

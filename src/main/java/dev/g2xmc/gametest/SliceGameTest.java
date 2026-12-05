@@ -951,8 +951,10 @@ public final class SliceGameTest {
 		double painBefore = dev.g2xmc.combat.CombatResources.pain(player);
 
 		double damage = shieldBefore * 0.5;
+		// The shield only covers a frontal cone, so the attacker has to be in front.
+		Vec3 attacker = player.position().add(player.getLookAngle().scale(5.0));
 		var result = dev.g2xmc.combat.DamagePipeline.resolve(player,
-				dev.g2xmc.combat.DamageKind.MELEE, damage, 1.0);
+				dev.g2xmc.combat.DamageKind.MELEE, damage, 1.0, attacker);
 		helper.assertTrue(Math.abs(result.absorbedByShield() - damage) < 1e-6,
 				"the shield should have taken all of it, took " + result.absorbedByShield());
 		helper.assertTrue(Math.abs(dev.g2xmc.combat.CombatResources.pain(player) - painBefore) < 1e-6,
@@ -972,8 +974,9 @@ public final class SliceGameTest {
 
 		double shield = dev.g2xmc.combat.CombatResources.shield(player);
 		double damage = shield + 4.0;
+		Vec3 attacker = player.position().add(player.getLookAngle().scale(5.0));
 		var result = dev.g2xmc.combat.DamagePipeline.resolve(player,
-				dev.g2xmc.combat.DamageKind.MELEE, damage, 1.0);
+				dev.g2xmc.combat.DamageKind.MELEE, damage, 1.0, attacker);
 		helper.assertTrue(Math.abs(result.absorbedByShield() - shield) < 1e-6,
 				"the shield should have taken exactly its capacity, took " + result.absorbedByShield());
 		helper.assertTrue(Math.abs(result.healthDamage() + 4.0 * 0.30 - 4.0) < 1e-6,
@@ -1234,7 +1237,9 @@ public final class SliceGameTest {
 		helper.succeed();
 	}
 
-	/** A backstab is measured against the target's facing, not the attacker's. */
+	/**
+	 * A backstab is measured against the target's facing, not the attacker's.
+	 */
 	@GameTest(maxTicks = 60)
 	public void backstabUsesTheTargetsFacing(GameTestHelper helper) {
 		Zombie zombie = helper.spawn(EntityTypes.ZOMBIE, 3, 2, 3);
@@ -1247,6 +1252,89 @@ public final class SliceGameTest {
 				"an attack from directly behind should be a backstab");
 		helper.assertTrue(Math.abs(dev.g2xmc.combat.CriticalHit.backstabMultiplier(zombie, inFront) - 1.0) < 1e-6,
 				"an attack from the front must not be a backstab");
+		helper.succeed();
+	}
+
+	// ---- B4 review fixes ----------------------------------------------
+
+	/**
+	 * R1: a revive must survive the next combat tick.
+	 *
+	 * <p>{@code CombatSession.enforce} rolls back every health increase as natural
+	 * regeneration, so before the fix a revive to 20% was forced straight back to
+	 * the 1 HP downed floor and the player was immediately re-downable. The
+	 * pre-existing revive test never ran {@code enforce}, which is why it missed this.
+	 */
+	@GameTest(maxTicks = 60)
+	public void reviveSurvivesTheNextCombatTick(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		ServerPlayer reviver = helper.makeMockServerPlayerInLevel();
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		dev.g2xmc.combat.WeaponSlots.setCombat(reviver, true);
+
+		dev.g2xmc.combat.Downed.enter(player);
+		// The server loop enforces every tick, so the snapshot has seen the floor.
+		dev.g2xmc.combat.CombatSession.enforce(player);
+		dev.g2xmc.combat.Downed.revive(player, reviver);
+		float afterRevive = player.getHealth();
+		helper.assertTrue(afterRevive > dev.g2xmc.combat.Downed.FLOOR_HEALTH + 0.5f,
+				"the revive did not restore any health: " + afterRevive);
+
+		dev.g2xmc.combat.CombatSession.enforce(player);
+		helper.assertTrue(player.getHealth() >= afterRevive - 1e-4f,
+				"revive restored " + afterRevive + " but the next tick forced " + player.getHealth());
+		helper.succeed();
+	}
+
+	/** R2: the shield is directional — a hit from behind goes straight to the body. */
+	@GameTest(maxTicks = 60)
+	public void shieldOnlyCoversTheFront(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		var state = Profiles.get(player).current();
+		state.stats.clear();
+		state.stats.put("int", 60);
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		dev.g2xmc.combat.CombatResources.refill(player);
+		double shieldBefore = dev.g2xmc.combat.CombatResources.shield(player);
+		helper.assertTrue(shieldBefore > 0.0, "INT points did not produce any shield");
+
+		Vec3 behind = player.position().subtract(player.getLookAngle().scale(5.0));
+		var result = dev.g2xmc.combat.DamagePipeline.resolve(player,
+				dev.g2xmc.combat.DamageKind.RANGED, shieldBefore * 0.5, 1.0, behind);
+		helper.assertTrue(Math.abs(result.absorbedByShield()) < 1e-6,
+				"a shot from behind must not be absorbed, absorbed " + result.absorbedByShield());
+		helper.assertTrue(Math.abs(dev.g2xmc.combat.CombatResources.shield(player) - shieldBefore) < 1e-6,
+				"the shield pool was spent on a hit outside its cone");
+		helper.succeed();
+	}
+
+	/** R5: a full pain bar staggers the player and blocks firing until it drains. */
+	@GameTest(maxTicks = 60)
+	public void fullPainBarStaggersAndBlocksFiring(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		dev.g2xmc.combat.CombatResources.refill(player);
+
+		dev.g2xmc.combat.CombatResources.addPain(player,
+				dev.g2xmc.combat.CombatResources.painMax(player));
+		helper.assertTrue(dev.g2xmc.combat.CombatResources.painOverflowing(player),
+				"the pain bar should be full after addPain");
+
+		double before = player.getAttributeValue(Attributes.MOVEMENT_SPEED);
+		dev.g2xmc.combat.CombatResources.tick(player);
+		helper.assertTrue(dev.g2xmc.combat.CombatResources.isStunned(player),
+				"a full bar must stagger, and it must not end after one tick of drain");
+		helper.assertTrue(player.getAttributeValue(Attributes.MOVEMENT_SPEED) < before,
+				"the stagger did not slow the player (" + before + " -> "
+						+ player.getAttributeValue(Attributes.MOVEMENT_SPEED) + ")");
+
+		ItemStack gun = new ItemStack(G2Items.LIGHT_PISTOL);
+		gun.set(G2Components.MAGAZINE, 12);
+		boolean fired = dev.g2xmc.combat.WeaponActions.shoot(helper.getLevel(), player, gun,
+				GameplayData.weapon("light_pistol"), true);
+		helper.assertFalse(fired, "a staggered player must not fire");
+		helper.assertTrue(gun.getOrDefault(G2Components.MAGAZINE, 0) == 12,
+				"a refused shot must not consume a round");
 		helper.succeed();
 	}
 

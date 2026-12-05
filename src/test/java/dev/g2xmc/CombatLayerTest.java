@@ -10,6 +10,8 @@ import dev.g2xmc.combat.DamageKind;
 import dev.g2xmc.combat.DamageLayer;
 import dev.g2xmc.combat.DamagePipeline;
 import dev.g2xmc.data.ArmorRules;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -66,30 +68,43 @@ class CombatLayerTest {
 
 	// ---- pipeline order ----
 
-	private static DamagePipeline.Input input(double shield, double shieldEff, double dodgeChance, double roll,
-			boolean arc, double coverage, double capacity, double armourEff, double fleshEff, double pain,
-			double painMax) {
-		return new DamagePipeline.Input(shield, shieldEff, dodgeChance, roll, arc, coverage, capacity,
-				armourEff, fleshEff, pain, painMax);
+	private static DamagePipeline.Input input(double shield, double shieldEff, boolean shieldArc,
+			double dodgeChance, double dodgeRoll, boolean dodgeArc, double coverage, double capacity,
+			double armourEff, double fleshEff, double pain, double painMax) {
+		return new DamagePipeline.Input(shield, shieldEff, shieldArc, dodgeChance, dodgeRoll, dodgeArc,
+				coverage, capacity, armourEff, fleshEff, pain, painMax);
 	}
 
 	private static DamagePipeline.Input plain() {
-		return input(0, 1.0, 0.0, 1.0, true, 0.0, 0.0, 1.0, 1.0, 0.0, 10.0);
+		return input(0, 1.0, true, 0.0, 1.0, true, 0.0, 0.0, 1.0, 1.0, 0.0, 10.0);
 	}
 
 	@Test
 	void shieldIsTakenBeforeDodgeEvenWhenTheDodgeWouldSucceed() {
 		// A full shield absorb must not consume the dodge: the ordering is
 		// shield -> dodge, and nothing left means nothing to dodge.
-		var result = DamagePipeline.apply(input(10, 1.0, 1.0, 0.0, true, 0, 0, 1.0, 1.0, 0, 10), 6.0);
+		var result = DamagePipeline.apply(
+				input(10, 1.0, true, 1.0, 0.0, true, 0, 0, 1.0, 1.0, 0, 10), 6.0);
 		assertEquals(6.0, result.absorbedByShield(), EPSILON);
 		assertFalse(result.dodged(), "a hit the shield ate must not report a dodge");
 		assertEquals(0.0, result.healthDamage(), EPSILON);
 	}
 
+	/** A shield is directional: a hit from outside the frontal cone goes past it. */
+	@Test
+	void shieldOnlyCatchesHitsInsideItsCone() {
+		var behind = DamagePipeline.apply(
+				input(10, 1.0, false, 0.0, 1.0, true, 0, 0, 1.0, 1.0, 0, 10), 6.0);
+		assertEquals(0.0, behind.absorbedByShield(), EPSILON,
+				"a hit from outside the shield arc must not be absorbed");
+		assertEquals(0.0, behind.shieldCost(), EPSILON, "the shield pool must stay untouched");
+		assertTrue(behind.healthDamage() > 0.0, "the hit must land on the body");
+	}
+
 	@Test
 	void dodgeCancelsWhatGotPastTheShield() {
-		var result = DamagePipeline.apply(input(0, 1.0, 1.0, 0.0, true, 0.5, 100, 1.0, 1.0, 0, 10), 10.0);
+		var result = DamagePipeline.apply(
+				input(0, 1.0, true, 1.0, 0.0, true, 0.5, 100, 1.0, 1.0, 0, 10), 10.0);
 		assertTrue(result.dodged());
 		assertEquals(0.0, result.healthDamage(), EPSILON);
 		assertEquals(0.0, result.armourConsumed(), EPSILON, "a dodged hit must not spend the plate");
@@ -98,7 +113,8 @@ class CombatLayerTest {
 
 	@Test
 	void dodgeNeedsTheFrontalArc() {
-		var result = DamagePipeline.apply(input(0, 1.0, 1.0, 0.0, false, 0, 0, 1.0, 1.0, 0, 10), 10.0);
+		var result = DamagePipeline.apply(
+				input(0, 1.0, true, 1.0, 0.0, false, 0, 0, 1.0, 1.0, 0, 10), 10.0);
 		assertFalse(result.dodged(), "an attack from behind must not be dodged");
 		assertEquals(7.0, result.healthDamage(), EPSILON);
 	}
@@ -106,7 +122,8 @@ class CombatLayerTest {
 	@Test
 	void shieldEfficiencyStretchesTheAbsorbedDamage() {
 		// Ranged specialisation: 10 shield units eat 12.5 damage.
-		var result = DamagePipeline.apply(input(10, 1.25, 0.0, 1.0, true, 0, 0, 1.0, 1.0, 0, 10), 20.0);
+		var result = DamagePipeline.apply(
+				input(10, 1.25, true, 0.0, 1.0, true, 0, 0, 1.0, 1.0, 0, 10), 20.0);
 		assertEquals(12.5, result.absorbedByShield(), EPSILON);
 		assertEquals(10.0, result.shieldCost(), EPSILON);
 		assertEquals(5.25, result.healthDamage(), 1e-9);
@@ -114,7 +131,8 @@ class CombatLayerTest {
 
 	@Test
 	void coverageSplitsAndThePlatePaysItsShare() {
-		var result = DamagePipeline.apply(input(0, 1.0, 0.0, 1.0, true, 0.5, 100, 1.0, 1.0, 0, 10), 10.0);
+		var result = DamagePipeline.apply(
+				input(0, 1.0, true, 0.0, 1.0, true, 0.5, 100, 1.0, 1.0, 0, 10), 10.0);
 		assertEquals(5.0, result.armourConsumed(), EPSILON, "half the hit belongs to the plate");
 		assertEquals(0.0, result.armourOverflow(), EPSILON);
 		assertEquals(5.0, result.fleshDamage(), EPSILON);
@@ -125,7 +143,8 @@ class CombatLayerTest {
 	@Test
 	void plateEfficiencyReducesWhatItCosts() {
 		// Same split, but a plate that is twice as efficient spends only half.
-		var result = DamagePipeline.apply(input(0, 1.0, 0.0, 1.0, true, 0.5, 100, 2.0, 1.0, 0, 10), 10.0);
+		var result = DamagePipeline.apply(
+				input(0, 1.0, true, 0.0, 1.0, true, 0.5, 100, 2.0, 1.0, 0, 10), 10.0);
 		assertEquals(2.5, result.armourConsumed(), EPSILON);
 		assertEquals(5.0, result.fleshDamage(), EPSILON);
 		assertEquals(3.5, result.healthDamage(), 1e-9, "the 30% deferral still applies");
@@ -134,7 +153,8 @@ class CombatLayerTest {
 	@Test
 	void anEmptyPlateOverflowsToTheBody() {
 		// coverage 0.5, only 2 units left: the uncovered 3 raw damage moves to flesh.
-		var result = DamagePipeline.apply(input(0, 1.0, 0.0, 1.0, true, 0.5, 2, 1.0, 1.0, 0, 10), 10.0);
+		var result = DamagePipeline.apply(
+				input(0, 1.0, true, 0.0, 1.0, true, 0.5, 2, 1.0, 1.0, 0, 10), 10.0);
 		assertEquals(2.0, result.armourConsumed(), EPSILON);
 		assertEquals(3.0, result.armourOverflow(), EPSILON);
 		assertEquals(8.0, result.fleshDamage(), EPSILON);
@@ -143,14 +163,16 @@ class CombatLayerTest {
 
 	@Test
 	void fleshEfficiencyReducesTheBodyShare() {
-		var result = DamagePipeline.apply(input(0, 1.0, 0.0, 1.0, true, 0, 0, 1.0, 1.25, 0, 10), 10.0);
+		var result = DamagePipeline.apply(
+				input(0, 1.0, true, 0.0, 1.0, true, 0, 0, 1.0, 1.25, 0, 10), 10.0);
 		assertEquals(8.0, result.fleshDamage(), EPSILON, "magic is the flesh specialty");
 		assertEquals(5.6, result.healthDamage(), 1e-9);
 	}
 
 	@Test
 	void painIsCappedByTheFreeRoomInTheBar() {
-		var result = DamagePipeline.apply(input(0, 1.0, 0.0, 1.0, true, 0, 0, 1.0, 1.0, 9.9, 10.0), 5.0);
+		var result = DamagePipeline.apply(
+				input(0, 1.0, true, 0.0, 1.0, true, 0, 0, 1.0, 1.0, 9.9, 10.0), 5.0);
 		assertEquals(0.1, result.painAdded(), EPSILON);
 		assertEquals(4.9, result.healthDamage(), 1e-9);
 	}
@@ -183,9 +205,30 @@ class CombatLayerTest {
 				"a backstab crit must be 1.5 x 1.5");
 	}
 
+	/**
+	 * The weak-point band, exercised through the real predicate instead of
+	 * comparing the constant with itself — the old assertion would still pass if the
+	 * band logic were deleted entirely.
+	 */
 	@Test
-	void weakPointUsesTheTopOfTheHitbox() {
-		// A 2-block tall box: y=1.5/2.0 is 0.75, exactly the threshold.
-		assertEquals(0.75, CriticalHit.WEAK_POINT_HEIGHT, EPSILON);
+	void weakPointUsesTheTopBandOfTheHitbox() {
+		AABB box = new AABB(0.0, 0.0, 0.0, 1.0, 2.0, 1.0);
+		assertEquals(0.0, CriticalHit.heightFraction(box, new Vec3(0.5, 0.0, 0.5)), EPSILON);
+		assertEquals(0.5, CriticalHit.heightFraction(box, new Vec3(0.5, 1.0, 0.5)), EPSILON);
+		assertEquals(0.74, CriticalHit.heightFraction(box, new Vec3(0.5, 1.48, 0.5)), 1e-9);
+
+		assertFalse(CriticalHit.isWeakPoint(box, new Vec3(0.5, 1.48, 0.5)),
+				"0.74 of the hitbox is below the weak-point band");
+		assertTrue(CriticalHit.isWeakPoint(box, new Vec3(0.5, 1.5, 0.5)),
+				"0.75 is exactly the boundary and must count");
+		assertTrue(CriticalHit.isWeakPoint(box, new Vec3(0.5, 2.0, 0.5)));
+	}
+
+	/** A degenerate (zero-height) hitbox must not divide by zero or report a crit. */
+	@Test
+	void weakPointHandlesAFlatHitbox() {
+		AABB flat = new AABB(0.0, 0.0, 0.0, 1.0, 0.0, 1.0);
+		assertEquals(0.0, CriticalHit.heightFraction(flat, new Vec3(0.5, 0.0, 0.5)), EPSILON);
+		assertFalse(CriticalHit.isWeakPoint(flat, new Vec3(0.5, 0.0, 0.5)));
 	}
 }

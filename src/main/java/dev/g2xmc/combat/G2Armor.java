@@ -77,7 +77,13 @@ public final class G2Armor {
 		return spent;
 	}
 
-	/** Keeps the pool inside its current maximum after a stat change. */
+	/**
+	 * Keeps the pool inside its current maximum after a stat change.
+	 *
+	 * <p>Only clamps down: putting on better armour raises the maximum but does not
+	 * refill the pool, otherwise swapping plates would be a free repair. Refilling is
+	 * the bench's job (P4), and entering combat refills as a session start.
+	 */
 	public static void tick(ServerPlayer player) {
 		double max = maxCapacity(player);
 		if (max <= 0) {

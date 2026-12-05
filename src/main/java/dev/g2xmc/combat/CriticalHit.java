@@ -56,7 +56,12 @@ public final class CriticalHit {
 
 	/** True when the hit landed in the top band of the hitbox. */
 	public static boolean isWeakPoint(LivingEntity target, Vec3 hit) {
-		return heightFraction(target.getBoundingBox(), hit) >= WEAK_POINT_HEIGHT;
+		return isWeakPoint(target.getBoundingBox(), hit);
+	}
+
+	/** Entity-free form of {@link #isWeakPoint(LivingEntity, Vec3)}, so it is unit testable. */
+	public static boolean isWeakPoint(AABB box, Vec3 hit) {
+		return heightFraction(box, hit) >= WEAK_POINT_HEIGHT;
 	}
 
 	/**

@@ -50,6 +50,18 @@
 
 ### Fixed
 
+- B4 审查反馈（`docs/REVIEW-B4-2026-12-06.md`）：
+  - **救起被回血回滚**：`CombatSession.enforce` 把任何血量上升当自然回血，倒地期间基线是 1 HP，
+    所以救起到 4 后下一 tick 被强制打回 1、再挨一下立刻二次倒地。新增 `CombatSession.acceptHealth`
+    作为「有意回血」入口，`Downed.revive` 调用它；GameTest `reviveSurvivesTheNextCombatTick` 守住
+  - **护盾此前没有正面锥**：`BASE_SHIELD_ANGLE` 零引用，背后伤害照吃。改为 `SHIELD_ARC_DEGREES`
+    （总夹角 120° = ±60°），护盾与闪避共用 `withinArc`；GameTest `shieldOnlyCoversTheFront` 守住
+  - **忍痛满条硬直此前只有常量**：`painOverflowing` 无调用者。现在满条进入硬直（移速 −60%、禁止开火），
+    降到半条解除；GameTest `fullPainBarStaggersAndBlocksFiring` 守住
+  - **虚空 / `/kill` 被转成倒地**：`onAllowDeath` 现在放行 `#bypasses_invulnerability`
+  - **弱点单测空转**：原先断言「常量的值等于 0.75」，即使删掉判定逻辑也通过；改为真跑
+    `heightFraction` / `isWeakPoint`（含 0.74 否、0.75 是、零高包围盒）
+  - `G2Armor.tick` 补注释：换更好的甲只夹上限不补满，避免换甲白嫖修理
 - 危险区域倒计时原以 `gameTime` 绝对值计量，GameTest 关卡不推进 gameTime 导致永不结算；
   改为显式 tick 计数（D40）
 - `WeaponLoadout` 的空槽用 `ItemStack.OPTIONAL_CODEC` 编码：普通 `CODEC` 拒绝 air，
