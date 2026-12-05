@@ -1,5 +1,24 @@
 # PROGRESS
 
+## 2026-12-05 13:32 — terrain_adaptation A/B：`beard_box` 否决（源码判据 + 实测）
+
+| 项 | 内容 |
+| --- | --- |
+| 检验目标 | 待办 1：换 `beard_box` 能否消除坡地边缘悬空 |
+| 源码判据 | `Beardifier.compute`（`.dev-sources/minecraft/common/net/minecraft/world/level/levelgen/Beardifier.java:133`）：`BEARD_THIN` 取 `dy = blockY - groundY`，`BEARD_BOX` 取 `dy = \|blockY - groundY\|`；核为对称的 `exp(-d²/16)`，`value` 项两者都用 `dyToGround` → **地面及以下的贡献逐位相同** |
+| 数值复核 | 按同公式复算 4 个水平偏移（脚下/边/角/12 格外）× 深度 1–10：`delta = 0.000000` 恒成立；平台上方（y > box.maxY）box 的挖空量是 thin 的 3–4 倍（`-0.188` vs `-0.051`） |
+| 结论 | 悬空发生在基座**以下**，box 对同一深度给出完全相同的填充 → 结构上不可能修好悬空；它只会把 12 格半径内的地表与植被削得更狠。原版所有地表结构（村庄/前哨/沼泽小屋/搁浅沉船/废墟）都用 `beard_thin`，`beard_box` 只有远古城市一例 |
+| 实测（种子 `g2xmc-marker-ab`） | 8 个落点全部 `spread=0`（49 根基座柱各自贴地）；环剖面 1/2/4 格落差 `0.0`（1 处 `1.0`）→ thin 已经把 7×7 平台周边压平，box 无可改进空间 |
+| 代码改动 | **不改 JSON**。新增 `MarkerStructureJsonTest.markerKeepsBeardThinTerrainAdaptation`（3 个维度参数化）锁定选择，把上面的判据与实测写进 javadoc，避免下一轮重复此实验 |
+| 工具 | `check_marker_sites.py` 增加 `ring_drop`（平台外 1/2/4 格环剖面）；`dev_rcon.py` 读超时改为环境变量 `G2_RCON_TIMEOUT`（默认 180s；原 20s 会让 `/locate` 报 `connection closed`） |
+| 验收 | `./gradlew build` ✅ 26/26 单测；`./gradlew runGameTest` ✅ 15/15 |
+
+### 待办（更新）
+
+1. 边缘悬空仍存在：本种子 0/8，上一世界 2/8（落差 2 与 5，后者仅一个角）。唯一可靠解法是模板向下加 1–3 层地基裙边，但会改变**所有**落点（平地也会多出一圈可见基座）→ **需 owner 决策**
+2. jigsaw 连接件扩增（侧翼刷怪笼/宝库变体）—— 设计文档未明确要求，**需 owner 确认**
+3. 视觉截图 —— 仍缺显示会话；离线抽样（`ring_drop` + `spread` + `volume_hard`）已能覆盖几何问题
+
 ## 2026-12-05 13:20 — 模板清空体积 + 8 处落点抽样
 
 ### 实测发现：平台上方未清空

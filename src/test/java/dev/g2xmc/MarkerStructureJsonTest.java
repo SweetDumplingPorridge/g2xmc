@@ -87,6 +87,37 @@ class MarkerStructureJsonTest {
 				"nether Marker should sit just above the lava sea, like a bastion");
 	}
 
+	/**
+	 * Terrain adaptation stays {@code beard_thin}; this has been measured, not guessed.
+	 *
+	 * <p>{@code Beardifier.compute} feeds {@code BEARD_THIN} and {@code BEARD_BOX} from the
+	 * same {@code dyToGround} term, the same {@code BEARD_KERNEL} (a symmetric
+	 * {@code exp(-d^2/16)} kernel) and the same {@code value} factor. Only the vertical
+	 * distance entering the kernel differs, and for {@code BEARD_BOX} that distance is
+	 * {@code |blockY - groundY|} where {@code BEARD_THIN} uses {@code blockY - groundY} —
+	 * equal in magnitude, so every block at or below the ground line gets a bit-identical
+	 * contribution (verified numerically over depths 1–10 and four horizontal offsets).
+	 * {@code beard_box} therefore cannot close a gap under the base, which is the only
+	 * reason to consider it. Above the platform it carves air 3–4× harder across the full
+	 * 12-block kernel radius, i.e. it strips more surrounding terrain and vegetation.
+	 *
+	 * <p>A/B on seed {@code g2xmc-marker-ab}, 8 Markers ({@code tools/check_marker_sites.py}):
+	 * {@code beard_thin} already settles all 49 base columns at spread 0 and leaves the
+	 * ring at 1/2/4 blocks flush (drop 0.0 except one site at 1.0). Vanilla likewise uses
+	 * {@code beard_thin} for every surface structure and reserves {@code beard_box} for the
+	 * ancient city. Keep it.
+	 */
+	@ParameterizedTest
+	@ValueSource(strings = { "marker_overworld", "marker_nether", "marker_end" })
+	void markerKeepsBeardThinTerrainAdaptation(String name) throws Exception {
+		JsonObject json = read(name);
+
+		assertTrue(json.has("terrain_adaptation"), name + " must declare terrain_adaptation");
+		assertEquals("beard_thin", json.get("terrain_adaptation").getAsString(),
+				name + " must keep beard_thin: beard_box is identical below the ground line and"
+						+ " carves 3-4x harder above it, so it cannot fix an overhang");
+	}
+
 	private static JsonObject read(String name) throws Exception {
 		return readJson(DIR + name + ".json");
 	}

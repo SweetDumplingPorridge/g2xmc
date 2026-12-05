@@ -51,6 +51,16 @@
   `tools/check_marker_sites.py`（落点贴合/群系汇总）
 - 修复：神印模板未写入空气，森林里的树叶会留在平台内部；模板现在显式清空 7×3×7 平台体积
 
+### Investigated
+
+- `terrain_adaptation: beard_box` rejected for all three Marker dimensions with source
+  evidence (`Beardifier` gives bit-identical contributions at and below the ground line,
+  so it cannot close an overhang) plus an 8-site measurement on a fixed seed; the choice
+  of `beard_thin` is now locked by `MarkerStructureJsonTest.markerKeepsBeardThinTerrainAdaptation`
+- Tooling: `check_marker_sites.py` reports a `ring_drop` ground profile 1/2/4 blocks
+  outside the platform, `dev_rcon.py` accepts `G2_RCON_TIMEOUT` (a 20 s cap broke
+  `/locate` on fresh worlds)
+
 ### Known issues
 
 - 畸变肢体未实现，尸变体暂以异化皮肤区分（待外部模型）
