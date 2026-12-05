@@ -1,5 +1,28 @@
 # PROGRESS
 
+## 2026-12-05 14:25 — 首领血条生命周期：区块重载丢失 + 卸载残留
+
+| 项 | 内容 |
+| --- | --- |
+| 选题依据 | 待办 1–3 分别卡在 owner 决策与显示会话；本轮取无头可验证的真实缺陷——12-04 已知缺口 3「首领在区块重载后丢 BossBar」 |
+| 根因 1 | `BossBars.TRACKED` 是**实例级**信息。区块重载或服务器重启后实体由 NBT 重建，`g2_boss` 标签还在、跟踪表不在，血条永久消失（重载后不会再调用 `makeBoss`） |
+| 根因 2 | 区块卸载走 `Entity#setRemoved(UNLOADED_TO_CHUNK)`（`.dev-sources/.../PersistentEntitySectionManager.java:224`），**不调用 `Entity#remove`**，`NecromorphEntity.remove` 里的血条清理不执行 → `BARS` 残留、玩家屏幕上的血条冻结且无人更新 |
+| 根因 3 | `update` 只遍历 `level.players()` 剔除越界玩家，跨维度传送的玩家不在该列表里，永远不会被移出血条 |
+| 修复 | `BossBars.init()` 注册 Fabric 官方 `ServerEntityEvents.ENTITY_LOAD` / `ENTITY_UNLOAD`（非 Mixin）：载入时按 `g2_boss` 标签重建跟踪并立即 `update`，卸载时清 `TRACKED` 与 `BARS`；`tick` 清扫改为调用 `remove(uuid)`，覆盖不重写 `Entity#remove` 的骷髅/蜘蛛/苦力怕/末影人体；`update` 改为遍历 `bar.getPlayers()` 副本，剔除「跨维度或超 48 格」的观众 |
+| 测试 | 新增 2 项 GameTest：`bossBarComesBackAfterChunkReload`（首领生成 → 近距离玩家在条上 → UNLOAD 清条 → LOAD 重建并重新显示）、`bossBarIsDroppedWhenTheBossDies`（骷髅体首领 `discard` 后由 tick 清扫清条，守卫「只靠 `NecromorphEntity.remove` 会漏」） |
+| 反向验证 | 注释掉 `BossBars.init()` → `bossBarComesBackAfterChunkReload` 精确失败于「bar survived the unload」断言（`SliceGameTest.java:380`）；恢复后全绿，确认测试非空转 |
+| 验收 | `./gradlew build` ✅ 26/26 单测；`./gradlew runGameTest` ✅ 17/17（原 15） |
+| 未验证 | 客户端目视（无显示会话）；本条只改服务端血条归属，不涉及渲染路径 |
+
+### 待办（承接 13:52）
+
+1. 边缘悬空：模板地基裙边 —— **需 owner 决策**（会改变所有落点观感）
+2. jigsaw 连接件扩增 —— **需 owner 确认**
+3. 视觉截图 —— 缺显示会话
+
+> 本轮之后，无头可做且不需要授权的质量项（血条生命周期）已收敛。其余缺口要么是新玩法
+> （转化动画、魔界之石道具、DEX/INT 生效）需 PLAN 授权，要么卡在观感决策，不再自行展开。
+
 ## 2026-12-05 13:52 — DECISIONS.md 按编号补全 + 路径约定对齐
 
 | 项 | 内容 |

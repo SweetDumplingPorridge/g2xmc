@@ -51,6 +51,13 @@
   `tools/check_marker_sites.py`（落点贴合/群系汇总）
 - 修复：神印模板未写入空气，森林里的树叶会留在平台内部；模板现在显式清空 7×3×7 平台体积
 
+### Fixed (post-slice)
+
+- 修复：首领 BossBar 的归属改为跟随实体生命周期（`ServerEntityEvents.ENTITY_LOAD/UNLOAD`）。
+  此前血条绑定在生成时的实体实例上，区块重载或重启后 `g2_boss` 标签犹在却不再有血条；
+  区块卸载只调用 `setRemoved(UNLOADED_TO_CHUNK)`，血条会冻结在屏幕上不消失。顺带修正
+  跨维度玩家不会被移出血条的问题；非 `NecromorphEntity` 身体的首领也不再残留血条
+
 ### Investigated
 
 - `terrain_adaptation: beard_box` rejected for all three Marker dimensions with source

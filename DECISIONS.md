@@ -38,6 +38,7 @@
 | [D29](#d29--角色档案下发客户端profile_sync) | 2026-12-05 | 档案下发客户端 | 有效 |
 | [D30](#d30--神印柱只有最底层方块驱动计时) | 2026-12-05 | 只有最底层方块计时 | 有效 |
 | [D31](#d31--terrain_adaptation-保持-beard_thin否决-beard_box) | 2026-12-05 | 保持 `beard_thin` | 有效 |
+| [D32](#d32--首领血条绑定实体生命周期事件不绑定实例) | 2026-12-05 | 首领血条生命周期 | 有效 |
 
 ---
 
@@ -269,3 +270,12 @@
 - **实测**：固定种子 `g2xmc-marker-ab` 的 8 个落点，`spread=0`（49 根基座柱各自贴地），平台外 1/2/4 格环落差 `0.0`（1 处 `1.0`）。原版所有地表结构（村庄、前哨、沼泽小屋、搁浅沉船、废墟）都用 `beard_thin`，`beard_box` 仅远古城市一例。
 - **影响**：残余边缘悬空（上一世界 8 处中 2 处，落差 2 与 5）不再通过 terrain_adaptation 解决。若必须消除，只剩「模板向下加 1–3 层地基裙边」一条路，且平地落点也会多出一圈可见基座 → 观感决策，留待 owner。
 - **验证**：`MarkerStructureJsonTest.markerKeepsBeardThinTerrainAdaptation`（3 维度参数化）；反向改成 `beard_box` 会以 `expected: <beard_thin> but was: <beard_box>` 精确失败。
+
+## D32 — 首领血条绑定实体生命周期事件，不绑定实例
+
+- **日期**：2026-12-05
+- **决策**：`BossBars` 通过 Fabric 官方的 `ServerEntityEvents.ENTITY_LOAD` / `ENTITY_UNLOAD` 维护跟踪集合：载入时若实体带 `g2_boss` 标签就重建跟踪并立即 `update`，卸载时同时清 `TRACKED` 与 `BARS`；`tick` 的清扫改为调用 `remove(uuid)`；`update` 遍历 `bar.getPlayers()` 副本剔除「跨维度或超 48 格」的观众。
+- **理由**：血条原来绑定在 `makeBoss` 时的实体实例上。区块重载/服务器重启后实体由 NBT 重建，标签在而跟踪表不在，血条永久消失（这是 12-04 记录的已知缺口）；区块卸载走 `Entity#setRemoved(UNLOADED_TO_CHUNK)`（`PersistentEntitySectionManager.java:224`）而**不调用** `Entity#remove`，所以 `NecromorphEntity.remove` 里的清理永远不会触发，血条会冻结在玩家屏幕上。这两个方向都不是「多调一次 update」能修的，必须把归属挂到 load/unload 事件上。
+- **为什么不写 Mixin**：Fabric API 已提供这两个事件，AGENTS §4 要求 API 优先；事件同时覆盖世界生成、刷怪、转化、维度切换等所有入口，比在每个实体类里手写跟踪更不易漏。
+- **影响**：新增首领来源只要打 `g2_boss` 标签即可获得血条，不必在实体类里再调 `track`（`makeBoss` 中的调用保留，用于「生成后立刻可见」）；`NecromorphEntity.remove` 的清理留作幂等兜底。客户端零改动，仍然只接收原版 BossEvent 包。
+- **验证**：GameTest `bossBarComesBackAfterChunkReload`（UNLOAD 清条 → LOAD 重建并重新显示给 48 格内玩家）与 `bossBarIsDroppedWhenTheBossDies`（骷髅体首领 `discard` 后由 tick 清扫清条）。反向验证：注释掉 `BossBars.init()` 后前者在「bar survived the unload」断言处失败。

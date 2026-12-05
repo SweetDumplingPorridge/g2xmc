@@ -3,7 +3,12 @@ package dev.g2xmc.gametest;
 import dev.g2xmc.G2xmc;
 import dev.g2xmc.block.MarkerBlockEntity;
 import dev.g2xmc.character.Characters;
+import dev.g2xmc.combat.BossBars;
+import dev.g2xmc.entity.G2Entities;
+import dev.g2xmc.entity.NecromorphEntity;
 import dev.g2xmc.entity.NecromorphMob;
+import dev.g2xmc.entity.NecromorphSkeleton;
+import dev.g2xmc.entity.Necromorphs;
 import net.minecraft.world.entity.Mob;
 import dev.g2xmc.entity.NecromorphVariants;
 import dev.g2xmc.entity.Variant;
@@ -13,6 +18,7 @@ import dev.g2xmc.registry.G2Blocks;
 import dev.g2xmc.registry.G2Items;
 import dev.g2xmc.skill.SkillExecutor;
 import dev.g2xmc.world.MarkerStructures;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerEntityEvents;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
@@ -344,6 +350,61 @@ public final class SliceGameTest {
 		if (NecromorphVariants.of(EntityTypes.CREEPER).variant() != Variant.BOMBER) {
 			throw new AssertionError("creeper should convert to a bomber necromorph");
 		}
+		helper.succeed();
+	}
+
+	/**
+	 * A boss bar used to be bound to the entity instance that existed at spawn
+	 * time. A chunk reload rebuilds that instance from NBT (tag kept, tracking
+	 * lost) and an unload never calls {@code Entity#remove}, so the bar either
+	 * disappeared for good or stayed on screen frozen. Both halves are asserted
+	 * here through the real load/unload events.
+	 */
+	@GameTest(maxTicks = 60)
+	public void bossBarComesBackAfterChunkReload(GameTestHelper helper) {
+		ServerLevel level = helper.getLevel();
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+
+		NecromorphEntity boss = helper.spawn(G2Entities.NECROMORPH, 4, 2, 4);
+		Necromorphs.makeBoss(boss);
+		player.setPos(boss.getX(), boss.getY(), boss.getZ());
+		BossBars.tick();
+
+		helper.assertTrue(BossBars.bar(boss.getUUID()) != null,
+				"a boss-tier necromorph never got a health bar");
+		helper.assertTrue(BossBars.bar(boss.getUUID()).getPlayers().contains(player),
+				"the nearby player is not on the boss bar");
+
+		// Vanilla unloads a chunk with setRemoved(UNLOADED_TO_CHUNK), not remove().
+		ServerEntityEvents.ENTITY_UNLOAD.invoker().onUnload(boss, level);
+		helper.assertTrue(BossBars.bar(boss.getUUID()) == null,
+				"bar survived the unload: it would stay on screen, frozen, with no owner");
+
+		ServerEntityEvents.ENTITY_LOAD.invoker().onLoad(boss, level);
+		var restored = BossBars.bar(boss.getUUID());
+		helper.assertTrue(restored != null, "boss lost its bar after a chunk reload");
+		helper.assertTrue(restored.getPlayers().contains(player),
+				"the rebuilt bar is not shown to the nearby player");
+		helper.succeed();
+	}
+
+	/**
+	 * Only {@code NecromorphEntity} overrides {@code Entity#remove}; a boss built
+	 * on another body (here a skeleton) relies on the tick sweep, otherwise its
+	 * bar would leak for the rest of the server session.
+	 */
+	@GameTest(maxTicks = 60)
+	public void bossBarIsDroppedWhenTheBossDies(GameTestHelper helper) {
+		NecromorphSkeleton boss = helper.spawn(G2Entities.NECROMORPH_SKELETON, 4, 2, 4);
+		Necromorphs.makeBoss(boss);
+		BossBars.tick();
+		helper.assertTrue(BossBars.bar(boss.getUUID()) != null,
+				"skeleton-bodied boss never got a bar");
+
+		boss.discard();
+		BossBars.tick();
+		helper.assertTrue(BossBars.bar(boss.getUUID()) == null,
+				"bar leaked: this body type does not override remove(), only the sweep can drop it");
 		helper.succeed();
 	}
 

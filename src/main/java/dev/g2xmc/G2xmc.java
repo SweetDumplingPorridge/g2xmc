@@ -1,5 +1,6 @@
 package dev.g2xmc;
 
+import dev.g2xmc.combat.BossBars;
 import dev.g2xmc.command.G2Commands;
 import dev.g2xmc.event.G2Events;
 import dev.g2xmc.net.SkillCastPayload;
@@ -38,6 +39,7 @@ public final class G2xmc implements ModInitializer {
 		G2Items.init();
 		G2Blocks.init();
 		G2Entities.init();
+		BossBars.init();
 		Profiles.init();
 		G2Events.init();
 		G2Commands.init();
@@ -58,7 +60,7 @@ public final class G2xmc implements ModInitializer {
 		net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents.END_SERVER_TICK.register(server -> {
 			PatrolSpawner.onServerTick(server);
 			if (server.getTickCount() % 10 == 0) {
-				dev.g2xmc.combat.BossBars.tick();
+				BossBars.tick();
 			}
 		});
 
