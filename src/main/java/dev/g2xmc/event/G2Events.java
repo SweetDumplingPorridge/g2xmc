@@ -24,6 +24,14 @@ public final class G2Events {
 		ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
 			ServerPlayer player = handler.player;
 			Characters.applyPassive(player);
+			// Economy boundary: currency is player-bound points now, so any legacy
+			// item stacks in the inventory become points. This is the one-time
+			// conversion PLAN.md section 8.5 asks for, and it needs no free slot —
+			// a full inventory loses nothing.
+			dev.g2xmc.player.Economy.Migration migrated = dev.g2xmc.player.Economy.migrate(player);
+			if (!migrated.empty()) {
+				player.sendSystemMessage(Component.literal("旧版货币已转为点数：" + migrated.describe()));
+			}
 			// The save boundary: a rack persisted by an older build (or with a different
 			// character table) may hold a sidearm the active character may not carry.
 			// Nothing re-checked that on load, so an illegal sidearm stayed fireable.
@@ -85,14 +93,14 @@ public final class G2Events {
 			boolean killedByNecromorph = source.getEntity() instanceof NecromorphEntity;
 			NecromorphConversion.tryConvert(level, entity, killedByNecromorph);
 
-			// Loot for necromorphs.
+			// Loot for necromorphs. Currency is player-bound, so it is credited to the
+			// killer instead of dropped as an item: an item form would be a second,
+			// unsynchronised copy of the same balance (and a stack on the ground that
+			// only converts on the next login). A necromorph killed by the world pays
+			// nobody, which is the price of a player-bound economy.
 			if (entity instanceof NecromorphEntity) {
-				entity.spawnAtLocation(level, new ItemStack(G2Items.AMMO_SCRAP, 1 + level.getRandom().nextInt(3)));
-				if (level.getRandom().nextFloat() < 0.25f) {
-					entity.spawnAtLocation(level, new ItemStack(G2Items.JUNK_VALUABLE, 1));
-				}
-				if (level.getRandom().nextFloat() < 0.10f) {
-					entity.spawnAtLocation(level, new ItemStack(G2Items.TECH_DATA, 1));
+				if (source.getEntity() instanceof ServerPlayer scavenger) {
+					creditScavenge(scavenger, level);
 				}
 			}
 
@@ -105,6 +113,31 @@ public final class G2Events {
 			// relog (the old code only re-applied attributes here).
 			dev.g2xmc.player.Progression.awardExp(killer, EXP_PER_KILL);
 		});
+	}
+
+	/**
+	 * Credits one necromorph kill's worth of points to the player who killed it.
+	 *
+	 * <p>The amounts mirror the old item drops (1–3 scrap, a 25% chance of one
+	 * valuable junk, a 10% chance of one tech datum) but pay in points: the item
+	 * worths come from {@code economy.json}, so retuning the conversion retunes the
+	 * drop in one place. The scrap range is the only authored number here and is
+	 * kept from the pre-economy drop so the scavenging loop earns the same.
+	 */
+	public static void creditScavenge(ServerPlayer player, ServerLevel level) {
+		var profile = dev.g2xmc.player.Profiles.get(player);
+		int scrap = 1 + level.getRandom().nextInt(3);
+		dev.g2xmc.player.Economy.add(profile, dev.g2xmc.data.EconomyRules.Currency.SCRAP, scrap);
+		if (level.getRandom().nextFloat() < 0.25f) {
+			dev.g2xmc.player.Economy.add(profile, dev.g2xmc.data.EconomyRules.Currency.CREDITS,
+					dev.g2xmc.data.GameplayData.economyRules().rule(
+							dev.g2xmc.data.EconomyRules.Currency.CREDITS).pointsPerItem());
+		}
+		if (level.getRandom().nextFloat() < 0.10f) {
+			dev.g2xmc.player.Economy.add(profile, dev.g2xmc.data.EconomyRules.Currency.TECH,
+					dev.g2xmc.data.GameplayData.economyRules().rule(
+							dev.g2xmc.data.EconomyRules.Currency.TECH).pointsPerItem());
+		}
 	}
 
 	private static void devDemo(ServerPlayer player) {
@@ -173,8 +206,10 @@ public final class G2Events {
 
 		net.minecraft.world.item.ItemStack pistol = new net.minecraft.world.item.ItemStack(dev.g2xmc.registry.G2Items.LIGHT_PISTOL);
 		pistol.set(dev.g2xmc.registry.G2Components.MAGAZINE, 12);
+		// Reserve ammo instead of an ammo item stack: the item form is retired.
+		pistol.set(dev.g2xmc.registry.G2Components.RESERVE, 48);
 		player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, pistol);
-		player.getInventory().add(new net.minecraft.world.item.ItemStack(dev.g2xmc.registry.G2Items.AMMO_LIGHT, 24));
+		dev.g2xmc.player.Economy.add(demoProfile, dev.g2xmc.data.EconomyRules.Currency.SCRAP, 64);
 
 		player.sendSystemMessage(net.minecraft.network.chat.Component.literal("[demo] marker + necromorphs spawned"));
 	}

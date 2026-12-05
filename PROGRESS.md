@@ -1,5 +1,47 @@
 # PROGRESS
 
+## 2026-12-06 — B6 经济：货币点数化 / 每枪备弹 / 铸造台 / 退款 1% / 副武器无限 / 双持独立（D57）
+
+| 项 | 内容 |
+| --- | --- |
+| 触发 | 待办第 1 项（B6 经济）：货币点数化 + 按枪备弹 + 铸造台 + 回收 1% + 副武器无限备弹 + 双持备弹独立。上一轮遗留的两项验收条件（「满背包迁移不丢账」「改价前已支付金额口径」）随本轮一起关账 |
+| 云端 | `git fetch origin --prune` 无新对象；仍只有三个远端分支（`review/b4-damage-layer`、`docs/b5-architecture-review`、`fix/gradlew-executable`），`git log origin/main..origin/<b>` 各只剩分支自身那条已被 squash 的提交，整体落后 main；`gh pr list --state all` 3 条全 `MERGED`。无新 review 分支、无待处理项、无评论待回。工作区干净，`HEAD == origin/main == 61ed76e`，无他人未提交改动 |
+| **问题 1（真实，货币有两份真相）** | `PlayerProfile` 早已有 `credits/tech/scrap` 计数（`copyOnDeath`），但**只有 `credits/tech` 被命令读取，`scrap` 从未被写入**；真正的流通物是三个物品（`ammo_scrap`/`junk_valuable`/`tech_data`）加一个 `ammo_light` 弹药物品。因此"点数化"没有落地：货币能被物品形式复制、满背包时铸造台把产物 `drop` 到地上、死亡掉落物品形式的余额。修法：`player/Economy` 把三种货币收成唯一的点数读写口（饱和运算、`spend` 全有或全无），物品形式只保留为**可迁移的旧载体** |
+| **问题 2（真实，潜伏的点数铸造）** | 解锁与退款用了两套口径：`SkillProgression.unlock` **恒扣 1 点**，`CharacterSwitch.spentSkillPoints` 却按 `max(1, skillPointCost)` 从**当前**表价退款。只要某技能定义价 > 1，就能"1 点解锁 → 切角色退 N 点"无限铸点（当前 `skills.json` 全为 1，故为潜伏缺陷，与架构审查第 6 条的描述一致）。修法：`CharacterState.paid` 账本记录**实付**，解锁按声明价扣、退款按账本退；旧存档无账本项时回退到表价（保持历史行为） |
+| **问题 3（真实，玩法缺失）** | 备弹模型不存在：`WeaponActions.topUp` 直接从背包扣 `ammo_light`，于是"按枪备弹""副武器无限""双持备弹独立""铸造台"四项都没有落点，换弹还是跨枪共享同一堆弹药。修法：见下 |
+| 货币点数化 | 新增 `economy.json` + `data/EconomyRules`（三货币的旧物品汇率、铸造台价格与产量、备弹容量、退款损失比例）。**所有数值均标注 authored**（原作经济表未解码），只有 1% 退款损失来自 PLAN §8.5。`player/Economy` 提供 `get/add/spend/migrate`；`add` 饱和、`spend` 不足则不动。`Economy.init()` 在物品注册之后解析旧物品 id 并在 typo 时**启动即失败**（否则旧存档的那堆物品永远换不成点数） |
+| 一次性迁移 | `Economy.migrate(player)` 扫背包（含护甲/副手）把旧物品清零并计入点数：`ammo_scrap`/`ammo_light` → 废料 1:1、`junk_valuable` → 信用点 1:25、`tech_data` → 科研点 1:10。**天然幂等**（清空后再跑找不到东西），**不需要空格**（这正是「满背包不丢账」的验收点），登录时执行并提示 |
+| 每枪备弹 | 新增组件 `g2xmc:reserve`（在枪的 `ItemStack` 上，因此双持两把同型枪各自独立）+ `combat/WeaponReserve`（容量 = 弹匣 × `economy.reserve.magazines`、写入一律夹上限、`refund` 取整、`unlimited` 判定）。换弹改为**从本枪备弹取一整匣**，任何失败路径（备弹不足）都不改状态 |
+| 退款 1% | PLAN §8.5「swapping weapons refunds 1% (rounded up) less」落在**换弹把余弹退回备弹**这一步：`refund(n) = n - ceil(n × 1%)`，即任何非空退款至少损失 1 发，所以"每打一发就补满"不再是免费的。口径本身有第二种读法，见待裁定 |
+| 副武器无限 / 重手枪兜底 | `WeaponReserve.unlimited(def, slot)`：副武器槽恒真（PLAN §8.5），`economy.reserve.infinite_weapons` 列出的枪（`pistol_heavy`，内容清单 §1 记其默认弹种 `ultra_ammo` 无限）恒真。同一把照相机放主槽仍然消耗备弹——判据是**槽位 + 数据**，不是枪本身 |
+| 铸造台 | `AmmoPressBlock` 从"消耗废料物品产出弹药物品"改为"**扣废料点数 → 喂某一把枪的备弹**"：手持枪喂该枪；空手喂战斗态当前槽（战斗态下枪根本不在手上），写回机架并同步客户端。备弹已满或点数不足 → 一分不扣 |
+| 战利品 | 尸变体掉落改为**直接给击杀者记点**（1–3 废料，25% 信用点、10% 科研点，金额取自 `economy.json` 的旧物品等值）。玩家绑定货币不该以物品形式躺在地上：物品形态是同一份余额的第二份真相，而且只有下次登录才会转换。非玩家击杀不掉落（记为口径） |
+| 存档 | `CharacterState` 新增 `paid`（技能 → 实付点数），`PlayerProfile.SCHEMA` 2 → 3（新增字段本身是加法，但旧构建看不见账本会把退款算错，所以版本号必须前进让旧构建知道这是外来存档；`paid` 仍在 `FIELDS` 里，双向测试守护） |
+| 顺带清理 | `WeaponActions` 的 `ammoItem/countAmmo/consumeAmmo` 随物品弹药一起删除（已无调用者）；`/g2 kit` 改为发放"满弹匣 + 满备弹"的枪与废料点数，不再发弹药物品；`/g2 character info` 补印废料 |
+| 测试 | 单测 **132 → 143**：新增 `EconomyRulesTest` 8 项（货币行完整、旧弹药与废料同归废料、铸造/备弹参数与容量推导、重手枪无限、1% 取整与"改百分比真的会动"、坏表不可用、货币 id 与存档字段一致）、`CharacterDataTest` +1（账本优先于表价、0/负值不算已付）、`ProfileCodecTest` +2（账本往返、旧存档无账本） |
+| 测试（GameTest） | **81 → 88**，新增 8 项：铸造台扣点喂备弹（含三次成功一次拒绝）、备弹已满拒绝不扣点、换弹读本枪备弹（空备弹拒绝且弹匣不变）、余弹退款 1%（拒绝时零副作用 + 12 发刚好够）、副武器无限（同枪进主槽则有限）、双持备弹互不影响、满背包迁移不丢账且二次迁移不重复入账、切角色按账本退款（含旧存档回退表价的对照用例） |
+| 反向验证 | 三轮，均精确失败后恢复：① `WeaponReserve.refund` 去掉损失 → 单测 `refundLosesOnePercentRoundedUp`（`expected: <0> but was: <1>`）+ `refundRoundingFollowsTheConfiguredPercentage` 精确失败；② 同时破坏迁移（无空格直接放弃）、账本（恒读表价）、铸造台（不扣点）→ GameTest **3 项**精确失败，失败文案分别是 `the migration should have found the legacy stacks`、`the press must charge 3 points, balance is 9`、`the refund must use the recorded price 3, got 1 (table price is 1)`；③ 退款取整改 `floor` → GameTest `reloadRefundsThePartialMagazineAtOnePercentLess` 精确失败（`reserve is 1`），证明游戏内换弹确实走同一份纯函数 |
+| 验收 | `./gradlew build --rerun-tasks` ✅ 143/143 单测；`./gradlew runGameTest` ✅ 88/88（"All 88 required tests passed"） |
+| 未覆盖 | ① **客户端未目视**（无显示会话）：铸造台的服务端交互按 26.2 的 `useItemOn` → `TryWithEmptyHandInteraction` → `useWithoutItem` 顺序实现（已在 `.dev-sources` 核对服务端回退），但右键手感与提示未实机验证；② HUD 不显示备弹数字（只在换弹/铸造时用 overlay 文案报一次），随 B7 的 HUD 一起做；③ 备弹容量与迁移汇率是 authored 数值（原作 `ammo_pack` 与经济表未解码）；④ 弹药分弹种（`ammo_type` 仍只用于定义登记，备弹不分弹种）；⑤ 装备/配件对备弹的加成（`+备弹量` 类天赋通道）未接线 |
+
+### 待裁定（本轮新增）
+
+1. **「换枪回收 1%」的落点**：本轮把它实现为"换弹时把弹匣余弹退回备弹，损失向上取整的 1%"，因为在本模型里**弹匣随枪走**——换枪不移动任何子弹，唯一会让子弹"退回"的动作就是换弹。可选：
+   - A（现状，默认）：换弹退回余弹并按 1% 损失，等价于"提前补满要付 1% 手续费"；
+   - B：改成"从武器槽卸下/交换武器时才结算"，即 `assignHeld` 交换时不带走余弹而是折进备弹；
+   - C：只保留"向上取整"的取整规则、不实际扣弹（等价于无损）。
+   已按 A 推进，改 B/C 只需改 `WeaponActions.reload` 一处的调用点。
+2. **备弹容量口径**：`ammo_pack` 未解码，暂定"4 个弹匣"（`economy.reserve.magazines`）。若 owner 能取到原作 `ammo_pack` 列，改 JSON 一行即可。
+3. **非玩家击杀的战利品**：货币玩家绑定后，被环境/陷阱打死的尸变体不掉点（此前会掉物品）。若希望"地上仍有可拾取物"，需要给物品形态留一条拾取即转换的路径（当前没有拾取事件可挂钩，需 Mixin，未授权）。
+
+### 待办（更新）
+
+1. **B7** 专属背包/菜单/HUD（耐力/护盾/护甲/忍痛条、备弹数字；客户端快照统一）
+2. 待 owner 裁定：未来 schema 口径 A/B/C（沿用上一轮，仍按 A）；`gunshot_ap` 是否进 `#bypasses_cooldown`；D48 的 R3/R4/R8；special 第 11 层与自动节点配色；本轮的三条（1% 落点、备弹容量、非玩家击杀战利品）
+3. 护甲容量池持久化与修甲台（P4）；犬走椛"闪避转免伤"、天赋背身角度、六角色近战特例（缺数据）
+4. 弹药分弹种与装备/天赋的备弹加成（`+备弹量` 通道已解码但无落点）
+5. 显示会话目视：开镜视觉、滑铲身位、新键位手感、HUD 当前槽高亮、天赋界面新标记、铸造台交互
+
 ## 2026-12-06 — B6 存档边界：未来 schema 不再丢字段 / v1↔v2 往返 / 读档归一化副武器（D56）
 
 | 项 | 内容 |

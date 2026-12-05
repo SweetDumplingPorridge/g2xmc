@@ -34,12 +34,23 @@ public final class CharacterState {
 	 * and merging them would make a talent spend look like a skill unlock.
 	 */
 	public final Map<String, Integer> talents = new HashMap<>();
+	/**
+	 * Points actually paid to unlock each skill, keyed by skill id.
+	 *
+	 * <p>Recorded instead of recomputed from the definition table: the refund path
+	 * used to read {@code skillPointCost} from the <em>current</em> data, so a data
+	 * retune silently paid back a different amount than the player spent (and, with
+	 * a cost above 1, would have minted points on every character switch). Saves
+	 * written before this field existed have no entry, which the refund treats as
+	 * "paid exactly what the table says" — the old behaviour, preserved.
+	 */
+	public final Map<String, Integer> paid = new HashMap<>();
 	/** Fields of a newer schema, preserved so a save cannot downgrade them away. */
 	private Map<String, Dynamic<?>> unknownFields = Map.of();
 
 	/** Field names this build's codec emits; anything else is preserved verbatim. */
 	public static final Set<String> FIELDS = Set.of("level", "exp", "skill_points", "state_points", "stats",
-			"skills", "talents");
+			"skills", "talents", "paid");
 
 	private static final Codec<CharacterState> RECORD = RecordCodecBuilder.<CharacterState>create(instance -> instance.group(
 			Codec.INT.optionalFieldOf("level", 1).forGetter(s -> s.level),
@@ -48,14 +59,16 @@ public final class CharacterState {
 			Codec.INT.optionalFieldOf("state_points", 0).forGetter(s -> s.statePoints),
 			Codec.unboundedMap(Codec.STRING, Codec.INT).optionalFieldOf("stats", Map.of()).forGetter(s -> s.stats),
 			Codec.unboundedMap(Codec.STRING, Codec.INT).optionalFieldOf("skills", Map.of()).forGetter(s -> s.skills),
-			Codec.unboundedMap(Codec.STRING, Codec.INT).optionalFieldOf("talents", Map.of()).forGetter(s -> s.talents)
+			Codec.unboundedMap(Codec.STRING, Codec.INT).optionalFieldOf("talents", Map.of()).forGetter(s -> s.talents),
+			Codec.unboundedMap(Codec.STRING, Codec.INT).optionalFieldOf("paid", Map.of()).forGetter(s -> s.paid)
 	).apply(instance, CharacterState::fromCodec));
 
 	public static final Codec<CharacterState> CODEC = SchemaCompat.preservingUnknown(RECORD, FIELDS,
 			CharacterState::unknownFields, CharacterState::unknownFields);
 
 	private static CharacterState fromCodec(int level, double exp, int skillPoints, int statePoints,
-			Map<String, Integer> stats, Map<String, Integer> skills, Map<String, Integer> talents) {
+			Map<String, Integer> stats, Map<String, Integer> skills, Map<String, Integer> talents,
+			Map<String, Integer> paid) {
 		CharacterState state = new CharacterState();
 		state.level = level;
 		state.exp = exp;
@@ -64,6 +77,7 @@ public final class CharacterState {
 		state.stats.putAll(stats);
 		state.skills.putAll(skills);
 		state.talents.putAll(talents);
+		state.paid.putAll(paid);
 		return state;
 	}
 
@@ -101,6 +115,7 @@ public final class CharacterState {
 		state.stats.putAll(stats);
 		state.skills.putAll(skills);
 		state.talents.putAll(talents);
+		state.paid.putAll(paid);
 		state.unknownFields = unknownFields;
 		return state;
 	}

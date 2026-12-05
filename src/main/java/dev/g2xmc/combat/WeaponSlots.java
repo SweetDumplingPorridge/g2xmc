@@ -252,7 +252,7 @@ public final class WeaponSlots {
 		return fired;
 	}
 
-	/** Reloads the weapon in a slot from the inventory. */
+	/** Reloads the weapon in a slot from that weapon's own reserve. */
 	public static boolean reload(ServerPlayer player, int slot) {
 		WeaponLoadout loadout = loadout(player);
 		ItemStack stack = loadout.get(slot);
@@ -262,7 +262,9 @@ public final class WeaponSlots {
 		if (!sidearmAllowed(player, slot, stack)) {
 			return false;
 		}
-		boolean reloaded = WeaponActions.reload(level, player, stack, gun.definition());
+		// The slot is passed down: the sidearm slot's reserve never depletes, and a
+		// gun listed as unlimited in economy.json ignores its reserve entirely.
+		boolean reloaded = WeaponActions.reload(level, player, stack, gun.definition(), slot);
 		if (reloaded) {
 			Profiles.get(player).loadout = loadout.with(slot, stack);
 			CombatSyncPayload.send(player);

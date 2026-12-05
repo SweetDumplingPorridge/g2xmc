@@ -92,15 +92,30 @@ class CharacterDataTest {
 	@Test
 	void switchRefundsEverySpentSkillPoint() {
 		// aya's two skills each cost 1 point at unlock.
-		int refund = CharacterSwitch.spentSkillPoints(Map.of("wind_dash", 1, "wind_blade", 1));
+		int refund = CharacterSwitch.spentSkillPoints(Map.of("wind_dash", 1, "wind_blade", 1), Map.of());
 		assertEquals(2, refund);
 	}
 
 	@Test
 	void switchRefundIgnoresUnknownAndUnspentSkills() {
-		assertEquals(0, CharacterSwitch.spentSkillPoints(Map.of()));
-		assertEquals(0, CharacterSwitch.spentSkillPoints(Map.of("wind_dash", 0)));
-		assertEquals(0, CharacterSwitch.spentSkillPoints(Map.of("not_a_skill", 1)));
-		assertEquals(1, CharacterSwitch.spentSkillPoints(Map.of("shield_bash", 1)));
+		assertEquals(0, CharacterSwitch.spentSkillPoints(Map.of(), Map.of()));
+		assertEquals(0, CharacterSwitch.spentSkillPoints(Map.of("wind_dash", 0), Map.of()));
+		assertEquals(0, CharacterSwitch.spentSkillPoints(Map.of("not_a_skill", 1), Map.of()));
+		assertEquals(1, CharacterSwitch.spentSkillPoints(Map.of("shield_bash", 1), Map.of()));
+	}
+
+	@Test
+	void theLedgerWinsOverTheCurrentTablePrice() {
+		// A recorded payment is the truth: a retuned table must not change what a
+		// switch hands back. This is the "改价前的已支付金额" rule, checked without a
+		// world so it cannot be masked by an in-game path.
+		int refund = CharacterSwitch.spentSkillPoints(Map.of("wind_dash", 1, "shield_bash", 1),
+				Map.of("wind_dash", 5));
+		assertEquals(6, refund, "5 recorded plus 1 from the table for the unrecorded skill");
+
+		// A zero or negative recorded amount is not a payment: it must not erase the
+		// cost of a skill the save says was unlocked.
+		assertEquals(1, CharacterSwitch.spentSkillPoints(Map.of("wind_dash", 1), Map.of("wind_dash", 0)));
+		assertEquals(1, CharacterSwitch.spentSkillPoints(Map.of("wind_dash", 1), Map.of("wind_dash", -4)));
 	}
 }

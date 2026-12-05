@@ -53,12 +53,28 @@ public final class CharacterSwitch {
 	private CharacterSwitch() {
 	}
 
-	/** Points originally spent to reach the recorded skill levels. */
-	public static int spentSkillPoints(Map<String, Integer> skills) {
+	/**
+	 * Points originally spent to reach the recorded skill levels.
+	 *
+	 * <p>Reads the per-skill ledger ({@link CharacterState#paid}) rather than the
+	 * definition table: the old implementation refunded
+	 * {@code max(1, skillPointCost)} from the <em>current</em> data, so a retune
+	 * would pay back a different amount than was spent, and any skill whose
+	 * declared cost exceeded 1 would have minted points on every switch (unlock
+	 * spent one point regardless of the declared cost). A save written before the
+	 * ledger existed has no entry for a skill, which falls back to the table value
+	 * — the historical behaviour, so old saves refund exactly what they used to.
+	 */
+	public static int spentSkillPoints(Map<String, Integer> skills, Map<String, Integer> paid) {
 		int total = 0;
 		for (Map.Entry<String, Integer> entry : skills.entrySet()) {
 			int level = entry.getValue() == null ? 0 : entry.getValue();
 			if (level <= 0) {
+				continue;
+			}
+			Integer recorded = paid.get(entry.getKey());
+			if (recorded != null && recorded > 0) {
+				total += recorded;
 				continue;
 			}
 			SkillDefinition def = GameplayData.skill(entry.getKey());
@@ -105,10 +121,15 @@ public final class CharacterSwitch {
 		// player who switches away and back does not lose them. Levels are reset
 		// because the design treats skill levels as belonging to an active build.
 		CharacterState target = profile.of(targetId);
-		int refund = spentSkillPoints(Map.copyOf(target.skills));
+		int refund = spentSkillPoints(Map.copyOf(target.skills), Map.copyOf(target.paid));
 		if (refund > 0) {
 			target.skillPoints += refund;
+		}
+		if (!target.skills.isEmpty() || !target.paid.isEmpty()) {
 			target.skills.clear();
+			// The ledger must be cleared with the levels it describes: keeping it
+			// would let a later unlock of the same skill refund the old price too.
+			target.paid.clear();
 		}
 
 		profile.active = targetId;

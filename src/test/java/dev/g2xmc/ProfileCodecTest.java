@@ -61,12 +61,12 @@ class ProfileCodecTest {
 
 	@Test
 	void aNewerSchemaKeepsItsFieldsAndNumber() {
-		// Simulates a save written by a future build: schema 3, an unknown
-		// top-level field and an unknown per-character field. Loading it in this
-		// build, then saving again, must not erase what we do not understand.
+		// Simulates a save written by a future build: one schema above this build,
+		// an unknown top-level field and an unknown per-character field. Loading it
+		// in this build, then saving again, must not erase what we do not understand.
 		var json = JsonParser.parseString("""
 				{
-				  "schema": 3,
+				  "schema": 4,
 				  "active": "ten",
 				  "credits": 77,
 				  "future_bank": {"interest": 1.5},
@@ -75,12 +75,12 @@ class ProfileCodecTest {
 				""");
 		PlayerProfile decoded = PlayerProfile.CODEC.parse(JsonOps.INSTANCE, json).getOrThrow();
 
-		assertEquals(3, decoded.schemaVersion, "the schema number of a newer save must be kept");
+		assertEquals(4, decoded.schemaVersion, "the schema number of a newer save must be kept");
 		assertEquals(4, decoded.of("ten").level, "known fields must still load");
 
 		JsonObject reencoded = PlayerProfile.CODEC.encodeStart(JsonOps.INSTANCE, decoded).getOrThrow()
 				.getAsJsonObject();
-		assertEquals(3, reencoded.get("schema").getAsInt(), "saving must not downgrade the schema number");
+		assertEquals(4, reencoded.get("schema").getAsInt(), "saving must not downgrade the schema number");
 		assertTrue(reencoded.has("future_bank"), "an unknown top-level field must survive a save");
 		assertEquals(9, reencoded.getAsJsonObject("characters").getAsJsonObject("ten")
 				.get("future_node").getAsInt(), "an unknown per-character field must survive a save");
@@ -144,7 +144,7 @@ class ProfileCodecTest {
 
 		CharacterState state = CharacterState.CODEC.parse(JsonOps.INSTANCE, JsonParser.parseString("""
 				{"level": 1, "exp": 0.0, "skill_points": 0, "state_points": 0,
-				 "stats": {}, "skills": {}, "talents": {}}
+				 "stats": {}, "skills": {}, "talents": {}, "paid": {}}
 				""")).getOrThrow();
 		assertEquals(Set.of(), state.unknownFieldNames(), "a known field must not be preserved as unknown");
 	}
@@ -156,7 +156,9 @@ class ProfileCodecTest {
 		// `optionalFieldOf` with a default omits the field when it equals the default,
 		// so every value here is set away from its default.
 		PlayerProfile profile = new PlayerProfile();
-		profile.schemaVersion = 3;
+		// Away from the default so `optionalFieldOf` actually emits it (see the note
+		// above): with SCHEMA at 3 a value of 3 would be omitted.
+		profile.schemaVersion = 4;
 		profile.active = "mmj";
 		profile.characters.put("mmj", CharacterState.CODEC.parse(JsonOps.INSTANCE,
 				JsonParser.parseString("{\"level\": 4}")).getOrThrow());
@@ -178,6 +180,7 @@ class ProfileCodecTest {
 		state.stats.put("vit", 1);
 		state.skills.put("wind_dash", 1);
 		state.talents.put("battle_005", 1);
+		state.paid.put("wind_dash", 2);
 		Set<String> emittedState = CharacterState.CODEC.encodeStart(JsonOps.INSTANCE, state).getOrThrow()
 				.getAsJsonObject().keySet();
 		assertEquals(CharacterState.FIELDS, emittedState, "CharacterState.FIELDS drifted from the codec");
@@ -201,5 +204,34 @@ class ProfileCodecTest {
 		assertEquals(300, decoded.tech);
 		assertEquals(3, decoded.ascension);
 		assertEquals(7, decoded.of("mmj").level);
+	}
+
+	@Test
+	void skillPaymentsSurviveASave() {
+		// The refund ledger is the only record of what a skill actually cost, so it
+		// must round-trip: losing it would make the next switch refund the table
+		// price instead of the paid one.
+		PlayerProfile profile = new PlayerProfile();
+		profile.ensureDefaults();
+		profile.of("aya").skills.put("wind_dash", 1);
+		profile.of("aya").paid.put("wind_dash", 3);
+
+		var json = PlayerProfile.CODEC.encodeStart(JsonOps.INSTANCE, profile).getOrThrow();
+		PlayerProfile decoded = PlayerProfile.CODEC.parse(JsonOps.INSTANCE, json).getOrThrow();
+
+		assertEquals(3, decoded.of("aya").paid.get("wind_dash"),
+				"the recorded skill price must survive a save");
+	}
+
+	@Test
+	void aSaveWithoutALedgerLoadsWithAnEmptyOne() {
+		// Every save written before the ledger existed has no `paid` map; it must
+		// load as empty (the refund then falls back to the table price) instead of
+		// failing to parse.
+		CharacterState state = CharacterState.CODEC.parse(JsonOps.INSTANCE, JsonParser.parseString("""
+				{"level": 3, "skills": {"wind_dash": 1}}
+				""")).getOrThrow();
+		assertEquals(1, state.skillLevel("wind_dash"));
+		assertTrue(state.paid.isEmpty(), "an old save must load with no recorded prices");
 	}
 }

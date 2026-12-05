@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "source": {
+    "status": "authored",
+    "note": "The original economy tables (Table_eco_* / the price rows) are NOT decoded in this repository. Every number below is therefore authored, not copied from the original, and is recorded here so the owner can tune it without touching code. The one number that is plan-derived is the 1% refund loss (PLAN.md section 8.5: 'swapping weapons refunds 1% (rounded up) less').",
+    "decode_gap": "table_gun_data's ammo_pack column (reserve size) is not decoded either; the reserve is stored per weapon stack and its capacity is expressed as a multiple of the magazine in reserve.magazines."
+  },
+  "currencies": [
+    {
+      "id": "scrap",
+      "display": "废料",
+      "points_per_item": 1,
+      "legacy_items": ["g2xmc:ammo_scrap", "g2xmc:ammo_light"],
+      "note": "ammo_scrap is the '弹药原料' carrier. ammo_light (a round) also converts here: rounds become material, not the other way round, so the migration cannot be farmed into more rounds than the player already had."
+    },
+    {
+      "id": "credits",
+      "display": "信用点",
+      "points_per_item": 25,
+      "legacy_items": ["g2xmc:junk_valuable"]
+    },
+    {
+      "id": "tech",
+      "display": "科研点",
+      "points_per_item": 10,
+      "legacy_items": ["g2xmc:tech_data"]
+    }
+  ],
+  "press": {
+    "scrap_cost": 3,
+    "rounds": 6,
+    "note": "Keeps the slice's pre-economy ratio (3 scrap -> 6 rounds) so the ammo press does not silently change balance when it starts charging points instead of an item."
+  },
+  "reserve": {
+    "magazines": 4,
+    "infinite_weapons": ["pistol_heavy"],
+    "note": "ammo_pack is not decoded, so the reserve cap is authored as four magazines of the same gun. infinite_weapons lists the guns whose default round is unlimited in the original content list (heavy pistol, ultra_ammo); they fall back to an unlimited reserve instead of getting stuck without rounds. The sidearm slot is always unlimited (PLAN.md section 8.5)."
+  },
+  "refund": {
+    "loss_percent": 1,
+    "rounding": "ceil",
+    "note": "Rounds returned to the reserve lose ceil(rounds * loss_percent / 100), so any non-empty refund loses at least one round. Only a zero-round refund is free. This is the '1% rounded up less' rule from PLAN.md section 8.5, applied where rounds actually move back into the reserve (a reload that dumps a partial magazine)."
+  }
+}

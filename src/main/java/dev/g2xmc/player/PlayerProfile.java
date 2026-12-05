@@ -17,13 +17,15 @@ import dev.g2xmc.combat.WeaponLoadout;
  */
 public final class PlayerProfile {
 	/**
-	 * Bumped to 2 when {@link #loadout} (combat-mode weapon slots) was added.
+	 * Bumped to 2 when {@link #loadout} (combat-mode weapon slots) was added, and
+	 * to 3 when {@link CharacterState#paid} (the skill refund ledger) was added.
 	 *
 	 * <p>Migration is additive and lossless: a version-1 save has no {@code loadout}
-	 * field, so the optional codec falls back to {@link WeaponLoadout#empty()}. No
-	 * field was renamed or removed, so no explicit rewrite step is needed; the
-	 * number is still bumped so a future non-additive change has a base to branch
-	 * on.
+	 * field and a version-2 save has no {@code paid} map, so the optional codecs
+	 * fall back to their defaults. No field was renamed or removed, so no explicit
+	 * rewrite step is needed; the number is still bumped because the payload now
+	 * carries a field older builds cannot interpret, and the ledger they cannot see
+	 * would make their refunds wrong rather than merely stale.
 	 *
 	 * <p>A save from a <em>newer</em> schema is read leniently <b>and written back
 	 * with the fields this build does not understand intact</b> (see
@@ -32,7 +34,7 @@ public final class PlayerProfile {
 	 * shadow an unknown one. Without that, "read leniently" would mean "silently
 	 * delete on the next autosave".
 	 */
-	public static final int SCHEMA = 2;
+	public static final int SCHEMA = 3;
 
 	/** Field names this build's codec emits; anything else is preserved verbatim. */
 	public static final Set<String> FIELDS = Set.of("schema", "active", "characters", "loadout", "ascension",

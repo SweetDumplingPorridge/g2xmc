@@ -39,11 +39,17 @@ public final class SkillProgression {
 		if (state.skillLevel(skillId) > 0) {
 			return Result.ALREADY_UNLOCKED;
 		}
-		if (state.skillPoints() <= 0) {
+		// The declared cost is what is charged, and it is what the ledger records.
+		// The old code always spent one point while the refund path read the table,
+		// so a skill costing more than one point would have paid back more than it
+		// cost (see CharacterSwitch#spentSkillPoints).
+		int cost = Math.max(1, dev.g2xmc.data.GameplayData.skill(skillId).skillPointCost());
+		if (state.skillPoints() < cost) {
 			return Result.NO_POINTS;
 		}
-		state.spendPoint();
+		state.spendPoints(cost);
 		state.unlock(skillId);
+		state.recordPaid(skillId, cost);
 		// Unlocking spends a skill point, which the talent screen also displays.
 		// Publishing here keeps both snapshots in step instead of leaving the screen
 		// one point ahead until the next relog.
@@ -61,12 +67,16 @@ public final class SkillProgression {
 			return profile.current().skillPoints;
 		}
 
-		void spendPoint() {
-			profile.current().skillPoints--;
+		void spendPoints(int amount) {
+			profile.current().skillPoints -= amount;
 		}
 
 		void unlock(String id) {
 			profile.current().skills.put(id, 1);
+		}
+
+		void recordPaid(String id, int amount) {
+			profile.current().paid.put(id, amount);
 		}
 	}
 }

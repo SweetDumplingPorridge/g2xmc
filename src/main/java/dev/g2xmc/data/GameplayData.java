@@ -9,6 +9,7 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
@@ -36,6 +37,7 @@ public final class GameplayData {
 	private static final String TALENTS_RESOURCE = "/data/g2xmc/gameplay/talents.json";
 	private static final String STATS_RESOURCE = "/data/g2xmc/gameplay/stats.json";
 	private static final String ARMOR_RESOURCE = "/data/g2xmc/gameplay/armor.json";
+	private static final String ECONOMY_RESOURCE = "/data/g2xmc/gameplay/economy.json";
 
 	private static final Map<String, WeaponDefinition> WEAPONS = loadWeapons();
 	private static final Map<String, SkillDefinition> SKILLS = loadSkills();
@@ -45,6 +47,7 @@ public final class GameplayData {
 	private static final Map<String, StatDefinition> STATS = loadStats();
 	private static final StatRules STAT_RULES = loadStatRules();
 	private static final ArmorRules ARMOR_RULES = loadArmorRules();
+	private static final EconomyRules ECONOMY_RULES = loadEconomyRules();
 
 	private GameplayData() {
 	}
@@ -112,6 +115,81 @@ public final class GameplayData {
 	/** MC -> G2 armour conversion parameters ({@code armor.json}). */
 	public static ArmorRules armorRules() {
 		return ARMOR_RULES;
+	}
+
+	/** Currency conversion, press, reserve and refund parameters ({@code economy.json}). */
+	public static EconomyRules economyRules() {
+		return ECONOMY_RULES;
+	}
+
+	/**
+	 * Loads {@code economy.json}.
+	 *
+	 * <p>Every value here is authored (the original economy tables are not decoded),
+	 * so the loader's job is to reject a broken table loudly rather than to derive
+	 * anything: a currency the profile cannot store, a press that pays out for free
+	 * or a negative refund loss would each be a silent economy exploit.
+	 */
+	private static EconomyRules loadEconomyRules() {
+		JsonObject root = read(ECONOMY_RESOURCE);
+		requireSchema(root, "economy.json", 1);
+		JsonArray rows = array(root, "currencies", "economy.json");
+		Map<EconomyRules.Currency, EconomyRules.CurrencyRule> currencies = new LinkedHashMap<>();
+		for (JsonElement element : rows) {
+			JsonObject row = element.getAsJsonObject();
+			String id = string(row, "id", "economy.json");
+			EconomyRules.Currency currency = EconomyRules.Currency.byId(id);
+			if (currency == null) {
+				throw new IllegalStateException("economy.json declares unknown currency '" + id + "'");
+			}
+			long perItem = integer(row, "points_per_item", id);
+			if (perItem <= 0) {
+				throw new IllegalStateException("currency " + id + " grants a non-positive amount per item");
+			}
+			List<String> legacy = new java.util.ArrayList<>();
+			for (JsonElement item : array(row, "legacy_items", id)) {
+				legacy.add(item.getAsString());
+			}
+			if (currencies.put(currency, new EconomyRules.CurrencyRule(currency, legacy, perItem)) != null) {
+				throw new IllegalStateException("economy.json declares currency " + id + " twice");
+			}
+		}
+		for (EconomyRules.Currency currency : EconomyRules.Currency.values()) {
+			if (!currencies.containsKey(currency)) {
+				throw new IllegalStateException("economy.json has no row for currency " + currency.id());
+			}
+		}
+
+		JsonObject press = obj(root, "press", "economy.json");
+		int scrapCost = integer(press, "scrap_cost", "press");
+		int rounds = integer(press, "rounds", "press");
+		if (scrapCost <= 0 || rounds <= 0) {
+			throw new IllegalStateException("economy.json press must charge and pay a positive amount");
+		}
+
+		JsonObject reserve = obj(root, "reserve", "economy.json");
+		int magazines = integer(reserve, "magazines", "reserve");
+		if (magazines <= 0) {
+			throw new IllegalStateException("economy.json reserve.magazines must be positive");
+		}
+		Set<String> infinite = new java.util.LinkedHashSet<>();
+		for (JsonElement weapon : array(reserve, "infinite_weapons", "reserve")) {
+			String weaponId = weapon.getAsString();
+			if (!WEAPONS.containsKey(weaponId)) {
+				throw new IllegalStateException("economy.json lists unknown infinite-reserve weapon "
+						+ weaponId);
+			}
+			infinite.add(weaponId);
+		}
+
+		JsonObject refund = obj(root, "refund", "economy.json");
+		double loss = number(refund, "loss_percent", "refund").doubleValue();
+		if (loss < 0.0 || loss >= 100.0) {
+			throw new IllegalStateException("economy.json refund.loss_percent must be in [0, 100)");
+		}
+
+		return new EconomyRules(currencies, new EconomyRules.Press(scrapCost, rounds),
+				new EconomyRules.Reserve(magazines, infinite), new EconomyRules.Refund(loss));
 	}
 
 	private static ArmorRules loadArmorRules() {

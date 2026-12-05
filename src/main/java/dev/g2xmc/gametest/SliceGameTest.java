@@ -2,11 +2,13 @@ package dev.g2xmc.gametest;
 
 import dev.g2xmc.G2xmc;
 import dev.g2xmc.ServerState;
+import dev.g2xmc.block.AmmoPressBlock;
 import dev.g2xmc.block.MarkerBlockEntity;
 import dev.g2xmc.character.Characters;
 import dev.g2xmc.combat.BossBars;
 import dev.g2xmc.combat.GunItem;
 import dev.g2xmc.combat.NecromorphConversion;
+import dev.g2xmc.combat.WeaponReserve;
 import dev.g2xmc.data.GameplayData;
 import dev.g2xmc.data.WeaponDefinition;
 import dev.g2xmc.entity.G2Entities;
@@ -17,6 +19,7 @@ import dev.g2xmc.entity.Necromorphs;
 import net.minecraft.world.entity.Mob;
 import dev.g2xmc.entity.NecromorphVariants;
 import dev.g2xmc.entity.Variant;
+import dev.g2xmc.player.CharacterState;
 import dev.g2xmc.player.PlayerProfile;
 import dev.g2xmc.player.Profiles;
 import dev.g2xmc.registry.G2Blocks;
@@ -166,23 +169,63 @@ public final class SliceGameTest {
 		helper.succeed();
 	}
 
+	/**
+	 * The press charges scrap <em>points</em> and feeds one weapon's reserve.
+	 *
+	 * <p>Before the economy batch it consumed a scrap item and produced an ammo
+	 * item stack, which made ammunition a second currency that could be duplicated
+	 * outside the profile. Now the transaction is points in, per-weapon reserve out,
+	 * and it is all-or-nothing: an unaffordable or full press spends nothing.
+	 */
 	@GameTest(maxTicks = 40)
-	public void ammoPressConvertsScrap(GameTestHelper helper) {
+	public void ammoPressTurnsScrapPointsIntoTheWeaponsReserve(GameTestHelper helper) {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
 		player.getInventory().clearContent();
+		PlayerProfile profile = Profiles.get(player);
+		profile.scrap = 9;
 
-		net.minecraft.world.item.ItemStack scrap = new net.minecraft.world.item.ItemStack(G2Items.AMMO_SCRAP, 3);
-		boolean pressed = dev.g2xmc.block.AmmoPressBlock.press(player, scrap);
+		WeaponDefinition def = GameplayData.weapon("light_pistol");
+		int batch = GameplayData.economyRules().press().rounds();
+		int cost = GameplayData.economyRules().press().scrapCost();
+		ItemStack gun = new ItemStack(G2Items.LIGHT_PISTOL);
+		gun.set(G2Components.MAGAZINE, 0);
 
-		if (!pressed) {
-			throw new AssertionError("press rejected 3 scrap");
-		}
-		if (!scrap.isEmpty()) {
-			throw new AssertionError("scrap not consumed, left " + scrap.getCount());
-		}
-		if (!player.getInventory().contains(new net.minecraft.world.item.ItemStack(G2Items.AMMO_LIGHT))) {
-			throw new AssertionError("no ammo produced");
-		}
+		helper.assertTrue(AmmoPressBlock.press(player, gun, def), "the press should accept 9 scrap");
+		helper.assertTrue(WeaponReserve.of(gun) == batch,
+				"the reserve should hold one batch, got " + WeaponReserve.of(gun));
+		helper.assertTrue(profile.scrap == 9 - cost,
+				"the press must charge " + cost + " points, balance is " + profile.scrap);
+
+		helper.assertTrue(AmmoPressBlock.press(player, gun, def), "a second press is affordable");
+		helper.assertTrue(WeaponReserve.of(gun) == 2 * batch, "the reserve should hold two batches");
+		helper.assertTrue(profile.scrap == 9 - 2 * cost, "the second press must also charge");
+
+		// 9 - 2 * 3 = 3 left: affordable once more, then the balance is empty.
+		helper.assertTrue(AmmoPressBlock.press(player, gun, def), "the last batch is affordable");
+		helper.assertTrue(profile.scrap == 0, "the balance should be spent down, was " + profile.scrap);
+		helper.assertFalse(AmmoPressBlock.press(player, gun, def),
+				"a press with no scrap must be refused");
+		helper.assertTrue(WeaponReserve.of(gun) == 3 * batch, "a refused press must not add rounds");
+		helper.succeed();
+	}
+
+	/** A full reserve refuses the press without charging for it. */
+	@GameTest(maxTicks = 40)
+	public void ammoPressRefusesWhenTheReserveIsFull(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.getInventory().clearContent();
+		PlayerProfile profile = Profiles.get(player);
+		profile.scrap = 30;
+
+		WeaponDefinition def = GameplayData.weapon("light_pistol");
+		ItemStack gun = new ItemStack(G2Items.LIGHT_PISTOL);
+		WeaponReserve.set(gun, WeaponReserve.capacity(def));
+
+		helper.assertFalse(AmmoPressBlock.press(player, gun, def),
+				"a full reserve must refuse the press");
+		helper.assertTrue(profile.scrap == 30, "a refused press must not charge, was " + profile.scrap);
+		helper.assertTrue(WeaponReserve.of(gun) == WeaponReserve.capacity(def),
+				"the reserve must not change");
 		helper.succeed();
 	}
 
@@ -542,30 +585,159 @@ public final class SliceGameTest {
 		helper.succeed();
 	}
 
-	/** Ammo is drawn from the inventory using the weapon's own ammo type. */
+	/**
+	 * A reload draws from the weapon's own reserve, not from inventory items.
+	 *
+	 * <p>PLAN.md section 8.5: reserves are per weapon. The reserve lives in a
+	 * component on the gun stack, so a reload of one gun can never spend another
+	 * gun's rounds.
+	 */
 	@GameTest(maxTicks = 60)
-	public void combatReloadConsumesTheWeaponsAmmoType(GameTestHelper helper) {
+	public void combatReloadDrawsFromTheWeaponReserve(GameTestHelper helper) {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
 		player.getInventory().clearContent();
-		// The mock player is creative, and creative reloads bypass ammo entirely.
-		// Turn the flag off so the inventory accounting below is the survival path.
+		// The mock player is creative, and a creative reload is free by design.
+		// Turn the flag off so the reserve accounting below is the survival path.
 		player.getAbilities().instabuild = false;
 
+		WeaponDefinition def = GameplayData.weapon("light_pistol");
+		int magazine = def.mc().magazine();
 		ItemStack pistol = new ItemStack(G2Items.LIGHT_PISTOL);
-		int magazine = GameplayData.weapon("light_pistol").mc().magazine();
 		pistol.set(G2Components.MAGAZINE, 0);
-		dev.g2xmc.combat.WeaponSlots.assign(player, 1, pistol);
+		WeaponReserve.set(pistol, 0);
+		helper.assertTrue(dev.g2xmc.combat.WeaponSlots.assign(player, 1, pistol),
+				"assign() rejected a valid gun");
 
 		helper.assertFalse(dev.g2xmc.combat.WeaponSlots.reload(player, 1),
-				"reload must fail with no ammo in the inventory");
+				"reload must fail with an empty reserve");
+		helper.assertTrue(Profiles.get(player).loadout.get(1).getOrDefault(G2Components.MAGAZINE, -1) == 0,
+				"a refused reload must leave the magazine empty");
 
-		player.getInventory().add(new ItemStack(G2Items.AMMO_LIGHT, magazine + 5));
-		helper.assertTrue(dev.g2xmc.combat.WeaponSlots.reload(player, 1), "reload should succeed with ammo");
-		helper.assertTrue(Profiles.get(player).loadout.get(1).getOrDefault(G2Components.MAGAZINE, -1) == magazine,
+		// Two magazines in reserve: one is drawn, one remains.
+		ItemStack stocked = new ItemStack(G2Items.LIGHT_PISTOL);
+		stocked.set(G2Components.MAGAZINE, 0);
+		WeaponReserve.set(stocked, 2 * magazine);
+		helper.assertTrue(dev.g2xmc.combat.WeaponSlots.assign(player, 1, stocked),
+				"assign() rejected the stocked gun");
+		helper.assertTrue(dev.g2xmc.combat.WeaponSlots.reload(player, 1),
+				"reload should succeed with a stocked reserve");
+		ItemStack racked = Profiles.get(player).loadout.get(1);
+		helper.assertTrue(racked.getOrDefault(G2Components.MAGAZINE, -1) == magazine,
 				"the magazine must be full after reloading");
-		helper.assertTrue(
-				dev.g2xmc.combat.WeaponActions.countAmmo(player, G2Items.AMMO_LIGHT) == 5,
-				"exactly the missing rounds should be consumed");
+		helper.assertTrue(WeaponReserve.of(racked) == magazine,
+				"the reload must draw exactly one magazine, reserve is " + WeaponReserve.of(racked));
+		helper.succeed();
+	}
+
+	/**
+	 * A partial magazine is refunded at 1% (rounded up) less.
+	 *
+	 * <p>This is the plan's "swapping weapons refunds 1% (rounded up) less"
+	 * applied where rounds actually move back into the reserve. The refusal half of
+	 * the test matters just as much: an unaffordable reload must not launder the
+	 * refund into a smaller magazine.
+	 */
+	@GameTest(maxTicks = 60)
+	public void reloadRefundsThePartialMagazineAtOnePercentLess(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.getInventory().clearContent();
+		player.getAbilities().instabuild = false;
+
+		WeaponDefinition def = GameplayData.weapon("light_pistol");
+		int magazine = def.mc().magazine();
+		ItemStack pistol = new ItemStack(G2Items.LIGHT_PISTOL);
+		// 11 of 12 rounds left: the refund is 11 - ceil(0.11) = 10, still short of a
+		// full magazine, so the reload must be refused and change nothing.
+		pistol.set(G2Components.MAGAZINE, magazine - 1);
+		WeaponReserve.set(pistol, 0);
+		helper.assertTrue(dev.g2xmc.combat.WeaponSlots.assign(player, 1, pistol),
+				"assign() rejected a valid gun");
+		helper.assertFalse(dev.g2xmc.combat.WeaponSlots.reload(player, 1),
+				"a refund of 10 rounds cannot pay for a 12-round magazine");
+		ItemStack refused = Profiles.get(player).loadout.get(1);
+		helper.assertTrue(refused.getOrDefault(G2Components.MAGAZINE, -1) == magazine - 1,
+				"a refused reload must leave the magazine as it was");
+		helper.assertTrue(WeaponReserve.of(refused) == 0,
+				"a refused reload must not refund the magazine, reserve is " + WeaponReserve.of(refused));
+
+		// Two extra rounds make the refund (10 + 2 = 12) exactly a magazine.
+		ItemStack stocked = new ItemStack(G2Items.LIGHT_PISTOL);
+		stocked.set(G2Components.MAGAZINE, magazine - 1);
+		WeaponReserve.set(stocked, 2);
+		helper.assertTrue(dev.g2xmc.combat.WeaponSlots.assign(player, 1, stocked),
+				"assign() rejected the stocked gun");
+		helper.assertTrue(dev.g2xmc.combat.WeaponSlots.reload(player, 1),
+				"12 rounds (10 refunded + 2 held) should pay for one magazine");
+		ItemStack reloaded = Profiles.get(player).loadout.get(1);
+		helper.assertTrue(reloaded.getOrDefault(G2Components.MAGAZINE, -1) == magazine,
+				"the magazine must be full");
+		helper.assertTrue(WeaponReserve.of(reloaded) == 0,
+				"the refund and the two held rounds must both be spent, reserve is "
+						+ WeaponReserve.of(reloaded));
+		helper.succeed();
+	}
+
+	/**
+	 * The sidearm never runs out of rounds (PLAN.md section 8.5).
+	 *
+	 * <p>Slot identity is what makes it unlimited, not the weapon: the same camera
+	 * in a main slot does spend its reserve.
+	 */
+	@GameTest(maxTicks = 60)
+	public void sidearmReserveNeverRunsOut(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.getInventory().clearContent();
+		player.getAbilities().instabuild = false;
+		Profiles.get(player).active = "aya";
+
+		ItemStack camera = new ItemStack(G2Items.CAMERA);
+		camera.set(G2Components.MAGAZINE, 0);
+		WeaponReserve.set(camera, 0);
+		helper.assertTrue(dev.g2xmc.combat.WeaponSlots.assign(player,
+				dev.g2xmc.combat.WeaponLoadout.SIDEARM, camera),
+				"the camera is aya's sidearm");
+		helper.assertTrue(dev.g2xmc.combat.WeaponSlots.reload(player,
+				dev.g2xmc.combat.WeaponLoadout.SIDEARM),
+				"the sidearm must reload from an unlimited reserve");
+		ItemStack racked = Profiles.get(player).loadout.get(dev.g2xmc.combat.WeaponLoadout.SIDEARM);
+		helper.assertTrue(racked.getOrDefault(G2Components.MAGAZINE, -1)
+				== GameplayData.weapon("camera").mc().magazine(), "the sidearm magazine must be full");
+
+		// The same gun in a main slot obeys the finite reserve.
+		ItemStack drained = new ItemStack(G2Items.CAMERA);
+		drained.set(G2Components.MAGAZINE, 0);
+		WeaponReserve.set(drained, 0);
+		helper.assertTrue(dev.g2xmc.combat.WeaponSlots.assign(player, 0, drained),
+				"a main slot takes any gun");
+		helper.assertFalse(dev.g2xmc.combat.WeaponSlots.reload(player, 0),
+				"the same gun in a main slot must obey its empty reserve");
+		helper.succeed();
+	}
+
+	/** Two identical guns keep two independent reserves (dual wield). */
+	@GameTest(maxTicks = 60)
+	public void dualWieldReservesStayIndependent(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.getInventory().clearContent();
+		player.getAbilities().instabuild = false;
+
+		WeaponDefinition def = GameplayData.weapon("light_pistol");
+		int magazine = def.mc().magazine();
+		ItemStack left = new ItemStack(G2Items.LIGHT_PISTOL);
+		left.set(G2Components.MAGAZINE, 0);
+		WeaponReserve.set(left, 3 * magazine);
+		ItemStack right = new ItemStack(G2Items.LIGHT_PISTOL);
+		right.set(G2Components.MAGAZINE, 0);
+		WeaponReserve.set(right, magazine);
+		helper.assertTrue(dev.g2xmc.combat.WeaponSlots.assign(player, 0, left), "first gun refused");
+		helper.assertTrue(dev.g2xmc.combat.WeaponSlots.assign(player, 1, right), "second gun refused");
+
+		helper.assertTrue(dev.g2xmc.combat.WeaponSlots.reload(player, 0), "the first gun should reload");
+		helper.assertTrue(WeaponReserve.of(Profiles.get(player).loadout.get(0)) == 2 * magazine,
+				"the first reserve must drop by one magazine");
+		helper.assertTrue(WeaponReserve.of(Profiles.get(player).loadout.get(1)) == magazine,
+				"the second reserve must be untouched, was "
+						+ WeaponReserve.of(Profiles.get(player).loadout.get(1)));
 		helper.succeed();
 	}
 
@@ -2350,6 +2522,111 @@ public final class SliceGameTest {
 		helper.assertTrue(pending.get("wind_dash") > 0, "the queued cooldown carries no ticks");
 		helper.assertFalse(pending.containsKey("wind_blade"),
 				"a ready skill must not be queued as cooling down");
+		helper.succeed();
+	}
+
+	// ---- B6: the point economy ------------------------------------------
+
+	/**
+	 * Legacy currency items become points with no free inventory slot.
+	 *
+	 * <p>This is the "满背包迁移不丢账" acceptance item from the B6 plan: the old
+	 * conversion handed the player an item back, so a full inventory silently lost
+	 * it. Points need no slot, and the item side is emptied in the same pass, so the
+	 * conversion is also idempotent — a second pass must grant nothing.
+	 */
+	@GameTest(maxTicks = 60)
+	public void legacyCurrencyMigratesIntoPointsWithAFullInventory(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.getInventory().clearContent();
+		PlayerProfile profile = Profiles.get(player);
+		profile.scrap = 0;
+		profile.credits = 0;
+		profile.tech = 0;
+
+		// Fill every slot: 10 scrap stacks, 1 junk, 1 tech datum.
+		int size = player.getInventory().getContainerSize();
+		for (int i = 0; i < size; i++) {
+			player.getInventory().setItem(i, new ItemStack(G2Items.AMMO_SCRAP, i == 0 ? 1 : 64));
+		}
+		player.getInventory().setItem(size - 1, new ItemStack(G2Items.JUNK_VALUABLE, 1));
+		player.getInventory().setItem(size - 2, new ItemStack(G2Items.TECH_DATA, 1));
+		helper.assertTrue(player.getInventory().getFreeSlot() < 0, "the inventory should be full");
+
+		var rules = GameplayData.economyRules();
+		long perScrap = rules.rule(dev.g2xmc.data.EconomyRules.Currency.SCRAP).pointsPerItem();
+		long perJunk = rules.rule(dev.g2xmc.data.EconomyRules.Currency.CREDITS).pointsPerItem();
+		long perTech = rules.rule(dev.g2xmc.data.EconomyRules.Currency.TECH).pointsPerItem();
+		long expectedScrap = 1 + 64L * (size - 3);
+
+		var first = dev.g2xmc.player.Economy.migrate(player);
+		helper.assertTrue(!first.empty(), "the migration should have found the legacy stacks");
+		helper.assertTrue(profile.scrap == expectedScrap * perScrap,
+				"scrap points wrong: " + profile.scrap + " != " + expectedScrap * perScrap);
+		helper.assertTrue(profile.credits == perJunk, "credits points wrong: " + profile.credits);
+		helper.assertTrue(profile.tech == perTech, "tech points wrong: " + profile.tech);
+		helper.assertTrue(player.getInventory().getFreeSlot() >= 0,
+				"the converted slots must be emptied (no item is handed back)");
+
+		var second = dev.g2xmc.player.Economy.migrate(player);
+		helper.assertTrue(second.empty(), "a second migration must find nothing");
+		helper.assertTrue(profile.scrap == expectedScrap * perScrap,
+				"the second migration double-credited scrap: " + profile.scrap);
+		helper.succeed();
+	}
+
+	/**
+	 * A character switch refunds what was actually paid for a skill.
+	 *
+	 * <p>The old refund read {@code skillPointCost} from the live table. With a
+	 * ledger entry of 3 and a table cost of 1, the old code returned 1 — and, in the
+	 * other direction, a table cost above the 1 point the unlock charged would have
+	 * minted points on every switch. The ledger is the amount actually spent.
+	 */
+	@GameTest(maxTicks = 60)
+	public void characterSwitchRefundsTheRecordedSkillPrice(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.getInventory().clearContent();
+		PlayerProfile profile = Profiles.get(player);
+		profile.active = "aya";
+		CharacterState aya = profile.of("aya");
+		aya.skillPoints = 0;
+		aya.skills.put("wind_dash", 1);
+		aya.paid.put("wind_dash", 3);
+		// Reference: what the table alone would have refunded.
+		int tablePrice = Math.max(1, GameplayData.skill("wind_dash").skillPointCost());
+		helper.assertTrue(tablePrice != 3, "the fixture must differ from the table price");
+
+		helper.assertTrue(dev.g2xmc.character.CharacterSwitch.switchTo(player, "ten", false)
+				== dev.g2xmc.character.CharacterSwitch.Result.SWITCHED, "switch away failed");
+		helper.assertTrue(aya.skillPoints == 0, "switching away must not refund the target's skills");
+		helper.assertTrue(dev.g2xmc.character.CharacterSwitch.switchTo(player, "aya", false)
+				== dev.g2xmc.character.CharacterSwitch.Result.SWITCHED, "switch back failed");
+		helper.assertTrue(aya.skillPoints == 3,
+				"the refund must use the recorded price 3, got " + aya.skillPoints
+						+ " (table price is " + tablePrice + ")");
+		helper.assertTrue(aya.skills.isEmpty(), "the refunded skill levels must be cleared");
+		helper.assertTrue(aya.paid.isEmpty(), "the refunded ledger entries must be cleared");
+		helper.succeed();
+	}
+
+	/** A save written before the ledger existed refunds the table price. */
+	@GameTest(maxTicks = 60)
+	public void characterSwitchFallsBackToTheTablePriceWithoutALedger(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.getInventory().clearContent();
+		PlayerProfile profile = Profiles.get(player);
+		profile.active = "aya";
+		CharacterState aya = profile.of("aya");
+		aya.skillPoints = 0;
+		aya.skills.put("wind_dash", 1);
+		aya.paid.clear();
+
+		int tablePrice = Math.max(1, GameplayData.skill("wind_dash").skillPointCost());
+		dev.g2xmc.character.CharacterSwitch.switchTo(player, "ten", false);
+		dev.g2xmc.character.CharacterSwitch.switchTo(player, "aya", false);
+		helper.assertTrue(aya.skillPoints == tablePrice,
+				"an old save must refund the table price " + tablePrice + ", got " + aya.skillPoints);
 		helper.succeed();
 	}
 }

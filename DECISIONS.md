@@ -815,3 +815,62 @@
 - **未覆盖 / 待裁定**：① `WeaponLoadout` 内部未知字段（见上）；② 未来 schema 的玩家可见提示
   （当前只写日志），口径 A/B/C 已写入 PROGRESS 待裁定，按 A 推进；③ 满背包迁移与改价前已支付
   金额口径依赖 B6 经济，作为其验收条件。
+
+## D57 — 经济用点数而不是物品，备弹挂在枪上，技能退款按实付
+
+- **日期**：2026-12-06
+- **背景**：B6 经济。核实的两个前提：① `PlayerProfile` 早有 `credits/tech/scrap` 三计数，但 `scrap`
+  从无写入路径，真正流通的是 `ammo_scrap` / `junk_valuable` / `tech_data` / `ammo_light` 四个物品；
+  ② 换弹直接从背包扣 `ammo_light`，没有"每枪备弹"这个概念。于是 PLAN §8.5 的六项要求在代码里
+  都没有落点，且同一份余额存在两套真相（计数与物品）。
+- **决策 1（货币只留点数）**：三种货币统一由 `player/Economy` 读写 `PlayerProfile` 的计数，物品形式
+  只作为**旧存档的迁移载体**存在。
+  - 为什么不是"物品与点数并存"：并存就是两份真相，复制物品、`drop` 产物、死亡掉落都会让点数与物品
+    对不上；而 `copyOnDeath` 的计数本来就满足"死亡不丢"。
+  - 迁移（`Economy.migrate`）在登录时执行：清空物品 → 记点，天然幂等，且**不需要背包空格**（这正是
+    「满背包迁移不丢账」）。旧实现把产物 `add` 进背包、失败就 `drop`，满背包时是"掉在地上"而非入账。
+  - 汇率（1 / 25 / 10）与铸造台价格产量（3 → 6）都写进 `economy.json` 并注明 **authored**：原作
+    经济表未解码，写死在 Java 里会让"这是不是原作数值"变得不可区分。
+  - 旧物品 id 在 `Economy.init()`（物品注册之后）解析，typo **启动即失败**：否则旧存档那堆物品会永远
+    换不成点数，且没有任何报错。
+- **决策 2（备弹挂在枪上）**：新增组件 `g2xmc:reserve`，容量 = 弹匣 × `economy.reserve.magazines`。
+  - 为什么不做账户级备弹表：PLAN §8.5 要"每个武器各自的备弹"，双持同型枪要"备弹独立"。挂在
+    `ItemStack` 上这两条同时成立，且天然随存档/交换/掉落移动，不需要额外的清理路径（对比
+    `SkillExecutor` 的 UUID 表与 D34 的泄漏教训）。
+  - 换弹是"退余弹 + 取一整匣"的**单次事务**：先算完退款与余额，再决定是否写入。失败零副作用是刻意
+    的——否则"备弹不足"的拒绝路径会把余弹洗进备弹，等于用小弹匣换大储备。
+  - `unlimited(def, slot)` 的判据是**槽位 + 数据**：副武器槽恒无限（PLAN §8.5），`economy.json` 里
+    列出的枪（`pistol_heavy`，内容清单记其默认弹种无限）恒无限。同一把照相机进主槽仍消耗备弹，
+    所以"无限"不是枪的属性。
+  - 备弹容量与汇率一样是 authored（`ammo_pack` 未解码），但**容量也进 JSON**：owner 拿到原作列后
+    改一行即可，不必改代码。
+- **决策 3（退款按实付）**：`CharacterState.paid` 记录解锁时实际扣掉的点数，退款读账本。
+  - 触发点是"改价前已支付金额口径"：旧实现解锁恒扣 1 点、退款读**当前**表价，方向相反。表价 >1 时
+    "1 点解锁 → 切角色退 N 点"可以无限铸点（当前表价全为 1，属潜伏缺陷）。现在解锁按声明价扣、
+    退款按账本退，两侧同源。
+  - 旧存档没有账本项：回退到 `max(1, skillPointCost)`，与历史行为逐字一致，所以老存档不会突然多退
+    或少退。
+  - 账本随技能等级一起清空（切角色退款时），否则同名技能二次解锁会把旧价再退一次。
+  - 为什么必须提 schema 号：`paid` 本身是加法字段，但**看不见账本的旧构建会把退款算错**，这比"少
+    一个未知字段"严重，所以 `SCHEMA` 2 → 3，让旧构建的 `foreign()` 生效并原样保留字段（D56）。
+- **决策 4（1% 落点）**：PLAN §8.5 的「swapping weapons refunds 1% (rounded up) less」实现在"换弹把
+  弹匣余弹退回备弹"这一步，`refund(n) = n - ceil(n × 1%)`：任何非空退款至少损失 1 发，所以"每打一发
+  就补满"有成本。为什么不放在 `assignHeld`：本模型里弹匣随枪走，换枪不移动任何子弹，那条路径上没有
+  "退回"可扣。另一种读法（卸下武器时结算）记入 PROGRESS 待裁定，改它只需动 `WeaponActions.reload`
+  的调用点。
+- **决策 5（战利品直接记点）**：尸变体掉落改为给击杀者记点，非玩家击杀不掉落。
+  - 理由同上：物品形态是同一份余额的第二份真相；而且躺在地上的物品要等玩家下次登录才转换，中间
+    可能被别的会话/存档状态割裂。
+  - 代价是"环境击杀无收益"，这一点与"货币玩家绑定"自洽，已记入口径与待裁定。
+- **影响面**：新增 `data/EconomyRules`、`player/Economy`、`combat/WeaponReserve`、
+  `data/g2xmc/gameplay/economy.json`、组件 `RESERVE`；改 `GameplayData`（加载 + 校验）、
+  `WeaponActions`（换弹改备弹，删 `ammoItem/countAmmo/consumeAmmo`）、`WeaponSlots.reload`（传槽位）、
+  `AmmoPressBlock`（收点数喂枪，补 `useWithoutItem`）、`G2Events`（迁移 + 战利品）、`CharacterState`
+  （`paid`）、`CharacterSwitch`/`SkillProgression`（账本）、`PlayerProfile.SCHEMA`、`G2Commands`
+  （kit/info）。
+- **验证**：单测 132 → 143、GameTest 81 → 88。反向验证三轮均精确失败：退款取整去掉损失（单测 2 项）、
+  迁移/账本/扣费同时破坏（GameTest 3 项，文案各自对上）、退款取整改 floor（GameTest 备弹断言
+  `reserve is 1`，证明游戏内路径与单测走同一份实现）。
+- **未覆盖**：客户端铸造台交互未目视（按 26.2 的 `useItemOn → TryWithEmptyHandInteraction →
+  useWithoutItem` 顺序实现，已在 `.dev-sources` 核对服务端回退）；HUD 不显示备弹（随 B7）；
+  备弹不分弹种；`+备弹量` 类天赋通道尚无落点。

@@ -7,14 +7,11 @@ import dev.g2xmc.player.CharacterState;
 import dev.g2xmc.player.PlayerProfile;
 import dev.g2xmc.player.Profiles;
 import dev.g2xmc.registry.G2Components;
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
-import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 
 /**
@@ -104,40 +101,43 @@ public final class WeaponActions {
 	}
 
 	/**
-	 * Refills the magazine from the matching ammo item.
+	 * Refills the magazine from the weapon's own reserve.
+	 *
+	 * <p>The held-item path; combat mode passes its slot so the sidearm slot and
+	 * the unlimited-reserve guns behave correctly (see {@link WeaponReserve}).
 	 *
 	 * @return {@code true} when the magazine was refilled
 	 */
 	public static boolean reload(ServerLevel level, ServerPlayer player, ItemStack stack, WeaponDefinition def) {
-		WeaponDefinition.Mc mc = def.mc();
-		if (mc.reloadTicks() <= 0) {
-			// Zero reload time (e.g. the revolver row) is an instant top-up.
-			return topUp(level, player, stack, def);
-		}
-		int rounds = stack.getOrDefault(G2Components.MAGAZINE, 0);
-		if (rounds >= mc.magazine()) {
-			player.sendSystemMessage(Component.literal("弹匣已满"));
-			return false;
-		}
-		return topUp(level, player, stack, def);
+		return reload(level, player, stack, def, -1);
 	}
 
-	private static boolean topUp(ServerLevel level, ServerPlayer player, ItemStack stack, WeaponDefinition def) {
+	/**
+	 * Refills the magazine from the weapon's own reserve.
+	 *
+	 * <p>PLAN.md section 8.5: reserves are per weapon, the sidearm never runs out,
+	 * and a swap refunds "1% (rounded up) less". The refund happens here because
+	 * this is the only place a partial magazine physically returns to the reserve:
+	 * the rounds left in the magazine are dumped back (minus the rounding rule)
+	 * and a full magazine is drawn, so topping up after every shot costs 1% of
+	 * what was in the magazine.
+	 *
+	 * <p>Failure is a no-op: nothing is refunded or withdrawn unless the whole
+	 * reload can be paid for, so a refused reload cannot be used to launder rounds.
+	 *
+	 * @param slot the combat weapon slot ({@code -1} for the held-item path)
+	 */
+	public static boolean reload(ServerLevel level, ServerPlayer player, ItemStack stack, WeaponDefinition def,
+			int slot) {
 		WeaponDefinition.Mc mc = def.mc();
 		int rounds = stack.getOrDefault(G2Components.MAGAZINE, 0);
-		int needed = mc.magazine() - rounds;
-		Item ammo = ammoItem(mc.ammoType());
-		int available = countAmmo(player, ammo);
-		boolean creative = player.getAbilities().instabuild;
-		if (!creative && available < needed) {
-			player.sendSystemMessage(Component.literal("弹药不足：需要 " + needed + "，持有 " + available));
+		if (rounds >= mc.magazine()) {
+			player.sendSystemMessage(Component.literal("弹匣已满（" + rounds + "/" + mc.magazine() + "）"));
 			return false;
 		}
-		if (!creative) {
-			consumeAmmo(player, ammo, needed);
+		if (!topUp(player, stack, def, slot)) {
+			return false;
 		}
-		stack.set(G2Components.MAGAZINE, mc.magazine());
-		player.sendOverlayMessage(Component.literal("已换弹 " + mc.magazine() + "/" + mc.magazine()));
 		if (mc.reloadTicks() > 0) {
 			// Reload-time talents scale the cooldown, not the magazine count.
 			double reloadBonus = dev.g2xmc.talent.TalentModifiers.value(
@@ -152,48 +152,40 @@ public final class WeaponActions {
 	}
 
 	/**
-	 * Resolves a weapon's {@code ammo_type} id to an item.
+	 * Moves rounds from the reserve into the magazine.
 	 *
-	 * <p>Returns {@code null} for an unknown id rather than guessing: a typo in
-	 * the definition table must not silently fall back to "any ammo works".
+	 * <p>Computes the whole transaction before touching the stack: refund the
+	 * partial magazine (with the 1% loss), then check the reserve can cover a full
+	 * magazine. Only then is anything written, so a failed reload leaves the
+	 * magazine and the reserve exactly as they were.
 	 */
-	public static Item ammoItem(String ammoType) {
-		Identifier id = Identifier.tryParse(ammoType);
-		if (id == null) {
-			return null;
-		}
-		return BuiltInRegistries.ITEM.getValue(id);
-	}
+	private static boolean topUp(ServerPlayer player, ItemStack stack, WeaponDefinition def,
+			int slot) {
+		WeaponDefinition.Mc mc = def.mc();
+		boolean creative = player.getAbilities().instabuild;
+		int rounds = stack.getOrDefault(G2Components.MAGAZINE, 0);
+		boolean unlimited = WeaponReserve.unlimited(def, slot);
 
-	public static int countAmmo(ServerPlayer player, Item ammo) {
-		if (ammo == null) {
-			return 0;
+		// A creative player reloads for free, exactly like an unlimited reserve.
+		if (creative || unlimited) {
+			stack.set(G2Components.MAGAZINE, mc.magazine());
+			player.sendOverlayMessage(Component.literal(
+					"已换弹 " + mc.magazine() + "/" + mc.magazine() + "  " + WeaponReserve.describe(def, stack, slot)));
+			return true;
 		}
-		int total = 0;
-		var inventory = player.getInventory();
-		for (int i = 0; i < inventory.getContainerSize(); i++) {
-			ItemStack stack = inventory.getItem(i);
-			if (stack.is(ammo)) {
-				total += stack.getCount();
-			}
-		}
-		return total;
-	}
 
-	public static void consumeAmmo(ServerPlayer player, Item ammo, int amount) {
-		if (ammo == null) {
-			return;
+		int refunded = WeaponReserve.refund(rounds);
+		int cap = WeaponReserve.capacity(def);
+		int reserveAfterRefund = Math.min(cap, WeaponReserve.of(stack) + refunded);
+		if (reserveAfterRefund < mc.magazine()) {
+			player.sendSystemMessage(Component.literal("备弹不足：需要 " + mc.magazine()
+					+ "，换回 " + refunded + " 后持有 " + reserveAfterRefund));
+			return false;
 		}
-		int left = amount;
-		var inventory = player.getInventory();
-		for (int i = 0; i < inventory.getContainerSize() && left > 0; i++) {
-			ItemStack stack = inventory.getItem(i);
-			if (!stack.is(ammo)) {
-				continue;
-			}
-			int take = Math.min(left, stack.getCount());
-			stack.shrink(take);
-			left -= take;
-		}
+		WeaponReserve.set(stack, reserveAfterRefund - mc.magazine());
+		stack.set(G2Components.MAGAZINE, mc.magazine());
+		player.sendOverlayMessage(Component.literal("已换弹 " + mc.magazine() + "/" + mc.magazine()
+				+ "  " + WeaponReserve.describe(def, stack, slot)));
+		return true;
 	}
 }

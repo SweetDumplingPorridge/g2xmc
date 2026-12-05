@@ -75,6 +75,7 @@ public final class G2Commands {
 											+ " 技能点=" + state.skillPoints
 											+ " 属性点=" + state.statePoints
 											+ " 扬升=" + profile.ascension
+											+ " 废料=" + profile.scrap
 											+ " 信用点=" + profile.credits
 											+ " 科研点=" + profile.tech), false);
 							return 1;
@@ -150,8 +151,16 @@ public final class G2Commands {
 										})))
 						.then(Commands.literal("kit").executes(ctx -> {
 							ServerPlayer player = ctx.getSource().getPlayerOrException();
-							player.getInventory().add(new ItemStack(G2Items.LIGHT_PISTOL));
-							player.getInventory().add(new ItemStack(G2Items.AMMO_LIGHT, 64));
+							// A playable gun: full magazine and a full reserve, since ammo is
+							// no longer an item (the press turns scrap points into reserve).
+							var pistolDef = dev.g2xmc.data.GameplayData.weapon("light_pistol");
+							ItemStack pistol = new ItemStack(G2Items.LIGHT_PISTOL);
+							pistol.set(dev.g2xmc.registry.G2Components.MAGAZINE, pistolDef.mc().magazine());
+							pistol.set(dev.g2xmc.registry.G2Components.RESERVE,
+									dev.g2xmc.combat.WeaponReserve.capacity(pistolDef));
+							player.getInventory().add(pistol);
+							dev.g2xmc.player.Economy.add(Profiles.get(player),
+									dev.g2xmc.data.EconomyRules.Currency.SCRAP, 64);
 							player.getInventory().add(new ItemStack(G2Items.FIELD_JACKET));
 							player.getInventory().add(new ItemStack(G2Items.FIELD_PANTS));
 							player.getInventory().add(new ItemStack(G2Items.FIELD_BOOTS));

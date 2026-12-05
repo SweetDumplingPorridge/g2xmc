@@ -17,6 +17,22 @@ public final class G2Components {
 					.networkSynchronized(ByteBufCodecs.VAR_INT)
 					.build());
 
+	/**
+	 * Rounds held in reserve for one gun.
+	 *
+	 * <p>Stored on the gun stack, not in the profile, so a reserve is per weapon
+	 * instance: two identical guns (the dual-wield case) each keep their own
+	 * reserve, exactly as PLAN.md section 8.5 requires. A stack without the
+	 * component has an empty reserve, and the ammo press is what fills it.
+	 */
+	public static final DataComponentType<Integer> RESERVE = Registry.register(
+			net.minecraft.core.registries.BuiltInRegistries.DATA_COMPONENT_TYPE,
+			G2xmc.id("reserve"),
+			DataComponentType.<Integer>builder()
+					.persistent(Codec.INT)
+					.networkSynchronized(ByteBufCodecs.VAR_INT)
+					.build());
+
 	// The quality data component used to be registered here but was never read or
 	// written by any code path (review §2.3). It is removed until the loot/quality
 	// system actually consumes it, so the registry does not advertise a component

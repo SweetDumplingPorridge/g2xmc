@@ -6,12 +6,40 @@
 
 ### Added
 
+- 经济点数化（D57）：新增 `data/g2xmc/gameplay/economy.json` + `data/EconomyRules`（三货币的旧物品
+  汇率、铸造台价格与产量、备弹容量、退款损失比例，全部注明 authored，只有 1% 退款损失来自 PLAN §8.5）
+  与 `player/Economy`（`get/add/spend/migrate`，饱和运算、`spend` 全有或全无）。废料 / 信用点 / 科研点
+  从此只存在于玩家档案里，`copyOnDeath` 保证死亡不丢
+- `Economy.migrate(player)`：登录时把旧货币物品一次性转成点数（`ammo_scrap`/`ammo_light` → 废料 1:1、
+  `junk_valuable` → 信用点 1:25、`tech_data` → 科研点 1:10）。清空物品即入账，**不需要背包空格**，
+  重复执行不会二次入账
+- 每枪备弹：新增组件 `g2xmc:reserve` 与 `combat/WeaponReserve`（容量 = 弹匣 × 4、写入夹上限、
+  `refund` 取整、`unlimited` 判定）。备弹挂在枪的 `ItemStack` 上，因此双持两把同型枪的备弹天然独立
+- 副武器恒不耗备弹、`pistol_heavy` 按内容清单的无限默认弹种兜底；判据是"槽位 + 数据"，同一把枪进
+  主槽仍然消耗备弹
+- 铸造台改为**收废料点数、喂某一把枪的备弹**：手持枪喂该枪，空手喂战斗态当前槽（并写回机架）；
+  备弹已满或点数不足时一分不扣
+- 技能退款账本 `CharacterState.paid`（技能 → 实付点数）：解锁按声明价扣、切角色按账本退；
+  `PlayerProfile.SCHEMA` 2 → 3
+- `/g2 kit` 改为发放"满弹匣 + 满备弹"的枪与废料点数；`/g2 character info` 补印废料
+- `EconomyRulesTest`（8 项）+ `ProfileCodecTest` 2 项 + `CharacterDataTest` 1 项
 - 存档字段保留 `player/SchemaCompat.preservingUnknown`（D56）：把本版本不认识的字段以 `Dynamic`
   存下并在保存时合并回写，已知字段优先；`schemaVersion` 取 `max(载入值, SCHEMA)`（v1 升到 2、
   未来的 v3 保持 3），`PlayerProfile.foreign()` 供登录告警。`PlayerProfile` 与 `CharacterState` 均套用
 - `CharacterSwitch.normalizeSidearm(player)`：读档后把与当前角色不符的副武器收回背包（背包满则
   保留但不可用），登录时执行；`WeaponSlots.fire`/`reload` 增加副武器白名单守卫并在被拒时惰性重试归一化
 - `ProfileCodecTest` 覆盖 v1→v2 无损往返、未来 schema 字段与版本号保留、声明字段清单与实际编码键一致
+
+### Fixed
+
+- **货币有两份真相（点数化没落地）**：`scrap` 计数从无写入路径，流通物是四个物品；满背包时铸造台
+  把产物 `drop` 到地上而不是入账。现在货币只有点数一份真相，旧物品在登录时无损转换
+- **技能退款可能凭空铸点（潜伏）**：解锁恒扣 1 点、退款读**当前**表价，任一技能定义价 > 1 时
+  "1 点解锁 → 切角色退 N 点"可无限循环。现在两侧都读账本，旧存档无账本项时回退表价
+- **换弹不区分武器**：此前所有枪共享背包里的同一种弹药物品，没有每枪备弹；失败路径还会在拒绝时
+  改动状态。现在换弹从本枪备弹取一整匣，且"备弹不足"是零副作用失败
+- 尸变体掉落由物品改为给击杀者记点（玩家绑定货币不再以物品形式躺在地上，避免第二次转换/丢弃）
+- 移除已无调用者的 `WeaponActions.ammoItem/countAmmo/consumeAmmo`
 
 ### Fixed
 
@@ -175,7 +203,13 @@
 - 开镜的视野缩放/枪模位移与滑铲的降身位需要客户端渲染，尚未实现（只有数值与判定）
 - `gunshot_ap` 不在 `#minecraft:bypasses_cooldown`：10 tick 内的第二发穿甲命中只结算增量，「每发子弹是否都算」属平衡口径，待 owner 裁定
 - 存档里已存在的不兼容副武器尚未在读档时归一化（随 B6 存档边界处理）；跨维度时客户端危险圈不会立即清除
-- 「副武器必带」只做了槽位白名单，未强制发放；副武器无限备弹、按枪备弹、换枪回收随 B6
+- 「副武器必带」只做了槽位白名单，未强制发放；副武器无限备弹与按枪备弹已在 B6 经济落地（D57），
+  「强制发弹」仍属装备/经济决策
+- 备弹容量（4 个弹匣）、旧货币汇率（1 / 25 / 10）、铸造台价格产量均为 authored 数值：原作的
+  `ammo_pack` 列与经济表尚未解码；备弹不分弹种，`+备弹量` 类天赋通道也还没有落点
+- HUD 不显示备弹数字（只在换弹/铸造时用 overlay 文案报一次）；铸造台的空手/手持交互按 26.2 的
+  `useItemOn → TryWithEmptyHandInteraction → useWithoutItem` 顺序实现，未经显示会话目视
+- 货币玩家绑定后，非玩家击杀的尸变体不再掉落任何东西（口径见 D57 决策 5）
 - 护盾/护甲/忍痛三条 HUD 未做（B7）；犬走椛「闪避转免伤」与天赋背身角度扩展缺数据
 - 天赋中 64 条的效果在蓝图字节码里，未解码，`effects` 为空并标 `script_driven`
 - 63 个天赋效果键中只有 5 个有忠实通道；其余（护盾/耐力/后坐/掉落率/隐蔽等）属 G2 专有系统，
