@@ -32,10 +32,19 @@ import com.google.gson.JsonParser;
 public final class GameplayData {
 	private static final String WEAPONS_RESOURCE = "/data/g2xmc/gameplay/weapons.json";
 	private static final String SKILLS_RESOURCE = "/data/g2xmc/gameplay/skills.json";
+	private static final String CHARACTERS_RESOURCE = "/data/g2xmc/gameplay/characters.json";
+	private static final String TALENTS_RESOURCE = "/data/g2xmc/gameplay/talents.json";
+	private static final String STATS_RESOURCE = "/data/g2xmc/gameplay/stats.json";
+	private static final String ARMOR_RESOURCE = "/data/g2xmc/gameplay/armor.json";
 
 	private static final Map<String, WeaponDefinition> WEAPONS = loadWeapons();
 	private static final Map<String, SkillDefinition> SKILLS = loadSkills();
 	private static final Map<String, List<String>> CHARACTER_SKILLS = loadCharacterSkills();
+	private static final Map<String, CharacterDefinition> CHARACTERS = loadCharacters();
+	private static final Map<String, TalentDefinition> TALENTS = loadTalents();
+	private static final Map<String, StatDefinition> STATS = loadStats();
+	private static final StatRules STAT_RULES = loadStatRules();
+	private static final ArmorRules ARMOR_RULES = loadArmorRules();
 
 	private GameplayData() {
 	}
@@ -68,6 +77,198 @@ public final class GameplayData {
 		return CHARACTER_SKILLS.getOrDefault(characterId, List.of());
 	}
 
+	public static CharacterDefinition character(String id) {
+		return CHARACTERS.get(id);
+	}
+
+	public static Map<String, CharacterDefinition> characters() {
+		return CHARACTERS;
+	}
+
+	public static TalentDefinition talent(String id) {
+		return TALENTS.get(id);
+	}
+
+	public static Map<String, TalentDefinition> talents() {
+		return TALENTS;
+	}
+
+	public static StatDefinition stat(String id) {
+		return STATS.get(id);
+	}
+
+	public static Map<String, StatDefinition> stats() {
+		return STATS;
+	}
+
+	public static StatRules statRules() {
+		return STAT_RULES;
+	}
+
+	public static StatRules.Caps statCaps() {
+		return STAT_RULES.caps();
+	}
+
+	/** MC -> G2 armour conversion parameters ({@code armor.json}). */
+	public static ArmorRules armorRules() {
+		return ARMOR_RULES;
+	}
+
+	private static ArmorRules loadArmorRules() {
+		JsonObject root = read(ARMOR_RESOURCE);
+		requireSchema(root, "armor.json", 1);
+		JsonObject coverage = obj(root, "coverage", "coverage");
+		JsonObject efficiency = obj(root, "efficiency", "efficiency");
+		JsonObject toughness = obj(efficiency, "toughness_per_point", "efficiency");
+		JsonObject capacity = obj(root, "capacity", "capacity");
+		JsonObject dodge = obj(root, "dodge", "dodge");
+		return new ArmorRules(
+				number(coverage, "armor_points_full", "coverage").doubleValue(),
+				number(coverage, "max", "coverage").doubleValue(),
+				number(toughness, "ranged", "toughness_per_point").doubleValue(),
+				number(toughness, "melee", "toughness_per_point").doubleValue(),
+				number(toughness, "magic", "toughness_per_point").doubleValue(),
+				number(efficiency, "specialty_bonus", "efficiency").doubleValue(),
+				number(capacity, "per_armor_point", "capacity").doubleValue(),
+				number(capacity, "minimum", "capacity").doubleValue(),
+				number(dodge, "arc_degrees", "dodge").doubleValue());
+	}
+
+	private static Map<String, StatDefinition> loadStats() {
+		JsonObject root = read(STATS_RESOURCE);
+		requireSchema(root, "stats.json", 1);
+		JsonArray rows = array(root, "stats", "stats.json");
+		Map<String, StatDefinition> out = new LinkedHashMap<>();
+		for (JsonElement element : rows) {
+			JsonObject row = element.getAsJsonObject();
+			String id = string(row, "id", "stat");
+			List<StatDefinition.Gain> gains = new java.util.ArrayList<>();
+			for (JsonElement gainElement : array(row, "gains", id)) {
+				JsonObject gainRow = gainElement.getAsJsonObject();
+				// StatChannel.of throws on an unknown name: a typo fails at startup.
+				gains.add(new StatDefinition.Gain(
+						dev.g2xmc.stats.StatChannel.of(string(gainRow, "channel", id)),
+						number(gainRow, "per_point", id).doubleValue()));
+			}
+			StatDefinition def = new StatDefinition(id, string(row, "display", id), List.copyOf(gains));
+			if (out.putIfAbsent(id, def) != null) {
+				throw new IllegalStateException("duplicate stat id in " + STATS_RESOURCE + ": " + id);
+			}
+		}
+		for (String required : new String[] { "str", "vit", "dex", "agi", "int", "pow" }) {
+			if (!out.containsKey(required)) {
+				throw new IllegalStateException(STATS_RESOURCE + " is missing stat '" + required + "'");
+			}
+		}
+		return Collections.unmodifiableMap(out);
+	}
+
+	private static StatRules loadStatRules() {
+		JsonObject root = read(STATS_RESOURCE);
+		JsonObject budget = obj(root, "budget", "budget");
+		JsonObject caps = obj(root, "caps", "caps");
+		JsonObject targets = obj(root, "graduation_targets", "graduation_targets");
+		JsonObject baseline = obj(root, "baseline", "baseline");
+
+		StatRules.Budget budgetRule = new StatRules.Budget(
+				integer(budget, "level_points", "budget"),
+				integer(budget, "equipment_points_max", "budget"),
+				integer(budget, "graduation_points", "budget"));
+		// The whole balance model hangs off this identity; a data edit that breaks it
+		// would silently move every graduation number.
+		if (budgetRule.levelPoints() + budgetRule.equipmentPointsMax() != budgetRule.graduationPoints()) {
+			throw new IllegalStateException("stats.json budget does not add up: "
+					+ budgetRule.levelPoints() + " + " + budgetRule.equipmentPointsMax()
+					+ " != " + budgetRule.graduationPoints());
+		}
+
+		return new StatRules(
+				budgetRule,
+				new StatRules.Caps(
+						integer(caps, "per_stat", "caps"),
+						number(caps, "armor", "caps").doubleValue(),
+						number(caps, "dodge_chance", "caps").doubleValue(),
+						number(caps, "crit_chance", "caps").doubleValue()),
+				new StatRules.GraduationTargets(
+						number(targets, "max_health", "targets").doubleValue(),
+						number(targets, "armor", "targets").doubleValue(),
+						number(targets, "melee_damage_multiplier", "targets").doubleValue(),
+						number(targets, "gun_damage_multiplier", "targets").doubleValue(),
+						number(targets, "skill_damage_multiplier", "targets").doubleValue(),
+						number(targets, "reload_time_multiplier", "targets").doubleValue(),
+						number(targets, "movement_speed_bonus", "targets").doubleValue(),
+						number(targets, "noise_multiplier", "targets").doubleValue(),
+						number(targets, "dodge_chance", "targets").doubleValue(),
+						number(targets, "crit_chance", "targets").doubleValue()),
+				new StatRules.Baseline(
+						number(baseline, "max_health", "baseline").doubleValue(),
+						number(baseline, "armor", "baseline").doubleValue(),
+						number(baseline, "melee_damage", "baseline").doubleValue(),
+						number(baseline, "movement_speed", "baseline").doubleValue(),
+						number(baseline, "stamina", "baseline").doubleValue(),
+						number(baseline, "shield", "baseline").doubleValue(),
+						number(baseline, "crit_damage_multiplier", "baseline").doubleValue()));
+	}
+
+	private static Map<String, TalentDefinition> loadTalents() {
+		JsonObject root = read(TALENTS_RESOURCE);
+		requireSchema(root, "talents.json", 2);
+		JsonArray rows = array(root, "talents", "talents.json");
+		Map<String, TalentDefinition> out = new LinkedHashMap<>();
+		for (JsonElement element : rows) {
+			JsonObject row = element.getAsJsonObject();
+			String id = string(row, "id", "talent");
+
+			List<TalentDefinition.Effect> effects = new java.util.ArrayList<>();
+			for (JsonElement effectElement : arrayOrEmpty(row, "effects", id)) {
+				JsonObject effectRow = effectElement.getAsJsonObject();
+				effects.add(new TalentDefinition.Effect(
+						string(effectRow, "key", id),
+						string(effectRow, "stat", id),
+						string(effectRow, "unit", id),
+						number(effectRow, "per_level", id).doubleValue()));
+			}
+
+			TalentDefinition.Prerequisite prerequisite = null;
+			JsonElement prereqElement = row.get("prerequisite");
+			if (prereqElement != null && prereqElement.isJsonObject()) {
+				JsonObject prereqRow = prereqElement.getAsJsonObject();
+				prerequisite = new TalentDefinition.Prerequisite(
+						string(prereqRow, "talent", id),
+						integer(prereqRow, "level", id));
+			}
+
+			TalentDefinition def = new TalentDefinition(
+					id,
+					integer(row, "number", id),
+					string(row, "name", id),
+					string(row, "description", id),
+					string(row, "category", id),
+					integer(row, "layer", id),
+					integer(row, "max_level", id),
+					integer(row, "cost_per_level", id),
+					prerequisite,
+					bool(row, "script_driven", id),
+					List.copyOf(effects));
+			if (out.putIfAbsent(id, def) != null) {
+				throw new IllegalStateException("duplicate talent id in " + TALENTS_RESOURCE + ": " + id);
+			}
+		}
+
+		// Two-pass check: a prerequisite must reference a defined talent, otherwise
+		// the tree would silently gate a node behind something that cannot be bought.
+		for (TalentDefinition def : out.values()) {
+			if (def.prerequisite() != null && !out.containsKey(def.prerequisite().talentId())) {
+				throw new IllegalStateException("talent " + def.id() + " requires unknown talent "
+						+ def.prerequisite().talentId());
+			}
+		}
+		if (out.isEmpty()) {
+			throw new IllegalStateException(TALENTS_RESOURCE + " has no talents");
+		}
+		return Collections.unmodifiableMap(out);
+	}
+
 	private static Map<String, WeaponDefinition> loadWeapons() {
 		JsonObject root = read(WEAPONS_RESOURCE);
 		requireSchema(root, "weapons.json", 1);
@@ -89,9 +290,11 @@ public final class GameplayData {
 							integer(mc, "reload_ticks", id),
 							integer(mc, "fire_rate_ticks", id),
 							integer(mc, "empty_magazine_cooldown_ticks", id),
-							number(mc, "spread", id).doubleValue(),
+							number(mc, "spread_degrees", id).doubleValue(),
 							number(mc, "noise", id).doubleValue(),
-							string(mc, "ammo_type", id)),
+							string(mc, "ammo_type", id),
+							number(mc, "armour_pierce", id).doubleValue(),
+							bool(mc, "automatic", id)),
 					new WeaponDefinition.Original(
 							number(source, "gun_damage", id).doubleValue(),
 							number(source, "shooting_delay", id).doubleValue(),
@@ -115,6 +318,12 @@ public final class GameplayData {
 		if (mc.damage() <= 0 || mc.range() <= 0 || mc.magazine() <= 0 || mc.fireRateTicks() <= 0
 				|| mc.reloadTicks() < 0 || mc.emptyMagazineCooldownTicks() < 0) {
 			throw new IllegalStateException("weapon " + id + " has a non-positive runtime value");
+		}
+		if (mc.spreadDegrees() < 0 || mc.armourPierce() < 0 || mc.armourPierce() > 1) {
+			throw new IllegalStateException("weapon " + id + " has an out-of-range spread/pierce value");
+		}
+		if (mc.noise() < 0) {
+			throw new IllegalStateException("weapon " + id + " has negative noise");
 		}
 	}
 
@@ -172,6 +381,71 @@ public final class GameplayData {
 		return Collections.unmodifiableMap(out);
 	}
 
+	private static Map<String, CharacterDefinition> loadCharacters() {
+		JsonObject root = read(CHARACTERS_RESOURCE);
+		requireSchema(root, "characters.json", 1);
+		JsonArray rows = array(root, "characters", "characters.json");
+		Map<String, CharacterDefinition> out = new LinkedHashMap<>();
+		for (JsonElement element : rows) {
+			JsonObject row = element.getAsJsonObject();
+			String id = string(row, "id", "character");
+
+			List<String> skills = new java.util.ArrayList<>();
+			for (JsonElement skill : arrayOrEmpty(row, "skills", id)) {
+				skills.add(skill.getAsString());
+			}
+			// Cross-check against skills.json: a character may only list skills that
+			// exist and are owned by it, which is what the old skills.json check did.
+			for (String skillId : skills) {
+				SkillDefinition def = SKILLS.get(skillId);
+				if (def == null) {
+					throw new IllegalStateException("character " + id + " references unknown skill " + skillId);
+				}
+				if (!def.owner().equals(id)) {
+					throw new IllegalStateException("skill " + skillId + " is owned by " + def.owner()
+							+ ", not " + id);
+				}
+			}
+
+			List<String> assets = new java.util.ArrayList<>();
+			JsonElement assetElement = row.get("source_assets");
+			if (assetElement != null && assetElement.isJsonArray()) {
+				for (JsonElement asset : assetElement.getAsJsonArray()) {
+					assets.add(asset.getAsString());
+				}
+			}
+
+			CharacterDefinition def = new CharacterDefinition(
+					id,
+					string(row, "display", id),
+					string(row, "passive", id),
+					List.copyOf(skills),
+					List.copyOf(assets),
+					skillDamage(id, obj(row, "skill_damage", id)));
+			if (out.putIfAbsent(id, def) != null) {
+				throw new IllegalStateException("duplicate character id in " + CHARACTERS_RESOURCE + ": " + id);
+			}
+		}
+		if (out.isEmpty()) {
+			throw new IllegalStateException(CHARACTERS_RESOURCE + " has no characters");
+		}
+		return Collections.unmodifiableMap(out);
+	}
+
+	private static CharacterDefinition.SkillDamage skillDamage(String id, JsonObject row) {
+		List<String> stats = new java.util.ArrayList<>();
+		for (JsonElement stat : arrayOrEmpty(row, "stats", id)) {
+			stats.add(stat.getAsString());
+		}
+		double perPoint = number(row, "per_point", id).doubleValue();
+		double base = number(row, "base", id).doubleValue();
+		if (perPoint == 0.0 && base == 0.0) {
+			throw new IllegalStateException("character " + id + " has an empty skill damage formula");
+		}
+		boolean generic = row.has("generic") && row.get("generic").getAsBoolean();
+		return new CharacterDefinition.SkillDamage(base, perPoint, List.copyOf(stats), generic);
+	}
+
 	private static JsonObject read(String resource) {
 		try (InputStream in = GameplayData.class.getResourceAsStream(resource)) {
 			if (in == null) {
@@ -207,6 +481,24 @@ public final class GameplayData {
 		return value.getAsJsonArray();
 	}
 
+	/**
+	 * Like {@link #array} but tolerates a missing or empty array.
+	 *
+	 * <p>Used for fields that are legitimately empty: a character without skills
+	 * yet (nue/res/ten/yuk) must be describable, and an empty skill list is not a
+	 * data error the way an empty weapon table would be.
+	 */
+	private static JsonArray arrayOrEmpty(JsonObject parent, String key, String context) {
+		JsonElement value = parent.get(key);
+		if (value == null || value.isJsonNull()) {
+			return new JsonArray();
+		}
+		if (!value.isJsonArray()) {
+			throw new IllegalStateException(context + ": '" + key + "' must be an array");
+		}
+		return value.getAsJsonArray();
+	}
+
 	private static String string(JsonObject parent, String key, String context) {
 		JsonElement value = parent.get(key);
 		if (value == null || value.isJsonNull()) {
@@ -229,5 +521,13 @@ public final class GameplayData {
 			throw new IllegalStateException(context + ": missing number '" + key + "'");
 		}
 		return value.getAsNumber();
+	}
+
+	private static boolean bool(JsonObject parent, String key, String context) {
+		JsonElement value = parent.get(key);
+		if (value == null || !value.isJsonPrimitive() || !value.getAsJsonPrimitive().isBoolean()) {
+			throw new IllegalStateException(context + ": missing boolean '" + key + "'");
+		}
+		return value.getAsBoolean();
 	}
 }

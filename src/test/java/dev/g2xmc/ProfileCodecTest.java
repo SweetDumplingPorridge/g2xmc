@@ -34,8 +34,21 @@ class ProfileCodecTest {
 		PlayerProfile profile = new PlayerProfile();
 		profile.ensureDefaults();
 
-		assertEquals(2, profile.characters.size());
+		assertEquals(6, profile.characters.size(), "all six original characters are defined in data");
 		assertEquals("aya", profile.active);
+	}
+
+	@Test
+	void freshCharactersStartWithTwoStatAndTwoSkillPoints() {
+		PlayerProfile profile = new PlayerProfile();
+		profile.ensureDefaults();
+
+		CharacterState aya = profile.of("aya");
+		// The 2 starting stat points are part of the 42 in the 282 stat budget
+		// (DECISIONS D46); the 2 skill points unlock both starting skills.
+		assertEquals(PlayerProfile.INITIAL_STAT_POINTS, aya.statePoints);
+		assertEquals(2, aya.statePoints);
+		assertEquals(2, aya.skillPoints);
 	}
 
 	@Test

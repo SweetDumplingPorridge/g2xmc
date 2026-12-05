@@ -7,31 +7,56 @@ import dev.g2xmc.G2xmc;
 import dev.g2xmc.noise.NoiseBus;
 import dev.g2xmc.noise.NoiseKind;
 import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.damagesource.DamageType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * Hitscan resolution for the slice.
+ * Hitscan resolution.
  *
  * <p>The original game is hitscan (no projectile entity except one boss skill),
  * so bullets travel instantly and only the nearest visible target is hit.
- * The full design keeps the same entry point but swaps the resolver for the
- * Gun Core bridge.
+ *
+ * <p>Armour piercing follows {@code 内容清单-v0.1.md} §2: AP rounds use a damage
+ * type in {@code #minecraft:bypasses_armor}, everything else goes through the
+ * vanilla armour formula with a fractional {@code armour_pierce}. The fraction is
+ * modelled by splitting the damage: the pierced part is applied as AP (ignores
+ * armour), the rest as a normal player attack. Vanilla rounds a hit to a whole
+ * number of half-hearts, so very small fractions are folded into the normal
+ * part rather than silently lost.
  */
 public final class Hitscan {
+	/** Damage type for the armour-ignoring part; registered from data/g2xmc/damage_type. */
+	public static final ResourceKey<DamageType> AP_DAMAGE_TYPE = ResourceKey.create(
+			Registries.DAMAGE_TYPE, G2xmc.id("gunshot_ap"));
+
 	private Hitscan() {
 	}
 
-	/** Fires one round. Returns true when a shot was actually consumed. */
+	/** Straight shot, kept for callers that predate per-weapon spread. */
 	public static boolean fire(ServerPlayer player, float damage, double range, double noise) {
+		return fire(player, damage, range, noise, 0.0, 0.0);
+	}
+
+	/**
+	 * Fires one round.
+	 *
+	 * @param spreadDegrees cone half-angle in degrees; 0 means a perfectly straight shot
+	 * @param armourPierce  fraction of the damage that ignores armour, 0..1
+	 */
+	public static boolean fire(ServerPlayer player, float damage, double range, double noise, double spreadDegrees,
+			double armourPierce) {
 		ServerLevel level = (ServerLevel) player.level();
 		Vec3 eye = player.getEyePosition();
-		Vec3 look = player.getLookAngle();
+		Vec3 look = applySpread(player, player.getLookAngle(), spreadDegrees);
 		Vec3 end = eye.add(look.scale(range));
 
 		AABB box = new AABB(eye, end).inflate(1.0);
@@ -41,9 +66,20 @@ public final class Hitscan {
 		candidates.sort(Comparator.comparingDouble(e -> e.distanceToSqr(eye)));
 		if (!candidates.isEmpty()) {
 			LivingEntity target = candidates.get(0);
-			target.hurtServer(level, player.damageSources().playerAttack(player), damage);
-			level.sendParticles(ParticleTypes.CRIT, target.getX(), target.getY() + 1.0, target.getZ(),
-					6, 0.2, 0.2, 0.2, 0.1);
+			// Where the round actually landed decides whether it was a weak point.
+			Vec3 hit = target.getBoundingBox().clip(eye, end)
+					.orElseGet(() -> target.getBoundingBox().getCenter());
+			boolean weakPoint = CriticalHit.isWeakPoint(target, hit);
+			boolean crit = weakPoint
+					|| player.getRandom().nextDouble() < CriticalHit.critChance(player, false);
+			boolean backstab = CriticalHit.backstabMultiplier(target, player.position()) > 1.0;
+			double multiplier = CriticalHit.multiplier(crit, backstab, CriticalHit.critDamageBonus(player));
+			applyDamage(level, player, target, (float) (damage * multiplier), armourPierce);
+			level.sendParticles(crit ? ParticleTypes.CRIT : ParticleTypes.DAMAGE_INDICATOR,
+					hit.x, hit.y, hit.z, crit ? 8 : 4, 0.15, 0.15, 0.15, 0.05);
+			G2xmc.LOGGER.debug("hitscan hit {} crit={} (weak={}) backstab={} x{} = {}",
+					target.getName().getString(), crit, weakPoint, backstab, multiplier,
+					damage * multiplier);
 		}
 
 		// Tracer particles from the muzzle towards the aim point.
@@ -55,9 +91,54 @@ public final class Hitscan {
 			level.sendParticles(ParticleTypes.END_ROD, x, y, z, 1, 0, 0, 0, 0);
 		}
 
-		level.playSound(null, player.blockPosition(), SoundEvents.GENERIC_EXPLODE.value(), SoundSource.PLAYERS, 0.35f, 2.0f);
+		level.playSound(null, player.blockPosition(), SoundEvents.GENERIC_EXPLODE.value(), SoundSource.PLAYERS,
+				0.35f, 2.0f);
 		NoiseBus.emit(level, player.position(), NoiseKind.FIRE, noise);
-		G2xmc.LOGGER.debug("hitscan by {} targets={}", player.getName().getString(), candidates.size());
+		G2xmc.LOGGER.debug("hitscan by {} targets={} spread={} ap={}", player.getName().getString(),
+				candidates.size(), spreadDegrees, armourPierce);
 		return true;
+	}
+
+	/**
+	 * Applies the pierced and unpierced portions separately so the armour formula
+	 * sees only the part it should.
+	 */
+	private static void applyDamage(ServerLevel level, ServerPlayer player, LivingEntity target, float damage,
+			double armourPierce) {
+		double clamped = Math.max(0.0, Math.min(1.0, armourPierce));
+		float pierced = (float) Math.floor(damage * clamped);
+		float normal = damage - pierced;
+		if (pierced >= 1.0f) {
+			DamageSource ap = level.damageSources().source(AP_DAMAGE_TYPE, player);
+			target.hurtServer(level, ap, pierced);
+		} else {
+			normal = damage;
+		}
+		if (normal > 0.0f) {
+			target.hurtServer(level, player.damageSources().playerAttack(player), normal);
+		}
+	}
+
+	/**
+	 * Rotates the aim direction by up to {@code spreadDegrees} inside a random
+	 * cone. Uses the player's own random source so the result is deterministic
+	 * per-tick in tests that seed the server random.
+	 */
+	private static Vec3 applySpread(ServerPlayer player, Vec3 look, double spreadDegrees) {
+		if (spreadDegrees <= 0.0) {
+			return look;
+		}
+		double radians = Math.toRadians(spreadDegrees);
+		double angle = radians * Math.sqrt(player.getRandom().nextDouble());
+		double around = player.getRandom().nextDouble() * Math.PI * 2.0;
+
+		// Build a basis perpendicular to `look`.
+		Vec3 up = Math.abs(look.y) > 0.99 ? new Vec3(0, 0, 1) : new Vec3(0, 1, 0);
+		Vec3 right = look.cross(up).normalize();
+		Vec3 realUp = right.cross(look).normalize();
+
+		Vec3 offset = right.scale(Math.cos(around) * Math.sin(angle))
+				.add(realUp.scale(Math.sin(around) * Math.sin(angle)));
+		return look.scale(Math.cos(angle)).add(offset).normalize();
 	}
 }

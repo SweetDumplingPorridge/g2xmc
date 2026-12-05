@@ -1,0 +1,232 @@
+package dev.g2xmc.combat;
+
+import dev.g2xmc.data.ArmorRules;
+import dev.g2xmc.data.GameplayData;
+import dev.g2xmc.player.EffectiveStats;
+import dev.g2xmc.player.Profiles;
+import dev.g2xmc.stats.StatChannel;
+import dev.g2xmc.stats.StatMath;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.phys.Vec3;
+
+/**
+ * The authoritative damage order for a player in combat mode.
+ *
+ * <p>Vanilla applies armour as a single percentage. G2 instead layers the hit
+ * (plan v5 §3.2, owner receipt):
+ *
+ * <pre>
+ * shield (own efficiency, never feeds dodge or pain)
+ *   -> dodge (frontal arc; a full shield hit never rolls)
+ *   -> coverage split (armour plate vs body)
+ *   -> armour plate spends capacity; whatever it cannot take becomes body damage
+ *   -> body damage divided by the flesh efficiency
+ *   -> part of the body damage is deferred into the pain bar
+ *   -> what is left is real HP damage
+ * </pre>
+ *
+ * <p>{@link #apply} is pure arithmetic over a {@link Input} snapshot and is unit
+ * tested; {@link #resolve} reads the live pools, applies the side effects (shield
+ * and plate consumption, pain accrual) and returns the HP damage for the caller
+ * to hand to {@code hurtServer}. Splitting it this way keeps "which layer paid
+ * how much" testable without a running world.
+ *
+ * <h2>Why pain only counts the body share</h2>
+ * The plan says pain accrues on "护甲承担 + 血肉承担". The armour share is already
+ * paid by the plate, and pain is a <em>deferral</em> of HP damage that drains back
+ * as real damage — deferring damage the plate already absorbed would charge the
+ * player twice. So the plate share is not deferred; this is recorded in
+ * {@code PROGRESS.md} as a deliberate reading of the rule.
+ */
+public final class DamagePipeline {
+	/** Minimum share of a hit that reaches HP; keeps the arithmetic stable. */
+	private static final double EPSILON = 1e-9;
+	/** Fraction of the body damage that is deferred into the pain bar. */
+	public static final double PAIN_FRACTION = 0.30;
+
+	private DamagePipeline() {
+	}
+
+	/**
+	 * Snapshot of every number the order needs. Passing the dodge roll in (instead
+	 * of drawing it inside) is what makes the ordering assertions deterministic.
+	 */
+	public record Input(
+			double shield,
+			double shieldEfficiency,
+			double dodgeChance,
+			double dodgeRoll,
+			boolean inDodgeArc,
+			double coverage,
+			double armourCapacity,
+			double armourEfficiency,
+			double fleshEfficiency,
+			double pain,
+			double painCapacity) {
+	}
+
+	/**
+	 * What each layer paid.
+	 *
+	 * @param absorbedByShield  raw damage the shield ate (reported, not HP)
+	 * @param shieldCost        shield pool units spent ({@code absorbed / efficiency})
+	 * @param dodged            true when the dodge cancelled the rest of the hit
+	 * @param armourConsumed    plate units spent
+	 * @param armourOverflow    raw damage the plate could not take, moved to the body
+	 * @param fleshDamage       body damage before the pain deferral
+	 * @param painAdded         body damage deferred into the pain bar
+	 * @param healthDamage      the damage that should reach HP
+	 */
+	public record Result(
+			double absorbedByShield,
+			double shieldCost,
+			boolean dodged,
+			double armourConsumed,
+			double armourOverflow,
+			double fleshDamage,
+			double painAdded,
+			double healthDamage) {
+	}
+
+	public static Result apply(Input input, double amount) {
+		double remaining = Math.max(0.0, amount);
+
+		// 1. shield — an empty or absent shield is simply skipped.
+		double absorbedByShield = 0.0;
+		double shieldCost = 0.0;
+		if (input.shield() > 0 && remaining > 0) {
+			double shieldCapacityInDamage = input.shield() * input.shieldEfficiency();
+			absorbedByShield = Math.min(shieldCapacityInDamage, remaining);
+			shieldCost = absorbedByShield / input.shieldEfficiency();
+			remaining -= absorbedByShield;
+		}
+
+		// 2. dodge — only the part that got past the shield can be dodged.
+		boolean dodged = remaining > EPSILON
+				&& input.inDodgeArc()
+				&& input.dodgeRoll() < input.dodgeChance();
+		if (dodged) {
+			return new Result(absorbedByShield, shieldCost, true, 0.0, 0.0, 0.0, 0.0, 0.0);
+		}
+
+		// 3. coverage split.
+		double coverage = Math.max(0.0, Math.min(1.0, input.coverage()));
+		double armourPart = remaining * coverage;
+		double bodyPart = remaining - armourPart;
+
+		// 4. armour plate: efficiency reduces the pool cost; the rest overflows.
+		double armourConsumed = 0.0;
+		double armourOverflow = 0.0;
+		if (armourPart > 0) {
+			double needed = armourPart / Math.max(0.1, input.armourEfficiency());
+			armourConsumed = Math.min(Math.max(0.0, input.armourCapacity()), needed);
+			armourOverflow = (needed - armourConsumed) * Math.max(0.1, input.armourEfficiency());
+		}
+
+		// 5. body: the uncovered share plus the plate's overflow.
+		double fleshDamage = (bodyPart + armourOverflow) / Math.max(0.1, input.fleshEfficiency());
+
+		// 6. pain: deferral capped by the free room in the bar.
+		double painRoom = Math.max(0.0, input.painCapacity() - input.pain());
+		double painAdded = Math.min(painRoom, fleshDamage * PAIN_FRACTION);
+		double healthDamage = Math.max(0.0, fleshDamage - painAdded);
+
+		return new Result(absorbedByShield, shieldCost, false, armourConsumed, armourOverflow,
+				fleshDamage, painAdded, healthDamage);
+	}
+
+	/**
+	 * Runs the order against a player's live state and applies the pool side
+	 * effects. The returned {@link Result#healthDamage()} still has to be applied
+	 * by the caller: this class never calls {@code hurtServer}, so the event hook
+	 * owns the recursion guard.
+	 */
+	public static Result resolve(ServerPlayer player, DamageKind kind, double amount, double dodgeRoll) {
+		return resolve(player, kind, amount, dodgeRoll, null, false);
+	}
+
+	/**
+	 * As {@link #resolve(ServerPlayer, DamageKind, double, double)} but with the
+	 * attacker position, which the frontal-arc test needs.
+	 */
+	public static Result resolve(ServerPlayer player, DamageKind kind, double amount, double dodgeRoll,
+			Vec3 sourcePosition) {
+		return resolve(player, kind, amount, dodgeRoll, sourcePosition, false);
+	}
+
+	/**
+	 * Full entry point.
+	 *
+	 * @param bypassArmour {@code true} for armour-piercing hits: the coverage split
+	 *                     is skipped entirely, so an AP round keeps the property
+	 *                     that made it AP after the takeover
+	 */
+	public static Result resolve(ServerPlayer player, DamageKind kind, double amount, double dodgeRoll,
+			Vec3 sourcePosition, boolean bypassArmour) {
+		ArmorRules rules = GameplayData.armorRules();
+		var stats = EffectiveStats.of(player, Profiles.get(player).current());
+		double dodgeChance = Math.max(0.0, Math.min(GameplayData.statCaps().dodgeChance(),
+				StatMath.channel(stats, StatChannel.DODGE_CHANCE_PERCENT)));
+
+		Input input = new Input(
+				CombatResources.shield(player),
+				ArmorMath.efficiency(rules, DamageLayer.SHIELD, kind, 0.0),
+				dodgeChance,
+				dodgeRoll,
+				inFrontalArc(player, rules, sourcePosition),
+				bypassArmour ? 0.0 : G2Armor.coverage(player),
+				bypassArmour ? 0.0 : G2Armor.capacity(player),
+				G2Armor.efficiency(player, kind),
+				ArmorMath.efficiency(rules, DamageLayer.FLESH, kind, 0.0),
+				CombatResources.pain(player),
+				CombatResources.painMax(player));
+
+		Result result = apply(input, amount);
+
+		if (result.shieldCost() > 0) {
+			CombatResources.spendShield(player, result.shieldCost());
+		}
+		if (result.armourConsumed() > 0) {
+			G2Armor.consume(player, result.armourConsumed());
+		}
+		if (result.painAdded() > 0) {
+			CombatResources.addPain(player, result.painAdded());
+		}
+		return result;
+	}
+
+	/** Entry point for the event hook: classifies the source and finds its position. */
+	public static Result resolveFrom(ServerPlayer player, DamageSource source, double amount, double dodgeRoll,
+			boolean bypassArmour) {
+		Vec3 position = source.getSourcePosition();
+		if (position == null && source.getEntity() != null) {
+			position = source.getEntity().position();
+		}
+		return resolve(player, DamageKind.of(source), amount, dodgeRoll, position, bypassArmour);
+	}
+
+	/**
+	 * True when the attacker is inside the frontal arc.
+	 *
+	 * <p>No attacker position (environmental damage) counts as "not in front": a
+	 * dodge cannot react to a hazard, and silently granting dodges against fire
+	 * would be worse than never granting them.
+	 */
+	private static boolean inFrontalArc(ServerPlayer player, ArmorRules rules, Vec3 attackerPosition) {
+		if (attackerPosition == null) {
+			return false;
+		}
+		Vec3 direction = attackerPosition.subtract(player.position());
+		Vec3 look = player.getLookAngle();
+		Vec3 toAttacker = new Vec3(direction.x, 0.0, direction.z);
+		Vec3 forward = new Vec3(look.x, 0.0, look.z);
+		if (toAttacker.lengthSqr() < EPSILON || forward.lengthSqr() < EPSILON) {
+			return false;
+		}
+		double cosine = Math.max(-1.0, Math.min(1.0,
+				toAttacker.normalize().dot(forward.normalize())));
+		double angle = Math.toDegrees(Math.acos(cosine));
+		return angle <= rules.dodgeArcDegrees() / 2.0;
+	}
+}

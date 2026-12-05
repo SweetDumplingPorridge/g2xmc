@@ -1,0 +1,191 @@
+package dev.g2xmc;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import dev.g2xmc.combat.ArmorMath;
+import dev.g2xmc.combat.CriticalHit;
+import dev.g2xmc.combat.DamageKind;
+import dev.g2xmc.combat.DamageLayer;
+import dev.g2xmc.combat.DamagePipeline;
+import dev.g2xmc.data.ArmorRules;
+import org.junit.jupiter.api.Test;
+
+/**
+ * The B4 damage order and the armour conversion, as pure arithmetic.
+ *
+ * <p>{@link DamagePipeline#apply} takes a snapshot ({@code Input}) instead of a
+ * player, which is what lets the ordering be asserted exactly: shield before
+ * dodge, dodge before the split, plate before flesh, pain last. The anchored
+ * numbers (leather 0.35 / 1.0, netherite 1.0 / 1.6) come from the plan the owner
+ * accepted (v5 §3.4, v6 §3).
+ */
+class CombatLayerTest {
+	/** The shipped defaults, so a data change shows up here as well. */
+	private static final ArmorRules RULES = new ArmorRules(
+			20.0, 1.0, 0.05, 0.06, 0.04, 1.25, 4.0, 0.0, 180.0);
+
+	private static final double EPSILON = 1e-9;
+
+	// ---- coverage and efficiency ----
+
+	@Test
+	void coverageMatchesTheOwnerAnchors() {
+		assertEquals(0.0, ArmorMath.coverage(RULES, 0.0), EPSILON);
+		assertEquals(0.35, ArmorMath.coverage(RULES, 7.0), EPSILON, "leather must be 0.35");
+		assertEquals(0.5, ArmorMath.coverage(RULES, 10.0), EPSILON);
+		assertEquals(1.0, ArmorMath.coverage(RULES, 20.0), EPSILON, "netherite must be 1.0");
+		assertEquals(1.0, ArmorMath.coverage(RULES, 40.0), EPSILON, "coverage must be capped");
+		assertEquals(0.0, ArmorMath.coverage(RULES, -5.0), EPSILON, "negative armour must floor at 0");
+	}
+
+	@Test
+	void armourEfficiencyMatchesTheAnchors() {
+		// Leather: no toughness, so the plate is bare unless the type is its specialty.
+		assertEquals(1.0, ArmorMath.efficiency(RULES, DamageLayer.ARMOR, DamageKind.RANGED, 0.0), EPSILON);
+		assertEquals(1.25, ArmorMath.efficiency(RULES, DamageLayer.ARMOR, DamageKind.MELEE, 0.0), EPSILON);
+
+		// Netherite: 12 toughness.
+		assertEquals(1.6, ArmorMath.efficiency(RULES, DamageLayer.ARMOR, DamageKind.RANGED, 12.0), EPSILON,
+				"netherite ranged efficiency must be 1.6");
+		assertEquals(1.72 * 1.25,
+				ArmorMath.efficiency(RULES, DamageLayer.ARMOR, DamageKind.MELEE, 12.0), 1e-9,
+				"melee is the armour specialty, so it multiplies on top of the toughness term");
+		assertEquals(1.48, ArmorMath.efficiency(RULES, DamageLayer.ARMOR, DamageKind.MAGIC, 12.0), EPSILON);
+	}
+
+	@Test
+	void eachKindHasItsOwnSpecialistLayer() {
+		// Shield is strongest against ranged, flesh against magic, plate against melee.
+		assertEquals(1.25, ArmorMath.efficiency(RULES, DamageLayer.SHIELD, DamageKind.RANGED, 0.0), EPSILON);
+		assertEquals(1.0, ArmorMath.efficiency(RULES, DamageLayer.SHIELD, DamageKind.MELEE, 0.0), EPSILON);
+		assertEquals(1.25, ArmorMath.efficiency(RULES, DamageLayer.FLESH, DamageKind.MAGIC, 0.0), EPSILON);
+		assertEquals(1.0, ArmorMath.efficiency(RULES, DamageLayer.FLESH, DamageKind.RANGED, 0.0), EPSILON);
+	}
+
+	// ---- pipeline order ----
+
+	private static DamagePipeline.Input input(double shield, double shieldEff, double dodgeChance, double roll,
+			boolean arc, double coverage, double capacity, double armourEff, double fleshEff, double pain,
+			double painMax) {
+		return new DamagePipeline.Input(shield, shieldEff, dodgeChance, roll, arc, coverage, capacity,
+				armourEff, fleshEff, pain, painMax);
+	}
+
+	private static DamagePipeline.Input plain() {
+		return input(0, 1.0, 0.0, 1.0, true, 0.0, 0.0, 1.0, 1.0, 0.0, 10.0);
+	}
+
+	@Test
+	void shieldIsTakenBeforeDodgeEvenWhenTheDodgeWouldSucceed() {
+		// A full shield absorb must not consume the dodge: the ordering is
+		// shield -> dodge, and nothing left means nothing to dodge.
+		var result = DamagePipeline.apply(input(10, 1.0, 1.0, 0.0, true, 0, 0, 1.0, 1.0, 0, 10), 6.0);
+		assertEquals(6.0, result.absorbedByShield(), EPSILON);
+		assertFalse(result.dodged(), "a hit the shield ate must not report a dodge");
+		assertEquals(0.0, result.healthDamage(), EPSILON);
+	}
+
+	@Test
+	void dodgeCancelsWhatGotPastTheShield() {
+		var result = DamagePipeline.apply(input(0, 1.0, 1.0, 0.0, true, 0.5, 100, 1.0, 1.0, 0, 10), 10.0);
+		assertTrue(result.dodged());
+		assertEquals(0.0, result.healthDamage(), EPSILON);
+		assertEquals(0.0, result.armourConsumed(), EPSILON, "a dodged hit must not spend the plate");
+		assertEquals(0.0, result.painAdded(), EPSILON, "a dodged hit must not add pain");
+	}
+
+	@Test
+	void dodgeNeedsTheFrontalArc() {
+		var result = DamagePipeline.apply(input(0, 1.0, 1.0, 0.0, false, 0, 0, 1.0, 1.0, 0, 10), 10.0);
+		assertFalse(result.dodged(), "an attack from behind must not be dodged");
+		assertEquals(7.0, result.healthDamage(), EPSILON);
+	}
+
+	@Test
+	void shieldEfficiencyStretchesTheAbsorbedDamage() {
+		// Ranged specialisation: 10 shield units eat 12.5 damage.
+		var result = DamagePipeline.apply(input(10, 1.25, 0.0, 1.0, true, 0, 0, 1.0, 1.0, 0, 10), 20.0);
+		assertEquals(12.5, result.absorbedByShield(), EPSILON);
+		assertEquals(10.0, result.shieldCost(), EPSILON);
+		assertEquals(5.25, result.healthDamage(), 1e-9);
+	}
+
+	@Test
+	void coverageSplitsAndThePlatePaysItsShare() {
+		var result = DamagePipeline.apply(input(0, 1.0, 0.0, 1.0, true, 0.5, 100, 1.0, 1.0, 0, 10), 10.0);
+		assertEquals(5.0, result.armourConsumed(), EPSILON, "half the hit belongs to the plate");
+		assertEquals(0.0, result.armourOverflow(), EPSILON);
+		assertEquals(5.0, result.fleshDamage(), EPSILON);
+		assertEquals(1.5, result.painAdded(), EPSILON);
+		assertEquals(3.5, result.healthDamage(), EPSILON);
+	}
+
+	@Test
+	void plateEfficiencyReducesWhatItCosts() {
+		// Same split, but a plate that is twice as efficient spends only half.
+		var result = DamagePipeline.apply(input(0, 1.0, 0.0, 1.0, true, 0.5, 100, 2.0, 1.0, 0, 10), 10.0);
+		assertEquals(2.5, result.armourConsumed(), EPSILON);
+		assertEquals(5.0, result.fleshDamage(), EPSILON);
+		assertEquals(3.5, result.healthDamage(), 1e-9, "the 30% deferral still applies");
+	}
+
+	@Test
+	void anEmptyPlateOverflowsToTheBody() {
+		// coverage 0.5, only 2 units left: the uncovered 3 raw damage moves to flesh.
+		var result = DamagePipeline.apply(input(0, 1.0, 0.0, 1.0, true, 0.5, 2, 1.0, 1.0, 0, 10), 10.0);
+		assertEquals(2.0, result.armourConsumed(), EPSILON);
+		assertEquals(3.0, result.armourOverflow(), EPSILON);
+		assertEquals(8.0, result.fleshDamage(), EPSILON);
+		assertEquals(5.6, result.healthDamage(), 1e-9);
+	}
+
+	@Test
+	void fleshEfficiencyReducesTheBodyShare() {
+		var result = DamagePipeline.apply(input(0, 1.0, 0.0, 1.0, true, 0, 0, 1.0, 1.25, 0, 10), 10.0);
+		assertEquals(8.0, result.fleshDamage(), EPSILON, "magic is the flesh specialty");
+		assertEquals(5.6, result.healthDamage(), 1e-9);
+	}
+
+	@Test
+	void painIsCappedByTheFreeRoomInTheBar() {
+		var result = DamagePipeline.apply(input(0, 1.0, 0.0, 1.0, true, 0, 0, 1.0, 1.0, 9.9, 10.0), 5.0);
+		assertEquals(0.1, result.painAdded(), EPSILON);
+		assertEquals(4.9, result.healthDamage(), 1e-9);
+	}
+
+	@Test
+	void zeroDamageDoesNothing() {
+		var result = DamagePipeline.apply(plain(), 0.0);
+		assertEquals(0.0, result.healthDamage(), EPSILON);
+		assertEquals(0.0, result.absorbedByShield(), EPSILON);
+		assertFalse(result.dodged());
+	}
+
+	// ---- crit and backstab ----
+
+	@Test
+	void backstabOnlyAppliesBehindTheTarget() {
+		assertFalse(CriticalHit.isBehind(149.0, 60.0), "149 degrees is still inside the 150 boundary");
+		assertTrue(CriticalHit.isBehind(150.0, 60.0));
+		assertTrue(CriticalHit.isBehind(180.0, 60.0));
+		assertEquals(1.0, CriticalHit.backstabMultiplier(0.0), EPSILON);
+		assertEquals(1.5, CriticalHit.backstabMultiplier(180.0), EPSILON);
+	}
+
+	@Test
+	void critAndBackstabMultiply() {
+		assertEquals(1.0, CriticalHit.multiplier(false, false, 0.25), EPSILON);
+		assertEquals(1.5, CriticalHit.multiplier(false, true, 0.25), EPSILON);
+		assertEquals(1.75, CriticalHit.multiplier(true, false, 0.25), EPSILON);
+		assertEquals(2.25, CriticalHit.multiplier(true, true, 0.0), EPSILON,
+				"a backstab crit must be 1.5 x 1.5");
+	}
+
+	@Test
+	void weakPointUsesTheTopOfTheHitbox() {
+		// A 2-block tall box: y=1.5/2.0 is 0.75, exactly the threshold.
+		assertEquals(0.75, CriticalHit.WEAK_POINT_HEIGHT, EPSILON);
+	}
+}

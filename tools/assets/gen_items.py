@@ -1,7 +1,16 @@
-import os, zlib, struct
+import os, sys, zlib, struct
 
 W = H = 16
 OUT = r"D:\G2_Depart_Minecraft_Version\src\main\resources\assets\g2xmc\textures\item"
+
+# These files were redrawn by hand (handoff: tools/assets/source/G2XMC-Pixel-Assets.zip).
+# The generator below must never overwrite them; pass --force to regenerate anyway.
+HAND_DRAWN = {
+    "light_pistol", "pistol_heavy", "shotgun", "smg", "ar", "rf", "lmg", "camera", "revolve",
+    "ammo_light", "ammo_scrap", "junk_valuable", "tech_data",
+    "field_jacket", "field_pants", "field_boots", "lucky_charm",
+}
+FORCE = "--force" in sys.argv
 
 def canvas():
     return [[(0, 0, 0, 0) for _ in range(W)] for _ in range(H)]
@@ -60,6 +69,98 @@ def light_pistol():
     rect(c, 5, 8, 8, 11, STEEL_D)    # grip
     rect(c, 5, 11, 8, 11, DARK)
     rect(c, 2, 5, 2, 6, DARK)
+    outline(c)
+    return c
+
+def pistol_heavy():
+    # Heavier silhouette: thicker slide, longer barrel, deeper grip.
+    c = canvas()
+    rect(c, 2, 4, 13, 7, STEEL)
+    rect(c, 2, 4, 13, 4, STEEL_L)
+    rect(c, 13, 5, 15, 6, STEEL_D)
+    rect(c, 4, 8, 8, 12, STEEL_D)
+    rect(c, 4, 12, 8, 12, DARK)
+    rect(c, 1, 4, 1, 6, DARK)
+    outline(c)
+    return c
+
+def shotgun():
+    c = canvas()
+    rect(c, 1, 6, 13, 7, STEEL)        # long barrel
+    rect(c, 1, 6, 13, 6, STEEL_L)
+    rect(c, 2, 8, 10, 9, BROWN)        # wooden pump
+    rect(c, 9, 8, 13, 11, BROWN)       # stock
+    rect(c, 0, 5, 1, 7, DARK)          # muzzle
+    outline(c)
+    return c
+
+def smg():
+    c = canvas()
+    rect(c, 3, 5, 11, 7, STEEL)
+    rect(c, 3, 5, 11, 5, STEEL_L)
+    rect(c, 4, 8, 6, 11, STEEL_D)      # magazine
+    rect(c, 7, 8, 9, 10, STEEL_D)      # grip
+    rect(c, 11, 6, 14, 6, STEEL_D)
+    rect(c, 2, 6, 3, 7, DARK)
+    outline(c)
+    return c
+
+def ar():
+    c = canvas()
+    rect(c, 2, 5, 13, 7, STEEL)
+    rect(c, 2, 5, 13, 5, STEEL_L)
+    rect(c, 13, 6, 15, 6, STEEL_D)
+    rect(c, 5, 8, 7, 12, STEEL_D)      # curved mag
+    rect(c, 6, 12, 8, 13, STEEL_D)
+    rect(c, 9, 8, 11, 11, GREEN)       # furniture
+    rect(c, 0, 5, 1, 7, DARK)
+    outline(c)
+    return c
+
+def rf():
+    # Designated marksman rifle: very long barrel + scope.
+    c = canvas()
+    rect(c, 0, 7, 15, 8, STEEL)
+    rect(c, 0, 7, 15, 7, STEEL_L)
+    rect(c, 6, 9, 10, 11, BROWN)       # stock/grip
+    rect(c, 4, 4, 9, 5, NAVY)          # scope
+    rect(c, 5, 3, 8, 3, STEEL_L)
+    rect(c, 2, 6, 2, 8, DARK)
+    outline(c)
+    return c
+
+def lmg():
+    c = canvas()
+    rect(c, 1, 4, 13, 7, STEEL)
+    rect(c, 1, 4, 13, 4, STEEL_L)
+    rect(c, 13, 5, 15, 7, STEEL_D)
+    rect(c, 5, 8, 8, 13, BRASS)        # belt box
+    rect(c, 4, 9, 4, 12, BRASS_L)
+    rect(c, 9, 8, 12, 11, STEEL_D)
+    rect(c, 0, 4, 1, 7, DARK)
+    outline(c)
+    return c
+
+def camera():
+    # The original "camera" gun row: a boxy摄影 device used as a weapon.
+    c = canvas()
+    rect(c, 3, 5, 12, 11, STEEL_D)
+    rect(c, 4, 6, 7, 10, NAVY)         # lens housing
+    rect(c, 5, 7, 6, 9, (150, 200, 255, 255))
+    rect(c, 9, 6, 11, 7, STEEL_L)
+    rect(c, 7, 4, 9, 4, DARK)          # viewfinder
+    outline(c)
+    return c
+
+def revolve():
+    c = canvas()
+    rect(c, 3, 5, 12, 7, STEEL)
+    rect(c, 3, 5, 12, 5, STEEL_L)
+    # cylinder bulge
+    rect(c, 6, 8, 9, 10, STEEL_D)
+    rect(c, 7, 9, 8, 9, BRASS)
+    rect(c, 4, 8, 6, 11, STEEL_D)      # grip
+    rect(c, 12, 6, 14, 6, STEEL_D)
     outline(c)
     return c
 
@@ -139,6 +240,14 @@ def lucky_charm():
 
 icons = {
     "light_pistol": light_pistol,
+    "pistol_heavy": pistol_heavy,
+    "shotgun": shotgun,
+    "smg": smg,
+    "ar": ar,
+    "rf": rf,
+    "lmg": lmg,
+    "camera": camera,
+    "revolve": revolve,
     "ammo_light": ammo_light,
     "ammo_scrap": ammo_scrap,
     "junk_valuable": junk_valuable,
@@ -150,12 +259,18 @@ icons = {
 }
 
 os.makedirs(OUT, exist_ok=True)
+skipped = 0
 for name, fn in icons.items():
+    if name in HAND_DRAWN and not FORCE:
+        skipped += 1
+        continue
     write_png(os.path.join(OUT, name + ".png"), fn())
-print("generated", len(icons), "icons")
+print("generated", len(icons) - skipped, "icons, skipped", skipped,
+      "hand-drawn (use --force to overwrite)")
 
 # ---- block textures ----
 BLOCK_OUT = r"D:/G2_Depart_Minecraft_Version/src/main/resources/assets/g2xmc/textures/block"
+HAND_DRAWN_BLOCKS = {"marker", "marker_base"}
 
 def marker_texture():
     c = canvas()
@@ -184,6 +299,10 @@ def marker_base_texture():
     return c
 
 os.makedirs(BLOCK_OUT, exist_ok=True)
-write_png(os.path.join(BLOCK_OUT, "marker.png"), marker_texture())
-write_png(os.path.join(BLOCK_OUT, "marker_base.png"), marker_base_texture())
-print("generated block textures")
+skipped_blocks = 0
+for name, fn in (("marker", marker_texture), ("marker_base", marker_base_texture)):
+    if name in HAND_DRAWN_BLOCKS and not FORCE:
+        skipped_blocks += 1
+        continue
+    write_png(os.path.join(BLOCK_OUT, name + ".png"), fn())
+print("generated block textures, skipped", skipped_blocks, "hand-drawn")

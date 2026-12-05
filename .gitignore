@@ -60,6 +60,20 @@ Thumbs.db
 
 # Agent workspace metadata (memory, local state)
 .workbuddy/
+.commandcode/
+
+# Decoded original-game artifacts: reports, enums and the small generated tables
+# are tracked (they document provenance). The two large outputs are reproducible
+# from the local UE research tree with tools/gameplay/decoded/decode_*.py, so they
+# stay out of history.
+tools/gameplay/decoded/equipment_decoded.json
+tools/gameplay/decoded/raw/
+
+# Local architecture bundles / scratch archives dropped into tools/ while working.
+# The handoff bundles that MUST be tracked live in tools/assets/source/.
+tools/assets.7z
+tools/assets.7z.*
+tools/assets.zip
 
 # Local scratch used while generating assets (screenshots, extracted vanilla art)
 .deps/screen*.png

@@ -2,6 +2,7 @@ package dev.g2xmc.client.hud;
 
 import dev.g2xmc.character.Characters;
 import dev.g2xmc.combat.GunItem;
+import dev.g2xmc.combat.WeaponLoadout;
 import dev.g2xmc.registry.G2Components;
 import dev.g2xmc.skill.Skills;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElement;
@@ -12,16 +13,17 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.world.item.ItemStack;
 
 /**
- * Ammo counter and skill cooldowns.
+ * Ammo counter, combat-mode weapon line and skill cooldowns.
  *
- * <p>Reads only client-visible state: the held stack's magazine component and a
- * client mirror of cooldowns pushed by the server.
+ * <p>Reads only client-visible state: the held stack's magazine component, the
+ * server-pushed weapon slots and a client mirror of cooldowns.
  */
 public final class G2Hud implements HudElement {
 	private static final int WHITE = 0xFFFFFFFF;
 	private static final int EMPTY = 0xFFFF6060;
 	private static final int READY = 0xFF7CFC9A;
 	private static final int COOLING = 0xFF9A9A9A;
+	private static final int COMBAT = 0xFFFFC94A;
 
 	@Override
 	public void extractRenderState(GuiGraphicsExtractor graphics, DeltaTracker deltaTracker) {
@@ -33,7 +35,11 @@ public final class G2Hud implements HudElement {
 		int width = graphics.guiWidth();
 		int height = graphics.guiHeight();
 
-		renderAmmo(graphics, font, minecraft.player.getMainHandItem(), width, height);
+		if (dev.g2xmc.client.ClientCombat.isActive()) {
+			renderCombatLine(graphics, font, width, height);
+		} else {
+			renderAmmo(graphics, font, minecraft.player.getMainHandItem(), width, height);
+		}
 		renderSkills(graphics, font, minecraft, height);
 	}
 
@@ -45,6 +51,32 @@ public final class G2Hud implements HudElement {
 		String text = rounds + " / " + gun.magazine();
 		int color = rounds == 0 ? EMPTY : WHITE;
 		graphics.text(font, text, width - 12 - font.width(text), height - 52, color, true);
+	}
+
+	/**
+	 * Combat mode replaces the "held gun" ammo line with one line per weapon slot,
+	 * so the player can see what is equipped even though no gun is held.
+	 */
+	private void renderCombatLine(GuiGraphicsExtractor graphics, Font font, int width, int height) {
+		String header = "战斗模式  [Y 退出]";
+		graphics.text(font, header, width - 12 - font.width(header), height - 74, COMBAT, true);
+		int y = height - 63;
+		for (int slot = 0; slot < WeaponLoadout.SIZE; slot++) {
+			String name = dev.g2xmc.client.ClientCombat.name(slot);
+			if (name.isEmpty()) {
+				continue;
+			}
+			int rounds = dev.g2xmc.client.ClientCombat.magazines(slot);
+			int capacity = dev.g2xmc.client.ClientCombat.capacity(slot);
+			String text = "[" + (slot + 1) + "] " + name + "  " + rounds + "/" + capacity;
+			int color = rounds == 0 ? EMPTY : WHITE;
+			graphics.text(font, text, width - 12 - font.width(text), y, color, true);
+			y -= 11;
+		}
+		if (y == height - 63) {
+			String empty = "（武器槽为空，/g2 combat fill）";
+			graphics.text(font, empty, width - 12 - font.width(empty), y, COOLING, true);
+		}
 	}
 
 	private void renderSkills(GuiGraphicsExtractor graphics, Font font, Minecraft minecraft, int height) {

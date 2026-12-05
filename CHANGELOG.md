@@ -2,6 +2,96 @@
 
 格式参考 [Keep a Changelog](https://keepachangelog.com/)，版本遵循 `0.MINOR.PATCH`。
 
+## [Unreleased]
+
+### Added
+
+- 属性点数据层（B1）：`stats.json` 定义六维 × 25 个通道，**单维上限 282**
+  （12 槽 × 16 + 可分配 42 + 强化 48）；`StatChannel`（封闭枚举）、`StatDefinition`、`StatRules`
+  （budget/caps/baseline/graduation）、`StatMath`（求和/夹取/缩放/概率钳制）；
+  `GameplayData` 加载并校验预算恒等式
+- 原作数据解码：`tools/gameplay/decoded/`（天赋 123 条 + 枚举、配件 109 行 + 8 槽、装备 1516 行 +
+  55 词条 + 75 套装），由三个子代理从本机 UAssetAPI dump 解码，附独立复核脚本
+- 天赋数值：`talents.json` schema 2，收录解码后的每级数值、单级标记（33 条）、前置（6 条）、
+  原文描述；`TalentModifiers` 把移速/近战/枪伤/散布/换弹五个通道接到玩法
+- 天赋前置条件：`TalentRules.prerequisiteMet` + `TalentProgression.Result.PREREQUISITE`
+- 天赋界面 tooltip 显示每级/当前数值、前置与「另有脚本效果」
+- P1 战斗模式：服务端权威的 `g2xmc:combat_sync`；3 个武器槽独立于物品栏（`WeaponLoadout` 存入
+  `PlayerProfile`，schema 1→2，旧档无损）；开火/换弹/翻滚客户端意图包；服务端 `FireRateGate`
+  按 `fire_rate_ticks` 节流；战斗模式下拦截工作方块、放行拉杆/按钮/门/活板门/栅栏门/床
+- P1 HUD：战斗模式武器行（槽位、名称、弹匣），替代手持枪械弹药行
+- P2 武器运行时：9 把原作枪全部注册为物品（`G2Items.guns()`），全部数值取自 `weapons.json`；
+  按武器 `ammo_type` 取弹；`spread_degrees`（锚点 20/11 换算）与 `armour_pierce`（AP 弹走
+  `g2xmc:gunshot_ap` + `#minecraft:bypasses_armor`）；`automatic` 逐行登记，客户端长按开火
+- P2 危险区域：精英尸变体砸地预警，`danger_zones` 包 + 26.2 `LevelRenderEvents` 提交流程
+  （`submitCustomGeometry`，不碰 GL）绘制收缩圆环
+- P3 角色数据化：`characters.json` 收录六个原作角色；`Characters` 从数据层构建；
+  技能伤害公式只写已解码的四条（aya/mmj/nue/res），ten/yuk 走通用兜底并标 UNKNOWN
+- P3 切换事务：`CharacterSwitch`（战斗中禁止、退还已投入技能点、重刷被动与六维、三包同步）
+- P3 天赋树：`talents.json` 123 条（4 类 × 11 层）；`TalentRules` 层解锁与 51 点自动节点；
+  `TalentProgression` 服务端裁决；`TalentScreen` 界面（T 键）+ `talent_sync`/`talent_spend`；
+  `/g2 talent list` 与 `/g2 talent spend`
+- P0–P3 命令：`/g2 combat [on|off|assign|fill|fire|reload|roll]`
+- B2 属性点装备：`STAT_POINTS` 组件（`Map<String,Integer>`，持久化 + 同步）+
+  `StatPointsCodec`、`EffectiveStats`（等级点 + 已装备槽位点，含指纹）、`StatRecompute`（每 10 tick 按指纹重算）；
+  野战三件套与护符改为给属性点，材质防御归零；`Characters.applyStats` 完全由 `stats.json` 驱动；
+  新角色初始 2 点属性点
+- B3 战斗会话 + 三池：`CombatSession` 进入时快照饥饿并把耐力上限按
+  `0.10 + 0.90 × hunger/20` 换算、冻结饥饿、回退该 tick 的自然回血；`CombatResources` 实现
+  耐力（疾跑/翻滚消耗、延迟后 12/s 回复、STR 重置返还）、护盾（INT 容量、延迟后 2/s、正面弧）、
+  忍痛（30% 延迟、2/s 转真实伤害、满条硬直）；死亡/断线/关服清空
+- B4 伤害分层：`armor.json` + `ArmorRules`/`ArmorMath`（覆盖比例、逐层逐类型效率、
+  皮革 0.35/1.0 与合金 1.0/1.6 锚点）、`G2Armor` 独立容量池、`DamagePipeline`
+  （护盾 → 闪避 → 覆盖拆分 → 护甲容量/溢出 → 血肉效率 → 忍痛 → 血量，纯函数 + 实时结算）；
+  `CombatDamage` 在 `ALLOW_DAMAGE` 接管战斗态玩家伤害并以 `g2_ballistic`/`g2_impact`/`g2_arcane`
+  重施加（进 `#bypasses_armor` 与 `#bypasses_cooldown`）；暴击（含弱点：包围盒上部 25%）与
+  背身（目标朝向背后 60° → ×1.5，与暴击乘算）接入 hitscan；`Downed` 倒地（1 HP 表达、无敌、
+  移速 −85%、10 s 无队友则死、右键救起、离开战斗态视为死亡）
+
+### Fixed
+
+- 危险区域倒计时原以 `gameTime` 绝对值计量，GameTest 关卡不推进 gameTime 导致永不结算；
+  改为显式 tick 计数（D40）
+- `WeaponLoadout` 的空槽用 `ItemStack.OPTIONAL_CODEC` 编码：普通 `CODEC` 拒绝 air，
+  导致空武器槽无法写进持久化 attachment
+- 未知角色 id 不再静默回退 `aya`，改为显式抛错（D41）
+- 六维：AGI 由 +0.5%/点 改为文档的 +0.2%/点；STR 改为「基础攻击 × 1.5%/点」
+
+### Removed
+
+- `G2Components.QUALITY` 数据组件（注册后全仓库无读写，D38）
+
+### Changed
+
+- 美术 v0.2 接入（8 张）：`ammo_press` / `necro_spawner` 方块贴图、4 张分族尸变体皮肤
+  （骷髅/蜘蛛/自爆/潜行）、野战套装的 2 张穿戴层贴图；与原包 SHA-256 逐字节一致
+- **野战套装的外观接入**：原 `ArmorMaterials.IRON` 的 `asset_id` 是 `minecraft:iron`，
+  26.2 的穿戴贴图由 `Equippable.assetId → assets/<ns>/equipment/<id>.json` 决定，
+  所以此前无论物品贴图怎么画，身上始终是原版铁甲。现改为自建 `ArmorMaterial`
+  （数值仍复用铁质）指向 `g2xmc:field`，新增 `assets/g2xmc/equipment/field.json`
+- 美术：合并 owner 重绘的 23 张像素资产（17 物品、2 方块、3 实体贴图、1 模组图标），
+  与 `G2XMC-Pixel-Assets.zip` 逐字节一致；`tools/assets/gen_items.py` 默认跳过手工贴图，
+  只有 `--force` 才重绘
+- 打包：`G2XMC-Pixel-Assets.zip` 移出 `src/main/resources/`（原本会被打进 jar），
+  保留在 `tools/assets/source/` 作溯源
+
+### Known issues
+
+- 战斗态伤害的重施加只有真实客户端连接才能落地：GameTest 的 mock player
+  `connection.hasClientLoaded()` 永远为假，`ServerPlayer#isInvulnerableTo` 会拒绝一切伤害，
+  所以该层用「直接调用 `ALLOW_DAMAGE`/`ALLOW_DEATH` 回调」验证
+- 忍痛只延迟血肉承担的部分（护甲份额由容量池支付，见 D47）；护甲容量 `×4` 是标定参数，
+  G2 原值未解码
+- 近战暴击/背身尚未接入（当前只有枪械路径），护甲容量池未持久化、无修甲台
+- 护盾/护甲/忍痛三条 HUD 未做（B7）；犬走椛「闪避转免伤」与天赋背身角度扩展缺数据
+- 天赋中 64 条的效果在蓝图字节码里，未解码，`effects` 为空并标 `script_driven`
+- 63 个天赋效果键中只有 5 个有忠实通道；其余（护盾/耐力/后坐/掉落率/隐蔽等）属 G2 专有系统，
+  仅作数据保存，不生效
+- 装备的词条与套装在出货数据里全为空，必须由 `table_gain_type_data × table_gain_type_random` 生成
+- nue/res/ten/yuk 无技能组与被动设计（PLAN §7 决策 10），显式标记 `*_unset`
+- 天赋界面与 v0.2 美术均未经显示会话目视；无客户端 GameTest
+- `necromorph_arm.png` / `necromorph_growth.png` 暂无代码引用（等自定义肢体模型）
+
 ## [0.1.0-slice] — 2026-12-04
 
 首个可玩切片：能进世界、选角色、开枪、放技能、被尸变体追。

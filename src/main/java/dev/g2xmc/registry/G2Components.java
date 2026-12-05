@@ -17,13 +17,24 @@ public final class G2Components {
 					.networkSynchronized(ByteBufCodecs.VAR_INT)
 					.build());
 
-	/** Quality tier of a loot item, 0..5. */
-	public static final DataComponentType<Integer> QUALITY = Registry.register(
+	// The quality data component used to be registered here but was never read or
+	// written by any code path (review §2.3). It is removed until the loot/quality
+	// system actually consumes it, so the registry does not advertise a component
+	// that does nothing. See DECISIONS D38.
+
+	/**
+	 * Stat points granted by an equipped item (stat id -> points).
+	 *
+	 * <p>Equipment in this mod grants stat points instead of armour: the defensive
+	 * part of those points converts to armour through VIT, so a piece cannot
+	 * double-dip. See DECISIONS D46.
+	 */
+	public static final DataComponentType<java.util.Map<String, Integer>> STAT_POINTS = Registry.register(
 			net.minecraft.core.registries.BuiltInRegistries.DATA_COMPONENT_TYPE,
-			G2xmc.id("quality"),
-			DataComponentType.<Integer>builder()
-					.persistent(Codec.INT)
-					.networkSynchronized(ByteBufCodecs.VAR_INT)
+			G2xmc.id("stat_points"),
+			DataComponentType.<java.util.Map<String, Integer>>builder()
+					.persistent(StatPointsCodec.CODEC)
+					.networkSynchronized(StatPointsCodec.STREAM_CODEC)
 					.build());
 
 	private G2Components() {

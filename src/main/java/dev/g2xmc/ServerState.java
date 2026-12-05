@@ -1,6 +1,9 @@
 package dev.g2xmc;
 
 import dev.g2xmc.combat.BossBars;
+import dev.g2xmc.combat.CombatRoll;
+import dev.g2xmc.combat.CombatState;
+import dev.g2xmc.combat.FireRateGate;
 import dev.g2xmc.skill.SkillExecutor;
 import dev.g2xmc.world.MarkerRegistry;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
@@ -39,7 +42,19 @@ public final class ServerState {
 		int markers = MarkerRegistry.clear();
 		int bars = BossBars.clear();
 		int cooldowns = SkillExecutor.clearCooldowns();
-		G2xmc.LOGGER.info("[{}] server stopped: dropped {} markers, {} boss bars, {} skill cooldown holders",
-				G2xmc.MOD_ID, markers, bars, cooldowns);
+		int combat = CombatState.clearAll();
+		int fireGates = FireRateGate.clearAll();
+		int rolls = CombatRoll.clearAll();
+		int zones = dev.g2xmc.combat.DangerZones.clear();
+		int statCaches = dev.g2xmc.player.StatRecompute.clearAll();
+		int sessions = dev.g2xmc.combat.CombatSession.clearAll();
+		int pools = dev.g2xmc.combat.CombatResources.clearAll();
+		int plates = dev.g2xmc.combat.G2Armor.clearAll();
+		int downed = dev.g2xmc.combat.Downed.clearAll();
+		G2xmc.LOGGER.info("[{}] server stopped: dropped {} markers, {} boss bars, {} skill cooldown holders, "
+				+ "{} combat states, {} fire gates, {} roll cooldowns, {} danger zones, {} stat caches, "
+				+ "{} combat sessions, {} combat pools, {} armour plates, {} downed states",
+				G2xmc.MOD_ID, markers, bars, cooldowns, combat, fireGates, rolls, zones, statCaches,
+				sessions, pools, plates, downed);
 	}
 }

@@ -49,8 +49,20 @@ public final class G2xmc implements ModInitializer {
 		G2Commands.init();
 
 		PayloadTypeRegistry.serverboundPlay().register(SkillCastPayload.TYPE, SkillCastPayload.CODEC);
+		PayloadTypeRegistry.serverboundPlay().register(dev.g2xmc.net.CombatActionPayload.TYPE,
+				dev.g2xmc.net.CombatActionPayload.CODEC);
+		PayloadTypeRegistry.serverboundPlay().register(dev.g2xmc.net.DodgePayload.TYPE,
+				dev.g2xmc.net.DodgePayload.CODEC);
+		PayloadTypeRegistry.serverboundPlay().register(dev.g2xmc.net.TalentSpendPayload.TYPE,
+				dev.g2xmc.net.TalentSpendPayload.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(dev.g2xmc.net.SkillCooldownPayload.TYPE, dev.g2xmc.net.SkillCooldownPayload.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(dev.g2xmc.net.ProfileSyncPayload.TYPE, dev.g2xmc.net.ProfileSyncPayload.CODEC);
+		PayloadTypeRegistry.clientboundPlay().register(dev.g2xmc.net.CombatSyncPayload.TYPE,
+				dev.g2xmc.net.CombatSyncPayload.CODEC);
+		PayloadTypeRegistry.clientboundPlay().register(dev.g2xmc.net.DangerZonePayload.TYPE,
+				dev.g2xmc.net.DangerZonePayload.CODEC);
+		PayloadTypeRegistry.clientboundPlay().register(dev.g2xmc.net.TalentSyncPayload.TYPE,
+				dev.g2xmc.net.TalentSyncPayload.CODEC);
 		ServerPlayNetworking.registerGlobalReceiver(SkillCastPayload.TYPE, (payload, context) ->
 				context.server().execute(() -> {
 					var player = context.player();
@@ -61,8 +73,63 @@ public final class G2xmc implements ModInitializer {
 					}
 				}));
 
+		ServerPlayNetworking.registerGlobalReceiver(dev.g2xmc.net.CombatActionPayload.TYPE, (payload, context) ->
+				context.server().execute(() -> dev.g2xmc.combat.CombatNetwork.handle(context.player(), payload)));
+		ServerPlayNetworking.registerGlobalReceiver(dev.g2xmc.net.DodgePayload.TYPE, (payload, context) ->
+				context.server().execute(() -> dev.g2xmc.combat.CombatRoll.roll(context.player())));
+		ServerPlayNetworking.registerGlobalReceiver(dev.g2xmc.net.TalentSpendPayload.TYPE, (payload, context) ->
+				context.server().execute(() -> {
+					if (!payload.isValid()) {
+						return;
+					}
+					var player = context.player();
+					var result = dev.g2xmc.talent.TalentProgression.spend(player, payload.talentId());
+					var def = dev.g2xmc.data.GameplayData.talent(payload.talentId());
+					dev.g2xmc.talent.TalentProgression.notify(player, result,
+							def == null ? payload.talentId() : def.name());
+				}));
+
+		dev.g2xmc.combat.CombatInteractionLock.init();
+		// Damage takeover + downed state (B4). Registered after the interaction
+		// lock so its UseEntity callback only sees revives that got through.
+		dev.g2xmc.combat.CombatDamage.init();
+
 		net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents.END_SERVER_TICK.register(server -> {
 			PatrolSpawner.onServerTick(server);
+			// Danger zones are per-level (they use the level's game time), so they
+			// advance with each world tick rather than the server tick counter.
+			for (var level : server.getAllLevels()) {
+				dev.g2xmc.combat.DangerZones.tick(level);
+			}
+			// Equipment-granted stat points have no change event, so poll them on a
+			// throttle and recompute only when the fingerprint actually moved.
+			if (server.getTickCount() % dev.g2xmc.player.StatRecompute.PERIOD_TICKS == 0) {
+				for (var level : server.getAllLevels()) {
+					for (var player : level.players()) {
+						dev.g2xmc.player.StatRecompute.tick(player);
+					}
+				}
+			}
+			// Combat pools (stamina/shield/pain) advance every tick, but only for
+			// players actually in combat mode: outside it the bars are inert.
+			for (var level : server.getAllLevels()) {
+				for (var player : level.players()) {
+					if (dev.g2xmc.combat.CombatState.isActive(player.getUUID())) {
+						// Freeze hunger and undo natural regen before the pools read health.
+						dev.g2xmc.combat.CombatSession.enforce(player);
+						dev.g2xmc.combat.G2Armor.tick(player);
+						if (dev.g2xmc.combat.Downed.isDowned(player)) {
+							// A downed player is stable: the pain drain must not finish them
+							// off while the revive window is open.
+							if (dev.g2xmc.combat.Downed.tick(player)) {
+								dev.g2xmc.combat.Downed.kill(player);
+							}
+						} else {
+							dev.g2xmc.combat.CombatResources.tick(player);
+						}
+					}
+				}
+			}
 			if (server.getTickCount() % 10 == 0) {
 				BossBars.tick();
 			}

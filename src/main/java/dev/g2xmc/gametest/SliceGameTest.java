@@ -8,6 +8,7 @@ import dev.g2xmc.combat.BossBars;
 import dev.g2xmc.combat.GunItem;
 import dev.g2xmc.combat.NecromorphConversion;
 import dev.g2xmc.data.GameplayData;
+import dev.g2xmc.data.WeaponDefinition;
 import dev.g2xmc.entity.G2Entities;
 import dev.g2xmc.entity.NecromorphEntity;
 import dev.g2xmc.entity.NecromorphMob;
@@ -39,6 +40,8 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.TagKey;
 import net.minecraft.util.RandomSource;
+
+import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.monster.zombie.Zombie;
@@ -98,8 +101,8 @@ public final class SliceGameTest {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
 		PlayerProfile profile = Profiles.get(player);
 
-		if (profile.characters.size() != 2) {
-			throw new AssertionError("expected 2 characters, got " + profile.characters.size());
+		if (profile.characters.size() != 6) {
+			throw new AssertionError("expected 6 characters, got " + profile.characters.size());
 		}
 		if (!"aya".equals(profile.active)) {
 			throw new AssertionError("default character should be aya, was " + profile.active);
@@ -504,6 +507,923 @@ public final class SliceGameTest {
 	private static void clearNecromorphs(ServerLevel level, AABB area) {
 		level.getEntitiesOfClass(Mob.class, area, mob -> mob instanceof NecromorphMob)
 				.forEach(net.minecraft.world.entity.Entity::discard);
+	}
+
+	// ---- P1 combat mode -------------------------------------------------
+
+	/** Weapon slots live outside the inventory: the gun is fired without being held. */
+	@GameTest(maxTicks = 60)
+	public void combatWeaponSlotFiresWithoutHoldingTheGun(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.getInventory().clearContent();
+
+		ItemStack pistol = new ItemStack(G2Items.LIGHT_PISTOL);
+		int magazine = GameplayData.weapon("light_pistol").mc().magazine();
+		pistol.set(G2Components.MAGAZINE, magazine);
+
+		helper.assertTrue(dev.g2xmc.combat.WeaponSlots.assign(player, 0, pistol),
+				"assign() rejected a valid gun");
+		helper.assertTrue(player.getInventory().isEmpty(),
+				"the gun must live in the slot, not in the inventory");
+
+		// Firing outside combat mode must be refused.
+		helper.assertFalse(dev.g2xmc.combat.WeaponSlots.fire(player, 0),
+				"fire() must require combat mode");
+
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		helper.assertTrue(dev.g2xmc.combat.CombatState.isActive(player.getUUID()),
+				"combat mode did not turn on");
+
+		helper.assertTrue(dev.g2xmc.combat.WeaponSlots.fire(player, 0), "the first shot should fire");
+		helper.assertFalse(dev.g2xmc.combat.WeaponSlots.fire(player, 0),
+				"a second shot in the same tick must be refused by the fire-rate gate");
+		helper.assertTrue(Profiles.get(player).loadout.get(0).getOrDefault(G2Components.MAGAZINE, -1) == magazine - 1,
+				"the magazine count must be persisted back into the slot");
+		helper.succeed();
+	}
+
+	/** Ammo is drawn from the inventory using the weapon's own ammo type. */
+	@GameTest(maxTicks = 60)
+	public void combatReloadConsumesTheWeaponsAmmoType(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.getInventory().clearContent();
+		// The mock player is creative, and creative reloads bypass ammo entirely.
+		// Turn the flag off so the inventory accounting below is the survival path.
+		player.getAbilities().instabuild = false;
+
+		ItemStack pistol = new ItemStack(G2Items.LIGHT_PISTOL);
+		int magazine = GameplayData.weapon("light_pistol").mc().magazine();
+		pistol.set(G2Components.MAGAZINE, 0);
+		dev.g2xmc.combat.WeaponSlots.assign(player, 1, pistol);
+
+		helper.assertFalse(dev.g2xmc.combat.WeaponSlots.reload(player, 1),
+				"reload must fail with no ammo in the inventory");
+
+		player.getInventory().add(new ItemStack(G2Items.AMMO_LIGHT, magazine + 5));
+		helper.assertTrue(dev.g2xmc.combat.WeaponSlots.reload(player, 1), "reload should succeed with ammo");
+		helper.assertTrue(Profiles.get(player).loadout.get(1).getOrDefault(G2Components.MAGAZINE, -1) == magazine,
+				"the magazine must be full after reloading");
+		helper.assertTrue(
+				dev.g2xmc.combat.WeaponActions.countAmmo(player, G2Items.AMMO_LIGHT) == 5,
+				"exactly the missing rounds should be consumed");
+		helper.succeed();
+	}
+
+	/** Combat mode must refuse work stations and let devices through. */
+	@GameTest(maxTicks = 40)
+	public void combatInteractionPolicySeparatesDevicesFromWorkStations(GameTestHelper helper) {
+		ServerLevel level = helper.getLevel();
+		BlockPos work = helper.absolutePos(new BlockPos(4, 2, 4));
+		helper.setBlock(new BlockPos(4, 2, 4), Blocks.CRAFTING_TABLE);
+		helper.assertFalse(dev.g2xmc.combat.CombatInteractionPolicy.isDevice(level.getBlockState(work)),
+				"a crafting table must not count as a device");
+
+		BlockPos device = helper.absolutePos(new BlockPos(5, 2, 4));
+		helper.setBlock(new BlockPos(5, 2, 4), Blocks.LEVER);
+		helper.assertTrue(dev.g2xmc.combat.CombatInteractionPolicy.isDevice(level.getBlockState(device)),
+				"a lever must stay usable in combat mode");
+		helper.assertTrue(dev.g2xmc.combat.CombatInteractionPolicy.blocksInteraction(level.getBlockState(work)),
+				"combat mode must refuse the crafting table");
+		helper.succeed();
+	}
+
+	/** Assigning swaps the held item with the slot, so nothing is duplicated or lost. */
+	@GameTest(maxTicks = 40)
+	public void assigningAWeaponSlotExchangesInsteadOfDuplicating(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.getInventory().clearContent();
+
+		ItemStack first = new ItemStack(G2Items.LIGHT_PISTOL);
+		first.set(G2Components.MAGAZINE, 4);
+		dev.g2xmc.combat.WeaponSlots.assign(player, 0, first);
+
+		player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, new ItemStack(G2Items.AMMO_LIGHT, 7));
+		helper.assertTrue(dev.g2xmc.combat.WeaponSlots.assignHeld(player, 0), "assignHeld should swap");
+
+		helper.assertTrue(player.getMainHandItem().is(G2Items.LIGHT_PISTOL),
+				"the previous slot contents must come back to the hand");
+		helper.assertTrue(Profiles.get(player).loadout.get(0).is(G2Items.AMMO_LIGHT),
+				"the held item must end up in the slot");
+		helper.assertTrue(Profiles.get(player).loadout.get(0).getCount() == 7, "the stack count must be preserved");
+		helper.succeed();
+	}
+
+	/** Combat state and roll cooldown must not outlive their player. */
+	@GameTest(maxTicks = 40)
+	public void combatStateClearsWhenThePlayerLeaves(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		helper.assertTrue(dev.g2xmc.combat.CombatState.isActive(player.getUUID()), "combat mode did not turn on");
+
+		helper.assertTrue(dev.g2xmc.combat.CombatRoll.roll(player), "the first roll should pass");
+		helper.assertFalse(dev.g2xmc.combat.CombatRoll.roll(player), "a second roll must respect the cooldown");
+
+		dev.g2xmc.combat.CombatState.clear(player.getUUID());
+		dev.g2xmc.combat.CombatRoll.clear(player.getUUID());
+		dev.g2xmc.combat.FireRateGate.clear(player.getUUID());
+
+		helper.assertFalse(dev.g2xmc.combat.CombatState.isActive(player.getUUID()),
+				"combat mode survived the disconnect cleanup");
+		helper.assertTrue(dev.g2xmc.combat.CombatRoll.roll(player), "the roll cooldown survived the cleanup");
+		helper.succeed();
+	}
+
+	// ---- P2 weapon runtime ---------------------------------------------
+
+	/** Every weapon definition must have a registered item reading the same capacity. */
+	@GameTest(maxTicks = 40)
+	public void everyWeaponDefinitionHasAnItem(GameTestHelper helper) {
+		for (String weaponId : GameplayData.weapons().keySet()) {
+			net.minecraft.world.item.Item item = G2Items.gunItem(weaponId);
+			helper.assertTrue(item != null, "weapon '" + weaponId + "' has no registered item");
+			helper.assertTrue(item instanceof GunItem, "'" + weaponId + "' must be a GunItem");
+			int definitionMagazine = GameplayData.weapon(weaponId).mc().magazine();
+			helper.assertTrue(new ItemStack(item).getOrDefault(G2Components.MAGAZINE, -1) == definitionMagazine,
+					"'" + weaponId + "' default magazine must come from its definition");
+		}
+		helper.succeed();
+	}
+
+	/** Automatic weapons must be held-fire in the definition table. */
+	@GameTest(maxTicks = 40)
+	public void automaticWeaponsAreMarkedHeldFire(GameTestHelper helper) {
+		for (WeaponDefinition def : GameplayData.weapons().values()) {
+			if (def.mc().automatic()) {
+				helper.assertTrue(def.original().shootingDelay() <= 0.16,
+						def.id() + " is held-fire but its original delay is " + def.original().shootingDelay());
+			}
+		}
+		helper.assertTrue(GameplayData.weapon("smg").mc().automatic(), "the SMG should be held-fire");
+		helper.succeed();
+	}
+
+	/**
+	 * A danger zone damages a target still inside once the telegraph elapses.
+	 *
+	 * <p>The countdown is a tick counter advanced by {@link DangerZones#tick}, so
+	 * the test drives it explicitly: a GameTest level freezes {@code gameTime}, and
+	 * waiting on the server tick event would make this test time-dependent.
+	 */
+	@GameTest(maxTicks = 120)
+	public void dangerZoneHitsAfterTheTelegraph(GameTestHelper helper) {
+		ServerLevel level = helper.getLevel();
+		Zombie victim = helper.spawn(EntityTypes.ZOMBIE, 6, 2, 6);
+		NecromorphEntity caster = helper.spawn(G2Entities.NECROMORPH, 10, 2, 10);
+		float before = victim.getHealth();
+
+		dev.g2xmc.combat.DangerZones.Zone zone = dev.g2xmc.combat.DangerZones.announce(
+				level, caster, victim.position(), dev.g2xmc.combat.DangerZones.DEFAULT_RADIUS);
+		helper.assertTrue(dev.g2xmc.combat.DangerZones.active().size() == 1, "the zone was not announced");
+
+		// One tick short of the telegraph: nothing may land yet.
+		for (int i = 0; i < dev.g2xmc.combat.DangerZones.TELEGRAPH_TICKS - 1; i++) {
+			dev.g2xmc.combat.DangerZones.tick(level);
+		}
+		helper.assertTrue(victim.getHealth() >= before,
+				"the zone struck before the telegraph elapsed (zone remaining "
+						+ zone.ticksRemaining() + ")");
+		helper.assertTrue(!dev.g2xmc.combat.DangerZones.active().isEmpty(),
+				"the zone resolved a tick too early");
+
+		dev.g2xmc.combat.DangerZones.tick(level);
+		helper.assertTrue(victim.getHealth() < before,
+				"an entity standing in the zone took no damage once the telegraph elapsed");
+		helper.assertTrue(dev.g2xmc.combat.DangerZones.active().isEmpty(),
+				"the zone must be dropped once it has resolved");
+		helper.succeed();
+	}
+
+	/** An entity that leaves the zone during the telegraph is not hit. */
+	@GameTest(maxTicks = 120)
+	public void dangerZoneMissesWhatLeaves(GameTestHelper helper) {
+		ServerLevel level = helper.getLevel();
+		Zombie victim = helper.spawn(EntityTypes.ZOMBIE, 6, 2, 6);
+		NecromorphEntity caster = helper.spawn(G2Entities.NECROMORPH, 10, 2, 10);
+		float before = victim.getHealth();
+
+		dev.g2xmc.combat.DangerZones.announce(level, caster, victim.position(),
+				dev.g2xmc.combat.DangerZones.DEFAULT_RADIUS);
+		// Teleport the victim well outside the radius before the telegraph resolves.
+		victim.setPos(victim.getX() + 40, victim.getY(), victim.getZ());
+
+		for (int i = 0; i < dev.g2xmc.combat.DangerZones.TELEGRAPH_TICKS + 2; i++) {
+			dev.g2xmc.combat.DangerZones.tick(level);
+		}
+		helper.assertTrue(victim.getHealth() >= before,
+				"an entity outside the zone was hit; the telegraph is not telegraphed");
+		helper.assertTrue(dev.g2xmc.combat.DangerZones.active().isEmpty(), "the zone never resolved");
+		helper.succeed();
+	}
+
+	// ---- P3 characters & talents ---------------------------------------
+
+	/** Switching characters moves the active id and re-applies the new passive. */
+	@GameTest(maxTicks = 60)
+	public void switchingCharactersAppliesTheNewPassive(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		Profiles.get(player).active = "aya";
+		Characters.applyPassive(player);
+		double ayaSpeed = player.getAttributeValue(Attributes.MOVEMENT_SPEED);
+
+		helper.assertTrue(dev.g2xmc.character.CharacterSwitch.switchTo(player, "mmj", false)
+				== dev.g2xmc.character.CharacterSwitch.Result.SWITCHED, "switching to mmj failed");
+		helper.assertTrue("mmj".equals(Profiles.get(player).active), "active character not updated");
+
+		double health = player.getAttributeValue(Attributes.MAX_HEALTH);
+		helper.assertTrue(Math.abs(health - 24.0) < 0.001,
+				"mmj's +4 HP passive was not applied after switching, health=" + health);
+		helper.assertTrue(player.getAttributeValue(Attributes.MOVEMENT_SPEED) < ayaSpeed,
+				"aya's speed passive must be removed when switching away");
+		helper.succeed();
+	}
+
+	/** Combat mode blocks the normal switch path but not an admin one. */
+	@GameTest(maxTicks = 60)
+	public void switchingIsRefusedInCombatMode(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		Profiles.get(player).active = "aya";
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+
+		var blocked = dev.g2xmc.character.CharacterSwitch.switchTo(player, "mmj", false);
+		helper.assertTrue(blocked == dev.g2xmc.character.CharacterSwitch.Result.IN_COMBAT,
+				"a normal switch must be refused in combat mode, got " + blocked);
+		helper.assertTrue("aya".equals(Profiles.get(player).active), "the character changed anyway");
+
+		var forced = dev.g2xmc.character.CharacterSwitch.switchTo(player, "mmj", true);
+		helper.assertTrue(forced == dev.g2xmc.character.CharacterSwitch.Result.SWITCHED,
+				"an admin switch should still work, got " + forced);
+		helper.succeed();
+	}
+
+	/** Switching refunds the target character's spent skill points instead of burning them. */
+	@GameTest(maxTicks = 60)
+	public void switchingRefundsSpentSkillPoints(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		Profiles.get(player).active = "aya";
+
+		// Unlock both aya skills (2 points), then switch away and back.
+		Profiles.get(player).current().skillPoints = 5;
+		dev.g2xmc.skill.SkillProgression.unlock(player, "wind_dash");
+		dev.g2xmc.skill.SkillProgression.unlock(player, "wind_blade");
+		int before = Profiles.get(player).of("aya").skillPoints;
+		int spent = 5 - before;
+		helper.assertTrue(spent == 2, "expected 2 points spent, was " + spent);
+
+		dev.g2xmc.character.CharacterSwitch.switchTo(player, "mmj", false);
+		dev.g2xmc.character.CharacterSwitch.switchTo(player, "aya", false);
+
+		var aya = Profiles.get(player).of("aya");
+		helper.assertTrue(aya.skillPoints == before + 2,
+				"switching back must refund the 2 spent points, got " + aya.skillPoints + " (was " + before + ")");
+		helper.assertTrue(aya.skillLevel("wind_dash") == 0,
+				"the design resets skill levels on switch, so the refund is not a free unlock");
+		helper.succeed();
+	}
+
+	/** Spending a talent deducts a point and raises that node's level. */
+	@GameTest(maxTicks = 60)
+	public void talentSpendDeductsAPoint(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		var state = Profiles.get(player).current();
+		state.skillPoints = 3;
+
+		var result = dev.g2xmc.talent.TalentProgression.spend(player, "battle_005");
+		helper.assertTrue(result == dev.g2xmc.talent.TalentProgression.Result.SPENT, "spend failed: " + result);
+		helper.assertTrue(state.skillPoints == 2, "a spend must cost exactly one point");
+		helper.assertTrue(state.talentLevel("battle_005") == 1, "talent level did not rise");
+		helper.succeed();
+	}
+
+	// ---- B2: equipment grants stat points, not armour ----------------
+
+	/** The field set must grant stat points and no defence of its own. */
+	@GameTest(maxTicks = 60)
+	public void fieldSetGrantsStatPointsInsteadOfArmour(GameTestHelper helper) {
+		// Defence must be zero for every armour type: defence comes only from VIT
+		// stat points. If this regresses to iron values, equipment and VIT double-dip.
+		for (var entry : G2Items.FIELD_MATERIAL.defense().entrySet()) {
+			helper.assertTrue(entry.getValue() == 0,
+					"field material must grant 0 defence for " + entry.getKey()
+							+ ", was " + entry.getValue());
+		}
+
+		// Each piece carries stat points that sum to the intended distribution.
+		int jacket = statTotal(new ItemStack(G2Items.FIELD_JACKET));
+		int pants = statTotal(new ItemStack(G2Items.FIELD_PANTS));
+		int boots = statTotal(new ItemStack(G2Items.FIELD_BOOTS));
+		helper.assertTrue(jacket == 4 && pants == 4 && boots == 4,
+				"each field piece should grant 4 points, got " + jacket + "/" + pants + "/" + boots);
+		helper.succeed();
+	}
+
+	/** Wearing the set raises the effective stats; taking it off returns to zero. */
+	@GameTest(maxTicks = 60)
+	public void equippingStatPointsRaisesEffectiveStatsAndUnequippingClearsThem(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.getInventory().clearContent();
+		var state = Profiles.get(player).current();
+		state.stats.clear();
+		var baseline = dev.g2xmc.player.EffectiveStats.of(player, state);
+		for (int value : baseline.values()) {
+			helper.assertTrue(value == 0, "a bare character should have no effective points");
+		}
+		Characters.applyStats(player);
+		double bareHealth = player.getAttributeValue(Attributes.MAX_HEALTH);
+
+		player.setItemSlot(net.minecraft.world.entity.EquipmentSlot.CHEST, new ItemStack(G2Items.FIELD_JACKET));
+		var equipped = dev.g2xmc.player.EffectiveStats.of(player, state);
+		helper.assertTrue(equipped.getOrDefault("vit", 0) == 3,
+				"the jacket should grant 3 VIT, got " + equipped.getOrDefault("vit", 0));
+
+		Characters.applyStats(player);
+		double dressedHealth = player.getAttributeValue(Attributes.MAX_HEALTH);
+		helper.assertTrue(dressedHealth > bareHealth,
+				"VIT points from the jacket did not reach max health ("
+						+ bareHealth + " -> " + dressedHealth + ")");
+
+		// Removing the piece must take the points (and the health) back.
+		player.setItemSlot(net.minecraft.world.entity.EquipmentSlot.CHEST, ItemStack.EMPTY);
+		var stripped = dev.g2xmc.player.EffectiveStats.of(player, state);
+		helper.assertTrue(stripped.getOrDefault("vit", 0) == 0,
+				"removing the jacket left VIT behind: " + stripped.getOrDefault("vit", 0));
+		Characters.applyStats(player);
+		helper.assertTrue(Math.abs(player.getAttributeValue(Attributes.MAX_HEALTH) - bareHealth) < 1e-6,
+				"max health did not return to its bare value after unequipping");
+		helper.succeed();
+	}
+
+	/** The charm no longer carries attribute modifiers; it grants VIT instead. */
+	@GameTest(maxTicks = 40)
+	public void charmGrantsVitalityInsteadOfAttributeModifiers(GameTestHelper helper) {
+		ItemStack charm = new ItemStack(G2Items.LUCKY_CHARM);
+		helper.assertTrue(charm.get(net.minecraft.core.component.DataComponents.ATTRIBUTE_MODIFIERS) == null
+				|| charm.get(net.minecraft.core.component.DataComponents.ATTRIBUTE_MODIFIERS)
+						.modifiers().isEmpty(),
+				"the charm must not apply attribute modifiers any more");
+		helper.assertTrue(statTotal(charm) == 4, "the charm should grant 4 points, got " + statTotal(charm));
+		helper.succeed();
+	}
+
+	private static int statTotal(ItemStack stack) {
+		var points = stack.get(G2Components.STAT_POINTS);
+		if (points == null) {
+			return 0;
+		}
+		int total = 0;
+		for (int value : points.values()) {
+			total += value;
+		}
+		return total;
+	}
+
+	// ---- B3: combat session and the three pools -----------------------
+
+	/** Entering combat mode snapshots hunger and sizes the stamina cap from it. */
+	@GameTest(maxTicks = 60)
+	public void enteringCombatScalesStaminaByHunger(GameTestHelper helper) {
+		ServerPlayer full = helper.makeMockServerPlayerInLevel();
+		full.getFoodData().setFoodLevel(20);
+		full.getFoodData().setSaturation(5.0f);
+		dev.g2xmc.combat.WeaponSlots.setCombat(full, true);
+		helper.assertTrue(dev.g2xmc.combat.CombatSession.inSession(full), "no session was created");
+		double fullCap = dev.g2xmc.combat.CombatResources.staminaMax(full);
+		double base = dev.g2xmc.combat.CombatResources.baseStaminaCapacity(full);
+		helper.assertTrue(Math.abs(fullCap - base) < 1e-6,
+				"a full hunger bar must leave the whole cap (" + fullCap + " vs " + base + ")");
+
+		ServerPlayer starving = helper.makeMockServerPlayerInLevel();
+		starving.getFoodData().setFoodLevel(0);
+		dev.g2xmc.combat.WeaponSlots.setCombat(starving, true);
+		double emptyCap = dev.g2xmc.combat.CombatResources.staminaMax(starving);
+		double emptyBase = dev.g2xmc.combat.CombatResources.baseStaminaCapacity(starving);
+		helper.assertTrue(Math.abs(emptyCap - emptyBase * 0.10) < 1e-6,
+				"an empty hunger bar must leave 10% of the cap (" + emptyCap + " vs " + emptyBase + ")");
+		helper.succeed();
+	}
+
+	/** Combat mode freezes hunger and undoes natural regeneration. */
+	@GameTest(maxTicks = 80)
+	public void combatModeFreezesHungerAndBlocksRegen(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.getFoodData().setFoodLevel(14);
+		player.getFoodData().setSaturation(5.0f);
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+
+		// Simulate Minecraft draining hunger and healing the player during the tick.
+		player.getFoodData().setFoodLevel(9);
+		player.getFoodData().setSaturation(0.0f);
+		player.setHealth(player.getMaxHealth() - 4.0f);
+		float before = player.getHealth();
+
+		dev.g2xmc.combat.CombatSession.enforce(player);
+		helper.assertTrue(player.getFoodData().getFoodLevel() == 14,
+				"hunger was not frozen, was " + player.getFoodData().getFoodLevel());
+		helper.assertTrue(Math.abs(player.getHealth() - before) < 1e-4,
+				"a health change in the same tick was not undone");
+
+		// A natural-regen heal before enforce must be rolled back.
+		player.setHealth(before + 1.0f);
+		dev.g2xmc.combat.CombatSession.enforce(player);
+		helper.assertTrue(Math.abs(player.getHealth() - before) < 1e-4,
+				"natural regeneration was not undone (" + player.getHealth() + " vs " + before + ")");
+		helper.succeed();
+	}
+
+	/**
+	 * The shield absorbs first and its share never reaches the pain bar.
+	 *
+	 * <p>Repointed at {@link dev.g2xmc.combat.DamagePipeline} in B4: the shield step
+	 * moved into the ordered pipeline, and the invariant is unchanged — a hit the
+	 * shield ate adds no pain.
+	 */
+	@GameTest(maxTicks = 60)
+	public void shieldAbsorbsBeforePainAndPainIgnoresIt(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		var state = Profiles.get(player).current();
+		state.stats.clear();
+		// INT gives shield: 60 points -> 60 * 0.1418440 = 8.5 shield.
+		state.stats.put("int", 60);
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		dev.g2xmc.combat.CombatResources.refill(player);
+
+		double shieldBefore = dev.g2xmc.combat.CombatResources.shield(player);
+		helper.assertTrue(shieldBefore > 0.0, "INT points did not produce any shield");
+		double painBefore = dev.g2xmc.combat.CombatResources.pain(player);
+
+		double damage = shieldBefore * 0.5;
+		var result = dev.g2xmc.combat.DamagePipeline.resolve(player,
+				dev.g2xmc.combat.DamageKind.MELEE, damage, 1.0);
+		helper.assertTrue(Math.abs(result.absorbedByShield() - damage) < 1e-6,
+				"the shield should have taken all of it, took " + result.absorbedByShield());
+		helper.assertTrue(Math.abs(dev.g2xmc.combat.CombatResources.pain(player) - painBefore) < 1e-6,
+				"damage absorbed by the shield must not add pain");
+		helper.succeed();
+	}
+
+	/** Spilling past the shield puts part of the rest into the pain bar. */
+	@GameTest(maxTicks = 60)
+	public void overflowPastTheShieldEntersPain(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		var state = Profiles.get(player).current();
+		state.stats.clear();
+		state.stats.put("int", 30);
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		dev.g2xmc.combat.CombatResources.refill(player);
+
+		double shield = dev.g2xmc.combat.CombatResources.shield(player);
+		double damage = shield + 4.0;
+		var result = dev.g2xmc.combat.DamagePipeline.resolve(player,
+				dev.g2xmc.combat.DamageKind.MELEE, damage, 1.0);
+		helper.assertTrue(Math.abs(result.absorbedByShield() - shield) < 1e-6,
+				"the shield should have taken exactly its capacity, took " + result.absorbedByShield());
+		helper.assertTrue(Math.abs(result.healthDamage() + 4.0 * 0.30 - 4.0) < 1e-6,
+				"only the protected fraction of the overflow may be deferred, health damage was "
+						+ result.healthDamage());
+		helper.assertTrue(dev.g2xmc.combat.CombatResources.pain(player) > 0.0,
+				"overflow past the shield should have added pain");
+		helper.succeed();
+	}
+
+	/** Stamina is spent, refuses when short, and regenerates after the delay. */
+	@GameTest(maxTicks = 60)
+	public void staminaIsSpentAndRefusesWhenShort(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.getFoodData().setFoodLevel(20);
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		dev.g2xmc.combat.CombatResources.refill(player);
+
+		double before = dev.g2xmc.combat.CombatResources.stamina(player);
+		helper.assertTrue(dev.g2xmc.combat.CombatResources.spendStamina(player,
+				dev.g2xmc.combat.CombatResources.ROLL_COST), "a full bar should afford a roll");
+		helper.assertTrue(dev.g2xmc.combat.CombatResources.stamina(player) < before,
+				"stamina did not decrease");
+
+		// Drain almost everything, then a large cost must be refused outright.
+		while (dev.g2xmc.combat.CombatResources.spendStamina(player, 25.0)) {
+			// keep spending
+		}
+		double left = dev.g2xmc.combat.CombatResources.stamina(player);
+		helper.assertTrue(left < 25.0, "the bar should be nearly empty, was " + left);
+		helper.assertFalse(dev.g2xmc.combat.CombatResources.spendStamina(player, 1000.0),
+				"an unaffordable cost must be refused");
+		helper.assertTrue(Math.abs(dev.g2xmc.combat.CombatResources.stamina(player) - left) < 1e-6,
+				"a refused spend must not charge stamina");
+		helper.succeed();
+	}
+
+	/** Leaving combat drops the session and the pools. */
+	@GameTest(maxTicks = 60)
+	public void leavingCombatEndsTheSession(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		helper.assertTrue(dev.g2xmc.combat.CombatSession.inSession(player), "session did not start");
+
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, false);
+		helper.assertFalse(dev.g2xmc.combat.CombatSession.inSession(player),
+				"the session outlived combat mode");
+		helper.succeed();
+	}
+
+	// ---- B4: damage layering, crit/backstab, downed -------------------
+
+	/**
+	 * The coverage split is real: half the armour value means the plate is asked to
+	 * pay half the hit, and the pool records exactly that spend.
+	 *
+	 * <p>10 damage through 0.5 coverage is 5 raw for the plate; melee is the plate's
+	 * specialty (efficiency 1.25), so the pool pays 4.
+	 */
+	@GameTest(maxTicks = 60)
+	public void armourCoverageSplitsTheHit(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		Profiles.get(player).current().stats.clear();
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		player.getAttribute(Attributes.ARMOR).setBaseValue(10.0);
+		dev.g2xmc.combat.G2Armor.refill(player);
+
+		double capacityBefore = dev.g2xmc.combat.G2Armor.capacity(player);
+		helper.assertTrue(Math.abs(capacityBefore - 40.0) < 1e-6,
+				"10 armour points at 4 pool units each should be 40, was " + capacityBefore);
+
+		var result = dev.g2xmc.combat.DamagePipeline.resolve(player,
+				dev.g2xmc.combat.DamageKind.MELEE, 10.0, 1.0);
+		helper.assertTrue(Math.abs(result.armourConsumed() - 4.0) < 1e-6,
+				"half of a 10 damage hit at melee efficiency 1.25 costs the plate 4, it paid "
+						+ result.armourConsumed());
+		helper.assertTrue(Math.abs((capacityBefore - dev.g2xmc.combat.G2Armor.capacity(player)) - 4.0) < 1e-6,
+				"the pool did not record the spend");
+		helper.assertTrue(Math.abs(result.healthDamage() - 3.5) < 1e-6,
+				"the uncovered half plus the 30% pain deferral should leave 3.5, was "
+						+ result.healthDamage());
+		helper.succeed();
+	}
+
+	/** A plate that runs out moves the rest to the body instead of blocking it. */
+	@GameTest(maxTicks = 60)
+	public void emptyPlateOverflowsToTheBody(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		Profiles.get(player).current().stats.clear();
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		// 1 armour point -> coverage 0.05, pool 4.
+		player.getAttribute(Attributes.ARMOR).setBaseValue(1.0);
+		dev.g2xmc.combat.G2Armor.refill(player);
+
+		var result = dev.g2xmc.combat.DamagePipeline.resolve(player,
+				dev.g2xmc.combat.DamageKind.MELEE, 200.0, 1.0);
+		helper.assertTrue(result.armourOverflow() > 0.0,
+				"the plate should have overflowed, consumed " + result.armourConsumed());
+		helper.assertTrue(Math.abs(dev.g2xmc.combat.G2Armor.capacity(player)) < 1e-6,
+				"the plate should be empty, was " + dev.g2xmc.combat.G2Armor.capacity(player));
+		helper.assertTrue(result.healthDamage() > 150.0,
+				"an empty plate must not keep absorbing, health damage was " + result.healthDamage());
+		helper.succeed();
+	}
+
+	/** Magic is softened by the body, not by the shield, so it must hurt less than a bullet. */
+	@GameTest(maxTicks = 60)
+	public void magicPrefersTheBodyLayer(GameTestHelper helper) {
+		ServerPlayer ranged = helper.makeMockServerPlayerInLevel();
+		Profiles.get(ranged).current().stats.clear();
+		dev.g2xmc.combat.WeaponSlots.setCombat(ranged, true);
+		ServerPlayer magic = helper.makeMockServerPlayerInLevel();
+		Profiles.get(magic).current().stats.clear();
+		dev.g2xmc.combat.WeaponSlots.setCombat(magic, true);
+
+		double rangedDamage = dev.g2xmc.combat.DamagePipeline
+				.resolve(ranged, dev.g2xmc.combat.DamageKind.RANGED, 10.0, 1.0).healthDamage();
+		double magicDamage = dev.g2xmc.combat.DamagePipeline
+				.resolve(magic, dev.g2xmc.combat.DamageKind.MAGIC, 10.0, 1.0).healthDamage();
+		helper.assertTrue(magicDamage < rangedDamage,
+				"magic must be softened by the flesh specialty (" + magicDamage + " vs " + rangedDamage + ")");
+		helper.succeed();
+	}
+
+	/**
+	 * A dodge only fires against attacks inside the frontal arc, and it is checked
+	 * after the shield — here with enough DEX that the roll always succeeds.
+	 */
+	@GameTest(maxTicks = 60)
+	public void dodgeNeedsTheAttackerInFront(GameTestHelper helper) {
+		ServerPlayer front = helper.makeMockServerPlayerInLevel();
+		Profiles.get(front).current().stats.clear();
+		Profiles.get(front).current().stats.put("dex", 282);
+		dev.g2xmc.combat.WeaponSlots.setCombat(front, true);
+
+		Vec3 look = front.getLookAngle();
+		Vec3 ahead = front.position().add(look.scale(5.0));
+		var dodged = dev.g2xmc.combat.DamagePipeline.resolve(front,
+				dev.g2xmc.combat.DamageKind.MELEE, 10.0, 0.0, ahead);
+		helper.assertTrue(dodged.dodged(), "an attack from the front should have been dodged");
+
+		ServerPlayer back = helper.makeMockServerPlayerInLevel();
+		Profiles.get(back).current().stats.clear();
+		Profiles.get(back).current().stats.put("dex", 282);
+		dev.g2xmc.combat.WeaponSlots.setCombat(back, true);
+		Vec3 behind = back.position().subtract(back.getLookAngle().scale(5.0));
+		var notDodged = dev.g2xmc.combat.DamagePipeline.resolve(back,
+				dev.g2xmc.combat.DamageKind.MELEE, 10.0, 0.0, behind);
+		helper.assertFalse(notDodged.dodged(), "an attack from behind must not be dodged");
+		helper.succeed();
+	}
+
+	/**
+	 * Lethal damage on a combat-mode player downs them instead of killing them.
+	 *
+	 * <p>The two Fabric events are invoked directly rather than through
+	 * {@code hurtServer}: {@code ServerPlayer#isInvulnerableTo} also returns true
+	 * while {@code connection.hasClientLoaded()} is false, and a GameTest mock
+	 * player (an embedded channel that never completes the handshake) can never be
+	 * hurt. The event handlers are the code under test, so calling them keeps the
+	 * assertion meaningful; the fact that the re-applied hit then lands is a
+	 * client-connected path and is recorded as an uncovered gap.
+	 */
+	@GameTest(maxTicks = 60)
+	public void lethalDamageDownsInsteadOfKilling(GameTestHelper helper) {
+		ServerLevel level = helper.getLevel();
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.getAbilities().invulnerable = false;
+		player.setInvulnerable(false);
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		player.setHealth(4.0f);
+
+		Zombie attacker = helper.spawn(EntityTypes.ZOMBIE, 3, 2, 3);
+		DamageSource source = level.damageSources().mobAttack(attacker);
+		double painBefore = dev.g2xmc.combat.CombatResources.pain(player);
+
+		boolean vanillaAllowed = net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents.ALLOW_DAMAGE
+				.invoker().allowDamage(player, source, 50.0f);
+		helper.assertFalse(vanillaAllowed,
+				"a combat-mode player's hit must be taken over, not left to vanilla armour");
+		helper.assertTrue(dev.g2xmc.combat.CombatResources.pain(player) > painBefore,
+				"the takeover did not run the damage pipeline (pain never moved)");
+
+		boolean deathAllowed = net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents.ALLOW_DEATH
+				.invoker().allowDeath(player, source, 50.0f);
+		helper.assertFalse(deathAllowed, "a lethal hit in combat mode must be cancelled");
+		helper.assertTrue(dev.g2xmc.combat.Downed.isDowned(player),
+				"a combat-mode player at 0 HP should be downed, not dead; health was "
+						+ player.getHealth());
+		helper.assertTrue(Math.abs(player.getHealth() - dev.g2xmc.combat.Downed.FLOOR_HEALTH) < 1e-4,
+				"the downed floor was not applied, health was " + player.getHealth());
+		helper.assertTrue(player.isInvulnerable(), "a downed player must be invulnerable");
+		helper.assertTrue(player.isAlive(), "the player actually died");
+		helper.succeed();
+	}
+
+	/**
+	 * The downed timer expires at 200 ticks when nobody is around.
+	 *
+	 * <p>The ally flag is passed explicitly: other tests leave mock players in the
+	 * same level, and a positional check would make this assertion depend on test
+	 * order.
+	 */
+	@GameTest(maxTicks = 60)
+	public void downedTimerExpiresWithoutAnAlly(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		dev.g2xmc.combat.Downed.enter(player);
+
+		for (int i = 0; i < dev.g2xmc.combat.Downed.TIMEOUT_TICKS - 1; i++) {
+			if (dev.g2xmc.combat.Downed.tick(player, false)) {
+				helper.fail("the timer expired early, at tick " + i);
+			}
+		}
+		helper.assertTrue(dev.g2xmc.combat.Downed.tick(player, false),
+				"the timer should expire on tick " + dev.g2xmc.combat.Downed.TIMEOUT_TICKS);
+		helper.succeed();
+	}
+
+	/** A nearby combat-mode ally pauses the timer, so a revive stays possible. */
+	@GameTest(maxTicks = 60)
+	public void nearbyAllyPausesTheDownedTimer(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		ServerPlayer ally = helper.makeMockServerPlayerInLevel();
+		dev.g2xmc.combat.WeaponSlots.setCombat(ally, true);
+		ally.setPos(player.getX(), player.getY(), player.getZ());
+
+		helper.assertTrue(dev.g2xmc.combat.Downed.hasNearbyAlly(player),
+				"a co-located combat-mode ally was not detected");
+
+		dev.g2xmc.combat.Downed.enter(player);
+		for (int i = 0; i < dev.g2xmc.combat.Downed.TIMEOUT_TICKS + 20; i++) {
+			if (dev.g2xmc.combat.Downed.tick(player, true)) {
+				helper.fail("the timer ran out even though an ally was next to the player");
+			}
+		}
+		helper.succeed();
+	}
+
+	/** Reviving restores a fraction of max health and drops the restriction. */
+	@GameTest(maxTicks = 60)
+	public void reviveRestoresAFractionOfHealth(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		ServerPlayer reviver = helper.makeMockServerPlayerInLevel();
+		dev.g2xmc.combat.WeaponSlots.setCombat(reviver, true);
+
+		dev.g2xmc.combat.Downed.enter(player);
+		helper.assertTrue(dev.g2xmc.combat.Downed.isDowned(player), "the player never went down");
+		helper.assertTrue(dev.g2xmc.combat.Downed.revive(player, reviver), "the revive was refused");
+
+		helper.assertFalse(dev.g2xmc.combat.Downed.isDowned(player), "still downed after a revive");
+		helper.assertFalse(player.isInvulnerable(), "a revived player must be damageable again");
+		double expected = player.getMaxHealth() * dev.g2xmc.combat.Downed.REVIVE_HEALTH_FRACTION;
+		helper.assertTrue(Math.abs(player.getHealth() - expected) < 1e-3,
+				"a revive should restore " + expected + ", restored " + player.getHealth());
+		helper.succeed();
+	}
+
+	/** A backstab is measured against the target's facing, not the attacker's. */
+	@GameTest(maxTicks = 60)
+	public void backstabUsesTheTargetsFacing(GameTestHelper helper) {
+		Zombie zombie = helper.spawn(EntityTypes.ZOMBIE, 3, 2, 3);
+		zombie.setYRot(0.0f);
+		zombie.setYHeadRot(0.0f);
+
+		Vec3 behind = zombie.position().add(0.0, 0.0, -3.0);
+		Vec3 inFront = zombie.position().add(0.0, 0.0, 3.0);
+		helper.assertTrue(Math.abs(dev.g2xmc.combat.CriticalHit.backstabMultiplier(zombie, behind) - 1.5) < 1e-6,
+				"an attack from directly behind should be a backstab");
+		helper.assertTrue(Math.abs(dev.g2xmc.combat.CriticalHit.backstabMultiplier(zombie, inFront) - 1.0) < 1e-6,
+				"an attack from the front must not be a backstab");
+		helper.succeed();
+	}
+
+	/** A locked layer refuses the spend and leaves the point untouched. */
+	@GameTest(maxTicks = 60)
+	public void talentSpendRefusesALockedLayer(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		var state = Profiles.get(player).current();
+		state.skillPoints = 10;
+
+		// Layer 4 battle node (battle_040) needs 9 points spent in battle first.
+		var result = dev.g2xmc.talent.TalentProgression.spend(player, "battle_040");
+		helper.assertTrue(result == dev.g2xmc.talent.TalentProgression.Result.LAYER_LOCKED,
+				"a locked layer must be refused, got " + result);
+		helper.assertTrue(state.skillPoints == 10, "a refused spend must not cost a point");
+		helper.assertTrue(state.talentLevel("battle_040") == 0, "a refused spend must not raise the level");
+		helper.succeed();
+	}
+
+	/** Points are capped by max_level and by the available pool. */
+	@GameTest(maxTicks = 60)
+	public void talentSpendRespectsMaxLevelAndThePointPool(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		var state = Profiles.get(player).current();
+		state.skillPoints = 10;
+
+		for (int i = 0; i < 3; i++) {
+			helper.assertTrue(dev.g2xmc.talent.TalentProgression.spend(player, "battle_005")
+					== dev.g2xmc.talent.TalentProgression.Result.SPENT, "spend " + i + " failed");
+		}
+		var maxed = dev.g2xmc.talent.TalentProgression.spend(player, "battle_005");
+		helper.assertTrue(maxed == dev.g2xmc.talent.TalentProgression.Result.MAXED,
+				"a maxed talent must refuse, got " + maxed);
+		helper.assertTrue(state.skillPoints == 7, "only 3 points may be spent on one node");
+
+		state.skillPoints = 0;
+		var poor = dev.g2xmc.talent.TalentProgression.spend(player, "battle_006");
+		helper.assertTrue(poor == dev.g2xmc.talent.TalentProgression.Result.NO_POINTS,
+				"spending with no points must be refused, got " + poor);
+		helper.succeed();
+	}
+
+	// ---- art delivery (v0.2) --------------------------------------------
+
+	/**
+	 * The field armour must resolve to our own equipment asset.
+	 *
+	 * <p>If it regresses to {@code ArmorMaterials.IRON}, the redrawn layers are
+	 * never drawn and the player silently wears vanilla iron again — which is
+	 * exactly what happened before v0.2 and is invisible in a code review.
+	 *
+	 * <p>File existence is asserted in {@code ArtAssetTest} (unit test, repo root
+	 * working directory); this GameTest only checks the registry-level wiring.
+	 */
+	@GameTest(maxTicks = 40)
+	public void fieldArmourResolvesToOurEquipmentAsset(GameTestHelper helper) {
+		helper.assertTrue(G2Items.FIELD_MATERIAL != null, "field armour material is missing");
+		var assetId = G2Items.FIELD_MATERIAL.assetId();
+		helper.assertTrue(assetId != null, "the field set has no equipment asset id");
+		helper.assertTrue(G2xmc.id("field").equals(assetId.identifier()),
+				"the field set must point at g2xmc:field, was " + assetId.identifier());
+
+		// Each piece must actually carry the equippable component pointing at that
+		// asset; a material that is correct but never attached would be dead code.
+		for (var item : new net.minecraft.world.item.Item[] {
+				G2Items.FIELD_JACKET, G2Items.FIELD_PANTS, G2Items.FIELD_BOOTS }) {
+			var equippable = new ItemStack(item).get(net.minecraft.core.component.DataComponents.EQUIPPABLE);
+			helper.assertTrue(equippable != null, "armour piece has no EQUIPPABLE component");
+			helper.assertTrue(equippable.assetId().isPresent()
+					&& G2xmc.id("field").equals(equippable.assetId().get().identifier()),
+					"armour piece does not point at g2xmc:field");
+		}
+		helper.succeed();
+	}
+
+	/** A decoded effect actually reaches a live attribute after spending. */
+	@GameTest(maxTicks = 60)
+	public void decodedTalentEffectReachesThePlayerAttribute(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		var state = Profiles.get(player).current();
+		state.skillPoints = 200;
+		Characters.applyStats(player);
+		double before = player.getAttributeValue(Attributes.MOVEMENT_SPEED);
+
+		// Which talent gives movement speed? Find it from the decoded data instead of
+		// hard-coding an id, so this stays right if the table is re-decoded.
+		dev.g2xmc.data.TalentDefinition speedTalent = null;
+		for (var def : dev.g2xmc.data.GameplayData.talents().values()) {
+			for (var effect : def.effects()) {
+				if ("s01_movement_speed_gain".equals(effect.stat())) {
+					speedTalent = def;
+					break;
+				}
+			}
+			if (speedTalent != null) {
+				break;
+			}
+		}
+		helper.assertTrue(speedTalent != null, "no decoded movement-speed talent found");
+
+		// Unlock its layer first (3 points per earlier layer, per TalentRules).
+		int needed = dev.g2xmc.talent.TalentRules.pointsRequiredForLayer(speedTalent.layer());
+		spendInCategory(player, speedTalent.category(), needed, speedTalent.id(), helper);
+
+		var result = dev.g2xmc.talent.TalentProgression.spend(player, speedTalent.id());
+		helper.assertTrue(result == dev.g2xmc.talent.TalentProgression.Result.SPENT,
+				"spending '" + speedTalent.id() + "' failed: " + result);
+
+		double after = player.getAttributeValue(Attributes.MOVEMENT_SPEED);
+		helper.assertTrue(after != before,
+				"the movement-speed talent did not reach the attribute (" + before + " -> " + after + ")");
+		helper.succeed();
+	}
+
+	/** A gated talent refuses to be bought until its base talent is maxed. */
+	@GameTest(maxTicks = 60)
+	public void prerequisiteTalentIsEnforced(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		var state = Profiles.get(player).current();
+		state.skillPoints = 500;
+
+		var def = dev.g2xmc.data.GameplayData.talent("battle_065");
+		helper.assertTrue(def != null && def.prerequisite() != null, "battle_065 lost its prerequisite");
+		int needed = dev.g2xmc.talent.TalentRules.pointsRequiredForLayer(def.layer());
+
+		// Unlock the layer but deliberately do NOT max the base talent yet.
+		spendInCategory(player, "battle", needed, def.id(), helper);
+		var blocked = dev.g2xmc.talent.TalentProgression.spend(player, def.id());
+		helper.assertTrue(blocked == dev.g2xmc.talent.TalentProgression.Result.PREREQUISITE,
+				"an unmet prerequisite must refuse with PREREQUISITE, got " + blocked);
+
+		// Max the base talent, then the same spend must succeed.
+		for (int i = 0; i < 3; i++) {
+			dev.g2xmc.talent.TalentProgression.spend(player, "battle_005");
+		}
+		helper.assertTrue(state.talentLevel("battle_005") == 3, "setup failed to max battle_005");
+		var allowed = dev.g2xmc.talent.TalentProgression.spend(player, def.id());
+		helper.assertTrue(allowed == dev.g2xmc.talent.TalentProgression.Result.SPENT,
+				"a met prerequisite should allow the spend, got " + allowed);
+		helper.succeed();
+	}
+
+	/**
+	 * Spends points inside one category until {@code target} points are in it,
+	 * walking layers from the bottom and skipping {@code skipId}.
+	 */
+	private static void spendInCategory(ServerPlayer player, String category, int target, String skipId,
+			GameTestHelper helper) {
+		var state = Profiles.get(player).current();
+		int spent = dev.g2xmc.talent.TalentProgression.categoryPoints(state, category);
+		int guard = 0;
+		while (spent < target && guard++ < 400) {
+			boolean progressed = false;
+			java.util.List<dev.g2xmc.data.TalentDefinition> nodes = new java.util.ArrayList<>();
+			for (var candidate : dev.g2xmc.data.GameplayData.talents().values()) {
+				if (candidate.category().equals(category) && !candidate.id().equals(skipId)) {
+					nodes.add(candidate);
+				}
+			}
+			nodes.sort(java.util.Comparator.comparingInt(dev.g2xmc.data.TalentDefinition::layer)
+					.thenComparingInt(dev.g2xmc.data.TalentDefinition::number));
+			for (var node : nodes) {
+				if (spent >= target) {
+					break;
+				}
+				if (dev.g2xmc.talent.TalentProgression.spend(player, node.id())
+						== dev.g2xmc.talent.TalentProgression.Result.SPENT) {
+					spent++;
+					progressed = true;
+				}
+			}
+			if (!progressed) {
+				break;
+			}
+		}
+		helper.assertTrue(spent >= target,
+				"could not spend " + target + " points in " + category + " (reached " + spent + ")");
 	}
 
 	private static int countNecromorphs(ServerLevel level, AABB area) {

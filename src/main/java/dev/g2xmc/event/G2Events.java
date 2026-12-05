@@ -29,9 +29,17 @@ public final class G2Events {
 			ServerPlayer player = handler.player;
 			Characters.applyPassive(player);
 			Characters.applyStats(player);
+			// Record what was applied so the throttled poll only fires on a change.
+			dev.g2xmc.player.StatRecompute.force(player);
 			dev.g2xmc.net.ProfileSync.send(player);
+			// Combat mode is session state: a fresh connection always starts out of
+			// it, and the client needs the (empty) weapon slots to render the HUD.
+			dev.g2xmc.combat.CombatState.set(player.getUUID(), false);
+			dev.g2xmc.net.CombatSyncPayload.send(player);
 			// Server cooldowns survive a relog; the client mirror does not.
 			dev.g2xmc.skill.SkillExecutor.syncCooldowns(player);
+			// Talent tree snapshot: points + spent levels for the talent screen.
+			dev.g2xmc.net.TalentSyncPayload.send(player);
 
 			// Dev-only visual check: G2XMC_DEV_DEMO=1 builds a marker and a few
 			// necromorphs in front of the player on join.
@@ -40,9 +48,32 @@ public final class G2Events {
 			}
 		});
 
+		ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
+			var uuid = handler.player.getUUID();
+			// Every per-player static table registers itself here so a rejoin (or a
+			// different player) never inherits stale combat/roll/fire state.
+			dev.g2xmc.combat.CombatState.clear(uuid);
+			dev.g2xmc.combat.CombatSession.clear(uuid);
+			dev.g2xmc.combat.CombatResources.clear(uuid);
+			dev.g2xmc.combat.G2Armor.clear(uuid);
+			dev.g2xmc.combat.Downed.clear(uuid);
+			dev.g2xmc.combat.FireRateGate.clear(uuid);
+			dev.g2xmc.combat.CombatRoll.clear(uuid);
+			dev.g2xmc.player.StatRecompute.clear(uuid);
+		});
+
 		ServerPlayerEvents.AFTER_RESPAWN.register((oldPlayer, newPlayer, alive) -> {
 			Characters.applyPassive(newPlayer);
 			Characters.applyStats(newPlayer);
+			// Combat mode is session state: dying drops back to normal mode, so the
+			// hunger snapshot and the pools must not survive the respawn.
+			dev.g2xmc.combat.CombatState.set(newPlayer.getUUID(), false);
+			dev.g2xmc.combat.CombatSession.clear(newPlayer.getUUID());
+			dev.g2xmc.combat.CombatResources.clear(newPlayer.getUUID());
+			dev.g2xmc.combat.G2Armor.clear(newPlayer.getUUID());
+			dev.g2xmc.combat.Downed.clear(newPlayer.getUUID());
+			dev.g2xmc.player.StatRecompute.force(newPlayer);
+			dev.g2xmc.net.CombatSyncPayload.send(newPlayer);
 		});
 
 		ServerLivingEntityEvents.AFTER_DEATH.register((entity, source) -> {

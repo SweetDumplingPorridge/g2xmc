@@ -170,6 +170,8 @@ public class NecromorphEntity extends Zombie implements RangedAttackMob, Necromo
 	}
 
 	private boolean exploded;
+	/** Ticks until the next elite slam telegraph; 0 means ready. */
+	private int slamCooldown;
 
 	@Override
 	public void tick() {
@@ -184,6 +186,20 @@ public class NecromorphEntity extends Zombie implements RangedAttackMob, Necromo
 			if (target != null && this.distanceToSqr(target) > 9.0) {
 				Vec3 behind = target.position().subtract(target.getLookAngle().scale(2.0));
 				this.randomTeleport(behind.x, behind.y, behind.z, true);
+			}
+		}
+
+		// Elite slam telegraph: announce a danger zone under the target, then hit it
+		// when the telegraph elapses (handled centrally by DangerZones#tick).
+		if (slamCooldown > 0) {
+			slamCooldown--;
+		}
+		if (isElite() && slamCooldown == 0 && this.level() instanceof net.minecraft.server.level.ServerLevel server) {
+			LivingEntity target = this.getTarget();
+			if (target instanceof Player && this.distanceToSqr(target) < 64.0 && this.hasLineOfSight(target)) {
+				dev.g2xmc.combat.DangerZones.announce(server, this, target.position(),
+						dev.g2xmc.combat.DangerZones.DEFAULT_RADIUS);
+				slamCooldown = 140;
 			}
 		}
 

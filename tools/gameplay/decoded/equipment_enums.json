@@ -1,0 +1,1866 @@
+{
+ "meta": {
+  "generator": "tools/gameplay/decoded/decode_equipment.py",
+  "source": "enums + structs + tables extracted read-only from G2Depart_v1.0.52/G2_depart/Content/Paks/G2_depart-WindowsNoEditor.pak with repak 0.2.3 (get) + UAssetGUI 1.1.0 (tojson VER_UE4_27); verbatim dumps in raw/",
+  "values": "entry ordinal = serialized byte value; legacy_suffix is only the editor entry name"
+ },
+ "enums": {
+  "item_type_0_main_Enum": {
+   "asset": "item_type_0_main_Enum",
+   "enum_name": "item_type_0_main_Enum",
+   "entries": [
+    {
+     "value": 0,
+     "raw": "NewEnumerator0",
+     "legacy_suffix": 0,
+     "display_name": "Class_Equipment"
+    },
+    {
+     "value": 1,
+     "raw": "NewEnumerator1",
+     "legacy_suffix": 1,
+     "display_name": "Class_Use"
+    },
+    {
+     "value": 2,
+     "raw": "NewEnumerator2",
+     "legacy_suffix": 2,
+     "display_name": "Class_Misc"
+    },
+    {
+     "value": 3,
+     "raw": "NewEnumerator3",
+     "legacy_suffix": 3,
+     "display_name": "Class_backup1"
+    },
+    {
+     "value": 4,
+     "raw": "NewEnumerator4",
+     "legacy_suffix": 4,
+     "display_name": "Class_backup2"
+    },
+    {
+     "value": 5,
+     "raw": "NewEnumerator5",
+     "legacy_suffix": 5,
+     "display_name": "Class_backup3"
+    },
+    {
+     "value": 6,
+     "raw": "item_type_0_main_MAX",
+     "legacy_suffix": null,
+     "display_name": null
+    }
+   ],
+   "has_display_map": true
+  },
+  "item_type_1_Equip_Enum": {
+   "asset": "item_type_1_Equip_Enum",
+   "enum_name": "item_type_1_Equip_Enum",
+   "entries": [
+    {
+     "value": 0,
+     "raw": "NewEnumerator0",
+     "legacy_suffix": 0,
+     "display_name": "Class_1_Equip_1_glove"
+    },
+    {
+     "value": 1,
+     "raw": "NewEnumerator3",
+     "legacy_suffix": 3,
+     "display_name": "Class_1_Equip_2_cloth"
+    },
+    {
+     "value": 2,
+     "raw": "NewEnumerator4",
+     "legacy_suffix": 4,
+     "display_name": "Class_1_Equip_3_specal_1_WEP"
+    },
+    {
+     "value": 3,
+     "raw": "NewEnumerator5",
+     "legacy_suffix": 5,
+     "display_name": "Class_1_Equip_4_knife"
+    },
+    {
+     "value": 4,
+     "raw": "NewEnumerator6",
+     "legacy_suffix": 6,
+     "display_name": "Class_1_Equip_5_jacket"
+    },
+    {
+     "value": 5,
+     "raw": "NewEnumerator7",
+     "legacy_suffix": 7,
+     "display_name": "Class_1_Equip_6_specal_2_DEF"
+    },
+    {
+     "value": 6,
+     "raw": "NewEnumerator8",
+     "legacy_suffix": 8,
+     "display_name": "Class_1_Equip_7_shield"
+    },
+    {
+     "value": 7,
+     "raw": "NewEnumerator9",
+     "legacy_suffix": 9,
+     "display_name": "Class_1_Equip_8_Armor"
+    },
+    {
+     "value": 8,
+     "raw": "NewEnumerator10",
+     "legacy_suffix": 10,
+     "display_name": "Class_1_Equip_9_backpack"
+    },
+    {
+     "value": 9,
+     "raw": "NewEnumerator11",
+     "legacy_suffix": 11,
+     "display_name": "Class_1_Equip_10_color"
+    },
+    {
+     "value": 10,
+     "raw": "NewEnumerator12",
+     "legacy_suffix": 12,
+     "display_name": "Class_1_Equip_11_sock"
+    },
+    {
+     "value": 11,
+     "raw": "NewEnumerator13",
+     "legacy_suffix": 13,
+     "display_name": "Class_1_Equip_12_specal_3_MAGE"
+    },
+    {
+     "value": 12,
+     "raw": "item_type_1_Equip_MAX",
+     "legacy_suffix": null,
+     "display_name": null
+    }
+   ],
+   "has_display_map": true
+  },
+  "item_type_1_Equip_LV_Enum": {
+   "asset": "item_type_1_Equip_LV_Enum",
+   "enum_name": "item_type_1_Equip_LV_Enum",
+   "entries": [
+    {
+     "value": 0,
+     "raw": "NewEnumerator0",
+     "legacy_suffix": 0,
+     "display_name": "LV_1_bad"
+    },
+    {
+     "value": 1,
+     "raw": "NewEnumerator3",
+     "legacy_suffix": 3,
+     "display_name": "LV_2_nomal"
+    },
+    {
+     "value": 2,
+     "raw": "NewEnumerator4",
+     "legacy_suffix": 4,
+     "display_name": "LV_3_good"
+    },
+    {
+     "value": 3,
+     "raw": "NewEnumerator5",
+     "legacy_suffix": 5,
+     "display_name": "LV_4_very_good"
+    },
+    {
+     "value": 4,
+     "raw": "NewEnumerator6",
+     "legacy_suffix": 6,
+     "display_name": "LV_5_epic"
+    },
+    {
+     "value": 5,
+     "raw": "NewEnumerator7",
+     "legacy_suffix": 7,
+     "display_name": "LV_6_forget"
+    },
+    {
+     "value": 6,
+     "raw": "item_type_1_Equip_LV_MAX",
+     "legacy_suffix": null,
+     "display_name": null
+    }
+   ],
+   "has_display_map": true
+  },
+  "item_type_1_Equip_Sock_type_Enum": {
+   "asset": "item_type_1_Equip_Sock_type_Enum",
+   "enum_name": "item_type_1_Equip_Sock_type_Enum",
+   "entries": [
+    {
+     "value": 0,
+     "raw": "NewEnumerator15",
+     "legacy_suffix": 15,
+     "display_name": "sock_0_none"
+    },
+    {
+     "value": 1,
+     "raw": "NewEnumerator0",
+     "legacy_suffix": 0,
+     "display_name": "sock_1_short"
+    },
+    {
+     "value": 2,
+     "raw": "NewEnumerator3",
+     "legacy_suffix": 3,
+     "display_name": "sock_2_middle"
+    },
+    {
+     "value": 3,
+     "raw": "NewEnumerator4",
+     "legacy_suffix": 4,
+     "display_name": "sock_3_long"
+    },
+    {
+     "value": 4,
+     "raw": "NewEnumerator5",
+     "legacy_suffix": 5,
+     "display_name": "sock_4_all"
+    },
+    {
+     "value": 5,
+     "raw": "NewEnumerator6",
+     "legacy_suffix": 6,
+     "display_name": "sock_5_Panty"
+    },
+    {
+     "value": 6,
+     "raw": "item_type_1_Equip_Sock_type_MAX",
+     "legacy_suffix": null,
+     "display_name": null
+    }
+   ],
+   "has_display_map": true
+  },
+  "item_type_1_Equip_Sock_color_Enum": {
+   "asset": "item_type_1_Equip_Sock_color_Enum",
+   "enum_name": "item_type_1_Equip_Sock_color_Enum",
+   "entries": [
+    {
+     "value": 0,
+     "raw": "NewEnumerator15",
+     "legacy_suffix": 15,
+     "display_name": "sock_black"
+    },
+    {
+     "value": 1,
+     "raw": "NewEnumerator0",
+     "legacy_suffix": 0,
+     "display_name": "sock_white"
+    },
+    {
+     "value": 2,
+     "raw": "item_type_1_Equip_Sock_color_MAX",
+     "legacy_suffix": null,
+     "display_name": null
+    }
+   ],
+   "has_display_map": true
+  },
+  "item_type_2_Use_Enum": {
+   "asset": "item_type_2_Use_Enum",
+   "enum_name": "item_type_2_Use_Enum",
+   "entries": [
+    {
+     "value": 0,
+     "raw": "NewEnumerator0",
+     "legacy_suffix": 0,
+     "display_name": "Class_2_Use_bandage"
+    },
+    {
+     "value": 1,
+     "raw": "NewEnumerator3",
+     "legacy_suffix": 3,
+     "display_name": "Class_2_Use_food"
+    },
+    {
+     "value": 2,
+     "raw": "NewEnumerator15",
+     "legacy_suffix": 15,
+     "display_name": "Class_2_Use_props"
+    },
+    {
+     "value": 3,
+     "raw": "item_type_2_Use_MAX",
+     "legacy_suffix": null,
+     "display_name": null
+    }
+   ],
+   "has_display_map": true
+  },
+  "item_type_3_Misc_Enum": {
+   "asset": "item_type_3_Misc_Enum",
+   "enum_name": "item_type_3_Misc_Enum",
+   "entries": [
+    {
+     "value": 0,
+     "raw": "NewEnumerator0",
+     "legacy_suffix": 0,
+     "display_name": "Class_3_Misc_1_ammo_metal"
+    },
+    {
+     "value": 1,
+     "raw": "NewEnumerator15",
+     "legacy_suffix": 15,
+     "display_name": "Class_3_Misc_2_ammo_sweet"
+    },
+    {
+     "value": 2,
+     "raw": "NewEnumerator16",
+     "legacy_suffix": 16,
+     "display_name": "Class_3_Misc_3_money_prop"
+    },
+    {
+     "value": 3,
+     "raw": "NewEnumerator17",
+     "legacy_suffix": 17,
+     "display_name": "Class_3_Misc_4_tech_data"
+    },
+    {
+     "value": 4,
+     "raw": "NewEnumerator18",
+     "legacy_suffix": 18,
+     "display_name": "Class_3_Misc_5_tech_data_VIP"
+    },
+    {
+     "value": 5,
+     "raw": "NewEnumerator19",
+     "legacy_suffix": 19,
+     "display_name": "Class_3_Misc_6_upgrade"
+    },
+    {
+     "value": 6,
+     "raw": "NewEnumerator20",
+     "legacy_suffix": 20,
+     "display_name": "class_3_Misc_7_money_prop_DOT_mushroom"
+    },
+    {
+     "value": 7,
+     "raw": "item_type_3_Misc_MAX",
+     "legacy_suffix": null,
+     "display_name": null
+    }
+   ],
+   "has_display_map": true
+  },
+  "EQ_gain_type_ENUM": {
+   "asset": "EQ_gain_type_ENUM",
+   "enum_name": "EQ_gain_type_ENUM",
+   "entries": [
+    {
+     "value": 0,
+     "raw": "NewEnumerator52",
+     "legacy_suffix": 52,
+     "display_name": "0_none"
+    },
+    {
+     "value": 1,
+     "raw": "NewEnumerator0",
+     "legacy_suffix": 0,
+     "display_name": "1_EQ_shooting_DMG"
+    },
+    {
+     "value": 2,
+     "raw": "NewEnumerator1",
+     "legacy_suffix": 1,
+     "display_name": "1_EQ_shooting_delay"
+    },
+    {
+     "value": 3,
+     "raw": "NewEnumerator2",
+     "legacy_suffix": 2,
+     "display_name": "1_EQ_shooting_range"
+    },
+    {
+     "value": 4,
+     "raw": "NewEnumerator3",
+     "legacy_suffix": 3,
+     "display_name": "1_EQ_shooting_spread"
+    },
+    {
+     "value": 5,
+     "raw": "NewEnumerator4",
+     "legacy_suffix": 4,
+     "display_name": "1_EQ_reload_timer"
+    },
+    {
+     "value": 6,
+     "raw": "NewEnumerator5",
+     "legacy_suffix": 5,
+     "display_name": "1_EQ_switch_weapon_timer"
+    },
+    {
+     "value": 7,
+     "raw": "NewEnumerator6",
+     "legacy_suffix": 6,
+     "display_name": "1_EQ_shooting_recoil"
+    },
+    {
+     "value": 8,
+     "raw": "NewEnumerator7",
+     "legacy_suffix": 7,
+     "display_name": "2_EQ_ammo_mag"
+    },
+    {
+     "value": 9,
+     "raw": "NewEnumerator8",
+     "legacy_suffix": 8,
+     "display_name": "2_EQ_ammo_pack"
+    },
+    {
+     "value": 10,
+     "raw": "NewEnumerator9",
+     "legacy_suffix": 9,
+     "display_name": "3_EQ_melee_DMG"
+    },
+    {
+     "value": 11,
+     "raw": "NewEnumerator10",
+     "legacy_suffix": 10,
+     "display_name": "3_EQ_melee_speed"
+    },
+    {
+     "value": 12,
+     "raw": "NewEnumerator11",
+     "legacy_suffix": 11,
+     "display_name": "4_EQ_skill_DMG"
+    },
+    {
+     "value": 13,
+     "raw": "NewEnumerator12",
+     "legacy_suffix": 12,
+     "display_name": "5_EQ_Crit_rate_p"
+    },
+    {
+     "value": 14,
+     "raw": "NewEnumerator13",
+     "legacy_suffix": 13,
+     "display_name": "5_EQ_Crit_DMG"
+    },
+    {
+     "value": 15,
+     "raw": "NewEnumerator14",
+     "legacy_suffix": 14,
+     "display_name": "6_EQ_shield"
+    },
+    {
+     "value": 16,
+     "raw": "NewEnumerator15",
+     "legacy_suffix": 15,
+     "display_name": "6_EQ_shield_p"
+    },
+    {
+     "value": 17,
+     "raw": "NewEnumerator16",
+     "legacy_suffix": 16,
+     "display_name": "6_EQ_shield_reset_delay"
+    },
+    {
+     "value": 18,
+     "raw": "NewEnumerator17",
+     "legacy_suffix": 17,
+     "display_name": "6_EQ_shield_angle"
+    },
+    {
+     "value": 19,
+     "raw": "NewEnumerator18",
+     "legacy_suffix": 18,
+     "display_name": "7_EQ_armor"
+    },
+    {
+     "value": 20,
+     "raw": "NewEnumerator19",
+     "legacy_suffix": 19,
+     "display_name": "7_EQ_armor_p"
+    },
+    {
+     "value": 21,
+     "raw": "NewEnumerator20",
+     "legacy_suffix": 20,
+     "display_name": "7_EQ_Armor_cover"
+    },
+    {
+     "value": 22,
+     "raw": "NewEnumerator21",
+     "legacy_suffix": 21,
+     "display_name": "8_EQ_HP"
+    },
+    {
+     "value": 23,
+     "raw": "NewEnumerator22",
+     "legacy_suffix": 22,
+     "display_name": "8_EQ_HP_p"
+    },
+    {
+     "value": 24,
+     "raw": "NewEnumerator23",
+     "legacy_suffix": 23,
+     "display_name": "9_EQ_bandge_CD"
+    },
+    {
+     "value": 25,
+     "raw": "NewEnumerator24",
+     "legacy_suffix": 24,
+     "display_name": "9_EQ_healing_rate"
+    },
+    {
+     "value": 26,
+     "raw": "NewEnumerator25",
+     "legacy_suffix": 25,
+     "display_name": "10_EQ_DEF_shield"
+    },
+    {
+     "value": 27,
+     "raw": "NewEnumerator26",
+     "legacy_suffix": 26,
+     "display_name": "10_EQ_DEF_armor"
+    },
+    {
+     "value": 28,
+     "raw": "NewEnumerator27",
+     "legacy_suffix": 27,
+     "display_name": "10_EQ_DEF_HP"
+    },
+    {
+     "value": 29,
+     "raw": "NewEnumerator28",
+     "legacy_suffix": 28,
+     "display_name": "11_EQ_DEF_other"
+    },
+    {
+     "value": 30,
+     "raw": "NewEnumerator29",
+     "legacy_suffix": 29,
+     "display_name": "12_EQ_back_HIT_DEF"
+    },
+    {
+     "value": 31,
+     "raw": "NewEnumerator30",
+     "legacy_suffix": 30,
+     "display_name": "13_EQ_dodge"
+    },
+    {
+     "value": 32,
+     "raw": "NewEnumerator31",
+     "legacy_suffix": 31,
+     "display_name": "14_EQ_rolling_GOD_timer"
+    },
+    {
+     "value": 33,
+     "raw": "NewEnumerator32",
+     "legacy_suffix": 32,
+     "display_name": "15_EQ_noise"
+    },
+    {
+     "value": 34,
+     "raw": "NewEnumerator33",
+     "legacy_suffix": 33,
+     "display_name": "15_EQ_hide"
+    },
+    {
+     "value": 35,
+     "raw": "NewEnumerator34",
+     "legacy_suffix": 34,
+     "display_name": "16_EQ_stamina"
+    },
+    {
+     "value": 36,
+     "raw": "NewEnumerator35",
+     "legacy_suffix": 35,
+     "display_name": "16_EQ_stamina_p"
+    },
+    {
+     "value": 37,
+     "raw": "NewEnumerator36",
+     "legacy_suffix": 36,
+     "display_name": "16_EQ_stamina_reset_delay"
+    },
+    {
+     "value": 38,
+     "raw": "NewEnumerator37",
+     "legacy_suffix": 37,
+     "display_name": "16_EQ_stamina_reset"
+    },
+    {
+     "value": 39,
+     "raw": "NewEnumerator38",
+     "legacy_suffix": 38,
+     "display_name": "16_EQ_stamina_cost"
+    },
+    {
+     "value": 40,
+     "raw": "NewEnumerator39",
+     "legacy_suffix": 39,
+     "display_name": "17_EQ_resistence"
+    },
+    {
+     "value": 41,
+     "raw": "NewEnumerator40",
+     "legacy_suffix": 40,
+     "display_name": "17_EQ_resistence_p"
+    },
+    {
+     "value": 42,
+     "raw": "NewEnumerator41",
+     "legacy_suffix": 41,
+     "display_name": "17_EQ_resistence_reset_timer"
+    },
+    {
+     "value": 43,
+     "raw": "NewEnumerator42",
+     "legacy_suffix": 42,
+     "display_name": "18_EQ_move_speed"
+    },
+    {
+     "value": 44,
+     "raw": "NewEnumerator43",
+     "legacy_suffix": 43,
+     "display_name": "19_EQ_skill_CD"
+    },
+    {
+     "value": 45,
+     "raw": "NewEnumerator44",
+     "legacy_suffix": 44,
+     "display_name": "19_EQ_U_skill_CD"
+    },
+    {
+     "value": 46,
+     "raw": "NewEnumerator45",
+     "legacy_suffix": 45,
+     "display_name": "20_EQ_item_loot_rate_p"
+    },
+    {
+     "value": 47,
+     "raw": "NewEnumerator46",
+     "legacy_suffix": 46,
+     "display_name": "20_EQ_EXP_rate_p"
+    },
+    {
+     "value": 48,
+     "raw": "NewEnumerator47",
+     "legacy_suffix": 47,
+     "display_name": "20_EQ_money_loot_rate_p"
+    },
+    {
+     "value": 49,
+     "raw": "NewEnumerator48",
+     "legacy_suffix": 48,
+     "display_name": "21_EQ_backpack_slot"
+    },
+    {
+     "value": 50,
+     "raw": "NewEnumerator49",
+     "legacy_suffix": 49,
+     "display_name": "22_EQ_make_bullet_rate_p"
+    },
+    {
+     "value": 51,
+     "raw": "NewEnumerator50",
+     "legacy_suffix": 50,
+     "display_name": "23_EQ_death_cost"
+    },
+    {
+     "value": 52,
+     "raw": "NewEnumerator53",
+     "legacy_suffix": 53,
+     "display_name": "6_EQ_shield_reset_p"
+    },
+    {
+     "value": 53,
+     "raw": "NewEnumerator54",
+     "legacy_suffix": 54,
+     "display_name": "10_EQ_DEF_melee"
+    },
+    {
+     "value": 54,
+     "raw": "NewEnumerator55",
+     "legacy_suffix": 55,
+     "display_name": "10_EQ_DEF_gun"
+    },
+    {
+     "value": 55,
+     "raw": "NewEnumerator56",
+     "legacy_suffix": 56,
+     "display_name": "10_EQ_DEF_magic"
+    },
+    {
+     "value": 56,
+     "raw": "EQ_gain_type_MAX",
+     "legacy_suffix": null,
+     "display_name": null
+    }
+   ],
+   "has_display_map": true
+  },
+  "EQ_gain_state_ENUM": {
+   "asset": "EQ_gain_state_ENUM",
+   "enum_name": "EQ_gain_state_ENUM",
+   "entries": [
+    {
+     "value": 0,
+     "raw": "NewEnumerator19",
+     "legacy_suffix": 19,
+     "display_name": "0_none"
+    },
+    {
+     "value": 1,
+     "raw": "NewEnumerator0",
+     "legacy_suffix": 0,
+     "display_name": "STR"
+    },
+    {
+     "value": 2,
+     "raw": "NewEnumerator15",
+     "legacy_suffix": 15,
+     "display_name": "VIT"
+    },
+    {
+     "value": 3,
+     "raw": "NewEnumerator16",
+     "legacy_suffix": 16,
+     "display_name": "DEX"
+    },
+    {
+     "value": 4,
+     "raw": "NewEnumerator17",
+     "legacy_suffix": 17,
+     "display_name": "AGI"
+    },
+    {
+     "value": 5,
+     "raw": "NewEnumerator18",
+     "legacy_suffix": 18,
+     "display_name": "INT"
+    },
+    {
+     "value": 6,
+     "raw": "NewEnumerator20",
+     "legacy_suffix": 20,
+     "display_name": "POW"
+    },
+    {
+     "value": 7,
+     "raw": "EQ_gain_state_MAX",
+     "legacy_suffix": null,
+     "display_name": null
+    }
+   ],
+   "has_display_map": true
+  },
+  "EQ_gain_type_random_ENUM": {
+   "asset": "EQ_gain_type_random_ENUM",
+   "enum_name": "EQ_gain_type_random_ENUM",
+   "entries": [
+    {
+     "value": 0,
+     "raw": "NewEnumerator0",
+     "legacy_suffix": 0,
+     "display_name": "random"
+    },
+    {
+     "value": 1,
+     "raw": "NewEnumerator1",
+     "legacy_suffix": 1,
+     "display_name": "small"
+    },
+    {
+     "value": 2,
+     "raw": "NewEnumerator2",
+     "legacy_suffix": 2,
+     "display_name": "normal"
+    },
+    {
+     "value": 3,
+     "raw": "NewEnumerator3",
+     "legacy_suffix": 3,
+     "display_name": "big"
+    },
+    {
+     "value": 4,
+     "raw": "EQ_gain_type_random_MAX",
+     "legacy_suffix": null,
+     "display_name": null
+    }
+   ],
+   "has_display_map": true
+  },
+  "EQ_gain_unit_ENUM": {
+   "asset": "EQ_gain_unit_ENUM",
+   "enum_name": "EQ_gain_unit_ENUM",
+   "entries": [
+    {
+     "value": 0,
+     "raw": "NewEnumerator0",
+     "legacy_suffix": 0,
+     "display_name": "%"
+    },
+    {
+     "value": 1,
+     "raw": "NewEnumerator1",
+     "legacy_suffix": 1,
+     "display_name": "S"
+    },
+    {
+     "value": 2,
+     "raw": "NewEnumerator2",
+     "legacy_suffix": 2,
+     "display_name": "value"
+    },
+    {
+     "value": 3,
+     "raw": "NewEnumerator3",
+     "legacy_suffix": 3,
+     "display_name": "degree"
+    },
+    {
+     "value": 4,
+     "raw": "NewEnumerator4",
+     "legacy_suffix": 4,
+     "display_name": "block"
+    },
+    {
+     "value": 5,
+     "raw": "EQ_gain_unit_MAX",
+     "legacy_suffix": null,
+     "display_name": null
+    }
+   ],
+   "has_display_map": true
+  },
+  "EQ_race_type_ENUM": {
+   "asset": "EQ_race_type_ENUM",
+   "enum_name": "EQ_race_type_ENUM",
+   "entries": [
+    {
+     "value": 0,
+     "raw": "NewEnumerator0",
+     "legacy_suffix": 0,
+     "display_name": "tengu"
+    },
+    {
+     "value": 1,
+     "raw": "NewEnumerator1",
+     "legacy_suffix": 1,
+     "display_name": "kappa"
+    },
+    {
+     "value": 2,
+     "raw": "NewEnumerator2",
+     "legacy_suffix": 2,
+     "display_name": "race1"
+    },
+    {
+     "value": 3,
+     "raw": "NewEnumerator3",
+     "legacy_suffix": 3,
+     "display_name": "race2"
+    },
+    {
+     "value": 4,
+     "raw": "NewEnumerator4",
+     "legacy_suffix": 4,
+     "display_name": "race3"
+    },
+    {
+     "value": 5,
+     "raw": "EQ_race_type_MAX",
+     "legacy_suffix": null,
+     "display_name": null
+    }
+   ],
+   "has_display_map": true
+  },
+  "EQ_compare_output_ENUM": {
+   "asset": "EQ_compare_output_ENUM",
+   "enum_name": "EQ_compare_output_ENUM",
+   "entries": [
+    {
+     "value": 0,
+     "raw": "NewEnumerator0",
+     "legacy_suffix": 0,
+     "display_name": ">"
+    },
+    {
+     "value": 1,
+     "raw": "NewEnumerator1",
+     "legacy_suffix": 1,
+     "display_name": "="
+    },
+    {
+     "value": 2,
+     "raw": "NewEnumerator2",
+     "legacy_suffix": 2,
+     "display_name": "<"
+    },
+    {
+     "value": 3,
+     "raw": "EQ_compare_output_MAX",
+     "legacy_suffix": null,
+     "display_name": null
+    }
+   ],
+   "has_display_map": true
+  },
+  "EQ_UG_mod_use_equip_class": {
+   "asset": "EQ_UG_mod_use_equip_class",
+   "enum_name": "EQ_UG_mod_use_equip_class",
+   "entries": [
+    {
+     "value": 0,
+     "raw": "NewEnumerator0",
+     "legacy_suffix": 0,
+     "display_name": "mod_use_all"
+    },
+    {
+     "value": 1,
+     "raw": "NewEnumerator1",
+     "legacy_suffix": 1,
+     "display_name": "mod_use_ATK_class"
+    },
+    {
+     "value": 2,
+     "raw": "NewEnumerator2",
+     "legacy_suffix": 2,
+     "display_name": "mod_use_DEF_class"
+    },
+    {
+     "value": 3,
+     "raw": "NewEnumerator3",
+     "legacy_suffix": 3,
+     "display_name": "mod_use_Spec_class"
+    },
+    {
+     "value": 4,
+     "raw": "EQ_UG_mod_use_equip_MAX",
+     "legacy_suffix": null,
+     "display_name": null
+    }
+   ],
+   "has_display_map": true
+  }
+ },
+ "structs": {
+  "STR_equipment_loco": {
+   "asset": "STR_equipment_loco",
+   "fields": [
+    {
+     "name": "item_index_2_A97CFFAA42D3F341814A889CB8CFE17C",
+     "base_name": "item_index_2",
+     "type": "IntPropertyData",
+     "struct_type": null
+    },
+    {
+     "name": "item_index_state_144_6B46EC924EC5A1CB3E95AB86C65B4B4F",
+     "base_name": "item_index_state_144",
+     "type": "IntPropertyData",
+     "struct_type": null
+    },
+    {
+     "name": "item_class_main_5_5F10A0F24DB22F2DE1E7E09555CECA06",
+     "base_name": "item_class_main_5",
+     "type": "BytePropertyData",
+     "struct_type": null
+    },
+    {
+     "name": "item_class_self_EQ_131_9FF9EBDC4450C7DF5D3DF3B16701E936",
+     "base_name": "item_class_self_EQ_131",
+     "type": "BytePropertyData",
+     "struct_type": null
+    },
+    {
+     "name": "item_class_self_USE_129_3D8DF3E94CB2663A9F502EA0B3FB97DB",
+     "base_name": "item_class_self_USE_129",
+     "type": "BytePropertyData",
+     "struct_type": null
+    },
+    {
+     "name": "item_class_self_MISC_130_CB85CEB04E65CFE6E1560DB03EBB9406",
+     "base_name": "item_class_self_MISC_130",
+     "type": "BytePropertyData",
+     "struct_type": null
+    },
+    {
+     "name": "item_name_11_457ABE1844A2168BBB79099A5B17F2A1",
+     "base_name": "item_name_11",
+     "type": "StrPropertyData",
+     "struct_type": null
+    },
+    {
+     "name": "item_text_13_3DE08F4348A883F9C2A67DA04F671DB1",
+     "base_name": "item_text_13",
+     "type": "StrPropertyData",
+     "struct_type": null
+    },
+    {
+     "name": "item_LV_28_2CE9B8024E25EA530C5EB99667A48E53",
+     "base_name": "item_LV_28",
+     "type": "BytePropertyData",
+     "struct_type": null
+    },
+    {
+     "name": "item_LV_need_31_BA7CA30945E9C3CB8A7B1FB9963A7B75",
+     "base_name": "item_LV_need_31",
+     "type": "IntPropertyData",
+     "struct_type": null
+    },
+    {
+     "name": "item_price_money_22_92C5EF0A4EA3F5A0600237BFEB9AC340",
+     "base_name": "item_price_money_22",
+     "type": "FloatPropertyData",
+     "struct_type": null
+    },
+    {
+     "name": "item_price_bullet_23_9A2718D64A61BFB07B98B2A14D2FB621",
+     "base_name": "item_price_bullet_23",
+     "type": "FloatPropertyData",
+     "struct_type": null
+    },
+    {
+     "name": "item_price_tech_point_122_B314170E455E817946A791AC3B6D3AE6",
+     "base_name": "item_price_tech_point_122",
+     "type": "FloatPropertyData",
+     "struct_type": null
+    },
+    {
+     "name": "item_suit_type_162_B4D957D541AA3CDD0DF511991FADEF8E",
+     "base_name": "item_suit_type_162",
+     "type": "IntPropertyData",
+     "struct_type": null
+    },
+    {
+     "name": "item_gain_state_106_9E3E36E74D2A8819AE3728976743198B",
+     "base_name": "item_gain_state_106",
+     "type": "MapPropertyData",
+     "struct_type": null
+    },
+    {
+     "name": "item_gain_N_state_107_264415D240F06E7DA64FE885B9391B19",
+     "base_name": "item_gain_N_state_107",
+     "type": "MapPropertyData",
+     "struct_type": null
+    },
+    {
+     "name": "item_gain_type_104_4877A63E4DD5D449870F6BB585B70260",
+     "base_name": "item_gain_type_104",
+     "type": "MapPropertyData",
+     "struct_type": null
+    },
+    {
+     "name": "item_gain_N_type_105_FFDE797E402CE7061EA574A8B1E7D720",
+     "base_name": "item_gain_N_type_105",
+     "type": "MapPropertyData",
+     "struct_type": null
+    },
+    {
+     "name": "item_upgrade_LV_current_113_617C11DA42B7BC8491A75ABEC37683FC",
+     "base_name": "item_upgrade_LV_current_113",
+     "type": "IntPropertyData",
+     "struct_type": null
+    },
+    {
+     "name": "item_upgrade_LV_max_141_7E3BF7CC454BA47637E1899633C6256A",
+     "base_name": "item_upgrade_LV_max_141",
+     "type": "IntPropertyData",
+     "struct_type": null
+    },
+    {
+     "name": "S_item_sock_type_color_95_A4979EBF4DC4F0E5824DA3B702B8620E",
+     "base_name": "S_item_sock_type_color_95",
+     "type": "StructPropertyData",
+     "struct_type": "item_type_1_Equip_Sock_type_STR"
+    },
+    {
+     "name": "item_ID_111_DDD6AACE434401E654C5438676BC0308",
+     "base_name": "item_ID_111",
+     "type": "IntPropertyData",
+     "struct_type": null
+    },
+    {
+     "name": "bag_slot_ID_116_47D081F749714EAB0088388295D30524",
+     "base_name": "bag_slot_ID_116",
+     "type": "IntPropertyData",
+     "struct_type": null
+    },
+    {
+     "name": "bag_gain_119_BD39BD5C4829AAAFC732D39F4BBA760D",
+     "base_name": "bag_gain_119",
+     "type": "IntPropertyData",
+     "struct_type": null
+    },
+    {
+     "name": "item_reset_HP_124_1632B5BB4C8CD57D65BAB098B9053E16",
+     "base_name": "item_reset_HP_124",
+     "type": "FloatPropertyData",
+     "struct_type": null
+    },
+    {
+     "name": "item_race_text_135_3B5C30684A514519B4113BA6B6EF5015",
+     "base_name": "item_race_text_135",
+     "type": "StrPropertyData",
+     "struct_type": null
+    },
+    {
+     "name": "item_race_138_E3F3543F403114765524939DF2DC6AA6",
+     "base_name": "item_race_138",
+     "type": "BytePropertyData",
+     "struct_type": null
+    },
+    {
+     "name": "Mics_UG_mod_enable_use_equip_class_154_7B48B7D7470F2FA0B08499A4DEA209D0",
+     "base_name": "Mics_UG_mod_enable_use_equip_class_154",
+     "type": "BytePropertyData",
+     "struct_type": null
+    },
+    {
+     "name": "Mics_UG_mod_gain_state_157_277CB3AD4731E581CD93BAA0C1F1F30D",
+     "base_name": "Mics_UG_mod_gain_state_157",
+     "type": "MapPropertyData",
+     "struct_type": null
+    },
+    {
+     "name": "Misc_UG_mod_gain_type_160_6AA34D244CFA01A2B68E899445674893",
+     "base_name": "Misc_UG_mod_gain_type_160",
+     "type": "MapPropertyData",
+     "struct_type": null
+    },
+    {
+     "name": "Misc_UG_mod_gain_bag_161_6DBC11DC40AF79F773A8AEAC99E81995",
+     "base_name": "Misc_UG_mod_gain_bag_161",
+     "type": "IntPropertyData",
+     "struct_type": null
+    },
+    {
+     "name": "TAG_item_loot_get_value_171_E88DD5714805ED102679698A63492839",
+     "base_name": "TAG_item_loot_get_value_171",
+     "type": "StructPropertyData",
+     "struct_type": "STR_item_loot_TAG_get_value"
+    },
+    {
+     "name": "TAG_item_loot_4_value_172_7B7EF9F843720094BCD445BBCA68747D",
+     "base_name": "TAG_item_loot_4_value_172",
+     "type": "StructPropertyData",
+     "struct_type": "STR_item_loot_TAG_value"
+    },
+    {
+     "name": "TAG_item_loot_map_value_175_3316D3AF4D973270B8BECBA65496EA29",
+     "base_name": "TAG_item_loot_map_value_175",
+     "type": "ArrayPropertyData",
+     "struct_type": null
+    },
+    {
+     "name": "TAG_item_loot_enemy_value_176_1ECC35B64D64782CB49FE79A2CA39566",
+     "base_name": "TAG_item_loot_enemy_value_176",
+     "type": "ArrayPropertyData",
+     "struct_type": null
+    }
+   ]
+  },
+  "STR_equipment_loco_PASS": {
+   "asset": "STR_equipment_loco_PASS",
+   "fields": [
+    {
+     "name": "item_index_2_A97CFFAA42D3F341814A889CB8CFE17C",
+     "base_name": "item_index_2",
+     "type": "IntPropertyData",
+     "struct_type": null
+    },
+    {
+     "name": "item_index_state_144_6B46EC924EC5A1CB3E95AB86C65B4B4F",
+     "base_name": "item_index_state_144",
+     "type": "IntPropertyData",
+     "struct_type": null
+    },
+    {
+     "name": "item_class_main_5_5F10A0F24DB22F2DE1E7E09555CECA06",
+     "base_name": "item_class_main_5",
+     "type": "BytePropertyData",
+     "struct_type": null
+    },
+    {
+     "name": "item_class_self_EQ_131_9FF9EBDC4450C7DF5D3DF3B16701E936",
+     "base_name": "item_class_self_EQ_131",
+     "type": "BytePropertyData",
+     "struct_type": null
+    },
+    {
+     "name": "item_class_self_USE_129_3D8DF3E94CB2663A9F502EA0B3FB97DB",
+     "base_name": "item_class_self_USE_129",
+     "type": "BytePropertyData",
+     "struct_type": null
+    },
+    {
+     "name": "item_class_self_MISC_130_CB85CEB04E65CFE6E1560DB03EBB9406",
+     "base_name": "item_class_self_MISC_130",
+     "type": "BytePropertyData",
+     "struct_type": null
+    },
+    {
+     "name": "item_name_11_457ABE1844A2168BBB79099A5B17F2A1",
+     "base_name": "item_name_11",
+     "type": "StrPropertyData",
+     "struct_type": null
+    },
+    {
+     "name": "item_text_13_3DE08F4348A883F9C2A67DA04F671DB1",
+     "base_name": "item_text_13",
+     "type": "StrPropertyData",
+     "struct_type": null
+    },
+    {
+     "name": "item_LV_28_2CE9B8024E25EA530C5EB99667A48E53",
+     "base_name": "item_LV_28",
+     "type": "BytePropertyData",
+     "struct_type": null
+    },
+    {
+     "name": "item_LV_need_31_BA7CA30945E9C3CB8A7B1FB9963A7B75",
+     "base_name": "item_LV_need_31",
+     "type": "IntPropertyData",
+     "struct_type": null
+    },
+    {
+     "name": "item_icon_16_0D3C946443A3D9111D231BB4377C20E9",
+     "base_name": "item_icon_16",
+     "type": "ObjectPropertyData",
+     "struct_type": null
+    },
+    {
+     "name": "item_price_money_22_92C5EF0A4EA3F5A0600237BFEB9AC340",
+     "base_name": "item_price_money_22",
+     "type": "FloatPropertyData",
+     "struct_type": null
+    },
+    {
+     "name": "item_price_bullet_23_9A2718D64A61BFB07B98B2A14D2FB621",
+     "base_name": "item_price_bullet_23",
+     "type": "FloatPropertyData",
+     "struct_type": null
+    },
+    {
+     "name": "item_price_tech_point_122_B314170E455E817946A791AC3B6D3AE6",
+     "base_name": "item_price_tech_point_122",
+     "type": "FloatPropertyData",
+     "struct_type": null
+    },
+    {
+     "name": "item_suit_type_162_B4D957D541AA3CDD0DF511991FADEF8E",
+     "base_name": "item_suit_type_162",
+     "type": "IntPropertyData",
+     "struct_type": null
+    },
+    {
+     "name": "item_gain_state_178_9E3E36E74D2A8819AE3728976743198B",
+     "base_name": "item_gain_state_178",
+     "type": "ArrayPropertyData",
+     "struct_type": null
+    },
+    {
+     "name": "item_gain_state_value_200_792363D24F953938066F84B4F4D173AC",
+     "base_name": "item_gain_state_value_200",
+     "type": "ArrayPropertyData",
+     "struct_type": null
+    },
+    {
+     "name": "item_gain_N_state_185_264415D240F06E7DA64FE885B9391B19",
+     "base_name": "item_gain_N_state_185",
+     "type": "ArrayPropertyData",
+     "struct_type": null
+    },
+    {
+     "name": "item_gain_N_state_value_201_E6B9F0C540C3586D22D6B2B637FD660E",
+     "base_name": "item_gain_N_state_value_201",
+     "type": "ArrayPropertyData",
+     "struct_type": null
+    },
+    {
+     "name": "item_gain_type_186_4877A63E4DD5D449870F6BB585B70260",
+     "base_name": "item_gain_type_186",
+     "type": "ArrayPropertyData",
+     "struct_type": null
+    },
+    {
+     "name": "item_gain_type_value_202_847397E24B998A635C881694D825D3E6",
+     "base_name": "item_gain_type_value_202",
+     "type": "ArrayPropertyData",
+     "struct_type": null
+    },
+    {
+     "name": "item_gain_N_type_198_FFDE797E402CE7061EA574A8B1E7D720",
+     "base_name": "item_gain_N_type_198",
+     "type": "ArrayPropertyData",
+     "struct_type": null
+    },
+    {
+     "name": "item_gain_N_type_value_203_575E4783475BD750A2C069A3450977FE",
+     "base_name": "item_gain_N_type_value_203",
+     "type": "ArrayPropertyData",
+     "struct_type": null
+    },
+    {
+     "name": "item_upgrade_LV_current_113_617C11DA42B7BC8491A75ABEC37683FC",
+     "base_name": "item_upgrade_LV_current_113",
+     "type": "IntPropertyData",
+     "struct_type": null
+    },
+    {
+     "name": "item_upgrade_LV_max_141_7E3BF7CC454BA47637E1899633C6256A",
+     "base_name": "item_upgrade_LV_max_141",
+     "type": "IntPropertyData",
+     "struct_type": null
+    },
+    {
+     "name": "S_item_gun_color_92_4D3496204842C7F353C57F91E6918FAB",
+     "base_name": "S_item_gun_color_92",
+     "type": "StructPropertyData",
+     "struct_type": "item_type_1_Equip_GUN_color_STR"
+    },
+    {
+     "name": "S_item_sock_type_color_95_A4979EBF4DC4F0E5824DA3B702B8620E",
+     "base_name": "S_item_sock_type_color_95",
+     "type": "StructPropertyData",
+     "struct_type": "item_type_1_Equip_Sock_type_STR"
+    },
+    {
+     "name": "item_ID_111_DDD6AACE434401E654C5438676BC0308",
+     "base_name": "item_ID_111",
+     "type": "IntPropertyData",
+     "struct_type": null
+    },
+    {
+     "name": "bag_slot_ID_116_47D081F749714EAB0088388295D30524",
+     "base_name": "bag_slot_ID_116",
+     "type": "IntPropertyData",
+     "struct_type": null
+    },
+    {
+     "name": "bag_gain_119_BD39BD5C4829AAAFC732D39F4BBA760D",
+     "base_name": "bag_gain_119",
+     "type": "IntPropertyData",
+     "struct_type": null
+    },
+    {
+     "name": "item_reset_HP_124_1632B5BB4C8CD57D65BAB098B9053E16",
+     "base_name": "item_reset_HP_124",
+     "type": "FloatPropertyData",
+     "struct_type": null
+    },
+    {
+     "name": "item_race_text_135_3B5C30684A514519B4113BA6B6EF5015",
+     "base_name": "item_race_text_135",
+     "type": "StrPropertyData",
+     "struct_type": null
+    },
+    {
+     "name": "item_race_138_E3F3543F403114765524939DF2DC6AA6",
+     "base_name": "item_race_138",
+     "type": "BytePropertyData",
+     "struct_type": null
+    },
+    {
+     "name": "Mics_UG_mod_enable_use_equip_class_154_7B48B7D7470F2FA0B08499A4DEA209D0",
+     "base_name": "Mics_UG_mod_enable_use_equip_class_154",
+     "type": "BytePropertyData",
+     "struct_type": null
+    },
+    {
+     "name": "Mics_UG_mod_gain_state_204_277CB3AD4731E581CD93BAA0C1F1F30D",
+     "base_name": "Mics_UG_mod_gain_state_204",
+     "type": "ArrayPropertyData",
+     "struct_type": null
+    },
+    {
+     "name": "Mics_UG_mod_gain_state_value_208_7176D90643EC2E4176E1D6B8AF258740",
+     "base_name": "Mics_UG_mod_gain_state_value_208",
+     "type": "ArrayPropertyData",
+     "struct_type": null
+    },
+    {
+     "name": "Misc_UG_mod_gain_type_205_6AA34D244CFA01A2B68E899445674893",
+     "base_name": "Misc_UG_mod_gain_type_205",
+     "type": "ArrayPropertyData",
+     "struct_type": null
+    },
+    {
+     "name": "Misc_UG_mod_gain_type_value_209_576CBC2B40A3A504453B3AB664926200",
+     "base_name": "Misc_UG_mod_gain_type_value_209",
+     "type": "ArrayPropertyData",
+     "struct_type": null
+    },
+    {
+     "name": "Misc_UG_mod_gain_bag_161_6DBC11DC40AF79F773A8AEAC99E81995",
+     "base_name": "Misc_UG_mod_gain_bag_161",
+     "type": "IntPropertyData",
+     "struct_type": null
+    },
+    {
+     "name": "TAG_item_loot_get_value_171_E88DD5714805ED102679698A63492839",
+     "base_name": "TAG_item_loot_get_value_171",
+     "type": "StructPropertyData",
+     "struct_type": "STR_item_loot_TAG_get_value"
+    },
+    {
+     "name": "TAG_item_loot_4_value_172_7B7EF9F843720094BCD445BBCA68747D",
+     "base_name": "TAG_item_loot_4_value_172",
+     "type": "StructPropertyData",
+     "struct_type": "STR_item_loot_TAG_value"
+    },
+    {
+     "name": "TAG_item_loot_map_value_175_3316D3AF4D973270B8BECBA65496EA29",
+     "base_name": "TAG_item_loot_map_value_175",
+     "type": "ArrayPropertyData",
+     "struct_type": null
+    },
+    {
+     "name": "TAG_item_loot_enemy_value_176_1ECC35B64D64782CB49FE79A2CA39566",
+     "base_name": "TAG_item_loot_enemy_value_176",
+     "type": "ArrayPropertyData",
+     "struct_type": null
+    }
+   ]
+  },
+  "STR_EQ_suit": {
+   "asset": "STR_EQ_suit",
+   "fields": [
+    {
+     "name": "suit_index_5_94D06FD64A3666A0C69860BBD9B10029",
+     "base_name": "suit_index_5",
+     "type": "IntPropertyData",
+     "struct_type": null
+    },
+    {
+     "name": "suit_name_6_78D6713246C4448455BE1D949C555626",
+     "base_name": "suit_name_6",
+     "type": "StrPropertyData",
+     "struct_type": null
+    },
+    {
+     "name": "suit_chat_8_EA4EFCB740914ED11E2566B1C2C8B978",
+     "base_name": "suit_chat_8",
+     "type": "StrPropertyData",
+     "struct_type": null
+    },
+    {
+     "name": "suit_LV_map_22_F40D7ABD484A5906CF78F182F5A3B04D",
+     "base_name": "suit_LV_map_22",
+     "type": "MapPropertyData",
+     "struct_type": null
+    },
+    {
+     "name": "suit_gain_map_LV_1_29_FDECF8CE4D8EE7EFADC656909247BD93",
+     "base_name": "suit_gain_map_LV_1_29",
+     "type": "MapPropertyData",
+     "struct_type": null
+    },
+    {
+     "name": "suit_gain_map_LV_2_36_03D623E44FB72545B649599F3D0F23D0",
+     "base_name": "suit_gain_map_LV_2_36",
+     "type": "MapPropertyData",
+     "struct_type": null
+    },
+    {
+     "name": "suit_gain_map_LV_3_39_B26D18AE49D2DF785D6D4384E59D7ADB",
+     "base_name": "suit_gain_map_LV_3_39",
+     "type": "MapPropertyData",
+     "struct_type": null
+    },
+    {
+     "name": "suit_gain_map_LV_4_41_A0B33235492CF64162F862B8CC7FFB6A",
+     "base_name": "suit_gain_map_LV_4_41",
+     "type": "MapPropertyData",
+     "struct_type": null
+    },
+    {
+     "name": "suit_gain_map_LV_5_43_D047A9B74262B42E16370F8280EE06DF",
+     "base_name": "suit_gain_map_LV_5_43",
+     "type": "MapPropertyData",
+     "struct_type": null
+    },
+    {
+     "name": "suit_gain_map_LV_6_45_741CE6134AAD06E4DC9FC8B47A067C35",
+     "base_name": "suit_gain_map_LV_6_45",
+     "type": "MapPropertyData",
+     "struct_type": null
+    }
+   ]
+  },
+  "STR_EQ_suit_info": {
+   "asset": "STR_EQ_suit_info",
+   "fields": [
+    {
+     "name": "suit_index_5_94D06FD64A3666A0C69860BBD9B10029",
+     "base_name": "suit_index_5",
+     "type": "IntPropertyData",
+     "struct_type": null
+    },
+    {
+     "name": "suit_name_6_78D6713246C4448455BE1D949C555626",
+     "base_name": "suit_name_6",
+     "type": "StrPropertyData",
+     "struct_type": null
+    },
+    {
+     "name": "suit_chat_8_EA4EFCB740914ED11E2566B1C2C8B978",
+     "base_name": "suit_chat_8",
+     "type": "StrPropertyData",
+     "struct_type": null
+    },
+    {
+     "name": "suit_LV_map_22_F40D7ABD484A5906CF78F182F5A3B04D",
+     "base_name": "suit_LV_map_22",
+     "type": "MapPropertyData",
+     "struct_type": null
+    },
+    {
+     "name": "suit_gain_info_1_50_653E24324216D91B4CCEF2A7CBAC497E",
+     "base_name": "suit_gain_info_1_50",
+     "type": "StrPropertyData",
+     "struct_type": null
+    },
+    {
+     "name": "suit_gain_info_2_52_857113794588BE9B466FB7A2472E9397",
+     "base_name": "suit_gain_info_2_52",
+     "type": "StrPropertyData",
+     "struct_type": null
+    },
+    {
+     "name": "suit_gain_info_3_54_1173175F4630CFDB1E8FF4B4EB6931E2",
+     "base_name": "suit_gain_info_3_54",
+     "type": "StrPropertyData",
+     "struct_type": null
+    }
+   ]
+  },
+  "STR_UG_mod": {
+   "asset": "STR_UG_mod",
+   "fields": [
+    {
+     "name": "item_ID_state_28_075418C2445AE114DCAA30B3C78B1229",
+     "base_name": "item_ID_state_28",
+     "type": "IntPropertyData",
+     "struct_type": null
+    },
+    {
+     "name": "item_name_36_E7BFDF984F7C924B9CDB1B95C88BA503",
+     "base_name": "item_name_36",
+     "type": "StrPropertyData",
+     "struct_type": null
+    },
+    {
+     "name": "item_LV_31_B0478907413C837E1850669258994D6E",
+     "base_name": "item_LV_31",
+     "type": "BytePropertyData",
+     "struct_type": null
+    },
+    {
+     "name": "item_price_money_40_E0FA7566447E1CC1EEA80997C1EE589F",
+     "base_name": "item_price_money_40",
+     "type": "FloatPropertyData",
+     "struct_type": null
+    },
+    {
+     "name": "item_price_bullet_42_252DE654483C04DD595215870299F34E",
+     "base_name": "item_price_bullet_42",
+     "type": "FloatPropertyData",
+     "struct_type": null
+    },
+    {
+     "name": "item_text_35_65F7D2764B1B918AFFAAE3820B84A8F0",
+     "base_name": "item_text_35",
+     "type": "StrPropertyData",
+     "struct_type": null
+    },
+    {
+     "name": "item_chat_34_634A579147C65A8CAD0539B80F1502A3",
+     "base_name": "item_chat_34",
+     "type": "StrPropertyData",
+     "struct_type": null
+    },
+    {
+     "name": "item_icon_46_40F383194A0DD5795B4624A06DF6C28B",
+     "base_name": "item_icon_46",
+     "type": "ObjectPropertyData",
+     "struct_type": null
+    },
+    {
+     "name": "EQ_UG_mod_enable_use_equip_class_55_67431A9849D08F21493424AAC48A4023",
+     "base_name": "EQ_UG_mod_enable_use_equip_class_55",
+     "type": "BytePropertyData",
+     "struct_type": null
+    },
+    {
+     "name": "EQ_UG_mod_gain_state_56_AD7F789E436ED41FFCB9F0A0D5310F12",
+     "base_name": "EQ_UG_mod_gain_state_56",
+     "type": "MapPropertyData",
+     "struct_type": null
+    },
+    {
+     "name": "EQ_UG_mod_gain_type_13_237BD4B746273A92419BBAA7823939B3",
+     "base_name": "EQ_UG_mod_gain_type_13",
+     "type": "MapPropertyData",
+     "struct_type": null
+    },
+    {
+     "name": "EQ_UG_mod_gain_bag_51_809B610F494768144BAF8B83CC51DE4B",
+     "base_name": "EQ_UG_mod_gain_bag_51",
+     "type": "IntPropertyData",
+     "struct_type": null
+    }
+   ]
+  },
+  "STR_gain_type": {
+   "asset": "STR_gain_type",
+   "fields": [
+    {
+     "name": "gain_type_5_143828DF465A8B4AB5CC6A8A55455B28",
+     "base_name": "gain_type_5",
+     "type": "BytePropertyData",
+     "struct_type": null
+    },
+    {
+     "name": "gain_type_text_4_09C85A524AFE3459A0B4D7BAB7C232FB",
+     "base_name": "gain_type_text_4",
+     "type": "StrPropertyData",
+     "struct_type": null
+    },
+    {
+     "name": "plus_is_gain?_7_84F2682B4C021E2D60CF72B0C3D6FA94",
+     "base_name": "plus_is_gain?_7",
+     "type": "BoolPropertyData",
+     "struct_type": null
+    },
+    {
+     "name": "gain_unit_10_C4817E614977EB3B6A6CFFBF35CE40DD",
+     "base_name": "gain_unit_10",
+     "type": "StrPropertyData",
+     "struct_type": null
+    }
+   ]
+  },
+  "STR_gain_type_table": {
+   "asset": "STR_gain_type_table",
+   "fields": [
+    {
+     "name": "gain_type_5_143828DF465A8B4AB5CC6A8A55455B28",
+     "base_name": "gain_type_5",
+     "type": "BytePropertyData",
+     "struct_type": null
+    },
+    {
+     "name": "gain_type_text_4_09C85A524AFE3459A0B4D7BAB7C232FB",
+     "base_name": "gain_type_text_4",
+     "type": "StrPropertyData",
+     "struct_type": null
+    },
+    {
+     "name": "plus_is_gain?_7_84F2682B4C021E2D60CF72B0C3D6FA94",
+     "base_name": "plus_is_gain?_7",
+     "type": "BoolPropertyData",
+     "struct_type": null
+    },
+    {
+     "name": "gain_unit_12_C4817E614977EB3B6A6CFFBF35CE40DD",
+     "base_name": "gain_unit_12",
+     "type": "BytePropertyData",
+     "struct_type": null
+    }
+   ]
+  },
+  "STR_gain_type_random": {
+   "asset": "STR_gain_type_random",
+   "fields": [
+    {
+     "name": "random_gain_type_5_413F520C45288F8BD56181AEB9E6E350",
+     "base_name": "random_gain_type_5",
+     "type": "BytePropertyData",
+     "struct_type": null
+    },
+    {
+     "name": "random_gain_size_8_0485CFCE4A42A0EA47C634BF012F69CF",
+     "base_name": "random_gain_size_8",
+     "type": "BytePropertyData",
+     "struct_type": null
+    },
+    {
+     "name": "random_value_min_11_1C35E7EC4904E6320C95E48BD738D066",
+     "base_name": "random_value_min_11",
+     "type": "FloatPropertyData",
+     "struct_type": null
+    },
+    {
+     "name": "random_value_max_13_702A15234B41858214286D9243D43CA5",
+     "base_name": "random_value_max_13",
+     "type": "FloatPropertyData",
+     "struct_type": null
+    }
+   ]
+  },
+  "STR_gain_type_DKT": {
+   "asset": "STR_gain_type_DKT",
+   "fields": [
+    {
+     "name": "gain_type_DKT_array_19_46C3BCB34CBA47B994578F93705AD4E5",
+     "base_name": "gain_type_DKT_array_19",
+     "type": "ArrayPropertyData",
+     "struct_type": null
+    }
+   ]
+  },
+  "STR_item_LV_random": {
+   "asset": "STR_item_LV_random",
+   "fields": [
+    {
+     "name": "item_LV_2_1EB4BBAB425EFA1EAAA1329EC02C1104",
+     "base_name": "item_LV_2",
+     "type": "BytePropertyData",
+     "struct_type": null
+    },
+    {
+     "name": "item_rate_8_D2CB49624EE72DF326E20CAFDE187F9A",
+     "base_name": "item_rate_8",
+     "type": "FloatPropertyData",
+     "struct_type": null
+    }
+   ]
+  },
+  "STR_price_info": {
+   "asset": "STR_price_info",
+   "fields": [
+    {
+     "name": "item_LV_4_87BA6EFF4DC54CC2837DE48C2DCE561B",
+     "base_name": "item_LV_4",
+     "type": "BytePropertyData",
+     "struct_type": null
+    },
+    {
+     "name": "item_price_money_5_4FBE3A6D44134A50EB19E7B58C4CC88B",
+     "base_name": "item_price_money_5",
+     "type": "FloatPropertyData",
+     "struct_type": null
+    },
+    {
+     "name": "item_price_bullet_7_65D7C5744903787B6467A09E534E5229",
+     "base_name": "item_price_bullet_7",
+     "type": "FloatPropertyData",
+     "struct_type": null
+    }
+   ]
+  },
+  "item_type_1_Equip_Sock_type_STR": {
+   "asset": "item_type_1_Equip_Sock_type_STR",
+   "fields": [
+    {
+     "name": "sock_type_7_EF4ECC5646A027085D88588754998F2D",
+     "base_name": "sock_type_7",
+     "type": "BytePropertyData",
+     "struct_type": null
+    },
+    {
+     "name": "sock_color_9_952224D54B28E1C30A7EC5958323AEAB",
+     "base_name": "sock_color_9",
+     "type": "BytePropertyData",
+     "struct_type": null
+    }
+   ]
+  },
+  "item_type_1_Equip_GUN_color_STR": {
+   "asset": "item_type_1_Equip_GUN_color_STR",
+   "fields": [
+    {
+     "name": "gun_texture_2_EF4ECC5646A027085D88588754998F2D",
+     "base_name": "gun_texture_2",
+     "type": "ObjectPropertyData",
+     "struct_type": null
+    },
+    {
+     "name": "gun_color_7_952224D54B28E1C30A7EC5958323AEAB",
+     "base_name": "gun_color_7",
+     "type": "BytePropertyData",
+     "struct_type": null
+    }
+   ]
+  }
+ },
+ "other": {
+  "STR_EQ_LV_color": {
+   "LV_1_bad_24": {
+    "R": 0.800000011920929,
+    "G": 0.800000011920929,
+    "B": 0.800000011920929,
+    "A": 0.800000011920929
+   },
+   "LV_2_nomal_23": {
+    "R": 0.05646999925374985,
+    "G": 0.800000011920929,
+    "B": 0.05960800126194954,
+    "A": 0.800000011920929
+   },
+   "LV_3_good_22": {
+    "R": 0.031373001635074615,
+    "G": 0.2549020051956177,
+    "B": 0.800000011920929,
+    "A": 0.800000011920929
+   },
+   "LV_4_very_good_21": {
+    "R": 0.800000011920929,
+    "G": 0.10039199888706207,
+    "B": 0.48941200971603394,
+    "A": 0.800000011920929
+   },
+   "LV_5_epic_19": {
+    "R": 0.800000011920929,
+    "G": 0.3803919851779938,
+    "B": 0.031373001635074615,
+    "A": 0.800000011920929
+   },
+   "LV_6_forget_18": {
+    "R": 0.800000011920929,
+    "G": 0.035294000059366226,
+    "B": 0.035294000059366226,
+    "A": 0.800000011920929
+   }
+  },
+  "STR_EQ_LV_color_dark": {
+   "LV_1_bad_24": {
+    "R": 0.05000000074505806,
+    "G": 0.05000000074505806,
+    "B": 0.05000000074505806,
+    "A": 0.5
+   },
+   "LV_2_nomal_23": {
+    "R": 0.007058999966830015,
+    "G": 0.10000000149011612,
+    "B": 0.007451000157743692,
+    "A": 0.5
+   },
+   "LV_3_good_22": {
+    "R": 0.00392200006172061,
+    "G": 0.03215700015425682,
+    "B": 0.10000000149011612,
+    "A": 0.5
+   },
+   "LV_4_very_good_21": {
+    "R": 0.10000000149011612,
+    "G": 0.012548999860882759,
+    "B": 0.06117599830031395,
+    "A": 0.5
+   },
+   "LV_5_epic_19": {
+    "R": 0.10000000149011612,
+    "G": 0.04745100066065788,
+    "B": 0.00392200006172061,
+    "A": 0.5
+   },
+   "LV_6_forget_18": {
+    "R": 0.10000000149011612,
+    "G": 0.004705999977886677,
+    "B": 0.004705999977886677,
+    "A": 0.5
+   }
+  }
+ }
+}

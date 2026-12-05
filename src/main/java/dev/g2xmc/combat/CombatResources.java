@@ -1,0 +1,289 @@
+package dev.g2xmc.combat;
+
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
+
+import dev.g2xmc.player.CharacterState;
+import dev.g2xmc.player.EffectiveStats;
+import dev.g2xmc.player.PlayerProfile;
+import dev.g2xmc.player.Profiles;
+import dev.g2xmc.stats.StatChannel;
+import dev.g2xmc.stats.StatMath;
+import net.minecraft.server.level.ServerPlayer;
+
+/**
+ * The three combat pools restored from G2: stamina, shield and pain tolerance.
+ *
+ * <p>These are the "second bars" the original game runs beside health, and the
+ * stat points feed them. Each pool has a capacity derived from stats, a regen
+ * rate and a regen delay (G2 「回复延迟」). All three are server-side and
+ * session-scoped: a relog starts full rather than carrying a half-empty bar.
+ *
+ * <p>Tuning constants live here because they are system parameters, not per-point
+ * gains; the per-point gains are in {@code stats.json}.
+ */
+public final class CombatResources {
+	// ---- stamina ----
+	/** Base stamina capacity before VIT (G2 1000 scaled by 1/10 per design doc §7.1). */
+	public static final double BASE_STAMINA = 100.0;
+	public static final double STAMINA_REGEN_PER_SECOND = 12.0;
+	public static final double BASE_STAMINA_DELAY_SECONDS = 1.2;
+	/** Stamina spent by one combat roll. */
+	public static final double ROLL_COST = 15.0;
+	/** Stamina spent per second while sprinting in combat mode. */
+	public static final double SPRINT_COST_PER_SECOND = 6.0;
+
+	// ---- shield ----
+	public static final double SHIELD_REGEN_PER_SECOND = 2.0;
+	public static final double BASE_SHIELD_DELAY_SECONDS = 5.0;
+	/** Half-angle of the frontal arc the shield covers, in degrees. */
+	public static final double BASE_SHIELD_ANGLE = 60.0;
+
+	// ---- pain ----
+	/** Pain capacity as a fraction of max health. */
+	public static final double PAIN_CAP_FRACTION = 0.50;
+	/** Pain drained per second. */
+	public static final double PAIN_DECAY_PER_SECOND = 2.0;
+
+	private static final class Pool {
+		double stamina;
+		double staminaMax;
+		long staminaReadyAt;
+		double shield;
+		double shieldMax;
+		long shieldReadyAt;
+		double pain;
+		double painMax;
+	}
+
+	private static final Map<UUID, Pool> POOLS = new HashMap<>();
+
+	private CombatResources() {
+	}
+
+	private static Pool pool(ServerPlayer player) {
+		return POOLS.computeIfAbsent(player.getUUID(), key -> {
+			Pool pool = new Pool();
+			pool.stamina = staminaCapacity(player);
+			pool.staminaMax = pool.stamina;
+			pool.shield = shieldCapacity(player);
+			pool.shieldMax = pool.shield;
+			pool.painMax = painCapacity(player);
+			return pool;
+		});
+	}
+
+	private static Map<String, Integer> stats(ServerPlayer player) {
+		PlayerProfile profile = Profiles.get(player);
+		CharacterState state = profile.current();
+		return EffectiveStats.of(player, state);
+	}
+
+	// ---- capacities ----
+
+	/**
+	 * Stat-granted stamina, before the hunger multiplier.
+	 *
+	 * <p>The hunger scaling is applied by {@link #staminaCapacity} because it
+	 * changes with the combat session, while this part only changes with stats.
+	 */
+	public static double baseStaminaCapacity(ServerPlayer player) {
+		return Math.max(0.0, BASE_STAMINA + StatMath.channel(stats(player), StatChannel.STAMINA_MAX_FLAT));
+	}
+
+	/** Stamina cap for this player right now, hunger-scaled while in combat. */
+	public static double staminaCapacity(ServerPlayer player) {
+		return baseStaminaCapacity(player) * CombatSession.staminaMultiplier(player);
+	}
+
+	public static double shieldCapacity(ServerPlayer player) {
+		return Math.max(0.0, StatMath.channel(stats(player), StatChannel.SHIELD_FLAT));
+	}
+
+	public static double painCapacity(ServerPlayer player) {
+		return player.getMaxHealth() * PAIN_CAP_FRACTION
+				+ StatMath.channel(stats(player), StatChannel.PAIN_MAX_FLAT);
+	}
+
+	// ---- reads ----
+
+	public static double stamina(ServerPlayer player) {
+		return pool(player).stamina;
+	}
+
+	public static double staminaMax(ServerPlayer player) {
+		return pool(player).staminaMax;
+	}
+
+	public static double shield(ServerPlayer player) {
+		return pool(player).shield;
+	}
+
+	public static double shieldMax(ServerPlayer player) {
+		return pool(player).shieldMax;
+	}
+
+	public static double pain(ServerPlayer player) {
+		return pool(player).pain;
+	}
+
+	public static double painMax(ServerPlayer player) {
+		return pool(player).painMax;
+	}
+
+	public static double staminaFraction(ServerPlayer player) {
+		Pool pool = pool(player);
+		return pool.staminaMax <= 0 ? 0.0 : pool.stamina / pool.staminaMax;
+	}
+
+	public static double shieldFraction(ServerPlayer player) {
+		Pool pool = pool(player);
+		return pool.shieldMax <= 0 ? 0.0 : pool.shield / pool.shieldMax;
+	}
+
+	public static double painFraction(ServerPlayer player) {
+		Pool pool = pool(player);
+		return pool.painMax <= 0 ? 0.0 : pool.pain / pool.painMax;
+	}
+
+	// ---- stamina ----
+
+	/**
+	 * Spends stamina.
+	 *
+	 * @return {@code false} (and no charge) when the player cannot afford it
+	 */
+	public static boolean spendStamina(ServerPlayer player, double baseCost) {
+		double percent = StatMath.channel(stats(player), StatChannel.STAMINA_COST_PERCENT);
+		double cost = Math.max(0.0, baseCost * (1.0 + percent));
+		Pool pool = pool(player);
+		if (pool.stamina < cost) {
+			return false;
+		}
+		pool.stamina -= cost;
+		pool.staminaReadyAt = gameTime(player) + staminaDelayTicks(player);
+		// G2 「耐力重置量」: an action refunds a flat amount immediately.
+		double refund = StatMath.channel(stats(player), StatChannel.STAMINA_RESET_FLAT);
+		if (refund > 0) {
+			pool.stamina = Math.min(pool.staminaMax, pool.stamina + refund);
+		}
+		return true;
+	}
+
+	public static long staminaDelayTicks(ServerPlayer player) {
+		double percent = StatMath.channel(stats(player), StatChannel.STAMINA_RESET_DELAY_PERCENT);
+		double seconds = Math.max(0.1, BASE_STAMINA_DELAY_SECONDS * (1.0 + percent));
+		return Math.round(seconds * 20.0);
+	}
+
+	public static long shieldDelayTicks(ServerPlayer player) {
+		double percent = StatMath.channel(stats(player), StatChannel.SHIELD_RESET_DELAY_PERCENT);
+		double seconds = Math.max(0.5, BASE_SHIELD_DELAY_SECONDS * (1.0 + percent));
+		return Math.round(seconds * 20.0);
+	}
+
+	// ---- damage ----
+
+	/**
+	 * Spends shield pool units.
+	 *
+	 * <p>The shield is the first layer of {@link DamagePipeline}; it no longer
+	 * touches pain, because the pain bar only counts damage that reaches the plate
+	 * or the body. Damage the shield ate never triggers a dodge either — the
+	 * ordering lives in the pipeline, this method only pays the bill.
+	 */
+	public static void spendShield(ServerPlayer player, double units) {
+		if (units <= 0) {
+			return;
+		}
+		Pool pool = pool(player);
+		pool.shield = Math.max(0.0, pool.shield - units);
+		pool.shieldReadyAt = gameTime(player) + shieldDelayTicks(player);
+	}
+
+	/** Adds deferred damage to the pain bar, never past its capacity. */
+	public static double addPain(ServerPlayer player, double amount) {
+		if (amount <= 0) {
+			return 0.0;
+		}
+		Pool pool = pool(player);
+		pool.painMax = painCapacity(player);
+		double room = Math.max(0.0, pool.painMax - pool.pain);
+		double added = Math.min(room, amount);
+		pool.pain += added;
+		return added;
+	}
+
+	/** True when the pain bar is full: the player is stunned until it drains. */
+	public static boolean painOverflowing(ServerPlayer player) {
+		Pool pool = pool(player);
+		return pool.painMax > 0 && pool.pain >= pool.painMax - 1e-6;
+	}
+
+	/** Turns the pain bar into real damage over time. */
+	public static void drainPain(ServerPlayer player, double amount) {
+		Pool pool = pool(player);
+		double before = pool.pain;
+		pool.pain = Math.max(0.0, pool.pain - amount);
+		double released = before - pool.pain;
+		if (released > 0) {
+			player.setHealth(Math.max(0.0f, player.getHealth() - (float) released));
+		}
+	}
+
+	// ---- lifecycle ----
+
+	/** Advances regen. Called once per server tick per player. */
+	public static void tick(ServerPlayer player) {
+		Pool pool = pool(player);
+		long now = gameTime(player);
+		double seconds = 1.0 / 20.0;
+
+		// Capacities track stats and (for stamina) the hunger snapshot.
+		pool.staminaMax = staminaCapacity(player);
+		pool.stamina = Math.min(pool.stamina, pool.staminaMax);
+		pool.shieldMax = shieldCapacity(player);
+		pool.shield = Math.min(pool.shield, pool.shieldMax);
+		pool.painMax = painCapacity(player);
+		pool.pain = Math.min(pool.pain, pool.painMax);
+
+		if (now >= pool.staminaReadyAt && pool.stamina < pool.staminaMax) {
+			pool.stamina = Math.min(pool.staminaMax, pool.stamina + STAMINA_REGEN_PER_SECOND * seconds);
+		}
+		if (now >= pool.shieldReadyAt && pool.shield < pool.shieldMax) {
+			pool.shield = Math.min(pool.shieldMax, pool.shield + SHIELD_REGEN_PER_SECOND * seconds);
+		}
+		if (pool.pain > 0) {
+			double delay = StatMath.channel(stats(player), StatChannel.PAIN_DECAY_DELAY_PERCENT);
+			// A positive delay stat slows the drain; the rate itself is a constant.
+			double rate = PAIN_DECAY_PER_SECOND * Math.max(0.1, 1.0 + delay);
+			drainPain(player, rate * seconds);
+		}
+	}
+
+	/** Fills every pool (login, respawn, entering combat). */
+	public static void refill(ServerPlayer player) {
+		Pool pool = pool(player);
+		pool.staminaMax = staminaCapacity(player);
+		pool.shieldMax = shieldCapacity(player);
+		pool.painMax = painCapacity(player);
+		pool.stamina = pool.staminaMax;
+		pool.shield = pool.shieldMax;
+		pool.pain = 0;
+	}
+
+	public static int clear(UUID player) {
+		return POOLS.remove(player) == null ? 0 : 1;
+	}
+
+	public static int clearAll() {
+		int dropped = POOLS.size();
+		POOLS.clear();
+		return dropped;
+	}
+
+	private static long gameTime(ServerPlayer player) {
+		return player.level().getGameTime();
+	}
+}

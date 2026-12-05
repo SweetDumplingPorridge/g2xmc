@@ -3,34 +3,42 @@ package dev.g2xmc.client;
 import com.mojang.blaze3d.platform.InputConstants;
 
 import dev.g2xmc.G2xmc;
+import dev.g2xmc.net.CombatActionPayload;
+import dev.g2xmc.net.DodgePayload;
 import dev.g2xmc.net.SkillCastPayload;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.fabricmc.fabric.api.client.rendering.v1.EntityRendererRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
 import dev.g2xmc.client.hud.G2Hud;
 import dev.g2xmc.client.hud.SkillCooldownState;
-import dev.g2xmc.net.SkillCooldownPayload;
-import net.fabricmc.fabric.api.client.rendering.v1.EntityRendererRegistry;
-import net.fabricmc.fabric.api.client.rendering.v1.ModelLayerRegistry;
-import net.minecraft.client.KeyMapping;
 import dev.g2xmc.entity.G2Entities;
+import dev.g2xmc.net.CombatSyncPayload;
+import dev.g2xmc.net.SkillCooldownPayload;
+import net.minecraft.client.KeyMapping;
 import org.lwjgl.glfw.GLFW;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Client entrypoint: two skill keys. Everything else (damage, cooldowns, exp)
- * is resolved on the server.
+ * Client entrypoint: skill keys, combat-mode keys and the HUD.
+ *
+ * <p>Every key only sends an intent; the server decides whether it is legal.
  */
 public final class G2xmcClient implements ClientModInitializer {
 	private static final Logger LOGGER = LoggerFactory.getLogger(G2xmc.MOD_ID + "/client");
 
 	private static KeyMapping skillOne;
 	private static KeyMapping skillTwo;
+	private static KeyMapping combatToggle;
+	private static KeyMapping combatFire;
+	private static KeyMapping combatReload;
+	private static KeyMapping combatRoll;
+	private static KeyMapping talentScreen;
 
 	@Override
 	public void onInitializeClient() {
@@ -40,6 +48,23 @@ public final class G2xmcClient implements ClientModInitializer {
 		skillTwo = KeyMappingHelper.registerKeyMapping(new KeyMapping(
 				"key.g2xmc.skill_two", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_V,
 				KeyMapping.Category.GAMEPLAY));
+		// Y toggles combat mode; F fires the active weapon slot, G reloads, and
+		// Left Alt rolls. Chosen to avoid the vanilla defaults (WASD/space/attack/use).
+		combatToggle = KeyMappingHelper.registerKeyMapping(new KeyMapping(
+				"key.g2xmc.combat_toggle", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_Y,
+				KeyMapping.Category.GAMEPLAY));
+		combatFire = KeyMappingHelper.registerKeyMapping(new KeyMapping(
+				"key.g2xmc.combat_fire", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_F,
+				KeyMapping.Category.GAMEPLAY));
+		combatReload = KeyMappingHelper.registerKeyMapping(new KeyMapping(
+				"key.g2xmc.combat_reload", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_G,
+				KeyMapping.Category.GAMEPLAY));
+		combatRoll = KeyMappingHelper.registerKeyMapping(new KeyMapping(
+				"key.g2xmc.combat_roll", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_LEFT_ALT,
+				KeyMapping.Category.GAMEPLAY));
+		talentScreen = KeyMappingHelper.registerKeyMapping(new KeyMapping(
+				"key.g2xmc.talent_screen", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_T,
+				KeyMapping.Category.GAMEPLAY));
 
 		HudElementRegistry.attachElementAfter(VanillaHudElements.HOTBAR, G2xmc.id("skill_hud"), new G2Hud());
 
@@ -48,6 +73,25 @@ public final class G2xmcClient implements ClientModInitializer {
 
 		ClientPlayNetworking.registerGlobalReceiver(dev.g2xmc.net.ProfileSyncPayload.TYPE, (payload, context) ->
 				context.client().execute(() -> ClientProfile.apply(payload.active(), payload.unlockedSkills())));
+
+		ClientPlayNetworking.registerGlobalReceiver(CombatSyncPayload.TYPE, (payload, context) ->
+				context.client().execute(() -> ClientCombat.apply(payload.active(), payload.magazines(),
+						payload.capacities(), payload.names(), payload.automatic())));
+
+		ClientPlayNetworking.registerGlobalReceiver(dev.g2xmc.net.DangerZonePayload.TYPE, (payload, context) ->
+				context.client().execute(() -> DangerZoneRenderer.apply(payload)));
+
+		// Talent snapshot: update the model, and refresh the screen if it is open so
+		// a spend is reflected without closing/reopening.
+		ClientPlayNetworking.registerGlobalReceiver(dev.g2xmc.net.TalentSyncPayload.TYPE, (payload, context) ->
+				context.client().execute(() -> {
+					dev.g2xmc.client.screen.ClientTalent.apply(payload);
+					if (context.client().gui.screen() instanceof dev.g2xmc.client.screen.TalentScreen screen) {
+						screen.apply(payload);
+					}
+				}));
+
+		DangerZoneRenderer.init();
 
 		EntityRendererRegistry.register(G2Entities.NECROMORPH, NecromorphRenderer::new);
 		EntityRendererRegistry.register(G2Entities.NECROMORPH_SKELETON, NecromorphSkeletonRenderer::new);
@@ -67,6 +111,33 @@ public final class G2xmcClient implements ClientModInitializer {
 			while (skillTwo.consumeClick()) {
 				ClientPlayNetworking.send(new SkillCastPayload(1));
 			}
+			while (combatToggle.consumeClick()) {
+				ClientPlayNetworking.send(new CombatActionPayload(CombatActionPayload.TOGGLE, 0));
+			}
+			int weaponSlot = ClientCombat.firstWeapon();
+			// Held-fire weapons send one "fire" per client tick while the key is
+			// down; the server's FireRateGate decides the actual cadence, so a
+			// spamming client cannot fire faster than the definition allows.
+			if (ClientCombat.isActive() && weaponSlot >= 0 && ClientCombat.isAutomatic(weaponSlot)
+					&& combatFire.isDown()) {
+				ClientPlayNetworking.send(new CombatActionPayload(CombatActionPayload.FIRE, weaponSlot));
+			}
+			while (combatFire.consumeClick()) {
+				if (ClientCombat.isActive() && weaponSlot >= 0 && !ClientCombat.isAutomatic(weaponSlot)) {
+					ClientPlayNetworking.send(new CombatActionPayload(CombatActionPayload.FIRE, weaponSlot));
+				}
+			}
+			while (combatReload.consumeClick()) {
+				if (ClientCombat.isActive() && weaponSlot >= 0) {
+					ClientPlayNetworking.send(new CombatActionPayload(CombatActionPayload.RELOAD, weaponSlot));
+				}
+			}
+			while (combatRoll.consumeClick()) {
+				ClientPlayNetworking.send(new DodgePayload());
+			}
+			while (talentScreen.consumeClick()) {
+				dev.g2xmc.client.screen.TalentScreen.open();
+			}
 		});
 
 		// Cooldowns advance with the client level, not with the wall clock: a
@@ -78,9 +149,13 @@ public final class G2xmcClient implements ClientModInitializer {
 			}
 		});
 
-		ClientPlayConnectionEvents.DISCONNECT.register((listener, client) ->
-				client.execute(SkillCooldownState::clear));
+		ClientPlayConnectionEvents.DISCONNECT.register((listener, client) -> client.execute(() -> {
+			SkillCooldownState.clear();
+			ClientCombat.reset();
+			DangerZoneRenderer.clear();
+			dev.g2xmc.client.screen.ClientTalent.reset();
+		}));
 
-		LOGGER.info("[{}] client initialised (R = skill 1, V = skill 2)", G2xmc.MOD_ID);
+		LOGGER.info("[{}] client initialised (R/V skills, Y combat, F fire, G reload, Alt roll)", G2xmc.MOD_ID);
 	}
 }

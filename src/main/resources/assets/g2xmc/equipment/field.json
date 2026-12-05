@@ -1,0 +1,14 @@
+{
+  "layers": {
+    "humanoid": [
+      {
+        "texture": "g2xmc:field"
+      }
+    ],
+    "humanoid_leggings": [
+      {
+        "texture": "g2xmc:field"
+      }
+    ]
+  }
+}

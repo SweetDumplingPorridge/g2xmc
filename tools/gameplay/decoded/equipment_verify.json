@@ -1,0 +1,156 @@
+{
+ "source": "D:\\G2Depart_ModVersion\\build\\Verification\\SDK-Engineering\\runtime-daily-author-stages-0.2.37\\fusion\\source\\stock\\table_EQ_info.uasset.json",
+ "source_sha256": "0f61d6e96b25a96a4f287adcd0a27bd4babfcb01f81650994ac688d6e3780c86",
+ "source_bytes": 51708174,
+ "source_lines": 1104491,
+ "line_evidence": {
+  "table.row_data_start": 1759,
+  "\"STR_equipment_loco\"": 1762,
+  "item_class_main_5_": 1802,
+  "item_class_self_EQ_131_": 1815,
+  "item_name_11_": 1851,
+  "item_LV_28_": 1876,
+  "item_suit_type_162_": 1930,
+  "item_gain_state_106_": 1945,
+  "item_gain_N_state_107_": 1959,
+  "item_gain_type_104_": 1973,
+  "item_gain_N_type_105_": 1987,
+  "S_item_sock_type_color_95_": 2024,
+  "Mics_UG_mod_gain_state_157_": 2147,
+  "Misc_UG_mod_gain_type_160_": 2161,
+  "TAG_item_loot_map_value_175_": 2294
+ },
+ "checks": [
+  {
+   "check": "source sha256 matches recorded hash",
+   "ok": true,
+   "detail": "0f61d6e96b25a96a4f287adcd0a27bd4babfcb01f81650994ac688d6e3780c86"
+  },
+  {
+   "check": "source size 51708174",
+   "ok": true,
+   "detail": "51708174"
+  },
+  {
+   "check": "1516 rows",
+   "ok": true,
+   "detail": "1516"
+  },
+  {
+   "check": "666 equipment rows (main=0)",
+   "ok": true,
+   "detail": "666"
+  },
+  {
+   "check": "12 distinct equipment slot values",
+   "ok": true,
+   "detail": "12"
+  },
+  {
+   "check": "all 6 affix maps empty (9096 maps = 1516 rows x 6 fields, 0 non-empty)",
+   "ok": true,
+   "detail": "9096/9096"
+  },
+  {
+   "check": "item_suit_type == -1 in every row",
+   "ok": true,
+   "detail": "{-1: 1516}"
+  },
+  {
+   "check": "equipment_decoded.json has all 1516 rows",
+   "ok": true,
+   "detail": "1516"
+  },
+  {
+   "check": "row ids are 1..1516 in order",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "check": "every row keeps 35 original property names",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "check": "decoded equipment count == 666",
+   "ok": true,
+   "detail": "666"
+  },
+  {
+   "check": "slot histogram of equipment rows sums to 666",
+   "ok": true,
+   "detail": "12 buckets"
+  },
+  {
+   "check": "no row carries affix data in artifact",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "check": "14 enums decoded",
+   "ok": true,
+   "detail": "14"
+  },
+  {
+   "check": "EQ_gain_type_ENUM = 57 entries (0_none + 55 affixes + MAX)",
+   "ok": true,
+   "detail": "57"
+  },
+  {
+   "check": "EQ_gain_type_ENUM value 0 is 0_none",
+   "ok": true,
+   "detail": "{'value': 0, 'raw': 'NewEnumerator52', 'legacy_suffix': 52, 'display_name': '0_none'}"
+  },
+  {
+   "check": "item_type_1_Equip_Enum = 12 slot entries + MAX",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "check": "slot display names 1..12",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "check": "quality enum 6 tiers LV_1..LV_6",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "check": "55 affix catalogue rows",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "check": "220 random roll rows = 55 x 4 sizes",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "check": "76 upgrade-mod rows",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "check": "75 sets",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "check": "75 set display rows",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "check": "_stats total_rows/equipment_rows consistent",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "check": "_stats slot_counts sum 666",
+   "ok": true,
+   "detail": "666"
+  }
+ ],
+ "failed": []
+}

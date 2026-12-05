@@ -13,7 +13,7 @@
 | [D4](#d4--技能由服务端裁决客户端只发槽位) | 2026-12-03 | 技能由服务端裁决 | 有效 |
 | [D5](#d5--图标用脚本生成的占位图) | 2026-12-03 | 图标用脚本占位图 | 有效（待美术） |
 | [D6](#d6--经验曲线用公式近似原作表) | 2026-12-03 | 经验曲线公式近似 | 有效（已知偏差） |
-| [D7](#d7--护甲沿用原版铁质材料) | 2026-12-03 | 护甲沿用铁质材料 | 有效（临时） |
+| [D7](#d7--护甲沿用原版铁质材料) | 2026-12-03 | 护甲沿用铁质材料 | 已取代 → D46 |
 | [D8](#d8--262-api-与-121-教程不兼容全部以本地反编译源码为准) | 2026-12-03 | API 以本地源码为准 | 有效 |
 | [D9](#d9--切片不做创造模式物品栏靠-g2-kit-发装备) | 2026-12-04 | 不做创造物品栏 | 有效（待补） |
 | [D10](#d10--技能在切片阶段默认解锁技能点留给天赋树) | 2026-12-04 | 技能默认解锁 | 已取代 → D26 |
@@ -44,6 +44,16 @@
 | [D35](#d35--神印召唤计时以秒为单位每-20-tick-折算一秒) | 2026-12-05 | 召唤计时按秒折算 | 有效 |
 | [D36](#d36--技能与武器改为-json-定义表数值按原作表等比例换算) | 2026-12-05 | 技能/武器数据化 + 比例换算 | 有效 |
 | [D37](#d37--技能冷却的客户端镜像按游戏刻计数不按墙钟) | 2026-12-05 | 冷却镜像按游戏刻计数 | 有效 |
+| [D38](#d38--删除未使用的-quality-数据组件) | 2026-12-05 | 删除未使用的 QUALITY 组件 | 有效 |
+| [D39](#d39--战斗模式的交互白名单用方块类判断不走-block-tag) | 2026-12-05 | 战斗模式交互白名单 | 有效 |
+| [D40](#d40--危险区域用显式-tick-计数而不是-gametime-截止时间) | 2026-12-05 | 危险区域用 tick 计数 | 有效 |
+| [D41](#d41--角色定义入库六角色但只有已解码字段) | 2026-12-05 | 角色定义入库 | 有效 |
+| [D42](#d42--角色切换是服务端事务失败换算已投入技能点) | 2026-12-05 | 角色切换事务 | 有效 |
+| [D43](#d43--天赋树只实现结构与裁决效果字段保持未解码) | 2026-12-05 | 天赋树只做结构 | 部分取代 → D45 |
+| [D44](#d44--自定义护甲材质只改-asset-id不改数值v02-美术接入) | 2026-12-05 | 自定义护甲 asset + v0.2 美术 | 有效 |
+| [D45](#d45--用-ue-mcp-派子代理解码原作数据天赋数值接入只映射有真实通道的属性) | 2026-12-05 | 解码原作数据 + 天赋数值接入 | 部分取代 → D46 |
+| [D46](#d46--战斗形态--属性点装备化单维上限-282) | 2026-12-05 | 战斗形态 + 属性点（282） | 有效 |
+| [D47](#d47--战斗态伤害接管事件改写不变量疼痛只延迟血肉部分) | 2026-12-06 | 战斗态伤害接管 + 疼痛口径 | 有效 |
 
 ---
 
@@ -92,6 +102,7 @@
 
 ## D7 — 护甲沿用原版铁质材料
 
+- **状态**：**已取代 → D46**（护甲改为 G2 护甲系统，材质防御归零，外观走 D44 的 equipment asset）
 - **日期**：2026-12-03
 - **决策**：3 件野战装备用 `Properties.humanoidArmor(ArmorMaterials.IRON, ...)`。
 - **理由**：26.2 的护甲走 `Equippable` + equipment asset JSON，自定义材质要额外资源与注册；切片先用铁质验证「穿戴 → 属性生效」链路。
@@ -338,3 +349,154 @@
 - **影响**：以后客户端要镜像任何「服务端按 gameTime 计量」的计时器，都必须按 level tick 驱动，而不是墙钟或客户端 tick。`G2Hud` 无改动（`remainingSeconds(id)` 签名不变）；HUD 与服务端拒绝消息现在同为向上取整，不会出现「HUD 显示 0s 但仍被拒」。`SkillCooldownState.clear()` 让断线后的残留不会带进下一次连接（此前静态表只靠服务端 JOIN 补发覆盖）。
 - **验证**：`./gradlew build` ✅ 52/52 单测（新增 `CooldownClockTest` 6 项：1 tick 仍显示 1 秒、向上取整边界、过期为 0、递减到 0 不变负、暂停不消耗、负数与溢出钳制）；`./gradlew runGameTest` ✅ 22/22。反向验证：把 `remainingSeconds()` 改成向下取整 → `oneRemainingTickStillShowsOneSecond`（`expected: <1> but was: <0>`）与 `secondsRoundUp`（`expected: <2> but was: <1>`）精确失败，恢复后全绿。
 - **未覆盖**：客户端接线（`END_LEVEL_TICK` 驱动、`DISCONNECT` 清空）与 HUD 实际显示未经显示会话目视；GameTest 运行在逻辑服务端，无法驱动客户端 level tick，因此这一侧只有纯逻辑被单测覆盖。
+
+## D38 — 删除未使用的 `QUALITY` 数据组件
+
+- **日期**：2026-12-05
+- **决策**：删除 `G2Components.QUALITY`（`g2xmc:quality`）。审查报告 §2.3 指出它注册后全仓库无任何读写。
+- **理由**：注册表里挂一个永远没人读写的组件，会让后来的维护者误以为「品质系统已实现」。要么接进掉落/装备系统，要么删；本阶段还没有装备词条与品质数据（P4），所以选择删除，等品质系统落地时按需重建（届时 schema 会带真实取值范围与语义）。
+- **影响**：没有存档能含该组件（从未写入），删除无迁移成本。若玩家手上有异常数据，未知组件会被忽略而不是导致解析失败。
+
+## D39 — 战斗模式的交互白名单用方块类判断，不走 block tag
+
+- **日期**：2026-12-05
+- **决策**：`CombatInteractionPolicy` 用 `instanceof` 判定「器械」（拉杆、按钮、门、活板门、栅栏门、床），其余方块在战斗模式下拒绝右键与左键破坏。白名单写在 Java，不新增 block tag。
+- **理由**：需要放行的是一组**行为语义**（无库存、无合成），`instanceof` 恰好表达这一点；block tag 需要新的数据文件、要随原版新增方块维护，且无法自动覆盖模组的同族方块。判断是纯函数，可单测。
+- **实现约束**：Fabric 的 `UseBlockCallback`/`AttackBlockCallback` 在**旁观者检查之前**触发（见其 javadoc），因此代码自己判断 `GameType`，创造/旁观不受限制。
+- **影响**：以后要放行新的方块族，只改 `CombatInteractionPolicy.isDevice`。**不复用该白名单判断「能否破坏」以外的语义**，避免把玩法规则混进方块分类。
+
+## D40 — 危险区域用显式 tick 计数，而不是 `gameTime` 截止时间
+
+- **日期**：2026-12-05
+- **决策**：`DangerZones.Zone` 持有 `ticksRemaining`，由 `ServerTickEvents.END_SERVER_TICK` 每 tick 递减到 0 时结算；不再用 `level.getGameTime()` 的绝对截止时间。
+- **理由（实测缺陷）**：初版用 `expiresAt = gameTime + 30`，GameTest 里**永远不结算**——GameTest 关卡不推进 `gameTime`，而服务端 tick 事件照常触发。这类「换个时钟就不动」的问题在真实客户端暂停时也会出现（D37 是同一族）。tick 计数与渲染单位一致，也更容易测试。
+- **影响**：区域跨维度时按各自 level 的 tick 推进（`G2xmc` 遍历 `server.getAllLevels()`）；关服时随 `ServerState` 清空。以后新增「按时间推进」的战斗状态，优先用 tick 计数而非墙钟或 gameTime。
+
+## D41 — 角色定义入库：六角色齐全，但只写已解码字段
+
+- **日期**：2026-12-05
+- **决策**：新增 `data/g2xmc/gameplay/characters.json`，收录原作全部六个角色（aya/mmj/nue/res/ten/yuk）。`Characters` 改为从数据层构建。技能伤害公式只写已解码的四条（`详细设计-属性与装备-v0.1.md` §2.2）；`ten`/`yuk` 标 `generic: true` 走文档给出的通用兜底公式，并在 `skillDamageKnown()` 里如实返回 UNKNOWN。
+- **理由**：审查报告 §5.1 要求六个角色，但四个缺技能组与被动设计（PLAN §7 决策 10）。把定义补齐可以让切换、属性、天赋界面有目标，同时不给未解码内容编数值。
+- **刻意不做**：`nue/res/ten/yuk` 的 `skills` 为空、`passive` 为 `*_unset`、中文显示名沿用 id。`CharacterDataTest` 锁定「不得臆造技能组」，`effectIsExplicitlyUndecoded` 同族断言锁定被动必须显式声明未定。
+- **影响**：`PlayerProfile.ensureDefaults` 现在为六个角色建档；存档体积增加 4 个空 `CharacterState`。`Characters.of` 仍对未知 id 抛错（P0 已改），不静默回落。
+
+## D42 — 角色切换是服务端事务，并退还已投入的技能点
+
+- **日期**：2026-12-05
+- **决策**：`CharacterSwitch.switchTo(player, id, allowInCombat)` 统一处理：校验角色存在 / 非当前角色 / 非战斗（除非显式允许）→ 计算目标角色已花技能点并退回 + 清空该角色技能等级 → 写 `active` → 重刷被动与六维 → 下发 `profile_sync`/`combat_sync`/`talent_sync`。`/g2 character set` 走 `allowInCombat = true`（管理员路径）。
+- **理由**：`逻辑实现文档-v0.1.md` §5.1 明确「重置 skillLevels 并把已投入的技能点退回，否则换角色会亏点」。退回额**从已记录的等级反算**，不额外存计数器，因此对旧存档同样正确。
+- **影响**：切换会重置目标角色的技能等级（这是设计语义，不是 bug）；测试 `switchingRefundsSpentSkillPoints` 同时断言「退回 2 点」与「等级归零」，防止把退点误实现成免费解锁。
+
+## D43 — 天赋树只实现结构与裁决，效果字段保持未解码
+
+- **状态**：**部分已被 D45 取代**。结构与裁决规则仍有效；「效果字段保持未解码」「33 条单级未标注」两点已被 D45 的解码结果推翻（`talents.json` 升到 schema 2，effect 已按原作数值填上，单级天赋与前置已逐行确定）。保留原文以便追溯。
+- **日期**：2026-12-05
+- **决策**：新增 `talents.json`（123 条，4 类 × 11 层，层 11 仅战斗/生存/辅助各 1 条），`TalentRules` 实现层解锁（每层 3 点）、`max_level`、51 点自动获得第 11 层节点；`TalentProgression` 做服务端裁决；`TalentScreen` + `talent_sync`/`talent_spend` 双包做界面。**每条天赋的 `effect` 全为 `null`**，界面明确显示「原作数值尚未解码」。
+- **理由**：`table_spell_data` 的 `spell_gain_type_value_per_LV` 未解码（D36 同源结论），给 123 条编数值会直接违反「不臆造」。结构与点数经济是可验证的，先把这层做实，数值到位后只补 JSON。
+- **刻意不做**：33 条「只有 1 级」的天赋**未标注是哪 33 条**（文档只给数量），因此全部保持 `max_level: 3`，并把这一点写进 `talents.json#source.rules.one_level_node_note` 与审查遗留项。
+- **影响**：`CharacterState` 新增 `talents` 映射（与 `skills` 分开，两套点数互不干扰）。天赋消耗 `skillPoints`，**不消耗**六维属性点（`详细设计-属性与装备-v0.1.md` §3）。客户端界面为纯展示 + 点击请求，服务端每次重校验，篡改 UI 无法买未解锁节点。
+- **验证**：`TalentRulesTest` 9 项（123 条结构、每层 3 条、层 11 分布、阈值 3/9/27/51、锁层、满级、点数、`effect` 必须为空）；GameTest 5 项（切换被动、战斗中拒绝、退点、扣点、锁层与满级）。
+
+
+## D44 — 自定义护甲材质只改 asset id，不改数值；v0.2 美术接入
+
+- **日期**：2026-12-05
+- **决策**：野战三件套改用自建 `ArmorMaterial`（`G2Items.FIELD_MATERIAL`），其**全部数值字段复用 `ArmorMaterials.IRON`**，只把 `assetId` 换成 `g2xmc:field`；新增 `assets/g2xmc/equipment/field.json` 声明 `humanoid` 与 `humanoid_leggings` 两层，并把 `necromorph_arm`/`necromorph_growth` 明确记为「未被引用、等模型」。
+- **理由（已证实的症状）**：26.2 的穿戴外观不走物品图标，而是 `Item#humanoidArmor` → `Equippable.assetId` → `assets/<ns>/equipment/<id>.json` → `textures/entity/equipment/<layer>/<id>.png`（`EquipmentClientInfo.Layer#getTextureLocation`）。此前 `ArmorMaterials.IRON` 的 `asset_id` 是 `minecraft:iron`，所以不论物品贴图画成什么样，**身上永远是原版铁甲**。这是 D7「护甲沿用铁质材料」留下的副作用，D7 的数值问题仍然有效，本条只解决外观。
+- **为什么数值不动**：换数值等于在没有依据的情况下改平衡（原作装备数值未解码，P4 才做词条/套装）。只换 asset id 是可验证的最小改动。
+- **影响**：以后新增自定义护甲外观，必须同时建 `equipment/<id>.json` + 两张 64×32 层贴图，否则静默回落原版。新增护甲后要确认 `Equippable` 组件真的带上了 asset id——`SliceGameTest.fieldArmourResolvesToOurEquipmentAsset` 同时断言材质和每件物品的 `EQUIPPABLE` 组件。
+- **验证**：`ArtAssetTest`（8 张贴图存在性 + PNG 尺寸 + `equipment/field.json` 内容）；GameTest 断言 `assetId == g2xmc:field` 且三件物品的 `EQUIPPABLE.assetId` 一致。反向验证：把材质临时改回 `ArmorMaterials.IRON.assetId()` → 精确失败 `was minecraft:iron`；删掉 `ammo_press.png` → 单测精确失败 `missing merged texture`。两次均已恢复。
+- **送达校验**：v0.2 的 8 张与原包 SHA-256 逐字节一致；合并前用 8×8 占用网格把 6 张实体/护甲贴图与原版 26.2 客户端贴图逐块比对（骷髅/蜘蛛/末影人/护甲腿部 0 处不符，爬行者 1 处为原版孤立像点），确认是按各自原版 UV 画的而非互相复制。
+
+
+## D45 — 用 UE MCP 派子代理解码原作数据；天赋数值接入，只映射有真实通道的属性
+
+- **状态**：**「只映射 5 个通道」部分已被 D46 取代**（8 大系统实现后，更多属性/词条通道生效）；解码结论与天赋接入仍然有效。
+- **日期**：2026-12-05
+- **决策**：接 owner 授权，用 codex 侧配置的 `unreal-bridge` MCP 数据源（本机 `D:/G2Depart_ModVersion`）派三个子代理并行解码天赋、配件、装备三类表，产物落到 `tools/gameplay/decoded/`（不参与运行时）。本轮把**天赋**接入运行时：`talents.json` 由解码结果生成（schema 2），`TalentModifiers` 只把 5 个有真实通道的效果键接到玩法，其余保留为数据。
+- **为什么没用在线 MCP 会话**：`ue427 doctor` 报告的 editor pid 13188 已不存在、`\\.\pipe\UE427PuerTSMCP_G2ModSDK_*` 也不存在——`Saved/MCPPuerTSBridge/session.json`（19:09）是陈旧清单。为不启动 UE4.27 GUI（重副作用）而是直接用盘上已有的 UAssetAPI JSON dump，它们与编辑器读的是同一份资产。
+- **解码结论（可复核）**：
+  - `table_spell_data` 125 行 = **123 条真实天赋 + 2 条 SDK 探针**（row 124/125，ASCII 名与 "SDK talent data probe" 文案），生成器显式排除。
+  - 效果规则：`value_per_level × 等级 = 该等级总加成`，负值为削减；解码方用原文描述里的 L1/L2/L3 数字反向验证 **75/75 命中**。
+  - 61 行有数据驱动效果（40 纯数值 + 19 数值+脚本），**64 行效果在蓝图字节码**、数据侧无解 → 标 `script_driven: true` 且 `effects: []`，不编数值。
+  - **33 条单级天赋**逐行确定（30 special + 121/122/123）；**6 条前置**（64→4、65→5、67→7、68→8、70→10、71→11，均需前置满 3 级）。
+  - 顺带修正 3 处名称（#21/#107/#122；#122 原作是「河童」不是「河童」以外的「河城」）。
+- **只映射有真实通道的属性**：`TalentModifiers.SUPPORTED` 仅含 `s01_movement_speed_gain`（→ MOVEMENT_SPEED）、`s13_melee_DMG_gain`（→ 近战）、`s12_shooting_DMG_gain`（→ 枪伤）、`s11_shooting_spread_gain`（→ 散布）、`s09_reloading_timer_gain`（→ 换弹）。63 个效果键里其余描述的是 MC 没有的 G2 系统（护盾/耐力/后坐/掉落率/隐蔽），映射过去等于发明机制，一律不接。`S19_ammo_max_gain` 也不接：弹匣容量写死在物品组件里且 HUD 无玩家上下文，需先改客户端同步。
+- **影响**：`talents.json` schema 1→2（新增 description / prerequisite / script_driven / effects[]）；`TalentDefinition`、`TalentRules.prerequisiteMet`、`TalentProgression`（新增 `PREREQUISITE` 结果）、`Characters.applyStats`、`WeaponActions`、`TalentScreen`（tooltip 显示每级/当前数值与前置）随之更新。天赋加点后会立即重算属性，无需重登。
+- **验证**：单测 **80** 项（`TalentRulesTest` 15 项：123 条结构、33 单级、59 有效果、64 纯脚本、6 前置、通道白名单、缩放钳制）；GameTest **40** 项（新增「解码效果真的到达属性」「未满足前置被拒」）。另写 `tools/gameplay/verify_spot_check.py` 独立复核原始 dump 与解码 JSON 的 10 项标量（不同实现，0 失败）。反向验证两条：禁用移速通道 → `0.11 -> 0.11` 精确失败；禁用前置检查 → `got SPENT` 精确失败。
+- **未接入（本轮）**：配件（109 行已解码，8 槽真实为 laser/grip/**knife**/butt/mag/scope/muzzle/tripod，设计文档的「charm」不存在）、装备（1516 行已解码，666 件装备；**词条与套装在出货数据里全为空**，必须由 `table_gain_type_data` × `table_gain_type_random` 生成）。
+
+## D46 — 战斗形态 + 属性点装备化（单维上限 282）
+
+- **日期**：2026-12-05
+- **授权**：owner 连续三份回执；计划正文见 `~/.commandcode/plans/combat-modality-plan-v6.md`（v2–v5 均作废）。
+- **决策（口径）**：
+  1. **双形态**：常规态 = 原版 MC；战斗态 = G2。进入战斗态冻结饥饿并快照为耐力上限
+     （`属性上限 × (0.10 + 0.90 × hunger/20)`），关闭自然回血，只能持枪/近战；
+     被动区分 `always` / `combat`。HP≤0 在战斗态进入**倒地**（无敌、禁开镜、副武器还击、10s 无人则死、可救）。
+  2. **属性点**：装备给属性点，不再给护甲；**单维上限 282** =
+     12 槽 × 16（红装最高单属性 192）+ 可分配 42（等级 40 + 初始 2）+ 强化 12×2×2（48）。
+     `stats.json` 的每点是 `目标@282 / 282`，目标见计划 §2（伤害三维 ×2、生命 40、护甲 20、
+     闪避/暴击 35%、换弹 ×0.7、移速 +20%、噪音 ×0.8）。`LevelCurve` 需补发初始 2 点。
+  3. **伤害分层**：`护盾 → 闪避 → 覆盖比例拆分 → 护甲/血肉各按 1/eff(类型) 扣减 → 忍痛 → 倒地`。
+     护盾承担的部分不触发闪避/免伤/忍痛；三类型远程/近战/法术分别由护盾/护甲/血肉擅长。
+     原版 `ARMOR` 不再为玩家减伤，改用 `bypasses_armor` 接管自算。
+  4. **护甲换算**：`coverage = 护甲值/20`、`eff = 1 + 韧性×0.05`（参数入 `armor.json`），
+     锚点 = 皮革整套↔G2 灰色(LV_1)、下界合金整套↔G2 红色(LV_6)；容量池独立耐久、归零不消失、
+     需修甲台/搜刮点/随军匠人修复；G2 独有装备（非护甲板）无耐久。
+  5. **武器槽**：主武器 0–2、副武器固定 1 且必带、近战 1。副武器锁定：天子=双持转轮、
+     射命丸文=照相机、其余轻/重手枪二选一。情有独钟可双持相同主武器（备弹独立）或两把不同特殊弹。
+     近战切枪 tick 复用原版 `attack_speed`（约攻击间隔一半）。
+  6. **弹药**：弹药原料/申购点/科研点改为玩家点数、死亡不损失；旧弹药物品删除并一次性折算；
+     备弹按枪铸造；副武器无限；重型手枪特种弹耗尽回落无限；换枪回收损失 1%（向上取整）。
+  7. **暴击/背身**：基础率 + 弱点命中（包围盒高度近似）+ 技能必暴；背身以**目标朝向**为基准，
+     60° 背后 ×1.5，技能可 120°/180° 且 ×2，与暴击乘算。
+- **取代关系**：D7（护甲沿用铁质）作废；D44 只保留外观部分；D45 的「只映射 5 个通道」作废
+  （8 系统全部实现后，更多词条/属性通道生效）。
+- **数据缺口（不臆造）**：G2 装备主表 1516 行的 6 个词条 Map 全空、护甲容量只是随机词条，
+  灰/红整套的绝对护甲效率只在蓝图字节码；因此护甲换算按 owner 给定的 MC 锚点反推，
+  两端百分比参数留在 `armor.json` 待定。
+- **实施**：B1（数据层 `stats.json` + `StatChannel`/`StatDefinition`/`StatRules`/`StatMath` + 加载器 + 单测）
+  已完成；B2–B7 按计划推进。B1 验证：`StatsDesignTest` 7 项（含 282 上限、预算恒等式、
+  毕业算式逐通道、超限不叠加、负值归零、概率钳制）。
+
+
+
+## D47 — 战斗态伤害接管：事件改写不变量，疼痛只延迟血肉部分
+
+- **日期**：2026-12-06
+- **背景**：B4 要实现 PLAN §8.4 的伤害分层（`护盾 → 闪避 → 覆盖拆分 → 护甲/血肉 → 忍痛 → 倒地`）。
+  原版把护甲做成一次百分比减伤，无法插层，也无法在玩家身上「先扣护盾再拆覆盖」。
+- **决策 1（接管方式）**：只对**战斗态玩家**接管。`ServerLivingEntityEvents.ALLOW_DAMAGE` 里跑
+  `DamagePipeline`，取消原版伤害，再用 `g2xmc:g2_ballistic|g2_impact|g2_arcane` 重新施加剩余血量伤害。
+  理由：`ALLOW_DAMAGE` 早于原版护甲，只能取消不能改数值；重新施加是唯一能「改写」的位置。
+  - 三个类型都在 `#minecraft:bypasses_armor`（不再双计原版护甲）与
+    `#minecraft:bypasses_cooldown`（每发子弹都算，不被 10 tick 无敌窗口吞掉）。
+  - 递归防护用类型判断（`DamageKind.isOwnDamage`），不是线程标志位。
+  - **只接管有攻击者的伤害**：摔落/火焰/溺水等按原版规则。战斗态改变的是「怎么打」，
+    把岩浆灌进护甲容量池等于发明机制。
+  - 穿甲（`#minecraft:bypasses_armor` 的 `gunshot_ap`）在管线里跳过覆盖拆分，
+    否则接管会把 AP 弹的穿甲属性吃掉。
+- **决策 2（疼痛口径，偏离计划原文并记录）**：计划原文写「忍痛对【护甲承担 + 血肉承担】累加」，
+  实现只对**血肉承担**部分延迟 30%。理由：忍痛是「延迟到之后按真实伤害扣血」的缓冲，
+  护甲承担的部分已由容量池支付，再延迟一次就是同一份伤害收两遍钱。护盾承担的部分同样不进忍痛。
+  这条差异在 `PROGRESS.md` 与 `DamagePipeline` 类注释里都写明；若 owner 认为应改成「纯硬直计量
+  （不延迟扣血）」，需要新增第二个计量值，属设计变更。
+- **决策 3（护甲容量参数）**：`capacity = 护甲值 × 4`（满 20 护甲 = 80 点容量）。G2 的护甲容量原值
+  未解码，这是标定参数，写在 `armor.json` 的 `capacity.per_armor_point` 并注明「非还原值」；
+  覆盖比例与效率的锚点（皮革 0.35/1.0、合金 1.0/1.6）则是 owner 已接受的值，单测逐条锁死。
+- **决策 4（倒地用 1 HP 表达）**：原版把 `health <= 0` 当作死亡并每 tick 重试，无法表达「0 HP 还活着」。
+  倒地状态由 `Downed` 的标记作为权威，血量固定为 1（`FLOOR_HEALTH`）且置无敌；
+  离开战斗态即视为死亡，重生/断线清空状态。`Downed.tick` 返回「该不该死」而不是自己调 `die()`，
+  以便无头测试判定边界。
+- **决策 5（弱点用包围盒高度近似）**：G2 按部位登记弱点，本轮无逐怪解码数据，
+  取「命中点落在包围盒上部 25% 即弱点」（`WEAK_POINT_HEIGHT = 0.75`），常量集中在一处。
+  背身以**目标朝向**为基准，背后 60° → ×1.5，与暴击乘算。
+- **影响面**：新增 `combat/{DamageKind,DamageLayer,ArmorMath,G2Armor,DamagePipeline,CriticalHit,Downed,CombatDamage}`、
+  `data/ArmorRules`、`armor.json`、三个伤害类型 + 两个 tag；`CombatResources.absorb` 拆成
+  `spendShield`/`addPain`（护盾与忍痛改由管线按顺序调用）；`Hitscan` 接入暴击/背身/弱点；
+  `WeaponActions` 的枪伤由 `str × 4%` 改为数据层的 `gun_damage_percent`（原写法与 `stats.json` 矛盾）。
+- **未覆盖**：客户端连接的「重施加真的落地」路径（GameTest 的 mock player 永远
+  `connection.hasClientLoaded()` 为假，`ServerPlayer#isInvulnerableTo` 直接拒绝伤害，
+  所以只能直接调用事件回调验证这一层）、近战暴击（等 B5 的近战武器）、
+  护甲容量持久化与修甲台（B7/P4）、犬走椛「无闪避转免伤」与天赋把背身扩到 120°/180°（需角色/天赋数据支撑）。

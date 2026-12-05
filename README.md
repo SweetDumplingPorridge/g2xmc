@@ -23,8 +23,9 @@
 | 巡逻 | 夜间与雷暴按区域等级（距神印远近）生成 2–12 只，高级区域带精英/首领 |
 | 经济 | 弹药铸造机：3 份弹药原料 → 6 发子弹，闭合「搜刮 → 造弹 → 射击」循环 |
 
-**还没做**：畸变肢体（等外部模型）；下界/末地神印的落点高度仍沿用主世界高度图。
-完整清单见 [`PROGRESS.md`](PROGRESS.md) 的「已知缺口」。
+**还没做**：畸变肢体（等外部模型）；完整移植（装备词条/套装、天赋树界面、
+经济工作方块）见 [`PROGRESS.md`](PROGRESS.md) 的「已知缺口」。
+完整清单见 [`docs/REVIEW-G2还原度-v0.1.md`](docs/REVIEW-G2还原度-v0.1.md)。
 
 ---
 
@@ -34,7 +35,7 @@
 | --- | --- |
 | Minecraft | 26.2（无混淆） |
 | Fabric Loader | 0.20.1 |
-| Fabric API | 0.155.2+26.2 |
+| Fabric API | 0.161.0+26.2 |
 | Java | 25（`JAVA_HOME` 必须指向 25） |
 | Gradle | 通过 wrapper（9.x），无需本机安装 |
 
@@ -49,8 +50,8 @@
 export JAVA_HOME=/path/to/jdk-25   # Windows: 指向 JDK 25 安装目录
 
 ./gradlew build          # 编译 + 单元测试 + 打包
-./gradlew test           # 仅单元测试（31 项）
-./gradlew runGameTest    # 无头 GameTest 服务器（21 项，含真实世界转化链路）
+./gradlew test           # 仅单元测试（52 项）
+./gradlew runGameTest    # 无头 GameTest 服务器（22 项，含真实世界转化链路）
 ```
 
 产物：`build/libs/g2xmc-<version>.jar`。
@@ -106,7 +107,7 @@ src/main/java/dev/g2xmc/
 ├─ event/                  登录、重生、击杀、开发演示钩子
 ├─ command/                /g2 子命令
 ├─ net/                    C2S 技能包
-└─ gametest/               8 项行为测试
+└─ gametest/               22 项行为测试
 
 src/client/java/dev/g2xmc/client/   渲染器注册、按键、模型导出钩子
 src/test/java/dev/g2xmc/            纯逻辑单测（等级、Codec、计时规则）
@@ -135,11 +136,16 @@ export/blender/                     骨骼/网格导出与 Blender 导入脚本
 ## 路线图
 
 - [ ] 自定义模型（双臂→触须）与动画
-- [ ] HUD：弹药、技能冷却
-- [ ] 技能点消费与天赋树
-- [ ] 弹药铸造机（经济闭环第一块）
-- [x] 神印结构 worldgen 化（自定义 StructureType）
-- [ ] 更多枪械与配件
+- [x] HUD：弹药、技能冷却（Fabric HUD API）
+- [x] 技能点消费（`/g2 skill unlock`）
+- [x] 弹药铸造机（3 原料 → 6 发，右键交互）
+- [x] 神印结构 worldgen 化（Jigsaw + NBT 模板）
+- [x] 战斗模式 + 3 个武器槽（独立于物品栏，Y 键）
+- [x] 9 把枪械注册为物品（数值全取自 `weapons.json`）
+- [x] 六个原作角色（数据化）+ 切换事务（退点、战斗中禁止）
+- [x] 天赋树结构与界面（123 条；数值效果待解码）
+- [ ] 装备词条 / 套装 / 自建槽
+- [ ] 经济工作方块（拆解 / 超市 / 仓库 / 洗点）
 
 ---
 

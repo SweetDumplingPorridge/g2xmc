@@ -1,8 +1,8 @@
-{
+﻿{
   "schema": 1,
   "source": {
     "table": "Table_gun_data",
-    "dump": "UAssetAPI 1.1.0 JSON dump, Exports[0].Table.Data (10 rows x 40 fields)",
+    "dump": "UAssetAPI 1.0 JSON dump, Exports[0].Table.Data (10 rows x 40 fields)",
     "excluded": "row 10 is the PTRD/PTRS SDK test weapon; the roadmap excludes SDK test content",
     "fields": ["gun_damage", "shooting_delay", "shooting_spread", "shooting_range", "reload_time", "ammo_max"]
   },
@@ -17,10 +17,12 @@
       "reload_ticks": 12.0,
       "fire_rate_ticks": 30.0,
       "magazine": 1.0,
-      "spread": 1.0,
+      "spread_degrees": 1.8181818181818181,
       "noise": 1.0
     },
-    "note": "UE damage/range units are not Minecraft units. Ratios against the existing light_pistol preserve the original weapon-to-weapon balance while keeping the playable item unchanged. The runtime has no spread channel and no per-weapon noise/ammo variation, so mc.spread stays 0.0 and noise/ammo_type/empty_magazine_cooldown_ticks are carried at their anchor values as provenance; original.shooting_spread is recorded but not converted."
+    "spread_conversion": "spread_degrees = original.shooting_spread * (20/11). The anchor is the light pistol's 1.65 -> 3.0 degrees cone half-angle, i.e. the coefficient is exactly 3.0/1.65 = 20/11 = 1.8181818181818181. The derived number is a Minecraft cone half-angle, not an original value.",
+    "automatic_conversion": "automatic is an authored flag recorded per row from the original shooting_delay: 0.1 s and 0.15 s are held-fire (the SMG cadence and the AR/LMG suppression fire documented in the content list); 0.2 s and longer is a per-click shot. It is authored rather than derived because one threshold cannot separate the AR's 0.15 s burst from the revolver's 0.15 s hammer pull.",
+    "note": "UE damage/range units are not Minecraft units. Ratios against the existing light_pistol preserve the original weapon-to-weapon balance while keeping the playable item unchanged. armour_pierce follows the content list section 2 (AP ammo bypasses armour, other rounds use the vanilla formula): weapons flagged AP (rf / lmg / heavy pistol) carry a fractional ignore; the rest are 0."
   },
   "weapons": [
     {
@@ -28,63 +30,63 @@
       "source_row": 1,
       "blueprint": "MP_bp_pistal_light_child",
       "original": {"gun_damage": 375.0, "shooting_delay": 0.2, "shooting_spread": 1.65, "shooting_range": 1600.0, "reload_time": 2.5, "ammo_max": 12},
-      "mc": {"damage": 6.0, "range": 32.0, "magazine": 12, "reload_ticks": 30, "fire_rate_ticks": 6, "empty_magazine_cooldown_ticks": 10, "spread": 0.0, "noise": 1.0, "ammo_type": "g2xmc:ammo_light"}
+      "mc": {"damage": 6.0, "range": 32.0, "magazine": 12, "reload_ticks": 30, "fire_rate_ticks": 6, "empty_magazine_cooldown_ticks": 10, "spread_degrees": 3.0, "noise": 1.0, "ammo_type": "g2xmc:ammo_light", "armour_pierce": 0.0, "automatic": false}
     },
     {
       "id": "pistol_heavy",
       "source_row": 2,
       "blueprint": "MP_bp_pistal_heavy_child",
       "original": {"gun_damage": 700.0, "shooting_delay": 0.4, "shooting_spread": 1.1, "shooting_range": 2200.0, "reload_time": 2.5, "ammo_max": 7},
-      "mc": {"damage": 11.2, "range": 44.0, "magazine": 7, "reload_ticks": 30, "fire_rate_ticks": 12, "empty_magazine_cooldown_ticks": 10, "spread": 0.0, "noise": 1.0, "ammo_type": "g2xmc:ammo_light"}
+      "mc": {"damage": 11.2, "range": 44.0, "magazine": 7, "reload_ticks": 30, "fire_rate_ticks": 12, "empty_magazine_cooldown_ticks": 10, "spread_degrees": 2.0, "noise": 1.2, "ammo_type": "g2xmc:ammo_light", "armour_pierce": 0.15, "automatic": false}
     },
     {
       "id": "shotgun",
       "source_row": 3,
       "blueprint": "MP_bp_ShotGun_child",
       "original": {"gun_damage": 700.0, "shooting_delay": 0.6, "shooting_spread": 1.2, "shooting_range": 800.0, "reload_time": 0.3, "ammo_max": 7},
-      "mc": {"damage": 11.2, "range": 16.0, "magazine": 7, "reload_ticks": 4, "fire_rate_ticks": 18, "empty_magazine_cooldown_ticks": 10, "spread": 0.0, "noise": 1.0, "ammo_type": "g2xmc:ammo_light"}
+      "mc": {"damage": 11.2, "range": 16.0, "magazine": 7, "reload_ticks": 4, "fire_rate_ticks": 18, "empty_magazine_cooldown_ticks": 10, "spread_degrees": 2.181818181818182, "noise": 1.6, "ammo_type": "g2xmc:ammo_light", "armour_pierce": 0.0, "automatic": false}
     },
     {
       "id": "smg",
       "source_row": 4,
       "blueprint": "MP_bp_SMG_child",
       "original": {"gun_damage": 325.0, "shooting_delay": 0.1, "shooting_spread": 1.34, "shooting_range": 1800.0, "reload_time": 3.0, "ammo_max": 35},
-      "mc": {"damage": 5.2, "range": 36.0, "magazine": 35, "reload_ticks": 36, "fire_rate_ticks": 3, "empty_magazine_cooldown_ticks": 10, "spread": 0.0, "noise": 1.0, "ammo_type": "g2xmc:ammo_light"}
+      "mc": {"damage": 5.2, "range": 36.0, "magazine": 35, "reload_ticks": 36, "fire_rate_ticks": 3, "empty_magazine_cooldown_ticks": 10, "spread_degrees": 2.4363636363636365, "noise": 0.9, "ammo_type": "g2xmc:ammo_light", "armour_pierce": 0.0, "automatic": true}
     },
     {
       "id": "ar",
       "source_row": 5,
       "blueprint": "MP_bp_AR_child",
       "original": {"gun_damage": 425.0, "shooting_delay": 0.15, "shooting_spread": 1.65, "shooting_range": 2400.0, "reload_time": 3.5, "ammo_max": 30},
-      "mc": {"damage": 6.8, "range": 48.0, "magazine": 30, "reload_ticks": 42, "fire_rate_ticks": 5, "empty_magazine_cooldown_ticks": 10, "spread": 0.0, "noise": 1.0, "ammo_type": "g2xmc:ammo_light"}
+      "mc": {"damage": 6.8, "range": 48.0, "magazine": 30, "reload_ticks": 42, "fire_rate_ticks": 5, "empty_magazine_cooldown_ticks": 10, "spread_degrees": 3.0, "noise": 1.1, "ammo_type": "g2xmc:ammo_light", "armour_pierce": 0.1, "automatic": true}
     },
     {
       "id": "rf",
       "source_row": 6,
       "blueprint": "MP_bp_RF_child",
       "original": {"gun_damage": 1500.0, "shooting_delay": 0.75, "shooting_spread": 0.33, "shooting_range": 4200.0, "reload_time": 4.5, "ammo_max": 10},
-      "mc": {"damage": 24.0, "range": 84.0, "magazine": 10, "reload_ticks": 54, "fire_rate_ticks": 23, "empty_magazine_cooldown_ticks": 10, "spread": 0.0, "noise": 1.0, "ammo_type": "g2xmc:ammo_light"}
+      "mc": {"damage": 24.0, "range": 84.0, "magazine": 10, "reload_ticks": 54, "fire_rate_ticks": 23, "empty_magazine_cooldown_ticks": 10, "spread_degrees": 0.6, "noise": 1.8, "ammo_type": "g2xmc:ammo_light", "armour_pierce": 0.35, "automatic": false}
     },
     {
       "id": "lmg",
       "source_row": 7,
       "blueprint": "MP_bp_LMG_child",
       "original": {"gun_damage": 450.0, "shooting_delay": 0.15, "shooting_spread": 2.57, "shooting_range": 3000.0, "reload_time": 5.0, "ammo_max": 50},
-      "mc": {"damage": 7.2, "range": 60.0, "magazine": 50, "reload_ticks": 60, "fire_rate_ticks": 5, "empty_magazine_cooldown_ticks": 10, "spread": 0.0, "noise": 1.0, "ammo_type": "g2xmc:ammo_light"}
+      "mc": {"damage": 7.2, "range": 60.0, "magazine": 50, "reload_ticks": 60, "fire_rate_ticks": 5, "empty_magazine_cooldown_ticks": 10, "spread_degrees": 4.672727272727273, "noise": 1.4, "ammo_type": "g2xmc:ammo_light", "armour_pierce": 0.2, "automatic": true}
     },
     {
       "id": "camera",
       "source_row": 8,
       "blueprint": "MP_bp_camera_child",
       "original": {"gun_damage": 500.0, "shooting_delay": 0.5, "shooting_spread": 0.0, "shooting_range": 900.0, "reload_time": 2.0, "ammo_max": 6},
-      "mc": {"damage": 8.0, "range": 18.0, "magazine": 6, "reload_ticks": 24, "fire_rate_ticks": 15, "empty_magazine_cooldown_ticks": 10, "spread": 0.0, "noise": 1.0, "ammo_type": "g2xmc:ammo_light"}
+      "mc": {"damage": 8.0, "range": 18.0, "magazine": 6, "reload_ticks": 24, "fire_rate_ticks": 15, "empty_magazine_cooldown_ticks": 10, "spread_degrees": 0.0, "noise": 0.4, "ammo_type": "g2xmc:ammo_light", "armour_pierce": 0.0, "automatic": false}
     },
     {
       "id": "revolve",
       "source_row": 9,
       "blueprint": "MP_bp_pistal_Revolve_child",
       "original": {"gun_damage": 550.0, "shooting_delay": 0.15, "shooting_spread": 1.7, "shooting_range": 1600.0, "reload_time": 0.0, "ammo_max": 12},
-      "mc": {"damage": 8.8, "range": 32.0, "magazine": 12, "reload_ticks": 0, "fire_rate_ticks": 5, "empty_magazine_cooldown_ticks": 10, "spread": 0.0, "noise": 1.0, "ammo_type": "g2xmc:ammo_light"}
+      "mc": {"damage": 8.8, "range": 32.0, "magazine": 12, "reload_ticks": 0, "fire_rate_ticks": 5, "empty_magazine_cooldown_ticks": 10, "spread_degrees": 3.090909090909091, "noise": 1.3, "ammo_type": "g2xmc:ammo_light", "armour_pierce": 0.1, "automatic": false}
     }
   ]
 }

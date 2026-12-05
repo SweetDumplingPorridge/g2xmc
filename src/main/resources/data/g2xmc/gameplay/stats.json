@@ -1,0 +1,106 @@
+{
+  "schema": 1,
+  "source": {
+    "baseline": "详细设计-属性与装备-v0.1.md §2 每点增益",
+    "scaling": "同文件 §7.1：绝对值按 MC 缩放，百分比原样使用",
+    "per_point_rule": "per_point = target_at_282 / 282；目标值见各通道注释与 graduation_targets",
+    "stat_cap_derivation": "12 装备栏 x 16（红装最高单属性）= 192；可分配 42（等级 40 + 初始 2）；强化 12 x 2 x 2 = 48；合计 282",
+    "armor_note": "MC 护甲减伤在 20 点封顶，因此 2 倍耐久用“生命 2 倍 + 护甲容量到 20”表达",
+    "systems": ["暴击", "耐力", "后坐", "护盾", "闪避", "忍痛", "切枪", "背包格"]
+  },
+  "budget": {
+    "level_points": 42,
+    "equipment_points_max": 240,
+    "graduation_points": 282
+  },
+  "caps": {
+    "per_stat": 282,
+    "armor": 20,
+    "dodge_chance": 0.95,
+    "crit_chance": 1.0
+  },
+  "baseline": {
+    "max_health": 20.0,
+    "armor": 0.0,
+    "melee_damage": 2.0,
+    "movement_speed": 0.1,
+    "stamina": 100.0,
+    "shield": 0.0,
+    "crit_damage_multiplier": 1.5
+  },
+  "graduation_targets": {
+    "max_health": 40.0,
+    "armor": 20.0,
+    "melee_damage_multiplier": 2.0,
+    "gun_damage_multiplier": 2.0,
+    "skill_damage_multiplier": 2.0,
+    "reload_time_multiplier": 0.7,
+    "movement_speed_bonus": 0.2,
+    "noise_multiplier": 0.8,
+    "dodge_chance": 0.35,
+    "crit_chance": 0.35
+  },
+  "stats": [
+    {
+      "id": "str",
+      "display": "力量",
+      "gains": [
+        {"channel": "melee_damage_percent", "per_point": 0.0035461},
+        {"channel": "gun_spread_percent", "per_point": -0.0006028},
+        {"channel": "recoil_percent", "per_point": -0.0010284},
+        {"channel": "stamina_cost_percent", "per_point": -0.0010284},
+        {"channel": "stamina_reset_flat", "per_point": 0.0042553}
+      ]
+    },
+    {
+      "id": "vit",
+      "display": "体质",
+      "gains": [
+        {"channel": "max_health_flat", "per_point": 0.0709220},
+        {"channel": "armor_flat", "per_point": 0.0709220},
+        {"channel": "stamina_max_flat", "per_point": 0.3546099}
+      ]
+    },
+    {
+      "id": "dex",
+      "display": "敏捷",
+      "gains": [
+        {"channel": "reload_time_percent", "per_point": -0.0010638},
+        {"channel": "roll_cooldown_percent", "per_point": -0.0010284},
+        {"channel": "attack_speed_percent", "per_point": 0.0008156},
+        {"channel": "dodge_chance_percent", "per_point": 0.0012411},
+        {"channel": "gun_crit_chance_percent", "per_point": 0.0012411},
+        {"channel": "melee_crit_chance_percent", "per_point": 0.0012411}
+      ]
+    },
+    {
+      "id": "agi",
+      "display": "灵巧",
+      "gains": [
+        {"channel": "movement_speed_percent", "per_point": 0.0007092},
+        {"channel": "noise_percent", "per_point": -0.0007092},
+        {"channel": "stamina_reset_delay_percent", "per_point": -0.0017730},
+        {"channel": "swap_speed_percent", "per_point": 0.0010284}
+      ]
+    },
+    {
+      "id": "int",
+      "display": "智力",
+      "gains": [
+        {"channel": "gun_damage_percent", "per_point": 0.0035461},
+        {"channel": "shield_flat", "per_point": 0.1418440},
+        {"channel": "noise_percent", "per_point": -0.0002837},
+        {"channel": "crit_damage_percent", "per_point": 0.0004255}
+      ]
+    },
+    {
+      "id": "pow",
+      "display": "意志",
+      "gains": [
+        {"channel": "skill_damage_percent", "per_point": 0.0035461},
+        {"channel": "skill_cooldown_percent", "per_point": -0.0010284},
+        {"channel": "shield_reset_delay_percent", "per_point": -0.0010284}
+      ]
+    }
+  ]
+}

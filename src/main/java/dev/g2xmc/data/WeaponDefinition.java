@@ -18,6 +18,11 @@ public record WeaponDefinition(
 		Mc mc,
 		Original original) {
 
+	/**
+	 * @param spreadDegrees        cone half-angle in degrees (0 for a straight shot)
+	 * @param armourPierce         fraction of a hit that ignores vanilla armour, 0..1
+	 * @param automatic            whether holding the fire key keeps firing
+	 */
 	public record Mc(
 			float damage,
 			double range,
@@ -25,9 +30,11 @@ public record WeaponDefinition(
 			int reloadTicks,
 			int fireRateTicks,
 			int emptyMagazineCooldownTicks,
-			double spread,
+			double spreadDegrees,
 			double noise,
-			String ammoType) {
+			String ammoType,
+			double armourPierce,
+			boolean automatic) {
 	}
 
 	public record Original(

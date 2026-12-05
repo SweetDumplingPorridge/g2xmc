@@ -86,6 +86,7 @@ class GameplayDataTest {
 		double kr = k.get("range").getAsDouble();
 		double kReload = k.get("reload_ticks").getAsDouble();
 		double kFire = k.get("fire_rate_ticks").getAsDouble();
+		double kSpread = k.get("spread_degrees").getAsDouble();
 
 		for (var element : read(WEAPONS).getAsJsonArray("weapons")) {
 			JsonObject row = element.getAsJsonObject();
@@ -102,6 +103,37 @@ class GameplayDataTest {
 			assertEquals(Math.round(src.get("shooting_delay").getAsDouble() * kFire), mc.fireRateTicks(),
 					id + " fire rate ticks");
 			assertEquals(src.get("ammo_max").getAsInt(), mc.magazine(), id + " magazine is 1:1");
+			assertEquals(src.get("shooting_spread").getAsDouble() * kSpread, mc.spreadDegrees(), 1e-3,
+					id + " spread degrees must be original * coefficient");
+		}
+	}
+
+	@Test
+	void armourPiercingAndAutomaticFollowTheOriginalTable() {
+		// 内容清单 §2: AP ammo ignores armour. Weapons that the content list marks as
+		// AP-capable (rifle / LMG / heavy pistol) carry a non-zero fraction; the
+		// light pistol, shotgun and camera do not.
+		assertEquals(0.0, GameplayData.weapon("light_pistol").mc().armourPierce(), 1e-9);
+		assertTrue(GameplayData.weapon("rf").mc().armourPierce() > 0.0, "the rifle carries AP rounds");
+		assertTrue(GameplayData.weapon("lmg").mc().armourPierce() > 0.0, "the LMG carries AP rounds");
+
+		// Automatic is an authored flag recorded per row (see weapons.json
+		// automatic_conversion): only the 0.1 s weapons are held-fire. Assert the
+		// rule on the rows the table documents as automatic.
+		assertTrue(GameplayData.weapon("smg").mc().automatic(), "the SMG is held-fire");
+		assertTrue(GameplayData.weapon("ar").mc().automatic(), "the AR is held-fire");
+		assertTrue(GameplayData.weapon("lmg").mc().automatic(), "the LMG is held-fire");
+		assertFalse(GameplayData.weapon("rf").mc().automatic(), "the rifle is per-click");
+		assertFalse(GameplayData.weapon("revolve").mc().automatic(),
+				"the revolver is per-click even though its hammer pull is fast");
+		for (WeaponDefinition def : GameplayData.weapons().values()) {
+			if (def.mc().automatic()) {
+				assertTrue(def.original().shootingDelay() <= 0.16,
+						def.id() + " is held-fire but its original delay is " + def.original().shootingDelay());
+			} else {
+				assertTrue(def.original().shootingDelay() >= 0.15,
+						def.id() + " is per-click but its original delay is " + def.original().shootingDelay());
+			}
 		}
 	}
 
@@ -116,6 +148,9 @@ class GameplayDataTest {
 		assertEquals(10, mc.emptyMagazineCooldownTicks());
 		assertEquals(1.0, mc.noise(), 1e-6);
 		assertEquals("g2xmc:ammo_light", mc.ammoType());
+		assertEquals(3.0, mc.spreadDegrees(), 1e-6, "the anchor keeps its 3-degree cone");
+		assertEquals(0.0, mc.armourPierce(), 1e-9, "the light pistol has no AP rounds");
+		assertFalse(mc.automatic(), "the light pistol is semi-automatic");
 	}
 
 	@Test

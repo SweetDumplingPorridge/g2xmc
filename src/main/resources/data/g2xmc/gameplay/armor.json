@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "source": {
+    "anchors": "详细设计-属性与装备-v0.1.md §7.1 + owner 回执：皮革整套(7 护甲/0 韧性) = G2 灰装 LV1；下界合金整套(20 护甲/12 韧性) = G2 红装 LV6",
+    "coverage": "coverage = clamp(armor_points / armor_points_full, 0, 1) x max",
+    "efficiency": "eff(layer, type) = 1 + toughness x toughness_per_point[type]，擅长该类型的层再乘 specialty_bonus",
+    "specialty": "护盾擅长远程、护甲擅长近战、血肉擅长法术（计划 v5 §3.1）",
+    "capacity_note": "G2 护甲容量的原值未解码；capacity.per_armor_point 是标定参数（满 20 护甲 = 80 点容量），不是还原值"
+  },
+  "coverage": {
+    "armor_points_full": 20.0,
+    "max": 1.0
+  },
+  "efficiency": {
+    "toughness_per_point": {
+      "ranged": 0.05,
+      "melee": 0.06,
+      "magic": 0.04
+    },
+    "specialty_bonus": 1.25
+  },
+  "capacity": {
+    "per_armor_point": 4.0,
+    "minimum": 0.0
+  },
+  "dodge": {
+    "arc_degrees": 180.0
+  }
+}

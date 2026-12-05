@@ -1,0 +1,210 @@
+{
+ "total_rows": 1516,
+ "equipment_rows": 666,
+ "main_class_counts": {
+  "Class_Equipment": 666,
+  "Class_Use": 105,
+  "Class_Misc": 745
+ },
+ "slot_counts": {
+  "0|Class_1_Equip_1_glove": 52,
+  "1|Class_1_Equip_2_cloth": 59,
+  "2|Class_1_Equip_3_specal_1_WEP": 66,
+  "3|Class_1_Equip_4_knife": 56,
+  "4|Class_1_Equip_5_jacket": 62,
+  "5|Class_1_Equip_6_specal_2_DEF": 68,
+  "6|Class_1_Equip_7_shield": 6,
+  "7|Class_1_Equip_8_Armor": 52,
+  "8|Class_1_Equip_9_backpack": 46,
+  "9|Class_1_Equip_10_color": 119,
+  "10|Class_1_Equip_11_sock": 11,
+  "11|Class_1_Equip_12_specal_3_MAGE": 69
+ },
+ "slot_quality": {
+  "0|Class_1_Equip_1_glove": {
+   "LV_3_good": 6,
+   "LV_4_very_good": 12,
+   "LV_5_epic": 12,
+   "LV_2_nomal": 6,
+   "LV_1_bad": 8,
+   "LV_6_forget": 8
+  },
+  "1|Class_1_Equip_2_cloth": {
+   "LV_1_bad": 7,
+   "LV_5_epic": 12,
+   "LV_6_forget": 13,
+   "LV_2_nomal": 8,
+   "LV_4_very_good": 13,
+   "LV_3_good": 6
+  },
+  "2|Class_1_Equip_3_specal_1_WEP": {
+   "LV_6_forget": 32,
+   "LV_4_very_good": 8,
+   "LV_5_epic": 10,
+   "LV_3_good": 5,
+   "LV_1_bad": 8,
+   "LV_2_nomal": 3
+  },
+  "3|Class_1_Equip_4_knife": {
+   "LV_2_nomal": 7,
+   "LV_6_forget": 9,
+   "LV_4_very_good": 10,
+   "LV_3_good": 12,
+   "LV_5_epic": 9,
+   "LV_1_bad": 9
+  },
+  "4|Class_1_Equip_5_jacket": {
+   "LV_5_epic": 9,
+   "LV_4_very_good": 13,
+   "LV_2_nomal": 8,
+   "LV_1_bad": 3,
+   "LV_6_forget": 20,
+   "LV_3_good": 9
+  },
+  "5|Class_1_Equip_6_specal_2_DEF": {
+   "LV_4_very_good": 16,
+   "LV_6_forget": 22,
+   "LV_5_epic": 13,
+   "LV_2_nomal": 7,
+   "LV_1_bad": 4,
+   "LV_3_good": 6
+  },
+  "6|Class_1_Equip_7_shield": {
+   "LV_1_bad": 1,
+   "LV_2_nomal": 1,
+   "LV_3_good": 1,
+   "LV_4_very_good": 1,
+   "LV_5_epic": 1,
+   "LV_6_forget": 1
+  },
+  "7|Class_1_Equip_8_Armor": {
+   "LV_2_nomal": 8,
+   "LV_5_epic": 13,
+   "LV_1_bad": 5,
+   "LV_3_good": 3,
+   "LV_4_very_good": 12,
+   "LV_6_forget": 11
+  },
+  "8|Class_1_Equip_9_backpack": {
+   "LV_1_bad": 5,
+   "LV_5_epic": 6,
+   "LV_2_nomal": 9,
+   "LV_6_forget": 5,
+   "LV_3_good": 12,
+   "LV_4_very_good": 9
+  },
+  "9|Class_1_Equip_10_color": {
+   "LV_1_bad": 119
+  },
+  "10|Class_1_Equip_11_sock": {
+   "LV_1_bad": 11
+  },
+  "11|Class_1_Equip_12_specal_3_MAGE": {
+   "LV_6_forget": 28,
+   "LV_4_very_good": 13,
+   "LV_5_epic": 8,
+   "LV_3_good": 7,
+   "LV_1_bad": 6,
+   "LV_2_nomal": 7
+  }
+ },
+ "quality_counts_all_rows": {
+  "LV_3_good": 216,
+  "LV_4_very_good": 227,
+  "LV_5_epic": 190,
+  "LV_2_nomal": 236,
+  "LV_1_bad": 424,
+  "LV_6_forget": 223
+ },
+ "quality_counts_equipment": {
+  "LV_3_good": 67,
+  "LV_4_very_good": 107,
+  "LV_5_epic": 93,
+  "LV_2_nomal": 64,
+  "LV_1_bad": 186,
+  "LV_6_forget": 149
+ },
+ "rows_with_any_gain_entry": 0,
+ "equipment_rows_with_any_gain_entry": 0,
+ "suit_type_counts": {
+  "-1": 1516
+ },
+ "distinct_item_names": 1461,
+ "empty_item_name_rows": 0,
+ "item_index_2_values": {
+  "-1": 1516
+ },
+ "index_state_equals_rowid": 1516,
+ "item_ID_values": {
+  "0": 1516
+ },
+ "bag_slot_ID_values": {
+  "-1": 1516
+ },
+ "price_money_values": {
+  "+0": 1516
+ },
+ "price_bullet_values": {
+  "+0": 1516
+ },
+ "price_tech_values": {
+  "+0": 1516
+ },
+ "upgrade_pair": {
+  "(0, 0)": 1516
+ },
+ "lv_need_values": {
+  "0": 1516
+ },
+ "reset_HP_values": {
+  "+0": 1516
+ },
+ "race_values": {
+  "tengu": 1516
+ },
+ "race_text_distinct": 1,
+ "ug_mod_class": {
+  "mod_use_all": 1516
+ },
+ "sock_type": {
+  "sock_0_none": 1516
+ },
+ "sock_color": {
+  "sock_black": 1516
+ },
+ "text_null_rows": 1516,
+ "loot_get_value_variants": 6,
+ "loot_map_value_nonempty": 489,
+ "loot_enemy_value_nonempty": 222,
+ "loot_map_value_variants": 101,
+ "loot_enemy_value_variants": 32,
+ "affix_table_rows": {
+  "table_gain_type_data": 55,
+  "table_gain_type_random": 220,
+  "table_UG_mod": 76,
+  "table_price_info": 6,
+  "table_loot_LV_random": 6
+ },
+ "set_table_rows": {
+  "table_EQ_suit_info": 75,
+  "table_EQ_suit_info_show": 75
+ },
+ "enum_sizes": {
+  "item_type_0_main_Enum": 7,
+  "item_type_1_Equip_Enum": 13,
+  "item_type_1_Equip_LV_Enum": 7,
+  "item_type_1_Equip_Sock_type_Enum": 7,
+  "item_type_1_Equip_Sock_color_Enum": 3,
+  "item_type_2_Use_Enum": 4,
+  "item_type_3_Misc_Enum": 8,
+  "EQ_gain_type_ENUM": 57,
+  "EQ_gain_state_ENUM": 8,
+  "EQ_gain_type_random_ENUM": 5,
+  "EQ_gain_unit_ENUM": 6,
+  "EQ_race_type_ENUM": 6,
+  "EQ_compare_output_ENUM": 4,
+  "EQ_UG_mod_use_equip_class": 5
+ },
+ "primary_source_sha256": "0f61d6e96b25a96a4f287adcd0a27bd4babfcb01f81650994ac688d6e3780c86",
+ "primary_source_bytes": 51708174
+}

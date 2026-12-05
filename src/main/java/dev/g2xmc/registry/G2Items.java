@@ -1,30 +1,54 @@
 package dev.g2xmc.registry;
 
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.function.Function;
 
 import dev.g2xmc.G2xmc;
 import dev.g2xmc.combat.GunItem;
 import dev.g2xmc.data.GameplayData;
+import dev.g2xmc.data.WeaponDefinition;
 import net.minecraft.core.Registry;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.entity.EquipmentSlotGroup;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.component.ItemAttributeModifiers;
+import net.minecraft.world.item.equipment.ArmorMaterial;
 import net.minecraft.world.item.equipment.ArmorMaterials;
 import net.minecraft.world.item.equipment.ArmorType;
+import net.minecraft.world.item.equipment.EquipmentAsset;
 import net.minecraft.world.item.Rarity;
 
-/** Every item shipped by the slice. */
+/**
+ * Every item shipped by the mod.
+ *
+ * <p>All nine guns from {@code weapons.json} are registered from the definition
+ * table, so adding a tenth gun is a JSON row plus an icon and a model file — no
+ * item code. The light pistol keeps a named constant because commands, tests and
+ * the HUD reference it directly.
+ */
 public final class G2Items {
 	/** The item is a carrier: every number comes from {@code weapons.json}. */
-	public static final Item LIGHT_PISTOL = register("light_pistol",
-			props -> new GunItem(props, "light_pistol"),
-			new Item.Properties().stacksTo(1)
-					.component(G2Components.MAGAZINE, GameplayData.weapon("light_pistol").mc().magazine()));
+	public static final Item LIGHT_PISTOL = gun("light_pistol");
+
+	// The remaining eight original guns (P2). Registered from the same table.
+	public static final Item PISTOL_HEAVY = gun("pistol_heavy");
+	public static final Item SHOTGUN = gun("shotgun");
+	public static final Item SMG = gun("smg");
+	public static final Item AR = gun("ar");
+	public static final Item RF = gun("rf");
+	public static final Item LMG = gun("lmg");
+	public static final Item CAMERA = gun("camera");
+	public static final Item REVOLVE = gun("revolve");
+
+	/** weaponId -> item, in definition order, for commands and the creative tab. */
+	private static final Map<String, Item> GUNS = collectGuns();
 
 	public static final Item AMMO_LIGHT = register("ammo_light",
 			Item::new, new Item.Properties().stacksTo(64));
@@ -39,35 +63,118 @@ public final class G2Items {
 			Item::new, new Item.Properties().stacksTo(16).rarity(Rarity.UNCOMMON));
 
 	// ---- normal-level equipment set (vanilla armour slots) ----
+	/** Points the worn armour at our own equipment asset instead of vanilla iron. */
+	public static final ResourceKey<EquipmentAsset> FIELD_ASSET = ResourceKey.create(
+			ResourceKey.createRegistryKey(Identifier.withDefaultNamespace("equipment_asset")),
+			G2xmc.id("field"));
+
+	/**
+	 * The field set's armour material.
+	 *
+	 * <p>Keeps the equip slot / durability / sound of an iron material but grants
+	 * <b>no defence</b>: defence comes only from VIT stat points, so a piece cannot
+	 * double-dip (DECISIONS D46). The asset id stays ours so the redrawn layers are
+	 * what the player sees (D44).
+	 */
+	public static final ArmorMaterial FIELD_MATERIAL = new ArmorMaterial(
+			ArmorMaterials.IRON.durability(),
+			zeroDefense(),
+			ArmorMaterials.IRON.enchantmentValue(),
+			ArmorMaterials.IRON.equipSound(),
+			ArmorMaterials.IRON.toughness(),
+			ArmorMaterials.IRON.knockbackResistance(),
+			ArmorMaterials.IRON.repairIngredient(),
+			FIELD_ASSET);
+
+	private static java.util.Map<ArmorType, Integer> zeroDefense() {
+		java.util.Map<ArmorType, Integer> out = new java.util.EnumMap<>(ArmorType.class);
+		for (ArmorType type : ArmorType.values()) {
+			out.put(type, 0);
+		}
+		return java.util.Map.copyOf(out);
+	}
+
 	public static final Item FIELD_JACKET = register("field_jacket",
-			Item::new, new Item.Properties().humanoidArmor(ArmorMaterials.IRON, ArmorType.CHESTPLATE));
+			Item::new, armour(FIELD_MATERIAL, ArmorType.CHESTPLATE, "vit", 3, "str", 1));
 
 	public static final Item FIELD_PANTS = register("field_pants",
-			Item::new, new Item.Properties().humanoidArmor(ArmorMaterials.IRON, ArmorType.LEGGINGS));
+			Item::new, armour(FIELD_MATERIAL, ArmorType.LEGGINGS, "agi", 3, "vit", 1));
 
 	public static final Item FIELD_BOOTS = register("field_boots",
-			Item::new, new Item.Properties().humanoidArmor(ArmorMaterials.IRON, ArmorType.BOOTS));
+			Item::new, armour(FIELD_MATERIAL, ArmorType.BOOTS, "dex", 3, "agi", 1));
 
-	/** Offhand charm: +2 max health, +1 armour. Demonstrates affix wiring. */
+	/**
+	 * Offhand charm: grants VIT points instead of a flat health/armour modifier.
+	 *
+	 * <p>4 VIT at the current per-point gains is roughly the old "+2 HP +1 armour",
+	 * but it now flows through the same armour conversion as every other piece.
+	 */
 	public static final Item LUCKY_CHARM = register("lucky_charm",
 			Item::new,
 			new Item.Properties().stacksTo(1)
-					.attributes(ItemAttributeModifiers.builder()
-							.add(Attributes.MAX_HEALTH,
-									new AttributeModifier(G2xmc.id("charm/health"), 2.0,
-											AttributeModifier.Operation.ADD_VALUE),
-									EquipmentSlotGroup.OFFHAND)
-							.add(Attributes.ARMOR,
-									new AttributeModifier(G2xmc.id("charm/armor"), 1.0,
-											AttributeModifier.Operation.ADD_VALUE),
-									EquipmentSlotGroup.OFFHAND)
-							.build()));
+					.component(G2Components.STAT_POINTS, java.util.Map.of("vit", 4)));
 
 	private G2Items() {
 	}
 
 	public static void init() {
 		// Class initialisation registers all items.
+	}
+
+	/** Immutable view of every registered gun, keyed by weapon definition id. */
+	public static Map<String, Item> guns() {
+		return GUNS;
+	}
+
+	/** Resolves a weapon definition id to its item, or {@code null}. */
+	public static Item gunItem(String weaponId) {
+		return GUNS.get(weaponId);
+	}
+
+	private static Map<String, Item> collectGuns() {
+		Map<String, Item> out = new LinkedHashMap<>();
+		out.put("light_pistol", LIGHT_PISTOL);
+		out.put("pistol_heavy", PISTOL_HEAVY);
+		out.put("shotgun", SHOTGUN);
+		out.put("smg", SMG);
+		out.put("ar", AR);
+		out.put("rf", RF);
+		out.put("lmg", LMG);
+		out.put("camera", CAMERA);
+		out.put("revolve", REVOLVE);
+		return Collections.unmodifiableMap(out);
+	}
+
+	/**
+	 * Registers one gun item from the definition table.
+	 *
+	 * <p>The default magazine component is read from {@code weapons.json}, so the
+	 * item and the definition cannot disagree about capacity.
+	 */
+	private static Item gun(String weaponId) {
+		WeaponDefinition def = GameplayData.weapon(weaponId);
+		if (def == null) {
+			throw new IllegalStateException("weapons.json has no definition for '" + weaponId + "'");
+		}
+		return register(weaponId,
+				props -> new GunItem(props, weaponId),
+				new Item.Properties().stacksTo(1)
+						.component(G2Components.MAGAZINE, def.mc().magazine()));
+	}
+
+	/**
+	 * Armour properties plus the stat points the piece grants.
+	 *
+	 * @param stats stat id / points pairs, e.g. {@code "vit", 3, "str", 1}
+	 */
+	private static Item.Properties armour(ArmorMaterial material, ArmorType type, Object... stats) {
+		java.util.Map<String, Integer> points = new java.util.LinkedHashMap<>();
+		for (int i = 0; i + 1 < stats.length; i += 2) {
+			points.put((String) stats[i], (Integer) stats[i + 1]);
+		}
+		return new Item.Properties()
+				.humanoidArmor(material, type)
+				.component(G2Components.STAT_POINTS, java.util.Map.copyOf(points));
 	}
 
 	private static Item register(String name, Function<Item.Properties, Item> factory, Item.Properties properties) {

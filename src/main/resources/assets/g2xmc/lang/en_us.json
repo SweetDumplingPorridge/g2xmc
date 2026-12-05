@@ -1,5 +1,13 @@
 {
 	"item.g2xmc.light_pistol": "Light Pistol",
+	"item.g2xmc.pistol_heavy": "Heavy Pistol",
+	"item.g2xmc.shotgun": "Shotgun",
+	"item.g2xmc.smg": "SMG",
+	"item.g2xmc.ar": "Assault Rifle",
+	"item.g2xmc.rf": "Rifle",
+	"item.g2xmc.lmg": "Light Machine Gun",
+	"item.g2xmc.camera": "Camera",
+	"item.g2xmc.revolve": "Revolver",
 	"item.g2xmc.ammo_light": "Light Pistol Round",
 	"item.g2xmc.ammo_scrap": "Ammo Scrap",
 	"item.g2xmc.junk_valuable": "Valuable Junk",
@@ -10,8 +18,16 @@
 	"item.g2xmc.lucky_charm": "Lucky Charm",
 	"key.g2xmc.skill_one": "Skill One",
 	"key.g2xmc.skill_two": "Skill Two",
+	"key.g2xmc.combat_toggle": "Toggle Combat Mode",
+	"key.g2xmc.combat_fire": "Combat: Fire Weapon Slot",
+	"key.g2xmc.combat_reload": "Combat: Reload Weapon Slot",
+	"key.g2xmc.combat_roll": "Combat: Roll",
+	"key.g2xmc.talent_screen": "Open Talent Tree",
 	"block.g2xmc.marker": "Marker Core",
 	"block.g2xmc.marker_base": "Marker Base",
 	"block.g2xmc.ammo_press": "Ammo Press",
-	"block.g2xmc.necro_spawner": "Necromorph Spawner"
+	"block.g2xmc.necro_spawner": "Necromorph Spawner",
+	"death.attack.g2xmc.ballistic": "%1$s was shot dead by %2$s",
+	"death.attack.g2xmc.impact": "%1$s was beaten to death by %2$s",
+	"death.attack.g2xmc.arcane": "%1$s was burned away by %2$s"
 }
