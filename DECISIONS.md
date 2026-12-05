@@ -160,3 +160,10 @@
 - **为什么不写代码**：这是纯数据约束，原版结构都走 `biomes` 字段；写 Mixin 去改 `Structure.checkBiome` 属于侵入且更难验证。
 - **维护约束**：标签里用 `#minecraft:is_forest` 这类组合标签而非逐条枚举，原版给这些类别新增群系时自动覆盖；若日后新增海洋类群系，需要确认它没被某个组合标签带进来。
 - **验证方式**：JSON 单测锁定标签引用并禁止水体/洞穴条目；GameTest 用加载后的注册表断言 11 个水体群系被拒、plains/forest/beach/savanna 被接受。断言写成 `helper.assertTrue`，失败原因进测试报告。
+## D23 — 调试/测试路径复用 worldgen 模板，程序化结构退场
+
+- **日期**：2026-12-05
+- **决策**：删除 `MarkerStructure` + `G2Structures`（`g2xmc:marker` 的 `StructureType` / `StructurePieceType`）；`MarkerStructures.build` 改为从 `StructureTemplateManager` 取 `g2xmc:marker/marker` 并 `placeInWorld`，`origin = center.below().offset(-3, 0, -3)`（柱心位于模板局部 `(3, 1..3, 3)`）。
+- **理由**：`/g2 marker`、dev demo、3 个转化 GameTest 原来自带一套手写布局，与模板只是「长得像」：刷怪笼是原版 `minecraft:spawner`（`setEntityId` 只能刷基础尸变体），箱子是手填物品而非战利品表。两套布局迟早会分叉，且调试时看到的东西不能代表真实生成。删掉程序化结构后，`g2xmc:marker` 这个 id 也不再被任何结构或数据引用。
+- **代价**：调试命令不再「先清空基座上方 5 格」，在山地就地执行 `/g2 marker` 可能被地形埋住——这与 worldgen 的行为一致（worldgen 靠 `beard_thin` 贴合），可接受。
+- **验证**：GameTest 断言构建器输出为 49 基座 / 3 核心 / 2 `necro_spawner` / 1 箱，且箱子保有战利品表；真实世界 `forceload` 后离线解析确认 worldgen 与调试路径布局一致。

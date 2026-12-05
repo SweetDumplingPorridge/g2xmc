@@ -44,6 +44,10 @@
 - 修复：结构 `size: 0` 时 Jigsaw 起始片段不会被加入 `StructureStart`，导致神印永不生成
 - 修复：主世界神印改用自有陆地群系标签 `#g2xmc:marker_land`（40 个群系），
   不再生成于海洋/河流/洞穴群系；新增单测与 GameTest 双重守护
+- 移除：程序化神印结构 `MarkerStructure` 与 `g2xmc:marker` 结构类型/片断类型注册（D21 遗留）
+- 改进：`/g2 marker`、dev demo 与转化 GameTest 改为放置与 worldgen 相同的 NBT 模板，
+  不再维护第二套手写布局（此前刷怪笼是原版 spawner、箱子是手填物品）
+- 工具：`tools/dev_rcon.py`（无头服务器命令）、`tools/inspect_chunk.py`（离线区块解析）
 
 ### Known issues
 

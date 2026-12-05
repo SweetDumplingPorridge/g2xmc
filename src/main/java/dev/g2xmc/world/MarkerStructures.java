@@ -1,79 +1,52 @@
 package dev.g2xmc.world;
 
-import dev.g2xmc.entity.G2Entities;
+import dev.g2xmc.G2xmc;
 import dev.g2xmc.entity.Variant;
-import dev.g2xmc.registry.G2Blocks;
 import net.minecraft.core.BlockPos;
-import net.minecraft.util.RandomSource;
-import net.minecraft.world.Container;
-import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
-import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.entity.SpawnerBlockEntity;
-import net.minecraft.world.level.ChunkPos;
-import net.minecraft.world.level.chunk.LevelChunk;
-import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.util.RandomSource;
+import net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings;
+import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
 
 /**
- * Builds a marker site directly in the world. Used by {@code /g2 marker} and the
- * dev demo; natural generation now goes through {@link dev.g2xmc.world.structure.MarkerStructure}.
+ * Places a Marker site in an already loaded level. Used by {@code /g2 marker},
+ * the dev demo and the GameTests; natural generation goes through the jigsaw
+ * structure, which loads the same {@code g2xmc:marker/marker} template.
+ *
+ * <p>This builder deliberately places that shared template instead of keeping a
+ * second hand-written layout: the debug output then matches worldgen exactly
+ * (same footprint, same necromorph spawner blocks, same chest loot table) and
+ * layout edits only ever happen in one place.
  */
 public final class MarkerStructures {
 	private MarkerStructures() {
 	}
 
-	/** Builds the marker platform, spawners, guards and a supply chest. */
-	public static void build(ServerLevel level, BlockPos center, RandomSource random) {
+	/**
+	 * Builds the Marker platform, pillar, spawners and supply chest at {@code center},
+	 * which becomes the bottom block of the pillar.
+	 *
+	 * @return {@code false} when the template could not be loaded
+	 */
+	public static boolean build(ServerLevel level, BlockPos center, RandomSource random) {
+		StructureTemplate template = level.getServer().getStructureManager()
+				.get(G2xmc.id("marker/marker"))
+				.orElse(null);
+		if (template == null) {
+			G2xmc.LOGGER.error("structure template g2xmc:marker/marker is missing; /g2 marker is inert");
+			return false;
+		}
+
+		// The template pillar sits at local (3, 1..3, 3), so the y=0 layer of the
+		// platform goes three blocks west/north of, and one block below, the centre.
 		BlockPos base = center.below();
+		BlockPos origin = base.offset(-3, 0, -3);
+		template.placeInWorld(level, origin, origin, new StructurePlaceSettings(), random, 2);
 
-		for (int dx = -3; dx <= 3; dx++) {
-			for (int dz = -3; dz <= 3; dz++) {
-				level.setBlockAndUpdate(base.offset(dx, 0, dz), G2Blocks.MARKER_BASE.defaultBlockState());
-				for (int dy = 0; dy <= 4; dy++) {
-					BlockPos air = base.offset(dx, dy + 1, dz);
-					if (!level.getBlockState(air).isAir()) {
-						level.setBlockAndUpdate(air, Blocks.AIR.defaultBlockState());
-					}
-				}
-			}
-		}
-
-		for (int dy = 0; dy < 3; dy++) {
-			level.setBlockAndUpdate(base.above(dy + 1), G2Blocks.MARKER.defaultBlockState());
-		}
-
-		// Two spawners that only produce necromorphs.
-		BlockPos[] spawnerPositions = { base.offset(-2, 1, 2), base.offset(2, 1, 2) };
-		for (BlockPos pos : spawnerPositions) {
-			level.setBlockAndUpdate(pos, Blocks.SPAWNER.defaultBlockState());
-			if (level.getBlockEntity(pos) instanceof SpawnerBlockEntity spawner) {
-				spawner.setEntityId(G2Entities.NECROMORPH, random);
-			}
-		}
-
-		// Guards.
+		// Natural Markers only wake their guards when a player comes near; the demo
+		// command wants targets immediately.
 		NecromorphSpawner.spawn(level, base.offset(-2, 1, -2), Variant.BRUTE, true, false);
 		NecromorphSpawner.spawn(level, base.offset(2, 1, -2), Variant.RANGED, true, false);
-
-		// Supply chest.
-		BlockPos chestPos = base.offset(0, 1, 3);
-		level.setBlockAndUpdate(chestPos, Blocks.CHEST.defaultBlockState());
-		if (level.getBlockEntity(chestPos) instanceof Container chest) {
-			chest.setItem(0, new ItemStack(dev.g2xmc.registry.G2Items.AMMO_SCRAP, 6 + random.nextInt(10)));
-			chest.setItem(1, new ItemStack(dev.g2xmc.registry.G2Items.TECH_DATA, 1));
-			chest.setItem(2, new ItemStack(Items.BREAD, 2 + random.nextInt(4)));
-		}
-	}
-
-	private static long mix(long seed, int x, int z) {
-		long h = seed * 0x9E3779B97F4A7C15L;
-		h ^= x * 0xBF58476D1CE4E5B9L;
-		h ^= z * 0x94D049BB133111EBL;
-		h ^= h >>> 31;
-		h *= 0xD6E8FEB86659FD93L;
-		h ^= h >>> 32;
-		return h;
+		return true;
 	}
 }

@@ -38,7 +38,6 @@ public final class G2xmc implements ModInitializer {
 		G2Items.init();
 		G2Blocks.init();
 		G2Entities.init();
-		dev.g2xmc.world.structure.G2Structures.init();
 		Profiles.init();
 		G2Events.init();
 		G2Commands.init();

@@ -34,6 +34,7 @@ import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.biome.Biomes;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.Rotation;
+import net.minecraft.world.level.block.entity.RandomizableContainerBlockEntity;
 import net.minecraft.world.level.levelgen.structure.Structure;
 import net.minecraft.world.level.levelgen.structure.pools.SinglePoolElement;
 import net.minecraft.world.level.levelgen.structure.pools.StructurePoolElement;
@@ -266,6 +267,49 @@ public final class SliceGameTest {
 			helper.assertTrue(accepted.contains(biomeLookup.get(land).orElseThrow()),
 					"marker_overworld rejects land biome " + land.identifier());
 		}
+		helper.succeed();
+	}
+
+	/**
+	 * {@code /g2 marker}, the dev demo and the conversion tests all go through
+	 * {@link MarkerStructures}, which places the very same template the jigsaw
+	 * worldgen uses. This guards the debug path against drifting into a second,
+	 * hand-written layout (it used to be one).
+	 */
+	@GameTest(maxTicks = 60)
+	public void markerBuilderPlacesTheWorldgenTemplate(GameTestHelper helper) {
+		ServerLevel level = helper.getLevel();
+		BlockPos center = helper.absolutePos(new BlockPos(8, 2, 8));
+
+		helper.assertTrue(MarkerStructures.build(level, center, level.getRandom()),
+				"MarkerStructures.build could not load g2xmc:marker/marker");
+
+		int bases = 0;
+		int cores = 0;
+		int spawners = 0;
+		int chests = 0;
+		for (BlockPos pos : BlockPos.betweenClosed(center.offset(-3, -1, -3), center.offset(3, 2, 3))) {
+			var block = level.getBlockState(pos).getBlock();
+			if (block == G2Blocks.MARKER_BASE) {
+				bases++;
+			} else if (block == G2Blocks.MARKER) {
+				cores++;
+			} else if (block == G2Blocks.NECRO_SPAWNER) {
+				spawners++;
+			} else if (block == Blocks.CHEST) {
+				chests++;
+			}
+		}
+		helper.assertTrue(bases == 49 && cores == 3 && spawners == 2 && chests == 1,
+				"builder output drifted from the template: base=" + bases + " core=" + cores
+						+ " spawner=" + spawners + " chest=" + chests);
+
+		BlockPos chestPos = center.offset(0, 0, 3);
+		helper.assertTrue(level.getBlockEntity(chestPos) instanceof RandomizableContainerBlockEntity,
+				"the supply chest has no container block entity");
+		RandomizableContainerBlockEntity container = (RandomizableContainerBlockEntity) level.getBlockEntity(chestPos);
+		helper.assertTrue(container.getLootTable() != null,
+				"the supply chest lost its loot table (hand-filled items would show a second layout)");
 		helper.succeed();
 	}
 

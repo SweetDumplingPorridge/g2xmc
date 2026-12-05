@@ -18,6 +18,13 @@ it only when a concrete need appears.
 | In-game automated test | `./gradlew runGameTest` (headless, JUnit XML) | verified |
 | Client smoke test | `./gradlew runClient` (isolated `run/client`) | see `docs/ENVIRONMENT.md` |
 | Server smoke test | `./gradlew runServer` (isolated `run/server`) | verified, graceful `stop` |
+| Drive a running dev server | `tools/dev_rcon.py "<command>" ...` (RCON, needs `enable-rcon=true`) | verified |
+| Inspect a generated chunk offline | `tools/inspect_chunk.py <region.mca> <chunkX> <chunkZ>` (structure starts, `g2xmc:*` blocks, biomes) | verified |
+
+Piping commands into `./gradlew runServer` via stdin does **not** work: the
+console lines are consumed before the command source is usable and every command
+answers "An unexpected error occurred". Enable RCON in `run/server/server.properties`
+and use `tools/dev_rcon.py` instead; it prints each command's response.
 
 This is enough for the loop *edit → compile → test → read log → fix* without any
 external service. External tools below add convenience (indexed search, call

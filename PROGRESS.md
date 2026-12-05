@@ -1,5 +1,52 @@
 # PROGRESS
 
+## 2026-12-05 13:10 — 清理程序化结构 + 落点实测复核
+
+### 清理（D21 遗留）
+
+| 项 | 内容 |
+| --- | --- |
+| 删除 | `world/structure/MarkerStructure.java`（程序化 `Structure` + `MarkerPiece`）、`G2Structures.java`（`g2xmc:marker` 的 `StructureType` 与 `StructurePieceType` 注册） |
+| 入口 | `G2xmc.onInitialize` 移除 `G2Structures.init()`；`world/structure` 包已空，整目录删除 |
+| 影响 | 无数据引用该类型（三个维度都已是 `minecraft:jigsaw`），删除后启动无解析错误，GameTest 全绿 |
+
+### 调试路径与 worldgen 合并
+
+| 项 | 内容 |
+| --- | --- |
+| 问题 | `MarkerStructures.build` 是**第二套手写布局**：几何与模板一致，但刷怪笼用原版 `minecraft:spawner`（且 `setEntityId` 会把尸变体退化成基础僵尸体），箱子是手填物品而非战利品表 |
+| 改动 | `MarkerStructures.build` 改为取 `g2xmc:marker/marker` 模板并 `placeInWorld`（`origin = center.below().offset(-3, 0, -3)`，因为柱心在模板局部 `(3, 1..3, 3)`），保留「立即生成 2 个守卫」的调试行为 |
+| 收益 | `/g2 marker`、dev demo、3 个转化 GameTest 现在跑的就是 worldgen 的真实布局；布局改动只改模板一处 |
+| 新增测试 | `SliceGameTest.markerBuilderPlacesTheWorldgenTemplate`：断言 49 基座 / 3 核心 / 2 `necro_spawner` / 1 箱，且箱子仍带战利品表（手填物品会退化成没有 loot table） |
+
+### 真实世界落点实测（待办 4）
+
+| 项 | 结果 |
+| --- | --- |
+| 环境 | 无头 `./gradlew runServer` + RCON（新增 `tools/dev_rcon.py`） |
+| `/locate` | `g2xmc:marker_overworld` → `[240, ~, 96]`，258 格；同点最近海洋 1493 格外 |
+| 海洋处反查 | 站在 `[-992, 70, 800]`（`locate biome minecraft:ocean` 结果）→ 最近神印 1936 格，说明海洋候选确实被跳过（旧标签下应在数百格内） |
+| 区块生成 | `forceload` 目标区块后离线解析 `r.0.0.mca`（`tools/inspect_chunk.py`）：chunk 15,6 含 `structures.starts.g2xmc:marker_overworld`；跨 chunk 14,6 + 15,6 共 **54 个 g2xmc 方块**（49 基座 + 3 核心 + 2 刷怪笼）+ 1 箱，随旋转落到 `CCW90` 变体 |
+| 地形贴合（离线） | 基座层 y=103，49 根柱子下方 y=102 **全部是泥土**，高度差 0 → 该样本无悬空、无埋山 |
+| 群系 | 落点 section 群系 `minecraft:snowy_plains`（陆地）；附近洞穴群系出现在 y=48–63，不影响地表判断 |
+| 未验证 | 视觉确认（截图）仍缺显示会话；样本仅 1 个群系，山地/沙漠/海滩未采样 |
+
+### 新工具
+
+- `tools/dev_rcon.py`：标准库 RCON 客户端，`python tools/dev_rcon.py "<cmd>" ...` 逐条执行并打印响应
+- `tools/inspect_chunk.py`：离线解析 `.mca`，输出 structure starts、`g2xmc:*` 方块坐标与 section 群系
+- `docs/TOOLING.md` 记录：把命令直接 pipe 进 `./gradlew runServer` 无效（命令在命令源可用前被消费，全部报 "unexpected error"），必须走 RCON
+
+### 验收
+
+- `./gradlew build` ✅ 22/22 单测
+- `./gradlew runGameTest` ✅ 15/15
+
+### 待办
+
+1. 地形贴合：补采样山地/沙漠/海滩各 1 处（用 `forceload` + `inspect_chunk.py`，无头可做）；视觉截图仍需显示会话
+2. jigsaw 连接件扩增（侧翼刷怪笼/宝库变体）——设计文档未明确要求，**需 owner 确认后再做**
+
 ## 2026-12-05 12:47 — 神印限定陆地群系
 
 | 项 | 内容 |
@@ -131,12 +178,12 @@
 | 存档校验 | 离线解析 `r.-1.-1.mca`：structure start 含 `g2xmc:marker/marker`（rigid，CCW90，PosY 65）；区块内共 **54 个 g2xmc 方块 + 1 箱子** = 49 基座 + 3 核心 + 2 刷怪笼 + 1 箱，核心在 y66–68 |
 | 未验证 | 视觉层面的地形贴合（悬空/埋入山体）、冰雪/海洋生物群系下的观感 |
 
-### 待办
+### 待办（本阶段，已由 13:10 一节接手）
 
-1. 视觉抽查地形贴合（截图确认基座不悬空、不埋山体；雪原/海滩群系）——**需要显示会话**，无头环境无法完成
-2. 移除已无数据引用的 `MarkerStructure` / `g2xmc:marker` 结构类型注册
-3. 连接件（jigsaw socket）扩增：侧翼刷怪笼/宝库变体
-4. 陆地落点复核：新世界 `/locate structure g2xmc:marker_overworld` + 存档解析，确认 biomes 收紧后仍能正常生成
+1. 视觉抽查地形贴合 —— 部分由离线几何抽查替代（见 13:10），截图仍需显示会话
+2. ~~移除已无数据引用的 `MarkerStructure` / `g2xmc:marker` 结构类型注册~~ ✅ 13:10
+3. 连接件（jigsaw socket）扩增：侧翼刷怪笼/宝库变体 —— 待 owner 确认
+4. ~~陆地落点复核~~ ✅ 13:10（`/locate` + forceload + 存档解析）
 
 
 > 每完成一个阶段性任务就更新本文件。会话重启或上下文压缩后，先读本文件恢复状态。
