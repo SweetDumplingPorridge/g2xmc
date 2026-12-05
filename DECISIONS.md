@@ -43,6 +43,7 @@
 | [D34](#d34--服务器级静态表显式清空冷却在登录时补发) | 2026-12-05 | 服务器级静态表生命周期 | 有效 |
 | [D35](#d35--神印召唤计时以秒为单位每-20-tick-折算一秒) | 2026-12-05 | 召唤计时按秒折算 | 有效 |
 | [D36](#d36--技能与武器改为-json-定义表数值按原作表等比例换算) | 2026-12-05 | 技能/武器数据化 + 比例换算 | 有效 |
+| [D37](#d37--技能冷却的客户端镜像按游戏刻计数不按墙钟) | 2026-12-05 | 冷却镜像按游戏刻计数 | 有效 |
 
 ---
 
@@ -326,3 +327,14 @@
 - **影响**：以后调武器 / 技能数值只改 JSON；新增定义必须同时补 `GameplayDataTest` 的溯源与引用断言。`G2xmc.onInitialize()` 首行 `GameplayData.init()` 保证表损坏时启动即失败，而不是运行到第一次开枪才炸。HUD、命令、网络包未改动；`SliceGameTest.itemsAreRegistered` 增加一条断言，验证物品容量与默认 stack 组件均取自武器定义，GameTest 总数仍为 22。
 - **验证**：`./gradlew build` ✅ 46/46 单测（新增 `GameplayDataTest` 10 项：schema 完整性、9 行溯源值、比例公式逐行重算、锚点回算、引用一致性、`SkillExecutor` 4 个 case 与 JSON 集合相等、CD ×20 换算、运行时冷却不变）；`./gradlew runGameTest` ✅ 22/22。反向验证：把 `conversion.coefficients.damage` 0.016→0.017、`light_pistol.mc.damage` 6.0→6.5，`anchorRoundTripsToTheOriginalRuntimeValues` 与 `conversionFormulaReproducesEveryDerivedValue` 精确失败（`expected 6.0 but was 6.5`、`expected 6.375 but was 6.5`），恢复后全绿。另把 `G2Items` 的默认弹匣组件硬编码为 11 → `itemsAreRegistered` 精确失败于 `default magazine component must match the weapon definition`，确认新增的运行时断言非空转。
 - **未覆盖**：定义表不支持 datapack 覆盖 / 热重载；其余 8 把枪的定义未接入运行时；原作技能效果逻辑与 3+2 技能组布局未还原。
+
+## D37 — 技能冷却的客户端镜像按游戏刻计数，不按墙钟
+
+- **日期**：2026-12-05
+- **决策**：新增纯 record `skill/CooldownClock`（剩余 tick、秒数**向上取整**、过期后保持 0），服务端 `SkillExecutor` 的「冷却中」消息与 `remainingCooldowns` 改用它换算；客户端 `SkillCooldownState` 从「记录到期毫秒」改为「持 `CooldownClock` 并按**客户端 level tick** 递减」，由 `ClientTickEvents.END_LEVEL_TICK` 在 `level.tickRateManager().runsNormally()` 时驱动，并在 `ClientPlayConnectionEvents.DISCONNECT` 清空。
+- **理由（已证实的缺陷）**：服务端冷却以 `Level#getGameTime()` 计量，客户端镜像却用 `System.currentTimeMillis()`。26.2 源码里三条链路都能证明两者不同步：`Minecraft#tick` 只在 `!this.pause` 时调用 `level.tick()`；`IntegratedServer#tickServer` 在 `paused` 时走 `tickPaused()`，不 tick 任何 level；`ClientLevel#tick` 与 `ServerLevel#tick` 都只在 `tickRateManager().runsNormally()` 时推进 gameTime。于是单人游戏按下 Esc 暂停期间，服务端冷却冻结而 HUD 的墙钟倒计时继续走——恢复后 HUD 显示绿色「就绪」，施法却被服务端以「冷却中」拒绝；系统时钟被校正（NTP / 手动改时间）会造成同样的偏差。
+- **为什么不用「客户端 gameTime 差值」**：`ClientLevel#setTimeFromServer` 会把时间同步到服务端当前维度的 gameTime，而各维度时间独立，跨维度时可能倒退或前跳，差值会失真；自减计数只依赖「level tick 是否发生」，与时间同步无关。
+- **为什么不用 `END_CLIENT_TICK`**：`Minecraft#tick` 在暂停菜单打开时仍会执行（`clientTickCount++`），只有 `ClientLevel#tick` 停止；`END_CLIENT_TICK` 由 `MinecraftMixin` 注入 `Minecraft#tick` 的 RETURN，暂停期间照样触发，会重新引入同样的错位。
+- **影响**：以后客户端要镜像任何「服务端按 gameTime 计量」的计时器，都必须按 level tick 驱动，而不是墙钟或客户端 tick。`G2Hud` 无改动（`remainingSeconds(id)` 签名不变）；HUD 与服务端拒绝消息现在同为向上取整，不会出现「HUD 显示 0s 但仍被拒」。`SkillCooldownState.clear()` 让断线后的残留不会带进下一次连接（此前静态表只靠服务端 JOIN 补发覆盖）。
+- **验证**：`./gradlew build` ✅ 52/52 单测（新增 `CooldownClockTest` 6 项：1 tick 仍显示 1 秒、向上取整边界、过期为 0、递减到 0 不变负、暂停不消耗、负数与溢出钳制）；`./gradlew runGameTest` ✅ 22/22。反向验证：把 `remainingSeconds()` 改成向下取整 → `oneRemainingTickStillShowsOneSecond`（`expected: <1> but was: <0>`）与 `secondsRoundUp`（`expected: <2> but was: <1>`）精确失败，恢复后全绿。
+- **未覆盖**：客户端接线（`END_LEVEL_TICK` 驱动、`DISCONNECT` 清空）与 HUD 实际显示未经显示会话目视；GameTest 运行在逻辑服务端，无法驱动客户端 level tick，因此这一侧只有纯逻辑被单测覆盖。

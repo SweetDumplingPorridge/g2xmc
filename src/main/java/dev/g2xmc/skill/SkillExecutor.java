@@ -53,7 +53,7 @@ public final class SkillExecutor {
 		long now = player.level().getGameTime();
 		long readyAt = COOLDOWNS.getOrDefault(player.getUUID(), Map.of()).getOrDefault(skillId, 0L);
 		if (now < readyAt) {
-			long seconds = Math.max(1, (readyAt - now + 19) / 20);
+			int seconds = CooldownClock.ofTicks(readyAt - now).remainingSeconds();
 			player.sendSystemMessage(Component.literal("冷却中：" + seconds + "s"));
 			return false;
 		}
@@ -89,7 +89,7 @@ public final class SkillExecutor {
 		for (String skillId : character.skills()) {
 			long left = remaining(player, skillId);
 			if (left > 0) {
-				pending.put(skillId, (int) Math.min(Integer.MAX_VALUE, left));
+				pending.put(skillId, CooldownClock.ofTicks(left).remainingTicks());
 			}
 		}
 		return pending;

@@ -1,5 +1,28 @@
 # PROGRESS
 
+## 2026-12-05 21:15 — HUD 收尾：技能冷却镜像改按游戏刻计数
+
+| 项 | 内容 |
+| --- | --- |
+| 选题 | 本轮优先级为「HUD 收尾 → 技能点消费 → Jigsaw 神印结构」。技能点消费（D26）与 Jigsaw 神印（D21/D33）均已交付，Jigsaw 剩余项要么卡 owner 观感决策（地基裙边）、要么是可选增强（四向侧翼）。HUD 一侧复查后仍有一处真实缺陷：冷却镜像用墙钟 |
+| 根因 | 服务端 `SkillExecutor` 以 `Level#getGameTime()` 计量冷却，客户端 `SkillCooldownState` 却记录「到期毫秒」（`System.currentTimeMillis() + ticks × 50`）并按墙钟倒计时。两者在暂停时必然分叉 |
+| 源码证据（26.2） | ① `Minecraft#tick` 只在 `!this.pause` 时调用 `level.tick()`（`Minecraft.java:1893-1904`）；② `IntegratedServer#tickServer` 在 `paused` 时走 `tickPaused()`，不 tick 任何 level（`IntegratedServer.java:146-159`）；③ `ClientLevel#tick`（`ClientLevel.java:302-307`）与 `ServerLevel#tick`（`ServerLevel.java:384`）都只在 `tickRateManager().runsNormally()` 时推进 gameTime |
+| 实际表现 | 单人游戏按 Esc 暂停期间，服务端冷却冻结、HUD 倒计时继续走 → 恢复后 HUD 显示绿色「就绪」，施法被服务端以「冷却中」拒绝；系统时钟被校正（NTP / 手动改时间）会造成同样的偏差 |
+| 修复 | ① 新增纯 record `skill/CooldownClock`（剩余 tick、秒数向上取整、过期保持 0）；② `SkillExecutor` 的「冷却中」消息与 `remainingCooldowns` 改用它换算（服务端与 HUD 口径统一）；③ `SkillCooldownState` 改为持 `CooldownClock`，由 `ClientTickEvents.END_LEVEL_TICK` 在 `runsNormally()` 时驱动递减，`ClientPlayConnectionEvents.DISCONNECT` 清空；④ `G2Hud` 无改动（`remainingSeconds(id)` 签名不变） |
+| 有意取舍 | 不用「客户端 gameTime 差值」：`ClientLevel#setTimeFromServer` 会把时间同步到当前维度，跨维度时 gameTime 可能倒退或前跳，差值失真；自减计数只依赖「level tick 是否发生」。也不用 `END_CLIENT_TICK`：它注入 `Minecraft#tick` 的 RETURN，暂停菜单打开时照样触发 |
+| 测试 | 新增 `CooldownClockTest` 6 项：1 tick 仍显示 1 秒（未过期绝不显示 0s）、向上取整边界（20/21/40 tick 与 4 个实际技能冷却 160/120/400/200）、过期为 0、递减到 0 后不再变负、暂停（不 tick）不消耗剩余时间、负数与 `Long.MAX_VALUE` 钳制 |
+| 反向验证 | 把 `CooldownClock#remainingSeconds()` 改成向下取整 → `oneRemainingTickStillShowsOneSecond`（`expected: <1> but was: <0>`）与 `secondsRoundUp`（`expected: <2> but was: <1>`）精确失败；恢复后全绿 |
+| 验收 | `./gradlew build` ✅ 52/52 单测（原 46）；`./gradlew runGameTest` ✅ 22/22；均为 `--rerun-tasks` 强制重跑，非缓存命中 |
+| 未覆盖 | 客户端接线（`END_LEVEL_TICK` 驱动、`DISCONNECT` 清空）与 HUD 实际显示**未经显示会话目视**；GameTest 运行在逻辑服务端，无法驱动客户端 level tick，这一侧只有纯逻辑被单测覆盖。已记入 D37 |
+
+### 待办（更新）
+
+1. **技能还原 + 武器独立**：数据化里程碑已完成；剩余「按原作 3+2 布局重排技能组」「把其余枪械注册为物品」「技能 CD 真映射 / 效果逻辑还原」均需新授权与设计决策，不自行动手
+2. 地基裙边：维持现状（owner 决定；残余边缘悬空见 D24 / D31）
+3. 四向侧翼（可选增强，非缺陷）：核心另外两条边各加一个连接件，池不用改
+4. 其余新玩法缺口（转化动画、魔界之石、DEX/INT 生效、装备词条）仍需 PLAN 授权，不自行动手
+5. HUD 目视验收：本轮的冷却镜像改动需在有显示会话时确认「暂停后 HUD 仍显示剩余秒数」
+
 ## 2026-12-05 17:45 — 技能与武器数据化（PLAN 首个已授权里程碑）
 
 | 项 | 内容 |
