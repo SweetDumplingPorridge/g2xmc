@@ -16,6 +16,7 @@ import dev.g2xmc.world.MarkerStructures;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
+import net.minecraft.core.HolderSet;
 import net.minecraft.core.Vec3i;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
@@ -24,10 +25,13 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.tags.TagKey;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.monster.zombie.Zombie;
+import net.minecraft.world.level.biome.Biome;
+import net.minecraft.world.level.biome.Biomes;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.Rotation;
 import net.minecraft.world.level.levelgen.structure.Structure;
@@ -37,6 +41,9 @@ import net.minecraft.world.level.levelgen.structure.structures.JigsawStructure;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplateManager;
+import java.util.List;
+import java.util.Optional;
+
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
@@ -221,6 +228,43 @@ public final class SliceGameTest {
 		if (bases != 49 || cores != 3 || spawners != 2 || chests != 1) {
 			throw new AssertionError("template layout drifted: base=" + bases + " core=" + cores
 					+ " spawner=" + spawners + " chest=" + chests);
+		}
+		helper.succeed();
+	}
+
+	/**
+	 * Runtime counterpart of the JSON guard: asks the loaded data pack which biomes
+	 * the overworld Marker accepts. If the tag reference breaks, the structure
+	 * silently falls back to placing Markers on the sea floor, which is hard to
+	 * notice without flying around.
+	 */
+	@GameTest(maxTicks = 40)
+	public void overworldMarkerOnlyAcceptsLandBiomes(GameTestHelper helper) {
+		MinecraftServer server = helper.getLevel().getServer();
+		var biomeLookup = server.registryAccess().lookupOrThrow(Registries.BIOME);
+
+		Structure structure = server.registryAccess().lookupOrThrow(Registries.STRUCTURE)
+				.get(ResourceKey.create(Registries.STRUCTURE, G2xmc.id("marker_overworld")))
+				.map(Holder::value)
+				.orElse(null);
+		helper.assertTrue(structure != null, "marker_overworld structure is not loaded");
+
+		TagKey<Biome> expectedTag = TagKey.create(Registries.BIOME, G2xmc.id("marker_land"));
+		HolderSet<Biome> accepted = structure.biomes();
+		Optional<TagKey<Biome>> actualTag = accepted.unwrapKey();
+		helper.assertTrue(actualTag.isPresent() && expectedTag.equals(actualTag.get()),
+				"marker_overworld biomes should be #g2xmc:marker_land, was " + actualTag);
+
+		for (ResourceKey<Biome> water : List.of(Biomes.OCEAN, Biomes.DEEP_OCEAN, Biomes.WARM_OCEAN,
+				Biomes.LUKEWARM_OCEAN, Biomes.DEEP_LUKEWARM_OCEAN, Biomes.COLD_OCEAN, Biomes.DEEP_COLD_OCEAN,
+				Biomes.FROZEN_OCEAN, Biomes.DEEP_FROZEN_OCEAN, Biomes.RIVER, Biomes.FROZEN_RIVER)) {
+			helper.assertFalse(accepted.contains(biomeLookup.get(water).orElseThrow()),
+					"marker_overworld still accepts water biome " + water.identifier());
+		}
+
+		for (ResourceKey<Biome> land : List.of(Biomes.PLAINS, Biomes.FOREST, Biomes.BEACH, Biomes.SAVANNA)) {
+			helper.assertTrue(accepted.contains(biomeLookup.get(land).orElseThrow()),
+					"marker_overworld rejects land biome " + land.identifier());
 		}
 		helper.succeed();
 	}

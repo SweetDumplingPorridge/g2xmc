@@ -1,5 +1,20 @@
 # PROGRESS
 
+## 2026-12-05 12:47 — 神印限定陆地群系
+
+| 项 | 内容 |
+| --- | --- |
+| 问题 | `marker_overworld` 的 `biomes` 是 `#minecraft:is_overworld`，该标签含 **9 个海洋 + 2 个河流**，神印会生成在海底/河床 |
+| 方案 | 新增 `data/g2xmc/tags/worldgen/biome/marker_land.json`：6 个原版陆地类标签（forest/taiga/jungle/badlands/hill/mountain）+ 14 个点名群系，共覆盖 **40** 个群系；结构 JSON 改指 `#g2xmc:marker_land` |
+| 刻意排除 | 9 个海洋、2 个河流、3 个洞穴（dripstone/lush/sulfur_caves）、deep_dark。洞穴群系非地表群系，投影到 `WORLD_SURFACE_WG` 后观感错乱 |
+| 组合标签优先 | 用 `#minecraft:is_forest` 等组合标签而非逐条枚举，原版给这些类别新增群系时不会漏掉 |
+| 单测 | `MarkerStructureJsonTest.overworldMarkerIsRestrictedToLandBiomes`：锁定标签引用、禁止水体/洞穴条目、要求含 plains 与 forest |
+| GameTest | `overworldMarkerOnlyAcceptsLandBiomes`：用真实注册表解析 `structure.biomes()`，11 个水体群系必须拒绝，plains/forest/beach/savanna 必须接受 |
+| 反向验证 | 临时把 `biomes` 改回 `#minecraft:is_overworld` → 该 GameTest 精确失败（`should be #g2xmc:marker_land, was ... minecraft:is_overworld`），证明断言非空转；已恢复 |
+| 断言可读性 | 改用 `helper.assertTrue/assertFalse`（`GameTestAssertException`），失败原因进测试报告，不再是 `null` |
+| 验收 | `./gradlew build` ✅ 22/22 单测；`./gradlew runGameTest` ✅ 14/14 |
+| 未验证 | 陆地落点的**视觉**贴合（悬空/埋山体）仍待实机截图；海洋排除只在注册表级验证，未在新的真实世界跑 `/locate` 复核 |
+
 ## 2026-12-05 01:30 — 仓库规范化 + 收尾完善
 
 ### 代码完善
@@ -118,10 +133,10 @@
 
 ### 待办
 
-1. 视觉抽查地形贴合（截图确认基座不悬空、不埋山体；海洋/雪原群系）
-2. 神印生成限定到陆地群系（当前 `#minecraft:is_overworld` 含海洋，会生成海底神印）
-3. 移除已无数据引用的 `MarkerStructure` / `g2xmc:marker` 结构类型注册
-4. 连接件（jigsaw socket）扩增：侧翼刷怪笼/宝库变体
+1. 视觉抽查地形贴合（截图确认基座不悬空、不埋山体；雪原/海滩群系）——**需要显示会话**，无头环境无法完成
+2. 移除已无数据引用的 `MarkerStructure` / `g2xmc:marker` 结构类型注册
+3. 连接件（jigsaw socket）扩增：侧翼刷怪笼/宝库变体
+4. 陆地落点复核：新世界 `/locate structure g2xmc:marker_overworld` + 存档解析，确认 biomes 收紧后仍能正常生成
 
 
 > 每完成一个阶段性任务就更新本文件。会话重启或上下文压缩后，先读本文件恢复状态。

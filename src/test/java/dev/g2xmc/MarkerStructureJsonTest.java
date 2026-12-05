@@ -1,6 +1,7 @@
 package dev.g2xmc;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -8,6 +9,8 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.Reader;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -26,6 +29,7 @@ import org.junit.jupiter.params.provider.ValueSource;
  */
 class MarkerStructureJsonTest {
 	private static final String DIR = "/data/g2xmc/worldgen/structure/";
+	private static final String TAGS = "/data/g2xmc/tags/worldgen/biome/";
 
 	@ParameterizedTest
 	@ValueSource(strings = { "marker_overworld", "marker_nether", "marker_end" })
@@ -42,6 +46,38 @@ class MarkerStructureJsonTest {
 				+ ", which yields an empty StructureStart and never generates");
 	}
 
+	/**
+	 * The overworld Marker must not generate under water. {@code #minecraft:is_overworld}
+	 * contains every ocean and river, so the structure points at our own land tag;
+	 * that tag in turn must never pull in a water or cave biome.
+	 */
+	@Test
+	void overworldMarkerIsRestrictedToLandBiomes() throws Exception {
+		JsonObject structure = read("marker_overworld");
+		assertEquals("#g2xmc:marker_land", structure.get("biomes").getAsString(),
+				"marker_overworld must use the land-only biome tag, not #minecraft:is_overworld");
+
+		JsonObject tag = readJson(TAGS + "marker_land.json");
+		List<String> values = new ArrayList<>();
+		tag.getAsJsonArray("values").forEach(entry -> values.add(entry.getAsString()));
+
+		assertFalse(values.contains("#minecraft:is_overworld"),
+				"#minecraft:is_overworld contains oceans and rivers");
+		assertFalse(values.contains("#minecraft:is_ocean"), "ocean biomes would drown the Marker");
+		assertFalse(values.contains("#minecraft:is_river"), "river biomes would waterlog the Marker");
+
+		for (String value : values) {
+			String path = value.startsWith("#") ? value : value.substring(value.indexOf(':') + 1);
+			assertFalse(path.endsWith("_ocean") || path.equals("ocean") || path.equals("river")
+					|| path.equals("frozen_river"), "water biome leaked into marker_land: " + value);
+			assertFalse(path.contains("_caves") || path.equals("deep_dark"),
+					"cave biome leaked into marker_land: " + value);
+		}
+
+		assertTrue(values.contains("minecraft:plains"), "plains must host Markers");
+		assertTrue(values.contains("#minecraft:is_forest"), "forests must host Markers");
+	}
+
 	@Test
 	void netherMarkerDoesNotProjectOntoTheRoof() throws Exception {
 		JsonObject json = read("marker_nether");
@@ -52,9 +88,12 @@ class MarkerStructureJsonTest {
 	}
 
 	private static JsonObject read(String name) throws Exception {
-		String path = DIR + name + ".json";
+		return readJson(DIR + name + ".json");
+	}
+
+	private static JsonObject readJson(String path) throws Exception {
 		try (InputStream in = MarkerStructureJsonTest.class.getResourceAsStream(path)) {
-			assertNotNull(in, "missing structure definition: " + path);
+			assertNotNull(in, "missing resource: " + path);
 			try (Reader reader = new InputStreamReader(in, StandardCharsets.UTF_8)) {
 				return JsonParser.parseReader(reader).getAsJsonObject();
 			}
