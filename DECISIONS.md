@@ -152,3 +152,11 @@
 - **关键约束（踩过）**：`size` 必须 ≥ 1。`JigsawPlacement.addPieces` 只在 `if (maxDepth > 0)` 内部执行 `pieces.forEach(builder::addPiece)`，`size: 0` 会得到「生成点存在但 `StructureStart` 为空」，表现为启动无报错、`/locate` 搜满半径找不到。
 - **影响**：模板是二进制 NBT，因此用 `tools/structures/gen_marker_template.py`（仅标准库）生成并入库，保证可审查、可重生成；数据包只认 `.nbt`，`.snbt` 仅用于 dev 的测试结构目录。下界不能投影到 `WORLD_SURFACE_WG`（那是基岩顶），改用 `start_height.absolute = 33`。`MarkerStructure` 已无数据引用，待清理。
 
+## D22 — 主世界神印只落在陆地群系（自有标签 `#g2xmc:marker_land`）
+
+- **日期**：2026-12-05
+- **决策**：`marker_overworld` 的 `biomes` 由 `#minecraft:is_overworld` 改为自有标签 `data/g2xmc/tags/worldgen/biome/marker_land.json`（6 个原版陆地类别标签 + 14 个点名群系，共 40 个群系）。刻意排除 9 个海洋、2 个河流、3 个洞穴群系与 `deep_dark`。
+- **理由**：`#minecraft:is_overworld` 把全部海洋与河流也算作"主世界"，神印因此会生成在海底；海底神印的刷怪笼与守卫无法正常接敌，观感上也不像"地表遗迹"。洞穴群系不是地表群系，结构起点又投影到 `WORLD_SURFACE_WG`，被选中时会得到错位的落点。
+- **为什么不写代码**：这是纯数据约束，原版结构都走 `biomes` 字段；写 Mixin 去改 `Structure.checkBiome` 属于侵入且更难验证。
+- **维护约束**：标签里用 `#minecraft:is_forest` 这类组合标签而非逐条枚举，原版给这些类别新增群系时自动覆盖；若日后新增海洋类群系，需要确认它没被某个组合标签带进来。
+- **验证方式**：JSON 单测锁定标签引用并禁止水体/洞穴条目；GameTest 用加载后的注册表断言 11 个水体群系被拒、plains/forest/beach/savanna 被接受。断言写成 `helper.assertTrue`，失败原因进测试报告。
