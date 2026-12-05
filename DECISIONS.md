@@ -143,3 +143,12 @@
 - **决策**：默认分支 `main`；CI 分两条（build 必须绿，gametest 单独跑）；许可证沿用 `All-Rights-Reserved`；文档索引固定在 `docs/README.md`。
 - **理由**：mod 仓库要能被外部贡献者一眼看懂；GameTest 需要下载完整游戏，单独 workflow 避免拖慢每个 PR 的基础构建。
 - **影响**：徽章里的 `OWNER/REPO` 需替换为真实地址；公开前必须处理衍生贴图版权（D17）。
+
+## D21 — 神印改用原版 Jigsaw + NBT 模板（取代 D13）
+
+- **日期**：2026-12-05
+- **决策**：三个维度的神印结构 JSON 改为 `minecraft:jigsaw`，起始池 `g2xmc:marker/start` 指向 7×4×7 的 NBT 模板 `g2xmc:marker/marker`；`size: 1`（单片段，暂不做连接件扩增）；`terrain_adaptation: beard_thin`。D13 的「自定义 `StructureType` + 程序化片段」停止使用。
+- **理由**：D13 的程序化片段虽然能跑，但不贴合地形、内容写死在代码里（改布局要改 Java）、也无法复用原版的结构放置/战利品/方块实体链路。Jigsaw + 模板是原版标准路径，改布局只改数据。
+- **关键约束（踩过）**：`size` 必须 ≥ 1。`JigsawPlacement.addPieces` 只在 `if (maxDepth > 0)` 内部执行 `pieces.forEach(builder::addPiece)`，`size: 0` 会得到「生成点存在但 `StructureStart` 为空」，表现为启动无报错、`/locate` 搜满半径找不到。
+- **影响**：模板是二进制 NBT，因此用 `tools/structures/gen_marker_template.py`（仅标准库）生成并入库，保证可审查、可重生成；数据包只认 `.nbt`，`.snbt` 仅用于 dev 的测试结构目录。下界不能投影到 `WORLD_SURFACE_WG`（那是基岩顶），改用 `start_height.absolute = 33`。`MarkerStructure` 已无数据引用，待清理。
+

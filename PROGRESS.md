@@ -105,12 +105,23 @@
 | 测试 | `MarkerTemplateTest` 校验 NBT 版本/尺寸/调色板；GameTest 走完 structure→pool→template 全链路 |
 | 代码片段 | `MarkerStructure`（程序化版本）保留但不再被数据引用 |
 
+### Jigsaw 实机生成验收（2026-12-05 12:40）
+
+| 项 | 内容 |
+| --- | --- |
+| 关键 bug | `size: 0` → `JigsawPlacement` 只在 `if (maxDepth > 0)` 里把片段加进 builder，**起始片段永远为空**，`StructureStart` 无效但 `findGenerationPoint` 仍返回 present；表现为 `/locate` 搜满 100 区块「Could not find」而启动无任何报错 |
+| 修复 | 三个结构 JSON 的 `size` 全改为 `1`；新增 `MarkerStructureJsonTest` 锁定「size ≥ 1」与下界不投影到基岩顶 |
+| 下界落点 | 去掉 `project_start_to_heightmap`（下界的 WORLD_SURFACE_WG 是基岩顶），改用 `start_height.absolute = 33`，与堡垒同层；末地仍投影到地表 |
+| 实机抽查 | 全新世界 `/locate structure g2xmc:marker_overworld` → `[-496, ~, -480]`，距离 497 格，约 1 分钟返回（修复前 9 分钟仍找不到） |
+| 存档校验 | 离线解析 `r.-1.-1.mca`：structure start 含 `g2xmc:marker/marker`（rigid，CCW90，PosY 65）；区块内共 **54 个 g2xmc 方块 + 1 箱子** = 49 基座 + 3 核心 + 2 刷怪笼 + 1 箱，核心在 y66–68 |
+| 未验证 | 视觉层面的地形贴合（悬空/埋入山体）、冰雪/海洋生物群系下的观感 |
+
 ### 待办
 
-1. 真实世界中抽查生成间距与地形贴合（`/g2 locate`）
-2. 下界/末地神印的落点高度按维度区分
-2. 技能点消费
-3. Jigsaw 结构生成
+1. 视觉抽查地形贴合（截图确认基座不悬空、不埋山体；海洋/雪原群系）
+2. 神印生成限定到陆地群系（当前 `#minecraft:is_overworld` 含海洋，会生成海底神印）
+3. 移除已无数据引用的 `MarkerStructure` / `g2xmc:marker` 结构类型注册
+4. 连接件（jigsaw socket）扩增：侧翼刷怪笼/宝库变体
 
 
 > 每完成一个阶段性任务就更新本文件。会话重启或上下文压缩后，先读本文件恢复状态。
