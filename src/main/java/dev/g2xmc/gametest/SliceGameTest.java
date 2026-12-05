@@ -1,6 +1,7 @@
 package dev.g2xmc.gametest;
 
 import dev.g2xmc.G2xmc;
+import dev.g2xmc.block.MarkerBlockEntity;
 import dev.g2xmc.character.Characters;
 import dev.g2xmc.entity.NecromorphMob;
 import net.minecraft.world.entity.Mob;
@@ -8,18 +9,34 @@ import dev.g2xmc.entity.NecromorphVariants;
 import dev.g2xmc.entity.Variant;
 import dev.g2xmc.player.PlayerProfile;
 import dev.g2xmc.player.Profiles;
+import dev.g2xmc.registry.G2Blocks;
 import dev.g2xmc.registry.G2Items;
 import dev.g2xmc.skill.SkillExecutor;
 import dev.g2xmc.world.MarkerStructures;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Holder;
+import net.minecraft.core.Vec3i;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.monster.zombie.Zombie;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.Rotation;
+import net.minecraft.world.level.levelgen.structure.Structure;
+import net.minecraft.world.level.levelgen.structure.pools.SinglePoolElement;
+import net.minecraft.world.level.levelgen.structure.pools.StructurePoolElement;
+import net.minecraft.world.level.levelgen.structure.structures.JigsawStructure;
+import net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings;
+import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
+import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplateManager;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
@@ -157,20 +174,76 @@ public final class SliceGameTest {
 		});
 	}
 
+	/**
+	 * Walks the real worldgen pipeline: structure JSON -> jigsaw start pool ->
+	 * template file. A typo in any of the three layers fails here, without having
+	 * to generate terrain.
+	 */
 	@GameTest(maxTicks = 40)
-	public void markerStructuresAreRegisteredForAllDimensions(GameTestHelper helper) {
-		var structures = helper.getLevel().getServer().registryAccess()
-				.lookupOrThrow(net.minecraft.core.registries.Registries.STRUCTURE);
+	public void markersUseJigsawAndLoadTheirTemplate(GameTestHelper helper) {
+		MinecraftServer server = helper.getLevel().getServer();
+		var structures = server.registryAccess().lookupOrThrow(Registries.STRUCTURE);
+		StructureTemplateManager templates = server.getStructureManager();
+
 		for (String id : new String[] { "marker_overworld", "marker_nether", "marker_end" }) {
-			var key = net.minecraft.resources.ResourceKey.create(
-					net.minecraft.core.registries.Registries.STRUCTURE, G2xmc.id(id));
-			if (structures.get(key).isEmpty()) {
+			ResourceKey<Structure> key = ResourceKey.create(Registries.STRUCTURE, G2xmc.id(id));
+			Structure structure = structures.get(key).map(Holder::value).orElse(null);
+			if (structure == null) {
 				throw new AssertionError("structure not loaded: " + id);
 			}
+			if (!(structure instanceof JigsawStructure jigsaw)) {
+				throw new AssertionError(id + " is not a jigsaw structure: " + structure.getClass().getSimpleName());
+			}
+
+			StructurePoolElement element = jigsaw.getStartPool().value().getRandomTemplate(RandomSource.create(0L));
+			if (!(element instanceof SinglePoolElement single)) {
+				throw new AssertionError(id + " start pool must resolve to a single template element");
+			}
+			if (!G2xmc.id("marker/marker").equals(single.getTemplateLocation())) {
+				throw new AssertionError(id + " points at the wrong template: " + single.getTemplateLocation());
+			}
+			Vec3i size = single.getSize(templates, Rotation.NONE);
+			if (!new Vec3i(7, 4, 7).equals(size)) {
+				throw new AssertionError(id + " template size is " + size + ", expected 7x4x7");
+			}
 		}
-		if (net.minecraft.core.registries.BuiltInRegistries.STRUCTURE_TYPE
-				.getKey(dev.g2xmc.world.structure.G2Structures.MARKER) == null) {
-			throw new AssertionError("marker structure type not registered");
+
+		StructureTemplate template = templates.get(G2xmc.id("marker/marker")).orElse(null);
+		if (template == null) {
+			throw new AssertionError("template g2xmc:marker/marker failed to load from the data pack");
+		}
+
+		var settings = new StructurePlaceSettings();
+		int bases = template.filterBlocks(BlockPos.ZERO, settings, G2Blocks.MARKER_BASE).size();
+		int cores = template.filterBlocks(BlockPos.ZERO, settings, G2Blocks.MARKER).size();
+		int spawners = template.filterBlocks(BlockPos.ZERO, settings, G2Blocks.NECRO_SPAWNER).size();
+		int chests = template.filterBlocks(BlockPos.ZERO, settings, Blocks.CHEST).size();
+		if (bases != 49 || cores != 3 || spawners != 2 || chests != 1) {
+			throw new AssertionError("template layout drifted: base=" + bases + " core=" + cores
+					+ " spawner=" + spawners + " chest=" + chests);
+		}
+		helper.succeed();
+	}
+
+	/** A Marker pillar is three stacked blocks; only the bottom one may summon. */
+	@GameTest(maxTicks = 40)
+	public void onlyTheBottomMarkerBlockActsAsCore(GameTestHelper helper) {
+		// GameTestHelper coordinates are relative to the test structure origin.
+		BlockPos base = new BlockPos(2, 2, 2);
+		helper.setBlock(base, G2Blocks.MARKER);
+		helper.setBlock(base.above(), G2Blocks.MARKER);
+		ServerLevel level = helper.getLevel();
+		if (!MarkerBlockEntity.isCore(level, helper.absolutePos(base))) {
+			throw new AssertionError("bottom marker block should be the core");
+		}
+		if (MarkerBlockEntity.isCore(level, helper.absolutePos(base.above()))) {
+			throw new AssertionError("stacked marker block must not run its own summon timer");
+		}
+
+		BlockPos lone = new BlockPos(6, 2, 2);
+		helper.setBlock(lone, G2Blocks.MARKER);
+		if (!MarkerBlockEntity.isCore(level, helper.absolutePos(lone))) {
+			throw new AssertionError("a single marker block is still a core");
 		}
 		helper.succeed();
 	}
@@ -186,6 +259,11 @@ public final class SliceGameTest {
 		helper.succeed();
 	}
 
+	private static void clearNecromorphs(ServerLevel level, AABB area) {
+		level.getEntitiesOfClass(Mob.class, area, mob -> mob instanceof NecromorphMob)
+				.forEach(net.minecraft.world.entity.Entity::discard);
+	}
+
 	private static int countNecromorphs(ServerLevel level, AABB area) {
 		return level.getEntitiesOfClass(Mob.class, area, mob -> mob instanceof NecromorphMob).size();
 	}
@@ -194,6 +272,7 @@ public final class SliceGameTest {
 	public void skeletonKeepsItsBody(GameTestHelper helper) {
 		ServerLevel level = helper.getLevel();
 		BlockPos center = helper.absolutePos(new BlockPos(16, 2, 16));
+		clearNecromorphs(level, AABB.ofSize(Vec3.atCenterOf(center), 24, 16, 24));
 		MarkerStructures.build(level, center, level.getRandom());
 
 		AABB area = AABB.ofSize(Vec3.atCenterOf(center), 24, 16, 24);
@@ -218,6 +297,7 @@ public final class SliceGameTest {
 	public void passiveMobConvertsWithoutAttackAttribute(GameTestHelper helper) {
 		ServerLevel level = helper.getLevel();
 		BlockPos center = helper.absolutePos(new BlockPos(10, 2, 10));
+		clearNecromorphs(level, AABB.ofSize(Vec3.atCenterOf(center), 24, 16, 24));
 		MarkerStructures.build(level, center, level.getRandom());
 
 		AABB area = AABB.ofSize(Vec3.atCenterOf(center), 24, 16, 24);
@@ -238,6 +318,7 @@ public final class SliceGameTest {
 	public void deathInsideMarkerConverts(GameTestHelper helper) {
 		ServerLevel level = helper.getLevel();
 		BlockPos center = helper.absolutePos(new BlockPos(4, 2, 4));
+		clearNecromorphs(level, AABB.ofSize(Vec3.atCenterOf(center), 24, 16, 24));
 		MarkerStructures.build(level, center, level.getRandom());
 
 		AABB area = AABB.ofSize(Vec3.atCenterOf(center), 24, 16, 24);

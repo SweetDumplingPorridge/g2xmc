@@ -95,6 +95,16 @@
 - `/g2 locate`：按结构标签 `g2xmc:markers` 查找最近神印，输出坐标与距离（200 区块半径）
 - 数据：`data/g2xmc/tags/worldgen/structure/markers.json`
 
+### Jigsaw NBT 模板化（2026-12-05 12:10，定时任务完成）
+
+| 项 | 内容 |
+| --- | --- |
+| 结构定义 | 三个维度改为 `minecraft:jigsaw`，起始池 `g2xmc:marker/start` |
+| 模板 | `data/g2xmc/structure/marker/marker.nbt`（7×4×7：49 基座 + 3 核心 + 2 刷怪笼 + 1 箱） |
+| 生成器 | `tools/structures/gen_marker_template.py`，可重生成模板 |
+| 测试 | `MarkerTemplateTest` 校验 NBT 版本/尺寸/调色板；GameTest 走完 structure→pool→template 全链路 |
+| 代码片段 | `MarkerStructure`（程序化版本）保留但不再被数据引用 |
+
 ### 待办
 
 1. 真实世界中抽查生成间距与地形贴合（`/g2 locate`）
