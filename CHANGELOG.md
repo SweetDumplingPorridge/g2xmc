@@ -51,6 +51,14 @@
   `tools/check_marker_sites.py`（落点贴合/群系汇总）
 - 修复：神印模板未写入空气，森林里的树叶会留在平台内部；模板现在显式清空 7×3×7 平台体积
 
+- 神印改为「核心 + 侧翼」多片段 Jigsaw（`size: 2`）：核心在东西两侧各挂一个连接件，
+  侧翼随机落在 ±X / ±Z，两种变体——`side_spawner`（多一个刷怪笼）与 `side_cache`
+  （多一个战利品箱）。侧翼的 `target` 指向 `minecraft:empty`，避免在 depth 2 内链式生长；
+  没有用 `minecraft:vault`，因为本 mod 还没有试炼钥匙
+- 调试路径（`/g2 marker`、dev demo、转化测试）改用 `JigsawPlacement.generateJigsaw`，
+  与 worldgen 同一装配入口；此前手工 `placeInWorld` 会把 jigsaw 方块留在世界里
+- 工具：`tools/render_site.py` 从存档离线渲染等距 PNG（无显示会话时的视觉抽查手段）
+
 ### Fixed (post-slice)
 
 - 修复：首领 BossBar 的归属改为跟随实体生命周期（`ServerEntityEvents.ENTITY_LOAD/UNLOAD`）。
@@ -72,5 +80,4 @@
 
 - 畸变肢体未实现，尸变体暂以异化皮肤区分（待外部模型）
 - 苦力怕变体爆炸仍破坏方块
-- 神印仅单片段，尚未用 jigsaw 连接件拼装侧翼变体
 - 神印陆地落点的视觉贴合（悬空/埋入山体）未做截图抽查

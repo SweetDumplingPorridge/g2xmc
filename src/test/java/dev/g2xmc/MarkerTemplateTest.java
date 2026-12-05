@@ -6,7 +6,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.InputStream;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
@@ -15,45 +17,61 @@ import net.minecraft.nbt.NbtIo;
 import org.junit.jupiter.api.Test;
 
 /**
- * Guards the generated Jigsaw template. 26.2 data packs only accept compressed
+ * Guards the generated Jigsaw templates. 26.2 data packs only accept compressed
  * NBT, so a bad byte or a stale palette index is invisible until worldgen runs;
- * this test reads the shipped file the same way {@code StructureTemplate} does.
+ * this test reads the shipped files the same way {@code StructureTemplate} does.
  */
 class MarkerTemplateTest {
-	private static final String PATH = "/data/g2xmc/structure/marker/marker.nbt";
+	private static final String DIR = "/data/g2xmc/structure/marker/";
+	private static final String CORE = DIR + "marker.nbt";
+	private static final String WING_SPAWNER = DIR + "side_spawner.nbt";
+	private static final String WING_CACHE = DIR + "side_cache.nbt";
 	/** SharedConstants.getCurrentVersion().dataVersion() of 26.2. */
 	private static final int DATA_VERSION_26_2 = 4903;
 
 	@Test
-	void templateHasExpectedSizeAndPalette() throws Exception {
-		CompoundTag tag = read();
+	void coreHasExpectedSizeAndBlocks() throws Exception {
+		CompoundTag tag = read(CORE);
 		assertEquals(DATA_VERSION_26_2, tag.getIntOr("DataVersion", -1),
 				"DataVersion must match 26.2, otherwise the data fixer rewrites block ids");
+		assertEquals(List.of(7, 4, 7), ints(tag.getListOrEmpty("size")), "core template size");
 
-		ListTag size = tag.getListOrEmpty("size");
-		assertEquals(List.of(7, 4, 7), ints(size), "template size");
+		Map<String, Integer> counts = countsByBlock(tag);
+		// 48, not 49: the anchor connector occupies (3, 0, 3) and resolves back to
+		// g2xmc:marker_base on placement, so the world still shows a full platform.
+		assertEquals(48, counts.getOrDefault("g2xmc:marker_base", 0), "platform");
+		assertEquals(3, counts.getOrDefault("g2xmc:marker", 0), "pillar");
+		assertEquals(2, counts.getOrDefault("g2xmc:necro_spawner", 0), "spawners");
+		assertEquals(1, counts.getOrDefault("minecraft:chest", 0), "supply chest");
+		assertEquals(3, counts.getOrDefault("minecraft:jigsaw", 0), "connectors");
+		assertEquals(139, counts.getOrDefault("minecraft:air", 0), "clearing volume");
+		assertEquals(196, tag.getListOrEmpty("blocks").size(), "total block entries");
+	}
 
-		List<String> palette = palette(tag);
-		assertEquals(List.of("minecraft:air", "g2xmc:marker_base", "g2xmc:marker",
-				"g2xmc:necro_spawner", "minecraft:chest"), palette);
+	/** A template must name every cell once; duplicates would make the file order dependent. */
+	@Test
+	void noCellIsWrittenTwice() throws Exception {
+		for (String path : List.of(CORE, WING_SPAWNER, WING_CACHE)) {
+			CompoundTag tag = read(path);
+			Map<List<Integer>, String> byPos = byPos(tag);
+			assertEquals(tag.getListOrEmpty("blocks").size(), byPos.size(),
+					path + " writes at least one cell twice");
+		}
 	}
 
 	@Test
 	void everyBlockUsesAPaletteIndexThatExists() throws Exception {
-		CompoundTag tag = read();
-		int paletteSize = tag.getListOrEmpty("palette").size();
-		ListTag blocks = tag.getListOrEmpty("blocks");
-		// 49 platform + 3 core + 2 spawners + 1 chest, plus the 141 air cells of the
-		// 7x3x7 volume above the platform that clear trees and tall grass on placement.
-		assertEquals(196, blocks.size(), "structure blocks + clearing volume");
-
-		for (int i = 0; i < blocks.size(); i++) {
-			CompoundTag block = blocks.getCompoundOrEmpty(i);
-			int state = block.getIntOr("state", -1);
-			assertTrue(state >= 0 && state < paletteSize,
-					"block " + i + " uses palette index " + state + " of " + paletteSize);
-			ListTag pos = block.getListOrEmpty("pos");
-			assertEquals(3, pos.size(), "block " + i + " needs a 3 element pos");
+		for (String path : List.of(CORE, WING_SPAWNER, WING_CACHE)) {
+			CompoundTag tag = read(path);
+			int paletteSize = tag.getListOrEmpty("palette").size();
+			ListTag blocks = tag.getListOrEmpty("blocks");
+			for (int i = 0; i < blocks.size(); i++) {
+				CompoundTag block = blocks.getCompoundOrEmpty(i);
+				int state = block.getIntOr("state", -1);
+				assertTrue(state >= 0 && state < paletteSize,
+						path + " block " + i + " uses palette index " + state + " of " + paletteSize);
+				assertEquals(3, block.getListOrEmpty("pos").size(), path + " block " + i + " needs a 3 element pos");
+			}
 		}
 	}
 
@@ -63,45 +81,98 @@ class MarkerTemplateTest {
 	 */
 	@Test
 	void footprintAboveThePlatformIsClearedToAir() throws Exception {
-		CompoundTag tag = read();
-		ListTag blocks = tag.getListOrEmpty("blocks");
-		List<String> palette = palette(tag);
-		int air = palette.indexOf("minecraft:air");
-		assertTrue(air >= 0, "palette must contain air");
-
-		java.util.Map<List<Integer>, String> byPos = new java.util.HashMap<>();
-		for (int i = 0; i < blocks.size(); i++) {
-			CompoundTag block = blocks.getCompoundOrEmpty(i);
-			ListTag pos = block.getListOrEmpty("pos");
-			byPos.put(List.of(pos.getIntOr(0, 0), pos.getIntOr(1, 0), pos.getIntOr(2, 0)),
-					palette.get(block.getIntOr("state", -1)));
-		}
+		Map<List<Integer>, String> byPos = byPos(read(CORE));
 
 		for (List<Integer> corner : List.of(List.of(0, 1, 0), List.of(6, 3, 6), List.of(0, 3, 6))) {
 			assertEquals("minecraft:air", byPos.get(corner), "platform volume cell " + corner + " must be air");
 		}
-		assertEquals(141, byPos.values().stream().filter("minecraft:air"::equals).count(),
+		assertEquals(139, byPos.values().stream().filter("minecraft:air"::equals).count(),
 				"one air cell per empty position in the 7x3x7 volume above the platform");
 		assertEquals("g2xmc:marker", byPos.get(List.of(3, 2, 3)), "the pillar centre must stay a Marker block");
 	}
 
+	/**
+	 * The core carries three connectors: west and east for wings, plus an anchor
+	 * named {@code g2xmc:marker/root} that {@code MarkerStructures.build} uses to
+	 * assemble the same pieces as worldgen. The anchor must resolve back to a
+	 * platform block, otherwise placing the structure would punch a hole in it.
+	 */
 	@Test
-	void chestCarriesTheLootTable() throws Exception {
-		CompoundTag tag = read();
+	void coreCarriesWingConnectorsAndAnAnchor() throws Exception {
+		Map<List<Integer>, CompoundTag> jigsaws = jigsaws(read(CORE));
+
+		assertJigsaw(jigsaws.get(List.of(0, 1, 3)), "west_up", "g2xmc:marker/side", "g2xmc:marker/side",
+				"minecraft:air");
+		assertJigsaw(jigsaws.get(List.of(6, 1, 3)), "east_up", "g2xmc:marker/side", "g2xmc:marker/side",
+				"minecraft:air");
+		assertJigsaw(jigsaws.get(List.of(3, 0, 3)), "up_north", "g2xmc:marker/root", "minecraft:empty",
+				"g2xmc:marker_base");
+	}
+
+	/**
+	 * A wing's own connector must point at {@code minecraft:empty}: {@code
+	 * JigsawBlock.canAttach} only compares {@code source.target} with {@code
+	 * target.name}, so a wing that targeted {@code g2xmc:marker/side} would let a
+	 * depth-2 structure chain a second wing onto the first.
+	 */
+	@Test
+	void wingsCannotGrowFurtherWings() throws Exception {
+		for (String path : List.of(WING_SPAWNER, WING_CACHE)) {
+			CompoundTag tag = read(path);
+			assertEquals(List.of(4, 3, 5), ints(tag.getListOrEmpty("size")), path + " size");
+			Map<List<Integer>, CompoundTag> jigsaws = jigsaws(tag);
+			assertEquals(1, jigsaws.size(), path + " needs exactly one connector");
+			CompoundTag connector = jigsaws.values().iterator().next();
+			assertEquals("g2xmc:marker/side", connector.getStringOr("name", ""));
+			assertEquals("minecraft:empty", connector.getStringOr("target", ""),
+					path + " must not be able to attach another wing");
+		}
+	}
+
+	@Test
+	void wingsDifferInTheirContent() throws Exception {
+		Map<String, Integer> spawner = countsByBlock(read(WING_SPAWNER));
+		assertEquals(1, spawner.getOrDefault("g2xmc:necro_spawner", 0), "spawner wing content");
+		assertEquals(0, spawner.getOrDefault("minecraft:chest", 0), "spawner wing must not hold a chest");
+		assertEquals(31, spawner.getOrDefault("g2xmc:marker_base", 0), "wing floor 4x5 plus parapet");
+
+		Map<String, Integer> cache = countsByBlock(read(WING_CACHE));
+		assertEquals(1, cache.getOrDefault("minecraft:chest", 0), "cache wing content");
+		assertEquals(0, cache.getOrDefault("g2xmc:necro_spawner", 0), "cache wing must not hold a spawner");
+	}
+
+	@Test
+	void chestsCarryTheLootTable() throws Exception {
+		assertChestLoot(read(CORE), "minecraft:chests/simple_dungeon");
+		assertChestLoot(read(WING_CACHE), "minecraft:chests/stronghold_corridor");
+	}
+
+	private static void assertChestLoot(CompoundTag tag, String expected) {
+		List<String> palette = palette(tag);
 		ListTag blocks = tag.getListOrEmpty("blocks");
 		CompoundTag chest = blocks.compoundStream()
-				.filter(block -> block.getIntOr("state", -1) == palette(tag).indexOf("minecraft:chest"))
+				.filter(block -> block.getIntOr("state", -1) == palette.indexOf("minecraft:chest"))
 				.findFirst()
 				.orElseThrow(() -> new AssertionError("template has no chest"));
 		CompoundTag nbt = chest.getCompound("nbt")
 				.orElseThrow(() -> new AssertionError("chest block has no block entity data"));
 		assertEquals("minecraft:chest", nbt.getStringOr("id", ""));
-		assertEquals("minecraft:chests/simple_dungeon", nbt.getStringOr("LootTable", ""));
+		assertEquals(expected, nbt.getStringOr("LootTable", ""));
 	}
 
-	private static CompoundTag read() throws Exception {
-		try (InputStream in = MarkerTemplateTest.class.getResourceAsStream(PATH)) {
-			assertNotNull(in, "structure template missing from resources: " + PATH);
+	private static void assertJigsaw(CompoundTag jigsaw, String orientation, String name, String target,
+			String finalState) {
+		assertNotNull(jigsaw, "missing jigsaw connector");
+		assertEquals("minecraft:jigsaw", jigsaw.getStringOr("id", ""));
+		assertEquals(orientation, jigsaw.getStringOr("orientation", ""), "orientation property");
+		assertEquals(name, jigsaw.getStringOr("name", ""));
+		assertEquals(target, jigsaw.getStringOr("target", ""));
+		assertEquals(finalState, jigsaw.getStringOr("final_state", ""), "final_state");
+	}
+
+	private static CompoundTag read(String path) throws Exception {
+		try (InputStream in = MarkerTemplateTest.class.getResourceAsStream(path)) {
+			assertNotNull(in, "structure template missing from resources: " + path);
 			return NbtIo.readCompressed(in, NbtAccounter.unlimitedHeap());
 		}
 	}
@@ -113,6 +184,45 @@ class MarkerTemplateTest {
 			names.add(palette.getCompoundOrEmpty(i).getStringOr("Name", ""));
 		}
 		return names;
+	}
+
+	private static Map<List<Integer>, String> byPos(CompoundTag tag) {
+		List<String> palette = palette(tag);
+		ListTag blocks = tag.getListOrEmpty("blocks");
+		Map<List<Integer>, String> byPos = new LinkedHashMap<>();
+		for (int i = 0; i < blocks.size(); i++) {
+			CompoundTag block = blocks.getCompoundOrEmpty(i);
+			ListTag pos = block.getListOrEmpty("pos");
+			byPos.put(List.of(pos.getIntOr(0, 0), pos.getIntOr(1, 0), pos.getIntOr(2, 0)),
+					palette.get(block.getIntOr("state", -1)));
+		}
+		return byPos;
+	}
+
+	/** Jigsaw block entity data keyed by position, with the palette's orientation folded in. */
+	private static Map<List<Integer>, CompoundTag> jigsaws(CompoundTag tag) {
+		ListTag paletteTag = tag.getListOrEmpty("palette");
+		ListTag blocks = tag.getListOrEmpty("blocks");
+		Map<List<Integer>, CompoundTag> found = new LinkedHashMap<>();
+		for (int i = 0; i < blocks.size(); i++) {
+			CompoundTag block = blocks.getCompoundOrEmpty(i);
+			CompoundTag entry = paletteTag.getCompoundOrEmpty(block.getIntOr("state", -1));
+			if (!"minecraft:jigsaw".equals(entry.getStringOr("Name", ""))) {
+				continue;
+			}
+			CompoundTag nbt = block.getCompound("nbt").orElse(new CompoundTag()).copy();
+			nbt.putString("orientation",
+					entry.getCompound("Properties").orElse(new CompoundTag()).getStringOr("orientation", ""));
+			ListTag pos = block.getListOrEmpty("pos");
+			found.put(List.of(pos.getIntOr(0, 0), pos.getIntOr(1, 0), pos.getIntOr(2, 0)), nbt);
+		}
+		return found;
+	}
+
+	private static Map<String, Integer> countsByBlock(CompoundTag tag) {
+		Map<String, Integer> counts = new LinkedHashMap<>();
+		byPos(tag).values().forEach(name -> counts.merge(name, 1, Integer::sum));
+		return counts;
 	}
 
 	private static List<Integer> ints(ListTag list) {

@@ -39,6 +39,7 @@
 | [D30](#d30--神印柱只有最底层方块驱动计时) | 2026-12-05 | 只有最底层方块计时 | 有效 |
 | [D31](#d31--terrain_adaptation-保持-beard_thin否决-beard_box) | 2026-12-05 | 保持 `beard_thin` | 有效 |
 | [D32](#d32--首领血条绑定实体生命周期事件不绑定实例) | 2026-12-05 | 首领血条生命周期 | 有效 |
+| [D33](#d33--神印改为核心--侧翼多片段-jigsaw侧翼用战利品箱而非-vault) | 2026-12-05 | 神印多片段 + 侧翼变体 | 有效 |
 
 ---
 
@@ -279,3 +280,14 @@
 - **为什么不写 Mixin**：Fabric API 已提供这两个事件，AGENTS §4 要求 API 优先；事件同时覆盖世界生成、刷怪、转化、维度切换等所有入口，比在每个实体类里手写跟踪更不易漏。
 - **影响**：新增首领来源只要打 `g2_boss` 标签即可获得血条，不必在实体类里再调 `track`（`makeBoss` 中的调用保留，用于「生成后立刻可见」）；`NecromorphEntity.remove` 的清理留作幂等兜底。客户端零改动，仍然只接收原版 BossEvent 包。
 - **验证**：GameTest `bossBarComesBackAfterChunkReload`（UNLOAD 清条 → LOAD 重建并重新显示给 48 格内玩家）与 `bossBarIsDroppedWhenTheBossDies`（骷髅体首领 `discard` 后由 tick 清扫清条）。反向验证：注释掉 `BossBars.init()` 后前者在「bar survived the unload」断言处失败。
+
+## D33 — 神印改为「核心 + 侧翼」多片段 Jigsaw，侧翼用战利品箱而非 vault
+
+- **日期**：2026-12-05
+- **决策**：神印从单片段改为「核心 + 侧翼」两层 Jigsaw：核心（7×4×7）在 `(0,1,3)` / `(6,1,3)` 各挂一个 `g2xmc:marker/side` 连接件，侧翼（4×3×5）两种变体从 `g2xmc:marker/side` 池抽取，结构 `size: 1 → 2`。调试与测试路径改用 `JigsawPlacement.generateJigsaw`，锚点为核心模板 `(3,0,3)` 的 `g2xmc:marker/root` 连接件。
+- **理由**：单片段神印只有「平台 + 柱 + 两个刷怪笼」，搜刮与遭遇密度都不够，而多片段 Jigsaw 正是原版表达「主殿 + 侧室」的标准做法。用连接件而不是把侧室写进同一张模板，是因为侧室要随机出现在不同方位、并在两种变体里随机——模板做不到，池可以。
+- **为什么侧翼的 `target` 必须是 `minecraft:empty`**：`JigsawBlock.canAttach` 只校验 `source.target == target.name`，不反向校验。侧翼若把自己的 target 也设为 `g2xmc:marker/side`，depth 2 内它就会在自己身上再长一层侧翼；指向 `minecraft:empty` 后池解析为空，链式生长自然终止。
+- **为什么不用 `minecraft:vault`**：vault 需要试炼钥匙才能开启，本 mod 目前没有这类物品，放进去等于给玩家一个打不开的奖励。改用战利品箱（`chests/stronghold_corridor`）承担「宝库变体」的意图；等钥匙系统落地再换回 vault 只需改模板 NBT。
+- **关键约束（踩过）**：`StructurePoolElement.getGroundLevelDelta()` 在 26.2 返回 **1**，`JigsawPlacement` 据此把整段下移一格。因此调试路径的锚点必须放在**柱底**（`center`）而不是基座层（`center.below()`），否则基座会埋进地里一格。
+- **影响**：`size` 与 `MarkerStructures.MAX_DEPTH` 必须同步（单测已锁）；核心模板 `(3,0,3)` 被锚点占用，其 `final_state` 必须写回 `g2xmc:marker_base` 才不会在平台上留洞；侧翼的 `final_state` 一律为 air，兼作开口清场。要「四向侧翼」只需在核心另外两条边各加一个连接件，池不用改。
+- **验证**：种子 `g2xmc-wings` 实测 3 处，每处 111 个基座（49 + 31 + 31）、3 柱、3–4 刷怪笼、1–3 箱、**残留 jigsaw 0 个**；`tools/render_site.py` 渲染三处确认侧翼与基座同层贴地。单测 `MarkerTemplateTest`（连接件 NBT / final_state / 侧翼不可再生长 / 模板坐标唯一）与 GameTest `markerBuilderPlacesTheWorldgenTemplate`（侧翼存在、jigsaw 全部解析）共同守护。

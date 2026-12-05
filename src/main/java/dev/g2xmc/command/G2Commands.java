@@ -169,7 +169,7 @@ public final class G2Commands {
 						.then(Commands.literal("marker").executes(ctx -> {
 							ServerLevel level = ctx.getSource().getLevel();
 							BlockPos pos = BlockPos.containing(ctx.getSource().getPosition());
-							dev.g2xmc.world.MarkerStructures.build(level, pos, level.getRandom());
+							dev.g2xmc.world.MarkerStructures.build(level, pos);
 							ctx.getSource().sendSuccess(() -> Component.literal("已在此处生成神印结构"), false);
 							return 1;
 						}))

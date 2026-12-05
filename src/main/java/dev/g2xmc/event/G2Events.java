@@ -110,7 +110,7 @@ public final class G2Events {
 		net.minecraft.core.BlockPos base = net.minecraft.core.BlockPos.containing(
 				player.position().add(look.x * 6.0, 0, look.z * 6.0));
 		if (level.getBlockState(base).isAir()) {
-			dev.g2xmc.world.MarkerStructures.build(level, base, level.getRandom());
+			dev.g2xmc.world.MarkerStructures.build(level, base);
 		}
 		dev.g2xmc.world.NecromorphSpawner.spawn(level, base.offset(2, 1, 2),
 				dev.g2xmc.entity.Variant.MELEE, false, false);

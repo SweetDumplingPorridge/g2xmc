@@ -12,6 +12,8 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import org.junit.jupiter.api.Test;
@@ -26,9 +28,14 @@ import org.junit.jupiter.params.provider.ValueSource;
  * so a {@code size: 0} structure produces a valid generation point but an empty
  * {@code StructureStart} — the structure then silently never generates, and
  * {@code /locate} walks the whole search radius finding nothing.
+ *
+ * <p>{@code size} is also pinned to {@link dev.g2xmc.world.MarkerStructures#MAX_DEPTH}:
+ * the debug builder assembles the same pieces with that depth, so the two would
+ * silently disagree if one changed without the other.
  */
 class MarkerStructureJsonTest {
 	private static final String DIR = "/data/g2xmc/worldgen/structure/";
+	private static final String POOLS = "/data/g2xmc/worldgen/template_pool/marker/";
 	private static final String TAGS = "/data/g2xmc/tags/worldgen/biome/";
 
 	@ParameterizedTest
@@ -44,6 +51,33 @@ class MarkerStructureJsonTest {
 		int size = json.get("size").getAsInt();
 		assertTrue(size >= 1, name + " declares size " + size
 				+ ", which yields an empty StructureStart and never generates");
+		assertEquals(dev.g2xmc.world.MarkerStructures.MAX_DEPTH, size, name
+				+ " must match MarkerStructures.MAX_DEPTH, otherwise worldgen and /g2 marker build different pieces");
+	}
+
+	/**
+	 * The wing pool needs a rigid projection (a wing must not be re-levelled onto
+	 * the terrain independently of the core) and at least two variants, otherwise
+	 * "side wing" means a single repeated alcove.
+	 */
+	@Test
+	void sidePoolOffersRigidWingVariants() throws Exception {
+		JsonObject pool = readJson(POOLS + "side.json");
+		assertEquals("minecraft:empty", pool.get("fallback").getAsString(),
+				"an empty fallback keeps a wing optional rather than forcing a filler piece");
+
+		JsonArray elements = pool.getAsJsonArray("elements");
+		assertTrue(elements.size() >= 2, "a single wing variant would make every Marker identical");
+		for (JsonElement element : elements) {
+			JsonObject descriptor = element.getAsJsonObject().getAsJsonObject("element");
+			assertEquals("minecraft:single_pool_element", descriptor.get("element_type").getAsString(),
+					"wings are single template pieces");
+			assertEquals("rigid", descriptor.get("projection").getAsString(),
+					"a rigid wing keeps its floor flush with the core platform");
+			String location = descriptor.get("location").getAsString();
+			assertTrue(location.startsWith("g2xmc:marker/side"),
+					"unexpected wing template: " + location);
+		}
 	}
 
 	/**

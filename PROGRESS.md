@@ -1,5 +1,29 @@
 # PROGRESS
 
+## 2026-12-05 14:55 — 神印多片段化（侧翼变体）+ 离线等距渲染
+
+| 项 | 内容 |
+| --- | --- |
+| 结构 | 核心 7×4×7 + 两种侧翼 4×3×5；三个维度结构 JSON 的 `size: 1 → 2`（核心 depth 0，侧翼 depth 1） |
+| 连接件 | 核心在 `(0,1,3)` / `(6,1,3)` 各挂一个 `g2xmc:marker/side`（`west_up` / `east_up`，`final_state: air`）；侧翼在自身 `(3,1,2)` 挂一个同名连接件，但 `target/pool = minecraft:empty` |
+| 为什么侧翼必须指向 empty | `JigsawBlock.canAttach` **只比较** `source.target == target.name`，不反向校验。侧翼若沿用 `g2xmc:marker/side` 作为 target，depth-2 时会在侧翼上再长一层侧翼 |
+| 侧翼变体 | `side_spawner`（1 个 `necro_spawner`，权重 3）/ `side_cache`（1 个战利品箱 `chests/stronghold_corridor`，权重 2）；池 `g2xmc:marker/side`，fallback `minecraft:empty` |
+| 为什么不用 `minecraft:vault` | 本 mod 没有试炼钥匙类物品，vault 无法开启，奖励等于死的；改用战利品箱保留「宝库变体」的意图（D33） |
+| 调试路径 | `MarkerStructures.build` 改调 `JigsawPlacement.generateJigsaw(startPool, g2xmc:marker/root, MAX_DEPTH=2, center, keepJigsaws=false)`——与 `/place jigsaw` 同一装配入口。旧的手工 `placeInWorld` 不应用 `JigsawReplacementProcessor`，会把 jigsaw 方块留在世界里 |
+| 坑 1 | `StructurePoolElement.getGroundLevelDelta()` 在 26.2 返回 **1**（不是 0），`JigsawPlacement` 据此把整段下移一格 → 锚点必须放在**柱底**（`center`）而不是基座层，基座才仍落在 `center.below()` |
+| 坑 2 | 生成器 `put()` 原先允许同坐标多条记录（锚点覆盖基座），模板里出现重复坐标 → 改为「一坐标一条目、后写覆盖」，单测锁唯一性 |
+| 实测（种子 `g2xmc-wings`，3 处） | 每处 **111 基座**（49 + 31 + 31 = 核心 + 两侧翼）、3 柱、3–4 刷怪笼、1–3 箱、**残留 jigsaw = 0**；侧翼随机落在 ±X 或 ±Z（核心整体随机旋转） |
+| 视觉抽查 | 新增 `tools/render_site.py`：从 `run/server` 存档离线渲染等距 PNG（painter 算法 + 只画暴露面 + 默认隐藏植被）。三处站点肉眼确认：侧翼与基座同层、贴地、开口朝基座，无悬空 |
+| 渲染器踩坑 | `UNKNOWN` 原为单个三元组，被 `top, left, right = ...` 当三次元组解包成整数，`bytes(204)` 每次往缓冲区尾部追加 204 个零字节 → PNG 下半截全黑。改为三元组的三元组 |
+| 验收 | `./gradlew build` ✅ 31/31 单测；`./gradlew runGameTest` ✅ 17/17（含并行会话新增的 2 项血条测试） |
+
+### 待办（更新）
+
+1. 地基裙边：维持现状（owner 决定；残余边缘悬空见 D24/D31）
+2. ~~jigsaw 连接件扩增~~ ✅ 本轮完成（D33）
+3. ~~视觉抽查~~ ✅ 本轮以离线渲染替代（`tools/render_site.py`）
+4. 若要「四向侧翼」，在核心另外两条边各加一个连接件即可，池无需改动
+
 ## 2026-12-05 14:25 — 首领血条生命周期：区块重载丢失 + 卸载残留
 
 | 项 | 内容 |
