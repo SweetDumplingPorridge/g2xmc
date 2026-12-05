@@ -122,9 +122,12 @@ any code. It is the contract between the human owner and every agent working her
 
 ## 10. Documentation duties
 
-- Record important design decisions (why, not only what) in
-  `docs/DECISIONS.md` when it exists, otherwise in the commit message and
-  `docs/ENVIRONMENT.md` "known issues" section.
+- Record important design decisions (why, not only what) in `DECISIONS.md`
+  (repository root, numbered entries) — this is the same file that `README.md`,
+  `CONTRIBUTING.md` and `docs/README.md` point at. Add a numbered entry, never
+  rewrite an existing one: when a decision is reversed, keep the old entry and
+  mark it as superseded by the new number. Fall back to the commit message and
+  `docs/ENVIRONMENT.md` "known issues" only for decisions too small to number.
 - Keep `README.md` commands accurate; if a task name changes, update the docs in
   the same commit.
 - When the mod identity changes (name, id, package), update in one pass:
