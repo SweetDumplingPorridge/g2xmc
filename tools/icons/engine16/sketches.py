@@ -139,6 +139,10 @@ def tights():
 
 
 SKETCHES = {
+    # Per-item strength matters: at 0.85 this model paints its "potion bottle"
+    # prior (an orange cork) over the sketch on every seed, so 1247 needs <=0.6
+    # together with an explicit "no cork" in the prompt. Measured: cork pixels in
+    # the top 4 rows went from 2-4 (i.e. a drawn cork) to 0 at strength 0.45-0.6.
     1440: ('a pair of interlocked steel rings, metal clasp, engraved cross emblem',
            lambda: housing('cross')),
     1441: ('a pair of interlocked steel rings, metal clasp, engraved square emblem',
@@ -152,8 +156,33 @@ SKETCHES = {
     587: ('a pair of sheer dark tights', tights),
 }
 
+# strength that each item needs; the default 0.85 overrides the sketch too hard
+# on shapes the model has a strong prior about (bottles).
+STRENGTH = {1440: 0.85, 1441: 0.85, 1247: 0.55, 1248: 0.85,
+            771: 0.85, 636: 0.85, 587: 0.85}
+
 
 def get(uid):
     """-> (prompt, (16,16,4) uint8 sketch)."""
     prompt, fn = SKETCHES[int(uid)]
-    return prompt, fn()
+    return prompt, _sanitise(fn())
+
+
+def _sanitise(sketch):
+    """Keep the sketch off the model's magenta key.
+
+    The key is (255,0,255), and img2img echoes key-ish pixels from the input
+    straight into the output: the 636 candidate kept two (200,30,173) pixels that
+    came from the sketch's own anti-aliased edge, and they stayed visible after
+    folding. Pulling any key-like input colour toward its grey value removes them
+    at the source instead of trying to key them out afterwards.
+    """
+    a = np.asarray(sketch, np.uint8).copy()
+    px = a[..., :3].astype(np.int16)
+    keyish = (px[..., 0] > 150) & (px[..., 2] > 150) & (px[..., 1] < 110)
+    if keyish.any():
+        grey = px[keyish].mean(1)
+        a[..., 0][keyish] = grey.astype(np.uint8)
+        a[..., 1][keyish] = grey.astype(np.uint8)
+        a[..., 2][keyish] = grey.astype(np.uint8)
+    return a
