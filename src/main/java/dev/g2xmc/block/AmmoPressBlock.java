@@ -84,8 +84,11 @@ public class AmmoPressBlock extends Block {
 		}
 		if (!stack.isEmpty() && stack.getItem() instanceof GunItem gun) {
 			if (player.isShiftKeyDown()) {
-				// Manual unload: the same 1% conversion the automatic 换枪 path applies.
-				return WeaponReserve.unload(serverPlayer, stack) > 0
+				// Manual unload: the same conversion the automatic 换枪 path applies.
+				// Success is "rounds left the gun", not "material was paid": one
+				// leftover round is worth less than a material at the press ratio,
+				// so a legitimate unload can pay nothing.
+				return WeaponReserve.unload(serverPlayer, stack).changed()
 						? sound(level, pos)
 						: InteractionResult.FAIL;
 			}
@@ -102,9 +105,14 @@ public class AmmoPressBlock extends Block {
 			return InteractionResult.FAIL;
 		}
 		ItemStack working = racked.copy();
-		boolean changed = player.isShiftKeyDown()
-				? WeaponReserve.unload(serverPlayer, working) > 0
-				: press(serverPlayer, working, gun.definition());
+		boolean changed;
+		if (player.isShiftKeyDown()) {
+			// The rack holds a copy, so unlike the held-gun path this must write the
+			// cleared reserve back even when the unload paid nothing.
+			changed = WeaponReserve.unload(serverPlayer, working).changed();
+		} else {
+			changed = press(serverPlayer, working, gun.definition());
+		}
 		if (!changed) {
 			return InteractionResult.FAIL;
 		}

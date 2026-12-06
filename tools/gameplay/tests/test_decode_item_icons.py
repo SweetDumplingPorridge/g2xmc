@@ -68,3 +68,25 @@ class IconExporterOutputTest(unittest.TestCase):
         self.assertEqual("items/0001_sample.png", rows[0]["PNG"])
         self.assertEqual("", rows[1]["PNG"])
         self.assertEqual([existing], list(existing.parent.glob("*.png")))
+
+    def test_a_failed_unpack_leaves_no_temp_directory(self):
+        # The temp directory must be owned by the same context that runs unpack,
+        # otherwise a failing unpacker leaks one per attempt (economy review P3).
+        created = []
+
+        def failing_unpack(pak, repak, work):
+            created.append(work)
+            Path(work, "partial.txt").write_text("half-way", encoding="utf-8")
+            raise RuntimeError("repak died")
+
+        argv = ["decode_item_icons.py", "--tables", str(self.tables), "--out", str(self.out),
+                "--pak", "unused.pak", "--repak", "unused"]
+        with patch.object(sys, "argv", argv), patch.object(exporter, "unpack", side_effect=failing_unpack):
+            with self.assertRaises(RuntimeError):
+                exporter.main()
+
+        self.assertEqual(1, len(created), "unpack must have been tried once")
+        self.assertFalse(Path(created[0]).exists(),
+                         "the temp directory survived a failed unpack: %s" % created[0])
+        # The user's output directory is untouched by the failure.
+        self.assertEqual([], list(self.out.glob("*.png")))

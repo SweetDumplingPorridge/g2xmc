@@ -675,11 +675,14 @@ public final class SliceGameTest {
 	}
 
 	/**
-	 * Unloading converts reserve rounds back into ammo material, losing 1% floored
-	 * with a minimum of one (owner's ruling, 2026-12-06).
+	 * Unloading converts reserve rounds back into ammo material at the press's own
+	 * ratio, then loses 1% floored with a minimum of one (owner's ruling, plus the
+	 * arbitrage fix from the economy review).
 	 *
-	 * <p>The boundary cases are the point: 100 rounds keep 99, 50 rounds lose the
-	 * minimum one (floor(0.5) = 0), and a single round returns nothing.
+	 * <p>The press charges 3 material for 6 rounds, so a round is worth half a
+	 * material. Paying one material per round (the old behaviour) let a player
+	 * press 3 -> 6 rounds and unload 6 -> 5 material for a net gain of 2 per
+	 * cycle; the closed loop is asserted below.
 	 */
 	@GameTest(maxTicks = 60)
 	public void unloadTurnsReserveIntoMaterialAtOnePercentLess(GameTestHelper helper) {
@@ -689,29 +692,79 @@ public final class SliceGameTest {
 		profile.scrap = 0;
 
 		ItemStack gun = new ItemStack(G2Items.LIGHT_PISTOL);
+		// 100 rounds = 50 material at 3-for-6; floor(50 * 1%) = 0, so the minimum
+		// loss of one applies and 49 comes back.
 		WeaponReserve.set(gun, 100);
 
-		helper.assertTrue(WeaponReserve.unload(player, gun) == 99,
-				"100 rounds must unload into 99 material");
-		helper.assertTrue(profile.scrap == 99, "the material must be credited, was " + profile.scrap);
+		var unloaded = WeaponReserve.unload(player, gun);
+		helper.assertTrue(unloaded.roundsRemoved() == 100, "the unload must report the rounds it took");
+		helper.assertTrue(unloaded.material() == 49,
+				"100 rounds are worth 50 material, less the minimum one, was " + unloaded.material());
+		helper.assertTrue(profile.scrap == 49, "the material must be credited, was " + profile.scrap);
 		helper.assertTrue(WeaponReserve.of(gun) == 0, "the reserve must be emptied");
 
 		// A second unload finds nothing: no double payout.
-		helper.assertTrue(WeaponReserve.unload(player, gun) == 0, "a second unload must be a no-op");
-		helper.assertTrue(profile.scrap == 99, "the second unload must not pay again");
+		helper.assertTrue(!WeaponReserve.unload(player, gun).changed(), "a second unload must be a no-op");
+		helper.assertTrue(profile.scrap == 49, "the second unload must not pay again");
 
-		// floor(50 * 1%) = 0, so the minimum loss of one applies.
-		WeaponReserve.set(gun, 50);
-		helper.assertTrue(WeaponReserve.unload(player, gun) == 49,
-				"50 rounds lose the minimum one material");
+		// 2 rounds = 1 material, which the 1% loss empties: floor(1 * 1%) = 0, so
+		// the minimum loss of one applies and nothing comes back.
+		WeaponReserve.set(gun, 2);
+		var small = WeaponReserve.unload(player, gun);
+		helper.assertTrue(small.roundsRemoved() == 2, "the reserve must still be cleared");
+		helper.assertTrue(small.material() == 0, "1 material less the minimum loss is nothing");
+		helper.assertTrue(WeaponReserve.of(gun) == 0, "a zero payout must still clear the reserve");
 
-		// A single round is entirely loss.
+		// A single round is worth less than one material, so it pays nothing but
+		// still counts as a completed unload (this is the P2 fix: success is
+		// "rounds left the gun", not "material was paid").
 		WeaponReserve.set(gun, 1);
-		helper.assertTrue(WeaponReserve.unload(player, gun) == 0,
-				"one round returns no material (minimum loss 1)");
-		helper.assertTrue(profile.scrap == 148, "the balance must be 99 + 49, was " + profile.scrap);
+		var single = WeaponReserve.unload(player, gun);
+		helper.assertTrue(single.changed(), "clearing the last round must count as an unload");
+		helper.assertTrue(single.material() == 0, "half a material rounds down to nothing");
+		helper.assertTrue(profile.scrap == 49, "the balance must be unchanged at 49, was " + profile.scrap);
 		helper.succeed();
 	}
+
+	/**
+	 * Pressing and unloading must not create material.
+	 *
+	 * <p>This is the regression the economy review asked for: with the shipped
+	 * 3-for-6 press, a cycle of press -> unload must leave the balance at or below
+	 * where it started, at every reachable reserve size.
+	 */
+	@GameTest(maxTicks = 60)
+	public void pressAndUnloadNeverCreatesMaterial(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.getInventory().clearContent();
+		PlayerProfile profile = Profiles.get(player);
+
+		ItemStack gun = new ItemStack(G2Items.LIGHT_PISTOL);
+		var press = GameplayData.economyRules().press();
+		int cap = WeaponReserve.capacity(GameplayData.weapon("light_pistol"));
+
+		// Start with enough material to press several batches, then drain it.
+		long start = (long) press.scrapCost() * 10;
+		profile.scrap = start;
+		int cycles = 0;
+		while (profile.scrap >= press.scrapCost()) {
+			long before = profile.scrap;
+			if (!dev.g2xmc.block.AmmoPressBlock.press(player, gun, GameplayData.weapon("light_pistol"))) {
+				break;
+			}
+			long afterPress = profile.scrap;
+			helper.assertTrue(afterPress < before, "a press must cost material");
+			WeaponReserve.unload(player, gun);
+			helper.assertTrue(profile.scrap <= before,
+					"a press+unload cycle at " + before + " material ended at " + profile.scrap
+							+ " (reserve cap " + cap + ")");
+			cycles++;
+			helper.assertTrue(cycles < 100, "the cycle count ran away, the guard is not working");
+		}
+		helper.assertTrue(cycles > 0, "the fixture never managed a single cycle");
+		helper.succeed();
+	}
+
 
 	/** Changing the weapon in a slot unloads the outgoing gun automatically. */
 	@GameTest(maxTicks = 60)
@@ -727,11 +780,12 @@ public final class SliceGameTest {
 				"assign() rejected the first gun");
 		helper.assertTrue(profile.scrap == 0, "assigning into an empty slot must not unload");
 
-		// Replacing the gun in slot 0 must unload the outgoing one: 100 -> 99.
+		// Replacing the gun in slot 0 must unload the outgoing one. 100 rounds are
+		// worth 50 material at the 3-for-6 press, less the minimum loss of one.
 		helper.assertTrue(dev.g2xmc.combat.WeaponSlots.assign(player, 0, new ItemStack(G2Items.AR)),
 				"assign() rejected the second gun");
-		helper.assertTrue(profile.scrap == 99,
-				"changing the weapon must unload 100 rounds into 99 material, was " + profile.scrap);
+		helper.assertTrue(profile.scrap == 49,
+				"changing the weapon must unload 100 rounds into 49 material, was " + profile.scrap);
 		helper.assertTrue(WeaponReserve.of(Profiles.get(player).loadout.get(0)) == 0,
 				"the new gun must not inherit the old reserve");
 		helper.succeed();

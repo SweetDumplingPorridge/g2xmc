@@ -6,6 +6,17 @@
 
 ### Fixed
 
+- **材料套利（经济审查 P1）**：铸造是 3 材料 → 6 发，退弹却按每发 1 材料计价，
+  「铸 3 → 退 6 发」返回 5 材料，每轮净赚 2 且可无限重复。退弹现在先按铸造比率
+  （`EconomyRules.Press.materialPerRound()`）折算成材料再扣损耗：6 发值 3 材料，扣损耗后 2，
+  严格低于成本。新增 `pressAndUnloadNeverCreatesMaterial`（真实循环，断言余额不增）
+  与 `pressAndUnloadCannotBeArbitraged`（纯算术）
+- **退弹成败判定（经济审查 P2）**：`WeaponReserve.unload` 改返回
+  `Unloaded(roundsRemoved, material)`。1 发只值 0.5 材料，所以「清空备弹但返还 0」是合法结果；
+  交互成功与否看 `changed()` 而不是金额。修掉了手持路径「已改动却报失败」与
+  战斗槽路径「因提前返回没写回」不一致的问题
+- **解包失败遗留临时目录（经济审查 P3）**：`decode_item_icons.py` 改用
+  `tempfile.TemporaryDirectory` 把 `unpack()` 纳入上下文；此前解包抛错会留下临时目录
 - 三个转换 GameTest 的竞态：`succeedWhen` 在**第一个 tick** 就抛错判定失败，而转换要到
   死亡被处理的下一 tick 才发生，导致 CI 上随机失败两次。改为「目标未达**且**尸体已消失」
   才判失败；连跑 3 次均 95/95
@@ -14,6 +25,8 @@
 
 ### Changed
 
+- `unloadLoss`/`unloadReturn` 的形参语义从「发数」改为「材料值」，损耗按材料计而非按发数计
+  （损耗是往返成本，成本发生在材料上）。100 发布弹现在退 49 材料，不再是 99
 - `CatalogueItem.Price` / `Range` 改用 `double`（区间含 226.8 这类小数）；
   `CatalogueItem` 增加 `icon`；`Range` 增加 `midpoint()` 与 `contains(double)`
 - 品质以原始 pak dump 为准：导出表的稀有度列有 2 行与 dump 不一致（第 144、395 行），

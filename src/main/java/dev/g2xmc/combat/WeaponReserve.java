@@ -72,33 +72,65 @@ public final class WeaponReserve {
 		return GameplayData.economyRules().reserve().infiniteWeapons().contains(def.id());
 	}
 
-	/** Material a non-empty unload loses: 1% floored, but never less than one. */
-	public static int unloadLoss(int rounds) {
+	/**
+	 * Material a non-empty unload loses: 1% floored, but never less than one.
+	 *
+	 * <p>Measured in <b>material</b>, not in rounds, because that is the unit the
+	 * press charges in. Measuring it in rounds and then paying one material per
+	 * round let a 3-for-6 press be undone at a profit.
+	 */
+	public static int unloadLoss(int materialValue) {
 		EconomyRules.Unload rule = GameplayData.economyRules().unload();
-		return unloadLoss(rounds, rule.lossPercent(), rule.minimumLoss());
+		return unloadLoss(materialValue, rule.lossPercent(), rule.minimumLoss());
 	}
 
 	/** Pure form of {@link #unloadLoss(int)} so the rounding rule is unit-testable. */
-	public static int unloadLoss(int rounds, double lossPercent, int minimumLoss) {
-		if (rounds <= 0) {
+	public static int unloadLoss(int materialValue, double lossPercent, int minimumLoss) {
+		if (materialValue <= 0) {
 			return 0;
 		}
-		int floored = (int) Math.floor(rounds * lossPercent / 100.0);
+		int floored = (int) Math.floor(materialValue * lossPercent / 100.0);
 		return Math.max(minimumLoss, floored);
 	}
 
-	/** Material returned when {@code rounds} reserve rounds are unloaded. */
+	/**
+	 * Material returned when {@code rounds} reserve rounds are unloaded.
+	 *
+	 * <p>Converted at the press's own ratio first, so pressing and unloading is
+	 * never profitable: 6 rounds at a 3-for-6 press are worth 3 material, minus
+	 * the loss makes 2.
+	 */
 	public static int unloadReturn(int rounds) {
-		return unloadReturn(rounds, GameplayData.economyRules().unload().lossPercent(),
+		return unloadReturn(rounds, GameplayData.economyRules().press(),
+				GameplayData.economyRules().unload().lossPercent(),
 				GameplayData.economyRules().unload().minimumLoss());
 	}
 
 	/** Pure form of {@link #unloadReturn(int)}. */
-	public static int unloadReturn(int rounds, double lossPercent, int minimumLoss) {
+	public static int unloadReturn(int rounds, EconomyRules.Press press, double lossPercent, int minimumLoss) {
 		if (rounds <= 0) {
 			return 0;
 		}
-		return Math.max(0, rounds - unloadLoss(rounds, lossPercent, minimumLoss));
+		int worth = (int) Math.floor(press.materialFor(rounds));
+		return Math.max(0, worth - unloadLoss(worth, lossPercent, minimumLoss));
+	}
+
+	/**
+	 * What one unload produced.
+	 *
+	 * <p>Rounds removed and material returned are reported separately: a single
+	 * round is worth less than one material at the press ratio, so an unload can
+	 * legitimately clear the reserve and pay nothing. Callers decide success from
+	 * {@link #roundsRemoved()}, not from the payout.
+	 *
+	 * @param roundsRemoved reserve rounds taken out of the gun
+	 * @param material      material points granted
+	 */
+	public record Unloaded(int roundsRemoved, int material) {
+		/** True when something was actually unloaded, even if it paid nothing. */
+		public boolean changed() {
+			return roundsRemoved > 0;
+		}
 	}
 
 	/**
@@ -108,13 +140,11 @@ public final class WeaponReserve {
 	 * leaves its slot (owner's ruling: 更换枪械时自动退弹) and the manual unload at
 	 * the press. The reserve is zeroed, so a second unload is a no-op rather than a
 	 * second payout.
-	 *
-	 * @return the material granted, or {@code 0} when there was nothing to unload
 	 */
-	public static int unload(ServerPlayer player, ItemStack gun) {
+	public static Unloaded unload(ServerPlayer player, ItemStack gun) {
 		int rounds = of(gun);
 		if (rounds <= 0) {
-			return 0;
+			return new Unloaded(0, 0);
 		}
 		int returned = unloadReturn(rounds);
 		set(gun, 0);
@@ -123,7 +153,7 @@ public final class WeaponReserve {
 		}
 		player.sendOverlayMessage(Component.literal("退弹 " + rounds + " 发 → 弹药原料 +" + returned
 				+ "（损耗 " + (rounds - returned) + "）"));
-		return returned;
+		return new Unloaded(rounds, returned);
 	}
 
 	/**

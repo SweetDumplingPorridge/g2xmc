@@ -260,79 +260,82 @@ def main():
     with open(args.tables, encoding='utf-8') as fh:
         tables = json.load(fh)
 
-    work = None
     if args.skip_png:
         icon_root = os.environ.get('G2_ICON_ROOT')
         if not icon_root:
             ap.error('--skip-png needs G2_ICON_ROOT pointing at the unpacked 0A_item_icon folder')
-    else:
-        if not args.pak or not args.repak:
-            ap.error('missing --pak / --repak (or set G2_PAK / G2_REPAK)')
-        work = tempfile.mkdtemp(prefix='g2icons-')
+        return export(tables, icon_root, args)
+    if not args.pak or not args.repak:
+        ap.error('missing --pak / --repak (or set G2_PAK / G2_REPAK)')
+
+    # The temporary unpack directory's whole lifetime has to be inside the
+    # context, unpacking included: when unpack() raised after creating the
+    # directory, the old code leaked it on every failed run.
+    with tempfile.TemporaryDirectory(prefix='g2icons-') as work:
         print('unpacking icons from the pak ...')
         icon_root = unpack(args.pak, args.repak, work)
+        return export(tables, icon_root, args)
 
-    try:
-        mapping = build_mapping(tables, icon_root)
-        assert len(mapping) == 1516, len(mapping)
-        mapping.sort(key=lambda x: x['uid'])
 
-        os.makedirs(args.out, exist_ok=True)
-        written = 0
+def export(tables, icon_root, args):
+    """Writes the PNGs (unless skipped) and both indexes into ``args.out``."""
+    mapping = build_mapping(tables, icon_root)
+    assert len(mapping) == 1516, len(mapping)
+    mapping.sort(key=lambda x: x['uid'])
+
+    os.makedirs(args.out, exist_ok=True)
+    written = 0
+    for m in mapping:
+        src = os.path.join(icon_root, *m['file'].split('/'))
+        info = parse_icon(src + '.uexp')
+        if info is None:
+            raise RuntimeError('cannot parse %s' % m['file'])
+        m['fmt'], m['w'], m['h'] = info['fmt'], info['w'], info['h']
+        safe = re.sub(r'[\\/:*?"<>|]', '_', m['name'])[:40]
+        rel = '%s/%04d_%s.png' % (m['cat'].replace('/', '_'), int(m['uid']), safe)
+        dst = os.path.join(args.out, *rel.split('/'))
+        if args.skip_png:
+            if os.path.isfile(dst):
+                m['png'] = rel
+            continue
+        img = to_image(info)
+        os.makedirs(os.path.dirname(dst), exist_ok=True)
+        img.save(dst)
+        m['png'] = rel
+        written += 1
+    for m in mapping:
+        for k in ('_slot', '_kind', '_ug'):
+            m.pop(k, None)
+
+    with open(os.path.join(args.out, 'icon_map.json'), 'w', encoding='utf-8') as fh:
+        json.dump({str(m['uid']): m for m in mapping}, fh, ensure_ascii=False, indent=1)
+
+    # human-facing index: one row per item, plus every icon file found in the pak
+    import csv
+    idx_path = os.path.join(args.out, '图标索引.csv')
+    with open(idx_path, 'w', newline='', encoding='utf-8-sig') as fh:
+        w = csv.writer(fh)
+        w.writerow(['物品ID', '名称', '大类', '子类', '原资源名', 'PNG', '像素格式', '宽', '高'])
         for m in mapping:
-            src = os.path.join(icon_root, *m['file'].split('/'))
-            info = parse_icon(src + '.uexp')
-            if info is None:
-                raise RuntimeError('cannot parse %s' % m['file'])
-            m['fmt'], m['w'], m['h'] = info['fmt'], info['w'], info['h']
-            safe = re.sub(r'[\\/:*?"<>|]', '_', m['name'])[:40]
-            rel = '%s/%04d_%s.png' % (m['cat'].replace('/', '_'), int(m['uid']), safe)
-            dst = os.path.join(args.out, *rel.split('/'))
-            if args.skip_png:
-                if os.path.isfile(dst):
-                    m['png'] = rel
-                continue
-            img = to_image(info)
-            os.makedirs(os.path.dirname(dst), exist_ok=True)
-            img.save(dst)
-            m['png'] = rel
-            written += 1
+            w.writerow([m['uid'], m['name'], m['cat'], m['sub'], m['file'],
+                        m.get('png', ''), m['fmt'], m['w'], m['h']])
+    all_path = os.path.join(args.out, '全部图标文件清单.csv')
+    with open(all_path, 'w', newline='', encoding='utf-8-sig') as fh:
+        w = csv.writer(fh)
+        w.writerow(['资源名', '像素格式', '宽', '高', '已映射物品数'])
+        used = {}
         for m in mapping:
-            for k in ('_slot', '_kind', '_ug'):
-                m.pop(k, None)
-
-        with open(os.path.join(args.out, 'icon_map.json'), 'w', encoding='utf-8') as fh:
-            json.dump({str(m['uid']): m for m in mapping}, fh, ensure_ascii=False, indent=1)
-
-        # human-facing index: one row per item, plus every icon file found in the pak
-        import csv
-        idx_path = os.path.join(args.out, '图标索引.csv')
-        with open(idx_path, 'w', newline='', encoding='utf-8-sig') as fh:
-            w = csv.writer(fh)
-            w.writerow(['物品ID', '名称', '大类', '子类', '原资源名', 'PNG', '像素格式', '宽', '高'])
-            for m in mapping:
-                w.writerow([m['uid'], m['name'], m['cat'], m['sub'], m['file'],
-                            m.get('png', ''), m['fmt'], m['w'], m['h']])
-        all_path = os.path.join(args.out, '全部图标文件清单.csv')
-        with open(all_path, 'w', newline='', encoding='utf-8-sig') as fh:
-            w = csv.writer(fh)
-            w.writerow(['资源名', '像素格式', '宽', '高', '已映射物品数'])
-            used = {}
-            for m in mapping:
-                used[m['file']] = used.get(m['file'], 0) + 1
-            for root_dir, _, files in os.walk(icon_root):
-                for f in files:
-                    if not f.endswith('.uasset'):
-                        continue
-                    rel = os.path.relpath(os.path.join(root_dir, f[:-7]), icon_root).replace('\\', '/')
-                    info = parse_icon(os.path.join(root_dir, f[:-7] + '.uexp'))
-                    w.writerow([rel, info['fmt'] if info else '', info['w'] if info else '',
-                                info['h'] if info else '', used.get(rel, 0)])
-        print('mapped %d items | png written %d | -> %s'
-              % (len(mapping), written, os.path.join(args.out, 'icon_map.json')))
-    finally:
-        if work:
-            shutil.rmtree(work, ignore_errors=True)
+            used[m['file']] = used.get(m['file'], 0) + 1
+        for root_dir, _, files in os.walk(icon_root):
+            for f in files:
+                if not f.endswith('.uasset'):
+                    continue
+                rel = os.path.relpath(os.path.join(root_dir, f[:-7]), icon_root).replace('\\', '/')
+                info = parse_icon(os.path.join(root_dir, f[:-7] + '.uexp'))
+                w.writerow([rel, info['fmt'] if info else '', info['w'] if info else '',
+                            info['h'] if info else '', used.get(rel, 0)])
+    print('mapped %d items | png written %d | -> %s'
+          % (len(mapping), written, os.path.join(args.out, 'icon_map.json')))
     return 0
 
 

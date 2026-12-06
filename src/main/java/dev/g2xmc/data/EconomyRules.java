@@ -77,8 +77,38 @@ public record EconomyRules(
 		}
 	}
 
-	/** @param scrapCost points spent per press, {@code rounds} granted per press */
+	/**
+	 * @param scrapCost points spent per press, {@code rounds} granted per press
+	 */
 	public record Press(int scrapCost, int rounds) {
+		public Press {
+			if (scrapCost <= 0 || rounds <= 0) {
+				throw new IllegalArgumentException("press must charge and pay a positive amount");
+			}
+		}
+
+		/**
+		 * Material a batch of {@code count} rounds is worth, before any loss.
+		 *
+		 * <p>This is the inverse of what the press charges, and it lives here so
+		 * both directions read the same ratio. A press of 3 material for 6 rounds
+		 * means one round is worth half a material; paying a round back at par
+		 * (the old behaviour) let a player press and unload in a loop for a net
+		 * gain of {@code rounds - scrapCost} material per cycle.
+		 *
+		 * <p>Rounds that do not add up to a whole material are returned as a
+		 * fraction, which callers floor: {@code 1} round at 3:6 is worth 0.5, so a
+		 * single leftover round pays nothing rather than being rounded up into free
+		 * material.
+		 */
+		public double materialPerRound() {
+			return (double) scrapCost / rounds;
+		}
+
+		/** Material value of {@code count} rounds at this press ratio, unrounded. */
+		public double materialFor(int count) {
+			return Math.max(0, count) * materialPerRound();
+		}
 	}
 
 	/**

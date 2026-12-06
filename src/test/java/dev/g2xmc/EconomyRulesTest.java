@@ -108,32 +108,59 @@ class EconomyRulesTest {
 		assertEquals(1.0, rule.lossPercent(), "the owner fixed the unload loss at 1%");
 		assertEquals(1, rule.minimumLoss());
 
-		// floor(n * 1%), but a non-empty unload always loses at least one material.
+		// The loss is measured in MATERIAL, which is what the press charges in.
+		// floor(n * 1%), but a non-empty unload always loses at least one.
 		assertEquals(0, WeaponReserve.unloadLoss(0, 1.0, 1));
-		assertEquals(1, WeaponReserve.unloadLoss(1, 1.0, 1), "a single round still loses one");
+		assertEquals(1, WeaponReserve.unloadLoss(1, 1.0, 1), "one material still loses one");
 		assertEquals(1, WeaponReserve.unloadLoss(99, 1.0, 1), "99 * 1% = 0.99, floored is 0, min is 1");
 		assertEquals(1, WeaponReserve.unloadLoss(100, 1.0, 1), "100 * 1% = 1 exactly");
 		assertEquals(2, WeaponReserve.unloadLoss(250, 1.0, 1), "250 * 1% = 2.5, floored is 2");
-		assertEquals(0, WeaponReserve.unloadLoss(-5, 1.0, 1), "a negative reserve cannot mint material");
+		assertEquals(0, WeaponReserve.unloadLoss(-5, 1.0, 1), "a negative value cannot mint material");
 	}
 
 	@Test
-	void unloadReturnIsWhatSurvivesTheLoss() {
-		assertEquals(0, WeaponReserve.unloadReturn(0, 1.0, 1));
-		assertEquals(0, WeaponReserve.unloadReturn(1, 1.0, 1), "one round minus one is nothing");
-		assertEquals(98, WeaponReserve.unloadReturn(99, 1.0, 1));
-		assertEquals(99, WeaponReserve.unloadReturn(100, 1.0, 1));
-		assertEquals(248, WeaponReserve.unloadReturn(250, 1.0, 1));
+	void unloadReturnConvertsAtThePressRatioFirst() {
+		var press = GameplayData.economyRules().press();
+		// The shipped press is 3 material for 6 rounds, so a round is worth 0.5.
+		assertEquals(3, press.scrapCost());
+		assertEquals(6, press.rounds());
+		assertEquals(0.5, press.materialPerRound(), 1e-9);
+
+		assertEquals(0, WeaponReserve.unloadReturn(0, press, 1.0, 1));
+		// 1 round -> floor(0.5) = 0 material, so nothing to lose and nothing back.
+		assertEquals(0, WeaponReserve.unloadReturn(1, press, 1.0, 1));
+		// 2 rounds -> 1 material, which the minimum loss of one empties.
+		assertEquals(0, WeaponReserve.unloadReturn(2, press, 1.0, 1));
+		// 6 rounds -> 3 material, less the minimum one -> 2.
+		assertEquals(2, WeaponReserve.unloadReturn(6, press, 1.0, 1));
+		// 100 rounds -> 50 material, less the minimum one -> 49.
+		assertEquals(49, WeaponReserve.unloadReturn(100, press, 1.0, 1));
+		// 200 rounds -> 100 material, floor(100*1%) = 1 -> 99.
+		assertEquals(99, WeaponReserve.unloadReturn(200, press, 1.0, 1));
+	}
+
+	@Test
+	void pressAndUnloadCannotBeArbitraged() {
+		// The regression the economy review asked for, as arithmetic: one press
+		// followed by one unload must never return the material it cost.
+		var press = GameplayData.economyRules().press();
+		int gained = WeaponReserve.unloadReturn(press.rounds(), press, 1.0, 1);
+		assertTrue(gained < press.scrapCost(),
+				"pressing " + press.scrapCost() + " material into " + press.rounds()
+						+ " rounds and unloading returned " + gained + " material");
+		assertEquals(2, gained, "6 rounds are worth 3 material, less the minimum loss");
 	}
 
 	@Test
 	void unloadRoundingFollowsTheConfiguredPercentage() {
-		// A data edit must move the arithmetic: with 50% loss, 10 rounds return 5.
-		assertEquals(5, WeaponReserve.unloadReturn(10, 50.0, 1));
-		assertEquals(0, WeaponReserve.unloadReturn(1, 50.0, 1), "floor(0.5) = 0, min loss 1");
-		// Even at zero percent the minimum loss still applies: 10 rounds return 9.
-		assertEquals(9, WeaponReserve.unloadReturn(10, 0.0, 1));
-		assertEquals(10, WeaponReserve.unloadReturn(10, 0.0, 0), "no minimum means a lossless unload");
+		// A data edit must move the arithmetic. 100 rounds = 50 material at 3:6;
+		// with a 50% loss that keeps 25.
+		var press = GameplayData.economyRules().press();
+		assertEquals(25, WeaponReserve.unloadReturn(100, press, 50.0, 1));
+		assertEquals(0, WeaponReserve.unloadReturn(2, press, 50.0, 1), "1 material loses its all");
+		// Even at zero percent the minimum loss still applies: 3 material -> 2.
+		assertEquals(2, WeaponReserve.unloadReturn(6, press, 0.0, 1));
+		assertEquals(3, WeaponReserve.unloadReturn(6, press, 0.0, 0), "no minimum means no loss");
 	}
 
 	@Test

@@ -1,5 +1,20 @@
 # PROGRESS
 
+## 2026-12-06 — 处理 PR #10 的经济审查：修掉材料套利与两个 P2/P3
+
+| 项 | 内容 |
+| --- | --- |
+| 触发 | 维护者推了 PR #10（`docs: review ammo economy…`），对我近几轮的工作做了独立审查。报告本身经我逐条核实为真，先合并（`0a94a13`），再按 P1→P3 修复 |
+| **P1（真实，经济漏洞）** | 铸造 3 材料 → 6 发，退弹却按**每发 1 材料**计价：`6 - max(1, floor(6×1%)) = 5`，每轮**净赚 2** 且可无限重复。玩家绑定货币挡不住——它只改余额不改来源 |
+| P1 修法 | 换算率只写在铸造表里：`EconomyRules.Press.materialPerRound()` = `scrapCost / rounds`，`materialFor(n)` 给 n 发的材料值。退弹先按比率折算成材料再扣损耗，同一份算术服务两个方向。6 发 = 3 材料，扣损耗后 2，严格低于成本 3 |
+| **P2（真实，成败判定不一致）** | 退 1 发时：手持路径已清空备弹却因「返还 0」报失败；战斗槽路径改的是副本，因提前返回**没写回**，那发还在。两入口行为相反 |
+| P2 修法 | `WeaponReserve.unload` 返回 `Unloaded(roundsRemoved, material)`，把「清掉几发」与「返还多少」分开。1 发只值 0.5 材料，所以「清空但返还 0」合法；交互成功看 `changed()`。战斗槽路径即使零返还也写回机架并同步 |
+| **P3（真实，临时目录泄漏）** | `decode_item_icons.py` 的 `mkdtemp` + `unpack` 在 `try` 之外，解包抛错就遗留目录，多次失败会累积 |
+| P3 修法 | 改用 `tempfile.TemporaryDirectory` 并把 `unpack()` 纳入上下文；用户输出目录仍不清理（保留 #8 的行为） |
+| 测试 | 单测 **169 → 170**：`EconomyRulesTest` 三项改写为材料语义 + 新增 `pressAndUnloadCannotBeArbitraged`（纯算术断言 6 发退回 2 < 成本 3）。Python **9 → 10**：新增解包失败清理的回归 |
+| 测试（GameTest） | **95 → 96**：新增 `pressAndUnloadNeverCreatesMaterial`（真实铸造+退弹循环，断言余额不增）；`unloadTurnsReserveIntoMaterialAtOnePercentLess` 与 `changingAWeaponUnloadsItsReserveAutomatically` 跟进新期望（100 发 → 49 材料） |
+| 反向验证 | 三轮：① 退弹改回 1 发 = 1 材料 → 单测精确失败 `expected: <0> but was: <1>`；② 解包改回 `mkdtemp` → Python 测试精确报出泄漏的目录路径；③ 恢复后 170 单测 + 96 GameTest 全过 |
+| 未覆盖 | ① 审查 P2 的第三项（`import_workbook.py` 按标签顺序猜 XLSX 的 `r:id`）未改——当前工作簿能用，且 #7 已解决输入可得性；用标签顺序在标准工作簿上等价于真实 `r:id`，但对非常规工作簿会错位。**建议后续单独处理**；② 审查报告未在真实客户端目视 |
 ## 2026-12-06 — 对接隔壁的物品导出表（D62，部分取代 D60）
 
 | 项 | 内容 |
