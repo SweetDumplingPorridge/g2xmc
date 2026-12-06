@@ -1,4 +1,3 @@
 tools/icons/out/
-tools/icons/prompts/prompts.jsonl
 tools/icons/*.pyc
 tools/icons/__pycache__/
