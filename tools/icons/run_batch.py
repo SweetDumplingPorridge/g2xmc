@@ -82,14 +82,13 @@ def write_atomic(path, data, binary=True):
 
 
 def prepare(uid, row, src_path):
-    """Palette + guide from the original icon."""
+    """Palette + guide from the original icon, both restricted to the subject.
+
+    Shared with the review scripts through build_input so the two cannot drift.
+    """
+    import build_input
     src = Image.open(src_path).convert('RGBA')
-    palette = pixy.palette_from_image(src, 32)
-    mask = reference_silhouette(src_path, 16)
-    small = src.resize((16, 16), Image.LANCZOS)
-    guide = np.zeros((16, 16, 4), np.uint8)
-    guide[..., :3] = np.asarray(small.convert('RGB'))
-    guide[..., 3] = np.asarray(mask)
+    palette, guide = build_input.build(src_path)
     return src, palette, guide
 
 

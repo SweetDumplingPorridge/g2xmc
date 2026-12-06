@@ -1,3 +1,4 @@
 tools/icons/out/
+tools/icons/vanilla_ref/
 tools/icons/*.pyc
 tools/icons/__pycache__/

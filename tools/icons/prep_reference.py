@@ -34,8 +34,18 @@ def background_colour(img):
     return max(set(edge), key=edge.count)
 
 
-def subject_mask(img, tol=40):
-    """Foreground mask: everything not background-connected, largest blob only."""
+def subject_mask(img, tol=40, dark_floor=34):
+    """Foreground mask for a sprite drawn on a near-black vignette.
+
+    Two cues are combined because either one alone fails on some icons:
+
+      * colour proximity to the border's dominant colour (handles a flat plate);
+      * a luminance floor (handles the vignette, which fades from pure black and
+        therefore never matches one exact colour).
+
+    Both are then flood-filled inward from the border so dark pixels *inside* the
+    subject survive, and only the largest connected foreground blob is kept.
+    """
     rgb = img.convert('RGB')
     w, h = rgb.size
     bg = background_colour(img)
@@ -43,7 +53,9 @@ def subject_mask(img, tol=40):
 
     def bgish(x, y):
         r, g, b = px[x, y]
-        return abs(r - bg[0]) + abs(g - bg[1]) + abs(b - bg[2]) <= tol
+        if abs(r - bg[0]) + abs(g - bg[1]) + abs(b - bg[2]) <= tol:
+            return True
+        return (0.299 * r + 0.587 * g + 0.114 * b) <= dark_floor
 
     seen = [[False] * w for _ in range(h)]
     dq = deque()

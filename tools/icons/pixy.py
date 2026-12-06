@@ -171,12 +171,36 @@ def to_rgba(indices, palette):
     return out
 
 
-def palette_from_image(img, max_colours=32):
-    """Median-cut palette taken from an RGBA image (alpha > 0 pixels only)."""
+def palette_from_image(img, max_colours=32, mask=None):
+    """Median-cut palette taken from the subject pixels only.
+
+    Two reasons the background must be excluded:
+
+      * the exported icons are fully opaque (the decoder kept DXT1's 1-bit alpha
+        as 255), so the near-black vignette is ordinary pixels to a naive palette;
+      * including it wasted up to 40% of the 32 slots on shades of black
+        (measured: 6 slots on 1440, 13 on 1247, 15 on 168) and the model then
+        painted the sprite with those.
+
+    `mask` is an optional boolean array selecting subject pixels (16x16 or the
+    image's own size).
+    """
     from PIL import Image
-    rgb = Image.fromarray(np.asarray(img)[..., :3])
-    q = rgb.quantize(colors=max_colours, method=Image.MEDIANCUT, dither=Image.NONE)
-    pal = np.array(q.getpalette()[:max_colours * 3], np.uint8).reshape(-1, 3)
-    used = sorted(q.getcolors(), reverse=True)
-    keep = [pal[i] for _, i in used]
+    a = np.asarray(img.convert('RGBA'))
+    px = a[..., :3].reshape(-1, 3)
+    if mask is not None:
+        m = np.asarray(mask)
+        if m.shape != a.shape[:2]:
+            m = np.asarray(Image.fromarray((m > 0).astype(np.uint8) * 255)
+                           .resize((a.shape[1], a.shape[0]), Image.NEAREST)) > 127
+        sel = px[m.reshape(-1)]
+        if len(sel):
+            px = sel
+    strip = Image.fromarray(np.repeat(px[None, :, :], 4, axis=0))
+    q = strip.quantize(colors=max_colours, method=Image.MEDIANCUT, dither=Image.NONE)
+    raw = q.getpalette()[:max_colours * 3]
+    pal = np.array(raw, np.uint8).reshape(-1, 3)
+    counts = q.getcolors() or []
+    counts.sort(reverse=True)
+    keep = [pal[i] for _, i in counts if i < len(pal)]
     return np.array(keep[:max_colours], np.uint8)

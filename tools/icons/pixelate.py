@@ -43,21 +43,23 @@ def cut_plate(img, tol=18):
     return out
 
 
-def reference_silhouette(ref_path, size=16, alpha_cut=110):
-    """16x16 alpha mask from the original icon.
+def reference_silhouette(ref_path, size=16, alpha_cut=110, bg_tol=40):
+    """16x16 subject mask from the original icon.
 
-    The originals are not alpha-cut: they sit on a dark vignette and often carry a
-    sliver of the adjacent sprite. Flood-filling the background and keeping the
-    largest connected blob (same routine the reference plate uses) is what
-    actually isolates the subject.
+    The exported icons are **fully opaque** -- the DXT1/BGRA decode kept the
+    background as ordinary pixels -- so alpha cannot be used. The subject is
+    isolated by flood-filling the near-black plate in from the border and keeping
+    the largest remaining blob (`prep_reference.subject_mask`).
     """
     from prep_reference import subject_mask
 
     img = Image.open(ref_path).convert('RGBA')
-    if img.getchannel('A').getextrema()[0] < 250:
-        mask_src = img.getchannel('A').point(lambda v: 255 if v >= alpha_cut else 0)
+    alpha = img.getchannel('A')
+    lo, hi = alpha.getextrema()
+    if lo < 250 and hi > 0:
+        mask_src = alpha.point(lambda v: 255 if v >= alpha_cut else 0)
     else:
-        mask = subject_mask(img)
+        mask = subject_mask(img, tol=bg_tol)
         w, h = img.size
         mask_src = Image.new('L', (w, h), 0)
         px = mask_src.load()
@@ -72,8 +74,10 @@ def reference_silhouette(ref_path, size=16, alpha_cut=110):
     side = max(w, h)
     canvas = Image.new('L', (side, side), 0)
     canvas.paste(mask_src, ((side - w) // 2, (side - h) // 2))
-    small = canvas.resize((size, size), Image.LANCZOS)
-    return small.point(lambda v: 255 if v >= alpha_cut else 0)
+    # nearest keeps a binary mask binary; LANCZOS smears it and every cell then
+    # passes the threshold, which is how a 51% mask became 100%
+    small = canvas.resize((size, size), Image.NEAREST)
+    return small.point(lambda v: 255 if v >= 128 else 0)
 
 
 def cell_colours(candidate, grid=16, cell_in_grid=16):
