@@ -100,7 +100,7 @@ class ProfileCodecTest {
 			assertTrue(decoded.loadout.get(slot).isEmpty(), "a v1 save has no weapon in slot " + slot);
 		}
 		assertFalse(decoded.foreign(), "a v1 save is older, not newer, than this build");
-		// After this build saves, the file is genuinely v2-shaped, so the number moves
+		// After this build saves, the file uses the current format, so the number moves
 		// forward; leaving it at 1 would make every later load redo the same migration.
 		assertEquals(PlayerProfile.SCHEMA, decoded.schemaVersion);
 
@@ -111,6 +111,27 @@ class ProfileCodecTest {
 		assertEquals(PlayerProfile.SCHEMA, reloaded.schemaVersion);
 		assertEquals(5, reloaded.of("ten").level);
 		assertEquals(3, reloaded.of("ten").stat("vit"));
+	}
+
+	@Test
+	void unversionedProfileLoadsAndWritesTheCurrentSchema() {
+		var json = JsonParser.parseString("""
+				{"active": "ten", "credits": 77, "characters": {"ten": {"level": 5}}}
+				""");
+		PlayerProfile decoded = PlayerProfile.CODEC.parse(JsonOps.INSTANCE, json).getOrThrow();
+
+		assertFalse(decoded.foreign());
+		assertEquals(PlayerProfile.SCHEMA, decoded.schemaVersion);
+		assertEquals("ten", decoded.active);
+		assertEquals(77L, decoded.credits);
+		assertEquals(5, decoded.of("ten").level);
+
+		JsonObject reencoded = PlayerProfile.CODEC.encodeStart(JsonOps.INSTANCE, decoded).getOrThrow()
+				.getAsJsonObject();
+		assertEquals(PlayerProfile.SCHEMA, reencoded.get("schema").getAsInt());
+		assertEquals(77L, reencoded.get("credits").getAsLong());
+		assertEquals(5, reencoded.getAsJsonObject("characters").getAsJsonObject("ten")
+				.get("level").getAsInt());
 	}
 
 	@Test
@@ -156,9 +177,7 @@ class ProfileCodecTest {
 		// `optionalFieldOf` with a default omits the field when it equals the default,
 		// so every value here is set away from its default.
 		PlayerProfile profile = new PlayerProfile();
-		// Away from the default so `optionalFieldOf` actually emits it (see the note
-		// above): with SCHEMA at 3 a value of 3 would be omitted.
-		profile.schemaVersion = 4;
+		// A normal profile must emit the current schema without any override.
 		profile.active = "mmj";
 		profile.characters.put("mmj", CharacterState.CODEC.parse(JsonOps.INSTANCE,
 				JsonParser.parseString("{\"level\": 4}")).getOrThrow());
@@ -219,6 +238,8 @@ class ProfileCodecTest {
 		var json = PlayerProfile.CODEC.encodeStart(JsonOps.INSTANCE, profile).getOrThrow();
 		PlayerProfile decoded = PlayerProfile.CODEC.parse(JsonOps.INSTANCE, json).getOrThrow();
 
+		assertEquals(PlayerProfile.SCHEMA, json.getAsJsonObject().get("schema").getAsInt(),
+				"older builds need the schema marker to detect a newer refund ledger");
 		assertEquals(3, decoded.of("aya").paid.get("wind_dash"),
 				"the recorded skill price must survive a save");
 	}

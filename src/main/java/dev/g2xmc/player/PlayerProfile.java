@@ -36,6 +36,10 @@ public final class PlayerProfile {
 	 */
 	public static final int SCHEMA = 3;
 
+	// The codec omits values equal to its default. Keep this sentinel below
+	// every real version so current saves always write their schema explicitly.
+	private static final int UNVERSIONED_SCHEMA = 0;
+
 	/** Field names this build's codec emits; anything else is preserved verbatim. */
 	public static final Set<String> FIELDS = Set.of("schema", "active", "characters", "loadout", "ascension",
 			"credits", "tech", "scrap");
@@ -57,7 +61,7 @@ public final class PlayerProfile {
 	private Map<String, Dynamic<?>> unknownFields = Map.of();
 
 	private static final Codec<PlayerProfile> RECORD = RecordCodecBuilder.<PlayerProfile>create(instance -> instance.group(
-			Codec.INT.optionalFieldOf("schema", SCHEMA).forGetter(p -> p.schemaVersion),
+			Codec.INT.optionalFieldOf("schema", UNVERSIONED_SCHEMA).forGetter(p -> p.schemaVersion),
 			Codec.STRING.optionalFieldOf("active", "aya").forGetter(p -> p.active),
 			Codec.unboundedMap(Codec.STRING, CharacterState.CODEC)
 					.optionalFieldOf("characters", Map.of())
