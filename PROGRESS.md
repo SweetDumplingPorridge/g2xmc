@@ -24,6 +24,19 @@
 1. **精英/Boss 战利品档**：解码表里 0.75–1.0 概率、6–18 件，本轮只启用小怪档。是否按「精英 = 中档、Boss = 高档」接线，还是等 104 行到本 mod 尸变体类型的映射确定后一起做。
 2. **回收比价**：`1:1` 是 authored。若希望「一梭子打空收回的成本」与铸造成本形成明确比例，需要 owner 给一个目标汇率。
 
+### 顺带修掉：CI 上的 flaky GameTest
+
+推送后 CI 的 GameTest 第 1 次失败、第 2 次通过（`run_attempt: 2`），报
+`skeleton did not convert into a skeleton-bodied necromorph`。根因是**测试隔离**，不是玩法缺陷：
+
+- `NecromorphConversion.tryConvert` 在 **128×64×128** 的 AABB 里统计尸变体，达到 `NEARBY_CAP = 40` 就拒绝转换；
+- GameTest 的所有用例跑在**同一个 level**，而三个转换测试只清理自己 **24×16×24** 的小盒子；
+- 前面的用例留下的尸变体躺在大盒子里，累积到 40 时转换被拒 → 随机失败。
+
+修法：新增 `conversionCapArea(center)`（与该 AABB 同尺寸），三个转换测试改用它清理。
+反向验证：把 `NEARBY_CAP` 临时改成 0 模拟「cap 已满」，GameTest 精确失败
+`cow without attack_damage did not convert`，机制成立；恢复后 94 项全过，且本地连跑 3 次均 94/94。
+
 ## 2026-12-06 — B6 经济：货币点数化 / 每枪备弹 / 铸造台 / 退款 1% / 副武器无限 / 双持独立（D57）
 
 | 项 | 内容 |

@@ -2537,11 +2537,25 @@ public final class SliceGameTest {
 		return level.getEntitiesOfClass(Mob.class, area, mob -> mob instanceof NecromorphMob).size();
 	}
 
+	/**
+	 * The box {@code NecromorphConversion} counts against its nearby cap.
+	 *
+	 * <p>Must match the 128×64×128 AABB in {@code tryConvert}: a conversion is
+	 * refused when 40 necromorphs already exist inside it. GameTest runs every
+	 * test in one shared level, so a test that only clears its own 24³ box leaves
+	 * necromorphs from earlier tests inside that bigger box and fails
+	 * intermittently once the cap fills up. Clearing this box keeps the cap
+	 * bounded by what the test itself spawned.
+	 */
+	private static AABB conversionCapArea(BlockPos center) {
+		return AABB.ofSize(Vec3.atCenterOf(center), 128, 64, 128);
+	}
+
 	@GameTest(maxTicks = 120)
 	public void skeletonKeepsItsBody(GameTestHelper helper) {
 		ServerLevel level = helper.getLevel();
 		BlockPos center = helper.absolutePos(new BlockPos(16, 2, 16));
-		clearNecromorphs(level, AABB.ofSize(Vec3.atCenterOf(center), 24, 16, 24));
+		clearNecromorphs(level, conversionCapArea(center));
 		MarkerStructures.build(level, center);
 
 		AABB area = AABB.ofSize(Vec3.atCenterOf(center), 24, 16, 24);
@@ -2566,7 +2580,7 @@ public final class SliceGameTest {
 	public void passiveMobConvertsWithoutAttackAttribute(GameTestHelper helper) {
 		ServerLevel level = helper.getLevel();
 		BlockPos center = helper.absolutePos(new BlockPos(10, 2, 10));
-		clearNecromorphs(level, AABB.ofSize(Vec3.atCenterOf(center), 24, 16, 24));
+		clearNecromorphs(level, conversionCapArea(center));
 		MarkerStructures.build(level, center);
 
 		AABB area = AABB.ofSize(Vec3.atCenterOf(center), 24, 16, 24);
@@ -2587,7 +2601,7 @@ public final class SliceGameTest {
 	public void deathInsideMarkerConverts(GameTestHelper helper) {
 		ServerLevel level = helper.getLevel();
 		BlockPos center = helper.absolutePos(new BlockPos(4, 2, 4));
-		clearNecromorphs(level, AABB.ofSize(Vec3.atCenterOf(center), 24, 16, 24));
+		clearNecromorphs(level, conversionCapArea(center));
 		MarkerStructures.build(level, center);
 
 		AABB area = AABB.ofSize(Vec3.atCenterOf(center), 24, 16, 24);
