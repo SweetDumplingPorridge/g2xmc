@@ -874,3 +874,13 @@
 - **未覆盖**：客户端铸造台交互未目视（按 26.2 的 `useItemOn → TryWithEmptyHandInteraction →
   useWithoutItem` 顺序实现，已在 `.dev-sources` 核对服务端回退）；HUD 不显示备弹（随 B7）；
   备弹不分弹种；`+备弹量` 类天赋通道尚无落点。
+
+## D58 — 存档根版本号必须显式写入
+
+- **决策**：`PlayerProfile` 的根 `schema` 标记覆盖整份存档，包括嵌套的 `CharacterState`。
+  `SchemaCompat` 只负责未知字段的保留，不为各层独立编号。
+- **理由**：DFU 的 `optionalFieldOf` 会省略等于缺省值的字段。不能用当前 `SCHEMA` 当缺省值，
+  否则写出的新档会缺版本号，旧版可能错过告警。固定用 0 表示缺失；`fromCodec` 以
+  `Math.max(载入值, SCHEMA)` 归一，既允许读取未标记旧档，也保留显式的未来版本号。
+- **影响**：修复前没有版本号的档案须经修复版重新保存才会写入标记。NBT 回归测试直接检查编码后的
+  根标签及嵌套的技能实付账本；它不替代 Fabric Attachment 的完整落盘测试。
