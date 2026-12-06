@@ -18,12 +18,13 @@ import java.util.Map;
  * @param id            stable id, e.g. {@code eq_0001}; the item registry key
  * @param sourceRow     the original table row this came from (1-based)
  * @param name          display name, decoded from {@code item_name_11}
- * @param description   flavour text; authored, because the original is null
+ * @param description   flavour text; decoded from the extraction workbook
  * @param slot          equipment slot, decoded from {@code item_class_main_5}
  * @param quality       quality tier 1..6, decoded from {@code item_LV_28}
  * @param suit          set id, or {@code null} for a standalone piece
  * @param stats         attribute-point grants this piece carries
  * @param price         sell and dismantle value, generated in a range
+ * @param icon          texture path relative to {@code textures/item}, or {@code null}
  * @param provenance    where each non-original field came from
  */
 public record CatalogueItem(
@@ -36,39 +37,44 @@ public record CatalogueItem(
 		String suit,
 		Map<String, Integer> stats,
 		Price price,
+		String icon,
 		Provenance provenance) {
 
 	/**
 	 * What the item is worth.
 	 *
-	 * <p>Both values are generated, not decoded: the original leaves every price
-	 * column at 0 and keeps the real price in {@code table_price_info}, keyed by
-	 * quality. That table gives one number per tier, so the generator turns it
-	 * into a ±window around that number and picks a value with a normal
-	 * distribution — see {@code CatalogueGenerator}.
+	 * <p>Both values are the midpoint of a range the extraction workbook decoded
+	 * per item, so the numbers are fractional (the original's own tables use
+	 * percentages of a base price). The range is kept next to the value so a
+	 * vendor screen can show "182–273" instead of a single number.
 	 *
-	 * @param sell        credit points a vendor pays for the item
-	 * @param dismantle   material points the item breaks down into
-	 * @param sellRange   the (low, high) window {@code sell} was drawn from
-	 * @param dismantleRange the (low, high) window {@code dismantle} was drawn from
+	 * @param sell           credit points a vendor pays for the item
+	 * @param dismantle      material points the item breaks down into
+	 * @param sellRange      the original's sell window for this item
+	 * @param dismantleRange the original's dismantle window for this item
 	 */
-	public record Price(int sell, int dismantle, Range sellRange, Range dismantleRange) {
+	public record Price(double sell, double dismantle, Range sellRange, Range dismantleRange) {
 	}
 
-	/** Inclusive integer window a generated value is drawn from. */
-	public record Range(int low, int high) {
+	/** Inclusive window a price or draw is expressed in; fractional in the original. */
+	public record Range(double low, double high) {
 		public Range {
 			if (low > high) {
 				throw new IllegalArgumentException("range low " + low + " > high " + high);
 			}
 		}
 
-		public int width() {
+		public double width() {
 			return high - low;
 		}
 
-		public boolean contains(int value) {
-			return value >= low && value <= high;
+		public boolean contains(double value) {
+			// Prices are rounded to one decimal in the data, so allow that slack.
+			return value >= low - 1e-9 && value <= high + 1e-9;
+		}
+
+		public double midpoint() {
+			return (low + high) / 2.0;
 		}
 	}
 
@@ -139,15 +145,15 @@ public record CatalogueItem(
 	/**
 	 * A set: pieces of the same suit activate staged bonuses.
 	 *
-	 * <p>Decoded from {@code table_EQ_suit_info}: 75 suits, each with a name
-	 * ({@code suit_name_6}), a flavour line ({@code suit_chat_8}) and up to six
-	 * staged bonus maps whose text is already resolved
-	 * ({@code suit_gain_info_1..3}).
+	 * <p>Decoded from {@code table_EQ_suit_info} (name and flavour) and the
+	 * extraction workbook (the 47 named effect channels with their original
+	 * increment). Each tier names the channel it drives, so the effect can be
+	 * wired to a stat without re-parsing the display text.
 	 *
-	 * @param id     suit index from the original table
-	 * @param name   display name
+	 * @param id      suit index from the original table
+	 * @param name    display name
 	 * @param flavour the original's one-line description
-	 * @param tiers  staged bonuses; index 0 is the 2-piece tier
+	 * @param tiers   staged bonuses, ascending by {@code pieces}
 	 */
 	public record Suit(String id, String name, String flavour, List<SuiteTier> tiers) {
 		public Suit {
@@ -155,10 +161,13 @@ public record CatalogueItem(
 		}
 
 		/**
-		 * @param pieces number of worn pieces required
-		 * @param text   the human-readable bonus, taken verbatim from the original
+		 * @param pieces  number of worn pieces required
+		 * @param channel the original's effect channel name (e.g. 暴击率), empty if
+		 *                the workbook had no channel for this tier
+		 * @param value   the original increment, {@code null} if unknown
+		 * @param text    the human-readable bonus, from the original's own text
 		 */
-		public record SuiteTier(int pieces, String text) {
+		public record SuiteTier(int pieces, String channel, Double value, String text) {
 		}
 	}
 }

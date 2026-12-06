@@ -30,15 +30,15 @@ public record Catalogue(
 		items = Collections.unmodifiableMap(new LinkedHashMap<>(items));
 		suits = Collections.unmodifiableMap(new LinkedHashMap<>(suits));
 
+		// Derive the suit -> members index from the items themselves. Passing it in
+		// as a separate map invited a caller to hand over an empty one and silently
+		// produce a catalogue where every suit looked memberless.
 		Map<String, List<String>> grouped = new LinkedHashMap<>();
-		for (List<String> ids : itemsBySuit.values()) {
-			for (String id : ids) {
-				CatalogueItem item = items.get(id);
-				if (item == null || item.suit() == null) {
-					continue;
-				}
-				grouped.computeIfAbsent(item.suit(), key -> new ArrayList<>()).add(id);
+		for (CatalogueItem item : items.values()) {
+			if (item.suit() == null) {
+				continue;
 			}
+			grouped.computeIfAbsent(item.suit(), key -> new ArrayList<>()).add(item.id());
 		}
 		Map<String, List<String>> frozen = new LinkedHashMap<>();
 		grouped.forEach((suit, ids) -> frozen.put(suit, List.copyOf(ids)));
@@ -104,8 +104,8 @@ public record Catalogue(
 
 		JsonObject price = row.getAsJsonObject("price");
 		CatalogueItem.Price parsedPrice = new CatalogueItem.Price(
-				price.get("sell").getAsInt(),
-				price.get("dismantle").getAsInt(),
+				price.get("sell").getAsDouble(),
+				price.get("dismantle").getAsDouble(),
 				range(price.getAsJsonObject("sell_range")),
 				range(price.getAsJsonObject("dismantle_range")));
 		if (!parsedPrice.sellRange().contains(parsedPrice.sell())
@@ -117,6 +117,8 @@ public record Catalogue(
 				? row.get("suit").getAsString() : null;
 		String description = row.has("description") && !row.get("description").isJsonNull()
 				? row.get("description").getAsString() : "";
+		String icon = row.has("icon") && !row.get("icon").isJsonNull()
+				? row.get("icon").getAsString() : null;
 
 		return new CatalogueItem(
 				id,
@@ -128,6 +130,7 @@ public record Catalogue(
 				suit,
 				Map.copyOf(stats),
 				parsedPrice,
+				icon,
 				provenance(row));
 	}
 
@@ -136,8 +139,14 @@ public record Catalogue(
 		if (row.has("tiers")) {
 			for (JsonElement element : row.getAsJsonArray("tiers")) {
 				JsonObject tier = element.getAsJsonObject();
+				String channel = tier.has("channel") && !tier.get("channel").isJsonNull()
+						? tier.get("channel").getAsString() : "";
+				Double value = tier.has("value") && !tier.get("value").isJsonNull()
+						? tier.get("value").getAsDouble() : null;
 				tiers.add(new CatalogueItem.Suit.SuiteTier(
-						tier.get("pieces").getAsInt(), tier.get("text").getAsString()));
+						tier.get("pieces").getAsInt(), channel, value,
+						tier.has("text") && !tier.get("text").isJsonNull()
+								? tier.get("text").getAsString() : ""));
 			}
 		}
 		return new CatalogueItem.Suit(
@@ -148,7 +157,7 @@ public record Catalogue(
 	}
 
 	private static CatalogueItem.Range range(JsonObject obj) {
-		return new CatalogueItem.Range(obj.get("low").getAsInt(), obj.get("high").getAsInt());
+		return new CatalogueItem.Range(obj.get("low").getAsDouble(), obj.get("high").getAsDouble());
 	}
 
 	private static CatalogueItem.Provenance provenance(JsonObject row) {

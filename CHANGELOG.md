@@ -4,8 +4,29 @@
 
 ## [Unreleased]
 
-### Added
+### Fixed
 
+- 三个转换 GameTest 的竞态：`succeedWhen` 在**第一个 tick** 就抛错判定失败，而转换要到
+  死亡被处理的下一 tick 才发生，导致 CI 上随机失败两次。改为「目标未达**且**尸体已消失」
+  才判失败；连跑 3 次均 95/95
+- `Catalogue` 的套装成员索引改为从 items 反推：此前由调用方传入空 Map，
+  会让每个套装都显示成没有成员
+
+### Changed
+
+- `CatalogueItem.Price` / `Range` 改用 `double`（区间含 226.8 这类小数）；
+  `CatalogueItem` 增加 `icon`；`Range` 增加 `midpoint()` 与 `contains(double)`
+- 品质以原始 pak dump 为准：导出表的稀有度列有 2 行与 dump 不一致（第 144、395 行），
+  核对 `item_LV_28` 后判定 dump 正确，逐行记入 `catalogue.json` 的 `disputes[]`
+
+### Added（物品目录接入导出表，D62）
+
+- 物品目录接入导出表（部分取代 D60）：`catalogue.json` 改由
+  `tools/gameplay/import_workbook.py` 从 `export/G2物品总表.xlsx` 生成。描述 **666/666**、
+  价格改为**每件物品各自的真实区间**、套装归属 **230 件**、图标路径 666 条
+  （仅作重绘参考，不并入 `assets/g2xmc`，遵守 D61 决策 5）
+- 套装效果接线准备：导出表给出 **155 个档位**，每档带通道名与原始增量值，
+  `Suit.SuiteTier` 新增 `channel`/`value`，不必再解析中文文案
 - 原作物品数据导出（D61）：`export/G2物品总表.xlsx`（9 个 sheet，1516 件物品）、
   `export/icons/`（1516 张原作图标 PNG + 索引）、`tools/gameplay/decoded/item_tables.json`
 - 解码脚本 `tools/gameplay/decoded/decode_item_tables.py`：从 pak 取 11 张表（装备/消耗/杂物/

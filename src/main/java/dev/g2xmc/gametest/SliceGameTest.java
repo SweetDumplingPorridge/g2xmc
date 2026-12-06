@@ -2591,20 +2591,27 @@ public final class SliceGameTest {
 		MarkerStructures.build(level, center);
 
 		AABB area = AABB.ofSize(Vec3.atCenterOf(center), 24, 16, 24);
-		int before = countNecromorphs(level, area);
 
 		var skeleton = helper.spawn(EntityTypes.SKELETON, 17, 2, 17);
 		skeleton.hurtServer(level, level.damageSources().generic(), 1000.0f);
 
+		// succeedWhen re-runs this every tick until it either passes or the test
+		// times out. Conversion happens on the tick after the death is processed, so
+		// a "not converted yet" observation is expected and must not fail the test:
+		// throwing here on the first tick would abort before the conversion had a
+		// chance to run, which is exactly how this test used to flake.
 		helper.succeedWhen(() -> {
 			boolean found = level.getEntitiesOfClass(Mob.class, area,
 					mob -> mob instanceof dev.g2xmc.entity.NecromorphSkeleton).size() > 0;
-			if (!found && countNecromorphs(level, area) > before) {
-				return;
+			if (found) {
+				return; // the conversion happened
 			}
-			if (!found) {
-				throw new AssertionError("skeleton did not convert into a skeleton-bodied necromorph");
+			if (skeleton.isAlive()) {
+				return; // the hit has not been processed yet
 			}
+			// The skeleton is gone but no skeleton-bodied necromorph appeared: the
+			// conversion really did not happen (this is the real failure).
+			throw new AssertionError("skeleton died but did not convert into a skeleton-bodied necromorph");
 		});
 	}
 
@@ -2621,11 +2628,17 @@ public final class SliceGameTest {
 		var cow = helper.spawn(EntityTypes.COW, 11, 2, 11);
 		cow.hurtServer(level, level.damageSources().generic(), 1000.0f);
 
+		// Conversion lands on the tick after the death is processed, so "not
+		// converted yet" is expected here. Only a dead cow with no new necromorph
+		// is a real failure; see the comment on skeletonKeepsItsBody.
 		helper.succeedWhen(() -> {
-			int after = countNecromorphs(level, area);
-			if (after <= before) {
-				throw new AssertionError("cow without attack_damage did not convert");
+			if (countNecromorphs(level, area) > before) {
+				return;
 			}
+			if (cow.isAlive()) {
+				return;
+			}
+			throw new AssertionError("a dead cow without attack_damage did not convert");
 		});
 	}
 
@@ -2642,11 +2655,16 @@ public final class SliceGameTest {
 		Zombie zombie = helper.spawn(EntityTypes.ZOMBIE, 5, 2, 5);
 		zombie.hurtServer(level, level.damageSources().generic(), 1000.0f);
 
+		// Same race as the other two conversion tests: wait for the death to be
+		// processed before judging the conversion.
 		helper.succeedWhen(() -> {
-			int after = countNecromorphs(level, area);
-			if (after <= before) {
-				throw new AssertionError("zombie death inside marker did not convert");
+			if (countNecromorphs(level, area) > before) {
+				return;
 			}
+			if (zombie.isAlive()) {
+				return;
+			}
+			throw new AssertionError("a zombie that died inside the marker did not convert");
 		});
 	}
 

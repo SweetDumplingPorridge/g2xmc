@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.List;
 import java.util.Map;
 import java.util.random.RandomGenerator;
 
@@ -18,39 +19,38 @@ import dev.g2xmc.data.EconomyRules;
 import dev.g2xmc.data.GameplayData;
 
 /**
- * The item catalogue and the loot tiers.
+ * The item catalogue, imported from the extraction workbook.
  *
- * <p>The catalogue is generated, so these tests are not "is this the original
- * value" — they check that the generator produced a well-formed table (every
- * price inside its own range, 666 equipment rows, 75 suits) and that the pricing
- * distribution behaves the way the owner asked (centred on the tier value, never
- * leaving the window).
+ * <p>The workbook supplies a real per-item price range, description, icon path
+ * and suit membership, so these tests check that the import kept every row and
+ * that its invariants hold — not that a particular generated value appeared.
  */
 class CatalogueTest {
 	@Test
 	void theCatalogueHoldsEveryEquipmentRow() {
 		Catalogue catalogue = GameplayData.catalogue();
 		assertEquals(666, catalogue.items().size(),
-				"table_EQ_info has 666 equipment rows; the generator must emit all of them");
+				"table_EQ_info has 666 equipment rows; the import must keep all of them");
 		assertEquals(75, catalogue.suits().size(),
-				"table_EQ_suit_info has 75 suits");
+				"the workbook has 75 suits");
 	}
 
 	@Test
-	void everyItemHasANameSlotAndQuality() {
+	void everyItemHasANameSlotQualityAndDescription() {
 		for (CatalogueItem item : GameplayData.catalogue().items().values()) {
 			assertFalse(item.name().isBlank(), item.id() + " has no name");
 			assertNotNull(item.slot(), item.id() + " has no slot");
 			assertTrue(item.quality() >= 1 && item.quality() <= 6,
-					item.id() + " quality " + item.quality() + " is outside LV_1..LV_6");
+					item.id() + " quality " + item.quality() + " is outside the six tiers");
 			assertTrue(item.sourceRow() > 0, item.id() + " lost its source row");
+			// The original leaves item_text_13 null; the workbook filled it in.
+			assertFalse(item.description().isBlank(),
+					item.id() + " (" + item.name() + ") has no flavour text");
 		}
 	}
 
 	@Test
-	void everyPriceSitsInsideItsOwnWindow() {
-		// A generated price outside its declared range would mean the window and the
-		// draw disagree, which is exactly what a later data edit must not introduce.
+	void everyItemsPriceSitsInsideItsOwnRange() {
 		for (CatalogueItem item : GameplayData.catalogue().items().values()) {
 			CatalogueItem.Price price = item.price();
 			assertTrue(price.sellRange().contains(price.sell()),
@@ -59,16 +59,40 @@ class CatalogueTest {
 					item.id() + " dismantle " + price.dismantle()
 							+ " is outside " + price.dismantleRange());
 			assertTrue(price.sell() >= 0 && price.dismantle() >= 0);
+			// The stored value is the midpoint of the range, not a random draw: the
+			// table records what the item is worth, and a roll happens at payout.
+			assertEquals(price.sellRange().midpoint(), price.sell(), 0.11,
+					item.id() + " sell is not the range midpoint");
 		}
 	}
 
 	@Test
-	void theQualityOneTierMatchesTheDecodedHistogram() {
-		// EQUIPMENT-REPORT.md section 5 counts 186 LV_1 pieces; a mismatch means the
-		// 0-based enum / 1-based display-name mapping drifted.
-		long lv1 = GameplayData.catalogue().items().values().stream()
-				.filter(item -> item.quality() == 1).count();
-		assertEquals(186, lv1, "the LV_1 cohort must match the decoded histogram");
+	void everyItemCarriesItsIconPath() {
+		// The workbook names the texture each piece should get, which is what the
+		// artwork pass will key off. A missing path would leave an item untextured.
+		for (CatalogueItem item : GameplayData.catalogue().items().values()) {
+			assertNotNull(item.icon(), item.id() + " has no icon path");
+			assertTrue(item.icon().endsWith(".png"),
+					item.id() + " icon is not a png: " + item.icon());
+			assertTrue(item.icon().contains(item.name().replace("/", "")),
+					item.id() + " icon path does not name the item: " + item.icon());
+		}
+	}
+
+	@Test
+	void theQualityHistogramMatchesTheRawDump() {
+		// Counted straight from the pak dump, not from the workbook's rarity column
+		// (which disagrees on two rows; see the import script's disputes[]).
+		Map<Integer, Long> byQuality = new java.util.HashMap<>();
+		for (CatalogueItem item : GameplayData.catalogue().items().values()) {
+			byQuality.merge(item.quality(), 1L, Long::sum);
+		}
+		assertEquals(186L, byQuality.get(1), "LV_1 cohort");
+		assertEquals(64L, byQuality.get(2), "LV_2 cohort");
+		assertEquals(67L, byQuality.get(3), "LV_3 cohort");
+		assertEquals(107L, byQuality.get(4), "LV_4 cohort");
+		assertEquals(93L, byQuality.get(5), "LV_5 cohort");
+		assertEquals(149L, byQuality.get(6), "LV_6 cohort");
 	}
 
 	@Test
@@ -84,75 +108,117 @@ class CatalogueTest {
 	}
 
 	@Test
-	void standalonePiecesHaveNoSuit() {
-		// The decoded table leaves item_suit_type_162 at -1 for most rows; the
-		// generator must turn that into null rather than a fake suit id.
-		long standalone = GameplayData.catalogue().items().values().stream()
-				.filter(item -> item.suit() == null).count();
-		assertTrue(standalone > 0, "most pieces are standalone; none being so means a mapping bug");
-		for (CatalogueItem item : GameplayData.catalogue().items().values()) {
-			if (item.suit() != null) {
-				assertNotNull(GameplayData.catalogue().suit(item.suit()),
-						item.id() + " points at unknown suit " + item.suit());
+	void everySuitTierNamesAnEffectChannelAndAValue() {
+		// The workbook resolves each tier to a named channel and the original
+		// increment, which is what makes the effect wireable later. A tier without
+		// them would be a display string and nothing more.
+		int tiers = 0;
+		for (CatalogueItem.Suit suit : GameplayData.catalogue().suits().values()) {
+			assertFalse(suit.name().isBlank(), suit.id() + " has no name");
+			assertFalse(suit.flavour().isBlank(), suit.id() + " has no flavour");
+			for (CatalogueItem.Suit.SuiteTier tier : suit.tiers()) {
+				tiers++;
+				assertFalse(tier.channel().isBlank(),
+						suit.id() + " tier " + tier.pieces() + " has no effect channel");
+				assertNotNull(tier.value(),
+						suit.id() + " tier " + tier.pieces() + " has no increment");
+				assertFalse(tier.text().isBlank(),
+						suit.id() + " tier " + tier.pieces() + " has no display text");
+			}
+		}
+		assertEquals(155, tiers, "the workbook has 155 suit-tier rows");
+	}
+
+	@Test
+	void suitTierPiecesAreAscending() {
+		for (CatalogueItem.Suit suit : GameplayData.catalogue().suits().values()) {
+			int previous = 0;
+			for (CatalogueItem.Suit.SuiteTier tier : suit.tiers()) {
+				assertTrue(tier.pieces() > previous,
+						suit.id() + " tiers are not ascending: " + tier.pieces());
+				previous = tier.pieces();
 			}
 		}
 	}
 
-	// ---- the pricing distribution ----
+	@Test
+	void suitMembershipPointsAtRealSuitsAndItems() {
+		Catalogue catalogue = GameplayData.catalogue();
+		long withSuit = catalogue.items().values().stream()
+				.filter(item -> item.suit() != null).count();
+		assertEquals(230L, withSuit, "the workbook assigns 230 items to a suit");
+
+		for (CatalogueItem item : catalogue.items().values()) {
+			if (item.suit() == null) {
+				continue;
+			}
+			assertNotNull(catalogue.suit(item.suit()),
+					item.id() + " points at unknown suit " + item.suit());
+		}
+		// And the reverse: a suit's members all resolve.
+		for (String suitId : catalogue.suits().keySet()) {
+			List<String> pieces = catalogue.piecesOf(suitId);
+			assertFalse(pieces.isEmpty(), suitId + " has no members");
+			for (String id : pieces) {
+				assertTrue(catalogue.items().containsKey(id),
+						suitId + " lists unknown item " + id);
+			}
+		}
+	}
+
+	// ---- the payout draw ----
 
 	@Test
 	void everyDrawStaysInsideTheWindow() {
 		RandomGenerator random = RandomGenerator.of("L64X128MixRandom");
-		CatalogueItem.Range window = CataloguePricing.window(355, 20.0);
-		assertEquals(284, window.low());
-		assertEquals(426, window.high());
+		CatalogueItem.Range window = new CatalogueItem.Range(284.0, 426.0);
 		for (int i = 0; i < 5000; i++) {
-			int drawn = CataloguePricing.draw(window, random);
+			double drawn = CataloguePricing.draw(window, random);
 			assertTrue(window.contains(drawn), "draw " + drawn + " escaped " + window);
 		}
 	}
 
 	@Test
-	void theDrawIsCentredOnTheTierValue() {
-		// A normal draw must cluster near the middle: if the mean of many draws
-		// drifted to an edge, the window would be decorative.
+	void theDrawIsCentredOnTheMidpoint() {
+		// A normal draw must cluster near the middle: if the mean drifted to an
+		// edge, the window would be decorative.
 		RandomGenerator random = RandomGenerator.of("L64X128MixRandom");
-		CatalogueItem.Range window = CataloguePricing.window(355, 20.0);
-		double centre = (window.low() + window.high()) / 2.0;
-		long sum = 0;
+		CatalogueItem.Range window = new CatalogueItem.Range(284.0, 426.0);
+		double centre = window.midpoint();
+		double sum = 0;
 		int n = 20000;
 		for (int i = 0; i < n; i++) {
 			sum += CataloguePricing.draw(window, random);
 		}
-		double mean = (double) sum / n;
+		double mean = sum / n;
 		assertTrue(Math.abs(mean - centre) < 5.0,
-				"the mean draw " + mean + " is not near the tier value " + centre);
+				"the mean draw " + mean + " is not near the window midpoint " + centre);
 	}
 
 	@Test
-	void aZeroWidthWindowReturnsItsOnlyValue() {
-		CatalogueItem.Range point = new CatalogueItem.Range(100, 100);
+	void anEmptyWindowReturnsItsOnlyValue() {
+		CatalogueItem.Range point = new CatalogueItem.Range(100.0, 100.0);
 		RandomGenerator random = RandomGenerator.of("L64X128MixRandom");
 		for (int i = 0; i < 100; i++) {
-			assertEquals(100, CataloguePricing.draw(point, random));
+			assertEquals(100.0, CataloguePricing.draw(point, random));
 		}
 	}
 
 	@Test
-	void theWindowIsCentredOnTheTierAndNeverNegative() {
-		CatalogueItem.Range window = CataloguePricing.window(100, 20.0);
-		assertEquals(80, window.low());
-		assertEquals(120, window.high());
+	void theFallbackWindowIsCentredAndNeverNegative() {
+		CatalogueItem.Range window = CataloguePricing.window(100.0, 20.0);
+		assertEquals(80.0, window.low(), 1e-9);
+		assertEquals(120.0, window.high(), 1e-9);
 		// A huge spread must clamp at zero rather than produce a negative price.
-		CatalogueItem.Range clamped = CataloguePricing.window(10, 500.0);
-		assertEquals(0, clamped.low());
-		assertTrue(clamped.high() >= 10);
+		CatalogueItem.Range clamped = CataloguePricing.window(10.0, 500.0);
+		assertEquals(0.0, clamped.low(), 1e-9);
+		assertTrue(clamped.high() >= 10.0);
 	}
 
 	@Test
-	void qualityIsOneBasedOverAZeroBasedEnum() {
-		// The enum serialises 0..5 but the display names say LV_1..LV_6.
-		Map<Integer, Integer> byQuality = CataloguePricing.byQuality(Map.of("0", 100, "5", 600));
+	void qualityIsOneBasedOverASparseEnum() {
+		// The raw enum is NE0/NE3/NE4/NE5/NE6/NE7; the display names are LV_1..LV_6.
+		Map<Integer, Integer> byQuality = CataloguePricing.byQuality(Map.of("1", 100, "6", 600));
 		assertEquals(100, byQuality.get(1));
 		assertEquals(600, byQuality.get(6));
 		assertNull(byQuality.get(0), "quality 0 must not exist");
@@ -167,7 +233,6 @@ class CatalogueTest {
 		EconomyRules.LootTier elite = loot.forTier(EconomyRules.Tier.ELITE);
 		EconomyRules.LootTier boss = loot.forTier(EconomyRules.Tier.BOSS);
 
-		// The decoded table has a clear gradient; the config must keep it.
 		assertTrue(small.chance() < elite.chance(),
 				"an elite must drop more often than an ordinary necromorph");
 		assertTrue(elite.chance() <= boss.chance(),
