@@ -103,6 +103,11 @@ public class NecromorphEntity extends Zombie implements RangedAttackMob, Necromo
 		return this.entityTags().contains(TAG_ELITE);
 	}
 
+	/** True for the marker-summoned boss, which uses the richer loot tier. */
+	public boolean isBoss() {
+		return this.entityTags().contains(TAG_BOSS);
+	}
+
 	public void setElite(boolean elite) {
 		if (elite) {
 			this.addTag(TAG_ELITE);

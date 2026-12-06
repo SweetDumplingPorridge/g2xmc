@@ -49,10 +49,25 @@
     "note": "Owner ruling 2026-12-06: reserve rounds can be unloaded back into 弹药原料, losing 1% floored with a minimum of 1 material (so a non-empty unload always loses at least one). This replaces the earlier reading that applied the 1% loss to a reload's leftover magazine."
   },
   "loot": {
-    "item": "g2xmc:ammo_recyclable",
-    "necro_drop_chance": 0.09,
-    "count_min": 1,
-    "count_max": 3,
-    "note": "Decoded source: table_enemy_loot_row rows 1-22 (小怪-切割者 cohort) give 0.075-0.375 with 1-3 items; 0.09 is the cohort median and the range is the cohort's. The 104-row table indexes G2's own roster while this mod's necromorphs are vanilla-mob proxies, so no per-body-type mapping is asserted: every necromorph uses this one row until the mapping is decided. 精英/Boss rates (0.75-1.0, 6-18 items) are NOT applied yet."
+    "note": "Decoded from table_enemy_loot_row (104 rows, extracted from G2_depart-WindowsNoEditor.pak). The names carry no elite/boss marker and monster_type_26 is empty on every row, so the tiers come from the numbers: 48 small rows roll a fractional chance for 1-4 items, 19 elite rows roll 0.75, 25 boss rows drop 1.0 for 1-18 (median 6-12). 12 rows are rate 0 / count 0 and drop nothing. Values below are the per-tier median; regenerate with tools/gameplay/decoded/decode_enemy_loot.py.",
+    "small": {
+      "chance": 0.09,
+      "count_min": 1,
+      "count_max": 3,
+      "source_rows": 48
+    },
+    "elite": {
+      "chance": 0.75,
+      "count_min": 1,
+      "count_max": 6,
+      "source_rows": 19
+    },
+    "boss": {
+      "chance": 1.0,
+      "count_min": 6,
+      "count_max": 12,
+      "source_rows": 25
+    },
+    "item": "g2xmc:ammo_recyclable"
   }
 }

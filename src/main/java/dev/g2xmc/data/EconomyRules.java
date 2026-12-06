@@ -103,12 +103,43 @@ public record EconomyRules(
 	}
 
 	/**
-	 * @param item       item dropped by a necromorph
-	 * @param chance     drop chance in 0..1
-	 * @param countMin   minimum items per drop
-	 * @param countMax   maximum items per drop
+	 * Necromorph loot, one row per tier.
+	 *
+	 * <p>Decoded from {@code table_enemy_loot_row} (104 rows). The names carry no
+	 * tier marker and {@code monster_type_26} is empty on every row, so the tiers
+	 * come from the numbers: ordinary enemies roll a fractional chance for 1-3
+	 * items, elites roll 0.75, and boss-grade rows drop 1.0 for 4 or more.
+	 *
+	 * @param small ordinary necromorphs
+	 * @param elite the {@code g2_elite} tag
+	 * @param boss  the {@code g2_boss} tag
 	 */
-	public record Loot(String item, double chance, int countMin, int countMax) {
+	public record Loot(LootTier small, LootTier elite, LootTier boss) {
+
+		/** The row applied to a given tier; never {@code null}. */
+		public LootTier forTier(Tier tier) {
+			return switch (tier) {
+				case SMALL -> small;
+				case ELITE -> elite;
+				case BOSS -> boss;
+			};
+		}
+	}
+
+	/** Which loot row a kill uses. */
+	public enum Tier {
+		SMALL,
+		ELITE,
+		BOSS
+	}
+
+	/**
+	 * @param item     item dropped
+	 * @param chance   drop chance in 0..1
+	 * @param countMin minimum items per drop
+	 * @param countMax maximum items per drop
+	 */
+	public record LootTier(String item, double chance, int countMin, int countMax) {
 	}
 
 	public EconomyRules {

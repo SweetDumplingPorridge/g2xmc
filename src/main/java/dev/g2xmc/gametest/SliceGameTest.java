@@ -817,6 +817,38 @@ public final class SliceGameTest {
 	}
 
 	/**
+	 * The loot tier follows the entity tags, so an elite and a boss use the
+	 * richer decoded rows instead of the ordinary one.
+	 */
+	@GameTest(maxTicks = 60)
+	public void lootTierFollowsTheEliteAndBossTags(GameTestHelper helper) {
+		ServerLevel level = helper.getLevel();
+		BlockPos pos = helper.absolutePos(new BlockPos(13, 2, 13));
+
+		Entity plain = dev.g2xmc.world.NecromorphSpawner.spawn(level, pos,
+				dev.g2xmc.entity.Variant.MELEE, false, false);
+		helper.assertTrue(plain != null, "could not spawn a necromorph");
+		helper.assertTrue(dev.g2xmc.loot.NecromorphLoot.tierOf(plain)
+						== dev.g2xmc.data.EconomyRules.Tier.SMALL,
+				"an untagged necromorph must use the small tier");
+
+		Entity elite = dev.g2xmc.world.NecromorphSpawner.spawn(level, pos,
+				dev.g2xmc.entity.Variant.MELEE, true, false);
+		helper.assertTrue(elite instanceof dev.g2xmc.entity.NecromorphEntity, "elite spawn failed");
+		helper.assertTrue(dev.g2xmc.loot.NecromorphLoot.tierOf(elite)
+						== dev.g2xmc.data.EconomyRules.Tier.ELITE,
+				"an elite-tagged necromorph must use the elite tier");
+
+		Entity boss = dev.g2xmc.world.NecromorphSpawner.spawn(level, pos,
+				dev.g2xmc.entity.Variant.MELEE, false, true);
+		helper.assertTrue(boss instanceof dev.g2xmc.entity.NecromorphEntity, "boss spawn failed");
+		helper.assertTrue(dev.g2xmc.loot.NecromorphLoot.tierOf(boss)
+						== dev.g2xmc.data.EconomyRules.Tier.BOSS,
+				"a boss-tagged necromorph must use the boss tier");
+		helper.succeed();
+	}
+
+	/**
 	 * The loot roll is a chance and a count range, not a guaranteed payout.
 	 *
 	 * <p>Chance 0 and chance 1 are passed explicitly so the test does not depend on

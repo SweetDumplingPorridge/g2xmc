@@ -6,6 +6,27 @@
 
 ### Added
 
+- 物品目录（D60）：`data/Catalogue` + `CatalogueItem` + `CataloguePricing`，收录原作
+  `table_EQ_info` 的全部 **666 件装备**与 **75 套套装**。名称/槽位/品质从原作解码；
+  描述、变卖价、拆解价按 owner 口径**生成**——原作这三列全空（`item_text_13` 全 null、
+  `item_price_*` 全 0、`item_suit_type_162` 全 -1），真实价格只在 `table_price_info` 里按品质六档给出
+  （100/60 → 600/360）
+- 价格区间 + 正态分布：每件物品的变卖价/拆解价以品质档值为 μ、±20% 为窗口，按正态分布取样后夹紧，
+  并记录取样所用的窗口（`price.sell_range` / `dismantle_range`）以便复核
+- 套装：75 套各有名称、原作描述（`suit_chat`）与 2/3/4 件的分层加成文案（`suit_gain_info_1..3`）
+- 美术/描述/名称/价格四条通道预留：`CatalogueItem.id` 即贴图注册键，`description` 字段已入结构待填
+- 生成器：`tools/gameplay/gen_catalogue.py`（seed + spread 可调）与
+  `tools/gameplay/decoded/decode_enemy_loot.py`
+
+### Changed
+
+- 战利品按三档（D60）：`economy.json` 的 `loot` 由单档改为 `small`/`elite`/`boss` 三行，
+  数值来自解码的 `table_enemy_loot_row`（104 行）：普通 48 行分数概率 1–4 件、精英 19 行 0.75、1–6 件、
+  Boss 25 行 1.0、1–18 件（12 行不掉落）。`NecromorphLoot.tierOf` 按 `g2_boss`/`g2_elite` 标签路由
+- `NecromorphEntity.isBoss()` 新增：此前只有 `TAG_BOSS` 常量，没有读取方法
+
+### Added（B6 经济，D59）
+
 - 两级弹药（D59）：新增物品 `ammo_recyclable`（弹药回收品）。尸变体掉落它，铸造台按
   `economy.recycle.scrap_per_item` 回收成废料点数，点数再由 `press` 铸成备弹——「回收品 → 原料 → 备弹」
   三段各有唯一入口。新增 `loot/NecromorphLoot`：掉落概率与件数取自解码的 `table_enemy_loot_row`

@@ -66,6 +66,7 @@
 | [D57](#d57--经济用点数而不是物品备弹挂在枪上技能退款按实付) | 2026-12-06 | 经济点数化 + 备弹 + 退款 | 有效 |
 | [D58](#d58--存档根版本号必须显式写入) | 2026-12-06 | 存档根版本号显式写入 | 有效 |
 | [D59](#d59--弹药走两级回收品--原料--备弹1-损失落在卸弹而不是换弹) | 2026-12-06 | 两级弹药 + 卸弹 1% | 有效 |
+| [D60](#d60--物品目录的解码--生成分界与战利品按数值分档) | 2026-12-06 | 物品目录 + 战利品分档 | 有效 |
 
 ---
 
@@ -907,3 +908,24 @@
 - **影响**：`economy.json` 的 `status` 从 `authored` 改为 `mixed`，逐字段标注「解码 / owner 裁决 /
   authored」。`reserve.magazines` 4 → 9。新增物品 `ammo_recyclable`。旧 `refund` 段删除。
   26.2 的 `Registry#getValue` 是 `@Nullable`（缺失返回 null 而非 air），两处新代码已据此写 null 检查。
+## D60 — 物品目录的「解码 / 生成」分界，与战利品按数值分档
+
+- **日期**：2026-12-06
+- **背景**：原版 	able_EQ_info 1516 行里有 666 件装备。全表扫描确认三个字段是**空的**：
+  `item_price_money/bullet/tech` 全为 0、`item_text_13` 全为 null、
+  `item_suit_type_162` 全为 -1。真实价格不在物品行，而在 `table_price_info`
+  （按品质 6 档：100/60 → 600/360）。
+- **决策 1（分界写进数据）**：`catalogue.json` 的每一行都记 `provenance`，
+  并在 `source` 段声明「名称/槽位/品质 = 解码；描述/价格/套装 = 生成」。
+  这样后续解码补上某个字段时，不会被误当成一直是手的。
+- **决策 2（正态而非均匀）**：每件物品的价格以它的品质档值为 μ、窗口 `±20%`，
+  按正态分布取值后夹紧。均匀分布会让三分之二的物品堆在两端，档位的数字就失去意义。
+  窗口宽度是 authored，改 `gen_catalogue.py --spread` 即重算。
+- **决策 3（战利品按数值分档，不按名字）**：`table_enemy_loot_row` 的名称里没有精英/Boss
+  标记、`monster_type_26` 全空，所以只能用数值切：普通 = 分数概率 / 1–4 件，
+  精英 = 0.75 / 1–6 件，Boss = 1.0 / 1–18 件，另有 12 行不掉落。三档分别写到
+  `economy.json`，由 `g2_boss`/`g2_elite` 标签路由。
+- **影响**：新增 `Catalogue`/`CatalogueItem`/`CataloguePricing` 与
+  `tools/gameplay/gen_catalogue.py`、`tools/gameplay/decoded/decode_enemy_loot.py`。
+  `EconomyRules.Loot` 由单档改为三档。666 件物品**尚未注册成 MC 物品**：
+  注册需要逐件贴图与模型，等美术就位。

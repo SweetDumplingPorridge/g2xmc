@@ -38,6 +38,7 @@ public final class GameplayData {
 	private static final String STATS_RESOURCE = "/data/g2xmc/gameplay/stats.json";
 	private static final String ARMOR_RESOURCE = "/data/g2xmc/gameplay/armor.json";
 	private static final String ECONOMY_RESOURCE = "/data/g2xmc/gameplay/economy.json";
+	private static final String CATALOGUE_RESOURCE = "/data/g2xmc/gameplay/catalogue.json";
 
 	private static final Map<String, WeaponDefinition> WEAPONS = loadWeapons();
 	private static final Map<String, SkillDefinition> SKILLS = loadSkills();
@@ -48,6 +49,7 @@ public final class GameplayData {
 	private static final StatRules STAT_RULES = loadStatRules();
 	private static final ArmorRules ARMOR_RULES = loadArmorRules();
 	private static final EconomyRules ECONOMY_RULES = loadEconomyRules();
+	private static final Catalogue CATALOGUE = loadCatalogue();
 
 	private GameplayData() {
 	}
@@ -120,6 +122,21 @@ public final class GameplayData {
 	/** Currency conversion, press, reserve and refund parameters ({@code economy.json}). */
 	public static EconomyRules economyRules() {
 		return ECONOMY_RULES;
+	}
+
+	/** The item catalogue (666 decoded equipment rows + 75 suits). */
+	public static Catalogue catalogue() {
+		return CATALOGUE;
+	}
+
+	private static Catalogue loadCatalogue() {
+		JsonObject root = read(CATALOGUE_RESOURCE);
+		requireSchema(root, "catalogue.json", 1);
+		Catalogue catalogue = Catalogue.parse(root);
+		if (catalogue.items().isEmpty()) {
+			throw new IllegalStateException("catalogue.json has no items");
+		}
+		return catalogue;
 	}
 
 	/**
@@ -201,20 +218,34 @@ public final class GameplayData {
 		}
 
 		JsonObject loot = obj(root, "loot", "economy.json");
-		double chance = number(loot, "necro_drop_chance", "loot").doubleValue();
-		int countMin = integer(loot, "count_min", "loot");
-		int countMax = integer(loot, "count_max", "loot");
-		if (chance < 0.0 || chance > 1.0) {
-			throw new IllegalStateException("economy.json loot.necro_drop_chance must be in [0, 1]");
-		}
-		if (countMin <= 0 || countMax < countMin) {
-			throw new IllegalStateException("economy.json loot count range is invalid");
-		}
+		String lootItem = string(loot, "item", "loot");
+		// One row per tier. The original carried a single row for the whole table
+		// before this batch; the owner asked for the elite and boss tiers to be
+		// switched on, and the decoded table has distinct numbers for each.
+		EconomyRules.Loot parsedLoot = new EconomyRules.Loot(
+				lootTier(loot, "small", lootItem),
+				lootTier(loot, "elite", lootItem),
+				lootTier(loot, "boss", lootItem));
 
 		return new EconomyRules(currencies, new EconomyRules.Press(scrapCost, rounds), recycleRule,
 				new EconomyRules.Reserve(magazines, infinite),
 				new EconomyRules.Unload(loss, minimumLoss),
-				new EconomyRules.Loot(string(loot, "item", "loot"), chance, countMin, countMax));
+				parsedLoot);
+	}
+
+	/** Reads one loot tier, validating that its chance and count range make sense. */
+	private static EconomyRules.LootTier lootTier(JsonObject loot, String tier, String item) {
+		JsonObject row = obj(loot, tier, "loot");
+		double chance = number(row, "chance", "loot." + tier).doubleValue();
+		int countMin = integer(row, "count_min", "loot." + tier);
+		int countMax = integer(row, "count_max", "loot." + tier);
+		if (chance < 0.0 || chance > 1.0) {
+			throw new IllegalStateException("economy.json loot." + tier + ".chance must be in [0, 1]");
+		}
+		if (countMin < 0 || countMax < countMin) {
+			throw new IllegalStateException("economy.json loot." + tier + " count range is invalid");
+		}
+		return new EconomyRules.LootTier(item, chance, countMin, countMax);
 	}
 
 	private static ArmorRules loadArmorRules() {

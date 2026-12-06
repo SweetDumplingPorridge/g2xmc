@@ -1,5 +1,29 @@
 # PROGRESS
 
+## 2026-12-06 — 物品目录框架 + 精英/Boss 战利品档启用（D60）
+
+| 项 | 内容 |
+| --- | --- |
+| 触发 | owner：隔壁正在提取原版物品列表，这部分要完整做进 mod；每件物品有变卖价与拆解价（均为区间），生成时在区间内按**正态分布**取值；预留像素美术、物品描述、名称、变卖价、拆解价的通道；装备有**套装**（套装本身也要有名称与描述）；精英与 Boss 的战利品档启用 |
+| **先核实了什么** | 全表扫描 1516 行：`item_price_money/bullet/tech` **全为 0**、`item_text_13` **全为 null**、`item_suit_type_162` **全为 -1**。真实价格不在物品行里，而在 `table_price_info`（按品质 6 档：100/60 → 600/360）。所以「名称/槽位/品质」是解码的，「描述/价格/套装归属」必须生成——这一点写进了 `catalogue.json` 的 `source` 段 |
+| 数据层 | 新增 `data/Catalogue`（666 件 + 75 套）、`data/CatalogueItem`（含 `Price`/`Range`/`Provenance`/`Slot`/`Suit`）、`data/CataloguePricing`（纯函数：区间推导 + 正态取样 + 品质 enum 0-based → 显示 1-based）。`GameplayData.catalogue()` 接入 |
+| 生成器 | 新增 `tools/gameplay/gen_catalogue.py`（seed 20261206、±20% 窗口）：从 `equipment_decoded.json` + `equipment_sets.json` 产出 `catalogue.json`。**校验过产出**：666 件、75 套、**LV_1 恰好 186 件**——与 `EQUIPMENT-REPORT.md` §5 的直方图逐格吻合 |
+| 套装 | 合并 `table_EQ_suit_info`（名称/描述/分层数值）与 `table_EQ_suit_info_show`（可读分层文案）：75 套各有 `name`、`flavour`、`tiers[{pieces, text}]`（2/3/4 件）。例：`suit_001` = 幻想超限书屋 / 「哪个记者不喜欢专业级别的设备呢？」/ 暴击率+6% → 移速+7.5% → 回避率+10% |
+| 预留通道 | **美术**：`CatalogueItem.id` 即物品注册键，贴图走 `assets/g2xmc/textures/item/<id>.png`；**描述**：`description` 字段已入结构、生成器留空待填；**名称**：已从原作解码；**变卖价/拆解价**：`price.sell` / `price.dismantle` + 各自的 `range` |
+| 正态分布 | `CataloguePricing.draw`：以区间中点为 μ、`σ = 窗口半宽 × 0.25`，超出窗口夹紧。选择正态而非均匀的理由写在类注释里——均匀会让三分之二的物品集中在两个端点，"该档定价 355"就没有意义了 |
+| 精英/Boss 战利品 | 解码 `table_enemy_loot_row`（104 行，新增 `tools/gameplay/decoded/decode_enemy_loot.py`）。名称里没有精英/Boss 标记、`monster_type_26` 全空，所以**按数值分档**：48 行普通（分数概率、1–4 件）、19 行精英（0.75、1–6 件）、25 行 Boss（1.0、1–18 件）、12 行不掉落。`EconomyRules.Loot` 由单档改为三档 + `Tier` 枚举；`NecromorphLoot.tierOf` 按 `g2_boss`/`g2_elite` 标签路由；`NecromorphEntity.isBoss()` 新增（此前只有 `TAG_BOSS` 常量没有读取方法） |
+| 测试 | 单测 **147 → 166**：`CatalogueTest` 13 项（666/75 数量、名称/槽位/品质齐全、价格必在自身区间内、LV_1=186、套装名/描述/分层、独立件无套装、取样必在窗口内、均值贴近档位、零宽窗口、窗口不为负、品质 1-based、三档单调、三档同物）；`EconomyRulesTest` 跟进新 Loot 结构 |
+| 测试（GameTest） | **94 → 95**：新增 `lootTierFollowsTheEliteAndBossTags`（普通→SMALL、精英→ELITE、Boss→BOSS） |
+| 反向验证 | 两轮，均精确失败后恢复：① 关掉 `NecromorphLoot.tierOf` 的 boss/elite 分支 → GameTest 精确失败 `an elite-tagged necromorph must use the elite tier`；② 把取样改成恒返回窗口下界 → 单测 `theDrawIsCentredOnTheTierValue` 精确失败（`mean draw 284.0 is not near the tier value 355.0`） |
+| 验收 | `./gradlew build` ✅ 166/166 单测；`./gradlew runGameTest` ✅ 95/95 |
+| 未覆盖 | ① 666 件物品**尚未注册成 Minecraft 物品**（本批只做数据与通道，注册涉及 666 个 id 的贴图/模型，需要美术先行）；② `description` 全部为空串（原作该列全 null，需 owner 提供文案或从别处解码）；③ 价格区间是「品质档 ±20%」，窗口宽度本身是 authored；④ 套装的**实际效果接线**未做（只存了文案，未映射到属性通道）；⑤ 装备的 `stats` 暂为空（等 P4 的属性点分配规则） |
+
+### 待你裁定（本轮）
+
+1. **套装效果要不要接**：现在只存了 `tiers[{pieces, text}]` 的文案（如「暴击率+6%」），没有落到属性通道。接的话需要把文案映射到 `StatChannel`，而部分文案（暴击率/回避率/移速）有通道，部分（如特效类）没有。
+2. **描述文案**：原作 `item_text_13` 全 null。要我按名称+品质生成模板文案，还是你提供？
+3. **价格窗口宽度**：±20% 是 authored。若希望某档更集中/更分散，改 `gen_catalogue.py --spread` 后重跑即可。
+
 ## 2026-12-06 — B6 收尾：回收品两级经济 / 卸弹 1% / 换枪自动退弹 / 战利品解码（D59）
 
 | 项 | 内容 |
