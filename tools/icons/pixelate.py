@@ -46,17 +46,24 @@ def cut_plate(img, tol=18):
 def reference_silhouette(ref_path, size=16, alpha_cut=110, bg_tol=40):
     """16x16 subject mask from the original icon.
 
-    The exported icons are **fully opaque** -- the DXT1/BGRA decode kept the
-    background as ordinary pixels -- so alpha cannot be used. The subject is
-    isolated by flood-filling the near-black plate in from the border and keeping
-    the largest remaining blob (`prep_reference.subject_mask`).
+    The exported icons are **not reliably alpha-cut**: an audit of 127 samples
+    found every one of them >=95% opaque (124 have a binary alpha whose 0s are
+    only the corners, 3 are graded). Trusting that alpha is exactly how the
+    plate leaked into the product -- the mask came out 256/256 opaque, pixy
+    faithfully painted the plate, and the delivered PNG was fully opaque.
+
+    So alpha is only used when it plausibly describes a cut-out (coverage
+    strictly inside 2%..95%). Otherwise the subject is segmented: flood-fill the
+    near-black plate in from the border, keep the largest blob.
     """
     from prep_reference import subject_mask
 
     img = Image.open(ref_path).convert('RGBA')
     alpha = img.getchannel('A')
-    lo, hi = alpha.getextrema()
-    if lo < 250 and hi > 0:
+    a = np.asarray(alpha)
+    coverage = float((a > 0).mean())
+
+    if 0.02 < coverage < 0.95:
         mask_src = alpha.point(lambda v: 255 if v >= alpha_cut else 0)
     else:
         mask = subject_mask(img, tol=bg_tol)

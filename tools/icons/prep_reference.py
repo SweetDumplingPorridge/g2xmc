@@ -34,17 +34,20 @@ def background_colour(img):
     return max(set(edge), key=edge.count)
 
 
-def subject_mask(img, tol=40, dark_floor=34):
+def subject_mask(img, tol=40, dark_floor=34, min_contrast=26):
     """Foreground mask for a sprite drawn on a near-black vignette.
 
-    Two cues are combined because either one alone fails on some icons:
+    Three cues, because each alone fails on some icons:
 
       * colour proximity to the border's dominant colour (handles a flat plate);
       * a luminance floor (handles the vignette, which fades from pure black and
-        therefore never matches one exact colour).
+        never matches one exact colour);
+      * a *contrast* gate applied after the flood fill: a hazy halo that is
+        neither the plate colour nor dark still gets classified as foreground and
+        then reads as subject. Measured on 1247, whose left side is a dim
+        green-grey wash that leaked a solid block into the guide mask.
 
-    Both are then flood-filled inward from the border so dark pixels *inside* the
-    subject survive, and only the largest connected foreground blob is kept.
+    Only the largest connected foreground blob is kept.
     """
     rgb = img.convert('RGB')
     w, h = rgb.size
@@ -76,7 +79,26 @@ def subject_mask(img, tol=40, dark_floor=34):
                 seen[ny][nx] = True
                 dq.append((nx, ny))
 
+    # Contrast gate, applied only to *weak islands*: regions of foreground that
+    # neither touch the main blob nor reach the plate colour. A flat luminance
+    # threshold cannot be used -- it also hollows out a ring's dark centre, whose
+    # luminance happens to match the plate. So: find connected components, keep
+    # the largest, and additionally keep any component that is strongly
+    # contrasted; drop the rest (the dim washes).
     best, visited = [], [[False] * w for _ in range(h)]
+    bg_lum = 0.299 * bg[0] + 0.587 * bg[1] + 0.114 * bg[2]
+
+    def strong(comp):
+        if not comp:
+            return False
+        vals = []
+        for cx, cy in comp:
+            r, g, b = px[cx, cy]
+            vals.append(abs((0.299 * r + 0.587 * g + 0.114 * b) - bg_lum))
+        vals.sort()
+        return vals[int(len(vals) * 0.75)] >= min_contrast
+
+    kept = []
     for y in range(h):
         for x in range(w):
             if seen[y][x] or visited[y][x]:
@@ -92,6 +114,30 @@ def subject_mask(img, tol=40, dark_floor=34):
                         dq.append((nx, ny))
             if len(comp) > len(best):
                 best = comp
+    kept.append(best)
+
+    # secondary blobs: keep the sizeable, well-contrasted ones (holes, handles,
+    # detached parts), drop faint washes
+    visited = [[False] * w for _ in range(h)]
+    best_set = set(best)
+    for y in range(h):
+        for x in range(w):
+            if seen[y][x] or visited[y][x]:
+                continue
+            comp, dq = [], deque([(x, y)])
+            visited[y][x] = True
+            while dq:
+                cx, cy = dq.popleft()
+                comp.append((cx, cy))
+                for nx, ny in ((cx - 1, cy), (cx + 1, cy), (cx, cy - 1), (cx, cy + 1)):
+                    if 0 <= nx < w and 0 <= ny < h and not seen[ny][nx] and not visited[ny][nx]:
+                        visited[ny][nx] = True
+                        dq.append((nx, ny))
+            if comp and comp[0] in best_set:
+                continue
+            if len(comp) >= max(24, len(best) * 0.02) and strong(comp):
+                kept.append(comp)
+    best = [c for comp in kept for c in comp]
 
     mask = [[False] * w for _ in range(h)]
     for x, y in best:

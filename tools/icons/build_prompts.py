@@ -25,6 +25,7 @@ REPO = os.path.abspath(os.path.join(HERE, '..', '..'))
 TABLES = os.path.join(REPO, 'tools', 'gameplay', 'decoded', 'item_tables.json')
 ICON_MAP = os.path.join(REPO, 'export', 'icons', 'icon_map.json')
 OUT = os.path.join(HERE, 'prompts')
+OVERRIDES = os.path.join(HERE, 'prompts', 'prompt_overrides.json')
 
 # 12 trial items covering the categories the issue asks for.
 TRIAL_IDS = [1, 2, 15, 168, 468, 587, 636, 667, 771, 862, 1230, 1440]
@@ -90,7 +91,23 @@ def silhouette_hint(text):
     return m.strip()[:48]
 
 
-def build_row(uid, row, icon):
+def build_row(uid, row, icon, overrides=None):
+    """Compose one prompt row. `overrides[uid]['positive']` wins when present."""
+    override = (overrides or {}).get(str(uid))
+    if override and override.get('positive'):
+        text = ' '.join(x for x in (row.get('type_text'), row.get('flavour')) if x)
+        return dict(
+            id=int(uid), name=row['name'],
+            category=icon.get('cat', ''), sub=icon.get('sub', ''),
+            icon=icon.get('png', ''), icon_source_hash=icon.get('file', ''),
+            positive=override['positive'], negative=NEGATIVE,
+            style='pixel-art-16x16',
+            keep=['silhouette', 'dominant colour', 'material read'],
+            redesign=['outline', 'shading bands', 'proportions for 16x16 legibility'],
+            notes='prompt is an explicit override: ' + override.get('why', ''),
+            override=True,
+        )
+
     group = row['_group']
     if group == 'equipment':
         style = SLOT_STYLE.get(icon.get('sub', ''), 'equipment')
@@ -145,6 +162,10 @@ def main():
     args = ap.parse_args()
 
     rows, icons = load()
+    overrides = {}
+    if os.path.exists(OVERRIDES):
+        with open(OVERRIDES, encoding='utf-8') as fh:
+            overrides = json.load(fh)
     if args.trial:
         wanted = [str(i) for i in TRIAL_IDS]
     elif args.ids:
@@ -160,10 +181,12 @@ def main():
     tmp = args.out + '.tmp'
     with open(tmp, 'w', encoding='utf-8') as fh:
         for uid in wanted:
-            fh.write(json.dumps(build_row(uid, rows[uid], icons[uid]),
+            fh.write(json.dumps(build_row(uid, rows[uid], icons[uid], overrides),
                                 ensure_ascii=False) + '\n')
     os.replace(tmp, args.out)
-    print('wrote %d prompts -> %s' % (len(wanted), args.out))
+    n_override = sum(1 for uid in wanted if str(uid) in overrides)
+    print('wrote %d prompts -> %s (%d explicit overrides)'
+          % (len(wanted), args.out, n_override))
     return 0
 
 

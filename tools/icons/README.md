@@ -158,3 +158,93 @@ python tools\icons\review_sheets.py controls
 - 关掉 `HF_ENDPOINT` 时 `transformers` 会去连 huggingface.co 并超时，务必设镜像。
 - SDXL 那套（`comfyui/`、`start_comfyui.bat`、`first_image.py`、`postprocess.py`）保留作对照，
   但**不再是主路径**；它需要 9 GB 权重且慢两个数量级。
+
+---
+
+# 第二引擎：minecraft-item-16px（`engine16/`）
+
+Issue #9 追加要求：并行试产 `yuuki14202028/minecraft-item-16px`。它是 **SD 1.5 UNet 全量
+微调**（2.14 GB diffusers 快照，非 LoRA），训练数据是 36.9 万张 16×16 Minecraft 物品贴图
+×16 最近邻放大。**先并行试产，不跑全量、不替换游戏资产、不删旧东西。**
+
+## 10. 环境（与 pixy / ComfyUI 完全隔离）
+
+| 项 | 值 |
+| --- | --- |
+| Python | **3.12.15**，`D:\G2AI\venv-mc16`（uv 建的独立 venv；系统 Python 3.13 不动） |
+| torch | 2.9.0+cu128 |
+| diffusers / transformers | 0.35.2 / 4.56.2（**版本是硬约束，见下**） |
+| 权重 | `D:\G2AI\mc-item-16px`（unet 1639 MB + text_encoder 235 MB + vae 160 MB） |
+| 安装脚本 | `D:\G2AI\install-mc16.bat`（uv pip，日志 `D:\G2AI\pip-mc16.log`） |
+
+```bat
+D:\G2AI\install-mc16.bat
+D:\G2AI\venv-mc16\Scripts\python.exe tools\icons\engine16\check_env.py
+D:\G2AI\venv-mc16\Scripts\python.exe tools\icons\engine16\smoke.py
+D:\G2AI\venv-mc16\Scripts\python.exe tools\icons\engine16\trial16.py --seeds 7,21 --strengths 0.8,0.9
+D:\G2AI\venv-mc16\Scripts\python.exe tools\icons\engine16\compare16.py --cross
+```
+
+## 11. 模型的硬规则（照模型卡，不是猜的）
+
+1. **256×256 生成，再按 16×16 方块平均折成 16×16**。不要用最近邻/面积重采样代替折叠。
+2. **透明是洋红 (255,0,255)**，折完再按容差 `tol=100` 键出（VAE 会把键色晕开）。
+3. **negative prompt 必须留空**。训练有 10% caption dropout，空串才是无条件路径；
+   非空 negative 会把模型推出自己的分布并注入噪声（模型卡实测：`usb drive` 在非空
+   negative 下任何 CFG 都出不来）。
+4. 推荐采样：256px / guidance 9.0 / 30 步 / DPM-Solver++。
+
+## 12. 踩过的坑（每条都实际卡过）
+
+| # | 坑 | 现象 | 修法 |
+| --- | --- | --- | --- |
+| 1 | `uv venv` 建的 venv **没有 pip** | `No module named pip` | 用 `uv pip install --python <venv>\Scripts\python.exe` |
+| 2 | cmd 里 `&` 连接多条命令 | `set` 与变量在解析阶段就展开，命令根本没跑（日志 0 字节） | 写 `.bat` 再调用 |
+| 3 | 管道接 `| more` | `more` 是交互分页器，进程挂在等按键，下载从未开始 | 重定向到日志文件 |
+| 4 | diffusers 0.36 + transformers 4.57 | `module transformers has no attribute CLIPImageProcessorPil` | 降到 0.35.2 / 4.56.2 |
+| 5 | 快照的 `model_index.json` 由 diffusers 0.39 生成 | 声明了 `CLIPImageProcessorPil`，老版本没有 | 把 `feature_extractor` 置 `[null, null]`（SD1.5 流程不用它） |
+| 6 | 仓库只提供 `tokenizer.json` | 没有 `vocab.json` / `merges.txt`，`CLIPTokenizer` 报 `NoneType` 路径 | 从 `tokenizer.json` 里拆出 `model.vocab` / `model.merges` 写成两个文件 |
+| 7 | 直接传 `CLIPTokenizerFast` 给 diffusers | `is of type ... but should be PreTrainedTokenizer` | diffusers 只认慢速类，必须重建 `CLIPTokenizer` |
+| 8 | raw `CLIPTokenizer(...)` 的 `model_max_length` 是天文数字 | `OverflowError: cannot fit 'int' into an index-sized integer` | 显式 `tok.model_max_length = 77` |
+| 9 | 缺 `protobuf` | transformers 导入期直接抛错 | 装 `protobuf==6.33.0` |
+| 10 | **strength 0.5–0.7** | 草图细节被抹平：环退化成灰团、符号消失、药瓶变成灰环 | 用 **0.8–0.9**；1px 级别的草图细节一律放弃，改 2–3px 粗笔画 |
+| 11 | 首轮草图用了 1px 弧线/单像素嵌片 | 16×16 下经 VAE 编解码后不可恢复 | 符号改成实心 4×4 对比块 |
+
+## 13. 四件试产结果（seed 7/21 × strength 0.8/0.9 = 16 张）
+
+单件热跑 **1.2–2.3 s**（fp16 / 4060 8 GB），懒加载约 10 s，显存峰值约 4 GB。
+
+与 pixy 的对照（`out/compare/compare.png`，每件一行：草图 / pixy / engine16×2，
+1× 浅底、1× 深底、8×）：
+
+| 物品 | pixy | engine16 |
+| --- | --- | --- |
+| 1440 / 1441 | 灰块，中央符号几乎看不出 | **双环 + 中央嵌片清楚**，十字 vs 方块可区分 |
+| 1247（敞口短颈瓶） | 白色瓶，瓶口读不出 | 红塞 + 绿液清楚，但**长成了圆瓶**，不够「敞口」 |
+| 1248（软木塞圆瓶） | 最接近原版药水 | 好，但整体偏灰 |
+
+**结论：不是二选一。** engine16 在**金属/结构件**上明显强于 pixy（形状可读、符号可辨），
+pixy 在**药瓶这类曲线+高饱和液体**上更接近原版风格。是否混用两套引擎按品类分派，
+需要你定。
+
+## 14. 跨分类验证（避免只对药瓶/金属件有效）
+
+用同样的草图管线补了 3 件不同材质：
+
+| 物品 | 结果 |
+| --- | --- |
+| 771 西洋骑士头盔 | **好**：有面甲缝、金属高光 |
+| 636 木指环 | 轮廓在，但模型加了一条斜线瑕疵；细结构仍偏弱 |
+| 587 透明裤袜 | 内容正确但**接近纯黑**，深底上几乎看不见（不是失败，是材质本身暗） |
+
+产出 `out/cross/`。
+
+## 15. 未做 / 边界
+
+- **未跑全量**，未替换任何游戏资产。
+- 草图是本仓库现画的（`engine16/sketches.py`），**不含导出原图的任何像素**。
+- 模型卡声明训练素材许可混杂（235 种 license，含 ARR），生成物需自行确认原创性；
+  **权重与参考图不入库**，生成图只留本机。
+- 显存约 8 GB 的卡上**不要同时**加载 pixy 与本引擎：两者会互相换页。
+  用完必须 `Engine16.close()`（会 `empty_cache`）。
+

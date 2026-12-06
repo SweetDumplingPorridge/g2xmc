@@ -1,22 +1,21 @@
 # -*- coding: utf-8 -*-
-"""review_sheets.py -- the sheets the reviewer asked for, in one command.
+"""review_sheets.py -- the sheets the review rounds asked for, in one command.
 
   python tools/icons/review_sheets.py controls   # the two single-variable pairs
-  python tools/icons/review_sheets.py ab         # A/B/C acceptance sheet
+  python tools/icons/review_sheets.py ab         # four-item acceptance sheet
+  python tools/icons/review_sheets.py scan       # plate-leak sweep over the trial set
   python tools/icons/review_sheets.py all
 
-Outputs land in tools/icons/out/review/ and out/controls/:
+Outputs land in tools/icons/out/review/ and out/controls/.
 
-  text_sheet.png      1440 vs 1441 (identical source PNG, prompt only differs)
-  guide_sheet.png     1247 vs 1248 (same prompt, guide only differs)
-  acceptance.png      A faithful / B mc-style / C template-marked, 1x on light
-                      and dark + 8x inset
-  group_marks.png     all 7 members of the shared-icon family, B vs C
-  with_vanilla.png    our sprites beside vanilla 26.2 icons on slot grey
-  report.json         per-sprite numbers (colours, luminance span, dark %)
+  text_sheet.png     1440 vs 1441 (identical source PNG, prompt only differs)
+  guide_sheet.png    1247 vs 1248 (same prompt, guide only differs)
+  acceptance.png     four items: 1x light, 1x dark, 8x; no overlap
+  report.json        per-item alpha occupancy, colour count, luminance span
 
-Vanilla icons are read from the local client jar for comparison only; nothing
-from them is copied into our output or published.
+Any sprite that comes out fully opaque, or opaque on every border cell, is
+reported as `suspicious` instead of being silently shipped -- that is exactly the
+plate-leak the second review caught.
 """
 import json
 import os
@@ -36,6 +35,7 @@ import style
 
 OUT = os.path.join(HERE, 'out', 'review')
 CTL = os.path.join(HERE, 'out', 'controls')
+SCAN = os.path.join(HERE, 'out', 'scan')
 SEED = 20261206
 STEPS = 12
 CFG = 3.0
@@ -46,17 +46,33 @@ BIG = 8
 
 TEXT_PAIR = (1440, 1441)
 GUIDE_PAIR = (1247, 1248)
-# all items sharing 003_Mics/upgrade/E2_1_1_1_
-SHARED = [1440, 1441, 1442, 1443, 1444, 1445, 1446]
-GLYPHS = ['cross', 'square', 'triangle', 'chevron', 'bar', 'bar2', 'dot']
-SHOW = [1440, 1441, 1247, 1248]
+ACCEPT = [1440, 1441, 1247, 1248]
+GLYPH = {'1440': 'cross', '1441': 'square'}
+# the 12 trial items, for the leak sweep
+TRIAL = [1, 2, 15, 168, 468, 587, 636, 667, 771, 862, 1230, 1440]
 
 
-def gen(engine, row, path):
-    palette, guide = build_input.build(path)
-    idx = engine.generate(row['positive'], palette, n=1, seed=SEED, guide=guide,
-                          steps=STEPS, cfg=CFG)[0]
-    return pixy.to_rgba(idx, palette)
+def gen(engine, row, path, prompt=None):
+    palette, guide, meta = build_input.build(path)
+    idx = engine.generate(prompt or row['positive'], palette, n=1, seed=SEED,
+                          guide=guide, steps=STEPS, cfg=CFG)[0]
+    return pixy.to_rgba(idx, palette), meta, palette
+
+
+def occupancy(rgba):
+    a = np.asarray(rgba)
+    n = a.shape[0]
+    alpha = a[..., 3]
+    border = np.concatenate([alpha[0, :], alpha[n - 1, :], alpha[:, 0], alpha[:, n - 1]])
+    op = int((alpha > 0).sum())
+    op_px = a[alpha > 0][:, :3]
+    lum = op_px @ np.array([0.299, 0.587, 0.114]) if len(op_px) else np.array([0.0])
+    return dict(opaque=op, share=round(op / (n * n), 3),
+                border=int((border > 0).sum()),
+                colours=int(len(np.unique(op_px, axis=0))) if len(op_px) else 0,
+                lum_mean=round(float(lum.mean()), 1),
+                all_opaque=bool((alpha > 0).all()),
+                suspicious=bool((alpha > 0).all() or (border > 0).all()))
 
 
 def cell(img, bg, scale):
@@ -81,44 +97,31 @@ def do_controls(engine, rows):
     os.makedirs(CTL, exist_ok=True)
     report = {}
 
-    a, b = TEXT_PAIR
-    ra, pa = build_input.row_and_path(rows, a, REPO)
-    rb, pb = build_input.row_and_path(rows, b, REPO)
-    pal_a, guide_a = build_input.build(pa)
-    pal_b, guide_b = build_input.build(pb)
-    same_guide = np.array_equal(guide_a, guide_b)
-    ia = engine.generate(ra['positive'], pal_a, n=1, seed=SEED, guide=guide_a,
-                         steps=STEPS, cfg=CFG)[0]
-    ib = engine.generate(rb['positive'], pal_b, n=1, seed=SEED, guide=guide_b,
-                         steps=STEPS, cfg=CFG)[0]
-    d = idx_diff(ia, ib)
-    print('[text control] identical guide: %s | cell diff %.1f%% | IoU %.2f'
-          % (same_guide, d * 100, iou(ia, ib)))
-    report['text_control'] = dict(pair=[a, b], same_guide=bool(same_guide),
-                                  cell_diff=round(d * 100, 1), iou=round(iou(ia, ib), 2))
-    for uid, idx, pal in ((a, ia, pal_a), (b, ib, pal_b)):
-        Image.fromarray(pixy.to_rgba(idx, pal)).save(os.path.join(CTL, 'text_%d.png' % uid))
+    for name, (a, b), field in (('text', TEXT_PAIR, 'guide'),
+                                ('guide', GUIDE_PAIR, 'prompt')):
+        ra, pa = build_input.row_and_path(rows, a, REPO)
+        rb, pb = build_input.row_and_path(rows, b, REPO)
+        pal_a, guide_a, _ = build_input.build(pa)
+        pal_b, guide_b, _ = build_input.build(pb)
+        ia = engine.generate(ra['positive'], pal_a, n=1, seed=SEED, guide=guide_a,
+                             steps=STEPS, cfg=CFG)[0]
+        ib = engine.generate(rb['positive'], pal_b, n=1, seed=SEED, guide=guide_b,
+                             steps=STEPS, cfg=CFG)[0]
+        d = idx_diff(ia, ib)
+        same_guide = bool(np.array_equal(guide_a, guide_b))
+        same_prompt = bool(ra['positive'] == rb['positive'])
+        print('[%s control] same guide %s | same prompt %s | cell diff %.1f%% | IoU %.2f'
+              % (name, same_guide, same_prompt, d * 100, iou(ia, ib)))
+        report[name + '_control'] = dict(pair=[a, b], same_guide=same_guide,
+                                         same_prompt=same_prompt,
+                                         cell_diff=round(d * 100, 1),
+                                         iou=round(iou(ia, ib), 2))
+        for uid, idx, pal in ((a, ia, pal_a), (b, ib, pal_b)):
+            Image.fromarray(pixy.to_rgba(idx, pal)).save(
+                os.path.join(CTL, '%s_%d.png' % (name, uid)))
 
-    a, b = GUIDE_PAIR
-    ra, pa = build_input.row_and_path(rows, a, REPO)
-    rb, pb = build_input.row_and_path(rows, b, REPO)
-    pal_a, guide_a = build_input.build(pa)
-    pal_b, guide_b = build_input.build(pb)
-    ia = engine.generate(ra['positive'], pal_a, n=1, seed=SEED, guide=guide_a,
-                         steps=STEPS, cfg=CFG)[0]
-    ib = engine.generate(rb['positive'], pal_b, n=1, seed=SEED, guide=guide_b,
-                         steps=STEPS, cfg=CFG)[0]
-    d = idx_diff(ia, ib)
-    print('[guide control] same prompt: %s | cell diff %.1f%% | IoU %.2f'
-          % (ra['positive'] == rb['positive'], d * 100, iou(ia, ib)))
-    report['guide_control'] = dict(pair=[a, b], same_prompt=bool(ra['positive'] == rb['positive']),
-                                   cell_diff=round(d * 100, 1), iou=round(iou(ia, ib), 2))
-    for uid, idx, pal in ((a, ia, pal_a), (b, ib, pal_b)):
-        Image.fromarray(pixy.to_rgba(idx, pal)).save(os.path.join(CTL, 'guide_%d.png' % uid))
-
-    for name, uids in (('text', list(TEXT_PAIR)), ('guide', list(GUIDE_PAIR))):
         tiles = []
-        for uid in uids:
+        for uid in (a, b):
             _, p = build_input.row_and_path(rows, uid, REPO)
             tiles.append(Image.open(p).convert('RGBA').resize((16, 16), Image.LANCZOS))
             tiles.append(Image.open(os.path.join(CTL, '%s_%d.png' % (name, uid))).convert('RGBA'))
@@ -135,72 +138,101 @@ def do_controls(engine, rows):
     return report
 
 
+def inset_symbol(rgba, glyph):
+    """Set the glyph into the middle of the housing, not a floating corner tag.
+
+    The reviewer asked for the mark on a central inset: pick the 6x6 window
+    nearest the centre whose colour is most uniform, so the emblem reads as an
+    inlaid plate and the outer silhouette stays untouched.
+    """
+    a = np.asarray(rgba, np.uint8).copy()
+    n = a.shape[0]
+    best, best_score = None, 1e9
+    for y0 in range(n - 6 + 1):
+        for x0 in range(n - 6 + 1):
+            win = a[y0:y0 + 6, x0:x0 + 6]
+            if win[..., 3].min() == 0:
+                continue
+            variance = float(win[..., :3].reshape(-1, 3).astype(float).var(0).sum())
+            dist = abs((y0 + 3) - n / 2) + abs((x0 + 3) - n / 2)
+            score = variance * 0.02 + dist
+            if score < best_score:
+                best_score, best = score, (x0, y0)
+    if best is None:
+        return badge.draw_glyph(rgba, glyph, corner='br', size=6)
+    x0, y0 = best
+    plate = tuple(int(v) for v in
+                  a[y0:y0 + 6, x0:x0 + 6, :3].reshape(-1, 3).astype(float).mean(0))
+    fg = (242, 242, 242) if sum(plate) / 3 < 120 else (22, 22, 26)
+    return badge.draw_glyph(a, glyph, colour=fg, bg=plate, size=6, frame=True,
+                            offset=(x0, y0))
+
+
 def do_ab(engine, rows):
     os.makedirs(OUT, exist_ok=True)
-    A, B, C = {}, {}, {}
-    numbers = {}
-    for i, uid in enumerate(SHARED):
+    final = {}
+    report = {}
+    for uid in ACCEPT:
         row, path = build_input.row_and_path(rows, uid, REPO)
-        a = gen(engine, row, path)
+        a, meta, palette = gen(engine, row, path)
         b = style.mc_style(a)
-        c = badge.draw_glyph(b, GLYPHS[i])
-        A[uid], B[uid], C[uid] = a, b, c
-        numbers[uid] = dict(A=style.report(a), B=style.report(b))
-        for tag, img in (('A', a), ('B', b), ('C', c)):
-            Image.fromarray(img).save(os.path.join(OUT, '%d_%s.png' % (uid, tag)))
-    for uid in GUIDE_PAIR:
-        row, path = build_input.row_and_path(rows, uid, REPO)
-        a = gen(engine, row, path)
-        b = style.mc_style(a)
-        A[uid], B[uid], C[uid] = a, b, b          # no shared icon, no mark needed
-        numbers[uid] = dict(A=style.report(a), B=style.report(b))
-        for tag, img in (('A', a), ('B', b), ('C', b)):
-            Image.fromarray(img).save(os.path.join(OUT, '%d_%s.png' % (uid, tag)))
+        if str(uid) in GLYPH:
+            b = inset_symbol(b, GLYPH[str(uid)])
+        final[uid] = b
+        report[uid] = dict(guide=meta, native=occupancy(a), final=occupancy(b),
+                           palette=int(len(palette)))
+        Image.fromarray(a).save(os.path.join(OUT, '%d_A.png' % uid))
+        Image.fromarray(b).save(os.path.join(OUT, '%d_B.png' % uid))
+        print('%4d  guide %.0f%%  final %s' % (uid, meta['subject_share'] * 100,
+                                               report[uid]['final']))
 
-    P = 6
-    per_item = 16 * 4 + 16 * BIG + P * 6
-    W = per_item * len(SHOW) + P
-    H = (16 + P * 2) * 3 + 16 * BIG + P * 2
+    P = 12
+    pair_w = 16 + P + 16
+    col_w = pair_w + P + 16 * BIG
+    W = (col_w + P) * len(ACCEPT) + P
+    H = P + 16 + P + 16 * BIG + P
     canvas = Image.new('RGBA', (W, H), (24, 24, 28, 255))
-    y = 0
-    for table in (A, B, C):
-        x = P
-        for uid in SHOW:
-            for bg in (LIGHT, DARK, LIGHT, DARK):
-                canvas.alpha_composite(cell(table[uid], bg, 1), (x, y + P))
-                x += 16 + P
-            canvas.alpha_composite(cell(table[uid], SLOT, BIG), (x, y + P))
-            x += 16 * BIG + P
-        y += 16 + P * 2
     x = P
-    for uid in SHOW:
-        canvas.alpha_composite(cell(C[uid], SLOT, BIG), (x, y + P))
-        x += 16 * BIG + P
+    for uid in ACCEPT:
+        img = final[uid]
+        canvas.alpha_composite(cell(img, LIGHT, 1), (x, P))
+        canvas.alpha_composite(cell(img, DARK, 1), (x + 16 + P, P))
+        canvas.alpha_composite(cell(img, DARK, BIG), (x + pair_w + P, P))
+        x += col_w + P
+    y = P + 16 + P
+    x = P
+    for uid in ACCEPT:
+        canvas.alpha_composite(cell(final[uid], LIGHT, BIG), (x, y))
+        x += col_w + P
     canvas.save(os.path.join(OUT, 'acceptance.png'))
 
-    W2 = (16 * BIG + P) * len(SHARED) + P
-    c2 = Image.new('RGBA', (W2, 16 * BIG * 2 + P * 3), SLOT)
-    for i, uid in enumerate(SHARED):
-        c2.alpha_composite(cell(B[uid], SLOT, BIG), (P + i * (16 * BIG + P), P))
-        c2.alpha_composite(cell(C[uid], SLOT, BIG), (P + i * (16 * BIG + P), P * 2 + 16 * BIG))
-    c2.save(os.path.join(OUT, 'group_marks.png'))
-
-    van_dir = os.environ.get('G2_VANILLA_REF')
-    if van_dir and os.path.isdir(van_dir):
-        tiles = [Image.open(os.path.join(van_dir, f)).convert('RGBA')
-                 for f in sorted(os.listdir(van_dir))
-                 if f.endswith('.png') and f != 'contact.png']
-        tiles += [Image.fromarray(C[u]) for u in SHOW]
-        W3 = (16 * BIG + P) * len(tiles) + P
-        c3 = Image.new('RGBA', (W3, 16 * BIG + 2 * P), SLOT)
-        for i, t in enumerate(tiles):
-            c3.alpha_composite(t.resize((16 * BIG, 16 * BIG), Image.NEAREST),
-                               (P + i * (16 * BIG + P), P))
-        c3.save(os.path.join(OUT, 'with_vanilla.png'))
-
-    json.dump(numbers, open(os.path.join(OUT, 'report.json'), 'w', encoding='utf-8'),
+    json.dump(report, open(os.path.join(OUT, 'report.json'), 'w', encoding='utf-8'),
               ensure_ascii=False, indent=1)
-    print('A/B/C sheets ->', OUT)
+    print('acceptance ->', os.path.join(OUT, 'acceptance.png'), canvas.size)
+    return report
+
+
+def do_scan(engine, rows):
+    """Plate-leak sweep: every sprite must have a transparent border."""
+    os.makedirs(SCAN, exist_ok=True)
+    bad = []
+    report = {}
+    for uid in TRIAL:
+        row, path = build_input.row_and_path(rows, uid, REPO)
+        a, meta, palette = gen(engine, row, path)
+        b = style.mc_style(a)
+        occ = occupancy(b)
+        report[uid] = dict(guide=meta, final=occ)
+        Image.fromarray(b).save(os.path.join(SCAN, '%04d.png' % uid))
+        mark = 'SUSPICIOUS' if occ['suspicious'] else 'ok'
+        print('%4d  share %.2f  border %2d  all_opaque %s  -> %s'
+              % (uid, occ['share'], occ['border'], occ['all_opaque'], mark))
+        if occ['suspicious']:
+            bad.append(uid)
+    json.dump(report, open(os.path.join(SCAN, 'report.json'), 'w', encoding='utf-8'),
+              ensure_ascii=False, indent=1)
+    print('\nsuspicious: %s' % (bad or 'none'))
+    return report
 
 
 def main():
@@ -211,6 +243,8 @@ def main():
         do_controls(engine, rows)
     if what in ('ab', 'all'):
         do_ab(engine, rows)
+    if what in ('scan', 'all'):
+        do_scan(engine, rows)
 
 
 if __name__ == '__main__':

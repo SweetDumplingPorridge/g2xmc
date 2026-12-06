@@ -67,12 +67,13 @@ def _glyph_colours(rgba):
     return fg, bg
 
 
-def draw_glyph(rgba, glyph, colour=None, bg=None, corner='br', size=6, frame=True):
-    """Stamp a template glyph on a small plate in a corner.
+def draw_glyph(rgba, glyph, colour=None, bg=None, corner='br', size=6, frame=True,
+               offset=None):
+    """Stamp a template glyph on a small plate.
 
-    The source art usually fills the canvas, so a bare 4x4 glyph disappears into
-    it. A 6x6 plate (glyph opposite tone) keeps it legible while touching only a
-    corner, leaving the silhouette readable.
+    `offset` places the plate at an explicit (x, y) instead of a corner -- used to
+    set the mark into the middle of a shared housing rather than float it in a
+    corner.
     """
     a = np.asarray(rgba, np.uint8).copy()
     n = a.shape[0]
@@ -80,8 +81,13 @@ def draw_glyph(rgba, glyph, colour=None, bg=None, corner='br', size=6, frame=Tru
     fg = np.array(colour or fg_auto, np.uint8)
     plate = np.array(bg or bg_auto, np.uint8)
 
-    x0, y0 = {'tl': (0, 0), 'tr': (n - size, 0),
-              'bl': (0, n - size), 'br': (n - size, n - size)}[corner]
+    if offset is not None:
+        x0, y0 = int(offset[0]), int(offset[1])
+    else:
+        x0, y0 = {'tl': (0, 0), 'tr': (n - size, 0),
+                  'bl': (0, n - size), 'br': (n - size, n - size)}[corner]
+    x0 = max(0, min(x0, n - size))
+    y0 = max(0, min(y0, n - size))
     if frame:
         for y in range(y0, y0 + size):
             for x in range(x0, x0 + size):

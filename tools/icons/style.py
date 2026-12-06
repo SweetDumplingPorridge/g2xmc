@@ -133,12 +133,14 @@ def consolidate_steps(rgba, steps=4, strength=0.55):
     return out
 
 
-def lift_contrast(rgba, gamma=0.82, floor=28):
-    """Raise midtones a little so the sprite reads on a grey inventory slot.
+def lift_contrast(rgba, gamma=0.72, floor=42):
+    """Raise midtones so the sprite reads on a grey inventory slot.
 
-    The source art is lit against black, so its midtones are darker than a
-    vanilla icon's. A mild gamma lift plus a floor keeps the material readable
-    without inventing a new colour.
+    The source art is lit against black, so its midtones sit well below a vanilla
+    icon's (measured: our ring's mean luminance was 74-153 against vanilla's
+    110-190). A gamma lift plus a floor closes that gap without inventing colours,
+    and the floor keeps the darkest face from going to pure black -- vanilla icons
+    are mostly 0% near-black.
     """
     a = np.asarray(rgba, np.uint8).copy()
     mask = a[..., 3] > 0
