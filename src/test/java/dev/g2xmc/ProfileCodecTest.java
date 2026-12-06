@@ -14,6 +14,8 @@ import com.mojang.serialization.JsonOps;
 import dev.g2xmc.combat.WeaponLoadout;
 import dev.g2xmc.player.CharacterState;
 import dev.g2xmc.player.PlayerProfile;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.NbtOps;
 import org.junit.jupiter.api.Test;
 
 class ProfileCodecTest {
@@ -242,6 +244,24 @@ class ProfileCodecTest {
 				"older builds need the schema marker to detect a newer refund ledger");
 		assertEquals(3, decoded.of("aya").paid.get("wind_dash"),
 				"the recorded skill price must survive a save");
+	}
+
+	@Test
+	void currentSchemaAndNestedLedgerSurviveNbt() {
+		PlayerProfile profile = new PlayerProfile();
+		profile.of("aya").skills.put("wind_dash", 1);
+		profile.of("aya").paid.put("wind_dash", 3);
+
+		var encoded = PlayerProfile.CODEC.encodeStart(NbtOps.INSTANCE, profile).getOrThrow();
+		assertTrue(encoded instanceof CompoundTag, "the profile must encode as an NBT compound");
+		CompoundTag saved = (CompoundTag) encoded;
+		assertEquals(PlayerProfile.SCHEMA, saved.getIntOr("schema", -1),
+				"the serialized root must carry the current schema marker");
+
+		PlayerProfile decoded = PlayerProfile.CODEC.parse(NbtOps.INSTANCE, saved).getOrThrow();
+		assertEquals(PlayerProfile.SCHEMA, decoded.schemaVersion);
+		assertEquals(3, decoded.of("aya").paid.get("wind_dash"),
+				"the nested skill ledger must survive the NBT round trip");
 	}
 
 	@Test
