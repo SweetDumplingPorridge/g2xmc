@@ -1,0 +1,180 @@
+﻿{
+    "_meta":  {
+                  "name":  "g2-item-img2img",
+                  "purpose":  "Reference art + natural-language prompt -\u003e original Minecraft item icon candidate. Output is run through pixelate.py; the raw image is never shipped.",
+                  "comfyui":  "0.47.0",
+                  "checkpoint":  "sd_xl_base_1.0.safetensors",
+                  "lora":  "pixel-art-sdxl-lora.safetensors",
+                  "lora_strength":  0.75,
+                  "working_size":  448,
+                  "reference":  "16x16 original, nearest-upscaled and centred on a flat plate, so the sampling grid matches 1:1",
+                  "sampler":  {
+                                  "steps":  20,
+                                  "cfg":  6.0,
+                                  "sampler":  "dpmpp_2m",
+                                  "scheduler":  "karras",
+                                  "denoise":  0.45
+                              },
+                  "why":  [
+                              "768 with a 2px-block reference yielded ~384 cells of detail; no downsample turns that into 16x16 (measured).",
+                              "Feeding the 16x16 original upscaled with nearest neighbour keeps the grid: all four denoise levels kept a clean 16-cell layout.",
+                              "denoise 0.35-0.45 held the silhouette; 0.55+ started breaking it apart.",
+                              "8 GB VRAM: 512 caused heavy paging (single item 130-310 s, occasionally \u003e10 min). 448 with 20 steps keeps every cell 28 px so the grid stays exact."
+                          ]
+              },
+    "1":  {
+              "class_type":  "CheckpointLoaderSimple",
+              "_meta":  {
+                            "title":  "SDXL base 1.0"
+                        },
+              "inputs":  {
+                             "ckpt_name":  "sd_xl_base_1.0.safetensors"
+                         }
+          },
+    "2":  {
+              "class_type":  "LoraLoader",
+              "_meta":  {
+                            "title":  "pixel-art LoRA"
+                        },
+              "inputs":  {
+                             "model":  [
+                                           "1",
+                                           0
+                                       ],
+                             "clip":  [
+                                          "1",
+                                          1
+                                      ],
+                             "lora_name":  "pixel-art-sdxl-lora.safetensors",
+                             "strength_model":  0.75,
+                             "strength_clip":  0.75
+                         }
+          },
+    "3":  {
+              "class_type":  "LoadImage",
+              "_meta":  {
+                            "title":  "reference plate"
+                        },
+              "inputs":  {
+                             "image":  "ref.png",
+                             "upload":  "image"
+                         }
+          },
+    "10":  {
+               "class_type":  "ImageScale",
+               "_meta":  {
+                             "title":  "nearest upscale keeps the 16-cell grid"
+                         },
+               "inputs":  {
+                              "image":  [
+                                            "3",
+                                            0
+                                        ],
+                              "upscale_method":  "nearest-exact",
+                              "width":  448,
+                              "height":  448,
+                              "crop":  "disabled"
+                          }
+           },
+    "4":  {
+              "class_type":  "VAEEncode",
+              "_meta":  {
+                            "title":  "reference -\u003e latent"
+                        },
+              "inputs":  {
+                             "pixels":  [
+                                            "10",
+                                            0
+                                        ],
+                             "vae":  [
+                                         "1",
+                                         2
+                                     ]
+                         }
+          },
+    "5":  {
+              "class_type":  "CLIPTextEncode",
+              "_meta":  {
+                            "title":  "positive prompt"
+                        },
+              "inputs":  {
+                             "text":  "pixel art, 16x16, Minecraft item sprite",
+                             "clip":  [
+                                          "2",
+                                          1
+                                      ]
+                         }
+          },
+    "6":  {
+              "class_type":  "CLIPTextEncode",
+              "_meta":  {
+                            "title":  "negative prompt"
+                        },
+              "inputs":  {
+                             "text":  "blurry, soft shading, gradient background, photo, 3d render, text, watermark, signature, jpeg artifacts, anti-aliased edges, realistic lighting, depth of field, cropped, multiple objects",
+                             "clip":  [
+                                          "2",
+                                          1
+                                      ]
+                         }
+          },
+    "7":  {
+              "class_type":  "KSampler",
+              "_meta":  {
+                            "title":  "sample"
+                        },
+              "inputs":  {
+                             "model":  [
+                                           "2",
+                                           0
+                                       ],
+                             "positive":  [
+                                              "5",
+                                              0
+                                          ],
+                             "negative":  [
+                                              "6",
+                                              0
+                                          ],
+                             "latent_image":  [
+                                                  "4",
+                                                  0
+                                              ],
+                             "seed":  20261206,
+                             "steps":  20,
+                             "cfg":  6.0,
+                             "sampler_name":  "dpmpp_2m",
+                             "scheduler":  "karras",
+                             "denoise":  0.45
+                         }
+          },
+    "8":  {
+              "class_type":  "VAEDecode",
+              "_meta":  {
+                            "title":  "decode"
+                        },
+              "inputs":  {
+                             "samples":  [
+                                             "7",
+                                             0
+                                         ],
+                             "vae":  [
+                                         "1",
+                                         2
+                                     ]
+                         }
+          },
+    "9":  {
+              "class_type":  "SaveImage",
+              "_meta":  {
+                            "title":  "candidate (working resolution)"
+                        },
+              "inputs":  {
+                             "images":  [
+                                            "8",
+                                            0
+                                        ],
+                             "filename_prefix":  "cand"
+                         }
+          }
+}

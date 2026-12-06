@@ -1,0 +1,8 @@
+# Paths here are relative to this directory (tools/icons/), not the repo root.
+out/
+vanilla_ref/
+*.pyc
+__pycache__/
+
+# engine16 additions: generated tiles and any local comparison sheets
+engine16/out/

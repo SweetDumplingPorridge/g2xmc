@@ -1,0 +1,15 @@
+{
+  "name": "trial",
+  "note": "12 items spanning a shared source image, an upgrade part, a plated/coated look, a suit member and plain items.",
+  "ids": [1, 2, 15, 168, 468, 587, 636, 667, 771, 862, 1230, 1440],
+  "coverage": {
+    "shared_source": [771, 862],
+    "note_on_shared": "771/862 are 西洋骑士头盔 rows that share one source asset; the two must still differ.",
+    "upgrade_part": [1440],
+    "plated_or_coated": [2],
+    "suit_member": [1],
+    "consumable": [667],
+    "misc": [771, 862, 1230],
+    "equipment": [1, 2, 15, 168, 468, 587, 636]
+  }
+}

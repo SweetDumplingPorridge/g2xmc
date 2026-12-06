@@ -1,0 +1,16 @@
+# PyTorch CUDA build for the minecraft-item-16px engine (SD 1.5 Diffusers).
+# Deliberately separate from ComfyUI's bundled Python and from system Python 3.13.
+--extra-index-url https://download.pytorch.org/whl/cu128
+torch==2.9.0
+torchvision==0.24.0
+# diffusers 0.36 expects a newer transformers symbol (CLIPImageProcessorPil) than
+# 4.57 provides; 4.56 + diffusers 0.35 is a combination that resolves cleanly for
+# Stable Diffusion 1.5 pipelines.
+diffusers==0.35.2
+transformers==4.56.2
+accelerate==1.11.0
+safetensors==0.6.2
+Pillow==11.3.0
+numpy==2.2.6
+huggingface_hub==0.36.0
+protobuf==6.33.0

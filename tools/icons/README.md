@@ -1,0 +1,319 @@
+# 图标生成流水线（本机）
+
+> 把「原图 + 自然语言描述」变成**原创** Minecraft 物品图标候选。
+> 产出只用于挑选风格，**不直接替换游戏资产**；最终入库必须人工批准。
+>
+> 对应 Issue #9。取舍与理由见 `DECISIONS.md` D62（SDXL 路线）与 **D63（pixy 路线，现行）**。
+
+## 0. 现状
+
+| 项 | 状态 |
+| --- | --- |
+| 引擎 | **harryfrz/pixy**（MIT，约 40M 参数，原生 16×16，调色板受限） |
+| 权重 | `D:\G2AI\pixy`（`pytorch/model.safetensors` 159.7 MB） |
+| 文本编码器 | `openai/clip-vit-base-patch32`（首次运行自动拉取，需 `HF_ENDPOINT` 镜像） |
+| 12 件试产 | ✅ 12/12 成功，单件 **0.6–1.4 s**，全量 1516 件约 **62 分钟** |
+| 全量 | 未开跑，等你选风格 |
+
+### 为什么从 SDXL 换成 pixy
+
+先按常规把 SDXL + 像素 LoRA 跑通了，但它**在 16×16 上不可用**：
+
+| 现象 | 实测 |
+| --- | --- |
+| 768 下模型画的是约 2 px 一块的精细像素画 | 等效约 **384 格**细节，是 16 格的 24 倍 |
+| 任何降采样 | 都只会糊成一片（已扫过 9 组参数） |
+| 512 下轮廓能保，但 8 GB 显存频繁换页 | 单件 130–310 s，偶发 >10 min |
+| 换平涂 LoRA 提高 denoise | 丢轮廓；或画出「贴纸白边方块」 |
+
+pixy 的差别是结构性的：**输出本身就是 16×16**，且每个像素只能取自你给的调色板
+（最多 32 色，透明另算）。论文数据也支持这条路：**图片引导 95.7% 像素级正确**，
+纯文生图只有 69.9% —— 而我们每件都有原图。
+
+## 1. 一条命令
+
+```bat
+set HF_ENDPOINT=https://hf-mirror.com
+D:\G2AI\ComfyUI_windows_portable\python_embeded\python.exe tools\icons\run_batch.py --dry-run
+D:\G2AI\ComfyUI_windows_portable\python_embeded\python.exe tools\icons\run_batch.py --manifest trial
+D:\G2AI\ComfyUI_windows_portable\python_embeded\python.exe tools\icons\run_batch.py --limit 20
+D:\G2AI\ComfyUI_windows_portable\python_embeded\python.exe tools\icons\run_batch.py --ids 1,15,168
+D:\G2AI\ComfyUI_windows_portable\python_embeded\python.exe tools\icons\run_batch.py
+```
+
+用便携包的 Python 是为了免装依赖（torch 2.14.1+cu130 / transformers 5.21 已在里面）。
+系统 Python 不参与。
+
+每件产出在 `tools\icons\out\pixy\<id>\`：
+
+| 文件 | 内容 |
+| --- | --- |
+| `candidate_0..3.png` | 4 张原生 16×16 RGBA 候选 |
+| `sheet.png` | 4 张并排 ×8 放大，便于肉眼比 |
+| `palette.json` | 这件用的调色板（取自原图） |
+
+状态与实测在 `out\pixy\state.json`。
+
+## 2. 每件怎么喂给模型
+
+| 输入 | 取值 |
+| --- | --- |
+| 调色板 | **原图自身的颜色**（中位切分，≤32 色） |
+| 引导图 | 原图缩到 16×16，alpha 取自连通域主体分割 |
+| 提示词 | `prompts/prompts.jsonl` 里该 id 的 `positive`（类别/材质/颜色/轮廓） |
+
+用 SCALE 检查过：同一 id 的四张候选只差细节，轮廓与主色一致。
+
+## 3. 提示词
+
+```bat
+python tools\icons\build_prompts.py          :: 1516 条 -> prompts/prompts.jsonl
+```
+
+- 键是**原版 ID**，不是显示名 —— 显示名会重名（「魔女的迷之药剂」出现 41 次）。
+- 只放最少的非敏感字段；不传参考图、不传整表、不调外部 API。
+- 模板确定性（`MATERIALS` / `COLOURS` 词表），无合适 skill 时的默认路径。
+
+## 4. 首图与两路输入验证（SDXL 阶段，已完成）
+
+同一 seed 四组对照，16×16 平均像素距离（0 = 相同）：
+
+| 对照 | 变化 | 距离 |
+| --- | --- | ---: |
+| A vs B | 参考图相同、**提示词**换成无关内容 | 6.0 |
+| A vs C | 提示词相同、**去掉参考图**（空灰板） | 24.1 |
+| A vs D | 输入相同、denoise 0.62 → 0.78 | 14.1 |
+
+两路都确实影响采样；参考图影响最大。pixy 沿用同样的双输入设计。
+
+## 5. 状态键与续跑
+
+```text
+key = sha256(id, 图标资源名, 提示词, 模型标签, seed, n, steps, cfg)
+```
+
+- 键相同且 `done` → 跳过，**不覆盖已批准的图**；
+- 参考图缺失 → 记 `missing-reference` 继续；
+- 单件异常 → 记 `failed` + 摘要继续，不中断整批；
+- 写入「临时文件 → rename」，不扫描、不删除输出目录以外的东西。
+
+`--force` 才重跑已完成项。`state.json` 里同时记单件耗时、调色板大小、像素统计
+（不透明确数 / 覆盖率 / 颜色数 / 透明边框）。
+
+## 6. 两组单变量对照（审查要求，已跑）
+
+| 对照 | 变量 | 结果 |
+| --- | --- | --- |
+| 1440 vs 1441 | **只换文字**（源 PNG 字节相同） | **0.0% 不同** —— 图片引导下文字被完全忽略 |
+| 1247 vs 1248 | **只换参考图**（同一条提示词） | **90.2% 不同**，轮廓 IoU 0.65 |
+
+结论：**控制力全在图上，文字没有可测影响**。所以「力量 vs 体格」这类同源物品
+只能靠**模板符号**区分，不能指望提示词。
+
+复现：
+
+```bat
+python tools\icons\review_sheets.py controls
+```
+
+产出 `out\controls\`（含 `report.json` 与并排图）。
+
+## 7. 为什么需要模板符号：16 组同源图标
+
+`icon_map.json` 里 1456 张源图标覆盖 1516 件物品，**60 次冲突全部在强化部件**
+（16 组；4 个「通用」家族各 7 件、每个适用范围各 4 件）。pak 按「家族 + 适用范围」
+存图，不按效果存，所以同组物品的引导图**字节相同**，pixy 必然输出相同结果。
+
+处理方式（与模型原始结果分开标注）：
+
+- **A** 忠实原色（模型原始输出）；
+- **B** Minecraft 风格化（限色 + 材质暗色描边）；
+- **C** 在 B 上叠一个模板符号（十字/方/三角/折线/横杠/双横/点），
+  只用于同组物品，**明确是模板产物，不是模型输出**。
+
+## 8. B 版的规则（不是黑边贴纸）
+
+从本机 26.2 客户端 jar 抽了 15 张原版 16×16 图标做量化参照：
+
+| 指标 | 原版实测 | 我们的 B 版 |
+| --- | --- | --- |
+| 颜色数 | 6–11 | 11–16 |
+| 亮度跨度 | 63–231 | 155–215 |
+| 近黑像素占比 | 多为 0%，个别 29–70% | 21–62% |
+
+具体做法（`style.py`）：
+
+1. 限色（≤16）：median-cut 到目标色数；
+2. 亮度分档（4 档，55% 混合）：保留主材质的 2–4 档明暗，不压成纯色块；
+3. 轻微提亮（gamma 0.82 + 下限 28）：原图是打光在黑底上的，中调比原版暗；
+4. **描边用材质自身最暗色**（再压暗到 55%），只在轮廓与外界相接处画 1px，
+   不套纯黑外圈；
+5. 不加白边、渐变、抖动噪点。
+
+## 9. 已知限制
+
+- pixy 只会画**单个 16×16 物体**；不做场景、更大尺寸、动画或文字。
+- 在偏离训练分布的调色板上会选错色（官方也这么写）。我们用的是原图调色板，风险较低。
+- 涂装/袜子这类**大面积纯色**物品，候选往往就是一大块色，差异很小 —— 属正常。
+- 关掉 `HF_ENDPOINT` 时 `transformers` 会去连 huggingface.co 并超时，务必设镜像。
+- SDXL 那套（`comfyui/`、`start_comfyui.bat`、`first_image.py`、`postprocess.py`）保留作对照，
+  但**不再是主路径**；它需要 9 GB 权重且慢两个数量级。
+
+---
+
+# 第二引擎：minecraft-item-16px（`engine16/`）
+
+Issue #9 追加要求：并行试产 `yuuki14202028/minecraft-item-16px`。它是 **SD 1.5 UNet 全量
+微调**（2.14 GB diffusers 快照，非 LoRA），训练数据是 36.9 万张 16×16 Minecraft 物品贴图
+×16 最近邻放大。**先并行试产，不跑全量、不替换游戏资产、不删旧东西。**
+
+## 10. 环境（与 pixy / ComfyUI 完全隔离）
+
+| 项 | 值 |
+| --- | --- |
+| Python | **3.12.15**，`D:\G2AI\venv-mc16`（uv 建的独立 venv；系统 Python 3.13 不动） |
+| torch | 2.9.0+cu128 |
+| diffusers / transformers | 0.35.2 / 4.56.2（**版本是硬约束，见下**） |
+| 权重 | `D:\G2AI\mc-item-16px`（unet 1639 MB + text_encoder 235 MB + vae 160 MB） |
+| 安装脚本 | `D:\G2AI\install-mc16.bat`（uv pip，日志 `D:\G2AI\pip-mc16.log`） |
+
+```bat
+D:\G2AI\install-mc16.bat
+D:\G2AI\venv-mc16\Scripts\python.exe tools\icons\engine16\check_env.py
+D:\G2AI\venv-mc16\Scripts\python.exe tools\icons\engine16\smoke.py
+D:\G2AI\venv-mc16\Scripts\python.exe tools\icons\engine16\trial16.py --seeds 7,21 --strengths 0.8,0.9
+D:\G2AI\venv-mc16\Scripts\python.exe tools\icons\engine16\compare16.py --cross
+```
+
+## 11. 模型的硬规则（照模型卡，不是猜的）
+
+1. **256×256 生成，再按 16×16 方块平均折成 16×16**。不要用最近邻/面积重采样代替折叠。
+2. **透明是洋红 (255,0,255)**，折完再按容差 `tol=100` 键出（VAE 会把键色晕开）。
+3. **negative prompt 必须留空**。训练有 10% caption dropout，空串才是无条件路径；
+   非空 negative 会把模型推出自己的分布并注入噪声（模型卡实测：`usb drive` 在非空
+   negative 下任何 CFG 都出不来）。
+4. 推荐采样：256px / guidance 9.0 / 30 步 / DPM-Solver++。
+
+## 12. 踩过的坑（每条都实际卡过）
+
+| # | 坑 | 现象 | 修法 |
+| --- | --- | --- | --- |
+| 1 | `uv venv` 建的 venv **没有 pip** | `No module named pip` | 用 `uv pip install --python <venv>\Scripts\python.exe` |
+| 2 | cmd 里 `&` 连接多条命令 | `set` 与变量在解析阶段就展开，命令根本没跑（日志 0 字节） | 写 `.bat` 再调用 |
+| 3 | 管道接 `| more` | `more` 是交互分页器，进程挂在等按键，下载从未开始 | 重定向到日志文件 |
+| 4 | diffusers 0.36 + transformers 4.57 | `module transformers has no attribute CLIPImageProcessorPil` | 降到 0.35.2 / 4.56.2 |
+| 5 | 快照的 `model_index.json` 由 diffusers 0.39 生成 | 声明了 `CLIPImageProcessorPil`，老版本没有 | 把 `feature_extractor` 置 `[null, null]`（SD1.5 流程不用它） |
+| 6 | 仓库只提供 `tokenizer.json` | 没有 `vocab.json` / `merges.txt`，`CLIPTokenizer` 报 `NoneType` 路径 | 从 `tokenizer.json` 里拆出 `model.vocab` / `model.merges` 写成两个文件 |
+| 7 | 直接传 `CLIPTokenizerFast` 给 diffusers | `is of type ... but should be PreTrainedTokenizer` | diffusers 只认慢速类，必须重建 `CLIPTokenizer` |
+| 8 | raw `CLIPTokenizer(...)` 的 `model_max_length` 是天文数字 | `OverflowError: cannot fit 'int' into an index-sized integer` | 显式 `tok.model_max_length = 77` |
+| 9 | 缺 `protobuf` | transformers 导入期直接抛错 | 装 `protobuf==6.33.0` |
+| 10 | **strength 0.5–0.7** | 草图细节被抹平：环退化成灰团、符号消失、药瓶变成灰环 | 用 **0.8–0.9**；1px 级别的草图细节一律放弃，改 2–3px 粗笔画 |
+| 11 | 首轮草图用了 1px 弧线/单像素嵌片 | 16×16 下经 VAE 编解码后不可恢复 | 符号改成实心 4×4 对比块 |
+
+## 13. 四件试产结果（seed 7/21 × strength 0.8/0.9 = 16 张）
+
+单件热跑 **1.2–2.3 s**（fp16 / 4060 8 GB），懒加载约 10 s，显存峰值约 4 GB。
+
+与 pixy 的对照（`out/compare/compare.png`，每件一行：草图 / pixy / engine16×2，
+1× 浅底、1× 深底、8×）：
+
+| 物品 | pixy | engine16 |
+| --- | --- | --- |
+| 1440 / 1441 | 灰块，中央符号几乎看不出 | **双环 + 中央嵌片清楚**，十字 vs 方块可区分 |
+| 1247（敞口短颈瓶） | 白色瓶，瓶口读不出 | 红塞 + 绿液清楚，但**长成了圆瓶**，不够「敞口」 |
+| 1248（软木塞圆瓶） | 最接近原版药水 | 好，但整体偏灰 |
+
+**结论：不是二选一。** engine16 在**金属/结构件**上明显强于 pixy（形状可读、符号可辨），
+pixy 在**药瓶这类曲线+高饱和液体**上更接近原版风格。是否混用两套引擎按品类分派，
+需要你定。
+
+## 14. 跨分类验证（避免只对药瓶/金属件有效）
+
+用同样的草图管线补了 3 件不同材质：
+
+| 物品 | 结果 |
+| --- | --- |
+| 771 西洋骑士头盔 | **好**：有面甲缝、金属高光 |
+| 636 木指环 | 轮廓在，但模型加了一条斜线瑕疵；细结构仍偏弱 |
+| 587 透明裤袜 | 内容正确但**接近纯黑**，深底上几乎看不见（不是失败，是材质本身暗） |
+
+产出 `out/cross/`。
+
+## 15. 未做 / 边界
+
+- **未跑全量**，未替换任何游戏资产。
+- 草图是本仓库现画的（`engine16/sketches.py`），**不含导出原图的任何像素**。
+- 模型卡声明训练素材许可混杂（235 种 license，含 ARR），生成物需自行确认原创性；
+  **权重与参考图不入库**，生成图只留本机。
+- 显存约 8 GB 的卡上**不要同时**加载 pixy 与本引擎：两者会互相换页。
+  用完必须 `Engine16.close()`（会 `empty_cache`）。
+
+---
+
+# 复审后的清理版（`engine16/clean16.py` + `final16.py`）
+
+复审要求「对比最终稿，而不是只比透明是否合格」。以下是这一轮查到的根因、做法与验收。
+
+## 16. 为什么 120–144 色：根因是模型不画方块
+
+在原始 256px 输出上按 16px 网格统计（`out/smoke/raw256.png`）：
+
+| 指标 | 实测 |
+| --- | --- |
+| 每个 16px 方块内的不同颜色数 | 平均 **218**，最高 251 |
+| 方块内通道跨度 | 平均 **155** |
+| 整图不同颜色 | 18281 |
+
+结论：**模型不是在画 16×16 的平涂方块，而是画了一张平滑的类摄影图**。
+模型卡说「只在 16px 网格上作画」在本机和这个提示词下不成立。所以按 16 折平均
+必然把细节混成大量中间色 —— 这就是 86–144 色的来源，不是折格写错了。
+
+## 17. 清理版做了什么（只做这四件）
+
+| 步骤 | 参数 | 目的 |
+| --- | --- | --- |
+| 去洋红晕边 | 曼哈顿距离 **≤180** 且 `G<90` | 折格把键色和主体平均出粉边（实测 636 有两个 `(200,30,173)`，距离 167） |
+| 材质限色 | 保留出现频率最高的 7 色 + 1 个高光簇 | 落到原版 6–11 色区间 |
+| 局部高光 | 取亮度前 4% 的均值，只保留**一个**高光色 | 不产生渐变坡道 |
+| 模板补符号 | 仅 1440/1441，中央 6×6 嵌片 | 模型保不住中央标记，由模板补回并**分开标注** |
+
+**没有做**：整圈黑描边。复审两次强调「不要统一套黑边」。
+
+限色后实测：**7–10 色**（原版 6–11），洋红残留 0，边框占用 0–6。
+
+## 18. 1247 的瓶塞问题（复审第 2 点）
+
+在 strength 0.85 下，**5 个 seed 全部**把 1247 画成橙红瓶塞短颈瓶，和 1248 几乎无法区分
+—— 模型对「药瓶」有很强的**带塞**先验，草图压不住。
+
+| strength | 顶部 4 行橙色像素 | 结果 |
+| --- | --- | --- |
+| 0.85 | 2–4（画出瓶塞） | 与 1248 混淆 |
+| 0.60 | 2 | — |
+| **0.55 / 0.45** | **0** | 敞口：浅边 + 深内口 |
+
+所以**按件设 strength**（`sketches.STRENGTH`），1247 用 0.55，其余 0.85。
+prompt 里也必须显式写 `no cork`。现在 1247 是敞口浅边+深内口、1248 是橙色软木塞，
+1× 下可盲分。
+
+## 19. 按类别记录（`out/final/pass_fail.json`）
+
+| 类别 | 物品 | 原始色数 | 清理后 | alpha 占用 | 边框 | 判定 |
+| --- | --- | --- | --- | --- | --- | --- |
+| 瓶罐 | 1247 | 92–95 | **8** | 104 | 0 | 通过（敞口，无塞） |
+| 瓶罐 | 1248 | 113–127 | **8** | 118–130 | 4–6 | 通过（软木塞） |
+| 结构件 | 1440 | 101–135 | **9–10** | — | — | 通过（模板十字） |
+| 结构件 | 1441 | 123–144 | **9–10** | — | — | 通过（模板方孔） |
+| 装备 | 771 头盔 | 89–97 | **7–8** | — | — | 通过（面甲缝可读） |
+| 装备 | 636 木环 | 60–86 | **7–8** | — | — | **失败**：模型自带一条斜线瑕疵，需手修 |
+| 装备 | 587 袜 | 73–96 | **8** | — | — | 部分：深底可读，但仍偏暗 |
+
+## 20. 复现
+
+```bat
+D:\G2AI\venv-mc16\Scripts\python.exe tools\icons\engine16\final16.py
+```
+产出 `out/final/final_sheet.png`（原始 / 清理 / pixy 8×，另加 1× 盲分对）、
+`report.json`、`pass_fail.json`、以及每件每 seed 的 `_raw.png` / `_clean.png` / `_final.png`。
+
+
