@@ -2642,8 +2642,13 @@ public final class SliceGameTest {
 		ServerLevel level = helper.getLevel();
 		BlockPos center = helper.absolutePos(new BlockPos(16, 2, 16));
 		clearNecromorphs(level, conversionCapArea(center));
-		MarkerStructures.build(level, center);
-
+		// build() returns false when the jigsaw assembly fails; without this check
+		// the test would run with no marker registered and fail later with a
+		// confusing "did not convert" that says nothing about the real cause.
+		helper.assertTrue(MarkerStructures.build(level, center),
+				"the marker template failed to assemble, so nothing can convert here");
+		helper.assertTrue(MarkerRegistry.isWithinActive(level, center, MarkerBlockEntity.RADIUS),
+				"the marker was built but is not registered as active");
 		AABB area = AABB.ofSize(Vec3.atCenterOf(center), 24, 16, 24);
 
 		var skeleton = helper.spawn(EntityTypes.SKELETON, 17, 2, 17);
