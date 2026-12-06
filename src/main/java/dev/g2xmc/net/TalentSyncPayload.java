@@ -25,6 +25,18 @@ import net.minecraft.server.level.ServerPlayer;
  * from this snapshot; every click is re-validated server-side.
  */
 public record TalentSyncPayload(int points, List<Entry> levels) implements CustomPacketPayload {
+	/**
+	 * Upper bound on talent nodes in one packet.
+	 *
+	 * <p>The table ships 123 entries; 256 leaves room for growth while still
+	 * refusing a hostile length that would make the client allocate an arbitrary
+	 * list (security audit SEC-04).
+	 */
+	private static final int MAX_TALENTS = 256;
+
+	/** Talent ids are short slugs; 64 is the same limit the server enforces. */
+	private static final int MAX_TALENT_ID_CHARS = 64;
+
 	public record Entry(String id, int level) {
 	}
 
@@ -42,10 +54,12 @@ public record TalentSyncPayload(int points, List<Entry> levels) implements Custo
 			},
 			buffer -> {
 				int points = buffer.readVarInt();
-				int size = buffer.readVarInt();
+				// SEC-04: bounded count and bounded id length.
+				int size = PacketBounds.count(buffer, MAX_TALENTS, "talent level");
 				List<Entry> levels = new ArrayList<>(size);
 				for (int i = 0; i < size; i++) {
-					levels.add(new Entry(buffer.readUtf(), buffer.readVarInt()));
+					levels.add(new Entry(PacketBounds.string(buffer, MAX_TALENT_ID_CHARS, "talent id"),
+							buffer.readVarInt()));
 				}
 				return new TalentSyncPayload(points, levels);
 			});

@@ -66,9 +66,17 @@ public final class G2xmc implements ModInitializer {
 				dev.g2xmc.net.DangerZonePayload.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(dev.g2xmc.net.TalentSyncPayload.TYPE,
 				dev.g2xmc.net.TalentSyncPayload.CODEC);
+		// Security audit SEC-03: every C2S handler checks a per-player, per-channel
+		// budget before doing any work. A refused request is dropped silently -- the
+		// point is to stop the server spending decode + profile + response cost on a
+		// flood, so answering would defeat it.
 		ServerPlayNetworking.registerGlobalReceiver(SkillCastPayload.TYPE, (payload, context) ->
 				context.server().execute(() -> {
 					var player = context.player();
+					if (!dev.g2xmc.net.RequestBudget.tryConsume(player.getUUID(),
+							player.level().getGameTime(), dev.g2xmc.net.RequestBudget.Channel.SKILL)) {
+						return;
+					}
 					var def = dev.g2xmc.character.Characters.of(dev.g2xmc.player.Profiles.get(player).active);
 					int slot = payload.slot();
 					if (slot >= 0 && slot < def.skills().size()) {
@@ -77,15 +85,33 @@ public final class G2xmc implements ModInitializer {
 				}));
 
 		ServerPlayNetworking.registerGlobalReceiver(dev.g2xmc.net.CombatActionPayload.TYPE, (payload, context) ->
-				context.server().execute(() -> dev.g2xmc.combat.CombatNetwork.handle(context.player(), payload)));
+				context.server().execute(() -> {
+					var player = context.player();
+					if (!dev.g2xmc.net.RequestBudget.tryConsume(player.getUUID(),
+							player.level().getGameTime(), dev.g2xmc.net.RequestBudget.Channel.COMBAT)) {
+						return;
+					}
+					dev.g2xmc.combat.CombatNetwork.handle(player, payload);
+				}));
 		ServerPlayNetworking.registerGlobalReceiver(dev.g2xmc.net.DodgePayload.TYPE, (payload, context) ->
-				context.server().execute(() -> dev.g2xmc.combat.CombatRoll.act(context.player(), true)));
+				context.server().execute(() -> {
+					var player = context.player();
+					if (!dev.g2xmc.net.RequestBudget.tryConsume(player.getUUID(),
+							player.level().getGameTime(), dev.g2xmc.net.RequestBudget.Channel.DODGE)) {
+						return;
+					}
+					dev.g2xmc.combat.CombatRoll.act(player, true);
+				}));
 		ServerPlayNetworking.registerGlobalReceiver(dev.g2xmc.net.TalentSpendPayload.TYPE, (payload, context) ->
 				context.server().execute(() -> {
 					if (!payload.isValid()) {
 						return;
 					}
 					var player = context.player();
+					if (!dev.g2xmc.net.RequestBudget.tryConsume(player.getUUID(),
+							player.level().getGameTime(), dev.g2xmc.net.RequestBudget.Channel.TALENT)) {
+						return;
+					}
 					var result = dev.g2xmc.talent.TalentProgression.spend(player, payload.talentId());
 					var def = dev.g2xmc.data.GameplayData.talent(payload.talentId());
 					dev.g2xmc.talent.TalentProgression.notify(player, result,

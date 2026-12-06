@@ -4,6 +4,25 @@
 
 ## [Unreleased]
 
+### Security
+
+- 安全整改（issue #12 / D64）：整改记录见 `docs/REVIEW-SECURITY.md`
+- **SEC-01**：`/g2` 的状态变更与调试分支改为需要 `commands/gamemaster` 权限；
+  调试分支另受 `-Dg2xmc.debugCommands=false` 控制。`level add` 参数夹到 1..100，
+  `state add` 只接受六维属性 id。`info`/`combat`/读取与施放自己的技能保持开放
+- **SEC-02**：退出后 30 s 内重进战斗不再补满耐力、护盾与护甲容量，
+  防止「掉血就退出重进」变成免费回血
+- **SEC-03**：新增 `RequestBudget`，每玩家每通道 1 秒窗口限流；被拒的请求静默丢弃，
+  断线与关服清理
+- **SEC-04**：新增 `PacketBounds`，四个服务端→客户端报文在分配前校验集合长度与字符串上限；
+  `CombatSyncPayload` 的槽位数改为协议常量而不是从网络读取
+- **SEC-05**：`tools/dev_rcon.py` 从环境变量读密码，未设置即退出，并拒绝非回环主机
+- **SEC-06**：Gradle wrapper 固定 `distributionSha256Sum`（官方发布值，与本机缓存实测一致），
+  重新启用 `validateDistributionUrl`
+- **SEC-08**：CI 的所有 `uses:` 固定到完整 commit SHA；`checkout` 关闭凭据持久化；
+  新增 Dependabot 与 CodeQL 配置；`.gitignore` 补 secrets 规则
+
+
 ### Fixed
 
 - **材料套利（经济审查 P1）**：铸造是 3 材料 → 6 发，退弹却按每发 1 材料计价，

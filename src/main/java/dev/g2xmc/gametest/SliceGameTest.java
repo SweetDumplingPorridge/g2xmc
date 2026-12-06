@@ -1391,7 +1391,7 @@ public final class SliceGameTest {
 		// INT gives shield: 60 points -> 60 * 0.1418440 = 8.5 shield.
 		state.stats.put("int", 60);
 		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
-		dev.g2xmc.combat.CombatResources.refill(player);
+		dev.g2xmc.combat.CombatResources.refill(player, true);
 
 		double shieldBefore = dev.g2xmc.combat.CombatResources.shield(player);
 		helper.assertTrue(shieldBefore > 0.0, "INT points did not produce any shield");
@@ -1417,7 +1417,7 @@ public final class SliceGameTest {
 		state.stats.clear();
 		state.stats.put("int", 30);
 		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
-		dev.g2xmc.combat.CombatResources.refill(player);
+		dev.g2xmc.combat.CombatResources.refill(player, true);
 
 		double shield = dev.g2xmc.combat.CombatResources.shield(player);
 		double damage = shield + 4.0;
@@ -1440,7 +1440,7 @@ public final class SliceGameTest {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
 		player.getFoodData().setFoodLevel(20);
 		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
-		dev.g2xmc.combat.CombatResources.refill(player);
+		dev.g2xmc.combat.CombatResources.refill(player, true);
 
 		double before = dev.g2xmc.combat.CombatResources.stamina(player);
 		helper.assertTrue(dev.g2xmc.combat.CombatResources.spendStamina(player,
@@ -1489,7 +1489,7 @@ public final class SliceGameTest {
 		Profiles.get(player).current().stats.clear();
 		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
 		player.getAttribute(Attributes.ARMOR).setBaseValue(10.0);
-		dev.g2xmc.combat.G2Armor.refill(player);
+		dev.g2xmc.combat.G2Armor.refill(player, true);
 
 		double capacityBefore = dev.g2xmc.combat.G2Armor.capacity(player);
 		helper.assertTrue(Math.abs(capacityBefore - 40.0) < 1e-6,
@@ -1516,7 +1516,7 @@ public final class SliceGameTest {
 		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
 		// 1 armour point -> coverage 0.05, pool 4.
 		player.getAttribute(Attributes.ARMOR).setBaseValue(1.0);
-		dev.g2xmc.combat.G2Armor.refill(player);
+		dev.g2xmc.combat.G2Armor.refill(player, true);
 
 		var result = dev.g2xmc.combat.DamagePipeline.resolve(player,
 				dev.g2xmc.combat.DamageKind.MELEE, 200.0, 1.0);
@@ -1741,7 +1741,7 @@ public final class SliceGameTest {
 		state.stats.clear();
 		state.stats.put("int", 60);
 		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
-		dev.g2xmc.combat.CombatResources.refill(player);
+		dev.g2xmc.combat.CombatResources.refill(player, true);
 		double shieldBefore = dev.g2xmc.combat.CombatResources.shield(player);
 		helper.assertTrue(shieldBefore > 0.0, "INT points did not produce any shield");
 
@@ -1760,7 +1760,7 @@ public final class SliceGameTest {
 	public void fullPainBarStaggersAndBlocksFiring(GameTestHelper helper) {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
 		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
-		dev.g2xmc.combat.CombatResources.refill(player);
+		dev.g2xmc.combat.CombatResources.refill(player, true);
 
 		dev.g2xmc.combat.CombatResources.addPain(player,
 				dev.g2xmc.combat.CombatResources.painMax(player));
@@ -1966,7 +1966,7 @@ public final class SliceGameTest {
 	public void rollAndSlideSpendStamina(GameTestHelper helper) {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
 		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
-		dev.g2xmc.combat.CombatResources.refill(player);
+		dev.g2xmc.combat.CombatResources.refill(player, true);
 
 		double before = dev.g2xmc.combat.CombatResources.stamina(player);
 		helper.assertTrue(dev.g2xmc.combat.CombatRoll.act(player, false), "a roll should pass");
@@ -2000,7 +2000,7 @@ public final class SliceGameTest {
 	public void quickMeleeHitsAndCostsStamina(GameTestHelper helper) {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
 		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
-		dev.g2xmc.combat.CombatResources.refill(player);
+		dev.g2xmc.combat.CombatResources.refill(player, true);
 
 		// Place the target above the floor and the player right behind it: the
 		// melee requires line of sight, and a zombie pushed into the ground would
@@ -2041,7 +2041,7 @@ public final class SliceGameTest {
 		double baseSpeed = player.getAttributeValue(Attributes.MOVEMENT_SPEED);
 
 		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
-		dev.g2xmc.combat.CombatResources.refill(player);
+		dev.g2xmc.combat.CombatResources.refill(player, true);
 		dev.g2xmc.combat.CombatResources.addPain(player,
 				dev.g2xmc.combat.CombatResources.painMax(player));
 		dev.g2xmc.combat.CombatResources.tick(player);
@@ -2067,7 +2067,7 @@ public final class SliceGameTest {
 	public void reEnteringCombatKeepsThePools(GameTestHelper helper) {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
 		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
-		dev.g2xmc.combat.CombatResources.refill(player);
+		dev.g2xmc.combat.CombatResources.refill(player, true);
 
 		// Spend some stamina and carry some pain, then ask to enter combat again.
 		helper.assertTrue(dev.g2xmc.combat.CombatRoll.act(player, false), "the roll should pass");
@@ -2942,6 +2942,84 @@ public final class SliceGameTest {
 		dev.g2xmc.character.CharacterSwitch.switchTo(player, "aya", false);
 		helper.assertTrue(aya.skillPoints == tablePrice,
 				"an old save must refund the table price " + tablePrice + ", got " + aya.skillPoints);
+		helper.succeed();
+	}
+
+	// ---- security audit (issue #12) ----
+
+	/**
+	 * SEC-02: leaving and immediately re-entering combat must not refill the pools.
+	 *
+	 * <p>The duplicate-enter case is already covered by the same-state short
+	 * circuit; this is the gap case, where a player toggles off and on to be handed
+	 * full stamina and shield mid-fight.
+	 */
+	@GameTest(maxTicks = 60)
+	public void reenteringCombatInsideTheCooldownKeepsConsumedPools(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.getInventory().clearContent();
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+
+		double fullStamina = dev.g2xmc.combat.CombatResources.stamina(player);
+		double fullShield = dev.g2xmc.combat.CombatResources.shield(player);
+		helper.assertTrue(fullStamina > 0, "the fixture must start with stamina");
+
+		dev.g2xmc.combat.CombatResources.spendStamina(player, fullStamina * 0.8);
+		dev.g2xmc.combat.CombatResources.spendShield(player, fullShield * 0.8);
+		double spentStamina = dev.g2xmc.combat.CombatResources.stamina(player);
+		double spentShield = dev.g2xmc.combat.CombatResources.shield(player);
+
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, false);
+		helper.assertTrue(dev.g2xmc.combat.CombatSession.withinReentryCooldown(player),
+				"an immediate re-entry must be inside the cooldown");
+
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		double afterStamina = dev.g2xmc.combat.CombatResources.stamina(player);
+		double afterShield = dev.g2xmc.combat.CombatResources.shield(player);
+		helper.assertTrue(afterStamina <= spentStamina + 1e-6,
+				"re-entering refilled stamina from " + spentStamina + " to " + afterStamina
+						+ " (full was " + fullStamina + ")");
+		helper.assertTrue(afterShield <= spentShield + 1e-6,
+				"re-entering refilled shield from " + spentShield + " to " + afterShield
+						+ " (full was " + fullShield + ")");
+		helper.succeed();
+	}
+
+	/** SEC-02: the spent armour plate is likewise not refunded by a quick re-entry. */
+	@GameTest(maxTicks = 60)
+	public void reenteringCombatInsideTheCooldownKeepsTheSpentPlate(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.getInventory().clearContent();
+		// A mock player wears no armour; give it the points a plate set would, or
+		// the capacity pool is zero and this test proves nothing.
+		var armor = player.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.ARMOR);
+		helper.assertTrue(armor != null, "the player has no ARMOR attribute");
+		armor.setBaseValue(20.0);
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+
+		double full = dev.g2xmc.combat.G2Armor.capacity(player);
+		helper.assertTrue(full > 0, "the fixture must have armour capacity, points="
+				+ dev.g2xmc.combat.G2Armor.armorPoints(player));
+		dev.g2xmc.combat.G2Armor.consume(player, full * 0.75);
+		double spent = dev.g2xmc.combat.G2Armor.capacity(player);
+
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, false);
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+
+		double after = dev.g2xmc.combat.G2Armor.capacity(player);
+		helper.assertTrue(after <= spent + 1e-6,
+				"re-entering refilled the plate from " + spent + " to " + after + " (full was " + full + ")");
+		helper.succeed();
+	}
+
+	/** SEC-01: the admin and debug gates refuse an ordinary (non-op) player. */
+	@GameTest(maxTicks = 40)
+	public void theAdminGateRefusesANormalPlayer(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		helper.assertFalse(dev.g2xmc.command.G2Permissions.admin(player.createCommandSourceStack()),
+				"a mock (non-op) player must not pass the admin gate");
+		helper.assertFalse(dev.g2xmc.command.G2Permissions.debug(player.createCommandSourceStack()),
+				"a mock (non-op) player must not pass the debug gate either");
 		helper.succeed();
 	}
 }

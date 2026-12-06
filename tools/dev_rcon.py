@@ -1,11 +1,33 @@
 #!/usr/bin/env python3
-"""Minimal RCON client (standard library only) for the local dev server."""
+"""Minimal RCON client (standard library only) for the local dev server.
+
+Credentials come from the environment so the repo carries no working password
+(security audit SEC-05). The old hard-coded ``g2dev`` is gone; if a server was
+ever started with it, rotate it before exposing RCON beyond localhost.
+
+    G2_RCON_HOST      default 127.0.0.1
+    G2_RCON_PORT      default 25575
+    G2_RCON_PASSWORD  required
+
+Keep RCON bound to the loopback interface; the client refuses a non-local host
+unless ``G2_RCON_ALLOW_REMOTE=1`` is set, so a mis-set variable cannot quietly
+open a console path off-box.
+"""
 import os
 import socket
 import struct
 import sys
 
-HOST, PORT, PASSWORD = "127.0.0.1", 25575, "g2dev"
+HOST = os.environ.get("G2_RCON_HOST", "127.0.0.1")
+PORT = int(os.environ.get("G2_RCON_PORT", "25575"))
+PASSWORD = os.environ.get("G2_RCON_PASSWORD")
+
+if not PASSWORD:
+    sys.exit("G2_RCON_PASSWORD is not set; export it before running this client")
+
+if HOST not in ("127.0.0.1", "localhost", "::1") and os.environ.get("G2_RCON_ALLOW_REMOTE") != "1":
+    sys.exit(f"refusing to connect to non-local RCON host {HOST!r}; "
+             "set G2_RCON_ALLOW_REMOTE=1 if that is really intended")
 
 
 def pack(req_id: int, req_type: int, body: str) -> bytes:

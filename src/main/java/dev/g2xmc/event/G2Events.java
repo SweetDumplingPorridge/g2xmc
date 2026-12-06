@@ -72,6 +72,9 @@ public final class G2Events {
 			dev.g2xmc.combat.CombatLifecycle.exit(handler.player,
 					dev.g2xmc.combat.CombatLifecycle.Reason.DISCONNECT);
 			dev.g2xmc.player.StatRecompute.clear(handler.player.getUUID());
+			// SEC-03: a reconnect must start with a clean request budget, not inherit
+			// whatever this session had left.
+			dev.g2xmc.net.RequestBudget.clear(handler.player.getUUID());
 		});
 
 		ServerPlayerEvents.AFTER_RESPAWN.register((oldPlayer, newPlayer, alive) -> {

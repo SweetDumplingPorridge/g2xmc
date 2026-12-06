@@ -29,16 +29,26 @@ public record CombatSyncPayload(boolean active, int activeSlot, boolean aiming, 
 	public static final CustomPacketPayload.Type<CombatSyncPayload> TYPE = new CustomPacketPayload.Type<>(
 			G2xmc.id("combat_sync"));
 
+	/**
+	 * Upper bound for a weapon display name on the wire.
+	 *
+	 * <p>Vanilla's own item-name limit is generous; 128 is far above any real gun
+	 * name and far below anything that would matter for memory, so a hostile
+	 * payload cannot use the name field to make the client allocate megabytes
+	 * (security audit SEC-04).
+	 */
+	private static final int MAX_NAME_CHARS = 128;
+
 	public static final StreamCodec<RegistryFriendlyByteBuf, CombatSyncPayload> CODEC = CustomPacketPayload.codec(
 			(payload, buffer) -> {
 				buffer.writeBoolean(payload.active());
 				buffer.writeVarInt(payload.activeSlot());
 				buffer.writeBoolean(payload.aiming());
-				buffer.writeVarInt(payload.names().length);
+				// No length prefix: the count is fixed by the protocol (SEC-04).
 				for (int i = 0; i < payload.names().length; i++) {
 					buffer.writeVarInt(payload.magazines()[i]);
 					buffer.writeVarInt(payload.capacities()[i]);
-					buffer.writeUtf(payload.names()[i]);
+					buffer.writeUtf(payload.names()[i], MAX_NAME_CHARS);
 					buffer.writeBoolean(payload.automatic()[i]);
 				}
 			},
@@ -46,7 +56,12 @@ public record CombatSyncPayload(boolean active, int activeSlot, boolean aiming, 
 				boolean active = buffer.readBoolean();
 				int activeSlot = buffer.readVarInt();
 				boolean aiming = buffer.readBoolean();
-				int size = buffer.readVarInt();
+				// Security audit SEC-04: the slot count is a protocol constant, not a
+				// length read off the wire. Trusting the wire let a hostile server send
+				// a negative or huge size and either crash the client or make it
+				// allocate an arbitrary array. Reading the fixed number of entries also
+				// means a short packet fails decode instead of silently padding.
+				int size = WeaponLoadout.SIZE;
 				int[] magazines = new int[size];
 				int[] capacities = new int[size];
 				String[] names = new String[size];
@@ -54,7 +69,7 @@ public record CombatSyncPayload(boolean active, int activeSlot, boolean aiming, 
 				for (int i = 0; i < size; i++) {
 					magazines[i] = buffer.readVarInt();
 					capacities[i] = buffer.readVarInt();
-					names[i] = buffer.readUtf();
+					names[i] = buffer.readUtf(MAX_NAME_CHARS);
 					automatic[i] = buffer.readBoolean();
 				}
 				return new CombatSyncPayload(active, activeSlot, aiming, magazines, capacities, names, automatic);

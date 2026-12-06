@@ -1,5 +1,24 @@
 # PROGRESS
 
+## 2026-12-07 — 安全整改（issue #12 / D64）
+
+| 项 | 内容 |
+| --- | --- |
+| 触发 | 网络安全审查者提交 issue #12，基准 `d1c8395`，列出 SEC-01..08 共 8 条。整改报告见 `docs/REVIEW-SECURITY.md` |
+| **分支隔离** | 发现会话当时停在同事的 `feat/icon-pipeline` 上（本地 `main` 也被错置到该提交）。先把改动 stash、把 `main` 指回 `origin/main`（`d1c8395`），再新建 `security/audit-2026-12-07` 恢复工作；`tools/icons/` 属于同事的美工流水线，已从本分支剔除 |
+| SEC-01 | `/g2` 的 12 个分支加两档门：`admin`（`Permissions.COMMANDS_GAMEMASTER`，同 `/gamemode`）覆盖 character/skill/kit/talent；`debug` 额外受 `-Dg2xmc.debugCommands` 控制，覆盖 level/state/spawn/marker/convert/locate/noise。`info`/`combat`/`skill list`/施放自己的技能保持开放。`level add` 参数夹到 1..100，`state add` 加六维白名单与 Tab 补全 |
+| SEC-02 | 退出后 30 s 内重进战斗不再补满耐力/护盾/护甲容量：`CombatSession.withinReentryCooldown` + `CombatResources.CARRIED` + `G2Armor.REFILL_LOCKED`。30 s 长于这些池的自然回复量，故该操作比直接等回复更亏 |
+| SEC-03 | 新增 `net/RequestBudget`：每玩家每通道 1 s 窗口（combat 12、其余 4），拒下的请求静默丢弃；断线与关服清理 |
+| SEC-04 | 新增 `net/PacketBounds`：四个 S2C 报文在分配前校验集合长度与字符串上限，越界抛 `DecoderException`；`CombatSyncPayload` 槽位数改为协议常量 |
+| SEC-05 | `dev_rcon.py` 改读 `G2_RCON_PASSWORD`，未设置即退出，并拒绝非回环主机；本机 `run/server/server.properties` 的开发密码已轮换（该目录从未入库） |
+| SEC-06 | wrapper 固定 `distributionSha256Sum`（官方发布值 `21bd5da2…`，与本机缓存 zip 实测哈希一致），`validateDistributionUrl` 转 true，`retries` 0→3 |
+| SEC-07 | **未完成**：dependency verification/locking 需完整解析依赖树（本机网络受限）且镜像哈希需 owner 裁定，已记入报告剩余清单 |
+| SEC-08 | 两个工作流所有 `uses:` 固定到完整 commit SHA；`checkout` 加 `persist-credentials: false`；新增 `.github/dependabot.yml`（排除 Fabric/MC/Loom）与 `.github/workflows/codeql.yml`；`.gitignore` 补 secrets 规则。分支保护与 secret scanning 属仓库设置，代码改不了 |
+| 测试 | 单测 **170 → 177**：新增 `RequestBudgetTest` 7 项。GameTest **96 → 99**：新增 `reenteringCombatInsideTheCooldownKeepsConsumedPools`、`...KeepsTheSpentPlate`、`theAdminGateRefusesANormalPlayer` |
+| 反向验证 | 把重进冷却判定短路后，`...KeepsConsumedPools` 精确失败 `re-entering refilled stamina from 20.0 to 100.0`；恢复后 99/99 |
+| 验收 | `./gradlew build` ✅ 177/177；`./gradlew runGameTest` ✅ 99/99；Python ✅ 10/10；`./gradlew --version` ✅ 9.8.2 |
+| 未覆盖 | ① 未在真实客户端验证权限拒绝与限流的界面表现（GameTest 只覆盖服务端判定）；② 未做高频请求压测，`RequestBudget` 阈值按报文语义估算；③ SEC-07 见上；④ 分支保护/secret scanning 需仓库管理员操作 |
+
 ## 2026-12-06 — 处理 PR #10 的经济审查：修掉材料套利与两个 P2/P3
 
 | 项 | 内容 |

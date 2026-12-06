@@ -60,9 +60,11 @@ public final class CombatLifecycle {
 
 		// Session state: hunger snapshot, pools (which also removes the stagger
 		// modifier from the entity), plate capacity, and the handling records.
+		// CombatSession.exit runs first: it records the leave time, which the plate
+		// clear reads to decide whether a quick re-entry may refill (SEC-02).
 		CombatSession.exit(player);
 		CombatResources.exit(player);
-		G2Armor.clear(id);
+		G2Armor.clearForExit(player);
 		FireRateGate.clear(id);
 		WeaponSwap.clear(id);
 		AimState.clear(id);

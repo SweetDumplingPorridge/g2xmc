@@ -82,6 +82,17 @@ public final class CombatResources {
 	}
 
 	private static final Map<UUID, Pool> POOLS = new HashMap<>();
+
+	/**
+	 * Pool values carried across a short re-entry, so leaving and re-entering combat
+	 * cannot refill spent bars (security audit SEC-02). Set by {@link #exit} while
+	 * the player is inside the re-entry cooldown, consumed by
+	 * {@link #refill(ServerPlayer, boolean)}.
+	 */
+	private record Carried(double stamina, double shield) {
+	}
+
+	private static final Map<UUID, Carried> CARRIED = new HashMap<>();
 	/** Players currently staggered by a full pain bar. */
 	private static final java.util.Set<UUID> STUNNED = new java.util.HashSet<>();
 
@@ -331,16 +342,59 @@ public final class CombatResources {
 		return STUNNED.contains(player.getUUID());
 	}
 
-	/** Fills every pool (login, respawn, entering combat). */
-	public static void refill(ServerPlayer player) {
+	/**
+	 * Fills every pool (login, respawn, entering combat).
+	 *
+	 * <p>Security audit SEC-02: entering combat refills stamina, shield and plate,
+	 * so a player could leave and immediately re-enter to refill mid-fight. The
+	 * session exit already stops the duplicate-enter case; this adds the gap case.
+	 * When the player re-enters within {@link CombatSession#REENTRY_COOLDOWN_TICKS}
+	 * of leaving, the pools keep whatever they had instead of refilling, so the
+	 * leave/re-enter trick buys nothing. A cooldown longer than the fight itself
+	 * (30 s) means the exploit costs more time than just waiting for regen.
+	 *
+	 * @param fresh {@code true} for a login or respawn (always refill),
+	 *              {@code false} for entering combat
+	 */
+	public static void refill(ServerPlayer player, boolean fresh) {
 		Pool pool = pool(player);
+		// The exit dropped the old pool, so pool(player) is a fresh full one; the
+		// carried numbers are what the player actually had. Take them from CARRIED
+		// rather than from the pool, which is why this cannot just read pool.stamina
+		// (security audit SEC-02).
+		Carried carried = (!fresh && CombatSession.withinReentryCooldown(player))
+				? CARRIED.remove(player.getUUID())
+				: null;
+		if (carried == null) {
+			CARRIED.remove(player.getUUID());
+		}
+		double staminaBefore = carried != null ? carried.stamina() : pool.stamina;
+		double shieldBefore = carried != null ? carried.shield() : pool.shield;
+		boolean keepConsumed = carried != null;
+
 		pool.staminaMax = staminaCapacity(player);
 		pool.shieldMax = shieldCapacity(player);
 		pool.painMax = painCapacity(player);
-		pool.stamina = pool.staminaMax;
-		pool.shield = pool.shieldMax;
+
+		// Pain always clears: it is a deferral buffer, not a resource the player
+		// banks, and carrying a full bar into a new session would stun them on
+		// entry.
 		pool.pain = 0;
 		STUNNED.remove(player.getUUID());
+
+		if (keepConsumed) {
+			// Clamp to the (possibly changed) cap without topping up.
+			pool.stamina = Math.min(staminaBefore, pool.staminaMax);
+			pool.shield = Math.min(shieldBefore, pool.shieldMax);
+		} else {
+			pool.stamina = pool.staminaMax;
+			pool.shield = pool.shieldMax;
+		}
+	}
+
+	/** Convenience for login/respawn paths that always want a full set of bars. */
+	public static void refillFresh(ServerPlayer player) {
+		refill(player, true);
 	}
 
 	/**
@@ -357,11 +411,19 @@ public final class CombatResources {
 			speed.removeModifier(dev.g2xmc.G2xmc.id("pain/stun"));
 		}
 		STUNNED.remove(player.getUUID());
+		Pool pool = POOLS.get(player.getUUID());
+		if (pool != null && CombatSession.withinReentryCooldown(player)) {
+			// Security audit SEC-02: keep what was consumed, so re-entering inside
+			// the cooldown cannot be turned into a free refill. Stored separately
+			// because the pool itself is dropped here.
+			CARRIED.put(player.getUUID(), new Carried(pool.stamina, pool.shield));
+		}
 		return POOLS.remove(player.getUUID()) == null ? 0 : 1;
 	}
 
 	public static int clear(UUID player) {
 		STUNNED.remove(player);
+		CARRIED.remove(player);
 		return POOLS.remove(player) == null ? 0 : 1;
 	}
 

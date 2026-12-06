@@ -91,3 +91,18 @@ tools/assets.zip
 # Python bytecode from the tooling scripts
 __pycache__/
 *.pyc
+
+# Secrets (security audit SEC-08). The dev RCON client reads its password from
+# the environment; a local .env or a captured server.properties must never land
+# in history. run/ above already covers the server.properties the dev server
+# writes, but a copy kept elsewhere for convenience would not be.
+.env
+.env.*
+*.pem
+*.p12
+*.keystore
+secrets/
+# Local, non-shared environment notes that tend to accumulate credentials.
+.envrc
+.env.local
+

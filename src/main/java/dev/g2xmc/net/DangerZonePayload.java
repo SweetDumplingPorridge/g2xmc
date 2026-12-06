@@ -20,6 +20,14 @@ import net.minecraft.server.level.ServerPlayer;
  * a phantom zone on screen after the server resolved it.
  */
 public record DangerZonePayload(List<Entry> zones) implements CustomPacketPayload {
+	/**
+	 * Upper bound on zones in one packet (SEC-04).
+	 *
+	 * <p>A marker summons at most a handful of zones at once, so 128 is far above
+	 * any legitimate snapshot while still refusing an unbounded allocation.
+	 */
+	private static final int MAX_ZONES = 128;
+
 	/** One zone: centre, radius and how long is left, in ticks. */
 	public record Entry(double x, double y, double z, double radius, int remainingTicks) {
 	}
@@ -39,7 +47,9 @@ public record DangerZonePayload(List<Entry> zones) implements CustomPacketPayloa
 				}
 			},
 			buffer -> {
-				int size = buffer.readVarInt();
+				// SEC-04: a zone list comes from the server, but a malformed or hostile
+				// packet must not size an allocation arbitrarily.
+				int size = PacketBounds.count(buffer, MAX_ZONES, "danger zone");
 				List<Entry> entries = new java.util.ArrayList<>(size);
 				for (int i = 0; i < size; i++) {
 					entries.add(new Entry(buffer.readDouble(), buffer.readDouble(), buffer.readDouble(),

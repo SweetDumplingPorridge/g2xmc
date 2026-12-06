@@ -70,6 +70,7 @@
 | [D61](#d61--物品文本套装价格改用构建表图标作为重绘参考部分取代-d60) | 2026-12-06 | 文本/套装/价格改用构建表 | 有效 |
 | [D62](#d62--物品目录接入导出表价格口径以-d61-的倍率公式为准) | 2026-12-06 | 目录接入导出表 | 有效 |
 | [D63](#d63--退弹按铸造比率折算修正-3-铸-6-退-5-的材料套利) | 2026-12-06 | 退弹按铸造比率折算 | 有效 |
+| [D64](#d64--安全整改命令分权重进战斗不补资源报文边界与限流) | 2026-12-07 | 安全整改 SEC-01..06 | 有效 |
 
 ---
 
@@ -1021,3 +1022,27 @@
   （真实铸造+退弹循环，断言余额不增）与 `pressAndUnloadCannotBeArbitraged`（纯算术）。
 - **顺带（审查 P3）**：`decode_item_icons.py` 的临时解包目录改用
   `tempfile.TemporaryDirectory`，把 `unpack()` 纳入上下文；此前解包抛错会遗留目录。
+
+## D64 — 安全整改：命令分权、重进战斗不补资源、报文边界与限流
+
+- **日期**：2026-12-07
+- **背景**：issue #12 的网络审计（基准 `d1c8395`）指出四类问题：`/g2` 全分支无权限要求、
+  退出再进战斗可补满资源、C2S 无限流、S2C 集合长度直接用于分配。整改记录见
+  `docs/REVIEW-SECURITY.md`。
+- **决策 1（两档权限门）**：`/g2` 分成 `admin` 与 `debug` 两档，都用
+  `.requires(...)` 而不是在 lambda 里判断——`requires` 会让无权者连补全都看不到。
+  `admin` 用 `Permissions.COMMANDS_GAMEMASTER`（与 `/gamemode` 同档）；
+  `debug` 额外受 `-Dg2xmc.debugCommands` 控制，便于生产服整体关闭诊断命令。
+  `info`/`combat`/`skill list`/施放自己的技能保持开放：它们是自助操作，服务端已有权威校验。
+- **决策 2（重进窗口内保留消耗）**：进入战斗才 `refill` 是有意的（一次战斗应当从满状态开始），
+  但不能变成「掉血就退出重进」。`CombatSession` 记录离开时间，30 s 窗口内重进时
+  `CombatResources` 与 `G2Armor` 从各自的 carried map 取退出时的实际值。30 s 长于
+  这些池的自然回复量，所以该操作比直接等回复更亏。窗口外仍照常补满。
+- **决策 3（限额与越界即断连）**：`RequestBudget` 每玩家每通道 1 s 窗口，拒下的请求
+  **静默丢弃**（回错误本身就要花掉限流省下的资源）。`PacketBounds` 在分配前校验集合长度与
+  字符串上限，越界抛 `DecoderException` 让原版管线断连——对谎报自身报文结构的对端这是正确结果。
+  `CombatSyncPayload` 的槽位数改为协议常量，不再从线上读。
+- **决策 4（凭据与构建完整性）**：`dev_rcon.py` 从 `G2_RCON_PASSWORD` 读密码并拒绝非回环主机；
+  wrapper 固定 `distributionSha256Sum`（官方发布值，与本机缓存实测哈希交叉验证一致）。
+- **未完成**：Gradle dependency verification / locking（网络受限且需要 owner 裁定镜像哈希，
+  详见整改报告）；`main` 分支保护与 secret scanning 属于仓库设置，代码改不了。

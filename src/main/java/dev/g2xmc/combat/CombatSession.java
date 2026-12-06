@@ -30,7 +30,20 @@ public final class CombatSession {
 	/** Hunger value that counts as "full". */
 	public static final double FULL_HUNGER = 20.0;
 
+	/**
+	 * How long after leaving combat the resource pools refuse to refill on re-entry.
+	 *
+	 * <p>Security audit SEC-02: entering combat refills stamina, shield and armour
+	 * capacity. Without a cooldown, a player nearly out of stamina could toggle
+	 * combat off and on and be handed a full set mid-fight. 30 s is longer than the
+	 * regen those pools would give in the same time, so the trick costs more than
+	 * simply waiting and cannot be used to win a fight.
+	 */
+	public static final int REENTRY_COOLDOWN_TICKS = 600;
+
 	private static final Map<UUID, Snapshot> SESSIONS = new HashMap<>();
+	/** When each player last left combat, in game ticks. */
+	private static final Map<UUID, Long> LEFT_AT = new HashMap<>();
 
 	/**
 	 * What was captured on entry.
@@ -125,6 +138,26 @@ public final class CombatSession {
 	/** Leaves combat mode and drops the snapshot. */
 	public static void exit(ServerPlayer player) {
 		SESSIONS.remove(player.getUUID());
+		// Remember when: a re-entry inside the cooldown must not refill the pools
+		// (security audit SEC-02). See CombatResources#refill(player, fresh).
+		LEFT_AT.put(player.getUUID(), player.level().getGameTime());
+	}
+
+	/**
+	 * True when the player left combat less than {@link #REENTRY_COOLDOWN_TICKS} ago.
+	 *
+	 * <p>A player who has never been in combat, or whose recorded exit is far in the
+	 * past, gets a full refill on entry — only a rapid toggle is penalised.
+	 */
+	public static boolean withinReentryCooldown(ServerPlayer player) {
+		Long leftAt = LEFT_AT.get(player.getUUID());
+		if (leftAt == null) {
+			return false;
+		}
+		long elapsed = player.level().getGameTime() - leftAt;
+		// A negative elapsed means the level clock went backwards (new world); treat
+		// it as expired rather than locking the player out.
+		return elapsed >= 0 && elapsed < REENTRY_COOLDOWN_TICKS;
 	}
 
 	/** The hunger multiplier for this player; 1.0 when not in a session. */
@@ -139,11 +172,13 @@ public final class CombatSession {
 
 	public static void clear(UUID player) {
 		SESSIONS.remove(player);
+		LEFT_AT.remove(player);
 	}
 
 	public static int clearAll() {
 		int dropped = SESSIONS.size();
 		SESSIONS.clear();
+		LEFT_AT.clear();
 		return dropped;
 	}
 }
