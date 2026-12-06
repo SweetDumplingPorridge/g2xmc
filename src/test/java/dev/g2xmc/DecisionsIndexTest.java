@@ -1,15 +1,22 @@
 package dev.g2xmc;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -30,7 +37,12 @@ class DecisionsIndexTest {
 
 	private static final Pattern BODY_ENTRY = Pattern.compile("(?m)^## D(\\d+)");
 	private static final Pattern INDEX_ROW = Pattern.compile("(?m)^\\|\\s*\\[D(\\d+)\\]");
-	private static final Pattern DATE_LINE = Pattern.compile("(?m)^- \\*\\*日期\\*\\*");
+	private static final Pattern BODY_HEADING = Pattern.compile("^## (D\\d+)\\h+(.+)$");
+	private static final Pattern INDEX_LINK = Pattern.compile(
+			"(?m)^\\|\\h*\\[(D\\d+)\\]\\(#([^)]*)\\)\\h*\\|\\h*([^|]*?)\\h*\\|");
+	private static final Pattern DATE_LINE = Pattern.compile("^- \\*\\*日期\\*\\*[：:]\\h*(\\d{4}-\\d{2}-\\d{2})\\h*$");
+
+	private record IndexEntry(String anchor, String date) {}
 
 	@Test
 	void everyEntryHasAnIndexRow() throws IOException {
@@ -67,29 +79,77 @@ class DecisionsIndexTest {
 	}
 
 	@Test
-	void everyEntryCarriesADate() throws IOException {
-		List<String> lines = Files.readAllLines(DECISIONS, StandardCharsets.UTF_8);
+	void indexLinksAndDatesMatchTheBody() throws IOException {
+		checkLinksAndDates(Files.readString(DECISIONS, StandardCharsets.UTF_8));
+	}
+
+	@Test
+	void rejectsAnIndexLinkToTheWrongHeading() {
+		String text = """
+				| [D1](#d2--另一个标题) | 2026-12-06 |
+				## D1 — 标题
+				- **日期**：2026-12-06
+				""";
+		assertTrue(assertThrows(AssertionError.class, () -> checkLinksAndDates(text))
+				.getMessage().contains("D1 index anchor"));
+	}
+
+	@Test
+	void rejectsBlankInvalidAndMismatchedDates() {
+		for (String date : List.of("", "2026-02-30", "2026-12-05")) {
+			String text = """
+					| [D1](#d1--标题) | 2026-12-06 |
+					## D1 — 标题
+					- **日期**：%s
+					""".formatted(date);
+			assertTrue(assertThrows(AssertionError.class, () -> checkLinksAndDates(text))
+					.getMessage().contains("D1 date"), "must reject body date " + date);
+		}
+	}
+
+	private static void checkLinksAndDates(String text) {
+		Map<String, IndexEntry> index = new HashMap<>();
+		Matcher row = INDEX_LINK.matcher(text);
+		while (row.find()) {
+			index.put(row.group(1), new IndexEntry(row.group(2), row.group(3)));
+		}
+		List<String> lines = text.lines().toList();
 		for (int i = 0; i < lines.size(); i++) {
-			Matcher m = Pattern.compile("^## D(\\d+)").matcher(lines.get(i));
-			if (!m.find()) {
+			Matcher heading = BODY_HEADING.matcher(lines.get(i));
+			if (!heading.matches()) {
 				continue;
 			}
-			String id = "D" + m.group(1);
-			// The date is one of the leading bullets; a superseded entry may put
-			// **状态** before it, so scan the bullet block rather than the first line.
-			boolean dated = false;
+			String id = heading.group(1);
+			IndexEntry entry = index.get(id);
+			assertNotNull(entry, id + " index row must contain a section link");
+			assertEquals(sectionAnchor(id + " " + heading.group(2)), entry.anchor(),
+					id + " index anchor must target its own heading");
+
+			String date = null;
 			for (int j = i + 1; j < lines.size(); j++) {
 				String line = lines.get(j);
 				if (line.startsWith("## ") || line.startsWith("---")) {
 					break;
 				}
-				if (DATE_LINE.matcher(line).find()) {
-					dated = true;
+				Matcher value = DATE_LINE.matcher(line);
+				if (value.matches()) {
+					date = value.group(1);
 					break;
 				}
 			}
-			assertTrue(dated, id + " has no **日期** line");
+			assertNotNull(date, id + " date must be written as YYYY-MM-DD");
+			String bodyDate = date;
+			assertDoesNotThrow(() -> LocalDate.parse(bodyDate), id + " date must be a valid calendar date");
+			assertEquals(bodyDate, entry.date(), id + " date must match the index");
 		}
+	}
+
+	// GitHub section links for the decision-heading syntax used in this file.
+	// The unique decision number also makes each resulting anchor unique.
+	private static String sectionAnchor(String heading) {
+		return heading.strip().toLowerCase(Locale.ROOT)
+				.replaceAll("[^\\p{L}\\p{M}\\p{N}_ -]", "")
+				.replace(' ', '-');
 	}
 
 	private static List<Integer> numbers(Pattern pattern, String text) {
