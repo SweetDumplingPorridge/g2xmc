@@ -115,15 +115,15 @@ public final class WeaponActions {
 	/**
 	 * Refills the magazine from the weapon's own reserve.
 	 *
-	 * <p>PLAN.md section 8.5: reserves are per weapon, the sidearm never runs out,
-	 * and a swap refunds "1% (rounded up) less". The refund happens here because
-	 * this is the only place a partial magazine physically returns to the reserve:
-	 * the rounds left in the magazine are dumped back (minus the rounding rule)
-	 * and a full magazine is drawn, so topping up after every shot costs 1% of
-	 * what was in the magazine.
+	 * <p>PLAN.md section 8.5: reserves are per weapon, the sidearm never runs out.
+	 * A reload draws only the <em>missing</em> rounds, so a partial magazine is
+	 * topped up rather than dumped. The lossy conversion is the unload
+	 * ({@link WeaponReserve#unload}), which the owner defined as the only path that
+	 * turns rounds back into material; charging the 1% here as well would tax the
+	 * same rounds twice.
 	 *
-	 * <p>Failure is a no-op: nothing is refunded or withdrawn unless the whole
-	 * reload can be paid for, so a refused reload cannot be used to launder rounds.
+	 * <p>Failure is a no-op: nothing is withdrawn unless the whole top-up can be
+	 * paid for, so a refused reload cannot be used to launder rounds.
 	 *
 	 * @param slot the combat weapon slot ({@code -1} for the held-item path)
 	 */
@@ -152,18 +152,17 @@ public final class WeaponActions {
 	}
 
 	/**
-	 * Moves rounds from the reserve into the magazine.
+	 * Moves the missing rounds from the reserve into the magazine.
 	 *
-	 * <p>Computes the whole transaction before touching the stack: refund the
-	 * partial magazine (with the 1% loss), then check the reserve can cover a full
-	 * magazine. Only then is anything written, so a failed reload leaves the
-	 * magazine and the reserve exactly as they were.
+	 * <p>Checks the whole transaction before touching the stack, so a failed reload
+	 * leaves the magazine and the reserve exactly as they were.
 	 */
 	private static boolean topUp(ServerPlayer player, ItemStack stack, WeaponDefinition def,
 			int slot) {
 		WeaponDefinition.Mc mc = def.mc();
 		boolean creative = player.getAbilities().instabuild;
 		int rounds = stack.getOrDefault(G2Components.MAGAZINE, 0);
+		int needed = mc.magazine() - rounds;
 		boolean unlimited = WeaponReserve.unlimited(def, slot);
 
 		// A creative player reloads for free, exactly like an unlimited reserve.
@@ -174,15 +173,12 @@ public final class WeaponActions {
 			return true;
 		}
 
-		int refunded = WeaponReserve.refund(rounds);
-		int cap = WeaponReserve.capacity(def);
-		int reserveAfterRefund = Math.min(cap, WeaponReserve.of(stack) + refunded);
-		if (reserveAfterRefund < mc.magazine()) {
-			player.sendSystemMessage(Component.literal("备弹不足：需要 " + mc.magazine()
-					+ "，换回 " + refunded + " 后持有 " + reserveAfterRefund));
+		if (WeaponReserve.of(stack) < needed) {
+			player.sendSystemMessage(Component.literal("备弹不足：需要 " + needed
+					+ "，持有 " + WeaponReserve.of(stack)));
 			return false;
 		}
-		WeaponReserve.set(stack, reserveAfterRefund - mc.magazine());
+		WeaponReserve.set(stack, WeaponReserve.of(stack) - needed);
 		stack.set(G2Components.MAGAZINE, mc.magazine());
 		player.sendOverlayMessage(Component.literal("已换弹 " + mc.magazine() + "/" + mc.magazine()
 				+ "  " + WeaponReserve.describe(def, stack, slot)));

@@ -6,6 +6,30 @@
 
 ### Added
 
+- 两级弹药（D59）：新增物品 `ammo_recyclable`（弹药回收品）。尸变体掉落它，铸造台按
+  `economy.recycle.scrap_per_item` 回收成废料点数，点数再由 `press` 铸成备弹——「回收品 → 原料 → 备弹」
+  三段各有唯一入口。新增 `loot/NecromorphLoot`：掉落概率与件数取自解码的 `table_enemy_loot_row`
+  （小怪-切割者组中位 9%、1–3 件），科研点只沿天赋 `battle_006`（认清现状）按等级发放
+- 卸弹口径（D59）：`economy.unload`（1%、floor、最少损失 1 份原料）。`WeaponReserve.unloadLoss/
+  unloadReturn` 为可测纯函数，`unload(player, gun)` 清零备弹并折算原料，二次调用是 no-op
+- 换枪自动退弹（D59）：`WeaponSlots` 的两条换装路径都先卸弹再落位；铸造台 `sneak` 右键提供手动卸弹
+
+### Fixed
+
+- 26.2 `Registry#getValue` 是 `@Nullable`（缺失返回 `null`，不回退 air）：`NecromorphLoot.lootItem`
+  原按 `== Items.AIR` 判断会漏判 null，`AmmoPressBlock.isRecyclable` 原把可能为 null 的值直接传给
+  `stack.is(...)`（26.2 只有 `is(Predicate<Holder<Item>>)` 重载）会 NPE。两处改为显式 null 检查
+- `SliceGameTest` 缺 `Entity` import（且 `EntityTypes` 与 `Attributes` 的 import 被压在同一行），
+  `EconomyRulesTest` 仍按旧的 `refund`/4 字段 `EconomyRules` 构造 —— 上一轮遗留的编译中断已补齐
+
+### Changed
+
+- 备弹容量 `reserve.magazines` 4 → **9**（owner 口径），按**基础弹匣**计算，弹匣配件不会连带抬高上限
+- `economy.json` 的 `status` 由 `authored` 改为 `mixed`，逐段标注「解码 / owner 裁决 / authored」；
+  删除旧的 `refund` 段
+
+### Added（经济点数化，D57）
+
 - 经济点数化（D57）：新增 `data/g2xmc/gameplay/economy.json` + `data/EconomyRules`（三货币的旧物品
   汇率、铸造台价格与产量、备弹容量、退款损失比例，全部注明 authored，只有 1% 退款损失来自 PLAN §8.5）
   与 `player/Economy`（`get/add/spend/migrate`，饱和运算、`spend` 全有或全无）。废料 / 信用点 / 科研点

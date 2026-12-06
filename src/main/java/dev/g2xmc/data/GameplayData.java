@@ -167,6 +167,14 @@ public final class GameplayData {
 			throw new IllegalStateException("economy.json press must charge and pay a positive amount");
 		}
 
+		JsonObject recycle = obj(root, "recycle", "economy.json");
+		long scrapPerItem = integer(recycle, "scrap_per_item", "recycle");
+		if (scrapPerItem <= 0) {
+			throw new IllegalStateException("economy.json recycle must grant a positive amount");
+		}
+		EconomyRules.Recycle recycleRule = new EconomyRules.Recycle(
+				string(recycle, "item", "recycle"), scrapPerItem);
+
 		JsonObject reserve = obj(root, "reserve", "economy.json");
 		int magazines = integer(reserve, "magazines", "reserve");
 		if (magazines <= 0) {
@@ -182,14 +190,31 @@ public final class GameplayData {
 			infinite.add(weaponId);
 		}
 
-		JsonObject refund = obj(root, "refund", "economy.json");
-		double loss = number(refund, "loss_percent", "refund").doubleValue();
+		JsonObject unload = obj(root, "unload", "economy.json");
+		double loss = number(unload, "loss_percent", "unload").doubleValue();
+		int minimumLoss = integer(unload, "minimum_loss", "unload");
 		if (loss < 0.0 || loss >= 100.0) {
-			throw new IllegalStateException("economy.json refund.loss_percent must be in [0, 100)");
+			throw new IllegalStateException("economy.json unload.loss_percent must be in [0, 100)");
+		}
+		if (minimumLoss < 0) {
+			throw new IllegalStateException("economy.json unload.minimum_loss must not be negative");
 		}
 
-		return new EconomyRules(currencies, new EconomyRules.Press(scrapCost, rounds),
-				new EconomyRules.Reserve(magazines, infinite), new EconomyRules.Refund(loss));
+		JsonObject loot = obj(root, "loot", "economy.json");
+		double chance = number(loot, "necro_drop_chance", "loot").doubleValue();
+		int countMin = integer(loot, "count_min", "loot");
+		int countMax = integer(loot, "count_max", "loot");
+		if (chance < 0.0 || chance > 1.0) {
+			throw new IllegalStateException("economy.json loot.necro_drop_chance must be in [0, 1]");
+		}
+		if (countMin <= 0 || countMax < countMin) {
+			throw new IllegalStateException("economy.json loot count range is invalid");
+		}
+
+		return new EconomyRules(currencies, new EconomyRules.Press(scrapCost, rounds), recycleRule,
+				new EconomyRules.Reserve(magazines, infinite),
+				new EconomyRules.Unload(loss, minimumLoss),
+				new EconomyRules.Loot(string(loot, "item", "loot"), chance, countMin, countMax));
 	}
 
 	private static ArmorRules loadArmorRules() {

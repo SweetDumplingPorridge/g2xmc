@@ -103,28 +103,37 @@ class EconomyRulesTest {
 	}
 
 	@Test
-	void refundLosesOnePercentRoundedUp() {
-		double loss = GameplayData.economyRules().refund().lossPercent();
-		assertEquals(1.0, loss, "PLAN.md section 8.5 fixes the refund loss at 1%");
-		// ceil(n * 0.01): any non-empty refund loses at least one round, which is
-		// what stops "top up after every single shot" from being free.
-		assertEquals(0, WeaponReserve.refund(0, loss));
-		assertEquals(0, WeaponReserve.refund(1, loss));
-		assertEquals(1, WeaponReserve.refund(2, loss));
-		assertEquals(9, WeaponReserve.refund(10, loss));
-		assertEquals(11, WeaponReserve.refund(12, loss));
-		assertEquals(99, WeaponReserve.refund(100, loss));
-		assertEquals(990, WeaponReserve.refund(1000, loss));
-		// A negative magazine cannot mint rounds.
-		assertEquals(0, WeaponReserve.refund(-5, loss));
+	void unloadLosesOnePercentFlooredWithAMinimumOfOne() {
+		var rule = GameplayData.economyRules().unload();
+		assertEquals(1.0, rule.lossPercent(), "the owner fixed the unload loss at 1%");
+		assertEquals(1, rule.minimumLoss());
+
+		// floor(n * 1%), but a non-empty unload always loses at least one material.
+		assertEquals(0, WeaponReserve.unloadLoss(0, 1.0, 1));
+		assertEquals(1, WeaponReserve.unloadLoss(1, 1.0, 1), "a single round still loses one");
+		assertEquals(1, WeaponReserve.unloadLoss(99, 1.0, 1), "99 * 1% = 0.99, floored is 0, min is 1");
+		assertEquals(1, WeaponReserve.unloadLoss(100, 1.0, 1), "100 * 1% = 1 exactly");
+		assertEquals(2, WeaponReserve.unloadLoss(250, 1.0, 1), "250 * 1% = 2.5, floored is 2");
+		assertEquals(0, WeaponReserve.unloadLoss(-5, 1.0, 1), "a negative reserve cannot mint material");
 	}
 
 	@Test
-	void refundRoundingFollowsTheConfiguredPercentage() {
+	void unloadReturnIsWhatSurvivesTheLoss() {
+		assertEquals(0, WeaponReserve.unloadReturn(0, 1.0, 1));
+		assertEquals(0, WeaponReserve.unloadReturn(1, 1.0, 1), "one round minus one is nothing");
+		assertEquals(98, WeaponReserve.unloadReturn(99, 1.0, 1));
+		assertEquals(99, WeaponReserve.unloadReturn(100, 1.0, 1));
+		assertEquals(248, WeaponReserve.unloadReturn(250, 1.0, 1));
+	}
+
+	@Test
+	void unloadRoundingFollowsTheConfiguredPercentage() {
 		// A data edit must move the arithmetic: with 50% loss, 10 rounds return 5.
-		assertEquals(5, WeaponReserve.refund(10, 50.0));
-		assertEquals(0, WeaponReserve.refund(1, 50.0));
-		assertEquals(10, WeaponReserve.refund(10, 0.0));
+		assertEquals(5, WeaponReserve.unloadReturn(10, 50.0, 1));
+		assertEquals(0, WeaponReserve.unloadReturn(1, 50.0, 1), "floor(0.5) = 0, min loss 1");
+		// Even at zero percent the minimum loss still applies: 10 rounds return 9.
+		assertEquals(9, WeaponReserve.unloadReturn(10, 0.0, 1));
+		assertEquals(10, WeaponReserve.unloadReturn(10, 0.0, 0), "no minimum means a lossless unload");
 	}
 
 	@Test
@@ -132,8 +141,24 @@ class EconomyRulesTest {
 		// The record is what the loader validates against; an empty map must not be
 		// able to impersonate "every currency is configured".
 		EconomyRules broken = new EconomyRules(Map.of(), new EconomyRules.Press(1, 1),
-				new EconomyRules.Reserve(1, Set.of()), new EconomyRules.Refund(1.0));
+				new EconomyRules.Recycle("g2xmc:ammo_recyclable", 1),
+				new EconomyRules.Reserve(1, Set.of()), new EconomyRules.Unload(1.0, 1),
+				new EconomyRules.Loot("g2xmc:ammo_recyclable", 0.1, 1, 1));
 		assertThrows(IllegalStateException.class, () -> broken.rule(EconomyRules.Currency.SCRAP));
+	}
+
+	@Test
+	void recycleAndLootAreConfiguredAndConsistent() {
+		var rules = GameplayData.economyRules();
+		// The press recycles scavenged material into points at a positive rate.
+		assertTrue(rules.recycle().scrapPerItem() > 0, "a zero-rate recycle would delete the item");
+		assertEquals("g2xmc:ammo_recyclable", rules.recycle().item());
+
+		// Necromorph loot: the decoded cohort row must be a sane probability range.
+		var loot = rules.loot();
+		assertEquals("g2xmc:ammo_recyclable", loot.item());
+		assertTrue(loot.chance() > 0.0 && loot.chance() < 1.0, "a guaranteed drop is not a drop chance");
+		assertTrue(loot.countMin() >= 1 && loot.countMax() >= loot.countMin());
 	}
 
 	@Test

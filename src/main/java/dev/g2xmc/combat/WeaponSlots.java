@@ -165,6 +165,10 @@ public final class WeaponSlots {
 	 * to the inventory, so assigning is an exchange rather than a way to duplicate
 	 * or delete an item.
 	 *
+	 * <p>A gun leaving the rack is unloaded first (owner's ruling: 更换枪械时会自动
+	 * 退弹): its reserve rounds turn back into ammo material at the 1% loss, and the
+	 * gun that goes to the hand therefore carries no converted rounds.
+	 *
 	 * @return {@code true} when something changed
 	 */
 	public static boolean assignHeld(ServerPlayer player, int slot) {
@@ -179,13 +183,22 @@ public final class WeaponSlots {
 			player.sendOverlayMessage(Component.literal(refusal));
 			return false;
 		}
+		if (previous.getItem() instanceof GunItem) {
+			WeaponReserve.unload(player, previous);
+		}
 		profile.loadout = profile.loadout.with(slot, held.copy());
 		player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, previous.copy());
 		CombatSyncPayload.send(player);
 		return true;
 	}
 
-	/** Equips a stack from the inventory into a slot, applying the same admission rule. */
+	/**
+	 * Equips a stack from the inventory into a slot, applying the same admission rule.
+	 *
+	 * <p>If the slot already held something it is unloaded and handed back to the
+	 * inventory (dropped only when the inventory is full): before this, a second
+	 * assign silently deleted the previous weapon.
+	 */
 	public static boolean assign(ServerPlayer player, int slot, ItemStack stack) {
 		PlayerProfile profile = Profiles.get(player);
 		if (stack.isEmpty()) {
@@ -195,6 +208,16 @@ public final class WeaponSlots {
 		if (refusal != null) {
 			player.sendOverlayMessage(Component.literal(refusal));
 			return false;
+		}
+		ItemStack previous = profile.loadout.get(slot);
+		if (!previous.isEmpty()) {
+			if (previous.getItem() instanceof GunItem) {
+				WeaponReserve.unload(player, previous);
+			}
+			ItemStack returning = previous.copy();
+			if (!player.getInventory().add(returning)) {
+				player.drop(returning, false);
+			}
 		}
 		profile.loadout = profile.loadout.with(slot, stack.copy());
 		CombatSyncPayload.send(player);

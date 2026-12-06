@@ -93,15 +93,13 @@ public final class G2Events {
 			boolean killedByNecromorph = source.getEntity() instanceof NecromorphEntity;
 			NecromorphConversion.tryConvert(level, entity, killedByNecromorph);
 
-			// Loot for necromorphs. Currency is player-bound, so it is credited to the
-			// killer instead of dropped as an item: an item form would be a second,
-			// unsynchronised copy of the same balance (and a stack on the ground that
-			// only converts on the next login). A necromorph killed by the world pays
-			// nobody, which is the price of a player-bound economy.
+			// Loot for necromorphs. Currency is player-bound, so a kill pays nothing
+			// directly: the only payout is the talent battle_006 (tech per kill), and
+			// the scavenged ammo that drops has to be recycled at the press before it
+			// becomes material (owner's ruling, 2026-12-06).
 			if (entity instanceof NecromorphEntity) {
-				if (source.getEntity() instanceof ServerPlayer scavenger) {
-					creditScavenge(scavenger, level);
-				}
+				ServerPlayer killer = source.getEntity() instanceof ServerPlayer player ? player : null;
+				dev.g2xmc.loot.NecromorphLoot.onDeath(level, entity, killer);
 			}
 
 			// Exp only from hostile mobs killed by a player.
@@ -113,31 +111,6 @@ public final class G2Events {
 			// relog (the old code only re-applied attributes here).
 			dev.g2xmc.player.Progression.awardExp(killer, EXP_PER_KILL);
 		});
-	}
-
-	/**
-	 * Credits one necromorph kill's worth of points to the player who killed it.
-	 *
-	 * <p>The amounts mirror the old item drops (1–3 scrap, a 25% chance of one
-	 * valuable junk, a 10% chance of one tech datum) but pay in points: the item
-	 * worths come from {@code economy.json}, so retuning the conversion retunes the
-	 * drop in one place. The scrap range is the only authored number here and is
-	 * kept from the pre-economy drop so the scavenging loop earns the same.
-	 */
-	public static void creditScavenge(ServerPlayer player, ServerLevel level) {
-		var profile = dev.g2xmc.player.Profiles.get(player);
-		int scrap = 1 + level.getRandom().nextInt(3);
-		dev.g2xmc.player.Economy.add(profile, dev.g2xmc.data.EconomyRules.Currency.SCRAP, scrap);
-		if (level.getRandom().nextFloat() < 0.25f) {
-			dev.g2xmc.player.Economy.add(profile, dev.g2xmc.data.EconomyRules.Currency.CREDITS,
-					dev.g2xmc.data.GameplayData.economyRules().rule(
-							dev.g2xmc.data.EconomyRules.Currency.CREDITS).pointsPerItem());
-		}
-		if (level.getRandom().nextFloat() < 0.10f) {
-			dev.g2xmc.player.Economy.add(profile, dev.g2xmc.data.EconomyRules.Currency.TECH,
-					dev.g2xmc.data.GameplayData.economyRules().rule(
-							dev.g2xmc.data.EconomyRules.Currency.TECH).pointsPerItem());
-		}
 	}
 
 	private static void devDemo(ServerPlayer player) {

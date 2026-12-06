@@ -1,9 +1,10 @@
 {
   "schema": 1,
   "source": {
-    "status": "authored",
-    "note": "The original economy tables (Table_eco_* / the price rows) are NOT decoded in this repository. Every number below is therefore authored, not copied from the original, and is recorded here so the owner can tune it without touching code. The one number that is plan-derived is the 1% refund loss (PLAN.md section 8.5: 'swapping weapons refunds 1% (rounded up) less').",
-    "decode_gap": "table_gun_data's ammo_pack column (reserve size) is not decoded either; the reserve is stored per weapon stack and its capacity is expressed as a multiple of the magazine in reserve.magazines."
+    "status": "mixed",
+    "decoded": "Refund loss (1%, floor, minimum 1), reserve size (9 magazines), enemy drop chance/count and the tech-per-kill talent come from the owner's ruling and from decoded data: table_enemy_loot_row (104 enemies, extracted from G2_depart-WindowsNoEditor.pak) and talents.json battle_006 ('每当杀死一个怪物后，获得1点/2点/3点科研点').",
+    "authored": "The legacy-item conversion rates, the press price/yield and the recyclable-to-material rate are authored: the original economy tables are not decoded (ammo_pack is still not decoded either).",
+    "note": "Currency is player-bound points; the item forms below only exist so an old save can be converted exactly once."
   },
   "currencies": [
     {
@@ -11,7 +12,7 @@
       "display": "废料",
       "points_per_item": 1,
       "legacy_items": ["g2xmc:ammo_scrap", "g2xmc:ammo_light"],
-      "note": "ammo_scrap is the '弹药原料' carrier. ammo_light (a round) also converts here: rounds become material, not the other way round, so the migration cannot be farmed into more rounds than the player already had."
+      "note": "ammo_scrap is the '弹药原料' carrier. ammo_light (a round) also converts here: rounds become material, never the reverse, so the migration cannot be farmed into more rounds than the player already had."
     },
     {
       "id": "credits",
@@ -29,16 +30,29 @@
   "press": {
     "scrap_cost": 3,
     "rounds": 6,
-    "note": "Keeps the slice's pre-economy ratio (3 scrap -> 6 rounds) so the ammo press does not silently change balance when it starts charging points instead of an item."
+    "note": "Keeps the slice's pre-economy ratio (3 material -> 6 rounds) so the press does not silently change balance when it charges points instead of an item."
+  },
+  "recycle": {
+    "item": "g2xmc:ammo_recyclable",
+    "scrap_per_item": 1,
+    "note": "PLAN.md section 8.5 has the ammo press turn scavenged material into rounds; the owner's rule is two-tier: necromorphs drop 弹药回收品 (recyclable), the press recycles it into 弹药原料. One recyclable = one material is authored (the original dismantle table gives 15/30/45% for equipment, which is a different conversion)."
   },
   "reserve": {
-    "magazines": 4,
+    "magazines": 9,
     "infinite_weapons": ["pistol_heavy"],
-    "note": "ammo_pack is not decoded, so the reserve cap is authored as four magazines of the same gun. infinite_weapons lists the guns whose default round is unlimited in the original content list (heavy pistol, ultra_ammo); they fall back to an unlimited reserve instead of getting stuck without rounds. The sidearm slot is always unlimited (PLAN.md section 8.5)."
+    "note": "Owner ruling 2026-12-06: the default reserve is 9 magazines. The cap is computed from the weapon definition's BASE magazine, so a larger/smaller magazine attachment must not move it (only ammo types or talents may). ammo_pack is still not decoded. infinite_weapons lists the guns whose default round is unlimited in the original content list (heavy pistol, ultra_ammo). The sidearm slot is always unlimited (PLAN.md section 8.5)."
   },
-  "refund": {
+  "unload": {
     "loss_percent": 1,
-    "rounding": "ceil",
-    "note": "Rounds returned to the reserve lose ceil(rounds * loss_percent / 100), so any non-empty refund loses at least one round. Only a zero-round refund is free. This is the '1% rounded up less' rule from PLAN.md section 8.5, applied where rounds actually move back into the reserve (a reload that dumps a partial magazine)."
+    "rounding": "floor",
+    "minimum_loss": 1,
+    "note": "Owner ruling 2026-12-06: reserve rounds can be unloaded back into 弹药原料, losing 1% floored with a minimum of 1 material (so a non-empty unload always loses at least one). This replaces the earlier reading that applied the 1% loss to a reload's leftover magazine."
+  },
+  "loot": {
+    "item": "g2xmc:ammo_recyclable",
+    "necro_drop_chance": 0.09,
+    "count_min": 1,
+    "count_max": 3,
+    "note": "Decoded source: table_enemy_loot_row rows 1-22 (小怪-切割者 cohort) give 0.075-0.375 with 1-3 items; 0.09 is the cohort median and the range is the cohort's. The 104-row table indexes G2's own roster while this mod's necromorphs are vanilla-mob proxies, so no per-body-type mapping is asserted: every necromorph uses this one row until the mapping is decided. 精英/Boss rates (0.75-1.0, 6-18 items) are NOT applied yet."
   }
 }

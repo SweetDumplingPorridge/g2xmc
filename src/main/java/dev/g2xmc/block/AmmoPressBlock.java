@@ -11,13 +11,16 @@ import dev.g2xmc.player.Economy;
 import dev.g2xmc.player.PlayerProfile;
 import dev.g2xmc.player.Profiles;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
@@ -61,9 +64,11 @@ public class AmmoPressBlock extends Block {
 	@Override
 	protected InteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos,
 			Player player, InteractionHand hand, BlockHitResult hitResult) {
-		// A non-gun in hand is not a press interaction. Checked before the side split
-		// so both sides agree that the block did not consume the click.
-		if (!stack.isEmpty() && !(stack.getItem() instanceof GunItem)) {
+		// The press takes a gun (fill its reserve, or unload it with sneak) or the
+		// recyclable ammo item. Anything else is not a press interaction; checked
+		// before the side split so both sides agree the click was not consumed.
+		boolean recyclable = !stack.isEmpty() && isRecyclable(stack);
+		if (!stack.isEmpty() && !(stack.getItem() instanceof GunItem) && !recyclable) {
 			return InteractionResult.TRY_WITH_EMPTY_HAND;
 		}
 		if (level.isClientSide()) {
@@ -72,7 +77,18 @@ public class AmmoPressBlock extends Block {
 		if (!(player instanceof ServerPlayer serverPlayer)) {
 			return InteractionResult.PASS;
 		}
+		if (recyclable) {
+			// Owner's rule: the ammo press recycles scavenged ammo (弹药回收品) into
+			// material (弹药原料), which is the points currency.
+			return recycle(serverPlayer, stack) ? sound(level, pos) : InteractionResult.FAIL;
+		}
 		if (!stack.isEmpty() && stack.getItem() instanceof GunItem gun) {
+			if (player.isShiftKeyDown()) {
+				// Manual unload: the same 1% conversion the automatic 换枪 path applies.
+				return WeaponReserve.unload(serverPlayer, stack) > 0
+						? sound(level, pos)
+						: InteractionResult.FAIL;
+			}
 			return press(serverPlayer, stack, gun.definition())
 					? sound(level, pos)
 					: InteractionResult.FAIL;
@@ -86,13 +102,47 @@ public class AmmoPressBlock extends Block {
 			return InteractionResult.FAIL;
 		}
 		ItemStack working = racked.copy();
-		if (!press(serverPlayer, working, gun.definition())) {
+		boolean changed = player.isShiftKeyDown()
+				? WeaponReserve.unload(serverPlayer, working) > 0
+				: press(serverPlayer, working, gun.definition());
+		if (!changed) {
 			return InteractionResult.FAIL;
 		}
 		PlayerProfile profile = Profiles.get(serverPlayer);
 		profile.loadout = profile.loadout.with(slot, working);
 		dev.g2xmc.net.CombatSyncPayload.send(serverPlayer);
 		return sound(level, pos);
+	}
+
+	/** Whether the stack is the recyclable ammo item declared in {@code economy.json}. */
+	public static boolean isRecyclable(ItemStack stack) {
+		Identifier id = Identifier.tryParse(GameplayData.economyRules().recycle().item());
+		if (id == null) {
+			return false;
+		}
+		// 26.2: getValue is @Nullable; passing null into is() would NPE.
+		Item recyclable = BuiltInRegistries.ITEM.getValue(id);
+		return recyclable != null && stack.is(recyclable);
+	}
+
+	/**
+	 * Recycles one or more 弹药回收品 into material points.
+	 *
+	 * @return {@code false} when the stack is not recyclable
+	 */
+	public static boolean recycle(ServerPlayer player, ItemStack stack) {
+		if (!isRecyclable(stack)) {
+			return false;
+		}
+		int count = stack.getCount();
+		if (count <= 0) {
+			return false;
+		}
+		long material = count * GameplayData.economyRules().recycle().scrapPerItem();
+		stack.setCount(0);
+		Economy.add(Profiles.get(player), EconomyRules.Currency.SCRAP, material);
+		player.sendOverlayMessage(Component.literal("回收 " + count + " 件弹药回收品 → 弹药原料 +" + material));
+		return true;
 	}
 
 	private static InteractionResult sound(Level level, BlockPos pos) {

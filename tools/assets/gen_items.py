@@ -181,6 +181,21 @@ def ammo_scrap():
     outline(c)
     return c
 
+def ammo_recyclable():
+    # Scavenged rounds: two dented brass cases leaning against each other, one
+    # with a bent rim, so it reads differently from the stacked material icon.
+    c = canvas()
+    rect(c, 4, 3, 6, 12, BRASS)
+    rect(c, 4, 3, 4, 12, BRASS_L)
+    rect(c, 3, 2, 6, 2, BRASS_L)       # rim
+    rect(c, 9, 5, 11, 13, (150, 110, 40, 255))
+    rect(c, 9, 5, 9, 13, BRASS)
+    rect(c, 8, 4, 11, 4, BRASS_L)
+    px(c, 7, 12, STEEL_D)              # dent
+    px(c, 2, 13, STEEL_D)
+    outline(c)
+    return c
+
 def junk_valuable():
     c = canvas()
     rect(c, 5, 4, 10, 11, GOLD)
@@ -250,6 +265,7 @@ icons = {
     "revolve": revolve,
     "ammo_light": ammo_light,
     "ammo_scrap": ammo_scrap,
+    "ammo_recyclable": ammo_recyclable,
     "junk_valuable": junk_valuable,
     "tech_data": tech_data,
     "field_jacket": field_jacket,

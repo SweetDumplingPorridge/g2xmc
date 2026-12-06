@@ -69,6 +69,11 @@ Thumbs.db
 tools/gameplay/decoded/equipment_decoded.json
 tools/gameplay/decoded/raw/
 
+# Raw .uasset/.uexp extractions used to decode a pak table (e.g. the enemy loot
+# row). The decoded JSON that actually feeds the mod is committed under
+# src/main/resources/data; these binaries are a local intermediate.
+.dev-extract/
+
 # Local architecture bundles / scratch archives dropped into tools/ while working.
 # The handoff bundles that MUST be tracked live in tools/assets/source/.
 tools/assets.7z

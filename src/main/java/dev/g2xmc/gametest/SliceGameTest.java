@@ -45,6 +45,7 @@ import net.minecraft.tags.TagKey;
 import net.minecraft.util.RandomSource;
 
 import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.monster.zombie.Zombie;
@@ -630,15 +631,14 @@ public final class SliceGameTest {
 	}
 
 	/**
-	 * A partial magazine is refunded at 1% (rounded up) less.
+	 * A reload tops up only the missing rounds and charges no loss.
 	 *
-	 * <p>This is the plan's "swapping weapons refunds 1% (rounded up) less"
-	 * applied where rounds actually move back into the reserve. The refusal half of
-	 * the test matters just as much: an unaffordable reload must not launder the
-	 * refund into a smaller magazine.
+	 * <p>The owner's ruling moved the 1% loss to the unload, so a reload must not
+	 * tax the same rounds twice: an 11/12 magazine with an empty reserve is refused,
+	 * and with two rounds in reserve it draws exactly one round.
 	 */
 	@GameTest(maxTicks = 60)
-	public void reloadRefundsThePartialMagazineAtOnePercentLess(GameTestHelper helper) {
+	public void reloadTopsUpOnlyTheMissingRounds(GameTestHelper helper) {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
 		player.getInventory().clearContent();
 		player.getAbilities().instabuild = false;
@@ -646,34 +646,214 @@ public final class SliceGameTest {
 		WeaponDefinition def = GameplayData.weapon("light_pistol");
 		int magazine = def.mc().magazine();
 		ItemStack pistol = new ItemStack(G2Items.LIGHT_PISTOL);
-		// 11 of 12 rounds left: the refund is 11 - ceil(0.11) = 10, still short of a
-		// full magazine, so the reload must be refused and change nothing.
 		pistol.set(G2Components.MAGAZINE, magazine - 1);
 		WeaponReserve.set(pistol, 0);
 		helper.assertTrue(dev.g2xmc.combat.WeaponSlots.assign(player, 1, pistol),
 				"assign() rejected a valid gun");
 		helper.assertFalse(dev.g2xmc.combat.WeaponSlots.reload(player, 1),
-				"a refund of 10 rounds cannot pay for a 12-round magazine");
+				"a reload with an empty reserve must be refused");
 		ItemStack refused = Profiles.get(player).loadout.get(1);
 		helper.assertTrue(refused.getOrDefault(G2Components.MAGAZINE, -1) == magazine - 1,
 				"a refused reload must leave the magazine as it was");
 		helper.assertTrue(WeaponReserve.of(refused) == 0,
-				"a refused reload must not refund the magazine, reserve is " + WeaponReserve.of(refused));
+				"a refused reload must not move rounds, reserve is " + WeaponReserve.of(refused));
 
-		// Two extra rounds make the refund (10 + 2 = 12) exactly a magazine.
+		// One missing round, two in reserve: exactly one is drawn, no loss.
 		ItemStack stocked = new ItemStack(G2Items.LIGHT_PISTOL);
 		stocked.set(G2Components.MAGAZINE, magazine - 1);
 		WeaponReserve.set(stocked, 2);
 		helper.assertTrue(dev.g2xmc.combat.WeaponSlots.assign(player, 1, stocked),
 				"assign() rejected the stocked gun");
 		helper.assertTrue(dev.g2xmc.combat.WeaponSlots.reload(player, 1),
-				"12 rounds (10 refunded + 2 held) should pay for one magazine");
+				"one round is affordable and the magazine is not full");
 		ItemStack reloaded = Profiles.get(player).loadout.get(1);
 		helper.assertTrue(reloaded.getOrDefault(G2Components.MAGAZINE, -1) == magazine,
 				"the magazine must be full");
-		helper.assertTrue(WeaponReserve.of(reloaded) == 0,
-				"the refund and the two held rounds must both be spent, reserve is "
-						+ WeaponReserve.of(reloaded));
+		helper.assertTrue(WeaponReserve.of(reloaded) == 1,
+				"exactly the missing round must be drawn, reserve is " + WeaponReserve.of(reloaded));
+		helper.succeed();
+	}
+
+	/**
+	 * Unloading converts reserve rounds back into ammo material, losing 1% floored
+	 * with a minimum of one (owner's ruling, 2026-12-06).
+	 *
+	 * <p>The boundary cases are the point: 100 rounds keep 99, 50 rounds lose the
+	 * minimum one (floor(0.5) = 0), and a single round returns nothing.
+	 */
+	@GameTest(maxTicks = 60)
+	public void unloadTurnsReserveIntoMaterialAtOnePercentLess(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.getInventory().clearContent();
+		PlayerProfile profile = Profiles.get(player);
+		profile.scrap = 0;
+
+		ItemStack gun = new ItemStack(G2Items.LIGHT_PISTOL);
+		WeaponReserve.set(gun, 100);
+
+		helper.assertTrue(WeaponReserve.unload(player, gun) == 99,
+				"100 rounds must unload into 99 material");
+		helper.assertTrue(profile.scrap == 99, "the material must be credited, was " + profile.scrap);
+		helper.assertTrue(WeaponReserve.of(gun) == 0, "the reserve must be emptied");
+
+		// A second unload finds nothing: no double payout.
+		helper.assertTrue(WeaponReserve.unload(player, gun) == 0, "a second unload must be a no-op");
+		helper.assertTrue(profile.scrap == 99, "the second unload must not pay again");
+
+		// floor(50 * 1%) = 0, so the minimum loss of one applies.
+		WeaponReserve.set(gun, 50);
+		helper.assertTrue(WeaponReserve.unload(player, gun) == 49,
+				"50 rounds lose the minimum one material");
+
+		// A single round is entirely loss.
+		WeaponReserve.set(gun, 1);
+		helper.assertTrue(WeaponReserve.unload(player, gun) == 0,
+				"one round returns no material (minimum loss 1)");
+		helper.assertTrue(profile.scrap == 148, "the balance must be 99 + 49, was " + profile.scrap);
+		helper.succeed();
+	}
+
+	/** Changing the weapon in a slot unloads the outgoing gun automatically. */
+	@GameTest(maxTicks = 60)
+	public void changingAWeaponUnloadsItsReserveAutomatically(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.getInventory().clearContent();
+		PlayerProfile profile = Profiles.get(player);
+		profile.scrap = 0;
+
+		ItemStack first = new ItemStack(G2Items.LIGHT_PISTOL);
+		WeaponReserve.set(first, 100);
+		helper.assertTrue(dev.g2xmc.combat.WeaponSlots.assign(player, 0, first),
+				"assign() rejected the first gun");
+		helper.assertTrue(profile.scrap == 0, "assigning into an empty slot must not unload");
+
+		// Replacing the gun in slot 0 must unload the outgoing one: 100 -> 99.
+		helper.assertTrue(dev.g2xmc.combat.WeaponSlots.assign(player, 0, new ItemStack(G2Items.AR)),
+				"assign() rejected the second gun");
+		helper.assertTrue(profile.scrap == 99,
+				"changing the weapon must unload 100 rounds into 99 material, was " + profile.scrap);
+		helper.assertTrue(WeaponReserve.of(Profiles.get(player).loadout.get(0)) == 0,
+				"the new gun must not inherit the old reserve");
+		helper.succeed();
+	}
+
+	/** The press recycles scavenged ammo into material, and the cap is nine magazines. */
+	@GameTest(maxTicks = 60)
+	public void pressRecyclesScavengedAmmoAndCapsTheReserveAtNineMagazines(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.getInventory().clearContent();
+		PlayerProfile profile = Profiles.get(player);
+		profile.scrap = 0;
+
+		ItemStack scavenged = new ItemStack(G2Items.AMMO_RECYCLABLE, 7);
+		helper.assertTrue(AmmoPressBlock.recycle(player, scavenged), "the recyclable must be accepted");
+		helper.assertTrue(scavenged.isEmpty(), "the recycled stack must be consumed");
+		long perItem = GameplayData.economyRules().recycle().scrapPerItem();
+		helper.assertTrue(profile.scrap == 7 * perItem,
+				"the recycle must credit " + (7 * perItem) + ", was " + profile.scrap);
+
+		WeaponDefinition def = GameplayData.weapon("light_pistol");
+		helper.assertTrue(WeaponReserve.capacity(def) == 9 * def.mc().magazine(),
+				"the default reserve must be nine magazines, was " + WeaponReserve.capacity(def));
+		ItemStack gun = new ItemStack(G2Items.LIGHT_PISTOL);
+		helper.assertTrue(WeaponReserve.add(gun, def, 10_000) == 9 * def.mc().magazine(),
+				"the reserve must stop at the cap");
+		helper.assertTrue(WeaponReserve.of(gun) == 9 * def.mc().magazine(),
+				"the reserve must not exceed the cap");
+		helper.succeed();
+	}
+
+	/**
+	 * A kill pays no currency by itself: only the talent battle_006 pays tech, and
+	 * the scavenged ammo has to be recycled at the press before it becomes material
+	 * (owner's ruling, 2026-12-06).
+	 */
+	@GameTest(maxTicks = 60)
+	public void necromorphKillPaysNoPointsWithoutTheTalent(GameTestHelper helper) {
+		ServerLevel level = helper.getLevel();
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		PlayerProfile profile = Profiles.get(player);
+		profile.scrap = 0;
+		profile.credits = 0;
+		profile.tech = 0;
+		profile.current().talents.remove(dev.g2xmc.loot.NecromorphLoot.TECH_TALENT);
+
+		BlockPos pos = helper.absolutePos(new BlockPos(3, 2, 3));
+		Entity necromorph = dev.g2xmc.world.NecromorphSpawner.spawn(level, pos,
+				dev.g2xmc.entity.Variant.MELEE, false, false);
+		helper.assertTrue(necromorph != null, "could not spawn a necromorph");
+
+		dev.g2xmc.loot.NecromorphLoot.onDeath(level, necromorph, player);
+
+		helper.assertTrue(profile.scrap == 0, "a kill must not pay scrap, was " + profile.scrap);
+		helper.assertTrue(profile.credits == 0, "a kill must not pay credits, was " + profile.credits);
+		helper.assertTrue(profile.tech == 0,
+				"a kill must not pay tech without the talent, was " + profile.tech);
+		helper.assertTrue(dev.g2xmc.loot.NecromorphLoot.techPerKill(player) == 0,
+				"the talent must be unlearned in this fixture");
+		helper.succeed();
+	}
+
+	/** The talent battle_006 pays its level as tech on every necromorph kill. */
+	@GameTest(maxTicks = 60)
+	public void techTalentPaysItsLevelPerKill(GameTestHelper helper) {
+		ServerLevel level = helper.getLevel();
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		PlayerProfile profile = Profiles.get(player);
+		profile.tech = 0;
+		// Level 2 of 认清现状 = 2 tech per kill (description-derived, see DECISIONS).
+		profile.current().talents.put(dev.g2xmc.loot.NecromorphLoot.TECH_TALENT, 2);
+
+		BlockPos pos = helper.absolutePos(new BlockPos(5, 2, 5));
+		Entity necromorph = dev.g2xmc.world.NecromorphSpawner.spawn(level, pos,
+				dev.g2xmc.entity.Variant.MELEE, false, false);
+		helper.assertTrue(necromorph != null, "could not spawn a necromorph");
+
+		dev.g2xmc.loot.NecromorphLoot.onDeath(level, necromorph, player);
+		helper.assertTrue(profile.tech == 2, "level 2 must pay 2 tech per kill, was " + profile.tech);
+		dev.g2xmc.loot.NecromorphLoot.onDeath(level, necromorph, player);
+		helper.assertTrue(profile.tech == 4, "every kill must pay, was " + profile.tech);
+		helper.succeed();
+	}
+
+	/**
+	 * The loot roll is a chance and a count range, not a guaranteed payout.
+	 *
+	 * <p>Chance 0 and chance 1 are passed explicitly so the test does not depend on
+	 * the random roll; the production path passes the decoded row from
+	 * {@code economy.json}.
+	 */
+	@GameTest(maxTicks = 60)
+	public void necromorphLootRespectsTheChanceAndCountRange(GameTestHelper helper) {
+		ServerLevel level = helper.getLevel();
+		BlockPos pos = helper.absolutePos(new BlockPos(7, 2, 7));
+		Entity necromorph = dev.g2xmc.world.NecromorphSpawner.spawn(level, pos,
+				dev.g2xmc.entity.Variant.MELEE, false, false);
+		helper.assertTrue(necromorph != null, "could not spawn a necromorph");
+		AABB area = AABB.ofSize(Vec3.atCenterOf(pos), 8, 8, 8);
+		int before = level.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, area).size();
+
+		helper.assertTrue(dev.g2xmc.loot.NecromorphLoot.drop(level, necromorph, 0.0, 1, 3) == 0,
+				"a zero chance must never drop");
+		helper.assertTrue(level.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, area).size()
+				== before, "a zero chance must spawn nothing");
+
+		int dropped = dev.g2xmc.loot.NecromorphLoot.drop(level, necromorph, 1.0, 1, 3);
+		helper.assertTrue(dropped >= 1 && dropped <= 3,
+				"the count must stay in 1..3, was " + dropped);
+		helper.assertTrue(level.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, area).size()
+				== before + 1, "one drop must spawn exactly one item entity");
+
+		// A chance strictly between 0 and 1 must actually consult the roll. Chance
+		// 0.0 exits on the early guard, so without this case deleting the random
+		// check would still pass every other loot test. Run last: it spawns items
+		// and would break the exact entity counts asserted above.
+		int jittery = 0;
+		for (int i = 0; i < 40; i++) {
+			jittery += dev.g2xmc.loot.NecromorphLoot.drop(level, necromorph, 0.5, 1, 1) > 0 ? 1 : 0;
+		}
+		helper.assertTrue(jittery > 0 && jittery < 40,
+				"a 50% chance over 40 rolls must sometimes drop and sometimes not, dropped " + jittery);
 		helper.succeed();
 	}
 

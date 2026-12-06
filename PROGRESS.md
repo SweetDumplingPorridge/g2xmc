@@ -1,5 +1,29 @@
 # PROGRESS
 
+## 2026-12-06 — B6 收尾：回收品两级经济 / 卸弹 1% / 换枪自动退弹 / 战利品解码（D59）
+
+| 项 | 内容 |
+| --- | --- |
+| 触发 | owner 对 B6 经济的二次裁决：① 弹药走**两级**——尸变体掉「弹药回收品」，铸造台把回收品回收成「弹药原料」点数；② 备弹默认 **9 个弹匣**；③ 「1% 损失」的落点从「换弹退余弹」改为「**卸弹**回原料」（floor + 最少 1）；④ 更换枪械时**自动退弹**；⑤ 战利品概率与科研点来自解码数据 |
+| 云端 | `gh` 经 `HTTPS_PROXY=http://127.0.0.1:12000` 可用（Go 不读 WinINET 系统代理，只认环境变量；`git` 因 `sslbackend=schannel` 一直正常）。PR #1–#5 全部 `MERGED`，无开放 PR、无待回评论；`docs/b5-architecture-review`、`fix/gradlew-executable`、`fix/persist-profile-schema`、`review/b4-damage-layer`、`review/pr4-profile-schema` 五个远端分支均为已合并残留，已逐个用 `git cherry` + 逐文件 diff 确认内容在 main 后删除 |
+| **编译收尾** | 上一轮改动遗留三处未完成：`SliceGameTest` 缺 `Entity` import（且第 48 行的 `EntityTypes;import ...Attributes` 被压成一行）；`EconomyRulesTest` 仍按旧的 `refund`/4 字段 `EconomyRules` 构造。补齐后 `compileJava`/`compileTestJava` 均通过 |
+| 两级弹药 | 新增物品 `ammo_recyclable`（16×16 像素图，走既有 `gen_items.py` 管线）：尸变体掉它，铸造台按 `economy.recycle.scrap_per_item` 回收成废料点数。`press` 仍负责「点数 → 备弹」，`recycle` 负责「回收品 → 点数」，两者不再混用同一入口 |
+| 卸弹口径 | `economy.refund` 改名 `unload`：`loss_percent: 1` + `rounding: floor` + `minimum_loss: 1`。`WeaponReserve.unloadLoss/unloadReturn` 是纯函数（带 `lossPercent`/`minimumLoss` 形参），所以「改百分比真的会动」可被单测锁定。`unload(player, gun)` 清零备弹并把余量折成废料点，二次调用是 no-op 而非二次结算 |
+| 换枪自动退弹 | `WeaponSlots` 的两条换装路径（换槽、把旧枪交回背包）都先 `WeaponReserve.unload` 再落位，对应 owner 的「更换枪械时自动退弹」。铸造台 `sneak` 右键提供同样口径的手动卸弹 |
+| 备弹容量 | `reserve.magazines` 4 → **9**（owner 口径）；容量按**基础弹匣**计算，所以「加大弹匣」类配件不会连带抬高备弹上限 |
+| 战利品 | 新增 `loot/NecromorphLoot`，数值来自解码的 `table_enemy_loot_row`（104 行）：小怪-切割者组（1–22 行）为 7.5%–37.5%、1–3 件，取组中位 9% 与 1–3 件；精英/Boss 档（0.75–1.0、6–18 件）**未启用**并已在 `economy.json` 注明。科研点只走天赋 `battle_006`（认清现状，1/2/3 点/杀），普通击杀不给货币点数 |
+| 顺手修的两个 NPE | 26.2 `Registry#getValue` 是 `@Nullable`（缺失返回 `null`，**不**回退 air），源码已核对。`NecromorphLoot.lootItem` 原写成 `item == Items.AIR ? null : item` → null 漏判；`AmmoPressBlock.isRecyclable` 原把可能为 null 的值直接喂给 `stack.is(...)`（26.2 只有 `is(Predicate<Holder<Item>>)` 重载）→ 同样会炸。两处都改成显式 null 检查 |
+| 测试 | 单测 **143 → 147**：`EconomyRulesTest` 的 refund 三项改写为 unload 语义（floor + 最少 1、返回值、百分比可调），新增 `recycleAndLootAreConfiguredAndConsistent`，`aBrokenCurrencyRowCannotBeBuilt` 跟进 6 字段构造 |
+| 测试（GameTest） | **88 → 94**，新增 6 项：无天赋时击杀不给点、天赋按等级给科研点（2 级 2 点、两次击杀累加）、战利品概率与件数范围、副武器备弹无限、换枪自动退弹、卸弹折算 |
+| 反向验证 | 三轮，均精确失败后恢复：① `WeaponReserve.unloadLoss` 去掉 `Math.max(minimumLoss, …)` → 单测 **3 项**失败（`a single round still loses one` expected 1 was 0 等）；② `NecromorphLoot.drop` 的随机门改为 `if (false)` → **最初 94 项全过**，说明原测试只覆盖 `chance=0`（被前置守卫提前返回）与 `chance=1`，**随机分支从未被执行**；据此补了「0.5 概率掷 40 次必须既掉又不掉」的用例，再跑即精确失败 `dropped 40 on tick 0`；③ 同上补测后恢复，95 项全过 |
+| 验收 | `./gradlew build --rerun-tasks` ✅ 147/147 单测；`./gradlew runGameTest` ✅ 94/94（"All 94 required tests passed"） |
+| 未覆盖 | ① 客户端未目视（无显示会话）：铸造台的回收/卸弹右键手感、新物品图标在物品栏的实际观感；② HUD 仍不显示备弹数字（随 B7）；③ 回收汇率 `1 回收品 = 1 废料` 与铸造比价是 authored（原作拆解表给的是装备 15/30/45%，属另一套换算）；④ 精英/Boss 战利品档未启用；⑤ 备弹不分弹种；⑥ 无玩家击杀的尸变体不掉回收品（玩家绑定货币的口径延续） |
+
+### 待裁定（本轮新增）
+
+1. **精英/Boss 战利品档**：解码表里 0.75–1.0 概率、6–18 件，本轮只启用小怪档。是否按「精英 = 中档、Boss = 高档」接线，还是等 104 行到本 mod 尸变体类型的映射确定后一起做。
+2. **回收比价**：`1:1` 是 authored。若希望「一梭子打空收回的成本」与铸造成本形成明确比例，需要 owner 给一个目标汇率。
+
 ## 2026-12-06 — B6 经济：货币点数化 / 每枪备弹 / 铸造台 / 退款 1% / 副武器无限 / 双持独立（D57）
 
 | 项 | 内容 |

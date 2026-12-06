@@ -8,14 +8,15 @@ import java.util.Set;
 
 /**
  * The economy knobs ({@code economy.json}): which legacy items convert into
- * which point currency, what the ammo press charges, how large a weapon's
- * reserve is and how much a refund loses.
+ * which point currency, what the ammo press charges and pays, how large a
+ * weapon's reserve is, how much an unload loses and what a necromorph drops.
  *
- * <p>Kept as data rather than constants because none of these numbers is
- * decoded from the original game: the original economy tables are not in this
- * repository. Making them data means the owner can retune the economy without a
- * code change, and the {@code source} block in the JSON says plainly which
- * numbers are authored and which one (the 1% refund loss) comes from the plan.
+ * <p>Kept as data rather than constants because the numbers come from three
+ * different places: the owner's rulings (9-magazine reserve, 1% floored unload
+ * loss with a minimum of one), decoded game data (the enemy loot row and the
+ * tech-per-kill talent) and authored fallbacks (legacy conversion rates, press
+ * price). The {@code source} block in the JSON says which is which, so a data
+ * edit cannot quietly turn an authored value into a claimed decoded one.
  *
  * <p>Pure JDK: no Minecraft type is touched, so the rules are unit-testable
  * without a game bootstrap. Item ids stay strings here and are resolved through
@@ -24,8 +25,10 @@ import java.util.Set;
 public record EconomyRules(
 		Map<Currency, CurrencyRule> currencies,
 		Press press,
+		Recycle recycle,
 		Reserve reserve,
-		Refund refund) {
+		Unload unload,
+		Loot loot) {
 
 	/** The three player-bound point currencies (PLAN.md section 8.5). */
 	public enum Currency {
@@ -88,8 +91,24 @@ public record EconomyRules(
 		}
 	}
 
-	/** @param lossPercent percentage of a refund lost, rounded up */
-	public record Refund(double lossPercent) {
+	/** @param scrapPerItem material points granted per recycled item */
+	public record Recycle(String item, long scrapPerItem) {
+	}
+
+	/**
+	 * @param lossPercent percentage of an unload lost
+	 * @param minimumLoss material always lost by a non-empty unload (at least 1)
+	 */
+	public record Unload(double lossPercent, int minimumLoss) {
+	}
+
+	/**
+	 * @param item       item dropped by a necromorph
+	 * @param chance     drop chance in 0..1
+	 * @param countMin   minimum items per drop
+	 * @param countMax   maximum items per drop
+	 */
+	public record Loot(String item, double chance, int countMin, int countMax) {
 	}
 
 	public EconomyRules {
