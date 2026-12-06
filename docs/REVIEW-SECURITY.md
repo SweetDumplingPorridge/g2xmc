@@ -225,3 +225,73 @@
 | `./gradlew runGameTest` | **100/100**（上一轮 99） |
 | Python 工具测试 | 10/10 |
 | 反向验证 | SEC-01 命令门、SEC-03 连射额度各做一次，均精确失败 |
+
+---
+
+# 第三轮：第二轮复审意见（`aDisconnectDoesNotCarrySpentPools` 的更正）
+
+第二轮复审指出两处验收缺失与一处建议。**其中第 2 点是我的错误报告**，先更正。
+
+## 更正：我声称已加的测试并不存在
+
+我在 `95edbd4` 的回复里写了「新增 GameTest `aDisconnectDoesNotCarrySpentPools`」，
+**但该测试不在提交里**。
+
+原因：我当时用三个脚本连续改同一个文件，最后那个改命令分发测试的脚本，
+替换区间是从「分发测试开头」到「`theAdminGate` 之前」——而断线测试恰好落在这一段里，
+被一起删掉了。脚本只报告了它自己插入成功，没有断言目标方法事后仍存在，
+我就照着脚本的输出写了报告。**这是我报告了未验证的结论，不是审查者的误读。**
+
+教训与改法：本轮所有新增测试都在写入后立刻用 grep 验证方法名存在，
+并在提交前用 `@GameTest` 计数核对。
+
+## 1. SEC-04｜测真实编解码器（已补）
+
+新增 `CombatSyncCodecTest`，5 项：
+
+| 用例 | 作用 |
+| --- | --- |
+| `decodesAPacketInTheOldLayout` | **手写**旧版字节序列（boolean / varint slot / boolean / varint 计数 / 条目）交给 `CombatSyncPayload.CODEC.decode`，断言各字段不错位 |
+| `aPacketWrittenByThisBuildIsReadBackIdentically` | 本版编码→解码往返一致 |
+| `theEncoderStillWritesTheCountPrefix` | 直接读回第 4 个字段，确认计数前缀仍在写 |
+| `aWrongSlotCountIsRejected` | 计数 = SIZE+1 → `DecoderException`，且消息含期望值 |
+| `aNegativeSlotCountIsRejected` | 计数 = -1 → `DecoderException` |
+
+关键点按审查意见处理：**旧布局的字节是手写的，不经过被测编码器**——否则两边一起错也能自洽通过。反向验证：删掉编码器的 `writeVarInt(WeaponLoadout.SIZE)` 后，`theEncoderStillWritesTheCountPrefix` 精确失败
+（`expected: <4> but was: <0>`），往返用例也失败。
+
+## 2. SEC-02｜重连 GameTest（已补，含三资源）
+
+三条新测试，都在文件末尾追加（不再落在会被区间替换吞掉的位置）：
+
+| 用例 | 断言 |
+| --- | --- |
+| `aDisconnectDoesNotCarrySpentPools` | 消耗耐力/护盾/护甲容量各 80% → `exit(DISCONNECT)` → 不武装冷却 → 重连后**三项**都回到满值 |
+| `aRespawnDoesNotCarrySpentPools` | `exit(RESPAWN)` 同样不武装冷却、重连满状态 |
+| `aManualLeaveStillArmsTheCooldown` | 主动退出**仍**武装冷却，窗口内重进不补耐力 |
+
+第三条是对照组：没有它，修复重连缺陷有可能顺手把原本的保护也删掉。
+
+mock 玩家没有属性点，护盾来自 `int`、护甲容量来自 `Attributes.ARMOR`，两条测试都显式给了，
+否则 `shield > 0` 之类的断言会空转（第一次运行时正是这样失败的，已修）。
+
+反向验证：把 `CombatSession.exit` 改回「无条件武装冷却」，两条重连测试精确失败。
+
+## 3. SEC-01｜`skill list` 正例（已补）
+
+分发测试的正例从 `info` / `combat` 扩到 `g2 skill list`——否则整段技能指令再次被误锁时，
+其余断言仍然会通过。
+
+## 本轮验收
+
+| 项 | 结果 |
+| --- | --- |
+| `./gradlew build` | **196/196** 单测（上一轮 191） |
+| `./gradlew runGameTest` | **103/103**（上一轮 100，其中 1 个是上轮报告有误） |
+| 连续 3 次 GameTest | 均 103/103 |
+| 反向验证 | 编码器前缀、重连冷却各一次，均精确失败 |
+
+## 一次与本改动无关的 flaky
+
+稳定性连跑中曾出现一次 `a dead cow without attack_damage did not convert` 崩溃（既有测试），
+随后三次连续复用相同提交均通过。该测试不属本次改动范围，未在此修复，但记录于此以免被当作已排查。

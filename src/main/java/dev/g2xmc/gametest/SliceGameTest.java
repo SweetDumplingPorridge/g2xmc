@@ -3032,6 +3032,9 @@ public final class SliceGameTest {
 
 		assertRuns(helper, dispatcher, source, "g2 info");
 		assertRuns(helper, dispatcher, source, "g2 combat");
+		// The review asked for this one specifically: without it, gating the whole
+		// `skill` literal again would pass every other assertion here.
+		assertRuns(helper, dispatcher, source, "g2 skill list");
 
 		// "Refused" means execute() throws, not that the node is absent: requires()
 		// hides a node from completions but the tree still parses it.
@@ -3077,4 +3080,122 @@ public final class SliceGameTest {
 		helper.succeed();
 	}
 
+
+	// ---- security audit SEC-02: lifecycle on reconnect and on a manual leave ----
+
+	/**
+	 * SEC-02 (review): a disconnect must not leave the returning player on a
+	 * half-empty bar.
+	 *
+	 * <p>The lifecycle rules in {@code CombatResources} say a reconnect starts
+	 * full. Arming the re-entry cooldown on every exit would have broken that: the
+	 * player comes back to a bar they cannot explain and cannot see a timer for.
+	 * This covers all three resources, because stamina alone would not show a
+	 * shield or plate regression.
+	 */
+	@GameTest(maxTicks = 60)
+	public void aDisconnectDoesNotCarrySpentPools(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.getInventory().clearContent();
+		var armor = player.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.ARMOR);
+		helper.assertTrue(armor != null, "the player has no ARMOR attribute");
+		armor.setBaseValue(20.0);
+		// Shield comes from INT (see shieldAbsorbsBeforePain...); a mock player has
+		// no stat points at all, so grant some or every shield assertion is vacuous.
+		Profiles.get(player).current().stats.put("int", 60);
+
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		double fullStamina = dev.g2xmc.combat.CombatResources.stamina(player);
+		double fullShield = dev.g2xmc.combat.CombatResources.shield(player);
+		double fullPlate = dev.g2xmc.combat.G2Armor.capacity(player);
+		helper.assertTrue(fullStamina > 0, "the fixture must start with stamina");
+		helper.assertTrue(fullShield > 0, "the fixture must start with shield");
+		helper.assertTrue(fullPlate > 0, "the fixture must start with armour capacity, points="
+				+ dev.g2xmc.combat.G2Armor.armorPoints(player));
+
+		dev.g2xmc.combat.CombatResources.spendStamina(player, fullStamina * 0.8);
+		dev.g2xmc.combat.CombatResources.spendShield(player, fullShield * 0.8);
+		dev.g2xmc.combat.G2Armor.consume(player, fullPlate * 0.8);
+
+		// A disconnect is not a manual leave: no cooldown, no carry.
+		dev.g2xmc.combat.CombatLifecycle.exit(player,
+				dev.g2xmc.combat.CombatLifecycle.Reason.DISCONNECT);
+		helper.assertFalse(dev.g2xmc.combat.CombatSession.withinReentryCooldown(player),
+				"a disconnect must not arm the re-entry cooldown");
+
+		// Reconnect.
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		double stamina = dev.g2xmc.combat.CombatResources.stamina(player);
+		double shield = dev.g2xmc.combat.CombatResources.shield(player);
+		double plate = dev.g2xmc.combat.G2Armor.capacity(player);
+		helper.assertTrue(stamina >= fullStamina - 1e-6,
+				"a reconnect must restore stamina: " + stamina + " of " + fullStamina);
+		helper.assertTrue(shield >= fullShield - 1e-6,
+				"a reconnect must restore shield: " + shield + " of " + fullShield);
+		helper.assertTrue(plate >= fullPlate - 1e-6,
+				"a reconnect must restore the plate: " + plate + " of " + fullPlate);
+		helper.succeed();
+	}
+
+	/**
+	 * SEC-02: the same three resources after a real death.
+	 *
+	 * <p>Respawn is treated like a disconnect -- full -- rather than like a manual
+	 * leave, because a player who just died should not be handed a spent bar.
+	 */
+	@GameTest(maxTicks = 60)
+	public void aRespawnDoesNotCarrySpentPools(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.getInventory().clearContent();
+		var armor = player.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.ARMOR);
+		helper.assertTrue(armor != null, "the player has no ARMOR attribute");
+		armor.setBaseValue(20.0);
+		Profiles.get(player).current().stats.put("int", 60);
+
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		double fullStamina = dev.g2xmc.combat.CombatResources.stamina(player);
+		double fullShield = dev.g2xmc.combat.CombatResources.shield(player);
+		dev.g2xmc.combat.CombatResources.spendStamina(player, fullStamina * 0.8);
+		dev.g2xmc.combat.CombatResources.spendShield(player, fullShield * 0.8);
+
+		dev.g2xmc.combat.CombatLifecycle.exit(player,
+				dev.g2xmc.combat.CombatLifecycle.Reason.RESPAWN);
+		helper.assertFalse(dev.g2xmc.combat.CombatSession.withinReentryCooldown(player),
+				"a respawn must not arm the re-entry cooldown");
+
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		helper.assertTrue(dev.g2xmc.combat.CombatResources.stamina(player) >= fullStamina - 1e-6,
+				"a respawn must restore stamina");
+		helper.assertTrue(dev.g2xmc.combat.CombatResources.shield(player) >= fullShield - 1e-6,
+				"a respawn must restore shield");
+		helper.succeed();
+	}
+
+	/**
+	 * SEC-02: a manual leave still follows the documented rule.
+	 *
+	 * <p>This is the counterpart to the two tests above: the cooldown has to stay
+	 * effective for the case it was added for, or the fix for the reconnect bug
+	 * would simply have removed the protection.
+	 */
+	@GameTest(maxTicks = 60)
+	public void aManualLeaveStillArmsTheCooldown(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.getInventory().clearContent();
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		double fullStamina = dev.g2xmc.combat.CombatResources.stamina(player);
+		dev.g2xmc.combat.CombatResources.spendStamina(player, fullStamina * 0.8);
+		double spent = dev.g2xmc.combat.CombatResources.stamina(player);
+
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, false);   // Reason.MANUAL
+		helper.assertTrue(dev.g2xmc.combat.CombatSession.withinReentryCooldown(player),
+				"a manual leave must arm the cooldown");
+
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		double after = dev.g2xmc.combat.CombatResources.stamina(player);
+		helper.assertTrue(after <= spent + 1e-6,
+				"a manual re-entry inside the cooldown must not refill stamina: "
+						+ spent + " -> " + after + " (full " + fullStamina + ")");
+		helper.succeed();
+	}
 }
