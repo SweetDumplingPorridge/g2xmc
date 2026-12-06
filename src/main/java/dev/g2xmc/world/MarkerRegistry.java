@@ -32,6 +32,29 @@ public final class MarkerRegistry {
 		}
 	}
 
+	/**
+	 * Copy of the markers registered for one dimension.
+	 *
+	 * <p>{@link #clear()} is process-wide, so a test that exercises the
+	 * server-stop path wipes markers other tests in the same run are relying on.
+	 * Snapshotting around that call keeps the reset honest without breaking the
+	 * neighbours; production code never needs this.
+	 */
+	public static Set<BlockPos> snapshot(Level level) {
+		Set<BlockPos> set = ACTIVE.get(level.dimension());
+		return set == null ? Set.of() : Set.copyOf(set);
+	}
+
+	/** Puts a {@link #snapshot} back, merging with whatever is registered now. */
+	public static void restore(Level level, Set<BlockPos> markers) {
+		if (markers.isEmpty()) {
+			return;
+		}
+		Set<BlockPos> set = ACTIVE.computeIfAbsent(level.dimension(),
+				key -> ConcurrentHashMap.newKeySet());
+		set.addAll(markers);
+	}
+
 	public static boolean isWithinActive(Level level, BlockPos pos, double radius) {
 		Set<BlockPos> set = ACTIVE.get(level.dimension());
 		if (set == null || set.isEmpty()) {

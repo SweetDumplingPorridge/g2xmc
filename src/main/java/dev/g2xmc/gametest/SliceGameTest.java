@@ -2609,9 +2609,13 @@ public final class SliceGameTest {
 			if (skeleton.isAlive()) {
 				return; // the hit has not been processed yet
 			}
-			// The skeleton is gone but no skeleton-bodied necromorph appeared: the
-			// conversion really did not happen (this is the real failure).
-			throw new AssertionError("skeleton died but did not convert into a skeleton-bodied necromorph");
+			// The skeleton is gone but no skeleton-bodied necromorph appeared. Report
+			// the cap occupancy too: a full cap silently refuses the conversion, and
+			// saying so turns "did not convert" into an actionable message.
+			int nearby = level.getEntitiesOfClass(Mob.class, conversionCapArea(center),
+					mob -> mob instanceof dev.g2xmc.entity.NecromorphMob).size();
+			throw new AssertionError("skeleton died but did not convert into a skeleton-bodied"
+					+ " necromorph (necromorphs inside the conversion cap box: " + nearby + ")");
 		});
 	}
 
@@ -2694,6 +2698,12 @@ public final class SliceGameTest {
 				"a death at a live marker must convert; the rest of this test would be meaningless");
 		clearNecromorphs(level, wide);
 
+		// MarkerRegistry is process-wide static state, so this reset also wipes the
+		// markers other tests in the same batch are relying on. Snapshot them here
+		// and put them back afterwards, otherwise a test that happens to run
+		// alongside this one fails for a reason that has nothing to do with it
+		// (this is what made skeletonKeepsItsBody flake on CI).
+		var otherMarkers = MarkerRegistry.snapshot(level);
 		ServerState.reset(level.getServer());
 
 		helper.assertFalse(MarkerRegistry.isWithinActive(level, center, MarkerBlockEntity.RADIUS),
@@ -2704,6 +2714,8 @@ public final class SliceGameTest {
 		Zombie after = helper.spawn(EntityTypes.ZOMBIE, 9, 2, 9);
 		helper.assertFalse(NecromorphConversion.tryConvert(level, after, false),
 				"a mob still converts at a marker left over from the previous world session");
+
+		MarkerRegistry.restore(level, otherMarkers);
 		helper.succeed();
 	}
 
