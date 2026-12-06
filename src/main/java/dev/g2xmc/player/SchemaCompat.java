@@ -30,10 +30,11 @@ import com.mojang.serialization.MapLike;
  * <p>The wrapper keeps the decoded payload of every unknown key (typed as
  * {@link Dynamic}, so it is independent of whether the ops are NBT or JSON) and
  * re-emits it next to the fields the record codec produces. Known keys always
- * win: an unknown field can never shadow a field this build owns. The stored
- * {@code schema} number is also left at the loaded value (see
- * {@link PlayerProfile#schemaVersion}), so a newer build still recognises its own
- * data.
+ * win: an unknown field can never shadow a field this build owns.
+ * The wrapper does not version records. {@link PlayerProfile#schemaVersion}
+ * versions the whole save, including its nested {@link CharacterState} records.
+ * PlayerProfile keeps a loaded schema newer than this build's, so the newer
+ * build still recognises its own data.
  *
  * <p>Scope: the wrapper is applied per record. Nested records must be wrapped
  * themselves to be protected (both {@link PlayerProfile} and

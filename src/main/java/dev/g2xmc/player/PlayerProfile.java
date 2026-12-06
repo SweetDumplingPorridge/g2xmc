@@ -38,6 +38,7 @@ public final class PlayerProfile {
 
 	// The codec omits values equal to its default. Keep this sentinel below
 	// every real version so current saves always write their schema explicitly.
+	// On read, fromCodec normalizes this sentinel to SCHEMA via Math.max.
 	private static final int UNVERSIONED_SCHEMA = 0;
 
 	/** Field names this build's codec emits; anything else is preserved verbatim. */
