@@ -71,6 +71,27 @@ export JAVA_HOME=/path/to/jdk-25   # Windows: 指向 JDK 25 安装目录
 
 ### 切片试玩步骤
 
+**命令权限（2026-12-07 安全整改后）**
+
+| 命令 | 谁能用 |
+| --- | --- |
+| `/g2 info`、`/g2 combat [on\|off]` | 所有人（自助） |
+| `/g2 skill list`、`/g2 skill <id>` | 所有人（看自己的技能、施放自己的技能） |
+| `/g2 skill unlock <id>` | 管理员 |
+| `/g2 kit`、`/g2 character set <id>`、`/g2 talent …` | 管理员 |
+| `/g2 spawn`、`/g2 marker`、`/g2 convert`、`/g2 locate`、`/g2 noise`、`/g2 level add`、`/g2 state add` | 管理员 **且** 调试命令已开启 |
+
+「管理员」= 权限等级 2（与 `/gamemode`、`/give` 同档），单人存档默认就是。
+
+**调试命令是 opt-in 的。** 它只在 JVM 参数 `-Dg2xmc.debugCommands=true` 时存在，
+默认关闭——这样一台没专门配置过的服务器不会带上生成结构、搜索 200 区块这类命令。
+`./gradlew runClient` / `runServer` / `runGameTest` 已经自动带上该参数，本地开发不受影响。
+自己起服务器时要手动加：
+
+```text
+java -Dg2xmc.debugCommands=true -jar server.jar
+```
+
 ```text
 /g2 kit                 # 手枪（满弹匣 + 满备弹）+ 废料点 + 三件套 + 护符
 /g2 character set mmj   # 切换角色（aya / mmj）

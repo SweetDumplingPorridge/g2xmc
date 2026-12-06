@@ -146,7 +146,7 @@ public final class G2Commands {
 															key + " +1（总计 " + state.stat(key) + "）"), false);
 													return 1;
 												}))))
-						.then(Commands.literal("skill").requires(G2Permissions::admin)
+						.then(Commands.literal("skill")
 								.then(Commands.literal("list").executes(ctx -> {
 									ServerPlayer player = ctx.getSource().getPlayerOrException();
 									PlayerProfile profile = Profiles.get(player);
@@ -162,7 +162,7 @@ public final class G2Commands {
 									}
 									return 1;
 								}))
-								.then(Commands.literal("unlock")
+								.then(Commands.literal("unlock").requires(G2Permissions::admin)
 										.then(Commands.argument("id", StringArgumentType.word())
 												.executes(ctx -> {
 													ServerPlayer player = ctx.getSource().getPlayerOrException();

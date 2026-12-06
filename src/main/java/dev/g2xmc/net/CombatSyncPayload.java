@@ -44,7 +44,11 @@ public record CombatSyncPayload(boolean active, int activeSlot, boolean aiming, 
 				buffer.writeBoolean(payload.active());
 				buffer.writeVarInt(payload.activeSlot());
 				buffer.writeBoolean(payload.aiming());
-				// No length prefix: the count is fixed by the protocol (SEC-04).
+				// The length prefix stays: dropping it would change the layout of an
+				// existing packet id, and a client built before this change would then
+				// misread every subsequent field (review of SEC-04). It is written from
+				// the fixed protocol constant, and the decoder requires that value.
+				buffer.writeVarInt(WeaponLoadout.SIZE);
 				for (int i = 0; i < payload.names().length; i++) {
 					buffer.writeVarInt(payload.magazines()[i]);
 					buffer.writeVarInt(payload.capacities()[i]);
@@ -56,12 +60,17 @@ public record CombatSyncPayload(boolean active, int activeSlot, boolean aiming, 
 				boolean active = buffer.readBoolean();
 				int activeSlot = buffer.readVarInt();
 				boolean aiming = buffer.readBoolean();
-				// Security audit SEC-04: the slot count is a protocol constant, not a
-				// length read off the wire. Trusting the wire let a hostile server send
-				// a negative or huge size and either crash the client or make it
-				// allocate an arbitrary array. Reading the fixed number of entries also
-				// means a short packet fails decode instead of silently padding.
+				// SEC-04, keeping the wire format: the length prefix is still there, but
+				// it must equal the protocol constant. Trusting it let a hostile server
+				// send a negative or huge size and make the client allocate an arbitrary
+				// array; rejecting anything else keeps the layout unchanged (an older
+				// client still parses a packet from this build).
 				int size = WeaponLoadout.SIZE;
+				int declared = buffer.readVarInt();
+				if (declared != size) {
+					throw new io.netty.handler.codec.DecoderException(
+							"g2xmc: combat_sync declared " + declared + " weapon slots, expected " + size);
+				}
 				int[] magazines = new int[size];
 				int[] capacities = new int[size];
 				String[] names = new String[size];

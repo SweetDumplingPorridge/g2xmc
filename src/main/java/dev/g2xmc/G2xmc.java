@@ -87,8 +87,14 @@ public final class G2xmc implements ModInitializer {
 		ServerPlayNetworking.registerGlobalReceiver(dev.g2xmc.net.CombatActionPayload.TYPE, (payload, context) ->
 				context.server().execute(() -> {
 					var player = context.player();
+					// Fire has its own, much larger budget: an automatic weapon sends one
+					// intent per client tick, and sharing a bucket with the control
+					// actions would drop shots and starve reload/aim/swap (review SEC-03).
+					var channel = payload.action() == dev.g2xmc.net.CombatActionPayload.FIRE
+							? dev.g2xmc.net.RequestBudget.Channel.FIRE
+							: dev.g2xmc.net.RequestBudget.Channel.CONTROL;
 					if (!dev.g2xmc.net.RequestBudget.tryConsume(player.getUUID(),
-							player.level().getGameTime(), dev.g2xmc.net.RequestBudget.Channel.COMBAT)) {
+							player.level().getGameTime(), channel)) {
 						return;
 					}
 					dev.g2xmc.combat.CombatNetwork.handle(player, payload);

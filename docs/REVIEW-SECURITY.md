@@ -147,3 +147,81 @@
 - 未在真实客户端验证权限拒绝与限流的行为表现；GameTest 覆盖的是服务端判定。
 - 未做高频请求压测，`RequestBudget` 的阈值是按报文语义估算的，不是实测调出来的。
 - 未复跑原版 pak 导出。
+
+---
+
+# 第二轮：审查意见的整改（PR #13 review）
+
+审查对 `cf1dbcd` 提出四条。逐条处理如下，并保留未完成项。
+
+## 1. SEC-01｜调试默认关闭 + 按子命令分权
+
+**审查指出的问题（成立）**：
+
+1. `debugEnabled()` 默认返回 true，等于「没想过这件事的服务器也会带上调试命令」；
+2. 我把 `.requires(...)` 挂在 `skill` **字面量**上，连 `skill list` 和施放自己的技能一起拦了。
+
+**改法**：
+
+- `debugEnabled()` 改为 `"true".equalsIgnoreCase(getProperty(DEBUG_FLAG, "false"))`——未设置即关闭，只有显式 `true` 才开。开发 convenience：`build.gradle` 的 `client`/`server`/`gameTest` 三个 run 任务显式传 `-Dg2xmc.debugCommands=true`，生产服不传就没有。
+- 权限门下移到 `skill unlock`，`skill list` 与施放技能恢复开放。
+- 新增 `DebugFlagTest`（5 项）覆盖 unset / false / true / 大小写 / 非法值一律 fail-closed。
+- 新增 GameTest `selfServiceCommandsStayOpenAndAdminOnesAreRefused`：真的分发 `g2 info`、`g2 combat`（必须成功）与 `g2 kit`、`g2 character set`、`g2 skill unlock`（必须被拒）。
+
+**过程中发现并修正的一个测试错误**：我最初断言管理命令「解析失败」。实测 `g2 kit` 能解析成功——**Brigadier 的 `requires` 在 dispatch 和补全时生效，不在 parse 时生效**。测试改为断言执行期抛出，这才是有意义的性质。反向验证：删掉 `kit` 的门，测试精确失败 `an administrative command must be refused, 'g2 kit' was allowed`。
+
+## 2. SEC-02｜补完状态生命周期
+
+**审查指出的问题（成立）**：
+
+1. `CombatResources.clearAll()` 漏清新增的 `CARRIED`；
+2. 退出、重连、死亡各自的保留规则没有写清，也没有对应回归。
+
+**改法**：
+
+- `clearAll()` 现在清 `CARRIED`。
+- 在 `CombatResources` 类注释里加了一张显式表格（手工退出 30s 内 / 30s 后 / 断线重连 / 死亡重生 / 关服），写明耐力、护盾、护甲容量、疼痛、射击门各自的去留。
+- **发现并修掉一个真实缺陷**：`CombatLifecycle.exit` 无论原因都记录 `LEFT_AT`，导致**断线重连的玩家在 30 秒内也拿不到满状态**——与「重连应当满状态」直接矛盾。现在 `exit` 接受 `manual` 参数，只有 `Reason.MANUAL` 才武装冷却；断线/重生清除。
+- 新增 GameTest `aDisconnectDoesNotCarrySpentPools`。
+
+疼痛的处理规则明确为「永不跨会话保留」：它是延迟伤害而非可囤积资源，带着满条回来会让玩家一进场就被硬直。
+
+## 3. SEC-03｜限流不能误伤连射
+
+**审查指出的问题（成立，且是我原方案的实质缺陷）**：
+
+客户端自动武器按住时**每客户端 tick 发一次 FIRE**（20/s），而我把整个 combat 通道设成 12/s，且与换弹/瞄准/切枪共用一个桶——连射会被吞，控制动作还会被射击流饿死。
+
+**改法**：
+
+- 拆成 `FIRE`（24/窗口，高于 20/s 的正常速率）与 `CONTROL`（8/窗口，覆盖换弹/瞄准/切枪/选槽/近战）。
+- 服务端在 `CombatActionPayload` 的接收器里按 `action == FIRE` 分派到不同通道。
+- `RequestBudgetTest` 从 7 项扩到 9 项，新增审查明确要求的两条：
+  - `aHeldFireStreamIsNotThrottled`：40 次连射必须**全部**通过；
+  - `aHeldFireStreamDoesNotStarveControl`：200 次射击后 CONTROL 仍有额度。
+- 反向验证：把 FIRE 调回 12，两条都精确失败（`only 24 of 40 got through`）。
+
+文档上区分了两类成本：本预算限的是**业务处理**（解码之后的服务端工作），不覆盖网络层解码与线程调度开销——后者未压测，不作已解决声明。
+
+## 4. SEC-04｜保留协议兼容性
+
+**审查指出的问题（成立）**：我在同一报文 id 下删掉了长度前缀，旧客户端会从此错位解析。
+
+**改法**：长度前缀**保留**，但解码时要求它等于 `WeaponLoadout.SIZE`，否则抛 `DecoderException`。布局与旧版一致，同时挡住恶意/畸形长度。
+
+新增 `PacketBoundsTest` 7 项：正常值、0、恰等于上限、超 1、`Integer.MAX_VALUE`、负数、字符串往返。审查要求「正常编解码往返 + 边界拒收」，两项都有。
+
+## 未完成（与上一轮一致，未标记为已解决）
+
+- **SEC-07** 依赖完整性校验与锁定：仍需干净网络环境 + owner 裁定镜像哈希。
+- **SEC-08 剩余**：`main` 分支保护、secret scanning 是仓库设置。
+- **RCON 实际部署核对**：审查指出需确认生产环境未复用开发密码；本仓库只能保证客户端不再内置密码且已轮换本机开发密码。
+
+## 本轮验收
+
+| 项 | 结果 |
+| --- | --- |
+| `./gradlew build` | **191/191** 单测（上一轮 177，新增 14） |
+| `./gradlew runGameTest` | **100/100**（上一轮 99） |
+| Python 工具测试 | 10/10 |
+| 反向验证 | SEC-01 命令门、SEC-03 连射额度各做一次，均精确失败 |

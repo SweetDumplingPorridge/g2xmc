@@ -1,5 +1,19 @@
 # PROGRESS
 
+## 2026-12-07 — 安全整改第二轮：PR #13 审查意见
+
+| 项 | 内容 |
+| --- | --- |
+| 触发 | 审查者对 PR #13（`cf1dbcd`）提出四条：调试默认值、按子命令分权、限流误伤连射、协议兼容 |
+| SEC-01 | 调试开关改 **opt-in**（未设置即关）；`build.gradle` 三个 run 任务显式传 `-Dg2xmc.debugCommands=true` 保住开发便利。权限门从 `skill` 字面量下移到 `skill unlock`，`skill list` 与施放技能恢复开放 |
+| SEC-02 | `clearAll()` 补清 `CARRIED`；类注释加显式生命周期表。**修掉一个真实缺陷**：`CombatLifecycle.exit` 原先对所有原因都武装冷却，导致断线重连 30 s 内也拿不到满状态；现按 `Reason.MANUAL` 区分 |
+| SEC-03 | 拆 `FIRE`(24/s) 与 `CONTROL`(8/s)。原先 combat 12/s 低于自动武器 20/s 的发送速率，会吞连射并与控制动作抢额度 |
+| SEC-04 | 长度前缀**保留**（不再在同一报文 id 下改布局），解码时要求等于协议常量，否则断连 |
+| 测试 | 单测 177 → **191**（`DebugFlagTest` 5、`PacketBoundsTest` 7、`RequestBudgetTest` +2）；GameTest 99 → **100**（命令分发、断线不携带、调试开关） |
+| 反向验证 | ① 删 `kit` 的门 → 命令分发测试精确失败；② FIRE 调回 12 → 两条连射测试精确失败（`only 24 of 40`） |
+| 测试自身的错误 | 最初断言「管理命令解析失败」——实测能解析。Brigadier 的 `requires` 在 dispatch/补全生效，不在 parse 生效；已改为断言执行期拒绝 |
+| 仍未完成 | SEC-07 依赖校验/锁定；SEC-08 分支保护与 secret scanning（仓库设置）；RCON 生产部署核对 |
+
 ## 2026-12-07 — 安全整改（issue #12 / D64）
 
 | 项 | 内容 |

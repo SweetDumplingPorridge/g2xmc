@@ -47,7 +47,7 @@ public final class G2Permissions {
 	public static boolean debugEnabled() {
 		// On by default: this is a development slice and the commands are already
 		// behind the admin gate. A production server sets -Dg2xmc.debugCommands=false.
-		return !"false".equalsIgnoreCase(System.getProperty(DEBUG_FLAG, "true"));
+		return "true".equalsIgnoreCase(System.getProperty(DEBUG_FLAG, "false"));
 	}
 
 	/** Gate for state-changing commands: operator only. */

@@ -26,8 +26,17 @@ public final class RequestBudget {
 	public enum Channel {
 		/** Casting a skill by slot. */
 		SKILL,
-		/** Combat actions: fire, reload, aim, swap, select. */
-		COMBAT,
+		/**
+		 * The fire intent.
+		 *
+		 * <p>Separate from {@link #CONTROL} (review of SEC-03): an automatic weapon
+		 * sends one fire per client tick while the key is held -- 20 per second -- so
+		 * sharing a bucket with reload/aim/swap would drop shots and, worse, starve
+		 * the control actions behind the fire stream.
+		 */
+		FIRE,
+		/** Reload, aim toggle, weapon swap, slot select, melee. */
+		CONTROL,
 		/** Roll / slide. */
 		DODGE,
 		/** Talent point spend. */
@@ -44,14 +53,17 @@ public final class RequestBudget {
 	/**
 	 * Requests allowed per window per channel.
 	 *
-	 * <p>Combat is the loosest because held-fire legitimately sends one action per
-	 * shot and a fast gun fires roughly every 2 ticks — 12 leaves headroom for a
-	 * burst without letting a client flood. The others are one-click-at-a-time
-	 * actions and get 4.
+	 * <p>FIRE is the loosest by a wide margin: an automatic weapon legitimately
+	 * sends 20 per second (one per client tick), so the budget must sit above that
+	 * or normal held fire is throttled. The server's {@code FireRateGate} decides
+	 * the real cadence; this budget only bounds the packet rate. CONTROL gets 8 --
+	 * a player cannot click reload, aim, swap and select more than a few times a
+	 * second. SKILL/DODGE/TALENT are one-click actions and get 4.
 	 */
 	private static final Map<Channel, Integer> PER_WINDOW = Map.of(
+			Channel.FIRE, 24,
+			Channel.CONTROL, 8,
 			Channel.SKILL, 4,
-			Channel.COMBAT, 12,
 			Channel.DODGE, 4,
 			Channel.TALENT, 4);
 

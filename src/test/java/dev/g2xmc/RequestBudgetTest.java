@@ -14,9 +14,9 @@ import dev.g2xmc.net.RequestBudget;
  * The application-level request quota (security audit SEC-03).
  *
  * <p>Cooldowns are not a quota: a refused request still costs a decode, a server
- * thread hop and a response. These tests pin the budget's actual contract — a
- * burst is cut off, a new window restores it, and channels do not starve each
- * other.
+ * thread hop and a response. These tests pin the budget's actual contract, and
+ * the ones the security review asked for specifically: a held-fire stream must
+ * not be throttled, and it must not starve the control actions.
  */
 class RequestBudgetTest {
 	private static final UUID PLAYER = UUID.fromString("00000000-0000-0000-0000-0000000000aa");
@@ -44,7 +44,6 @@ class RequestBudgetTest {
 		}
 		assertFalse(RequestBudget.tryConsume(PLAYER, t, RequestBudget.Channel.SKILL),
 				"the budget must be exhausted inside the window");
-		// One full window later the bucket refills.
 		assertTrue(RequestBudget.tryConsume(PLAYER, t + RequestBudget.WINDOW_TICKS,
 						RequestBudget.Channel.SKILL),
 				"a new window must restore the quota");
@@ -58,9 +57,46 @@ class RequestBudgetTest {
 			RequestBudget.tryConsume(PLAYER, t, RequestBudget.Channel.SKILL);
 		}
 		assertFalse(RequestBudget.tryConsume(PLAYER, t, RequestBudget.Channel.SKILL));
-		// Draining SKILL must not touch COMBAT.
-		assertTrue(RequestBudget.tryConsume(PLAYER, t, RequestBudget.Channel.COMBAT),
-				"spamming a skill must not lock out combat actions");
+		assertTrue(RequestBudget.tryConsume(PLAYER, t, RequestBudget.Channel.CONTROL),
+				"spamming a skill must not lock out combat control actions");
+	}
+
+	/**
+	 * The review's main concern: an automatic weapon sends one intent per client
+	 * tick (20/s), so anything below that silently eats shots.
+	 */
+	@Test
+	void aHeldFireStreamIsNotThrottled() {
+		RequestBudget.clearAll();
+		long t = 1000L;
+		int sent = 40;   // two seconds of held fire at one per tick
+		int allowed = 0;
+		for (int tick = 0; tick < sent; tick++) {
+			if (RequestBudget.tryConsume(PLAYER, t + tick, RequestBudget.Channel.FIRE)) {
+				allowed++;
+			}
+		}
+		// One window covers 20 ticks and allows 24, so two windows allow 48: every
+		// one of the 40 intents must get through.
+		assertEquals(sent, allowed,
+				"held fire at 20/s must never be throttled, only " + allowed + " of " + sent
+						+ " got through");
+	}
+
+	/**
+	 * The other half of the review's concern: fire and control share the same
+	 * packet, so a long burst must not consume the control budget.
+	 */
+	@Test
+	void aHeldFireStreamDoesNotStarveControl() {
+		RequestBudget.clearAll();
+		long t = 1000L;
+		for (int tick = 0; tick < 200; tick++) {
+			RequestBudget.tryConsume(PLAYER, t + tick, RequestBudget.Channel.FIRE);
+		}
+		// Reload / aim / swap must still answer after a sustained burst.
+		assertTrue(RequestBudget.tryConsume(PLAYER, t + 200, RequestBudget.Channel.CONTROL),
+				"a sustained fire stream must not consume the control budget");
 	}
 
 	@Test
@@ -77,22 +113,21 @@ class RequestBudgetTest {
 	}
 
 	@Test
-	void combatAllowsMoreThanAClickAction() {
-		// Held fire legitimately sends one action per shot; a single click does not.
+	void fireAllowsMoreThanAClickAction() {
 		RequestBudget.clearAll();
 		long t = 1000L;
-		int combat = 0;
+		int fire = 0;
 		int talent = 0;
 		for (int i = 0; i < 100; i++) {
-			if (RequestBudget.tryConsume(PLAYER, t, RequestBudget.Channel.COMBAT)) {
-				combat++;
+			if (RequestBudget.tryConsume(PLAYER, t, RequestBudget.Channel.FIRE)) {
+				fire++;
 			}
 			if (RequestBudget.tryConsume(PLAYER, t, RequestBudget.Channel.TALENT)) {
 				talent++;
 			}
 		}
-		assertTrue(combat > talent, "combat must have the larger window (" + combat + " vs " + talent + ")");
-		assertEquals(12, combat);
+		assertTrue(fire > talent, "fire must have the larger window (" + fire + " vs " + talent + ")");
+		assertEquals(24, fire);
 	}
 
 	@Test
@@ -110,8 +145,6 @@ class RequestBudgetTest {
 
 	@Test
 	void aClockThatWentBackwardsDoesNotLockThePlayerOut() {
-		// A new world can hand back a smaller game time; the bucket must refill
-		// rather than treating the player as permanently over quota.
 		RequestBudget.clearAll();
 		for (int i = 0; i < 100; i++) {
 			RequestBudget.tryConsume(PLAYER, 5000L, RequestBudget.Channel.SKILL);

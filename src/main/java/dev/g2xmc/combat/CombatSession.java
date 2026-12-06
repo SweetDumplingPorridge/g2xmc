@@ -135,12 +135,28 @@ public final class CombatSession {
 				player.getHealth()));
 	}
 
-	/** Leaves combat mode and drops the snapshot. */
-	public static void exit(ServerPlayer player) {
+	/**
+	 * Leaves combat mode and drops the snapshot.
+	 *
+	 * <p>Only a manual exit arms the re-entry cooldown (review of SEC-02). A
+	 * disconnect or a death must NOT: the lifecycle table in
+	 * {@code CombatResources} says a reconnect and a respawn start full, and arming
+	 * the cooldown there would leave a returning player with a half-empty bar for
+	 * 30 s that they cannot explain.
+	 *
+	 * @param manual {@code true} for a leave the player chose, {@code false} for a
+	 *               disconnect or respawn
+	 */
+	public static void exit(ServerPlayer player, boolean manual) {
 		SESSIONS.remove(player.getUUID());
-		// Remember when: a re-entry inside the cooldown must not refill the pools
-		// (security audit SEC-02). See CombatResources#refill(player, fresh).
-		LEFT_AT.put(player.getUUID(), player.level().getGameTime());
+		if (manual) {
+			// Remember when: a re-entry inside the cooldown must not refill the pools
+			// (security audit SEC-02). See CombatResources#refill(player, fresh).
+			LEFT_AT.put(player.getUUID(), player.level().getGameTime());
+		} else {
+			// A reconnect or respawn starts clean: no carry, no cooldown.
+			LEFT_AT.remove(player.getUUID());
+		}
 	}
 
 	/**

@@ -62,8 +62,10 @@ public final class CombatLifecycle {
 		// modifier from the entity), plate capacity, and the handling records.
 		// CombatSession.exit runs first: it records the leave time, which the plate
 		// clear reads to decide whether a quick re-entry may refill (SEC-02).
-		CombatSession.exit(player);
-		CombatResources.exit(player);
+		// Only a manual leave arms the re-entry cooldown; a disconnect or respawn
+		// starts full (review of SEC-02, see the lifecycle table in CombatResources).
+		CombatSession.exit(player, reason == Reason.MANUAL);
+		CombatResources.exit(player, reason == Reason.MANUAL);
 		G2Armor.clearForExit(player);
 		FireRateGate.clear(id);
 		WeaponSwap.clear(id);

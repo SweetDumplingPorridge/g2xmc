@@ -20,6 +20,33 @@ import net.minecraft.server.level.ServerPlayer;
  * rate and a regen delay (G2 「回复延迟」). All three are server-side and
  * session-scoped: a relog starts full rather than carrying a half-empty bar.
  *
+ * <h2>Lifecycle, stated explicitly (review of SEC-02)</h2>
+ * The review asked that the carry rules be written down rather than implied by
+ * the code. They are:
+ *
+ * <table>
+ *   <caption>What survives each kind of session end</caption>
+ *   <tr><th>Event</th><th>stamina / shield</th><th>armour plate</th><th>pain</th>
+ *       <th>fire-rate gate</th></tr>
+ *   <tr><td>manual exit, re-enter within 30 s</td>
+ *       <td>kept as-is (clamped to cap)</td><td>kept as-is</td>
+ *       <td>cleared (a deferred buffer, not a resource)</td><td>cleared</td></tr>
+ *   <tr><td>manual exit, re-enter after 30 s</td>
+ *       <td>refilled</td><td>refilled</td><td>cleared</td><td>cleared</td></tr>
+ *   <tr><td>disconnect, then a new login</td>
+ *       <td>refilled</td><td>refilled</td><td>cleared</td><td>cleared</td></tr>
+ *   <tr><td>respawn after a real death</td>
+ *       <td>refilled</td><td>refilled</td><td>cleared</td><td>cleared</td></tr>
+ *   <tr><td>server stop</td>
+ *       <td>all tables dropped, carry included</td><td>dropped</td>
+ *       <td>dropped</td><td>dropped</td></tr>
+ * </table>
+ *
+ * <p>Pain is deliberately never carried: it is damage deferred, not a resource,
+ * and a player who left with a full bar would otherwise be stunned the instant
+ * they came back. The fire-rate gate is per session so a rate limit cannot be
+ * inherited across a disconnect.
+ *
  * <p>Tuning constants live here because they are system parameters, not per-point
  * gains; the per-point gains are in {@code stats.json}.
  */
@@ -405,14 +432,21 @@ public final class CombatResources {
 	 * the per-tick pass, which stops running the moment the player leaves combat.
 	 * This is why the exit path must remove modifiers, not just clear tables.
 	 */
-	public static int exit(ServerPlayer player) {
+	/**
+	 * Ends the player's combat pools and removes the effects they put on the entity.
+	 *
+	 * @param manual {@code true} for a leave the player chose; only then is the bar
+	 *               carried into a quick re-entry (review of SEC-02). A disconnect
+	 *               or respawn drops it, so the next session starts full.
+	 */
+	public static int exit(ServerPlayer player, boolean manual) {
 		var speed = player.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MOVEMENT_SPEED);
 		if (speed != null) {
 			speed.removeModifier(dev.g2xmc.G2xmc.id("pain/stun"));
 		}
 		STUNNED.remove(player.getUUID());
 		Pool pool = POOLS.get(player.getUUID());
-		if (pool != null && CombatSession.withinReentryCooldown(player)) {
+		if (pool != null && manual) {
 			// Security audit SEC-02: keep what was consumed, so re-entering inside
 			// the cooldown cannot be turned into a free refill. Stored separately
 			// because the pool itself is dropped here.
@@ -431,6 +465,9 @@ public final class CombatResources {
 		int dropped = POOLS.size();
 		POOLS.clear();
 		STUNNED.clear();
+		// The carried values are session state too: leaving them would let a new
+		// world start with a stale "you are still in cooldown" carry (review SEC-02).
+		CARRIED.clear();
 		return dropped;
 	}
 

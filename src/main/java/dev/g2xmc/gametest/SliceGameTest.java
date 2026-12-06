@@ -3012,6 +3012,60 @@ public final class SliceGameTest {
 		helper.succeed();
 	}
 
+	/**
+	 * SEC-01 (review): the split must be by subcommand, not by branch name.
+	 *
+	 * <p>The first attempt gated the whole {@code skill} literal, which also hid
+	 * {@code skill list} and casting -- the two the player is meant to use.
+	 *
+	 * <p>How {@code requires} actually behaves: Brigadier applies it when
+	 * dispatching and when filtering completions, <b>not</b> while parsing. So the
+	 * check here is the refusal at execution time, which is the property that
+	 * matters; asserting that the node fails to parse would have been wrong, and
+	 * that is exactly what the first version of this test did.
+	 */
+	@GameTest(maxTicks = 40)
+	public void selfServiceCommandsStayOpenAndAdminOnesAreRefused(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		var source = player.createCommandSourceStack();
+		var dispatcher = source.getServer().getCommands().getDispatcher();
+
+		assertRuns(helper, dispatcher, source, "g2 info");
+		assertRuns(helper, dispatcher, source, "g2 combat");
+
+		// "Refused" means execute() throws, not that the node is absent: requires()
+		// hides a node from completions but the tree still parses it.
+		assertRefused(helper, dispatcher, source, "g2 kit");
+		assertRefused(helper, dispatcher, source, "g2 character set aya");
+		assertRefused(helper, dispatcher, source, "g2 skill unlock wind_dash");
+		helper.succeed();
+	}
+
+	/** Runs a command that must succeed for this source. */
+	private static void assertRuns(GameTestHelper helper,
+			com.mojang.brigadier.CommandDispatcher<net.minecraft.commands.CommandSourceStack> dispatcher,
+			net.minecraft.commands.CommandSourceStack source, String command) {
+		try {
+			dispatcher.execute(command, source);
+		} catch (Exception e) {
+			helper.fail("a self-service command must run, `" + command + "` failed: " + e.getMessage());
+		}
+	}
+
+	/** Asserts the command is refused at execution time (the requires() gate). */
+	private static void assertRefused(GameTestHelper helper,
+			com.mojang.brigadier.CommandDispatcher<net.minecraft.commands.CommandSourceStack> dispatcher,
+			net.minecraft.commands.CommandSourceStack source, String command) {
+		boolean refused = false;
+		try {
+			dispatcher.execute(command, source);
+		} catch (Exception e) {
+			refused = true;
+		}
+		helper.assertTrue(refused,
+				"an administrative command must be refused, `" + command + "` was allowed");
+	}
+
 	/** SEC-01: the admin and debug gates refuse an ordinary (non-op) player. */
 	@GameTest(maxTicks = 40)
 	public void theAdminGateRefusesANormalPlayer(GameTestHelper helper) {
@@ -3022,4 +3076,5 @@ public final class SliceGameTest {
 				"a mock (non-op) player must not pass the debug gate either");
 		helper.succeed();
 	}
+
 }
