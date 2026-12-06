@@ -32,6 +32,9 @@ from xml.etree import ElementTree as ET
 REPO = Path(__file__).resolve().parents[2]
 DEFAULT_XLSX = REPO / "export/G2物品总表.xlsx"
 DECODED = REPO / "tools/gameplay/decoded"
+# The committed 666-row slice of the pak dump. The full dump is 12.6 MB and
+# gitignored, so this is what keeps the import reproducible from a clean clone.
+DEFAULT_DECODED = DECODED / "equipment_quality.json"
 OUT = REPO / "src/main/resources/data/g2xmc/gameplay/catalogue.json"
 
 M = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
@@ -123,23 +126,45 @@ def num(text):
         return None
 
 
-def decode_quality():
-    """Quality per item name, straight from the raw pak dump."""
-    with open(DECODED / "equipment_decoded.json", encoding="utf-8") as fh:
+def decode_quality(decoded_path):
+    """Quality per item id, from the raw pak dump or the committed deriving table.
+
+    The full dump is 12.6 MB and gitignored, so a clean checkout cannot read it.
+    ``equipment_quality.json`` is the 666-row slice the catalogue actually needs
+    and IS committed, which is what makes this import reproducible from a fresh
+    clone. Pass ``--decoded`` to read a full dump instead; both share the shape
+    this function consumes.
+    """
+    with open(decoded_path, encoding="utf-8") as fh:
         doc = json.load(fh)
+
     out = {}
     for row in doc["rows"]:
-        res = row.get("resolved") or {}
-        if res.get("is_equipment"):
-            out[res["item_name"]] = {
-                "quality": (res.get("quality_value") or 0) + 1,
-                "quality_raw": res.get("quality_raw"),
-                "slot_path": res.get("slot") or "",
-            }
+        # The derived table is already flat; a full dump nests under "resolved".
+        res = row.get("resolved") or row
+        if not res.get("is_equipment", True):
+            continue
+        item_id = int(row.get("id", res.get("id", 0)))
+        if item_id <= 0:
+            continue
+        if item_id in out:
+            raise SystemExit(f"{decoded_path} lists item id {item_id} twice")
+        out[item_id] = {
+            "name": res.get("item_name") or res.get("name"),
+            "quality": (res.get("quality_value") or 0) + 1,
+            "quality_raw": res.get("quality_raw"),
+            "slot_path": res.get("slot") or res.get("slot_path") or "",
+        }
     return out
 
 
-def build(xlsx):
+def build(xlsx, decoded_path):
+    """Returns ``(catalogue, problems)``.
+
+    ``problems`` lists every row that could not be imported. The caller fails on a
+    non-empty list: a skipped row used to be a stderr warning nobody read, and a
+    catalogue silently missing items is worse than no catalogue.
+    """
     book = read_workbook(xlsx)
     items_rows = sheet_by_prefix(book, "物品总表")
     suit_rows = sheet_by_prefix(book, "套装效果")
@@ -152,7 +177,7 @@ def build(xlsx):
         raise SystemExit("workbook has no 套装 sheet")
 
     IH = header_index(items_rows)
-    decoded = decode_quality()
+    decoded = decode_quality(decoded_path)
 
     # --- suit membership: "77：name\n173：name" on the 套装 sheet ---
     SH = header_index(suit_head_rows)
@@ -191,20 +216,33 @@ def build(xlsx):
     # --- items ---
     items = []
     disputes = []
+    problems = []
+    seen_ids = set()
     for row in items_rows[1:]:
         if cell(row, IH, "大类") != "装备":
             continue
         source_row = int(cell(row, IH, "行号") or cell(row, IH, "序号"))
         name = cell(row, IH, "名称")
-        dec = decoded.get(name)
+
+        # Match on the item id, not the name: two items can share a display name,
+        # and a rename on either side must not silently drop a row.
+        if source_row in seen_ids:
+            problems.append(f"item id {source_row} appears twice in the workbook")
+            continue
+        seen_ids.add(source_row)
+
+        dec = decoded.get(source_row)
         if dec is None:
-            print(f"WARN: {name!r} (row {source_row}) is not in the raw dump", file=sys.stderr)
+            problems.append(f"row {source_row} ({name!r}) is missing from {decoded_path}")
+            continue
+        if dec["name"] and dec["name"] != name:
+            problems.append(f"row {source_row}: workbook says {name!r}, decoded says {dec['name']!r}")
             continue
 
         slot_tail = dec["slot_path"].rsplit("_", 1)[-1] if dec["slot_path"] else ""
         slot = SLOT_MAP.get(slot_tail) or SLOT_MAP.get(slot_tail.lower())
         if slot is None:
-            print(f"WARN: unknown slot {dec['slot_path']!r} for {name!r}", file=sys.stderr)
+            problems.append(f"row {source_row} ({name!r}) has unknown slot {dec['slot_path']!r}")
             continue
 
         # Their rarity label vs the raw dump. The dump wins; record the dispute.
@@ -224,7 +262,7 @@ def build(xlsx):
         dis_lo = num(cell(row, IH, "拆解值下限"))
         dis_hi = num(cell(row, IH, "拆解值上限"))
         if None in (sell_lo, sell_hi, dis_lo, dis_hi):
-            print(f"WARN: {name!r} has a missing price bound", file=sys.stderr)
+            problems.append(f"row {source_row} ({name!r}) has a missing price bound")
             continue
 
         icon = cell(row, IH, "图标PNG")
@@ -269,9 +307,11 @@ def build(xlsx):
     return {
         "schema": 1,
         "source": {
-            "decoded": ("item name/slot/quality from table_EQ_info (raw pak dump); "
-                        "description, per-item price ranges, icon path and suit "
-                        "membership from export/G2物品总表.xlsx"),
+            "decoded": ("item name/slot/quality from table_EQ_info; the 666-row "
+                        "slice lives in tools/gameplay/decoded/equipment_quality.json "
+                        "(committed, so a clean checkout can regenerate)"),
+            "workbook": ("description, per-item price ranges, icon path and suit "
+                         "membership from export/G2物品总表.xlsx"),
             "generated": ("price.sell / price.dismantle are the midpoint of the "
                           "workbook's own range for that item"),
             "disputed": ("quality comes from the raw dump, not the workbook's "
@@ -282,19 +322,28 @@ def build(xlsx):
         "disputes": disputes,
         "items": items,
         "suits": suits,
-    }
+    }, problems
 
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--xlsx", default=str(DEFAULT_XLSX))
+    parser.add_argument("--xlsx", default=str(DEFAULT_XLSX),
+                        help="workbook exported by export_item_catalogue.py")
+    parser.add_argument("--decoded", default=str(DEFAULT_DECODED),
+                        help="quality source: the committed 666-row slice, or a full "
+                             "equipment_decoded.json dump")
     parser.add_argument("--out", default=str(OUT))
     args = parser.parse_args()
 
-    data = build(args.xlsx)
-    Path(args.out).parent.mkdir(parents=True, exist_ok=True)
-    with open(args.out, "w", encoding="utf-8") as fh:
-        json.dump(data, fh, ensure_ascii=False, indent=1)
+    if not Path(args.xlsx).is_file():
+        raise SystemExit(f"workbook not found: {args.xlsx}\n"
+                         f"Regenerate it with tools/gameplay/export_item_catalogue.py")
+    if not Path(args.decoded).is_file():
+        raise SystemExit(f"quality source not found: {args.decoded}\n"
+                         f"The committed slice is tools/gameplay/decoded/equipment_quality.json; "
+                         f"pass --decoded <path> to read a full pak dump instead")
+
+    data, problems = build(args.xlsx, args.decoded)
 
     print(f"items: {len(data['items'])}  suits: {len(data['suits'])}", file=sys.stderr)
     print(f"disputed quality rows: {len(data['disputes'])}", file=sys.stderr)
@@ -304,6 +353,15 @@ def main():
     print(f"items with a description: {with_desc}", file=sys.stderr)
     tiers = sum(len(s["tiers"]) for s in data["suits"])
     print(f"suit tiers: {tiers}", file=sys.stderr)
+
+    if problems:
+        for line in problems:
+            print(f"ERROR: {line}", file=sys.stderr)
+        raise SystemExit(f"{len(problems)} item(s) could not be imported")
+
+    Path(args.out).parent.mkdir(parents=True, exist_ok=True)
+    with open(args.out, "w", encoding="utf-8") as fh:
+        json.dump(data, fh, ensure_ascii=False, indent=1)
 
 
 if __name__ == "__main__":

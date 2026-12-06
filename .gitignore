@@ -87,3 +87,7 @@ tools/assets.zip
 
 # Dev scratch (.deps): screenshot helpers, extracted vanilla art
 .deps/
+
+# Python bytecode from the tooling scripts
+__pycache__/
+*.pyc

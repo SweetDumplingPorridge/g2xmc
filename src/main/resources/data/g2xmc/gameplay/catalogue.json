@@ -1,7 +1,8 @@
 {
  "schema": 1,
  "source": {
-  "decoded": "item name/slot/quality from table_EQ_info (raw pak dump); description, per-item price ranges, icon path and suit membership from export/G2物品总表.xlsx",
+  "decoded": "item name/slot/quality from table_EQ_info; the 666-row slice lives in tools/gameplay/decoded/equipment_quality.json (committed, so a clean checkout can regenerate)",
+  "workbook": "description, per-item price ranges, icon path and suit membership from export/G2物品总表.xlsx",
   "generated": "price.sell / price.dismantle are the midpoint of the workbook's own range for that item",
   "disputed": "quality comes from the raw dump, not the workbook's rarity column; see disputes[] for the rows where the two disagree",
   "note": "Regenerate with tools/gameplay/import_workbook.py."

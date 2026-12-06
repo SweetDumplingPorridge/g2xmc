@@ -1,0 +1,4669 @@
+{
+ "source": "tools/gameplay/decoded/equipment_decoded.json (12.6 MB, gitignored)",
+ "derived": "the 666 equipment rows' quality_value and slot path; quality_value is 0-based (LV_1 = 0)",
+ "count": 666,
+ "rows": [
+  {
+   "id": 1,
+   "name": "重型战斗手铠",
+   "quality_value": 2,
+   "quality_raw": "NewEnumerator4",
+   "slot_path": "Class_1_Equip_1_glove"
+  },
+  {
+   "id": 2,
+   "name": "魔法使的战斗手套",
+   "quality_value": 3,
+   "quality_raw": "NewEnumerator5",
+   "slot_path": "Class_1_Equip_1_glove"
+  },
+  {
+   "id": 3,
+   "name": "红梦的遗传",
+   "quality_value": 4,
+   "quality_raw": "NewEnumerator6",
+   "slot_path": "Class_1_Equip_1_glove"
+  },
+  {
+   "id": 4,
+   "name": "真银手铠",
+   "quality_value": 3,
+   "quality_raw": "NewEnumerator5",
+   "slot_path": "Class_1_Equip_1_glove"
+  },
+  {
+   "id": 5,
+   "name": "“南柯五式”作战手套",
+   "quality_value": 4,
+   "quality_raw": "NewEnumerator6",
+   "slot_path": "Class_1_Equip_1_glove"
+  },
+  {
+   "id": 6,
+   "name": "全金属格斗手铠",
+   "quality_value": 1,
+   "quality_raw": "NewEnumerator3",
+   "slot_path": "Class_1_Equip_1_glove"
+  },
+  {
+   "id": 7,
+   "name": "冬季狩猎皮手套",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_1_glove"
+  },
+  {
+   "id": 8,
+   "name": "西洋骑士手铠",
+   "quality_value": 2,
+   "quality_raw": "NewEnumerator4",
+   "slot_path": "Class_1_Equip_1_glove"
+  },
+  {
+   "id": 9,
+   "name": "便携式弹幕护盾手套",
+   "quality_value": 4,
+   "quality_raw": "NewEnumerator6",
+   "slot_path": "Class_1_Equip_1_glove"
+  },
+  {
+   "id": 10,
+   "name": "湮灭的死士护手",
+   "quality_value": 4,
+   "quality_raw": "NewEnumerator6",
+   "slot_path": "Class_1_Equip_1_glove"
+  },
+  {
+   "id": 11,
+   "name": "牧民手套",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_1_glove"
+  },
+  {
+   "id": 12,
+   "name": "翡翠晶石手套",
+   "quality_value": 2,
+   "quality_raw": "NewEnumerator4",
+   "slot_path": "Class_1_Equip_1_glove"
+  },
+  {
+   "id": 13,
+   "name": "轻型战斗手铠",
+   "quality_value": 1,
+   "quality_raw": "NewEnumerator3",
+   "slot_path": "Class_1_Equip_1_glove"
+  },
+  {
+   "id": 14,
+   "name": "西洋式球节手铠",
+   "quality_value": 2,
+   "quality_raw": "NewEnumerator4",
+   "slot_path": "Class_1_Equip_1_glove"
+  },
+  {
+   "id": 15,
+   "name": "白狼天狗精锐手铠",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_1_glove"
+  },
+  {
+   "id": 16,
+   "name": "三重防护绝缘手套",
+   "quality_value": 3,
+   "quality_raw": "NewEnumerator5",
+   "slot_path": "Class_1_Equip_1_glove"
+  },
+  {
+   "id": 17,
+   "name": "HS1996 “寒武纪”级动力手套",
+   "quality_value": 4,
+   "quality_raw": "NewEnumerator6",
+   "slot_path": "Class_1_Equip_1_glove"
+  },
+  {
+   "id": 18,
+   "name": "炼金反应手套：火",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_1_glove"
+  },
+  {
+   "id": 19,
+   "name": "河童水下作业手套",
+   "quality_value": 1,
+   "quality_raw": "NewEnumerator3",
+   "slot_path": "Class_1_Equip_1_glove"
+  },
+  {
+   "id": 20,
+   "name": "“大百足”级动力手套 MK5",
+   "quality_value": 4,
+   "quality_raw": "NewEnumerator6",
+   "slot_path": "Class_1_Equip_1_glove"
+  },
+  {
+   "id": 21,
+   "name": "“通背”的外壳",
+   "quality_value": 1,
+   "quality_raw": "NewEnumerator3",
+   "slot_path": "Class_1_Equip_1_glove"
+  },
+  {
+   "id": 22,
+   "name": "鹿皮手套",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_1_glove"
+  },
+  {
+   "id": 23,
+   "name": "“欢迎来到地下城”手套",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_1_glove"
+  },
+  {
+   "id": 24,
+   "name": "应得的人祸",
+   "quality_value": 3,
+   "quality_raw": "NewEnumerator5",
+   "slot_path": "Class_1_Equip_1_glove"
+  },
+  {
+   "id": 25,
+   "name": "恶鬼道",
+   "quality_value": 4,
+   "quality_raw": "NewEnumerator6",
+   "slot_path": "Class_1_Equip_1_glove"
+  },
+  {
+   "id": 26,
+   "name": "羊绒手套",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_1_glove"
+  },
+  {
+   "id": 27,
+   "name": "厄运手套",
+   "quality_value": 4,
+   "quality_raw": "NewEnumerator6",
+   "slot_path": "Class_1_Equip_1_glove"
+  },
+  {
+   "id": 28,
+   "name": "铁匠手套",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_1_glove"
+  },
+  {
+   "id": 29,
+   "name": "丝绸手套",
+   "quality_value": 1,
+   "quality_raw": "NewEnumerator3",
+   "slot_path": "Class_1_Equip_1_glove"
+  },
+  {
+   "id": 30,
+   "name": "旅行手套",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_1_glove"
+  },
+  {
+   "id": 31,
+   "name": "硬化革制手套",
+   "quality_value": 1,
+   "quality_raw": "NewEnumerator3",
+   "slot_path": "Class_1_Equip_1_glove"
+  },
+  {
+   "id": 32,
+   "name": "工匠手套",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_1_glove"
+  },
+  {
+   "id": 33,
+   "name": "工匠的耐火隔热手套",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_1_glove"
+  },
+  {
+   "id": 34,
+   "name": "开幕：人偶师与正直者",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_1_glove"
+  },
+  {
+   "id": 35,
+   "name": "说客手套",
+   "quality_value": 4,
+   "quality_raw": "NewEnumerator6",
+   "slot_path": "Class_1_Equip_1_glove"
+  },
+  {
+   "id": 36,
+   "name": "采药人的手套",
+   "quality_value": 3,
+   "quality_raw": "NewEnumerator5",
+   "slot_path": "Class_1_Equip_1_glove"
+  },
+  {
+   "id": 37,
+   "name": "高级绝缘防滑手套",
+   "quality_value": 3,
+   "quality_raw": "NewEnumerator5",
+   "slot_path": "Class_1_Equip_1_glove"
+  },
+  {
+   "id": 38,
+   "name": "高级绝缘粘性手套",
+   "quality_value": 3,
+   "quality_raw": "NewEnumerator5",
+   "slot_path": "Class_1_Equip_1_glove"
+  },
+  {
+   "id": 39,
+   "name": "湖目的言灵之术",
+   "quality_value": 4,
+   "quality_raw": "NewEnumerator6",
+   "slot_path": "Class_1_Equip_1_glove"
+  },
+  {
+   "id": 40,
+   "name": "断善修恶的白练",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_1_glove"
+  },
+  {
+   "id": 41,
+   "name": "细碎的密语者",
+   "quality_value": 3,
+   "quality_raw": "NewEnumerator5",
+   "slot_path": "Class_1_Equip_1_glove"
+  },
+  {
+   "id": 42,
+   "name": "染血护手",
+   "quality_value": 3,
+   "quality_raw": "NewEnumerator5",
+   "slot_path": "Class_1_Equip_1_glove"
+  },
+  {
+   "id": 43,
+   "name": "怒意之拳",
+   "quality_value": 4,
+   "quality_raw": "NewEnumerator6",
+   "slot_path": "Class_1_Equip_1_glove"
+  },
+  {
+   "id": 44,
+   "name": "红魔馆清洁女仆手套",
+   "quality_value": 3,
+   "quality_raw": "NewEnumerator5",
+   "slot_path": "Class_1_Equip_1_glove"
+  },
+  {
+   "id": 45,
+   "name": "柳叶护手",
+   "quality_value": 2,
+   "quality_raw": "NewEnumerator4",
+   "slot_path": "Class_1_Equip_1_glove"
+  },
+  {
+   "id": 46,
+   "name": "绛",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_1_glove"
+  },
+  {
+   "id": 47,
+   "name": "唯心临界常数",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_1_glove"
+  },
+  {
+   "id": 48,
+   "name": "雪岩云流",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_1_glove"
+  },
+  {
+   "id": 49,
+   "name": "盾甲手铠",
+   "quality_value": 3,
+   "quality_raw": "NewEnumerator5",
+   "slot_path": "Class_1_Equip_1_glove"
+  },
+  {
+   "id": 50,
+   "name": "萌芽之触",
+   "quality_value": 4,
+   "quality_raw": "NewEnumerator6",
+   "slot_path": "Class_1_Equip_1_glove"
+  },
+  {
+   "id": 51,
+   "name": "飞翼之握",
+   "quality_value": 2,
+   "quality_raw": "NewEnumerator4",
+   "slot_path": "Class_1_Equip_1_glove"
+  },
+  {
+   "id": 52,
+   "name": "裂痕之触",
+   "quality_value": 3,
+   "quality_raw": "NewEnumerator5",
+   "slot_path": "Class_1_Equip_1_glove"
+  },
+  {
+   "id": 53,
+   "name": "草编竹筒腰带",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_2_cloth"
+  },
+  {
+   "id": 54,
+   "name": "及风透羽",
+   "quality_value": 4,
+   "quality_raw": "NewEnumerator6",
+   "slot_path": "Class_1_Equip_2_cloth"
+  },
+  {
+   "id": 55,
+   "name": "业力腰带",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_2_cloth"
+  },
+  {
+   "id": 56,
+   "name": "寻常的皮带",
+   "quality_value": 1,
+   "quality_raw": "NewEnumerator3",
+   "slot_path": "Class_1_Equip_2_cloth"
+  },
+  {
+   "id": 57,
+   "name": "铁匠的金属腰带",
+   "quality_value": 4,
+   "quality_raw": "NewEnumerator6",
+   "slot_path": "Class_1_Equip_2_cloth"
+  },
+  {
+   "id": 58,
+   "name": "赤色拘束带",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_2_cloth"
+  },
+  {
+   "id": 59,
+   "name": "风神的恩赐",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_2_cloth"
+  },
+  {
+   "id": 60,
+   "name": "硬质皮革腰包",
+   "quality_value": 1,
+   "quality_raw": "NewEnumerator3",
+   "slot_path": "Class_1_Equip_2_cloth"
+  },
+  {
+   "id": 61,
+   "name": "智囊团腰带",
+   "quality_value": 3,
+   "quality_raw": "NewEnumerator5",
+   "slot_path": "Class_1_Equip_2_cloth"
+  },
+  {
+   "id": 62,
+   "name": "飞行器研究协会腰带",
+   "quality_value": 2,
+   "quality_raw": "NewEnumerator4",
+   "slot_path": "Class_1_Equip_2_cloth"
+  },
+  {
+   "id": 63,
+   "name": "硬化貉皮束带",
+   "quality_value": 3,
+   "quality_raw": "NewEnumerator5",
+   "slot_path": "Class_1_Equip_2_cloth"
+  },
+  {
+   "id": 64,
+   "name": "布腰带",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_2_cloth"
+  },
+  {
+   "id": 65,
+   "name": "鬼车束带",
+   "quality_value": 3,
+   "quality_raw": "NewEnumerator5",
+   "slot_path": "Class_1_Equip_2_cloth"
+  },
+  {
+   "id": 66,
+   "name": "巢链",
+   "quality_value": 3,
+   "quality_raw": "NewEnumerator5",
+   "slot_path": "Class_1_Equip_2_cloth"
+  },
+  {
+   "id": 67,
+   "name": "猩红恶魔的爪牙",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_2_cloth"
+  },
+  {
+   "id": 68,
+   "name": "尖锐的皮带",
+   "quality_value": 1,
+   "quality_raw": "NewEnumerator3",
+   "slot_path": "Class_1_Equip_2_cloth"
+  },
+  {
+   "id": 69,
+   "name": "磔裂之痛",
+   "quality_value": 4,
+   "quality_raw": "NewEnumerator6",
+   "slot_path": "Class_1_Equip_2_cloth"
+  },
+  {
+   "id": 70,
+   "name": "崭新的皮带",
+   "quality_value": 2,
+   "quality_raw": "NewEnumerator4",
+   "slot_path": "Class_1_Equip_2_cloth"
+  },
+  {
+   "id": 71,
+   "name": "联袂腰带",
+   "quality_value": 3,
+   "quality_raw": "NewEnumerator5",
+   "slot_path": "Class_1_Equip_2_cloth"
+  },
+  {
+   "id": 72,
+   "name": "XM2002 “大日级”动力腰带",
+   "quality_value": 4,
+   "quality_raw": "NewEnumerator6",
+   "slot_path": "Class_1_Equip_2_cloth"
+  },
+  {
+   "id": 73,
+   "name": "归一仪式腰带",
+   "quality_value": 4,
+   "quality_raw": "NewEnumerator6",
+   "slot_path": "Class_1_Equip_2_cloth"
+  },
+  {
+   "id": 74,
+   "name": "风化的腰带",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_2_cloth"
+  },
+  {
+   "id": 75,
+   "name": "超声探测腰带",
+   "quality_value": 2,
+   "quality_raw": "NewEnumerator4",
+   "slot_path": "Class_1_Equip_2_cloth"
+  },
+  {
+   "id": 76,
+   "name": "长满霉菌的腰带",
+   "quality_value": 3,
+   "quality_raw": "NewEnumerator5",
+   "slot_path": "Class_1_Equip_2_cloth"
+  },
+  {
+   "id": 77,
+   "name": "取材用决胜束带",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_2_cloth"
+  },
+  {
+   "id": 78,
+   "name": "神枪手腰带",
+   "quality_value": 4,
+   "quality_raw": "NewEnumerator6",
+   "slot_path": "Class_1_Equip_2_cloth"
+  },
+  {
+   "id": 79,
+   "name": "银色舞者",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_2_cloth"
+  },
+  {
+   "id": 80,
+   "name": "转瞬的轮回",
+   "quality_value": 3,
+   "quality_raw": "NewEnumerator5",
+   "slot_path": "Class_1_Equip_2_cloth"
+  },
+  {
+   "id": 81,
+   "name": "双面腰带",
+   "quality_value": 1,
+   "quality_raw": "NewEnumerator3",
+   "slot_path": "Class_1_Equip_2_cloth"
+  },
+  {
+   "id": 82,
+   "name": "隐修士的绳带",
+   "quality_value": 4,
+   "quality_raw": "NewEnumerator6",
+   "slot_path": "Class_1_Equip_2_cloth"
+  },
+  {
+   "id": 83,
+   "name": "功勋腰带",
+   "quality_value": 1,
+   "quality_raw": "NewEnumerator3",
+   "slot_path": "Class_1_Equip_2_cloth"
+  },
+  {
+   "id": 84,
+   "name": "耀斑的垂芒腰带",
+   "quality_value": 4,
+   "quality_raw": "NewEnumerator6",
+   "slot_path": "Class_1_Equip_2_cloth"
+  },
+  {
+   "id": 85,
+   "name": "失落的岩颅",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_2_cloth"
+  },
+  {
+   "id": 86,
+   "name": "格斗者的腰带",
+   "quality_value": 2,
+   "quality_raw": "NewEnumerator4",
+   "slot_path": "Class_1_Equip_2_cloth"
+  },
+  {
+   "id": 87,
+   "name": "“旧槐安一式”武装带",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_2_cloth"
+  },
+  {
+   "id": 88,
+   "name": "破旧的皮带",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_2_cloth"
+  },
+  {
+   "id": 89,
+   "name": "小型储物腰带",
+   "quality_value": 2,
+   "quality_raw": "NewEnumerator4",
+   "slot_path": "Class_1_Equip_2_cloth"
+  },
+  {
+   "id": 90,
+   "name": "盛夏的千风百景",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_2_cloth"
+  },
+  {
+   "id": 91,
+   "name": "金色崇山",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_2_cloth"
+  },
+  {
+   "id": 92,
+   "name": "银色崇山",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_2_cloth"
+  },
+  {
+   "id": 93,
+   "name": "天狗回纹腰箍",
+   "quality_value": 3,
+   "quality_raw": "NewEnumerator5",
+   "slot_path": "Class_1_Equip_2_cloth"
+  },
+  {
+   "id": 94,
+   "name": "踏雨节的亚军腰带",
+   "quality_value": 1,
+   "quality_raw": "NewEnumerator3",
+   "slot_path": "Class_1_Equip_2_cloth"
+  },
+  {
+   "id": 95,
+   "name": "踏雨节的冠军腰带",
+   "quality_value": 1,
+   "quality_raw": "NewEnumerator3",
+   "slot_path": "Class_1_Equip_2_cloth"
+  },
+  {
+   "id": 96,
+   "name": "简陋的腰带",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_2_cloth"
+  },
+  {
+   "id": 97,
+   "name": "风蚀铁链腰带",
+   "quality_value": 4,
+   "quality_raw": "NewEnumerator6",
+   "slot_path": "Class_1_Equip_2_cloth"
+  },
+  {
+   "id": 98,
+   "name": "极简的腰带",
+   "quality_value": 1,
+   "quality_raw": "NewEnumerator3",
+   "slot_path": "Class_1_Equip_2_cloth"
+  },
+  {
+   "id": 99,
+   "name": "洞悉腰带",
+   "quality_value": 4,
+   "quality_raw": "NewEnumerator6",
+   "slot_path": "Class_1_Equip_2_cloth"
+  },
+  {
+   "id": 100,
+   "name": "蛰伏的告发者",
+   "quality_value": 3,
+   "quality_raw": "NewEnumerator5",
+   "slot_path": "Class_1_Equip_2_cloth"
+  },
+  {
+   "id": 101,
+   "name": "活扣丹宁布腰带",
+   "quality_value": 2,
+   "quality_raw": "NewEnumerator4",
+   "slot_path": "Class_1_Equip_2_cloth"
+  },
+  {
+   "id": 102,
+   "name": "磁链能量腰带",
+   "quality_value": 3,
+   "quality_raw": "NewEnumerator5",
+   "slot_path": "Class_1_Equip_2_cloth"
+  },
+  {
+   "id": 103,
+   "name": "古事记的哀叹",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_2_cloth"
+  },
+  {
+   "id": 104,
+   "name": "云钾腰带",
+   "quality_value": 3,
+   "quality_raw": "NewEnumerator5",
+   "slot_path": "Class_1_Equip_2_cloth"
+  },
+  {
+   "id": 105,
+   "name": "紫云腰带",
+   "quality_value": 3,
+   "quality_raw": "NewEnumerator5",
+   "slot_path": "Class_1_Equip_2_cloth"
+  },
+  {
+   "id": 106,
+   "name": "斜纹丝绸腰带",
+   "quality_value": 4,
+   "quality_raw": "NewEnumerator6",
+   "slot_path": "Class_1_Equip_2_cloth"
+  },
+  {
+   "id": 107,
+   "name": "HS1996 “寒武纪”级动力腰带",
+   "quality_value": 4,
+   "quality_raw": "NewEnumerator6",
+   "slot_path": "Class_1_Equip_2_cloth"
+  },
+  {
+   "id": 108,
+   "name": "道入轮 轮入道",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_2_cloth"
+  },
+  {
+   "id": 109,
+   "name": "体面的腰带",
+   "quality_value": 3,
+   "quality_raw": "NewEnumerator5",
+   "slot_path": "Class_1_Equip_2_cloth"
+  },
+  {
+   "id": 110,
+   "name": "“光阴”",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_2_cloth"
+  },
+  {
+   "id": 111,
+   "name": "气质聚合裙甲",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_2_cloth"
+  },
+  {
+   "id": 112,
+   "name": "黑爪刮胡刀",
+   "quality_value": 1,
+   "quality_raw": "NewEnumerator3",
+   "slot_path": "Class_1_Equip_4_knife"
+  },
+  {
+   "id": 113,
+   "name": "河童工程队万用改锥",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_4_knife"
+  },
+  {
+   "id": 114,
+   "name": "神偷的多功能匕首",
+   "quality_value": 3,
+   "quality_raw": "NewEnumerator5",
+   "slot_path": "Class_1_Equip_4_knife"
+  },
+  {
+   "id": 115,
+   "name": "跳刀",
+   "quality_value": 2,
+   "quality_raw": "NewEnumerator4",
+   "slot_path": "Class_1_Equip_4_knife"
+  },
+  {
+   "id": 116,
+   "name": "水脉的牺牲石刃",
+   "quality_value": 4,
+   "quality_raw": "NewEnumerator6",
+   "slot_path": "Class_1_Equip_4_knife"
+  },
+  {
+   "id": 117,
+   "name": "野人匕首",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_4_knife"
+  },
+  {
+   "id": 118,
+   "name": "弱点狮子",
+   "quality_value": 4,
+   "quality_raw": "NewEnumerator6",
+   "slot_path": "Class_1_Equip_4_knife"
+  },
+  {
+   "id": 119,
+   "name": "重型苦无",
+   "quality_value": 2,
+   "quality_raw": "NewEnumerator4",
+   "slot_path": "Class_1_Equip_4_knife"
+  },
+  {
+   "id": 120,
+   "name": "玩具般的匕首",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_4_knife"
+  },
+  {
+   "id": 121,
+   "name": "嗜血波形刃",
+   "quality_value": 3,
+   "quality_raw": "NewEnumerator5",
+   "slot_path": "Class_1_Equip_4_knife"
+  },
+  {
+   "id": 122,
+   "name": "生存大师匕首",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_4_knife"
+  },
+  {
+   "id": 123,
+   "name": "暗影增幅匕首",
+   "quality_value": 3,
+   "quality_raw": "NewEnumerator5",
+   "slot_path": "Class_1_Equip_4_knife"
+  },
+  {
+   "id": 124,
+   "name": "礼宾匕首",
+   "quality_value": 1,
+   "quality_raw": "NewEnumerator3",
+   "slot_path": "Class_1_Equip_4_knife"
+  },
+  {
+   "id": 125,
+   "name": "开膛匕首",
+   "quality_value": 1,
+   "quality_raw": "NewEnumerator3",
+   "slot_path": "Class_1_Equip_4_knife"
+  },
+  {
+   "id": 126,
+   "name": "破除万法之刃",
+   "quality_value": 4,
+   "quality_raw": "NewEnumerator6",
+   "slot_path": "Class_1_Equip_4_knife"
+  },
+  {
+   "id": 127,
+   "name": "“噗嗤先生”",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_4_knife"
+  },
+  {
+   "id": 128,
+   "name": "猎头者匕首",
+   "quality_value": 1,
+   "quality_raw": "NewEnumerator3",
+   "slot_path": "Class_1_Equip_4_knife"
+  },
+  {
+   "id": 129,
+   "name": "“山伏切”式朴刀",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_4_knife"
+  },
+  {
+   "id": 130,
+   "name": "吸血鬼短剑",
+   "quality_value": 3,
+   "quality_raw": "NewEnumerator5",
+   "slot_path": "Class_1_Equip_4_knife"
+  },
+  {
+   "id": 131,
+   "name": "妖精的短刀",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_4_knife"
+  },
+  {
+   "id": 132,
+   "name": "普通的短匕",
+   "quality_value": 1,
+   "quality_raw": "NewEnumerator3",
+   "slot_path": "Class_1_Equip_4_knife"
+  },
+  {
+   "id": 133,
+   "name": "裂拳的飞刃",
+   "quality_value": 2,
+   "quality_raw": "NewEnumerator4",
+   "slot_path": "Class_1_Equip_4_knife"
+  },
+  {
+   "id": 134,
+   "name": "盗贼短剑",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_4_knife"
+  },
+  {
+   "id": 135,
+   "name": "归一仪式匕首",
+   "quality_value": 4,
+   "quality_raw": "NewEnumerator6",
+   "slot_path": "Class_1_Equip_4_knife"
+  },
+  {
+   "id": 136,
+   "name": "龙形斧刃",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_4_knife"
+  },
+  {
+   "id": 137,
+   "name": "科里斯阴剑",
+   "quality_value": 3,
+   "quality_raw": "NewEnumerator5",
+   "slot_path": "Class_1_Equip_4_knife"
+  },
+  {
+   "id": 138,
+   "name": "渔刀",
+   "quality_value": 1,
+   "quality_raw": "NewEnumerator3",
+   "slot_path": "Class_1_Equip_4_knife"
+  },
+  {
+   "id": 139,
+   "name": "棘刺短剑",
+   "quality_value": 2,
+   "quality_raw": "NewEnumerator4",
+   "slot_path": "Class_1_Equip_4_knife"
+  },
+  {
+   "id": 140,
+   "name": "放血箭头",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_4_knife"
+  },
+  {
+   "id": 141,
+   "name": "蛛巢匕首",
+   "quality_value": 3,
+   "quality_raw": "NewEnumerator5",
+   "slot_path": "Class_1_Equip_4_knife"
+  },
+  {
+   "id": 142,
+   "name": "三日之恨",
+   "quality_value": 4,
+   "quality_raw": "NewEnumerator6",
+   "slot_path": "Class_1_Equip_4_knife"
+  },
+  {
+   "id": 143,
+   "name": "“开膛手”",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_4_knife"
+  },
+  {
+   "id": 144,
+   "name": "BAR-22 “射蜮”级水锯",
+   "quality_value": 3,
+   "quality_raw": "NewEnumerator5",
+   "slot_path": "Class_1_Equip_4_knife"
+  },
+  {
+   "id": 145,
+   "name": "闪耀的春分",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_4_knife"
+  },
+  {
+   "id": 146,
+   "name": "焚魂匕首",
+   "quality_value": 4,
+   "quality_raw": "NewEnumerator6",
+   "slot_path": "Class_1_Equip_4_knife"
+  },
+  {
+   "id": 147,
+   "name": "焰型光刃",
+   "quality_value": 2,
+   "quality_raw": "NewEnumerator4",
+   "slot_path": "Class_1_Equip_4_knife"
+  },
+  {
+   "id": 148,
+   "name": "豪华青钢匕首",
+   "quality_value": 2,
+   "quality_raw": "NewEnumerator4",
+   "slot_path": "Class_1_Equip_4_knife"
+  },
+  {
+   "id": 149,
+   "name": "竖琴匕首",
+   "quality_value": 2,
+   "quality_raw": "NewEnumerator4",
+   "slot_path": "Class_1_Equip_4_knife"
+  },
+  {
+   "id": 150,
+   "name": "流亡者匕首",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_4_knife"
+  },
+  {
+   "id": 151,
+   "name": "庭师的胁差",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_4_knife"
+  },
+  {
+   "id": 152,
+   "name": "飞来祸",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_4_knife"
+  },
+  {
+   "id": 153,
+   "name": "蛇腹剑-崩",
+   "quality_value": 4,
+   "quality_raw": "NewEnumerator6",
+   "slot_path": "Class_1_Equip_4_knife"
+  },
+  {
+   "id": 154,
+   "name": "俯冲佩刀",
+   "quality_value": 2,
+   "quality_raw": "NewEnumerator4",
+   "slot_path": "Class_1_Equip_4_knife"
+  },
+  {
+   "id": 155,
+   "name": "滞业吼",
+   "quality_value": 2,
+   "quality_raw": "NewEnumerator4",
+   "slot_path": "Class_1_Equip_4_knife"
+  },
+  {
+   "id": 156,
+   "name": "拳刃",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_4_knife"
+  },
+  {
+   "id": 157,
+   "name": "暗幕驱动",
+   "quality_value": 3,
+   "quality_raw": "NewEnumerator5",
+   "slot_path": "Class_1_Equip_4_knife"
+  },
+  {
+   "id": 158,
+   "name": "名刀-鬼入坛",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_4_knife"
+  },
+  {
+   "id": 159,
+   "name": "战争游戏",
+   "quality_value": 1,
+   "quality_raw": "NewEnumerator3",
+   "slot_path": "Class_1_Equip_4_knife"
+  },
+  {
+   "id": 160,
+   "name": "垂露断",
+   "quality_value": 3,
+   "quality_raw": "NewEnumerator5",
+   "slot_path": "Class_1_Equip_4_knife"
+  },
+  {
+   "id": 161,
+   "name": "逝者如狱",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_4_knife"
+  },
+  {
+   "id": 162,
+   "name": "夹钢重型单手剑",
+   "quality_value": 2,
+   "quality_raw": "NewEnumerator4",
+   "slot_path": "Class_1_Equip_4_knife"
+  },
+  {
+   "id": 163,
+   "name": "扩痕者",
+   "quality_value": 3,
+   "quality_raw": "NewEnumerator5",
+   "slot_path": "Class_1_Equip_4_knife"
+  },
+  {
+   "id": 164,
+   "name": "慎命刀",
+   "quality_value": 2,
+   "quality_raw": "NewEnumerator4",
+   "slot_path": "Class_1_Equip_4_knife"
+  },
+  {
+   "id": 165,
+   "name": "万顷波涛",
+   "quality_value": 4,
+   "quality_raw": "NewEnumerator6",
+   "slot_path": "Class_1_Equip_4_knife"
+  },
+  {
+   "id": 166,
+   "name": "坎特伯雷-赦罪者之剑",
+   "quality_value": 2,
+   "quality_raw": "NewEnumerator4",
+   "slot_path": "Class_1_Equip_4_knife"
+  },
+  {
+   "id": 167,
+   "name": "机锋的遂纹",
+   "quality_value": 4,
+   "quality_raw": "NewEnumerator6",
+   "slot_path": "Class_1_Equip_4_knife"
+  },
+  {
+   "id": 168,
+   "name": "外界人的核导弹",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_3_specal_1_WEP"
+  },
+  {
+   "id": 169,
+   "name": "河童改制月兔单兵电池",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_3_specal_1_WEP"
+  },
+  {
+   "id": 170,
+   "name": "测试型磁链天球",
+   "quality_value": 3,
+   "quality_raw": "NewEnumerator5",
+   "slot_path": "Class_1_Equip_3_specal_1_WEP"
+  },
+  {
+   "id": 171,
+   "name": "崩齿的机械臂",
+   "quality_value": 3,
+   "quality_raw": "NewEnumerator5",
+   "slot_path": "Class_1_Equip_3_specal_1_WEP"
+  },
+  {
+   "id": 172,
+   "name": "457毫米口径高爆炮弹",
+   "quality_value": 4,
+   "quality_raw": "NewEnumerator6",
+   "slot_path": "Class_1_Equip_3_specal_1_WEP"
+  },
+  {
+   "id": 173,
+   "name": "Nikon D7100EX 胶卷匣",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_3_specal_1_WEP"
+  },
+  {
+   "id": 174,
+   "name": "“射月”",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_3_specal_1_WEP"
+  },
+  {
+   "id": 175,
+   "name": "崩山指虎",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_3_specal_1_WEP"
+  },
+  {
+   "id": 176,
+   "name": "溪流之主的权杖",
+   "quality_value": 3,
+   "quality_raw": "NewEnumerator5",
+   "slot_path": "Class_1_Equip_3_specal_1_WEP"
+  },
+  {
+   "id": 177,
+   "name": "AT-A “狱阙”级谐振战锤",
+   "quality_value": 3,
+   "quality_raw": "NewEnumerator5",
+   "slot_path": "Class_1_Equip_3_specal_1_WEP"
+  },
+  {
+   "id": 178,
+   "name": "庭师曾经的太刀",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_3_specal_1_WEP"
+  },
+  {
+   "id": 179,
+   "name": "送行者",
+   "quality_value": 3,
+   "quality_raw": "NewEnumerator5",
+   "slot_path": "Class_1_Equip_3_specal_1_WEP"
+  },
+  {
+   "id": 180,
+   "name": "铁匠的钉头重锤",
+   "quality_value": 4,
+   "quality_raw": "NewEnumerator6",
+   "slot_path": "Class_1_Equip_3_specal_1_WEP"
+  },
+  {
+   "id": 181,
+   "name": "剑神器的加持",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_3_specal_1_WEP"
+  },
+  {
+   "id": 182,
+   "name": "记述东之国秘闻的手稿",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_3_specal_1_WEP"
+  },
+  {
+   "id": 183,
+   "name": "终剧：送葬者的罪与罚",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_3_specal_1_WEP"
+  },
+  {
+   "id": 184,
+   "name": "《火魔法：皇家烈焰》",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_3_specal_1_WEP"
+  },
+  {
+   "id": 185,
+   "name": "“南柯五式”震撼单元",
+   "quality_value": 4,
+   "quality_raw": "NewEnumerator6",
+   "slot_path": "Class_1_Equip_3_specal_1_WEP"
+  },
+  {
+   "id": 186,
+   "name": "HS1996 “寒武纪”级治疗枪",
+   "quality_value": 4,
+   "quality_raw": "NewEnumerator6",
+   "slot_path": "Class_1_Equip_3_specal_1_WEP"
+  },
+  {
+   "id": 187,
+   "name": "盗尸犯的骨锯",
+   "quality_value": 4,
+   "quality_raw": "NewEnumerator6",
+   "slot_path": "Class_1_Equip_3_specal_1_WEP"
+  },
+  {
+   "id": 188,
+   "name": "不可名状之触",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_3_specal_1_WEP"
+  },
+  {
+   "id": 189,
+   "name": "极其普通的扫帚",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_3_specal_1_WEP"
+  },
+  {
+   "id": 190,
+   "name": "问答无用佛罚之拳",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_3_specal_1_WEP"
+  },
+  {
+   "id": 191,
+   "name": "“大百足”级外挂矢量喷管",
+   "quality_value": 4,
+   "quality_raw": "NewEnumerator6",
+   "slot_path": "Class_1_Equip_3_specal_1_WEP"
+  },
+  {
+   "id": 192,
+   "name": "失能的狂气之铳",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_3_specal_1_WEP"
+  },
+  {
+   "id": 193,
+   "name": "末疫的爪牙",
+   "quality_value": 2,
+   "quality_raw": "NewEnumerator4",
+   "slot_path": "Class_1_Equip_3_specal_1_WEP"
+  },
+  {
+   "id": 194,
+   "name": "涅槃之印",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_3_specal_1_WEP"
+  },
+  {
+   "id": 195,
+   "name": "毁灭本能",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_3_specal_1_WEP"
+  },
+  {
+   "id": 196,
+   "name": "幽逝的绫丝",
+   "quality_value": 2,
+   "quality_raw": "NewEnumerator4",
+   "slot_path": "Class_1_Equip_3_specal_1_WEP"
+  },
+  {
+   "id": 197,
+   "name": "遗忘之星的祭祀",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_3_specal_1_WEP"
+  },
+  {
+   "id": 198,
+   "name": "无限深层潜意识",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_3_specal_1_WEP"
+  },
+  {
+   "id": 199,
+   "name": "残酷邪恶契约",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_3_specal_1_WEP"
+  },
+  {
+   "id": 200,
+   "name": "脊刺式神经突触",
+   "quality_value": 4,
+   "quality_raw": "NewEnumerator6",
+   "slot_path": "Class_1_Equip_3_specal_1_WEP"
+  },
+  {
+   "id": 201,
+   "name": "魔人经卷抄本",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_3_specal_1_WEP"
+  },
+  {
+   "id": 202,
+   "name": "既视主义被视感",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_3_specal_1_WEP"
+  },
+  {
+   "id": 203,
+   "name": "灼热的月时计",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_3_specal_1_WEP"
+  },
+  {
+   "id": 204,
+   "name": "箭袋坠饰",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_3_specal_1_WEP"
+  },
+  {
+   "id": 205,
+   "name": "骸骨坠饰",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_3_specal_1_WEP"
+  },
+  {
+   "id": 206,
+   "name": "变色龙坠饰",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_3_specal_1_WEP"
+  },
+  {
+   "id": 207,
+   "name": "幻想之底",
+   "quality_value": 1,
+   "quality_raw": "NewEnumerator3",
+   "slot_path": "Class_1_Equip_3_specal_1_WEP"
+  },
+  {
+   "id": 208,
+   "name": "植物的獠牙",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_3_specal_1_WEP"
+  },
+  {
+   "id": 209,
+   "name": "后悔药",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_3_specal_1_WEP"
+  },
+  {
+   "id": 210,
+   "name": "邪眼坠饰",
+   "quality_value": 2,
+   "quality_raw": "NewEnumerator4",
+   "slot_path": "Class_1_Equip_3_specal_1_WEP"
+  },
+  {
+   "id": 211,
+   "name": "毒蝇伞坠饰",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_3_specal_1_WEP"
+  },
+  {
+   "id": 212,
+   "name": "日冕的溺风法球",
+   "quality_value": 4,
+   "quality_raw": "NewEnumerator6",
+   "slot_path": "Class_1_Equip_3_specal_1_WEP"
+  },
+  {
+   "id": 213,
+   "name": "红石戒指",
+   "quality_value": 2,
+   "quality_raw": "NewEnumerator4",
+   "slot_path": "Class_1_Equip_3_specal_1_WEP"
+  },
+  {
+   "id": 214,
+   "name": "凛冬之戒",
+   "quality_value": 3,
+   "quality_raw": "NewEnumerator5",
+   "slot_path": "Class_1_Equip_3_specal_1_WEP"
+  },
+  {
+   "id": 215,
+   "name": "微型指虎",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_3_specal_1_WEP"
+  },
+  {
+   "id": 216,
+   "name": "黄帝衔尾龙戒",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_3_specal_1_WEP"
+  },
+  {
+   "id": 217,
+   "name": "风行者戒指",
+   "quality_value": 1,
+   "quality_raw": "NewEnumerator3",
+   "slot_path": "Class_1_Equip_3_specal_1_WEP"
+  },
+  {
+   "id": 218,
+   "name": "利牙锐齿",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_3_specal_1_WEP"
+  },
+  {
+   "id": 219,
+   "name": "冰精的晶核",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_3_specal_1_WEP"
+  },
+  {
+   "id": 220,
+   "name": "BAR-22 “射蜮”级液态人造式神",
+   "quality_value": 4,
+   "quality_raw": "NewEnumerator6",
+   "slot_path": "Class_1_Equip_3_specal_1_WEP"
+  },
+  {
+   "id": 221,
+   "name": "造物者的血肉",
+   "quality_value": 4,
+   "quality_raw": "NewEnumerator6",
+   "slot_path": "Class_1_Equip_3_specal_1_WEP"
+  },
+  {
+   "id": 222,
+   "name": "亿万年的守候",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_3_specal_1_WEP"
+  },
+  {
+   "id": 223,
+   "name": "琥珀叶结晶",
+   "quality_value": 3,
+   "quality_raw": "NewEnumerator5",
+   "slot_path": "Class_1_Equip_3_specal_1_WEP"
+  },
+  {
+   "id": 224,
+   "name": "无垢之理",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_3_specal_1_WEP"
+  },
+  {
+   "id": 225,
+   "name": "悔悟之棒",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_3_specal_1_WEP"
+  },
+  {
+   "id": 226,
+   "name": "枫叶项链",
+   "quality_value": 3,
+   "quality_raw": "NewEnumerator5",
+   "slot_path": "Class_1_Equip_3_specal_1_WEP"
+  },
+  {
+   "id": 227,
+   "name": "狼形石雕",
+   "quality_value": 2,
+   "quality_raw": "NewEnumerator4",
+   "slot_path": "Class_1_Equip_3_specal_1_WEP"
+  },
+  {
+   "id": 228,
+   "name": "占卜袋",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_3_specal_1_WEP"
+  },
+  {
+   "id": 229,
+   "name": "无味的毒药",
+   "quality_value": 1,
+   "quality_raw": "NewEnumerator3",
+   "slot_path": "Class_1_Equip_3_specal_1_WEP"
+  },
+  {
+   "id": 230,
+   "name": "天壤岩核",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_3_specal_1_WEP"
+  },
+  {
+   "id": 231,
+   "name": "付丧神的备用铁匠锤",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_3_specal_1_WEP"
+  },
+  {
+   "id": 232,
+   "name": "耀眼的龙玉",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_3_specal_1_WEP"
+  },
+  {
+   "id": 233,
+   "name": "鹅膏菌坠饰",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_3_specal_1_WEP"
+  },
+  {
+   "id": 234,
+   "name": "阴煞外套",
+   "quality_value": 4,
+   "quality_raw": "NewEnumerator6",
+   "slot_path": "Class_1_Equip_5_jacket"
+  },
+  {
+   "id": 235,
+   "name": "沃兰提斯·幽邃风暴",
+   "quality_value": 3,
+   "quality_raw": "NewEnumerator5",
+   "slot_path": "Class_1_Equip_5_jacket"
+  },
+  {
+   "id": 236,
+   "name": "钢羽皮夹克",
+   "quality_value": 1,
+   "quality_raw": "NewEnumerator3",
+   "slot_path": "Class_1_Equip_5_jacket"
+  },
+  {
+   "id": 237,
+   "name": "旧衬衫",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_5_jacket"
+  },
+  {
+   "id": 238,
+   "name": "东方魔法使的西方罩袍",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_5_jacket"
+  },
+  {
+   "id": 239,
+   "name": "烟火节庆典礼服",
+   "quality_value": 2,
+   "quality_raw": "NewEnumerator4",
+   "slot_path": "Class_1_Equip_5_jacket"
+  },
+  {
+   "id": 240,
+   "name": "枉矢凶御",
+   "quality_value": 4,
+   "quality_raw": "NewEnumerator6",
+   "slot_path": "Class_1_Equip_5_jacket"
+  },
+  {
+   "id": 241,
+   "name": "游行圣的慈航普度",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_5_jacket"
+  },
+  {
+   "id": 242,
+   "name": "智囊团罩帽",
+   "quality_value": 3,
+   "quality_raw": "NewEnumerator5",
+   "slot_path": "Class_1_Equip_5_jacket"
+  },
+  {
+   "id": 243,
+   "name": "推销员的披风",
+   "quality_value": 3,
+   "quality_raw": "NewEnumerator5",
+   "slot_path": "Class_1_Equip_5_jacket"
+  },
+  {
+   "id": 244,
+   "name": "远行者的披挂",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_5_jacket"
+  },
+  {
+   "id": 245,
+   "name": "天南地北袈裟",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_5_jacket"
+  },
+  {
+   "id": 246,
+   "name": "猩红披风",
+   "quality_value": 4,
+   "quality_raw": "NewEnumerator6",
+   "slot_path": "Class_1_Equip_5_jacket"
+  },
+  {
+   "id": 247,
+   "name": "隐形披风",
+   "quality_value": 3,
+   "quality_raw": "NewEnumerator5",
+   "slot_path": "Class_1_Equip_5_jacket"
+  },
+  {
+   "id": 248,
+   "name": "纺纱吴服",
+   "quality_value": 2,
+   "quality_raw": "NewEnumerator4",
+   "slot_path": "Class_1_Equip_5_jacket"
+  },
+  {
+   "id": 249,
+   "name": "号风长夜",
+   "quality_value": 3,
+   "quality_raw": "NewEnumerator5",
+   "slot_path": "Class_1_Equip_5_jacket"
+  },
+  {
+   "id": 250,
+   "name": "宵禁",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_5_jacket"
+  },
+  {
+   "id": 251,
+   "name": "间幕：无人问津的晚间剧场",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_5_jacket"
+  },
+  {
+   "id": 252,
+   "name": "娇小的披风",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_5_jacket"
+  },
+  {
+   "id": 253,
+   "name": "“小蓝帽”",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_5_jacket"
+  },
+  {
+   "id": 254,
+   "name": "隐世披风",
+   "quality_value": 3,
+   "quality_raw": "NewEnumerator5",
+   "slot_path": "Class_1_Equip_5_jacket"
+  },
+  {
+   "id": 255,
+   "name": "鸦天狗军旅斗篷",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_5_jacket"
+  },
+  {
+   "id": 256,
+   "name": "紫荆道袍外褂",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_5_jacket"
+  },
+  {
+   "id": 257,
+   "name": "说客外套",
+   "quality_value": 4,
+   "quality_raw": "NewEnumerator6",
+   "slot_path": "Class_1_Equip_5_jacket"
+  },
+  {
+   "id": 258,
+   "name": "暴风塔丘",
+   "quality_value": 4,
+   "quality_raw": "NewEnumerator6",
+   "slot_path": "Class_1_Equip_5_jacket"
+  },
+  {
+   "id": 259,
+   "name": "来自深渊的斗篷",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_5_jacket"
+  },
+  {
+   "id": 260,
+   "name": "吸血鬼外套",
+   "quality_value": 3,
+   "quality_raw": "NewEnumerator5",
+   "slot_path": "Class_1_Equip_5_jacket"
+  },
+  {
+   "id": 261,
+   "name": "隐修士的罩衣",
+   "quality_value": 4,
+   "quality_raw": "NewEnumerator6",
+   "slot_path": "Class_1_Equip_5_jacket"
+  },
+  {
+   "id": 262,
+   "name": "孢子弥散者",
+   "quality_value": 3,
+   "quality_raw": "NewEnumerator5",
+   "slot_path": "Class_1_Equip_5_jacket"
+  },
+  {
+   "id": 263,
+   "name": "倌客外套",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_5_jacket"
+  },
+  {
+   "id": 264,
+   "name": "无意义存在者",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_5_jacket"
+  },
+  {
+   "id": 265,
+   "name": "红魔馆女仆出行兜帽",
+   "quality_value": 3,
+   "quality_raw": "NewEnumerator5",
+   "slot_path": "Class_1_Equip_5_jacket"
+  },
+  {
+   "id": 266,
+   "name": "麒麟薮",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_5_jacket"
+  },
+  {
+   "id": 267,
+   "name": "辘轳首的斗篷",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_5_jacket"
+  },
+  {
+   "id": 268,
+   "name": "雨逝涟漪披风",
+   "quality_value": 4,
+   "quality_raw": "NewEnumerator6",
+   "slot_path": "Class_1_Equip_5_jacket"
+  },
+  {
+   "id": 269,
+   "name": "卧烟的棉甲",
+   "quality_value": 1,
+   "quality_raw": "NewEnumerator3",
+   "slot_path": "Class_1_Equip_5_jacket"
+  },
+  {
+   "id": 270,
+   "name": "犰狳投撰",
+   "quality_value": 1,
+   "quality_raw": "NewEnumerator3",
+   "slot_path": "Class_1_Equip_5_jacket"
+  },
+  {
+   "id": 271,
+   "name": "分裂的丛林",
+   "quality_value": 4,
+   "quality_raw": "NewEnumerator6",
+   "slot_path": "Class_1_Equip_5_jacket"
+  },
+  {
+   "id": 272,
+   "name": "月光蚕丝斗篷",
+   "quality_value": 3,
+   "quality_raw": "NewEnumerator5",
+   "slot_path": "Class_1_Equip_5_jacket"
+  },
+  {
+   "id": 273,
+   "name": "蛟杀之衣",
+   "quality_value": 3,
+   "quality_raw": "NewEnumerator5",
+   "slot_path": "Class_1_Equip_5_jacket"
+  },
+  {
+   "id": 274,
+   "name": "火鼠皮裘",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_5_jacket"
+  },
+  {
+   "id": 275,
+   "name": "暗金衬甲",
+   "quality_value": 1,
+   "quality_raw": "NewEnumerator3",
+   "slot_path": "Class_1_Equip_5_jacket"
+  },
+  {
+   "id": 276,
+   "name": "草木之甸",
+   "quality_value": 2,
+   "quality_raw": "NewEnumerator4",
+   "slot_path": "Class_1_Equip_5_jacket"
+  },
+  {
+   "id": 277,
+   "name": "深蓝色的法袍",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_5_jacket"
+  },
+  {
+   "id": 278,
+   "name": "高阶元素使符文长裙",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_5_jacket"
+  },
+  {
+   "id": 279,
+   "name": "自然法则",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_5_jacket"
+  },
+  {
+   "id": 280,
+   "name": "无垢之衣",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_5_jacket"
+  },
+  {
+   "id": 281,
+   "name": "决斗外套",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_5_jacket"
+  },
+  {
+   "id": 282,
+   "name": "谜样的橙色防护服",
+   "quality_value": 3,
+   "quality_raw": "NewEnumerator5",
+   "slot_path": "Class_1_Equip_5_jacket"
+  },
+  {
+   "id": 283,
+   "name": "龙息护心软铠",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_5_jacket"
+  },
+  {
+   "id": 284,
+   "name": "双层皮夹克",
+   "quality_value": 1,
+   "quality_raw": "NewEnumerator3",
+   "slot_path": "Class_1_Equip_5_jacket"
+  },
+  {
+   "id": 285,
+   "name": "重型板甲马甲",
+   "quality_value": 2,
+   "quality_raw": "NewEnumerator4",
+   "slot_path": "Class_1_Equip_5_jacket"
+  },
+  {
+   "id": 286,
+   "name": "马皮皮甲",
+   "quality_value": 1,
+   "quality_raw": "NewEnumerator3",
+   "slot_path": "Class_1_Equip_5_jacket"
+  },
+  {
+   "id": 287,
+   "name": "元素之雾",
+   "quality_value": 4,
+   "quality_raw": "NewEnumerator6",
+   "slot_path": "Class_1_Equip_5_jacket"
+  },
+  {
+   "id": 288,
+   "name": "冒险者皮甲",
+   "quality_value": 2,
+   "quality_raw": "NewEnumerator4",
+   "slot_path": "Class_1_Equip_5_jacket"
+  },
+  {
+   "id": 289,
+   "name": "半覆式胸甲",
+   "quality_value": 1,
+   "quality_raw": "NewEnumerator3",
+   "slot_path": "Class_1_Equip_5_jacket"
+  },
+  {
+   "id": 290,
+   "name": "隐身衣",
+   "quality_value": 3,
+   "quality_raw": "NewEnumerator5",
+   "slot_path": "Class_1_Equip_5_jacket"
+  },
+  {
+   "id": 291,
+   "name": "冰淇淋服",
+   "quality_value": 1,
+   "quality_raw": "NewEnumerator3",
+   "slot_path": "Class_1_Equip_5_jacket"
+  },
+  {
+   "id": 292,
+   "name": "火云炙",
+   "quality_value": 2,
+   "quality_raw": "NewEnumerator4",
+   "slot_path": "Class_1_Equip_5_jacket"
+  },
+  {
+   "id": 293,
+   "name": "管家外套",
+   "quality_value": 2,
+   "quality_raw": "NewEnumerator4",
+   "slot_path": "Class_1_Equip_5_jacket"
+  },
+  {
+   "id": 294,
+   "name": "分筛锁甲",
+   "quality_value": 2,
+   "quality_raw": "NewEnumerator4",
+   "slot_path": "Class_1_Equip_5_jacket"
+  },
+  {
+   "id": 295,
+   "name": "原油披风",
+   "quality_value": 2,
+   "quality_raw": "NewEnumerator4",
+   "slot_path": "Class_1_Equip_5_jacket"
+  },
+  {
+   "id": 296,
+   "name": "绝缘式封闭磁流产生器",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_7_shield"
+  },
+  {
+   "id": 297,
+   "name": "多极式磁场发生器",
+   "quality_value": 1,
+   "quality_raw": "NewEnumerator3",
+   "slot_path": "Class_1_Equip_7_shield"
+  },
+  {
+   "id": 298,
+   "name": "单极式磁场发生器",
+   "quality_value": 2,
+   "quality_raw": "NewEnumerator4",
+   "slot_path": "Class_1_Equip_7_shield"
+  },
+  {
+   "id": 299,
+   "name": "复合型单极式磁场发生器",
+   "quality_value": 3,
+   "quality_raw": "NewEnumerator5",
+   "slot_path": "Class_1_Equip_7_shield"
+  },
+  {
+   "id": 300,
+   "name": "复合型封闭磁流产生器",
+   "quality_value": 4,
+   "quality_raw": "NewEnumerator6",
+   "slot_path": "Class_1_Equip_7_shield"
+  },
+  {
+   "id": 301,
+   "name": "集成化等离子体约束器",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_7_shield"
+  },
+  {
+   "id": 302,
+   "name": "镶钉护肩",
+   "quality_value": 1,
+   "quality_raw": "NewEnumerator3",
+   "slot_path": "Class_1_Equip_8_Armor"
+  },
+  {
+   "id": 303,
+   "name": "隐修士的布甲片",
+   "quality_value": 4,
+   "quality_raw": "NewEnumerator6",
+   "slot_path": "Class_1_Equip_8_Armor"
+  },
+  {
+   "id": 304,
+   "name": "征战者的胸甲",
+   "quality_value": 1,
+   "quality_raw": "NewEnumerator3",
+   "slot_path": "Class_1_Equip_8_Armor"
+  },
+  {
+   "id": 305,
+   "name": "木质肩甲",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_8_Armor"
+  },
+  {
+   "id": 306,
+   "name": "云纹护肩",
+   "quality_value": 2,
+   "quality_raw": "NewEnumerator4",
+   "slot_path": "Class_1_Equip_8_Armor"
+  },
+  {
+   "id": 307,
+   "name": "双层护甲插板",
+   "quality_value": 2,
+   "quality_raw": "NewEnumerator4",
+   "slot_path": "Class_1_Equip_8_Armor"
+  },
+  {
+   "id": 308,
+   "name": "单薄的肩甲",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_8_Armor"
+  },
+  {
+   "id": 309,
+   "name": "轻薄的胸甲",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_8_Armor"
+  },
+  {
+   "id": 310,
+   "name": "烧土肩甲",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_8_Armor"
+  },
+  {
+   "id": 311,
+   "name": "复合陶瓷护甲插板",
+   "quality_value": 3,
+   "quality_raw": "NewEnumerator5",
+   "slot_path": "Class_1_Equip_8_Armor"
+  },
+  {
+   "id": 312,
+   "name": "玉神器的加护",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_8_Armor"
+  },
+  {
+   "id": 313,
+   "name": "倾斜式护甲插板",
+   "quality_value": 1,
+   "quality_raw": "NewEnumerator3",
+   "slot_path": "Class_1_Equip_8_Armor"
+  },
+  {
+   "id": 314,
+   "name": "溪流之主的荣誉徽盾",
+   "quality_value": 3,
+   "quality_raw": "NewEnumerator5",
+   "slot_path": "Class_1_Equip_8_Armor"
+  },
+  {
+   "id": 315,
+   "name": "特制简装护甲片",
+   "quality_value": 2,
+   "quality_raw": "NewEnumerator4",
+   "slot_path": "Class_1_Equip_8_Armor"
+  },
+  {
+   "id": 316,
+   "name": "皮甲片",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_8_Armor"
+  },
+  {
+   "id": 317,
+   "name": "鳞甲片",
+   "quality_value": 1,
+   "quality_raw": "NewEnumerator3",
+   "slot_path": "Class_1_Equip_8_Armor"
+  },
+  {
+   "id": 318,
+   "name": "磷光的稳定架",
+   "quality_value": 1,
+   "quality_raw": "NewEnumerator3",
+   "slot_path": "Class_1_Equip_8_Armor"
+  },
+  {
+   "id": 319,
+   "name": "BAR-22 “射蜮”级增压护甲片",
+   "quality_value": 4,
+   "quality_raw": "NewEnumerator6",
+   "slot_path": "Class_1_Equip_8_Armor"
+  },
+  {
+   "id": 320,
+   "name": "增殖的骨片",
+   "quality_value": 4,
+   "quality_raw": "NewEnumerator6",
+   "slot_path": "Class_1_Equip_8_Armor"
+  },
+  {
+   "id": 321,
+   "name": "超重型护甲片",
+   "quality_value": 3,
+   "quality_raw": "NewEnumerator5",
+   "slot_path": "Class_1_Equip_8_Armor"
+  },
+  {
+   "id": 322,
+   "name": "扭曲的木块",
+   "quality_value": 4,
+   "quality_raw": "NewEnumerator6",
+   "slot_path": "Class_1_Equip_8_Armor"
+  },
+  {
+   "id": 323,
+   "name": "陶瓷合金护甲插板",
+   "quality_value": 3,
+   "quality_raw": "NewEnumerator5",
+   "slot_path": "Class_1_Equip_8_Armor"
+  },
+  {
+   "id": 324,
+   "name": "贫铀合金护甲插板",
+   "quality_value": 4,
+   "quality_raw": "NewEnumerator6",
+   "slot_path": "Class_1_Equip_8_Armor"
+  },
+  {
+   "id": 325,
+   "name": "悬刃之狩护甲覆片",
+   "quality_value": 3,
+   "quality_raw": "NewEnumerator5",
+   "slot_path": "Class_1_Equip_8_Armor"
+  },
+  {
+   "id": 326,
+   "name": "电镀装甲板",
+   "quality_value": 4,
+   "quality_raw": "NewEnumerator6",
+   "slot_path": "Class_1_Equip_8_Armor"
+  },
+  {
+   "id": 327,
+   "name": "电镀肩甲",
+   "quality_value": 4,
+   "quality_raw": "NewEnumerator6",
+   "slot_path": "Class_1_Equip_8_Armor"
+  },
+  {
+   "id": 328,
+   "name": "工程动力甲散热板",
+   "quality_value": 3,
+   "quality_raw": "NewEnumerator5",
+   "slot_path": "Class_1_Equip_8_Armor"
+  },
+  {
+   "id": 329,
+   "name": "矢量护甲模组",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_8_Armor"
+  },
+  {
+   "id": 330,
+   "name": "EDA2040 “常世”级阵列挂载",
+   "quality_value": 3,
+   "quality_raw": "NewEnumerator5",
+   "slot_path": "Class_1_Equip_8_Armor"
+  },
+  {
+   "id": 331,
+   "name": "鳞锁装甲片",
+   "quality_value": 3,
+   "quality_raw": "NewEnumerator5",
+   "slot_path": "Class_1_Equip_8_Armor"
+  },
+  {
+   "id": 332,
+   "name": "格栅式联合护甲模组",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_8_Armor"
+  },
+  {
+   "id": 333,
+   "name": "坚实可靠的手锻甲片",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_8_Armor"
+  },
+  {
+   "id": 334,
+   "name": "铁匠的精锻钢板",
+   "quality_value": 4,
+   "quality_raw": "NewEnumerator6",
+   "slot_path": "Class_1_Equip_8_Armor"
+  },
+  {
+   "id": 335,
+   "name": "铁质护甲片",
+   "quality_value": 1,
+   "quality_raw": "NewEnumerator3",
+   "slot_path": "Class_1_Equip_8_Armor"
+  },
+  {
+   "id": 336,
+   "name": "铝质护甲片",
+   "quality_value": 1,
+   "quality_raw": "NewEnumerator3",
+   "slot_path": "Class_1_Equip_8_Armor"
+  },
+  {
+   "id": 337,
+   "name": "玄武的馈赠",
+   "quality_value": 3,
+   "quality_raw": "NewEnumerator5",
+   "slot_path": "Class_1_Equip_8_Armor"
+  },
+  {
+   "id": 338,
+   "name": "纯银复合护甲片",
+   "quality_value": 4,
+   "quality_raw": "NewEnumerator6",
+   "slot_path": "Class_1_Equip_8_Armor"
+  },
+  {
+   "id": 339,
+   "name": "硬化貉皮护甲片",
+   "quality_value": 3,
+   "quality_raw": "NewEnumerator5",
+   "slot_path": "Class_1_Equip_8_Armor"
+  },
+  {
+   "id": 340,
+   "name": "485年前的奶酪",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_8_Armor"
+  },
+  {
+   "id": 341,
+   "name": "“旧槐安一式”突击兵制服",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_8_Armor"
+  },
+  {
+   "id": 342,
+   "name": "金阁寺的天井碎片",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_8_Armor"
+  },
+  {
+   "id": 343,
+   "name": "铜质护甲片",
+   "quality_value": 1,
+   "quality_raw": "NewEnumerator3",
+   "slot_path": "Class_1_Equip_8_Armor"
+  },
+  {
+   "id": 344,
+   "name": "高纯度噩梦碎片",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_8_Armor"
+  },
+  {
+   "id": 345,
+   "name": "DW-1 “若雷”装甲片",
+   "quality_value": 3,
+   "quality_raw": "NewEnumerator5",
+   "slot_path": "Class_1_Equip_8_Armor"
+  },
+  {
+   "id": 346,
+   "name": "雕石符文插板",
+   "quality_value": 3,
+   "quality_raw": "NewEnumerator5",
+   "slot_path": "Class_1_Equip_8_Armor"
+  },
+  {
+   "id": 347,
+   "name": "静滞符文甲片",
+   "quality_value": 4,
+   "quality_raw": "NewEnumerator6",
+   "slot_path": "Class_1_Equip_8_Armor"
+  },
+  {
+   "id": 348,
+   "name": "竹林通行证",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_8_Armor"
+  },
+  {
+   "id": 349,
+   "name": "黄瓜精粹防爆插板",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_8_Armor"
+  },
+  {
+   "id": 350,
+   "name": "XM2002“大日级”动力覆甲片",
+   "quality_value": 4,
+   "quality_raw": "NewEnumerator6",
+   "slot_path": "Class_1_Equip_8_Armor"
+  },
+  {
+   "id": 351,
+   "name": "熔铸护甲片",
+   "quality_value": 4,
+   "quality_raw": "NewEnumerator6",
+   "slot_path": "Class_1_Equip_8_Armor"
+  },
+  {
+   "id": 352,
+   "name": "扭曲超合金护甲片",
+   "quality_value": 4,
+   "quality_raw": "NewEnumerator6",
+   "slot_path": "Class_1_Equip_8_Armor"
+  },
+  {
+   "id": 353,
+   "name": "佛体的金刚石",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_8_Armor"
+  },
+  {
+   "id": 354,
+   "name": "放血尖牙",
+   "quality_value": 3,
+   "quality_raw": "NewEnumerator5",
+   "slot_path": "Class_1_Equip_6_specal_2_DEF"
+  },
+  {
+   "id": 355,
+   "name": "艾吉斯·星核震荡",
+   "quality_value": 3,
+   "quality_raw": "NewEnumerator5",
+   "slot_path": "Class_1_Equip_6_specal_2_DEF"
+  },
+  {
+   "id": 356,
+   "name": "大三千",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_6_specal_2_DEF"
+  },
+  {
+   "id": 357,
+   "name": "斯卡蕾特家的规矩",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_6_specal_2_DEF"
+  },
+  {
+   "id": 358,
+   "name": "毛茸茸的绑腿",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_6_specal_2_DEF"
+  },
+  {
+   "id": 359,
+   "name": "恶雪终夕",
+   "quality_value": 3,
+   "quality_raw": "NewEnumerator5",
+   "slot_path": "Class_1_Equip_6_specal_2_DEF"
+  },
+  {
+   "id": 360,
+   "name": "DW-1 “若雷”动力装甲",
+   "quality_value": 3,
+   "quality_raw": "NewEnumerator5",
+   "slot_path": "Class_1_Equip_6_specal_2_DEF"
+  },
+  {
+   "id": 361,
+   "name": "鞣化伥皮裙甲",
+   "quality_value": 3,
+   "quality_raw": "NewEnumerator5",
+   "slot_path": "Class_1_Equip_6_specal_2_DEF"
+  },
+  {
+   "id": 362,
+   "name": "水虎之绒",
+   "quality_value": 4,
+   "quality_raw": "NewEnumerator6",
+   "slot_path": "Class_1_Equip_6_specal_2_DEF"
+  },
+  {
+   "id": 363,
+   "name": "玄武正鳞护腿",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_6_specal_2_DEF"
+  },
+  {
+   "id": 364,
+   "name": "日影遮蔽的大物",
+   "quality_value": 4,
+   "quality_raw": "NewEnumerator6",
+   "slot_path": "Class_1_Equip_6_specal_2_DEF"
+  },
+  {
+   "id": 365,
+   "name": "外界女高中生版罩裙",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_6_specal_2_DEF"
+  },
+  {
+   "id": 366,
+   "name": "重型防化板甲",
+   "quality_value": 3,
+   "quality_raw": "NewEnumerator5",
+   "slot_path": "Class_1_Equip_6_specal_2_DEF"
+  },
+  {
+   "id": 367,
+   "name": "至撼之胴",
+   "quality_value": 4,
+   "quality_raw": "NewEnumerator6",
+   "slot_path": "Class_1_Equip_6_specal_2_DEF"
+  },
+  {
+   "id": 368,
+   "name": "不可分割之物",
+   "quality_value": 4,
+   "quality_raw": "NewEnumerator6",
+   "slot_path": "Class_1_Equip_6_specal_2_DEF"
+  },
+  {
+   "id": 369,
+   "name": "白狼天狗军用甲胄",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_6_specal_2_DEF"
+  },
+  {
+   "id": 370,
+   "name": "快速钨钢回路装甲",
+   "quality_value": 3,
+   "quality_raw": "NewEnumerator5",
+   "slot_path": "Class_1_Equip_6_specal_2_DEF"
+  },
+  {
+   "id": 371,
+   "name": "安全专员的聚砜护甲",
+   "quality_value": 3,
+   "quality_raw": "NewEnumerator5",
+   "slot_path": "Class_1_Equip_6_specal_2_DEF"
+  },
+  {
+   "id": 372,
+   "name": "AT-A “狱阙”级动力装甲",
+   "quality_value": 3,
+   "quality_raw": "NewEnumerator5",
+   "slot_path": "Class_1_Equip_6_specal_2_DEF"
+  },
+  {
+   "id": 373,
+   "name": "HB2000 “八千坊”动力装甲",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_6_specal_2_DEF"
+  },
+  {
+   "id": 374,
+   "name": "EDA2040 “常世”级动力装甲",
+   "quality_value": 3,
+   "quality_raw": "NewEnumerator5",
+   "slot_path": "Class_1_Equip_6_specal_2_DEF"
+  },
+  {
+   "id": 375,
+   "name": "“大百足”级动力装甲 MK5",
+   "quality_value": 4,
+   "quality_raw": "NewEnumerator6",
+   "slot_path": "Class_1_Equip_6_specal_2_DEF"
+  },
+  {
+   "id": 376,
+   "name": "退火重型战靴",
+   "quality_value": 4,
+   "quality_raw": "NewEnumerator6",
+   "slot_path": "Class_1_Equip_6_specal_2_DEF"
+  },
+  {
+   "id": 377,
+   "name": "湮灭的死士战靴",
+   "quality_value": 4,
+   "quality_raw": "NewEnumerator6",
+   "slot_path": "Class_1_Equip_6_specal_2_DEF"
+  },
+  {
+   "id": 378,
+   "name": "逢魔战靴",
+   "quality_value": 4,
+   "quality_raw": "NewEnumerator6",
+   "slot_path": "Class_1_Equip_6_specal_2_DEF"
+  },
+  {
+   "id": 379,
+   "name": "归一仪式短靴",
+   "quality_value": 4,
+   "quality_raw": "NewEnumerator6",
+   "slot_path": "Class_1_Equip_6_specal_2_DEF"
+  },
+  {
+   "id": 380,
+   "name": "无垢之履",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_6_specal_2_DEF"
+  },
+  {
+   "id": 381,
+   "name": "一尘不染的皮靴",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_6_specal_2_DEF"
+  },
+  {
+   "id": 382,
+   "name": "徘徊者的软靴",
+   "quality_value": 3,
+   "quality_raw": "NewEnumerator5",
+   "slot_path": "Class_1_Equip_6_specal_2_DEF"
+  },
+  {
+   "id": 383,
+   "name": "“姐姐说不能光脚”",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_6_specal_2_DEF"
+  },
+  {
+   "id": 384,
+   "name": "砣动的践踏者",
+   "quality_value": 3,
+   "quality_raw": "NewEnumerator5",
+   "slot_path": "Class_1_Equip_6_specal_2_DEF"
+  },
+  {
+   "id": 385,
+   "name": "思兼履",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_6_specal_2_DEF"
+  },
+  {
+   "id": 386,
+   "name": "火鼠皮靴",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_6_specal_2_DEF"
+  },
+  {
+   "id": 387,
+   "name": "河童战旗",
+   "quality_value": 1,
+   "quality_raw": "NewEnumerator3",
+   "slot_path": "Class_1_Equip_6_specal_2_DEF"
+  },
+  {
+   "id": 388,
+   "name": "佝偻衣",
+   "quality_value": 3,
+   "quality_raw": "NewEnumerator5",
+   "slot_path": "Class_1_Equip_6_specal_2_DEF"
+  },
+  {
+   "id": 389,
+   "name": "植卷的溶解端",
+   "quality_value": 4,
+   "quality_raw": "NewEnumerator6",
+   "slot_path": "Class_1_Equip_6_specal_2_DEF"
+  },
+  {
+   "id": 390,
+   "name": "神血的四重奏",
+   "quality_value": 4,
+   "quality_raw": "NewEnumerator6",
+   "slot_path": "Class_1_Equip_6_specal_2_DEF"
+  },
+  {
+   "id": 391,
+   "name": "灵敏的触须助手",
+   "quality_value": 3,
+   "quality_raw": "NewEnumerator5",
+   "slot_path": "Class_1_Equip_6_specal_2_DEF"
+  },
+  {
+   "id": 392,
+   "name": "春秋之境",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_6_specal_2_DEF"
+  },
+  {
+   "id": 393,
+   "name": "命运之亥",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_6_specal_2_DEF"
+  },
+  {
+   "id": 394,
+   "name": "弥留之卵",
+   "quality_value": 3,
+   "quality_raw": "NewEnumerator5",
+   "slot_path": "Class_1_Equip_6_specal_2_DEF"
+  },
+  {
+   "id": 395,
+   "name": "娜兹琳的灵摆",
+   "quality_value": 3,
+   "quality_raw": "NewEnumerator5",
+   "slot_path": "Class_1_Equip_6_specal_2_DEF"
+  },
+  {
+   "id": 396,
+   "name": "盾狩护颈",
+   "quality_value": 1,
+   "quality_raw": "NewEnumerator3",
+   "slot_path": "Class_1_Equip_6_specal_2_DEF"
+  },
+  {
+   "id": 397,
+   "name": "XM2002“大日级”动力面甲",
+   "quality_value": 4,
+   "quality_raw": "NewEnumerator6",
+   "slot_path": "Class_1_Equip_6_specal_2_DEF"
+  },
+  {
+   "id": 398,
+   "name": "碎骨护肘",
+   "quality_value": 2,
+   "quality_raw": "NewEnumerator4",
+   "slot_path": "Class_1_Equip_6_specal_2_DEF"
+  },
+  {
+   "id": 399,
+   "name": "高积云气象瓶",
+   "quality_value": 1,
+   "quality_raw": "NewEnumerator3",
+   "slot_path": "Class_1_Equip_6_specal_2_DEF"
+  },
+  {
+   "id": 400,
+   "name": "轨道铜戒",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_6_specal_2_DEF"
+  },
+  {
+   "id": 401,
+   "name": "耐压灌装乐气",
+   "quality_value": 2,
+   "quality_raw": "NewEnumerator4",
+   "slot_path": "Class_1_Equip_6_specal_2_DEF"
+  },
+  {
+   "id": 402,
+   "name": "寻常的腕轮",
+   "quality_value": 1,
+   "quality_raw": "NewEnumerator3",
+   "slot_path": "Class_1_Equip_6_specal_2_DEF"
+  },
+  {
+   "id": 403,
+   "name": "无尘的帽子",
+   "quality_value": 2,
+   "quality_raw": "NewEnumerator4",
+   "slot_path": "Class_1_Equip_6_specal_2_DEF"
+  },
+  {
+   "id": 404,
+   "name": "蜜蜡项链",
+   "quality_value": 1,
+   "quality_raw": "NewEnumerator3",
+   "slot_path": "Class_1_Equip_6_specal_2_DEF"
+  },
+  {
+   "id": 405,
+   "name": "海螺项链",
+   "quality_value": 2,
+   "quality_raw": "NewEnumerator4",
+   "slot_path": "Class_1_Equip_6_specal_2_DEF"
+  },
+  {
+   "id": 406,
+   "name": "弥提护持念珠",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_6_specal_2_DEF"
+  },
+  {
+   "id": 407,
+   "name": "扭曲的异动",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_6_specal_2_DEF"
+  },
+  {
+   "id": 408,
+   "name": "轮回少女的长生石",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_6_specal_2_DEF"
+  },
+  {
+   "id": 409,
+   "name": "盾墙之戒",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_6_specal_2_DEF"
+  },
+  {
+   "id": 410,
+   "name": "第四交响曲",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_6_specal_2_DEF"
+  },
+  {
+   "id": 411,
+   "name": "“南柯五式”净化器",
+   "quality_value": 4,
+   "quality_raw": "NewEnumerator6",
+   "slot_path": "Class_1_Equip_6_specal_2_DEF"
+  },
+  {
+   "id": 412,
+   "name": "十分眼熟的魔女帽",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_6_specal_2_DEF"
+  },
+  {
+   "id": 413,
+   "name": "镜神器的垂怜",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_6_specal_2_DEF"
+  },
+  {
+   "id": 414,
+   "name": "边界线双缝干涉",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_6_specal_2_DEF"
+  },
+  {
+   "id": 415,
+   "name": "三魂七魄",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_6_specal_2_DEF"
+  },
+  {
+   "id": 416,
+   "name": "污秽之源",
+   "quality_value": 2,
+   "quality_raw": "NewEnumerator4",
+   "slot_path": "Class_1_Equip_6_specal_2_DEF"
+  },
+  {
+   "id": 417,
+   "name": "冰封晶翼",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_6_specal_2_DEF"
+  },
+  {
+   "id": 418,
+   "name": "棘刺腕轮",
+   "quality_value": 1,
+   "quality_raw": "NewEnumerator3",
+   "slot_path": "Class_1_Equip_6_specal_2_DEF"
+  },
+  {
+   "id": 419,
+   "name": "钢铁战斗护腕",
+   "quality_value": 2,
+   "quality_raw": "NewEnumerator4",
+   "slot_path": "Class_1_Equip_6_specal_2_DEF"
+  },
+  {
+   "id": 420,
+   "name": "寻常的皮靴",
+   "quality_value": 1,
+   "quality_raw": "NewEnumerator3",
+   "slot_path": "Class_1_Equip_6_specal_2_DEF"
+  },
+  {
+   "id": 421,
+   "name": "尖头布靴",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_6_specal_2_DEF"
+  },
+  {
+   "id": 422,
+   "name": "皮质钱夹",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_9_backpack"
+  },
+  {
+   "id": 423,
+   "name": "湮灭的死士挂包",
+   "quality_value": 4,
+   "quality_raw": "NewEnumerator6",
+   "slot_path": "Class_1_Equip_9_backpack"
+  },
+  {
+   "id": 424,
+   "name": "皮质长钱夹",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_9_backpack"
+  },
+  {
+   "id": 425,
+   "name": "硬质书包",
+   "quality_value": 1,
+   "quality_raw": "NewEnumerator3",
+   "slot_path": "Class_1_Equip_9_backpack"
+  },
+  {
+   "id": 426,
+   "name": "说客挂包",
+   "quality_value": 4,
+   "quality_raw": "NewEnumerator6",
+   "slot_path": "Class_1_Equip_9_backpack"
+  },
+  {
+   "id": 427,
+   "name": "白鹭的缄言",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_9_backpack"
+  },
+  {
+   "id": 428,
+   "name": "工具挎包",
+   "quality_value": 1,
+   "quality_raw": "NewEnumerator3",
+   "slot_path": "Class_1_Equip_9_backpack"
+  },
+  {
+   "id": 429,
+   "name": "小巧的手包",
+   "quality_value": 2,
+   "quality_raw": "NewEnumerator4",
+   "slot_path": "Class_1_Equip_9_backpack"
+  },
+  {
+   "id": 430,
+   "name": "外科工具包",
+   "quality_value": 2,
+   "quality_raw": "NewEnumerator4",
+   "slot_path": "Class_1_Equip_9_backpack"
+  },
+  {
+   "id": 431,
+   "name": "破旧的干草皮包",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_9_backpack"
+  },
+  {
+   "id": 432,
+   "name": "报童的背包",
+   "quality_value": 1,
+   "quality_raw": "NewEnumerator3",
+   "slot_path": "Class_1_Equip_9_backpack"
+  },
+  {
+   "id": 433,
+   "name": "推销员的挎包",
+   "quality_value": 3,
+   "quality_raw": "NewEnumerator5",
+   "slot_path": "Class_1_Equip_9_backpack"
+  },
+  {
+   "id": 434,
+   "name": "牛皮背包",
+   "quality_value": 2,
+   "quality_raw": "NewEnumerator4",
+   "slot_path": "Class_1_Equip_9_backpack"
+  },
+  {
+   "id": 435,
+   "name": "气象学挎包",
+   "quality_value": 3,
+   "quality_raw": "NewEnumerator5",
+   "slot_path": "Class_1_Equip_9_backpack"
+  },
+  {
+   "id": 436,
+   "name": "河童的工具腰包",
+   "quality_value": 3,
+   "quality_raw": "NewEnumerator5",
+   "slot_path": "Class_1_Equip_9_backpack"
+  },
+  {
+   "id": 437,
+   "name": "帆布背包",
+   "quality_value": 1,
+   "quality_raw": "NewEnumerator3",
+   "slot_path": "Class_1_Equip_9_backpack"
+  },
+  {
+   "id": 438,
+   "name": "锻炼者的臂包",
+   "quality_value": 1,
+   "quality_raw": "NewEnumerator3",
+   "slot_path": "Class_1_Equip_9_backpack"
+  },
+  {
+   "id": 439,
+   "name": "气派的礼品袋",
+   "quality_value": 2,
+   "quality_raw": "NewEnumerator4",
+   "slot_path": "Class_1_Equip_9_backpack"
+  },
+  {
+   "id": 440,
+   "name": "中号腰包",
+   "quality_value": 1,
+   "quality_raw": "NewEnumerator3",
+   "slot_path": "Class_1_Equip_9_backpack"
+  },
+  {
+   "id": 441,
+   "name": "小号腰包",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_9_backpack"
+  },
+  {
+   "id": 442,
+   "name": "大号腰包",
+   "quality_value": 2,
+   "quality_raw": "NewEnumerator4",
+   "slot_path": "Class_1_Equip_9_backpack"
+  },
+  {
+   "id": 443,
+   "name": "气纹背包",
+   "quality_value": 3,
+   "quality_raw": "NewEnumerator5",
+   "slot_path": "Class_1_Equip_9_backpack"
+  },
+  {
+   "id": 444,
+   "name": "超时空传送背包",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_9_backpack"
+  },
+  {
+   "id": 445,
+   "name": "测绘员的水壶袋",
+   "quality_value": 1,
+   "quality_raw": "NewEnumerator3",
+   "slot_path": "Class_1_Equip_9_backpack"
+  },
+  {
+   "id": 446,
+   "name": "露营行囊",
+   "quality_value": 2,
+   "quality_raw": "NewEnumerator4",
+   "slot_path": "Class_1_Equip_9_backpack"
+  },
+  {
+   "id": 447,
+   "name": "暗器袋",
+   "quality_value": 3,
+   "quality_raw": "NewEnumerator5",
+   "slot_path": "Class_1_Equip_9_backpack"
+  },
+  {
+   "id": 448,
+   "name": "信使的公文袋",
+   "quality_value": 2,
+   "quality_raw": "NewEnumerator4",
+   "slot_path": "Class_1_Equip_9_backpack"
+  },
+  {
+   "id": 449,
+   "name": "草料背包",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_9_backpack"
+  },
+  {
+   "id": 450,
+   "name": "急救腰包",
+   "quality_value": 1,
+   "quality_raw": "NewEnumerator3",
+   "slot_path": "Class_1_Equip_9_backpack"
+  },
+  {
+   "id": 451,
+   "name": "货运背包",
+   "quality_value": 3,
+   "quality_raw": "NewEnumerator5",
+   "slot_path": "Class_1_Equip_9_backpack"
+  },
+  {
+   "id": 452,
+   "name": "学者的挎包",
+   "quality_value": 1,
+   "quality_raw": "NewEnumerator3",
+   "slot_path": "Class_1_Equip_9_backpack"
+  },
+  {
+   "id": 453,
+   "name": "战术腰包",
+   "quality_value": 4,
+   "quality_raw": "NewEnumerator6",
+   "slot_path": "Class_1_Equip_9_backpack"
+  },
+  {
+   "id": 454,
+   "name": "旅行者的大背包",
+   "quality_value": 3,
+   "quality_raw": "NewEnumerator5",
+   "slot_path": "Class_1_Equip_9_backpack"
+  },
+  {
+   "id": 455,
+   "name": "暗杀者的腰包",
+   "quality_value": 4,
+   "quality_raw": "NewEnumerator6",
+   "slot_path": "Class_1_Equip_9_backpack"
+  },
+  {
+   "id": 456,
+   "name": "罗城新愁",
+   "quality_value": 3,
+   "quality_raw": "NewEnumerator5",
+   "slot_path": "Class_1_Equip_9_backpack"
+  },
+  {
+   "id": 457,
+   "name": "学生书包",
+   "quality_value": 2,
+   "quality_raw": "NewEnumerator4",
+   "slot_path": "Class_1_Equip_9_backpack"
+  },
+  {
+   "id": 458,
+   "name": "贵族手包",
+   "quality_value": 3,
+   "quality_raw": "NewEnumerator5",
+   "slot_path": "Class_1_Equip_9_backpack"
+  },
+  {
+   "id": 459,
+   "name": "多功能背包",
+   "quality_value": 2,
+   "quality_raw": "NewEnumerator4",
+   "slot_path": "Class_1_Equip_9_backpack"
+  },
+  {
+   "id": 460,
+   "name": "包藏的祸心",
+   "quality_value": 4,
+   "quality_raw": "NewEnumerator6",
+   "slot_path": "Class_1_Equip_9_backpack"
+  },
+  {
+   "id": 461,
+   "name": "装甲敞口背袋",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_9_backpack"
+  },
+  {
+   "id": 462,
+   "name": "灰色蛇皮口袋",
+   "quality_value": 2,
+   "quality_raw": "NewEnumerator4",
+   "slot_path": "Class_1_Equip_9_backpack"
+  },
+  {
+   "id": 463,
+   "name": "装甲背袋",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_9_backpack"
+  },
+  {
+   "id": 464,
+   "name": "铸剑师的行囊",
+   "quality_value": 2,
+   "quality_raw": "NewEnumerator4",
+   "slot_path": "Class_1_Equip_9_backpack"
+  },
+  {
+   "id": 465,
+   "name": "深谷的枝叶",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_9_backpack"
+  },
+  {
+   "id": 466,
+   "name": "黄色蛇皮口袋",
+   "quality_value": 2,
+   "quality_raw": "NewEnumerator4",
+   "slot_path": "Class_1_Equip_9_backpack"
+  },
+  {
+   "id": 467,
+   "name": "登山大背囊",
+   "quality_value": 4,
+   "quality_raw": "NewEnumerator6",
+   "slot_path": "Class_1_Equip_9_backpack"
+  },
+  {
+   "id": 468,
+   "name": "涂装「梦星琉璃」",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_10_color"
+  },
+  {
+   "id": 469,
+   "name": "涂装「新风幻想」",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_10_color"
+  },
+  {
+   "id": 470,
+   "name": "涂装「轻空」",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_10_color"
+  },
+  {
+   "id": 471,
+   "name": "涂装「洗熊公社」",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_10_color"
+  },
+  {
+   "id": 472,
+   "name": "涂装「丝风」",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_10_color"
+  },
+  {
+   "id": 473,
+   "name": "涂装「星光现象」",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_10_color"
+  },
+  {
+   "id": 474,
+   "name": "涂装「幻想涂鸦」",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_10_color"
+  },
+  {
+   "id": 475,
+   "name": "涂装「狐狸与帽子风琴手」",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_10_color"
+  },
+  {
+   "id": 476,
+   "name": "涂装「田书坊」",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_10_color"
+  },
+  {
+   "id": 477,
+   "name": "涂装「二维镜像」",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_10_color"
+  },
+  {
+   "id": 478,
+   "name": "涂装「实界」",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_10_color"
+  },
+  {
+   "id": 479,
+   "name": "涂装「饴色之森」",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_10_color"
+  },
+  {
+   "id": 480,
+   "name": "涂装「旅人」",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_10_color"
+  },
+  {
+   "id": 481,
+   "name": "涂装「斑驳的轮唱团」",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_10_color"
+  },
+  {
+   "id": 482,
+   "name": "涂装「森之虫」",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_10_color"
+  },
+  {
+   "id": 483,
+   "name": "涂装「猫与催眠术」",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_10_color"
+  },
+  {
+   "id": 484,
+   "name": "涂装「混音空间」",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_10_color"
+  },
+  {
+   "id": 485,
+   "name": "涂装「烟雨楼台」",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_10_color"
+  },
+  {
+   "id": 486,
+   "name": "涂装「烟霞」",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_10_color"
+  },
+  {
+   "id": 487,
+   "name": "涂装「苍崎」",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_10_color"
+  },
+  {
+   "id": 488,
+   "name": "涂装「冰结幻想」",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_10_color"
+  },
+  {
+   "id": 489,
+   "name": "涂装「黑白工房」",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_10_color"
+  },
+  {
+   "id": 490,
+   "name": "涂装「灿华幻梦」",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_10_color"
+  },
+  {
+   "id": 491,
+   "name": "涂装「神乐庭园」",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_10_color"
+  },
+  {
+   "id": 492,
+   "name": "涂装「幽闭星光」",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_10_color"
+  },
+  {
+   "id": 493,
+   "name": "涂装「魔界在住」",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_10_color"
+  },
+  {
+   "id": 494,
+   "name": "涂装「星之实验室」",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_10_color"
+  },
+  {
+   "id": 495,
+   "name": "涂装「血之螺旋」",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_10_color"
+  },
+  {
+   "id": 496,
+   "name": "涂装「流星计划」",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_10_color"
+  },
+  {
+   "id": 497,
+   "name": "涂装「砂亭」",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_10_color"
+  },
+  {
+   "id": 498,
+   "name": "涂装「妖精酒场」",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_10_color"
+  },
+  {
+   "id": 499,
+   "name": "涂装「绮言式」",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_10_color"
+  },
+  {
+   "id": 500,
+   "name": "涂装「雪月季」",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_10_color"
+  },
+  {
+   "id": 501,
+   "name": "涂装「魍魉之花」",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_10_color"
+  },
+  {
+   "id": 502,
+   "name": "涂装「醉梦笔笺」",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_10_color"
+  },
+  {
+   "id": 503,
+   "name": "涂装「穿越境界」",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_10_color"
+  },
+  {
+   "id": 504,
+   "name": "涂装「浮花隐月」",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_10_color"
+  },
+  {
+   "id": 505,
+   "name": "涂装「蓬莱梦弦」",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_10_color"
+  },
+  {
+   "id": 506,
+   "name": "涂装「魅知幻想」",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_10_color"
+  },
+  {
+   "id": 507,
+   "name": "涂装「痕」",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_10_color"
+  },
+  {
+   "id": 508,
+   "name": "涂装「二色幽紫蝶」",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_10_color"
+  },
+  {
+   "id": 509,
+   "name": "涂装「无何有之乡」",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_10_color"
+  },
+  {
+   "id": 510,
+   "name": "涂装「有机化合物」",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_10_color"
+  },
+  {
+   "id": 511,
+   "name": "涂装「一意孤行」",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_10_color"
+  },
+  {
+   "id": 512,
+   "name": "涂装「灰色童话」",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_10_color"
+  },
+  {
+   "id": 513,
+   "name": "涂装「君之美术馆」",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_10_color"
+  },
+  {
+   "id": 514,
+   "name": "涂装「祸葬现实」",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_10_color"
+  },
+  {
+   "id": 515,
+   "name": "涂装「踏月」",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_10_color"
+  },
+  {
+   "id": 516,
+   "name": "涂装「闻烟猫」",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_10_color"
+  },
+  {
+   "id": 517,
+   "name": "涂装「武器柜」",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_10_color"
+  },
+  {
+   "id": 518,
+   "name": "涂装「心界巡回」",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_10_color"
+  },
+  {
+   "id": 519,
+   "name": "涂装「流派未月亭」",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_10_color"
+  },
+  {
+   "id": 520,
+   "name": "涂装「电波圈外」",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_10_color"
+  },
+  {
+   "id": 521,
+   "name": "涂装「华想灯月」",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_10_color"
+  },
+  {
+   "id": 522,
+   "name": "涂装「柳濑川」",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_10_color"
+  },
+  {
+   "id": 523,
+   "name": "涂装「电力不足」",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_10_color"
+  },
+  {
+   "id": 524,
+   "name": "涂装「境界三十六号」",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_10_color"
+  },
+  {
+   "id": 525,
+   "name": "涂装「非现实境界」",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_10_color"
+  },
+  {
+   "id": 526,
+   "name": "涂装「异象聚合」",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_10_color"
+  },
+  {
+   "id": 527,
+   "name": "涂装「凋叶棕」",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_10_color"
+  },
+  {
+   "id": 528,
+   "name": "涂装「橙色风铃」",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_10_color"
+  },
+  {
+   "id": 529,
+   "name": "涂装「弦语蝶梦」",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_10_color"
+  },
+  {
+   "id": 530,
+   "name": "涂装「赤音羽」",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_10_color"
+  },
+  {
+   "id": 531,
+   "name": "涂装「蜡色火」",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_10_color"
+  },
+  {
+   "id": 532,
+   "name": "涂装「太阳黑点」",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_10_color"
+  },
+  {
+   "id": 533,
+   "name": "涂装「日月之境」",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_10_color"
+  },
+  {
+   "id": 534,
+   "name": "涂装「平行世界」",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_10_color"
+  },
+  {
+   "id": 535,
+   "name": "涂装「永动之龛」",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_10_color"
+  },
+  {
+   "id": 536,
+   "name": "涂装「周期性白日梦」",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_10_color"
+  },
+  {
+   "id": 537,
+   "name": "涂装「蜜柑饼」",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_10_color"
+  },
+  {
+   "id": 538,
+   "name": "涂装「森罗万象」",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_10_color"
+  },
+  {
+   "id": 539,
+   "name": "涂装「舞风」",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_10_color"
+  },
+  {
+   "id": 540,
+   "name": "涂装「黎明海豚」",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_10_color"
+  },
+  {
+   "id": 541,
+   "name": "涂装「岚色工坊」",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_10_color"
+  },
+  {
+   "id": 542,
+   "name": "涂装「苍色彼方」",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_10_color"
+  },
+  {
+   "id": 543,
+   "name": "涂装「二重不眠症」",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_10_color"
+  },
+  {
+   "id": 544,
+   "name": "涂装「群青」",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_10_color"
+  },
+  {
+   "id": 545,
+   "name": "涂装「凝冰剑斩」",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_10_color"
+  },
+  {
+   "id": 546,
+   "name": "涂装「剧毒少女」",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_10_color"
+  },
+  {
+   "id": 547,
+   "name": "涂装「绿茶之里」",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_10_color"
+  },
+  {
+   "id": 548,
+   "name": "涂装「梦幻泡影」",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_10_color"
+  },
+  {
+   "id": 549,
+   "name": "涂装「黄昏边境」",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_10_color"
+  },
+  {
+   "id": 550,
+   "name": "涂装「莹光流速」",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_10_color"
+  },
+  {
+   "id": 551,
+   "name": "涂装「幻想症候群」",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_10_color"
+  },
+  {
+   "id": 552,
+   "name": "涂装「蓬莱玛格特洛依德梦乐团」",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_10_color"
+  },
+  {
+   "id": 553,
+   "name": "涂装「镜中箱庭」",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_10_color"
+  },
+  {
+   "id": 554,
+   "name": "涂装「少女分形」",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_10_color"
+  },
+  {
+   "id": 555,
+   "name": "涂装「樱之幻想」",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_10_color"
+  },
+  {
+   "id": 556,
+   "name": "涂装「二西莫夫」",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_10_color"
+  },
+  {
+   "id": 557,
+   "name": "涂装「箱屋彼方」",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_10_color"
+  },
+  {
+   "id": 558,
+   "name": "涂装「极彩色」",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_10_color"
+  },
+  {
+   "id": 559,
+   "name": "涂装「山之民」",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_10_color"
+  },
+  {
+   "id": 560,
+   "name": "涂装「雨夜枫雪」",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_10_color"
+  },
+  {
+   "id": 561,
+   "name": "涂装「河童本铺」",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_10_color"
+  },
+  {
+   "id": 562,
+   "name": "涂装「天音」",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_10_color"
+  },
+  {
+   "id": 563,
+   "name": "涂装「镜花风月」",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_10_color"
+  },
+  {
+   "id": 564,
+   "name": "涂装「永夜时流旅者」",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_10_color"
+  },
+  {
+   "id": 565,
+   "name": "涂装「粹」",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_10_color"
+  },
+  {
+   "id": 566,
+   "name": "涂装「西行妖下」",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_10_color"
+  },
+  {
+   "id": 567,
+   "name": "涂装「白楼印象」",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_10_color"
+  },
+  {
+   "id": 568,
+   "name": "涂装「疯帽子茶会」",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_10_color"
+  },
+  {
+   "id": 569,
+   "name": "涂装「地底主义」",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_10_color"
+  },
+  {
+   "id": 570,
+   "name": "涂装「时魂躁裂」",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_10_color"
+  },
+  {
+   "id": 571,
+   "name": "涂装「发热巫女」",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_10_color"
+  },
+  {
+   "id": 572,
+   "name": "涂装「黑夜葬」",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_10_color"
+  },
+  {
+   "id": 573,
+   "name": "涂装「妖怪世界」",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_10_color"
+  },
+  {
+   "id": 574,
+   "name": "涂装「巨龙传说」",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_10_color"
+  },
+  {
+   "id": 575,
+   "name": "涂装「彩音」",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_10_color"
+  },
+  {
+   "id": 576,
+   "name": "涂装「鱼骨工造」",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_10_color"
+  },
+  {
+   "id": 577,
+   "name": "涂装「次元怪兽」",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_10_color"
+  },
+  {
+   "id": 578,
+   "name": "涂装「幻想侵入」",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_10_color"
+  },
+  {
+   "id": 579,
+   "name": "涂装「火药林檎」",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_10_color"
+  },
+  {
+   "id": 580,
+   "name": "涂装「琉光溢彩」",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_10_color"
+  },
+  {
+   "id": 581,
+   "name": "涂装「绯色永恒」",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_10_color"
+  },
+  {
+   "id": 582,
+   "name": "涂装「唯心主义」",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_10_color"
+  },
+  {
+   "id": 583,
+   "name": "涂装「鸳鸯」",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_10_color"
+  },
+  {
+   "id": 584,
+   "name": "涂装「未完童话」",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_10_color"
+  },
+  {
+   "id": 585,
+   "name": "涂装「云杪烟渺」",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_10_color"
+  },
+  {
+   "id": 586,
+   "name": "涂装「隙间方程」",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_10_color"
+  },
+  {
+   "id": 587,
+   "name": "透明裤袜",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_11_sock"
+  },
+  {
+   "id": 588,
+   "name": "白色短袜",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_11_sock"
+  },
+  {
+   "id": 589,
+   "name": "黑色短袜",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_11_sock"
+  },
+  {
+   "id": 590,
+   "name": "白色长袜",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_11_sock"
+  },
+  {
+   "id": 591,
+   "name": "黑色长袜",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_11_sock"
+  },
+  {
+   "id": 592,
+   "name": "白色过膝袜",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_11_sock"
+  },
+  {
+   "id": 593,
+   "name": "黑色过膝袜",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_11_sock"
+  },
+  {
+   "id": 594,
+   "name": "白色裤袜",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_11_sock"
+  },
+  {
+   "id": 595,
+   "name": "黑色裤袜",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_11_sock"
+  },
+  {
+   "id": 596,
+   "name": "白色吊带袜",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_11_sock"
+  },
+  {
+   "id": 597,
+   "name": "黑色吊带袜",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_11_sock"
+  },
+  {
+   "id": 598,
+   "name": "高倍率广角取景仪",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_12_specal_3_MAGE"
+  },
+  {
+   "id": 599,
+   "name": "同步增幅发卡",
+   "quality_value": 3,
+   "quality_raw": "NewEnumerator5",
+   "slot_path": "Class_1_Equip_12_specal_3_MAGE"
+  },
+  {
+   "id": 600,
+   "name": "单兵腰后外骨骼",
+   "quality_value": 4,
+   "quality_raw": "NewEnumerator6",
+   "slot_path": "Class_1_Equip_12_specal_3_MAGE"
+  },
+  {
+   "id": 601,
+   "name": "通用频率遥控器",
+   "quality_value": 2,
+   "quality_raw": "NewEnumerator4",
+   "slot_path": "Class_1_Equip_12_specal_3_MAGE"
+  },
+  {
+   "id": 602,
+   "name": "SDK-5 “千渡川”辅助运算单元",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_12_specal_3_MAGE"
+  },
+  {
+   "id": 603,
+   "name": "攀岩足甲",
+   "quality_value": 4,
+   "quality_raw": "NewEnumerator6",
+   "slot_path": "Class_1_Equip_12_specal_3_MAGE"
+  },
+  {
+   "id": 604,
+   "name": "雪牛之蹄",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_12_specal_3_MAGE"
+  },
+  {
+   "id": 605,
+   "name": "苍白的骨钉",
+   "quality_value": 3,
+   "quality_raw": "NewEnumerator5",
+   "slot_path": "Class_1_Equip_12_specal_3_MAGE"
+  },
+  {
+   "id": 606,
+   "name": "戒坞的蛋壳",
+   "quality_value": 1,
+   "quality_raw": "NewEnumerator3",
+   "slot_path": "Class_1_Equip_12_specal_3_MAGE"
+  },
+  {
+   "id": 607,
+   "name": "彩色的琉璃项链",
+   "quality_value": 2,
+   "quality_raw": "NewEnumerator4",
+   "slot_path": "Class_1_Equip_12_specal_3_MAGE"
+  },
+  {
+   "id": 608,
+   "name": "宣告之舌",
+   "quality_value": 3,
+   "quality_raw": "NewEnumerator5",
+   "slot_path": "Class_1_Equip_12_specal_3_MAGE"
+  },
+  {
+   "id": 609,
+   "name": "绝对纯净的月之针筒",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_12_specal_3_MAGE"
+  },
+  {
+   "id": 610,
+   "name": "冰冻青蛙",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_12_specal_3_MAGE"
+  },
+  {
+   "id": 611,
+   "name": "漩涡法球",
+   "quality_value": 3,
+   "quality_raw": "NewEnumerator5",
+   "slot_path": "Class_1_Equip_12_specal_3_MAGE"
+  },
+  {
+   "id": 612,
+   "name": "照峰法球",
+   "quality_value": 3,
+   "quality_raw": "NewEnumerator5",
+   "slot_path": "Class_1_Equip_12_specal_3_MAGE"
+  },
+  {
+   "id": 613,
+   "name": "五十年生鹿角",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_12_specal_3_MAGE"
+  },
+  {
+   "id": 614,
+   "name": "“幻想乡风土记”",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_12_specal_3_MAGE"
+  },
+  {
+   "id": 615,
+   "name": "乙巳涡流",
+   "quality_value": 4,
+   "quality_raw": "NewEnumerator6",
+   "slot_path": "Class_1_Equip_12_specal_3_MAGE"
+  },
+  {
+   "id": 616,
+   "name": "无垢之垮",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_12_specal_3_MAGE"
+  },
+  {
+   "id": 617,
+   "name": "幻想乡一日旅游指南",
+   "quality_value": 1,
+   "quality_raw": "NewEnumerator3",
+   "slot_path": "Class_1_Equip_12_specal_3_MAGE"
+  },
+  {
+   "id": 618,
+   "name": "维纳斯土偶",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_12_specal_3_MAGE"
+  },
+  {
+   "id": 619,
+   "name": "镰鼬的毒牙",
+   "quality_value": 1,
+   "quality_raw": "NewEnumerator3",
+   "slot_path": "Class_1_Equip_12_specal_3_MAGE"
+  },
+  {
+   "id": 620,
+   "name": "七曜的异化红石",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_12_specal_3_MAGE"
+  },
+  {
+   "id": 621,
+   "name": "窥星法力透镜",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_12_specal_3_MAGE"
+  },
+  {
+   "id": 622,
+   "name": "便携式心灵抚慰器",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_12_specal_3_MAGE"
+  },
+  {
+   "id": 623,
+   "name": "梦晨昔影",
+   "quality_value": 4,
+   "quality_raw": "NewEnumerator6",
+   "slot_path": "Class_1_Equip_12_specal_3_MAGE"
+  },
+  {
+   "id": 624,
+   "name": "小麦穗袋",
+   "quality_value": 2,
+   "quality_raw": "NewEnumerator4",
+   "slot_path": "Class_1_Equip_12_specal_3_MAGE"
+  },
+  {
+   "id": 625,
+   "name": "第二次接触志愿者嘉奖函",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_12_specal_3_MAGE"
+  },
+  {
+   "id": 626,
+   "name": "彭祖褪齿护身符",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_12_specal_3_MAGE"
+  },
+  {
+   "id": 627,
+   "name": "记忆的凭依",
+   "quality_value": 2,
+   "quality_raw": "NewEnumerator4",
+   "slot_path": "Class_1_Equip_12_specal_3_MAGE"
+  },
+  {
+   "id": 628,
+   "name": "幸运兔脚",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_12_specal_3_MAGE"
+  },
+  {
+   "id": 629,
+   "name": "褪壳的紫龙晶项链",
+   "quality_value": 2,
+   "quality_raw": "NewEnumerator4",
+   "slot_path": "Class_1_Equip_12_specal_3_MAGE"
+  },
+  {
+   "id": 630,
+   "name": "互斥的诅咒坠饰",
+   "quality_value": 2,
+   "quality_raw": "NewEnumerator4",
+   "slot_path": "Class_1_Equip_12_specal_3_MAGE"
+  },
+  {
+   "id": 631,
+   "name": "华奢的金牌",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_12_specal_3_MAGE"
+  },
+  {
+   "id": 632,
+   "name": "先祖骨笛",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_12_specal_3_MAGE"
+  },
+  {
+   "id": 633,
+   "name": "庭师的秘传",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_12_specal_3_MAGE"
+  },
+  {
+   "id": 634,
+   "name": "义骸之眼",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_12_specal_3_MAGE"
+  },
+  {
+   "id": 635,
+   "name": "深蓝色的小人书",
+   "quality_value": 3,
+   "quality_raw": "NewEnumerator5",
+   "slot_path": "Class_1_Equip_12_specal_3_MAGE"
+  },
+  {
+   "id": 636,
+   "name": "木指环",
+   "quality_value": 0,
+   "quality_raw": "NewEnumerator0",
+   "slot_path": "Class_1_Equip_12_specal_3_MAGE"
+  },
+  {
+   "id": 637,
+   "name": "梦境的祝福",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_12_specal_3_MAGE"
+  },
+  {
+   "id": 638,
+   "name": "猫妖的足迹",
+   "quality_value": 3,
+   "quality_raw": "NewEnumerator5",
+   "slot_path": "Class_1_Equip_12_specal_3_MAGE"
+  },
+  {
+   "id": 639,
+   "name": "谢幕：魔界公主的心火",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_12_specal_3_MAGE"
+  },
+  {
+   "id": 640,
+   "name": "处女的第二心室之血",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_12_specal_3_MAGE"
+  },
+  {
+   "id": 641,
+   "name": "机械降神",
+   "quality_value": 4,
+   "quality_raw": "NewEnumerator6",
+   "slot_path": "Class_1_Equip_12_specal_3_MAGE"
+  },
+  {
+   "id": 642,
+   "name": "蓬莱的树海",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_12_specal_3_MAGE"
+  },
+  {
+   "id": 643,
+   "name": "金星疑团",
+   "quality_value": 4,
+   "quality_raw": "NewEnumerator6",
+   "slot_path": "Class_1_Equip_12_specal_3_MAGE"
+  },
+  {
+   "id": 644,
+   "name": "实体化的奇迹",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_12_specal_3_MAGE"
+  },
+  {
+   "id": 645,
+   "name": "四号物件",
+   "quality_value": 4,
+   "quality_raw": "NewEnumerator6",
+   "slot_path": "Class_1_Equip_12_specal_3_MAGE"
+  },
+  {
+   "id": 646,
+   "name": "异界之邪眼",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_12_specal_3_MAGE"
+  },
+  {
+   "id": 647,
+   "name": "薇丝登的死灵额饰",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_12_specal_3_MAGE"
+  },
+  {
+   "id": 648,
+   "name": "幻视的边界",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_12_specal_3_MAGE"
+  },
+  {
+   "id": 649,
+   "name": "匠人的随身工具包",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_12_specal_3_MAGE"
+  },
+  {
+   "id": 650,
+   "name": "氤氲的送行提灯",
+   "quality_value": 3,
+   "quality_raw": "NewEnumerator5",
+   "slot_path": "Class_1_Equip_12_specal_3_MAGE"
+  },
+  {
+   "id": 651,
+   "name": "翡翠沙漏",
+   "quality_value": 4,
+   "quality_raw": "NewEnumerator6",
+   "slot_path": "Class_1_Equip_12_specal_3_MAGE"
+  },
+  {
+   "id": 652,
+   "name": "超维度式神纠缠",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_12_specal_3_MAGE"
+  },
+  {
+   "id": 653,
+   "name": "极夜法球",
+   "quality_value": 3,
+   "quality_raw": "NewEnumerator5",
+   "slot_path": "Class_1_Equip_12_specal_3_MAGE"
+  },
+  {
+   "id": 654,
+   "name": "九转凤凰丹",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_12_specal_3_MAGE"
+  },
+  {
+   "id": 655,
+   "name": "甜蜜的死亡",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_12_specal_3_MAGE"
+  },
+  {
+   "id": 656,
+   "name": "凋零法球",
+   "quality_value": 3,
+   "quality_raw": "NewEnumerator5",
+   "slot_path": "Class_1_Equip_12_specal_3_MAGE"
+  },
+  {
+   "id": 657,
+   "name": "流铄的送行提灯",
+   "quality_value": 3,
+   "quality_raw": "NewEnumerator5",
+   "slot_path": "Class_1_Equip_12_specal_3_MAGE"
+  },
+  {
+   "id": 658,
+   "name": "宫廷秘制金疮药",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_12_specal_3_MAGE"
+  },
+  {
+   "id": 659,
+   "name": "塑化迷走神经",
+   "quality_value": 3,
+   "quality_raw": "NewEnumerator5",
+   "slot_path": "Class_1_Equip_12_specal_3_MAGE"
+  },
+  {
+   "id": 660,
+   "name": "神里日报",
+   "quality_value": 1,
+   "quality_raw": "NewEnumerator3",
+   "slot_path": "Class_1_Equip_12_specal_3_MAGE"
+  },
+  {
+   "id": 661,
+   "name": "湿润的义眼",
+   "quality_value": 2,
+   "quality_raw": "NewEnumerator4",
+   "slot_path": "Class_1_Equip_12_specal_3_MAGE"
+  },
+  {
+   "id": 662,
+   "name": "便携式辣椒素",
+   "quality_value": 1,
+   "quality_raw": "NewEnumerator3",
+   "slot_path": "Class_1_Equip_12_specal_3_MAGE"
+  },
+  {
+   "id": 663,
+   "name": "一封褶皱的信",
+   "quality_value": 1,
+   "quality_raw": "NewEnumerator3",
+   "slot_path": "Class_1_Equip_12_specal_3_MAGE"
+  },
+  {
+   "id": 664,
+   "name": "静谧的安梦",
+   "quality_value": 3,
+   "quality_raw": "NewEnumerator5",
+   "slot_path": "Class_1_Equip_12_specal_3_MAGE"
+  },
+  {
+   "id": 665,
+   "name": "诸法寂灭-大华法法华",
+   "quality_value": 5,
+   "quality_raw": "NewEnumerator7",
+   "slot_path": "Class_1_Equip_12_specal_3_MAGE"
+  },
+  {
+   "id": 666,
+   "name": "赤脚医生手记",
+   "quality_value": 1,
+   "quality_raw": "NewEnumerator3",
+   "slot_path": "Class_1_Equip_12_specal_3_MAGE"
+  }
+ ]
+}
