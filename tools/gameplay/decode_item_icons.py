@@ -254,7 +254,7 @@ def main():
     ap.add_argument('--repak', default=os.environ.get('G2_REPAK'))
     ap.add_argument('--tables', default=os.path.join(HERE, 'decoded', 'item_tables.json'))
     ap.add_argument('--out', default=os.path.join(REPO, 'export', 'icons'))
-    ap.add_argument('--skip-png', action='store_true', help='only rewrite icon_map.json')
+    ap.add_argument('--skip-png', action='store_true', help='refresh the indexes without writing PNGs')
     args = ap.parse_args()
 
     with open(args.tables, encoding='utf-8') as fh:
@@ -278,12 +278,6 @@ def main():
         mapping.sort(key=lambda x: x['uid'])
 
         os.makedirs(args.out, exist_ok=True)
-        if not args.skip_png:
-            # wipe stale PNGs from an earlier naming scheme so the export stays exact
-            for name in os.listdir(args.out):
-                sub = os.path.join(args.out, name)
-                if os.path.isdir(sub):
-                    shutil.rmtree(sub, ignore_errors=True)
         written = 0
         for m in mapping:
             src = os.path.join(icon_root, *m['file'].split('/'))
@@ -291,12 +285,14 @@ def main():
             if info is None:
                 raise RuntimeError('cannot parse %s' % m['file'])
             m['fmt'], m['w'], m['h'] = info['fmt'], info['w'], info['h']
-            if args.skip_png:
-                continue
-            img = to_image(info)
             safe = re.sub(r'[\\/:*?"<>|]', '_', m['name'])[:40]
             rel = '%s/%04d_%s.png' % (m['cat'].replace('/', '_'), int(m['uid']), safe)
             dst = os.path.join(args.out, *rel.split('/'))
+            if args.skip_png:
+                if os.path.isfile(dst):
+                    m['png'] = rel
+                continue
+            img = to_image(info)
             os.makedirs(os.path.dirname(dst), exist_ok=True)
             img.save(dst)
             m['png'] = rel
