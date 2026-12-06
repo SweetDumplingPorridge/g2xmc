@@ -113,6 +113,8 @@ src/client/java/dev/g2xmc/client/   渲染器注册、按键、模型导出钩�
 src/test/java/dev/g2xmc/            纯逻辑单测（等级、Codec、计时规则）
 docs/                               设计文档与决策记录
 export/blender/                     骨骼/网格导出与 Blender 导入脚本
+export/icons/                       原作图标的 PNG 参考（不是 mod 资源）
+tools/gameplay/                     原作数据解码与表格导出
 ```
 
 ---
@@ -128,8 +130,36 @@ export/blender/                     骨骼/网格导出与 Blender 导入脚本
 | [`docs/详细设计-属性与装备-v0.1.md`](docs/详细设计-属性与装备-v0.1.md) | 六维、词条、装备 |
 | [`docs/逻辑实现文档-v0.1.md`](docs/逻辑实现文档-v0.1.md) | 系统实现映射 |
 | [`docs/建模工具与流程-v0.1.md`](docs/建模工具与流程-v0.1.md) | Blockbench / Blender 工作流 |
+| [`docs/物品数据导出-使用说明-v0.1.md`](docs/物品数据导出-使用说明-v0.1.md) | 原作物品表/图标怎么重跑、有哪些坑 |
 | [`PROGRESS.md`](PROGRESS.md) | 当前进度、缺口、下一步 |
 | [`DECISIONS.md`](DECISIONS.md) | 技术决策与理由 |
+
+---
+
+## 原作数据导出（物品表与图标）
+
+`export/` 下保存从原作提取的**参考数据**，不是运行期资源。三份产物：
+
+| 路径 | 内容 |
+| --- | --- |
+| `export/G2物品总表.xlsx` | 1516 件物品：名称 / 描述 / 稀有度 / 变卖与拆解区间 / 75 套套装 / 词条范围 / 增益赋予规则（9 个 sheet） |
+| `export/icons/` | 1516 张原作图标的 PNG + `图标索引.csv` + `icon_map.json` |
+| `tools/gameplay/decoded/item_tables.json` | 上述表格的源数据（已解码，改表格不必再碰 pak） |
+
+重跑：
+
+```bash
+python tools/gameplay/decoded/decode_item_tables.py --pak <pak> --repak <repak> --uassetgui <UAssetGUI>
+python tools/gameplay/decode_item_icons.py --pak <pak> --repak <repak>
+python tools/gameplay/export_item_catalogue.py     # 只重跑这个就能更新 xlsx
+```
+
+四条硬约束（详见 `docs/物品数据导出-使用说明-v0.1.md` 与 D61）：
+
+1. 装备的文本/套装/价格取自**构建表** `table_equipment_info`；`table_EQ_info` 里这三列是空的。
+2. 枚举的存储值是**序数**，不是条目名里的数字（`LV_2` 的条目名是 `NewEnumerator3`）。
+3. 价格与拆解是**区间**；`0/0` 表示不能变卖/拆解，是数据不是 bug。
+4. 图标只能**作为重绘参考**，不得并入 `assets/g2xmc`（PLAN §7 决策 #8：不复用原作像素）。
 
 ---
 

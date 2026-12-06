@@ -6,11 +6,20 @@
 
 ### Added
 
+- 原作物品数据导出（D61）：`export/G2物品总表.xlsx`（9 个 sheet，1516 件物品）、
+  `export/icons/`（1516 张原作图标 PNG + 索引）、`tools/gameplay/decoded/item_tables.json`
+- 解码脚本 `tools/gameplay/decoded/decode_item_tables.py`：从 pak 取 11 张表（装备/消耗/杂物/
+  强化部件/套装/套装展示/价格/词条字典/词条范围/随机步进/运行时行表），产出可复核的 JSON
+- 图标脚本 `tools/gameplay/decode_item_icons.py`：解 DXT1 与 B8G8R8A8 两种纹理，
+  按「槽位分组 + 组内顺序」映射到物品；输出 PNG、`icon_map.json`、`图标索引.csv`
+- 表格脚本 `tools/gameplay/export_item_catalogue.py`：从 `item_tables.json` 重建工作簿，
+  改样式或加列不必再碰 pak
+- 文档 `docs/物品数据导出-使用说明-v0.1.md`：流水线、五条坑、公式、图标映射规则、未完成项
 - 物品目录（D60）：`data/Catalogue` + `CatalogueItem` + `CataloguePricing`，收录原作
   `table_EQ_info` 的全部 **666 件装备**与 **75 套套装**。名称/槽位/品质从原作解码；
-  描述、变卖价、拆解价按 owner 口径**生成**——原作这三列全空（`item_text_13` 全 null、
-  `item_price_*` 全 0、`item_suit_type_162` 全 -1），真实价格只在 `table_price_info` 里按品质六档给出
-  （100/60 → 600/360）
+  描述、变卖价、拆解价按 owner 口径**生成**——当时判定这三列只有生成一条路（`item_text_13` 全 null、
+  `item_price_*` 全 0、`item_suit_type_162` 全 -1），真实价格只在 `table_price_info` 里按品质六档给出。
+  **此结论已被 D61 部分取代**：上述空值只存在于运行时表，构建表里文本/套装/倍率齐全。
 - 价格区间 + 正态分布：每件物品的变卖价/拆解价以品质档值为 μ、±20% 为窗口，按正态分布取样后夹紧，
   并记录取样所用的窗口（`price.sell_range` / `dismantle_range`）以便复核
 - 套装：75 套各有名称、原作描述（`suit_chat`）与 2/3/4 件的分层加成文案（`suit_gain_info_1..3`）

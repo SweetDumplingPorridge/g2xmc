@@ -929,3 +929,42 @@
   `tools/gameplay/gen_catalogue.py`、`tools/gameplay/decoded/decode_enemy_loot.py`。
   `EconomyRules.Loot` 由单档改为三档。666 件物品**尚未注册成 MC 物品**：
   注册需要逐件贴图与模型，等美术就位。
+
+## D61 — 物品文本/套装/价格改用构建表，图标作为重绘参考（部分取代 D60）
+
+- **日期**：2026-12-06
+- **背景**：D60 在 `table_EQ_info`（运行时行表）里查到 `item_text_13` 全 null、
+  `item_suit_type_162` 全 -1、`item_price_*` 全 0，据此判定「描述、套装归属、价格只能生成」。
+  后续在**构建表**里找到了真实数据 —— 这些值不是不存在，只是不在运行时表里：
+  `table_equipment_info.item_text_30`（类型描述）/ `item_chat_31`（专属风味文本）/
+  `item_suit_type_104`（套装归属）/ `item_price_money_rate_19` 与 `item_price_bullet_rate_21`（价格倍率）。
+- **决策 1（构建表是文本与价格的权威源）**：装备的文本、套装、价格一律取
+  `table_equipment_info`；`table_EQ_info` 只用于核对 1516 行覆盖面。
+  `item_text` 是**按槽位共用**的模板（12 种），`item_chat` 才是每件独有的风味文本（665 种），
+  两者分列导出，不再拼成一段。
+- **决策 2（价格是真实倍率，不是生成值）**：变卖 = 基础价[品质] × `item_price_money_rate` ×
+  U[0.8,1.2]；拆解 = 基础价[品质] × `item_price_bullet_rate` × U[0.8,1.2] × 1.05。
+  反编译自 `MP_equipment_builder_main.get_EQ_price` 与 `PE_item_random_value_*`。
+  因此 D60 的「±20% 正态取样」在真实值可用后**只是临时占位**，不是最终口径。
+- **决策 3（套装归属存在）**：75 套全部有归属，共 230 件；其余 436 件 `item_suit_type = -1`。
+  D60 关于「套装无归属」的结论**只对运行时表成立**，在此更正。
+  档位语义：`suit_gain_map_LV_N` 是穿满 N 件的**累计**总加成，官方 `suit_gain_info_N` 是**增量**文案，两者都导出。
+- **决策 4（显示换算只有两处例外）**：百分比词条 ×100；**护盾角度 ×2 成度数**；
+  护盾回复延迟/绷带冷却/耐力回复延迟 按 1S→10%、2S→10%、0.5S→10% 折算成百分比。
+  依据是逐档比对 `table_EQ_suit_info_show`（220 档中 219 档逐字吻合）。
+  `plus_is_gain = false` 的词条在显示层一律呈现为减益方向。
+- **决策 5（图标是参考，不是资产）**：导出 1516 张 PNG 供美术重绘参照，
+  沿用 D5 / PLAN §7 决策 #8「占位图标、不复用原作像素」。**不得并入 `assets/g2xmc`**。
+  文件名的数字与 `item_icon` 索引值不相等，映射靠「槽位分组 + 组内顺序」，
+  已在 `docs/物品数据导出-使用说明-v0.1.md` §5 写死规则，不要自行推算。
+- **决策 6（本次不改 `catalogue.json`）**：真实值已落库到 `item_tables.json`，
+  但重算 `catalogue.json` 会动到 666 行既有数据与 `CatalogueTest` 的断言，
+  按 owner 口径**另起一次**做。在此之前 `catalogue.json` 的 `source` 段仍然诚实描述其生成性质。
+- **影响**：新增 `tools/gameplay/decoded/decode_item_tables.py`（pak → `item_tables.json`）、
+  `tools/gameplay/decode_item_icons.py`（pak → PNG + 索引）、
+  `tools/gameplay/export_item_catalogue.py`（JSON → `export/G2物品总表.xlsx`）、
+  `docs/物品数据导出-使用说明-v0.1.md`。
+  `export/icons/` 约 16 MB 入仓，理由是重跑需要 15 GB 的 pak 与两个外部工具，
+  而美术会反复取用；与 `export/blender/` 存原作派生素材的先例一致。
+- **仍未做**：`catalogue.json` 的重算；666 件物品的 MC 物品注册；套装效果接属性通道；
+  逐件装备允许的词条池未展开。

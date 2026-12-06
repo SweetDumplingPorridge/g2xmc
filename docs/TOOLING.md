@@ -22,6 +22,9 @@ it only when a concrete need appears.
 | Inspect a generated chunk offline | `tools/inspect_chunk.py <region.mca> <chunkX> <chunkZ>` (structure starts, `g2xmc:*` blocks, biomes) | verified |
 | Summarise Marker sites | `tools/check_marker_sites.py [chunkX:chunkZ ...]` (terrain fit, cleared volume, 1/2/4-block ring profile, biome per site) | verified |
 | Render a site offline | `tools/render_site.py <chunkX:chunkZ> ...` → `build/renders/*.png` (isometric voxel view, no display needed) | verified |
+| Decode original item tables | `tools/gameplay/decoded/decode_item_tables.py` (pak → `item_tables.json`) | verified, 1516 rows |
+| Decode original item icons | `tools/gameplay/decode_item_icons.py` (pak → `export/icons/*.png`) | verified, 1516 PNG |
+| Build the item workbook | `tools/gameplay/export_item_catalogue.py` (JSON → `export/G2物品总表.xlsx`) | verified, 9 sheets |
 
 Piping commands into `./gradlew runServer` via stdin does **not** work: the
 console lines are consumed before the command source is usable and every command
