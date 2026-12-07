@@ -69,6 +69,10 @@ export JAVA_HOME=/path/to/jdk-25   # Windows: 指向 JDK 25 安装目录
 
 每个 run 使用独立目录，**不会**碰你的真实 `.minecraft`。`run/` 已被 git 忽略。
 
+### 玩家手册
+
+进世界后按 `J`（可在控制设置改键）打开 G2xMC 野外手册。不需要作弊、OP、物品或 Patchouli。手册区分可玩、部分实现、管理员试玩和未实现内容。进入世界时每次客户端启动只提示一次。后续联动见 [手册维护说明](docs/FIELD-GUIDE.md) 与 [#17](https://github.com/SweetDumplingPorridge/g2xmc/issues/17)。
+
 ### 切片试玩步骤
 
 **命令权限（2026-12-07 安全整改后）**
