@@ -1,5 +1,21 @@
 # PROGRESS
 
+## 2026-12-07 — B7 HUD 第一步：战斗资源条的服务端同步（D66）
+
+| 项 | 内容 |
+| --- | --- |
+| 触发 | 程序组首班；issue/PR 队列无程序组可接的单（见 `.workbuddy/program-group-todo.md`），按「原有开发路线」取 B7 首项 |
+| 现状调查 | `G2Hud` 已有弹药与技能冷却，但**没有任何战斗资源条**。根因不只是没画：耐力/护盾/护甲/忍痛全是服务端会话态（`CombatResources` / `G2Armor`），而唯一镜像报文 `CombatSyncPayload` 只在决策点发送，客户端根本拿不到会回复的数值。所以先补数据通路，再画 |
+| 新报文 | `g2xmc:combat_resources`（`CombatResourcesPayload`+`Bars.CODEC`）。**不并入** `CombatSyncPayload`：那个报文一改要么让武器槽信息过期，要么每 tick 重发全部槽位名字与弹匣；两者变化频率差一个数量级。定长布局无集合，但每个数值仍在解码时校验有限性/范围，越界抛 `DecoderException` |
+| 节流 | `BarSync.push`：数值变化必发；不变时每 40 tick（2 s）补发（纠正丢包，不是求顺滑）；进出战斗与重复 toggle 走 `force` 立即发；`CombatLifecycle.exit` 顺带 `BarSync.clear`，避免下次进入拿旧数比较 |
+| 客户端 | 新增 `ClientBars`（只由报文写入，永不回传）；`G2Hud` 在战斗模式下画四条：轨道 + 填充 + `当前/上限`。**首个快照到达前整块不画**——空条与「未知」必须可区分。渲染只用 `GuiGraphicsExtractor.fill`/`.text`，无直接 GL |
+| 纯算术外置 | 比例、填充像素宽度、夹取放在 `combat/Bars`（无静态状态、不碰注册表），codec 也在这里——`CombatResourcesPayload` 的静态初始化要调 `G2xmc.id`，进不了本项目的无引导单测 |
+| 测试 | 单测 196 → **205**（`CombatBarsTest` 9 项：往返、编码夹取、负数/NaN/超限/倒计时越界四类拒收、比例夹取与零上限、像素宽度、节流比较口径）。GameTest 103 → **104**（`theBarSnapshotReportsTheServersOwnPools`：快照与权威池逐项比对 + 节流判定的两侧） |
+| 反向验证 | 三轮，均精确失败后恢复：① 短路 `Bars.readBar` 范围判断 → 恰好 3 条拒收单测失败；② 去掉 `filledWidth` 的 1 像素下限 → `expected: <1> but was: <0>`；③ 在 `Bars.of` 里对调 stamina/shield → GameTest `bars.stamina must mirror CombatResources: 0.0 vs 50.0`。第三轮专门补的：前两轮证明不了「读的是对的池子」 |
+| 验收 | `./gradlew build --rerun-tasks` ✅ 205/205；`./gradlew runGameTest` ✅「All 104 required tests passed」 |
+| 过程失误（记下） | ① 先写了「GameTest 只覆盖服务端是否发出」的结论才去补 GameTest——顺序反了，已改成先跑后写；② 用 `Add-Content` 往 3200 行的 `SliceGameTest.java` 追加，追到了类右花括号之后且丢了一个花括号，编译报「压缩源文件不应有程序包声明」；改用 `System.IO.File` 读写 + 花括号配平检查修复 |
+| 未覆盖 | ① **客户端未经目视**：条的位置/配色/小窗口裁切只有编译与单测保证，无显示会话；② 没有自动化能证明「客户端解码后真画出来」——`GuiGraphicsExtractor` 需真实 GL，GameTest 是纯服务端；③ 备弹数字沿用既有 HUD 未改；④ 专属背包与菜单仍属 B7 后续 |
+
 ## 2026-12-07 — 安全整改第三轮：PR #13 第二轮复审
 
 | 项 | 内容 |

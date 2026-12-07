@@ -92,6 +92,12 @@ public final class G2xmcClient implements ClientModInitializer {
 						payload.aiming(), payload.magazines(), payload.capacities(), payload.names(),
 						payload.automatic())));
 
+		ClientPlayNetworking.registerGlobalReceiver(dev.g2xmc.net.CombatResourcesPayload.TYPE,
+				(payload, context) -> context.client().execute(() -> ClientBars.apply(
+						payload.stamina(), payload.staminaMax(), payload.shield(), payload.shieldMax(),
+						payload.armour(), payload.armourMax(), payload.pain(), payload.painMax(),
+						payload.fireReadyTicks())));
+
 		ClientPlayNetworking.registerGlobalReceiver(dev.g2xmc.net.DangerZonePayload.TYPE, (payload, context) ->
 				context.client().execute(() -> DangerZoneRenderer.apply(payload)));
 
@@ -184,6 +190,7 @@ public final class G2xmcClient implements ClientModInitializer {
 		ClientPlayConnectionEvents.DISCONNECT.register((listener, client) -> client.execute(() -> {
 			SkillCooldownState.clear();
 			ClientCombat.reset();
+			ClientBars.reset();
 			DangerZoneRenderer.clear();
 			dev.g2xmc.client.screen.ClientTalent.reset();
 		}));

@@ -60,6 +60,7 @@ public final class WeaponSlots {
 		if (wasActive == active) {
 			// Still answer the client so a stale HUD can resynchronise.
 			CombatSyncPayload.send(player);
+			BarSync.force(player, player.level().getGameTime());
 			return;
 		}
 		if (active) {
@@ -78,6 +79,9 @@ public final class WeaponSlots {
 			CombatLifecycle.exit(player, CombatLifecycle.Reason.MANUAL);
 		}
 		CombatSyncPayload.send(player);
+		// B7 HUD: entering combat fills the bars, and the client must draw the full
+		// ones on this frame rather than after the next throttled push.
+		BarSync.force(player, player.level().getGameTime());
 		player.sendOverlayMessage(Component.literal(active ? "进入战斗模式" : "退出战斗模式"));
 	}
 

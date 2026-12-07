@@ -72,6 +72,9 @@ public final class CombatLifecycle {
 		AimState.clear(id);
 		Recoil.clear(id);
 		QuickMelee.clear(id);
+		// Drop the throttle record too: the next entry must not be compared against
+		// the numbers this session ended with.
+		BarSync.clear(id);
 
 		if (Downed.isDowned(player)) {
 			if (reason == Reason.MANUAL) {
@@ -92,6 +95,9 @@ public final class CombatLifecycle {
 			// A disconnected client cannot receive anything; the next join sends its
 			// own snapshot from G2Events.
 			CombatSyncPayload.send(player);
+			// B7 HUD: leaving combat zeroes the bars, and the client must see that
+			// immediately rather than after the next throttled push.
+			BarSync.force(player, player.level().getGameTime());
 		}
 		return wasActive;
 	}
