@@ -12,6 +12,12 @@ name: Verification metadata
 
 on:
   workflow_dispatch:
+  # Bootstrap only: `workflow_dispatch` cannot be triggered until this file is on
+  # the default branch, so the first generation runs off a push that touches it.
+  # Remove this trigger before merging the PR that carries the metadata.
+  push:
+    paths:
+      - '.github/workflows/verification-metadata.yml'
 
 permissions:
   contents: read
