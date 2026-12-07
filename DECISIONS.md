@@ -72,6 +72,7 @@
 | [D63](#d63--退弹按铸造比率折算修正-3-铸-6-退-5-的材料套利) | 2026-12-06 | 退弹按铸造比率折算 | 有效 |
 | [D64](#d64--安全整改命令分权重进战斗不补资源报文边界与限流) | 2026-12-07 | 安全整改 SEC-01..06 | 有效 |
 | [D65](#d65--安全整改第二轮调试-opt-in按子命令分权射击与控制分额度报文布局不变) | 2026-12-07 | 安全整改第二轮（PR #13 审查） | 有效 |
+| [D66](#d66--依赖校验元数据由-ci-生成dependabot-不得移动-gradle-版本) | 2026-12-07 | 依赖校验元数据由 CI 生成 | 有效 |
 
 ---
 
@@ -1071,4 +1072,35 @@
 - **测试**：单测 177 → 191，GameTest 99 → 100。新增测试都做了反向验证
   （删门 / 调低额度后精确失败）。
 - **未完成**：SEC-07 依赖完整性校验与锁定；SEC-08 分支保护与 secret scanning（仓库设置）。
+
+## D66 — 依赖校验元数据由 CI 生成，Dependabot 不得移动 Gradle 版本
+
+- **日期**：2026-12-07
+- **背景**：SEC-07 此前一直挂着「本机网络受限」这个理由。本轮查到底：不是「网络不好」，
+  而是 `--write-verification-metadata` 必须解析**全部**配置（含各平台 natives），
+  其中 `com.mojang:jtracy` 只发布在 `libraries.minecraft.net`，该主机在本网络**终止 TLS**；
+  且 `jtracy` 在 Maven Central 与 Aliyun 实测均 404，无法用镜像替代。日常 `build`
+  只需要当前平台的构件，所以这个问题只在生成元数据时才暴露。
+- **决策 1（在 CI 生成，不在本地凑）**：新增 `.github/workflows/verification-metadata.yml`，
+  由 runner 从官方仓库生成 `gradle/verification-metadata.xml` 并作为 artifact 上传，
+  人工审阅后提交。理由：校验基准必须来自可信来源；把本地镜像构件的哈希固化下来，
+  等于用「能下载到的东西」冒充基准，反而制造虚假的安全感。
+- **决策 2（只豁免 Loom 本地合并产物）**：`net.minecraft:minecraft-common-*` 与
+  `minecraft-clientOnly-*` 是 Loom 用下载到的 jar 在本地合并出来的，合并后的字节随生成机器而变，
+  CI 的哈希不可能等于开发者机器上的。故在 `<configuration><trusted-artifacts>` 里用**写死的正则**
+  豁免这两个名字；Loom **下载**的输入仍在校验范围内。不豁免整个 `net.minecraft` 组。
+- **决策 3（不启用 dependency locking）**：元数据解决的是「同一坐标被换成不同字节」，
+  locking 解决的是「传递依赖版本漂移」，而本仓库版本已由 `gradle.properties` 显式钉死。
+  收益低于维护成本；若 owner 要求一并锁定，另行处理。
+- **决策 4（Dependabot 不得动 Gradle 版本）**：开启 Dependabot security updates 后它立刻提了
+  `gradle-wrapper 9.8.2 → 9.9.3`，该改动会让 SEC-06 固定的 `distributionSha256Sum` 失效，
+  并违反 `AGENTS.md` §11「不要靠升级 Gradle 绕过被墙的下载」。已关闭该 PR，
+  并在 `dependabot.yml` 里 `ignore` 掉 `gradle-wrapper` / `gradle`。
+- **代价（如实记录）**：依赖一变就必须重跑该工作流、提交新元数据，否则 CI 因哈希不匹配而失败。
+  这是校验机制的本意，不是缺陷。
+- **测试**：`./gradlew build` 与 `./gradlew test --rerun-tasks` 在严格校验下均通过。
+  加元数据之前，`build` 精确失败于
+  `minecraft-common-...jar ... failed verification`——证明校验确实在生效，不是空转。
+- **未完成**：`main` 分支保护仍未启用（会改变协作方式，留给 owner 决定）；
+  non-provider patterns / validity checks 两项 `PATCH` 不生效，疑似套餐或 UI 限制。
 
