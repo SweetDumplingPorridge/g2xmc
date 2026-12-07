@@ -91,14 +91,28 @@ def main():
             prompt, sketch = sketches.get(uid)
             st = sketches.STRENGTH.get(uid, args.strength)
             tiles = []
+            stamps = []
             for seed in seeds:
                 raw = eng.img2img(prompt, sketch, seed=seed, strength=st,
                                   steps=args.steps)
                 clean = clean16.clean(raw, colours=args.colours)
                 final = clean
+                stamp = None
                 if uid in GLYPH:
-                    final = clean16.stamp_glyph(clean, GLYPH[uid])
+                    # alpha-preserving: returns (rgba, report). The report records
+                    # the inset plate / glyph coverage and any glyph cell skipped
+                    # because it landed on a transparent hole.
+                    final, stamp = clean16.stamp_glyph(clean, GLYPH[uid])
+                    alpha_before = np.asarray(clean, np.uint8)[..., 3]
+                    alpha_after = np.asarray(final, np.uint8)[..., 3]
+                    stamp['alpha_identical'] = bool(
+                        np.array_equal(alpha_before, alpha_after))
+                    if not stamp['alpha_identical']:      # never silently ship it
+                        raise AssertionError(
+                            'stamp changed alpha for %d seed %d' % (uid, seed))
                 tiles.append((seed, raw, clean, final))
+                if stamp is not None:
+                    stamps.append(dict(seed=seed, **stamp))
                 Image.fromarray(raw).save(os.path.join(
                     OUT, '%d_s%d_raw.png' % (uid, seed)))
                 Image.fromarray(clean).save(os.path.join(
@@ -113,7 +127,8 @@ def main():
             report[uid] = dict(
                 category=CATEGORY[uid], prompt=prompt, strength=st,
                 template=GLYPH.get(uid), raw=raw_stats, clean=clean_stats,
-                alpha=[alpha_stats(t[3]) for t in tiles])
+                alpha=[alpha_stats(t[3]) for t in tiles],
+                stamp=stamps or None)
             print('%4d %-10s st %.2f raw colours %s -> clean %s%s'
                   % (uid, CATEGORY[uid], st,
                      [s['colours'] for s in raw_stats],

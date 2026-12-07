@@ -1,4 +1,4 @@
-﻿# -*- coding: utf-8 -*-
+# -*- coding: utf-8 -*-
 """clean16.py -- turn a raw engine16 tile into a Minecraft-legal 16x16 sprite.
 
 The reviewer's fourth point: engine16's raw samples report 120-144 colours, which
@@ -117,27 +117,58 @@ GLYPHS = {
 
 
 def stamp_glyph(rgba, glyph, box=(5, 5, 10, 10)):
-    """Draw the mark into a central inset, using the sprite's own dark tone.
+    """Draw the mark into a central inset, using the sprite's own tones.
 
-    The inset is filled with the sprite's light material first so the mark reads
-    against a flat plate, then the glyph is drawn in its dark tone. Nothing is
-    added outside `box`, so the silhouette and any hole stay untouched.
+    The reviewer's fix request (issue #9, this round): the first version set the
+    whole 6x6 inset opaque, so on three of the four images it painted 4-6 pixels
+    that the model had left transparent -- eating into the shell and its holes.
+
+    Now **alpha is never written**. The plate and the glyph only recolor pixels
+    that are already opaque, so the silhouette, the interlocking rings and every
+    hole survive untouched, and the result satisfies "盖章前后 alpha 逐像素一致".
+    Glyph pixels that fall on a hole are skipped, which is the intended behaviour:
+    the mark fills the plate, not the negative space.
+
+    Returns (rgba, report); report['skipped'] lists the glyph cells skipped
+    because they were transparent, so the caller can log the trade-off.
     """
     a = np.asarray(rgba, np.uint8).copy()
     mask = a[..., 3] > 0
     if not mask.any():
-        return a
+        return a, dict(plate=0, glyph=0, skipped=[], bumped=0)
+
     px = a[mask][:, :3].astype(float)
     lums = _lum(px)
     light = px[lums >= np.percentile(lums, 75)].mean(0).round().astype(np.uint8)
     dark = px[lums <= np.percentile(lums, 15)].mean(0).round().astype(np.uint8)
 
     x0, y0, x1, y1 = box
-    a[y0:y1 + 1, x0:x1 + 1, :3] = light
-    a[y0:y1 + 1, x0:x1 + 1, 3] = 255
+    plate = a[y0:y1 + 1, x0:x1 + 1]
+    pmask = plate[..., 3] > 0                    # colour only where there is matter
+    plate[pmask, :3] = light
+    n_plate = int(pmask.sum())
+
+    skipped = []
+    n_glyph = 0
     for gx, gy in GLYPHS[glyph]:
-        if x0 <= gx <= x1 and y0 <= gy <= y1:
+        if not (x0 <= gx <= x1 and y0 <= gy <= y1):
+            continue
+        if a[gy, gx, 3] > 0:
             a[gy, gx, :3] = dark
-            a[gy, gx, 3] = 255
-    return a
+            n_glyph += 1
+        else:
+            skipped.append((gx, gy))
+    return a, dict(plate=n_plate, glyph=n_glyph, skipped=skipped, bumped=0)
+
+
+def would_fill_alpha(rgba, box=(5, 5, 10, 10)):
+    """How many transparent pixels the old all-opaque inset used to fill.
+
+    Kept as the regression probe for the review's "4, 5, 6 pixels" measurement:
+    run it on a saved *_clean.png to see exactly what the previous version did
+    wrong, without re-running the model.
+    """
+    a = np.asarray(rgba, np.uint8)
+    x0, y0, x1, y1 = box
+    return int((a[y0:y1 + 1, x0:x1 + 1, 3] == 0).sum())
 

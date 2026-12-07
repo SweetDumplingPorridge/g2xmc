@@ -316,4 +316,126 @@ D:\G2AI\venv-mc16\Scripts\python.exe tools\icons\engine16\final16.py
 产出 `out/final/final_sheet.png`（原始 / 清理 / pixy 8×，另加 1× 盲分对）、
 `report.json`、`pass_fail.json`、以及每件每 seed 的 `_raw.png` / `_clean.png` / `_final.png`。
 
+# 第二轮复审（盖章 alpha / 盲分 / 636·587 / 续跑状态）
+
+## 21. 盖章不再改 alpha（第 2 条）
+
+旧 `stamp_glyph` 把 6×6 嵌片整块置为不透明，在四张里填掉了 3 张原本透明的像素。
+新实现**从不写 alpha**：嵌片与符号只在已不透明的像素上改颜色，落在孔洞上的符号格
+直接跳过。用**已保存的** `*_clean.png` 复查，不跑模型：
+
+```bat
+D:\G2AI\venv-mc16\Scripts\python.exe tools\icons\engine16\check_stamp.py
+```
+
+实测复现了审查给的数字，且盖章前后 alpha 逐像素一致：
+
+| 图 | 旧代码会填掉的透明像素 | alpha 差异 | 改色像素 |
+| --- | --- | --- | --- |
+| 1440 s7 | **4** | 0 | 32（跳过 1 个符号格） |
+| 1440 s21 | **5** | 0 | 31 |
+| 1441 s7 | **6** | 0 | 24 |
+| 1441 s21 | 0 | 0 | 36 |
+
+`final16.py` 里加了断言：alpha 一变就直接抛错，不会静悄悄出图。
+
+## 22. 1247/1248 盲分图（第 1 条）
+
+```bat
+D:\G2AI\venv-mc16\Scripts\python.exe tools\icons\engine16\blind_sheet.py
+```
+
+`out/blind/blind_bottles.png`：两只瓶 × 两个 seed 共 4 格，**顺序打乱、图上无标签**，
+四行分别是 1× 浅底、1× 深底、2× 浅底（GUI scale 2）、2× 深底。答案在**另一个文件**
+`blind_bottles_key.json`，图本身保持盲。
+
+## 23. 636 / 587 重做（第 3 条）
+
+本机这一轮没有图像输入，所以 636 的挑选不能靠"看着顺眼"，改成一个可复查的结构评分：
+`杂散像素（不在最大连通域）` 权重最高、`必须恰好一个 20px 以上的内孔`、`色数落在 4–8`。
+
+```bat
+D:\G2AI\venv-mc16\Scripts\python.exe tools\icons\engine16\fix_cross.py    :: 两件都做
+D:\G2AI\venv-mc16\Scripts\python.exe tools\icons\engine16\fix_cross.py --items 587
+```
+
+| 物品 | 旧（被拒） | 新 | 依据 |
+| --- | --- | --- | --- |
+| 636 木环 | 67 色、顶部有一处脱离主体的小块 | **8 色**，单孔 44px，杂散 0 | seed 3 结构评分最高 |
+| 587 袜 | 106 色、材质亮度 20–44（比深底槽的 55 还暗） | **10 色**，左侧 7 颗冷灰反光、3 档明暗、暗部仍占 93% | seed 3 |
+
+两点要记下：
+
+- 587 的第一版判据被"越暗离背景越远"骗了——近黑像素在数值上对比很大，观感上正是
+  审查说的"太暗"。改成直接量**冷灰反光像素数 + 暗部内部明暗档数**，并且限死
+  `色数 ≤ 10`，不然会靠整体提亮刷分。
+- 第一版把暗部乘 0.82，结果凭空造出 16 色和亮度 2–4 的近黑。现在暗部只**复用精灵
+  自己已有的最暗两个色调**，色数只增加反光那 2 个。
+
+`fix_sheet.py` 出对照图与逐项测量（`out/cross_fix/fix_sheet.png`、`fix_report.json`）。
+
+## 24. 续跑状态机（第 4 条）
+
+四条一起改：
+
+| 问题 | 现在 |
+| --- | --- |
+| 状态全局共用 | `state.json` 放在 `--out` 里面，换目录不可能继承 done |
+| 输入键是资源名 | 键里放 **PNG 字节摘要**（`file_sha256`），同名改内容会重跑 |
+| 跳过不看产物 | 跳过前逐个校验 `candidate_*.png`：存在、非空、能解码、16×16 |
+| dry-run 也落盘 | `--dry-run` 不写任何文件，连 missing-reference 记录也不写 |
+
+验收脚本（**不跑 GPU**，引擎与调色板都注入成桩）：
+
+```bat
+D:\G2AI\venv-mc16\Scripts\python.exe tools\icons\check_batch_state.py
+```
+
+14 项全过：两个临时输出目录互不继承、同名换内容后 key 变且重跑、缺图 dry-run 不落盘、
+删掉一个 candidate 后 done 失效并重跑、重跑后产物恢复。
+
+**顺带修掉一个真回归**：`b5b09aa` 把 `build_input.build()` 从 2 个返回值改成 3 个，
+`review_sheets.py` 改了、`run_batch.py` 没改，所以已提交的批处理一跑就
+`too many values to unpack`。这是真跑出来的，不是读出来的。
+
+## 25. 跨品类抽样（第 3 条后半）
+
+`out/pixy_cross/` 重跑 5 件不同类目（手部 / 主武器 / 涂装 / 绷带 / 药粉），
+用改好的 `run_batch.py` 端到端跑通，再查底板：
+
+```bat
+D:\G2AI\venv-mc16\Scripts\python.exe tools\icons\engine16\audit_alpha.py tools\icons\out\pixy_cross tools\icons\out\review
+```
+
+28 张（5 件 × 4 候选 + 复审 4 件 × 2 版）**0 张命中底板**。判据三条，单看边框不够：
+全 256 像素不透明、四边全满、四角不透明且颜色接近。
+
+但**要照实说**：底板检查通过不等于轮廓过关。0001 重型战斗手铠的候选零左侧有一条
+脱离主体的竖条和 1 个孤立像素，这是 pixy 在复杂装备轮廓上的失败模式。
+
+**engine16 不能当批量引擎**：它每件都要一张手绘 16×16 草图，`sketches.py` 只有 7 件。
+它适合"少量重点物件精修"，1516 件全量只能走 pixy。
+
+## 26. 本轮复现命令
+
+```bat
+set HF_ENDPOINT=https://hf-mirror.com
+set PY=D:\G2AI\venv-mc16\Scripts\python.exe
+
+%PY% tools\icons\engine16\check_stamp.py      :: 盖章 alpha，不跑模型
+%PY% tools\icons\engine16\blind_sheet.py      :: 1247/1248 盲分
+%PY% tools\icons\engine16\fix_cross.py        :: 636/587（用 GPU，约 40 s）
+%PY% tools\icons\engine16\fix_sheet.py
+%PY% tools\icons\engine16\cross_sheet.py
+%PY% tools\icons\check_batch_state.py         :: 续跑状态，不跑 GPU
+%PY% tools\icons\engine16\audit_alpha.py tools\icons\out\pixy_cross
+```
+
+`dump16.py` 是这一轮的自检工具：把任意 16×16 渲染成文本网格（alpha 图 + 亮度图 +
+调色板），没有图像输入时用它逐格看形状、孔洞和明暗。
+
+```bat
+%PY% tools\icons\engine16\dump16.py out\final\636_s7_clean.png --all
+```
+
 
