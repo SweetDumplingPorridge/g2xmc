@@ -613,8 +613,8 @@ set PY=D:\G2AI\venv-mc16\Scripts\python.exe
 产物：`out/first_batch/first_batch_1x.png`（原尺寸，浅/深底各一）、
 `first_batch_6x.png`（6× 检视）、`first_batch.json`。
 
-**已知问题**：771 的 0/2/3 三张几乎相同（同源图，pixy 必然趋同），
-首批里等于占了三格。这与强化件是同一类问题，需要模板符号或只取一张。
+**已知问题**（已在本轮修正）：771 的 0/2/3 并非字节相同——实测 **108–155 像素不同**，
+只是共享轮廓、仅材质有差异。首批不应因此占三格，已改为一件一张。
 
 ## 36. 本轮的边界
 
@@ -622,6 +622,78 @@ set PY=D:\G2AI\venv-mc16\Scripts\python.exe
 - 旧权重、旧缓存**一个都没移动或删除**。
 - 1247 保留已通过的盲分版，未改动。
 - 本节所有产物都在 `out/`（已 gitignore）。
+
+---
+
+# 第五轮复审（卷轴盲图重做 / 标记形状 / 隔离预览资源）
+
+## 37. 卷轴盲图：四个 sheet 各自独立洗牌
+
+复审指出的问题：上一版**两个底色和放大图复用同一列顺序**，读者可以先看 4× 放大图
+再反推 1×，等于绕过了判定。
+
+现在 `marked_sheet.py` 出四张**互不相关**的图，每张一个独立 seed：
+
+| sheet | 顺序 |
+| --- | --- |
+| `blind_1x_light.png` | 1511, 1510, 1508, 1509 |
+| `blind_1x_dark.png` | 1511, 1508, 1510, 1509 |
+| `blind_zoom_light.png` | 1508, 1509, 1511, 1510 |
+| `blind_zoom_dark.png` | 1508, 1511, 1509, 1510 |
+
+答案单独存 `answer_key.json`，不印在图上。
+
+## 38. 四种标记的形状做开
+
+复审：「先把四种标记的形状做开（点、横、叉、折角），用壳体已有明暗色，保持 alpha 原样」。
+
+标记从 4×4 改成 **5×5 满幅**，并让四者在**面积与拓扑**上不同，而不只是位置：
+
+| 标记 | 形状 | 面积 |
+| --- | --- | ---: |
+| 点 | 实心 3×3 块 | 9 |
+| 横 | 5×2 满宽横杠 | 10 |
+| 叉 | 5×5 通高十字 | 9 |
+| 折角 | 开口 V | 5 |
+
+约束仍然全部满足（实测，不是声明）：
+
+- **alpha 逐像素相同**，轮廓像素数不变；
+- **色数 17 → 17**，没有新增颜色（底板与符号都用壳体自带的亮/暗色）；
+- 两两差异从原来的 4–6 像素扩大到 **7–12 像素**。
+
+## 39. 隔离预览：美术侧资源已就绪，注册留给 owner
+
+复审冻结了三张基线（**379 c1、771 c0、157 c0**，379 c0 作 A/B 对照），
+并说「可用独立预览命名空间做人造载体」。
+
+`export_preview.py` 产出可直接复制的完整资源集（**未写入 `src/main/resources`**，
+**未注册任何 Java 物品** —— 那属于 mod 本体改动，不在美术侧范围）：
+
+```
+out/preview/assets/g2xmc/
+  textures/item/preview_boots_a.png     379 c1   baseline
+  textures/item/preview_boots_b.png     379 c0   A/B control
+  textures/item/preview_helmet.png      771 c0   baseline
+  textures/item/preview_blade.png       157 c0   baseline
+  models/item/*.json                    与项目现有 ammo_light.json 同格式
+  items/*.json                          与项目现有 items/ 同格式
+  lang/en_us.json
+  install.md                            复制位置与待办
+```
+
+模型/物品定义 JSON 是**对照项目里已有的 `ammo_light.json` 写的**，不是凭记忆。
+
+## 40. 本轮复现
+
+```bat
+set PY=D:\G2AI\ComfyUI_windows_portable\python_embeded\python.exe
+%PY% tools\icons\engine16\mark_shared.py      :: 5x5 标记
+%PY% tools\icons\engine16\marked_sheet.py     :: 四张独立洗牌盲图
+%PY% tools\icons\engine16\export_preview.py   :: 三张基线的可导入资源
+%PY% tools\icons\engine16\pick_first_batch.py :: 首批表
+```
+
 
 
 

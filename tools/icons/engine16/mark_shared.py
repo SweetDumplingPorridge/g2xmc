@@ -40,16 +40,55 @@ FAMILIES = {
     'scroll-trinket': (1512, [1512, 1513], ['ring', 'double']),
 }
 
-# Each glyph is a list of (dx, dy) offsets inside its 4x4 corner slot.
-GLYPHS = {
-    'dot':     [(1, 1), (2, 1), (1, 2), (2, 2)],
-    'bar':     [(0, 2), (1, 2), (2, 2), (3, 2)],
-    'cross':   [(1, 1), (2, 1), (0, 2), (1, 2), (2, 2), (3, 2), (1, 3), (2, 3)],
-    'chevron': [(0, 1), (3, 1), (1, 2), (2, 2), (1, 3), (2, 3)],
-    'ring':    [(1, 1), (2, 1), (0, 2), (3, 2), (1, 3), (2, 3)],
-    'double':  [(0, 1), (1, 1), (2, 1), (3, 1), (0, 3), (1, 3), (2, 3), (3, 3)],
+# Marks are 5x5 and differ in *area and topology*, not just in position -- the
+# review's point: at 1x on a dark slot a 2px dot, a 4px bar and a plus sign still
+# read as "a smudge". Written as row strings so the shape is visible in the source.
+#   dot      solid 3x3 block        -- the largest single mass
+#   bar      full-width 5x2 dash    -- wide and flat
+#   cross    full 5x5 plus          -- open, four arms
+#   chevron  V across the plate     -- open, one vertex down
+GLYPH_ROWS = {
+    'dot':     ['.###.',
+                '.###.',
+                '.###.',
+                '.....',
+                '.....'],
+    'bar':     ['.....',
+                '#####',
+                '#####',
+                '.....',
+                '.....'],
+    'cross':   ['..#..',
+                '..#..',
+                '#####',
+                '..#..',
+                '..#..'],
+    'chevron': ['#...#',
+                '.#.#.',
+                '..#..',
+                '.....',
+                '.....'],
+    'ring':    ['#####',
+                '#...#',
+                '#...#',
+                '#...#',
+                '#####'],
+    'double':  ['#####',
+                '.....',
+                '#####',
+                '.....',
+                '#####'],
 }
-SLOT = (1, 0)          # top-left offset of the 4x4 slot
+
+
+def _offsets(glyph):
+    return [(dx, dy) for dy, row in enumerate(GLYPH_ROWS[glyph])
+            for dx, ch in enumerate(row) if ch == '#']
+
+
+GLYPHS = {k: _offsets(k) for k in GLYPH_ROWS}
+GLYPH_SIZE = 5
+SLOT = (1, 0)          # fallback top-left offset of the plate
 
 
 def lum(c):
@@ -88,7 +127,7 @@ def ensure_plate(a, slot, light):
     return out, filled
 
 
-def stamp_plate(a, glyph, size=5):
+def stamp_plate(a, glyph, size=GLYPH_SIZE):
     """Draw the mark on a flat plate cut from the paper itself.
 
     The first version recoloured only the glyph's own pixels, which put a 2x2 dot
@@ -101,6 +140,9 @@ def stamp_plate(a, glyph, size=5):
     tone. Only already-opaque pixels are touched, so alpha stays byte-identical --
     which is the review's hard constraint -- and no colour is invented, because
     both tones are taken from the sprite.
+
+    The glyph is exactly the plate size, so its shape fills the plate rather than
+    floating in it; that is what makes the four marks tell apart at 1x.
     """
     out = np.asarray(a, np.uint8).copy()
     mask = out[..., 3] > 0
@@ -125,10 +167,8 @@ def stamp_plate(a, glyph, size=5):
     x0, y0 = best
     out[y0:y0 + size, x0:x0 + size, :3] = light
     n = 0
-    # scale the 4x4 glyph set to the plate by centring it
-    off = (size - 4) // 2
     for dx, dy in GLYPHS[glyph]:
-        x, y = x0 + dx + off, y0 + dy + off
+        x, y = x0 + dx, y0 + dy
         if x0 <= x < x0 + size and y0 <= y < y0 + size and out[y, x, 3] > 0:
             out[y, x, :3] = dark
             n += 1
