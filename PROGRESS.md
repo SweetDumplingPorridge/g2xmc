@@ -12,7 +12,8 @@
 | 测试 | `CombatBarsTest`：删掉倒计时相关断言与越界用例，新增 `theWireLayoutIsOnlyTheEightBarFloats`（断言缓冲区恰为 `8 × Float.BYTES`）与 `theChannelIdIsVersionedSoTheOldLayoutCannotBeCrossRead`（把 id 钉死在 `g2xmc:combat_resources_v2`）。`sameBarsComparesTheWireValuesOnly` 改为「相同快照相等 / 移动的 bar 不等」 |
 | 反向验证 | ① 破坏 `Bars.encode` 多写一个 float → `theWireLayoutIsOnlyTheEightBarFloats` 精确失败 `expected: <32> but was: <36>`，`roundTripKeepsEveryBar` 同时报 `the decoder must consume the whole payload ==> expected: <0> but was: <4>`；② 把 id 改回 `combat_resources` → `expected: <g2xmc:combat_resources_v2> but was: <g2xmc:combat_resources>`。两轮恢复后全绿 |
 | 验收 | `./gradlew build --rerun-tasks` ✅ **207/207，0 失败**；`./gradlew runGameTest` ✅ **All 104 required tests passed**（= 103 条 g2xmc + 1 条 `minecraft:always_pass`，引用时写 103）。`CombatBarsTest` 本轮 10 项全跑 |
-| 未覆盖 | 战斗条**未实机目视**；没有自动化能证明客户端解码后真画出来；**旧客户端连新服务端的具体现象未实测**（`canSend` 只保证不发送，握手层面表现未知）；`CHANGELOG`/`D66` 中原先关于倒计时的承诺已撤回 |
+| 未覆盖 | 战斗条**已人工目视通过**（见下），但「没有自动化能证明客户端真画出来」仍未解决；**旧构建连新服务端的具体现象未实测**（`canSend` 只保证不发送，握手层面表现未知） |
+| 人工验收（2026-12-07，owner + 审查组） | **HUD 三条全部通过**：进战斗四条出现 / 数值跟随消耗与回复 / 退出立即消失，首帧前不画空条。报告：`docs/REVIEW-MANUAL-ACCEPTANCE-2026-12-07.md`，跟踪 issue #22。验收对象是 `00e1316`；`c23cb30` 只改通道 id 与文档，不改变可见行为。同一次验收发现的 B（战斗态可拆床、放回后整块消失）与 C（进战斗时自然回血回写打架、心形抖动）**均为既有代码缺陷，不在本 PR diff 内**，按 #22 另立切片 |
 
 ## 2026-12-07 — PR #20 初审整改：四条 NOTE 与一处口径变更
 
