@@ -40,7 +40,8 @@
   Dependabot security updates 与 vulnerability alerts。Dependabot 随即提出的
   `gradle-wrapper 9.8.2 → 9.9.3` 会作废 SEC-06 固定的 `distributionSha256Sum`
   并违反 `AGENTS.md` §11，已关闭并在 `dependabot.yml` 中 ignore `gradle-wrapper` / `gradle`。
-  `main` 分支保护仍未启用，留待 owner 决定
+  `main` 分支保护已按保守形态启用：禁止强推与删除，要求 `build` / `Analyze Java` 通过；
+  「必须走 PR」未开启（会改变协作方式，属策略决定）
 
 
 ### Fixed

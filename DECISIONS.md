@@ -1101,6 +1101,8 @@
 - **测试**：`./gradlew build` 与 `./gradlew test --rerun-tasks` 在严格校验下均通过。
   加元数据之前，`build` 精确失败于
   `minecraft-common-...jar ... failed verification`——证明校验确实在生效，不是空转。
-- **未完成**：`main` 分支保护仍未启用（会改变协作方式，留给 owner 决定）；
-  non-provider patterns / validity checks 两项 `PATCH` 不生效，疑似套餐或 UI 限制。
+- **分支保护（保守形态）**：`main` 已禁止强推与删除，并要求 `build` / `Analyze Java` 通过；
+  **未开启「必须走 PR」**——那会改变所有人的推送方式，属于策略决定，需要 owner 明示。
+  `strict=false` 避免无谓 rebase 摩擦，`enforce_admins=false` 保留管理员应急通道。
+- **未完成**：non-provider patterns / validity checks 两项 `PATCH` 不生效，疑似套餐或 UI 限制。
 

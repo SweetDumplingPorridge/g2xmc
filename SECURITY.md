@@ -54,5 +54,6 @@ The 2026-12-07 audit (`docs/REVIEW-SECURITY.md`) drove these; each has a test.
 - Dependency locking is not enabled; versions are pinned by hand in
   `gradle.properties` and `.github/dependabot.yml` ignores the pinned families.
 - Repository settings: secret scanning, push protection and Dependabot security
-  updates are on. Branch protection for `main` is still a policy decision for the
-  owner — it is the one audit item that changes how people are allowed to push.
+  updates are on. `main` rejects force pushes and deletion and requires the
+  `build` and `Analyze Java` checks to pass. Requiring every change to go through
+  a pull request is deliberately left off, so the owner can still push directly.

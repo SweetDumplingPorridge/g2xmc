@@ -148,8 +148,10 @@ Loom **下载**的输入仍在校验范围内。
 - `Dependabot security updates`、`vulnerability alerts`：**本轮开启**（此前为关闭）；
 - non-provider patterns 与 validity checks 两项：`PATCH` 返回 200 但状态不变，
   疑似当前套餐/UI 下才能设置，**未开启**，如实记录；
-- `main` 分支保护与必需状态检查：**仍未启用**（API 返回 404）。这是一项影响协作方式的
-  策略决定（例如启用「必须走 PR」之后就不能再直接向 `main` 推送），留给 owner 拍板。
+- `main` 分支保护：**已启用（保守形态）**——禁止强推、禁止删除分支、要求 `build` 与
+  `Analyze Java` 两个检查通过。**没有开启「必须走 PR」**：那会改变所有人的推送方式，
+  属于策略决定而非缺陷修复，留待 owner 明示。`strict=false`（不强制分支领先）以避免
+  无谓的 rebase 摩擦；`enforce_admins=false` 保留管理员应急通道。
 
 **开启 Dependabot 后的副作用（已处理）**：它立刻提了两个 PR，其中
 `gradle-wrapper 9.8.2 → 9.9.3` 会作废 SEC-06 固定的 `distributionSha256Sum`，
