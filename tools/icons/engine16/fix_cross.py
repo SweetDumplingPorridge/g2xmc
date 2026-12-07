@@ -162,58 +162,77 @@ COOL_HI = np.array([0x98, 0xA0, 0xB4], np.uint8)
 def readable_dark(a, bg_lum=DARK_SLOT_LUM):
     """Make a very dark material readable on the dark slot without brightening it.
 
-    Two edits, both local, and **no new colours except the rim**:
+    The review's note on the second attempt: "亮边解决了完全看不见，但 1× 深底时最显眼
+    的仍是一条直亮边；把亮边缩成短反光，给腰线或内侧腿缝留中间色；不要整体提亮。"
 
-      * the lower-right mass is pushed onto one of the sprite's own two darkest
-        tones -- the review's "加材质暗部", so the material gains a second band
-        instead of one flat blob;
-      * a cool-grey rim on the upper-left outer contour -- the review's "一小簇
-        冷灰反光" -- capped at 7 px, not a full outline, no black, no global gamma.
+    So the rim is now **two pixels**, not a column down the whole left edge, and the
+    separation work moves inside the garment:
 
-    The first version of this pass multiplied the shadow side by 0.82, which is
-    why the tile came out at 16 colours with near-black at luminance 2-4: it
-    invented tones the material never had. Reusing the existing dark tones keeps
-    the palette at sprite+2 and keeps the material honest.
+      * a short cool-grey reflection at the top-left corner (2 px, one brighter);
+      * a mid-tone waistline across the last row of the waist block;
+      * a mid-tone along both inner-leg seams.
+
+    The mid-tone is taken from the sprite's own palette -- the entry closest to
+    mid luminance -- so the palette grows by at most the two rim tones, and nothing
+    is brightened globally.
     """
     out = np.asarray(a, np.uint8).copy()
     mask = out[..., 3] > 0
     if not mask.any():
-        return out, dict(rim=0, shade=0, palette=0)
+        return out, dict(rim=0, waist=0, seam=0, palette=0)
 
     h, w = mask.shape
-    rgb = out[mask][:, :3].astype(float)
-    l = lum(rgb)
-    order = np.argsort(l)
-    unique = []
-    for i in order:
-        c = tuple(int(v) for v in rgb[i])
-        if c not in unique:
-            unique.append(c)
-        if len(unique) == 2:
-            break
-    tones = [out[mask][order[0]][:3].copy()]      # darkest existing
-    if len(unique) > 1:
-        tones.append(out[mask][order[min(len(order) - 1, len(order) // 4)]][:3].copy())
+    px = out[mask][:, :3]
+    uniq = {}
+    for c in map(tuple, px.tolist()):
+        uniq[c] = uniq.get(c, 0) + 1
+    lums = {c: float(lum(np.array(c, float))) for c in uniq}
+    mid = min(uniq, key=lambda c: abs(lums[c] - 70.0))
+    mid_c = np.array(mid, np.uint8)
 
-    yy, xx = np.mgrid[0:h, 0:w]
-    shade = mask & (yy >= h * 0.55) & (xx >= w * 0.5)
-    lm = lum(out[..., :3].astype(float))
-    for y, x in zip(*np.where(shade)):
-        # keep the pale glass alone: only the dark material gets pulled down
-        if lm[y, x] < 70:
-            out[y, x, :3] = tones[1] if lm[y, x] > 25 and len(tones) > 1 else tones[0]
+    rows_with = np.where(mask.any(axis=1))[0]
+    waist_end = None
+    # the waist is the run of fully-wide rows at the top; the first row where the
+    # garment splits into two legs bounds it
+    prev = None
+    for y in rows_with:
+        xs = np.where(mask[y])[0]
+        if prev is not None and xs[0] > prev:      # left edge stepped in -> legs start
+            waist_end = y
+            break
+        prev = xs[0]
+    waist = 0
+    if waist_end is not None and waist_end - 1 >= 0:
+        y = waist_end - 1
+        xs = np.where(mask[y])[0]
+        if len(xs):
+            out[y, xs[0] + 1:xs[-1], :3] = mid_c
+            waist = len(xs) - 2
+
+    seam = 0
+    if waist_end is not None:
+        for y in range(waist_end, h):
+            xs = np.where(mask[y])[0]
+            if len(xs) < 2:
+                continue
+            # two seams: right edge of the left leg, left edge of the right leg
+            gap = [i for i in range(len(xs) - 1) if xs[i + 1] - xs[i] > 1]
+            if gap:
+                i = gap[0]
+                out[y, xs[i], :3] = mid_c
+                out[y, xs[i + 1], :3] = mid_c
+                seam += 2
 
     rim_pts = []
-    for y in range(2, min(h - 1, 9)):
-        row = np.where(mask[y])[0]
-        if len(row):
-            rim_pts.append((y, int(row[0])))
-    rim_pts = rim_pts[:7]
+    for y in rows_with[:2]:
+        xs = np.where(mask[y])[0]
+        if len(xs):
+            rim_pts.append((y, int(xs[0])))
     for i, (y, x) in enumerate(rim_pts):
-        out[y, x, :3] = COOL_HI if i < 2 else COOL
+        out[y, x, :3] = COOL_HI if i == 0 else COOL
 
     pal = len(set(map(tuple, out[mask][:, :3].tolist())))
-    return out, dict(rim=len(rim_pts), shade=int(shade.sum()), palette=pal)
+    return out, dict(rim=len(rim_pts), waist=waist, seam=seam, palette=pal)
 
 
 def cool_readability(a):
@@ -266,13 +285,18 @@ def main():
                     rd = cool_readability(pass_a)
                     sc.update(rd)
                     sc['palette'] = info['palette']
+                    sc['waist'] = info['waist']
+                    sc['seam'] = info['seam']
                     # cool highlight is the point; banding and a small palette keep
-                    # it from turning into a brightened blob
+                    # it from turning into a brightened blob. `waist`/`seam` are the
+                    # review's "腰线或内侧腿缝留中间色", so they are scored too.
                     bonus = 1.0 * min(rd['cool'], 8)
                     bonus += 3.0 if rd['bands'] >= 2 else -3.0
                     bonus += 2.0 if info['palette'] <= 10 else -4.0
                     bonus += 2.0 if 90 <= rd['opaque'] <= 130 else -2.0
                     bonus += 2.0 if rd['dark'] >= 0.6 else -2.0
+                    bonus += 1.5 if info['waist'] >= 6 else -1.5
+                    bonus += 1.5 if info['seam'] >= 8 else -1.5
                     sc['score'] = round(sc['score'] + bonus, 2)
                     cands.append(dict(seed=seed, tile=pass_a, info=info, **sc))
                 else:
