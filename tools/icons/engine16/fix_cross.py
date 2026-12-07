@@ -284,8 +284,9 @@ def main():
                 candidates=[dict((k, v) for k, v in c.items() if k != 'tile')
                             for c in cands])
             Image.fromarray(best['tile']).save(os.path.join(OUT, '%d_fixed.png' % uid))
-            Image.fromarray(cands[0]['tile']).save(
-                os.path.join(OUT, '%d_seed%d_alt.png' % (uid, cands[0]['seed'])))
+            # deliberately no "<id>_alt.png": SEEDS[0] is often the winner, so an
+            # "alternative" written from cands[0] was a byte-identical duplicate
+            # of the chosen tile and read as if two options had been shipped.
             extra = ('  cool=%d bands=%d pal=%d dark=%.2f'
                      % (best['cool'], best['bands'], best['palette'], best['dark'])
                      if uid == 587 else '  removed=%d' % best['info']['removed'])
