@@ -57,6 +57,20 @@ class CombatBarsTest {
 				"combat_resources carries eight floats and no countdown field");
 	}
 
+	/**
+	 * The channel id is versioned on purpose (second-round review, PR #20).
+	 *
+	 * <p>A preview build of this branch shipped {@code combat_resources} with a
+	 * trailing varint. Reusing that id for a shorter layout is the SEC-04 mistake:
+	 * the client would read eight floats and hand the leftover byte to the next
+	 * packet. Pinning the id here means the change cannot be undone by accident.
+	 */
+	@Test
+	void theChannelIdIsVersionedSoTheOldLayoutCannotBeCrossRead() {
+		assertEquals("g2xmc:combat_resources_v2", CombatResourcesPayload.TYPE.id().toString(),
+				"the four-bar layout must not reuse the preview id, whose layout carried a varint");
+	}
+
 	@Test
 	void encoderClampsRatherThanSendingAnUnreadableValue() {
 		RegistryFriendlyByteBuf buf = buffer();

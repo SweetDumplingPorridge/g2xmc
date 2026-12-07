@@ -48,12 +48,13 @@ public final class Bars {
 	}
 
 	/**
-	 * Whether this client declared the {@code combat_resources} channel.
+	 * Whether this client declared the four-bar channel.
 	 *
-	 * <p>A client on an older build never learns the new payload type from the
-	 * play-phase register handshake, so sending to it would be dropped at best and
-	 * could be treated as a malformed packet at worst. Skipping is the only safe
-	 * behaviour and it costs one set lookup per send, not per tick.
+	 * <p>Note what this can and cannot answer. It reports whether the client
+	 * registered {@link CombatResourcesPayload#TYPE}; it says nothing about layout,
+	 * which is why the id carries a version and an older preview build (same id,
+	 * trailing varint) is kept apart by the id change rather than by this check.
+	 * Sending to a client that never declared the channel is the case this guards.
 	 */
 	public static boolean canSend(ServerPlayer player) {
 		return ServerPlayNetworking.canSend(player, CombatResourcesPayload.TYPE);

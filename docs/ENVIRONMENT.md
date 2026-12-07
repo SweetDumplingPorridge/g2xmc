@@ -73,11 +73,18 @@ it cannot parse it — which is why new payload types are added as **new ids**
 instead of changing an existing layout (see the SEC-04 entry in `DECISIONS.md`).
 
 New sends check `ServerPlayNetworking.canSend(player, TYPE)` first and skip a
-client that did not declare the channel, so an older client is **not** sent data
-it cannot decode (`Bars.canSend`, D66 decision 6). What a strictly older client
-then experiences — silently missing HUD data, or being disconnected by the
-handshake — **has not been observed on a real client**; do not state either as a
-measured result. See D66 and the "not covered" notes in `PROGRESS.md`.
+client that did not declare the channel (`Bars.canSend`, D66 decision 6). That
+check answers "did this client declare this id" — it **cannot** distinguish a
+different layout under the same id. That is why the combat bar channel is
+`combat_resources_v2` rather than a revised `combat_resources`: a preview build of
+this branch shipped the old id with an extra varint, and only a new id keeps the
+two from cross-reading.
+
+So the requirement is a **single build**: client and server must both carry the
+new id and its layout. What a build without it experiences — the bars silently
+missing, or a handshake disconnect — **has not been observed on a real client**;
+do not state either as a measured result. See D66 and the "not covered" notes in
+`PROGRESS.md`.
 
 ## 4. Source code locations (agent-readable)
 

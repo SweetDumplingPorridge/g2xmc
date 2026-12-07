@@ -17,13 +17,23 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
  * values, and the byte format is written by {@link Bars#encode} and read by
  * {@link Bars#decode} so it can be pinned by a unit test without a game
  * bootstrap.
+ *
+ * <h2>Why the channel id carries a version</h2>
+ * A preview build of this branch shipped the same type id with a trailing
+ * varint countdown. {@code canSend} answers "did this client declare the
+ * channel", which is exactly the question it cannot answer for that build: the
+ * channel matches, the layout does not, so the client would read eight floats
+ * and then hand the leftover varint to the next packet. That is the SEC-04
+ * lesson (never change a shipped layout under the same id), so the four-bar
+ * layout is registered as a <em>new</em> id. An old preview jar declares the
+ * old id, is never sent the new one, and the two cannot cross-read.
  */
 public record CombatResourcesPayload(double stamina, double staminaMax, double shield, double shieldMax,
 		double armour, double armourMax, double pain, double painMax)
 		implements CustomPacketPayload {
 
 	public static final CustomPacketPayload.Type<CombatResourcesPayload> TYPE = new CustomPacketPayload.Type<>(
-			dev.g2xmc.G2xmc.id("combat_resources"));
+			dev.g2xmc.G2xmc.id("combat_resources_v2"));
 
 	/**
 	 * The wire format lives in {@link Bars} so it can be unit-tested without the
