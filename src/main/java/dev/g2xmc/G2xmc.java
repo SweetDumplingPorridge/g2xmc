@@ -40,6 +40,9 @@ public final class G2xmc implements ModInitializer {
 		dev.g2xmc.data.GameplayData.init();
 		G2Components.init();
 		G2Items.init();
+		// Art-pipeline stubs for the issue #9 preview. No gameplay code may depend
+		// on them; see PreviewItems for why they live in their own namespace.
+		dev.g2xmc.registry.PreviewItems.init();
 		// Legacy currency items are resolved after item registration, so a bad id in
 		// economy.json fails at startup instead of leaving stacks unconvertible.
 		dev.g2xmc.player.Economy.init();

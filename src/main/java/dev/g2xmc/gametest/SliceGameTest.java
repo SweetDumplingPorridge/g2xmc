@@ -100,6 +100,20 @@ public final class SliceGameTest {
 		helper.succeed();
 	}
 
+	/**
+	 * The art-preview stubs, kept in the {@code preview:} namespace (D66).
+	 *
+	 * <p>Registered here rather than as its own annotated class: the
+	 * {@code fabric-gametest} entrypoint names one class, so a standalone annotated
+	 * class is never discovered -- it compiles, runs under no test, and silently
+	 * contributes nothing.
+	 */
+	@GameTest(maxTicks = 20)
+	public void previewStubsAreRegistered(GameTestHelper helper) {
+		PreviewItemsGameTest.assertStubsAreRegistered();
+		helper.succeed();
+	}
+
 	@GameTest(maxTicks = 60)
 	public void profileDefaultsAndPassiveApply(GameTestHelper helper) {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
