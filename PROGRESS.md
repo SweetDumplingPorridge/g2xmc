@@ -1,5 +1,53 @@
 # PROGRESS
 
+## 2026-12-07 — 安全整改第三轮：PR #13 第二轮复审
+
+| 项 | 内容 |
+| --- | --- |
+| 触发 | 第二轮复审要求补两处验收、建议补一处正例 |
+| **更正** | 我上一轮报告「新增 `aDisconnectDoesNotCarrySpentPools`」**是错的**：该测试不在 `95edbd4` 里。原因是我连续三个脚本改同一文件，最后那个替换区间把断线测试一并删掉了，而脚本只报告自己插入成功，我没验证目标方法事后仍存在就写了报告。本轮改为写入后立即 grep 验证 + 提交前核对 `@GameTest` 计数 |
+| SEC-04 | 新增 `CombatSyncCodecTest` 5 项：**手写**旧版字节序列喂给真实 `CODEC.decode`（不经过被测编码器）、往返、计数前缀仍在写、计数不符/负数拒收。反向验证：删掉编码器的前缀写入后精确失败 |
+| SEC-02 | 补三条 GameTest：断线不携带、重生不携带、**主动退出仍武装冷却**（对照组）。三条都在文件末尾追加，避免再被区间替换吞掉。mock 玩家需显式给 `int`（护盾来源）与 `ARMOR`，否则断言空转 |
+| SEC-01 | 分发测试正例补 `g2 skill list` |
+| 测试 | 单测 191 → **196**；GameTest 100 → **103** |
+| 反向验证 | ① 删编码器长度前缀 → `expected: <4> but was: <0>`；② `exit` 改回无条件武装冷却 → 两条重连测试精确失败 |
+| 稳定性 | GameTest 连续 3 次 103/103 |
+| 已知 flaky | 稳定性连跑中一次 `a dead cow without attack_damage did not convert` 崩溃（既有测试，非本次改动），随后三次复用相同提交均通过；未修复，仅记录 |
+| 仍未完成 | SEC-07 依赖校验/锁定；SEC-08 分支保护与 secret scanning；RCON 生产部署核对 |
+
+## 2026-12-07 — 安全整改第二轮：PR #13 审查意见
+
+| 项 | 内容 |
+| --- | --- |
+| 触发 | 审查者对 PR #13（`cf1dbcd`）提出四条：调试默认值、按子命令分权、限流误伤连射、协议兼容 |
+| SEC-01 | 调试开关改 **opt-in**（未设置即关）；`build.gradle` 三个 run 任务显式传 `-Dg2xmc.debugCommands=true` 保住开发便利。权限门从 `skill` 字面量下移到 `skill unlock`，`skill list` 与施放技能恢复开放 |
+| SEC-02 | `clearAll()` 补清 `CARRIED`；类注释加显式生命周期表。**修掉一个真实缺陷**：`CombatLifecycle.exit` 原先对所有原因都武装冷却，导致断线重连 30 s 内也拿不到满状态；现按 `Reason.MANUAL` 区分 |
+| SEC-03 | 拆 `FIRE`(24/s) 与 `CONTROL`(8/s)。原先 combat 12/s 低于自动武器 20/s 的发送速率，会吞连射并与控制动作抢额度 |
+| SEC-04 | 长度前缀**保留**（不再在同一报文 id 下改布局），解码时要求等于协议常量，否则断连 |
+| 测试 | 单测 177 → **191**（`DebugFlagTest` 5、`PacketBoundsTest` 7、`RequestBudgetTest` +2）；GameTest 99 → **100**（命令分发、断线不携带、调试开关） |
+| 反向验证 | ① 删 `kit` 的门 → 命令分发测试精确失败；② FIRE 调回 12 → 两条连射测试精确失败（`only 24 of 40`） |
+| 测试自身的错误 | 最初断言「管理命令解析失败」——实测能解析。Brigadier 的 `requires` 在 dispatch/补全生效，不在 parse 生效；已改为断言执行期拒绝 |
+| 仍未完成 | SEC-07 依赖校验/锁定；SEC-08 分支保护与 secret scanning（仓库设置）；RCON 生产部署核对 |
+
+## 2026-12-07 — 安全整改（issue #12 / D64）
+
+| 项 | 内容 |
+| --- | --- |
+| 触发 | 网络安全审查者提交 issue #12，基准 `d1c8395`，列出 SEC-01..08 共 8 条。整改报告见 `docs/REVIEW-SECURITY.md` |
+| **分支隔离** | 发现会话当时停在同事的 `feat/icon-pipeline` 上（本地 `main` 也被错置到该提交）。先把改动 stash、把 `main` 指回 `origin/main`（`d1c8395`），再新建 `security/audit-2026-12-07` 恢复工作；`tools/icons/` 属于同事的美工流水线，已从本分支剔除 |
+| SEC-01 | `/g2` 的 12 个分支加两档门：`admin`（`Permissions.COMMANDS_GAMEMASTER`，同 `/gamemode`）覆盖 character/skill/kit/talent；`debug` 额外受 `-Dg2xmc.debugCommands` 控制，覆盖 level/state/spawn/marker/convert/locate/noise。`info`/`combat`/`skill list`/施放自己的技能保持开放。`level add` 参数夹到 1..100，`state add` 加六维白名单与 Tab 补全 |
+| SEC-02 | 退出后 30 s 内重进战斗不再补满耐力/护盾/护甲容量：`CombatSession.withinReentryCooldown` + `CombatResources.CARRIED` + `G2Armor.REFILL_LOCKED`。30 s 长于这些池的自然回复量，故该操作比直接等回复更亏 |
+| SEC-03 | 新增 `net/RequestBudget`：每玩家每通道 1 s 窗口（combat 12、其余 4），拒下的请求静默丢弃；断线与关服清理 |
+| SEC-04 | 新增 `net/PacketBounds`：四个 S2C 报文在分配前校验集合长度与字符串上限，越界抛 `DecoderException`；`CombatSyncPayload` 槽位数改为协议常量 |
+| SEC-05 | `dev_rcon.py` 改读 `G2_RCON_PASSWORD`，未设置即退出，并拒绝非回环主机；本机 `run/server/server.properties` 的开发密码已轮换（该目录从未入库） |
+| SEC-06 | wrapper 固定 `distributionSha256Sum`（官方发布值 `21bd5da2…`，与本机缓存 zip 实测哈希一致），`validateDistributionUrl` 转 true，`retries` 0→3 |
+| SEC-07 | **未完成**：dependency verification/locking 需完整解析依赖树（本机网络受限）且镜像哈希需 owner 裁定，已记入报告剩余清单 |
+| SEC-08 | 两个工作流所有 `uses:` 固定到完整 commit SHA；`checkout` 加 `persist-credentials: false`；新增 `.github/dependabot.yml`（排除 Fabric/MC/Loom）与 `.github/workflows/codeql.yml`；`.gitignore` 补 secrets 规则。分支保护与 secret scanning 属仓库设置，代码改不了 |
+| 测试 | 单测 **170 → 177**：新增 `RequestBudgetTest` 7 项。GameTest **96 → 99**：新增 `reenteringCombatInsideTheCooldownKeepsConsumedPools`、`...KeepsTheSpentPlate`、`theAdminGateRefusesANormalPlayer` |
+| 反向验证 | 把重进冷却判定短路后，`...KeepsConsumedPools` 精确失败 `re-entering refilled stamina from 20.0 to 100.0`；恢复后 99/99 |
+| 验收 | `./gradlew build` ✅ 177/177；`./gradlew runGameTest` ✅ 99/99；Python ✅ 10/10；`./gradlew --version` ✅ 9.8.2 |
+| 未覆盖 | ① 未在真实客户端验证权限拒绝与限流的界面表现（GameTest 只覆盖服务端判定）；② 未做高频请求压测，`RequestBudget` 阈值按报文语义估算；③ SEC-07 见上；④ 分支保护/secret scanning 需仓库管理员操作 |
+
 ## 2026-12-06 — 处理 PR #10 的经济审查：修掉材料套利与两个 P2/P3
 
 | 项 | 内容 |

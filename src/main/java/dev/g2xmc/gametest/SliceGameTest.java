@@ -1391,7 +1391,7 @@ public final class SliceGameTest {
 		// INT gives shield: 60 points -> 60 * 0.1418440 = 8.5 shield.
 		state.stats.put("int", 60);
 		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
-		dev.g2xmc.combat.CombatResources.refill(player);
+		dev.g2xmc.combat.CombatResources.refill(player, true);
 
 		double shieldBefore = dev.g2xmc.combat.CombatResources.shield(player);
 		helper.assertTrue(shieldBefore > 0.0, "INT points did not produce any shield");
@@ -1417,7 +1417,7 @@ public final class SliceGameTest {
 		state.stats.clear();
 		state.stats.put("int", 30);
 		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
-		dev.g2xmc.combat.CombatResources.refill(player);
+		dev.g2xmc.combat.CombatResources.refill(player, true);
 
 		double shield = dev.g2xmc.combat.CombatResources.shield(player);
 		double damage = shield + 4.0;
@@ -1440,7 +1440,7 @@ public final class SliceGameTest {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
 		player.getFoodData().setFoodLevel(20);
 		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
-		dev.g2xmc.combat.CombatResources.refill(player);
+		dev.g2xmc.combat.CombatResources.refill(player, true);
 
 		double before = dev.g2xmc.combat.CombatResources.stamina(player);
 		helper.assertTrue(dev.g2xmc.combat.CombatResources.spendStamina(player,
@@ -1489,7 +1489,7 @@ public final class SliceGameTest {
 		Profiles.get(player).current().stats.clear();
 		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
 		player.getAttribute(Attributes.ARMOR).setBaseValue(10.0);
-		dev.g2xmc.combat.G2Armor.refill(player);
+		dev.g2xmc.combat.G2Armor.refill(player, true);
 
 		double capacityBefore = dev.g2xmc.combat.G2Armor.capacity(player);
 		helper.assertTrue(Math.abs(capacityBefore - 40.0) < 1e-6,
@@ -1516,7 +1516,7 @@ public final class SliceGameTest {
 		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
 		// 1 armour point -> coverage 0.05, pool 4.
 		player.getAttribute(Attributes.ARMOR).setBaseValue(1.0);
-		dev.g2xmc.combat.G2Armor.refill(player);
+		dev.g2xmc.combat.G2Armor.refill(player, true);
 
 		var result = dev.g2xmc.combat.DamagePipeline.resolve(player,
 				dev.g2xmc.combat.DamageKind.MELEE, 200.0, 1.0);
@@ -1741,7 +1741,7 @@ public final class SliceGameTest {
 		state.stats.clear();
 		state.stats.put("int", 60);
 		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
-		dev.g2xmc.combat.CombatResources.refill(player);
+		dev.g2xmc.combat.CombatResources.refill(player, true);
 		double shieldBefore = dev.g2xmc.combat.CombatResources.shield(player);
 		helper.assertTrue(shieldBefore > 0.0, "INT points did not produce any shield");
 
@@ -1760,7 +1760,7 @@ public final class SliceGameTest {
 	public void fullPainBarStaggersAndBlocksFiring(GameTestHelper helper) {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
 		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
-		dev.g2xmc.combat.CombatResources.refill(player);
+		dev.g2xmc.combat.CombatResources.refill(player, true);
 
 		dev.g2xmc.combat.CombatResources.addPain(player,
 				dev.g2xmc.combat.CombatResources.painMax(player));
@@ -1966,7 +1966,7 @@ public final class SliceGameTest {
 	public void rollAndSlideSpendStamina(GameTestHelper helper) {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
 		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
-		dev.g2xmc.combat.CombatResources.refill(player);
+		dev.g2xmc.combat.CombatResources.refill(player, true);
 
 		double before = dev.g2xmc.combat.CombatResources.stamina(player);
 		helper.assertTrue(dev.g2xmc.combat.CombatRoll.act(player, false), "a roll should pass");
@@ -2000,7 +2000,7 @@ public final class SliceGameTest {
 	public void quickMeleeHitsAndCostsStamina(GameTestHelper helper) {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
 		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
-		dev.g2xmc.combat.CombatResources.refill(player);
+		dev.g2xmc.combat.CombatResources.refill(player, true);
 
 		// Place the target above the floor and the player right behind it: the
 		// melee requires line of sight, and a zombie pushed into the ground would
@@ -2041,7 +2041,7 @@ public final class SliceGameTest {
 		double baseSpeed = player.getAttributeValue(Attributes.MOVEMENT_SPEED);
 
 		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
-		dev.g2xmc.combat.CombatResources.refill(player);
+		dev.g2xmc.combat.CombatResources.refill(player, true);
 		dev.g2xmc.combat.CombatResources.addPain(player,
 				dev.g2xmc.combat.CombatResources.painMax(player));
 		dev.g2xmc.combat.CombatResources.tick(player);
@@ -2067,7 +2067,7 @@ public final class SliceGameTest {
 	public void reEnteringCombatKeepsThePools(GameTestHelper helper) {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
 		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
-		dev.g2xmc.combat.CombatResources.refill(player);
+		dev.g2xmc.combat.CombatResources.refill(player, true);
 
 		// Spend some stamina and carry some pain, then ask to enter combat again.
 		helper.assertTrue(dev.g2xmc.combat.CombatRoll.act(player, false), "the roll should pass");
@@ -2942,6 +2942,260 @@ public final class SliceGameTest {
 		dev.g2xmc.character.CharacterSwitch.switchTo(player, "aya", false);
 		helper.assertTrue(aya.skillPoints == tablePrice,
 				"an old save must refund the table price " + tablePrice + ", got " + aya.skillPoints);
+		helper.succeed();
+	}
+
+	// ---- security audit (issue #12) ----
+
+	/**
+	 * SEC-02: leaving and immediately re-entering combat must not refill the pools.
+	 *
+	 * <p>The duplicate-enter case is already covered by the same-state short
+	 * circuit; this is the gap case, where a player toggles off and on to be handed
+	 * full stamina and shield mid-fight.
+	 */
+	@GameTest(maxTicks = 60)
+	public void reenteringCombatInsideTheCooldownKeepsConsumedPools(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.getInventory().clearContent();
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+
+		double fullStamina = dev.g2xmc.combat.CombatResources.stamina(player);
+		double fullShield = dev.g2xmc.combat.CombatResources.shield(player);
+		helper.assertTrue(fullStamina > 0, "the fixture must start with stamina");
+
+		dev.g2xmc.combat.CombatResources.spendStamina(player, fullStamina * 0.8);
+		dev.g2xmc.combat.CombatResources.spendShield(player, fullShield * 0.8);
+		double spentStamina = dev.g2xmc.combat.CombatResources.stamina(player);
+		double spentShield = dev.g2xmc.combat.CombatResources.shield(player);
+
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, false);
+		helper.assertTrue(dev.g2xmc.combat.CombatSession.withinReentryCooldown(player),
+				"an immediate re-entry must be inside the cooldown");
+
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		double afterStamina = dev.g2xmc.combat.CombatResources.stamina(player);
+		double afterShield = dev.g2xmc.combat.CombatResources.shield(player);
+		helper.assertTrue(afterStamina <= spentStamina + 1e-6,
+				"re-entering refilled stamina from " + spentStamina + " to " + afterStamina
+						+ " (full was " + fullStamina + ")");
+		helper.assertTrue(afterShield <= spentShield + 1e-6,
+				"re-entering refilled shield from " + spentShield + " to " + afterShield
+						+ " (full was " + fullShield + ")");
+		helper.succeed();
+	}
+
+	/** SEC-02: the spent armour plate is likewise not refunded by a quick re-entry. */
+	@GameTest(maxTicks = 60)
+	public void reenteringCombatInsideTheCooldownKeepsTheSpentPlate(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.getInventory().clearContent();
+		// A mock player wears no armour; give it the points a plate set would, or
+		// the capacity pool is zero and this test proves nothing.
+		var armor = player.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.ARMOR);
+		helper.assertTrue(armor != null, "the player has no ARMOR attribute");
+		armor.setBaseValue(20.0);
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+
+		double full = dev.g2xmc.combat.G2Armor.capacity(player);
+		helper.assertTrue(full > 0, "the fixture must have armour capacity, points="
+				+ dev.g2xmc.combat.G2Armor.armorPoints(player));
+		dev.g2xmc.combat.G2Armor.consume(player, full * 0.75);
+		double spent = dev.g2xmc.combat.G2Armor.capacity(player);
+
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, false);
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+
+		double after = dev.g2xmc.combat.G2Armor.capacity(player);
+		helper.assertTrue(after <= spent + 1e-6,
+				"re-entering refilled the plate from " + spent + " to " + after + " (full was " + full + ")");
+		helper.succeed();
+	}
+
+	/**
+	 * SEC-01 (review): the split must be by subcommand, not by branch name.
+	 *
+	 * <p>The first attempt gated the whole {@code skill} literal, which also hid
+	 * {@code skill list} and casting -- the two the player is meant to use.
+	 *
+	 * <p>How {@code requires} actually behaves: Brigadier applies it when
+	 * dispatching and when filtering completions, <b>not</b> while parsing. So the
+	 * check here is the refusal at execution time, which is the property that
+	 * matters; asserting that the node fails to parse would have been wrong, and
+	 * that is exactly what the first version of this test did.
+	 */
+	@GameTest(maxTicks = 40)
+	public void selfServiceCommandsStayOpenAndAdminOnesAreRefused(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		var source = player.createCommandSourceStack();
+		var dispatcher = source.getServer().getCommands().getDispatcher();
+
+		assertRuns(helper, dispatcher, source, "g2 info");
+		assertRuns(helper, dispatcher, source, "g2 combat");
+		// The review asked for this one specifically: without it, gating the whole
+		// `skill` literal again would pass every other assertion here.
+		assertRuns(helper, dispatcher, source, "g2 skill list");
+
+		// "Refused" means execute() throws, not that the node is absent: requires()
+		// hides a node from completions but the tree still parses it.
+		assertRefused(helper, dispatcher, source, "g2 kit");
+		assertRefused(helper, dispatcher, source, "g2 character set aya");
+		assertRefused(helper, dispatcher, source, "g2 skill unlock wind_dash");
+		helper.succeed();
+	}
+
+	/** Runs a command that must succeed for this source. */
+	private static void assertRuns(GameTestHelper helper,
+			com.mojang.brigadier.CommandDispatcher<net.minecraft.commands.CommandSourceStack> dispatcher,
+			net.minecraft.commands.CommandSourceStack source, String command) {
+		try {
+			dispatcher.execute(command, source);
+		} catch (Exception e) {
+			helper.fail("a self-service command must run, `" + command + "` failed: " + e.getMessage());
+		}
+	}
+
+	/** Asserts the command is refused at execution time (the requires() gate). */
+	private static void assertRefused(GameTestHelper helper,
+			com.mojang.brigadier.CommandDispatcher<net.minecraft.commands.CommandSourceStack> dispatcher,
+			net.minecraft.commands.CommandSourceStack source, String command) {
+		boolean refused = false;
+		try {
+			dispatcher.execute(command, source);
+		} catch (Exception e) {
+			refused = true;
+		}
+		helper.assertTrue(refused,
+				"an administrative command must be refused, `" + command + "` was allowed");
+	}
+
+	/** SEC-01: the admin and debug gates refuse an ordinary (non-op) player. */
+	@GameTest(maxTicks = 40)
+	public void theAdminGateRefusesANormalPlayer(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		helper.assertFalse(dev.g2xmc.command.G2Permissions.admin(player.createCommandSourceStack()),
+				"a mock (non-op) player must not pass the admin gate");
+		helper.assertFalse(dev.g2xmc.command.G2Permissions.debug(player.createCommandSourceStack()),
+				"a mock (non-op) player must not pass the debug gate either");
+		helper.succeed();
+	}
+
+
+	// ---- security audit SEC-02: lifecycle on reconnect and on a manual leave ----
+
+	/**
+	 * SEC-02 (review): a disconnect must not leave the returning player on a
+	 * half-empty bar.
+	 *
+	 * <p>The lifecycle rules in {@code CombatResources} say a reconnect starts
+	 * full. Arming the re-entry cooldown on every exit would have broken that: the
+	 * player comes back to a bar they cannot explain and cannot see a timer for.
+	 * This covers all three resources, because stamina alone would not show a
+	 * shield or plate regression.
+	 */
+	@GameTest(maxTicks = 60)
+	public void aDisconnectDoesNotCarrySpentPools(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.getInventory().clearContent();
+		var armor = player.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.ARMOR);
+		helper.assertTrue(armor != null, "the player has no ARMOR attribute");
+		armor.setBaseValue(20.0);
+		// Shield comes from INT (see shieldAbsorbsBeforePain...); a mock player has
+		// no stat points at all, so grant some or every shield assertion is vacuous.
+		Profiles.get(player).current().stats.put("int", 60);
+
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		double fullStamina = dev.g2xmc.combat.CombatResources.stamina(player);
+		double fullShield = dev.g2xmc.combat.CombatResources.shield(player);
+		double fullPlate = dev.g2xmc.combat.G2Armor.capacity(player);
+		helper.assertTrue(fullStamina > 0, "the fixture must start with stamina");
+		helper.assertTrue(fullShield > 0, "the fixture must start with shield");
+		helper.assertTrue(fullPlate > 0, "the fixture must start with armour capacity, points="
+				+ dev.g2xmc.combat.G2Armor.armorPoints(player));
+
+		dev.g2xmc.combat.CombatResources.spendStamina(player, fullStamina * 0.8);
+		dev.g2xmc.combat.CombatResources.spendShield(player, fullShield * 0.8);
+		dev.g2xmc.combat.G2Armor.consume(player, fullPlate * 0.8);
+
+		// A disconnect is not a manual leave: no cooldown, no carry.
+		dev.g2xmc.combat.CombatLifecycle.exit(player,
+				dev.g2xmc.combat.CombatLifecycle.Reason.DISCONNECT);
+		helper.assertFalse(dev.g2xmc.combat.CombatSession.withinReentryCooldown(player),
+				"a disconnect must not arm the re-entry cooldown");
+
+		// Reconnect.
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		double stamina = dev.g2xmc.combat.CombatResources.stamina(player);
+		double shield = dev.g2xmc.combat.CombatResources.shield(player);
+		double plate = dev.g2xmc.combat.G2Armor.capacity(player);
+		helper.assertTrue(stamina >= fullStamina - 1e-6,
+				"a reconnect must restore stamina: " + stamina + " of " + fullStamina);
+		helper.assertTrue(shield >= fullShield - 1e-6,
+				"a reconnect must restore shield: " + shield + " of " + fullShield);
+		helper.assertTrue(plate >= fullPlate - 1e-6,
+				"a reconnect must restore the plate: " + plate + " of " + fullPlate);
+		helper.succeed();
+	}
+
+	/**
+	 * SEC-02: the same three resources after a real death.
+	 *
+	 * <p>Respawn is treated like a disconnect -- full -- rather than like a manual
+	 * leave, because a player who just died should not be handed a spent bar.
+	 */
+	@GameTest(maxTicks = 60)
+	public void aRespawnDoesNotCarrySpentPools(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.getInventory().clearContent();
+		var armor = player.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.ARMOR);
+		helper.assertTrue(armor != null, "the player has no ARMOR attribute");
+		armor.setBaseValue(20.0);
+		Profiles.get(player).current().stats.put("int", 60);
+
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		double fullStamina = dev.g2xmc.combat.CombatResources.stamina(player);
+		double fullShield = dev.g2xmc.combat.CombatResources.shield(player);
+		dev.g2xmc.combat.CombatResources.spendStamina(player, fullStamina * 0.8);
+		dev.g2xmc.combat.CombatResources.spendShield(player, fullShield * 0.8);
+
+		dev.g2xmc.combat.CombatLifecycle.exit(player,
+				dev.g2xmc.combat.CombatLifecycle.Reason.RESPAWN);
+		helper.assertFalse(dev.g2xmc.combat.CombatSession.withinReentryCooldown(player),
+				"a respawn must not arm the re-entry cooldown");
+
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		helper.assertTrue(dev.g2xmc.combat.CombatResources.stamina(player) >= fullStamina - 1e-6,
+				"a respawn must restore stamina");
+		helper.assertTrue(dev.g2xmc.combat.CombatResources.shield(player) >= fullShield - 1e-6,
+				"a respawn must restore shield");
+		helper.succeed();
+	}
+
+	/**
+	 * SEC-02: a manual leave still follows the documented rule.
+	 *
+	 * <p>This is the counterpart to the two tests above: the cooldown has to stay
+	 * effective for the case it was added for, or the fix for the reconnect bug
+	 * would simply have removed the protection.
+	 */
+	@GameTest(maxTicks = 60)
+	public void aManualLeaveStillArmsTheCooldown(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.getInventory().clearContent();
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		double fullStamina = dev.g2xmc.combat.CombatResources.stamina(player);
+		dev.g2xmc.combat.CombatResources.spendStamina(player, fullStamina * 0.8);
+		double spent = dev.g2xmc.combat.CombatResources.stamina(player);
+
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, false);   // Reason.MANUAL
+		helper.assertTrue(dev.g2xmc.combat.CombatSession.withinReentryCooldown(player),
+				"a manual leave must arm the cooldown");
+
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		double after = dev.g2xmc.combat.CombatResources.stamina(player);
+		helper.assertTrue(after <= spent + 1e-6,
+				"a manual re-entry inside the cooldown must not refill stamina: "
+						+ spent + " -> " + after + " (full " + fullStamina + ")");
 		helper.succeed();
 	}
 }

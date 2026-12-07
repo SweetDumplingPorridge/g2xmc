@@ -4,6 +4,33 @@
 
 ## [Unreleased]
 
+### Security
+
+- 安全整改（issue #12 / D64）：整改记录见 `docs/REVIEW-SECURITY.md`
+- **SEC-01**：`/g2` 的状态变更与调试分支改为需要 `commands/gamemaster` 权限。
+  调试命令改为 **opt-in**：只有 `-Dg2xmc.debugCommands=true` 时才存在，未设置即关闭
+  （开发用的 `runClient`/`runServer`/`runGameTest` 已自动带上该参数）。权限按**子命令**
+  区分：`skill list` 与施放自己的技能对玩家开放，只有 `skill unlock`、`kit`、
+  `character set`、`talent` 等需要管理员。`level add` 参数夹到 1..100，
+  `state add` 只接受六维属性 id
+- **SEC-02**：退出后 30 s 内重进战斗不再补满耐力、护盾与护甲容量，
+  防止「掉血就退出重进」变成免费回血。该冷却只对**主动退出**生效：
+  断线重连与死亡重生照常满状态（规则写成表格记在 `CombatResources` 类注释里，
+  三种情形各有 GameTest 覆盖）
+- **SEC-03**：新增 `RequestBudget`，每玩家每通道 1 秒窗口限流；被拒的请求静默丢弃，
+  断线与关服清理。射击意图与控制动作分开计额度（射击 24/秒，控制 8/秒），
+  避免自动武器 20 次/秒的连射被限流吞掉，也避免连射饿死换弹/瞄准/切枪
+- **SEC-04**：新增 `PacketBounds`，四个服务端→客户端报文在分配前校验集合长度与字符串上限。
+  `CombatSyncPayload` **保留**原有的槽位数前缀（不改变报文布局），但要求它等于协议常量，
+  否则直接断连。`CombatSyncCodecTest` 用手写的旧版字节序列验证真实编解码器的兼容性，
+  不只是测通用 buffer 助手
+- **SEC-05**：`tools/dev_rcon.py` 从环境变量读密码，未设置即退出，并拒绝非回环主机
+- **SEC-06**：Gradle wrapper 固定 `distributionSha256Sum`（官方发布值，与本机缓存实测一致），
+  重新启用 `validateDistributionUrl`
+- **SEC-08**：CI 的所有 `uses:` 固定到完整 commit SHA；`checkout` 关闭凭据持久化；
+  新增 Dependabot 与 CodeQL 配置；`.gitignore` 补 secrets 规则
+
+
 ### Fixed
 
 - **材料套利（经济审查 P1）**：铸造是 3 材料 → 6 发，退弹却按每发 1 材料计价，

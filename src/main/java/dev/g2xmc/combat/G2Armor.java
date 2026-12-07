@@ -52,6 +52,12 @@ public final class G2Armor {
 		return Math.max(rules.capacityMinimum(), armorPoints(player) * rules.capacityPerArmorPoint());
 	}
 
+	/**
+	 * Pool value carried across a short re-entry, so leaving and re-entering combat
+	 * cannot refill a spent plate (security audit SEC-02).
+	 */
+	private static final Map<UUID, Double> REFILL_LOCKED = new HashMap<>();
+
 	/** Remaining plate capacity; a player who never took a hit starts full. */
 	public static double capacity(ServerPlayer player) {
 		return CAPACITY.computeIfAbsent(player.getUUID(), key -> maxCapacity(player));
@@ -96,17 +102,54 @@ public final class G2Armor {
 		}
 	}
 
-	public static void refill(ServerPlayer player) {
+	/**
+	 * Fills the plate to its current maximum.
+	 *
+	 * <p>Security audit SEC-02: the session exit clears the pool, so a plain refill
+	 * on re-entry hands back a full plate. Entering combat therefore refills only
+	 * when the player is outside the re-entry cooldown; inside it, the pool stays
+	 * at whatever {@link #clearIfExpired} left, which is spent.
+	 *
+	 * @param fresh {@code true} for login/respawn, {@code false} for entering combat
+	 */
+	public static void refill(ServerPlayer player, boolean fresh) {
+		if (!fresh && dev.g2xmc.combat.CombatSession.withinReentryCooldown(player)) {
+			// Keep the spent pool: the exit stored it under REFILL_LOCKED.
+			Double kept = REFILL_LOCKED.remove(player.getUUID());
+			CAPACITY.put(player.getUUID(), kept == null ? 0.0 : Math.min(kept, maxCapacity(player)));
+			return;
+		}
+		REFILL_LOCKED.remove(player.getUUID());
 		CAPACITY.put(player.getUUID(), maxCapacity(player));
 	}
 
+	/** Always-full variant for login and respawn paths. */
+	public static void refillFresh(ServerPlayer player) {
+		refill(player, true);
+	}
+
+	/**
+	 * Drops the pool but remembers its value when the player may soon re-enter.
+	 *
+	 * <p>Called from the session exit. Outside the cooldown the value is simply
+	 * discarded, so a later entry refills as before.
+	 */
+	public static void clearForExit(ServerPlayer player) {
+		Double before = CAPACITY.remove(player.getUUID());
+		if (before != null && dev.g2xmc.combat.CombatSession.withinReentryCooldown(player)) {
+			REFILL_LOCKED.put(player.getUUID(), before);
+		}
+	}
+
 	public static int clear(UUID player) {
+		REFILL_LOCKED.remove(player);
 		return CAPACITY.remove(player) == null ? 0 : 1;
 	}
 
 	public static int clearAll() {
 		int dropped = CAPACITY.size();
 		CAPACITY.clear();
+		REFILL_LOCKED.clear();
 		return dropped;
 	}
 }

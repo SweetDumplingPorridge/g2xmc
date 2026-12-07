@@ -29,16 +29,30 @@ public record CombatSyncPayload(boolean active, int activeSlot, boolean aiming, 
 	public static final CustomPacketPayload.Type<CombatSyncPayload> TYPE = new CustomPacketPayload.Type<>(
 			G2xmc.id("combat_sync"));
 
+	/**
+	 * Upper bound for a weapon display name on the wire.
+	 *
+	 * <p>Vanilla's own item-name limit is generous; 128 is far above any real gun
+	 * name and far below anything that would matter for memory, so a hostile
+	 * payload cannot use the name field to make the client allocate megabytes
+	 * (security audit SEC-04).
+	 */
+	private static final int MAX_NAME_CHARS = 128;
+
 	public static final StreamCodec<RegistryFriendlyByteBuf, CombatSyncPayload> CODEC = CustomPacketPayload.codec(
 			(payload, buffer) -> {
 				buffer.writeBoolean(payload.active());
 				buffer.writeVarInt(payload.activeSlot());
 				buffer.writeBoolean(payload.aiming());
-				buffer.writeVarInt(payload.names().length);
+				// The length prefix stays: dropping it would change the layout of an
+				// existing packet id, and a client built before this change would then
+				// misread every subsequent field (review of SEC-04). It is written from
+				// the fixed protocol constant, and the decoder requires that value.
+				buffer.writeVarInt(WeaponLoadout.SIZE);
 				for (int i = 0; i < payload.names().length; i++) {
 					buffer.writeVarInt(payload.magazines()[i]);
 					buffer.writeVarInt(payload.capacities()[i]);
-					buffer.writeUtf(payload.names()[i]);
+					buffer.writeUtf(payload.names()[i], MAX_NAME_CHARS);
 					buffer.writeBoolean(payload.automatic()[i]);
 				}
 			},
@@ -46,7 +60,17 @@ public record CombatSyncPayload(boolean active, int activeSlot, boolean aiming, 
 				boolean active = buffer.readBoolean();
 				int activeSlot = buffer.readVarInt();
 				boolean aiming = buffer.readBoolean();
-				int size = buffer.readVarInt();
+				// SEC-04, keeping the wire format: the length prefix is still there, but
+				// it must equal the protocol constant. Trusting it let a hostile server
+				// send a negative or huge size and make the client allocate an arbitrary
+				// array; rejecting anything else keeps the layout unchanged (an older
+				// client still parses a packet from this build).
+				int size = WeaponLoadout.SIZE;
+				int declared = buffer.readVarInt();
+				if (declared != size) {
+					throw new io.netty.handler.codec.DecoderException(
+							"g2xmc: combat_sync declared " + declared + " weapon slots, expected " + size);
+				}
 				int[] magazines = new int[size];
 				int[] capacities = new int[size];
 				String[] names = new String[size];
@@ -54,7 +78,7 @@ public record CombatSyncPayload(boolean active, int activeSlot, boolean aiming, 
 				for (int i = 0; i < size; i++) {
 					magazines[i] = buffer.readVarInt();
 					capacities[i] = buffer.readVarInt();
-					names[i] = buffer.readUtf();
+					names[i] = buffer.readUtf(MAX_NAME_CHARS);
 					automatic[i] = buffer.readBoolean();
 				}
 				return new CombatSyncPayload(active, activeSlot, aiming, magazines, capacities, names, automatic);

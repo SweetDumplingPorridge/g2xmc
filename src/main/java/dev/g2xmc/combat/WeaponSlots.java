@@ -65,8 +65,10 @@ public final class WeaponSlots {
 		if (active) {
 			CombatState.set(player.getUUID(), true);
 			CombatSession.enter(player);
-			CombatResources.refill(player);
-			G2Armor.refill(player);
+			// fresh=false: a re-entry inside the cooldown keeps the consumed bars
+			// (security audit SEC-02). See CombatResources#refill(player, boolean).
+			CombatResources.refill(player, false);
+			G2Armor.refill(player, false);
 			// Entering combat equips without a draw; see WeaponSwap#equip.
 			int first = loadout(player).firstOccupied();
 			if (first >= 0) {

@@ -39,6 +39,9 @@ loom {
 			name = "Minecraft Client"
 			runDir "run/client"
 			vmArg "-Dfabric.log.level=info"
+			// Debug commands are opt-in (security audit SEC-01); the dev runs ask
+			// for them so local tooling is unchanged, a production server does not.
+			vmArg "-Dg2xmc.debugCommands=true"
 		}
 
 		server {
@@ -46,6 +49,7 @@ loom {
 			name = "Minecraft Server"
 			runDir "run/server"
 			programArg "--nogui"
+			vmArg "-Dg2xmc.debugCommands=true"
 		}
 
 		// Verification client: jumps straight into the demo world so screenshots
@@ -66,6 +70,10 @@ loom {
 			runDir "run/gametest"
 			vmArg "-Dfabric-api.gametest"
 			vmArg "-Dfabric-api.gametest.report-file=${project.layout.buildDirectory.get().asFile.absolutePath}/gametest/TEST-gametest.xml"
+			// The command-permission tests assert both halves of the gate, so the
+			// debug flag has to be on for the "an OP without the flag" case to mean
+			// anything; see G2PermissionsTest.
+			vmArg "-Dg2xmc.debugCommands=true"
 		}
 	}
 }

@@ -29,15 +29,45 @@ import com.mojang.brigadier.arguments.StringArgumentType;
 
 /** Test and administration commands of the slice. */
 public final class G2Commands {
+	/**
+	 * The six attributes {@code stats.json} defines. The debug {@code state add}
+	 * command only accepts these (security audit SEC-01): any other key would be
+	 * written into the profile and never read, so the command would report success
+	 * while doing nothing.
+	 */
+	private static final java.util.List<String> SIX_STATS =
+			java.util.List.of("str", "vit", "dex", "agi", "int", "pow");
+
 	private G2Commands() {
+	}
+
+	/** Tab completion for {@code state add}: the six attribute ids. */
+	private static com.mojang.brigadier.suggestion.SuggestionProvider<CommandSourceStack> statKeys() {
+		return (ctx, builder) -> {
+			for (String id : SIX_STATS) {
+				builder.suggest(id);
+			}
+			return builder.buildFuture();
+		};
+	}
+
+	/** Tab completion for {@code character set}: the registered character ids. */
+	private static com.mojang.brigadier.suggestion.SuggestionProvider<CommandSourceStack> characterIds() {
+		return (ctx, builder) -> {
+			for (String id : Characters.ids()) {
+				builder.suggest(id);
+			}
+			return builder.buildFuture();
+		};
 	}
 
 	public static void init() {
 		CommandRegistrationCallback.EVENT.register((dispatcher, registry, selection) -> dispatcher.register(
 				Commands.literal("g2")
-						.then(Commands.literal("character")
+						.then(Commands.literal("character").requires(G2Permissions::admin)
 								.then(Commands.literal("set")
 										.then(Commands.argument("id", StringArgumentType.word())
+												.suggests(characterIds())
 												.executes(ctx -> {
 													ServerPlayer player = ctx.getSource().getPlayerOrException();
 													String id = StringArgumentType.getString(ctx, "id");
@@ -80,9 +110,9 @@ public final class G2Commands {
 											+ " 科研点=" + profile.tech), false);
 							return 1;
 						}))
-						.then(Commands.literal("level")
+						.then(Commands.literal("level").requires(G2Permissions::debug)
 								.then(Commands.literal("add")
-										.then(Commands.argument("amount", IntegerArgumentType.integer(1))
+										.then(Commands.argument("amount", IntegerArgumentType.integer(1, 100))
 												.executes(ctx -> {
 													ServerPlayer player = ctx.getSource().getPlayerOrException();
 													int amount = IntegerArgumentType.getInteger(ctx, "amount");
@@ -94,12 +124,21 @@ public final class G2Commands {
 													Characters.applyStats(player);
 													return 1;
 												}))))
-						.then(Commands.literal("state")
+						.then(Commands.literal("state").requires(G2Permissions::debug)
 								.then(Commands.literal("add")
 										.then(Commands.argument("key", StringArgumentType.word())
+												.suggests(statKeys())
 												.executes(ctx -> {
 													ServerPlayer player = ctx.getSource().getPlayerOrException();
 													String key = StringArgumentType.getString(ctx, "key").toLowerCase();
+													// Whitelist: an arbitrary key would write a name the stat
+													// system never reads, silently doing nothing while
+													// reporting success (security audit SEC-01).
+													if (!SIX_STATS.contains(key)) {
+														ctx.getSource().sendFailure(Component.literal(
+																"未知属性: " + key + "（可选 " + SIX_STATS + "）"));
+														return 0;
+													}
 													CharacterState state = Profiles.get(player).current();
 													state.stats.merge(key, 1, Integer::sum);
 													Characters.applyStats(player);
@@ -123,7 +162,7 @@ public final class G2Commands {
 									}
 									return 1;
 								}))
-								.then(Commands.literal("unlock")
+								.then(Commands.literal("unlock").requires(G2Permissions::admin)
 										.then(Commands.argument("id", StringArgumentType.word())
 												.executes(ctx -> {
 													ServerPlayer player = ctx.getSource().getPlayerOrException();
@@ -149,7 +188,7 @@ public final class G2Commands {
 											}
 											return SkillExecutor.cast(player, id) ? 1 : 0;
 										})))
-						.then(Commands.literal("kit").executes(ctx -> {
+						.then(Commands.literal("kit").requires(G2Permissions::admin).executes(ctx -> {
 							ServerPlayer player = ctx.getSource().getPlayerOrException();
 							// A playable gun: full magazine and a full reserve, since ammo is
 							// no longer an item (the press turns scrap points into reserve).
@@ -173,7 +212,7 @@ public final class G2Commands {
 									"已发放切片测试装备（枪械已放入武器槽）"), false);
 							return 1;
 						}))
-						.then(Commands.literal("spawn").executes(ctx -> {
+						.then(Commands.literal("spawn").requires(G2Permissions::debug).executes(ctx -> {
 							ServerLevel level = ctx.getSource().getLevel();
 							BlockPos pos = BlockPos.containing(ctx.getSource().getPosition()).offset(2, 0, 0);
 							var necro = dev.g2xmc.world.NecromorphSpawner.spawn(level, pos,
@@ -185,14 +224,14 @@ public final class G2Commands {
 							ctx.getSource().sendSuccess(() -> Component.literal("已生成尸变体"), false);
 							return 1;
 						}))
-						.then(Commands.literal("marker").executes(ctx -> {
+						.then(Commands.literal("marker").requires(G2Permissions::debug).executes(ctx -> {
 							ServerLevel level = ctx.getSource().getLevel();
 							BlockPos pos = BlockPos.containing(ctx.getSource().getPosition());
 							dev.g2xmc.world.MarkerStructures.build(level, pos);
 							ctx.getSource().sendSuccess(() -> Component.literal("已在此处生成神印结构"), false);
 							return 1;
 						}))
-						.then(Commands.literal("convert").executes(ctx -> {
+						.then(Commands.literal("convert").requires(G2Permissions::debug).executes(ctx -> {
 							// Debug: kill the nearest non-player mob to test conversion.
 							ServerPlayer player = ctx.getSource().getPlayerOrException();
 							ServerLevel level = (ServerLevel) player.level();
@@ -207,7 +246,7 @@ public final class G2Commands {
 							ctx.getSource().sendSuccess(() -> Component.literal("已测试转化"), false);
 							return 1;
 						}))
-						.then(Commands.literal("locate").executes(ctx -> {
+						.then(Commands.literal("locate").requires(G2Permissions::debug).executes(ctx -> {
 							ServerPlayer player = ctx.getSource().getPlayerOrException();
 							ServerLevel level = (ServerLevel) player.level();
 							BlockPos origin = player.blockPosition();
@@ -224,12 +263,12 @@ public final class G2Commands {
 											+ "（距离 " + distance + " 格）"), false);
 							return 1;
 						}))
-						.then(Commands.literal("noise").executes(ctx -> {
+						.then(Commands.literal("noise").requires(G2Permissions::debug).executes(ctx -> {
 							ctx.getSource().sendSuccess(() -> Component.literal(
 									"最近噪音: " + NoiseBus.lastPosition() + " 半径 " + NoiseBus.lastRadius()), false);
 							return 1;
 						}))
-						.then(Commands.literal("talent")
+						.then(Commands.literal("talent").requires(G2Permissions::admin)
 								.then(Commands.literal("list")
 										.then(Commands.argument("category", StringArgumentType.word())
 												.executes(ctx -> {
