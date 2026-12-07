@@ -42,6 +42,13 @@ DEFECTIVE = {667: '左边留有小残块（四版都有）',
              1100: '四版全碎成色块',
              1122: '候选 3 保住内孔，但外轮廓有凸点'}
 TARGET = 10
+# One candidate per item in the first batch. The three 771 tiles are not
+# byte-identical (108-155 px differ) but they share a silhouette and only vary in
+# material, so shipping three would spend three slots on one item and tell the
+# reviewer nothing new about the pipeline. 379 keeps two because the reviewer asked
+# for both.
+PER_ITEM = {379: 2}
+PER_ITEM_DEFAULT = 1
 
 
 def main():
@@ -88,10 +95,11 @@ def main():
     for uid, k in REVIEWER_HINTS:
         add(uid, k, 'reviewer shortlist')
 
-    # 2. cleanest remaining, spread across groups
-    used_groups = {}
+    # 2. cleanest remaining, spread across groups and one-per-item
+    used_groups, used_items = {}, {}
     for c in chosen:
         used_groups[c['group']] = used_groups.get(c['group'], 0) + 1
+        used_items[c['uid']] = used_items.get(c['uid'], 0) + 1
     pool = []
     for uid, cands in graded.items():
         if uid in DEFECTIVE:
@@ -106,11 +114,15 @@ def main():
             break
         if any(x['uid'] == uid and x['k'] == c['k'] for x in chosen):
             continue
+        cap = PER_ITEM.get(uid, PER_ITEM_DEFAULT)
+        if used_items.get(uid, 0) >= cap:
+            continue
         g = c['group']
         if used_groups.get(g, 0) >= 4:           # keep the batch varied
             continue
         add(uid, c['k'], 'cleanest (IoU %.2f, outside %d)' % (c['iou'], c['outside']))
         used_groups[g] = used_groups.get(g, 0) + 1
+        used_items[uid] = used_items.get(uid, 0) + 1
 
     # ---- native-resolution sheet: light | dark per pick, no zoom ----
     cols = len(chosen)
