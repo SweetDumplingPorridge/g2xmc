@@ -1,5 +1,18 @@
 # PROGRESS
 
+## 2026-12-07 — PR #20 二审：倒计时撤出报文、发送入口收敛、`canSend` 兼容
+
+| 项 | 内容 |
+| --- | --- |
+| 触发 | 云端二审对 **公网 `5d9cd1e`** 出「暂不建议合并」，三条意见。明确说明 `18e1857` 尚未进 PR head，那三条是对已发布提交的意见 |
+| 意见 1（倒计时） | CHANGELOG 承诺 HUD 显示射速门剩余 tick，但 `G2Hud.renderBars` 只画四条、**从未读取** `ClientBars.fireReadyTicks()`。选择二审建议的「本切片只做四条」：删掉 `fireReadyTicks`（record 字段、`MAX_FIRE_READY_TICKS`、`Bars.of` 的读取、`ClientBars` 的镜像、接收器参数、CHANGELOG/D66 的承诺）。判据：线上字段必须在同一提交里有消费者 |
+| 意见 2（发送入口） | 手动退出会经 `CombatLifecycle.exit` 与 `WeaponSlots.setCombat` **各强制发送一次**。现在退出分支只由 `CombatLifecycle.exit` 发（它同时是断线/重生的共同出口），`setCombat` 发完 overlay 文案即 `return`；进入分支仍只发一次。另把「2 s 补发」的理由从「修 TCP 丢包/乱序」改写为「主动重同步」——Fabric play 通道是 TCP，乱序不存在、丢包表现为断连 |
+| 意见 3（兼容策略） | 选定「跳过无法消费的客户端」：新增 `Bars.canSend`，用 `ServerPlayNetworking.canSend(player, TYPE)`（已在 `.dev-sources` 的 Fabric API 源码核对签名）在发送前判断，`push`/`force` 都走它。`docs/ENVIRONMENT.md` 旧文里「旧客户端会断连」的断言**已改写**为「不发送 + 实际现象未实测」，不再把推断当结论 |
+| 测试 | `CombatBarsTest`：删掉倒计时相关断言与越界用例，新增 `theWireLayoutIsOnlyTheEightBarFloats`（断言缓冲区恰为 `8 × Float.BYTES`，把「布局只有 8 个 float」锁死）。`sameBarsComparesTheWireValuesOnly` 改为「相同快照相等 / 移动的 bar 不等」 |
+| 反向验证 | 破坏 `Bars.encode` 多写一个 float → `theWireLayoutIsOnlyTheEightBarFloats` 精确失败 `expected: <32> but was: <36>`，`roundTripKeepsEveryBar` 同时报 `the decoder must consume the whole payload ==> expected: <0> but was: <4>`；恢复后全绿 |
+| 验收 | `./gradlew build --rerun-tasks` ✅ **206/206，0 失败**；`./gradlew runGameTest` ✅ **All 104 required tests passed**（= 103 条 g2xmc + 1 条 `minecraft:always_pass`，引用时写 103）。`CombatBarsTest` 本轮 9 项全跑（已核对 XML 报告里的 `testcase` 列表） |
+| 未覆盖 | 战斗条**未实机目视**；没有自动化能证明客户端解码后真画出来；**旧客户端连新服务端的具体现象未实测**（`canSend` 只保证不发送，握手层面表现未知）；`CHANGELOG`/`D66` 中原先关于倒计时的承诺已撤回 |
+
 ## 2026-12-07 — PR #20 初审整改：四条 NOTE 与一处口径变更
 
 | 项 | 内容 |

@@ -1081,28 +1081,35 @@
   而现有的 `CombatSyncPayload` 只在决策点（进/出战斗、开火、换弹、切槽）发送，
   用它在两帧之间渲染就会得到一根冻结的条，服务端却一直在回复。
 - **决策 1（新报文，不塞进武器快照）**：新增 `g2xmc:combat_resources`（`CombatResourcesPayload`），
-  固定布局：8 个 float（四个池的当前值/上限）+ 1 个 varint（射速门剩余 tick）。
+  固定布局：**8 个 float**（四个池的当前值/上限），**没有其它字段**。
   为什么不并入 `CombatSyncPayload`：那个报文一改就要么让武器槽信息只在决策点更新（过期），
   要么每个 tick 重发全部 4 个槽的名字与弹匣；两条数据的变化频率差一个数量级，分开才合理。
   报文字段数固定、无集合，因此没有 SEC-04 那种「长度前缀可被放大的分配」；
   但每个数值仍在**解码时**做有限性与范围校验（`Bars.decode`），越界抛 `DecoderException`。
+- **决策 7（本切片只做四条，倒计时撤出报文）**：二审指出 CHANGELOG 承诺 HUD 显示射速门剩余 tick，
+  但 `G2Hud` 只画四条、从未读取该字段。补渲染会让一个本可独立 review 的切片变大，且它要么
+  每发一包、要么被 2 s 地板冻住（两边都不好），所以**把未消费的 `fireReadyTicks` 及其常量从报文里删掉**。
+  判据是：线上字段必须在同一提交里有个消费者，否则就是代码兑现不了的承诺。
+  真有需求时另开切片，届时同时补渲染与节流口径。由 `CombatBarsTest.theWireLayoutIsOnlyTheEightBarFloats`
+  锁住「布局就是 8 个 float」。
 - **决策 2（节流而不是每 tick 发）**：`BarSync.push` 在**数值变化时必发**，数值不变时
   每 `IDLE_REFRESH_TICKS = 40` 次 server tick（2 s）补发一次。比较用 float（即线上精度），
   用 double 比较会把客户端看不见的差异也算成「变了」，节流就失效了。
-  补发地板的存在是为了纠正丢包/迟到，不是为了让条更顺滑——单调回满的池子客户端本来也推不准。
+  补发地板的定位是**主动重同步**（客户端错过一帧后最多 2 s 自愈），**不是**修复传输丢包/乱序：
+  Fabric 的 play 通道走 TCP，顺序有保证，丢包表现为断连而非静默丢弃。
   进/出战斗属于状态转换，走 `BarSync.force` 立即发，不受节流约束。
-  **只比较八个 bar 字段，`fireReadyTicks` 明确不进 `sameBars`**（初审 NOTE-2 要求把这句写死）：
-  自动武器 6 tick 一发，若倒计时参与比较，`sameBars` 在战斗态几乎每次都为假，节流直接失效、
-  退回接近每 tick 发包。代价是 HUD 的射速冷却指示最多滞后一个地板周期（2 s），
-  对「扳机还在冷却」这个提示而言够用。该取舍由
-  `CombatBarsTest.sameBarsComparesTheWireValuesOnly` 锁住；审查组已反向验证过
-  （给 `sameBars` 加上倒计时比较后该单测精确失败 `expected: <true> but was: <false>`）。
   **非战斗态不再每 tick push**（初审 NOTE-3）：`else` 分支已删，改由 `G2Events` 的 JOIN 路径
   调一次 `BarSync.force`；原先那样等于给每个空闲玩家永久每 2 s 一个包。
-- **决策 6（客户端与服务端必须同版本，文档义务）**：新报文以新增 type id 的方式注册，
-  旧客户端收到未注册的 clientbound 类型会因 `UnknownPayload` 被丢弃/断连，**不会错位解析**
-  （对比 SEC-04 同一 id 下改布局的教训）。但代价是**旧客户端连新服务端会断连**，
-  所以 README / `docs/ENVIRONMENT.md` 必须写明客户端服务端同版本。
+- **决策 8（每次转换只发一次）**：二审指出手动退出会经过 `CombatLifecycle.exit` 与
+  `WeaponSlots.setCombat` 两次强制发送。现在**退出路径只由 `CombatLifecycle.exit` 发**
+  （它同时是断线/重生的共同出口），`setCombat` 在退出分支里发完 overlay 文案即返回；
+  进入分支仍由 `setCombat` 发一次。重复的 `toggle`（同态）也只发一次重同步。
+- **决策 6（兼容策略：发送边界用 `canSend` 跳过旧客户端）**：新报文以新增 type id 注册，
+  旧客户端不会在 play 阶段握手里学到它。二审要求「选定兼容策略并验证」，本轮选的是
+  **不向无法消费的客户端发送**：`Bars.canSend` 调 `ServerPlayNetworking.canSend(player, TYPE)`，
+  发送前跳过。这与「旧客户端会断连」的旧描述不同，因此旧文档的描述**已作废**；
+  但仍**未在实机验证**旧客户端连新服务端的具体现象（见「未覆盖」），
+  如实写进 README / `docs/ENVIRONMENT.md` 的仍是「是否断连未实测」，不把推断当结论。
 - **决策 3（未知不画成空）**：`ClientBars.received()` 为假时 HUD 整块不画。
   首帧之前没有诚实的值可画，「空条」和「不知道」必须可区分，否则玩家会以为耐力真没了。
 - **决策 4（纯算术外置以便无头测试）**：比例、填充像素宽度、数值夹取都放在
@@ -1112,20 +1119,22 @@
 - **决策 5（渲染只用 GuiGraphics 抽象）**：`G2Hud` 只用 `GuiGraphicsExtractor.fill` 与
   `.text`，没有直接 GL 调用，符合 AGENTS.md §6。条块的几何常量写在类里并注释，
   免得下一个人以为那是随意的数字。
-- **测试**：单测 196 → **205**（新增 `CombatBarsTest` 9 项：往返、编码端夹取、
-  负数/NaN/超限/倒计时越界四类拒收、比例夹取与零上限、像素宽度、节流比较口径）。
-  GameTest 103 → **104**：新增 `theBarSnapshotReportsTheServersOwnPools`，把快照与
+- **测试**：`CombatBarsTest` 覆盖往返、编码端夹取、负/NaN/超限三类拒收、
+  比例夹取与零上限、像素宽度、节流比较口径，以及「布局只有 8 个 float」。
+  GameTest `theBarSnapshotReportsTheServersOwnPools` 把快照与
   `CombatResources`/`G2Armor` 的权威值逐项比对，并验证节流判定的「相等/不等」两侧——
   单测能证明线格式对，但证明不了 `Bars.of` 读的是对的池子（把 stamina 和 shield 写反
-  照样能完美往返）。反向验证三轮，全部精确失败后恢复：① 短路 `readBar` 的范围判断 →
-  恰好 3 条拒收单测失败；② 去掉 `filledWidth` 的 1 像素下限 → `expected: <1> but was: <0>`；
+  照样能完美往返）。反向验证：① 短路 `readBar` 的范围判断 →
+  拒收单测失败；② 去掉 `filledWidth` 的 1 像素下限 → `expected: <1> but was: <0>`；
   ③ 在 `Bars.of` 里对调 stamina/shield → GameTest 报
   `bars.stamina must mirror CombatResources: 0.0 vs 50.0`。
 - **未覆盖**：① 客户端**未经目视**——本环境无显示会话，条的位置/配色/小窗口裁切
   只用编译与单测保证，需在 26.2 客户端实机看一眼（与 B7 其余项同批）；
   ② 没有自动化能证明「客户端解码后真的画出来了」：`GuiGraphicsExtractor` 需要
   真实 GL 上下文，单测进不去，GameTest 又是纯服务端；
-  ③ 备弹数字已在既有 HUD 里，本轮未改；专属背包/菜单仍属 B7 后续。
+  ③ **旧客户端连新服务端的具体表现未实测**：`canSend` 只是不再发送，握手层面到底
+  表现为「静默不收到」还是「断连」没有实机结论；
+  ④ 备弹数字已在既有 HUD 里，本轮未改；专属背包/菜单仍属 B7 后续。
 - **写文档时的教训（自记）**：本轮先后把「GameTest 只覆盖服务端是否发出」写进结论、
   又在 `SliceGameTest.java` 末尾追加方法时追到类的右花括号之后（一次漏右括号），
   都是先写结论后验证的顺序问题。已改为「先跑测试再落笔」，并在追加长文件时

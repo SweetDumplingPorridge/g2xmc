@@ -3240,10 +3240,9 @@ public final class SliceGameTest {
 		helper.assertTrue(dev.g2xmc.combat.BarSync.sameBars(bars, dev.g2xmc.combat.Bars.of(player)),
 				"nothing moved, so the next snapshot must compare equal");
 		dev.g2xmc.combat.CombatResources.spendStamina(player, 1.0);
-		// This assertion has to be able to fail, so it names what changed: the point
-		// of the pair above/below is the decision flipping when a bar moves, and the
-		// reviewer was right that a stand-alone "true" here only re-states the line
-		// above it.
+		// This assertion has to be able to fail, so it names what changed: the spend
+		// must land on the bar, and the throttle decision must then flip. A
+		// stand-alone "true" here would only re-state the line above it.
 		var spent = dev.g2xmc.combat.Bars.of(player);
 		helper.assertTrue(spent.stamina() < beforeSpend - 1e-9,
 				"the spend must land on the bar: " + beforeSpend + " -> " + spent.stamina());

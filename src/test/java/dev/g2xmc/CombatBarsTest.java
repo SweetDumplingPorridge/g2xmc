@@ -29,7 +29,7 @@ class CombatBarsTest {
 	}
 
 	private static CombatResourcesPayload sample() {
-		return new CombatResourcesPayload(80.0, 100.0, 12.5, 40.0, 30.0, 45.0, 3.0, 10.0, 4L);
+		return new CombatResourcesPayload(80.0, 100.0, 12.5, 40.0, 30.0, 45.0, 3.0, 10.0);
 	}
 
 	@Test
@@ -45,30 +45,35 @@ class CombatBarsTest {
 		assertEquals(45.0f, (float) decoded.armourMax());
 		assertEquals(3.0f, (float) decoded.pain());
 		assertEquals(10.0f, (float) decoded.painMax());
-		assertEquals(4L, decoded.fireReadyTicks());
 		assertEquals(0, buf.readableBytes(), "the decoder must consume the whole payload");
+	}
+
+	/** The layout is exactly four pairs of floats; nothing else rides along. */
+	@Test
+	void theWireLayoutIsOnlyTheEightBarFloats() {
+		RegistryFriendlyByteBuf buf = buffer();
+		Bars.encode(sample(), buf);
+		assertEquals(8 * Float.BYTES, buf.readableBytes(),
+				"combat_resources carries eight floats and no countdown field");
 	}
 
 	@Test
 	void encoderClampsRatherThanSendingAnUnreadableValue() {
 		RegistryFriendlyByteBuf buf = buffer();
-		Bars.encode(new CombatResourcesPayload(-5.0, 100.0, Double.NaN, 40.0, 1e9, 45.0, 0.0, 0.0, 99_999L), buf);
+		Bars.encode(new CombatResourcesPayload(-5.0, 100.0, Double.NaN, 40.0, 1e9, 45.0, 0.0, 0.0), buf);
 		CombatResourcesPayload decoded = Bars.decode(buf);
 		assertEquals(0.0f, (float) decoded.stamina(), "a negative bar must be clamped to 0");
 		assertEquals(0.0f, (float) decoded.shield(), "NaN must be clamped to 0, not propagated");
 		assertEquals((float) CombatResourcesPayload.MAX_BAR_VALUE, (float) decoded.armour());
-		assertEquals(CombatResourcesPayload.MAX_FIRE_READY_TICKS, decoded.fireReadyTicks());
 	}
 
 	@Test
 	void decoderRejectsANegativeBar() {
 		RegistryFriendlyByteBuf buf = buffer();
-		// Hand-written layout: eight floats then the countdown.
 		buf.writeFloat(-1.0f);
 		for (int i = 0; i < 7; i++) {
 			buf.writeFloat(1.0f);
 		}
-		buf.writeVarInt(0);
 		DecoderException error = assertThrows(DecoderException.class, () -> Bars.decode(buf));
 		assertTrue(error.getMessage().contains("stamina"), error.getMessage());
 	}
@@ -80,7 +85,6 @@ class CombatBarsTest {
 		for (int i = 0; i < 7; i++) {
 			buf.writeFloat(1.0f);
 		}
-		buf.writeVarInt(0);
 		assertThrows(DecoderException.class, () -> Bars.decode(buf));
 	}
 
@@ -91,19 +95,7 @@ class CombatBarsTest {
 		for (int i = 0; i < 7; i++) {
 			buf.writeFloat(1.0f);
 		}
-		buf.writeVarInt(0);
 		assertThrows(DecoderException.class, () -> Bars.decode(buf));
-	}
-
-	@Test
-	void decoderRejectsAnOutOfRangeCountdown() {
-		RegistryFriendlyByteBuf buf = buffer();
-		for (int i = 0; i < 8; i++) {
-			buf.writeFloat(1.0f);
-		}
-		buf.writeVarInt(CombatResourcesPayload.MAX_FIRE_READY_TICKS + 1);
-		DecoderException error = assertThrows(DecoderException.class, () -> Bars.decode(buf));
-		assertTrue(error.getMessage().contains("countdown"), error.getMessage());
 	}
 
 	@Test
@@ -128,11 +120,11 @@ class CombatBarsTest {
 
 	@Test
 	void sameBarsComparesTheWireValuesOnly() {
-		CombatResourcesPayload a = new CombatResourcesPayload(80.0, 100.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0L);
-		CombatResourcesPayload b = new CombatResourcesPayload(80.0, 100.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 7L);
+		CombatResourcesPayload a = new CombatResourcesPayload(80.0, 100.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
+		CombatResourcesPayload b = new CombatResourcesPayload(80.0, 100.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
 		assertTrue(dev.g2xmc.combat.BarSync.sameBars(a, b),
-				"the countdown alone must not force a resend: it is compared separately");
-		CombatResourcesPayload c = new CombatResourcesPayload(79.0, 100.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0L);
+				"identical snapshots must compare equal so the throttle can skip them");
+		CombatResourcesPayload c = new CombatResourcesPayload(79.0, 100.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
 		assertFalse(dev.g2xmc.combat.BarSync.sameBars(a, c), "a moved bar must force a resend");
 	}
 }

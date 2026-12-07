@@ -3,7 +3,7 @@ package dev.g2xmc.client;
 import dev.g2xmc.combat.Bars;
 
 /**
- * Client mirror of the four combat bars and the fire-rate countdown.
+ * Client mirror of the four combat bars.
  *
  * <p>Written only by {@link dev.g2xmc.net.CombatResourcesPayload}'s receiver and
  * read only by the HUD. The server stays authoritative: nothing here is ever sent
@@ -22,7 +22,6 @@ public final class ClientBars {
 	private static double armourMax;
 	private static double pain;
 	private static double painMax;
-	private static long fireReadyTicks;
 
 	private ClientBars() {
 	}
@@ -37,7 +36,6 @@ public final class ClientBars {
 		armourMax = 0.0;
 		pain = 0.0;
 		painMax = 0.0;
-		fireReadyTicks = 0L;
 	}
 
 	/**
@@ -49,7 +47,7 @@ public final class ClientBars {
 	 * into the pixel arithmetic in {@link dev.g2xmc.client.hud.G2Hud}.
 	 */
 	public static void apply(double newStamina, double newStaminaMax, double newShield, double newShieldMax,
-			double newArmour, double newArmourMax, double newPain, double newPainMax, long newFireReadyTicks) {
+			double newArmour, double newArmourMax, double newPain, double newPainMax) {
 		received = true;
 		stamina = Bars.sanitise(newStamina);
 		staminaMax = Bars.sanitise(newStaminaMax);
@@ -59,7 +57,6 @@ public final class ClientBars {
 		armourMax = Bars.sanitise(newArmourMax);
 		pain = Bars.sanitise(newPain);
 		painMax = Bars.sanitise(newPainMax);
-		fireReadyTicks = Math.max(0L, newFireReadyTicks);
 	}
 
 	/** Whether at least one snapshot has arrived; the HUD stays hidden until then. */
@@ -97,11 +94,6 @@ public final class ClientBars {
 
 	public static double painMax() {
 		return painMax;
-	}
-
-	/** Server-side ticks left before the active slot may fire again; 0 when ready. */
-	public static long fireReadyTicks() {
-		return fireReadyTicks;
 	}
 
 	public static double staminaFraction() {

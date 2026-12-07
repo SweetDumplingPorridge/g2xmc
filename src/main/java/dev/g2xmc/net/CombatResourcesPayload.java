@@ -19,7 +19,7 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
  * bootstrap.
  */
 public record CombatResourcesPayload(double stamina, double staminaMax, double shield, double shieldMax,
-		double armour, double armourMax, double pain, double painMax, long fireReadyTicks)
+		double armour, double armourMax, double pain, double painMax)
 		implements CustomPacketPayload {
 
 	public static final CustomPacketPayload.Type<CombatResourcesPayload> TYPE = new CustomPacketPayload.Type<>(
@@ -47,6 +47,4 @@ public record CombatResourcesPayload(double stamina, double staminaMax, double s
 	 * every decoded number, not only collection sizes).
 	 */
 	public static final double MAX_BAR_VALUE = 10_000.0;
-	/** Upper bound for the fire-rate countdown; a rate limit above a minute is a bug. */
-	public static final int MAX_FIRE_READY_TICKS = 1_200;
 }

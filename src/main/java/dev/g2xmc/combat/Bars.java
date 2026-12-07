@@ -22,20 +22,20 @@ import net.minecraft.server.level.ServerPlayer;
  * <ul>
  *   <li>stamina, shield, armour plate, pain: current and maximum, as fractions of
  *       a likely-small number of units;</li>
- *   <li>the fire-rate countdown ({@code FireRateGate.remaining}) so the HUD can
- *       grey out a trigger that is still cooling. It is a tick countdown, not a
- *       wall-clock deadline, so a paused game freezes it with the server.</li>
  * </ul>
+ *
+ * <p>Deliberately four bars and nothing else (second-round review, PR #20): an
+ * earlier revision also carried the fire-rate countdown, but nothing consumed
+ * it. Shipping a wire field that no HUD reads is a promise the code does not
+ * keep, and folding it into the throttle would either freeze it between floor
+ * refreshes or force a packet per shot. It gets its own slice if it is wanted.
  */
 public final class Bars {
 	private Bars() {
 	}
 
-	/** Reads the four pools and the fire-rate countdown off a live player. */
+	/** Reads the four pools off a live player. */
 	public static CombatResourcesPayload of(ServerPlayer player) {
-		long gameTime = player.level().getGameTime();
-		int slot = WeaponSwap.activeSlot(player);
-		long ready = slot < 0 ? 0L : FireRateGate.remaining(player.getUUID(), gameTime, slot);
 		return new CombatResourcesPayload(
 				sanitise(CombatResources.stamina(player)),
 				sanitise(CombatResources.staminaMax(player)),
@@ -44,13 +44,19 @@ public final class Bars {
 				sanitise(G2Armor.capacity(player)),
 				sanitise(G2Armor.maxCapacity(player)),
 				sanitise(CombatResources.pain(player)),
-				sanitise(CombatResources.painMax(player)),
-				ready);
+				sanitise(CombatResources.painMax(player)));
 	}
 
-	/** Pushes the current bars to one client. */
-	public static void send(ServerPlayer player) {
-		ServerPlayNetworking.send(player, of(player));
+	/**
+	 * Whether this client declared the {@code combat_resources} channel.
+	 *
+	 * <p>A client on an older build never learns the new payload type from the
+	 * play-phase register handshake, so sending to it would be dropped at best and
+	 * could be treated as a malformed packet at worst. Skipping is the only safe
+	 * behaviour and it costs one set lookup per send, not per tick.
+	 */
+	public static boolean canSend(ServerPlayer player) {
+		return ServerPlayNetworking.canSend(player, CombatResourcesPayload.TYPE);
 	}
 
 	/**
@@ -72,7 +78,7 @@ public final class Bars {
 					Bars::encode, Bars::decode);
 
 	/**
-	 * Writes the fixed layout: eight floats, then one varint countdown.
+	 * Writes the fixed layout: eight floats, no collection.
 	 *
 	 * <p>No length prefix and no collection: the field count is fixed by the
 	 * protocol, so there is nothing for a hostile peer to make the client
@@ -88,28 +94,21 @@ public final class Bars {
 		buffer.writeFloat((float) sanitise(payload.armourMax()));
 		buffer.writeFloat((float) sanitise(payload.pain()));
 		buffer.writeFloat((float) sanitise(payload.painMax()));
-		long ready = Math.max(0L, Math.min(CombatResourcesPayload.MAX_FIRE_READY_TICKS, payload.fireReadyTicks()));
-		buffer.writeVarInt((int) ready);
 	}
 
 	/**
 	 * Reads and validates the fixed layout.
 	 *
-	 * @throws DecoderException when a bar is negative, not finite, above
-	 *                          {@link CombatResourcesPayload#MAX_BAR_VALUE}, or
-	 *                          the countdown is out of range
+	 * @throws DecoderException when a bar is negative, not finite or above
+	 *                          {@link CombatResourcesPayload#MAX_BAR_VALUE}
 	 */
 	public static CombatResourcesPayload decode(RegistryFriendlyByteBuf buffer) {
 		double[] values = new double[8];
 		for (int i = 0; i < values.length; i++) {
 			values[i] = readBar(buffer, i);
 		}
-		int ready = buffer.readVarInt();
-		if (ready < 0 || ready > CombatResourcesPayload.MAX_FIRE_READY_TICKS) {
-			throw new DecoderException("g2xmc: combat_resources fire countdown out of range: " + ready);
-		}
 		return new CombatResourcesPayload(values[0], values[1], values[2], values[3],
-				values[4], values[5], values[6], values[7], ready);
+				values[4], values[5], values[6], values[7]);
 	}
 
 	private static final String[] FIELD_NAMES = {

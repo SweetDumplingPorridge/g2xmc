@@ -68,13 +68,16 @@ Daemon JVM:    C:\Users\114514\.jdks\jdk-25.0.5.1+2
 **Client and server must run the same build.** The mod registers custom
 clientbound payload types (`PayloadTypeRegistry.clientboundPlay()`), and clients
 learn about them exclusively from the server's `minecraft:register` handshake for
-the play phase. A client lacking a type the server sends simply never hears about
-it, so it cannot parse — it is dropped rather than misparsed (this is why new
-payload types are added as **new ids** instead of changing an existing layout;
-see the SEC-04 entry in `DECISIONS.md`). No fallback path exists, so a version
-mismatch shows up as `combat_resources`/`talent_sync`-style data silently not
-arriving, not as a crash. **Unverified in a real client** — see `DECISIONS` D66
-decision 6 and the "not covered" notes in `PROGRESS.md`.
+the play phase. A client lacking a type the server sends never hears about it, so
+it cannot parse it — which is why new payload types are added as **new ids**
+instead of changing an existing layout (see the SEC-04 entry in `DECISIONS.md`).
+
+New sends check `ServerPlayNetworking.canSend(player, TYPE)` first and skip a
+client that did not declare the channel, so an older client is **not** sent data
+it cannot decode (`Bars.canSend`, D66 decision 6). What a strictly older client
+then experiences — silently missing HUD data, or being disconnected by the
+handshake — **has not been observed on a real client**; do not state either as a
+measured result. See D66 and the "not covered" notes in `PROGRESS.md`.
 
 ## 4. Source code locations (agent-readable)
 

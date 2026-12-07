@@ -65,7 +65,7 @@ public final class G2Hud implements HudElement {
 
 	/**
 	 * The four combat bars (B7): stamina, shield, G2 armour plate and pain
-	 * tolerance, plus the server's fire-rate countdown.
+	 * tolerance.
 	 *
 	 * <p>Drawn on the left above the skill list, as horizontal meters rather than
 	 * expanding vanilla bars: the values are fractional and stat-scaled, so a

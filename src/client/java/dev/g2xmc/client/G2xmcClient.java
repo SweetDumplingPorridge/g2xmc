@@ -95,8 +95,7 @@ public final class G2xmcClient implements ClientModInitializer {
 		ClientPlayNetworking.registerGlobalReceiver(dev.g2xmc.net.CombatResourcesPayload.TYPE,
 				(payload, context) -> context.client().execute(() -> ClientBars.apply(
 						payload.stamina(), payload.staminaMax(), payload.shield(), payload.shieldMax(),
-						payload.armour(), payload.armourMax(), payload.pain(), payload.painMax(),
-						payload.fireReadyTicks())));
+						payload.armour(), payload.armourMax(), payload.pain(), payload.painMax())));
 
 		ClientPlayNetworking.registerGlobalReceiver(dev.g2xmc.net.DangerZonePayload.TYPE, (payload, context) ->
 				context.client().execute(() -> DangerZoneRenderer.apply(payload)));
