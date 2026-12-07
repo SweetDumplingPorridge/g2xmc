@@ -1,6 +1,6 @@
 # Mod design plan (index)
 
-**Status: two milestones are authorized (both owner instructions, 2026-12-05).**
+**Current owner-approved design direction (2026-12-07): see §9.** The entries below describe the 2026-12-05 implementation milestones; they are not the latest requirements where §9 supersedes them.
 1. *skill & weapon data fidelity* — delivered and closed (`PROGRESS.md` 17:45,
    `DECISIONS.md` D36); see §2–§6.
 2. *G2 fidelity P0–P5* — authorized and in progress; see §7.
@@ -12,7 +12,7 @@ explicit owner instruction, and must not be invented or "helpfully" extended.
 Related documents in this folder:
 
 - `G2xMC-开发计划书-v0.1.md` — the high-level porting roadmap (authoritative
-  for *what* to build).
+  for *what* to build where §9 does not supersede it).
 - `基建Mod选型评估-v0.1.md` — third-party library / infrastructure evaluation.
 - `详细设计-属性与装备-v0.1.md` §7.1 — the numeric scaling rule the conversion
   follows (absolute values scaled, percentages copied verbatim).
@@ -21,8 +21,7 @@ Related documents in this folder:
 Rules for this file:
 
 - Do not invent, guess or "helpfully" extend the mod requirements.
-- Milestones are only recorded here from an explicit owner instruction. The two
-  so far are §2 (data fidelity) and §7 (P0–P5).
+- Milestones or plan changes are only recorded here from explicit owner instructions. See §2, §7, §8 and §9.
 - When a milestone is authorized, record its concrete requirements here and link
   any extra design documents, so that every future agent reads requirements from
   one place.
@@ -244,3 +243,9 @@ and skill-guaranteed crits. Backstab uses the target's facing: 60° behind for
 - B1–B7 batches from the plan; each ends with `build` + `runGameTest`.
 - Graduation math, damage-layer ordering, hunger conversion, swap gating, ammo
   refund rounding, backpack restriction and armour durability each have a test.
+
+## 9. New-player survival and sanctuary (owner design, 2026-12-07)
+
+- [Current gameplay design](GAMEPLAY-DESIGN-v0.2.md): starter camp, comms and nine facilities; character onboarding and loadouts; AI rescue and emergency extraction; live combat backpack pickup; Marker corruption and fallen structures. This supersedes older requirements only on the named points.
+- [Architecture migration and implementation checklist](ARCHITECTURE-MIGRATION-v0.2.md): state ownership, affected existing code, phased refactors, decisions still needed and acceptance tests. No backward compatibility with unpublished slice saves is required; test on fresh saves without deleting existing files.
+- **Status:** specification recorded only; neither a release nor an implementation update. The old v0.1 plans and §8 describe older goals or code, not player-facing v0.2 behavior. Keep the guide's real feature status separate from this plan.
