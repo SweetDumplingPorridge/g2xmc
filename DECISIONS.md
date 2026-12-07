@@ -72,6 +72,7 @@
 | [D63](#d63--退弹按铸造比率折算修正-3-铸-6-退-5-的材料套利) | 2026-12-06 | 退弹按铸造比率折算 | 有效 |
 | [D64](#d64--安全整改命令分权重进战斗不补资源报文边界与限流) | 2026-12-07 | 安全整改 SEC-01..06 | 有效 |
 | [D65](#d65--安全整改第二轮调试-opt-in按子命令分权射击与控制分额度报文布局不变) | 2026-12-07 | 安全整改第二轮（PR #13 审查） | 有效 |
+| [D66](#d66--战斗态自然回血在源头拦截而不是事后回写) | 2026-12-07 | 战斗态禁自然回血（issue #22 C） | 有效 |
 
 ---
 
@@ -1071,4 +1072,50 @@
 - **测试**：单测 177 → 191，GameTest 99 → 100。新增测试都做了反向验证
   （删门 / 调低额度后精确失败）。
 - **未完成**：SEC-07 依赖完整性校验与锁定；SEC-08 分支保护与 secret scanning（仓库设置）。
+
+---
+
+## D66 — 战斗态自然回血在源头拦截，而不是事后回写
+
+- **日期**：2026-12-07
+- **背景**：人工实机验收（issue #22 C）发现「自然回血进行中进战斗 → 心形反复跳动、血量不涨」。
+  根因是旧实现让回血发生，再在 `END_SERVER_TICK` 之后把血量写回。
+- **为什么不是「把回血速率降下来」**（owner 问过）：不可行且无收益。
+  26.2 的回血节奏写死在 `FoodData#tick`（10 / 80 tick 两档，`FoodData.java:44-59`），
+  **没有逐玩家倍率或开关**；唯一可调的是全局 `NATURAL_HEALTH_REGENERATION` gamerule。
+  要「调慢」同样需要 Mixin，成本与关掉相同；而只要回血还在发生、回写还在，
+  `+1 / -1` 就仍在，只是抖动变稀——问题没解决。
+- **抖动机制（已核实）**：`ServerPlayer#doTick` 内 `tickRegeneration()`（`ServerPlayer.java:740`）
+  与 `foodData.tick(this)`（`:650`）都在 `ClientboundSetHealthPacket`（`:673-680`）**之前**；
+  旧 `enforce` 在 `END_SERVER_TICK`（`G2xmc.java:154`）才回写，晚于发包，
+  于是每 tick 客户端先看到 +1，下一 tick 又看到 −1。
+- **决策（源头拦截）**：新增本仓库第一个 Mixin，两处 `@Inject(at = HEAD, cancellable = true)`
+  在战斗态直接取消：
+  - `FoodData#tick(ServerPlayer)`（`FoodData.java:32`）—— 顺带冻结饥饿消耗与饥饿伤害，
+    这三件事同属「食物自己往前走」，而 PLAN §8.1 要求饥饿冻结。
+  - `ServerPlayer#tickRegeneration()`（`ServerPlayer.java:740`）—— 和平难度每 20 tick `+1`，
+    是独立的第二条回血，只取消食物 tick 会留下慢速漏水。
+  - 判定收在 `CombatSession.blocksNaturalRegen(player)`，Mixin 里不写业务逻辑。
+- **为什么这里必须用 Mixin（AGENTS §4 要求说明）**：Fabric API 没有逐玩家的回血/食物开关，
+  上面的全局 gamerule 会影响整个世界与战斗态之外的玩家；也没有可挂载的 tick 事件能
+  「在方法执行前取消它」。这是本项目第一次引入 Mixin：新增 `src/main/resources/g2xmc.mixins.json`
+  并在 `fabric.mod.json` 注册（`"mixins": ["g2xmc.mixins.json"]`，双端）。
+- **决策（只拦自然回血，不拦治疗）**：owner 选定「只拦自然回血」。
+  再生药水、瞬间治疗、信标再生、图腾走 `LivingEntity#heal` / `setHealth`，**不受影响**——
+  PLAN §8.1 写的是 `no natural regen`，不是 `no healing`。
+- **决策（删掉血量回写与 `acceptHealth`）**：`CombatSession.enforce` 只保留饥饿/饱和冻结，
+  `Snapshot` 去掉 `lastHealth`，`acceptHealth` 与 `Downed.revive` 里的调用一并删除。
+  保留回写会让上面「只拦自然回血」的口径立刻失效——药水回的血会被 `enforce` 吃掉。
+- **测试**：`foodTickNeverRegeneratesACombatPlayer`（直接驱动 `FoodData#tick` 200 次，
+  断言战斗态不涨、退出战斗后同一调用会涨）、`peacefulRegenIsSkippedInCombat`（经 `aiStep` 驱动，
+  因为 `tickRegeneration` 是 `protected`）、`deliberateHealingStillWorksInCombat`
+  （锁住「只拦自然回血」，防止将来把 `heal` 也拦掉）、`combatModeFreezesHungerAndLeavesHealthAlone`
+  （改写自旧用例：`enforce` 不再改血量）、`reviveSurvivesWithoutAHealthWriteBack`。
+  反向验证：把两个 `info.cancel()` 注释掉 →
+  `combat mode must not regenerate: 14.0 -> 16.0`；恢复后 107/107 全绿。
+- **踩过的坑（记下）**：第一版测试用 `succeedWhen` 等 200 个真实 tick，结果**去掉 cancel 仍然全绿**。
+  原因是 `GameTestHelper.makeMockServerPlayerInLevel` 建的是 `EmbeddedChannel` 连接
+  （`GameTestHelper.java:390-402`），这个玩家不会被 `doTick`，测试根本没跑到回血路径。
+  改为直接驱动原版方法后才真正锁住性质。**「全绿」不能当作「测到了」，必须先让破坏精确失败。**
+- **未覆盖**：客户端心形抖动的实际观感未在实机复验（逻辑上抖动源已消除，但没有显示会话）。
 

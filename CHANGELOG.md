@@ -33,6 +33,12 @@
 
 ### Fixed
 
+- **战斗态心形抖动（issue #22 C，D66）**：旧实现让自然回血照常发生，再在
+  `END_SERVER_TICK` 把血量写回；而回血发生在 `doTick` 里、早于健康包发送，于是客户端
+  每 tick 先看到 +1、下一 tick 又看到 −1。现在在**源头**取消 `FoodData#tick` 与
+  `ServerPlayer#tickRegeneration`（本项目第一个 Mixin，因为 Fabric API 没有逐玩家开关），
+  抖动不再产生。同时删掉血量回写与 `acceptHealth`：再生药水、瞬间治疗等**非自然**
+  治疗在战斗态恢复正常生效（PLAN §8.1 是 `no natural regen`，不是 `no healing`）
 - **材料套利（经济审查 P1）**：铸造是 3 材料 → 6 发，退弹却按每发 1 材料计价，
   「铸 3 → 退 6 发」返回 5 材料，每轮净赚 2 且可无限重复。退弹现在先按铸造比率
   （`EconomyRules.Press.materialPerRound()`）折算成材料再扣损耗：6 发值 3 材料，扣损耗后 2，

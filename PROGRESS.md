@@ -1,5 +1,21 @@
 # PROGRESS
 
+## 2026-12-07 — issue #22 C：战斗态自然回血改为源头拦截（D66）
+
+| 项 | 内容 |
+| --- | --- |
+| 触发 | 人工实机验收（issue #22 C）：自然回血进行中进战斗 → 心形反复跳动、血量不涨。**既有代码缺陷，不在 PR #20 diff 内**，独立分支 |
+| 为什么不是「降低回血速率」（owner 问过） | 26.2 的回血节奏写死在 `FoodData#tick`（10 / 80 tick），**无逐玩家倍率或开关**；唯一可调是全局 gamerule。降速同样要 Mixin，成本与关掉相同；且只要回血与回写还在，`+1/-1` 只是变稀、不会消失 |
+| 抖动机制 | `doTick` 里 `tickRegeneration()`（`:740`）与 `foodData.tick()`（`:650`）都在 `ClientboundSetHealthPacket`（`:673`）**之前**；旧 `enforce` 在 `END_SERVER_TICK` 回写，晚于发包 |
+| 修法 | 新增**本仓库第一个 Mixin**（`g2xmc.mixins.json` + `fabric.mod.json` 注册）：战斗态取消 `FoodData#tick` 与 `ServerPlayer#tickRegeneration`。判定收在 `CombatSession.blocksNaturalRegen`，Mixin 只做一行注入 |
+| 连带删除 | `CombatSession.enforce` 的血量回写、`Snapshot.lastHealth`、`acceptHealth`（及 `Downed.revive` 的调用）。**不删的话**「再生药水仍生效」立刻无效——回的血会被 enforce 吃掉 |
+| 口径 | 只拦**自然**回血。药水/瞬间治疗/信标/图腾走 `LivingEntity#heal`，不受影响（PLAN §8.1 是 `no natural regen`，不是 `no healing`） |
+| 测试 | 新增 `foodTickNeverRegeneratesACombatPlayer`（直驱 `FoodData#tick` 200 次，断言战斗态不涨、退出后同一调用会涨）、`peacefulRegenIsSkippedInCombat`（经 `aiStep` 驱动，因为 `tickRegeneration` 是 protected）、`deliberateHealingStillWorksInCombat`、`reviveSurvivesWithoutAHealthWriteBack`；改写 `combatModeFreezesHungerAndLeavesHealthAlone` |
+| **踩到的坑（重要）** | 第一版用 `succeedWhen` 等 200 真实 tick，**去掉 cancel 仍然全绿**。原因是 `GameTestHelper.makeMockServerPlayerInLevel` 建的是 `EmbeddedChannel` 连接（`GameTestHelper.java:390-402`），mock 玩家不会被 `doTick`，测试根本没跑到回血路径。改成直接驱动原版方法后，去掉 cancel 立刻得到 `combat mode must not regenerate: 14.0 -> 16.0` |
+| 反向验证 | 注释掉两个 `info.cancel()` → 精确失败 `combat mode must not regenerate: 14.0 -> 16.0`；恢复后 **107/107** 全绿 |
+| 验收 | `./gradlew build --rerun-tasks` ✅ **196/196**；`./gradlew runGameTest` ✅ **All 107 required tests passed**（其中 106 条 g2xmc + 1 条 `minecraft:always_pass`）。Mixin 子系统已确认加载 |
+| 未覆盖 | 心形抖动的**实际观感**未实机复验（逻辑上抖动源已消除，但无显示会话） |
+
 ## 2026-12-07 — 安全整改第三轮：PR #13 第二轮复审
 
 | 项 | 内容 |

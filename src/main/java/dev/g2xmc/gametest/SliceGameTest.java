@@ -1348,15 +1348,136 @@ public final class SliceGameTest {
 		helper.succeed();
 	}
 
-	/** Combat mode freezes hunger and undoes natural regeneration. */
+	/**
+	 * Vanilla's food tick never regenerates a combat player, and does once combat
+	 * ends (issue #22 C, DECISIONS D67).
+	 *
+	 * <p>Drives {@code FoodData#tick} directly rather than relying on the mock
+	 * player being ticked by the level: a GameTest mock player has no real
+	 * connection and is not ticked through {@code ServerPlayer#doTick}, so a
+	 * "wait 200 ticks" test would pass even with the mixin removed. Calling the
+	 * vanilla method is the actual path the mixin gates, and it asserts both
+	 * directions so a dead test is impossible.
+	 */
+	@GameTest(maxTicks = 60)
+	public void foodTickNeverRegeneratesACombatPlayer(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		// Food regen needs a full bar and a hurt player; saturation 0 selects the
+		// 80-tick branch rather than the saturation branch.
+		player.getFoodData().setFoodLevel(20);
+		player.getFoodData().setSaturation(0.0f);
+		player.setHealth(player.getMaxHealth() - 6.0f);
+		float start = player.getHealth();
+
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		// Enough ticks to cross the 80-tick regeneration cadence several times.
+		for (int i = 0; i < 200; i++) {
+			player.getFoodData().tick(player);
+		}
+		helper.assertTrue(Math.abs(player.getHealth() - start) < 1e-4,
+				"combat mode must not regenerate: " + start + " -> " + player.getHealth());
+
+		// Leaving combat restores vanilla behaviour, so the suppression is not just
+		// "food tick never runs" — it is scoped to combat.
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, false);
+		player.getFoodData().setFoodLevel(20);
+		player.getFoodData().setSaturation(0.0f);
+		for (int i = 0; i < 200; i++) {
+			player.getFoodData().tick(player);
+		}
+		helper.assertTrue(player.getHealth() > start + 1e-4,
+				"out of combat the same food tick must regenerate: " + start + " -> "
+						+ player.getHealth());
+		helper.succeed();
+	}
+
+	/**
+	 * The peaceful-difficulty regeneration tick is also skipped in combat.
+	 *
+	 * <p>Separate from the food tick: this one heals 1 HP every 20 ticks without
+	 * asking whether the player is hurt, so cancelling only the food tick would
+	 * leave a slow drip. {@code tickRegeneration} is {@code protected}, so this
+	 * drives {@code aiStep}, which calls it — the same route a real tick takes.
+	 */
+	@GameTest(maxTicks = 60)
+	public void peacefulRegenIsSkippedInCombat(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.setHealth(player.getMaxHealth() - 6.0f);
+		float start = player.getHealth();
+
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		for (int i = 0; i < 200; i++) {
+			player.aiStep();
+		}
+		helper.assertTrue(Math.abs(player.getHealth() - start) < 1e-4,
+				"natural regeneration must not run in combat: " + start + " -> "
+						+ player.getHealth());
+		helper.succeed();
+	}
+
+	/**
+	 * The revive heal survives the next combat tick.
+	 *
+	 * <p>Guards the removal of {@code CombatSession.acceptHealth}: with the health
+	 * write-back gone there is nothing to undo a revive, and this test fails if
+	 * someone reintroduces a per-tick rollback.
+	 */
+	@GameTest(maxTicks = 40)
+	public void reviveSurvivesWithoutAHealthWriteBack(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		player.setHealth(4.0f);
+
+		dev.g2xmc.combat.CombatSession.enforce(player);
+		helper.assertTrue(player.getHealth() > 3.9f,
+				"enforce must not pull health down to a baseline, was " + player.getHealth());
+		helper.succeed();
+	}
+
+	/**
+	 * Healing that is not natural regeneration still works in combat mode.
+	 *
+	 * <p>PLAN §8.1 says "no natural regen", not "no healing". This pins that
+	 * distinction: a direct {@code heal()} call must land while in combat. If
+	 * someone later moves the block up to {@code LivingEntity#heal}, this fails.
+	 */
+	@GameTest(maxTicks = 40)
+	public void deliberateHealingStillWorksInCombat(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		player.setHealth(player.getMaxHealth() - 6.0f);
+		float before = player.getHealth();
+
+		player.heal(2.0f);
+		helper.assertTrue(player.getHealth() > before + 1.9f,
+				"a deliberate heal must land in combat mode: " + before + " -> " + player.getHealth());
+
+		dev.g2xmc.combat.CombatSession.enforce(player);
+		helper.assertTrue(player.getHealth() > before + 1.9f,
+				"enforce must not undo a deliberate heal, was " + player.getHealth());
+		helper.succeed();
+	}
+
+	/**
+	 * Combat mode freezes hunger and does not let the session touch health.
+	 *
+	 * <p>Natural regeneration is now stopped at its source ({@code FoodData#tick}
+	 * and {@code ServerPlayer#tickRegeneration} are cancelled by mixins, DECISIONS
+	 * D67), so this test asserts the two things that remain true:
+	 * <ul>
+	 *   <li>{@code enforce} pins hunger and saturation back to the snapshot;</li>
+	 *   <li>{@code enforce} leaves health alone — the old write-back is gone, which
+	 *       is what stopped the heart flicker and what lets healing items work.</li>
+	 * </ul>
+	 */
 	@GameTest(maxTicks = 80)
-	public void combatModeFreezesHungerAndBlocksRegen(GameTestHelper helper) {
+	public void combatModeFreezesHungerAndLeavesHealthAlone(GameTestHelper helper) {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
 		player.getFoodData().setFoodLevel(14);
 		player.getFoodData().setSaturation(5.0f);
 		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
 
-		// Simulate Minecraft draining hunger and healing the player during the tick.
+		// Simulate Minecraft draining hunger during the tick.
 		player.getFoodData().setFoodLevel(9);
 		player.getFoodData().setSaturation(0.0f);
 		player.setHealth(player.getMaxHealth() - 4.0f);
@@ -1366,13 +1487,15 @@ public final class SliceGameTest {
 		helper.assertTrue(player.getFoodData().getFoodLevel() == 14,
 				"hunger was not frozen, was " + player.getFoodData().getFoodLevel());
 		helper.assertTrue(Math.abs(player.getHealth() - before) < 1e-4,
-				"a health change in the same tick was not undone");
+				"enforce must not change health, was " + player.getHealth() + " vs " + before);
 
-		// A natural-regen heal before enforce must be rolled back.
+		// A heal landing before enforce must survive it: healing is allowed, only
+		// natural regeneration is blocked at the source.
 		player.setHealth(before + 1.0f);
 		dev.g2xmc.combat.CombatSession.enforce(player);
-		helper.assertTrue(Math.abs(player.getHealth() - before) < 1e-4,
-				"natural regeneration was not undone (" + player.getHealth() + " vs " + before + ")");
+		helper.assertTrue(Math.abs(player.getHealth() - (before + 1.0f)) < 1e-4,
+				"a heal must not be rolled back by enforce (" + player.getHealth() + " vs "
+						+ (before + 1.0f) + ")");
 		helper.succeed();
 	}
 

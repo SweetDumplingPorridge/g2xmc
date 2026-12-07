@@ -48,12 +48,11 @@ public final class CombatSession {
 	/**
 	 * What was captured on entry.
 	 *
-	 * @param hungerFraction  hunger/20 at the moment of entering
-	 * @param initialHunger   the raw hunger value, kept for diagnostics
-	 * @param saturation      the saturation value at entry, restored every tick
-	 * @param lastHealth      health observed at the end of the previous tick
+	 * @param hungerFraction hunger/20 at the moment of entering
+	 * @param initialHunger  the raw hunger value, kept for diagnostics
+	 * @param saturation     the saturation value at entry, restored every tick
 	 */
-	private record Snapshot(double hungerFraction, int initialHunger, float saturation, float lastHealth) {
+	private record Snapshot(double hungerFraction, int initialHunger, float saturation) {
 	}
 
 	private CombatSession() {
@@ -79,21 +78,40 @@ public final class CombatSession {
 		SESSIONS.put(player.getUUID(), new Snapshot(
 				fraction,
 				player.getFoodData().getFoodLevel(),
-				player.getFoodData().getSaturationLevel(),
-				player.getHealth()));
+				player.getFoodData().getSaturationLevel()));
 	}
 
 	/**
-	 * Keeps hunger frozen and natural regen off while in combat mode.
+	 * Whether the two natural-regeneration paths must be skipped for this player.
 	 *
-	 * <p>Rather than a Mixin into {@code FoodData#tick}, the values are written
-	 * back every tick: hunger cannot drain because the level is re-set to the
-	 * snapshot, and saturation cannot fund regen for the same reason. Any leftover
-	 * regen is undone by comparing health against the previous tick.
+	 * <p>Called from the two mixins that cancel vanilla's regeneration
+	 * ({@code FoodData#tick} and {@code ServerPlayer#tickRegeneration}). The
+	 * business rule lives here so the mixins stay one-line injections and the rule
+	 * is unit-testable without a game bootstrap.
 	 *
-	 * <p>This currently blocks <em>all</em> healing in combat mode, which matches
-	 * the design while no healing item exists. When one is added, narrow this to
-	 * "only block the natural-regeneration amount".
+	 * <p>Only <em>natural</em> regeneration is covered. Potions, beacon
+	 * regeneration and every other {@code LivingEntity#heal} caller still work in
+	 * combat mode: PLAN §8.1 says "no natural regen", not "no healing", and the
+	 * owner confirmed that reading (DECISIONS D67).
+	 */
+	public static boolean blocksNaturalRegen(ServerPlayer player) {
+		return CombatState.isActive(player.getUUID());
+	}
+
+	/**
+	 * Re-applies the frozen hunger and saturation.
+	 *
+	 * <p>With {@link #blocksNaturalRegen} cancelling the food tick outright, this
+	 * is now only a belt-and-braces correction: it keeps the bar pinned if some
+	 * other path moves it. It deliberately does <em>not</em> touch health.
+	 *
+	 * <p>The health write-back that used to live here is gone. It was the cause of
+	 * the heart flicker reported in issue #22 (C): {@code enforce} runs at
+	 * {@code END_SERVER_TICK}, which is after {@code ServerPlayer#doTick} has
+	 * already sent {@code ClientboundSetHealthPacket}, so every natural-regen tick
+	 * reached the client as +1 and was undone on the next tick as -1. Removing the
+	 * write-back also means healing items work again, which is the intended
+	 * behaviour.
 	 */
 	public static void enforce(ServerPlayer player) {
 		Snapshot snapshot = SESSIONS.get(player.getUUID());
@@ -102,37 +120,6 @@ public final class CombatSession {
 		}
 		player.getFoodData().setFoodLevel(snapshot.initialHunger());
 		player.getFoodData().setSaturation(snapshot.saturation());
-
-		float health = player.getHealth();
-		if (health > snapshot.lastHealth() && health > 0.0f) {
-			// Undo whatever healed the player this tick (natural regen in practice).
-			player.setHealth(snapshot.lastHealth());
-			health = snapshot.lastHealth();
-		}
-		SESSIONS.put(player.getUUID(), new Snapshot(
-				snapshot.hungerFraction(), snapshot.initialHunger(), snapshot.saturation(), health));
-	}
-
-	/**
-	 * Accepts a deliberate health change as the new baseline.
-	 *
-	 * <p>{@link #enforce} rolls back any health increase, because while no healing
-	 * item exists every increase is natural regeneration. A revive is the one
-	 * legitimate exception, and this is the hook that makes it stick: without it the
-	 * next tick compares 4.0 against the previous baseline of 1.0 and forces the
-	 * player back to the downed floor.
-	 *
-	 * <p>When healing items land, this becomes the general "this heal is allowed"
-	 * entry point instead of a revive-only special case.
-	 */
-	public static void acceptHealth(ServerPlayer player) {
-		Snapshot snapshot = SESSIONS.get(player.getUUID());
-		if (snapshot == null) {
-			return;
-		}
-		SESSIONS.put(player.getUUID(), new Snapshot(
-				snapshot.hungerFraction(), snapshot.initialHunger(), snapshot.saturation(),
-				player.getHealth()));
 	}
 
 	/**

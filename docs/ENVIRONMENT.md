@@ -170,8 +170,14 @@ Runtime state produced during verification (all git-ignored):
    requires extra Loom wiring (run `source`, mod container membership). For a
    scaffold with a single 1 KB class the simple approach was chosen; revisit if
    test code starts to reference test-only libraries.
-4. **No Mixin configuration yet.** Intentionally absent (no demo mixin). Add the
-   JSON + `fabric.mod.json` entry only when a real Mixin is required.
+4. **One Mixin config, introduced for combat regeneration (D66).** The repo
+   previously shipped none. `src/main/resources/g2xmc.mixins.json` (registered in
+   `fabric.mod.json` as `"mixins": ["g2xmc.mixins.json"]`, both sides) exists now
+   because no Fabric API can disable natural regeneration for one player:
+   `FoodData#tick` and `ServerPlayer#tickRegeneration` are cancelled while combat
+   mode is on. Both targets are verified against the decompiled 26.2 sources and
+   the injections are `@Inject(at = HEAD, cancellable = true)`. Add further
+   mixins only with the same justification (AGENTS §4).
 5. **Client test is a smoke test only.** It proves the dev client boots to the
    menu; no gameplay, no GUI, no rendering was exercised.
 6. **Existing installation is inconsistent (not touched).**

@@ -138,9 +138,9 @@ public final class Downed {
 		float restored = (float) Math.max(FLOOR_HEALTH,
 				player.getMaxHealth() * REVIVE_HEALTH_FRACTION);
 		player.setHealth(Math.min(player.getMaxHealth(), restored));
-		// The revive is a deliberate increase: without this the combat session's
-		// per-tick regen rollback would force the player straight back to 1 HP.
-		CombatSession.acceptHealth(player);
+		// No combat-session bookkeeping needed: the session no longer compares
+		// health against a baseline (the regeneration rollback is gone, see
+		// DECISIONS D67), so the restored value simply stands.
 		player.sendOverlayMessage(Component.literal("被 " + reviver.getName().getString() + " 救起"));
 		return true;
 	}
