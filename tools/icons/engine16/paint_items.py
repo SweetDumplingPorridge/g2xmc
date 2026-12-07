@@ -35,6 +35,7 @@ REPO = os.path.abspath(os.path.join(HERE, '..', '..', '..'))
 sys.path.insert(0, os.path.join(HERE, '..'))
 sys.path.insert(0, HERE)
 
+import assign                                        # noqa: E402
 import paint                                         # noqa: E402
 import text_only                                     # noqa: E402
 
@@ -82,6 +83,10 @@ NOUN_TO_GROUP = [
     ('坠', 'gem_crystal'), ('项链', 'gem_crystal'), ('吊坠', 'gem_crystal'),
     ('披风', 'organic'), ('外套', 'organic'), ('外褂', 'organic'),
     ('道袍', 'organic'), ('长袍', 'organic'), ('衣', 'organic'),
+    # bare skin / limbs: the name implies a foot or a hand
+    ('光脚', 'boots_armour'), ('脚', 'boots_armour'),
+    ('吐司', 'food_drink'), ('面包片', 'food_drink'),
+    ('星核', 'gem_crystal'), ('震荡', 'component'),
 ]
 
 # material words -> base colour, and how strong the highlight should be
@@ -221,20 +226,28 @@ def main():
     os.makedirs(args.out, exist_ok=True)
     rows, unmapped = [], []
 
+    # Collect first, then assign as a batch: template choice needs to know what the
+    # siblings in the same group took, otherwise six scrolls all become one book.
+    wanted = []
     for uid in [int(x) for x in args.ids.split(',') if x.strip()]:
         if uid not in by_gid:
             continue
         tbl, r = by_gid[uid]
+        group, how = group_for(r['name'], r.get('slot_enum', ''))
+        wanted.append((uid, tbl, r, group, how))
+
+    assignable = [(uid, r['name'], g) for uid, _t, r, g, _h in wanted if g]
+    plan, _cats = assign.load(assignable)
+
+    for uid, tbl, r, group, how in wanted:
         name = r['name']
         text = name + ' ' + str(r.get('type_text', ''))[:160] + ' ' + \
             str(r.get('flavour', ''))[:160]
-        group, how = group_for(name, r.get('slot_enum', ''))
-        if group is None or not cats.get(group):
+        if not group:
             unmapped.append((uid, name, how))
             print('[unmapped] %4d %-24s (%s)' % (uid, name[:24], how))
             continue
-
-        tpl, tpl_how = pick_template(cats, group, name)
+        tpl, tpl_how = plan.get(uid, (None, 'not planned'))
         if tpl is None:
             unmapped.append((uid, name, tpl_how))
             print('[unmapped] %4d %-24s (%s)' % (uid, name[:24], tpl_how))
@@ -249,13 +262,14 @@ def main():
                                     Image.NEAREST).save(os.path.join(d, 'preview.png'))
         with open(os.path.join(d, 'recipe.json'), 'w', encoding='utf-8') as fh:
             json.dump(dict(id=uid, name=name, group=group, matched_by=how,
-                           template=tpl['source'], roles=roles, **meta,
+                           template=tpl['source'], assign=tpl_how,
+                           roles=roles, **meta,
                            lines=paint.lines_of(tpl, roles)), fh,
                       ensure_ascii=False, indent=1)
         rows.append(dict(id=uid, name=name, group=group, template=tpl['source'],
-                         matched_by=how, **meta))
-        print('[ok] %4d %-24s %-13s <- %-18s %s'
-              % (uid, name[:24], group, tpl['source'], meta['tier']))
+                         matched_by=how, assign=tpl_how, **meta))
+        print('[ok] %4d %-24s %-13s <- %-20s %-8s %s'
+              % (uid, name[:24], group, tpl['source'], tpl_how, meta['tier']))
 
     with open(os.path.join(args.out, 'index.json'), 'w', encoding='utf-8') as fh:
         json.dump(dict(painted=rows, unmapped=[dict(id=i, name=n, why=w)
