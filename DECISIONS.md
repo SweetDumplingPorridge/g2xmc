@@ -72,6 +72,7 @@
 | [D63](#d63--退弹按铸造比率折算修正-3-铸-6-退-5-的材料套利) | 2026-12-06 | 退弹按铸造比率折算 | 有效 |
 | [D64](#d64--安全整改命令分权重进战斗不补资源报文边界与限流) | 2026-12-07 | 安全整改 SEC-01..06 | 有效 |
 | [D65](#d65--安全整改第二轮调试-opt-in按子命令分权射击与控制分额度报文布局不变) | 2026-12-07 | 安全整改第二轮（PR #13 审查） | 有效 |
+| [D66](#d66--战斗态可用不等于可拆左键一律拒绝且客户端同步拒绝) | 2026-12-07 | 战斗态禁止拆方块（issue #22 B） | 有效 |
 
 ---
 
@@ -1071,4 +1072,38 @@
 - **测试**：单测 177 → 191，GameTest 99 → 100。新增测试都做了反向验证
   （删门 / 调低额度后精确失败）。
 - **未完成**：SEC-07 依赖完整性校验与锁定；SEC-08 分支保护与 secret scanning（仓库设置）。
+
+---
+
+## D66 — 战斗态「可用」不等于「可拆」：左键一律拒绝，且客户端同步拒绝
+
+- **日期**：2026-12-07
+- **背景**：人工实机验收（issue #22 B，`docs/REVIEW-MANUAL-ACCEPTANCE-2026-12-07.md`）
+  发现战斗态能左键拆掉一张床，放回时床整块消失，`latest.log` 里 26 条
+  `Mismatch in destroy block pos`。
+- **根因 1（策略只问了一个问题）**：`CombatInteractionPolicy` 只有 `isDevice`，
+  `blocksInteraction = !isDevice`，于是「是 device」等于「所有动作都放行」，床自然可拆。
+  而同一处注释写的是「devices 仍不可攻击」——代码与注释相反。
+- **决策（把动作纳入判据）**：策略改为 `refuses(Action, state)`。`USE` 仍只拦非 device；
+  **`ATTACK` 一律拒绝**，device 也不例外。判据是「device 可被*使用*，不等于可被*拆掉*」：
+  拆方块是地形破坏，战斗中不该发生，而且被服务端拒绝的拆会给客户端留下 ghost 方块。
+- **根因 2（只有服务端拒绝）**：两个回调在 `level.isClientSide()` 直接 `PASS`，
+  但 Fabric 在客户端也触发这两个回调（`fabric-events-interaction-v0` 的
+  `MultiPlayerGameModeMixin`）。客户端照原版预测拆、发 `START_DESTROY_BLOCK`、被拒、回滚
+  → ghost 方块 + destroy 位置不匹配。而 `MultiPlayerGameModeMixin` 对 `FAIL` 的处理是
+  `setReturnValue(false)` 且**不** `startPrediction`，所以只要客户端也返回 `FAIL`，
+  预测与发包都不会发生，ghost 与 mismatch 一并消失。
+- **决策（两端同规则）**：新增客户端 `CombatClientInteraction`（在 `src/client/java`，
+  因为它读 `ClientCombat` 这个客户端镜像，遵守 AGENTS §5），用同一个
+  `CombatInteractionPolicy.refuses` 判定，不复制规则。被污染的客户端最多只能让自己
+  预测一次会被服务端拒绝的拆，无法让服务端放行。
+- **为什么不改 device 白名单**：门/拉杆/按钮等在战斗态仍要能用（逃亡与地形手段），
+  这是 PLAN §7 决策 1 明确的口径。要修的是「用」与「拆」被混为一谈，不是收紧白名单。
+- **测试**：`combatModeRefusesBreakingDevicesEvenThoughTheyStayUsable`（床、拉杆、石头
+  三类都断言 ATTACK 被拒，同时床的 USE 仍放行）；既有
+  `combatInteractionPolicySeparatesDevicesFromWorkStations` 改为调用新 API。
+  反向验证：把 `ATTACK` 分支改回 `!isDevice(state)` →
+  GameTest 精确失败 `a bed must not be breakable in combat mode`；恢复后 104/104 全绿。
+- **未覆盖**：客户端预测无法无头测试，仍需人工复验「拆不动、放不下、无 ghost」；
+  验收报告提到的「床的物品是否在 ghost 回滚中被消耗」本轮未复验。
 

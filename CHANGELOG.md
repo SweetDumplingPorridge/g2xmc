@@ -33,6 +33,12 @@
 
 ### Fixed
 
+- **战斗态仍能拆方块（issue #22 B，D66）**：`CombatInteractionPolicy` 原先把
+  「是 device」当成「所有动作都放行」，于是床这类 device 在战斗态可被左键拆掉；
+  而客户端只在服务端被拒，仍照原版预测，被回滚后留下 ghost 方块（一次验收里 26 条
+  `Mismatch in destroy block pos`），放回去的方块也随之消失。策略改为按**动作**判定：
+  `USE` 仍只拦非 device，**`ATTACK` 一律拒绝**。同时补上客户端侧的同规则拒绝
+  （`CombatClientInteraction`），`FAIL` 让 Fabric 跳过预测与发包，不再产生 ghost
 - **材料套利（经济审查 P1）**：铸造是 3 材料 → 6 发，退弹却按每发 1 材料计价，
   「铸 3 → 退 6 发」返回 5 材料，每轮净赚 2 且可无限重复。退弹现在先按铸造比率
   （`EconomyRules.Press.materialPerRound()`）折算成材料再扣损耗：6 发值 3 材料，扣损耗后 2，

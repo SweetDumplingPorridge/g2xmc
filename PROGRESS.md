@@ -1,5 +1,21 @@
 # PROGRESS
 
+## 2026-12-07 — issue #22 B：战斗态禁止拆方块，并让客户端同步拒绝
+
+| 项 | 内容 |
+| --- | --- |
+| 触发 | 人工实机验收（`docs/REVIEW-MANUAL-ACCEPTANCE-2026-12-07.md`，issue #22 B）：战斗态左键能拆床，放回时床整块消失，`latest.log` 26 条 `Mismatch in destroy block pos`。**属既有代码缺陷，不在 PR #20 的 diff 内**，按二审意见另开分支 |
+| 根因 1 | `CombatInteractionPolicy` 只有 `isDevice`，`blocksInteraction = !isDevice` → 「是 device」等于「所有动作都放行」，床可拆。而同一处注释写「devices 仍不可攻击」，代码与注释相反 |
+| 根因 2 | 两个回调在 `isClientSide()` 直接 `PASS`；但 Fabric 在客户端也触发它们（`fabric-events-interaction-v0` 的 `MultiPlayerGameModeMixin`）。客户端照原版预测拆 → 发包 → 被拒 → 回滚 → ghost 方块 |
+| 修法 | ① `CombatInteractionPolicy` 改为 `refuses(Action, state)`：`USE` 仍只拦非 device，**`ATTACK` 一律拒绝**。② 新增客户端 `CombatClientInteraction`（`src/client/java`，因为读 `ClientCombat`），用**同一个** `refuses` 判定；`FAIL` 会让 Fabric 跳过 `startPrediction` 与发包 |
+| 为什么不动 device 白名单 | 门/拉杆/按钮在战斗态仍要能用（PLAN §7 决策 1）。要修的是「可用」与「可拆」被混为一谈 |
+| 测试 | 新增 `combatModeRefusesBreakingDevicesEvenThoughTheyStayUsable`（床/拉杆/石头三类断言 ATTACK 被拒，同时床的 USE 仍放行）；既有 `combatInteractionPolicySeparatesDevicesFromWorkStations` 改用新 API |
+| 反向验证 | 把 `ATTACK` 分支改回 `!isDevice(state)` → GameTest 精确失败 `a bed must not be breakable in combat mode on tick 0`；恢复后 **104/104** 全绿 |
+| **反向验证的坑（记下）** | 第一次「破坏」其实没生效：文件是 LF，我按 CRLF 做字符串替换，`Replace` 静默返回原串，于是测试「全绿」被误读成「测试没锁住」。**替换后必须 grep 确认目标行真的变了**，不能只看脚本没报错 |
+| 验收 | `./gradlew build --rerun-tasks` ✅ **196/196，0 失败**（本分支基于 `origin/main` `83e751b`，不含 PR #20 的测试）；`./gradlew runGameTest` ✅ **All 104 required tests passed**；新测试已核对 XML 报告确实执行 |
+| 未覆盖 | 客户端预测无法无头测试，**仍需人工复验「拆不动、放不下、无 ghost」**；报告提到的「床的物品是否在 ghost 回滚中被消耗」未复验 |
+| D 需求缺口 | 「战斗态接管原版物品栏/交互」是**新口径**，PLAN 无此要求；不塞进任何现有切片，等 owner 裁定后写进 PLAN/DECISIONS 再立项 |
+
 ## 2026-12-07 — 安全整改第三轮：PR #13 第二轮复审
 
 | 项 | 内容 |

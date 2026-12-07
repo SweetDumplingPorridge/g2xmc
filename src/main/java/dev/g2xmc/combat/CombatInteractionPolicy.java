@@ -28,6 +28,14 @@ public final class CombatInteractionPolicy {
 	private CombatInteractionPolicy() {
 	}
 
+	/** Which block callback is asking: a right-click "use", or a left-click "break". */
+	public enum Action {
+		/** Right-click: open, press, toggle, sleep. */
+		USE,
+		/** Left-click: start breaking the block. */
+		ATTACK
+	}
+
 	/**
 	 * Blocks that remain interactive during combat mode: pure "devices" with no
 	 * crafting/inventory semantics.
@@ -46,12 +54,25 @@ public final class CombatInteractionPolicy {
 	}
 
 	/**
-	 * Whether a right-click on {@code state} must be blocked in combat mode.
+	 * Whether this action on {@code state} must be refused in combat mode.
 	 *
-	 * @param state the targeted block state
-	 * @return {@code true} when the interaction should be refused
+	 * <p><b>Using a device is not the same as breaking it.</b> A door may be
+	 * opened, a lever thrown, a bed slept in, but nothing may be broken — a fight
+	 * must not be able to demolish terrain, and a break the server refuses leaves
+	 * the client with a ghost block and the placed block lost on rollback
+	 * (manual acceptance 2026-12-07, issue #22 item B).
+	 *
+	 * <p>So {@link Action#ATTACK} is refused unconditionally, while
+	 * {@link Action#USE} is refused only for non-devices.
+	 *
+	 * @param action the callback asking
+	 * @param state  the targeted block state
+	 * @return {@code true} when the interaction must be refused
 	 */
-	public static boolean blocksInteraction(BlockState state) {
+	public static boolean refuses(Action action, BlockState state) {
+		if (action == Action.ATTACK) {
+			return true;
+		}
 		return !isDevice(state);
 	}
 
@@ -62,6 +83,9 @@ public final class CombatInteractionPolicy {
 
 	/** Diagnostic grouping, kept small and stable for logs/tests. */
 	public static Map<String, Boolean> describe(BlockState state) {
-		return Map.of("device", isDevice(state), "blocked", blocksInteraction(state));
+		return Map.of(
+				"device", isDevice(state),
+				"blocksUse", refuses(Action.USE, state),
+				"blocksAttack", refuses(Action.ATTACK, state));
 	}
 }

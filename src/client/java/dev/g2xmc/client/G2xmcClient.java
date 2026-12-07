@@ -106,6 +106,9 @@ public final class G2xmcClient implements ClientModInitializer {
 				}));
 
 		DangerZoneRenderer.init();
+		// Refuse block breaking on the client too, so nothing is predicted and no
+		// ghost block is left behind when the server refuses (issue #22 item B).
+		CombatClientInteraction.init();
 
 		EntityRendererRegistry.register(G2Entities.NECROMORPH, NecromorphRenderer::new);
 		EntityRendererRegistry.register(G2Entities.NECROMORPH_SKELETON, NecromorphSkeletonRenderer::new);

@@ -1020,8 +1020,50 @@ public final class SliceGameTest {
 		helper.setBlock(new BlockPos(5, 2, 4), Blocks.LEVER);
 		helper.assertTrue(dev.g2xmc.combat.CombatInteractionPolicy.isDevice(level.getBlockState(device)),
 				"a lever must stay usable in combat mode");
-		helper.assertTrue(dev.g2xmc.combat.CombatInteractionPolicy.blocksInteraction(level.getBlockState(work)),
-				"combat mode must refuse the crafting table");
+		helper.assertTrue(dev.g2xmc.combat.CombatInteractionPolicy.refuses(
+				dev.g2xmc.combat.CombatInteractionPolicy.Action.USE, level.getBlockState(work)),
+				"combat mode must refuse using the crafting table");
+		helper.assertFalse(dev.g2xmc.combat.CombatInteractionPolicy.refuses(
+				dev.g2xmc.combat.CombatInteractionPolicy.Action.USE, level.getBlockState(device)),
+				"combat mode must let a lever be used");
+		helper.succeed();
+	}
+
+	/**
+	 * A device may be used but never broken (issue #22 item B).
+	 *
+	 * <p>The 2026-12-07 manual acceptance found a bed could be punched apart in
+	 * combat mode; the client then placed it back into a ghost block and lost it.
+	 * "Usable" and "breakable" are separate questions, so both are asserted here.
+	 */
+	@GameTest(maxTicks = 40)
+	public void combatModeRefusesBreakingDevicesEvenThoughTheyStayUsable(GameTestHelper helper) {
+		ServerLevel level = helper.getLevel();
+		BlockPos bedPos = helper.absolutePos(new BlockPos(4, 2, 4));
+		// 26.2 exposes beds through a ColorCollection rather than one constant per dye.
+		helper.setBlock(new BlockPos(4, 2, 4), Blocks.BED.pick(net.minecraft.world.item.DyeColor.RED));
+
+		var bed = level.getBlockState(bedPos);
+		helper.assertTrue(dev.g2xmc.combat.CombatInteractionPolicy.isDevice(bed),
+				"a bed must still count as a device");
+		helper.assertFalse(dev.g2xmc.combat.CombatInteractionPolicy.refuses(
+				dev.g2xmc.combat.CombatInteractionPolicy.Action.USE, bed),
+				"a bed must stay usable in combat mode");
+		helper.assertTrue(dev.g2xmc.combat.CombatInteractionPolicy.refuses(
+				dev.g2xmc.combat.CombatInteractionPolicy.Action.ATTACK, bed),
+				"a bed must not be breakable in combat mode");
+
+		BlockPos leverPos = helper.absolutePos(new BlockPos(5, 2, 4));
+		helper.setBlock(new BlockPos(5, 2, 4), Blocks.LEVER);
+		helper.assertTrue(dev.g2xmc.combat.CombatInteractionPolicy.refuses(
+				dev.g2xmc.combat.CombatInteractionPolicy.Action.ATTACK, level.getBlockState(leverPos)),
+				"a lever must not be breakable in combat mode either");
+
+		BlockPos stonePos = helper.absolutePos(new BlockPos(6, 2, 4));
+		helper.setBlock(new BlockPos(6, 2, 4), Blocks.STONE);
+		helper.assertTrue(dev.g2xmc.combat.CombatInteractionPolicy.refuses(
+				dev.g2xmc.combat.CombatInteractionPolicy.Action.ATTACK, level.getBlockState(stonePos)),
+				"an ordinary block must not be breakable in combat mode");
 		helper.succeed();
 	}
 
