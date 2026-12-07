@@ -55,6 +55,10 @@ public final class G2Events {
 			// it, and the client needs the (empty) weapon slots to render the HUD.
 			dev.g2xmc.combat.CombatState.set(player.getUUID(), false);
 			dev.g2xmc.net.CombatSyncPayload.send(player);
+			// The bars are server-side; a client cannot derive them, so it gets one
+			// snapshot here rather than from a per-tick push that would mostly repeat
+			// unchanged numbers for idle players (review NOTE-3).
+			dev.g2xmc.combat.BarSync.force(player, player.level().getGameTime());
 			// Server cooldowns survive a relog; the client mirror does not.
 			dev.g2xmc.skill.SkillExecutor.syncCooldowns(player);
 

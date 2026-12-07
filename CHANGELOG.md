@@ -13,6 +13,12 @@
   报文为定长布局（8 个 float + 1 个 varint），解码端对每个数值做有限性与范围校验
   （SEC-04 口径）。首个快照到达前 HUD 不画空条——「不知道」和「空了」不混为一谈
 
+### Changed
+
+- **请求预算不再有隐式兜底**：`RequestBudget` 原先对未登记的 `Channel` 返回默认的 4，新增渠道时
+  漏配会静默拿到一个看起来像「刻意设定」的额度。现在缺配置直接抛错，并由
+  `everyDeclaredChannelHasAnExplicitLimit` 保证枚举与预算表一一对应
+
 ### Security
 
 - 安全整改（issue #12 / D64）：整改记录见 `docs/REVIEW-SECURITY.md`

@@ -173,11 +173,10 @@ public final class G2xmc implements ModInitializer {
 						}
 						// B7 HUD: the bars live only on the server, so the client learns
 						// them from a throttled push after the tick above moved them.
-						dev.g2xmc.combat.BarSync.push(player, level.getGameTime());
-					} else {
-						// Outside combat the pools are inert, but a client that just joined
-						// (or left combat with stale numbers) still needs one honest frame;
-						// the throttle turns the repeat into a no-op.
+						// Only combat players are pushed here: outside combat the pools are
+						// inert, and the join hook sends the one frame such a client needs
+						// (review NOTE-3 -- pushing everyone every tick cost 0.5 pkt/s per
+						// idle player purely to re-send unchanged numbers).
 						dev.g2xmc.combat.BarSync.push(player, level.getGameTime());
 					}
 				}

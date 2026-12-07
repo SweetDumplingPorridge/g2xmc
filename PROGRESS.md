@@ -1,5 +1,21 @@
 # PROGRESS
 
+## 2026-12-07 — PR #20 初审整改：四条 NOTE 与一处口径变更
+
+| 项 | 内容 |
+| --- | --- |
+| 触发 | 审查组对 PR #20（`5d9cd1e`）出 `REVIEW: APPROVE`，附 4 条 NOTE（均不阻断），另指出工作区 `build` 红。**另确认我方复现结果与审查组一致** |
+| 先复现 | 工作区那两处未提交改动（`BarSync` 加倒计时比较、`SliceGameTest` 断言翻转）会让 `CombatBarsTest.sameBarsComparesTheWireValuesOnly` 精确失败 `expected: <true> but was: <false>`。**已亲自跑到同一行失败**，不是引用别人的数字。裁决选 **A**（倒计时不进节流），理由同审查组：6 tick 自动武器下若参与比较，`sameBars` 几乎恒为假，节流直接失效 |
+| NOTE-1 断言强度 | `SliceGameTest` 的 `assertTrue(now >= 0L)` 对任何实现恒真，已删。原被翻成 `assertTrue` 的那条改回 `assertFalse`，并在前面补一条**可能为假**的断言（花掉的 1 点耐力确实落在 `bars.stamina()` 上）。反向验证：让 `sameBars` 恒返回 `true` → GameTest 报 `spending stamina must force the next snapshot to differ` |
+| NOTE-2 决策口径 | `sameBars` 只比较八个 bar 字段，**`fireReadyTicks` 明确不进节流**，代价是射速冷却指示最多滞后一个地板周期（2 s）。已写进 `DECISIONS.md` D66 决策 2。审查组已反向验证该口径被单测锁住（加回比较 → 精确失败），我方复跑确认一致 |
+| NOTE-3 非战斗态 push | `G2xmc.java` 的 `else` 分支已删——原先对**每个空闲玩家**每 2 s 一个包，纯为重发没变的数。改由 `G2Events` JOIN 路径调一次 `BarSync.force`。战斗态仍走每 tick `push`（节流后只在变化时发） |
+| NOTE-4 隐式兜底 | `RequestBudget` 的 `getOrDefault(channel, 4)` 已删，改为 `limitFor()` 缺配置直接抛 `IllegalStateException`，并新增 `configuredChannels()` 供测试校验覆盖完整。新增单测 `everyDeclaredChannelHasAnExplicitLimit`。**与本 PR 无直接关系，但既然是真缺陷就顺手修了**。反向验证：加一个没有预算行的枚举常量 → 精确失败 `no request budget configured for PROBE` |
+| 文档义务 | 新增报文意味着**旧客户端连新服务端会断连**（未注册的 clientbound type 被丢弃，不会错位解析）。已写进 `docs/ENVIRONMENT.md` §3 |
+| 太晚发现的一条 | `.github/workflows/gametest.yml` 只有 `push: branches: [main]` 与 `workflow_dispatch`，**没有 `pull_request` 触发**，所以 103 条 GameTest 在任何 PR 上都没有 CI 覆盖。既有配置，不归本 PR，是否开交由 owner 裁定 |
+| 流程变更 | `.workbuddy/program-group-session-kickoff.md` 第六步已改：**本地提交后不 push、不 `gh pr create`**，只投递「分支名 + HEAD + `git log --oneline origin/main..HEAD`」给审查组，由审查组裁定后 push 并开 PR。PR #20 是旧口径下开的，时序倒置（push 后 22 s 开 PR、4 分钟后才出初审），本次不追溯，后续按新口径 |
+| 测试 | 单测 205 → **206**（新增 `everyDeclaredChannelHasAnExplicitLimit`）；GameTest 仍 **104**（103 条 g2xmc + 1 条 `minecraft:always_pass`，源码 `@GameTest` 计数为 103，引用时用 103） |
+| 未覆盖 | 同 PR #20：战斗条**未实机目视**；没有自动化能证明客户端解码后真的画出来；新旧客户端版本错配的**实际现象未实机验证**（只做了配置层面的确认：gametest 不跑 PR、payload 注册方式） |
+
 ## 2026-12-07 — B7 HUD 第一步：战斗资源条的服务端同步（D66）
 
 | 项 | 内容 |

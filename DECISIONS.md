@@ -1091,6 +1091,18 @@
   用 double 比较会把客户端看不见的差异也算成「变了」，节流就失效了。
   补发地板的存在是为了纠正丢包/迟到，不是为了让条更顺滑——单调回满的池子客户端本来也推不准。
   进/出战斗属于状态转换，走 `BarSync.force` 立即发，不受节流约束。
+  **只比较八个 bar 字段，`fireReadyTicks` 明确不进 `sameBars`**（初审 NOTE-2 要求把这句写死）：
+  自动武器 6 tick 一发，若倒计时参与比较，`sameBars` 在战斗态几乎每次都为假，节流直接失效、
+  退回接近每 tick 发包。代价是 HUD 的射速冷却指示最多滞后一个地板周期（2 s），
+  对「扳机还在冷却」这个提示而言够用。该取舍由
+  `CombatBarsTest.sameBarsComparesTheWireValuesOnly` 锁住；审查组已反向验证过
+  （给 `sameBars` 加上倒计时比较后该单测精确失败 `expected: <true> but was: <false>`）。
+  **非战斗态不再每 tick push**（初审 NOTE-3）：`else` 分支已删，改由 `G2Events` 的 JOIN 路径
+  调一次 `BarSync.force`；原先那样等于给每个空闲玩家永久每 2 s 一个包。
+- **决策 6（客户端与服务端必须同版本，文档义务）**：新报文以新增 type id 的方式注册，
+  旧客户端收到未注册的 clientbound 类型会因 `UnknownPayload` 被丢弃/断连，**不会错位解析**
+  （对比 SEC-04 同一 id 下改布局的教训）。但代价是**旧客户端连新服务端会断连**，
+  所以 README / `docs/ENVIRONMENT.md` 必须写明客户端服务端同版本。
 - **决策 3（未知不画成空）**：`ClientBars.received()` 为假时 HUD 整块不画。
   首帧之前没有诚实的值可画，「空条」和「不知道」必须可区分，否则玩家会以为耐力真没了。
 - **决策 4（纯算术外置以便无头测试）**：比例、填充像素宽度、数值夹取都放在

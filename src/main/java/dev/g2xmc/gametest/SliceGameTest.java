@@ -3236,13 +3236,19 @@ public final class SliceGameTest {
 		// The throttle: an unchanged snapshot must not be resent on the next tick,
 		// while a changed one must be. Checked against the record, not the network,
 		// so the assertion is about the decision rather than the transport.
-		long now = player.level().getGameTime();
+		double beforeSpend = bars.stamina();
 		helper.assertTrue(dev.g2xmc.combat.BarSync.sameBars(bars, dev.g2xmc.combat.Bars.of(player)),
 				"nothing moved, so the next snapshot must compare equal");
 		dev.g2xmc.combat.CombatResources.spendStamina(player, 1.0);
-		helper.assertFalse(dev.g2xmc.combat.BarSync.sameBars(bars, dev.g2xmc.combat.Bars.of(player)),
+		// This assertion has to be able to fail, so it names what changed: the point
+		// of the pair above/below is the decision flipping when a bar moves, and the
+		// reviewer was right that a stand-alone "true" here only re-states the line
+		// above it.
+		var spent = dev.g2xmc.combat.Bars.of(player);
+		helper.assertTrue(spent.stamina() < beforeSpend - 1e-9,
+				"the spend must land on the bar: " + beforeSpend + " -> " + spent.stamina());
+		helper.assertFalse(dev.g2xmc.combat.BarSync.sameBars(bars, spent),
 				"spending stamina must force the next snapshot to differ");
-		helper.assertTrue(now >= 0L, "the level clock must be readable");
 
 		dev.g2xmc.combat.WeaponSlots.setCombat(player, false);
 		helper.succeed();

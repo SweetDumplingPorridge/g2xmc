@@ -65,6 +65,17 @@ Daemon JVM:    C:\Users\114514\.jdks\jdk-25.0.5.1+2
   rendering code must go through Blaze3D (`GuiGraphics`, `RenderPipeline`, …).
   This is enforced by convention in `AGENTS.md` §6.
 
+**Client and server must run the same build.** The mod registers custom
+clientbound payload types (`PayloadTypeRegistry.clientboundPlay()`), and clients
+learn about them exclusively from the server's `minecraft:register` handshake for
+the play phase. A client lacking a type the server sends simply never hears about
+it, so it cannot parse — it is dropped rather than misparsed (this is why new
+payload types are added as **new ids** instead of changing an existing layout;
+see the SEC-04 entry in `DECISIONS.md`). No fallback path exists, so a version
+mismatch shows up as `combat_resources`/`talent_sync`-style data silently not
+arriving, not as a crash. **Unverified in a real client** — see `DECISIONS` D66
+decision 6 and the "not covered" notes in `PROGRESS.md`.
+
 ## 4. Source code locations (agent-readable)
 
 ### 4.1 Generated sources

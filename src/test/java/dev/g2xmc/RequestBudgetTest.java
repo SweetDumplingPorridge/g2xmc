@@ -153,4 +153,21 @@ class RequestBudgetTest {
 		assertTrue(RequestBudget.tryConsume(PLAYER, 10L, RequestBudget.Channel.SKILL),
 				"a backwards clock jump must reset the window, not lock the player out");
 	}
+
+	/**
+	 * Review NOTE-4: the budget table used to answer {@code getOrDefault(channel, 4)},
+	 * so a channel added later and forgotten here would silently inherit a limit of
+	 * 4 and look deliberate. It now throws instead, and this test proves the table
+	 * covers every declared channel.
+	 */
+	@Test
+	void everyDeclaredChannelHasAnExplicitLimit() {
+		var configured = RequestBudget.configuredChannels();
+		for (RequestBudget.Channel channel : RequestBudget.Channel.values()) {
+			assertTrue(configured.contains(channel), "no request budget configured for " + channel);
+			assertTrue(RequestBudget.limitFor(channel) > 0, channel + " must allow at least one request");
+		}
+		assertEquals(RequestBudget.Channel.values().length, configured.size(),
+				"the budget table must not carry entries for channels that no longer exist");
+	}
 }
