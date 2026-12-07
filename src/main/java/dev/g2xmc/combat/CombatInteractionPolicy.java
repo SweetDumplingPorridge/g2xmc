@@ -28,6 +28,14 @@ public final class CombatInteractionPolicy {
 	private CombatInteractionPolicy() {
 	}
 
+	/** Which block callback is asking: a right-click "use", or a left-click "break". */
+	public enum Action {
+		/** Right-click: open, press, toggle, sleep. */
+		USE,
+		/** Left-click: start breaking the block. */
+		ATTACK
+	}
+
 	/**
 	 * Blocks that remain interactive during combat mode: pure "devices" with no
 	 * crafting/inventory semantics.
@@ -53,6 +61,75 @@ public final class CombatInteractionPolicy {
 	 */
 	public static boolean blocksInteraction(BlockState state) {
 		return !isDevice(state);
+	}
+
+	/**
+	 * Whether this action on {@code state} must be refused in combat mode.
+	 *
+	 * <p><b>Using a device is not the same as breaking it.</b> A door may be
+	 * opened, a lever thrown, a bed slept in, but nothing may be broken — a fight
+	 * must not be able to demolish terrain, and a break the server refuses leaves
+	 * the client with a ghost block and the placed block lost on rollback
+	 * (manual acceptance 2026-12-07, issue #22 item B).
+	 *
+	 * @param action the callback asking
+	 * @param state  the targeted block state
+	 * @return {@code true} when the interaction must be refused
+	 */
+	public static boolean refuses(Action action, BlockState state) {
+		if (action == Action.ATTACK) {
+			return true;
+		}
+		return !isDevice(state);
+	}
+
+	/**
+	 * Whether this action must be refused, given what the player is holding.
+	 *
+	 * <p>Three states (PLAN §8.1, DECISIONS D68):
+	 * <ul>
+	 *   <li>{@code NORMAL} — vanilla, nothing is refused;</li>
+	 *   <li>{@code COMBAT_DRAWN} — a weapon is out, so the world is off limits
+	 *       entirely: no using doors, no breaking anything. Sheathe to get the
+	 *       devices back;</li>
+	 *   <li>{@code COMBAT_HOLSTERED} — everything is put away, so the device
+	 *       whitelist works again while breaking stays refused.</li>
+	 * </ul>
+	 */
+	public static boolean refuses(CombatHandPolicy.Stance stance, Action action, BlockState state) {
+		return refuses(stance, action, isDevice(state));
+	}
+
+	/**
+	 * Entity-free form of {@link #refuses(CombatHandPolicy.Stance, Action, BlockState)}.
+	 *
+	 * <p>Needed because {@code Blocks.*} cannot be initialised in this project's
+	 * bootstrap-free unit tests, and the stance rule is the part most worth pinning:
+	 * sheathing is what reopens the devices.
+	 *
+	 * @param stance   what the player is holding
+	 * @param action   use or attack
+	 * @param isDevice whether the targeted block is a device
+	 */
+	public static boolean refuses(CombatHandPolicy.Stance stance, Action action, boolean isDevice) {
+		return switch (stance) {
+			case NORMAL -> false;
+			case COMBAT_DRAWN -> true;
+			case COMBAT_HOLSTERED -> refuses(action, isDevice);
+		};
+	}
+
+	/**
+	 * Entity-free form of {@link #refuses(Action, BlockState)}.
+	 *
+	 * @param action   use or attack
+	 * @param isDevice whether the targeted block is a device
+	 */
+	public static boolean refuses(Action action, boolean isDevice) {
+		if (action == Action.ATTACK) {
+			return true;
+		}
+		return !isDevice;
 	}
 
 	/** Human-readable reason for the refusal, used by the player feedback message. */

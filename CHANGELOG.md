@@ -22,6 +22,15 @@
 - 写明 `RequestBudget` 的边界：它限的是业务处理，不是连接层流量
 
 
+### Added
+
+- **战斗态接管原版物品栏（issue #22 D，D66）**：按 PLAN §8.1 的新口径，战斗模式分「持枪」
+  与「收枪」两态。**持枪时世界整体关闭**：快捷栏隐藏、不能切槽、不能用物品、不能放置或
+  拆方块、不能徒手打生物。**收枪（新键 X）后**恢复原版的 door/lever/button/trapdoor/fence
+  gate/bed 交互，但拆方块仍然一律拒绝。规则集中在 `CombatHandPolicy` 纯函数里，服务端裁决
+  与客户端预测共用一份；隐藏 hotbar 用 Fabric 的 `replaceElement`（可逆），只有切槽、丢弃、
+  副手交换三处因为 Fabric 没有事件才写 Mixin
+
 ### Security
 
 - 安全整改（issue #12 / D64）：整改记录见 `docs/REVIEW-SECURITY.md`

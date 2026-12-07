@@ -74,7 +74,22 @@
 | 一次空转 | `castingWhileDownedIsRefused` 第一版去掉门后仍通过（测试技能未解锁）。补健康状态对照断言后才有效。规则记入 PROGRESS：凡「应被拒」的断言，须先证明同一动作在允许状态下能成功 |
 | 未覆盖 | 旁观者分支无 GameTest——`setGameMode` 在 mock 玩家上不生效（需 `connection.send`），测试是假阳性，已删除而非留空壳 |
 | 未完成 | SEC-07（PR #16）、连接层限流需部署方记录、CodeQL 抽取结果需真实运行核对、分支保护/secret scanning/生产 RCON 由维护者核对 |
+## 2026-12-07 — issue #22 D：战斗态接管物品栏与交互（D66）
 
+| 项 | 内容 |
+| --- | --- |
+| 触发 | 人工实机验收（issue #22 D）：战斗态未接管原版物品栏。owner 定口径：**持枪时完全覆盖，收枪后可交互部分方块** |
+| 口径落地 | `docs/PLAN.md` §8.1 与 §7 决策 1 补了新条目；三态 `NORMAL` / `COMBAT_DRAWN` / `COMBAT_HOLSTERED` 由 `CombatHandPolicy`（纯函数）判定 |
+| 收枪状态 | 新增 `WeaponSwap.toggleHolster`（激活槽置 -1）、`CombatActionPayload.HOLSTER`、`WeaponSlots.holster`、客户端键 **X**。`CombatSyncPayload` 的 `activeSlot` 本就能表达 -1，**报文布局未变** |
+| 服务端 | `CombatInteractionLock` 改用三态判定；新增 `UseItemCallback`（禁吃喝/桶）与 `AttackEntityCallback`（禁徒手打生物）。**不用 `ALLOW_DAMAGE`**：`QuickMelee` 用同一个 playerAttack 源，会误伤 H 键 |
+| 客户端 | `CombatClientInteraction`：`HudElementRegistry.replaceElement(HOTBAR, ...)` 按态隐藏（**不用 removeElement**，它是单向的）、`ClientHotbarScrollEvents.ALLOW` 拦滚轮、三个手部事件同步拒绝 |
+| 必须写 Mixin 的三处 | 服务端 `handleSetCarriedItem`（拒绝并回 `ClientboundSetHeldSlotPacket`）、`handlePlayerAction` 的 DROP/SWAP 分支（拒绝并回 `ClientboundSetPlayerInventoryPacket`）、客户端 `LocalPlayer#drop`（它在发包前本地扣物品）。**不拦 `Inventory#setSelectedSlot`**——服务端的纠正包也要走它 |
+| 未动 | `UseEntityCallback`（`CombatDamage` 已在用，抢先 FAIL 会掐死救人） |
+| 测试 | 单测 `CombatHandPolicyTest` 5 项；GameTest `sheathingRestoresDeviceInteractionButNotBreaking`（真实 `setCombat`/`holster`：持枪拒门 → 收枪放行门 → 仍拒拆 → `canFire` 为 false） |
+| 反向验证 | 把 `COMBAT_DRAWN` 改回按 device 判定 → 精确失败 `a drawn weapon must refuse the lever on tick 0`；恢复后全绿 |
+| 验收 | `./gradlew build --rerun-tasks` ✅ **201/201**；`./gradlew runGameTest` ✅ **All 104 required tests passed** |
+| **未覆盖（必须人工复验）** | ① 拆不动 / 放不下 / 无 ghost；② **收枪后真的能开门**；③ **hotbar 真的消失且退出战斗后回来**；④ hotbar 隐藏在小窗口、大 GUI 比例下与技能列表是否重叠；⑤ 新键 X 是否与玩家习惯冲突 |
+| 已知边界 | 数字键切槽被服务端拒绝后由服务端回包纠正，客户端最多错一帧；未做「打开物品栏 E」的拦截（服务端 `handleContainerClick` 留后续） |
 ## 2026-12-07 — 安全整改第三轮：PR #13 第二轮复审
 
 | 项 | 内容 |

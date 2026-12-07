@@ -1025,6 +1025,53 @@ public final class SliceGameTest {
 		helper.succeed();
 	}
 
+	/**
+	 * Drawing a weapon closes the world; sheathing gives the devices back
+	 * (PLAN §8.1, DECISIONS D68).
+	 *
+	 * <p>Drives the real stance: entering combat equips a weapon, so the stance is
+	 * {@code COMBAT_DRAWN} and even a lever is refused. Sheathing flips it to
+	 * {@code COMBAT_HOLSTERED}, where the device whitelist applies again — while
+	 * breaking stays refused and the sheathed weapon cannot fire.
+	 */
+	@GameTest(maxTicks = 40)
+	public void sheathingRestoresDeviceInteractionButNotBreaking(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.getInventory().clearContent();
+		BlockPos leverPos = helper.absolutePos(new BlockPos(5, 2, 4));
+		helper.setBlock(new BlockPos(5, 2, 4), Blocks.LEVER);
+		var lever = helper.getLevel().getBlockState(leverPos);
+
+		dev.g2xmc.combat.WeaponSlots.assign(player, 0,
+				new net.minecraft.world.item.ItemStack(dev.g2xmc.registry.G2Items.LIGHT_PISTOL));
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		helper.assertTrue(dev.g2xmc.combat.CombatInteractionLock.stanceOf(player)
+				== dev.g2xmc.combat.CombatHandPolicy.Stance.COMBAT_DRAWN,
+				"entering combat with a weapon must be the drawn stance");
+		helper.assertTrue(dev.g2xmc.combat.CombatInteractionPolicy.refuses(
+				dev.g2xmc.combat.CombatInteractionLock.stanceOf(player),
+				dev.g2xmc.combat.CombatInteractionPolicy.Action.USE, lever),
+				"a drawn weapon must refuse the lever");
+
+		dev.g2xmc.combat.WeaponSlots.holster(player);
+		helper.assertTrue(dev.g2xmc.combat.CombatInteractionLock.stanceOf(player)
+				== dev.g2xmc.combat.CombatHandPolicy.Stance.COMBAT_HOLSTERED,
+				"holstering must switch to the sheathed stance");
+		helper.assertFalse(dev.g2xmc.combat.CombatInteractionPolicy.refuses(
+				dev.g2xmc.combat.CombatInteractionLock.stanceOf(player),
+				dev.g2xmc.combat.CombatInteractionPolicy.Action.USE, lever),
+				"sheathing must give the lever back");
+		helper.assertTrue(dev.g2xmc.combat.CombatInteractionPolicy.refuses(
+				dev.g2xmc.combat.CombatInteractionLock.stanceOf(player),
+				dev.g2xmc.combat.CombatInteractionPolicy.Action.ATTACK, lever),
+				"sheathing must not make the lever breakable");
+		helper.assertFalse(dev.g2xmc.combat.WeaponSwap.canFire(player, 0),
+				"a sheathed weapon must not be able to fire");
+
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, false);
+		helper.succeed();
+	}
+
 	/** Assigning swaps the held item with the slot, so nothing is duplicated or lost. */
 	@GameTest(maxTicks = 40)
 	public void assigningAWeaponSlotExchangesInsteadOfDuplicating(GameTestHelper helper) {

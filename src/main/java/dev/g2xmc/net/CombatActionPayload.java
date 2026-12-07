@@ -29,6 +29,8 @@ public record CombatActionPayload(int action, int slot) implements CustomPacketP
 	public static final int MELEE = 6;
 	/** Cycle to the next occupied slot. */
 	public static final int CYCLE = 7;
+	/** Put every weapon away, or draw the first one again. */
+	public static final int HOLSTER = 8;
 
 	public static final CustomPacketPayload.Type<CombatActionPayload> TYPE = new CustomPacketPayload.Type<>(
 			G2xmc.id("combat_action"));

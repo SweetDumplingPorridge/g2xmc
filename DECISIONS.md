@@ -73,7 +73,7 @@
 | [D64](#d64--安全整改命令分权重进战斗不补资源报文边界与限流) | 2026-12-07 | 安全整改 SEC-01..06 | 有效 |
 | [D65](#d65--安全整改第二轮调试-opt-in按子命令分权射击与控制分额度报文布局不变) | 2026-12-07 | 安全整改第二轮（PR #13 审查） | 有效 |
 | [D68](#d68--issue-25-复审整改行动门集中工作簿预算codeql-覆盖客户端安全说明对齐代码) | 2026-12-08 | issue #25 复审整改 | 有效 |
-
+| [D66](#d66--战斗态接管物品栏收枪是三态的开关) | 2026-12-07 | 战斗态接管物品栏（issue #22 D） | 有效 |
 ---
 
 ## D1 — 切片阶段不接 Gun Core，自研 hitscan
@@ -1135,3 +1135,51 @@ CombatSyncPayload 增加测试观察者钩子，生产路径为 null。
 GameTest 的 mock 玩家本就用 EmbeddedChannel 建了真实连接，所以改为从 channel 的
 outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayload
 （gametest/MockConnection）。这样删掉发推行会让测试失败，证明的是传输而非构造。
+---
+
+## D66 — 战斗态接管物品栏：收枪是三态的开关
+
+- **日期**：2026-12-07
+- **背景**：人工实机验收（issue #22 D）指出战斗态没有接管原版物品栏：快捷栏照常、
+  可手持任意物品、可拆放方块（只有部分右键被拒）。owner 的口径是「战斗状态完全覆盖掉
+  原版 MC 的物品栏和交互，只能用枪；收起枪的时候能与原版部分方块交互」。
+- **决策 1（三态，而不是两态）**：规则需要区分「战斗态且持枪」与「战斗态但收枪」：
+  - `NORMAL` —— 未进战斗，全部放行；
+  - `COMBAT_DRAWN` —— 有激活武器槽：**世界整体关闭**，门/拉杆/床与工作台一样被拒；
+  - `COMBAT_HOLSTERED` —— 战斗态但四把武器全收起：**device 白名单恢复**（沿用 D39 的
+    门/拉杆/按钮/陷阱门/栅栏门/床），但**拆方块仍然一律拒绝**。
+  这三条集中在 `CombatHandPolicy`（纯函数，服务端裁决与客户端预测共用一份，不复制规则）。
+- **决策 2（收枪是显式动作）**：`WeaponSwap.toggleHolster` 把激活槽置为 `-1`，而不是让
+  `cycle` 绕过所有槽。这样「收枪」是可判定、可同步的状态（`CombatSyncPayload.activeSlot`
+  本来就是 `-1`，**报文布局不变**）。收枪的枪 `canFire` 自然为 false，不能用来偷偷开火。
+  键位 `X`，避开已占用的 F/G/Z/C/H/Y/Alt/T。
+- **决策 3（隐藏 hotbar 用 `replaceElement` 而不是 `removeElement`）**：Fabric 的
+  `removeElement` 是**单向**的（层上的 `isRemoved` 一旦置位无法恢复），而 hotbar 必须在退出
+  战斗后回来。`replaceElement` 每帧可逆，且能借 Fabric 自己的 `HudMixin`，**不需要我们写
+  Mixin**（AGENTS §4 Fabric 优先）。
+- **决策 4（实体攻击用 `AttackEntityCallback`，不用 `ALLOW_DAMAGE`）**：`QuickMelee` 用的是
+  同一个 `playerAttack` DamageSource，在伤害层无法区分 H 键近战与左键；用
+  `AttackEntityCallback`（挂在 `Player#attack` 上）天然放过 `QuickMelee`，H 键近战保留。
+- **决策 5（哪些必须写 Mixin）**：Fabric 覆盖不到的三处才写，其余全部走官方事件：
+  - 服务端 `handleSetCarriedItem`（数字键/pick-block 切槽的权威点，且原版不回包，
+    拒绝时必须自己回 `ClientboundSetHeldSlotPacket`）；
+  - 服务端 `handlePlayerAction` 的 `DROP_ITEM` / `DROP_ALL_ITEMS` / `SWAP_ITEM_WITH_OFFHAND`
+    （拒绝后补 `ClientboundSetPlayerInventoryPacket`，否则客户端留 ghost 叠）；
+  - 客户端 `LocalPlayer#drop`（它在发包**之前**本地扣物品）。
+  **不拦 `Inventory#setSelectedSlot`**：服务端自己的 `ClientboundSetHeldSlotPacket` 也要走
+  它，拦了会把纠正包一起吃掉，客户端会卡在错误槽位。滚轮用
+  `ClientHotbarScrollEvents.ALLOW`，数字键由服务端拒绝并回包。
+- **决策 6（`UseEntityCallback` 不动）**：`CombatDamage` 已占用该事件处理右键实体（救人）。
+  新的手部锁若抢先返回 `FAIL` 会把救人流程掐死，所以右键实体不在这里拦，
+  交给 `UseBlockCallback` / `UseItemCallback` 的自然路径。
+- **测试**：单测 `CombatHandPolicyTest` 5 项（三态解析、hotbar 隐藏、四类手部动作、
+  收枪恢复 device 但不恢复拆方块、战斗外全放行）；GameTest
+  `sheathingRestoresDeviceInteractionButNotBreaking` 走真实 `setCombat`/`holster`，
+  断言收枪后门可用、拆仍拒、且 `canFire` 为 false。
+  反向验证：把 `COMBAT_DRAWN` 改回按 device 判定 →
+  精确失败 `a drawn weapon must refuse the lever on tick 0`。
+- **与 D39 的关系**：device 白名单本身不变，变的是「什么时候生效」——从「战斗态始终生效」
+  收紧为「只有收枪时才生效」。D39 的方块分类仍然有效。
+- **未覆盖**：客户端预测无法无头测试——**拆不动 / 放不下 / 无 ghost / 收枪后能开门 /
+  hotbar 真的消失了**，都需要人工实机复验；hotbar 隐藏在小窗口与大 GUI 比例下的观感也
+  需要显示会话。这些已写进 PROGRESS。
