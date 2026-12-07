@@ -12,6 +12,7 @@ import os
 from pathlib import Path
 import tempfile
 import unittest
+import zipfile
 
 REPO = Path(__file__).resolve().parents[3]
 IMPORTER = REPO / "tools/gameplay/import_workbook.py"
@@ -93,6 +94,47 @@ class ImportMatchingTest(unittest.TestCase):
         with self.assertRaises(SystemExit) as raised:
             importer.decode_quality(self.decoded)
         self.assertIn("twice", str(raised.exception))
+
+
+class WorkbookRelationshipsTest(unittest.TestCase):
+    def read_fixture(self, tabs, first_target):
+        main_ns = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
+        doc_rel_ns = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+        package_rel_ns = "http://schemas.openxmlformats.org/package/2006/relationships"
+        sheet_tags = "".join(
+            f'<sheet name="{name}" sheetId="{i}" r:id="{rel}"/>'
+            for i, (name, rel) in enumerate(tabs, start=1)
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "fixture.xlsx"
+            with zipfile.ZipFile(path, "w") as archive:
+                archive.writestr("xl/workbook.xml",
+                                 f'<workbook xmlns="{main_ns}" xmlns:r="{doc_rel_ns}">'
+                                 f"<sheets>{sheet_tags}</sheets></workbook>")
+                archive.writestr("xl/_rels/workbook.xml.rels",
+                                 f'<Relationships xmlns="{package_rel_ns}">'
+                                 f'<Relationship Id="rId1" Type="{doc_rel_ns}/worksheet" '
+                                 f'Target="{first_target}"/>'
+                                 f'<Relationship Id="rId2" Type="{doc_rel_ns}/worksheet" '
+                                 'Target="/xl/worksheets/sheet2.xml"/></Relationships>')
+                for i, value in enumerate(("alpha", "beta"), start=1):
+                    archive.writestr(f"xl/worksheets/sheet{i}.xml",
+                                     f'<worksheet xmlns="{main_ns}"><sheetData><row>'
+                                     f'<c r="A1" t="inlineStr"><is><t>{value}</t></is></c>'
+                                     "</row></sheetData></worksheet>")
+            return importer.read_workbook(path)
+
+    def test_relationship_ids_are_independent_of_tab_order(self):
+        book = self.read_fixture(
+            [("Second", "rId2"), ("First", "rId1")], "/xl/worksheets/sheet1.xml")
+        self.assertEqual([("Second", [["beta"]]), ("First", [["alpha"]])],
+                         list(book.items()))
+
+    def test_relative_and_package_rooted_targets_are_both_supported(self):
+        book = self.read_fixture(
+            [("First", "rId1"), ("Second", "rId2")], "worksheets/sheet1.xml")
+        self.assertEqual([("First", [["alpha"]]), ("Second", [["beta"]])],
+                         list(book.items()))
 
 
 class RealImportTest(unittest.TestCase):
