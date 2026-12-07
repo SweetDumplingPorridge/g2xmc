@@ -88,7 +88,9 @@ def metrics(path):
     ys, xs = np.where(mask)
     box = (ys.max() - ys.min() + 1) * (xs.max() - xs.min() + 1)
     lum = 0.299 * a[..., 0] + 0.587 * a[..., 1] + 0.114 * a[..., 2]
-    return dict(comps=len(comps), big=int(comps[0]) if comps else 0,
+    return dict(comps=len(comps),
+                big=int(comps[0]) if comps else 0,
+                second=int(comps[1]) if len(comps) > 1 else 0,
                 fill=round(float(mask.sum()) / max(1, box), 3),
                 lum=round(float(lum[mask].mean()), 1),
                 opaque=int(mask.sum()))
@@ -119,13 +121,19 @@ def main():
             row.update(metrics(path))
         except Exception as exc:                    # noqa: BLE001
             print('[warn] %s: %s' % (row['id'], exc))
-            row.update(dict(comps=1, big=0, fill=1.0, lum=128.0, opaque=256))
+            row.update(dict(comps=1, big=0, second=0, fill=1.0, lum=128.0,
+                            opaque=256))
 
     def axes(row):
         got = []
         if row['id'] in shared:
             got.append('shared')
-        if row['comps'] >= 2 and row['big'] / max(1, row['opaque']) >= 0.12:
+        # "parts" means the item really is built from several pieces, so the
+        # *second* component has to be a meaningful share of the subject -- the
+        # largest one is trivially ~1.0 and would select every icon. The earlier
+        # version of this test used `big`, which selected nothing meaningful and
+        # did not match what the report claimed.
+        if row['comps'] >= 2 and row['second'] / max(1, row['opaque']) >= 0.12:
             got.append('parts')
         if row['lum'] < 90:
             got.append('dark')
@@ -166,7 +174,7 @@ def main():
     # hardest axes first; within an axis prefer the most extreme instance and a
     # slot that has not been used yet, so the 36 stay spread out
     order = {'shared': lambda r: -r['comps'],
-             'parts': lambda r: -(r['comps'] - r['big'] / max(1, r['opaque'])),
+             'parts': lambda r: -(r['second'] / max(1, r['opaque'])),
              'dark': lambda r: r['lum'],
              'complex': lambda r: r['fill'],
              'plain': lambda r: 0}

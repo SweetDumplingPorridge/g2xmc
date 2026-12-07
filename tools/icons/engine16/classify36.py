@@ -135,7 +135,15 @@ def measure(a, ref=None):
         opaque=opaque, coverage=round(opaque / 256.0, 3),
         comps=len(comps), largest=largest,
         largest_share=round(largest / opaque, 3) if opaque else 0.0,
-        stray=opaque - largest,
+        # "off_main" = opaque pixels outside the largest connected component.
+        #
+        # This is NOT a manual-work estimate, and the earlier reports were wrong to
+        # call it one: it counts pieces that are supposed to be separate (a
+        # two-piece clasp, a box and its lid), and it does not count a bump that is
+        # fused to the main body even though that bump also needs touching up. The
+        # `outside` number below is the one that tracks real extra pixels, because
+        # it compares against the original silhouette.
+        off_main=opaque - largest,
         full=bool(mask.all()), frame=bool(all(e.all() for e in edges)),
         border=int(sum(int(e.sum()) for e in edges)),
         colours=int(len(np.unique(px, axis=0))) if opaque else 0,
@@ -149,7 +157,7 @@ def measure(a, ref=None):
 def score(m):
     """Prefer a clean body that also still *is* the original silhouette."""
     s = 4.0 * m['largest_share']
-    s -= 1.5 * min(m['stray'], 12) / 12.0
+    s -= 1.5 * min(m['off_main'], 12) / 12.0
     s += 1.0 if 0.18 <= m['coverage'] <= 0.80 else -1.5
     s += 0.8 if m['colours'] <= 24 else -0.8
     s += 0.6 if m['lum_max'] >= 110 else -0.6
@@ -284,7 +292,13 @@ def main():
             '直用': sum(1 for r in sub if r['grade'] == '直用'),
             '需手修': sum(1 for r in sub if r['grade'] == '需手修'),
             '不可用': sum(1 for r in sub if r['grade'] == '不可用'),
-            'manual_px': sum(r['best']['stray'] for r in sub if r.get('best')),
+            # Two distinct counts, never merged:
+            #   off_main_px -- opaque pixels outside the largest component. Counts
+            #                  legitimate separate pieces, so it is NOT work time.
+            #   outside_px  -- pixels beyond the original silhouette. This is the
+            #                  one that measures genuinely extra pixels.
+            'off_main_px': sum(r['best']['off_main'] for r in sub if r.get('best')),
+            'outside_px': sum(r['best']['outside'] for r in sub if r.get('best')),
         }
 
     with open(os.path.join(OUT, 'stats.json'), 'w', encoding='utf-8') as fh:
@@ -293,8 +307,9 @@ def main():
     print()
     for g in GROUP_ORDER:
         s = stats[g]
-        print('%-6s total=%2d  直用=%2d 需手修=%2d 不可用=%2d  手修像素=%d'
-              % (g, s['total'], s['直用'], s['需手修'], s['不可用'], s['manual_px']))
+        print('%-6s total=%2d  直用=%2d 需手修=%2d 不可用=%2d  块外像素=%3d  超轮廓像素=%3d'
+              % (g, s['total'], s['直用'], s['需手修'], s['不可用'],
+                 s['off_main_px'], s['outside_px']))
     tot = {k: sum(stats[g][k] for g in GROUP_ORDER) for k in ('total', '直用', '需手修', '不可用')}
     print('TOTAL  total=%2d  直用=%2d 需手修=%2d 不可用=%2d'
           % (tot['total'], tot['直用'], tot['需手修'], tot['不可用']))
