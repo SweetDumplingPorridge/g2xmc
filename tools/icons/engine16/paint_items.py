@@ -35,8 +35,8 @@ REPO = os.path.abspath(os.path.join(HERE, '..', '..', '..'))
 sys.path.insert(0, os.path.join(HERE, '..'))
 sys.path.insert(0, HERE)
 
-import assign                                        # noqa: E402
 import paint                                         # noqa: E402
+import semantics                                     # noqa: E402
 import text_only                                     # noqa: E402
 
 sys.stdout, sys.stderr = _stdout, _stderr
@@ -45,49 +45,6 @@ TABLES = os.path.join(REPO, 'tools', 'gameplay', 'decoded', 'item_tables.json')
 TPL = os.path.join(HERE, 'out', 'templates', 'templates.json')
 R36 = os.path.join(HERE, 'out', 'r36')
 DEFAULT_OUT = os.path.join(HERE, 'out', 'painted')
-
-# item nouns -> template group. Longest key wins. Anything absent is reported,
-# never silently mapped to a wrong shape.
-NOUN_TO_GROUP = [
-    ('匕首', 'blade'), ('短刀', 'blade'), ('剑', 'blade'), ('刀刃', 'blade'),
-    ('刃', 'blade'), ('镰', 'blade'),
-    ('扫帚', 'tool_device'), ('法杖', 'tool_device'), ('棍', 'tool_device'),
-    ('锤', 'axe_heavy'), ('斧', 'axe_heavy'), ('矛', 'ranged_ammo'),
-    ('枪', 'tool_device'), ('弓', 'ranged_ammo'), ('弩', 'ranged_ammo'),
-    ('弹', 'component'), ('弹匣', 'component'), ('齿轮', 'component'),
-    ('轮组', 'component'), ('传动', 'component'), ('磁', 'component'),
-    ('发生器', 'component'), ('装置', 'component'), ('驱动', 'component'),
-    ('核心', 'component'), ('芯片', 'component'), ('部件', 'component'),
-    ('卷轴', 'document'), ('纸', 'document'), ('书', 'document'),
-    ('地图', 'document'), ('文件', 'document'), ('配方', 'document'),
-    ('头盔', 'boots_armour'), ('面罩', 'boots_armour'), ('护甲', 'boots_armour'),
-    ('插板', 'boots_armour'), ('护肩', 'boots_armour'), ('肩甲', 'boots_armour'),
-    ('靴', 'boots_armour'), ('鞋', 'boots_armour'),
-    ('手铠', 'boots_armour'), ('手套', 'boots_armour'), ('护手', 'boots_armour'),
-    ('腰带', 'boots_armour'), ('拘束带', 'boots_armour'), ('裤袜', 'organic'),
-    ('袜', 'organic'),
-    ('药', 'bottle_vial'), ('药剂', 'bottle_vial'), ('药水', 'bottle_vial'),
-    ('瓶', 'bottle_vial'), ('试管', 'bottle_vial'), ('饮料', 'bottle_vial'),
-    ('蛋糕', 'food_drink'), ('面包', 'food_drink'), ('肉', 'food_drink'),
-    ('瓜', 'food_drink'), ('茶', 'food_drink'), ('食物', 'food_drink'),
-    ('蛋', 'food_drink'), ('饭', 'food_drink'),
-    ('戒指', 'gem_crystal'), ('指环', 'gem_crystal'), ('宝石', 'gem_crystal'),
-    ('水晶', 'gem_crystal'), ('结晶', 'gem_crystal'), ('晶', 'gem_crystal'),
-    ('龟甲', 'ingot_plate'), ('壳', 'ingot_plate'), ('铁', 'ingot_plate'),
-    ('钢', 'ingot_plate'), ('铜', 'ingot_plate'), ('银', 'ingot_plate'),
-    ('组织', 'organic'), ('样本', 'organic'), ('血肉', 'organic'),
-    ('绷带', 'organic'), ('布', 'organic'), ('绒', 'organic'),
-    ('钥匙', 'organic'), ('盒', 'ingot_plate'), ('箱', 'ingot_plate'),
-    # names whose shape is only implied by the flavour text
-    ('孢子', 'organic'), ('弥散', 'organic'),
-    ('坠', 'gem_crystal'), ('项链', 'gem_crystal'), ('吊坠', 'gem_crystal'),
-    ('披风', 'organic'), ('外套', 'organic'), ('外褂', 'organic'),
-    ('道袍', 'organic'), ('长袍', 'organic'), ('衣', 'organic'),
-    # bare skin / limbs: the name implies a foot or a hand
-    ('光脚', 'boots_armour'), ('脚', 'boots_armour'),
-    ('吐司', 'food_drink'), ('面包片', 'food_drink'),
-    ('星核', 'gem_crystal'), ('震荡', 'component'),
-]
 
 # material words -> base colour, and how strong the highlight should be
 MATERIAL_HUE = [
@@ -125,60 +82,6 @@ def hsv_to_hex(h, s, v):
     t = v * (1 - (1 - f) * s)
     rgb = [(v, t, p), (q, v, p), (p, v, t), (p, q, v), (t, p, v), (v, p, q)][i6]
     return '#%02X%02X%02X' % tuple(int(max(0, min(1, c)) * 255) for c in rgb)
-
-
-# Prefer a template whose own name shares a word with the item, so a boot uses a
-# boot and not a chestplate. Used before falling back to a hash pick inside the
-# group; this is what stops "短靴 -> leather_chestplate".
-PREFER = [
-    ('短靴', ['boots']), ('靴', ['boots']), ('鞋', ['boots']),
-    ('头盔', ['helmet']), ('面罩', ['helmet']),
-    ('手铠', ['chestplate', 'boots']), ('手套', ['chestplate', 'boots']),
-    ('护甲', ['chestplate']), ('插板', ['chestplate']),
-    ('护肩', ['chestplate']), ('肩甲', ['chestplate']),
-    ('腰带', ['leggings', 'chestplate']), ('拘束带', ['leggings']),
-    ('匕首', ['iron_sword', 'stone_sword']), ('短刀', ['iron_sword']),
-    ('剑', ['iron_sword']), ('刃', ['iron_sword']),
-    ('扫帚', ['fishing_rod', 'carrot_on_a_stick']),
-    ('卷轴', ['written_book', 'paper']), ('纸', ['paper']),
-    ('书', ['book']), ('地图', ['map']),
-    ('绷带', ['rabbit_hide', 'leather']), ('布', ['rabbit_hide', 'leather']),
-    ('绒', ['rabbit_hide']), ('组织', ['rotten_flesh', 'kelp']),
-    ('钥匙', ['bone', 'stick']), ('龟甲', ['turtle_helmet', 'iron_nugget']),
-    ('戒指', ['lapis_lazuli', 'quartz']), ('指环', ['quartz']),
-    ('齿轮', ['observer', 'comparator']), ('轮组', ['observer', 'piston']),
-    ('弹', ['arrow', 'spectral_arrow']),
-    ('角瓜', ['melon_slice', 'potato']), ('蛋糕', ['cake', 'cookie']),
-    ('面包', ['bread']), ('烤', ['bread', 'cooked_beef']),
-    ('茶', ['honey_bottle', 'potion']), ('药', ['potion', 'honey_bottle']),
-    ('蛋', ['cookie']),
-]
-
-
-def pick_template(cats, group, name):
-    """-> (template, how). Name affinity first, then a stable hash pick."""
-    pool = cats.get(group) or []
-    if not pool:
-        return None, 'empty group'
-    for key, wants in sorted(PREFER, key=lambda kv: -len(kv[0])):
-        if key not in name:
-            continue
-        for want in wants:
-            for t in pool:
-                if t['source'] == want:
-                    return t, 'name:' + key + '->' + want
-        for t in pool:
-            if any(w in t['source'] for w in wants):
-                return t, 'name:' + key + '~' + t['source']
-    return pool[abs(hash(name)) % len(pool)], 'group-hash'
-
-
-def group_for(name, slot=''):
-    text = name or ''
-    for key, g in sorted(NOUN_TO_GROUP, key=lambda kv: -len(kv[0])):
-        if key in text:
-            return g, 'name:' + key
-    return None, 'unmapped'
 
 
 def material_of(text):
@@ -226,31 +129,32 @@ def main():
     os.makedirs(args.out, exist_ok=True)
     rows, unmapped = [], []
 
-    # Collect first, then assign as a batch: template choice needs to know what the
-    # siblings in the same group took, otherwise six scrolls all become one book.
+    # Collect first, then plan as a batch.
+    #
+    # Two different questions, deliberately answered in two places now:
+    #   semantics.kind_of()  -- what the item *is*
+    #   semantics.plan()     -- which vanilla icons depict that, and which of those
+    #                           are still free
+    # An earlier version matched a name straight to a template *group* and then
+    # spread outlines inside the group, which treated a boot and a helmet as
+    # interchangeable: 10 of 34 items came out with the wrong object entirely.
     wanted = []
     for uid in [int(x) for x in args.ids.split(',') if x.strip()]:
         if uid not in by_gid:
             continue
         tbl, r = by_gid[uid]
-        group, how = group_for(r['name'], r.get('slot_enum', ''))
-        wanted.append((uid, tbl, r, group, how))
+        wanted.append((uid, tbl, r))
 
-    assignable = [(uid, r['name'], g) for uid, _t, r, g, _h in wanted if g]
-    plan, _cats = assign.load(assignable)
+    plan = semantics.plan([(uid, r['name']) for uid, _t, r in wanted], cats)
 
-    for uid, tbl, r, group, how in wanted:
+    for uid, tbl, r in wanted:
         name = r['name']
         text = name + ' ' + str(r.get('type_text', ''))[:160] + ' ' + \
             str(r.get('flavour', ''))[:160]
-        if not group:
-            unmapped.append((uid, name, how))
-            print('[unmapped] %4d %-24s (%s)' % (uid, name[:24], how))
-            continue
-        tpl, tpl_how = plan.get(uid, (None, 'not planned'))
+        tpl, tpl_how, kind = plan.get(uid, (None, 'not planned', None))
         if tpl is None:
             unmapped.append((uid, name, tpl_how))
-            print('[unmapped] %4d %-24s (%s)' % (uid, name[:24], tpl_how))
+            print('[needs_draw] %4d %-22s %s' % (uid, name[:22], tpl_how))
             continue
         roles, meta = roles_for(r['rarity_enum'], text, name)
         arr = paint.draw(tpl, roles)
@@ -261,21 +165,21 @@ def main():
         Image.fromarray(arr).resize((16 * args.zoom, 16 * args.zoom),
                                     Image.NEAREST).save(os.path.join(d, 'preview.png'))
         with open(os.path.join(d, 'recipe.json'), 'w', encoding='utf-8') as fh:
-            json.dump(dict(id=uid, name=name, group=group, matched_by=how,
-                           template=tpl['source'], assign=tpl_how,
-                           roles=roles, **meta,
+            json.dump(dict(id=uid, name=name, kind=kind, template=tpl['source'],
+                           assign=tpl_how, roles=roles, **meta,
                            lines=paint.lines_of(tpl, roles)), fh,
                       ensure_ascii=False, indent=1)
-        rows.append(dict(id=uid, name=name, group=group, template=tpl['source'],
-                         matched_by=how, assign=tpl_how, **meta))
-        print('[ok] %4d %-24s %-13s <- %-20s %-8s %s'
-              % (uid, name[:24], group, tpl['source'], tpl_how, meta['tier']))
+        rows.append(dict(id=uid, name=name, kind=kind, template=tpl['source'],
+                         assign=tpl_how, **meta))
+        print('[ok] %4d %-22s %-11s <- %-20s %-16s %s'
+              % (uid, name[:22], kind, tpl['source'], tpl_how, meta['tier']))
 
     with open(os.path.join(args.out, 'index.json'), 'w', encoding='utf-8') as fh:
-        json.dump(dict(painted=rows, unmapped=[dict(id=i, name=n, why=w)
-                                               for i, n, w in unmapped]),
+        json.dump(dict(painted=rows, needs_draw=[dict(id=i, name=n, why=w)
+                                                 for i, n, w in unmapped]),
                   fh, ensure_ascii=False, indent=1)
-    print('\n%d painted, %d unmapped -> %s' % (len(rows), len(unmapped), args.out))
+    print('\n%d painted, %d need a hand-drawn shape -> %s'
+          % (len(rows), len(unmapped), args.out))
     return 0
 
 

@@ -91,3 +91,8 @@ tools/assets.zip
 # Python bytecode from the tooling scripts
 __pycache__/
 *.pyc
+
+# Hand-off pack for the artist. It bundles G2's own icon art and vanilla Minecraft
+# textures as drawing references, so neither the folder nor the zip may enter
+# history. Regenerate it with tools/icons/engine16/make_artist_pack.py.
+/export/icon_pack/
