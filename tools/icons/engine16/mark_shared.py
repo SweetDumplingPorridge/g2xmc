@@ -88,6 +88,53 @@ def ensure_plate(a, slot, light):
     return out, filled
 
 
+def stamp_plate(a, glyph, size=5):
+    """Draw the mark on a flat plate cut from the paper itself.
+
+    The first version recoloured only the glyph's own pixels, which put a 2x2 dot
+    mid-paper where the scroll's own tonal variation swallowed it -- contrast was
+    fine (149 -> 35) but there was nothing for it to sit on, so at 1x it read as
+    noise rather than a stamp.
+
+    So the mark gets a plate: the *brightest flat* opaque window of `size`x`size`
+    is repainted with the shell's light tone, then the glyph is drawn in its dark
+    tone. Only already-opaque pixels are touched, so alpha stays byte-identical --
+    which is the review's hard constraint -- and no colour is invented, because
+    both tones are taken from the sprite.
+    """
+    out = np.asarray(a, np.uint8).copy()
+    mask = out[..., 3] > 0
+    light, dark = tones(a)
+    if light is None:
+        return out, dict(glyph=glyph, px=0, plate=(0, 0))
+
+    best, best_score = None, -1e9
+    for y0 in range(0, 17 - size):
+        for x0 in range(0, 17 - size):
+            win = mask[y0:y0 + size, x0:x0 + size]
+            if not win.all():                      # need a fully opaque plate
+                continue
+            vals = lum(out[y0:y0 + size, x0:x0 + size, :3].astype(float))
+            # bright and flat: high mean, low spread
+            score = vals.mean() - 3.0 * vals.std()
+            if score > best_score:
+                best_score, best = score, (x0, y0)
+    if best is None:                                # no flat opaque window
+        return stamp_safe(a, glyph)
+
+    x0, y0 = best
+    out[y0:y0 + size, x0:x0 + size, :3] = light
+    n = 0
+    # scale the 4x4 glyph set to the plate by centring it
+    off = (size - 4) // 2
+    for dx, dy in GLYPHS[glyph]:
+        x, y = x0 + dx + off, y0 + dy + off
+        if x0 <= x < x0 + size and y0 <= y < y0 + size and out[y, x, 3] > 0:
+            out[y, x, :3] = dark
+            n += 1
+    return out, dict(glyph=glyph, px=n, plate=best)
+
+
 def stamp(a, glyph, slot=SLOT):
     """Draw `glyph` into the slot. Alpha changes only inside the slot plate."""
     out = np.asarray(a, np.uint8).copy()
@@ -148,20 +195,20 @@ def main():
                 print('[warn] %s does not share the shell with %s' % (uid, src))
         rows = {}
         for uid, glyph in zip(items, glyphs):
-            # Alpha-preserving is the shipped mode. The plate variant filled 10
-            # transparent pixels that sit against the shell's left edge, which grows
-            # the outline -- and "轮廓不变" is the review's explicit constraint. The
-            # mark therefore only recolours pixels that are already opaque.
-            safe, info = stamp_safe(base, glyph, slot=_slot_for(base))
+            # A plate gives the mark something flat to sit on. Both variants only
+            # recolour already-opaque pixels, so alpha is asserted identical --
+            # "轮廓不变" is the review's explicit constraint.
+            marked, info = stamp_plate(base, glyph, size=5)
             info['safe_alpha_identical'] = bool(
-                (safe[..., 3] == base[..., 3]).all())
+                (marked[..., 3] == base[..., 3]).all())
             if not info['safe_alpha_identical']:
                 raise AssertionError('mark changed alpha for %d' % uid)
-            Image.fromarray(safe).save(os.path.join(OUT, '%d.png' % uid))
+            Image.fromarray(marked).save(os.path.join(OUT, '%d.png' % uid))
             rows[str(uid)] = info
-            print('%-14s %4d %-8s plate=0 px=%d  alpha_identical=%s'
-                  % (fam, uid, glyph, info['px'], info['safe_alpha_identical']))
-        report[fam] = dict(shell_from=src, items=rows)
+            print('%-14s %4d %-8s plate=%s px=%d  alpha_identical=%s'
+                  % (fam, uid, glyph, info['plate'], info['px'],
+                     info['safe_alpha_identical']))
+        report[fam] = dict(shell_from=src, items=rows, method='stamp_plate size=5')
 
     with open(os.path.join(OUT, 'report.json'), 'w', encoding='utf-8') as fh:
         json.dump(report, fh, ensure_ascii=False, indent=1)
