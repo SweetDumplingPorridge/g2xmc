@@ -15,6 +15,12 @@ updates:
       - dependency-name: "net.minecraft:*"
       - dependency-name: "com.mojang:*"
       - dependency-name: "fabric-loom"
+      # The wrapper itself is pinned twice: `AGENTS.md` §11 forbids bumping
+      # Gradle to "fix" the blocked `services.gradle.org` download, and
+      # `gradle-wrapper.properties` carries a `distributionSha256Sum` (SEC-06)
+      # that a version bump invalidates. Moving it is a deliberate, manual act.
+      - dependency-name: "gradle-wrapper"
+      - dependency-name: "gradle"
 
   - package-ecosystem: github-actions
     directory: "/"

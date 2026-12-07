@@ -91,19 +91,42 @@
 
 验证：`./gradlew --version` 正常输出 9.8.2。
 
-### SEC-07（P1）依赖供应链验证不足 — **未完成**
+### SEC-07（P1）依赖供应链验证不足 — **已启用（元数据由 CI 生成）**
 
-审计建议启用 Gradle dependency verification 与 dependency locking。**本轮未做**，原因：
+**本机生成不可行，已实测三次（2026-12-07）**：
 
-1. 启用 verification 需要为当前全部依赖生成校验元数据，而本机网络对
-   `libraries.minecraft.net` / `services.gradle.org` 受限（见 `docs/ENVIRONMENT.md`），
-   生成过程需要完整解析一次依赖树，无法在当前网络下可靠完成；
-2. 生成后的元数据会把 Aliyun 镜像的构件哈希固化下来，若镜像与中央仓构件不一致，
-   需要人工逐个裁定——这属于需要 owner 拍板的决策，不适合在安全整改里单方面决定。
+1. 联网执行 `--write-verification-metadata sha256 help`：
+   `ca.weblite:java-objc-bridge:1.1` 需要从 `libraries.minecraft.net` 取，而该主机在本网络
+   **直接终止 TLS 握手**（`Remote host terminated the handshake`）。
+2. 把 Maven Central 上的 `java-objc-bridge` / `jsr305` / `listenablefuture` /
+   `j2objc-annotations` 预热进共享缓存后改用 `--offline`：这一步通过了。
+3. 再往下需要 `com.mojang:jtracy:1.0.37` 的 linux/macos natives 与 `org.lwjgl:*`
+   的跨平台 natives。**`jtracy` 在 Maven Central 与 Aliyun 镜像实测均为 404**，
+   只存在于 `libraries.minecraft.net`——这一项在本网络无解。
 
-**建议**：待网络条件允许时，于干净环境执行
-`./gradlew --write-verification-metadata sha256 help`，逐条审核新增条目，再开启
-`--dependency-verification=strict`。此项已记入下方剩余清单。
+根因：`--write-verification-metadata` 会解析**全部**配置（含各平台的 natives），
+而日常 `build` 只需要当前平台的构件，所以构建一直是绿的，问题只在生成元数据时暴露。
+
+**因此改为在 CI 生成**：`.github/workflows/verification-metadata.yml`
+（`workflow_dispatch`）在 GitHub runner 上跑同一条命令，产物作为 artifact 上传。
+哈希因此来自官方仓库，而不是拿本地镜像构件凑数。
+
+已提交 `gradle/verification-metadata.xml`：**184 个组件**，覆盖
+`com.mojang`(8) / `org.lwjgl`(12) / `net.fabricmc`(14) / `ca.weblite`(1) 等。
+文件一旦存在，Gradle **默认即严格校验**，无需再手写 `--dependency-verification=strict`。
+
+**唯一豁免（必须说明）**：Loom 把下载到的 26.2 jar 在本地合并成
+`net.minecraft:minecraft-common-*` / `minecraft-clientOnly-*`，合并后的字节取决于生成机器，
+CI 的哈希不可能等于开发者机器上的。因此对**恰好这两个名字**加了 `trusted-artifacts` 条目，
+正则写死在 `gradle/verification-metadata.xml` 的 `<configuration>` 里，不覆盖整个 `net.minecraft` 组；
+Loom **下载**的输入仍在校验范围内。
+
+**依赖锁定：未启用。** 元数据能挡住「同一坐标被换成不同字节」，而 locking 解决的是
+「传递依赖版本漂移」；本仓库版本由 `gradle.properties` 显式钉死，收益低于维护成本。
+若要求一并锁定，需要 owner 另行拍板。
+
+**维护方式**：任何依赖升级（含 Dependabot 合并后）都必须重跑该工作流、提交新的元数据，
+否则 CI 会因校验不匹配而失败——这是该机制的本意，不是缺陷。
 
 ### SEC-08（P1–P2）CI/CD 与主分支保护 — 部分完成
 
@@ -119,10 +142,23 @@
   `AGENTS.md` §2 要求锁定的版本，不能让机器人挪动。
 - 新增 `.github/workflows/codeql.yml`（Java，push / PR / 每周）。
 
-**需要仓库管理员在 GitHub 设置里做，代码改不了**：
+**仓库设置（2026-12-07 经 API 核对/开启）**：
 
-- 启用 `main` 的分支保护与必需状态检查（审计时 API 返回未保护）；
-- 开启 secret scanning / push protection。
+- `secret scanning`、`secret scanning push protection`：**已启用**（审计时已存在，非本轮开启）；
+- `Dependabot security updates`、`vulnerability alerts`：**本轮开启**（此前为关闭）；
+- non-provider patterns 与 validity checks 两项：`PATCH` 返回 200 但状态不变，
+  疑似当前套餐/UI 下才能设置，**未开启**，如实记录；
+- `main` 分支保护：**已启用（保守形态）**——禁止强推、禁止删除分支、要求 `build` 与
+  `Analyze Java` 两个检查通过。**没有开启「必须走 PR」**：那会改变所有人的推送方式，
+  属于策略决定而非缺陷修复，留待 owner 明示。`strict=false`（不强制分支领先）以避免
+  无谓的 rebase 摩擦；`enforce_admins=false` 保留管理员应急通道。
+
+**开启 Dependabot 后的副作用（已处理）**：它立刻提了两个 PR，其中
+`gradle-wrapper 9.8.2 → 9.9.3` 会作废 SEC-06 固定的 `distributionSha256Sum`，
+并违反 `AGENTS.md` §11「不要靠升级 Gradle 绕过被墙的下载」。已关闭该 PR，
+并在 `.github/dependabot.yml` 的 `ignore` 里补上 `gradle-wrapper` / `gradle`。
+另一个 actions 组 PR 保留待审：它改到了 `gametest.yml`，而该工作流只在 push 到 `main`
+时触发，PR 检查无法覆盖，因此不宜无人确认就合并。
 
 ## 已有安全设计（复核确认）
 
@@ -137,8 +173,9 @@
 - [x] SEC-04 编解码边界
 - [x] SEC-05 RCON 凭据
 - [x] SEC-06 Wrapper SHA-256
-- [ ] SEC-07 依赖完整性校验与锁定（网络受限 + 需 owner 裁定，见上）
-- [~] SEC-08 Actions 已固定 SHA、已加 CodeQL/Dependabot；分支保护与 secret scanning 需仓库设置
+- [x] SEC-07 依赖完整性校验（元数据由 CI 生成并已提交；依赖锁定未启用，理由见上）
+- [~] SEC-08 Actions 固定 SHA、CodeQL、Dependabot、secret scanning / push protection、
+      Dependabot security updates 均已就绪；`main` 分支保护待 owner 决定
 - [x] SECURITY.md
 - [ ] 补全源码、Git 历史及二进制审计（审计方自己声明未完成）
 

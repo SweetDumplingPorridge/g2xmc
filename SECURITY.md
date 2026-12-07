@@ -33,7 +33,7 @@ The 2026-12-07 audit (`docs/REVIEW-SECURITY.md`) drove these; each has a test.
 
 | Area | Rule |
 | --- | --- |
-| `/g2` commands | State-changing and debug branches require the `commands/gamemaster` permission. Debug branches additionally honour `-Dg2xmc.debugCommands=false`. |
+| `/g2` commands | State-changing branches require the `commands/gamemaster` permission. Debug branches require it too **and** an explicit `-Dg2xmc.debugCommands=true`: the switch defaults to off, so a server that never sets it has no debug commands. |
 | Combat session | Leaving and re-entering combat inside 30 s does not refill stamina, shield or the armour plate. |
 | C2S packets | Per-player, per-channel budget (`RequestBudget`); a flood is dropped, not answered. |
 | S2C packets | Collection counts and string lengths are bounded before allocation (`PacketBounds`); the weapon slot count is a protocol constant, not read from the wire. |
@@ -43,9 +43,17 @@ The 2026-12-07 audit (`docs/REVIEW-SECURITY.md`) drove these; each has a test.
 
 ## Known gaps
 
-- The debug commands are on by default in this build; a production server should
-  start with `-Dg2xmc.debugCommands=false`.
-- Dependency verification (`gradle --write-verification-metadata`) is not enabled
-  yet; see `docs/REVIEW-SECURITY.md` for the remaining checklist.
-- No secret scanning is configured on the GitHub repository yet (that is a
-  repository setting, not something a commit can turn on).
+- Debug commands are opt-in: a server that never passes
+  `-Dg2xmc.debugCommands=true` has none of them. The `client` / `server` /
+  `gameTest` run tasks pass it for local development only.
+- Dependency verification is enabled (`gradle/verification-metadata.xml`, 184
+  components). Regenerate it with the `Verification metadata` workflow after any
+  dependency change. The file carries a narrow trust entry for the two jars Loom
+  merges locally, because their bytes are machine-specific and a CI hash can never
+  match a developer's; everything Loom downloads is still hash-verified.
+- Dependency locking is not enabled; versions are pinned by hand in
+  `gradle.properties` and `.github/dependabot.yml` ignores the pinned families.
+- Repository settings: secret scanning, push protection and Dependabot security
+  updates are on. `main` rejects force pushes and deletion and requires the
+  `build` and `Analyze Java` checks to pass. Requiring every change to go through
+  a pull request is deliberately left off, so the owner can still push directly.

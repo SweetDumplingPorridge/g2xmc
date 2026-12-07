@@ -29,6 +29,19 @@
   重新启用 `validateDistributionUrl`
 - **SEC-08**：CI 的所有 `uses:` 固定到完整 commit SHA；`checkout` 关闭凭据持久化；
   新增 Dependabot 与 CodeQL 配置；`.gitignore` 补 secrets 规则
+- **SEC-07**：`gradle/verification-metadata.xml`（**184 个组件**）随仓库提交，Gradle
+  默认即严格校验。元数据由新增的 `.github/workflows/verification-metadata.yml` 在 runner 上
+  生成——本机做不到：`--write-verification-metadata` 必须解析各平台 natives，而
+  `com.mojang:jtracy` 只存在于 `libraries.minecraft.net`（该主机在本网络终止 TLS），
+  且该构件在 Maven Central 与 Aliyun 实测均 404。仅对 Loom 本地合并出的
+  `minecraft-common-*` / `minecraft-clientOnly-*` 加写死正则的信任豁免，
+  Loom 下载的输入仍在校验范围内
+- **SEC-08（仓库设置）**：`secret scanning` 与 `push protection` 原已开启；本轮开启
+  Dependabot security updates 与 vulnerability alerts。Dependabot 随即提出的
+  `gradle-wrapper 9.8.2 → 9.9.3` 会作废 SEC-06 固定的 `distributionSha256Sum`
+  并违反 `AGENTS.md` §11，已关闭并在 `dependabot.yml` 中 ignore `gradle-wrapper` / `gradle`。
+  `main` 分支保护已按保守形态启用：禁止强推与删除，要求 `build` / `Analyze Java` 通过；
+  「必须走 PR」未开启（会改变协作方式，属策略决定）
 
 
 ### Fixed
