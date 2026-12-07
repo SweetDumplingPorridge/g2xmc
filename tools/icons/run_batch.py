@@ -58,6 +58,15 @@ TRIAL = os.path.join(HERE, 'comfyui', 'trial_manifest.json')
 MODEL_TAG = 'harryfrz/pixy@step8000'
 SEED = 20261206
 N_CANDIDATES = 4
+# Bump this whenever `build_input` (palette/guide/mask), the sampler settings or any
+# post-processing changes. The review's remaining point on the resume logic was that
+# the key covered the model, seed and prompts but not the *input pipeline*, so a
+# logic change could hand back old candidates as if they were new results. With the
+# version in the key, that cannot happen: every item's key changes and the batch
+# redoes it. It also means changing this constant deliberately orphans the previous
+# state -- which is the intent, hence the versioned output directory convention
+# (`out/pixy_r36_v1`, and the next one gets a new name).
+PIPELINE_VERSION = 'pixy-gen2'
 
 
 def sha(obj, n=12):
@@ -234,6 +243,7 @@ def run(argv=None, prepare_fn=None, engine_factory=None, to_rgba_fn=None):
             continue
 
         key = sha({'id': uid, 'icon_sha256': file_sha256(src_path),
+                   'pipeline': PIPELINE_VERSION,
                    'prompt': row['positive'], 'model': MODEL_TAG, 'seed': args.seed,
                    'n': args.n, 'steps': args.steps, 'cfg': args.cfg})
 
