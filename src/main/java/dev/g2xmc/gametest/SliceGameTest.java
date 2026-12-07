@@ -110,7 +110,8 @@ public final class SliceGameTest {
 	 */
 	@GameTest(maxTicks = 20)
 	public void previewStubsAreRegistered(GameTestHelper helper) {
-		PreviewItemsGameTest.assertStubsAreRegistered();
+		PreviewItemsGameTest.assertStubsAreRegistered(
+				helper.getLevel().getServer().getResourceManager());
 		helper.succeed();
 	}
 
