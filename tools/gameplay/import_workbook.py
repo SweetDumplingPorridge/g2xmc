@@ -23,6 +23,7 @@ Usage:
 
 import argparse
 import json
+import posixpath
 import re
 import sys
 import zipfile
@@ -38,6 +39,7 @@ DEFAULT_DECODED = DECODED / "equipment_quality.json"
 OUT = REPO / "src/main/resources/data/g2xmc/gameplay/catalogue.json"
 
 M = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
+R = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}"
 
 SLOT_MAP = {
     "glove": "glove", "cloth": "cloth", "WEP": "weapon", "knife": "knife",
@@ -51,10 +53,12 @@ def read_workbook(path):
     z = zipfile.ZipFile(path)
     names = z.namelist()
 
-    wb = ET.fromstring(z.read("xl/workbook.xml"))
-    sheets = [(s.get("name"), s.get("sheetId")) for s in wb.iter(M + "sheet")]
+    workbook_part = "xl/workbook.xml"
+    wb = ET.fromstring(z.read(workbook_part))
+    sheets = [(s.get("name"), s.get(R + "id")) for s in wb.iter(M + "sheet")]
     rels = ET.fromstring(z.read("xl/_rels/workbook.xml.rels"))
-    rel_map = {r.get("Id"): r.get("Target") for r in rels}
+    rel_map = {r.get("Id"): r.get("Target") for r in rels
+               if r.get("Id") and r.get("Target") and r.get("TargetMode") != "External"}
 
     shared = []
     if "xl/sharedStrings.xml" in names:
@@ -95,10 +99,14 @@ def read_workbook(path):
         return rows
 
     out = {}
-    for idx, (name, sid) in enumerate(sheets, start=1):
-        target = rel_map.get(f"rId{idx}", "").lstrip("/")
-        if target in names:
-            out[name] = read_sheet(target)
+    for name, rel_id in sheets:
+        target = rel_map.get(rel_id)
+        if not target:
+            continue
+        part = posixpath.normpath(posixpath.join("/" + posixpath.dirname(workbook_part),
+                                               target)).lstrip("/")
+        if part in names:
+            out[name] = read_sheet(part)
     return out
 
 
