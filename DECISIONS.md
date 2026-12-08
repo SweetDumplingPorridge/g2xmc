@@ -75,6 +75,7 @@
 | [D67](#d67--战斗态接管物品栏收枪是三态的开关) | 2026-12-07 | 战斗态接管物品栏（issue #22 D） | 有效 |
 | [D68](#d68--issue-25-复审整改行动门集中工作簿预算codeql-覆盖客户端安全说明对齐代码) | 2026-12-08 | issue #25 复审整改 | 有效 |
 | [D72](#d72--m0-状态归属先成文再开-m2世界级身份用-saveddata不复用既有注册表) | 2026-12-08 | M0 状态归属（营地前置） | 设计稿，未实现 |
+| [D73](#d73--m2-内核落在-main-上结算协议进内核本身) | 2026-12-09 | M2 授权内核 + 结算协议 | 内核已实现，未接线 |
 
 ---
 
@@ -1282,4 +1283,50 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
   ——`NoiseBus` 的读者只有调试命令。
 - **未实现 / 不决定**：`FacilityAuthorization`（PR #27）仍是 owner 草稿，`base` 挂在
   尚未合并、当前 `CONFLICTING` 的 PR #19 上。本决策不决定它的去留，也不声称 M2 已开工。
+
+---
+
+## D73 — M2 内核落在 main 上，结算协议进内核本身
+
+- **日期**：2026-12-09
+- **背景**：D72 的文档已合入 main（`0c160e3`）。owner 指定继续推进 M2 落地。
+  PR #27 的 `FacilityAuthorization` 规则内核已通过审查，但它叠在未合并的 #19 上，
+  且审查组当时提了两个缺口：**「谁付钱」没进模型**，以及**原子性只是约定**
+  （`plan` 返回一个 `Plan`，由调用方自己应用，没有机制保证两侧一起提交）。
+- **决策 1（基于 main 重新切，不叠 dot 分支）**：内核搬到 `origin/main` 的新分支上。
+  why：叠在会移动的树上干活，每次 rebase 都要重解，而且 #19 当前 `CONFLICTING`。
+- **决策 2（付款人进 `Quote`）**：`quote(...)` 增加 `payer` 参数并记录在 `Quote` 里。
+  why：余额属玩家、授权属营地，不记付款人则这笔支出无从审计。`plan` 复验时用
+  `quoted.payer()` 重新报价，保证扣的是当初报价的那个账户，不是确认时碰巧在线的那个。
+- **决策 3（结算协议进内核，不是「以后再补」）**：新增 `FacilitySettlement`，
+  把 `场景意图 → 两侧效果 → 标记完成` 做成可重放的三段，并定义两个端口
+  `Journal`（意图存储）与 `Effects`（三个幂等效果）。`recover()` 在启动时补齐未完成项。
+  why：**这是 D72 决策 6 的落地形式**。玩家档案与世界台账独立落盘，同一 tick 也不等于
+  同一次提交；不在内核里把这层做出来，接线的人一定会写成「先扣再写」。
+  接口只定性质、不定存储格式（`SavedData` 的文件布局仍未定，属 D72 §3b 的待定项）。
+- **决策 4（幂等在效果侧，不靠调用方自觉）**：`Effects` 的每个 `applyX` 都先问
+  `xApplied(settlementId)`。`Journal.save` 在效果之前写一次意图，最后写一次完成标记。
+  why：恢复路径就是「把没做完的整个重放一遍」，只有效果本身幂等，重放才安全。
+- **决策 5（`FeeKind` 取自报价，不取自金额）**：写成 `plan.fee() == 0 ? FIRST_FREE : STANDARD`
+  是错的——**零元标准价**是一次真实的付费购买（不消耗首免、不赠礼）。
+  测试 `zeroStandardFeeStillDoesNotAcceptAnExpiredFirstFreeQuote` 就是为这条存在的。
+- **决策 6（负数标准价改成 `Refusal`，不抛异常）**：`plan` 原来会抛 `IllegalArgumentException`，
+  与其它所有拒绝路径的失败模式不一致。新增 `Refusal.INVALID_STANDARD_FEE`。
+  `quote` 仍抛——那是构造参数错，与「这个购买被拒绝」不是一回事。
+- **测试**：从 #27 的 7 条扩到 21 条单测（`FacilityAuthorizationTest` 13 +
+  `FacilitySettlementTest` 8）。补的是审查组点名的四个口子：null 入参、负数标准价、
+  同营地连续购买、付款人记录；另加结算的中断恢复。
+- **反向验证（三处，均精确失败后恢复）**：
+  1. 去掉 `Effects` 的幂等判断 → `recovery must not debit the player again ==> expected: <1> but was: <2>`
+     （**双重扣款**，这正是协议要防的）；
+  2. 去掉过期报价校验 → 3 条失败，含 `expected: <STALE_QUOTE> but was: <Plan[fee=0, ...]>`；
+  3. 允许付费购买带赠品 → `the record refuses an impossible combination`。
+- **验收**：`build --rerun-tasks` **224/224（27 类）**；`runGameTest` **127 全过**。
+- **未实现 / 不声称**：
+  - **没有接线**：没有方块、掉落、UI、网络、存档实现；`Journal`/`Effects` 没有任何生产实现。
+  - **并发未测**：两人抢同一首免的用例属集成/双人服，纯类测不了。内核只保证
+    「同一结算 id 重放不出重复」，不保证「两个不同结算 id 抢同一个首免」——那要靠
+    调用方在服务端单线程里重读台账，D72 已写明。
+  - 「中断后重载」的**真实**重载未测，用的是内存 Journal 模拟重启。
+  - PR #19 / #27 的合并顺序仍未定。
 

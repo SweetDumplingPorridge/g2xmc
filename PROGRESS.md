@@ -1,5 +1,21 @@
 # PROGRESS
 
+## 2026-12-09 — M2 授权内核落地 + 结算协议（D73）
+
+| 项 | 内容 |
+| --- | --- |
+| 触发 | M0 文档已合入 main（`0c160e3`），owner 指定继续推进 M2 落地 |
+| 基线 | 从 `origin/main` 新切 `auto/20261209-0445-m2-facility-kernel`，**不叠 dot 分支**（#19 当前 `CONFLICTING`） |
+| 内核 | `FacilityAuthorization` 从 PR #27 搬过来，规则不变；**新增 payer**（`quote(...)` 与 `Quote`）。审查组当初的两个缺口之一「谁付钱没进模型」在此补上 |
+| **结算协议（本轮的实质新增）** | `FacilitySettlement`：意图 → 两侧效果 → 完成标记，可重放。端口 `Journal` + `Effects`（三个效果各自幂等，按 `settlementId`）。`recover()` 启动时补齐未完成项。这是 D72 决策 6 的落地形式 |
+| 为什么进内核而不是「以后补」 | 不把这层做出来，接线的人一定会写成「先扣再写」——玩家 attachment 与世界台账**独立落盘**，同一 tick 不等于同一次提交 |
+| 两处我改掉的原设计 | ① `FeeKind` 不能由 `fee == 0` 推断（零元标准价是真实付费购买，不赠礼）；② `plan` 收到负数标准价应返回 `Refusal.INVALID_STANDARD_FEE` 而不是抛异常，与其它拒绝路径一致 |
+| 测试 | #27 的 7 条 → **21 条**（`FacilityAuthorizationTest` 13 + `FacilitySettlementTest` 8）。补审查组点名的四个口子（null 入参、负数标准价、同营地连续购买、付款人）+ 结算的四种中断点 |
+| **反向验证 ×3（均精确失败后恢复）** | ① 去掉 `Effects` 幂等判断 → `recovery must not debit the player again ==> expected: <1> but was: <2>`（**双重扣款**，正是协议要防的）；② 去掉过期报价校验 → 3 条失败，含 `expected: <STALE_QUOTE> but was: <Plan[fee=0, ...]>`；③ 允许付费带赠品 → `the record refuses an impossible combination` |
+| 验收 | `build --rerun-tasks` ✅ **224/224（27 类）**；`runGameTest` ✅ **127 全过** |
+| **没有做（不声称）** | 无方块/掉落/UI/网络/存档实现，`Journal`/`Effects` **没有任何生产实现**；并发（两人抢同一首免）纯类测不了；「中断后重载」用的是内存 Journal 模拟，不是真实重载 |
+| 下一步 | 接 `SavedData` 版 `Journal` + 真实 `Effects`（扣款走 `Economy.spend`，授权进营地台账，赠品用去重标记），再接方块与 UI |
+
 ## 2026-12-09 — M0 第二轮复审整改（PR #30，2 条 P1）
 
 | 项 | 内容 |
