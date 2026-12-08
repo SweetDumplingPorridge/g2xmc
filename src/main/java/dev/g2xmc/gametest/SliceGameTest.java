@@ -4083,6 +4083,34 @@ public final class SliceGameTest {
 	}
 
 	/**
+	 * The noise bus has an end-of-life path, per D34.
+	 *
+	 * <p>{@code NoiseBus} kept its last emission in two bare static fields with no
+	 * {@code clear()}, so a restart could leave the previous run's position visible
+	 * to {@code /g2 noise}. Every other server-scoped table is dropped by
+	 * {@code ServerState.reset}; this pins that the noise record is too, so the
+	 * method cannot be deleted without a test noticing.
+	 */
+	@GameTest(maxTicks = 40)
+	public void theNoiseBusForgetsTheLastEmissionOnReset(GameTestHelper helper) {
+		var level = helper.getLevel();
+		dev.g2xmc.noise.NoiseBus.emit(level, new net.minecraft.world.phys.Vec3(12.0, 70.0, -30.0),
+				dev.g2xmc.noise.NoiseKind.FIRE, 1.0);
+		helper.assertTrue(dev.g2xmc.noise.NoiseBus.lastRadius() > 0.0,
+				"precondition: the emission must be recorded");
+		helper.assertTrue(dev.g2xmc.noise.NoiseBus.lastPosition().x == 12.0,
+				"precondition: the recorded position must be the one just emitted");
+
+		helper.assertTrue(dev.g2xmc.noise.NoiseBus.clear() == 1,
+				"clear() reports what it dropped so reset() can log it like the others");
+		helper.assertTrue(dev.g2xmc.noise.NoiseBus.lastRadius() == 0.0,
+				"the radius must be forgotten, was " + dev.g2xmc.noise.NoiseBus.lastRadius());
+		helper.assertTrue(dev.g2xmc.noise.NoiseBus.lastPosition().equals(net.minecraft.world.phys.Vec3.ZERO),
+				"the position must be forgotten, was " + dev.g2xmc.noise.NoiseBus.lastPosition());
+		helper.succeed();
+	}
+
+	/**
 	 * The channel really carries the mod's payload.
 	 *
 	 * <p>Proves the observation used by the cycle test below is about transmission:

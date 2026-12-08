@@ -71,4 +71,17 @@ public final class NoiseBus {
 	public static double lastRadius() {
 		return lastRadius;
 	}
+
+	/**
+	 * Drops the last-emission record. Called from {@code ServerState.reset} so the
+	 * debug readout cannot show a position from a previous run (D34: every static
+	 * table needs an end-of-life statement).
+	 *
+	 * @return always 1, so the caller can log it alongside the other tables
+	 */
+	public static int clear() {
+		lastPosition = Vec3.ZERO;
+		lastRadius = 0.0;
+		return 1;
+	}
 }
