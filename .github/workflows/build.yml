@@ -74,6 +74,13 @@ jobs:
         with:
           python-version: '3.12'
 
+      - name: Install tooling dependencies
+        # The icon exporter imports Pillow; the rest is standard library. Without
+        # this the job fails on a clean runner even though it passes on a machine
+        # that happens to have Pillow installed, which is how the first run of
+        # this job failed.
+        run: python -m pip install -r tools/requirements.txt
+
       - name: Run the tooling tests
         run: |
           set -euo pipefail
