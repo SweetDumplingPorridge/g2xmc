@@ -1027,7 +1027,7 @@ public final class SliceGameTest {
 
 	/**
 	 * Drawing a weapon closes the world; sheathing gives the devices back
-	 * (PLAN §8.1, DECISIONS D68).
+	 * (PLAN §8.1, DECISIONS D67).
 	 *
 	 * <p>Drives the real stance: entering combat equips a weapon, so the stance is
 	 * {@code COMBAT_DRAWN} and even a lever is refused. Sheathing flips it to

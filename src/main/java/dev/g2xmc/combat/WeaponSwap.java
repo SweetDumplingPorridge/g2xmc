@@ -178,7 +178,7 @@ public final class WeaponSwap {
 	 * Puts every weapon away, or takes the first one back out.
 	 *
 	 * <p>Sheathing is what unlocks the "device" interactions in combat mode
-	 * (PLAN §8.1, DECISIONS D68): holding a gun means the hotbar and the world's
+	 * (PLAN §8.1, DECISIONS D67): holding a gun means the hotbar and the world's
 	 * levers and doors are off limits, and putting it away is the deliberate act
 	 * that gives them back. It is not a slot value that the client can name, so it
 	 * cannot be used to sneak a fire in — {@link #canFire} already refuses a -1

@@ -86,7 +86,7 @@ public final class CombatInteractionPolicy {
 	/**
 	 * Whether this action must be refused, given what the player is holding.
 	 *
-	 * <p>Three states (PLAN §8.1, DECISIONS D68):
+	 * <p>Three states (PLAN §8.1, DECISIONS D67):
 	 * <ul>
 	 *   <li>{@code NORMAL} — vanilla, nothing is refused;</li>
 	 *   <li>{@code COMBAT_DRAWN} — a weapon is out, so the world is off limits

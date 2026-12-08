@@ -77,7 +77,7 @@ public final class G2xmcClient implements ClientModInitializer {
 				"key.g2xmc.combat_melee", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_H,
 				KeyMapping.Category.GAMEPLAY));
 		// X sheathes every weapon, which is the only way back to doors and levers in
-		// combat mode (PLAN §8.1, DECISIONS D68). Chosen to avoid the taken keys
+		// combat mode (PLAN §8.1, DECISIONS D67). Chosen to avoid the taken keys
 		// (F/G/Z/C/H/Y/Alt/T) and the vanilla bindings those overlap with.
 		combatHolster = KeyMappingHelper.registerKeyMapping(new KeyMapping(
 				"key.g2xmc.combat_holster", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_X,
@@ -114,7 +114,7 @@ public final class G2xmcClient implements ClientModInitializer {
 
 		DangerZoneRenderer.init();
 		// Combat mode owns the hotbar and the world: hide the hotbar, refuse hand
-		// interactions, and refuse hand attacks (PLAN §8.1, DECISIONS D68).
+		// interactions, and refuse hand attacks (PLAN §8.1, DECISIONS D67).
 		CombatClientInteraction.init();
 
 		EntityRendererRegistry.register(G2Entities.NECROMORPH, NecromorphRenderer::new);

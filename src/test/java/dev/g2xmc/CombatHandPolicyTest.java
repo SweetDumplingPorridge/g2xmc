@@ -10,7 +10,7 @@ import dev.g2xmc.combat.CombatHandPolicy.Stance;
 import dev.g2xmc.combat.CombatInteractionPolicy;
 
 /**
- * The hand and hotbar rules of combat mode (PLAN §8.1, DECISIONS D68).
+ * The hand and hotbar rules of combat mode (PLAN §8.1, DECISIONS D67).
  *
  * <p>Pure function tests on purpose: the whole point of
  * {@link CombatHandPolicy} is that the server and the client reach the same

@@ -343,7 +343,7 @@ public final class WeaponSlots {
 	 * Sheathes every weapon, or draws the first one again.
 	 *
 	 * <p>Sheathing is the only way back to using doors and levers in combat mode
-	 * (PLAN §8.1, DECISIONS D68), so the mode transition is broadcast immediately:
+	 * (PLAN §8.1, DECISIONS D67), so the mode transition is broadcast immediately:
 	 * the client has to stop hiding the world's interactions on the same frame.
 	 */
 	public static boolean holster(ServerPlayer player) {
