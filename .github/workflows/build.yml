@@ -57,3 +57,31 @@ jobs:
           name: g2xmc-jar
           path: build/libs/*.jar
           if-no-files-found: error
+
+  python-tools:
+    # Issue #25: the import and export tooling had tests but nothing ran them, so
+    # a regression in the importer's budgets or relationship handling would only
+    # be noticed by hand.
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # pinned: was actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065  # pinned: was actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install tooling dependencies
+        # The icon exporter imports Pillow; the rest is standard library. Without
+        # this the job fails on a clean runner even though it passes on a machine
+        # that happens to have Pillow installed, which is how the first run of
+        # this job failed.
+        run: python -m pip install -r tools/requirements.txt
+
+      - name: Run the tooling tests
+        run: |
+          set -euo pipefail
+          python -m unittest discover -s tools/gameplay/tests -v

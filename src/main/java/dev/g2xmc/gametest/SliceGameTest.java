@@ -3198,4 +3198,519 @@ public final class SliceGameTest {
 						+ spent + " -> " + after + " (full " + fullStamina + ")");
 		helper.succeed();
 	}
+
+	// ---- security audit issue #25: who may act, enforced at one entry ----
+
+	/**
+	 * The rule the review asked to write down: a downed player cannot act.
+	 *
+	 * <p>Before this, only dodge checked the downed flag, so the answer depended on
+	 * which packet a client sent. The gate is now shared, and this pins the state
+	 * it refuses.
+	 */
+	@GameTest(maxTicks = 40)
+	public void aDownedPlayerCannotAct(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.getInventory().clearContent();
+		helper.assertTrue(dev.g2xmc.combat.ActionGate.canAct(player),
+				"a normal player must be allowed to act");
+
+		dev.g2xmc.combat.Downed.enter(player);
+		helper.assertFalse(dev.g2xmc.combat.ActionGate.canAct(player),
+				"a downed player must not be allowed to act");
+		helper.assertFalse(dev.g2xmc.combat.ActionGate.canActWhileNotStunned(player),
+				"a downed player must not dodge either");
+		dev.g2xmc.combat.Downed.clear(player.getUUID());
+		helper.succeed();
+	}
+
+	/** A stunned player may still cast but may not dodge. */
+	@GameTest(maxTicks = 40)
+	public void aStunnedPlayerCanCastButCannotDodge(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.getInventory().clearContent();
+		// Fill the pain bar to engage the stagger.
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		double painMax = dev.g2xmc.combat.CombatResources.painCapacity(player);
+		dev.g2xmc.combat.CombatResources.addPain(player, painMax);
+		helper.assertTrue(dev.g2xmc.combat.CombatResources.isStunned(player),
+				"the fixture did not reach the stun threshold");
+
+		helper.assertTrue(dev.g2xmc.combat.ActionGate.canAct(player),
+				"being stunned must not forbid every action, only the movement ones");
+		helper.assertFalse(dev.g2xmc.combat.ActionGate.canActWhileNotStunned(player),
+				"a stunned player must not dodge");
+		helper.succeed();
+	}
+
+	/**
+	 * The skill entry now refuses a downed caster.
+	 *
+	 * <p>This goes through the real entry rather than calling the gate, because the
+	 * bug was that the entry did not consult the gate at all.
+	 */
+	@GameTest(maxTicks = 40)
+	public void castingWhileDownedIsRefused(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.getInventory().clearContent();
+		var profile = Profiles.get(player);
+		String skill = dev.g2xmc.character.Characters.of(profile.active).skills().get(0);
+		// Unlock it first, or the cast is refused for that reason instead and the
+		// test would pass with the gate removed -- which is exactly what the first
+		// version of this test did.
+		profile.current().skills.put(skill, 1);
+
+		// Control: the same cast must succeed while the player can act. Without this
+		// the assertion below cannot distinguish "refused by the gate" from
+		// "refused for some unrelated reason".
+		boolean whileHealthy = dev.g2xmc.skill.SkillExecutor.cast(player, skill);
+		helper.assertTrue(whileHealthy,
+				"the fixture must be able to cast " + skill + " while healthy, "
+						+ "otherwise the downed assertion proves nothing");
+		dev.g2xmc.skill.SkillExecutor.clearCooldowns();
+
+		dev.g2xmc.combat.Downed.enter(player);
+		boolean whileDowned = dev.g2xmc.skill.SkillExecutor.cast(player, skill);
+		helper.assertFalse(whileDowned, "a downed player must not be able to cast " + skill);
+		dev.g2xmc.combat.Downed.clear(player.getUUID());
+		helper.succeed();
+	}
+
+	// ---- issue #25 review round 2: a downed player keeps the sidearm ----
+
+	/**
+	 * The design keeps a last-stand shot (PLAN §8.1: downed "cannot ADS, may fire
+	 * the secondary weapon").
+	 *
+	 * <p>My first gate refused every action for a downed player, which silently
+	 * removed that mechanic. This pins both halves through the real entry: the
+	 * sidearm fires, a main weapon does not.
+	 */
+	@GameTest(maxTicks = 60)
+	public void aDownedPlayerCanFireTheSidearmButNotAMainWeapon(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.getInventory().clearContent();
+		player.getAbilities().instabuild = false;
+		Profiles.get(player).active = "aya";
+
+		ItemStack camera = new ItemStack(G2Items.CAMERA);
+		camera.set(G2Components.MAGAZINE, GameplayData.weapon("camera").mc().magazine());
+		WeaponReserve.set(camera, 0);
+		helper.assertTrue(dev.g2xmc.combat.WeaponSlots.assign(player,
+				dev.g2xmc.combat.WeaponLoadout.SIDEARM, camera), "the camera is the sidearm");
+
+		ItemStack pistol = new ItemStack(G2Items.LIGHT_PISTOL);
+		pistol.set(G2Components.MAGAZINE, GameplayData.weapon("light_pistol").mc().magazine());
+		WeaponReserve.set(pistol, dev.g2xmc.combat.WeaponReserve.capacity(
+				GameplayData.weapon("light_pistol")));
+		helper.assertTrue(dev.g2xmc.combat.WeaponSlots.assign(player, 0, pistol),
+				"a main slot takes the pistol");
+
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		dev.g2xmc.combat.Downed.enter(player);
+		helper.assertTrue(dev.g2xmc.combat.Downed.isDowned(player), "the fixture must be downed");
+
+		// Control on the gate itself: firing is allowed, acting is not.
+		helper.assertTrue(dev.g2xmc.combat.ActionGate.canFire(player),
+				"a downed player must be allowed to fire (the sidearm last stand)");
+		helper.assertFalse(dev.g2xmc.combat.ActionGate.canAct(player),
+				"a downed player must not be allowed to take a normal combat action");
+		helper.assertFalse(dev.g2xmc.combat.ActionGate.canAim(player),
+				"a downed player must not be allowed to ADS");
+
+		// Sidearm: fires. equip() rather than select(): selecting starts a draw that
+		// needs ticks to finish, and this is a one-tick test.
+		dev.g2xmc.combat.WeaponSwap.equip(player, dev.g2xmc.combat.WeaponLoadout.SIDEARM);
+		helper.assertTrue(dev.g2xmc.combat.WeaponSlots.fire(player,
+				dev.g2xmc.combat.WeaponLoadout.SIDEARM),
+				"a downed player must be able to fire the sidearm");
+		dev.g2xmc.combat.Downed.clear(player.getUUID());
+		helper.succeed();
+	}
+
+	/** The other half: a downed player may not fire a main weapon. */
+	@GameTest(maxTicks = 60)
+	public void aDownedPlayerCannotFireAMainWeapon(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.getInventory().clearContent();
+		player.getAbilities().instabuild = false;
+		Profiles.get(player).active = "aya";
+
+		ItemStack pistol = new ItemStack(G2Items.LIGHT_PISTOL);
+		pistol.set(G2Components.MAGAZINE, GameplayData.weapon("light_pistol").mc().magazine());
+		WeaponReserve.set(pistol, dev.g2xmc.combat.WeaponReserve.capacity(
+				GameplayData.weapon("light_pistol")));
+		helper.assertTrue(dev.g2xmc.combat.WeaponSlots.assign(player, 0, pistol),
+				"a main slot takes the pistol");
+
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		// Control: the same shot works while healthy, so the assertion below is
+		// about the downed state and not about some unrelated refusal.
+		dev.g2xmc.combat.WeaponSwap.equip(player, 0);
+		helper.assertTrue(dev.g2xmc.combat.WeaponSlots.fire(player, 0),
+				"the fixture must be able to fire the main weapon while healthy");
+		dev.g2xmc.combat.FireRateGate.clear(player.getUUID());
+
+		dev.g2xmc.combat.Downed.enter(player);
+		helper.assertFalse(dev.g2xmc.combat.WeaponSlots.fire(player, 0),
+				"a downed player must not fire a main weapon");
+		dev.g2xmc.combat.Downed.clear(player.getUUID());
+		helper.succeed();
+	}
+
+	/**
+	 * The command path and the packet path must agree.
+	 *
+	 * <p>The review noted the two entries did not share a decision: the packet
+	 * went through the gate while {@code /g2 combat ...} did not. Both now call the
+	 * same {@code WeaponSlots} methods, and both must keep a downed player's
+	 * sidearm working.
+	 */
+	@GameTest(maxTicks = 60)
+	public void theCommandAndPacketPathsAgreeForADownedPlayer(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.getInventory().clearContent();
+		player.getAbilities().instabuild = false;
+		Profiles.get(player).active = "aya";
+
+		ItemStack camera = new ItemStack(G2Items.CAMERA);
+		camera.set(G2Components.MAGAZINE, GameplayData.weapon("camera").mc().magazine());
+		WeaponReserve.set(camera, 0);
+		helper.assertTrue(dev.g2xmc.combat.WeaponSlots.assign(player,
+				dev.g2xmc.combat.WeaponLoadout.SIDEARM, camera), "the camera is the sidearm");
+
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		dev.g2xmc.combat.Downed.enter(player);
+
+		// The command path calls WeaponSlots.fire directly; the packet path goes
+		// through CombatNetwork.handle. Both must allow the sidearm.
+		dev.g2xmc.combat.WeaponSwap.equip(player, dev.g2xmc.combat.WeaponLoadout.SIDEARM);
+		dev.g2xmc.combat.CombatNetwork.handle(player,
+				new dev.g2xmc.net.CombatActionPayload(dev.g2xmc.net.CombatActionPayload.FIRE,
+						dev.g2xmc.combat.WeaponLoadout.SIDEARM));
+		int afterPacket = Profiles.get(player).loadout
+				.get(dev.g2xmc.combat.WeaponLoadout.SIDEARM)
+				.getOrDefault(G2Components.MAGAZINE, -1);
+
+		dev.g2xmc.combat.FireRateGate.clear(player.getUUID());
+		boolean viaCommand = dev.g2xmc.combat.WeaponSlots.fire(player,
+				dev.g2xmc.combat.WeaponLoadout.SIDEARM);
+
+		helper.assertTrue(viaCommand,
+				"the command path must allow a downed player to fire the sidearm");
+		helper.assertTrue(afterPacket >= 0,
+				"the packet path must have handled the same request, magazine=" + afterPacket);
+		dev.g2xmc.combat.Downed.clear(player.getUUID());
+		helper.succeed();
+	}
+
+	// ---- issue #25 review round 3: reaching the sidearm while downed ----
+
+	/**
+	 * The blocker the reviewer reproduced: holding a main weapon when you go down
+	 * used to leave the sidearm unreachable, because select and cycle were both
+	 * refused.
+	 *
+	 * <p>This exercises the <b>packet</b> entry: select the sidearm, fire it, and
+	 * check the magazine actually dropped by one.
+	 */
+	@GameTest(maxTicks = 60)
+	public void downedPlayerReachesAndFiresTheSidearmViaPackets(GameTestHelper helper) {
+		ServerPlayer player = downedWithMainAndSidearm(helper);
+		int before = magazine(player, dev.g2xmc.combat.WeaponLoadout.SIDEARM);
+
+		// The sidearm is reachable while downed.
+		dev.g2xmc.combat.CombatNetwork.handle(player,
+				new dev.g2xmc.net.CombatActionPayload(dev.g2xmc.net.CombatActionPayload.SELECT,
+						dev.g2xmc.combat.WeaponLoadout.SIDEARM));
+		helper.assertTrue(dev.g2xmc.combat.WeaponSwap.activeSlot(player)
+						== dev.g2xmc.combat.WeaponLoadout.SIDEARM,
+				"select must reach the sidearm while downed, active="
+						+ dev.g2xmc.combat.WeaponSwap.activeSlot(player));
+
+		// Draw finishes immediately with equip(); fire through the packet entry.
+		dev.g2xmc.combat.WeaponSwap.equip(player, dev.g2xmc.combat.WeaponLoadout.SIDEARM);
+		dev.g2xmc.combat.CombatNetwork.handle(player,
+				new dev.g2xmc.net.CombatActionPayload(dev.g2xmc.net.CombatActionPayload.FIRE,
+						dev.g2xmc.combat.WeaponLoadout.SIDEARM));
+
+		int after = magazine(player, dev.g2xmc.combat.WeaponLoadout.SIDEARM);
+		helper.assertTrue(after == before - 1,
+				"the sidearm must actually fire while downed: " + before + " -> " + after);
+		dev.g2xmc.combat.Downed.clear(player.getUUID());
+		helper.succeed();
+	}
+
+	/**
+	 * Same scenario through the <b>command</b> entry.
+	 *
+	 * <p>The two entries used to disagree: the packet went through the gate and the
+	 * command called WeaponSlots directly. Both now reach the same method, and both
+	 * must let a downed player use the sidearm.
+	 */
+	@GameTest(maxTicks = 60)
+	public void downedPlayerReachesAndFiresTheSidearmViaCommands(GameTestHelper helper)
+			throws com.mojang.brigadier.exceptions.CommandSyntaxException {
+		ServerPlayer player = downedWithMainAndSidearm(helper);
+		int before = magazine(player, dev.g2xmc.combat.WeaponLoadout.SIDEARM);
+
+		var source = player.createCommandSourceStack();
+		var dispatcher = source.getServer().getCommands().getDispatcher();
+		dispatcher.execute("g2 combat select " + dev.g2xmc.combat.WeaponLoadout.SIDEARM, source);
+		helper.assertTrue(dev.g2xmc.combat.WeaponSwap.activeSlot(player)
+						== dev.g2xmc.combat.WeaponLoadout.SIDEARM,
+				"the command path must also reach the sidearm while downed");
+		dev.g2xmc.combat.WeaponSwap.equip(player, dev.g2xmc.combat.WeaponLoadout.SIDEARM);
+		dispatcher.execute("g2 combat fire " + dev.g2xmc.combat.WeaponLoadout.SIDEARM, source);
+
+		int after = magazine(player, dev.g2xmc.combat.WeaponLoadout.SIDEARM);
+		helper.assertTrue(after == before - 1,
+				"the command path must actually fire the sidearm: " + before + " -> " + after);
+		dev.g2xmc.combat.Downed.clear(player.getUUID());
+		helper.succeed();
+	}
+
+	/** A downed player is refused a main slot, by both entries. */
+	@GameTest(maxTicks = 60)
+	public void downedPlayerCannotSelectAMainSlot(GameTestHelper helper) {
+		ServerPlayer player = downedWithMainAndSidearm(helper);
+		// Start on the sidearm so a successful switch to main would be observable.
+		dev.g2xmc.combat.WeaponSwap.equip(player, dev.g2xmc.combat.WeaponLoadout.SIDEARM);
+
+		dev.g2xmc.combat.CombatNetwork.handle(player,
+				new dev.g2xmc.net.CombatActionPayload(dev.g2xmc.net.CombatActionPayload.SELECT, 0));
+		helper.assertTrue(dev.g2xmc.combat.WeaponSwap.activeSlot(player)
+						== dev.g2xmc.combat.WeaponLoadout.SIDEARM,
+				"a downed player must not be able to select a main slot");
+
+		boolean viaCommand = dev.g2xmc.combat.WeaponSlots.select(player, 0);
+		helper.assertFalse(viaCommand, "the command path must refuse a main slot too");
+		dev.g2xmc.combat.Downed.clear(player.getUUID());
+		helper.succeed();
+	}
+
+	/**
+	 * With no sidearm equipped, cycling must not conjure one: the slot stays empty
+	 * and nothing fires.
+	 */
+	@GameTest(maxTicks = 60)
+	public void aDownedPlayerWithNoSidearmIsNotGivenOne(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.getInventory().clearContent();
+		player.getAbilities().instabuild = false;
+		Profiles.get(player).active = "aya";
+
+		ItemStack pistol = new ItemStack(G2Items.LIGHT_PISTOL);
+		pistol.set(G2Components.MAGAZINE, GameplayData.weapon("light_pistol").mc().magazine());
+		WeaponReserve.set(pistol, dev.g2xmc.combat.WeaponReserve.capacity(
+				GameplayData.weapon("light_pistol")));
+		helper.assertTrue(dev.g2xmc.combat.WeaponSlots.assign(player, 0, pistol),
+				"a main slot takes the pistol");
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		dev.g2xmc.combat.WeaponSwap.equip(player, 0);
+		dev.g2xmc.combat.Downed.enter(player);
+
+		helper.assertTrue(Profiles.get(player).loadout
+						.get(dev.g2xmc.combat.WeaponLoadout.SIDEARM).isEmpty(),
+				"the fixture must have no sidearm");
+		int slot = dev.g2xmc.combat.WeaponSwap.cycle(player);
+		helper.assertTrue(slot < 0, "cycling with no sidearm must not invent one, got " + slot);
+		helper.assertTrue(Profiles.get(player).loadout
+						.get(dev.g2xmc.combat.WeaponLoadout.SIDEARM).isEmpty(),
+				"the sidearm slot must still be empty");
+		helper.assertFalse(dev.g2xmc.combat.WeaponSlots.fire(player,
+						dev.g2xmc.combat.WeaponLoadout.SIDEARM),
+				"an empty sidearm slot must not fire");
+		dev.g2xmc.combat.Downed.clear(player.getUUID());
+		helper.succeed();
+	}
+
+	/** Fixture: downed, with a main weapon in slot 0 and the sidearm in its slot. */
+	private static ServerPlayer downedWithMainAndSidearm(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.getInventory().clearContent();
+		player.getAbilities().instabuild = false;
+		Profiles.get(player).active = "aya";
+
+		ItemStack pistol = new ItemStack(G2Items.LIGHT_PISTOL);
+		pistol.set(G2Components.MAGAZINE, GameplayData.weapon("light_pistol").mc().magazine());
+		WeaponReserve.set(pistol, dev.g2xmc.combat.WeaponReserve.capacity(
+				GameplayData.weapon("light_pistol")));
+		helper.assertTrue(dev.g2xmc.combat.WeaponSlots.assign(player, 0, pistol),
+				"a main slot takes the pistol");
+
+		ItemStack camera = new ItemStack(G2Items.CAMERA);
+		camera.set(G2Components.MAGAZINE, GameplayData.weapon("camera").mc().magazine());
+		WeaponReserve.set(camera, 0);
+		helper.assertTrue(dev.g2xmc.combat.WeaponSlots.assign(player,
+				dev.g2xmc.combat.WeaponLoadout.SIDEARM, camera), "the camera is the sidearm");
+
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		// Holding the main weapon when going down is the whole point.
+		dev.g2xmc.combat.WeaponSwap.equip(player, 0);
+		dev.g2xmc.combat.Downed.enter(player);
+		helper.assertTrue(dev.g2xmc.combat.Downed.isDowned(player), "the fixture must be downed");
+		helper.assertTrue(dev.g2xmc.combat.WeaponSwap.activeSlot(player) == 0,
+				"the fixture must start holding the main weapon");
+		return player;
+	}
+
+	/** Current magazine in a slot, or -1 when the slot is empty. */
+	private static int magazine(ServerPlayer player, int slot) {
+		return Profiles.get(player).loadout.get(slot)
+				.getOrDefault(G2Components.MAGAZINE, -1);
+	}
+
+	// ---- issue #25 review round 4: CYCLE must sync, and every state agrees ----
+
+	/**
+	 * The player's real sequence: C (cycle) with a main weapon in hand, then F
+	 * (fire) once the draw finishes.
+	 *
+	 * <p>The defect this pins: cycle called the low-level setter, which does not
+	 * send {@code CombatSyncPayload}, so the server moved the slot and the client
+	 * kept firing the old weapon. The test therefore observes the outgoing sync, not
+	 * just the server's internal slot.
+	 */
+	@GameTest(maxTicks = 60)
+	public void cyclingToTheSidearmSendsSyncThenFires(GameTestHelper helper) {
+		ServerPlayer player = downedWithMainAndSidearm(helper);
+		try {
+			int before = magazine(player, dev.g2xmc.combat.WeaponLoadout.SIDEARM);
+			// Clear anything the setup sent, so what follows is from the cycle.
+			dev.g2xmc.gametest.MockConnection.drainOutbound(player);
+
+			// C is bound to CYCLE.
+			dev.g2xmc.combat.CombatNetwork.handle(player,
+					new dev.g2xmc.net.CombatActionPayload(dev.g2xmc.net.CombatActionPayload.CYCLE, 0));
+
+			// Read what the connection actually wrote, not a pre-send hook.
+			var sync = dev.g2xmc.gametest.MockConnection.lastCombatSync(player);
+			helper.assertTrue(sync != null,
+					"cycle must put a combat sync on the wire; without it the client keeps the old slot");
+			helper.assertTrue(sync.activeSlot() == dev.g2xmc.combat.WeaponLoadout.SIDEARM,
+					"the sync must announce the sidearm, got activeSlot=" + sync.activeSlot());
+
+			// Wait out the draw the normal way instead of jumping it with equip().
+			for (int i = 0; i < 40 && dev.g2xmc.combat.WeaponSwap.remainingTicks(player) > 0; i++) {
+				dev.g2xmc.combat.WeaponSwap.tick(player);
+			}
+			helper.assertTrue(dev.g2xmc.combat.WeaponSwap.canFire(player,
+							dev.g2xmc.combat.WeaponLoadout.SIDEARM),
+					"the draw must finish, remaining="
+							+ dev.g2xmc.combat.WeaponSwap.remainingTicks(player));
+
+			// F: fire the slot the client was just told is active.
+			dev.g2xmc.combat.CombatNetwork.handle(player,
+					new dev.g2xmc.net.CombatActionPayload(dev.g2xmc.net.CombatActionPayload.FIRE,
+							dev.g2xmc.combat.WeaponLoadout.SIDEARM));
+
+			int after = magazine(player, dev.g2xmc.combat.WeaponLoadout.SIDEARM);
+			helper.assertTrue(after == before - 1,
+					"the sidearm must fire exactly one round: " + before + " -> " + after);
+		} finally {
+			dev.g2xmc.combat.Downed.clear(player.getUUID());
+		}
+		helper.succeed();
+	}
+
+	/** A dead player's CYCLE changes nothing and sends no sync. */
+	@GameTest(maxTicks = 40)
+	public void cycleIsANoOpForADeadPlayer(GameTestHelper helper) {
+		ServerPlayer player = downedWithMainAndSidearm(helper);
+		// Downed.first would make isAlive false; use a hard death instead.
+		dev.g2xmc.combat.Downed.clear(player.getUUID());
+		player.setHealth(0.0f);
+
+		dev.g2xmc.gametest.MockConnection.drainOutbound(player);
+		int before = dev.g2xmc.combat.WeaponSwap.activeSlot(player);
+		helper.assertTrue(before == 0, "the fixture must start on the main slot, got " + before);
+
+		int slot = dev.g2xmc.combat.WeaponSwap.cycle(player);
+		helper.assertTrue(slot < 0, "a dead player's cycle must report no change, got " + slot);
+		helper.assertTrue(dev.g2xmc.combat.WeaponSwap.activeSlot(player) == before,
+				"a dead player's cycle must not move the slot");
+		helper.assertTrue(dev.g2xmc.gametest.MockConnection.lastCombatSync(player) == null,
+				"a dead player's cycle must not put a sync on the wire");
+		helper.succeed();
+	}
+
+	/**
+	 * Cycle and select must agree for a player who cannot act.
+	 *
+	 * <p>Uses the dead state rather than a spectator: {@code setGameMode} does not
+	 * take effect on a mock player (it goes through {@code connection.send}), so a
+	 * spectator fixture would assert nothing while looking green. The rule under
+	 * test is the same -- a player who cannot act may not change slots, and both
+	 * entries must say so.
+	 */
+	@GameTest(maxTicks = 40)
+	public void cycleAndSelectAgreeForAPlayerWhoCannotAct(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.getInventory().clearContent();
+		player.getAbilities().instabuild = false;
+		Profiles.get(player).active = "aya";
+
+		ItemStack pistol = new ItemStack(G2Items.LIGHT_PISTOL);
+		pistol.set(G2Components.MAGAZINE, GameplayData.weapon("light_pistol").mc().magazine());
+		WeaponReserve.set(pistol, dev.g2xmc.combat.WeaponReserve.capacity(
+				GameplayData.weapon("light_pistol")));
+		helper.assertTrue(dev.g2xmc.combat.WeaponSlots.assign(player, 0, pistol),
+				"a main slot takes the pistol");
+
+		// A second occupied slot. Selecting it must be a real change, not a no-op:
+		// asking for the already-active slot returns false for an unrelated reason
+		// and would pass even with the state rule removed (review of a822c81).
+		ItemStack other = new ItemStack(G2Items.LIGHT_PISTOL);
+		other.set(G2Components.MAGAZINE, GameplayData.weapon("light_pistol").mc().magazine());
+		WeaponReserve.set(other, dev.g2xmc.combat.WeaponReserve.capacity(
+				GameplayData.weapon("light_pistol")));
+		helper.assertTrue(dev.g2xmc.combat.WeaponSlots.assign(player, 1, other),
+				"the second main slot takes a gun too");
+
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		dev.g2xmc.combat.WeaponSwap.equip(player, 0);
+
+		// Control: while alive, switching to slot 1 must succeed. Without this the
+		// refusal below could be about anything.
+		helper.assertTrue(dev.g2xmc.combat.ActionGate.canAct(player),
+				"the fixture must be able to act while alive");
+		helper.assertTrue(dev.g2xmc.combat.WeaponSlots.select(player, 1),
+				"a living player must be able to switch to an occupied slot");
+		dev.g2xmc.combat.WeaponSwap.equip(player, 0);
+
+		player.setHealth(0.0f);
+		helper.assertFalse(dev.g2xmc.combat.ActionGate.canAct(player),
+				"the fixture must not be able to act once dead");
+		int before = dev.g2xmc.combat.WeaponSwap.activeSlot(player);
+
+		helper.assertTrue(dev.g2xmc.combat.WeaponSwap.cycle(player) < 0,
+				"cycle must refuse when the player cannot act");
+		helper.assertFalse(dev.g2xmc.combat.WeaponSlots.select(player, 1),
+				"select must refuse a real switch too -- the two entries must agree");
+		helper.assertTrue(dev.g2xmc.combat.WeaponSwap.activeSlot(player) == before,
+				"the slot must not move");
+		helper.succeed();
+	}
+
+	/**
+	 * The channel really carries the mod's payload.
+	 *
+	 * <p>Proves the observation used by the cycle test below is about transmission:
+	 * a sent sync must appear on the connection's channel as a
+	 * {@code ClientboundCustomPayloadPacket} wrapping a {@code CombatSyncPayload}.
+	 */
+	@GameTest(maxTicks = 40)
+	public void theMockConnectionCarriesTheCombatSync(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.getInventory().clearContent();
+		helper.assertTrue(dev.g2xmc.gametest.MockConnection.channelOf(player) != null,
+				"the mock player must have an embedded channel");
+
+		dev.g2xmc.net.CombatSyncPayload.send(player);
+		var seen = dev.g2xmc.gametest.MockConnection.lastCombatSync(player);
+		helper.assertTrue(seen != null,
+				"the sync must reach the connection's channel, not just be constructed");
+		helper.succeed();
+	}
 }

@@ -1,0 +1,8 @@
+# Python dependencies of the tooling under tools/.
+#
+# The importer and the export helpers are standard-library only; the icon
+# exporter is the one that needs Pillow (tools/gameplay/decode_item_icons.py).
+# Pinning a floor rather than an exact version because this runs on a developer
+# machine against whatever Python 3 is current.
+
+Pillow>=10,<13

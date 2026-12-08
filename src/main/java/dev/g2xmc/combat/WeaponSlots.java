@@ -325,6 +325,13 @@ public final class WeaponSlots {
 		if (slot < 0 || slot >= SIZE || loadout(player).get(slot).isEmpty()) {
 			return false;
 		}
+		// The rule lives here, not in the callers, so the command path and the
+		// packet path cannot disagree (issue #25 review). While downed only the
+		// sidearm is reachable; reaching it is what makes the last stand possible.
+		if (!ActionGate.canSelectSlot(player, slot)) {
+			player.sendOverlayMessage(Component.literal("倒地中只能切换到副武器"));
+			return false;
+		}
 		boolean changed = WeaponSwap.select(player, slot);
 		if (changed) {
 			CombatSyncPayload.send(player);

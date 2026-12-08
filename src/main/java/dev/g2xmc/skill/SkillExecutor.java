@@ -7,6 +7,7 @@ import java.util.UUID;
 
 import dev.g2xmc.G2xmc;
 import dev.g2xmc.character.Characters;
+import dev.g2xmc.combat.ActionGate;
 import dev.g2xmc.noise.NoiseBus;
 import dev.g2xmc.noise.NoiseKind;
 import dev.g2xmc.player.PlayerProfile;
@@ -35,6 +36,12 @@ public final class SkillExecutor {
 	}
 
 	public static boolean cast(ServerPlayer player, String skillId) {
+		// Issue #25: a downed, dead or spectator player cannot cast. Previously no
+		// skill entry checked this at all -- only dodge did -- so a client could send
+		// a cast while bleeding out and the skill would run.
+		if (!ActionGate.canAct(player)) {
+			return false;
+		}
 		Skills.Def def = Skills.of(skillId);
 		if (def == null) {
 			return false;
