@@ -3575,20 +3575,21 @@ public final class SliceGameTest {
 	@GameTest(maxTicks = 60)
 	public void cyclingToTheSidearmSendsSyncThenFires(GameTestHelper helper) {
 		ServerPlayer player = downedWithMainAndSidearm(helper);
-		java.util.List<dev.g2xmc.net.CombatSyncPayload> sent = new java.util.ArrayList<>();
-		dev.g2xmc.net.CombatSyncPayload.setObserver(sent::add);
 		try {
 			int before = magazine(player, dev.g2xmc.combat.WeaponLoadout.SIDEARM);
+			// Clear anything the setup sent, so what follows is from the cycle.
+			dev.g2xmc.gametest.MockConnection.drainOutbound(player);
 
 			// C is bound to CYCLE.
 			dev.g2xmc.combat.CombatNetwork.handle(player,
 					new dev.g2xmc.net.CombatActionPayload(dev.g2xmc.net.CombatActionPayload.CYCLE, 0));
 
-			helper.assertTrue(!sent.isEmpty(),
-					"cycle must send CombatSyncPayload; without it the client keeps the old slot");
-			var last = sent.get(sent.size() - 1);
-			helper.assertTrue(last.activeSlot() == dev.g2xmc.combat.WeaponLoadout.SIDEARM,
-					"the sync must announce the sidearm, got activeSlot=" + last.activeSlot());
+			// Read what the connection actually wrote, not a pre-send hook.
+			var sync = dev.g2xmc.gametest.MockConnection.lastCombatSync(player);
+			helper.assertTrue(sync != null,
+					"cycle must put a combat sync on the wire; without it the client keeps the old slot");
+			helper.assertTrue(sync.activeSlot() == dev.g2xmc.combat.WeaponLoadout.SIDEARM,
+					"the sync must announce the sidearm, got activeSlot=" + sync.activeSlot());
 
 			// Wait out the draw the normal way instead of jumping it with equip().
 			for (int i = 0; i < 40 && dev.g2xmc.combat.WeaponSwap.remainingTicks(player) > 0; i++) {
@@ -3608,7 +3609,6 @@ public final class SliceGameTest {
 			helper.assertTrue(after == before - 1,
 					"the sidearm must fire exactly one round: " + before + " -> " + after);
 		} finally {
-			dev.g2xmc.net.CombatSyncPayload.setObserver(null);
 			dev.g2xmc.combat.Downed.clear(player.getUUID());
 		}
 		helper.succeed();
@@ -3622,20 +3622,16 @@ public final class SliceGameTest {
 		dev.g2xmc.combat.Downed.clear(player.getUUID());
 		player.setHealth(0.0f);
 
-		java.util.List<dev.g2xmc.net.CombatSyncPayload> sent = new java.util.ArrayList<>();
-		dev.g2xmc.net.CombatSyncPayload.setObserver(sent::add);
-		try {
-			int before = dev.g2xmc.combat.WeaponSwap.activeSlot(player);
-			helper.assertTrue(before == 0, "the fixture must start on the main slot, got " + before);
+		dev.g2xmc.gametest.MockConnection.drainOutbound(player);
+		int before = dev.g2xmc.combat.WeaponSwap.activeSlot(player);
+		helper.assertTrue(before == 0, "the fixture must start on the main slot, got " + before);
 
-			int slot = dev.g2xmc.combat.WeaponSwap.cycle(player);
-			helper.assertTrue(slot < 0, "a dead player's cycle must report no change, got " + slot);
-			helper.assertTrue(dev.g2xmc.combat.WeaponSwap.activeSlot(player) == before,
-					"a dead player's cycle must not move the slot");
-			helper.assertTrue(sent.isEmpty(), "a dead player's cycle must not send a sync");
-		} finally {
-			dev.g2xmc.net.CombatSyncPayload.setObserver(null);
-		}
+		int slot = dev.g2xmc.combat.WeaponSwap.cycle(player);
+		helper.assertTrue(slot < 0, "a dead player's cycle must report no change, got " + slot);
+		helper.assertTrue(dev.g2xmc.combat.WeaponSwap.activeSlot(player) == before,
+				"a dead player's cycle must not move the slot");
+		helper.assertTrue(dev.g2xmc.gametest.MockConnection.lastCombatSync(player) == null,
+				"a dead player's cycle must not put a sync on the wire");
 		helper.succeed();
 	}
 
@@ -3661,20 +3657,60 @@ public final class SliceGameTest {
 				GameplayData.weapon("light_pistol")));
 		helper.assertTrue(dev.g2xmc.combat.WeaponSlots.assign(player, 0, pistol),
 				"a main slot takes the pistol");
+
+		// A second occupied slot. Selecting it must be a real change, not a no-op:
+		// asking for the already-active slot returns false for an unrelated reason
+		// and would pass even with the state rule removed (review of a822c81).
+		ItemStack other = new ItemStack(G2Items.LIGHT_PISTOL);
+		other.set(G2Components.MAGAZINE, GameplayData.weapon("light_pistol").mc().magazine());
+		WeaponReserve.set(other, dev.g2xmc.combat.WeaponReserve.capacity(
+				GameplayData.weapon("light_pistol")));
+		helper.assertTrue(dev.g2xmc.combat.WeaponSlots.assign(player, 1, other),
+				"the second main slot takes a gun too");
+
 		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
 		dev.g2xmc.combat.WeaponSwap.equip(player, 0);
-		player.setHealth(0.0f);
 
+		// Control: while alive, switching to slot 1 must succeed. Without this the
+		// refusal below could be about anything.
+		helper.assertTrue(dev.g2xmc.combat.ActionGate.canAct(player),
+				"the fixture must be able to act while alive");
+		helper.assertTrue(dev.g2xmc.combat.WeaponSlots.select(player, 1),
+				"a living player must be able to switch to an occupied slot");
+		dev.g2xmc.combat.WeaponSwap.equip(player, 0);
+
+		player.setHealth(0.0f);
 		helper.assertFalse(dev.g2xmc.combat.ActionGate.canAct(player),
-				"the fixture must not be able to act");
+				"the fixture must not be able to act once dead");
 		int before = dev.g2xmc.combat.WeaponSwap.activeSlot(player);
 
 		helper.assertTrue(dev.g2xmc.combat.WeaponSwap.cycle(player) < 0,
 				"cycle must refuse when the player cannot act");
-		helper.assertFalse(dev.g2xmc.combat.WeaponSlots.select(player, 0),
-				"select must refuse too -- the two entries must agree");
+		helper.assertFalse(dev.g2xmc.combat.WeaponSlots.select(player, 1),
+				"select must refuse a real switch too -- the two entries must agree");
 		helper.assertTrue(dev.g2xmc.combat.WeaponSwap.activeSlot(player) == before,
 				"the slot must not move");
+		helper.succeed();
+	}
+
+	/**
+	 * The channel really carries the mod's payload.
+	 *
+	 * <p>Proves the observation used by the cycle test below is about transmission:
+	 * a sent sync must appear on the connection's channel as a
+	 * {@code ClientboundCustomPayloadPacket} wrapping a {@code CombatSyncPayload}.
+	 */
+	@GameTest(maxTicks = 40)
+	public void theMockConnectionCarriesTheCombatSync(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.getInventory().clearContent();
+		helper.assertTrue(dev.g2xmc.gametest.MockConnection.channelOf(player) != null,
+				"the mock player must have an embedded channel");
+
+		dev.g2xmc.net.CombatSyncPayload.send(player);
+		var seen = dev.g2xmc.gametest.MockConnection.lastCombatSync(player);
+		helper.assertTrue(seen != null,
+				"the sync must reach the connection's channel, not just be constructed");
 		helper.succeed();
 	}
 }

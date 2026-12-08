@@ -9,10 +9,6 @@ import dev.g2xmc.combat.WeaponSwap;
 import dev.g2xmc.player.Profiles;
 import dev.g2xmc.registry.G2Components;
 
-import java.util.function.Consumer;
-
-import org.jetbrains.annotations.Nullable;
-
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
@@ -113,33 +109,16 @@ public record CombatSyncPayload(boolean active, int activeSlot, boolean aiming, 
 	}
 
 	/**
-	 * Test hook: receives every payload this class sends.
+	 * Sends the snapshot.
 	 *
-	 * <p>{@link ServerPlayNetworking#send} needs a real
-	 * {@code ServerGamePacketListenerImpl}, and a GameTest's mock player has none,
-	 * so a test cannot observe a send through the network. Without a way to see
-	 * that the sync went out, a slot change on the server would look "done" while
-	 * the client still fires the old weapon — exactly the defect this hook exists
-	 * to catch (review of 9dbb844).
-	 *
-	 * <p>Null in production, so the send path is unchanged. A test installs a
-	 * listener, asserts on what it receives, and clears it again.
+	 * <p>No test hook here on purpose. An earlier version notified a static
+	 * observer before this call, which proved only that a payload had been built:
+	 * deleting the line below still left the assertion green (review of a822c81).
+	 * Tests now read the packet the connection's channel actually writes, via
+	 * {@code gametest.MockConnection}.
 	 */
-	@Nullable
-	private static Consumer<CombatSyncPayload> observer;
-
-	/** Installs (or clears, with {@code null}) the test observer. */
-	public static void setObserver(@Nullable Consumer<CombatSyncPayload> listener) {
-		observer = listener;
-	}
-
 	public static void send(ServerPlayer player) {
-		CombatSyncPayload payload = of(player);
-		Consumer<CombatSyncPayload> listener = observer;
-		if (listener != null) {
-			listener.accept(payload);
-		}
-		ServerPlayNetworking.send(player, payload);
+		ServerPlayNetworking.send(player, of(player));
 	}
 
 	@Override

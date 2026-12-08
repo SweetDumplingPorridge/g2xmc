@@ -1127,3 +1127,11 @@ WeaponSlots.select——唯一同时应用规则与发送同步的入口，死�
 
 为让「确实发出过同步」可以断言（mock 玩家没有连接，出站包无法从网上观察），
 CombatSyncPayload 增加测试观察者钩子，生产路径为 null。
+### D68 修订四（复审 822c81 后）
+
+上一轮加的静态观察者在 ServerPlayNetworking.send 之前触发，只能证明构造了快照，
+删掉真实发推行断言仍然绿。已删除。
+
+GameTest 的 mock 玩家本就用 EmbeddedChannel 建了真实连接，所以改为从 channel 的
+outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayload
+（gametest/MockConnection）。这样删掉发推行会让测试失败，证明的是传输而非构造。

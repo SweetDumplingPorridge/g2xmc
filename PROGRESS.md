@@ -1,5 +1,17 @@
 # PROGRESS
 
+## 2026-12-08 — PR #26 复审整改：传输验收（D68 修订五）
+
+| 项 | 内容 |
+| --- | --- |
+| 触发 | 复审 `a822c81`：钩子在真实发送之前触发，删掉发推行断言仍绿；SELECT 拒绝用例对着已激活槽是 no-op |
+| 钩子的错 | 上一轮的静态观察者在 `ServerPlayNetworking.send` 之前调用，只证明「构造了快照」，不证明「包发出去了」——正是审查者说的那种假绿 |
+| 改法 | 删除观察者。新增 `gametest/MockConnection`，从 mock 玩家的 `EmbeddedChannel`（`makeMockServerPlayerInLevel` 本就建了真实 Connection）读 outbound 队列，取出 `ClientboundCustomPayloadPacket` 里的 `CombatSyncPayload` |
+| SELECT 用例 | 改用另一个已装备的槽（slot 1），并加存活对照：活着时切过去必须成功 |
+| 反向验证 | ① 把 `send()` 改成只用 `of(player)` 不发送 → **两条传输测试同时失败**；② 去掉 `canSelectSlot` 的 alive 检查 → SELECT 用例失败（修前抓不到） |
+| 测试 | GameTest 116 → **117**；单测 196；Python 25 |
+| 未做 | 真实 26.2 客户端烟测（选的是「捕获实际写出的包」那条路）；#24 收枪态未覆盖 |
+
 ## 2026-12-08 — PR #26 复审整改：切槽同步（D68 修订四）
 
 | 项 | 内容 |

@@ -655,3 +655,67 @@ SECURITY.md 原文「State-changing and debug branches require ...」确实过�
 - **实机烟测**：本轮只有 GameTest 与静态复审，没有跑真实客户端；观察者钩子证明的是
   「服务器发出了这条同步」，不是「客户端渲染正确」。这一点不宣称。
 - #16 依赖来源不在本次修订内。
+
+---
+
+# 第八轮：复审 `a822c81` —— 钩子证明不了传输，改用真实 channel
+
+审查者接受业务修法，但指出两点。
+
+## 1. 测试钩子在 `ServerPlayNetworking.send` **之前**触发
+
+这条是对的，而且是我上一轮引入的取巧：观察者在真正发包之前就被调用，所以把最后一行
+`ServerPlayNetworking.send` 删掉，断言**依然全绿**。它证明的是「构造了正确的快照并走到
+发送入口」，不是「包发出去了」。
+
+**改法**：删掉静态观察者，改为读连接 channel 实际写出的包。
+
+`GameTestHelper.makeMockServerPlayerInLevel` 其实是用 `EmbeddedChannel` 建了一条真实
+`Connection` 并 `placeNewPlayer` 注册的（`GameTestHelper` L398-400），所以出站包真的落在
+channel 的 outbound 队列里。新增 `gametest/MockConnection`：
+
+- `channelOf(player)` 反射取出 `ServerGamePacketListenerImpl.connection` 与
+  `Connection.channel`（两者都是 private，反射只读取，不为测试放宽生产访问）；
+- `lastCombatSync(player)` 从 outbound 队列里找 `ClientboundCustomPayloadPacket`，
+  再取它包的 `CombatSyncPayload`。
+
+**反向验证（审查者要求的那个）**：把 `send()` 里的
+`ServerPlayNetworking.send(player, of(player))` 换成 `of(player)`——即构造但不发送——
+两条测试**同时失败**：
+
+- `the mock connection ... the sync must reach the connection's channel, not just be constructed`
+- `cycle must put a combat sync on the wire; without it the client keeps the old slot`
+
+旧的钩子方案在这种情况下会全绿。这就是审查者说的差别。
+
+## 2. SELECT 拒绝用例对着已激活的 0 槽是 no-op
+
+也对。`activeSlot` 本来就是 0，`select(player, 0)` 命中 `current == slot` 直接返回 false，
+哪怕死亡准入整个消失也照样通过。
+
+**改法**：
+
+- 第二个主武器槽（slot 1）也装上枪；
+- 加存活对照：活着时 `select(player, 1)` **必须成功**，否则下面的拒绝说明不了任何事；
+- 死亡后再断言 `select(player, 1)` 被拒。
+
+**反向验证**：把 `canSelectSlot` 里的 `alive` 检查去掉，
+`cycleAndSelectAgreeForAPlayerWhoCannotAct` 精确失败
+`select must refuse a real switch too`。修之前它抓不到这个。
+
+## 本轮验收
+
+| 项 | 结果 |
+| --- | --- |
+| `./gradlew build` | 196/196 |
+| `./gradlew runGameTest` | **117/117**（上一轮 116） |
+| Python | 25/25 |
+| 反向验证 | ① 去掉真实发送 → 两条传输测试失败；② 去掉死亡准入 → SELECT 用例失败 |
+
+## 未做
+
+- **实机客户端验证**：审查者给了二选一，我选了「捕获测试连接实际写出的包」这条。
+  它现在证明包进了连接管线，但仍不等于「客户端渲染正确」；真实 26.2 客户端烟测没做，
+  如实标注。
+- **#24 收枪状态**：审查者已说明这一分支不需要等 #24，等的是另一项；本轮未覆盖收枪。
+- #16 依赖来源不在本次修订内。
