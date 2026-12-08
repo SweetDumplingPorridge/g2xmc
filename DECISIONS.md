@@ -1176,6 +1176,17 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
   方块回调里有，HUD、滚轮、`LocalPlayer#drop`、服务端 `handleSetCarriedItem`/`handlePlayerAction`
   都没判。现在**每一条**手部与快捷栏路径都先问 `isManagedPlayer`，
   `everyHandRuleHonoursTheSameExemption` 覆盖这条。
+- **决策 1g（CYCLE 必须走发快照的入口）**：终审第 1 点：`CYCLE` 原先直接调 `WeaponSwap.cycle`，
+  它改服务端激活槽却**不发快照**；而客户端判断门/拉杆是否可用靠的是**镜像槽位**。
+  于是「收枪 → 按 C」会出现服务端已持枪拒绝、客户端仍按收枪预测，直到别的动作触发同步。
+  现在 `CYCLE` 走 `WeaponSlots.cycle`，与 `SELECT` 同一条权威切槽/同步路径，真切槽才发快照。
+  测试用 `CombatSyncPayload.sendCount()` 观察**快照真的发出**——只断言槽位变了是测不出来的
+  （`WeaponSwap.cycle` 同样会改槽），这一点是反向验证暴露的。
+- **决策 1h（右键实体单独拦，救人显式例外）**：终审第 2 点：右键实体是**独立的 Fabric 入口**，
+  左键攻击与使用物品都覆盖不到，所以持枪时仍能开村民交易。现在两端都注册 `UseEntityCallback`。
+  救倒地队友是唯一例外，在监听器里**显式先判**（`isReviving`），不依赖注册顺序——
+  Fabric 事件在第一个非 `PASS` 处截断，靠顺序等于埋一个静默故障。
+  收枪**不恢复**实体交互（只恢复方块白名单），由 `combatRefusesRightClickingEntitiesInBothStances` 锁住。
 - **决策 2（收枪是显式动作）**：`WeaponSwap.toggleHolster` 把激活槽置为 `-1`，而不是让
   `cycle` 绕过所有槽。这样「收枪」是可判定、可同步的状态（`CombatSyncPayload.activeSlot`
   本来就是 `-1`，**报文布局不变**）。收枪的枪 `canFire` 自然为 false，不能用来偷偷开火。

@@ -4,11 +4,17 @@ import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.event.player.AttackBlockCallback;
 import net.fabricmc.fabric.api.event.player.AttackEntityCallback;
 import net.fabricmc.fabric.api.event.player.UseBlockCallback;
+import net.fabricmc.fabric.api.event.player.UseEntityCallback;
 import net.fabricmc.fabric.api.event.player.UseItemCallback;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.EntityHitResult;
 
 /**
  * Enforces "combat mode takes over interaction" on the logical server.
@@ -106,6 +112,50 @@ public final class CombatInteractionLock {
 				}
 			}
 		});
+
+		UseEntityCallback.EVENT.register(CombatInteractionLock::onUseEntity);
+	}
+
+	/**
+	 * Right-clicking an entity: trading, mounting, shearing, feeding.
+	 *
+	 * <p>This is a separate Fabric entry point from attacking and from using items,
+	 * so neither of those covers it — without this, a drawn combat player could still
+	 * open a villager's trades or mount a horse.
+	 *
+	 * <p>Reviving a downed ally is the one exception and is checked first,
+	 * explicitly. The event stops at the first non-{@code PASS} answer, so relying on
+	 * {@code CombatDamage}'s listener being registered earlier would be an ordering
+	 * assumption that silently breaks the rescue the day someone reorders
+	 * {@code init()}.
+	 *
+	 * <p>Kept off the damage layer for the same reason as the left click: the H-key
+	 * melee uses the ordinary player attack source, so a damage rule would kill it.
+	 */
+	public static InteractionResult onUseEntity(Player player, Level level, InteractionHand hand,
+			Entity entity, EntityHitResult hitResult) {
+		if (!level.isClientSide() && player instanceof ServerPlayer serverPlayer
+				&& CombatHandPolicy.isManagedPlayer(serverPlayer)
+				&& !isReviving(serverPlayer, entity)
+				&& !CombatHandPolicy.allowsEntityInteraction(stanceOf(serverPlayer))) {
+			serverPlayer.sendOverlayMessage(Component.literal("战斗模式下无法与实体交互（先收枪）"));
+			return InteractionResult.FAIL;
+		}
+		return InteractionResult.PASS;
+	}
+
+	/**
+	 * Whether this right-click is the revive path, which combat mode must allow.
+	 *
+	 * <p>Mirrors {@code CombatDamage#onUseEntity}: the target is a downed player and
+	 * the reviver is standing in combat mode. Restated here so this listener can tell
+	 * "this is the rescue" from "this is a trade" without depending on order.
+	 */
+	public static boolean isReviving(ServerPlayer reviver, Entity target) {
+		return target instanceof ServerPlayer downed
+				&& Downed.isDowned(downed)
+				&& CombatState.isActive(reviver.getUUID())
+				&& !Downed.isDowned(reviver);
 	}
 
 	/**

@@ -8,6 +8,7 @@ import net.fabricmc.fabric.api.event.client.player.ClientHotbarScrollEvents;
 import net.fabricmc.fabric.api.event.player.AttackBlockCallback;
 import net.fabricmc.fabric.api.event.player.AttackEntityCallback;
 import net.fabricmc.fabric.api.event.player.UseBlockCallback;
+import net.fabricmc.fabric.api.event.player.UseEntityCallback;
 import net.fabricmc.fabric.api.event.player.UseItemCallback;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
@@ -78,6 +79,20 @@ public final class CombatClientInteraction {
 		// the same predict-then-rollback class of bug as the block callbacks.
 		AttackEntityCallback.EVENT.register((player, level, hand, entity, hitResult) ->
 				level.isClientSide() && !CombatHandPolicy.allowsEntityAttack(stance())
+						? refuseIfManaged(player, true)
+						: InteractionResult.PASS);
+
+		// Right-clicking an entity is its own entry point, so it needs its own answer
+		// too — otherwise the client predicts an interaction the server refuses.
+		//
+		// A player target always passes: the one legitimate right-click on a player in
+		// combat mode is the revive, which only the server can judge (it owns the
+		// downed state). Passing costs nothing here — the server refuses anything that
+		// is not a rescue — and it keeps the rescue off this path entirely.
+		UseEntityCallback.EVENT.register((player, level, hand, entity, hitResult) ->
+				level.isClientSide()
+						&& !(entity instanceof net.minecraft.world.entity.player.Player)
+						&& !CombatHandPolicy.allowsEntityInteraction(stance())
 						? refuseIfManaged(player, true)
 						: InteractionResult.PASS);
 	}

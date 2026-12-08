@@ -127,5 +127,17 @@ public final class CombatHandPolicy {
 	public static boolean allowsDrop(Stance stance) {
 		return stance == Stance.NORMAL;
 	}
+
+	/**
+	 * Whether right-clicking an entity is allowed: trading, mounting, shearing.
+	 *
+	 * <p>Same rule as {@link #allowsEntityAttack}: it is entity interaction, not the
+	 * block device whitelist, so sheathing does not bring it back. The block-side
+	 * escape hatch is about doors and levers, which are world geometry, not about
+	 * opening a villager's trades mid-fight.
+	 */
+	public static boolean allowsEntityInteraction(Stance stance) {
+		return stance == Stance.NORMAL;
+	}
 }
 

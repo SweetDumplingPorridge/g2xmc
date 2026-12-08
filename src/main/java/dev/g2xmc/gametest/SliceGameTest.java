@@ -1196,6 +1196,162 @@ public final class SliceGameTest {
 		helper.succeed();
 	}
 
+	/**
+	 * CYCLE after sheathing draws a weapon and puts exactly one sync on the wire.
+	 *
+	 * <p>Final review of {@code fd0d0a6}: the earlier version asserted a server-side
+	 * slot change plus a send counter. Both were the wrong observables — the counter
+	 * made this branch keep a second send layer of its own, and a slot change alone
+	 * cannot tell "the client was told" from "the server moved". Since #26,
+	 * {@code WeaponSwap.cycle} delegates to {@code WeaponSlots.select}, the one entry
+	 * that applies the rule and sends, so this test reads the packet the connection
+	 * actually writes ({@code MockConnection}) and asserts the count.
+	 *
+	 * <p>Two cases, both from the review: after sheathing, C produces <b>one</b> sync
+	 * whose activeSlot is the weapon just drawn; C again with a single weapon does
+	 * not move the slot, so it must produce <b>none</b>.
+	 */
+	@GameTest(maxTicks = 60)
+	public void cyclingAfterSheathingDrawsAndSendsExactlyOneSync(GameTestHelper helper) {
+		ServerPlayer player = combatTestPlayer(helper, net.minecraft.world.level.GameType.SURVIVAL);
+		player.getInventory().clearContent();
+		dev.g2xmc.combat.WeaponSlots.assign(player, 0,
+				new net.minecraft.world.item.ItemStack(dev.g2xmc.registry.G2Items.LIGHT_PISTOL));
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		dev.g2xmc.combat.WeaponSlots.holster(player);
+		helper.assertTrue(dev.g2xmc.combat.CombatInteractionLock.stanceOf(player)
+				== dev.g2xmc.combat.CombatHandPolicy.Stance.COMBAT_HOLSTERED,
+				"precondition: sheathed");
+		// Drop the syncs the setup produced so the counts below are about C only.
+		dev.g2xmc.gametest.MockConnection.drainOutbound(player);
+
+		// The real client path: a CYCLE intent.
+		dev.g2xmc.combat.CombatNetwork.handle(player,
+				new dev.g2xmc.net.CombatActionPayload(dev.g2xmc.net.CombatActionPayload.CYCLE, 0));
+
+		helper.assertTrue(dev.g2xmc.combat.WeaponSwap.activeSlot(player) >= 0,
+				"CYCLE after sheathing must draw a weapon, slot is "
+						+ dev.g2xmc.combat.WeaponSwap.activeSlot(player));
+		var sync = dev.g2xmc.gametest.MockConnection.lastCombatSync(player);
+		helper.assertTrue(sync != null,
+				"CYCLE must put a combat sync on the wire; without it the client keeps "
+						+ "predicting device use the server refuses");
+		helper.assertTrue(sync.activeSlot() == dev.g2xmc.combat.WeaponSwap.activeSlot(player),
+				"the sync must name the slot the server actually chose, packet says "
+						+ sync.activeSlot() + " and the server has "
+						+ dev.g2xmc.combat.WeaponSwap.activeSlot(player));
+		helper.assertTrue(dev.g2xmc.combat.CombatInteractionLock.stanceOf(player)
+				== dev.g2xmc.combat.CombatHandPolicy.Stance.COMBAT_DRAWN,
+				"the stance must be drawn after CYCLE");
+
+		// Second C with one weapon equipped: the target is the slot already active,
+		// so nothing changes and nothing may be sent (the review's "zero packets").
+		int slotBefore = dev.g2xmc.combat.WeaponSwap.activeSlot(player);
+		dev.g2xmc.gametest.MockConnection.drainOutbound(player);
+		dev.g2xmc.combat.CombatNetwork.handle(player,
+				new dev.g2xmc.net.CombatActionPayload(dev.g2xmc.net.CombatActionPayload.CYCLE, 0));
+		helper.assertTrue(dev.g2xmc.combat.WeaponSwap.activeSlot(player) == slotBefore,
+				"one weapon: C must not change the slot");
+		helper.assertTrue(dev.g2xmc.gametest.MockConnection.lastCombatSync(player) == null,
+				"one weapon: C must not send a sync when the slot did not move");
+
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, false);
+		helper.succeed();
+	}
+
+	/**
+	 * Combat mode refuses right-clicking a non-player entity, in both stances.
+	 *
+	 * <p>Final review point 2: right-clicking an entity is its own Fabric entry
+	 * point; attacking and item use do not cover it, so a drawn combat player could
+	 * still open a villager's trades. Sheathing does not bring it back either — the
+	 * escape hatch is the block device whitelist, not entity interaction (D67
+	 * decision 1b). The cow proves it is the rule talking, not the villager type.
+	 */
+	@GameTest(maxTicks = 40)
+	public void combatRefusesRightClickingEntitiesInBothStances(GameTestHelper helper) {
+		ServerPlayer player = combatTestPlayer(helper, net.minecraft.world.level.GameType.SURVIVAL);
+		// A weapon has to be equipped for the stance to be DRAWN: holster() is a
+		// toggle, so calling it while already sheathed would draw instead of sheathe.
+		dev.g2xmc.combat.WeaponSlots.assign(player, 0,
+				new net.minecraft.world.item.ItemStack(dev.g2xmc.registry.G2Items.LIGHT_PISTOL));
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		helper.assertTrue(dev.g2xmc.combat.CombatInteractionLock.stanceOf(player)
+				== dev.g2xmc.combat.CombatHandPolicy.Stance.COMBAT_DRAWN,
+				"precondition: a weapon is drawn");
+
+		var villager = helper.spawn(net.minecraft.world.entity.EntityTypes.VILLAGER, 3, 2, 3);
+		var cow = helper.spawn(net.minecraft.world.entity.EntityTypes.COW, 5, 2, 5);
+
+		var villagerResult = dev.g2xmc.combat.CombatInteractionLock.onUseEntity(player,
+				helper.getLevel(), net.minecraft.world.InteractionHand.MAIN_HAND, villager, null);
+		helper.assertTrue(villagerResult == net.minecraft.world.InteractionResult.FAIL,
+				"trading with a villager must be refused while a weapon is out, got " + villagerResult);
+
+		var cowResult = dev.g2xmc.combat.CombatInteractionLock.onUseEntity(player,
+				helper.getLevel(), net.minecraft.world.InteractionHand.MAIN_HAND, cow, null);
+		helper.assertTrue(cowResult == net.minecraft.world.InteractionResult.FAIL,
+				"the rule is about entities, not villagers, got " + cowResult);
+
+		dev.g2xmc.combat.WeaponSlots.holster(player);
+		helper.assertTrue(dev.g2xmc.combat.CombatInteractionLock.stanceOf(player)
+				== dev.g2xmc.combat.CombatHandPolicy.Stance.COMBAT_HOLSTERED,
+				"precondition: sheathed");
+		// Sheathing restores the block device whitelist, not entity interaction: a
+		// sheathed player still cannot open a villager's trades (D67 decision 1b).
+		var sheathedResult = dev.g2xmc.combat.CombatInteractionLock.onUseEntity(player,
+				helper.getLevel(), net.minecraft.world.InteractionHand.MAIN_HAND, villager, null);
+		helper.assertTrue(sheathedResult == net.minecraft.world.InteractionResult.FAIL,
+				"a sheathed combat player must still not trade, got " + sheathedResult);
+
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, false);
+		helper.succeed();
+	}
+
+	/**
+	 * A drawn combat player right-clicking a downed ally actually revives them.
+	 *
+	 * <p>Final review of {@code fd0d0a6} point 3: the earlier version called the
+	 * lock's method directly and asserted PASS, which proves the lock lets the
+	 * interaction through — not that a revive happens. It also "cleaned up" with
+	 * {@code setCombat(false)}, which clears the downed flag and could be mistaken
+	 * for the rescue.
+	 *
+	 * <p>This drives the registered {@code UseEntityCallback} chain through its own
+	 * invoker, so both listeners run in their real order: the lock must pass the
+	 * rescue, and {@code CombatDamage} performs it. The assertion is the target's
+	 * health and the downed flag, i.e. the player is actually back up.
+	 */
+	@GameTest(maxTicks = 40)
+	public void aDrawnCombatPlayerRevivesADownedAlly(GameTestHelper helper) {
+		ServerPlayer reviver = combatTestPlayer(helper, net.minecraft.world.level.GameType.SURVIVAL);
+		ServerPlayer downed = combatTestPlayer(helper, net.minecraft.world.level.GameType.SURVIVAL);
+		dev.g2xmc.combat.WeaponSlots.assign(reviver, 0,
+				new net.minecraft.world.item.ItemStack(dev.g2xmc.registry.G2Items.LIGHT_PISTOL));
+		dev.g2xmc.combat.WeaponSlots.setCombat(reviver, true);
+		dev.g2xmc.combat.WeaponSlots.setCombat(downed, true);
+		dev.g2xmc.combat.Downed.enter(downed);
+		helper.assertTrue(dev.g2xmc.combat.Downed.isDowned(downed),
+				"precondition: the ally is downed");
+		helper.assertTrue(downed.getHealth() <= dev.g2xmc.combat.Downed.FLOOR_HEALTH,
+				"precondition: a downed player is at the floor, was " + downed.getHealth());
+
+		var hitResult = new net.minecraft.world.phys.EntityHitResult(downed,
+				new net.minecraft.world.phys.Vec3(downed.getX(), downed.getY(), downed.getZ()));
+		net.fabricmc.fabric.api.event.player.UseEntityCallback.EVENT.invoker().interact(
+				reviver, helper.getLevel(), net.minecraft.world.InteractionHand.MAIN_HAND,
+				downed, hitResult);
+
+		helper.assertFalse(dev.g2xmc.combat.Downed.isDowned(downed),
+				"right-clicking a downed ally must actually revive them, not just pass the lock");
+		helper.assertTrue(downed.getHealth() > dev.g2xmc.combat.Downed.FLOOR_HEALTH,
+				"the revived player must be back above the floor, was " + downed.getHealth());
+
+		dev.g2xmc.combat.WeaponSlots.setCombat(reviver, false);
+		dev.g2xmc.combat.WeaponSlots.setCombat(downed, false);
+		helper.succeed();
+	}
+
 	/** Assigning swaps the held item with the slot, so nothing is duplicated or lost. */
 	@GameTest(maxTicks = 40)
 	public void assigningAWeaponSlotExchangesInsteadOfDuplicating(GameTestHelper helper) {

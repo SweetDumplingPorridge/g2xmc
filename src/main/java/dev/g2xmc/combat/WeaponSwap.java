@@ -187,6 +187,13 @@ public final class WeaponSwap {
 	 * @return the new active slot, or -1 when the weapons were sheathed
 	 */
 	public static int toggleHolster(ServerPlayer player) {
+		// A downed player does not change stance (issue #24 final review). Drawing
+		// here used to walk to firstOccupied(), which can be a main weapon -- exactly
+		// the slot ActionGate refuses while downed. The sidearm is reached with C,
+		// which already knows to jump straight to it, so X does nothing at all.
+		if (Downed.isDowned(player)) {
+			return activeSlot(player);
+		}
 		if (activeSlot(player) >= 0) {
 			ACTIVE.put(player.getUUID(), new Swap(-1, 0));
 			AimState.clear(player.getUUID());

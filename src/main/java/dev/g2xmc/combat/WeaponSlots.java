@@ -350,8 +350,14 @@ public final class WeaponSlots {
 		if (!CombatState.isActive(player.getUUID())) {
 			return false;
 		}
-		WeaponSwap.toggleHolster(player);
-		CombatSyncPayload.send(player);
+		int before = WeaponSwap.activeSlot(player);
+		int after = WeaponSwap.toggleHolster(player);
+		// Only broadcast a stance change. A downed player drawing is refused, so
+		// this would otherwise put a packet on the wire that says nothing new
+		// (issue #24 final review, same reasoning as the CYCLE fix).
+		if (after != before) {
+			CombatSyncPayload.send(player);
+		}
 		return true;
 	}
 
