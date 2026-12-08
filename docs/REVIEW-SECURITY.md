@@ -519,6 +519,7 @@ SECURITY.md 原文「State-changing and debug branches require ...」确实过�
 - **连接层限流**：需部署方记录，不拿业务限额当上线证明。
 - **CodeQL 数据库实际抽取内容**：本轮只确认 `compileClientJava` 执行且产出 17 个类，
   不能独立证明那些类进入了分析数据库。
-- **GitHub GameTest**：本 SHA 没有 CI 上的 GameTest，只有本机结果。审查者指出这一点，
-  我记录在案而非含糊过去。
+- **GitHub GameTest**：原本 `gametest.yml` 只在 push 到 `main` 时触发，所以 PR 上根本
+  没有这项检查——审查者只能看到本机报告。已加 `pull_request` 触发。现在 PR #26 上
+  `gametest` 通过，日志确认 **109/109**，不再依赖本机结果。
 - 分支保护 / secret scanning / 生产 RCON：维护者核对。
