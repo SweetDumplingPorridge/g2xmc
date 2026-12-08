@@ -1246,23 +1246,40 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
   `CombatLifecycle.exit` 与 `ServerState.reset`）、
   世界（两张按维度索引的静态表 + 方块实体 NBT）。**没有** `camp` / `campId` / `worldId` /
   营地边界 / 设施——M2 要从零建立，现有代码里没有可「接入」的替代物。
-- **决策 3（世界级状态用 `SavedData`）**：营地、通讯台与设施绑定属**世界存档级**，
-  新增独立 `SavedData` 承载。**不复用 `MarkerRegistry`**——它是「当前已加载区块」的运行时集合，
-  关服即清（`ServerState.reset`），语义完全不同。也**不塞进 `PlayerProfile`**：
-  授权属营地、余额属玩家，混在一起会让「谁付钱」变模糊。
-- **决策 4（身份不用坐标）**：营地 id 用稳定 UUID，首次登记时生成并持久化；
-  世界 id 取服务器存档标识。坐标会因结构移动与区块卸载而失效，不能当身份。
-- **决策 5（拆除不恢复首免）**：沿用设计稿 `GAMEPLAY-DESIGN-v0.2.md` §2 的口径——
-  恢复首免会让「拆了再买」变成刷免费额度的路径。设计稿已有文字，本决策只把它编号化。
-- **发现（已按 PR #30 NOTE-3 修掉）**：`noise/NoiseBus` 的 `lastPosition` / `lastRadius`
-  原本是两个裸静态字段、**没有任何清理路径**，与「新增静态表必须断线与关服两条路径都可清理」
-  相悖（D34）。已补 `clear()` 并在 `ServerState.reset` 调用、与其它表一起记日志；
-  由 `theNoiseBusForgetsTheLastEmissionOnReset` 锁住（把 `clear()` 改成空操作 →
-  `the radius must be forgotten, was 11.2`）。唯一读者是 `/g2 noise`，
-  所以它从来不是玩家可见缺陷。
+- **决策 3（世界级状态用 `SavedData`，跨维度取主世界那份）**：营地、通讯台与设施绑定属
+  **世界存档级**，新增独立 `SavedData` 承载。**首免台账必须跨维度共用**（玩法稿 §2：
+  「同一世界，每类设施仅第一次购买免费，不按维度另算」），所以取
+  `server.overworld().getDataStorage()`（`ServerLevel.java:271` 就是这么用的），
+  **不要**用 `level.getDataStorage()`——那是按维度各存一份（`ServerChunkCache.java:102`）。
+  **不复用 `MarkerRegistry`**——它是「当前已加载区块」的运行时集合，关服即清，语义相反。
+  也**不塞进 `PlayerProfile`**：授权属营地、余额属玩家，混在一起会让「谁付钱」变模糊。
+- **决策 4（身份不用坐标，也不用 `SavedData` 根键）**：营地 id 用稳定 UUID，
+  **随营地记录建立时生成**并持久化——不要等玩家登记撤离点才生成（登记是撤离资格，不是营地身份）。
+  `worldId` 必须**每个存档唯一且持久**；**不能用 `SavedData` 的根键当 id**，那个键是所有存档共用的常量。
+  坐标会因结构移动与区块卸载而失效，同样不能当身份。
+- **决策 5（设计稿已定的规则，直接照做，不留待定）**：以下四条在
+  `GAMEPLAY-DESIGN-v0.2.md` §2（PR #19 分支，**尚未合并**）已经写死，M0 不重新讨论：
+  ① 拆除**不恢复**首免（拆工作站只解绑、拆通讯台只停用营地，区块卸载不算拆除）；
+  ② **任何玩家**用**自己的申购点**购买该台公用绑定权，绑定权是公用的，不按使用者重复扣费；
+  ③ **只有免费首购**才检查半径内有无对应初级工作站，有则记「不送」且不留补发资格，无才掉 1 个；
+  **付费购买始终不赠送**；④ 首免台账跨维度共用。唯一真正没写的规则是**退款／易主**。
+- **决策 6（结算必须可恢复，不能「先扣再写」）**：PR #30 复审 P1 指出上一版写成了
+  「先 `Profiles.get` → `Economy.spend` → 再写营地 `SavedData`」，读起来像可接线方案，**它不是**。
+  两份状态**独立落盘**（玩家 attachment 跟着玩家存档，营地台账跟着世界存档），
+  同一 tick 执行也不能保证同一次提交：中断在扣款之后、写台账之前，就是「扣了钱没授权」。
+  所以必须按 #19 的 M2 规范做可恢复的结算协议：先持久化结算意图 →
+  改两侧 → 标记完成；两侧各自按结算 id 去重；重放幂等，**任何情况下不二次扣款**；
+  赠品掉落有独立去重标记；验收**必须包含中断后重载**，不能只测正常停服。
+- **发现（已修）**：`noise/NoiseBus` 的 `lastPosition` / `lastRadius` 原本是两个裸静态字段、
+  **没有任何清理路径**，违反 D34。已补 `clear()` 并在 `ServerState.reset` 调用。
+  **只在关服清，不在断线清**（这是服务器级的一条记录，不是按玩家的状态）；
+  **空记录不算丢弃 1 条**（返回值只在真有记录时是 1）。
+  由 `theServerResetDropsTheNoiseRecord` 锁住**接线**——删掉 reset 里的调用 →
+  `ServerState.reset must drop the noise record, radius was 11.2`；
+  另由 `clearingAnEmptyNoiseRecordReportsNothing` 锁返回值。
 - **影响面**：文档提交只新增 `docs/STATE-OWNERSHIP-M0.md` 与 `docs/README.md` 的一行索引；
-  另有独立的 `fix:` 提交给 `NoiseBus` 补 `clear()`（+1 GameTest，126）。两者都不改变
-  玩家可见行为——`NoiseBus` 的读者只有调试命令。
+  另有独立的 `fix:` 提交给 `NoiseBus` 补 `clear()`（+2 GameTest）。都不改变玩家可见行为
+  ——`NoiseBus` 的读者只有调试命令。
 - **未实现 / 不决定**：`FacilityAuthorization`（PR #27）仍是 owner 草稿，`base` 挂在
   尚未合并、当前 `CONFLICTING` 的 PR #19 上。本决策不决定它的去留，也不声称 M2 已开工。
 

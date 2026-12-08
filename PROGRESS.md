@@ -1,6 +1,24 @@
 # PROGRESS
 
-## 2026-12-09 — M0 文档审查整改（PR #30，3 条 NOTE）
+## 2026-12-09 — M0 第二轮复审整改（PR #30，2 条 P1）
+
+| 项 | 内容 |
+| --- | --- |
+| 触发 | 子代理独立复审 `b3b15a0`：**暂不合并**，2 条 P1 + NoiseBus 三点 |
+| **P1-1（成立，我的错）** | §3 把结算写成「先 `Economy.spend` → 再写营地 `SavedData`」，读起来像可接线方案。实际两份状态**独立落盘**（玩家 attachment vs 世界 `SavedData`），同一 tick 也不等于同一次提交：崩在扣款后、写台账前就是「扣了钱没授权」。已重写 §3c：必须先持久化**结算意图** → 改两侧 → 标记完成；两侧各自按结算 id 去重；重放幂等、不二次扣款；赠品有独立去重；验收**必须含中断后重载** |
+| **P1-2（成立，我的错）** | 我把**已定规则**写成待定。`GAMEPLAY-DESIGN-v0.2.md` §2 早已写死：拆除**不恢复**首免、**任何玩家**用**自己的申购点**购买、**只有免费首购**才检查半径并赠 1 个、**付费不赠送**、首免**跨维度**共用。已改为 §3a「已定」表 + §3b「真正待定」只剩退款/易主、存储格式、`worldId` 取值 |
+| 引用不落地（成立） | 我引用的 `GAMEPLAY-DESIGN-v0.2.md` / `ARCHITECTURE-MIGRATION-v0.2.md` / `FACILITY-AUTHORIZATION-SLICE.md` **都不在 main 上**（已核：`git ls-tree origin/main docs/` 无其一）。现在每处引用都带 PR #19 + commit `e3fccda` + 「尚未合并」 |
+| `worldId` 说法错（成立） | 原来写「用 `SavedData` 根 key」——根键是所有存档共用的常量，拿它当 id 等于所有存档同名。已改为「必须每存档唯一且持久」 |
+| 跨维度存法 | 核了 26.2 源码：`ServerLevel:271` 是 `server.overworld().getDataStorage()`，而 `ServerChunkCache:102` 每层 `new SavedDataStorage(...)` → **按维度各存一份**。所以台账取主世界那份，与「首免跨维度共用」一致 |
+| 营地 id 时机 | 改为「随营地记录建立时生成」，不等玩家登记撤离点（登记是撤离资格，不是营地身份） |
+| **NoiseBus 接线（成立）** | 我的测试只调 `clear()`，删掉 `ServerState.reset` 里的调用仍绿。改为 `theServerResetDropsTheNoiseRecord` **驱动 reset 本身**；反向验证：把调用改成 `int noise = 0;` → `ServerState.reset must drop the noise record, radius was 11.2` 精确失败 |
+| NoiseBus 另两点 | ① 明确**只在关服清、不在断线清**（这是服务器级一条记录，不是按玩家状态）；② `clear()` 空记录返回 **0** 而不是 1，日志不虚报。新增 `clearingAnEmptyNoiseRecordReportsNothing` |
+| 顺带修 | §2 里残留一行「14 张会话表」（上轮改漏），已改为 18 字段/15 类 |
+| 验收 | `build --rerun-tasks` ✅ **203/203**；`runGameTest` ✅ **127 全过**（125 → 126 → 127） |
+| 复核 | 29 处 file:line 重跑 0 failed；2 处 Minecraft 源码引用单独核过；D72 锚点仍匹配；全库 `14 张` 检索 0 命中 |
+| 未覆盖 | 结算协议本身**未实现**（M0 只定性质）。中断后重载验收要等 M2 真正落地才能测 |
+
+## 2026-12-09 — M0 文档审查整改（PR #30 第一轮，3 条 NOTE）
 
 | 项 | 内容 |
 | --- | --- |
