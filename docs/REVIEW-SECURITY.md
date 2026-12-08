@@ -422,3 +422,103 @@ GameTest 三项：倒地不能行动、硬直者仍可施法但不能翻滚、�
   这些类」只能从一次真实运行的日志确认，本轮未在 CI 上复核。
 - **旁观者分支**：无自动化覆盖（见上）。
 - 分支保护的实际必选检查、secret scanning、生产 RCON：维护者核对。
+
+---
+
+# 第五轮：PR #26 复审（`76bc24c`）—— 一处真实回归
+
+审查者三条，前两条成立，第三条我此前的报告不实。逐条如下。
+
+## 1. P1 回归：我的行动门删掉了倒地副武器还击（**我的错**）
+
+PLAN §8.1 明确写：
+
+> **Downed**: at 0 HP in combat mode the player is invulnerable, cannot ADS,
+> **may fire the secondary weapon**; dies after 10s ... can be revived.
+
+`WeaponSlots#fire` 早已实现这条（`sidearmAllowed` + 对主武器的显式拒绝，
+L263「倒地中只能用副武器」）。而我第四轮在 `CombatNetwork.handle` 的**入口**
+一刀切拒绝所有倒地动作——把这个设计里的「最后还击」整段删掉了，还把它称作
+「统一入口」的成果。这是实质性回归，不是措辞问题。
+
+**改法（按审查者要求按动作裁决）**：`ActionGate` 拆成按动词的判定：
+
+| 状态 | 开火（副） | 开火（主） | 换弹 | 开镜 | 近战/技能/翻滚 |
+| --- | --- | --- | --- | --- | --- |
+| 正常 | 可 | 可 | 可 | 可 | 可 |
+| 倒地 | **可** | 否 | 可 | 否 | 否 |
+| 死亡/旁观 | 否 | 否 | 否 | 否 | 否 |
+
+主/副武器的区分**不在这里重复**——它属于 `WeaponSlots#fire`，因为那里才知道槽位。
+本类只回答「倒地仍可开火」，由该方法自行拒绝主武器。开镜（ADS）是 PLAN 明确禁止的
+那一项，由 `canAim` 拒绝。
+
+**测试**（审查者指出原有三项没覆盖副武器正例）：
+
+- `aDownedPlayerCanFireTheSidearmButNotAMainWeapon`：倒地后副武器**能**开火，
+  同时断言 `canFire` 为真、`canAct`/`canAim` 为假；
+- `aDownedPlayerCannotFireAMainWeapon`：先证明健康时主武器能开火，再倒地拒绝；
+- `theCommandAndPacketPathsAgreeForADownedPlayer`：指令路径与数据包路径都允许副武器。
+
+反向验证：把 `canFire` 改回 `canAct`（即我的原错误），第一条精确失败
+`a downed player must be allowed to fire (the sidearm last stand)`。
+
+## 2. P2 工作簿：输出侧没有上限（成立）
+
+审查者指出的三处都是真的：
+
+1. `range(max(values) + 1)` 按**最大列索引**分配输出行——一个 `XFD1` 单元格（第 16384 列）
+   就能凭一个 cell 生成 16384 元素的列表，而单元格计数预算抓不到（那只是 1 个 cell）；
+2. 行上限数的是 `len(rows)`（产出值的行），不是遍历行——整张空行表被完整走过却不计入；
+3. 同一部件被两个 sheet 条目引用时会重复解析、重复存行。
+
+**改法**：
+
+- `MAX_COLUMNS = 16384`（Excel 自身上限）与 `MAX_ROW_WIDTH = 4096`：列索引在**被当作长度之前**
+  校验，行宽在构列表之前校验；
+- 行数改为统计**遍历**行（`traversed`）；
+- 新增 `MAX_TOTAL_CELLS`，跨工作表累计，防「每张都不超、合起来超」；
+- `parsed_parts` 缓存，重复目标只解析一次。
+
+真实工作簿重导输出不变（9 表 / 1517 行 / 最宽 16 列）。新增 5 项测试，都是小夹具。
+反向验证：把宽度检查改成恒假，`a_far_right_cell_does_not_allocate_a_wide_row` 精确失败
+（`WorkbookBudgetError not raised`）。
+
+## 3. P2 天赋目录查询位置（成立，且我此前的说法不实）
+
+我在第四轮回复里写「复核四个入口，目录查询都在取令牌之后」，但
+`TalentSpendPayload` 的 **CODEC 解码时**就调用 `GameplayData.talent(id)`——解码在取令牌之前。
+审查者引的是对的，我的说法是错的。
+
+**改法**：解码只做格式检查（长度）；拆成两个方法——
+
+- `hasValidFormat()`：只判空与长度，不碰注册表，可在取令牌**之前**调用；
+- `isKnownTalent()`：真正的目录查询，handler 在取令牌**之后**调用。
+
+`G2xmc` 的顺序现在是：格式检查 → 取令牌 → 目录查询 → 业务。
+
+## 4. 文档小修（已改）
+
+SECURITY.md 原文「State-changing and debug branches require ...」确实过宽——
+玩家自己的战斗操作与技能自助入口是有意开放的。已改为区分「管理/调试命令」与
+「正常玩家功能」，并列出保留开放的项。C2S 一行也补上「解码只做格式检查，
+目录查询在取令牌之后」。
+
+## 本轮验收
+
+| 项 | 结果 |
+| --- | --- |
+| `./gradlew build` | 196/196 |
+| `./gradlew runGameTest` | **109/109**（上一轮 106） |
+| Python 工具测试 | **25/25**（上一轮 20） |
+| 反向验证 | 副武器规则、行宽上限各一次，均精确失败 |
+
+## 仍未完成（与审查者一致）
+
+- **SEC-07 / #16**：可信依赖基线，单独处理，不塞进本 PR。
+- **连接层限流**：需部署方记录，不拿业务限额当上线证明。
+- **CodeQL 数据库实际抽取内容**：本轮只确认 `compileClientJava` 执行且产出 17 个类，
+  不能独立证明那些类进入了分析数据库。
+- **GitHub GameTest**：本 SHA 没有 CI 上的 GameTest，只有本机结果。审查者指出这一点，
+  我记录在案而非含糊过去。
+- 分支保护 / secret scanning / 生产 RCON：维护者核对。

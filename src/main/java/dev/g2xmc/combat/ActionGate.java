@@ -3,66 +3,88 @@ package dev.g2xmc.combat;
 import net.minecraft.server.level.ServerPlayer;
 
 /**
- * One place that answers "may this player take a combat or skill action right
- * now?", so every server entry point applies the same rule.
+ * One place that answers "may this player take this action right now?", so every
+ * server entry point applies the same rule to the same verb.
  *
- * <p>Why this exists (issue #25, defensive hardening): the review asked for the
- * downed / dead / spectator rules to be written down and then enforced at the
- * shared entry rather than case by case. Before this, dodge checked the downed
- * flag but skill casting and the combat actions did not, so the answer depended
- * on which packet a client sent.
+ * <p>Why this exists (issue #25, corrected after review): the first version
+ * refused <em>every</em> action for a downed player, which removed something the
+ * design keeps on purpose — PLAN §8.1 says a downed player "cannot ADS, may fire
+ * the secondary weapon". That is a last-stand mechanic, not a hole, and
+ * {@link WeaponSlots#fire} already enforced it. A blanket gate at the entry
+ * overwrote that rule, so this now decides per action.
  *
- * <p>The rules, stated explicitly:
+ * <h2>The rules</h2>
  *
  * <table>
- *   <caption>Who may act</caption>
- *   <tr><th>State</th><th>Skill</th><th>Combat action</th><th>Dodge</th></tr>
- *   <tr><td>alive, normal play</td><td>yes</td><td>yes</td><td>yes</td></tr>
- *   <tr><td>alive but downed (bleeding out)</td><td>no</td><td>no</td><td>no</td></tr>
- *   <tr><td>dead (awaiting respawn)</td><td>no</td><td>no</td><td>no</td></tr>
- *   <tr><td>spectator</td><td>no</td><td>no</td><td>no</td></tr>
- *   <tr><td>creative / survival / adventure, alive</td><td>yes</td><td>yes</td><td>yes</td></tr>
+ *   <caption>Who may do what</caption>
+ *   <tr><th>State</th><th>fire (secondary)</th><th>fire (main)</th><th>reload</th>
+ *       <th>aim</th><th>melee / skill / dodge</th><th>equip / inventory</th></tr>
+ *   <tr><td>alive, normal</td><td>yes</td><td>yes</td><td>yes</td><td>yes</td>
+ *       <td>yes</td><td>yes</td></tr>
+ *   <tr><td>alive but downed</td><td><b>yes</b></td><td>no</td><td>yes</td>
+ *       <td>no (cannot ADS)</td><td>no</td><td>yes</td></tr>
+ *   <tr><td>dead</td><td>no</td><td>no</td><td>no</td><td>no</td><td>no</td>
+ *       <td>no</td></tr>
+ *   <tr><td>spectator</td><td>no</td><td>no</td><td>no</td><td>no</td><td>no</td>
+ *       <td>no</td></tr>
  * </table>
  *
  * <p>Two deliberate exclusions, because the review warned against over-reading
  * this:
  *
  * <ul>
- *   <li>Equipment and inventory management are <b>not</b> gated here. They are
- *       not combat actions, and a downed players' gear is handled by the downed
- *       state itself, not by refusing inventory access.</li>
+ *   <li>Equipment and inventory management are <b>not</b> combat actions and are
+ *       not gated here. Being downed does not take your inventory away.</li>
  *   <li>Nothing here is anti-cheat. It stops a packet from doing something the
- *       player's own state says they cannot do; it does not try to detect a
- *       modified client beyond that.</li>
+ *       player's own state forbids; it does not try to detect a modified client
+ *       beyond that.</li>
  * </ul>
+ *
+ * <p>The main/secondary distinction is not duplicated here: {@code
+ * WeaponSlots#fire} owns it, because that is where the slot is known. This class
+ * only says "a downed player may still fire", and lets that method apply its own
+ * main-weapon refusal.
  */
 public final class ActionGate {
 	private ActionGate() {
 	}
 
-	/**
-	 * @return {@code true} when the player may cast a skill or take a combat
-	 *         action (including a dodge) in their current state
-	 */
+	/** Alive, not downed, not a spectator: the normal case. */
 	public static boolean canAct(ServerPlayer player) {
-		// Order matters only for cost: these are cheap field reads.
-		if (player.isSpectator()) {
-			return false;
-		}
-		if (!player.isAlive()) {
-			return false;
-		}
-		// Downed is not the same as dead: the player is alive with health held at a
-		// floor, which is exactly the window where an action must be refused.
-		return !Downed.isDowned(player);
+		return alive(player) && !Downed.isDowned(player);
 	}
 
 	/**
-	 * Same rule plus the stagger check, for the actions where being stunned also
-	 * forbids the move. Dodge is the only current caller that needs this, but it
-	 * lives here so the two conditions cannot drift apart.
+	 * Whether the player may fire.
+	 *
+	 * <p>A downed player survives this check on purpose; {@code WeaponSlots#fire}
+	 * then refuses a main weapon and allows the sidearm (PLAN §8.1).
 	 */
+	public static boolean canFire(ServerPlayer player) {
+		// Firing needs to be alive; the downed flag is deliberately not consulted.
+		return alive(player);
+	}
+
+	/**
+	 * Whether the player may raise the sights. ADS is explicitly denied while
+	 * downed, which is the one part of firing the design does forbid.
+	 */
+	public static boolean canAim(ServerPlayer player) {
+		return canAct(player);
+	}
+
+	/** Reloading: allowed while downed, since the sidearm needs it to be useful. */
+	public static boolean canReload(ServerPlayer player) {
+		return alive(player);
+	}
+
+	/** Same rule plus the stagger check, for the moves a stagger should forbid. */
 	public static boolean canActWhileNotStunned(ServerPlayer player) {
 		return canAct(player) && !CombatResources.isStunned(player);
+	}
+
+	/** Alive and not a spectator. */
+	private static boolean alive(ServerPlayer player) {
+		return !player.isSpectator() && player.isAlive();
 	}
 }

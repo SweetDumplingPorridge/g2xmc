@@ -13,26 +13,69 @@ public final class CombatNetwork {
 	private CombatNetwork() {
 	}
 
+	/**
+	 * Applies every combat action, deciding per action who may take it.
+	 *
+	 * <p>Issue #25: the first version of this method refused every action for a
+	 * downed player, which removed the last-stand sidearm the design keeps
+	 * (PLAN §8.1: downed "cannot ADS, may fire the secondary weapon"). The rule is
+	 * therefore per verb, not per player, and the main/secondary split stays in
+	 * {@link WeaponSlots#fire} where the slot is known.
+	 */
 	public static void handle(ServerPlayer player, CombatActionPayload payload) {
 		if (player == null) {
 			return;
 		}
-		// Issue #25: the rule for a downed / dead / spectator player is the same for
-		// every action, so it lives in ActionGate instead of being repeated per case
-		// (and instead of being forgotten, which is what had happened).
-		if (!ActionGate.canAct(player)) {
-			return;
-		}
 		int slot = payload.slot();
 		switch (payload.action()) {
-			case CombatActionPayload.TOGGLE -> WeaponSlots.toggleCombat(player);
-			case CombatActionPayload.FIRE -> WeaponSlots.fire(player, slot);
-			case CombatActionPayload.RELOAD -> WeaponSlots.reload(player, slot);
-			case CombatActionPayload.ASSIGN_HELD -> WeaponSlots.assignHeld(player, slot);
-			case CombatActionPayload.SELECT -> WeaponSlots.select(player, slot);
-			case CombatActionPayload.AIM -> WeaponSlots.aim(player, slot != 0);
-			case CombatActionPayload.MELEE -> QuickMelee.attack(player);
-			case CombatActionPayload.CYCLE -> WeaponSwap.cycle(player);
+			// Firing: allowed while downed; WeaponSlots#fire refuses a main weapon.
+			case CombatActionPayload.FIRE -> {
+				if (!ActionGate.canFire(player)) {
+					return;
+				}
+				WeaponSlots.fire(player, slot);
+			}
+			// Reloading: allowed while downed, or the sidearm runs dry for good.
+			case CombatActionPayload.RELOAD -> {
+				if (!ActionGate.canReload(player)) {
+					return;
+				}
+				WeaponSlots.reload(player, slot);
+			}
+			// ADS is the one part of firing the design denies while downed.
+			case CombatActionPayload.AIM -> {
+				if (!ActionGate.canAim(player)) {
+					return;
+				}
+				WeaponSlots.aim(player, slot != 0);
+			}
+			// Everything else is a normal-mode action: a downed or dead player
+			// cannot do it.
+			case CombatActionPayload.TOGGLE -> {
+				if (ActionGate.canAct(player)) {
+					WeaponSlots.toggleCombat(player);
+				}
+			}
+			case CombatActionPayload.ASSIGN_HELD -> {
+				if (ActionGate.canAct(player)) {
+					WeaponSlots.assignHeld(player, slot);
+				}
+			}
+			case CombatActionPayload.SELECT -> {
+				if (ActionGate.canAct(player)) {
+					WeaponSlots.select(player, slot);
+				}
+			}
+			case CombatActionPayload.MELEE -> {
+				if (ActionGate.canAct(player)) {
+					QuickMelee.attack(player);
+				}
+			}
+			case CombatActionPayload.CYCLE -> {
+				if (ActionGate.canAct(player)) {
+					WeaponSwap.cycle(player);
+				}
+			}
 			default -> { }
 		}
 	}

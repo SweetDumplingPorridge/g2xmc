@@ -33,9 +33,9 @@ The 2026-12-07 audits (`docs/REVIEW-SECURITY.md`) drove these; each has a test.
 
 | Area | Rule |
 | --- | --- |
-| `/g2` commands | State-changing and debug branches require the `commands/gamemaster` permission. Debug branches are **opt-in**: they exist only when `-Dg2xmc.debugCommands=true` is set. |
+| `/g2` commands | **Administration and debug** commands require the `commands/gamemaster` permission, and the debug ones are additionally opt-in: they exist only when `-Dg2xmc.debugCommands=true` is set. **Normal player functions stay open**: `/g2 info`, `/g2 combat`, `/g2 skill list`, casting your own skill, and the player's own combat actions. |
 | Combat session | Leaving and re-entering combat inside 30 s does not refill stamina, shield or the armour plate. A disconnect or respawn starts full -- only a manual leave arms the carry. |
-| C2S packets | Per-player, per-channel budget (`RequestBudget`); a flood is dropped, not answered. Fire and the control actions have separate budgets. |
+| C2S packets | Per-player, per-channel budget (`RequestBudget`); a flood is dropped, not answered. Fire and the control actions have separate budgets. Decoding does format checks only; catalogue lookups happen after the token is taken. |
 | S2C packets | Collection counts and string lengths are bounded before allocation (`PacketBounds`). `combat_sync` keeps its slot-count field for layout compatibility and refuses a value other than the protocol constant. |
 | Damage | Computed server-side; the client never reports a damage number. |
 | RCON | The dev client reads `G2_RCON_PASSWORD` from the environment and refuses a non-local host unless explicitly allowed. |

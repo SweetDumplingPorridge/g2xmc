@@ -130,6 +130,80 @@ class WorkbookBudgetTest(unittest.TestCase):
         make_workbook(self.path, sheet_rows=sheet)
         self.assert_budget_error("shared string")
 
+    # ---- output-side budgets (second review, issue #25) --------------------
+
+    def test_a_far_right_cell_does_not_allocate_a_wide_row(self):
+        # This is the case the input cell budget cannot catch: ONE cell, in a
+        # column far to the right. Without a width check,
+        # `[values.get(i) for i in range(max(values)+1)]` allocates one entry per
+        # column up to that index.
+        far_right = f"{'A' * 1}{''}"  # placeholder, replaced below
+        rows = '<row><c r="XFD1" t="inlineStr"><is><t>v</t></is></c></row>'
+        make_workbook(self.path, sheet_rows=rows)
+        self.assert_budget_error("columns wide")
+
+    def test_a_cell_beyond_the_column_ceiling_is_refused(self):
+        # XFE is one past Excel's own limit, so it is malformed rather than merely
+        # large.
+        rows = '<row><c r="XFE1" t="inlineStr"><is><t>v</t></is></c></row>'
+        make_workbook(self.path, sheet_rows=rows)
+        self.assert_budget_error("column index")
+
+    def test_empty_rows_count_toward_the_row_budget(self):
+        # The old check used len(rows), which only counts rows that produced
+        # values. A sheet of empty rows was walked in full and never counted.
+        rows = "<row></row>" * 20
+        make_workbook(self.path, sheet_rows=rows)
+        original = importer.MAX_ROWS_PER_SHEET
+        importer.MAX_ROWS_PER_SHEET = 10
+        try:
+            self.assert_budget_error("rows traversed")
+        finally:
+            importer.MAX_ROWS_PER_SHEET = original
+
+    def test_total_cells_are_capped_across_sheets(self):
+        # Each sheet is under its own budget; the total is what bounds the
+        # workbook.
+        rows = "".join(
+            f'<row><c r="A{i}" t="inlineStr"><is><t>v</t></is></c></row>'
+            for i in range(1, 4))
+        make_workbook(self.path, sheet_rows=rows, sheets=3)
+        original = importer.MAX_TOTAL_CELLS
+        importer.MAX_TOTAL_CELLS = 5
+        try:
+            self.assert_budget_error("total cell budget")
+        finally:
+            importer.MAX_TOTAL_CELLS = original
+
+    def test_a_repeated_sheet_target_is_parsed_once(self):
+        # Two sheet entries pointing at the same part must not double the work or
+        # the stored rows. Built in one pass: appending to an existing zip leaves
+        # duplicate members behind, which zipfile warns about.
+        with zipfile.ZipFile(self.path, "w", zipfile.ZIP_DEFLATED) as archive:
+            archive.writestr(
+                "xl/workbook.xml",
+                f'<workbook xmlns="{MAIN_NS}" xmlns:r="{DOC_REL_NS}"><sheets>'
+                '<sheet name="A" sheetId="1" r:id="rId1"/>'
+                '<sheet name="B" sheetId="2" r:id="rId2"/></sheets></workbook>')
+            archive.writestr(
+                "xl/_rels/workbook.xml.rels",
+                f'<Relationships xmlns="{PKG_REL_NS}">'
+                f'<Relationship Id="rId1" Type="{DOC_REL_NS}/worksheet" '
+                'Target="/xl/worksheets/sheet1.xml"/>'
+                f'<Relationship Id="rId2" Type="{DOC_REL_NS}/worksheet" '
+                'Target="/xl/worksheets/sheet1.xml"/></Relationships>')
+            archive.writestr(
+                "xl/worksheets/sheet1.xml",
+                f'<worksheet xmlns="{MAIN_NS}"><sheetData><row>'
+                '<c r="A1" t="inlineStr"><is><t>once</t></is></c>'
+                "</row></sheetData></worksheet>")
+
+        book = importer.read_workbook(self.path)
+        # Both names resolve, and both hold the same parsed rows.
+        self.assertEqual({"A", "B"}, set(book))
+        self.assertEqual(book["A"], book["B"])
+        self.assertEqual([["once"]], book["A"])
+
 
 if __name__ == "__main__":
     unittest.main()

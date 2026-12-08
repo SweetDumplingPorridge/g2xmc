@@ -1,5 +1,21 @@
 # PROGRESS
 
+## 2026-12-08 — PR #26 复审整改（回归修复，D68 修订）
+
+| 项 | 内容 |
+| --- | --- |
+| 触发 | PR #26 二审（`76bc24c`）：一条 P1 回归 + 一条 P2 + 一条我此前报告不实的项 |
+| **P1 回归（我的错）** | 我在 `CombatNetwork.handle` 入口一刀切拒绝倒地玩家，删掉了 PLAN §8.1 明确保留的「倒地可开火副武器」还击能力，且把它当成「统一入口」的成果上报。`WeaponSlots#fire` 本来就实现了这条 |
+| 改法 | `ActionGate` 拆成按动词判定：倒地可开火（副武器）/换弹，不可开镜/主武器/近战/技能/翻滚。主副区分不在此重复，仍由 `WeaponSlots#fire` 负责 |
+| 新增测试 | 倒地副武器可开火（含 `canFire` 真、`canAct`/`canAim` 假）、倒地主武器不可开火（先证健康时可开火）、指令路径与数据包路径一致 |
+| 反向验证 | `canFire` 改回 `canAct` → 第一条精确失败 `a downed player must be allowed to fire (the sidearm last stand)` |
+| P2 工作簿输出侧 | 三处都成立：行宽按最大列索引分配（`XFD1` 一个 cell → 16384 元素列表）、行数数产出行而非遍历行、重复部件重复解析。加 `MAX_COLUMNS`/`MAX_ROW_WIDTH`/`MAX_TOTAL_CELLS`、遍历行计数、`parsed_parts` 缓存 |
+| 反向验证 | 宽度检查恒假 → `a_far_right_cell_does_not_allocate_a_wide_row` 失败 |
+| P2 天赋目录查询 | 我此前写「目录查询都在取令牌之后」**不实**：`TalentSpendPayload` 的 CODEC 解码时就查 `GameplayData.talent`。拆成 `hasValidFormat()`（不碰注册表，可在令牌前）与 `isKnownTalent()`（令牌后） |
+| 文档 | SECURITY.md 不再说「所有改变状态的命令都要管理员」，改为区分管理与玩家功能 |
+| 测试 | GameTest 106 → **109**；Python 20 → **25**；单测不变 196 |
+| 未完成 | SEC-07（#16）、连接层限流需部署方记录、CodeQL 数据库实际抽取内容未核实、本 SHA 无 CI GameTest（仅本机） |
+
 ## 2026-12-08 — issue #25 主分支安全复审整改（D68）
 
 | 项 | 内容 |

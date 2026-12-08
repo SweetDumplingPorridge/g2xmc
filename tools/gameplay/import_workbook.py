@@ -60,6 +60,18 @@ MAX_TOTAL_BYTES = 32 * 1024 * 1024
 MAX_SHEETS = 512
 MAX_ROWS_PER_SHEET = 200_000
 MAX_CELLS_PER_SHEET = 2_000_000
+# Largest column this importer will materialise a row for. The real workbook's
+# widest sheet uses ~40 columns; 16 384 is Excel's own limit, so anything above
+# it is malformed, and anything up to it still cannot make one cell allocate a
+# huge list (see MAX_ROW_WIDTH below).
+MAX_COLUMNS = 16_384
+# Ceiling on the number of entries one output row may contain. This is the
+# check that actually bounds the list built for a row: without it a cell at the
+# far right of a sheet makes `range(max(col)+1)` allocate that many entries.
+MAX_ROW_WIDTH = 4_096
+# Ceiling on cells across the whole workbook, not per sheet: many sheets that are
+# each under their own budget can still add up.
+MAX_TOTAL_CELLS = 4_000_000
 
 
 class WorkbookBudgetError(SystemExit):
@@ -122,22 +134,39 @@ def read_workbook(path):
                 n = n * 26 + (ord(ch) - 64)
             return n - 1
 
+        # Parsed once per part: two sheet entries may point at the same target,
+        # and re-parsing it would double the work and the stored rows.
+        parsed_parts = {}
+        total_cells = 0
+
         def read_sheet(target):
+            nonlocal total_cells
+            if target in parsed_parts:
+                return parsed_parts[target]
             root = ET.fromstring(read_part(target))
             rows = []
+            traversed = 0
             cells = 0
             for row in root.iter(M + "row"):
-                if len(rows) >= MAX_ROWS_PER_SHEET:
+                # Count traversed rows, not output rows: a sheet of empty rows
+                # is still work, and `len(rows)` would never see it.
+                traversed += 1
+                if traversed > MAX_ROWS_PER_SHEET:
                     raise WorkbookBudgetError(
                         f"sheet {target!r} exceeds the row budget: "
-                        f"{MAX_ROWS_PER_SHEET} (see MAX_ROWS_PER_SHEET)")
+                        f"{MAX_ROWS_PER_SHEET} rows traversed (see MAX_ROWS_PER_SHEET)")
                 values = {}
                 for c in row.iter(M + "c"):
                     cells += 1
+                    total_cells += 1
                     if cells > MAX_CELLS_PER_SHEET:
                         raise WorkbookBudgetError(
                             f"sheet {target!r} exceeds the cell budget: "
                             f"{MAX_CELLS_PER_SHEET} (see MAX_CELLS_PER_SHEET)")
+                    if total_cells > MAX_TOTAL_CELLS:
+                        raise WorkbookBudgetError(
+                            f"workbook exceeds the total cell budget: "
+                            f"{MAX_TOTAL_CELLS} (see MAX_TOTAL_CELLS)")
                     t = c.get("t")
                     v = c.find(M + "v")
                     isel = c.find(M + "is")
@@ -157,9 +186,24 @@ def read_workbook(path):
                     else:
                         val = None
                     if val is not None:
-                        values[col_index(c.get("r"))] = val
+                        column = col_index(c.get("r"))
+                        # Check the column before it is ever used as a length.
+                        if column < 0 or column >= MAX_COLUMNS:
+                            raise WorkbookBudgetError(
+                                f"sheet {target!r} has a cell in column index {column}, "
+                                f"outside 0..{MAX_COLUMNS - 1} (see MAX_COLUMNS)")
+                        values[column] = val
                 if values:
-                    rows.append([values.get(i, "") for i in range(max(values) + 1)])
+                    width = max(values) + 1
+                    # This is the allocation the review asked about: the list is
+                    # built from the widest column, so the ceiling must be on the
+                    # width, not on the number of cells that produced it.
+                    if width > MAX_ROW_WIDTH:
+                        raise WorkbookBudgetError(
+                            f"sheet {target!r} has a row {width} columns wide, "
+                            f"above {MAX_ROW_WIDTH} (see MAX_ROW_WIDTH)")
+                    rows.append([values.get(i, "") for i in range(width)])
+            parsed_parts[target] = rows
             return rows
 
         out = {}

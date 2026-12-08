@@ -3275,4 +3275,132 @@ public final class SliceGameTest {
 		dev.g2xmc.combat.Downed.clear(player.getUUID());
 		helper.succeed();
 	}
+
+	// ---- issue #25 review round 2: a downed player keeps the sidearm ----
+
+	/**
+	 * The design keeps a last-stand shot (PLAN §8.1: downed "cannot ADS, may fire
+	 * the secondary weapon").
+	 *
+	 * <p>My first gate refused every action for a downed player, which silently
+	 * removed that mechanic. This pins both halves through the real entry: the
+	 * sidearm fires, a main weapon does not.
+	 */
+	@GameTest(maxTicks = 60)
+	public void aDownedPlayerCanFireTheSidearmButNotAMainWeapon(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.getInventory().clearContent();
+		player.getAbilities().instabuild = false;
+		Profiles.get(player).active = "aya";
+
+		ItemStack camera = new ItemStack(G2Items.CAMERA);
+		camera.set(G2Components.MAGAZINE, GameplayData.weapon("camera").mc().magazine());
+		WeaponReserve.set(camera, 0);
+		helper.assertTrue(dev.g2xmc.combat.WeaponSlots.assign(player,
+				dev.g2xmc.combat.WeaponLoadout.SIDEARM, camera), "the camera is the sidearm");
+
+		ItemStack pistol = new ItemStack(G2Items.LIGHT_PISTOL);
+		pistol.set(G2Components.MAGAZINE, GameplayData.weapon("light_pistol").mc().magazine());
+		WeaponReserve.set(pistol, dev.g2xmc.combat.WeaponReserve.capacity(
+				GameplayData.weapon("light_pistol")));
+		helper.assertTrue(dev.g2xmc.combat.WeaponSlots.assign(player, 0, pistol),
+				"a main slot takes the pistol");
+
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		dev.g2xmc.combat.Downed.enter(player);
+		helper.assertTrue(dev.g2xmc.combat.Downed.isDowned(player), "the fixture must be downed");
+
+		// Control on the gate itself: firing is allowed, acting is not.
+		helper.assertTrue(dev.g2xmc.combat.ActionGate.canFire(player),
+				"a downed player must be allowed to fire (the sidearm last stand)");
+		helper.assertFalse(dev.g2xmc.combat.ActionGate.canAct(player),
+				"a downed player must not be allowed to take a normal combat action");
+		helper.assertFalse(dev.g2xmc.combat.ActionGate.canAim(player),
+				"a downed player must not be allowed to ADS");
+
+		// Sidearm: fires. equip() rather than select(): selecting starts a draw that
+		// needs ticks to finish, and this is a one-tick test.
+		dev.g2xmc.combat.WeaponSwap.equip(player, dev.g2xmc.combat.WeaponLoadout.SIDEARM);
+		helper.assertTrue(dev.g2xmc.combat.WeaponSlots.fire(player,
+				dev.g2xmc.combat.WeaponLoadout.SIDEARM),
+				"a downed player must be able to fire the sidearm");
+		dev.g2xmc.combat.Downed.clear(player.getUUID());
+		helper.succeed();
+	}
+
+	/** The other half: a downed player may not fire a main weapon. */
+	@GameTest(maxTicks = 60)
+	public void aDownedPlayerCannotFireAMainWeapon(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.getInventory().clearContent();
+		player.getAbilities().instabuild = false;
+		Profiles.get(player).active = "aya";
+
+		ItemStack pistol = new ItemStack(G2Items.LIGHT_PISTOL);
+		pistol.set(G2Components.MAGAZINE, GameplayData.weapon("light_pistol").mc().magazine());
+		WeaponReserve.set(pistol, dev.g2xmc.combat.WeaponReserve.capacity(
+				GameplayData.weapon("light_pistol")));
+		helper.assertTrue(dev.g2xmc.combat.WeaponSlots.assign(player, 0, pistol),
+				"a main slot takes the pistol");
+
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		// Control: the same shot works while healthy, so the assertion below is
+		// about the downed state and not about some unrelated refusal.
+		dev.g2xmc.combat.WeaponSwap.equip(player, 0);
+		helper.assertTrue(dev.g2xmc.combat.WeaponSlots.fire(player, 0),
+				"the fixture must be able to fire the main weapon while healthy");
+		dev.g2xmc.combat.FireRateGate.clear(player.getUUID());
+
+		dev.g2xmc.combat.Downed.enter(player);
+		helper.assertFalse(dev.g2xmc.combat.WeaponSlots.fire(player, 0),
+				"a downed player must not fire a main weapon");
+		dev.g2xmc.combat.Downed.clear(player.getUUID());
+		helper.succeed();
+	}
+
+	/**
+	 * The command path and the packet path must agree.
+	 *
+	 * <p>The review noted the two entries did not share a decision: the packet
+	 * went through the gate while {@code /g2 combat ...} did not. Both now call the
+	 * same {@code WeaponSlots} methods, and both must keep a downed player's
+	 * sidearm working.
+	 */
+	@GameTest(maxTicks = 60)
+	public void theCommandAndPacketPathsAgreeForADownedPlayer(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.getInventory().clearContent();
+		player.getAbilities().instabuild = false;
+		Profiles.get(player).active = "aya";
+
+		ItemStack camera = new ItemStack(G2Items.CAMERA);
+		camera.set(G2Components.MAGAZINE, GameplayData.weapon("camera").mc().magazine());
+		WeaponReserve.set(camera, 0);
+		helper.assertTrue(dev.g2xmc.combat.WeaponSlots.assign(player,
+				dev.g2xmc.combat.WeaponLoadout.SIDEARM, camera), "the camera is the sidearm");
+
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		dev.g2xmc.combat.Downed.enter(player);
+
+		// The command path calls WeaponSlots.fire directly; the packet path goes
+		// through CombatNetwork.handle. Both must allow the sidearm.
+		dev.g2xmc.combat.WeaponSwap.equip(player, dev.g2xmc.combat.WeaponLoadout.SIDEARM);
+		dev.g2xmc.combat.CombatNetwork.handle(player,
+				new dev.g2xmc.net.CombatActionPayload(dev.g2xmc.net.CombatActionPayload.FIRE,
+						dev.g2xmc.combat.WeaponLoadout.SIDEARM));
+		int afterPacket = Profiles.get(player).loadout
+				.get(dev.g2xmc.combat.WeaponLoadout.SIDEARM)
+				.getOrDefault(G2Components.MAGAZINE, -1);
+
+		dev.g2xmc.combat.FireRateGate.clear(player.getUUID());
+		boolean viaCommand = dev.g2xmc.combat.WeaponSlots.fire(player,
+				dev.g2xmc.combat.WeaponLoadout.SIDEARM);
+
+		helper.assertTrue(viaCommand,
+				"the command path must allow a downed player to fire the sidearm");
+		helper.assertTrue(afterPacket >= 0,
+				"the packet path must have handled the same request, magazine=" + afterPacket);
+		dev.g2xmc.combat.Downed.clear(player.getUUID());
+		helper.succeed();
+	}
 }

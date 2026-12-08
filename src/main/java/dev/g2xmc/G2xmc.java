@@ -117,12 +117,19 @@ public final class G2xmc implements ModInitializer {
 				}));
 		ServerPlayNetworking.registerGlobalReceiver(dev.g2xmc.net.TalentSpendPayload.TYPE, (payload, context) ->
 				context.server().execute(() -> {
-					if (!payload.isValid()) {
+					// Cheap format check first: it touches no registry, so a malformed
+					// packet is dropped without spending a token.
+					if (!payload.hasValidFormat()) {
 						return;
 					}
 					var player = context.player();
 					if (!dev.g2xmc.net.RequestBudget.tryConsume(player.getUUID(),
 							player.level().getGameTime(), dev.g2xmc.net.RequestBudget.Channel.TALENT)) {
+						return;
+					}
+					// The catalogue lookup is business work and happens only after the
+					// token, which is the ordering the issue #25 review asked for.
+					if (!payload.isKnownTalent()) {
 						return;
 					}
 					var result = dev.g2xmc.talent.TalentProgression.spend(player, payload.talentId());
