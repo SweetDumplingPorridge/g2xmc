@@ -1309,6 +1309,50 @@ public final class SliceGameTest {
 	}
 
 	/**
+	 * X does not change a downed player's stance, by either entry point.
+	 *
+	 * <p>Final review point 2: {@code toggleHolster} walked to
+	 * {@code firstOccupied()}, which can be a <b>main</b> weapon — exactly the slot
+	 * {@code ActionGate.canSelectSlot} refuses while downed. So pressing X while
+	 * downed could hand the player a weapon they are not allowed to fire.
+	 *
+	 * <p>Two cases, because the review's concern is the stance, not one code path:
+	 * the packet (through {@code CombatNetwork.handle}, which also has its own gate)
+	 * and the function itself (the command path calls it directly). Neither may move
+	 * the slot, and neither may put a sync on the wire.
+	 */
+	@GameTest(maxTicks = 40)
+	public void holsteringWhileDownedDoesNotChangeTheStance(GameTestHelper helper) {
+		ServerPlayer player = combatTestPlayer(helper, net.minecraft.world.level.GameType.SURVIVAL);
+		player.getInventory().clearContent();
+		dev.g2xmc.combat.WeaponSlots.assign(player, 0,
+				new net.minecraft.world.item.ItemStack(dev.g2xmc.registry.G2Items.LIGHT_PISTOL));
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		dev.g2xmc.combat.Downed.enter(player);
+		int before = dev.g2xmc.combat.WeaponSwap.activeSlot(player);
+		dev.g2xmc.gametest.MockConnection.drainOutbound(player);
+
+		dev.g2xmc.combat.CombatNetwork.handle(player,
+				new dev.g2xmc.net.CombatActionPayload(dev.g2xmc.net.CombatActionPayload.HOLSTER, 0));
+		helper.assertTrue(dev.g2xmc.combat.WeaponSwap.activeSlot(player) == before,
+				"a downed player must not change stance with X, went from " + before + " to "
+						+ dev.g2xmc.combat.WeaponSwap.activeSlot(player));
+		helper.assertTrue(dev.g2xmc.gametest.MockConnection.lastCombatSync(player) == null,
+				"a refused X must not send a sync");
+
+		// And the function itself, which the command path calls without the gate.
+		dev.g2xmc.combat.WeaponSlots.holster(player);
+		helper.assertTrue(dev.g2xmc.combat.WeaponSwap.activeSlot(player) == before,
+				"the holster function must refuse a downed player on its own too");
+		helper.assertTrue(dev.g2xmc.gametest.MockConnection.lastCombatSync(player) == null,
+				"a no-op holster must not send a sync");
+
+		dev.g2xmc.combat.Downed.clear(player.getUUID());
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, false);
+		helper.succeed();
+	}
+
+	/**
 	 * A drawn combat player right-clicking a downed ally actually revives them.
 	 *
 	 * <p>Final review of {@code fd0d0a6} point 3: the earlier version called the

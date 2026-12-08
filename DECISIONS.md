@@ -72,9 +72,9 @@
 | [D63](#d63--退弹按铸造比率折算修正-3-铸-6-退-5-的材料套利) | 2026-12-06 | 退弹按铸造比率折算 | 有效 |
 | [D64](#d64--安全整改命令分权重进战斗不补资源报文边界与限流) | 2026-12-07 | 安全整改 SEC-01..06 | 有效 |
 | [D65](#d65--安全整改第二轮调试-opt-in按子命令分权射击与控制分额度报文布局不变) | 2026-12-07 | 安全整改第二轮（PR #13 审查） | 有效 |
-| [D68](#d68--issue-25-复审整改行动门集中工作簿预算codeql-覆盖客户端安全说明对齐代码) | 2026-12-08 | issue #25 复审整改 | 有效 |
-| [D66](#d66--战斗态接管物品栏收枪是三态的开关) | 2026-12-07 | 战斗态接管物品栏（issue #22 D） | 有效 |
 | [D67](#d67--战斗态接管物品栏收枪是三态的开关) | 2026-12-07 | 战斗态接管物品栏（issue #22 D） | 有效 |
+| [D68](#d68--issue-25-复审整改行动门集中工作簿预算codeql-覆盖客户端安全说明对齐代码) | 2026-12-08 | issue #25 复审整改 | 有效 |
+
 ---
 
 ## D1 — 切片阶段不接 Gun Core，自研 hitscan
@@ -1176,17 +1176,22 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
   方块回调里有，HUD、滚轮、`LocalPlayer#drop`、服务端 `handleSetCarriedItem`/`handlePlayerAction`
   都没判。现在**每一条**手部与快捷栏路径都先问 `isManagedPlayer`，
   `everyHandRuleHonoursTheSameExemption` 覆盖这条。
-- **决策 1g（CYCLE 必须走发快照的入口）**：终审第 1 点：`CYCLE` 原先直接调 `WeaponSwap.cycle`，
-  它改服务端激活槽却**不发快照**；而客户端判断门/拉杆是否可用靠的是**镜像槽位**。
-  于是「收枪 → 按 C」会出现服务端已持枪拒绝、客户端仍按收枪预测，直到别的动作触发同步。
-  现在 `CYCLE` 走 `WeaponSlots.cycle`，与 `SELECT` 同一条权威切槽/同步路径，真切槽才发快照。
-  测试用 `CombatSyncPayload.sendCount()` 观察**快照真的发出**——只断言槽位变了是测不出来的
-  （`WeaponSwap.cycle` 同样会改槽），这一点是反向验证暴露的。
+- **决策 1g（CYCLE 必须走发快照的入口）**：终审第 1 点：`CYCLE` 原先直接调底层
+  `WeaponSwap.cycle`，它只写 ACTIVE map、**不发快照**；而客户端判断门/拉杆是否可用靠的是
+  **镜像槽位**。于是「收枪 → 按 C」会出现服务端已持枪拒绝、客户端仍按收枪预测，直到别的动作
+  触发同步。这一条与 #26 的整改重合：#26 已把 `WeaponSwap.cycle` 本身改为委托
+  `WeaponSlots.select`（唯一同时应用规则与发送同步的入口），因此本分支**不再保留自己的发送层**，
+  也不保留 `sendCount` 计数——叠在 #26 上会变成重复发送。测试读 `MockConnection` 从真实
+  `EmbeddedChannel` 取出报文，断言 C 发**一条**正确槽位的同步，再按 C 而槽位没动时是**零条**。
 - **决策 1h（右键实体单独拦，救人显式例外）**：终审第 2 点：右键实体是**独立的 Fabric 入口**，
-  左键攻击与使用物品都覆盖不到，所以持枪时仍能开村民交易。现在两端都注册 `UseEntityCallback`。
-  救倒地队友是唯一例外，在监听器里**显式先判**（`isReviving`），不依赖注册顺序——
-  Fabric 事件在第一个非 `PASS` 处截断，靠顺序等于埋一个静默故障。
-  收枪**不恢复**实体交互（只恢复方块白名单），由 `combatRefusesRightClickingEntitiesInBothStances` 锁住。
+  左键攻击与使用物品都覆盖不到，所以持枪时仍能开村民交易。现在两端都注册 `UseEntityCallback`
+  （覆盖决策 6 原先「不动该事件」的说法）。救倒地队友是唯一例外，在监听器里**显式先判**
+  （`isReviving`），不依赖注册顺序——Fabric 事件在第一个非 `PASS` 处截断，靠顺序等于埋一个静默故障。
+  收枪**不恢复**实体交互（只恢复方块白名单），由 `combatRefusesRightClickingEntitiesInBothStances`
+  锁住，救援由 `aDrawnCombatPlayerRevivesADownedAlly` 通过 **已注册回调链**驱动并断言目标真被扶起。
+- **决策 1i（倒地不改姿态）**：终审第 2 点补充：倒地时按 X 会走 `firstOccupied()` 直接装备，
+  而它能是**主武器**——正是 `ActionGate.canSelectSlot` 明确拒绝的槽。现在倒地时 X 不改变姿态
+  （`toggleHolster` 直接返回），副武器仍靠 C 跳到已有副武器槽；姿态没变时不发同步。
 - **决策 2（收枪是显式动作）**：`WeaponSwap.toggleHolster` 把激活槽置为 `-1`，而不是让
   `cycle` 绕过所有槽。这样「收枪」是可判定、可同步的状态（`CombatSyncPayload.activeSlot`
   本来就是 `-1`，**报文布局不变**）。收枪的枪 `canFire` 自然为 false，不能用来偷偷开火。
@@ -1207,9 +1212,9 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
   **不拦 `Inventory#setSelectedSlot`**：服务端自己的 `ClientboundSetHeldSlotPacket` 也要走
   它，拦了会把纠正包一起吃掉，客户端会卡在错误槽位。滚轮用
   `ClientHotbarScrollEvents.ALLOW`，数字键由服务端拒绝并回包。
-- **决策 6（`UseEntityCallback` 不动）**：`CombatDamage` 已占用该事件处理右键实体（救人）。
-  新的手部锁若抢先返回 `FAIL` 会把救人流程掐死，所以右键实体不在这里拦，
-  交给 `UseBlockCallback` / `UseItemCallback` 的自然路径。
+- **决策 6（`UseEntityCallback` 由本分支加锁，救人显式放行）**：原先是 `CombatDamage`
+  独占该事件处理右键实体（救人），本分支因此不动它。终审指出漏了普通实体交互，改为两端
+  都注册，救人改由决策 1h 的 `isReviving` 显式放行，而不是靠谁先注册——见决策 1h。
 - **测试**：单测 `CombatHandPolicyTest` 5 项（三态解析、hotbar 隐藏、四类手部动作、
   收枪恢复 device 但不恢复拆方块、战斗外全放行）；GameTest
   `sheathingRestoresDeviceInteractionButNotBreaking` 走真实 `setCombat`/`holster`，
