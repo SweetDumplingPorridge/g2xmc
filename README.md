@@ -167,9 +167,10 @@ tools/gameplay/                     原作数据解码与表格导出
 | `export/icons/` | 1516 张原作图标的 PNG + `图标索引.csv` + `icon_map.json` |
 | `tools/gameplay/decoded/item_tables.json` | 上述表格的源数据（已解码，改表格不必再碰 pak） |
 
-从仓库根目录运行。只更新 XLSX 时不需要 pak，也不需要安装 Pillow：
+从仓库根目录运行。只更新 XLSX 时只需 `openpyxl`，不用 pak 或 Pillow：
 
 ```bash
+python -m pip install openpyxl
 python tools/gameplay/export_item_catalogue.py
 ```
 
