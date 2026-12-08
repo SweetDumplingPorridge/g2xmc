@@ -25,9 +25,15 @@
 ### Docs
 
 - **M0 状态归属成文（D72）**：新增 `docs/STATE-OWNERSHIP-M0.md`，写清现有三个状态域
-  （持久化 `PlayerProfile`、14 张会话静态表、世界级静态表 + 方块实体 NBT）、每个域的唯一写入方，
-  以及 M2 营地系统需要从零建立的四个所有权问题。**纯文档，无运行时改动。**
-  顺带记录一处既有缺口：`NoiseBus` 的两个静态字段没有清理路径（仅调试命令读取）。
+  （持久化 `PlayerProfile`、**18 个**会话静态字段分布在 **15 个类**、世界级静态表 + 方块实体 NBT）、
+  每个域的唯一写入方，以及 M2 营地系统需要从零建立的四个所有权问题。**纯文档，无运行时改动。**
+
+### Fixed
+
+- `NoiseBus` 的最后一次噪音记录（`lastPosition` / `lastRadius`）此前没有任何清理路径，
+  与「新增静态表必须在断线与关服两条路径都可清理」不符。现在 `ServerState.reset` 会清掉它
+  并与其它表一起记日志。唯一读者是 `/g2 noise` 调试命令，玩家不可见。
+  由 `theNoiseBusForgetsTheLastEmissionOnReset` 锁住。
 
 ### Added
 

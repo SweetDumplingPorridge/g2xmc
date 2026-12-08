@@ -1,5 +1,24 @@
 # PROGRESS
 
+## 2026-12-09 — M0 文档审查整改（PR #30，3 条 NOTE）
+
+| 项 | 内容 |
+| --- | --- |
+| 触发 | PR #30 初审 `REVIEW: APPROVE`，0 阻断 + 3 NOTE（NOTE-1 审查组要求合并前必改） |
+| 审查组独立复核 | 它自己写了脚本重算，11 处 `file.java:line` 与 18 处裸 `:N` **全部命中**；「钱不在 `Economy`」「`NoiseBus` 无清理路径」「无 camp/worldId/facility」「`reset` 清 17 项」四项结论**均判定正确** |
+| **NOTE-1（我的错，必改）** | 文档/ D72 / 提交信息三处写「**14** 张会话静态表」，而文档 §1b **自己列的清单就是 17 项**。实测三种口径：**18 字段 / 15 类 / 17 次清理调用**，都不是 14。已改成 18 字段 + 15 类，并补「15 个类与各自字段名」完整清单 |
+| 口径说明 | 同时写明 18 与 17 **统计的不是一回事、不能互相校验**：`MarkerRegistry` 与 `DangerZones` 按**维度**索引不在这 18 个里，`CombatResources` 的两张 UUID 表由一次 `clearAll()` 清掉 |
+| 自查中又抓到自己一处 | 初稿解释里写「`CombatResources` 有三张表、含 `STUNNED`」——实际字段清点是 `POOLS` + `CARRIED` 两张，`STUNNED` **不是** `Map<UUID,…>`。提交前改掉 |
+| NOTE-2a | 「`SkillExecutor` 冷却只在关服清」被列进「刻意不清」，但 `reset` 第二行就是 `clearCooldowns()`。改为：**断线保留**（否则重连刷冷却）与**关服全清**是两件事，不矛盾 |
+| NOTE-2b | `PlayerProfile` 条目补边界：`Profiles.get` 走 `getAttachedOrCreate`，**attachment 未挂上时返回新实例**；结算服务必须取一次并在这份上改，不能在读余额与扣款之间重新取 |
+| NOTE-3 | 按审查者建议**单独一个 `fix:` 提交**（`ea5b172`）：`NoiseBus.clear()` + `ServerState.reset` 调用 + 日志计数，修掉 D34 那条既有缺口 |
+| 新增测试 | `theNoiseBusForgetsTheLastEmissionOnReset`（GameTest 125 → **126**） |
+| 反向验证 | `clear()` 改空操作 → `the radius must be forgotten, was 11.2` **精确失败**；恢复后全绿。另：`D72` 锚点改错 → `D72 index anchor must target its own heading` |
+| 复核 | 改完重跑引用校验：**29 处 file:line 全中（0 failed）**；D72 锚点仍匹配；计数复算仍 18/15/17 |
+| 验收 | `build --rerun-tasks` ✅ **203/203**；`runGameTest` ✅ **126 全过** |
+| 提交 | `ea5b172`（fix）+ `9fcb965`（docs），未 push |
+| 教训 | **文档里的「数量」和「清单」必须由同一个脚本产出**。我先写标题再手打清单，两者就自相矛盾了 |
+
 ## 2026-12-08 — M0 状态归属成文（D72，仅文档）
 
 | 项 | 内容 |
