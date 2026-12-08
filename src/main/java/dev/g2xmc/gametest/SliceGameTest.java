@@ -1232,13 +1232,22 @@ public final class SliceGameTest {
 		helper.assertTrue(dev.g2xmc.combat.WeaponSwap.activeSlot(player) >= 0,
 				"CYCLE after sheathing must draw a weapon, slot is "
 						+ dev.g2xmc.combat.WeaponSwap.activeSlot(player));
-		var sync = dev.g2xmc.gametest.MockConnection.lastCombatSync(player);
-		helper.assertTrue(sync != null,
-				"CYCLE must put a combat sync on the wire; without it the client keeps "
-						+ "predicting device use the server refuses");
-		helper.assertTrue(sync.activeSlot() == dev.g2xmc.combat.WeaponSwap.activeSlot(player),
+		// Count the packets rather than asking for the last one: lastCombatSync
+		// drains the queue and returns the final entry, so the same snapshot sent
+		// twice would still look like one (final review of 7fb6d28). The queue holds
+		// ClientboundCustomPayloadPacket, so unwrap it the same way that helper does.
+		var syncs = new java.util.ArrayList<dev.g2xmc.net.CombatSyncPayload>();
+		for (Object message : dev.g2xmc.gametest.MockConnection.drainOutbound(player)) {
+			if (message instanceof net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket packet
+					&& packet.payload() instanceof dev.g2xmc.net.CombatSyncPayload sync) {
+				syncs.add(sync);
+			}
+		}
+		helper.assertTrue(syncs.size() == 1,
+				"CYCLE after sheathing must put exactly one sync on the wire, sent " + syncs.size());
+		helper.assertTrue(syncs.get(0).activeSlot() == dev.g2xmc.combat.WeaponSwap.activeSlot(player),
 				"the sync must name the slot the server actually chose, packet says "
-						+ sync.activeSlot() + " and the server has "
+						+ syncs.get(0).activeSlot() + " and the server has "
 						+ dev.g2xmc.combat.WeaponSwap.activeSlot(player));
 		helper.assertTrue(dev.g2xmc.combat.CombatInteractionLock.stanceOf(player)
 				== dev.g2xmc.combat.CombatHandPolicy.Stance.COMBAT_DRAWN,
@@ -1246,14 +1255,23 @@ public final class SliceGameTest {
 
 		// Second C with one weapon equipped: the target is the slot already active,
 		// so nothing changes and nothing may be sent (the review's "zero packets").
+		// Counted the same way as above, so both cases assert a number.
 		int slotBefore = dev.g2xmc.combat.WeaponSwap.activeSlot(player);
 		dev.g2xmc.gametest.MockConnection.drainOutbound(player);
 		dev.g2xmc.combat.CombatNetwork.handle(player,
 				new dev.g2xmc.net.CombatActionPayload(dev.g2xmc.net.CombatActionPayload.CYCLE, 0));
 		helper.assertTrue(dev.g2xmc.combat.WeaponSwap.activeSlot(player) == slotBefore,
 				"one weapon: C must not change the slot");
-		helper.assertTrue(dev.g2xmc.gametest.MockConnection.lastCombatSync(player) == null,
-				"one weapon: C must not send a sync when the slot did not move");
+		int afterSecondCycle = 0;
+		for (Object message : dev.g2xmc.gametest.MockConnection.drainOutbound(player)) {
+			if (message instanceof net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket packet
+					&& packet.payload() instanceof dev.g2xmc.net.CombatSyncPayload) {
+				afterSecondCycle++;
+			}
+		}
+		helper.assertTrue(afterSecondCycle == 0,
+				"one weapon: C must not send a sync when the slot did not move, sent "
+						+ afterSecondCycle);
 
 		dev.g2xmc.combat.WeaponSlots.setCombat(player, false);
 		helper.succeed();
