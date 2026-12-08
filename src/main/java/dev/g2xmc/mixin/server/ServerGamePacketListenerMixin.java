@@ -16,7 +16,8 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.ServerGamePacketListenerImpl;
 
 /**
- * Refuses hotbar slot changes while combat mode owns the hands (PLAN §8.1, D67).
+ * Refuses hotbar slot changes and hand actions while combat mode owns the hands
+ * (PLAN §8.1, D67).
  *
  * <h2>Why a Mixin (AGENTS §4)</h2>
  * {@code handleSetCarriedItem} is the authoritative mutation point and Fabric
@@ -24,9 +25,13 @@ import net.minecraft.server.network.ServerGamePacketListenerImpl;
  * ignores that (or a future one that does not implement the check) must still be
  * refused here — the server is the authority, so this is not optional.
  *
- * <p>Vanilla never replies to this packet, so a plain cancel would leave the
- * client believing it moved. The held-slot packet is sent back explicitly, which
- * is what {@code tryPickItem} already does elsewhere.
+ * <p>Both handlers ask {@link CombatHandPolicy#isManagedPlayer} first, the same
+ * exemption the interaction callbacks use, so creative and spectator are exempt
+ * in every path rather than in most of them.
+ *
+ * <p>Vanilla never replies to {@code handleSetCarriedItem}, so a plain cancel
+ * would leave the client believing it moved. The held-slot packet is sent back
+ * explicitly, which is what {@code tryPickItem} already does elsewhere.
  */
 @Mixin(ServerGamePacketListenerImpl.class)
 public abstract class ServerGamePacketListenerMixin {
@@ -36,7 +41,8 @@ public abstract class ServerGamePacketListenerMixin {
 
 	@Inject(method = "handleSetCarriedItem", at = @At("HEAD"), cancellable = true)
 	private void g2xmc$refuseHotbarSwitchInCombat(ServerboundSetCarriedItemPacket packet, CallbackInfo info) {
-		if (CombatHandPolicy.allowsHotbarSwitch(CombatInteractionLock.stanceOf(this.player))) {
+		if (!CombatHandPolicy.isManagedPlayer(this.player)
+				|| CombatHandPolicy.allowsHotbarSwitch(CombatInteractionLock.stanceOf(this.player))) {
 			return;
 		}
 		// Put the client back on the slot the server still believes in.
@@ -59,7 +65,8 @@ public abstract class ServerGamePacketListenerMixin {
 	private void g2xmc$refuseHandActionsInCombat(ServerboundPlayerActionPacket packet, CallbackInfo info) {
 		switch (packet.getAction()) {
 			case DROP_ITEM, DROP_ALL_ITEMS, SWAP_ITEM_WITH_OFFHAND -> {
-				if (CombatHandPolicy.allowsDrop(CombatInteractionLock.stanceOf(this.player))) {
+				if (!CombatHandPolicy.isManagedPlayer(this.player)
+						|| CombatHandPolicy.allowsDrop(CombatInteractionLock.stanceOf(this.player))) {
 					return;
 				}
 				this.player.connection.send(this.player.getInventory()

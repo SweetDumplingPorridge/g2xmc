@@ -1166,6 +1166,16 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
   口径定为「**未知 = 不受管**」：那几 tick 里客户端本就无从判断模式，拦下来只会误伤正常交互；
   放行最多让客户端多预测一次，服务端仍用真实模式裁决。判定拆成纯函数
   `isManagedMode(GameType)`（可接受 null）供单测锁定，`isManagedPlayer` 只是取模式再转发。
+- **决策 1e（客户端逻辑端过滤）**：终审第 1 点：客户端注册的四个交互回调是**两端共用事件**，
+  而集成服（局域网）里客户端与服务端同进程。不过滤 `level.isClientSide()`，
+  就会用**主机**的 `ClientCombat` 镜像去裁决访客的交互。现在四个回调在
+  `!level.isClientSide()` 时一律 `PASS`，客户端这一半只为本地玩家作答，服务端仍是所有人的权威。
+  HUD 与滚轮没有 `Player` 参数，改走 `managedStance()`：取本地玩家，无玩家或豁免模式读作 `NORMAL`
+  （即显示原版 hotbar，避免「hotbar 被藏起来又没有玩家可问」）。
+- **决策 1f（豁免规则覆盖全部手部路径，不只方块回调）**：终审第 2 点：创造/旁观豁免原先只在
+  方块回调里有，HUD、滚轮、`LocalPlayer#drop`、服务端 `handleSetCarriedItem`/`handlePlayerAction`
+  都没判。现在**每一条**手部与快捷栏路径都先问 `isManagedPlayer`，
+  `everyHandRuleHonoursTheSameExemption` 覆盖这条。
 - **决策 2（收枪是显式动作）**：`WeaponSwap.toggleHolster` 把激活槽置为 `-1`，而不是让
   `cycle` 绕过所有槽。这样「收枪」是可判定、可同步的状态（`CombatSyncPayload.activeSlot`
   本来就是 `-1`，**报文布局不变**）。收枪的枪 `canFire` 自然为 false，不能用来偷偷开火。

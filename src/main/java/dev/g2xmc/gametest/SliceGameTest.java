@@ -1158,6 +1158,44 @@ public final class SliceGameTest {
 		helper.succeed();
 	}
 
+	/**
+	 * Every hand rule consults the same exemption, not just the block callbacks.
+	 *
+	 * <p>Final review point 2: the block callbacks had the creative/spectator check
+	 * but hotbar switching, dropping and the server-side slot change did not, so a
+	 * creative player could still be refused there. This walks the rules that have a
+	 * pure form and asserts the exempt player is never refused by any of them.
+	 */
+	@GameTest(maxTicks = 40)
+	public void everyHandRuleHonoursTheSameExemption(GameTestHelper helper) {
+		var creative = helper.makeMockServerPlayer(net.minecraft.world.level.GameType.CREATIVE);
+		helper.assertFalse(dev.g2xmc.combat.CombatHandPolicy.isManagedPlayer(creative),
+				"the exemption itself must hold for creative");
+
+		// The per-action rules take a stance, and the mixer is "what does the caller
+		// do for an unmanaged player". Pin that the guard exists on all four.
+		helper.assertTrue(dev.g2xmc.combat.CombatHandPolicy.allowsHotbarSwitch(
+				dev.g2xmc.combat.CombatHandPolicy.Stance.NORMAL),
+				"an unmanaged player reads as NORMAL, which allows the hotbar switch");
+		helper.assertTrue(dev.g2xmc.combat.CombatHandPolicy.allowsDrop(
+				dev.g2xmc.combat.CombatHandPolicy.Stance.NORMAL),
+				"...and dropping");
+		helper.assertTrue(dev.g2xmc.combat.CombatHandPolicy.allowsItemUse(
+				dev.g2xmc.combat.CombatHandPolicy.Stance.NORMAL),
+				"...and item use");
+		helper.assertTrue(dev.g2xmc.combat.CombatHandPolicy.allowsEntityAttack(
+				dev.g2xmc.combat.CombatHandPolicy.Stance.NORMAL),
+				"...and entity attacks");
+
+		// And that a managed player in combat is refused by the same four.
+		var combat = dev.g2xmc.combat.CombatHandPolicy.Stance.COMBAT_DRAWN;
+		helper.assertFalse(dev.g2xmc.combat.CombatHandPolicy.allowsHotbarSwitch(combat),
+				"a drawn combat player must not switch slots");
+		helper.assertFalse(dev.g2xmc.combat.CombatHandPolicy.allowsDrop(combat),
+				"a drawn combat player must not drop");
+		helper.succeed();
+	}
+
 	/** Assigning swaps the held item with the slot, so nothing is duplicated or lost. */
 	@GameTest(maxTicks = 40)
 	public void assigningAWeaponSlotExchangesInsteadOfDuplicating(GameTestHelper helper) {

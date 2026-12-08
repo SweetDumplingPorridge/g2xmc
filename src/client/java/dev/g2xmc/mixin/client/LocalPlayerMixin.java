@@ -17,6 +17,11 @@ import net.minecraft.client.player.LocalPlayer;
  * ghost stack on the client. Returning {@code false} here skips both the local
  * removal and the packet.
  *
+ * <p>The same exemption rule as the interaction callbacks applies: a creative or
+ * spectator player, or one whose game mode is not known yet, is not managed and
+ * may drop normally. Without that, this mixin would be the one place where the
+ * "exempt players are never refused" rule did not hold.
+ *
  * <h2>Why not also intercept {@code Inventory#setSelectedSlot}</h2>
  * That method is also how the server's own {@code ClientboundSetHeldSlotPacket}
  * is applied, so a blanket refusal there would block the correction and leave the
@@ -28,6 +33,10 @@ import net.minecraft.client.player.LocalPlayer;
 public abstract class LocalPlayerMixin {
 	@Inject(method = "drop", at = @At("HEAD"), cancellable = true)
 	private void g2xmc$refuseDropInCombat(boolean all, CallbackInfoReturnable<Boolean> info) {
+		LocalPlayer self = (LocalPlayer) (Object) this;
+		if (!CombatHandPolicy.isManagedPlayer(self)) {
+			return;
+		}
 		if (!CombatHandPolicy.allowsDrop(
 				CombatHandPolicy.stance(ClientCombat.isActive(), ClientCombat.activeSlot()))) {
 			info.setReturnValue(false);
