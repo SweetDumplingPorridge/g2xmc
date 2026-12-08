@@ -1,5 +1,21 @@
 # PROGRESS
 
+## 2026-12-08 — M0 状态归属成文（D72，仅文档）
+
+| 项 | 内容 |
+| --- | --- |
+| 触发 | owner 指定「主任务」推进；云端开发组搭的 M2 设施授权框架（PR #27 `FacilityAuthorization`）需要先有 M0 状态归属才能接入 |
+| 前置核实 | #27 仍是 owner **草稿**，`base` 挂在 **`CONFLICTING`** 的 PR #19 上；`main` 上**没有** `world/camp`、`GAMEPLAY-DESIGN-v0.2.md`、D70/D71。审查组 18:20 已评过：#27「可作规则内核，不能直接当实现基础」，4 个前置中「M0 未做」正是本项 |
+| owner 裁定 | 本轮**只做 M0 架构文档**，不写运行时代码；将来若做 M2，内核**基于 main 重新切**，不叠在 dot 分支上 |
+| 产出 | 新增 `docs/STATE-OWNERSHIP-M0.md`；`docs/README.md` 加一行索引；`DECISIONS.md` 追加 D72（编号占用已核：main 到 D68、C 支 D69、dot 支 D70/D71，故用 D72） |
+| 文档内容 | 三个状态域的实测清单（持久化玩家 / 14 张会话静态表 / 世界）；**钱在哪**（`PlayerProfile.credits/tech/scrap` 三个 `long`，`Economy` 只是无状态门面）；`ServerState.reset` 清的 17 项与**刻意不清的 6 类**；M2 四个所有权问题（worldId/campId、台账存哪、拆除是否恢复首免、谁付钱） |
+| 引用核对 | 文档里 **29 处 `file:line`** 全部用脚本逐条比对过（0 failed of 29），不是凭记忆写的 |
+| 顺带发现 | `noise/NoiseBus` 的 `lastPosition`/`lastRadius` 两个裸静态字段**没有清理路径**，违反 D34「新增静态表两条路径都可清理」。唯一读者是 `/g2 noise` 调试命令，**不是玩家可见缺陷**，已记入文档与 D72，本轮不改 |
+| 踩的坑 | `DecisionsIndexTest` 的锚点算法会把 `；` **删除**而不是替换成空格，于是 `SavedData；不复用` → `saveddata不复用`。我先按「空格」猜了两次都失败，最后写脚本复算 Java 的 `\p{L}\p{M}\p{N}` 才对齐 |
+| 反向验证 | 把 D72 索引锚点改成 `#d72--wrong-anchor` → **精确失败** `D72 index anchor must target its own heading`（是锚点断言，不是计数断言）；恢复后全绿 |
+| 验收 | `build --rerun-tasks` ✅ **203 单测 / 25 类 / 0 失败**；`runGameTest` ✅ **All 125 required tests passed**；与基线一致（本轮只改文档） |
+| 未覆盖 | 文档里的建议（`SavedData` 选型、`worldId` 取哪个标识、退款/易主规则）都是**建议**，未经实现验证，也不构成 M2 开工承诺 |
+
 ## 2026-12-08 — PR #26 复审整改：传输验收（D68 修订五）
 
 | 项 | 内容 |
