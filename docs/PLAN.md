@@ -129,7 +129,7 @@ the defaults below; **each one is a contractual constraint, not a suggestion.**
 
 | # | Decision | Authorized default |
 | --- | --- | --- |
-| 1 | Combat mode | Key-toggled, server-authoritative; 3 weapon slots independent of the hotbar; block interaction locked in combat mode except "devices" (lever, button, door, trapdoor, fence gate, bed) |
+| 1 | Combat mode | Key-toggled, server-authoritative; 3 weapon slots independent of the hotbar; block interaction locked in combat mode except "devices" (lever, button, door, trapdoor, fence gate, bed); **drawing a weapon locks the hotbar and all interaction, sheathing restores the device whitelist** (2026-12-07) |
 | 2 | Roll / slide | Roll only (original evidence: DEX 「翻滚无敌」); slide is **not** implemented (no original evidence) |
 | 3 | Boss / danger zone | Elite telegraph skills first; **no Boss framework** in this milestone |
 | 4 | Third-party libs | **None added.** Gun Core / GeckoLib / SmartBrainLib / YACL stay un-adopted (D1 unchanged) |
@@ -194,6 +194,17 @@ plus the follow-up receipts. This supersedes parts of milestone 2's assumptions
 - **Combat mode** = G2 play: hunger is frozen and snapshotted as the stamina cap
   (`cap × (0.10 + 0.90 × hunger/20)`), no natural regen, only guns/melee in hand,
   stamina/shield/pain/dodge/armour/downed/ADS/backstab all active.
+- **Combat mode takes over the vanilla hotbar and interaction** (owner, 2026-12-07):
+  while the mode is on, the vanilla hotbar is hidden, the held slot cannot be
+  changed, items cannot be used, blocks cannot be placed or broken, and entities
+  cannot be attacked by hand — guns and the quick-melee key are the only offence.
+  **Sheathing every weapon is the escape hatch, and it restores *block*
+  interaction only**: with no active weapon slot, the "device" whitelist (lever,
+  button, door, trapdoor, fence gate, bed) becomes usable again, exactly as it was
+  before this rule. Breaking stays refused, and **hand attacks on entities stay
+  refused too** — a sheathed player still cannot punch a mob, a villager or an
+  armour stand, because the mode is "only guns and melee". Creative and spectator
+  players are exempt from all of it, on both sides.
 - **Downed**: at 0 HP in combat mode the player is invulnerable, cannot ADS, may
   fire the secondary weapon; dies after 10s without another combat-mode player
   nearby; can be revived.

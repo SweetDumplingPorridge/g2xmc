@@ -71,4 +71,23 @@ public final class NoiseBus {
 	public static double lastRadius() {
 		return lastRadius;
 	}
+
+	/**
+	 * Drops the last-emission record.
+	 *
+	 * <p>Called from {@code ServerState.reset} so the debug readout cannot show a
+	 * position from a previous run (D34: every static table needs an end-of-life
+	 * statement). Deliberately <b>not</b> called when a single player disconnects —
+	 * this is one server-scoped record, not per-player state, so one player leaving
+	 * must not wipe what the others' debug command reads.
+	 *
+	 * @return 1 when a record was actually dropped, 0 when there was nothing to drop,
+	 *         so the shutdown log does not claim it discarded something it never had
+	 */
+	public static int clear() {
+		boolean had = lastRadius != 0.0 || !lastPosition.equals(Vec3.ZERO);
+		lastPosition = Vec3.ZERO;
+		lastRadius = 0.0;
+		return had ? 1 : 0;
+	}
 }

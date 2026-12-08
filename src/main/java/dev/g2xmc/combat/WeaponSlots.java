@@ -340,6 +340,28 @@ public final class WeaponSlots {
 	}
 
 	/**
+	 * Sheathes every weapon, or draws the first one again.
+	 *
+	 * <p>Sheathing is the only way back to using doors and levers in combat mode
+	 * (PLAN §8.1, DECISIONS D67), so the mode transition is broadcast immediately:
+	 * the client has to stop hiding the world's interactions on the same frame.
+	 */
+	public static boolean holster(ServerPlayer player) {
+		if (!CombatState.isActive(player.getUUID())) {
+			return false;
+		}
+		int before = WeaponSwap.activeSlot(player);
+		int after = WeaponSwap.toggleHolster(player);
+		// Only broadcast a stance change. A downed player drawing is refused, so
+		// this would otherwise put a packet on the wire that says nothing new
+		// (issue #24 final review, same reasoning as the CYCLE fix).
+		if (after != before) {
+			CombatSyncPayload.send(player);
+		}
+		return true;
+	}
+
+	/**
 	 * Pulls every gun out of the hotbar/inventory into empty slots (used by /g2 kit).
 	 *
 	 * <p>Main slots take the first distinct guns; the sidearm slot only takes the

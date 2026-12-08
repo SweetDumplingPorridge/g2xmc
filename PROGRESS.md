@@ -1,5 +1,58 @@
 # PROGRESS
 
+## 2026-12-09 — M0 第二轮复审整改（PR #30，2 条 P1）
+
+| 项 | 内容 |
+| --- | --- |
+| 触发 | 子代理独立复审 `b3b15a0`：**暂不合并**，2 条 P1 + NoiseBus 三点 |
+| **P1-1（成立，我的错）** | §3 把结算写成「先 `Economy.spend` → 再写营地 `SavedData`」，读起来像可接线方案。实际两份状态**独立落盘**（玩家 attachment vs 世界 `SavedData`），同一 tick 也不等于同一次提交：崩在扣款后、写台账前就是「扣了钱没授权」。已重写 §3c：必须先持久化**结算意图** → 改两侧 → 标记完成；两侧各自按结算 id 去重；重放幂等、不二次扣款；赠品有独立去重；验收**必须含中断后重载** |
+| **P1-2（成立，我的错）** | 我把**已定规则**写成待定。`GAMEPLAY-DESIGN-v0.2.md` §2 早已写死：拆除**不恢复**首免、**任何玩家**用**自己的申购点**购买、**只有免费首购**才检查半径并赠 1 个、**付费不赠送**、首免**跨维度**共用。已改为 §3a「已定」表 + §3b「真正待定」只剩退款/易主、存储格式、`worldId` 取值 |
+| 引用不落地（成立） | 我引用的 `GAMEPLAY-DESIGN-v0.2.md` / `ARCHITECTURE-MIGRATION-v0.2.md` / `FACILITY-AUTHORIZATION-SLICE.md` **都不在 main 上**（已核：`git ls-tree origin/main docs/` 无其一）。现在每处引用都带 PR #19 + commit `e3fccda` + 「尚未合并」 |
+| `worldId` 说法错（成立） | 原来写「用 `SavedData` 根 key」——根键是所有存档共用的常量，拿它当 id 等于所有存档同名。已改为「必须每存档唯一且持久」 |
+| 跨维度存法 | 核了 26.2 源码：`ServerLevel:271` 是 `server.overworld().getDataStorage()`，而 `ServerChunkCache:102` 每层 `new SavedDataStorage(...)` → **按维度各存一份**。所以台账取主世界那份，与「首免跨维度共用」一致 |
+| 营地 id 时机 | 改为「随营地记录建立时生成」，不等玩家登记撤离点（登记是撤离资格，不是营地身份） |
+| **NoiseBus 接线（成立）** | 我的测试只调 `clear()`，删掉 `ServerState.reset` 里的调用仍绿。改为 `theServerResetDropsTheNoiseRecord` **驱动 reset 本身**；反向验证：把调用改成 `int noise = 0;` → `ServerState.reset must drop the noise record, radius was 11.2` 精确失败 |
+| NoiseBus 另两点 | ① 明确**只在关服清、不在断线清**（这是服务器级一条记录，不是按玩家状态）；② `clear()` 空记录返回 **0** 而不是 1，日志不虚报。新增 `clearingAnEmptyNoiseRecordReportsNothing` |
+| 顺带修 | §2 里残留一行「14 张会话表」（上轮改漏），已改为 18 字段/15 类 |
+| 验收 | `build --rerun-tasks` ✅ **203/203**；`runGameTest` ✅ **127 全过**（125 → 126 → 127） |
+| 复核 | 29 处 file:line 重跑 0 failed；2 处 Minecraft 源码引用单独核过；D72 锚点仍匹配；全库 `14 张` 检索 0 命中 |
+| 未覆盖 | 结算协议本身**未实现**（M0 只定性质）。中断后重载验收要等 M2 真正落地才能测 |
+
+## 2026-12-09 — M0 文档审查整改（PR #30 第一轮，3 条 NOTE）
+
+| 项 | 内容 |
+| --- | --- |
+| 触发 | PR #30 初审 `REVIEW: APPROVE`，0 阻断 + 3 NOTE（NOTE-1 审查组要求合并前必改） |
+| 审查组独立复核 | 它自己写了脚本重算，11 处 `file.java:line` 与 18 处裸 `:N` **全部命中**；「钱不在 `Economy`」「`NoiseBus` 无清理路径」「无 camp/worldId/facility」「`reset` 清 17 项」四项结论**均判定正确** |
+| **NOTE-1（我的错，必改）** | 文档/ D72 / 提交信息三处写「**14** 张会话静态表」，而文档 §1b **自己列的清单就是 17 项**。实测三种口径：**18 字段 / 15 类 / 17 次清理调用**，都不是 14。已改成 18 字段 + 15 类，并补「15 个类与各自字段名」完整清单 |
+| 口径说明 | 同时写明 18 与 17 **统计的不是一回事、不能互相校验**：`MarkerRegistry` 与 `DangerZones` 按**维度**索引不在这 18 个里，`CombatResources` 的两张 UUID 表由一次 `clearAll()` 清掉 |
+| 自查中又抓到自己一处 | 初稿解释里写「`CombatResources` 有三张表、含 `STUNNED`」——实际字段清点是 `POOLS` + `CARRIED` 两张，`STUNNED` **不是** `Map<UUID,…>`。提交前改掉 |
+| NOTE-2a | 「`SkillExecutor` 冷却只在关服清」被列进「刻意不清」，但 `reset` 第二行就是 `clearCooldowns()`。改为：**断线保留**（否则重连刷冷却）与**关服全清**是两件事，不矛盾 |
+| NOTE-2b | `PlayerProfile` 条目补边界：`Profiles.get` 走 `getAttachedOrCreate`，**attachment 未挂上时返回新实例**；结算服务必须取一次并在这份上改，不能在读余额与扣款之间重新取 |
+| NOTE-3 | 按审查者建议**单独一个 `fix:` 提交**（`ea5b172`）：`NoiseBus.clear()` + `ServerState.reset` 调用 + 日志计数，修掉 D34 那条既有缺口 |
+| 新增测试 | `theNoiseBusForgetsTheLastEmissionOnReset`（GameTest 125 → **126**） |
+| 反向验证 | `clear()` 改空操作 → `the radius must be forgotten, was 11.2` **精确失败**；恢复后全绿。另：`D72` 锚点改错 → `D72 index anchor must target its own heading` |
+| 复核 | 改完重跑引用校验：**29 处 file:line 全中（0 failed）**；D72 锚点仍匹配；计数复算仍 18/15/17 |
+| 验收 | `build --rerun-tasks` ✅ **203/203**；`runGameTest` ✅ **126 全过** |
+| 提交 | `ea5b172`（fix）+ `9fcb965`（docs），未 push |
+| 教训 | **文档里的「数量」和「清单」必须由同一个脚本产出**。我先写标题再手打清单，两者就自相矛盾了 |
+
+## 2026-12-08 — M0 状态归属成文（D72，仅文档）
+
+| 项 | 内容 |
+| --- | --- |
+| 触发 | owner 指定「主任务」推进；云端开发组搭的 M2 设施授权框架（PR #27 `FacilityAuthorization`）需要先有 M0 状态归属才能接入 |
+| 前置核实 | #27 仍是 owner **草稿**，`base` 挂在 **`CONFLICTING`** 的 PR #19 上；`main` 上**没有** `world/camp`、`GAMEPLAY-DESIGN-v0.2.md`、D70/D71。审查组 18:20 已评过：#27「可作规则内核，不能直接当实现基础」，4 个前置中「M0 未做」正是本项 |
+| owner 裁定 | 本轮**只做 M0 架构文档**，不写运行时代码；将来若做 M2，内核**基于 main 重新切**，不叠在 dot 分支上 |
+| 产出 | 新增 `docs/STATE-OWNERSHIP-M0.md`；`docs/README.md` 加一行索引；`DECISIONS.md` 追加 D72（编号占用已核：main 到 D68、C 支 D69、dot 支 D70/D71，故用 D72） |
+| 文档内容 | 三个状态域的实测清单（持久化玩家 / 14 张会话静态表 / 世界）；**钱在哪**（`PlayerProfile.credits/tech/scrap` 三个 `long`，`Economy` 只是无状态门面）；`ServerState.reset` 清的 17 项与**刻意不清的 6 类**；M2 四个所有权问题（worldId/campId、台账存哪、拆除是否恢复首免、谁付钱） |
+| 引用核对 | 文档里 **29 处 `file:line`** 全部用脚本逐条比对过（0 failed of 29），不是凭记忆写的 |
+| 顺带发现 | `noise/NoiseBus` 的 `lastPosition`/`lastRadius` 两个裸静态字段**没有清理路径**，违反 D34「新增静态表两条路径都可清理」。唯一读者是 `/g2 noise` 调试命令，**不是玩家可见缺陷**，已记入文档与 D72，本轮不改 |
+| 踩的坑 | `DecisionsIndexTest` 的锚点算法会把 `；` **删除**而不是替换成空格，于是 `SavedData；不复用` → `saveddata不复用`。我先按「空格」猜了两次都失败，最后写脚本复算 Java 的 `\p{L}\p{M}\p{N}` 才对齐 |
+| 反向验证 | 把 D72 索引锚点改成 `#d72--wrong-anchor` → **精确失败** `D72 index anchor must target its own heading`（是锚点断言，不是计数断言）；恢复后全绿 |
+| 验收 | `build --rerun-tasks` ✅ **203 单测 / 25 类 / 0 失败**；`runGameTest` ✅ **All 125 required tests passed**；与基线一致（本轮只改文档） |
+| 未覆盖 | 文档里的建议（`SavedData` 选型、`worldId` 取哪个标识、退款/易主规则）都是**建议**，未经实现验证，也不构成 M2 开工承诺 |
+
 ## 2026-12-07 — 避难所 v0.2（仅设计更新）
 
 已整理[新手体验与避难所规格](docs/GAMEPLAY-DESIGN-v0.2.md)。出生保底营地、设施、队员与共享等级、战斗拾取、倒地撤离和污染结构是目标玩法，本次不改变现版行为。项目未公测，**不做旧切片存档兼容**，也不自动删除已有世界；新版本的重启读写依然需要测试。
@@ -8,7 +61,7 @@
 
 ### 待办（架构迁移）
 
-1. [ ] M0–M2：先明确待裁口径；拆分玩家等级、角色档案和出征选择，新增营地与设施的世界状态，打通无作弊的首次营地、选角和枪械入口。
+1. [ ] M0–M2：M0 状态归属已由 #30 合入，仍需验证新档基线。M1 拆分玩家等级与角色档案；M2 先给一种设施打通可恢复的购买结算，再做绑定、自然开局与其他设施。
 2. [ ] M3–M4：把 AI 扶起和应急撤离接到唯一倒地状态机；战斗背包改为点击附近掉落物，复用一个服务端拾取入口。
 3. [ ] M5–M6：按“回收一次、补弹一次”先跑通新档，再扩市场、委托、其他工位、污染和沦陷结构；不在旧临时入口旁并行保留第二套长期逻辑。
 4. [ ] M7：内置 AI / 手册验收后，以可选适配接东方女仆 / Patchouli；文案随实际实现状态更新。
@@ -89,7 +142,23 @@
 | 一次空转 | `castingWhileDownedIsRefused` 第一版去掉门后仍通过（测试技能未解锁）。补健康状态对照断言后才有效。规则记入 PROGRESS：凡「应被拒」的断言，须先证明同一动作在允许状态下能成功 |
 | 未覆盖 | 旁观者分支无 GameTest——`setGameMode` 在 mock 玩家上不生效（需 `connection.send`），测试是假阳性，已删除而非留空壳 |
 | 未完成 | SEC-07（PR #16）、连接层限流需部署方记录、CodeQL 抽取结果需真实运行核对、分支保护/secret scanning/生产 RCON 由维护者核对 |
-
+## 2026-12-07 — issue #22 D：战斗态接管物品栏与交互（D67）
+| 项 | 内容 |
+| --- | --- |
+| 触发 | 人工实机验收（issue #22 D）：战斗态未接管原版物品栏。owner 定口径：**持枪时完全覆盖，收枪后可交互部分方块** |
+| 口径落地 | `docs/PLAN.md` §8.1 与 §7 决策 1 补了新条目；三态 `NORMAL` / `COMBAT_DRAWN` / `COMBAT_HOLSTERED` 由 `CombatHandPolicy`（纯函数）判定 |
+| 收枪状态 | 新增 `WeaponSwap.toggleHolster`（激活槽置 -1）、`CombatActionPayload.HOLSTER`、`WeaponSlots.holster`、客户端键 **X**。`CombatSyncPayload` 的 `activeSlot` 本就能表达 -1，**报文布局未变** |
+| 服务端 | `CombatInteractionLock` 改用三态判定；新增 `UseItemCallback`（禁吃喝/桶）与 `AttackEntityCallback`（禁徒手打生物）。**不用 `ALLOW_DAMAGE`**：`QuickMelee` 用同一个 playerAttack 源，会误伤 H 键 |
+| 客户端 | `CombatClientInteraction`：`HudElementRegistry.replaceElement(HOTBAR, ...)` 按态隐藏（**不用 removeElement**，它是单向的）、`ClientHotbarScrollEvents.ALLOW` 拦滚轮、三个手部事件同步拒绝 |
+| 必须写 Mixin 的三处 | 服务端 `handleSetCarriedItem`（拒绝并回 `ClientboundSetHeldSlotPacket`）、`handlePlayerAction` 的 DROP/SWAP 分支（拒绝并回 `ClientboundSetPlayerInventoryPacket`）、客户端 `LocalPlayer#drop`（它在发包前本地扣物品）。**不拦 `Inventory#setSelectedSlot`**——服务端的纠正包也要走它 |
+| 未动 | `UseEntityCallback`（`CombatDamage` 已在用，抢先 FAIL 会掐死救人） |
+| 测试 | 单测 `CombatHandPolicyTest` 5 项；GameTest `sheathingRestoresDeviceInteractionButNotBreaking`（真实 `setCombat`/`holster`：持枪拒门 → 收枪放行门 → 仍拒拆 → `canFire` 为 false） |
+| 反向验证 | 把 `COMBAT_DRAWN` 改回按 device 判定 → 精确失败 `a drawn weapon must refuse the lever on tick 0`；恢复后全绿 |
+| 验收 | `./gradlew build --rerun-tasks` ✅ **202/202**；`./gradlew runGameTest` ✅ **All 106 required tests passed** |
+| **初审整改（PR #24 BLOCK）** | ① BLOCK-ARCH-1：owner 裁定「收枪仍不能打怪」，把口径写进 PLAN §8.1 与 D67 决策 1b，并加双向测试；**不接受**「放开实体攻击」那条路。② BLOCK-TEST-1：创造/旁观豁免收进 `CombatHandPolicy.isManagedPlayer(Player)`，客户端补上（原来只有服务端有），并补 GameTest 覆盖三种模式。③ BLOCK-TEST-2：D66 → **D67**（PR #20 已占 D66）。④ 客户端补 `AttackEntityCallback`（原来只服务端有，仍会预测后回滚）。⑤ NOTE-1：核实后**不成立**——`HOLSTER` 走 `CombatActionPayload`，已在 `G2xmc.java:93-99` 过 `RequestBudget` 的 CONTROL 通道。⑥ NOTE-2：核实后**不成立**——Fabric API 全部 60 个模块都用 `compatibilityLevel: JAVA_25`。⑦ NOTE-3：B、C 确实不在本分支，但三条分支互相独立、串行合并即可；在 PR 里说明顺序 |
+| **测试踩的坑（重要）** | `makeMockServerPlayerInLevel()` 建出的玩家 `gameMode()` 恒为 **CREATIVE**，而创造模式本来就是豁免的——所以之前用它的三条交互测试**其实什么都没验证到**。现在用自建 `combatTestPlayer(helper, GameType)`（既有连接、又能指定模式）重写，另有一条创造/旁观/生存三模式的 GameTest |
+| **未覆盖（必须人工复验）** | ① 拆不动 / 放不下 / 无 ghost；② **收枪后真的能开门**；③ **hotbar 真的消失且退出战斗后回来**；④ hotbar 隐藏在小窗口、大 GUI 比例下与技能列表是否重叠；⑤ 新键 X 是否与玩家习惯冲突 |
+| 已知边界 | 数字键切槽被服务端拒绝后由服务端回包纠正，客户端最多错一帧；未做「打开物品栏 E」的拦截（服务端 `handleContainerClick` 留后续） |
 ## 2026-12-07 — 安全整改第三轮：PR #13 第二轮复审
 
 | 项 | 内容 |

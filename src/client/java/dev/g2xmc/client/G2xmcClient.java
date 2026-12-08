@@ -40,6 +40,7 @@ public final class G2xmcClient implements ClientModInitializer {
 	private static KeyMapping combatRoll;
 	private static KeyMapping combatAim;
 	private static KeyMapping combatSwap;
+	private static KeyMapping combatHolster;
 	private static KeyMapping combatMelee;
 	private static KeyMapping talentScreen;
 
@@ -75,6 +76,12 @@ public final class G2xmcClient implements ClientModInitializer {
 		combatMelee = KeyMappingHelper.registerKeyMapping(new KeyMapping(
 				"key.g2xmc.combat_melee", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_H,
 				KeyMapping.Category.GAMEPLAY));
+		// X sheathes every weapon, which is the only way back to doors and levers in
+		// combat mode (PLAN §8.1, DECISIONS D67). Chosen to avoid the taken keys
+		// (F/G/Z/C/H/Y/Alt/T) and the vanilla bindings those overlap with.
+		combatHolster = KeyMappingHelper.registerKeyMapping(new KeyMapping(
+				"key.g2xmc.combat_holster", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_X,
+				KeyMapping.Category.GAMEPLAY));
 		talentScreen = KeyMappingHelper.registerKeyMapping(new KeyMapping(
 				"key.g2xmc.talent_screen", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_T,
 				KeyMapping.Category.GAMEPLAY));
@@ -106,6 +113,9 @@ public final class G2xmcClient implements ClientModInitializer {
 				}));
 
 		DangerZoneRenderer.init();
+		// Combat mode owns the hotbar and the world: hide the hotbar, refuse hand
+		// interactions, and refuse hand attacks (PLAN §8.1, DECISIONS D67).
+		CombatClientInteraction.init();
 
 		EntityRendererRegistry.register(G2Entities.NECROMORPH, NecromorphRenderer::new);
 		EntityRendererRegistry.register(G2Entities.NECROMORPH_SKELETON, NecromorphSkeletonRenderer::new);
@@ -156,6 +166,11 @@ public final class G2xmcClient implements ClientModInitializer {
 			while (combatSwap.consumeClick()) {
 				if (ClientCombat.isActive()) {
 					ClientPlayNetworking.send(new CombatActionPayload(CombatActionPayload.CYCLE, 0));
+				}
+			}
+			while (combatHolster.consumeClick()) {
+				if (ClientCombat.isActive()) {
+					ClientPlayNetworking.send(new CombatActionPayload(CombatActionPayload.HOLSTER, 0));
 				}
 			}
 			while (combatMelee.consumeClick()) {
