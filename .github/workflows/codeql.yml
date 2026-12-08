@@ -43,7 +43,24 @@ jobs:
       - name: Build for analysis
         run: |
           chmod +x ./gradlew
-          ./gradlew compileJava --no-daemon
+          # Loom splits the sources into `main` and `client` source sets, so
+          # `compileJava` alone leaves every client class out of the database --
+          # and the client is the half that parses packets from an untrusted
+          # server (issue #25, P2). Both are compiled so the analysis covers what
+          # actually ships.
+          ./gradlew compileJava compileClientJava --no-daemon
+
+      - name: Verify the client sources reached the database
+        # A silent no-op build would otherwise leave CodeQL green while covering
+        # only half the mod, which is the failure mode this job exists to avoid.
+        run: |
+          set -euo pipefail
+          CLIENT_CLASSES=$(find build/classes/java/client -name '*.class' 2>/dev/null | wc -l)
+          echo "client classes compiled: $CLIENT_CLASSES"
+          if [ "$CLIENT_CLASSES" -lt 1 ]; then
+            echo "::error::compileClientJava produced no classes; CodeQL would only see the common sources"
+            exit 1
+          fi
 
       - name: Perform CodeQL analysis
         uses: github/codeql-action/analyze@945b7d9e1ef2ede408e4a42d45f0579c33fc53ec  # pinned: was github/codeql-action/analyze@v3

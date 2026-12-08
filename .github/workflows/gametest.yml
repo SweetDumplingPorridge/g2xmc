@@ -4,6 +4,11 @@ on:
   workflow_dispatch:
   push:
     branches: [ main ]
+  # Issue #25 review: a PR fix was reported with a local GameTest run only,
+  # because this workflow did not run on pull requests. The 109 game tests are the
+  # only automated check of gameplay behaviour, so they belong on the PR.
+  pull_request:
+    branches: [ main ]
 
 permissions:
   contents: read
