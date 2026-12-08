@@ -4083,30 +4083,54 @@ public final class SliceGameTest {
 	}
 
 	/**
-	 * The noise bus has an end-of-life path, per D34.
+	 * The noise record has an end-of-life path, and {@code ServerState.reset} is
+	 * what calls it.
 	 *
-	 * <p>{@code NoiseBus} kept its last emission in two bare static fields with no
-	 * {@code clear()}, so a restart could leave the previous run's position visible
-	 * to {@code /g2 noise}. Every other server-scoped table is dropped by
-	 * {@code ServerState.reset}; this pins that the noise record is too, so the
-	 * method cannot be deleted without a test noticing.
+	 * <p>Review of b3b15a0: the previous version only called {@code clear()} directly,
+	 * so deleting the call from {@code ServerState.reset} would still have been green.
+	 * That is the wiring, and it is what matters — a {@code clear()} nobody calls is
+	 * still a leak.
+	 *
+	 * <p>The reset is driven directly rather than through a real shutdown. Calling it
+	 * with a live server is safe: every table it clears is either derived (boss bars,
+	 * markers) or per-session, and this test emits no combat state of its own. The
+	 * alternative the review explicitly ruled out — emptying every session table in a
+	 * shared GameTest — would disturb the other tests in this class.
 	 */
 	@GameTest(maxTicks = 40)
-	public void theNoiseBusForgetsTheLastEmissionOnReset(GameTestHelper helper) {
+	public void theServerResetDropsTheNoiseRecord(GameTestHelper helper) {
 		var level = helper.getLevel();
 		dev.g2xmc.noise.NoiseBus.emit(level, new net.minecraft.world.phys.Vec3(12.0, 70.0, -30.0),
 				dev.g2xmc.noise.NoiseKind.FIRE, 1.0);
 		helper.assertTrue(dev.g2xmc.noise.NoiseBus.lastRadius() > 0.0,
 				"precondition: the emission must be recorded");
-		helper.assertTrue(dev.g2xmc.noise.NoiseBus.lastPosition().x == 12.0,
-				"precondition: the recorded position must be the one just emitted");
 
-		helper.assertTrue(dev.g2xmc.noise.NoiseBus.clear() == 1,
-				"clear() reports what it dropped so reset() can log it like the others");
+		// The wiring under test: reset(), not clear().
+		dev.g2xmc.ServerState.reset(helper.getLevel().getServer());
+
 		helper.assertTrue(dev.g2xmc.noise.NoiseBus.lastRadius() == 0.0,
-				"the radius must be forgotten, was " + dev.g2xmc.noise.NoiseBus.lastRadius());
+				"ServerState.reset must drop the noise record, radius was "
+						+ dev.g2xmc.noise.NoiseBus.lastRadius());
 		helper.assertTrue(dev.g2xmc.noise.NoiseBus.lastPosition().equals(net.minecraft.world.phys.Vec3.ZERO),
-				"the position must be forgotten, was " + dev.g2xmc.noise.NoiseBus.lastPosition());
+				"ServerState.reset must drop the noise position, was "
+						+ dev.g2xmc.noise.NoiseBus.lastPosition());
+		helper.succeed();
+	}
+
+	/**
+	 * An empty noise record reports nothing dropped, so the shutdown log stays honest.
+	 *
+	 * <p>Minor point from the same review: {@code clear()} used to return 1
+	 * unconditionally, so the log claimed it discarded a record that never existed.
+	 * Driven through {@code clear()} directly on purpose — this is about the return
+	 * value, not about the reset wiring, and calling reset here would empty the other
+	 * tests' tables.
+	 */
+	@GameTest(maxTicks = 40)
+	public void clearingAnEmptyNoiseRecordReportsNothing(GameTestHelper helper) {
+		dev.g2xmc.noise.NoiseBus.clear();
+		helper.assertTrue(dev.g2xmc.noise.NoiseBus.clear() == 0,
+				"a second clear must report nothing dropped, not 1");
 		helper.succeed();
 	}
 
