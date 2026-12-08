@@ -1350,7 +1350,7 @@ public final class SliceGameTest {
 
 	/**
 	 * Vanilla's food tick never regenerates a combat player, and does once combat
-	 * ends (issue #22 C, DECISIONS D67).
+	 * ends (issue #22 C, DECISIONS D69).
 	 *
 	 * <p>Drives {@code FoodData#tick} directly rather than relying on the mock
 	 * player being ticked by the level: a GameTest mock player has no real
@@ -1463,7 +1463,7 @@ public final class SliceGameTest {
 	 *
 	 * <p>Natural regeneration is now stopped at its source ({@code FoodData#tick}
 	 * and {@code ServerPlayer#tickRegeneration} are cancelled by mixins, DECISIONS
-	 * D67), so this test asserts the two things that remain true:
+	 * D69), so this test asserts the two things that remain true:
 	 * <ul>
 	 *   <li>{@code enforce} pins hunger and saturation back to the snapshot;</li>
 	 *   <li>{@code enforce} leaves health alone — the old write-back is gone, which

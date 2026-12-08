@@ -20,7 +20,7 @@ import net.minecraft.server.level.ServerPlayer;
  *
  * <p>Only natural regeneration is suppressed. Potions, beacon regeneration and
  * other {@code LivingEntity#heal} callers are deliberately untouched (DECISIONS
- * D67): PLAN §8.1 says "no natural regen", not "no healing".
+ * D69): PLAN §8.1 says "no natural regen", not "no healing".
  */
 @Mixin(ServerPlayer.class)
 public abstract class ServerPlayerMixin {

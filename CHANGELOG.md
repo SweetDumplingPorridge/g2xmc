@@ -33,7 +33,7 @@
 
 ### Fixed
 
-- **战斗态心形抖动（issue #22 C，D66）**：旧实现让自然回血照常发生，再在
+- **战斗态心形抖动（issue #22 C，D69）**：旧实现让自然回血照常发生，再在
   `END_SERVER_TICK` 把血量写回；而回血发生在 `doTick` 里、早于健康包发送，于是客户端
   每 tick 先看到 +1、下一 tick 又看到 −1。现在在**源头**取消 `FoodData#tick` 与
   `ServerPlayer#tickRegeneration`（本项目第一个 Mixin，因为 Fabric API 没有逐玩家开关），

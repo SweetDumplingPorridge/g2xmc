@@ -140,7 +140,7 @@ public final class Downed {
 		player.setHealth(Math.min(player.getMaxHealth(), restored));
 		// No combat-session bookkeeping needed: the session no longer compares
 		// health against a baseline (the regeneration rollback is gone, see
-		// DECISIONS D67), so the restored value simply stands.
+		// DECISIONS D69), so the restored value simply stands.
 		player.sendOverlayMessage(Component.literal("被 " + reviver.getName().getString() + " 救起"));
 		return true;
 	}

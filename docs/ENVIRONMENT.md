@@ -170,7 +170,7 @@ Runtime state produced during verification (all git-ignored):
    requires extra Loom wiring (run `source`, mod container membership). For a
    scaffold with a single 1 KB class the simple approach was chosen; revisit if
    test code starts to reference test-only libraries.
-4. **One Mixin config, introduced for combat regeneration (D66).** The repo
+4. **One Mixin config, introduced for combat regeneration (D69).** The repo
    previously shipped none. `src/main/resources/g2xmc.mixins.json` (registered in
    `fabric.mod.json` as `"mixins": ["g2xmc.mixins.json"]`, both sides) exists now
    because no Fabric API can disable natural regeneration for one player:

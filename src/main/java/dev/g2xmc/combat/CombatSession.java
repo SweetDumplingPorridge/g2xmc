@@ -92,7 +92,7 @@ public final class CombatSession {
 	 * <p>Only <em>natural</em> regeneration is covered. Potions, beacon
 	 * regeneration and every other {@code LivingEntity#heal} caller still work in
 	 * combat mode: PLAN §8.1 says "no natural regen", not "no healing", and the
-	 * owner confirmed that reading (DECISIONS D67).
+	 * owner confirmed that reading (DECISIONS D69).
 	 */
 	public static boolean blocksNaturalRegen(ServerPlayer player) {
 		return CombatState.isActive(player.getUUID());
