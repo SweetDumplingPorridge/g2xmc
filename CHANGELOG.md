@@ -22,6 +22,28 @@
 - 写明 `RequestBudget` 的边界：它限的是业务处理，不是连接层流量
 
 
+### Docs
+
+- **M0 状态归属成文（D72）**：新增 `docs/STATE-OWNERSHIP-M0.md`，写清现有三个状态域
+  （持久化 `PlayerProfile`、**18 个**会话静态字段分布在 **15 个类**、世界级静态表 + 方块实体 NBT）、
+  每个域的唯一写入方，以及 M2 营地系统要新建什么。**纯文档，无运行时改动。**
+  - §3a 把设计稿**已定**的四条规则写死（拆除不恢复首免、任何玩家用自己的申购点购买、
+    只有免费首购才检查并赠送、付费不赠送），不再标成待定；真正待定的只有退款／易主
+  - §3c 写明「同一服务端调用不等于同一次存档提交」：玩家 attachment 与世界 `SavedData`
+    独立落盘，所以结算必须可恢复（意图 → 两侧 → 完成，按结算 id 去重，重放幂等），
+    不能「先扣再写」
+  - 首免台账跨维度共用，取 `server.overworld().getDataStorage()`；`worldId` 不能用
+    `SavedData` 根键（那是所有存档共用的常量）
+
+### Fixed
+
+- `NoiseBus` 的最后一次噪音记录（`lastPosition` / `lastRadius`）此前没有任何清理路径，
+  与「新增静态表必须在断线与关服两条路径都可清理」不符。现在 `ServerState.reset` 会清掉它
+  并与其它表一起记日志，**只在关服清、不在断线清**（这是服务器级一条记录，不是按玩家状态），
+  空记录返回 0 不虚报。唯一读者是 `/g2 noise` 调试命令，玩家不可见。
+  由 `theServerResetDropsTheNoiseRecord` 锁住**接线**（删掉 reset 里的调用即失败）
+  与 `clearingAnEmptyNoiseRecordReportsNothing` 锁返回值。
+
 ### Added
 
 - **战斗态接管原版物品栏（issue #22 D，D67）**：按 PLAN §8.1 的新口径，战斗模式分「持枪」
