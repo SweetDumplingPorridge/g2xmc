@@ -1,14 +1,22 @@
 package dev.g2xmc.combat;
 
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.GameType;
+
 /**
  * What the player is allowed to do with their hands, as a pure function.
  *
  * <p>PLAN §8.1 (2026-12-07) draws the line at the weapon: while a weapon is out,
  * combat mode owns the hotbar and the world — no item use, no block placement or
  * breaking, no hand attacks, no slot changes, no drops. Putting the weapon away
- * is the deliberate act that gives the "device" blocks back. Nothing here touches
- * a player or a level, so the whole truth table is unit-testable and the server
- * and client share one answer instead of keeping two copies.
+ * gives back <em>block</em> interaction with the device whitelist; it does
+ * <b>not</b> give back hand attacks, because the mode is "only guns and melee".
+ *
+ * <p>Nothing here touches a level, so the whole truth table is unit-testable and
+ * the server and client share one answer instead of keeping two copies. The one
+ * reported check that needs a live player, {@link #isManagedPlayer}, takes a
+ * {@link Player} so both sides can call it — creative and spectator builds must
+ * keep working, and the client used to forget that check while the server had it.
  */
 public final class CombatHandPolicy {
 	private CombatHandPolicy() {
@@ -33,6 +41,20 @@ public final class CombatHandPolicy {
 			return Stance.NORMAL;
 		}
 		return activeSlot < 0 ? Stance.COMBAT_HOLSTERED : Stance.COMBAT_DRAWN;
+	}
+
+	/**
+	 * Whether combat rules apply to this player at all.
+	 *
+	 * <p>Creative and spectator building must keep working: the Fabric callbacks
+	 * fire before vanilla's own game-mode check, so every listener has to ask. This
+	 * lives here rather than being repeated per callback because the two sides
+	 * drifted — the server exempted creative/spectator and the client did not, which
+	 * made a creative player unable to place anything in combat mode.
+	 */
+	public static boolean isManagedPlayer(Player player) {
+		GameType mode = player.gameMode();
+		return mode != GameType.CREATIVE && mode != GameType.SPECTATOR;
 	}
 
 	/**
@@ -69,7 +91,15 @@ public final class CombatHandPolicy {
 		return stance == Stance.NORMAL;
 	}
 
-	/** Whether a hand attack on an entity is allowed. Refused in both stances. */
+	/**
+	 * Whether a hand attack on an entity is allowed. Refused in both stances.
+	 *
+	 * <p>Sheathing restores <em>block</em> interaction only. The mode is "only guns
+	 * and melee", so a sheathed player still cannot punch a mob, a villager or an
+	 * armour stand; the melee slot and the guns are the two ways to fight. This is
+	 * the deliberate asymmetry with devices (a lever is back, a punch is not) and is
+	 * recorded in PLAN §8.1 and D67 so it does not read as an oversight.
+	 */
 	public static boolean allowsEntityAttack(Stance stance) {
 		return stance == Stance.NORMAL;
 	}
@@ -79,3 +109,4 @@ public final class CombatHandPolicy {
 		return stance == Stance.NORMAL;
 	}
 }
+

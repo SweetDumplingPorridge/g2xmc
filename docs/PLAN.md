@@ -199,9 +199,13 @@ plus the follow-up receipts. This supersedes parts of milestone 2's assumptions
   while the mode is on, the vanilla hotbar is hidden, the held slot cannot be
   changed, items cannot be used, blocks cannot be placed or broken, and entities
   cannot be attacked by hand — guns and the quick-melee key are the only offence.
-  **Sheathing every weapon is the escape hatch**: with no active weapon slot, the
-  "device" whitelist (lever, button, door, trapdoor, fence gate, bed) becomes usable
-  again, exactly as it was before this rule. Breaking stays refused in both cases.
+  **Sheathing every weapon is the escape hatch, and it restores *block*
+  interaction only**: with no active weapon slot, the "device" whitelist (lever,
+  button, door, trapdoor, fence gate, bed) becomes usable again, exactly as it was
+  before this rule. Breaking stays refused, and **hand attacks on entities stay
+  refused too** — a sheathed player still cannot punch a mob, a villager or an
+  armour stand, because the mode is "only guns and melee". Creative and spectator
+  players are exempt from all of it, on both sides.
 - **Downed**: at 0 HP in combat mode the player is invulnerable, cannot ADS, may
   fire the secondary weapon; dies after 10s without another combat-mode player
   nearby; can be revived.

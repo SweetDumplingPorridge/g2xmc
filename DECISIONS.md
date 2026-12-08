@@ -74,6 +74,7 @@
 | [D65](#d65--安全整改第二轮调试-opt-in按子命令分权射击与控制分额度报文布局不变) | 2026-12-07 | 安全整改第二轮（PR #13 审查） | 有效 |
 | [D68](#d68--issue-25-复审整改行动门集中工作簿预算codeql-覆盖客户端安全说明对齐代码) | 2026-12-08 | issue #25 复审整改 | 有效 |
 | [D66](#d66--战斗态接管物品栏收枪是三态的开关) | 2026-12-07 | 战斗态接管物品栏（issue #22 D） | 有效 |
+| [D67](#d67--战斗态接管物品栏收枪是三态的开关) | 2026-12-07 | 战斗态接管物品栏（issue #22 D） | 有效 |
 ---
 
 ## D1 — 切片阶段不接 Gun Core，自研 hitscan
@@ -1137,7 +1138,7 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
 （gametest/MockConnection）。这样删掉发推行会让测试失败，证明的是传输而非构造。
 ---
 
-## D66 — 战斗态接管物品栏：收枪是三态的开关
+## D67 — 战斗态接管物品栏：收枪是三态的开关
 
 - **日期**：2026-12-07
 - **背景**：人工实机验收（issue #22 D）指出战斗态没有接管原版物品栏：快捷栏照常、
@@ -1149,6 +1150,17 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
   - `COMBAT_HOLSTERED` —— 战斗态但四把武器全收起：**device 白名单恢复**（沿用 D39 的
     门/拉杆/按钮/陷阱门/栅栏门/床），但**拆方块仍然一律拒绝**。
   这三条集中在 `CombatHandPolicy`（纯函数，服务端裁决与客户端预测共用一份，不复制规则）。
+- **决策 1b（收枪只恢复方块交互，不恢复实体攻击）**：这是初审 BLOCK-ARCH-1 指出的
+  「代码与口径矛盾」的正式答案。owner 裁定：**收枪后仍然不能徒手打任何实体**
+  （生物、村民、盔甲架都不行），因为 PLAN §8.1 的口径是「only guns and melee」。
+  device 恢复、近战与枪械可用，这三者并不矛盾：门是「与世界交互」，打怪是「造成伤害」。
+  由 `CombatHandPolicyTest.sheathingDoesNotRestoreHandAttacks` 与
+  `SliceGameTest.sheathedCombatStillRefusesHandAttacks` 双向锁住，防止下一个人把它
+  当成遗漏「修好」。
+- **决策 1c（创造/旁观豁免收进同一个函数）**：初审 BLOCK-TEST-1：服务端四处回调都判
+  `CREATIVE/SPECTATOR` 放行，客户端一处都没判，于是创造模式玩家在战斗态被客户端拦死。
+  现在 `CombatHandPolicy.isManagedPlayer(Player)` 是唯一判据，两侧都调它，
+  `SliceGameTest.creativeAndSpectatorAreExemptFromCombatRules` 锁住三种模式。
 - **决策 2（收枪是显式动作）**：`WeaponSwap.toggleHolster` 把激活槽置为 `-1`，而不是让
   `cycle` 绕过所有槽。这样「收枪」是可判定、可同步的状态（`CombatSyncPayload.activeSlot`
   本来就是 `-1`，**报文布局不变**）。收枪的枪 `canFire` 自然为 false，不能用来偷偷开火。

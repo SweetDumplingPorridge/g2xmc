@@ -75,7 +75,7 @@
 | 未覆盖 | 旁观者分支无 GameTest——`setGameMode` 在 mock 玩家上不生效（需 `connection.send`），测试是假阳性，已删除而非留空壳 |
 | 未完成 | SEC-07（PR #16）、连接层限流需部署方记录、CodeQL 抽取结果需真实运行核对、分支保护/secret scanning/生产 RCON 由维护者核对 |
 ## 2026-12-07 — issue #22 D：战斗态接管物品栏与交互（D66）
-
+## 2026-12-07 — issue #22 D：战斗态接管物品栏与交互（D67）
 | 项 | 内容 |
 | --- | --- |
 | 触发 | 人工实机验收（issue #22 D）：战斗态未接管原版物品栏。owner 定口径：**持枪时完全覆盖，收枪后可交互部分方块** |
@@ -87,7 +87,9 @@
 | 未动 | `UseEntityCallback`（`CombatDamage` 已在用，抢先 FAIL 会掐死救人） |
 | 测试 | 单测 `CombatHandPolicyTest` 5 项；GameTest `sheathingRestoresDeviceInteractionButNotBreaking`（真实 `setCombat`/`holster`：持枪拒门 → 收枪放行门 → 仍拒拆 → `canFire` 为 false） |
 | 反向验证 | 把 `COMBAT_DRAWN` 改回按 device 判定 → 精确失败 `a drawn weapon must refuse the lever on tick 0`；恢复后全绿 |
-| 验收 | `./gradlew build --rerun-tasks` ✅ **201/201**；`./gradlew runGameTest` ✅ **All 104 required tests passed** |
+| 验收 | `./gradlew build --rerun-tasks` ✅ **202/202**；`./gradlew runGameTest` ✅ **All 106 required tests passed** |
+| **初审整改（PR #24 BLOCK）** | ① BLOCK-ARCH-1：owner 裁定「收枪仍不能打怪」，把口径写进 PLAN §8.1 与 D67 决策 1b，并加双向测试；**不接受**「放开实体攻击」那条路。② BLOCK-TEST-1：创造/旁观豁免收进 `CombatHandPolicy.isManagedPlayer(Player)`，客户端补上（原来只有服务端有），并补 GameTest 覆盖三种模式。③ BLOCK-TEST-2：D66 → **D67**（PR #20 已占 D66）。④ 客户端补 `AttackEntityCallback`（原来只服务端有，仍会预测后回滚）。⑤ NOTE-1：核实后**不成立**——`HOLSTER` 走 `CombatActionPayload`，已在 `G2xmc.java:93-99` 过 `RequestBudget` 的 CONTROL 通道。⑥ NOTE-2：核实后**不成立**——Fabric API 全部 60 个模块都用 `compatibilityLevel: JAVA_25`。⑦ NOTE-3：B、C 确实不在本分支，但三条分支互相独立、串行合并即可；在 PR 里说明顺序 |
+| **测试踩的坑（重要）** | `makeMockServerPlayerInLevel()` 建出的玩家 `gameMode()` 恒为 **CREATIVE**，而创造模式本来就是豁免的——所以之前用它的三条交互测试**其实什么都没验证到**。现在用自建 `combatTestPlayer(helper, GameType)`（既有连接、又能指定模式）重写，另有一条创造/旁观/生存三模式的 GameTest |
 | **未覆盖（必须人工复验）** | ① 拆不动 / 放不下 / 无 ghost；② **收枪后真的能开门**；③ **hotbar 真的消失且退出战斗后回来**；④ hotbar 隐藏在小窗口、大 GUI 比例下与技能列表是否重叠；⑤ 新键 X 是否与玩家习惯冲突 |
 | 已知边界 | 数字键切槽被服务端拒绝后由服务端回包纠正，客户端最多错一帧；未做「打开物品栏 E」的拦截（服务端 `handleContainerClick` 留后续） |
 ## 2026-12-07 — 安全整改第三轮：PR #13 第二轮复审

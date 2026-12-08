@@ -1036,7 +1036,9 @@ public final class SliceGameTest {
 	 */
 	@GameTest(maxTicks = 40)
 	public void sheathingRestoresDeviceInteractionButNotBreaking(GameTestHelper helper) {
-		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		// Explicitly survival: makeMockServerPlayerInLevel reports CREATIVE, and a
+		// creative player is exempt from every rule this test is about.
+		ServerPlayer player = combatTestPlayer(helper, net.minecraft.world.level.GameType.SURVIVAL);
 		player.getInventory().clearContent();
 		BlockPos leverPos = helper.absolutePos(new BlockPos(5, 2, 4));
 		helper.setBlock(new BlockPos(5, 2, 4), Blocks.LEVER);
@@ -1069,6 +1071,90 @@ public final class SliceGameTest {
 				"a sheathed weapon must not be able to fire");
 
 		dev.g2xmc.combat.WeaponSlots.setCombat(player, false);
+		helper.succeed();
+	}
+
+	/**
+	 * A mock server player placed in the level whose reported game mode we choose.
+	 *
+	 * <p>The two stock helpers each solve half the problem:
+	 * {@code makeMockServerPlayerInLevel()} has a connection but always reports
+	 * CREATIVE (which the combat rules exempt), while
+	 * {@code makeMockServerPlayer(GameType)} reports the mode we want but has no
+	 * connection, so the snapshot send inside {@code setCombat} NPEs. This places
+	 * an explicitly-moded player the same way the stock helper does.
+	 */
+	private static ServerPlayer combatTestPlayer(GameTestHelper helper,
+			net.minecraft.world.level.GameType gameType) {
+		ServerPlayer probe = helper.makeMockServerPlayerInLevel();
+		net.minecraft.server.network.CommonListenerCookie cookie =
+				net.minecraft.server.network.CommonListenerCookie.createInitial(
+						probe.getGameProfile(), false);
+		ServerPlayer player = new ServerPlayer(helper.getLevel().getServer(), helper.getLevel(),
+				probe.getGameProfile(), probe.clientInformation()) {
+			@Override
+			public net.minecraft.world.level.GameType gameMode() {
+				return gameType;
+			}
+		};
+		net.minecraft.network.Connection connection =
+				new net.minecraft.network.Connection(net.minecraft.network.protocol.PacketFlow.SERVERBOUND);
+		new io.netty.channel.embedded.EmbeddedChannel(connection);
+		helper.getLevel().getServer().getPlayerList().placeNewPlayer(connection, player, cookie);
+		return player;
+	}
+
+	/**
+	 * Sheathing gives back the devices but not hand attacks (PLAN §8.1, D67).
+	 *
+	 * <p>Review BLOCK-ARCH-1 read the asymmetry as an oversight. It is deliberate —
+	 * the mode is "only guns and melee" — so it is now pinned here: the sheathed
+	 * stance refuses an entity attack through the same policy the callbacks use.
+	 */
+	@GameTest(maxTicks = 40)
+	public void sheathedCombatStillRefusesHandAttacks(GameTestHelper helper) {
+		ServerPlayer player = combatTestPlayer(helper, net.minecraft.world.level.GameType.SURVIVAL);
+		player.getInventory().clearContent();
+		dev.g2xmc.combat.WeaponSlots.assign(player, 0,
+				new net.minecraft.world.item.ItemStack(dev.g2xmc.registry.G2Items.LIGHT_PISTOL));
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		dev.g2xmc.combat.WeaponSlots.holster(player);
+
+		var stance = dev.g2xmc.combat.CombatInteractionLock.stanceOf(player);
+		helper.assertTrue(stance == dev.g2xmc.combat.CombatHandPolicy.Stance.COMBAT_HOLSTERED,
+				"expected the sheathed stance, was " + stance);
+		helper.assertFalse(dev.g2xmc.combat.CombatHandPolicy.allowsEntityAttack(stance),
+				"a sheathed player must still not punch a mob");
+		helper.assertFalse(dev.g2xmc.combat.CombatHandPolicy.allowsItemUse(stance),
+				"a sheathed player must still not eat or drink");
+
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, false);
+		helper.succeed();
+	}
+
+	/**
+	 * Creative and spectator players are never managed by the combat rules.
+	 *
+	 * <p>Review BLOCK-TEST-1: the server exempted creative while the client did
+	 * not, so a creative player in combat mode had every placement eaten by the
+	 * client. Both sides now ask this one function.
+	 *
+	 * <p>Note {@code makeMockServerPlayerInLevel()} reports CREATIVE, which is why
+	 * this test spells the game mode out instead of relying on it.
+	 */
+	@GameTest(maxTicks = 40)
+	public void creativeAndSpectatorAreExemptFromCombatRules(GameTestHelper helper) {
+		var creative = helper.makeMockServerPlayer(net.minecraft.world.level.GameType.CREATIVE);
+		helper.assertFalse(dev.g2xmc.combat.CombatHandPolicy.isManagedPlayer(creative),
+				"creative must be exempt, otherwise it cannot build in combat mode");
+
+		var spectator = helper.makeMockServerPlayer(net.minecraft.world.level.GameType.SPECTATOR);
+		helper.assertFalse(dev.g2xmc.combat.CombatHandPolicy.isManagedPlayer(spectator),
+				"spectator must be exempt");
+
+		var survival = helper.makeMockServerPlayer(net.minecraft.world.level.GameType.SURVIVAL);
+		helper.assertTrue(dev.g2xmc.combat.CombatHandPolicy.isManagedPlayer(survival),
+				"a survival player is exactly who the rules are for");
 		helper.succeed();
 	}
 

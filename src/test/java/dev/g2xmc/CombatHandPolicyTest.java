@@ -52,6 +52,29 @@ class CombatHandPolicyTest {
 	}
 
 	/**
+	 * Sheathing restores <em>block</em> interaction only, never hand attacks.
+	 *
+	 * <p>PLAN §8.1 says "only guns and melee in hand", so a sheathed player can
+	 * still not punch a mob. That asymmetry with devices is deliberate and this
+	 * test exists because a review read it as an oversight: it fails if someone
+	 * "fixes" {@code allowsEntityAttack} to follow the device rule.
+	 */
+	@Test
+	void sheathingDoesNotRestoreHandAttacks() {
+		assertFalse(CombatInteractionPolicy.refuses(Stance.COMBAT_HOLSTERED,
+				CombatInteractionPolicy.Action.USE, true),
+				"sanity: a device is allowed again while sheathed");
+		assertFalse(CombatHandPolicy.allowsEntityAttack(Stance.COMBAT_HOLSTERED),
+				"a sheathed player must still not attack entities by hand");
+		assertFalse(CombatHandPolicy.allowsItemUse(Stance.COMBAT_HOLSTERED),
+				"nor use items: only the melee key and the guns are combat actions");
+		assertFalse(CombatHandPolicy.allowsHotbarSwitch(Stance.COMBAT_HOLSTERED),
+				"nor switch hotbar slots");
+		assertFalse(CombatHandPolicy.allowsDrop(Stance.COMBAT_HOLSTERED),
+				"nor drop items");
+	}
+
+	/**
 	 * Sheathing is the escape hatch: a device comes back, a work station does not,
 	 * and nothing becomes breakable in either case.
 	 *
