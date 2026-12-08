@@ -170,9 +170,11 @@ tools/gameplay/                     原作数据解码与表格导出
 从仓库根目录运行。只更新 XLSX 时只需 `openpyxl`，不用 pak 或 Pillow：
 
 ```bash
-python -m pip install openpyxl
+python -m pip install "openpyxl>=3.1,<4"
 python tools/gameplay/export_item_catalogue.py
 ```
+
+默认会覆盖仓库中已提交的 `export/G2物品总表.xlsx`。只想试跑时，请用 `--out` 将结果写到仓库外的文件。
 
 重解码或重新导出图标的命令、路径参数和 Python 环境准备见[物品数据导出使用说明](docs/物品数据导出-使用说明-v0.1.md#1-三条流水线)。
 
