@@ -39,6 +39,8 @@ class FacilityAuthorizationTest {
 		assertEquals(0L, first.fee());
 		WorldEntitlements updated = first.nextEntitlements();
 		assertEquals(Set.of(WEAPON_VAULT), updated.claimed());
+		assertEquals(new CampAuthorizations(north.campId(), Set.of(WEAPON_VAULT)), first.nextAuthorizations());
+		assertTrue(north.authorized().isEmpty());
 
 		assertEquals(Refusal.STALE_QUOTE,
 				FacilityAuthorization.plan(updated, south, southQuote, STANDARD_FEE, 100));
@@ -51,19 +53,26 @@ class FacilityAuthorizationTest {
 				FacilityAuthorization.plan(updated, south, reissued, STANDARD_FEE, STANDARD_FEE));
 		assertEquals(STANDARD_FEE, second.fee());
 		assertEquals(updated, second.nextEntitlements());
+		assertEquals(new CampAuthorizations(south.campId(), Set.of(WEAPON_VAULT)), second.nextAuthorizations());
+		assertThrows(UnsupportedOperationException.class,
+				() -> second.nextAuthorizations().authorized().add(AMMO_RECYCLING_STATION));
 		assertTrue(world.claimed().isEmpty());
 		assertTrue(south.authorized().isEmpty());
 	}
 
 	@Test
 	void distinctFacilityDoesNotLoseItsFreeQuoteWhenAnotherTypeIsClaimed() {
-		Quote reserve = FacilityAuthorization.quote(world, south, AMMO_RECYCLING_STATION, STANDARD_FEE);
+		CampAuthorizations existing = new CampAuthorizations(south.campId(), Set.of(WEAPON_VAULT));
+		Quote reserve = FacilityAuthorization.quote(world, existing, AMMO_RECYCLING_STATION, STANDARD_FEE);
 		Quote vault = FacilityAuthorization.quote(world, north, WEAPON_VAULT, STANDARD_FEE);
 		Plan first = assertInstanceOf(Plan.class, FacilityAuthorization.plan(world, north, vault, STANDARD_FEE, 0));
 		Plan second = assertInstanceOf(Plan.class,
-				FacilityAuthorization.plan(first.nextEntitlements(), south, reserve, STANDARD_FEE, 0));
+				FacilityAuthorization.plan(first.nextEntitlements(), existing, reserve, STANDARD_FEE, 0));
 		assertEquals(0L, second.fee());
 		assertEquals(Set.of(WEAPON_VAULT, AMMO_RECYCLING_STATION), second.nextEntitlements().claimed());
+		assertEquals(new CampAuthorizations(south.campId(), Set.of(WEAPON_VAULT, AMMO_RECYCLING_STATION)),
+				second.nextAuthorizations());
+		assertEquals(Set.of(WEAPON_VAULT), existing.authorized());
 	}
 
 	@Test

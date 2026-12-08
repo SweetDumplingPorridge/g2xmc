@@ -71,7 +71,8 @@ public final class FacilityAuthorization {
 	}
 
 	/** A proposed change, not a receipt and not a durable transaction. */
-	public record Plan(long fee, WorldEntitlements nextEntitlements) implements Result {
+	public record Plan(long fee, WorldEntitlements nextEntitlements, CampAuthorizations nextAuthorizations)
+			implements Result {
 	}
 
 	public enum Refusal implements Result {
@@ -113,11 +114,14 @@ public final class FacilityAuthorization {
 		if (balance < current.fee) {
 			return Refusal.INSUFFICIENT_BALANCE;
 		}
+		Set<Facility> authorized = new HashSet<>(camp.authorized());
+		authorized.add(quoted.facility);
+		CampAuthorizations nextAuthorizations = new CampAuthorizations(camp.campId(), authorized);
 		if (current.kind == FeeKind.STANDARD) {
-			return new Plan(current.fee, world);
+			return new Plan(current.fee, world, nextAuthorizations);
 		}
 		Set<Facility> claimed = new HashSet<>(world.claimed());
 		claimed.add(quoted.facility);
-		return new Plan(current.fee, new WorldEntitlements(world.worldId(), claimed));
+		return new Plan(current.fee, new WorldEntitlements(world.worldId(), claimed), nextAuthorizations);
 	}
 }
