@@ -74,7 +74,6 @@
 | 一次空转 | `castingWhileDownedIsRefused` 第一版去掉门后仍通过（测试技能未解锁）。补健康状态对照断言后才有效。规则记入 PROGRESS：凡「应被拒」的断言，须先证明同一动作在允许状态下能成功 |
 | 未覆盖 | 旁观者分支无 GameTest——`setGameMode` 在 mock 玩家上不生效（需 `connection.send`），测试是假阳性，已删除而非留空壳 |
 | 未完成 | SEC-07（PR #16）、连接层限流需部署方记录、CodeQL 抽取结果需真实运行核对、分支保护/secret scanning/生产 RCON 由维护者核对 |
-## 2026-12-07 — issue #22 D：战斗态接管物品栏与交互（D66）
 ## 2026-12-07 — issue #22 D：战斗态接管物品栏与交互（D67）
 | 项 | 内容 |
 | --- | --- |
