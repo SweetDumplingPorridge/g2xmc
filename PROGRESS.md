@@ -1,5 +1,52 @@
 # PROGRESS
 
+## 2026-12-07 — PR #20 二审：倒计时撤出报文、发送入口收敛、`canSend` 兼容
+
+| 项 | 内容 |
+| --- | --- |
+| 触发 | 云端二审对 **公网 `5d9cd1e`** 出「暂不建议合并」，三条意见。明确说明 `18e1857` 尚未进 PR head，那三条是对已发布提交的意见 |
+| 意见 1（倒计时） | CHANGELOG 承诺 HUD 显示射速门剩余 tick，但 `G2Hud.renderBars` 只画四条、**从未读取** `ClientBars.fireReadyTicks()`。选择二审建议的「本切片只做四条」：删掉 `fireReadyTicks`（record 字段、`MAX_FIRE_READY_TICKS`、`Bars.of` 的读取、`ClientBars` 的镜像、接收器参数、CHANGELOG/D66 的承诺）。判据：线上字段必须在同一提交里有消费者 |
+| 意见 2（发送入口） | 手动退出会经 `CombatLifecycle.exit` 与 `WeaponSlots.setCombat` **各强制发送一次**。现在退出分支只由 `CombatLifecycle.exit` 发（它同时是断线/重生的共同出口），`setCombat` 发完 overlay 文案即 `return`；进入分支仍只发一次。另把「2 s 补发」的理由从「修 TCP 丢包/乱序」改写为「主动重同步」——Fabric play 通道是 TCP，乱序不存在、丢包表现为断连 |
+| 意见 3（兼容策略） | 选定「跳过无法消费的客户端」：新增 `Bars.canSend`，用 `ServerPlayNetworking.canSend(player, TYPE)`（已在 `.dev-sources` 的 Fabric API 源码核对签名，且确认 `send()` 内部**没有**这层守卫，显式检查是必要的），`push`/`force` 都走它 |
+| 复核补充（第 4 点） | 二次复核指出 `canSend` 分辨不出「同一 id 下的旧预览布局」。确认属实：本分支预览构建曾在 `combat_resources` 下带第 9 个 varint，同 id 换布局正是 SEC-04 禁止的。**改用新 id `combat_resources_v2`**，旧构建声明的仍是旧 id，永远收不到新报文。文档（CHANGELOG / D66 / ENVIRONMENT）改为如实写「同版本必需 + 旧构建表现未实测」 |
+| 测试 | `CombatBarsTest`：删掉倒计时相关断言与越界用例，新增 `theWireLayoutIsOnlyTheEightBarFloats`（断言缓冲区恰为 `8 × Float.BYTES`）与 `theChannelIdIsVersionedSoTheOldLayoutCannotBeCrossRead`（把 id 钉死在 `g2xmc:combat_resources_v2`）。`sameBarsComparesTheWireValuesOnly` 改为「相同快照相等 / 移动的 bar 不等」 |
+| 反向验证 | ① 破坏 `Bars.encode` 多写一个 float → `theWireLayoutIsOnlyTheEightBarFloats` 精确失败 `expected: <32> but was: <36>`，`roundTripKeepsEveryBar` 同时报 `the decoder must consume the whole payload ==> expected: <0> but was: <4>`；② 把 id 改回 `combat_resources` → `expected: <g2xmc:combat_resources_v2> but was: <g2xmc:combat_resources>`。两轮恢复后全绿 |
+| 验收 | `./gradlew build --rerun-tasks` ✅ **207/207，0 失败**；`./gradlew runGameTest` ✅ **All 104 required tests passed**（= 103 条 g2xmc + 1 条 `minecraft:always_pass`，引用时写 103）。`CombatBarsTest` 本轮 10 项全跑 |
+| 未覆盖 | 战斗条**已人工目视通过**（见下），但「没有自动化能证明客户端真画出来」仍未解决；**旧构建连新服务端的具体现象未实测**（`canSend` 只保证不发送，握手层面表现未知） |
+| 人工验收（2026-12-07，owner + 审查组） | **HUD 三条全部通过**：进战斗四条出现 / 数值跟随消耗与回复 / 退出立即消失，首帧前不画空条。报告：`docs/REVIEW-MANUAL-ACCEPTANCE-2026-12-07.md`，跟踪 issue #22。验收对象是 `00e1316`；`c23cb30` 只改通道 id 与文档，不改变可见行为。同一次验收发现的 B（战斗态可拆床、放回后整块消失）与 C（进战斗时自然回血回写打架、心形抖动）**均为既有代码缺陷，不在本 PR diff 内**，按 #22 另立切片 |
+
+## 2026-12-07 — PR #20 初审整改：四条 NOTE 与一处口径变更
+
+| 项 | 内容 |
+| --- | --- |
+| 触发 | 审查组对 PR #20（`5d9cd1e`）出 `REVIEW: APPROVE`，附 4 条 NOTE（均不阻断），另指出工作区 `build` 红。**另确认我方复现结果与审查组一致** |
+| 先复现 | 工作区那两处未提交改动（`BarSync` 加倒计时比较、`SliceGameTest` 断言翻转）会让 `CombatBarsTest.sameBarsComparesTheWireValuesOnly` 精确失败 `expected: <true> but was: <false>`。**已亲自跑到同一行失败**，不是引用别人的数字。裁决选 **A**（倒计时不进节流），理由同审查组：6 tick 自动武器下若参与比较，`sameBars` 几乎恒为假，节流直接失效 |
+| NOTE-1 断言强度 | `SliceGameTest` 的 `assertTrue(now >= 0L)` 对任何实现恒真，已删。原被翻成 `assertTrue` 的那条改回 `assertFalse`，并在前面补一条**可能为假**的断言（花掉的 1 点耐力确实落在 `bars.stamina()` 上）。反向验证：让 `sameBars` 恒返回 `true` → GameTest 报 `spending stamina must force the next snapshot to differ` |
+| NOTE-2 决策口径 | `sameBars` 只比较八个 bar 字段，**`fireReadyTicks` 明确不进节流**，代价是射速冷却指示最多滞后一个地板周期（2 s）。已写进 `DECISIONS.md` D66 决策 2。审查组已反向验证该口径被单测锁住（加回比较 → 精确失败），我方复跑确认一致 |
+| NOTE-3 非战斗态 push | `G2xmc.java` 的 `else` 分支已删——原先对**每个空闲玩家**每 2 s 一个包，纯为重发没变的数。改由 `G2Events` JOIN 路径调一次 `BarSync.force`。战斗态仍走每 tick `push`（节流后只在变化时发） |
+| NOTE-4 隐式兜底 | `RequestBudget` 的 `getOrDefault(channel, 4)` 已删，改为 `limitFor()` 缺配置直接抛 `IllegalStateException`，并新增 `configuredChannels()` 供测试校验覆盖完整。新增单测 `everyDeclaredChannelHasAnExplicitLimit`。**与本 PR 无直接关系，但既然是真缺陷就顺手修了**。反向验证：加一个没有预算行的枚举常量 → 精确失败 `no request budget configured for PROBE` |
+| 文档义务 | 新增报文意味着**旧客户端连新服务端会断连**（未注册的 clientbound type 被丢弃，不会错位解析）。已写进 `docs/ENVIRONMENT.md` §3 |
+| 太晚发现的一条 | `.github/workflows/gametest.yml` 只有 `push: branches: [main]` 与 `workflow_dispatch`，**没有 `pull_request` 触发**，所以 103 条 GameTest 在任何 PR 上都没有 CI 覆盖。既有配置，不归本 PR，是否开交由 owner 裁定 |
+| 流程变更 | `.workbuddy/program-group-session-kickoff.md` 第六步已改：**本地提交后不 push、不 `gh pr create`**，只投递「分支名 + HEAD + `git log --oneline origin/main..HEAD`」给审查组，由审查组裁定后 push 并开 PR。PR #20 是旧口径下开的，时序倒置（push 后 22 s 开 PR、4 分钟后才出初审），本次不追溯，后续按新口径 |
+| 测试 | 单测 205 → **206**（新增 `everyDeclaredChannelHasAnExplicitLimit`）；GameTest 仍 **104**（103 条 g2xmc + 1 条 `minecraft:always_pass`，源码 `@GameTest` 计数为 103，引用时用 103） |
+| 未覆盖 | 同 PR #20：战斗条**未实机目视**；没有自动化能证明客户端解码后真的画出来；新旧客户端版本错配的**实际现象未实机验证**（只做了配置层面的确认：gametest 不跑 PR、payload 注册方式） |
+
+## 2026-12-07 — B7 HUD 第一步：战斗资源条的服务端同步（D66）
+
+| 项 | 内容 |
+| --- | --- |
+| 触发 | 程序组首班；issue/PR 队列无程序组可接的单（见 `.workbuddy/program-group-todo.md`），按「原有开发路线」取 B7 首项 |
+| 现状调查 | `G2Hud` 已有弹药与技能冷却，但**没有任何战斗资源条**。根因不只是没画：耐力/护盾/护甲/忍痛全是服务端会话态（`CombatResources` / `G2Armor`），而唯一镜像报文 `CombatSyncPayload` 只在决策点发送，客户端根本拿不到会回复的数值。所以先补数据通路，再画 |
+| 新报文 | `g2xmc:combat_resources`（`CombatResourcesPayload`+`Bars.CODEC`）。**不并入** `CombatSyncPayload`：那个报文一改要么让武器槽信息过期，要么每 tick 重发全部槽位名字与弹匣；两者变化频率差一个数量级。定长布局无集合，但每个数值仍在解码时校验有限性/范围，越界抛 `DecoderException` |
+| 节流 | `BarSync.push`：数值变化必发；不变时每 40 tick（2 s）补发（纠正丢包，不是求顺滑）；进出战斗与重复 toggle 走 `force` 立即发；`CombatLifecycle.exit` 顺带 `BarSync.clear`，避免下次进入拿旧数比较 |
+| 客户端 | 新增 `ClientBars`（只由报文写入，永不回传）；`G2Hud` 在战斗模式下画四条：轨道 + 填充 + `当前/上限`。**首个快照到达前整块不画**——空条与「未知」必须可区分。渲染只用 `GuiGraphicsExtractor.fill`/`.text`，无直接 GL |
+| 纯算术外置 | 比例、填充像素宽度、夹取放在 `combat/Bars`（无静态状态、不碰注册表），codec 也在这里——`CombatResourcesPayload` 的静态初始化要调 `G2xmc.id`，进不了本项目的无引导单测 |
+| 测试 | 单测 196 → **205**（`CombatBarsTest` 9 项：往返、编码夹取、负数/NaN/超限/倒计时越界四类拒收、比例夹取与零上限、像素宽度、节流比较口径）。GameTest 103 → **104**（`theBarSnapshotReportsTheServersOwnPools`：快照与权威池逐项比对 + 节流判定的两侧） |
+| 反向验证 | 三轮，均精确失败后恢复：① 短路 `Bars.readBar` 范围判断 → 恰好 3 条拒收单测失败；② 去掉 `filledWidth` 的 1 像素下限 → `expected: <1> but was: <0>`；③ 在 `Bars.of` 里对调 stamina/shield → GameTest `bars.stamina must mirror CombatResources: 0.0 vs 50.0`。第三轮专门补的：前两轮证明不了「读的是对的池子」 |
+| 验收 | `./gradlew build --rerun-tasks` ✅ 205/205；`./gradlew runGameTest` ✅「All 104 required tests passed」 |
+| 过程失误（记下） | ① 先写了「GameTest 只覆盖服务端是否发出」的结论才去补 GameTest——顺序反了，已改成先跑后写；② 用 `Add-Content` 往 3200 行的 `SliceGameTest.java` 追加，追到了类右花括号之后且丢了一个花括号，编译报「压缩源文件不应有程序包声明」；改用 `System.IO.File` 读写 + 花括号配平检查修复 |
+| 未覆盖 | ① **客户端未经目视**：条的位置/配色/小窗口裁切只有编译与单测保证，无显示会话；② 没有自动化能证明「客户端解码后真画出来」——`GuiGraphicsExtractor` 需真实 GL，GameTest 是纯服务端；③ 备弹数字沿用既有 HUD 未改；④ 专属背包与菜单仍属 B7 后续 |
+
 ## 2026-12-07 — 安全整改第三轮：PR #13 第二轮复审
 
 | 项 | 内容 |

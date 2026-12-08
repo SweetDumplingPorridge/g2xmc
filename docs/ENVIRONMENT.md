@@ -65,6 +65,27 @@ Daemon JVM:    C:\Users\114514\.jdks\jdk-25.0.5.1+2
   rendering code must go through Blaze3D (`GuiGraphics`, `RenderPipeline`, …).
   This is enforced by convention in `AGENTS.md` §6.
 
+**Client and server must run the same build.** The mod registers custom
+clientbound payload types (`PayloadTypeRegistry.clientboundPlay()`), and clients
+learn about them exclusively from the server's `minecraft:register` handshake for
+the play phase. A client lacking a type the server sends never hears about it, so
+it cannot parse it — which is why new payload types are added as **new ids**
+instead of changing an existing layout (see the SEC-04 entry in `DECISIONS.md`).
+
+New sends check `ServerPlayNetworking.canSend(player, TYPE)` first and skip a
+client that did not declare the channel (`Bars.canSend`, D66 decision 6). That
+check answers "did this client declare this id" — it **cannot** distinguish a
+different layout under the same id. That is why the combat bar channel is
+`combat_resources_v2` rather than a revised `combat_resources`: a preview build of
+this branch shipped the old id with an extra varint, and only a new id keeps the
+two from cross-reading.
+
+So the requirement is a **single build**: client and server must both carry the
+new id and its layout. What a build without it experiences — the bars silently
+missing, or a handshake disconnect — **has not been observed on a real client**;
+do not state either as a measured result. See D66 and the "not covered" notes in
+`PROGRESS.md`.
+
 ## 4. Source code locations (agent-readable)
 
 ### 4.1 Generated sources

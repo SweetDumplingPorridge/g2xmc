@@ -3198,4 +3198,58 @@ public final class SliceGameTest {
 						+ spent + " -> " + after + " (full " + fullStamina + ")");
 		helper.succeed();
 	}
+
+	/**
+	 * B7 HUD: the server actually produces a combat_resources snapshot, and it
+	 * reports the pools the server holds.
+	 *
+	 * <p>The unit tests pin the wire format and the bar arithmetic, but neither
+	 * can prove that {@code Bars.of} reads the right server-side pools: a swapped
+	 * pair (say shield where stamina belongs) would still round-trip perfectly.
+	 * This test compares the snapshot against the authoritative values after the
+	 * server has deliberately spent stamina and shield.
+	 */
+	@GameTest(maxTicks = 60)
+	public void theBarSnapshotReportsTheServersOwnPools(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.getInventory().clearContent();
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+
+		double staminaBefore = dev.g2xmc.combat.CombatResources.stamina(player);
+		double shieldBefore = dev.g2xmc.combat.CombatResources.shield(player);
+		dev.g2xmc.combat.CombatResources.spendStamina(player, staminaBefore * 0.5);
+		dev.g2xmc.combat.CombatResources.spendShield(player, shieldBefore * 0.5);
+
+		double stamina = dev.g2xmc.combat.CombatResources.stamina(player);
+		double shield = dev.g2xmc.combat.CombatResources.shield(player);
+		var bars = dev.g2xmc.combat.Bars.of(player);
+
+		helper.assertTrue(stamina < staminaBefore - 1e-6, "the test must actually spend stamina");
+		helper.assertTrue(Math.abs(bars.stamina() - stamina) < 1e-6,
+				"bars.stamina must mirror CombatResources: " + bars.stamina() + " vs " + stamina);
+		helper.assertTrue(Math.abs(bars.shield() - shield) < 1e-6,
+				"bars.shield must mirror CombatResources: " + bars.shield() + " vs " + shield);
+		helper.assertTrue(bars.staminaMax() > 0.0, "a combat player must have a stamina cap");
+		helper.assertTrue(Math.abs(bars.armourMax() - dev.g2xmc.combat.G2Armor.maxCapacity(player)) < 1e-6,
+				"bars.armourMax must mirror G2Armor");
+
+		// The throttle: an unchanged snapshot must not be resent on the next tick,
+		// while a changed one must be. Checked against the record, not the network,
+		// so the assertion is about the decision rather than the transport.
+		double beforeSpend = bars.stamina();
+		helper.assertTrue(dev.g2xmc.combat.BarSync.sameBars(bars, dev.g2xmc.combat.Bars.of(player)),
+				"nothing moved, so the next snapshot must compare equal");
+		dev.g2xmc.combat.CombatResources.spendStamina(player, 1.0);
+		// This assertion has to be able to fail, so it names what changed: the spend
+		// must land on the bar, and the throttle decision must then flip. A
+		// stand-alone "true" here would only re-state the line above it.
+		var spent = dev.g2xmc.combat.Bars.of(player);
+		helper.assertTrue(spent.stamina() < beforeSpend - 1e-9,
+				"the spend must land on the bar: " + beforeSpend + " -> " + spent.stamina());
+		helper.assertFalse(dev.g2xmc.combat.BarSync.sameBars(bars, spent),
+				"spending stamina must force the next snapshot to differ");
+
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, false);
+		helper.succeed();
+	}
 }

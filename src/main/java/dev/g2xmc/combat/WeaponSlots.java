@@ -60,6 +60,7 @@ public final class WeaponSlots {
 		if (wasActive == active) {
 			// Still answer the client so a stale HUD can resynchronise.
 			CombatSyncPayload.send(player);
+			BarSync.force(player, player.level().getGameTime());
 			return;
 		}
 		if (active) {
@@ -75,10 +76,19 @@ public final class WeaponSlots {
 				WeaponSwap.equip(player, first);
 			}
 		} else {
+			// The exit path sends both the weapon snapshot and the bars itself, and it
+			// is shared with disconnect/respawn, so sending them again here would be a
+			// second force of the same frame on every manual leave (second-round
+			// review, PR #20).
 			CombatLifecycle.exit(player, CombatLifecycle.Reason.MANUAL);
+			player.sendOverlayMessage(Component.literal("退出战斗模式"));
+			return;
 		}
 		CombatSyncPayload.send(player);
-		player.sendOverlayMessage(Component.literal(active ? "进入战斗模式" : "退出战斗模式"));
+		// B7 HUD: entering combat fills the bars, and the client must draw the full
+		// ones on this frame rather than after the next throttled push.
+		BarSync.force(player, player.level().getGameTime());
+		player.sendOverlayMessage(Component.literal("进入战斗模式"));
 	}
 
 	public static WeaponLoadout loadout(ServerPlayer player) {

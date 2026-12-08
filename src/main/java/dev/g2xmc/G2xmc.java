@@ -66,6 +66,10 @@ public final class G2xmc implements ModInitializer {
 				dev.g2xmc.net.DangerZonePayload.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(dev.g2xmc.net.TalentSyncPayload.TYPE,
 				dev.g2xmc.net.TalentSyncPayload.CODEC);
+		// B7 HUD: the four combat bars move every tick, so they get their own
+		// throttled snapshot instead of riding on the loadout packet (DECISIONS D66).
+		PayloadTypeRegistry.clientboundPlay().register(dev.g2xmc.net.CombatResourcesPayload.TYPE,
+				dev.g2xmc.net.CombatResourcesPayload.CODEC);
 		// Security audit SEC-03: every C2S handler checks a per-player, per-channel
 		// budget before doing any work. A refused request is dropped silently -- the
 		// point is to stop the server spending decode + profile + response cost on a
@@ -167,6 +171,13 @@ public final class G2xmc implements ModInitializer {
 						} else {
 							dev.g2xmc.combat.CombatResources.tick(player);
 						}
+						// B7 HUD: the bars live only on the server, so the client learns
+						// them from a throttled push after the tick above moved them.
+						// Only combat players are pushed here: outside combat the pools are
+						// inert, and the join hook sends the one frame such a client needs
+						// (review NOTE-3 -- pushing everyone every tick cost 0.5 pkt/s per
+						// idle player purely to re-send unchanged numbers).
+						dev.g2xmc.combat.BarSync.push(player, level.getGameTime());
 					}
 				}
 			}

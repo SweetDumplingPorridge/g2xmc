@@ -67,6 +67,23 @@ public final class RequestBudget {
 			Channel.DODGE, 4,
 			Channel.TALENT, 4);
 
+	/** Every channel must have an explicit entry in {@link #PER_WINDOW}. */
+	public static int limitFor(Channel channel) {
+		Integer limit = PER_WINDOW.get(channel);
+		if (limit == null) {
+			// Fail loudly instead of falling back to a "reasonable" number: a new
+			// Channel that nobody configured would otherwise silently inherit 4 and
+			// be indistinguishable from an intended limit (review NOTE-4).
+			throw new IllegalStateException("no request budget configured for channel " + channel);
+		}
+		return limit;
+	}
+
+	/** The configured channels, so a test can prove the table is complete. */
+	public static java.util.Set<Channel> configuredChannels() {
+		return PER_WINDOW.keySet();
+	}
+
 	private record Bucket(long windowStart, int used) {
 	}
 
@@ -83,7 +100,7 @@ public final class RequestBudget {
 	 */
 	public static boolean tryConsume(UUID id, long gameTime, Channel channel) {
 		Map<Channel, Bucket> perChannel = BUCKETS.computeIfAbsent(id, key -> new HashMap<>());
-		int limit = PER_WINDOW.getOrDefault(channel, 4);
+		int limit = limitFor(channel);
 		Bucket bucket = perChannel.get(channel);
 		if (bucket == null || gameTime - bucket.windowStart() >= WINDOW_TICKS
 				|| gameTime < bucket.windowStart()) {

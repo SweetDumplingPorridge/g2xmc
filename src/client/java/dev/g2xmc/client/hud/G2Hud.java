@@ -1,6 +1,7 @@
 package dev.g2xmc.client.hud;
 
 import dev.g2xmc.character.Characters;
+import dev.g2xmc.combat.Bars;
 import dev.g2xmc.combat.GunItem;
 import dev.g2xmc.combat.WeaponLoadout;
 import dev.g2xmc.registry.G2Components;
@@ -25,6 +26,24 @@ public final class G2Hud implements HudElement {
 	private static final int COOLING = 0xFF9A9A9A;
 	private static final int COMBAT = 0xFFFFC94A;
 
+	// B7 bars. Geometry is deliberately plain numbers: the HUD only needs to be
+	// legible and to not overlap the skill list drawn at the same left margin.
+	/** Left edge of the bar block, shared with the skill list. */
+	private static final int BAR_LEFT = 10;
+	/** Width of the meter track in pixels. */
+	private static final int BAR_WIDTH = 80;
+	/** Height of the meter track in pixels. */
+	private static final int BAR_HEIGHT = 4;
+	/** Vertical distance between two meters. */
+	private static final int BAR_PITCH = 12;
+	/** Distance from the bottom edge to the lowest meter. */
+	private static final int BAR_BOTTOM_OFFSET = 90;
+	private static final int BAR_TRACK = 0x80000000;
+	private static final int STAMINA_COLOR = 0xFF7CE07C;
+	private static final int SHIELD_COLOR = 0xFF6CC9FF;
+	private static final int ARMOUR_COLOR = 0xFFC9C9C9;
+	private static final int PAIN_COLOR = 0xFFD98C3C;
+
 	@Override
 	public void extractRenderState(GuiGraphicsExtractor graphics, DeltaTracker deltaTracker) {
 		Minecraft minecraft = Minecraft.getInstance();
@@ -37,11 +56,63 @@ public final class G2Hud implements HudElement {
 
 		if (dev.g2xmc.client.ClientCombat.isActive()) {
 			renderCombatLine(graphics, font, width, height);
+			renderBars(graphics, font, height);
 		} else {
 			renderAmmo(graphics, font, minecraft.player.getMainHandItem(), width, height);
 		}
 		renderSkills(graphics, font, minecraft, height);
 	}
+
+	/**
+	 * The four combat bars (B7): stamina, shield, G2 armour plate and pain
+	 * tolerance.
+	 *
+	 * <p>Drawn on the left above the skill list, as horizontal meters rather than
+	 * expanding vanilla bars: the values are fractional and stat-scaled, so a
+	 * numbered meter is honest where a retextured vanilla bar would imply a
+	 * vanilla scale. Nothing is drawn until the first server snapshot arrives --
+	 * an empty bar and "unknown" must not look the same.
+	 */
+	private void renderBars(GuiGraphicsExtractor graphics, Font font, int height) {
+		if (!dev.g2xmc.client.ClientBars.received()) {
+			return;
+		}
+		int x = BAR_LEFT;
+		// Stacked upward from BAR_BOTTOM_OFFSET, so the block grows away from the
+		// skill list instead of over it.
+		int y = height - BAR_BOTTOM_OFFSET;
+		drawBar(graphics, font, x, y, "耐力", dev.g2xmc.client.ClientBars.staminaFraction(),
+				dev.g2xmc.client.ClientBars.stamina(), dev.g2xmc.client.ClientBars.staminaMax(), STAMINA_COLOR);
+		y -= BAR_PITCH;
+		drawBar(graphics, font, x, y, "护盾", dev.g2xmc.client.ClientBars.shieldFraction(),
+				dev.g2xmc.client.ClientBars.shield(), dev.g2xmc.client.ClientBars.shieldMax(), SHIELD_COLOR);
+		y -= BAR_PITCH;
+		drawBar(graphics, font, x, y, "护甲", dev.g2xmc.client.ClientBars.armourFraction(),
+				dev.g2xmc.client.ClientBars.armour(), dev.g2xmc.client.ClientBars.armourMax(), ARMOUR_COLOR);
+		y -= BAR_PITCH;
+		drawBar(graphics, font, x, y, "忍痛", dev.g2xmc.client.ClientBars.painFraction(),
+				dev.g2xmc.client.ClientBars.pain(), dev.g2xmc.client.ClientBars.painMax(),
+				dev.g2xmc.client.ClientBars.painFraction() >= 1.0 ? EMPTY : PAIN_COLOR);
+	}
+
+	/**
+	 * One labelled meter: background track, filled part, then "value / max".
+	 *
+	 * <p>All the arithmetic that decides the filled width lives in
+	 * {@link Bars#filledWidth} so it can be tested without a graphics context; this
+	 * method only turns those numbers into rectangles and text.
+	 */
+	private void drawBar(GuiGraphicsExtractor graphics, Font font, int x, int y, String label, double fraction,
+			double value, double max, int color) {
+		int filled = Bars.filledWidth(BAR_WIDTH, fraction);
+		graphics.fill(x, y, x + BAR_WIDTH, y + BAR_HEIGHT, BAR_TRACK);
+		if (filled > 0) {
+			graphics.fill(x, y, x + filled, y + BAR_HEIGHT, color);
+		}
+		String text = label + " " + Math.round(value) + "/" + Math.round(max);
+		graphics.text(font, text, x + BAR_WIDTH + 4, y - 1, WHITE, true);
+	}
+
 
 	private void renderAmmo(GuiGraphicsExtractor graphics, Font font, ItemStack held, int width, int height) {
 		if (!(held.getItem() instanceof GunItem gun)) {
