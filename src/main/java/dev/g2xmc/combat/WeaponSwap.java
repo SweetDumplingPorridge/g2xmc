@@ -174,6 +174,45 @@ public final class WeaponSwap {
 		return WeaponSlots.select(player, target) ? target : -1;
 	}
 
+	/**
+	 * Puts every weapon away, or takes the first one back out.
+	 *
+	 * <p>Sheathing is what unlocks the "device" interactions in combat mode
+	 * (PLAN §8.1, DECISIONS D67): holding a gun means the hotbar and the world's
+	 * levers and doors are off limits, and putting it away is the deliberate act
+	 * that gives them back. It is not a slot value that the client can name, so it
+	 * cannot be used to sneak a fire in — {@link #canFire} already refuses a -1
+	 * slot.
+	 *
+	 * @return the new active slot, or -1 when the weapons were sheathed
+	 */
+	public static int toggleHolster(ServerPlayer player) {
+		// A downed player does not change stance (issue #24 final review). Drawing
+		// here used to walk to firstOccupied(), which can be a main weapon -- exactly
+		// the slot ActionGate refuses while downed. The sidearm is reached with C,
+		// which already knows to jump straight to it, so X does nothing at all.
+		if (Downed.isDowned(player)) {
+			return activeSlot(player);
+		}
+		if (activeSlot(player) >= 0) {
+			ACTIVE.put(player.getUUID(), new Swap(-1, 0));
+			AimState.clear(player.getUUID());
+			return -1;
+		}
+		int first = WeaponSlots.loadout(player).firstOccupied();
+		if (first < 0) {
+			return -1;
+		}
+		// Drawing again is free: the gun was "out" conceptually a moment ago.
+		equip(player, first);
+		return first;
+	}
+
+	/** True when the player is in combat mode with every weapon put away. */
+	public static boolean isHolstered(ServerPlayer player) {
+		return activeSlot(player) < 0;
+	}
+
 	public static int clear(UUID player) {
 		return ACTIVE.remove(player) == null ? 0 : 1;
 	}

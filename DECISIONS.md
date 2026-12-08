@@ -72,6 +72,7 @@
 | [D63](#d63--退弹按铸造比率折算修正-3-铸-6-退-5-的材料套利) | 2026-12-06 | 退弹按铸造比率折算 | 有效 |
 | [D64](#d64--安全整改命令分权重进战斗不补资源报文边界与限流) | 2026-12-07 | 安全整改 SEC-01..06 | 有效 |
 | [D65](#d65--安全整改第二轮调试-opt-in按子命令分权射击与控制分额度报文布局不变) | 2026-12-07 | 安全整改第二轮（PR #13 审查） | 有效 |
+| [D67](#d67--战斗态接管物品栏收枪是三态的开关) | 2026-12-07 | 战斗态接管物品栏（issue #22 D） | 有效 |
 | [D68](#d68--issue-25-复审整改行动门集中工作簿预算codeql-覆盖客户端安全说明对齐代码) | 2026-12-08 | issue #25 复审整改 | 有效 |
 
 ---
@@ -1135,3 +1136,93 @@ CombatSyncPayload 增加测试观察者钩子，生产路径为 null。
 GameTest 的 mock 玩家本就用 EmbeddedChannel 建了真实连接，所以改为从 channel 的
 outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayload
 （gametest/MockConnection）。这样删掉发推行会让测试失败，证明的是传输而非构造。
+---
+
+## D67 — 战斗态接管物品栏：收枪是三态的开关
+
+- **日期**：2026-12-07
+- **背景**：人工实机验收（issue #22 D）指出战斗态没有接管原版物品栏：快捷栏照常、
+  可手持任意物品、可拆放方块（只有部分右键被拒）。owner 的口径是「战斗状态完全覆盖掉
+  原版 MC 的物品栏和交互，只能用枪；收起枪的时候能与原版部分方块交互」。
+- **决策 1（三态，而不是两态）**：规则需要区分「战斗态且持枪」与「战斗态但收枪」：
+  - `NORMAL` —— 未进战斗，全部放行；
+  - `COMBAT_DRAWN` —— 有激活武器槽：**世界整体关闭**，门/拉杆/床与工作台一样被拒；
+  - `COMBAT_HOLSTERED` —— 战斗态但四把武器全收起：**device 白名单恢复**（沿用 D39 的
+    门/拉杆/按钮/陷阱门/栅栏门/床），但**拆方块仍然一律拒绝**。
+  这三条集中在 `CombatHandPolicy`（纯函数，服务端裁决与客户端预测共用一份，不复制规则）。
+- **决策 1b（收枪只恢复方块交互，不恢复实体攻击）**：这是初审 BLOCK-ARCH-1 指出的
+  「代码与口径矛盾」的正式答案。owner 裁定：**收枪后仍然不能徒手打任何实体**
+  （生物、村民、盔甲架都不行），因为 PLAN §8.1 的口径是「only guns and melee」。
+  device 恢复、近战与枪械可用，这三者并不矛盾：门是「与世界交互」，打怪是「造成伤害」。
+  由 `CombatHandPolicyTest.sheathingDoesNotRestoreHandAttacks` 与
+  `SliceGameTest.sheathedCombatStillRefusesHandAttacks` 双向锁住，防止下一个人把它
+  当成遗漏「修好」。
+- **决策 1c（创造/旁观豁免收进同一个函数）**：初审 BLOCK-TEST-1：服务端四处回调都判
+  `CREATIVE/SPECTATOR` 放行，客户端一处都没判，于是创造模式玩家在战斗态被客户端拦死。
+  现在 `CombatHandPolicy.isManagedPlayer(Player)` 是唯一判据，两侧都调它，
+  `SliceGameTest.creativeAndSpectatorAreExemptFromCombatRules` 锁住三种模式。
+- **决策 1d（游戏态未知时不算受管）**：复审 NOTE 指出 `Player#gameMode()` 是 `@Nullable`，
+  客户端 `AbstractClientPlayer` 在 `PlayerInfo` 到达前（登录/重生的最初几 tick）返回 null。
+  口径定为「**未知 = 不受管**」：那几 tick 里客户端本就无从判断模式，拦下来只会误伤正常交互；
+  放行最多让客户端多预测一次，服务端仍用真实模式裁决。判定拆成纯函数
+  `isManagedMode(GameType)`（可接受 null）供单测锁定，`isManagedPlayer` 只是取模式再转发。
+- **决策 1e（客户端逻辑端过滤）**：终审第 1 点：客户端注册的四个交互回调是**两端共用事件**，
+  而集成服（局域网）里客户端与服务端同进程。不过滤 `level.isClientSide()`，
+  就会用**主机**的 `ClientCombat` 镜像去裁决访客的交互。现在四个回调在
+  `!level.isClientSide()` 时一律 `PASS`，客户端这一半只为本地玩家作答，服务端仍是所有人的权威。
+  HUD 与滚轮没有 `Player` 参数，改走 `managedStance()`：取本地玩家，无玩家或豁免模式读作 `NORMAL`
+  （即显示原版 hotbar，避免「hotbar 被藏起来又没有玩家可问」）。
+- **决策 1f（豁免规则覆盖全部手部路径，不只方块回调）**：终审第 2 点：创造/旁观豁免原先只在
+  方块回调里有，HUD、滚轮、`LocalPlayer#drop`、服务端 `handleSetCarriedItem`/`handlePlayerAction`
+  都没判。现在**每一条**手部与快捷栏路径都先问 `isManagedPlayer`，
+  `everyHandRuleHonoursTheSameExemption` 覆盖这条。
+- **决策 1g（CYCLE 必须走发快照的入口）**：终审第 1 点：`CYCLE` 原先直接调底层
+  `WeaponSwap.cycle`，它只写 ACTIVE map、**不发快照**；而客户端判断门/拉杆是否可用靠的是
+  **镜像槽位**。于是「收枪 → 按 C」会出现服务端已持枪拒绝、客户端仍按收枪预测，直到别的动作
+  触发同步。这一条与 #26 的整改重合：#26 已把 `WeaponSwap.cycle` 本身改为委托
+  `WeaponSlots.select`（唯一同时应用规则与发送同步的入口），因此本分支**不再保留自己的发送层**，
+  也不保留 `sendCount` 计数——叠在 #26 上会变成重复发送。测试读 `MockConnection` 从真实
+  `EmbeddedChannel` 取出报文，断言 C 发**一条**正确槽位的同步，再按 C 而槽位没动时是**零条**。
+- **决策 1h（右键实体单独拦，救人显式例外）**：终审第 2 点：右键实体是**独立的 Fabric 入口**，
+  左键攻击与使用物品都覆盖不到，所以持枪时仍能开村民交易。现在两端都注册 `UseEntityCallback`
+  （覆盖决策 6 原先「不动该事件」的说法）。救倒地队友是唯一例外，在监听器里**显式先判**
+  （`isReviving`），不依赖注册顺序——Fabric 事件在第一个非 `PASS` 处截断，靠顺序等于埋一个静默故障。
+  收枪**不恢复**实体交互（只恢复方块白名单），由 `combatRefusesRightClickingEntitiesInBothStances`
+  锁住，救援由 `aDrawnCombatPlayerRevivesADownedAlly` 通过 **已注册回调链**驱动并断言目标真被扶起。
+- **决策 1i（倒地不改姿态）**：终审第 2 点补充：倒地时按 X 会走 `firstOccupied()` 直接装备，
+  而它能是**主武器**——正是 `ActionGate.canSelectSlot` 明确拒绝的槽。现在倒地时 X 不改变姿态
+  （`toggleHolster` 直接返回），副武器仍靠 C 跳到已有副武器槽；姿态没变时不发同步。
+- **决策 2（收枪是显式动作）**：`WeaponSwap.toggleHolster` 把激活槽置为 `-1`，而不是让
+  `cycle` 绕过所有槽。这样「收枪」是可判定、可同步的状态（`CombatSyncPayload.activeSlot`
+  本来就是 `-1`，**报文布局不变**）。收枪的枪 `canFire` 自然为 false，不能用来偷偷开火。
+  键位 `X`，避开已占用的 F/G/Z/C/H/Y/Alt/T。
+- **决策 3（隐藏 hotbar 用 `replaceElement` 而不是 `removeElement`）**：Fabric 的
+  `removeElement` 是**单向**的（层上的 `isRemoved` 一旦置位无法恢复），而 hotbar 必须在退出
+  战斗后回来。`replaceElement` 每帧可逆，且能借 Fabric 自己的 `HudMixin`，**不需要我们写
+  Mixin**（AGENTS §4 Fabric 优先）。
+- **决策 4（实体攻击用 `AttackEntityCallback`，不用 `ALLOW_DAMAGE`）**：`QuickMelee` 用的是
+  同一个 `playerAttack` DamageSource，在伤害层无法区分 H 键近战与左键；用
+  `AttackEntityCallback`（挂在 `Player#attack` 上）天然放过 `QuickMelee`，H 键近战保留。
+- **决策 5（哪些必须写 Mixin）**：Fabric 覆盖不到的三处才写，其余全部走官方事件：
+  - 服务端 `handleSetCarriedItem`（数字键/pick-block 切槽的权威点，且原版不回包，
+    拒绝时必须自己回 `ClientboundSetHeldSlotPacket`）；
+  - 服务端 `handlePlayerAction` 的 `DROP_ITEM` / `DROP_ALL_ITEMS` / `SWAP_ITEM_WITH_OFFHAND`
+    （拒绝后补 `ClientboundSetPlayerInventoryPacket`，否则客户端留 ghost 叠）；
+  - 客户端 `LocalPlayer#drop`（它在发包**之前**本地扣物品）。
+  **不拦 `Inventory#setSelectedSlot`**：服务端自己的 `ClientboundSetHeldSlotPacket` 也要走
+  它，拦了会把纠正包一起吃掉，客户端会卡在错误槽位。滚轮用
+  `ClientHotbarScrollEvents.ALLOW`，数字键由服务端拒绝并回包。
+- **决策 6（`UseEntityCallback` 由本分支加锁，救人显式放行）**：原先是 `CombatDamage`
+  独占该事件处理右键实体（救人），本分支因此不动它。终审指出漏了普通实体交互，改为两端
+  都注册，救人改由决策 1h 的 `isReviving` 显式放行，而不是靠谁先注册——见决策 1h。
+- **测试**：单测 `CombatHandPolicyTest` 5 项（三态解析、hotbar 隐藏、四类手部动作、
+  收枪恢复 device 但不恢复拆方块、战斗外全放行）；GameTest
+  `sheathingRestoresDeviceInteractionButNotBreaking` 走真实 `setCombat`/`holster`，
+  断言收枪后门可用、拆仍拒、且 `canFire` 为 false。
+  反向验证：把 `COMBAT_DRAWN` 改回按 device 判定 →
+  精确失败 `a drawn weapon must refuse the lever on tick 0`。
+- **与 D39 的关系**：device 白名单本身不变，变的是「什么时候生效」——从「战斗态始终生效」
+  收紧为「只有收枪时才生效」。D39 的方块分类仍然有效。
+- **未覆盖**：客户端预测无法无头测试——**拆不动 / 放不下 / 无 ghost / 收枪后能开门 /
+  hotbar 真的消失了**，都需要人工实机复验；hotbar 隐藏在小窗口与大 GUI 比例下的观感也
+  需要显示会话。这些已写进 PROGRESS。

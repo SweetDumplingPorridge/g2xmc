@@ -10,6 +10,16 @@
 	"license": "All-Rights-Reserved",
 	"icon": "assets/g2xmc/icon.png",
 	"environment": "*",
+	"mixins": [
+		{
+			"config": "g2xmc.server.mixins.json",
+			"environment": "server"
+		},
+		{
+			"config": "g2xmc.client.mixins.json",
+			"environment": "client"
+		}
+	],
 	"entrypoints": {
 		"main": [
 			"dev.g2xmc.G2xmc"

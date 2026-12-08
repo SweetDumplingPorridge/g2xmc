@@ -61,6 +61,14 @@ public final class CombatNetwork {
 					WeaponSlots.assignHeld(player, slot);
 				}
 			}
+			// Sheathing is a stance change, so it belongs with the normal-mode
+			// actions. The stance is what unlocks doors and levers; a downed player
+			// must not be able to flip it either way (issue #24 final review, X key).
+			case CombatActionPayload.HOLSTER -> {
+				if (ActionGate.canAct(player)) {
+					WeaponSlots.holster(player);
+				}
+			}
 			// Switching slots is not a combat action: a downed player must still be
 			// able to reach the sidearm they are allowed to fire (issue #25 review).
 			// Only the sidearm slot is reachable while downed.
