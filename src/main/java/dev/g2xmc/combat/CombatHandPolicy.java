@@ -51,10 +51,29 @@ public final class CombatHandPolicy {
 	 * lives here rather than being repeated per callback because the two sides
 	 * drifted — the server exempted creative/spectator and the client did not, which
 	 * made a creative player unable to place anything in combat mode.
+	 *
+	 * <p><b>Unknown game mode means "not managed".</b> {@code gameMode()} is
+	 * {@code @Nullable} on the client: {@code AbstractClientPlayer} returns null
+	 * while the {@code PlayerInfo} is not there yet (the first ticks of a login or
+	 * respawn). Treating that as managed would refuse interactions during a window
+	 * where the client cannot know the player's mode; letting it through can only
+	 * cost a client-side prediction that the server then judges with the real mode,
+	 * so the asymmetry is the safe way round.
 	 */
 	public static boolean isManagedPlayer(Player player) {
-		GameType mode = player.gameMode();
-		return mode != GameType.CREATIVE && mode != GameType.SPECTATOR;
+		return isManagedMode(player.gameMode());
+	}
+
+	/**
+	 * The pure half of {@link #isManagedPlayer}, so the truth table can be pinned
+	 * without a player.
+	 *
+	 * @param mode the player's game mode, or {@code null} when the client does not
+	 *             know it yet
+	 * @return {@code true} only for survival and adventure
+	 */
+	public static boolean isManagedMode(GameType mode) {
+		return mode != null && mode != GameType.CREATIVE && mode != GameType.SPECTATOR;
 	}
 
 	/**

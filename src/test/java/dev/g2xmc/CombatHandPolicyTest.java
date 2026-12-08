@@ -111,4 +111,22 @@ class CombatHandPolicyTest {
 		assertFalse(CombatInteractionPolicy.refuses(Stance.NORMAL,
 				CombatInteractionPolicy.Action.ATTACK, false));
 	}
+
+	/**
+	 * Who the combat rules manage, including the client's "mode not known yet" case.
+	 *
+	 * <p>{@code Player#gameMode()} is {@code @Nullable}; {@code AbstractClientPlayer}
+	 * returns null during the first ticks of a login or respawn. Unknown is treated as
+	 * <em>not</em> managed, so the client does not refuse interactions in a window
+	 * where it cannot know better — the server still decides with the real mode.
+	 */
+	@Test
+	void onlySurvivalAndAdventureAreManaged() {
+		assertTrue(CombatHandPolicy.isManagedMode(net.minecraft.world.level.GameType.SURVIVAL));
+		assertTrue(CombatHandPolicy.isManagedMode(net.minecraft.world.level.GameType.ADVENTURE));
+		assertFalse(CombatHandPolicy.isManagedMode(net.minecraft.world.level.GameType.CREATIVE));
+		assertFalse(CombatHandPolicy.isManagedMode(net.minecraft.world.level.GameType.SPECTATOR));
+		assertFalse(CombatHandPolicy.isManagedMode(null),
+				"an unknown mode must not be treated as managed");
+	}
 }

@@ -1161,6 +1161,11 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
   `CREATIVE/SPECTATOR` 放行，客户端一处都没判，于是创造模式玩家在战斗态被客户端拦死。
   现在 `CombatHandPolicy.isManagedPlayer(Player)` 是唯一判据，两侧都调它，
   `SliceGameTest.creativeAndSpectatorAreExemptFromCombatRules` 锁住三种模式。
+- **决策 1d（游戏态未知时不算受管）**：复审 NOTE 指出 `Player#gameMode()` 是 `@Nullable`，
+  客户端 `AbstractClientPlayer` 在 `PlayerInfo` 到达前（登录/重生的最初几 tick）返回 null。
+  口径定为「**未知 = 不受管**」：那几 tick 里客户端本就无从判断模式，拦下来只会误伤正常交互；
+  放行最多让客户端多预测一次，服务端仍用真实模式裁决。判定拆成纯函数
+  `isManagedMode(GameType)`（可接受 null）供单测锁定，`isManagedPlayer` 只是取模式再转发。
 - **决策 2（收枪是显式动作）**：`WeaponSwap.toggleHolster` 把激活槽置为 `-1`，而不是让
   `cycle` 绕过所有槽。这样「收枪」是可判定、可同步的状态（`CombatSyncPayload.activeSlot`
   本来就是 `-1`，**报文布局不变**）。收枪的枪 `canFire` 自然为 false，不能用来偷偷开火。
