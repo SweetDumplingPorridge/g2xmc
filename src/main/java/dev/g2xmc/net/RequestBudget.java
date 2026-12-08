@@ -17,6 +17,25 @@ import java.util.UUID;
  * channel, refilled lazily on use so nothing ticks per player. The channels are
  * separate because spamming dodge should not starve an occasional skill cast.
  *
+ * <h2>What this bounds, and what it does not</h2>
+ *
+ * <p>This is an application-level budget, applied inside a handler that has
+ * already been decoded and dispatched. It bounds the <em>business</em> work a
+ * client can make the server do: profile lookups, catalogue queries, damage
+ * resolution, response packets.
+ *
+ * <p>It is <b>not</b> a connection-level rate limit. Bytes still arrive, still
+ * get decoded, and the server thread still gets scheduled for each packet before
+ * the handler runs. Fabric's receiver callback already executes on the server
+ * thread, and no extra queueing has been measured, but nothing here caps the raw
+ * packet rate — that belongs to the transport and the server's own settings.
+ * Treating this class as that cap would be wrong.
+ *
+ * <p>The idle cost of a refused request is therefore one map lookup, which is
+ * why the check is placed at the top of each handler and before any catalogue or
+ * profile query: the cheap test runs first, and a refusal does not touch the
+ * expensive path at all.
+ *
  * <p>State is session-scoped and cleared on disconnect (see
  * {@code ServerState#reset}), so a reconnecting client starts with a clean
  * budget rather than inheriting a penalty.

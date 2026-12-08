@@ -67,9 +67,16 @@ public final class G2xmc implements ModInitializer {
 		PayloadTypeRegistry.clientboundPlay().register(dev.g2xmc.net.TalentSyncPayload.TYPE,
 				dev.g2xmc.net.TalentSyncPayload.CODEC);
 		// Security audit SEC-03: every C2S handler checks a per-player, per-channel
-		// budget before doing any work. A refused request is dropped silently -- the
-		// point is to stop the server spending decode + profile + response cost on a
-		// flood, so answering would defeat it.
+		// budget before doing any business work. A refused request is dropped
+		// silently -- the point is to stop the server spending profile and catalogue
+		// cost on a flood, so answering would defeat it.
+		//
+		// What this is not (issue #25): a connection-level rate limit. The packet
+		// has already been decoded and this handler is already running on the server
+		// thread. The budget bounds the expensive path (profile lookups, catalogue
+		// queries, damage resolution), not the byte rate; that belongs to the server
+		// and transport settings. Cheap format checks therefore run first, and the
+		// token is taken before anything that touches a registry.
 		ServerPlayNetworking.registerGlobalReceiver(SkillCastPayload.TYPE, (payload, context) ->
 				context.server().execute(() -> {
 					var player = context.player();

@@ -1,5 +1,23 @@
 # PROGRESS
 
+## 2026-12-08 — issue #25 主分支安全复审整改（D67）
+
+| 项 | 内容 |
+| --- | --- |
+| 触发 | issue #25 复审 `main @ 83e751b`，两项 P1 + 三项 P2 + 一条建议 |
+| 分支隔离 | 工作区当时在隔壁组的 `auto/...combat-inventory-takeover` 且有未提交改动；用 worktree `.wt/sec25` 从 `origin/main` 开 `security/issue25-audit`，未动他们的树 |
+| P1-1 依赖完整性 | **未动**：实现在 PR #16，需来源可信的校验基线。本轮不声称完成 |
+| P1-2 限流边界 | 行为未改，把「限的是业务处理、不是连接层流量」写进 `RequestBudget` 与 `G2xmc` 注释；复核四个入口的目录查询都在预算之后 |
+| P2-1 CodeQL | 工作流改为 `compileJava compileClientJava`，并断言 `build/classes/java/client` 至少有 1 个类——否则静默空构建仍会绿。新增 `python-tools` CI job（此前 20 个 Python 测试无人执行） |
+| P2-2 工作簿预算 | 六个上限（成员数/单部件/解压总量/表数/行数/单元格），经 `_budget()` 一处；另修中央目录谎报大小与共享字符串越界。真实工作簿重导输出不变（9 表 / 1517 行） |
+| P2-3 安全说明 | SECURITY.md 两处过时已改（调试默认值、槽位数字段），并单列开发/生产差异 |
+| 建议项 | 新增 `ActionGate`，技能/战斗/翻滚三个入口统一按「倒地/死亡/旁观不可行动」处理。原状是只有翻滚检查倒地标志，技能入口完全没检查 |
+| 测试 | GameTest 103 → **106**；Python 10 → **20**；单测不变 196 |
+| 反向验证 | ① `_budget` 改空操作 → 压缩炸弹用例失败；② 去掉技能门 → `a downed player must not be able to cast wind_dash` |
+| 一次空转 | `castingWhileDownedIsRefused` 第一版去掉门后仍通过（测试技能未解锁）。补健康状态对照断言后才有效。规则记入 PROGRESS：凡「应被拒」的断言，须先证明同一动作在允许状态下能成功 |
+| 未覆盖 | 旁观者分支无 GameTest——`setGameMode` 在 mock 玩家上不生效（需 `connection.send`），测试是假阳性，已删除而非留空壳 |
+| 未完成 | SEC-07（PR #16）、连接层限流需部署方记录、CodeQL 抽取结果需真实运行核对、分支保护/secret scanning/生产 RCON 由维护者核对 |
+
 ## 2026-12-07 — 安全整改第三轮：PR #13 第二轮复审
 
 | 项 | 内容 |

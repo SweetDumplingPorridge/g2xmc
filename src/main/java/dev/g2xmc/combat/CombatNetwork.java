@@ -17,6 +17,12 @@ public final class CombatNetwork {
 		if (player == null) {
 			return;
 		}
+		// Issue #25: the rule for a downed / dead / spectator player is the same for
+		// every action, so it lives in ActionGate instead of being repeated per case
+		// (and instead of being forgotten, which is what had happened).
+		if (!ActionGate.canAct(player)) {
+			return;
+		}
 		int slot = payload.slot();
 		switch (payload.action()) {
 			case CombatActionPayload.TOGGLE -> WeaponSlots.toggleCombat(player);

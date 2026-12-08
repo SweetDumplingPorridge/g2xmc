@@ -29,23 +29,34 @@ Out of scope:
 
 ## What is already enforced
 
-The 2026-12-07 audit (`docs/REVIEW-SECURITY.md`) drove these; each has a test.
+The 2026-12-07 audits (`docs/REVIEW-SECURITY.md`) drove these; each has a test.
 
 | Area | Rule |
 | --- | --- |
-| `/g2` commands | State-changing and debug branches require the `commands/gamemaster` permission. Debug branches additionally honour `-Dg2xmc.debugCommands=false`. |
-| Combat session | Leaving and re-entering combat inside 30 s does not refill stamina, shield or the armour plate. |
-| C2S packets | Per-player, per-channel budget (`RequestBudget`); a flood is dropped, not answered. |
-| S2C packets | Collection counts and string lengths are bounded before allocation (`PacketBounds`); the weapon slot count is a protocol constant, not read from the wire. |
+| `/g2` commands | State-changing and debug branches require the `commands/gamemaster` permission. Debug branches are **opt-in**: they exist only when `-Dg2xmc.debugCommands=true` is set. |
+| Combat session | Leaving and re-entering combat inside 30 s does not refill stamina, shield or the armour plate. A disconnect or respawn starts full -- only a manual leave arms the carry. |
+| C2S packets | Per-player, per-channel budget (`RequestBudget`); a flood is dropped, not answered. Fire and the control actions have separate budgets. |
+| S2C packets | Collection counts and string lengths are bounded before allocation (`PacketBounds`). `combat_sync` keeps its slot-count field for layout compatibility and refuses a value other than the protocol constant. |
 | Damage | Computed server-side; the client never reports a damage number. |
 | RCON | The dev client reads `G2_RCON_PASSWORD` from the environment and refuses a non-local host unless explicitly allowed. |
 | Gradle | The wrapper verifies the distribution against a pinned SHA-256. |
 
+## Development vs production
+
+The debug commands being opt-in means the two setups differ, and it is worth
+stating both:
+
+- `./gradlew runClient` / `runServer` / `runGameTest` pass
+  `-Dg2xmc.debugCommands=true`, so local development keeps the diagnostic
+  commands.
+- A production server that does not pass that flag has no debug commands at all,
+  even for an operator. If you want them on a real server, opt in deliberately;
+  there is nothing to turn off.
+
 ## Known gaps
 
-- The debug commands are on by default in this build; a production server should
-  start with `-Dg2xmc.debugCommands=false`.
-- Dependency verification (`gradle --write-verification-metadata`) is not enabled
-  yet; see `docs/REVIEW-SECURITY.md` for the remaining checklist.
-- No secret scanning is configured on the GitHub repository yet (that is a
-  repository setting, not something a commit can turn on).
+- Dependency verification is tracked in PR #16 and is not on `main` yet; see
+  `docs/REVIEW-SECURITY.md` for the remaining checklist.
+- Secret scanning, branch protection and the production RCON configuration are
+  repository or deployment settings. They are verified by the maintainer, not by
+  a commit.

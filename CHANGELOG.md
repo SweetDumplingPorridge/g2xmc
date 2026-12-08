@@ -2,7 +2,18 @@
 
 格式参考 [Keep a Changelog](https://keepachangelog.com/)，版本遵循 `0.MINOR.PATCH`。
 
-## [Unreleased]
+### Security (issue #25)
+
+- 新增 `ActionGate`：倒地、死亡、旁观的玩家不能施放技能、执行战斗动作或翻滚，
+  规则集中一处并由 `SkillExecutor` / `CombatNetwork` / `CombatRoll` 共用。
+  此前只有翻滚检查倒地标志，技能入口没有检查
+- 工作簿导入加上解压与解析预算（成员数、单部件字节、解压总量、工作表数、行数、单元格数），
+  超额时干净退出而不是被撑爆；同时修掉共享字符串越界时的 `IndexError`
+- CodeQL 现在也编译客户端源码集，并断言客户端类确实产出（否则静默空构建仍会变绿）
+- 新增 Python 工具的 CI 任务；此前这些测试存在但没有 CI 执行
+- `SECURITY.md` 与代码对齐：调试命令是 opt-in、`combat_sync` 保留槽位数字段
+- 写明 `RequestBudget` 的边界：它限的是业务处理，不是连接层流量
+
 
 ### Security
 

@@ -3198,4 +3198,81 @@ public final class SliceGameTest {
 						+ spent + " -> " + after + " (full " + fullStamina + ")");
 		helper.succeed();
 	}
+
+	// ---- security audit issue #25: who may act, enforced at one entry ----
+
+	/**
+	 * The rule the review asked to write down: a downed player cannot act.
+	 *
+	 * <p>Before this, only dodge checked the downed flag, so the answer depended on
+	 * which packet a client sent. The gate is now shared, and this pins the state
+	 * it refuses.
+	 */
+	@GameTest(maxTicks = 40)
+	public void aDownedPlayerCannotAct(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.getInventory().clearContent();
+		helper.assertTrue(dev.g2xmc.combat.ActionGate.canAct(player),
+				"a normal player must be allowed to act");
+
+		dev.g2xmc.combat.Downed.enter(player);
+		helper.assertFalse(dev.g2xmc.combat.ActionGate.canAct(player),
+				"a downed player must not be allowed to act");
+		helper.assertFalse(dev.g2xmc.combat.ActionGate.canActWhileNotStunned(player),
+				"a downed player must not dodge either");
+		dev.g2xmc.combat.Downed.clear(player.getUUID());
+		helper.succeed();
+	}
+
+	/** A stunned player may still cast but may not dodge. */
+	@GameTest(maxTicks = 40)
+	public void aStunnedPlayerCanCastButCannotDodge(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.getInventory().clearContent();
+		// Fill the pain bar to engage the stagger.
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		double painMax = dev.g2xmc.combat.CombatResources.painCapacity(player);
+		dev.g2xmc.combat.CombatResources.addPain(player, painMax);
+		helper.assertTrue(dev.g2xmc.combat.CombatResources.isStunned(player),
+				"the fixture did not reach the stun threshold");
+
+		helper.assertTrue(dev.g2xmc.combat.ActionGate.canAct(player),
+				"being stunned must not forbid every action, only the movement ones");
+		helper.assertFalse(dev.g2xmc.combat.ActionGate.canActWhileNotStunned(player),
+				"a stunned player must not dodge");
+		helper.succeed();
+	}
+
+	/**
+	 * The skill entry now refuses a downed caster.
+	 *
+	 * <p>This goes through the real entry rather than calling the gate, because the
+	 * bug was that the entry did not consult the gate at all.
+	 */
+	@GameTest(maxTicks = 40)
+	public void castingWhileDownedIsRefused(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.getInventory().clearContent();
+		var profile = Profiles.get(player);
+		String skill = dev.g2xmc.character.Characters.of(profile.active).skills().get(0);
+		// Unlock it first, or the cast is refused for that reason instead and the
+		// test would pass with the gate removed -- which is exactly what the first
+		// version of this test did.
+		profile.current().skills.put(skill, 1);
+
+		// Control: the same cast must succeed while the player can act. Without this
+		// the assertion below cannot distinguish "refused by the gate" from
+		// "refused for some unrelated reason".
+		boolean whileHealthy = dev.g2xmc.skill.SkillExecutor.cast(player, skill);
+		helper.assertTrue(whileHealthy,
+				"the fixture must be able to cast " + skill + " while healthy, "
+						+ "otherwise the downed assertion proves nothing");
+		dev.g2xmc.skill.SkillExecutor.clearCooldowns();
+
+		dev.g2xmc.combat.Downed.enter(player);
+		boolean whileDowned = dev.g2xmc.skill.SkillExecutor.cast(player, skill);
+		helper.assertFalse(whileDowned, "a downed player must not be able to cast " + skill);
+		dev.g2xmc.combat.Downed.clear(player.getUUID());
+		helper.succeed();
+	}
 }

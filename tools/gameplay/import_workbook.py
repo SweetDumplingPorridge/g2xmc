@@ -47,67 +47,131 @@ SLOT_MAP = {
     "backpack": "backpack", "color": "color", "sock": "sock", "MAGE": "mage",
 }
 
+# --- budgets for an untrusted workbook (issue #25) ---------------------------
+#
+# The importer is run by a human against a file from elsewhere, so it has to
+# survive a zip bomb or a pathological sheet rather than trying to parse it. The
+# numbers are far above the real workbook and far below anything that would
+# matter for memory: 9 sheets / 1516 rows today, so 512 sheets, 4 MiB per member
+# and 32 MiB expanded in total leave two orders of magnitude of headroom.
+MAX_MEMBERS = 4096              # entries in the zip
+MAX_MEMBER_BYTES = 4 * 1024 * 1024
+MAX_TOTAL_BYTES = 32 * 1024 * 1024
+MAX_SHEETS = 512
+MAX_ROWS_PER_SHEET = 200_000
+MAX_CELLS_PER_SHEET = 2_000_000
+
+
+class WorkbookBudgetError(SystemExit):
+    """A workbook exceeded a budget; the message says which one."""
+
+
+def _budget(what, actual, limit):
+    if actual > limit:
+        raise WorkbookBudgetError(
+            f"workbook exceeds the {what} budget: {actual} > {limit} "
+            f"(see MAX_* in {__file__})")
+
 
 def read_workbook(path):
-    """Returns {sheet_name: [[cell, ...], ...]} preserving sheet order."""
-    z = zipfile.ZipFile(path)
-    names = z.namelist()
+    """Returns {sheet_name: [[cell, ...], ...]} preserving sheet order.
 
-    workbook_part = "xl/workbook.xml"
-    wb = ET.fromstring(z.read(workbook_part))
-    sheets = [(s.get("name"), s.get(R + "id")) for s in wb.iter(M + "sheet")]
-    rels = ET.fromstring(z.read("xl/_rels/workbook.xml.rels"))
-    rel_map = {r.get("Id"): r.get("Target") for r in rels
-               if r.get("Id") and r.get("Target") and r.get("TargetMode") != "External"}
+    Every read goes through the budgets above: the zip member count, each part's
+    uncompressed size and the running total are checked before anything is
+    parsed, and the row/cell counts are checked per sheet. A file that trips one
+    exits with a message naming it, rather than being parsed until the machine
+    gives up (issue #25).
+    """
+    with zipfile.ZipFile(path) as z:
+        names = z.namelist()
+        _budget("zip member count", len(names), MAX_MEMBERS)
 
-    shared = []
-    if "xl/sharedStrings.xml" in names:
-        ss = ET.fromstring(z.read("xl/sharedStrings.xml"))
-        for si in ss.iter(M + "si"):
-            shared.append("".join(t.text or "" for t in si.iter(M + "t")))
+        infos = z.infolist()
+        expanded_total = sum(info.file_size for info in infos)
+        _budget("expanded size", expanded_total, MAX_TOTAL_BYTES)
+        for info in infos:
+            _budget(f"member size ({info.filename})", info.file_size, MAX_MEMBER_BYTES)
 
-    def col_index(ref):
-        m = re.match(r"([A-Z]+)", ref or "")
-        if not m:
-            return 0
-        n = 0
-        for ch in m.group(1):
-            n = n * 26 + (ord(ch) - 64)
-        return n - 1
+        def read_part(part):
+            # The size was already checked; this second guard covers the case
+            # where the central directory lies about file_size.
+            data = z.read(part)
+            _budget(f"member size ({part})", len(data), MAX_MEMBER_BYTES)
+            return data
 
-    def read_sheet(target):
-        root = ET.fromstring(z.read(target))
-        rows = []
-        for row in root.iter(M + "row"):
-            values = {}
-            for c in row.iter(M + "c"):
-                t = c.get("t")
-                v = c.find(M + "v")
-                isel = c.find(M + "is")
-                if t == "s" and v is not None:
-                    val = shared[int(v.text)]
-                elif t == "inlineStr" and isel is not None:
-                    val = "".join(x.text or "" for x in isel.iter(M + "t"))
-                elif v is not None:
-                    val = v.text
-                else:
-                    val = None
-                if val is not None:
-                    values[col_index(c.get("r"))] = val
-            if values:
-                rows.append([values.get(i, "") for i in range(max(values) + 1)])
-        return rows
+        workbook_part = "xl/workbook.xml"
+        wb = ET.fromstring(read_part(workbook_part))
+        sheets = [(s.get("name"), s.get(R + "id")) for s in wb.iter(M + "sheet")]
+        _budget("sheet count", len(sheets), MAX_SHEETS)
+        rels = ET.fromstring(read_part("xl/_rels/workbook.xml.rels"))
+        rel_map = {r.get("Id"): r.get("Target") for r in rels
+                   if r.get("Id") and r.get("Target") and r.get("TargetMode") != "External"}
 
-    out = {}
-    for name, rel_id in sheets:
-        target = rel_map.get(rel_id)
-        if not target:
-            continue
-        part = posixpath.normpath(posixpath.join("/" + posixpath.dirname(workbook_part),
-                                               target)).lstrip("/")
-        if part in names:
-            out[name] = read_sheet(part)
-    return out
+        shared = []
+        if "xl/sharedStrings.xml" in names:
+            ss = ET.fromstring(read_part("xl/sharedStrings.xml"))
+            for si in ss.iter(M + "si"):
+                shared.append("".join(t.text or "" for t in si.iter(M + "t")))
+
+        def col_index(ref):
+            m = re.match(r"([A-Z]+)", ref or "")
+            if not m:
+                return 0
+            n = 0
+            for ch in m.group(1):
+                n = n * 26 + (ord(ch) - 64)
+            return n - 1
+
+        def read_sheet(target):
+            root = ET.fromstring(read_part(target))
+            rows = []
+            cells = 0
+            for row in root.iter(M + "row"):
+                if len(rows) >= MAX_ROWS_PER_SHEET:
+                    raise WorkbookBudgetError(
+                        f"sheet {target!r} exceeds the row budget: "
+                        f"{MAX_ROWS_PER_SHEET} (see MAX_ROWS_PER_SHEET)")
+                values = {}
+                for c in row.iter(M + "c"):
+                    cells += 1
+                    if cells > MAX_CELLS_PER_SHEET:
+                        raise WorkbookBudgetError(
+                            f"sheet {target!r} exceeds the cell budget: "
+                            f"{MAX_CELLS_PER_SHEET} (see MAX_CELLS_PER_SHEET)")
+                    t = c.get("t")
+                    v = c.find(M + "v")
+                    isel = c.find(M + "is")
+                    if t == "s" and v is not None:
+                        # A shared-string index out of range is a malformed file,
+                        # not something to raise IndexError on mid-parse.
+                        try:
+                            val = shared[int(v.text)]
+                        except (IndexError, TypeError, ValueError):
+                            raise WorkbookBudgetError(
+                                f"sheet {target!r} references shared string {v.text!r}, "
+                                f"which the file does not contain")
+                    elif t == "inlineStr" and isel is not None:
+                        val = "".join(x.text or "" for x in isel.iter(M + "t"))
+                    elif v is not None:
+                        val = v.text
+                    else:
+                        val = None
+                    if val is not None:
+                        values[col_index(c.get("r"))] = val
+                if values:
+                    rows.append([values.get(i, "") for i in range(max(values) + 1)])
+            return rows
+
+        out = {}
+        for name, rel_id in sheets:
+            target = rel_map.get(rel_id)
+            if not target:
+                continue
+            part = posixpath.normpath(posixpath.join("/" + posixpath.dirname(workbook_part),
+                                                   target)).lstrip("/")
+            if part in names:
+                out[name] = read_sheet(part)
+        return out
 
 
 def sheet_by_prefix(book, prefix):
