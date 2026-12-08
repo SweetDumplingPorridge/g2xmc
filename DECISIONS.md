@@ -1234,14 +1234,16 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
 
 - **日期**：2026-12-08
 - **背景**：M2（营地生成、登记、授权、工位绑定）要在现有代码上新增「世界级营地」这一层。
-  在此之前必须先写清现有状态的归属，否则新层会和「玩家档案」「14 张会话静态表」
+  在此之前必须先写清现有状态的归属，否则新层会和「玩家档案」「18 个会话静态字段（15 个类）」
   「方块实体 NBT」三条既有写入路径互相踩。审查组对 PR #27（`FacilityAuthorization` 内核）
   的评估也把「M0 未做」列为开工前置之一。
 - **决策 1（先文档，后代码）**：M0 本轮只产出 `docs/STATE-OWNERSHIP-M0.md`，
   不新增 Java 文件、不新增测试、不动版本矩阵。理由：M2 的写入边界一旦定错，
   后面方块、UI、网络都会照着错的边界写，改起来比改文档贵得多。
+  （唯一的例外是审查后单独补的 `NoiseBus.clear()`，见下方「发现」，它不混在文档提交里。）
 - **决策 2（现有只有三个状态域）**：持久化玩家（`PlayerProfile`，Fabric attachment + Codec）、
-  会话玩家（14 张 `static Map<UUID,…>`，两个出口 `CombatLifecycle.exit` 与 `ServerState.reset`）、
+  会话玩家（**18 个** `static Map<UUID,…>` 字段，分布在 **15 个类**；两个出口
+  `CombatLifecycle.exit` 与 `ServerState.reset`）、
   世界（两张按维度索引的静态表 + 方块实体 NBT）。**没有** `camp` / `campId` / `worldId` /
   营地边界 / 设施——M2 要从零建立，现有代码里没有可「接入」的替代物。
 - **决策 3（世界级状态用 `SavedData`）**：营地、通讯台与设施绑定属**世界存档级**，
@@ -1252,12 +1254,15 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
   世界 id 取服务器存档标识。坐标会因结构移动与区块卸载而失效，不能当身份。
 - **决策 5（拆除不恢复首免）**：沿用设计稿 `GAMEPLAY-DESIGN-v0.2.md` §2 的口径——
   恢复首免会让「拆了再买」变成刷免费额度的路径。设计稿已有文字，本决策只把它编号化。
-- **发现（记录，本轮不修）**：`noise/NoiseBus` 的 `lastPosition` / `lastRadius` 是两个裸静态
-  字段，**没有任何清理路径**，与「新增静态表必须断线与关服两条路径都可清理」相悖。
-  目前唯一读者是 `/g2 noise` 调试命令（`command/G2Commands.java:268`），**不是玩家可见缺陷**；
-  加一行 `clear()` 即可，是否本轮做留待裁定，M0 文档 §1b 已记录。
-- **影响面**：只新增 `docs/STATE-OWNERSHIP-M0.md` 与 `docs/README.md` 的一行索引。
-  不改变任何运行时行为；验收数字与基线一致（203 单测 / 125 GameTest）。
+- **发现（已按 PR #30 NOTE-3 修掉）**：`noise/NoiseBus` 的 `lastPosition` / `lastRadius`
+  原本是两个裸静态字段、**没有任何清理路径**，与「新增静态表必须断线与关服两条路径都可清理」
+  相悖（D34）。已补 `clear()` 并在 `ServerState.reset` 调用、与其它表一起记日志；
+  由 `theNoiseBusForgetsTheLastEmissionOnReset` 锁住（把 `clear()` 改成空操作 →
+  `the radius must be forgotten, was 11.2`）。唯一读者是 `/g2 noise`，
+  所以它从来不是玩家可见缺陷。
+- **影响面**：文档提交只新增 `docs/STATE-OWNERSHIP-M0.md` 与 `docs/README.md` 的一行索引；
+  另有独立的 `fix:` 提交给 `NoiseBus` 补 `clear()`（+1 GameTest，126）。两者都不改变
+  玩家可见行为——`NoiseBus` 的读者只有调试命令。
 - **未实现 / 不决定**：`FacilityAuthorization`（PR #27）仍是 owner 草稿，`base` 挂在
   尚未合并、当前 `CONFLICTING` 的 PR #19 上。本决策不决定它的去留，也不声称 M2 已开工。
 
