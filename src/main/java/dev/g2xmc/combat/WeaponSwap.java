@@ -138,34 +138,40 @@ public final class WeaponSwap {
 		return swap != null && swap.slot == slot && swap.remaining <= 0;
 	}
 
-	/** Cycles to the next occupied slot; returns the new active slot or -1. */
 	/**
-	 * Cycles to the next occupied slot.
+	 * Cycles to the next reachable occupied slot; returns the new active slot or -1.
 	 *
-	 * <p>While downed the only reachable slot is the sidearm (issue #25 review): a
-	 * plain walk to the next slot would land on a main weapon and be refused, so a
-	 * downed player holding a main weapon could never reach the sidearm they are
-	 * allowed to fire. Cycling therefore jumps straight to the sidearm when it is
-	 * occupied, and does nothing when it is not — no weapon is created.
+	 * <p>This must go through {@link WeaponSlots#select} rather than the low-level
+	 * {@link #select}: only that entry sends {@code CombatSyncPayload}, and a slot
+	 * change the client is not told about leaves it firing the old weapon (review
+	 * of 9dbb844). It is also the entry that applies the downed rule, so routing
+	 * through it covers dead and spectator players too -- the previous version fell
+	 * through to the unguarded setter for them.
+	 *
+	 * <p>While downed the only reachable slot is the sidearm, so cycling jumps
+	 * straight to it instead of walking onto a main weapon that would be refused.
+	 * An empty sidearm slot returns -1 and creates nothing.
 	 */
 	public static int cycle(ServerPlayer player) {
 		WeaponLoadout loadout = WeaponSlots.loadout(player);
-		if (ActionGate.canAct(player) == false && ActionGate.canFire(player)) {
-			// Downed. Only the sidearm is selectable, so that is the only thing to
-			// cycle to; if the slot is empty there is nothing to switch to.
-			if (loadout.get(WeaponLoadout.SIDEARM).isEmpty()) {
-				return -1;
-			}
-			select(player, WeaponLoadout.SIDEARM);
-			return WeaponLoadout.SIDEARM;
-		}
-		int current = activeSlot(player);
-		int next = loadout.nextOccupied(current < 0 ? -1 : current);
-		if (next < 0) {
+		int target;
+		if (ActionGate.canAct(player)) {
+			int current = activeSlot(player);
+			target = loadout.nextOccupied(current < 0 ? -1 : current);
+		} else if (Downed.isDowned(player) && ActionGate.canFire(player)) {
+			// Downed and alive: the sidearm is the only candidate.
+			target = loadout.get(WeaponLoadout.SIDEARM).isEmpty()
+					? -1 : WeaponLoadout.SIDEARM;
+		} else {
+			// Dead or spectator: no slot is reachable.
 			return -1;
 		}
-		select(player, next);
-		return next;
+		if (target < 0) {
+			return -1;
+		}
+		// WeaponSlots.select applies the rule again and sends the sync. A refusal
+		// there means nothing changed, so report no change rather than a new slot.
+		return WeaponSlots.select(player, target) ? target : -1;
 	}
 
 	public static int clear(UUID player) {

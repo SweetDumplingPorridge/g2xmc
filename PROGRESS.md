@@ -1,5 +1,20 @@
 # PROGRESS
 
+## 2026-12-08 — PR #26 复审整改：切槽同步（D68 修订四）
+
+| 项 | 内容 |
+| --- | --- |
+| 触发 | 复审 `9dbb844`：CYCLE 让服务端切槽但客户端收不到同步；CYCLE 与 SELECT 准入不一致 |
+| P1 根因 | `cycle` 调底层 `WeaponSwap.select`，它只写 ACTIVE map，不发 `CombatSyncPayload`；只有 `WeaponSlots.select` 发。于是 C→F 序列断裂 |
+| 准入不一致 | `cycle` 的倒地分支只判 `canFire`；死亡/旁观落进普通分支，调未经检查的底层 select，而显式 SELECT 会拒绝 |
+| 改法 | `cycle` 委托 `WeaponSlots.select`：唯一「应用规则 + 发送同步」的入口。死亡/旁观直接返回 -1 |
+| 同步可观察 | `CombatSyncPayload.setObserver(Consumer)`：生产为 null、行为不变；让「确实发过一次同步」可断言。mock 玩家没有连接，出站包无法从网上观察 |
+| 新增测试 | CYCLE→观察到同步→逐 tick 等拔枪→FIRE→弹匣 −1；死亡 CYCLE 不变槽且不发同步；无法行动时 cycle 与 select 一致拒绝 |
+| 夹具调整 | 旁观态无法在 mock 玩家上设置（`setGameMode` 走 `connection.send`），改用死亡态覆盖同一规则并在注释写明 |
+| 反向验证 | `cycle` 改回底层 select → `cycle must send CombatSyncPayload; without it the client keeps the old slot` |
+| 测试 | GameTest 113 → **116**；单测 196；Python 25 |
+| 未宣称 | 没有实机烟测；观察者证明的是「服务器发出了同步」，不是「客户端渲染正确」。#24 收枪态按审查者要求等合并后再覆盖 |
+
 ## 2026-12-08 — PR #26 终审整改：倒地副武器「够得着」（D68 修订三）
 
 | 项 | 内容 |

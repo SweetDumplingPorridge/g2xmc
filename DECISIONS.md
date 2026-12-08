@@ -1119,3 +1119,11 @@
 规则已下沉到动作本身（WeaponSlots.select、WeaponSwap.cycle），指令与常规输入
 共用同一实现，不再有一方绕过。倒地时仅副武器槽可达；cycle 直接跳到副武器槽，
 空槽不赠枪。
+### D68 修订三（复审 9dbb844 后）
+
+WeaponSwap.cycle 原来直接调底层 select，只改服务端 ACTIVE map、不发 CombatSyncPayload，
+所以 C 键换槽后客户端仍按旧槽开火；死亡与旁观还会落进未检查的分支。现在 cycle 委托
+WeaponSlots.select——唯一同时应用规则与发送同步的入口，死亡/旁观直接返回 -1。
+
+为让「确实发出过同步」可以断言（mock 玩家没有连接，出站包无法从网上观察），
+CombatSyncPayload 增加测试观察者钩子，生产路径为 null。

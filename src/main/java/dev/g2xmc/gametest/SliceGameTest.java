@@ -3560,4 +3560,121 @@ public final class SliceGameTest {
 		return Profiles.get(player).loadout.get(slot)
 				.getOrDefault(G2Components.MAGAZINE, -1);
 	}
+
+	// ---- issue #25 review round 4: CYCLE must sync, and every state agrees ----
+
+	/**
+	 * The player's real sequence: C (cycle) with a main weapon in hand, then F
+	 * (fire) once the draw finishes.
+	 *
+	 * <p>The defect this pins: cycle called the low-level setter, which does not
+	 * send {@code CombatSyncPayload}, so the server moved the slot and the client
+	 * kept firing the old weapon. The test therefore observes the outgoing sync, not
+	 * just the server's internal slot.
+	 */
+	@GameTest(maxTicks = 60)
+	public void cyclingToTheSidearmSendsSyncThenFires(GameTestHelper helper) {
+		ServerPlayer player = downedWithMainAndSidearm(helper);
+		java.util.List<dev.g2xmc.net.CombatSyncPayload> sent = new java.util.ArrayList<>();
+		dev.g2xmc.net.CombatSyncPayload.setObserver(sent::add);
+		try {
+			int before = magazine(player, dev.g2xmc.combat.WeaponLoadout.SIDEARM);
+
+			// C is bound to CYCLE.
+			dev.g2xmc.combat.CombatNetwork.handle(player,
+					new dev.g2xmc.net.CombatActionPayload(dev.g2xmc.net.CombatActionPayload.CYCLE, 0));
+
+			helper.assertTrue(!sent.isEmpty(),
+					"cycle must send CombatSyncPayload; without it the client keeps the old slot");
+			var last = sent.get(sent.size() - 1);
+			helper.assertTrue(last.activeSlot() == dev.g2xmc.combat.WeaponLoadout.SIDEARM,
+					"the sync must announce the sidearm, got activeSlot=" + last.activeSlot());
+
+			// Wait out the draw the normal way instead of jumping it with equip().
+			for (int i = 0; i < 40 && dev.g2xmc.combat.WeaponSwap.remainingTicks(player) > 0; i++) {
+				dev.g2xmc.combat.WeaponSwap.tick(player);
+			}
+			helper.assertTrue(dev.g2xmc.combat.WeaponSwap.canFire(player,
+							dev.g2xmc.combat.WeaponLoadout.SIDEARM),
+					"the draw must finish, remaining="
+							+ dev.g2xmc.combat.WeaponSwap.remainingTicks(player));
+
+			// F: fire the slot the client was just told is active.
+			dev.g2xmc.combat.CombatNetwork.handle(player,
+					new dev.g2xmc.net.CombatActionPayload(dev.g2xmc.net.CombatActionPayload.FIRE,
+							dev.g2xmc.combat.WeaponLoadout.SIDEARM));
+
+			int after = magazine(player, dev.g2xmc.combat.WeaponLoadout.SIDEARM);
+			helper.assertTrue(after == before - 1,
+					"the sidearm must fire exactly one round: " + before + " -> " + after);
+		} finally {
+			dev.g2xmc.net.CombatSyncPayload.setObserver(null);
+			dev.g2xmc.combat.Downed.clear(player.getUUID());
+		}
+		helper.succeed();
+	}
+
+	/** A dead player's CYCLE changes nothing and sends no sync. */
+	@GameTest(maxTicks = 40)
+	public void cycleIsANoOpForADeadPlayer(GameTestHelper helper) {
+		ServerPlayer player = downedWithMainAndSidearm(helper);
+		// Downed.first would make isAlive false; use a hard death instead.
+		dev.g2xmc.combat.Downed.clear(player.getUUID());
+		player.setHealth(0.0f);
+
+		java.util.List<dev.g2xmc.net.CombatSyncPayload> sent = new java.util.ArrayList<>();
+		dev.g2xmc.net.CombatSyncPayload.setObserver(sent::add);
+		try {
+			int before = dev.g2xmc.combat.WeaponSwap.activeSlot(player);
+			helper.assertTrue(before == 0, "the fixture must start on the main slot, got " + before);
+
+			int slot = dev.g2xmc.combat.WeaponSwap.cycle(player);
+			helper.assertTrue(slot < 0, "a dead player's cycle must report no change, got " + slot);
+			helper.assertTrue(dev.g2xmc.combat.WeaponSwap.activeSlot(player) == before,
+					"a dead player's cycle must not move the slot");
+			helper.assertTrue(sent.isEmpty(), "a dead player's cycle must not send a sync");
+		} finally {
+			dev.g2xmc.net.CombatSyncPayload.setObserver(null);
+		}
+		helper.succeed();
+	}
+
+	/**
+	 * Cycle and select must agree for a player who cannot act.
+	 *
+	 * <p>Uses the dead state rather than a spectator: {@code setGameMode} does not
+	 * take effect on a mock player (it goes through {@code connection.send}), so a
+	 * spectator fixture would assert nothing while looking green. The rule under
+	 * test is the same -- a player who cannot act may not change slots, and both
+	 * entries must say so.
+	 */
+	@GameTest(maxTicks = 40)
+	public void cycleAndSelectAgreeForAPlayerWhoCannotAct(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.getInventory().clearContent();
+		player.getAbilities().instabuild = false;
+		Profiles.get(player).active = "aya";
+
+		ItemStack pistol = new ItemStack(G2Items.LIGHT_PISTOL);
+		pistol.set(G2Components.MAGAZINE, GameplayData.weapon("light_pistol").mc().magazine());
+		WeaponReserve.set(pistol, dev.g2xmc.combat.WeaponReserve.capacity(
+				GameplayData.weapon("light_pistol")));
+		helper.assertTrue(dev.g2xmc.combat.WeaponSlots.assign(player, 0, pistol),
+				"a main slot takes the pistol");
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		dev.g2xmc.combat.WeaponSwap.equip(player, 0);
+		player.setHealth(0.0f);
+
+		helper.assertFalse(dev.g2xmc.combat.ActionGate.canAct(player),
+				"the fixture must not be able to act");
+		int before = dev.g2xmc.combat.WeaponSwap.activeSlot(player);
+
+		helper.assertTrue(dev.g2xmc.combat.WeaponSwap.cycle(player) < 0,
+				"cycle must refuse when the player cannot act");
+		helper.assertFalse(dev.g2xmc.combat.WeaponSlots.select(player, 0),
+				"select must refuse too -- the two entries must agree");
+		helper.assertTrue(dev.g2xmc.combat.WeaponSwap.activeSlot(player) == before,
+				"the slot must not move");
+		helper.succeed();
+	}
 }

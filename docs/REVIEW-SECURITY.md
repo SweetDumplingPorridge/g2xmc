@@ -587,3 +587,71 @@ SECURITY.md 原文「State-changing and debug branches require ...」确实过�
 
 - **#24 合入后的「收枪状态」**：审查者说等 #24 合并再覆盖。本轮不做，也不声称覆盖。
 - #16 依赖来源、连接层限流、CodeQL 抽取内容、分支保护/RCON：保持原状，各自跟踪。
+
+---
+
+# 第七轮：复审 `9dbb844` —— 切槽没有同步给客户端
+
+审查者两条，都成立。
+
+## 1. P1：服务端改了槽，客户端不知道
+
+`WeaponSwap.cycle` 调的是底层 `WeaponSwap.select`，它只写 `ACTIVE` map，**不发
+`CombatSyncPayload`**。只有 `WeaponSlots.select` 才发。于是 C 键换到副武器后，客户端仍按
+旧的主武器槽请求开火——玩家实际按的 C → F 序列断了。这是本轮最实质的一条：我上一轮把规则
+放在 `WeaponSlots` 里是对的，但 `cycle` 绕过了它。
+
+## 2. CYCLE 与 SELECT 的准入仍不一致
+
+`cycle` 的倒地分支只判 `canFire`（活着）。死亡与旁观这两个状态**落进了普通轮换分支**，
+直接调未经检查的底层 `select`；而显式 SELECT 会拒绝。同一件事两个答案。
+
+## 改法
+
+`cycle` 现在**委托给 `WeaponSlots.select`**——唯一同时「应用规则」和「发送同步」的入口：
+
+- 多少槽可选由 `WeaponLoadout.nextOccupied` 决定（倒地时只有副武器）；
+- 真正的切换与同步由 `WeaponSlots.select` 完成；
+- 死亡/旁观直接返回 -1，不进任何分支。
+
+`WeaponSwap.select` 保持为底层意图写入，不再被 `cycle` 直接调用。
+
+## 3. 测试要能看见同步
+
+审查者明确要求「不能把服务端内部槽变化当作已同步」。`ServerPlayNetworking.send` 需要真实的
+`ServerGamePacketListenerImpl`，GameTest 的 mock 玩家没有连接，所以出站包无法从网上观察。
+
+为此在 `CombatSyncPayload` 加了一个**测试观察者钩子**：`setObserver(Consumer)`，
+生产路径为 null、行为不变；`send()` 先通知观察者再真正发包。这不是把测试塞进生产逻辑，
+而是让「确实发过一次同步」这件事可断言。
+
+新增三项测试：
+
+| 用例 | 内容 |
+| --- | --- |
+| `cyclingToTheSidearmSendsSyncThenFires` | CYCLE → **观察到同步且 activeSlot 是副武器** → 逐 tick 等拔枪 → FIRE → 弹匣恰好 −1 |
+| `cycleIsANoOpForADeadPlayer` | 死亡状态 CYCLE 返回 -1、槽不变、**不发同步** |
+| `cycleAndSelectAgreeForAPlayerWhoCannotAct` | 无法行动时 `cycle` 与 `select` 都拒绝，槽不变 |
+
+第二项用死亡而非旁观：`setGameMode` 在 mock 玩家上不生效（要走 `connection.send`），
+旁观夹具会是个绿的假阳性。规则相同，所以用死亡态覆盖，并在注释里写明原因。
+
+**反向验证**：把 `cycle` 改回直接调底层 `select` → `cyclingToTheSidearmSendsSyncThenFires`
+精确失败 `cycle must send CombatSyncPayload; without it the client keeps the old slot`，
+正是审查者描述的症状。
+
+## 本轮验收
+
+| 项 | 结果 |
+| --- | --- |
+| `./gradlew build` | 196/196 |
+| `./gradlew runGameTest` | **116/116**（上一轮 113） |
+| Python | 25/25 |
+| 反向验证 | 切槽不同步，一次精确失败 |
+
+## 未做
+
+- **#24 合入后的收枪状态**：审查者已说明等 #24 落地再覆盖。
+- **实机烟测**：本轮只有 GameTest 与静态复审，没有跑真实客户端；观察者钩子证明的是
+  「服务器发出了这条同步」，不是「客户端渲染正确」。这一点不宣称。
+- #16 依赖来源不在本次修订内。
