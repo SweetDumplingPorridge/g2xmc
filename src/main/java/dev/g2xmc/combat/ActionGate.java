@@ -18,16 +18,24 @@ import net.minecraft.server.level.ServerPlayer;
  * <table>
  *   <caption>Who may do what</caption>
  *   <tr><th>State</th><th>fire (secondary)</th><th>fire (main)</th><th>reload</th>
- *       <th>aim</th><th>melee / skill / dodge</th><th>equip / inventory</th></tr>
+ *       <th>aim</th><th>select / cycle to the sidearm</th><th>select / cycle to a main</th>
+ *       <th>melee / skill / dodge</th><th>equip / inventory</th></tr>
  *   <tr><td>alive, normal</td><td>yes</td><td>yes</td><td>yes</td><td>yes</td>
- *       <td>yes</td><td>yes</td></tr>
+ *       <td>yes</td><td>yes</td><td>yes</td><td>yes</td></tr>
  *   <tr><td>alive but downed</td><td><b>yes</b></td><td>no</td><td>yes</td>
- *       <td>no (cannot ADS)</td><td>no</td><td>yes</td></tr>
- *   <tr><td>dead</td><td>no</td><td>no</td><td>no</td><td>no</td><td>no</td>
- *       <td>no</td></tr>
- *   <tr><td>spectator</td><td>no</td><td>no</td><td>no</td><td>no</td><td>no</td>
- *       <td>no</td></tr>
+ *       <td>no (cannot ADS)</td><td><b>yes</b></td><td>no</td>
+ *       <td>no</td><td>yes</td></tr>
+ *   <tr><td>dead</td><td>no</td><td>no</td><td>no</td><td>no</td><td>no</td><td>no</td>
+ *       <td>no</td><td>no</td></tr>
+ *   <tr><td>spectator</td><td>no</td><td>no</td><td>no</td><td>no</td><td>no</td><td>no</td>
+ *       <td>no</td><td>no</td></tr>
  * </table>
+ *
+ * <p>Slot <em>selection</em> while downed is the half this class missed first
+ * time. Allowing the sidearm to fire is useless if the player cannot switch to
+ * it: with a main weapon in hand, the only way to reach the sidearm is select or
+ * cycle, so refusing both turned the last stand into a gun you could never
+ * reach. Switching to a <b>main</b> slot while downed stays refused.
  *
  * <p>Two deliberate exclusions, because the review warned against over-reading
  * this:
@@ -76,6 +84,24 @@ public final class ActionGate {
 	/** Reloading: allowed while downed, since the sidearm needs it to be useful. */
 	public static boolean canReload(ServerPlayer player) {
 		return alive(player);
+	}
+
+	/**
+	 * Whether the player may switch the active slot to {@code slot}.
+	 *
+	 * <p>While downed only the sidearm slot is reachable (PLAN §8.1 keeps the
+	 * sidearm and nothing else). A player who was holding a main weapon when they
+	 * went down must still be able to select or cycle onto the sidearm, or the
+	 * last-stand shot is unreachable in practice.
+	 */
+	public static boolean canSelectSlot(ServerPlayer player, int slot) {
+		if (!alive(player)) {
+			return false;
+		}
+		if (!Downed.isDowned(player)) {
+			return true;
+		}
+		return slot == WeaponLoadout.SIDEARM;
 	}
 
 	/** Same rule plus the stagger check, for the moves a stagger should forbid. */

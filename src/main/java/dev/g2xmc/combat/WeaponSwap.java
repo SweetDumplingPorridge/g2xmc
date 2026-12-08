@@ -139,8 +139,26 @@ public final class WeaponSwap {
 	}
 
 	/** Cycles to the next occupied slot; returns the new active slot or -1. */
+	/**
+	 * Cycles to the next occupied slot.
+	 *
+	 * <p>While downed the only reachable slot is the sidearm (issue #25 review): a
+	 * plain walk to the next slot would land on a main weapon and be refused, so a
+	 * downed player holding a main weapon could never reach the sidearm they are
+	 * allowed to fire. Cycling therefore jumps straight to the sidearm when it is
+	 * occupied, and does nothing when it is not — no weapon is created.
+	 */
 	public static int cycle(ServerPlayer player) {
 		WeaponLoadout loadout = WeaponSlots.loadout(player);
+		if (ActionGate.canAct(player) == false && ActionGate.canFire(player)) {
+			// Downed. Only the sidearm is selectable, so that is the only thing to
+			// cycle to; if the slot is empty there is nothing to switch to.
+			if (loadout.get(WeaponLoadout.SIDEARM).isEmpty()) {
+				return -1;
+			}
+			select(player, WeaponLoadout.SIDEARM);
+			return WeaponLoadout.SIDEARM;
+		}
 		int current = activeSlot(player);
 		int next = loadout.nextOccupied(current < 0 ? -1 : current);
 		if (next < 0) {

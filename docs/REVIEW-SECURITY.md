@@ -523,3 +523,67 @@ SECURITY.md 原文「State-changing and debug branches require ...」确实过�
   没有这项检查——审查者只能看到本机报告。已加 `pull_request` 触发。现在 PR #26 上
   `gametest` 通过，日志确认 **109/109**，不再依赖本机结果。
 - 分支保护 / secret scanning / 生产 RCON：维护者核对。
+
+---
+
+# 第六轮：Astra 终审（`06f321e`）—— 上一轮只修了「能开火」，没修「够得着」
+
+审查者指出：持主武器倒地后，**普通输入切不到已有的副武器**。这是同一处设计被我破坏了两次：
+
+- 第五轮我恢复了「倒地可开火副武器」；
+- 但 SELECT / CYCLE 仍被 `canAct` 拦住，而玩家手里是主武器时，**唯一**能摸到副武器的路径
+  就是这两个动作。等于把还击能力留在了够不着的槽里。
+
+审查者还独立发现入口不一致：`/g2 combat select|cycle` 直达 `WeaponSlots`，绕过门。
+
+## 改法：把规则下沉到动作发生的地方
+
+上一轮我把判定放在 `CombatNetwork` 里，只修了一条入口。这次下沉到
+`WeaponSlots.select` 与 `WeaponSwap.cycle`，两条入口调用同一方法，无从分叉。
+
+| 状态 | 开火（副） | 开火（主） | 换弹 | 开镜 | 切到副武器 | 切到主武器 | 近战/技能/翻滚 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 正常 | 可 | 可 | 可 | 可 | 可 | 可 | 可 |
+| 倒地 | **可** | 否 | 可 | 否 | **可** | 否 | 否 |
+| 死亡/旁观 | 否 | 否 | 否 | 否 | 否 | 否 | 否 |
+
+`ActionGate.canSelectSlot(player, slot)` 是这条规则的唯一表述：倒地时仅
+`WeaponLoadout.SIDEARM` 可达。
+
+`WeaponSwap.cycle` 在倒地时**直接跳到副武器槽**——否则普通轮换会走到主武器然后被拒，
+仍然够不着。副武器槽为空时返回 -1，不赠枪。
+
+## 测试（覆盖审查者点名的两条路径）
+
+| 用例 | 覆盖 |
+| --- | --- |
+| `downedPlayerReachesAndFiresTheSidearmViaPackets` | 数据包入口：SELECT 到副武器 → 开火 → **弹匣 −1** |
+| `downedPlayerReachesAndFiresTheSidearmViaCommands` | 指令入口：`g2 combat select` / `fire` → 同样 **弹匣 −1** |
+| `downedPlayerCannotSelectAMainSlot` | 倒地时两条入口都拒绝主武器槽 |
+| `aDownedPlayerWithNoSidearmIsNotGivenOne` | 无副武器时 cycle 返回 -1、槽仍空、开火失败 |
+
+三条是对审查者要求的直接对应：持主武器倒地能用既有副武器、弹匣确实少一发、
+没有副武器时不赠枪也不开火。
+
+**反向验证**：
+
+- `canSelectSlot` 改为恒假（即我原来的错误）→ **两条入口的测试同时失败**
+  （`select must reach the sidearm while downed, active=0` 与
+  `the command path must also reach the sidearm while downed`）——
+  正好复现审查者说的入口不一致；
+- `cycle` 在空槽时返回槽位号 → `a downed player ... is not given one` 失败
+  （`cycling with no sidearm must not invent one, got 2`）。
+
+## 本轮验收
+
+| 项 | 结果 |
+| --- | --- |
+| `./gradlew build` | 196/196 |
+| `./gradlew runGameTest` | **113/113**（上一轮 109） |
+| Python | 25/25 |
+| 反向验证 | 槽位规则、空槽不赠枪各一次，均精确失败 |
+
+## 未做
+
+- **#24 合入后的「收枪状态」**：审查者说等 #24 合并再覆盖。本轮不做，也不声称覆盖。
+- #16 依赖来源、连接层限流、CodeQL 抽取内容、分支保护/RCON：保持原状，各自跟踪。

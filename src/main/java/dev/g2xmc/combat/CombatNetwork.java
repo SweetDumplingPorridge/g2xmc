@@ -61,8 +61,11 @@ public final class CombatNetwork {
 					WeaponSlots.assignHeld(player, slot);
 				}
 			}
+			// Switching slots is not a combat action: a downed player must still be
+			// able to reach the sidearm they are allowed to fire (issue #25 review).
+			// Only the sidearm slot is reachable while downed.
 			case CombatActionPayload.SELECT -> {
-				if (ActionGate.canAct(player)) {
+				if (ActionGate.canSelectSlot(player, slot)) {
 					WeaponSlots.select(player, slot);
 				}
 			}
@@ -71,11 +74,9 @@ public final class CombatNetwork {
 					QuickMelee.attack(player);
 				}
 			}
-			case CombatActionPayload.CYCLE -> {
-				if (ActionGate.canAct(player)) {
-					WeaponSwap.cycle(player);
-				}
-			}
+			// Cycle itself decides which slots are reachable while downed, so the
+			// rule lives in WeaponSwap and both entries get it (issue #25 review).
+			case CombatActionPayload.CYCLE -> WeaponSwap.cycle(player);
 			default -> { }
 		}
 	}
