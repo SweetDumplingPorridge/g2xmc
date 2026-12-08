@@ -16,7 +16,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.ServerGamePacketListenerImpl;
 
 /**
- * Refuses hotbar slot changes while combat mode owns the hands (PLAN §8.1, D68).
+ * Refuses hotbar slot changes while combat mode owns the hands (PLAN §8.1, D67).
  *
  * <h2>Why a Mixin (AGENTS §4)</h2>
  * {@code handleSetCarriedItem} is the authoritative mutation point and Fabric
