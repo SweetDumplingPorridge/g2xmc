@@ -8,6 +8,7 @@ import dev.g2xmc.combat.WeaponLoadout;
 import dev.g2xmc.combat.WeaponSwap;
 import dev.g2xmc.player.Profiles;
 import dev.g2xmc.registry.G2Components;
+
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
@@ -107,6 +108,15 @@ public record CombatSyncPayload(boolean active, int activeSlot, boolean aiming, 
 				magazines, capacities, names, automatic);
 	}
 
+	/**
+	 * Sends the snapshot.
+	 *
+	 * <p>No test hook here on purpose. An earlier version notified a static
+	 * observer before this call, which proved only that a payload had been built:
+	 * deleting the line below still left the assertion green (review of a822c81).
+	 * Tests now read the packet the connection's channel actually writes, via
+	 * {@code gametest.MockConnection}.
+	 */
 	public static void send(ServerPlayer player) {
 		ServerPlayNetworking.send(player, of(player));
 	}

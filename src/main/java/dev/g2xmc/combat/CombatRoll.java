@@ -70,7 +70,10 @@ public final class CombatRoll {
 			player.sendOverlayMessage(net.minecraft.network.chat.Component.literal("不在战斗模式"));
 			return false;
 		}
-		if (Downed.isDowned(player) || CombatResources.isStunned(player)) {
+		// The downed check used to live only here; it is shared now so skill casting
+		// and the combat actions cannot disagree (issue #25). Stun is included
+		// because a roll is exactly the move a stagger should forbid.
+		if (!ActionGate.canActWhileNotStunned(player)) {
 			return false;
 		}
 		long now = level.getGameTime();

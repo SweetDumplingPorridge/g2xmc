@@ -4,6 +4,8 @@
 
 已整理[新手体验与避难所规格](docs/GAMEPLAY-DESIGN-v0.2.md)。出生保底营地、设施、队员与共享等级、战斗拾取、倒地撤离和污染结构是目标玩法，本次不改变现版行为。项目未公测，**不做旧切片存档兼容**，也不自动删除已有世界；新版本的重启读写依然需要测试。
 
+2026-12-08 补充：公用通讯台每类绑定权按世界首购免费一次；近处没有对应初级工作站才在购买通讯台旁掉一个，付费不送。工作站首次交互绑定，两类拆除均不恢复首免。通讯台与信号指南针合成和两种指向模式见规格。这些仍是设计，不代表已可玩。
+
 ### 待办（架构迁移）
 
 1. [ ] M0–M2：先明确待裁口径；拆分玩家等级、角色档案和出征选择，新增营地与设施的世界状态，打通无作弊的首次营地、选角和枪械入口。
@@ -12,6 +14,81 @@
 4. [ ] M7：内置 AI / 手册验收后，以可选适配接东方女仆 / Patchouli；文案随实际实现状态更新。
 
 涉及的现有类、每步是否替换旧入口、依赖关系、多人／运行时测试及待确认参数见[架构迁移与实施待办](docs/ARCHITECTURE-MIGRATION-v0.2.md)。旧条目保留为历史记录，#9 和 #12 单独跟进。
+
+## 2026-12-08 — PR #26 复审整改：传输验收（D68 修订五）
+
+| 项 | 内容 |
+| --- | --- |
+| 触发 | 复审 `a822c81`：钩子在真实发送之前触发，删掉发推行断言仍绿；SELECT 拒绝用例对着已激活槽是 no-op |
+| 钩子的错 | 上一轮的静态观察者在 `ServerPlayNetworking.send` 之前调用，只证明「构造了快照」，不证明「包发出去了」——正是审查者说的那种假绿 |
+| 改法 | 删除观察者。新增 `gametest/MockConnection`，从 mock 玩家的 `EmbeddedChannel`（`makeMockServerPlayerInLevel` 本就建了真实 Connection）读 outbound 队列，取出 `ClientboundCustomPayloadPacket` 里的 `CombatSyncPayload` |
+| SELECT 用例 | 改用另一个已装备的槽（slot 1），并加存活对照：活着时切过去必须成功 |
+| 反向验证 | ① 把 `send()` 改成只用 `of(player)` 不发送 → **两条传输测试同时失败**；② 去掉 `canSelectSlot` 的 alive 检查 → SELECT 用例失败（修前抓不到） |
+| 测试 | GameTest 116 → **117**；单测 196；Python 25 |
+| 未做 | 真实 26.2 客户端烟测（选的是「捕获实际写出的包」那条路）；#24 收枪态未覆盖 |
+
+## 2026-12-08 — PR #26 复审整改：切槽同步（D68 修订四）
+
+| 项 | 内容 |
+| --- | --- |
+| 触发 | 复审 `9dbb844`：CYCLE 让服务端切槽但客户端收不到同步；CYCLE 与 SELECT 准入不一致 |
+| P1 根因 | `cycle` 调底层 `WeaponSwap.select`，它只写 ACTIVE map，不发 `CombatSyncPayload`；只有 `WeaponSlots.select` 发。于是 C→F 序列断裂 |
+| 准入不一致 | `cycle` 的倒地分支只判 `canFire`；死亡/旁观落进普通分支，调未经检查的底层 select，而显式 SELECT 会拒绝 |
+| 改法 | `cycle` 委托 `WeaponSlots.select`：唯一「应用规则 + 发送同步」的入口。死亡/旁观直接返回 -1 |
+| 同步可观察 | `CombatSyncPayload.setObserver(Consumer)`：生产为 null、行为不变；让「确实发过一次同步」可断言。mock 玩家没有连接，出站包无法从网上观察 |
+| 新增测试 | CYCLE→观察到同步→逐 tick 等拔枪→FIRE→弹匣 −1；死亡 CYCLE 不变槽且不发同步；无法行动时 cycle 与 select 一致拒绝 |
+| 夹具调整 | 旁观态无法在 mock 玩家上设置（`setGameMode` 走 `connection.send`），改用死亡态覆盖同一规则并在注释写明 |
+| 反向验证 | `cycle` 改回底层 select → `cycle must send CombatSyncPayload; without it the client keeps the old slot` |
+| 测试 | GameTest 113 → **116**；单测 196；Python 25 |
+| 未宣称 | 没有实机烟测；观察者证明的是「服务器发出了同步」，不是「客户端渲染正确」。#24 收枪态按审查者要求等合并后再覆盖 |
+
+## 2026-12-08 — PR #26 终审整改：倒地副武器「够得着」（D68 修订三）
+
+| 项 | 内容 |
+| --- | --- |
+| 触发 | Astra 终审（`06f321e`）：持主武器倒地后普通输入切不到副武器；另指出指令路径绕过门 |
+| 上一轮的漏 | 第五轮只恢复了「倒地可开火」，但 SELECT/CYCLE 仍被拦。玩家手里是主武器时，这两个动作是**唯一**能摸到副武器的路径——等于把还击留在够不着的槽里 |
+| 改法 | 规则下沉到 `WeaponSlots.select` 与 `WeaponSwap.cycle`，两条入口调用同一方法，无从分叉。`ActionGate.canSelectSlot` 是唯一表述：倒地仅 `SIDEARM` 可达 |
+| cycle | 倒地时直接跳到副武器槽（否则轮换走到主武器被拒，仍够不着）；空槽返回 -1，不赠枪 |
+| 指令路径 | `/g2 combat select|cycle` 不再绕过：它们调的就是加了规则的那两个方法 |
+| 新增测试 | 数据包入口切副武器并开火（弹匣 −1）、指令入口同样、倒地不能选主武器槽、无副武器时不赠枪 |
+| 反向验证 | ① `canSelectSlot` 恒假 → **两条入口测试同时失败**，正好复现入口不一致；② cycle 空槽返回槽位号 → `cycling with no sidearm must not invent one, got 2` |
+| 测试 | GameTest 109 → **113**；单测 196；Python 25 |
+| 未做 | #24 合入后的「收枪状态」由审查者要求等合并后再覆盖，本轮不声称已覆盖 |
+
+## 2026-12-08 — PR #26 复审整改（回归修复，D68 修订）
+
+| 项 | 内容 |
+| --- | --- |
+| 触发 | PR #26 二审（`76bc24c`）：一条 P1 回归 + 一条 P2 + 一条我此前报告不实的项 |
+| **P1 回归（我的错）** | 我在 `CombatNetwork.handle` 入口一刀切拒绝倒地玩家，删掉了 PLAN §8.1 明确保留的「倒地可开火副武器」还击能力，且把它当成「统一入口」的成果上报。`WeaponSlots#fire` 本来就实现了这条 |
+| 改法 | `ActionGate` 拆成按动词判定：倒地可开火（副武器）/换弹，不可开镜/主武器/近战/技能/翻滚。主副区分不在此重复，仍由 `WeaponSlots#fire` 负责 |
+| 新增测试 | 倒地副武器可开火（含 `canFire` 真、`canAct`/`canAim` 假）、倒地主武器不可开火（先证健康时可开火）、指令路径与数据包路径一致 |
+| 反向验证 | `canFire` 改回 `canAct` → 第一条精确失败 `a downed player must be allowed to fire (the sidearm last stand)` |
+| P2 工作簿输出侧 | 三处都成立：行宽按最大列索引分配（`XFD1` 一个 cell → 16384 元素列表）、行数数产出行而非遍历行、重复部件重复解析。加 `MAX_COLUMNS`/`MAX_ROW_WIDTH`/`MAX_TOTAL_CELLS`、遍历行计数、`parsed_parts` 缓存 |
+| 反向验证 | 宽度检查恒假 → `a_far_right_cell_does_not_allocate_a_wide_row` 失败 |
+| P2 天赋目录查询 | 我此前写「目录查询都在取令牌之后」**不实**：`TalentSpendPayload` 的 CODEC 解码时就查 `GameplayData.talent`。拆成 `hasValidFormat()`（不碰注册表，可在令牌前）与 `isKnownTalent()`（令牌后） |
+| 文档 | SECURITY.md 不再说「所有改变状态的命令都要管理员」，改为区分管理与玩家功能 |
+| 测试 | GameTest 106 → **109**；Python 20 → **25**；单测不变 196 |
+| 未完成 | SEC-07（#16）、连接层限流需部署方记录、CodeQL 数据库实际抽取内容未核实、本 SHA 无 CI GameTest（仅本机） |
+
+## 2026-12-08 — issue #25 主分支安全复审整改（D68）
+
+| 项 | 内容 |
+| --- | --- |
+| 触发 | issue #25 复审 `main @ 83e751b`，两项 P1 + 三项 P2 + 一条建议 |
+| 分支隔离 | 工作区当时在隔壁组的 `auto/...combat-inventory-takeover` 且有未提交改动；用 worktree `.wt/sec25` 从 `origin/main` 开 `security/issue25-audit`，未动他们的树 |
+| P1-1 依赖完整性 | **未动**：实现在 PR #16，需来源可信的校验基线。本轮不声称完成 |
+| P1-2 限流边界 | 行为未改，把「限的是业务处理、不是连接层流量」写进 `RequestBudget` 与 `G2xmc` 注释；复核四个入口的目录查询都在预算之后 |
+| P2-1 CodeQL | 工作流改为 `compileJava compileClientJava`，并断言 `build/classes/java/client` 至少有 1 个类——否则静默空构建仍会绿。新增 `python-tools` CI job（此前 20 个 Python 测试无人执行） |
+| P2-2 工作簿预算 | 六个上限（成员数/单部件/解压总量/表数/行数/单元格），经 `_budget()` 一处；另修中央目录谎报大小与共享字符串越界。真实工作簿重导输出不变（9 表 / 1517 行） |
+| P2-3 安全说明 | SECURITY.md 两处过时已改（调试默认值、槽位数字段），并单列开发/生产差异 |
+| 建议项 | 新增 `ActionGate`，技能/战斗/翻滚三个入口统一按「倒地/死亡/旁观不可行动」处理。原状是只有翻滚检查倒地标志，技能入口完全没检查 |
+| 测试 | GameTest 103 → **106**；Python 10 → **20**；单测不变 196 |
+| 反向验证 | ① `_budget` 改空操作 → 压缩炸弹用例失败；② 去掉技能门 → `a downed player must not be able to cast wind_dash` |
+| 一次空转 | `castingWhileDownedIsRefused` 第一版去掉门后仍通过（测试技能未解锁）。补健康状态对照断言后才有效。规则记入 PROGRESS：凡「应被拒」的断言，须先证明同一动作在允许状态下能成功 |
+| 未覆盖 | 旁观者分支无 GameTest——`setGameMode` 在 mock 玩家上不生效（需 `connection.send`），测试是假阳性，已删除而非留空壳 |
+| 未完成 | SEC-07（PR #16）、连接层限流需部署方记录、CodeQL 抽取结果需真实运行核对、分支保护/secret scanning/生产 RCON 由维护者核对 |
 
 ## 2026-12-07 — 安全整改第三轮：PR #13 第二轮复审
 
