@@ -1,5 +1,20 @@
 # PROGRESS
 
+## 2026-12-09 — PR #32 复审整改：结算 API 形状（D73 修订）
+
+| 项 | 内容 |
+| --- | --- |
+| 裁定 | `REVIEW: BLOCK`，**0 条代码质量阻断 + 3 条 API 形状必修 + 5 条 NOTE**。审查组逐行 diff 了 #27 版本，确认「规则无静默改动」；三处反向验证也逐条复现、失败信息逐字一致 |
+| **必修 1：`settle` 自己生成 id** | 内部 `randomUUID()` 让「同一次操作的重试」变成两笔结算，**双击即二次扣款**。改为收调用方的 `settlementId`，重复 id 返回 `Duplicate` 且不扣款。`Settled` 同时返回 `resultingWorld`/`resultingCamp`，调用方不必再回存储重读 |
+| **必修 2：余额无属主** | 裸 `long balance` 允许「报价给 Alice、余额查的是 Bob」通过，然后按 Alice 扣款——正好重开了 payer 想堵的洞。新增 `Balance(owner, amount)`，必须等于 `quoted.payer()` |
+| **必修 3：`recover` 顺序未声明** | 它不重读台账；若在旧意图之后又发生新购买，重放会发**第二份世界首免 + 第二份赠品**。现在接口明确「必须在本世界接受任何新结算之前完成」，并有 `recovered(boolean)` 闸门 |
+| 另修 NOTE-2（真问题） | 测试替身无条件把设施加进世界认领，与接口注释相反 → **「付费不消耗世界首免」在结算层根本没有断言**。替身改为按 `kind()` 分支，并显式断言付费后 `claimedInLedger` 为空 |
+| NOTE-1（我的错） | D73 与 PROGRESS 写「13 + 8」，实际是 **12 + 9**。又是「数字和清单不同源」。现在写 12 + 13（本轮又加 4 条） |
+| 反向验证 ×4 | ① 去幂等 → `expected: <1> but was: <2>`；② 去过期校验 → 3 条；③ 允许付费带赠品 → 1 条；④ **去掉重复 id 检查** → `a double click must not be two settlements`；**去掉余额属主检查** → `a quote priced for Alice must not be approved against Bob's money`；**替身改回无条件认领** → `the double starts empty...` |
+| 验收 | `build --rerun-tasks` ✅ **228/228（27 类）**；`runGameTest` ✅ **127 全过**；camp 两个测试类 **12 + 13 = 25** |
+| 仍不声称 | 无方块/掉落/UI/网络/存档；`Journal`/`Effects` 无生产实现；并发抢首免需集成测试；中断重载是内存模拟 |
+| NOTE-5 接受 | 本分支已把 #27 的 Java 部分搬到 main 基线，合并后 #27 只剩 docs，需要 rebase 成纯文档 PR |
+
 ## 2026-12-09 — M2 授权内核落地 + 结算协议（D73）
 
 | 项 | 内容 |
@@ -10,7 +25,7 @@
 | **结算协议（本轮的实质新增）** | `FacilitySettlement`：意图 → 两侧效果 → 完成标记，可重放。端口 `Journal` + `Effects`（三个效果各自幂等，按 `settlementId`）。`recover()` 启动时补齐未完成项。这是 D72 决策 6 的落地形式 |
 | 为什么进内核而不是「以后补」 | 不把这层做出来，接线的人一定会写成「先扣再写」——玩家 attachment 与世界台账**独立落盘**，同一 tick 不等于同一次提交 |
 | 两处我改掉的原设计 | ① `FeeKind` 不能由 `fee == 0` 推断（零元标准价是真实付费购买，不赠礼）；② `plan` 收到负数标准价应返回 `Refusal.INVALID_STANDARD_FEE` 而不是抛异常，与其它拒绝路径一致 |
-| 测试 | #27 的 7 条 → **21 条**（`FacilityAuthorizationTest` 13 + `FacilitySettlementTest` 8）。补审查组点名的四个口子（null 入参、负数标准价、同营地连续购买、付款人）+ 结算的四种中断点 |
+| 测试 | #27 的 7 条 → **21 条**（`FacilityAuthorizationTest` 12 + `FacilitySettlementTest` 9）。补审查组点名的四个口子（null 入参、负数标准价、同营地连续购买、付款人）+ 结算的四种中断点 |
 | **反向验证 ×3（均精确失败后恢复）** | ① 去掉 `Effects` 幂等判断 → `recovery must not debit the player again ==> expected: <1> but was: <2>`（**双重扣款**，正是协议要防的）；② 去掉过期报价校验 → 3 条失败，含 `expected: <STALE_QUOTE> but was: <Plan[fee=0, ...]>`；③ 允许付费带赠品 → `the record refuses an impossible combination` |
 | 验收 | `build --rerun-tasks` ✅ **224/224（27 类）**；`runGameTest` ✅ **127 全过** |
 | **没有做（不声称）** | 无方块/掉落/UI/网络/存档实现，`Journal`/`Effects` **没有任何生产实现**；并发（两人抢同一首免）纯类测不了；「中断后重载」用的是内存 Journal 模拟，不是真实重载 |

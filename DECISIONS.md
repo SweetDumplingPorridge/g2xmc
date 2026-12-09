@@ -1313,15 +1313,31 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
 - **决策 6（负数标准价改成 `Refusal`，不抛异常）**：`plan` 原来会抛 `IllegalArgumentException`，
   与其它所有拒绝路径的失败模式不一致。新增 `Refusal.INVALID_STANDARD_FEE`。
   `quote` 仍抛——那是构造参数错，与「这个购买被拒绝」不是一回事。
-- **测试**：从 #27 的 7 条扩到 21 条单测（`FacilityAuthorizationTest` 13 +
-  `FacilitySettlementTest` 8）。补的是审查组点名的四个口子：null 入参、负数标准价、
-  同营地连续购买、付款人记录；另加结算的中断恢复。
-- **反向验证（三处，均精确失败后恢复）**：
+- **测试**：从 #27 的 7 条扩到 **25 条**单测（`FacilityAuthorizationTest` **12** +
+  `FacilitySettlementTest` **13**）。补的是审查组点名的四个口子：null 入参、负数标准价、
+  同营地连续购买、付款人记录；另加结算的四种中断点。
+  （第一版这里写的是「13 + 8」，实际一直是 12 + 9——数字和清单又不同源，PR #32 NOTE-1 抓到。）
+- **PR #32 复审的三条必修（API 形状，接线前必须改）**：
+  1. **`settle` 不再自己生成结算 id**，改为收调用方的 `settlementId`，重复 id 返回
+     `Duplicate` 且不扣款。原因：内部 `randomUUID()` 会让「同一次操作的重试」变成两笔结算，
+     双击就是二次扣款。`Settled` 同时返回 `resultingWorld` / `resultingCamp`，
+     调用方不必再回存储重读——正是这个「留一手」让旧版看起来能用。
+  2. **余额带属主**：`Balance(owner, amount)` 替代裸 `long`，且必须等于 `quoted.payer()`。
+     旧版允许「报价给 Alice、余额查的是 Bob」通过，然后按 Alice 扣款。
+  3. **`recover` 的前置条件写进接口**：它不重读台账，因此必须在本世界接受任何新结算之前完成；
+     `recovered(boolean)` 就是这个闸门。旧版只写「每次启动都可以调」，没有声明顺序。
+- **另修 NOTE**：测试替身的 `applyAuthorization` 原来无条件把设施加进世界认领，与接口注释相反，
+  导致「付费不消耗世界首免」在结算层**没有任何断言**（只有 `plan` 层测了）。替身改为按
+  `kind()` 分支，并显式断言付费结算后 `claimedInLedger` 仍为空。
+- **反向验证（四处，均精确失败后恢复）**：
   1. 去掉 `Effects` 的幂等判断 → `recovery must not debit the player again ==> expected: <1> but was: <2>`
      （**双重扣款**，这正是协议要防的）；
   2. 去掉过期报价校验 → 3 条失败，含 `expected: <STALE_QUOTE> but was: <Plan[fee=0, ...]>`；
-  3. 允许付费购买带赠品 → `the record refuses an impossible combination`。
-- **验收**：`build --rerun-tasks` **224/224（27 类）**；`runGameTest` **127 全过**。
+  3. 允许付费购买带赠品 → `the record refuses an impossible combination`；
+  4. 去掉重复 id 检查 → `a double click must not be two settlements`；
+     去掉余额属主检查 → `a quote priced for Alice must not be approved against Bob's money`；
+     替身改回无条件认领 → `the double starts empty, so a paid purchase has to leave it empty`。
+- **验收**：`build --rerun-tasks` **228/228（27 类）**；`runGameTest` **127 全过**。
 - **未实现 / 不声称**：
   - **没有接线**：没有方块、掉落、UI、网络、存档实现；`Journal`/`Effects` 没有任何生产实现。
   - **并发未测**：两人抢同一首免的用例属集成/双人服，纯类测不了。内核只保证

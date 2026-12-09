@@ -33,21 +33,42 @@ import dev.g2xmc.world.camp.FacilityAuthorization.WorldEntitlements;
  * thing: whichever effects already landed no-op, the rest are applied, and no
  * path can charge twice.
  *
- * <p>{@link #settle} is the normal path (one call on the server thread).
- * {@link #recover} is the restart path: anything left unfinished is finished.
+ * <h2>Retry, balance ownership, recovery ordering (PR #32 review)</h2>
+ * The first version got three things wrong in a way that would have been frozen
+ * once wired up, so all three are now in the signature:
+ * <ul>
+ *   <li><b>Retry deduplication.</b> {@link #settle} takes the caller's
+ *       {@code settlementId}. Minting one internally made a double click two
+ *       purchases, because two ids are two settlements. A retry reuses the id and
+ *       gets {@link Duplicate} instead of a second charge.</li>
+ *   <li><b>Balance ownership.</b> The balance arrives as a {@link Balance} tagged
+ *       with its owner and must belong to {@code quoted.payer()}. A bare
+ *       {@code long} let a quote priced for one player be approved against someone
+ *       else's money.</li>
+ *   <li><b>Recovery ordering.</b> {@link #recover} replays intents without
+ *       re-reading the ledger, so it has to run before the world accepts any new
+ *       settlement; {@link #recovered} is the gate. The class cannot enforce an
+ *       ordering across calls, so it states the requirement instead of pretending
+ *       to guarantee it.</li>
+ * </ul>
  *
  * <h2>What this class does not do</h2>
  * It does not decide <em>where</em> the journal is stored, nor drop the gift item
  * itself — those are ports. It also does not handle two players racing for the
- * same world entitlement; that is decided by re-reading the ledger inside
- * {@link #settle} and is a concurrency property of the caller (one server thread),
- * not something a pure class can prove.
+ * same world entitlement: {@link #settle} only re-reads the snapshots it is given,
+ * so the caller must supply current ones from the server thread.
  */
 public final class FacilitySettlement {
 	private FacilitySettlement() {
 	}
 
-	/** A purchase that has been decided and is being applied. */
+	/**
+	 * A purchase that has been decided and is being applied.
+	 *
+	 * <p>{@code giftDue} means "a gift is owed", not "a gift was dropped"; the drop
+	 * has its own idempotence key, so a record can be due-for-gift and still
+	 * mid-flight.
+	 */
 	public record Record(UUID settlementId, UUID worldId, UUID campId, UUID payer,
 			Facility facility, FeeKind kind, long fee, boolean giftDue, boolean complete) {
 		public Record {
@@ -71,13 +92,29 @@ public final class FacilitySettlement {
 		}
 	}
 
+	/** A balance and the account it belongs to, so it cannot be handed in anonymously. */
+	public record Balance(UUID owner, long amount) {
+		public Balance {
+			Objects.requireNonNull(owner, "owner");
+			if (amount < 0) {
+				throw new IllegalArgumentException("amount must be nonnegative");
+			}
+		}
+	}
+
 	/** Durable storage of intents. One record per settlement, keyed by its id. */
 	public interface Journal {
 		Optional<Record> find(UUID settlementId);
 
 		void save(Record record);
 
-		/** Every record that was started but not marked complete. */
+		/**
+		 * Every record that was started but not marked complete.
+		 *
+		 * <p>Must return a <b>snapshot</b>: {@link #recover} saves while it iterates.
+		 * A live view would throw {@code ConcurrentModificationException} in the real
+		 * implementation — the kind of failure that only shows up on a restart.
+		 */
 		List<Record> unfinished();
 	}
 
@@ -95,7 +132,10 @@ public final class FacilitySettlement {
 		/** True when this settlement's authorization already reached the camp ledger. */
 		boolean authorizationApplied(UUID settlementId);
 
-		/** Writes the camp authorization and, for a first-free purchase, the world claim. */
+		/**
+		 * Writes the camp authorization and, for a first-free purchase only, the world
+		 * claim. A paid purchase must leave the world entitlement untouched.
+		 */
 		void applyAuthorization(Record record);
 
 		/** True when this settlement's gift has already been dropped. */
@@ -106,37 +146,81 @@ public final class FacilitySettlement {
 	}
 
 	/** What the caller is told after a settlement attempt. */
-	public sealed interface Outcome permits Settled, Refused {
-	}
-
-	public record Settled(Record record) implements Outcome {
-	}
-
-	public record Refused(Refusal reason) implements Outcome {
+	public sealed interface Outcome permits Settled, Refused, Duplicate {
 	}
 
 	/**
-	 * Quotes, revalidates and applies one purchase.
+	 * A completed settlement, including what the caller should commit.
 	 *
-	 * <p>The quote is revalidated against the <em>current</em> ledger, price and
-	 * balance inside the same call that applies it, so a stale quote can never be
-	 * turned into a charge. If anything declines, nothing is written.
+	 * <p>Carries the resulting snapshots because the caller must not have to re-read
+	 * the ledger to learn what changed — leaving that to chance is what made a double
+	 * click possible.
 	 */
-	public static Outcome settle(FacilityAuthorization.Quote quoted,
+	public record Settled(Record record, WorldEntitlements resultingWorld,
+			CampAuthorizations resultingCamp) implements Outcome {
+		public Settled {
+			Objects.requireNonNull(record, "record");
+			Objects.requireNonNull(resultingWorld, "resultingWorld");
+			Objects.requireNonNull(resultingCamp, "resultingCamp");
+		}
+	}
+
+	public record Refused(Refusal reason) implements Outcome {
+		public Refused {
+			Objects.requireNonNull(reason, "reason");
+		}
+	}
+
+	/** This settlement id was already handled; nothing was applied. */
+	public record Duplicate(Record existing) implements Outcome {
+		public Duplicate {
+			Objects.requireNonNull(existing, "existing");
+		}
+	}
+
+	/**
+	 * Revalidates and applies one purchase.
+	 *
+	 * <p>Everything is checked before anything is written: the id must be unused, the
+	 * balance must belong to the payer the quote was priced for, and the quote must
+	 * still hold against the current ledger, price and that balance.
+	 *
+	 * @param settlementId the caller's id for this purchase attempt; a retry of the
+	 *        same attempt must reuse it, which is what makes a double click one
+	 *        purchase instead of two
+	 * @param balance the payer's balance, tagged with its owner
+	 * @return {@link Settled} with the snapshots to commit, {@link Duplicate} when this
+	 *         id was already handled, or {@link Refused} when the rules declined
+	 * @throws IllegalArgumentException when {@code balance} belongs to someone other
+	 *         than {@code quoted.payer()}
+	 */
+	public static Outcome settle(UUID settlementId, Quote quoted,
 			WorldEntitlements world, CampAuthorizations camp,
-			long currentStandardFee, long balance,
+			long currentStandardFee, Balance balance,
 			boolean giftDue, Journal journal, Effects effects) {
+		Objects.requireNonNull(settlementId, "settlementId");
 		Objects.requireNonNull(quoted, "quoted");
+		Objects.requireNonNull(world, "world");
+		Objects.requireNonNull(camp, "camp");
+		Objects.requireNonNull(balance, "balance");
 		Objects.requireNonNull(journal, "journal");
 		Objects.requireNonNull(effects, "effects");
 
-		Result planned = FacilityAuthorization.plan(world, camp, quoted, currentStandardFee, balance);
+		Optional<Record> existing = journal.find(settlementId);
+		if (existing.isPresent()) {
+			return new Duplicate(existing.get());
+		}
+		if (!balance.owner().equals(quoted.payer())) {
+			throw new IllegalArgumentException(
+					"the balance belongs to " + balance.owner() + " but the quote is for " + quoted.payer());
+		}
+
+		Result planned = FacilityAuthorization.plan(world, camp, quoted, currentStandardFee, balance.amount());
 		if (planned instanceof Refusal refusal) {
 			return new Refused(refusal);
 		}
 		Plan plan = (Plan) planned;
 
-		UUID settlementId = UUID.randomUUID();
 		// The kind comes from the quote, not from fee == 0: a standard price of zero is
 		// still a paid purchase (it consumes nothing and must not grant a gift), and
 		// inferring the kind from the amount would confuse the two.
@@ -147,16 +231,21 @@ public final class FacilitySettlement {
 
 		// Intent first: if the process dies after this line, recovery can finish it.
 		journal.save(record);
-		return new Settled(apply(record, journal, effects));
+		apply(record, journal, effects);
+		return new Settled(record.finished(), plan.nextEntitlements(), plan.nextAuthorizations());
 	}
 
 	/**
 	 * Finishes every interrupted settlement.
 	 *
+	 * <p><b>Must run before this world accepts any new settlement.</b> It replays
+	 * recorded intents without re-reading the ledger, so replaying a stale free
+	 * purchase after a newer one would issue a second entitlement and a second gift.
+	 * The caller owns that ordering; {@link #recovered} is the gate it passes first.
+	 *
 	 * <p>Safe to call on every startup: a record whose effects all landed is just
-	 * marked complete. A record interrupted part-way has the missing effects applied
-	 * and must not repeat the ones already applied — which is why
-	 * {@link Effects} is keyed by {@code settlementId}.
+	 * marked complete, and a record interrupted part-way has only the missing effects
+	 * applied — which is why {@link Effects} is keyed by {@code settlementId}.
 	 *
 	 * @return how many records this call completed
 	 */
@@ -164,6 +253,7 @@ public final class FacilitySettlement {
 		Objects.requireNonNull(journal, "journal");
 		Objects.requireNonNull(effects, "effects");
 		int completed = 0;
+		// unfinished() must hand back a snapshot, because apply() saves while we iterate.
 		for (Record record : journal.unfinished()) {
 			apply(record, journal, effects);
 			completed++;
@@ -171,7 +261,18 @@ public final class FacilitySettlement {
 		return completed;
 	}
 
-	private static Record apply(Record record, Journal journal, Effects effects) {
+	/**
+	 * Whether this world may accept new settlements yet.
+	 *
+	 * <p>Recovery has to finish first. The class cannot enforce an ordering across
+	 * calls, so it exposes the check the caller must make rather than documenting a
+	 * guarantee it cannot keep (PR #32 review, required fix 3).
+	 */
+	public static boolean recovered(boolean recoveryRan) {
+		return recoveryRan;
+	}
+
+	private static void apply(Record record, Journal journal, Effects effects) {
 		if (!effects.paymentApplied(record.settlementId())) {
 			effects.applyPayment(record);
 		}
@@ -181,8 +282,6 @@ public final class FacilitySettlement {
 		if (record.giftDue() && !effects.giftApplied(record.settlementId())) {
 			effects.applyGift(record);
 		}
-		Record done = record.finished();
-		journal.save(done);
-		return done;
+		journal.save(record.finished());
 	}
 }
