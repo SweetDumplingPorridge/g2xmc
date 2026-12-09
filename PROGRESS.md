@@ -1,5 +1,93 @@
 # PROGRESS
 
+## 2026-12-09 — PR #32 复审第五轮：同营地占位分支（D73 修订五）
+
+| 项 | 内容 |
+| --- | --- |
+| 裁定 | **BLOCK**，只有 1 条阻断；其余（单台账、贯通回归、恢复顺序、编号、#31 边界）全部认可 |
+| **阻断（第三次提，真的没测）** | `firstUnfinishedFor` 的 `sameCamp` 分支**没有任何测试能让它为 true**。我先自己复现：把 `boolean sameCamp = record.campId().equals(quoted.campId())` 改成 `false`，**237 条里 0 条失败**——确实全绿。这条保护的是**付费购买的二次扣款**：付费不占世界键，同一营地第二笔只靠它挡 |
+| 补的测试 | `anUnfinishedPaidIntentBlocksASecondPaidPurchaseAtTheSameCamp`：先 `seedClaim(WEAPON_VAULT)` 让两笔都是付费档，第一笔扣款后授权失败留下未完成记录，**同营地同设施不同 id** 的第二笔 → `Pending`、`key` 是 `camp:…`、未写入意图、未再扣款 |
+| 反向验证 | 同上 probe（`sameCamp = false`）→ 新测试**精确失败**：`a second paid purchase must not plan while the first is unfinished ==> expected: <Pending> but was: <Settled>`。恢复后全绿 |
+| NOTE-1 采纳 | `FacilityAuthorization.plan` 从 `public` 降为**包内可见**：`settle` 是唯一允许对 plan 行动的入口，公开它就能「配对错账户」绕开校验。测试同包，仍可调用 |
+| NOTE-2 采纳 | `Ledger` 与 `Effects` 的 Javadoc 现在明说**必须指向同一份存储**，并说明分成两份会让 stale 检查失效 |
+| NOTE-3 采纳 | `Recovery.permanent()` 的失败会**永久占键**，人工处置流程（补偿/退款/放行）已写进 #31 验收项，不只留一句「有人会看」 |
+| 验收 | `build --rerun-tasks` ✅ **237/237（27 类）**；`runGameTest` ✅ **127 全过**；camp **12 + 22 = 34** |
+| 教训 | **分支覆盖要靠探针证明，不能靠「看着像覆盖了」**。我前两轮都以为 free×两营地那条顺带测到了 `sameCamp`，实际它在 `facility` 比较处就走了 |
+
+## 2026-12-09 — PR #32 复审第四轮：贯通回归 + 编号统一（D73 修订四）
+
+| 项 | 内容 |
+| --- | --- |
+| 裁定 | 方向通过，**合并前补一个贯通回归** + 统一编号。两条都成立 |
+| **测试的实质漏洞（真问题）** | 旧 `aStaleFreeQuoteIsRefusedOnceAnotherCampHasClaimed` 里，A 结算后**由测试手动 `ledger.claim(...)`**，而 `CountingEffects` 写的是**另一份集合**。后果：A 的授权即使没反映到受理读取的台账，测试照样过。本地报告把它说成「同一张报价贯穿」，不成立 |
+| 修法 | `LedgerStore` 成为**唯一**内存台账：`Ledger` 读它，`Effects` 通过 `store::commit` 写它。测试不再手动补认领 |
+| 新贯通测试 | `theSameFreeQuoteGoesPendingThenStaleThenBuysPaidOnce`：**同一张 B 报价** → A 挂起 → B `Pending` → 恢复 A（授权经同一 store 写入）→ B 同一张报价 `STALE_QUOTE`、无扣款、无第二份赠品 → B 新报价 → 付费一次、赠品仍只有 1 |
+| 恢复测试顺序 | 让**失败的那笔排在前面**（`LinkedHashMap` 保序），并断言 `unfinished().get(0)` 是它——这样才真的证明「遇到失败后继续处理」 |
+| **反向验证（关键）** | ① 让授权效果不写台账（模拟旧 bug）→ **4 条失败**，含 `the recovered authorization must be visible to admission`；② `recover` 遇失败 `break` → `and the pass continued past it to complete the second` 失败 |
+| **编号统一** | `#34` / `#36` 既不是 issue 也不是 PR（都是我自己的复审轮次；`cf56421`、`bf6c896` 都是本 PR 的提交）。已把 D73、PROGRESS、源码与测试注释统一成 **PR #32 复审第 N 轮 / Issue #31**；未改写已发布提交标题 |
+| 验收 | `build --rerun-tasks` ✅ **237/237（27 类）**；`runGameTest` ✅ **127 全过**；camp **12 + 22 = 34** |
+| #31 不变 | 真实流程接入前仍要验证：领取赠品后重启去重、付款人同币种余额预留、**未知/未激活营地必须拒绝**（不能当成「空授权的合法营地」）。**另加**：`Recovery.permanent()` 报告的记录会**永久占键**，必须有明确的人工处置流程（补偿／退款／放行），不能只留「有人会看」。暂不接付费 UI |
+
+## 2026-12-09 — PR #32 复审第三轮：受理边界读权威台账（D73 修订三）
+
+| 项 | 内容 |
+| --- | --- |
+| 裁定 | **暂不合并**，1 条 P1 + 2 条测试/诊断整改。P1 成立，是我上一轮修法的漏洞 |
+| **P1：占位结束后仍可能用旧台账放行** | `settle` 扫未完成记录，但 `plan` 用的是**调用方传的** `world/camp`。A 挂起时挡住 B；**A 完成后 B 的旧报价又能按旧快照被判免费** → 一份首免两份。修法：新增 `Ledger` 端口，`settle` 在受理边界**自己读权威台账**再 `plan`。旧免费报价现在会得到 `STALE_QUOTE`，必须重新报价，且只能按付费买 |
+| 对应的测试 | `aStaleFreeQuoteIsRefusedOnceAnotherCampHasClaimed`：**同一张 B 的免费报价** → A 挂起时挡住 → A 完成后该报价过期、不扣款、不发第二份赠品 → 只有重新报价才能付费买一次 |
+| 付款边界留给 #31 | 不同营地不代表不同账本：同一玩家的付费意图在扣款前挂起时，不能再用「已承诺的那笔余额」走另一营地的购买。这属权威付款适配器（预留余额或按 payer×currency 串行化），本 PR 不接真实存档 |
+| **测试整改（真问题）** | 旧的「一阻塞一完成」测试在调 `recover` 前已把第二笔结完，还断言 `completed` 为空——**没证明两笔都未完成时会怎样**。新测试同时留两笔未完成，断言一笔进 `completed`、一笔进 `failed` |
+| **诊断整改** | `Recovery` 改为 `Map<UUID, Failure(reason, permanent)>`；`Effects.Unavailable` 表示「暂时不可用」（可重试），其它异常为永久；**不再用裸 `blocked` 集合**。`recover` **从不释放**可能已扣款的意图 |
+| **错配整改** | `Mismatched` 不再携带旧记录，只回 `settlementId`——注释说「不返回旧记录」，旧实现却带着，自相矛盾 |
+| 反向验证 ×3 | 去掉过期判定 → `expected: <Refused> but was: <Settled>`；去掉永久/可重试分类 → `a bare exception is reported as needing a human` 失败； |
+| 验收 | `build --rerun-tasks` ✅ **236/236（27 类）**；`runGameTest` ✅ **127 全过**；camp **12 + 21 = 33** |
+| 仍未做 | 无方块/掉落/UI/网络/存档；`Ledger`/`Journal`/`Effects` 均无生产实现；真实重启与双人服按 #31 |
+
+## 2026-12-09 — PR #32 复审第二轮：闸门真正参与受理（D73 修订二）
+
+| 项 | 内容 |
+| --- | --- |
+| 裁定 | **暂不合并**，3 条 P1。全部成立，且第一条是我最该被批评的：**写了一个没人调用的闸门** |
+| **P1-1：`recovered()` 形同虚设** | 它只 `return recoveryRan`，`settle` 从头到尾没调用过。结果「免费意图已记录、授权未落地」时，另一营地的不同请求仍会基于未认领的台账进入 → 可能两份首免。改为**真正的占位**：同 camp×facility（免费购买还包括 world×facility）有未完成意图 → 对该键返回 `Pending`；**不相干的键照常放行** |
+| **P1-2：未完成态只回 `Duplicate`** | 旧查重分支既不核对原记录的付款人/意图，也不续跑。现在三分：已完成 → 原收据；未完成 → **续跑**（效果按 id 幂等）；付款人或设施不符 → `Mismatched`，绝不返回旧记录 |
+| **P1-3：两个写入入口** | `apply` 已经调 `Effects.applyAuthorization` 并标完成，却又返回快照让调用方「提交」。调用方拿旧快照写回会覆盖后来的购买。`Settled` **只返回收据**，快照字段删除 |
+| 另两条 | `recover` → `Recovery(completed, blocked)`，**一条失败不中断其余**；`Journal.unfinished()` 契约写明必须返回快照 |
+| 反向验证 ×3 | 去掉占位 → `expected: <Pending> but was: <Settled>`；未完成 id 当重复 → resume 测试失败；去掉错配检查 → `a mismatched request must not be told its own purchase succeeded` |
+| 验收 | `build --rerun-tasks` ✅ **233/233（27 类）**；`runGameTest` ✅ **127 全过**；camp **12 + 18 = 30** |
+| 仍未做 | 无方块/掉落/UI/网络/存档；`Journal`/`Effects` 无生产实现；真实重启与双人服按 #31 验收 |
+| 教训 | **不要写「调用方必须自己保证」的 API**——写出来的闸门没人调用，就等于没有。要么在入口强制，要么别声称 |
+
+## 2026-12-09 — PR #32 复审整改：结算 API 形状（D73 修订）
+
+| 项 | 内容 |
+| --- | --- |
+| 裁定 | `REVIEW: BLOCK`，**0 条代码质量阻断 + 3 条 API 形状必修 + 5 条 NOTE**。审查组逐行 diff 了 #27 版本，确认「规则无静默改动」；三处反向验证也逐条复现、失败信息逐字一致 |
+| **必修 1：`settle` 自己生成 id** | 内部 `randomUUID()` 让「同一次操作的重试」变成两笔结算，**双击即二次扣款**。改为收调用方的 `settlementId`，重复 id 返回 `Duplicate` 且不扣款。`Settled` 同时返回 `resultingWorld`/`resultingCamp`，调用方不必再回存储重读 |
+| **必修 2：余额无属主** | 裸 `long balance` 允许「报价给 Alice、余额查的是 Bob」通过，然后按 Alice 扣款——正好重开了 payer 想堵的洞。新增 `Balance(owner, amount)`，必须等于 `quoted.payer()` |
+| **必修 3：`recover` 顺序未声明** | 它不重读台账；若在旧意图之后又发生新购买，重放会发**第二份世界首免 + 第二份赠品**。现在接口明确「必须在本世界接受任何新结算之前完成」，并有 `recovered(boolean)` 闸门 |
+| 另修 NOTE-2（真问题） | 测试替身无条件把设施加进世界认领，与接口注释相反 → **「付费不消耗世界首免」在结算层根本没有断言**。替身改为按 `kind()` 分支，并显式断言付费后 `claimedInLedger` 为空 |
+| NOTE-1（我的错） | D73 与 PROGRESS 写「13 + 8」，实际是 **12 + 9**。又是「数字和清单不同源」。现在写 12 + 13（本轮又加 4 条） |
+| 反向验证 ×4 | ① 去幂等 → `expected: <1> but was: <2>`；② 去过期校验 → 3 条；③ 允许付费带赠品 → 1 条；④ **去掉重复 id 检查** → `a double click must not be two settlements`；**去掉余额属主检查** → `a quote priced for Alice must not be approved against Bob's money`；**替身改回无条件认领** → `the double starts empty...` |
+| 验收 | `build --rerun-tasks` ✅ **228/228（27 类）**；`runGameTest` ✅ **127 全过**；camp 两个测试类 **12 + 13 = 25** |
+| 仍不声称 | 无方块/掉落/UI/网络/存档；`Journal`/`Effects` 无生产实现；并发抢首免需集成测试；中断重载是内存模拟 |
+| NOTE-5 接受 | 本分支已把 #27 的 Java 部分搬到 main 基线，合并后 #27 只剩 docs，需要 rebase 成纯文档 PR |
+
+## 2026-12-09 — M2 授权内核落地 + 结算协议（D73）
+
+| 项 | 内容 |
+| --- | --- |
+| 触发 | M0 文档已合入 main（`0c160e3`），owner 指定继续推进 M2 落地 |
+| 基线 | 从 `origin/main` 新切 `auto/20261209-0445-m2-facility-kernel`，**不叠 dot 分支**（#19 当前 `CONFLICTING`） |
+| 内核 | `FacilityAuthorization` 从 PR #27 搬过来，规则不变；**新增 payer**（`quote(...)` 与 `Quote`）。审查组当初的两个缺口之一「谁付钱没进模型」在此补上 |
+| **结算协议（本轮的实质新增）** | `FacilitySettlement`：意图 → 两侧效果 → 完成标记，可重放。端口 `Journal` + `Effects`（三个效果各自幂等，按 `settlementId`）。`recover()` 启动时补齐未完成项。这是 D72 决策 6 的落地形式 |
+| 为什么进内核而不是「以后补」 | 不把这层做出来，接线的人一定会写成「先扣再写」——玩家 attachment 与世界台账**独立落盘**，同一 tick 不等于同一次提交 |
+| 两处我改掉的原设计 | ① `FeeKind` 不能由 `fee == 0` 推断（零元标准价是真实付费购买，不赠礼）；② `plan` 收到负数标准价应返回 `Refusal.INVALID_STANDARD_FEE` 而不是抛异常，与其它拒绝路径一致 |
+| 测试 | #27 的 7 条 → **21 条**（`FacilityAuthorizationTest` 12 + `FacilitySettlementTest` 9）。补审查组点名的四个口子（null 入参、负数标准价、同营地连续购买、付款人）+ 结算的四种中断点 |
+| **反向验证 ×3（均精确失败后恢复）** | ① 去掉 `Effects` 幂等判断 → `recovery must not debit the player again ==> expected: <1> but was: <2>`（**双重扣款**，正是协议要防的）；② 去掉过期报价校验 → 3 条失败，含 `expected: <STALE_QUOTE> but was: <Plan[fee=0, ...]>`；③ 允许付费带赠品 → `the record refuses an impossible combination` |
+| 验收 | `build --rerun-tasks` ✅ **224/224（27 类）**；`runGameTest` ✅ **127 全过** |
+| **没有做（不声称）** | 无方块/掉落/UI/网络/存档实现，`Journal`/`Effects` **没有任何生产实现**；并发（两人抢同一首免）纯类测不了；「中断后重载」用的是内存 Journal 模拟，不是真实重载 |
+| 下一步 | 接 `SavedData` 版 `Journal` + 真实 `Effects`（扣款走 `Economy.spend`，授权进营地台账，赠品用去重标记），再接方块与 UI |
+
 ## 2026-12-09 — M0 第二轮复审整改（PR #30，2 条 P1）
 
 | 项 | 内容 |
