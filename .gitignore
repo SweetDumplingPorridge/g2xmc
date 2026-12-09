@@ -92,6 +92,11 @@ tools/gameplay/decoded/UnrealLocres.exe
 tools/gameplay/decoded/*.locres
 tools/gameplay/decoded/locres_*.csv
 
+# Per-widget UAssetGUI conversions for the HUD reference: ~20 MB of intermediate
+# JSON, reproducible with extract_hud.py. The measured output (hud_out/, <500 KB)
+# is committed instead.
+tools/gameplay/decoded/hud_pack/
+
 # Local architecture bundles / scratch archives dropped into tools/ while working.
 # The handoff bundles that MUST be tracked live in tools/assets/source/.
 tools/assets.7z
