@@ -5,6 +5,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.level.Level;
 
 /**
  * Night / thunderstorm patrols. Region tier is derived from the distance to the
@@ -22,10 +23,7 @@ public final class PatrolSpawner {
 			if (!(player.level() instanceof ServerLevel level)) {
 				continue;
 			}
-			long time = level.getGameTime() % 24000L;
-			boolean night = time >= 13000L && time <= 23000L;
-			boolean storm = level.isThundering();
-			if (!night && !storm) {
+			if (!isPatrolNight(level) && !level.isThundering()) {
 				continue;
 			}
 			// Roughly one patrol every 4 minutes per player.
@@ -34,6 +32,16 @@ public final class PatrolSpawner {
 			}
 			spawnPatrol(level, player);
 		}
+	}
+
+	/** Whether this level's time is in the patrol window. Thunder is checked separately. */
+	public static boolean isPatrolNight(ServerLevel level) {
+		// Sleeping and /time change the Overworld sky clock, not the elapsed ticks.
+		// Keep the existing timing outside the Overworld, where a clock may not exist.
+		long time = Level.OVERWORLD.equals(level.dimension())
+				? Math.floorMod(level.getDefaultClockTime(), 24000L)
+				: level.getGameTime() % 24000L;
+		return time >= 13000L && time <= 23000L;
 	}
 
 	private static void spawnPatrol(ServerLevel level, ServerPlayer player) {

@@ -28,6 +28,7 @@ import dev.g2xmc.registry.G2Items;
 import dev.g2xmc.skill.SkillExecutor;
 import dev.g2xmc.world.MarkerRegistry;
 import dev.g2xmc.world.MarkerStructures;
+import dev.g2xmc.world.PatrolSpawner;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerEntityEvents;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
@@ -49,6 +50,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.monster.zombie.Zombie;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.biome.Biomes;
 import net.minecraft.world.level.block.Blocks;
@@ -227,6 +229,29 @@ public final class SliceGameTest {
 		helper.assertTrue(profile.scrap == 30, "a refused press must not charge, was " + profile.scrap);
 		helper.assertTrue(WeaponReserve.of(gun) == WeaponReserve.capacity(def),
 				"the reserve must not change");
+		helper.succeed();
+	}
+
+	@GameTest(maxTicks = 40)
+	public void overworldPatrolNightUsesTheSkyClock(GameTestHelper helper) {
+		ServerLevel level = helper.getLevel();
+		helper.assertTrue(Level.OVERWORLD.equals(level.dimension()),
+				"the clock test must run in the Overworld");
+		long originalClock = level.getDefaultClockTime();
+		long originalGameTime = level.getGameTime();
+		// Change and restore the shared clock in one synchronous test step.
+		try {
+			helper.setTime(6000L);
+			helper.assertFalse(PatrolSpawner.isPatrolNight(level),
+					"daylight must not satisfy the patrol night gate");
+			helper.setTime(18000L);
+			helper.assertTrue(PatrolSpawner.isPatrolNight(level),
+					"the sky clock alone must be enough to enter the patrol night window");
+			helper.assertTrue(originalGameTime == level.getGameTime(),
+					"changing the sky clock must not advance elapsed game ticks");
+		} finally {
+			helper.setTime(originalClock);
+		}
 		helper.succeed();
 	}
 
