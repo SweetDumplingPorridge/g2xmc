@@ -29,7 +29,7 @@ import dev.g2xmc.world.camp.FacilityAuthorization.WorldEntitlements;
  * charge with no authorization or an authorization with no charge. Calling the two
  * in sequence is not a transaction.
  *
- * <h2>The admission boundary owns the ledger (PR #36 review, P1)</h2>
+ * <h2>The admission boundary owns the ledger (PR #32 review, round 3, P1)</h2>
  * Earlier versions planned against snapshots supplied by the caller, which left a
  * hole the reservation could not close: while camp A's free intent was unfinished it
  * blocked B, but once A completed, B's <em>old</em> quote was re-planned against B's
@@ -43,7 +43,7 @@ import dev.g2xmc.world.camp.FacilityAuthorization.WorldEntitlements;
  * free quote never silently becomes paid, and a stale free quote never rides in on a
  * snapshot the caller has been holding.
  *
- * <h2>Retries (PR #34 review, required fix 2)</h2>
+ * <h2>Retries (PR #32 review, round 2, fix 2)</h2>
  * The same {@code settlementId} now distinguishes three cases:
  * <ul>
  *   <li>completed → {@link Settled} with the original receipt, nothing re-applied;</li>
@@ -114,7 +114,7 @@ public final class FacilitySettlement {
 	 * The authoritative world ledger, read inside the admission boundary.
 	 *
 	 * <p>Deliberately a port rather than snapshots handed in by the caller: the point
-	 * of the PR #36 fix is that a stale snapshot must not admit a purchase. The real
+	 * of the PR #32 round-3 fix is that a stale snapshot must not admit a purchase. The real
 	 * implementation reads world storage; a test supplies a fake.
 	 */
 	public interface Ledger {

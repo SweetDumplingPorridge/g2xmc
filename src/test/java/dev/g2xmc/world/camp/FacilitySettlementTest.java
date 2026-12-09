@@ -11,6 +11,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -40,53 +41,78 @@ import dev.g2xmc.world.camp.FacilitySettlement.Settled;
  * The settlement protocol: a crash between the two halves must be recoverable, and
  * recovery must never charge twice.
  *
- * <p>The ledger is a fake that tests can move independently of the caller, which is
- * what lets {@link #aStaleFreeQuoteIsRefusedOnceAnotherCampHasClaimed} prove the
- * PR #36 point: admission reads the authority, not a snapshot the caller has been
- * holding.
+ * <p><b>One store.</b> {@link LedgerStore} is what the {@code Ledger} port reads and
+ * what the {@code Effects} double writes into. No test mirrors an effect into the
+ * ledger by hand, so an authorization that never reached the ledger admission reads
+ * makes the tests fail — which is exactly the PR #32 round-3 concern.
  */
 class FacilitySettlementTest {
 	private static final long STANDARD_FEE = 20;
 	private static final UUID ALICE = new UUID(0, 10);
 	private static final UUID BOB = new UUID(0, 11);
 	private static final UUID WORLD_ID = new UUID(0, 1);
+	private static final UUID NORTH_ID = new UUID(0, 2);
+	private static final UUID SOUTH_ID = new UUID(0, 3);
 
-	private final FakeLedger ledger = new FakeLedger();
-	private final CampAuthorizations north = new CampAuthorizations(new UUID(0, 2), Set.of());
-	private final CampAuthorizations south = new CampAuthorizations(new UUID(0, 3), Set.of());
+	private final LedgerStore store = new LedgerStore();
+	private final Ledger ledger = store.reader();
 
-	/** The authority, mutable so a test can change the world under a held quote. */
-	private static final class FakeLedger implements Ledger {
+	/** The one in-memory ledger: read by admission, written by the effects. */
+	private static final class LedgerStore {
 		private WorldEntitlements world = new WorldEntitlements(WORLD_ID, Set.of());
-		private final Map<UUID, CampAuthorizations> camps = new HashMap<>();
+		private final Map<UUID, Set<Facility>> camps = new HashMap<>();
 
-		@Override
-		public WorldEntitlements world() {
-			return world;
+		Ledger reader() {
+			return new Ledger() {
+				@Override
+				public WorldEntitlements world() {
+					return world;
+				}
+
+				@Override
+				public CampAuthorizations camp(UUID campId) {
+					return new CampAuthorizations(campId, camps.getOrDefault(campId, Set.of()));
+				}
+			};
 		}
 
-		@Override
-		public CampAuthorizations camp(UUID campId) {
-			return camps.getOrDefault(campId, new CampAuthorizations(campId, Set.of()));
+		/** What the settlement service does when it commits an authorization. */
+		void commit(UUID campId, Facility facility, FeeKind kind) {
+			Set<Facility> camp = new HashSet<>(camps.getOrDefault(campId, Set.of()));
+			camp.add(facility);
+			camps.put(campId, Set.copyOf(camp));
+			if (kind == FeeKind.FIRST_FREE) {
+				Set<Facility> claimed = new HashSet<>(world.claimed());
+				claimed.add(facility);
+				world = new WorldEntitlements(world.worldId(), claimed);
+			}
 		}
 
-		void claim(Facility facility) {
-			Set<Facility> next = new HashSet<>(world.claimed());
-			next.add(facility);
-			world = new WorldEntitlements(world.worldId(), next);
+		Set<Facility> claimed() {
+			return world.claimed();
 		}
 
-		void authorize(UUID campId, Facility facility) {
-			CampAuthorizations current = camp(campId);
-			Set<Facility> next = new HashSet<>(current.authorized());
-			next.add(facility);
-			camps.put(campId, new CampAuthorizations(campId, next));
+		Set<Facility> authorized(UUID campId) {
+			return camps.getOrDefault(campId, Set.of());
+		}
+
+		/**
+		 * Marks a facility as already claimed in the world ledger, without authorizing
+		 * it for any camp. Used to price a different facility as a paid purchase.
+		 */
+		void seedClaim(Facility facility) {
+			Set<Facility> claimed = new HashSet<>(world.claimed());
+			claimed.add(facility);
+			world = new WorldEntitlements(world.worldId(), claimed);
 		}
 	}
 
-	/** Journal with the durability a real store would have: records survive a restart. */
+	/**
+	 * Journal with the durability a real store would have, and a stable iteration
+	 * order so a test can prove the pass continued past a failure.
+	 */
 	private static final class MemoryJournal implements Journal {
-		private final Map<UUID, Record> records = new HashMap<>();
+		private final Map<UUID, Record> records = new LinkedHashMap<>();
 
 		@Override
 		public Optional<Record> find(UUID settlementId) {
@@ -114,14 +140,17 @@ class FacilitySettlementTest {
 		}
 	}
 
+	/** The commit hook the effects use, so an anonymous subclass can still count calls. */
+	private interface LedgerAction {
+		void commit(UUID campId, Facility facility, FeeKind kind);
+	}
+
 	/**
-	 * Effects that record every application and can be told to fail.
-	 *
-	 * <p>Only a first-free purchase consumes the world entitlement, matching the
-	 * interface contract. An earlier version added it unconditionally, which hid the
-	 * fact that nothing asserted "a paid purchase does not consume the world claim".
+	 * Effects that record every application and write the authorization into the
+	 * <b>same</b> store the ledger reads.
 	 */
 	private static class CountingEffects implements Effects {
+		private final LedgerAction action;
 		private final Set<UUID> paid = new HashSet<>();
 		private final Set<UUID> authorized = new HashSet<>();
 		private final Set<UUID> gifted = new HashSet<>();
@@ -130,13 +159,15 @@ class FacilitySettlementTest {
 		int authorizationCalls;
 		int giftCalls;
 		long totalCharged;
-		Set<Facility> claimedInLedger = Set.of();
-		Set<Facility> authorizedInCamp = Set.of();
 
 		boolean failPayment;
 		boolean failAuthorization;
 		boolean failGift;
 		boolean unavailableGift;
+
+		CountingEffects(LedgerAction action) {
+			this.action = action;
+		}
 
 		@Override
 		public boolean paymentApplied(UUID settlementId) {
@@ -165,14 +196,7 @@ class FacilitySettlementTest {
 			}
 			authorizationCalls++;
 			authorized.add(record.settlementId());
-			Set<Facility> camp = new HashSet<>(authorizedInCamp);
-			camp.add(record.facility());
-			authorizedInCamp = Set.copyOf(camp);
-			if (record.kind() == FeeKind.FIRST_FREE) {
-				Set<Facility> next = new HashSet<>(claimedInLedger);
-				next.add(record.facility());
-				claimedInLedger = Set.copyOf(next);
-			}
+			action.commit(record.campId(), record.facility(), record.kind());
 		}
 
 		@Override
@@ -193,8 +217,17 @@ class FacilitySettlementTest {
 		}
 	}
 
-	private Quote quote(CampAuthorizations camp, UUID payer, Facility facility) {
-		return FacilityAuthorization.quote(ledger.world(), camp, payer, facility, STANDARD_FEE);
+	private CountingEffects effects() {
+		return new CountingEffects(store::commit);
+	}
+
+	/**
+	 * Prices against the current ledger, which is what a real caller would do. A test
+	 * that wants to hold a quote across a ledger change keeps the returned object.
+	 */
+	private Quote quote(UUID campId, UUID payer, Facility facility) {
+		return FacilityAuthorization.quote(store.world, new CampAuthorizations(campId, Set.of()),
+				payer, facility, STANDARD_FEE);
 	}
 
 	private static UUID id(int n) {
@@ -206,9 +239,9 @@ class FacilitySettlementTest {
 	@Test
 	void aFreeFirstPurchaseIsChargedNothingAndGrantsTheGift() {
 		MemoryJournal journal = new MemoryJournal();
-		CountingEffects effects = new CountingEffects();
+		CountingEffects effects = effects();
 
-		Outcome outcome = FacilitySettlement.settle(id(1), quote(north, ALICE, WEAPON_VAULT), ledger,
+		Outcome outcome = FacilitySettlement.settle(id(1), quote(NORTH_ID, ALICE, WEAPON_VAULT), ledger,
 				STANDARD_FEE, new Balance(ALICE, 0), true, journal, effects);
 
 		Record record = assertInstanceOf(Settled.class, outcome).record();
@@ -216,18 +249,19 @@ class FacilitySettlementTest {
 		assertEquals(0L, record.fee());
 		assertTrue(record.giftDue());
 		assertTrue(record.complete());
-		assertEquals(Set.of(WEAPON_VAULT), effects.claimedInLedger);
+		assertEquals(Set.of(WEAPON_VAULT), store.claimed(),
+				"the effect must have written the world claim into the ledger admission reads");
 		assertEquals(0L, effects.totalCharged, "a first-free purchase takes no money");
 		assertEquals(1, effects.giftCalls);
 	}
 
 	@Test
 	void aPaidPurchaseIsChargedAndLeavesTheWorldEntitlementAlone() {
-		ledger.claim(WEAPON_VAULT);
-		CountingEffects effects = new CountingEffects();
+		store.seedClaim(WEAPON_VAULT); // this facility's first-free is already spent
+		CountingEffects effects = effects();
 		MemoryJournal journal = new MemoryJournal();
 
-		Outcome outcome = FacilitySettlement.settle(id(2), quote(north, ALICE, WEAPON_VAULT), ledger,
+		Outcome outcome = FacilitySettlement.settle(id(2), quote(NORTH_ID, ALICE, WEAPON_VAULT), ledger,
 				STANDARD_FEE, new Balance(ALICE, 100), true, journal, effects);
 
 		Record record = assertInstanceOf(Settled.class, outcome).record();
@@ -236,16 +270,16 @@ class FacilitySettlementTest {
 		assertFalse(record.giftDue(), "a paid purchase never grants the workstation gift");
 		assertEquals(STANDARD_FEE, effects.totalCharged);
 		assertEquals(0, effects.giftCalls);
-		assertEquals(Set.of(), effects.claimedInLedger,
-				"the double starts empty, so a paid purchase has to leave it empty");
+		assertEquals(Set.of(WEAPON_VAULT), store.claimed(),
+				"the seed is the only world claim; the paid purchase added none");
 	}
 
 	@Test
 	void aRefusedQuoteWritesNothing() {
-		ledger.claim(WEAPON_VAULT);
-		Quote paid = quote(north, ALICE, WEAPON_VAULT);
+		store.seedClaim(WEAPON_VAULT);
+		Quote paid = quote(NORTH_ID, ALICE, WEAPON_VAULT);
 		MemoryJournal journal = new MemoryJournal();
-		CountingEffects effects = new CountingEffects();
+		CountingEffects effects = effects();
 
 		Outcome outcome = FacilitySettlement.settle(id(3), paid, ledger, STANDARD_FEE,
 				new Balance(ALICE, 5), false, journal, effects);
@@ -257,64 +291,83 @@ class FacilitySettlementTest {
 		assertEquals(0, effects.authorizationCalls);
 	}
 
-	// --- PR #36: the admission boundary reads the authority -----------------
+	// --- PR #32 r3: the admission boundary reads the authority -----------------
 
 	/**
-	 * The hole the reservation could not close, and the one this fix is about.
+	 * One quote carried the whole way, with no manual ledger bookkeeping.
 	 *
-	 * <p>B holds a free quote while the ledger was still unclaimed. A's purchase then
-	 * claims the world entitlement. B's <em>same</em> quote must now be stale: it is
-	 * refused, charges nothing, drops no second gift, and B can only buy by getting a
-	 * fresh quote — which is priced as paid.
+	 * <p>B prices while the world entitlement is unclaimed. A records its intent, then
+	 * its authorization fails, so B is <b>Pending</b>. Recovery completes A, which
+	 * writes the claim into the <em>same</em> store admission reads. B retries with the
+	 * <b>same</b> quote: STALE_QUOTE, no charge, no second gift. Only a fresh quote lets
+	 * B buy — once, as a paid purchase.
+	 *
+	 * <p>The earlier version asserted these as separate scenes and mirrored A's claim by
+	 * hand, so an authorization effect that never reached the ledger would still have
+	 * passed (PR #32 review).
 	 */
 	@Test
-	void aStaleFreeQuoteIsRefusedOnceAnotherCampHasClaimed() {
+	void theSameFreeQuoteGoesPendingThenStaleThenBuysPaidOnce() {
 		MemoryJournal journal = new MemoryJournal();
-		CountingEffects effects = new CountingEffects();
+		CountingEffects effects = effects();
+		Quote bobsQuote = quote(SOUTH_ID, BOB, WEAPON_VAULT);
+		assertEquals(FeeKind.FIRST_FREE, bobsQuote.kind());
 
-		// B prices its purchase while the world entitlement is still unclaimed.
-		Quote bobsFreeQuote = quote(south, BOB, WEAPON_VAULT);
-		assertEquals(FeeKind.FIRST_FREE, bobsFreeQuote.kind());
+		// A records its intent; the authorization step fails.
+		effects.failAuthorization = true;
+		assertThrows(IllegalStateException.class, () -> FacilitySettlement.settle(
+				id(70), quote(NORTH_ID, ALICE, WEAPON_VAULT), ledger, STANDARD_FEE,
+				new Balance(ALICE, 0), true, journal, effects));
 
-		// Meanwhile A buys first and completes.
-		assertInstanceOf(Settled.class, FacilitySettlement.settle(id(70), quote(north, ALICE, WEAPON_VAULT),
-				ledger, STANDARD_FEE, new Balance(ALICE, 0), true, journal, effects));
-		ledger.claim(WEAPON_VAULT);
-		int giftsBefore = effects.giftCalls;
-
-		// B retries with the same quote it has been holding.
-		Outcome stale = FacilitySettlement.settle(id(71), bobsFreeQuote, ledger, STANDARD_FEE,
+		// B, holding its own quote, is blocked while A is in flight.
+		Outcome blocked = FacilitySettlement.settle(id(71), bobsQuote, ledger, STANDARD_FEE,
 				new Balance(BOB, 100), true, journal, effects);
+		assertEquals(id(70), assertInstanceOf(Pending.class, blocked, "A is still in flight")
+				.blockingSettlement());
 
+		// Recovery completes A; the claim lands in the store admission reads.
+		effects.failAuthorization = false;
+		Recovery recovery = FacilitySettlement.recover(journal, effects);
+		assertEquals(Set.of(id(70)), recovery.completed());
+		assertEquals(Set.of(WEAPON_VAULT), store.claimed(),
+				"the recovered authorization must be visible to admission, not only to the effects");
+		int giftsAfterA = effects.giftCalls;
+		assertEquals(1, giftsAfterA);
+
+		// B retries with the very same quote. It must now be stale.
+		Outcome stale = FacilitySettlement.settle(id(71), bobsQuote, ledger, STANDARD_FEE,
+				new Balance(BOB, 100), true, journal, effects);
 		assertEquals(Refusal.STALE_QUOTE,
 				assertInstanceOf(FacilitySettlement.Refused.class, stale).reason(),
 				"a free quote priced before the claim must not be honoured afterwards");
 		assertEquals(0L, effects.totalCharged, "a stale quote charges nothing");
-		assertEquals(giftsBefore, effects.giftCalls, "and drops no second gift");
-		assertEquals(1, journal.size(), "only A's intent exists; the stale request wrote none");
+		assertEquals(giftsAfterA, effects.giftCalls, "and drops no second gift");
+		assertEquals(1, journal.size(), "the stale request wrote no intent of its own");
 
-		// Only a fresh quote lets B buy, and it is now a paid purchase.
-		Outcome fresh = FacilitySettlement.settle(id(72), quote(south, BOB, WEAPON_VAULT), ledger,
+		// A fresh quote is paid, charges once, grants nothing.
+		Outcome fresh = FacilitySettlement.settle(id(72), quote(SOUTH_ID, BOB, WEAPON_VAULT), ledger,
 				STANDARD_FEE, new Balance(BOB, 100), true, journal, effects);
 		Record bought = assertInstanceOf(Settled.class, fresh).record();
 		assertEquals(FeeKind.STANDARD, bought.kind());
 		assertEquals(STANDARD_FEE, bought.fee());
 		assertFalse(bought.giftDue());
+		assertEquals(STANDARD_FEE, effects.totalCharged, "exactly one charge for B");
+		assertEquals(1, effects.giftCalls, "and still exactly one gift in the world");
 	}
 
 	@Test
 	void anUnfinishedFreeIntentBlocksAnotherCampsFreeRequestForTheSameFacility() {
 		MemoryJournal journal = new MemoryJournal();
-		CountingEffects effects = new CountingEffects();
+		CountingEffects effects = effects();
 		effects.failAuthorization = true;
 
 		assertThrows(IllegalStateException.class, () -> FacilitySettlement.settle(
-				id(30), quote(north, ALICE, WEAPON_VAULT), ledger, STANDARD_FEE,
+				id(30), quote(NORTH_ID, ALICE, WEAPON_VAULT), ledger, STANDARD_FEE,
 				new Balance(ALICE, 0), true, journal, effects));
 		assertEquals(1, journal.unfinished().size());
 
 		effects.failAuthorization = false;
-		Outcome blocked = FacilitySettlement.settle(id(31), quote(south, BOB, WEAPON_VAULT), ledger,
+		Outcome blocked = FacilitySettlement.settle(id(31), quote(SOUTH_ID, BOB, WEAPON_VAULT), ledger,
 				STANDARD_FEE, new Balance(BOB, 0), true, journal, effects);
 
 		Pending pending = assertInstanceOf(Pending.class, blocked);
@@ -325,14 +378,14 @@ class FacilitySettlementTest {
 	@Test
 	void aStuckKeyDoesNotBlockADifferentFacility() {
 		MemoryJournal journal = new MemoryJournal();
-		CountingEffects effects = new CountingEffects();
+		CountingEffects effects = effects();
 		effects.failAuthorization = true;
 		assertThrows(IllegalStateException.class, () -> FacilitySettlement.settle(
-				id(32), quote(north, ALICE, WEAPON_VAULT), ledger, STANDARD_FEE,
+				id(32), quote(NORTH_ID, ALICE, WEAPON_VAULT), ledger, STANDARD_FEE,
 				new Balance(ALICE, 0), true, journal, effects));
 
 		effects.failAuthorization = false;
-		Outcome outcome = FacilitySettlement.settle(id(33), quote(north, ALICE, AMMO_RECYCLING_STATION),
+		Outcome outcome = FacilitySettlement.settle(id(33), quote(NORTH_ID, ALICE, AMMO_RECYCLING_STATION),
 				ledger, STANDARD_FEE, new Balance(ALICE, 0), true, journal, effects);
 
 		assertInstanceOf(Settled.class, outcome, "one stuck entry must not hold up unrelated ones");
@@ -342,10 +395,10 @@ class FacilitySettlementTest {
 
 	@Test
 	void retryingACompletedIdChargesOnce() {
-		ledger.claim(WEAPON_VAULT);
-		Quote paid = quote(north, ALICE, WEAPON_VAULT);
+		store.seedClaim(WEAPON_VAULT);
+		Quote paid = quote(NORTH_ID, ALICE, WEAPON_VAULT);
 		MemoryJournal journal = new MemoryJournal();
-		CountingEffects effects = new CountingEffects();
+		CountingEffects effects = effects();
 		UUID settlementId = id(10);
 
 		assertInstanceOf(Settled.class, FacilitySettlement.settle(settlementId, paid, ledger,
@@ -361,10 +414,10 @@ class FacilitySettlementTest {
 
 	@Test
 	void aBalanceFromSomeoneElseIsRejected() {
-		ledger.claim(WEAPON_VAULT);
-		Quote aliceQuote = quote(north, ALICE, WEAPON_VAULT);
+		store.seedClaim(WEAPON_VAULT);
+		Quote aliceQuote = quote(NORTH_ID, ALICE, WEAPON_VAULT);
 		MemoryJournal journal = new MemoryJournal();
-		CountingEffects effects = new CountingEffects();
+		CountingEffects effects = effects();
 
 		assertThrows(IllegalArgumentException.class, () -> FacilitySettlement.settle(
 				id(11), aliceQuote, ledger, STANDARD_FEE, new Balance(BOB, 1_000_000L),
@@ -374,22 +427,22 @@ class FacilitySettlementTest {
 		assertEquals(0, effects.paymentCalls);
 	}
 
-	// --- PR #34: resume, mismatch ------------------------------------------
+	// --- PR #32 r2: resume, mismatch ------------------------------------------
 
 	@Test
 	void retryingAnUnfinishedIdResumesInsteadOfAnsweringDuplicate() {
 		MemoryJournal journal = new MemoryJournal();
-		CountingEffects effects = new CountingEffects();
+		CountingEffects effects = effects();
 		effects.failGift = true;
 
 		assertThrows(IllegalStateException.class, () -> FacilitySettlement.settle(
-				id(40), quote(north, ALICE, WEAPON_VAULT), ledger, STANDARD_FEE,
+				id(40), quote(NORTH_ID, ALICE, WEAPON_VAULT), ledger, STANDARD_FEE,
 				new Balance(ALICE, 0), true, journal, effects));
 		assertEquals(0, effects.giftCalls);
 		assertEquals(1, journal.unfinished().size());
 
 		effects.failGift = false;
-		Outcome retried = FacilitySettlement.settle(id(40), quote(north, ALICE, WEAPON_VAULT), ledger,
+		Outcome retried = FacilitySettlement.settle(id(40), quote(NORTH_ID, ALICE, WEAPON_VAULT), ledger,
 				STANDARD_FEE, new Balance(ALICE, 0), true, journal, effects);
 
 		Settled settled = assertInstanceOf(Settled.class, retried,
@@ -403,15 +456,15 @@ class FacilitySettlementTest {
 	@Test
 	void reusingAnIdForADifferentPurchaseIsRefusedWithoutLeakingTheOldRecord() {
 		MemoryJournal journal = new MemoryJournal();
-		CountingEffects effects = new CountingEffects();
+		CountingEffects effects = effects();
 		UUID settlementId = id(41);
 
 		assertInstanceOf(Settled.class, FacilitySettlement.settle(settlementId,
-				quote(north, ALICE, WEAPON_VAULT), ledger, STANDARD_FEE,
+				quote(NORTH_ID, ALICE, WEAPON_VAULT), ledger, STANDARD_FEE,
 				new Balance(ALICE, 0), true, journal, effects));
 
 		Outcome reused = FacilitySettlement.settle(settlementId,
-				quote(north, ALICE, AMMO_RECYCLING_STATION), ledger, STANDARD_FEE,
+				quote(NORTH_ID, ALICE, AMMO_RECYCLING_STATION), ledger, STANDARD_FEE,
 				new Balance(ALICE, 0), true, journal, effects);
 
 		Mismatched mismatched = assertInstanceOf(Mismatched.class, reused,
@@ -419,74 +472,75 @@ class FacilitySettlementTest {
 		assertEquals(settlementId, mismatched.settlementId());
 	}
 
-	// --- PR #34: effects are the only writer -------------------------------
+	// --- PR #32 r2: effects are the only writer -------------------------------
 
 	@Test
 	void settlingTwoFacilitiesKeepsTheEarlierAuthorization() {
 		MemoryJournal journal = new MemoryJournal();
-		CountingEffects effects = new CountingEffects();
+		CountingEffects effects = effects();
 
-		assertInstanceOf(Settled.class, FacilitySettlement.settle(id(50), quote(north, ALICE, WEAPON_VAULT),
+		assertInstanceOf(Settled.class, FacilitySettlement.settle(id(50), quote(NORTH_ID, ALICE, WEAPON_VAULT),
 				ledger, STANDARD_FEE, new Balance(ALICE, 0), true, journal, effects));
-		// The first purchase's effects wrote both halves; the test mirrors that into the
-		// fake ledger so the second purchase sees the current state.
-		ledger.claim(WEAPON_VAULT);
-		ledger.authorize(north.campId(), WEAPON_VAULT);
 
+		// No manual mirroring: the first purchase's effects wrote the store, so the
+		// second quote is priced against what they left behind.
+		assertEquals(Set.of(WEAPON_VAULT), store.authorized(NORTH_ID));
 		assertInstanceOf(Settled.class, FacilitySettlement.settle(id(51),
-				quote(ledger.camp(north.campId()), ALICE, AMMO_RECYCLING_STATION),
-				ledger, STANDARD_FEE, new Balance(ALICE, 0), true, journal, effects));
+				quote(NORTH_ID, ALICE, AMMO_RECYCLING_STATION), ledger,
+				STANDARD_FEE, new Balance(ALICE, 0), true, journal, effects));
 
-		assertEquals(Set.of(WEAPON_VAULT, AMMO_RECYCLING_STATION), effects.authorizedInCamp,
+		assertEquals(Set.of(WEAPON_VAULT, AMMO_RECYCLING_STATION), store.authorized(NORTH_ID),
 				"buying a second facility must not drop the first authorization");
-		assertEquals(Set.of(WEAPON_VAULT, AMMO_RECYCLING_STATION), effects.claimedInLedger);
+		assertEquals(Set.of(WEAPON_VAULT, AMMO_RECYCLING_STATION), store.claimed());
 	}
 
 	@Test
 	void recoveryNeedsNoFollowUpWriteFromTheCaller() {
 		MemoryJournal journal = new MemoryJournal();
-		CountingEffects crashing = new CountingEffects();
+		CountingEffects crashing = effects();
 		crashing.failGift = true;
 		assertThrows(IllegalStateException.class, () -> FacilitySettlement.settle(
-				id(60), quote(north, ALICE, WEAPON_VAULT), ledger, STANDARD_FEE,
+				id(60), quote(NORTH_ID, ALICE, WEAPON_VAULT), ledger, STANDARD_FEE,
 				new Balance(ALICE, 0), true, journal, crashing));
 
-		CountingEffects effects = new CountingEffects();
-		FacilitySettlement.recover(journal, effects);
+		CountingEffects recovered = effects();
+		FacilitySettlement.recover(journal, recovered);
 
-		assertEquals(Set.of(WEAPON_VAULT), effects.claimedInLedger);
-		assertEquals(Set.of(WEAPON_VAULT), effects.authorizedInCamp);
-		assertEquals(1, effects.giftCalls);
+		// The effects applied everything and wrote the store; Settled has no snapshot
+		// fields, so there is nothing for a caller to write a second time.
+		assertEquals(Set.of(WEAPON_VAULT), store.claimed());
+		assertEquals(Set.of(WEAPON_VAULT), store.authorized(NORTH_ID));
+		assertEquals(1, recovered.giftCalls);
 		assertTrue(journal.unfinished().isEmpty());
 	}
 
 	// --- recovery: two unfinished records, one of each outcome --------------
 
 	/**
-	 * The test the review asked for: two records still unfinished when recovery runs,
-	 * one completing and one not — proven in the same pass, not by completing the
-	 * second beforehand.
+	 * Two records still unfinished when recovery runs, one completing and one not, in
+	 * the same pass — and the failing record is ordered <b>first</b>, so the pass has to
+	 * continue after an exception to reach the one that succeeds.
 	 */
 	@Test
 	void recoveryCompletesOneUnfinishedRecordWhileAnotherStaysBlocked() {
 		MemoryJournal journal = new MemoryJournal();
-		CountingEffects effects = new CountingEffects();
-		effects.failGift = true;
+		CountingEffects setup = effects();
+		setup.failGift = true;
 
-		// Two separate intents, both unfinished, different facilities so neither blocks
-		// the other's reservation.
+		// Insertion order matters: the failing record must come first.
 		assertThrows(IllegalStateException.class, () -> FacilitySettlement.settle(
-				id(80), quote(north, ALICE, WEAPON_VAULT), ledger, STANDARD_FEE,
-				new Balance(ALICE, 0), true, journal, effects));
+				id(80), quote(NORTH_ID, ALICE, WEAPON_VAULT), ledger, STANDARD_FEE,
+				new Balance(ALICE, 0), true, journal, setup));
 		assertThrows(IllegalStateException.class, () -> FacilitySettlement.settle(
-				id(81), quote(north, ALICE, AMMO_RECYCLING_STATION), ledger, STANDARD_FEE,
-				new Balance(ALICE, 0), true, journal, effects));
+				id(81), quote(NORTH_ID, ALICE, AMMO_RECYCLING_STATION), ledger, STANDARD_FEE,
+				new Balance(ALICE, 0), true, journal, setup));
 		assertEquals(2, journal.unfinished().size(), "both must be unfinished before recovery runs");
+		assertEquals(id(80), journal.unfinished().get(0).settlementId(), "the failing one comes first");
 
-		CountingEffects recoveryEffects = new CountingEffects() {
+		CountingEffects recoveryEffects = new CountingEffects(store::commit) {
 			@Override
 			public void applyGift(Record record) {
-				if (record.settlementId().equals(id(81))) {
+				if (record.settlementId().equals(id(80))) {
 					throw new Effects.Unavailable("chunk still unloaded");
 				}
 				super.applyGift(record);
@@ -494,10 +548,10 @@ class FacilitySettlementTest {
 		};
 		Recovery recovery = FacilitySettlement.recover(journal, recoveryEffects);
 
-		assertTrue(recovery.completed().contains(id(80)), "the available record completes");
-		assertTrue(recovery.failed().containsKey(id(81)), "the unavailable one is reported, not hidden");
-		assertFalse(recovery.allDone());
-		assertEquals(Set.of(id(81)), recovery.retryable(),
+		assertTrue(recovery.failed().containsKey(id(80)), "the first, unavailable record is reported");
+		assertTrue(recovery.completed().contains(id(81)),
+				"and the pass continued past it to complete the second");
+		assertEquals(Set.of(id(80)), recovery.retryable(),
 				"an Unavailable effect is a retry, not a permanent failure");
 		assertEquals(Set.of(), recovery.permanent());
 		assertEquals(1, journal.unfinished().size(), "the blocked record stays in the journal");
@@ -506,13 +560,13 @@ class FacilitySettlementTest {
 	@Test
 	void recoverySeparatesPermanentFailuresFromRetryableOnes() {
 		MemoryJournal journal = new MemoryJournal();
-		CountingEffects crashing = new CountingEffects();
+		CountingEffects crashing = effects();
 		crashing.failGift = true;
 		assertThrows(IllegalStateException.class, () -> FacilitySettlement.settle(
-				id(82), quote(north, ALICE, WEAPON_VAULT), ledger, STANDARD_FEE,
+				id(82), quote(NORTH_ID, ALICE, WEAPON_VAULT), ledger, STANDARD_FEE,
 				new Balance(ALICE, 0), true, journal, crashing));
 
-		CountingEffects broken = new CountingEffects();
+		CountingEffects broken = effects();
 		broken.failGift = true;
 		Recovery recovery = FacilitySettlement.recover(journal, broken);
 
@@ -525,13 +579,13 @@ class FacilitySettlementTest {
 	@Test
 	void recoveryNeverReleasesAnIntentThatMayHaveCharged() {
 		MemoryJournal journal = new MemoryJournal();
-		CountingEffects effects = new CountingEffects();
+		CountingEffects effects = effects();
 		effects.failAuthorization = true;
 		assertThrows(IllegalStateException.class, () -> FacilitySettlement.settle(
-				id(83), quote(north, ALICE, WEAPON_VAULT), ledger, STANDARD_FEE,
+				id(83), quote(NORTH_ID, ALICE, WEAPON_VAULT), ledger, STANDARD_FEE,
 				new Balance(ALICE, 0), true, journal, effects));
 
-		CountingEffects alwaysBroken = new CountingEffects();
+		CountingEffects alwaysBroken = effects();
 		alwaysBroken.failAuthorization = true;
 		FacilitySettlement.recover(journal, alwaysBroken);
 		FacilitySettlement.recover(journal, alwaysBroken);
@@ -545,11 +599,11 @@ class FacilitySettlementTest {
 	@Test
 	void anInterruptionAfterTheIntentButBeforeAnyEffectIsFinishedByRecovery() {
 		MemoryJournal journal = new MemoryJournal();
-		CountingEffects effects = new CountingEffects();
+		CountingEffects effects = effects();
 		effects.failPayment = true;
 
 		assertThrows(IllegalStateException.class, () -> FacilitySettlement.settle(
-				id(20), quote(north, ALICE, WEAPON_VAULT), ledger, STANDARD_FEE,
+				id(20), quote(NORTH_ID, ALICE, WEAPON_VAULT), ledger, STANDARD_FEE,
 				new Balance(ALICE, 0), true, journal, effects));
 		assertEquals(1, journal.unfinished().size(),
 				"the intent must survive the crash, or there is nothing to recover");
@@ -564,10 +618,10 @@ class FacilitySettlementTest {
 
 	@Test
 	void aPaidPurchaseInterruptedAfterTheChargeDoesNotChargeAgain() {
-		ledger.claim(WEAPON_VAULT);
-		Quote paid = quote(north, ALICE, WEAPON_VAULT);
+		store.seedClaim(WEAPON_VAULT);
+		Quote paid = quote(NORTH_ID, ALICE, WEAPON_VAULT);
 		MemoryJournal journal = new MemoryJournal();
-		CountingEffects effects = new CountingEffects();
+		CountingEffects effects = effects();
 		effects.failAuthorization = true;
 
 		assertThrows(IllegalStateException.class, () -> FacilitySettlement.settle(
@@ -580,18 +634,18 @@ class FacilitySettlementTest {
 		assertEquals(1, effects.paymentCalls, "recovery must not debit the player again");
 		assertEquals(STANDARD_FEE, effects.totalCharged,
 				"the player paid once, not twice, for one authorization");
-		assertEquals(Set.of(), effects.claimedInLedger,
+		assertEquals(Set.of(WEAPON_VAULT), store.claimed(),
 				"and a paid recovery must still not claim the world entitlement");
 	}
 
 	@Test
 	void anInterruptionBeforeTheGiftDropsExactlyOne() {
 		MemoryJournal journal = new MemoryJournal();
-		CountingEffects effects = new CountingEffects();
+		CountingEffects effects = effects();
 		effects.failGift = true;
 
 		assertThrows(IllegalStateException.class, () -> FacilitySettlement.settle(
-				id(23), quote(north, ALICE, WEAPON_VAULT), ledger, STANDARD_FEE,
+				id(23), quote(NORTH_ID, ALICE, WEAPON_VAULT), ledger, STANDARD_FEE,
 				new Balance(ALICE, 0), true, journal, effects));
 		assertEquals(0, effects.giftCalls);
 
@@ -607,8 +661,8 @@ class FacilitySettlementTest {
 	@Test
 	void recoveryOnACleanJournalDoesNothing() {
 		MemoryJournal journal = new MemoryJournal();
-		CountingEffects effects = new CountingEffects();
-		FacilitySettlement.settle(id(24), quote(north, ALICE, WEAPON_VAULT), ledger, STANDARD_FEE,
+		CountingEffects effects = effects();
+		FacilitySettlement.settle(id(24), quote(NORTH_ID, ALICE, WEAPON_VAULT), ledger, STANDARD_FEE,
 				new Balance(ALICE, 0), true, journal, effects);
 
 		int before = effects.paymentCalls + effects.authorizationCalls + effects.giftCalls;
@@ -622,11 +676,11 @@ class FacilitySettlementTest {
 	@Test
 	void aRecordCannotClaimAGiftOnAPaidPurchase() {
 		assertThrows(IllegalArgumentException.class,
-				() -> new Record(UUID.randomUUID(), WORLD_ID, north.campId(), ALICE,
+				() -> new Record(UUID.randomUUID(), WORLD_ID, NORTH_ID, ALICE,
 						WEAPON_VAULT, FeeKind.STANDARD, STANDARD_FEE, true, false),
 				"the record refuses an impossible combination rather than trusting the caller");
 		assertThrows(IllegalArgumentException.class,
-				() -> new Record(UUID.randomUUID(), WORLD_ID, north.campId(), ALICE,
+				() -> new Record(UUID.randomUUID(), WORLD_ID, NORTH_ID, ALICE,
 						WEAPON_VAULT, FeeKind.FIRST_FREE, -1, false, false));
 	}
 

@@ -1,6 +1,20 @@
 # PROGRESS
 
-## 2026-12-09 — PR #36 复审整改：受理边界读权威台账（D73 修订三）
+## 2026-12-09 — PR #32 复审第四轮：贯通回归 + 编号统一（D73 修订四）
+
+| 项 | 内容 |
+| --- | --- |
+| 裁定 | 方向通过，**合并前补一个贯通回归** + 统一编号。两条都成立 |
+| **测试的实质漏洞（真问题）** | 旧 `aStaleFreeQuoteIsRefusedOnceAnotherCampHasClaimed` 里，A 结算后**由测试手动 `ledger.claim(...)`**，而 `CountingEffects` 写的是**另一份集合**。后果：A 的授权即使没反映到受理读取的台账，测试照样过。本地报告把它说成「同一张报价贯穿」，不成立 |
+| 修法 | `LedgerStore` 成为**唯一**内存台账：`Ledger` 读它，`Effects` 通过 `store::commit` 写它。测试不再手动补认领 |
+| 新贯通测试 | `theSameFreeQuoteGoesPendingThenStaleThenBuysPaidOnce`：**同一张 B 报价** → A 挂起 → B `Pending` → 恢复 A（授权经同一 store 写入）→ B 同一张报价 `STALE_QUOTE`、无扣款、无第二份赠品 → B 新报价 → 付费一次、赠品仍只有 1 |
+| 恢复测试顺序 | 让**失败的那笔排在前面**（`LinkedHashMap` 保序），并断言 `unfinished().get(0)` 是它——这样才真的证明「遇到失败后继续处理」 |
+| **反向验证（关键）** | ① 让授权效果不写台账（模拟旧 bug）→ **4 条失败**，含 `the recovered authorization must be visible to admission`；② `recover` 遇失败 `break` → `and the pass continued past it to complete the second` 失败 |
+| **编号统一** | `#34` / `#36` 既不是 issue 也不是 PR（都是我自己的复审轮次；`cf56421`、`bf6c896` 都是本 PR 的提交）。已把 D73、PROGRESS、源码与测试注释统一成 **PR #32 复审第 N 轮 / Issue #31**；未改写已发布提交标题 |
+| 验收 | `build --rerun-tasks` ✅ **236/236（27 类）**；`runGameTest` ✅ **127 全过**；camp **12 + 21 = 33** |
+| #31 不变 | 真实流程接入前仍要验证：领取赠品后重启去重、付款人同币种余额预留、**未知/未激活营地必须拒绝**（不能当成「空授权的合法营地」）。暂不接付费 UI |
+
+## 2026-12-09 — PR #32 复审第三轮：受理边界读权威台账（D73 修订三）
 
 | 项 | 内容 |
 | --- | --- |
@@ -15,7 +29,7 @@
 | 验收 | `build --rerun-tasks` ✅ **236/236（27 类）**；`runGameTest` ✅ **127 全过**；camp **12 + 21 = 33** |
 | 仍未做 | 无方块/掉落/UI/网络/存档；`Ledger`/`Journal`/`Effects` 均无生产实现；真实重启与双人服按 #31 |
 
-## 2026-12-09 — PR #34 复审整改：闸门真正参与受理（D73 修订二）
+## 2026-12-09 — PR #32 复审第二轮：闸门真正参与受理（D73 修订二）
 
 | 项 | 内容 |
 | --- | --- |
