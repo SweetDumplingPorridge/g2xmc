@@ -21,7 +21,9 @@ import dev.g2xmc.skill.CooldownClock;
  * running while the pause menu is open, only {@code ClientLevel#tick} stops.
  */
 public final class SkillCooldownState {
-	private static final Map<String, CooldownClock> CLOCKS = new HashMap<>();
+	private record ActiveCooldown(CooldownClock clock, int durationTicks) {
+	}
+	private static final Map<String, ActiveCooldown> CLOCKS = new HashMap<>();
 
 	private SkillCooldownState() {
 	}
@@ -32,27 +34,35 @@ public final class SkillCooldownState {
 			CLOCKS.remove(skillId);
 			return;
 		}
-		CLOCKS.put(skillId, new CooldownClock(ticks));
+		CLOCKS.put(skillId, new ActiveCooldown(new CooldownClock(ticks), ticks));
 	}
 
 	/** Advances every running cooldown by one game tick and drops the expired ones. */
 	public static void tick() {
-		Iterator<Map.Entry<String, CooldownClock>> entries = CLOCKS.entrySet().iterator();
+		Iterator<Map.Entry<String, ActiveCooldown>> entries = CLOCKS.entrySet().iterator();
 		while (entries.hasNext()) {
-			Map.Entry<String, CooldownClock> entry = entries.next();
-			CooldownClock next = entry.getValue().tick();
+			Map.Entry<String, ActiveCooldown> entry = entries.next();
+			ActiveCooldown active = entry.getValue();
+			CooldownClock next = active.clock().tick();
 			if (next.isReady()) {
 				entries.remove();
 			} else {
-				entry.setValue(next);
+				entry.setValue(new ActiveCooldown(next, active.durationTicks()));
 			}
 		}
 	}
 
 	/** Whole seconds left, rounded up; 0 when ready. */
 	public static int remainingSeconds(String skillId) {
-		CooldownClock clock = CLOCKS.get(skillId);
-		return clock == null ? 0 : clock.remainingSeconds();
+		ActiveCooldown active = CLOCKS.get(skillId);
+		return active == null ? 0 : active.clock().remainingSeconds();
+	}
+
+	/** Fraction recovered since the last server-reported cast; no wall-clock interpolation. */
+	public static double readyFraction(String skillId) {
+		ActiveCooldown active = CLOCKS.get(skillId);
+		return active == null ? 1.0
+				: 1.0 - (double) active.clock().remainingTicks() / active.durationTicks();
 	}
 
 	/** Forgets every cooldown; called when the play connection ends. */

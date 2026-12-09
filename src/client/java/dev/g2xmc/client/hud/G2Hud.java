@@ -13,7 +13,9 @@ import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
 
 /**
  * Ammo counter, combat-mode weapon line and skill cooldowns.
@@ -32,12 +34,6 @@ public final class G2Hud implements HudElement {
 	private static final int MINT = 0xFF76B6B4;
 	private static final int RED = 0xFFC86566;
 	private static final int PLATE = 0xAC111822;
-	private static final int HEALTH = 0xFFAC5058;
-	private static final int SHIELD_EDGE = 0xFF708591;
-	private static final int STAMINA_EDGE = 0xFF7D886F;
-	private static final int ARC_GOLD = 0x9AB59658;
-	private static final int ARC_VIOLET = 0x9A9872B2;
-	private static final int[] ARCH = { 11, 7, 4, 2, 1, 1, 2, 4, 7, 11 };
 	private static final int INSET = 0xFF263544;
 	private static final int EDGE = 0xFF7C8996;
 	// Original 3x5 pixel numerals and field-operator insignia, drawn on the GUI grid.
@@ -68,7 +64,9 @@ public final class G2Hud implements HudElement {
 			String id = ClientProfile.active();
 			Characters.Def operator = Characters.exists(id) ? Characters.of(id) : null;
 			renderCombat(graphics, font, width, height, operator,
-					minecraft.player.getHealth(), minecraft.player.getMaxHealth());
+					minecraft.player.getHealth(), minecraft.player.getMaxHealth(),
+					minecraft.options.getCameraType().isFirstPerson(), inventoryReadout(minecraft.player.getInventory()),
+					worldClock(minecraft.level));
 		} else {
 			renderAmmo(graphics, font, minecraft.player.getMainHandItem(), width, height);
 			renderSkills(graphics, font, height);
@@ -85,26 +83,49 @@ public final class G2Hud implements HudElement {
 		graphics.text(font, text, width - 12 - font.width(text), height - 52, color, true);
 	}
 
+	/** Minecraft's 36 carried slots, excluding equipment and offhand; not a camp storage counter. */
+	private static String inventoryReadout(Inventory inventory) {
+		int occupied = 0;
+		for (int i = 0; i < Inventory.INVENTORY_SIZE; i++) {
+			if (!inventory.getItem(i).isEmpty()) occupied++;
+		}
+		return occupied + "/" + Inventory.INVENTORY_SIZE;
+	}
+
+	/** Local Overworld sky clock. Do not imply a day/night clock exists in other dimensions. */
+	private static String worldClock(Level level) {
+		if (!Level.OVERWORLD.equals(level.dimension())) return "—";
+		int minuteOfDay = (int) ((Math.floorMod(level.getDefaultClockTime(), 24000L) + 6000L)
+				% 24000L * 60L / 1000L);
+		return twoDigits(minuteOfDay / 60) + ":" + twoDigits(minuteOfDay % 60);
+	}
+
+	private static String twoDigits(int n) {
+		return n < 10 ? "0" + n : Integer.toString(n);
+	}
+
 	/** Uses combat sync for weapons and vanilla client HP, not an inferred combat-resource pool. */
 	private static void renderCombat(GuiGraphicsExtractor g, Font font, int width, int height,
-			Characters.Def operator, float health, float maxHealth) {
-		if (width < 108 || height < 130) {
+			Characters.Def operator, float health, float maxHealth, boolean firstPerson,
+			String backpack, String time) {
+		if (width < 142 || height < 145) {
 			return;
 		}
 		boolean split = width >= 310;
 		boolean wide = width >= 520 && height >= 240;
 		boolean sideSlots = width >= 430;
+		boolean showDial = firstPerson && width >= 310 && height >= 160;
 		int margin = 10;
-		int panelWidth = Math.min(188, split ? width / 2 - 22 : width - 2 * margin);
+		int panelWidth = Math.min(202, split ? width / 2 - 20 : width - 2 * margin);
 		int x = width - margin - panelWidth;
-		int y = Math.max(split ? 7 : 29, height - (wide ? 107 : 128));
+		int y = Math.max(split ? 7 : 26, height - (wide ? 125 : 137));
 
 		if (wide) {
-			renderBridge(g, width, height - 69);
+			renderBridge(g, width, height - 61);
 		}
 		String name = operator == null ? "—" : operator.display();
 		if (split) {
-			renderOperator(g, font, operator, name, margin, y + 11);
+			renderOperator(g, font, operator, name, margin, y + 21);
 		} else {
 			int half = (panelWidth - 12) / 2;
 			g.text(font, fit(font, name, panelWidth - 10), x + 5, y - 25, INK, true);
@@ -129,7 +150,7 @@ public final class G2Hud implements HudElement {
 		if (capacity > 0) {
 			int ammoColour = rounds == 0 ? EMPTY : INK;
 			String digits = Integer.toString(rounds);
-			if (digits.length() <= 3) {
+			if (digits.length() <= 3 && panelWidth >= 128) {
 				pixelNumber(g, digits, ammoX + 1, y + 26, ammoColour, 3);
 			} else if (digits.length() <= 4) {
 				pixelNumber(g, digits, ammoX + 1, y + 29, ammoColour, 2);
@@ -144,30 +165,49 @@ public final class G2Hud implements HudElement {
 			g.text(font, status, ammoX, y + 32, DIM, true);
 		}
 
-		int railX = x + 43;
-		int railWidth = panelWidth - 45 - (sideSlots ? 16 : 0);
-		int railY = y + 24;
+		int railX = x + (panelWidth >= 128 ? 42 : 34);
+		int railWidth = panelWidth - (railX - x) - 1 - (sideSlots ? 17 : 0);
+		int railY = y + 20;
 		int right = railX + railWidth;
-		// Layout reserves both resources now; no zero, percentage, or filled pixels without a real value.
-		resourceRail(g, font, railX, railY, railWidth, "护盾 —", SHIELD_EDGE, 0);
-		int healthWidth = maxHealth > 0 ? (int) Math.ceil((railWidth - 2)
-				* Math.clamp(health / maxHealth, 0f, 1f)) : 0;
-		resourceRail(g, font, railX, railY + 14, railWidth, "生命", HEALTH, healthWidth);
-		resourceRail(g, font, railX, railY + 28, railWidth, "体力 —", STAMINA_EDGE, 0);
-		int runout = (railWidth - 1) / 16;
-		g.fill(right, railY + runout - 1, right + 1, railY + 40 + runout, EDGE);
-		g.fill(right - 6, railY + runout - 1, right + 1, railY + runout, EDGE);
-		g.fill(right - 6, railY + 39 + runout, right + 1, railY + 40 + runout, EDGE);
+		FieldStatusInstrument.render(g, font, railX, railY, railWidth, health, maxHealth, backpack, time);
 
 		for (int i = 0; i < WeaponLoadout.SIZE; i++) {
 			boolean filled = !ClientCombat.name(i).isEmpty();
 			boolean selected = drawn && i == slot;
 			int tabX = sideSlots ? right + 3 : x + i * 17;
-			int tabY = sideSlots ? railY + i * 11 : railY + 43 + runout;
+			int tabY = sideSlots ? railY + 25 + i * 11 : railY + FieldStatusInstrument.HEIGHT + 1;
 			g.fill(tabX, tabY + 1, tabX + 13, tabY + 10, selected ? GOLD : PLATE);
 			g.fill(tabX + 2, tabY, tabX + 13, tabY + 1, selected ? GOLD : INSET);
 			String label = i == WeaponLoadout.SIDEARM ? "副" : i == WeaponLoadout.MELEE ? "近" : Integer.toString(i + 1);
 			g.text(font, label, tabX + 2, tabY + 1, selected ? 0xFF111822 : filled ? INK : EDGE, false);
+		}
+		if (showDial) {
+			renderSkillDial(g, font, operator, width / 2, height - 53);
+		}
+	}
+
+	private static void renderSkillDial(GuiGraphicsExtractor g, Font font, Characters.Def operator,
+			int center, int baseline) {
+		int best = -1;
+		int time = 0;
+		if (operator != null) {
+			for (int i = 0; i < Math.min(2, operator.skills().size()); i++) {
+				String id = operator.skills().get(i);
+				if (!ClientProfile.isUnlocked(id)) continue;
+				int seconds = SkillCooldownState.remainingSeconds(id);
+				if (best < 0 || seconds > time) {
+					best = i;
+					time = seconds;
+				}
+			}
+		}
+		if (best < 0) {
+			FieldSkillDial.render(g, font, center, baseline, Double.NaN, "—");
+		} else {
+			String key = best == 0 ? "R" : "V";
+			FieldSkillDial.render(g, font, center, baseline,
+					SkillCooldownState.readyFraction(operator.skills().get(best)),
+					time > 0 ? time + "s" : key);
 		}
 	}
 
@@ -186,36 +226,13 @@ public final class G2Hud implements HudElement {
 		skillLine(g, font, operator, 1, x + 44, y + 24, 77);
 	}
 
-	private static void resourceRail(GuiGraphicsExtractor g, Font font, int x, int y, int width,
-			String label, int ink, int filled) {
-		int end = Math.min(width, filled + 1);
-		for (int dx = 0; dx < width; dx += 16) {
-			int sy = y + dx / 16;
-			int right = Math.min(dx + 16, width);
-			g.fill(x + dx, sy, x + right, sy + 10, PLATE);
-			g.fill(x + dx, sy, x + right, sy + 1, ink);
-			g.fill(x + dx, sy + 9, x + right, sy + 10, ink);
-			int from = Math.max(dx, 1);
-			int to = Math.min(right, end);
-			if (filled > 0 && from < to) {
-				g.fill(x + from, sy + 2, x + to, sy + 8, HEALTH);
-			}
-		}
-		g.text(font, fit(font, label, width - 3), x + 2, y + 1, INK, true);
-	}
-
-	/** Decorative baseline only: neither arch is a meter or an ULTRA indicator. */
+	/** Low sight-line guide only, without any resource semantics. */
 	private static void renderBridge(GuiGraphicsExtractor g, int width, int y) {
 		int center = width / 2;
 		int span = width / 4;
 		for (int dx = -span; dx < span; dx += 12) {
 			int sy = y + Math.abs(dx) / 30;
 			g.fill(center + dx, sy, center + Math.min(dx + 12, span), sy + 1, 0x7794A5AF);
-		}
-		for (int i = 0; i < ARCH.length; i++) {
-			int sx = center - 25 + i * 5;
-			g.fill(sx, y - 17 + ARCH[i], sx + 4, y - 15 + ARCH[i], ARC_GOLD);
-			g.fill(sx + 1, y - 13 + ARCH[i], sx + 4, y - 11 + ARCH[i], ARC_VIOLET);
 		}
 	}
 
