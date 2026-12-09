@@ -300,8 +300,20 @@ public final class CampPurchases {
 	 * @return how many of this payer's records completed
 	 */
 	public static int recoverFor(MinecraftServer server, UUID payer) {
+		return recoverFor(server, data(server), payer);
+	}
+
+	/**
+	 * The payer-scoped recovery against an explicit ledger.
+	 *
+	 * <p>Tests pass a codec round-trip of the world save here, which is what a reload
+	 * produces, so the "second login" case is exercised against re-read data rather than
+	 * the objects the first pass left in memory.
+	 */
+	public static int recoverFor(MinecraftServer server, CampSavedData data, UUID payer) {
+		Objects.requireNonNull(server, "server");
+		Objects.requireNonNull(data, "data");
 		Objects.requireNonNull(payer, "payer");
-		CampSavedData data = data(server);
 		Journal journal = journal(data);
 		Effects effects = effects(server, data);
 		int completed = 0;
@@ -368,6 +380,48 @@ public final class CampPurchases {
 		}
 		PlayerProfile profile = Profiles.get(player);
 		int charged = 0;
+		for (CampSavedData.Receipt receipt : unpaidReceipts(data, profile, payer)) {
+			if (!charge(profile, receipt)) {
+				// Deliberate trade-off: we do not create debt. The authorization stays and
+				// the receipt stays unpaid, so every login retries; if the account never
+				// covers it, that is a free authorization (bad debt) — recorded, not hidden.
+				dev.g2xmc.G2xmc.LOGGER.warn(
+						"camp settlement {} for {} stays unpaid: balance {} < {} — free authorization until covered",
+						receipt.settlementId(), payer,
+						Economy.get(profile, CURRENCY), receipt.fee());
+				continue;
+			}
+			charged++;
+			dev.g2xmc.G2xmc.LOGGER.info("camp settlement {} for {} was unpaid; charged {} on login",
+					receipt.settlementId(), payer, receipt.fee());
+		}
+		return charged;
+	}
+
+	/**
+	 * Charges one receipt against the player save, or reports that it cannot be covered.
+	 *
+	 * <p>Package-private so the restart probe can play the reconciliation against re-read
+	 * save files in a separate JVM, using the same debit and the same ledger write.
+	 */
+	static boolean charge(PlayerProfile profile, CampSavedData.Receipt receipt) {
+		if (!Economy.spend(profile, CURRENCY, receipt.fee())) {
+			return false;
+		}
+		profile.markSettled(receipt.settlementId());
+		return true;
+	}
+
+	/**
+	 * The receipts this payer still owes for.
+	 *
+	 * <p>Pure and public so the decision can be evaluated against re-read save data — the
+	 * restart probe runs it in a separate JVM. Callers must not charge from this list
+	 * without first checking the player save again.
+	 */
+	public static List<CampSavedData.Receipt> unpaidReceipts(
+			CampSavedData data, PlayerProfile profile, UUID payer) {
+		List<CampSavedData.Receipt> unpaid = new java.util.ArrayList<>();
 		for (CampSavedData.Receipt receipt : data.receipts()) {
 			if (!receipt.payer().equals(payer) || receipt.fee() <= 0) {
 				continue;
@@ -375,18 +429,9 @@ public final class CampPurchases {
 			if (profile.hasSettled(receipt.settlementId())) {
 				continue;
 			}
-			if (!Economy.spend(profile, CURRENCY, receipt.fee())) {
-				dev.g2xmc.G2xmc.LOGGER.warn(
-						"camp settlement {} for {} is unpaid but the balance cannot cover {}",
-						receipt.settlementId(), payer, receipt.fee());
-				continue;
-			}
-			profile.markSettled(receipt.settlementId());
-			charged++;
-			dev.g2xmc.G2xmc.LOGGER.info("camp settlement {} for {} was unpaid; charged {} on login",
-					receipt.settlementId(), payer, receipt.fee());
+			unpaid.add(receipt);
 		}
-		return charged;
+		return unpaid;
 	}
 
 	/** Finishes anything a previous run left half-done. Must run before new purchases. */

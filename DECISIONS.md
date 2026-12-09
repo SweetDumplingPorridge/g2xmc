@@ -1579,3 +1579,30 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
 - **NOTE-4**：PR 描述按本轮实际状态重写。
 - **验收**：`build --rerun-tasks` **257/257（28 类）**；`runGameTest` **140 全过，连跑两次**。
 
+### D74 修订六（PR #34 复审 APPROVE 后的 5 条 NOTE）
+
+- **NOTE-1（真实新 JVM 重启）已做**：新增 `RestartProbe`（`src/test/java`，独立 main）与
+  `RestartProbeTest`。做法：
+  - 测试把世界档与玩家档各自 encode 成 NBT 写盘；
+  - 用 `CLASSPATH` 环境变量（避免 Windows 命令行长度与反斜杠转义）启动**第二个 JVM**，
+    `RestartProbe` 在全新进程里用生产 codec 读回两份存档，调用生产判定
+    `CampPurchases.unpaidReceipts`，打印一行 `PROBE unpaid=… balance=… settled=… authorized=…`；
+  - `--charge` 模式用生产的 `CampPurchases.charge`（`Economy.spend` + `markSettled`）扣款并把
+    玩家档写回，于是**第三个 JVM** 读的是第二个进程写下的文件。
+  - 两种落盘顺序都覆盖：玩家档先落（世界回执丢 paid）→ 不欠钱；世界档先落（complete）→ 欠钱，
+    第二个进程扣一次，第三个进程为 0。
+  - 反向验证 2 条：判定改成「跳过完成回执」→ B 场景失败；判定忽略玩家档 → A、B 都失败。
+  - **边界**：它验证的是「存档内容 + 判定」，不启动 Minecraft 服务器；服务端完整路径仍由 GameTest 覆盖。
+- **NOTE-2（`settled` 查询成本）**：`PlayerProfile.settled` 由 `List` 改为 `LinkedHashSet`，
+  `hasSettled` 变 O(1)，codec 仍按 list 写。剩余成本是每次登录线性扫该世界的回执；
+  `reconcileCharges` 只对在线付款人运行，暂不建 payer 索引，规模成为问题时再加。
+- **NOTE-3（永远付不起）**：明确取舍——**不产生负债**。回执保持未付、授权保留，每次登录重试并告警，
+  日志直接写「free authorization until covered」；是否撤销授权/记为坏账，留给 #31 决定。
+- **NOTE-4（测试用活数据）**：`recoverFor` 增加 `(server, data, payer)` 重载（生产委托给原方法），
+  `aCompletedReceiptDoesNotHideALostCharge` 改为对 `roundTrip()` 后的世界档执行，第二次登录再用
+  一次全新的 `roundTrip()`。JOIN 钩子本身仍无端到端测试，这一点继续不声称。
+- **NOTE-5**：闸门 3（坏回执隔离/对账、赠品实体与标记原子性）本轮不动，仍在 #31 清单里。
+- **验收**：`build --rerun-tasks` **259/259（29 类，含两个跨进程用例）**；
+  `runGameTest` **140 全过，连跑两次**。
+- **反向验证 ×2**：跳过完成回执 / 忽略玩家档，`RestartProbeTest` 各自精确失败后已恢复。
+

@@ -1,5 +1,17 @@
 # PROGRESS
 
+## 2026-12-10 — PR #34 复审 APPROVE 后的 5 条 NOTE（D74 修订六）
+
+| 项 | 内容 |
+| --- | --- |
+| **NOTE-1 真实新 JVM** | 新增 `RestartProbe` + `RestartProbeTest`：写两份 NBT、起第二个 JVM 用生产 codec/判定、`--charge` 写回玩家档，第三个 JVM 再读；两种落盘顺序都覆盖 |
+| **NOTE-2 查询成本** | `settled` 改 `LinkedHashSet`（codec 仍写 list），`hasSettled` O(1)；剩余线性扫回执已记录 |
+| **NOTE-3 永远付不起** | 明确不产生负债：保持未付、每次登录重试、日志直书「free authorization until covered」；坏账认定留给 #31 |
+| **NOTE-4 测试用活数据** | `recoverFor(server, data, payer)` 重载；完成回执用例改为对 `roundTrip()` 后的存档执行，第二次登录再往返一次 |
+| NOTE-5 | 闸门 3 不动 |
+| **反向验证 ×2** | 判定跳过完成回执 / 忽略玩家档 → `RestartProbeTest` 各自精确失败 |
+| 验收 | `build --rerun-tasks` ✅ **259/259（29 类）**；`runGameTest` ✅ **140 全过，连跑两次** |
+
 ## 2026-12-10 — PR #34 复审：完成回执必须对账（D74 修订五）
 
 | 项 | 内容 |

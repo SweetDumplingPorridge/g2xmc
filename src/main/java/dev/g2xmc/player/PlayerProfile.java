@@ -2,6 +2,7 @@ package dev.g2xmc.player;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -76,8 +77,12 @@ public final class PlayerProfile {
 	 * be charged twice (PR #31 review). Growth is one 16-byte id per <em>paid</em>
 	 * settlement; there is no eviction rule that is safe without a cross-store
 	 * acknowledgement, so this keeps them all until one exists.
+	 *
+	 * <p>A set, not a list: reconciliation asks "is this id here" once per receipt on
+	 * every login, and a list made that quadratic in the number of purchases
+	 * (PR #34 review, NOTE-2). The codec still writes a list.
 	 */
-	public final List<UUID> settled = new ArrayList<>();
+	public final Set<UUID> settled = new LinkedHashSet<>();
 	/** Fields of a newer schema, preserved so a save cannot downgrade them away. */
 	private Map<String, Dynamic<?>> unknownFields = Map.of();
 

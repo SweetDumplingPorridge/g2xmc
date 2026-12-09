@@ -4264,14 +4264,19 @@ public final class SliceGameTest {
 		helper.assertFalse(profile.hasSettled(settlement),
 				"precondition: the player save did not record the charge");
 
-		int charged = dev.g2xmc.world.camp.CampPurchases.recoverFor(server, player.getUUID());
+		// Reload the world file before the login: the state must come from the save, not
+		// from the objects this test just built (PR #34 review, NOTE-4).
+		var reloaded = data.roundTrip();
+		int charged = dev.g2xmc.world.camp.CampPurchases.recoverFor(
+				server, reloaded, player.getUUID());
 		helper.assertTrue(charged == 1, "the login path must charge the lost receipt, got " + charged);
 		helper.assertTrue(balanceOf(player) == 500 - fee,
 				"the charge must be taken exactly once, got " + balanceOf(player));
 		helper.assertTrue(profile.hasSettled(settlement), "and recorded in the player save");
 
-		// A second login must not charge again.
-		int again = dev.g2xmc.world.camp.CampPurchases.recoverFor(server, player.getUUID());
+		// A second login, again against freshly reloaded world data, must charge nothing.
+		int again = dev.g2xmc.world.camp.CampPurchases.recoverFor(
+				server, reloaded.roundTrip(), player.getUUID());
 		helper.assertTrue(again == 0, "a second login must find nothing to charge, got " + again);
 		helper.assertTrue(balanceOf(player) == 500 - fee,
 				"and must not charge again, got " + balanceOf(player));
