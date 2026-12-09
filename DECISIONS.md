@@ -1337,7 +1337,26 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
   4. 去掉重复 id 检查 → `a double click must not be two settlements`；
      去掉余额属主检查 → `a quote priced for Alice must not be approved against Bob's money`；
      替身改回无条件认领 → `the double starts empty, so a paid purchase has to leave it empty`。
-- **验收**：`build --rerun-tasks` **228/228（27 类）**；`runGameTest` **127 全过**。
+- **PR #34 复审的三条必修（闸门形同虚设）**：
+  1. **`recovered()` 从未被 `settle` 调用**——它只是把传入的 boolean 原样返回，等于没约束。
+     现在改为**真正的占位**：同一 camp×facility（免费购买还包括 world×facility）有未完成意图时，
+     新的结算对该键返回 `Pending`（不是 `Refused`，因为「还没恢复完」不是拒绝），
+     **不相干的键照常放行**——一个卡住的条目不能拖住别的。
+  2. **同一 id 的未完成态不能只回 `Duplicate`**：现在分三种——已完成 → 返回原收据；
+     未完成 → **续跑**（效果按 id 幂等，所以「扣款后响应丢失」是重试而不是二次购买）；
+     付款人或设施不符 → `Mismatched`，**绝不返回旧记录**，否则错配的请求会以为自己的购买成功了。
+  3. **持久写入必须只有一个入口**：`apply` 里已经调 `Effects.applyAuthorization` 并标完成，
+     却又把快照返回给调用方「提交」——那是第二条写入路径，调用方拿旧快照写回会覆盖后来的购买。
+     `Settled` 现在**只返回收据**，快照字段已删除。
+- **PR #34 的另外两条**：`recover` 改为 `Recovery(completed, blocked)`，
+  **一条失败不会中断其余**（「暂时做不了」与「已持久完成」分开报告）；
+  `Journal.unfinished()` 的契约写明必须返回快照。
+- **验收**：`build --rerun-tasks` **233/233（27 类）**；`runGameTest` **127 全过**；
+  camp 两个测试类 **12 + 18 = 30**。
+- **反向验证（三处新增，均精确失败后恢复）**：
+  1. 去掉占位 → `expected: <Pending> but was: <Settled>`；
+  2. 未完成 id 当重复处理 → `retryingAnUnfinishedIdResumes...` 失败；
+  3. 去掉错配检查 → `a mismatched request must not be told its own purchase succeeded`。
 - **未实现 / 不声称**：
   - **没有接线**：没有方块、掉落、UI、网络、存档实现；`Journal`/`Effects` 没有任何生产实现。
   - **并发未测**：两人抢同一首免的用例属集成/双人服，纯类测不了。内核只保证

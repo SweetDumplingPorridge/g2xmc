@@ -1,5 +1,19 @@
 # PROGRESS
 
+## 2026-12-09 — PR #34 复审整改：闸门真正参与受理（D73 修订二）
+
+| 项 | 内容 |
+| --- | --- |
+| 裁定 | **暂不合并**，3 条 P1。全部成立，且第一条是我最该被批评的：**写了一个没人调用的闸门** |
+| **P1-1：`recovered()` 形同虚设** | 它只 `return recoveryRan`，`settle` 从头到尾没调用过。结果「免费意图已记录、授权未落地」时，另一营地的不同请求仍会基于未认领的台账进入 → 可能两份首免。改为**真正的占位**：同 camp×facility（免费购买还包括 world×facility）有未完成意图 → 对该键返回 `Pending`；**不相干的键照常放行** |
+| **P1-2：未完成态只回 `Duplicate`** | 旧查重分支既不核对原记录的付款人/意图，也不续跑。现在三分：已完成 → 原收据；未完成 → **续跑**（效果按 id 幂等）；付款人或设施不符 → `Mismatched`，绝不返回旧记录 |
+| **P1-3：两个写入入口** | `apply` 已经调 `Effects.applyAuthorization` 并标完成，却又返回快照让调用方「提交」。调用方拿旧快照写回会覆盖后来的购买。`Settled` **只返回收据**，快照字段删除 |
+| 另两条 | `recover` → `Recovery(completed, blocked)`，**一条失败不中断其余**；`Journal.unfinished()` 契约写明必须返回快照 |
+| 反向验证 ×3 | 去掉占位 → `expected: <Pending> but was: <Settled>`；未完成 id 当重复 → resume 测试失败；去掉错配检查 → `a mismatched request must not be told its own purchase succeeded` |
+| 验收 | `build --rerun-tasks` ✅ **233/233（27 类）**；`runGameTest` ✅ **127 全过**；camp **12 + 18 = 30** |
+| 仍未做 | 无方块/掉落/UI/网络/存档；`Journal`/`Effects` 无生产实现；真实重启与双人服按 #31 验收 |
+| 教训 | **不要写「调用方必须自己保证」的 API**——写出来的闸门没人调用，就等于没有。要么在入口强制，要么别声称 |
+
 ## 2026-12-09 — PR #32 复审整改：结算 API 形状（D73 修订）
 
 | 项 | 内容 |
