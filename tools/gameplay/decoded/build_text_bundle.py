@@ -157,6 +157,19 @@ def main():
         os.path.join(OUT, 'map', 'map.jsonl'), by_cat.get('map', []))
     provenance.append('g2_text/strings.jsonl (%d strings from the pak)' % len(strings))
 
+    # ---------------- UI string table (locres) ----------------
+    # Extracted with UnrealLocres rather than a hand parser: the file starts with the
+    # standard LocRes magic GUID, and a mature implementation reads it directly.
+    ui_zh = read_jsonl(os.path.join(SRC_TEXT, 'locres_zh.jsonl'))
+    ui_en = read_jsonl(os.path.join(SRC_TEXT, 'locres_en.jsonl'))
+    counts['ui/locres_zh.jsonl'] = write_jsonl(
+        os.path.join(OUT, 'ui', 'locres_zh.jsonl'), ui_zh)
+    counts['ui/locres_en.jsonl'] = write_jsonl(
+        os.path.join(OUT, 'ui', 'locres_en.jsonl'), ui_en)
+    if ui_zh or ui_en:
+        provenance.append('g2_text/locres_{zh,en}.jsonl (UnrealLocres 1.1.1: '
+                          '%d zh + %d en UI strings)' % (len(ui_zh), len(ui_en)))
+
     # ---------------- dialogue convenience: speaker/line pairs ----------------
     dl = by_cat.get('dialogue', [])
     pairs = []
@@ -211,12 +224,13 @@ def main():
         fh.write("""
 ## 未覆盖 / 限制
 
-- **UI 字符串（`Game.locres`）尚未解析**。该文件的头部不是标准 UE4 LocRes 魔数
-  （0x0E14E1C5），实测前 16 字节像哈希，且不是 zlib 压缩；按标准格式走读表头
-  得不到合理计数，因此没有强行输出，避免产生错位文本。需要单独逆向后补。
+- **UI 字符串已提取**，见 `ui/locres_zh.jsonl`（6095 条）与 `ui/locres_en.jsonl`
+  （5520 条）。用 `akintos/UnrealLocres 1.1.1` 读出，不是自写解析器：
+  该文件前 16 字节正是标准 LocRes Magic GUID
+  `0E147475-674A03FC-4A15909D-C3377F1B`，版本 3。
+  交叉验证：中文版 90.5% 含 CJK，英文版 0.1%，确认是两个语言版本而非重复数据。
 - **双语资源**：pak 里 174 个表在 `Content/` 与 `Content/L10N/en/` 各存一份，
-  实测英文副本确为英文（`table_show_main_M_022`：中文版 202 条中文串，英文版 1 条）。
-  本集合只收中文串，`lang` 字段保留，便于日后补英文对照。
+  实测英文副本确为英文。对话/演出类只收中文串，`lang` 字段保留。
 - 对话/演出的 `property` 路径保留原样，便于回溯哪一行取自哪个表。
 - 物品文本来自构建表（`table_equipment_info` 等），不是运行时 `table_EQ_info`
   （后者 `item_text_13` 全空，见 DECISIONS D61）。
@@ -227,7 +241,8 @@ def main():
 ## 复现
 
 ```bat
-python tools\\gameplay\\decoded\\extract_g2_text.py        :: 需要本机 pak + repak + UAssetGUI
+python tools\\gameplay\\decoded\\extract_g2_text.py        :: 对话/演出/NPC/任务等
+python tools\\gameplay\\decoded\\extract_locres.py         :: UI 字符串（需 UnrealLocres.exe）
 python tools\\gameplay\\decoded\\build_text_bundle.py      :: 纯离线整合
 ```
 

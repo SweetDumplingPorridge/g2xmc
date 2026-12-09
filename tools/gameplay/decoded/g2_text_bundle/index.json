@@ -4,7 +4,8 @@
   "talents_decoded.json (125 rows)",
   "attachments_decoded.json (109 rows)",
   "enemy_loot_decoded.json (104 rows)",
-  "g2_text/strings.jsonl (22474 strings from the pak)"
+  "g2_text/strings.jsonl (22474 strings from the pak)",
+  "g2_text/locres_{zh,en}.jsonl (UnrealLocres 1.1.1: 6095 zh + 5520 en UI strings)"
  ],
  "files": {
   "items/items.jsonl": 1516,
@@ -20,6 +21,8 @@
   "items/system_text.jsonl": 6800,
   "weapons/weapon_text.jsonl": 270,
   "map/map.jsonl": 1404,
+  "ui/locres_zh.jsonl": 6095,
+  "ui/locres_en.jsonl": 5520,
   "dialogue/speaker_lines.jsonl": 3229
  },
  "totals": {

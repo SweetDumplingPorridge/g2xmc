@@ -85,6 +85,13 @@ tools/gameplay/decoded/g2_text_clean/
 tools/gameplay/decoded/pak_list.txt
 !tools/gameplay/decoded/g2_text_bundle/
 
+# Third-party locres tool and the transient files it works on. The exe is fetched
+# from its release URL by extract_locres.py; the .locres/.csv copies are inputs and
+# intermediate output, both reproducible.
+tools/gameplay/decoded/UnrealLocres.exe
+tools/gameplay/decoded/*.locres
+tools/gameplay/decoded/locres_*.csv
+
 # Local architecture bundles / scratch archives dropped into tools/ while working.
 # The handoff bundles that MUST be tracked live in tools/assets/source/.
 tools/assets.7z
