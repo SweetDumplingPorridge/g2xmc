@@ -339,7 +339,54 @@ public final class CampPurchases {
 						record.settlementId(), payer, e.toString());
 			}
 		}
+		// Records that are already complete are invisible to the loop above, and that is
+		// exactly where a lost player save hides: the world says "paid, authorized, done"
+		// while the account was never debited. Reconcile against the player save here.
+		completed += reconcileCharges(server, data, payer);
 		return completed;
+	}
+
+	/**
+	 * Charges this payer for every receipt the player save does not know was paid.
+	 *
+	 * <p>Issue #31 review: recovery walks unfinished records only, so a completed receipt
+	 * whose payment never persisted was never looked at again — the camp stayed authorized
+	 * and the money was never taken. Balance and charge ledger share one player save, so
+	 * "not in {@code settled}" means the debit did not persist, whatever the world says.
+	 *
+	 * <p>Only paid records are considered (a free purchase moves no money), and only for a
+	 * payer who is online: without their save there is nothing authoritative to compare.
+	 * An account that cannot cover the receipt is left unsettled and logged, so a later
+	 * login tries again instead of silently going free.
+	 *
+	 * @return how many receipts were charged in this pass
+	 */
+	public static int reconcileCharges(MinecraftServer server, CampSavedData data, UUID payer) {
+		ServerPlayer player = server.getPlayerList().getPlayer(payer);
+		if (player == null) {
+			return 0;
+		}
+		PlayerProfile profile = Profiles.get(player);
+		int charged = 0;
+		for (CampSavedData.Receipt receipt : data.receipts()) {
+			if (!receipt.payer().equals(payer) || receipt.fee() <= 0) {
+				continue;
+			}
+			if (profile.hasSettled(receipt.settlementId())) {
+				continue;
+			}
+			if (!Economy.spend(profile, CURRENCY, receipt.fee())) {
+				dev.g2xmc.G2xmc.LOGGER.warn(
+						"camp settlement {} for {} is unpaid but the balance cannot cover {}",
+						receipt.settlementId(), payer, receipt.fee());
+				continue;
+			}
+			profile.markSettled(receipt.settlementId());
+			charged++;
+			dev.g2xmc.G2xmc.LOGGER.info("camp settlement {} for {} was unpaid; charged {} on login",
+					receipt.settlementId(), payer, receipt.fee());
+		}
+		return charged;
 	}
 
 	/** Finishes anything a previous run left half-done. Must run before new purchases. */
@@ -397,7 +444,10 @@ public final class CampPurchases {
 	 *   <li>free records, which move no money by definition.</li>
 	 * </ul>
 	 * The attempt currently being priced is not journaled yet when this runs, so it never
-	 * reserves against itself.
+	 * reserves against itself. (A retry of an <em>existing</em> id does count that record
+	 * once, because it is already in the journal; the retry path in {@code settle} returns
+	 * before this total is ever read, so that is not a double reservation — it is simply
+	 * not a path that consults {@code available}.)
 	 */
 	public static long spokenFor(CampSavedData data, PlayerProfile profile, UUID payer) {
 		long total = 0;

@@ -1,5 +1,18 @@
 # PROGRESS
 
+## 2026-12-10 — PR #34 复审：完成回执必须对账（D74 修订五）
+
+| 项 | 内容 |
+| --- | --- |
+| 裁定 | **BLOCK**：闸门 1 与闸门 2 的「未完成回执」半边通过；**完成回执 + 玩家档丢失**仍是免费授权路径 |
+| 复现 | 把种子记录改成 `complete=true` 后，恢复返回 `got 0`、余额仍 500、授权已在世界侧 |
+| **修复** | `recoverFor` 在未完成循环后调用 `reconcileCharges`：扫该付款人所有 `fee > 0` 回执，`!hasSettled` 就补扣并记账；离线不处理，余额不足记 warn 且留待下次登录 |
+| 测试 | 新增 `aCompletedReceiptDoesNotHideALostCharge`；跨营地用例在断言前 `roundTrip()`，验证预留跨重启 |
+| **反向验证** | 去掉 `reconcileCharges` → 新测试精确失败（`got 0`） |
+| NOTE | `settled` 何时可安全淘汰写入 #31 闸门；`spokenFor` 重试注释澄清；PR 描述将重写 |
+| 验收 | `build --rerun-tasks` ✅ **257/257（28 类）**；`runGameTest` ✅ **140 全过，连跑两次** |
+| 仍未做 | 坏回执隔离；赠品实体与标记原子性；真实进程重启；`settled` 的安全淘汰 |
+
 ## 2026-12-10 — PR #34（Issue #31 闸门 1、2）：权威预留与付款权威（D74 修订四）
 
 | 项 | 内容 |

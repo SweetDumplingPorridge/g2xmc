@@ -1552,3 +1552,30 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
 - **验收**：`build --rerun-tasks` **257/257（28 类）**；`runGameTest` **139 全过，连跑两次**。
 - **反向验证 ×2**：付款权威改回世界回执、预留改回裸余额，各自精确失败后已恢复。
 
+### D74 修订五（PR #34 复审：完成回执的对账）
+
+- **必修（完成回执掩盖未落盘的扣款）**：`recover` / `recoverFor` 只遍历 `journal.unfinished()`，
+  所以 `complete=true` 的回执永远不会被再看一眼。若玩家档丢了（余额全额、`settled` 无此 id），
+  世界侧是「已付款、已授权、已完成」，钱却从未扣——这是免费授权的真实路径，也是复审
+  「不能让完成回执掩盖未持久化的效果」那句没被覆盖的部分。
+  复审给的探针（把种子记录改成 `complete=true`）我照做，确实在**修复前**返回 `got 0`。
+- **修法**：`recoverFor(server, payer)` 在未完成循环之后调用
+  `reconcileCharges(server, data, payer)`：扫描该付款人**所有** `fee > 0` 的回执，
+  `!profile.hasSettled(id)` 就补扣一次并记账。理由仍是「余额与扣款台账在同一份玩家存档」。
+  - 只处理在线付款人：离线时没有权威可对。
+  - 余额不足时**不静默放过**：记 warn，保持未记账，下次登录再试。
+  - 免费回执（`fee == 0`）不参与。
+  - 这条对账只挂在登录路径：启动扫描时没人上线，无法读玩家档。
+- **测试**：`aCompletedReceiptDoesNotHideALostCharge`（完成回执 + 玩家档丢失 → 登录补扣一次，
+  第二次登录不再扣）。反向验证：去掉 `reconcileCharges` 调用 → 精确失败
+  （`the login path must charge the lost receipt, got 0`）。
+- **NOTE-1（跨重启）**：跨营地用例在断言前先 `data.roundTrip()`，再验证 `spokenFor` 仍是 `fee`，
+  即预留确实来自持久意图而不是对象内状态。
+- **NOTE-2（`settled` 无界）**：本轮仍不淘汰。写进 #31 后续闸门：只有在世界侧能确认
+  「该 settlement 已完成且不可能再被重放」之后，才允许按该确认淘汰；在此之前淘汰没有安全依据。
+  `hasSettled` 目前是 O(n)，若档案规模成为问题，先换 O(1) 结构再谈淘汰。
+- **NOTE-3（重试计入）**：`spokenFor` 注释已写清——同一 id 的重试会把自己的意图计入一次，
+  但 `settle` 的 existing 分支在读取 `available` 之前就返回，所以不存在二次预留。
+- **NOTE-4**：PR 描述按本轮实际状态重写。
+- **验收**：`build --rerun-tasks` **257/257（28 类）**；`runGameTest` **140 全过，连跑两次**。
+
