@@ -1,0 +1,44 @@
+{
+ "sources": [
+  "item_tables.json (1516 item rows, 75 suits, 275 affix rows)",
+  "talents_decoded.json (125 rows)",
+  "attachments_decoded.json (109 rows)",
+  "enemy_loot_decoded.json (104 rows)",
+  "g2_text/strings.jsonl (22474 strings from the pak)"
+ ],
+ "files": {
+  "items/items.jsonl": 1516,
+  "items/suits.jsonl": 75,
+  "items/affixes.jsonl": 275,
+  "talents/talents.jsonl": 125,
+  "attachments/attachments.jsonl": 109,
+  "enemies/loot.jsonl": 104,
+  "dialogue/dialogue.jsonl": 5527,
+  "narrative/show.jsonl": 6768,
+  "npc/npc.jsonl": 1094,
+  "quest/quest.jsonl": 611,
+  "items/system_text.jsonl": 6800,
+  "weapons/weapon_text.jsonl": 270,
+  "map/map.jsonl": 1404,
+  "dialogue/speaker_lines.jsonl": 3229
+ },
+ "totals": {
+  "items": 1516,
+  "suits": 75,
+  "pak_strings": 22474,
+  "dialogue_pairs": 3229
+ },
+ "categories": {
+  "npc": 1094,
+  "dialogue": 5527,
+  "show": 6768,
+  "item": 6800,
+  "map": 1404,
+  "weapon": 270,
+  "quest": 611
+ },
+ "languages": {
+  "zh": 21661,
+  "en": 813
+ }
+}
