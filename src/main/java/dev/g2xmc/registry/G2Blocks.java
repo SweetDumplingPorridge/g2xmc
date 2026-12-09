@@ -98,6 +98,25 @@ public final class G2Blocks {
 					.setId(ResourceKey.create(Registries.ITEM, G2xmc.id("marker_base")))
 					.useBlockDescriptionPrefix()));
 
+	/** Communications terminal: obsidian-grade, no drops (design §2). */
+	public static final Block CAMP_TERMINAL = Registry.register(
+			BuiltInRegistries.BLOCK,
+			G2xmc.id("camp_terminal"),
+			new dev.g2xmc.block.CampTerminalBlock(BlockBehaviour.Properties.of()
+					.setId(ResourceKey.create(Registries.BLOCK, G2xmc.id("camp_terminal")))
+					.strength(50.0f, 1200.0f)
+					.requiresCorrectToolForDrops()
+					.noLootTable()
+					.lightLevel(state -> 6)
+					.sound(SoundType.METAL)));
+
+	public static final Item CAMP_TERMINAL_ITEM = Registry.register(
+			BuiltInRegistries.ITEM,
+			G2xmc.id("camp_terminal"),
+			new BlockItem(CAMP_TERMINAL, new Item.Properties()
+					.setId(ResourceKey.create(Registries.ITEM, G2xmc.id("camp_terminal")))
+					.useBlockDescriptionPrefix()));
+
 	private G2Blocks() {
 	}
 

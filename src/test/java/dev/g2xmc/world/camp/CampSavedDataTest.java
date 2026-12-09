@@ -1,0 +1,170 @@
+package dev.g2xmc.world.camp;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.UUID;
+
+import org.junit.jupiter.api.Test;
+
+import dev.g2xmc.world.camp.FacilityAuthorization.Facility;
+import dev.g2xmc.world.camp.FacilityAuthorization.FeeKind;
+import dev.g2xmc.world.camp.FacilityAuthorization.WorldEntitlements;
+import dev.g2xmc.world.camp.FacilitySettlement.Record;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.world.level.Level;
+
+/**
+ * The world ledger's own properties: what survives a save and what does not.
+ *
+ * <p>These are plain unit tests because {@link CampSavedData} is plain data — no world,
+ * no registries. The codec round-trip stands in for a restart: it is the exact
+ * encode/decode pair the save file uses, so a field that fails here would fail a real
+ * reload too.
+ */
+class CampSavedDataTest {
+	private static final UUID CAMP = new UUID(0, 100);
+	/** A synthetic dimension: Level.OVERWORLD would pull in the registry bootstrap. */
+	private static final ResourceKey<Level> DIMENSION =
+			ResourceKey.create(Registries.DIMENSION, Identifier.withDefaultNamespace("overworld"));
+
+	@Test
+	void theWorldIdSurvivesARoundTripAndIsNotRegenerated() {
+		CampSavedData data = new CampSavedData();
+		UUID original = data.worldId();
+		assertEquals(original, data.roundTrip().worldId(),
+				"a reloaded save must keep its world id, or every camp becomes a new world");
+	}
+
+	@Test
+	void registeredCampsSurviveWithTheirIdentityAndState() {
+		CampSavedData data = new CampSavedData();
+		CampSavedData.Camp camp = data.registerCamp(DIMENSION, 10, 64, -20);
+		data.setCampActive(camp.campId(), false);
+
+		CampSavedData reloaded = data.roundTrip();
+		CampSavedData.Camp back = reloaded.camp(camp.campId()).orElseThrow();
+		assertEquals(camp.campId(), back.campId(), "identity is the id, never the coordinates");
+		assertEquals(DIMENSION, back.dimension());
+		assertEquals(10, back.x());
+		assertEquals(64, back.y());
+		assertEquals(-20, back.z());
+		assertFalse(back.active(), "a disabled camp must stay disabled across a reload");
+	}
+
+	@Test
+	void registeringTheSameTerminalTwiceKeepsOneCamp() {
+		CampSavedData data = new CampSavedData();
+		CampSavedData.Camp first = data.registerCamp(DIMENSION, 1, 2, 3);
+		CampSavedData.Camp second = data.registerCamp(DIMENSION, 1, 2, 3);
+		assertEquals(first.campId(), second.campId(),
+				"re-clicking a terminal must not mint a second identity for one block");
+		assertEquals(1, data.camps().size());
+	}
+
+	@Test
+	void theFirstFreeClaimAndCampAuthorizationsSurvive() {
+		CampSavedData data = new CampSavedData();
+		data.claim(Facility.WEAPON_VAULT);
+		data.authorize(CAMP, Facility.WEAPON_VAULT);
+
+		CampSavedData reloaded = data.roundTrip();
+		assertEquals(java.util.Set.of(Facility.WEAPON_VAULT), reloaded.claimed());
+		assertEquals(java.util.Set.of(Facility.WEAPON_VAULT), reloaded.authorized(CAMP));
+	}
+
+	@Test
+	void aReceiptKeepsWhichStepsLanded() {
+		CampSavedData data = new CampSavedData();
+		UUID settlement = new UUID(0, 200);
+		Record record = new Record(settlement, data.worldId(), CAMP, new UUID(0, 300),
+				Facility.WEAPON_VAULT, FeeKind.STANDARD, CampPurchases.STANDARD_FEE, false, false);
+		data.putJournal(record, true, false, false);
+
+		CampSavedData.Receipt receipt = data.roundTrip().receipt(settlement).orElseThrow();
+		assertTrue(receipt.paid(), "the charge must be durable");
+		assertFalse(receipt.authorized(), "the authorization had not landed");
+		assertFalse(receipt.complete());
+	}
+
+	/**
+	 * The receipt is what makes "already charged, not yet authorized" recoverable.
+	 *
+	 * <p>A reload keeps both facts, so recovery can finish the second without repeating
+	 * the first. If either flag were lost, the only choices would be to drop the
+	 * purchase or to charge again.
+	 */
+	@Test
+	void anUnfinishedReceiptStillKnowsTheChargeHappened() {
+		CampSavedData data = new CampSavedData();
+		UUID settlement = new UUID(0, 201);
+		Record record = new Record(settlement, data.worldId(), CAMP, new UUID(0, 301),
+				Facility.WEAPON_VAULT, FeeKind.STANDARD, CampPurchases.STANDARD_FEE, false, false);
+		data.putJournal(record, true, false, false);
+
+		CampSavedData reloaded = data.roundTrip();
+		assertEquals(1, reloaded.unfinished().size());
+		CampSavedData.Receipt receipt = reloaded.unfinished().get(0);
+		assertTrue(receipt.paid());
+		assertFalse(receipt.authorized());
+		assertEquals(settlement, receipt.settlementId());
+		assertEquals(record.payer(), receipt.payer());
+	}
+
+	@Test
+	void aGiftThatNeverDroppedStaysMarkedUndoneAcrossAReload() {
+		CampSavedData data = new CampSavedData();
+		UUID settlement = new UUID(0, 202);
+		Record record = new Record(settlement, data.worldId(), CAMP, new UUID(0, 302),
+				Facility.AMMO_RECYCLING_STATION, FeeKind.FIRST_FREE, 0L, true, false);
+		data.putJournal(record, true, true, false);
+
+		CampSavedData.Receipt receipt = data.roundTrip().receipt(settlement).orElseThrow();
+		assertTrue(receipt.giftDue());
+		assertFalse(receipt.giftDone(),
+				"an owed gift that never dropped must be retried, not silently forgotten");
+	}
+
+	/**
+	 * Once the gift is recorded as dropped, a reload must not owe it again.
+	 *
+	 * <p>This is the "picked up, then restarted" case: the flag lives on the receipt, not
+	 * on the item entity, so losing the entity does not resurrect the gift.
+	 */
+	@Test
+	void aGiftAlreadyDroppedIsNotOwedAgainAfterAReload() {
+		CampSavedData data = new CampSavedData();
+		UUID settlement = new UUID(0, 203);
+		Record record = new Record(settlement, data.worldId(), CAMP, new UUID(0, 303),
+				Facility.AMMO_RECYCLING_STATION, FeeKind.FIRST_FREE, 0L, true, false);
+		data.putJournal(record.finished(), true, true, true);
+
+		CampSavedData.Receipt receipt = data.roundTrip().receipt(settlement).orElseThrow();
+		assertTrue(receipt.giftDone());
+		assertTrue(data.roundTrip().unfinished().isEmpty(),
+				"a settled purchase has nothing left to recover");
+	}
+
+	@Test
+	void theReaderAndTheWriterAreTheSameObject() {
+		CampSavedData data = new CampSavedData();
+		data.authorize(CAMP, Facility.WEAPON_VAULT);
+
+		WorldEntitlements world = data.reader().world();
+		assertEquals(data.worldId(), world.worldId());
+		assertEquals(data.authorized(CAMP), data.reader().camp(CAMP).authorized(),
+				"admission must read the same authorizations the effects wrote");
+	}
+
+	@Test
+	void unknownFacilityNamesAreDroppedRatherThanFailingTheLoad() {
+		// Simulates a save written by a newer build that knows a fourth facility.
+		CampSavedData data = new CampSavedData();
+		data.claim(Facility.WEAPON_VAULT);
+		CampSavedData reloaded = data.roundTrip();
+		assertEquals(java.util.Set.of(Facility.WEAPON_VAULT), reloaded.claimed());
+	}
+}

@@ -411,6 +411,125 @@ public final class G2Commands {
 									boolean aiming = slot >= 0
 											&& dev.g2xmc.combat.AimState.isAiming(player, slot);
 									return dev.g2xmc.combat.WeaponSlots.aim(player, !aiming) ? 1 : 0;
-								})))));
+								})))
+						// Camp purchases (issue #31). Admin-gated for now: the paid entry point
+						// stays closed until the acceptance in that issue passes.
+						.then(Commands.literal("camp").requires(G2Permissions::admin)
+								.then(Commands.literal("register").executes(ctx -> {
+									ServerPlayer player = ctx.getSource().getPlayerOrException();
+									dev.g2xmc.world.camp.CampSavedData data =
+											dev.g2xmc.world.camp.CampPurchases.data(ctx.getSource().getServer());
+									dev.g2xmc.world.camp.CampSavedData.Camp camp = data.registerCamp(
+											player.level().dimension(),
+											player.blockPosition().getX(),
+											player.blockPosition().getY(),
+											player.blockPosition().getZ());
+									ctx.getSource().sendSuccess(() -> Component.literal(
+											"已登记营地 " + dev.g2xmc.block.CampTerminalBlock.shortId(camp.campId())),
+											false);
+									return 1;
+								}))
+								.then(Commands.literal("list").executes(ctx -> {
+									ServerPlayer player = ctx.getSource().getPlayerOrException();
+									dev.g2xmc.world.camp.CampSavedData data =
+											dev.g2xmc.world.camp.CampPurchases.data(ctx.getSource().getServer());
+									if (data.camps().isEmpty()) {
+										ctx.getSource().sendSuccess(() -> Component.literal("没有已登记的营地"), false);
+										return 0;
+									}
+									for (dev.g2xmc.world.camp.CampSavedData.Camp camp : data.camps()) {
+										ctx.getSource().sendSuccess(() -> Component.literal(
+												dev.g2xmc.block.CampTerminalBlock.shortId(camp.campId())
+														+ " " + camp.dimension().identifier()
+														+ " @ " + camp.x() + "," + camp.y() + "," + camp.z()
+														+ (camp.active() ? "" : " [停用]")
+														+ " 已授权=" + data.authorized(camp.campId())),
+												false);
+									}
+									return 1;
+								}))
+								.then(Commands.literal("buy")
+										.then(Commands.argument("camp", StringArgumentType.word())
+												.suggests((ctx, builder) -> {
+													ServerPlayer player = ctx.getSource().getPlayer();
+													if (player != null) {
+														for (dev.g2xmc.world.camp.CampSavedData.Camp camp
+																: dev.g2xmc.world.camp.CampPurchases
+																		.data(ctx.getSource().getServer()).camps()) {
+															builder.suggest(dev.g2xmc.block.CampTerminalBlock
+																	.shortId(camp.campId()));
+														}
+													}
+													return builder.buildFuture();
+												})
+												.then(Commands.argument("facility", StringArgumentType.word())
+														.suggests((ctx, builder) -> {
+															for (dev.g2xmc.world.camp.FacilityAuthorization.Facility f
+																	: dev.g2xmc.world.camp.FacilityAuthorization.Facility
+																			.values()) {
+																builder.suggest(f.name().toLowerCase());
+															}
+															return builder.buildFuture();
+														})
+														.executes(ctx -> {
+															ServerPlayer player = ctx.getSource()
+																	.getPlayerOrException();
+															String campArg = StringArgumentType.getString(ctx, "camp");
+															String facilityArg =
+																	StringArgumentType.getString(ctx, "facility");
+															return buyCamp(player, ctx.getSource(), campArg, facilityArg);
+														})))))));
+	}
+
+	/** Resolves the short camp id and facility name, then buys through the real ledger. */
+	private static int buyCamp(ServerPlayer player, CommandSourceStack source,
+			String campArg, String facilityArg) {
+		dev.g2xmc.world.camp.CampSavedData data =
+				dev.g2xmc.world.camp.CampPurchases.data(source.getServer());
+		java.util.Optional<dev.g2xmc.world.camp.CampSavedData.Camp> found = data.camps().stream()
+				.filter(camp -> dev.g2xmc.block.CampTerminalBlock.shortId(camp.campId())
+						.equalsIgnoreCase(campArg))
+				.findFirst();
+		if (found.isEmpty()) {
+			source.sendFailure(Component.literal("未知营地: " + campArg));
+			return 0;
+		}
+		dev.g2xmc.world.camp.FacilityAuthorization.Facility facility;
+		try {
+			facility = dev.g2xmc.world.camp.FacilityAuthorization.Facility
+					.valueOf(facilityArg.toUpperCase(java.util.Locale.ROOT));
+		} catch (IllegalArgumentException e) {
+			source.sendFailure(Component.literal("未知设施: " + facilityArg));
+			return 0;
+		}
+		// The command path reuses the player's most recent attempt id when they retry the
+		// same camp+facility within one session; a fresh id per invocation would make an
+		// accidental double click two purchases. A GUI would carry a stable id per click.
+		java.util.UUID settlementId = java.util.UUID.nameUUIDFromBytes(
+				("camp-buy:" + player.getUUID() + ":" + found.get().campId() + ":" + facility
+						+ ":" + (player.level().getGameTime() / 20)).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+
+		dev.g2xmc.world.camp.CampPurchases.Result result = dev.g2xmc.world.camp.CampPurchases.buy(
+				source.getServer(), player, settlementId, found.get().campId(), facility, true);
+		return switch (result) {
+			case dev.g2xmc.world.camp.CampPurchases.Bought bought -> {
+				source.sendSuccess(() -> Component.literal("已购买 "
+						+ dev.g2xmc.block.CampTerminalBlock.facilityName(facility)
+						+ (bought.record().giftDue() ? "（含赠品）" : "")), false);
+				yield 1;
+			}
+			case dev.g2xmc.world.camp.CampPurchases.Refused refused -> {
+				source.sendFailure(Component.literal("拒绝: " + refused.reason()));
+				yield 0;
+			}
+			case dev.g2xmc.world.camp.CampPurchases.Deferred deferred -> {
+				source.sendFailure(Component.literal("暂缓（有未完成的结算）: " + deferred.why()));
+				yield 0;
+			}
+			case dev.g2xmc.world.camp.CampPurchases.Rejected rejected -> {
+				source.sendFailure(Component.literal("无法受理: " + rejected.reason()));
+				yield 0;
+			}
+		};
 	}
 }

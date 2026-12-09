@@ -1,5 +1,23 @@
 # PROGRESS
 
+## 2026-12-09 — issue #31 切片：真实存档 + 可恢复结算（D74）
+
+| 项 | 内容 |
+| --- | --- |
+| 范围 | 一种设施（武器库）+ 两个已激活营地 + 仅测试可用的服务端购买入口。**玩家付费入口仍关闭**（命令 `requires(admin)`） |
+| **真实存档** | `CampSavedData extends SavedData`，挂 `server.getDataStorage()`（**服务端级**，与地图数据同层）。26.2 没有 save/load 方法，全部由 `SavedDataType` 的 codec 承担；`setDirty()` 才会落盘 |
+| 存了什么 | 每存档唯一 `worldId`（首次生成后持久化，**不用根键**）、世界首免台账、营地（稳定 UUID + 维度 + 坐标 + 激活）、每营地授权、结算回执（paid / authorized / giftDone / complete） |
+| **Journal 与 Ledger 是同一对象** | `CampSavedData.reader()` 读它，`commit`/`authorize`/`claim`/`putJournal` 写它。审查组反复要的「受理读的台账必须是效果写的那份」在结构上成立，不靠约定 |
+| **扣款/授权/回执接线** | `CampPurchases` 实现三个端口：扣款走 `Economy.spend(TECH)`，授权写营地台账并在首免时消耗世界台账，赠品 `FacilityGift` 落地后置 `giftDone` |
+| 恢复 | `ServerState` 挂 `SERVER_STARTED` 先 `CampPurchases.recover(server)` 再清预留；恢复**从不释放**可能已扣款的意图 |
+| 余额预留 | 按 `payer|currency` 记预留，扣款持久化后释放；第二笔看到的可用余额已扣除在第一笔上 |
+| 无效营地 | 未知 / 已停用 / 异维度营地**在写意图前**拒绝，不扣款、不授权、不占首免、不送赠品 |
+| 通讯台 | `camp_terminal` 方块，黑曜石级硬度与抗爆、`noLootTable`（含精准采集也不掉）。**临时的可交互版本**：右键登记营地并把购买选项打印到聊天，真正的 GUI 由美工组接入；服务端入口不变 |
+| **验收（真跑）** | `build --rerun-tasks` ✅ **247/247（28 类）**；`runGameTest` ✅ **132 全过**（连跑两次确认稳定） |
+| **反向验证 ×3** | ① 让 `paymentApplied` 恒假 → `recovery must not charge again: 420 should still be 460`（**二次扣款**）；② 回执不记扣款 → 2 条单测失败；③ 免费购买不消耗首免 → `the world first-free must be consumed` |
+| 新增测试 | `CampSavedDataTest` 10 条（codec 往返、营地身份、首免、回执四态、赠品两态）；GameTest 4 条（重启补授权不重扣、跨营地余额预留、跨维度首免一次、赠品已发不补发）+ 无效营地无副作用 |
+| **未覆盖（不得写成已验证）** | 真实进程重启（用 codec 往返代替）；赠品**实体**被捡走后的重启（测的是回执标记，不是物品实体）；双人服实机；`WEAPON_VAULT` / `EXPEDITION_MEMBER_STATION` 目前**没有对应物品**，赠品按「无可赠则记不送」处理 |
+
 ## 2026-12-09 — PR #32 复审第五轮：同营地占位分支（D73 修订五）
 
 | 项 | 内容 |

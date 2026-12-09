@@ -1,0 +1,335 @@
+package dev.g2xmc.world.camp;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+
+import com.mojang.serialization.Codec;
+import com.mojang.serialization.codecs.RecordCodecBuilder;
+
+import dev.g2xmc.G2xmc;
+import dev.g2xmc.world.camp.FacilityAuthorization.CampAuthorizations;
+import dev.g2xmc.world.camp.FacilityAuthorization.Facility;
+import dev.g2xmc.world.camp.FacilityAuthorization.FeeKind;
+import dev.g2xmc.world.camp.FacilityAuthorization.WorldEntitlements;
+import dev.g2xmc.world.camp.FacilitySettlement.Record;
+import net.minecraft.core.UUIDUtil;
+import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.saveddata.SavedData;
+import net.minecraft.world.level.saveddata.SavedDataType;
+
+/**
+ * The world's camp ledger: camps, authorizations, the first-free record and the
+ * settlement journal, all in one world-level save.
+ *
+ * <p>Server-level on purpose ({@code server.getDataStorage()}, the same storage vanilla
+ * uses for map data): the design says a facility is free once <b>per world</b>, not per
+ * dimension, so putting this in a per-dimension store would hand out one free purchase
+ * per dimension. See {@code docs/STATE-OWNERSHIP-M0.md} §3a.
+ *
+ * <p><b>Journal and ledger are the same object.</b> The settlement protocol requires
+ * that admission reads the ledger the effects write; keeping them in one {@code
+ * SavedData} is how that is guaranteed rather than promised. {@link #reader()} hands out
+ * the read side, {@link #commitAuthorization} etc. are the write side, and both touch
+ * the same maps, so there is no second copy to drift.
+ *
+ * <p>26.2 note: {@code SavedData} has no save/load methods any more. The codec in
+ * {@link #TYPE} does all of it, and {@code setDirty()} is what schedules a write.
+ */
+public final class CampSavedData extends SavedData {
+	/** One registered camp. Identity is the id, never the coordinates. */
+	public record Camp(UUID campId, ResourceKey<Level> dimension, int x, int y, int z, boolean active) {
+		public Camp {
+			Objects.requireNonNull(campId, "campId");
+			Objects.requireNonNull(dimension, "dimension");
+		}
+
+		public Camp withActive(boolean value) {
+			return new Camp(campId, dimension, x, y, z, value);
+		}
+	}
+
+	/** A settlement that reached a terminal state, kept so a replay can find it. */
+	public record Receipt(UUID settlementId, UUID worldId, UUID campId, Facility facility, UUID payer,
+			FeeKind kind, long fee, boolean giftDue, boolean paid, boolean authorized,
+			boolean giftDone, boolean complete) {
+		public Receipt {
+			Objects.requireNonNull(settlementId, "settlementId");
+			Objects.requireNonNull(worldId, "worldId");
+			Objects.requireNonNull(campId, "campId");
+			Objects.requireNonNull(payer, "payer");
+			Objects.requireNonNull(facility, "facility");
+			Objects.requireNonNull(kind, "kind");
+		}
+	}
+
+	// --- codecs ------------------------------------------------------------
+
+	private static final Codec<ResourceKey<Level>> DIMENSION_CODEC =
+			ResourceKey.codec(Registries.DIMENSION);
+
+	private static final Codec<Camp> CAMP_CODEC = RecordCodecBuilder.create(i -> i.group(
+			UUIDUtil.CODEC.fieldOf("id").forGetter(Camp::campId),
+			DIMENSION_CODEC.fieldOf("dimension").forGetter(Camp::dimension),
+			Codec.INT.fieldOf("x").forGetter(Camp::x),
+			Codec.INT.fieldOf("y").forGetter(Camp::y),
+			Codec.INT.fieldOf("z").forGetter(Camp::z),
+			Codec.BOOL.optionalFieldOf("active", true).forGetter(Camp::active)
+	).apply(i, Camp::new));
+
+	private static final Codec<Receipt> RECEIPT_CODEC = RecordCodecBuilder.create(i -> i.group(
+			UUIDUtil.CODEC.fieldOf("settlement").forGetter(Receipt::settlementId),
+			UUIDUtil.CODEC.fieldOf("world").forGetter(Receipt::worldId),
+			UUIDUtil.CODEC.fieldOf("camp").forGetter(Receipt::campId),
+			Codec.STRING.fieldOf("facility").xmap(Facility::valueOf, Facility::name).forGetter(Receipt::facility),
+			UUIDUtil.CODEC.fieldOf("payer").forGetter(Receipt::payer),
+			Codec.STRING.fieldOf("kind").xmap(FeeKind::valueOf, FeeKind::name).forGetter(Receipt::kind),
+			Codec.LONG.optionalFieldOf("fee", 0L).forGetter(Receipt::fee),
+			Codec.BOOL.optionalFieldOf("gift_due", false).forGetter(Receipt::giftDue),
+			Codec.BOOL.optionalFieldOf("paid", false).forGetter(Receipt::paid),
+			Codec.BOOL.optionalFieldOf("authorized", false).forGetter(Receipt::authorized),
+			Codec.BOOL.optionalFieldOf("gift_done", false).forGetter(Receipt::giftDone),
+			Codec.BOOL.optionalFieldOf("complete", false).forGetter(Receipt::complete)
+	).apply(i, Receipt::new));
+
+	private static final Codec<CampSavedData> CODEC = RecordCodecBuilder.create(i -> i.group(
+			UUIDUtil.CODEC.fieldOf("world").forGetter(d -> d.worldId),
+			Codec.STRING.listOf().optionalFieldOf("claimed", List.of())
+					.forGetter(d -> namesOf(d.claimed)),
+			CAMP_CODEC.listOf().optionalFieldOf("camps", List.of()).forGetter(d -> new ArrayList<>(d.camps.values())),
+			Codec.unboundedMap(Codec.STRING, Codec.STRING.listOf()).optionalFieldOf("authorized", Map.of())
+					.forGetter(CampSavedData::authorizedView),
+			RECEIPT_CODEC.listOf().optionalFieldOf("receipts", List.of())
+					.forGetter(d -> new ArrayList<>(d.receipts.values()))
+	).apply(i, CampSavedData::fromCodec));
+
+	public static final SavedDataType<CampSavedData> TYPE = new SavedDataType<>(
+			G2xmc.id("camp_ledger"), CampSavedData::new, CODEC, null);
+
+	// --- state -------------------------------------------------------------
+
+	/**
+	 * Stable per-save id, created on first use and then persisted.
+	 *
+	 * <p>Not the storage key: that constant is shared by every save, so using it would
+	 * name every world the same (PR #30 review).
+	 */
+	private UUID worldId = UUID.randomUUID();
+	private final Set<Facility> claimed = new HashSet<>();
+	private final Map<UUID, Camp> camps = new HashMap<>();
+	private final Map<UUID, Set<Facility>> authorized = new HashMap<>();
+	private final Map<UUID, Receipt> receipts = new HashMap<>();
+
+	public CampSavedData() {
+	}
+
+	/** The world id this ledger belongs to. */
+	public UUID worldId() {
+		return worldId;
+	}
+
+	/** Keeps an existing id rather than minting a new one on import or test setup. */
+	public void worldId(UUID id) {
+		worldId = Objects.requireNonNull(id, "id");
+		setDirty();
+	}
+
+	// --- read side ---------------------------------------------------------
+
+	/**
+	 * The read side the settlement protocol plans against.
+	 *
+	 * <p>Returns live views on purpose: this object <em>is</em> the ledger the effects
+	 * write, so a caller that reads and a caller that writes must not be looking at two
+	 * different snapshots.
+	 */
+	public FacilitySettlement.Ledger reader() {
+		return new FacilitySettlement.Ledger() {
+			@Override
+			public WorldEntitlements world() {
+				return new WorldEntitlements(worldId, Set.copyOf(claimed));
+			}
+
+			@Override
+			public CampAuthorizations camp(UUID campId) {
+				return new CampAuthorizations(campId, Set.copyOf(authorized.getOrDefault(campId, Set.of())));
+			}
+		};
+	}
+
+	public Optional<Camp> camp(UUID campId) {
+		return Optional.ofNullable(camps.get(campId));
+	}
+
+	public List<Camp> camps() {
+		return List.copyOf(camps.values());
+	}
+
+	public Set<Facility> claimed() {
+		return Set.copyOf(claimed);
+	}
+
+	public Set<Facility> authorized(UUID campId) {
+		return Set.copyOf(authorized.getOrDefault(campId, Set.of()));
+	}
+
+	public Optional<Receipt> receipt(UUID settlementId) {
+		return Optional.ofNullable(receipts.get(settlementId));
+	}
+
+	public List<Receipt> receipts() {
+		return List.copyOf(receipts.values());
+	}
+
+	/** Receipts that were started but never marked complete, oldest first. */
+	public List<Receipt> unfinished() {
+		List<Receipt> out = new ArrayList<>();
+		for (Receipt r : receipts.values()) {
+			if (!r.complete()) {
+				out.add(r);
+			}
+		}
+		return out;
+	}
+
+	// --- write side --------------------------------------------------------
+
+	/**
+	 * Registers a camp, or returns the existing one at the same terminal.
+	 *
+	 * <p>One terminal is one camp: registering the same block twice must not create two
+	 * identities, because the id is what authorizations hang off.
+	 */
+	public Camp registerCamp(ResourceKey<Level> dimension, int x, int y, int z) {
+		for (Camp camp : camps.values()) {
+			if (camp.dimension().equals(dimension) && camp.x() == x && camp.y() == y && camp.z() == z) {
+				return camp;
+			}
+		}
+		Camp created = new Camp(UUID.randomUUID(), dimension, x, y, z, true);
+		camps.put(created.campId(), created);
+		setDirty();
+		return created;
+	}
+
+	/** Enables or disables a camp; disabling is what demolishing the terminal does. */
+	public boolean setCampActive(UUID campId, boolean active) {
+		Camp camp = camps.get(campId);
+		if (camp == null || camp.active() == active) {
+			return false;
+		}
+		camps.put(campId, camp.withActive(active));
+		setDirty();
+		return true;
+	}
+
+	/** Marks a facility's world first-free as consumed. */
+	public void claim(Facility facility) {
+		if (claimed.add(facility)) {
+			setDirty();
+		}
+	}
+
+	/** Records that a camp owns a facility's public binding right. */
+	public void authorize(UUID campId, Facility facility) {
+		Set<Facility> owned = authorized.computeIfAbsent(campId, key -> new HashSet<>());
+		if (owned.add(facility)) {
+			setDirty();
+		}
+	}
+
+	public void putReceipt(Receipt receipt) {
+		receipts.put(receipt.settlementId(), receipt);
+		setDirty();
+	}
+
+	/**
+	 * Writes a settlement journal entry as a receipt, so the two views cannot disagree.
+	 *
+	 * <p>The protocol's {@link Record} carries what the purchase is; the receipt adds
+	 * which of the three effects have landed. Consolidating here keeps one record per
+	 * settlement instead of a journal entry plus a completion marker that could drift.
+	 */
+	public void putJournal(Record record, boolean paid, boolean authorizedDone, boolean giftDone) {
+		Receipt previous = receipts.get(record.settlementId());
+		boolean alreadyPaid = previous != null && previous.paid();
+		boolean alreadyAuthorized = previous != null && previous.authorized();
+		boolean alreadyGifted = previous != null && previous.giftDone();
+		putReceipt(new Receipt(record.settlementId(), worldId, record.campId(), record.facility(),
+				record.payer(), record.kind(), record.fee(), record.giftDue(),
+				alreadyPaid || paid, alreadyAuthorized || authorizedDone,
+				alreadyGifted || giftDone, record.complete()));
+	}
+
+	// --- codec plumbing ----------------------------------------------------
+
+	/**
+	 * Round-trips this data through the codec the save file uses.
+	 *
+	 * <p>Tests need "what happens after a restart" without actually restarting. This is
+	 * the same encode/decode pair {@code SavedDataStorage} runs, so a field that does not
+	 * survive here would not survive a real reload either.
+	 */
+	public CampSavedData roundTrip() {
+		// NbtOps, not JsonOps: the save file is NBT, and a value that survives JSON can
+		// still fail NBT (numeric subtypes differ).
+		var ops = net.minecraft.nbt.NbtOps.INSTANCE;
+		var encoded = CODEC.encodeStart(ops, this).getOrThrow();
+		return CODEC.parse(ops, encoded).getOrThrow();
+	}
+
+	private static CampSavedData fromCodec(UUID world, List<String> claimed, List<Camp> camps,
+			Map<String, List<String>> authorized, List<Receipt> receipts) {
+		CampSavedData data = new CampSavedData();
+		data.worldId = world;
+		data.claimed.addAll(facilitiesOf(claimed));
+		for (Camp camp : camps) {
+			data.camps.put(camp.campId(), camp);
+		}
+		authorized.forEach((campId, names) -> data.authorized.put(UUID.fromString(campId),
+				new HashSet<>(facilitiesOf(names))));
+		for (Receipt receipt : receipts) {
+			data.receipts.put(receipt.settlementId(), receipt);
+		}
+		return data;
+	}
+
+	private Map<String, List<String>> authorizedView() {
+		Map<String, List<String>> out = new HashMap<>();
+		authorized.forEach((campId, set) -> out.put(campId.toString(), namesOf(set)));
+		return out;
+	}
+
+	/** Facility names in a stable order, so a save does not churn on set iteration. */
+	private static List<String> namesOf(Set<Facility> facilities) {
+		List<String> names = new ArrayList<>();
+		for (Facility facility : Facility.values()) {
+			if (facilities.contains(facility)) {
+				names.add(facility.name());
+			}
+		}
+		return names;
+	}
+
+	private static List<Facility> facilitiesOf(List<String> names) {
+		List<Facility> out = new ArrayList<>();
+		for (String name : names) {
+			try {
+				out.add(Facility.valueOf(name));
+			} catch (IllegalArgumentException ignored) {
+				// A facility this build does not know about: drop it rather than fail the
+				// whole load. The alternative is an unreadable save after a downgrade.
+			}
+		}
+		return out;
+	}
+}
