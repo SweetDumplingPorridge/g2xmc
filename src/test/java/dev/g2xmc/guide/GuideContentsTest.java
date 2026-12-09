@@ -1,0 +1,51 @@
+package dev.g2xmc.guide;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+import java.util.HashSet;
+import java.util.Set;
+
+import com.google.gson.JsonParser;
+import org.junit.jupiter.api.Test;
+
+final class GuideContentsTest {
+	@Test
+	void chapterIdsAreUniqueAndStartWithOnboarding() {
+		var ids = new HashSet<String>();
+		for (var chapter : GuideContents.CHAPTERS) {
+			assertTrue(chapter.id().matches("[a-z][a-z_]*"), chapter.id());
+			assertTrue(ids.add(chapter.id()), chapter.id());
+		}
+		assertEquals("start", GuideContents.CHAPTERS.getFirst().id());
+	}
+
+	@Test
+	void bothLocalesCoverEveryPageAndStatus() throws Exception {
+		var keys = new HashSet<>(Set.of("key.g2xmc.guide", "guide.g2xmc.hint",
+				"guide.g2xmc.title", "guide.g2xmc.contents"));
+		for (var status : GuideContents.Status.values()) {
+			keys.add(status.translationKey());
+		}
+		for (var chapter : GuideContents.CHAPTERS) {
+			keys.add(chapter.titleKey());
+			keys.add(chapter.bodyKey());
+		}
+		for (String locale : Set.of("zh_cn", "en_us")) {
+			try (var in = getClass().getResourceAsStream("/assets/g2xmc/lang/" + locale + ".json")) {
+				assertNotNull(in, locale);
+				var entries = JsonParser.parseReader(new InputStreamReader(in, StandardCharsets.UTF_8))
+						.getAsJsonObject();
+				for (String key : keys) {
+					assertTrue(entries.has(key), locale + ": " + key);
+					assertFalse(entries.get(key).getAsString().isBlank(), locale + ": " + key);
+				}
+				assertTrue(entries.get("guide.g2xmc.hint").getAsString().contains("%s"), locale);
+			}
+		}
+	}
+}
