@@ -58,13 +58,14 @@
     **未完成的 id 会续跑**（效果幂等），错配的付款人/设施返回 `Mismatched`
   - **余额带属主**：`Balance(owner, amount)` 且必须等于报价的付款人
   - **占位是强制的**：同一营地×设施（免费购买含世界×设施）有未完成意图时，
-    新的结算对该键返回 `Pending`，不相干的键不受影响
+    新的结算对该键返回 `Pending`，不相干的键不受影响；**付费购买只占自己的营地键**，
+    已由付费档用例正反两面锁住
   - **受理边界读权威台账**：`Ledger` 端口由 `settle` 自己读取再报价，
     不接受调用方可能已过期的快照；旧免费报价会得到 `STALE_QUOTE`，必须重新报价
   - **只返回收据**：`Settled` 不带快照，持久写入只有 `Effects` 一个入口
   - **恢复区分可重试与需人工**：`Effects.Unavailable` 归为可重试，其它异常归为永久；
     恢复从不释放可能已扣款的意图
-  - 单测 33 条（`FacilityAuthorizationTest` 12 + `FacilitySettlementTest` 21）
+  - 单测 34 条（`FacilityAuthorizationTest` 12 + `FacilitySettlementTest` 22）
 
 - **战斗态接管原版物品栏（issue #22 D，D67）**：按 PLAN §8.1 的新口径，战斗模式分「持枪」
   与「收枪」两态。**持枪时世界整体关闭**：快捷栏隐藏、不能切槽、不能用物品、不能放置或

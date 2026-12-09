@@ -355,6 +355,51 @@ class FacilitySettlementTest {
 		assertEquals(1, effects.giftCalls, "and still exactly one gift in the world");
 	}
 
+	/**
+	 * The paid-purchase reservation: the same camp, the same facility, two ids.
+	 *
+	 * <p>This is the branch the reviews asked for three times. A paid purchase does not
+	 * hold the world entitlement key, so the only thing stopping a second paid buy at
+	 * the same camp while the first is in flight is the camp comparison itself. Without
+	 * it the second request plans against a ledger that does not yet contain the first
+	 * authorization and charges again — the double charge this protocol exists to
+	 * prevent.
+	 *
+	 * <p>Both quotes are paid: {@code WEAPON_VAULT} is seeded as already claimed, so no
+	 * free-purchase path can mask the camp branch.
+	 */
+	@Test
+	void anUnfinishedPaidIntentBlocksASecondPaidPurchaseAtTheSameCamp() {
+		store.seedClaim(WEAPON_VAULT); // forces both purchases into the paid tier
+		MemoryJournal journal = new MemoryJournal();
+		CountingEffects effects = effects();
+		Quote first = quote(NORTH_ID, ALICE, WEAPON_VAULT);
+		Quote second = quote(NORTH_ID, ALICE, WEAPON_VAULT);
+		assertEquals(FeeKind.STANDARD, first.kind());
+		assertEquals(FeeKind.STANDARD, second.kind());
+
+		// The first paid purchase records its intent, charges, then fails at authorization.
+		effects.failAuthorization = true;
+		assertThrows(IllegalStateException.class, () -> FacilitySettlement.settle(
+				id(90), first, ledger, STANDARD_FEE, new Balance(ALICE, 100), false, journal, effects));
+		assertEquals(1, journal.unfinished().size());
+		long chargedAfterFirst = effects.totalCharged;
+		assertEquals(STANDARD_FEE, chargedAfterFirst, "the first charge really landed");
+
+		// A second, different id at the same camp and facility must wait.
+		effects.failAuthorization = false;
+		Outcome blocked = FacilitySettlement.settle(
+				id(91), second, ledger, STANDARD_FEE, new Balance(ALICE, 100), false, journal, effects);
+
+		Pending pending = assertInstanceOf(Pending.class, blocked,
+				"a second paid purchase must not plan while the first is unfinished");
+		assertEquals(id(90), pending.blockingSettlement());
+		assertEquals("camp:" + NORTH_ID + "/" + WEAPON_VAULT, pending.key(),
+				"a paid purchase reserves its camp, not the world");
+		assertEquals(1, journal.size(), "the blocked request wrote no intent");
+		assertEquals(chargedAfterFirst, effects.totalCharged, "and charged nothing");
+	}
+
 	@Test
 	void anUnfinishedFreeIntentBlocksAnotherCampsFreeRequestForTheSameFacility() {
 		MemoryJournal journal = new MemoryJournal();

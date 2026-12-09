@@ -114,8 +114,13 @@ public final class FacilitySettlement {
 	 * The authoritative world ledger, read inside the admission boundary.
 	 *
 	 * <p>Deliberately a port rather than snapshots handed in by the caller: the point
-	 * of the PR #32 round-3 fix is that a stale snapshot must not admit a purchase. The real
-	 * implementation reads world storage; a test supplies a fake.
+	 * of the PR #32 round-3 fix is that a stale snapshot must not admit a purchase. The
+	 * real implementation reads world storage; a test supplies a fake.
+	 *
+	 * <p><b>Must be backed by the same store {@link Effects} writes.</b> If admission
+	 * reads one store and the effects write another, every guarantee here is void: a
+	 * stale free quote would keep looking fresh because the claim it should have
+	 * consumed never became visible. Wire both ports to one ledger, never two.
 	 */
 	public interface Ledger {
 		WorldEntitlements world();
@@ -143,8 +148,13 @@ public final class FacilitySettlement {
 	 * The three effects of a purchase, and <b>the only place anything is written</b>.
 	 *
 	 * <p>Each is applied at most once per {@code settlementId}: a second call with the
-	 * same id must do nothing. Because these are the writer, a caller must never take
-	 * a result snapshot and store it itself.
+	 * same id must do nothing. Because these are the writer, a caller must never take a
+	 * result snapshot and store it itself.
+	 *
+	 * <p><b>{@link #applyAuthorization} must write the store {@link Ledger} reads.</b>
+	 * Writing anywhere else — a private cache, a second ledger, "the real save later" —
+	 * makes the admission checks meaningless: the next purchase re-plans against a
+	 * ledger that still looks unconsumed.
 	 */
 	public interface Effects {
 		/** True when the world already got this settlement's payment. */

@@ -154,16 +154,21 @@ public final class FacilityAuthorization {
 	}
 
 	/**
-	 * Revalidates a quote using the same world ledger for all camps. The caller
-	 * must supply the latest authoritative snapshots, fee and balance within
-	 * the same settlement boundary it will use to apply the plan.
+	 * Revalidates a quote using the same world ledger for all camps.
 	 *
-	 * <p>A negative {@code currentStandardFee} is a caller bug, so it is refused
-	 * rather than thrown: every other way this method can decline looks the same to
-	 * the settlement code, and an exception here would be the one path that needs a
+	 * <p>Package-private on purpose (PR #32 review): {@link FacilitySettlement#settle}
+	 * is the only entry allowed to act on a plan, and it is the one that reads the
+	 * ledger and the payer's balance together. Leaving this public let a caller pair a
+	 * quote with a different account's balance and skip the check that makes those two
+	 * agree — the very hole the payer field exists to close. Tests share this package,
+	 * so they still reach it.
+	 *
+	 * <p>A negative {@code currentStandardFee} is a caller bug, so it is refused rather
+	 * than thrown: every other way this method can decline looks the same to the
+	 * settlement code, and an exception here would be the one path that needs a
 	 * different handler.
 	 */
-	public static Result plan(WorldEntitlements world, CampAuthorizations camp,
+	static Result plan(WorldEntitlements world, CampAuthorizations camp,
 			Quote quoted, long currentStandardFee, long balance) {
 		Objects.requireNonNull(world, "world");
 		Objects.requireNonNull(camp, "camp");

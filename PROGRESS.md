@@ -1,5 +1,19 @@
 # PROGRESS
 
+## 2026-12-09 — PR #32 复审第五轮：同营地占位分支（D73 修订五）
+
+| 项 | 内容 |
+| --- | --- |
+| 裁定 | **BLOCK**，只有 1 条阻断；其余（单台账、贯通回归、恢复顺序、编号、#31 边界）全部认可 |
+| **阻断（第三次提，真的没测）** | `firstUnfinishedFor` 的 `sameCamp` 分支**没有任何测试能让它为 true**。我先自己复现：把 `boolean sameCamp = record.campId().equals(quoted.campId())` 改成 `false`，**237 条里 0 条失败**——确实全绿。这条保护的是**付费购买的二次扣款**：付费不占世界键，同一营地第二笔只靠它挡 |
+| 补的测试 | `anUnfinishedPaidIntentBlocksASecondPaidPurchaseAtTheSameCamp`：先 `seedClaim(WEAPON_VAULT)` 让两笔都是付费档，第一笔扣款后授权失败留下未完成记录，**同营地同设施不同 id** 的第二笔 → `Pending`、`key` 是 `camp:…`、未写入意图、未再扣款 |
+| 反向验证 | 同上 probe（`sameCamp = false`）→ 新测试**精确失败**：`a second paid purchase must not plan while the first is unfinished ==> expected: <Pending> but was: <Settled>`。恢复后全绿 |
+| NOTE-1 采纳 | `FacilityAuthorization.plan` 从 `public` 降为**包内可见**：`settle` 是唯一允许对 plan 行动的入口，公开它就能「配对错账户」绕开校验。测试同包，仍可调用 |
+| NOTE-2 采纳 | `Ledger` 与 `Effects` 的 Javadoc 现在明说**必须指向同一份存储**，并说明分成两份会让 stale 检查失效 |
+| NOTE-3 采纳 | `Recovery.permanent()` 的失败会**永久占键**，人工处置流程（补偿/退款/放行）已写进 #31 验收项，不只留一句「有人会看」 |
+| 验收 | `build --rerun-tasks` ✅ **237/237（27 类）**；`runGameTest` ✅ **127 全过**；camp **12 + 22 = 34** |
+| 教训 | **分支覆盖要靠探针证明，不能靠「看着像覆盖了」**。我前两轮都以为 free×两营地那条顺带测到了 `sameCamp`，实际它在 `facility` 比较处就走了 |
+
 ## 2026-12-09 — PR #32 复审第四轮：贯通回归 + 编号统一（D73 修订四）
 
 | 项 | 内容 |
@@ -11,8 +25,8 @@
 | 恢复测试顺序 | 让**失败的那笔排在前面**（`LinkedHashMap` 保序），并断言 `unfinished().get(0)` 是它——这样才真的证明「遇到失败后继续处理」 |
 | **反向验证（关键）** | ① 让授权效果不写台账（模拟旧 bug）→ **4 条失败**，含 `the recovered authorization must be visible to admission`；② `recover` 遇失败 `break` → `and the pass continued past it to complete the second` 失败 |
 | **编号统一** | `#34` / `#36` 既不是 issue 也不是 PR（都是我自己的复审轮次；`cf56421`、`bf6c896` 都是本 PR 的提交）。已把 D73、PROGRESS、源码与测试注释统一成 **PR #32 复审第 N 轮 / Issue #31**；未改写已发布提交标题 |
-| 验收 | `build --rerun-tasks` ✅ **236/236（27 类）**；`runGameTest` ✅ **127 全过**；camp **12 + 21 = 33** |
-| #31 不变 | 真实流程接入前仍要验证：领取赠品后重启去重、付款人同币种余额预留、**未知/未激活营地必须拒绝**（不能当成「空授权的合法营地」）。暂不接付费 UI |
+| 验收 | `build --rerun-tasks` ✅ **237/237（27 类）**；`runGameTest` ✅ **127 全过**；camp **12 + 22 = 34** |
+| #31 不变 | 真实流程接入前仍要验证：领取赠品后重启去重、付款人同币种余额预留、**未知/未激活营地必须拒绝**（不能当成「空授权的合法营地」）。**另加**：`Recovery.permanent()` 报告的记录会**永久占键**，必须有明确的人工处置流程（补偿／退款／放行），不能只留「有人会看」。暂不接付费 UI |
 
 ## 2026-12-09 — PR #32 复审第三轮：受理边界读权威台账（D73 修订三）
 

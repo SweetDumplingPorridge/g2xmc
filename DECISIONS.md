@@ -1362,8 +1362,15 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
 - **付款边界不在本内核（留给 #31）**：不同营地是不同台账键，但是**同一个钱包**。
   同一玩家的付费意图在扣款前挂起时，不能再用「已承诺的那笔余额」走另一营地的购买。
   这属权威付款适配器（预留余额，或按 payer×currency 串行化），M0/本切片不接真实存档。
-- **验收**：`build --rerun-tasks` **236/236（27 类）**；`runGameTest` **127 全过**；
-  camp 两个测试类 **12 + 21 = 33**。
+- **PR #32 复审第五轮（同营地占位分支从未被测试覆盖）**：`firstUnfinishedFor` 的 `sameCamp`
+  分支此前**没有任何测试能让它为 true**——把 `sameCamp` 强制改为 `false`，全套仍然全绿。
+  它保护的是**付费购买的二次扣款**：付费不占世界键，同一营地第二笔只靠它挡。
+  已补 `anUnfinishedPaidIntentBlocksASecondPaidPurchaseAtTheSameCamp`，并用同一 probe 验证
+  会精确失败。另采纳三条 NOTE：`plan` 降为**包内可见**（`settle` 是唯一入口，公开它即可
+  「配对错账户」绕开校验）；`Ledger`/`Effects` 的 Javadoc 明说**两者必须指向同一份存储**；
+  `Recovery.permanent()` 的永久占键需要明确的人工处置流程，已列入 #31 验收。
+- **验收**：`build --rerun-tasks` **237/237（27 类）**；`runGameTest` **127 全过**；
+  camp 两个测试类 **12 + 22 = 34**。
 - **反向验证（三处新增，均精确失败后恢复）**：
   1. 去掉占位 → `expected: <Pending> but was: <Settled>`；
   2. 未完成 id 当重复处理 → `retryingAnUnfinishedIdResumes...` 失败；
