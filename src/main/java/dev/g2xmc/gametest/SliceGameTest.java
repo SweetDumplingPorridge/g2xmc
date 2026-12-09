@@ -4447,6 +4447,47 @@ public final class SliceGameTest {
 		helper.succeed();
 	}
 
+	/**
+	 * Placing, demolishing and replacing a terminal switches the camp off and on again.
+	 *
+	 * <p>PR #32 review, NOTE-4. The ledger-level {@code deactivateCampAt} was covered, but the
+	 * block hook that is supposed to call it was not; this drives the real block, the real
+	 * right-click and the real removal.
+	 */
+	@GameTest(maxTicks = 60)
+	public void demolishingTheTerminalDisablesTheCampAndReplacingItRevivesIt(GameTestHelper helper) {
+		var level = helper.getLevel();
+		var server = level.getServer();
+		var ledger = dev.g2xmc.world.camp.CampPurchases.data(server);
+		// The gametest world and the server-level ledger persist between runs, so this must
+		// compare against what is already there instead of assuming an empty ledger.
+		int campsBefore = ledger.camps().size();
+		ServerPlayer player = campPayer(helper, 0);
+		var relative = new net.minecraft.core.BlockPos(2, 1, 2);
+		var absolute = helper.absolutePos(relative);
+
+		helper.setBlock(relative, dev.g2xmc.registry.G2Blocks.CAMP_TERMINAL);
+		helper.useBlock(relative, player);
+
+		var camp = dev.g2xmc.block.CampTerminalBlock.campAt(server, level, absolute).orElseThrow();
+		helper.assertTrue(camp.active(), "right-clicking the terminal activates the camp");
+
+		helper.destroyBlock(relative);
+		var disabled = ledger.camps().stream()
+				.filter(c -> c.campId().equals(camp.campId())).findFirst().orElseThrow();
+		helper.assertFalse(disabled.active(), "demolishing the terminal deactivates the camp");
+		helper.assertTrue(ledger.camps().size() == campsBefore + 1,
+				"and keeps one record for this terminal, adding no second camp");
+
+		helper.setBlock(relative, dev.g2xmc.registry.G2Blocks.CAMP_TERMINAL);
+		helper.useBlock(relative, player);
+		var revived = dev.g2xmc.block.CampTerminalBlock.campAt(server, level, absolute).orElseThrow();
+		helper.assertTrue(revived.campId().equals(camp.campId()),
+				"replacing the terminal revives the same camp so its authorizations survive");
+		helper.assertTrue(revived.active(), "and the camp is active again");
+		helper.succeed();
+	}
+
 	// --- M2 camp purchases (issue #31) -------------------------------------
 
 	/**

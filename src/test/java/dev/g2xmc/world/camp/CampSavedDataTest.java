@@ -203,8 +203,9 @@ class CampSavedDataTest {
 		receipts.add(bad);
 		encoded.put("receipts", receipts);
 
-		CampSavedData reloaded = CampSavedData.TYPE.codec().parse(ops, encoded)
-				.resultOrPartial(error -> { }).orElseThrow();
+		// result(): this is the clean-success property. Strict element decoding reports the
+		// bad entry as an error result, so this is what makes the leniency load-bearing.
+		CampSavedData reloaded = CampSavedData.TYPE.codec().parse(ops, encoded).result().orElseThrow();
 
 		assertEquals(1, reloaded.camps().size(), "the camp must survive an unreadable receipt");
 		assertEquals(camp.campId(), reloaded.camps().get(0).campId());
@@ -221,6 +222,56 @@ class CampSavedDataTest {
 		CampSavedData loaded = CampSavedData.TYPE.codec().parse(ops, tag).result().orElseThrow();
 		assertTrue(loaded.worldId() != null, "a missing world id must be replaced, not fatal");
 		assertTrue(loaded.camps().isEmpty());
+	}
+
+	/**
+	 * A present-but-garbage world id must not be fatal either.
+	 *
+	 * <p>PR #32 review, NOTE-2: {@code optionalFieldOf} only defaults when the field is
+	 * absent, so the "malformed" half of the comment was untested and untrue.
+	 */
+	@Test
+	void aMalformedWorldIdIsReplacedRatherThanFailingTheLoad() {
+		var ops = net.minecraft.nbt.NbtOps.INSTANCE;
+		var tag = new net.minecraft.nbt.CompoundTag();
+		tag.putString("world", "not-a-uuid");
+		CampSavedData loaded = CampSavedData.TYPE.codec().parse(ops, tag).result().orElseThrow();
+		assertTrue(loaded.worldId() != null, "a garbage world id must be replaced, not fatal");
+	}
+
+	/**
+	 * A structurally broken entry — not just an unknown name — must be dropped too.
+	 *
+	 * <p>PR #32 review, NOTE-1: the outer list used a strict {@code CompoundTag.CODEC}, so a
+	 * non-compound element still failed the whole ledger. The first pass only made the
+	 * <em>inner</em> decode lenient.
+	 */
+	@Test
+	void aNonCompoundReceiptIsDroppedAndTheRestOfTheLedgerSurvives() {
+		CampSavedData data = new CampSavedData();
+		CampSavedData.Camp camp = data.registerCamp(DIMENSION, 4, 64, 4);
+		data.claim(Facility.WEAPON_VAULT);
+		java.util.UUID good = new java.util.UUID(0, 600);
+		data.putReceipt(new CampSavedData.Receipt(good, data.worldId(), camp.campId(),
+				Facility.WEAPON_VAULT, new java.util.UUID(0, 601), FeeKind.STANDARD, 40L,
+				false, true, true, false, true));
+
+		var ops = net.minecraft.nbt.NbtOps.INSTANCE;
+		var encoded = (net.minecraft.nbt.CompoundTag) CampSavedData.TYPE.codec()
+				.encodeStart(ops, data).getOrThrow();
+		var receipts = encoded.getListOrEmpty("receipts");
+		receipts.add(net.minecraft.nbt.StringTag.valueOf("not a compound at all"));
+		encoded.put("receipts", receipts);
+
+		// result(), not resultOrPartial(): the point of the change is that the load is a clean
+		// success. With a strict list this is an error result (the storage would fall back to
+		// its partial value), so this assertion is what makes the leniency load-bearing.
+		CampSavedData reloaded = CampSavedData.TYPE.codec().parse(ops, encoded).result().orElseThrow();
+
+		assertEquals(1, reloaded.camps().size(), "the camp must survive a non-compound receipt");
+		assertEquals(java.util.Set.of(Facility.WEAPON_VAULT), reloaded.claimed());
+		assertEquals(1, reloaded.receipts().size(), "the readable receipt is kept");
+		assertTrue(reloaded.receipt(good).isPresent());
 	}
 
 	/**

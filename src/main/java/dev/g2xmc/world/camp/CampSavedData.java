@@ -11,6 +11,7 @@ import java.util.Set;
 import java.util.UUID;
 
 import com.mojang.serialization.Codec;
+import com.mojang.serialization.Dynamic;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 
 import dev.g2xmc.G2xmc;
@@ -22,6 +23,7 @@ import dev.g2xmc.world.camp.FacilitySettlement.Record;
 import net.minecraft.core.UUIDUtil;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtOps;
+import net.minecraft.nbt.Tag;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.core.registries.Registries;
@@ -130,47 +132,84 @@ public final class CampSavedData extends SavedData {
 			Codec.BOOL.optionalFieldOf("complete", false).forGetter(Receipt::complete)
 	).apply(i, Receipt::new));
 
+	/** Pass-through codec for any tag, so a list can be walked entry by entry. */
+	private static final Codec<Tag> ANY_TAG = Codec.PASSTHROUGH.xmap(
+			dynamic -> dynamic.convert(NbtOps.INSTANCE).getValue(),
+			tag -> new Dynamic<>(NbtOps.INSTANCE, tag));
+
 	/**
 	 * A list codec that drops entries it cannot decode instead of failing the list.
 	 *
-	 * <p>{@code Codec.listOf} is strict: one bad entry makes the whole list a decode error,
-	 * and {@code SavedDataStorage.readSavedData} turns a decode error into "no data" — so a
-	 * single unrecognised entry would silently replace the entire camp ledger with an empty
-	 * one, and the next save would overwrite the file. Unknown entries are dropped with a
-	 * log line instead; everything else is kept.
+	 * <p>Note on the actual impact: {@code SavedDataStorage.readSavedData} reads with
+	 * {@code resultOrPartial}, and the codecs used here report bad entries as <em>partial</em>
+	 * results, so a bad entry did not in fact erase the ledger — it only produced an error log
+	 * and a partial value. Making both layers lenient turns the load into a clean success and
+	 * lets each dropped entry be logged with its settlement id, which is the handle needed to
+	 * reconcile a charge whose authorization was lost. It also keeps the ledger safe if a
+	 * caller ever switches from {@code resultOrPartial} to {@code result}.
 	 */
 	private static <T> Codec<List<T>> lenientList(Codec<T> element, String what) {
-		return CompoundTag.CODEC.listOf().xmap(
+		return ANY_TAG.listOf().xmap(
 				tags -> {
 					List<T> kept = new ArrayList<>();
-					for (CompoundTag tag : tags) {
-						element.parse(NbtOps.INSTANCE, tag)
+					for (Tag tag : tags) {
+						if (!(tag instanceof CompoundTag compound)) {
+							G2xmc.LOGGER.warn("camp ledger: dropping a non-compound {} entry of type {}",
+									what, tag.getType());
+							continue;
+						}
+						element.parse(NbtOps.INSTANCE, compound)
 								.resultOrPartial(error -> G2xmc.LOGGER.warn(
-										"camp ledger: dropping an unreadable {}: {}", what, error))
+										"camp ledger: dropping unreadable {} {}: {}", what,
+										describe(compound), error))
 								.ifPresent(kept::add);
 					}
 					return kept;
 				},
 				values -> {
-					List<CompoundTag> tags = new ArrayList<>();
+					List<Tag> tags = new ArrayList<>();
 					for (T value : values) {
 						element.encodeStart(NbtOps.INSTANCE, value)
 								.resultOrPartial(error -> G2xmc.LOGGER.warn(
 										"camp ledger: cannot encode a {}: {}", what, error))
-								.ifPresent(tag -> {
-									if (tag instanceof CompoundTag compound) {
-										tags.add(compound);
-									}
-								});
+								.ifPresent(tags::add);
 					}
 					return tags;
 				});
 	}
 
+	/**
+	 * Names a dropped entry well enough to reconcile it later.
+	 *
+	 * <p>A dropped receipt is not merely lost: its settlement may already have charged the
+	 * player while the authorization never landed. The settlement id is the only handle back
+	 * to that, so it is logged whenever the broken entry still carries one (PR #32 review,
+	 * NOTE-3).
+	 */
+	private static String describe(CompoundTag tag) {
+		String settlement = tag.getStringOr("settlement", "");
+		String camp = tag.getStringOr("camp", "");
+		return settlement.isEmpty()
+				? "(no settlement id, camp '" + camp + "')"
+				: settlement + " (camp '" + camp + "')";
+	}
+
+	/**
+	 * A UUID codec that cannot fail: an unreadable value decodes to the sentinel.
+	 *
+	 * <p>{@code optionalFieldOf} only supplies its default when the field is <em>absent</em>;
+	 * a present-but-garbage {@code world} value fails the whole ledger (verified — the test
+	 * for it fails without this codec). Falling back to the sentinel keeps every camp
+	 * loadable, and {@code fromCodec} mints a fresh id (PR #32 review, NOTE-2).
+	 */
+	private static final Codec<UUID> LENIENT_UUID = Codec.either(UUIDUtil.CODEC, ANY_TAG)
+			.xmap(either -> either.left().orElse(new UUID(0, 0)),
+					uuid -> com.mojang.datafixers.util.Either.left(uuid));
+
 	private static final Codec<CampSavedData> CODEC = RecordCodecBuilder.create(i -> i.group(
-			// A missing or malformed world id must not fail the whole ledger: the id is
-			// regenerated on load, which is recoverable, while losing every camp is not.
-			UUIDUtil.CODEC.optionalFieldOf("world", new UUID(0, 0)).forGetter(d -> d.worldId),
+			// A missing or unreadable world id must not fail the ledger: it is regenerated on
+			// load, which is recoverable, while the camps are not.
+			LENIENT_UUID.optionalFieldOf("world", new UUID(0, 0)).forGetter(d -> d.worldId),
 			Codec.STRING.listOf().optionalFieldOf("claimed", List.of())
 					.forGetter(d -> namesOf(d.claimed)),
 			lenientList(CAMP_CODEC, "camp").optionalFieldOf("camps", List.of())

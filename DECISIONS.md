@@ -1491,3 +1491,33 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
   暂记为**待 owner 裁定**（移动算拆除 / 迁移 / 忽略），不自行决定。
 - **验收**：`build --rerun-tasks` **255/255（28 类）**；`runGameTest` **136 全过，连跑两次**。
 
+### D74 修订三（PR #32 复审第三轮，APPROVE + 6 NOTE）
+
+- **先纠正我自己的一个错误结论**：修订二里我写「一条坏条目会让 `readSavedData` 返回 null、
+  整档丢失、下次保存覆盖」。实测（探针直接按 storage 的方式读取）：`SavedDataStorage.readSavedData`
+  用的是 **`resultOrPartial`**，而列表类错误是**部分结果**，因此台账**没有丢**——坏条目被丢弃，
+  其余照常返回，只是多打一条 error 日志。真正会返回 null 的只有「`data` 整个不是 compound」这一种。
+  所以修订二的宽松解码**不是在救丢失的数据**，它的真实价值是：让加载变成干净成功（`result()` 有值），
+  并且能被丢弃条目带上 settlement id 记日志，便于对账。
+- **NOTE-1（外层仍严格）**：确实存在——`CompoundTag.CODEC.listOf()` 遇到非 compound 元素会让整个列表
+  成为错误（部分结果）。已改为 `ANY_TAG.listOf()` 逐条过滤。测试改为断言 `result()`（干净成功），
+  这样「改回严格」的变异才会精确失败；原来的 `resultOrPartial` 断言把变异掩盖了（两次都绿）。
+- **NOTE-2（`world` 只覆盖缺失）**：也成立。`optionalFieldOf(name, default)` 只在字段**缺失**时用默认值，
+  存在但非法会让整个 codec 失败（这条我先误判过：探针当时没撤掉 `LENIENT_UUID`，所以看到 `isError=false`；
+  撤掉后测试立刻失败，才定位到误判）。现用 `Codec.either(UUIDUtil.CODEC, ANY_TAG)` 兜底。
+- **NOTE-3（丢弃日志没有 id）**：已补，日志带 settlement id 与 camp id；`#31` 验收里要写明对账流程。
+- **NOTE-4（break/JOIN 无端到端测试）**：
+  - 新增 `demolishingTheTerminalDisablesTheCampAndReplacingItRevivesIt`：真的放一个 `camp_terminal`、
+    真的右键、真的 `destroyBlock`、再放回并右键，断言 active→inactive→同 id 复活。
+  - 首版用绝对断言 `camps().size() == 1`，**第二次跑就挂**（gametest 世界与 server 级台账都持久，
+    每次运行的 structure 原点不同会新增营地）——这正是上一轮必修 A 的同类错误。已改为相对计数
+    （`campsBefore + 1`），连跑两次通过。
+  - 反向验证：把 `deactivateCampAt` 调用改成 `&& false` → 该测试精确失败。
+  - JOIN 钩子本身仍没有 GameTest（需要模拟登录），`recoverFor` 是直接调用；这一点不声称已覆盖。
+- **NOTE-5（措辞）**：`isGiftDue` 对无物品的设施**恒为 false**，回执记的是「无赠品义务」，
+  不是「记成已给」。`FacilityGift` 的 javadoc 与分支注释已改。
+- **NOTE-6（活塞）**：仍记作**待 owner 裁定**；本轮不实现。
+- **验收**：`build --rerun-tasks` **257/257（28 类）**；`runGameTest` **137 全过，连跑两次**。
+- **反向验证 ×4**：① 外层改严格 → 非 compound 测试失败；② `world` 改严格 → 非法 world 测试失败；
+  ③ 回执列表改严格 → 两个回执测试失败；④ 禁用拆除钩子 → 方块测试失败。
+

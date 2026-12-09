@@ -1,5 +1,21 @@
 # PROGRESS
 
+## 2026-12-10 — PR #32 复审第三轮：APPROVE + 6 NOTE（D74 修订三）
+
+| 项 | 内容 |
+| --- | --- |
+| 裁定 | **APPROVE**，0 阻断，6 NOTE。255/255、136×2 被独立复现 |
+| **纠正自己** | 修订二写的「坏条目→`readSavedData` 返回 null→整档丢失」**是错的**：storage 用 `resultOrPartial`，列表错误是部分结果，台账不丢。真正价值是干净成功 + 带 id 的丢弃日志 |
+| NOTE-1 外层严格 | 成立（会产生部分错误）。改 `ANY_TAG.listOf()` 逐条过滤；测试改断言 `result()`，变异才咬得住 |
+| NOTE-2 非法 world | 成立（`optionalFieldOf` 只对缺失用默认值）。用 `Codec.either(UUIDUtil.CODEC, ANY_TAG)` 兜底。我先误判过一次（探针没撤 `LENIENT_UUID`），已记入 D74 |
+| NOTE-3 日志无 id | 已补 settlement/camp id |
+| NOTE-4 无端到端测试 | 新增方块 GameTest：放→右键→拆→再放→右键，active→inactive→同 id 复活。首版绝对断言 `==1` 第二次跑就挂（与必修 A 同类），改相对计数后 137×2 通过 |
+| NOTE-5 措辞 | `isGiftDue` 对无物品设施恒 false ⇒「无赠品义务」，javadoc 改 |
+| NOTE-6 活塞 | 仍待 owner 裁定，不自行实现 |
+| **反向验证 ×4** | 外层严格 / world 严格 / 回执列表严格 / 禁用拆除钩子 —— 各自精确失败后恢复 |
+| 验收 | `build --rerun-tasks` ✅ **257/257（28 类）**；`runGameTest` ✅ **137 全过，连跑两次** |
+| 仍未做 | JOIN 钩子本身的端到端测试；真实进程重启；赠品实体被捡后重启；双人实机；方块模型/贴图 |
+
 ## 2026-12-10 — PR #32 复审第二轮：3 条必修（D74 修订二）
 
 | 项 | 内容 |

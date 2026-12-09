@@ -19,9 +19,10 @@ import net.minecraft.world.item.ItemStack;
  * restart can tell "not yet generated" from "already dropped".
  *
  * <p>There is one workstation block in the mod so far (the ammo press), so the vault and
- * the expedition station have no item. {@link #workstationFor} returns an empty stack for
- * them and the effect records "nothing given", which per the design is final — it does not
- * throw, because a permanent failure would hold the settlement key forever.
+ * the expedition station have no item. For those {@link #isGiftDue} is always false, so a
+ * purchase records <em>no gift obligation at all</em> — not "an obligation that was
+ * recorded as given" (PR #32 review, NOTE-5). It never throws, because a permanent failure
+ * would hold the settlement key forever.
  */
 public final class FacilityGift {
 	private FacilityGift() {
@@ -59,8 +60,8 @@ public final class FacilityGift {
 		}
 		ItemStack workstation = workstationFor(facility);
 		if (workstation.isEmpty()) {
-			// Nothing exists to drop yet; the settlement records "nothing given", which
-			// per the design is final.
+			// No item exists yet, so no obligation is ever created — the receipt says "no
+			// gift due", not "a gift that was given".
 			return false;
 		}
 		BlockPos centre = new BlockPos(camp.x(), camp.y(), camp.z());
