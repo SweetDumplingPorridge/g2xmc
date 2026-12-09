@@ -1351,8 +1351,19 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
 - **PR #34 的另外两条**：`recover` 改为 `Recovery(completed, blocked)`，
   **一条失败不会中断其余**（「暂时做不了」与「已持久完成」分开报告）；
   `Journal.unfinished()` 的契约写明必须返回快照。
-- **验收**：`build --rerun-tasks` **233/233（27 类）**；`runGameTest` **127 全过**；
-  camp 两个测试类 **12 + 18 = 30**。
+- **PR #36 复审（受理边界必须读权威台账）**：上一轮的占位只覆盖「有意图在飞」，
+  没覆盖「这张报价是照着已经变了的台账定的」。A 挂起时挡住 B，但 A 完成后 B 的**旧**
+  免费报价又会被按旧快照判为免费 → 一份首免两份。修法：新增 `Ledger` 端口，
+  `settle` 在受理边界**自己读**世界台账与营地授权再 `plan`，不再接受调用方快照。
+  旧免费报价得到 `Refusal.STALE_QUOTE`，必须重新报价，且只能按付费购买。
+  另三处：`Recovery` 改为 `Map<UUID, Failure(reason, permanent)>`
+  （`Effects.Unavailable` = 可重试，其它异常 = 需人工），`recover` **从不释放**可能已扣款的意图；
+  `Mismatched` 不再携带旧记录。
+- **付款边界不在本内核（留给 #31）**：不同营地是不同台账键，但是**同一个钱包**。
+  同一玩家的付费意图在扣款前挂起时，不能再用「已承诺的那笔余额」走另一营地的购买。
+  这属权威付款适配器（预留余额，或按 payer×currency 串行化），M0/本切片不接真实存档。
+- **验收**：`build --rerun-tasks` **236/236（27 类）**；`runGameTest` **127 全过**；
+  camp 两个测试类 **12 + 21 = 33**。
 - **反向验证（三处新增，均精确失败后恢复）**：
   1. 去掉占位 → `expected: <Pending> but was: <Settled>`；
   2. 未完成 id 当重复处理 → `retryingAnUnfinishedIdResumes...` 失败；

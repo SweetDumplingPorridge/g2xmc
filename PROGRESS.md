@@ -1,5 +1,20 @@
 # PROGRESS
 
+## 2026-12-09 — PR #36 复审整改：受理边界读权威台账（D73 修订三）
+
+| 项 | 内容 |
+| --- | --- |
+| 裁定 | **暂不合并**，1 条 P1 + 2 条测试/诊断整改。P1 成立，是我上一轮修法的漏洞 |
+| **P1：占位结束后仍可能用旧台账放行** | `settle` 扫未完成记录，但 `plan` 用的是**调用方传的** `world/camp`。A 挂起时挡住 B；**A 完成后 B 的旧报价又能按旧快照被判免费** → 一份首免两份。修法：新增 `Ledger` 端口，`settle` 在受理边界**自己读权威台账**再 `plan`。旧免费报价现在会得到 `STALE_QUOTE`，必须重新报价，且只能按付费买 |
+| 对应的测试 | `aStaleFreeQuoteIsRefusedOnceAnotherCampHasClaimed`：**同一张 B 的免费报价** → A 挂起时挡住 → A 完成后该报价过期、不扣款、不发第二份赠品 → 只有重新报价才能付费买一次 |
+| 付款边界留给 #31 | 不同营地不代表不同账本：同一玩家的付费意图在扣款前挂起时，不能再用「已承诺的那笔余额」走另一营地的购买。这属权威付款适配器（预留余额或按 payer×currency 串行化），本 PR 不接真实存档 |
+| **测试整改（真问题）** | 旧的「一阻塞一完成」测试在调 `recover` 前已把第二笔结完，还断言 `completed` 为空——**没证明两笔都未完成时会怎样**。新测试同时留两笔未完成，断言一笔进 `completed`、一笔进 `failed` |
+| **诊断整改** | `Recovery` 改为 `Map<UUID, Failure(reason, permanent)>`；`Effects.Unavailable` 表示「暂时不可用」（可重试），其它异常为永久；**不再用裸 `blocked` 集合**。`recover` **从不释放**可能已扣款的意图 |
+| **错配整改** | `Mismatched` 不再携带旧记录，只回 `settlementId`——注释说「不返回旧记录」，旧实现却带着，自相矛盾 |
+| 反向验证 ×3 | 去掉过期判定 → `expected: <Refused> but was: <Settled>`；去掉永久/可重试分类 → `a bare exception is reported as needing a human` 失败； |
+| 验收 | `build --rerun-tasks` ✅ **236/236（27 类）**；`runGameTest` ✅ **127 全过**；camp **12 + 21 = 33** |
+| 仍未做 | 无方块/掉落/UI/网络/存档；`Ledger`/`Journal`/`Effects` 均无生产实现；真实重启与双人服按 #31 |
+
 ## 2026-12-09 — PR #34 复审整改：闸门真正参与受理（D73 修订二）
 
 | 项 | 内容 |
