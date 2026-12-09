@@ -50,8 +50,15 @@ public final class CampPurchases {
 
 	/** Price of a facility, keyed by type. A data table would be nicer; one constant is honest. */
 	public static final long STANDARD_FEE = 40L;
-	/** The currency camps are bought with. Technology points, per the design's 申购点. */
-	public static final EconomyRules.Currency CURRENCY = EconomyRules.Currency.TECH;
+	/**
+	 * What a camp binding is bought with.
+	 *
+	 * <p>The design calls it 申购点. Owner's ruling (2026-12-09): **信用点 is 申购点** —
+	 * the design's term maps onto the existing credit currency, not onto science points.
+	 * Buying the wrong one silently would have made the price meaningless, so this is a
+	 * recorded decision (D74) rather than a comment.
+	 */
+	public static final EconomyRules.Currency CURRENCY = EconomyRules.Currency.CREDITS;
 
 	/**
 	 * Charges that are reserved but whose receipt may not yet be durable.
@@ -121,12 +128,17 @@ public final class CampPurchases {
 						throw new Effects.Unavailable("payer offline: " + record.payer());
 					}
 					PlayerProfile profile = Profiles.get(payer);
-					if (!Economy.spend(profile, CURRENCY, record.fee())) {
-						throw new Effects.Unavailable("balance moved: " + record.payer());
+					// The balance and the world receipt persist separately, so "paid=false"
+					// cannot prove the charge never happened. This ledger lives in the same
+					// save as the balance, so it can (PR #32 review, required fix 1).
+					if (!profile.hasSettled(record.settlementId())) {
+						if (!Economy.spend(profile, CURRENCY, record.fee())) {
+							throw new Effects.Unavailable("balance moved: " + record.payer());
+						}
+						profile.markSettled(record.settlementId());
 					}
 				}
 				data.putJournal(record, true, false, false);
-				release(record.payer(), record.fee());
 			}
 
 			@Override
@@ -175,7 +187,9 @@ public final class CampPurchases {
 		INACTIVE_CAMP,
 		CAMP_IN_OTHER_DIMENSION,
 		INVALID_FACILITY,
-		PAYER_MISSING
+		PAYER_MISSING,
+		/** The settlement id is already used for a different purchase. */
+		SETTLEMENT_ID_REUSED
 	}
 
 	/** What the caller should tell the player. */
@@ -200,10 +214,13 @@ public final class CampPurchases {
 	 * <p>Rejects an unknown or inactive camp <b>before</b> writing anything: issue #31 asks
 	 * that an invalid target have no side effects at all, and an inactive camp is not a
 	 * legitimate target with an empty authorization — it is not a target.
+	 *
+	 * <p>There is no {@code giftDue} parameter: whether a gift is owed is decided from the
+	 * world ({@link FacilityGift#isGiftDue}), not by the caller.
 	 */
 	public static Result buy(MinecraftServer server, ServerPlayer player, UUID settlementId,
-			UUID campId, Facility facility, boolean giftDue) {
-		return buy(server, data(server), player, settlementId, campId, facility, giftDue, null);
+			UUID campId, Facility facility) {
+		return buy(server, data(server), player, settlementId, campId, facility, null);
 	}
 
 	/**
@@ -214,7 +231,7 @@ public final class CampPurchases {
 	 * exists for. Production passes {@code null}.
 	 */
 	public static Result buy(MinecraftServer server, CampSavedData data, ServerPlayer player,
-			UUID settlementId, UUID campId, Facility facility, boolean giftDue,
+			UUID settlementId, UUID campId, Facility facility,
 			java.util.function.UnaryOperator<Effects> effectsOverride) {
 		Objects.requireNonNull(player, "player");
 		Objects.requireNonNull(campId, "campId");
@@ -247,30 +264,85 @@ public final class CampPurchases {
 
 		Balance tagged = new Balance(payer, Math.max(0L, available));
 
-		// Reserve before the kernel touches money. If another purchase from this payer is
-		// being priced at the same moment it sees this reservation; if the purchase is
-		// refused or the game dies, the reservation is released or becomes irrelevant
-		// once the receipt says the charge is durable.
+		// The gift is a fact about the world, computed here — never taken from the caller.
+		// A UI that passed true would otherwise be handing itself a free workstation, and
+		// the design says a paid purchase never receives one anyway (PR #32 review, fix 4).
+		boolean serverGiftDue = quote.kind() == FeeKind.FIRST_FREE
+				&& FacilityGift.isGiftDue(server, camp, facility);
+
+		// One reservation per attempt, owned by this call and released exactly once.
+		// The release used to live inside applyPayment, which meant a later failure in
+		// the same settlement released a *different* purchase's points, and a Pending or
+		// already-settled retry released nothing at all (PR #32 review, required fix 3).
 		long aboutToCharge = quote.fee();
 		reserve(payer, aboutToCharge);
-		Effects effects = effects(server, data);
-		if (effectsOverride != null) {
-			effects = effectsOverride.apply(effects);
-		}
-		FacilitySettlement.Outcome outcome;
 		try {
-			outcome = FacilitySettlement.settle(
+			Effects effects = effects(server, data);
+			if (effectsOverride != null) {
+				effects = effectsOverride.apply(effects);
+			}
+			FacilitySettlement.Outcome outcome = FacilitySettlement.settle(
 					settlementId, quote, data.reader(), STANDARD_FEE, tagged,
-					giftDue, journal(data), effects);
-		} catch (RuntimeException e) {
-			// Nothing landed, so the points are not spoken for any more.
+					serverGiftDue, journal(data), effects);
+			return translate(outcome, camp);
+		} finally {
+			// Exactly once, on every path: success, refusal, pending, retry, or throw.
+			// On success the balance was already debited, so releasing cannot let the
+			// same points be spent twice.
 			release(payer, aboutToCharge);
-			throw e;
 		}
-		if (outcome instanceof FacilitySettlement.Refused || outcome instanceof FacilitySettlement.Mismatched) {
-			release(payer, aboutToCharge);
+	}
+
+	/**
+	 * Resumes this payer's unfinished settlements, without touching anyone else's.
+	 *
+	 * <p>Called when the player joins: the startup sweep has nobody online, so an intent
+	 * whose charge needs that player could not be finished there. Scoping it to one payer
+	 * keeps a login from becoming a world-wide retry storm.
+	 *
+	 * @return how many of this payer's records completed
+	 */
+	public static int recoverFor(MinecraftServer server, UUID payer) {
+		Objects.requireNonNull(payer, "payer");
+		CampSavedData data = data(server);
+		Journal journal = journal(data);
+		Effects effects = effects(server, data);
+		int completed = 0;
+		for (Record record : journal.unfinished()) {
+			if (!record.payer().equals(payer)) {
+				continue;
+			}
+			try {
+				// Reuse the kernel's own path: it applies only the missing effects.
+				FacilitySettlement.Recovery recovery = FacilitySettlement.recover(
+						new Journal() {
+							@Override
+							public Optional<Record> find(UUID settlementId) {
+								return journal.find(settlementId);
+							}
+
+							@Override
+							public void save(Record record) {
+								journal.save(record);
+							}
+
+							@Override
+							public List<Record> unfinished() {
+								return List.of(record);
+							}
+						}, effects);
+				completed += recovery.completed().size();
+				if (!recovery.allDone()) {
+					dev.g2xmc.G2xmc.LOGGER.warn("camp settlement {} for {} still failing: {}",
+							record.settlementId(), payer, recovery.failed());
+				}
+			} catch (RuntimeException e) {
+				// A single record must not stop the others or the login itself.
+				dev.g2xmc.G2xmc.LOGGER.warn("camp settlement {} for {} threw: {}",
+						record.settlementId(), payer, e.toString());
+			}
 		}
-		return translate(outcome, camp);
+		return completed;
 	}
 
 	/** Finishes anything a previous run left half-done. Must run before new purchases. */
@@ -305,8 +377,9 @@ public final class CampPurchases {
 		if (outcome instanceof FacilitySettlement.Pending pending) {
 			return new Deferred(campPos(camp), pending.key());
 		}
-		// Mismatched: the id is already used for a different purchase.
-		return new Refused(FacilityAuthorization.Refusal.STALE_QUOTE);
+		// Mismatched means the id was reused for a different purchase. Reporting it as a
+		// stale quote would tell the player to re-price a purchase that is not the problem.
+		return new Rejected(Rejection.SETTLEMENT_ID_REUSED);
 	}
 
 	private static BlockPos campPos(CampSavedData.Camp camp) {

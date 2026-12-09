@@ -12,14 +12,16 @@ import net.minecraft.world.item.ItemStack;
  * The workstation item a free first purchase drops beside the terminal.
  *
  * <p>Only a free purchase ever reaches here, and only when the terminal had no matching
- * workstation in range (design §2). This class is deliberately small: the drop itself is
- * one item entity, and whether it was dropped is recorded by the settlement receipt, not
- * here, so a restart can tell "not yet generated" from "already dropped".
+ * workstation in range (design §2, decided by {@link #isGiftDue}). This class does not
+ * decide eligibility; it only knows what item a facility's gift is and how to drop it.
+ *
+ * <p>Whether the drop happened is recorded by the settlement receipt, not here, so a
+ * restart can tell "not yet generated" from "already dropped".
  *
  * <p>There is one workstation block in the mod so far (the ammo press), so the vault and
- * the expedition station currently have no item. That is reported as {@code empty} and
- * the effect throws {@code Unavailable} rather than silently recording a gift that never
- * happened.
+ * the expedition station have no item. {@link #workstationFor} returns an empty stack for
+ * them and the effect records "nothing given", which per the design is final — it does not
+ * throw, because a permanent failure would hold the settlement key forever.
  */
 public final class FacilityGift {
 	private FacilityGift() {
@@ -31,6 +33,59 @@ public final class FacilityGift {
 			case AMMO_RECYCLING_STATION -> new ItemStack(G2Blocks.AMMO_PRESS_ITEM);
 			// No item exists yet for these two; the art/content slice adds them.
 			case WEAPON_VAULT, EXPEDITION_MEMBER_STATION -> ItemStack.EMPTY;
+		};
+	}
+
+	/** Radius the design uses for "is there already a workstation here". */
+	public static final int SEARCH_RADIUS = 16;
+
+	/**
+	 * Whether a free first purchase should drop the workstation.
+	 *
+	 * <p>Design §2: the gift is decided <b>once</b>, at the free first purchase, by
+	 * looking for an existing workstation of the same kind within the terminal's radius.
+	 * A pre-placed but unbound workstation counts. If one is there, nothing is dropped
+	 * and no "owed later" claim is kept; a paid purchase never receives one.
+	 *
+	 * <p>This is computed here rather than accepted from the caller for two reasons: it
+	 * is a fact about the world, not an opinion of the UI, and a caller passing
+	 * {@code true} would otherwise be handing itself a free workbench.
+	 */
+	public static boolean isGiftDue(MinecraftServer server, CampSavedData.Camp camp, Facility facility) {
+		ServerLevel level = server.getLevel(camp.dimension());
+		if (level == null) {
+			// Unknown world state: do not promise a gift we cannot check for.
+			return false;
+		}
+		ItemStack workstation = workstationFor(facility);
+		if (workstation.isEmpty()) {
+			// Nothing exists to drop yet; the settlement records "nothing given", which
+			// per the design is final.
+			return false;
+		}
+		BlockPos centre = new BlockPos(camp.x(), camp.y(), camp.z());
+		var box = net.minecraft.world.phys.AABB.ofSize(
+				net.minecraft.world.phys.Vec3.atCenterOf(centre), SEARCH_RADIUS * 2, SEARCH_RADIUS * 2,
+				SEARCH_RADIUS * 2);
+		for (BlockPos pos : BlockPos.betweenClosed(
+				net.minecraft.core.BlockPos.containing(box.minX, box.minY, box.minZ),
+				net.minecraft.core.BlockPos.containing(box.maxX, box.maxY, box.maxZ))) {
+			if (isSameWorkstation(level.getBlockState(pos), facility)) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	private static boolean isSameWorkstation(net.minecraft.world.level.block.state.BlockState state,
+			Facility facility) {
+		if (state.isAir()) {
+			return false;
+		}
+		return switch (facility) {
+			case AMMO_RECYCLING_STATION -> state.is(G2Blocks.AMMO_PRESS);
+			// The other two have no block yet.
+			case WEAPON_VAULT, EXPEDITION_MEMBER_STATION -> false;
 		};
 	}
 

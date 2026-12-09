@@ -167,4 +167,59 @@ class CampSavedDataTest {
 		CampSavedData reloaded = data.roundTrip();
 		assertEquals(java.util.Set.of(Facility.WEAPON_VAULT), reloaded.claimed());
 	}
+
+	/**
+	 * Demolishing the terminal disables the camp; replacing it revives the same one.
+	 *
+	 * <p>Design §2. The id and its authorizations have to survive, otherwise a player who
+	 * breaks and replaces a terminal loses everything they bought.
+	 */
+	@Test
+	void aDemolishedCampIsDisabledAndRevivedByReplacingTheTerminal() {
+		CampSavedData data = new CampSavedData();
+		CampSavedData.Camp camp = data.registerCamp(DIMENSION, 7, 64, 7);
+		data.authorize(camp.campId(), Facility.WEAPON_VAULT);
+
+		assertTrue(data.deactivateCampAt(DIMENSION, 7, 64, 7), "demolition disables the camp");
+		assertFalse(data.camp(camp.campId()).orElseThrow().active());
+
+		CampSavedData.Camp revived = data.registerCamp(DIMENSION, 7, 64, 7);
+		assertEquals(camp.campId(), revived.campId(),
+				"replacing the terminal revives the camp, it does not mint a new one");
+		assertTrue(revived.active());
+		assertEquals(java.util.Set.of(Facility.WEAPON_VAULT), data.authorized(camp.campId()),
+				"and the authorizations are still there");
+	}
+
+	@Test
+	void deactivatingACampThatIsNotThereDoesNothing() {
+		CampSavedData data = new CampSavedData();
+		assertFalse(data.deactivateCampAt(DIMENSION, 1, 2, 3));
+	}
+
+	/**
+	 * A replay never walks a landed step backwards.
+	 *
+	 * <p>Every flag — including {@code complete} — is OR-ed in {@code putJournal}. Without
+	 * that, a crash that replayed an older record would un-finish a settlement the receipt
+	 * had already finished.
+	 */
+	@Test
+	void aLaterJournalWriteCannotUnsetALandedFlag() {
+		CampSavedData data = new CampSavedData();
+		java.util.UUID settlement = new java.util.UUID(0, 400);
+		Record recorded = new Record(settlement, data.worldId(), CAMP, new java.util.UUID(0, 401),
+				Facility.WEAPON_VAULT, FeeKind.STANDARD, 40L, false, true);
+		data.putJournal(recorded, true, true, false);
+
+		// An older, incomplete view of the same settlement arrives afterwards.
+		Record older = new Record(settlement, data.worldId(), CAMP, new java.util.UUID(0, 401),
+				Facility.WEAPON_VAULT, FeeKind.STANDARD, 40L, false, false);
+		data.putJournal(older, false, false, false);
+
+		CampSavedData.Receipt receipt = data.receipt(settlement).orElseThrow();
+		assertTrue(receipt.paid(), "a landed charge stays landed");
+		assertTrue(receipt.authorized(), "a landed authorization stays landed");
+		assertTrue(receipt.complete(), "and a completed settlement stays completed");
+	}
 }

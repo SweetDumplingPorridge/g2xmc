@@ -1,8 +1,11 @@
 package dev.g2xmc.player;
 
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import java.util.function.Function;
 
 import com.mojang.serialization.Codec;
@@ -34,7 +37,7 @@ public final class PlayerProfile {
 	 * shadow an unknown one. Without that, "read leniently" would mean "silently
 	 * delete on the next autosave".
 	 */
-	public static final int SCHEMA = 3;
+	public static final int SCHEMA = 4;
 
 	// The codec omits values equal to its default. Keep this sentinel below
 	// every real version so current saves always write their schema explicitly.
@@ -43,7 +46,7 @@ public final class PlayerProfile {
 
 	/** Field names this build's codec emits; anything else is preserved verbatim. */
 	public static final Set<String> FIELDS = Set.of("schema", "active", "characters", "loadout", "ascension",
-			"credits", "tech", "scrap");
+			"credits", "tech", "scrap", "settled");
 
 	public int schemaVersion = SCHEMA;
 	public String active = "aya";
@@ -58,6 +61,22 @@ public final class PlayerProfile {
 	public long tech;
 	/** ECO_bullet equivalent, kept as a counter next to the item form. */
 	public long scrap;
+	/**
+	 * Settlement ids this player has already been charged for.
+	 *
+	 * <p>Why this exists (PR #32 review, required fix 1): the balance and the world
+	 * receipt persist separately, so a crash between "money left the account" and
+	 * "the receipt says paid" leaves a state where replaying the settlement would
+	 * charge again. The receipt alone cannot tell "never charged" from "charged, record
+	 * lost"; this ledger can, because it is written in the same save as the balance.
+	 *
+	 * <p>Bounded: ids older than {@link #SETTLED_KEEP} are dropped on insert. A
+	 * settlement only matters until its receipt is durable, so keeping a long history
+	 * would grow the profile forever for no benefit.
+	 */
+	public final List<UUID> settled = new ArrayList<>();
+	/** How many settlement ids to remember; enough to cover any plausible retry window. */
+	public static final int SETTLED_KEEP = 64;
 	/** Fields of a newer schema, preserved so a save cannot downgrade them away. */
 	private Map<String, Dynamic<?>> unknownFields = Map.of();
 
@@ -71,14 +90,17 @@ public final class PlayerProfile {
 			Codec.INT.optionalFieldOf("ascension", 0).forGetter(p -> p.ascension),
 			Codec.LONG.optionalFieldOf("credits", 0L).forGetter(p -> p.credits),
 			Codec.LONG.optionalFieldOf("tech", 0L).forGetter(p -> p.tech),
-			Codec.LONG.optionalFieldOf("scrap", 0L).forGetter(p -> p.scrap)
+			Codec.LONG.optionalFieldOf("scrap", 0L).forGetter(p -> p.scrap),
+			Codec.STRING.listOf().optionalFieldOf("settled", List.of()).forGetter(
+					p -> p.settled.stream().map(UUID::toString).toList())
 	).apply(instance, PlayerProfile::fromCodec));
 
 	public static final Codec<PlayerProfile> CODEC = SchemaCompat.preservingUnknown(RECORD, FIELDS,
 			PlayerProfile::unknownFields, PlayerProfile::unknownFields);
 
 	private static PlayerProfile fromCodec(int schema, String active, Map<String, CharacterState> characters,
-			WeaponLoadout loadout, int ascension, long credits, long tech, long scrap) {
+			WeaponLoadout loadout, int ascension, long credits, long tech, long scrap,
+			List<String> settled) {
 		PlayerProfile profile = new PlayerProfile();
 		// Never lower the number: after this build saves, the file really is at least
 		// SCHEMA. Never invent a higher one either, so a newer build can still see
@@ -91,8 +113,40 @@ public final class PlayerProfile {
 		profile.credits = credits;
 		profile.tech = tech;
 		profile.scrap = scrap;
+		for (String id : settled) {
+			try {
+				profile.settled.add(UUID.fromString(id));
+			} catch (IllegalArgumentException ignored) {
+				// A malformed id is dropped; refusing the whole profile over it would
+				// cost the player everything else they own.
+			}
+		}
 		profile.ensureDefaults();
 		return profile;
+	}
+
+	// --- settlement charge ledger ------------------------------------------
+
+	/** True when this profile already recorded a charge for {@code settlementId}. */
+	public boolean hasSettled(UUID settlementId) {
+		return settled.contains(settlementId);
+	}
+
+	/**
+	 * Records that {@code settlementId} was charged, keeping the list bounded.
+	 *
+	 * <p>Called in the same save as the balance change, which is what makes it
+	 * authoritative: a receipt that lost its {@code paid} flag can be replayed, and this
+	 * says the money already left.
+	 */
+	public void markSettled(UUID settlementId) {
+		if (settled.contains(settlementId)) {
+			return;
+		}
+		settled.add(settlementId);
+		while (settled.size() > SETTLED_KEEP) {
+			settled.remove(0);
+		}
 	}
 
 	/** True when the save was written by a build with a newer schema. */

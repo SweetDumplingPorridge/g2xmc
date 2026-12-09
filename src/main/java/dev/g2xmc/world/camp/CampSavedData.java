@@ -77,6 +77,33 @@ public final class CampSavedData extends SavedData {
 	private static final Codec<ResourceKey<Level>> DIMENSION_CODEC =
 			ResourceKey.codec(Registries.DIMENSION);
 
+	/**
+	 * Enum codecs that do not blow up the whole save on an unknown name.
+	 *
+	 * <p>{@code xmap} with {@code valueOf} throws on an unknown constant, and inside a
+	 * receipt list that means one bad entry makes the entire ledger unreadable. These report
+	 * a decode error per entry instead, so {@code Codec.listOf()} can decide what to do.
+	 */
+	private static final Codec<Facility> FACILITY_CODEC = Codec.STRING.comapFlatMap(
+			name -> {
+				try {
+					return com.mojang.serialization.DataResult.success(Facility.valueOf(name));
+				} catch (IllegalArgumentException e) {
+					return com.mojang.serialization.DataResult.error(
+							() -> "unknown facility '" + name + "'");
+				}
+			}, Facility::name);
+
+	private static final Codec<FeeKind> FEE_KIND_CODEC = Codec.STRING.comapFlatMap(
+			name -> {
+				try {
+					return com.mojang.serialization.DataResult.success(FeeKind.valueOf(name));
+				} catch (IllegalArgumentException e) {
+					return com.mojang.serialization.DataResult.error(
+							() -> "unknown fee kind '" + name + "'");
+				}
+			}, FeeKind::name);
+
 	private static final Codec<Camp> CAMP_CODEC = RecordCodecBuilder.create(i -> i.group(
 			UUIDUtil.CODEC.fieldOf("id").forGetter(Camp::campId),
 			DIMENSION_CODEC.fieldOf("dimension").forGetter(Camp::dimension),
@@ -90,9 +117,9 @@ public final class CampSavedData extends SavedData {
 			UUIDUtil.CODEC.fieldOf("settlement").forGetter(Receipt::settlementId),
 			UUIDUtil.CODEC.fieldOf("world").forGetter(Receipt::worldId),
 			UUIDUtil.CODEC.fieldOf("camp").forGetter(Receipt::campId),
-			Codec.STRING.fieldOf("facility").xmap(Facility::valueOf, Facility::name).forGetter(Receipt::facility),
+			FACILITY_CODEC.fieldOf("facility").forGetter(Receipt::facility),
 			UUIDUtil.CODEC.fieldOf("payer").forGetter(Receipt::payer),
-			Codec.STRING.fieldOf("kind").xmap(FeeKind::valueOf, FeeKind::name).forGetter(Receipt::kind),
+			FEE_KIND_CODEC.fieldOf("kind").forGetter(Receipt::kind),
 			Codec.LONG.optionalFieldOf("fee", 0L).forGetter(Receipt::fee),
 			Codec.BOOL.optionalFieldOf("gift_due", false).forGetter(Receipt::giftDue),
 			Codec.BOOL.optionalFieldOf("paid", false).forGetter(Receipt::paid),
@@ -127,7 +154,7 @@ public final class CampSavedData extends SavedData {
 	private final Set<Facility> claimed = new HashSet<>();
 	private final Map<UUID, Camp> camps = new HashMap<>();
 	private final Map<UUID, Set<Facility>> authorized = new HashMap<>();
-	private final Map<UUID, Receipt> receipts = new HashMap<>();
+	private final Map<UUID, Receipt> receipts = new java.util.LinkedHashMap<>();
 
 	public CampSavedData() {
 	}
@@ -190,7 +217,13 @@ public final class CampSavedData extends SavedData {
 		return List.copyOf(receipts.values());
 	}
 
-	/** Receipts that were started but never marked complete, oldest first. */
+	/**
+	 * Receipts that were started but never marked complete.
+	 *
+	 * <p>Insertion-ordered: recovery walks this list, and a test relies on the first
+	 * inserted record being first here. {@code receipts} is a {@code LinkedHashMap} for
+	 * exactly that reason — a plain {@code HashMap} made the order unpredictable.
+	 */
 	public List<Receipt> unfinished() {
 		List<Receipt> out = new ArrayList<>();
 		for (Receipt r : receipts.values()) {
@@ -208,10 +241,21 @@ public final class CampSavedData extends SavedData {
 	 *
 	 * <p>One terminal is one camp: registering the same block twice must not create two
 	 * identities, because the id is what authorizations hang off.
+	 *
+	 * <p>A camp found at the same coordinates but <b>inactive</b> is reactivated rather than
+	 * duplicated. Demolishing a terminal disables its camp (design §2), so putting a new
+	 * one back in the same place is how a player turns it on again; minting a second id
+	 * there would leave the old authorizations stranded on a dead camp.
 	 */
 	public Camp registerCamp(ResourceKey<Level> dimension, int x, int y, int z) {
 		for (Camp camp : camps.values()) {
 			if (camp.dimension().equals(dimension) && camp.x() == x && camp.y() == y && camp.z() == z) {
+				if (!camp.active()) {
+					Camp revived = camp.withActive(true);
+					camps.put(revived.campId(), revived);
+					setDirty();
+					return revived;
+				}
 				return camp;
 			}
 		}
@@ -219,6 +263,19 @@ public final class CampSavedData extends SavedData {
 		camps.put(created.campId(), created);
 		setDirty();
 		return created;
+	}
+
+	/** Turns off the camp registered at a terminal that no longer exists. */
+	public boolean deactivateCampAt(ResourceKey<Level> dimension, int x, int y, int z) {
+		for (Camp camp : camps.values()) {
+			if (camp.dimension().equals(dimension) && camp.x() == x && camp.y() == y
+					&& camp.z() == z && camp.active()) {
+				camps.put(camp.campId(), camp.withActive(false));
+				setDirty();
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/** Enables or disables a camp; disabling is what demolishing the terminal does. */
@@ -264,10 +321,13 @@ public final class CampSavedData extends SavedData {
 		boolean alreadyPaid = previous != null && previous.paid();
 		boolean alreadyAuthorized = previous != null && previous.authorized();
 		boolean alreadyGifted = previous != null && previous.giftDone();
+		// Every flag is OR-ed, completion included: a replay must never walk a landed step
+		// backwards, and "complete" is just the fourth such step.
+		boolean complete = record.complete() || (previous != null && previous.complete());
 		putReceipt(new Receipt(record.settlementId(), worldId, record.campId(), record.facility(),
 				record.payer(), record.kind(), record.fee(), record.giftDue(),
 				alreadyPaid || paid, alreadyAuthorized || authorizedDone,
-				alreadyGifted || giftDone, record.complete()));
+				alreadyGifted || giftDone, complete));
 	}
 
 	// --- codec plumbing ----------------------------------------------------

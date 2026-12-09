@@ -275,4 +275,40 @@ class ProfileCodecTest {
 		assertEquals(1, state.skillLevel("wind_dash"));
 		assertTrue(state.paid.isEmpty(), "an old save must load with no recorded prices");
 	}
+
+	// --- settlement charge ledger (PR #32 review, required fix 1) -----------
+
+	@Test
+	void settlementChargesSurviveTheProfileCodec() {
+		PlayerProfile profile = new PlayerProfile();
+		java.util.UUID first = new java.util.UUID(0, 11);
+		java.util.UUID second = new java.util.UUID(0, 12);
+		profile.markSettled(first);
+		profile.markSettled(second);
+
+		var tag = PlayerProfile.CODEC.encodeStart(NbtOps.INSTANCE, profile).getOrThrow();
+		PlayerProfile decoded = PlayerProfile.CODEC.parse(NbtOps.INSTANCE, tag).getOrThrow();
+
+		assertTrue(decoded.hasSettled(first), "a charged settlement must survive the save");
+		assertTrue(decoded.hasSettled(second));
+		assertFalse(decoded.hasSettled(new java.util.UUID(0, 13)));
+	}
+
+	@Test
+	void theSettlementLedgerIsBounded() {
+		PlayerProfile profile = new PlayerProfile();
+		for (int i = 0; i < PlayerProfile.SETTLED_KEEP + 5; i++) {
+			profile.markSettled(new java.util.UUID(1, i));
+		}
+		assertEquals(PlayerProfile.SETTLED_KEEP, profile.settled.size(),
+				"the ledger must not grow without bound");
+	}
+
+	@Test
+	void aSaveWithoutSettlementsLoadsWithAnEmptyLedger() {
+		PlayerProfile decoded = PlayerProfile.CODEC.parse(JsonOps.INSTANCE,
+				JsonParser.parseString("{\"schema\": 4, \"credits\": 10}")).getOrThrow();
+		assertTrue(decoded.settled.isEmpty(), "an older profile must load with no settlements recorded");
+		assertEquals(10L, decoded.credits);
+	}
 }

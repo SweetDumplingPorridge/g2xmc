@@ -1429,3 +1429,38 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
   - 双人服实机未做；跨维度争首免在单进程里构造，不是两个真实客户端。
   - 付费入口**仍然关闭**（命令是 admin-only），issue #31 的验收项未全部通过前不开。
 
+### D74 修订（PR #32 复审 5 条必修）
+
+1. **玩家侧扣款台账**：`PlayerProfile.schemaVersion` 3 → 4，新增 `settled`（结算 id 列表，
+   上限 `SETTLED_KEEP = 64`）。`applyPayment` 先问 `hasSettled`，只有没记录才 `Economy.spend`
+   并 `markSettled`。**为什么必须这样**：余额与世界回执**分别落盘**，「回执 paid=false」不能证明
+   没扣过款；而玩家档案与余额在同一份存档里，所以它才是权威的「这笔扣过没有」。
+   修复前，回执丢失 paid 标记会让恢复再扣一次。
+2. **恢复不只在启动**：`SERVER_STARTED` 的全局恢复跑在**无人在线**时，付费意图因此永远卡住。
+   新增 `CampPurchases.recoverFor(server, payer)`，挂在玩家 JOIN，只处理该 payer 的未完成回执。
+3. **预留由每次 `buy` 独占，`finally` 恰好释放一次**：旧代码在 `applyPayment` 内释放，
+   后续步骤失败时会**多释放一次**（扣掉别人的预留）；而 `Pending`、已完成重试、异常路径
+   根本不释放。现在所有非扣款结果都释放，且只释放一次。
+4. **赠品资格由服务端计算**：`buy` 不再接受 `giftDue` 参数。`FacilityGift.isGiftDue` 在
+   通讯台半径 `SEARCH_RADIUS = 16` 内查同类工作站，有则不送。付费购买恒不送。
+   （原来命令永远传 `true`，等于 UI 可以给自己发一台工作台。）
+5. **货币是信用点**：owner 裁定 **信用点（`Currency.CREDITS`）就是设计里的「申购点」**，
+   不是科研点。`STANDARD_FEE = 40` 一并作为定价记录在案。
+6. **拆通讯台停用营地**：`CampTerminalBlock` 通过 26.2 的 `affectNeighborsAfterRemoval`
+   （`onRemove` 已不存在）调用 `deactivateCampAt`；活塞移动不算拆除。
+   **同坐标重新放置会重新激活同一个营地**（`registerCamp` 在 inactive 时复活而不是新建），
+   否则玩家拆一次就丢掉已买的授权。
+7. **小的 NOTE 一并处理**：回执的 `complete` 也参与 OR（重放不会撤销已完成）；
+   `receipts` 改 `LinkedHashMap` 让 `unfinished()` 的顺序可预期；
+   `Facility`/`FeeKind` 解码遇未知名字给可读错误而不是整档失败；
+   `Mismatched` 映射为 `Rejection.SETTLEMENT_ID_REUSED` 而不是 `STALE_QUOTE`；
+   `FacilityGift` 注释与实现对齐（无物品记「不送」，不抛永久失败）。
+- **反向验证（新增两处，均精确失败后恢复）**：
+  1. 让 `applyPayment` 忽略玩家台账 → `the replay must not charge again: 420 should still be 460`；
+  2. 把 `finally` 改成只在 `Refused` 时释放 → `a retry of a settled id must release its
+     reservation, was 80`（两笔泄漏叠加）。
+- **验收**：`build --rerun-tasks` **253/253（28 类）**；`runGameTest` **135 全过**。
+- **仍未做/不声称**：方块没有 model/lang/texture（美工组）；玩家与通讯台的距离校验
+  （admin-only 期间可接受，正式付费入口前必须补）；`PlayerProfile` 升到 schema 4 后
+  旧档按既有 `SchemaCompat` 规则读取（缺 `settled` 视为空，已有测试）。
+

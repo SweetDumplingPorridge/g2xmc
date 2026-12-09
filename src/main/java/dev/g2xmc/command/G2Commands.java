@@ -502,15 +502,16 @@ public final class G2Commands {
 			source.sendFailure(Component.literal("未知设施: " + facilityArg));
 			return 0;
 		}
-		// The command path reuses the player's most recent attempt id when they retry the
-		// same camp+facility within one session; a fresh id per invocation would make an
-		// accidental double click two purchases. A GUI would carry a stable id per click.
+		// The command has no client-side click to hang an id on, so it derives one from a
+		// one-second bucket per (player, camp, facility): a double-click inside that second
+		// is one purchase, and the next second is a new attempt. A GUI would pass an id per
+		// click instead; this is only good enough for the temporary admin entry point.
 		java.util.UUID settlementId = java.util.UUID.nameUUIDFromBytes(
 				("camp-buy:" + player.getUUID() + ":" + found.get().campId() + ":" + facility
 						+ ":" + (player.level().getGameTime() / 20)).getBytes(java.nio.charset.StandardCharsets.UTF_8));
 
 		dev.g2xmc.world.camp.CampPurchases.Result result = dev.g2xmc.world.camp.CampPurchases.buy(
-				source.getServer(), player, settlementId, found.get().campId(), facility, true);
+				source.getServer(), player, settlementId, found.get().campId(), facility);
 		return switch (result) {
 			case dev.g2xmc.world.camp.CampPurchases.Bought bought -> {
 				source.sendSuccess(() -> Component.literal("已购买 "

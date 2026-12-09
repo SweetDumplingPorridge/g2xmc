@@ -1,5 +1,22 @@
 # PROGRESS
 
+## 2026-12-09 — PR #32 复审：issue #31 的 5 条必修（D74 修订）
+
+| 项 | 内容 |
+| --- | --- |
+| 裁定 | **BLOCK**，5 条必修（2 条审查者用探针实锤）+ 1 条必须先定的设计决策。全部核实成立 |
+| **必修 1：回执丢失 paid → 二次扣款（实锤）** | `applyPayment` 先 `Economy.spend` 后写回执，两者**分别落盘**。修法：`PlayerProfile` schema 3→4，新增 `settled` 结算台账；扣款前先问 `hasSettled`。反向验证：忽略台账 → `the replay must not charge again: 420 should still be 460` |
+| **必修 2：扣款前中断会永久卡键** | `SERVER_STARTED` 恢复时无人在线，`applyPayment` 抛 `Unavailable`，该 camp×facility 永远 `Pending`。修法：新增 `recoverFor(server, payer)` 挂 JOIN |
+| **必修 3：预留泄漏（实锤）** | 原来只在 `Refused`/`Mismatched` 释放；`Pending`、已完成重试、异常都不释放，且 `applyPayment` 内释放会在后续失败时**多释放一次**。改为每次 `buy` 用 `finally` 恰好释放一次。反向验证：改回只在 Refused 释放 → `was 80` |
+| **必修 4：赠品资格由调用方给** | `buy(... boolean giftDue ...)`，命令恒传 `true`。改为**不接受该参数**，由 `FacilityGift.isGiftDue` 在半径 16 内查同类工作站 |
+| **必修 5：货币用错** | 原来用 `TECH`（科研点）。**owner 裁定：信用点（CREDITS）就是申购点**。连同 `STANDARD_FEE = 40` 写进 D74 |
+| **设计决策：拆台语义** | owner 裁定**按设计停用**。用 26.2 的 `affectNeighborsAfterRemoval`（`onRemove` 已不存在）；同坐标重放会**重新激活**同一营地而非新建，否则拆一次就丢授权 |
+| 另修 NOTE | 回执 `complete` 参与 OR；`receipts` 改 `LinkedHashMap`；未知 `Facility`/`FeeKind` 不整档失败；`Mismatched` → `SETTLEMENT_ID_REUSED`；`FacilityGift` 注释与实现对齐 |
+| 新增测试 | 单测 3 条（profile 台账往返/上限/旧档空台账）+ 4 条（营地停用与重激活、回执不回退）；GameTest 2 条（paid 丢失不重扣、每种非扣款结果都释放预留） |
+| **反向验证 ×2（新增）** | ① 忽略玩家台账 → 二次扣款；② `finally` 改回按结果释放 → `was 80`。均精确失败后恢复 |
+| 验收 | `build --rerun-tasks` ✅ **253/253（28 类）**；`runGameTest` ✅ **135 全过** |
+| 仍未做 | 方块无 model/lang/texture（美工组）；玩家与通讯台距离校验（正式付费入口前必须补）；真实进程重启仍用 codec 往返 |
+
 ## 2026-12-09 — issue #31 切片：真实存档 + 可恢复结算（D74）
 
 | 项 | 内容 |
