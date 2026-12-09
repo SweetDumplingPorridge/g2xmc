@@ -4316,6 +4316,20 @@ public final class SliceGameTest {
 		helper.assertTrue(dev.g2xmc.world.camp.CampPurchases.reservedFor(player.getUUID()) == 0,
 				"an interrupted attempt must release its reservation, was "
 						+ dev.g2xmc.world.camp.CampPurchases.reservedFor(player.getUUID()));
+
+		// Pending: the same camp and facility already has an unfinished intent. It also
+		// must not leave a reservation behind (PR #32 review, NOTE-1).
+		dev.g2xmc.world.camp.CampPurchases.clearReservations();
+		dev.g2xmc.player.Profiles.get(player).credits = 500;
+		var pending = dev.g2xmc.world.camp.CampPurchases.buy(server, data, player,
+				new java.util.UUID(7, 4), camp.campId(),
+				dev.g2xmc.world.camp.FacilityAuthorization.Facility.AMMO_RECYCLING_STATION, null);
+		helper.assertTrue(pending instanceof dev.g2xmc.world.camp.CampPurchases.Deferred,
+				"the unfinished intent on this camp must defer the retry, got " + pending);
+		helper.assertTrue(dev.g2xmc.world.camp.CampPurchases.reservedFor(player.getUUID()) == 0,
+				"a deferred attempt must release its reservation, was "
+						+ dev.g2xmc.world.camp.CampPurchases.reservedFor(player.getUUID()));
+
 		dev.g2xmc.world.camp.CampPurchases.clearReservations();
 		helper.succeed();
 	}
@@ -4326,33 +4340,44 @@ public final class SliceGameTest {
 	 * <p>PR #32 review, required fix 4. With an ammo press already inside the radius, the
 	 * free purchase must record "nothing given"; with nothing there, it must be due. The
 	 * caller has no say in it any more.
+	 *
+	 * <p>The placed block is removed in a finally: the GameTest world is shared and
+	 * persisted, so leaving it would make the second run of this suite fail its own
+	 * precondition (PR #32 review, required fix A).
 	 */
 	@GameTest(maxTicks = 40)
 	public void theGiftIsDecidedByWhatIsAlreadyInTheWorld(GameTestHelper helper) {
 		var level = helper.getLevel();
 		var camp = new dev.g2xmc.world.camp.CampSavedData.Camp(
 				java.util.UUID.randomUUID(), level.dimension(), 70, 64, 70, true);
+		var pressPos = new net.minecraft.core.BlockPos(74, 64, 74);
+		boolean placed = false;
+		try {
+			// Nothing nearby: a gift is due.
+			helper.assertFalse(hasWorkstationNear(level, 70, 64, 70),
+					"precondition: no workstation near the terminal");
+			helper.assertTrue(dev.g2xmc.world.camp.FacilityGift.isGiftDue(level.getServer(), camp,
+							dev.g2xmc.world.camp.FacilityAuthorization.Facility.AMMO_RECYCLING_STATION),
+					"an empty radius means the free purchase drops the workstation");
 
-		// Nothing nearby: a gift is due.
-		helper.assertFalse(hasWorkstationNear(level, 70, 64, 70),
-				"precondition: no workstation near the terminal");
-		helper.assertTrue(dev.g2xmc.world.camp.FacilityGift.isGiftDue(level.getServer(), camp,
-						dev.g2xmc.world.camp.FacilityAuthorization.Facility.AMMO_RECYCLING_STATION),
-				"an empty radius means the free purchase drops the workstation");
+			// Put one inside the radius: now nothing is due, and that decision is final.
+			level.setBlockAndUpdate(pressPos, dev.g2xmc.registry.G2Blocks.AMMO_PRESS.defaultBlockState());
+			placed = true;
+			helper.assertTrue(hasWorkstationNear(level, 70, 64, 70), "precondition: the press is nearby");
+			helper.assertFalse(dev.g2xmc.world.camp.FacilityGift.isGiftDue(level.getServer(), camp,
+							dev.g2xmc.world.camp.FacilityAuthorization.Facility.AMMO_RECYCLING_STATION),
+					"a workstation already in range means no gift and no later claim");
 
-		// Put one inside the radius: now nothing is due, and that decision is final.
-		level.setBlockAndUpdate(new net.minecraft.core.BlockPos(74, 64, 74),
-				dev.g2xmc.registry.G2Blocks.AMMO_PRESS.defaultBlockState());
-		helper.assertTrue(hasWorkstationNear(level, 70, 64, 70), "precondition: the press is nearby");
-		helper.assertFalse(dev.g2xmc.world.camp.FacilityGift.isGiftDue(level.getServer(), camp,
-						dev.g2xmc.world.camp.FacilityAuthorization.Facility.AMMO_RECYCLING_STATION),
-				"a workstation already in range means no gift and no later claim");
-
-		// A paid purchase never gets one, regardless of the radius.
-		helper.assertFalse(dev.g2xmc.world.camp.FacilityGift.isGiftDue(level.getServer(), camp,
-						dev.g2xmc.world.camp.FacilityAuthorization.Facility.WEAPON_VAULT),
-				"the vault has no workstation item yet, so nothing can be dropped");
-		helper.succeed();
+			// A facility with no item can never owe one.
+			helper.assertFalse(dev.g2xmc.world.camp.FacilityGift.isGiftDue(level.getServer(), camp,
+							dev.g2xmc.world.camp.FacilityAuthorization.Facility.WEAPON_VAULT),
+					"the vault has no workstation item, so no gift obligation is created");
+			helper.succeed();
+		} finally {
+			if (placed) {
+				level.setBlockAndUpdate(pressPos, net.minecraft.world.level.block.Blocks.AIR.defaultBlockState());
+			}
+		}
 	}
 
 	private static boolean hasWorkstationNear(net.minecraft.server.level.ServerLevel level,
@@ -4365,6 +4390,61 @@ public final class SliceGameTest {
 			}
 		}
 		return false;
+	}
+
+	/**
+	 * A charge that could not run without the payer is finished when they are recovered.
+	 *
+	 * <p>PR #32 review, required fix C — the landing point of fix 2. The startup sweep runs
+	 * with nobody online, so an unpaid paid intent fails there and would hold its
+	 * camp×facility key forever. {@code recoverFor} must finish that payer's record and
+	 * nobody else's. This drives it directly; the JOIN hook has no GameTest of its own.
+	 */
+	@GameTest(maxTicks = 40)
+	public void aStalledChargeIsFinishedWhenThePayerIsRecovered(GameTestHelper helper) {
+		var server = helper.getLevel().getServer();
+		ServerPlayer payer = campPayer(helper, 500);
+		ServerPlayer someoneElse = combatTestPlayer(helper, net.minecraft.world.level.GameType.SURVIVAL);
+		long fee = dev.g2xmc.world.camp.CampPurchases.STANDARD_FEE;
+		long before = balanceOf(payer);
+
+		// One intent per player, both unpaid: exactly what a crash before the charge leaves.
+		// Production recovery reads the server's own storage, so seed it there.
+		var live = dev.g2xmc.world.camp.CampPurchases.data(server);
+		var liveCamp = live.registerCamp(helper.getLevel().dimension(), 80, 64, 80);
+		live.putReceipt(new dev.g2xmc.world.camp.CampSavedData.Receipt(
+				new java.util.UUID(8, 1), live.worldId(), liveCamp.campId(),
+				dev.g2xmc.world.camp.FacilityAuthorization.Facility.WEAPON_VAULT,
+				payer.getUUID(), dev.g2xmc.world.camp.FacilityAuthorization.FeeKind.STANDARD,
+				fee, false, false, false, false, false));
+		// The other player is online and solvent, so an unscoped sweep would happily finish
+		// their intent too. Asserting it is still unpaid is what proves the payer filter is
+		// real; a "cannot pay" intent would prove nothing, because recovery would leave it
+		// pending either way.
+		dev.g2xmc.player.Profiles.get(someoneElse).credits = 500;
+		live.putReceipt(new dev.g2xmc.world.camp.CampSavedData.Receipt(
+				new java.util.UUID(8, 2), live.worldId(), liveCamp.campId(),
+				dev.g2xmc.world.camp.FacilityAuthorization.Facility.AMMO_RECYCLING_STATION,
+				someoneElse.getUUID(), dev.g2xmc.world.camp.FacilityAuthorization.FeeKind.STANDARD,
+				fee, false, false, false, false, false));
+		long otherBefore = balanceOf(someoneElse);
+
+		int completed = dev.g2xmc.world.camp.CampPurchases.recoverFor(server, payer.getUUID());
+
+		helper.assertTrue(completed == 1, "only this payer's record is finished, got " + completed);
+		helper.assertTrue(balanceOf(payer) == before - fee,
+				"the payer is charged once: " + balanceOf(payer) + " should be " + (before - fee));
+		helper.assertTrue(live.receipt(new java.util.UUID(8, 1)).orElseThrow().paid(),
+				"and the receipt now records the charge");
+		// The other player's intent cannot run without them, so an unscoped sweep would leave
+		// it reported as failed here. Its survival is what proves the payer filter is real.
+		helper.assertFalse(live.receipt(new java.util.UUID(8, 2)).orElseThrow().paid(),
+				"the other player's stalled intent is untouched");
+		helper.assertTrue(balanceOf(someoneElse) == otherBefore,
+				"and they are not charged for a recovery that was not theirs");
+		helper.assertTrue(live.unfinished().size() == 1,
+				"exactly the other player's intent is still pending, not this payer's");
+		helper.succeed();
 	}
 
 	// --- M2 camp purchases (issue #31) -------------------------------------

@@ -1464,3 +1464,30 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
   （admin-only 期间可接受，正式付费入口前必须补）；`PlayerProfile` 升到 schema 4 后
   旧档按既有 `SchemaCompat` 规则读取（缺 `settled` 视为空，已有测试）。
 
+### D74 修订二（PR #32 复审第二轮）
+
+- **A. GameTest 不可重复**：`theGiftIsDecidedByWhatIsAlreadyInTheWorld` 在世界里放了压机却不清理，
+  而 `run/gametest/world` 是持久目录 → 第二次跑必失败。已改为 `finally` 里恢复为空气，
+  **连跑两次确认 136 全过**；反向验证（禁用清理）能复现 `no workstation near the terminal`。
+  **教训**：GameTest 写世界必须自带清理，不能依赖测试结束后的世界重置。
+- **B. 「未知回执不炸整档」原先只是声明**：`Codec.listOf` 严格，一条坏条目让整列表解析失败；
+  `SavedDataStorage.readSavedData` 把解析失败变成「无数据」，`computeIfAbsent` 随即新建空台账，
+  **下一次保存还会覆盖旧文件**——这是整档数据丢失，不是「可读的 per-entry 错误」。
+  现在 `lenientList(...)` 逐条解码、坏条目丢弃并记日志，用于 `camps` 与 `receipts`；
+  `world` 缺省时生成新 id 而不是让整档失败。测试**真的注入** `FOURTH_FACILITY` 并断言其余数据存活。
+- **C. `recoverFor` 原先没有测试，且同步顺序有误**：`aLostPaidFlag` 走的是全量 `recover`，
+  JOIN 钩子没人测；而且 `Progression.publish` 在恢复**之前**，恢复若扣款，客户端会先收到旧余额。
+  现在 `recoverFor` 提到 `publish` 之前（注释说明原因），并新增
+  `aStalledChargeIsFinishedWhenThePayerIsRecovered`：两个玩家的未完成回执，只有指定的 payer 被扣款，
+  另一个（在线且有钱）**不受影响**。反向验证：去掉 payer 过滤 → 该测试精确失败。
+- **NOTE-1**：`everyNonChargeOutcomeReleasesItsReservation` 补了 `Pending` 一档。
+- **NOTE-5（`SETTLED_KEEP = 64`）**：保留窗口按「回执在未落盘前的最长重试期」估计，
+  远大于实际（一次购买只有几 tick）。超窗后若某张极老回执的 `paid` 丢失，理论上仍可能二次扣款，
+  但目前没有路径能让回执存活那么久而不被完成或转入人工处理。
+- **NOTE-4（反向残余）**：本轮只闭合「二次扣款」。**反方向——世界回执 `paid=true` 但玩家档案没落盘
+  ——玩家会拿到一份未扣款的授权**。这是两份存档无法原子提交的另一侧，取舍是
+  **「宁可少收、不可多扣」**；是否需要对账留待 #31 决定。
+- **NOTE-6（活塞）**：活塞移动不触发停用，通讯台已不在原坐标而旧营地仍 `active`，设计没写这一语义。
+  暂记为**待 owner 裁定**（移动算拆除 / 迁移 / 忽略），不自行决定。
+- **验收**：`build --rerun-tasks` **255/255（28 类）**；`runGameTest` **136 全过，连跑两次**。
+

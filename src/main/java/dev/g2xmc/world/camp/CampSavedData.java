@@ -20,6 +20,8 @@ import dev.g2xmc.world.camp.FacilityAuthorization.FeeKind;
 import dev.g2xmc.world.camp.FacilityAuthorization.WorldEntitlements;
 import dev.g2xmc.world.camp.FacilitySettlement.Record;
 import net.minecraft.core.UUIDUtil;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.NbtOps;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.core.registries.Registries;
@@ -128,14 +130,54 @@ public final class CampSavedData extends SavedData {
 			Codec.BOOL.optionalFieldOf("complete", false).forGetter(Receipt::complete)
 	).apply(i, Receipt::new));
 
+	/**
+	 * A list codec that drops entries it cannot decode instead of failing the list.
+	 *
+	 * <p>{@code Codec.listOf} is strict: one bad entry makes the whole list a decode error,
+	 * and {@code SavedDataStorage.readSavedData} turns a decode error into "no data" — so a
+	 * single unrecognised entry would silently replace the entire camp ledger with an empty
+	 * one, and the next save would overwrite the file. Unknown entries are dropped with a
+	 * log line instead; everything else is kept.
+	 */
+	private static <T> Codec<List<T>> lenientList(Codec<T> element, String what) {
+		return CompoundTag.CODEC.listOf().xmap(
+				tags -> {
+					List<T> kept = new ArrayList<>();
+					for (CompoundTag tag : tags) {
+						element.parse(NbtOps.INSTANCE, tag)
+								.resultOrPartial(error -> G2xmc.LOGGER.warn(
+										"camp ledger: dropping an unreadable {}: {}", what, error))
+								.ifPresent(kept::add);
+					}
+					return kept;
+				},
+				values -> {
+					List<CompoundTag> tags = new ArrayList<>();
+					for (T value : values) {
+						element.encodeStart(NbtOps.INSTANCE, value)
+								.resultOrPartial(error -> G2xmc.LOGGER.warn(
+										"camp ledger: cannot encode a {}: {}", what, error))
+								.ifPresent(tag -> {
+									if (tag instanceof CompoundTag compound) {
+										tags.add(compound);
+									}
+								});
+					}
+					return tags;
+				});
+	}
+
 	private static final Codec<CampSavedData> CODEC = RecordCodecBuilder.create(i -> i.group(
-			UUIDUtil.CODEC.fieldOf("world").forGetter(d -> d.worldId),
+			// A missing or malformed world id must not fail the whole ledger: the id is
+			// regenerated on load, which is recoverable, while losing every camp is not.
+			UUIDUtil.CODEC.optionalFieldOf("world", new UUID(0, 0)).forGetter(d -> d.worldId),
 			Codec.STRING.listOf().optionalFieldOf("claimed", List.of())
 					.forGetter(d -> namesOf(d.claimed)),
-			CAMP_CODEC.listOf().optionalFieldOf("camps", List.of()).forGetter(d -> new ArrayList<>(d.camps.values())),
+			lenientList(CAMP_CODEC, "camp").optionalFieldOf("camps", List.of())
+					.forGetter(d -> new ArrayList<>(d.camps.values())),
 			Codec.unboundedMap(Codec.STRING, Codec.STRING.listOf()).optionalFieldOf("authorized", Map.of())
 					.forGetter(CampSavedData::authorizedView),
-			RECEIPT_CODEC.listOf().optionalFieldOf("receipts", List.of())
+			lenientList(RECEIPT_CODEC, "receipt").optionalFieldOf("receipts", List.of())
 					.forGetter(d -> new ArrayList<>(d.receipts.values()))
 	).apply(i, CampSavedData::fromCodec));
 
@@ -350,7 +392,9 @@ public final class CampSavedData extends SavedData {
 	private static CampSavedData fromCodec(UUID world, List<String> claimed, List<Camp> camps,
 			Map<String, List<String>> authorized, List<Receipt> receipts) {
 		CampSavedData data = new CampSavedData();
-		data.worldId = world;
+		// The sentinel means "the save did not carry a usable world id"; minting one keeps
+		// the ledger usable instead of discarding it.
+		data.worldId = world.equals(new UUID(0, 0)) ? UUID.randomUUID() : world;
 		data.claimed.addAll(facilitiesOf(claimed));
 		for (Camp camp : camps) {
 			data.camps.put(camp.campId(), camp);

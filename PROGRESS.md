@@ -1,5 +1,20 @@
 # PROGRESS
 
+## 2026-12-10 — PR #32 复审第二轮：3 条必修（D74 修订二）
+
+| 项 | 内容 |
+| --- | --- |
+| 裁定 | **BLOCK**，3 条必修（测试不可重复 / 声明与事实不符 / 关键路径无测试）。核心 5 条被认可 |
+| **A. GameTest 不可重复** | 赠品测试往 `run/gametest/world`（持久目录）放了压机却不清理 → 第二次必失败。改为 `finally` 恢复空气，**连跑两次 136 全过**；反向验证（禁用清理）复现 `no workstation near the terminal` |
+| **B. 「未知回执不炸整档」是假的** | `Codec.listOf` 严格 → 一条坏条目让整列表失败 → `readSavedData` 返回 null → `computeIfAbsent` 新建空台账，**下次保存覆盖旧档**。现改为 `lenientList(...)` 逐条解码、坏条目丢弃并记日志（用于 `camps`/`receipts`），`world` 缺失也生成新 id 而不是整档失败。测试**真的注入** `FOURTH_FACILITY` |
+| **C. `recoverFor` 无测试 + 顺序错** | 恢复可能扣款，但 `Progression.publish` 在它**之前**，客户端会先收到旧余额。已把 `recoverFor` 提到 `publish` 之前；新增 `aStalledChargeIsFinishedWhenThePayerIsRecovered`（两个玩家各一条未完成回执，只扣指定 payer，另一个在线且有钱但不受影响）。反向验证：去掉 payer 过滤 → 精确失败 |
+| NOTE-1 | 预留测试补了 `Pending` 一档 |
+| NOTE-4 | 记入 D74：本轮只闭合「二次扣款」；**反方向（回执 paid 但档案没落盘 → 未扣款的授权）**是两份存档无法原子提交的另一侧，取舍「宁可少收、不可多扣」 |
+| NOTE-6 | 活塞移动语义设计未写，暂记**待 owner 裁定**，不自行决定 |
+| **反向验证 ×2（新增）** | ① 禁用清理 → 第二次运行失败；② 去掉 payer 过滤 → `recoverFor` 测试失败 |
+| 验收 | `build --rerun-tasks` ✅ **255/255（28 类）**；`runGameTest` ✅ **136 全过，连跑两次** |
+| 仍未做 | 方块无 model/lang/texture（美工组）；玩家与通讯台距离校验；真实进程重启仍用 codec 往返 |
+
 ## 2026-12-09 — PR #32 复审：issue #31 的 5 条必修（D74 修订）
 
 | 项 | 内容 |

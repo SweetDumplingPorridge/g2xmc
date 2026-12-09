@@ -169,6 +169,61 @@ class CampSavedDataTest {
 	}
 
 	/**
+	 * One unreadable receipt must not take the whole ledger with it.
+	 *
+	 * <p>PR #32 review, required fix B. {@code Codec.listOf} is strict, and
+	 * {@code SavedDataStorage} turns a decode error into "no data" — so a single unknown
+	 * entry used to erase every camp, authorization and entitlement, and the next save
+	 * overwrote the file. This injects a genuinely unknown facility name and checks the rest
+	 * of the ledger survives.
+	 */
+	@Test
+	void anUnreadableReceiptIsDroppedAndTheRestOfTheLedgerSurvives() {
+		CampSavedData data = new CampSavedData();
+		CampSavedData.Camp camp = data.registerCamp(DIMENSION, 3, 64, 3);
+		data.claim(Facility.WEAPON_VAULT);
+		data.authorize(camp.campId(), Facility.WEAPON_VAULT);
+		java.util.UUID good = new java.util.UUID(0, 500);
+		data.putReceipt(new CampSavedData.Receipt(good, data.worldId(), camp.campId(),
+				Facility.WEAPON_VAULT, new java.util.UUID(0, 501), FeeKind.STANDARD, 40L,
+				false, true, true, false, true));
+
+		// Encode, then corrupt one entry with a facility name this build cannot know.
+		var ops = net.minecraft.nbt.NbtOps.INSTANCE;
+		var encoded = (net.minecraft.nbt.CompoundTag) CampSavedData.TYPE.codec()
+				.encodeStart(ops, data).getOrThrow();
+		var receipts = encoded.getListOrEmpty("receipts");
+		var bad = new net.minecraft.nbt.CompoundTag();
+		bad.putString("settlement", java.util.UUID.randomUUID().toString());
+		bad.putString("world", data.worldId().toString());
+		bad.putString("camp", camp.campId().toString());
+		bad.putString("facility", "FOURTH_FACILITY");
+		bad.putString("payer", new java.util.UUID(0, 502).toString());
+		bad.putString("kind", "STANDARD");
+		receipts.add(bad);
+		encoded.put("receipts", receipts);
+
+		CampSavedData reloaded = CampSavedData.TYPE.codec().parse(ops, encoded)
+				.resultOrPartial(error -> { }).orElseThrow();
+
+		assertEquals(1, reloaded.camps().size(), "the camp must survive an unreadable receipt");
+		assertEquals(camp.campId(), reloaded.camps().get(0).campId());
+		assertEquals(java.util.Set.of(Facility.WEAPON_VAULT), reloaded.claimed());
+		assertEquals(java.util.Set.of(Facility.WEAPON_VAULT), reloaded.authorized(camp.campId()));
+		assertEquals(1, reloaded.receipts().size(), "the readable receipt is kept");
+		assertTrue(reloaded.receipt(good).isPresent());
+	}
+
+	@Test
+	void aSaveWithoutAWorldIdGetsAFreshOneInsteadOfFailing() {
+		var ops = net.minecraft.nbt.NbtOps.INSTANCE;
+		var tag = new net.minecraft.nbt.CompoundTag();
+		CampSavedData loaded = CampSavedData.TYPE.codec().parse(ops, tag).result().orElseThrow();
+		assertTrue(loaded.worldId() != null, "a missing world id must be replaced, not fatal");
+		assertTrue(loaded.camps().isEmpty());
+	}
+
+	/**
 	 * Demolishing the terminal disables the camp; replacing it revives the same one.
 	 *
 	 * <p>Design §2. The id and its authorizations have to survive, otherwise a player who
