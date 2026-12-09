@@ -1,12 +1,8 @@
 package dev.g2xmc.world.camp;
 
-import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 
 import dev.g2xmc.data.EconomyRules;
@@ -37,12 +33,20 @@ import net.minecraft.world.level.Level;
  * them to a second place would let a purchase look unconsumed and charge twice.
  *
  * <h2>Money is reserved, not spent twice</h2>
- * Two camps are two ledger keys but one wallet. A paid purchase therefore records its
- * charge as reserved against the payer <em>before</em> the balance is debited, and the
- * reservation is what a second purchase at another camp is measured against. Once the
- * receipt says the charge is durable, the reservation stops counting and the reduced
- * balance is the only thing left — which is why a crash between "reserved" and "debited"
- * cannot spend the same points twice.
+ * Two camps are two ledger keys but one wallet, so a paid purchase raises the payer's
+ * <em>spoken-for</em> total until its charge is durable. That total is not a counter kept
+ * beside the ledger: it is recomputed from the durable intents themselves
+ * ({@link #spokenFor(CampSavedData, PlayerProfile, UUID)}), which means it survives a
+ * restart and cannot drift from what recovery will actually try to charge. A record whose
+ * charge already persisted does not count — the balance is already reduced — and the
+ * attempt being priced does not count itself.
+ *
+ * <h2>The player save is the payment authority</h2>
+ * The world receipt's {@code paid} flag is a cache. Balance and charge ledger live in one
+ * player save, so "has this settlement's money left the account?" is a question only that
+ * save can answer; treating the world flag as the answer let a lost player save become a
+ * free authorization. When the payer is offline the answer is unknown, and recovery defers
+ * instead of guessing.
  */
 public final class CampPurchases {
 	private CampPurchases() {
@@ -59,19 +63,6 @@ public final class CampPurchases {
 	 * recorded decision (D74) rather than a comment.
 	 */
 	public static final EconomyRules.Currency CURRENCY = EconomyRules.Currency.CREDITS;
-
-	/**
-	 * Charges that are reserved but whose receipt may not yet be durable.
-	 *
-	 * <p>Keyed by {@code payer|currency} so two purchases by the same player in the same
-	 * currency see each other. Released once the receipt says the payment landed.
-	 *
-	 * <p>In-memory on purpose: the durable part is the receipt itself ({@code paid}).
-	 * This table only closes the window where one purchase has decided to charge and
-	 * another is being priced at the same moment; after a restart the receipt answers
-	 * the same question.
-	 */
-	private static final Map<String, Long> RESERVED = new HashMap<>();
 
 	public static void init() {
 		// Nothing to register: the data is created on first use by ServerState.
@@ -113,8 +104,20 @@ public final class CampPurchases {
 	public static Effects effects(MinecraftServer server, CampSavedData data) {
 		return new Effects() {
 			@Override
-			public boolean paymentApplied(UUID settlementId) {
-				return data.receipt(settlementId).map(CampSavedData.Receipt::paid).orElse(false);
+			public boolean paymentApplied(Record record) {
+				if (record.fee() <= 0) {
+					// A free purchase never moves money, so there is nothing to verify.
+					return true;
+				}
+				ServerPlayer payer = server.getPlayerList().getPlayer(record.payer());
+				if (payer == null) {
+					// The charge ledger is in the player save. Without the player we cannot
+					// tell "already charged" from "the save was lost", and guessing either
+					// way is a bug: false double-charges, true gives a free authorization.
+					throw new Effects.Unavailable(
+							"payer offline: cannot verify the charge: " + record.payer());
+				}
+				return Profiles.get(payer).hasSettled(record.settlementId());
 			}
 
 			@Override
@@ -254,7 +257,11 @@ public final class CampPurchases {
 		UUID payer = player.getUUID();
 		PlayerProfile profile = Profiles.get(player);
 		long balance = Economy.get(profile, CURRENCY);
-		long available = balance - reservedFor(payer);
+		// What this wallet has already promised to charges that have not landed yet. Read
+		// from the durable intents, so it survives a restart and matches what recovery will
+		// actually take; the in-memory counter it replaces was released before the next
+		// purchase could ever see it.
+		long available = Math.max(0L, balance - spokenFor(data, profile, payer));
 
 		FacilityAuthorization.CampAuthorizations campView =
 				new FacilityAuthorization.CampAuthorizations(campId, data.authorized(campId));
@@ -270,27 +277,17 @@ public final class CampPurchases {
 		boolean serverGiftDue = quote.kind() == FeeKind.FIRST_FREE
 				&& FacilityGift.isGiftDue(server, camp, facility);
 
-		// One reservation per attempt, owned by this call and released exactly once.
-		// The release used to live inside applyPayment, which meant a later failure in
-		// the same settlement released a *different* purchase's points, and a Pending or
-		// already-settled retry released nothing at all (PR #32 review, required fix 3).
-		long aboutToCharge = quote.fee();
-		reserve(payer, aboutToCharge);
-		try {
-			Effects effects = effects(server, data);
-			if (effectsOverride != null) {
-				effects = effectsOverride.apply(effects);
-			}
-			FacilitySettlement.Outcome outcome = FacilitySettlement.settle(
-					settlementId, quote, data.reader(), STANDARD_FEE, tagged,
-					serverGiftDue, journal(data), effects);
-			return translate(outcome, camp);
-		} finally {
-			// Exactly once, on every path: success, refusal, pending, retry, or throw.
-			// On success the balance was already debited, so releasing cannot let the
-			// same points be spent twice.
-			release(payer, aboutToCharge);
+		// The intent is journaled before any effect runs, so from here on the ledger itself
+		// holds the reservation; there is no separate counter to release. A failure leaves
+		// the intent behind, which is exactly what recovery needs to finish it.
+		Effects effects = effects(server, data);
+		if (effectsOverride != null) {
+			effects = effectsOverride.apply(effects);
 		}
+		FacilitySettlement.Outcome outcome = FacilitySettlement.settle(
+				settlementId, quote, data.reader(), STANDARD_FEE, tagged,
+				serverGiftDue, journal(data), effects);
+		return translate(outcome, camp);
 	}
 
 	/**
@@ -388,39 +385,32 @@ public final class CampPurchases {
 
 	// --- balance reservation ------------------------------------------------
 
-	private static String key(UUID payer) {
-		return payer + "|" + CURRENCY.id();
-	}
-
-	/** Points already spoken for by an in-flight purchase from this payer. */
-	public static long reservedFor(UUID payer) {
-		return RESERVED.getOrDefault(key(payer), 0L);
-	}
-
-	/** Reserves {@code amount} for a purchase that is about to charge. */
-	public static void reserve(UUID payer, long amount) {
-		if (amount <= 0) {
-			return;
+	/**
+	 * Points this payer has promised to charges that have not left the balance yet.
+	 *
+	 * <p>Derived, never accumulated: the durable intents are the only source, so this
+	 * cannot leak (nothing to release), cannot be forgotten across a restart, and cannot
+	 * disagree with what recovery will charge. Two exclusions matter:
+	 * <ul>
+	 *   <li>a record whose charge is already in the player save — the balance shown here
+	 *       is already net of it, so counting it again would reserve the money twice;</li>
+	 *   <li>free records, which move no money by definition.</li>
+	 * </ul>
+	 * The attempt currently being priced is not journaled yet when this runs, so it never
+	 * reserves against itself.
+	 */
+	public static long spokenFor(CampSavedData data, PlayerProfile profile, UUID payer) {
+		long total = 0;
+		for (Record record : journal(data).unfinished()) {
+			if (!record.payer().equals(payer) || record.fee() <= 0) {
+				continue;
+			}
+			if (profile.hasSettled(record.settlementId())) {
+				continue;
+			}
+			total += record.fee();
 		}
-		RESERVED.merge(key(payer), amount, Long::sum);
-	}
-
-	/** Releases a reservation once the charge is durable (or was never taken). */
-	public static void release(UUID payer, long amount) {
-		if (amount <= 0) {
-			return;
-		}
-		String key = key(payer);
-		long left = RESERVED.getOrDefault(key, 0L) - amount;
-		if (left <= 0) {
-			RESERVED.remove(key);
-		} else {
-			RESERVED.put(key, left);
-		}
-	}
-
-	public static void clearReservations() {
-		RESERVED.clear();
+		return total;
 	}
 
 	// --- plumbing -----------------------------------------------------------

@@ -70,13 +70,14 @@ public final class PlayerProfile {
 	 * charge again. The receipt alone cannot tell "never charged" from "charged, record
 	 * lost"; this ledger can, because it is written in the same save as the balance.
 	 *
-	 * <p>Bounded: ids older than {@link #SETTLED_KEEP} are dropped on insert. A
-	 * settlement only matters until its receipt is durable, so keeping a long history
-	 * would grow the profile forever for no benefit.
+	 * <p><b>Not evicted.</b> An earlier version kept the newest 64 ids, which made the
+	 * deduplication guarantee depend on that bound: after enough purchases, an old
+	 * settlement whose receipt lost its paid flag would no longer be recognised and could
+	 * be charged twice (PR #31 review). Growth is one 16-byte id per <em>paid</em>
+	 * settlement; there is no eviction rule that is safe without a cross-store
+	 * acknowledgement, so this keeps them all until one exists.
 	 */
 	public final List<UUID> settled = new ArrayList<>();
-	/** How many settlement ids to remember; enough to cover any plausible retry window. */
-	public static final int SETTLED_KEEP = 64;
 	/** Fields of a newer schema, preserved so a save cannot downgrade them away. */
 	private Map<String, Dynamic<?>> unknownFields = Map.of();
 
@@ -133,20 +134,17 @@ public final class PlayerProfile {
 	}
 
 	/**
-	 * Records that {@code settlementId} was charged, keeping the list bounded.
+	 * Records that {@code settlementId} was charged, in the same save as the balance.
 	 *
 	 * <p>Called in the same save as the balance change, which is what makes it
 	 * authoritative: a receipt that lost its {@code paid} flag can be replayed, and this
-	 * says the money already left.
+	 * says the money already left. Ids are never dropped; see {@link #settled}.
 	 */
 	public void markSettled(UUID settlementId) {
 		if (settled.contains(settlementId)) {
 			return;
 		}
 		settled.add(settlementId);
-		while (settled.size() > SETTLED_KEEP) {
-			settled.remove(0);
-		}
 	}
 
 	/** True when the save was written by a build with a newer schema. */

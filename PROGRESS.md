@@ -1,5 +1,18 @@
 # PROGRESS
 
+## 2026-12-10 — PR #34（Issue #31 闸门 1、2）：权威预留与付款权威（D74 修订四）
+
+| 项 | 内容 |
+| --- | --- |
+| 背景 | 复审指出预留不跨调用、付款证据取自世界回执、64 条上限不可靠；PR #34 为此建立 |
+| **预留** | 删除内存 `RESERVED` 与四个相关方法；`spokenFor(data, profile, payer)` 从持久未完成意图推导，排除已落款（`hasSettled`）与非付费记录 |
+| **付款权威** | `Effects.paymentApplied(Record)`；0 元为真，非 0 元读玩家档 `hasSettled`，玩家离线抛 `Unavailable`。世界回执 `paid` 降为缓存 |
+| **去重窗口** | 取消 `SETTLED_KEEP = 64`，玩家档 `settled` 不再淘汰；`ProfileCodecTest` 断言 500 条全保留 |
+| 测试 | 跨营地用例改走真实路径（`applyPayment` 抛 `Unavailable` 造出「已受理未扣款」）；新增世界回执领先落盘的用例 |
+| **反向验证 ×2** | ① `available` 改回裸余额 → 跨营地测试失败；② `paymentApplied` 改回读回执 → 新用例失败（余额仍 500，白拿授权） |
+| 验收 | `build --rerun-tasks` ✅ **257/257（28 类）**；`runGameTest` ✅ **139 全过，连跑两次** |
+| 未做（后续闸门） | 坏回执隔离与对账；赠品实体与标记的原子性；真实进程重启 |
+
 ## 2026-12-10 — PR #32 复审第三轮：APPROVE + 6 NOTE（D74 修订三）
 
 | 项 | 内容 |

@@ -295,13 +295,25 @@ class ProfileCodecTest {
 	}
 
 	@Test
-	void theSettlementLedgerIsBounded() {
+	void theSettlementLedgerKeepsEveryChargedId() {
+		// PR #31 review: an old settlement whose receipt lost its paid flag must still be
+		// recognised. A fixed-size window made that guarantee depend on the window.
 		PlayerProfile profile = new PlayerProfile();
-		for (int i = 0; i < PlayerProfile.SETTLED_KEEP + 5; i++) {
+		int count = 500;
+		java.util.UUID first = new java.util.UUID(1, 0);
+		for (int i = 0; i < count; i++) {
 			profile.markSettled(new java.util.UUID(1, i));
 		}
-		assertEquals(PlayerProfile.SETTLED_KEEP, profile.settled.size(),
-				"the ledger must not grow without bound");
+		assertEquals(count, profile.settled.size(), "every charged id is remembered");
+		assertTrue(profile.hasSettled(first), "including the oldest one");
+
+		PlayerProfile decoded = PlayerProfile.CODEC
+				.parse(com.mojang.serialization.JsonOps.INSTANCE,
+						PlayerProfile.CODEC.encodeStart(
+								com.mojang.serialization.JsonOps.INSTANCE, profile).getOrThrow())
+				.getOrThrow();
+		assertEquals(count, decoded.settled.size(), "and they survive a save");
+		assertTrue(decoded.hasSettled(first));
 	}
 
 	@Test

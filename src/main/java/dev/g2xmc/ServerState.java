@@ -37,7 +37,6 @@ public final class ServerState {
 		// finished after a newer purchase would issue a second entitlement.
 		ServerLifecycleEvents.SERVER_STARTED.register(server -> {
 			dev.g2xmc.world.camp.CampPurchases.recover(server);
-			dev.g2xmc.world.camp.CampPurchases.clearReservations();
 		});
 	}
 

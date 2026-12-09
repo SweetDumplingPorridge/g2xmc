@@ -1521,3 +1521,34 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
 - **反向验证 ×4**：① 外层改严格 → 非 compound 测试失败；② `world` 改严格 → 非法 world 测试失败；
   ③ 回执列表改严格 → 两个回执测试失败；④ 禁用拆除钩子 → 方块测试失败。
 
+### D74 修订四（PR #34 首轮，Issue #31 的三条闸门）
+
+- **1. 余额预留改为从权威意图推导**：删掉内存 `RESERVED`（`reserve`/`release`/`reservedFor`/
+  `clearReservations` 一并删除），改为 `CampPurchases.spokenFor(data, profile, payer)`：
+  遍历**持久化**的未完成意图，累加**尚未落款的**（`!profile.hasSettled(id)`）非零费用。
+  - 为什么不是计数器：计数器在调用结束就释放，且不跨重启；这正是复审指出的「没跨过一次调用」。
+  - 已扣款的不再计入：余额已经扣掉，再预留就是双重占用。
+  - 当前这次尝试在 `spokenFor` 之后才写意图，因此不会给自己预留。
+  - 测试改为**走真实路径**：`aSecondCampCannotSpendBalanceHeldByAnUnpaidIntent` 让 `applyPayment`
+    抛 `Unavailable`，得到「意图已记、未扣款」的真实状态，再断言另一营地被
+    `INSUFFICIENT_BALANCE` 拒绝；随后用 `recover` 完成首笔，余额归零，再充值即可买第二笔。
+    反向验证：把 `available` 改回 `balance` → 该测试精确失败（另一营地买到）。
+- **2. 付款权威改为玩家存档**：`Effects.paymentApplied` 由 `(UUID)` 改为 `(Record)`。
+  - 0 元购买直接为真（没有钱要核对）。
+  - 非 0 元：玩家在线时读 `profile.hasSettled(id)`；离线则抛 `Unavailable`（可重试），
+    因为此时无法区分「已扣」和「存档丢了」，猜哪边都是 bug。
+  - 世界回执的 `paid` 降级为**缓存**，不再作为付款证据。
+  - 新增 `aWorldReceiptAloneDoesNotProveTheChargeLanded`（另一种落盘顺序：世界回执 paid、玩家档未落盘）
+    → 恢复必须补扣一次并授权；再次恢复不重复扣。
+    反向验证：把 `paymentApplied` 改回读回执 `paid` → 该测试精确失败（余额仍是 500，白拿授权）。
+- **3. `SETTLED_KEEP = 64` 取消**：玩家档的 `settled` 不再淘汰。原上限让「旧回执丢失也能去重」
+  依赖窗口大小，正是复审点名的风险。现在每条**付费**结算保留一个 16 字节 id，不设自动淘汰；
+  在存在跨存档确认之前，任何淘汰规则都不安全。`ProfileCodecTest` 改为断言 500 条全保留。
+- **仍未做（按复审建议留作 #31 后续闸门）**：
+  - 坏回执的**隔离**与对账线索（现在仍是丢弃 + 带 id 日志）。
+  - 赠品「生成实体」与「写标记」不是一次提交，重启的漏发/补发无法保证。
+  - 真实进程重启（本轮用 codec 往返 + 清空玩家档模拟；未起第二个 JVM 进程）。
+    这一点在 PR 里如实写明，不当作已验证。
+- **验收**：`build --rerun-tasks` **257/257（28 类）**；`runGameTest` **139 全过，连跑两次**。
+- **反向验证 ×2**：付款权威改回世界回执、预留改回裸余额，各自精确失败后已恢复。
+
