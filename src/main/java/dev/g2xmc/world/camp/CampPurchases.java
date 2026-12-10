@@ -102,6 +102,20 @@ public final class CampPurchases {
 
 	/** The effects port: debit the payer, write the authorization and the gift. */
 	public static Effects effects(MinecraftServer server, CampSavedData data) {
+		return effects(server, data, server.getPlayerList()::getPlayer);
+	}
+
+	/**
+	 * The same effects, resolving a payer through an explicit lookup.
+	 *
+	 * <p>Why this is a parameter (cloud review on `dfe4aac`): Fabric fires JOIN while the
+	 * connection handler is being constructed, which is <em>before</em>
+	 * {@code PlayerList.placeNewPlayer} puts the player in the list. A lookup by UUID at
+	 * that moment returns null, so every paid recovery would defer forever. The join path
+	 * passes the player object it already has.
+	 */
+	public static Effects effects(MinecraftServer server, CampSavedData data,
+			java.util.function.Function<UUID, ServerPlayer> players) {
 		return new Effects() {
 			@Override
 			public boolean paymentApplied(Record record) {
@@ -109,7 +123,7 @@ public final class CampPurchases {
 					// A free purchase never moves money, so there is nothing to verify.
 					return true;
 				}
-				ServerPlayer payer = server.getPlayerList().getPlayer(record.payer());
+				ServerPlayer payer = players.apply(record.payer());
 				if (payer == null) {
 					// The charge ledger is in the player save. Without the player we cannot
 					// tell "already charged" from "the save was lost", and guessing either
@@ -122,7 +136,7 @@ public final class CampPurchases {
 
 			@Override
 			public void applyPayment(Record record) {
-				ServerPlayer payer = server.getPlayerList().getPlayer(record.payer());
+				ServerPlayer payer = players.apply(record.payer());
 				if (record.fee() > 0) {
 					if (payer == null) {
 						// Cannot debit someone who is not here; treat as "not yet", not as
@@ -139,6 +153,12 @@ public final class CampPurchases {
 							throw new Effects.Unavailable("balance moved: " + record.payer());
 						}
 						profile.markSettled(record.settlementId());
+						// Same save as the debit. If the world write that follows is lost, the
+						// player save can still say what the money bought (cloud review on
+						// dfe4aac): a settlement id alone cannot rebuild an authorization.
+						profile.pending.add(new PlayerProfile.PendingCharge(record.settlementId(),
+								record.worldId(), record.campId(), record.facility().name(),
+								record.kind().name(), record.fee(), record.giftDue()));
 					}
 				}
 				data.putJournal(record, true, false, false);
@@ -300,7 +320,15 @@ public final class CampPurchases {
 	 * @return how many of this payer's records completed
 	 */
 	public static int recoverFor(MinecraftServer server, UUID payer) {
-		return recoverFor(server, data(server), payer);
+		return recoverFor(server, data(server), payer, null);
+	}
+
+	/**
+	 * The JOIN path: the player is known here even though the player list does not have it
+	 * yet (Fabric fires JOIN before {@code placeNewPlayer} registers the player).
+	 */
+	public static int recoverFor(MinecraftServer server, UUID payer, ServerPlayer joining) {
+		return recoverFor(server, data(server), payer, joining);
 	}
 
 	/**
@@ -309,13 +337,31 @@ public final class CampPurchases {
 	 * <p>Tests pass a codec round-trip of the world save here, which is what a reload
 	 * produces, so the "second login" case is exercised against re-read data rather than
 	 * the objects the first pass left in memory.
+	 *
+	 * @param joining the player object for {@code payer} when recovery runs from a join
+	 *        event, or {@code null} to look the payer up in the player list
 	 */
-	public static int recoverFor(MinecraftServer server, CampSavedData data, UUID payer) {
+	public static int recoverFor(MinecraftServer server, CampSavedData data, UUID payer,
+			ServerPlayer joining) {
 		Objects.requireNonNull(server, "server");
 		Objects.requireNonNull(data, "data");
 		Objects.requireNonNull(payer, "payer");
 		Journal journal = journal(data);
-		Effects effects = effects(server, data);
+		java.util.function.Function<UUID, ServerPlayer> players = id ->
+				joining != null && joining.getUUID().equals(id)
+						? joining : server.getPlayerList().getPlayer(id);
+		Effects effects = effects(server, data, players);
+
+		// The other persist order: the charge landed (player save) but the world write did
+		// not, so the receipt this recovery needs may not exist at all. The player save
+		// carries the purchase content for exactly this case; recreate the missing
+		// receipts before walking them.
+		ServerPlayer online = players.apply(payer);
+		PlayerProfile profile = online == null ? null : Profiles.get(online);
+		if (profile != null) {
+			replayPending(data, payer, profile);
+		}
+
 		int completed = 0;
 		for (Record record : journal.unfinished()) {
 			if (!record.payer().equals(payer)) {
@@ -354,8 +400,63 @@ public final class CampPurchases {
 		// Records that are already complete are invisible to the loop above, and that is
 		// exactly where a lost player save hides: the world says "paid, authorized, done"
 		// while the account was never debited. Reconcile against the player save here.
-		completed += reconcileCharges(server, data, payer);
+		completed += reconcileCharges(server, data, payer, players);
+		if (profile != null) {
+			// The world now agrees with the player save for these; they no longer need the
+			// pending list. Anything still incomplete stays for the next login.
+			profile.pending.removeIf(pending -> data.receipt(pending.settlementId())
+					.map(CampSavedData.Receipt::complete).orElse(false));
+		}
 		return completed;
+	}
+
+	/**
+	 * Recreates world receipts from the player save's pending list.
+	 *
+	 * <p>A pending entry exists only after the debit, and lives in the same save as the
+	 * balance, so its presence proves the money left. Recreating the receipt as
+	 * {@code paid=true} is therefore a fact, not a guess; recovery then applies the missing
+	 * authorization without charging again.
+	 *
+	 * <p>Unknown facility or kind names (a save from a newer build) are skipped and left in
+	 * the list rather than dropped: this build cannot finish them, a newer one can.
+	 */
+	private static void replayPending(CampSavedData data, UUID payer, PlayerProfile profile) {
+		for (PlayerProfile.PendingCharge pending : profile.pending) {
+			if (data.receipt(pending.settlementId()).isPresent()) {
+				continue;
+			}
+			Facility facility = facilityNamed(pending.facility());
+			FeeKind kind = kindNamed(pending.kind());
+			if (facility == null || kind == null) {
+				dev.g2xmc.G2xmc.LOGGER.warn(
+						"camp settlement {} names an unknown facility/kind ({} / {}); leaving it for a newer build",
+						pending.settlementId(), pending.facility(), pending.kind());
+				continue;
+			}
+			Record record = new Record(pending.settlementId(), pending.worldId(), pending.campId(),
+					payer, facility, kind, pending.fee(), pending.giftDue(), false);
+			data.putJournal(record, true, false, false);
+			dev.g2xmc.G2xmc.LOGGER.info(
+					"camp settlement {} for {} was charged but its world receipt was lost; recreated it",
+					pending.settlementId(), payer);
+		}
+	}
+
+	private static Facility facilityNamed(String name) {
+		try {
+			return Facility.valueOf(name);
+		} catch (IllegalArgumentException e) {
+			return null;
+		}
+	}
+
+	private static FeeKind kindNamed(String name) {
+		try {
+			return FeeKind.valueOf(name);
+		} catch (IllegalArgumentException e) {
+			return null;
+		}
 	}
 
 	/**
@@ -374,7 +475,13 @@ public final class CampPurchases {
 	 * @return how many receipts were charged in this pass
 	 */
 	public static int reconcileCharges(MinecraftServer server, CampSavedData data, UUID payer) {
-		ServerPlayer player = server.getPlayerList().getPlayer(payer);
+		return reconcileCharges(server, data, payer, server.getPlayerList()::getPlayer);
+	}
+
+	/** Same reconciliation, resolving the payer through an explicit lookup (see effects). */
+	public static int reconcileCharges(MinecraftServer server, CampSavedData data, UUID payer,
+			java.util.function.Function<UUID, ServerPlayer> players) {
+		ServerPlayer player = players.apply(payer);
 		if (player == null) {
 			return 0;
 		}

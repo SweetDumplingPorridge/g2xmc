@@ -391,6 +391,21 @@ public final class CampSavedData extends SavedData {
 	}
 
 	/**
+	 * Drops a receipt outright, as if the write that would have created it never landed.
+	 *
+	 * <p>The settlement protocol itself never removes a record — that would lose the
+	 * evidence a charge happened. This exists for tests and the real-server acceptance,
+	 * which have to reproduce the state "the player save landed, the world write did not".
+	 */
+	public boolean forgetReceipt(UUID settlementId) {
+		boolean removed = receipts.remove(settlementId) != null;
+		if (removed) {
+			setDirty();
+		}
+		return removed;
+	}
+
+	/**
 	 * Writes a settlement journal entry as a receipt, so the two views cannot disagree.
 	 *
 	 * <p>The protocol's {@link Record} carries what the purchase is; the receipt adds

@@ -1647,3 +1647,31 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
   - 已移除散文里的绝对行号：日志会增长，行号必然失效，上一轮的数字就是这样变旧的。
 - **验收**：`build --rerun-tasks` **259/259（29 类），连跑 3 次**；`runGameTest` **140 全过，连跑两次**。
 
+### D74 修订九（云端子代理复审 `dfe4aac`：真实服务端验收）
+
+- **新增真实服务端验收入口** `runCampAcceptance`（Loom run，独立目录 `run/camp-acceptance`）
+  + `CampAcceptanceHarness`（仅当该目录存在 phase 文件时注册，正常服务器不受影响）。
+  它用 **真实 dedicated server 进程**、真实世界/玩家存档、真实 `placeNewPlayer`（会触发 JOIN）
+  跑五个阶段：
+  1. 扣款成功后让授权失败 → 停机（世界写回执 paid、未授权；玩家档余额减少）；
+  2. 重启 + JOIN → 授权补齐、余额不变；
+  3. 再登录一次 → 状态不变（幂等）；
+  4. 再买一笔、授权失败，然后丢掉世界回执（模拟世界写没落盘）→ 停机；
+  5. 重启 + JOIN → 世界回执被重建、授权补齐、不再扣款、pending 清空。
+  五段在 `runCampAcceptance` 连续五次启动中全部 PASS。
+- **发现并修掉一个真实 bug（JOIN 时机）**：Fabric 的 `ServerPlayConnectionEvents.JOIN`
+  在 `PlayerList.placeNewPlayer` **注册玩家之前**触发（实测 `getPlayer(uuid)` 为 null）。
+  旧实现按 UUID 查玩家档，于是登录恢复永远拿不到玩家档、付费意图永远只能延后。
+  现在 JOIN 把玩家对象直接传给 `recoverFor`；`effects`/`reconcileCharges` 接受一个玩家解析器，
+  生产按 UUID 查、JOIN 用传进来的对象。这个 bug 只有真实 JOIN 能暴露，进程内测试与探针都没有。
+- **补上「玩家已扣款、世界意图未落盘」的恢复**：玩家档新增 `pending`（与余额同一次保存的
+  购买内容：结算 id、世界/营地 id、设施/类型名、费用、赠品标志）。登录恢复先用它重建设失的
+  世界回执（`paid=true` 是事实：该条目只在扣款之后写入同一份存档），再走正常恢复；
+  世界回执完成后清掉该条目。未知设施/类型名（更新版本写的存档）跳过并保留，不丢。
+  `PlayerProfile` 的 `FIELDS` 也补了 `pending`，否则它会被当成未知字段。
+- **测试**：新增 GameTest `aLostWorldReceiptIsRebuiltFromThePlayerSave`；`ProfileCodecTest`
+  增加 pending 往返；真实服务器五阶段见上。
+- **验收**：`build --rerun-tasks` **260/260（29 类）**；`runGameTest` **141 全过，连跑两次**；
+  `runCampAcceptance` **五次启动全部 PASS**。
+- **仍不做**：赠品实体/标记的原子性、损坏回执隔离、双人实机（云端第 2、3 项）。
+

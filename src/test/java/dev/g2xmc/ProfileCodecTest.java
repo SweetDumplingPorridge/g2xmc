@@ -317,6 +317,23 @@ class ProfileCodecTest {
 	}
 
 	@Test
+	void aPendingChargeSurvivesARoundTrip() {
+		PlayerProfile profile = new PlayerProfile();
+		profile.pending.add(new PlayerProfile.PendingCharge(new java.util.UUID(1, 7),
+				new java.util.UUID(1, 8), new java.util.UUID(1, 9),
+				"WEAPON_VAULT", "STANDARD", 40L, false));
+
+		PlayerProfile decoded = PlayerProfile.CODEC.parse(JsonOps.INSTANCE,
+				PlayerProfile.CODEC.encodeStart(JsonOps.INSTANCE, profile).getOrThrow())
+				.getOrThrow();
+
+		assertEquals(1, decoded.pending.size(), "the pending intent is part of the player save");
+		assertEquals(new java.util.UUID(1, 7), decoded.pending.get(0).settlementId());
+		assertEquals("WEAPON_VAULT", decoded.pending.get(0).facility());
+		assertEquals(40L, decoded.pending.get(0).fee());
+	}
+
+	@Test
 	void aSaveWithoutSettlementsLoadsWithAnEmptyLedger() {
 		PlayerProfile decoded = PlayerProfile.CODEC.parse(JsonOps.INSTANCE,
 				JsonParser.parseString("{\"schema\": 4, \"credits\": 10}")).getOrThrow();

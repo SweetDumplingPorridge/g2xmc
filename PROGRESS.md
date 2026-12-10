@@ -1,5 +1,17 @@
 # PROGRESS
 
+## 2026-12-10 — 云端子代理复审：真实服务端验收（D74 修订九）
+
+| 项 | 内容 |
+| --- | --- |
+| 触发 | 云端子代理复审 `dfe4aac`：要求真实服务端重启 + 真实 JOIN 验证两种落盘顺序 |
+| 新增 | `runCampAcceptance`（真实 dedicated server，独立 `run/camp-acceptance`）+ `CampAcceptanceHarness`，五阶段：扣款/授权失败 → 重启补授权 → 二次登录幂等 → 再买并丢掉世界回执 → 重启重建回执 |
+| **真实 bug** | Fabric 的 JOIN 在 `placeNewPlayer` 注册玩家**之前**触发，旧实现按 UUID 查玩家档永远拿到 null → 登录恢复形同虚设。改为 JOIN 直接传玩家对象，`effects`/`reconcileCharges` 接受玩家解析器 |
+| **补齐反向顺序** | 玩家档新增 `pending`（与余额同一次保存购买内容）；登录先用它重建设失的世界回执，再恢复；完成后清空。`FIELDS` 同步加 `pending` |
+| 测试 | GameTest `aLostWorldReceiptIsRebuiltFromThePlayerSave`；`ProfileCodecTest` pending 往返 |
+| 验收 | `build --rerun-tasks` ✅ **260/260（29 类）**；`runGameTest` ✅ **141 全过，连跑两次**；`runCampAcceptance` ✅ **五次启动全部 PASS** |
+| 仍未做 | 赠品实体与标记的原子性、损坏回执隔离、双人实机 |
+
 ## 2026-12-10 — PR #34 复审 BLOCK：探针编码与虚假复核（D74 修订八）
 
 | 项 | 内容 |

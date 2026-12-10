@@ -75,6 +75,17 @@ loom {
 			// anything; see G2PermissionsTest.
 			vmArg "-Dg2xmc.debugCommands=true"
 		}
+
+		// Two-phase camp settlement acceptance: a REAL dedicated server with its own
+		// world and player data, started twice. The harness only runs when the phase
+		// file exists in this run directory, so a normal dev server is unaffected.
+		campAcceptance {
+			server()
+			name = "Camp Acceptance"
+			runDir "run/camp-acceptance"
+			programArg "--nogui"
+			vmArg "-Dg2xmc.debugCommands=true"
+		}
 	}
 }
 

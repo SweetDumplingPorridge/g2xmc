@@ -14,6 +14,7 @@ import com.mojang.serialization.Dynamic;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import dev.g2xmc.character.Characters;
 import dev.g2xmc.combat.WeaponLoadout;
+import net.minecraft.core.UUIDUtil;
 
 /**
  * Root player data: active character plus every character's own state, and the
@@ -47,7 +48,7 @@ public final class PlayerProfile {
 
 	/** Field names this build's codec emits; anything else is preserved verbatim. */
 	public static final Set<String> FIELDS = Set.of("schema", "active", "characters", "loadout", "ascension",
-			"credits", "tech", "scrap", "settled");
+			"credits", "tech", "scrap", "settled", "pending");
 
 	public int schemaVersion = SCHEMA;
 	public String active = "aya";
@@ -83,6 +84,39 @@ public final class PlayerProfile {
 	 * (PR #34 review, NOTE-2). The codec still writes a list.
 	 */
 	public final Set<UUID> settled = new LinkedHashSet<>();
+	/**
+	 * Purchases this player has been charged for whose world receipt is not confirmed yet.
+	 *
+	 * <p>Why this exists (cloud review on `dfe4aac`): the charge lives here and the ledger
+	 * lives in the world save. If the world write is lost while the player save lands, the
+	 * money is gone and the world has no record of what it was for — the {@link #settled}
+	 * ids alone cannot rebuild an authorization. Recording the purchase content in this
+	 * save, next to the balance, makes that impossible: one save carries both the debit and
+	 * the reason for it.
+	 *
+	 * <p>Entries are dropped once the world receipt is complete.
+	 */
+	public final List<PendingCharge> pending = new ArrayList<>();
+
+	/**
+	 * The part of an intent a player save needs to recreate the world receipt.
+	 *
+	 * <p>Facility and kind are stored by name: an unknown name from a newer build is
+	 * dropped on load instead of failing the whole profile, the same rule the rest of this
+	 * class uses.
+	 */
+	public record PendingCharge(UUID settlementId, UUID worldId, UUID campId, String facility,
+			String kind, long fee, boolean giftDue) {
+		public static final Codec<PendingCharge> CODEC = RecordCodecBuilder.create(i -> i.group(
+				UUIDUtil.CODEC.fieldOf("settlement").forGetter(PendingCharge::settlementId),
+				UUIDUtil.CODEC.fieldOf("world").forGetter(PendingCharge::worldId),
+				UUIDUtil.CODEC.fieldOf("camp").forGetter(PendingCharge::campId),
+				Codec.STRING.fieldOf("facility").forGetter(PendingCharge::facility),
+				Codec.STRING.fieldOf("kind").forGetter(PendingCharge::kind),
+				Codec.LONG.fieldOf("fee").forGetter(PendingCharge::fee),
+				Codec.BOOL.optionalFieldOf("gift_due", false).forGetter(PendingCharge::giftDue)
+		).apply(i, PendingCharge::new));
+	}
 	/** Fields of a newer schema, preserved so a save cannot downgrade them away. */
 	private Map<String, Dynamic<?>> unknownFields = Map.of();
 
@@ -98,7 +132,9 @@ public final class PlayerProfile {
 			Codec.LONG.optionalFieldOf("tech", 0L).forGetter(p -> p.tech),
 			Codec.LONG.optionalFieldOf("scrap", 0L).forGetter(p -> p.scrap),
 			Codec.STRING.listOf().optionalFieldOf("settled", List.of()).forGetter(
-					p -> p.settled.stream().map(UUID::toString).toList())
+					p -> p.settled.stream().map(UUID::toString).toList()),
+			PendingCharge.CODEC.listOf().optionalFieldOf("pending", List.of())
+					.forGetter(p -> p.pending)
 	).apply(instance, PlayerProfile::fromCodec));
 
 	public static final Codec<PlayerProfile> CODEC = SchemaCompat.preservingUnknown(RECORD, FIELDS,
@@ -106,7 +142,7 @@ public final class PlayerProfile {
 
 	private static PlayerProfile fromCodec(int schema, String active, Map<String, CharacterState> characters,
 			WeaponLoadout loadout, int ascension, long credits, long tech, long scrap,
-			List<String> settled) {
+			List<String> settled, List<PendingCharge> pending) {
 		PlayerProfile profile = new PlayerProfile();
 		// Never lower the number: after this build saves, the file really is at least
 		// SCHEMA. Never invent a higher one either, so a newer build can still see
@@ -127,6 +163,7 @@ public final class PlayerProfile {
 				// cost the player everything else they own.
 			}
 		}
+		profile.pending.addAll(pending);
 		profile.ensureDefaults();
 		return profile;
 	}

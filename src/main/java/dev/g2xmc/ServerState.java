@@ -32,6 +32,8 @@ public final class ServerState {
 
 	public static void init() {
 		ServerLifecycleEvents.SERVER_STOPPED.register(ServerState::reset);
+		// Two-phase real-server acceptance; a no-op unless its run directory asks for it.
+		dev.g2xmc.gametest.CampAcceptanceHarness.registerIfRequested();
 		// Settlement recovery must run before anything can buy (issue #31): the kernel
 		// replays recorded intents without re-reading the ledger, so a stale free intent
 		// finished after a newer purchase would issue a second entitlement.
