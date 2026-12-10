@@ -334,6 +334,26 @@ class ProfileCodecTest {
 	}
 
 	@Test
+	void anUnreadablePendingEntryDoesNotCostTheProfile() {
+		PlayerProfile profile = new PlayerProfile();
+		profile.credits = 10;
+		profile.pending.add(new PlayerProfile.PendingCharge(new java.util.UUID(1, 11),
+				new java.util.UUID(1, 12), new java.util.UUID(1, 13),
+				"WEAPON_VAULT", "STANDARD", 40L, false));
+
+		var encoded = (com.google.gson.JsonObject) PlayerProfile.CODEC
+				.encodeStart(JsonOps.INSTANCE, profile).getOrThrow();
+		var pending = encoded.getAsJsonArray("pending");
+		pending.add(new com.google.gson.JsonObject()); // missing every required field
+		encoded.add("pending", pending);
+
+		PlayerProfile decoded = PlayerProfile.CODEC.parse(JsonOps.INSTANCE, encoded).getOrThrow();
+
+		assertEquals(1, decoded.pending.size(), "the unreadable entry is dropped, the rest survive");
+		assertEquals(10L, decoded.credits, "and the balance is never lost to a bad entry");
+	}
+
+	@Test
 	void aSaveWithoutSettlementsLoadsWithAnEmptyLedger() {
 		PlayerProfile decoded = PlayerProfile.CODEC.parse(JsonOps.INSTANCE,
 				JsonParser.parseString("{\"schema\": 4, \"credits\": 10}")).getOrThrow();

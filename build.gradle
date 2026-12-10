@@ -85,6 +85,9 @@ loom {
 			runDir "run/camp-acceptance"
 			programArg "--nogui"
 			vmArg "-Dg2xmc.debugCommands=true"
+			// Second gate: the harness does nothing without this property, even if a phase
+			// file is present. A normal server never sets it.
+			vmArg "-Dg2xmc.campAcceptance=true"
 		}
 	}
 }

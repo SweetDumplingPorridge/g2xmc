@@ -68,6 +68,13 @@ public final class CampAcceptanceHarness {
 
 	/** Registers the start hook only when this run directory asks for the acceptance. */
 	public static void registerIfRequested() {
+		// Two gates: the JVM has to be started for it (the Gradle run sets this, a normal
+		// server does not), and the run directory has to contain the phase file. Either
+		// alone is not enough to make a production server place players and stop itself
+		// (PR #34 review, BLOCK-3).
+		if (!Boolean.getBoolean("g2xmc.campAcceptance")) {
+			return;
+		}
 		Path dir = FabricLoader.getInstance().getGameDir();
 		if (!Files.exists(dir.resolve(PHASE_FILE))) {
 			return;
@@ -94,6 +101,7 @@ public final class CampAcceptanceHarness {
 				case "2" -> phaseTwo(server, dir);
 				case "3" -> phaseThree(server, dir);
 				case "4" -> phaseFour(server, dir);
+				case "5" -> phaseFive(server, dir);
 				default -> report(dir, "FAIL unknown phase '" + phase + "'");
 			}
 		} catch (Throwable t) {
@@ -240,11 +248,49 @@ public final class CampAcceptanceHarness {
 				.map(CampSavedData.Receipt::authorized).orElse(false);
 		boolean complete = data.receipt(SETTLEMENT_2).map(CampSavedData.Receipt::complete).orElse(false);
 		boolean campOwns = data.authorized(campId).contains(Facility.WEAPON_VAULT);
+		// The receipt was completed in this process, so its world write has not been
+		// confirmed yet; the pending intent must survive this login (BLOCK-1).
+		boolean stillPending = profile.pending.stream()
+				.anyMatch(p -> p.settlementId().equals(SETTLEMENT_2));
+
+		boolean pass = balance == 20 && authorized && complete && campOwns && stillPending;
+		report(dir, (pass ? "PASS" : "FAIL") + " phase4 balance=" + balance
+				+ " authorized=" + authorized + " complete=" + complete
+				+ " campOwns=" + campOwns + " pendingKept=" + stillPending
+				+ " (expected balance 20, all true)");
+		if (pass) {
+			Files.writeString(dir.resolve(PHASE_FILE), "5\n" + campId + "\n",
+					StandardCharsets.UTF_8);
+			report(dir, "INFO phase4 rebuilt the receipt; the next start confirms it was saved");
+		}
+	}
+
+	/**
+	 * The receipt is complete in the <b>loaded</b> save: only now may the pending entry go.
+	 *
+	 * <p>This is the second-interruption check (BLOCK-1): phase 4 completed the receipt in
+	 * memory and deliberately kept the pending intent. A restart re-reads the world file;
+	 * if the write really landed, the intent is confirmed and dropped, and the balance does
+	 * not move. If the write had been lost, phase 4's state would be reproduced instead of
+	 * confirmed.
+	 */
+	private static void phaseFive(MinecraftServer server, Path dir) throws IOException {
+		UUID campId = UUID.fromString(Files.readString(dir.resolve(PHASE_FILE),
+				StandardCharsets.UTF_8).split("\\R")[1].trim());
+		ServerPlayer player = place(server, server.overworld());
+		PlayerProfile profile = Profiles.get(player);
+
+		CampSavedData data = CampPurchases.data(server);
+		long balance = dev.g2xmc.player.Economy.get(profile, CampPurchases.CURRENCY);
+		boolean authorized = data.receipt(SETTLEMENT_2)
+				.map(CampSavedData.Receipt::authorized).orElse(false);
+		boolean complete = data.receipt(SETTLEMENT_2).map(CampSavedData.Receipt::complete).orElse(false);
+		boolean campOwns = data.authorized(campId).contains(Facility.WEAPON_VAULT);
 		boolean cleared = profile.pending.stream()
 				.noneMatch(p -> p.settlementId().equals(SETTLEMENT_2));
 
 		boolean pass = balance == 20 && authorized && complete && campOwns && cleared;
-		report(dir, (pass ? "PASS" : "FAIL") + " phase4 balance=" + balance
+		report(dir, (pass ? "PASS" : "FAIL") + " phase5 balance=" + balance
 				+ " authorized=" + authorized + " complete=" + complete
 				+ " campOwns=" + campOwns + " pendingCleared=" + cleared
 				+ " (expected balance 20, all true)");

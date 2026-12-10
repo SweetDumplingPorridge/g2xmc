@@ -4416,9 +4416,61 @@ public final class SliceGameTest {
 				"the camp owns the facility");
 		helper.assertTrue(balanceOf(player) == 500 - fee,
 				"and the rebuild must not charge again, got " + balanceOf(player));
+		// The pending entry stays: the receipt was completed in this process, not in the
+		// file, and dropping it here is exactly how a lost world write would lose the only
+		// copy of what the money bought (cloud review on 431fba5, BLOCK-1).
+		helper.assertTrue(profile.pending.stream()
+						.anyMatch(p -> p.settlementId().equals(settlement)),
+				"the pending entry survives until the world receipt is loaded complete");
+
+		// A reload is what the next login sees. Only then may the entry be dropped.
+		var reloaded = data.roundTrip();
+		helper.assertTrue(dev.g2xmc.world.camp.CampPurchases.recoverFor(
+						server, reloaded, player.getUUID(), player) >= 0, "the reload recovery runs");
 		helper.assertTrue(profile.pending.stream()
 						.noneMatch(p -> p.settlementId().equals(settlement)),
-				"the pending entry is cleared once the world agrees");
+				"a receipt that is complete in the loaded save confirms the pending entry");
+		helper.succeed();
+	}
+
+	/**
+	 * A pending intent that does not belong to this world or camp is never granted.
+	 *
+	 * <p>Cloud review on `431fba5`, BLOCK-2: a pending entry can arrive from a copied
+	 * player file or a world rollback. Recreating a receipt for it would hand out a binding
+	 * right the player never bought, so the entry must be kept for reconciliation and
+	 * nothing may be authorized.
+	 */
+	@GameTest(maxTicks = 40)
+	public void aPendingIntentFromAnotherWorldOrCampIsNotGranted(GameTestHelper helper) {
+		var server = helper.getLevel().getServer();
+		ServerPlayer player = campPayer(helper, 500);
+		var data = new dev.g2xmc.world.camp.CampSavedData();
+		var camp = data.registerCamp(helper.getLevel().dimension(), 58, 64, 58);
+		var profile = dev.g2xmc.player.Profiles.get(player);
+		profile.credits = 500;
+
+		// Right camp, but the entry belongs to a different world save.
+		var foreignWorld = new java.util.UUID(9, 1);
+		profile.pending.add(new dev.g2xmc.player.PlayerProfile.PendingCharge(foreignWorld,
+				new java.util.UUID(9, 2), camp.campId(), "WEAPON_VAULT", "STANDARD", 40L, false));
+		// Right world, but the camp does not exist here.
+		var missingCamp = new java.util.UUID(9, 3);
+		profile.pending.add(new dev.g2xmc.player.PlayerProfile.PendingCharge(missingCamp,
+				data.worldId(), new java.util.UUID(9, 4), "WEAPON_VAULT", "STANDARD", 40L, false));
+
+		dev.g2xmc.world.camp.CampPurchases.recoverFor(server, data, player.getUUID(), player);
+
+		helper.assertTrue(data.receipt(foreignWorld).isEmpty(),
+				"a pending entry from another world must not create a receipt");
+		helper.assertTrue(data.receipt(missingCamp).isEmpty(),
+				"a pending entry for a missing camp must not create a receipt");
+		helper.assertTrue(profile.pending.size() == 2,
+				"both entries are kept for reconciliation, got " + profile.pending.size());
+		helper.assertTrue(balanceOf(player) == 500, "and nothing was charged");
+		helper.assertFalse(data.authorized(camp.campId())
+						.contains(dev.g2xmc.world.camp.FacilityAuthorization.Facility.WEAPON_VAULT),
+				"and no authorization was granted");
 		helper.succeed();
 	}
 

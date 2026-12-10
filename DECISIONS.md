@@ -1675,3 +1675,39 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
   `runCampAcceptance` **五次启动全部 PASS**。
 - **仍不做**：赠品实体/标记的原子性、损坏回执隔离、双人实机（云端第 2、3 项）。
 
+### D74 修订十（PR #34 复审 BLOCK + P2/P3 建议；测试组 P0 全绿）
+
+- **BLOCK-1（恢复中的第二次中断仍可能丢授权）已修**：「回执 `complete`」是**内存**状态，
+  世界记录只是 `setDirty`。若玩家档先保存了「清 pending」，而补建的世界回执没落盘，下次登录
+  又只剩已扣款的 id。现在 `CampSavedData` 在解码时记录 `completeAtLoad`，登录清理**只**删除
+  加载时已完成的回执；本次进程里刚补完的条目保留到下一次登录确认。
+  - 验收从五段扩到六段：phase 4 断言 `pendingKept=true`，phase 5 重启后断言
+    `pendingCleared=true` 且余额不变。六次启动全部 PASS。
+- **BLOCK-2（重建前核验身份）已修**：`replayPending` 现在要求
+  `pending.worldId == data.worldId`、营地存在且 active、且没有属于别人的同 id 回执；
+  任一不满足就保留 pending 并告警，不建回执、不授权。新增 GameTest
+  `aPendingIntentFromAnotherWorldOrCampIsNotGranted`（异世界 + 缺失营地，均不授权、均保留）。
+- **BLOCK-3（验收入口随主源码发布）已加固**：双重门控——JVM 必须带
+  `-Dg2xmc.campAcceptance=true`（只有 `campAcceptance` run 会设），且运行目录存在 phase 文件；
+  `ServerState.init` 在属性为真时才触碰该类。普通服务器两者都不满足，无法放置玩家或停机。
+  彻底移到独立 source set 留作后续（Loom 的 run source 配置需要单独验证，本轮不冒险）。
+- **P2-1（pending 解码过严）已修**：`PENDING_LIST` 逐条解码，坏条目丢弃并记日志，
+  不会让整个 profile 附件失效（否则余额与全部授权一起丢失）。补
+  `ProfileCodecTest.anUnreadablePendingEntryDoesNotCostTheProfile`。
+  注释同步修正：未知设施/类型是**保留字符串、恢复时跳过**，不是加载时丢弃。
+- **P2-2** 与 BLOCK-2 同一处，已合并处理。
+- **P2-3（验收不自启动、脏目录不可重复）已修**：新增 `tools/camp-acceptance.ps1`，
+  先清 world/phase/result/idem，写 EULA 与 `server.properties`，再连续六次启动并逐段检查，
+  任何 FAIL 退出码非 0。README 的「构建与测试」补上该命令（并顺手把两处过期计数改为
+  261 / 142）。
+- **P3-5（升级前的 `settled` 无法重建丢失回执）**：记录为边界。`pending` 只覆盖本 build
+  之后的付费；schema 3/早期 schema 4 的玩家档只有 id，世界回执丢失时无法重建购买内容。
+  不声称「所有反向顺序都已覆盖」的旧档场景。
+- **P3-6（pending 只在登录清理）**：清理改为「加载时已完成」后自然延后一次登录，数量仍受
+  信用点约束；未再加时限/上限。
+- **测试组 P0 全绿**（外部证据）：真客户端 terminal smoke ×2、真 dedicated server + 真客户端
+  首免/赠品与付费重登 ×2、`runCampAcceptance` ×5 独立复跑；P1 失败注入 BLOCKED（缺
+  real-client 注入开关）、双真客户端 NOT RUN。本轮据此不声称「真实客户端恢复已验证」。
+- **验收**：`build --rerun-tasks` **261/261（29 类）**；`runGameTest` **142 全过，连跑两次**；
+  `tools/camp-acceptance.ps1` **六次启动全部 PASS**。
+

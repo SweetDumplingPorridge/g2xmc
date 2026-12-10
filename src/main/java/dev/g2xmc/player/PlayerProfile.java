@@ -120,6 +120,39 @@ public final class PlayerProfile {
 	/** Fields of a newer schema, preserved so a save cannot downgrade them away. */
 	private Map<String, Dynamic<?>> unknownFields = Map.of();
 
+	/**
+	 * The pending list, decoded entry by entry.
+	 *
+	 * <p>A strict list would fail the whole field on one bad entry, and Fabric treats a
+	 * failed attachment as "skip it" — the player would lose the balance and every
+	 * authorization with it. This matches the rest of the save: unreadable entries are
+	 * dropped and logged, the profile survives (PR #34 review, P2).
+	 */
+	private static final Codec<List<PendingCharge>> PENDING_LIST = new Codec<>() {
+		@Override
+		public <T> com.mojang.serialization.DataResult<com.mojang.datafixers.util.Pair<List<PendingCharge>, T>>
+				decode(com.mojang.serialization.DynamicOps<T> ops, T input) {
+			List<PendingCharge> kept = new ArrayList<>();
+			ops.getList(input).result().ifPresent(elements -> elements.accept(element ->
+					PendingCharge.CODEC.parse(ops, element)
+							.resultOrPartial(error -> dev.g2xmc.G2xmc.LOGGER.warn(
+									"player profile: dropping an unreadable pending settlement: {}", error))
+							.ifPresent(kept::add)));
+			return com.mojang.serialization.DataResult.success(
+					com.mojang.datafixers.util.Pair.of(kept, input));
+		}
+
+		@Override
+		public <T> com.mojang.serialization.DataResult<T> encode(List<PendingCharge> input,
+				com.mojang.serialization.DynamicOps<T> ops, T prefix) {
+			com.mojang.serialization.ListBuilder<T> builder = ops.listBuilder();
+			for (PendingCharge pending : input) {
+				builder.add(PendingCharge.CODEC.encodeStart(ops, pending));
+			}
+			return builder.build(prefix);
+		}
+	};
+
 	private static final Codec<PlayerProfile> RECORD = RecordCodecBuilder.<PlayerProfile>create(instance -> instance.group(
 			Codec.INT.optionalFieldOf("schema", UNVERSIONED_SCHEMA).forGetter(p -> p.schemaVersion),
 			Codec.STRING.optionalFieldOf("active", "aya").forGetter(p -> p.active),
@@ -133,7 +166,7 @@ public final class PlayerProfile {
 			Codec.LONG.optionalFieldOf("scrap", 0L).forGetter(p -> p.scrap),
 			Codec.STRING.listOf().optionalFieldOf("settled", List.of()).forGetter(
 					p -> p.settled.stream().map(UUID::toString).toList()),
-			PendingCharge.CODEC.listOf().optionalFieldOf("pending", List.of())
+			PENDING_LIST.optionalFieldOf("pending", List.of())
 					.forGetter(p -> p.pending)
 	).apply(instance, PlayerProfile::fromCodec));
 

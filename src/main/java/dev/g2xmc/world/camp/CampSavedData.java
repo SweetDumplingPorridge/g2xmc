@@ -236,6 +236,8 @@ public final class CampSavedData extends SavedData {
 	private final Map<UUID, Camp> camps = new HashMap<>();
 	private final Map<UUID, Set<Facility>> authorized = new HashMap<>();
 	private final Map<UUID, Receipt> receipts = new java.util.LinkedHashMap<>();
+	/** Receipts that were already complete in the file this instance was loaded from. */
+	private final Set<UUID> completeAtLoad = new HashSet<>();
 
 	public CampSavedData() {
 	}
@@ -457,8 +459,26 @@ public final class CampSavedData extends SavedData {
 				new HashSet<>(facilitiesOf(names))));
 		for (Receipt receipt : receipts) {
 			data.receipts.put(receipt.settlementId(), receipt);
+			if (receipt.complete()) {
+				data.completeAtLoad.add(receipt.settlementId());
+			}
 		}
 		return data;
+	}
+
+	/**
+	 * Settlement ids whose receipt was already complete <b>in the saved file</b> this
+	 * instance was loaded from.
+	 *
+	 * <p>Cloud review on `431fba5`: the player save drops a pending intent once the world
+	 * receipt is complete, but "complete in memory" is not "written to disk". If the player
+	 * save landed and the world write did not, the next login had only the charged id and
+	 * could not re-authorize. Clearing only for receipts that were complete at load time
+	 * means the world really did persist them; a write that never landed stays pending and
+	 * is rebuilt on the next login.
+	 */
+	public Set<UUID> completeAtLoad() {
+		return Set.copyOf(completeAtLoad);
 	}
 
 	private Map<String, List<String>> authorizedView() {

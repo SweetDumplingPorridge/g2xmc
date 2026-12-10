@@ -1,5 +1,18 @@
 # PROGRESS
 
+## 2026-12-10 — 云端 BLOCK + 本地 P2/P3（D74 修订十）
+
+| 项 | 内容 |
+| --- | --- |
+| **BLOCK-1 二次中断** | 只删除「加载时已完成」的回执（`completeAtLoad`）；验收扩到六段：phase 4 `pendingKept=true`，暂停重启后 phase 5 `pendingCleared=true` |
+| **BLOCK-2 重建校验** | `replayPending` 要求同世界、营地存在且 active、无他人同 id 回执；否则保留 pending + 告警。新增 GameTest |
+| **BLOCK-3 入口隔离** | 双重门控：`-Dg2xmc.campAcceptance=true` + phase 文件；`ServerState.init` 仅在属性为真时触碰该类 |
+| **P2-1 宽松解码** | `PENDING_LIST` 逐条解码，坏条目丢弃并记日志；补单测；注释修正 |
+| **P2-3 可重复验收** | 新增 `tools/camp-acceptance.ps1`（清目录 + 六次启动 + FAIL 检查）；README 补命令并改过期计数 261/142 |
+| P3-5/P3-6 | 旧档 `settled` 无法重建的边界写明；pending 清理延后一次登录 |
+| 测试组 | P0 全绿（真客户端/真服务器重登 ×2、P0-D ×5）；P1 注入 BLOCKED、双真 NOT RUN |
+| 验收 | `build --rerun-tasks` ✅ **261/261（29 类）**；`runGameTest` ✅ **142 全过，连跑两次**；`camp-acceptance.ps1` ✅ **六次启动全部 PASS** |
+
 ## 2026-12-10 — 云端子代理复审：真实服务端验收（D74 修订九）
 
 | 项 | 内容 |

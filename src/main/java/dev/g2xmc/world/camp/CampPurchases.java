@@ -402,10 +402,13 @@ public final class CampPurchases {
 		// while the account was never debited. Reconcile against the player save here.
 		completed += reconcileCharges(server, data, payer, players);
 		if (profile != null) {
-			// The world now agrees with the player save for these; they no longer need the
-			// pending list. Anything still incomplete stays for the next login.
-			profile.pending.removeIf(pending -> data.receipt(pending.settlementId())
-					.map(CampSavedData.Receipt::complete).orElse(false));
+			// Only receipts that were complete in the loaded file count as persisted. A
+			// receipt completed in this process is still just a dirty in-memory record; if
+			// the player save lands and that world write does not, dropping the pending
+			// intent here would leave nothing to rebuild from on the next login (cloud
+			// review on 431fba5, BLOCK-1).
+			profile.pending.removeIf(pending ->
+					data.completeAtLoad().contains(pending.settlementId()));
 		}
 		return completed;
 	}
@@ -420,18 +423,45 @@ public final class CampPurchases {
 	 *
 	 * <p>Unknown facility or kind names (a save from a newer build) are skipped and left in
 	 * the list rather than dropped: this build cannot finish them, a newer one can.
+	 *
+	 * <p>Nothing is recreated unless the record provably belongs here: same world, a camp
+	 * that exists and is active, and no receipt already owned by someone else. A pending
+	 * entry can arrive from a copied player file or a world rollback, and granting a camp
+	 * authorization on that basis would be a binding right the player never bought
+	 * (cloud review on 431fba5, BLOCK-2).
 	 */
 	private static void replayPending(CampSavedData data, UUID payer, PlayerProfile profile) {
 		for (PlayerProfile.PendingCharge pending : profile.pending) {
-			if (data.receipt(pending.settlementId()).isPresent()) {
-				continue;
-			}
 			Facility facility = facilityNamed(pending.facility());
 			FeeKind kind = kindNamed(pending.kind());
 			if (facility == null || kind == null) {
 				dev.g2xmc.G2xmc.LOGGER.warn(
 						"camp settlement {} names an unknown facility/kind ({} / {}); leaving it for a newer build",
 						pending.settlementId(), pending.facility(), pending.kind());
+				continue;
+			}
+			if (!pending.worldId().equals(data.worldId())) {
+				dev.g2xmc.G2xmc.LOGGER.warn(
+						"camp settlement {} belongs to world {} but this save is {}; keeping it for reconciliation",
+						pending.settlementId(), pending.worldId(), data.worldId());
+				continue;
+			}
+			Optional<CampSavedData.Receipt> existing = data.receipt(pending.settlementId());
+			if (existing.isPresent()) {
+				CampSavedData.Receipt receipt = existing.get();
+				if (!receipt.payer().equals(payer) || !receipt.campId().equals(pending.campId())
+						|| receipt.facility() != facility) {
+					dev.g2xmc.G2xmc.LOGGER.warn(
+							"camp settlement {} is owned by a different purchase; keeping the pending entry",
+							pending.settlementId());
+				}
+				continue;
+			}
+			Optional<CampSavedData.Camp> camp = data.camp(pending.campId());
+			if (camp.isEmpty() || !camp.get().active()) {
+				dev.g2xmc.G2xmc.LOGGER.warn(
+						"camp settlement {} targets camp {} which is missing or inactive; keeping it pending",
+						pending.settlementId(), pending.campId());
 				continue;
 			}
 			Record record = new Record(pending.settlementId(), pending.worldId(), pending.campId(),
