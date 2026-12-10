@@ -140,6 +140,11 @@ class RestartProbeTest {
 		Path java = Path.of(System.getProperty("java.home"), "bin",
 				System.getProperty("os.name").toLowerCase().contains("win") ? "java.exe" : "java");
 		ProcessBuilder builder = new ProcessBuilder(java.toString(),
+				// Windows writes the child's stdout in the platform encoding (GBK here), and
+				// one non-ASCII byte from a launcher/JVM message made the strict UTF-8 read
+				// fail before the real output was seen (PR #34 review, BLOCK-1). Force the
+				// child to UTF-8, and read defensively below.
+				"-Dstdout.encoding=UTF-8", "-Dstderr.encoding=UTF-8",
 				RestartProbe.class.getName(),
 				worldFile.toAbsolutePath().toString(),
 				profileFile.toAbsolutePath().toString(),
@@ -157,7 +162,10 @@ class RestartProbeTest {
 			process.destroyForcibly();
 		}
 		assertTrue(finished, "the probe process must finish within 120s");
-		String output = Files.readString(logFile, StandardCharsets.UTF_8);
+		// Deliberately not Files.readString(..., UTF_8): that decoder rejects malformed
+		// bytes, which is exactly how platform-encoded launcher output used to abort this
+		// test and hide the child's real message. new String replaces them instead.
+		String output = new String(Files.readAllBytes(logFile), StandardCharsets.UTF_8);
 		assertEquals(0, process.exitValue(), () -> "probe failed:\n" + output);
 		for (String line : output.lines().toList()) {
 			if (line.startsWith("PROBE ")) {

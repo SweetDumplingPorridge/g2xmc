@@ -1,5 +1,14 @@
 # PROGRESS
 
+## 2026-12-10 — PR #34 复审 BLOCK：探针编码与虚假复核（D74 修订八）
+
+| 项 | 内容 |
+| --- | --- |
+| **BLOCK-1 探针编码** | 子进程加 `-Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8`；测试改 `new String(readAllBytes, UTF_8)`，非法字节替换而非抛异常。反证：探针写 GBK 原始字节 → 旧读法精确复现 `MalformedInputException`，新读法通过 |
+| **BLOCK-2 虚假复核** | `git grep "14 张"` 实测 3 处：250 行旧数改为 18/15；220 行「0 命中」改写为真实范围（当时只搜 `docs/`，PROGRESS 自身 3 处） |
+| 复查 | 改后同一检索：PROGRESS 命中 **2** 处，均为历史引述，无 0 命中断言 |
+| 验收 | `build --rerun-tasks` ✅ **259/259（29 类），连跑 3 次**；`runGameTest` ✅ **140 全过，连跑两次** |
+
 ## 2026-12-10 — PR #34 复审 APPROVE 后的 4 条 NOTE（D74 修订七）
 
 | 项 | 内容 |
@@ -217,7 +226,7 @@
 | NoiseBus 另两点 | ① 明确**只在关服清、不在断线清**（这是服务器级一条记录，不是按玩家状态）；② `clear()` 空记录返回 **0** 而不是 1，日志不虚报。新增 `clearingAnEmptyNoiseRecordReportsNothing` |
 | 顺带修 | §2 里残留一行「14 张会话表」（上轮改漏），已改为 18 字段/15 类 |
 | 验收 | `build --rerun-tasks` ✅ **203/203**；`runGameTest` ✅ **127 全过**（125 → 126 → 127） |
-| 复核 | 29 处 file:line 重跑 0 failed；2 处 Minecraft 源码引用单独核过；D72 锚点仍匹配；全库 `14 张` 检索 0 命中 |
+| 复核 | 29 处 file:line 重跑 0 failed；2 处 Minecraft 源码引用单独核过；D72 锚点仍匹配。**本行原写「全库 `14 张` 检索 0 命中」不成立**（PR #34 复审指出）：当时只检索了 `docs/`，`PROGRESS.md` 自身仍有 3 处；其中 250 行的旧数已就地改为 18/15，另两处是「曾经写错」的历史引述 |
 | 未覆盖 | 结算协议本身**未实现**（M0 只定性质）。中断后重载验收要等 M2 真正落地才能测 |
 
 ## 2026-12-09 — M0 文档审查整改（PR #30 第一轮，3 条 NOTE）
@@ -247,7 +256,7 @@
 | 前置核实 | #27 仍是 owner **草稿**，`base` 挂在 **`CONFLICTING`** 的 PR #19 上；`main` 上**没有** `world/camp`、`GAMEPLAY-DESIGN-v0.2.md`、D70/D71。审查组 18:20 已评过：#27「可作规则内核，不能直接当实现基础」，4 个前置中「M0 未做」正是本项 |
 | owner 裁定 | 本轮**只做 M0 架构文档**，不写运行时代码；将来若做 M2，内核**基于 main 重新切**，不叠在 dot 分支上 |
 | 产出 | 新增 `docs/STATE-OWNERSHIP-M0.md`；`docs/README.md` 加一行索引；`DECISIONS.md` 追加 D72（编号占用已核：main 到 D68、C 支 D69、dot 支 D70/D71，故用 D72） |
-| 文档内容 | 三个状态域的实测清单（持久化玩家 / 14 张会话静态表 / 世界）；**钱在哪**（`PlayerProfile.credits/tech/scrap` 三个 `long`，`Economy` 只是无状态门面）；`ServerState.reset` 清的 17 项与**刻意不清的 6 类**；M2 四个所有权问题（worldId/campId、台账存哪、拆除是否恢复首免、谁付钱） |
+| 文档内容 | 三个状态域的实测清单（持久化玩家 / 18 字段、15 类会话静态表 / 世界）；**钱在哪**（`PlayerProfile.credits/tech/scrap` 三个 `long`，`Economy` 只是无状态门面）；`ServerState.reset` 清的 17 项与**刻意不清的 6 类**；M2 四个所有权问题（worldId/campId、台账存哪、拆除是否恢复首免、谁付钱） |
 | 引用核对 | 文档里 **29 处 `file:line`** 全部用脚本逐条比对过（0 failed of 29），不是凭记忆写的 |
 | 顺带发现 | `noise/NoiseBus` 的 `lastPosition`/`lastRadius` 两个裸静态字段**没有清理路径**，违反 D34「新增静态表两条路径都可清理」。唯一读者是 `/g2 noise` 调试命令，**不是玩家可见缺陷**，已记入文档与 D72，本轮不改 |
 | 踩的坑 | `DecisionsIndexTest` 的锚点算法会把 `；` **删除**而不是替换成空格，于是 `SavedData；不复用` → `saveddata不复用`。我先按「空格」猜了两次都失败，最后写脚本复算 Java 的 `\p{L}\p{M}\p{N}` 才对齐 |

@@ -1627,3 +1627,21 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
 - **验收**：`build --rerun-tasks` **259/259（29 类）**；`runGameTest` **140 全过，连跑两次**。
 - **反向验证 ×2**：裸 payload 读取、探针挂死时的超时，各自精确失败后已恢复。
 
+### D74 修订八（PR #34 复审 BLOCK）
+
+- **BLOCK-1（`RestartProbeTest` 在 Windows 偶发 `MalformedInputException`）**：
+  - 原因与复审一致：子进程 stdout 走平台编码（本机 GBK），任何非 ASCII 字节都会让
+    `Files.readString(..., UTF_8)` 抛异常，并把子进程真正的输出掩盖掉；CI 是 Linux UTF-8 所以没暴露。
+  - 修法（同时做）：给子进程加 `-Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8`；
+    测试改用 `new String(Files.readAllBytes(logFile), UTF_8)`——替换非法字节而不是抛异常，
+    退出码与原始输出始终能报出来。
+  - 反向验证：让探针向 stderr 写 GBK 原始字节 `D6 D0`（非法 UTF-8）——
+    **旧读法**精确复现 `MalformedInputException: Input length = 1`；**新读法**同一输入通过。
+  - 复审要求「连跑 3 次再写 259/259」：`build --rerun-tasks` **连跑 3 次全过**（每次 259/259）。
+- **BLOCK-2（`PROGRESS.md` 的「全库 `14 张` 检索 0 命中」不成立）**：
+  - 实测 `git grep -n "14 张"` 命中 3 处：218（说已改正）、220（错误的 0 命中结论）、250（旧数仍在）。
+  - 250 行就地改为「18 字段、15 类会话静态表」；220 行的结论改写为真实范围：
+    当时只检索了 `docs/`，`PROGRESS.md` 自身仍有 3 处，其中 250 行已改正、另两处是历史引述。
+  - 改完复跑同一检索：`PROGRESS.md` 命中 **2** 处，均为「曾经写错」的历史引述，不再有 0 命中的断言。
+- **验收**：`build --rerun-tasks` **259/259（29 类），连跑 3 次**；`runGameTest` **140 全过，连跑两次**。
+
