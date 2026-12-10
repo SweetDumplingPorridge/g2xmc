@@ -34,21 +34,34 @@ public final class TalentScreen extends Screen {
 	private static final String[] CATEGORIES = { "special", "battle", "survival", "support" };
 	private static final String[] CATEGORY_LABELS = { "特殊", "战斗", "生存", "辅助" };
 
-	private static final int NODE_SIZE = 14;
-	private static final int GAP_X = 4;
-	private static final int GAP_Y = 4;
+	// Same palette as the combat HUD. Shapes and level pips also distinguish state.
+	private static final int COLOR_BG = 0xE00B1119;
+	private static final int COLOR_PANEL = 0xFF111822;
+	private static final int COLOR_RAIL = 0xFF33414E;
+	private static final int COLOR_GRID = 0xFF202B36;
+	private static final int COLOR_NODE_LOCKED = 0xFF19222C;
+	private static final int COLOR_TEXT = 0xFFE8E4D1;
+	private static final int COLOR_TEXT_DIM = 0xFFACB7BC;
+	private static final int COLOR_AMBER = 0xFFD6AF57;
+	private static final int COLOR_CYAN = 0xFF76B6B4;
+	private static final int COLOR_RED = 0xFFC86566;
+	private static final int COLOR_HATCH = 0xFF725D35;
+	private static final int BOARD_TOP = 29;
+	private static final int ROW_TOP = 51;
+	private static final int TIER_WIDTH = 23;
+	private static final int LINE_HEIGHT = 11;
+	private static final int[][] CATEGORY_MARKS = {
+			{ 0b00100, 0b01010, 0b10101, 0b01010, 0b00100 }, // special: lens
+			{ 0b00100, 0b01010, 0b10001, 0b00100, 0b01010 }, // combat: twin chevron
+			{ 0b01010, 0b11111, 0b11111, 0b01110, 0b00100 }, // survival: heart
+			{ 0b00100, 0b00100, 0b11111, 0b00100, 0b00100 }  // support: cross
+	};
+	private static final String[] TIERS = { "I", "II", "III", "IV", "V", "VI", "VII",
+			"VIII", "IX", "X", "XI" };
 
-	private static final int COLUMN_WIDTH = 3 * NODE_SIZE + 2 * GAP_X + 12;
-	private static final int LAYER_HEIGHT = NODE_SIZE + GAP_Y;
-
-	private static final int COLOR_BG = 0xC0101014;
-	private static final int COLOR_PANEL = 0xFF1B1B22;
-	private static final int COLOR_NODE_LOCKED = 0xFF3A3A44;
-	private static final int COLOR_NODE_AVAILABLE = 0xFF4C6B3C;
-	private static final int COLOR_NODE_SPENT = 0xFF7C6A2A;
-	private static final int COLOR_NODE_MAXED = 0xFF8A5AA8;
-	private static final int COLOR_TEXT = 0xFFE8E8F0;
-	private static final int COLOR_TEXT_DIM = 0xFF8C8C99;
+	private int boardLeft;
+	private int columnWidth;
+	private int rowHeight;
 
 	/** level per talent id, mirror of the server snapshot. */
 	private final Map<String, Integer> levels = new HashMap<>();
@@ -79,21 +92,28 @@ public final class TalentScreen extends Screen {
 	@Override
 	protected void init() {
 		boxes.clear();
-		int totalWidth = CATEGORIES.length * COLUMN_WIDTH - 12;
-		int originX = (this.width - totalWidth) / 2;
-		int originY = 44;
-
+		columnWidth = Math.min(86, Math.max(1, (this.width - 24 - TIER_WIDTH) / CATEGORIES.length));
+		rowHeight = Math.min(21, Math.max(1, (this.height - ROW_TOP - 21) / TalentRules.LAYERS));
+		int boardWidth = TIER_WIDTH + columnWidth * CATEGORIES.length;
+		boardLeft = (this.width - boardWidth) / 2;
+		int nodeSize = Math.max(1, Math.min(17, Math.min(rowHeight - 2, (columnWidth - 12) / 3)));
+		int gap = Math.min(6, Math.max(1, (columnWidth - 3 * nodeSize - 4) / 2));
+		int rowWidth = 3 * nodeSize + 2 * gap;
 		for (int c = 0; c < CATEGORIES.length; c++) {
-			int columnX = originX + c * COLUMN_WIDTH;
+			int columnX = columnLeft(c);
 			List<TalentDefinition> nodes = nodesOf(CATEGORIES[c]);
 			for (TalentDefinition def : nodes) {
 				int row = def.layer() - 1;
 				int col = indexWithinLayer(nodes, def);
-				int x = columnX + col * (NODE_SIZE + GAP_X);
-				int y = originY + row * LAYER_HEIGHT;
-				boxes.add(new HitBox(def.id(), x, y, NODE_SIZE, NODE_SIZE));
+				int x = columnX + (columnWidth - rowWidth) / 2 + col * (nodeSize + gap);
+				int y = ROW_TOP + row * rowHeight + (rowHeight - nodeSize) / 2;
+				boxes.add(new HitBox(def.id(), x, y, nodeSize, nodeSize));
 			}
 		}
+	}
+
+	private int columnLeft(int category) {
+		return boardLeft + TIER_WIDTH + category * columnWidth;
 	}
 
 	private static List<TalentDefinition> nodesOf(String category) {
@@ -163,71 +183,165 @@ public final class TalentScreen extends Screen {
 	@Override
 	public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
 		graphics.fill(0, 0, this.width, this.height, COLOR_BG);
+		renderBoard(graphics);
 
-		graphics.text(this.font, "天赋树", 12, 12, COLOR_TEXT, true);
-		graphics.text(this.font, "技能点：" + points, 12, 26, COLOR_TEXT_DIM, true);
-		graphics.text(this.font, "ESC 关闭", this.width - 12 - this.font.width("ESC 关闭"), 12,
-				COLOR_TEXT_DIM, true);
-
-		int originX = this.width / 2 - (CATEGORIES.length * COLUMN_WIDTH - 12) / 2;
-		for (int c = 0; c < CATEGORIES.length; c++) {
-			int columnX = originX + c * COLUMN_WIDTH;
-			int spent = spentIn(CATEGORIES[c]);
-			graphics.text(this.font, CATEGORY_LABELS[c] + " " + spent, columnX, 34, COLOR_TEXT, true);
-		}
-
-		TalentDefinition hovered = null;
+		HitBox hovered = null;
 		for (HitBox box : boxes) {
 			TalentDefinition def = GameplayData.talent(box.talentId());
 			if (def == null) {
 				continue;
 			}
-			int level = levelOf(def.id());
-			int spent = spentIn(def.category());
-			boolean unlocked = TalentRules.layerUnlocked(def.layer(), spent);
-			TalentRules.Refusal refusal = refusalOf(def);
-			boolean canSpend = refusal == TalentRules.Refusal.ALLOWED;
-
-			int color;
-			if (level >= def.maxLevel()) {
-				color = COLOR_NODE_MAXED;
-			} else if (level > 0) {
-				color = COLOR_NODE_SPENT;
-			} else if (canSpend) {
-				color = COLOR_NODE_AVAILABLE;
-			} else {
-				color = COLOR_NODE_LOCKED;
-			}
-			graphics.fill(box.x(), box.y(), box.x() + box.w(), box.y() + box.h(), color);
-			// Level pips along the bottom edge: one filled notch per bought level.
-			for (int i = 0; i < def.maxLevel(); i++) {
-				int pipColor = i < level ? COLOR_TEXT : COLOR_NODE_LOCKED;
-				int px = box.x() + 2 + i * 3;
-				graphics.fill(px, box.y() + box.h() - 3, px + 2, box.y() + box.h() - 1, pipColor);
-			}
-			if (def.layer() >= TalentRules.LAYERS) {
-				// Layer 11 is never bought; the label says so instead of implying a price.
-				if (level <= 0) {
-					graphics.text(this.font, "自", box.x() + 3, box.y() + 3, COLOR_TEXT_DIM, false);
-				}
-			} else if (!unlocked) {
-				graphics.text(this.font, "锁", box.x() + 3, box.y() + 3, COLOR_TEXT_DIM, false);
-			}
-			if (box.contains(mouseX, mouseY)) {
-				hovered = def;
+			boolean focused = box.contains(mouseX, mouseY);
+			renderNode(graphics, box, def, focused);
+			if (focused) {
+				hovered = box;
 			}
 		}
 
 		if (hovered != null) {
-			renderTooltip(graphics, hovered);
+			TalentDefinition def = GameplayData.talent(hovered.talentId());
+			if (def != null) {
+				renderTooltip(graphics, def, hovered);
+			}
 		}
 	}
 
-	private void renderTooltip(GuiGraphicsExtractor graphics, TalentDefinition def) {
+	private void renderBoard(GuiGraphicsExtractor graphics) {
+		int right = columnLeft(CATEGORIES.length);
+		int bottom = ROW_TOP + TalentRules.LAYERS * rowHeight;
+		graphics.fill(boardLeft + 3, BOARD_TOP, right - 3, bottom, COLOR_PANEL);
+		graphics.fill(boardLeft, BOARD_TOP + 3, right, bottom - 3, COLOR_PANEL);
+		graphics.fill(boardLeft + 5, BOARD_TOP, right - 5, BOARD_TOP + 1, COLOR_RAIL);
+		graphics.fill(boardLeft + 5, bottom - 1, right - 5, bottom, COLOR_RAIL);
+		graphics.fill(boardLeft, BOARD_TOP + 6, boardLeft + 1, bottom - 6, COLOR_RAIL);
+		graphics.fill(right - 1, BOARD_TOP + 6, right, bottom - 6, COLOR_RAIL);
+		graphics.fill(boardLeft + 4, 12, boardLeft + 6, 22, COLOR_AMBER);
+		graphics.text(this.font, fit("天赋矩阵 / TALENT GRID", right - boardLeft - 82),
+				boardLeft + 10, 13, COLOR_TEXT, true);
+		String close = "ESC 关闭";
+		graphics.text(this.font, close, right - this.font.width(close) - 4, 13, COLOR_TEXT_DIM, true);
+		graphics.text(this.font, "层", boardLeft + 6, 35, COLOR_TEXT_DIM, false);
+
+		for (int c = 0; c < CATEGORIES.length; c++) {
+			int x = columnLeft(c);
+			int color = c % 2 == 0 ? COLOR_AMBER : COLOR_CYAN;
+			graphics.fill(x + 2, 33, x + columnWidth - 2, 48, COLOR_GRID);
+			graphics.fill(x + 2, 33, x + columnWidth - 2, 34, color);
+			int inset = 5;
+			if (columnWidth >= 47) {
+				drawCategoryMark(graphics, c, x + inset, 38, color);
+				inset += 8;
+			}
+			String caption = CATEGORY_LABELS[c] + " " + spentIn(CATEGORIES[c]);
+			graphics.text(this.font, fit(caption, columnWidth - inset - 4), x + inset, 37, COLOR_TEXT, false);
+		}
+
+		for (int row = 0; row < TalentRules.LAYERS; row++) {
+			int y = ROW_TOP + row * rowHeight;
+			if (row % 2 == 0) {
+				graphics.fill(boardLeft + 1, y, right - 1, y + rowHeight, COLOR_GRID);
+			}
+			if (row == TalentRules.LAYERS - 1) {
+				// Final tier is an automatic grant, not another purchase.
+				for (int x = boardLeft + TIER_WIDTH; x + 2 < right; x += 5) {
+					graphics.fill(x, y, x + 2, y + 1, COLOR_HATCH);
+				}
+			}
+			if (rowHeight >= 9) {
+				String tier = TIERS[row];
+				int x = boardLeft + (TIER_WIDTH - this.font.width(tier)) / 2;
+				graphics.text(this.font, tier, x, y + (rowHeight - 8) / 2,
+						row == TalentRules.LAYERS - 1 ? COLOR_AMBER : COLOR_TEXT_DIM, false);
+			}
+		}
+		for (int c = 0; c < CATEGORIES.length; c++) {
+			int x = columnLeft(c);
+			graphics.fill(x, ROW_TOP, x + 1, bottom, COLOR_RAIL);
+		}
+		String legend = "+ 可加点 · – 不可加点 · ◆ 自动 · ✓ 满级";
+		graphics.text(this.font, fit("可用点数 " + points + "   /   " + legend, right - boardLeft - 8),
+				boardLeft + 4, bottom + 5, COLOR_TEXT_DIM, true);
+	}
+
+	private static void drawCategoryMark(GuiGraphicsExtractor graphics, int category, int x, int y, int color) {
+		for (int row = 0; row < 5; row++) {
+			int bits = CATEGORY_MARKS[category][row];
+			for (int col = 0; col < 5; col++) {
+				if ((bits & (1 << (4 - col))) != 0) {
+					graphics.fill(x + col, y + row, x + col + 1, y + row + 1, color);
+				}
+			}
+		}
+	}
+
+	private void renderNode(GuiGraphicsExtractor graphics, HitBox box, TalentDefinition def, boolean focused) {
+		int level = levelOf(def.id());
+		boolean automatic = def.layer() >= TalentRules.LAYERS;
+		boolean canSpend = refusalOf(def) == TalentRules.Refusal.ALLOWED;
+		boolean maxed = level >= def.maxLevel();
+		int ink = maxed ? COLOR_CYAN : automatic || canSpend ? COLOR_AMBER : COLOR_TEXT_DIM;
+		int x = box.x();
+		int y = box.y();
+		int right = x + box.w();
+		int bottom = y + box.h();
+		graphics.fill(x, y, right, bottom, focused ? COLOR_RAIL : COLOR_NODE_LOCKED);
+		graphics.fill(x + 1, y, right - 1, y + 1, focused ? COLOR_TEXT : ink);
+		if (box.w() < 8) {
+			return;
+		}
+		// Small original pixel glyphs: plus, dash, stepped diamond, or check.
+		int cx = x + box.w() / 2;
+		int cy = y + (box.h() - 2) / 2;
+		if (maxed) {
+			graphics.fill(cx - 2, cy, cx - 1, cy + 2, ink);
+			graphics.fill(cx - 1, cy + 1, cx, cy + 2, ink);
+			graphics.fill(cx, cy, cx + 1, cy + 1, ink);
+			graphics.fill(cx + 1, cy - 2, cx + 2, cy, ink);
+		} else if (automatic) {
+			graphics.fill(cx, cy - 2, cx + 1, cy - 1, ink);
+			graphics.fill(cx - 1, cy - 1, cx + 2, cy + 1, ink);
+			graphics.fill(cx, cy + 1, cx + 1, cy + 2, ink);
+		} else {
+			graphics.fill(cx - 2, cy, cx + 3, cy + 1, ink);
+			if (canSpend) {
+				graphics.fill(cx, cy - 2, cx + 1, cy + 3, ink);
+			}
+		}
+		int count = def.maxLevel();
+		int pipWidth = Math.max(1, (box.w() - count - 1) / Math.max(1, count));
+		for (int i = 0, px = x + 1; i < count && px + pipWidth < right; i++, px += pipWidth + 1) {
+			graphics.fill(px, bottom - 2, px + pipWidth, bottom - 1, i < level ? ink : COLOR_RAIL);
+		}
+	}
+
+	private String fit(String text, int maxWidth) {
+		if (maxWidth <= this.font.width("…")) {
+			return "";
+		}
+		if (this.font.width(text) <= maxWidth) {
+			return text;
+		}
+		int end = text.length();
+		while (end > 0 && this.font.width(text.substring(0, end) + "…") > maxWidth) {
+			end = text.offsetByCodePoints(end, -1);
+		}
+		return text.substring(0, end) + "…";
+	}
+
+	private void renderTooltip(GuiGraphicsExtractor graphics, TalentDefinition def, HitBox source) {
 		int level = levelOf(def.id());
 		List<String> lines = new ArrayList<>();
 		lines.add(def.name() + "  " + level + "/" + def.maxLevel());
-		lines.add("类别 " + def.category() + "  第 " + def.layer() + " 层");
+		String status = def.layer() >= TalentRules.LAYERS && level <= 0
+				? "自动节点 · 尚未获得" : switch (refusalOf(def)) {
+			case ALLOWED -> "可加点";
+			case MAXED -> "已满级";
+			case AUTO_NODE -> "自动获得";
+			case NO_POINTS -> "点数不足";
+			case LAYER_LOCKED -> "层级未开放";
+			case PREREQUISITE -> "未满足前置";
+		};
+		lines.add("第 " + def.layer() + " 层  /  " + status);
 
 		if (def.layer() >= TalentRules.LAYERS) {
 			lines.add("本类别投入 " + TalentRules.LAYER_11_POINTS + " 点后自动获得，不消耗技能点");
@@ -266,17 +380,54 @@ public final class TalentScreen extends Screen {
 			lines.add(first);
 		}
 
-		int w = 0;
+		int w = Math.min(Math.min(260, this.width - 12), Math.max(126,
+				lines.stream().mapToInt(this.font::width).max().orElse(0) + 12));
+		if (w < 20) {
+			return;
+		}
+		List<String> wrapped = new ArrayList<>();
 		for (String line : lines) {
-			w = Math.max(w, this.font.width(line));
+			wrapLine(wrapped, line, w - 12);
 		}
-		int x = Math.min(this.width - w - 8, 20);
-		int y = this.height - 14 * lines.size() - 8;
-		graphics.fill(x - 4, y - 4, x + w + 4, y + 14 * lines.size(), COLOR_PANEL);
-		for (int i = 0; i < lines.size(); i++) {
-			graphics.text(this.font, lines.get(i), x, y + i * 14,
-					i == 0 ? COLOR_TEXT : COLOR_TEXT_DIM, true);
+		int visible = Math.min(wrapped.size(), Math.max(1, (this.height - 22) / LINE_HEIGHT));
+		int h = 12 + LINE_HEIGHT * visible;
+		int y = Math.max(5, Math.min(source.y(), this.height - h - 5));
+		int x;
+		if (source.x() + source.w() + w + 12 <= this.width) {
+			x = source.x() + source.w() + 6;
+		} else if (source.x() - w >= 12) {
+			x = source.x() - w - 6;
+		} else {
+			x = (this.width - w) / 2;
+			// No side has enough room. Prefer the side of the hovered row with more space.
+			int below = source.y() + source.h() + 5;
+			y = below + h <= this.height - 5 ? below : Math.max(5, source.y() - h - 5);
 		}
+
+		graphics.fill(x + 2, y, x + w - 2, y + h, COLOR_PANEL);
+		graphics.fill(x, y + 2, x + w, y + h - 2, COLOR_PANEL);
+		int tipAccent = refusalOf(def) == TalentRules.Refusal.PREREQUISITE ? COLOR_RED : COLOR_AMBER;
+		graphics.fill(x + 2, y, x + w - 2, y + 1, tipAccent);
+		graphics.fill(x + 2, y + h - 1, x + w - 2, y + h, COLOR_RAIL);
+		for (int i = 0; i < visible; i++) {
+			String text = i == visible - 1 && visible < wrapped.size() ? "…" : wrapped.get(i);
+			graphics.text(this.font, text, x + 6, y + 6 + i * LINE_HEIGHT,
+					i == 0 ? COLOR_TEXT : COLOR_TEXT_DIM, false);
+		}
+	}
+
+	private void wrapLine(List<String> out, String text, int width) {
+		int start = 0;
+		int end = 0;
+		while (end < text.length()) {
+			int next = text.offsetByCodePoints(end, 1);
+			if (end > start && this.font.width(text.substring(start, next)) > width) {
+				out.add(text.substring(start, end).strip());
+				start = end;
+			}
+			end = next;
+		}
+		out.add(text.substring(start).strip());
 	}
 
 	@Override

@@ -1,9 +1,12 @@
 package dev.g2xmc.client;
 
+import dev.g2xmc.net.WeaponHudPayload;
+import net.minecraft.resources.Identifier;
+
 /**
  * Client mirror of the server's combat flag, active slot and weapon slots.
  *
- * <p>Written only by {@link dev.g2xmc.net.CombatSyncPayload}; the client uses it
+ * <p>Written only by server combat snapshots; the client uses it
  * to decide which key does what and what the HUD shows. It is never read back by
  * the server, so a desynced client cannot change gameplay.
  */
@@ -15,6 +18,11 @@ public final class ClientCombat {
 	private static int[] capacities = new int[0];
 	private static String[] names = new String[0];
 	private static boolean[] automatic = new boolean[0];
+	private static WeaponHudPayload weaponHud;
+
+	public static final int RESERVE_UNLIMITED = WeaponHudPayload.RESERVE_UNLIMITED;
+	public static final int RESERVE_UNKNOWN = WeaponHudPayload.RESERVE_UNKNOWN;
+	public static final int RESERVE_NOT_APPLICABLE = WeaponHudPayload.RESERVE_NOT_APPLICABLE;
 
 	private ClientCombat() {
 	}
@@ -28,6 +36,9 @@ public final class ClientCombat {
 		capacities = caps.clone();
 		names = slotNames.clone();
 		automatic = automaticFlags.clone();
+		if (!active) {
+			resetWeaponHud();
+		}
 	}
 
 	public static boolean isActive() {
@@ -53,6 +64,33 @@ public final class ClientCombat {
 
 	public static String name(int slot) {
 		return slot >= 0 && slot < names.length ? names[slot] : "";
+	}
+
+	/** Read-only reserve: finite rounds, unlimited, unknown, or not applicable. */
+	public static int reserve(int slot) {
+		WeaponHudPayload.Slot state = weaponHudSlot(slot);
+		return state == null ? RESERVE_UNKNOWN : state.reserve();
+	}
+
+	/** Server-identified item for the weapon HUD; null when unknown or empty. */
+	public static Identifier weaponVisual(int slot) {
+		WeaponHudPayload.Slot state = weaponHudSlot(slot);
+		return state == null ? null : state.visual();
+	}
+
+	private static WeaponHudPayload.Slot weaponHudSlot(int slot) {
+		return active && weaponHud != null && slot >= 0 && slot < weaponHud.slots().size()
+				? weaponHud.slots().get(slot) : null;
+	}
+
+	public static void applyWeaponHud(WeaponHudPayload payload) {
+		if (active) {
+			weaponHud = payload;
+		}
+	}
+
+	public static void resetWeaponHud() {
+		weaponHud = null;
 	}
 
 	/** First slot holding a weapon, or -1. */
@@ -89,5 +127,6 @@ public final class ClientCombat {
 		capacities = new int[0];
 		names = new String[0];
 		automatic = new boolean[0];
+		resetWeaponHud();
 	}
 }
