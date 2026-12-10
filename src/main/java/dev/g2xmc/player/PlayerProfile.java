@@ -133,11 +133,18 @@ public final class PlayerProfile {
 		public <T> com.mojang.serialization.DataResult<com.mojang.datafixers.util.Pair<List<PendingCharge>, T>>
 				decode(com.mojang.serialization.DynamicOps<T> ops, T input) {
 			List<PendingCharge> kept = new ArrayList<>();
-			ops.getList(input).result().ifPresent(elements -> elements.accept(element ->
+			var list = ops.getList(input);
+			if (list.result().isEmpty()) {
+				list.error().ifPresent(error -> dev.g2xmc.G2xmc.LOGGER.warn(
+						"player profile: 'pending' is not a list, treating it as empty: {}", error.message()));
+				return com.mojang.serialization.DataResult.success(
+						com.mojang.datafixers.util.Pair.of(kept, input));
+			}
+			list.result().get().accept(element ->
 					PendingCharge.CODEC.parse(ops, element)
 							.resultOrPartial(error -> dev.g2xmc.G2xmc.LOGGER.warn(
 									"player profile: dropping an unreadable pending settlement: {}", error))
-							.ifPresent(kept::add)));
+							.ifPresent(kept::add));
 			return com.mojang.serialization.DataResult.success(
 					com.mojang.datafixers.util.Pair.of(kept, input));
 		}
@@ -147,7 +154,11 @@ public final class PlayerProfile {
 				com.mojang.serialization.DynamicOps<T> ops, T prefix) {
 			com.mojang.serialization.ListBuilder<T> builder = ops.listBuilder();
 			for (PendingCharge pending : input) {
-				builder.add(PendingCharge.CODEC.encodeStart(ops, pending));
+				// One unencodable entry must not make the whole profile save fail.
+				PendingCharge.CODEC.encodeStart(ops, pending)
+						.resultOrPartial(error -> dev.g2xmc.G2xmc.LOGGER.warn(
+								"player profile: dropping an unencodable pending settlement: {}", error))
+						.ifPresent(builder::add);
 			}
 			return builder.build(prefix);
 		}

@@ -402,13 +402,17 @@ public final class CampPurchases {
 		// while the account was never debited. Reconcile against the player save here.
 		completed += reconcileCharges(server, data, payer, players);
 		if (profile != null) {
-			// Only receipts that were complete in the loaded file count as persisted. A
-			// receipt completed in this process is still just a dirty in-memory record; if
-			// the player save lands and that world write does not, dropping the pending
-			// intent here would leave nothing to rebuild from on the next login (cloud
-			// review on 431fba5, BLOCK-1).
+			// Only a receipt that was complete in the loaded file AND describes this exact
+			// purchase confirms the intent. Checking the id alone would delete the player's
+			// only reconciliation record when the same id belongs to a different purchase
+			// (cloud review on 00bd033); completing a receipt in this process is not proof
+			// it was saved (cloud review on 431fba5).
+			java.util.Set<UUID> confirmed = data.completeAtLoad();
 			profile.pending.removeIf(pending ->
-					data.completeAtLoad().contains(pending.settlementId()));
+					confirmed.contains(pending.settlementId())
+							&& data.receipt(pending.settlementId())
+									.filter(receipt -> samePurchase(receipt, pending, payer))
+									.isPresent());
 		}
 		return completed;
 	}
@@ -448,9 +452,7 @@ public final class CampPurchases {
 			}
 			Optional<CampSavedData.Receipt> existing = data.receipt(pending.settlementId());
 			if (existing.isPresent()) {
-				CampSavedData.Receipt receipt = existing.get();
-				if (!receipt.payer().equals(payer) || !receipt.campId().equals(pending.campId())
-						|| receipt.facility() != facility) {
+				if (!samePurchase(existing.get(), pending, payer)) {
 					dev.g2xmc.G2xmc.LOGGER.warn(
 							"camp settlement {} is owned by a different purchase; keeping the pending entry",
 							pending.settlementId());
@@ -479,6 +481,25 @@ public final class CampPurchases {
 		} catch (IllegalArgumentException e) {
 			return null;
 		}
+	}
+
+	/**
+	 * Whether a stored receipt describes the same purchase as a pending entry.
+	 *
+	 * <p>Shared by the replay check and the cleanup: a settlement id is a claim about a
+	 * purchase, not proof of which one. If the id was reused, the pending entry must stay.
+	 */
+	private static boolean samePurchase(CampSavedData.Receipt receipt,
+			PlayerProfile.PendingCharge pending, UUID payer) {
+		Facility facility = facilityNamed(pending.facility());
+		FeeKind kind = kindNamed(pending.kind());
+		return facility != null && kind != null
+				&& receipt.payer().equals(payer)
+				&& receipt.worldId().equals(pending.worldId())
+				&& receipt.campId().equals(pending.campId())
+				&& receipt.facility() == facility
+				&& receipt.kind() == kind
+				&& receipt.fee() == pending.fee();
 	}
 
 	private static FeeKind kindNamed(String name) {

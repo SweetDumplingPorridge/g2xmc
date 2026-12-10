@@ -1,5 +1,16 @@
 # PROGRESS
 
+## 2026-12-10 — 云端 BLOCK 之二 + 测试组 P0-1..5（D74 修订十一）
+
+| 项 | 内容 |
+| --- | --- |
+| **阻塞：同 id 身份不符** | 清理与重建共用 `samePurchase`（payer/world/camp/facility/kind/fee），且要求 `completeAtLoad`；新增 GameTest `aReusedSettlementIdDoesNotClearThePendingIntent` |
+| **阻塞：脚本假绿** | 判定移到 `tools/camp_acceptance.py`：每轮必须 PASS、无 FAIL、退出码 0；result 必须精确出现六段序列；未跑到 harness 时超时并杀进程树（反证：去掉 JVM 门控 → 90s 失败，无残留进程） |
+| 跨平台 | Python + gradlew；PS 脚本改为薄包装；README 用 Python 入口 |
+| P3 | 措辞改为「下一次重启/重新加载」；Set 提到 lambda 外；非 list 记日志；编码逐条容错；pending 未知字段记为边界 |
+| 测试组 | P0-1..P0-5 在 `00bd033`（+工具链）全部 PASS；P1 注入 BLOCKED、双真 NOT RUN；未构造同 id 身份不符夹具 |
+| 验收 | `build --rerun-tasks` ✅ **261/261（29 类）**；`runGameTest` ✅ **143 全过，连跑两次**；`camp_acceptance.py` ✅ **六次启动 + 序列断言全过** |
+
 ## 2026-12-10 — 云端 BLOCK + 本地 P2/P3（D74 修订十）
 
 | 项 | 内容 |

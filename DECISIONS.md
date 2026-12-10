@@ -1711,3 +1711,32 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
 - **验收**：`build --rerun-tasks` **261/261（29 类）**；`runGameTest` **142 全过，连跑两次**；
   `tools/camp-acceptance.ps1` **六次启动全部 PASS**。
 
+### D74 修订十一（PR #34 复审 BLOCK 之二；测试组 P0-1..5）
+
+- **阻塞（同 id 不同购买身份仍会清 pending）已修**：清理与重建共用 `samePurchase` 判定
+  （payer、world、camp、facility、kind、fee 全等），并且仍要求回执在 `completeAtLoad` 里。
+  只有「已落盘且确属本笔」的回执才确认并删除 pending；身份不符的保留。
+  新增 GameTest `aReusedSettlementIdDoesNotClearThePendingIntent`：同 id、已加载完成、
+  但营地不同 → pending 保留、余额不变、不授权。
+- **阻塞（验收脚本假绿）已修**：判定改由 `tools/camp_acceptance.py` 完成——
+  每次启动必须至少一条 `ACCEPTANCE PASS`、无 FAIL、退出码 0，否则失败；
+  全部结束后校验 result 的精确序列（phase1、phase2×2 含 second login、phase3、
+  phase4 `pendingKept=true`、phase5 `pendingCleared=true`）。缺证据直接失败。
+  未跑到 harness 时会超时（`CAMP_ACCEPTANCE_TIMEOUT`，默认 600s）并杀掉 gradlew 进程树，
+  而不是挂住。反向验证：去掉 `-Dg2xmc.campAcceptance=true` → 第 1 次启动 90s 超时，
+  退出码 1，无残留 java 进程。
+  - 跨平台：Python + Gradle wrapper（`gradlew`/`gradlew.bat`），不再硬编码 JDK 路径；
+    `tools/camp-acceptance.ps1` 变薄包装（转发退出码）；README 改列 Python 入口。
+- **P3-4（`completeAtLoad` 只在加载时快照）**：措辞更正——确认发生在**下一次服务器重启 /
+  重新加载存档**时，而不是「下一次登录」；同一会话重登不会清理，无资金风险。
+- **P3-5（`removeIf` 每项复制 Set）**：`completeAtLoad` 提到 lambda 外，一次复制。
+- **P3-7（`PENDING_LIST` 非 list / 编码失败）**：字段存在但不是 list 时记日志并按空处理；
+  编码逐条容错，一条编不出来不会让整份 profile 保存失败。
+- **P3-6（pending 条目本身不保留未知字段）**：记为边界。`SchemaCompat` 只包 profile/character；
+  pending 是短生命周期的内部记录，若将来需要跨版本演进，再给它加同样的包装。
+- **测试组增量（`00bd033` + 工具链）**：P0-1 六段验收 ×2、P0-2 客户端 smoke ×2、
+  P0-3 首免+赠品重启 ×2、P0-4 付费重启 ×2、P0-5 双门控负向 PASS；
+  P1 失败注入 BLOCKED、双真客户端 NOT RUN；测试组明确未构造「同 id 身份不符」夹具。
+- **验收**：`build --rerun-tasks` **261/261（29 类）**；`runGameTest` **143 全过，连跑两次**；
+  `python tools/camp_acceptance.py` **六次启动、序列断言全部 PASS**。
+

@@ -4475,6 +4475,53 @@ public final class SliceGameTest {
 	}
 
 	/**
+	 * A reused settlement id never clears a pending intent for a different purchase.
+	 *
+	 * <p>Cloud review on `00bd033`: the replay path kept a non-matching receipt, but the
+	 * cleanup only looked at the id, so a loaded-complete receipt with the same id would
+	 * delete the player's only reconciliation record. Cleanup now runs the same identity
+	 * check as the replay.
+	 */
+	@GameTest(maxTicks = 40)
+	public void aReusedSettlementIdDoesNotClearThePendingIntent(GameTestHelper helper) {
+		var server = helper.getLevel().getServer();
+		ServerPlayer player = campPayer(helper, 500);
+		var data = new dev.g2xmc.world.camp.CampSavedData();
+		var pendingCamp = data.registerCamp(helper.getLevel().dimension(), 62, 64, 62);
+		var otherCamp = data.registerCamp(helper.getLevel().dimension(), 64, 64, 64);
+		var settlement = new java.util.UUID(10, 1);
+		long fee = dev.g2xmc.world.camp.CampPurchases.STANDARD_FEE;
+
+		// The world holds a completed receipt for the same id, but for another camp. It is
+		// in the loaded file, so a cleanup that only compared ids would treat it as proof.
+		data.putJournal(new dev.g2xmc.world.camp.FacilitySettlement.Record(settlement,
+				data.worldId(), otherCamp.campId(), player.getUUID(),
+				dev.g2xmc.world.camp.FacilityAuthorization.Facility.WEAPON_VAULT,
+				dev.g2xmc.world.camp.FacilityAuthorization.FeeKind.STANDARD,
+				fee, false, false), true, true, true);
+		var loaded = data.roundTrip();
+
+		// The player save carries a pending intent for the same id at the other camp. The
+		// charge for the receipt above is already recorded, so reconciliation stays quiet.
+		var profile = dev.g2xmc.player.Profiles.get(player);
+		profile.credits = 500;
+		profile.markSettled(settlement);
+		profile.pending.add(new dev.g2xmc.player.PlayerProfile.PendingCharge(settlement,
+				loaded.worldId(), pendingCamp.campId(), "WEAPON_VAULT", "STANDARD", fee, false));
+
+		dev.g2xmc.world.camp.CampPurchases.recoverFor(server, loaded, player.getUUID(), player);
+
+		helper.assertTrue(profile.pending.size() == 1,
+				"a different purchase with the same id must not clear the pending entry, was "
+						+ profile.pending.size());
+		helper.assertTrue(balanceOf(player) == 500, "and the balance is untouched");
+		helper.assertFalse(loaded.authorized(pendingCamp.campId())
+						.contains(dev.g2xmc.world.camp.FacilityAuthorization.Facility.WEAPON_VAULT),
+				"and no authorization is granted from it");
+		helper.succeed();
+	}
+
+	/**
 	 * None of the non-charging outcomes leaves points spoken for.
 	 *
 	 * <p>PR #31 review: the in-memory reservation is gone; the spoken-for total is
