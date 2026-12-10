@@ -97,6 +97,11 @@ tools/gameplay/decoded/locres_*.csv
 # is committed instead.
 tools/gameplay/decoded/hud_pack/
 
+# Decoded HUD art (character silhouettes, time icons). These are the original game's
+# images; the owner granted use inside the mod, but they are kept local and are not
+# published through the repo. See HUD-IMAGES.md for the source and mapping.
+tools/gameplay/decoded/hud_images/
+
 # Local architecture bundles / scratch archives dropped into tools/ while working.
 # The handoff bundles that MUST be tracked live in tools/assets/source/.
 tools/assets.7z
