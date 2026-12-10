@@ -4785,4 +4785,30 @@ public final class SliceGameTest {
 				"the sync must reach the connection's channel, not just be constructed");
 		helper.succeed();
 	}
+
+	/** The HUD reads the racked stack and follows the same infinite-reserve rule as reload. */
+	@GameTest(maxTicks = 40)
+	public void theWeaponHudReadsPerStackReserveAndUnlimitedPolicy(GameTestHelper helper) {
+		var ar = new ItemStack(G2Items.AR);
+		var heavy = new ItemStack(G2Items.PISTOL_HEAVY);
+		var sidearm = new ItemStack(G2Items.CAMERA);
+		var sword = new ItemStack(net.minecraft.world.item.Items.IRON_SWORD);
+		WeaponReserve.set(ar, 17);
+		WeaponReserve.set(heavy, 1);
+		WeaponReserve.set(sidearm, 2);
+		ar.set(G2Components.MAGAZINE, 4);
+		var loadout = new dev.g2xmc.combat.WeaponLoadout(List.of(ar, heavy, sidearm, sword));
+		var snapshot = dev.g2xmc.net.WeaponHudPayload.of(loadout);
+		helper.assertTrue(snapshot.slots().get(0).reserve() == 17,
+				"HUD must read current reserve, not the magazine or the reserve cap");
+		helper.assertTrue(G2xmc.id("ar").equals(snapshot.slots().get(0).visual()),
+				"the weapon visual should be the registry id");
+		helper.assertTrue(snapshot.slots().get(1).reserve() == -1,
+				"the heavy pistol is unlimited even in a main slot");
+		helper.assertTrue(snapshot.slots().get(2).reserve() == -1,
+				"the sidearm slot is unlimited even for a normally finite gun");
+		helper.assertTrue(snapshot.slots().get(3).reserve() == -3,
+				"the melee weapon has no applicable reserve");
+		helper.succeed();
+	}
 }

@@ -1,9 +1,11 @@
 package dev.g2xmc;
 
 import dev.g2xmc.combat.BossBars;
+import dev.g2xmc.combat.CombatState;
 import dev.g2xmc.command.G2Commands;
 import dev.g2xmc.event.G2Events;
 import dev.g2xmc.net.SkillCastPayload;
+import dev.g2xmc.net.WeaponHudPayload;
 import dev.g2xmc.player.Profiles;
 import dev.g2xmc.entity.G2Entities;
 import dev.g2xmc.registry.G2Blocks;
@@ -12,7 +14,9 @@ import dev.g2xmc.registry.G2Items;
 import dev.g2xmc.world.PatrolSpawner;
 import dev.g2xmc.skill.SkillExecutor;
 import net.fabricmc.api.ModInitializer;
+import net.fabricmc.fabric.api.entity.event.v1.ServerEntityLevelChangeEvents;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.resources.Identifier;
 import org.slf4j.Logger;
@@ -62,6 +66,13 @@ public final class G2xmc implements ModInitializer {
 		PayloadTypeRegistry.clientboundPlay().register(dev.g2xmc.net.ProfileSyncPayload.TYPE, dev.g2xmc.net.ProfileSyncPayload.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(dev.g2xmc.net.CombatSyncPayload.TYPE,
 				dev.g2xmc.net.CombatSyncPayload.CODEC);
+		PayloadTypeRegistry.clientboundPlay().register(WeaponHudPayload.TYPE, WeaponHudPayload.CODEC);
+		ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> WeaponHudPayload.forget(handler.player));
+		ServerEntityLevelChangeEvents.AFTER_PLAYER_CHANGE_LEVEL.register((player, origin, destination) -> {
+			// A dimension transition rebuilds the client level without replacing the connection.
+			WeaponHudPayload.forget(player);
+			WeaponHudPayload.sendIfChanged(player, CombatState.isActive(player.getUUID()));
+		});
 		PayloadTypeRegistry.clientboundPlay().register(dev.g2xmc.net.DangerZonePayload.TYPE,
 				dev.g2xmc.net.DangerZonePayload.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(dev.g2xmc.net.TalentSyncPayload.TYPE,
