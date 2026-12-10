@@ -116,16 +116,22 @@ public final class G2Hud implements HudElement {
 		boolean sideSlots = width >= 430;
 		boolean showDial = firstPerson && width >= 310 && height >= 160;
 		int margin = 10;
-		int panelWidth = Math.min(202, split ? width / 2 - 20 : width - 2 * margin);
-		int x = width - margin - panelWidth;
-		int y = Math.max(split ? 7 : 26, height - (wide ? 125 : 137));
+		int panelWidth = wide ? Math.clamp(width * 31 / 100, 181, 274)
+				: Math.min(202, split ? width / 2 - 20 : width - 2 * margin);
+		int x = width - (wide ? width / 20 : margin) - panelWidth;
+		// The original range shot places the cluster inside the right viewport edge
+		// and above the central arc. Keep the compact arrangement in short windows.
+		int y = wide ? Math.min(height * 54 / 100, height - 103)
+				: Math.max(split ? 7 : 26, height - 137);
+		int dialBaseline = wide ? height * 83 / 100 : height - 53;
 
 		if (wide) {
-			renderBridge(g, width, height - 61);
+			renderBridge(g, width, dialBaseline, showDial);
 		}
 		String name = operator == null ? "—" : operator.display();
 		if (split) {
-			renderOperator(g, font, operator, name, margin, y + 21);
+			int portraitY = wide ? height * 65 / 100 - 3 : y + 21;
+			renderOperator(g, font, operator, name, wide ? width * 4 / 100 : margin, portraitY, wide);
 		} else {
 			int half = (panelWidth - 12) / 2;
 			g.text(font, fit(font, name, panelWidth - 10), x + 5, y - 25, INK, true);
@@ -169,7 +175,7 @@ public final class G2Hud implements HudElement {
 		int railWidth = panelWidth - (railX - x) - 1 - (sideSlots ? 17 : 0);
 		int railY = y + 20;
 		int right = railX + railWidth;
-		FieldStatusInstrument.render(g, font, railX, railY, railWidth, health, maxHealth, backpack, time);
+		FieldStatusInstrument.render(g, font, railX, railY, railWidth, health, maxHealth, backpack, time, wide);
 
 		for (int i = 0; i < WeaponLoadout.SIZE; i++) {
 			boolean filled = !ClientCombat.name(i).isEmpty();
@@ -182,7 +188,7 @@ public final class G2Hud implements HudElement {
 			g.text(font, label, tabX + 2, tabY + 1, selected ? 0xFF111822 : filled ? INK : EDGE, false);
 		}
 		if (showDial) {
-			renderSkillDial(g, font, operator, width / 2, height - 53);
+			renderSkillDial(g, font, operator, width / 2, dialBaseline);
 		}
 	}
 
@@ -212,35 +218,62 @@ public final class G2Hud implements HudElement {
 	}
 
 	private static void renderOperator(GuiGraphicsExtractor g, Font font, Characters.Def operator,
-			String name, int x, int y) {
-		silhouette(g, x + 1, y + 3);
-		// The signature sits against a rising stepped outline rather than inside a card.
-		for (int col = 0; col < 9; col++) {
-			int edgeY = y + 37 - col * col / 4;
-			g.fill(x + col * 4, edgeY, x + col * 4 + 4, edgeY + 1, EDGE);
+			String name, int x, int y, boolean wide) {
+		int scale = wide ? 4 : 2;
+		int end = wide ? 65 : 36;
+		int foot = wide ? 65 : 37;
+		silhouette(g, x + 1, y + 3, scale);
+		// The elbow beside the portrait is separated from its rising name guide.
+		for (int col = 0; col < end; col++) {
+			int edgeY = y + foot - col * col * (wide ? 35 : 16) / (end * end);
+			g.fill(x + col, edgeY, x + col + 1, edgeY + 1, EDGE);
 		}
-		g.fill(x + 36, y + 5, x + 37, y + 24, EDGE);
-		g.text(font, fit(font, name, 107), x + 3, y + 45, INK, true);
-		g.fill(x + 1, y + 42, x + 45, y + 43, EDGE);
-		skillLine(g, font, operator, 0, x + 44, y + 11, 77);
-		skillLine(g, font, operator, 1, x + 44, y + 24, 77);
+		g.fill(x + end, y + 3, x + end + 1, y + foot - (wide ? 41 : 13), EDGE);
+		g.fill(x + end + 1, y + 3, x + end + (wide ? 7 : 4), y + 4, EDGE);
+		g.text(font, fit(font, name, 107), x + 3, y + foot + 8, INK, true);
+		for (int col = 0; col < end + 9; col++) {
+			int line = y + foot + 5 - col * (wide ? 14 : 4) / (end + 9);
+			g.fill(x + 1 + col, line, x + 2 + col, line + 1, EDGE);
+		}
+		int skills = x + end + 9;
+		skillLine(g, font, operator, 0, skills, y + 11, 77);
+		skillLine(g, font, operator, 1, skills, y + 24, 77);
 	}
 
-	/** Low sight-line guide only, without any resource semantics. */
-	private static void renderBridge(GuiGraphicsExtractor g, int width, int y) {
+	/** Faint curved sight line only, without any resource semantics. */
+	private static void renderBridge(GuiGraphicsExtractor g, int width, int y, boolean leaveDialGap) {
 		int center = width / 2;
-		int span = width / 4;
-		for (int dx = -span; dx < span; dx += 12) {
-			int sy = y + Math.abs(dx) / 30;
-			g.fill(center + dx, sy, center + Math.min(dx + 12, span), sy + 1, 0x7794A5AF);
+		int span = width / 3;
+		int gap = FieldSkillDial.RADIUS + 5;
+		if (leaveDialGap) {
+			renderBridgeSegment(g, center, y, span, -span, -gap);
+			renderBridgeSegment(g, center, y, span, gap, span);
+		} else {
+			renderBridgeSegment(g, center, y, span, -span, span);
 		}
 	}
 
-	private static void silhouette(GuiGraphicsExtractor g, int x, int y) {
+	private static void renderBridgeSegment(GuiGraphicsExtractor g, int cx, int y, int span, int from, int to) {
+		for (int dx = from; dx < to; ) {
+			int sy = y + bridgeDrop(dx, span);
+			int end = dx + 1;
+			while (end < to && y + bridgeDrop(end, span) == sy) end++;
+			g.fill(cx + dx, sy, cx + end, sy + 1, 0x7794A5AF);
+			dx = end;
+		}
+	}
+
+	private static int bridgeDrop(int dx, int span) {
+		double t = (double) dx / span;
+		return (int) (t * t * 22);
+	}
+
+	private static void silhouette(GuiGraphicsExtractor g, int x, int y, int scale) {
 		for (int row = 0; row < OPERATOR.length; row++) {
 			for (int col = 0; col < OPERATOR[row].length(); col++) {
 				if (OPERATOR[row].charAt(col) == '#') {
-					g.fill(x + 2 * col, y + 2 * row, x + 2 * col + 2, y + 2 * row + 2, INK);
+					g.fill(x + scale * col, y + scale * row, x + scale * (col + 1),
+							y + scale * (row + 1), INK);
 				}
 			}
 		}
