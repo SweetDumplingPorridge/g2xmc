@@ -118,7 +118,9 @@ public record CombatSyncPayload(boolean active, int activeSlot, boolean aiming, 
 	 * {@code gametest.MockConnection}.
 	 */
 	public static void send(ServerPlayer player) {
-		ServerPlayNetworking.send(player, of(player));
+		CombatSyncPayload payload = of(player);
+		ServerPlayNetworking.send(player, payload);
+		WeaponHudPayload.sendIfChanged(player, payload.active());
 	}
 
 	@Override

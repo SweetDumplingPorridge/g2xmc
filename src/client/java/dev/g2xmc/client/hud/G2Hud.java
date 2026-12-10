@@ -33,8 +33,6 @@ public final class G2Hud implements HudElement {
 	private static final int GOLD = 0xFFD6AF57;
 	private static final int MINT = 0xFF76B6B4;
 	private static final int RED = 0xFFC86566;
-	private static final int PLATE = 0xAC111822;
-	private static final int INSET = 0xFF263544;
 	private static final int EDGE = 0xFF7C8996;
 	// Original 3x5 pixel numerals and field-operator insignia, drawn on the GUI grid.
 	private static final int[] DIGITS = {
@@ -49,6 +47,24 @@ public final class G2Hud implements HudElement {
 		"     ## ###  ", "    #### ####", "  ##### ## ##", " ###### ##  #",
 		"######  ##   ", "  ###   #    "
 	};
+
+	private final FieldWeaponStrip weaponStrip = new FieldWeaponStrip();
+
+	/** Uses the same level tick as the skill HUD; visual state never affects combat. */
+	public void tickWeaponSelection(Minecraft minecraft) {
+		if (minecraft.player == null || minecraft.level == null || !ClientCombat.isActive()
+				|| !CombatHandPolicy.isManagedPlayer(minecraft.player)) {
+			weaponStrip.clear();
+			return;
+		}
+		int slot = ClientCombat.activeSlot();
+		weaponStrip.tick(minecraft.level, minecraft.player, slot, ClientCombat.name(slot),
+				ClientCombat.weaponVisual(slot));
+	}
+
+	public void resetWeaponSelection() {
+		weaponStrip.clear();
+	}
 
 	@Override
 	public void extractRenderState(GuiGraphicsExtractor graphics, DeltaTracker deltaTracker) {
@@ -105,7 +121,7 @@ public final class G2Hud implements HudElement {
 	}
 
 	/** Uses combat sync for weapons and vanilla client HP, not an inferred combat-resource pool. */
-	private static void renderCombat(GuiGraphicsExtractor g, Font font, int width, int height,
+	private void renderCombat(GuiGraphicsExtractor g, Font font, int width, int height,
 			Characters.Def operator, float health, float maxHealth, boolean firstPerson,
 			String backpack, String time) {
 		if (width < 142 || height < 145) {
@@ -113,12 +129,13 @@ public final class G2Hud implements HudElement {
 		}
 		boolean split = width >= 310;
 		boolean wide = width >= 520 && height >= 240;
-		boolean sideSlots = width >= 430;
 		boolean showDial = firstPerson && width >= 310 && height >= 160;
 		int margin = 10;
+		// Compact instruments leave a permanent gutter for the edge strip at peak width.
+		int gutter = wide ? width / 20 : split ? 46 : 36;
 		int panelWidth = wide ? Math.clamp(width * 31 / 100, 181, 274)
-				: Math.min(202, split ? width / 2 - 20 : width - 2 * margin);
-		int x = width - (wide ? width / 20 : margin) - panelWidth;
+				: Math.min(202, split ? width / 2 - 20 : width - margin - gutter);
+		int x = width - gutter - panelWidth;
 		// The original range shot places the cluster inside the right viewport edge
 		// and above the central arc. Keep the compact arrangement in short windows.
 		int y = wide ? Math.min(height * 54 / 100, height - 103)
@@ -151,42 +168,31 @@ public final class G2Hud implements HudElement {
 		String title = drawn ? weapon : equipped ? "武器已收起" : "武器槽为空";
 		g.text(font, fit(font, title, panelWidth - 3), x, y + 11, INK, true);
 
-		// Ammunition stays outside the resource frame, like a separate instrument dial.
+		// Ammunition uses its own three-line instrument, outside the resource face.
+		int railX = x + (panelWidth >= 128 ? 42 : 34);
 		int ammoX = x + 1;
+		int ammoWidth = railX - ammoX - 4;
 		if (capacity > 0) {
-			int ammoColour = rounds == 0 ? EMPTY : INK;
-			String digits = Integer.toString(rounds);
-			if (digits.length() <= 3 && panelWidth >= 128) {
-				pixelNumber(g, digits, ammoX + 1, y + 26, ammoColour, 3);
-			} else if (digits.length() <= 4) {
-				pixelNumber(g, digits, ammoX + 1, y + 29, ammoColour, 2);
-			} else {
-				g.text(font, fit(font, digits, 34), ammoX, y + 28, ammoColour, true);
-			}
-			g.fill(ammoX, y + 43, ammoX + 32, y + 44, EDGE);
-			g.text(font, fit(font, "上限 " + capacity, 36), ammoX, y + 47, DIM, true);
-			g.text(font, ClientCombat.isAutomatic(slot) ? "AUTO" : "SEMI", ammoX, y + 58, DIM, true);
+			String magazine = Integer.toString(rounds);
+			drawAmmoValue(g, font, magazine, ammoX, y + 26, ammoWidth,
+					rounds == 0 ? EMPTY : INK, panelWidth >= 128 ? 3 : 2);
+			g.fill(ammoX, y + 43, ammoX + ammoWidth, y + 44, INK);
+			// Never substitute capacity or the held inventory stack's unrelated reserve.
+			int mirroredReserve = ClientCombat.reserve(slot);
+			String reserve = mirroredReserve >= 0 ? Integer.toString(mirroredReserve)
+					: mirroredReserve == ClientCombat.RESERVE_UNLIMITED ? "∞" : "—";
+			drawAmmoValue(g, font, reserve, ammoX, y + 47, ammoWidth, INK, 2);
+			centerAmmoText(g, font, ClientCombat.isAutomatic(slot) ? "AUTO" : "SEMI",
+					ammoX, y + 63, ammoWidth, DIM);
 		} else {
 			String status = !drawn ? "—" : slot == WeaponLoadout.MELEE ? "近战" : "—";
 			g.text(font, status, ammoX, y + 32, DIM, true);
 		}
 
-		int railX = x + (panelWidth >= 128 ? 42 : 34);
-		int railWidth = panelWidth - (railX - x) - 1 - (sideSlots ? 17 : 0);
+		int railWidth = panelWidth - (railX - x) - 1;
 		int railY = y + 20;
-		int right = railX + railWidth;
 		FieldStatusInstrument.render(g, font, railX, railY, railWidth, health, maxHealth, backpack, time, wide);
-
-		for (int i = 0; i < WeaponLoadout.SIZE; i++) {
-			boolean filled = !ClientCombat.name(i).isEmpty();
-			boolean selected = drawn && i == slot;
-			int tabX = sideSlots ? right + 3 : x + i * 17;
-			int tabY = sideSlots ? railY + 25 + i * 11 : railY + FieldStatusInstrument.HEIGHT + 1;
-			g.fill(tabX, tabY + 1, tabX + 13, tabY + 10, selected ? GOLD : PLATE);
-			g.fill(tabX + 2, tabY, tabX + 13, tabY + 1, selected ? GOLD : INSET);
-			String label = i == WeaponLoadout.SIDEARM ? "副" : i == WeaponLoadout.MELEE ? "近" : Integer.toString(i + 1);
-			g.text(font, label, tabX + 2, tabY + 1, selected ? 0xFF111822 : filled ? INK : EDGE, false);
-		}
+		weaponStrip.render(g, font, width, height, y, wide);
 		if (showDial) {
 			renderSkillDial(g, font, operator, width / 2, dialBaseline);
 		}
@@ -236,8 +242,8 @@ public final class G2Hud implements HudElement {
 			g.fill(x + 1 + col, line, x + 2 + col, line + 1, EDGE);
 		}
 		int skills = x + end + 9;
-		skillLine(g, font, operator, 0, skills, y + 11, 77);
-		skillLine(g, font, operator, 1, skills, y + 24, 77);
+		skillLine(g, font, operator, 0, skills, y + 11, wide ? 77 : 73);
+		skillLine(g, font, operator, 1, skills, y + 24, wide ? 77 : 73);
 	}
 
 	/** Faint curved sight line only, without any resource semantics. */
@@ -277,6 +283,29 @@ public final class G2Hud implements HudElement {
 				}
 			}
 		}
+	}
+
+	private static void drawAmmoValue(GuiGraphicsExtractor g, Font font, String value,
+			int x, int y, int width, int color, int scale) {
+		if (!value.equals("∞") && !value.equals("—")) {
+			while (scale > 1 && pixelWidth(value, scale) > width) scale--;
+			if (pixelWidth(value, scale) <= width) {
+				int span = pixelWidth(value, scale);
+				pixelNumber(g, value, x + (width - span) / 2, y + (15 - 5 * scale) / 2, color, scale);
+				return;
+			}
+		}
+		centerAmmoText(g, font, value, x, y + 1, width, color);
+	}
+
+	private static int pixelWidth(String digits, int scale) {
+		return digits.length() * (scale * 3 + 2);
+	}
+
+	private static void centerAmmoText(GuiGraphicsExtractor g, Font font, String label,
+			int x, int y, int width, int color) {
+		String visible = fit(font, label, width);
+		g.text(font, visible, x + (width - font.width(visible)) / 2, y, color, true);
 	}
 
 	private static void pixelNumber(GuiGraphicsExtractor g, String digits, int x, int y, int color, int scale) {
