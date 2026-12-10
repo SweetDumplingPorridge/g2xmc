@@ -1,10 +1,12 @@
 package dev.g2xmc.world.camp;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
@@ -19,6 +21,7 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtIo;
 import net.minecraft.nbt.NbtOps;
+import net.minecraft.nbt.NbtUtils;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.level.Level;
@@ -28,8 +31,12 @@ import net.minecraft.world.level.Level;
  *
  * <p>The other restart tests round-trip a codec inside one JVM. That still shares every
  * static, so it cannot show that a fresh process — no cached profile, no ledger object —
- * makes the same decision from the files alone. This test writes both saves, runs
- * {@link RestartProbe} in a separate JVM, and asserts on what it reports.
+ * makes the same decision from the files alone.
+ *
+ * <p>The files are the real on-disk shapes: the world file is {@code SavedDataStorage}'s
+ * {@code {data, DataVersion}} wrapper, the player file carries the profile under Fabric's
+ * {@code fabric:attachments → g2xmc:profile}. So the wrapper layer is exercised too, not
+ * just the codec payload.
  */
 class RestartProbeTest {
 	private static final ResourceKey<Level> OVERWORLD =
@@ -47,7 +54,6 @@ class RestartProbeTest {
 		CampSavedData world = world(false, false);
 
 		String line = runProbe(dir, world, profile, false);
-		assertTrue(line.contains("unpaid="), line);
 		assertTrue(line.contains("unpaid= balance=60 settled=1 authorized=false charged=0"),
 				"the player save is authoritative, so nothing is owed: " + line);
 	}
@@ -96,25 +102,38 @@ class RestartProbeTest {
 	}
 
 	/**
-	 * Runs the probe process against the given state.
+	 * Runs the probe process against the given state, writing the real save-file wrappers.
 	 *
-	 * <p>The world file is written every time; the profile file only when it does not exist
+	 * <p>The world file is rewritten every time; the player file only when it does not exist
 	 * yet, because a {@code --charge} probe writes it back and the next probe has to read
 	 * what that process saved.
 	 *
-	 * <p>The classpath goes through the {@code CLASSPATH} environment variable rather than
-	 * the command line: it is long enough to exceed the Windows limit, and an argument file
-	 * would need every backslash escaped.
+	 * <p>Output goes to a file and the wait comes first: reading the pipe before waiting
+	 * would block forever if the probe hung, and the 120 s timeout would never fire
+	 * (PR #34 review, NOTE-2).
 	 */
 	private static String runProbe(Path dir, CampSavedData world, PlayerProfile profile, boolean charge)
 			throws IOException, InterruptedException {
-		Path worldFile = dir.resolve("camp_ledger.nbt");
-		Path profileFile = dir.resolve("profile.nbt");
-		NbtIo.writeCompressed((CompoundTag) CampSavedData.TYPE.codec()
-				.encodeStart(NbtOps.INSTANCE, world).getOrThrow(), worldFile);
-		if (!java.nio.file.Files.exists(profileFile)) {
-			NbtIo.writeCompressed((CompoundTag) PlayerProfile.CODEC
-					.encodeStart(NbtOps.INSTANCE, profile).getOrThrow(), profileFile);
+		Path worldFile = dir.resolve("camp_ledger.dat");
+		Path profileFile = dir.resolve("player.dat");
+		Path logFile = dir.resolve("probe.log");
+
+		CompoundTag worldRoot = new CompoundTag();
+		worldRoot.put("data", CampSavedData.TYPE.codec()
+				.encodeStart(NbtOps.INSTANCE, world).getOrThrow());
+		// SavedDataStorage stamps the file with the game's data version. A plain JUnit JVM
+		// has not read it yet, so detect it here; a unit test does not bootstrap a game.
+		net.minecraft.SharedConstants.tryDetectVersion();
+		NbtUtils.addCurrentDataVersion(worldRoot);
+		NbtIo.writeCompressed(worldRoot, worldFile);
+
+		if (!Files.exists(profileFile)) {
+			CompoundTag attachments = new CompoundTag();
+			attachments.put("g2xmc:profile", PlayerProfile.CODEC
+					.encodeStart(NbtOps.INSTANCE, profile).getOrThrow());
+			CompoundTag profileRoot = new CompoundTag();
+			profileRoot.put("fabric:attachments", attachments);
+			NbtIo.writeCompressed(profileRoot, profileFile);
 		}
 		UUID campId = world.camps().get(0).campId();
 
@@ -130,9 +149,15 @@ class RestartProbeTest {
 		}
 		builder.environment().put("CLASSPATH", System.getProperty("java.class.path"));
 		builder.redirectErrorStream(true);
+		builder.redirectOutput(logFile.toFile());
+
 		Process process = builder.start();
-		String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
-		assertTrue(process.waitFor(120, TimeUnit.SECONDS), "the probe process must finish");
+		boolean finished = process.waitFor(120, TimeUnit.SECONDS);
+		if (!finished) {
+			process.destroyForcibly();
+		}
+		assertTrue(finished, "the probe process must finish within 120s");
+		String output = Files.readString(logFile, StandardCharsets.UTF_8);
 		assertEquals(0, process.exitValue(), () -> "probe failed:\n" + output);
 		for (String line : output.lines().toList()) {
 			if (line.startsWith("PROBE ")) {

@@ -1606,3 +1606,24 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
   `runGameTest` **140 全过，连跑两次**。
 - **反向验证 ×2**：跳过完成回执 / 忽略玩家档，`RestartProbeTest` 各自精确失败后已恢复。
 
+### D74 修订七（PR #34 复审 APPROVE 后的 4 条 NOTE）
+
+- **NOTE-1（探针读写的是 codec payload，不是真实存档包装）已改**：
+  - 世界文件按 `SavedDataStorage` 的真实形状写与读：gzip NBT 外层 `{data: <payload>, DataVersion: <int>}`；
+    测试里 `SharedConstants.tryDetectVersion()` 后 `NbtUtils.addCurrentDataVersion`，探针读 `data` 并报告版本。
+  - 玩家文件按 Fabric 持久化附件的真实形状写与读：
+    `{"fabric:attachments": {"g2xmc:profile": <payload>}}`（键名从 Fabric API 字节码确认：
+    根键 `fabric:attachments`，附件 id 用 Identifier 字符串）。
+  - `--charge` 写回时**保持同一包装**，所以第三个进程读的仍是真实格式。
+  - **边界仍如实**：探针不运行 `SavedDataStorage` / attachment 的代码，只复现它们的磁盘形状；
+    fixup 与 attachment 注册逻辑仍由进程内测试覆盖。反向验证：把探针改成直接读根标签 →
+    世界解码失败、测试精确失败。
+- **NOTE-2（`readAllBytes` 先于 `waitFor`，超时不生效）已改**：探针输出重定向到文件，
+  先 `waitFor(120s)`（超时则 `destroyForcibly`）再读文件。反向验证：让探针 sleep 60s 并把测试超时
+  临时改成 3s → 测试在 3s 失败（`must finish within 3s`），不再挂死；已恢复 120s。
+- **NOTE-3（`settled` 增长 / 登录线性扫描）**：接受为显式取舍，留在 #31；查询已 O(1)，
+  payer 索引与淘汰规则等跨存档确认。
+- **NOTE-4（JOIN 钩子无端到端）**：继续不声称；`recoverFor` 由测试直接调用。
+- **验收**：`build --rerun-tasks` **259/259（29 类）**；`runGameTest` **140 全过，连跑两次**。
+- **反向验证 ×2**：裸 payload 读取、探针挂死时的超时，各自精确失败后已恢复。
+

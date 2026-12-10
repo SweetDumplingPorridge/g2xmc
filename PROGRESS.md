@@ -1,5 +1,15 @@
 # PROGRESS
 
+## 2026-12-10 — PR #34 复审 APPROVE 后的 4 条 NOTE（D74 修订七）
+
+| 项 | 内容 |
+| --- | --- |
+| **NOTE-1 真实存档包装** | 探针改为读/写真实磁盘形状：世界 `{data, DataVersion}`（gzip）、玩家 `fabric:attachments → g2xmc:profile`；`--charge` 保持同一包装写回 |
+| **NOTE-2 探针超时** | 输出重定向到文件，先 `waitFor(120s)`（超时 `destroyForcibly`）再读；用挂死探针 + 3s 超时验证守卫生效 |
+| NOTE-3/4 | `settled` 增长与 JOIN 钩子为显式取舍，留在 #31 |
+| **反向验证 ×2** | 裸 payload 读取 → 世界解码失败；探针挂死 → 3s 超时失败 |
+| 验收 | `build --rerun-tasks` ✅ **259/259（29 类）**；`runGameTest` ✅ **140 全过，连跑两次** |
+
 ## 2026-12-10 — PR #34 复审 APPROVE 后的 5 条 NOTE（D74 修订六）
 
 | 项 | 内容 |
