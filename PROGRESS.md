@@ -1,5 +1,14 @@
 # PROGRESS
 
+## 2026-12-10 — 实机测试工具链接入（MCTest 26.2，D75）
+
+| 项 | 内容 |
+| --- | --- |
+| 选型 | MC-Test 26.2 分支；`mctest-fabric-26.2:26.2.0.2`；Maven POM 实测 200；`minecraft_version=26.2`、`fabric_version=0.161.0+26.2` |
+| 接入 | `build.gradle` 的 `localRuntime`（dev-only，不进 jar/POM）；`.mcp.json`（127.0.0.1:25599）；`tools/mctest/`；`docs/TEST-GROUP.md` |
+| 交接 | 测试组首轮：验证真实客户端加载 → 复跑两次 `terminal-smoke` → 首份反馈；未接通路径标 BLOCKED |
+| 未验证 | 真实客户端是否加载 MCTest 并接受 MCP 驱动（不凭 README） |
+
 ## 2026-12-09 — PR #32 复审第五轮：同营地占位分支（D73 修订五）
 
 | 项 | 内容 |

@@ -18,6 +18,15 @@ repositories {
 		name = "Aliyun Central Mirror"
 		url = "https://maven.aliyun.com/repository/public"
 	}
+	// MCTest (dev-only in-game test control) is published here; scope the repository
+	// to its group so the rest of the build keeps resolving from the mirrors.
+	maven {
+		name = "MCTest"
+		url = "https://maven.coolerpromc.com/releases/"
+		content {
+			includeGroup "com.coolerpromc.mctest"
+		}
+	}
 	mavenCentral()
 }
 
@@ -82,6 +91,15 @@ dependencies {
 	minecraft "com.mojang:minecraft:${project.minecraft_version}"
 	implementation "net.fabricmc:fabric-loader:${project.loader_version}"
 	implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
+
+	// Dev-only in-game test control (MCTest 26.2). `localRuntime` is Loom's
+	// development-runtime configuration: the mod is on the runClient classpath and
+	// in no jar or published POM. It binds its control server to 127.0.0.1:25599.
+	// The MCP bridge and the test-group contract live in tools/mctest/ and
+	// docs/TEST-GROUP.md.
+	localRuntime("com.coolerpromc.mctest:mctest-fabric-26.2:26.2.0.2") {
+		transitive = false
+	}
 
 	testImplementation platform("org.junit:junit-bom:${project.junit_version}")
 	testImplementation "org.junit.jupiter:junit-jupiter"

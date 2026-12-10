@@ -76,6 +76,7 @@
 | [D68](#d68--issue-25-复审整改行动门集中工作簿预算codeql-覆盖客户端安全说明对齐代码) | 2026-12-08 | issue #25 复审整改 | 有效 |
 | [D72](#d72--m0-状态归属先成文再开-m2世界级身份用-saveddata不复用既有注册表) | 2026-12-08 | M0 状态归属（营地前置） | 设计稿，未实现 |
 | [D73](#d73--m2-内核落在-main-上结算协议进内核本身) | 2026-12-09 | M2 授权内核 + 结算协议 | 内核已实现，未接线 |
+| [D75](#d75--实机测试用-mctest-262dev-onlyloopback-only测试组不代审) | 2026-12-10 | 实机测试用 MCTest 26.2（dev-only/loopback） | 有效 |
 
 ---
 
@@ -1382,4 +1383,22 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
     调用方在服务端单线程里重读台账，D72 已写明。
   - 「中断后重载」的**真实**重载未测，用的是内存 Journal 模拟重启。
   - PR #19 / #27 的合并顺序仍未定。
+
+## D75 — 实机测试用 MCTest 26.2：dev-only、loopback-only，测试组不代审
+
+- **日期**：2026-12-10
+- **选型**：MCTest（`CoolerProYT/MC-Test`，MIT）26.2 分支；Maven
+  `mctest-fabric-26.2:26.2.0.2` 的 POM 实测 200；`minecraft_version=26.2`、
+  `fabric_version=0.161.0+26.2`，与本仓库一致。
+- **接入**：`build.gradle` 的 `localRuntime`（Loom 开发 runtime）——只在 `runClient`
+  classpath，不进 jar/POM；控制端口固定 `127.0.0.1:25599`；`.mcp.json` 走
+  `npx -y mctest-mcp`。
+- **为何不用其他**：`minecraft_mcp` 依赖 JsMacrosCE 与它自己的客户端；Mineflayer 是协议层，
+  不覆盖自定义 GUI/HUD/输入；MineAgentAIO 已归档；MC Pilot 作为 MCP 跑不通时的 CLI 备选。
+- **GameTest 仍保留**：实机发现的逻辑 BUG 必须收敛成 `src/test` 或 `gametest/` 的回归，
+  无头/假人只补服务端覆盖。
+- **边界**：测试工具只在开发环境；控制接口只绑本机；测试组只写工具/用例/夹具/Skill，
+  不代审、不合并、不推 main、不改其他组分支；正式报告与 APPROVE/BLOCK 仍由审核组写。
+- **未验证**：真实客户端是否加载 MCTest 并接受 MCP 驱动，由测试组首轮闭环验证（不凭 README）。
+- **影响**：`.mcp.json`、`tools/mctest/`、`docs/TEST-GROUP.md`；PR 描述与 PROGRESS 同步。
 

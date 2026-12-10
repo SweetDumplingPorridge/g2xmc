@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "mctest": {
+      "command": "npx",
+      "args": ["-y", "mctest-mcp"],
+      "env": {
+        "MCTEST_PORT": "25599"
+      }
+    }
+  }
+}
