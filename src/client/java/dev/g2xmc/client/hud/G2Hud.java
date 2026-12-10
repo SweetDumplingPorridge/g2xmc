@@ -82,7 +82,7 @@ public final class G2Hud implements HudElement {
 			renderCombat(graphics, font, width, height, operator,
 					minecraft.player.getHealth(), minecraft.player.getMaxHealth(),
 					minecraft.options.getCameraType().isFirstPerson(), inventoryReadout(minecraft.player.getInventory()),
-					worldClock(minecraft.level));
+					worldMinute(minecraft.level));
 		} else {
 			renderAmmo(graphics, font, minecraft.player.getMainHandItem(), width, height);
 			renderSkills(graphics, font, height);
@@ -109,21 +109,16 @@ public final class G2Hud implements HudElement {
 	}
 
 	/** Local Overworld sky clock. Do not imply a day/night clock exists in other dimensions. */
-	private static String worldClock(Level level) {
-		if (!Level.OVERWORLD.equals(level.dimension())) return "—";
-		int minuteOfDay = (int) ((Math.floorMod(level.getDefaultClockTime(), 24000L) + 6000L)
+	private static int worldMinute(Level level) {
+		if (!Level.OVERWORLD.equals(level.dimension())) return -1;
+		return (int) ((Math.floorMod(level.getDefaultClockTime(), 24000L) + 6000L)
 				% 24000L * 60L / 1000L);
-		return twoDigits(minuteOfDay / 60) + ":" + twoDigits(minuteOfDay % 60);
-	}
-
-	private static String twoDigits(int n) {
-		return n < 10 ? "0" + n : Integer.toString(n);
 	}
 
 	/** Uses combat sync for weapons and vanilla client HP, not an inferred combat-resource pool. */
 	private void renderCombat(GuiGraphicsExtractor g, Font font, int width, int height,
 			Characters.Def operator, float health, float maxHealth, boolean firstPerson,
-			String backpack, String time) {
+			String backpack, int minuteOfDay) {
 		if (width < 142 || height < 145) {
 			return;
 		}
@@ -191,7 +186,7 @@ public final class G2Hud implements HudElement {
 
 		int railWidth = panelWidth - (railX - x) - 1;
 		int railY = y + 20;
-		FieldStatusInstrument.render(g, font, railX, railY, railWidth, health, maxHealth, backpack, time, wide);
+		FieldStatusInstrument.render(g, font, railX, railY, railWidth, health, maxHealth, backpack, minuteOfDay, wide);
 		weaponStrip.render(g, font, width, height, y, wide);
 		if (showDial) {
 			renderSkillDial(g, font, operator, width / 2, dialBaseline);
@@ -228,7 +223,11 @@ public final class G2Hud implements HudElement {
 		int scale = wide ? 4 : 2;
 		int end = wide ? 65 : 36;
 		int foot = wide ? 65 : 37;
-		silhouette(g, x + 1, y + 3, scale);
+		if (operator != null && "aya".equals(operator.id())) {
+			FieldHudArt.portrait(g, x + 1, y + 3, scale * 13, scale * 14);
+		} else {
+			silhouette(g, x + 1, y + 3, scale);
+		}
 		// The elbow beside the portrait is separated from its rising name guide.
 		for (int col = 0; col < end; col++) {
 			int edgeY = y + foot - col * col * (wide ? 35 : 16) / (end * end);

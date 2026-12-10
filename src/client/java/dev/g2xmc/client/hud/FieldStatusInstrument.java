@@ -27,10 +27,10 @@ final class FieldStatusInstrument {
 	}
 
 	static void render(GuiGraphicsExtractor g, Font font, int x, int y, int width,
-			float health, float maxHealth, String backpack, String time, boolean wide) {
+			float health, float maxHealth, String backpack, int minuteOfDay, boolean wide) {
 		if (width < 52) return;
 		int w = width - 3;
-		renderReadouts(g, font, x, y, w, backpack, time, wide);
+		renderReadouts(g, font, x, y, w, backpack, minuteOfDay, wide);
 		int edgeX = x + w;
 		int drop = wide ? 16 : 5;
 		int endOffset = slope(w - 1, w, drop);
@@ -69,8 +69,9 @@ final class FieldStatusInstrument {
 	private static final int[] READOUT_OFFSETS = {0, 64, 124, 184};
 
 	private static void renderReadouts(GuiGraphicsExtractor g, Font font, int x, int y, int width,
-			String backpack, String time, boolean wide) {
+			String backpack, int minuteOfDay, boolean wide) {
 		// Preserve the observed relative spacing, leaving the final segment for the shield cap.
+		String time = FieldHudArt.clockText(minuteOfDay);
 		int area = wide ? width * 9 / 10 : width;
 		int cell = area / 4;
 		for (int i = 0; i < ICONS.length; i++) {
@@ -84,7 +85,11 @@ final class FieldStatusInstrument {
 			}
 			if (font.width(value) > room) value = "—";
 			g.text(font, value, center - font.width(value) / 2, y, WHITE, true);
-			stencil(g, center - 3, y + 10, ICONS[i]);
+			if (i == 1 && minuteOfDay >= 0) {
+				FieldHudArt.clock(g, center, y + 9, minuteOfDay, wide);
+			} else {
+				stencil(g, center - 3, y + 10, ICONS[i]);
+			}
 		}
 	}
 
