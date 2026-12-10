@@ -5,17 +5,17 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 
 /** The resource instrument. Only HP has a live feed; reserved fields are marked, not zeroed. */
 final class FieldStatusInstrument {
-	static final int HEIGHT = 71;
+	static final int HEIGHT = 84;
 	private static final int WHITE = 0xFFF2EBDD;
 	private static final int EDGE = 0xFFD0D6D4;
 	private static final int SHIELD_EDGE = 0xFF9AADB9;
-	private static final int SHIELD_BG = 0xAA243443;
-	private static final int HP_BG = 0xC42A1922;
-	private static final int HP_FILL = 0xDE823F4C;
+	private static final int SHIELD_BG = 0x88445261;
+	private static final int HP_BG = 0xC04D282D;
+	private static final int HP_FILL = 0xD7864447;
 	private static final int HP_CRITICAL = 0xEDAD384C;
-	private static final int ARMOR_GUIDE = 0xC4D6AF57;
+	private static final int ARMOR_GUIDE = 0xCFD6B965;
 	private static final int STAMINA_EDGE = 0xFF91A184;
-	private static final int STAMINA_BG = 0xAA243628;
+	private static final int STAMINA_BG = 0xB13A4737;
 	private static final int[][] ICONS = {
 		{0b0011100, 0b0010100, 0b0111110, 0b1100011, 0b1101011, 0b1100011, 0b0111110},
 		{0b0011100, 0b0100010, 0b1001001, 0b1001101, 0b1000001, 0b0100010, 0b0011100},
@@ -27,70 +27,107 @@ final class FieldStatusInstrument {
 	}
 
 	static void render(GuiGraphicsExtractor g, Font font, int x, int y, int width,
-			float health, float maxHealth, String backpack, String time) {
-		if (width < 52) {
-			return;
-		}
-		renderReadouts(g, font, x, y, width, backpack, time);
+			float health, float maxHealth, String backpack, String time, boolean wide) {
+		if (width < 52) return;
 		int w = width - 3;
+		renderReadouts(g, font, x, y, w, backpack, time, wide);
 		int edgeX = x + w;
-		int endOffset = slope(w - 1, w);
+		int drop = wide ? 16 : 5;
+		int endOffset = slope(w - 1, w, drop);
 		int shield = y + 21;
-		int life = y + 38;
-		int stamina = y + 59;
+		int life = shield + (wide ? 14 : 17);
+		int lifeHeight = wide ? 25 : 17;
+		int stamina = life + lifeHeight + (wide ? 1 : 4);
+		int staminaHeight = wide ? 9 : 8;
 
-		rail(g, x, shield, w, 9, SHIELD_BG, SHIELD_EDGE, 0, 0, 0);
-		// The last section bends into a taller numeric compartment. Leave it physically
-		// the same size when networking is eventually connected.
-		int bayX = edgeX - Math.min(30, w / 2);
-		int bayY = shield + endOffset;
-		g.fill(bayX + 3, bayY - 3, edgeX, bayY + 13, SHIELD_BG);
-		g.fill(bayX + 3, bayY - 3, edgeX, bayY - 2, EDGE);
-		g.fill(bayX + 1, bayY - 2, bayX + 3, bayY - 1, EDGE);
-		g.fill(bayX, bayY - 1, bayX + 1, bayY + 2, EDGE);
-		g.fill(bayX + 3, bayY + 12, edgeX, bayY + 13, EDGE);
-		rightText(g, font, "—", edgeX - 4, bayY, WHITE);
-		g.text(font, "护盾", x + 3, shield, WHITE, true);
+		shieldTrack(g, x, shield, w, drop, wide);
+		rightText(g, font, "—", edgeX - 4, shield + endOffset - (wide ? 3 : 0), WHITE);
+		if (!wide) g.text(font, "护盾", x + 3, shield, WHITE, true);
 
 		boolean known = Float.isFinite(health) && Float.isFinite(maxHealth) && maxHealth > 0;
 		float fraction = known ? Math.clamp(health / maxHealth, 0f, 1f) : 0f;
 		int filled = (int) Math.ceil((w - 2) * fraction);
-		rail(g, x, life, w, 17, HP_BG, EDGE, filled, fraction <= 0.25f ? HP_CRITICAL : HP_FILL, 7);
-		// Only the upper half of HP has the yellow armor hatch. Static, dim and
-		// explicitly uncalibrated while coverage remains unavailable.
-		armorGuide(g, x + 2, life + 1, w, Math.max(12, w * 3 / 4));
-		g.text(font, "生命", x + 3, life + 8, WHITE, true);
+		rail(g, x, life, w, lifeHeight, drop, HP_BG, EDGE, filled,
+				fraction <= 0.25f ? HP_CRITICAL : HP_FILL, lifeHeight / 2);
+		// Static hatch locates the upper half of the health bar, not a live armor value.
+		int guideHeight = wide ? 9 : 6;
+		armorGuide(g, x + 2, life + 1, w, drop, w * 7 / 10, guideHeight);
+		if (!wide) g.text(font, "生命", x + 3, life + 8, WHITE, true);
 		String hp = known ? amount(Math.max(0, health)) + "/" + amount(maxHealth) : "—";
-		if (font.width(hp) <= w - 25) rightText(g, font, hp, edgeX - 4, life + endOffset + 6, WHITE);
+		if (font.width(hp) <= w - 25) {
+			rightText(g, font, hp, edgeX - 4, life + endOffset + lifeHeight - 11, WHITE);
+		}
 
-		rail(g, x, stamina, w, 8, STAMINA_BG, STAMINA_EDGE, 0, 0, 0);
-		g.text(font, "体力 —", x + 3, stamina, WHITE, true);
-		g.fill(edgeX, bayY - 4, edgeX + 1, stamina + endOffset + 8, EDGE);
-		g.fill(edgeX - 5, stamina + endOffset + 7, edgeX + 1, stamina + endOffset + 8, STAMINA_EDGE);
+		rail(g, x, stamina, w, staminaHeight, drop, STAMINA_BG, STAMINA_EDGE, 0, 0, 0);
+		if (!wide) g.text(font, "体力 —", x + 3, stamina, WHITE, true);
+		int rightTop = shield + shieldTop(w - 1, w, wide);
+		int rightEnd = stamina + endOffset + staminaHeight;
+		g.fill(edgeX, rightTop, edgeX + 1, rightEnd, EDGE);
+		g.fill(edgeX - 5, rightEnd - 1, edgeX + 1, rightEnd, STAMINA_EDGE);
 	}
 
+	private static final int[] READOUT_OFFSETS = {0, 64, 124, 184};
+
 	private static void renderReadouts(GuiGraphicsExtractor g, Font font, int x, int y, int width,
-			String backpack, String time) {
-		// More width for readings with a real value. All four white icons keep their order.
+			String backpack, String time, boolean wide) {
+		// Preserve the observed relative spacing, leaving the final segment for the shield cap.
+		int area = wide ? width * 9 / 10 : width;
+		int cell = area / 4;
 		for (int i = 0; i < ICONS.length; i++) {
-			int left = x + (i == 0 ? 0 : i == 1 ? width * 3 / 10 : i == 2 ? width * 6 / 10 : width * 8 / 10);
-			int right = x + (i == 0 ? width * 3 / 10 : i == 1 ? width * 6 / 10 : i == 2 ? width * 8 / 10 : width);
+			int start = wide ? x + READOUT_OFFSETS[i] * (area - cell) / READOUT_OFFSETS[3]
+					: x + width * (i == 0 ? 0 : i == 1 ? 3 : i == 2 ? 6 : 8) / 10;
+			int room = wide ? cell : x + width * (i == 0 ? 3 : i == 1 ? 6 : i == 2 ? 8 : 10) / 10 - start;
+			int center = start + room / 2;
 			String value = i == 0 ? backpack : i == 1 ? time : "—";
-			if (font.width(value) > right - left - 1 && i == 1 && time.length() == 5) {
+			if (font.width(value) > room && i == 1 && time.length() == 5) {
 				value = time.substring(0, 2) + "h";
 			}
-			if (font.width(value) > right - left - 1) value = "—";
-			g.text(font, value, left + (right - left - font.width(value)) / 2, y, WHITE, true);
-			stencil(g, left + (right - left - 7) / 2, y + 10, ICONS[i]);
+			if (font.width(value) > room) value = "—";
+			g.text(font, value, center - font.width(value) / 2, y, WHITE, true);
+			stencil(g, center - 3, y + 10, ICONS[i]);
 		}
 	}
 
-	private static void rail(GuiGraphicsExtractor g, int x, int y, int w, int height, int bg, int edge,
+	private static void shieldTrack(GuiGraphicsExtractor g, int x, int y, int w, int drop, boolean wide) {
+		for (int from = 0; from < w; ) {
+			int top = y + shieldTop(from, w, wide);
+			int bottom = y + slope(from, w, drop) + 8;
+			int to = from + 1;
+			while (to < w && y + shieldTop(to, w, wide) == top
+					&& y + slope(to, w, drop) + 8 == bottom) to++;
+			g.fill(x + from, top, x + to, bottom, SHIELD_BG);
+			g.fill(x + from, top, x + to, top + 1, SHIELD_EDGE);
+			g.fill(x + from, bottom - 1, x + to, bottom, EDGE);
+			if (from == 0) {
+				g.fill(x, top, x + 1, bottom, SHIELD_EDGE);
+			} else {
+				int prevTop = y + shieldTop(from - 1, w, wide);
+				int prevBottom = y + slope(from - 1, w, drop) + 8;
+				g.fill(x + from, Math.min(top, prevTop), x + from + 1, Math.max(top, prevTop) + 1,
+						SHIELD_EDGE);
+				g.fill(x + from, Math.min(bottom, prevBottom) - 1, x + from + 1, bottom, EDGE);
+			}
+			from = to;
+		}
+	}
+
+	private static int shieldTop(int offset, int w, boolean wide) {
+		// A shallow dip through the thin rail, then a raised, flat cap at the outside edge.
+		int bend = w * 2 / 3;
+		int cap = w * 9 / 10;
+		int dip = wide ? 4 : 2;
+		int crest = wide ? -7 : -1;
+		if (offset <= bend) return dip * offset / bend;
+		if (offset >= cap) return crest;
+		return dip + (crest - dip) * (offset - bend) / (cap - bend);
+	}
+
+	private static void rail(GuiGraphicsExtractor g, int x, int y, int w, int height, int drop, int bg, int edge,
 			int filled, int fillColor, int fillInset) {
 		for (int offset = 0; offset < w; ) {
-			int dy = slope(offset, w);
+			int dy = slope(offset, w, drop);
 			int end = offset + 1;
-			while (end < w && slope(end, w) == dy) end++;
+			while (end < w && slope(end, w, drop) == dy) end++;
 			g.fill(x + offset, y + dy, x + end, y + dy + height, bg);
 			int from = Math.max(1, offset);
 			int to = Math.min(end, filled + 1);
@@ -106,23 +143,29 @@ final class FieldStatusInstrument {
 		g.fill(x, y, x + 1, y + height, edge);
 	}
 
-	private static void armorGuide(GuiGraphicsExtractor g, int x, int y, int w, int length) {
-		for (int dx = 0; dx < length; dx++) {
-			int dy = slope(dx + 2, w);
-			g.fill(x + dx, y + dy, x + dx + 1, y + dy + 1, ARMOR_GUIDE);
-			g.fill(x + dx, y + dy + 5, x + dx + 1, y + dy + 6, ARMOR_GUIDE);
+	private static void armorGuide(GuiGraphicsExtractor g, int x, int y, int w, int drop, int length, int height) {
+		for (int dx = 0; dx < length; ) {
+			int dy = slope(dx + 2, w, drop);
+			int end = dx + 1;
+			while (end < length && slope(end + 2, w, drop) == dy) end++;
+			g.fill(x + dx, y + dy, x + end, y + dy + 1, ARMOR_GUIDE);
+			g.fill(x + dx, y + dy + height - 1, x + end, y + dy + height, ARMOR_GUIDE);
+			dx = end;
 		}
-		for (int dx = 0; dx + 3 < length; dx += 6) {
-			for (int row = 0; row < 4; row++) {
-				int col = dx + row;
-				int sy = y + slope(col + 2, w) + row + 1;
-				g.fill(x + col, sy, x + col + 1, sy + 1, ARMOR_GUIDE);
+		for (int row = 1; row < height - 1; row++) {
+			for (int dx = row % 5; dx < length; dx += 5) {
+				int hatch = y + slope(dx + 2, w, drop) + row;
+				g.fill(x + dx, hatch, x + dx + 1, hatch + 1, ARMOR_GUIDE);
 			}
 		}
+		int leftEnd = y + slope(2, w, drop);
+		int rightEnd = y + slope(length + 1, w, drop);
+		g.fill(x, leftEnd, x + 1, leftEnd + height, ARMOR_GUIDE);
+		g.fill(x + length - 1, rightEnd, x + length, rightEnd + height, ARMOR_GUIDE);
 	}
 
-	private static int slope(int x, int w) {
-		return x * 5 / w;
+	private static int slope(int x, int w, int drop) {
+		return x * drop / w;
 	}
 
 	private static void stencil(GuiGraphicsExtractor g, int x, int y, int[] rows) {
