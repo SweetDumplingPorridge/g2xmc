@@ -1762,6 +1762,34 @@ public final class SliceGameTest {
 		helper.succeed();
 	}
 
+	/**
+	 * A quick manual re-entry keeps the recovery wait the player already earned.
+	 *
+	 * <p>Issue #38 ruling: only the entry-triggered initial wait is skipped; a delay from
+	 * spending stamina or taking a hit must survive. The old code reset both ready times
+	 * on every entry, which let a toggle wipe the wait.
+	 */
+	@GameTest(maxTicks = 40)
+	public void aQuickReentryKeepsTheStaminaRecoveryDelay(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		double cap = dev.g2xmc.combat.CombatResources.staminaMax(player);
+		dev.g2xmc.combat.CombatResources.spendStamina(player, cap * 0.10);
+		long learnedDelay = dev.g2xmc.combat.CombatResources.staminaReadyAt(player);
+		helper.assertTrue(learnedDelay > player.level().getGameTime(),
+				"precondition: spending stamina arms a recovery delay");
+
+		dev.g2xmc.combat.CombatLifecycle.exit(player,
+				dev.g2xmc.combat.CombatLifecycle.Reason.MANUAL);
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+
+		helper.assertTrue(dev.g2xmc.combat.CombatResources.staminaReadyAt(player) == learnedDelay,
+				"a quick re-entry must keep the delay, was "
+						+ dev.g2xmc.combat.CombatResources.staminaReadyAt(player)
+						+ " instead of " + learnedDelay);
+		helper.succeed();
+	}
+
 	/** Combat mode lets hunger drain and applies the live stamina cap (issue #38). */
 	@GameTest(maxTicks = 80)
 	public void combatModeLetsHungerDrainAndScalesTheCapLive(GameTestHelper helper) {
