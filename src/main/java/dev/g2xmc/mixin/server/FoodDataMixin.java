@@ -50,6 +50,8 @@ public abstract class FoodDataMixin {
 
 	/** Regeneration progress while a G2 mode is active. Dropped on every mode change. */
 	private static final Map<UUID, Integer> G2_REGEN = new HashMap<>();
+	/** Starvation progress while a G2 mode is active, seeded from the vanilla timer. */
+	private static final Map<UUID, Integer> G2_STARVE = new HashMap<>();
 	private static final Map<UUID, Integer> G2_MODE = new HashMap<>();
 
 	@Inject(method = "tick", at = @At("HEAD"), cancellable = true)
@@ -59,14 +61,25 @@ public abstract class FoodDataMixin {
 		boolean exitWindow = !combat && CombatSession.withinExitRegenWindow(player);
 		int mode = combat ? MODE_COMBAT : exitWindow ? MODE_EXIT_WINDOW : MODE_VANILLA;
 		if (mode == MODE_VANILLA) {
+			// Return the vanilla timer with only the starvation phase it earned while
+			// starving. Handing back regeneration or starvation progress here would let
+			// the vanilla fast branch cash it in on the next tick (PR #39 review).
+			if (G2_MODE.containsKey(id)) {
+				this.tickTimer = this.foodLevel <= 0 ? G2_STARVE.getOrDefault(id, 0) : 0;
+			}
 			G2_REGEN.remove(id);
+			G2_STARVE.remove(id);
 			G2_MODE.remove(id);
 			return;
 		}
 		if (G2_MODE.getOrDefault(id, MODE_VANILLA) != mode) {
 			// Any state change starts regeneration from zero: progress from the previous
-			// interval is not valid for the next one.
+			// interval is not valid for the next one. Starvation keeps its phase by being
+			// seeded from the vanilla timer and advancing in G2_STARVE, while the vanilla
+			// field is parked at zero so vanilla cannot read it while G2 owns the tick.
 			G2_REGEN.put(id, 0);
+			G2_STARVE.put(id, this.foodLevel <= 0 ? this.tickTimer : 0);
+			this.tickTimer = 0;
 			G2_MODE.put(id, mode);
 		}
 		ci.cancel();
@@ -95,18 +108,21 @@ public abstract class FoodDataMixin {
 			}
 			G2_REGEN.put(id, progress);
 		} else if (this.foodLevel <= 0) {
-			// Vanilla phase: the same shared timer, the same 80-tick starvation interval.
-			this.tickTimer++;
-			if (this.tickTimer >= 80) {
+			// Vanilla phase: the starvation counter, seeded from the vanilla timer and
+			// advanced with the same 80-tick interval.
+			int starving = G2_STARVE.getOrDefault(id, 0) + 1;
+			if (starving >= 80) {
 				Difficulty difficulty = player.level().getDifficulty();
 				if (player.getHealth() > 10.0F || difficulty == Difficulty.HARD
 						|| player.getHealth() > 1.0F && difficulty == Difficulty.NORMAL) {
 					player.hurtServer(player.level(), player.damageSources().starve(), 1.0F);
 				}
-				this.tickTimer = 0;
+				starving = 0;
 			}
+			G2_STARVE.put(id, starving);
 		} else {
 			G2_REGEN.put(id, 0);
+			G2_STARVE.put(id, 0);
 		}
 	}
 
