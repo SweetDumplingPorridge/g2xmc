@@ -1833,6 +1833,71 @@ public final class SliceGameTest {
 		helper.succeed();
 	}
 
+	/**
+	 * Combat food regeneration takes 100 ticks at 20 HP and never uses saturation.
+	 *
+	 * <p>Issue #38 §3: the saturation fast branch is off in combat, and the food branch
+	 * heals 1 HP per max(10, ceil(2000 / maxHealth)) ticks.
+	 */
+	@GameTest(maxTicks = 80)
+	public void combatFoodRegenerationTakesOneHundredTicks(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.getFoodData().setFoodLevel(20);
+		player.getFoodData().setSaturation(0.0f);
+		player.setHealth(10.0f);
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+
+		float start = player.getHealth();
+		for (int i = 0; i < 99; i++) {
+			player.getFoodData().tick(player);
+		}
+		helper.assertTrue(player.getHealth() == start,
+				"no heal before 100 ticks, health was " + player.getHealth());
+		player.getFoodData().tick(player);
+		helper.assertTrue(player.getHealth() == start + 1.0f,
+				"the 100th tick must heal 1 HP, health was " + player.getHealth());
+
+		// Saturation must not bring the fast branch back.
+		player.getFoodData().setSaturation(10.0f);
+		float before = player.getHealth();
+		for (int i = 0; i < 20; i++) {
+			player.getFoodData().tick(player);
+		}
+		helper.assertTrue(player.getHealth() == before,
+				"saturation fast regeneration must stay off in combat, health was "
+						+ player.getHealth());
+		helper.succeed();
+	}
+
+	/**
+	 * During the 200-tick exit window the food branch keeps vanilla 80 ticks, the
+	 * saturation fast branch stays off.
+	 */
+	@GameTest(maxTicks = 80)
+	public void theExitWindowDisablesOnlySaturationFastRegeneration(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.getFoodData().setFoodLevel(20);
+		player.getFoodData().setSaturation(10.0f);
+		player.setHealth(10.0f);
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		dev.g2xmc.combat.CombatLifecycle.exit(player,
+				dev.g2xmc.combat.CombatLifecycle.Reason.MANUAL);
+		helper.assertTrue(dev.g2xmc.combat.CombatSession.withinExitRegenWindow(player),
+				"precondition: the exit window is open");
+
+		float start = player.getHealth();
+		for (int i = 0; i < 79; i++) {
+			player.getFoodData().tick(player);
+		}
+		helper.assertTrue(player.getHealth() == start,
+				"no vanilla fast heal inside the window (saturation was ignored), health was "
+						+ player.getHealth());
+		player.getFoodData().tick(player);
+		helper.assertTrue(player.getHealth() == start + 1.0f,
+				"the food branch heals on the vanilla 80th tick, health was " + player.getHealth());
+		helper.succeed();
+	}
+
 	/** Combat mode lets hunger drain and applies the live stamina cap (issue #38). */
 	@GameTest(maxTicks = 80)
 	public void combatModeLetsHungerDrainAndScalesTheCapLive(GameTestHelper helper) {

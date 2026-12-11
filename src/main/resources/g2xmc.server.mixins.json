@@ -3,7 +3,8 @@
   "package": "dev.g2xmc.mixin.server",
   "compatibilityLevel": "JAVA_25",
   "server": [
-    "ServerGamePacketListenerMixin"
+    "ServerGamePacketListenerMixin",
+    "FoodDataMixin"
   ],
   "injectors": {
     "defaultRequire": 1
