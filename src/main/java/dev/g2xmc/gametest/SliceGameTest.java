@@ -1725,6 +1725,30 @@ public final class SliceGameTest {
 		helper.succeed();
 	}
 
+	/**
+	 * Test-only write to the exit-window table.
+	 *
+	 * <p>The window is measured in game ticks, and the GameTest runner stops the
+	 * server between batches ({@code SERVER_STOPPED} resets the server-scoped tables;
+	 * one run emitted five resets), so a fixture that waits 200 real ticks can lose
+	 * the row half-way and then pass or fail for the wrong reason. Seeding the exact
+	 * elapsed value exercises the real {@code withinExitRegenWindow} arithmetic on
+	 * both sides of the boundary without waiting.
+	 */
+	@SuppressWarnings("unchecked")
+	private static void seedLeftAt(ServerPlayer player, long leftAt) {
+		try {
+			var field = dev.g2xmc.combat.CombatSession.class.getDeclaredField("LEFT_AT");
+			field.setAccessible(true);
+			Object map = field.get(null);
+			if (map instanceof java.util.Map<?, ?> raw) {
+				((java.util.Map<Object, Object>) raw).put(player.getUUID(), leftAt);
+			}
+		} catch (ReflectiveOperationException e) {
+			throw new AssertionError("could not seed the exit-window table", e);
+		}
+	}
+
 	private static int statTotal(ItemStack stack) {
 		var points = stack.get(G2Components.STAT_POINTS);
 		if (points == null) {
@@ -1947,6 +1971,270 @@ public final class SliceGameTest {
 		player.getFoodData().tick(player);
 		helper.assertTrue(player.getHealth() == start + 1.0f,
 				"the food branch heals on the vanilla 80th tick, health was " + player.getHealth());
+		helper.succeed();
+	}
+
+	/**
+	 * Starvation progress earned inside the exit window must not become fast-regeneration
+	 * progress when the window ends (the remaining PR #39 BLOCK).
+	 *
+	 * <p>The vanilla fast branch and the starvation branch share one {@code tickTimer}.
+	 * While G2 owns the tick the vanilla field is parked at zero and the starvation phase
+	 * lives in a G2 counter; at the handoff the counter is given back only while the
+	 * player is still starving. Otherwise the first vanilla tick after the window would
+	 * read 70 and cash it in as a saturation fast heal.
+	 *
+	 * <p>The mock player's food data is <b>not</b> ticked by the server (only
+	 * {@code ServerGamePacketListenerImpl#tickPlayer} calls {@code FoodData.tick}), so the
+	 * explicit ticks below are the only food ticks in the fixture. The window is walked
+	 * across its 199/200 boundary through {@link #seedLeftAt} rather than by waiting,
+	 * because the batch runner resets the server-scoped tables mid-run.
+	 */
+	@GameTest(maxTicks = 280)
+	public void windowStarvationProgressDoesNotBecomeFastRegeneration(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.getFoodData().setFoodLevel(20);
+		player.getFoodData().setSaturation(0.0f);
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		helper.assertTrue(dev.g2xmc.combat.CombatState.isActive(player.getUUID()),
+				"precondition: combat mode did not turn on");
+		helper.assertTrue(dev.g2xmc.combat.CombatSession.inSession(player),
+				"precondition: setCombat did not open a session");
+
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, false);
+		helper.assertFalse(dev.g2xmc.combat.CombatState.isActive(player.getUUID()),
+				"precondition: combat mode did not turn off");
+		helper.assertFalse(dev.g2xmc.combat.CombatSession.inSession(player),
+				"precondition: the session outlived the manual exit");
+		helper.assertTrue(dev.g2xmc.combat.CombatSession.withinExitRegenWindow(player),
+				"precondition: a manual exit must open the regeneration window");
+
+		player.setHealth(19.0f);
+		player.getFoodData().setFoodLevel(0);
+		player.getFoodData().setSaturation(0.0f);
+		for (int i = 0; i < 70; i++) {
+			player.getFoodData().tick(player);
+		}
+		helper.assertTrue(player.getHealth() == 19.0f,
+				"precondition: 70 starvation ticks must not damage yet, health was " + player.getHealth());
+
+		// Eating inside the window: the starvation phase is abandoned, not banked.
+		player.getFoodData().setFoodLevel(20);
+		player.getFoodData().setSaturation(10.0f);
+
+		// Walk the boundary explicitly (see seedLeftAt): 199 is inside, 200 is not.
+		long now = player.level().getGameTime();
+		seedLeftAt(player, now - 199);
+		helper.assertTrue(dev.g2xmc.combat.CombatSession.withinExitRegenWindow(player),
+				"precondition: 199 ticks since the exit is still inside the window");
+		seedLeftAt(player, now - 200);
+		helper.assertFalse(dev.g2xmc.combat.CombatSession.withinExitRegenWindow(player),
+				"precondition: 200 ticks since the exit ends the window");
+		helper.assertTrue(player.getFoodData().getFoodLevel() == 20,
+				"precondition: the fixture still has full hunger");
+
+		float before = player.getHealth();
+		player.getFoodData().tick(player);
+		helper.assertTrue(player.getHealth() == before,
+				"the first vanilla tick after the window must not cash in the starvation phase, health was "
+						+ player.getHealth() + " (was " + before + ")");
+		helper.succeed();
+	}
+
+	/**
+	 * The exit window really is 200 ticks: still open at 199, vanilla again at 200.
+	 *
+	 * <p>See {@link #seedLeftAt}: the fixture seeds the exact elapsed value instead of
+	 * waiting 200 real ticks, because the batch runner resets the server-scoped tables
+	 * mid-run. Inside the window the saturation fast branch must stay off and must not
+	 * spend saturation; at 200 the vanilla branch is back and heals on its 10th tick.
+	 */
+	@GameTest(maxTicks = 80)
+	public void theExitWindowEndsAtTheTwoHundredthTick(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.getFoodData().setFoodLevel(20);
+		player.getFoodData().setSaturation(10.0f);
+		player.setHealth(10.0f);
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, false);
+		helper.assertTrue(dev.g2xmc.combat.CombatSession.withinExitRegenWindow(player),
+				"precondition: the exit window is open");
+
+		long now = player.level().getGameTime();
+		seedLeftAt(player, now - 199);
+		helper.assertTrue(dev.g2xmc.combat.CombatSession.withinExitRegenWindow(player),
+				"199 ticks since the exit must still be inside the window");
+		for (int i = 0; i < 20; i++) {
+			player.getFoodData().tick(player);
+		}
+		helper.assertTrue(player.getHealth() == 10.0f,
+				"saturation fast regeneration must stay off inside the window, health was "
+						+ player.getHealth());
+		helper.assertTrue(player.getFoodData().getSaturationLevel() == 10.0f,
+				"the in-window branch must not spend saturation, was "
+						+ player.getFoodData().getSaturationLevel());
+
+		seedLeftAt(player, now - 200);
+		helper.assertFalse(dev.g2xmc.combat.CombatSession.withinExitRegenWindow(player),
+				"200 ticks since the exit must end the window");
+		for (int i = 0; i < 10; i++) {
+			player.getFoodData().tick(player);
+		}
+		helper.assertTrue(player.getHealth() == 11.0f,
+				"vanilla fast regeneration is back after the window, health was " + player.getHealth());
+		helper.succeed();
+	}
+
+	/**
+	 * Entering combat keeps the 80-tick starvation phase the player already earned.
+	 *
+	 * <p>The mock player starts inside its 60-tick "client loaded" window, during which
+	 * {@code ServerPlayer#isInvulnerableTo} refuses all damage; the fixture waits it out
+	 * before starving the player. 79 vanilla ticks leave the timer at 79, and the first
+	 * combat tick must take it to 80 and damage. A counter seeded at zero instead would
+	 * need another 79 ticks and the assertion would see 19.
+	 */
+	@GameTest(maxTicks = 160)
+	public void enteringCombatKeepsTheEarnedStarvationPhase(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+		helper.runAfterDelay(65, () -> {
+			player.getFoodData().setFoodLevel(0);
+			player.getFoodData().setSaturation(0.0f);
+			player.setHealth(19.0f);
+			for (int i = 0; i < 79; i++) {
+				player.getFoodData().tick(player);
+			}
+			helper.assertTrue(player.getHealth() == 19.0f,
+					"precondition: no starvation damage before the 80th vanilla tick, health was "
+							+ player.getHealth());
+
+			dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+			helper.assertTrue(dev.g2xmc.combat.CombatState.isActive(player.getUUID()),
+					"precondition: combat mode did not turn on");
+			player.getFoodData().tick(player);
+			helper.assertTrue(player.getHealth() == 18.0f,
+					"entering combat must keep the earned starvation phase, health was "
+							+ player.getHealth());
+			player.getFoodData().tick(player);
+			helper.assertTrue(player.getHealth() == 18.0f,
+					"the phase must restart from zero after the hit, health was " + player.getHealth());
+			helper.succeed();
+		});
+	}
+
+	/**
+	 * Leaving combat hands the earned starvation phase back exactly once.
+	 *
+	 * <p>79 combat ticks leave the private counter at 79. The disconnect exit returns
+	 * that value to the vanilla timer, so the very next tick is the 80th and damages;
+	 * neither dropping it nor keeping both counters running may lose or double the hit.
+	 */
+	@GameTest(maxTicks = 160)
+	public void leavingCombatKeepsTheEarnedStarvationPhaseInsteadOfReplayingIt(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+		helper.runAfterDelay(65, () -> {
+			player.getFoodData().setFoodLevel(0);
+			player.getFoodData().setSaturation(0.0f);
+			player.setHealth(19.0f);
+			dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+			helper.assertTrue(dev.g2xmc.combat.CombatSession.inSession(player),
+					"precondition: setCombat did not open a session");
+			for (int i = 0; i < 79; i++) {
+				player.getFoodData().tick(player);
+			}
+			helper.assertTrue(player.getHealth() == 19.0f,
+					"precondition: no starvation damage before the 80th combat tick, health was "
+							+ player.getHealth());
+
+			dev.g2xmc.combat.CombatLifecycle.exit(player,
+					dev.g2xmc.combat.CombatLifecycle.Reason.DISCONNECT);
+			player.getFoodData().tick(player);
+			helper.assertTrue(player.getHealth() == 18.0f,
+					"the first vanilla tick after the switch must damage on the earned 80th tick, health was "
+							+ player.getHealth());
+			player.getFoodData().tick(player);
+			helper.assertTrue(player.getHealth() == 18.0f,
+					"the switch must not replay the hit, health was " + player.getHealth());
+			helper.succeed();
+		});
+	}
+
+	/**
+	 * Every combat food heal pays the vanilla 6 exhaustion.
+	 *
+	 * <p>At zero saturation the settlement takes 4 exhaustion off and one hunger point,
+	 * so the heal is visible as food 20 -> 19 on the next tick.
+	 */
+	@GameTest(maxTicks = 180)
+	public void aCombatFoodHealPaysSixExhaustion(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.getFoodData().setFoodLevel(20);
+		player.getFoodData().setSaturation(0.0f);
+		player.setHealth(19.0f);
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		for (int i = 0; i < 100; i++) {
+			player.getFoodData().tick(player);
+		}
+		helper.assertTrue(player.getHealth() == 20.0f,
+				"the 100th combat tick must heal 1 HP, health was " + player.getHealth());
+		player.getFoodData().tick(player);
+		helper.assertTrue(player.getFoodData().getFoodLevel() == 19,
+				"the heal must cost 6 exhaustion (one hunger point at zero saturation), food was "
+						+ player.getFoodData().getFoodLevel());
+		helper.succeed();
+	}
+
+	/** With natural regeneration off no G2 branch may heal (issue #38 acceptance). */
+	@GameTest(maxTicks = 240)
+	public void disablingNaturalRegenerationStopsCombatFoodHealing(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		var rules = player.level().getGameRules();
+		rules.set(net.minecraft.world.level.gamerules.GameRules.NATURAL_HEALTH_REGENERATION, false,
+				player.level().getServer());
+		try {
+			player.getFoodData().setFoodLevel(20);
+			player.getFoodData().setSaturation(10.0f);
+			player.setHealth(10.0f);
+			dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+			for (int i = 0; i < 200; i++) {
+				player.getFoodData().tick(player);
+			}
+			helper.assertTrue(player.getHealth() == 10.0f,
+					"natural regeneration off must stop every G2 heal, health was " + player.getHealth());
+
+			dev.g2xmc.combat.WeaponSlots.setCombat(player, false);
+			helper.assertTrue(dev.g2xmc.combat.CombatSession.withinExitRegenWindow(player),
+					"precondition: the exit window is open");
+			for (int i = 0; i < 200; i++) {
+				player.getFoodData().tick(player);
+			}
+			helper.assertTrue(player.getHealth() == 10.0f,
+					"the exit window must respect the game rule too, health was " + player.getHealth());
+		} finally {
+			rules.set(net.minecraft.world.level.gamerules.GameRules.NATURAL_HEALTH_REGENERATION, true,
+					player.level().getServer());
+		}
+		helper.succeed();
+	}
+
+	/** Outside combat and the exit window vanilla fast regeneration is untouched. */
+	@GameTest(maxTicks = 80)
+	public void vanillaFastRegenerationIsUntouchedOutsideCombat(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.getFoodData().setFoodLevel(20);
+		player.getFoodData().setSaturation(10.0f);
+		player.setHealth(10.0f);
+		helper.assertFalse(dev.g2xmc.combat.CombatSession.inSession(player),
+				"precondition: the player is not in combat");
+		helper.assertFalse(dev.g2xmc.combat.CombatSession.withinExitRegenWindow(player),
+				"precondition: no exit window is running");
+		for (int i = 0; i < 10; i++) {
+			player.getFoodData().tick(player);
+		}
+		helper.assertTrue(player.getHealth() == 11.0f,
+				"vanilla fast regeneration heals on the 10th tick, health was " + player.getHealth());
 		helper.succeed();
 	}
 
