@@ -1,8 +1,12 @@
 package dev.g2xmc.player;
 
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import java.util.function.Function;
 
 import com.mojang.serialization.Codec;
@@ -10,6 +14,7 @@ import com.mojang.serialization.Dynamic;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import dev.g2xmc.character.Characters;
 import dev.g2xmc.combat.WeaponLoadout;
+import net.minecraft.core.UUIDUtil;
 
 /**
  * Root player data: active character plus every character's own state, and the
@@ -34,7 +39,7 @@ public final class PlayerProfile {
 	 * shadow an unknown one. Without that, "read leniently" would mean "silently
 	 * delete on the next autosave".
 	 */
-	public static final int SCHEMA = 3;
+	public static final int SCHEMA = 4;
 
 	// The codec omits values equal to its default. Keep this sentinel below
 	// every real version so current saves always write their schema explicitly.
@@ -43,7 +48,7 @@ public final class PlayerProfile {
 
 	/** Field names this build's codec emits; anything else is preserved verbatim. */
 	public static final Set<String> FIELDS = Set.of("schema", "active", "characters", "loadout", "ascension",
-			"credits", "tech", "scrap");
+			"credits", "tech", "scrap", "settled", "pending");
 
 	public int schemaVersion = SCHEMA;
 	public String active = "aya";
@@ -58,8 +63,106 @@ public final class PlayerProfile {
 	public long tech;
 	/** ECO_bullet equivalent, kept as a counter next to the item form. */
 	public long scrap;
+	/**
+	 * Settlement ids this player has already been charged for.
+	 *
+	 * <p>Why this exists (PR #32 review, required fix 1): the balance and the world
+	 * receipt persist separately, so a crash between "money left the account" and
+	 * "the receipt says paid" leaves a state where replaying the settlement would
+	 * charge again. The receipt alone cannot tell "never charged" from "charged, record
+	 * lost"; this ledger can, because it is written in the same save as the balance.
+	 *
+	 * <p><b>Not evicted.</b> An earlier version kept the newest 64 ids, which made the
+	 * deduplication guarantee depend on that bound: after enough purchases, an old
+	 * settlement whose receipt lost its paid flag would no longer be recognised and could
+	 * be charged twice (PR #31 review). Growth is one 16-byte id per <em>paid</em>
+	 * settlement; there is no eviction rule that is safe without a cross-store
+	 * acknowledgement, so this keeps them all until one exists.
+	 *
+	 * <p>A set, not a list: reconciliation asks "is this id here" once per receipt on
+	 * every login, and a list made that quadratic in the number of purchases
+	 * (PR #34 review, NOTE-2). The codec still writes a list.
+	 */
+	public final Set<UUID> settled = new LinkedHashSet<>();
+	/**
+	 * Purchases this player has been charged for whose world receipt is not confirmed yet.
+	 *
+	 * <p>Why this exists (cloud review on `dfe4aac`): the charge lives here and the ledger
+	 * lives in the world save. If the world write is lost while the player save lands, the
+	 * money is gone and the world has no record of what it was for — the {@link #settled}
+	 * ids alone cannot rebuild an authorization. Recording the purchase content in this
+	 * save, next to the balance, makes that impossible: one save carries both the debit and
+	 * the reason for it.
+	 *
+	 * <p>Entries are dropped once the world receipt is complete.
+	 */
+	public final List<PendingCharge> pending = new ArrayList<>();
+
+	/**
+	 * The part of an intent a player save needs to recreate the world receipt.
+	 *
+	 * <p>Facility and kind are stored by name: an unknown name from a newer build is
+	 * dropped on load instead of failing the whole profile, the same rule the rest of this
+	 * class uses.
+	 */
+	public record PendingCharge(UUID settlementId, UUID worldId, UUID campId, String facility,
+			String kind, long fee, boolean giftDue) {
+		public static final Codec<PendingCharge> CODEC = RecordCodecBuilder.create(i -> i.group(
+				UUIDUtil.CODEC.fieldOf("settlement").forGetter(PendingCharge::settlementId),
+				UUIDUtil.CODEC.fieldOf("world").forGetter(PendingCharge::worldId),
+				UUIDUtil.CODEC.fieldOf("camp").forGetter(PendingCharge::campId),
+				Codec.STRING.fieldOf("facility").forGetter(PendingCharge::facility),
+				Codec.STRING.fieldOf("kind").forGetter(PendingCharge::kind),
+				Codec.LONG.fieldOf("fee").forGetter(PendingCharge::fee),
+				Codec.BOOL.optionalFieldOf("gift_due", false).forGetter(PendingCharge::giftDue)
+		).apply(i, PendingCharge::new));
+	}
 	/** Fields of a newer schema, preserved so a save cannot downgrade them away. */
 	private Map<String, Dynamic<?>> unknownFields = Map.of();
+
+	/**
+	 * The pending list, decoded entry by entry.
+	 *
+	 * <p>A strict list would fail the whole field on one bad entry, and Fabric treats a
+	 * failed attachment as "skip it" — the player would lose the balance and every
+	 * authorization with it. This matches the rest of the save: unreadable entries are
+	 * dropped and logged, the profile survives (PR #34 review, P2).
+	 */
+	private static final Codec<List<PendingCharge>> PENDING_LIST = new Codec<>() {
+		@Override
+		public <T> com.mojang.serialization.DataResult<com.mojang.datafixers.util.Pair<List<PendingCharge>, T>>
+				decode(com.mojang.serialization.DynamicOps<T> ops, T input) {
+			List<PendingCharge> kept = new ArrayList<>();
+			var list = ops.getList(input);
+			if (list.result().isEmpty()) {
+				list.error().ifPresent(error -> dev.g2xmc.G2xmc.LOGGER.warn(
+						"player profile: 'pending' is not a list, treating it as empty: {}", error.message()));
+				return com.mojang.serialization.DataResult.success(
+						com.mojang.datafixers.util.Pair.of(kept, input));
+			}
+			list.result().get().accept(element ->
+					PendingCharge.CODEC.parse(ops, element)
+							.resultOrPartial(error -> dev.g2xmc.G2xmc.LOGGER.warn(
+									"player profile: dropping an unreadable pending settlement: {}", error))
+							.ifPresent(kept::add));
+			return com.mojang.serialization.DataResult.success(
+					com.mojang.datafixers.util.Pair.of(kept, input));
+		}
+
+		@Override
+		public <T> com.mojang.serialization.DataResult<T> encode(List<PendingCharge> input,
+				com.mojang.serialization.DynamicOps<T> ops, T prefix) {
+			com.mojang.serialization.ListBuilder<T> builder = ops.listBuilder();
+			for (PendingCharge pending : input) {
+				// One unencodable entry must not make the whole profile save fail.
+				PendingCharge.CODEC.encodeStart(ops, pending)
+						.resultOrPartial(error -> dev.g2xmc.G2xmc.LOGGER.warn(
+								"player profile: dropping an unencodable pending settlement: {}", error))
+						.ifPresent(builder::add);
+			}
+			return builder.build(prefix);
+		}
+	};
 
 	private static final Codec<PlayerProfile> RECORD = RecordCodecBuilder.<PlayerProfile>create(instance -> instance.group(
 			Codec.INT.optionalFieldOf("schema", UNVERSIONED_SCHEMA).forGetter(p -> p.schemaVersion),
@@ -71,14 +174,19 @@ public final class PlayerProfile {
 			Codec.INT.optionalFieldOf("ascension", 0).forGetter(p -> p.ascension),
 			Codec.LONG.optionalFieldOf("credits", 0L).forGetter(p -> p.credits),
 			Codec.LONG.optionalFieldOf("tech", 0L).forGetter(p -> p.tech),
-			Codec.LONG.optionalFieldOf("scrap", 0L).forGetter(p -> p.scrap)
+			Codec.LONG.optionalFieldOf("scrap", 0L).forGetter(p -> p.scrap),
+			Codec.STRING.listOf().optionalFieldOf("settled", List.of()).forGetter(
+					p -> p.settled.stream().map(UUID::toString).toList()),
+			PENDING_LIST.optionalFieldOf("pending", List.of())
+					.forGetter(p -> p.pending)
 	).apply(instance, PlayerProfile::fromCodec));
 
 	public static final Codec<PlayerProfile> CODEC = SchemaCompat.preservingUnknown(RECORD, FIELDS,
 			PlayerProfile::unknownFields, PlayerProfile::unknownFields);
 
 	private static PlayerProfile fromCodec(int schema, String active, Map<String, CharacterState> characters,
-			WeaponLoadout loadout, int ascension, long credits, long tech, long scrap) {
+			WeaponLoadout loadout, int ascension, long credits, long tech, long scrap,
+			List<String> settled, List<PendingCharge> pending) {
 		PlayerProfile profile = new PlayerProfile();
 		// Never lower the number: after this build saves, the file really is at least
 		// SCHEMA. Never invent a higher one either, so a newer build can still see
@@ -91,8 +199,38 @@ public final class PlayerProfile {
 		profile.credits = credits;
 		profile.tech = tech;
 		profile.scrap = scrap;
+		for (String id : settled) {
+			try {
+				profile.settled.add(UUID.fromString(id));
+			} catch (IllegalArgumentException ignored) {
+				// A malformed id is dropped; refusing the whole profile over it would
+				// cost the player everything else they own.
+			}
+		}
+		profile.pending.addAll(pending);
 		profile.ensureDefaults();
 		return profile;
+	}
+
+	// --- settlement charge ledger ------------------------------------------
+
+	/** True when this profile already recorded a charge for {@code settlementId}. */
+	public boolean hasSettled(UUID settlementId) {
+		return settled.contains(settlementId);
+	}
+
+	/**
+	 * Records that {@code settlementId} was charged, in the same save as the balance.
+	 *
+	 * <p>Called in the same save as the balance change, which is what makes it
+	 * authoritative: a receipt that lost its {@code paid} flag can be replayed, and this
+	 * says the money already left. Ids are never dropped; see {@link #settled}.
+	 */
+	public void markSettled(UUID settlementId) {
+		if (settled.contains(settlementId)) {
+			return;
+		}
+		settled.add(settlementId);
 	}
 
 	/** True when the save was written by a build with a newer schema. */

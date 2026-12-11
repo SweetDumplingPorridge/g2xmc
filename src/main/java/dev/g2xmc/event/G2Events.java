@@ -48,6 +48,12 @@ public final class G2Events {
 						player.getGameProfile().name(), loaded.schemaVersion,
 						dev.g2xmc.player.PlayerProfile.SCHEMA);
 			}
+			// Resume anything this payer left half-done <b>before</b> publishing the
+			// profile: recovery may charge, and a snapshot sent first would show the old
+			// balance until the next sync (PR #32 review, required fix C).
+			// The player object is passed explicitly: JOIN fires before placeNewPlayer
+			// registers the player, so a lookup by UUID returns null here.
+			dev.g2xmc.world.camp.CampPurchases.recoverFor(server, player.getUUID(), player);
 			// One publish entry: normalises the save (layer-11 auto nodes), applies
 			// attributes, records the fingerprint and sends both snapshots.
 			dev.g2xmc.player.Progression.publish(player);

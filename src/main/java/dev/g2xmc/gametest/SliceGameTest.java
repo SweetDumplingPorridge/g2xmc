@@ -4179,4 +4179,963 @@ public final class SliceGameTest {
 				"the sync must reach the connection's channel, not just be constructed");
 		helper.succeed();
 	}
+
+	/**
+	 * A charge whose receipt lost its {@code paid} flag must not be charged again.
+	 *
+	 * <p>PR #32 review, required fix 1, and the window the earlier test missed: the balance
+	 * and the world receipt persist separately, so "receipt says unpaid" can mean "money
+	 * left, record lost". The player's own save carries a settlement ledger for exactly
+	 * this, and replaying must consult it.
+	 */
+	@GameTest(maxTicks = 40)
+	public void aLostPaidFlagDoesNotChargeThePlayerTwice(GameTestHelper helper) {
+		var server = helper.getLevel().getServer();
+		ServerPlayer player = campPayer(helper, 500);
+		var data = new dev.g2xmc.world.camp.CampSavedData();
+		data.claim(dev.g2xmc.world.camp.FacilityAuthorization.Facility.WEAPON_VAULT);
+		var camp = data.registerCamp(helper.getLevel().dimension(), 50, 64, 50);
+		var settlement = new java.util.UUID(6, 1);
+		long fee = dev.g2xmc.world.camp.CampPurchases.STANDARD_FEE;
+		long before = balanceOf(player);
+
+		// A complete, successful paid purchase.
+		var bought = dev.g2xmc.world.camp.CampPurchases.buy(server, data, player,
+				settlement, camp.campId(),
+				dev.g2xmc.world.camp.FacilityAuthorization.Facility.WEAPON_VAULT, null);
+		helper.assertTrue(bought instanceof dev.g2xmc.world.camp.CampPurchases.Bought,
+				"the purchase should succeed, got " + bought);
+		helper.assertTrue(balanceOf(player) == before - fee, "the charge landed");
+		helper.assertTrue(dev.g2xmc.player.Profiles.get(player).hasSettled(settlement),
+				"the player's own save must record the charge");
+
+		// Simulate the receipt losing its paid flag while the world data survived.
+		// putJournal OR-s the flags (a replay must not undo a landed step), so this has to
+		// replace the receipt outright — that is what a save that lost the write looks like.
+		data.putReceipt(new dev.g2xmc.world.camp.CampSavedData.Receipt(
+				settlement, data.worldId(), camp.campId(),
+				dev.g2xmc.world.camp.FacilityAuthorization.Facility.WEAPON_VAULT,
+				player.getUUID(), dev.g2xmc.world.camp.FacilityAuthorization.FeeKind.STANDARD,
+				fee, false, false, true, false, false));
+		helper.assertFalse(data.receipt(settlement).orElseThrow().paid(),
+				"precondition: the receipt no longer says paid");
+
+		// Replaying the settlement must notice the money already moved.
+		dev.g2xmc.world.camp.CampPurchases.recover(server, data);
+
+		helper.assertTrue(balanceOf(player) == before - fee,
+				"the replay must not charge again: " + balanceOf(player) + " should still be "
+						+ (before - fee));
+		helper.succeed();
+	}
+
+	/**
+	 * A completed receipt must not hide a charge that never persisted.
+	 *
+	 * <p>Issue #31 review, blocking: recovery walks unfinished records only, so a receipt
+	 * that is already complete (paid, authorized) is never looked at again. If the player
+	 * save did not land, the camp stays authorized and the money is never taken. The player
+	 * save is the authority, so the login path reconciles completed receipts too.
+	 */
+	@GameTest(maxTicks = 40)
+	public void aCompletedReceiptDoesNotHideALostCharge(GameTestHelper helper) {
+		var server = helper.getLevel().getServer();
+		ServerPlayer player = campPayer(helper, 500);
+		// recoverFor reads the server's own store, so seed that one.
+		var data = dev.g2xmc.world.camp.CampPurchases.data(server);
+		data.claim(dev.g2xmc.world.camp.FacilityAuthorization.Facility.WEAPON_VAULT);
+		var camp = data.registerCamp(helper.getLevel().dimension(), 54, 64, 54);
+		var settlement = new java.util.UUID(6, 3);
+		long fee = dev.g2xmc.world.camp.CampPurchases.STANDARD_FEE;
+
+		// The world side: a fully completed receipt. Nothing marks it as needing recovery.
+		data.putReceipt(new dev.g2xmc.world.camp.CampSavedData.Receipt(
+				settlement, data.worldId(), camp.campId(),
+				dev.g2xmc.world.camp.FacilityAuthorization.Facility.WEAPON_VAULT,
+				player.getUUID(), dev.g2xmc.world.camp.FacilityAuthorization.FeeKind.STANDARD,
+				fee, false, true, true, true, true));
+		helper.assertTrue(data.receipt(settlement).orElseThrow().complete(),
+				"precondition: the receipt is complete, so recovery's unfinished scan skips it");
+
+		// The player side: the save that landed never charged.
+		var profile = dev.g2xmc.player.Profiles.get(player);
+		profile.credits = 500;
+		profile.settled.clear();
+		helper.assertFalse(profile.hasSettled(settlement),
+				"precondition: the player save did not record the charge");
+
+		// Reload the world file before the login: the state must come from the save, not
+		// from the objects this test just built (PR #34 review, NOTE-4).
+		var reloaded = data.roundTrip();
+		int charged = dev.g2xmc.world.camp.CampPurchases.recoverFor(
+				server, reloaded, player.getUUID(), null);
+		helper.assertTrue(charged == 1, "the login path must charge the lost receipt, got " + charged);
+		helper.assertTrue(balanceOf(player) == 500 - fee,
+				"the charge must be taken exactly once, got " + balanceOf(player));
+		helper.assertTrue(profile.hasSettled(settlement), "and recorded in the player save");
+
+		// A second login, again against freshly reloaded world data, must charge nothing.
+		int again = dev.g2xmc.world.camp.CampPurchases.recoverFor(
+				server, reloaded.roundTrip(), player.getUUID(), null);
+		helper.assertTrue(again == 0, "a second login must find nothing to charge, got " + again);
+		helper.assertTrue(balanceOf(player) == 500 - fee,
+				"and must not charge again, got " + balanceOf(player));
+		helper.succeed();
+	}
+
+	/**
+	 * A world receipt saying "paid" must not by itself prove the money left.
+	 *
+	 * <p>Issue #31 review, required fix 2: the two stores persist separately, so this is the
+	 * opposite order to {@link #aLostPaidFlagDoesNotChargeThePlayerTwice}. The world save
+	 * landed (receipt paid, authorization missing) but the player save did not (full balance,
+	 * no charge id). Trusting the world flag would hand out a free authorization; the
+	 * authority is the player save, so recovery has to take the money — exactly once.
+	 */
+	@GameTest(maxTicks = 40)
+	public void aWorldReceiptAloneDoesNotProveTheChargeLanded(GameTestHelper helper) {
+		var server = helper.getLevel().getServer();
+		ServerPlayer player = campPayer(helper, 500);
+		var data = new dev.g2xmc.world.camp.CampSavedData();
+		data.claim(dev.g2xmc.world.camp.FacilityAuthorization.Facility.WEAPON_VAULT);
+		var camp = data.registerCamp(helper.getLevel().dimension(), 52, 64, 52);
+		var settlement = new java.util.UUID(6, 2);
+		long fee = dev.g2xmc.world.camp.CampPurchases.STANDARD_FEE;
+
+		// The world side of the crash: the receipt exists and says paid, the camp has no
+		// authorization and the record is not complete.
+		data.putJournal(new dev.g2xmc.world.camp.FacilitySettlement.Record(
+				settlement, data.worldId(), camp.campId(), player.getUUID(),
+				dev.g2xmc.world.camp.FacilityAuthorization.Facility.WEAPON_VAULT,
+				dev.g2xmc.world.camp.FacilityAuthorization.FeeKind.STANDARD,
+				fee, false, false), true, false, false);
+		helper.assertTrue(data.receipt(settlement).orElseThrow().paid(),
+				"precondition: the world receipt claims the payment");
+
+		// The player side of the same crash: the save that landed has the full balance and
+		// does not know this settlement. That is exactly what a lost profile write produces.
+		var profile = dev.g2xmc.player.Profiles.get(player);
+		profile.credits = 500;
+		profile.settled.clear();
+		helper.assertFalse(profile.hasSettled(settlement),
+				"precondition: the player save did not record the charge");
+
+		// Reload the world file, then recover: the money must be taken now.
+		var reloaded = data.roundTrip();
+		int completed = dev.g2xmc.world.camp.CampPurchases.recover(server, reloaded);
+		helper.assertTrue(completed == 1, "recovery must finish the intent, got " + completed);
+		helper.assertTrue(balanceOf(player) == 500 - fee,
+				"the charge that never persisted must be taken exactly once, got " + balanceOf(player));
+		helper.assertTrue(profile.hasSettled(settlement),
+				"and the player save now records it");
+		helper.assertTrue(reloaded.authorized(camp.campId())
+						.contains(dev.g2xmc.world.camp.FacilityAuthorization.Facility.WEAPON_VAULT),
+				"the authorization is applied");
+
+		// A second pass must not charge again.
+		dev.g2xmc.world.camp.CampPurchases.recover(server, reloaded);
+		helper.assertTrue(balanceOf(player) == 500 - fee,
+				"a second recovery must not charge again, got " + balanceOf(player));
+		helper.succeed();
+	}
+
+	/**
+	 * A world receipt that never landed is rebuilt from the player save.
+	 *
+	 * <p>Cloud review on `dfe4aac`, item 1 (reverse order): the debit lives in the player
+	 * save, the ledger in the world save. If the world write is lost, the receipt this
+	 * recovery needs does not exist at all — a settlement id alone cannot rebuild it.
+	 * The player save now records the purchase content next to the balance, so the JOIN
+	 * recovery can recreate the receipt and finish the authorization without charging again.
+	 */
+	@GameTest(maxTicks = 40)
+	public void aLostWorldReceiptIsRebuiltFromThePlayerSave(GameTestHelper helper) {
+		var server = helper.getLevel().getServer();
+		ServerPlayer player = campPayer(helper, 500);
+		var data = new dev.g2xmc.world.camp.CampSavedData();
+		data.claim(dev.g2xmc.world.camp.FacilityAuthorization.Facility.WEAPON_VAULT);
+		var camp = data.registerCamp(helper.getLevel().dimension(), 56, 64, 56);
+		var settlement = new java.util.UUID(6, 4);
+		long fee = dev.g2xmc.world.camp.CampPurchases.STANDARD_FEE;
+
+		try {
+			dev.g2xmc.world.camp.CampPurchases.buy(server, data, player, settlement,
+					camp.campId(), dev.g2xmc.world.camp.FacilityAuthorization.Facility.WEAPON_VAULT,
+					inner -> new dev.g2xmc.world.camp.FacilitySettlement.Effects() {
+						@Override
+						public boolean paymentApplied(dev.g2xmc.world.camp.FacilitySettlement.Record record) {
+							return inner.paymentApplied(record);
+						}
+
+						@Override
+						public void applyPayment(dev.g2xmc.world.camp.FacilitySettlement.Record record) {
+							inner.applyPayment(record);
+						}
+
+						@Override
+						public boolean authorizationApplied(java.util.UUID id) {
+							return inner.authorizationApplied(id);
+						}
+
+						@Override
+						public void applyAuthorization(dev.g2xmc.world.camp.FacilitySettlement.Record record) {
+							throw new IllegalStateException("lost before authorization");
+						}
+
+						@Override
+						public boolean giftApplied(java.util.UUID id) {
+							return inner.giftApplied(id);
+						}
+
+						@Override
+						public void applyGift(dev.g2xmc.world.camp.FacilitySettlement.Record record) {
+							inner.applyGift(record);
+						}
+					});
+		} catch (RuntimeException expected) {
+			// Charged; the authorization did not land.
+		}
+		var profile = dev.g2xmc.player.Profiles.get(player);
+		helper.assertTrue(balanceOf(player) == 500 - fee, "precondition: the charge landed");
+		helper.assertTrue(profile.pending.stream()
+						.anyMatch(p -> p.settlementId().equals(settlement)),
+				"precondition: the player save records what the money bought");
+
+		// The world write that would have created the receipt never landed.
+		helper.assertTrue(data.forgetReceipt(settlement), "precondition: the receipt is gone");
+
+		int completed = dev.g2xmc.world.camp.CampPurchases.recoverFor(
+				server, data, player.getUUID(), player);
+
+		helper.assertTrue(completed == 1, "the join recovery must finish the purchase, got " + completed);
+		helper.assertTrue(data.receipt(settlement).orElseThrow().authorized(),
+				"the receipt is rebuilt and the authorization applied");
+		helper.assertTrue(data.receipt(settlement).orElseThrow().complete(), "and the record is complete");
+		helper.assertTrue(data.authorized(camp.campId())
+						.contains(dev.g2xmc.world.camp.FacilityAuthorization.Facility.WEAPON_VAULT),
+				"the camp owns the facility");
+		helper.assertTrue(balanceOf(player) == 500 - fee,
+				"and the rebuild must not charge again, got " + balanceOf(player));
+		// The pending entry stays: the receipt was completed in this process, not in the
+		// file, and dropping it here is exactly how a lost world write would lose the only
+		// copy of what the money bought (cloud review on 431fba5, BLOCK-1).
+		helper.assertTrue(profile.pending.stream()
+						.anyMatch(p -> p.settlementId().equals(settlement)),
+				"the pending entry survives until the world receipt is loaded complete");
+
+		// A reload is what the next login sees. Only then may the entry be dropped.
+		var reloaded = data.roundTrip();
+		helper.assertTrue(dev.g2xmc.world.camp.CampPurchases.recoverFor(
+						server, reloaded, player.getUUID(), player) >= 0, "the reload recovery runs");
+		helper.assertTrue(profile.pending.stream()
+						.noneMatch(p -> p.settlementId().equals(settlement)),
+				"a receipt that is complete in the loaded save confirms the pending entry");
+		helper.succeed();
+	}
+
+	/**
+	 * A pending intent that does not belong to this world or camp is never granted.
+	 *
+	 * <p>Cloud review on `431fba5`, BLOCK-2: a pending entry can arrive from a copied
+	 * player file or a world rollback. Recreating a receipt for it would hand out a binding
+	 * right the player never bought, so the entry must be kept for reconciliation and
+	 * nothing may be authorized.
+	 */
+	@GameTest(maxTicks = 40)
+	public void aPendingIntentFromAnotherWorldOrCampIsNotGranted(GameTestHelper helper) {
+		var server = helper.getLevel().getServer();
+		ServerPlayer player = campPayer(helper, 500);
+		var data = new dev.g2xmc.world.camp.CampSavedData();
+		var camp = data.registerCamp(helper.getLevel().dimension(), 58, 64, 58);
+		var profile = dev.g2xmc.player.Profiles.get(player);
+		profile.credits = 500;
+
+		// Right camp, but the entry belongs to a different world save.
+		var foreignWorld = new java.util.UUID(9, 1);
+		profile.pending.add(new dev.g2xmc.player.PlayerProfile.PendingCharge(foreignWorld,
+				new java.util.UUID(9, 2), camp.campId(), "WEAPON_VAULT", "STANDARD", 40L, false));
+		// Right world, but the camp does not exist here.
+		var missingCamp = new java.util.UUID(9, 3);
+		profile.pending.add(new dev.g2xmc.player.PlayerProfile.PendingCharge(missingCamp,
+				data.worldId(), new java.util.UUID(9, 4), "WEAPON_VAULT", "STANDARD", 40L, false));
+
+		dev.g2xmc.world.camp.CampPurchases.recoverFor(server, data, player.getUUID(), player);
+
+		helper.assertTrue(data.receipt(foreignWorld).isEmpty(),
+				"a pending entry from another world must not create a receipt");
+		helper.assertTrue(data.receipt(missingCamp).isEmpty(),
+				"a pending entry for a missing camp must not create a receipt");
+		helper.assertTrue(profile.pending.size() == 2,
+				"both entries are kept for reconciliation, got " + profile.pending.size());
+		helper.assertTrue(balanceOf(player) == 500, "and nothing was charged");
+		helper.assertFalse(data.authorized(camp.campId())
+						.contains(dev.g2xmc.world.camp.FacilityAuthorization.Facility.WEAPON_VAULT),
+				"and no authorization was granted");
+		helper.succeed();
+	}
+
+	/**
+	 * A reused settlement id never clears a pending intent for a different purchase.
+	 *
+	 * <p>Cloud review on `00bd033`: the replay path kept a non-matching receipt, but the
+	 * cleanup only looked at the id, so a loaded-complete receipt with the same id would
+	 * delete the player's only reconciliation record. Cleanup now runs the same identity
+	 * check as the replay.
+	 */
+	@GameTest(maxTicks = 40)
+	public void aReusedSettlementIdDoesNotClearThePendingIntent(GameTestHelper helper) {
+		var server = helper.getLevel().getServer();
+		ServerPlayer player = campPayer(helper, 500);
+		var data = new dev.g2xmc.world.camp.CampSavedData();
+		var pendingCamp = data.registerCamp(helper.getLevel().dimension(), 62, 64, 62);
+		var otherCamp = data.registerCamp(helper.getLevel().dimension(), 64, 64, 64);
+		var settlement = new java.util.UUID(10, 1);
+		long fee = dev.g2xmc.world.camp.CampPurchases.STANDARD_FEE;
+
+		// The world holds a completed receipt for the same id, but for another camp. Write
+		// it as a Receipt: putJournal would take `complete` from the Record, and a Record
+		// with complete=false leaves the stored receipt incomplete (cloud review on
+		// 50822c9) — the fixture would then test the "not loaded complete" branch instead.
+		data.putReceipt(new dev.g2xmc.world.camp.CampSavedData.Receipt(settlement,
+				data.worldId(), otherCamp.campId(),
+				dev.g2xmc.world.camp.FacilityAuthorization.Facility.WEAPON_VAULT,
+				player.getUUID(),
+				dev.g2xmc.world.camp.FacilityAuthorization.FeeKind.STANDARD, fee,
+				false, true, true, true, true));
+		var loaded = data.roundTrip();
+		helper.assertTrue(loaded.completeAtLoad().contains(settlement),
+				"precondition: the receipt is complete in the loaded file");
+
+		// The player save carries a pending intent for the same id at the other camp. The
+		// charge for the receipt above is already recorded, so reconciliation stays quiet.
+		var profile = dev.g2xmc.player.Profiles.get(player);
+		profile.credits = 500;
+		profile.markSettled(settlement);
+		profile.pending.add(new dev.g2xmc.player.PlayerProfile.PendingCharge(settlement,
+				loaded.worldId(), pendingCamp.campId(), "WEAPON_VAULT", "STANDARD", fee, false));
+
+		dev.g2xmc.world.camp.CampPurchases.recoverFor(server, loaded, player.getUUID(), player);
+
+		helper.assertTrue(profile.pending.size() == 1,
+				"a different purchase with the same id must not clear the pending entry, was "
+						+ profile.pending.size());
+		helper.assertTrue(balanceOf(player) == 500, "and the balance is untouched");
+		helper.assertFalse(loaded.authorized(pendingCamp.campId())
+						.contains(dev.g2xmc.world.camp.FacilityAuthorization.Facility.WEAPON_VAULT),
+				"and no authorization is granted from it");
+		helper.succeed();
+	}
+
+	/**
+	 * None of the non-charging outcomes leaves points spoken for.
+	 *
+	 * <p>PR #31 review: the in-memory reservation is gone; the spoken-for total is
+	 * recomputed from durable intents ({@code CampPurchases.spokenFor}). The property that
+	 * still has to hold is that a refusal, a retry of a settled id, or an interrupted
+	 * attempt does not leave an unpaid intent behind that would shrink the payer's
+	 * available balance forever.
+	 */
+	@GameTest(maxTicks = 40)
+	public void everyNonChargeOutcomeLeavesNothingSpokenFor(GameTestHelper helper) {
+		var server = helper.getLevel().getServer();
+		ServerPlayer player = campPayer(helper, 500);
+		var data = new dev.g2xmc.world.camp.CampSavedData();
+		data.claim(dev.g2xmc.world.camp.FacilityAuthorization.Facility.WEAPON_VAULT);
+		var camp = data.registerCamp(helper.getLevel().dimension(), 60, 64, 60);
+		long fee = dev.g2xmc.world.camp.CampPurchases.STANDARD_FEE;
+
+		// A refused purchase (too poor) records no intent.
+		dev.g2xmc.player.Profiles.get(player).credits = 1;
+		var refused = dev.g2xmc.world.camp.CampPurchases.buy(server, data, player,
+				new java.util.UUID(7, 1), camp.campId(),
+				dev.g2xmc.world.camp.FacilityAuthorization.Facility.WEAPON_VAULT, null);
+		helper.assertTrue(refused instanceof dev.g2xmc.world.camp.CampPurchases.Refused,
+				"expected a refusal, got " + refused);
+		helper.assertTrue(spokenOf(data, player) == 0,
+				"a refusal must not speak for any points, was " + spokenOf(data, player));
+
+		// A retry of an already-settled id adds nothing.
+		dev.g2xmc.player.Profiles.get(player).credits = 500;
+		var first = dev.g2xmc.world.camp.CampPurchases.buy(server, data, player,
+				new java.util.UUID(7, 2), camp.campId(),
+				dev.g2xmc.world.camp.FacilityAuthorization.Facility.WEAPON_VAULT, null);
+		helper.assertTrue(first instanceof dev.g2xmc.world.camp.CampPurchases.Bought, "first purchase");
+		var retry = dev.g2xmc.world.camp.CampPurchases.buy(server, data, player,
+				new java.util.UUID(7, 2), camp.campId(),
+				dev.g2xmc.world.camp.FacilityAuthorization.Facility.WEAPON_VAULT, null);
+		helper.assertTrue(retry instanceof dev.g2xmc.world.camp.CampPurchases.Bought,
+				"a settled id returns its receipt, got " + retry);
+		helper.assertTrue(spokenOf(data, player) == 0,
+				"a charged record is already out of the balance and must not be spoken for again, was "
+						+ spokenOf(data, player));
+		helper.assertTrue(balanceOf(player) == 500 - fee, "and must not charge twice");
+
+		// An interrupted attempt: the charge landed, only the authorization did not. The
+		// money is already out, so it must not be counted a second time.
+		dev.g2xmc.player.Profiles.get(player).credits = 500;
+		try {
+			dev.g2xmc.world.camp.CampPurchases.buy(server, data, player,
+					new java.util.UUID(7, 3), camp.campId(),
+					dev.g2xmc.world.camp.FacilityAuthorization.Facility.AMMO_RECYCLING_STATION,
+					inner -> new dev.g2xmc.world.camp.FacilitySettlement.Effects() {
+						@Override
+						public boolean paymentApplied(dev.g2xmc.world.camp.FacilitySettlement.Record record) {
+							return inner.paymentApplied(record);
+						}
+
+						@Override
+						public void applyPayment(dev.g2xmc.world.camp.FacilitySettlement.Record record) {
+							inner.applyPayment(record);
+						}
+
+						@Override
+						public boolean authorizationApplied(java.util.UUID id) {
+							return inner.authorizationApplied(id);
+						}
+
+						@Override
+						public void applyAuthorization(dev.g2xmc.world.camp.FacilitySettlement.Record record) {
+							throw new IllegalStateException("stuck");
+						}
+
+						@Override
+						public boolean giftApplied(java.util.UUID id) {
+							return inner.giftApplied(id);
+						}
+
+						@Override
+						public void applyGift(dev.g2xmc.world.camp.FacilitySettlement.Record record) {
+							inner.applyGift(record);
+						}
+					});
+		} catch (RuntimeException expected) {
+			// The intent survives, which is what recovery needs.
+		}
+		helper.assertTrue(spokenOf(data, player) == 0,
+				"an already-charged intent must not reserve its fee a second time, was "
+						+ spokenOf(data, player));
+
+		// A new attempt on that stuck key is deferred, and the deferral speaks for nothing.
+		dev.g2xmc.player.Profiles.get(player).credits = 500;
+		var pending = dev.g2xmc.world.camp.CampPurchases.buy(server, data, player,
+				new java.util.UUID(7, 4), camp.campId(),
+				dev.g2xmc.world.camp.FacilityAuthorization.Facility.AMMO_RECYCLING_STATION, null);
+		helper.assertTrue(pending instanceof dev.g2xmc.world.camp.CampPurchases.Deferred,
+				"the unfinished intent on this camp must defer the retry, got " + pending);
+		helper.assertTrue(spokenOf(data, player) == 0,
+				"a deferred attempt must not speak for any points, was " + spokenOf(data, player));
+
+		helper.succeed();
+	}
+
+	/** The payer's spoken-for total, read the way admission reads it. */
+	private static long spokenOf(dev.g2xmc.world.camp.CampSavedData data, ServerPlayer player) {
+		return dev.g2xmc.world.camp.CampPurchases.spokenFor(
+				data, dev.g2xmc.player.Profiles.get(player), player.getUUID());
+	}
+
+	/**
+	 * The gift is decided by the world, not by the caller.
+	 *
+	 * <p>PR #32 review, required fix 4. With an ammo press already inside the radius, the
+	 * free purchase must record "nothing given"; with nothing there, it must be due. The
+	 * caller has no say in it any more.
+	 *
+	 * <p>The placed block is removed in a finally: the GameTest world is shared and
+	 * persisted, so leaving it would make the second run of this suite fail its own
+	 * precondition (PR #32 review, required fix A).
+	 */
+	@GameTest(maxTicks = 40)
+	public void theGiftIsDecidedByWhatIsAlreadyInTheWorld(GameTestHelper helper) {
+		var level = helper.getLevel();
+		var camp = new dev.g2xmc.world.camp.CampSavedData.Camp(
+				java.util.UUID.randomUUID(), level.dimension(), 70, 64, 70, true);
+		var pressPos = new net.minecraft.core.BlockPos(74, 64, 74);
+		boolean placed = false;
+		try {
+			// Nothing nearby: a gift is due.
+			helper.assertFalse(hasWorkstationNear(level, 70, 64, 70),
+					"precondition: no workstation near the terminal");
+			helper.assertTrue(dev.g2xmc.world.camp.FacilityGift.isGiftDue(level.getServer(), camp,
+							dev.g2xmc.world.camp.FacilityAuthorization.Facility.AMMO_RECYCLING_STATION),
+					"an empty radius means the free purchase drops the workstation");
+
+			// Put one inside the radius: now nothing is due, and that decision is final.
+			level.setBlockAndUpdate(pressPos, dev.g2xmc.registry.G2Blocks.AMMO_PRESS.defaultBlockState());
+			placed = true;
+			helper.assertTrue(hasWorkstationNear(level, 70, 64, 70), "precondition: the press is nearby");
+			helper.assertFalse(dev.g2xmc.world.camp.FacilityGift.isGiftDue(level.getServer(), camp,
+							dev.g2xmc.world.camp.FacilityAuthorization.Facility.AMMO_RECYCLING_STATION),
+					"a workstation already in range means no gift and no later claim");
+
+			// A facility with no item can never owe one.
+			helper.assertFalse(dev.g2xmc.world.camp.FacilityGift.isGiftDue(level.getServer(), camp,
+							dev.g2xmc.world.camp.FacilityAuthorization.Facility.WEAPON_VAULT),
+					"the vault has no workstation item, so no gift obligation is created");
+			helper.succeed();
+		} finally {
+			if (placed) {
+				level.setBlockAndUpdate(pressPos, net.minecraft.world.level.block.Blocks.AIR.defaultBlockState());
+			}
+		}
+	}
+
+	private static boolean hasWorkstationNear(net.minecraft.server.level.ServerLevel level,
+			int x, int y, int z) {
+		for (net.minecraft.core.BlockPos pos : net.minecraft.core.BlockPos.betweenClosed(
+				new net.minecraft.core.BlockPos(x - 16, y - 16, z - 16),
+				new net.minecraft.core.BlockPos(x + 16, y + 16, z + 16))) {
+			if (level.getBlockState(pos).is(dev.g2xmc.registry.G2Blocks.AMMO_PRESS)) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * A charge that could not run without the payer is finished when they are recovered.
+	 *
+	 * <p>PR #32 review, required fix C — the landing point of fix 2. The startup sweep runs
+	 * with nobody online, so an unpaid paid intent fails there and would hold its
+	 * camp×facility key forever. {@code recoverFor} must finish that payer's record and
+	 * nobody else's. This drives it directly; the JOIN hook has no GameTest of its own.
+	 */
+	@GameTest(maxTicks = 40)
+	public void aStalledChargeIsFinishedWhenThePayerIsRecovered(GameTestHelper helper) {
+		var server = helper.getLevel().getServer();
+		ServerPlayer payer = campPayer(helper, 500);
+		ServerPlayer someoneElse = combatTestPlayer(helper, net.minecraft.world.level.GameType.SURVIVAL);
+		long fee = dev.g2xmc.world.camp.CampPurchases.STANDARD_FEE;
+		long before = balanceOf(payer);
+
+		// One intent per player, both unpaid: exactly what a crash before the charge leaves.
+		// Production recovery reads the server's own storage, so seed it there.
+		var live = dev.g2xmc.world.camp.CampPurchases.data(server);
+		var liveCamp = live.registerCamp(helper.getLevel().dimension(), 80, 64, 80);
+		live.putReceipt(new dev.g2xmc.world.camp.CampSavedData.Receipt(
+				new java.util.UUID(8, 1), live.worldId(), liveCamp.campId(),
+				dev.g2xmc.world.camp.FacilityAuthorization.Facility.WEAPON_VAULT,
+				payer.getUUID(), dev.g2xmc.world.camp.FacilityAuthorization.FeeKind.STANDARD,
+				fee, false, false, false, false, false));
+		// The other player is online and solvent, so an unscoped sweep would happily finish
+		// their intent too. Asserting it is still unpaid is what proves the payer filter is
+		// real; a "cannot pay" intent would prove nothing, because recovery would leave it
+		// pending either way.
+		dev.g2xmc.player.Profiles.get(someoneElse).credits = 500;
+		live.putReceipt(new dev.g2xmc.world.camp.CampSavedData.Receipt(
+				new java.util.UUID(8, 2), live.worldId(), liveCamp.campId(),
+				dev.g2xmc.world.camp.FacilityAuthorization.Facility.AMMO_RECYCLING_STATION,
+				someoneElse.getUUID(), dev.g2xmc.world.camp.FacilityAuthorization.FeeKind.STANDARD,
+				fee, false, false, false, false, false));
+		long otherBefore = balanceOf(someoneElse);
+
+		int completed = dev.g2xmc.world.camp.CampPurchases.recoverFor(server, payer.getUUID());
+
+		helper.assertTrue(completed == 1, "only this payer's record is finished, got " + completed);
+		helper.assertTrue(balanceOf(payer) == before - fee,
+				"the payer is charged once: " + balanceOf(payer) + " should be " + (before - fee));
+		helper.assertTrue(live.receipt(new java.util.UUID(8, 1)).orElseThrow().paid(),
+				"and the receipt now records the charge");
+		// The other player's intent cannot run without them, so an unscoped sweep would leave
+		// it reported as failed here. Its survival is what proves the payer filter is real.
+		helper.assertFalse(live.receipt(new java.util.UUID(8, 2)).orElseThrow().paid(),
+				"the other player's stalled intent is untouched");
+		helper.assertTrue(balanceOf(someoneElse) == otherBefore,
+				"and they are not charged for a recovery that was not theirs");
+		helper.assertTrue(live.unfinished().size() == 1,
+				"exactly the other player's intent is still pending, not this payer's");
+		helper.succeed();
+	}
+
+	/**
+	 * Placing, demolishing and replacing a terminal switches the camp off and on again.
+	 *
+	 * <p>PR #32 review, NOTE-4. The ledger-level {@code deactivateCampAt} was covered, but the
+	 * block hook that is supposed to call it was not; this drives the real block, the real
+	 * right-click and the real removal.
+	 */
+	@GameTest(maxTicks = 60)
+	public void demolishingTheTerminalDisablesTheCampAndReplacingItRevivesIt(GameTestHelper helper) {
+		var level = helper.getLevel();
+		var server = level.getServer();
+		var ledger = dev.g2xmc.world.camp.CampPurchases.data(server);
+		// The gametest world and the server-level ledger persist between runs, so this must
+		// compare against what is already there instead of assuming an empty ledger.
+		int campsBefore = ledger.camps().size();
+		ServerPlayer player = campPayer(helper, 0);
+		var relative = new net.minecraft.core.BlockPos(2, 1, 2);
+		var absolute = helper.absolutePos(relative);
+
+		helper.setBlock(relative, dev.g2xmc.registry.G2Blocks.CAMP_TERMINAL);
+		helper.useBlock(relative, player);
+
+		var camp = dev.g2xmc.block.CampTerminalBlock.campAt(server, level, absolute).orElseThrow();
+		helper.assertTrue(camp.active(), "right-clicking the terminal activates the camp");
+
+		helper.destroyBlock(relative);
+		var disabled = ledger.camps().stream()
+				.filter(c -> c.campId().equals(camp.campId())).findFirst().orElseThrow();
+		helper.assertFalse(disabled.active(), "demolishing the terminal deactivates the camp");
+		helper.assertTrue(ledger.camps().size() == campsBefore + 1,
+				"and keeps one record for this terminal, adding no second camp");
+
+		helper.setBlock(relative, dev.g2xmc.registry.G2Blocks.CAMP_TERMINAL);
+		helper.useBlock(relative, player);
+		var revived = dev.g2xmc.block.CampTerminalBlock.campAt(server, level, absolute).orElseThrow();
+		helper.assertTrue(revived.campId().equals(camp.campId()),
+				"replacing the terminal revives the same camp so its authorizations survive");
+		helper.assertTrue(revived.active(), "and the camp is active again");
+		helper.succeed();
+	}
+
+	// --- M2 camp purchases (issue #31) -------------------------------------
+
+	/**
+	 * A player in this level with a known balance in the camp currency.
+	 *
+	 * <p>Uses {@link #combatTestPlayer} (which goes through {@code placeNewPlayer}) rather
+	 * than {@code makeMockServerPlayerInLevel}: the purchase path looks the payer up in the
+	 * player list, and a player that is not registered there would fail as "offline"
+	 * instead of debiting.
+	 */
+	private static ServerPlayer campPayer(GameTestHelper helper, long amount) {
+		ServerPlayer player = combatTestPlayer(helper, net.minecraft.world.level.GameType.SURVIVAL);
+		var profile = dev.g2xmc.player.Profiles.get(player);
+		// 信用点 is the camp currency (owner's ruling, D74).
+		profile.credits = amount;
+		return player;
+	}
+
+	private static long balanceOf(ServerPlayer player) {
+		return dev.g2xmc.player.Economy.get(dev.g2xmc.player.Profiles.get(player),
+				dev.g2xmc.world.camp.CampPurchases.CURRENCY);
+	}
+
+	/** Kept for the older assertions that predate the currency ruling. */
+	private static long techOf(ServerPlayer player) {
+		return balanceOf(player);
+	}
+
+	/**
+	 * Charged but not authorized: a reload finishes the authorization and does not
+	 * charge again.
+	 *
+	 * <p>This is the first acceptance in issue #31, and the reason the whole journal
+	 * exists. The authorization step is made to fail after the payment landed, the ledger
+	 * is round-tripped through its codec (what a reload does), and recovery is asked to
+	 * finish it against the re-read data. The balance must be exactly what one purchase
+	 * costs, and the camp must end up authorized exactly once.
+	 */
+	@GameTest(maxTicks = 40)
+	public void aChargedButUnauthorizedPurchaseIsFinishedOnceAfterReload(GameTestHelper helper) {
+		var server = helper.getLevel().getServer();
+		ServerPlayer player = campPayer(helper, 500);
+		var data = new dev.g2xmc.world.camp.CampSavedData();
+		// Spend the world first-free for this facility first, so the purchase under test is
+		// a paid one: a free purchase charges nothing, and "charged but not authorized"
+		// needs a charge.
+		data.claim(dev.g2xmc.world.camp.FacilityAuthorization.Facility.WEAPON_VAULT);
+		var camp = data.registerCamp(helper.getLevel().dimension(), 4, 64, 4);
+		long before = techOf(player);
+		long fee = dev.g2xmc.world.camp.CampPurchases.STANDARD_FEE;
+
+		// The authorization step fails after the charge. Payment is real: Economy.spend ran.
+		try {
+			dev.g2xmc.world.camp.CampPurchases.buy(server, data, player,
+					new java.util.UUID(1, 1), camp.campId(),
+					dev.g2xmc.world.camp.FacilityAuthorization.Facility.WEAPON_VAULT,
+					inner -> new dev.g2xmc.world.camp.FacilitySettlement.Effects() {
+						@Override
+						public boolean paymentApplied(dev.g2xmc.world.camp.FacilitySettlement.Record record) {
+							return inner.paymentApplied(record);
+						}
+
+						@Override
+						public void applyPayment(dev.g2xmc.world.camp.FacilitySettlement.Record record) {
+							inner.applyPayment(record);
+						}
+
+						@Override
+						public boolean authorizationApplied(java.util.UUID id) {
+							return inner.authorizationApplied(id);
+						}
+
+						@Override
+						public void applyAuthorization(dev.g2xmc.world.camp.FacilitySettlement.Record record) {
+							throw new IllegalStateException("simulated crash before authorization");
+						}
+
+						@Override
+						public boolean giftApplied(java.util.UUID id) {
+							return inner.giftApplied(id);
+						}
+
+						@Override
+						public void applyGift(dev.g2xmc.world.camp.FacilitySettlement.Record record) {
+							inner.applyGift(record);
+						}
+					});
+			helper.assertTrue(false, "the simulated crash must propagate");
+		} catch (IllegalStateException expected) {
+			// The intent is recorded and the charge landed; this is the state recovery fixes.
+		}
+
+		helper.assertTrue(techOf(player) == before - fee,
+				"precondition: the charge landed, " + before + " -> " + techOf(player));
+		helper.assertTrue(data.authorized(camp.campId()).isEmpty(),
+				"precondition: the authorization did not land");
+
+		// Reload: the codec round-trip is the save file's encode/decode pair.
+		var reloaded = data.roundTrip();
+		helper.assertTrue(reloaded.receipt(new java.util.UUID(1, 1)).isPresent(),
+				"the receipt must survive the reload");
+		helper.assertTrue(reloaded.receipt(new java.util.UUID(1, 1)).get().paid(),
+				"and it must remember the charge");
+		helper.assertFalse(reloaded.receipt(new java.util.UUID(1, 1)).get().authorized(),
+				"while remembering the authorization had not landed");
+
+		int recovered = dev.g2xmc.world.camp.CampPurchases.recover(server, reloaded);
+
+		helper.assertTrue(recovered == 1, "recovery must finish exactly the one intent, got " + recovered);
+		helper.assertTrue(reloaded.authorized(camp.campId())
+						.contains(dev.g2xmc.world.camp.FacilityAuthorization.Facility.WEAPON_VAULT),
+				"the authorization must be applied by recovery");
+		helper.assertTrue(techOf(player) == before - fee,
+				"recovery must not charge again: " + techOf(player) + " should still be " + (before - fee));
+		helper.succeed();
+	}
+
+	/**
+	 * A payer whose paid purchase is stuck holds that money, and a second camp cannot
+	 * spend it.
+	 *
+	 * <p>Issue #31 review, required fix 1. The previous version built the state by calling
+	 * {@code reserve()} by hand and then asserted the counter — it tested the counter, not
+	 * the authoritative path. Here the unpaid intent is produced by a real {@code buy}
+	 * whose charge step is unavailable: the intent is journaled and the debit never
+	 * happens, which is exactly "accepted, not yet charged".
+	 */
+	@GameTest(maxTicks = 40)
+	public void aSecondCampCannotSpendBalanceHeldByAnUnpaidIntent(GameTestHelper helper) {
+		var server = helper.getLevel().getServer();
+		ServerPlayer player = campPayer(helper, 0);
+		dev.g2xmc.world.camp.CampSavedData data = new dev.g2xmc.world.camp.CampSavedData();
+		// Claiming the world entitlement makes both camps paid rather than free, which is
+		// the case the wallet reservation is about.
+		data.claim(dev.g2xmc.world.camp.FacilityAuthorization.Facility.WEAPON_VAULT);
+		var first = data.registerCamp(helper.getLevel().dimension(), 6, 64, 6);
+		var second = data.registerCamp(helper.getLevel().dimension(), 20, 64, 20);
+		long fee = dev.g2xmc.world.camp.CampPurchases.STANDARD_FEE;
+		dev.g2xmc.player.Profiles.get(player).credits = fee; // exactly one purchase
+
+		// The intent is accepted; the charge cannot run yet.
+		try {
+			dev.g2xmc.world.camp.CampPurchases.buy(server, data, player, new java.util.UUID(3, 1),
+					first.campId(), dev.g2xmc.world.camp.FacilityAuthorization.Facility.WEAPON_VAULT,
+					inner -> new dev.g2xmc.world.camp.FacilitySettlement.Effects() {
+						@Override
+						public boolean paymentApplied(dev.g2xmc.world.camp.FacilitySettlement.Record record) {
+							return inner.paymentApplied(record);
+						}
+
+						@Override
+						public void applyPayment(dev.g2xmc.world.camp.FacilitySettlement.Record record) {
+							throw new dev.g2xmc.world.camp.FacilitySettlement.Effects.Unavailable(
+									"charge cannot run yet");
+						}
+
+						@Override
+						public boolean authorizationApplied(java.util.UUID id) {
+							return inner.authorizationApplied(id);
+						}
+
+						@Override
+						public void applyAuthorization(dev.g2xmc.world.camp.FacilitySettlement.Record record) {
+							inner.applyAuthorization(record);
+						}
+
+						@Override
+						public boolean giftApplied(java.util.UUID id) {
+							return inner.giftApplied(id);
+						}
+
+						@Override
+						public void applyGift(dev.g2xmc.world.camp.FacilitySettlement.Record record) {
+							inner.applyGift(record);
+						}
+					});
+		} catch (RuntimeException expected) {
+			// The intent survives; that is the point.
+		}
+		helper.assertTrue(data.receipts().size() == 1, "the intent must be recorded");
+		helper.assertTrue(balanceOf(player) == fee,
+				"precondition: nothing was charged, got " + balanceOf(player));
+		helper.assertTrue(spokenOf(data, player) == fee,
+				"the unpaid intent speaks for its fee, got " + spokenOf(data, player));
+
+		// A reload must not lose the reservation: the spoken-for total is read from the
+		// intents, so the codec round-trip (what a restart produces) has to preserve it.
+		data = data.roundTrip();
+		helper.assertTrue(spokenOf(data, player) == fee,
+				"the reservation must survive a reload, got " + spokenOf(data, player));
+
+		// The same camp and facility cannot be bought again while that intent is in flight.
+		var again = dev.g2xmc.world.camp.CampPurchases.buy(server, data, player,
+				new java.util.UUID(3, 2), first.campId(),
+				dev.g2xmc.world.camp.FacilityAuthorization.Facility.WEAPON_VAULT, null);
+		helper.assertTrue(again instanceof dev.g2xmc.world.camp.CampPurchases.Deferred,
+				"an unfinished intent on the same camp must defer, got " + again);
+
+		// Another camp is a different ledger key, but the wallet is shared: the only fee is
+		// already promised to the first intent, so this must be refused. Without the
+		// ledger-derived reservation it would succeed and leave the first charge unfunded.
+		long before = balanceOf(player);
+		var other = dev.g2xmc.world.camp.CampPurchases.buy(server, data, player,
+				new java.util.UUID(3, 3), second.campId(),
+				dev.g2xmc.world.camp.FacilityAuthorization.Facility.WEAPON_VAULT, null);
+		helper.assertTrue(other instanceof dev.g2xmc.world.camp.CampPurchases.Refused,
+				"points held by an unpaid intent must not be spendable at another camp, got "
+						+ other + " spoken=" + spokenOf(data, player));
+		helper.assertTrue(((dev.g2xmc.world.camp.CampPurchases.Refused) other).reason()
+						== dev.g2xmc.world.camp.FacilityAuthorization.Refusal.INSUFFICIENT_BALANCE,
+				"the refusal must be about the money, got " + other);
+		helper.assertTrue(balanceOf(player) == before, "and nothing was charged");
+
+		// Finish the first intent through the authoritative path with the payer online.
+		int completed = dev.g2xmc.world.camp.CampPurchases.recover(server, data);
+		helper.assertTrue(completed == 1, "recovery must finish the one intent, got " + completed);
+		helper.assertTrue(balanceOf(player) == 0, "the held fee is charged once, got " + balanceOf(player));
+		helper.assertTrue(spokenOf(data, player) == 0,
+				"once charged it stops speaking for the money, got " + spokenOf(data, player));
+		helper.assertTrue(data.authorized(first.campId())
+						.contains(dev.g2xmc.world.camp.FacilityAuthorization.Facility.WEAPON_VAULT),
+				"and the authorization landed");
+
+		// Positive control: with money in the wallet again, the other camp buys.
+		dev.g2xmc.player.Profiles.get(player).credits = fee;
+		var afterCharge = dev.g2xmc.world.camp.CampPurchases.buy(server, data, player,
+				new java.util.UUID(3, 4), second.campId(),
+				dev.g2xmc.world.camp.FacilityAuthorization.Facility.WEAPON_VAULT, null);
+		helper.assertTrue(afterCharge instanceof dev.g2xmc.world.camp.CampPurchases.Bought,
+				"with nothing spoken for the other camp may buy, got " + afterCharge);
+		helper.succeed();
+	}
+
+	/**
+	 * The first-free is one per world, not one per dimension.
+	 *
+	 * <p>Issue #31: "全世界最多一次免费". Two camps in two different dimensions buy the same
+	 * facility; exactly one of them may be free, and the second is priced as paid. If the
+	 * ledger were per-dimension both would be free, which is the bug this pins.
+	 */
+	@GameTest(maxTicks = 40)
+	public void theFirstFreeIsConsumedAcrossDimensions(GameTestHelper helper) {
+		var server = helper.getLevel().getServer();
+		ServerPlayer player = campPayer(helper, 1000);
+		var data = new dev.g2xmc.world.camp.CampSavedData();
+		var here = data.registerCamp(helper.getLevel().dimension(), 30, 64, 30);
+
+		// A second camp in another dimension. The ledger is server-level, so this is the
+		// same world from the ledger's point of view.
+		var otherDimension = net.minecraft.resources.ResourceKey.create(
+				net.minecraft.core.registries.Registries.DIMENSION,
+				net.minecraft.resources.Identifier.withDefaultNamespace("the_nether"));
+		var elsewhere = data.registerCamp(otherDimension, 0, 64, 0);
+
+		long fee = dev.g2xmc.world.camp.CampPurchases.STANDARD_FEE;
+		long before = techOf(player);
+
+		var free = dev.g2xmc.world.camp.CampPurchases.buy(server, data, player,
+				new java.util.UUID(4, 1), here.campId(),
+				dev.g2xmc.world.camp.FacilityAuthorization.Facility.WEAPON_VAULT, null);
+		helper.assertTrue(free instanceof dev.g2xmc.world.camp.CampPurchases.Bought,
+				"the first purchase should succeed, got " + free);
+		var freeRecord = ((dev.g2xmc.world.camp.CampPurchases.Bought) free).record();
+		helper.assertTrue(freeRecord.kind() == dev.g2xmc.world.camp.FacilityAuthorization.FeeKind.FIRST_FREE,
+				"the first purchase in the world is free, was " + freeRecord.kind());
+		helper.assertTrue(techOf(player) == before, "a free purchase charges nothing");
+		helper.assertTrue(data.claimed().contains(
+						dev.g2xmc.world.camp.FacilityAuthorization.Facility.WEAPON_VAULT),
+				"the world first-free must be consumed");
+
+		// The other dimension asks for the same facility. It has to be paid now.
+		var otherQuote = dev.g2xmc.world.camp.FacilityAuthorization.quote(
+				new dev.g2xmc.world.camp.FacilityAuthorization.WorldEntitlements(
+						data.worldId(), data.claimed()),
+				new dev.g2xmc.world.camp.FacilityAuthorization.CampAuthorizations(
+						elsewhere.campId(), data.authorized(elsewhere.campId())),
+				player.getUUID(),
+				dev.g2xmc.world.camp.FacilityAuthorization.Facility.WEAPON_VAULT, fee);
+		helper.assertTrue(otherQuote.kind() == dev.g2xmc.world.camp.FacilityAuthorization.FeeKind.STANDARD,
+				"a second dimension must not get a second free purchase");
+		helper.assertTrue(otherQuote.fee() == fee, "and it is priced, not free");
+		helper.succeed();
+	}
+
+	/**
+	 * A gift already dropped is not owed again after a reload.
+	 *
+	 * <p>Issue #31: "赠品已被捡走后重启也不补发". The record of "dropped" lives on the
+	 * receipt, so losing the item entity (picked up, despawned, chunk unloaded) cannot
+	 * resurrect it. The state is built through the real journal and round-tripped.
+	 */
+	@GameTest(maxTicks = 40)
+	public void aGiftAlreadyDroppedIsNotOwedAgainAfterReload(GameTestHelper helper) {
+		var data = new dev.g2xmc.world.camp.CampSavedData();
+		var camp = data.registerCamp(helper.getLevel().dimension(), 40, 64, 40);
+		var settlement = new java.util.UUID(5, 1);
+		var record = new dev.g2xmc.world.camp.FacilitySettlement.Record(
+				settlement, data.worldId(), camp.campId(), new java.util.UUID(5, 2),
+				dev.g2xmc.world.camp.FacilityAuthorization.Facility.AMMO_RECYCLING_STATION,
+				dev.g2xmc.world.camp.FacilityAuthorization.FeeKind.FIRST_FREE, 0L, true, false);
+
+		// Every step landed, including the drop. A finished record is built explicitly
+		// because Record.finished() is package-private to the camp package.
+		var setted = new dev.g2xmc.world.camp.FacilitySettlement.Record(
+				record.settlementId(), record.worldId(), record.campId(), record.payer(),
+				record.facility(), record.kind(), record.fee(), record.giftDue(), true);
+		data.putJournal(setted, true, true, true);
+
+		var reloaded = data.roundTrip();
+		helper.assertTrue(reloaded.receipt(settlement).isPresent(), "the receipt must survive");
+		helper.assertTrue(reloaded.receipt(settlement).get().giftDone(),
+				"the drop must be remembered, or a restart would drop a second one");
+		helper.assertTrue(reloaded.unfinished().isEmpty(),
+				"and it is settled, so recovery has nothing to redo");
+
+		// Recovery against the reloaded data must not touch the gift again.
+		var server = helper.getLevel().getServer();
+		int recovered = dev.g2xmc.world.camp.CampPurchases.recover(server, reloaded);
+		helper.assertTrue(recovered == 0, "a settled receipt is not recovered again, got " + recovered);
+		helper.succeed();
+	}
+	@GameTest(maxTicks = 40)
+	public void anUnknownOrInactiveCampIsRejectedWithNoSideEffects(GameTestHelper helper) {
+		var server = helper.getLevel().getServer();
+		ServerPlayer player = campPayer(helper, 500);
+		var data = new dev.g2xmc.world.camp.CampSavedData();
+		long before = techOf(player);
+
+		var unknown = dev.g2xmc.world.camp.CampPurchases.buy(server, data, player,
+				new java.util.UUID(3, 1), new java.util.UUID(9, 9),
+				dev.g2xmc.world.camp.FacilityAuthorization.Facility.WEAPON_VAULT, null);
+		helper.assertTrue(unknown instanceof dev.g2xmc.world.camp.CampPurchases.Rejected rejected
+						&& rejected.reason() == dev.g2xmc.world.camp.CampPurchases.Rejection.UNKNOWN_CAMP,
+				"an unknown camp must be rejected");
+
+		var camp = data.registerCamp(helper.getLevel().dimension(), 8, 64, 8);
+		data.setCampActive(camp.campId(), false);
+		var inactive = dev.g2xmc.world.camp.CampPurchases.buy(server, data, player,
+				new java.util.UUID(3, 2), camp.campId(),
+				dev.g2xmc.world.camp.FacilityAuthorization.Facility.WEAPON_VAULT, null);
+		helper.assertTrue(inactive instanceof dev.g2xmc.world.camp.CampPurchases.Rejected rejected
+						&& rejected.reason() == dev.g2xmc.world.camp.CampPurchases.Rejection.INACTIVE_CAMP,
+				"a disabled camp must be rejected, not treated as an empty one");
+
+		helper.assertTrue(techOf(player) == before, "a rejected request must not charge");
+		helper.assertTrue(data.receipts().isEmpty(), "and must not write a receipt");
+		helper.assertTrue(data.claimed().isEmpty(), "and must not consume the world first-free");
+		helper.assertTrue(data.authorized(camp.campId()).isEmpty(), "and must not authorize");
+		helper.succeed();
+	}
 }

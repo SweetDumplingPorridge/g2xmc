@@ -76,6 +76,7 @@
 | [D68](#d68--issue-25-复审整改行动门集中工作簿预算codeql-覆盖客户端安全说明对齐代码) | 2026-12-08 | issue #25 复审整改 | 有效 |
 | [D72](#d72--m0-状态归属先成文再开-m2世界级身份用-saveddata不复用既有注册表) | 2026-12-08 | M0 状态归属（营地前置） | 设计稿，未实现 |
 | [D73](#d73--m2-内核落在-main-上结算协议进内核本身) | 2026-12-09 | M2 授权内核 + 结算协议 | 内核已实现，未接线 |
+| [D74](#d74--issue-31-切片真实世界存档--可恢复结算--临时交互) | 2026-12-09 | issue #31 真实存档接线 | 已实现，付费入口关闭 |
 
 ---
 
@@ -1382,4 +1383,378 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
     调用方在服务端单线程里重读台账，D72 已写明。
   - 「中断后重载」的**真实**重载未测，用的是内存 Journal 模拟重启。
   - PR #19 / #27 的合并顺序仍未定。
+
+---
+
+## D74 — issue #31 切片：真实世界存档 + 可恢复结算 + 临时交互
+
+- **日期**：2026-12-09
+- **背景**：D73 的内核是纯逻辑，`Journal`/`Effects` 没有生产实现，等于不能接线。
+  issue #31 要求先用**一种设施 + 两个已激活营地 + 仅测试可用的服务端入口**跑通，
+  并验证「已扣款、未授权」时重启能补上授权而不再扣一次。
+- **决策 1（世界级用 `server.getDataStorage()`）**：营地、首免与回执放
+  `CampSavedData`，挂在**服务端级**存储。理由与 D72 一致：首免按世界一次，
+  放维度级会变成每个维度一次。
+- **决策 2（26.2 的 `SavedData` 没有 save/load）**：它只有 `setDirty()`，序列化全由
+  `SavedDataType` 的 `Codec` 承担。所以实现只持有状态，字段变更后 `setDirty()`；
+  `roundTrip()` 用 `NbtOps` 跑同一对 encode/decode，测试用它在不重启的前提下模拟重载。
+- **决策 3（Journal 与 Ledger 是同一个对象）**：`CampSavedData` 同时实现两个端口的后端，
+  `reader()` 与写入方法操作同一批 map。审查组第 4、5 轮反复要的「受理读的必须是效果写的」
+  由此成为结构性事实，不再靠调用方自觉。
+- **决策 4（`worldId` 首次生成后持久化）**：不用 `SavedData` 的根键——那是所有存档共用的常量
+  （D72 §3d 已写明）。首次访问生成 UUID 并随存档写出。
+- **决策 5（回执取代「journal + 完成标记」两份记录）**：一条回执同时记
+  paid / authorized / giftDone / complete。两份记录会漂移；一份不会。
+- **决策 6（恢复先于任何新结算）**：挂 `SERVER_STARTED`，先 `recover` 再清预留。
+  与 D73 的闸门要求一致，这次是真正执行而不只是声明。
+- **决策 7（余额预留按 payer × currency）**：扣款持久化后释放。这样「另一营地用同一钱包」
+  在扣款落盘前看不到那笔钱；落盘后再买就只剩余额本身，不会重复预留。
+- **决策 8（无效营地在写意图前拒绝）**：未知 / 停用 / 异维度都不写回执、不扣款、不占首免。
+  「未激活营地」不是「空授权的合法营地」。
+- **决策 9（赠品无可赠则记「不送」）**：`WEAPON_VAULT` 与 `EXPEDITION_MEMBER_STATION`
+  目前没有物品。按设计「没有对应初级工作站就不送、也不补发」，`applyGift` 直接把
+  `giftDone` 置真，而不是抛永久失败把键锁死。
+- **决策 10（通讯台临时交互，GUI 留给美工组）**：`camp_terminal` 方块右键登记营地并把
+  购买选项打印到聊天，购买走 `/g2 camp buy`（`requires(admin)`）。服务端入口
+  `CampPurchases.buy` 不随 UI 改动，美工组接 GUI 时只换前端。
+- **反向验证（三处，均精确失败后恢复）**：
+  1. `paymentApplied` 恒假 → `recovery must not charge again: 420 should still be 460`
+     （**真的二次扣款**）；
+  2. 回执不记录已扣款 → 2 条单测失败；
+  3. 免费购买不消耗世界首免 → `the world first-free must be consumed`。
+- **验收**：`build --rerun-tasks` **247/247（28 类）**；`runGameTest` **132 全过**，连跑两次稳定。
+- **未覆盖 / 不声称**：
+  - **真实进程重启**没测，用的是 codec 往返。
+  - 赠品**物品实体**被玩家捡走后再重启：测的是回执上的 `giftDone`，不是实体本身。
+  - 双人服实机未做；跨维度争首免在单进程里构造，不是两个真实客户端。
+  - 付费入口**仍然关闭**（命令是 admin-only），issue #31 的验收项未全部通过前不开。
+
+### D74 修订（PR #32 复审 5 条必修）
+
+1. **玩家侧扣款台账**：`PlayerProfile.schemaVersion` 3 → 4，新增 `settled`（结算 id 列表，
+   上限 `SETTLED_KEEP = 64`）。`applyPayment` 先问 `hasSettled`，只有没记录才 `Economy.spend`
+   并 `markSettled`。**为什么必须这样**：余额与世界回执**分别落盘**，「回执 paid=false」不能证明
+   没扣过款；而玩家档案与余额在同一份存档里，所以它才是权威的「这笔扣过没有」。
+   修复前，回执丢失 paid 标记会让恢复再扣一次。
+2. **恢复不只在启动**：`SERVER_STARTED` 的全局恢复跑在**无人在线**时，付费意图因此永远卡住。
+   新增 `CampPurchases.recoverFor(server, payer)`，挂在玩家 JOIN，只处理该 payer 的未完成回执。
+3. **预留由每次 `buy` 独占，`finally` 恰好释放一次**：旧代码在 `applyPayment` 内释放，
+   后续步骤失败时会**多释放一次**（扣掉别人的预留）；而 `Pending`、已完成重试、异常路径
+   根本不释放。现在所有非扣款结果都释放，且只释放一次。
+4. **赠品资格由服务端计算**：`buy` 不再接受 `giftDue` 参数。`FacilityGift.isGiftDue` 在
+   通讯台半径 `SEARCH_RADIUS = 16` 内查同类工作站，有则不送。付费购买恒不送。
+   （原来命令永远传 `true`，等于 UI 可以给自己发一台工作台。）
+5. **货币是信用点**：owner 裁定 **信用点（`Currency.CREDITS`）就是设计里的「申购点」**，
+   不是科研点。`STANDARD_FEE = 40` 一并作为定价记录在案。
+6. **拆通讯台停用营地**：`CampTerminalBlock` 通过 26.2 的 `affectNeighborsAfterRemoval`
+   （`onRemove` 已不存在）调用 `deactivateCampAt`；活塞移动不算拆除。
+   **同坐标重新放置会重新激活同一个营地**（`registerCamp` 在 inactive 时复活而不是新建），
+   否则玩家拆一次就丢掉已买的授权。
+7. **小的 NOTE 一并处理**：回执的 `complete` 也参与 OR（重放不会撤销已完成）；
+   `receipts` 改 `LinkedHashMap` 让 `unfinished()` 的顺序可预期；
+   `Facility`/`FeeKind` 解码遇未知名字给可读错误而不是整档失败；
+   `Mismatched` 映射为 `Rejection.SETTLEMENT_ID_REUSED` 而不是 `STALE_QUOTE`；
+   `FacilityGift` 注释与实现对齐（无物品记「不送」，不抛永久失败）。
+- **反向验证（新增两处，均精确失败后恢复）**：
+  1. 让 `applyPayment` 忽略玩家台账 → `the replay must not charge again: 420 should still be 460`；
+  2. 把 `finally` 改成只在 `Refused` 时释放 → `a retry of a settled id must release its
+     reservation, was 80`（两笔泄漏叠加）。
+- **验收**：`build --rerun-tasks` **253/253（28 类）**；`runGameTest` **135 全过**。
+- **仍未做/不声称**：方块没有 model/lang/texture（美工组）；玩家与通讯台的距离校验
+  （admin-only 期间可接受，正式付费入口前必须补）；`PlayerProfile` 升到 schema 4 后
+  旧档按既有 `SchemaCompat` 规则读取（缺 `settled` 视为空，已有测试）。
+
+### D74 修订二（PR #32 复审第二轮）
+
+- **A. GameTest 不可重复**：`theGiftIsDecidedByWhatIsAlreadyInTheWorld` 在世界里放了压机却不清理，
+  而 `run/gametest/world` 是持久目录 → 第二次跑必失败。已改为 `finally` 里恢复为空气，
+  **连跑两次确认 136 全过**；反向验证（禁用清理）能复现 `no workstation near the terminal`。
+  **教训**：GameTest 写世界必须自带清理，不能依赖测试结束后的世界重置。
+- **B. 「未知回执不炸整档」原先只是声明**：`Codec.listOf` 严格，一条坏条目让整列表解析失败；
+  `SavedDataStorage.readSavedData` 把解析失败变成「无数据」，`computeIfAbsent` 随即新建空台账，
+  **下一次保存还会覆盖旧文件**——这是整档数据丢失，不是「可读的 per-entry 错误」。
+  现在 `lenientList(...)` 逐条解码、坏条目丢弃并记日志，用于 `camps` 与 `receipts`；
+  `world` 缺省时生成新 id 而不是让整档失败。测试**真的注入** `FOURTH_FACILITY` 并断言其余数据存活。
+- **C. `recoverFor` 原先没有测试，且同步顺序有误**：`aLostPaidFlag` 走的是全量 `recover`，
+  JOIN 钩子没人测；而且 `Progression.publish` 在恢复**之前**，恢复若扣款，客户端会先收到旧余额。
+  现在 `recoverFor` 提到 `publish` 之前（注释说明原因），并新增
+  `aStalledChargeIsFinishedWhenThePayerIsRecovered`：两个玩家的未完成回执，只有指定的 payer 被扣款，
+  另一个（在线且有钱）**不受影响**。反向验证：去掉 payer 过滤 → 该测试精确失败。
+- **NOTE-1**：`everyNonChargeOutcomeReleasesItsReservation` 补了 `Pending` 一档。
+- **NOTE-5（`SETTLED_KEEP = 64`）**：保留窗口按「回执在未落盘前的最长重试期」估计，
+  远大于实际（一次购买只有几 tick）。超窗后若某张极老回执的 `paid` 丢失，理论上仍可能二次扣款，
+  但目前没有路径能让回执存活那么久而不被完成或转入人工处理。
+- **NOTE-4（反向残余）**：本轮只闭合「二次扣款」。**反方向——世界回执 `paid=true` 但玩家档案没落盘
+  ——玩家会拿到一份未扣款的授权**。这是两份存档无法原子提交的另一侧，取舍是
+  **「宁可少收、不可多扣」**；是否需要对账留待 #31 决定。
+- **NOTE-6（活塞）**：活塞移动不触发停用，通讯台已不在原坐标而旧营地仍 `active`，设计没写这一语义。
+  暂记为**待 owner 裁定**（移动算拆除 / 迁移 / 忽略），不自行决定。
+- **验收**：`build --rerun-tasks` **255/255（28 类）**；`runGameTest` **136 全过，连跑两次**。
+
+### D74 修订三（PR #32 复审第三轮，APPROVE + 6 NOTE）
+
+- **先纠正我自己的一个错误结论**：修订二里我写「一条坏条目会让 `readSavedData` 返回 null、
+  整档丢失、下次保存覆盖」。实测（探针直接按 storage 的方式读取）：`SavedDataStorage.readSavedData`
+  用的是 **`resultOrPartial`**，而列表类错误是**部分结果**，因此台账**没有丢**——坏条目被丢弃，
+  其余照常返回，只是多打一条 error 日志。真正会返回 null 的只有「`data` 整个不是 compound」这一种。
+  所以修订二的宽松解码**不是在救丢失的数据**，它的真实价值是：让加载变成干净成功（`result()` 有值），
+  并且能被丢弃条目带上 settlement id 记日志，便于对账。
+- **NOTE-1（外层仍严格）**：确实存在——`CompoundTag.CODEC.listOf()` 遇到非 compound 元素会让整个列表
+  成为错误（部分结果）。已改为 `ANY_TAG.listOf()` 逐条过滤。测试改为断言 `result()`（干净成功），
+  这样「改回严格」的变异才会精确失败；原来的 `resultOrPartial` 断言把变异掩盖了（两次都绿）。
+- **NOTE-2（`world` 只覆盖缺失）**：也成立。`optionalFieldOf(name, default)` 只在字段**缺失**时用默认值，
+  存在但非法会让整个 codec 失败（这条我先误判过：探针当时没撤掉 `LENIENT_UUID`，所以看到 `isError=false`；
+  撤掉后测试立刻失败，才定位到误判）。现用 `Codec.either(UUIDUtil.CODEC, ANY_TAG)` 兜底。
+- **NOTE-3（丢弃日志没有 id）**：已补，日志带 settlement id 与 camp id；`#31` 验收里要写明对账流程。
+- **NOTE-4（break/JOIN 无端到端测试）**：
+  - 新增 `demolishingTheTerminalDisablesTheCampAndReplacingItRevivesIt`：真的放一个 `camp_terminal`、
+    真的右键、真的 `destroyBlock`、再放回并右键，断言 active→inactive→同 id 复活。
+  - 首版用绝对断言 `camps().size() == 1`，**第二次跑就挂**（gametest 世界与 server 级台账都持久，
+    每次运行的 structure 原点不同会新增营地）——这正是上一轮必修 A 的同类错误。已改为相对计数
+    （`campsBefore + 1`），连跑两次通过。
+  - 反向验证：把 `deactivateCampAt` 调用改成 `&& false` → 该测试精确失败。
+  - JOIN 钩子本身仍没有 GameTest（需要模拟登录），`recoverFor` 是直接调用；这一点不声称已覆盖。
+- **NOTE-5（措辞）**：`isGiftDue` 对无物品的设施**恒为 false**，回执记的是「无赠品义务」，
+  不是「记成已给」。`FacilityGift` 的 javadoc 与分支注释已改。
+- **NOTE-6（活塞）**：仍记作**待 owner 裁定**；本轮不实现。
+- **验收**：`build --rerun-tasks` **257/257（28 类）**；`runGameTest` **137 全过，连跑两次**。
+- **反向验证 ×4**：① 外层改严格 → 非 compound 测试失败；② `world` 改严格 → 非法 world 测试失败；
+  ③ 回执列表改严格 → 两个回执测试失败；④ 禁用拆除钩子 → 方块测试失败。
+
+### D74 修订四（PR #34 首轮，Issue #31 的三条闸门）
+
+- **1. 余额预留改为从权威意图推导**：删掉内存 `RESERVED`（`reserve`/`release`/`reservedFor`/
+  `clearReservations` 一并删除），改为 `CampPurchases.spokenFor(data, profile, payer)`：
+  遍历**持久化**的未完成意图，累加**尚未落款的**（`!profile.hasSettled(id)`）非零费用。
+  - 为什么不是计数器：计数器在调用结束就释放，且不跨重启；这正是复审指出的「没跨过一次调用」。
+  - 已扣款的不再计入：余额已经扣掉，再预留就是双重占用。
+  - 当前这次尝试在 `spokenFor` 之后才写意图，因此不会给自己预留。
+  - 测试改为**走真实路径**：`aSecondCampCannotSpendBalanceHeldByAnUnpaidIntent` 让 `applyPayment`
+    抛 `Unavailable`，得到「意图已记、未扣款」的真实状态，再断言另一营地被
+    `INSUFFICIENT_BALANCE` 拒绝；随后用 `recover` 完成首笔，余额归零，再充值即可买第二笔。
+    反向验证：把 `available` 改回 `balance` → 该测试精确失败（另一营地买到）。
+- **2. 付款权威改为玩家存档**：`Effects.paymentApplied` 由 `(UUID)` 改为 `(Record)`。
+  - 0 元购买直接为真（没有钱要核对）。
+  - 非 0 元：玩家在线时读 `profile.hasSettled(id)`；离线则抛 `Unavailable`（可重试），
+    因为此时无法区分「已扣」和「存档丢了」，猜哪边都是 bug。
+  - 世界回执的 `paid` 降级为**缓存**，不再作为付款证据。
+  - 新增 `aWorldReceiptAloneDoesNotProveTheChargeLanded`（另一种落盘顺序：世界回执 paid、玩家档未落盘）
+    → 恢复必须补扣一次并授权；再次恢复不重复扣。
+    反向验证：把 `paymentApplied` 改回读回执 `paid` → 该测试精确失败（余额仍是 500，白拿授权）。
+- **3. `SETTLED_KEEP = 64` 取消**：玩家档的 `settled` 不再淘汰。原上限让「旧回执丢失也能去重」
+  依赖窗口大小，正是复审点名的风险。现在每条**付费**结算保留一个 16 字节 id，不设自动淘汰；
+  在存在跨存档确认之前，任何淘汰规则都不安全。`ProfileCodecTest` 改为断言 500 条全保留。
+- **仍未做（按复审建议留作 #31 后续闸门）**：
+  - 坏回执的**隔离**与对账线索（现在仍是丢弃 + 带 id 日志）。
+  - 赠品「生成实体」与「写标记」不是一次提交，重启的漏发/补发无法保证。
+  - 真实进程重启（本轮用 codec 往返 + 清空玩家档模拟；未起第二个 JVM 进程）。
+    这一点在 PR 里如实写明，不当作已验证。
+- **验收**：`build --rerun-tasks` **257/257（28 类）**；`runGameTest` **139 全过，连跑两次**。
+- **反向验证 ×2**：付款权威改回世界回执、预留改回裸余额，各自精确失败后已恢复。
+
+### D74 修订五（PR #34 复审：完成回执的对账）
+
+- **必修（完成回执掩盖未落盘的扣款）**：`recover` / `recoverFor` 只遍历 `journal.unfinished()`，
+  所以 `complete=true` 的回执永远不会被再看一眼。若玩家档丢了（余额全额、`settled` 无此 id），
+  世界侧是「已付款、已授权、已完成」，钱却从未扣——这是免费授权的真实路径，也是复审
+  「不能让完成回执掩盖未持久化的效果」那句没被覆盖的部分。
+  复审给的探针（把种子记录改成 `complete=true`）我照做，确实在**修复前**返回 `got 0`。
+- **修法**：`recoverFor(server, payer)` 在未完成循环之后调用
+  `reconcileCharges(server, data, payer)`：扫描该付款人**所有** `fee > 0` 的回执，
+  `!profile.hasSettled(id)` 就补扣一次并记账。理由仍是「余额与扣款台账在同一份玩家存档」。
+  - 只处理在线付款人：离线时没有权威可对。
+  - 余额不足时**不静默放过**：记 warn，保持未记账，下次登录再试。
+  - 免费回执（`fee == 0`）不参与。
+  - 这条对账只挂在登录路径：启动扫描时没人上线，无法读玩家档。
+- **测试**：`aCompletedReceiptDoesNotHideALostCharge`（完成回执 + 玩家档丢失 → 登录补扣一次，
+  第二次登录不再扣）。反向验证：去掉 `reconcileCharges` 调用 → 精确失败
+  （`the login path must charge the lost receipt, got 0`）。
+- **NOTE-1（跨重启）**：跨营地用例在断言前先 `data.roundTrip()`，再验证 `spokenFor` 仍是 `fee`，
+  即预留确实来自持久意图而不是对象内状态。
+- **NOTE-2（`settled` 无界）**：本轮仍不淘汰。写进 #31 后续闸门：只有在世界侧能确认
+  「该 settlement 已完成且不可能再被重放」之后，才允许按该确认淘汰；在此之前淘汰没有安全依据。
+  `hasSettled` 目前是 O(n)，若档案规模成为问题，先换 O(1) 结构再谈淘汰。
+- **NOTE-3（重试计入）**：`spokenFor` 注释已写清——同一 id 的重试会把自己的意图计入一次，
+  但 `settle` 的 existing 分支在读取 `available` 之前就返回，所以不存在二次预留。
+- **NOTE-4**：PR 描述按本轮实际状态重写。
+- **验收**：`build --rerun-tasks` **257/257（28 类）**；`runGameTest` **140 全过，连跑两次**。
+
+### D74 修订六（PR #34 复审 APPROVE 后的 5 条 NOTE）
+
+- **NOTE-1（真实新 JVM 重启）已做**：新增 `RestartProbe`（`src/test/java`，独立 main）与
+  `RestartProbeTest`。做法：
+  - 测试把世界档与玩家档各自 encode 成 NBT 写盘；
+  - 用 `CLASSPATH` 环境变量（避免 Windows 命令行长度与反斜杠转义）启动**第二个 JVM**，
+    `RestartProbe` 在全新进程里用生产 codec 读回两份存档，调用生产判定
+    `CampPurchases.unpaidReceipts`，打印一行 `PROBE unpaid=… balance=… settled=… authorized=…`；
+  - `--charge` 模式用生产的 `CampPurchases.charge`（`Economy.spend` + `markSettled`）扣款并把
+    玩家档写回，于是**第三个 JVM** 读的是第二个进程写下的文件。
+  - 两种落盘顺序都覆盖：玩家档先落（世界回执丢 paid）→ 不欠钱；世界档先落（complete）→ 欠钱，
+    第二个进程扣一次，第三个进程为 0。
+  - 反向验证 2 条：判定改成「跳过完成回执」→ B 场景失败；判定忽略玩家档 → A、B 都失败。
+  - **边界**：它验证的是「存档内容 + 判定」，不启动 Minecraft 服务器；服务端完整路径仍由 GameTest 覆盖。
+- **NOTE-2（`settled` 查询成本）**：`PlayerProfile.settled` 由 `List` 改为 `LinkedHashSet`，
+  `hasSettled` 变 O(1)，codec 仍按 list 写。剩余成本是每次登录线性扫该世界的回执；
+  `reconcileCharges` 只对在线付款人运行，暂不建 payer 索引，规模成为问题时再加。
+- **NOTE-3（永远付不起）**：明确取舍——**不产生负债**。回执保持未付、授权保留，每次登录重试并告警，
+  日志直接写「free authorization until covered」；是否撤销授权/记为坏账，留给 #31 决定。
+- **NOTE-4（测试用活数据）**：`recoverFor` 增加 `(server, data, payer)` 重载（生产委托给原方法），
+  `aCompletedReceiptDoesNotHideALostCharge` 改为对 `roundTrip()` 后的世界档执行，第二次登录再用
+  一次全新的 `roundTrip()`。JOIN 钩子本身仍无端到端测试，这一点继续不声称。
+- **NOTE-5**：闸门 3（坏回执隔离/对账、赠品实体与标记原子性）本轮不动，仍在 #31 清单里。
+- **验收**：`build --rerun-tasks` **259/259（29 类，含两个跨进程用例）**；
+  `runGameTest` **140 全过，连跑两次**。
+- **反向验证 ×2**：跳过完成回执 / 忽略玩家档，`RestartProbeTest` 各自精确失败后已恢复。
+
+### D74 修订七（PR #34 复审 APPROVE 后的 4 条 NOTE）
+
+- **NOTE-1（探针读写的是 codec payload，不是真实存档包装）已改**：
+  - 世界文件按 `SavedDataStorage` 的真实形状写与读：gzip NBT 外层 `{data: <payload>, DataVersion: <int>}`；
+    测试里 `SharedConstants.tryDetectVersion()` 后 `NbtUtils.addCurrentDataVersion`，探针读 `data` 并报告版本。
+  - 玩家文件按 Fabric 持久化附件的真实形状写与读：
+    `{"fabric:attachments": {"g2xmc:profile": <payload>}}`（键名从 Fabric API 字节码确认：
+    根键 `fabric:attachments`，附件 id 用 Identifier 字符串）。
+  - `--charge` 写回时**保持同一包装**，所以第三个进程读的仍是真实格式。
+  - **边界仍如实**：探针不运行 `SavedDataStorage` / attachment 的代码，只复现它们的磁盘形状；
+    fixup 与 attachment 注册逻辑仍由进程内测试覆盖。反向验证：把探针改成直接读根标签 →
+    世界解码失败、测试精确失败。
+- **NOTE-2（`readAllBytes` 先于 `waitFor`，超时不生效）已改**：探针输出重定向到文件，
+  先 `waitFor(120s)`（超时则 `destroyForcibly`）再读文件。反向验证：让探针 sleep 60s 并把测试超时
+  临时改成 3s → 测试在 3s 失败（`must finish within 3s`），不再挂死；已恢复 120s。
+- **NOTE-3（`settled` 增长 / 登录线性扫描）**：接受为显式取舍，留在 #31；查询已 O(1)，
+  payer 索引与淘汰规则等跨存档确认。
+- **NOTE-4（JOIN 钩子无端到端）**：继续不声称；`recoverFor` 由测试直接调用。
+- **验收**：`build --rerun-tasks` **259/259（29 类）**；`runGameTest` **140 全过，连跑两次**。
+- **反向验证 ×2**：裸 payload 读取、探针挂死时的超时，各自精确失败后已恢复。
+
+### D74 修订八（PR #34 复审 BLOCK）
+
+- **BLOCK-1（`RestartProbeTest` 在 Windows 偶发 `MalformedInputException`）**：
+  - 原因与复审一致：子进程 stdout 走平台编码（本机 GBK），任何非 ASCII 字节都会让
+    `Files.readString(..., UTF_8)` 抛异常，并把子进程真正的输出掩盖掉；CI 是 Linux UTF-8 所以没暴露。
+  - 修法（同时做）：给子进程加 `-Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8`；
+    测试改用 `new String(Files.readAllBytes(logFile), UTF_8)`——替换非法字节而不是抛异常，
+    退出码与原始输出始终能报出来。
+  - 反向验证：让探针向 stderr 写 GBK 原始字节 `D6 D0`（非法 UTF-8）——
+    **旧读法**精确复现 `MalformedInputException: Input length = 1`；**新读法**同一输入通过。
+  - 复审要求「连跑 3 次再写 259/259」：`build --rerun-tasks` **连跑 3 次全过**（每次 259/259）。
+- **BLOCK-2（`PROGRESS.md` 的「全库 `14 张` 检索 0 命中」不成立）**：
+  - 实测 `git grep -n "14 张"`：改前 `PROGRESS.md` 3 处（一条仍写着旧数、一条是错误的 0 命中结论、一条是「已改正」的说明）。
+  - 修法：旧数就地改为「18 字段、15 类会话静态表」；「0 命中」改写为真实范围（当时只检索了 `docs/`）。
+  - **数字更正**：上一版这里写「改完命中 2 处」是错的——那次检索在本轮新增的 `PROGRESS.md` 说明行**之前**运行，而该行本身就含这个词。
+    改完后的同一次检索：`PROGRESS.md` **3 处**（两行本轮说明 + 「顺带修」行的历史引述）、
+    `DECISIONS.md` **2 处**（本条记录自身）、`docs/` 与 `README.md` **0 处**。
+  - 已移除散文里的绝对行号：日志会增长，行号必然失效，上一轮的数字就是这样变旧的。
+- **验收**：`build --rerun-tasks` **259/259（29 类），连跑 3 次**；`runGameTest` **140 全过，连跑两次**。
+
+### D74 修订九（云端子代理复审 `dfe4aac`：真实服务端验收）
+
+- **新增真实服务端验收入口** `runCampAcceptance`（Loom run，独立目录 `run/camp-acceptance`）
+  + `CampAcceptanceHarness`（仅当该目录存在 phase 文件时注册，正常服务器不受影响）。
+  它用 **真实 dedicated server 进程**、真实世界/玩家存档、真实 `placeNewPlayer`（会触发 JOIN）
+  跑五个阶段：
+  1. 扣款成功后让授权失败 → 停机（世界写回执 paid、未授权；玩家档余额减少）；
+  2. 重启 + JOIN → 授权补齐、余额不变；
+  3. 再登录一次 → 状态不变（幂等）；
+  4. 再买一笔、授权失败，然后丢掉世界回执（模拟世界写没落盘）→ 停机；
+  5. 重启 + JOIN → 世界回执被重建、授权补齐、不再扣款、pending 清空。
+  五段在 `runCampAcceptance` 连续五次启动中全部 PASS。
+- **发现并修掉一个真实 bug（JOIN 时机）**：Fabric 的 `ServerPlayConnectionEvents.JOIN`
+  在 `PlayerList.placeNewPlayer` **注册玩家之前**触发（实测 `getPlayer(uuid)` 为 null）。
+  旧实现按 UUID 查玩家档，于是登录恢复永远拿不到玩家档、付费意图永远只能延后。
+  现在 JOIN 把玩家对象直接传给 `recoverFor`；`effects`/`reconcileCharges` 接受一个玩家解析器，
+  生产按 UUID 查、JOIN 用传进来的对象。这个 bug 只有真实 JOIN 能暴露，进程内测试与探针都没有。
+- **补上「玩家已扣款、世界意图未落盘」的恢复**：玩家档新增 `pending`（与余额同一次保存的
+  购买内容：结算 id、世界/营地 id、设施/类型名、费用、赠品标志）。登录恢复先用它重建设失的
+  世界回执（`paid=true` 是事实：该条目只在扣款之后写入同一份存档），再走正常恢复；
+  世界回执完成后清掉该条目。未知设施/类型名（更新版本写的存档）跳过并保留，不丢。
+  `PlayerProfile` 的 `FIELDS` 也补了 `pending`，否则它会被当成未知字段。
+- **测试**：新增 GameTest `aLostWorldReceiptIsRebuiltFromThePlayerSave`；`ProfileCodecTest`
+  增加 pending 往返；真实服务器五阶段见上。
+- **验收**：`build --rerun-tasks` **260/260（29 类）**；`runGameTest` **141 全过，连跑两次**；
+  `runCampAcceptance` **五次启动全部 PASS**。
+- **仍不做**：赠品实体/标记的原子性、损坏回执隔离、双人实机（云端第 2、3 项）。
+
+### D74 修订十（PR #34 复审 BLOCK + P2/P3 建议；测试组 P0 全绿）
+
+- **BLOCK-1（恢复中的第二次中断仍可能丢授权）已修**：「回执 `complete`」是**内存**状态，
+  世界记录只是 `setDirty`。若玩家档先保存了「清 pending」，而补建的世界回执没落盘，下次登录
+  又只剩已扣款的 id。现在 `CampSavedData` 在解码时记录 `completeAtLoad`，登录清理**只**删除
+  加载时已完成的回执；本次进程里刚补完的条目保留到下一次登录确认。
+  - 验收从五段扩到六段：phase 4 断言 `pendingKept=true`，phase 5 重启后断言
+    `pendingCleared=true` 且余额不变。六次启动全部 PASS。
+- **BLOCK-2（重建前核验身份）已修**：`replayPending` 现在要求
+  `pending.worldId == data.worldId`、营地存在且 active、且没有属于别人的同 id 回执；
+  任一不满足就保留 pending 并告警，不建回执、不授权。新增 GameTest
+  `aPendingIntentFromAnotherWorldOrCampIsNotGranted`（异世界 + 缺失营地，均不授权、均保留）。
+- **BLOCK-3（验收入口随主源码发布）已加固**：双重门控——JVM 必须带
+  `-Dg2xmc.campAcceptance=true`（只有 `campAcceptance` run 会设），且运行目录存在 phase 文件；
+  `ServerState.init` 在属性为真时才触碰该类。普通服务器两者都不满足，无法放置玩家或停机。
+  彻底移到独立 source set 留作后续（Loom 的 run source 配置需要单独验证，本轮不冒险）。
+- **P2-1（pending 解码过严）已修**：`PENDING_LIST` 逐条解码，坏条目丢弃并记日志，
+  不会让整个 profile 附件失效（否则余额与全部授权一起丢失）。补
+  `ProfileCodecTest.anUnreadablePendingEntryDoesNotCostTheProfile`。
+  注释同步修正：未知设施/类型是**保留字符串、恢复时跳过**，不是加载时丢弃。
+- **P2-2** 与 BLOCK-2 同一处，已合并处理。
+- **P2-3（验收不自启动、脏目录不可重复）已修**：新增 `tools/camp-acceptance.ps1`，
+  先清 world/phase/result/idem，写 EULA 与 `server.properties`，再连续六次启动并逐段检查，
+  任何 FAIL 退出码非 0。README 的「构建与测试」补上该命令（并顺手把两处过期计数改为
+  261 / 142）。
+- **P3-5（升级前的 `settled` 无法重建丢失回执）**：记录为边界。`pending` 只覆盖本 build
+  之后的付费；schema 3/早期 schema 4 的玩家档只有 id，世界回执丢失时无法重建购买内容。
+  不声称「所有反向顺序都已覆盖」的旧档场景。
+- **P3-6（pending 只在登录清理）**：清理改为「加载时已完成」后自然延后一次登录，数量仍受
+  信用点约束；未再加时限/上限。
+- **测试组 P0 全绿**（外部证据）：真客户端 terminal smoke ×2、真 dedicated server + 真客户端
+  首免/赠品与付费重登 ×2、`runCampAcceptance` ×5 独立复跑；P1 失败注入 BLOCKED（缺
+  real-client 注入开关）、双真客户端 NOT RUN。本轮据此不声称「真实客户端恢复已验证」。
+- **验收**：`build --rerun-tasks` **261/261（29 类）**；`runGameTest` **142 全过，连跑两次**；
+  `tools/camp-acceptance.ps1` **六次启动全部 PASS**。
+
+### D74 修订十一（PR #34 复审 BLOCK 之二；测试组 P0-1..5）
+
+- **阻塞（同 id 不同购买身份仍会清 pending）已修**：清理与重建共用 `samePurchase` 判定
+  （payer、world、camp、facility、kind、fee 全等），并且仍要求回执在 `completeAtLoad` 里。
+  只有「已落盘且确属本笔」的回执才确认并删除 pending；身份不符的保留。
+  新增 GameTest `aReusedSettlementIdDoesNotClearThePendingIntent`：同 id、已加载完成、
+  但营地不同 → pending 保留、余额不变、不授权。
+- **阻塞（验收脚本假绿）已修**：判定改由 `tools/camp_acceptance.py` 完成——
+  每次启动必须至少一条 `ACCEPTANCE PASS`、无 FAIL、退出码 0，否则失败；
+  全部结束后校验 result 的精确序列（phase1、phase2×2 含 second login、phase3、
+  phase4 `pendingKept=true`、phase5 `pendingCleared=true`）。缺证据直接失败。
+  未跑到 harness 时会超时（`CAMP_ACCEPTANCE_TIMEOUT`，默认 600s）并杀掉 gradlew 进程树，
+  而不是挂住。反向验证：去掉 `-Dg2xmc.campAcceptance=true` → 第 1 次启动 90s 超时，
+  退出码 1，无残留 java 进程。
+  - 跨平台：Python + Gradle wrapper（`gradlew`/`gradlew.bat`），不再硬编码 JDK 路径；
+    `tools/camp-acceptance.ps1` 变薄包装（转发退出码）；README 改列 Python 入口。
+- **P3-4（`completeAtLoad` 只在加载时快照）**：措辞更正——确认发生在**下一次服务器重启 /
+  重新加载存档**时，而不是「下一次登录」；同一会话重登不会清理，无资金风险。
+- **P3-5（`removeIf` 每项复制 Set）**：`completeAtLoad` 提到 lambda 外，一次复制。
+- **P3-7（`PENDING_LIST` 非 list / 编码失败）**：字段存在但不是 list 时记日志并按空处理；
+  编码逐条容错，一条编不出来不会让整份 profile 保存失败。
+- **P3-6（pending 条目本身不保留未知字段）**：记为边界。`SchemaCompat` 只包 profile/character；
+  pending 是短生命周期的内部记录，若将来需要跨版本演进，再给它加同样的包装。
+- **测试组增量（`00bd033` + 工具链）**：P0-1 六段验收 ×2、P0-2 客户端 smoke ×2、
+  P0-3 首免+赠品重启 ×2、P0-4 付费重启 ×2、P0-5 双门控负向 PASS；
+  P1 失败注入 BLOCKED、双真客户端 NOT RUN；测试组明确未构造「同 id 身份不符」夹具。
+- **验收**：`build --rerun-tasks` **261/261（29 类）**；`runGameTest` **143 全过，连跑两次**；
+  `python tools/camp_acceptance.py` **六次启动、序列断言全部 PASS**。
+
+### D74 修订十二（PR #34 复审：回归夹具无效）
+
+- **复审发现（成立，我的错）**：`aReusedSettlementIdDoesNotClearThePendingIntent` 用
+  `putJournal(new Record(..., complete=false), ...)` 造“加载时已完成”的回执，但
+  `putJournal` 的 `complete = record.complete() || previous.complete()`，没有 previous，
+  所以写出的回执**不是** complete，`completeAtLoad` 为空；清理的第一条就不成立，
+  测试覆盖的是“未加载完成”的分支。把清理里的 `samePurchase` 删掉它仍然通过。
+- **修法**：夹具改用 `putReceipt(new Receipt(..., paid=true, authorized=true, giftDone=true, complete=true))`，
+  并显式断言 `loaded.completeAtLoad().contains(id)`，确保测的是目标场景。
+- **反向验证**：临时去掉清理里的 `samePurchase` → 该测试精确失败
+  （`a different purchase with the same id must not clear the pending entry, was 0`）；
+  恢复后 143 全过。
+- **教训（第二次同类）**：测试名声称的场景必须由夹具**结构上**成立，不能靠注释或直觉；
+  这次是 `putJournal` 的 OR 语义把 `complete` 吞掉了。以后涉及 flag 的夹具，先断言前置状态。
+- **顺手**：本机 Loom 的缓存锁在之前负向测试被杀进程后失效，重新配置时尝试下载版本清单；
+  用 `GRADLE_OPTS` 的 `https.proxyHost/Port` 指向本地代理后恢复，未改仓库配置。
+- **验收**：`build --rerun-tasks` **261/261（29 类）**；`runGameTest` **143 全过，连跑两次**。
 
