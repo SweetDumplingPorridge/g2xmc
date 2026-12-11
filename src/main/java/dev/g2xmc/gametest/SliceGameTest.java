@@ -1834,6 +1834,29 @@ public final class SliceGameTest {
 	}
 
 	/**
+	 * A disconnect does not end an exit window that is already running.
+	 *
+	 * <p>PR #39 review: the non-manual exit path dropped LEFT_AT unconditionally, so a
+	 * player who left combat and reconnected a moment later got vanilla fast regeneration
+	 * back early.
+	 */
+	@GameTest(maxTicks = 40)
+	public void aReconnectKeepsARunningExitWindow(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		dev.g2xmc.combat.CombatLifecycle.exit(player,
+				dev.g2xmc.combat.CombatLifecycle.Reason.MANUAL);
+		helper.assertTrue(dev.g2xmc.combat.CombatSession.withinExitRegenWindow(player),
+				"precondition: the exit window is open");
+
+		dev.g2xmc.combat.CombatLifecycle.exit(player,
+				dev.g2xmc.combat.CombatLifecycle.Reason.DISCONNECT);
+		helper.assertTrue(dev.g2xmc.combat.CombatSession.withinExitRegenWindow(player),
+				"a reconnect must not end the running exit window");
+		helper.succeed();
+	}
+
+	/**
 	 * The food timer keeps its phase across a combat switch.
 	 *
 	 * <p>PR #39 review: the first mixin kept a private timer, which froze the vanilla one.

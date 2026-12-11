@@ -111,16 +111,19 @@ public final class CombatSession {
 	 *               disconnect or respawn
 	 */
 	public static void exit(ServerPlayer player, boolean manual) {
-		SESSIONS.remove(player.getUUID());
+		boolean wasInCombat = SESSIONS.remove(player.getUUID());
 		if (manual) {
 			// Remember when: a re-entry inside the cooldown must not refill the pools
 			// (security audit SEC-02), and the fast regeneration branch stays off for a
 			// short window (issue #38).
 			LEFT_AT.put(player.getUUID(), player.level().getGameTime());
-		} else {
-			// A reconnect or respawn starts clean: no carry, no cooldown.
+		} else if (wasInCombat) {
+			// A disconnect while fighting starts clean: no carry, no cooldown.
 			LEFT_AT.remove(player.getUUID());
 		}
+		// A disconnect after a manual exit keeps LEFT_AT: the exit window is a protection
+		// that is already running, and reconnecting must not restore fast regeneration
+		// early (issue #38 review).
 	}
 
 	/**
