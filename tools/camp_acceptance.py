@@ -22,6 +22,7 @@ wrapper, and lets the wrapper find Java through `JAVA_HOME` or `PATH`.
 
 import os
 import shutil
+import signal
 import subprocess
 import sys
 from pathlib import Path
@@ -73,6 +74,9 @@ def run_start(number: int) -> str:
         [str(gradlew()), "runCampAcceptance", "--console=plain"],
         cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
         text=True, encoding="utf-8", errors="replace",
+        # A new session/process group lets the timeout kill the Gradle wrapper and the game
+        # JVM it spawned; killing only the wrapper would leave the server running on Linux.
+        start_new_session=(os.name != "nt"),
     )
     try:
         output, _ = process.communicate(timeout=timeout)
@@ -84,7 +88,10 @@ def run_start(number: int) -> str:
             subprocess.run(["taskkill", "/F", "/T", "/PID", str(process.pid)],
                            capture_output=True)
         else:
-            process.kill()
+            try:
+                os.killpg(os.getpgid(process.pid), signal.SIGKILL)
+            except ProcessLookupError:
+                pass
         return "timeout"
     output = output or ""
     relevant = [line for line in output.splitlines() if "ACCEPTANCE " in line]
@@ -116,9 +123,7 @@ def check_result() -> list[str]:
         problems.append("result contains FAIL lines: " + "; ".join(failures))
 
     def phase_lines(phase: str) -> list[str]:
-        return [line for line in lines
-                if line.startswith("PASS phase" + phase + " ")
-                or line.startswith("PASS phase" + phase + " ")]
+        return [line for line in lines if line.startswith("PASS phase" + phase + " ")]
 
     if len(phase_lines("1")) != 1:
         problems.append(f"expected one PASS phase1 line, found {len(phase_lines('1'))}")

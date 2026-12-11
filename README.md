@@ -51,7 +51,7 @@ export JAVA_HOME=/path/to/jdk-25   # Windows: 指向 JDK 25 安装目录
 
 ./gradlew build          # 编译 + 单元测试 + 打包
 ./gradlew test           # 仅单元测试（261 项）
-./gradlew runGameTest    # 无头 GameTest 服务器（142 项，含真实世界转化链路）
+./gradlew runGameTest    # 无头 GameTest 服务器（143 项，含真实世界转化链路）
 python tools/camp_acceptance.py   # 真实 dedicated server 六次启动的结算验收（跨平台）
 ```
 
