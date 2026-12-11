@@ -1,5 +1,9 @@
 package dev.g2xmc.mixin.server;
 
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
+
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
@@ -23,27 +27,47 @@ import net.minecraft.world.level.gamerules.GameRules;
  * the vanilla 80 ticks. Outside both states this injection returns without cancelling, so
  * vanilla behaviour is untouched.
  *
- * <h2>The vanilla timer is authoritative</h2>
- * This uses the same {@code tickTimer} field vanilla uses for regeneration and starvation
- * instead of a private counter. The earlier version kept its own map, which froze the
- * vanilla timer during combat and changed the 80-tick starvation phase - a player at
- * timer 79 entered combat and the next starvation hit was 80 ticks away instead of one
- * (review of PR #39). Sharing the field keeps the starvation phase exactly as vanilla
- * computes it, needs no lifecycle of its own, and cannot bank progress across states.
+ * <h2>Two timers, on purpose</h2>
+ * Starvation damage keeps using the vanilla {@code tickTimer} field, incremented exactly
+ * as vanilla does, so its 80-tick phase is never moved by a state switch. Regeneration
+ * uses a separate counter that is <b>reset whenever the state changes</b> (combat,
+ * exit-window, vanilla). That is what stops progress made at one interval from being
+ * cashed in at another: leaving combat with 99 ticks of the 100-tick interval does not
+ * buy an immediate heal in the 80-tick window, and the window ending only restores
+ * vanilla regeneration eligibility - it does not convert window progress into a fast
+ * heal. Sharing one counter for all three intervals was the PR #39 block.
  */
 @Mixin(FoodData.class)
 public abstract class FoodDataMixin {
+	private static final int MODE_VANILLA = 0;
+	private static final int MODE_COMBAT = 1;
+	private static final int MODE_EXIT_WINDOW = 2;
+
 	@Shadow private float exhaustionLevel;
 	@Shadow private float saturationLevel;
 	@Shadow private int foodLevel;
 	@Shadow private int tickTimer;
 
+	/** Regeneration progress while a G2 mode is active. Dropped on every mode change. */
+	private static final Map<UUID, Integer> G2_REGEN = new HashMap<>();
+	private static final Map<UUID, Integer> G2_MODE = new HashMap<>();
+
 	@Inject(method = "tick", at = @At("HEAD"), cancellable = true)
 	private void g2$limitCombatRegeneration(ServerPlayer player, CallbackInfo ci) {
-		boolean combat = CombatState.isActive(player.getUUID());
+		UUID id = player.getUUID();
+		boolean combat = CombatState.isActive(id);
 		boolean exitWindow = !combat && CombatSession.withinExitRegenWindow(player);
-		if (!combat && !exitWindow) {
+		int mode = combat ? MODE_COMBAT : exitWindow ? MODE_EXIT_WINDOW : MODE_VANILLA;
+		if (mode == MODE_VANILLA) {
+			G2_REGEN.remove(id);
+			G2_MODE.remove(id);
 			return;
+		}
+		if (G2_MODE.getOrDefault(id, MODE_VANILLA) != mode) {
+			// Any state change starts regeneration from zero: progress from the previous
+			// interval is not valid for the next one.
+			G2_REGEN.put(id, 0);
+			G2_MODE.put(id, mode);
 		}
 		ci.cancel();
 
@@ -63,12 +87,13 @@ public abstract class FoodDataMixin {
 
 		if (naturalRegen && this.foodLevel >= 18 && player.isHurt()) {
 			// Saturation fast regeneration is deliberately skipped in both states.
-			this.tickTimer++;
-			if (this.tickTimer >= interval) {
+			int progress = G2_REGEN.getOrDefault(id, 0) + 1;
+			if (progress >= interval) {
 				player.heal(1.0F);
 				((FoodData) (Object) this).addExhaustion(6.0F);
-				this.tickTimer = 0;
+				progress = 0;
 			}
+			G2_REGEN.put(id, progress);
 		} else if (this.foodLevel <= 0) {
 			// Vanilla phase: the same shared timer, the same 80-tick starvation interval.
 			this.tickTimer++;
@@ -81,7 +106,7 @@ public abstract class FoodDataMixin {
 				this.tickTimer = 0;
 			}
 		} else {
-			this.tickTimer = 0;
+			G2_REGEN.put(id, 0);
 		}
 	}
 

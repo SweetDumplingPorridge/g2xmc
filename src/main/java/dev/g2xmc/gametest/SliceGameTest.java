@@ -1834,6 +1834,35 @@ public final class SliceGameTest {
 	}
 
 	/**
+	 * Leaving combat does not cash in the combat regeneration progress.
+	 *
+	 * <p>PR #39 BLOCK: one shared counter let 99 ticks of the 100-tick combat interval
+	 * satisfy the 80-tick exit-window interval on the next tick. Regeneration now uses its
+	 * own counter, reset on every state change, so the first window tick must not heal.
+	 */
+	@GameTest(maxTicks = 80)
+	public void leavingCombatDoesNotCashInRegenerationProgress(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.getFoodData().setFoodLevel(20);
+		player.getFoodData().setSaturation(0.0f);
+		player.setHealth(19.0f);
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		for (int i = 0; i < 99; i++) {
+			player.getFoodData().tick(player);
+		}
+		helper.assertTrue(player.getHealth() == 19.0f,
+				"precondition: no heal during 99 combat ticks");
+
+		dev.g2xmc.combat.CombatLifecycle.exit(player,
+				dev.g2xmc.combat.CombatLifecycle.Reason.MANUAL);
+		player.getFoodData().tick(player);
+		helper.assertTrue(player.getHealth() == 19.0f,
+				"the first exit-window tick must not bank the combat progress, health was "
+						+ player.getHealth());
+		helper.succeed();
+	}
+
+	/**
 	 * A disconnect does not end an exit window that is already running.
 	 *
 	 * <p>PR #39 review: the non-manual exit path dropped LEFT_AT unconditionally, so a
@@ -1853,42 +1882,6 @@ public final class SliceGameTest {
 				dev.g2xmc.combat.CombatLifecycle.Reason.DISCONNECT);
 		helper.assertTrue(dev.g2xmc.combat.CombatSession.withinExitRegenWindow(player),
 				"a reconnect must not end the running exit window");
-		helper.succeed();
-	}
-
-	/**
-	 * The food timer keeps its phase across a combat switch.
-	 *
-	 * <p>PR #39 review: the first mixin kept a private timer, which froze the vanilla one.
-	 * The mixin now shares {@code tickTimer}: 79 vanilla ticks, one combat tick (80, below
-	 * the 100-tick combat interval, no heal), then the exit window heals on the very next
-	 * tick because the shared timer was already at 81. A private timer would have needed
-	 * another 80 ticks and the assertion would fail.
-	 */
-	@GameTest(maxTicks = 80)
-	public void theFoodTimerKeepsItsPhaseAcrossACombatSwitch(GameTestHelper helper) {
-		ServerPlayer player = helper.makeMockServerPlayerInLevel();
-		player.getFoodData().setFoodLevel(20);
-		player.getFoodData().setSaturation(0.0f);
-		player.setHealth(19.0f);
-		for (int i = 0; i < 79; i++) {
-			player.getFoodData().tick(player);
-		}
-		helper.assertTrue(player.getHealth() == 19.0f,
-				"precondition: no heal during the first 79 ticks");
-
-		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
-		player.getFoodData().tick(player);
-		helper.assertTrue(player.getHealth() == 19.0f,
-				"the 100-tick combat interval must not heal at tick 80, health was "
-						+ player.getHealth());
-
-		dev.g2xmc.combat.CombatLifecycle.exit(player,
-				dev.g2xmc.combat.CombatLifecycle.Reason.MANUAL);
-		player.getFoodData().tick(player);
-		helper.assertTrue(player.getHealth() == 20.0f,
-				"the shared vanilla timer must heal on the next window tick, health was "
-						+ player.getHealth());
 		helper.succeed();
 	}
 
