@@ -4492,14 +4492,19 @@ public final class SliceGameTest {
 		var settlement = new java.util.UUID(10, 1);
 		long fee = dev.g2xmc.world.camp.CampPurchases.STANDARD_FEE;
 
-		// The world holds a completed receipt for the same id, but for another camp. It is
-		// in the loaded file, so a cleanup that only compared ids would treat it as proof.
-		data.putJournal(new dev.g2xmc.world.camp.FacilitySettlement.Record(settlement,
-				data.worldId(), otherCamp.campId(), player.getUUID(),
+		// The world holds a completed receipt for the same id, but for another camp. Write
+		// it as a Receipt: putJournal would take `complete` from the Record, and a Record
+		// with complete=false leaves the stored receipt incomplete (cloud review on
+		// 50822c9) — the fixture would then test the "not loaded complete" branch instead.
+		data.putReceipt(new dev.g2xmc.world.camp.CampSavedData.Receipt(settlement,
+				data.worldId(), otherCamp.campId(),
 				dev.g2xmc.world.camp.FacilityAuthorization.Facility.WEAPON_VAULT,
-				dev.g2xmc.world.camp.FacilityAuthorization.FeeKind.STANDARD,
-				fee, false, false), true, true, true);
+				player.getUUID(),
+				dev.g2xmc.world.camp.FacilityAuthorization.FeeKind.STANDARD, fee,
+				false, true, true, true, true));
 		var loaded = data.roundTrip();
+		helper.assertTrue(loaded.completeAtLoad().contains(settlement),
+				"precondition: the receipt is complete in the loaded file");
 
 		// The player save carries a pending intent for the same id at the other camp. The
 		// charge for the receipt above is already recorded, so reconciliation stays quiet.

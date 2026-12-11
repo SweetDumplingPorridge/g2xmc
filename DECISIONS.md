@@ -1740,3 +1740,21 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
 - **验收**：`build --rerun-tasks` **261/261（29 类）**；`runGameTest` **143 全过，连跑两次**；
   `python tools/camp_acceptance.py` **六次启动、序列断言全部 PASS**。
 
+### D74 修订十二（PR #34 复审：回归夹具无效）
+
+- **复审发现（成立，我的错）**：`aReusedSettlementIdDoesNotClearThePendingIntent` 用
+  `putJournal(new Record(..., complete=false), ...)` 造“加载时已完成”的回执，但
+  `putJournal` 的 `complete = record.complete() || previous.complete()`，没有 previous，
+  所以写出的回执**不是** complete，`completeAtLoad` 为空；清理的第一条就不成立，
+  测试覆盖的是“未加载完成”的分支。把清理里的 `samePurchase` 删掉它仍然通过。
+- **修法**：夹具改用 `putReceipt(new Receipt(..., paid=true, authorized=true, giftDone=true, complete=true))`，
+  并显式断言 `loaded.completeAtLoad().contains(id)`，确保测的是目标场景。
+- **反向验证**：临时去掉清理里的 `samePurchase` → 该测试精确失败
+  （`a different purchase with the same id must not clear the pending entry, was 0`）；
+  恢复后 143 全过。
+- **教训（第二次同类）**：测试名声称的场景必须由夹具**结构上**成立，不能靠注释或直觉；
+  这次是 `putJournal` 的 OR 语义把 `complete` 吞掉了。以后涉及 flag 的夹具，先断言前置状态。
+- **顺手**：本机 Loom 的缓存锁在之前负向测试被杀进程后失效，重新配置时尝试下载版本清单；
+  用 `GRADLE_OPTS` 的 `https.proxyHost/Port` 指向本地代理后恢复，未改仓库配置。
+- **验收**：`build --rerun-tasks` **261/261（29 类）**；`runGameTest` **143 全过，连跑两次**。
+

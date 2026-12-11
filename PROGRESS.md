@@ -1,5 +1,15 @@
 # PROGRESS
 
+## 2026-12-11 — PR #34 复审：回归夹具无效（D74 修订十二）
+
+| 项 | 内容 |
+| --- | --- |
+| **问题（成立）** | `putJournal(Record(complete=false), ...)` 不会写出 complete 回执（`putJournal` 的 OR 语义），`completeAtLoad` 为空；测试覆盖的是“未加载完成”分支，删掉 `samePurchase` 仍绿 |
+| **修法** | 改用 `putReceipt(Receipt(..., complete=true))`，并断言 `completeAtLoad` 含该 id |
+| **反向验证** | 去掉 `samePurchase` → `a different purchase with the same id must not clear the pending entry, was 0` 精确失败；恢复后通过 |
+| 环境 | 负向测试杀进程导致本机 Loom 缓存锁失效；用 `GRADLE_OPTS` 代理恢复，未改仓库配置 |
+| 验收 | `build --rerun-tasks` ✅ **261/261（29 类）**；`runGameTest` ✅ **143 全过，连跑两次** |
+
 ## 2026-12-10 — 云端 BLOCK 之二 + 测试组 P0-1..5（D74 修订十一）
 
 | 项 | 内容 |
