@@ -412,10 +412,22 @@ public final class CombatResources {
 		if (keepConsumed) {
 			// Clamp to the (possibly changed) cap without topping up.
 			pool.stamina = Math.min(staminaBefore, pool.staminaMax);
-			pool.shield = Math.min(shieldBefore, pool.shieldMax);
+		} else if (!fresh) {
+			// Issue #38: a fresh fight starts with stamina set by the current saturation
+			// fraction of the effective cap. Entering combat does not hand out a full bar.
+			pool.stamina = pool.staminaMax * CombatSession.saturationFraction(player);
 		} else {
 			pool.stamina = pool.staminaMax;
+		}
+		if (fresh) {
 			pool.shield = pool.shieldMax;
+		} else {
+			// Issue #38: shield always starts at zero; the entry delay is skipped so it can
+			// begin regenerating immediately, but nothing is granted for free.
+			pool.shield = 0.0;
+			long now = gameTime(player);
+			pool.staminaReadyAt = now;
+			pool.shieldReadyAt = now;
 		}
 	}
 

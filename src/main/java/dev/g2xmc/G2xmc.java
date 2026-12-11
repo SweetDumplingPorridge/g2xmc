@@ -164,8 +164,8 @@ public final class G2xmc implements ModInitializer {
 			for (var level : server.getAllLevels()) {
 				for (var player : level.players()) {
 					if (dev.g2xmc.combat.CombatState.isActive(player.getUUID())) {
-						// Freeze hunger and undo natural regen before the pools read health.
-						dev.g2xmc.combat.CombatSession.enforce(player);
+						// Hunger and saturation are no longer frozen (issue #38); the food
+						// regeneration limit runs from the FoodData tick mixin instead.
 						dev.g2xmc.combat.G2Armor.tick(player);
 						// Aim raise and recoil recovery advance with the same tick as the
 						// pools, so a paused single-player game freezes all of them together.

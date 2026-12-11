@@ -1762,31 +1762,33 @@ public final class SliceGameTest {
 		helper.succeed();
 	}
 
-	/** Combat mode freezes hunger and undoes natural regeneration. */
+	/** Combat mode lets hunger drain and applies the live stamina cap (issue #38). */
 	@GameTest(maxTicks = 80)
-	public void combatModeFreezesHungerAndBlocksRegen(GameTestHelper helper) {
+	public void combatModeLetsHungerDrainAndScalesTheCapLive(GameTestHelper helper) {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
 		player.getFoodData().setFoodLevel(14);
 		player.getFoodData().setSaturation(5.0f);
 		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
 
-		// Simulate Minecraft draining hunger and healing the player during the tick.
+		double capAt14 = dev.g2xmc.combat.CombatResources.staminaCapacity(player);
+		double base = dev.g2xmc.combat.CombatResources.baseStaminaCapacity(player);
+
+		// The vanilla exhaustion system may drain the bar; nothing rewrites it now.
 		player.getFoodData().setFoodLevel(9);
-		player.getFoodData().setSaturation(0.0f);
+		helper.assertTrue(player.getFoodData().getFoodLevel() == 9,
+				"hunger must drain normally in combat, was " + player.getFoodData().getFoodLevel());
+
+		double capAt9 = dev.g2xmc.combat.CombatResources.staminaCapacity(player);
+		helper.assertTrue(capAt9 < capAt14, "a lower hunger bar must lower the cap");
+		helper.assertTrue(Math.abs(capAt9 - base * (0.10 + 0.90 * 9.0 / 20.0)) < 1e-6,
+				"the cap must follow the current hunger live (" + capAt9 + " vs " + base + ")");
+
+		// Healing is no longer rolled back.
 		player.setHealth(player.getMaxHealth() - 4.0f);
 		float before = player.getHealth();
-
-		dev.g2xmc.combat.CombatSession.enforce(player);
-		helper.assertTrue(player.getFoodData().getFoodLevel() == 14,
-				"hunger was not frozen, was " + player.getFoodData().getFoodLevel());
-		helper.assertTrue(Math.abs(player.getHealth() - before) < 1e-4,
-				"a health change in the same tick was not undone");
-
-		// A natural-regen heal before enforce must be rolled back.
 		player.setHealth(before + 1.0f);
-		dev.g2xmc.combat.CombatSession.enforce(player);
-		helper.assertTrue(Math.abs(player.getHealth() - before) < 1e-4,
-				"natural regeneration was not undone (" + player.getHealth() + " vs " + before + ")");
+		helper.assertTrue(Math.abs(player.getHealth() - (before + 1.0f)) < 1e-4,
+				"a heal must not be undone in combat");
 		helper.succeed();
 	}
 
@@ -2121,10 +2123,10 @@ public final class SliceGameTest {
 	/**
 	 * R1: a revive must survive the next combat tick.
 	 *
-	 * <p>{@code CombatSession.enforce} rolls back every health increase as natural
-	 * regeneration, so before the fix a revive to 20% was forced straight back to
-	 * the 1 HP downed floor and the player was immediately re-downable. The
-	 * pre-existing revive test never ran {@code enforce}, which is why it missed this.
+	 * <p>The old {@code CombatSession.enforce} rolled back every health increase as natural
+	 * regeneration, so a revive to 20% was forced straight back to the 1 HP downed floor.
+	 * Issue #38 removed that rollback, and this test keeps the requirement: a revive must
+	 * survive the combat pool pass that runs every tick.
 	 */
 	@GameTest(maxTicks = 60)
 	public void reviveSurvivesTheNextCombatTick(GameTestHelper helper) {
@@ -2134,14 +2136,13 @@ public final class SliceGameTest {
 		dev.g2xmc.combat.WeaponSlots.setCombat(reviver, true);
 
 		dev.g2xmc.combat.Downed.enter(player);
-		// The server loop enforces every tick, so the snapshot has seen the floor.
-		dev.g2xmc.combat.CombatSession.enforce(player);
 		dev.g2xmc.combat.Downed.revive(player, reviver);
 		float afterRevive = player.getHealth();
 		helper.assertTrue(afterRevive > dev.g2xmc.combat.Downed.FLOOR_HEALTH + 0.5f,
 				"the revive did not restore any health: " + afterRevive);
 
-		dev.g2xmc.combat.CombatSession.enforce(player);
+		// The per-tick combat pass must not lower it again.
+		dev.g2xmc.combat.CombatResources.tick(player);
 		helper.assertTrue(player.getHealth() >= afterRevive - 1e-4f,
 				"revive restored " + afterRevive + " but the next tick forced " + player.getHealth());
 		helper.succeed();
@@ -3523,7 +3524,6 @@ public final class SliceGameTest {
 		double fullShield = dev.g2xmc.combat.CombatResources.shield(player);
 		double fullPlate = dev.g2xmc.combat.G2Armor.capacity(player);
 		helper.assertTrue(fullStamina > 0, "the fixture must start with stamina");
-		helper.assertTrue(fullShield > 0, "the fixture must start with shield");
 		helper.assertTrue(fullPlate > 0, "the fixture must start with armour capacity, points="
 				+ dev.g2xmc.combat.G2Armor.armorPoints(player));
 
@@ -3542,10 +3542,12 @@ public final class SliceGameTest {
 		double stamina = dev.g2xmc.combat.CombatResources.stamina(player);
 		double shield = dev.g2xmc.combat.CombatResources.shield(player);
 		double plate = dev.g2xmc.combat.G2Armor.capacity(player);
-		helper.assertTrue(stamina >= fullStamina - 1e-6,
-				"a reconnect must restore stamina: " + stamina + " of " + fullStamina);
-		helper.assertTrue(shield >= fullShield - 1e-6,
-				"a reconnect must restore shield: " + shield + " of " + fullShield);
+		helper.assertTrue(stamina <= fullStamina + 1e-6,
+				"a reconnect must not carry more stamina than the cap: " + stamina + " of " + fullStamina);
+		// Issue #38: every entry starts the shield at zero, so this asserts the new rule;
+		// the SEC-02 point it keeps is that nothing spent is carried back in.
+		helper.assertTrue(Math.abs(shield) < 1e-6,
+				"entering combat starts the shield at zero, was " + shield);
 		helper.assertTrue(plate >= fullPlate - 1e-6,
 				"a reconnect must restore the plate: " + plate + " of " + fullPlate);
 		helper.succeed();
