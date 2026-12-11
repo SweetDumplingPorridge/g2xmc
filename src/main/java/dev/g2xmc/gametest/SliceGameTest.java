@@ -1834,6 +1834,42 @@ public final class SliceGameTest {
 	}
 
 	/**
+	 * The food timer keeps its phase across a combat switch.
+	 *
+	 * <p>PR #39 review: the first mixin kept a private timer, which froze the vanilla one.
+	 * The mixin now shares {@code tickTimer}: 79 vanilla ticks, one combat tick (80, below
+	 * the 100-tick combat interval, no heal), then the exit window heals on the very next
+	 * tick because the shared timer was already at 81. A private timer would have needed
+	 * another 80 ticks and the assertion would fail.
+	 */
+	@GameTest(maxTicks = 80)
+	public void theFoodTimerKeepsItsPhaseAcrossACombatSwitch(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.getFoodData().setFoodLevel(20);
+		player.getFoodData().setSaturation(0.0f);
+		player.setHealth(19.0f);
+		for (int i = 0; i < 79; i++) {
+			player.getFoodData().tick(player);
+		}
+		helper.assertTrue(player.getHealth() == 19.0f,
+				"precondition: no heal during the first 79 ticks");
+
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		player.getFoodData().tick(player);
+		helper.assertTrue(player.getHealth() == 19.0f,
+				"the 100-tick combat interval must not heal at tick 80, health was "
+						+ player.getHealth());
+
+		dev.g2xmc.combat.CombatLifecycle.exit(player,
+				dev.g2xmc.combat.CombatLifecycle.Reason.MANUAL);
+		player.getFoodData().tick(player);
+		helper.assertTrue(player.getHealth() == 20.0f,
+				"the shared vanilla timer must heal on the next window tick, health was "
+						+ player.getHealth());
+		helper.succeed();
+	}
+
+	/**
 	 * Combat food regeneration takes 100 ticks at 20 HP and never uses saturation.
 	 *
 	 * <p>Issue #38 §3: the saturation fast branch is off in combat, and the food branch
