@@ -1790,6 +1790,49 @@ public final class SliceGameTest {
 		helper.succeed();
 	}
 
+	/**
+	 * Entering combat initialises stamina from the saturation fraction of the cap.
+	 *
+	 * <p>Issue #38 ruling: {@code saturation / current food}, 0 at zero food, shield at 0.
+	 */
+	@GameTest(maxTicks = 40)
+	public void enteringCombatInitialisesStaminaFromSaturation(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.getFoodData().setFoodLevel(10);
+		player.getFoodData().setSaturation(5.0f);
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+
+		double cap = dev.g2xmc.combat.CombatResources.staminaMax(player);
+		helper.assertTrue(Math.abs(dev.g2xmc.combat.CombatResources.stamina(player) - cap * 0.5) < 1e-6,
+				"food 10 / saturation 5 must start at 50% of the cap, was "
+						+ dev.g2xmc.combat.CombatResources.stamina(player) + " of " + cap);
+		helper.assertTrue(dev.g2xmc.combat.CombatResources.shield(player) == 0.0,
+				"the shield must start at zero");
+
+		ServerPlayer starving = helper.makeMockServerPlayerInLevel();
+		starving.getFoodData().setFoodLevel(0);
+		starving.getFoodData().setSaturation(0.0f);
+		dev.g2xmc.combat.WeaponSlots.setCombat(starving, true);
+		helper.assertTrue(dev.g2xmc.combat.CombatResources.stamina(starving) == 0.0,
+				"zero food means zero initial stamina");
+		helper.assertTrue(dev.g2xmc.combat.CombatResources.shield(starving) == 0.0,
+				"and the shield still starts at zero");
+		helper.succeed();
+	}
+
+	/** Outside combat the stamina cap must not depend on hunger (issue #38 §4). */
+	@GameTest(maxTicks = 40)
+	public void theNonCombatStaminaCapIgnoresHunger(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.getFoodData().setFoodLevel(4);
+		double base = dev.g2xmc.combat.CombatResources.baseStaminaCapacity(player);
+		helper.assertFalse(dev.g2xmc.combat.CombatSession.inSession(player),
+				"precondition: the player is not in combat");
+		helper.assertTrue(Math.abs(dev.g2xmc.combat.CombatResources.staminaCapacity(player) - base) < 1e-6,
+				"outside combat the cap must be the stat cap, not hunger-scaled");
+		helper.succeed();
+	}
+
 	/** Combat mode lets hunger drain and applies the live stamina cap (issue #38). */
 	@GameTest(maxTicks = 80)
 	public void combatModeLetsHungerDrainAndScalesTheCapLive(GameTestHelper helper) {

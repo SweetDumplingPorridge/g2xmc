@@ -29,10 +29,11 @@ import net.minecraft.server.level.ServerPlayer;
  *   <tr><th>Event</th><th>stamina / shield</th><th>armour plate</th><th>pain</th>
  *       <th>fire-rate gate</th></tr>
  *   <tr><td>manual exit, re-enter within 30 s</td>
- *       <td>kept as-is (clamped to cap)</td><td>kept as-is</td>
+ *       <td>stamina kept (clamped); shield always 0 on entry; earned recovery delays kept</td>
+ *       <td>kept as-is</td>
  *       <td>cleared (a deferred buffer, not a resource)</td><td>cleared</td></tr>
  *   <tr><td>manual exit, re-enter after 30 s</td>
- *       <td>refilled</td><td>refilled</td><td>cleared</td><td>cleared</td></tr>
+ *       <td>stamina = cap x saturation/food; shield 0</td><td>refilled</td><td>cleared</td><td>cleared</td></tr>
  *   <tr><td>disconnect, then a new login</td>
  *       <td>refilled</td><td>refilled</td><td>cleared</td><td>cleared</td></tr>
  *   <tr><td>respawn after a real death</td>
@@ -116,7 +117,7 @@ public final class CombatResources {
 	 * the player is inside the re-entry cooldown, consumed by
 	 * {@link #refill(ServerPlayer, boolean)}.
 	 */
-	private record Carried(double stamina, double shield, long staminaReadyAt, long shieldReadyAt) {
+	private record Carried(double stamina, long staminaReadyAt, long shieldReadyAt) {
 	}
 
 	private static final Map<UUID, Carried> CARRIED = new HashMap<>();
@@ -401,7 +402,6 @@ public final class CombatResources {
 			CARRIED.remove(player.getUUID());
 		}
 		double staminaBefore = carried != null ? carried.stamina() : pool.stamina;
-		double shieldBefore = carried != null ? carried.shield() : pool.shield;
 		boolean keepConsumed = carried != null;
 
 		pool.staminaMax = staminaCapacity(player);
@@ -477,7 +477,7 @@ public final class CombatResources {
 			// a quick re-entry must not clear waits earned by spending or by damage
 			// (issue #38 ruling).
 			CARRIED.put(player.getUUID(), new Carried(
-					pool.stamina, pool.shield, pool.staminaReadyAt, pool.shieldReadyAt));
+					pool.stamina, pool.staminaReadyAt, pool.shieldReadyAt));
 		}
 		return POOLS.remove(player.getUUID()) == null ? 0 : 1;
 	}

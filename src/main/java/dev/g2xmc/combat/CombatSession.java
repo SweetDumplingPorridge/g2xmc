@@ -154,9 +154,14 @@ public final class CombatSession {
 		return elapsed >= 0 && elapsed < ticks;
 	}
 
-	/** The hunger multiplier for this player, read from the current hunger. */
+	/**
+	 * The hunger multiplier for this player: only combat scales the cap (issue #38 §4).
+	 *
+	 * <p>Outside a session the cap must not depend on hunger; otherwise login and respawn
+	 * "full" would mean a smaller cap at low hunger.
+	 */
 	public static double staminaMultiplier(ServerPlayer player) {
-		return hungerMultiplier(player.getFoodData().getFoodLevel() / FULL_HUNGER);
+		return inSession(player) ? hungerMultiplier(player.getFoodData().getFoodLevel() / FULL_HUNGER) : 1.0;
 	}
 
 	public static boolean inSession(ServerPlayer player) {
