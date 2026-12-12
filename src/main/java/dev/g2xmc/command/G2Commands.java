@@ -398,6 +398,12 @@ public final class G2Commands {
 																() -> Component.literal("开始进食，物品栏槽 " + slot), false);
 														case BUSY -> ctx.getSource().sendFailure(
 																Component.literal("已经在进食"));
+														case NO_BACKPACK -> ctx.getSource().sendFailure(
+																Component.literal("先 /g2 backpack open"));
+														case DUPLICATE -> ctx.getSource().sendFailure(
+																Component.literal("重复的请求 id"));
+														case INVALID_HINT -> ctx.getSource().sendFailure(
+																Component.literal("请求格式无效"));
 														case NOT_IN_COMBAT -> ctx.getSource().sendFailure(
 																Component.literal("不在战斗模式"));
 														case DOWNED -> ctx.getSource().sendFailure(
@@ -414,6 +420,26 @@ public final class G2Commands {
 													return result == dev.g2xmc.combat.CombatEating.Start.STARTED
 															? 1 : 0;
 												})))
+								.then(Commands.literal("backpack").requires(G2Permissions::debug)
+										.then(Commands.literal("open").executes(ctx -> {
+											ServerPlayer player = ctx.getSource().getPlayerOrException();
+											boolean opened = dev.g2xmc.combat.CombatBackpack.open(player);
+											if (!opened) {
+												ctx.getSource().sendFailure(Component.literal(
+														"不在战斗模式或倒地中，不能打开背包会话"));
+												return 0;
+											}
+											ctx.getSource().sendSuccess(() -> Component.literal(
+													"背包会话已打开"), false);
+											return 1;
+										}))
+										.then(Commands.literal("close").executes(ctx -> {
+											ServerPlayer player = ctx.getSource().getPlayerOrException();
+											dev.g2xmc.combat.CombatBackpack.close(player);
+											ctx.getSource().sendSuccess(() -> Component.literal(
+													"背包会话已关闭"), false);
+											return 1;
+										})))
 								.then(Commands.literal("roll").executes(ctx -> {
 									ServerPlayer player = ctx.getSource().getPlayerOrException();
 									return dev.g2xmc.combat.CombatRoll.act(player, player.isSprinting())

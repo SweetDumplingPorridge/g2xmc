@@ -36,9 +36,12 @@ public final class CombatEating {
 	public enum Start {
 		STARTED,
 		BUSY,
+		NO_BACKPACK,
+		DUPLICATE,
 		NOT_IN_COMBAT,
 		DOWNED,
 		SLOT_INVALID,
+		INVALID_HINT,
 		NO_ITEM,
 		NOT_FOOD,
 		REFUSED_FULL
@@ -64,10 +67,16 @@ public final class CombatEating {
 	 * within a tick is invisible. S3c must add a server-side slot version or an
 	 * explicit mutation guard before this becomes a player entry (D80).
 	 */
-	private record Session(int slot, ItemStack source, ItemStack snapshot, int remainingTicks) {
+	private record Session(int slot, ItemStack source, ItemStack snapshot, int remainingTicks, UUID requestId) {
 	}
 
 	private static final Map<UUID, Session> SESSIONS = new HashMap<>();
+
+	/** How long a request id is remembered to reject replays (10 s). */
+	public static final int REQUEST_TTL_TICKS = 200;
+
+	/** Recently seen request ids per player, with their expiry game time. */
+	private static final Map<UUID, Map<UUID, Long>> RECENT = new HashMap<>();
 
 	private CombatEating() {
 	}
@@ -79,6 +88,17 @@ public final class CombatEating {
 	 *                     deliberately not trusted and not required to match
 	 */
 	public static Start start(ServerPlayer player, int slot, String expectedItem) {
+		return start(player, slot, UUID.randomUUID(), expectedItem);
+	}
+
+	/**
+	 * Starts one eat inside the open backpack session.
+	 *
+	 * <p>The request id is scoped to this player and remembered for
+	 * {@link #REQUEST_TTL_TICKS}; a replay inside that window is refused instead of
+	 * starting a second eat. The expected item is a hint only.
+	 */
+	public static Start start(ServerPlayer player, int slot, UUID requestId, String expectedItem) {
 		UUID id = player.getUUID();
 		if (!CombatState.isActive(id)) {
 			return Start.NOT_IN_COMBAT;
@@ -86,12 +106,25 @@ public final class CombatEating {
 		if (Downed.isDowned(player)) {
 			return Start.DOWNED;
 		}
+		if (!CombatBackpack.isOpen(player)) {
+			return Start.NO_BACKPACK;
+		}
 		if (SESSIONS.containsKey(id)) {
 			return Start.BUSY;
 		}
 		if (slot < 0 || slot > MAX_SLOT) {
 			return Start.SLOT_INVALID;
 		}
+		if (requestId == null || expectedItem == null || expectedItem.length() > 128) {
+			return Start.INVALID_HINT;
+		}
+		long now = player.level().getGameTime();
+		Map<UUID, Long> seen = RECENT.computeIfAbsent(id, key -> new HashMap<>());
+		seen.entrySet().removeIf(entry -> entry.getValue() <= now);
+		if (seen.containsKey(requestId)) {
+			return Start.DUPLICATE;
+		}
+		seen.put(requestId, now + REQUEST_TTL_TICKS);
 		ItemStack stack = player.getInventory().getItem(slot);
 		if (stack.isEmpty()) {
 			return Start.NO_ITEM;
@@ -111,7 +144,7 @@ public final class CombatEating {
 			finish(player, slot, stack.copy());
 			return Start.STARTED;
 		}
-		SESSIONS.put(id, new Session(slot, stack, stack.copy(), ticks));
+		SESSIONS.put(id, new Session(slot, stack, stack.copy(), ticks, requestId));
 		return Start.STARTED;
 	}
 
@@ -140,7 +173,8 @@ public final class CombatEating {
 		}
 		int remaining = session.remainingTicks() - 1;
 		if (remaining > 0) {
-			SESSIONS.put(id, new Session(session.slot(), session.source(), session.snapshot(), remaining));
+			SESSIONS.put(id, new Session(session.slot(), session.source(), session.snapshot(), remaining,
+					session.requestId()));
 			return;
 		}
 		SESSIONS.remove(id);
@@ -165,13 +199,21 @@ public final class CombatEating {
 		return session == null ? 0 : Math.max(0, session.remainingTicks());
 	}
 
+	/** Request id of the active eat, or {@code null}; S3c uses it for progress. */
+	public static UUID requestId(ServerPlayer player) {
+		Session session = SESSIONS.get(player.getUUID());
+		return session == null ? null : session.requestId();
+	}
+
 	public static int clear(UUID player) {
+		RECENT.remove(player);
 		return SESSIONS.remove(player) == null ? 0 : 1;
 	}
 
 	public static int clearAll() {
 		int dropped = SESSIONS.size();
 		SESSIONS.clear();
+		RECENT.clear();
 		return dropped;
 	}
 

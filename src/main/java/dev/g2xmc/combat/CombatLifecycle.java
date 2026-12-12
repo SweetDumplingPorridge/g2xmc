@@ -58,8 +58,8 @@ public final class CombatLifecycle {
 		boolean wasActive = CombatState.isActive(id);
 		CombatState.set(id, false);
 		// S3: eating from the backpack is a combat-mode action; leaving the mode,
-		// dying, disconnecting or changing dimension cancels it without consuming.
-		CombatEating.cancel(player, CombatEating.Cancel.SESSION_ENDED);
+		// dying or disconnecting closes the session and cancels the eat.
+		CombatBackpack.close(player);
 
 		// Session state: hunger snapshot, pools (which also removes the stagger
 		// modifier from the entity), plate capacity, and the handling records.

@@ -58,6 +58,12 @@ public final class G2xmc implements ModInitializer {
 				dev.g2xmc.net.DodgePayload.CODEC);
 		PayloadTypeRegistry.serverboundPlay().register(dev.g2xmc.net.TalentSpendPayload.TYPE,
 				dev.g2xmc.net.TalentSpendPayload.CODEC);
+		PayloadTypeRegistry.serverboundPlay().register(dev.g2xmc.net.CombatBackpackOpenPayload.TYPE,
+				dev.g2xmc.net.CombatBackpackOpenPayload.CODEC);
+		PayloadTypeRegistry.serverboundPlay().register(dev.g2xmc.net.CombatBackpackClosePayload.TYPE,
+				dev.g2xmc.net.CombatBackpackClosePayload.CODEC);
+		PayloadTypeRegistry.serverboundPlay().register(dev.g2xmc.net.CombatEatPayload.TYPE,
+				dev.g2xmc.net.CombatEatPayload.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(dev.g2xmc.net.SkillCooldownPayload.TYPE, dev.g2xmc.net.SkillCooldownPayload.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(dev.g2xmc.net.ProfileSyncPayload.TYPE, dev.g2xmc.net.ProfileSyncPayload.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(dev.g2xmc.net.CombatSyncPayload.TYPE,
@@ -115,6 +121,38 @@ public final class G2xmc implements ModInitializer {
 					}
 					dev.g2xmc.combat.CombatRoll.act(player, true);
 				}));
+		// S3b: the session is opened by an explicit client intent and its lifetime
+		// is owned by the server. Opening is budgeted; closing is not, so a flooded
+		// budget can never strand a session (it also expires after 30 s).
+		ServerPlayNetworking.registerGlobalReceiver(dev.g2xmc.net.CombatBackpackOpenPayload.TYPE,
+				(payload, context) ->
+						context.server().execute(() -> {
+							var player = context.player();
+							if (!dev.g2xmc.net.RequestBudget.tryConsume(player.getUUID(),
+									player.level().getGameTime(),
+									dev.g2xmc.net.RequestBudget.Channel.BACKPACK)) {
+								return;
+							}
+							dev.g2xmc.combat.CombatBackpack.open(player);
+						}));
+		ServerPlayNetworking.registerGlobalReceiver(dev.g2xmc.net.CombatBackpackClosePayload.TYPE,
+				(payload, context) ->
+						context.server().execute(() ->
+								dev.g2xmc.combat.CombatBackpack.close(context.player())));
+		ServerPlayNetworking.registerGlobalReceiver(dev.g2xmc.net.CombatEatPayload.TYPE, (payload, context) ->
+				context.server().execute(() -> {
+					// The format check touches no registry and runs before the token.
+					if (!payload.hasValidFormat()) {
+						return;
+					}
+					var player = context.player();
+					if (!dev.g2xmc.net.RequestBudget.tryConsume(player.getUUID(),
+							player.level().getGameTime(), dev.g2xmc.net.RequestBudget.Channel.EAT)) {
+						return;
+					}
+					dev.g2xmc.combat.CombatEating.start(player, payload.slot(), payload.requestId(),
+							payload.expectedItem());
+				}));
 		ServerPlayNetworking.registerGlobalReceiver(dev.g2xmc.net.TalentSpendPayload.TYPE, (payload, context) ->
 				context.server().execute(() -> {
 					// Cheap format check first: it touches no registry, so a malformed
@@ -150,10 +188,12 @@ public final class G2xmc implements ModInitializer {
 			for (var level : server.getAllLevels()) {
 				dev.g2xmc.combat.DangerZones.tick(level);
 			}
-			// Backpack eating (S3a) advances one tick per server tick for every player
-			// with an active request; the map lookup is a no-op otherwise.
+			// Backpack session/eating (S3a/S3b) advances one tick per server tick for
+			// every player; the map lookup is a no-op otherwise. The session tick runs
+			// first so an expired session cancels the eat before it can complete.
 			for (var level : server.getAllLevels()) {
 				for (var player : level.players()) {
+					dev.g2xmc.combat.CombatBackpack.tick(player);
 					dev.g2xmc.combat.CombatEating.tick(player);
 				}
 			}

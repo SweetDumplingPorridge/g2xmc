@@ -77,6 +77,7 @@
 | [D72](#d72--m0-状态归属先成文再开-m2世界级身份用-saveddata不复用既有注册表) | 2026-12-08 | M0 状态归属（营地前置） | 设计稿，未实现 |
 | [D73](#d73--m2-内核落在-main-上结算协议进内核本身) | 2026-12-09 | M2 授权内核 + 结算协议 | 内核已实现，未接线 |
 | [D80](#d80--s3a战斗背包进食的服务端骨架issue-38-s3) | 2026-12-12 | S3a 背包进食服务端骨架 | Draft，未接 S3c |
+| [D81](#d81--s3b背包会话c2s-限流与-requestidissue-38-s3) | 2026-12-12 | S3b 背包会话与 C2S | Draft，显式会话，非菜单 |
 
 ---
 
@@ -1414,4 +1415,27 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
   进度/HUD、S3c 玩家入口；死亡/断线的清理路径已接但未逐条用 GameTest 构造；切维度用
   `ServerPlayer.teleport` 跨维度路径的 GameTest 覆盖，不是真实传送门/实机；实机不属程序组。
   基于 `main` 的 Draft，S1+S2 合并后需要 rebase/retarget。
+- **后续**：C2S、`RequestBudget`、`requestId` 与显式背包会话已在 **D81/S3b** 补上；本条
+  的 S3a 边界不变，S3c 仍负责真实屏幕与玩家入口。
+
+---
+
+## D81 — S3b：背包会话、C2S 限流与 requestId（issue #38 S3）
+
+- **日期**：2026-12-12
+- **会话**：`CombatBackpack` 仅战斗态、非倒地可开；显式 C2S 打开/关闭；TTL 600 tick
+  （30 s），过期即取消进食；关闭会话取消进食；一次一会话；槽位 0..35。
+- **C2S**：`combat_backpack_open` / `combat_backpack_close` / `combat_eat` 三包。open 走
+  `RequestBudget.BACKPACK`（4/20），eat 走 `EAT`（4/20）；close **不限流**，避免预算耗尽后
+  会话无法关闭（另有 TTL 兜底）。eat 先做格式检查（slot、hint 长度、UUID）再取 token；
+  `expectedItem` 只是提示，槽位由服务端会话映射并重读权威 stack。
+- **requestId**：每玩家记忆 200 tick；窗口内重放返回 `DUPLICATE`；取消不清记忆，防止
+  “取消后重放”再开一笔。
+- **边界**：这是客户端显式会话，不是原版 `containerMenu` 识别；**尚未证明真实屏幕打开/关闭**。
+  S3c 必须把真实屏幕绑定到这三个包并在真客户端验证；D80 的槽位版本/修改拦截缺口仍在。
+- **验收**：新增 `CombatEatCodecTest`（round-trip、固定字节布局、格式拒绝、包 id 稳定）；
+  `runGameTest` **140 全过**（新增 4：会话必需、关闭取消、重放拒绝、仅战斗）。反向验证 4 条：
+  去掉会话检查、去掉重放检查、close 不取消、open 跳过战斗守卫，均精确失败后恢复。
+- **未做 / 不声称**：真实屏幕/菜单、玩家入口、进食进度包、客户端 UI、实机；S3 正式接入仍等
+  #39 合并；S3c 前仍需服务端槽位版本/修改拦截。
 

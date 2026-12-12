@@ -73,6 +73,7 @@ public final class G2Events {
 			dev.g2xmc.combat.CombatLifecycle.exit(handler.player,
 					dev.g2xmc.combat.CombatLifecycle.Reason.DISCONNECT);
 			dev.g2xmc.combat.CombatEating.clear(handler.player.getUUID());
+			dev.g2xmc.combat.CombatBackpack.clear(handler.player.getUUID());
 			dev.g2xmc.player.StatRecompute.clear(handler.player.getUUID());
 			// SEC-03: a reconnect must start with a clean request budget, not inherit
 			// whatever this session had left.
@@ -88,16 +89,16 @@ public final class G2Events {
 			// An eat request is session state; neither a death nor a dimension change
 			// may carry it into the new entity.
 			dev.g2xmc.combat.CombatEating.clear(newPlayer.getUUID());
+			dev.g2xmc.combat.CombatBackpack.clear(newPlayer.getUUID());
 			dev.g2xmc.player.Progression.publish(newPlayer);
 			dev.g2xmc.net.CombatSyncPayload.send(newPlayer);
 		});
 
 		// A regular level change does not fire AFTER_RESPAWN (Fabric 26.2 has a
-		// separate event). Cancel the eat only: entering another dimension must
-		// not leave combat by itself.
+		// separate event). Close the session, which cancels the eat, but do not
+		// leave combat by itself.
 		ServerEntityLevelChangeEvents.AFTER_PLAYER_CHANGE_LEVEL.register((player, origin, destination) ->
-				dev.g2xmc.combat.CombatEating.cancel(player,
-						dev.g2xmc.combat.CombatEating.Cancel.DIMENSION_CHANGED));
+				dev.g2xmc.combat.CombatBackpack.close(player));
 
 		ServerLivingEntityEvents.AFTER_DEATH.register((entity, source) -> {
 			if (!(entity.level() instanceof ServerLevel level)) {

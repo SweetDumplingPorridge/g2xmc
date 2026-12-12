@@ -1,5 +1,16 @@
 # PROGRESS
 
+## 2026-12-12 — S3b：背包会话与 C2S（D81，issue #38）
+
+| 项 | 内容 |
+| --- | --- |
+| 触发 | issue #38 S3 规则：容器会话、C2S 限流、requestId 作用域；S3a/b 后端可独立 Draft |
+| 范围 | `CombatBackpack` 显式会话（战斗态、30 s TTL、关闭即取消）；三包 `combat_backpack_open/close`、`combat_eat`；`RequestBudget.BACKPACK/EAT` 各 4/20；`requestId` 200 tick 去重；`/g2 backpack open|close` 调试 |
+| 槽位 | 客户端只传 slot 0..35 与 expectedItem 提示；服务端重读权威槽并快照，移动/丢弃/同值替换/离开战斗/倒地/死亡/断线/切维度/关闭/过期取消 |
+| 验证 | `CombatEatCodecTest`（round-trip、固定字节、格式拒绝、包 id）；`build` 单测全过；`runGameTest` **140 全过**（新增 4：会话必需、关闭取消、重放拒绝、仅战斗）；反向 4 条精确失败后恢复 |
+| 边界 | 客户端显式会话，不是原版 `containerMenu` 识别；真实屏幕打开/关闭未证明，S3c 绑定并实机验证；D80 的槽位版本/修改拦截缺口仍在 |
+| 未做 | 真实菜单/屏幕、玩家入口、进度包、客户端 UI、实机；S3 正式接入仍等 #39 合并 |
+
 ## 2026-12-12 — S3a：战斗背包进食服务端骨架（D80，issue #38）
 
 | 项 | 内容 |

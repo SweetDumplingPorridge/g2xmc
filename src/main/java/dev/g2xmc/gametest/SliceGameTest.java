@@ -4183,7 +4183,12 @@ public final class SliceGameTest {
 		helper.succeed();
 	}
 
-	// ---- S3a: backpack eating service --------------------------------
+	// ---- S3a/S3b: backpack session and eating ------------------------
+
+	private static void openCombatBackpack(GameTestHelper helper, ServerPlayer player) {
+		helper.assertTrue(dev.g2xmc.combat.CombatBackpack.open(player),
+				"precondition: the backpack session must open");
+	}
 
 	/** A normal apple is consumed through vanilla after its use ticks, not by hand. */
 	@GameTest(maxTicks = 120)
@@ -4194,6 +4199,7 @@ public final class SliceGameTest {
 		player.getFoodData().setSaturation(5.0f);
 		player.getInventory().setItem(0, new ItemStack(Items.APPLE, 2));
 		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		openCombatBackpack(helper, player);
 
 		helper.assertTrue(dev.g2xmc.combat.CombatEating.start(player, 0, "")
 				== dev.g2xmc.combat.CombatEating.Start.STARTED,
@@ -4228,6 +4234,7 @@ public final class SliceGameTest {
 		player.getInventory().setItem(0, new ItemStack(Items.APPLE));
 		player.getInventory().setItem(1, new ItemStack(Items.GOLDEN_APPLE));
 		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		openCombatBackpack(helper, player);
 
 		helper.assertTrue(dev.g2xmc.combat.CombatEating.start(player, 0, "")
 				== dev.g2xmc.combat.CombatEating.Start.REFUSED_FULL,
@@ -4247,6 +4254,7 @@ public final class SliceGameTest {
 		player.getFoodData().setFoodLevel(10);
 		player.getInventory().setItem(0, new ItemStack(Items.APPLE, 2));
 		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		openCombatBackpack(helper, player);
 		helper.assertTrue(dev.g2xmc.combat.CombatEating.start(player, 0, "")
 				== dev.g2xmc.combat.CombatEating.Start.STARTED, "precondition: the eat started");
 
@@ -4268,6 +4276,7 @@ public final class SliceGameTest {
 		player.getFoodData().setFoodLevel(10);
 		player.getInventory().setItem(0, new ItemStack(Items.APPLE, 2));
 		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		openCombatBackpack(helper, player);
 		helper.assertTrue(dev.g2xmc.combat.CombatEating.start(player, 0, "")
 				== dev.g2xmc.combat.CombatEating.Start.STARTED, "precondition: the eat started");
 
@@ -4287,6 +4296,7 @@ public final class SliceGameTest {
 		player.getFoodData().setFoodLevel(10);
 		player.getInventory().setItem(0, new ItemStack(Items.APPLE, 2));
 		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		openCombatBackpack(helper, player);
 		helper.assertTrue(dev.g2xmc.combat.CombatEating.start(player, 0, "")
 				== dev.g2xmc.combat.CombatEating.Start.STARTED, "the first request must start");
 		helper.assertTrue(dev.g2xmc.combat.CombatEating.start(player, 0, "")
@@ -4304,6 +4314,7 @@ public final class SliceGameTest {
 		player.getFoodData().setFoodLevel(10);
 		player.getInventory().setItem(0, new ItemStack(Items.APPLE, 2));
 		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		openCombatBackpack(helper, player);
 		helper.assertTrue(dev.g2xmc.combat.CombatEating.start(player, 0, "")
 				== dev.g2xmc.combat.CombatEating.Start.STARTED, "precondition: the eat started");
 
@@ -4340,6 +4351,7 @@ public final class SliceGameTest {
 		player.getFoodData().setFoodLevel(10);
 		player.getInventory().setItem(0, new ItemStack(Items.APPLE, 2));
 		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		openCombatBackpack(helper, player);
 		helper.assertTrue(dev.g2xmc.combat.CombatEating.start(player, 0, "")
 				== dev.g2xmc.combat.CombatEating.Start.STARTED, "precondition: the eat started");
 
@@ -4353,6 +4365,89 @@ public final class SliceGameTest {
 		helper.succeed();
 	}
 
+	/** The eat intent is only accepted inside an open backpack session. */
+	@GameTest(maxTicks = 60)
+	public void aBackpackSessionIsRequiredToStartEating(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+		player.getFoodData().setFoodLevel(10);
+		player.getInventory().setItem(0, new ItemStack(Items.APPLE, 2));
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+
+		helper.assertTrue(dev.g2xmc.combat.CombatEating.start(player, 0, "")
+				== dev.g2xmc.combat.CombatEating.Start.NO_BACKPACK,
+				"without an open session the eat must be refused");
+		openCombatBackpack(helper, player);
+		helper.assertTrue(dev.g2xmc.combat.CombatEating.start(player, 0, "")
+				== dev.g2xmc.combat.CombatEating.Start.STARTED,
+				"with the session open the same eat must start");
+		dev.g2xmc.combat.CombatEating.cancel(player,
+				dev.g2xmc.combat.CombatEating.Cancel.SESSION_ENDED);
+		helper.succeed();
+	}
+
+	/** Closing the session is a cancel condition; nothing is consumed. */
+	@GameTest(maxTicks = 60)
+	public void closingTheBackpackCancelsTheEat(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+		player.getFoodData().setFoodLevel(10);
+		player.getInventory().setItem(0, new ItemStack(Items.APPLE, 2));
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		openCombatBackpack(helper, player);
+		java.util.UUID requestId = java.util.UUID.randomUUID();
+		helper.assertTrue(dev.g2xmc.combat.CombatEating.start(player, 0, requestId, "")
+				== dev.g2xmc.combat.CombatEating.Start.STARTED, "precondition: the eat started");
+
+		dev.g2xmc.combat.CombatBackpack.close(player);
+		helper.assertFalse(dev.g2xmc.combat.CombatBackpack.isOpen(player),
+				"closing must drop the session");
+		helper.assertFalse(dev.g2xmc.combat.CombatEating.isEating(player),
+				"closing the backpack must cancel the eat");
+		helper.assertTrue(player.getInventory().getItem(0).getCount() == 2,
+				"a cancelled eat must not consume");
+		helper.succeed();
+	}
+
+	/** A replayed request id inside its TTL cannot start a second eat. */
+	@GameTest(maxTicks = 60)
+	public void aReplayedRequestIdIsRejected(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+		player.getFoodData().setFoodLevel(10);
+		player.getInventory().setItem(0, new ItemStack(Items.APPLE, 2));
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		openCombatBackpack(helper, player);
+		java.util.UUID requestId = java.util.UUID.randomUUID();
+		helper.assertTrue(dev.g2xmc.combat.CombatEating.start(player, 0, requestId, "")
+				== dev.g2xmc.combat.CombatEating.Start.STARTED, "the first request must start");
+		dev.g2xmc.combat.CombatEating.cancel(player,
+				dev.g2xmc.combat.CombatEating.Cancel.SESSION_ENDED);
+
+		helper.assertTrue(dev.g2xmc.combat.CombatEating.start(player, 0, requestId, "")
+				== dev.g2xmc.combat.CombatEating.Start.DUPLICATE,
+				"a replayed request id must be refused");
+		helper.assertTrue(player.getInventory().getItem(0).getCount() == 2,
+				"the replay must not consume");
+		helper.succeed();
+	}
+
+	/** The session is a combat-mode object, not a general inventory switch. */
+	@GameTest(maxTicks = 60)
+	public void theBackpackSessionIsCombatOnly(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+		helper.assertFalse(dev.g2xmc.combat.CombatBackpack.open(player),
+				"the session must refuse to open outside combat");
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		helper.assertTrue(dev.g2xmc.combat.CombatBackpack.open(player),
+				"the session must open in combat");
+		dev.g2xmc.combat.CombatBackpack.close(player);
+		helper.assertFalse(dev.g2xmc.combat.CombatBackpack.isOpen(player),
+				"closing must drop the session");
+		helper.succeed();
+	}
+
 	/** A honey bottle comes back as a glass bottle; vanilla handles the remainder. */
 	@GameTest(maxTicks = 120)
 	public void honeyBottleReturnsTheGlassBottle(GameTestHelper helper) {
@@ -4361,6 +4456,7 @@ public final class SliceGameTest {
 		player.getFoodData().setFoodLevel(10);
 		player.getInventory().setItem(0, new ItemStack(Items.HONEY_BOTTLE));
 		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		openCombatBackpack(helper, player);
 		helper.assertTrue(dev.g2xmc.combat.CombatEating.start(player, 0, "")
 				== dev.g2xmc.combat.CombatEating.Start.STARTED, "a honey bottle must start");
 		var consumable = player.getInventory().getItem(0).get(DataComponents.CONSUMABLE);
