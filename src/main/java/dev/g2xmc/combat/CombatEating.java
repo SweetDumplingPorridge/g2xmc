@@ -120,13 +120,6 @@ public final class CombatEating {
 		if (requestId == null || expectedItem == null || expectedItem.length() > 128) {
 			return Start.INVALID_HINT;
 		}
-		long now = player.level().getGameTime();
-		Map<UUID, Long> seen = RECENT.computeIfAbsent(id, key -> new HashMap<>());
-		seen.entrySet().removeIf(entry -> entry.getValue() <= now);
-		if (seen.containsKey(requestId)) {
-			return Start.DUPLICATE;
-		}
-		seen.put(requestId, now + REQUEST_TTL_TICKS);
 		ItemStack stack = player.getInventory().getItem(slot);
 		if (stack.isEmpty()) {
 			return Start.NO_ITEM;
@@ -150,6 +143,16 @@ public final class CombatEating {
 		if (!consumable.canConsume(player, stack)) {
 			return Start.REFUSED_FULL;
 		}
+		// Only a request that passed eligibility burns its id. A refused request
+		// (empty slot, non-food, full hunger, cooldown) can be retried with the same
+		// id after the cause is fixed (review P3).
+		long now = player.level().getGameTime();
+		Map<UUID, Long> seen = RECENT.computeIfAbsent(id, key -> new HashMap<>());
+		seen.entrySet().removeIf(entry -> entry.getValue() <= now);
+		if (seen.containsKey(requestId)) {
+			return Start.DUPLICATE;
+		}
+		seen.put(requestId, now + REQUEST_TTL_TICKS);
 		int ticks = consumable.consumeTicks();
 		if (ticks <= 0) {
 			finish(player, slot, stack.copy());
@@ -229,7 +232,14 @@ public final class CombatEating {
 	}
 
 	private static void finish(ServerPlayer player, int slot, ItemStack stack) {
-		ItemStack result = stack.finishUsingItem(player.level(), player);
-		player.getInventory().setItem(slot, result);
+		// A broken consume effect must end this one request, not take down the
+		// server tick; the session is already removed before completion.
+		try {
+			ItemStack result = stack.finishUsingItem(player.level(), player);
+			player.getInventory().setItem(slot, result);
+		} catch (RuntimeException exception) {
+			dev.g2xmc.G2xmc.LOGGER.warn("[{}] backpack eat completion failed for {}",
+					dev.g2xmc.G2xmc.MOD_ID, player.getUUID(), exception);
+		}
 	}
 }

@@ -1586,13 +1586,21 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
 - **开始资格**：与 26.2 手持使用路径对齐，物品在冷却中返回 `COOLDOWN`，主手正在使用
   其他物品返回 `HAND_BUSY`；`Downed.enter` 立即关闭会话并取消，不靠下一 tick，避免
   “同 tick 倒地→扶起”让旧请求继续。
+- **C2S 默认关闭（P0）**：`combat_backpack_open` / `combat_eat` 的接收器要求
+  `-Dg2xmc.combatBackpack=true` **且** `COMMANDS_GAMEMASTER`；默认普通玩家无法建立会话或
+  开始结算。`/g2 backpack|eat` 仍走 debug 命令，是唯一联调入口；S3c 真实屏幕就绪后才考虑
+  开放普通玩家入口。
+- **P3**：`requestId` 只在通过资格（槽位/FOOD+CONSUMABLE/canConsume）后才记账，被拒请求
+  不烧 id；关闭/手动退战/换实体/切维度清 `RECENT`；`finishUsingItem` 包 try/catch，单个
+  完成异常不打断服务器 tick。
 - **边界**：这是客户端显式会话，不是原版 `containerMenu` 识别；**尚未证明真实屏幕打开/关闭**。
   S3c 必须把真实屏幕绑定到这三个包并在真客户端验证；D80 的槽位版本/修改拦截缺口仍在。
 - **验收**：新增 `CombatEatCodecTest`（round-trip、固定字节布局、格式拒绝、包 id 稳定）；
-  并入 #39 后 `build` **252 单测**、`runGameTest` **166 全过**（新增 8：会话必需、关闭取消、
-  重放拒绝、仅战斗、倒地立即取消、冷却拒绝、手持占用拒绝、堆叠蜂蜜瓶返还）。反向验证 7 条：去掉会话检查、
-  去掉重放检查、close 不取消、open 跳过战斗守卫、Downed 不立即取消、去掉冷却检查、
-  去掉手持检查，均精确失败后恢复。
+  并入 #39 后 `build` **252 单测**、`runGameTest` **169 全过**（新增 11：会话必需、关闭取消、
+  重放拒绝、仅战斗、倒地立即取消、冷却拒绝、手持占用拒绝、堆叠蜂蜜瓶返还、C2S 默认关闭、
+  被拒请求不烧 id、手动退战清 id）。反向验证 10 条：去掉会话检查、去掉重放检查、close 不取消、
+  open 跳过战斗守卫、Downed 不立即取消、去掉冷却检查、去掉手持检查、close 不清 id、
+  requestId 提前记账、C2S 门控失效，均精确失败后恢复。
 - **未做 / 不声称**：真实屏幕/菜单、玩家入口、进食进度包、客户端 UI、实机；#39 已合并，
   S3 闸门已解除，但玩家入口仍待 S3c；S3c 前仍需服务端槽位版本/修改拦截。
 

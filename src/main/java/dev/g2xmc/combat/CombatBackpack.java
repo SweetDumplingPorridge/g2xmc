@@ -5,6 +5,7 @@ import java.util.Map;
 import java.util.UUID;
 
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.permissions.Permissions;
 import net.minecraft.world.entity.player.Inventory;
 
 /**
@@ -28,10 +29,24 @@ public final class CombatBackpack {
 	/** How long an open session survives without a close packet (30 s). */
 	public static final int SESSION_TICKS = 600;
 
+	/** Opt-in for the C2S entry; off by default until S3c has a real screen. */
+	public static final String CLIENT_PROPERTY = "g2xmc.combatBackpack";
+
 	/** Expiry game time per player. */
 	private static final Map<UUID, Long> OPEN = new HashMap<>();
 
 	private CombatBackpack() {
+	}
+
+	/**
+	 * The C2S entry is closed by default: a modified client must not be able to
+	 * open a session or start an eat before S3c ships a real screen. Operators can
+	 * opt in with {@code -Dg2xmc.combatBackpack=true}; the debug commands bypass
+	 * this on purpose and remain the only test entry.
+	 */
+	public static boolean clientEntryAllowed(ServerPlayer player) {
+		return Boolean.getBoolean(CLIENT_PROPERTY)
+				&& player.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER);
 	}
 
 	/** Opens (or refreshes) the session; only in combat and while not downed. */
@@ -47,7 +62,9 @@ public final class CombatBackpack {
 	/** Closes the session and cancels an active eat. Safe when already closed. */
 	public static void close(ServerPlayer player) {
 		OPEN.remove(player.getUUID());
-		CombatEating.cancel(player, CombatEating.Cancel.SESSION_ENDED);
+		// clear() also drops the recent request ids: a manual exit, a replacement
+		// entity or a dimension change must not leave old ids blocking a new session.
+		CombatEating.clear(player.getUUID());
 	}
 
 	/**

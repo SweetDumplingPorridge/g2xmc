@@ -147,6 +147,10 @@ public final class G2xmc implements ModInitializer {
 				(payload, context) ->
 						context.server().execute(() -> {
 							var player = context.player();
+							// Default-closed C2S entry: a normal player cannot open a session.
+							if (!dev.g2xmc.combat.CombatBackpack.clientEntryAllowed(player)) {
+								return;
+							}
 							if (!dev.g2xmc.net.RequestBudget.tryConsume(player.getUUID(),
 									player.level().getGameTime(),
 									dev.g2xmc.net.RequestBudget.Channel.BACKPACK)) {
@@ -165,6 +169,9 @@ public final class G2xmc implements ModInitializer {
 						return;
 					}
 					var player = context.player();
+					if (!dev.g2xmc.combat.CombatBackpack.clientEntryAllowed(player)) {
+						return;
+					}
 					if (!dev.g2xmc.net.RequestBudget.tryConsume(player.getUUID(),
 							player.level().getGameTime(), dev.g2xmc.net.RequestBudget.Channel.EAT)) {
 						return;

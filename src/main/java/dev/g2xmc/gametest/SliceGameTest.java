@@ -5073,6 +5073,68 @@ public final class SliceGameTest {
 		helper.succeed();
 	}
 
+	/** The C2S entry is closed by default until S3c ships a real screen. */
+	@GameTest(maxTicks = 60)
+	public void normalClientEntryIsClosedByDefault(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+		player.getFoodData().setFoodLevel(10);
+		player.getInventory().setItem(0, new ItemStack(Items.APPLE, 2));
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+
+		helper.assertFalse(dev.g2xmc.combat.CombatBackpack.clientEntryAllowed(player),
+				"the C2S backpack entry must be closed by default");
+		helper.assertTrue(dev.g2xmc.combat.CombatEating.start(player, 0, "")
+				== dev.g2xmc.combat.CombatEating.Start.NO_BACKPACK,
+				"without the C2S gate there is no session and the eat must not start");
+		helper.succeed();
+	}
+
+	/** A refused request does not burn its request id before eligibility. */
+	@GameTest(maxTicks = 60)
+	public void aRefusedRequestDoesNotBurnItsId(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+		player.getFoodData().setFoodLevel(20);
+		player.getInventory().setItem(0, new ItemStack(Items.APPLE));
+		player.getInventory().setItem(1, new ItemStack(Items.GOLDEN_APPLE));
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		openCombatBackpack(helper, player);
+		java.util.UUID id = java.util.UUID.randomUUID();
+
+		helper.assertTrue(dev.g2xmc.combat.CombatEating.start(player, 0, id, "")
+				== dev.g2xmc.combat.CombatEating.Start.REFUSED_FULL,
+				"precondition: the ordinary apple is refused");
+		helper.assertTrue(dev.g2xmc.combat.CombatEating.start(player, 1, id, "")
+				== dev.g2xmc.combat.CombatEating.Start.STARTED,
+				"a refused request must not burn the id for a valid retry");
+		dev.g2xmc.combat.CombatEating.clear(player.getUUID());
+		helper.succeed();
+	}
+
+	/** Closing/leaving combat forgets old request ids for the next session. */
+	@GameTest(maxTicks = 60)
+	public void aManualExitForgetsOldRequestIds(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+		player.getFoodData().setFoodLevel(10);
+		player.getInventory().setItem(0, new ItemStack(Items.APPLE, 2));
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		openCombatBackpack(helper, player);
+		java.util.UUID id = java.util.UUID.randomUUID();
+		helper.assertTrue(dev.g2xmc.combat.CombatEating.start(player, 0, id, "")
+				== dev.g2xmc.combat.CombatEating.Start.STARTED, "precondition: first eat starts");
+
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, false);
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		openCombatBackpack(helper, player);
+		helper.assertTrue(dev.g2xmc.combat.CombatEating.start(player, 0, id, "")
+				== dev.g2xmc.combat.CombatEating.Start.STARTED,
+				"a new session must not inherit the old request id");
+		dev.g2xmc.combat.CombatEating.clear(player.getUUID());
+		helper.succeed();
+	}
+
 	/** The eat intent is only accepted inside an open backpack session. */
 	@GameTest(maxTicks = 60)
 	public void aBackpackSessionIsRequiredToStartEating(GameTestHelper helper) {
