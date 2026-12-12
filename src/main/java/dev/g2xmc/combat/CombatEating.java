@@ -49,11 +49,22 @@ public final class CombatEating {
 		LEFT_COMBAT,
 		DOWNED,
 		SOURCE_CHANGED,
+		DIMENSION_CHANGED,
 		SESSION_ENDED,
 		SERVER_STOP
 	}
 
-	private record Session(int slot, ItemStack snapshot, int remainingTicks) {
+	/**
+	 * {@code source} keeps the exact inventory stack object so a same-value
+	 * replacement (a different stack with equal item, count and components) is
+	 * still a change; {@code snapshot} catches in-place edits of that object.
+	 *
+	 * <p>Known gap (review 2026-12-12): comparing at tick boundaries cannot prove
+	 * the slot was untouched between two checks, and a mutation that is reverted
+	 * within a tick is invisible. S3c must add a server-side slot version or an
+	 * explicit mutation guard before this becomes a player entry (D80).
+	 */
+	private record Session(int slot, ItemStack source, ItemStack snapshot, int remainingTicks) {
 	}
 
 	private static final Map<UUID, Session> SESSIONS = new HashMap<>();
@@ -100,7 +111,7 @@ public final class CombatEating {
 			finish(player, slot, stack.copy());
 			return Start.STARTED;
 		}
-		SESSIONS.put(id, new Session(slot, stack.copy(), ticks));
+		SESSIONS.put(id, new Session(slot, stack, stack.copy(), ticks));
 		return Start.STARTED;
 	}
 
@@ -120,13 +131,16 @@ public final class CombatEating {
 			return;
 		}
 		ItemStack current = player.getInventory().getItem(session.slot());
-		if (!ItemStack.matches(current, session.snapshot())) {
+		// Identity catches a same-value replacement between ticks; the content
+		// snapshot catches an in-place edit of the original object. Neither proves
+		// the slot was untouched between checks (see the Session javadoc).
+		if (current != session.source() || !ItemStack.matches(current, session.snapshot())) {
 			cancel(player, Cancel.SOURCE_CHANGED);
 			return;
 		}
 		int remaining = session.remainingTicks() - 1;
 		if (remaining > 0) {
-			SESSIONS.put(id, new Session(session.slot(), session.snapshot(), remaining));
+			SESSIONS.put(id, new Session(session.slot(), session.source(), session.snapshot(), remaining));
 			return;
 		}
 		SESSIONS.remove(id);

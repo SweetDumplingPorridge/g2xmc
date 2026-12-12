@@ -63,6 +63,7 @@ import net.minecraft.world.level.levelgen.structure.structures.JigsawStructure;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplateManager;
+import net.minecraft.world.level.portal.TeleportTransition;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -4292,6 +4293,63 @@ public final class SliceGameTest {
 				== dev.g2xmc.combat.CombatEating.Start.BUSY,
 				"a second request in the same tick must be refused");
 		dev.g2xmc.combat.CombatEating.clear(player.getUUID());
+		helper.succeed();
+	}
+
+	/** A regular level change cancels the eat but must not leave combat by itself. */
+	@GameTest(maxTicks = 120)
+	public void changingDimensionCancelsTheEatWithoutLeavingCombat(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+		player.getFoodData().setFoodLevel(10);
+		player.getInventory().setItem(0, new ItemStack(Items.APPLE, 2));
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		helper.assertTrue(dev.g2xmc.combat.CombatEating.start(player, 0, "")
+				== dev.g2xmc.combat.CombatEating.Start.STARTED, "precondition: the eat started");
+
+		ServerLevel origin = player.level();
+		Vec3 originPos = player.position();
+		ServerLevel nether = player.level().getServer().getLevel(Level.NETHER);
+		helper.assertTrue(nether != null, "the nether level must exist");
+		helper.assertTrue(player.teleport(new TeleportTransition(nether, new Vec3(0, 128, 0),
+				Vec3.ZERO, 0.0F, 0.0F, TeleportTransition.DO_NOTHING)) != null,
+				"the cross-dimension teleport must succeed");
+		helper.assertFalse(dev.g2xmc.combat.CombatEating.isEating(player),
+				"changing level must cancel the eat");
+		helper.assertTrue(player.getInventory().getItem(0).getCount() == 2,
+				"a cancelled eat must not consume");
+		helper.assertTrue(player.getFoodData().getFoodLevel() == 10,
+				"a cancelled eat must not feed");
+		helper.assertTrue(dev.g2xmc.combat.CombatState.isActive(player.getUUID()),
+				"changing level must not leave combat by itself");
+
+		player.teleport(new TeleportTransition(origin, originPos, Vec3.ZERO, 0.0F, 0.0F,
+				TeleportTransition.DO_NOTHING));
+		helper.assertTrue(dev.g2xmc.combat.CombatState.isActive(player.getUUID()),
+				"returning must not leave combat either");
+		helper.assertFalse(dev.g2xmc.combat.CombatEating.isEating(player),
+				"returning must not resurrect a cancelled eat");
+		helper.succeed();
+	}
+
+	/** Replacing the slot with an equal stack is still a source change. */
+	@GameTest(maxTicks = 60)
+	public void aSameValueReplacementCancelsTheEat(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+		player.getFoodData().setFoodLevel(10);
+		player.getInventory().setItem(0, new ItemStack(Items.APPLE, 2));
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		helper.assertTrue(dev.g2xmc.combat.CombatEating.start(player, 0, "")
+				== dev.g2xmc.combat.CombatEating.Start.STARTED, "precondition: the eat started");
+
+		// Same item, count and components, but a different stack instance.
+		player.getInventory().setItem(0, new ItemStack(Items.APPLE, 2));
+		dev.g2xmc.combat.CombatEating.tick(player);
+		helper.assertFalse(dev.g2xmc.combat.CombatEating.isEating(player),
+				"a same-value replacement must still cancel the request");
+		helper.assertTrue(player.getInventory().getItem(0).getCount() == 2,
+				"the replacement stack must not be consumed");
 		helper.succeed();
 	}
 

@@ -1398,15 +1398,20 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
 - **完成**：对服务端权威槽调用 `ItemStack.finishUsingItem(Level, LivingEntity)` 并把返回的
   stack 写回槽位。蜂蜜瓶→玻璃瓶、汤→碗、堆叠消耗和 consume 效果全部由原版处理，
   不手扣 1、不手加饱食度。
-- **防错**：开始前对槽位 `ItemStack` 拍快照；每 tick 用 `ItemStack.matches` 对比，
-  槽位被移动/丢弃/替换即取消，绝不消费新物品；一次一笔；离开战斗、倒地、死亡、断线、
-  切维度、关服都取消。关背包的服务端识别与容器会话属 S3c。
+- **防错**：开始前保存槽位 `ItemStack` 的**对象引用**并另拍内容快照；每 tick 同时比较
+  引用与 `ItemStack.matches`，槽位被移动/丢弃/同值替换/原地改动即取消，绝不消费新物品；
+  一次一笔。离开战斗、倒地、死亡/重生、断线、切维度、关服都取消；切维度挂
+  `ServerEntityLevelChangeEvents.AFTER_PLAYER_CHANGE_LEVEL`，只取消进食、不退出战斗。
+  **已知缺口**：两次 tick 检查之间“改完又改回”仍不可见，引用+内容比较不能证明槽位在
+  间隔内绝对未被改动；S3c 前必须加服务端槽位版本或明确修改拦截再用回归用例钉住。
+  关背包的服务端识别与容器会话也属 S3c。
 - **命令**：`/g2 eat <slot>` 仅 `G2Permissions::debug`；只是测试入口，不开放给普通玩家。
-- **验证**：`build` 237 单测；`runGameTest` 134 全过（新增 6：原版完成与计时、
-  满腹/`canAlwaysEat`、源槽变化、离开战斗、一次一笔、蜂蜜瓶返还）。反向验证五条：
-  跳过 `canConsume`、跳过源槽对比、跳过 `finishUsingItem`、跳过 BUSY、离开战斗不取消，
-  均精确失败后恢复。
+- **验证**：`build` 237 单测；`runGameTest` 136 全过（新增 8：原版完成与计时、
+  满腹/`canAlwaysEat`、源槽变化、同值替换、离开战斗、切维度、一次一笔、蜂蜜瓶返还）。
+  反向验证七条：跳过 `canConsume`、跳过源槽对比、跳过同值引用对比、跳过
+  `finishUsingItem`、跳过 BUSY、离开战斗不取消、不挂切维度事件，均精确失败后恢复。
 - **未做 / 不声称**：C2S + 限流 + `requestId` 作用域/过期、容器会话与关背包识别、客户端
-  进度/HUD、S3c 玩家入口；死亡/断线/切维度的清理路径已接但未逐条用 GameTest 构造；
-  实机不属程序组。基于 `main` 的 Draft，S1+S2 合并后需要 rebase/retarget。
+  进度/HUD、S3c 玩家入口；死亡/断线的清理路径已接但未逐条用 GameTest 构造；切维度用
+  `ServerPlayer.teleport` 跨维度路径的 GameTest 覆盖，不是真实传送门/实机；实机不属程序组。
+  基于 `main` 的 Draft，S1+S2 合并后需要 rebase/retarget。
 

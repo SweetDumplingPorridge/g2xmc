@@ -6,9 +6,10 @@
 | --- | --- |
 | 触发 | #38 S3 规则；HANDOFF §9 先开 S3a Draft，S1+S2 合并后再接 S3c |
 | 范围 | `CombatEating` 服务 + `/g2 eat <slot>` 调试入口 + 生命周期清理；**不含** C2S/限流/容器会话/客户端进度/S3c 玩家入口 |
-| 规则 | 战斗态、非倒地、0..35 槽、`FOOD`+`CONSUMABLE`、`Consumable.canConsume`；`ItemStack.finishUsingItem` 完成并写回；开始快照 + 每 tick 比对；一次一笔；离开战斗/倒地/死亡/断线/切维度/关服取消；命令仅 debug |
-| 验证 | `build` **237 单测**；`runGameTest` **134 全过**（新增 6）；5 条反向验证均精确失败后恢复 |
-| 未做 | C2S + `RequestBudget` + `requestId`、容器会话/关背包识别、客户端进度/HUD、S3c 玩家入口；实机归测试组；基于 main 的 Draft，S1+S2 合并后 rebase |
+| 规则 | 战斗态、非倒地、0..35 槽、`FOOD`+`CONSUMABLE`、`Consumable.canConsume`；`ItemStack.finishUsingItem` 完成并写回；开始保存引用+内容快照并每 tick 比对（含同值替换）；一次一笔；离开战斗/倒地/死亡/断线/切维度/关服取消；切维度只取消进食、不退出战斗；命令仅 debug |
+| 验证 | `build` **237 单测**；`runGameTest` **136 全过**（新增 8，含切维度与同值替换）；7 条反向验证均精确失败后恢复 |
+| 已知缺口 | 两次 tick 之间“改完又改回”不可见；引用+内容不能证明间隔内槽位绝对未动。S3c 前加服务端槽位版本/修改拦截并补回归 |
+| 未做 | C2S + `RequestBudget` + `requestId`、容器会话/关背包识别、客户端进度/HUD、S3c 玩家入口；真传送门/实机归测试组；基于 main 的 Draft，S1+S2 合并后 rebase |
 
 ## 2026-12-09 — PR #32 复审第五轮：同营地占位分支（D73 修订五）
 

@@ -4,6 +4,7 @@ import dev.g2xmc.character.Characters;
 import dev.g2xmc.combat.NecromorphConversion;
 import dev.g2xmc.entity.NecromorphEntity;
 import dev.g2xmc.registry.G2Items;
+import net.fabricmc.fabric.api.entity.event.v1.ServerEntityLevelChangeEvents;
 import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
@@ -90,6 +91,13 @@ public final class G2Events {
 			dev.g2xmc.player.Progression.publish(newPlayer);
 			dev.g2xmc.net.CombatSyncPayload.send(newPlayer);
 		});
+
+		// A regular level change does not fire AFTER_RESPAWN (Fabric 26.2 has a
+		// separate event). Cancel the eat only: entering another dimension must
+		// not leave combat by itself.
+		ServerEntityLevelChangeEvents.AFTER_PLAYER_CHANGE_LEVEL.register((player, origin, destination) ->
+				dev.g2xmc.combat.CombatEating.cancel(player,
+						dev.g2xmc.combat.CombatEating.Cancel.DIMENSION_CHANGED));
 
 		ServerLivingEntityEvents.AFTER_DEATH.register((entity, source) -> {
 			if (!(entity.level() instanceof ServerLevel level)) {
