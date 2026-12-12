@@ -1400,8 +1400,8 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
     倒地规则；正式接入等 #39）。
   - 附近掉落物点选（规划，#19）：PickLoot 小样（测试组经审核组转回）在普通态单人/专服都全局
     关闭了走路自动拾取（`entity=1, inv=0`），`g2 combat` 开关行为相同、没有 per-state 或公开
-    适配点，且为 **All Rights Reserved**、不能改 JAR/源码 → **不采用**；LootSelect 无 26.2
-    构建，仅交互参考 → **保留自研**（普通态保持原版，仅补战斗态手动拾取的最薄缺口）。
+    适配点 → **不采用**（行为不符是主因；ARR 只限制改版，不能靠改 JAR/源码补开关）；LootSelect
+    无 26.2 构建，仅交互参考 → **保留自研**（普通态保持原版，仅补战斗态手动拾取的最薄缺口）。
   - 倒地/扶起、翻滚/滑铲（主线已实现）：Hardcore Revival `26.2.0.6+fabric-26.2`、
     Combat Roll `3.0.1+26.2-fabric` → **暂缓**；只对照通用部分，不替换，不能出现两套死亡拦截
     或两套移动逻辑。
