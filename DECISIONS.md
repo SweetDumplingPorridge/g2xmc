@@ -1408,12 +1408,13 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
   - 夜巡/感染/雷暴（夜巡/转化主线，雷暴规划）：Undead Nights `2.2.5-Fabric-mc26.2`、
     Contagion `2.3.0-Fabric-mc26.2`、OS Weather `1.1-mc26.2-fabric` → **暂缓**；污染区域生态、
     尸变转化链与 G2 战利品留在本体，不用通用感染替换整个系统。
-  - 指南针/手册（规划/草稿）：Explorer's Compass `26.2-2.5.1-fabric`（CC-BY-NC-SA-4.0）、
-    Patchouli 第三方移植元数据未核对 → **暂缓（优先复用，保留内置回退）**；不把未经联调的
-    移植版变成硬依赖。
+  - 指南针/手册（规划/草稿）：Explorer's Compass `26.2-2.5.1-fabric`（CC-BY-NC-SA-4.0）；
+    Patchouli 非官方移植已确认有 26.2 Fabric 发布文件（`patchouli-26.2-94-fabric.jar`），但
+    具体发布包许可、装法与 G2 兼容待核对 → **暂缓**（优先复用，保留内置回退）；不把未经联调
+    的移植版变成硬依赖。
 - **边界**：不改 #38 已定玩法、不解除 #39 验收；文档规划与实际接入分 PR；不复制、修改或
   再分发授权不允许的源码/JAR/素材，接入前核对许可证并锁版本。
-- **未核对 / 未执行**：Patchouli 移植元数据（cfwidget 404）、除 PickLoot 外的候选联调；
-  PickLoot 小样已由测试组执行并经审核组转回（不采用）。元数据是 2026-12-12 的公开快照，
-  实际接入前必须再锁一次版本并重核许可证。
+- **未核对 / 未执行**：Patchouli 非官方移植的具体发布包许可、实际装法与 G2 兼容、除 PickLoot
+  外的候选联调；PickLoot 小样已由测试组执行并经审核组转回（不采用）。元数据是 2026-12-12 的
+  公开快照，实际接入前必须再锁一次版本并重核许可证。
 

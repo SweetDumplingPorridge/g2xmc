@@ -9,7 +9,7 @@
 | 公开信息核对 | Modrinth v2 API + cfwidget（查询日期 2026-12-12）：Hardcore Revival `26.2.0.6+fabric-26.2`、Combat Roll `3.0.1+26.2-fabric`、Undead Nights `2.2.5-Fabric-mc26.2`、Contagion `2.3.0-Fabric-mc26.2`、OS Weather `1.1-mc26.2-fabric`、Explorer's Compass `26.2-2.5.1-fabric`；LootSelect 最高 1.21.11、Eat With Ease 最高 1.21.5；PickLoot `26.2-fabric-4.1.1` 已在测试组小样中核对为 **ARR**（2,109,580 B，SHA-256 `4DCC87BA…B2E38C52D`） |
 | 首批结论 | 背包进食 **保留自研**；附近掉落物点选 **保留自研**（普通态原版，仅补战斗态手动拾取缺口；**PickLoot 不采用**）；倒地/扶起/翻滚 **暂缓**；夜巡/感染/雷暴 **暂缓**；指南针/手册 **暂缓**（保留内置回退） |
 | PickLoot 小样 | 测试组经审核组转回：普通态单人/专服都全局关闭自动拾取（`entity=1, inv=0`），`g2 combat` 无区分、无 per-state/公开适配点，**ARR** 不可改；用例 1 FAIL、用例 4 PASS、用例 3 按停止条件 NOT RUN；结论不采用，停止条件补“许可证/扩展点不允许” |
-| 未执行 | Patchouli 第三方移植核对；除 PickLoot 外的候选与 G2XMC 联调；元数据为 2026-12-12 快照，接入前再锁版本/许可证 |
+| 未执行 | Patchouli 非官方移植的发布包许可/装法/G2 兼容（已确认有 26.2 Fabric 发布文件）；除 PickLoot 外的候选与 G2XMC 联调；元数据为 2026-12-12 快照，接入前再锁版本/许可证 |
 | 边界 | 不改 #38 已定玩法、不解除 #39 验收；文档规划与实机接入分 PR；没有复制/修改/再分发候选源码/JAR/素材 |
 
 ## 2026-12-09 — PR #32 复审第五轮：同营地占位分支（D73 修订五）
