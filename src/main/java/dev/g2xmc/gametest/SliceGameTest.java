@@ -4779,30 +4779,51 @@ public final class SliceGameTest {
 		helper.assertTrue(dev.g2xmc.gametest.MockConnection.channelOf(player) != null,
 				"the mock player must have an embedded channel");
 
-		player.getFoodData().setFoodLevel(10);
-		player.getFoodData().setSaturation(5.0f);
-		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
-
 		dev.g2xmc.net.CombatSyncPayload.send(player);
 		var seen = dev.g2xmc.gametest.MockConnection.lastCombatSync(player);
 		helper.assertTrue(seen != null,
 				"the sync must reach the connection's channel, not just be constructed");
+		helper.succeed();
+	}
+
+	/**
+	 * The optional resource companion: absent before combat (unknown), sent with a
+	 * real zero shield on entry, and gone again after leaving.
+	 *
+	 * <p>The absence check is the other half of the HUD contract: no payload means
+	 * "—", while a payload with {@code shield = 0} means the player really has no
+	 * shield yet. A single zero-valued field cannot express both.
+	 */
+	@GameTest(maxTicks = 60)
+	public void theMockConnectionCarriesTheCombatResources(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.getInventory().clearContent();
+		helper.assertTrue(dev.g2xmc.gametest.MockConnection.channelOf(player) != null,
+				"the mock player must have an embedded channel");
+		player.getFoodData().setFoodLevel(10);
+		player.getFoodData().setSaturation(5.0f);
+		helper.assertTrue(dev.g2xmc.gametest.MockConnection.lastCombatResources(player) == null,
+				"before combat there must be no resource snapshot (unknown, not zero)");
+
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		// Send unconditionally: the production path gates on canSend, which a mock
+		// connection without the Fabric handshake cannot satisfy.
+		net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking.send(player,
+				dev.g2xmc.net.CombatResourcesPayload.of(player));
+		var seen = dev.g2xmc.gametest.MockConnection.lastCombatResources(player);
+		helper.assertTrue(seen != null, "entering combat must send the resource companion");
 		double cap = dev.g2xmc.combat.CombatResources.baseStaminaCapacity(player) * 0.55;
-		helper.assertTrue(seen.active(), "the transmitted snapshot must say combat is active");
 		helper.assertTrue(Math.abs(seen.staminaMax() - cap) < 0.01,
 				"the transmitted cap must follow hunger (" + seen.staminaMax() + " vs " + cap + ")");
 		helper.assertTrue(Math.abs(seen.stamina() - cap * 0.5) < 0.01,
 				"the transmitted stamina must match the entry value (" + seen.stamina() + ")");
-		helper.assertTrue(seen.shield() == 0.0F, "the transmitted shield must start at zero");
+		helper.assertTrue(seen.shield() == 0.0F,
+				"a real zero shield must be sent as a value, not omitted");
 
 		dev.g2xmc.combat.WeaponSlots.setCombat(player, false);
 		dev.g2xmc.net.CombatSyncPayload.send(player);
-		var inactive = dev.g2xmc.gametest.MockConnection.lastCombatSync(player);
-		helper.assertTrue(inactive != null && !inactive.active(),
-				"the exit snapshot must say combat is inactive");
-		helper.assertTrue(inactive.stamina() == 0.0F && inactive.staminaMax() == 0.0F
-				&& inactive.shield() == 0.0F,
-				"out of combat the resource tail must be zero so the HUD hides the bars");
+		helper.assertTrue(dev.g2xmc.gametest.MockConnection.lastCombatResources(player) == null,
+				"leaving combat must stop sending the companion; the HUD hides the bars");
 		helper.succeed();
 	}
 

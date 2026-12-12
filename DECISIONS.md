@@ -78,6 +78,7 @@
 | [D73](#d73--m2-内核落在-main-上结算协议进内核本身) | 2026-12-09 | M2 授权内核 + 结算协议 | 内核已实现，未接线 |
 | [D76](#d76--战斗状态不再冻结饥饿实时精力上限入战初始化与回血限速38-s1s2) | 2026-12-12 | #38 战斗饥饿与精力（S1+S2） | 已实现，Draft PR #39 |
 | [D77](#d77--战斗-hud-接入美术组像素仪表并同步精力上限与护盾) | 2026-12-12 | 战斗 HUD 接入美术组像素仪表 + 资源同步 | 已接入，待实机目视 |
+| [D78](#d78--s2-的食物回血限速必须双端加载物理客户端承载整合服) | 2026-12-12 | S2 的 mixin 双端加载 | 已修，待实机 |
 
 ---
 
@@ -1409,7 +1410,7 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
     一律从 0 开始；共享一个计数会让 99 个 100-tick 战斗进度在 80-tick 窗口的第一 tick 兑现
     （PR #39 BLOCK），窗口结束只恢复快回资格。早期版本 cancel 整 tick 并用私有计数同时接管饥饿
     伤害、冻结了原版计时器——已拆开。三个静态表由 `ServerState.reset` 清理。
-- **验证**：`build` 通过（**240** 单测）；`runGameTest` **145 全过**（含 `minecraft:always_pass`，此前 142；D77 接入 HUD 后单测 243、GameTest 146）。新增：
+- **验证**：`build` 通过（**240** 单测）；`runGameTest` **145 全过**（含 `minecraft:always_pass`，此前 142；D77/D78 后单测 248、GameTest 147）。新增：
   战斗内第 100 tick 回血且饱和度无效；窗口内第 80 tick 回血且饱和度快回禁用；入战按饱和度初始化
   （10/5 → 50%、零饱食度 → 0、护盾 0）；非战斗上限与饥饿无关；短时重入保留延迟；99 个战斗 tick
   后退出，窗口第一 tick 不回血；手动退出后断线重连保留运行中的退出窗口。
@@ -1437,22 +1438,46 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
 
 - **日期**：2026-12-12
 - **决策**：把美术组 PR #35（`feat/pixel-field-terminal-ui`，提交 `37cb557`..`5c21585`）的
-  像素战术 HUD 接入 #38 分支；服务端在 `combat_sync` 末尾追加 `stamina`/`staminaMax`/`shield`
-  三个 float，由 `FieldStatusInstrument` 填充护盾读数与体力轨，并按
-  `0.10 + 0.90 × hunger/20` 的实时上限显示 `当前/上限`。
+  像素战术 HUD 接入 #38 分支；精力/上限/护盾放到**独立可选包** `CombatResourcesPayload`
+  （`g2xmc:combat_resources_v1`），**不修改 `combat_sync` 的既有字节布局**。由
+  `FieldStatusInstrument` 填充护盾读数与体力轨，并按 `0.10 + 0.90 × hunger/20` 的实时上限
+  显示 `当前/上限`。
 - **接入方式**：原样 cherry-pick 美术组的 6 个提交（保留作者与说明），只解决冲突；
-  `ClientCombat` 合并了 `WeaponHudPayload` 与资源字段；`FieldStatusInstrument` 把原先的
-  “—”与空体力轨换成快照值。战斗态每 5 tick 重发一次 `combat_sync`，让 HUD 跟随回复与饱食度；
-  非战斗态尾部为 0，HUD 不显示。
-- **兼容**：新尾部是可选的——没有三个 float 的旧布局仍解码为 0；`CombatSyncCodecTest` 同时钉住
-  旧布局与新尾部的往返。`WeaponHudPayload` 仍是独立的可选包，旧服务器不发时武器栏显示“—”。
+  `ClientCombat` 同时持有 `WeaponHudPayload` 与新的资源镜像。战斗态每 5 tick 只重发资源包
+  （值没变就不发），动作路径由 `CombatSyncPayload.send` 一并刷新；退战后清空。
+- **缺省值（复审 9ff2937）**：没收到资源包时 `ClientCombat` 返回 `NaN`，HUD 显示“—”；收到
+  `shield = 0` 时显示真实的 0。GameTest 用“战斗前没有包”和“入战包里的护盾是 0”两侧断言固定
+  这个区别；`CombatResourcesPayloadTest` 覆盖真实 0 的往返与非法值拒绝。
+- **兼容**：`combat_sync` 布局不变，新服务端不向旧客户端写它不认识的字节；资源包是独立可选包，
+  `canSend` 通过才发，断线/换维度 `forget`。旧客户端忽略新包，新客户端在旧服务端下显示“—”。
 - **理由**：美术组已按原作参考画面完成构图、十二时辰与角色剪影，并明确把护盾/体力留作占位；
   把它们接到服务端权威快照比再发明一套 HUD 数值更可靠，也符合 AGENTS §5/§6（仅客户端渲染、
   仅 `GuiGraphics`）。
-- **验证**：`build` **243 单测**；`runGameTest` **146 全过**；`theMockConnectionCarriesTheCombatSync`
-  现在断言传输的 `staminaMax` 跟随饱食度、入战体力与护盾，并断言退战后尾部为 0。美术组提交
-  自带的 `WeaponHudCodecTest` 与武器栏 GameTest 保留。
+- **验证**：`build` 与 `runGameTest` 全绿（计数见 `PROGRESS.md` 同次记录）；新增
+  `theMockConnectionCarriesTheCombatResources` 断言资源随饱食度变化、真实 0 护盾与退战后不再发送；
+  美术组自带的 `WeaponHudCodecTest` 与武器栏 GameTest 保留。反向验证：把 `of()` 改成全 0 →
+  `the transmitted cap must follow hunger (0.0 vs 55.0)`。
 - **未覆盖 / 不声称**：真实客户端目视（隔离的 `run/client` 没有可用的 `verify` 世界，不能凭空
   启动；未触碰用户真实安装）；美术组的离线渲染检查不在本仓库，不能替代实机；消耗度自然结算
   实机仍待测试组。
+
+---
+
+## D78 — S2 的食物回血限速必须双端加载（物理客户端承载整合服）
+
+- **日期**：2026-12-12
+- **问题（复审 f011020，合并阻塞）**：`g2xmc.server.mixins.json` 的 `environment: server` 只约束
+  **物理**侧。单人世界或 LAN 房主的逻辑服务端跑在物理客户端里，`FoodDataMixin` 因此不会加载：
+  S2 的食物回血限速和退战 200 tick 快捷回限制在单人下失效，而专服 GameTest 仍然全绿。
+- **决策**：只把 `FoodDataMixin` 移到 `g2xmc.common.mixins.json` 的通用 `mixins` 列表
+  （`fabric.mod.json` 用字符串条目，默认双端）；它仍然只在 `FoodData.tick(ServerPlayer)` 这个
+  **逻辑服务端**方法里执行，客户端独立运行时该方法不会被调用。`ServerGamePacketListenerMixin`
+  继续留在 server-only 配置，不顺带迁移其他 Mixin。
+- **回归**：`MixinEnvironmentTest` 解析 `fabric.mod.json` 与三份 mixin 配置，断言
+  `FoodDataMixin` 恰好注册一次、位于非 server-only 配置且包名仍为 `dev.g2xmc.mixin.server`，
+  同时断言 packet-listener 仍是 server-only。反向验证：把共用配置临时标成
+  `environment: server` → `FoodDataMixin must be in a mixin config with no server-only environment`。
+- **未覆盖 / 不声称**：真实客户端创建单人世界与专服的运行时验证未做（隔离 `run/client` 没有可
+  使用的世界，未触碰用户真实安装）；配置测试只保证加载条件，不能替代实机。测试组可按
+  `docs/TEST-GROUP.md` 在单人/专服各跑一轮。
 

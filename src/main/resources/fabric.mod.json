@@ -11,6 +11,7 @@
 	"icon": "assets/g2xmc/icon.png",
 	"environment": "*",
 	"mixins": [
+		"g2xmc.common.mixins.json",
 		{
 			"config": "g2xmc.server.mixins.json",
 			"environment": "server"

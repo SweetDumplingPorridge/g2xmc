@@ -5,10 +5,12 @@
 | 项 | 内容 |
 | --- | --- |
 | 来源 | 美术组 PR #35 `feat/pixel-field-terminal-ui`（提交 `37cb557`..`5c21585`，CI 5/5 绿），原样 cherry-pick 到 #39 |
-| 接入 | `FieldStatusInstrument` 用服务端快照填充护盾读数与体力轨；`combat_sync` 末尾追加 `stamina`/`staminaMax`/`shield`；战斗态每 5 tick 刷新；非战斗尾部为 0 |
-| 兼容 | 没有尾部的旧布局解码为 0；旧服务器不发 `WeaponHudPayload` 时武器栏显示“—” |
-| 验证 | `build` **243 单测** + `runGameTest` **146 全过**；mock 连接断言资源随饱食度变化、退战后归零 |
-| 未验证 | 真实客户端目视（隔离 `run/client` 没有 `verify` 世界）；美术组离线渲染不在仓库；消耗度实机 |
+| 接入 | `FieldStatusInstrument` 用服务端快照填充护盾读数与体力轨；资源走独立可选包 `CombatResourcesPayload`（`combat_resources_v1`），`combat_sync` 布局不变；战斗态每 5 tick 只重发变化的值 |
+| 缺省值 | 没收到资源包 → `ClientCombat` 返回 NaN → HUD 显示“—”；收到 `shield=0` → 显示真实 0；两类输入都有断言 |
+| D78 单人 | `FoodDataMixin` 移入 `g2xmc.common.mixins.json`（双端加载，仍在逻辑服务端方法执行）；`MixinEnvironmentTest` 钉住双端/仅服务端的分工 |
+| 兼容 | `combat_sync` 原字节布局不变；资源包同 `weapon_hud_v1` 是可选的，旧客户端忽略、新客户端在旧服务端显示“—” |
+| 验证 | `build` **248 单测** + `runGameTest` **147 全过**；mock 连接断言资源随饱食度变化、真实 0 护盾、退战后不再发送 |
+| 未验证 | 真实客户端单人/专服目视（隔离 `run/client` 没有可用世界）；美术组离线渲染不在仓库；消耗度实机 |
 
 ## 2026-12-12 — #38 S1+S2：解冻饥饿、实时上限、回血限速（D76，PR #39）
 

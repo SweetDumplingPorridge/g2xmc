@@ -22,6 +22,7 @@ public final class ClientCombat {
 	private static float stamina;
 	private static float staminaMax;
 	private static float shield;
+	private static boolean resourcesKnown;
 
 	public static final int RESERVE_UNLIMITED = WeaponHudPayload.RESERVE_UNLIMITED;
 	public static final int RESERVE_UNKNOWN = WeaponHudPayload.RESERVE_UNKNOWN;
@@ -31,8 +32,7 @@ public final class ClientCombat {
 	}
 
 	public static void apply(boolean combatActive, int serverActiveSlot, boolean serverAiming, int[] mags,
-			int[] caps, String[] slotNames, boolean[] automaticFlags, float staminaValue, float staminaMaxValue,
-			float shieldValue) {
+			int[] caps, String[] slotNames, boolean[] automaticFlags) {
 		active = combatActive;
 		activeSlot = serverActiveSlot;
 		aiming = serverAiming;
@@ -42,10 +42,8 @@ public final class ClientCombat {
 		automatic = automaticFlags.clone();
 		if (!active) {
 			resetWeaponHud();
+			resetResources();
 		}
-		stamina = staminaValue;
-		staminaMax = staminaMaxValue;
-		shield = shieldValue;
 	}
 
 	public static boolean isActive() {
@@ -73,17 +71,41 @@ public final class ClientCombat {
 		return slot >= 0 && slot < names.length ? names[slot] : "";
 	}
 
-	/** Server-authoritative stamina, its live cap (hunger-scaled in combat) and shield. */
+	/**
+	 * Server-authoritative stamina, its live cap (hunger-scaled in combat) and shield.
+	 *
+	 * <p>{@link Float#NaN} means the server has not sent a resource snapshot (an
+	 * older server, or combat just started). The HUD shows that as "—", which is
+	 * different from a real zero shield at entry.
+	 */
 	public static float stamina() {
-		return stamina;
+		return resourcesKnown ? stamina : Float.NaN;
 	}
 
 	public static float staminaMax() {
-		return staminaMax;
+		return resourcesKnown ? staminaMax : Float.NaN;
 	}
 
 	public static float shield() {
-		return shield;
+		return resourcesKnown ? shield : Float.NaN;
+	}
+
+	/** Applies the optional resource companion; ignored for a stale packet after exit. */
+	public static void applyResources(float staminaValue, float staminaMaxValue, float shieldValue) {
+		if (!active) {
+			return;
+		}
+		stamina = staminaValue;
+		staminaMax = staminaMaxValue;
+		shield = shieldValue;
+		resourcesKnown = true;
+	}
+
+	private static void resetResources() {
+		stamina = 0.0F;
+		staminaMax = 0.0F;
+		shield = 0.0F;
+		resourcesKnown = false;
 	}
 
 	/** Read-only reserve: finite rounds, unlimited, unknown, or not applicable. */
@@ -147,9 +169,7 @@ public final class ClientCombat {
 		capacities = new int[0];
 		names = new String[0];
 		automatic = new boolean[0];
-		stamina = 0.0F;
-		staminaMax = 0.0F;
-		shield = 0.0F;
+		resetResources();
 		resetWeaponHud();
 	}
 }

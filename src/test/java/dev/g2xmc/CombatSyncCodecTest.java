@@ -76,11 +76,6 @@ class CombatSyncCodecTest {
 		assertArrayEquals(capacities, decoded.capacities(), "capacities were misaligned");
 		assertArrayEquals(names, decoded.names(), "names were misaligned");
 		assertArrayEquals(automatic, decoded.automatic(), "the automatic flags were misaligned");
-		// The resource tail did not exist in the old layout: it must read as absent,
-		// not shift or corrupt the fields above.
-		assertEquals(0.0F, decoded.stamina(), "an old packet has no stamina value");
-		assertEquals(0.0F, decoded.staminaMax(), "an old packet has no stamina cap");
-		assertEquals(0.0F, decoded.shield(), "an old packet has no shield value");
 	}
 
 	@Test
@@ -100,7 +95,7 @@ class CombatSyncCodecTest {
 			automatic[i] = true;
 		}
 		CombatSyncPayload original = new CombatSyncPayload(false, -1, false,
-				magazines, capacities, names, automatic, 42.5F, 100.0F, 7.5F);
+				magazines, capacities, names, automatic);
 
 		RegistryFriendlyByteBuf buffer = buffer();
 		CombatSyncPayload.CODEC.encode(buffer, original);
@@ -113,9 +108,6 @@ class CombatSyncCodecTest {
 		assertArrayEquals(original.capacities(), decoded.capacities());
 		assertArrayEquals(original.names(), decoded.names());
 		assertArrayEquals(original.automatic(), decoded.automatic());
-		assertEquals(original.stamina(), decoded.stamina(), 1e-4F, "stamina did not round-trip");
-		assertEquals(original.staminaMax(), decoded.staminaMax(), 1e-4F, "the stamina cap did not round-trip");
-		assertEquals(original.shield(), decoded.shield(), 1e-4F, "shield did not round-trip");
 	}
 
 	/**
@@ -128,7 +120,7 @@ class CombatSyncCodecTest {
 		String[] names = new String[size];
 		java.util.Arrays.fill(names, "");
 		CombatSyncPayload payload = new CombatSyncPayload(false, 0, false,
-				new int[size], new int[size], names, new boolean[size], 0.0F, 0.0F, 0.0F);
+				new int[size], new int[size], names, new boolean[size]);
 
 		RegistryFriendlyByteBuf buffer = buffer();
 		CombatSyncPayload.CODEC.encode(buffer, payload);

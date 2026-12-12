@@ -2,7 +2,6 @@ package dev.g2xmc.net;
 
 import dev.g2xmc.G2xmc;
 import dev.g2xmc.combat.AimState;
-import dev.g2xmc.combat.CombatResources;
 import dev.g2xmc.combat.CombatState;
 import dev.g2xmc.combat.GunItem;
 import dev.g2xmc.combat.WeaponLoadout;
@@ -19,21 +18,20 @@ import net.minecraft.world.item.ItemStack;
 
 /**
  * Server -> client mirror of combat mode: the flag, the active slot, whether the
- * sights are up, the four weapon slots (occupancy, current magazine, capacity,
- * display name and held-fire flag), and the three combat resource bars.
+ * sights are up, and the four weapon slots (occupancy, current magazine,
+ * capacity, display name and held-fire flag).
  *
  * <p>The client never writes this back. Round counts come from the same item
  * stacks the server fires from, which keeps the HUD honest even when a shot was
- * refused by the fire-rate or swap gate. The resource values are sent only while
- * combat mode is active; outside it the tail is zero and the HUD hides the bars.
+ * refused by the fire-rate or swap gate.
  *
- * <p>The resource tail is appended after the existing fields, and a decoder that
- * finds no tail (a packet written by the previous build) reads zeros. That keeps
- * the earlier wire layout readable instead of changing it.
+ * <p>The resource bars travel in the optional {@link CombatResourcesPayload}
+ * companion, not here: appending fields to this existing packet id would make the
+ * new server write bytes an older client was never built to read (review of
+ * 9ff2937). Keeping this layout unchanged lets both directions stay compatible.
  */
 public record CombatSyncPayload(boolean active, int activeSlot, boolean aiming, int[] magazines, int[] capacities,
-		String[] names, boolean[] automatic, float stamina, float staminaMax, float shield)
-		implements CustomPacketPayload {
+		String[] names, boolean[] automatic) implements CustomPacketPayload {
 	public static final CustomPacketPayload.Type<CombatSyncPayload> TYPE = new CustomPacketPayload.Type<>(
 			G2xmc.id("combat_sync"));
 
@@ -63,9 +61,6 @@ public record CombatSyncPayload(boolean active, int activeSlot, boolean aiming, 
 					buffer.writeUtf(payload.names()[i], MAX_NAME_CHARS);
 					buffer.writeBoolean(payload.automatic()[i]);
 				}
-				buffer.writeFloat(payload.stamina());
-				buffer.writeFloat(payload.staminaMax());
-				buffer.writeFloat(payload.shield());
 			},
 			buffer -> {
 				boolean active = buffer.readBoolean();
@@ -92,18 +87,7 @@ public record CombatSyncPayload(boolean active, int activeSlot, boolean aiming, 
 					names[i] = buffer.readUtf(MAX_NAME_CHARS);
 					automatic[i] = buffer.readBoolean();
 				}
-				// The resource tail is additive: a packet from the previous build has
-				// none, and reading zeros keeps that layout decodable.
-				float stamina = 0.0F;
-				float staminaMax = 0.0F;
-				float shield = 0.0F;
-				if (buffer.isReadable(Float.BYTES * 3)) {
-					stamina = buffer.readFloat();
-					staminaMax = buffer.readFloat();
-					shield = buffer.readFloat();
-				}
-				return new CombatSyncPayload(active, activeSlot, aiming, magazines, capacities, names, automatic,
-						stamina, staminaMax, shield);
+				return new CombatSyncPayload(active, activeSlot, aiming, magazines, capacities, names, automatic);
 			});
 
 	/** Builds the payload from the authoritative server state. */
@@ -125,19 +109,8 @@ public record CombatSyncPayload(boolean active, int activeSlot, boolean aiming, 
 		}
 		int activeSlot = WeaponSwap.activeSlot(player);
 		boolean aiming = activeSlot >= 0 && AimState.isAiming(player, activeSlot);
-		boolean active = CombatState.isActive(player.getUUID());
-		// Reading the pools outside combat would create a default pool for a player
-		// who is not using them; the HUD hides the bars there anyway.
-		float stamina = 0.0F;
-		float staminaMax = 0.0F;
-		float shield = 0.0F;
-		if (active) {
-			stamina = (float) CombatResources.stamina(player);
-			staminaMax = (float) CombatResources.staminaMax(player);
-			shield = (float) CombatResources.shield(player);
-		}
-		return new CombatSyncPayload(active, activeSlot, aiming,
-				magazines, capacities, names, automatic, stamina, staminaMax, shield);
+		return new CombatSyncPayload(CombatState.isActive(player.getUUID()), activeSlot, aiming,
+				magazines, capacities, names, automatic);
 	}
 
 	/**
@@ -153,6 +126,7 @@ public record CombatSyncPayload(boolean active, int activeSlot, boolean aiming, 
 		CombatSyncPayload payload = of(player);
 		ServerPlayNetworking.send(player, payload);
 		WeaponHudPayload.sendIfChanged(player, payload.active());
+		CombatResourcesPayload.sendIfChanged(player, payload.active());
 	}
 
 	@Override

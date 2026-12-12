@@ -67,11 +67,19 @@ public final class G2xmc implements ModInitializer {
 		PayloadTypeRegistry.clientboundPlay().register(dev.g2xmc.net.CombatSyncPayload.TYPE,
 				dev.g2xmc.net.CombatSyncPayload.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(WeaponHudPayload.TYPE, WeaponHudPayload.CODEC);
-		ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> WeaponHudPayload.forget(handler.player));
+		PayloadTypeRegistry.clientboundPlay().register(
+				dev.g2xmc.net.CombatResourcesPayload.TYPE, dev.g2xmc.net.CombatResourcesPayload.CODEC);
+		ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
+			WeaponHudPayload.forget(handler.player);
+			dev.g2xmc.net.CombatResourcesPayload.forget(handler.player);
+		});
 		ServerEntityLevelChangeEvents.AFTER_PLAYER_CHANGE_LEVEL.register((player, origin, destination) -> {
 			// A dimension transition rebuilds the client level without replacing the connection.
 			WeaponHudPayload.forget(player);
 			WeaponHudPayload.sendIfChanged(player, CombatState.isActive(player.getUUID()));
+			dev.g2xmc.net.CombatResourcesPayload.forget(player);
+			dev.g2xmc.net.CombatResourcesPayload.sendIfChanged(player,
+					CombatState.isActive(player.getUUID()));
 		});
 		PayloadTypeRegistry.clientboundPlay().register(dev.g2xmc.net.DangerZonePayload.TYPE,
 				dev.g2xmc.net.DangerZonePayload.CODEC);
@@ -194,9 +202,10 @@ public final class G2xmc implements ModInitializer {
 						}
 						// The HUD bars move with regeneration and the hunger-scaled cap, not
 						// only on actions; five ticks keeps the numbers live without
-						// flooding the connection.
+						// flooding the connection. Only the small resource companion is
+						// re-sent, and only when its values changed.
 						if (server.getTickCount() % 5 == 0) {
-							dev.g2xmc.net.CombatSyncPayload.send(player);
+							dev.g2xmc.net.CombatResourcesPayload.sendIfChanged(player, true);
 						}
 					}
 				}
