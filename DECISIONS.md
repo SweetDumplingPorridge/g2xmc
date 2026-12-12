@@ -1548,9 +1548,10 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
   `FoodDataMixin` 在 tick 头部对 `!isAlive()/isDeadOrDying()/health<=0` 取消并清 `FoodTimers`；
   `FieldStatusInstrument` 的护盾轨从 `y+21` 下移到宽屏 `y+29`/紧凑 `y+22`，让出 001–008
   时辰图；`wide` 阈值从 520×240 提到 900×300，右侧武器条留 4 px 边距；天赋默认键 T→K。
-- **验证**：`build` **248 单测**；`runGameTest` **151 全过**（新增
-  `aDeadPlayerDoesNotRegenerateFromFood`）。反向去掉死亡门控 → `a dead player must not heal
-  from food, health was 1.5`，精确失败后恢复。
+- **验证**：`build` **248 单测**；`runGameTest` **152 全过**（新增
+  `aDeadPlayerDoesNotRegenerateFromFood` 与真实 `die()` 后的 `aJustDiedPlayerDoesNotRegenerateFromFood`）。
+  反向去掉死亡门控 → `a dead player must not heal from food, health was 1.5` 与
+  `death must drop the food timers`，精确失败后恢复。
 - **未验证 / 不声称**：死亡屏隐藏、时辰图、624 布局、天赋键都需真实客户端复验（测试组）；
   本轮只有代码与无头 GameTest，不把“读数通过”当作画面通过。窄屏只做了布局阈值与边距，
   没有新截图；若仍裁切，按实机帧再调。

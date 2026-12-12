@@ -1915,6 +1915,30 @@ public final class SliceGameTest {
 		helper.succeed();
 	}
 
+	/** The real just-died path: lethal damage, then the same food tick. */
+	@GameTest(maxTicks = 160)
+	public void aJustDiedPlayerDoesNotRegenerateFromFood(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+		player.getFoodData().setFoodLevel(20);
+		player.getFoodData().setSaturation(5.0f);
+		player.setHealth(0.0F);
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		// ServerPlayer.die handles drops/messages; it does not set health itself.
+		// Set the lethal health and run the real death hook.
+		player.die(player.level().damageSources().generic());
+		helper.assertFalse(player.isAlive(), "precondition: the player died");
+
+		for (int i = 0; i < 120; i++) {
+			player.getFoodData().tick(player);
+		}
+		helper.assertTrue(player.getHealth() <= 0.0F,
+				"a just-died player must not heal, health was " + player.getHealth());
+		helper.assertFalse(dev.g2xmc.combat.FoodTimers.tracked(player.getUUID()),
+				"death must drop the food timers");
+		helper.succeed();
+	}
+
 	/**
 	 * A disconnect does not end an exit window that is already running.
 	 *

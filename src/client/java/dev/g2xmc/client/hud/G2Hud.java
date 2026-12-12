@@ -13,6 +13,7 @@ import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.screens.DeathScreen;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
@@ -55,7 +56,7 @@ public final class G2Hud implements HudElement {
 		if (minecraft.player == null || minecraft.level == null || !ClientCombat.isActive()
 				|| !CombatHandPolicy.isManagedPlayer(minecraft.player)
 				|| minecraft.player.isDeadOrDying()
-				|| minecraft.gui.screen() instanceof net.minecraft.client.gui.screens.DeathScreen) {
+				|| minecraft.gui.screen() instanceof DeathScreen) {
 			weaponStrip.clear();
 			return;
 		}
@@ -78,7 +79,7 @@ public final class G2Hud implements HudElement {
 		// both hides the death UI and keeps a stale health/stamina readout alive.
 		// The test group reproduced this on a real client after death.
 		if (minecraft.player.isDeadOrDying()
-				|| minecraft.gui.screen() instanceof net.minecraft.client.gui.screens.DeathScreen) {
+				|| minecraft.gui.screen() instanceof DeathScreen) {
 			return;
 		}
 		Font font = minecraft.font;

@@ -6,7 +6,7 @@
 | --- | --- |
 | 触发 | 测试组真实客户端报告：DeathScreen 仍画 G2 HUD；死亡屏期间 health 2→3、sat 5→4；时辰图被护盾轨遮住；624 右侧裁切；天赋 T 与聊天冲突 |
 | 修复 | `G2Hud` 死亡/DeathScreen 早退并清武器条；`FoodDataMixin` 死亡门控并清 `FoodTimers`；护盾轨下移让出时辰图；`wide` 阈值 900×300 + 武器条 4 px 右缘；天赋默认键 T→K |
-| 验证 | `build` **248 单测**；`runGameTest` **151 全过**（新增死亡门控测试）；反向去掉门控 → `a dead player must not heal from food, health was 1.5` 精确失败后恢复 |
+| 验证 | `build` **248 单测**；`runGameTest` **152 全过**（新增 removed 与真实 `die()` 两条死亡门控测试）；反向去掉门控 → `a dead player must not heal from food, health was 1.5`、`death must drop the food timers` 精确失败后恢复 |
 | 未验证 | 真实客户端复验死亡屏/时辰图/624/天赋键；窄屏只改布局阈值与边距，未出新截图；画面项归测试组 |
 
 ## 2026-12-12 — 路线更新：通用功能优先评估成熟 Fabric Mod（D79，issue #40，文档）
