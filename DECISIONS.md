@@ -1546,13 +1546,17 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
   624 窗口右侧读数/武器列贴边裁切、默认天赋键 T 与聊天 T 冲突。
 - **修复**：`G2Hud` 在 `player.isDeadOrDying()` 或 `DeathScreen` 时提前返回并清武器条；
   `FoodDataMixin` 在 tick 头部对 `!isAlive()/isDeadOrDying()/health<=0` 取消并清 `FoodTimers`；
-  `FieldStatusInstrument` 的护盾轨从 `y+21` 下移到宽屏 `y+29`/紧凑 `y+22`，让出 001–008
-  时辰图；`wide` 阈值从 520×240 提到 900×300，右侧武器条留 4 px 边距；天赋默认键 T→K。
+  `FieldStatusInstrument` 的护盾轨下移到宽屏 `y+37`/紧凑 `y+28`，让出 001–008 时辰图；
+  `FieldHudArt.clock` 从 11/13 px 放大到 16/20 px（实机 226d59f 截图里图标其实在画，但太小
+  且贴着护盾轨，读作“不显示”）；`wide` 阈值 900×300，右侧武器条留 4 px 边距；天赋默认键 T→K。
 - **验证**：`build` **248 单测**；`runGameTest` **152 全过**（新增
   `aDeadPlayerDoesNotRegenerateFromFood` 与真实 `die()` 后的 `aJustDiedPlayerDoesNotRegenerateFromFood`）。
   反向去掉死亡门控 → `a dead player must not heal from food, health was 1.5` 与
   `death must drop the food timers`，精确失败后恢复。
-- **未验证 / 不声称**：死亡屏隐藏、时辰图、624 布局、天赋键都需真实客户端复验（测试组）；
-  本轮只有代码与无头 GameTest，不把“读数通过”当作画面通过。窄屏只做了布局阈值与边距，
-  没有新截图；若仍裁切，按实机帧再调。
+- **实机反馈（226d59f）**：#44-1 死亡屏隐藏、#44-2 重生入战、#44-3 普通倒地显示、#44-5 S2
+  死亡门控、#44-7 624 布局、#44-8 K 键打开均 PASS；#44-6 时辰图 FAIL（图标太小且贴护盾轨，
+  已放大/再下移，待复验）；#44-4/#44-9 NOT RUN。倒地仍被 necromorph 追击、倒地后饥饿/回血
+  仍推进、倒地→退战死亡屏与 alive 状态不一致，是独立的 downed 状态/AI 项，不在本 PR 内。
+- **未验证 / 不声称**：放大后的时辰图、死亡屏、624、天赋键需真实客户端复验（测试组）；
+  本轮只有代码与无头 GameTest，不把“读数通过”当作画面通过。
 
