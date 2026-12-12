@@ -1405,12 +1405,14 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
   内只禁用饱和度快回，食物分支保持 80 tick；窗口外不 cancel。
   - **饥饿与回血分开计时**：G2 接管 tick 时把原版 `tickTimer` 停在 0；饥饿伤害用 `G2_STARVE`
     （**只在首次从原版接管时**从 `tickTimer` seed；G2→G2 切换保留已累计值；80 tick 清零，非饥饿
-    分支清零），回血用 `G2_REGEN`（每次状态切换重置，且 `food<=0` 的饥饿分支也清零，饥饿期间不得
-    续用已中断的回血进度）。交接回原版时只把饥饿相位还给 `tickTimer`（仅 `food<=0`），食物/快回
+    分支清零；**吃回 18+ 的回血分支也清 `G2_STARVE`**，否则 79 的饥饿相位会穿过一个回血 tick，
+    下一次空条从 80 开始立即掉血），回血用 `G2_REGEN`（每次状态切换重置，且 `food<=0` 的饥饿
+    分支也清零，饥饿期间不得续用已中断的回血进度）。交接回原版时只把饥饿相位还给 `tickTimer`
+    （仅 `food<=0`），食物/快回
     一律从 0 开始；共享一个计数会让 99 个 100-tick 战斗进度在 80-tick 窗口的第一 tick 兑现
     （PR #39 BLOCK），窗口结束只恢复快回资格。早期版本 cancel 整 tick 并用私有计数同时接管饥饿
     伤害、冻结了原版计时器——已拆开。三个静态表由 `ServerState.reset` 清理。
-- **验证**：`build` 通过（**240** 单测）；`runGameTest` **145 全过**（含 `minecraft:always_pass`，此前 142；D77/D78 后单测 248、GameTest 147）。新增：
+- **验证**：`build` 通过（**240** 单测）；`runGameTest` **145 全过**（含 `minecraft:always_pass`，此前 142；D77/D78 后单测 248、GameTest 148）。新增：
   战斗内第 100 tick 回血且饱和度无效；窗口内第 80 tick 回血且饱和度快回禁用；入战按饱和度初始化
   （10/5 → 50%、零饱食度 → 0、护盾 0）；非战斗上限与饥饿无关；短时重入保留延迟；99 个战斗 tick
   后退出，窗口第一 tick 不回血；手动退出后断线重连保留运行中的退出窗口。
@@ -1424,6 +1426,10 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
   `addExhaustion(6)` → `food was 20`）；关闭自然回血后两条 G2 分支都不回血；非战斗原版快回不变。
   199/200 边界用 seed `LEFT_AT` 而非 `runAfterDelay`：GameTest 批次之间会触发 `SERVER_STOPPED` →
   `ServerState.reset` 清空静态表（一次运行观察到 5 次），真实等待会偶发失败或误判。
+- **吃回 18+ 放弃饥饿相位（复审 49b5d01）**：79 饥饿 tick → 进食到 20 跑 1 个回血 tick → 再回
+  `food=0`，新饥饿从 0 计（再等 80 tick 才掉血），而不是从 79 开始立即掉血。新增
+  `eatingAbandonsTheStarvationPhase`；反向验证（删掉回血分支的 `setStarvation(0)`）→
+  `the new starvation must start from zero, health was 18.0`。
 - **手动退战与快速重入（复审 8dbde9a）**：COMBAT→EXIT 也是 G2→G2 切换，必须保留 `G2_STARVE`；
   只有首次从原版接管才读 `tickTimer`。新增 `aManualExitKeepsTheEarnedStarvationPhase` 与
   `aQuickReentryKeepsTheContinuousStarvationPhase`；反向验证（改回一律从 `tickTimer` seed）→
@@ -1457,6 +1463,10 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
   `theMockConnectionCarriesTheCombatResources` 断言资源随饱食度变化、真实 0 护盾与退战后不再发送；
   美术组自带的 `WeaponHudCodecTest` 与武器栏 GameTest 保留。反向验证：把 `of()` 改成全 0 →
   `the transmitted cap must follow hunger (0.0 vs 55.0)`。
+- **退战后的 HUD（复审 P3）**：`ClientCombat.apply(false)` 会清空资源（`resourcesKnown=false` →
+  `NaN`），而 `G2Hud` 只在 `ClientCombat.isActive()` 时绘制战斗仪表，所以退战后是**隐藏**，不是
+  显示 0 或“—”；入战收到资源包后，真实护盾 0 显示为 0。真实客户端的隐藏/显示由测试组按 P0-H
+  截图确认。
 - **未覆盖 / 不声称**：真实客户端目视（隔离的 `run/client` 没有可用的 `verify` 世界，不能凭空
   启动；未触碰用户真实安装）；美术组的离线渲染检查不在本仓库，不能替代实机；消耗度自然结算
   实机仍待测试组。

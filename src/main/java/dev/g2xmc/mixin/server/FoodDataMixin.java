@@ -99,6 +99,11 @@ public abstract class FoodDataMixin {
 		int interval = combat ? foodInterval(player) : 80;
 
 		if (naturalRegen && this.foodLevel >= 18 && player.isHurt()) {
+			// Eating back to 18+ abandons the starvation phase. Vanilla's shared timer
+			// is reset by its own regen branch; with the split counters the phase would
+			// otherwise survive and a later empty bar would start at 79, not 0
+			// (review of 49b5d01).
+			FoodTimers.setStarvation(id, 0);
 			// Saturation fast regeneration is deliberately skipped in both states.
 			int progress = FoodTimers.regen(id) + 1;
 			if (progress >= interval) {

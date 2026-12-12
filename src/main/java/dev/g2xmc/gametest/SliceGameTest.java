@@ -2290,6 +2290,51 @@ public final class SliceGameTest {
 	}
 
 	/**
+	 * Eating back to 18+ abandons the starvation phase (review of 49b5d01).
+	 *
+	 * <p>79 starving ticks, one regen tick at food 20, then an empty bar again: the new
+	 * starvation must start at zero, so it takes 80 more ticks to hurt. Without the
+	 * reset the old phase stayed at 79 and the next tick damaged.
+	 */
+	@GameTest(maxTicks = 240)
+	public void eatingAbandonsTheStarvationPhase(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+		helper.runAfterDelay(65, () -> {
+			player.getFoodData().setFoodLevel(0);
+			player.getFoodData().setSaturation(0.0f);
+			player.setHealth(19.0f);
+			dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+			for (int i = 0; i < 79; i++) {
+				player.getFoodData().tick(player);
+			}
+			helper.assertTrue(player.getHealth() == 19.0f,
+					"precondition: 79 starvation ticks must not damage yet, health was " + player.getHealth());
+
+			// One regen tick at full hunger; the starvation phase must be dropped here.
+			player.getFoodData().setFoodLevel(20);
+			player.getFoodData().setSaturation(0.0f);
+			player.getFoodData().tick(player);
+			helper.assertTrue(player.getHealth() == 19.0f,
+					"the regen tick must not damage or heal yet, health was " + player.getHealth());
+
+			player.getFoodData().setFoodLevel(0);
+			player.getFoodData().tick(player);
+			helper.assertTrue(player.getHealth() == 19.0f,
+					"the new starvation must start from zero, health was " + player.getHealth());
+			for (int i = 0; i < 78; i++) {
+				player.getFoodData().tick(player);
+			}
+			helper.assertTrue(player.getHealth() == 19.0f,
+					"the new cycle's 79th tick must not damage, health was " + player.getHealth());
+			player.getFoodData().tick(player);
+			helper.assertTrue(player.getHealth() == 18.0f,
+					"the new cycle's 80th tick must damage, health was " + player.getHealth());
+			helper.succeed();
+		});
+	}
+
+	/**
 	 * Every combat food heal pays the vanilla 6 exhaustion.
 	 *
 	 * <p>At zero saturation the settlement takes 4 exhaustion off and one hunger point,

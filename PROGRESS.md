@@ -9,8 +9,9 @@
 | 缺省值 | 没收到资源包 → `ClientCombat` 返回 NaN → HUD 显示“—”；收到 `shield=0` → 显示真实 0；两类输入都有断言 |
 | D78 单人 | `FoodDataMixin` 移入 `g2xmc.common.mixins.json`（双端加载，仍在逻辑服务端方法执行）；`MixinEnvironmentTest` 钉住双端/仅服务端的分工 |
 | 兼容 | `combat_sync` 原字节布局不变；资源包同 `weapon_hud_v1` 是可选的，旧客户端忽略、新客户端在旧服务端显示“—” |
-| 验证 | `build` **248 单测** + `runGameTest` **147 全过**；mock 连接断言资源随饱食度变化、真实 0 护盾、退战后不再发送 |
-| 未验证 | 真实客户端单人/专服目视（隔离 `run/client` 没有可用世界）；美术组离线渲染不在仓库；消耗度实机 |
+| P0-J | 回血分支也清 `G2_STARVE`（food 0 的 79 tick 不能穿过一个回血 tick）；新增 `eatingAbandonsTheStarvationPhase`，反向验证 → `health was 18.0` |
+| 验证 | `build` **248 单测** + `runGameTest` **148 全过**；mock 连接断言资源随饱食度变化、真实 0 护盾、退战后不再发送 |
+| 未验证 | 真实客户端单人/专服目视（测试组负责）；美术组离线渲染不在仓库；消耗度实机 |
 
 ## 2026-12-12 — #38 S1+S2：解冻饥饿、实时上限、回血限速（D76，PR #39）
 
