@@ -41,7 +41,8 @@
 
 - 本线决策：**D64**（issue #12 首轮）、**D65**（第二轮：opt-in/分权/分桶/报文布局）、
   **D68**（issue #25，含四次修订小节）。
-- 决策编号现状：main 已占用到 **D87**，**新号从 D88 起**；D69–D87 属其他组，不要复用。
+- 决策编号现状：**D88 已被本线占用**（公开披露边界与授权边界），新号从 **D89 起**；
+  D69–D87 属其他组，不要复用。
 - `DECISIONS.md` 正文与索引行（锚点 + 日期）必须同时改，不得削弱 `DecisionsIndexTest`。
 - AGENTS §10：被取代的决策**保留并标注**为被第 N 条取代，不重写历史条目。
 
@@ -52,6 +53,7 @@
 | issue #12 首轮（D64） | SEC-01 命令分权（admin/debug 两档）、SEC-02 重进战斗不补资源、SEC-03 `RequestBudget`、SEC-04 `PacketBounds`、SEC-05 RCON 环境变量、SEC-06 wrapper SHA-256、SEC-08 部分 | PR #13；`docs/REVIEW-SECURITY.md` |
 | 第二轮（D65） | 调试改 opt-in、门下移到子命令、`FIRE`/`CONTROL` 分桶、`combat_sync` 保留长度字段并校验 | 复审四轮全部通过 |
 | issue #25（D68） | `ActionGate` 按动作裁决、倒地可开火/可切副武器、工作簿解压与输出侧预算、CodeQL 编译客户端、SECURITY.md 对齐、天赋目录查询移到令牌后 | PR #26；`docs/REVIEW-SECURITY.md` 第四~八轮 |
+| handoffs 入库复审（D88） | `SECURITY.md` 增信息披露分档；审核组四份文档加公开例外；安全 agent/启动提示加授权边界；全仓库交接文档去绝对路径、去写死代理 | PR #49；`DecisionsIndexTest` 77/77 |
 | 测试基建 | `gametest/MockConnection`（从真实 `EmbeddedChannel` 读 `ClientboundCustomPayloadPacket`）、`tools/requirements.txt`、`python-tools` CI job、`gametest` 加 `pull_request` 触发 | 117 GameTest / 196 单测 / 25 Python 在 CI 上绿 |
 
 ## 4. 未验证 / 不能声称
@@ -82,8 +84,8 @@
 
 ## 7. 环境与命令
 
-- JDK 25：`C:\Users\114514\.jdks\jdk-25.0.5.1+2`；Gradle 前设 `JAVA_HOME`。
-- 代理 `127.0.0.1:12000`；`gh`、`git fetch` 前设 `HTTPS_PROXY`/`HTTP_PROXY`。
+- JDK 25：由操作者设置 `JAVA_HOME` 指向本机 JDK 25；文档不写死安装路径。
+- 网络：需要代理时由操作者自行设置 `HTTPS_PROXY`/`HTTP_PROXY`；文档不写死主机与端口。
 - `shell_command` 在 Windows 是 cmd；PowerShell 命令用 `powershell` 工具。
 - `grep` 工具在本仓库可能返回 no matches（`src` 与 `DECISIONS.md` 都遇到过），
   改用 `Select-String -Path ... -Pattern ...` 或 `read_file`。
@@ -92,7 +94,7 @@
   `GameTestHelper.makeMockServerPlayerInLevel()` 会用 `EmbeddedChannel` 建真实 `Connection`。
 - 常用命令：
   ```powershell
-  $env:HTTPS_PROXY='http://127.0.0.1:12000'; $env:HTTP_PROXY='http://127.0.0.1:12000'
+  # 需要代理时由操作者先设置 HTTPS_PROXY / HTTP_PROXY（文档不写死主机与端口）
   gh pr view 16 --repo SweetDumplingPorridge/g2xmc --json state,headRefOid,comments
   gh pr checks 16 --repo SweetDumplingPorridge/g2xmc
   ./gradlew build --console=plain --no-daemon

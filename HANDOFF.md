@@ -30,7 +30,7 @@
   联系测试组，实机请求经审核组转交。
 - **安全整改线**：PR #13（`45c67e1`）与 PR #26（`a056f8e`，issue #25 四轮复审）均已合入 main；
   **#16**（SEC-07 依赖校验，`aac9ef4`）仍 Open，由该线认领；issue #12 只剩 SEC-07
-  与分支保护/secret scanning/生产 RCON（维护者核对）。新号仍从 D88 起。
+  与分支保护/secret scanning/生产 RCON（维护者核对）。新号从 D89 起。
 
 ## 为什么拆开
 

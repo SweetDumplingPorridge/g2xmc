@@ -6,7 +6,7 @@
 
 - [ ] 查 `#16` 有无新 head / 新评论；查 issue `#12` 有无新回复。
   ```powershell
-  $env:HTTPS_PROXY='http://127.0.0.1:12000'; $env:HTTP_PROXY='http://127.0.0.1:12000'
+  # 需要代理时由操作者先设置 HTTPS_PROXY / HTTP_PROXY（文档不写死主机与端口）
   gh pr view 16 --repo SweetDumplingPorridge/g2xmc --json state,headRefOid,updatedAt
   gh pr view 16 --repo SweetDumplingPorridge/g2xmc --json comments
   gh issue view 12 --repo SweetDumplingPorridge/g2xmc --json state,comments
@@ -41,7 +41,7 @@
   合入前，各组在主工作区的副本仍是**未跟踪**状态；合入后各组需自行 `pull`，
   本地未跟踪副本与入库内容可能不一致，先比对再决定保留或丢弃。
   本线不替别组处理他们的本地副本。
-- 主工作区 `D:\G2_Depart_Minecraft_Version` 当前检出在别组分支上；
+- 主工作区 `<repo>` 当前检出在别组分支上；
   **不要在这里提交**，否则文档会落到别人的分支。要提交必须先开隔离 worktree。
 - `grep` 工具在本仓库可能返回 no matches（`src`、`DECISIONS.md` 都遇到过），
   改用 `Select-String` 或 `read_file`。

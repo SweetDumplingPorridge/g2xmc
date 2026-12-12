@@ -8,10 +8,12 @@
 1. 先查 PR head/评论/issue 有无新变动；无变动写“本轮无新工作”。
 2. 只审增量；不重审已合并代码。
 3. 每轮一个 artifact（PR 评论或测试清单），证据要求写清 SHA、环境、截图/日志路径。
-4. **成果必须上 GitHub**：形成结论/清单/建议后先发布（PR 评论或 issue），把 permalink 登记到
+4. **成果默认上 GitHub**：形成结论/清单/建议后发布（PR 评论或 issue），把 permalink 登记到
    `review.md`，再回复父级；不能只在子代理上下文里保留。发布失败写“未发布 + 原因”。
+   **例外（以 `SECURITY.md` 的 Publishing findings 为准）**：未披露漏洞、凭据、敏感证据不公开，
+   只写“已在私报渠道处理”，不贴细节、不要求公开链接。
 5. 每轮结束更新 `review.md` 与 `review-todo.md`。
-6. 决策编号连续（当前已到 D87，新号从 D88 起），正文与索引行同步，不削弱 `DecisionsIndexTest`。
+6. 决策编号连续（当前已到 **D88**，新号从 **D89** 起），正文与索引行同步，不削弱 `DecisionsIndexTest`。
 
 ## P1 — S3 合并链（当前主线）
 

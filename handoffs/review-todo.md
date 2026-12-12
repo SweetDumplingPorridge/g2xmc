@@ -6,7 +6,7 @@
 
 - [ ] 查 heads/评论：`#47`、`#42`、`#46`（已合并）、`#34`、`#37`、`#35`。
   ```powershell
-  $env:HTTPS_PROXY='http://127.0.0.1:12000'; $env:HTTP_PROXY='http://127.0.0.1:12000'
+  # 需要代理时由操作者先设置 HTTPS_PROXY / HTTP_PROXY（文档不写死主机与端口）
   gh pr view 47 --repo SweetDumplingPorridge/g2xmc --json state,isDraft,headRefOid,updatedAt
   gh pr view 42 --repo SweetDumplingPorridge/g2xmc --json state,isDraft,headRefOid,updatedAt
   gh pr checks 47 --repo SweetDumplingPorridge/g2xmc
@@ -25,7 +25,8 @@
 
 ## 维护动作（每轮）
 
-- [ ] **成果已发布到 GitHub 并把链接登记到 `review.md`**（不能只回复父级；发布失败写明原因）。
+- [ ] **成果默认发布到 GitHub 并把链接登记到 `review.md`**（不能只回复父级；发布失败写明原因）。
+      例外：未披露漏洞/凭据/敏感证据走 `SECURITY.md` 的私报渠道，公开侧不贴细节、不要求链接。
 - [ ] 有新证据 → 更新 `handoffs/review.md` 第 1/3/4 节。
 - [ ] 有阶段变化 → 更新 `handoffs/review-plan.md`。
 - [ ] 本文件勾掉已完成、追加下一轮项。
@@ -34,7 +35,7 @@
 
 - `docs/TEST-GROUP.md` 不存在；测试组约定以 `handoffs/test.md` 为准。
 - `grep` 工具搜 `src` 可能返回 no matches；用 `Select-String -Path ... -Pattern ...` 回退。
-- 决策编号已到 D87；新号从 D88 起，正文与索引行同时改。
+- 决策编号已到 D88；新号从 D89 起，正文与索引行同时改。
 - 26.2 事实：`Minecraft` 无 `screen`（用 `Gui.screen()`）；`TargetingConditions` 会调用 `canAttack`；
   `Mob.getTargetUnchecked()` 存在。
 - 已合并 ≠ 已实机 ≠ 可对玩家开放（D87）。

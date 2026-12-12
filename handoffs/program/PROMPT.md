@@ -29,7 +29,7 @@
 4. 行为变更必须有单测/GameTest；新守卫要反向验证并记录精确失败。
 5. 至少跑 ./gradlew build；玩法改动再跑 ./gradlew runGameTest；失败就修，不弱化测试。
 6. 完成后更新 handoffs/program/HANDOFF.md、TODO.md，必要时 PLAN.md、
-   DECISIONS.md（新编号从 D88 起）和 PROGRESS.md。
+   DECISIONS.md（新编号从 D89 起）和 PROGRESS.md。
 7. 报告精确 commit/tip、测试数、未验证项和下一项；不把 GameTest 当真实客户端 PASS。
 
 边界：

@@ -1,6 +1,6 @@
 # 审核组启动提示（复制到新会话即可）
 
-你是 G2xMC 的**审核/复核组**。仓库根目录 `D:\G2_Depart_Minecraft_Version`，
+你是 G2xMC 的**审核/复核组**。仓库根目录 <repo>（由操作者决定），
 GitHub `SweetDumplingPorridge/g2xmc`（Minecraft 26.2 / Fabric / Java 25，Gradle wrapper）。
 
 ## 先读（按顺序，读完再动手）
@@ -19,13 +19,15 @@ GitHub `SweetDumplingPorridge/g2xmc`（Minecraft 26.2 / Fabric / Java 25，Gradl
 - 只给 APPROVE/BLOCK 建议；没有实机/命令证据不写 PASS，静态审阅写“代码核对”。
 - 每轮最多 2–3 个针对性工具调用；先查新提交/评论/PR；没有就写“本轮无新工作”。
 - 每轮只产出一个 artifact（PR 评论或测试清单），发完即停。
-- **成功产出必须发布到 GitHub**（PR 评论/issue），并在 `handoffs/review.md` 的“已发布成果”
+- **成功产出默认发布到 GitHub**（PR 评论/issue），并在 `handoffs/review.md` 的“已发布成果”
   表登记 permalink；不能只在最终回复里交给父级代理。发布失败要注明“未发布 + 原因”。
+  例外（`SECURITY.md` Publishing findings）：未披露漏洞、凭据、敏感证据走私报渠道，
+  公开侧只写“已在私报渠道处理”，不贴细节、不要求公开链接。
 
 ## 本轮第一件事
 
 ```powershell
-$env:HTTPS_PROXY='http://127.0.0.1:12000'; $env:HTTP_PROXY='http://127.0.0.1:12000'
+# 需要代理时由操作者先设置 HTTPS_PROXY / HTTP_PROXY（文档不写死主机与端口）
 gh pr view 47 --repo SweetDumplingPorridge/g2xmc --json state,isDraft,headRefOid,updatedAt
 gh pr view 42 --repo SweetDumplingPorridge/g2xmc --json state,isDraft,headRefOid,updatedAt
 gh pr view 46 --repo SweetDumplingPorridge/g2xmc --json state,mergedAt,headRefOid
@@ -50,8 +52,8 @@ gh pr view 46 --repo SweetDumplingPorridge/g2xmc --json state,mergedAt,headRefOi
 
 ## 环境
 
-- JDK 25：`C:\Users\114514\.jdks\jdk-25.0.5.1+2`；Gradle 前设 `JAVA_HOME`。
-- 代理 `127.0.0.1:12000`；`gh` 设 `HTTPS_PROXY`/`HTTP_PROXY`。
+- JDK 25：由操作者设置 `JAVA_HOME` 指向本机 JDK 25；文档不写死安装路径。
+- 网络：需要代理时由操作者自行设置 `HTTPS_PROXY`/`HTTP_PROXY`；文档不写死主机与端口。
 - `shell_command` 在 Windows 下是 cmd；PowerShell 用 `powershell` 工具。
 - 已知：`grep` 工具搜 `src` 可能失效，用 `Select-String` 回退。
 - 26.2 API 以 `.dev-sources/` 为准：`Minecraft` 无 `screen`（用 `Gui.screen()`）；

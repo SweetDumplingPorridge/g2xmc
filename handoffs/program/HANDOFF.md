@@ -5,11 +5,11 @@
 
 ## 基线（2026-12-12）
 
-- 仓库：`D:\G2_Depart_Minecraft_Version`，GitHub `SweetDumplingPorridge/g2xmc`。
+- 仓库：本仓库（根目录由操作者决定，下称 `<repo>`），GitHub `SweetDumplingPorridge/g2xmc`。
 - `main` = `9f9a0a4`：已包含 #39（S1+S2）、#41（issue #40 文档）、#44（D82 HUD/死亡门控）、
   #46（D83 downed 状态）。
-- JDK 25：`C:\Users\114514\.jdks\jdk-25.0.5.1+2`；Gradle 前设置 `JAVA_HOME`。
-- 网络：Maven 用 Aliyun 镜像；`gh`/Loom 需要时使用 `127.0.0.1:12000` 代理。
+- JDK 25：由操作者设置 `JAVA_HOME` 指向本机 JDK 25；文档不写死安装路径。
+- 网络：Maven 用 Aliyun 镜像；`gh`/Loom 需要代理时由操作者自行配置，文档不写死。
 - 只跑 `runClient` / `runServer` / `runGameTest`，不启动用户真实 Minecraft。
 
 ## 开放 PR / 分支
@@ -51,10 +51,9 @@
 ## 环境命令
 
 ```powershell
-$env:JAVA_HOME='C:\Users\114514\.jdks\jdk-25.0.5.1+2'
-$env:HTTPS_PROXY='http://127.0.0.1:12000'
-$env:HTTP_PROXY='http://127.0.0.1:12000'
-cd D:\G2_Depart_Minecraft_Version\.wt\<worktree>
+# JAVA_HOME 由操作者指向本机 JDK 25（文档不写死路径）
+# 需要代理时由操作者先设置 HTTPS_PROXY / HTTP_PROXY（文档不写死）
+cd <repo>/.wt/<worktree>
 .\gradlew.bat build --console=plain
 .\gradlew.bat runGameTest --console=plain
 ```
