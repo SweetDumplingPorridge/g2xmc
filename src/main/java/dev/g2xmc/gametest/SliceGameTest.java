@@ -1593,19 +1593,33 @@ public final class SliceGameTest {
 				dev.g2xmc.entity.G2Entities.NECROMORPH_CREEPER,
 				dev.g2xmc.entity.Variant.BOMBER, false, false);
 		helper.assertTrue(creeper != null, "precondition: the creeper spawned");
+		// Prime the real SwellGoal with a live cow so it caches a target. A cached
+		// cow is still attackable after the player goes down; if the hook did not
+		// stop the goal, the next tick would re-prime the fuse.
+		var cow = helper.spawn(net.minecraft.world.entity.EntityTypes.COW, 2, 2, 2);
+		cow.setPos(creeper.position());
+		setRawTarget(creeper, cow);
+		creeper.setSwellDir(1);
+		creeper.tick();
+		helper.assertTrue(getRawSwell(creeper) > 0, "precondition: the real SwellGoal started");
+
 		setRawTarget(creeper, player);
 		setRawSwell(creeper, 29);
-		creeper.setSwellDir(1);
-
 		dev.g2xmc.combat.Downed.enter(player);
 		creeper.tick();
 		helper.assertTrue(creeper.isAlive(), "the downed transition must not explode at the fuse threshold");
 		helper.assertTrue(creeper.getSwellDir() <= 0,
 				"the downed transition must reverse the fuse, was " + creeper.getSwellDir());
+		int before = getRawSwell(creeper);
 		for (int i = 0; i < 5; i++) {
 			creeper.tick();
+			int after = getRawSwell(creeper);
 			helper.assertTrue(creeper.isAlive(), "the fuse must keep decaying after the transition");
+			helper.assertTrue(after == before - 1,
+					"the fuse must decay one step per tick, " + before + " -> " + after);
+			before = after;
 		}
+		cow.discard();
 		creeper.discard();
 
 		// Alive control: the same threshold still explodes when the target stays up.
@@ -1635,6 +1649,42 @@ public final class SliceGameTest {
 		} catch (ReflectiveOperationException exception) {
 			throw new IllegalStateException(exception);
 		}
+	}
+
+	private static int getRawSwell(net.minecraft.world.entity.monster.Creeper creeper) {
+		try {
+			var field = net.minecraft.world.entity.monster.Creeper.class.getDeclaredField("swell");
+			field.setAccessible(true);
+			return field.getInt(creeper);
+		} catch (ReflectiveOperationException exception) {
+			throw new IllegalStateException(exception);
+		}
+	}
+
+	/** Flint-and-steel ignition must keep its vanilla fuse even if the target goes down. */
+	@GameTest(maxTicks = 60)
+	public void activelyIgnitedCreeperStillDetonatesWhenTargetGoesDown(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+		player.setHealth(20.0f);
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		var creeper = (dev.g2xmc.entity.NecromorphCreeper) dev.g2xmc.world.NecromorphSpawner.spawnBody(
+				helper.getLevel(), player.blockPosition().offset(10, 0, 0),
+				dev.g2xmc.entity.G2Entities.NECROMORPH_CREEPER,
+				dev.g2xmc.entity.Variant.BOMBER, false, false);
+		helper.assertTrue(creeper != null, "precondition: the creeper spawned");
+		setRawTarget(creeper, player);
+		creeper.ignite();
+		setRawSwell(creeper, 29);
+		creeper.setSwellDir(1);
+
+		dev.g2xmc.combat.Downed.enter(player);
+		creeper.tick();
+		helper.assertTrue(creeper.isIgnited(), "active ignition must not be cleared by the target drop");
+		helper.assertFalse(creeper.isAlive(), "an actively ignited creeper must still reach the threshold");
+		creeper.discard();
+		dev.g2xmc.combat.Downed.clear(player.getUUID());
+		helper.succeed();
 	}
 
 	/** The converted skeleton/spider/creeper/enderman inherit the same filter. */
@@ -1699,9 +1749,9 @@ public final class SliceGameTest {
 				"precondition: the creeper has a raw locked target");
 		dev.g2xmc.combat.Downed.enter(player);
 		creeper.setSwellDir(1);
-		// Call the transition hook directly: vanilla SwellGoal's cached target is a
-		// separate fixture concern, but this is the exact hook the variant tick uses
-		// after super.tick().
+		// Call the transition hook directly: this is the same hook the creeper tick
+		// runs before super.tick(); the full-tick test above covers the real goal
+		// cache and fuse ordering.
 		dev.g2xmc.entity.Necromorphs.dropDownedTarget(creeper);
 		helper.assertTrue(creeper.getSwellDir() <= 0,
 				"a started fuse must defuse when the target goes down, was " + creeper.getSwellDir());
