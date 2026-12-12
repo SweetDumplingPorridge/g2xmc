@@ -1,0 +1,125 @@
+package dev.g2xmc.combat;
+
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicLong;
+
+import dev.g2xmc.G2xmc;
+import net.fabricmc.fabric.api.menu.v1.ExtendedMenuProvider;
+import net.fabricmc.fabric.api.menu.v1.ExtendedMenuType;
+import net.minecraft.core.Registry;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.codec.ByteBufCodecs;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.ContainerInput;
+import net.minecraft.world.inventory.DataSlot;
+import net.minecraft.world.inventory.Slot;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
+
+/** Server-owned read-only view of the same 36 slots, not a second inventory. */
+public final class CombatBackpackMenu extends AbstractContainerMenu {
+	public static final ExtendedMenuType<CombatBackpackMenu, Long> TYPE =
+			new ExtendedMenuType<>((id, inventory, token) -> new CombatBackpackMenu(id, inventory, token, null),
+					ByteBufCodecs.LONG);
+	private static final AtomicLong NEXT_TOKEN = new AtomicLong(1);
+
+	private final Inventory inventory;
+	private final ServerPlayer owner;
+	private final Level openedLevel;
+	private final long token;
+	private final DataSlot response = addDataSlot(DataSlot.standalone());
+	private long sentRequest;
+	private long acceptedRequest;
+
+	public static void init() {
+		Registry.register(BuiltInRegistries.MENU, G2xmc.id("combat_backpack"), TYPE);
+	}
+
+	private CombatBackpackMenu(int id, Inventory inventory, long token, ServerPlayer owner) {
+		super(TYPE, id);
+		this.inventory = inventory;
+		this.owner = owner;
+		this.openedLevel = owner == null ? null : owner.level();
+		this.token = token;
+		for (int i = 0; i < Inventory.INVENTORY_SIZE; i++) {
+			int x = 16 + i % 9 * 20;
+			int y = i < 9 ? 120 : 52 + (i - 9) / 9 * 20;
+			addSlot(new Slot(inventory, i, x, y) {
+				@Override public boolean mayPlace(ItemStack stack) { return false; }
+				@Override public boolean mayPickup(Player player) { return false; }
+			});
+		}
+	}
+
+	static CombatBackpackMenu forServer(int menuId, ServerPlayer player) {
+		return new CombatBackpackMenu(menuId, player.getInventory(), NEXT_TOKEN.getAndIncrement(), player);
+	}
+
+	static boolean openFor(ServerPlayer player) {
+		return player.openMenu(new ExtendedMenuProvider<Long>() {
+			private CombatBackpackMenu menu;
+
+			@Override public Component getDisplayName() {
+				return Component.translatable("menu.g2xmc.combat_backpack");
+			}
+
+			@Override public AbstractContainerMenu createMenu(int id, Inventory inventory, Player viewer) {
+				if (viewer != player || inventory != player.getInventory()) {
+					return null;
+				}
+				menu = forServer(id, player);
+				return menu;
+			}
+
+			@Override public Long getScreenOpeningData(ServerPlayer viewer) {
+				return menu.token;
+			}
+		}).isPresent();
+	}
+
+	@Override
+	public boolean stillValid(Player player) {
+		if (owner == null) {
+			return player.getInventory() == inventory;
+		}
+		return player == owner && owner.containerMenu == this && owner.level() == openedLevel
+				&& ActionGate.canAct(owner) && CombatState.isActive(owner.getUUID());
+	}
+
+	@Override public ItemStack quickMoveStack(Player player, int slot) { return ItemStack.EMPTY; }
+
+	@Override public void clicked(int slot, int button, ContainerInput input, Player player) {
+		// This is a read-only view, not a second inventory or a vanilla click target.
+	}
+
+	@Override public void removed(Player player) {
+		if (player == owner) {
+			CombatEating.menuEnded(owner, this);
+		}
+		super.removed(player);
+	}
+
+	public CombatBackpackNetwork.EatPayload eatRequest(int slot) {
+		if (slot < 0 || slot > CombatEating.MAX_SLOT || token <= 0) {
+			return null;
+		}
+		return new CombatBackpackNetwork.EatPayload(containerId, slot, token, ++sentRequest);
+	}
+
+	boolean acceptEat(ServerPlayer player, CombatBackpackNetwork.EatPayload request) {
+		if (!stillValid(player) || request.menuId() != containerId || request.session() != token
+				|| request.request() <= acceptedRequest) {
+			return false;
+		}
+		acceptedRequest = request.request();
+		var result = CombatEating.startMenu(player, this, request.slot(), new UUID(token, request.request()));
+		response.set(result.ordinal() + 1);
+		return result == CombatEating.Start.STARTED;
+	}
+
+	public int responseCode() { return response.get(); }
+}

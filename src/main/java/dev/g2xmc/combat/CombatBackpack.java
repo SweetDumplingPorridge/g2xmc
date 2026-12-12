@@ -9,18 +9,8 @@ import net.minecraft.server.permissions.Permissions;
 import net.minecraft.world.entity.player.Inventory;
 
 /**
- * Server-confirmed combat backpack session (issue #38 S3b).
- *
- * <p>Vanilla's own inventory screen is client-only: {@code containerMenu ==
- * inventoryMenu} is also true when no screen is open, so it cannot prove the
- * backpack is visible. S3b therefore uses an explicit session that the client
- * opens and closes through its own packets; the eat request is only accepted
- * while that session is open and unexpired. S3c binds the real screen to these
- * packets and still owes the real-client proof that open/close are recognised.
- *
- * <p>The session is deliberately small: one per player, combat-only, with a
- * 30 s expiry so a lost close packet cannot leave it open forever. Closing it
- * cancels an active eat.
+ * Opens the server-owned combat backpack. The legacy TTL map is reserved for
+ * debug commands and GameTests: it never authorizes the real screen or its packet.
  */
 public final class CombatBackpack {
 	/** Slots 0..35 (hotbar + main inventory); armour/offhand are not food slots. */
@@ -39,8 +29,8 @@ public final class CombatBackpack {
 	}
 
 	/**
-	 * The C2S entry is closed by default: a modified client must not be able to
-	 * open a session or start an eat before S3c ships a real screen. Operators can
+	 * The menu remains a debug-only pilot until slot-mutation coverage and live
+	 * screen cases have passed. Operators can
 	 * opt in with {@code -Dg2xmc.combatBackpack=true}; the debug commands bypass
 	 * this on purpose and remain the only test entry.
 	 */
@@ -49,10 +39,26 @@ public final class CombatBackpack {
 				&& player.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER);
 	}
 
+	static boolean openMenu(ServerPlayer player) {
+		if (!clientEntryAllowed(player) || !ActionGate.canAct(player)
+				|| !CombatState.isActive(player.getUUID())) {
+			return false;
+		}
+		if (player.containerMenu instanceof CombatBackpackMenu menu) {
+			return menu.stillValid(player);
+		}
+		if (player.containerMenu != player.inventoryMenu) {
+			return false;
+		}
+		close(player);
+		return CombatBackpackMenu.openFor(player);
+	}
+
 	/** Opens (or refreshes) the session; only in combat and while not downed. */
 	public static boolean open(ServerPlayer player) {
 		UUID id = player.getUUID();
-		if (!CombatState.isActive(id) || Downed.isDowned(player)) {
+		if (!CombatState.isActive(id) || !ActionGate.canAct(player)
+				|| player.containerMenu instanceof CombatBackpackMenu) {
 			return false;
 		}
 		OPEN.put(id, player.level().getGameTime() + SESSION_TICKS);
@@ -61,10 +67,17 @@ public final class CombatBackpack {
 
 	/** Closes the session and cancels an active eat. Safe when already closed. */
 	public static void close(ServerPlayer player) {
+		close(player, true);
+	}
+
+	public static void close(ServerPlayer player, boolean notifyClient) {
 		OPEN.remove(player.getUUID());
 		// Send the cancelled progress first, then drop the recent request ids.
 		CombatEating.cancel(player, CombatEating.Cancel.SESSION_ENDED);
 		CombatEating.clear(player.getUUID());
+		if (notifyClient && player.containerMenu instanceof CombatBackpackMenu) {
+			player.closeContainer();
+		}
 	}
 
 	/**

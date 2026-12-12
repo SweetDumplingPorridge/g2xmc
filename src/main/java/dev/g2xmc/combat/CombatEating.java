@@ -56,7 +56,8 @@ public final class CombatEating {
 		SOURCE_CHANGED,
 		DIMENSION_CHANGED,
 		SESSION_ENDED,
-		SERVER_STOP
+		SERVER_STOP,
+		HAND_BUSY
 	}
 
 	/**
@@ -70,7 +71,7 @@ public final class CombatEating {
 	 * explicit mutation guard before this becomes a player entry (D80).
 	 */
 	private record Session(int slot, ItemStack source, ItemStack snapshot, int remainingTicks, int totalTicks,
-			UUID requestId) {
+			UUID requestId, CombatBackpackMenu menu) {
 	}
 
 	private static final Map<UUID, Session> SESSIONS = new HashMap<>();
@@ -102,14 +103,23 @@ public final class CombatEating {
 	 * starting a second eat. The expected item is a hint only.
 	 */
 	public static Start start(ServerPlayer player, int slot, UUID requestId, String expectedItem) {
+		return startIn(player, null, slot, requestId, expectedItem);
+	}
+
+	static Start startMenu(ServerPlayer player, CombatBackpackMenu menu, int slot, UUID requestId) {
+		return startIn(player, menu, slot, requestId, "");
+	}
+
+	private static Start startIn(ServerPlayer player, CombatBackpackMenu menu, int slot, UUID requestId,
+			String expectedItem) {
 		UUID id = player.getUUID();
-		if (!CombatState.isActive(id)) {
+		if (!CombatState.isActive(id) || !player.isAlive() || player.isSpectator()) {
 			return Start.NOT_IN_COMBAT;
 		}
 		if (Downed.isDowned(player)) {
 			return Start.DOWNED;
 		}
-		if (!CombatBackpack.isOpen(player)) {
+		if (menu == null ? !CombatBackpack.isOpen(player) : !menu.stillValid(player)) {
 			return Start.NO_BACKPACK;
 		}
 		if (SESSIONS.containsKey(id)) {
@@ -162,7 +172,7 @@ public final class CombatEating {
 							dev.g2xmc.net.CombatEatProgressPayload.FINISHED, 0));
 			return Start.STARTED;
 		}
-		SESSIONS.put(id, new Session(slot, stack, stack.copy(), ticks, ticks, requestId));
+		SESSIONS.put(id, new Session(slot, stack, stack.copy(), ticks, ticks, requestId, menu));
 		dev.g2xmc.net.CombatEatProgressPayload.send(player,
 				new dev.g2xmc.net.CombatEatProgressPayload(requestId, slot, ticks, ticks,
 						dev.g2xmc.net.CombatEatProgressPayload.ACTIVE, 0));
@@ -184,6 +194,14 @@ public final class CombatEating {
 			cancel(player, Cancel.DOWNED);
 			return;
 		}
+		if (session.menu() != null && !session.menu().stillValid(player)) {
+			cancel(player, Cancel.SESSION_ENDED);
+			return;
+		}
+		if (player.isUsingItem()) {
+			cancel(player, Cancel.HAND_BUSY);
+			return;
+		}
 		ItemStack current = player.getInventory().getItem(session.slot());
 		// Identity catches a same-value replacement between ticks; the content
 		// snapshot catches an in-place edit of the original object. Neither proves
@@ -195,7 +213,7 @@ public final class CombatEating {
 		int remaining = session.remainingTicks() - 1;
 		if (remaining > 0) {
 			SESSIONS.put(id, new Session(session.slot(), session.source(), session.snapshot(), remaining,
-					session.totalTicks(), session.requestId()));
+					session.totalTicks(), session.requestId(), session.menu()));
 			// 5-tick cadence is enough for a bar and keeps the optional packet cheap.
 			if ((session.totalTicks() - remaining) % 5 == 0) {
 				dev.g2xmc.net.CombatEatProgressPayload.send(player,
@@ -241,6 +259,13 @@ public final class CombatEating {
 		return session == null ? null : new dev.g2xmc.net.CombatEatProgressPayload(
 				session.requestId(), session.slot(), session.remainingTicks(), session.totalTicks(),
 				dev.g2xmc.net.CombatEatProgressPayload.ACTIVE, 0);
+	}
+
+	static void menuEnded(ServerPlayer player, CombatBackpackMenu menu) {
+		Session session = SESSIONS.get(player.getUUID());
+		if (session != null && session.menu() == menu) {
+			cancel(player, Cancel.SESSION_ENDED);
+		}
 	}
 
 	/** Request id of the active eat, or {@code null}; S3c uses it for progress. */
