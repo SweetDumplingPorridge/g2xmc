@@ -29,10 +29,11 @@ import net.minecraft.server.level.ServerPlayer;
  *   <tr><th>Event</th><th>stamina / shield</th><th>armour plate</th><th>pain</th>
  *       <th>fire-rate gate</th></tr>
  *   <tr><td>manual exit, re-enter within 30 s</td>
- *       <td>kept as-is (clamped to cap)</td><td>kept as-is</td>
+ *       <td>stamina kept (clamped); shield always 0 on entry; earned recovery delays kept</td>
+ *       <td>kept as-is</td>
  *       <td>cleared (a deferred buffer, not a resource)</td><td>cleared</td></tr>
  *   <tr><td>manual exit, re-enter after 30 s</td>
- *       <td>refilled</td><td>refilled</td><td>cleared</td><td>cleared</td></tr>
+ *       <td>stamina = cap x saturation/food; shield 0</td><td>refilled</td><td>cleared</td><td>cleared</td></tr>
  *   <tr><td>disconnect, then a new login</td>
  *       <td>refilled</td><td>refilled</td><td>cleared</td><td>cleared</td></tr>
  *   <tr><td>respawn after a real death</td>
@@ -116,7 +117,7 @@ public final class CombatResources {
 	 * the player is inside the re-entry cooldown, consumed by
 	 * {@link #refill(ServerPlayer, boolean)}.
 	 */
-	private record Carried(double stamina, double shield) {
+	private record Carried(double stamina, long staminaReadyAt, long shieldReadyAt) {
 	}
 
 	private static final Map<UUID, Carried> CARRIED = new HashMap<>();
@@ -174,6 +175,11 @@ public final class CombatResources {
 
 	public static double stamina(ServerPlayer player) {
 		return pool(player).stamina;
+	}
+
+	/** When stamina may next recover, in game ticks; for tests and diagnostics. */
+	public static long staminaReadyAt(ServerPlayer player) {
+		return pool(player).staminaReadyAt;
 	}
 
 	public static double staminaMax(ServerPlayer player) {
@@ -396,7 +402,6 @@ public final class CombatResources {
 			CARRIED.remove(player.getUUID());
 		}
 		double staminaBefore = carried != null ? carried.stamina() : pool.stamina;
-		double shieldBefore = carried != null ? carried.shield() : pool.shield;
 		boolean keepConsumed = carried != null;
 
 		pool.staminaMax = staminaCapacity(player);
@@ -410,12 +415,31 @@ public final class CombatResources {
 		STUNNED.remove(player.getUUID());
 
 		if (keepConsumed) {
-			// Clamp to the (possibly changed) cap without topping up.
+			// Clamp to the (possibly changed) cap without topping up, and keep the delays
+			// the player had already earned: a quick re-entry must not clear a recovery
+			// wait caused by spending stamina or taking a hit (issue #38 ruling).
 			pool.stamina = Math.min(staminaBefore, pool.staminaMax);
-			pool.shield = Math.min(shieldBefore, pool.shieldMax);
+			pool.staminaReadyAt = carried.staminaReadyAt();
+			pool.shieldReadyAt = carried.shieldReadyAt();
+		} else if (!fresh) {
+			// Issue #38: a fresh fight starts with stamina set by the current saturation
+			// fraction of the effective cap. Entering combat does not hand out a full bar.
+			pool.stamina = pool.staminaMax * CombatSession.saturationFraction(player);
 		} else {
 			pool.stamina = pool.staminaMax;
+		}
+		if (fresh) {
 			pool.shield = pool.shieldMax;
+		} else {
+			// Issue #38: shield always starts at zero; on a fresh entry the entry-triggered
+			// delay is skipped so it can begin recovering immediately, but nothing is granted
+			// for free. A quick re-entry kept the delays above.
+			pool.shield = 0.0;
+			if (!keepConsumed) {
+				long now = gameTime(player);
+				pool.staminaReadyAt = now;
+				pool.shieldReadyAt = now;
+			}
 		}
 	}
 
@@ -449,8 +473,11 @@ public final class CombatResources {
 		if (pool != null && manual) {
 			// Security audit SEC-02: keep what was consumed, so re-entering inside
 			// the cooldown cannot be turned into a free refill. Stored separately
-			// because the pool itself is dropped here.
-			CARRIED.put(player.getUUID(), new Carried(pool.stamina, pool.shield));
+			// because the pool itself is dropped here. The recovery delays come along:
+			// a quick re-entry must not clear waits earned by spending or by damage
+			// (issue #38 ruling).
+			CARRIED.put(player.getUUID(), new Carried(
+					pool.stamina, pool.staminaReadyAt, pool.shieldReadyAt));
 		}
 		return POOLS.remove(player.getUUID()) == null ? 0 : 1;
 	}

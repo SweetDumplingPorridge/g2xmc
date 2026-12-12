@@ -1,0 +1,11 @@
+{
+  "required": true,
+  "package": "dev.g2xmc.mixin.server",
+  "compatibilityLevel": "JAVA_25",
+  "mixins": [
+    "FoodDataMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

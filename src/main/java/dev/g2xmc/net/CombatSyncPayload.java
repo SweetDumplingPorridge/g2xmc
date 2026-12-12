@@ -24,6 +24,11 @@ import net.minecraft.world.item.ItemStack;
  * <p>The client never writes this back. Round counts come from the same item
  * stacks the server fires from, which keeps the HUD honest even when a shot was
  * refused by the fire-rate or swap gate.
+ *
+ * <p>The resource bars travel in the optional {@link CombatResourcesPayload}
+ * companion, not here: appending fields to this existing packet id would make the
+ * new server write bytes an older client was never built to read (review of
+ * 9ff2937). Keeping this layout unchanged lets both directions stay compatible.
  */
 public record CombatSyncPayload(boolean active, int activeSlot, boolean aiming, int[] magazines, int[] capacities,
 		String[] names, boolean[] automatic) implements CustomPacketPayload {
@@ -118,7 +123,10 @@ public record CombatSyncPayload(boolean active, int activeSlot, boolean aiming, 
 	 * {@code gametest.MockConnection}.
 	 */
 	public static void send(ServerPlayer player) {
-		ServerPlayNetworking.send(player, of(player));
+		CombatSyncPayload payload = of(player);
+		ServerPlayNetworking.send(player, payload);
+		WeaponHudPayload.sendIfChanged(player, payload.active());
+		CombatResourcesPayload.sendIfChanged(player, payload.active());
 	}
 
 	@Override

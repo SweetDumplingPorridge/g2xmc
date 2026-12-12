@@ -8,9 +8,34 @@
 | 交付（本 PR） | 新增 `docs/通用功能接入评估-v0.1.md`（首批 5 项逐项记录）；`docs/PLAN.md` §9；`DECISIONS.md` D79；`docs/README.md` 索引；`基建Mod选型评估-v0.1.md` 增补说明 |
 | 公开信息核对 | Modrinth v2 API + cfwidget（查询日期 2026-12-12）：Hardcore Revival `26.2.0.6+fabric-26.2`、Combat Roll `3.0.1+26.2-fabric`、Undead Nights `2.2.5-Fabric-mc26.2`、Contagion `2.3.0-Fabric-mc26.2`、OS Weather `1.1-mc26.2-fabric`、Explorer's Compass `26.2-2.5.1-fabric`；LootSelect 最高 1.21.11、Eat With Ease 最高 1.21.5；PickLoot `26.2-fabric-4.1.1` 已在测试组小样中核对为 **ARR**（2,109,580 B，SHA-256 `4DCC87BA…B2E38C52D`） |
 | 首批结论 | 背包进食 **保留自研**；附近掉落物点选 **保留自研**（普通态原版，仅补战斗态手动拾取缺口；**PickLoot 不采用**）；倒地/扶起/翻滚 **暂缓**；夜巡/感染/雷暴 **暂缓**；指南针/手册 **暂缓**（保留内置回退） |
-| PickLoot 小样 | 测试组经审核组转回：普通态单人/专服都全局关闭自动拾取（`entity=1, inv=0`），`g2 combat` 无区分、无 per-state/公开适配点，**ARR** 不可改；用例 1 FAIL、用例 4 PASS、用例 3 按停止条件 NOT RUN；结论不采用，停止条件补“许可证/扩展点不允许” |
+| PickLoot 小样 | 测试组经审核组转回：测试掉落物在普通态单人/专服均未自动拾取（`entity=1, inv=0`），`g2 combat` 开关行为相同，本版本公开资料与小样未发现可用的按战斗状态切换接口；**ARR** 不得擅自改版；用例 1 FAIL、用例 4 PASS、用例 3 按停止条件 NOT RUN；结论不采用，停止条件补“许可证/扩展点不允许” |
 | 未执行 | Patchouli 非官方移植的发布包许可/装法/G2 兼容（已确认有 26.2 Fabric 发布文件）；除 PickLoot 外的候选与 G2XMC 联调；元数据为 2026-12-12 快照，接入前再锁版本/许可证 |
 | 边界 | 不改 #38 已定玩法、不解除 #39 验收；文档规划与实机接入分 PR；没有复制/修改/再分发候选源码/JAR/素材 |
+
+## 2026-12-12 — 战斗 HUD 接入美术组像素仪表（D77，PR #39）
+
+| 项 | 内容 |
+| --- | --- |
+| 来源 | 美术组 PR #35 `feat/pixel-field-terminal-ui`（提交 `37cb557`..`5c21585`，CI 5/5 绿），原样 cherry-pick 到 #39 |
+| 接入 | `FieldStatusInstrument` 用服务端快照填充护盾读数与体力轨；资源走独立可选包 `CombatResourcesPayload`（`combat_resources_v1`），`combat_sync` 布局不变；战斗态每 5 tick 只重发变化的值 |
+| 缺省值 | 没收到资源包 → `ClientCombat` 返回 NaN → HUD 显示“—”；收到 `shield=0` → 显示真实 0；两类输入都有断言 |
+| D78 单人 | `FoodDataMixin` 移入 `g2xmc.common.mixins.json`（双端加载，仍在逻辑服务端方法执行）；`MixinEnvironmentTest` 钉住双端/仅服务端的分工 |
+| 兼容 | `combat_sync` 原字节布局不变；资源包同 `weapon_hud_v1` 是可选的，旧客户端忽略、新客户端在旧服务端显示“—” |
+| P0-J | 回血分支也清 `G2_STARVE`（food 0 的 79 tick 不能穿过一个回血 tick）；新增 `eatingAbandonsTheStarvationPhase`，反向验证 → `health was 18.0` |
+| P0-K/L | `CombatLifecycle.Reason` 新增 `REPLACED`；真实死亡清 `LEFT_AT` 与 `FoodTimers`，`alive=true` 的换实体/切维度保留窗口与计时；`G2Events.afterRespawn` 用 `alive` 区分。反向验证：删 `FoodTimers.forget` / `LEFT_AT.remove` / 忽略 `alive` 三条都精确失败 |
+| 验证 | `build` **248 单测** + `runGameTest` **150 全过**；mock 连接断言资源随饱食度变化、真实 0 护盾、退战后不再发送 |
+| 未验证 | 真实客户端单人/专服目视（测试组负责）；美术组离线渲染不在仓库；消耗度实机 |
+
+## 2026-12-12 — #38 S1+S2：解冻饥饿、实时上限、回血限速（D76，PR #39）
+
+| 项 | 内容 |
+| --- | --- |
+| 触发 | #38 裁定：S1+S2 同一 PR 验收；S1 单独合并会暂时放开战斗内饱和度快回 |
+| S1 | 去掉食物快照与生命回滚；精力上限仅战斗内随饥饿；入战按 `饱和度÷饱食度` 初始化、护盾 0、只跳入战延迟；600 tick 重入保留精力与已获得延迟 |
+| S2 | `FoodDataMixin`：战斗内跳过饱和度快回、食物回血 100 tick（20 HP）；退出后 200 tick 只禁饱和度快回；**饥饿相位独立计数（首次从原版 `tickTimer` seed，G2 内切换保留），回血独立计数并在状态切换/饥饿时清零**；窗口结束只恢复快回资格 |
+| 复盘 | 首版用私有计时器重写整 tick，被 PR #39 复审 BLOCK（饥饿相位被改）；最终版在 G2 内把原版 `tickTimer` 停在 0、饥饿用独立计数并从原版值 seed，交接时只在 `food<=0` 还原饥饿相位。撤下的回归失败是夹具问题：`Reason.DISCONNECT` 退出不开窗口，且 mock 玩家前 60 tick 免伤、食物数据不会被服务器自动 tick |
+| 测试 | `build` **240 单测**；`runGameTest` **145（含 `minecraft:always_pass`）全过**：战斗 100 tick、窗口 80 tick、199/200 边界（seed `LEFT_AT`，批次会重置静态表）、入战 50%/0、非战斗上限、短时重入延迟、窗口内饥饿进度不兑现为快回、入战/退战/手动退战/快速重入的连续饥饿相位、饥饿清回血进度、每次回血 6 消耗值、关闭自然回血、非战斗原版快回、`FoodTimers.clearAll` 生命周期 |
+| 未完成 | 消耗度实机、S3/S4（同步包与 HUD 见上方 D77 条目） |
 
 ## 2026-12-09 — PR #32 复审第五轮：同营地占位分支（D73 修订五）
 
