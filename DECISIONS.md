@@ -1398,9 +1398,10 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
   - 背包进食（规划，#38 S3）：Eat With Ease 最高 1.21.5 且服务端 unsupported，Instantly
     Interact Internally 仅 1.20.1 Forge → **保留自研**（同仓独立 Fabric JAR；G2XMC 只给战斗/
     倒地规则；正式接入等 #39）。
-  - 附近掉落物点选（规划，#19）：PickLoot 有 `26.2-fabric-4.1.1` 文件但许可证/扩展点未核对；
-    LootSelect 无 26.2，仅交互参考 → **薄适配**（候选，待小样验证）；无法保留规则则保留原版
-    普通态 + 最薄自研缺口，不迁就候选改玩法。
+  - 附近掉落物点选（规划，#19）：PickLoot 小样（测试组经审核组转回）在普通态单人/专服都全局
+    关闭了走路自动拾取（`entity=1, inv=0`），`g2 combat` 开关行为相同、没有 per-state 或公开
+    适配点，且为 **All Rights Reserved**、不能改 JAR/源码 → **不采用**；LootSelect 无 26.2
+    构建，仅交互参考 → **保留自研**（普通态保持原版，仅补战斗态手动拾取的最薄缺口）。
   - 倒地/扶起、翻滚/滑铲（主线已实现）：Hardcore Revival `26.2.0.6+fabric-26.2`、
     Combat Roll `3.0.1+26.2-fabric` → **暂缓**；只对照通用部分，不替换，不能出现两套死亡拦截
     或两套移动逻辑。
@@ -1412,6 +1413,7 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
     移植版变成硬依赖。
 - **边界**：不改 #38 已定玩法、不解除 #39 验收；文档规划与实际接入分 PR；不复制、修改或
   再分发授权不允许的源码/JAR/素材，接入前核对许可证并锁版本。
-- **未核对 / 未执行**：PickLoot 许可证与公开扩展点（CurseForge 403）、Patchouli 移植元数据
-  （cfwidget 404）、所有候选与 G2XMC 的联调、PickLoot 小样实机（测试组/后续 PR）。
+- **未核对 / 未执行**：Patchouli 移植元数据（cfwidget 404）、除 PickLoot 外的候选联调；
+  PickLoot 小样已由测试组执行并经审核组转回（不采用）。元数据是 2026-12-12 的公开快照，
+  实际接入前必须再锁一次版本并重核许可证。
 
