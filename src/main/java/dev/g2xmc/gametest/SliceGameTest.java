@@ -5233,6 +5233,38 @@ public final class SliceGameTest {
 		helper.succeed();
 	}
 
+	/** A stacked honey bottle keeps the remainder and returns the bottle separately. */
+	@GameTest(maxTicks = 120)
+	public void aStackedHoneyBottleKeepsTheRemainderAndReturnsAGlassBottle(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+		player.getInventory().clearContent();
+		player.getFoodData().setFoodLevel(10);
+		player.getInventory().setItem(0, new ItemStack(Items.HONEY_BOTTLE, 2));
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		openCombatBackpack(helper, player);
+		helper.assertTrue(dev.g2xmc.combat.CombatEating.start(player, 0, "")
+				== dev.g2xmc.combat.CombatEating.Start.STARTED, "a stacked honey bottle must start");
+		var consumable = player.getInventory().getItem(0).get(DataComponents.CONSUMABLE);
+		helper.assertTrue(consumable != null, "the honey bottle must be consumable");
+		for (int i = 0; i < consumable.consumeTicks(); i++) {
+			dev.g2xmc.combat.CombatEating.tick(player);
+		}
+
+		helper.assertTrue(player.getInventory().getItem(0).is(Items.HONEY_BOTTLE)
+				&& player.getInventory().getItem(0).getCount() == 1,
+				"two honey bottles must leave one in the slot, got "
+						+ player.getInventory().getItem(0));
+		int glass = 0;
+		for (int i = 0; i < dev.g2xmc.combat.CombatBackpack.MAX_SLOT + 1; i++) {
+			if (player.getInventory().getItem(i).is(Items.GLASS_BOTTLE)) {
+				glass += player.getInventory().getItem(i).getCount();
+			}
+		}
+		helper.assertTrue(glass == 1, "the stacked use must return exactly one glass bottle, got " + glass);
+		helper.succeed();
+	}
+
 	/** A honey bottle comes back as a glass bottle; vanilla handles the remainder. */
 	@GameTest(maxTicks = 120)
 	public void honeyBottleReturnsTheGlassBottle(GameTestHelper helper) {
