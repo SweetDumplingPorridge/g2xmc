@@ -89,6 +89,10 @@ public final class G2Events {
 				dev.g2xmc.combat.CombatBackpack.close(player));
 
 		ServerLivingEntityEvents.AFTER_DEATH.register((entity, source) -> {
+			if (entity instanceof ServerPlayer player) {
+				afterPlayerDeath(player);
+				return;
+			}
 			if (!(entity.level() instanceof ServerLevel level)) {
 				return;
 			}
@@ -115,6 +119,11 @@ public final class G2Events {
 			// relog (the old code only re-applied attributes here).
 			dev.g2xmc.player.Progression.awardExp(killer, EXP_PER_KILL);
 		});
+	}
+
+	/** Death is immediate: close the session/eat before the respawn callback. */
+	public static void afterPlayerDeath(ServerPlayer player) {
+		dev.g2xmc.combat.CombatBackpack.close(player);
 	}
 
 	/**

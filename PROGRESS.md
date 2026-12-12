@@ -8,7 +8,7 @@
 | 范围 | `CombatBackpack` 显式会话（战斗态、30 s TTL、关闭即取消）；三包 `combat_backpack_open/close`、`combat_eat`；`RequestBudget.BACKPACK/EAT` 各 4/20；`requestId` 200 tick 去重；`/g2 backpack open|close` 调试 |
 | 槽位 | 客户端只传 slot 0..35 与 expectedItem 提示；服务端重读权威槽并快照，移动/丢弃/同值替换/离开战斗/倒地/死亡/断线/切维度/关闭/过期取消 |
 | 资格 | `canConsume` 之外对齐手持路径：冷却返回 `COOLDOWN`、正在使用其他物品返回 `HAND_BUSY`；`Downed.enter` 立即取消，不靠 tick |
-| 验证 | `CombatEatCodecTest`（round-trip、固定字节、格式拒绝、包 id）；并入 #39 后 `build` **252 单测**、`runGameTest` **169 全过**（新增 11，含 C2S 默认关闭、被拒请求不烧 id、手动退战清 id）；反向 10 条精确失败后恢复 |
+| 验证 | `CombatEatCodecTest`（round-trip、固定字节、格式拒绝、包 id）；并入 #39 后 `build` **252 单测**、`runGameTest` **171 全过**（新增 13，含 C2S 默认关闭、被拒请求不烧 id、手动退战清 id、真实死亡/断线关闭）；反向 11 条精确失败后恢复 |
 | 边界 | 客户端显式会话，不是原版 `containerMenu` 识别；真实屏幕打开/关闭未证明，S3c 绑定并实机验证；D80 的槽位版本/修改拦截缺口仍在 |
 | C2S 门控 | 默认关闭：`-Dg2xmc.combatBackpack=true` + gamemaster 才能 open/eat；`/g2` 仍为 debug 联调入口；普通玩家入口待 S3c |
 | 未做 | 真实菜单/屏幕、玩家入口、进度包、客户端 UI、实机；#39 已合并，S3 闸门已解除；玩家入口仍待 S3c |

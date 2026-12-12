@@ -5256,6 +5256,60 @@ public final class SliceGameTest {
 		helper.succeed();
 	}
 
+	/** A real death closes the session before the respawn callback. */
+	@GameTest(maxTicks = 60)
+	public void aRealDeathClosesTheEatAndSession(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+		player.getFoodData().setFoodLevel(10);
+		player.getInventory().setItem(0, new ItemStack(Items.APPLE, 2));
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		openCombatBackpack(helper, player);
+		helper.assertTrue(dev.g2xmc.combat.CombatEating.start(player, 0, "")
+				== dev.g2xmc.combat.CombatEating.Start.STARTED, "precondition: the eat started");
+
+		// keepInventory so the assertion is about consumption, not death drops
+		player.level().getGameRules().set(net.minecraft.world.level.gamerules.GameRules.KEEP_INVENTORY,
+				true, player.level().getServer());
+		player.setHealth(0.0F);
+		player.die(player.level().damageSources().generic());
+		dev.g2xmc.event.G2Events.afterPlayerDeath(player);
+		helper.assertFalse(dev.g2xmc.combat.CombatEating.isEating(player),
+				"death must cancel the eat");
+		helper.assertFalse(dev.g2xmc.combat.CombatBackpack.isOpen(player),
+				"death must close the session");
+		helper.assertTrue(player.getInventory().getItem(0).getCount() == 2,
+				"death must not consume the item");
+		helper.assertTrue(player.getFoodData().getFoodLevel() == 10,
+				"death must not feed");
+		helper.succeed();
+	}
+
+	/** The disconnect exit path closes the session/eat as well. */
+	@GameTest(maxTicks = 60)
+	public void aDisconnectExitClosesTheEatAndSession(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+		player.getFoodData().setFoodLevel(10);
+		player.getInventory().setItem(0, new ItemStack(Items.APPLE, 2));
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		openCombatBackpack(helper, player);
+		helper.assertTrue(dev.g2xmc.combat.CombatEating.start(player, 0, "")
+				== dev.g2xmc.combat.CombatEating.Start.STARTED, "precondition: the eat started");
+
+		dev.g2xmc.combat.CombatLifecycle.exit(player,
+				dev.g2xmc.combat.CombatLifecycle.Reason.DISCONNECT);
+		helper.assertFalse(dev.g2xmc.combat.CombatEating.isEating(player),
+				"disconnect must cancel the eat");
+		helper.assertFalse(dev.g2xmc.combat.CombatBackpack.isOpen(player),
+				"disconnect must close the session");
+		helper.assertTrue(player.getInventory().getItem(0).getCount() == 2,
+				"disconnect must not consume the item");
+		helper.assertTrue(player.getFoodData().getFoodLevel() == 10,
+				"disconnect must not feed");
+		helper.succeed();
+	}
+
 	/** The start path checks the same cooldown a hand use would. */
 	@GameTest(maxTicks = 60)
 	public void anItemOnCooldownCannotStartTheEat(GameTestHelper helper) {
