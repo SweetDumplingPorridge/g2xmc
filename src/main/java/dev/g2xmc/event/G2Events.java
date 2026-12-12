@@ -77,15 +77,7 @@ public final class G2Events {
 			dev.g2xmc.net.RequestBudget.clear(handler.player.getUUID());
 		});
 
-		ServerPlayerEvents.AFTER_RESPAWN.register((oldPlayer, newPlayer, alive) -> {
-			Characters.applyPassive(newPlayer);
-			// Dying drops back to normal mode; the hunger snapshot, pools and the
-			// handling records must not survive the respawn.
-			dev.g2xmc.combat.CombatLifecycle.exit(newPlayer,
-					dev.g2xmc.combat.CombatLifecycle.Reason.RESPAWN);
-			dev.g2xmc.player.Progression.publish(newPlayer);
-			dev.g2xmc.net.CombatSyncPayload.send(newPlayer);
-		});
+		ServerPlayerEvents.AFTER_RESPAWN.register(G2Events::afterRespawn);
 
 		ServerLivingEntityEvents.AFTER_DEATH.register((entity, source) -> {
 			if (!(entity.level() instanceof ServerLevel level)) {
@@ -114,6 +106,25 @@ public final class G2Events {
 			// relog (the old code only re-applied attributes here).
 			dev.g2xmc.player.Progression.awardExp(killer, EXP_PER_KILL);
 		});
+	}
+
+	/**
+	 * Respawn hook.
+	 *
+	 * <p>Fabric calls this for a real death ({@code alive=false}) and for a
+	 * data-preserving replacement such as a dimension change ({@code alive=true}).
+	 * Only the former is a death: it ends the session and clears the running exit
+	 * window plus the food timers. An alive replacement ends the session too but must
+	 * keep an already-running window, otherwise crossing a dimension would silently
+	 * restore fast regeneration early (P0-K/P0-L).
+	 */
+	public static void afterRespawn(ServerPlayer oldPlayer, ServerPlayer newPlayer, boolean alive) {
+		Characters.applyPassive(newPlayer);
+		dev.g2xmc.combat.CombatLifecycle.exit(newPlayer, alive
+				? dev.g2xmc.combat.CombatLifecycle.Reason.REPLACED
+				: dev.g2xmc.combat.CombatLifecycle.Reason.RESPAWN);
+		dev.g2xmc.player.Progression.publish(newPlayer);
+		dev.g2xmc.net.CombatSyncPayload.send(newPlayer);
 	}
 
 	private static void devDemo(ServerPlayer player) {

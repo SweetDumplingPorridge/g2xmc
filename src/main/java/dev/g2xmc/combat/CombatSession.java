@@ -25,6 +25,12 @@ import net.minecraft.server.level.ServerPlayer;
  *
  * <h2>Lifecycle</h2>
  * Deliberately session-scoped: a relog or a death drops back to normal mode.
+ *
+ * <p>The 200-tick exit window is separate from the session. A manual exit records
+ * {@code LEFT_AT}; a disconnect keeps it (a reconnect inside the window must not
+ * restore fast regeneration early); a real death clears it, together with the food
+ * timers. An {@code alive=true} respawn (a data-preserving replacement such as a
+ * dimension change) also ends the session but keeps a running window and the timers.
  */
 public final class CombatSession {
 	/** Minimum fraction of the stamina cap at zero hunger. */
@@ -104,26 +110,40 @@ public final class CombatSession {
 	/**
 	 * Leaves combat mode.
 	 *
-	 * <p>Only a manual exit arms the re-entry cooldown and the exit regeneration window.
-	 * A disconnect or a death must not: a reconnect and a respawn start clean.
-	 *
-	 * @param manual {@code true} for a leave the player chose, {@code false} for a
-	 *               disconnect or respawn
+	 * <p>Only a manual exit arms the exit regeneration window and the re-entry cooldown.
+	 * What happens to an already-running window depends on why the session ends:
+	 * <ul>
+	 *   <li>{@link CombatLifecycle.Reason#MANUAL} writes {@code LEFT_AT};</li>
+	 *   <li>{@link CombatLifecycle.Reason#DISCONNECT} keeps it when the session was
+	 *       already over (a reconnect must not restore fast regeneration early) and
+	 *       drops it when the player was still fighting;</li>
+	 *   <li>{@link CombatLifecycle.Reason#REPLACED} keeps it (an alive=true respawn is
+	 *       a dimension change, not a death);</li>
+	 *   <li>{@link CombatLifecycle.Reason#RESPAWN} clears it and the food timers: a
+	 *       real death must not hand the next life the old window or progress.</li>
+	 * </ul>
 	 */
-	public static void exit(ServerPlayer player, boolean manual) {
-		boolean wasInCombat = SESSIONS.remove(player.getUUID());
-		if (manual) {
-			// Remember when: a re-entry inside the cooldown must not refill the pools
-			// (security audit SEC-02), and the fast regeneration branch stays off for a
-			// short window (issue #38).
-			LEFT_AT.put(player.getUUID(), player.level().getGameTime());
-		} else if (wasInCombat) {
-			// A disconnect while fighting starts clean: no carry, no cooldown.
-			LEFT_AT.remove(player.getUUID());
+	public static void exit(ServerPlayer player, CombatLifecycle.Reason reason) {
+		UUID id = player.getUUID();
+		boolean wasInCombat = SESSIONS.remove(id);
+		switch (reason) {
+			case MANUAL -> LEFT_AT.put(id, player.level().getGameTime());
+			case DISCONNECT -> {
+				// A disconnect while fighting starts clean; one after a manual exit keeps
+				// the running window.
+				if (wasInCombat) {
+					LEFT_AT.remove(id);
+				}
+			}
+			case REPLACED -> {
+				// Alive=true replacement (dimension change): the session ends but the
+				// window and the food timers survive.
+			}
+			case RESPAWN -> {
+				LEFT_AT.remove(id);
+				FoodTimers.forget(id);
+			}
 		}
-		// A disconnect after a manual exit keeps LEFT_AT: the exit window is a protection
-		// that is already running, and reconnecting must not restore fast regeneration
-		// early (issue #38 review).
 	}
 
 	/**

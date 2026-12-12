@@ -1412,7 +1412,7 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
     一律从 0 开始；共享一个计数会让 99 个 100-tick 战斗进度在 80-tick 窗口的第一 tick 兑现
     （PR #39 BLOCK），窗口结束只恢复快回资格。早期版本 cancel 整 tick 并用私有计数同时接管饥饿
     伤害、冻结了原版计时器——已拆开。三个静态表由 `ServerState.reset` 清理。
-- **验证**：`build` 通过（**240** 单测）；`runGameTest` **145 全过**（含 `minecraft:always_pass`，此前 142；D77/D78 后单测 248、GameTest 148）。新增：
+- **验证**：`build` 通过（**240** 单测）；`runGameTest` **145 全过**（含 `minecraft:always_pass`，此前 142；D77/D78 后单测 248、GameTest 150）。新增：
   战斗内第 100 tick 回血且饱和度无效；窗口内第 80 tick 回血且饱和度快回禁用；入战按饱和度初始化
   （10/5 → 50%、零饱食度 → 0、护盾 0）；非战斗上限与饥饿无关；短时重入保留延迟；99 个战斗 tick
   后退出，窗口第一 tick 不回血；手动退出后断线重连保留运行中的退出窗口。
@@ -1426,6 +1426,15 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
   `addExhaustion(6)` → `food was 20`）；关闭自然回血后两条 G2 分支都不回血；非战斗原版快回不变。
   199/200 边界用 seed `LEFT_AT` 而非 `runAfterDelay`：GameTest 批次之间会触发 `SERVER_STOPPED` →
   `ServerState.reset` 清空静态表（一次运行观察到 5 次），真实等待会偶发失败或误判。
+- **死亡/重连的退出窗口生命周期（复审 dd06fb1）**：`CombatLifecycle.Reason` 新增 `REPLACED`；
+  `CombatSession.exit` 按理由处理窗口：`MANUAL` 写 `LEFT_AT`，`DISCONNECT` 在会话结束时保留、
+  仍在战斗时清除，`REPLACED`（`alive=true` 的换实体/切维度，不是死亡）保留窗口与 `FoodTimers`，
+  `RESPAWN`（真实死亡）无论 `wasInCombat` 都清 `LEFT_AT` 与 `FoodTimers`。`G2Events.afterRespawn`
+  用 Fabric 的 `alive` 标志区分两者。新增 `aRealDeathClearsTheExitWindowAndFoodTimers` 与
+  `anAliveReplacementKeepsTheExitWindowAndFoodTimers`；反向验证：删 `FoodTimers.forget` →
+  `a real death must clear the food timers`，删 `LEFT_AT.remove` → `a real death must clear the old
+  exit window`，忽略 `alive` → `an alive replacement must keep the running exit window`。同服重连
+  用例 `aReconnectKeepsARunningExitWindow` 保持通过。
 - **吃回 18+ 放弃饥饿相位（复审 49b5d01）**：79 饥饿 tick → 进食到 20 跑 1 个回血 tick → 再回
   `food=0`，新饥饿从 0 计（再等 80 tick 才掉血），而不是从 79 开始立即掉血。新增
   `eatingAbandonsTheStarvationPhase`；反向验证（删掉回血分支的 `setStarvation(0)`）→

@@ -1910,6 +1910,63 @@ public final class SliceGameTest {
 	}
 
 	/**
+	 * A real death clears the old exit window and the food timers (P0-K).
+	 *
+	 * <p>{@code AFTER_RESPAWN} fires for both a death ({@code alive=false}) and an
+	 * {@code alive=true} replacement (dimension change). A manual exit, one G2 food
+	 * tick, then a real death: the next life must not inherit either.
+	 */
+	@GameTest(maxTicks = 60)
+	public void aRealDeathClearsTheExitWindowAndFoodTimers(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, false);
+		helper.assertTrue(dev.g2xmc.combat.CombatSession.withinExitRegenWindow(player),
+				"precondition: the manual exit opened the window");
+		player.getFoodData().setFoodLevel(0);
+		player.getFoodData().tick(player);
+		helper.assertTrue(dev.g2xmc.combat.FoodTimers.tracked(player.getUUID()),
+				"precondition: the food timers are tracking this player");
+
+		dev.g2xmc.event.G2Events.afterRespawn(player, player, false);
+		helper.assertFalse(dev.g2xmc.combat.CombatSession.withinExitRegenWindow(player),
+				"a real death must clear the old exit window");
+		helper.assertFalse(dev.g2xmc.combat.FoodTimers.tracked(player.getUUID()),
+				"a real death must clear the food timers");
+		helper.assertFalse(dev.g2xmc.combat.CombatState.isActive(player.getUUID()),
+				"the session must be over");
+		helper.succeed();
+	}
+
+	/**
+	 * An alive=true replacement is not a death (P0-K step 5 / P0-L).
+	 *
+	 * <p>Crossing a dimension must not be treated as a respawn-after-death: the session
+	 * ends, but the running exit window and the food timers have to survive.
+	 */
+	@GameTest(maxTicks = 60)
+	public void anAliveReplacementKeepsTheExitWindowAndFoodTimers(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, false);
+		helper.assertTrue(dev.g2xmc.combat.CombatSession.withinExitRegenWindow(player),
+				"precondition: the manual exit opened the window");
+		player.getFoodData().setFoodLevel(0);
+		player.getFoodData().tick(player);
+		helper.assertTrue(dev.g2xmc.combat.FoodTimers.tracked(player.getUUID()),
+				"precondition: the food timers are tracking this player");
+
+		dev.g2xmc.event.G2Events.afterRespawn(player, player, true);
+		helper.assertTrue(dev.g2xmc.combat.CombatSession.withinExitRegenWindow(player),
+				"an alive replacement must keep the running exit window");
+		helper.assertTrue(dev.g2xmc.combat.FoodTimers.tracked(player.getUUID()),
+				"an alive replacement must keep the food timers");
+		helper.assertFalse(dev.g2xmc.combat.CombatState.isActive(player.getUUID()),
+				"the session still ends on a replacement");
+		helper.succeed();
+	}
+
+	/**
 	 * Combat food regeneration takes 100 ticks at 20 HP and never uses saturation.
 	 *
 	 * <p>Issue #38 §3: the saturation fast branch is off in combat, and the food branch
