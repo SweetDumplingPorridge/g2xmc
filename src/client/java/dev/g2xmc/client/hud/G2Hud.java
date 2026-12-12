@@ -53,7 +53,9 @@ public final class G2Hud implements HudElement {
 	/** Uses the same level tick as the skill HUD; visual state never affects combat. */
 	public void tickWeaponSelection(Minecraft minecraft) {
 		if (minecraft.player == null || minecraft.level == null || !ClientCombat.isActive()
-				|| !CombatHandPolicy.isManagedPlayer(minecraft.player)) {
+				|| !CombatHandPolicy.isManagedPlayer(minecraft.player)
+				|| minecraft.player.isDeadOrDying()
+				|| minecraft.gui.screen() instanceof net.minecraft.client.gui.screens.DeathScreen) {
 			weaponStrip.clear();
 			return;
 		}
@@ -70,6 +72,13 @@ public final class G2Hud implements HudElement {
 	public void extractRenderState(GuiGraphicsExtractor graphics, DeltaTracker deltaTracker) {
 		Minecraft minecraft = Minecraft.getInstance();
 		if (minecraft.player == null || minecraft.level == null) {
+			return;
+		}
+		// The death screen is a full-screen overlay; drawing the combat HUD on top
+		// both hides the death UI and keeps a stale health/stamina readout alive.
+		// The test group reproduced this on a real client after death.
+		if (minecraft.player.isDeadOrDying()
+				|| minecraft.gui.screen() instanceof net.minecraft.client.gui.screens.DeathScreen) {
 			return;
 		}
 		Font font = minecraft.font;
@@ -123,14 +132,17 @@ public final class G2Hud implements HudElement {
 			return;
 		}
 		boolean split = width >= 310;
-		boolean wide = width >= 520 && height >= 240;
+		// The wide instrument needs room for the shield/clock face; at 624 px it used
+		// the wide layout and sat against the right edge. Keep the compact layout
+		// until there is real room.
+		boolean wide = width >= 900 && height >= 300;
 		boolean showDial = firstPerson && width >= 310 && height >= 160;
 		int margin = 10;
 		// Compact instruments leave a permanent gutter for the edge strip at peak width.
 		int gutter = wide ? width / 20 : split ? 46 : 36;
 		int panelWidth = wide ? Math.clamp(width * 31 / 100, 181, 274)
 				: Math.min(202, split ? width / 2 - 20 : width - margin - gutter);
-		int x = width - gutter - panelWidth;
+		int x = Math.max(margin, width - gutter - panelWidth);
 		// The original range shot places the cluster inside the right viewport edge
 		// and above the central arc. Keep the compact arrangement in short windows.
 		int y = wide ? Math.min(height * 54 / 100, height - 103)
@@ -189,7 +201,8 @@ public final class G2Hud implements HudElement {
 		FieldStatusInstrument.render(g, font, railX, railY, railWidth, health, maxHealth,
 				ClientCombat.stamina(), ClientCombat.staminaMax(), ClientCombat.shield(),
 				backpack, minuteOfDay, wide);
-		weaponStrip.render(g, font, width, height, y, wide);
+		// Keep a small right margin; at 624 px the strip was flush with the edge.
+		weaponStrip.render(g, font, width - 4, height, y, wide);
 		if (showDial) {
 			renderSkillDial(g, font, operator, width / 2, dialBaseline);
 		}

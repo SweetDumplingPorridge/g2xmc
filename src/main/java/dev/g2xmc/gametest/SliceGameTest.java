@@ -1887,6 +1887,35 @@ public final class SliceGameTest {
 	}
 
 	/**
+	 * A dead player must not keep earning food regeneration.
+	 *
+	 * <p>Real-client report: the death screen still showed the HUD and health moved
+	 * from 2 to 3 while saturation fell. The HUD guard is separate; this pins the
+	 * server side so the S2 tick cannot heal a removed/dead player.
+	 */
+	@GameTest(maxTicks = 140)
+	public void aDeadPlayerDoesNotRegenerateFromFood(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+		player.getFoodData().setFoodLevel(20);
+		player.getFoodData().setSaturation(5.0f);
+		player.setHealth(19.0f);
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		// Keep some health so isHurt() is true if the gate is missing, but mark the
+		// entity dead the way vanilla does. 120 combat ticks would otherwise heal.
+		player.setHealth(0.5f);
+		player.setRemoved(net.minecraft.world.entity.Entity.RemovalReason.KILLED);
+
+		for (int i = 0; i < 120; i++) {
+			player.getFoodData().tick(player);
+		}
+		helper.assertFalse(player.isAlive(), "precondition: the player is dead");
+		helper.assertTrue(player.getHealth() == 0.5f,
+				"a dead player must not heal from food, health was " + player.getHealth());
+		helper.succeed();
+	}
+
+	/**
 	 * A disconnect does not end an exit window that is already running.
 	 *
 	 * <p>PR #39 review: the non-manual exit path dropped LEFT_AT unconditionally, so a

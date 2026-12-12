@@ -80,6 +80,7 @@
 | [D77](#d77--战斗-hud-接入美术组像素仪表并同步精力上限与护盾) | 2026-12-12 | 战斗 HUD 接入美术组像素仪表 + 资源同步 | 已接入，待实机目视 |
 | [D78](#d78--s2-的食物回血限速必须双端加载物理客户端承载整合服) | 2026-12-12 | S2 的 mixin 双端加载 | 已修，待实机 |
 | [D79](#d79--通用功能优先评估成熟-fabric-modissue-40) | 2026-12-12 | 通用功能 Mod 接入路线（issue #40） | 首批结论已记录；PickLoot 小样已跑，其余候选未联调 |
+| [D82](#d82--死亡屏隐藏-hud并让-s2-停止死亡玩家issue-38-边缘缺陷) | 2026-12-12 | 死亡屏 HUD / S2 死亡门控与 HUD 布局 | 代码已修，待实机复验 |
 
 ---
 
@@ -1534,4 +1535,23 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
 - **未核对 / 未执行**：Patchouli 非官方移植的具体发布包许可、实际装法与 G2 兼容、除 PickLoot
   外的候选联调；PickLoot 小样已由测试组执行并经审核组转回（不采用）。元数据是 2026-12-12 的
   公开快照，实际接入前必须再锁一次版本并重核许可证。
+
+---
+
+## D82 — 死亡屏隐藏 HUD，并让 S2 停止死亡玩家（issue #38 边缘缺陷）
+
+- **日期**：2026-12-12
+- **实机报告**：`#39` 的 `8d68c53` 在真实客户端上，DeathScreen 打开后 G2 HUD 仍叠画；
+  复现中 health 2→3、sat 5→4，说明死亡态仍在跑 S2 食物回血；同时时辰图被护盾轨遮住、
+  624 窗口右侧读数/武器列贴边裁切、默认天赋键 T 与聊天 T 冲突。
+- **修复**：`G2Hud` 在 `player.isDeadOrDying()` 或 `DeathScreen` 时提前返回并清武器条；
+  `FoodDataMixin` 在 tick 头部对 `!isAlive()/isDeadOrDying()/health<=0` 取消并清 `FoodTimers`；
+  `FieldStatusInstrument` 的护盾轨从 `y+21` 下移到宽屏 `y+29`/紧凑 `y+22`，让出 001–008
+  时辰图；`wide` 阈值从 520×240 提到 900×300，右侧武器条留 4 px 边距；天赋默认键 T→K。
+- **验证**：`build` **248 单测**；`runGameTest` **151 全过**（新增
+  `aDeadPlayerDoesNotRegenerateFromFood`）。反向去掉死亡门控 → `a dead player must not heal
+  from food, health was 1.5`，精确失败后恢复。
+- **未验证 / 不声称**：死亡屏隐藏、时辰图、624 布局、天赋键都需真实客户端复验（测试组）；
+  本轮只有代码与无头 GameTest，不把“读数通过”当作画面通过。窄屏只做了布局阈值与边距，
+  没有新截图；若仍裁切，按实机帧再调。
 
