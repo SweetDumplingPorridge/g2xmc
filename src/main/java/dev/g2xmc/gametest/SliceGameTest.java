@@ -1464,22 +1464,62 @@ public final class SliceGameTest {
 		helper.succeed();
 	}
 
-	/** Leaving combat while downed clears the state without a death screen. */
-	@GameTest(maxTicks = 40)
-	public void aManualExitWhileDownedClearsWithoutKilling(GameTestHelper helper) {
+	/** Owner ruling D83: a downed player cannot manually leave combat. */
+	@GameTest(maxTicks = 60)
+	public void manualExitWhileDownedIsRefused(GameTestHelper helper) {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
 		player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
 		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
 		dev.g2xmc.combat.Downed.enter(player);
 		helper.assertTrue(dev.g2xmc.combat.Downed.isDowned(player), "precondition: downed");
+		for (int i = 0; i < 50; i++) {
+			dev.g2xmc.combat.Downed.tick(player, false);
+		}
 
-		dev.g2xmc.combat.CombatLifecycle.exit(player,
-				dev.g2xmc.combat.CombatLifecycle.Reason.MANUAL);
-		helper.assertFalse(dev.g2xmc.combat.Downed.isDowned(player),
-				"a manual exit must clear the downed state");
-		helper.assertTrue(player.isAlive(), "a downed manual exit must not kill");
+		helper.assertFalse(dev.g2xmc.combat.WeaponSlots.setCombat(player, false),
+				"the manual exit must report refusal");
+		helper.assertTrue(dev.g2xmc.combat.CombatState.isActive(player.getUUID()),
+				"refusal must keep combat mode");
+		helper.assertTrue(dev.g2xmc.combat.Downed.isDowned(player),
+				"refusal must keep the downed state");
 		helper.assertTrue(player.getHealth() == dev.g2xmc.combat.Downed.FLOOR_HEALTH,
-				"the player must stay at floor health, was " + player.getHealth());
+				"refusal must not change health, was " + player.getHealth());
+		helper.assertFalse(dev.g2xmc.combat.CombatLifecycle.exit(player,
+				dev.g2xmc.combat.CombatLifecycle.Reason.MANUAL),
+				"the shared manual exit must also refuse");
+		helper.assertTrue(dev.g2xmc.combat.CombatState.isActive(player.getUUID()),
+				"direct manual exit must not change combat mode");
+		helper.assertTrue(dev.g2xmc.combat.Downed.isDowned(player),
+				"direct manual exit must not clear downed");
+
+		// The timer survived the refusal: 50 + 149 = 199 must not time out; the next
+		// tick still reaches the 200-tick timeout.
+		boolean timedOut = false;
+		for (int i = 0; i < 149; i++) {
+			timedOut = dev.g2xmc.combat.Downed.tick(player, false);
+		}
+		helper.assertFalse(timedOut, "the refusal must not reset or advance the timer");
+		helper.assertTrue(dev.g2xmc.combat.Downed.tick(player, false),
+				"the 200th tick must still time out");
+		dev.g2xmc.combat.Downed.clear(player.getUUID());
+		helper.succeed();
+	}
+
+	/** Disconnect still clears downed without going through the manual refusal. */
+	@GameTest(maxTicks = 40)
+	public void aDownedDisconnectStillClearsTheState(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		dev.g2xmc.combat.Downed.enter(player);
+		dev.g2xmc.combat.CombatLifecycle.exit(player,
+				dev.g2xmc.combat.CombatLifecycle.Reason.DISCONNECT);
+
+		helper.assertFalse(dev.g2xmc.combat.Downed.isDowned(player),
+				"disconnect must clear the downed state");
+		helper.assertFalse(dev.g2xmc.combat.CombatState.isActive(player.getUUID()),
+				"disconnect must end the session");
+		helper.assertTrue(player.isAlive(), "disconnect must not kill the downed player");
 		helper.succeed();
 	}
 

@@ -1546,14 +1546,16 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
   `canAttack` 拒绝倒地目标，`tick` 对刚倒地的既有目标 `setTarget(null)`；不再追击/攻击倒地玩家。
 - **饥饿/回血**：`FoodDataMixin` 在 tick 头部读 `Downed.isDowned`，清 `FoodTimers` 并 cancel；
   倒地期间不推进饥饿、饱和度或食物回血，复活/超时后恢复正常。
-- **退战一致**：`CombatLifecycle.exit` 的 `MANUAL` 不再 `Downed.kill`，改为清倒地并保持
-  `FLOOR_HEALTH`（1 HP）存活；倒地不是死亡，退战不产生客户端 DeathScreen。10 s 超时仍走
-  `Downed.kill`，并在 `die()` 前把 health 置 0，修正“客户端死亡屏/服务端 alive”脱节。
-  **这条取代**了 `CombatLifecycle` 原 javadoc / plan v5 §1 的“手动退战即死亡”规则。
-- **验证**：`runGameTest` **154 全过**（新增 4：倒地不推进食物/回血、手动退战不杀、超时真实死亡、
-  necromorph 不攻击/丢倒地目标）。反向 3 条：去掉倒地食物门控 → `health was 2.0`；
-  手动退战恢复 `Downed.kill` → `a downed manual exit must not kill`；`die()` 前不置 0 →
-  `the timeout death must leave an unalive player`；均精确失败后恢复。
-- **未验证**：真实客户端复验（倒地时 necromorph 不追、饥饿读数冻结、`g2 combat off` 无
-  DeathScreen、alive 一致）；本轮只有无头测试与代码核对，不声称实机 PASS。
+- **退战一致（owner 定案）**：倒地时**拒绝手动退战**。`WeaponSlots.setCombat(false)` 在
+  任何状态修改前拒绝并提示；`CombatLifecycle.exit(MANUAL)` 也从共享出口拒绝。拒绝后
+  `CombatState`、倒地状态/限制和 10 s 计时全部保留，不触发死亡、不产生 DeathScreen。
+  正常扶起、超时、断线、实际重生继续走各自清理；超时仍 `Downed.kill`，并在 `die()` 前把
+  health 置 0。**这条取代**原 javadoc/plan v5 §1 的“手动退战即死亡”，也取代先前草稿的
+  “退战 1 HP 存活”。
+- **验证**：`runGameTest` **155 全过**（新增 5：倒地不推进食物/回血、手动退战拒绝且计时保留、
+  断线仍清理、超时真实死亡、necromorph 不攻击/丢倒地目标）。反向 4 条：去掉倒地食物门控 →
+  `health was 2.0`；恢复旧手动退战（清倒地/杀）→ `the manual exit must report refusal`；
+  `die()` 前不置 0 → `the timeout death must leave an unalive player`；均已精确失败后恢复。
+- **未验证**：真实客户端复验（倒地时 necromorph 不追、饥饿读数冻结、`g2 combat off` 被拒绝且
+  状态/计时保留、扶起/超时正常）；本轮只有无头测试与代码核对，不声称实机 PASS。
 

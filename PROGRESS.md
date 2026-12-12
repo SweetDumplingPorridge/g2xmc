@@ -5,9 +5,9 @@
 | 项 | 内容 |
 | --- | --- |
 | 触发 | 测试组实机：倒地仍被 necromorph 追击、倒地后饥饿/回血推进、倒地→退战 DeathScreen 与 alive 不符 |
-| 修复 | necromorph 目标选择/`canAttack`/tick 排除倒地；`FoodDataMixin` 倒地暂停食物/回血；手动退战清倒地但不杀，超时 `Downed.kill` 先置 health 0 再 `die()` |
-| 规则变更 | D83 取代“手动退战即死亡”：倒地不是死亡，退战保持 1 HP 存活、无 DeathScreen；超时才是真实死亡 |
-| 验证 | `runGameTest` **154 全过**（新增 4）；反向 3 条精确失败后恢复 |
+| 修复 | necromorph 目标选择/`canAttack`/tick 排除倒地；`FoodDataMixin` 倒地暂停食物/回血；倒地时 `setCombat(false)`/`exit(MANUAL)` 在状态修改前拒绝（命令与共享出口）；超时 `Downed.kill` 先置 health 0 再 `die()` |
+| 规则变更 | owner 定案 D83：倒地时禁止手动退战，状态/限制/计时保留；正常扶起、超时、断线、实际重生不受影响 |
+| 验证 | `runGameTest` **155 全过**（新增 5）；反向 4 条精确失败后恢复（含“允许退战”精确失败） |
 | 未验证 | 真实客户端复验倒地 AI/饥饿冻结/退战无死亡屏/alive 一致；程序组不声称实机 PASS |
 
 ## 2026-12-12 — 路线更新：通用功能优先评估成熟 Fabric Mod（D79，issue #40，文档）
