@@ -186,7 +186,9 @@ public final class G2Hud implements HudElement {
 
 		int railWidth = panelWidth - (railX - x) - 1;
 		int railY = y + 20;
-		FieldStatusInstrument.render(g, font, railX, railY, railWidth, health, maxHealth, backpack, minuteOfDay, wide);
+		FieldStatusInstrument.render(g, font, railX, railY, railWidth, health, maxHealth,
+				ClientCombat.stamina(), ClientCombat.staminaMax(), ClientCombat.shield(),
+				backpack, minuteOfDay, wide);
 		weaponStrip.render(g, font, width, height, y, wide);
 		if (showDial) {
 			renderSkillDial(g, font, operator, width / 2, dialBaseline);

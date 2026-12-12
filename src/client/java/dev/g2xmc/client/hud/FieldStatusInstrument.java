@@ -3,7 +3,7 @@ package dev.g2xmc.client.hud;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 
-/** The resource instrument. Only HP has a live feed; reserved fields are marked, not zeroed. */
+/** The resource instrument: health, stamina and shield from the server snapshot. */
 final class FieldStatusInstrument {
 	static final int HEIGHT = 84;
 	private static final int WHITE = 0xFFF2EBDD;
@@ -16,6 +16,7 @@ final class FieldStatusInstrument {
 	private static final int ARMOR_GUIDE = 0xCFD6B965;
 	private static final int STAMINA_EDGE = 0xFF91A184;
 	private static final int STAMINA_BG = 0xB13A4737;
+	private static final int STAMINA_FILL = 0xC5759C63;
 	private static final int[][] ICONS = {
 		{0b0011100, 0b0010100, 0b0111110, 0b1100011, 0b1101011, 0b1100011, 0b0111110},
 		{0b0011100, 0b0100010, 0b1001001, 0b1001101, 0b1000001, 0b0100010, 0b0011100},
@@ -27,22 +28,28 @@ final class FieldStatusInstrument {
 	}
 
 	static void render(GuiGraphicsExtractor g, Font font, int x, int y, int width,
-			float health, float maxHealth, String backpack, int minuteOfDay, boolean wide) {
+			float health, float maxHealth, float staminaValue, float staminaMax, float shieldValue,
+			String backpack, int minuteOfDay, boolean wide) {
 		if (width < 52) return;
 		int w = width - 3;
 		renderReadouts(g, font, x, y, w, backpack, minuteOfDay, wide);
 		int edgeX = x + w;
 		int drop = wide ? 16 : 5;
 		int endOffset = slope(w - 1, w, drop);
-		int shield = y + 21;
-		int life = shield + (wide ? 14 : 17);
+		int shieldY = y + 21;
+		int life = shieldY + (wide ? 14 : 17);
 		int lifeHeight = wide ? 25 : 17;
-		int stamina = life + lifeHeight + (wide ? 1 : 4);
+		int staminaY = life + lifeHeight + (wide ? 1 : 4);
 		int staminaHeight = wide ? 9 : 8;
 
-		shieldTrack(g, x, shield, w, drop, wide);
-		rightText(g, font, "—", edgeX - 4, shield + endOffset - (wide ? 3 : 0), WHITE);
-		if (!wide) g.text(font, "护盾", x + 3, shield, WHITE, true);
+		shieldTrack(g, x, shieldY, w, drop, wide);
+		boolean shieldKnown = Float.isFinite(shieldValue) && shieldValue >= 0.0F;
+		String shieldText = shieldKnown ? amount(shieldValue) : "—";
+		if (wide) {
+			rightText(g, font, shieldText, edgeX - 4, shieldY + endOffset - 3, WHITE);
+		} else {
+			g.text(font, "护盾 " + shieldText, x + 3, shieldY, WHITE, true);
+		}
 
 		boolean known = Float.isFinite(health) && Float.isFinite(maxHealth) && maxHealth > 0;
 		float fraction = known ? Math.clamp(health / maxHealth, 0f, 1f) : 0f;
@@ -58,10 +65,20 @@ final class FieldStatusInstrument {
 			rightText(g, font, hp, edgeX - 4, life + endOffset + lifeHeight - 11, WHITE);
 		}
 
-		rail(g, x, stamina, w, staminaHeight, drop, STAMINA_BG, STAMINA_EDGE, 0, 0, 0);
-		if (!wide) g.text(font, "体力 —", x + 3, stamina, WHITE, true);
-		int rightTop = shield + shieldTop(w - 1, w, wide);
-		int rightEnd = stamina + endOffset + staminaHeight;
+		boolean staminaKnown = Float.isFinite(staminaValue) && Float.isFinite(staminaMax) && staminaMax > 0;
+		float staminaFraction = staminaKnown ? Math.clamp(staminaValue / staminaMax, 0f, 1f) : 0f;
+		int staminaFilled = (int) Math.ceil((w - 2) * staminaFraction);
+		rail(g, x, staminaY, w, staminaHeight, drop, STAMINA_BG, STAMINA_EDGE, staminaFilled,
+				STAMINA_FILL, staminaHeight / 2);
+		String staminaText = staminaKnown ? amount(staminaValue) + "/" + amount(staminaMax) : "—";
+		if (wide) {
+			// Under the rail: the wide layout has room below the instrument face.
+			rightText(g, font, staminaText, edgeX - 4, staminaY + staminaHeight + 2, WHITE);
+		} else {
+			g.text(font, "体力 " + staminaText, x + 3, staminaY, WHITE, true);
+		}
+		int rightTop = shieldY + shieldTop(w - 1, w, wide);
+		int rightEnd = staminaY + endOffset + staminaHeight;
 		g.fill(edgeX, rightTop, edgeX + 1, rightEnd, EDGE);
 		g.fill(edgeX - 5, rightEnd - 1, edgeX + 1, rightEnd, STAMINA_EDGE);
 	}

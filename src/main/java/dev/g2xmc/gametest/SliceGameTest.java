@@ -4779,10 +4779,30 @@ public final class SliceGameTest {
 		helper.assertTrue(dev.g2xmc.gametest.MockConnection.channelOf(player) != null,
 				"the mock player must have an embedded channel");
 
+		player.getFoodData().setFoodLevel(10);
+		player.getFoodData().setSaturation(5.0f);
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+
 		dev.g2xmc.net.CombatSyncPayload.send(player);
 		var seen = dev.g2xmc.gametest.MockConnection.lastCombatSync(player);
 		helper.assertTrue(seen != null,
 				"the sync must reach the connection's channel, not just be constructed");
+		double cap = dev.g2xmc.combat.CombatResources.baseStaminaCapacity(player) * 0.55;
+		helper.assertTrue(seen.active(), "the transmitted snapshot must say combat is active");
+		helper.assertTrue(Math.abs(seen.staminaMax() - cap) < 0.01,
+				"the transmitted cap must follow hunger (" + seen.staminaMax() + " vs " + cap + ")");
+		helper.assertTrue(Math.abs(seen.stamina() - cap * 0.5) < 0.01,
+				"the transmitted stamina must match the entry value (" + seen.stamina() + ")");
+		helper.assertTrue(seen.shield() == 0.0F, "the transmitted shield must start at zero");
+
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, false);
+		dev.g2xmc.net.CombatSyncPayload.send(player);
+		var inactive = dev.g2xmc.gametest.MockConnection.lastCombatSync(player);
+		helper.assertTrue(inactive != null && !inactive.active(),
+				"the exit snapshot must say combat is inactive");
+		helper.assertTrue(inactive.stamina() == 0.0F && inactive.staminaMax() == 0.0F
+				&& inactive.shield() == 0.0F,
+				"out of combat the resource tail must be zero so the HUD hides the bars");
 		helper.succeed();
 	}
 

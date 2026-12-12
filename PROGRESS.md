@@ -1,5 +1,15 @@
 # PROGRESS
 
+## 2026-12-12 — 战斗 HUD 接入美术组像素仪表（D77，PR #39）
+
+| 项 | 内容 |
+| --- | --- |
+| 来源 | 美术组 PR #35 `feat/pixel-field-terminal-ui`（提交 `37cb557`..`5c21585`，CI 5/5 绿），原样 cherry-pick 到 #39 |
+| 接入 | `FieldStatusInstrument` 用服务端快照填充护盾读数与体力轨；`combat_sync` 末尾追加 `stamina`/`staminaMax`/`shield`；战斗态每 5 tick 刷新；非战斗尾部为 0 |
+| 兼容 | 没有尾部的旧布局解码为 0；旧服务器不发 `WeaponHudPayload` 时武器栏显示“—” |
+| 验证 | `build` **243 单测** + `runGameTest` **146 全过**；mock 连接断言资源随饱食度变化、退战后归零 |
+| 未验证 | 真实客户端目视（隔离 `run/client` 没有 `verify` 世界）；美术组离线渲染不在仓库；消耗度实机 |
+
 ## 2026-12-12 — #38 S1+S2：解冻饥饿、实时上限、回血限速（D76，PR #39）
 
 | 项 | 内容 |
@@ -9,7 +19,7 @@
 | S2 | `FoodDataMixin`：战斗内跳过饱和度快回、食物回血 100 tick（20 HP）；退出后 200 tick 只禁饱和度快回；**饥饿相位独立计数（首次从原版 `tickTimer` seed，G2 内切换保留），回血独立计数并在状态切换/饥饿时清零**；窗口结束只恢复快回资格 |
 | 复盘 | 首版用私有计时器重写整 tick，被 PR #39 复审 BLOCK（饥饿相位被改）；最终版在 G2 内把原版 `tickTimer` 停在 0、饥饿用独立计数并从原版值 seed，交接时只在 `food<=0` 还原饥饿相位。撤下的回归失败是夹具问题：`Reason.DISCONNECT` 退出不开窗口，且 mock 玩家前 60 tick 免伤、食物数据不会被服务器自动 tick |
 | 测试 | `build` **240 单测**；`runGameTest` **145（含 `minecraft:always_pass`）全过**：战斗 100 tick、窗口 80 tick、199/200 边界（seed `LEFT_AT`，批次会重置静态表）、入战 50%/0、非战斗上限、短时重入延迟、窗口内饥饿进度不兑现为快回、入战/退战/手动退战/快速重入的连续饥饿相位、饥饿清回血进度、每次回血 6 消耗值、关闭自然回血、非战斗原版快回、`FoodTimers.clearAll` 生命周期 |
-| 未完成 | 同步包 stamina/max/shield 与 HUD、消耗度实机、S3/S4 |
+| 未完成 | 消耗度实机、S3/S4（同步包与 HUD 见上方 D77 条目） |
 
 ## 2026-12-09 — PR #32 复审第五轮：同营地占位分支（D73 修订五）
 

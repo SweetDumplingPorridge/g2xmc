@@ -77,6 +77,7 @@
 | [D72](#d72--m0-状态归属先成文再开-m2世界级身份用-saveddata不复用既有注册表) | 2026-12-08 | M0 状态归属（营地前置） | 设计稿，未实现 |
 | [D73](#d73--m2-内核落在-main-上结算协议进内核本身) | 2026-12-09 | M2 授权内核 + 结算协议 | 内核已实现，未接线 |
 | [D76](#d76--战斗状态不再冻结饥饿实时精力上限入战初始化与回血限速38-s1s2) | 2026-12-12 | #38 战斗饥饿与精力（S1+S2） | 已实现，Draft PR #39 |
+| [D77](#d77--战斗-hud-接入美术组像素仪表并同步精力上限与护盾) | 2026-12-12 | 战斗 HUD 接入美术组像素仪表 + 资源同步 | 已接入，待实机目视 |
 
 ---
 
@@ -1408,7 +1409,7 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
     一律从 0 开始；共享一个计数会让 99 个 100-tick 战斗进度在 80-tick 窗口的第一 tick 兑现
     （PR #39 BLOCK），窗口结束只恢复快回资格。早期版本 cancel 整 tick 并用私有计数同时接管饥饿
     伤害、冻结了原版计时器——已拆开。三个静态表由 `ServerState.reset` 清理。
-- **验证**：`build` 通过（**240** 单测）；`runGameTest` **145 全过**（含 `minecraft:always_pass`，此前 142）。新增：
+- **验证**：`build` 通过（**240** 单测）；`runGameTest` **145 全过**（含 `minecraft:always_pass`，此前 142；D77 接入 HUD 后单测 243、GameTest 146）。新增：
   战斗内第 100 tick 回血且饱和度无效；窗口内第 80 tick 回血且饱和度快回禁用；入战按饱和度初始化
   （10/5 → 50%、零饱食度 → 0、护盾 0）；非战斗上限与饥饿无关；短时重入保留延迟；99 个战斗 tick
   后退出，窗口第一 tick 不回血；手动退出后断线重连保留运行中的退出窗口。
@@ -1427,6 +1428,31 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
   `aQuickReentryKeepsTheContinuousStarvationPhase`；反向验证（改回一律从 `tickTimer` seed）→
   `health was 19.0`（两条都失败）。`food<=0` 的饥饿分支现在同时清 `G2_REGEN`；新增
   `starvationClearsInFlightRegenerationProgress`；反向验证（删掉该清零）→ `health was 11.0`。
-- **未完成 / 不声称**：同步包未带 `stamina`/`staminaMax`/`shield`，真实客户端 HUD 未验证；
-  原版消耗度自然结算的实机验证；S3（背包进食）与 S4（疾跑/跳跃消耗值迁移）不在本切片。
+- **未完成 / 不声称**：同步包与 HUD 已由 D77 接入；真实客户端目视仍待验收；原版消耗度自然结算
+  的实机验证；S3（背包进食）与 S4（疾跑/跳跃消耗值迁移）不在本切片。
+
+---
+
+## D77 — 战斗 HUD 接入美术组像素仪表并同步精力、上限与护盾
+
+- **日期**：2026-12-12
+- **决策**：把美术组 PR #35（`feat/pixel-field-terminal-ui`，提交 `37cb557`..`5c21585`）的
+  像素战术 HUD 接入 #38 分支；服务端在 `combat_sync` 末尾追加 `stamina`/`staminaMax`/`shield`
+  三个 float，由 `FieldStatusInstrument` 填充护盾读数与体力轨，并按
+  `0.10 + 0.90 × hunger/20` 的实时上限显示 `当前/上限`。
+- **接入方式**：原样 cherry-pick 美术组的 6 个提交（保留作者与说明），只解决冲突；
+  `ClientCombat` 合并了 `WeaponHudPayload` 与资源字段；`FieldStatusInstrument` 把原先的
+  “—”与空体力轨换成快照值。战斗态每 5 tick 重发一次 `combat_sync`，让 HUD 跟随回复与饱食度；
+  非战斗态尾部为 0，HUD 不显示。
+- **兼容**：新尾部是可选的——没有三个 float 的旧布局仍解码为 0；`CombatSyncCodecTest` 同时钉住
+  旧布局与新尾部的往返。`WeaponHudPayload` 仍是独立的可选包，旧服务器不发时武器栏显示“—”。
+- **理由**：美术组已按原作参考画面完成构图、十二时辰与角色剪影，并明确把护盾/体力留作占位；
+  把它们接到服务端权威快照比再发明一套 HUD 数值更可靠，也符合 AGENTS §5/§6（仅客户端渲染、
+  仅 `GuiGraphics`）。
+- **验证**：`build` **243 单测**；`runGameTest` **146 全过**；`theMockConnectionCarriesTheCombatSync`
+  现在断言传输的 `staminaMax` 跟随饱食度、入战体力与护盾，并断言退战后尾部为 0。美术组提交
+  自带的 `WeaponHudCodecTest` 与武器栏 GameTest 保留。
+- **未覆盖 / 不声称**：真实客户端目视（隔离的 `run/client` 没有可用的 `verify` 世界，不能凭空
+  启动；未触碰用户真实安装）；美术组的离线渲染检查不在本仓库，不能替代实机；消耗度自然结算
+  实机仍待测试组。
 

@@ -34,13 +34,18 @@ public final class G2SelfCheck {
 		var held = minecraft.player.getMainHandItem();
 		int nearbyMobs = minecraft.level.getEntitiesOfClass(Mob.class,
 				minecraft.player.getBoundingBox().inflate(32.0)).size();
-		G2xmc.LOGGER.info("[selfcheck] tick={} held={} mag={} char={} dash_unlocked={} mobs<32={}",
+		G2xmc.LOGGER.info("[selfcheck] tick={} held={} mag={} char={} dash_unlocked={} mobs<32={}"
+				+ " combat={} stamina={}/{} shield={}",
 				ticks,
 				BuiltInRegistries.ITEM.getKey(held.getItem()),
 				held.getOrDefault(G2Components.MAGAZINE, -1),
 				ClientProfile.active(),
 				ClientProfile.isUnlocked("wind_dash"),
-				nearbyMobs);
+				nearbyMobs,
+				ClientCombat.isActive(),
+				ClientCombat.stamina(),
+				ClientCombat.staminaMax(),
+				ClientCombat.shield());
 		Screenshot.grab(minecraft, false);
 	}
 }

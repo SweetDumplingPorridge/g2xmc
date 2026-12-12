@@ -19,6 +19,9 @@ public final class ClientCombat {
 	private static String[] names = new String[0];
 	private static boolean[] automatic = new boolean[0];
 	private static WeaponHudPayload weaponHud;
+	private static float stamina;
+	private static float staminaMax;
+	private static float shield;
 
 	public static final int RESERVE_UNLIMITED = WeaponHudPayload.RESERVE_UNLIMITED;
 	public static final int RESERVE_UNKNOWN = WeaponHudPayload.RESERVE_UNKNOWN;
@@ -28,7 +31,8 @@ public final class ClientCombat {
 	}
 
 	public static void apply(boolean combatActive, int serverActiveSlot, boolean serverAiming, int[] mags,
-			int[] caps, String[] slotNames, boolean[] automaticFlags) {
+			int[] caps, String[] slotNames, boolean[] automaticFlags, float staminaValue, float staminaMaxValue,
+			float shieldValue) {
 		active = combatActive;
 		activeSlot = serverActiveSlot;
 		aiming = serverAiming;
@@ -39,6 +43,9 @@ public final class ClientCombat {
 		if (!active) {
 			resetWeaponHud();
 		}
+		stamina = staminaValue;
+		staminaMax = staminaMaxValue;
+		shield = shieldValue;
 	}
 
 	public static boolean isActive() {
@@ -64,6 +71,19 @@ public final class ClientCombat {
 
 	public static String name(int slot) {
 		return slot >= 0 && slot < names.length ? names[slot] : "";
+	}
+
+	/** Server-authoritative stamina, its live cap (hunger-scaled in combat) and shield. */
+	public static float stamina() {
+		return stamina;
+	}
+
+	public static float staminaMax() {
+		return staminaMax;
+	}
+
+	public static float shield() {
+		return shield;
 	}
 
 	/** Read-only reserve: finite rounds, unlimited, unknown, or not applicable. */
@@ -127,6 +147,9 @@ public final class ClientCombat {
 		capacities = new int[0];
 		names = new String[0];
 		automatic = new boolean[0];
+		stamina = 0.0F;
+		staminaMax = 0.0F;
+		shield = 0.0F;
 		resetWeaponHud();
 	}
 }

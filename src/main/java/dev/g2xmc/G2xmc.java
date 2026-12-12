@@ -192,6 +192,12 @@ public final class G2xmc implements ModInitializer {
 						} else {
 							dev.g2xmc.combat.CombatResources.tick(player);
 						}
+						// The HUD bars move with regeneration and the hunger-scaled cap, not
+						// only on actions; five ticks keeps the numbers live without
+						// flooding the connection.
+						if (server.getTickCount() % 5 == 0) {
+							dev.g2xmc.net.CombatSyncPayload.send(player);
+						}
 					}
 				}
 			}
