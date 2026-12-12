@@ -32,11 +32,11 @@ public final class CombatBackpackNetwork {
 	}
 
 	public static boolean requestOpen(ServerPlayer player) {
-		if (!RequestBudget.tryConsume(player.getUUID(), player.level().getGameTime(), RequestBudget.Channel.BACKPACK)) {
-			return false;
-		}
 		if (!CombatBackpack.clientEntryAllowed(player)) {
 			player.sendOverlayMessage(Component.translatable("menu.g2xmc.combat_backpack.disabled"));
+			return false;
+		}
+		if (!RequestBudget.tryConsume(player.getUUID(), player.level().getGameTime(), RequestBudget.Channel.BACKPACK)) {
 			return false;
 		}
 		if (!CombatBackpack.openMenu(player)) {

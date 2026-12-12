@@ -76,7 +76,8 @@ public final class CombatBackpackMenu extends AbstractContainerMenu {
 			}
 
 			@Override public Long getScreenOpeningData(ServerPlayer viewer) {
-				return menu.token;
+				// A rejected createMenu leaves no token; do not NPE the open path.
+				return menu == null ? 0L : menu.token;
 			}
 		}).isPresent();
 	}

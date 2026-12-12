@@ -10,6 +10,9 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
  *
  * <p>Closing is also a cancel condition: the authoritative eat is dropped without
  * consuming. The server does not trust a hidden client progress bar instead.
+ *
+ * @deprecated S3c closes through the vanilla container lifecycle; this v1 payload
+ * is no longer registered and remains only for the legacy codec test.
  */
 public record CombatBackpackClosePayload() implements CustomPacketPayload {
 	public static final CustomPacketPayload.Type<CombatBackpackClosePayload> TYPE =

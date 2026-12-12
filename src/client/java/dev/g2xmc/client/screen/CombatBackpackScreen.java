@@ -213,6 +213,11 @@ public final class CombatBackpackScreen extends AbstractContainerScreen<CombatBa
 
 	@Override
 	public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+		// The inventory binding may be a mouse button; keyPressed cannot see that.
+		if (minecraft.options.keyInventory.matchesMouse(event)) {
+			onClose();
+			return true;
+		}
 		BackpackLayout p = BackpackLayout.fit(width, height);
 		if (event.button() != 0 || !p.fits() || eatingSlot() >= 0) return true;
 		int slot = p.slotAt(event.x(), event.y());
