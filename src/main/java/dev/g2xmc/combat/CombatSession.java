@@ -1,7 +1,9 @@
 package dev.g2xmc.combat;
 
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 import net.minecraft.server.level.ServerPlayer;
@@ -9,20 +11,26 @@ import net.minecraft.server.level.ServerPlayer;
 /**
  * Combat modality: a per-session state, not save data.
  *
- * <p>Normal mode leaves Minecraft alone. Entering combat mode snapshots the
- * player's hunger and turns it into a stamina bonus multiplier, freezes hunger
- * (no drain, no natural regen) and hands the player the G2 rules.
+ * <p>Normal mode leaves Minecraft alone. Entering combat mode applies the G2 rules and
+ * raises the stamina cap according to the player's hunger. It deliberately does
+ * <b>not</b> freeze hunger or saturation any more (issue #38): the vanilla exhaustion
+ * system keeps running, and food-related healing is limited by the regeneration limit
+ * instead of by rewriting the food bar every tick.
  *
  * <h2>Hunger to stamina</h2>
- * The stamina cap is the stat-granted cap scaled by
- * {@code 0.10 + 0.90 * hunger / 20}, so an empty bar still leaves 10% and a full
- * bar leaves 100%. Linear on purpose: it maps the 0..20 hunger range onto a
- * 0.10..1.00 multiplier with no dead zone.
+ * The stamina cap is the stat-granted cap scaled by {@code 0.10 + 0.90 * hunger / 20},
+ * evaluated from the <em>current</em> hunger every time (issue #38 §4). A falling cap
+ * clamps the current stamina down; a rising cap only enlarges the capacity and never
+ * fills it for free.
  *
  * <h2>Lifecycle</h2>
- * Deliberately session-scoped: a relog or a death drops back to normal mode,
- * because carrying "combat mode with a frozen hunger bar" across a login would
- * leave a player unable to eat with no obvious way out.
+ * Deliberately session-scoped: a relog or a death drops back to normal mode.
+ *
+ * <p>The 200-tick exit window is separate from the session. A manual exit records
+ * {@code LEFT_AT}; a disconnect keeps it (a reconnect inside the window must not
+ * restore fast regeneration early); a real death clears it, together with the food
+ * timers. An {@code alive=true} respawn (a data-preserving replacement such as a
+ * dimension change) also ends the session but keeps a running window and the timers.
  */
 public final class CombatSession {
 	/** Minimum fraction of the stamina cap at zero hunger. */
@@ -33,28 +41,25 @@ public final class CombatSession {
 	/**
 	 * How long after leaving combat the resource pools refuse to refill on re-entry.
 	 *
-	 * <p>Security audit SEC-02: entering combat refills stamina, shield and armour
-	 * capacity. Without a cooldown, a player nearly out of stamina could toggle
-	 * combat off and on and be handed a full set mid-fight. 30 s is longer than the
-	 * regen those pools would give in the same time, so the trick costs more than
-	 * simply waiting and cannot be used to win a fight.
+	 * <p>Security audit SEC-02: entering combat refills stamina and shield capacity.
+	 * Without a cooldown, a player nearly out of stamina could toggle combat off and on
+	 * and be handed a full set mid-fight. 30 s is longer than the regen those pools would
+	 * give in the same time, so the trick costs more than simply waiting.
 	 */
 	public static final int REENTRY_COOLDOWN_TICKS = 600;
 
-	private static final Map<UUID, Snapshot> SESSIONS = new HashMap<>();
+	/**
+	 * How long after leaving combat the vanilla saturation fast-regeneration branch stays
+	 * disabled (issue #38 ruling: 200 ticks).
+	 *
+	 * <p>Only that branch is suppressed; ordinary food regeneration and every other heal
+	 * keep working, and after the window non-combat behaviour is fully vanilla again.
+	 */
+	public static final int EXIT_REGEN_WINDOW_TICKS = 200;
+
+	private static final Set<UUID> SESSIONS = new HashSet<>();
 	/** When each player last left combat, in game ticks. */
 	private static final Map<UUID, Long> LEFT_AT = new HashMap<>();
-
-	/**
-	 * What was captured on entry.
-	 *
-	 * @param hungerFraction  hunger/20 at the moment of entering
-	 * @param initialHunger   the raw hunger value, kept for diagnostics
-	 * @param saturation      the saturation value at entry, restored every tick
-	 * @param lastHealth      health observed at the end of the previous tick
-	 */
-	private record Snapshot(double hungerFraction, int initialHunger, float saturation, float lastHealth) {
-	}
 
 	private CombatSession() {
 	}
@@ -67,95 +72,77 @@ public final class CombatSession {
 		return MIN_HUNGER_FRACTION + (1.0 - MIN_HUNGER_FRACTION) * clamped;
 	}
 
-	/** Enters combat mode, capturing the hunger snapshot. Idempotent. */
+	/**
+	 * Saturation as a fraction of the current hunger, clamped to 0..1.
+	 *
+	 * <p>Issue #38 ruling: {@code saturation / current food}, not {@code /20}; at zero
+	 * hunger the fraction is 0 by definition. This is a different quantity from the cap
+	 * multiplier above, which uses hunger/20 — do not mix the two.
+	 */
+	public static double saturationFraction(ServerPlayer player) {
+		int food = player.getFoodData().getFoodLevel();
+		if (food <= 0) {
+			return 0.0;
+		}
+		double fraction = player.getFoodData().getSaturationLevel() / food;
+		return Math.max(0.0, Math.min(1.0, fraction));
+	}
+
+	/** Enters combat mode. Idempotent. */
 	public static void enter(ServerPlayer player) {
 		if (!CombatState.isActive(player.getUUID())) {
 			return;
 		}
-		if (SESSIONS.containsKey(player.getUUID())) {
-			return;
-		}
-		double fraction = player.getFoodData().getFoodLevel() / FULL_HUNGER;
-		SESSIONS.put(player.getUUID(), new Snapshot(
-				fraction,
-				player.getFoodData().getFoodLevel(),
-				player.getFoodData().getSaturationLevel(),
-				player.getHealth()));
+		SESSIONS.add(player.getUUID());
 	}
 
 	/**
-	 * Keeps hunger frozen and natural regen off while in combat mode.
+	 * Kept for the revive path; there is nothing to roll back any more.
 	 *
-	 * <p>Rather than a Mixin into {@code FoodData#tick}, the values are written
-	 * back every tick: hunger cannot drain because the level is re-set to the
-	 * snapshot, and saturation cannot fund regen for the same reason. Any leftover
-	 * regen is undone by comparing health against the previous tick.
-	 *
-	 * <p>This currently blocks <em>all</em> healing in combat mode, which matches
-	 * the design while no healing item exists. When one is added, narrow this to
-	 * "only block the natural-regeneration amount".
-	 */
-	public static void enforce(ServerPlayer player) {
-		Snapshot snapshot = SESSIONS.get(player.getUUID());
-		if (snapshot == null) {
-			return;
-		}
-		player.getFoodData().setFoodLevel(snapshot.initialHunger());
-		player.getFoodData().setSaturation(snapshot.saturation());
-
-		float health = player.getHealth();
-		if (health > snapshot.lastHealth() && health > 0.0f) {
-			// Undo whatever healed the player this tick (natural regen in practice).
-			player.setHealth(snapshot.lastHealth());
-			health = snapshot.lastHealth();
-		}
-		SESSIONS.put(player.getUUID(), new Snapshot(
-				snapshot.hungerFraction(), snapshot.initialHunger(), snapshot.saturation(), health));
-	}
-
-	/**
-	 * Accepts a deliberate health change as the new baseline.
-	 *
-	 * <p>{@link #enforce} rolls back any health increase, because while no healing
-	 * item exists every increase is natural regeneration. A revive is the one
-	 * legitimate exception, and this is the hook that makes it stick: without it the
-	 * next tick compares 4.0 against the previous baseline of 1.0 and forces the
-	 * player back to the downed floor.
-	 *
-	 * <p>When healing items land, this becomes the general "this heal is allowed"
-	 * entry point instead of a revive-only special case.
+	 * <p>The old implementation compared health against a per-tick baseline and undid any
+	 * increase. Issue #38 wants food healing, potions and other heals to work, so that
+	 * bookkeeping is gone and this call is intentionally empty.
 	 */
 	public static void acceptHealth(ServerPlayer player) {
-		Snapshot snapshot = SESSIONS.get(player.getUUID());
-		if (snapshot == null) {
-			return;
-		}
-		SESSIONS.put(player.getUUID(), new Snapshot(
-				snapshot.hungerFraction(), snapshot.initialHunger(), snapshot.saturation(),
-				player.getHealth()));
+		// Intentionally empty.
 	}
 
 	/**
-	 * Leaves combat mode and drops the snapshot.
+	 * Leaves combat mode.
 	 *
-	 * <p>Only a manual exit arms the re-entry cooldown (review of SEC-02). A
-	 * disconnect or a death must NOT: the lifecycle table in
-	 * {@code CombatResources} says a reconnect and a respawn start full, and arming
-	 * the cooldown there would leave a returning player with a half-empty bar for
-	 * 30 s that they cannot explain.
-	 *
-	 * @param manual {@code true} for a leave the player chose, {@code false} for a
-	 *               disconnect or respawn
+	 * <p>Only a manual exit arms the exit regeneration window and the re-entry cooldown.
+	 * What happens to an already-running window depends on why the session ends:
+	 * <ul>
+	 *   <li>{@link CombatLifecycle.Reason#MANUAL} writes {@code LEFT_AT};</li>
+	 *   <li>{@link CombatLifecycle.Reason#DISCONNECT} keeps it when the session was
+	 *       already over (a reconnect must not restore fast regeneration early) and
+	 *       drops it when the player was still fighting;</li>
+	 *   <li>{@link CombatLifecycle.Reason#REPLACED} keeps it (an alive=true respawn is
+	 *       a dimension change, not a death);</li>
+	 *   <li>{@link CombatLifecycle.Reason#RESPAWN} clears it and the food timers: a
+	 *       real death must not hand the next life the old window or progress.</li>
+	 * </ul>
 	 */
-	public static void exit(ServerPlayer player, boolean manual) {
-		SESSIONS.remove(player.getUUID());
-		if (manual) {
-			// Remember when: a re-entry inside the cooldown must not refill the pools
-			// (security audit SEC-02). See CombatResources#refill(player, fresh).
-			LEFT_AT.put(player.getUUID(), player.level().getGameTime());
-		} else {
-			// A reconnect or respawn starts clean: no carry, no cooldown.
-			LEFT_AT.remove(player.getUUID());
+	public static void exit(ServerPlayer player, CombatLifecycle.Reason reason) {
+		UUID id = player.getUUID();
+		boolean wasInCombat = SESSIONS.remove(id);
+		switch (reason) {
+			case MANUAL -> LEFT_AT.put(id, player.level().getGameTime());
+			case DISCONNECT -> {
+				// A disconnect while fighting starts clean; one after a manual exit keeps
+				// the running window.
+				if (wasInCombat) {
+					LEFT_AT.remove(id);
+				}
+			}
+			case REPLACED -> {
+				// Alive=true replacement (dimension change): the session ends but the
+				// window and the food timers survive.
+			}
+			case RESPAWN -> {
+				LEFT_AT.remove(id);
+				FoodTimers.forget(id);
+			}
 		}
 	}
 
@@ -166,24 +153,42 @@ public final class CombatSession {
 	 * past, gets a full refill on entry — only a rapid toggle is penalised.
 	 */
 	public static boolean withinReentryCooldown(ServerPlayer player) {
+		return within(player, REENTRY_COOLDOWN_TICKS);
+	}
+
+	/**
+	 * True when the player left combat less than {@link #EXIT_REGEN_WINDOW_TICKS} ago.
+	 *
+	 * <p>Used by the regeneration limit to keep the saturation fast branch off just after
+	 * a fight, so stepping out for a moment cannot be turned into a burst of healing.
+	 */
+	public static boolean withinExitRegenWindow(ServerPlayer player) {
+		return within(player, EXIT_REGEN_WINDOW_TICKS);
+	}
+
+	private static boolean within(ServerPlayer player, int ticks) {
 		Long leftAt = LEFT_AT.get(player.getUUID());
 		if (leftAt == null) {
 			return false;
 		}
 		long elapsed = player.level().getGameTime() - leftAt;
-		// A negative elapsed means the level clock went backwards (new world); treat
-		// it as expired rather than locking the player out.
-		return elapsed >= 0 && elapsed < REENTRY_COOLDOWN_TICKS;
+		// A negative elapsed means the level clock went backwards (new world); treat it
+		// as expired rather than locking the player out.
+		return elapsed >= 0 && elapsed < ticks;
 	}
 
-	/** The hunger multiplier for this player; 1.0 when not in a session. */
+	/**
+	 * The hunger multiplier for this player: only combat scales the cap (issue #38 §4).
+	 *
+	 * <p>Outside a session the cap must not depend on hunger; otherwise login and respawn
+	 * "full" would mean a smaller cap at low hunger.
+	 */
 	public static double staminaMultiplier(ServerPlayer player) {
-		Snapshot snapshot = SESSIONS.get(player.getUUID());
-		return snapshot == null ? 1.0 : hungerMultiplier(snapshot.hungerFraction());
+		return inSession(player) ? hungerMultiplier(player.getFoodData().getFoodLevel() / FULL_HUNGER) : 1.0;
 	}
 
 	public static boolean inSession(ServerPlayer player) {
-		return SESSIONS.containsKey(player.getUUID());
+		return SESSIONS.contains(player.getUUID());
 	}
 
 	public static void clear(UUID player) {
