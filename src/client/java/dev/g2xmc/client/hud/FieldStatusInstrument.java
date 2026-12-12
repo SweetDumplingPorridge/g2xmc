@@ -36,7 +36,10 @@ final class FieldStatusInstrument {
 		int edgeX = x + w;
 		int drop = wide ? 16 : 5;
 		int endOffset = slope(w - 1, w, drop);
-		int shieldY = y + 21;
+		// The clock icon is 16/20 px tall and starts at y+9; the shield's raised
+		// crest rises 7 px above its baseline. Start the shield below the icon so the
+		// 001/002/007/008 artwork cannot be covered by the shield track.
+		int shieldY = y + (wide ? 37 : 28);
 		int life = shieldY + (wide ? 14 : 17);
 		int lifeHeight = wide ? 25 : 17;
 		int staminaY = life + lifeHeight + (wide ? 1 : 4);

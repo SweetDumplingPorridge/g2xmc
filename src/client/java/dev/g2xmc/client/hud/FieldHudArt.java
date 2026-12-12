@@ -40,7 +40,9 @@ final class FieldHudArt {
 		// Own civil double-hours, not the original title's runtime clock logic.
 		int slot = ((minuteOfDay + 60) % MINUTES_PER_DAY) / 120;
 		// All twelve source alpha bounds fit inside this common padded crop.
-		int shownHeight = wide ? 13 : 11;
+		// The old 11/13 px rendering was technically present but read as missing on
+		// the real client; scale it up so the hour art is legible at 1280/1920/624.
+		int shownHeight = wide ? 20 : 16;
 		int shownWidth = Math.round(shownHeight * 44f / 63);
 		g.blit(RenderPipelines.GUI_TEXTURED, CLOCKS[slot], center - shownWidth / 2, y,
 				18, 1, shownWidth, shownHeight, 44, 63, 64, 64);
