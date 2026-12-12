@@ -1,0 +1,18 @@
+docs: record the route for reusing mature Fabric mods (issue #40, D79)
+
+- add docs/通用功能接入评估-v0.1.md: each first-batch feature with its
+  G2XMC status, candidate version/loader, install side, licence/maintenance,
+  public extension points, G2 rule gap, removal fallback and one of the five
+  verdicts
+- add the route constraints to PLAN.md §9 and D79, index the new document
+- mark the 2026-12-03 evaluation as historical and link the follow-up
+- record the PickLoot sample plan; no integration is claimed
+
+Metadata verified through the Modrinth v2 API and cfwidget on 2026-12-12.
+CurseForge-only entries (the PickLoot licence and the Patchouli port) are
+marked unverified; the sample has not been run.
+
+Verified: ./gradlew build (237 unit tests, DecisionsIndexTest green).
+No src/ change, so GameTest is not rerun for this docs-only diff.
+
+Co-authored-by: CommandCodeBot <noreply@commandcode.ai>

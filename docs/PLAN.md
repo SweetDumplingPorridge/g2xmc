@@ -255,3 +255,31 @@ and skill-guaranteed crits. Backstab uses the target's facing: 60° behind for
 - B1–B7 batches from the plan; each ends with `build` + `runGameTest`.
 - Graduation math, damage-layer ordering, hunger conversion, swap gating, ammo
   refund rounding, backpack restriction and armour durability each have a test.
+
+---
+
+## 9. Route update — generic features: evaluate mature Fabric mods first
+(owner instruction 2026-12-12, issue #40)
+
+Owner words: 「以后对已有成熟 Mod 的通用功能，优先验证现成方案，能直接接入就接入；
+有少量差异时，优先通过配置、数据包、公开 API 或薄适配层获得所需行为。只有接口不足、
+授权允许且收益明确时才考虑适度改造。现成方案无法保留 G2XMC 的玩法、运行边界或维护性
+时，再选择自研。不要因为存在同类就替换主线已有且工作正常的功能。」
+
+Contractual constraints:
+
+- The first batch is the five features listed in issue #40. The per-feature record
+  (G2XMC status, candidate version/loader, install side, licence/maintenance,
+  public extension points, G2 rule gap, removal fallback, verdict) lives in
+  [`通用功能接入评估-v0.1.md`](通用功能接入评估-v0.1.md). Status is one of
+  **主线已实现 / 草稿 / 规划**; verdict is one of
+  **直接接入 / 薄适配 / 授权后改造 / 保留自研 / 暂缓**.
+- Planning and actual integration are separate PRs. This section records the route:
+  it does not change §8's G2 gameplay, does not lift the #39 acceptance, and does
+  not batch-replace a working mainline implementation.
+- No third-party source, JAR or asset is copied, modified or redistributed without
+  a checked licence; versions are locked and real-machine evidence is required
+  before an integration is recorded as adopted. Untested targets stay marked
+  untested.
+- The first validation sample is nearby dropped-item selection (PickLoot) in an
+  isolated 26.2 Fabric save; the plan is in the evaluation document §2.
