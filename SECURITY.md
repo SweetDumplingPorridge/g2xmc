@@ -9,6 +9,33 @@ version or commit, what you observed, and the smallest reproduction you have.
 This is a hobby mod for a single-player-focused Minecraft server. There is no
 bug bounty.
 
+## Publishing findings
+
+The project is public, but not every finding is. What may be written in a public
+comment, issue or PR:
+
+- Ordinary, already-disclosed problems: a missing permission check, a bounds
+  check, a test gap, a documentation drift. These can be discussed in the open.
+- Anything de-identified and authorised by the owner for publication.
+
+What must stay in the private channel (Security → Advisories) and must **not** be
+pasted into a public issue, PR comment or remediation reply:
+
+- A vulnerability that has not been disclosed yet, with enough detail to exploit
+  it.
+- Credentials, tokens, private keys, or any real deployment identifier.
+- Sensitive evidence: production configuration, connection details, customer or
+  player data, internal host names.
+
+Practical consequences for the groups' handoff documents:
+
+- Publishing a conclusion to GitHub is the default for ordinary review work, but
+  it is **not** a requirement that overrides the rules above. When a finding
+  falls in the second list, record it in the private channel and write only that
+  it was handled there — no public link, no detail.
+- A handoff note is a reference, not an authorisation. Reading it does not grant
+  permission to publish anything.
+
 ## Scope
 
 In scope:
