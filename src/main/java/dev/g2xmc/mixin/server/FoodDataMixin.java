@@ -51,9 +51,12 @@ public abstract class FoodDataMixin {
 
 	@Inject(method = "tick", at = @At("HEAD"), cancellable = true)
 	private void g2$limitCombatRegeneration(ServerPlayer player, CallbackInfo ci) {
-		// A downed player is alive at floor health; neither starvation nor food
-		// regeneration may advance until revived or killed (issue #45).
-		if (dev.g2xmc.combat.Downed.isDowned(player)) {
+		// #44: dead/removed players must not keep food/starvation progress.
+		// #46: a downed player is alive at floor health but must also pause food,
+		// saturation and regeneration until revived or killed. Both gates cancel at
+		// HEAD; neither may replace the other.
+		if (!player.isAlive() || player.isDeadOrDying() || player.getHealth() <= 0.0F
+				|| dev.g2xmc.combat.Downed.isDowned(player)) {
 			FoodTimers.forget(player.getUUID());
 			ci.cancel();
 			return;

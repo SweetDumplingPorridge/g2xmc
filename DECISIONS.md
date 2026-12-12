@@ -80,6 +80,7 @@
 | [D77](#d77--战斗-hud-接入美术组像素仪表并同步精力上限与护盾) | 2026-12-12 | 战斗 HUD 接入美术组像素仪表 + 资源同步 | 已接入，待实机目视 |
 | [D78](#d78--s2-的食物回血限速必须双端加载物理客户端承载整合服) | 2026-12-12 | S2 的 mixin 双端加载 | 已修，待实机 |
 | [D79](#d79--通用功能优先评估成熟-fabric-modissue-40) | 2026-12-12 | 通用功能 Mod 接入路线（issue #40） | 首批结论已记录；PickLoot 小样已跑，其余候选未联调 |
+| [D82](#d82--死亡屏隐藏-hud并让-s2-停止死亡玩家issue-38-边缘缺陷) | 2026-12-12 | 死亡屏 HUD / S2 死亡门控与 HUD 布局 | 已合并 #44，主世界实机 PASS |
 | [D83](#d83--downed-状态一致性ai-不吃倒地目标饥饿暂停退战不假死issue-45) | 2026-12-12 | Downed 状态一致性（issue #45） | 代码已修，待实机复验 |
 
 ---
@@ -1559,4 +1560,28 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
   `a started fuse must defuse... was 1`；均精确失败后恢复。
 - **未验证**：真实客户端复验（倒地时 necromorph 不追、饥饿读数冻结、`g2 combat off` 被拒绝且
   状态/计时保留、扶起/超时正常）；本轮只有无头测试与代码核对，不声称实机 PASS。
+
+## D82 — 死亡屏隐藏 HUD，并让 S2 停止死亡玩家（issue #38 边缘缺陷）
+
+- **日期**：2026-12-12
+- **实机报告**：`#39` 的 `8d68c53` 在真实客户端上，DeathScreen 打开后 G2 HUD 仍叠画；
+  复现中 health 2→3、sat 5→4，说明死亡态仍在跑 S2 食物回血；同时时辰图被护盾轨遮住、
+  624 窗口右侧读数/武器列贴边裁切、默认天赋键 T 与聊天 T 冲突。
+- **修复**：`G2Hud` 在 `player.isDeadOrDying()` 或 `DeathScreen` 时提前返回并清武器条；
+  `FoodDataMixin` 在 tick 头部对 `!isAlive()/isDeadOrDying()/health<=0` 取消并清 `FoodTimers`；
+  `FieldStatusInstrument` 的护盾轨下移到宽屏 `y+37`/紧凑 `y+28`，让出 001–008 时辰图；
+  `FieldHudArt.clock` 从 11/13 px 放大到 16/20 px（实机 226d59f 截图里图标其实在画，但太小
+  且贴着护盾轨，读作“不显示”）；`wide` 阈值 900×300，右侧武器条留 4 px 边距；天赋默认键 T→K。
+- **验证**：`build` **248 单测**；`runGameTest` **152 全过**（新增
+  `aDeadPlayerDoesNotRegenerateFromFood` 与真实 `die()` 后的 `aJustDiedPlayerDoesNotRegenerateFromFood`）。
+  反向去掉死亡门控 → `a dead player must not heal from food, health was 1.5` 与
+  `death must drop the food timers`，精确失败后恢复。
+- **实机反馈（226d59f）**：#44-1 死亡屏隐藏、#44-2 重生入战、#44-3 普通倒地显示、#44-5 S2
+  死亡门控、#44-7 624 布局、#44-8 K 键打开均 PASS；#44-6 时辰图 FAIL（图标太小贴护盾轨）；
+  #44-4/#44-9 NOT RUN。倒地 AI/饥饿/退战状态是独立项（#45/#46），不在本 PR。
+- **实机反馈（7c94f5d）**：#44-6 主世界三档（1920/1280/624 GUI2）的 001/002/007/008 **PASS**；
+  #44-7 624/1280/1920 GUI2 的总高与右侧布局 **PASS**；#44-4 死亡屏 F1/第三人称隐藏 PASS；
+  #44-9 存活回血/饥饿回归 PASS。非主世界时辰、624 GUI3/自动、#44-4 退出后重开仍 **NOT RUN**；
+  #44-1/2/3/5 未在 7c94f5d 重跑，沿用 226d59f 证据。
+- **未验证 / 不声称**：非主世界、GUI3/自动、退出后重开；不把主世界三档 PASS 推到所有画面。
 
