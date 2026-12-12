@@ -61,6 +61,10 @@ public final class Downed {
 			return false;
 		}
 		DOWNED.put(player.getUUID(), 0);
+		// S3: going down is an immediate cancel, not a condition the next eating
+		// tick will notice. A same-tick down -> revive must not let the old request
+		// resume and consume/heal once the player stands up again.
+		CombatBackpack.close(player);
 		player.setHealth(FLOOR_HEALTH);
 		player.setInvulnerable(true);
 		// Going down drops the sights immediately (plan v5 §4.4: 倒地禁开镜).

@@ -44,6 +44,8 @@ public final class CombatEating {
 		INVALID_HINT,
 		NO_ITEM,
 		NOT_FOOD,
+		COOLDOWN,
+		HAND_BUSY,
 		REFUSED_FULL
 	}
 
@@ -135,6 +137,15 @@ public final class CombatEating {
 		// FOOD as "no restriction"; both components are required for a food item.
 		if (food == null || consumable == null) {
 			return Start.NOT_FOOD;
+		}
+		// Match the vanilla hand-use start path: an item on cooldown, or a hand
+		// already using something (bow/spear/food), is not a valid start. Finishing
+		// through finishUsingItem does not check these, so they belong here.
+		if (player.getCooldowns().isOnCooldown(stack)) {
+			return Start.COOLDOWN;
+		}
+		if (player.isUsingItem()) {
+			return Start.HAND_BUSY;
 		}
 		if (!consumable.canConsume(player, stack)) {
 			return Start.REFUSED_FULL;

@@ -5156,6 +5156,83 @@ public final class SliceGameTest {
 		helper.succeed();
 	}
 
+	/** Going down cancels immediately; a same-tick revive must not resume the eat. */
+	@GameTest(maxTicks = 60)
+	public void goingDownCancelsTheEatBeforeARevive(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+		player.getFoodData().setFoodLevel(10);
+		player.getInventory().setItem(0, new ItemStack(Items.APPLE, 2));
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		openCombatBackpack(helper, player);
+		helper.assertTrue(dev.g2xmc.combat.CombatEating.start(player, 0, "")
+				== dev.g2xmc.combat.CombatEating.Start.STARTED, "precondition: the eat started");
+
+		ServerPlayer reviver = helper.makeMockServerPlayerInLevel();
+		helper.assertTrue(dev.g2xmc.combat.Downed.enter(player), "the player must go down");
+		helper.assertFalse(dev.g2xmc.combat.CombatEating.isEating(player),
+				"going down must cancel the eat immediately");
+		helper.assertTrue(dev.g2xmc.combat.CombatBackpack.isOpen(player) == false,
+				"going down must close the backpack session");
+		float expected = player.getMaxHealth()
+				* (float) dev.g2xmc.combat.Downed.REVIVE_HEALTH_FRACTION;
+		helper.assertTrue(dev.g2xmc.combat.Downed.revive(player, reviver),
+				"precondition: the revive succeeds");
+		helper.assertTrue(Math.abs(player.getHealth() - expected) < 0.01f,
+				"the revive health must not be reduced by the cancel, health was "
+						+ player.getHealth());
+
+		for (int i = 0; i < 40; i++) {
+			dev.g2xmc.combat.CombatEating.tick(player);
+		}
+		helper.assertFalse(dev.g2xmc.combat.CombatEating.isEating(player),
+				"the old request must not resume after the revive");
+		helper.assertTrue(player.getInventory().getItem(0).getCount() == 2,
+				"the old request must not consume after the revive");
+		helper.assertTrue(player.getFoodData().getFoodLevel() == 10,
+				"the old request must not feed after the revive");
+		helper.succeed();
+	}
+
+	/** The start path checks the same cooldown a hand use would. */
+	@GameTest(maxTicks = 60)
+	public void anItemOnCooldownCannotStartTheEat(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+		player.getFoodData().setFoodLevel(10);
+		player.getInventory().setItem(0, new ItemStack(Items.APPLE, 2));
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		openCombatBackpack(helper, player);
+		player.getCooldowns().addCooldown(player.getInventory().getItem(0), 40);
+
+		helper.assertTrue(dev.g2xmc.combat.CombatEating.start(player, 0, "")
+				== dev.g2xmc.combat.CombatEating.Start.COOLDOWN,
+				"an item on cooldown must not start a backpack eat");
+		helper.succeed();
+	}
+
+	/** A hand already using an item is not a valid backpack-eat start. */
+	@GameTest(maxTicks = 60)
+	public void aBusyHandCannotStartTheEat(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+		player.getFoodData().setFoodLevel(10);
+		// Keep the food in slot 1: the main-hand bow occupies hotbar slot 0.
+		player.getInventory().setItem(1, new ItemStack(Items.APPLE, 2));
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		openCombatBackpack(helper, player);
+		player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND,
+				new ItemStack(Items.BOW));
+		player.startUsingItem(net.minecraft.world.InteractionHand.MAIN_HAND);
+		helper.assertTrue(player.isUsingItem(), "precondition: the hand is using the bow");
+
+		var result = dev.g2xmc.combat.CombatEating.start(player, 1, "");
+		helper.assertTrue(result == dev.g2xmc.combat.CombatEating.Start.HAND_BUSY,
+				"a hand already using an item must not start a backpack eat, was " + result);
+		player.stopUsingItem();
+		helper.succeed();
+	}
+
 	/** A honey bottle comes back as a glass bottle; vanilla handles the remainder. */
 	@GameTest(maxTicks = 120)
 	public void honeyBottleReturnsTheGlassBottle(GameTestHelper helper) {

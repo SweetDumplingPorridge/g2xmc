@@ -414,6 +414,10 @@ public final class G2Commands {
 																Component.literal("该槽为空"));
 														case NOT_FOOD -> ctx.getSource().sendFailure(
 																Component.literal("该物品不是食物"));
+														case COOLDOWN -> ctx.getSource().sendFailure(
+																Component.literal("该物品正在冷却"));
+														case HAND_BUSY -> ctx.getSource().sendFailure(
+																Component.literal("正在使用其他物品"));
 														case REFUSED_FULL -> ctx.getSource().sendFailure(
 																Component.literal("饱食度已满"));
 													}
