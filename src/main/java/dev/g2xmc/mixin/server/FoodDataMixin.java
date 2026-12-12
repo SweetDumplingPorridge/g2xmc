@@ -51,6 +51,13 @@ public abstract class FoodDataMixin {
 
 	@Inject(method = "tick", at = @At("HEAD"), cancellable = true)
 	private void g2$limitCombatRegeneration(ServerPlayer player, CallbackInfo ci) {
+		// A downed player is alive at floor health; neither starvation nor food
+		// regeneration may advance until revived or killed (issue #45).
+		if (dev.g2xmc.combat.Downed.isDowned(player)) {
+			FoodTimers.forget(player.getUUID());
+			ci.cancel();
+			return;
+		}
 		UUID id = player.getUUID();
 		boolean combat = CombatState.isActive(id);
 		boolean exitWindow = !combat && CombatSession.withinExitRegenWindow(player);

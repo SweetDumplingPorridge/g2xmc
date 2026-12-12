@@ -145,11 +145,15 @@ public final class Downed {
 		return true;
 	}
 
-	/** Ends the downed state and performs a real death (timeout or leaving combat). */
+	/** Ends the downed state and performs a real death (timeout). */
 	public static void kill(ServerPlayer player) {
 		clear(player.getUUID());
 		unrestrict(player);
 		if (player.isAlive() && player.level() instanceof ServerLevel level) {
+			// ServerPlayer.die() sends the death packet/drops but does not set health
+			// itself. Without this the client showed DeathScreen while the server
+			// player stayed alive (issue #45: downed -> combat off).
+			player.setHealth(0.0F);
 			player.die(level.damageSources().generic());
 		}
 	}

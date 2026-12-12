@@ -80,6 +80,7 @@
 | [D77](#d77--战斗-hud-接入美术组像素仪表并同步精力上限与护盾) | 2026-12-12 | 战斗 HUD 接入美术组像素仪表 + 资源同步 | 已接入，待实机目视 |
 | [D78](#d78--s2-的食物回血限速必须双端加载物理客户端承载整合服) | 2026-12-12 | S2 的 mixin 双端加载 | 已修，待实机 |
 | [D79](#d79--通用功能优先评估成熟-fabric-modissue-40) | 2026-12-12 | 通用功能 Mod 接入路线（issue #40） | 首批结论已记录；PickLoot 小样已跑，其余候选未联调 |
+| [D83](#d83--downed-状态一致性ai-不吃倒地目标饥饿暂停退战不假死issue-45) | 2026-12-12 | Downed 状态一致性（issue #45） | 代码已修，待实机复验 |
 
 ---
 
@@ -1534,4 +1535,25 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
 - **未核对 / 未执行**：Patchouli 非官方移植的具体发布包许可、实际装法与 G2 兼容、除 PickLoot
   外的候选联调；PickLoot 小样已由测试组执行并经审核组转回（不采用）。元数据是 2026-12-12 的
   公开快照，实际接入前必须再锁一次版本并重核许可证。
+
+---
+
+## D83 — Downed 状态一致性：AI 不吃倒地目标、饥饿暂停、退战不假死（issue #45）
+
+- **日期**：2026-12-12
+- **编号**：D80–D82 预留给 #42/#44；本条在 #45 分支独立编号。
+- **AI**：`NecromorphEntity` 的玩家/通用 LivingEntity 目标选择排除 `Downed` 玩家，
+  `canAttack` 拒绝倒地目标，`tick` 对刚倒地的既有目标 `setTarget(null)`；不再追击/攻击倒地玩家。
+- **饥饿/回血**：`FoodDataMixin` 在 tick 头部读 `Downed.isDowned`，清 `FoodTimers` 并 cancel；
+  倒地期间不推进饥饿、饱和度或食物回血，复活/超时后恢复正常。
+- **退战一致**：`CombatLifecycle.exit` 的 `MANUAL` 不再 `Downed.kill`，改为清倒地并保持
+  `FLOOR_HEALTH`（1 HP）存活；倒地不是死亡，退战不产生客户端 DeathScreen。10 s 超时仍走
+  `Downed.kill`，并在 `die()` 前把 health 置 0，修正“客户端死亡屏/服务端 alive”脱节。
+  **这条取代**了 `CombatLifecycle` 原 javadoc / plan v5 §1 的“手动退战即死亡”规则。
+- **验证**：`runGameTest` **154 全过**（新增 4：倒地不推进食物/回血、手动退战不杀、超时真实死亡、
+  necromorph 不攻击/丢倒地目标）。反向 3 条：去掉倒地食物门控 → `health was 2.0`；
+  手动退战恢复 `Downed.kill` → `a downed manual exit must not kill`；`die()` 前不置 0 →
+  `the timeout death must leave an unalive player`；均精确失败后恢复。
+- **未验证**：真实客户端复验（倒地时 necromorph 不追、饥饿读数冻结、`g2 combat off` 无
+  DeathScreen、alive 一致）；本轮只有无头测试与代码核对，不声称实机 PASS。
 

@@ -15,10 +15,12 @@ import net.minecraft.world.entity.ai.goal.MeleeAttackGoal;
 import net.minecraft.world.entity.ai.goal.RandomLookAroundGoal;
 import net.minecraft.world.entity.ai.goal.RangedAttackGoal;
 import net.minecraft.world.entity.ai.goal.WaterAvoidingRandomStrollGoal;
+import dev.g2xmc.combat.Downed;
 import net.minecraft.world.entity.ai.goal.target.HurtByTargetGoal;
 import net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal;
 import net.minecraft.world.entity.monster.zombie.Zombie;
 import net.minecraft.world.entity.monster.RangedAttackMob;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.arrow.Arrow;
 import net.minecraft.world.item.ItemStack;
@@ -63,9 +65,18 @@ public class NecromorphEntity extends Zombie implements RangedAttackMob, Necromo
 		this.goalSelector.addGoal(8, new RandomLookAroundGoal(this));
 
 		this.targetSelector.addGoal(1, new HurtByTargetGoal(this));
-		this.targetSelector.addGoal(2, new NearestAttackableTargetGoal<>(this, Player.class, true));
+		// A downed player is alive at floor health but is not a normal AI target
+		// (issue #45). Exclude them from both the player and generic living goals.
+		this.targetSelector.addGoal(2, new NearestAttackableTargetGoal<>(this, Player.class, true,
+				(entity, serverLevel) -> !(entity instanceof ServerPlayer player && Downed.isDowned(player))));
 		this.targetSelector.addGoal(3, new NearestAttackableTargetGoal<LivingEntity>(this, LivingEntity.class, 10, true, false,
-				(entity, serverLevel) -> entity != null && !(entity instanceof NecromorphEntity)));
+				(entity, serverLevel) -> entity != null && !(entity instanceof NecromorphEntity)
+						&& !(entity instanceof ServerPlayer player && Downed.isDowned(player))));
+	}
+
+	@Override
+	public boolean canAttack(LivingEntity target) {
+		return !(target instanceof ServerPlayer player && Downed.isDowned(player)) && super.canAttack(target);
 	}
 
 	@Override
@@ -183,6 +194,11 @@ public class NecromorphEntity extends Zombie implements RangedAttackMob, Necromo
 		super.tick();
 		if (this.level().isClientSide()) {
 			return;
+		}
+		// An existing target that just went down is dropped; target selection also
+		// excludes downed players, but this covers the transition tick.
+		if (this.getTarget() instanceof ServerPlayer player && Downed.isDowned(player)) {
+			this.setTarget(null);
 		}
 
 		// Stalker variant blinks behind its target.

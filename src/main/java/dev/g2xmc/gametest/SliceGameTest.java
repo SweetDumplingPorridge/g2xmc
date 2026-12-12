@@ -1439,6 +1439,88 @@ public final class SliceGameTest {
 		helper.succeed();
 	}
 
+	/** Downed pauses starvation/regeneration; no health/food change while waiting. */
+	@GameTest(maxTicks = 140)
+	public void downedPlayersDoNotAdvanceFoodOrRegeneration(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+		player.getFoodData().setFoodLevel(20);
+		player.getFoodData().setSaturation(5.0f);
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		dev.g2xmc.combat.Downed.enter(player);
+		helper.assertTrue(dev.g2xmc.combat.Downed.isDowned(player), "precondition: downed");
+		float health = player.getHealth();
+
+		for (int i = 0; i < 120; i++) {
+			player.getFoodData().tick(player);
+		}
+		helper.assertTrue(player.getHealth() == health,
+				"downed must not heal from food, health was " + player.getHealth());
+		helper.assertTrue(player.getFoodData().getFoodLevel() == 20,
+				"downed must not consume hunger, food was " + player.getFoodData().getFoodLevel());
+		helper.assertTrue(player.getFoodData().getSaturationLevel() == 5.0f,
+				"downed must not consume saturation, sat was " + player.getFoodData().getSaturationLevel());
+		dev.g2xmc.combat.Downed.clear(player.getUUID());
+		helper.succeed();
+	}
+
+	/** Leaving combat while downed clears the state without a death screen. */
+	@GameTest(maxTicks = 40)
+	public void aManualExitWhileDownedClearsWithoutKilling(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		dev.g2xmc.combat.Downed.enter(player);
+		helper.assertTrue(dev.g2xmc.combat.Downed.isDowned(player), "precondition: downed");
+
+		dev.g2xmc.combat.CombatLifecycle.exit(player,
+				dev.g2xmc.combat.CombatLifecycle.Reason.MANUAL);
+		helper.assertFalse(dev.g2xmc.combat.Downed.isDowned(player),
+				"a manual exit must clear the downed state");
+		helper.assertTrue(player.isAlive(), "a downed manual exit must not kill");
+		helper.assertTrue(player.getHealth() == dev.g2xmc.combat.Downed.FLOOR_HEALTH,
+				"the player must stay at floor health, was " + player.getHealth());
+		helper.succeed();
+	}
+
+	/** The timeout path still performs a real, consistent death. */
+	@GameTest(maxTicks = 40)
+	public void aDownedTimeoutKillsWithZeroHealth(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		dev.g2xmc.combat.Downed.enter(player);
+		dev.g2xmc.combat.Downed.kill(player);
+
+		helper.assertFalse(player.isAlive(), "the timeout death must leave an unalive player");
+		helper.assertTrue(player.getHealth() == 0.0f,
+				"the timeout death must set health 0, was " + player.getHealth());
+		helper.assertFalse(dev.g2xmc.combat.Downed.isDowned(player),
+				"the timeout death must clear the downed state");
+		helper.succeed();
+	}
+
+	/** Necromorphs drop and refuse a player who just went down. */
+	@GameTest(maxTicks = 60)
+	public void necromorphsDoNotTargetDownedPlayers(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		dev.g2xmc.combat.Downed.enter(player);
+
+		net.minecraft.world.entity.Mob mob = dev.g2xmc.world.NecromorphSpawner.spawn(
+				helper.getLevel(), player.blockPosition(), dev.g2xmc.entity.Variant.MELEE, false, false);
+		helper.assertTrue(mob != null, "precondition: the necromorph spawned");
+		helper.assertFalse(mob.canAttack(player), "a downed player must not be attackable");
+		mob.setTarget(player);
+		mob.tick();
+		helper.assertTrue(mob.getTarget() == null,
+				"an existing target that goes down must be dropped, was " + mob.getTarget());
+		mob.discard();
+		dev.g2xmc.combat.Downed.clear(player.getUUID());
+		helper.succeed();
+	}
+
 	/** Assigning swaps the held item with the slot, so nothing is duplicated or lost. */
 	@GameTest(maxTicks = 40)
 	public void assigningAWeaponSlotExchangesInsteadOfDuplicating(GameTestHelper helper) {

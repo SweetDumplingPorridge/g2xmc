@@ -20,8 +20,10 @@ import net.minecraft.server.level.ServerPlayer;
  * <p>So the exit is one method with an explicit reason. The reasons keep their
  * genuinely different semantics:
  * <ul>
- *   <li>{@link Reason#MANUAL} — leaving combat while downed is a death (the
- *       downed state only exists inside combat mode, plan v5 §1);</li>
+ *   <li>{@link Reason#MANUAL} — leaving combat clears a downed state but does not
+ *       kill: the player stays alive at floor health. The old kill path left
+ *       health&gt;0 on the server while the client received a death screen
+ *       (issue #45); a downed state is not a death until the timeout.</li>
  *   <li>{@link Reason#DISCONNECT} — drop the session without killing anyone; keep a
  *       running exit window, and do not re-send a snapshot to a client that is gone;</li>
  *   <li>{@link Reason#RESPAWN} — a real death: drop the session, clear the exit window
@@ -82,14 +84,12 @@ public final class CombatLifecycle {
 		QuickMelee.clear(id);
 
 		if (Downed.isDowned(player)) {
-			if (reason == Reason.MANUAL) {
-				Downed.kill(player);
-			} else {
-				// Only a manual leave turns the downed state into a death. A disconnect,
-				// real respawn or alive replacement drops the state without another kill.
-				Downed.clear(id);
-				Downed.unrestrict(player);
-			}
+			// Leaving combat ends the downed state without a kill, on every reason.
+			// A downed player is alive (health=1); sending the client a death packet
+			// while the server stays alive was the issue #45 mismatch. The 10 s timeout
+			// still uses Downed.kill for a real death.
+			Downed.clear(id);
+			Downed.unrestrict(player);
 		} else if (wasActive) {
 			// Defensive: only a session that existed can have left an entity modifier
 			// behind. Doing this unconditionally would also clear invulnerability that
