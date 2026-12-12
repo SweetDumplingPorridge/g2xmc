@@ -1439,6 +1439,294 @@ public final class SliceGameTest {
 		helper.succeed();
 	}
 
+	/** Downed pauses starvation/regeneration; no health/food change while waiting. */
+	@GameTest(maxTicks = 140)
+	public void downedPlayersDoNotAdvanceFoodOrRegeneration(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+		player.getFoodData().setFoodLevel(20);
+		player.getFoodData().setSaturation(5.0f);
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		dev.g2xmc.combat.Downed.enter(player);
+		helper.assertTrue(dev.g2xmc.combat.Downed.isDowned(player), "precondition: downed");
+		float health = player.getHealth();
+
+		for (int i = 0; i < 120; i++) {
+			player.getFoodData().tick(player);
+		}
+		helper.assertTrue(player.getHealth() == health,
+				"downed must not heal from food, health was " + player.getHealth());
+		helper.assertTrue(player.getFoodData().getFoodLevel() == 20,
+				"downed must not consume hunger, food was " + player.getFoodData().getFoodLevel());
+		helper.assertTrue(player.getFoodData().getSaturationLevel() == 5.0f,
+				"downed must not consume saturation, sat was " + player.getFoodData().getSaturationLevel());
+		dev.g2xmc.combat.Downed.clear(player.getUUID());
+		helper.succeed();
+	}
+
+	/** Owner ruling D83: a downed player cannot manually leave combat. */
+	@GameTest(maxTicks = 60)
+	public void manualExitWhileDownedIsRefused(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		dev.g2xmc.combat.Downed.enter(player);
+		helper.assertTrue(dev.g2xmc.combat.Downed.isDowned(player), "precondition: downed");
+		for (int i = 0; i < 50; i++) {
+			dev.g2xmc.combat.Downed.tick(player, false);
+		}
+
+		helper.assertFalse(dev.g2xmc.combat.WeaponSlots.setCombat(player, false),
+				"the manual exit must report refusal");
+		helper.assertTrue(dev.g2xmc.combat.CombatState.isActive(player.getUUID()),
+				"refusal must keep combat mode");
+		helper.assertTrue(dev.g2xmc.combat.Downed.isDowned(player),
+				"refusal must keep the downed state");
+		helper.assertTrue(player.getHealth() == dev.g2xmc.combat.Downed.FLOOR_HEALTH,
+				"refusal must not change health, was " + player.getHealth());
+		helper.assertFalse(dev.g2xmc.combat.CombatLifecycle.exit(player,
+				dev.g2xmc.combat.CombatLifecycle.Reason.MANUAL),
+				"the shared manual exit must also refuse");
+		helper.assertTrue(dev.g2xmc.combat.CombatState.isActive(player.getUUID()),
+				"direct manual exit must not change combat mode");
+		helper.assertTrue(dev.g2xmc.combat.Downed.isDowned(player),
+				"direct manual exit must not clear downed");
+
+		// The timer survived the refusal: 50 + 149 = 199 must not time out; the next
+		// tick still reaches the 200-tick timeout.
+		boolean timedOut = false;
+		for (int i = 0; i < 149; i++) {
+			timedOut = dev.g2xmc.combat.Downed.tick(player, false);
+		}
+		helper.assertFalse(timedOut, "the refusal must not reset or advance the timer");
+		helper.assertTrue(dev.g2xmc.combat.Downed.tick(player, false),
+				"the 200th tick must still time out");
+		dev.g2xmc.combat.Downed.clear(player.getUUID());
+		helper.succeed();
+	}
+
+	/** Disconnect still clears downed without going through the manual refusal. */
+	@GameTest(maxTicks = 40)
+	public void aDownedDisconnectStillClearsTheState(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		dev.g2xmc.combat.Downed.enter(player);
+		dev.g2xmc.combat.CombatLifecycle.exit(player,
+				dev.g2xmc.combat.CombatLifecycle.Reason.DISCONNECT);
+
+		helper.assertFalse(dev.g2xmc.combat.Downed.isDowned(player),
+				"disconnect must clear the downed state");
+		helper.assertFalse(dev.g2xmc.combat.CombatState.isActive(player.getUUID()),
+				"disconnect must end the session");
+		helper.assertTrue(player.isAlive(), "disconnect must not kill the downed player");
+		helper.succeed();
+	}
+
+	/** The timeout path still performs a real, consistent death. */
+	@GameTest(maxTicks = 40)
+	public void aDownedTimeoutKillsWithZeroHealth(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		dev.g2xmc.combat.Downed.enter(player);
+		dev.g2xmc.combat.Downed.kill(player);
+
+		helper.assertFalse(player.isAlive(), "the timeout death must leave an unalive player");
+		helper.assertTrue(player.getHealth() == 0.0f,
+				"the timeout death must set health 0, was " + player.getHealth());
+		helper.assertFalse(dev.g2xmc.combat.Downed.isDowned(player),
+				"the timeout death must clear the downed state");
+		helper.succeed();
+	}
+
+	/** Necromorphs drop and refuse a player who just went down. */
+	@GameTest(maxTicks = 60)
+	public void necromorphsDoNotTargetDownedPlayers(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		dev.g2xmc.combat.Downed.enter(player);
+
+		net.minecraft.world.entity.Mob mob = dev.g2xmc.world.NecromorphSpawner.spawn(
+				helper.getLevel(), player.blockPosition(), dev.g2xmc.entity.Variant.MELEE, false, false);
+		helper.assertTrue(mob != null, "precondition: the necromorph spawned");
+		helper.assertFalse(mob.canAttack(player), "a downed player must not be attackable");
+		mob.setTarget(player);
+		mob.tick();
+		helper.assertTrue(mob.getTarget() == null,
+				"an existing target that goes down must be dropped, was " + mob.getTarget());
+		mob.discard();
+		dev.g2xmc.combat.Downed.clear(player.getUUID());
+		helper.succeed();
+	}
+
+	/** Sets Mob.target directly; useful when the fixture player is not attackable. */
+	private static void setRawTarget(net.minecraft.world.entity.Mob mob,
+			net.minecraft.world.entity.LivingEntity target) {
+		Class<?> type = mob.getClass();
+		while (type != null) {
+			try {
+				var field = type.getDeclaredField("target");
+				field.setAccessible(true);
+				field.set(mob, target);
+				return;
+			} catch (NoSuchFieldException ignored) {
+				type = type.getSuperclass();
+			} catch (IllegalAccessException exception) {
+				throw new IllegalStateException(exception);
+			}
+		}
+		throw new IllegalStateException("Mob.target not found");
+	}
+
+	/** A fuse already at the threshold must not advance on the downed transition tick. */
+	@GameTest(maxTicks = 80)
+	public void creeperFuseDoesNotCrossTheThresholdOnTheDownedTick(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+		player.setHealth(20.0f);
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+
+		var creeper = (dev.g2xmc.entity.NecromorphCreeper) dev.g2xmc.world.NecromorphSpawner.spawnBody(
+				helper.getLevel(), player.blockPosition().offset(2, 0, 0),
+				dev.g2xmc.entity.G2Entities.NECROMORPH_CREEPER,
+				dev.g2xmc.entity.Variant.BOMBER, false, false);
+		helper.assertTrue(creeper != null, "precondition: the creeper spawned");
+		setRawTarget(creeper, player);
+		setRawSwell(creeper, 29);
+		creeper.setSwellDir(1);
+
+		dev.g2xmc.combat.Downed.enter(player);
+		creeper.tick();
+		helper.assertTrue(creeper.isAlive(), "the downed transition must not explode at the fuse threshold");
+		helper.assertTrue(creeper.getSwellDir() <= 0,
+				"the downed transition must reverse the fuse, was " + creeper.getSwellDir());
+		for (int i = 0; i < 5; i++) {
+			creeper.tick();
+			helper.assertTrue(creeper.isAlive(), "the fuse must keep decaying after the transition");
+		}
+		creeper.discard();
+
+		// Alive control: the same threshold still explodes when the target stays up.
+		dev.g2xmc.combat.Downed.clear(player.getUUID());
+		dev.g2xmc.combat.Downed.unrestrict(player);
+		player.setHealth(20.0f);
+		var control = (dev.g2xmc.entity.NecromorphCreeper) dev.g2xmc.world.NecromorphSpawner.spawnBody(
+				helper.getLevel(), player.blockPosition().offset(10, 0, 0),
+				dev.g2xmc.entity.G2Entities.NECROMORPH_CREEPER,
+				dev.g2xmc.entity.Variant.BOMBER, false, false);
+		helper.assertTrue(control != null, "precondition: the control creeper spawned");
+		setRawTarget(control, player);
+		setRawSwell(control, 29);
+		control.setSwellDir(1);
+		control.tick();
+		helper.assertFalse(control.isAlive(), "an alive target must still let the fuse reach the threshold");
+		control.discard();
+		helper.succeed();
+	}
+
+	/** Sets Creeper.swell directly to place the fuse one tick before its threshold. */
+	private static void setRawSwell(net.minecraft.world.entity.monster.Creeper creeper, int value) {
+		try {
+			var field = net.minecraft.world.entity.monster.Creeper.class.getDeclaredField("swell");
+			field.setAccessible(true);
+			field.setInt(creeper, value);
+		} catch (ReflectiveOperationException exception) {
+			throw new IllegalStateException(exception);
+		}
+	}
+
+	/** The converted skeleton/spider/creeper/enderman inherit the same filter. */
+	@GameTest(maxTicks = 80)
+	public void transformedNecromorphVariantsDoNotTargetDownedPlayers(GameTestHelper helper) {
+		helper.getLevel().getServer().setDifficulty(net.minecraft.world.Difficulty.NORMAL, true);
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+		player.setHealth(20.0f);
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+
+		var types = java.util.List.of(
+				dev.g2xmc.entity.G2Entities.NECROMORPH_SKELETON,
+				dev.g2xmc.entity.G2Entities.NECROMORPH_SPIDER,
+				dev.g2xmc.entity.G2Entities.NECROMORPH_CREEPER,
+				dev.g2xmc.entity.G2Entities.NECROMORPH_ENDERMAN);
+		var variants = java.util.List.of(
+				dev.g2xmc.entity.Variant.RANGED,
+				dev.g2xmc.entity.Variant.MELEE,
+				dev.g2xmc.entity.Variant.BOMBER,
+				dev.g2xmc.entity.Variant.STALKER);
+		var mobs = new java.util.ArrayList<net.minecraft.world.entity.Mob>();
+		for (int i = 0; i < types.size(); i++) {
+			net.minecraft.world.entity.Mob mob = dev.g2xmc.world.NecromorphSpawner.spawnBody(
+					helper.getLevel(), player.blockPosition(), types.get(i), variants.get(i), false, false);
+			helper.assertTrue(mob != null, "precondition: variant " + i + " spawned");
+			setRawTarget(mob, player);
+			helper.assertTrue(mob.getTargetUnchecked() == player,
+					"precondition: variant " + i + " has a raw locked target");
+			mobs.add(mob);
+		}
+
+		dev.g2xmc.combat.Downed.enter(player);
+		helper.assertFalse(dev.g2xmc.entity.Necromorphs.canAttack(player),
+				"the shared predicate must reject a downed player");
+		for (int i = 0; i < mobs.size(); i++) {
+			mobs.get(i).tick();
+			helper.assertTrue(mobs.get(i).getTargetUnchecked() == null,
+					"variant " + i + " must drop a target that went down");
+			mobs.get(i).discard();
+		}
+		dev.g2xmc.combat.Downed.clear(player.getUUID());
+		helper.succeed();
+	}
+
+	/** An already-started creeper fuse stops when its target goes down. */
+	@GameTest(maxTicks = 60)
+	public void creeperSwellStopsWhenTargetGoesDown(GameTestHelper helper) {
+		helper.getLevel().getServer().setDifficulty(net.minecraft.world.Difficulty.NORMAL, true);
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+		player.setHealth(20.0f);
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		var creeper = (dev.g2xmc.entity.NecromorphCreeper) dev.g2xmc.world.NecromorphSpawner.spawnBody(
+				helper.getLevel(), player.blockPosition(),
+				dev.g2xmc.entity.G2Entities.NECROMORPH_CREEPER,
+				dev.g2xmc.entity.Variant.BOMBER, false, false);
+		helper.assertTrue(creeper != null, "precondition: the creeper spawned");
+
+		setRawTarget(creeper, player);
+		helper.assertTrue(creeper.getTargetUnchecked() == player,
+				"precondition: the creeper has a raw locked target");
+		dev.g2xmc.combat.Downed.enter(player);
+		creeper.setSwellDir(1);
+		// Call the transition hook directly: vanilla SwellGoal's cached target is a
+		// separate fixture concern, but this is the exact hook the variant tick uses
+		// after super.tick().
+		dev.g2xmc.entity.Necromorphs.dropDownedTarget(creeper);
+		helper.assertTrue(creeper.getSwellDir() <= 0,
+				"a started fuse must defuse when the target goes down, was " + creeper.getSwellDir());
+		helper.assertTrue(creeper.getTargetUnchecked() == null,
+				"the raw target must be cleared on the transition");
+
+		// Alive control: a normal player is still a valid target and is not defused.
+		dev.g2xmc.combat.Downed.clear(player.getUUID());
+		dev.g2xmc.combat.Downed.unrestrict(player);
+		player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+		player.setHealth(20.0f);
+		setRawTarget(creeper, player);
+		helper.assertTrue(creeper.getTargetUnchecked() == player,
+				"precondition: the control has a raw alive target");
+		creeper.setSwellDir(1);
+		// The new defuse hook must be a no-op for an alive target. Do not run the
+		// vanilla SwellGoal here: its cached target/goal state is a separate fixture
+		// concern and would mask which side reset the fuse.
+		dev.g2xmc.entity.Necromorphs.dropDownedTarget(creeper);
+		helper.assertTrue(creeper.getSwellDir() > 0,
+				"an alive target must keep the fuse going, was " + creeper.getSwellDir());
+		creeper.discard();
+		helper.succeed();
+	}
+
 	/** Assigning swaps the held item with the slot, so nothing is duplicated or lost. */
 	@GameTest(maxTicks = 40)
 	public void assigningAWeaponSlotExchangesInsteadOfDuplicating(GameTestHelper helper) {

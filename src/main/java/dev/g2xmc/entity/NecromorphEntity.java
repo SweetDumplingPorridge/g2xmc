@@ -15,10 +15,12 @@ import net.minecraft.world.entity.ai.goal.MeleeAttackGoal;
 import net.minecraft.world.entity.ai.goal.RandomLookAroundGoal;
 import net.minecraft.world.entity.ai.goal.RangedAttackGoal;
 import net.minecraft.world.entity.ai.goal.WaterAvoidingRandomStrollGoal;
+import dev.g2xmc.combat.Downed;
 import net.minecraft.world.entity.ai.goal.target.HurtByTargetGoal;
 import net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal;
 import net.minecraft.world.entity.monster.zombie.Zombie;
 import net.minecraft.world.entity.monster.RangedAttackMob;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.arrow.Arrow;
 import net.minecraft.world.item.ItemStack;
@@ -61,11 +63,14 @@ public class NecromorphEntity extends Zombie implements RangedAttackMob, Necromo
 		this.goalSelector.addGoal(7, new WaterAvoidingRandomStrollGoal(this, 1.0));
 		this.goalSelector.addGoal(8, new LookAtPlayerGoal(this, Player.class, 8.0f));
 		this.goalSelector.addGoal(8, new RandomLookAroundGoal(this));
+		// Adds filtered targets alongside the inherited zombie goals; canAttack
+		// rejects downed players on both sets.
+		Necromorphs.addTargets(this, this.targetSelector);
+	}
 
-		this.targetSelector.addGoal(1, new HurtByTargetGoal(this));
-		this.targetSelector.addGoal(2, new NearestAttackableTargetGoal<>(this, Player.class, true));
-		this.targetSelector.addGoal(3, new NearestAttackableTargetGoal<LivingEntity>(this, LivingEntity.class, 10, true, false,
-				(entity, serverLevel) -> entity != null && !(entity instanceof NecromorphEntity)));
+	@Override
+	public boolean canAttack(LivingEntity target) {
+		return Necromorphs.canAttack(target) && super.canAttack(target);
 	}
 
 	@Override
@@ -184,6 +189,9 @@ public class NecromorphEntity extends Zombie implements RangedAttackMob, Necromo
 		if (this.level().isClientSide()) {
 			return;
 		}
+		// An existing target that just went down is dropped; target selection also
+		// excludes downed players, but this covers the transition tick.
+		Necromorphs.dropDownedTarget(this);
 
 		// Stalker variant blinks behind its target.
 		if (variant() == Variant.STALKER && this.tickCount % 70 == 0) {

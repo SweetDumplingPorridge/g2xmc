@@ -329,7 +329,12 @@ public final class G2Commands {
 						.then(Commands.literal("combat")
 								.executes(ctx -> {
 									ServerPlayer player = ctx.getSource().getPlayerOrException();
+									boolean wasActive = dev.g2xmc.combat.CombatState.isActive(player.getUUID());
 									boolean active = dev.g2xmc.combat.WeaponSlots.toggleCombat(player);
+									if (wasActive && active) {
+										ctx.getSource().sendFailure(Component.literal("倒地中无法退出战斗"));
+										return 0;
+									}
 									ctx.getSource().sendSuccess(() -> Component.literal(
 											"战斗模式: " + (active ? "开" : "关")), false);
 									return 1;
@@ -342,7 +347,10 @@ public final class G2Commands {
 								}))
 								.then(Commands.literal("off").executes(ctx -> {
 									ServerPlayer player = ctx.getSource().getPlayerOrException();
-									dev.g2xmc.combat.WeaponSlots.setCombat(player, false);
+									if (!dev.g2xmc.combat.WeaponSlots.setCombat(player, false)) {
+										ctx.getSource().sendFailure(Component.literal("倒地中无法退出战斗"));
+										return 0;
+									}
 									ctx.getSource().sendSuccess(() -> Component.literal("战斗模式: 关"), false);
 									return 1;
 								}))
