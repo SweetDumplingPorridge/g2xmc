@@ -1543,8 +1543,10 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
 
 - **日期**：2026-12-12
 - **编号**：D80–D82 预留给 #42/#44；本条在 #45 分支独立编号。
-- **AI**：`NecromorphEntity` 的玩家/通用 LivingEntity 目标选择排除 `Downed` 玩家，
-  `canAttack` 拒绝倒地目标，`tick` 对刚倒地的既有目标 `setTarget(null)`；不再追击/攻击倒地玩家。
+- **AI**：基础体与骷髅/蜘蛛/苦力怕/末影人四种转化变种都保留原版/继承目标，只用
+  `canAttack`（26.2 `TargetingConditions` 会调用）过滤倒地，并在 tick 用 `dropDownedTarget`
+  丢弃刚倒下的既有目标；不清空目标 selector，避免删掉反击、末影人瞪视、蜘蛛光照目标等行为。
+  苦力怕在目标倒下时同时 `setSwellDir(-1)` 熄灭已开始的引信。
 - **饥饿/回血**：`FoodDataMixin` 在 tick 头部读 `Downed.isDowned`，清 `FoodTimers` 并 cancel；
   倒地期间不推进饥饿、饱和度或食物回血，复活/超时后恢复正常。
 - **退战一致（owner 定案）**：倒地时**拒绝手动退战**。`WeaponSlots.setCombat(false)` 在
@@ -1553,7 +1555,7 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
   正常扶起、超时、断线、实际重生继续走各自清理；超时仍 `Downed.kill`，并在 `die()` 前把
   health 置 0。**这条取代**原 javadoc/plan v5 §1 的“手动退战即死亡”，也取代先前草稿的
   “退战 1 HP 存活”。
-- **验证**：`runGameTest` **157 全过**（新增 7：倒地不推进食物/回血、手动退战拒绝且计时保留、
+- **验证**：合并 #44 后 `runGameTest` **159 全过**（本 PR 新增 7：倒地不推进食物/回血、手动退战拒绝且计时保留、
   断线仍清理、超时真实死亡、基础/四种转化变种丢倒地目标、苦力怕膨胀熄灭）。反向 5 条：
   去掉倒地食物门控 → `health was 2.0`；恢复旧手动退战 → `the manual exit must report refusal`；
   `die()` 前不置 0 → `the timeout death must leave an unalive player`；去掉苦力怕熄灭 →

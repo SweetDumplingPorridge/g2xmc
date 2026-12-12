@@ -52,13 +52,12 @@ public final class Necromorphs {
 	}
 
 	/**
-	 * Replaces every inherited target goal with the shared filtered set. The
-	 * vanilla superclasses (skeleton/spider/creeper/enderman) register their own
-	 * player targets; removing them is what makes the filter cover the transformed
-	 * variants too, not just the base body (issue #45 review).
+	 * Adds the shared filtered targets alongside the vanilla goals. The inherited
+	 * target selectors already run through {@code TargetingConditions.canAttack},
+	 * and every variant overrides it, so downed players are skipped without
+	 * deleting retaliation/enderman/spider behaviour (issue #45 review).
 	 */
 	public static void addTargets(Mob mob, net.minecraft.world.entity.ai.goal.GoalSelector targetSelector) {
-		targetSelector.removeAllGoals(goal -> true);
 		targetSelector.addGoal(2, new NearestAttackableTargetGoal<>(mob, Player.class, true,
 				(entity, level) -> !(entity instanceof ServerPlayer player && Downed.isDowned(player))));
 		targetSelector.addGoal(3, new NearestAttackableTargetGoal<>(mob, LivingEntity.class, 10, true, false,
