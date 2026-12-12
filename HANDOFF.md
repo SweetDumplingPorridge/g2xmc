@@ -7,8 +7,8 @@
 | --- | --- | --- |
 | 程序组 | [`handoffs/program/HANDOFF.md`](handoffs/program/HANDOFF.md) | [`handoffs/program/PROMPT.md`](handoffs/program/PROMPT.md)；子代理 `.commandcode/agents/g2-program.md` |
 | 审核组 | [`handoffs/review.md`](handoffs/review.md) | [`handoffs/review-prompt.md`](handoffs/review-prompt.md) |
-| 测试组 | [`handoffs/test.md`](handoffs/test.md) | 先读 `docs/TEST-GROUP.md` |
-| 美术组 | [`handoffs/art.md`](handoffs/art.md) | PR #35 / #36 |
+| 测试组 | [`handoffs/test.md`](handoffs/test.md) | [`handoffs/test-prompt.md`](handoffs/test-prompt.md) |
+| 美术组 | [`handoffs/art/HANDOFF.md`](handoffs/art/HANDOFF.md) | [`handoffs/art/PROMPT.md`](handoffs/art/PROMPT.md)（`handoffs/art.md` 已拆分，仅作指针） |
 | 安全整改组 | [`handoffs/security/HANDOFF.md`](handoffs/security/HANDOFF.md) | [`handoffs/security/PROMPT.md`](handoffs/security/PROMPT.md)；子代理 `handoffs/agents/g2-security.md` |
 
 ## 共享事实（2026-12-12）
