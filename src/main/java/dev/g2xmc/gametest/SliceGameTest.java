@@ -5285,6 +5285,36 @@ public final class SliceGameTest {
 		helper.succeed();
 	}
 
+	/** The registered AFTER_DEATH event (not just the helper) closes the eat. */
+	@GameTest(maxTicks = 60)
+	public void theRegisteredDeathEventClosesTheEatAndSession(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+		player.getFoodData().setFoodLevel(10);
+		player.getInventory().setItem(0, new ItemStack(Items.APPLE, 2));
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		openCombatBackpack(helper, player);
+		helper.assertTrue(dev.g2xmc.combat.CombatEating.start(player, 0, "")
+				== dev.g2xmc.combat.CombatEating.Start.STARTED, "precondition: the eat started");
+
+		player.level().getGameRules().set(net.minecraft.world.level.gamerules.GameRules.KEEP_INVENTORY,
+				true, player.level().getServer());
+		player.setHealth(0.0F);
+		player.die(player.level().damageSources().generic());
+		net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents.AFTER_DEATH.invoker()
+				.afterDeath(player, player.damageSources().generic());
+
+		helper.assertFalse(dev.g2xmc.combat.CombatEating.isEating(player),
+				"the registered death event must cancel the eat");
+		helper.assertFalse(dev.g2xmc.combat.CombatBackpack.isOpen(player),
+				"the registered death event must close the session");
+		helper.assertTrue(player.getInventory().getItem(0).getCount() == 2,
+				"the death event must not consume the item");
+		helper.assertTrue(player.getFoodData().getFoodLevel() == 10,
+				"the death event must not feed");
+		helper.succeed();
+	}
+
 	/** The disconnect exit path closes the session/eat as well. */
 	@GameTest(maxTicks = 60)
 	public void aDisconnectExitClosesTheEatAndSession(GameTestHelper helper) {
