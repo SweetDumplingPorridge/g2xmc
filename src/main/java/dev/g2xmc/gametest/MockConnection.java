@@ -79,6 +79,22 @@ public final class MockConnection {
 	}
 
 	/**
+	 * The last combat-resource companion this connection actually wrote, or
+	 * {@code null} when none was sent (an older server, or combat is off).
+	 */
+	public static dev.g2xmc.net.CombatResourcesPayload lastCombatResources(
+			net.minecraft.server.level.ServerPlayer player) {
+		dev.g2xmc.net.CombatResourcesPayload found = null;
+		for (Object message : drainOutbound(player)) {
+			if (message instanceof net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket packet
+					&& packet.payload() instanceof dev.g2xmc.net.CombatResourcesPayload resources) {
+				found = resources;
+			}
+		}
+		return found;
+	}
+
+	/**
 	 * Drains every outbound packet currently queued on the channel.
 	 *
 	 * @return the packets, oldest first; empty when there is no channel

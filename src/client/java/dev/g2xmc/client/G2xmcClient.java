@@ -6,7 +6,9 @@ import dev.g2xmc.G2xmc;
 import dev.g2xmc.net.CombatActionPayload;
 import dev.g2xmc.net.DodgePayload;
 import dev.g2xmc.net.SkillCastPayload;
+import dev.g2xmc.net.WeaponHudPayload;
 import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLevelEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
@@ -20,6 +22,7 @@ import dev.g2xmc.entity.G2Entities;
 import dev.g2xmc.net.CombatSyncPayload;
 import dev.g2xmc.net.SkillCooldownPayload;
 import net.minecraft.client.KeyMapping;
+import net.minecraft.client.Minecraft;
 import org.lwjgl.glfw.GLFW;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -86,7 +89,8 @@ public final class G2xmcClient implements ClientModInitializer {
 				"key.g2xmc.talent_screen", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_T,
 				KeyMapping.Category.GAMEPLAY));
 
-		HudElementRegistry.attachElementAfter(VanillaHudElements.HOTBAR, G2xmc.id("skill_hud"), new G2Hud());
+		G2Hud combatHud = new G2Hud();
+		HudElementRegistry.attachElementAfter(VanillaHudElements.HOTBAR, G2xmc.id("skill_hud"), combatHud);
 
 		ClientPlayNetworking.registerGlobalReceiver(SkillCooldownPayload.TYPE, (payload, context) ->
 				context.client().execute(() -> SkillCooldownState.start(payload.skillId(), payload.ticks())));
@@ -98,6 +102,13 @@ public final class G2xmcClient implements ClientModInitializer {
 				context.client().execute(() -> ClientCombat.apply(payload.active(), payload.activeSlot(),
 						payload.aiming(), payload.magazines(), payload.capacities(), payload.names(),
 						payload.automatic())));
+
+		ClientPlayNetworking.registerGlobalReceiver(dev.g2xmc.net.CombatResourcesPayload.TYPE,
+				(payload, context) -> context.client().execute(() -> ClientCombat.applyResources(
+						payload.stamina(), payload.staminaMax(), payload.shield())));
+
+		ClientPlayNetworking.registerGlobalReceiver(WeaponHudPayload.TYPE, (payload, context) ->
+				context.client().execute(() -> ClientCombat.applyWeaponHud(payload)));
 
 		ClientPlayNetworking.registerGlobalReceiver(dev.g2xmc.net.DangerZonePayload.TYPE, (payload, context) ->
 				context.client().execute(() -> DangerZoneRenderer.apply(payload)));
@@ -193,12 +204,19 @@ public final class G2xmcClient implements ClientModInitializer {
 		ClientTickEvents.END_LEVEL_TICK.register(level -> {
 			if (level.tickRateManager().runsNormally()) {
 				SkillCooldownState.tick();
+				combatHud.tickWeaponSelection(Minecraft.getInstance());
 			}
 		});
+
+		// A level transition keeps the same combat loadout and connection. The server
+		// re-publishes weapon HUD data; do not clear it here and race that snapshot.
+		// Disconnect and inactive combat snapshots still clear it.
+		ClientLevelEvents.AFTER_CLIENT_LEVEL_CHANGE.register((client, level) -> combatHud.resetWeaponSelection());
 
 		ClientPlayConnectionEvents.DISCONNECT.register((listener, client) -> client.execute(() -> {
 			SkillCooldownState.clear();
 			ClientCombat.reset();
+			combatHud.resetWeaponSelection();
 			DangerZoneRenderer.clear();
 			dev.g2xmc.client.screen.ClientTalent.reset();
 		}));

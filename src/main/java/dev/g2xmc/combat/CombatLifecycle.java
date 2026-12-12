@@ -22,12 +22,14 @@ import net.minecraft.server.level.ServerPlayer;
  * <ul>
  *   <li>{@link Reason#MANUAL} — leaving combat while downed is a death (the
  *       downed state only exists inside combat mode, plan v5 §1);</li>
- *   <li>{@link Reason#DISCONNECT} / {@link Reason#RESPAWN} — drop the session
- *       without killing anyone, and do not re-send a snapshot to a client that
- *       is gone;</li>
- *   <li>{@link Reason#SERVER_STOP} — the entity is about to be discarded, so only
- *       the static tables matter (handled by {@code ServerState}).</li>
+ *   <li>{@link Reason#DISCONNECT} — drop the session without killing anyone; keep a
+ *       running exit window, and do not re-send a snapshot to a client that is gone;</li>
+ *   <li>{@link Reason#RESPAWN} — a real death: drop the session, clear the exit window
+ *       and the food timers so the next life starts clean, and do not re-send;</li>
+ *   <li>{@link Reason#REPLACED} — an alive=true replacement (dimension change): drop
+ *       the session, keep a running window and the timers, and resend the snapshot.</li>
  * </ul>
+ * <p>{@code SERVER_STOP} is handled by {@code ServerState} (only static tables matter).
  *
  * <p>Session-scoped state (pools, swap, aim, recoil, melee cooldown) is always
  * dropped. Save data is never touched, and skill cooldowns are deliberately not
@@ -40,8 +42,13 @@ public final class CombatLifecycle {
 		MANUAL,
 		/** The connection ended. */
 		DISCONNECT,
-		/** The player respawned after a real death. */
-		RESPAWN
+		/** The player respawned after a real death. Clears the exit window and food timers. */
+		RESPAWN,
+		/**
+		 * The player was replaced by an {@code alive=true} respawn (dimension change,
+		 * all data kept). Not a death: a running exit window and food timers survive.
+		 */
+		REPLACED
 	}
 
 	private CombatLifecycle() {
@@ -65,9 +72,10 @@ public final class CombatLifecycle {
 		// modifier from the entity), plate capacity, and the handling records.
 		// CombatSession.exit runs first: it records the leave time, which the plate
 		// clear reads to decide whether a quick re-entry may refill (SEC-02).
-		// Only a manual leave arms the re-entry cooldown; a disconnect or respawn
-		// starts full (review of SEC-02, see the lifecycle table in CombatResources).
-		CombatSession.exit(player, reason == Reason.MANUAL);
+		// Only a manual leave arms the re-entry cooldown; a disconnect, a real death
+		// and an alive=true replacement each handle the running exit window differently
+		// (see CombatSession.exit).
+		CombatSession.exit(player, reason);
 		CombatResources.exit(player, reason == Reason.MANUAL);
 		G2Armor.clearForExit(player);
 		FireRateGate.clear(id);
@@ -80,7 +88,8 @@ public final class CombatLifecycle {
 			if (reason == Reason.MANUAL) {
 				Downed.kill(player);
 			} else {
-				// A disconnect/respawn is not a death: drop the state, not the player.
+				// Only a manual leave turns the downed state into a death. A disconnect,
+				// real respawn or alive replacement drops the state without another kill.
 				Downed.clear(id);
 				Downed.unrestrict(player);
 			}

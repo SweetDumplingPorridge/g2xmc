@@ -1,4 +1,4 @@
-# DECISIONS
+﻿# DECISIONS
 
 重要技术决策记录，格式：编号 / 日期 / 决策 / 理由 / 影响面。
 编号只增不改；被推翻的条目保留原文，只标注「已取代」并指向新编号。
@@ -76,6 +76,10 @@
 | [D68](#d68--issue-25-复审整改行动门集中工作簿预算codeql-覆盖客户端安全说明对齐代码) | 2026-12-08 | issue #25 复审整改 | 有效 |
 | [D72](#d72--m0-状态归属先成文再开-m2世界级身份用-saveddata不复用既有注册表) | 2026-12-08 | M0 状态归属（营地前置） | 设计稿，未实现 |
 | [D73](#d73--m2-内核落在-main-上结算协议进内核本身) | 2026-12-09 | M2 授权内核 + 结算协议 | 内核已实现，未接线 |
+| [D76](#d76--战斗状态不再冻结饥饿实时精力上限入战初始化与回血限速38-s1s2) | 2026-12-12 | #38 战斗饥饿与精力（S1+S2） | 已实现，Draft PR #39 |
+| [D77](#d77--战斗-hud-接入美术组像素仪表并同步精力上限与护盾) | 2026-12-12 | 战斗 HUD 接入美术组像素仪表 + 资源同步 | 已接入，待实机目视 |
+| [D78](#d78--s2-的食物回血限速必须双端加载物理客户端承载整合服) | 2026-12-12 | S2 的 mixin 双端加载 | 已修，待实机 |
+| [D79](#d79--通用功能优先评估成熟-fabric-modissue-40) | 2026-12-12 | 通用功能 Mod 接入路线（issue #40） | 首批结论已记录；PickLoot 小样已跑，其余候选未联调 |
 | [D80](#d80--s3a战斗背包进食的服务端骨架issue-38-s3) | 2026-12-12 | S3a 背包进食服务端骨架 | Draft，未接 S3c |
 | [D81](#d81--s3b背包会话c2s-限流与-requestidissue-38-s3) | 2026-12-12 | S3b 背包会话与 C2S | Draft，显式会话，非菜单 |
 
@@ -1385,6 +1389,154 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
   - 「中断后重载」的**真实**重载未测，用的是内存 Journal 模拟重启。
   - PR #19 / #27 的合并顺序仍未定。
 
+## D76 — 战斗状态不再冻结饥饿：实时精力上限、入战初始化与回血限速（#38 S1+S2）
+
+- **日期**：2026-12-12
+
+> 编号说明：D74 被未合并的 PR #34 占用，D75 被未合并的 PR #37（MCTest 工具链）占用；
+> 本条目用 D76，使三张 PR 可以任意顺序落地。
+
+- **取消食物拦截**：`CombatSession` 不再每 tick 写回食物/饱和度快照，也不再回滚生命。
+  原版消耗度结算照常运行；`acceptHealth` 变为空操作（复活路径保留调用）。
+- **精力上限只在战斗内随饥饿**：`staminaMultiplier = inSession ? 0.10 + 0.90 * food/20 : 1.0`。
+  登录/重生与非战斗读取不缩放；上限下降裁剪当前精力，上升只扩容量、不免费填充。
+- **入战初始化**：精力 = 有效上限 × `clamp(饱和度 ÷ 当前饱食度, 0, 1)`（饱食度 0 → 0）；
+  护盾 0；只跳过入战触发的初始回复延迟。600 tick 内手动重入保留剩余精力与**已获得的回复延迟**
+  （`Carried` 同时保存两个 `ReadyAt`）；登录/重生仍为满。
+- **回血限速（`FoodDataMixin`，server）**：战斗中跳过饱和度快速分支，食物分支 1 HP /
+  `max(10, ceil(2000/maxHealth))` tick（20 HP → 100），仍付原版 6 点消耗值；手动退出后 200 tick
+  内只禁用饱和度快回，食物分支保持 80 tick；窗口外不 cancel。
+  - **饥饿与回血分开计时**：G2 接管 tick 时把原版 `tickTimer` 停在 0；饥饿伤害用 `G2_STARVE`
+    （**只在首次从原版接管时**从 `tickTimer` seed；G2→G2 切换保留已累计值；80 tick 清零，非饥饿
+    分支清零；**吃回 18+ 的回血分支也清 `G2_STARVE`**，否则 79 的饥饿相位会穿过一个回血 tick，
+    下一次空条从 80 开始立即掉血），回血用 `G2_REGEN`（每次状态切换重置，且 `food<=0` 的饥饿
+    分支也清零，饥饿期间不得续用已中断的回血进度）。交接回原版时只把饥饿相位还给 `tickTimer`
+    （仅 `food<=0`），食物/快回
+    一律从 0 开始；共享一个计数会让 99 个 100-tick 战斗进度在 80-tick 窗口的第一 tick 兑现
+    （PR #39 BLOCK），窗口结束只恢复快回资格。早期版本 cancel 整 tick 并用私有计数同时接管饥饿
+    伤害、冻结了原版计时器——已拆开。三个静态表由 `ServerState.reset` 清理。
+- **验证**：`build` 通过（**240** 单测）；`runGameTest` **145 全过**（含 `minecraft:always_pass`，此前 142；D77/D78 后单测 248、GameTest 150）。新增：
+  战斗内第 100 tick 回血且饱和度无效；窗口内第 80 tick 回血且饱和度快回禁用；入战按饱和度初始化
+  （10/5 → 50%、零饱食度 → 0、护盾 0）；非战斗上限与饥饿无关；短时重入保留延迟；99 个战斗 tick
+  后退出，窗口第一 tick 不回血；手动退出后断线重连保留运行中的退出窗口。
+- **窗口内饥饿进度不兑现（PR #39 最后一个 BLOCK）**：窗口内 `food=0` 推进 70 个饥饿 tick → 进食到
+  20/10 → 窗口结束（199 在窗内、200 在窗外）→ 下一 tick 不得回血。反向验证：把交接改成无条件带回
+  饥饿进度 → `health was 20.0 (was 19.0)` 精确失败。该回归此前在夹具上失败，根因不是 `setCombat`：
+  撤下的夹具用 `Reason.DISCONNECT` 退战，而只有手动退出才开窗口；并且 mock 玩家前 60 tick
+  `hasClientLoaded=false` 免伤、食物数据也不会被服务器自动 tick。
+- **补充用例**：入战保留已赚的 80 tick 饥饿相位（seed 原版计时器；反向验证：seed 0 →
+  `health was 19.0`）；退战把相位还回一次、不重复伤害；每次回血付 6 消耗值（反向验证：删掉
+  `addExhaustion(6)` → `food was 20`）；关闭自然回血后两条 G2 分支都不回血；非战斗原版快回不变。
+  199/200 边界用 seed `LEFT_AT` 而非 `runAfterDelay`：GameTest 批次之间会触发 `SERVER_STOPPED` →
+  `ServerState.reset` 清空静态表（一次运行观察到 5 次），真实等待会偶发失败或误判。
+- **死亡/重连的退出窗口生命周期（复审 dd06fb1）**：`CombatLifecycle.Reason` 新增 `REPLACED`；
+  `CombatSession.exit` 按理由处理窗口：`MANUAL` 写 `LEFT_AT`，`DISCONNECT` 在会话结束时保留、
+  仍在战斗时清除，`REPLACED`（`alive=true` 的换实体/切维度，不是死亡）保留窗口与 `FoodTimers`，
+  `RESPAWN`（真实死亡）无论 `wasInCombat` 都清 `LEFT_AT` 与 `FoodTimers`。`G2Events.afterRespawn`
+  用 Fabric 的 `alive` 标志区分两者。新增 `aRealDeathClearsTheExitWindowAndFoodTimers` 与
+  `anAliveReplacementKeepsTheExitWindowAndFoodTimers`；反向验证：删 `FoodTimers.forget` →
+  `a real death must clear the food timers`，删 `LEFT_AT.remove` → `a real death must clear the old
+  exit window`，忽略 `alive` → `an alive replacement must keep the running exit window`。同服重连
+  用例 `aReconnectKeepsARunningExitWindow` 保持通过。
+- **吃回 18+ 放弃饥饿相位（复审 49b5d01）**：79 饥饿 tick → 进食到 20 跑 1 个回血 tick → 再回
+  `food=0`，新饥饿从 0 计（再等 80 tick 才掉血），而不是从 79 开始立即掉血。新增
+  `eatingAbandonsTheStarvationPhase`；反向验证（删掉回血分支的 `setStarvation(0)`）→
+  `the new starvation must start from zero, health was 18.0`。
+- **手动退战与快速重入（复审 8dbde9a）**：COMBAT→EXIT 也是 G2→G2 切换，必须保留 `G2_STARVE`；
+  只有首次从原版接管才读 `tickTimer`。新增 `aManualExitKeepsTheEarnedStarvationPhase` 与
+  `aQuickReentryKeepsTheContinuousStarvationPhase`；反向验证（改回一律从 `tickTimer` seed）→
+  `health was 19.0`（两条都失败）。`food<=0` 的饥饿分支现在同时清 `G2_REGEN`；新增
+  `starvationClearsInFlightRegenerationProgress`；反向验证（删掉该清零）→ `health was 11.0`。
+- **未完成 / 不声称**：同步包与 HUD 已由 D77 接入；真实客户端目视仍待验收；原版消耗度自然结算
+  的实机验证；S3（背包进食）与 S4（疾跑/跳跃消耗值迁移）不在本切片。
+
+---
+
+## D77 — 战斗 HUD 接入美术组像素仪表并同步精力、上限与护盾
+
+- **日期**：2026-12-12
+- **决策**：把美术组 PR #35（`feat/pixel-field-terminal-ui`，提交 `37cb557`..`5c21585`）的
+  像素战术 HUD 接入 #38 分支；精力/上限/护盾放到**独立可选包** `CombatResourcesPayload`
+  （`g2xmc:combat_resources_v1`），**不修改 `combat_sync` 的既有字节布局**。由
+  `FieldStatusInstrument` 填充护盾读数与体力轨，并按 `0.10 + 0.90 × hunger/20` 的实时上限
+  显示 `当前/上限`。
+- **接入方式**：原样 cherry-pick 美术组的 6 个提交（保留作者与说明），只解决冲突；
+  `ClientCombat` 同时持有 `WeaponHudPayload` 与新的资源镜像。战斗态每 5 tick 只重发资源包
+  （值没变就不发），动作路径由 `CombatSyncPayload.send` 一并刷新；退战后清空。
+- **缺省值（复审 9ff2937）**：没收到资源包时 `ClientCombat` 返回 `NaN`，HUD 显示“—”；收到
+  `shield = 0` 时显示真实的 0。GameTest 用“战斗前没有包”和“入战包里的护盾是 0”两侧断言固定
+  这个区别；`CombatResourcesPayloadTest` 覆盖真实 0 的往返与非法值拒绝。
+- **兼容**：`combat_sync` 布局不变，新服务端不向旧客户端写它不认识的字节；资源包是独立可选包，
+  `canSend` 通过才发，断线/换维度 `forget`。旧客户端忽略新包，新客户端在旧服务端下显示“—”。
+- **理由**：美术组已按原作参考画面完成构图、十二时辰与角色剪影，并明确把护盾/体力留作占位；
+  把它们接到服务端权威快照比再发明一套 HUD 数值更可靠，也符合 AGENTS §5/§6（仅客户端渲染、
+  仅 `GuiGraphics`）。
+- **验证**：`build` 与 `runGameTest` 全绿（计数见 `PROGRESS.md` 同次记录）；新增
+  `theMockConnectionCarriesTheCombatResources` 断言资源随饱食度变化、真实 0 护盾与退战后不再发送；
+  美术组自带的 `WeaponHudCodecTest` 与武器栏 GameTest 保留。反向验证：把 `of()` 改成全 0 →
+  `the transmitted cap must follow hunger (0.0 vs 55.0)`。
+- **退战后的 HUD（复审 P3）**：`ClientCombat.apply(false)` 会清空资源（`resourcesKnown=false` →
+  `NaN`），而 `G2Hud` 只在 `ClientCombat.isActive()` 时绘制战斗仪表，所以退战后是**隐藏**，不是
+  显示 0 或“—”；入战收到资源包后，真实护盾 0 显示为 0。真实客户端的隐藏/显示由测试组按 P0-H
+  截图确认。
+- **未覆盖 / 不声称**：真实客户端目视（隔离的 `run/client` 没有可用的 `verify` 世界，不能凭空
+  启动；未触碰用户真实安装）；美术组的离线渲染检查不在本仓库，不能替代实机；消耗度自然结算
+  实机仍待测试组。
+
+---
+
+## D78 — S2 的食物回血限速必须双端加载（物理客户端承载整合服）
+
+- **日期**：2026-12-12
+- **问题（复审 f011020，合并阻塞）**：`g2xmc.server.mixins.json` 的 `environment: server` 只约束
+  **物理**侧。单人世界或 LAN 房主的逻辑服务端跑在物理客户端里，`FoodDataMixin` 因此不会加载：
+  S2 的食物回血限速和退战 200 tick 快捷回限制在单人下失效，而专服 GameTest 仍然全绿。
+- **决策**：只把 `FoodDataMixin` 移到 `g2xmc.common.mixins.json` 的通用 `mixins` 列表
+  （`fabric.mod.json` 用字符串条目，默认双端）；它仍然只在 `FoodData.tick(ServerPlayer)` 这个
+  **逻辑服务端**方法里执行，客户端独立运行时该方法不会被调用。`ServerGamePacketListenerMixin`
+  继续留在 server-only 配置，不顺带迁移其他 Mixin。
+- **回归**：`MixinEnvironmentTest` 解析 `fabric.mod.json` 与三份 mixin 配置，断言
+  `FoodDataMixin` 恰好注册一次、位于非 server-only 配置且包名仍为 `dev.g2xmc.mixin.server`，
+  同时断言 packet-listener 仍是 server-only。反向验证：把共用配置临时标成
+  `environment: server` → `FoodDataMixin must be in a mixin config with no server-only environment`。
+- **未覆盖 / 不声称**：真实客户端创建单人世界与专服的运行时验证未做（隔离 `run/client` 没有可
+  使用的世界，未触碰用户真实安装）；配置测试只保证加载条件，不能替代实机。测试组可按
+  `docs/TEST-GROUP.md` 在单人/专服各跑一轮。
+
+---
+
+## D79 — 通用功能优先评估成熟 Fabric Mod（issue #40）
+
+- **日期**：2026-12-12
+- **决策**：owner issue #40 的路线原则：通用功能先验证现成 Mod，能直接接入就接入；差异小时
+  优先用配置、数据包、公开 API 或薄适配层；只有接口不足、授权允许且收益明确才考虑改造；
+  无法保留 G2 的玩法、运行边界或维护性时保留自研；**不因为存在同类就替换主线已有且工作正常
+  的功能**。状态词固定为「主线已实现 / 草稿 / 规划」，结论词固定为「直接接入 / 薄适配 /
+  授权后改造 / 保留自研 / 暂缓」。
+- **首批结论**（逐项记录见 `docs/通用功能接入评估-v0.1.md`，路线写入 `docs/PLAN.md` §9）：
+  - 背包进食（规划，#38 S3）：Eat With Ease 最高 1.21.5 且服务端 unsupported，Instantly
+    Interact Internally 仅 1.20.1 Forge → **保留自研**（同仓独立 Fabric JAR；G2XMC 只给战斗/
+    倒地规则；正式接入等 #39）。
+  - 附近掉落物点选（规划，#19）：PickLoot 小样（测试组经审核组转回）在普通态单人/专服都全局
+    关闭了走路自动拾取（`entity=1, inv=0`），`g2 combat` 开关行为相同、没有 per-state 或公开
+    适配点 → **不采用**（行为不符是主因；ARR 只限制改版，不能靠改 JAR/源码补开关）；LootSelect
+    无 26.2 构建，仅交互参考 → **保留自研**（普通态保持原版，仅补战斗态手动拾取的最薄缺口）。
+  - 倒地/扶起、翻滚/滑铲（主线已实现）：Hardcore Revival `26.2.0.6+fabric-26.2`、
+    Combat Roll `3.0.1+26.2-fabric` → **暂缓**；只对照通用部分，不替换，不能出现两套死亡拦截
+    或两套移动逻辑。
+  - 夜巡/感染/雷暴（夜巡/转化主线，雷暴规划）：Undead Nights `2.2.5-Fabric-mc26.2`、
+    Contagion `2.3.0-Fabric-mc26.2`、OS Weather `1.1-mc26.2-fabric` → **暂缓**；污染区域生态、
+    尸变转化链与 G2 战利品留在本体，不用通用感染替换整个系统。
+  - 指南针/手册（规划/草稿）：Explorer's Compass `26.2-2.5.1-fabric`（CC-BY-NC-SA-4.0）；
+    Patchouli 非官方移植已确认有 26.2 Fabric 发布文件（`patchouli-26.2-94-fabric.jar`），但
+    具体发布包许可、装法与 G2 兼容待核对 → **暂缓**（优先复用，保留内置回退）；不把未经联调
+    的移植版变成硬依赖。
+- **边界**：不改 #38 已定玩法、不解除 #39 验收；文档规划与实际接入分 PR；不复制、修改或
+  再分发授权不允许的源码/JAR/素材，接入前核对许可证并锁版本。
+- **未核对 / 未执行**：Patchouli 非官方移植的具体发布包许可、实际装法与 G2 兼容、除 PickLoot
+  外的候选联调；PickLoot 小样已由测试组执行并经审核组转回（不采用）。元数据是 2026-12-12 的
+  公开快照，实际接入前必须再锁一次版本并重核许可证。
+
 ---
 
 ## D80 — S3a：战斗背包进食的服务端骨架（issue #38 S3）
@@ -1414,9 +1566,9 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
 - **未做 / 不声称**：C2S + 限流 + `requestId` 作用域/过期、容器会话与关背包识别、客户端
   进度/HUD、S3c 玩家入口；死亡/断线的清理路径已接但未逐条用 GameTest 构造；切维度用
   `ServerPlayer.teleport` 跨维度路径的 GameTest 覆盖，不是真实传送门/实机；实机不属程序组。
-  基于 `main` 的 Draft，S1+S2 合并后需要 rebase/retarget。
-- **后续**：C2S、`RequestBudget`、`requestId` 与显式背包会话已在 **D81/S3b** 补上；本条
-  的 S3a 边界不变，S3c 仍负责真实屏幕与玩家入口。
+  基于 `main` 的 Draft；#39 已合并，本分支已并入新 main（合并后全量 **252 单测 / 162 GameTest**）。
+- **后续**：C2S、`RequestBudget`、`requestId` 与显式背包会话已在 **D81/S3b** 补上；#39 已
+  合并，S3 闸门已解除；本条 S3a 的边界不变，S3c 仍负责真实屏幕与玩家入口。
 
 ---
 
@@ -1434,8 +1586,9 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
 - **边界**：这是客户端显式会话，不是原版 `containerMenu` 识别；**尚未证明真实屏幕打开/关闭**。
   S3c 必须把真实屏幕绑定到这三个包并在真客户端验证；D80 的槽位版本/修改拦截缺口仍在。
 - **验收**：新增 `CombatEatCodecTest`（round-trip、固定字节布局、格式拒绝、包 id 稳定）；
-  `runGameTest` **140 全过**（新增 4：会话必需、关闭取消、重放拒绝、仅战斗）。反向验证 4 条：
-  去掉会话检查、去掉重放检查、close 不取消、open 跳过战斗守卫，均精确失败后恢复。
-- **未做 / 不声称**：真实屏幕/菜单、玩家入口、进食进度包、客户端 UI、实机；S3 正式接入仍等
-  #39 合并；S3c 前仍需服务端槽位版本/修改拦截。
+  并入 #39 后 `build` **252 单测**、`runGameTest` **162 全过**（新增 4：会话必需、关闭取消、
+  重放拒绝、仅战斗）。反向验证 4 条：去掉会话检查、去掉重放检查、close 不取消、open 跳过
+  战斗守卫，均精确失败后恢复。
+- **未做 / 不声称**：真实屏幕/菜单、玩家入口、进食进度包、客户端 UI、实机；#39 已合并，
+  S3 闸门已解除，但玩家入口仍待 S3c；S3c 前仍需服务端槽位版本/修改拦截。
 
