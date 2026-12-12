@@ -110,6 +110,8 @@ any code. It is the contract between the human owner and every agent working her
 - Never delete, skip or weaken an existing test to make the build pass, and never
   swallow exceptions to hide a real failure. Fix the cause.
 
+- Apply the [development merge and playtest policy](CONTRIBUTING.md#开发期合并与实机验收): incomplete playtest coverage alone does not block a development merge. Record unverified cases, keep required checks, and do not treat merged experimental code as approved for player access or release.
+
 ## 9. Repository hygiene
 
 - Never commit: `.gradle/`, `build/`, `run/`, `.dev-sources/`, logs, crash
