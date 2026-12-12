@@ -2162,6 +2162,134 @@ public final class SliceGameTest {
 	}
 
 	/**
+	 * A manual exit keeps the starvation phase earned in combat (review of 8dbde9a).
+	 *
+	 * <p>COMBAT -> EXIT_WINDOW is a G2-to-G2 switch, and the vanilla timer is parked at
+	 * zero while G2 owns the tick. Re-seeding the phase from it reset 79 combat ticks to
+	 * zero; the first window tick must instead be the 80th and damage.
+	 */
+	@GameTest(maxTicks = 160)
+	public void aManualExitKeepsTheEarnedStarvationPhase(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+		helper.runAfterDelay(65, () -> {
+			player.getFoodData().setFoodLevel(0);
+			player.getFoodData().setSaturation(0.0f);
+			player.setHealth(19.0f);
+			dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+			for (int i = 0; i < 79; i++) {
+				player.getFoodData().tick(player);
+			}
+			helper.assertTrue(player.getHealth() == 19.0f,
+					"precondition: no starvation damage before the 80th combat tick, health was "
+							+ player.getHealth());
+
+			dev.g2xmc.combat.WeaponSlots.setCombat(player, false);
+			helper.assertFalse(dev.g2xmc.combat.CombatState.isActive(player.getUUID()),
+					"precondition: the manual exit must leave combat mode");
+			helper.assertTrue(dev.g2xmc.combat.CombatSession.withinExitRegenWindow(player),
+					"precondition: the manual exit must open the window");
+			player.getFoodData().tick(player);
+			helper.assertTrue(player.getHealth() == 18.0f,
+					"the first window tick must keep the earned starvation phase, health was "
+							+ player.getHealth());
+			player.getFoodData().tick(player);
+			helper.assertTrue(player.getHealth() == 18.0f,
+					"the switch must not replay the hit, health was " + player.getHealth());
+			helper.succeed();
+		});
+	}
+
+	/**
+	 * A quick re-entry keeps the starvation phase through COMBAT -> EXIT -> COMBAT.
+	 *
+	 * <p>70 combat ticks plus one window tick leave the phase at 71. Both switches are
+	 * G2-to-G2, so the 80th tick lands nine ticks after the re-entry; re-seeding either
+	 * switch from the parked vanilla timer would restart the count.
+	 */
+	@GameTest(maxTicks = 160)
+	public void aQuickReentryKeepsTheContinuousStarvationPhase(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+		helper.runAfterDelay(65, () -> {
+			player.getFoodData().setFoodLevel(0);
+			player.getFoodData().setSaturation(0.0f);
+			player.setHealth(19.0f);
+			dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+			for (int i = 0; i < 70; i++) {
+				player.getFoodData().tick(player);
+			}
+			helper.assertTrue(player.getHealth() == 19.0f,
+					"precondition: 70 combat ticks must not damage yet, health was " + player.getHealth());
+
+			dev.g2xmc.combat.WeaponSlots.setCombat(player, false);
+			helper.assertTrue(dev.g2xmc.combat.CombatSession.withinExitRegenWindow(player),
+					"precondition: the manual exit must open the window");
+			player.getFoodData().tick(player);
+			helper.assertTrue(player.getHealth() == 19.0f,
+					"the window tick must take the phase to 71 without damage, health was "
+							+ player.getHealth());
+
+			dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+			helper.assertTrue(dev.g2xmc.combat.CombatSession.inSession(player),
+					"precondition: the quick re-entry must reopen the session");
+			for (int i = 0; i < 8; i++) {
+				player.getFoodData().tick(player);
+			}
+			helper.assertTrue(player.getHealth() == 19.0f,
+					"eight ticks after the re-entry must leave the phase at 79, health was "
+							+ player.getHealth());
+			player.getFoodData().tick(player);
+			helper.assertTrue(player.getHealth() == 18.0f,
+					"the ninth tick after the re-entry is the continuous 80th, health was "
+							+ player.getHealth());
+			player.getFoodData().tick(player);
+			helper.assertTrue(player.getHealth() == 18.0f,
+					"the re-entry must not replay the hit, health was " + player.getHealth());
+			helper.succeed();
+		});
+	}
+
+	/**
+	 * Starvation clears regeneration progress earned before the bar emptied.
+	 *
+	 * <p>50 combat ticks leave half the interval; emptying the bar must reset it, so
+	 * after eating again the player waits the full 100 ticks instead of resuming at 50
+	 * (review of 8dbde9a).
+	 */
+	@GameTest(maxTicks = 260)
+	public void starvationClearsInFlightRegenerationProgress(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.getFoodData().setFoodLevel(20);
+		player.getFoodData().setSaturation(0.0f);
+		player.setHealth(10.0f);
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		for (int i = 0; i < 50; i++) {
+			player.getFoodData().tick(player);
+		}
+		helper.assertTrue(player.getHealth() == 10.0f,
+				"precondition: 50 of the 100 combat ticks must not heal, health was " + player.getHealth());
+
+		player.getFoodData().setFoodLevel(0);
+		player.getFoodData().tick(player);
+		helper.assertTrue(player.getHealth() == 10.0f,
+				"the first starvation tick must not damage yet, health was " + player.getHealth());
+
+		player.getFoodData().setFoodLevel(20);
+		player.getFoodData().setSaturation(0.0f);
+		player.setHealth(10.0f);
+		for (int i = 0; i < 99; i++) {
+			player.getFoodData().tick(player);
+		}
+		helper.assertTrue(player.getHealth() == 10.0f,
+				"regeneration must restart from zero after starvation, health was " + player.getHealth());
+		player.getFoodData().tick(player);
+		helper.assertTrue(player.getHealth() == 11.0f,
+				"the fresh 100-tick interval must heal on its last tick, health was " + player.getHealth());
+		helper.succeed();
+	}
+
+	/**
 	 * Every combat food heal pays the vanilla 6 exhaustion.
 	 *
 	 * <p>At zero saturation the settlement takes 4 exhaustion off and one hunger point,

@@ -65,12 +65,21 @@ public abstract class FoodDataMixin {
 			FoodTimers.forget(id);
 			return;
 		}
-		if (FoodTimers.mode(id) != mode) {
-			// Any state change starts regeneration from zero: progress from the previous
-			// interval is not valid for the next one. Starvation keeps its phase by being
-			// seeded from the vanilla timer and advancing in FoodTimers, while the vanilla
-			// field is parked at zero so vanilla cannot read it while G2 owns the tick.
-			FoodTimers.start(id, mode, this.foodLevel <= 0 ? this.tickTimer : 0);
+		int previous = FoodTimers.mode(id);
+		if (previous != mode) {
+			// Regeneration never survives a state change: progress from one interval is
+			// not valid for the next one. Starvation does: taking over from vanilla seeds
+			// it from the vanilla timer, but a G2 -> G2 switch (combat <-> exit window)
+			// must keep the phase FoodTimers already holds. The vanilla field is parked
+			// at zero while G2 owns the tick, so re-seeding from it there reset the phase
+			// to zero (review of 8dbde9a).
+			int starvation;
+			if (previous == FoodTimers.MODE_VANILLA) {
+				starvation = this.foodLevel <= 0 ? this.tickTimer : 0;
+			} else {
+				starvation = FoodTimers.starvation(id);
+			}
+			FoodTimers.start(id, mode, starvation);
 			this.tickTimer = 0;
 		}
 		ci.cancel();
@@ -99,6 +108,9 @@ public abstract class FoodDataMixin {
 			}
 			FoodTimers.setRegen(id, progress);
 		} else if (this.foodLevel <= 0) {
+			// Starvation interrupts an in-flight regeneration: progress earned before the
+			// bar emptied must not resume once the player eats again (review of 8dbde9a).
+			FoodTimers.setRegen(id, 0);
 			// Vanilla phase: the starvation counter, seeded from the vanilla timer and
 			// advanced with the same 80-tick interval.
 			int starving = FoodTimers.starvation(id) + 1;

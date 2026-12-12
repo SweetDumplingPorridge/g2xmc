@@ -1402,12 +1402,13 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
   `max(10, ceil(2000/maxHealth))` tick（20 HP → 100），仍付原版 6 点消耗值；手动退出后 200 tick
   内只禁用饱和度快回，食物分支保持 80 tick；窗口外不 cancel。
   - **饥饿与回血分开计时**：G2 接管 tick 时把原版 `tickTimer` 停在 0；饥饿伤害用 `G2_STARVE`
-    （进入 G2 时从原版值 seed，80 tick 清零，非饥饿分支清零），回血用 `G2_REGEN`（每次状态切换
-    重置）。交接回原版时只把饥饿相位还给 `tickTimer`（仅 `food<=0`），食物/快回一律从 0 开始；
-    共享一个计数会让 99 个 100-tick 战斗进度在 80-tick 窗口的第一 tick 兑现（PR #39 BLOCK），
-    窗口结束只恢复快回资格。早期版本 cancel 整 tick 并用私有计数同时接管饥饿伤害、冻结了原版
-    计时器——已拆开。三个静态表由 `ServerState.reset` 清理。
-- **验证**：`build` 通过（**240** 单测）；`runGameTest` **142 全过**（含 `minecraft:always_pass`，此前 135）。新增：
+    （**只在首次从原版接管时**从 `tickTimer` seed；G2→G2 切换保留已累计值；80 tick 清零，非饥饿
+    分支清零），回血用 `G2_REGEN`（每次状态切换重置，且 `food<=0` 的饥饿分支也清零，饥饿期间不得
+    续用已中断的回血进度）。交接回原版时只把饥饿相位还给 `tickTimer`（仅 `food<=0`），食物/快回
+    一律从 0 开始；共享一个计数会让 99 个 100-tick 战斗进度在 80-tick 窗口的第一 tick 兑现
+    （PR #39 BLOCK），窗口结束只恢复快回资格。早期版本 cancel 整 tick 并用私有计数同时接管饥饿
+    伤害、冻结了原版计时器——已拆开。三个静态表由 `ServerState.reset` 清理。
+- **验证**：`build` 通过（**240** 单测）；`runGameTest` **145 全过**（含 `minecraft:always_pass`，此前 142）。新增：
   战斗内第 100 tick 回血且饱和度无效；窗口内第 80 tick 回血且饱和度快回禁用；入战按饱和度初始化
   （10/5 → 50%、零饱食度 → 0、护盾 0）；非战斗上限与饥饿无关；短时重入保留延迟；99 个战斗 tick
   后退出，窗口第一 tick 不回血；手动退出后断线重连保留运行中的退出窗口。
@@ -1421,6 +1422,11 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
   `addExhaustion(6)` → `food was 20`）；关闭自然回血后两条 G2 分支都不回血；非战斗原版快回不变。
   199/200 边界用 seed `LEFT_AT` 而非 `runAfterDelay`：GameTest 批次之间会触发 `SERVER_STOPPED` →
   `ServerState.reset` 清空静态表（一次运行观察到 5 次），真实等待会偶发失败或误判。
+- **手动退战与快速重入（复审 8dbde9a）**：COMBAT→EXIT 也是 G2→G2 切换，必须保留 `G2_STARVE`；
+  只有首次从原版接管才读 `tickTimer`。新增 `aManualExitKeepsTheEarnedStarvationPhase` 与
+  `aQuickReentryKeepsTheContinuousStarvationPhase`；反向验证（改回一律从 `tickTimer` seed）→
+  `health was 19.0`（两条都失败）。`food<=0` 的饥饿分支现在同时清 `G2_REGEN`；新增
+  `starvationClearsInFlightRegenerationProgress`；反向验证（删掉该清零）→ `health was 11.0`。
 - **未完成 / 不声称**：同步包未带 `stamina`/`staminaMax`/`shield`，真实客户端 HUD 未验证；
   原版消耗度自然结算的实机验证；S3（背包进食）与 S4（疾跑/跳跃消耗值迁移）不在本切片。
 
