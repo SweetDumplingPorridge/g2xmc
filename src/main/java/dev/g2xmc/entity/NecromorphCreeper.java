@@ -1,6 +1,7 @@
 package dev.g2xmc.entity;
 
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.monster.Creeper;
 import net.minecraft.world.level.Level;
 
@@ -15,5 +16,18 @@ public class NecromorphCreeper extends Creeper implements NecromorphMob {
 	protected void registerGoals() {
 		super.registerGoals();
 		Necromorphs.addTargets(this, this.targetSelector);
+	}
+
+	@Override
+	public boolean canAttack(LivingEntity target) {
+		return Necromorphs.canAttack(target) && super.canAttack(target);
+	}
+
+	@Override
+	public void tick() {
+		super.tick();
+		if (!this.level().isClientSide()) {
+			Necromorphs.dropDownedTarget(this);
+		}
 	}
 }

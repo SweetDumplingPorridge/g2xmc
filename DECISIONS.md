@@ -1552,10 +1552,11 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
   正常扶起、超时、断线、实际重生继续走各自清理；超时仍 `Downed.kill`，并在 `die()` 前把
   health 置 0。**这条取代**原 javadoc/plan v5 §1 的“手动退战即死亡”，也取代先前草稿的
   “退战 1 HP 存活”。
-- **验证**：`runGameTest` **155 全过**（新增 5：倒地不推进食物/回血、手动退战拒绝且计时保留、
-  断线仍清理、超时真实死亡、necromorph 不攻击/丢倒地目标）。反向 4 条：去掉倒地食物门控 →
-  `health was 2.0`；恢复旧手动退战（清倒地/杀）→ `the manual exit must report refusal`；
-  `die()` 前不置 0 → `the timeout death must leave an unalive player`；均已精确失败后恢复。
+- **验证**：`runGameTest` **157 全过**（新增 7：倒地不推进食物/回血、手动退战拒绝且计时保留、
+  断线仍清理、超时真实死亡、基础/四种转化变种丢倒地目标、苦力怕膨胀熄灭）。反向 5 条：
+  去掉倒地食物门控 → `health was 2.0`；恢复旧手动退战 → `the manual exit must report refusal`；
+  `die()` 前不置 0 → `the timeout death must leave an unalive player`；去掉苦力怕熄灭 →
+  `a started fuse must defuse... was 1`；均精确失败后恢复。
 - **未验证**：真实客户端复验（倒地时 necromorph 不追、饥饿读数冻结、`g2 combat off` 被拒绝且
   状态/计时保留、扶起/超时正常）；本轮只有无头测试与代码核对，不声称实机 PASS。
 

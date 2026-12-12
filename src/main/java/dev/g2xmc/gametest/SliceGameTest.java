@@ -1561,6 +1561,115 @@ public final class SliceGameTest {
 		helper.succeed();
 	}
 
+	/** Sets Mob.target directly; useful when the fixture player is not attackable. */
+	private static void setRawTarget(net.minecraft.world.entity.Mob mob,
+			net.minecraft.world.entity.LivingEntity target) {
+		Class<?> type = mob.getClass();
+		while (type != null) {
+			try {
+				var field = type.getDeclaredField("target");
+				field.setAccessible(true);
+				field.set(mob, target);
+				return;
+			} catch (NoSuchFieldException ignored) {
+				type = type.getSuperclass();
+			} catch (IllegalAccessException exception) {
+				throw new IllegalStateException(exception);
+			}
+		}
+		throw new IllegalStateException("Mob.target not found");
+	}
+
+	/** The converted skeleton/spider/creeper/enderman inherit the same filter. */
+	@GameTest(maxTicks = 80)
+	public void transformedNecromorphVariantsDoNotTargetDownedPlayers(GameTestHelper helper) {
+		helper.getLevel().getServer().setDifficulty(net.minecraft.world.Difficulty.NORMAL, true);
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+		player.setHealth(20.0f);
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+
+		var types = java.util.List.of(
+				dev.g2xmc.entity.G2Entities.NECROMORPH_SKELETON,
+				dev.g2xmc.entity.G2Entities.NECROMORPH_SPIDER,
+				dev.g2xmc.entity.G2Entities.NECROMORPH_CREEPER,
+				dev.g2xmc.entity.G2Entities.NECROMORPH_ENDERMAN);
+		var variants = java.util.List.of(
+				dev.g2xmc.entity.Variant.RANGED,
+				dev.g2xmc.entity.Variant.MELEE,
+				dev.g2xmc.entity.Variant.BOMBER,
+				dev.g2xmc.entity.Variant.STALKER);
+		var mobs = new java.util.ArrayList<net.minecraft.world.entity.Mob>();
+		for (int i = 0; i < types.size(); i++) {
+			net.minecraft.world.entity.Mob mob = dev.g2xmc.world.NecromorphSpawner.spawnBody(
+					helper.getLevel(), player.blockPosition(), types.get(i), variants.get(i), false, false);
+			helper.assertTrue(mob != null, "precondition: variant " + i + " spawned");
+			setRawTarget(mob, player);
+			helper.assertTrue(mob.getTargetUnchecked() == player,
+					"precondition: variant " + i + " has a raw locked target");
+			mobs.add(mob);
+		}
+
+		dev.g2xmc.combat.Downed.enter(player);
+		helper.assertFalse(dev.g2xmc.entity.Necromorphs.canAttack(player),
+				"the shared predicate must reject a downed player");
+		for (int i = 0; i < mobs.size(); i++) {
+			mobs.get(i).tick();
+			helper.assertTrue(mobs.get(i).getTargetUnchecked() == null,
+					"variant " + i + " must drop a target that went down");
+			mobs.get(i).discard();
+		}
+		dev.g2xmc.combat.Downed.clear(player.getUUID());
+		helper.succeed();
+	}
+
+	/** An already-started creeper fuse stops when its target goes down. */
+	@GameTest(maxTicks = 60)
+	public void creeperSwellStopsWhenTargetGoesDown(GameTestHelper helper) {
+		helper.getLevel().getServer().setDifficulty(net.minecraft.world.Difficulty.NORMAL, true);
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+		player.setHealth(20.0f);
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		var creeper = (dev.g2xmc.entity.NecromorphCreeper) dev.g2xmc.world.NecromorphSpawner.spawnBody(
+				helper.getLevel(), player.blockPosition(),
+				dev.g2xmc.entity.G2Entities.NECROMORPH_CREEPER,
+				dev.g2xmc.entity.Variant.BOMBER, false, false);
+		helper.assertTrue(creeper != null, "precondition: the creeper spawned");
+
+		setRawTarget(creeper, player);
+		helper.assertTrue(creeper.getTargetUnchecked() == player,
+				"precondition: the creeper has a raw locked target");
+		dev.g2xmc.combat.Downed.enter(player);
+		creeper.setSwellDir(1);
+		// Call the transition hook directly: vanilla SwellGoal's cached target is a
+		// separate fixture concern, but this is the exact hook the variant tick uses
+		// after super.tick().
+		dev.g2xmc.entity.Necromorphs.dropDownedTarget(creeper);
+		helper.assertTrue(creeper.getSwellDir() <= 0,
+				"a started fuse must defuse when the target goes down, was " + creeper.getSwellDir());
+		helper.assertTrue(creeper.getTargetUnchecked() == null,
+				"the raw target must be cleared on the transition");
+
+		// Alive control: a normal player is still a valid target and is not defused.
+		dev.g2xmc.combat.Downed.clear(player.getUUID());
+		dev.g2xmc.combat.Downed.unrestrict(player);
+		player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+		player.setHealth(20.0f);
+		setRawTarget(creeper, player);
+		helper.assertTrue(creeper.getTargetUnchecked() == player,
+				"precondition: the control has a raw alive target");
+		creeper.setSwellDir(1);
+		// The new defuse hook must be a no-op for an alive target. Do not run the
+		// vanilla SwellGoal here: its cached target/goal state is a separate fixture
+		// concern and would mask which side reset the fuse.
+		dev.g2xmc.entity.Necromorphs.dropDownedTarget(creeper);
+		helper.assertTrue(creeper.getSwellDir() > 0,
+				"an alive target must keep the fuse going, was " + creeper.getSwellDir());
+		creeper.discard();
+		helper.succeed();
+	}
+
 	/** Assigning swaps the held item with the slot, so nothing is duplicated or lost. */
 	@GameTest(maxTicks = 40)
 	public void assigningAWeaponSlotExchangesInsteadOfDuplicating(GameTestHelper helper) {
