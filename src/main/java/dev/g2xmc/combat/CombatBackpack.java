@@ -62,8 +62,8 @@ public final class CombatBackpack {
 	/** Closes the session and cancels an active eat. Safe when already closed. */
 	public static void close(ServerPlayer player) {
 		OPEN.remove(player.getUUID());
-		// clear() also drops the recent request ids: a manual exit, a replacement
-		// entity or a dimension change must not leave old ids blocking a new session.
+		// Send the cancelled progress first, then drop the recent request ids.
+		CombatEating.cancel(player, CombatEating.Cancel.SESSION_ENDED);
 		CombatEating.clear(player.getUUID());
 	}
 

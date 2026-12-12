@@ -5379,6 +5379,41 @@ public final class SliceGameTest {
 		helper.succeed();
 	}
 
+	/** The optional S2C progress mirrors the server timer and cancel state. */
+	@GameTest(maxTicks = 120)
+	public void theMockConnectionCarriesEatProgress(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+		player.getFoodData().setFoodLevel(10);
+		player.getInventory().setItem(0, new ItemStack(Items.APPLE, 2));
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		openCombatBackpack(helper, player);
+		java.util.UUID id = java.util.UUID.randomUUID();
+		helper.assertTrue(dev.g2xmc.combat.CombatEating.start(player, 0, id, "")
+				== dev.g2xmc.combat.CombatEating.Start.STARTED, "precondition: the eat started");
+
+		int total = new ItemStack(Items.APPLE).get(DataComponents.CONSUMABLE).consumeTicks();
+		var started = dev.g2xmc.combat.CombatEating.progress(player);
+		helper.assertTrue(started != null, "the start must expose progress");
+		helper.assertTrue(started.state() == dev.g2xmc.net.CombatEatProgressPayload.ACTIVE
+				&& started.requestId().equals(id) && started.slot() == 0
+				&& started.total() == total && started.remaining() == total,
+				"the start progress must carry id/slot/total, was " + started);
+
+		for (int i = 0; i < 5; i++) {
+			dev.g2xmc.combat.CombatEating.tick(player);
+		}
+		var ticking = dev.g2xmc.combat.CombatEating.progress(player);
+		helper.assertTrue(ticking != null && ticking.remaining() == total - 5,
+				"the 5-tick cadence must report the remaining ticks, was " + ticking);
+
+		dev.g2xmc.combat.CombatEating.cancel(player,
+				dev.g2xmc.combat.CombatEating.Cancel.SESSION_ENDED);
+		helper.assertTrue(dev.g2xmc.combat.CombatEating.progress(player) == null,
+				"cancel must clear the active progress");
+		helper.succeed();
+	}
+
 	/** A stacked honey bottle keeps the remainder and returns the bottle separately. */
 	@GameTest(maxTicks = 120)
 	public void aStackedHoneyBottleKeepsTheRemainderAndReturnsAGlassBottle(GameTestHelper helper) {

@@ -69,7 +69,8 @@ public final class CombatEating {
 	 * within a tick is invisible. S3c must add a server-side slot version or an
 	 * explicit mutation guard before this becomes a player entry (D80).
 	 */
-	private record Session(int slot, ItemStack source, ItemStack snapshot, int remainingTicks, UUID requestId) {
+	private record Session(int slot, ItemStack source, ItemStack snapshot, int remainingTicks, int totalTicks,
+			UUID requestId) {
 	}
 
 	private static final Map<UUID, Session> SESSIONS = new HashMap<>();
@@ -156,9 +157,15 @@ public final class CombatEating {
 		int ticks = consumable.consumeTicks();
 		if (ticks <= 0) {
 			finish(player, slot, stack.copy());
+			dev.g2xmc.net.CombatEatProgressPayload.send(player,
+					new dev.g2xmc.net.CombatEatProgressPayload(requestId, slot, 0, 0,
+							dev.g2xmc.net.CombatEatProgressPayload.FINISHED, 0));
 			return Start.STARTED;
 		}
-		SESSIONS.put(id, new Session(slot, stack, stack.copy(), ticks, requestId));
+		SESSIONS.put(id, new Session(slot, stack, stack.copy(), ticks, ticks, requestId));
+		dev.g2xmc.net.CombatEatProgressPayload.send(player,
+				new dev.g2xmc.net.CombatEatProgressPayload(requestId, slot, ticks, ticks,
+						dev.g2xmc.net.CombatEatProgressPayload.ACTIVE, 0));
 		return Start.STARTED;
 	}
 
@@ -188,11 +195,20 @@ public final class CombatEating {
 		int remaining = session.remainingTicks() - 1;
 		if (remaining > 0) {
 			SESSIONS.put(id, new Session(session.slot(), session.source(), session.snapshot(), remaining,
-					session.requestId()));
+					session.totalTicks(), session.requestId()));
+			// 5-tick cadence is enough for a bar and keeps the optional packet cheap.
+			if ((session.totalTicks() - remaining) % 5 == 0) {
+				dev.g2xmc.net.CombatEatProgressPayload.send(player,
+						new dev.g2xmc.net.CombatEatProgressPayload(session.requestId(), session.slot(), remaining,
+								session.totalTicks(), dev.g2xmc.net.CombatEatProgressPayload.ACTIVE, 0));
+			}
 			return;
 		}
 		SESSIONS.remove(id);
 		finish(player, session.slot(), current);
+		dev.g2xmc.net.CombatEatProgressPayload.send(player,
+				new dev.g2xmc.net.CombatEatProgressPayload(session.requestId(), session.slot(), 0,
+						session.totalTicks(), dev.g2xmc.net.CombatEatProgressPayload.FINISHED, 0));
 	}
 
 	/**
@@ -200,7 +216,13 @@ public final class CombatEating {
 	 * hook (disconnect, respawn, dimension change, leaving combat, shutdown) uses it.
 	 */
 	public static void cancel(ServerPlayer player, Cancel reason) {
-		SESSIONS.remove(player.getUUID());
+		Session session = SESSIONS.remove(player.getUUID());
+		if (session != null) {
+			dev.g2xmc.net.CombatEatProgressPayload.send(player,
+					new dev.g2xmc.net.CombatEatProgressPayload(session.requestId(), session.slot(),
+							session.remainingTicks(), session.totalTicks(),
+							dev.g2xmc.net.CombatEatProgressPayload.CANCELLED, reason.ordinal() + 1));
+		}
 	}
 
 	public static boolean isEating(ServerPlayer player) {
@@ -211,6 +233,14 @@ public final class CombatEating {
 	public static int remainingTicks(ServerPlayer player) {
 		Session session = SESSIONS.get(player.getUUID());
 		return session == null ? 0 : Math.max(0, session.remainingTicks());
+	}
+
+	/** The active progress snapshot, or {@code null}; S3c/tests read this. */
+	public static dev.g2xmc.net.CombatEatProgressPayload progress(ServerPlayer player) {
+		Session session = SESSIONS.get(player.getUUID());
+		return session == null ? null : new dev.g2xmc.net.CombatEatProgressPayload(
+				session.requestId(), session.slot(), session.remainingTicks(), session.totalTicks(),
+				dev.g2xmc.net.CombatEatProgressPayload.ACTIVE, 0);
 	}
 
 	/** Request id of the active eat, or {@code null}; S3c uses it for progress. */

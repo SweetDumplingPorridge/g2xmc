@@ -82,6 +82,7 @@
 | [D79](#d79--通用功能优先评估成熟-fabric-modissue-40) | 2026-12-12 | 通用功能 Mod 接入路线（issue #40） | 首批结论已记录；PickLoot 小样已跑，其余候选未联调 |
 | [D80](#d80--s3a战斗背包进食的服务端骨架issue-38-s3) | 2026-12-12 | S3a 背包进食服务端骨架 | Draft，未接 S3c |
 | [D81](#d81--s3b背包会话c2s-限流与-requestidissue-38-s3) | 2026-12-12 | S3b 背包会话与 C2S | Draft，显式会话，非菜单 |
+| [D84](#d84--s3c-进食进度包服务端权威可选-s2cissue-38) | 2026-12-12 | S3c 进食进度 S2C | Draft，无客户端 UI |
 
 ---
 
@@ -1602,6 +1603,26 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
   11 条：去掉会话检查、去掉重放检查、close 不取消、open 跳过战斗守卫、Downed 不立即取消、
   去掉冷却检查、去掉手持检查、close 不清 id、requestId 提前记账、C2S 门控失效、死亡不关闭，
   均精确失败后恢复。
-- **未做 / 不声称**：真实屏幕/菜单、玩家入口、进食进度包、客户端 UI、实机；#39 已合并，
-  S3 闸门已解除，但玩家入口仍待 S3c；S3c 前仍需服务端槽位版本/修改拦截。
+- **未做 / 不声称**：真实屏幕/菜单、玩家入口、客户端 UI、实机；进食进度包已在 **D84** 补上
+  服务端 S2C，但客户端渲染仍属 S3c；#39 已合并，S3 闸门已解除；S3c 前仍需服务端槽位版本/
+  修改拦截。
+
+---
+
+## D84 — S3c 进食进度包：服务端权威、可选 S2C（issue #38）
+
+- **日期**：2026-12-12
+- **编号**：D82/D83 预留给 #44/#46；本条为 S3c 进度包。
+- **包**：`g2xmc:combat_eat_progress_v1`，字段 `requestId`、`slot`、`remaining`、
+  `total`、`state`（0 ACTIVE / 1 FINISHED / 2 CANCELLED）、`reason`（取消枚举 ordinal+1，
+  0 表示无）。构造/解码校验 slot、remaining≤total、state、reason。
+- **发送**：开始时 ACTIVE（remaining=total）；每 **5 个已用 tick** 发 ACTIVE；完成发 FINISHED；
+  取消/关闭/退战/倒地/死亡/切维度/断线发 CANCELLED。走
+  `ServerPlayNetworking.canSend` 的可选包语义，旧客户端/未接 S3c 不显示，不把缺失当作 0 进度。
+- **权威**：客户端只画进度条，不能改时长、槽位或结算；`requestId` 只用于把进度/取消对到
+  当前会话。S3c 屏幕消费这个包，服务端仍是唯一计时与完成方。
+- **验证**：`CombatEatProgressCodecTest`（round-trip/非法值/包 id）；GameTest
+  `theMockConnectionCarriesEatProgress` 断言开始/5 tick/取消的进度状态；mock 连接没有
+  Fabric 握手，`canSend` 为 false，因此**不声称**无头层验证了实际网络发送，S3c 真客户端再验。
+- **未做**：客户端进度条/屏幕/玩家入口、实机；#42 保持 Draft。D80 的槽位版本缺口仍在。
 

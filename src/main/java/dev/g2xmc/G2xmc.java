@@ -91,6 +91,8 @@ public final class G2xmc implements ModInitializer {
 				dev.g2xmc.net.DangerZonePayload.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(dev.g2xmc.net.TalentSyncPayload.TYPE,
 				dev.g2xmc.net.TalentSyncPayload.CODEC);
+		PayloadTypeRegistry.clientboundPlay().register(dev.g2xmc.net.CombatEatProgressPayload.TYPE,
+				dev.g2xmc.net.CombatEatProgressPayload.CODEC);
 		// Security audit SEC-03: every C2S handler checks a per-player, per-channel
 		// budget before doing any business work. A refused request is dropped
 		// silently -- the point is to stop the server spending profile and catalogue
