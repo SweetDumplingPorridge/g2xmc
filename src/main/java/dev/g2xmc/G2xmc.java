@@ -62,6 +62,8 @@ public final class G2xmc implements ModInitializer {
 				dev.g2xmc.net.DodgePayload.CODEC);
 		PayloadTypeRegistry.serverboundPlay().register(dev.g2xmc.net.TalentSpendPayload.TYPE,
 				dev.g2xmc.net.TalentSpendPayload.CODEC);
+		dev.g2xmc.combat.CombatBackpackMenu.init();
+		dev.g2xmc.combat.CombatBackpackNetwork.init();
 		PayloadTypeRegistry.clientboundPlay().register(dev.g2xmc.net.SkillCooldownPayload.TYPE, dev.g2xmc.net.SkillCooldownPayload.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(dev.g2xmc.net.ProfileSyncPayload.TYPE, dev.g2xmc.net.ProfileSyncPayload.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(dev.g2xmc.net.CombatSyncPayload.TYPE,
@@ -85,6 +87,8 @@ public final class G2xmc implements ModInitializer {
 				dev.g2xmc.net.DangerZonePayload.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(dev.g2xmc.net.TalentSyncPayload.TYPE,
 				dev.g2xmc.net.TalentSyncPayload.CODEC);
+		PayloadTypeRegistry.clientboundPlay().register(dev.g2xmc.net.CombatEatProgressPayload.TYPE,
+				dev.g2xmc.net.CombatEatProgressPayload.CODEC);
 		// Security audit SEC-03: every C2S handler checks a per-player, per-channel
 		// budget before doing any business work. A refused request is dropped
 		// silently -- the point is to stop the server spending profile and catalogue
@@ -168,6 +172,15 @@ public final class G2xmc implements ModInitializer {
 			// advance with each world tick rather than the server tick counter.
 			for (var level : server.getAllLevels()) {
 				dev.g2xmc.combat.DangerZones.tick(level);
+			}
+			// Backpack session/eating (S3a/S3b) advances one tick per server tick for
+			// every player; the map lookup is a no-op otherwise. The session tick runs
+			// first so an expired session cancels the eat before it can complete.
+			for (var level : server.getAllLevels()) {
+				for (var player : level.players()) {
+					dev.g2xmc.combat.CombatBackpack.tick(player);
+					dev.g2xmc.combat.CombatEating.tick(player);
+				}
 			}
 			// Equipment-granted stat points have no change event, so poll them on a
 			// throttle and recompute only when the fingerprint actually moved.

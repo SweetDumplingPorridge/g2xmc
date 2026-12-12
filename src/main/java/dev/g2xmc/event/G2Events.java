@@ -4,6 +4,7 @@ import dev.g2xmc.character.Characters;
 import dev.g2xmc.combat.NecromorphConversion;
 import dev.g2xmc.entity.NecromorphEntity;
 import dev.g2xmc.registry.G2Items;
+import net.fabricmc.fabric.api.entity.event.v1.ServerEntityLevelChangeEvents;
 import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
@@ -71,6 +72,8 @@ public final class G2Events {
 			// entity, so a rejoin (or another player) cannot inherit stale state.
 			dev.g2xmc.combat.CombatLifecycle.exit(handler.player,
 					dev.g2xmc.combat.CombatLifecycle.Reason.DISCONNECT);
+			dev.g2xmc.combat.CombatEating.clear(handler.player.getUUID());
+			dev.g2xmc.combat.CombatBackpack.clear(handler.player.getUUID());
 			dev.g2xmc.player.StatRecompute.clear(handler.player.getUUID());
 			// SEC-03: a reconnect must start with a clean request budget, not inherit
 			// whatever this session had left.
@@ -79,7 +82,17 @@ public final class G2Events {
 
 		ServerPlayerEvents.AFTER_RESPAWN.register(G2Events::afterRespawn);
 
+		// A regular level change does not fire AFTER_RESPAWN (Fabric 26.2 has a
+		// separate event). Close the session, which cancels the eat, but do not
+		// leave combat by itself.
+		ServerEntityLevelChangeEvents.AFTER_PLAYER_CHANGE_LEVEL.register((player, origin, destination) ->
+				dev.g2xmc.combat.CombatBackpack.close(player));
+
 		ServerLivingEntityEvents.AFTER_DEATH.register((entity, source) -> {
+			if (entity instanceof ServerPlayer player) {
+				afterPlayerDeath(player);
+				return;
+			}
 			if (!(entity.level() instanceof ServerLevel level)) {
 				return;
 			}
@@ -108,6 +121,11 @@ public final class G2Events {
 		});
 	}
 
+	/** Death is immediate: close the session/eat before the respawn callback. */
+	public static void afterPlayerDeath(ServerPlayer player) {
+		dev.g2xmc.combat.CombatBackpack.close(player);
+	}
+
 	/**
 	 * Respawn hook.
 	 *
@@ -123,6 +141,9 @@ public final class G2Events {
 		dev.g2xmc.combat.CombatLifecycle.exit(newPlayer, alive
 				? dev.g2xmc.combat.CombatLifecycle.Reason.REPLACED
 				: dev.g2xmc.combat.CombatLifecycle.Reason.RESPAWN);
+		// An eat request/session must not survive death or a replacement entity.
+		dev.g2xmc.combat.CombatEating.clear(newPlayer.getUUID());
+		dev.g2xmc.combat.CombatBackpack.clear(newPlayer.getUUID());
 		dev.g2xmc.player.Progression.publish(newPlayer);
 		dev.g2xmc.net.CombatSyncPayload.send(newPlayer);
 	}

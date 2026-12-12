@@ -1,0 +1,300 @@
+package dev.g2xmc.combat;
+
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
+
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.food.FoodProperties;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.component.Consumable;
+
+/**
+ * Server-authoritative backpack eating in combat mode (issue #38 S3a).
+ *
+ * <p>Combat mode locks hand item use; this is the server-side skeleton that lets a
+ * confirmed inventory session eat an item from a slot instead. It does <b>not</b>
+ * open a session or send progress on its own: the player-facing entry is S3c, and
+ * until then only the admin {@code /g2 eat <slot>} test command starts a request.
+ *
+ * <p>The client's slot/item are hints only. The item is re-read from the
+ * server-authoritative inventory and compared with the snapshot taken when the eat
+ * started; a move, drop or replacement cancels it instead of consuming whatever now
+ * happens to be in that slot.
+ *
+ * <p>Completion goes through {@link ItemStack#finishUsingItem} on that authoritative
+ * stack, so food, consume effects and the returned container (honey bottle -> glass
+ * bottle, soup -> bowl, stack count) come from vanilla rather than being reimplemented.
+ */
+public final class CombatEating {
+	/** Only the hotbar and main inventory can be eaten from; armour/offhand cannot. */
+	public static final int MAX_SLOT = Inventory.INVENTORY_SIZE - 1;
+
+	/** Why a request was refused before it started. */
+	public enum Start {
+		STARTED,
+		BUSY,
+		NO_BACKPACK,
+		DUPLICATE,
+		NOT_IN_COMBAT,
+		DOWNED,
+		SLOT_INVALID,
+		INVALID_HINT,
+		NO_ITEM,
+		NOT_FOOD,
+		COOLDOWN,
+		HAND_BUSY,
+		REFUSED_FULL
+	}
+
+	/** Why an active request ended without consuming. */
+	public enum Cancel {
+		LEFT_COMBAT,
+		DOWNED,
+		SOURCE_CHANGED,
+		DIMENSION_CHANGED,
+		SESSION_ENDED,
+		SERVER_STOP,
+		HAND_BUSY
+	}
+
+	/**
+	 * {@code source} keeps the exact inventory stack object so a same-value
+	 * replacement (a different stack with equal item, count and components) is
+	 * still a change; {@code snapshot} catches in-place edits of that object.
+	 *
+	 * <p>Known gap (review 2026-12-12): comparing at tick boundaries cannot prove
+	 * the slot was untouched between two checks, and a mutation that is reverted
+	 * within a tick is invisible. S3c must add a server-side slot version or an
+	 * explicit mutation guard before this becomes a player entry (D80).
+	 */
+	private record Session(int slot, ItemStack source, ItemStack snapshot, int remainingTicks, int totalTicks,
+			UUID requestId, CombatBackpackMenu menu) {
+	}
+
+	private static final Map<UUID, Session> SESSIONS = new HashMap<>();
+
+	/** How long a request id is remembered to reject replays (10 s). */
+	public static final int REQUEST_TTL_TICKS = 200;
+
+	/** Recently seen request ids per player, with their expiry game time. */
+	private static final Map<UUID, Map<UUID, Long>> RECENT = new HashMap<>();
+
+	private CombatEating() {
+	}
+
+	/**
+	 * Starts eating from the server-authoritative slot.
+	 *
+	 * @param expectedItem the client's hint for the item it thinks is in the slot;
+	 *                     deliberately not trusted and not required to match
+	 */
+	public static Start start(ServerPlayer player, int slot, String expectedItem) {
+		return start(player, slot, UUID.randomUUID(), expectedItem);
+	}
+
+	/**
+	 * Starts one eat inside the open backpack session.
+	 *
+	 * <p>The request id is scoped to this player and remembered for
+	 * {@link #REQUEST_TTL_TICKS}; a replay inside that window is refused instead of
+	 * starting a second eat. The expected item is a hint only.
+	 */
+	public static Start start(ServerPlayer player, int slot, UUID requestId, String expectedItem) {
+		return startIn(player, null, slot, requestId, expectedItem);
+	}
+
+	static Start startMenu(ServerPlayer player, CombatBackpackMenu menu, int slot, UUID requestId) {
+		return startIn(player, menu, slot, requestId, "");
+	}
+
+	private static Start startIn(ServerPlayer player, CombatBackpackMenu menu, int slot, UUID requestId,
+			String expectedItem) {
+		UUID id = player.getUUID();
+		if (!CombatState.isActive(id) || !player.isAlive() || player.isSpectator()) {
+			return Start.NOT_IN_COMBAT;
+		}
+		if (Downed.isDowned(player)) {
+			return Start.DOWNED;
+		}
+		if (menu == null ? !CombatBackpack.isOpen(player) : !menu.stillValid(player)) {
+			return Start.NO_BACKPACK;
+		}
+		if (SESSIONS.containsKey(id)) {
+			return Start.BUSY;
+		}
+		if (slot < 0 || slot > MAX_SLOT) {
+			return Start.SLOT_INVALID;
+		}
+		if (requestId == null || expectedItem == null || expectedItem.length() > 128) {
+			return Start.INVALID_HINT;
+		}
+		ItemStack stack = player.getInventory().getItem(slot);
+		if (stack.isEmpty()) {
+			return Start.NO_ITEM;
+		}
+		FoodProperties food = stack.get(DataComponents.FOOD);
+		Consumable consumable = stack.get(DataComponents.CONSUMABLE);
+		// A potion also has CONSUMABLE but no FOOD, and canConsume() treats a missing
+		// FOOD as "no restriction"; both components are required for a food item.
+		if (food == null || consumable == null) {
+			return Start.NOT_FOOD;
+		}
+		// Match the vanilla hand-use start path: an item on cooldown, or a hand
+		// already using something (bow/spear/food), is not a valid start. Finishing
+		// through finishUsingItem does not check these, so they belong here.
+		if (player.getCooldowns().isOnCooldown(stack)) {
+			return Start.COOLDOWN;
+		}
+		if (player.isUsingItem()) {
+			return Start.HAND_BUSY;
+		}
+		if (!consumable.canConsume(player, stack)) {
+			return Start.REFUSED_FULL;
+		}
+		// Only a request that passed eligibility burns its id. A refused request
+		// (empty slot, non-food, full hunger, cooldown) can be retried with the same
+		// id after the cause is fixed (review P3).
+		long now = player.level().getGameTime();
+		Map<UUID, Long> seen = RECENT.computeIfAbsent(id, key -> new HashMap<>());
+		seen.entrySet().removeIf(entry -> entry.getValue() <= now);
+		if (seen.containsKey(requestId)) {
+			return Start.DUPLICATE;
+		}
+		seen.put(requestId, now + REQUEST_TTL_TICKS);
+		int ticks = consumable.consumeTicks();
+		if (ticks <= 0) {
+			finish(player, slot, stack.copy());
+			dev.g2xmc.net.CombatEatProgressPayload.send(player,
+					new dev.g2xmc.net.CombatEatProgressPayload(requestId, slot, 0, 0,
+							dev.g2xmc.net.CombatEatProgressPayload.FINISHED, 0));
+			return Start.STARTED;
+		}
+		SESSIONS.put(id, new Session(slot, stack, stack.copy(), ticks, ticks, requestId, menu));
+		dev.g2xmc.net.CombatEatProgressPayload.send(player,
+				new dev.g2xmc.net.CombatEatProgressPayload(requestId, slot, ticks, ticks,
+						dev.g2xmc.net.CombatEatProgressPayload.ACTIVE, 0));
+		return Start.STARTED;
+	}
+
+	/** Advances one server tick for this player. Cheap when no request is active. */
+	public static void tick(ServerPlayer player) {
+		UUID id = player.getUUID();
+		Session session = SESSIONS.get(id);
+		if (session == null) {
+			return;
+		}
+		if (!player.isAlive() || !CombatState.isActive(id)) {
+			cancel(player, Cancel.LEFT_COMBAT);
+			return;
+		}
+		if (Downed.isDowned(player)) {
+			cancel(player, Cancel.DOWNED);
+			return;
+		}
+		if (session.menu() != null && !session.menu().stillValid(player)) {
+			cancel(player, Cancel.SESSION_ENDED);
+			return;
+		}
+		if (player.isUsingItem()) {
+			cancel(player, Cancel.HAND_BUSY);
+			return;
+		}
+		ItemStack current = player.getInventory().getItem(session.slot());
+		// Identity catches a same-value replacement between ticks; the content
+		// snapshot catches an in-place edit of the original object. Neither proves
+		// the slot was untouched between checks (see the Session javadoc).
+		if (current != session.source() || !ItemStack.matches(current, session.snapshot())) {
+			cancel(player, Cancel.SOURCE_CHANGED);
+			return;
+		}
+		int remaining = session.remainingTicks() - 1;
+		if (remaining > 0) {
+			SESSIONS.put(id, new Session(session.slot(), session.source(), session.snapshot(), remaining,
+					session.totalTicks(), session.requestId(), session.menu()));
+			// 5-tick cadence is enough for a bar and keeps the optional packet cheap.
+			if ((session.totalTicks() - remaining) % 5 == 0) {
+				dev.g2xmc.net.CombatEatProgressPayload.send(player,
+						new dev.g2xmc.net.CombatEatProgressPayload(session.requestId(), session.slot(), remaining,
+								session.totalTicks(), dev.g2xmc.net.CombatEatProgressPayload.ACTIVE, 0));
+			}
+			return;
+		}
+		SESSIONS.remove(id);
+		finish(player, session.slot(), current);
+		dev.g2xmc.net.CombatEatProgressPayload.send(player,
+				new dev.g2xmc.net.CombatEatProgressPayload(session.requestId(), session.slot(), 0,
+						session.totalTicks(), dev.g2xmc.net.CombatEatProgressPayload.FINISHED, 0));
+	}
+
+	/**
+	 * Cancels an active request. Safe to call for a player with none: every lifecycle
+	 * hook (disconnect, respawn, dimension change, leaving combat, shutdown) uses it.
+	 */
+	public static void cancel(ServerPlayer player, Cancel reason) {
+		Session session = SESSIONS.remove(player.getUUID());
+		if (session != null) {
+			dev.g2xmc.net.CombatEatProgressPayload.send(player,
+					new dev.g2xmc.net.CombatEatProgressPayload(session.requestId(), session.slot(),
+							session.remainingTicks(), session.totalTicks(),
+							dev.g2xmc.net.CombatEatProgressPayload.CANCELLED, reason.ordinal() + 1));
+		}
+	}
+
+	public static boolean isEating(ServerPlayer player) {
+		return SESSIONS.containsKey(player.getUUID());
+	}
+
+	/** Remaining ticks of the active request, or 0. */
+	public static int remainingTicks(ServerPlayer player) {
+		Session session = SESSIONS.get(player.getUUID());
+		return session == null ? 0 : Math.max(0, session.remainingTicks());
+	}
+
+	/** The active progress snapshot, or {@code null}; S3c/tests read this. */
+	public static dev.g2xmc.net.CombatEatProgressPayload progress(ServerPlayer player) {
+		Session session = SESSIONS.get(player.getUUID());
+		return session == null ? null : new dev.g2xmc.net.CombatEatProgressPayload(
+				session.requestId(), session.slot(), session.remainingTicks(), session.totalTicks(),
+				dev.g2xmc.net.CombatEatProgressPayload.ACTIVE, 0);
+	}
+
+	static void menuEnded(ServerPlayer player, CombatBackpackMenu menu) {
+		Session session = SESSIONS.get(player.getUUID());
+		if (session != null && session.menu() == menu) {
+			cancel(player, Cancel.SESSION_ENDED);
+		}
+	}
+
+	/** Request id of the active eat, or {@code null}; S3c uses it for progress. */
+	public static UUID requestId(ServerPlayer player) {
+		Session session = SESSIONS.get(player.getUUID());
+		return session == null ? null : session.requestId();
+	}
+
+	public static int clear(UUID player) {
+		RECENT.remove(player);
+		return SESSIONS.remove(player) == null ? 0 : 1;
+	}
+
+	public static int clearAll() {
+		int dropped = SESSIONS.size();
+		SESSIONS.clear();
+		RECENT.clear();
+		return dropped;
+	}
+
+	private static void finish(ServerPlayer player, int slot, ItemStack stack) {
+		// A broken consume effect must end this one request, not take down the
+		// server tick; the session is already removed before completion.
+		try {
+			ItemStack result = stack.finishUsingItem(player.level(), player);
+			player.getInventory().setItem(slot, result);
+		} catch (RuntimeException exception) {
+			dev.g2xmc.G2xmc.LOGGER.warn("[{}] backpack eat completion failed for {}",
+					dev.g2xmc.G2xmc.MOD_ID, player.getUUID(), exception);
+		}
+	}
+}

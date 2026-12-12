@@ -1,4 +1,4 @@
-# DECISIONS
+﻿# DECISIONS
 
 重要技术决策记录，格式：编号 / 日期 / 决策 / 理由 / 影响面。
 编号只增不改；被推翻的条目保留原文，只标注「已取代」并指向新编号。
@@ -80,7 +80,12 @@
 | [D77](#d77--战斗-hud-接入美术组像素仪表并同步精力上限与护盾) | 2026-12-12 | 战斗 HUD 接入美术组像素仪表 + 资源同步 | 已接入，待实机目视 |
 | [D78](#d78--s2-的食物回血限速必须双端加载物理客户端承载整合服) | 2026-12-12 | S2 的 mixin 双端加载 | 已修，待实机 |
 | [D79](#d79--通用功能优先评估成熟-fabric-modissue-40) | 2026-12-12 | 通用功能 Mod 接入路线（issue #40） | 首批结论已记录；PickLoot 小样已跑，其余候选未联调 |
-| [D82](#d82--死亡屏隐藏-hud并让-s2-停止死亡玩家issue-38-边缘缺陷) | 2026-12-12 | 死亡屏 HUD / S2 死亡门控与 HUD 布局 | 代码已修，待实机复验 |
+| [D80](#d80--s3a战斗背包进食的服务端骨架issue-38-s3) | 2026-12-12 | S3a 背包进食服务端骨架 | Draft，未接 S3c |
+| [D81](#d81--s3b背包会话c2s-限流与-requestidissue-38-s3) | 2026-12-12 | S3b 背包会话与 C2S | Draft，显式会话，非菜单 |
+| [D82](#d82--死亡屏隐藏-hud并让-s2-停止死亡玩家issue-38-边缘缺陷) | 2026-12-12 | 死亡屏 HUD / S2 死亡门控与 HUD 布局 | 已合并 #44，主世界实机 PASS |
+| [D84](#d84--s3c-进食进度包服务端权威可选-s2cissue-38) | 2026-12-12 | S3c 进食进度 S2C | Draft，无客户端 UI |
+| [D85](#d85--s3c-战术背包用服务端容器试行issue-38) | 2026-12-13 | S3c 真实战术背包屏幕 | Draft；实验开关默认关闭 |
+| [D86](#d86--s3c-整栈合并顺序42-先47-后issue-38) | 2026-12-12 | #47 整栈合并顺序 | 生效：先 #42、后 #47 |
 
 ---
 
@@ -1537,6 +1542,113 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
   公开快照，实际接入前必须再锁一次版本并重核许可证。
 
 ---
+
+## D80 — S3a：战斗背包进食的服务端骨架（issue #38 S3）
+
+- **日期**：2026-12-12
+- **范围**：只做服务端骨架 + `/g2 eat <slot>` 调试入口，先 Draft。**不含** C2S payload 与
+  `RequestBudget` 通道、服务端容器会话/菜单（S3c）、客户端进度与玩家入口；S3 仍不早于
+  S1+S2 合并，且 S3c 未就绪前不得把命令当作玩家功能。
+- **资格**：仅战斗态、非倒地；槽位 0..35（快捷栏 + 主背包，不含盔甲/副手）；必须同时有
+  `DataComponents.FOOD` 与 `CONSUMABLE`（药水只有 CONSUMABLE，不能当食物）；
+  `Consumable.canConsume(player, stack)`（满腹拒绝普通食物，原版 `canAlwaysEat` 放行）。
+- **完成**：对服务端权威槽调用 `ItemStack.finishUsingItem(Level, LivingEntity)` 并把返回的
+  stack 写回槽位。蜂蜜瓶→玻璃瓶、汤→碗、堆叠消耗和 consume 效果全部由原版处理，
+  不手扣 1、不手加饱食度。
+- **防错**：开始前保存槽位 `ItemStack` 的**对象引用**并另拍内容快照；每 tick 同时比较
+  引用与 `ItemStack.matches`，槽位被移动/丢弃/同值替换/原地改动即取消，绝不消费新物品；
+  一次一笔。离开战斗、倒地、死亡/重生、断线、切维度、关服都取消；切维度挂
+  `ServerEntityLevelChangeEvents.AFTER_PLAYER_CHANGE_LEVEL`，只取消进食、不退出战斗。
+  **已知缺口**：两次 tick 检查之间“改完又改回”仍不可见，引用+内容比较不能证明槽位在
+  间隔内绝对未被改动；S3c 前必须加服务端槽位版本或明确修改拦截再用回归用例钉住。
+  关背包的服务端识别与容器会话也属 S3c。
+- **命令**：`/g2 eat <slot>` 仅 `G2Permissions::debug`；只是测试入口，不开放给普通玩家。
+- **验证**：`build` 237 单测；`runGameTest` 136 全过（新增 8：原版完成与计时、
+  满腹/`canAlwaysEat`、源槽变化、同值替换、离开战斗、切维度、一次一笔、蜂蜜瓶返还）。
+  反向验证七条：跳过 `canConsume`、跳过源槽对比、跳过同值引用对比、跳过
+  `finishUsingItem`、跳过 BUSY、离开战斗不取消、不挂切维度事件，均精确失败后恢复。
+- **未做 / 不声称**：C2S + 限流 + `requestId` 作用域/过期、容器会话与关背包识别、客户端
+  进度/HUD、S3c 玩家入口；死亡/断线的清理路径已接但未逐条用 GameTest 构造；切维度用
+  `ServerPlayer.teleport` 跨维度路径的 GameTest 覆盖，不是真实传送门/实机；实机不属程序组。
+  基于 `main` 的 Draft；#39 已合并，本分支已并入新 main（合并后全量 **252 单测 / 162 GameTest**）。
+- **后续**：C2S、`RequestBudget`、`requestId` 与显式背包会话已在 **D81/S3b** 补上；#39 已
+  合并，S3 闸门已解除；本条 S3a 的边界不变，S3c 仍负责真实屏幕与玩家入口。
+
+---
+
+## D81 — S3b：背包会话、C2S 限流与 requestId（issue #38 S3）
+
+- **日期**：2026-12-12
+- **会话**：`CombatBackpack` 仅战斗态、非倒地可开；显式 C2S 打开/关闭；TTL 600 tick
+  （30 s），过期即取消进食；关闭会话取消进食；一次一会话；槽位 0..35。
+- **C2S**：`combat_backpack_open` / `combat_backpack_close` / `combat_eat` 三包。open 走
+  `RequestBudget.BACKPACK`（4/20），eat 走 `EAT`（4/20）；close **不限流**，避免预算耗尽后
+  会话无法关闭（另有 TTL 兜底）。eat 先做格式检查（slot、hint 长度、UUID）再取 token；
+  `expectedItem` 只是提示，槽位由服务端会话映射并重读权威 stack。
+- **requestId**：每玩家记忆 200 tick；窗口内重放返回 `DUPLICATE`；取消不清记忆，防止
+  “取消后重放”再开一笔。
+- **开始资格**：与 26.2 手持使用路径对齐，物品在冷却中返回 `COOLDOWN`，主手正在使用
+  其他物品返回 `HAND_BUSY`；`Downed.enter` 立即关闭会话并取消，不靠下一 tick，避免
+  “同 tick 倒地→扶起”让旧请求继续。
+- **C2S 默认关闭（P0）**：`combat_backpack_open` / `combat_eat` 的接收器要求
+  `-Dg2xmc.combatBackpack=true` **且** `COMMANDS_GAMEMASTER`；默认普通玩家无法建立会话或
+  开始结算。`/g2 backpack|eat` 仍走 debug 命令，是唯一联调入口；S3c 真实屏幕就绪后才考虑
+  开放普通玩家入口。
+- **P3**：`requestId` 只在通过资格（槽位/FOOD+CONSUMABLE/canConsume）后才记账，被拒请求
+  不烧 id；关闭/手动退战/换实体/切维度清 `RECENT`；`finishUsingItem` 包 try/catch，单个
+  完成异常不打断服务器 tick。
+- **边界**：这是客户端显式会话，不是原版 `containerMenu` 识别；**尚未证明真实屏幕打开/关闭**。
+  S3c 必须把真实屏幕绑定到这三个包并在真客户端验证；D80 的槽位版本/修改拦截缺口仍在。
+- **验收**：新增 `CombatEatCodecTest`（round-trip、固定字节布局、格式拒绝、包 id 稳定）；
+  并入 #39 后 `build` **252 单测**、`runGameTest` **172 全过**（新增 14：会话必需、关闭取消、
+  重放拒绝、仅战斗、倒地立即取消、冷却拒绝、手持占用拒绝、堆叠蜂蜜瓶返还、C2S 默认关闭、
+  被拒请求不烧 id、手动退战清 id、真实死亡关闭、断线退出关闭、注册死亡事件投递）。反向验证
+  11 条：去掉会话检查、去掉重放检查、close 不取消、open 跳过战斗守卫、Downed 不立即取消、
+  去掉冷却检查、去掉手持检查、close 不清 id、requestId 提前记账、C2S 门控失效、死亡不关闭，
+  均精确失败后恢复。
+- **未做 / 不声称**：真实屏幕/菜单、玩家入口、客户端 UI、实机；进食进度包已在 **D84** 补上
+  服务端 S2C，但客户端渲染仍属 S3c；#39 已合并，S3 闸门已解除；S3c 前仍需服务端槽位版本/
+  修改拦截。
+
+---
+
+## D84 — S3c 进食进度包：服务端权威、可选 S2C（issue #38）
+
+- **日期**：2026-12-12
+- **编号**：D82/D83 预留给 #44/#46；本条为 S3c 进度包。
+- **包**：`g2xmc:combat_eat_progress_v1`，字段 `requestId`、`slot`、`remaining`、
+  `total`、`state`（0 ACTIVE / 1 FINISHED / 2 CANCELLED）、`reason`（取消枚举 ordinal+1，
+  0 表示无）。构造/解码校验 slot、remaining≤total、state、reason。
+- **发送**：开始时 ACTIVE（remaining=total）；每 **5 个已用 tick** 发 ACTIVE；完成发 FINISHED；
+  取消/关闭/退战/倒地/死亡/切维度/断线发 CANCELLED。走
+  `ServerPlayNetworking.canSend` 的可选包语义，旧客户端/未接 S3c 不显示，不把缺失当作 0 进度。
+- **权威**：客户端只画进度条，不能改时长、槽位或结算；`requestId` 只用于把进度/取消对到
+  当前会话。S3c 屏幕消费这个包，服务端仍是唯一计时与完成方。
+- **验证**：`CombatEatProgressCodecTest`（round-trip/非法值/包 id）；GameTest
+  `theMockConnectionCarriesEatProgress` 断言开始/5 tick/取消的进度状态；mock 连接没有
+  Fabric 握手，`canSend` 为 false，因此**不声称**无头层验证了实际网络发送，S3c 真客户端再验。
+- **未做**：客户端进度条/屏幕/玩家入口、实机；#42 保持 Draft。D80 的槽位版本缺口仍在。
+
+---
+
+## D85 — S3c 战术背包用服务端容器试行（issue #38）
+
+- **日期**：2026-12-13
+- **决策**：战斗态沿用原版背包键，且只在服务端为该玩家开放试用时拦截；由服务端打开只读容器，36 个原版槽位不变，没有镜像存储。由原版容器关闭流程结束会话，请求绑定容器及独立会话 token，界面只绘制服务端槽位与 D84 已有进度包。
+- **表现**：沿用 G2 原作风格的石墨底、白读数、琥珀色焦点与像素物品。紧凑档不牺牲快捷栏或进食入口。无新资产再分发。
+- **边界**：不开放普通玩家入口。先完成真实客户端验收与 D80 的槽位同 tick 变更约束；不把无头测试当视觉通过。见 [S3c 联调清单](docs/COMBAT-BACKPACK-S3C.md)。
+
+## D86 — S3c 整栈合并顺序：#42 先，#47 后（issue #38）
+
+- **日期**：2026-12-12
+- **背景**：#47 为实现 S3c 屏幕临时以 `main` 为 base，因此 history 里带着 #42 的
+  S3a/S3b/S3c 进度包（`10c9b7a`）。此时合 #47 **等于把整栈一起合入**，不能当成“只含 S3c”。
+- **决策**：默认顺序是 **#42（`10c9b7a`）先合入 `main`，再让 #47 同步新 `main` 后合入**；
+  合并 #42 后 #47 的 diff 应缩到 S3c 屏幕/文档。若 owner 选择“整栈一次合入”，必须在同一次
+  决定里关闭/标记 #42 为 superseded，不能保留两个都声称独立合并的 PR。
+- **不变量**：无论哪种顺序，D80 的槽位同 tick 缺口保持开放、C2S/普通玩家入口默认关闭；
+  #47 仍不先于 #42 合入。真实客户端 T1–T8 证据仍按 #47 最新 head 记录。
+- **验证**：`10c9b7a`（#42）与 `13bc42d`（#47 整合）各自 CI 5/5；本地 255 单测、177 GameTest。
 
 ## D82 — 死亡屏隐藏 HUD，并让 S2 停止死亡玩家（issue #38 边缘缺陷）
 
