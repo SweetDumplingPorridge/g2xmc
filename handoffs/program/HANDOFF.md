@@ -52,7 +52,8 @@
 
 ```powershell
 # JAVA_HOME 由操作者指向本机 JDK 25（文档不写死路径）
-# 需要代理时由操作者先设置 HTTPS_PROXY / HTTP_PROXY（文档不写死）
+# 需要代理时由操作者先设置 HTTPS_PROXY（文档不写死）
+# 需要代理时由操作者先设置 HTTP_PROXY（文档不写死）
 cd <repo>/.wt/<worktree>
 .\gradlew.bat build --console=plain
 .\gradlew.bat runGameTest --console=plain
