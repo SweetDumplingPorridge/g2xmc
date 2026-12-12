@@ -35,11 +35,12 @@
 
 ## 已知缺口 / 提醒
 
-- **只 add 自己改过的路径**：`handoffs/` 下 `program/`、`review*.md`、`test.md`、`art.md`
-  未被 git 跟踪，`git add -A` 会把它们卷进提交。
-- **`handoffs/` 与 `HANDOFF.md` 整体仍是未跟踪状态**（既有现象，不是本线造成的）。
-  要真正入库，需要 owner 决定是否把整个 `handoffs/` 纳入版本控制——单独提交本组文件会
-  让索引指向未跟踪的别组文件，链接失效。**本线不自行提交，也不改 `.gitignore`。**
+- **只 add 自己改过的路径**：即使 `handoffs/` 已入库，也不要 `git add -A`
+  （会带上别人的 WIP 与未跟踪的临时文件）。
+- **`handoffs/` 已由 PR #49 纳入版本控制**（`docs/handoffs-tracking`）。
+  合入前，各组在主工作区的副本仍是**未跟踪**状态；合入后各组需自行 `pull`，
+  本地未跟踪副本与入库内容可能不一致，先比对再决定保留或丢弃。
+  本线不替别组处理他们的本地副本。
 - 主工作区 `D:\G2_Depart_Minecraft_Version` 当前检出在别组分支上；
   **不要在这里提交**，否则文档会落到别人的分支。要提交必须先开隔离 worktree。
 - `grep` 工具在本仓库可能返回 no matches（`src`、`DECISIONS.md` 都遇到过），
