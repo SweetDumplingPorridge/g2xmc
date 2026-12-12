@@ -7,7 +7,7 @@
 | 触发 | 测试组实机：倒地仍被 necromorph 追击、倒地后饥饿/回血推进、倒地→退战 DeathScreen 与 alive 不符 |
 | 修复 | necromorph 基础+四种转化变种用 `canAttack`/tick drop 过滤倒地（保留继承目标，不清 selector）；苦力怕膨胀熄灭；`FoodDataMixin` 倒地暂停食物/回血；倒地时 `setCombat(false)`/`exit(MANUAL)` 在状态修改前拒绝；超时 `Downed.kill` 先置 health 0 再 `die()` |
 | 规则变更 | owner 定案 D83：倒地时禁止手动退战，状态/限制/计时保留；正常扶起、超时、断线、实际重生不受影响 |
-| 验证 | 合并 #44 后 `runGameTest` **159 全过**（本 PR 新增 7，含四变种锁目标丢弃与苦力怕熄灭）；反向 5 条精确失败后恢复 |
+| 验证 | 合并 #44 后 `runGameTest` **160 全过**（本 PR 新增 8，含四变种锁目标丢弃、苦力怕熄灭与完整 tick 阈值前回落）；反向 6 条精确失败后恢复 |
 | 未验证 | 真实客户端复验倒地 AI/饥饿冻结/退战无死亡屏/alive 一致；程序组不声称实机 PASS |
 
 ## 2026-12-12 — 死亡屏 HUD / S2 死亡门控 / HUD 布局（D82，issue #38 边缘）

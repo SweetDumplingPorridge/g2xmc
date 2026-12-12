@@ -63,7 +63,8 @@ public class NecromorphEntity extends Zombie implements RangedAttackMob, Necromo
 		this.goalSelector.addGoal(7, new WaterAvoidingRandomStrollGoal(this, 1.0));
 		this.goalSelector.addGoal(8, new LookAtPlayerGoal(this, Player.class, 8.0f));
 		this.goalSelector.addGoal(8, new RandomLookAroundGoal(this));
-		// Shared goal set removes the zombie's inherited targets too.
+		// Adds filtered targets alongside the inherited zombie goals; canAttack
+		// rejects downed players on both sets.
 		Necromorphs.addTargets(this, this.targetSelector);
 	}
 

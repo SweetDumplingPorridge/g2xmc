@@ -1580,6 +1580,63 @@ public final class SliceGameTest {
 		throw new IllegalStateException("Mob.target not found");
 	}
 
+	/** A fuse already at the threshold must not advance on the downed transition tick. */
+	@GameTest(maxTicks = 80)
+	public void creeperFuseDoesNotCrossTheThresholdOnTheDownedTick(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+		player.setHealth(20.0f);
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+
+		var creeper = (dev.g2xmc.entity.NecromorphCreeper) dev.g2xmc.world.NecromorphSpawner.spawnBody(
+				helper.getLevel(), player.blockPosition().offset(2, 0, 0),
+				dev.g2xmc.entity.G2Entities.NECROMORPH_CREEPER,
+				dev.g2xmc.entity.Variant.BOMBER, false, false);
+		helper.assertTrue(creeper != null, "precondition: the creeper spawned");
+		setRawTarget(creeper, player);
+		setRawSwell(creeper, 29);
+		creeper.setSwellDir(1);
+
+		dev.g2xmc.combat.Downed.enter(player);
+		creeper.tick();
+		helper.assertTrue(creeper.isAlive(), "the downed transition must not explode at the fuse threshold");
+		helper.assertTrue(creeper.getSwellDir() <= 0,
+				"the downed transition must reverse the fuse, was " + creeper.getSwellDir());
+		for (int i = 0; i < 5; i++) {
+			creeper.tick();
+			helper.assertTrue(creeper.isAlive(), "the fuse must keep decaying after the transition");
+		}
+		creeper.discard();
+
+		// Alive control: the same threshold still explodes when the target stays up.
+		dev.g2xmc.combat.Downed.clear(player.getUUID());
+		dev.g2xmc.combat.Downed.unrestrict(player);
+		player.setHealth(20.0f);
+		var control = (dev.g2xmc.entity.NecromorphCreeper) dev.g2xmc.world.NecromorphSpawner.spawnBody(
+				helper.getLevel(), player.blockPosition().offset(10, 0, 0),
+				dev.g2xmc.entity.G2Entities.NECROMORPH_CREEPER,
+				dev.g2xmc.entity.Variant.BOMBER, false, false);
+		helper.assertTrue(control != null, "precondition: the control creeper spawned");
+		setRawTarget(control, player);
+		setRawSwell(control, 29);
+		control.setSwellDir(1);
+		control.tick();
+		helper.assertFalse(control.isAlive(), "an alive target must still let the fuse reach the threshold");
+		control.discard();
+		helper.succeed();
+	}
+
+	/** Sets Creeper.swell directly to place the fuse one tick before its threshold. */
+	private static void setRawSwell(net.minecraft.world.entity.monster.Creeper creeper, int value) {
+		try {
+			var field = net.minecraft.world.entity.monster.Creeper.class.getDeclaredField("swell");
+			field.setAccessible(true);
+			field.setInt(creeper, value);
+		} catch (ReflectiveOperationException exception) {
+			throw new IllegalStateException(exception);
+		}
+	}
+
 	/** The converted skeleton/spider/creeper/enderman inherit the same filter. */
 	@GameTest(maxTicks = 80)
 	public void transformedNecromorphVariantsDoNotTargetDownedPlayers(GameTestHelper helper) {

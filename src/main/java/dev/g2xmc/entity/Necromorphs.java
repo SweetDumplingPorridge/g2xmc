@@ -72,16 +72,20 @@ public final class Necromorphs {
 
 	/**
 	 * Drops an already-locked target that just went down. A creeper's SwellGoal
-	 * caches its target start, so clearing the target alone does not defuse an
-	 * already-started fuse; reset the swell direction as well.
+	 * caches its target, so clearing the target alone does not defuse an
+	 * already-started fuse; stop the running goal and reset the swell direction.
+	 * An actively ignited creeper (flint and steel) keeps its original fuse.
 	 */
 	public static void dropDownedTarget(Mob mob) {
 		// Use the raw field: getTarget() revalidates against canAttack, which already
 		// returns null for a downed player and would leave the cached target behind.
 		if (mob.getTargetUnchecked() instanceof ServerPlayer player && Downed.isDowned(player)) {
 			mob.setTarget(null);
-			if (mob instanceof Creeper creeper && creeper.getSwellDir() > 0) {
-				creeper.setSwellDir(-1);
+			if (mob instanceof NecromorphCreeper creeper && !creeper.isIgnited()) {
+				if (creeper.getSwellDir() > 0) {
+					creeper.setSwellDir(-1);
+				}
+				creeper.stopSwellGoal();
 			}
 		}
 	}

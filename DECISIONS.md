@@ -1546,7 +1546,8 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
 - **AI**：基础体与骷髅/蜘蛛/苦力怕/末影人四种转化变种都保留原版/继承目标，只用
   `canAttack`（26.2 `TargetingConditions` 会调用）过滤倒地，并在 tick 用 `dropDownedTarget`
   丢弃刚倒下的既有目标；不清空目标 selector，避免删掉反击、末影人瞪视、蜘蛛光照目标等行为。
-  苦力怕在目标倒下时同时 `setSwellDir(-1)` 熄灭已开始的引信。
+  苦力怕在**推进引信之前**处理：停掉运行中的 `SwellGoal`、`setSwellDir(-1)`，并让
+  `Creeper.tick` 的 `swell` 从阈值前回落；主动点燃（打火石）保留原版引信。
 - **饥饿/回血**：`FoodDataMixin` 在 tick 头部读 `Downed.isDowned`，清 `FoodTimers` 并 cancel；
   倒地期间不推进饥饿、饱和度或食物回血，复活/超时后恢复正常。
 - **退战一致（owner 定案）**：倒地时**拒绝手动退战**。`WeaponSlots.setCombat(false)` 在
@@ -1555,11 +1556,12 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
   正常扶起、超时、断线、实际重生继续走各自清理；超时仍 `Downed.kill`，并在 `die()` 前把
   health 置 0。**这条取代**原 javadoc/plan v5 §1 的“手动退战即死亡”，也取代先前草稿的
   “退战 1 HP 存活”。
-- **验证**：合并 #44 后 `runGameTest` **159 全过**（本 PR 新增 7：倒地不推进食物/回血、手动退战拒绝且计时保留、
-  断线仍清理、超时真实死亡、基础/四种转化变种丢倒地目标、苦力怕膨胀熄灭）。反向 5 条：
+- **验证**：合并 #44 后 `runGameTest` **160 全过**（本 PR 新增 8：倒地不推进食物/回血、手动退战拒绝且计时保留、
+  断线仍清理、超时真实死亡、基础/四种转化变种丢倒地目标、苦力怕膨胀熄灭、**完整 tick 的引信阈值前回落**）。反向 6 条：
   去掉倒地食物门控 → `health was 2.0`；恢复旧手动退战 → `the manual exit must report refusal`；
   `die()` 前不置 0 → `the timeout death must leave an unalive player`；去掉苦力怕熄灭 →
-  `a started fuse must defuse... was 1`；均精确失败后恢复。
+  `a started fuse must defuse... was 1`；把 drop 放回 `super.tick()` 之后 →
+  `the downed transition must not explode at the fuse threshold`；均精确失败后恢复。
 - **未验证**：真实客户端复验（倒地时 necromorph 不追、饥饿读数冻结、`g2 combat off` 被拒绝且
   状态/计时保留、扶起/超时正常）；本轮只有无头测试与代码核对，不声称实机 PASS。
 

@@ -2,6 +2,8 @@ package dev.g2xmc.entity;
 
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.ai.goal.SwellGoal;
+import net.minecraft.world.entity.ai.goal.WrappedGoal;
 import net.minecraft.world.entity.monster.Creeper;
 import net.minecraft.world.level.Level;
 
@@ -25,9 +27,21 @@ public class NecromorphCreeper extends Creeper implements NecromorphMob {
 
 	@Override
 	public void tick() {
-		super.tick();
+		// Creeper.tick advances the fuse before returning. Drop a target that went
+		// down in this tick before that advance, or it can explode exactly on the
+		// transition tick; the running SwellGoal cache is stopped in the hook.
 		if (!this.level().isClientSide()) {
 			Necromorphs.dropDownedTarget(this);
+		}
+		super.tick();
+	}
+
+	/** Stops a cached SwellGoal so it cannot re-primed the fuse after the target drop. */
+	void stopSwellGoal() {
+		for (WrappedGoal goal : this.goalSelector.getAvailableGoals()) {
+			if (goal.isRunning() && goal.getGoal() instanceof SwellGoal) {
+				goal.stop();
+			}
 		}
 	}
 }
