@@ -57,12 +57,13 @@ public final class ServerState {
 		int downed = dev.g2xmc.combat.Downed.clearAll();
 		int budgets = dev.g2xmc.net.RequestBudget.clearAll();
 		int noise = dev.g2xmc.noise.NoiseBus.clear();
+		int eating = dev.g2xmc.combat.CombatEating.clearAll();
 		G2xmc.LOGGER.info("[{}] server stopped: dropped {} markers, {} boss bars, {} skill cooldown holders, "
 				+ "{} combat states, {} fire gates, {} roll cooldowns, {} weapon swaps, {} aim states, "
 				+ "{} recoil stacks, {} melee cooldowns, {} danger zones, {} stat caches, "
 				+ "{} combat sessions, {} combat pools, {} armour plates, {} downed states, "
-				+ "{} request-budget holders, {} noise records",
+				+ "{} request-budget holders, {} noise records, {} eat requests",
 				G2xmc.MOD_ID, markers, bars, cooldowns, combat, fireGates, rolls, swaps, aims, recoils, melee,
-				zones, statCaches, sessions, pools, plates, downed, budgets, noise);
+				zones, statCaches, sessions, pools, plates, downed, budgets, noise, eating);
 	}
 }

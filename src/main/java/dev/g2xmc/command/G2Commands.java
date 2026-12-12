@@ -383,6 +383,37 @@ public final class G2Commands {
 													int slot = IntegerArgumentType.getInteger(ctx, "slot");
 													return dev.g2xmc.combat.WeaponSlots.reload(player, slot) ? 1 : 0;
 												})))
+								// S3a test entry only: the player-facing backpack entry is
+								// S3c. Debug-gated for the same reason as the other probes.
+								.then(Commands.literal("eat").requires(G2Permissions::debug)
+										.then(Commands.argument("slot",
+												IntegerArgumentType.integer(0, dev.g2xmc.combat.CombatEating.MAX_SLOT))
+												.executes(ctx -> {
+													ServerPlayer player = ctx.getSource().getPlayerOrException();
+													int slot = IntegerArgumentType.getInteger(ctx, "slot");
+													dev.g2xmc.combat.CombatEating.Start result =
+															dev.g2xmc.combat.CombatEating.start(player, slot, "");
+													switch (result) {
+														case STARTED -> ctx.getSource().sendSuccess(
+																() -> Component.literal("开始进食，物品栏槽 " + slot), false);
+														case BUSY -> ctx.getSource().sendFailure(
+																Component.literal("已经在进食"));
+														case NOT_IN_COMBAT -> ctx.getSource().sendFailure(
+																Component.literal("不在战斗模式"));
+														case DOWNED -> ctx.getSource().sendFailure(
+																Component.literal("倒地中不能进食"));
+														case SLOT_INVALID -> ctx.getSource().sendFailure(
+																Component.literal("无效物品栏槽"));
+														case NO_ITEM -> ctx.getSource().sendFailure(
+																Component.literal("该槽为空"));
+														case NOT_FOOD -> ctx.getSource().sendFailure(
+																Component.literal("该物品不是食物"));
+														case REFUSED_FULL -> ctx.getSource().sendFailure(
+																Component.literal("饱食度已满"));
+													}
+													return result == dev.g2xmc.combat.CombatEating.Start.STARTED
+															? 1 : 0;
+												})))
 								.then(Commands.literal("roll").executes(ctx -> {
 									ServerPlayer player = ctx.getSource().getPlayerOrException();
 									return dev.g2xmc.combat.CombatRoll.act(player, player.isSprinting())

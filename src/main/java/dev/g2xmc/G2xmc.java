@@ -150,6 +150,13 @@ public final class G2xmc implements ModInitializer {
 			for (var level : server.getAllLevels()) {
 				dev.g2xmc.combat.DangerZones.tick(level);
 			}
+			// Backpack eating (S3a) advances one tick per server tick for every player
+			// with an active request; the map lookup is a no-op otherwise.
+			for (var level : server.getAllLevels()) {
+				for (var player : level.players()) {
+					dev.g2xmc.combat.CombatEating.tick(player);
+				}
+			}
 			// Equipment-granted stat points have no change event, so poll them on a
 			// throttle and recompute only when the fingerprint actually moved.
 			if (server.getTickCount() % dev.g2xmc.player.StatRecompute.PERIOD_TICKS == 0) {

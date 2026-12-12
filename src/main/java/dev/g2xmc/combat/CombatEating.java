@@ -1,0 +1,168 @@
+package dev.g2xmc.combat;
+
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
+
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.food.FoodProperties;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.component.Consumable;
+
+/**
+ * Server-authoritative backpack eating in combat mode (issue #38 S3a).
+ *
+ * <p>Combat mode locks hand item use; this is the server-side skeleton that lets a
+ * confirmed inventory session eat an item from a slot instead. It does <b>not</b>
+ * open a session or send progress on its own: the player-facing entry is S3c, and
+ * until then only the admin {@code /g2 eat <slot>} test command starts a request.
+ *
+ * <p>The client's slot/item are hints only. The item is re-read from the
+ * server-authoritative inventory and compared with the snapshot taken when the eat
+ * started; a move, drop or replacement cancels it instead of consuming whatever now
+ * happens to be in that slot.
+ *
+ * <p>Completion goes through {@link ItemStack#finishUsingItem} on that authoritative
+ * stack, so food, consume effects and the returned container (honey bottle -> glass
+ * bottle, soup -> bowl, stack count) come from vanilla rather than being reimplemented.
+ */
+public final class CombatEating {
+	/** Only the hotbar and main inventory can be eaten from; armour/offhand cannot. */
+	public static final int MAX_SLOT = Inventory.INVENTORY_SIZE - 1;
+
+	/** Why a request was refused before it started. */
+	public enum Start {
+		STARTED,
+		BUSY,
+		NOT_IN_COMBAT,
+		DOWNED,
+		SLOT_INVALID,
+		NO_ITEM,
+		NOT_FOOD,
+		REFUSED_FULL
+	}
+
+	/** Why an active request ended without consuming. */
+	public enum Cancel {
+		LEFT_COMBAT,
+		DOWNED,
+		SOURCE_CHANGED,
+		SESSION_ENDED,
+		SERVER_STOP
+	}
+
+	private record Session(int slot, ItemStack snapshot, int remainingTicks) {
+	}
+
+	private static final Map<UUID, Session> SESSIONS = new HashMap<>();
+
+	private CombatEating() {
+	}
+
+	/**
+	 * Starts eating from the server-authoritative slot.
+	 *
+	 * @param expectedItem the client's hint for the item it thinks is in the slot;
+	 *                     deliberately not trusted and not required to match
+	 */
+	public static Start start(ServerPlayer player, int slot, String expectedItem) {
+		UUID id = player.getUUID();
+		if (!CombatState.isActive(id)) {
+			return Start.NOT_IN_COMBAT;
+		}
+		if (Downed.isDowned(player)) {
+			return Start.DOWNED;
+		}
+		if (SESSIONS.containsKey(id)) {
+			return Start.BUSY;
+		}
+		if (slot < 0 || slot > MAX_SLOT) {
+			return Start.SLOT_INVALID;
+		}
+		ItemStack stack = player.getInventory().getItem(slot);
+		if (stack.isEmpty()) {
+			return Start.NO_ITEM;
+		}
+		FoodProperties food = stack.get(DataComponents.FOOD);
+		Consumable consumable = stack.get(DataComponents.CONSUMABLE);
+		// A potion also has CONSUMABLE but no FOOD, and canConsume() treats a missing
+		// FOOD as "no restriction"; both components are required for a food item.
+		if (food == null || consumable == null) {
+			return Start.NOT_FOOD;
+		}
+		if (!consumable.canConsume(player, stack)) {
+			return Start.REFUSED_FULL;
+		}
+		int ticks = consumable.consumeTicks();
+		if (ticks <= 0) {
+			finish(player, slot, stack.copy());
+			return Start.STARTED;
+		}
+		SESSIONS.put(id, new Session(slot, stack.copy(), ticks));
+		return Start.STARTED;
+	}
+
+	/** Advances one server tick for this player. Cheap when no request is active. */
+	public static void tick(ServerPlayer player) {
+		UUID id = player.getUUID();
+		Session session = SESSIONS.get(id);
+		if (session == null) {
+			return;
+		}
+		if (!player.isAlive() || !CombatState.isActive(id)) {
+			cancel(player, Cancel.LEFT_COMBAT);
+			return;
+		}
+		if (Downed.isDowned(player)) {
+			cancel(player, Cancel.DOWNED);
+			return;
+		}
+		ItemStack current = player.getInventory().getItem(session.slot());
+		if (!ItemStack.matches(current, session.snapshot())) {
+			cancel(player, Cancel.SOURCE_CHANGED);
+			return;
+		}
+		int remaining = session.remainingTicks() - 1;
+		if (remaining > 0) {
+			SESSIONS.put(id, new Session(session.slot(), session.snapshot(), remaining));
+			return;
+		}
+		SESSIONS.remove(id);
+		finish(player, session.slot(), current);
+	}
+
+	/**
+	 * Cancels an active request. Safe to call for a player with none: every lifecycle
+	 * hook (disconnect, respawn, dimension change, leaving combat, shutdown) uses it.
+	 */
+	public static void cancel(ServerPlayer player, Cancel reason) {
+		SESSIONS.remove(player.getUUID());
+	}
+
+	public static boolean isEating(ServerPlayer player) {
+		return SESSIONS.containsKey(player.getUUID());
+	}
+
+	/** Remaining ticks of the active request, or 0. */
+	public static int remainingTicks(ServerPlayer player) {
+		Session session = SESSIONS.get(player.getUUID());
+		return session == null ? 0 : Math.max(0, session.remainingTicks());
+	}
+
+	public static int clear(UUID player) {
+		return SESSIONS.remove(player) == null ? 0 : 1;
+	}
+
+	public static int clearAll() {
+		int dropped = SESSIONS.size();
+		SESSIONS.clear();
+		return dropped;
+	}
+
+	private static void finish(ServerPlayer player, int slot, ItemStack stack) {
+		ItemStack result = stack.finishUsingItem(player.level(), player);
+		player.getInventory().setItem(slot, result);
+	}
+}

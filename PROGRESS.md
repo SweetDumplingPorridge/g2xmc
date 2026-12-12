@@ -1,5 +1,15 @@
 # PROGRESS
 
+## 2026-12-12 — S3a：战斗背包进食服务端骨架（D80，issue #38）
+
+| 项 | 内容 |
+| --- | --- |
+| 触发 | #38 S3 规则；HANDOFF §9 先开 S3a Draft，S1+S2 合并后再接 S3c |
+| 范围 | `CombatEating` 服务 + `/g2 eat <slot>` 调试入口 + 生命周期清理；**不含** C2S/限流/容器会话/客户端进度/S3c 玩家入口 |
+| 规则 | 战斗态、非倒地、0..35 槽、`FOOD`+`CONSUMABLE`、`Consumable.canConsume`；`ItemStack.finishUsingItem` 完成并写回；开始快照 + 每 tick 比对；一次一笔；离开战斗/倒地/死亡/断线/切维度/关服取消；命令仅 debug |
+| 验证 | `build` **237 单测**；`runGameTest` **134 全过**（新增 6）；5 条反向验证均精确失败后恢复 |
+| 未做 | C2S + `RequestBudget` + `requestId`、容器会话/关背包识别、客户端进度/HUD、S3c 玩家入口；实机归测试组；基于 main 的 Draft，S1+S2 合并后 rebase |
+
 ## 2026-12-09 — PR #32 复审第五轮：同营地占位分支（D73 修订五）
 
 | 项 | 内容 |

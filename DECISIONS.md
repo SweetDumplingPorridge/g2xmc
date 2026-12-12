@@ -76,6 +76,7 @@
 | [D68](#d68--issue-25-复审整改行动门集中工作簿预算codeql-覆盖客户端安全说明对齐代码) | 2026-12-08 | issue #25 复审整改 | 有效 |
 | [D72](#d72--m0-状态归属先成文再开-m2世界级身份用-saveddata不复用既有注册表) | 2026-12-08 | M0 状态归属（营地前置） | 设计稿，未实现 |
 | [D73](#d73--m2-内核落在-main-上结算协议进内核本身) | 2026-12-09 | M2 授权内核 + 结算协议 | 内核已实现，未接线 |
+| [D80](#d80--s3a战斗背包进食的服务端骨架issue-38-s3) | 2026-12-12 | S3a 背包进食服务端骨架 | Draft，未接 S3c |
 
 ---
 
@@ -1382,4 +1383,30 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
     调用方在服务端单线程里重读台账，D72 已写明。
   - 「中断后重载」的**真实**重载未测，用的是内存 Journal 模拟重启。
   - PR #19 / #27 的合并顺序仍未定。
+
+---
+
+## D80 — S3a：战斗背包进食的服务端骨架（issue #38 S3）
+
+- **日期**：2026-12-12
+- **范围**：只做服务端骨架 + `/g2 eat <slot>` 调试入口，先 Draft。**不含** C2S payload 与
+  `RequestBudget` 通道、服务端容器会话/菜单（S3c）、客户端进度与玩家入口；S3 仍不早于
+  S1+S2 合并，且 S3c 未就绪前不得把命令当作玩家功能。
+- **资格**：仅战斗态、非倒地；槽位 0..35（快捷栏 + 主背包，不含盔甲/副手）；必须同时有
+  `DataComponents.FOOD` 与 `CONSUMABLE`（药水只有 CONSUMABLE，不能当食物）；
+  `Consumable.canConsume(player, stack)`（满腹拒绝普通食物，原版 `canAlwaysEat` 放行）。
+- **完成**：对服务端权威槽调用 `ItemStack.finishUsingItem(Level, LivingEntity)` 并把返回的
+  stack 写回槽位。蜂蜜瓶→玻璃瓶、汤→碗、堆叠消耗和 consume 效果全部由原版处理，
+  不手扣 1、不手加饱食度。
+- **防错**：开始前对槽位 `ItemStack` 拍快照；每 tick 用 `ItemStack.matches` 对比，
+  槽位被移动/丢弃/替换即取消，绝不消费新物品；一次一笔；离开战斗、倒地、死亡、断线、
+  切维度、关服都取消。关背包的服务端识别与容器会话属 S3c。
+- **命令**：`/g2 eat <slot>` 仅 `G2Permissions::debug`；只是测试入口，不开放给普通玩家。
+- **验证**：`build` 237 单测；`runGameTest` 134 全过（新增 6：原版完成与计时、
+  满腹/`canAlwaysEat`、源槽变化、离开战斗、一次一笔、蜂蜜瓶返还）。反向验证五条：
+  跳过 `canConsume`、跳过源槽对比、跳过 `finishUsingItem`、跳过 BUSY、离开战斗不取消，
+  均精确失败后恢复。
+- **未做 / 不声称**：C2S + 限流 + `requestId` 作用域/过期、容器会话与关背包识别、客户端
+  进度/HUD、S3c 玩家入口；死亡/断线/切维度的清理路径已接但未逐条用 GameTest 构造；
+  实机不属程序组。基于 `main` 的 Draft，S1+S2 合并后需要 rebase/retarget。
 

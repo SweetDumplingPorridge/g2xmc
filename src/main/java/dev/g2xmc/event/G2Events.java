@@ -71,6 +71,7 @@ public final class G2Events {
 			// entity, so a rejoin (or another player) cannot inherit stale state.
 			dev.g2xmc.combat.CombatLifecycle.exit(handler.player,
 					dev.g2xmc.combat.CombatLifecycle.Reason.DISCONNECT);
+			dev.g2xmc.combat.CombatEating.clear(handler.player.getUUID());
 			dev.g2xmc.player.StatRecompute.clear(handler.player.getUUID());
 			// SEC-03: a reconnect must start with a clean request budget, not inherit
 			// whatever this session had left.
@@ -83,6 +84,9 @@ public final class G2Events {
 			// handling records must not survive the respawn.
 			dev.g2xmc.combat.CombatLifecycle.exit(newPlayer,
 					dev.g2xmc.combat.CombatLifecycle.Reason.RESPAWN);
+			// An eat request is session state; neither a death nor a dimension change
+			// may carry it into the new entity.
+			dev.g2xmc.combat.CombatEating.clear(newPlayer.getUUID());
 			dev.g2xmc.player.Progression.publish(newPlayer);
 			dev.g2xmc.net.CombatSyncPayload.send(newPlayer);
 		});
