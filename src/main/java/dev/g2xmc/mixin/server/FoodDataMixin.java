@@ -51,6 +51,15 @@ public abstract class FoodDataMixin {
 
 	@Inject(method = "tick", at = @At("HEAD"), cancellable = true)
 	private void g2$limitCombatRegeneration(ServerPlayer player, CallbackInfo ci) {
+		// Death screen edge: a dead/removed player must not keep earning food
+		// regeneration or starvation progress, and the GameTest report showed the
+		// integrated server still ticking this path after death. Vanilla has no
+		// useful work here; drop the G2 timers and cancel before any branch runs.
+		if (!player.isAlive() || player.isDeadOrDying() || player.getHealth() <= 0.0F) {
+			FoodTimers.forget(player.getUUID());
+			ci.cancel();
+			return;
+		}
 		UUID id = player.getUUID();
 		boolean combat = CombatState.isActive(id);
 		boolean exitWindow = !combat && CombatSession.withinExitRegenWindow(player);

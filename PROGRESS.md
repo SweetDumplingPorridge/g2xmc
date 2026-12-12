@@ -30,6 +30,17 @@
 | 已知缺口 | 两次 tick 之间“改完又改回”不可见；引用+内容不能证明间隔内槽位绝对未动。S3c 前加服务端槽位版本/修改拦截并补回归 |
 | 未做 | C2S + `RequestBudget` + `requestId`、容器会话/关背包识别、客户端进度/HUD、S3c 玩家入口；真传送门/实机归测试组；#39 已合并，本分支已并入新 main |
 
+## 2026-12-12 — 死亡屏 HUD / S2 死亡门控 / HUD 布局（D82，issue #38 边缘）
+
+| 项 | 内容 |
+| --- | --- |
+| 触发 | 测试组真实客户端报告：DeathScreen 仍画 G2 HUD；死亡屏期间 health 2→3、sat 5→4；时辰图被护盾轨遮住；624 右侧裁切；天赋 T 与聊天冲突 |
+| 修复 | `G2Hud` 死亡/DeathScreen 早退并清武器条；`FoodDataMixin` 死亡门控并清 `FoodTimers`；护盾轨下移、时辰图 11/13→16/20 px；`wide` 阈值 900×300 + 武器条 4 px 右缘；天赋默认键 T→K |
+| 实机（226d59f） | #44-1/2/3/5/7/8 PASS；#44-6 时辰图 FAIL（图标太小贴护盾轨，已放大）；#44-4/9 NOT RUN；倒地 AI/饥饿/退战是独立 downed 项 |
+| 实机（7c94f5d） | #44-6 主世界 1920/1280/624 GUI2 PASS（001/002/007/008）；#44-7 三档 GUI2 PASS；#44-4 F1/第三人称隐藏 PASS；#44-9 存活回归 PASS；非主世界/GUI3/自动/退出后重开 NOT RUN |
+| 验证 | `build` **248 单测**；`runGameTest` **152 全过**（新增 removed 与真实 `die()` 两条死亡门控测试）；反向去掉门控 → `a dead player must not heal from food, health was 1.5`、`death must drop the food timers` 精确失败后恢复 |
+| 未验证 | 真实客户端复验死亡屏/时辰图/624/天赋键；窄屏只改布局阈值与边距，未出新截图；画面项归测试组 |
+
 ## 2026-12-12 — 路线更新：通用功能优先评估成熟 Fabric Mod（D79，issue #40，文档）
 
 | 项 | 内容 |

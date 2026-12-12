@@ -82,6 +82,7 @@
 | [D79](#d79--通用功能优先评估成熟-fabric-modissue-40) | 2026-12-12 | 通用功能 Mod 接入路线（issue #40） | 首批结论已记录；PickLoot 小样已跑，其余候选未联调 |
 | [D80](#d80--s3a战斗背包进食的服务端骨架issue-38-s3) | 2026-12-12 | S3a 背包进食服务端骨架 | Draft，未接 S3c |
 | [D81](#d81--s3b背包会话c2s-限流与-requestidissue-38-s3) | 2026-12-12 | S3b 背包会话与 C2S | Draft，显式会话，非菜单 |
+| [D82](#d82--死亡屏隐藏-hud并让-s2-停止死亡玩家issue-38-边缘缺陷) | 2026-12-12 | 死亡屏 HUD / S2 死亡门控与 HUD 布局 | 已合并 #44，主世界实机 PASS |
 | [D84](#d84--s3c-进食进度包服务端权威可选-s2cissue-38) | 2026-12-12 | S3c 进食进度 S2C | Draft，无客户端 UI |
 | [D85](#d85--s3c-战术背包用服务端容器试行issue-38) | 2026-12-13 | S3c 真实战术背包屏幕 | Draft；实验开关默认关闭 |
 
@@ -1635,4 +1636,28 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
 - **决策**：战斗态沿用原版背包键，且只在服务端为该玩家开放试用时拦截；由服务端打开只读容器，36 个原版槽位不变，没有镜像存储。由原版容器关闭流程结束会话，请求绑定容器及独立会话 token，界面只绘制服务端槽位与 D84 已有进度包。
 - **表现**：沿用 G2 原作风格的石墨底、白读数、琥珀色焦点与像素物品。紧凑档不牺牲快捷栏或进食入口。无新资产再分发。
 - **边界**：不开放普通玩家入口。先完成真实客户端验收与 D80 的槽位同 tick 变更约束；不把无头测试当视觉通过。见 [S3c 联调清单](docs/COMBAT-BACKPACK-S3C.md)。
+
+## D82 — 死亡屏隐藏 HUD，并让 S2 停止死亡玩家（issue #38 边缘缺陷）
+
+- **日期**：2026-12-12
+- **实机报告**：`#39` 的 `8d68c53` 在真实客户端上，DeathScreen 打开后 G2 HUD 仍叠画；
+  复现中 health 2→3、sat 5→4，说明死亡态仍在跑 S2 食物回血；同时时辰图被护盾轨遮住、
+  624 窗口右侧读数/武器列贴边裁切、默认天赋键 T 与聊天 T 冲突。
+- **修复**：`G2Hud` 在 `player.isDeadOrDying()` 或 `DeathScreen` 时提前返回并清武器条；
+  `FoodDataMixin` 在 tick 头部对 `!isAlive()/isDeadOrDying()/health<=0` 取消并清 `FoodTimers`；
+  `FieldStatusInstrument` 的护盾轨下移到宽屏 `y+37`/紧凑 `y+28`，让出 001–008 时辰图；
+  `FieldHudArt.clock` 从 11/13 px 放大到 16/20 px（实机 226d59f 截图里图标其实在画，但太小
+  且贴着护盾轨，读作“不显示”）；`wide` 阈值 900×300，右侧武器条留 4 px 边距；天赋默认键 T→K。
+- **验证**：`build` **248 单测**；`runGameTest` **152 全过**（新增
+  `aDeadPlayerDoesNotRegenerateFromFood` 与真实 `die()` 后的 `aJustDiedPlayerDoesNotRegenerateFromFood`）。
+  反向去掉死亡门控 → `a dead player must not heal from food, health was 1.5` 与
+  `death must drop the food timers`，精确失败后恢复。
+- **实机反馈（226d59f）**：#44-1 死亡屏隐藏、#44-2 重生入战、#44-3 普通倒地显示、#44-5 S2
+  死亡门控、#44-7 624 布局、#44-8 K 键打开均 PASS；#44-6 时辰图 FAIL（图标太小贴护盾轨）；
+  #44-4/#44-9 NOT RUN。倒地 AI/饥饿/退战状态是独立项（#45/#46），不在本 PR。
+- **实机反馈（7c94f5d）**：#44-6 主世界三档（1920/1280/624 GUI2）的 001/002/007/008 **PASS**；
+  #44-7 624/1280/1920 GUI2 的总高与右侧布局 **PASS**；#44-4 死亡屏 F1/第三人称隐藏 PASS；
+  #44-9 存活回血/饥饿回归 PASS。非主世界时辰、624 GUI3/自动、#44-4 退出后重开仍 **NOT RUN**；
+  #44-1/2/3/5 未在 7c94f5d 重跑，沿用 226d59f 证据。
+- **未验证 / 不声称**：非主世界、GUI3/自动、退出后重开；不把主世界三档 PASS 推到所有画面。
 
