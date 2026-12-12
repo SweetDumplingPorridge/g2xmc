@@ -1,5 +1,30 @@
 # PROGRESS
 
+## 2026-12-12 — S3b：背包会话与 C2S（D81，issue #38）
+
+| 项 | 内容 |
+| --- | --- |
+| 触发 | issue #38 S3 规则：容器会话、C2S 限流、requestId 作用域；S3a/b 后端可独立 Draft |
+| 范围 | `CombatBackpack` 显式会话（战斗态、30 s TTL、关闭即取消）；三包 `combat_backpack_open/close`、`combat_eat`；`RequestBudget.BACKPACK/EAT` 各 4/20；`requestId` 200 tick 去重；`/g2 backpack open|close` 调试 |
+| 槽位 | 客户端只传 slot 0..35 与 expectedItem 提示；服务端重读权威槽并快照，移动/丢弃/同值替换/离开战斗/倒地/死亡/断线/切维度/关闭/过期取消 |
+| 资格 | `canConsume` 之外对齐手持路径：冷却返回 `COOLDOWN`、正在使用其他物品返回 `HAND_BUSY`；`Downed.enter` 立即取消，不靠 tick |
+| 验证 | `CombatEatCodecTest` + `CombatEatProgressCodecTest`；`build` **255 单测**、`runGameTest` **173 全过**（新增 15，含进度状态/5 tick/取消）；反向 11 条精确失败后恢复 |
+| 进度包 | `combat_eat_progress_v1`（D84）：开始/每 5 已用 tick/完成/取消；可选 S2C，客户端 UI 属 S3c |
+| 边界 | 客户端显式会话，不是原版 `containerMenu` 识别；真实屏幕打开/关闭未证明，S3c 绑定并实机验证；D80 的槽位版本/修改拦截缺口仍在 |
+| C2S 门控 | 默认关闭：`-Dg2xmc.combatBackpack=true` + gamemaster 才能 open/eat；`/g2` 仍为 debug 联调入口；普通玩家入口待 S3c |
+| 未做 | 真实菜单/屏幕、玩家入口、客户端 UI、实机；#39 已合并，S3 闸门已解除；玩家入口仍待 S3c；进度 S2C 已在 D84 |
+
+## 2026-12-12 — S3a：战斗背包进食服务端骨架（D80，issue #38）
+
+| 项 | 内容 |
+| --- | --- |
+| 触发 | #38 S3 规则；HANDOFF §9 先开 S3a Draft，S1+S2 合并后再接 S3c |
+| 范围 | `CombatEating` 服务 + `/g2 eat <slot>` 调试入口 + 生命周期清理；**不含** C2S/限流/容器会话/客户端进度/S3c 玩家入口 |
+| 规则 | 战斗态、非倒地、0..35 槽、`FOOD`+`CONSUMABLE`、`Consumable.canConsume`；`ItemStack.finishUsingItem` 完成并写回；开始保存引用+内容快照并每 tick 比对（含同值替换）；一次一笔；离开战斗/倒地/死亡/断线/切维度/关服取消；切维度只取消进食、不退出战斗；命令仅 debug |
+| 验证 | `build` **237 单测**；`runGameTest` **136 全过**（新增 8，含切维度与同值替换）；7 条反向验证均精确失败后恢复 |
+| 已知缺口 | 两次 tick 之间“改完又改回”不可见；引用+内容不能证明间隔内槽位绝对未动。S3c 前加服务端槽位版本/修改拦截并补回归 |
+| 未做 | C2S + `RequestBudget` + `requestId`、容器会话/关背包识别、客户端进度/HUD、S3c 玩家入口；真传送门/实机归测试组；#39 已合并，本分支已并入新 main |
+
 ## 2026-12-12 — 死亡屏 HUD / S2 死亡门控 / HUD 布局（D82，issue #38 边缘）
 
 | 项 | 内容 |

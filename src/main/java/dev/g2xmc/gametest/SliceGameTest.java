@@ -63,7 +63,10 @@ import net.minecraft.world.level.levelgen.structure.structures.JigsawStructure;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplateManager;
+import net.minecraft.world.level.portal.TeleportTransition;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import java.util.List;
 import java.util.Optional;
 
@@ -4938,6 +4941,582 @@ public final class SliceGameTest {
 		var seen = dev.g2xmc.gametest.MockConnection.lastCombatSync(player);
 		helper.assertTrue(seen != null,
 				"the sync must reach the connection's channel, not just be constructed");
+		helper.succeed();
+	}
+
+	// ---- S3a/S3b: backpack session and eating ------------------------
+
+	private static void openCombatBackpack(GameTestHelper helper, ServerPlayer player) {
+		helper.assertTrue(dev.g2xmc.combat.CombatBackpack.open(player),
+				"precondition: the backpack session must open");
+	}
+
+	/** A normal apple is consumed through vanilla after its use ticks, not by hand. */
+	@GameTest(maxTicks = 120)
+	public void combatBackpackEatingUsesVanillaConsumption(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+		player.getFoodData().setFoodLevel(10);
+		player.getFoodData().setSaturation(5.0f);
+		player.getInventory().setItem(0, new ItemStack(Items.APPLE, 2));
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		openCombatBackpack(helper, player);
+
+		helper.assertTrue(dev.g2xmc.combat.CombatEating.start(player, 0, "")
+				== dev.g2xmc.combat.CombatEating.Start.STARTED,
+				"an apple at food 10 must start");
+		var consumable = player.getInventory().getItem(0).get(DataComponents.CONSUMABLE);
+		helper.assertTrue(consumable != null, "the apple must carry a consumable component");
+		int ticks = consumable.consumeTicks();
+		helper.assertTrue(ticks > 0, "the fixture needs a timed consumable");
+		for (int i = 0; i < ticks - 1; i++) {
+			dev.g2xmc.combat.CombatEating.tick(player);
+		}
+		helper.assertTrue(player.getInventory().getItem(0).getCount() == 2,
+				"nothing is consumed before the use ticks");
+		dev.g2xmc.combat.CombatEating.tick(player);
+		helper.assertTrue(player.getInventory().getItem(0).getCount() == 1,
+				"the apple must be consumed on the last use tick, count was "
+						+ player.getInventory().getItem(0).getCount());
+		helper.assertTrue(player.getFoodData().getFoodLevel() > 10,
+				"vanilla food must be applied, food was " + player.getFoodData().getFoodLevel());
+		helper.assertFalse(dev.g2xmc.combat.CombatEating.isEating(player),
+				"the request must be over");
+		helper.succeed();
+	}
+
+	/** Full hunger refuses ordinary food but honours the vanilla canAlwaysEat exception. */
+	@GameTest(maxTicks = 60)
+	public void fullHungerRefusesOrdinaryFoodButAllowsCanAlwaysEat(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+		player.getFoodData().setFoodLevel(20);
+		player.getFoodData().setSaturation(5.0f);
+		player.getInventory().setItem(0, new ItemStack(Items.APPLE));
+		player.getInventory().setItem(1, new ItemStack(Items.GOLDEN_APPLE));
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		openCombatBackpack(helper, player);
+
+		helper.assertTrue(dev.g2xmc.combat.CombatEating.start(player, 0, "")
+				== dev.g2xmc.combat.CombatEating.Start.REFUSED_FULL,
+				"a full player must refuse an ordinary apple");
+		helper.assertTrue(dev.g2xmc.combat.CombatEating.start(player, 1, "")
+				== dev.g2xmc.combat.CombatEating.Start.STARTED,
+				"a golden apple is always edible and must start");
+		dev.g2xmc.combat.CombatEating.cancel(player, dev.g2xmc.combat.CombatEating.Cancel.SESSION_ENDED);
+		helper.succeed();
+	}
+
+	/** Replacing or moving the source stack cancels instead of eating the new item. */
+	@GameTest(maxTicks = 60)
+	public void aChangedSourceStackCancelsTheEat(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+		player.getFoodData().setFoodLevel(10);
+		player.getInventory().setItem(0, new ItemStack(Items.APPLE, 2));
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		openCombatBackpack(helper, player);
+		helper.assertTrue(dev.g2xmc.combat.CombatEating.start(player, 0, "")
+				== dev.g2xmc.combat.CombatEating.Start.STARTED, "precondition: the eat started");
+
+		player.getInventory().setItem(0, new ItemStack(Items.BREAD, 2));
+		dev.g2xmc.combat.CombatEating.tick(player);
+		helper.assertFalse(dev.g2xmc.combat.CombatEating.isEating(player),
+				"a changed source stack must cancel the request");
+		helper.assertTrue(player.getInventory().getItem(0).is(Items.BREAD)
+				&& player.getInventory().getItem(0).getCount() == 2,
+				"the replacement item must not be consumed");
+		helper.succeed();
+	}
+
+	/** Leaving combat is one of the S3 cancel conditions. */
+	@GameTest(maxTicks = 60)
+	public void leavingCombatCancelsTheEat(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+		player.getFoodData().setFoodLevel(10);
+		player.getInventory().setItem(0, new ItemStack(Items.APPLE, 2));
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		openCombatBackpack(helper, player);
+		helper.assertTrue(dev.g2xmc.combat.CombatEating.start(player, 0, "")
+				== dev.g2xmc.combat.CombatEating.Start.STARTED, "precondition: the eat started");
+
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, false);
+		helper.assertFalse(dev.g2xmc.combat.CombatEating.isEating(player),
+				"leaving combat must cancel the request");
+		helper.assertTrue(player.getInventory().getItem(0).getCount() == 2,
+				"a cancelled request must not consume");
+		helper.succeed();
+	}
+
+	/** One request per player; a duplicate in the same tick is refused. */
+	@GameTest(maxTicks = 60)
+	public void oneBackpackEatAtATime(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+		player.getFoodData().setFoodLevel(10);
+		player.getInventory().setItem(0, new ItemStack(Items.APPLE, 2));
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		openCombatBackpack(helper, player);
+		helper.assertTrue(dev.g2xmc.combat.CombatEating.start(player, 0, "")
+				== dev.g2xmc.combat.CombatEating.Start.STARTED, "the first request must start");
+		helper.assertTrue(dev.g2xmc.combat.CombatEating.start(player, 0, "")
+				== dev.g2xmc.combat.CombatEating.Start.BUSY,
+				"a second request in the same tick must be refused");
+		dev.g2xmc.combat.CombatEating.clear(player.getUUID());
+		helper.succeed();
+	}
+
+	/** A regular level change cancels the eat but must not leave combat by itself. */
+	@GameTest(maxTicks = 120)
+	public void changingDimensionCancelsTheEatWithoutLeavingCombat(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+		player.getFoodData().setFoodLevel(10);
+		player.getInventory().setItem(0, new ItemStack(Items.APPLE, 2));
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		openCombatBackpack(helper, player);
+		helper.assertTrue(dev.g2xmc.combat.CombatEating.start(player, 0, "")
+				== dev.g2xmc.combat.CombatEating.Start.STARTED, "precondition: the eat started");
+
+		ServerLevel origin = player.level();
+		Vec3 originPos = player.position();
+		ServerLevel nether = player.level().getServer().getLevel(Level.NETHER);
+		helper.assertTrue(nether != null, "the nether level must exist");
+		helper.assertTrue(player.teleport(new TeleportTransition(nether, new Vec3(0, 128, 0),
+				Vec3.ZERO, 0.0F, 0.0F, TeleportTransition.DO_NOTHING)) != null,
+				"the cross-dimension teleport must succeed");
+		helper.assertFalse(dev.g2xmc.combat.CombatEating.isEating(player),
+				"changing level must cancel the eat");
+		helper.assertTrue(player.getInventory().getItem(0).getCount() == 2,
+				"a cancelled eat must not consume");
+		helper.assertTrue(player.getFoodData().getFoodLevel() == 10,
+				"a cancelled eat must not feed");
+		helper.assertTrue(dev.g2xmc.combat.CombatState.isActive(player.getUUID()),
+				"changing level must not leave combat by itself");
+
+		player.teleport(new TeleportTransition(origin, originPos, Vec3.ZERO, 0.0F, 0.0F,
+				TeleportTransition.DO_NOTHING));
+		helper.assertTrue(dev.g2xmc.combat.CombatState.isActive(player.getUUID()),
+				"returning must not leave combat either");
+		helper.assertFalse(dev.g2xmc.combat.CombatEating.isEating(player),
+				"returning must not resurrect a cancelled eat");
+		helper.succeed();
+	}
+
+	/** Replacing the slot with an equal stack is still a source change. */
+	@GameTest(maxTicks = 60)
+	public void aSameValueReplacementCancelsTheEat(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+		player.getFoodData().setFoodLevel(10);
+		player.getInventory().setItem(0, new ItemStack(Items.APPLE, 2));
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		openCombatBackpack(helper, player);
+		helper.assertTrue(dev.g2xmc.combat.CombatEating.start(player, 0, "")
+				== dev.g2xmc.combat.CombatEating.Start.STARTED, "precondition: the eat started");
+
+		// Same item, count and components, but a different stack instance.
+		player.getInventory().setItem(0, new ItemStack(Items.APPLE, 2));
+		dev.g2xmc.combat.CombatEating.tick(player);
+		helper.assertFalse(dev.g2xmc.combat.CombatEating.isEating(player),
+				"a same-value replacement must still cancel the request");
+		helper.assertTrue(player.getInventory().getItem(0).getCount() == 2,
+				"the replacement stack must not be consumed");
+		helper.succeed();
+	}
+
+	/** The C2S entry is closed by default until S3c ships a real screen. */
+	@GameTest(maxTicks = 60)
+	public void normalClientEntryIsClosedByDefault(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+		player.getFoodData().setFoodLevel(10);
+		player.getInventory().setItem(0, new ItemStack(Items.APPLE, 2));
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+
+		helper.assertFalse(dev.g2xmc.combat.CombatBackpack.clientEntryAllowed(player),
+				"the C2S backpack entry must be closed by default");
+		helper.assertTrue(dev.g2xmc.combat.CombatEating.start(player, 0, "")
+				== dev.g2xmc.combat.CombatEating.Start.NO_BACKPACK,
+				"without the C2S gate there is no session and the eat must not start");
+		helper.succeed();
+	}
+
+	/** A refused request does not burn its request id before eligibility. */
+	@GameTest(maxTicks = 60)
+	public void aRefusedRequestDoesNotBurnItsId(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+		player.getFoodData().setFoodLevel(20);
+		player.getInventory().setItem(0, new ItemStack(Items.APPLE));
+		player.getInventory().setItem(1, new ItemStack(Items.GOLDEN_APPLE));
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		openCombatBackpack(helper, player);
+		java.util.UUID id = java.util.UUID.randomUUID();
+
+		helper.assertTrue(dev.g2xmc.combat.CombatEating.start(player, 0, id, "")
+				== dev.g2xmc.combat.CombatEating.Start.REFUSED_FULL,
+				"precondition: the ordinary apple is refused");
+		helper.assertTrue(dev.g2xmc.combat.CombatEating.start(player, 1, id, "")
+				== dev.g2xmc.combat.CombatEating.Start.STARTED,
+				"a refused request must not burn the id for a valid retry");
+		dev.g2xmc.combat.CombatEating.clear(player.getUUID());
+		helper.succeed();
+	}
+
+	/** Closing/leaving combat forgets old request ids for the next session. */
+	@GameTest(maxTicks = 60)
+	public void aManualExitForgetsOldRequestIds(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+		player.getFoodData().setFoodLevel(10);
+		player.getInventory().setItem(0, new ItemStack(Items.APPLE, 2));
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		openCombatBackpack(helper, player);
+		java.util.UUID id = java.util.UUID.randomUUID();
+		helper.assertTrue(dev.g2xmc.combat.CombatEating.start(player, 0, id, "")
+				== dev.g2xmc.combat.CombatEating.Start.STARTED, "precondition: first eat starts");
+
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, false);
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		openCombatBackpack(helper, player);
+		helper.assertTrue(dev.g2xmc.combat.CombatEating.start(player, 0, id, "")
+				== dev.g2xmc.combat.CombatEating.Start.STARTED,
+				"a new session must not inherit the old request id");
+		dev.g2xmc.combat.CombatEating.clear(player.getUUID());
+		helper.succeed();
+	}
+
+	/** The eat intent is only accepted inside an open backpack session. */
+	@GameTest(maxTicks = 60)
+	public void aBackpackSessionIsRequiredToStartEating(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+		player.getFoodData().setFoodLevel(10);
+		player.getInventory().setItem(0, new ItemStack(Items.APPLE, 2));
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+
+		helper.assertTrue(dev.g2xmc.combat.CombatEating.start(player, 0, "")
+				== dev.g2xmc.combat.CombatEating.Start.NO_BACKPACK,
+				"without an open session the eat must be refused");
+		openCombatBackpack(helper, player);
+		helper.assertTrue(dev.g2xmc.combat.CombatEating.start(player, 0, "")
+				== dev.g2xmc.combat.CombatEating.Start.STARTED,
+				"with the session open the same eat must start");
+		dev.g2xmc.combat.CombatEating.cancel(player,
+				dev.g2xmc.combat.CombatEating.Cancel.SESSION_ENDED);
+		helper.succeed();
+	}
+
+	/** Closing the session is a cancel condition; nothing is consumed. */
+	@GameTest(maxTicks = 60)
+	public void closingTheBackpackCancelsTheEat(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+		player.getFoodData().setFoodLevel(10);
+		player.getInventory().setItem(0, new ItemStack(Items.APPLE, 2));
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		openCombatBackpack(helper, player);
+		java.util.UUID requestId = java.util.UUID.randomUUID();
+		helper.assertTrue(dev.g2xmc.combat.CombatEating.start(player, 0, requestId, "")
+				== dev.g2xmc.combat.CombatEating.Start.STARTED, "precondition: the eat started");
+
+		dev.g2xmc.combat.CombatBackpack.close(player);
+		helper.assertFalse(dev.g2xmc.combat.CombatBackpack.isOpen(player),
+				"closing must drop the session");
+		helper.assertFalse(dev.g2xmc.combat.CombatEating.isEating(player),
+				"closing the backpack must cancel the eat");
+		helper.assertTrue(player.getInventory().getItem(0).getCount() == 2,
+				"a cancelled eat must not consume");
+		helper.succeed();
+	}
+
+	/** A replayed request id inside its TTL cannot start a second eat. */
+	@GameTest(maxTicks = 60)
+	public void aReplayedRequestIdIsRejected(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+		player.getFoodData().setFoodLevel(10);
+		player.getInventory().setItem(0, new ItemStack(Items.APPLE, 2));
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		openCombatBackpack(helper, player);
+		java.util.UUID requestId = java.util.UUID.randomUUID();
+		helper.assertTrue(dev.g2xmc.combat.CombatEating.start(player, 0, requestId, "")
+				== dev.g2xmc.combat.CombatEating.Start.STARTED, "the first request must start");
+		dev.g2xmc.combat.CombatEating.cancel(player,
+				dev.g2xmc.combat.CombatEating.Cancel.SESSION_ENDED);
+
+		helper.assertTrue(dev.g2xmc.combat.CombatEating.start(player, 0, requestId, "")
+				== dev.g2xmc.combat.CombatEating.Start.DUPLICATE,
+				"a replayed request id must be refused");
+		helper.assertTrue(player.getInventory().getItem(0).getCount() == 2,
+				"the replay must not consume");
+		helper.succeed();
+	}
+
+	/** The session is a combat-mode object, not a general inventory switch. */
+	@GameTest(maxTicks = 60)
+	public void theBackpackSessionIsCombatOnly(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+		helper.assertFalse(dev.g2xmc.combat.CombatBackpack.open(player),
+				"the session must refuse to open outside combat");
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		helper.assertTrue(dev.g2xmc.combat.CombatBackpack.open(player),
+				"the session must open in combat");
+		dev.g2xmc.combat.CombatBackpack.close(player);
+		helper.assertFalse(dev.g2xmc.combat.CombatBackpack.isOpen(player),
+				"closing must drop the session");
+		helper.succeed();
+	}
+
+	/** Going down cancels immediately; a same-tick revive must not resume the eat. */
+	@GameTest(maxTicks = 60)
+	public void goingDownCancelsTheEatBeforeARevive(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+		player.getFoodData().setFoodLevel(10);
+		player.getInventory().setItem(0, new ItemStack(Items.APPLE, 2));
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		openCombatBackpack(helper, player);
+		helper.assertTrue(dev.g2xmc.combat.CombatEating.start(player, 0, "")
+				== dev.g2xmc.combat.CombatEating.Start.STARTED, "precondition: the eat started");
+
+		ServerPlayer reviver = helper.makeMockServerPlayerInLevel();
+		helper.assertTrue(dev.g2xmc.combat.Downed.enter(player), "the player must go down");
+		helper.assertFalse(dev.g2xmc.combat.CombatEating.isEating(player),
+				"going down must cancel the eat immediately");
+		helper.assertTrue(dev.g2xmc.combat.CombatBackpack.isOpen(player) == false,
+				"going down must close the backpack session");
+		float expected = player.getMaxHealth()
+				* (float) dev.g2xmc.combat.Downed.REVIVE_HEALTH_FRACTION;
+		helper.assertTrue(dev.g2xmc.combat.Downed.revive(player, reviver),
+				"precondition: the revive succeeds");
+		helper.assertTrue(Math.abs(player.getHealth() - expected) < 0.01f,
+				"the revive health must not be reduced by the cancel, health was "
+						+ player.getHealth());
+
+		for (int i = 0; i < 40; i++) {
+			dev.g2xmc.combat.CombatEating.tick(player);
+		}
+		helper.assertFalse(dev.g2xmc.combat.CombatEating.isEating(player),
+				"the old request must not resume after the revive");
+		helper.assertTrue(player.getInventory().getItem(0).getCount() == 2,
+				"the old request must not consume after the revive");
+		helper.assertTrue(player.getFoodData().getFoodLevel() == 10,
+				"the old request must not feed after the revive");
+		helper.succeed();
+	}
+
+	/** A real death closes the session before the respawn callback. */
+	@GameTest(maxTicks = 60)
+	public void aRealDeathClosesTheEatAndSession(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+		player.getFoodData().setFoodLevel(10);
+		player.getInventory().setItem(0, new ItemStack(Items.APPLE, 2));
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		openCombatBackpack(helper, player);
+		helper.assertTrue(dev.g2xmc.combat.CombatEating.start(player, 0, "")
+				== dev.g2xmc.combat.CombatEating.Start.STARTED, "precondition: the eat started");
+
+		// keepInventory so the assertion is about consumption, not death drops
+		player.level().getGameRules().set(net.minecraft.world.level.gamerules.GameRules.KEEP_INVENTORY,
+				true, player.level().getServer());
+		player.setHealth(0.0F);
+		player.die(player.level().damageSources().generic());
+		dev.g2xmc.event.G2Events.afterPlayerDeath(player);
+		helper.assertFalse(dev.g2xmc.combat.CombatEating.isEating(player),
+				"death must cancel the eat");
+		helper.assertFalse(dev.g2xmc.combat.CombatBackpack.isOpen(player),
+				"death must close the session");
+		helper.assertTrue(player.getInventory().getItem(0).getCount() == 2,
+				"death must not consume the item");
+		helper.assertTrue(player.getFoodData().getFoodLevel() == 10,
+				"death must not feed");
+		helper.succeed();
+	}
+
+	/** The registered AFTER_DEATH event (not just the helper) closes the eat. */
+	@GameTest(maxTicks = 60)
+	public void theRegisteredDeathEventClosesTheEatAndSession(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+		player.getFoodData().setFoodLevel(10);
+		player.getInventory().setItem(0, new ItemStack(Items.APPLE, 2));
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		openCombatBackpack(helper, player);
+		helper.assertTrue(dev.g2xmc.combat.CombatEating.start(player, 0, "")
+				== dev.g2xmc.combat.CombatEating.Start.STARTED, "precondition: the eat started");
+
+		player.level().getGameRules().set(net.minecraft.world.level.gamerules.GameRules.KEEP_INVENTORY,
+				true, player.level().getServer());
+		player.setHealth(0.0F);
+		player.die(player.level().damageSources().generic());
+		net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents.AFTER_DEATH.invoker()
+				.afterDeath(player, player.damageSources().generic());
+
+		helper.assertFalse(dev.g2xmc.combat.CombatEating.isEating(player),
+				"the registered death event must cancel the eat");
+		helper.assertFalse(dev.g2xmc.combat.CombatBackpack.isOpen(player),
+				"the registered death event must close the session");
+		helper.assertTrue(player.getInventory().getItem(0).getCount() == 2,
+				"the death event must not consume the item");
+		helper.assertTrue(player.getFoodData().getFoodLevel() == 10,
+				"the death event must not feed");
+		helper.succeed();
+	}
+
+	/** The disconnect exit path closes the session/eat as well. */
+	@GameTest(maxTicks = 60)
+	public void aDisconnectExitClosesTheEatAndSession(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+		player.getFoodData().setFoodLevel(10);
+		player.getInventory().setItem(0, new ItemStack(Items.APPLE, 2));
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		openCombatBackpack(helper, player);
+		helper.assertTrue(dev.g2xmc.combat.CombatEating.start(player, 0, "")
+				== dev.g2xmc.combat.CombatEating.Start.STARTED, "precondition: the eat started");
+
+		dev.g2xmc.combat.CombatLifecycle.exit(player,
+				dev.g2xmc.combat.CombatLifecycle.Reason.DISCONNECT);
+		helper.assertFalse(dev.g2xmc.combat.CombatEating.isEating(player),
+				"disconnect must cancel the eat");
+		helper.assertFalse(dev.g2xmc.combat.CombatBackpack.isOpen(player),
+				"disconnect must close the session");
+		helper.assertTrue(player.getInventory().getItem(0).getCount() == 2,
+				"disconnect must not consume the item");
+		helper.assertTrue(player.getFoodData().getFoodLevel() == 10,
+				"disconnect must not feed");
+		helper.succeed();
+	}
+
+	/** The start path checks the same cooldown a hand use would. */
+	@GameTest(maxTicks = 60)
+	public void anItemOnCooldownCannotStartTheEat(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+		player.getFoodData().setFoodLevel(10);
+		player.getInventory().setItem(0, new ItemStack(Items.APPLE, 2));
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		openCombatBackpack(helper, player);
+		player.getCooldowns().addCooldown(player.getInventory().getItem(0), 40);
+
+		helper.assertTrue(dev.g2xmc.combat.CombatEating.start(player, 0, "")
+				== dev.g2xmc.combat.CombatEating.Start.COOLDOWN,
+				"an item on cooldown must not start a backpack eat");
+		helper.succeed();
+	}
+
+	/** A hand already using an item is not a valid backpack-eat start. */
+	@GameTest(maxTicks = 60)
+	public void aBusyHandCannotStartTheEat(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+		player.getFoodData().setFoodLevel(10);
+		// Keep the food in slot 1: the main-hand bow occupies hotbar slot 0.
+		player.getInventory().setItem(1, new ItemStack(Items.APPLE, 2));
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		openCombatBackpack(helper, player);
+		player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND,
+				new ItemStack(Items.BOW));
+		player.startUsingItem(net.minecraft.world.InteractionHand.MAIN_HAND);
+		helper.assertTrue(player.isUsingItem(), "precondition: the hand is using the bow");
+
+		var result = dev.g2xmc.combat.CombatEating.start(player, 1, "");
+		helper.assertTrue(result == dev.g2xmc.combat.CombatEating.Start.HAND_BUSY,
+				"a hand already using an item must not start a backpack eat, was " + result);
+		player.stopUsingItem();
+		helper.succeed();
+	}
+
+	/** The optional S2C progress mirrors the server timer and cancel state. */
+	@GameTest(maxTicks = 120)
+	public void theMockConnectionCarriesEatProgress(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+		player.getFoodData().setFoodLevel(10);
+		player.getInventory().setItem(0, new ItemStack(Items.APPLE, 2));
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		openCombatBackpack(helper, player);
+		java.util.UUID id = java.util.UUID.randomUUID();
+		helper.assertTrue(dev.g2xmc.combat.CombatEating.start(player, 0, id, "")
+				== dev.g2xmc.combat.CombatEating.Start.STARTED, "precondition: the eat started");
+
+		int total = new ItemStack(Items.APPLE).get(DataComponents.CONSUMABLE).consumeTicks();
+		var started = dev.g2xmc.combat.CombatEating.progress(player);
+		helper.assertTrue(started != null, "the start must expose progress");
+		helper.assertTrue(started.state() == dev.g2xmc.net.CombatEatProgressPayload.ACTIVE
+				&& started.requestId().equals(id) && started.slot() == 0
+				&& started.total() == total && started.remaining() == total,
+				"the start progress must carry id/slot/total, was " + started);
+
+		for (int i = 0; i < 5; i++) {
+			dev.g2xmc.combat.CombatEating.tick(player);
+		}
+		var ticking = dev.g2xmc.combat.CombatEating.progress(player);
+		helper.assertTrue(ticking != null && ticking.remaining() == total - 5,
+				"the 5-tick cadence must report the remaining ticks, was " + ticking);
+
+		dev.g2xmc.combat.CombatEating.cancel(player,
+				dev.g2xmc.combat.CombatEating.Cancel.SESSION_ENDED);
+		helper.assertTrue(dev.g2xmc.combat.CombatEating.progress(player) == null,
+				"cancel must clear the active progress");
+		helper.succeed();
+	}
+
+	/** A stacked honey bottle keeps the remainder and returns the bottle separately. */
+	@GameTest(maxTicks = 120)
+	public void aStackedHoneyBottleKeepsTheRemainderAndReturnsAGlassBottle(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+		player.getInventory().clearContent();
+		player.getFoodData().setFoodLevel(10);
+		player.getInventory().setItem(0, new ItemStack(Items.HONEY_BOTTLE, 2));
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		openCombatBackpack(helper, player);
+		helper.assertTrue(dev.g2xmc.combat.CombatEating.start(player, 0, "")
+				== dev.g2xmc.combat.CombatEating.Start.STARTED, "a stacked honey bottle must start");
+		var consumable = player.getInventory().getItem(0).get(DataComponents.CONSUMABLE);
+		helper.assertTrue(consumable != null, "the honey bottle must be consumable");
+		for (int i = 0; i < consumable.consumeTicks(); i++) {
+			dev.g2xmc.combat.CombatEating.tick(player);
+		}
+
+		helper.assertTrue(player.getInventory().getItem(0).is(Items.HONEY_BOTTLE)
+				&& player.getInventory().getItem(0).getCount() == 1,
+				"two honey bottles must leave one in the slot, got "
+						+ player.getInventory().getItem(0));
+		int glass = 0;
+		for (int i = 0; i < dev.g2xmc.combat.CombatBackpack.MAX_SLOT + 1; i++) {
+			if (player.getInventory().getItem(i).is(Items.GLASS_BOTTLE)) {
+				glass += player.getInventory().getItem(i).getCount();
+			}
+		}
+		helper.assertTrue(glass == 1, "the stacked use must return exactly one glass bottle, got " + glass);
+		helper.succeed();
+	}
+
+	/** A honey bottle comes back as a glass bottle; vanilla handles the remainder. */
+	@GameTest(maxTicks = 120)
+	public void honeyBottleReturnsTheGlassBottle(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+		player.getFoodData().setFoodLevel(10);
+		player.getInventory().setItem(0, new ItemStack(Items.HONEY_BOTTLE));
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		openCombatBackpack(helper, player);
+		helper.assertTrue(dev.g2xmc.combat.CombatEating.start(player, 0, "")
+				== dev.g2xmc.combat.CombatEating.Start.STARTED, "a honey bottle must start");
+		var consumable = player.getInventory().getItem(0).get(DataComponents.CONSUMABLE);
+		helper.assertTrue(consumable != null, "the honey bottle must be consumable");
+		for (int i = 0; i < consumable.consumeTicks(); i++) {
+			dev.g2xmc.combat.CombatEating.tick(player);
+		}
+		helper.assertTrue(player.getInventory().getItem(0).is(Items.GLASS_BOTTLE),
+				"the consumed honey bottle must leave a glass bottle");
 		helper.succeed();
 	}
 
