@@ -71,7 +71,7 @@ public final class G2Hud implements HudElement {
 	public void extractRenderState(GuiGraphicsExtractor graphics, DeltaTracker deltaTracker) {
 		Minecraft minecraft = Minecraft.getInstance();
 		// A G2 downed player is still alive; suppress the instrument only on the vanilla death screen.
-		if (minecraft.player == null || minecraft.level == null || minecraft.screen instanceof DeathScreen) {
+		if (minecraft.player == null || minecraft.level == null || minecraft.gui.screen() instanceof DeathScreen) {
 			return;
 		}
 		Font font = minecraft.font;
