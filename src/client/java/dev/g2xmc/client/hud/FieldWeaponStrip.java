@@ -127,10 +127,11 @@ final class FieldWeaponStrip {
 		return max * Math.min(ticks, RETRACT_TICKS) / RETRACT_TICKS;
 	}
 
-	void render(GuiGraphicsExtractor g, Font font, int width, int height, int panelY, boolean wide) {
+	/** {@code right} is the right edge, not a left origin; callers pass a margin. */
+	void render(GuiGraphicsExtractor g, Font font, int right, int height, int panelY, boolean wide) {
 		int rowHeight = wide ? 18 : 13;
 		int idleWidth = wide ? 29 : 26;
-		int extend = wide ? 27 : width < 310 ? 8 : 16;
+		int extend = wide ? 27 : right < 310 ? 8 : 16;
 		int top = wide ? Math.max(5, Math.min(height * 39 / 100, panelY - WeaponLoadout.SIZE * rowHeight - 4))
 				: Math.max(5, height * 31 / 100);
 		int activeSlot = ClientCombat.activeSlot();
@@ -140,17 +141,17 @@ final class FieldWeaponStrip {
 			boolean selected = i == activeSlot;
 			int extra = selected ? extra(i, label, extend) : 0;
 			boolean peek = extra > 0;
-			int left = width - idleWidth - extra;
+			int left = right - idleWidth - extra;
 			int y = top + i * rowHeight;
 			// Flush right edge, with a tiny cut-away at the left end.
-			g.fill(left + 2, y, width, y + rowHeight - 2, peek ? PEEK : TAB);
+			g.fill(left + 2, y, right, y + rowHeight - 2, peek ? PEEK : TAB);
 			g.fill(left, y + 2, left + 2, y + rowHeight - 3, peek ? PEEK : TAB);
-			g.fill(left + 2, y, width, y + 1, peek ? AMBER : EDGE);
-			if (selected) g.fill(width - 1, y + 1, width, y + rowHeight - 2, AMBER);
+			g.fill(left + 2, y, right, y + 1, peek ? AMBER : EDGE);
+			if (selected) g.fill(right - 1, y + 1, right, y + rowHeight - 2, AMBER);
 			int iconColour = peek ? AMBER : WHITE;
 			int[] icon = icon(i, ClientCombat.weaponVisual(i));
 			drawIcon(g, left + 4, y + (rowHeight - 7) / 2, icon, iconColour);
-			g.text(font, Integer.toString(i + 1), width - (wide ? 8 : 7),
+			g.text(font, Integer.toString(i + 1), right - (wide ? 8 : 7),
 					y + (rowHeight - 11) / 2, iconColour, true);
 		}
 	}

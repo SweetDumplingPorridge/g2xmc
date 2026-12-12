@@ -85,8 +85,10 @@ public final class G2xmcClient implements ClientModInitializer {
 		combatHolster = KeyMappingHelper.registerKeyMapping(new KeyMapping(
 				"key.g2xmc.combat_holster", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_X,
 				KeyMapping.Category.GAMEPLAY));
+		// T is the vanilla chat key; a real-client test opened ChatScreen instead of
+		// the talent matrix. K is unbound by vanilla and by our other combat keys.
 		talentScreen = KeyMappingHelper.registerKeyMapping(new KeyMapping(
-				"key.g2xmc.talent_screen", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_T,
+				"key.g2xmc.talent_screen", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_K,
 				KeyMapping.Category.GAMEPLAY));
 
 		G2Hud combatHud = new G2Hud();
