@@ -5,8 +5,10 @@
 
 ## 进行中
 
-- [~] **#56 S4-1/S4-2/S4-3 复审**：Draft、本地审核 APPROVE，P3（`STREAM_CODEC` 无校验）已修；
-      剩余是审核/owner 处置（不合并、不改 Draft）与 S4-4 的取舍。数据切片已随 #56 合入 main `b3c53dc`。
+- [~] **#61 S4-4a 复审**：Draft（代码 tip `fd1c1d5`），278 单测 / 200 GameTest；剩余是审核/owner
+      处置（不合并、不改 Draft）。UI/C2S/获取途径是 S4-4b，不在本 PR。
+- [~] **#56 S4-1/S4-2/S4-3 复审**：已随 #56 合入 main `b3c53dc`；S4-4 的取舍已拆成
+      S4-4a（#61，本轮）与 S4-4b（未做）。
 - [~] **#57（issue #55）真实客户端验证**：等测试组在合并后的 head 上跑——拔枪/收枪两姿态按 1–9
       槽位不动、退出战斗后恢复、创造/旁观照常、滚轮仍被拦、客户端启动日志无 mixin apply 失败、
       多人互不影响。drain 逻辑本身无法用 GameTest 覆盖，不得用 190 项 GameTest 代替。
@@ -20,6 +22,11 @@
 
 ## 已完成（本轮）
 
+- [x] **S4-4a / PR #61** `fd1c1d5`：配件物品（`g2xmc:suppressor` / `g2xmc:scope`，16×16 占位美术）
+      + 服务端 `AttachmentInstall`（独立 `Outcome`、只消耗 1 个、背包满拒绝不丢件）+ debug 门控的
+      `/g2 attachment …`；`AttachmentInstallGameTest` 10 条 + `AttachmentItemResourceTest` 3 条；
+      `build` **278 单测** / `runGameTest` **All 200 required tests passed**；8 项反向验证已记录；
+      新增 **D92**；UI/C2S/配方/掉落/正式美术 DEFERRED（S4-4b）。
 - [x] **#56 P3 修复**：`WeaponAttachments.STREAM_CODEC` 加与 `CODEC` 等价的校验
       （共用 `rejection`；解码 `DecoderException`、编码 `IllegalStateException`）；
       `AttachmentCodecTest` +4 条（14 → 18），反向验证三条精确失败后恢复；
@@ -48,15 +55,23 @@
 3. [x] **S4-3 测试**：codec round-trip、无配件基线不变、消音器降噪、瞄具散布、
        非法组合拒绝；至少一条 GameTest，反向验证关键生效分支。
        已随 #56 合入（+18 单测 / +4 GameTest）。
-4. [ ] **S4-4 获取/UI 后置**：只在服务端数据和效果稳定后，再接物品/安装界面；
-      不提前开放普通玩家入口。
-5. [ ] **S5-1 噪音模型**：把 S4 消音器接到统一 `NoiseModel`，补事件级测试。
+4. [x] **S4-4a 物品 + 服务端安装/卸下**：`g2xmc:suppressor` / `g2xmc:scope` 物品（16×16 占位
+       美术 + 定义/模型/语言）、`AttachmentInstall`（`install`/`remove`，独立 `Outcome`，
+       背包满拒绝且不丢件）、debug 门控的 `/g2 attachment …`；10 GameTest / 3 单测，
+       `build` 278 / `runGameTest` 200 全绿；D89 未改动，新增 **D92**。PR **#61**（Draft，
+       代码 tip `fd1c1d5`）。不含 UI/配方/掉落/网络入口。
+5. [ ] **S4-4b 安装界面 + C2S 意图 + 获取途径**：屏幕与交互、`Serverbound*` 意图包 + 限流、
+   服务端**自己**解析玩家背包里的枪与配件栈（不信客户端给的栈引用）、配方/掉落/商店与
+   普通玩家入口开关；实机验收归测试组。开工前先想清楚 D80 与 S4-4b 是否共用同一套
+   "服务端复核"骨架。
+6. [ ] **S5-1 噪音模型**：把 S4 消音器接到统一 `NoiseModel`，补事件级测试。
 
 ## 收尾 / 记录
 
 - [ ] 每完成一项：更新 `HANDOFF.md` 的 PR 表与基线、`PROGRESS.md`（产品进度）、
       必要时 `DECISIONS.md`；PR 描述与实际 commit/test 数一致。
-- [ ] 新决策编号从 **D91** 起（D89=S4 配件，已随 #56 合入；D90=#55 数字键守卫）；
+- [ ] 新决策编号从 **D91** 起（D89=S4 配件，已随 #56 合入；D90=#55 数字键守卫；
+      **D91 预留给 D80 的槽位同 tick 方案**，不要再被别的切片占用；S4-4a 因此按 **D92** 落地）；
       索引行与正文标题同时改。
 - [ ] 不把未跑的实机项写成 PASS；写 `NOT RUN` / `BLOCKED` 并注明原因。
 
