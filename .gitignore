@@ -58,9 +58,12 @@ Thumbs.db
 *.swp
 *~
 
-# Agent workspace metadata (memory, local state)
+# Agent workspace metadata (memory, local state). Project subagents are shared
+# with the repo; everything else under .commandcode stays local.
 .workbuddy/
-.commandcode/
+.commandcode/*
+!.commandcode/agents/
+!.commandcode/agents/**
 
 # Decoded original-game artifacts: reports, enums and the small generated tables
 # are tracked (they document provenance). The two large outputs are reproducible
