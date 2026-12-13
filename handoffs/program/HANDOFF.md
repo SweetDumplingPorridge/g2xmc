@@ -6,15 +6,19 @@
 ## 基线（2026-12-13）
 
 - 仓库：本仓库（根目录由操作者决定，下称 `<repo>`），GitHub `SweetDumplingPorridge/g2xmc`。
-- `main` = `b3c53dc`（`feat: add weapon attachment data and shooting effects (S4) (#56)`）：
-  **S4 的数据模型/效果切片已合入**（D89）。其下是 `3784a00`（#54 S3 收口文档）、
-  `cc19d72`（#47 squash，S3c 战术背包）、`0c24633`（#42 squash，S3a/S3b/进度包）、
-  `4d7271c`（#49/#50/#51/#52）与 `9f9a0a4`（#39 S1+S2、#41 文档、#44 D82、#46 D83）。
-- main 基线计数：`build` **273 单测**、`runGameTest` **189 GameTest**
-  （#55 的 2 单测 / 1 GameTest 并入后为 **275 单测 / 190 GameTest**，见下一节）。
+- `main` = `0a387cb`（`docs: keep review and test agent reports within disclosure rules (#60)`，
+  只改 `.commandcode/agents/`）。其下 `006ab67`（#53 文档）、`cee689f`（#59 记录收尾）、
+  `1c1e00b`（#58 D90 记录）、`563f3f8`（#57 数字键守卫 squash）、`b3c53dc`（#56 S4 数据/效果）、
+  再往下是 #54/#47/#42/#49–#52/#39/#41/#44/#46。
+- main 基线计数：`build` **275 单测**、`runGameTest` **190 GameTest**
+  （273/189 是 #56 合入时的数；#57 带来 +2/+1）。
+- S4 状态：S4-1/S4-2/S4-3 已在 main（D89）；**S4-4a（物品 + 服务端安装/卸下）在 PR #61**，
+  代码 tip `fd1c1d5`，275+3 = **278 单测** / 190+10 = **200 GameTest** 全绿；S4-4b（UI/C2S/获取）
+  未做，普通玩家入口仍未开放。
 - JDK 25：由操作者设置 `JAVA_HOME` 指向本机 JDK 25；文档不写死安装路径。
+  本机 `JAVA_HOME` 默认可能仍指向 JDK 21，跑 Gradle 前显式改成 JDK 25。
 - 网络：Maven 用 Aliyun 镜像；`gh` 的 GraphQL 端点在本机 TLS 超时，读取 PR/CI 状态改用 REST
-  （`api.github.com` 可直连）。开 PR 用
+  （`api.github.com` 可直连，偶发 TLS handshake timeout 时重试）。开 PR 用
   `Invoke-RestMethod -Method Post .../pulls`（`gh pr create` 会走 GraphQL 而超时）。
   文档不写死代理。
 - 只跑 `runClient` / `runServer` / `runGameTest`，不启动用户真实 Minecraft。
@@ -23,16 +27,64 @@
 
 | PR | 分支 / worktree | tip | 状态 |
 | --- | --- | --- | --- |
-| **#56** | `feat/20261213-s4-attachments` / `.wt/s4-attachments` | `ed9bb64` | Draft；S4-1/S4-2/S4-3（D89）；273 单测 / 189 GameTest；本地审核 APPROVE，P3（`STREAM_CODEC` 无校验）已修；S4-4/UI/物品未做 |
-| **#57** | `fix/20261213-hotbar-number-keys` / `.wt/hotbar-lock` | `f437683` | Draft；issue #55 客户端数字键守卫（**D90**）；并入 `b3c53dc` 后 275 单测 / 190 GameTest；真实客户端 NOT RUN |
+| **#61** | `feat/20261213-s4-attachment-items` / `.wt/s4-items` | `fd1c1d5` | **Draft**；S4-4a：配件物品（占位美术）+ 服务端 `AttachmentInstall` + 10 GameTest / 3 单测；278 单测 / 200 GameTest；无 UI/配方/掉落/网络入口；任务组记录在独立 docs 分支 |
+| **#56** | `feat/20261213-s4-attachments` / `.wt/s4-attachments` | `ed9bb64` → main `b3c53dc` | **已合并**（squash）；S4-1/S4-2/S4-3（D89）；273 单测 / 189 GameTest |
+| **#57** | `fix/20261213-hotbar-number-keys` / `.wt/hotbar-lock` | `f437683` → main `563f3f8` | **已合并**（squash）；issue #55 数字键守卫（**D90**）；275 单测 / 190 GameTest；真实客户端 NOT RUN |
 | **#42** | `feat/20261212-s3a-combat-eat` / `.wt/s3a` | `0c24633` | **已合并**（squash）；S3a+S3b+进度包；255 单测 / 183 GameTest；C2S 默认关闭 |
 | **#47** | `feat/s3c-tactical-backpack` / `.wt/s3c` | `cc19d72` | **已合并**（squash）；S3c 战术背包（D85/D86）；255 单测 / 185 GameTest；T1–T8 仍待实机 |
-| **#53** | `docs/fix-security-agent-handoff-links` | `701357f` | 云端文档 PR；本地审核 **APPROVE**（评论 7668400233）；等云端合并 |
 | **#48** | `test/20261212-creeper-fuse` / `.wt/fusetest` | `74b23e1` | Draft；test-only；真实 `SwellGoal` 缓存 + 主动点燃；161 GameTest；CI 5/5 |
 | #34 | `auto/20261210-0340-m2-camp-wiring` / `.wt/m2-pr` | `154732b` | Draft；等测试组新 SHA 复跑；#31 剩余闸门 |
 | #44 | `fix/20261212-death-hud` | `8baf923` | **已合并**（D82） |
 | #46 | `fix/20261212-downed-state` | `9f9a0a4` 合并提交 | **已按 D87 合并**（D83）；C3a/C3b 实机 PASS，C3c/E/B 仍待测试组 |
 | #43 | `fix/hud-on-death-screen` | `ebe5fd6` | 已关闭（被 #44 取代） |
+
+## 本轮同步（2026-12-13，S4-4a：配件物品 + 服务端安装/卸下，PR #61）
+
+- **背景**：S4-1/S4-2/S4-3（#56 → `b3c53dc`）只有数据与效果，没有任何物品，也没有"把配件装到
+  枪上"的入口。本轮只做 **物品 + 服务端 API + 测试**；UI、配方、掉落、普通玩家入口按任务约定
+  全部不做。
+- **隔离 worktree**：`.wt/s4-items`，分支 `feat/20261213-s4-attachment-items`，
+  `git worktree add ... origin/main`（当时 `006ab67`）→ 代码提交 **`fd1c1d5`**（15 文件 +911/−1）。
+  push 后开 **Draft PR #61**（REST 创建；`gh` GraphQL 超时）。main 在本轮进行中前进到
+  `0a387cb`（#60 只改 `.commandcode/agents/`，与本 PR 无文件重叠），PR base 自动跟上，未 rebase。
+- **物品**：`G2Items.SUPPRESSOR` / `SCOPE` 注册在**配件定义自己的 id** 下
+  （`Attachments.*.id().getPath()`），所以物品 id 与 `Attachments` 目录不可能漂移；栈→定义解析走
+  物品注册表（`AttachmentItems`），不建第二张表。资源：`items/*.json` + `models/item/*.json` +
+  两张程序化画的 16×16 占位 PNG + `en_us`/`zh_cn` 名称。物品不带效果，效果仍读枪栈的
+  `g2xmc:attachments`（D89 不动）。
+- **API**：`dev.g2xmc.attachment.AttachmentInstall` — `install(player, gun, part[, slot])` /
+  `remove(player, gun, slot)`，客户端侧调用直接抛异常；每个拒绝是独立 `Outcome`
+  （`NOT_A_GUN`/`EMPTY_ATTACHMENT`/`UNKNOWN_ATTACHMENT`/`WRONG_SLOT`/`SLOT_OCCUPIED`/
+  `NO_ATTACHMENT`/`INVENTORY_FULL`）。安装只在全部校验后落组件并 `shrink(1)`；卸下先确认主背包
+  有位置再放回，**背包满则拒绝且枪上配件不动**（无掉落分支、不静默丢件）。
+- **门闸口径（写进 D92）**：需求里的"枪有 `ATTACHMENTS` 组件"无法按字面 `has(...)` 判——按 D89，
+  没装过配件的枪本来就不带组件（缺失即 `EMPTY`，这正是无配件数值逐位不变的原因），字面检查会把
+  第一次安装也拒掉。实际门闸 = 目标栈是本模组的 `GunItem`；"带组件但非枪"的栈仍被拒（有测试）。
+- **调试入口**：`/g2 attachment install|remove <slot>`，挂 `G2Permissions::debug`
+  （admin + `-Dg2xmc.debugCommands=true`），主手=枪、副手=配件，注释写明 test entry only。
+  **没有**网络入口/C2S 包，普通玩家无路径。
+- **测试**：`build` **278 单测**（main 275 + 3，0 失败 0 跳过，35 个测试类）；
+  `runGameTest` **`All 200 required tests passed`**（main 190 + 10）。
+  新增 `AttachmentInstallGameTest`（10 条，真实 `ItemStack` 组件 + 真实 `ServerPlayer`）与
+  `AttachmentItemResourceTest`（3 条纯资源单测）。新 GameTest 类已登记进 `fabric.mod.json` 的
+  `fabric-gametest`——不登记会编译通过但静默不跑，所以有一条单测专门钉这个注册表。
+- **反向验证（8 项，每次只拆一处，跑完还原）**：
+  1. 去掉 `SLOT_OCCUPIED` → `a second muzzle part must be refused: expected SLOT_OCCUPIED, got INSTALLED on tick 0`；
+  2. 去掉 `shrink(1)` → `installing must consume exactly one part, the pile went to 2 on tick 0`；
+  3. 去掉 `WRONG_SLOT` → `Unknown internal error: attachment g2xmc:scope fits OPTIC, not MUZZLE`
+     （由 D89 的 `WeaponAttachments#with` 兜底抛出，测试仍红）；
+  4. `isGun` 放宽成"任意非空栈" → `expected NOT_A_GUN, got INSTALLED on tick 0`；
+  5. 背包满时改成清槽（模拟静默丢件）→ `expected INVENTORY_FULL, got REMOVED on tick 0`；
+  6. 物品注册名改成 `suppressor_item` → `the suppressor item must be registered as g2xmc:suppressor, is g2xmc:suppressor_item`；
+  7. 从 `fabric-gametest` 删掉新类 → `the S4 install/remove GameTests must be registered or they never run, found [...]`；
+  8. `models/item/scope.json` 的 `layer0` 改名 → `scope model must use the texture of the same name ==> expected: <g2xmc:item/scope> but was: <g2xmc:item/scope_placeholder>`。
+  八次恢复后重跑：278/278、200/200 全绿。
+- **未验证 / 不声称**：安装界面、C2S 意图包与限流、配方/掉落/商店等获取途径、正式美术、
+  真实客户端与专服/多人、战斗模式武器槽里的枪与倒地/死亡掉落时装卸的交互——全部
+  `NOT RUN / DEFERRED`（S4-4b）。GameTest 跑在专用服务端上，图标/名称/tooltip/多人同步没有
+  实机证据；不得用 200 项 GameTest 当作实机 PASS。
+- **未做**：未合并、未 push main、未改 Draft、未改版本/依赖；未碰 review/test/art/security 文件。
+  程序组记录在本 docs 分支 `docs/20261213-s4-items-handoff`，不混进 #61。
 
 ## 当前阻塞 / 不变量
 
@@ -47,6 +99,9 @@
    不把 GameTest 当作实机 PASS。
 6. **#55 / #57 的真实客户端项未跑**：数字键守卫的 drain 逻辑与 mixin 实际 apply 只有
    真实客户端能证明；见下一节。不因为 275/190 通过就标 PASS。
+7. **#61 / S4-4b 仍未做**：S4-4a 只有物品与服务端 API，**没有**安装界面、C2S 意图包、配方/掉落
+   等获取途径；普通玩家入口仍未开放。`/g2 attachment …` 是 debug 门控的测试入口，不是玩家路径。
+   实机验收（图标/名称/多人同步/装卸反馈）`NOT RUN`，归测试组，程序组不代跑。
 
 ## 最近一次同步（2026-12-13，#55 修复分支并入 S4 之后的 main，D89→D90 重编号）
 

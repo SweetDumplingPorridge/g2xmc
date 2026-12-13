@@ -16,16 +16,17 @@
 6. 读 HANDOFF.md（只取跨组共享事实，不要改写）。
 
 当前基线（只作快速定位，过期时以 HANDOFF.md + git 为准）：
-- main = b3c53dc：**S4 的数据模型/效果切片已合入**（#56，D89，273 单测 / 189 GameTest）；
-  其下是 #54 文档（S3 全部合入：#42 0c24633、#47 cc19d72）、#39/#41/#44/#46 与 #49–#52。
-- #57 f437683：Draft，issue #55 战斗模式数字键守卫（**D90**）；并入 b3c53dc 后
-  275 单测 / 190 GameTest；真实客户端 NOT RUN。
+- main = 0a387cb（#60 只改 .commandcode/agents/）；其下 #53 文档、#59 记录收尾、#58 D90 记录、
+  #57 563f3f8（数字键守卫 squash）、#56 b3c53dc（**S4 数据/效果**，D89）。
+- main 计数：275 单测 / 190 GameTest。
+- #61 fd1c1d5：**Draft**，S4-4a 配件物品 + 服务端 AttachmentInstall（D92）；278 单测 /
+  200 GameTest；不含 UI/C2S/配方/掉落；push 后未合并、未改 Draft。
 - #48 74b23e1：test-only，161 GameTest，CI 5/5。
-- #53 701357f：云端文档 PR，本地审核 APPROVE，等云端合并。
-- S4 只剩 S4-4（物品/获取/安装 UI）未做；D80 槽位同 tick 缺口仍开放，其设计决策顺延为 D91；
-  普通玩家入口默认关闭；T1–T8 未跑。
-- 本机 `gh` 的 GraphQL 端点 TLS 超时：PR/CI 状态用 REST（`api.github.com`）查，
-  开 PR 用 `Invoke-RestMethod -Method Post .../pulls`。
+- S4 只剩 **S4-4b**（安装界面 + C2S 意图 + 获取途径/普通玩家入口）未做；D80 槽位同 tick 缺口
+  仍开放，其设计决策预留为 D91（S4-4a 已用 D92，不要再抢 D91）；普通玩家入口默认关闭；T1–T8 未跑。
+- 本机 gh 的 GraphQL 端点 TLS 超时：PR/CI 状态用 REST（api.github.com）查，
+  开 PR 用 Invoke-RestMethod -Method Post .../pulls。
+- 本机默认 JAVA_HOME 可能是 JDK 21，跑 Gradle 前显式指向 JDK 25。
 
 工作方式：
 1. 先核对 git status/log、gh pr view；快照与仓库不一致时以仓库为准。
@@ -34,7 +35,7 @@
 4. 行为变更必须有单测/GameTest；新守卫要反向验证并记录精确失败。
 5. 至少跑 ./gradlew build；玩法改动再跑 ./gradlew runGameTest；失败就修，不弱化测试。
 6. 完成后更新 handoffs/program/HANDOFF.md、TODO.md，必要时 PLAN.md、
-   DECISIONS.md（新编号从 D91 起）和 PROGRESS.md。
+   DECISIONS.md（新编号从 D92 之后起；D91 预留给 D80，不要占用）和 PROGRESS.md。
 7. 报告精确 commit/tip、测试数、未验证项和下一项；不把 GameTest 当真实客户端 PASS。
 
 边界：

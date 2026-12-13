@@ -91,6 +91,7 @@
 | [D88](#d88--公开仓库的信息披露边界与交接文档的授权边界) | 2026-12-12 | 披露分档、交接文档授权边界、去机器专属值 | 生效 |
 | [D89](#d89--s4-配件的数据模型与射击效果口径消音器瞄具) | 2026-12-13 | S4 配件组件、消音器/瞄具效果口径 | Draft；物品/UI 后置（S4-4） |
 | [D90](#d90--客户端预测缺口在输入层拦而不是拦-inventorysetselectedslot) | 2026-12-13 | 客户端预测缺口在输入层拦 | 生效 |
+| [D92](#d92--s4-4a-配件物品与服务端安装卸下的口径) | 2026-12-13 | S4-4a 配件物品 id、服务端安装/卸下口径 | Draft #61；UI/配方/掉落/美术后置 |
 
 ---
 
@@ -1827,5 +1828,65 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
   `g2xmc.client.mixins.json`、两个单测类、`SliceGameTest`。无版本变更、无新依赖。
 - **编号说明**：本条初稿记作 D89；S4 配件（#56）先合入 `main` 并占用 D89，所以本条
   按 D90 落地，S4 的 D89 保持不变。
+
+---
+
+## D92 — S4-4a 配件物品与服务端安装/卸下的口径
+
+- **日期**：2026-12-13
+- **背景**：S4-1/S4-2/S4-3 已随 #56 合入 `main`（`b3c53dc`，D89），但配件只有数据与效果、
+  没有物品，也没有任何"把配件装到枪上"的入口。本轮（S4-4a）只做**物品 + 服务端安装/卸下 API
+  + 测试**，明确不做 UI、配方、掉落和普通玩家入口。PR #61，代码 tip `fd1c1d5`。
+- **决策 1（一个 id，不是两张表）**：配件物品注册在**配件定义自己的 id** 下
+  （`Attachments.SUPPRESSOR.id().getPath()` → `g2xmc:suppressor`），栈→定义的解析走物品注册表
+  （`AttachmentItems.of`：`BuiltInRegistries.ITEM.getKey(item)` 再查 `Attachments.byId`），
+  不再维护第二张静态映射表。改了任一侧的 id，配件就"不再是配件"（安装被拒），而不是悄悄
+  用另一套数字生效。`AttachmentInstallGameTest.theAttachmentItemsAreRegisteredUnderTheirDefinitionIds`
+  钉住这条。物品本身**不带任何效果**：效果仍只由枪栈上的 `g2xmc:attachments` 组件读取（D89 不变）。
+- **决策 2（服务端权威，一个结果枚举）**：新增 `dev.g2xmc.attachment.AttachmentInstall`，
+  `install(player, gun, part[, slot])` / `remove(player, gun, slot)`；`player.level().isClientSide()`
+  时直接抛 `IllegalStateException`——权威状态只在逻辑服务端改，客户端只能发意图。
+  每种拒绝是独立的 `Outcome`（`NOT_A_GUN`/`EMPTY_ATTACHMENT`/`UNKNOWN_ATTACHMENT`/`WRONG_SLOT`/
+  `SLOT_OCCUPIED`/`NO_ATTACHMENT`/`INVENTORY_FULL`），调用方与测试断言的是**哪条守卫触发**，
+  而不是"没成功"，所以守卫失效会直接红，不会看起来像静默 no-op。
+- **决策 3（不静默丢件）**：安装只有在全部校验通过后才落组件并 `shrink(1)`，**只消耗一个**；
+  卸下先确认主背包（`Inventory.INVENTORY_SIZE`，不含护甲/副手槽）能放下，再把配件放回并清槽，
+  **背包满则拒绝且枪上配件不动**。没有"掉地上"分支：掉进墙里/满背包里就是玩家丢了东西。
+  放回顺序是"先进包、后清槽"，最坏的交错只会重复一个配件，不会删除。
+- **决策 4（门闸是"本模组的枪"，不是字面 `has(ATTACHMENTS)`）**：没装过配件的枪按 D89 设计
+  **不带** `g2xmc:attachments` 组件（缺失即 `EMPTY`，正因如此无配件时数值逐位不变），
+  字面 `stack.has(...)` 会把**第一次安装**也拒掉。所以门闸取需求的本意：目标栈必须是本模组的
+  枪（`GunItem`），并且一个"带着组件但不是枪"的栈（测试用石头 + 组件构造）仍被拒。
+  这条例外写进了类的 javadoc 与 PR 正文，避免下一个人以为漏了检查。
+- **决策 5（没有网络入口；`/g2` 只是测试入口）**：本切片不加 C2S 包，安装界面与意图包属
+  S4-4b。`/g2 attachment install|remove <slot>` 挂在 `G2Permissions::debug`
+  （admin + `-Dg2xmc.debugCommands=true`），与 `combat eat` / `combat backpack` 同一闸门，
+  注释写明"test entry only"；普通玩家没有任何入口。
+- **决策 6（占位美术）**：两张 16×16 图是程序化画的占位（消音器=带箍圆筒，瞄具=带镜片短管），
+  不含任何原作像素；正式像素素材由美术组替换，本切片不动美术管线。
+- **测试**：`build` **278 单测**（main `006ab67` 的 275 + 3）、`runGameTest`
+  **All 200 required tests passed**（190 + 10）。新增 `AttachmentInstallGameTest`（10 条，
+  真实 `ItemStack` 组件 + 真实 `ServerPlayer`：安装只消耗一个、安装后仍过 NBT 与物品栈网络
+  codec、卸下回包、**背包满拒绝且不丢件**、错槽拒绝、同槽重复拒绝、空/未知拒绝、非枪拒绝、
+  空槽卸下拒绝、物品 id 与定义 id 一致）与 `AttachmentItemResourceTest`（3 条纯资源单测：
+  物品定义/模型/贴图同名配对 + 16×16 头校验、两种语言都有名称、`fabric-gametest` 入口登记）。
+  新 GameTest 类必须在 `fabric.mod.json` 的 `fabric-gametest` 里登记，否则编译通过但**静默不跑**，
+  所以其中一条单测专门钉注册表。
+- **反向验证（改坏 → 精确失败 → 恢复，8 项）**：
+  1. 去掉 `SLOT_OCCUPIED` → `a second muzzle part must be refused: expected SLOT_OCCUPIED, got INSTALLED on tick 0`；
+  2. 去掉 `shrink(1)` → `installing must consume exactly one part, the pile went to 2 on tick 0`；
+  3. 去掉 `WRONG_SLOT` → `Unknown internal error: attachment g2xmc:scope fits OPTIC, not MUZZLE`
+     （API 守卫拆掉后由 D89 的 `WeaponAttachments#with` 抛出，测试仍红——两层守卫互为兜底）；
+  4. `isGun` 放宽成"任意非空栈" → `expected NOT_A_GUN, got INSTALLED on tick 0`；
+  5. 背包满时改成清槽（模拟静默丢件）→ `expected INVENTORY_FULL, got REMOVED on tick 0`；
+  6. 物品注册名改成 `suppressor_item` → `the suppressor item must be registered as g2xmc:suppressor, is g2xmc:suppressor_item`；
+  7. 从 `fabric-gametest` 删掉新类 → `the S4 install/remove GameTests must be registered or they never run, found [...]`；
+  8. `models/item/scope.json` 的 `layer0` 改名 → `scope model must use the texture of the same name ==> expected: <g2xmc:item/scope> but was: <g2xmc:item/scope_placeholder>`。
+  八次恢复后重跑 `build` 278/278、`runGameTest` 200/200 全绿。
+- **边界 / 未验证**：安装界面、C2S 意图包与限流、配方/掉落/商店等获取途径、正式美术、
+  真实客户端与专服/多人全部 **NOT RUN / DEFERRED**（S4-4b）。GameTest 跑在专用服务端上：
+  图标/名称/tooltip/多人同步没有实机证据，不得用 200 项 GameTest 当作实机 PASS。
+  战斗模式武器槽里的枪、倒地与死亡掉落时装/卸的行为也未测。
+- **编号说明**：D91 已预留给 D80（槽位同 tick 方案，见 TODO），本条按 D92 落地，D89/D90 不变。
 
 
