@@ -23,10 +23,59 @@
 
 ## 1. 当前状态（2026-12-13）
 
-- `main = 0c24633`（`feat: land S3a/S3b combat backpack eating and the S3c progress package (#42)`，
-  2026-12-13T07:22 合入）；产品代码基线随之上移，前一基线 `9f9a0a4`（#46）。
+- **`main = b3c53dc`**（S4 配件数据与射击效果 #56 已合入；本机 `git rev-parse
+  refs/remotes/origin/main` 复核）。再前一基线 `3784a00`（#54）。
+- **#57 开放 Draft**（head `f437683`，base `b3c53dc`，issue #55，2026-12-13T09:47 更新，
+  `mergeable=MERGEABLE`/`mergeStateStatus=CLEAN`）：`fix: block number-key hotbar switching in combat mode`。
+  **2026-12-13 复核 `f437683`：APPROVE（D87 开发期；实机 C1–C10 全 NOT RUN）** ——
+  增量 `b3c53dc...f437683` = 8 文件 +234/−5（`MinecraftMixin` 新增 79 行、`g2xmc.client.mixins.json` +1、
+  `CombatHandPolicy.refusesHotbarSwitch`、`CombatHandPolicyTest` +22、`MixinEnvironmentTest` +44、
+  `SliceGameTest` +60、`CombatClientInteraction`/`LocalPlayerMixin` 只改注释）；无 gradle/wrapper/依赖/版本、
+  `fabric.mod.json` 未改、无 MCTest；服务端 `handleSetCarriedItem` 拒绝是 main 既有代码（本 PR 只给它首个测试）。
+  26.2 核对：`Minecraft.java:1950 private void handleKeybinds()`（唯一调用点 `:1871`，被
+  `:1869 gui.overlay()==null && gui.screen()==null` 守卫）、`:1969-1981` 循环 → `:1976 setSelectedSlot(i)`、
+  `Options.java:666 public final KeyMapping[] keyHotbarSlots`、`KeyMapping.java:113 public boolean consumeClick()`；
+  `keyHotbarSlots` 的 `consumeClick` 消费者全仓只有 `Minecraft:1972`（其余是 `getTranslatedKeyMessage()` 与
+  屏幕 `matches(event)`）→ drain 不吞 E/Q/F/滚轮。真值表 `managed && !allowsHotbarSwitch(stance)`：
+  两战斗 stance 拒，NORMAL/创造/旁观/`gameMode()==null` 放行；未拦 `Inventory#setSelectedSlot`
+  （纠正包仍落地）。GameTest 有 out-of-combat 控制组 + 战斗内「槽位不动」+ `drainOutbound` 里必须出现
+  `slot==3` 的 `ClientboundSetHeldSlotPacket`（vanilla `ServerGamePacketListenerImpl:1453-1465` 从不回包，
+  故 correction 只能来自我们的注入）。CI 5/5、`head_sha` 全为 `f437683`、均 attempt 1；build 275
+  `PASSED`/0 `FAILED`/0 `SKIPPED`（含两个新测试，`DecisionsIndexTest` 仍 6 条）、gametest
+  `All 190 required tests passed`。反向验证 3 条映射到具体断言；**第 4 项诚实缺口成立**：删 drain 行无任何
+  自动测试变红（无头服务端无 `Minecraft` 实例、client config 不加载，`MixinEnvironmentTest` 只查注册）。
+  P3：客户端 drain 无自动化覆盖；镜像不一致的双向窗口；GameTest 绕过解码/真实往返；**D90 只在 docs 分支
+  `docs/20261213-hotbar-lock`、不在本 PR**（合并顺序 + 该分支需单独审）；`makeMockServerPlayerInLevel()`
+  弃用警告（既有）；容器屏幕内数字键不在 drain 范围（范围陈述要准）。评论 7670069799。
+- **`main = 3784a00`**（`docs: record the S3 closeout and the cloud docs review (#54)`，经
+  `gh api .../commits/main` 复核）；前一基线 `0c24633`（#42）、再前一基线 `9f9a0a4`（#46）。
   已合并：#39（S1+S2）、#41（文档）、**#44**（`8baf923`，D82）、**#46**（head `0ad7132`，D83）、
-  #49/#50/#51/#52（handoff 文档集、g2-security 子代理、D89 基线）、**#42**（`9d34c0b` → `0c24633`）。
+  #49/#50/#51/#52（handoff 文档集、g2-security 子代理、D89 基线）、**#42**（`9d34c0b` → `0c24633`）、
+  **#54**（S3 收尾 + 云端文档复核 → `3784a00`）。
+- **#56 已合入 main（`b3c53dc`）**（head `968e589`，base（main）`3784a00`，2026-12-13T08:52 更新）：
+  `feat: add weapon attachment data and shooting effects (S4)`。以下为其合并前的复核记录（保留作证据）。
+  **2026-12-13 复核 `968e589`：APPROVE（D87 开发期；实机/多人/画面 NOT RUN）** ——
+  增量 `3784a00...968e589` = 12 文件 +814/−6（4 提交 `bae8a3b`/`3d79e8b`/`143cdfe`/`968e589`），
+  无 gradle/版本/依赖改动、无 `src/client` 改动、无 MCTest 进 jar。
+  空附件 = 现状：`mc.noise() * 1.0`（`WeaponActions:98`）、`AimState:139` 只缩放
+  `spreadAdsDegrees()` 且 4 参 `spread` 内 `aimed = min(hip, ads)`、`raise==0 → hip` 精确；
+  伤害/射程/穿甲原样、`Hitscan` 未改（`noise` 唯一消费者是 `NoiseBus.emit`）；
+  `Hitscan.fire` 产品代码只有 `WeaponActions:98` 一个调用点 → 无绕过路径。
+  持久化 `CODEC` 有 `.validate(checked)`（未知 id / 错槽拒绝），`with()` 抛异常，
+  `multiplier()` 对错槽返回 1.0；`G2Components.ATTACHMENTS` 双 codec 齐全。
+  `fabric.mod.json` 只加 `AttachmentGameTest`。D89 正文+索引行同轮新增，
+  `DecisionsIndexTest` 不在 diff 内（未削弱）；`PLAN.md` §8.8 与实现一致。
+  数值对账：`NoiseBus.radius = loudness*weight*8.0`、FIRE 1.4 → 11.2 / ×0.35 = 3.92，
+  轻手枪 `3.0°/1.05°`、`×0.60 = 0.63°`（`weapons.json` 于 `968e589` 核对）。
+  CI 5/5，五个 check_run `head_sha` 全为 `968e589`（build 49089478910 / gametest 49089478926 /
+  Analyze 49089478948 / CodeQL 151003027002）：269 `PASSED`（14 条 `AttachmentCodecTest`）、
+  `All 189 required tests passed`。反向验证 5 条全部映射到具体断言，抽查 2 条做数值对账
+  （`1.0*1.4*8.0 = 11.2`、`0.35*1.4*8.0 = 3.9199999999999995`；`3.0*0.6 = 1.7999999999999998`）。
+  P3-1 `STREAM_CODEC` 无 `.validate`，D89「网络包也进不来」偏强（创造模式
+  `ServerboundSetCreativeModeSlotPacket` 可注入，效果侧仍不生效）；P3-2 效果**接线**只由 GameTest
+  覆盖，不能拿 269 单测当接线证据；P3-3 `makeMockServerPlayerInLevel()` 在 26.2 已
+  `@Deprecated(forRemoval)`（全仓既有 153 处，替代 API 语义不等价）。
+  评论 7669395125。
 - **#53 开放**（head `701357f`，base 创建时 `4d7271c`）：`docs: fix security agent startup references`，
   **本轮 APPROVE**（文档-only、CI 5/5 全在 `701357f`、`mergeStateStatus=CLEAN`）。评论 7668400233。
   详见 §3。
@@ -69,6 +118,8 @@
 | PR | 分支 | tip | 状态 |
 | --- | --- | --- | --- |
 | #42 | `feat/20261212-s3a-combat-eat` | `9d34c0b` | **已合并** → `0c24633`；S3-1..12/S3-13 未跑 |
+| #57 | `fix/20261213-hotbar-number-keys` | `f437683` | Draft；**APPROVE**（#55 数字键，增量 8 文件 +234/−5，CI 5/5 全在新 head 275/190，评论 7670069799）；实机 C1–C10 NOT RUN；D90 在 docs 分支 |
+| #56 | `feat/20261213-s4-attachments` | `968e589` | Draft；**APPROVE**（S4-1/2/3，增量 12 文件 +814/−6，CI 5/5 全在新 head，评论 7669395125）；实机/多人 NOT RUN |
 | #53 | `docs: fix security agent startup references` | `701357f` | 开放；**APPROVE**（文档-only，CI 5/5，评论 7668400233） |
 | #47 | S3c 屏幕（基于 main 的整栈） | `4af34d8` | Draft；**APPROVE**（`4af34d8` 增量只含 S3c+D85/D86，CI 5/5，评论 7668499850）；T1–T8 未跑 |
 | #46 | `fix/...downed` | `0ad7132` | **已合并** `9f9a0a4`；R1–R7 未跑 |
@@ -77,11 +128,60 @@
 | #34 / #37 / #35 / #36 | — | — | Draft，按测试组/美术组进度 |
 
 - 决策编号占用：D74=#34，D75=#37，D76–D78=#39，D79=#41，D80/D81=#42，D82=#44，
-  D83=#46，D84=#42 进度包，D85=#47 屏幕，D86=#47 合并顺序，D87=开发期合并政策。
-  **新决策从 D89 起。**
+  D83=#46，D84=#42 进度包，D85=#47 屏幕，D86=#47 合并顺序，D87=开发期合并政策，
+  D88=披露分档/交接授权边界，**D89=#56 S4 配件数据模型与射击效果**，**D90=#57 数字键客户端预测缺口
+  （拦按键不拦 `Inventory#setSelectedSlot`；正文+索引行在 `docs/20261213-hotbar-lock`，未随 #57 入 main）**。
+  **新决策从 D91 起。**
 - `DECISIONS.md` 正文与索引行（锚点+日期）必须同时改，`DecisionsIndexTest` 不能削弱。
 
 ## 3. 已发布清单与证据
+
+- **#57 `f437683` 增量复核（2026-12-13，APPROVE/D87）**：`git diff --stat b3c53dc...f437683`
+  = 8 文件 +234/−5，无 gradle/wrapper/依赖/版本改动、`fabric.mod.json` 未改、无 MCTest；
+  `handleSetCarriedItem` 拒绝不在 diff（main 既有）。26.2 逐点核对：`Minecraft.java:1950`
+  `private void handleKeybinds()`（唯一调用点 `:1871`，` :1869` 要求 `gui.overlay()==null &&
+  gui.screen()==null` → 界面内 drain 不跑）、`:1969-1981` 循环 → `:1976 setSelectedSlot(i)`、
+  `Options.java:666 keyHotbarSlots`、`KeyMapping.java:113 consumeClick()`；`keyHotbarSlots` 的
+  `consumeClick` 消费者只有 `Minecraft:1972`（其余为 `getTranslatedKeyMessage()` /
+  `AbstractContainerScreen:346,511 matches(event)`）→ 不吞 E/Q/F/滚轮。真值表
+  `managed && !allowsHotbarSwitch(stance)`（`allowsHotbarSwitch`=仅 NORMAL；`isManagedMode`=非
+  CREATIVE/SPECTATOR 且非 null）→ 两战斗 stance 拒、NORMAL/创造/旁观/未知模式放行；未拦
+  `Inventory#setSelectedSlot`（`LocalPlayerMixin` diff 只有 javadoc，纠正包仍落地）。GameTest
+  `theServerRefusesTheHotbarChangeInCombatAndCorrectsTheClient`：out-of-combat 控制组（packet 3 → 槽 3）
+  + `setCombat(true)` 断言 `COMBAT_DRAWN` + packet 6 → 槽仍 3 + `drainOutbound` 必须有
+  `ClientboundSetHeldSlotPacket(slot=3)`；vanilla `ServerGamePacketListenerImpl:1453-1465` 从不回包，
+  故 correction 只能来自我们的注入（`6 < Inventory.getSelectionSize()`，不走 invalid 分支）。
+  CI 5/5、`check_run.head_sha` 全为 `f437683`（build 49094128766 / gametest 49094128867 /
+  Analyze 49094128754 / CodeQL 151017666943 / python-tools），均 attempt 1：build 275 `PASSED`、
+  0 `FAILED`、0 `SKIPPED`（含 `theNumberKeyGuardOnlyRefusesManagedPlayersInCombat`、
+  `theHotbarNumberKeyMixinLoadsOnlyOnTheClient`；`DecisionsIndexTest` 仍 6 条），gametest
+  `190 tests are now running` → `All 190 required tests passed :)`。反向验证 3 条映射到精确断言；
+  **第 4 项缺口成立**（删 drain 行无红测）。P3：客户端 drain 无自动化覆盖；镜像不一致双向窗口；
+  GameTest 绕过解码/真实往返；D90 只在 `docs/20261213-hotbar-lock`（本 PR 无 `DECISIONS.md`，
+  `DecisionsIndexTest` 不兜底）；`makeMockServerPlayerInLevel()` 弃用警告（既有）；容器屏幕数字键
+  （`ContainerInput.SWAP`）不在 drain 范围。评论 7670069799。
+
+- **#56 `968e589` 增量复核（2026-12-13，APPROVE/D87）**：`git diff --stat 3784a00...968e589`
+  = 12 文件 +814/−6（`attachment/` 5 件、`AimState`、`WeaponActions`、`G2Components`、
+  `fabric.mod.json`、`AttachmentCodecTest`、`DECISIONS.md`、`docs/PLAN.md`），
+  无 `gradle.properties`/`build.gradle`/`settings.gradle`/wrapper、无 `src/client`；
+  `git grep -i mctest`（src + 三个构建文件）无匹配。
+  效果口径：`WeaponActions:89` → `spreadDegrees`，`:98` `mc.noise() * attachments.noiseMultiplier()`；
+  `AimState:139` 只缩放 `spreadAdsDegrees()`，4 参 `spread` 的 `aimed = min(hip, max(0, ads))` +
+  `raise==0 → hip` 精确保证瞄具不收腰射；伤害/射程/穿甲原样；`Hitscan` 未改，
+  其 `noise` 唯一消费者是 `NoiseBus.emit(...FIRE, noise)`；`Hitscan.fire` 在产品代码只有
+  `WeaponActions:98` 一个调用点（`GunItem:68` 与 `WeaponSlots:280` 都走 `WeaponActions.shoot`）。
+  codec：持久化 `CODEC` `.validate(checked)` 拒未知 id / 错槽，`with()` 抛异常，
+  `multiplier()` 对错槽返回 1.0；`STREAM_CODEC` 无校验（P3-1）。
+  `G2Components.ATTACHMENTS` `.persistent + .networkSynchronized` 双 codec。
+  数值对账：`NoiseBus.radius = max(0, loudness*weight*8.0)`、FIRE `1.4` → 轻手枪 noise 1.0 = 11.2、
+  `×0.35` = 3.92；`weapons.json`（`968e589`）轻手枪 `3.0°/1.05°`、`×0.60 = 0.63°`，与 D89/PLAN §8.8 一致。
+  反向验证 5 条全部映射到具体断言；抽查数值对账 2 条：`1.0*1.4*8.0` 的 double 最短表示 = `11.2`、
+  `0.35*1.4*8.0 = 3.9199999999999995`；`3.0*0.6 = 1.7999999999999998`（"瞄具连收腰射"破坏点唯一对应）。
+  CI 5/5、`head_sha` 全为 `968e589`：269 `PASSED`（含 14 条 `AttachmentCodecTest`）、
+  `All 189 required tests passed`。P3：`STREAM_CODEC` 无 `.validate`（D89「网络包也进不来」偏强）；
+  效果接线只由 4 条 GameTest 覆盖（单测是纯函数）；`makeMockServerPlayerInLevel()` 已
+  `@Deprecated(forRemoval)`。评论 7669395125。
 
 - **#47 `4af34d8` 增量复核（2026-12-13，APPROVE/D87）**：`git diff --stat 0c24633...4af34d8`
   与 `0c24633 4af34d8` 相同 = 20 文件 +839/−70（无 #42/#46 文件）；`git merge-base --is-ancestor
@@ -120,6 +220,8 @@
 
 | 对象 | 内容 | 链接 |
 | --- | --- | --- |
+| #57 | `f437683` #55 数字键复核：**APPROVE**（D87；8 文件 +234/−5、26.2 行号/签名逐点核对、drain 只碰 `keyHotbarSlots`、真值表含创造/旁观/未知模式豁免、未拦 `setSelectedSlot`、纠正包 GameTest 带控制组、CI 5/5 全在新 head 275/190；**诚实缺口：drain 行无自动覆盖**；实机 C1–C10 NOT RUN；D90 在 docs 分支） | https://github.com/SweetDumplingPorridge/g2xmc/pull/57#issuecomment-7670069799 |
+| #56 | `968e589` S4 配件增量复核：**APPROVE**（空附件逐位等旧值、消音器只走 `NoiseBus`、瞄具只收 ADS、codec/组件完整、CI 5/5 全在新 head 269/189、反向验证 5 条映射 + 2 条数值对账；P3：stream codec 未校验、接线只由 GameTest 覆盖、弃用 API；实机/多人 NOT RUN） | https://github.com/SweetDumplingPorridge/g2xmc/pull/56#issuecomment-7669395125 |
 | #47 | `4af34d8` 同步增量复核：**APPROVE**（diff 只剩 S3c+D85/D86、v1 接收器已收敛、守卫收紧、CI 5/5 跑在新 head、T1–T8 NOT RUN） | https://github.com/SweetDumplingPorridge/g2xmc/pull/47#issuecomment-7668499850 |
 | #53 | `701357f` 文档复核：**APPROVE**（必读编号/相对链接/无旧引用/边界未动；CI 5/5 全在新 head） | https://github.com/SweetDumplingPorridge/g2xmc/pull/53#issuecomment-7668400233 |
 | #47 | 整栈 T1–T8 清单 + 鼠标键/合并顺序 | https://github.com/SweetDumplingPorridge/g2xmc/pull/47#issuecomment-7657308253 |
@@ -135,6 +237,16 @@
 
 ## 4. 未验证 / 不能声称
 
+- #56 的 S4 实机项全部 NOT RUN：真实客户端听感（消音器是否"听起来"小）、枪口/瞄具画面、HUD 提示；
+  多人/专服同步（只验过 `ItemStack` codec 往返）；S4-4 物品/获取/安装 UI **DEFERRED**（普通玩家入口未开）；
+  非法值在真实存档与真实创造注入路径下的表现（P3-1）**NOT RUN**。
+  269 单测只覆盖纯函数，效果**接线**由 4 条 headless GameTest 覆盖——都不等于实机通过。
+  `runGameTest` 的 `All 189 required tests passed` 只算 CI 通过。
+- #57 的实机 C1–C10 全部 NOT RUN：mixin 应用日志、战斗内 1–9 两 stance、退战恢复、创造/旁观豁免、
+  滚轮回归、其它键位（E/Q/F）未受影响、多人互不影响、伪造请求被纠回、延迟下无「先闪过再纠正」。
+  **尤其 C1 与 C2**：`MinecraftMixin` 的方法体（drain）没有任何自动化覆盖（无头服务端无 `Minecraft`
+  实例、client mixin config 不加载），`All 190 required tests passed` 只证明服务端那半 + 注册/真值表。
+  合并 ≠ 实机通过 ≠ 对玩家开放。
 - #47 的 T1–T8 全部未实机（含鼠标绑定键、首按不闪原版、关闭重开、整栈交互）；
   `4af34d8` 只做了代码核对 + CI 5/5（255/185），**不证明**真实屏幕/握手/按键/鼠标关闭重开/
   D84 实机进度/真实传送门取消。解除 Draft 或放开普通入口前至少需 T1、T4 实机 + D80 收口。

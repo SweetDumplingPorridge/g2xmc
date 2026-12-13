@@ -14,18 +14,45 @@
 
 ## 1. 当前状态（2026-12-13）
 
-- **main = `9f9a0a4`**（`fix: keep downed combat state consistent (#46)`）：含 #44（D82）+
-  #46（D83/D87）。#39、#41、#44、#46 均已合并。
-- **#42 Draft**（`10c9b7a`，S3a/S3b + D84；D86：先 #42 再 #47）。
-- **#47 Draft**（`2a50b79`，S3c 屏幕整栈；T1–T8 清单已发布，全部未实机）。
+- **本轮实机基线 = `cc19d72`**（`feat: add the S3c tactical combat backpack screen (#47)`，
+  含 `0c24633` = #42 S3a/S3b）。#39、#41、#44、#46、#42、#47 均已合并；
+  `origin/main` 现为 `3784a00` = `cc19d72` + #54（仅 HANDOFF/docs/handoffs 文档，产品源码无差异）。
+- **#47 T1–T8 已实机**（`cc19d72` + 工具链 `094f9c7` 的测试用合成 `db04b44`，未推送）：
+  报告已发布，见 §4；逐项状态见 §2。**数字键 1–9 新 FAIL → issue #55**。
 - **#34 Draft**（`154732b`，M2/#31）；**#37 Draft**（`094f9c7`，MCTest 工具链）；
   **#35/#36** 美术，视觉验收按 V-1..V-7 分项。
-- 开放 issue：#45（downed，已由 #46 实现）、#38（S3）、#40（Mod 路线）、#31（M2）、
-  #22（战斗态反馈）、#17（手册）、#12（安全）、#9（图标）。
+- 开放 issue：#55（战斗内数字键 1–9，本轮新开）、#45（downed，已由 #46 实现）、#38（S3）、
+  #40（Mod 路线）、#31（M2）、#22（战斗态反馈）、#17（手册）、#12（安全）、#9（图标）。
 
-## 2. main 上 R1–R7（#46 合并后清单）
+## 2. #47 S3c T1–T8（`cc19d72`，已实机 + 已发布）
+
+对象：产品 `cc19d72`；工具链 `094f9c7`；测试用合成 `db04b44`（未推送，非发布候选）。
+build 255 单测（33 类，0 失败）/ runGameTest `All 185 required tests passed`，均一次通过。
+证据：`run/mctest-evidence/20261213-t47/`（`sha.txt`、`T1-T8-summary.json`、`s1/s2/s2c/s3/s4/s5/s6/s7`）。
+
+| 项 | 状态 | 实测/边界 |
+| --- | --- | --- |
+| **T1 入口** | **PASS（E/改键/鼠标中键）** | 默认 E 首按其即 `CombatBackpackScreen`、无原版闪屏、menu=`CombatBackpackMenu`、36 槽、ESC 回世界；改键 G 生效、E 解绑不开屏、脱战同键开原版；鼠标中键开+同键关+脱战原版；非 pilot 客户端 E 开原版 `InventoryMenu`（`s1`/`s5`/`s6`/`s7`） |
+| **T1 真正侧键** | **BLOCKED** | 桥接报 `Unknown key 'key.mouse.4'`，无法合成侧键按下；不判产品 FAIL（`s6`） |
+| **T1 数字键 1–9** | **FAIL（issue #55）** | 战斗内按 1–9 未按预期切换；本轮无独立落盘采样（ad-hoc 观察），复测补采样 |
+| **T2 只读** | **PASS** | 点击/按键/容器点击后 36 槽 identical、光标无物品、slot0 仍 bread×5、离开后背包 identical（`s1`） |
+| **T3 进食/返回容器** | **PASS** | 面包进度中不消耗、FINISHED 恰好 1；金苹果满饱食例外且给吸收；蜂蜜瓶减 1 返瓶；蘑菇煲消耗返碗；非食物不消耗；满饱食普通食物被拒（`probe8` 600/1800 ms 两次采样）（`s2`/`s2c`） |
+| **T4 关闭重开** | **PASS** | ESC 后立刻重开仍是背包；取消进食不消耗（bread 5→5）、food 20/sat 5 不变（`s1`） |
+| **T5 生命周期** | **PASS（不含真实传送门）** | 退战关屏+取消；重生后不自开；`world.leave`→重进无会话残留；命令切维度关屏取消；均不消耗（`s3`） |
+| **T5 真实传送门** | **NOT RUN** | 切维度用命令传送，未走真实传送门方块 |
+| **T6 伪造请求/pilot 门控** | **BLOCKED** | 非 pilot `canSend()=false`，不发 Open/Eat；无第二 pilot 客户端/伪造包 harness（`s7`） |
+| **T7 布局/语言** | **PASS** | 1280×720 GUI2 wide fits；624×321 实落 GUI scale 1 走 wide 且 fits（期望 compact 属夹具边界）；200×120 显示缩放提示且 ESC 可关；GUI3 1280×720 wide + 960×720 compact 可选中/进食（5→4）；zh_cn 文案矩阵（`s4`/`s5`/`s2c`） |
+| **T8 与 #46 交互** | **PASS** | 倒地关屏、进食取消不消耗（8→8）、倒地中 food/sat 四次采样恒 15/0、`/g2 combat off` 被拒、超时进真实 DeathScreen（`s3`） |
+
+窗口/GUI（记实际值）：1280×720→GUI 640×360（scale 2）；960×720→320×240（scale 3）；
+854×480→427×240（scale 3）；624×321→624×321（scale 1）；200×120→200×120（scale 1）。
+世界：单人 `t47`（seed 4711、flat、survival、normal、cheats），内置服务器；只用 MCTest 25599，
+未开专服 25598 / 游戏口 25566。
+
+## 3. main 上 R1–R7（#46 合并后清单）
 
 最新清单：#46 评论 [7658702126](https://github.com/SweetDumplingPorridge/g2xmc/pull/46#issuecomment-7658702126)。
+下表 PASS 均基于 `9f9a0a4`（及更早 head），**未在 `cc19d72` 重跑**，不向新 SHA 平移。
 
 | 项 | 状态 | 证据/边界 |
 | --- | --- | --- |
@@ -39,10 +66,11 @@
 | **R6 命令/按键** | **PASS（命令）/记录（按键）** | `/g2 combat off` 返回“倒地中无法退出战斗”；TOGGLE 静默无状态变化 |
 | **R7 非倒地 AI** | **PARTIAL** | 普通苦力怕对照爆炸、骷髅/蜘蛛正常伤害；末影人瞪视未确认 |
 
-## 3. 已发布反馈（最近）
+## 4. 已发布反馈（最近）
 
 | 对象 | 内容 | 链接 |
 | --- | --- | --- |
+| **#47 `cc19d72`**（测试合成 `db04b44`） | **T1–T8 逐项**：T2/T3/T4/T5/T7/T8 PASS；T1 E/改键/鼠标中键 PASS，真正侧键 BLOCKED，**数字键 1–9 FAIL（#55）**；T6 BLOCKED；真实传送门 NOT RUN；255 单测 / 185 GameTest | https://github.com/SweetDumplingPorridge/g2xmc/pull/47#issuecomment-7669268454 |
 | main `9f9a0a4` | R1/C2 PASS；C3c 夹具 BLOCKED；R2/R3 等未跑 | https://github.com/SweetDumplingPorridge/g2xmc/pull/46#issuecomment-7659474777 |
 | #46 `62da367` | C3a/C3b PASS；A1–A3 PASS；160 GameTest | https://github.com/SweetDumplingPorridge/g2xmc/pull/46#issuecomment-7658215687 |
 | #46 `3fc4877` | 保留继承目标；四变种无目标证据 | https://github.com/SweetDumplingPorridge/g2xmc/pull/46#issuecomment-7657466427 |
@@ -54,12 +82,14 @@
 | #35 `8d68c53` | 战斗界面 V-1..V-6 矩阵 | https://github.com/SweetDumplingPorridge/g2xmc/pull/35#issuecomment-7648024745 |
 | #39 `dd06fb1` 死亡 | 死亡/重连生命周期 | https://github.com/SweetDumplingPorridge/g2xmc/pull/39#issuecomment-7645069365 |
 
-## 4. 测试方法（已验证）
+## 5. 测试方法（已验证）
 
 - 工作树：`.wt/<topic>-<sha>`；产品 SHA + 可选工具链 `094f9c7`；跨分支只做测试合成，记录
   `sha.txt`，**不推送**。
-- 构建：`JAVA_HOME` 指向本机 JDK 25；`./gradlew.bat build`（单元 248，
-  以当轮为准）；`./gradlew.bat runGameTest`（#46 160 项）。
+- 构建：`JAVA_HOME` 指向本机 JDK 25；`./gradlew.bat build`（`cc19d72` 起 255 单测 /
+  33 类；以当轮为准）；`./gradlew.bat runGameTest`（`cc19d72` 185 项）。
+- #47 起的实机脚本：`tools/mctest/t47/*.mjs` + `tools/mctest/t47lib.mjs`（测试用，不入 jar），
+  每段脚本自己写 `*-report.json`、采样 JSON 与截图；证据只搬 report/采样/关键截图。
 - 客户端：`runClient`，隔离 `run/client`；MCTest 控制 25599；专服 25598；游戏 25566；只绑
   127.0.0.1。脚本按 `tools/mctest/*.mjs` 的 WS 调用（`status`/`command`/`screenshot`/
   `snapshot`/`click`/`world.*`）。
@@ -70,7 +100,7 @@
 - 证据：`run/mctest-evidence/<date>-<topic>/`，含 `sha.txt`、JSON、关键截图、必要的
   `gametest*.log`；不带原始存档/令牌。
 
-## 5. 已知缺口 / 夹具边界
+## 6. 已知缺口 / 夹具边界
 
 - **GameTest flaky**：main 首次本地跑出现 `a dead cow without attack_damage did not convert`，
   重跑 160/160 PASS；首次日志保留，不把单次 flaky 当稳定绿。
@@ -83,9 +113,16 @@
 - **死亡屏脱节**：曾见 DeathScreen Respawn `active:false` 而服务端仍 alive；独立状态项，
   不要混入 #44 门控结论。
 - **624**：目标 640 实际截图 624×321；必须记实际尺寸，不能只写目标值。
-- **磁盘**：每轮清 build/.gradle/run 世界/中间截图；只留结构化证据（约 3–8 MB/轮）。
+- **鼠标侧键**：MCTest 桥接不接受 `key.mouse.4`（`Unknown key`），真正侧键只能 BLOCKED；
+  中键可测。要测侧键需另做注入方案。
+- **数字键 1–9（#55）**：本轮为 ad-hoc 观察，没落盘采样；复测必须补 json/截图，不能凭记忆
+  写 PASS/FAIL 细节。
+- **快捷键类复位**：`options.txt` 的 guiScale 只有 1/2/3，624×321 下会被系统定到 scale 1，
+  “目标 GUI2 的 compact”只能靠更大窗口落地（960×720/GUI3）。
+- **磁盘**：每轮清 build/.gradle/run 世界/中间截图；只留结构化证据（约 3–8 MB/轮）；
+  原始 WS transcript 与 jpg 缩略图不进证据目录。
 
-## 6. 反馈格式
+## 7. 反馈格式
 
 1. 对象与构建（产品 SHA、工具链/合成 SHA、build/GameTest 计数、首败重试）。
 2. 逐项表：清单项 / PASS/FAIL/BLOCKED/NOT RUN / 实测与证据。
@@ -93,9 +130,13 @@
 4. 证据路径与清理状态（端口/进程/磁盘）。
 5. 不在报告里伪造 PASS；合并后问题走 issue/新 PR（可复用 #45）。
 
-## 7. 下一步交接
+## 8. 下一步交接
 
+- **先做**：等 #55（战斗内数字键 1–9）修复 head 出现后，用真实客户端复测 1–9 切槽/选中，
+  并补落盘采样（json + 截图）；未修复前不重跑其余 T1–T8。
 - 在 main/后续 head 补 R2（双人 harness）、R3（专服断线/重生）、R4-C1、R5-C3a/b、R7。
 - C3c 用 GameTest 精确 tick/更细夹具；未命中记 BLOCKED。
-- 等 #42/#47 的审核清单推进 S3；#35 剩余视觉、#34/#37 按 `test-todo.md`。
+- #47 剩余：T6 伪造请求需专用 harness（BLOCKED）；T5 真实传送门穿越（NOT RUN）；
+  T1 真正侧键需注入方案（BLOCKED）。
+- #35 剩余视觉、#34/#37 按 `test-todo.md`。
 - 每轮先查最新评论/head，最新清单优先；旧项被完全覆盖可 SKIP 并写明理由。
