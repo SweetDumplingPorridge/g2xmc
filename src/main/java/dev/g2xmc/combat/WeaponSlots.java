@@ -41,7 +41,7 @@ public final class WeaponSlots {
 	public static boolean toggleCombat(ServerPlayer player) {
 		boolean next = !CombatState.isActive(player.getUUID());
 		setCombat(player, next);
-		return next;
+		return CombatState.isActive(player.getUUID());
 	}
 
 	/**
@@ -55,12 +55,20 @@ public final class WeaponSlots {
 	 * shared with disconnect and respawn — so no exit can forget a table or an
 	 * entity modifier.
 	 */
-	public static void setCombat(ServerPlayer player, boolean active) {
+	public static boolean setCombat(ServerPlayer player, boolean active) {
 		boolean wasActive = CombatState.isActive(player.getUUID());
 		if (wasActive == active) {
 			// Still answer the client so a stale HUD can resynchronise.
 			CombatSyncPayload.send(player);
-			return;
+			return true;
+		}
+		// Owner ruling (D83): a downed player cannot leave combat manually. Refuse
+		// before any state change so the downed timer/restrictions stay intact and
+		// no death screen is produced. Disconnect/respawn use CombatLifecycle directly.
+		if (!active && Downed.isDowned(player)) {
+			CombatSyncPayload.send(player);
+			player.sendOverlayMessage(Component.literal("倒地中无法退出战斗"));
+			return false;
 		}
 		if (active) {
 			CombatState.set(player.getUUID(), true);
@@ -79,6 +87,7 @@ public final class WeaponSlots {
 		}
 		CombatSyncPayload.send(player);
 		player.sendOverlayMessage(Component.literal(active ? "进入战斗模式" : "退出战斗模式"));
+		return CombatState.isActive(player.getUUID()) == active;
 	}
 
 	public static WeaponLoadout loadout(ServerPlayer player) {
