@@ -16,18 +16,18 @@
 6. 读 HANDOFF.md（只取跨组共享事实，不要改写）。
 
 当前基线（只作快速定位，过期时以 HANDOFF.md + git 为准）：
-- main = 39bcc65（#63 handoffs 同步）；其下 #61 edd6cac（**S4-4a 配件物品 + 服务端安装/卸下**，D92）、
-  #62 记录、#60 只改 .commandcode/agents/、#57 563f3f8（数字键守卫 squash，D90）、
-  #56 b3c53dc（**S4 数据/效果**，D89）。
-- main 计数：278 单测 / 200 GameTest。
-- #64 9abfd02：**Draft**，S4-4a 修订一（#61 云端复审）——安装拒绝非默认组件配件
-  （`MODIFIED_ATTACHMENT`，原栈不动），卸下仍返回默认栈；278 单测 / **204 GameTest**；D92 修订一。
-- #48 74b23e1：test-only，161 GameTest，CI 5/5。
-- S4 只剩 **S4-4b**（安装界面 + C2S 意图 + 获取途径/普通玩家入口）与 **S4-4b-1**（网络/意图，
-  `.wt/s4-net`，D93 留给它）未做；D80 槽位同 tick 缺口仍开放，其设计决策预留为 D91
-  （S4-4a 已用 D92，修订一写在 D92 内，不要抢 D91/D93）；普通玩家入口默认关闭；T1–T8 未跑。
-- 本机 gh 的 GraphQL 端点 TLS 超时：PR/CI 状态用 REST（api.github.com）查，
-  开 PR 用 Invoke-RestMethod -Method Post .../pulls，**body 用文件字节直传**
+- main = 087e4a0（#64 配件组件往返修复 squash）；其下 #63 39bcc65（handoffs 同步）、
+  #61 edd6cac（**S4-4a 配件物品 + 服务端安装/卸下**，D92）、#62 记录、
+  #57 563f3f8（数字键守卫 squash，D90）、#56 b3c53dc（**S4 数据/效果**，D89）。
+- main 计数：278 单测（36 类）/ 204 GameTest。
+- #65 1901ba7：**Draft**，S4-4b-1（配件安装/卸下的 C2S 意图）——只带位置的意图包、服务端自解析、
+  `-Dg2xmc.attachments` 与 GAMEMASTER 双门控、`RequestBudget.Channel.ATTACHMENT`、overlay 反馈；
+  292 单测 / **214 GameTest**；D93。
+- #64 已合并（087e4a0）；#48 74b23e1 仍是 test-only（161 GameTest，CI 5/5）。
+- S4 剩余 **S4-4b 的屏幕/键位与获取途径**（配方/掉落/商店）与 **D80 槽位同 tick**；D93 已用于 #65，
+  **新编号从 D94 起，D91 仍留给 D80**；普通玩家入口默认关闭；T1–T8 未跑。
+- 本机 `gh`（pr create/edit/view/checks）可用；如再遇 GraphQL TLS 超时，PR/CI 状态改用 REST
+  （api.github.com）查，开 PR 用 Invoke-RestMethod -Method Post .../pulls，**body 用文件字节直传**
   （`[System.IO.File]::ReadAllBytes`；`Get-Content -Raw` + `ConvertTo-Json` 会按 ANSI 读中文并塞入
   PSObject 属性 → 422）。
 - 本机默认 JAVA_HOME 可能是 JDK 21，跑 Gradle 前显式指向 JDK 25。
@@ -39,7 +39,7 @@
 4. 行为变更必须有单测/GameTest；新守卫要反向验证并记录精确失败。
 5. 至少跑 ./gradlew build；玩法改动再跑 ./gradlew runGameTest；失败就修，不弱化测试。
 6. 完成后更新 handoffs/program/HANDOFF.md、TODO.md，必要时 PLAN.md、
-   DECISIONS.md（D91 留给 D80、D93 留给 S4-4b-1，不要占用）和 PROGRESS.md。
+   DECISIONS.md（D91 留给 D80，新编号从 D94 起，不要占用）和 PROGRESS.md。
 7. 报告精确 commit/tip、测试数、未验证项和下一项；不把 GameTest 当真实客户端 PASS。
 
 边界：
