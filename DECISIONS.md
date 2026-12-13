@@ -92,6 +92,7 @@
 | [D89](#d89--s4-配件的数据模型与射击效果口径消音器瞄具) | 2026-12-13 | S4 配件组件、消音器/瞄具效果口径 | Draft；物品/UI 后置（S4-4） |
 | [D90](#d90--客户端预测缺口在输入层拦而不是拦-inventorysetselectedslot) | 2026-12-13 | 客户端预测缺口在输入层拦 | 生效 |
 | [D92](#d92--s4-4a-配件物品与服务端安装卸下的口径) | 2026-12-13 | S4-4a 配件物品 id、服务端安装/卸下口径 | 已随 #61 合入 main `39bcc65`；**修订一**：拒绝非默认组件的配件，卸下仍返回默认栈（完整保留 DEFERRED） |
+| [D93](#d93--s4-4b-1-配件安装与卸下的-c2s-意图与服务端自解析) | 2026-12-13 | S4-4b-1 C2S 意图、服务端自解析、门控/限流/反馈 | Draft PR #65；UI/获取途径/实机仍 DEFERRED |
 
 ---
 
@@ -1936,5 +1937,80 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
   **NOT RUN**；真实客户端装卸反馈、多人同步、S4-4b 的 UI 入口同样 **NOT RUN**。GameTest 只证明
   无头逻辑，不能当实机 PASS。
 - **编号说明**：本修订**不占用新编号**，D93 留给 S4-4b-1（配件网络/意图切片）。
+
+---
+
+## D93 — S4-4b-1 配件安装与卸下的 C2S 意图与服务端自解析
+
+- **日期**：2026-12-13
+- **背景**：S4-4a（D92）合入后，配件只能由 `/g2 attachment` 调试命令装卸（D92 决策 5 明确没有网络
+  入口）。S4-4b-1 只补**意图层**：两个 C2S 包 + 服务端自解析 + 限流 + 反馈，**不做 UI、不做获取途径、
+  不开普通玩家入口**。PR #65，分支 `feat/20261213-s4-attachment-net`，基线 `087e4a0`（含 #64）。
+- **决策 1（包只带位置，服务端自解析两把栈）**：`g2xmc:attachment_install_v1` 带四个
+  `unsigned byte`（武器来源码 / 来源内槽位 / 配件背包槽 / `AttachmentSlot` 线码），
+  `g2xmc:attachment_remove_v1` 带三个。**没有 `ItemStack`、没有配件 id、没有组件值**——只要包能
+  指定栈，客户端就能装自己没有的配件、装到别人的枪上，或写一个本构建本该拒绝的 id。
+  服务端用自己的 `Inventory` 与自己的 `PlayerProfile` 解析出 `ItemStack`，再调用
+  `AttachmentInstall.install/remove`；**客户端发来的东西永远不会被"照发照装"**。
+- **决策 2（线码显式且被测试钉住）**：`AttachmentSlot`/`WeaponSource` 的 `code()` 是显式常量而不是
+  `ordinal()`：枚举重排不得悄悄改变老客户端在请求什么。未知 code 走 `byCode()` → `null` →
+  malformed，**没有"取最近的合法值"**这类回落。`WeaponLoadout.SIZE`（4）与 `Inventory.INVENTORY_SIZE`
+  （36）是各自来源的上界，两个空间不共用边界（loadout 的 2 号槽和背包的 2 号槽是两回事）。
+- **决策 3（拒绝顺序：门控 → 形状 → 限流 → API，由便宜到贵）**：
+  1. **门控**（`clientEntryAllowed`）：`-Dg2xmc.attachments=true` **且** `commands/gamemaster`
+     （服务端自己的权限集）。fail-closed：只有显式 `true` 才算开，拼错/缺省都是关。先于任何查表、
+     额度与回包，所以普通玩家的包连一次注册表查询都换不到。
+  2. **形状**（`valid()`）：未知来源码、超出该来源的槽位、超出主背包的配件槽、枪槽与配件槽同一格、
+     未知配件槽码——全部 malformed，且**在额度之前**，坏客户端花不掉 operator 的配额。
+  3. **限流**：`RequestBudget.Channel.ATTACHMENT`，每窗口 4 次，**独立桶**（装配件不吃换弹/瞄准的
+     子弹；被断开/停服时由既有钩子清理）。
+  4. **API 自己**：`AttachmentInstall` 重查一遍解析出的栈（是枪 / 是已知配件 / 合这个槽 / 槽是空的 /
+     背包放得下）并是唯一改栈的地方。网络层不做第二套判定。
+- **决策 4（反馈走现有 overlay，不新增 S2C）**：过了门控与形状检查的请求各回一条
+  `ServerPlayer#sendOverlayMessage`（`g2xmc.attachment.<reply>`，两种语言都有；有单测枚举
+  `Reply.values()` 逐个查 key）。`DENIED` / `THROTTLED` / `MALFORMED` **静默**：回它们就等于让被刷或
+  无权的客户端命令服务端发包，正是限流要挡的事。`Reply` 是独立枚举、`Reply.of(Outcome)` 是**穷尽
+  switch**，所以 API 加一个新 `Outcome` 是编译错误而不是静默折成"失败"。
+- **决策 5（战斗武器槽按副本解析 + 显式写回）**：`WeaponLoadout` 是不可变 record，`get()` 返回的却是
+  它内部持有的**活** `ItemStack`。就地改它"碰巧"能持久化（record 只是不复用引用，不冻结元素），
+  但这依赖"元素恰好是活栈"这个实现细节。所以 LOADOUT 来源在 `weaponAt` 里 `.copy()`，成功后
+  `profile.loadout = profile.loadout.with(slot, gun)` 提交、再 `CombatSyncPayload.send` 重发
+  （HUD 从战斗快照渲染）。背包槽仍就地改，由 `containerMenu.broadcastChanges()` 同步。
+  两处都只在 `Reply.changed()` 之后发生，拒绝不可能产生报文。
+- **决策 6（合并 #64 的新 Outcome）**：`087e4a0` 给 `AttachmentInstall.Outcome` 加了
+  `MODIFIED_ATTACHMENT`（非默认组件的配件拒绝安装，D92 修订一）。本轮补 `Reply.MODIFIED_ATTACHMENT`
+  + 映射 + 两种语言文案，并加一条 GameTest 从**网络层**（服务端解析 → API → 回复）验证它，
+  避免"#64 的拒绝在网络层被折成 unknown 或被装上"。这条拒绝是**会回报**的（不是静默三类之一），
+  因为玩家需要知道配件为什么没装上。
+- **落点**：新增 `src/main/java/dev/g2xmc/attachment/AttachmentNetwork.java`（两个 payload +
+  `WeaponSource` + `Reply` + 门控 + 自解析 + 写回）、`AttachmentNetworkGameTest.java`
+  （9 条 GameTest）、`src/test/java/dev/g2xmc/AttachmentIntentCodecTest.java`（13 条单测）；
+  改 `AttachmentSlot`（显式线码 + `byCode`）、`RequestBudget`（新 `Channel.ATTACHMENT` + 单测）、
+  `G2xmc`（`AttachmentNetwork.init()`）、`fabric.mod.json`（登记 GameTest 类）、两种语言。
+  **没有新依赖、没有版本变更、没有 Mixin、没有 client-only 类**。
+- **测试**：`build` **292 单测 / 36 个测试类**，0 失败 0 跳过（main 278 + 14）；
+  `runGameTest` **`All 214 required tests passed`**（main 204 + 10）。新增覆盖：包 round-trip 与固定
+  长度（4/3 字节）、截断包解码抛错、所有越界/未知 code、枪槽与配件槽同一格、线码稳定性、
+  每个 `Reply` 都有两种语言、静默三类恰好是 `DENIED/THROTTLED/MALFORMED`、GameTest 类已登记；
+  GameTest 侧：背包枪 + 背包配件由服务端解析并只消耗一个、战斗武器槽写回后仍保有弹匣、卸下回到
+  裸枪基线且配件回包、伪造枪位/配件位被拒且不消耗、错槽被拒、七个越界包全部 malformed 且不花额度、
+  默认关闭且普通玩家永远进不来、刷 4 次后第 5 次 THROTTLED 且不写报文、带自定义组件的配件报
+  `MODIFIED_ATTACHMENT`。
+- **反向验证（改坏 → 精确失败 → 恢复，三条同时拆、一次跑出）**：
+  1. 拆掉门控 → `an unset property must refuse the install intent: expected DENIED, got INSTALLED on tick 0`；
+  2. 拆掉 LOADOUT 写回 → `the profile must keep the mounted part, holds Optional.empty on tick 0`；
+  3. 把 `MODIFIED_ATTACHMENT` 误映射成 `UNKNOWN_ATTACHMENT` →
+     `a part with a component of its own must be refused, not mounted: expected MODIFIED_ATTACHMENT, got UNKNOWN_ATTACHMENT on tick 0`。
+  三条合起来报 `3 required tests failed`；恢复后重跑 `build` 292/292、`runGameTest` 214/214 全绿。
+  第 2 条只有配合「决策 5 的副本解析」才成立——这也是本轮把 `weaponAt` 改成 `.copy()` 的原因：
+  否则写回无法被任何测试区分。
+- **DEFERRED / 未验证**：
+  1. **UI/屏幕/键位**：没有。安装界面与 HUD 图标/tooltip 镜像属后续切片；
+  2. **获取途径**：配方、掉落、商店都没有，`/g2 attachment` 仍是 operator 唯一的手动入口；
+  3. **真实客户端发包路径**：本切片不含客户端发送代码，包目前只由测试（以及后续 UI）触发；
+  4. **实机 / 专服 / 多人 / 画面**：全部 **NOT RUN**。GameTest 跑在专用服务端 + mock 连接上，
+     不构成真实客户端或多人同步的 PASS；
+  5. **`RequestBudget` 的跨维度/跨世界清理**沿用既有钩子，未针对配件单独加压测试。
+- **编号说明**：D91 **仍预留 D80**（S3 槽位同 tick 方案），本条按 D93 落地；D89/D90/D92 不变。
 
 
