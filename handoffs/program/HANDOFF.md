@@ -20,7 +20,7 @@
 | PR | 分支 / worktree | tip | 状态 |
 | --- | --- | --- | --- |
 | **#42** | `feat/20261212-s3a-combat-eat` / `.wt/s3a` | `9d34c0b` | **已合并** main `0c24633`（squash）；S3a+S3b+S3c 进度包（D80/D81/D84）；255 单测 / 183 GameTest；C2S 默认关闭 |
-| **#47** | `feat/s3c-tactical-backpack` / `.wt/s3c` | `4af34d8` | Draft（未改）；S3c 战术背包（D85）+ 合并顺序（D86）；已并入 `origin/main` `0c24633`，diff 只剩 S3c（20 文件 +839/−70）；255 单测 / 185 GameTest；**新 head CI 进行中，未核对**；T1–T8 仍待测试组 |
+| **#47** | `feat/s3c-tactical-backpack` / `.wt/s3c` | `4af34d8` | Draft（未改）；S3c 战术背包（D85）+ 合并顺序（D86）；已并入 `origin/main` `0c24633`，diff 只剩 S3c（20 文件 +839/−70）；255 单测 / 185 GameTest；**新 head CI 5/5**（build / gametest / Analyze Java / CodeQL / python-tools）；T1–T8 仍待测试组 |
 | **#48** | `test/20261212-creeper-fuse` / `.wt/fusetest` | `74b23e1` | Draft；test-only；真实 `SwellGoal` 缓存 + 主动点燃；161 GameTest；CI 5/5 |
 | #34 | `auto/20261210-0340-m2-camp-wiring` / `.wt/m2-pr` | `154732b` | Draft；等测试组新 SHA 复跑；#31 剩余闸门 |
 | #44 | `fix/20261212-death-hud` | `8baf923` | **已合并**（D82） |
@@ -83,10 +83,12 @@
   \+ S3c 新增的 2（`realMenuIsReadOnlyAndCloseCancels`、
   `recycledContainerIdDoesNotRecycleItsEatSession`）。本轮没有新增/删除/弱化任何测试，
   因此没有新的反向验证条目。
-- 仍未验证（写 `NOT RUN` / `BLOCKED`，不得当作 PASS）：`4af34d8` 的 CI 结果（4 项 in_progress）、
-  真实客户端 T1–T8、真实屏幕打开/关闭、D80 槽位同 tick 缺口，以及 #46 的 C3c/C2/E/B1–B3。
-- CI：push 已触发 PR #47 的 `build` / `gametest` / `Analyze Java` / `python-tools`，
-  读取时全部 `in_progress`；PR 状态 `mergeable=true`、`state=blocked`（Draft + 待审）。
+- 仍未验证（写 `NOT RUN` / `BLOCKED`，不得当作 PASS）：真实客户端 T1–T8、真实屏幕打开/关闭、
+  D80 槽位同 tick 缺口，以及 #46 的 C3c/C2/E/B1–B3。
+- CI：push 已触发 PR #47 的新 head CI，`4af34d8` 上 **5/5 全绿**
+  （`build` / `gametest` / `Analyze Java` / `CodeQL` / `python-tools`）；
+  PR 状态 `mergeable=true`、`state=blocked`（Draft + 待审），Draft 标记未改动。
+- PR 描述已同步到真实提交（去掉“本 PR 含 #42 整栈”“177 GameTest”“13bc42d CI 5/5”等旧结论）。
 
 ## 上一次同步（2026-12-13，#42 并入 main 之前）
 

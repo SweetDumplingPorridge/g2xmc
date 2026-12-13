@@ -5,16 +5,13 @@
 
 ## 进行中
 
-- [ ] **核对 PR #47 `4af34d8` 的 CI**：push 已触发 `build` / `gametest` / `Analyze Java` /
-      `python-tools`，读取时全部 `in_progress`。本机 `gh` 的 GraphQL 端点 TLS 超时，
-      用 REST（`api.github.com`）或让能联网的人确认全绿。
 - [ ] **#48 测试补强 `74b23e1`**：等待审核/owner 处置；已 CI 5/5、161 GameTest。
       若要求修改，只改 `SliceGameTest`，保持产品代码不变。
 
 ## 等待外部决定（程序组不擅自推进）
 
 - [ ] **#47 `4af34d8`**：Draft（程序组不改 Draft、不合并）。已并入 `origin/main` `0c24633`，
-      `origin/main...HEAD` 只剩 S3c 的 20 文件（+839/−70）；255 单测 / 185 GameTest。
+      `origin/main...HEAD` 只剩 S3c 的 20 文件（+839/−70）；255 单测 / 185 GameTest；CI 5/5。
       等审核组按新 head 复审 + owner 决定合入时机；合入前确认 D80 处置与 T1–T8 证据。
 - [ ] **#47 T1–T8**：测试组按 `4af34d8`（或更新 head）构建并记录精确 SHA。
       现在 #47 已通过 main 带上 #42 与 #46，不再需要额外叠加分支；但仍须单独构建、
@@ -46,5 +43,5 @@
 ## 已完成（保留索引）
 
 - [x] **D86 第一步**：#42 以 squash 合入 `main` `0c24633`；最终 255 单测 / 183 GameTest。
-- [x] **D86 第二步**：`.wt/s3c` 普通 merge `origin/main` → `4af34d8`，diff 只剩 S3c；
-      详见 `HANDOFF.md`「最近一次同步」。
+- [x] **D86 第二步**：`.wt/s3c` 普通 merge `origin/main` → `4af34d8`，diff 只剩 S3c，
+      新 head CI 5/5；详见 `HANDOFF.md`「最近一次同步」。

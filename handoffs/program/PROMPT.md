@@ -19,7 +19,7 @@
 - main = 0c24633：#42 已 squash 合入（S3a/S3b + S3c 进度包，255 单测 / 183 GameTest）；
   其下是 #39/#41/#44/#46 与 #49–#52。
 - #47 4af34d8：S3c 战术背包屏幕，Draft；已并入 0c24633，diff 只剩 S3c（20 文件），
-  255 单测 / 185 GameTest；新 head CI 与 T1–T8 未核对。
+  255 单测 / 185 GameTest，新 head CI 5/5；T1–T8 未跑。
 - #48 74b23e1：test-only，161 GameTest，CI 5/5。
 - D86 已执行到第二步；D80 槽位同 tick 缺口仍开放；普通玩家入口默认关闭。
 - 本机 `gh` 的 GraphQL 端点 TLS 超时，PR/CI 状态用 REST（`api.github.com`）查。
