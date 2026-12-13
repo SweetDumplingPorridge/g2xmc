@@ -1,4 +1,4 @@
-# 交接文档 — G2xMC 审核组（更新：2026-12-13，PR #61 轮）
+# 交接文档 — G2xMC 审核组（更新：2026-12-13，PR #65 轮）
 
 > 交接对象：接替**审核/复核**工作的 agent 或子代理（`g2-reviewer`）。
 > 维护规则：只改本组文件（`handoffs/review*.md`）；`HANDOFF.md` 是共享索引，不改写。
@@ -23,10 +23,91 @@
 
 ## 1. 当前状态（2026-12-13）
 
-- **#61 开放 Draft**（head `fd1c1d5`，base（main）`0a387cb`，分支
-  `feat/20261213-s4-attachment-items`，2026-12-13T13:40 更新，`mergeable=MERGEABLE`/`CLEAN`）：
-  `feat: add attachment items and server-side install/remove (S4-4a)`。
+- **#65 开放 Draft**（head `1901ba7`，base（main）`087e4a0`，分支 `feat/20261213-s4-attachment-net`，
+  2026-12-13T16:34 更新，`mergeable=MERGEABLE`/`CLEAN`）：
+  `feat: add server-resolved attachment install/remove packets (S4-4b-1)`。
+  **2026-12-13 复核 `1901ba7`：APPROVE（D87 开发期；实机项全 NOT RUN）**，评论 7676487378。
+  增量 `087e4a0...1901ba7` = **11 文件 +1317/−5**，4 提交（`c7e1ed5` 功能 → `b4a0d1a` 合并 main →
+  `e1c6e48` 补 `MODIFIED_ATTACHMENT` 映射 → `1901ba7` D93）；`merge-base = 087e4a0`，
+  两点/三点 `--stat` **完全一致**（无夹带 main、无丢失）。
+  **夹带检查通过**：无 `build.gradle`/`gradle.properties`/`settings.gradle`/wrapper、无依赖/版本、
+  无 Mixin、无 `src/client`、无 UI/屏幕/键位/配方/掉落、无 `handoffs/`、无 MCTest；
+  `fabric.mod.json` 只 +1 gametest entrypoint；5 处删除全是枚举/逗号改写（`AttachmentSlot` 2、
+  `RequestBudget` 2、`fabric.mod.json` 1）；`G2xmc` +4 只有 `AttachmentNetwork.init()`（唯一调用点）。
+  **代码核对**：①包固定长度（install 4 / remove 3 个 `unsigned byte`，无集合/字符串/ItemStack/id/组件；
+  `PacketBounds` 不必需——它只 bound VarInt 集合计数与 `readUtf`，本包两者皆无）；截断 →
+  `readUnsignedByte` 越界抛 RuntimeException（单测 3 例）；255×4 可解码但 `valid()` 必拒；
+  未知 code → `byCode()==null` → malformed，无 clamp/回落；`AttachmentSlot.code()` 显式 0/1
+  （非 `ordinal()`），持久化仍走 id + 穷尽 `switch(slot)`（`WeaponAttachments:175`/`with`/`without`）不受影响。
+  ②服务端全自解析：`weaponAt` = `Profiles.get(player).loadout.get(slot)`｜`getInventory().getItem(slot)`，
+  配件恒为 `getInventory().getItem(partSlot)`；上界各取自来源（`WeaponLoadout.SIZE=4`、
+  26.2 `Inventory.java:30 =36`），伪造位置→空栈→`NOT_A_GUN/EMPTY_ATTACHMENT/UNKNOWN_ATTACHMENT`。
+  ③双门控 fail-closed：`entryEnabled()` 只认显式 `true`；`clientEntryAllowed` 再加
+  `Permissions.COMMANDS_GAMEMASTER`，26.2 `ServerPlayer.java:1874 permissions()` →
+  `server.getProfilePermissions(...)`（真实 OP 集，非 `Player:1845` 的 `NO_PERMISSIONS`），
+  与 vanilla `Player:1842 canUseGameMasterBlocks` 同判据；门控在接收器第一行、先于查表/额度/回包。
+  ④`RequestBudget.Channel.ATTACHMENT` 独立桶 4/窗口（`WINDOW_TICKS=20`），清理沿用
+  `G2Events:80`（断线 per-UUID）与 `ServerState:58`（停服 `clearAll`）。⑤`Outcome`（10 值）↔
+  `Reply.of`（10 case 穷尽，含 `MODIFIED_ATTACHMENT`）；`changed()` 只认 INSTALLED/REMOVED、
+  `reported()` 只对 `DENIED/THROTTLED/MALFORMED` 为 false（单测钉住「静默的恰好这三个」）。
+  ⑥`weaponAt` 的 LOADOUT 分支 `.copy()`（26.2 `ItemStack.copy()` 空栈返回 `EMPTY` 单例、非空复制组件）、
+  `WeaponLoadout.with` 入参再复制 → 写回是唯一提交点，`finish()` 只在 `changed()` 后
+  `loadout.with → CombatSyncPayload.send → broadcastChanges()`；拒绝路径零副作用零报文；
+  写法与既有 `WeaponSlots:200/233` 一致，S4-4a 的 `/g2 attachment` 未改一行。
+  ⑦D93 索引锚点↔`## D93 — …` 标题复算 slug 相同，`DecisionsIndexTest` 6/6 通过（硬校验锚点与日期）；
+  **D91 仍无正文/索引行**（预留 D80），下一个新号 **D94**。
+  CI 5/5 全在 `1901ba7`（`check-runs` 五个 `head_sha` 一致、全 success、无缺项）；
+  build 日志实数 `PASSED=292 FAILED=0 SKIPPED=0`（`AttachmentIntentCodecTest` 13、`RequestBudgetTest` 10、
+  `DecisionsIndexTest` 6）；gametest `214 tests are now running` → `All 214 required tests passed :)`
+  （main 278/204 → +14/+10）。反向验证 3 条与断言串逐字对应（门控 DENIED、LOADOUT 写回
+  `holds Optional.empty`、`MODIFIED_ATTACHMENT` 误映射）。`b4a0d1a` 实测 `Reply.of` 仅 9 case 而
+  `Outcome` 已 10 值 → 该提交单独不编译，`e1c6e48` 修复；squash 合入 + head 绿 → **P3 不阻断**
+  （只影响那段历史的 bisect/blame）。P3：①D93「落点」写 9 条 GameTest，实际 10 条
+  ②门控的「属性这一半」无端到端覆盖（属性开/关都断言 DENIED，因为 mock 玩家不是 OP；
+  改成只看 gamemaster 仍全绿）③静默三类的 lang key 无玩家可见路径 + malformed/门控失败不吃额度也不限流
+  ④`weaponAt` 不自判界、依赖 `WeaponLoadout.get`/`Inventory.getItem` 越界返回空；
+  `Reply.of` 无直接单测（编译期穷尽 + GameTest）⑤`makeMockServerPlayerInLevel()` 弃用（既有，本轮 +10 处）。
+- **#64 开放 Draft**（head `c9269e2`，base（main）`39bcc65`，分支
+  `fix/20261213-attachment-components`，2026-12-13T15:43 更新，`mergeable=MERGEABLE`/`CLEAN`）：
+  `fix: reject modified attachment stacks on install (S4-4a follow-up)`。
+  **2026-12-13 复核 `c9269e2`：APPROVE（D87 开发期；实机项全 NOT RUN）**，评论 7675387875。
+  增量 `39bcc65...c9269e2` = **7 文件 +324/−25**，3 提交：`9abfd02`（代码+D92，4 文件 +233/−1）、
+  `20b4d79`（`handoffs/program/*` ×3，+87/−24）、`c9269e2`（`handoffs/program/HANDOFF.md` +4）。
+  **夹带检查通过**：`handoffs/` 只动程序组自己的 3 个文件，无 `review*`/`test`/`art`/`security`；
+  无 `build.gradle`/`gradle.properties`/`settings.gradle`/wrapper、无 `fabric.mod.json`、无 `src/client`、
+  无 UI/网络/C2S、无 MCTest、无版本/依赖、未碰 `.wt/s4-net`。
+  26.2 核对：`isSameItemSameComponents`（`ItemStack.java:637-643`）= item + `Objects.equals(components)`，
+  **不比较 count**；`PatchedDataComponentMap#equals`（`:223-225`）= prototype+patch，
+  参照栈 `new ItemStack(item)` 的 patch 为空（`:22-24`）→ 改名/`custom_data`/附魔/lore/耐久任一即被拒，
+  无需枚举组件类型；`set()`（`:73-77`）会把「与默认值相等」的条目从 patch 移除
+  （→ D92 修订一的「保守边界」段比实现更严，P3-3）。`install` 顺序
+  `requireServer → NOT_A_GUN → EMPTY → UNKNOWN → WRONG_SLOT → MODIFIED_ATTACHMENT → SLOT_OCCUPIED → set+shrink`
+  （`:139-168`），两处写入最后且不可失败；两条拒绝都是 `Result.refused`（`changed()` 恒 false）。
+  默认栈路径与 main 逐行一致（diff 对 `AttachmentInstall` 只有新增行，`remove` 只加 javadoc）；
+  `roomFor`（`:252-259`）早已用同一 API。全仓 `Outcome` 的 `switch` 只有
+  `G2Commands#describeAttachment`（`:86-96`），已补第 9 个分支（`:93`）；无 `ordinal()`/`values()`
+  用于存档/网络；`fabric.mod.json` 无需改（同类已登记，新方法自动跑 → 200→204 即证据）。
+  GameTest 4 条真 `ServerPlayer`+`ItemStack`：改名（count 2→仍 2、名字还在、枪无组件、
+  `noiseMultiplier()==1.0`、显式 `MUZZLE` 复拒）/ `custom_data`（count 1→仍 1、组件还在、
+  随后默认配件仍 INSTALLED）/ 卸下返回默认栈 / **并入同款未满堆（#61 P3-3 结案）**。
+  反向验证 2 条与 `expect()` 的 `what + ": expected X, got Y"` 逐字对应，去守卫后必然 `INSTALLED`，
+  只 2 条红符合预期。D92：正文只追加 `### D92 修订一`（原 D92 未改），索引行只改 status 格；
+  `DecisionsIndexTest` 4 条正则都要求 `^## D`，h3 不影响计数/一对一 → CI 里 6/6 PASSED；
+  **D93 仍空**（无 `## D93`、无 `[D93]` 索引行）。CI 5/5 全在 `c9269e2`、attempt 均 1；
+  build 实测 `PASSED=278 FAILED=0 SKIPPED=0`，gametest `204 tests are now running` →
+  `All 204 required tests passed :)`。P3：①程序组 HANDOFF 的 commit stat 写错（`9abfd02` 实为 4 文件）
+  ②D92 索引行写「合入 main `39bcc65`」（#61 的 squash 是 `edd6cac`）③D92 修订一「保守边界」与
+  `PatchedDataComponentMap#set` 实际不符 ④守卫排在 `SLOT_OCCUPIED` 前（回执优先级）
+  ⑤`unmountingReturnsAPristineDefaultStack` 用同一谓词自证（但改名/额外数据两条已钉住真假两侧）
+  ⑥新增 3 处 `makeMockServerPlayerInLevel()` 弃用。**完整组件保留仍 DEFERRED**；
+  真实客户端/多人/UI/C2S NOT RUN。
+- **main 已前进到 `39bcc65`**（`docs: sync the post-S4-4a handoffs and cloud test evidence (#63)`）：
+  #61 已 squash 合入 `edd6cac`、D92 记录 `42ab068`；main 基线计数 **278 单测 / 200 GameTest**。
+  上一轮（#61 轮）的 APPROVE 已生效，R-1..R-7 仍未实机。
+- **#61 已合入**（原 head `fd1c1d5`，base（main）`0a387cb`，分支 `feat/20261213-s4-attachment-items`，
+  squash → `edd6cac`）：`feat: add attachment items and server-side install/remove (S4-4a)`。
   **2026-12-13 复核 `fd1c1d5`：APPROVE（D87 开发期；实机 R-1..R-7 全 NOT RUN）**，评论 7673788169。
+  以下为其合并前复核记录，保留作证据。
   增量 `0a387cb...fd1c1d5` = **15 文件 +911/−1**（1 提交），全在 S4-4a 范围内：`AttachmentInstall`
   (+244)、`AttachmentInstallGameTest` (+318)、`AttachmentItems` (+72)、`G2Commands` (+82)、
   `G2Items` (+22)、6 个资源文件（items/models/textures/lang）、`fabric.mod.json` (+1 entrypoint)、
@@ -77,13 +158,13 @@
   的 default 更严，有过度自我审查风险）②`g2-test.md` 第 6 条登记口径收窄（SHA/证据路径未再点明）
   ③`g2-reviewer.md`「已占用到 D87；新号从 D88 起」是既有漂移（main 已到 D91，不在本 diff）。
   未验证：未启动 Command Code 加载这两份定义。
-- **注意：本机 clone 落后远端**：工作区 `HEAD = b86df7e`，PR #60 的 base 已是 `cee689f`
-  （#59 之后；#53 合并 `006ab67` 更早）。核对远端文件必须先 `git fetch origin` 再
-  `git show <sha>:path`；**别读本地工作区副本**——本地 `SECURITY.md` 没有 Publishing findings
-  一节，读到就会得出错误结论。
-- **`main = b3c53dc`**（S4 配件数据与射击效果 #56 已合入；本机 `git rev-parse
-  refs/remotes/origin/main` 复核）。再前一基线 `3784a00`（#54）。此条为上一轮记录，
-  当前 main 已前进到 `cee689f`（见上条）。
+- **注意：本机 clone 落后远端**：工作区 `HEAD = b86df7e`（本轮已 `git fetch origin`，
+  `origin/main = 087e4a0`）。核对远端文件必须先 fetch 再 `git show <sha>:path` 或
+  `git show refs/tmp/pr65:path`；**别读本地工作区副本**——本地 `SECURITY.md` 没有 Publishing findings
+  一节、`src/` 也是旧树，读到就会得出错误结论。
+- **`main = 087e4a0`**（本轮 `git rev-parse origin/main` 复核；#64 已 squash 合入，D92 修订一进入 main，
+  main 基线计数 **278 单测 / 204 GameTest**）。历史基线：`39bcc65`（#63）→ `563f3f8`（#57）→
+  `b3c53dc`（#56）→ `3784a00`（#54）→ `0c24633`（#42）→ `9f9a0a4`（#46）。
 - **#57 开放 Draft**（head `f437683`，base `b3c53dc`，issue #55，2026-12-13T09:47 更新，
   `mergeable=MERGEABLE`/`mergeStateStatus=CLEAN`）：`fix: block number-key hotbar switching in combat mode`。
   **2026-12-13 复核 `f437683`：APPROVE（D87 开发期；实机 C1–C10 全 NOT RUN）** ——
@@ -176,10 +257,12 @@
 
 | PR | 分支 | tip | 状态 |
 | --- | --- | --- | --- |
-| #61 | `feat/20261213-s4-attachment-items` | `fd1c1d5` | Draft；**APPROVE**（S4-4a 物品+服务端安装/卸下，增量 15 文件 +911/−1，CI 5/5 全在新 head 278/200，评论 7673788169）；实机 R-1..R-7 NOT RUN；D92 在 docs 分支 |
-| #60 | `docs/agent-private-reporting-boundaries` | `2d56388` | 开放（非 Draft）；**APPROVE**（纯文档/策略修正，2 文件 +21/−16，CI 5/5 全在新 head，评论 7673012353） |
+| #65 | `feat/20261213-s4-attachment-net` | `1901ba7` | Draft；**APPROVE**（S4-4b-1 两个 C2S 意图 + 服务端自解析 + 双门控 + 独立限流桶，增量 11 文件 +1317/−5，CI 5/5 全在新 head 292/214，评论 7676487378）；实机 L-1..L-8 NOT RUN，UI/获取/客户端发包 DEFERRED |
+| #64 | `fix/20261213-attachment-components` | `c9269e2` | **已合并** → main `087e4a0`；**APPROVE**（S4-4a 修订一：拒绝非默认组件配件，增量 7 文件 +324/−25，CI 5/5 全在新 head 278/204，评论 7675387875）；实机 NOT RUN；完整组件保留 DEFERRED |
+| #61 | `feat/20261213-s4-attachment-items` | `fd1c1d5` | **已合并** → `edd6cac`（main `39bcc65`）；**APPROVE**（S4-4a 物品+服务端安装/卸下，增量 15 文件 +911/−1，CI 5/5 全在 `fd1c1d5` 278/200，评论 7673788169）；实机 R-1..R-7 NOT RUN |
+| #60 | `docs/agent-private-reporting-boundaries` | `2d56388` | **已合并** → `0a387cb`；**APPROVE**（纯文档/策略修正，2 文件 +21/−16，CI 5/5 全在 `2d56388`，评论 7673012353） |
 | #42 | `feat/20261212-s3a-combat-eat` | `9d34c0b` | **已合并** → `0c24633`；S3-1..12/S3-13 未跑 |
-| #57 | `fix/20261213-hotbar-number-keys` | `f437683` | Draft；**APPROVE**（#55 数字键，增量 8 文件 +234/−5，CI 5/5 全在新 head 275/190，评论 7670069799）；实机 C1–C10 NOT RUN；D90 在 docs 分支 |
+| #57 | `fix/20261213-hotbar-number-keys` | `f437683` | **已合并** → `563f3f8`；**APPROVE**（#55 数字键，增量 8 文件 +234/−5，CI 5/5 全在 `f437683` 275/190，评论 7670069799）；实机 C1–C10 NOT RUN |
 | #56 | `feat/20261213-s4-attachments` | `968e589` | Draft；**APPROVE**（S4-1/2/3，增量 12 文件 +814/−6，CI 5/5 全在新 head，评论 7669395125）；实机/多人 NOT RUN |
 | #53 | `docs: fix security agent startup references` | `701357f` | 开放；**APPROVE**（文档-only，CI 5/5，评论 7668400233） |
 | #47 | S3c 屏幕（基于 main 的整栈） | `4af34d8` | Draft；**APPROVE**（`4af34d8` 增量只含 S3c+D85/D86，CI 5/5，评论 7668499850）；T1–T8 未跑 |
@@ -193,12 +276,59 @@
   D88=披露分档/交接授权边界，**D89=#56 S4 配件数据模型与射击效果**，**D90=#57 数字键客户端预测缺口
   （拦按键不拦 `Inventory#setSelectedSlot`；正文+索引行随 #58 已入 main）**，
   **D91 预留给 D80（槽位同 tick 方案，未占用）**，
-  **D92=#61 S4-4a 配件物品与服务端安装/卸下（正文+索引行在 `docs/20261213-s4-items-handoff`
-  = `c97d633`，该分支尚无 PR，未随 #61 入 main）**。
-  **新决策从 D93 起。**
+  **D92=#61 S4-4a 配件物品与服务端安装/卸下（正文+索引行已随 #62 `42ab068` 入 main，
+  索引锚点 `#d92--s4-4a-配件物品与服务端安装卸下的口径`）**；**D92 修订一（拒绝非默认组件配件）
+  已随 #64 squash 进入 main `087e4a0`**（写法是追加 `### D92 修订一` + 只改索引行 status 格，
+  **不占新号**）。**D93=#65 S4-4b-1 配件网络意图切片（正文+索引行在 PR #65 的 `1901ba7`，
+  锚点 `#d93--s4-4b-1-配件安装与卸下的-c2s-意图与服务端自解析`，与标题 slug 复算一致）**。
+  **新决策从 D94 起**（D91 仍预留 D80，未占用）。
 - `DECISIONS.md` 正文与索引行（锚点+日期）必须同时改，`DecisionsIndexTest` 不能削弱。
 
 ## 3. 已发布清单与证据
+
+- **#65 `1901ba7` 增量复核（2026-12-13，APPROVE/D87）**：`git diff --stat 087e4a0...1901ba7`
+  = **11 文件 +1317/−5**（`AttachmentNetwork` +454、`AttachmentNetworkGameTest` +439、
+  `AttachmentIntentCodecTest` +247、`DECISIONS.md` +76、`RequestBudgetTest` +26、
+  `AttachmentSlot` +31/−2、`RequestBudget` +16/−2、两份 lang 各 +13、`fabric.mod.json` +3/−1、
+  `G2xmc` +4）。`merge-base = 087e4a0`，两点/三点一致。
+  `Reply.of` 与 `AttachmentInstall.Outcome` 都是 10 项（含 `MODIFIED_ATTACHMENT`）→ 穷尽；
+  `weaponAt` 只读服务端栈，LOADOUT 取副本、`finish()` 唯一写回点（`changed()` 之后）；
+  门控 = 系统属性（只认显式 `true`）AND `commands/gamemaster`（`ServerPlayer:1874`），fail-closed；
+  `Channel.ATTACHMENT` 4/窗口，断线 `G2Events:80` / 停服 `ServerState:58` 清理；
+  包固定 4/3 字节、无集合/字符串（`PacketBounds` 不必需，理由见评论）；
+  D93 锚点↔标题 slug 一致、`DecisionsIndexTest` 6/6、D91 仍空、下一个 D94。
+  CI 5/5 全在 `1901ba7`；build 日志 `PASSED=292 FAILED=0 SKIPPED=0`（`AttachmentIntentCodecTest` 13、
+  `RequestBudgetTest` 10、`DecisionsIndexTest` 6）；gametest `214 tests are now running` →
+  `All 214 required tests passed :)`。
+  `b4a0d1a` 实测 `Reply.of` 只有 9 case 而 `Outcome` 已 10 值 → 中间提交单独不编译，`e1c6e48` 修；
+  squash 合入 + head 绿 → **P3 不阻断**。其余 P3（D93「9 条」实为 10 条、门控属性半边无端到端覆盖、
+  静默 key 无可见路径、`weaponAt` 不自判界、弃用 API）见评论 §10。实机 L-1..L-8 全 NOT RUN。
+- **#64 `c9269e2` 增量复核（2026-12-13，APPROVE/D87）**：`git diff --stat 39bcc65...c9269e2`
+  = **7 文件 +324/−25**；逐提交 `9abfd02`(4 文件 +233/−1，含 `DECISIONS.md`)、`20b4d79`
+  (`handoffs/program/HANDOFF|PROMPT|TODO` +87/−24)、`c9269e2`(`HANDOFF` +4/−0)。
+  无 gradle/wrapper/依赖/版本、无 `fabric.mod.json`、无 `src/client`、无 MCTest；`handoffs/` 只动
+  程序组自己的文件（`review*`/`test`/`art`/`security` 未动）。
+  26.2 语义：`ItemStack.isSameItemSameComponents`（`ItemStack.java:637-643`）比 item +
+  `Objects.equals(a.components, b.components)`，**不比 count**；`PatchedDataComponentMap#equals`
+  （`:223-225`）= prototype+patch；`new ItemStack(item)` 的 patch 为空（`:22-24`）→ 改名/`custom_data`/
+  附魔/lore/耐久任一即非默认。`PatchedDataComponentMap#set`（`:73-77`）把「等于默认值」的条目移出
+  patch → 显式设成默认值**不会**被拒（D92 修订一「保守边界」段描述偏严，P3）。
+  `install` 顺序（`:139-168`）`requireServer → NOT_A_GUN → EMPTY → UNKNOWN → WRONG_SLOT →
+  MODIFIED_ATTACHMENT → SLOT_OCCUPIED → gun.set + shrink(1)`（写入最后、不可失败）；
+  两条拒绝 `Result.refused` → `attachment()==null`、`changed()` false（`:91-108`）。默认栈路径
+  与 main 逐行一致（`AttachmentInstall` 只有新增行，`remove` 只加 javadoc）；`roomFor`
+  （`:252-259`）本就用同一 API。`Outcome` 的 `switch` 全仓只有 `G2Commands#describeAttachment`
+  （`:86-96`），已补 `MODIFIED_ATTACHMENT`（`:93`）；无 `ordinal()`/`values()` 用于存档/网络；
+  `fabric.mod.json` 无需改（同类已登记 → 204 而非 200）。GameTest 4 条真 `ServerPlayer`+`ItemStack`：
+  改名（count 2→仍 2、`CUSTOM_NAME` 还在、`!gun.has(ATTACHMENTS)`、`isEmpty()`、
+  `noiseMultiplier()==1.0`、显式 `MUZZLE` 复拒）/ `custom_data`（count 1→仍 1、组件还在、
+  随后默认配件仍 INSTALLED）/ 卸下返回默认栈 / 并入同款未满堆（slot 3 由 1→2）。
+  反向验证 2 条与 `expect()` 的 `what + ": expected X, got Y"` 逐字对应，去守卫必落 `INSTALLED`，
+  只有 2 条红（其余 8 条测前置拒绝/卸下）。D92：正文只追加 `### D92 修订一`，索引行只改 status 格
+  （锚点/日期未动）；`DecisionsIndexTest` 4 条正则要求 `^## D`，h3 不影响 → CI 6/6 PASSED；
+  **D93 仍空**。CI 5/5 全在 `c9269e2`、attempt 均 1（Build 49129383715 / GameTest 49129383712 /
+  CodeQL 49129383680）：build 实测 `PASSED=278 FAILED=0 SKIPPED=0`，gametest
+  `204 tests are now running` → `All 204 required tests passed :)`。P3 见 §1。评论 7675387875。
 
 - **#61 `fd1c1d5` 增量复核（2026-12-13，APPROVE/D87）**：`git diff --stat 0a387cb...fd1c1d5`
   = 15 文件 +911/−1（1 提交 `fd1c1d5`），文件清单全部在 S4-4a 范围内；无 `build.gradle`/
@@ -307,6 +437,8 @@
 
 | 对象 | 内容 | 链接 |
 | --- | --- | --- |
+| #65 | `1901ba7` S4-4b-1 配件网络意图复核：**APPROVE**（D87；11 文件 +1317/−5、merge-base=base 且两点/三点一致、无夹带/版本/依赖/客户端代码；包固定 4/3 字节无集合字符串（`PacketBounds` 不必需）、截断/255/未知 code 全拒、`AttachmentSlot` 显式线码不影响持久化；服务端全自解析 + `valid()` 双空间上界；门控=属性 AND `commands/gamemaster`（`ServerPlayer:1874`）fail-closed；`Channel.ATTACHMENT` 独立桶 4/窗口并沿用断线/停服清理；`Outcome`↔`Reply` 10 项穷尽含 `MODIFIED_ATTACHMENT`、静默三类被单测钉住；LOADOUT `.copy()` + `finish()` 唯一写回点、与 `WeaponSlots:200/233` 同写法；D93 锚点↔标题一致、`DecisionsIndexTest` 6/6、D91 仍空、下一个 D94；CI 5/5 全在 `1901ba7` 292/214；反向验证 3 条逐字对应；`b4a0d1a` 中间提交不编译按 P3 不阻断；P3×5；实机 L-1..L-8 全 NOT RUN，UI/获取/客户端发包 DEFERRED） | https://github.com/SweetDumplingPorridge/g2xmc/pull/65#issuecomment-7676487378 |
+| #64 | `c9269e2` S4-4a 修订一（拒绝非默认组件配件）复核：**APPROVE**（D87；7 文件 +324/−25、夹带检查只动程序组 handoff、`isSameItemSameComponents`+`PatchedDataComponentMap#equals` 逐行核对含「忽略 count」、守卫在 set/shrink 之前、默认栈路径与 main 逐行相同、`Outcome` 唯一 switch 已穷尽、4 条 GameTest 真 `ServerPlayer`+`ItemStack` 且真断言数量/原栈/枪上无配件、反向验证 2 条逐字对应、D92 修订一索引一致且 D93 未占、CI 5/5 全在 `c9269e2` 278/204；P3×6；实机全 NOT RUN，完整组件保留 DEFERRED） | https://github.com/SweetDumplingPorridge/g2xmc/pull/64#issuecomment-7675387875 |
 | #61 | `fd1c1d5` S4-4a 物品+服务端安装/卸下复核：**APPROVE**（D87；15 文件 +911/−1；id 与 `Attachments` 同源无第二张表、6 处资源同名 + 贴图实测 16×16、`install/remove` 校验顺序与 9 个 `Outcome` 核对、`isGun`=GunItem 与 D89 空组件语义一致、`/g2` admin+debug 双门控、GameTest 真实 `ServerPlayer`+`ItemStack` 且已登记、无 MCTest/版本/依赖/夹带；CI 5/5 全在新 head 278/200；反向验证抽查 5 条逐字对应；**D92 在 docs 分支且该分支无 PR**；实机 R-1..R-7 NOT RUN） | https://github.com/SweetDumplingPorridge/g2xmc/pull/61#issuecomment-7673788169 |
 | #60 | `2d56388` agent 定义披露边界复核：**APPROVE**（纯文档/策略修正，2 文件 +21/−16；front matter 未触及、`../../SECURITY.md#publishing-findings` 锚点在 head 成立、措辞与 D88 决策 1/2 + SECURITY.md + AGENTS.md §9 一致；"纯中间过程不发布/不把未发布写成已发布"未削弱；无夹带；P3×3；未验证 Command Code 加载） | https://github.com/SweetDumplingPorridge/g2xmc/pull/60#issuecomment-7673012353 |
 | #57 | `f437683` #55 数字键复核：**APPROVE**（D87；8 文件 +234/−5、26.2 行号/签名逐点核对、drain 只碰 `keyHotbarSlots`、真值表含创造/旁观/未知模式豁免、未拦 `setSelectedSlot`、纠正包 GameTest 带控制组、CI 5/5 全在新 head 275/190；**诚实缺口：drain 行无自动覆盖**；实机 C1–C10 NOT RUN；D90 在 docs 分支） | https://github.com/SweetDumplingPorridge/g2xmc/pull/57#issuecomment-7670069799 |
@@ -325,6 +457,23 @@
 | #45 | downed 状态三项缺陷 issue | https://github.com/SweetDumplingPorridge/g2xmc/issues/45 |
 
 ## 4. 未验证 / 不能声称
+
+- **#65 的实机项全部 NOT RUN**（清单 L-1..L-8 见评论 7676487378 §12）：
+  L-1 未设置属性 + OP → 包被静默丢弃且枪/件不变；**L-2 属性开 + OP 的正路目前无触发手段
+  （没有 UI/命令/客户端发包代码）→ BLOCKED，随 S4-4b-2 才可验**；L-3 背包枪+件安装与客户端即时可见/
+  重连持久化；L-4 战斗武器槽写回与 HUD；L-5 卸下回裸枪基线/背包满不丢件；L-6 带改名配件被拒且件不耗；
+  L-7 同窗口 5 连刷第 5 次静默；L-8 专服双人/跨维度/重连额度清理。
+  `292 / 214` 只算 CI 通过（headless 专用服务端 + mock 连接），不是实机 PASS。
+  **不能声称「玩家可以安装/卸下配件」**（无 UI、无获取途径、无客户端发包），也不能声称真实客户端/
+  多人/画面/重连已验证。D93 的 DEFERRED 1–5 全部保持；D93 正文「落点」写 9 条 GameTest
+  而实际 10 条（P3，随下次 docs 改动修）。
+- **#64 的实机项全部 NOT RUN**：`/g2 attachment install` 的新 `MODIFIED_ATTACHMENT` 文案、
+  带改名/`custom_data` 配件的真实拒绝手感、客户端是否立刻看到组件变化、重连持久化、
+  专服双人无串扰。**完整组件保留是 DEFERRED**（D92 修订一 DEFERRED 1）——当前是「拒绝」，
+  不是「保留」；不能声称玩家装/卸配件后组件不会丢，也不能声称「玩家可以安装/卸下配件」
+  （仍无 UI、无 C2S、无获取途径）。`278 / 204` 只算 CI 通过（headless），不是实机 PASS。
+  另：`SliceGameTest.transformedNecromorphVariantsDoNotTargetDownedPlayers` 在本分支偶发一次
+  （立即复跑通过、不读配件代码），如实保留、不弱化断言。
 
 - #61 的实机 R-1..R-7 全部 NOT RUN：入口门控（普通玩家 vs OP vs 未加 `-Dg2xmc.debugCommands=true`）、
   两件物品的图标/名称/16×16 像素与 `en_us`、装/卸的命令回执与只消耗一个、背包满不丢件、
