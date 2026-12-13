@@ -1753,10 +1753,16 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
 - **效果口径（只改两处）**：枪口配件只缩放该枪这一次射击交给 `NoiseBus` 的响度；
   瞄具只缩放**瞄准**散布锥。伤害、射程、穿甲、腰射散布都完全不读这个组件；
   空配件把两个乘数都取 1.0，IEEE-754 下乘法精确，所以无配件时数值与 S4 之前逐位相同。
-- **非法组合**：本版本不认识的 id、或装错槽位的 id，在 codec 解码时以 `DataResult` 错误拒绝
-  （手改存档、旧版本存档、网络包都进不来）；程序入口 `WeaponAttachments#with` 直接抛异常，
-  供未来的安装 UI 复用；效果查询再忽略装错槽位的 id，属纵深防御。
-  `Codec#validate` 对编码同样生效，所以非法值也写不进存档。
+- **非法组合**：本版本不认识的 id、或装错槽位的 id，两个 codec 都拒绝——持久化用
+  `Codec#validate` 的 `DataResult` 错误（手改存档、旧版本存档进不来；`validate` 对编码同样
+  生效，所以非法值也写不进存档）；网络用 `StreamCodec` 解码时的 `DecoderException`，
+  即包在**组件落地之前**就解码失败，而不是"先装上一个不认识的 id 再靠效果查询忽略"，
+  与 `FriendlyByteBuf` 中其他解码失败的处置一致（测试只证明到"解码抛
+  `DecoderException`、非法值不会变成组件"，netty 层的断连行为未在真实连接上验证）。
+  两条路径共用同一个校验函数与同一句错误文案，不会各自漂移；编码侧同样拒绝非法值，
+  本版本不会发出自己的解码器会拒绝的值。程序入口 `WeaponAttachments#with` 直接抛异常，
+  供未来的安装 UI 复用；效果查询再忽略装错槽位的 id，属纵深防御。空值与缺失组件在两条
+  路径上都合法。
 - **首版数值（作者锚点，非解码值）**：原表没有配件列，与 recoil 转换同理。
   消音器 `noise_multiplier = 0.35`：轻手枪 noise 1.0 → `NoiseBus` 半径 11.2 → 3.92 格（−65%），
   且**不是静音**——S5 的 `NoiseModel` 仍要看见这次事件，所以保留 35% 而不是 0；
@@ -1765,11 +1771,15 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
 - **边界**：不改 `NoiseBus.radius` 的占位模型（S5 才替换为 `NoiseModel`）；不新增物品、配方、
   掉落或 UI；不开放普通玩家入口；换弹噪音不接消音器（枪口配件只作用于击发），
   `GunItem` 的持枪路径行为不变。
-- **验证**：新增 14 条单测（codec 往返、空值基线、消音器/瞄具互不越界、非法组合拒绝、
-  乘数范围与目录 id 稳定）+ 4 条 GameTest（组件存档与同步往返、非法组合无法写入、
-  真实射击降噪、瞄具只收瞄准散布）；`build` 269 单测全绿，`runGameTest` 189 项全绿。
+- **验证**：新增 18 条单测（codec 往返、空值基线、消音器/瞄具互不越界、持久化与
+  `StreamCodec` 两条路径的非法组合拒绝、乘数范围与目录 id 稳定）+ 4 条 GameTest
+  （组件存档与同步往返、非法组合无法写入、真实射击降噪、瞄具只收瞄准散布）；
+  `build` 273 单测全绿，`runGameTest` 189 项全绿。
   反向验证（改坏 → 精确失败 → 恢复）：去掉噪音乘数、去掉 ADS 乘数、只收瞄准却连带收紧腰射、
-  去掉 codec 校验、去掉 `with` 槽位检查，各自命中对应断言。
+  去掉持久化 codec 校验、去掉 `with` 槽位检查、去掉 `StreamCodec` 校验
+  （`theStreamCodecRejectsAnUnknownAttachmentIdOnDecode` /
+  `theStreamCodecRejectsAMisFiledIdOnDecode` / `theStreamCodecRefusesToSendAnIllegalValue`
+  三条同时"Expected … to be thrown, but nothing was thrown"），各自命中对应断言。
 - **未验证 / 不声称**：真实客户端听感与画面、多人/专服同步、物品获取与安装界面均
   **NOT RUN / DEFERRED**；不把 GameTest 当实机 PASS。
 

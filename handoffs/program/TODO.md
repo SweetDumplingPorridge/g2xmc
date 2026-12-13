@@ -5,13 +5,22 @@
 
 ## 进行中
 
+- [~] **#56 S4-1/S4-2/S4-3 复审**：Draft、本地审核 APPROVE，P3（`STREAM_CODEC` 无校验）已修；
+      剩余是审核/owner 处置（不合并、不改 Draft）与 S4-4 的取舍。
 - [~] **#47 T1–T8**：测试组在 main `cc19d72` 上实机（#42+#47+#46 已同栈），单独记录 SHA；
       不得用 185 项 GameTest 代替 T1–T8，也不得用 #42 的 183 计数。
 - [ ] **#48 测试补强 `74b23e1`**：等待审核/owner 处置；已 CI 5/5、161 GameTest。
       若要求修改，只改 `SliceGameTest`，保持产品代码不变。
+- [ ] **偶发：`SliceGameTest.skeletonKeepsItsBody`**（2026-12-13 复现一次）：共享关卡里
+      skeleton 死亡后没转成 `NecromorphSkeleton`，报“conversion cap box”内 0 只，立即复跑通过。
+      与 S4 无关；下次有人碰到时先确认是否转化被 cap/时序挡住，再决定是否加固，不要先弱化断言。
 
 ## 已完成（本轮）
 
+- [x] **#56 P3 修复**：`WeaponAttachments.STREAM_CODEC` 加与 `CODEC` 等价的校验
+      （共用 `rejection`；解码 `DecoderException`、编码 `IllegalStateException`）；
+      `AttachmentCodecTest` +4 条（14 → 18），反向验证三条精确失败后恢复；
+      `build` 273 单测 / `runGameTest` 189 全过；D89 与 PLAN §8.8 措辞改为准确表述。
 - [x] **#42** 已 squash 合入 `0c24633`；255 单测 / 183 GameTest。
 - [x] **#47** 已 squash 合入 `cc19d72`；255 单测 / 185 GameTest；审核 APPROVE（评论 7668499850）。
 - [x] **#53** 云端文档 PR `701357f`：本地审核 APPROVE（评论 7668400233），等云端合并。

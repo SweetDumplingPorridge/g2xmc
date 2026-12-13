@@ -10,6 +10,7 @@ import com.mojang.serialization.codecs.RecordCodecBuilder;
 
 import dev.g2xmc.registry.G2Components;
 import io.netty.buffer.ByteBuf;
+import io.netty.handler.codec.DecoderException;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
@@ -31,12 +32,13 @@ import net.minecraft.world.item.ItemStack;
  * cone and damage numbers it did before this component existed.
  *
  * <p><b>Illegal combinations.</b> An id that this build does not know, or that
- * belongs to the other slot, is refused in two places: the codec rejects it with
- * a {@link DataResult} error (so a hand-edited save or a packet cannot install
- * it), and {@link #with} throws, which is the programmatic guard the future
- * install UI (S4-4) has to go through. The effect lookups additionally ignore a
- * mis-filed id, so even a record built directly with the canonical constructor
- * cannot apply its bonus to the wrong slot.
+ * belongs to the other slot, is refused by both codecs — a {@link DataResult}
+ * error in {@link #CODEC} (a hand-edited or out-of-date save) and a
+ * {@link DecoderException} in {@link #STREAM_CODEC} (a packet) — and by
+ * {@link #with} throwing, which is the programmatic guard the future install UI
+ * (S4-4) has to go through. The effect lookups additionally ignore a mis-filed
+ * id, so even a record built directly with the canonical constructor cannot
+ * apply its bonus to the wrong slot.
  *
  * @param muzzle the id mounted in {@link AttachmentSlot#MUZZLE}, if any
  * @param optic  the id mounted in {@link AttachmentSlot#OPTIC}, if any
@@ -57,11 +59,28 @@ public record WeaponAttachments(Optional<Identifier> muzzle, Optional<Identifier
 				.apply(instance, WeaponAttachments::new))
 			.validate(WeaponAttachments::checked);
 
-	/** Network codec: two presence flags, then the ids that are present. */
-	public static final StreamCodec<RegistryFriendlyByteBuf, WeaponAttachments> STREAM_CODEC = StreamCodec.composite(
-			ByteBufCodecs.<ByteBuf, Identifier>optional(Identifier.STREAM_CODEC), WeaponAttachments::muzzle,
-			ByteBufCodecs.<ByteBuf, Identifier>optional(Identifier.STREAM_CODEC), WeaponAttachments::optic,
-			WeaponAttachments::new);
+	/** Two presence flags, then the ids that are present: the wire format itself. */
+	private static final StreamCodec<RegistryFriendlyByteBuf, WeaponAttachments> UNCHECKED_STREAM_CODEC =
+			StreamCodec.composite(
+					ByteBufCodecs.<ByteBuf, Identifier>optional(Identifier.STREAM_CODEC), WeaponAttachments::muzzle,
+					ByteBufCodecs.<ByteBuf, Identifier>optional(Identifier.STREAM_CODEC), WeaponAttachments::optic,
+					WeaponAttachments::new);
+
+	/**
+	 * Network codec: the same refusal as {@link #CODEC}, in the only form a stream
+	 * codec has.
+	 *
+	 * <p>There is no {@code DataResult} on the wire, so an unknown or mis-filed id
+	 * arriving in an item-stack sync makes {@code decode} throw a
+	 * {@link DecoderException} — the packet fails while it is being read, before the
+	 * component is installed, instead of installing an id this build cannot resolve
+	 * and relying on the effect lookup to ignore it. Encoding the same illegal value
+	 * is refused as well, so this build cannot send what its own decoder would
+	 * reject. Empty stays legal in both directions — {@link #EMPTY} and an absent
+	 * field are the pre-S4 baseline.
+	 */
+	public static final StreamCodec<RegistryFriendlyByteBuf, WeaponAttachments> STREAM_CODEC = UNCHECKED_STREAM_CODEC
+			.map(WeaponAttachments::decodedOrRejected, WeaponAttachments::encodedOrRejected);
 
 	public WeaponAttachments {
 		Objects.requireNonNull(muzzle, "muzzle");
@@ -143,6 +162,16 @@ public record WeaponAttachments(Optional<Identifier> muzzle, Optional<Identifier
 	}
 
 	private static DataResult<WeaponAttachments> checked(WeaponAttachments value) {
+		String rejection = rejection(value);
+		return rejection == null ? DataResult.success(value) : DataResult.error(() -> rejection);
+	}
+
+	/**
+	 * Why {@code value} is illegal, or {@code null} when it is legal. The single
+	 * source of truth for both codecs, so persistence and the wire cannot drift
+	 * apart on what they accept or on how they phrase the refusal.
+	 */
+	private static String rejection(WeaponAttachments value) {
 		for (AttachmentSlot slot : AttachmentSlot.values()) {
 			Optional<Identifier> id = value.get(slot);
 			if (id.isEmpty()) {
@@ -150,13 +179,30 @@ public record WeaponAttachments(Optional<Identifier> muzzle, Optional<Identifier
 			}
 			Attachment definition = Attachments.byId(id.get());
 			if (definition == null) {
-				return DataResult.error(() -> "unknown attachment " + id.get());
+				return "unknown attachment " + id.get();
 			}
 			if (definition.slot() != slot) {
-				return DataResult.error(() -> "attachment " + id.get() + " fits "
-						+ definition.slot() + ", not " + slot);
+				return "attachment " + id.get() + " fits " + definition.slot() + ", not " + slot;
 			}
 		}
-		return DataResult.success(value);
+		return null;
+	}
+
+	private static WeaponAttachments decodedOrRejected(WeaponAttachments value) {
+		String rejection = rejection(value);
+		if (rejection != null) {
+			// Netty's own failure type for a rejected packet: the sync is dropped
+			// instead of installing an attachment this build cannot resolve.
+			throw new DecoderException("Rejected weapon attachments: " + rejection);
+		}
+		return value;
+	}
+
+	private static WeaponAttachments encodedOrRejected(WeaponAttachments value) {
+		String rejection = rejection(value);
+		if (rejection != null) {
+			throw new IllegalStateException("Refusing to send illegal weapon attachments: " + rejection);
+		}
+		return value;
 	}
 }

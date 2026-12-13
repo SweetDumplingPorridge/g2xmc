@@ -18,16 +18,21 @@ import dev.g2xmc.attachment.AttachmentSlot;
 import dev.g2xmc.attachment.Attachments;
 import dev.g2xmc.attachment.WeaponAttachments;
 import dev.g2xmc.combat.AimState;
+import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
+import io.netty.handler.codec.DecoderException;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.nbt.NbtOps;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.ByteBufCodecs;
+import net.minecraft.resources.Identifier;
 
 /**
  * S4-1/S4-2 data contract: the attachment component round-trips, an empty record
  * reproduces the current numbers exactly, each effect only reads its own slot,
- * and an illegal combination is refused instead of being applied.
+ * and an illegal combination is refused instead of being applied — on both the
+ * persistence codec and the wire, because a packet has no {@code DataResult}.
  *
  * <p>The light pistol's authored values are used as the reference gun
  * ({@code noise = 1.0}, hip cone {@code 3.0°}, aimed cone {@code 1.05°}), because
@@ -193,6 +198,67 @@ class AttachmentCodecTest {
 				() -> WeaponAttachments.EMPTY.with(AttachmentSlot.OPTIC, G2xmc.id("not_a_real_optic")));
 		assertTrue(unknown.getMessage().contains("unknown attachment"),
 				"the guard must say the id is unknown, was: " + unknown.getMessage());
+	}
+
+	// ---- the same refusal on the wire --------------------------------------
+	//
+	// `Codec#validate` does not exist on a StreamCodec, so these tests decode a
+	// hand-written buffer instead of round-tripping: they must fail on the wire
+	// path alone, not on the persistence codec that the other tests already cover.
+
+	/** The wire format written by hand: two presence flags, then the ids present. */
+	private static RegistryFriendlyByteBuf wireBuffer(Optional<Identifier> muzzle, Optional<Identifier> optic) {
+		RegistryFriendlyByteBuf buffer = buffer();
+		ByteBufCodecs.<ByteBuf, Identifier>optional(Identifier.STREAM_CODEC).encode(buffer, muzzle);
+		ByteBufCodecs.<ByteBuf, Identifier>optional(Identifier.STREAM_CODEC).encode(buffer, optic);
+		return buffer;
+	}
+
+	@Test
+	void theStreamCodecRejectsAnUnknownAttachmentIdOnDecode() {
+		RegistryFriendlyByteBuf buffer = wireBuffer(Optional.empty(), Optional.of(G2xmc.id("not_a_real_optic")));
+		DecoderException rejected = assertThrows(DecoderException.class,
+				() -> WeaponAttachments.STREAM_CODEC.decode(buffer),
+				"a packet carrying an id this build does not know must be refused, not installed");
+		assertTrue(rejected.getMessage().contains("g2xmc:not_a_real_optic"),
+				"the refusal must name the unknown id, was: " + rejected.getMessage());
+	}
+
+	@Test
+	void theStreamCodecRejectsAMisFiledIdOnDecode() {
+		RegistryFriendlyByteBuf buffer = wireBuffer(Optional.of(Attachments.SCOPE.id()), Optional.empty());
+		DecoderException rejected = assertThrows(DecoderException.class,
+				() -> WeaponAttachments.STREAM_CODEC.decode(buffer),
+				"a packet carrying a scope in the muzzle slot must be refused, not installed");
+		assertTrue(rejected.getMessage().contains("fits OPTIC, not MUZZLE"),
+				"the refusal must name the slot mismatch, was: " + rejected.getMessage());
+	}
+
+	@Test
+	void theStreamCodecRefusesToSendAnIllegalValue() {
+		// Defence in depth: this build must not emit what its own decoder rejects,
+		// even for a value that only the canonical constructor can produce.
+		WeaponAttachments misfiled = new WeaponAttachments(Optional.of(Attachments.SCOPE.id()), Optional.empty());
+		IllegalStateException rejected = assertThrows(IllegalStateException.class,
+				() -> WeaponAttachments.STREAM_CODEC.encode(buffer(), misfiled),
+				"an illegal value must not be serialised onto the wire");
+		assertTrue(rejected.getMessage().contains("fits OPTIC, not MUZZLE"),
+				"the refusal must name the slot mismatch, was: " + rejected.getMessage());
+	}
+
+	@Test
+	void theStreamCodecStillAcceptsEmptyOnTheWire() {
+		assertEquals(WeaponAttachments.EMPTY,
+				WeaponAttachments.STREAM_CODEC.decode(wireBuffer(Optional.empty(), Optional.empty())),
+				"no field must stay legal on the wire: the validation must not reject the baseline");
+		assertEquals(suppressed(),
+				WeaponAttachments.STREAM_CODEC.decode(
+						wireBuffer(Optional.of(Attachments.SUPPRESSOR.id()), Optional.empty())),
+				"a legal muzzle must stay legal on the wire");
+		assertEquals(scoped(),
+				WeaponAttachments.STREAM_CODEC.decode(
+						wireBuffer(Optional.empty(), Optional.of(Attachments.SCOPE.id()))),
+				"a legal optic must stay legal on the wire");
 	}
 
 	@Test

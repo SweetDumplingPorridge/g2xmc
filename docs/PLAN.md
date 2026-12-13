@@ -271,10 +271,13 @@ and skill-guaranteed crits. Backstab uses the target's facing: 60° behind for
   `noise_multiplier = 0.35` (−65% radius, deliberately not silence, so the S5
   `NoiseModel` still sees the event); scope `ads_spread_multiplier = 0.60`
   (light pistol 1.05° → 0.63°, hip 3.0° untouched).
-- **Illegal combinations** — an unknown id, or an id in the wrong slot, is a
-  `DataResult` error in the codec (so it cannot be saved or synced) and an
-  exception in `WeaponAttachments#with`; the effect lookup ignores a mis-filed id
-  as defence in depth.
+- **Illegal combinations** — an unknown id, or an id in the wrong slot, is refused by
+  both codecs: a `DataResult` error in the persistence codec and a
+  `DecoderException` when the `StreamCodec` decodes an item-stack sync, so the
+  value fails before the component is installed (not "installed and then ignored").
+  `WeaponAttachments#with` throws for the same reason, and the effect lookup
+  ignores a mis-filed id as defence in depth. Empty and absent stay legal on both
+  paths.
 - **Out of scope here (S4-4, deferred)** — attachment items, acquisition, install
   UI and per-gun legality; the ordinary player entry stays closed until then.
 
