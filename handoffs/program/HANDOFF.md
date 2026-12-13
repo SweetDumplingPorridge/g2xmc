@@ -3,26 +3,30 @@
 > 只由程序组维护。启动顺序：`AGENTS.md` → `PROMPT.md` → 本文件 → `PLAN.md` → `TODO.md`。
 > `HANDOFF.md`（仓库根）只是跨组索引，不要把本文件内容写回去。
 
-## 基线（2026-12-13）
+## 基线（2026-12-14）
 
 - 仓库：本仓库（根目录由操作者决定，下称 `<repo>`），GitHub `SweetDumplingPorridge/g2xmc`。
-- `main` = **`3290503`**（`docs: close out D91 and correct the D80 residual wording (#68)`，squash；
-  **只改文档**：`DECISIONS.md` 的 D80 残余措辞 + `handoffs/`（含 review 组文件），**无产品代码**）。
-  其下 `f4e9636`（**#67 D91 战斗背包槽位写计数**，squash）、`8867214`（#66 handoffs 同步）、
-  `3108e57`（**#65 S4-4b-1 C2S 意图 + 服务端自解析**，squash，D93）、
+- `main` = **`1ca95b1`**（`feat: route gunshot, reload and explosion noise through a NoiseModel
+  (S5-1) (#69)`，squash；feature head `9a8da8a`）。其下 `8fae734`（**#71 D91 测试补强记录**，
+  只改 `handoffs/`）、`661c160`（**#70 D91 test-only 补强**，`SliceGameTest` +57/−2、不加用例）、
+  `3290503`（#68；**只改文档**：`DECISIONS.md` 的 D80 残余措辞 + `handoffs/`，含 review 组文件，
+  **无产品代码**）、`f4e9636`（**#67 D91 战斗背包槽位写计数**，squash）、
+  `8867214`（#66 handoffs 同步）、`3108e57`（**#65 S4-4b-1 C2S 意图 + 服务端自解析**，squash，D93）、
   `087e4a0`（#64 拒绝非默认组件配件，D92 修订一）、`39bcc65`（#63 handoffs 同步）、
   `edd6cac`（**#61 S4-4a 配件物品 + 服务端安装/卸下**，squash，D92）、
   `42ab068`（#62 D92 记录）、`0a387cb`（#60 只改 `.commandcode/agents/`）、`006ab67`（#53 文档）、
   `cee689f`（#59 记录收尾）、`1c1e00b`（#58 D90 记录）、`563f3f8`（#57 数字键守卫 squash）、
   `b3c53dc`（#56 S4 数据/效果），再往下是 #54/#47/#42/#49–#52/#39/#41/#44/#46。
-- main 基线计数：`build` **304 单测**（37 类）、`runGameTest` **221 GameTest**
-  （#61 的 275+3 / 190+10，#64 的 +0/+4，#65 的 +14/+10，#67 的 +12/+7）。
-  **产品代码含 #64（`087e4a0`）、#65（`3108e57`）与 #67（`f4e9636`）**；
-  `8867214` 只改 handoffs、`3290503` 只改文档，两者都无产品代码。
-- S5 状态：**S5-1（噪音事件模型 + 可插拔 `NoiseModel`，D94）在 Draft PR #69**（`.wt/s5-noise`，
-  `feat/20261213-s5-noise-model`，基线 `3290503`），分支上 `build` **319 单测 / 38 类**、
-  `runGameTest` **All 227 required tests passed**；**未合并**。S5 的其余部分（噪音可视化、
-  Creeper 引信爆炸、事件历史/按维度分桶、玩法平衡）仍未做。
+- main 基线计数：`build` **319 单测 / 38 类**（37 类 + `NoiseModelTest`）、
+  `runGameTest` **`All 227 required tests passed`**
+  （#61 的 275+3 / 190+10，#64 的 +0/+4，#65 的 +14/+10，#67 的 +12/+7，#69 的 +15/+6；
+  #70 改的是既有 3 条用例、#71 只改 handoffs，两者都不改计数）。
+  **产品代码含 #64、#65、#67 与 #69**；`8867214`/`3290503` 只改 handoffs，`661c160` 只改测试。
+- S5 状态：**S5-1（噪音事件模型 + 可插拔 `NoiseModel`，D94）已合入 main `1ca95b1`**
+  （feature head `9a8da8a`，分支 `feat/20261213-s5-noise-model` / `.wt/s5-noise`，基线 `3290503`）；
+  该分支上 `build` **319 单测 / 38 类**、`runGameTest` **All 227 required tests passed**，
+  与 main 合并后的计数一致。S5 的其余部分（噪音可视化、Creeper 引信爆炸、
+  事件历史/按维度分桶、玩法平衡）仍未做，见 `TODO.md` 的 S5-2。
 - S4 状态：S4-1/S4-2/S4-3 在 main（D89）；**S4-4a（D92）与其修订一（D92 rev1）已合入**
   （`edd6cac` / `087e4a0`）；**S4-4b-1（C2S 意图层，D93）已合入 `3108e57`**；
   **D80 的同 tick 槽位缺口已由 D91 实现并合入（#67，`f4e9636`）**；D91 只覆盖已挂钩的
@@ -39,7 +43,9 @@
 
 | PR | 分支 / worktree | tip | 状态 |
 | --- | --- | --- | --- |
-| **#69** | `feat/20261213-s5-noise-model` / `.wt/s5-noise` | `da87d27`（功能 `d6039b2` + D94 `082a98b` + PR 引用 `da87d27`） | **Draft，未合并**；**S5-1 + D94**：`NoiseEvent`（kind/位置/维度/来源/基础响度/乘数）+ 可插拔 `NoiseModel` + 默认 `WeightedNoiseModel`（占位数值逐位不变 + `EXPLOSION` 2.5 + 上限 128）+ 枪声/换弹/爆炸接入 + `/g2 noise` 打印快照；**319 单测 / 227 GameTest**；反向验证 3 条精确失败；换弹不受消音器 **DEFERRED**；Creeper 引信/实机/多人/画面 **NOT RUN** |
+| **#71** | `docs/20261214-d91-test-followup` / `.wt/d91-tests-docs` | `7f7ab01` → main `8fae734` | **已合并**（squash）；只改 `handoffs/program/{HANDOFF,PROMPT,TODO}.md`，**无产品代码/无测试改动** |
+| **#70** | `test/20261214-d91-restore-assertions` / `.wt/d91-tests` | `440a554` → main `661c160` | **已合并**（squash）；test-only；D91 测试缺口——`removeItemNoUpdate`/`clearContent` 在**恢复前**断言版本已 +1，`pickSlot` 补「被交换槽版本确实变化」的正向断言；`SliceGameTest` +57/−2，**319 单测 / 227 GameTest**（与当时 main 相同，改的是既有 3 条用例）；反向验证 3 条精确失败；CI 5/5（首次 `build` 挂在 GitHub 侧工件上传 `The server is busy.`，`Build and test` 本身成功，重跑该 job 后全绿）；不碰产品代码/注入点 |
+| **#69** | `feat/20261213-s5-noise-model` / `.wt/s5-noise` | `9a8da8a` → main `1ca95b1` | **已合并**（squash）；**S5-1 + D94**：`NoiseEvent`（kind/位置/维度/来源/基础响度/乘数）+ 可插拔 `NoiseModel` + 默认 `WeightedNoiseModel`（占位数值逐位不变 + `EXPLOSION` 2.5 + 上限 128）+ 枪声/换弹/爆炸接入 + `/g2 noise` 打印快照；**319 单测 / 227 GameTest**；反向验证 3 条精确失败；换弹不受消音器 **DEFERRED**；Creeper 引信/实机/多人/画面 **NOT RUN** |
 | **#67** | `feat/20261213-d91-slot-version` / `.wt/d91-slot` | `a4e9bd3` → main `f4e9636` | **已合并**（squash）；**D91**：D80 同 tick 槽位缺口——`CombatSlotVersions` 单调写计数 + `InventoryMixin` 10 注入点 + 7 GameTest；**304 单测 / 221 GameTest**；复审 P3 已修（`pickSlot`→TAIL、受损分支精确槽）；仅覆盖已挂钩入口，残余见 D91；普通入口未开 |
 | **#66** | `docs/20261213-post-s4-4b1-sync` / `.wt/director` | `807662f` → main `8867214` | **已合入**（squash）；只改 handoffs（程序组记录 + 共享事实），**无产品代码** |
 | **#65** | `feat/20261213-s4-attachment-net` / `.wt/s4-net` | `1901ba7` → main `3108e57` | **已合并**（squash）；S4-4b-1：两个 C2S 意图包（只带位置）+ 服务端自解析 + `-Dg2xmc.attachments` 与 GAMEMASTER 双门控 + `RequestBudget.Channel.ATTACHMENT` + overlay 反馈；**292 单测 / 214 GameTest**；反向验证 3 条精确失败；`DECISIONS.md` **D93** |
@@ -55,13 +61,63 @@
 | #46 | `fix/20261212-downed-state` | `9f9a0a4` 合并提交 | **已按 D87 合并**（D83）；C3a/C3b 实机 PASS，C3c/E/B 仍待测试组 |
 | #43 | `fix/hud-on-death-screen` | `ebe5fd6` | 已关闭（被 #44 取代） |
 
-## 本轮同步（2026-12-13，S5-1：噪音事件模型与可插拔 NoiseModel，Draft PR #69）
+## 本轮同步（2026-12-14，docs 分支并入 main `1ca95b1`：#69 已合入，#70/#71 记录保留）
+
+- **背景**：`docs/20261213-s5-handoff`（`.wt/s5-docs`）是 S5-1 的**记录分支**（不开 PR、不合并，
+  由 director 统一处置）。它原本基于 `fda59c1`（其父 `3290503`），里面写的 #69 是「Draft、
+  feature tip `da87d27`」的旧快照；而 #69 已被 owner 以 squash 合入 main `1ca95b1`，
+  #70（`661c160`）、#71（`8fae734`）也已在 main。本轮只做一次**普通 merge** 把本分支对齐到真实状态。
+- **操作**：`git status` 确认工作树干净（无未提交改动、无半反证残留）→ `git fetch origin --prune`
+  → `git merge origin/main`（`1ca95b1`）。**普通 merge，无 rebase、无 force-push、未改任何已发布
+  提交信息**。
+- **冲突（3 个文件）与处置**：`handoffs/program/HANDOFF.md`、`PROMPT.md`、`TODO.md` 是两侧都新增
+  段落/表格行，`handoffs/program/PLAN.md` 自动合并（#70/#71 没碰它）。处置原则：
+  **两侧都保留，不丢任一侧**——
+  1. **#70/#71 的 D91 测试补强记录整段保留**：PR 表的 `#70` 行（含首次 `build` 挂在 GitHub 侧
+     工件上传 `The server is busy.`、重跑后 CI 5/5 的原始经过）、`本轮同步（2026-12-14，D91 云端
+     复核的测试缺口…）` 一整节（含三条反向验证失败原文），以及 `TODO.md` 的 #70 条目与
+     `PROMPT.md` 的 #70 摘要。这些只把状态从「Draft」改成「已合入 `661c160`」，事实与原文一字不动。
+  2. **S5-1 记录保留**：下面 `上一轮同步（S5-1 落地时…）` 一节（落点、D94 八条口径、三条反向验证
+     原文、方法记录）原样保留，只把「Draft / 未合并 / feature tip `da87d27`」改成
+     「feature head `9a8da8a` → 已合入 main `1ca95b1`」。
+  3. **基线 / 计数 / 状态改为事实**：main `1ca95b1`、`build` 319 单测 / 38 类、
+     `runGameTest` `All 227 required tests passed`；`#70` 只改既有 3 条用例、`#71` 只改 handoffs，
+     所以两者都不改计数。
+- **D94 不复制**：`DECISIONS.md` 的 D94 索引行与正文随 #69 在 main；本分支**上一版没有复制**
+  （避免合并前索引/正文漂移），本次 merge 后由 main **原样带入**，依旧没有任何手工抄写。
+  新决策编号从 **D95** 起（D91/D92/D93/D94 已占用）。
+- **三条反向验证原文保留**（S5-1 落地时的证据，逐字未改）：
+  1. **枪声乘数**（`Hitscan` 改回预乘）→ `2 required tests failed`：
+     `g2xmc:attachment_game_test_the_suppressor_lowers_the_noise_of_areal_shot: the suppressor must not rewrite the weapon's own loudness, got 0.35 on tick 0`
+     与 `g2xmc:noise_game_test_the_suppressor_lowers_only_the_shot_event: the suppressor must not rewrite the weapon's loudness, carried 0.35 on tick 0`；
+  2. **换弹 emit 删掉** → `2 required tests failed`：
+     `g2xmc:noise_game_test_the_snapshot_outlives_the_action_until_the_reset: the bus must report the latest emission on tick 0`
+     与 `g2xmc:noise_game_test_a_real_reload_emits_one_unsuppressed_event: one reload must emit exactly one noise event, emitted 0 on tick 0`；
+  3. **爆炸 emit**（`DangerZones` 结算处）删掉 → `1 required tests failed`：
+     `g2xmc:noise_game_test_a_real_explosion_emits_one_explosion_event: one strike must emit exactly one noise event, emitted 0 on tick 0`。
+- **验证（JDK 25，本机 `.wt/s5-docs`，merge 后）**：
+  1. `cleanTest test --tests "dev.g2xmc.DecisionsIndexTest" --console=plain` → **6/6 PASSED**
+     （`build/test-results/test/TEST-dev.g2xmc.DecisionsIndexTest.xml` 记
+     `tests=6 failures=0 errors=0 skipped=0`），与 main 的 `DECISIONS.md`（含 D94 正文）一致。
+  2. `build --console=plain` → **BUILD SUCCESSFUL**，`test` 任务 **319 个用例 PASSED / 0 FAILED**
+     （日志 `319 PASSED`、`0 FAILED`），与 main `1ca95b1` 的 319 单测一致——merge 带入的产品代码
+     在本分支上能编译且单测全绿。
+  3. `runGameTest` 在**本分支没有跑**（`NOT RUN`）：本分支相对 main 只改 `handoffs/program/*.md`，
+     227 项 GameTest 的结论取自 main `1ca95b1` 的合并记录，不声称在本分支复跑。
+- **未做 / 不声称**：未合并、未开 PR、未 push `main`、未改版本/依赖、未新增 Mixin；
+  未改根 `HANDOFF.md`、未改 `DECISIONS.md`、未碰 review/test/art/security 文件与其它 worktree。
+  真实客户端/专服/多人/画面仍未跑（`NOT RUN`）——GameTest 与单测都不构成实机 PASS。
+- **下一步（S5-2）**：Creeper 引信爆炸接 `NoiseBus`、换弹是否受消音器（DEFERRED）、噪音可视化/HUD、
+  事件历史与分桶、玩法平衡（等 S6 听觉状态机）。前向引用一律标「正文在 #69/main」。
+
+## 上一轮同步（2026-12-13，S5-1 落地时：噪音事件模型与可插拔 NoiseModel，PR #69）
 
 - **背景**：S4（D89）的消音器只在**调用点**预乘响度（`mc.noise() * attachments.noiseMultiplier()`），
   事件在总线上不可见；`NoiseBus.radius(loudness, kind)` 是写死 `switch` 的占位模型（无上限、无替换点）。
   S5-1 只做事件与模型这一层：枪声/换弹/爆炸走同一个 `NoiseEvent`，S4 的消音器接到同一模型上。
   基线 `main` `3290503`（#68 只改文档）；worktree `.wt/s5-noise`，分支
-  `feat/20261213-s5-noise-model`，tip **`da87d27`**，**Draft PR #69**（`MERGEABLE`/`BLOCKED`，未合并）。
+  `feat/20261213-s5-noise-model`，feature head **`9a8da8a`**，已由 owner 以 squash 合入
+  main **`1ca95b1`**（PR #69）。
 - **落点**（11 改 + 6 新）：新增 `noise/NoiseEvent.java`（record：kind / position / dimension
   `Identifier` / source `Optional<UUID>` / baseLoudness / multiplier，构造器逐字段校验）、
   `NoiseModel`（`loudness` + `radius` 两个方法，纯 / 有界 / 完备三条契约）、`NoiseSnapshot`
@@ -73,7 +129,8 @@
   `SkillExecutor`、`DangerZones`、`NecromorphEntity`、`G2Commands`（`/g2 noise` 打印整个快照）、
   `AttachmentGameTest`（S4 断言按新口径改写）、`fabric.mod.json`（登记 `NoiseGameTest`）。
   **没有新依赖、没有版本变更、没有新增 Mixin、没有 client-only 类。**
-- **口径（`DECISIONS.md` **D94**，索引行 + 正文随 #69）**：
+- **口径（`DECISIONS.md` **D94**；索引行与正文随 #69 合入 main `1ca95b1`，本 docs 分支 merge 后
+  是同一份、无手工复制）**：
   1. 事件是输入、模型是结果：发射点只陈述事实（kind/位置/维度/来源/基础响度/乘数），不计算半径；
      `NoiseSnapshot` 是消费者读的唯一值。
   2. 基础响度与配件因子**分开**：预乘会让「这把枪本来安静」与「这一枪被消音」不可区分，因子为 0 还会
@@ -90,13 +147,15 @@
      `g2_infected` 会改目标到最近的活着的玩家；枪声/换弹/近战/技能的事件参数逐位不变。
   8. 生命周期沿用 D34：模型与最近快照都是服务端级静态量，`ServerState.reset` → `NoiseBus.clear()`
      连模型一起丢，测试装的模型不会漏进下一个世界。
-- **测试（JDK 25，本机 `.wt/s5-noise` head `da87d27`）**：`cleanTest build` **319 单测 / 38 类**，
+- **测试（JDK 25，本机 `.wt/s5-noise` feature head `9a8da8a`）**：`cleanTest build` **319 单测 / 38 类**，
   0 失败 0 错误 0 跳过（main 304 + 15）；`runGameTest` **`All 227 required tests passed`**
   （main 221 + 6）；`cleanTest test --tests dev.g2xmc.DecisionsIndexTest` **6/6 PASSED**。
+  这两个计数随后由 #69 的 squash 合并成为 main `1ca95b1` 的实际基线。
   **本 docs 分支**（`.wt/s5-docs`）只改 `handoffs/program/*.md`，`DECISIONS.md` 与产品代码零改动，
-  因此只跑了 `cleanTest test --tests dev.g2xmc.DecisionsIndexTest` **6/6**
-  （`build/test-results/test/TEST-dev.g2xmc.DecisionsIndexTest.xml` 记 `tests=6 failures=0`），
-  **没有**重跑完整 `build`/`runGameTest`（未声称）。
+  因此落地时只跑了 `cleanTest test --tests dev.g2xmc.DecisionsIndexTest` **6/6**
+  （`build/test-results/test/TEST-dev.g2xmc.DecisionsIndexTest.xml` 记 `tests=6 failures=0`）；
+  本次 merge 到 `1ca95b1` 后又跑了一遍同一目标，仍 **6/6**，另跑了完整 `build`
+  （**319 PASSED / 0 FAILED**，见上一节）；`runGameTest` 在本分支仍**没有**跑，不声称它跑过。
 - **反向验证（改坏 → 确认精确失败 → 恢复；每次只拆一处）**：
   1. **枪声乘数**：`Hitscan` 改回预乘 → `2 required tests failed`：
      `g2xmc:attachment_game_test_the_suppressor_lowers_the_noise_of_areal_shot: the suppressor must not rewrite the weapon's own loudness, got 0.35 on tick 0`
@@ -120,13 +179,58 @@
   **Creeper 引信爆炸未接**（原版苦力怕爆炸不经 `NoiseBus`）、换弹受不受消音器影响（DEFERRED）、
   声音/音量未改（消音器只改 AI 可听半径与调试读数）、`BLOCK`/`HURT` 仍无发射点。
   GameTest 跑在专用服务端上，**不构成实机 PASS**。
-- **未做**：未合并、未 push `main`、未改 Draft、未改版本/依赖、未新增 Mixin；未碰 review/test/art/security
-  文件与其它 worktree。程序组记录在本 docs 分支 `docs/20261213-s5-handoff`（worktree `.wt/s5-docs`），
-  **D94 的索引行与正文随 #69，本分支没有复制**（复制会让索引/正文在合并前漂移并在合并时冲突）。
-  **已知盲区（沿用上轮）**：`DecisionsIndexTest` 只校验 `DECISIONS.md`、**不读 `PLAN.md`**，
-  所以下面 `PLAN.md` 决策索引里的 `D94`（正文只在 #69）没有任何机器检查。
+- **未做（落地当时）**：未合并、未 push `main`、未改 Draft、未改版本/依赖、未新增 Mixin；
+  未碰 review/test/art/security 文件与其它 worktree。程序组记录在本 docs 分支
+  `docs/20261213-s5-handoff`（worktree `.wt/s5-docs`），**D94 的索引行与正文随 #69，本分支当时
+  没有复制**（复制会让索引/正文在合并前漂移并在合并时冲突）；#69 合入后由 merge 原样带入。
+  **已知盲区（仍在）**：`DecisionsIndexTest` 只校验 `DECISIONS.md`、**不读 `PLAN.md`**，
+  所以下面 `PLAN.md` 决策索引里的 `D94=#69` 这一行没有任何机器检查（D94 正文现在已在
+  `DECISIONS.md`，所以漂移风险只剩 `PLAN.md` 的索引行本身）。
 
-## 本轮同步（2026-12-13，D91：战斗背包进食的槽位写计数，Draft PR #67）
+## 上一轮同步（2026-12-14，D91 云端复核的测试缺口：恢复前断言，PR #70 → main `661c160`）
+
+- **复核提出（非阻塞）**：D91（#67）把 `removeItemNoUpdate` / `clearContent` 算作独立行为覆盖，
+  但两条 GameTest 都是「移除/清空 → **用已挂钩的 `setItem` 恢复** → 断言进食取消」。
+  恢复这一步自己就会递增版本，所以删掉 remove/clear 的注入点，两条用例**依然是绿的**；
+  `pickSlot` 那条只有「进食没被取消」的**否定**断言，注入点被删同样绿——缺正向覆盖。
+- **改法（只改测试）**：`SliceGameTest` 的三条既有用例，+57/−2，不新增用例：
+  1. `aSameTickSlotRemovalAndRestoreCancelsTheEat`：`removeItemNoUpdate(0)` 之后、**恢复之前**
+     （槽仍为空）断言 `version(0) == beforeRemoval + 1`；恢复后再断言 `== afterRemoval + 1`，
+     说明恢复是**第二次**写入、各计一次。
+  2. `aSameTickInventoryClearAndRestoreCancelsTheEat`：同样在恢复前断言被吃槽 `+1`，
+     并额外断言无关的 5 号槽也 `+1`（钉住整体覆盖 `bumpedAll`，不是只顺手记了 0 号槽）。
+  3. `aPickSlotAwayFromTheEatenSlotKeepsTheEat`：先断言 `getSelectedSlot() == 1`
+     （`getSuitableHotbarSlot()` 的空热键槽），再断言**被交换的两个槽各 `+1`**（目标 1 号、源 5 号），
+     同时保留「被吃槽 0 号版本不变」——这三条合起来就是「注入点存在且只标它真正写过的槽」。
+  断言用**精确值**而非 `>`：GameTest 方法体在同一个服务端 tick 内跑完，不会插入别的写入，
+  精确值同时钉住「一次写入只记一笔」。原断言全部保留，没有删除/放宽。
+- **测试（JDK 25，本机 `.wt/d91-tests` head `440a554`）**：`clean build --console=plain`
+  **304 单测 / 37 类**，0 失败 0 跳过；`runGameTest --console=plain`
+  **`All 221 required tests passed`**（`221 GAME TESTS COMPLETE`）。与 main 一致——本 PR 不加用例。
+- **反向验证（三次各删一个 `@Inject`，每次失败数恰好 1，恢复后重跑全绿）**：
+  1. 删 `removeItemNoUpdate` 注入点 →
+     `removeItemNoUpdate must bump the eaten slot on its own, before any restore, was 0 -> 0 on tick 0`；
+  2. 删 `clearContent` 注入点 →
+     `clearContent must bump the eaten slot on its own, before any restore, was 0 -> 0 on tick 0`；
+  3. 删 `pickSlot` 注入点 →
+     `pickSlot must mark the slot it writes with items.set, was 0 -> 0 on tick 0`。
+  恢复后 `git diff` 确认 `InventoryMixin.java` 与 `origin/main` 逐字节一致；PR 只有
+  `SliceGameTest.java` 一个文件。
+- **范围**：**test-only**。不改产品代码、不改注入点、不改 `CombatSlotVersions`/`CombatEating`
+  行为；不改版本/依赖；当时没有占用新决策编号（D94 后来由 #69 的 S5-1 占用，本 PR 不涉及）；
+  未碰 review/test/art/security 文件与 `.wt/s5-noise`。**程序组记录在本 docs 分支**，不混进 #70。
+- **未验证 / 不声称**：真实客户端、专服/多人、单人/局域网集成服的 mixin 加载路径 **NOT RUN**；
+  221 项 GameTest 不是实机 PASS。D91 正文的残余（未挂钩的原地 `ItemStack` 修改、
+  `add(-1, undamaged)` 等）**不受影响**。
+- **docs 分支验证**（JDK 25，本机 `.wt/d91-tests-docs`，tip `0356c5d`）：`build --console=plain`
+  **304 单测** 0 失败 0 跳过、`runGameTest --console=plain`
+  **`All 221 required tests passed`**——与 main 一致（本分支只改 `handoffs/program/*`，
+  产品代码与 `DECISIONS.md` 零改动，未新增/改动任何测试）。
+- **已合入**：owner 以 squash 合入 main **`661c160`**（#70）；其记录 #71 随后合入 **`8fae734`**。
+  所以 D91 的三条用例现在**能**在恢复前/正向断言里单独证明那三个注入点在递增版本——
+  「合入前不要声称」这条限制到此解除；main 的计数随后由 #69 推到 319/227（`1ca95b1`）。
+
+## 更早一轮同步（2026-12-13，D91：战斗背包进食的槽位写计数，PR #67 → main `f4e9636`）
 
 - **背景**：D80（#42 评审 2026-12-12 记录）指出 `CombatEating` 每个服务端 tick 重读进食槽，与
   开始时的快照比「同一个 `ItemStack` 对象」+「`ItemStack.matches` 内容」。两个判据**都只在 tick
@@ -352,8 +456,11 @@
    剩下的是测试组 T1–T8（在 main 上实机）；合并 ≠ 实机通过 ≠ 对玩家开放。
 2. **D91 已合入 `f4e9636`；普通玩家入口仍关闭**：D80 的同 tick 缺口（两次 tick 检查之间
    “改完又改回”不可见）已由 **D91** 用服务端**单调槽位写计数**覆盖已挂钩的 `Inventory`
-   写入口；`pickSlot`/受损分支的复审 P3 已修，但 D91 正文仍列明残余（int 溢出、未行为级
-   覆盖的注入点、窗口释放成本）。**D91 合入不等于实机通过，也不等于对玩家开放**。
+   写入口；`pickSlot`/受损分支的复审 P3 已修，D91 正文仍列明残余（int 溢出、未行为级覆盖的
+   注入点、窗口释放成本）。云端复核指出的「remove/clear 的取消可由恢复那一次 `setItem` 解释、
+   `pickSlot` 无正向覆盖」已由 **#70**（test-only，**已合入 main `661c160`**，记录 #71 `8fae734`）
+   补齐：`removeItemNoUpdate`/`clearContent` 在恢复前断言版本已 `+1`，`pickSlot` 断言被交换的
+   两槽各 `+1`。所以这三个注入点的行为级覆盖现在成立。**D91 合入不等于实机通过，也不等于对玩家开放**。
    普通玩家入口继续保持关闭。
 3. **C2S/普通玩家入口默认关闭**：`-Dg2xmc.combatBackpack=true` + GAME MASTER；`/g2` 是
    唯一调试入口。#47 的实机清单 T1–T8 仍由测试组执行，程序组不代跑。
@@ -368,11 +475,13 @@
    `/g2 attachment …` 与 C2S 意图都挂在 debug/operator 门控后面，不是玩家路径。
    实机验收（图标/名称/多人同步/装卸反馈）`NOT RUN`，归测试组，程序组不代跑。
    D80 已由 **D91**（#67，`f4e9636`）覆盖已挂钩入口；残余见 D91；放开普通玩家入口仍是**独立决定**。
-8. **S5-1 是 Draft，且不是玩家可见功能**：噪音模型（D94，#69）只改「事件 → 响度/半径」这一层与 AI
-   的可听范围；它**不改声音资源**，也没有 HUD/可视化，所以「装上了但听不出差别」是预期而不是缺陷。
+8. **S5-1 已合入 main `1ca95b1`，但它仍不是玩家可见功能**：噪音模型（D94，#69）只改
+   「事件 → 响度/半径」这一层与 AI 的可听范围；它**不改声音资源**，也没有 HUD/可视化，
+   所以「装上了但听不出差别」是预期而不是缺陷。
    注意它**有一处行为增量**：slam 结算与 BOMBER 自爆现在会发 20 格噪音（此前完全不发），
    20 格内的 `g2_infected` 会改目标。实机、多人、画面、数值平衡全部 `NOT RUN`；
-   **Creeper 引信爆炸仍未接**（原版苦力怕爆炸不经 `NoiseBus`），换弹是否受消音器影响仍是 DEFERRED。
+   **Creeper 引信爆炸仍未接**（原版苦力怕爆炸不经 `NoiseBus`），换弹是否受消音器影响仍是 DEFERRED
+   （见 `TODO.md` 的 S5-2）。
 
 ## 最近一次同步（2026-12-13，#55 修复分支并入 S4 之后的 main，D89→D90 重编号）
 

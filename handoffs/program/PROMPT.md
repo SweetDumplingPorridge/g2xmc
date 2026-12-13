@@ -16,20 +16,21 @@
 6. 读 HANDOFF.md（只取跨组共享事实，不要改写）。
 
 当前基线（只作快速定位，过期时以 HANDOFF.md + git 为准）：
-- main = 3290503（#68 只改文档：D80 残余措辞 + handoffs/review）；其下 #67 f4e9636（D91 squash）、
-  #66 8867214（handoffs）、#65 3108e57（**S4-4b-1 C2S 意图 + 服务端自解析**，D93）、
-  #64 087e4a0（配件组件往返约束，D92 修订一）、#61 edd6cac（**S4-4a 配件物品 + 服务端安装/卸下**，
-  D92）、#57 563f3f8（数字键守卫，D90）、#56 b3c53dc（**S4 数据/效果**，D89）。
-- main 计数：304 单测（37 类）/ 221 GameTest。
-- #67 `a4e9bd3` → `f4e9636`：**已合并**，**D91**——覆盖 D80 的同 tick 槽位缺口（`CombatSlotVersions`
-  单调写计数 + `InventoryMixin` 10 注入点）；复审 P3 已修（`pickSlot`→TAIL、受损分支精确槽）；
-  仅覆盖已挂钩入口，残余见 D91；真实客户端/专服/多人 NOT RUN；普通玩家入口未开。
-- **#69 `da87d27`（Draft，未合并）**：**S5-1 + D94**——`NoiseEvent` + 可插拔 `NoiseModel` +
+- main = 1ca95b1（#69 S5-1 噪音模型 squash）；其下 #71 8fae734（D91 测试补强记录，只改 handoffs）、
+  #70 661c160（D91 test-only 补强，`SliceGameTest` +57/−2）、#68 3290503（只改文档：D80 残余措辞 +
+  handoffs/review）、#67 f4e9636（D91 squash）、#66 8867214（handoffs）、
+  #65 3108e57（**S4-4b-1 C2S 意图 + 服务端自解析**，D93）、#64 087e4a0（配件组件往返约束，D92 修订一）、
+  #61 edd6cac（**S4-4a 配件物品 + 服务端安装/卸下**，D92）、#57 563f3f8（数字键守卫，D90）、
+  #56 b3c53dc（**S4 数据/效果**，D89）。
+- main 计数：**319 单测 / 38 类**、**`All 227 required tests passed`**。
+- **#69 `9a8da8a` → main `1ca95b1`：已合并**，**S5-1 + D94**——`NoiseEvent` + 可插拔 `NoiseModel` +
   `WeightedNoiseModel`（占位数值逐位不变、新 `EXPLOSION`、128 格上限）+ 枪声/换弹/爆炸接入 +
-  `/g2 noise` 打印快照；分支 `feat/20261213-s5-noise-model`（`.wt/s5-noise`，基线 `3290503`），
-  `build` **319 单测 / 38 类**、`runGameTest` **All 227 required tests passed**。
+  `/g2 noise` 打印快照；分支 `feat/20261213-s5-noise-model`（`.wt/s5-noise`，基线 `3290503`）。
   换弹**不受**消音器（DEFERRED）；爆炸两个发射点是唯一故意的 AI 可观察增量；Creeper 引信/实机/
-  多人/画面/平衡 NOT RUN。
+  多人/画面/平衡 NOT RUN。**它不改声音资源，所以「装上了但听不出差别」是预期。**
+- **#70 `440a554` → main `661c160`：已合并**（test-only），**#71 记录 → `8fae734`**：
+  D91 测试缺口——`removeItemNoUpdate`/`clearContent` 在恢复前断言版本 `+1`、`pickSlot` 补正向断言；
+  304 单测 / 221 GameTest（不改计数）；反向验证 3 条精确失败。三个注入点的行为级覆盖现在成立。
 - #48 74b23e1 仍是 test-only（161 GameTest，CI 5/5）。
 - S4 剩余 **S4-4b 的屏幕/键位与获取途径**（配方/掉落/商店）；S5 剩余见 TODO.md 的 S5-2
   （Creeper 引信、换弹口径、可视化、事件历史、平衡）。
