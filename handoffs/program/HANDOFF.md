@@ -3,19 +3,20 @@
 > 只由程序组维护。启动顺序：`AGENTS.md` → `PROMPT.md` → 本文件 → `PLAN.md` → `TODO.md`。
 > `HANDOFF.md`（仓库根）只是跨组索引，不要把本文件内容写回去。
 
-## 基线（2026-12-13）
+## 基线（2026-12-14）
 
 - 仓库：本仓库（根目录由操作者决定，下称 `<repo>`），GitHub `SweetDumplingPorridge/g2xmc`。
-- `main` = **`8867214`**（`docs: sync the S4-4b-1 closeout and correct D92/D93 (#66)`，squash）。
-  其下 `3108e57`（**#65 S4-4b-1 C2S 意图 + 服务端自解析**，squash，D93）、
+- `main` = **`3290503`**（`docs: close out D91 and correct the D80 residual wording (#68)`，squash）。
+  其下 `f4e9636`（**#67 D91 槽位写计数**，squash）、
+  `8867214`（#66 handoffs 同步）、`3108e57`（**#65 S4-4b-1 C2S 意图 + 服务端自解析**，squash，D93）、
   `087e4a0`（#64 拒绝非默认组件配件，D92 修订一）、`39bcc65`（#63 handoffs 同步）、
   `edd6cac`（**#61 S4-4a 配件物品 + 服务端安装/卸下**，squash，D92）、
   `42ab068`（#62 D92 记录）、`0a387cb`（#60 只改 `.commandcode/agents/`）、`006ab67`（#53 文档）、
   `cee689f`（#59 记录收尾）、`1c1e00b`（#58 D90 记录）、`563f3f8`（#57 数字键守卫 squash）、
   `b3c53dc`（#56 S4 数据/效果），再往下是 #54/#47/#42/#49–#52/#39/#41/#44/#46。
-- main 基线计数：`build` **292 单测**（36 类）、`runGameTest` **214 GameTest**
-  （#61 的 275+3 / 190+10，#64 的 +0/+4，#65 的 +14/+10）。
-  **产品代码含 #64（`087e4a0`）与 #65（`3108e57`）**；`8867214` 只改 handoffs，无产品代码。
+- main 基线计数：`build` **304 单测**（37 类）、`runGameTest` **221 GameTest**
+  （#67 在 #65 的 292/214 上加 11 单测 + 7 GameTest，#68 只改 handoffs）。
+  **产品代码含 #64/#65/#67**；`8867214`、`3290503` 只改 handoffs，无产品代码。
 - S4 状态：S4-1/S4-2/S4-3 在 main（D89）；**S4-4a（D92）与其修订一（D92 rev1）已合入**
   （`edd6cac` / `087e4a0`）；**S4-4b-1（C2S 意图层，D93）已合入 `3108e57`**；
   **D80 的同 tick 槽位缺口已由 D91 实现并合入（#67，`f4e9636`）**；D91 只覆盖已挂钩的
@@ -32,6 +33,7 @@
 
 | PR | 分支 / worktree | tip | 状态 |
 | --- | --- | --- | --- |
+| **#70** | `test/20261214-d91-restore-assertions` / `.wt/d91-tests` | `440a554` | **Draft**；test-only；D91 测试缺口——`removeItemNoUpdate`/`clearContent` 在**恢复前**断言版本已 +1，`pickSlot` 补「被交换槽版本确实变化」的正向断言；`SliceGameTest` +57/−2；**304 单测 / 221 GameTest**（与 main 相同，改的是既有 3 条用例）；反向验证 3 条精确失败；CI 5/5（首次 `build` 挂在 GitHub 侧工件上传 `The server is busy.`，`Build and test` 本身成功，重跑该 job 后全绿）；不碰产品代码/注入点 |
 | **#67** | `feat/20261213-d91-slot-version` / `.wt/d91-slot` | `a4e9bd3` → main `f4e9636` | **已合并**（squash）；**D91**：D80 同 tick 槽位缺口——`CombatSlotVersions` 单调写计数 + `InventoryMixin` 10 注入点 + 7 GameTest；**304 单测 / 221 GameTest**；复审 P3 已修（`pickSlot`→TAIL、受损分支精确槽）；仅覆盖已挂钩入口，残余见 D91；普通入口未开 |
 | **#66** | `docs/20261213-post-s4-4b1-sync` / `.wt/director` | `807662f` → main `8867214` | **已合入**（squash）；只改 handoffs（程序组记录 + 共享事实），**无产品代码** |
 | **#65** | `feat/20261213-s4-attachment-net` / `.wt/s4-net` | `1901ba7` → main `3108e57` | **已合并**（squash）；S4-4b-1：两个 C2S 意图包（只带位置）+ 服务端自解析 + `-Dg2xmc.attachments` 与 GAMEMASTER 双门控 + `RequestBudget.Channel.ATTACHMENT` + overlay 反馈；**292 单测 / 214 GameTest**；反向验证 3 条精确失败；`DECISIONS.md` **D93** |
@@ -46,6 +48,46 @@
 | #44 | `fix/20261212-death-hud` | `8baf923` | **已合并**（D82） |
 | #46 | `fix/20261212-downed-state` | `9f9a0a4` 合并提交 | **已按 D87 合并**（D83）；C3a/C3b 实机 PASS，C3c/E/B 仍待测试组 |
 | #43 | `fix/hud-on-death-screen` | `ebe5fd6` | 已关闭（被 #44 取代） |
+
+## 本轮同步（2026-12-14，D91 云端复核的测试缺口：恢复前断言，Draft PR #70）
+
+- **复核提出（非阻塞）**：D91（#67）把 `removeItemNoUpdate` / `clearContent` 算作独立行为覆盖，
+  但两条 GameTest 都是「移除/清空 → **用已挂钩的 `setItem` 恢复** → 断言进食取消」。
+  恢复这一步自己就会递增版本，所以删掉 remove/clear 的注入点，两条用例**依然是绿的**；
+  `pickSlot` 那条只有「进食没被取消」的**否定**断言，注入点被删同样绿——缺正向覆盖。
+- **改法（只改测试）**：`SliceGameTest` 的三条既有用例，+57/−2，不新增用例：
+  1. `aSameTickSlotRemovalAndRestoreCancelsTheEat`：`removeItemNoUpdate(0)` 之后、**恢复之前**
+     （槽仍为空）断言 `version(0) == beforeRemoval + 1`；恢复后再断言 `== afterRemoval + 1`，
+     说明恢复是**第二次**写入、各计一次。
+  2. `aSameTickInventoryClearAndRestoreCancelsTheEat`：同样在恢复前断言被吃槽 `+1`，
+     并额外断言无关的 5 号槽也 `+1`（钉住整体覆盖 `bumpedAll`，不是只顺手记了 0 号槽）。
+  3. `aPickSlotAwayFromTheEatenSlotKeepsTheEat`：先断言 `getSelectedSlot() == 1`
+     （`getSuitableHotbarSlot()` 的空热键槽），再断言**被交换的两个槽各 `+1`**（目标 1 号、源 5 号），
+     同时保留「被吃槽 0 号版本不变」——这三条合起来就是「注入点存在且只标它真正写过的槽」。
+  断言用**精确值**而非 `>`：GameTest 方法体在同一个服务端 tick 内跑完，不会插入别的写入，
+  精确值同时钉住「一次写入只记一笔」。原断言全部保留，没有删除/放宽。
+- **测试（JDK 25，本机 `.wt/d91-tests` head `440a554`）**：`clean build --console=plain`
+  **304 单测 / 37 类**，0 失败 0 跳过；`runGameTest --console=plain`
+  **`All 221 required tests passed`**（`221 GAME TESTS COMPLETE`）。与 main 一致——本 PR 不加用例。
+- **反向验证（三次各删一个 `@Inject`，每次失败数恰好 1，恢复后重跑全绿）**：
+  1. 删 `removeItemNoUpdate` 注入点 →
+     `removeItemNoUpdate must bump the eaten slot on its own, before any restore, was 0 -> 0 on tick 0`；
+  2. 删 `clearContent` 注入点 →
+     `clearContent must bump the eaten slot on its own, before any restore, was 0 -> 0 on tick 0`；
+  3. 删 `pickSlot` 注入点 →
+     `pickSlot must mark the slot it writes with items.set, was 0 -> 0 on tick 0`。
+  恢复后 `git diff` 确认 `InventoryMixin.java` 与 `origin/main` 逐字节一致；PR 只有
+  `SliceGameTest.java` 一个文件。
+- **范围**：**test-only**。不改产品代码、不改注入点、不改 `CombatSlotVersions`/`CombatEating`
+  行为；不改版本/依赖；没有新决策编号（D94 起仍然空着）；未碰 review/test/art/security 文件与
+  `.wt/s5-noise`。**程序组记录在本 docs 分支**，不混进 #70。
+- **未验证 / 不声称**：真实客户端、专服/多人、单人/局域网集成服的 mixin 加载路径 **NOT RUN**；
+  221 项 GameTest 不是实机 PASS。D91 正文的残余（未挂钩的原地 `ItemStack` 修改、
+  `add(-1, undamaged)` 等）**不受影响**。
+- **docs 分支验证**（JDK 25，本机 `.wt/d91-tests-docs`，tip `0356c5d`）：`build --console=plain`
+  **304 单测** 0 失败 0 跳过、`runGameTest --console=plain`
+  **`All 221 required tests passed`**——与 main 一致（本分支只改 `handoffs/program/*`，
+  产品代码与 `DECISIONS.md` 零改动，未新增/改动任何测试）。
 
 ## 本轮同步（2026-12-13，D91：战斗背包进食的槽位写计数，Draft PR #67）
 
@@ -273,8 +315,11 @@
    剩下的是测试组 T1–T8（在 main 上实机）；合并 ≠ 实机通过 ≠ 对玩家开放。
 2. **D91 已合入 `f4e9636`；普通玩家入口仍关闭**：D80 的同 tick 缺口（两次 tick 检查之间
    “改完又改回”不可见）已由 **D91** 用服务端**单调槽位写计数**覆盖已挂钩的 `Inventory`
-   写入口；`pickSlot`/受损分支的复审 P3 已修，但 D91 正文仍列明残余（int 溢出、未行为级
-   覆盖的注入点、窗口释放成本）。**D91 合入不等于实机通过，也不等于对玩家开放**。
+   写入口；`pickSlot`/受损分支的复审 P3 已修，D91 正文仍列明残余（int 溢出、未行为级覆盖的
+   注入点、窗口释放成本）。云端复核指出的「remove/clear 的取消可由恢复那一次 `setItem` 解释、
+   `pickSlot` 无正向覆盖」由 **Draft #70**（test-only）补齐：`removeItemNoUpdate`/`clearContent`
+   在恢复前断言版本已 `+1`，`pickSlot` 断言被交换的两槽各 `+1`。**#70 未合入前，D91 的三条用例
+   仍不能单独证明这三个注入点在递增版本。** **D91 合入不等于实机通过，也不等于对玩家开放**。
    普通玩家入口继续保持关闭。
 3. **C2S/普通玩家入口默认关闭**：`-Dg2xmc.combatBackpack=true` + GAME MASTER；`/g2` 是
    唯一调试入口。#47 的实机清单 T1–T8 仍由测试组执行，程序组不代跑。
