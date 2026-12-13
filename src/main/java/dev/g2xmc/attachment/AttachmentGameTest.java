@@ -8,7 +8,9 @@ import dev.g2xmc.combat.WeaponSlots;
 import dev.g2xmc.data.GameplayData;
 import dev.g2xmc.data.WeaponDefinition;
 import dev.g2xmc.noise.NoiseBus;
+import dev.g2xmc.noise.NoiseEvent;
 import dev.g2xmc.noise.NoiseKind;
+import dev.g2xmc.noise.NoiseSnapshot;
 import dev.g2xmc.registry.G2Components;
 import dev.g2xmc.registry.G2Items;
 import io.netty.buffer.Unpooled;
@@ -102,36 +104,57 @@ public final class AttachmentGameTest {
 	}
 
 	/**
-	 * S4-2: the suppressor scales the noise the bus receives and nothing else —
-	 * the shot still fires, still consumes a round, and the muzzle radius is the
-	 * only number that moved.
+	 * S4-2, restated for S5: the suppressor scales the noise the bus receives and
+	 * nothing else — the shot still fires, still consumes a round, and the muzzle
+	 * radius is the only number that moved.
+	 *
+	 * <p>Since D94 the bus stores the base loudness and the attachment factor as
+	 * separate fields of a {@code NoiseEvent}, so this test asserts both: the base
+	 * value is untouched by the attachment (the gun is not rebalanced), the factor
+	 * is the suppressor's, and the model turns that pair into a smaller radius.
 	 */
 	@GameTest(maxTicks = 60)
 	public void theSuppressorLowersTheNoiseOfARealShot(GameTestHelper helper) {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
 		WeaponDefinition definition = GameplayData.weapon(GUN);
 		WeaponDefinition.Mc mc = definition.mc();
-		double baselineRadius = NoiseBus.radius(mc.noise(), NoiseKind.FIRE);
+		NoiseEvent baselineEvent = NoiseEvent.ofPlayer(player, NoiseKind.FIRE, mc.noise());
+		double baselineRadius = NoiseBus.resolve(baselineEvent).radius();
 
 		ItemStack bare = loadedGun(WeaponAttachments.EMPTY);
 		helper.assertTrue(WeaponActions.shoot(helper.getLevel(), player, bare, definition, true),
 				"a gun with no attachments must still fire");
-		helper.assertTrue(NoiseBus.lastRadius() == baselineRadius,
+		NoiseSnapshot bareShot = NoiseBus.last().orElseThrow();
+		helper.assertTrue(bareShot.event().baseLoudness() == mc.noise(),
+				"an unattached shot must emit the weapon's own loudness, got "
+						+ bareShot.event().baseLoudness());
+		helper.assertTrue(bareShot.event().multiplier() == 1.0,
+				"an unattached shot must carry the empty factor, got "
+						+ bareShot.event().multiplier());
+		helper.assertTrue(bareShot.radius() == baselineRadius,
 				"the bare shot's noise radius changed: expected " + baselineRadius
-						+ ", got " + NoiseBus.lastRadius());
+						+ ", got " + bareShot.radius());
 
 		ItemStack suppressed = loadedGun(suppressed());
 		helper.assertTrue(WeaponActions.shoot(helper.getLevel(), player, suppressed, definition, true),
 				"a suppressed gun must still fire");
-		double expectedRadius = NoiseBus.radius(mc.noise() * Attachments.SUPPRESSOR.noiseMultiplier(),
-				NoiseKind.FIRE);
-		helper.assertTrue(NoiseBus.lastRadius() == expectedRadius,
+		NoiseSnapshot suppressedShot = NoiseBus.last().orElseThrow();
+		helper.assertTrue(suppressedShot.event().baseLoudness() == mc.noise(),
+				"the suppressor must not rewrite the weapon's own loudness, got "
+						+ suppressedShot.event().baseLoudness());
+		helper.assertTrue(suppressedShot.event().multiplier() == Attachments.SUPPRESSOR.noiseMultiplier(),
+				"the suppressor must reach the event as the factor "
+						+ Attachments.SUPPRESSOR.noiseMultiplier() + ", got "
+						+ suppressedShot.event().multiplier());
+		double expectedRadius = NoiseBus.resolve(baselineEvent
+				.withMultiplier(Attachments.SUPPRESSOR.noiseMultiplier())).radius();
+		helper.assertTrue(suppressedShot.radius() == expectedRadius,
 				"the suppressor must scale the noise loudness by "
 						+ Attachments.SUPPRESSOR.noiseMultiplier() + ": expected radius " + expectedRadius
-						+ ", got " + NoiseBus.lastRadius());
-		helper.assertTrue(NoiseBus.lastRadius() < baselineRadius,
+						+ ", got " + suppressedShot.radius());
+		helper.assertTrue(suppressedShot.radius() < baselineRadius,
 				"the suppressor must lower the radius, not merely change it: " + baselineRadius
-						+ " -> " + NoiseBus.lastRadius());
+						+ " -> " + suppressedShot.radius());
 		helper.assertTrue(suppressed.getOrDefault(G2Components.MAGAZINE, 0)
 				== mc.magazine() - 1, "a suppressed shot must consume exactly one round");
 		helper.succeed();

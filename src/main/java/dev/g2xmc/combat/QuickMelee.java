@@ -8,6 +8,7 @@ import java.util.UUID;
 
 import dev.g2xmc.G2xmc;
 import dev.g2xmc.noise.NoiseBus;
+import dev.g2xmc.noise.NoiseEvent;
 import dev.g2xmc.noise.NoiseKind;
 import dev.g2xmc.player.CharacterState;
 import dev.g2xmc.player.EffectiveStats;
@@ -130,7 +131,7 @@ public final class QuickMelee {
 				hit.x, hit.y, hit.z, crit ? 6 : 3, 0.15, 0.15, 0.15, 0.02);
 		level.playSound(null, player.blockPosition(), SoundEvents.PLAYER_ATTACK_STRONG,
 				SoundSource.PLAYERS, 0.8f, 1.2f);
-		NoiseBus.emit(level, player.position(), NoiseKind.MOVE, 0.4);
+		NoiseBus.emit(level, NoiseEvent.ofPlayer(player, NoiseKind.MOVE, 0.4));
 		G2xmc.LOGGER.debug("quick melee hit {} crit={} weak={} backstab={} x{} = {}",
 				target.getName().getString(), crit, weak, backstab, multiplier, finalDamage);
 	}

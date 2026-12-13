@@ -97,6 +97,26 @@ public final class G2Commands {
 		};
 	}
 
+	/**
+	 * One read-only line for the operator running the debug entry.
+	 *
+	 * <p>S5 (D94): the readout prints the event the bus resolved — kind, dimension,
+	 * position, base loudness, attachment factor, final loudness and radius, plus the
+	 * source — because the event is the whole point of the framework. A radius alone
+	 * could not tell a suppressed shot from a quiet one, or either from an explosion.
+	 */
+	private static String describeNoise() {
+		return NoiseBus.last()
+				.map(snapshot -> "最近噪音: " + snapshot.kind()
+						+ " 维度 " + snapshot.event().dimension()
+						+ " 位置 " + snapshot.event().position()
+						+ " 响度 " + snapshot.event().baseLoudness()
+						+ " x" + snapshot.event().multiplier() + " = " + snapshot.loudness()
+						+ " 半径 " + snapshot.radius()
+						+ snapshot.event().source().map(id -> " 来源 " + id).orElse(" 无来源"))
+				.orElse("最近噪音: 无记录");
+	}
+
 	public static void init() {
 		CommandRegistrationCallback.EVENT.register((dispatcher, registry, selection) -> dispatcher.register(
 				Commands.literal("g2")
@@ -300,8 +320,7 @@ public final class G2Commands {
 							return 1;
 						}))
 						.then(Commands.literal("noise").requires(G2Permissions::debug).executes(ctx -> {
-							ctx.getSource().sendSuccess(() -> Component.literal(
-									"最近噪音: " + NoiseBus.lastPosition() + " 半径 " + NoiseBus.lastRadius()), false);
+							ctx.getSource().sendSuccess(() -> Component.literal(describeNoise()), false);
 							return 1;
 						}))
 						// S4-4a test entry only. The player-facing install path (screen,

@@ -9,6 +9,7 @@ import dev.g2xmc.G2xmc;
 import dev.g2xmc.character.Characters;
 import dev.g2xmc.combat.ActionGate;
 import dev.g2xmc.noise.NoiseBus;
+import dev.g2xmc.noise.NoiseEvent;
 import dev.g2xmc.noise.NoiseKind;
 import dev.g2xmc.player.PlayerProfile;
 import dev.g2xmc.player.Profiles;
@@ -142,7 +143,7 @@ public final class SkillExecutor {
 		player.teleportTo(x, y, z);
 		level(player).sendParticles(ParticleTypes.CLOUD, x, y + 0.5, z, 24, 0.4, 0.4, 0.4, 0.02);
 		level(player).playSound(null, x, y, z, SoundEvents.PLAYER_ATTACK_SWEEP, SoundSource.PLAYERS, 0.9f, 1.2f);
-		NoiseBus.emit(level(player), player.position(), NoiseKind.SKILL, 1.2);
+		NoiseBus.emit(level(player), NoiseEvent.ofPlayer(player, NoiseKind.SKILL, 1.2));
 		return true;
 	}
 
@@ -169,7 +170,7 @@ public final class SkillExecutor {
 		level.sendParticles(ParticleTypes.SWEEP_ATTACK, player.getX() + look.x * 2, player.getY() + 1.2,
 				player.getZ() + look.z * 2, 6, 0.6, 0.3, 0.6, 0);
 		level.playSound(null, player.blockPosition(), SoundEvents.PLAYER_ATTACK_SWEEP, SoundSource.PLAYERS, 1.0f, 0.9f);
-		NoiseBus.emit(level, player.position(), NoiseKind.SKILL, 1.0);
+		NoiseBus.emit(level, NoiseEvent.ofPlayer(player, NoiseKind.SKILL, 1.0));
 		return true;
 	}
 
@@ -178,7 +179,7 @@ public final class SkillExecutor {
 		player.addEffect(new MobEffectInstance(MobEffects.ABSORPTION, 120, 1));
 		player.addEffect(new MobEffectInstance(MobEffects.RESISTANCE, 120, 1));
 		level(player).playSound(null, player.blockPosition(), SoundEvents.ANVIL_LAND, SoundSource.PLAYERS, 0.6f, 1.4f);
-		NoiseBus.emit(level(player), player.position(), NoiseKind.SKILL, 0.8);
+		NoiseBus.emit(level(player), NoiseEvent.ofPlayer(player, NoiseKind.SKILL, 0.8));
 		return true;
 	}
 
@@ -200,7 +201,7 @@ public final class SkillExecutor {
 			any = true;
 		}
 		level.playSound(null, player.blockPosition(), SoundEvents.SHIELD_BLOCK.value(), SoundSource.PLAYERS, 1.0f, 0.8f);
-		NoiseBus.emit(level, player.position(), NoiseKind.SKILL, 1.4);
+		NoiseBus.emit(level, NoiseEvent.ofPlayer(player, NoiseKind.SKILL, 1.4));
 		G2xmc.LOGGER.debug("shield_bash by {} hit={}", player.getName().getString(), any);
 		return true;
 	}

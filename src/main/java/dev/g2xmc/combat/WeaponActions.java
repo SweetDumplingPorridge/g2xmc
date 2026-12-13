@@ -3,6 +3,7 @@ package dev.g2xmc.combat;
 import dev.g2xmc.attachment.WeaponAttachments;
 import dev.g2xmc.data.WeaponDefinition;
 import dev.g2xmc.noise.NoiseBus;
+import dev.g2xmc.noise.NoiseEvent;
 import dev.g2xmc.noise.NoiseKind;
 import dev.g2xmc.player.CharacterState;
 import dev.g2xmc.player.PlayerProfile;
@@ -90,12 +91,14 @@ public final class WeaponActions {
 		spread = dev.g2xmc.talent.TalentModifiers.scale(spread,
 				talents.getOrDefault(dev.g2xmc.talent.TalentModifiers.Channel.GUN_SPREAD, 0.0));
 
-		// Attachments (S4, D89): the muzzle scales the NoiseBus loudness only and
-		// the optic scales the aimed cone only. Damage, range, armour piercing and
-		// the hip cone are passed through untouched, and a gun with no attachments
-		// multiplies by exactly 1.0, so its numbers are unchanged.
+		// Attachments (S4, D89; S5, D94): the muzzle scales this shot's noise and the
+		// optic scales the aimed cone only. Damage, range, armour piercing and the hip
+		// cone are passed through untouched, and a gun with no attachments multiplies
+		// by exactly 1.0, so its numbers are unchanged. The muzzle factor goes into the
+		// noise event rather than into the loudness, so the model (and the debug
+		// readout) can see the base value and the factor separately.
 		WeaponAttachments attachments = WeaponAttachments.of(stack);
-		Hitscan.fire(player, finalDamage, mc.range(), mc.noise() * attachments.noiseMultiplier(), spread,
+		Hitscan.fire(player, finalDamage, mc.range(), mc.noise(), attachments.noiseMultiplier(), spread,
 				mc.armourPierce());
 		// The kick is applied after the shot so the round uses the aim the player
 		// had when the trigger was pulled.
@@ -169,7 +172,11 @@ public final class WeaponActions {
 			player.getCooldowns().addCooldown(stack, ticks);
 		}
 		level.playSound(null, player.blockPosition(), SoundEvents.ITEM_PICKUP, SoundSource.PLAYERS, 0.7f, 0.8f);
-		NoiseBus.emit(level, player.position(), NoiseKind.RELOAD, 0.5);
+		// The same bus entry as a shot (S5, D94), with the factor left at exactly 1.0:
+		// a muzzle suppressor quiets the report of a shot, not the magazine going in.
+		// The reload is therefore *not* suppressed in this slice — recorded as DEFERRED
+		// in D94 so a later stealth/audio pass has one place to change.
+		NoiseBus.emit(level, NoiseEvent.ofPlayer(player, NoiseKind.RELOAD, 0.5));
 		return true;
 	}
 

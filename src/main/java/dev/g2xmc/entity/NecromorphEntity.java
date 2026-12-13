@@ -229,6 +229,16 @@ public class NecromorphEntity extends Zombie implements RangedAttackMob, Necromo
 			exploded = true;
 			this.level().explode(this, this.getX(), this.getY(), this.getZ(), 2.5f,
 					Level.ExplosionInteraction.NONE);
+			// S5 (D94): a real detonation goes through the same bus as a shot, so the
+			// explosion is an event with a kind, a position and this entity as its
+			// source instead of a silent hole in the noise framework.
+			if (this.level() instanceof net.minecraft.server.level.ServerLevel server) {
+				dev.g2xmc.noise.NoiseBus.emit(server, dev.g2xmc.noise.NoiseEvent.of(server,
+						dev.g2xmc.noise.NoiseKind.EXPLOSION, this.position(),
+						java.util.Optional.of(this.getUUID()),
+						dev.g2xmc.noise.NoiseEvent.EXPLOSION_BASE_LOUDNESS,
+						dev.g2xmc.noise.NoiseEvent.MAX_MULTIPLIER));
+			}
 		}
 		super.die(source);
 	}

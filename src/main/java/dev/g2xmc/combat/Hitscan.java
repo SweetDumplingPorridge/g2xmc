@@ -5,6 +5,7 @@ import java.util.List;
 
 import dev.g2xmc.G2xmc;
 import dev.g2xmc.noise.NoiseBus;
+import dev.g2xmc.noise.NoiseEvent;
 import dev.g2xmc.noise.NoiseKind;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.core.registries.Registries;
@@ -47,13 +48,33 @@ public final class Hitscan {
 	}
 
 	/**
-	 * Fires one round.
+	 * Fires one round with no muzzle attachment factor.
 	 *
 	 * @param spreadDegrees cone half-angle in degrees; 0 means a perfectly straight shot
 	 * @param armourPierce  fraction of the damage that ignores armour, 0..1
 	 */
 	public static boolean fire(ServerPlayer player, float damage, double range, double noise, double spreadDegrees,
 			double armourPierce) {
+		return fire(player, damage, range, noise, NoiseEvent.MAX_MULTIPLIER, spreadDegrees, armourPierce);
+	}
+
+	/**
+	 * Fires one round, with the muzzle attachment's factor carried into the noise
+	 * event instead of being pre-multiplied into the loudness.
+	 *
+	 * <p>The split matters (S5, D94): the bus stores {@code noise} and
+	 * {@code noiseMultiplier} as separate fields of the event, so the model and the
+	 * debug readout can tell "this gun is quiet" from "this shot was suppressed".
+	 * Damage, range and armour piercing never look at the factor.
+	 *
+	 * @param noiseMultiplier factor on this shot's loudness from the mounted
+	 *                        muzzle, in {@code (0, 1]}; exactly {@code 1.0} when
+	 *                        the gun has no muzzle attachment
+	 * @param spreadDegrees   cone half-angle in degrees; 0 means a perfectly straight shot
+	 * @param armourPierce    fraction of the damage that ignores armour, 0..1
+	 */
+	public static boolean fire(ServerPlayer player, float damage, double range, double noise, double noiseMultiplier,
+			double spreadDegrees, double armourPierce) {
 		ServerLevel level = (ServerLevel) player.level();
 		Vec3 eye = player.getEyePosition();
 		Vec3 look = applySpread(player, player.getLookAngle(), spreadDegrees);
@@ -93,7 +114,10 @@ public final class Hitscan {
 
 		level.playSound(null, player.blockPosition(), SoundEvents.GENERIC_EXPLODE.value(), SoundSource.PLAYERS,
 				0.35f, 2.0f);
-		NoiseBus.emit(level, player.position(), NoiseKind.FIRE, noise);
+		// The single bus entry for a gunshot (S5, D94). The muzzle factor travels in
+		// the event, so a suppressed and an unsuppressed shot are the same event with
+		// a different field — not two call paths with different arithmetic.
+		NoiseBus.emit(level, NoiseEvent.ofPlayer(player, NoiseKind.FIRE, noise, noiseMultiplier));
 		G2xmc.LOGGER.debug("hitscan by {} targets={} spread={} ap={}", player.getName().getString(),
 				candidates.size(), spreadDegrees, armourPierce);
 		return true;
