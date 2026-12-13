@@ -22,7 +22,11 @@ import net.minecraft.world.item.component.Consumable;
  * <p>The client's slot/item are hints only. The item is re-read from the
  * server-authoritative inventory and compared with the snapshot taken when the eat
  * started; a move, drop or replacement cancels it instead of consuming whatever now
- * happens to be in that slot.
+ * happens to be in that slot. Because both of those are sampled at tick boundaries,
+ * they cannot see a write that is reverted inside one tick, so the session also holds
+ * a {@link CombatSlotVersions} counter that the server-side {@code Inventory} hook
+ * bumps on every slot write (D80/D91). A write ends the session even when the slot
+ * reads the same afterwards.
  *
  * <p>Completion goes through {@link ItemStack#finishUsingItem} on that authoritative
  * stack, so food, consume effects and the returned container (honey bottle -> glass
@@ -65,13 +69,14 @@ public final class CombatEating {
 	 * replacement (a different stack with equal item, count and components) is
 	 * still a change; {@code snapshot} catches in-place edits of that object.
 	 *
-	 * <p>Known gap (review 2026-12-12): comparing at tick boundaries cannot prove
-	 * the slot was untouched between two checks, and a mutation that is reverted
-	 * within a tick is invisible. S3c must add a server-side slot version or an
-	 * explicit mutation guard before this becomes a player entry (D80).
+	 * <p>{@code slotVersion} is the monotonic write counter of this slot at the moment
+	 * the session started ({@link CombatSlotVersions}). Identity and content are both
+	 * sampled at tick boundaries, so on their own they cannot see a write that is
+	 * reverted inside one tick; the counter is bumped by the write itself, which is
+	 * what closes that gap (D80/D91).
 	 */
 	private record Session(int slot, ItemStack source, ItemStack snapshot, int remainingTicks, int totalTicks,
-			UUID requestId, CombatBackpackMenu menu) {
+			UUID requestId, CombatBackpackMenu menu, int slotVersion) {
 	}
 
 	private static final Map<UUID, Session> SESSIONS = new HashMap<>();
@@ -172,7 +177,8 @@ public final class CombatEating {
 							dev.g2xmc.net.CombatEatProgressPayload.FINISHED, 0));
 			return Start.STARTED;
 		}
-		SESSIONS.put(id, new Session(slot, stack, stack.copy(), ticks, ticks, requestId, menu));
+		SESSIONS.put(id, new Session(slot, stack, stack.copy(), ticks, ticks, requestId, menu,
+				CombatSlotVersions.track(id, slot)));
 		dev.g2xmc.net.CombatEatProgressPayload.send(player,
 				new dev.g2xmc.net.CombatEatProgressPayload(requestId, slot, ticks, ticks,
 						dev.g2xmc.net.CombatEatProgressPayload.ACTIVE, 0));
@@ -202,10 +208,18 @@ public final class CombatEating {
 			cancel(player, Cancel.HAND_BUSY);
 			return;
 		}
+		// A write since the session started ends it, even when the slot reads the same
+		// now: the counter records that the write happened, so "write then write back"
+		// inside one tick is no longer indistinguishable from "untouched" (D80/D91).
+		// Checked before identity/content because it is the only check that can see a
+		// revert; those two stay as defence for in-place edits the hook cannot name.
+		if (CombatSlotVersions.version(id, session.slot()) != session.slotVersion()) {
+			cancel(player, Cancel.SOURCE_CHANGED);
+			return;
+		}
 		ItemStack current = player.getInventory().getItem(session.slot());
 		// Identity catches a same-value replacement between ticks; the content
-		// snapshot catches an in-place edit of the original object. Neither proves
-		// the slot was untouched between checks (see the Session javadoc).
+		// snapshot catches an in-place edit of the original object.
 		if (current != session.source() || !ItemStack.matches(current, session.snapshot())) {
 			cancel(player, Cancel.SOURCE_CHANGED);
 			return;
@@ -213,7 +227,7 @@ public final class CombatEating {
 		int remaining = session.remainingTicks() - 1;
 		if (remaining > 0) {
 			SESSIONS.put(id, new Session(session.slot(), session.source(), session.snapshot(), remaining,
-					session.totalTicks(), session.requestId(), session.menu()));
+					session.totalTicks(), session.requestId(), session.menu(), session.slotVersion()));
 			// 5-tick cadence is enough for a bar and keeps the optional packet cheap.
 			if ((session.totalTicks() - remaining) % 5 == 0) {
 				dev.g2xmc.net.CombatEatProgressPayload.send(player,
@@ -276,6 +290,7 @@ public final class CombatEating {
 
 	public static int clear(UUID player) {
 		RECENT.remove(player);
+		CombatSlotVersions.forget(player);
 		return SESSIONS.remove(player) == null ? 0 : 1;
 	}
 
@@ -283,6 +298,7 @@ public final class CombatEating {
 		int dropped = SESSIONS.size();
 		SESSIONS.clear();
 		RECENT.clear();
+		CombatSlotVersions.clearAll();
 		return dropped;
 	}
 

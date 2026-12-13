@@ -91,6 +91,7 @@
 | [D88](#d88--公开仓库的信息披露边界与交接文档的授权边界) | 2026-12-12 | 披露分档、交接文档授权边界、去机器专属值 | 生效 |
 | [D89](#d89--s4-配件的数据模型与射击效果口径消音器瞄具) | 2026-12-13 | S4 配件组件、消音器/瞄具效果口径 | Draft；物品/UI 后置（S4-4） |
 | [D90](#d90--客户端预测缺口在输入层拦而不是拦-inventorysetselectedslot) | 2026-12-13 | 客户端预测缺口在输入层拦 | 生效 |
+| [D91](#d91--战斗背包进食的槽位写计数用单调-version-关闭-d80-的同-tick-缺口) | 2026-12-13 | 槽位单调写计数 + `Inventory` 钩子，关闭 D80 同 tick 缺口 | Draft；实机/多人 NOT RUN；普通入口未开 |
 | [D92](#d92--s4-4a-配件物品与服务端安装卸下的口径) | 2026-12-13 | S4-4a 配件物品 id、服务端安装/卸下口径 | 已随 #61 合入 main `39bcc65`；**修订一**：拒绝非默认组件的配件，卸下仍返回默认栈（完整保留 DEFERRED） |
 | [D93](#d93--s4-4b-1-配件安装与卸下的-c2s-意图与服务端自解析) | 2026-12-13 | S4-4b-1 C2S 意图、服务端自解析、门控/限流/反馈 | 已随 #65 合入 main `3108e57`；UI/获取途径/实机仍 DEFERRED |
 
@@ -1829,6 +1830,121 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
   `g2xmc.client.mixins.json`、两个单测类、`SliceGameTest`。无版本变更、无新依赖。
 - **编号说明**：本条初稿记作 D89；S4 配件（#56）先合入 `main` 并占用 D89，所以本条
   按 D90 落地，S4 的 D89 保持不变。
+
+---
+
+## D91 — 战斗背包进食的槽位写计数：用单调 version 关闭 D80 的同 tick 缺口
+
+- **日期**：2026-12-13
+- **背景**：`D80`（#42 评审 2026-12-12）记录：`CombatEating` 在每个服务端 tick 重新读一次
+  进食槽，与开始时的快照比"同一个 `ItemStack` 对象"和"`ItemStack.matches` 内容"。这两个判据
+  **都只在 tick 边界采样**，所以"在这个 tick 里改掉、又在同一个 tick 里改回去"完全不可见：
+  下个 tick 读到的对象和内容都与快照一致，会话继续，物品被吃掉。一个客户端在一个 tick 内发
+  一组包就足以制造这种写入，因此这是放开普通玩家入口前的硬门槛，不是理论瑕疵。基线
+  `8867214`；本轮 PR 分支 `feat/20261213-d91-slot-version`。
+- **决策 1（选单调写计数，不选"拦截写入"）**：方案对比是"在 `Inventory` 变更入口**拦下/拒绝**
+  这次写入"与"服务端记录**每次写入**并让会话比对版本"。本轮采用后者：
+  `CombatSlotVersions` 给每个玩家维护 `int[36]`（`Inventory.INVENTORY_SIZE`）写计数，
+  `Inventory` 侧钩子在**写入发生时**把对应槽加一；会话开始时记下该槽的基线，之后每个 tick
+  先比版本，**只要变过就取消**，哪怕此刻内容与快照完全一致，也包括"改完又改回"。
+  理由是**恢复内容不能恢复历史**：计数是"发生过什么"，不是"现在是什么"，所以 revert 天然无效。
+- **决策 2（另一种方案：拦截写入，代价写清）**：在 `Inventory#setItem` 等入口直接拒绝、让写入
+  不发生。代价明显更大：
+  1. **需要客户端纠正包**：客户端的容器点击是**先预测再发包**（与 D90 记录的
+     `handleKeybinds`/`setSelectedSlot` 同一类问题）。拒绝一次服务端写入而客户端已经动了，
+     就必须再发一个纠正包把格子推回去，否则玩家看到的是幽灵物品；计数方案只是让会话结束，
+     客户端状态没被否认，不需要新包。
+  2. **分不清自己的写入**：`CombatEating#finish` 结算时正是通过 `inventory.setItem` 把结果
+     写回槽位，拦截器必须再加一个"本次是内部写入"的重入豁免标志，而豁免标志本身就是新的
+     可绕过面。
+  3. **改变会话外的世界行为**：死亡掉落、合成消耗、漏斗/容器搬运都可能写这个槽。拒绝它们
+     不再只是"这次进食不算"，而是让原版动作失效；计数方案让这些动作照常发生，只结束会话。
+  4. **钩子一个都省不掉**：拦截方案同样要接管同一批 `Inventory` 方法，工作量不减。
+  所以拦截写入换来的是更强的手感承诺，却要顺手背一个纠正包、一个重入豁免和一组原版行为
+  变更，超出"关闭一个缺口"的范围。
+- **决策 3（为什么是 Mixin，以及为什么不用 `timesChanged`）**：26.2 没有库存写入回调——
+  `fabric-item-api-v1` 管组件默认值/附魔/tooltip/物品点击，`fabric-transfer-api-v1` 是自愿实现的
+  `Storage` 抽象（原版 `Inventory` 不实现它），`fabric-menu-api-v1` 是菜单类型。**原版自己的
+  `Inventory#setChanged`/`timesChanged`（`Inventory.java:457-463`）不可用**：已核对源码，它只在
+  `AbstractContainerMenu#broadcastChanges` 里被调用，`setItem`/`removeItem`/`add`/`pickSlot`
+  一个都不碰它，用它等于守一个永不触发的信号。
+- **决策 4（钩子清单，按 26.2 源码逐个核对描述符）**：`Inventory` **没有唯一写入漏斗**，
+  `items` 是 `NonNullList`，被 `setItem`、`removeItem(int,int)`、`removeItem(ItemStack)`、
+  `removeItemNoUpdate`、`setSelectedItem`、`pickSlot`、`addAndPickItem`、`dropAll`、
+  `clearContent` 直接写，`add` 则原地 `grow`。`InventoryMixin` 因此注入 **10 个点**：
+  - **精确槽位 6 个**：`setItem(ILnet/…/ItemStack;)V`、`removeItem(II)Lnet/…;`、
+    `removeItemNoUpdate(I)Lnet/…;`、`setSelectedItem(Lnet/…;)Lnet/…;`、`pickSlot(I)V`
+    （被交换的那个槽与当前选中槽各记一次）、`add(ILnet/…/ItemStack;)Z`（仅 `slot >= 0`）。
+  - **整体覆盖 4 个**（`bumpedAll`，36 个槽全标）：`addAndPickItem(Lnet/…;)V`、
+    `removeItem(Lnet/…;)V`（按对象身份找槽，调用方指不出槽位）、`dropAll()V`、
+    `clearContent()V`。
+  - `replaceWith` 与 `load` **不单独挂钩**：两者都对每个槽调用 `setItem`，已被覆盖。
+  配置里 `defaultRequire: 1`，所以任何一个目标签名消失都会**启动即失败**（响亮），而不是
+  静默丢失守卫。
+- **决策 5（不改客户端预测，只在逻辑服务端计数）**：钩子先判
+  `inventory.player instanceof ServerPlayer`，否则直接返回。这一点是必须的：单人/局域网里
+  集成服务端的 `ServerPlayer` 与物理客户端的 `LocalPlayer` **共用同一个 UUID**，只按 UUID 判断
+  会让本地玩家的**预测写入**去结束权威会话。现在只有逻辑服务端那份库存会计数，与
+  "服务端拥有权威状态"一致，也完全不碰 D90 的客户端预测处理。
+- **决策 6（版本只增不减；其它槽按设计不取消）**：窗口打开期间计数只加不减，没有任何
+  "重置回快照值"的路径，也不从 `ItemStack` 推导版本；会话各自保存基线，所以后来的窗口
+  即使从 0 起算，也不能让先前的会话看起来"没变过"。**按槽**记录是刻意的：只有进食槽被写
+  才取消，别的槽被写（拾取、合成产物、把东西挪到 9 号格）**不取消**，与 D80 之前的行为一致，
+  避免一次 32 tick 的进食被无关拾取打断。`dropAll`/`clearContent`/`removeItem(ItemStack)`
+  这类无法指名槽位的整体操作则保守地把 36 个槽全部标记。
+- **决策 7（行为与既有取消完全一致）**：版本不一致走**现有的** `Cancel.SOURCE_CHANGED` 分支，
+  与"换掉物品"同一条路径：不发新的 S2C，不消耗物品，不改饥饿/饱食，不碰会话 id 与限流。
+  检查顺序放在 identity/content 之前（它是唯一能看见 revert 的判据），两者保留作纵深防御。
+- **落点**：新增 `CombatSlotVersions`、`dev/g2xmc/mixin/server/InventoryMixin`、
+  `CombatSlotVersionsTest`；改 `CombatEating`（`Session` 加 `slotVersion`、`tick` 加版本检查、
+  `clear`/`clearAll` 释放窗口）、`g2xmc.common.mixins.json`（加 `InventoryMixin`）、
+  `MixinEnvironmentTest`（新增 1 条）、`SliceGameTest`（新增 5 条）。**没有新依赖、没有版本
+  变更、没有 client-only 类、不改普通玩家入口**（`CombatBackpack.clientEntryAllowed` 仍是
+  `-Dg2xmc.combatBackpack=true` + GAME MASTER）。
+- **为什么放在 common 而不是 server 配置**：`FoodDataMixin` 的同类理由——单人/局域网把逻辑
+  服务端跑在物理客户端里，`environment: server` 的配置在那里会被静默跳过，而专用服 GameTest
+  仍然全绿。`InventoryMixin` 由 `instanceof ServerPlayer` 保证在客户端空转，所以放进
+  `g2xmc.common.mixins.json` 的 `mixins` 数组是安全的；`MixinEnvironmentTest
+  .theSlotVersionMixinLoadsWhereTheLogicalServerRuns` 钉住"必须注册且只能注册一次、
+  必须在 common 数组里"。
+- **测试**：`build` **304 单测 / 37 个测试类**，0 失败 0 跳过（`main` 的 292 + 11 条
+  `CombatSlotVersionsTest` + 1 条 `MixinEnvironmentTest`）；`runGameTest`
+  **`All 219 required tests passed`**（`main` 的 214 + 5 条）。新增 GameTest：
+  `aSameTickSlotWriteAndRevertCancelsTheEat`（**D80 本体**：`setItem` 换成面包再换回原对象，
+  身份与内容都与快照一致）、`aSameTickSlotRemovalAndRestoreCancelsTheEat`
+  （`removeItemNoUpdate` 再 `setItem` 放回同一对象）、`aSameTickHandSlotWriteAndRevertCancelsTheEat`
+  （`setSelectedItem`）、`aSameTickInventoryClearAndRestoreCancelsTheEat`
+  （`clearContent` + 放回，整体覆盖路径）、`aSameTickWriteToAnotherSlotKeepsTheEat`
+  （**对照**：同一 tick 写 5 号槽两次，进食照常完成且只消耗一个）。
+- **反向验证（改坏 → 精确失败 → 恢复，两组各一次）**：
+  1. 把 `tick` 的版本检查短路（`if (false && …)`）→ **4 条同时红**：
+     `a write reverted inside one tick must still cancel the request on tick 0`、
+     `a remove-then-restore inside one tick must cancel the request on tick 0`、
+     `a reverted hand-slot write must cancel the request on tick 0`、
+     `a clear-and-restore inside one tick must cancel the request on tick 0`；
+     报 `4 required tests failed`，对照用例仍绿。
+  2. **把 mixin 的 `bumped` 变成 no-op**（临时 `-Dg2xmc.reverse.disableBump`）→ 同样 4 条
+     以同样文案精确失败。这一组是关键：它证明上面的钩子**真的被 Mixin 应用并在跑**，
+     而不是"编译通过、什么都没做"——失败的正是"去掉递增就应当红"的用例。
+  两次恢复后重跑 `build` 304/304、`runGameTest` 219/219 全绿。
+- **已知残余（写清，不当成 bug）**：
+  1. **原地改 `ItemStack` 且绕过 `Inventory` 方法**的写入（如
+     `player.getInventory().getItem(i).shrink(1)` 再 `grow(1)`）不会递增版本。`ItemStack`
+     不知道自己属于哪个槽，任何 `ItemStack` 级钩子都无法把写入归属到槽位，而全量插桩所有
+     栈类的代价与风险远大于这里要守的东西。这类写入仍被下一 tick 的 identity/content 检查
+     覆盖，**除非**同一 tick 内改回；但客户端只能发包，包最终落在已挂钩的方法上，
+     所以它不是客户端可达路径。
+  2. **`add(-1, stack)`（"找一个能放的槽"）不递增**：目标槽在方法内部才确定，若按"全部槽"
+     处理，任何无关拾取都会取消进食，比要修的 bug 更糟。落在进食槽且不复原的拾取仍被内容
+     比较抓住。
+  3. **计数窗口在 `clear`/`clearAll` 时释放**（断线、停服、关背包），所以"只增不减"是
+     **在一个窗口内**的保证；因为每个会话自带基线，释放不会让任何会话误判为"没变过"。
+- **未验证 / 不声称**：真实客户端（打开背包、进食条、取消提示）、专服与多人同步、
+  单人/局域网集成服的实际加载路径全部 **NOT RUN**——GameTest 跑在专用服务端上，`instanceof
+  ServerPlayer` 之外的那半（客户端空转、集成服加载）只有真实客户端能证明。普通玩家入口
+  **仍未开放**，本条目只关闭 D80 缺口，不构成发布许可。
+- **编号说明**：本条即 TODO 中为 D80 预留的 **D91**；D92（S4-4a）、D93（S4-4b-1）已用，
+  D89/D90 不变。
 
 ---
 
