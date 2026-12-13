@@ -317,6 +317,15 @@ public final class AttachmentNetwork {
 		EMPTY_ATTACHMENT,
 		UNKNOWN_ATTACHMENT,
 		WRONG_SLOT,
+		/**
+		 * The resolved part carries components of its own (a name, enchantments,
+		 * {@code custom_data}, …). Only the part's id is stored on the gun and
+		 * unmounting rebuilds a default stack, so installing this one would hand it
+		 * back altered; {@link AttachmentInstall} refuses it and keeps the stack as
+		 * it is (D92 revision 1). Reported, because the player has to know why the
+		 * part did not go on.
+		 */
+		MODIFIED_ATTACHMENT,
 		SLOT_OCCUPIED,
 		NO_ATTACHMENT,
 		INVENTORY_FULL;
@@ -345,6 +354,7 @@ public final class AttachmentNetwork {
 				case EMPTY_ATTACHMENT -> EMPTY_ATTACHMENT;
 				case UNKNOWN_ATTACHMENT -> UNKNOWN_ATTACHMENT;
 				case WRONG_SLOT -> WRONG_SLOT;
+				case MODIFIED_ATTACHMENT -> MODIFIED_ATTACHMENT;
 				case SLOT_OCCUPIED -> SLOT_OCCUPIED;
 				case NO_ATTACHMENT -> NO_ATTACHMENT;
 				case INVENTORY_FULL -> INVENTORY_FULL;

@@ -59,6 +59,7 @@
 	"g2xmc.attachment.empty_attachment": "该位置没有配件",
 	"g2xmc.attachment.unknown_attachment": "未知配件",
 	"g2xmc.attachment.wrong_slot": "该配件装不进这个槽位",
+	"g2xmc.attachment.modified_attachment": "该配件带有自定义组件，只能安装默认配件",
 	"g2xmc.attachment.slot_occupied": "请先卸下当前配件",
 	"g2xmc.attachment.no_attachment": "该槽位没有配件",
 	"g2xmc.attachment.inventory_full": "背包已满",

@@ -59,6 +59,7 @@
 	"g2xmc.attachment.empty_attachment": "That slot holds no attachment",
 	"g2xmc.attachment.unknown_attachment": "Unknown attachment",
 	"g2xmc.attachment.wrong_slot": "That attachment does not fit this slot",
+	"g2xmc.attachment.modified_attachment": "That attachment is customised; only plain ones can be mounted",
 	"g2xmc.attachment.slot_occupied": "Remove the current attachment first",
 	"g2xmc.attachment.no_attachment": "Nothing is mounted there",
 	"g2xmc.attachment.inventory_full": "No room in the inventory",

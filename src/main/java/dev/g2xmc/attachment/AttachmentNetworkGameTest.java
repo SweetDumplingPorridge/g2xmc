@@ -4,6 +4,7 @@ import static dev.g2xmc.attachment.AttachmentNetwork.Reply.DENIED;
 import static dev.g2xmc.attachment.AttachmentNetwork.Reply.EMPTY_ATTACHMENT;
 import static dev.g2xmc.attachment.AttachmentNetwork.Reply.INSTALLED;
 import static dev.g2xmc.attachment.AttachmentNetwork.Reply.MALFORMED;
+import static dev.g2xmc.attachment.AttachmentNetwork.Reply.MODIFIED_ATTACHMENT;
 import static dev.g2xmc.attachment.AttachmentNetwork.Reply.NO_ATTACHMENT;
 import static dev.g2xmc.attachment.AttachmentNetwork.Reply.NOT_A_GUN;
 import static dev.g2xmc.attachment.AttachmentNetwork.Reply.REMOVED;
@@ -26,7 +27,9 @@ import dev.g2xmc.player.Profiles;
 import dev.g2xmc.registry.G2Components;
 import dev.g2xmc.registry.G2Items;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.network.protocol.game.ClientboundSystemChatPacket;
 import net.minecraft.server.level.ServerPlayer;
@@ -274,6 +277,40 @@ public final class AttachmentNetworkGameTest {
 				AttachmentNetwork.applyRemove(player, removePayload(WeaponSource.INVENTORY, 0,
 						AttachmentSlot.MUZZLE)),
 				"nothing is mounted, so a remove must be refused as well");
+		helper.succeed();
+	}
+
+	/**
+	 * The intent is well formed and the position is legal; what the server resolves
+	 * is not. A part carrying components of its own cannot survive the id-only
+	 * round trip (#64, D92 revision 1), so the API refuses it — and the network
+	 * layer must report <em>that</em> refusal as its own reply instead of folding it
+	 * into "unknown part" or, worse, letting it through. Nothing is consumed and the
+	 * name stays on the pile.
+	 */
+	@GameTest(maxTicks = 40)
+	public void aModifiedPartIsRefusedWithItsOwnReply(GameTestHelper helper) {
+		ServerPlayer player = prepare(helper);
+		ItemStack gun = bareGun();
+		player.getInventory().setItem(0, gun);
+		ItemStack named = new ItemStack(G2Items.SUPPRESSOR, 1);
+		named.set(DataComponents.CUSTOM_NAME, Component.literal("Trophy suppressor"));
+		player.getInventory().setItem(9, named);
+
+		expect(helper, MODIFIED_ATTACHMENT,
+				AttachmentNetwork.applyInstall(player, installPayload(WeaponSource.INVENTORY, 0, 9,
+						AttachmentSlot.MUZZLE)),
+				"a part with a component of its own must be refused, not mounted");
+		helper.assertTrue(WeaponAttachments.of(gun).isEmpty(),
+				"a refused modified part must leave the gun bare, holds "
+						+ WeaponAttachments.of(gun));
+		helper.assertTrue(player.getInventory().getItem(9).getCount() == 1,
+				"a refused modified part must not be consumed, the pile is "
+						+ player.getInventory().getItem(9).getCount());
+		helper.assertTrue(player.getInventory().getItem(9).has(DataComponents.CUSTOM_NAME),
+				"a refused modified part must keep the component that got it refused");
+		helper.assertTrue(overlayTexts(player).contains("g2xmc.attachment.modified_attachment"),
+				"the player must be told which refusal fired, not just that something failed");
 		helper.succeed();
 	}
 
