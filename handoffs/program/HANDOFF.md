@@ -6,17 +6,20 @@
 ## 基线（2026-12-13）
 
 - 仓库：本仓库（根目录由操作者决定，下称 `<repo>`），GitHub `SweetDumplingPorridge/g2xmc`。
-- `main` = **`087e4a0`**（`fix: reject modified attachment stacks on install (#64)`，squash）。
-  其下 `39bcc65`（#63 handoffs 同步）、`edd6cac`（**#61 S4-4a 配件物品 + 服务端安装/卸下**，squash）、
+- `main` = **`8867214`**（`docs: sync the S4-4b-1 closeout and correct D92/D93 (#66)`，squash）。
+  其下 `3108e57`（**#65 S4-4b-1 C2S 意图 + 服务端自解析**，squash，D93）、
+  `087e4a0`（#64 拒绝非默认组件配件，D92 修订一）、`39bcc65`（#63 handoffs 同步）、
+  `edd6cac`（**#61 S4-4a 配件物品 + 服务端安装/卸下**，squash，D92）、
   `42ab068`（#62 D92 记录）、`0a387cb`（#60 只改 `.commandcode/agents/`）、`006ab67`（#53 文档）、
   `cee689f`（#59 记录收尾）、`1c1e00b`（#58 D90 记录）、`563f3f8`（#57 数字键守卫 squash）、
   `b3c53dc`（#56 S4 数据/效果），再往下是 #54/#47/#42/#49–#52/#39/#41/#44/#46。
-- main 基线计数：`build` **278 单测**（36 类）、`runGameTest` **204 GameTest**
-  （#61 的 275+3 / 190+10，#64 的 +0/+4）。
-- S4 状态：S4-1/S4-2/S4-3 在 main（D89）；**S4-4a（物品 + 服务端安装/卸下，D92）与其修订一
-  （D92 rev1，拒绝非默认组件配件）都已合入 main**；**S4-4b-1（C2S 意图层）在 Draft PR #65**
-  （`outcome`→`Reply` 映射、门控、限流、反馈，D93）；S4-4b 的安装界面/键位与获取途径
-  （配方/掉落/商店）仍未做，普通玩家入口仍未开放。
+- main 基线计数：`build` **292 单测**（36 类）、`runGameTest` **214 GameTest**
+  （#61 的 275+3 / 190+10，#64 的 +0/+4，#65 的 +14/+10）。
+  **产品代码含 #64（`087e4a0`）与 #65（`3108e57`）**；`8867214` 只改 handoffs，无产品代码。
+- S4 状态：S4-1/S4-2/S4-3 在 main（D89）；**S4-4a（D92）与其修订一（D92 rev1）已合入**
+  （`edd6cac` / `087e4a0`）；**S4-4b-1（C2S 意图层，D93）已合入 `3108e57`**；
+  **D80 的同 tick 槽位缺口已由 D91 实现（Draft PR #67，`8255ae3`）**，等审核/合并。
+  S4-4b 的安装界面/键位与获取途径（配方/掉落/商店）仍未做，普通玩家入口仍未开放。
 - JDK 25：由操作者设置 `JAVA_HOME` 指向本机 JDK 25；文档不写死安装路径。
   本机 `JAVA_HOME` 默认可能仍指向 JDK 21，跑 Gradle 前显式改成 JDK 25。
 - 网络：Maven 用 Aliyun 镜像。本机 `gh` 现可用（`gh pr create/edit/view/checks` 均成功），
@@ -28,7 +31,9 @@
 
 | PR | 分支 / worktree | tip | 状态 |
 | --- | --- | --- | --- |
-| **#65** | `feat/20261213-s4-attachment-net` / `.wt/s4-net` | `1901ba7` | **Draft**；S4-4b-1：两个 C2S 意图包（只带位置）+ 服务端自解析 + `-Dg2xmc.attachments` 与 GAMEMASTER 双门控 + `RequestBudget.Channel.ATTACHMENT` + overlay 反馈；**292 单测 / 214 GameTest**；反向验证 3 条精确失败；`DECISIONS.md` **D93** |
+| **#67** | `feat/20261213-d91-slot-version` / `.wt/d91-slot` | `8255ae3` | **Draft**；**D91**：关闭 D80 的同 tick 槽位缺口——`CombatSlotVersions` 单调写计数 + `InventoryMixin` 10 注入点 + 5 GameTest；**304 单测 / 219 GameTest**；反向验证 A/B 两轮各「4 条同时红」；`DECISIONS.md` **D91**；普通入口未开 |
+| **#66** | `docs/20261213-post-s4-4b1-sync` / `.wt/director` | `807662f` → main `8867214` | **已合入**（squash）；只改 handoffs（程序组记录 + 共享事实），**无产品代码** |
+| **#65** | `feat/20261213-s4-attachment-net` / `.wt/s4-net` | `1901ba7` → main `3108e57` | **已合并**（squash）；S4-4b-1：两个 C2S 意图包（只带位置）+ 服务端自解析 + `-Dg2xmc.attachments` 与 GAMEMASTER 双门控 + `RequestBudget.Channel.ATTACHMENT` + overlay 反馈；**292 单测 / 214 GameTest**；反向验证 3 条精确失败；`DECISIONS.md` **D93** |
 | **#64** | `fix/20261213-attachment-components` / `.wt/attach-components` | `9abfd02` → main `087e4a0` | **已合并**（squash）；S4-4a 修订一：`Outcome.MODIFIED_ATTACHMENT`，安装拒绝非默认组件配件且原栈不动，卸下仍给默认栈（**D92 修订一**）；278 单测 / 204 GameTest |
 | **#61** | `feat/20261213-s4-attachment-items` / `.wt/s4-items` | `fd1c1d5` → main `edd6cac` | **已合并**（squash）；S4-4a 配件物品（占位美术）+ 服务端 `AttachmentInstall` + 10 GameTest / 3 单测（D92）；UI/配方/掉落/网络入口仍无 |
 | **#56** | `feat/20261213-s4-attachments` / `.wt/s4-attachments` | `ed9bb64` → main `b3c53dc` | **已合并**（squash）；S4-1/S4-2/S4-3（D89）；273 单测 / 189 GameTest |
@@ -41,7 +46,82 @@
 | #46 | `fix/20261212-downed-state` | `9f9a0a4` 合并提交 | **已按 D87 合并**（D83）；C3a/C3b 实机 PASS，C3c/E/B 仍待测试组 |
 | #43 | `fix/hud-on-death-screen` | `ebe5fd6` | 已关闭（被 #44 取代） |
 
-## 本轮同步（2026-12-13，S4-4b-1：配件安装/卸下的 C2S 意图，PR #65）
+## 本轮同步（2026-12-13，D91：战斗背包进食的槽位写计数，Draft PR #67）
+
+- **背景**：D80（#42 评审 2026-12-12 记录）指出 `CombatEating` 每个服务端 tick 重读进食槽，与
+  开始时的快照比「同一个 `ItemStack` 对象」+「`ItemStack.matches` 内容」。两个判据**都只在 tick
+  边界采样**，所以「在这个 tick 改掉、又在同一个 tick 改回去」完全不可见：下个 tick 读到的对象与
+  内容都与快照一致，会话继续，物品被吃掉。客户端在一个 tick 内发一组包就足以制造这种写入，
+  因此这是放开普通玩家入口前的硬门槛。基线 `main` `8867214`；分支
+  `feat/20261213-d91-slot-version`（`.wt/d91-slot`），tip **`8255ae3`**，**Draft PR #67**
+  （`mergeable_state=clean`，未合并）。
+- **方案（写进 `DECISIONS.md` D91）**：选**单调写计数**，不选「在 `Inventory` 入口拦截写入」。
+  新增 `CombatSlotVersions`——每玩家 `int[36]`（`Inventory.INVENTORY_SIZE`）写计数，服务端
+  `Inventory` 侧钩子在**写入发生时**把对应槽加一；会话开始时记下该槽基线，`tick` **先**比版本，
+  变过即走既有的 `Cancel.SOURCE_CHANGED`，**哪怕内容此刻与快照完全一致**。关键是
+  **恢复内容不能恢复历史**：计数记录「发生过什么」而不是「现在是什么」，所以 revert 天然无效，
+  也没有任何「计数重置回快照值」的路径。按槽记录是刻意的：只有进食槽被写才取消，别的槽被写
+  （拾取、合成产物、挪到 9 号格）不打断一次 32 tick 的进食。
+- **为什么是 Mixin（已核对 26.2 源码）**：26.2 没有库存写入回调——`fabric-item-api-v1` 管组件
+  默认值/附魔/tooltip/点击，`fabric-transfer-api-v1` 是**自愿实现**的 `Storage`（原版 `Inventory`
+  不实现），`fabric-menu-api-v1` 是菜单类型。原版 `Inventory#setChanged`/`timesChanged`
+  （`Inventory.java:457-463`）也**不可用**：它只在 `AbstractContainerMenu#broadcastChanges` 里被
+  调用，`setItem`/`removeItem`/`add`/`pickSlot` 一个都不碰它。`Inventory` **没有唯一写入漏斗**，
+  因此 `InventoryMixin` 注入 **10 个点**：精确槽位 6 个（`setItem`、`removeItem(II)`、
+  `removeItemNoUpdate`、`setSelectedItem`、`pickSlot`、`add(I,ItemStack)Z` 的 `slot >= 0` 分支），
+  整体覆盖 4 个（`addAndPickItem`、`removeItem(ItemStack)`、`dropAll`、`clearContent`）；
+  `replaceWith`/`load` 逐槽调 `setItem`，已被覆盖。配置 `defaultRequire: 1`，任何目标签名消失都
+  **启动即失败**，不会静默丢守卫。
+- **配置放 common 而不是 server**：单人/局域网把逻辑服务端跑在物理客户端里，`environment: server`
+  在那里会被**静默跳过**，而专用服 GameTest 仍会全绿（与 `FoodDataMixin` 同理）。
+  **不碰客户端预测**：钩子先判 `inventory.player instanceof ServerPlayer`；单人/局域网里集成服的
+  `ServerPlayer` 与客户端 `LocalPlayer` **共用同一个 UUID**，只按 UUID 判会让本地玩家的预测写入
+  结束权威会话。D90 的客户端处理一行未改。
+- **落点**（8 文件 +716/−14）：新 `combat/CombatSlotVersions.java`、
+  `mixin/server/InventoryMixin.java`、`g2xmc.common.mixins.json`（新增 common 配置条目）、
+  `CombatEating`（tick 先比版本）、`SliceGameTest` +5、`CombatSlotVersionsTest`（11 条）、
+  `MixinEnvironmentTest`（+1，钉住配置归属）、`DECISIONS.md`（**D91**，116 行）。
+  **没有新依赖、没有版本变更、没有 client-only 类、没有改 review/test/art/security 文件。**
+- **测试（JDK 25，本机 `.wt/d91-slot` head `8255ae3`）**：`build` **304 单测 / 37 类**，
+  0 失败 0 跳过（main 的 292 + 11 + 1）；`runGameTest` **`All 219 required tests passed`**
+  （main 的 214 + 5）。新增 GameTest：同 tick 换面包再换回**原对象**（D80 本体）/
+  `removeItemNoUpdate` 再放回 / `setSelectedItem` 换手槽再换回 / `clearContent` + 放回（整体覆盖
+  路径）/ **对照**：同 tick 写 5 号槽两次，进食照常完成且只消耗一个。
+- **反向验证 A/B（两组都是「4 条同时红、对照组仍绿」，各自恢复后重跑 304/304、219/219 全绿）**：
+  - **A. 短路 `tick` 的版本检查**（`if (false && …)`）→ `4 required tests failed`：
+    `a write reverted inside one tick must still cancel the request on tick 0`、
+    `a remove-then-restore inside one tick must cancel the request on tick 0`、
+    `a reverted hand-slot write must cancel the request on tick 0`、
+    `a clear-and-restore inside one tick must cancel the request on tick 0`。
+  - **B. 把 mixin 的 `bumped` 变成 no-op**（临时 VM 参数）→ 同样 4 条以同样文案精确失败。
+    这组是关键：证明钩子**真的被 Mixin 应用并在跑**，不是「编译通过、什么都没做」。
+    临时改动与 VM 参数均已恢复，`git diff` 无残留。
+- **已知残余（D91 正文写清，不是 bug）**：绕过 `Inventory` 方法直接原地改 `ItemStack`
+  （`getItem(i).shrink()` 再 `grow()`）**不递增版本**——`ItemStack` 不知道自己属于哪个槽，任何
+  `ItemStack` 级钩子都无法归属槽位；这类写入仍由下一 tick 的内容比较覆盖，**除非**同 tick 改回，
+  而客户端只能发包、包最终落在已挂钩的方法上，所以不是客户端可达路径。
+  另：`add(-1, stack)`（找空位）不递增，否则任何无关拾取都会取消进食。
+- **未验证 / 不声称（全部 NOT RUN）**：**真实客户端**（打开背包、进食条、取消提示）；
+  **专服/多人同步**；**单人/局域网集成服的实际加载路径**——`MixinEnvironmentTest` 只钉住配置归属，
+  `instanceof ServerPlayer` 之外那半（客户端空转）只有真实客户端能证明。GameTest 跑在专用服务端 +
+  mock 连接上，不构成实机 PASS。
+- **普通玩家入口仍未开放**：`CombatBackpack.clientEntryAllowed` 仍是
+  `-Dg2xmc.combatBackpack=true` + GAME MASTER。D91 只关闭 D80 缺口，**不构成发布许可**，
+  也不替代 S3c 的实机清单 T1–T8。
+- **程序组记录在本 docs 分支**（`docs/20261213-d91-handoff`），不混进 #67；`DECISIONS.md` 的 D91
+  索引行与正文随 #67，本分支**没有**复制（复制会让索引/正文在合并前先漂移并在合并时冲突）。
+- **docs 分支验证**（JDK 25，本机 `.wt/d91-docs`）：
+  `./gradlew cleanTest test --tests "dev.g2xmc.DecisionsIndexTest" --console=plain --no-daemon`
+  → **6/6 PASSED，0 失败 0 错误 0 跳过**（`build/test-results/test/TEST-dev.g2xmc.DecisionsIndexTest.xml`
+  记 `tests=6`）。该分支只改 `handoffs/program/*`，产品代码与 `DECISIONS.md` 零改动，所以完整
+  `build` 计数应与 main 的 292/36 类一致，**本轮没跑**（未声称）。
+  **已知盲区**：`DecisionsIndexTest` 只校验 `DECISIONS.md`，**不读 `PLAN.md`**，因此上面
+  `PLAN.md` 决策索引里的 `D91=#67`（正文只在 #67）不会被任何测试发现写错；已记入 `TODO.md`。
+- **`PROGRESS.md` 未改**：它最新一条是 2026-12-13 的 S3c（D85），**S4 的 #56/#61/#64/#65 与 #66
+  从未进过它**；本轮只补 D91 一行会让它更不一致，重写 S4/D80 那一段属无关大改，留待单独一轮。
+  提醒：该 S3c 条目仍写着「同 tick 外部源槽变更约束仍待完成」，D91 合入后需与它一起改。
+
+## 上一轮同步（2026-12-13，S4-4b-1：配件安装/卸下的 C2S 意图，PR #65 → main `3108e57`）
 
 - **背景**：S4-4a（D92）只有服务端 API 与 `/g2 attachment` 调试入口。S4-4b-1 只补**意图层**：
   两个 C2S 包 + 服务端自解析 + 限流 + 反馈；**不做 UI、不做获取途径、不开普通玩家入口**。
@@ -85,7 +165,8 @@
      `a part with a component of its own must be refused, not mounted: expected MODIFIED_ATTACHMENT, got UNKNOWN_ATTACHMENT on tick 0`。
   恢复后重跑 292/292、214/214 全绿。
 - **提交**：`c7e1ed5` 功能 → `b4a0d1a` 合并 main → `e1c6e48` 新 Outcome 映射 → `1901ba7` D93；
-  PR **#65**（Draft，未合并）。
+  PR **#65** 已由 owner 以 squash 合入 main `3108e57`（2026-12-13）；随后 #66 把程序组记录
+  同步进 main `8867214`（只改 handoffs）。
 - **未验证 / 不声称**：安装界面/键位、配方/掉落/商店等获取途径、客户端发包路径（本切片不含客户端
   发送代码）、HUD 图标与 tooltip 镜像、真实客户端/专服/多人/画面 → 全部 **NOT RUN / DEFERRED**。
   GameTest 跑在专用服务端 + mock 连接上，不构成实机 PASS。
@@ -188,9 +269,11 @@
 ## 当前阻塞 / 不变量
 
 1. **D86 已执行完毕**：#42 已合入 `0c24633`，#47 已同步并合入 `cc19d72`。
-   剩下的是测试组 T1–T8（在 main 上实机）与 D80 收口；合并 ≠ 实机通过 ≠ 对玩家开放。
-2. **D80 仍开放**（放普通入口前的硬门槛）：两次 tick 检查之间“改完又改回”不可见；需要
-   服务端槽位版本或 Inventory 修改拦截。没有补上之前不得开放普通玩家入口。
+   剩下的是测试组 T1–T8（在 main 上实机）与 D91 的审核/合并处置；合并 ≠ 实机通过 ≠ 对玩家开放。
+2. **D91 已实现、待审核/合并；普通玩家入口仍关闭**：D80 的同 tick 缺口（两次 tick 检查之间
+   “改完又改回”不可见）已由 **D91**（Draft PR #67，`8255ae3`）用服务端**单调槽位写计数**关闭，
+   但 PR 仍是 Draft，等审核/owner 处置；**D91 合入不等于实机通过，也不等于对玩家开放**。
+   普通玩家入口继续保持关闭。
 3. **C2S/普通玩家入口默认关闭**：`-Dg2xmc.combatBackpack=true` + GAME MASTER；`/g2` 是
    唯一调试入口。#47 的实机清单 T1–T8 仍由测试组执行，程序组不代跑。
 4. **#48 是测试补强**，产品代码未改；按 D87 可合入，但需审核/owner 处理。
@@ -199,11 +282,11 @@
 6. **#55 / #57 的真实客户端项未跑**：数字键守卫的 drain 逻辑与 mixin 实际 apply 只有
    真实客户端能证明；见下一节。不因为 275/190 通过就标 PASS。
 7. **S4-4b 的剩余部分**：S4-4a（物品 + 服务端 API，D92）、其修订一（D92 rev1）和
-   S4-4b-1（C2S 意图层，**Draft PR #65**，D93）都已落地，但**安装界面/键位**与
+   S4-4b-1（C2S 意图层，**已合入 main `3108e57`**，D93）都已落地，但**安装界面/键位**与
    **配方、掉落、商店等获取途径**仍不存在；普通玩家入口仍未开放。
    `/g2 attachment …` 与 C2S 意图都挂在 debug/operator 门控后面，不是玩家路径。
    实机验收（图标/名称/多人同步/装卸反馈）`NOT RUN`，归测试组，程序组不代跑。
-   #65 等审核处置；D80 仍是开放普通入口前的硬门槛。
+   D80 已由 **D91**（Draft #67）实现，等审核/合并；放开普通玩家入口仍是**独立决定**。
 
 ## 最近一次同步（2026-12-13，#55 修复分支并入 S4 之后的 main，D89→D90 重编号）
 
