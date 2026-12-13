@@ -69,7 +69,8 @@
   #70（`661c160`）、#71（`8fae734`）也已在 main。本轮只做一次**普通 merge** 把本分支对齐到真实状态。
 - **操作**：`git status` 确认工作树干净（无未提交改动、无半反证残留）→ `git fetch origin --prune`
   → `git merge origin/main`（`1ca95b1`）。**普通 merge，无 rebase、无 force-push、未改任何已发布
-  提交信息**。
+  提交信息**。产出 merge commit **`4fdd6e0`**（父母 `fda59c1` + `1ca95b1`），随后一个只改本节
+  前后标题措辞的 **`f6faa98`**；分支 tip 以 `git log` 为准（本轮记录提交 `fda59c1..f6faa98`）。
 - **冲突（3 个文件）与处置**：`handoffs/program/HANDOFF.md`、`PROMPT.md`、`TODO.md` 是两侧都新增
   段落/表格行，`handoffs/program/PLAN.md` 自动合并（#70/#71 没碰它）。处置原则：
   **两侧都保留，不丢任一侧**——
