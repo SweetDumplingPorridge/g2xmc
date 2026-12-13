@@ -5511,7 +5511,13 @@ public final class SliceGameTest {
 		helper.succeed();
 	}
 
-	/** Taking the item out and putting the same object back inside one tick is a write too. */
+	/**
+	 * Taking the item out and putting the same object back inside one tick is a write too.
+	 *
+	 * <p>The counter is asserted <b>between</b> the two writes on purpose: the restore is
+	 * a hooked {@code setItem} of its own, so a test that only looked afterwards would stay
+	 * green even if {@code removeItemNoUpdate} had no bump at all.
+	 */
 	@GameTest(maxTicks = 60)
 	public void aSameTickSlotRemovalAndRestoreCancelsTheEat(GameTestHelper helper) {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
@@ -5523,13 +5529,21 @@ public final class SliceGameTest {
 		ItemStack original = player.getInventory().getItem(0);
 		helper.assertTrue(dev.g2xmc.combat.CombatEating.start(player, 0, "")
 				== dev.g2xmc.combat.CombatEating.Start.STARTED, "precondition: the eat started");
+		int beforeRemoval = dev.g2xmc.combat.CombatSlotVersions.version(player.getUUID(), 0);
 
 		ItemStack taken = player.getInventory().removeItemNoUpdate(0);
 		helper.assertTrue(taken == original && player.getInventory().getItem(0).isEmpty(),
 				"precondition: the slot was emptied");
+		int afterRemoval = dev.g2xmc.combat.CombatSlotVersions.version(player.getUUID(), 0);
+		helper.assertTrue(afterRemoval == beforeRemoval + 1,
+				"removeItemNoUpdate must bump the eaten slot on its own, before any restore, was "
+						+ beforeRemoval + " -> " + afterRemoval);
+
 		player.getInventory().setItem(0, taken);
 		helper.assertTrue(player.getInventory().getItem(0) == original,
 				"precondition: the same stack is back in the slot");
+		helper.assertTrue(dev.g2xmc.combat.CombatSlotVersions.version(player.getUUID(), 0)
+				== afterRemoval + 1, "the restore is a second write and must be counted too");
 
 		dev.g2xmc.combat.CombatEating.tick(player);
 		helper.assertFalse(dev.g2xmc.combat.CombatEating.isEating(player),
@@ -5602,7 +5616,14 @@ public final class SliceGameTest {
 		helper.succeed();
 	}
 
-	/** A wholesale inventory write cleared and restored inside one tick is still a write. */
+	/**
+	 * A wholesale inventory write cleared and restored inside one tick is still a write.
+	 *
+	 * <p>{@code clearContent} is asserted before the restore for the same reason as the
+	 * remove case: the restore is a hooked {@code setItem}, so a late assertion could pass
+	 * on its bump alone. A second, unrelated slot is checked as well, because the injector
+	 * marks every slot rather than just the eaten one.
+	 */
 	@GameTest(maxTicks = 60)
 	public void aSameTickInventoryClearAndRestoreCancelsTheEat(GameTestHelper helper) {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
@@ -5614,11 +5635,23 @@ public final class SliceGameTest {
 		ItemStack original = player.getInventory().getItem(0);
 		helper.assertTrue(dev.g2xmc.combat.CombatEating.start(player, 0, "")
 				== dev.g2xmc.combat.CombatEating.Start.STARTED, "precondition: the eat started");
+		int beforeClear = dev.g2xmc.combat.CombatSlotVersions.version(player.getUUID(), 0);
+		int otherSlotBeforeClear = dev.g2xmc.combat.CombatSlotVersions.version(player.getUUID(), 5);
 
 		player.getInventory().clearContent();
+		int afterClear = dev.g2xmc.combat.CombatSlotVersions.version(player.getUUID(), 0);
+		helper.assertTrue(afterClear == beforeClear + 1,
+				"clearContent must bump the eaten slot on its own, before any restore, was "
+						+ beforeClear + " -> " + afterClear);
+		helper.assertTrue(dev.g2xmc.combat.CombatSlotVersions.version(player.getUUID(), 5)
+				== otherSlotBeforeClear + 1,
+				"clearContent must mark every slot, not only the eaten one");
+
 		player.getInventory().setItem(0, original);
 		helper.assertTrue(player.getInventory().getItem(0) == original,
 				"precondition: the slot reads as untouched again");
+		helper.assertTrue(dev.g2xmc.combat.CombatSlotVersions.version(player.getUUID(), 0)
+				== afterClear + 1, "the restore is a second write and must be counted too");
 
 		dev.g2xmc.combat.CombatEating.tick(player);
 		helper.assertFalse(dev.g2xmc.combat.CombatEating.isEating(player),
@@ -5632,6 +5665,11 @@ public final class SliceGameTest {
 	 * {@code getSuitableHotbarSlot()} picks, not with the previously selected one. A
 	 * pick-block that moves some other slot must therefore leave an eat alone; bumping the
 	 * old selection instead would cancel it for a slot nothing wrote.
+	 *
+	 * <p>The two swapped slots are asserted to have moved their counter. {@code pickSlot}
+	 * writes them with {@code items.set}, so nothing else in the game can mark them: the
+	 * assertions are what proves the injector is actually there, instead of the test
+	 * staying green after the hook is deleted.
 	 */
 	@GameTest(maxTicks = 120)
 	public void aPickSlotAwayFromTheEatenSlotKeepsTheEat(GameTestHelper helper) {
@@ -5650,14 +5688,31 @@ public final class SliceGameTest {
 		var consumable = eaten.get(DataComponents.CONSUMABLE);
 		helper.assertTrue(consumable != null, "the fixture needs a consumable apple");
 		int ticks = consumable.consumeTicks();
+		int eatenBeforePick = dev.g2xmc.combat.CombatSlotVersions.version(player.getUUID(), 0);
+		int pickTargetBefore = dev.g2xmc.combat.CombatSlotVersions.version(player.getUUID(), 1);
+		int pickSourceBefore = dev.g2xmc.combat.CombatSlotVersions.version(player.getUUID(), 5);
 
 		// selected is 0 and slot 0 holds the food, so getSuitableHotbarSlot() returns the
 		// first empty hotbar slot (1) and pickSlot(5) swaps 1 with 5. Slot 0 is untouched.
 		player.getInventory().pickSlot(5);
 		helper.assertTrue(player.getInventory().getSelectedSlot() != 0,
 				"precondition: pickSlot moved the selection off the eaten slot");
+		helper.assertTrue(player.getInventory().getSelectedSlot() == 1,
+				"precondition: the empty hotbar slot 1 is the swap target, was "
+						+ player.getInventory().getSelectedSlot());
 		helper.assertTrue(player.getInventory().getItem(0) == eaten,
 				"precondition: pickSlot must not touch the eaten slot");
+		helper.assertTrue(dev.g2xmc.combat.CombatSlotVersions.version(player.getUUID(), 1)
+				== pickTargetBefore + 1,
+				"pickSlot must mark the slot it writes with items.set, was " + pickTargetBefore
+						+ " -> " + dev.g2xmc.combat.CombatSlotVersions.version(player.getUUID(), 1));
+		helper.assertTrue(dev.g2xmc.combat.CombatSlotVersions.version(player.getUUID(), 5)
+				== pickSourceBefore + 1,
+				"pickSlot must mark the swapped-in slot as well, was " + pickSourceBefore
+						+ " -> " + dev.g2xmc.combat.CombatSlotVersions.version(player.getUUID(), 5));
+		helper.assertTrue(dev.g2xmc.combat.CombatSlotVersions.version(player.getUUID(), 0)
+				== eatenBeforePick, "pickSlot must not mark the eaten slot, was " + eatenBeforePick
+						+ " -> " + dev.g2xmc.combat.CombatSlotVersions.version(player.getUUID(), 0));
 
 		dev.g2xmc.combat.CombatEating.tick(player);
 		helper.assertTrue(dev.g2xmc.combat.CombatEating.isEating(player),
