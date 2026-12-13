@@ -11,6 +11,10 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
  * <p>The server decides whether it is allowed (combat, not downed) and owns the
  * session lifetime; this packet is only the screen's open intent. S3c binds the
  * real backpack screen to it.
+ *
+ * @deprecated S3c uses {@link dev.g2xmc.combat.CombatBackpackNetwork.OpenPayload}
+ * ({@code combat_backpack_open_v2}); this v1 payload is no longer registered and
+ * remains only for the legacy codec test.
  */
 public record CombatBackpackOpenPayload() implements CustomPacketPayload {
 	public static final CustomPacketPayload.Type<CombatBackpackOpenPayload> TYPE =

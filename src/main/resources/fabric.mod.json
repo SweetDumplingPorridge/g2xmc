@@ -29,7 +29,8 @@
 			"dev.g2xmc.client.G2xmcClient"
 		],
 		"fabric-gametest": [
-			"dev.g2xmc.gametest.SliceGameTest"
+			"dev.g2xmc.gametest.SliceGameTest",
+			"dev.g2xmc.combat.CombatBackpackGameTest"
 		]
 	},
 	"depends": {

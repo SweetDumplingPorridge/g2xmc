@@ -3,6 +3,10 @@ package dev.g2xmc.client;
 import com.mojang.blaze3d.platform.InputConstants;
 
 import dev.g2xmc.G2xmc;
+import dev.g2xmc.client.screen.CombatBackpackInput;
+import dev.g2xmc.client.screen.CombatBackpackScreen;
+import dev.g2xmc.combat.CombatBackpackMenu;
+import net.minecraft.client.gui.screens.MenuScreens;
 import dev.g2xmc.net.CombatActionPayload;
 import dev.g2xmc.net.DodgePayload;
 import dev.g2xmc.net.SkillCastPayload;
@@ -49,6 +53,8 @@ public final class G2xmcClient implements ClientModInitializer {
 
 	@Override
 	public void onInitializeClient() {
+		MenuScreens.register(CombatBackpackMenu.TYPE, CombatBackpackScreen::new);
+		CombatBackpackInput.init();
 		skillOne = KeyMappingHelper.registerKeyMapping(new KeyMapping(
 				"key.g2xmc.skill_one", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_R,
 				KeyMapping.Category.GAMEPLAY));
@@ -93,6 +99,13 @@ public final class G2xmcClient implements ClientModInitializer {
 
 		G2Hud combatHud = new G2Hud();
 		HudElementRegistry.attachElementAfter(VanillaHudElements.HOTBAR, G2xmc.id("skill_hud"), combatHud);
+
+		ClientPlayNetworking.registerGlobalReceiver(dev.g2xmc.net.CombatEatProgressPayload.TYPE,
+				(payload, context) -> context.client().execute(() -> {
+					if (context.client().gui.screen() instanceof CombatBackpackScreen screen) {
+						screen.acceptProgress(payload);
+					}
+				}));
 
 		ClientPlayNetworking.registerGlobalReceiver(SkillCooldownPayload.TYPE, (payload, context) ->
 				context.client().execute(() -> SkillCooldownState.start(payload.skillId(), payload.ticks())));

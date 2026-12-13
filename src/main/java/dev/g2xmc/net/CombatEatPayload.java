@@ -15,6 +15,10 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
  * from its own inventory. {@code requestId} scopes one attempt so a replay inside
  * its TTL cannot start a second eat. {@code expectedItem} is untrusted and only
  * used as a diagnostic hint; the slot mapping comes from the server session.
+ *
+ * @deprecated S3c uses {@link dev.g2xmc.combat.CombatBackpackNetwork.EatPayload}
+ * ({@code combat_backpack_eat_v2}) with the menu id/session/request binding; this
+ * v1 payload is no longer registered and remains only for the legacy codec test.
  */
 public record CombatEatPayload(UUID requestId, int slot, String expectedItem) implements CustomPacketPayload {
 	/** Longest accepted item-id hint; anything longer is malformed, not a catalog key. */
