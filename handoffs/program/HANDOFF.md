@@ -6,20 +6,24 @@
 ## 基线（2026-12-13）
 
 - 仓库：本仓库（根目录由操作者决定，下称 `<repo>`），GitHub `SweetDumplingPorridge/g2xmc`。
-- `main` = `cc19d72`：**S3 已全部合入**——#42（`0c24633`，squash，S3a/S3b/进度包）与
-  #47（`cc19d72`，squash，S3c 战术背包）。其下是 `4d7271c`（#49/#50/#51/#52）与
-  `9f9a0a4`（#39 S1+S2、#41 文档、#44 D82、#46 D83）。
-- #42 最终计数：`build` **255 单测**、`runGameTest` **183 GameTest**；
-  #47 合并后：**255 单测 / 185 GameTest**。
+- `main` = `3784a00`（`docs: record the S3 closeout and the cloud docs review (#54)`）：
+  **S3 已全部合入**——#42（`0c24633`，squash，S3a/S3b/进度包）与
+  #47（`cc19d72`，squash，S3c 战术背包），其上再叠 #54 的文档提交。
+  其下是 `4d7271c`（#49/#50/#51/#52）与 `9f9a0a4`（#39 S1+S2、#41 文档、#44 D82、#46 D83）。
+- 合并后的计数：`build` **255 单测**、`runGameTest` **185 GameTest**
+  （本轮 #55 之后为 **257 单测 / 186 GameTest**）。
 - JDK 25：由操作者设置 `JAVA_HOME` 指向本机 JDK 25；文档不写死安装路径。
 - 网络：Maven 用 Aliyun 镜像；`gh` 的 GraphQL 端点在本机 TLS 超时，读取 PR/CI 状态改用 REST
-  （`api.github.com` 可直连）。文档不写死代理。
+  （`api.github.com` 可直连）。开 PR 用
+  `Invoke-RestMethod -Method Post .../pulls`（`gh pr create` 会走 GraphQL 而超时）。
+  文档不写死代理。
 - 只跑 `runClient` / `runServer` / `runGameTest`，不启动用户真实 Minecraft。
 
 ## 开放 PR / 分支
 
 | PR | 分支 / worktree | tip | 状态 |
 | --- | --- | --- | --- |
+| **#57** | `fix/20261213-hotbar-number-keys` / `.wt/hotbar-lock` | `2fce154` | Draft；issue #55 客户端数字键守卫（D89）；257 单测 / 186 GameTest；真实客户端 NOT RUN |
 | **#42** | `feat/20261212-s3a-combat-eat` / `.wt/s3a` | `0c24633` | **已合并**（squash）；S3a+S3b+进度包；255 单测 / 183 GameTest；C2S 默认关闭 |
 | **#47** | `feat/s3c-tactical-backpack` / `.wt/s3c` | `cc19d72` | **已合并**（squash）；S3c 战术背包（D85/D86）；255 单测 / 185 GameTest；T1–T8 仍待实机 |
 | **#53** | `docs/fix-security-agent-handoff-links` | `701357f` | 云端文档 PR；本地审核 **APPROVE**（评论 7668400233）；等云端合并 |
@@ -40,6 +44,51 @@
 4. **#48 是测试补强**，产品代码未改；按 D87 可合入，但需审核/owner 处理。
 5. **#46 的未完成实机项**：C3c 阈值瞬间、C2 预锁定、E 的苦力怕/末影人完整回归、B1/B2/B3。
    不把 GameTest 当作实机 PASS。
+6. **#55 / #57 的真实客户端项未跑**：数字键守卫的 drain 逻辑与 mixin 实际 apply 只有
+   真实客户端能证明；见下一节。不因为 257/186 通过就标 PASS。
+
+## 本轮同步（2026-12-13，issue #55 客户端数字键守卫）
+
+- **问题**：战斗模式下 1–9 数字键仍会切槽。26.2 的 `Minecraft#handleKeybinds`
+  （`Minecraft.java:1969-1981`）自己 `consumeClick()` 九个 `options.keyHotbarSlots` 并直接
+  `player.getInventory().setSelectedSlot(i)`，即**先预测、后发包**；服务端
+  `handleSetCarriedItem` 拒绝并回 `ClientboundSetHeldSlotPacket` 纠正，客户端于是先错一个 tick。
+  滚轮早有 `ClientHotbarScrollEvents`，数字键没有任何 FAPI 事件。
+- **修法（D89）**：新增客户端 `MinecraftMixin`，在 `handleKeybinds` 的 `HEAD` drain
+  `options.keyHotbarSlots[]`，判定走新增的
+  `CombatHandPolicy#refusesHotbarSwitch(managed, stance)`。**没有**拦
+  `Inventory#setSelectedSlot`（那条路径同时承载服务端纠正包）。服务端拒绝 + 纠正、
+  滚轮事件、创造/旁观豁免全部保留；守卫只读本地玩家自己的按键与自己的 `ClientCombat`，
+  hosted world 不会替客人决定。
+- **改动面**（8 文件 +234/−5）：`src/client/.../mixin/client/MinecraftMixin.java`（新）、
+  `g2xmc.client.mixins.json`、`combat/CombatHandPolicy.java`、`CombatHandPolicyTest`、
+  `MixinEnvironmentTest`、`SliceGameTest`，以及 `LocalPlayerMixin` /
+  `CombatClientInteraction` 的两处注释纠正（原文写“数字键由服务端拦”）。无版本变更。
+- **验证**（JDK 25，本机 `.wt/hotbar-lock`）：`build` **257 单测** 0 失败 0 跳过；
+  `runGameTest` **All 186 required tests passed**。+2 单测、+1 GameTest，没有删除或放宽任何
+  既有测试。`CombatHandPolicy.allowsHotbarSwitch` 的 stance 真值表原本就有覆盖，本轮引用；
+  `ServerGamePacketListenerMixin#handleSetCarriedItem` 此前**零自动化覆盖**，本轮是首个。
+- **反向验证**（每次只拆一处，跑完还原）：
+  1. `refusesHotbarSwitch` 改成 `return false` → 单测
+     `theNumberKeyGuardOnlyRefusesManagedPlayersInCombat` 失败：
+     `expected: <true> but was: <false>`。
+  2. `g2xmc.client.mixins.json` 删掉 `MinecraftMixin` → `MixinEnvironmentTest
+     .theHotbarNumberKeyMixinLoadsOnlyOnTheClient` 失败：
+     `MinecraftMixin must be registered in a mixin config ...`。
+  3. 服务端 `handleSetCarriedItem` 注入改成直接 `return` → GameTest 失败：
+     `in combat the server must not apply the slot change, has 6 on tick 0`。
+  三次还原后重跑：257/257、186/186 全绿。
+- **拆不掉的部分（如实记录）**：把 `MinecraftMixin` 里 drain 的那几行删掉**没有任何自动测试
+  会红**。GameTest 跑专用服务端，没有 `Minecraft` 实例，`handleKeybinds` 根本不执行；
+  mixin 是否真的 apply 也只在客户端启动时体现（`defaultRequire: 1`，目标方法解析失败会直接
+  崩启动）。以下全部 **NOT RUN**，交测试组：拔枪/收枪两姿态按 1–9 槽位不动；退出战斗后恢复；
+  创造/旁观照常；滚轮仍被拦；客户端启动日志无 mixin apply 失败；多人下一个人的战斗状态不影响
+  另一个人的数字键。
+- **未做**：未合并、未 push main、未改版本/加依赖、未改 review/test/art/security 的交接文件。
+  程序组记录在本 docs 分支，不混进修复 PR。
+- **PROGRESS.md 未改**：它是 M1 阶段的快照（“5 个行为测试”“无 HUD”），与本轮修复没有可对齐的
+  行；重写它属于无关大改，留待单独一轮处理。
+
 
 ## 最近一次同步（2026-12-13，#47 并入 #42 之后的 main）
 

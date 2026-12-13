@@ -89,6 +89,7 @@
 | [D86](#d86--s3c-整栈合并顺序42-先47-后issue-38) | 2026-12-12 | #47 整栈合并顺序 | 已执行：#42 于 0c24633 合入，待 #47 复审 |
 | [D87](#d87--开发期合并与实机验收分开) | 2026-12-13 | 开发期合并与实机验收分开 | 生效 |
 | [D88](#d88--公开仓库的信息披露边界与交接文档的授权边界) | 2026-12-12 | 披露分档、交接文档授权边界、去机器专属值 | 生效 |
+| [D89](#d89--客户端预测缺口在输入层拦而不是拦-inventorysetselectedslot) | 2026-12-13 | 客户端预测缺口在输入层拦 | 生效 |
 
 ---
 
@@ -1738,4 +1739,46 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
 - **验证**：仓库扫描确认 `handoffs/` 与 `HANDOFF.md` 中不再出现 `C:\Users`、
   `D:\G2_Depart`、`.jdks`、`127.0.0.1:12000`；文件里无令牌/私钥/明文凭据（静态检查）；
   本轮为文档改动，不涉及 Minecraft 实机。
+
+---
+
+## D89 — 客户端预测缺口在输入层拦，而不是拦 `Inventory#setSelectedSlot`
+
+- **日期**：2026-12-13
+- **背景**：issue #55。战斗模式下 1–9 数字键仍然切槽。`Minecraft#handleKeybinds`
+  （26.2：`Minecraft.java:1969-1981`）自己 `consumeClick()` 九个
+  `options.keyHotbarSlots`，然后直接
+  `player.getInventory().setSelectedSlot(i)`——**在任何数据包之前**就改了本地槽位。
+  服务端的 `ServerGamePacketListenerMixin#handleSetCarriedItem` 已经拒绝并回
+  `ClientboundSetHeldSlotPacket`，所以这不是"能不能被拒"的问题，而是"客户端先预测、
+  一个 tick 后被纠正"的体验问题。滚轮早有 `ClientHotbarScrollEvents`，数字键没有 FAPI 事件。
+- **决策 1（拦在输入层）**：新增客户端 `MinecraftMixin`，在 `handleKeybinds` 的 `HEAD`
+  把 `options.keyHotbarSlots[]` 的点击 drain 掉，让下面原版循环看不到这次切换。
+  判定放在 `CombatHandPolicy#refusesHotbarSwitch(managed, stance)`，与其它入口共用
+  同一条 `managed && !allowsHotbarSwitch(stance)` 规则，因此可以脱离游戏启动做单测。
+- **决策 2（不拦 `Inventory#setSelectedSlot`）**：那条方法同时是服务端纠正包
+  `ClientboundSetHeldSlotPacket` 落地的地方。拦它会把纠正本身挡掉，客户端会永远停在
+  被拒绝的槽位上——正好是这次要修的东西的反面。这个理由已写进 `LocalPlayerMixin` 与
+  `MinecraftMixin` 的注释，避免下一个人"顺手统一"掉。
+- **决策 3（服务端权威不动）**：服务端的拒绝 + 纠正保留。客户端守卫只减少无谓的
+  预测与回滚，不能替代服务端判定；没有该守卫的客户端仍会被拒绝并纠正。
+  创造/旁观（以及 game mode 未知）照旧豁免，逻辑与所有其它入口一致。
+- **决策 4（hosted world）**：守卫只读本地玩家自己的按键状态与自己那份
+  `ClientCombat` 镜像（只由该玩家的快照写入），因此 LAN 主机不会用自己的战斗状态
+  去压制客人的输入。
+- **测试**：`CombatHandPolicyTest.theNumberKeyGuardOnlyRefusesManagedPlayersInCombat`
+  钉组合真值表；`MixinEnvironmentTest.theHotbarNumberKeyMixinLoadsOnlyOnTheClient`
+  钉"必须注册在 client 侧配置的 client 数组里"（未注册的 mixin 编译通过但静默失效，
+  正是这类 bug 的复发方式）；`SliceGameTest
+  .theServerRefusesTheHotbarChangeInCombatAndCorrectsTheClient` 是
+  `handleSetCarriedItem` 的**首个**自动化覆盖，并带一条"战斗外同一数据包必须生效"的
+  对照，避免"槽位没动"因为处理器根本没跑而过关。
+- **反向验证**：拆 `refusesHotbarSwitch` → 单测报
+  `expected: <true> but was: <false>`；拆 mixin 注册 → 报
+  `MinecraftMixin must be registered in a mixin config`；拆服务端守卫 → GameTest 报
+  `in combat the server must not apply the slot change, has 6 on tick 0`。
+  **拆掉 drain 本身没有自动测试会红**——GameTest 跑在专用服务端上，没有 `Minecraft`
+  实例；这一条只有真实客户端能证明，记为 `NOT RUN`。
+- **影响面**：`src/client/java`（新 mixin + 两处注释）、`CombatHandPolicy`、
+  `g2xmc.client.mixins.json`、两个单测类、`SliceGameTest`。无版本变更、无新依赖。
 

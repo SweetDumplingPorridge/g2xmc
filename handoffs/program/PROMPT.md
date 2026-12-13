@@ -16,12 +16,16 @@
 6. 读 HANDOFF.md（只取跨组共享事实，不要改写）。
 
 当前基线（只作快速定位，过期时以 HANDOFF.md + git 为准）：
-- main = cc19d72：**S3 已全部合入**；#42 0c24633（S3a/S3b/进度包，255 单测 / 183 GameTest），
-  #47 cc19d72（S3c 屏幕，255 单测 / 185 GameTest）；#39/#41/#44/#46 与 #49–#52 都在 main。
+- main = 3784a00：**S3 已全部合入**；#42 0c24633（S3a/S3b/进度包，255 单测 / 183 GameTest），
+  #47 cc19d72（S3c 屏幕，255 单测 / 185 GameTest），其上再叠 #54 文档；#39/#41/#44/#46 与
+  #49–#52 都在 main。
+- #57 2fce154：Draft，issue #55 战斗模式数字键守卫（D89）；257 单测 / 186 GameTest；
+  真实客户端 NOT RUN。
 - #48 74b23e1：test-only，161 GameTest，CI 5/5。
 - #53 701357f：云端文档 PR，本地审核 APPROVE，等云端合并。
 - D80 槽位同 tick 缺口仍开放；普通玩家入口默认关闭；T1–T8 未跑。
-- 本机 `gh` 的 GraphQL 端点 TLS 超时，PR/CI 状态用 REST（`api.github.com`）查。
+- 本机 `gh` 的 GraphQL 端点 TLS 超时：PR/CI 状态用 REST（`api.github.com`）查，
+  开 PR 用 `Invoke-RestMethod -Method Post .../pulls`。
 
 工作方式：
 1. 先核对 git status/log、gh pr view；快照与仓库不一致时以仓库为准。
@@ -30,7 +34,7 @@
 4. 行为变更必须有单测/GameTest；新守卫要反向验证并记录精确失败。
 5. 至少跑 ./gradlew build；玩法改动再跑 ./gradlew runGameTest；失败就修，不弱化测试。
 6. 完成后更新 handoffs/program/HANDOFF.md、TODO.md，必要时 PLAN.md、
-   DECISIONS.md（新编号从 D89 起）和 PROGRESS.md。
+   DECISIONS.md（新编号从 D90 起）和 PROGRESS.md。
 7. 报告精确 commit/tip、测试数、未验证项和下一项；不把 GameTest 当真实客户端 PASS。
 
 边界：
