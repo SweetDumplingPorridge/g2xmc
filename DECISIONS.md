@@ -94,6 +94,7 @@
 | [D91](#d91--战斗背包进食的槽位写计数用单调-version-关闭-d80-的同-tick-缺口) | 2026-12-13 | 槽位单调写计数 + `Inventory` 钩子，关闭 D80 同 tick 缺口 | 已随 #67 合入 main `f4e9636`；**复审 P3 已修**（`pickSlot`→TAIL、受损分支记精确槽）；仅覆盖已挂钩入口，残余见正文；实机/多人 NOT RUN；普通入口未开 |
 | [D92](#d92--s4-4a-配件物品与服务端安装卸下的口径) | 2026-12-13 | S4-4a 配件物品 id、服务端安装/卸下口径 | 已随 #61 合入 main `39bcc65`；**修订一**：拒绝非默认组件的配件，卸下仍返回默认栈（完整保留 DEFERRED） |
 | [D93](#d93--s4-4b-1-配件安装与卸下的-c2s-意图与服务端自解析) | 2026-12-13 | S4-4b-1 C2S 意图、服务端自解析、门控/限流/反馈 | 已随 #65 合入 main `3108e57`；UI/获取途径/实机仍 DEFERRED |
+| [D94](#d94--s5-噪音事件模型与可插拔-noisemodel) | 2026-12-13 | S5 噪音事件模型 + 可插拔 `NoiseModel`（枪声/换弹/爆炸接入） | Draft PR（分支 `feat/20261213-s5-noise-model`）；换弹不受消音器 DEFERRED；Creeper 引信/实机/多人/画面 NOT RUN |
 
 ---
 
@@ -2205,5 +2206,130 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
      不构成真实客户端或多人同步的 PASS；
   5. **`RequestBudget` 的跨维度/跨世界清理**沿用既有钩子，未针对配件单独加压测试。
 - **编号说明**：D91 已由 #67 落地（S3 槽位写计数），本条按 D93 落地；D89/D90/D92 不变。
+
+---
+
+## D94 — S5 噪音事件模型与可插拔 NoiseModel
+
+- **日期**：2026-12-13
+- **背景**：S4（D89）的消音器只在**调用点**把响度预先乘掉
+  （`Hitscan.fire(..., mc.noise() * attachments.noiseMultiplier(), ...)`），事件本身在总线上不可见：
+  没人能说清「这一枪的基础响度是多少、因子是多少」。而 `NoiseBus.radius(loudness, kind)` 是一段写死的
+  `switch` 占位模型——没有上限、没有替换点，也没有地方能断言「换弹与枪声的差别」。S5-1 只做**事件 + 模型**
+  这一层：枪声/换弹/爆炸统一走同一个事件，S4 的消音器接到同一模型上，补事件级测试。
+  **不改 AI 目标规则、不改任何声音资源、不加可视化界面**（那是后续切片）。
+  D89 写 `Attachments` 时已经预告了这一步（0.35 的因子刻意不压到 0，因为「让消音器什么都不发」会在
+  S5 换上真模型时把事件悄悄删掉）。
+- **决策 1（事件是输入，模型是结果）**：新增 `NoiseEvent` record，字段就是发射方知道的四类事实：
+  `kind`（`NoiseKind`）、`position`（`Vec3`）、`dimension`（`Identifier`，不是 `ServerLevel` 引用，
+  这样一条快照可以描述任何维度而不持有世界）、`source`（`Optional<UUID>`，环境噪音为空）、
+  `baseLoudness`（发射方自己的响度，`>= 0`）、`multiplier`（枪口配件因子，无配件时**恰好** `1.0`）。
+  发射点不计算半径、也不认识半径；`NoiseBus.emit(level, event)` 解析后把 `NoiseSnapshot`
+  （事件 + 最终响度 + 最终半径）留作**消费者读的唯一值**：`/g2 noise` 打印它，AI 目标读它的 `radius()`。
+  `NoiseBus.resolve(event)` 与总线状态无关（只读模型、不写状态），所以模型算术不需要世界就能断言，
+  而「一次动作只发一条事件」也就成了对总线的观察，而不是对常量表的复述。
+- **决策 2（基础响度与乘数分开，不预乘）**：`baseLoudness` 与 `multiplier` 是两个字段，由模型相乘。
+  理由：预乘之后模型与调试读数都无法区分「这把枪本来安静」和「这一枪被消音」；而且因子一旦为 0 就会把
+  事件**静默删除**（0 半径），而不是「更轻」。分开之后 S4 的消音器对 S5 是**可见的**，
+  且 `x * 1.0` 在 IEEE-754 下是精确的，所以「没装消音器」是逐位相同的结论，不是近似。
+- **决策 3（非法值拒绝，不 clamp；上限在模型侧）**：`NoiseEvent` 的规范构造器逐字段校验——
+  `kind`/`position`/`dimension`/`source` 非空（没有来源是 `Optional.empty()`，不是 `null`）、
+  位置三个分量有限、`baseLoudness` 有限且 `>= 0`、`multiplier` 落在 `(0, 1]`：
+  因子 0 被拒（会删掉事件而不是压低它），因子 > 1 被拒（配件不得放大噪音，D89 的口径）。
+  这样坏调用点在**发射点**就炸，而不是产出一个没人能解释的 0 半径事件。
+  唯一**必须由模型而不是调用方兜**的边界是半径上限：合法但荒谬的响度（数据包或未来技能写 `1e308`）
+  仍必须得到有限半径——见决策 5。
+- **决策 4（`NoiseModel` 的边界：纯、有界、完备）**：接口只有 `loudness(event)` 与 `radius(event)`，
+  三条契约写进接口注释并被测试钉住：
+  1. **纯**：不访问世界、不持有静态状态、不修改事件，所以模型可以被手搓的事件反复调用，
+     也可以在一次发射里被调用两次；
+  2. **有界**：两个结果都必须有限且 `>= 0`；违反者由 `NoiseSnapshot` 的构造器抛 `IllegalArgumentException`
+     并**点名** `loudness`/`radius`（不吞异常、不悄悄折成 0——一个 `NaN` 半径会决定谁听见枪声）；
+  3. **完备**：每个 `NoiseKind` 都必须有规则，没有 `default -> 0`；`WeightedNoiseModel` 构造时缺任何
+     一个 kind 的权重都直接拒绝，所以新增 kind 是一次**有意的决定**，不会继承一个 0 权重。
+- **决策 5（默认模型保留占位数值，逐位不变；新增一个上限）**：`WeightedNoiseModel`：
+  `loudness = baseLoudness x multiplier`，`radius = min(MAX_RADIUS, loudness x weight(kind) x 8)`。
+  权重是构造参数，`DEFAULT` = FIRE 1.4 / RELOAD 0.6 / MOVE 0.5 / BLOCK 0.8 / SKILL 1.0 / HURT 0.7 /
+  EXPLOSION 2.5。与 S4 之前逐位一致的数字：手枪（`noise = 1.0`）仍是 **11.2 格**、换弹（`0.5`）**2.4 格**、
+  技能 `1.0` **8 格**、最响技能 `1.4` **11.2 格**——S5 进场**没有**顺手重平衡任何东西。
+  新数字只有 `EXPLOSION`：占位模型里根本没有它（S5 之前没有爆炸发噪音）。
+  新增 `MAX_RADIUS = 128`：占位模型只有 `Math.max(0.0, ...)`、没有上限，而无限半径等于
+  「整层所有尸变体都听见」；`Math.min` 同时把无限乘积折到上限。128 远高于任何作者值（最响的爆炸是 20）。
+  模型是**可替换**的（`NoiseBus.setModel` 返回被替换的那个，`clear()` 恢复出厂模型），
+  所以后续平衡、或测试里「全部响一倍」的模型，都不需要改任何调用点。
+- **决策 6（枪声：走消音器，并且经过事件而不是调用点）**：`WeaponActions.shoot` 把基础响度
+  `mc.noise()` 与因子 `attachments.noiseMultiplier()` **分别**交给 `Hitscan.fire(...)`，后者发
+  `NoiseEvent.ofPlayer(player, FIRE, noise, noiseMultiplier)`。伤害、射程、穿甲、腰射/瞄准散布都不看因子。
+  `Hitscan.fire` 保留不带因子的重载（内部用 `MAX_MULTIPLIER`），因此 `SliceGameTest` 的两处既有调用一行未改。
+  S4 在 `AttachmentGameTest` 里的那条断言随口径改成「基础值不变 + 因子是消音器的 + 半径按因子缩小」，
+  而不是「总线收到的 loudness 已经是乘过的」。
+- **决策 7（换弹**不受**消音器影响——本期明确 DEFERRED）**：
+  `NoiseEvent.ofPlayer(player, RELOAD, 0.5)`，因子恒为 `1.0`：消音器压的是枪声的报告，不是弹匣入位。
+  「换弹该不该被消音器影响」是需要音频/隐身玩法口径的决定，不在本切片；所以它被写成**行为**而不只是注释：
+  两条 GameTest 断言「受消音枪的换弹因子仍是 1.0」与「受消音与裸枪的换弹半径相同」。
+- **决策 8（爆炸：新增事件，本期唯一故意的 AI 可观察增量）**：新增 `NoiseKind.EXPLOSION` 与共享锚点
+  `NoiseEvent.EXPLOSION_BASE_LOUDNESS = 1.0`（x 权重 2.5 x 8 = **20 格**）。
+  两个发射点：`DangerZones` 的 slam 结算（来源 = `zone.caster()`，位置 = zone 中心）与
+  `NecromorphEntity` 的 BOMBER 自爆（来源 = 该实体）。**这两处在 S5 之前不产生任何噪音**，
+  现在会在 20 格内把 `g2_infected` 的目标改到「半径内最近的活着的玩家」——这是本期**唯一**会改变
+  AI 行为的地方，写在这里而不是留给下一个人去发现。枪声/换弹/近战/技能的事件参数逐位不变，
+  所以「本来会被惊动的」一个都没有变多。两个爆炸共用同一个锚点常量，避免两处漂移。
+- **决策 9（无来源的调用点也走同一个模型，没有旁路）**：保留
+  `NoiseBus.emit(level, position, kind, loudness)` 重载（内部构造因子 `1.0`、来源为空的完整事件），
+  给不关心归属的调用点用。本轮把 `QuickMelee` 与 `SkillExecutor` 的四处
+  `emit(level, player.position(), kind, x)` 换成 `NoiseEvent.ofPlayer(...)`：位置仍是 `player.position()`、
+  响度不变，**只是记录多了 `source`**。
+- **决策 10（生命周期沿用 D34）**：模型与最近快照都是**服务端级静态量**，由 `ServerState.reset` 调
+  `NoiseBus.clear()` 一起丢弃——**包括模型**，所以测试装进去的自定义模型不会漏进下一个世界或下一条测试；
+  单个玩家断线**不**清（这是一条服务器级记录，不是按玩家状态，D34 的既有口径）。
+- **落点**（11 改 + 6 新）：新增 `src/main/java/dev/g2xmc/noise/NoiseEvent.java`、`NoiseModel.java`、
+  `NoiseSnapshot.java`、`WeightedNoiseModel.java`、`NoiseGameTest.java`（6 条 GameTest）、
+  `src/test/java/dev/g2xmc/NoiseModelTest.java`（15 条单测）；改 `NoiseBus`（事件入口 + `resolve` +
+  `model()`/`setModel`/`last()`/`lastLoudness()`，删掉 `radius(loudness, kind)`）、`NoiseKind`
+  （新 `EXPLOSION` + 逐值注释）、`Hitscan`、`WeaponActions`、`QuickMelee`、`SkillExecutor`、`DangerZones`、
+  `NecromorphEntity`、`G2Commands`（`/g2 noise` 改为打印整个快照）、`AttachmentGameTest`
+  （S4 断言按新口径改写）、`fabric.mod.json`（登记 `NoiseGameTest`）。
+  **没有新依赖、没有版本变更、没有新增 Mixin、没有 client-only 类。**
+- **测试**：`build` **319 单测**（main 304 + 15），`runGameTest` **`All 227 required tests passed`**
+  （main 221 + 6）。新增 GameTest：真实开枪只发**一条** FIRE（基础响度/因子 1.0/来源/维度/位置逐项断言，
+  半径等于占位的 11.2）、受消音枪只改**同一条事件**的因子（基础值不动、半径 3.92 < 11.2）、
+  真实换弹只发一条 RELOAD 且因子恒 1.0（裸枪与受消音枪半径相同）、真实 slam 在结算前一 tick
+  **没有**噪音记录而结算后**恰好**一条 EXPLOSION（来源 = caster、位置 = 中心、半径 20）、
+  BOMBER 自爆一条 EXPLOSION（来源 = 该实体）、快照不被后续发射改写且只有 `clear()` 才丢。
+  单测侧补：占位数值逐位复现、每个 kind 都有正权重且爆炸最响、因子只乘一次且 `x1.0` 精确、
+  事件字段与环境事件无来源、模型可替换并恢复、`clear()` 恢复出厂模型、非法事件被拒、违反契约的模型
+  （`NaN` 半径）被拒并点名、荒谬响度撞上限、权重表缺 kind 被拒、快照是值，以及
+  **`fabric-gametest` 登记检查**——原因是本轮第一次 `runGameTest` 报了一个「全绿」的套件，
+  里面**一条**噪音测试都没跑（新类没登记进入口点）。这条单测就是那次教训的产物。
+- **反向验证（改坏 → 确认精确失败 → 恢复；每次只拆一处）**：
+  1. **枪声乘数**：把 `Hitscan` 的事件改回预乘（`noise * noiseMultiplier`，即 S4 的调用点写法）→
+     `2 required tests failed`：
+     `g2xmc:attachment_game_test_the_suppressor_lowers_the_noise_of_areal_shot: the suppressor must not rewrite the weapon's own loudness, got 0.35 on tick 0`
+     与 `g2xmc:noise_game_test_the_suppressor_lowers_only_the_shot_event: the suppressor must not rewrite the weapon's loudness, carried 0.35 on tick 0`；
+  2. **换弹 emit**：删掉 `WeaponActions.reload` 里的 `NoiseBus.emit` → `2 required tests failed`：
+     `g2xmc:noise_game_test_the_snapshot_outlives_the_action_until_the_reset: the bus must report the latest emission on tick 0`
+     与 `g2xmc:noise_game_test_a_real_reload_emits_one_unsuppressed_event: one reload must emit exactly one noise event, emitted 0 on tick 0`；
+  3. **爆炸 emit**：删掉 `DangerZones` 结算处的 EXPLOSION 事件 → `1 required tests failed`：
+     `g2xmc:noise_game_test_a_real_explosion_emits_one_explosion_event: one strike must emit exactly one noise event, emitted 0 on tick 0`。
+  三处恢复后 `git status`/`git diff --stat` 与反向前逐字一致（11 文件 +248/−61、6 个新增文件），
+  随后重跑完整 `build` 319/319 与 `runGameTest` 227/227 全绿。
+- **DEFERRED（明确不做，不在本切片范围内）**：
+  1. **换弹不受消音器**：见决策 7，留给后续隐身/音频口径；
+  2. **Creeper 引信爆炸未接**：原版苦力怕的爆炸**没有**经过 `NoiseBus`，本轮只接了本模组的 BOMBER 自爆
+     与 slam。要让原版爆炸发噪音需要原版爆炸/引信侧的钩子（并与 #48 的引信测试对齐），属独立切片；
+  3. **声音/音量**：本轮不改任何 sound event——消音器只改 AI 可听半径与调试读数，「听起来更小」不在本期
+     （音频资源归 S10/美术线）；
+  4. **`BLOCK` / `HURT`**：两个 kind 仍没有发射点（权重保留，因为权重表必须完整）；
+  5. **可视化**：除既有的 `ParticleTypes.NOTE` 调试粒子（每 4 game tick）外没有新的可视化，
+     没有噪音指示 HUD、没有半径调试渲染。
+- **未验证 / 不声称（全部 NOT RUN）**：
+  1. **实机 / 画面**：`/g2 noise` 的新文案、NOTE 粒子、AI 是否真的走向噪音，全部只有无头证据；
+  2. **专服 / 多人**：目标选择与最近快照都是服务器级静态量；「一个人的枪声惊动另一个人的尸变体」是
+     既有行为，但本轮没有实机或真实连接验证；
+  3. **AI 目标规则本身**：GameTest 只断言事件与半径（输入），「谁被重新指向」需要活体 AI 行为，没有跑；
+  4. **数值平衡**：`EXPLOSION_BASE_LOUDNESS = 1.0`、权重 2.5、上限 128 都是作者锚点（原作表没有 noise 列），
+     未做玩法平衡验证；
+  5. GameTest 跑在专用服务端上，**不构成实机 PASS**。
+- **编号说明**：D91=#67、D92=S4-4a、D93=S4-4b-1 均已占用，本条按 D94 落地；索引行与正文标题同步。
 
 
