@@ -5,10 +5,15 @@
 
 ## 进行中
 
-- [~] **#65 S4-4b-1 C2S 意图层**：Draft（head `1901ba7`），**292 单测 / 214 GameTest**；
+- [~] **#67 D91 战斗背包槽位写计数（关闭 D80）**：Draft（head `8255ae3`），**304 单测 / 219 GameTest**；
+      `CombatSlotVersions` 每玩家 `int[36]` 单调写计数 + `InventoryMixin` 10 注入点 + 5 GameTest；
+      反向验证 A/B 两组（短路 tick 版本检查 / 让 mixin 的 `bumped` 空转）各「4 条同时红」；
+      `DECISIONS.md` **D91**；真实客户端/专服/多人/集成服加载 **NOT RUN**。
+      剩余是审核/owner 处置（不合并、不改 Draft）。**普通玩家入口仍关闭**。
+- [~] **#65 S4-4b-1 C2S 意图层**：**已合入 main `3108e57`**（squash），main 基线 **292 单测 / 214 GameTest**；
       两个只带位置的意图包 + 服务端自解析 + `-Dg2xmc.attachments` 与 GAMEMASTER 双门控 +
       `RequestBudget.Channel.ATTACHMENT` + overlay 反馈；D93 已写；反向验证 3 条精确失败。
-      剩余是审核/owner 处置（不合并、不改 Draft）。UI/键位、获取途径、实机全 DEFERRED / NOT RUN。
+      UI/键位、获取途径、实机全 DEFERRED / NOT RUN。
 - [~] **#64 S4-4a 修订一**（#61 云端复审）：**已合入 main `087e4a0`**（squash）；`MODIFIED_ATTACHMENT`
       + D92 修订一；278 单测 / 204 GameTest。合入后本条从“等处置”转为基线事实。
 - [~] **#63 / #61 已合入 main `39bcc65`**：S4-4a（#61，`edd6cac`）与其记录（#62）已在 main；
@@ -31,6 +36,14 @@
       下次碰到先看 downed 状态与变体目标选择的时序，不要先放宽断言。
 
 ## 已完成（本轮）
+
+- [x] **D91 / PR #67 `8255ae3`**：用服务端**单调槽位写计数**关闭 D80 的同 tick 缺口——
+      `CombatSlotVersions`（每玩家 `int[36]`，写入发生时递增、只增不减、写回原内容不撤销）+
+      `InventoryMixin` 10 注入点（精确槽位 6 / 整体覆盖 4，`defaultRequire: 1`）+ `CombatEating`
+      先比版本再比内容 + `g2xmc.common.mixins.json`（common，不是 server）；
+      `build` **304 单测 / 37 类**、`runGameTest` **All 219 required tests passed**；
+      反向验证 A/B 两组各「4 条同时红、对照组仍绿」后恢复；**D91**。
+      Draft，等审核/合并；**普通玩家入口未开**；实机/多人 NOT RUN。
 
 - [x] **S4-4b-1 / PR #65** `1901ba7`（`c7e1ed5` 功能 + `b4a0d1a` 合并 main + `e1c6e48` 映射 + `1901ba7` D93）：
       `AttachmentNetwork`（install/remove 意图包、`WeaponSource`、`Reply`、门控、自解析、写回）+
@@ -63,8 +76,8 @@
 
 ## 等待外部决定（程序组不擅自推进）
 
-- [ ] **D80 槽位同 tick**：补服务端槽位版本/修改拦截前，普通玩家入口保持关闭。
-      先设计（Inventory 变更拦截 vs 单调 version），写 **D91** 后再实现。
+- [x] **D80 槽位同 tick**：已设计并实现为 **D91**（Draft PR #67，`8255ae3`），见「进行中」与
+      「已完成（本轮）」。**普通玩家入口仍关闭**，等审核/合并；合 PR ≠ 实机通过。
 - [ ] **#34 `154732b`**：等测试组按新 SHA 复跑；处理赠品/坏回执/双人闸门后再谈 Ready。
 
 
@@ -87,21 +100,27 @@
 5. [x] **S4-4b-1 C2S 意图层**：两个只带位置的 `Serverbound*` 意图包 + **服务端自己解析**玩家背包/
    `PlayerProfile` 里的枪与配件栈（不信客户端给的栈引用）+ `RequestBudget.Channel.ATTACHMENT`
    （4/窗口，独立桶）+ `-Dg2xmc.attachments` 与 GAMEMASTER 双门控 + overlay 反馈；
-   `build` 292 / `runGameTest` 214 全绿；新增 **D93**。Draft PR **#65**（head `1901ba7`），
-   未合并。**不含**屏幕/键位与获取途径。
+   `build` 292 / `runGameTest` 214 全绿；新增 **D93**。PR **#65** 已以 squash 合入 main
+   `3108e57`。**不含**屏幕/键位与获取途径。
 6. [ ] **S4-4b 安装界面 + 获取途径**：屏幕与交互（含 HUD 图标/tooltip 镜像）、配方/掉落/商店、
-   普通玩家入口开关；实机验收归测试组。开工前先想清楚 D80 与 S4-4b 是否共用同一套
-   "服务端复核"骨架，以及新界面要不要复用 #65 的意图包（目前没有客户端发送代码）。
+   普通玩家入口开关；实机验收归测试组。开工前先看清：D80 **已由 D91 关闭**（Draft #67），
+   入口开关直接沿用它的「写计数 + 服务端复核」结论，不要再另起一套；新界面要不要复用 #65 的
+   意图包也要在这里定（目前没有客户端发送代码）。
 7. [ ] **S5-1 噪音模型**：把 S4 消音器接到统一 `NoiseModel`，补事件级测试。
 
 ## 收尾 / 记录
 
 - [ ] 每完成一项：更新 `HANDOFF.md` 的 PR 表与基线、`PROGRESS.md`（产品进度）、
       必要时 `DECISIONS.md`；PR 描述与实际 commit/test 数一致。
-- [ ] 新决策编号从 **D94** 起（D89=S4 配件、D90=#55 数字键守卫、D92=S4-4a、D93=S4-4b-1
-      均已占用；**D91 仍预留给 D80 的槽位同 tick 方案**，不要再被别的切片占用；
-      S4-4a 的复审修订写在 **D92 修订一**、不占新号）；索引行与正文标题同时改。
+- [ ] 新决策编号从 **D94** 起（D89=S4 配件、D90=#55 数字键守卫、D91=#67 槽位写计数、
+      D92=S4-4a、D93=S4-4b-1 均已占用；S4-4a 的复审修订写在 **D92 修订一**、不占新号）；
+      索引行与正文标题同时改。D91 的正文随 Draft #67，本 docs 分支不复制。
 - [ ] 不把未跑的实机项写成 PASS；写 `NOT RUN` / `BLOCKED` 并注明原因。
+- [ ] **发现（本轮 docs 同步）**：`DecisionsIndexTest` 只校验 `DECISIONS.md` 的索引↔正文，
+  **不覆盖** `handoffs/program/PLAN.md` 的决策索引——所以本轮 `PLAN.md` 里的
+  `D91=#67`（D91 正文只在 Draft #67 里）**没有任何机器检查**。若要收口，可在 docs 分支加一条
+  只读检查（PLAN 索引行的编号 ⊆ `DECISIONS.md` 正文编号，或对"前向引用"显式白名单）。
+  不在本轮做：本轮只允许改文档。
 
 ## 已完成（保留索引）
 
