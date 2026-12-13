@@ -53,6 +53,23 @@ public final class G2Components {
 					.networkSynchronized(StatPointsCodec.STREAM_CODEC)
 					.build());
 
+	/**
+	 * Attachments mounted on one gun: at most one muzzle and one optic.
+	 *
+	 * <p>Stored on the gun stack (not in the profile) for the same reason as the
+	 * magazine and the reserve: the rack keeps two identical guns apart, and a gun
+	 * handed to another player carries its own attachments. An absent component
+	 * means "no attachments", which resolves to the pre-S4 numbers — see
+	 * {@link dev.g2xmc.attachment.WeaponAttachments#EMPTY} and DECISIONS D89.
+	 */
+	public static final DataComponentType<dev.g2xmc.attachment.WeaponAttachments> ATTACHMENTS = Registry.register(
+			net.minecraft.core.registries.BuiltInRegistries.DATA_COMPONENT_TYPE,
+			G2xmc.id("attachments"),
+			DataComponentType.<dev.g2xmc.attachment.WeaponAttachments>builder()
+					.persistent(dev.g2xmc.attachment.WeaponAttachments.CODEC)
+					.networkSynchronized(dev.g2xmc.attachment.WeaponAttachments.STREAM_CODEC)
+					.build());
+
 	private G2Components() {
 	}
 
