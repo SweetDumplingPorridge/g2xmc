@@ -117,8 +117,26 @@ public final class AimState {
 
 	/** Spread for a live player and a specific weapon definition. */
 	public static double spread(ServerPlayer player, int slot, WeaponDefinition.Mc mc) {
+		return spread(player, slot, mc, 1.0);
+	}
+
+	/**
+	 * Spread for a live player, with the aimed cone scaled by an optic.
+	 *
+	 * <p>The multiplier is applied to the <em>aimed</em> cone only, so it cannot
+	 * tighten hip fire: at {@code raise == 0} the result is still exactly
+	 * {@code mc.spreadDegrees()}, and the "fully aimed and still" rule above still
+	 * collapses the result to zero. A multiplier of {@code 1.0} reproduces the
+	 * pre-S4 numbers bit for bit (multiplication by 1.0 is exact), which is what
+	 * keeps "no attachment means the old behaviour" true.
+	 *
+	 * @param adsMultiplier factor on {@code mc.spreadAdsDegrees()}, from the
+	 *                      mounted optic; {@code 1.0} when there is none
+	 */
+	public static double spread(ServerPlayer player, int slot, WeaponDefinition.Mc mc, double adsMultiplier) {
 		double raise = progress(player, slot);
-		return spread(mc.spreadDegrees(), mc.spreadAdsDegrees(), raise, isStill(player));
+		double ads = mc.spreadAdsDegrees() * adsMultiplier;
+		return spread(mc.spreadDegrees(), ads, raise, isStill(player));
 	}
 
 	/** True when the player's horizontal speed is below {@link #STILL_SPEED_SQR}. */

@@ -6,12 +6,12 @@
 ## 基线（2026-12-13）
 
 - 仓库：本仓库（根目录由操作者决定，下称 `<repo>`），GitHub `SweetDumplingPorridge/g2xmc`。
-- `main` = `3784a00`（`docs: record the S3 closeout and the cloud docs review (#54)`）：
-  **S3 已全部合入**——#42（`0c24633`，squash，S3a/S3b/进度包）与
-  #47（`cc19d72`，squash，S3c 战术背包），其上再叠 #54 的文档提交。
-  其下是 `4d7271c`（#49/#50/#51/#52）与 `9f9a0a4`（#39 S1+S2、#41 文档、#44 D82、#46 D83）。
-- 合并后的计数：`build` **255 单测**、`runGameTest` **185 GameTest**
-  （本轮 #55 之后为 **257 单测 / 186 GameTest**）。
+- `main` = `b3c53dc`（`feat: add weapon attachment data and shooting effects (S4) (#56)`）：
+  **S4 的数据模型/效果切片已合入**（D89）。其下是 `3784a00`（#54 S3 收口文档）、
+  `cc19d72`（#47 squash，S3c 战术背包）、`0c24633`（#42 squash，S3a/S3b/进度包）、
+  `4d7271c`（#49/#50/#51/#52）与 `9f9a0a4`（#39 S1+S2、#41 文档、#44 D82、#46 D83）。
+- main 基线计数：`build` **273 单测**、`runGameTest` **189 GameTest**
+  （#55 的 2 单测 / 1 GameTest 并入后为 **275 单测 / 190 GameTest**，见下一节）。
 - JDK 25：由操作者设置 `JAVA_HOME` 指向本机 JDK 25；文档不写死安装路径。
 - 网络：Maven 用 Aliyun 镜像；`gh` 的 GraphQL 端点在本机 TLS 超时，读取 PR/CI 状态改用 REST
   （`api.github.com` 可直连）。开 PR 用
@@ -23,7 +23,8 @@
 
 | PR | 分支 / worktree | tip | 状态 |
 | --- | --- | --- | --- |
-| **#57** | `fix/20261213-hotbar-number-keys` / `.wt/hotbar-lock` | `2fce154` | Draft；issue #55 客户端数字键守卫（D89）；257 单测 / 186 GameTest；真实客户端 NOT RUN |
+| **#56** | `feat/20261213-s4-attachments` / `.wt/s4-attachments` | `ed9bb64` | Draft；S4-1/S4-2/S4-3（D89）；273 单测 / 189 GameTest；本地审核 APPROVE，P3（`STREAM_CODEC` 无校验）已修；S4-4/UI/物品未做 |
+| **#57** | `fix/20261213-hotbar-number-keys` / `.wt/hotbar-lock` | `f437683` | Draft；issue #55 客户端数字键守卫（**D90**）；并入 `b3c53dc` 后 275 单测 / 190 GameTest；真实客户端 NOT RUN |
 | **#42** | `feat/20261212-s3a-combat-eat` / `.wt/s3a` | `0c24633` | **已合并**（squash）；S3a+S3b+进度包；255 单测 / 183 GameTest；C2S 默认关闭 |
 | **#47** | `feat/s3c-tactical-backpack` / `.wt/s3c` | `cc19d72` | **已合并**（squash）；S3c 战术背包（D85/D86）；255 单测 / 185 GameTest；T1–T8 仍待实机 |
 | **#53** | `docs/fix-security-agent-handoff-links` | `701357f` | 云端文档 PR；本地审核 **APPROVE**（评论 7668400233）；等云端合并 |
@@ -45,7 +46,47 @@
 5. **#46 的未完成实机项**：C3c 阈值瞬间、C2 预锁定、E 的苦力怕/末影人完整回归、B1/B2/B3。
    不把 GameTest 当作实机 PASS。
 6. **#55 / #57 的真实客户端项未跑**：数字键守卫的 drain 逻辑与 mixin 实际 apply 只有
-   真实客户端能证明；见下一节。不因为 257/186 通过就标 PASS。
+   真实客户端能证明；见下一节。不因为 275/190 通过就标 PASS。
+
+## 最近一次同步（2026-12-13，#55 修复分支并入 S4 之后的 main，D89→D90 重编号）
+
+- **背景**：S4（#56）以 `b3c53dc` 合入 main，占用了 **D89**。而 #55 的 docs 分支把数字键守卫
+  记成了 D89。两者相撞，因此本轮把 #55 的决策统一改记为 **D90**，S4 的 D89 一字不动；
+  D80 的槽位同 tick 设计决策顺延为 **D91**，新决策从 **D91** 起。
+- **修复分支**（`.wt/hotbar-lock`）：`git fetch origin --prune` → `git merge origin/main`
+  （普通 merge，无 rebase、无 force-push）。**零冲突**：`SliceGameTest` 只有 #55 在改
+  （S4 的 GameTest 是独立新文件 `AttachmentGameTest`，并在 `fabric.mod.json` 的
+  `fabric-gameTest` 入口追加一行，已自动合并），`DECISIONS.md`/`PROGRESS.md` 在修复分支
+  本来就没被改。产出 merge commit **`f437683`**（父母 `2fce154` + `b3c53dc`）。
+  合并后 `git diff --stat b3c53dc...HEAD` 只剩 #55 的 8 个文件，没有 S4 内容被回退。
+- **修复分支验证**（JDK 25，本机）：`build` **275 单测** 0 失败 0 跳过（34 个测试类）；
+  `runGameTest` **All 190 required tests passed**。等于 main 的 273/189 加上本 PR 的 +2/+1，
+  与预期一致；没有删除、跳过或放宽任何既有测试。反向验证沿用 `2fce154` 那一轮的结论
+  （合并没有触碰三条反向验证涉及的代码路径）。
+- **docs 分支**（`.wt/hotbar-lock-docs`）：`git merge origin/main` **有冲突**，共 3 个文件
+  `DECISIONS.md`、`handoffs/program/HANDOFF.md`、`handoffs/program/TODO.md`（均为两侧都新增
+  索引行/条目）。`handoffs/program/PLAN.md`/`PROMPT.md`、`docs/PLAN.md` 自动合并。
+  冲突一律“两侧都保留”，再把 #55 的编号 D89 → D90 改准。
+- **重编号落点**（只改引用，不改 S4 的 D89 条目内容）：
+  - `DECISIONS.md`：索引行 `D89=#55…` → `D90=…`，正文标题 `## D90 — 客户端预测缺口在输入层拦…`，
+    并在条尾加一句编号说明；`D89 — S4 配件…` 保持原样。
+  - `handoffs/program/PLAN.md`：`#55（D89）`→`#55（D90）`、不变量的 `（D89）`→`（D90）`、
+    决策索引 `D89=#55…`→`D89=#56（S4）…，D90=#55…`、`新决策从 D90 起`→`D91 起`。
+  - `handoffs/program/PROMPT.md`：`#55 …（D89）`→`（D90）`、`新编号从 D90 起`→`D91 起`。
+  - `handoffs/program/TODO.md`：`写 D90 后再实现`（D80）→`写 D91 后再实现`、
+    `新决策编号从 D90 起`→`D91 起`。
+  - `handoffs/program/HANDOFF.md`：PR 表与本节，`D89`→`D90`（S4 那几行仍是 D89）。
+- **docs 分支验证**（JDK 25，本机 `.wt/hotbar-lock-docs`）：`DecisionsIndexTest` **6 条全绿**；
+  完整 `build` **273 单测** 0 失败 0 跳过（docs 分支不新增测试，与 main 基线一致）。
+  反向验证（改坏 → 精确失败 → 恢复）：
+  1. 把 D90 索引行的锚点改回 `#d89-…` → `indexLinksAndDatesMatchTheBody` 报
+     `D90 index anchor must target its own heading ==> expected: <d90--客户端预测缺口在输入层拦而不是拦-inventorysetselectedslot> but was: <d89--…>`。
+  2. 删掉 D90 索引行 → `everyEntryHasAnIndexRow` 报
+     `DECISIONS.md has entries with no index row: [90] — add them to 索引 so the decision is findable`，
+     `indexAndBodyCountsMatch` 报 `expected: <84> but was: <83>`。
+  两次恢复后重跑 `DecisionsIndexTest`：6/6 绿。
+- **未做**：未合并 PR、未改 Draft、未动 S4-4/物品/UI、未改 review/test/art/security 文件；
+  docs 仍留在这条独立分支，不混进修复 PR #57。
 
 ## 本轮同步（2026-12-13，issue #55 客户端数字键守卫）
 
@@ -54,7 +95,7 @@
   `player.getInventory().setSelectedSlot(i)`，即**先预测、后发包**；服务端
   `handleSetCarriedItem` 拒绝并回 `ClientboundSetHeldSlotPacket` 纠正，客户端于是先错一个 tick。
   滚轮早有 `ClientHotbarScrollEvents`，数字键没有任何 FAPI 事件。
-- **修法（D89）**：新增客户端 `MinecraftMixin`，在 `handleKeybinds` 的 `HEAD` drain
+- **修法（D90）**：新增客户端 `MinecraftMixin`，在 `handleKeybinds` 的 `HEAD` drain
   `options.keyHotbarSlots[]`，判定走新增的
   `CombatHandPolicy#refusesHotbarSwitch(managed, stance)`。**没有**拦
   `Inventory#setSelectedSlot`（那条路径同时承载服务端纠正包）。服务端拒绝 + 纠正、
@@ -64,10 +105,12 @@
   `g2xmc.client.mixins.json`、`combat/CombatHandPolicy.java`、`CombatHandPolicyTest`、
   `MixinEnvironmentTest`、`SliceGameTest`，以及 `LocalPlayerMixin` /
   `CombatClientInteraction` 的两处注释纠正（原文写“数字键由服务端拦”）。无版本变更。
-- **验证**（JDK 25，本机 `.wt/hotbar-lock`）：`build` **257 单测** 0 失败 0 跳过；
-  `runGameTest` **All 186 required tests passed**。+2 单测、+1 GameTest，没有删除或放宽任何
+- **验证**（JDK 25，本机 `.wt/hotbar-lock`，S4 合入前的 `2fce154`）：`build` **257 单测**
+  0 失败 0 跳过；`runGameTest` **All 186 required tests passed**。+2 单测、+1 GameTest，没有删除或放宽任何
   既有测试。`CombatHandPolicy.allowsHotbarSwitch` 的 stance 真值表原本就有覆盖，本轮引用；
   `ServerGamePacketListenerMixin#handleSetCarriedItem` 此前**零自动化覆盖**，本轮是首个。
+  并入 main `b3c53dc` 之后（`f437683`）重跑：`build` **275 单测** 0 失败 0 跳过、
+  `runGameTest` **All 190 required tests passed**——与“main 273/189 + 本 PR 的 +2/+1”一致。
 - **反向验证**（每次只拆一处，跑完还原）：
   1. `refusesHotbarSwitch` 改成 `return false` → 单测
      `theNumberKeyGuardOnlyRefusesManagedPlayersInCombat` 失败：
@@ -89,6 +132,39 @@
 - **PROGRESS.md 未改**：它是 M1 阶段的快照（“5 个行为测试”“无 HUD”），与本轮修复没有可对齐的
   行；重写它属于无关大改，留待单独一轮处理。
 
+
+## 最近一次同步（2026-12-13，PR #56 的 P3 修复：`STREAM_CODEC` 校验）
+
+- 背景：PR #56（S4 配件）本地审核 **APPROVE**，留一条 P3——`WeaponAttachments.STREAM_CODEC`
+  没有校验，而 D89 写成“网络包也进不来”，比实现更强。本轮只修这一项。
+- 实现：`STREAM_CODEC` 由 `composite(...)` 改为 `UNCHECKED_STREAM_CODEC.map(解码校验, 编码校验)`；
+  校验逻辑抽成 `WeaponAttachments#rejection`，持久化 `CODEC` 与网络 codec 共用同一函数和
+  同一句错误文案，避免两条路径漂移。解码抛 `DecoderException`（netty 的解码失败类型），
+  编码抛 `IllegalStateException`；空值与缺失字段在两条路径上都合法（不做过度收紧）。
+- 测试：`AttachmentCodecTest` 14 → **18** 条，新增 4 条（手工拼缓冲区的解码路径，而非只测
+  持久化 codec）：`theStreamCodecRejectsAnUnknownAttachmentIdOnDecode`、
+  `theStreamCodecRejectsAMisFiledIdOnDecode`、`theStreamCodecRefusesToSendAnIllegalValue`、
+  `theStreamCodecStillAcceptsEmptyOnTheWire`。
+- 反向验证：把 `STREAM_CODEC` 改回未校验的 `composite` → 前三条精确失败
+  （“Expected io.netty.handler.codec.DecoderException to be thrown, but nothing was thrown” /
+  “Expected java.lang.IllegalStateException …”），第 4 条（仍在接受空值）按预期通过 → 恢复。
+- 验证计数（JDK 25，本机）：`build` **273 单测** 0 失败 0 跳过；`runGameTest`
+  **`All 189 required tests passed`**。注意：第一次 `runGameTest` 挂在
+  `SliceGameTest.skeletonKeepsItsBody`（“skeleton died but did not convert …”，cap 内 0 只），
+  与本轮改动无关（实体转化路径不读配件）；立即复跑通过，属既有偶发，已记入 `TODO.md`。
+- 文档：D89 的“非法组合”与“验证”两条改为准确表述（持久化 `DataResult`；网络
+  `DecoderException`；并注明 netty 层断连行为未在真实连接上验证）；`docs/PLAN.md` §8.8
+  同步；未改写任何旧决策条目。
+- 未验证 / 不声称：真实客户端与真实连接上的丢包/断连行为、多人同步、S4-4（物品/获取/安装 UI）
+  全部 **NOT RUN / DEFERRED**；不把 GameTest 当实机 PASS。
+- 范围：未改 Draft 状态、未合并、未触碰 S4-4/UI/物品，也未改 review/test/art/security 文件。
+- CI：普通 push `968e589..9fc5f6c` 触发 PR #56 的新一轮；`9fc5f6c` 首跑时 `CodeQL`（Analyze Java）
+  挂在 `./gradlew compileJava compileClientJava`，原因是 Maven Central 对 Loom 的 buildscript
+  依赖返回 **HTTP 429 Too Many Requests**（gson / asm / kotlin-metadata-jvm），与本轮代码无关；
+  重跑该 job 后 `9fc5f6c` **5/5 全绿**（`build`/`gametest`/`Analyze Java`/`CodeQL`/`python-tools`）。
+  记录类提交会再触发一轮，结论以其自身 head 为准。
+- 代码提交：`ed9bb64`（6 文件 +189/−28，含 D89/PLAN/本文件的记录）。本轮程序记录的最后一次
+  文档提交排在其后（只改记录，不改代码），推送后的实际 tip 见 PR #56 的 head 或 `git log`。
 
 ## 最近一次同步（2026-12-13，#47 并入 #42 之后的 main）
 
@@ -116,7 +192,8 @@
     只加 S3c 的一行 `CombatBackpack.close(player, reason != Reason.DISCONNECT)`。
   - `DECISIONS.md`、`PROGRESS.md`（`UU`）：保留双方语义。索引行按编号列 D82/D83/D84/D85/D86/
     D87/D88；正文保留 main 的 D83，再接分支的 D85/D86（D82 两侧相同只留一份）。
-    未重编号、未删除、未改写任何旧条目；新决策编号仍是 **D89**。
+    未重编号、未删除、未改写任何旧条目；新决策编号仍是 **D89**（该轮当时的“下一个编号”；
+    之后再演进为 D89=#56 S4、D90=#55 数字键守卫，见本文最上面一节）。
 - 自动合并但做了语义核对：`SliceGameTest` / `Downed` / `WeaponSlots` / `G2Commands` /
   `entity/*` / `FoodDataMixin` 与 `origin/main` **逐字节一致**（零 diff），#46 的修复没有被回退。
 - 结果：`git merge-base --is-ancestor origin/main HEAD` 成功；

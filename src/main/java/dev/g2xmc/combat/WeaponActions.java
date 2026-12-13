@@ -1,5 +1,6 @@
 package dev.g2xmc.combat;
 
+import dev.g2xmc.attachment.WeaponAttachments;
 import dev.g2xmc.data.WeaponDefinition;
 import dev.g2xmc.noise.NoiseBus;
 import dev.g2xmc.noise.NoiseKind;
@@ -85,19 +86,40 @@ public final class WeaponActions {
 		// Spread: hip fire uses the weapon's plain cone; a weapon fired from a slot
 		// resolves through the aim state, which also removes it entirely once the
 		// sights are fully up and the player is standing still.
-		double spread = slot >= 0 && CombatState.isActive(player.getUUID())
-				? AimState.spread(player, slot, mc)
-				: mc.spreadDegrees();
+		double spread = spreadDegrees(player, stack, mc, slot);
 		spread = dev.g2xmc.talent.TalentModifiers.scale(spread,
 				talents.getOrDefault(dev.g2xmc.talent.TalentModifiers.Channel.GUN_SPREAD, 0.0));
 
-		Hitscan.fire(player, finalDamage, mc.range(), mc.noise(), spread, mc.armourPierce());
+		// Attachments (S4, D89): the muzzle scales the NoiseBus loudness only and
+		// the optic scales the aimed cone only. Damage, range, armour piercing and
+		// the hip cone are passed through untouched, and a gun with no attachments
+		// multiplies by exactly 1.0, so its numbers are unchanged.
+		WeaponAttachments attachments = WeaponAttachments.of(stack);
+		Hitscan.fire(player, finalDamage, mc.range(), mc.noise() * attachments.noiseMultiplier(), spread,
+				mc.armourPierce());
 		// The kick is applied after the shot so the round uses the aim the player
 		// had when the trigger was pulled.
 		if (CombatState.isActive(player.getUUID())) {
 			Recoil.apply(player, mc);
 		}
 		return true;
+	}
+
+	/**
+	 * Cone half-angle in degrees for the next shot from {@code stack}, attachments
+	 * included.
+	 *
+	 * <p>Kept as one named function so the shot, the tests and any future install
+	 * UI read the same rule: hip fire is always {@code mc.spreadDegrees()} (an
+	 * optic may not tighten it), and only the aimed cone is scaled — by the optic
+	 * on this stack. {@code slot < 0} is the held-item path, which has no aim state
+	 * at all and therefore always hip-fires.
+	 */
+	public static double spreadDegrees(ServerPlayer player, ItemStack stack, WeaponDefinition.Mc mc, int slot) {
+		if (slot < 0 || !CombatState.isActive(player.getUUID())) {
+			return mc.spreadDegrees();
+		}
+		return AimState.spread(player, slot, mc, WeaponAttachments.of(stack).adsSpreadMultiplier());
 	}
 
 	/**

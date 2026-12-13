@@ -89,7 +89,8 @@
 | [D86](#d86--s3c-整栈合并顺序42-先47-后issue-38) | 2026-12-12 | #47 整栈合并顺序 | 已执行：#42 于 0c24633 合入，待 #47 复审 |
 | [D87](#d87--开发期合并与实机验收分开) | 2026-12-13 | 开发期合并与实机验收分开 | 生效 |
 | [D88](#d88--公开仓库的信息披露边界与交接文档的授权边界) | 2026-12-12 | 披露分档、交接文档授权边界、去机器专属值 | 生效 |
-| [D89](#d89--客户端预测缺口在输入层拦而不是拦-inventorysetselectedslot) | 2026-12-13 | 客户端预测缺口在输入层拦 | 生效 |
+| [D89](#d89--s4-配件的数据模型与射击效果口径消音器瞄具) | 2026-12-13 | S4 配件组件、消音器/瞄具效果口径 | Draft；物品/UI 后置（S4-4） |
+| [D90](#d90--客户端预测缺口在输入层拦而不是拦-inventorysetselectedslot) | 2026-12-13 | 客户端预测缺口在输入层拦 | 生效 |
 
 ---
 
@@ -1742,7 +1743,50 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
 
 ---
 
-## D89 — 客户端预测缺口在输入层拦，而不是拦 `Inventory#setSelectedSlot`
+## D89 — S4 配件的数据模型与射击效果口径（消音器/瞄具）
+
+- **日期**：2026-12-13
+- **背景**：PLAN 里程碑 P1（S4 配件）要求「服务端数据与效果先于 UI」。本切片只做数据模型、
+  射击效果接入与测试；配件物品、获取途径、安装界面、逐枪兼容表属 **S4-4**，本轮不做。
+- **数据**：枪栈上新增 `g2xmc:attachments` 组件，值最多带一个 `muzzle` 与一个 `optic`
+  （`AttachmentSlot`），空值表示无配件。放在枪栈而不是 profile，理由与弹匣/备弹一致：
+  两把同型号枪各带各的配件，枪被交易/掉落时配件跟着枪走。缺失组件读作空值，二者是同一个值。
+- **效果口径（只改两处）**：枪口配件只缩放该枪这一次射击交给 `NoiseBus` 的响度；
+  瞄具只缩放**瞄准**散布锥。伤害、射程、穿甲、腰射散布都完全不读这个组件；
+  空配件把两个乘数都取 1.0，IEEE-754 下乘法精确，所以无配件时数值与 S4 之前逐位相同。
+- **非法组合**：本版本不认识的 id、或装错槽位的 id，两个 codec 都拒绝——持久化用
+  `Codec#validate` 的 `DataResult` 错误（手改存档、旧版本存档进不来；`validate` 对编码同样
+  生效，所以非法值也写不进存档）；网络用 `StreamCodec` 解码时的 `DecoderException`，
+  即包在**组件落地之前**就解码失败，而不是"先装上一个不认识的 id 再靠效果查询忽略"，
+  与 `FriendlyByteBuf` 中其他解码失败的处置一致（测试只证明到"解码抛
+  `DecoderException`、非法值不会变成组件"，netty 层的断连行为未在真实连接上验证）。
+  两条路径共用同一个校验函数与同一句错误文案，不会各自漂移；编码侧同样拒绝非法值，
+  本版本不会发出自己的解码器会拒绝的值。程序入口 `WeaponAttachments#with` 直接抛异常，
+  供未来的安装 UI 复用；效果查询再忽略装错槽位的 id，属纵深防御。空值与缺失组件在两条
+  路径上都合法。
+- **首版数值（作者锚点，非解码值）**：原表没有配件列，与 recoil 转换同理。
+  消音器 `noise_multiplier = 0.35`：轻手枪 noise 1.0 → `NoiseBus` 半径 11.2 → 3.92 格（−65%），
+  且**不是静音**——S5 的 `NoiseModel` 仍要看见这次事件，所以保留 35% 而不是 0；
+  瞄具 `ads_spread_multiplier = 0.60`：轻手枪瞄准锥 1.05° → 0.63°，腰射锥 3.0° 不变。
+  数值随 S5 噪音模型与平衡轮一并复核。
+- **边界**：不改 `NoiseBus.radius` 的占位模型（S5 才替换为 `NoiseModel`）；不新增物品、配方、
+  掉落或 UI；不开放普通玩家入口；换弹噪音不接消音器（枪口配件只作用于击发），
+  `GunItem` 的持枪路径行为不变。
+- **验证**：新增 18 条单测（codec 往返、空值基线、消音器/瞄具互不越界、持久化与
+  `StreamCodec` 两条路径的非法组合拒绝、乘数范围与目录 id 稳定）+ 4 条 GameTest
+  （组件存档与同步往返、非法组合无法写入、真实射击降噪、瞄具只收瞄准散布）；
+  `build` 273 单测全绿，`runGameTest` 189 项全绿。
+  反向验证（改坏 → 精确失败 → 恢复）：去掉噪音乘数、去掉 ADS 乘数、只收瞄准却连带收紧腰射、
+  去掉持久化 codec 校验、去掉 `with` 槽位检查、去掉 `StreamCodec` 校验
+  （`theStreamCodecRejectsAnUnknownAttachmentIdOnDecode` /
+  `theStreamCodecRejectsAMisFiledIdOnDecode` / `theStreamCodecRefusesToSendAnIllegalValue`
+  三条同时"Expected … to be thrown, but nothing was thrown"），各自命中对应断言。
+- **未验证 / 不声称**：真实客户端听感与画面、多人/专服同步、物品获取与安装界面均
+  **NOT RUN / DEFERRED**；不把 GameTest 当实机 PASS。
+
+---
+
+## D90 — 客户端预测缺口在输入层拦，而不是拦 `Inventory#setSelectedSlot`
 
 - **日期**：2026-12-13
 - **背景**：issue #55。战斗模式下 1–9 数字键仍然切槽。`Minecraft#handleKeybinds`
@@ -1781,4 +1825,7 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
   实例；这一条只有真实客户端能证明，记为 `NOT RUN`。
 - **影响面**：`src/client/java`（新 mixin + 两处注释）、`CombatHandPolicy`、
   `g2xmc.client.mixins.json`、两个单测类、`SliceGameTest`。无版本变更、无新依赖。
+- **编号说明**：本条初稿记作 D89；S4 配件（#56）先合入 `main` 并占用 D89，所以本条
+  按 D90 落地，S4 的 D89 保持不变。
+
 
