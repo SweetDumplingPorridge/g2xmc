@@ -48,7 +48,7 @@ gh pr view 46 --repo SweetDumplingPorridge/g2xmc --json state,mergedAt,headRefOi
 - 不把 MCTest 放进 jar/POM；不暴露 25599/25565；不打开玩家付费入口；不削弱既有测试。
 - 不启动真实 Minecraft；只用 `runClient`/`runServer`/`runGameTest`。
 - 不提交 `run/`、`build/`、`.gradle/`、`.dev-sources/`、`logs/`、存档、密钥。
-- 决策新编号从 **D88** 起；`DECISIONS.md` 正文与索引行必须同时改。
+- 决策新编号从 **D89** 起；`DECISIONS.md` 正文与索引行必须同时改。
 
 ## 环境
 

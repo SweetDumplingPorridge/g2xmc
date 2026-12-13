@@ -3,10 +3,11 @@
 > 只由程序组维护。启动顺序：`AGENTS.md` → `PROMPT.md` → 本文件 → `PLAN.md` → `TODO.md`。
 > `HANDOFF.md`（仓库根）只是跨组索引，不要把本文件内容写回去。
 
-## 基线（2026-12-12）
+## 基线（2026-12-13）
 
 - 仓库：本仓库（根目录由操作者决定，下称 `<repo>`），GitHub `SweetDumplingPorridge/g2xmc`。
-- `main` = `9f9a0a4`：已包含 #39（S1+S2）、#41（issue #40 文档）、#44（D82 HUD/死亡门控）、
+- `main` = `e8ba4a0`：#49/#50 交接文档入库、#51 注册 g2-security；产品代码基线仍是
+  `9f9a0a4`，已包含 #39（S1+S2）、#41（issue #40 文档）、#44（D82 HUD/死亡门控）、
   #46（D83 downed 状态）。
 - JDK 25：由操作者设置 `JAVA_HOME` 指向本机 JDK 25；文档不写死安装路径。
 - 网络：Maven 用 Aliyun 镜像；`gh`/Loom 需要代理时由操作者自行配置，文档不写死。

@@ -1,4 +1,4 @@
-# 安全整改线短期任务（更新：2026-12-08）
+# 安全整改线短期任务（更新：2026-12-13）
 
 > 状态：`[ ]` 待做 / `[~]` 进行中 / `[x]` 完成。每轮结束把完成的搬到 `HANDOFF.md` 的「已交付」。
 
@@ -50,7 +50,7 @@
   改用 `Select-String` 或 `read_file`。
 - `security/issue25-audit`（`.wt/sec25`）与 `security/audit-2026-12-07` 均已合并，
   仅作历史参考，**不要在上面继续提交**；新工作从 `origin/main` 重开 worktree。
-- 决策编号：main 到 D87，**新号从 D88 起**；D64/D65/D68 是本线的，不要复用。
+- 决策编号：D88 已由披露边界占用，**新号从 D89 起**；D64/D65/D68 是本线的，不要复用。
 - 不擅自 `runClient`；实机验证需 owner 同意。
 - 合并 ≠ 实机通过 ≠ 可对玩家开放；三者分开写。
 - 已知 flaky：`a dead cow without attack_damage did not convert`（既有测试，偶发，
