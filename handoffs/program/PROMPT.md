@@ -16,11 +16,13 @@
 6. 读 HANDOFF.md（只取跨组共享事实，不要改写）。
 
 当前基线（只作快速定位，过期时以 HANDOFF.md + git 为准）：
-- main = 4d7271c，包含 #39/#41/#44/#46 与 #49–#52 文档；产品代码基线仍是 9f9a0a4。
-- #42 9d34c0b：S3a/b/c 进度包，Draft，已合并 main 4d7271c，255 单测 / 183 GameTest。
-- #47 2a50b79：S3c 屏幕，Draft，含 #42 旧栈，255 单测 / 177 GameTest，需按新 #42 重同步。
+- main = 0c24633：#42 已 squash 合入（S3a/S3b + S3c 进度包，255 单测 / 183 GameTest）；
+  其下是 #39/#41/#44/#46 与 #49–#52。
+- #47 4af34d8：S3c 战术背包屏幕，Draft；已并入 0c24633，diff 只剩 S3c（20 文件），
+  255 单测 / 185 GameTest；新 head CI 与 T1–T8 未核对。
 - #48 74b23e1：test-only，161 GameTest，CI 5/5。
-- D86：#42 先合，再 #47；D80 槽位同 tick 缺口开放；普通玩家入口默认关闭。
+- D86 已执行到第二步；D80 槽位同 tick 缺口仍开放；普通玩家入口默认关闭。
+- 本机 `gh` 的 GraphQL 端点 TLS 超时，PR/CI 状态用 REST（`api.github.com`）查。
 
 工作方式：
 1. 先核对 git status/log、gh pr view；快照与仓库不一致时以仓库为准。
