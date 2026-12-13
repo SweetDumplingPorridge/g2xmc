@@ -33,7 +33,7 @@
 
 | PR | 分支 / worktree | tip | 状态 |
 | --- | --- | --- | --- |
-| **#70** | `test/20261214-d91-restore-assertions` / `.wt/d91-tests` | `440a554` | **Draft**；test-only；D91 测试缺口——`removeItemNoUpdate`/`clearContent` 在**恢复前**断言版本已 +1，`pickSlot` 补「被交换槽版本确实变化」的正向断言；`SliceGameTest` +57/−2；**304 单测 / 221 GameTest**（与 main 相同，改的是既有 3 条用例）；反向验证 3 条精确失败；不碰产品代码/注入点 |
+| **#70** | `test/20261214-d91-restore-assertions` / `.wt/d91-tests` | `440a554` | **Draft**；test-only；D91 测试缺口——`removeItemNoUpdate`/`clearContent` 在**恢复前**断言版本已 +1，`pickSlot` 补「被交换槽版本确实变化」的正向断言；`SliceGameTest` +57/−2；**304 单测 / 221 GameTest**（与 main 相同，改的是既有 3 条用例）；反向验证 3 条精确失败；CI 5/5（首次 `build` 挂在 GitHub 侧工件上传 `The server is busy.`，`Build and test` 本身成功，重跑该 job 后全绿）；不碰产品代码/注入点 |
 | **#67** | `feat/20261213-d91-slot-version` / `.wt/d91-slot` | `a4e9bd3` → main `f4e9636` | **已合并**（squash）；**D91**：D80 同 tick 槽位缺口——`CombatSlotVersions` 单调写计数 + `InventoryMixin` 10 注入点 + 7 GameTest；**304 单测 / 221 GameTest**；复审 P3 已修（`pickSlot`→TAIL、受损分支精确槽）；仅覆盖已挂钩入口，残余见 D91；普通入口未开 |
 | **#66** | `docs/20261213-post-s4-4b1-sync` / `.wt/director` | `807662f` → main `8867214` | **已合入**（squash）；只改 handoffs（程序组记录 + 共享事实），**无产品代码** |
 | **#65** | `feat/20261213-s4-attachment-net` / `.wt/s4-net` | `1901ba7` → main `3108e57` | **已合并**（squash）；S4-4b-1：两个 C2S 意图包（只带位置）+ 服务端自解析 + `-Dg2xmc.attachments` 与 GAMEMASTER 双门控 + `RequestBudget.Channel.ATTACHMENT` + overlay 反馈；**292 单测 / 214 GameTest**；反向验证 3 条精确失败；`DECISIONS.md` **D93** |
