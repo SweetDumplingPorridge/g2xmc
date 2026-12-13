@@ -6,19 +6,21 @@
 ## 基线（2026-12-13）
 
 - 仓库：本仓库（根目录由操作者决定，下称 `<repo>`），GitHub `SweetDumplingPorridge/g2xmc`。
-- `main` = `e8ba4a0`：#49/#50 交接文档入库、#51 注册 g2-security；产品代码基线仍是
-  `9f9a0a4`，已包含 #39（S1+S2）、#41（issue #40 文档）、#44（D82 HUD/死亡门控）、
-  #46（D83 downed 状态）。
+- `main` = `0c24633`：**#42 已以 squash 形式合入**（`feat: land S3a/S3b combat backpack eating
+  and the S3c progress package (#42)`）。此前的 `4d7271c`（#49/#50 交接文档、#51 g2-security、
+  #52 D89 编号）与 `9f9a0a4`（#39 S1+S2、#41 文档、#44 D82、#46 D83）都在其中。
+- #42 的最终计数（已随 `0c24633` 进入 main）：`build` **255 单测**、`runGameTest` **183 GameTest**。
 - JDK 25：由操作者设置 `JAVA_HOME` 指向本机 JDK 25；文档不写死安装路径。
-- 网络：Maven 用 Aliyun 镜像；`gh`/Loom 需要代理时由操作者自行配置，文档不写死。
+- 网络：Maven 用 Aliyun 镜像；`gh` 的 GraphQL 端点在本机 TLS 超时，读取 PR/CI 状态改用 REST
+  （`api.github.com` 可直连）。文档不写死代理。
 - 只跑 `runClient` / `runServer` / `runGameTest`，不启动用户真实 Minecraft。
 
 ## 开放 PR / 分支
 
 | PR | 分支 / worktree | tip | 状态 |
 | --- | --- | --- | --- |
-| **#42** | `feat/20261212-s3a-combat-eat` / `.wt/s3a` | `10c9b7a` | Draft；S3a+S3b+S3c 进度包（D80/D81/D84）；255 单测 / 175 GameTest；CI 5/5；C2S 默认关闭 |
-| **#47** | `feat/s3c-tactical-backpack` / `.wt/s3c` | `2a50b79` | Draft；S3c 战术背包（D85）+ 合并顺序（D86）；含 #42 栈；255 单测 / 177 GameTest；CI 5/5 |
+| **#42** | `feat/20261212-s3a-combat-eat` / `.wt/s3a` | `9d34c0b` | **已合并** main `0c24633`（squash）；S3a+S3b+S3c 进度包（D80/D81/D84）；255 单测 / 183 GameTest；C2S 默认关闭 |
+| **#47** | `feat/s3c-tactical-backpack` / `.wt/s3c` | `4af34d8` | Draft（未改）；S3c 战术背包（D85）+ 合并顺序（D86）；已并入 `origin/main` `0c24633`，diff 只剩 S3c（20 文件 +839/−70）；255 单测 / 185 GameTest；**新 head CI 5/5**（build / gametest / Analyze Java / CodeQL / python-tools）；T1–T8 仍待测试组 |
 | **#48** | `test/20261212-creeper-fuse` / `.wt/fusetest` | `74b23e1` | Draft；test-only；真实 `SwellGoal` 缓存 + 主动点燃；161 GameTest；CI 5/5 |
 | #34 | `auto/20261210-0340-m2-camp-wiring` / `.wt/m2-pr` | `154732b` | Draft；等测试组新 SHA 复跑；#31 剩余闸门 |
 | #44 | `fix/20261212-death-hud` | `8baf923` | **已合并**（D82） |
@@ -27,16 +29,73 @@
 
 ## 当前阻塞 / 不变量
 
-1. **D86 合并顺序**：#42 `10c9b7a` 先合入 `main`，再让 #47 同步新 main 后合入。
-   若 owner 选择整栈一次合入，必须在同一决定中把 #42 标为 superseded。
-   #47 当前包含 #42 整栈，不能当作“只含 S3c”合入。
-2. **D80 仍开放**：两次 tick 检查之间“改完又改回”不可见；S3c 前需要服务端槽位版本/修改拦截。
-   没有补上之前不得开放普通玩家入口。
+1. **D86 已执行到第二步**：#42 已合入 main（`0c24633`），#47 已并入该 main、diff 缩到 S3c。
+   剩下的是 #47 的 CI、审核组按新 head（`4af34d8`）复审、测试组 T1–T8，
+   以及 owner 决定何时合入。#47 **仍为 Draft**，程序组不合并、不改 Draft。
+2. **D80 仍开放**（放普通入口前的硬门槛）：两次 tick 检查之间“改完又改回”不可见；需要
+   服务端槽位版本或 Inventory 修改拦截。没有补上之前不得开放普通玩家入口。
 3. **C2S/普通玩家入口默认关闭**：`-Dg2xmc.combatBackpack=true` + GAME MASTER；`/g2` 是
-   唯一调试入口。#47 的实机清单 T1–T8 仍由测试组执行。
+   唯一调试入口。#47 的实机清单 T1–T8 仍由测试组执行，程序组不代跑。
 4. **#48 是测试补强**，产品代码未改；按 D87 可合入，但需审核/owner 处理。
 5. **#46 的未完成实机项**：C3c 阈值瞬间、C2 预锁定、E 的苦力怕/末影人完整回归、B1/B2/B3。
    不把 GameTest 当作实机 PASS。
+
+## 最近一次同步（2026-12-13，#47 并入 #42 之后的 main）
+
+- 操作：`.wt/s3c`（分支 `feat/s3c-tactical-backpack`，原 tip `2a50b79`）先 `git fetch
+  origin --prune`，确认无未提交改动，然后普通 `git merge origin/main` 并入 `0c24633`，
+  产出 merge commit **`4af34d8`**（父母 `2a50b79` + `0c24633`）；未 rebase、未 force-push、
+  未改任何已发布提交信息。普通 push `2a50b79..4af34d8`（fast-forward），PR #47 新 CI 已触发。
+- 为什么不是简单 fast-forward：#47 里带着 #42 的**原始提交栈**（旧 tip `10c9b7a`），
+  而 #42 是以 squash 形式进 main。三方合并基点仍是 `8baf923`，因此 `#42` 两侧的同一批文件
+  会被重新判定为“双方都新增”。
+- 冲突与处置（8 个文件）：
+  - `G2xmc.java`（`UU`）：S3c 把三个 v1 包的注册与 C2S 接收器搬进了
+    `CombatBackpackMenu.init()` / `CombatBackpackNetwork.init()`。**注意**：普通合并不只在一处
+    冲突——相对合并基点，HEAD 侧“加了又删”，git 于是把 main 的 v1 接收器块**静默保留**了下来
+    （第 141–179 行）。这部分必须手工收敛，否则会给未注册的 payload 类型注册接收器、
+    初始化即失败。最终按 HEAD（S3c）侧处理，只留两个 `init()` 调用。
+  - `CombatBackpack.java`、`CombatEating.java`、`CombatBackpackOpenPayload.java`、
+    `CombatBackpackClosePayload.java`、`CombatEatPayload.java`（`AA`）：取 S3c 侧。
+    依据：`git diff 10c9b7a 9d34c0b` 对这 5 个文件为空，说明 #42 在 `10c9b7a` 之后没有再改它们，
+    S3c 侧内容 = main + S3c 增量。另核对 `CombatBackpack.open` 的守卫由
+    `Downed.isDowned` 换成 `ActionGate.canAct`（= alive && !downed），**不是**放宽。
+  - `CombatLifecycle.java`（`UU`）：保留 main 的 #46 内容（倒地拒绝手动退战等），
+    只加 S3c 的一行 `CombatBackpack.close(player, reason != Reason.DISCONNECT)`。
+  - `DECISIONS.md`、`PROGRESS.md`（`UU`）：保留双方语义。索引行按编号列 D82/D83/D84/D85/D86/
+    D87/D88；正文保留 main 的 D83，再接分支的 D85/D86（D82 两侧相同只留一份）。
+    未重编号、未删除、未改写任何旧条目；新决策编号仍是 **D89**。
+- 自动合并但做了语义核对：`SliceGameTest` / `Downed` / `WeaponSlots` / `G2Commands` /
+  `entity/*` / `FoodDataMixin` 与 `origin/main` **逐字节一致**（零 diff），#46 的修复没有被回退。
+- 结果：`git merge-base --is-ancestor origin/main HEAD` 成功；
+  `git diff --stat origin/main...HEAD` = **20 文件 +839/−70**，与实际文件列表：
+  `DECISIONS.md`、`PROGRESS.md`、`docs/COMBAT-BACKPACK-S3C.md`、
+  `src/client/java/dev/g2xmc/client/G2xmcClient.java`、
+  `.../client/screen/{BackpackLayout,CombatBackpackInput,CombatBackpackScreen}.java`、
+  `src/main/java/dev/g2xmc/G2xmc.java`、
+  `.../combat/{CombatBackpack,CombatBackpackGameTest,CombatBackpackMenu,CombatBackpackNetwork,CombatEating,CombatLifecycle}.java`、
+  `.../net/{CombatBackpackClosePayload,CombatBackpackOpenPayload,CombatEatPayload}.java`、
+  `src/main/resources/assets/g2xmc/lang/{en_us,zh_cn}.json`、`src/main/resources/fabric.mod.json`。
+  不再出现 #42 的 S3a/S3b 代码文件（`ServerState`/`G2Events`/`G2Commands`/`SliceGameTest`/
+  `CombatEatProgressPayload`/`RequestBudget` 等已与 main 一致，不在 diff 内）。
+- 验证（JDK 25，本机）：`build` **255 单测** 0 失败 0 跳过；
+  `runGameTest` **185 全过**（`All 185 required tests passed`）= #42 的 183（含 #46 的 +8）
+  \+ S3c 新增的 2（`realMenuIsReadOnlyAndCloseCancels`、
+  `recycledContainerIdDoesNotRecycleItsEatSession`）。本轮没有新增/删除/弱化任何测试，
+  因此没有新的反向验证条目。
+- 仍未验证（写 `NOT RUN` / `BLOCKED`，不得当作 PASS）：真实客户端 T1–T8、真实屏幕打开/关闭、
+  D80 槽位同 tick 缺口，以及 #46 的 C3c/C2/E/B1–B3。
+- CI：push 已触发 PR #47 的新 head CI，`4af34d8` 上 **5/5 全绿**
+  （`build` / `gametest` / `Analyze Java` / `CodeQL` / `python-tools`）；
+  PR 状态 `mergeable=true`、`state=blocked`（Draft + 待审），Draft 标记未改动。
+- PR 描述已同步到真实提交（去掉“本 PR 含 #42 整栈”“177 GameTest”“13bc42d CI 5/5”等旧结论）。
+
+## 上一次同步（2026-12-13，#42 并入 main 之前）
+
+- `.wt/s3a` 用普通 merge 把 `origin/main`（`4d7271c`）并入 #42，产出 `9d34c0b`
+  （父母 `10c9b7a` + `4d7271c`）；当时只有 `DECISIONS.md`/`PROGRESS.md` 文档冲突。
+- 该 tip 随后由 owner 以 squash 合入 main，成为 `0c24633`；计数 255 单测 / 183 GameTest
+  （175→183 的 +8 全部来自 #46 的 D83 GameTest）。
 
 ## 程序组职责
 
@@ -63,6 +122,8 @@ cd <repo>/.wt/<worktree>
 - 26.2 源码：`.dev-sources/minecraft/common`、`.dev-sources/minecraft/client`、
   `.dev-sources/deps/fabric-api/<module>`。
 - 屏幕访问是 `Gui.screen()` / `minecraft.gui.screen()`，没有 `Minecraft.screen`。
+- 核对 PR/CI（本机 `gh` GraphQL 超时）：
+  `Invoke-RestMethod https://api.github.com/repos/SweetDumplingPorridge/g2xmc/pulls/47`
 
 ## 下一步
 
