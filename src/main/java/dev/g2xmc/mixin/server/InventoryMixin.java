@@ -28,16 +28,18 @@ import net.minecraft.world.item.ItemStack;
  * {@code removeItem}, {@code add} or {@code pickSlot}, so it does not fire on the writes
  * this guard exists for.
  *
- * <h2>Why these ten methods and not "the one funnel"</h2>
+ * <h2>Why these ten injectors and not "the one funnel"</h2>
  * 26.2 {@code Inventory} has no single write funnel. {@code items} is a
  * {@code NonNullList} written directly by {@code setItem}, {@code removeItem},
  * {@code removeItemNoUpdate}, {@code removeItem(ItemStack)}, {@code setSelectedItem},
- * {@code pickSlot}, {@code addAndPickItem}, {@code dropAll} and {@code clearContent},
- * while {@code add} grows a live stack in place. The hooks below are the writes that a
- * client can actually cause (the container API reached from
- * {@code ServerboundContainerClickPacket}, plus the pick-block, creative-slot and drop
- * packet paths) and every wholesale replacement. {@code replaceWith} and {@code load}
- * need no hook of their own: both call {@code setItem} for each slot.
+ * {@code pickSlot}, {@code addAndPickItem}, {@code dropAll} and {@code clearContent};
+ * {@code add} additionally has a branch that writes one slot directly, while its other
+ * branch grows a live stack in place. The injectors below cover those entry points and
+ * the wholesale replacements. This is <b>not</b> every conceivable slot mutation and is
+ * not claimed to be - the residual list below says what it is not. What it does cover
+ * is every entry point a client can reach, because a client only sends packets and those
+ * land in these methods. {@code replaceWith} and {@code load} need no hook of their own:
+ * both call {@code setItem} for each slot.
  *
  * <h2>What this deliberately does not cover</h2>
  * 1. In-place edits of a live stack made by code that does not go through one of these
@@ -47,11 +49,15 @@ import net.minecraft.world.item.ItemStack;
  *    identity/content comparison in {@code CombatEating#tick} still catches those at the
  *    next tick unless the same code reverts them inside one tick, and the client cannot
  *    reach that path: a client only sends packets, and those land in the hooked methods.
- * 2. {@code add(-1, stack)} - "find a slot with room". The target slot is only known
- *    inside the method, and bumping every slot there would cancel an eat on any unrelated
- *    item pickup, which is a worse bug than the one being fixed. A persistent pickup into
- *    the eaten slot is still caught by the content comparison; a pickup that lands and is
- *    reverted inside one tick is not client-driven.
+ * 2. {@code add(-1, undamagedStack)} - "find a slot with room". It resolves a slot and
+ *    then either calls {@code setItem} (already hooked) or grows an existing stack in
+ *    place (residual 1). It never writes a slot directly, so the slot it merges into is
+ *    only marked when {@code setItem} runs. The damaged variant of {@code add(-1, ...)}
+ *    is different and <b>is</b> covered exactly: it resolves {@code getFreeSlot()} and
+ *    writes that slot with {@code items.set}, bypassing {@code setItem}, so the
+ *    {@code add} injector computes the same {@code getFreeSlot()} at HEAD and bumps it.
+ *    Bumping all 36 slots there instead would cancel an eat on any unrelated damaged-item
+ *    pickup, so the exact slot is used rather than the wholesale bump.
  * 3. Client-side prediction. The hook is inert unless the inventory belongs to a
  *    {@link ServerPlayer}: an integrated server and the physical client share a player
  *    UUID, so gating on the UUID alone would let the local player's predicted writes
@@ -84,19 +90,39 @@ public abstract class InventoryMixin {
 		g2$bump(this.selected);
 	}
 
-	@Inject(method = "pickSlot(I)V", at = @At("HEAD"))
+	@Inject(method = "pickSlot(I)V", at = @At("TAIL"))
 	private void g2$bumpPickSlot(int slot, CallbackInfo ci) {
-		// pickSlot swaps the pressed hotbar slot with the selected one; both contents change.
+		// pickSlot first calls setSelectedSlot(getSuitableHotbarSlot()) and only then swaps
+		// items[selected] with items[slot]. The selection it replaces is never written, so
+		// the two slots that really change are the argument and the *new* selected.
+		// At TAIL `selected` is the slot getSuitableHotbarSlot() returned; at HEAD it would
+		// still be the old selection, which marks a slot nothing wrote and misses the one
+		// that was swapped.
 		g2$bump(slot);
 		g2$bump(this.selected);
 	}
 
 	@Inject(method = "add(ILnet/minecraft/world/item/ItemStack;)Z", at = @At("HEAD"))
 	private void g2$bumpAddAtSlot(int slot, ItemStack stack, CallbackInfoReturnable<Boolean> cir) {
-		// slot < 0 means "any slot with room"; see the class javadoc for why that is skipped.
+		// An empty stack returns false before touching items; nothing is written.
+		if (stack.isEmpty()) {
+			return;
+		}
 		if (slot >= 0) {
 			g2$bump(slot);
+			return;
 		}
+		if (!stack.isDamaged()) {
+			// add(-1, undamaged) goes through addResource: a free slot is filled with
+			// setItem (hooked) and an existing stack is grown in place (residual 1). It
+			// never writes a slot directly, so there is no slot for this hook to name.
+			return;
+		}
+		// add(-1, damaged) resolves slot = getFreeSlot() and then writes it with items.set,
+		// bypassing setItem. Nothing has been written yet at HEAD, so getFreeSlot() here
+		// returns exactly the slot the method is about to use. A full inventory makes it
+		// return -1, which bumped() ignores - correct, because then nothing is written.
+		g2$bump(self().getFreeSlot());
 	}
 
 	@Inject(method = "addAndPickItem(Lnet/minecraft/world/item/ItemStack;)V", at = @At("HEAD"))

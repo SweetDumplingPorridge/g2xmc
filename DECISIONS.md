@@ -91,7 +91,7 @@
 | [D88](#d88--公开仓库的信息披露边界与交接文档的授权边界) | 2026-12-12 | 披露分档、交接文档授权边界、去机器专属值 | 生效 |
 | [D89](#d89--s4-配件的数据模型与射击效果口径消音器瞄具) | 2026-12-13 | S4 配件组件、消音器/瞄具效果口径 | Draft；物品/UI 后置（S4-4） |
 | [D90](#d90--客户端预测缺口在输入层拦而不是拦-inventorysetselectedslot) | 2026-12-13 | 客户端预测缺口在输入层拦 | 生效 |
-| [D91](#d91--战斗背包进食的槽位写计数用单调-version-关闭-d80-的同-tick-缺口) | 2026-12-13 | 槽位单调写计数 + `Inventory` 钩子，关闭 D80 同 tick 缺口 | Draft；实机/多人 NOT RUN；普通入口未开 |
+| [D91](#d91--战斗背包进食的槽位写计数用单调-version-关闭-d80-的同-tick-缺口) | 2026-12-13 | 槽位单调写计数 + `Inventory` 钩子，关闭 D80 同 tick 缺口 | Draft；**复审 P3 已修**（`pickSlot`→TAIL、受损分支记精确槽）；仅覆盖已挂钩入口，残余见正文；实机/多人 NOT RUN；普通入口未开 |
 | [D92](#d92--s4-4a-配件物品与服务端安装卸下的口径) | 2026-12-13 | S4-4a 配件物品 id、服务端安装/卸下口径 | 已随 #61 合入 main `39bcc65`；**修订一**：拒绝非默认组件的配件，卸下仍返回默认栈（完整保留 DEFERRED） |
 | [D93](#d93--s4-4b-1-配件安装与卸下的-c2s-意图与服务端自解析) | 2026-12-13 | S4-4b-1 C2S 意图、服务端自解析、门控/限流/反馈 | 已随 #65 合入 main `3108e57`；UI/获取途径/实机仍 DEFERRED |
 
@@ -1871,16 +1871,27 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
 - **决策 4（钩子清单，按 26.2 源码逐个核对描述符）**：`Inventory` **没有唯一写入漏斗**，
   `items` 是 `NonNullList`，被 `setItem`、`removeItem(int,int)`、`removeItem(ItemStack)`、
   `removeItemNoUpdate`、`setSelectedItem`、`pickSlot`、`addAndPickItem`、`dropAll`、
-  `clearContent` 直接写，`add` 则原地 `grow`。`InventoryMixin` 因此注入 **10 个点**：
-  - **精确槽位 6 个**：`setItem(ILnet/…/ItemStack;)V`、`removeItem(II)Lnet/…;`、
-    `removeItemNoUpdate(I)Lnet/…;`、`setSelectedItem(Lnet/…;)Lnet/…;`、`pickSlot(I)V`
-    （被交换的那个槽与当前选中槽各记一次）、`add(ILnet/…/ItemStack;)Z`（仅 `slot >= 0`）。
+  `clearContent` 直接写；`add` 另有一条分支**直接把一个槽写掉**，另一条分支原地 `grow`。
+  `InventoryMixin` 因此注入 **10 个点**：
+  - **精确槽位 6 个**：
+    - `setItem(ILnet/…/ItemStack;)V`、`removeItem(II)Lnet/…;`、`removeItemNoUpdate(I)Lnet/…;`
+      ——写的就是参数槽。
+    - `setSelectedItem(Lnet/…;)Lnet/…;` ——写 `items[selected]`，方法本身不改 `selected`，
+      所以 `HEAD` 取 `selected` 是正确的。
+    - `pickSlot(I)V` ——**必须 `TAIL`**：方法先 `setSelectedSlot(getSuitableHotbarSlot())`，
+      再交换 `items[selected]` 与 `items[slot]`。真正被写的两个槽是**参数槽**与**新的
+      `selected`**（即 `getSuitableHotbarSlot()` 的返回值）；它覆盖掉的那个旧选中槽**从不被写**。
+      在 `HEAD` 取 `selected` 拿到的是旧选中槽——既标了一个没被写的槽，又漏掉了真正被交换的那个。
+    - `add(ILnet/…/ItemStack;)Z` ——`slot >= 0` 记该槽；`slot < 0` 且**受损物品**时记
+      `getFreeSlot()`。受损分支是 `items.set` 直写、绕过 `setItem`，必须单独补；
+      非受损分支走 `addResource`，只会 `setItem` 或原地 `grow`，不需要在这里记。
   - **整体覆盖 4 个**（`bumpedAll`，36 个槽全标）：`addAndPickItem(Lnet/…;)V`、
     `removeItem(Lnet/…;)V`（按对象身份找槽，调用方指不出槽位）、`dropAll()V`、
     `clearContent()V`。
   - `replaceWith` 与 `load` **不单独挂钩**：两者都对每个槽调用 `setItem`，已被覆盖。
   配置里 `defaultRequire: 1`，所以任何一个目标签名消失都会**启动即失败**（响亮），而不是
-  静默丢失守卫。
+  静默丢失守卫。**这 10 个点不等于"所有写路径都已关闭"**：下面「已知残余」列出的路径
+  仍然是开的，本条目只关 D80 那一条。
 - **决策 5（不改客户端预测，只在逻辑服务端计数）**：钩子先判
   `inventory.player instanceof ServerPlayer`，否则直接返回。这一点是必须的：单人/局域网里
   集成服务端的 `ServerPlayer` 与物理客户端的 `LocalPlayer` **共用同一个 UUID**，只按 UUID 判断
@@ -1895,11 +1906,38 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
 - **决策 7（行为与既有取消完全一致）**：版本不一致走**现有的** `Cancel.SOURCE_CHANGED` 分支，
   与"换掉物品"同一条路径：不发新的 S2C，不消耗物品，不改饥饿/饱食，不碰会话 id 与限流。
   检查顺序放在 identity/content 之前（它是唯一能看见 revert 的判据），两者保留作纵深防御。
+- **修订（PR #67 云端复审的两条 P3，2026-12-14）**：复审 APPROVE，但指出初版决策 4 的两处
+  **事实错误**（不是风格问题），本轮逐条按 26.2 字节码重新核对后修正：
+  1. **`pickSlot` 的注入点在 `HEAD` 是错的**。反编译 `Inventory#pickSlot(int)` 的实际顺序是
+     `setSelectedSlot(getSuitableHotbarSlot())` → 取 `items[selected]` 存成临时量 →
+     `items[selected] = items[slot]` → `items[slot] = 临时量`。所以被写的是**参数槽**和
+     **新的 `selected`**；`setSelectedSlot` 只改字段、不碰 `items`，它覆盖掉的旧选中槽一个字节
+     都没变。初版在 `HEAD` 取 `selected`，于是每次 `pickSlot` 都会：给一个**没被写**的槽记账
+     （假阳性，会错误地取消一次本来合法的进食），并**漏掉**真正被交换的槽（假阴性）。
+     `handler` 由客户端可达（`ServerboundPickItemPacket` 一族），所以这条不是理论问题。
+     **改为 `@At("TAIL")`**：此时 `selected` 已是 `getSuitableHotbarSlot()` 的返回值，
+     两个 bump 落在真正被写的两个槽上，不需要引入任何新状态。
+  2. **`add(int, ItemStack)` 的受损分支没有递增，且初版残余没点明**。该分支
+     （`Inventory.java:260-266` 附近）是 `if (slot == -1) slot = getFreeSlot();` 然后
+     `items.set(slot, stack.copyAndClear())`——**直写，绕过 `setItem`**，所以 `setItem` 的钩子
+     接不住。初版只在 `slot >= 0` 时记 `slot`，因此 `add(-1, 受损物品)` 完全没记账。
+     **补法是精确槽而不是 `bumpedAll`**：`HEAD` 时还没写任何东西，`getFreeSlot()` 返回的正是
+     方法体随后会用的那个槽，所以 `g2$bump(self().getFreeSlot())` 是精确的；背包满时它返回
+     `-1`，`bumped()` 直接忽略，与"没写"一致。**为什么不用 `bumpedAll`**：受损物品不能堆叠，
+     走这条分支的都是"放进第一个空格"，而一次无关的受损拾取会把 36 个槽全标、把正在进行的
+     进食取消掉——那是新引入的假阳性。反向验证第 5 条专门钉住这个取舍。
+     顺带修正：`stack.isEmpty()` 时 `add` 在碰 `items` 之前就返回 `false`，初版仍会因 `slot >= 0`
+     先记一次账，本轮一并不再记账。
+  3. **措辞同步收紧**：决策 4 原文的"`add` 则原地 `grow`"与"这些就是客户端能造成的全部写入"
+     都不准确，已改为按分支描述，并明确写出**这 10 个注入点不等于"所有写路径都已关闭"**。
+     PR 描述同步，不再宣称写路径全覆盖。
+  修正后 `build` **304 单测 / 37 类**、`runGameTest` **`All 221 required tests passed`**
+  （= 修正前的 219 + 本轮新增 2 条）。两条新 GameTest 与三条反向验证见下。
 - **落点**：新增 `CombatSlotVersions`、`dev/g2xmc/mixin/server/InventoryMixin`、
   `CombatSlotVersionsTest`；改 `CombatEating`（`Session` 加 `slotVersion`、`tick` 加版本检查、
   `clear`/`clearAll` 释放窗口）、`g2xmc.common.mixins.json`（加 `InventoryMixin`）、
-  `MixinEnvironmentTest`（新增 1 条）、`SliceGameTest`（新增 5 条）。**没有新依赖、没有版本
-  变更、没有 client-only 类、不改普通玩家入口**（`CombatBackpack.clientEntryAllowed` 仍是
+  `MixinEnvironmentTest`（新增 1 条）、`SliceGameTest`（新增 7 条：初版 5 条 + 修订 2 条）。
+  **没有新依赖、没有版本变更、没有 client-only 类、不改普通玩家入口**（`CombatBackpack.clientEntryAllowed` 仍是
   `-Dg2xmc.combatBackpack=true` + GAME MASTER）。
 - **为什么放在 common 而不是 server 配置**：`FoodDataMixin` 的同类理由——单人/局域网把逻辑
   服务端跑在物理客户端里，`environment: server` 的配置在那里会被静默跳过，而专用服 GameTest
@@ -1909,14 +1947,21 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
   必须在 common 数组里"。
 - **测试**：`build` **304 单测 / 37 个测试类**，0 失败 0 跳过（`main` 的 292 + 11 条
   `CombatSlotVersionsTest` + 1 条 `MixinEnvironmentTest`）；`runGameTest`
-  **`All 219 required tests passed`**（`main` 的 214 + 5 条）。新增 GameTest：
+  **`All 221 required tests passed`**（`main` 的 214 + 7 条）。新增 GameTest：
   `aSameTickSlotWriteAndRevertCancelsTheEat`（**D80 本体**：`setItem` 换成面包再换回原对象，
   身份与内容都与快照一致）、`aSameTickSlotRemovalAndRestoreCancelsTheEat`
   （`removeItemNoUpdate` 再 `setItem` 放回同一对象）、`aSameTickHandSlotWriteAndRevertCancelsTheEat`
   （`setSelectedItem`）、`aSameTickInventoryClearAndRestoreCancelsTheEat`
   （`clearContent` + 放回，整体覆盖路径）、`aSameTickWriteToAnotherSlotKeepsTheEat`
-  （**对照**：同一 tick 写 5 号槽两次，进食照常完成且只消耗一个）。
-- **反向验证（改坏 → 精确失败 → 恢复，两组各一次）**：
+  （**对照**：同一 tick 写 5 号槽两次，进食照常完成且只消耗一个）；
+  修订新增两条：
+  `aPickSlotAwayFromTheEatenSlotKeepsTheEat`（`pickSlot(5)` 交换的是 1 号与 5 号槽、0 号进食槽
+  不动，所以进食必须继续——**这条专门钉 `TAIL` 修正**：`HEAD` 版会去标旧的 `selected=0`，
+  从而错误取消，反向验证第 3 条即此）、
+  `aDamagedItemPickedUpIntoAFreeSlotKeepsTheEat`（`add(-1, 受损铁镐)` 落到 1 号槽：
+  断言 `CombatSlotVersions.version(1) == 1` 且 `version(0)` 不变、进食继续、最终只消耗一个——
+  同时钉住"受损分支要记账"与"必须记精确槽、不能 `bumpedAll`"）。
+- **反向验证（改坏 → 精确失败 → 恢复）**：
   1. 把 `tick` 的版本检查短路（`if (false && …)`）→ **4 条同时红**：
      `a write reverted inside one tick must still cancel the request on tick 0`、
      `a remove-then-restore inside one tick must cancel the request on tick 0`、
@@ -1926,7 +1971,21 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
   2. **把 mixin 的 `bumped` 变成 no-op**（临时 `-Dg2xmc.reverse.disableBump`）→ 同样 4 条
      以同样文案精确失败。这一组是关键：它证明上面的钩子**真的被 Mixin 应用并在跑**，
      而不是"编译通过、什么都没做"——失败的正是"去掉递增就应当红"的用例。
-  两次恢复后重跑 `build` 304/304、`runGameTest` 219/219 全绿。
+  3. **`pickSlot` 改回 `@At("HEAD")`**（即初版行为）→ 精确红 1 条
+     `aPickSlotAwayFromTheEatenSlotKeepsTheEat`，报
+     `a pick-block that never writes the eaten slot must not cancel the eat on tick 0`
+     （`SliceGameTest.java:5663`，`GameTestAssertException`）。这证明"在 HEAD 取旧的 `selected`"
+     会真的把一次合法进食取消掉，不是纸上推理。
+  4. **去掉受损分支的记账**（`add` 钩子退回"只记 `slot >= 0`"）→ 精确红 1 条
+     `aDamagedItemPickedUpIntoAFreeSlotKeepsTheEat`，报
+     `the damaged branch must bump the slot it actually wrote, was 0 on tick 0`
+     （`SliceGameTest.java:5709`）。`was 0` 就是"版本从未递增"。
+  5. **把受损分支的记账换成 `bumpedAll()`**（复审允许的另一选项）→ 同一用例精确红，报
+     `the damaged branch must not mark the eaten slot, was 1 on tick 0`
+     （`SliceGameTest.java:5712`）。这条证明"精确槽"这个取舍被测试钉住了：`bumpedAll` 会把
+     进食槽一起标掉，等于给无关的受损拾取新开一个假阳性入口。
+  三次恢复后重跑 `build` 304/304、`runGameTest` 221/221 全绿。
+  （第 3–5 条是本轮复审修正新增的验证；第 1–2 条沿用初版结论，未重新跑。）
 - **已知残余（写清，不当成 bug）**：
   1. **原地改 `ItemStack` 且绕过 `Inventory` 方法**的写入（如
      `player.getInventory().getItem(i).shrink(1)` 再 `grow(1)`）不会递增版本。`ItemStack`
@@ -1934,11 +1993,29 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
      栈类的代价与风险远大于这里要守的东西。这类写入仍被下一 tick 的 identity/content 检查
      覆盖，**除非**同一 tick 内改回；但客户端只能发包，包最终落在已挂钩的方法上，
      所以它不是客户端可达路径。
-  2. **`add(-1, stack)`（"找一个能放的槽"）不递增**：目标槽在方法内部才确定，若按"全部槽"
-     处理，任何无关拾取都会取消进食，比要修的 bug 更糟。落在进食槽且不复原的拾取仍被内容
-     比较抓住。
+  2. **`add(-1, undamagedStack)`（"找一个能放的槽"）不单独递增**：它解析出一个槽后要么走
+     `setItem`（已挂钩），要么对已有堆原地 `grow`（并入残余 1），**从不直写槽位**。
+     **受损物品变体已被精确覆盖**：它解析 `getFreeSlot()` 后直接 `items.set`，所以 `add` 的钩子
+     在 `HEAD` 用同一个 `getFreeSlot()` 算出同一个槽并递增（见修订第 2 条）。
+     这里刻意用**精确槽**而不是 `bumpedAll`——反向验证第 5 条钉住了这一点，因为 `bumpedAll`
+     会让任何无关的受损拾取取消进食。
   3. **计数窗口在 `clear`/`clearAll` 时释放**（断线、停服、关背包），所以"只增不减"是
      **在一个窗口内**的保证；因为每个会话自带基线，释放不会让任何会话误判为"没变过"。
+     **代价写清**：每次开关背包/断线都会丢掉整张 `int[36]`，重开窗口从 0 起算。对"同一会话内
+     比对"没有影响，但以后若要**跨会话**比较版本号（例如离线校验、日志对账），就不能这样重用，
+     必须换成全局单调计数或带 epoch 的版本。
+  4. **`int` 溢出**：版本是 `int`，一个窗口内要 **2^31 次**写同一个槽才会回绕；回绕后计数
+     可能恰好落回会话基线，理论上能让一次写入看起来"没发生"。按服务端 tick 频率与进食 32 tick
+     的窗口，这个量级不可达，所以没有做饱和/`long` 处理。若以后把窗口延长到跨会话，
+     必须先把它换成 `long` 或加饱和，否则这条残余会变成真缺口。
+  5. **10 个注入点里只有一部分有行为级"改坏就红"的用例**：有覆盖的是
+     `setItem`、`removeItemNoUpdate`、`setSelectedItem`、`clearContent`（初版 5 条同 tick
+     GameTest，含 1 条对照）、`pickSlot` 与 `add` 的受损分支（修订新增 2 条）——共 6 个。
+     目前**只有静态覆盖**的是 `removeItem(int,int)`、`removeItem(ItemStack)`、
+     `addAndPickItem`、`dropAll`，以及 `add` 的 `slot >= 0` 路径：它们由
+     `defaultRequire: 1`（签名消失即启动失败）与 `MixinEnvironmentTest`（钉注册位置）保证
+     "还在、还挂上"，但**没有逐条 GameTest**。不得把"221 项全绿"读成"10 个注入点都被
+     行为级验证"。
 - **未验证 / 不声称**：真实客户端（打开背包、进食条、取消提示）、专服与多人同步、
   单人/局域网集成服的实际加载路径全部 **NOT RUN**——GameTest 跑在专用服务端上，`instanceof
   ServerPlayer` 之外的那半（客户端空转、集成服加载）只有真实客户端能证明。普通玩家入口

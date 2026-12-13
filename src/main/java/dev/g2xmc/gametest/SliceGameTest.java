@@ -5627,6 +5627,106 @@ public final class SliceGameTest {
 		helper.succeed();
 	}
 
+	/**
+	 * {@code pickSlot} swaps the slot it is given with the slot
+	 * {@code getSuitableHotbarSlot()} picks, not with the previously selected one. A
+	 * pick-block that moves some other slot must therefore leave an eat alone; bumping the
+	 * old selection instead would cancel it for a slot nothing wrote.
+	 */
+	@GameTest(maxTicks = 120)
+	public void aPickSlotAwayFromTheEatenSlotKeepsTheEat(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+		player.getFoodData().setFoodLevel(10);
+		player.getInventory().clearContent();
+		player.getInventory().setSelectedSlot(0);
+		player.getInventory().setItem(0, new ItemStack(Items.APPLE, 2));
+		player.getInventory().setItem(5, new ItemStack(Items.STONE, 1));
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		openCombatBackpack(helper, player);
+		ItemStack eaten = player.getInventory().getItem(0);
+		helper.assertTrue(dev.g2xmc.combat.CombatEating.start(player, 0, "")
+				== dev.g2xmc.combat.CombatEating.Start.STARTED, "precondition: the eat started");
+		var consumable = eaten.get(DataComponents.CONSUMABLE);
+		helper.assertTrue(consumable != null, "the fixture needs a consumable apple");
+		int ticks = consumable.consumeTicks();
+
+		// selected is 0 and slot 0 holds the food, so getSuitableHotbarSlot() returns the
+		// first empty hotbar slot (1) and pickSlot(5) swaps 1 with 5. Slot 0 is untouched.
+		player.getInventory().pickSlot(5);
+		helper.assertTrue(player.getInventory().getSelectedSlot() != 0,
+				"precondition: pickSlot moved the selection off the eaten slot");
+		helper.assertTrue(player.getInventory().getItem(0) == eaten,
+				"precondition: pickSlot must not touch the eaten slot");
+
+		dev.g2xmc.combat.CombatEating.tick(player);
+		helper.assertTrue(dev.g2xmc.combat.CombatEating.isEating(player),
+				"a pick-block that never writes the eaten slot must not cancel the eat");
+
+		for (int i = 0; i < ticks; i++) {
+			dev.g2xmc.combat.CombatEating.tick(player);
+		}
+		helper.assertTrue(player.getInventory().getItem(0).getCount() == 1,
+				"the eat must still finish and consume exactly one, count was "
+						+ player.getInventory().getItem(0).getCount());
+		helper.assertTrue(player.getFoodData().getFoodLevel() > 10,
+				"the finished eat must feed, food was " + player.getFoodData().getFoodLevel());
+		helper.assertFalse(dev.g2xmc.combat.CombatEating.isEating(player), "the request must be over");
+		helper.succeed();
+	}
+
+	/**
+	 * The damaged branch of {@code Inventory#add(int, ItemStack)} writes its slot with
+	 * {@code items.set} instead of {@code setItem}, so it needs its own bump - and exactly
+	 * one, on the slot {@code getFreeSlot()} resolves, not on all 36.
+	 */
+	@GameTest(maxTicks = 120)
+	public void aDamagedItemPickedUpIntoAFreeSlotKeepsTheEat(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+		player.getFoodData().setFoodLevel(10);
+		player.getInventory().clearContent();
+		player.getInventory().setItem(0, new ItemStack(Items.APPLE, 2));
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		openCombatBackpack(helper, player);
+		ItemStack eaten = player.getInventory().getItem(0);
+		helper.assertTrue(dev.g2xmc.combat.CombatEating.start(player, 0, "")
+				== dev.g2xmc.combat.CombatEating.Start.STARTED, "precondition: the eat started");
+		var consumable = eaten.get(DataComponents.CONSUMABLE);
+		helper.assertTrue(consumable != null, "the fixture needs a consumable apple");
+		int ticks = consumable.consumeTicks();
+		int eatenVersion = dev.g2xmc.combat.CombatSlotVersions.version(player.getUUID(), 0);
+
+		// A damaged item cannot stack, so add(-1, ...) takes the direct items.set branch
+		// and lands in the first free slot, which is not the eaten slot.
+		ItemStack damaged = new ItemStack(Items.IRON_PICKAXE);
+		damaged.setDamageValue(1);
+		helper.assertTrue(player.getInventory().add(-1, damaged),
+				"precondition: the damaged pickup was accepted");
+		helper.assertTrue(player.getInventory().getItem(1).is(Items.IRON_PICKAXE),
+				"precondition: the damaged item landed in the next free slot");
+
+		helper.assertTrue(dev.g2xmc.combat.CombatSlotVersions.version(player.getUUID(), 1) == 1,
+				"the damaged branch must bump the slot it actually wrote, was "
+						+ dev.g2xmc.combat.CombatSlotVersions.version(player.getUUID(), 1));
+		helper.assertTrue(dev.g2xmc.combat.CombatSlotVersions.version(player.getUUID(), 0) == eatenVersion,
+				"the damaged branch must not mark the eaten slot, was "
+						+ dev.g2xmc.combat.CombatSlotVersions.version(player.getUUID(), 0));
+
+		dev.g2xmc.combat.CombatEating.tick(player);
+		helper.assertTrue(dev.g2xmc.combat.CombatEating.isEating(player),
+				"a damaged pickup into another slot must not cancel the eat");
+
+		for (int i = 0; i < ticks; i++) {
+			dev.g2xmc.combat.CombatEating.tick(player);
+		}
+		helper.assertTrue(player.getInventory().getItem(0).getCount() == 1,
+				"the eat must still finish and consume exactly one, count was "
+						+ player.getInventory().getItem(0).getCount());
+		helper.assertFalse(dev.g2xmc.combat.CombatEating.isEating(player), "the request must be over");
+		helper.succeed();
+	}
+
 	/** The C2S entry is closed by default until S3c ships a real screen. */
 	@GameTest(maxTicks = 60)
 	public void normalClientEntryIsClosedByDefault(GameTestHelper helper) {		ServerPlayer player = helper.makeMockServerPlayerInLevel();
