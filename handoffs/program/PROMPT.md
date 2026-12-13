@@ -16,9 +16,9 @@
 6. 读 HANDOFF.md（只取跨组共享事实，不要改写）。
 
 当前基线（只作快速定位，过期时以 HANDOFF.md + git 为准）：
-- main = 9f9a0a4，包含 #39/#41/#44/#46。
-- #42 10c9b7a：S3a/b/c 进度包，Draft，255 单测 / 175 GameTest，CI 5/5。
-- #47 2a50b79：S3c 屏幕，Draft，含 #42 栈，255 单测 / 177 GameTest，CI 5/5。
+- main = 4d7271c，包含 #39/#41/#44/#46 与 #49–#52 文档；产品代码基线仍是 9f9a0a4。
+- #42 9d34c0b：S3a/b/c 进度包，Draft，已合并 main 4d7271c，255 单测 / 183 GameTest。
+- #47 2a50b79：S3c 屏幕，Draft，含 #42 旧栈，255 单测 / 177 GameTest，需按新 #42 重同步。
 - #48 74b23e1：test-only，161 GameTest，CI 5/5。
 - D86：#42 先合，再 #47；D80 槽位同 tick 缺口开放；普通玩家入口默认关闭。
 
