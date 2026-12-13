@@ -6,10 +6,11 @@
 ## 基线（2026-12-13）
 
 - 仓库：本仓库（根目录由操作者决定，下称 `<repo>`），GitHub `SweetDumplingPorridge/g2xmc`。
-- `main` = `0c24633`：**#42 已以 squash 形式合入**（`feat: land S3a/S3b combat backpack eating
-  and the S3c progress package (#42)`）。此前的 `4d7271c`（#49/#50 交接文档、#51 g2-security、
-  #52 D89 编号）与 `9f9a0a4`（#39 S1+S2、#41 文档、#44 D82、#46 D83）都在其中。
-- #42 的最终计数（已随 `0c24633` 进入 main）：`build` **255 单测**、`runGameTest` **183 GameTest**。
+- `main` = `cc19d72`：**S3 已全部合入**——#42（`0c24633`，squash，S3a/S3b/进度包）与
+  #47（`cc19d72`，squash，S3c 战术背包）。其下是 `4d7271c`（#49/#50/#51/#52）与
+  `9f9a0a4`（#39 S1+S2、#41 文档、#44 D82、#46 D83）。
+- #42 最终计数：`build` **255 单测**、`runGameTest` **183 GameTest**；
+  #47 合并后：**255 单测 / 185 GameTest**。
 - JDK 25：由操作者设置 `JAVA_HOME` 指向本机 JDK 25；文档不写死安装路径。
 - 网络：Maven 用 Aliyun 镜像；`gh` 的 GraphQL 端点在本机 TLS 超时，读取 PR/CI 状态改用 REST
   （`api.github.com` 可直连）。文档不写死代理。
@@ -19,8 +20,9 @@
 
 | PR | 分支 / worktree | tip | 状态 |
 | --- | --- | --- | --- |
-| **#42** | `feat/20261212-s3a-combat-eat` / `.wt/s3a` | `9d34c0b` | **已合并** main `0c24633`（squash）；S3a+S3b+S3c 进度包（D80/D81/D84）；255 单测 / 183 GameTest；C2S 默认关闭 |
-| **#47** | `feat/s3c-tactical-backpack` / `.wt/s3c` | `4af34d8` | Draft（未改）；S3c 战术背包（D85）+ 合并顺序（D86）；已并入 `origin/main` `0c24633`，diff 只剩 S3c（20 文件 +839/−70）；255 单测 / 185 GameTest；**新 head CI 5/5**（build / gametest / Analyze Java / CodeQL / python-tools）；T1–T8 仍待测试组 |
+| **#42** | `feat/20261212-s3a-combat-eat` / `.wt/s3a` | `0c24633` | **已合并**（squash）；S3a+S3b+进度包；255 单测 / 183 GameTest；C2S 默认关闭 |
+| **#47** | `feat/s3c-tactical-backpack` / `.wt/s3c` | `cc19d72` | **已合并**（squash）；S3c 战术背包（D85/D86）；255 单测 / 185 GameTest；T1–T8 仍待实机 |
+| **#53** | `docs/fix-security-agent-handoff-links` | `701357f` | 云端文档 PR；本地审核 **APPROVE**（评论 7668400233）；等云端合并 |
 | **#48** | `test/20261212-creeper-fuse` / `.wt/fusetest` | `74b23e1` | Draft；test-only；真实 `SwellGoal` 缓存 + 主动点燃；161 GameTest；CI 5/5 |
 | #34 | `auto/20261210-0340-m2-camp-wiring` / `.wt/m2-pr` | `154732b` | Draft；等测试组新 SHA 复跑；#31 剩余闸门 |
 | #44 | `fix/20261212-death-hud` | `8baf923` | **已合并**（D82） |
@@ -29,9 +31,8 @@
 
 ## 当前阻塞 / 不变量
 
-1. **D86 已执行到第二步**：#42 已合入 main（`0c24633`），#47 已并入该 main、diff 缩到 S3c。
-   剩下的是 #47 的 CI、审核组按新 head（`4af34d8`）复审、测试组 T1–T8，
-   以及 owner 决定何时合入。#47 **仍为 Draft**，程序组不合并、不改 Draft。
+1. **D86 已执行完毕**：#42 已合入 `0c24633`，#47 已同步并合入 `cc19d72`。
+   剩下的是测试组 T1–T8（在 main 上实机）与 D80 收口；合并 ≠ 实机通过 ≠ 对玩家开放。
 2. **D80 仍开放**（放普通入口前的硬门槛）：两次 tick 检查之间“改完又改回”不可见；需要
    服务端槽位版本或 Inventory 修改拦截。没有补上之前不得开放普通玩家入口。
 3. **C2S/普通玩家入口默认关闭**：`-Dg2xmc.combatBackpack=true` + GAME MASTER；`/g2` 是
@@ -42,6 +43,8 @@
 
 ## 最近一次同步（2026-12-13，#47 并入 #42 之后的 main）
 
+- **2026-12-13 合并**：#47 `4af34d8` 经审核 APPROVE 后以 squash 合入 main `cc19d72`；
+  255 单测 / 185 GameTest；D86 两步完成。T1–T8 仍未跑。
 - 操作：`.wt/s3c`（分支 `feat/s3c-tactical-backpack`，原 tip `2a50b79`）先 `git fetch
   origin --prune`，确认无未提交改动，然后普通 `git merge origin/main` 并入 `0c24633`，
   产出 merge commit **`4af34d8`**（父母 `2a50b79` + `0c24633`）；未 rebase、未 force-push、
