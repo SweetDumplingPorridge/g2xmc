@@ -25,15 +25,15 @@
       `InventoryMixin` 10 注入点 + 7 GameTest；复审 P3 已修（`pickSlot`→TAIL、受损分支精确槽）；
       `DECISIONS.md` **D91**；仅覆盖已挂钩入口，残余见 D91；真实客户端/专服/多人/集成服加载
       **NOT RUN**。**普通玩家入口仍关闭**。
-- [~] **#65 S4-4b-1 C2S 意图层**：**已合入 main `3108e57`**（squash），main 基线 **292 单测 / 214 GameTest**；
-      两个只带位置的意图包 + 服务端自解析 + `-Dg2xmc.attachments` 与 GAMEMASTER 双门控 +
-      `RequestBudget.Channel.ATTACHMENT` + overlay 反馈；D93 已写；反向验证 3 条精确失败。
-      UI/键位、获取途径、实机全 DEFERRED / NOT RUN。
-- [~] **#64 S4-4a 修订一**（#61 云端复审）：**已合入 main `087e4a0`**（squash）；`MODIFIED_ATTACHMENT`
-      + D92 修订一；278 单测 / 204 GameTest。合入后本条从“等处置”转为基线事实。
-- [~] **#63 / #61 已合入 main `39bcc65`**：S4-4a（#61，`edd6cac`）与其记录（#62）已在 main；
+- [x] **#65 S4-4b-1 C2S 意图层**：**已合入 main `3108e57`**（squash；当时 292 单测 / 214 GameTest，
+      当前 main 319/227）；两个只带位置的意图包 + 服务端自解析 + `-Dg2xmc.attachments` 与
+      GAMEMASTER 双门控 + `RequestBudget.Channel.ATTACHMENT` + overlay 反馈；D93 已写；
+      反向验证 3 条精确失败。UI/键位、获取途径、实机全 DEFERRED / NOT RUN。
+- [x] **#64 S4-4a 修订一**（#61 云端复审）：**已合入 main `087e4a0`**（squash）；`MODIFIED_ATTACHMENT`
+      + D92 修订一；当时 278 单测 / 204 GameTest。合入后本条从“等处置”转为基线事实。
+- [x] **#63 / #61 已合入 main `39bcc65`**：S4-4a（#61，`edd6cac`）与其记录（#62）已在 main；
       S4-4a 的复审结论由 #64 跟进并已合入。UI/获取途径仍是 S4-4b 的剩余部分（意图层见 #65）。
-- [~] **#56 S4-1/S4-2/S4-3 复审**：已随 #56 合入 main `b3c53dc`；S4-4 的取舍已拆成
+- [x] **#56 S4-1/S4-2/S4-3 复审**：已随 #56 合入 main `b3c53dc`；S4-4 的取舍已拆成
       S4-4a（#61，已合）、S4-4b-1（#65，本轮）与 S4-4b 的其余部分（未做）。
 - [~] **#57（issue #55）真实客户端验证**：等测试组在合并后的 head 上跑——拔枪/收枪两姿态按 1–9
       槽位不动、退出战斗后恢复、创造/旁观照常、滚轮仍被拦、客户端启动日志无 mixin apply 失败、
