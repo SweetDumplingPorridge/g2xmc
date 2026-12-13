@@ -1,4 +1,4 @@
-# 交接文档 — G2xMC 审核组（更新：2026-12-13）
+# 交接文档 — G2xMC 审核组（更新：2026-12-13，PR #61 轮）
 
 > 交接对象：接替**审核/复核**工作的 agent 或子代理（`g2-reviewer`）。
 > 维护规则：只改本组文件（`handoffs/review*.md`）；`HANDOFF.md` 是共享索引，不改写。
@@ -23,8 +23,67 @@
 
 ## 1. 当前状态（2026-12-13）
 
+- **#61 开放 Draft**（head `fd1c1d5`，base（main）`0a387cb`，分支
+  `feat/20261213-s4-attachment-items`，2026-12-13T13:40 更新，`mergeable=MERGEABLE`/`CLEAN`）：
+  `feat: add attachment items and server-side install/remove (S4-4a)`。
+  **2026-12-13 复核 `fd1c1d5`：APPROVE（D87 开发期；实机 R-1..R-7 全 NOT RUN）**，评论 7673788169。
+  增量 `0a387cb...fd1c1d5` = **15 文件 +911/−1**（1 提交），全在 S4-4a 范围内：`AttachmentInstall`
+  (+244)、`AttachmentInstallGameTest` (+318)、`AttachmentItems` (+72)、`G2Commands` (+82)、
+  `G2Items` (+22)、6 个资源文件（items/models/textures/lang）、`fabric.mod.json` (+1 entrypoint)、
+  `AttachmentItemResourceTest` (+143)；**无** `build.gradle`/`gradle.properties`/`settings.gradle`/
+  wrapper、无 `src/client`、无 UI/屏幕、无 C2S/网络、无配方/掉落、无 `handoffs/`、**无 `DECISIONS.md`**。
+  核对通过：①物品注册 id 直接取自 `Attachments.SUPPRESSOR.id().getPath()`/`SCOPE`（`G2Items:85-88`），
+  全仓无第二张映射表，栈→定义只走 `AttachmentItems.of` → `BuiltInRegistries.ITEM.getKey` →
+  `Attachments.byId`；26.2 `Registry.java:58 getKey` / `:67 getValue(Identifier)` 均 `@Nullable`，
+  `item()` 另挡 `Items.AIR`。②6 处资源同名，贴图实测 **16×16**（180 B / 168 B，PNG 头宽高 16）。
+  ③`install` 校验顺序 `requireServer → NOT_A_GUN → EMPTY → UNKNOWN → WRONG_SLOT → SLOT_OCCUPIED →
+  set+shrink(1)`（所有校验后才落组件），`remove` 顺序 `NO_ATTACHMENT → 定义/物品双保险 → roomFor
+  → INVENTORY_FULL（枪上不动）→ 先进包后清槽`；26.2 `Inventory.java:30 INVENTORY_SIZE=36`、
+  `:35 NOT_FOUND_INDEX=-1` 与用法一致；客户端调用抛 `IllegalStateException`。④`isGun` =
+  `instanceof GunItem`，`G2Items:187-193 gun()` → `new GunItem(props, weaponId)`（九把枪全走此路）
+  → 「未装过配件的枪」不会被拒；`WeaponAttachments:91-93 of()` = `getOrDefault(ATTACHMENTS, EMPTY)`
+  与 D89 空组件语义一致；「带组件但非枪」被 `isGun` 先挡（GameTest 用石头+组件构造）。⑤`/g2 attachment`
+  挂 `G2Permissions::debug` = `admin && debugEnabled()`（admin=`COMMANDS_GAMEMASTER`，
+  debug=系统属性），服务端侧判定，注释写明 test entry only。⑥GameTest 10 条全走真实
+  `ServerPlayer`+真实 `ItemStack`，断言具体 `Outcome` + 「两栈未改」双检查，含 NBT/网络 codec 双往返；
+  `fabric.mod.json` 仅 +1 行、无 MCTest。⑦D92 正文+索引行**不在本 PR**，在 docs 分支
+  `docs/20261213-s4-items-handoff`（`c97d633`，`DECISIONS.md` +61 + `handoffs/program/*`），
+  索引行锚点↔`## D92` 标题一致、决策 1–6 与实现逐条对得上，并写明「**D91 已预留给 D80**」。
+  CI 5/5、`check_run.head_sha` 去重后唯一 = `fd1c1d5`；build 日志 `PASSED=278 FAILED=0 SKIPPED=0`
+  （`BUILD SUCCESSFUL`），gametest `200 tests are now running` → `All 200 required tests passed :)`
+  （main 记录值 275/190 → +3/+10，与新增文件吻合）。反向验证抽查 5/8 条，失败串与断言/代码逐字对上
+  （含 #3 的 `attachment g2xmc:scope fits OPTIC, not MUZZLE` 与 `WeaponAttachments:113-121` 抛出串一致
+  → D89 纵深防御确为第二层）。P3：①**D92 不在本 PR 且该 docs 分支还没有 PR**（代码 3 处引用悬空，
+  `DecisionsIndexTest` 不兜底）②`G2Permissions.debugEnabled()` 默认 `"false"`（注释写 "On by default"，
+  main 既有漂移）→ 不加 `-Dg2xmc.debugCommands=true` 入口不可见 ③`roomFor` 的「并入已有同款未满堆」
+  分支（`existing.grow`）无自动覆盖 ④`gun.set`/`shrink` 后无 `setChanged`/`broadcastChanges` 同步
+  ⑤API 信任传入栈，S4-4b 的 C2S 必须自己从服务端背包解析 ⑥`makeMockServerPlayerInLevel()` 已
+  `@Deprecated(forRemoval)`（既有）。
+- **#60 开放**（head `2d56388`，base（main）`cee689f`，非 Draft）：
+  `docs: keep review and test agent reports within disclosure rules`。
+  **2026-12-13 复核 `2d56388`：APPROVE（纯文档/策略修正，无阻塞项）**，评论 7673012353。
+  增量 `cee689f...2d56388` = **2 文件 +21/−16**，只改 `.commandcode/agents/g2-reviewer.md`(+12/−12)
+  与 `.commandcode/agents/g2-test.md`(+9/−4)；无产品代码、无 `handoffs/`、无其它组 agent 定义。
+  两份 front matter 未被触及（首个 hunk 在 `@@ -9`/`@@ -10`），head 上
+  `name`/`description`/`tools`/`maxTurns`/`showOutput` 齐全（reviewer 7 项 tools / 80；
+  test `tools: "*"` / 140）。相对链接 `../../SECURITY.md#publishing-findings` 从
+  `.commandcode/agents/` 上溯两级 = 仓库根；`SECURITY.md` 在 head 第 12 行为
+  `## Publishing findings` → 锚点成立。措辞与 `SECURITY.md` Publishing findings、D88 决策 1/2、
+  `AGENTS.md` §9（"Do not ... publish anything without explicit instruction"）一致；
+  「纯中间过程不发布」「不要把未发布写成已发布」「公开成果登记 permalink」均保留（未削弱）；
+  交接文档不构成授权与 `SECURITY.md`「a handoff note is a reference, not an authorisation」对应。
+  CI 5/5、`check_run.head_sha` 全为 `2d56388`（build/gametest/Analyze Java/CodeQL/python-tools 全
+  `success`），`mergeable=MERGEABLE`/`CLEAN`。P3：①「当前授权」未界定来源（比 `SECURITY.md`
+  的 default 更严，有过度自我审查风险）②`g2-test.md` 第 6 条登记口径收窄（SHA/证据路径未再点明）
+  ③`g2-reviewer.md`「已占用到 D87；新号从 D88 起」是既有漂移（main 已到 D91，不在本 diff）。
+  未验证：未启动 Command Code 加载这两份定义。
+- **注意：本机 clone 落后远端**：工作区 `HEAD = b86df7e`，PR #60 的 base 已是 `cee689f`
+  （#59 之后；#53 合并 `006ab67` 更早）。核对远端文件必须先 `git fetch origin` 再
+  `git show <sha>:path`；**别读本地工作区副本**——本地 `SECURITY.md` 没有 Publishing findings
+  一节，读到就会得出错误结论。
 - **`main = b3c53dc`**（S4 配件数据与射击效果 #56 已合入；本机 `git rev-parse
-  refs/remotes/origin/main` 复核）。再前一基线 `3784a00`（#54）。
+  refs/remotes/origin/main` 复核）。再前一基线 `3784a00`（#54）。此条为上一轮记录，
+  当前 main 已前进到 `cee689f`（见上条）。
 - **#57 开放 Draft**（head `f437683`，base `b3c53dc`，issue #55，2026-12-13T09:47 更新，
   `mergeable=MERGEABLE`/`mergeStateStatus=CLEAN`）：`fix: block number-key hotbar switching in combat mode`。
   **2026-12-13 复核 `f437683`：APPROVE（D87 开发期；实机 C1–C10 全 NOT RUN）** ——
@@ -117,6 +176,8 @@
 
 | PR | 分支 | tip | 状态 |
 | --- | --- | --- | --- |
+| #61 | `feat/20261213-s4-attachment-items` | `fd1c1d5` | Draft；**APPROVE**（S4-4a 物品+服务端安装/卸下，增量 15 文件 +911/−1，CI 5/5 全在新 head 278/200，评论 7673788169）；实机 R-1..R-7 NOT RUN；D92 在 docs 分支 |
+| #60 | `docs/agent-private-reporting-boundaries` | `2d56388` | 开放（非 Draft）；**APPROVE**（纯文档/策略修正，2 文件 +21/−16，CI 5/5 全在新 head，评论 7673012353） |
 | #42 | `feat/20261212-s3a-combat-eat` | `9d34c0b` | **已合并** → `0c24633`；S3-1..12/S3-13 未跑 |
 | #57 | `fix/20261213-hotbar-number-keys` | `f437683` | Draft；**APPROVE**（#55 数字键，增量 8 文件 +234/−5，CI 5/5 全在新 head 275/190，评论 7670069799）；实机 C1–C10 NOT RUN；D90 在 docs 分支 |
 | #56 | `feat/20261213-s4-attachments` | `968e589` | Draft；**APPROVE**（S4-1/2/3，增量 12 文件 +814/−6，CI 5/5 全在新 head，评论 7669395125）；实机/多人 NOT RUN |
@@ -130,11 +191,37 @@
 - 决策编号占用：D74=#34，D75=#37，D76–D78=#39，D79=#41，D80/D81=#42，D82=#44，
   D83=#46，D84=#42 进度包，D85=#47 屏幕，D86=#47 合并顺序，D87=开发期合并政策，
   D88=披露分档/交接授权边界，**D89=#56 S4 配件数据模型与射击效果**，**D90=#57 数字键客户端预测缺口
-  （拦按键不拦 `Inventory#setSelectedSlot`；正文+索引行在 `docs/20261213-hotbar-lock`，未随 #57 入 main）**。
-  **新决策从 D91 起。**
+  （拦按键不拦 `Inventory#setSelectedSlot`；正文+索引行随 #58 已入 main）**，
+  **D91 预留给 D80（槽位同 tick 方案，未占用）**，
+  **D92=#61 S4-4a 配件物品与服务端安装/卸下（正文+索引行在 `docs/20261213-s4-items-handoff`
+  = `c97d633`，该分支尚无 PR，未随 #61 入 main）**。
+  **新决策从 D93 起。**
 - `DECISIONS.md` 正文与索引行（锚点+日期）必须同时改，`DecisionsIndexTest` 不能削弱。
 
 ## 3. 已发布清单与证据
+
+- **#61 `fd1c1d5` 增量复核（2026-12-13，APPROVE/D87）**：`git diff --stat 0a387cb...fd1c1d5`
+  = 15 文件 +911/−1（1 提交 `fd1c1d5`），文件清单全部在 S4-4a 范围内；无 `build.gradle`/
+  `gradle.properties`/`settings.gradle`/wrapper、无 `src/client`、无 `handoffs/`、无 `DECISIONS.md`、
+  无 MCTest 引用。物品：`G2Items:85-88` 用 `Attachments.SUPPRESSOR.id().getPath()` / `SCOPE.id().getPath()`
+  注册 → `g2xmc:suppressor`/`g2xmc:scope` 与定义 id 同源；栈→定义只有
+  `AttachmentItems.of` → `BuiltInRegistries.ITEM.getKey(item)` → `Attachments.byId`，无第二张表；
+  26.2 `Registry.java:58 getKey` / `:67 getValue(Identifier)` 均 `@Nullable`，`item()` 另挡 `Items.AIR`。
+  资源：`items/<id>.json`(model) + `models/item/<id>.json`(generated/layer0) + `textures/item/<id>.png`
+  + 双语言 `item.g2xmc.<id>` 六处同名；两张 PNG 实测 16×16（180 B / 168 B）。API：`install` 顺序
+  `requireServer → NOT_A_GUN → EMPTY_ATTACHMENT → UNKNOWN_ATTACHMENT → WRONG_SLOT → SLOT_OCCUPIED →
+  set+shrink(1)`；`remove` 顺序 `NO_ATTACHMENT → 定义+物品双保险 → roomFor → INVENTORY_FULL（枪上不动）
+  → 先进包后清槽`；26.2 `Inventory.java:30 INVENTORY_SIZE=36`、`:35 NOT_FOUND_INDEX=-1`；
+  客户端调用抛 `IllegalStateException`。`isGun` = `instanceof GunItem`（`G2Items:187-193 gun()` →
+  `new GunItem(props, weaponId)`，九把枪全走此路）→ 未装过配件的枪不被拒，与 D89
+  `WeaponAttachments:91-93 of() = getOrDefault(ATTACHMENTS, EMPTY)` 一致；带组件非枪被先挡。
+  命令：`.requires(G2Permissions::debug)` = `admin && debugEnabled()`（服务端判定）+ 注释 test entry only。
+  GameTest 10 条真实 `ServerPlayer`+`ItemStack`、断言具体 `Outcome` 且校验两栈未改、含
+  `ItemStack.CODEC` 与 `OPTIONAL_STREAM_CODEC` 双往返；`fabric.mod.json` 只 +1 entrypoint。
+  D92 在 docs 分支 `c97d633`（索引行+正文一致、决策 1–6 对齐实现、D91 预留给 D80）。
+  CI 5/5、`check_run.head_sha` 去重唯一 `fd1c1d5`；build `PASSED=278 FAILED=0 SKIPPED=0`、
+  gametest `200 tests are now running` → `All 200 required tests passed :)`（main 275/190 → +3/+10）。
+  反向验证抽查 5 条（#1/#2/#3/#6/#8）失败串与断言/源码逐字对应。P3 见 §1。评论 7673788169。
 
 - **#57 `f437683` 增量复核（2026-12-13，APPROVE/D87）**：`git diff --stat b3c53dc...f437683`
   = 8 文件 +234/−5，无 gradle/wrapper/依赖/版本改动、`fabric.mod.json` 未改、无 MCTest；
@@ -220,6 +307,8 @@
 
 | 对象 | 内容 | 链接 |
 | --- | --- | --- |
+| #61 | `fd1c1d5` S4-4a 物品+服务端安装/卸下复核：**APPROVE**（D87；15 文件 +911/−1；id 与 `Attachments` 同源无第二张表、6 处资源同名 + 贴图实测 16×16、`install/remove` 校验顺序与 9 个 `Outcome` 核对、`isGun`=GunItem 与 D89 空组件语义一致、`/g2` admin+debug 双门控、GameTest 真实 `ServerPlayer`+`ItemStack` 且已登记、无 MCTest/版本/依赖/夹带；CI 5/5 全在新 head 278/200；反向验证抽查 5 条逐字对应；**D92 在 docs 分支且该分支无 PR**；实机 R-1..R-7 NOT RUN） | https://github.com/SweetDumplingPorridge/g2xmc/pull/61#issuecomment-7673788169 |
+| #60 | `2d56388` agent 定义披露边界复核：**APPROVE**（纯文档/策略修正，2 文件 +21/−16；front matter 未触及、`../../SECURITY.md#publishing-findings` 锚点在 head 成立、措辞与 D88 决策 1/2 + SECURITY.md + AGENTS.md §9 一致；"纯中间过程不发布/不把未发布写成已发布"未削弱；无夹带；P3×3；未验证 Command Code 加载） | https://github.com/SweetDumplingPorridge/g2xmc/pull/60#issuecomment-7673012353 |
 | #57 | `f437683` #55 数字键复核：**APPROVE**（D87；8 文件 +234/−5、26.2 行号/签名逐点核对、drain 只碰 `keyHotbarSlots`、真值表含创造/旁观/未知模式豁免、未拦 `setSelectedSlot`、纠正包 GameTest 带控制组、CI 5/5 全在新 head 275/190；**诚实缺口：drain 行无自动覆盖**；实机 C1–C10 NOT RUN；D90 在 docs 分支） | https://github.com/SweetDumplingPorridge/g2xmc/pull/57#issuecomment-7670069799 |
 | #56 | `968e589` S4 配件增量复核：**APPROVE**（空附件逐位等旧值、消音器只走 `NoiseBus`、瞄具只收 ADS、codec/组件完整、CI 5/5 全在新 head 269/189、反向验证 5 条映射 + 2 条数值对账；P3：stream codec 未校验、接线只由 GameTest 覆盖、弃用 API；实机/多人 NOT RUN） | https://github.com/SweetDumplingPorridge/g2xmc/pull/56#issuecomment-7669395125 |
 | #47 | `4af34d8` 同步增量复核：**APPROVE**（diff 只剩 S3c+D85/D86、v1 接收器已收敛、守卫收紧、CI 5/5 跑在新 head、T1–T8 NOT RUN） | https://github.com/SweetDumplingPorridge/g2xmc/pull/47#issuecomment-7668499850 |
@@ -236,6 +325,13 @@
 | #45 | downed 状态三项缺陷 issue | https://github.com/SweetDumplingPorridge/g2xmc/issues/45 |
 
 ## 4. 未验证 / 不能声称
+
+- #61 的实机 R-1..R-7 全部 NOT RUN：入口门控（普通玩家 vs OP vs 未加 `-Dg2xmc.debugCommands=true`）、
+  两件物品的图标/名称/16×16 像素与 `en_us`、装/卸的命令回执与只消耗一个、背包满不丢件、
+  **客户端是否立刻看到枪栈组件变化（P3-4 的实机现象）与重连后持久化**、专服双人无串扰。
+  `All 200 required tests passed` 只算 CI 通过（headless 专用服务端，无客户端屏幕/无真实连接）；
+  **不能声称「玩家可以安装/卸下配件」**（无 UI、无 C2S、无获取途径），也不能声称渲染/听感/多人同步已验证。
+  D92 未进 main 前，代码里 3 处 D92 引用是悬空的；D80/D91 仍是放开普通入口的硬门槛。
 
 - #56 的 S4 实机项全部 NOT RUN：真实客户端听感（消音器是否"听起来"小）、枪口/瞄具画面、HUD 提示；
   多人/专服同步（只验过 `ItemStack` codec 往返）；S4-4 物品/获取/安装 UI **DEFERRED**（普通玩家入口未开）；
@@ -258,6 +354,10 @@
 - #34 的 #31 剩余闸门；#37 的工具链仍是 Draft。
 - **#53**：未启动 Command Code 加载 `.commandcode/agents/g2-security.md`，未验证本机子代理注册/启动；
   相对链接只做静态路径核对，未在 GitHub 渲染页实际点击。CI 5/5 只说明文档改动没破坏构建/测试。
+- **#60**：未启动 Command Code 加载 `.commandcode/agents/g2-reviewer.md` / `g2-test.md`，
+  未验证子代理注册/启动与行为变化；`../../SECURITY.md#publishing-findings` 只在文件层面核对
+  路径与标题锚点，未在 GitHub 渲染页点击；CI 5/5 只说明文档改动没破坏构建/测试。
+  **合并 ≠ 生效**：需要 owner 合并后重新加载子代理，才谈得上新边界真的约束行为。
 - `4af34d8`（`2a50b79` 之后的同步 merge）已审：APPROVE，见 §1/§3；剩余 P3 只是文档数字（177→185）。
 - 合并后的功能不等于对玩家开放（D87）。
 
