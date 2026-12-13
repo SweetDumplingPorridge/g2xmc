@@ -6,6 +6,7 @@ import java.util.Map;
 import java.util.function.Function;
 
 import dev.g2xmc.G2xmc;
+import dev.g2xmc.attachment.Attachments;
 import dev.g2xmc.combat.GunItem;
 import dev.g2xmc.data.GameplayData;
 import dev.g2xmc.data.WeaponDefinition;
@@ -61,6 +62,27 @@ public final class G2Items {
 
 	public static final Item TECH_DATA = register("tech_data",
 			Item::new, new Item.Properties().stacksTo(16).rarity(Rarity.UNCOMMON));
+
+	// ---- S4 attachments (S4-4a) -------------------------------------------
+	//
+	// The id of the item is the id of the attachment definition, on purpose: the
+	// definition table is the only place a part's numbers live, and
+	// `dev.g2xmc.attachment.AttachmentItems` resolves a stack back through this
+	// registry, so registering either one under a different id stops the part from
+	// working instead of silently disagreeing. The item carries no effect; what it
+	// does is read from the gun's `g2xmc:attachments` component (DECISIONS D89).
+	//
+	// Stackable so a player can carry spares; installing consumes exactly one.
+	// Placeholder 16x16 art for now — the real pixel art is deferred to the art
+	// group (see the PR's DEFERRED list).
+
+	/** Muzzle part: lowers the noise a shot puts on the map, and nothing else. */
+	public static final Item SUPPRESSOR = register(Attachments.SUPPRESSOR.id().getPath(),
+			Item::new, new Item.Properties().stacksTo(16));
+
+	/** Optic part: tightens the aimed cone, and nothing else. */
+	public static final Item SCOPE = register(Attachments.SCOPE.id().getPath(),
+			Item::new, new Item.Properties().stacksTo(16));
 
 	/**
 	 * Scavenged ammunition (弹药回收品), the necromorph drop.
