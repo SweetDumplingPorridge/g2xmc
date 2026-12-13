@@ -1,25 +1,53 @@
-# 审核组短期任务（更新：2026-12-13，PR #65 轮）
+# 审核组短期任务（更新：2026-12-13，PR #67 轮）
 
 > 状态：`[ ]` 待做 / `[~]` 进行中 / `[x]` 完成。每轮结束把完成的搬到 `review.md` 的“状态/证据”。
 
 ## 下一轮开始时（先做）
 
-- [x] 查 heads/评论：本轮只审 **#65**（`1901ba7`，base（main）`087e4a0`，Draft）
-  → 已审、**APPROVE**、发评论 7676487378。
-- [ ] 下一轮先查：`#65` 是否推新 head / 被 owner 合并（记录合并 SHA）、#64 是否已合入（main 现
-  `087e4a0` 已含 #64 squash）、#47（`4af34d8`）、#34/#37/#35，以及 main 是否已过 `087e4a0`;
-  S4-4b-2（UI/键位/客户端发包）是否开分支/PR。
+- [x] 查 heads/评论：本轮只审 **#67 增量 `8255ae3...a4e9bd3`**（base/main `8867214`，Draft，
+  `MERGEABLE`/`CLEAN`）→ **APPROVE**，发评论 **7677646621**。
+- [ ] 下一轮先查：`#67` 是否被 owner squash 合并（记录合并 SHA；PR 标题 merge，别用带 BOM 的
+  commit subject）、`#65`（`1901ba7`）是否推新 head / 被合并、main 是否已过 `8867214`；
+  S4-4b-2（UI/键位/客户端发包）是否开分支/PR；#47（`4af34d8`）、#34/#37/#35 有无变动。
   ```powershell
   # 需要代理时由操作者先设置 HTTPS_PROXY / HTTP_PROXY（文档不写死主机与端口）
-  gh pr view 65 --repo SweetDumplingPorridge/g2xmc --json state,isDraft,headRefOid,updatedAt
-  gh pr view 47 --repo SweetDumplingPorridge/g2xmc --json state,isDraft,headRefOid,updatedAt
-  gh pr checks 65 --repo SweetDumplingPorridge/g2xmc
-  gh api repos/SweetDumplingPorridge/g2xmc/compare/1901ba7...<new>
+  gh pr view 67 --repo SweetDumplingPorridge/g2xmc --json state,headRefOid,baseRefOid,updatedAt
+  gh pr view 65 --repo SweetDumplingPorridge/g2xmc --json state,headRefOid,updatedAt
+  gh pr checks 67 --repo SweetDumplingPorridge/g2xmc
+  gh api repos/SweetDumplingPorridge/g2xmc/compare/a4e9bd3...<new>
   ```
 - [ ] 无新增量 → 写“本轮无新工作”，只更新本文件，不发评论。
 
 ## 未结事项（按优先级）
 
+- [x] **#67（`a4e9bd3`）增量已复核 → APPROVE（D87 开发期）**，评论 7677646621。
+  证据：`8255ae3...a4e9bd3` = 3 文件 +233/−30（`DECISIONS.md` 107、`SliceGameTest` +100、
+  `InventoryMixin` 56），单提交、父 `8255ae3`、两点/三点一致；无夹带（无 gradle/wrapper/依赖/版本、
+  无 `fabric.mod.json`/`src/client`/UI/网络/键位/`handoffs/`/MCTest；`CombatEating`/
+  `CombatSlotVersions`/`CombatBackpack`/`mixins.json` 一行未动）。
+  `pickSlot` TAIL：26.2 `Inventory:123-128` 两次裸 `items.set`、`setSelectedSlot:70-76` 只改字段 →
+  TAIL 的 `selected` 是新选中槽，两个 bump 正好等于两次写；per-slot 对照保留；可达
+  `ServerGamePacketListenerImpl:738 tryPickItem → :746 pickSlot`（`:702`/`:729`）。
+  `add(-1,damaged)`：`:260-266` 直写、绕 `setItem`；HEAD 前只 `isEmpty()`、`getFreeSlot:101-109` 纯读
+  → 同槽；满包 `-1` 被 `bumped()` 的 `slot<0` 过滤；非受损分支只 `setItem`/`grow` 故不记是对的；
+  `isEmpty()` 早退消掉空栈幽灵账；`isDamaged()` 与方法体同对象同调用。
+  新 2 条 GameTest：受损分支那条**双面**（`version(1)==1` + `version(0)` 不变 + 进食继续）、
+  `pickSlot` 那条**单面**（只钉 HEAD 假阳性；删注入点仍绿 → P3）。
+  D91 逐注入点 + 明写「10 点 ≠ 所有写路径关闭」+ 残余 5 条；索引锚点/日期未动，`DecisionsIndexTest` 6/6。
+  CI 5/5 全在 `a4e9bd3`；build `PASSED=304 FAILED=0 SKIPPED=0`；gametest `All 221 required tests passed :)`。
+  反向验证第 3–5 条对到 `SliceGameTest.java:5663/5709/5712`（head 源码实核）；第 1–2 条未重跑。
+  P3：①`pickSlot` 用例只钉错误方向 ②`DECISIONS.md:2084`/`:2207` 仍写「D91 预留 D80」（上一轮 P3-6 未带掉）
+  ③`normalClientEntryIsClosedByDefault` 格式。实机 M-1..M-8 全 NOT RUN。
+- [x] **#67（`8255ae3`）首轮已复核 → APPROVE**，评论 7677237767。两条事实性 P3
+  （`pickSlot` HEAD、`add(-1,damaged)` 不记账）已由 `a4e9bd3` 闭合，本项结案。
+- [ ] **#67 合入后**：测试组在 main 上跑 M-1..M-8（评论 7677646621 §9），重点是
+  **M-7 进食中选取方块（中键）不取消**、**M-8 带耐久损耗物品拾取进别的槽不取消 / 进进食槽空位要取消**；
+  前提 `-Dg2xmc.combatBackpack=true` + OP；证据 `run/logs/latest.log` + 截图 + `sha.txt`；失败按严重度开 issue。
+- [ ] **#67 的 P3 清理（不单独开 PR）**：`DECISIONS.md` 的 D92/D93 编号说明（`:2084`/`:2207`）
+  改写「D91 已占用」；`pickSlot` 用例补 `version(5)`/`version(新 selected)` 递增 + `version(0)` 不变的断言；
+  `normalClientEntryIsClosedByDefault` 拆行。由下一个动 `DECISIONS.md`/`SliceGameTest` 的 PR 带掉。
+- [ ] **S4-4b-2 开工前的口径**：客户端发包只发位置、服务端继续自解析；UI 不得绕过
+  `AttachmentNetwork#requestInstall`；放开普通玩家入口是新决定（D94 起）；D80/D91 已由 #67 收口但要等实机。
 - [x] **#65（`1901ba7`）已复核 → APPROVE（D87 开发期）**，评论 7676487378。
   证据：增量 `087e4a0...1901ba7` = 11 文件 +1317/−5，4 提交（`c7e1ed5`/`b4a0d1a`/`e1c6e48`/`1901ba7`），
   `merge-base = 087e4a0` 且两点/三点 `--stat` 一致；夹带检查通过（无 gradle/wrapper/依赖/版本、
@@ -159,17 +187,18 @@
 
 ## 维护动作（每轮）
 
-- [ ] **成果默认发布到 GitHub 并把链接登记到 `review.md`**（不能只回复父级；发布失败写明原因）。
+- [x] **成果默认发布到 GitHub 并把链接登记到 `review.md`**（本轮：#67 评论 7677646621 已登记）。
       例外：未披露漏洞/凭据/敏感证据走 `SECURITY.md` 的私报渠道，公开侧不贴细节、不要求链接。
-- [ ] 有新证据 → 更新 `handoffs/review.md` 第 1/3/4 节。
-- [ ] 有阶段变化 → 更新 `handoffs/review-plan.md`。
-- [ ] 本文件勾掉已完成、追加下一轮项。
+- [x] 有新证据 → 更新 `handoffs/review.md` 第 1/3/4 节（本轮已加 #67 段、PR 表、已发布表、未验证段）。
+- [ ] 有阶段变化 → 更新 `handoffs/review-plan.md`（本轮无阶段变化：仍是 S4-4b 主线 + 开发期 D87）。
+- [x] 本文件勾掉已完成、追加下一轮项。
 
 ## 已知缺口 / 提醒
 
-- **本机 clone 落后远端**：工作区 `HEAD = b86df7e`，`origin/main = 087e4a0`（本轮已 fetch）。
+- **本机 clone 落后远端**：工作区 `HEAD = b86df7e`，但 `main = 8867214`（本轮 fetch 为
+  `refs/tmp/main67`；#66 已把 `handoffs/*` 变成受跟踪文件，本地改动与 main 版本逐字节相同）。
   核对远端文件必须先 `git fetch origin` 再 `git show <sha>:path`；`git grep <sha> -- path` 也可直接查远端树。
-  PR 分支可 `git fetch origin <branch>:refs/tmp/pr65` 后读 `refs/tmp/prXX:path`（本轮用此法核对 #65）。
+  PR 分支可 `git fetch origin <branch>:refs/tmp/prXX` 后读 `refs/tmp/prXX:path`（本轮 #67 用此法）。
   直接读本地工作区副本会得出错误结论（本地 `SECURITY.md` 缺 Publishing findings 一节、`src/` 是旧树）。
 - **读远端 UTF-8 的坑**：`gh api`/`gh api --jq` 走 PowerShell 管道会按 GBK 解码，
   中文可能吞掉相邻 ASCII（本轮实测把 `APPROVE` 显示成不匹配）。要核对正文就
@@ -182,9 +211,11 @@
 - `.commandcode/agents/*.md` 是**进仓库**的（`.gitignore` 第 64–66 行 `.commandcode/*` +
   `!.commandcode/agents/`、`!.commandcode/agents/**`）；别再重复“子代理不进仓库”的旧说法。
 - `grep` 工具搜 `src` 可能返回 no matches；用 `Select-String -Path ... -Pattern ...` 回退。
-- 决策编号：D90 已随 #58 入 main；**D91 预留给 D80（槽位同 tick，未占用）**；**D92 = #61 S4-4a
-  （正文+索引行已随 #62 `42ab068` 入 main）**；**D92 修订一（拒绝非默认组件配件）在 PR #64 的
-  `9abfd02`，未入 main，不占新号**。**D93 预留给 S4-4b-1（未占用）**，正文与索引行同时改。
+- 决策编号：D90 已随 #58 入 main；**D91 = #67（`CombatSlotVersions` + `Inventory` 钩子，正文+索引行在
+  PR #67 的 `a4e9bd3`，随 squash 入 main）**；**D92 = #61 S4-4a（正文+索引行已随 #62 `42ab068` 入 main）**；
+  **D92 修订一（拒绝非默认组件配件）已随 #64 入 main**，不占新号；**D93 = #65 S4-4b-1（随 `3108e57` 入 main）**。
+  **新号从 D94 起**；`DECISIONS.md` 正文与索引行同时改。注意 D92/D93 的「编号说明」仍写着「D91 预留 D80」
+  （`DECISIONS.md:2084`/`:2207`，与 `:2023` 矛盾），属 #67 的 P3，由下一个动该文件的 PR 带掉。
 - 本机工具：`gh` 需在 **PowerShell** 里设置 `$env:HTTPS_PROXY='http://127.0.0.1:12000'` 才通
   （cmd 里 `set HTTPS_PROXY` 会报 `error connecting to http`；直连偶发 TLS handshake timeout）；
   cmd 里没有 `head`/`Select-String`，管道过滤一律走 `powershell -Command`。
