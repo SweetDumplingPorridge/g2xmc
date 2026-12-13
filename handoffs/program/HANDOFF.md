@@ -67,6 +67,11 @@
 - 未验证 / 不声称：真实客户端与真实连接上的丢包/断连行为、多人同步、S4-4（物品/获取/安装 UI）
   全部 **NOT RUN / DEFERRED**；不把 GameTest 当实机 PASS。
 - 范围：未改 Draft 状态、未合并、未触碰 S4-4/UI/物品，也未改 review/test/art/security 文件。
+- CI：普通 push `968e589..9fc5f6c` 触发 PR #56 的新一轮；`9fc5f6c` 首跑时 `CodeQL`（Analyze Java）
+  挂在 `./gradlew compileJava compileClientJava`，原因是 Maven Central 对 Loom 的 buildscript
+  依赖返回 **HTTP 429 Too Many Requests**（gson / asm / kotlin-metadata-jvm），与本轮代码无关；
+  重跑该 job 后 `9fc5f6c` **5/5 全绿**（`build`/`gametest`/`Analyze Java`/`CodeQL`/`python-tools`）。
+  记录类提交会再触发一轮，结论以其自身 head 为准。
 - 代码提交：`ed9bb64`（6 文件 +189/−28，含 D89/PLAN/本文件的记录）。本轮程序记录的最后一次
   文档提交排在其后（只改记录，不改代码），推送后的实际 tip 见 PR #56 的 head 或 `git log`。
 
