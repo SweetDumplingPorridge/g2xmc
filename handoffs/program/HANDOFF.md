@@ -85,6 +85,10 @@
      `DECISIONS.md has entries with no index row: [90] — add them to 索引 so the decision is findable`，
      `indexAndBodyCountsMatch` 报 `expected: <84> but was: <83>`。
   两次恢复后重跑 `DecisionsIndexTest`：6/6 绿。
+- **CI**：修复分支普通 push `2fce154..f437683` 触发 PR #57 的新一轮 head CI，
+  `f437683` 上 **5/5 全绿**（`build` / `gametest` / `Analyze Java` / `CodeQL` / `python-tools`）；
+  PR 仍是 Draft（未改）、`mergeable_state=clean`。docs 分支没有 PR，只是记录分支的普通 push
+  `ee4c9f5..39b645a`。
 - **未做**：未合并 PR、未改 Draft、未动 S4-4/物品/UI、未改 review/test/art/security 文件；
   docs 仍留在这条独立分支，不混进修复 PR #57。
 
