@@ -61,6 +61,41 @@ public final class G2Commands {
 		};
 	}
 
+	/** Tab completion for {@code attachment …}: the modelled slots. */
+	private static com.mojang.brigadier.suggestion.SuggestionProvider<CommandSourceStack> attachmentSlots() {
+		return (ctx, builder) -> {
+			for (dev.g2xmc.attachment.AttachmentSlot slot : dev.g2xmc.attachment.AttachmentSlot.values()) {
+				builder.suggest(slot.name().toLowerCase(java.util.Locale.ROOT));
+			}
+			return builder.buildFuture();
+		};
+	}
+
+	/** {@code muzzle} / {@code optic} to the enum, or {@code null} for anything else. */
+	private static dev.g2xmc.attachment.AttachmentSlot attachmentSlot(String value) {
+		for (dev.g2xmc.attachment.AttachmentSlot slot : dev.g2xmc.attachment.AttachmentSlot.values()) {
+			if (slot.name().equalsIgnoreCase(value)) {
+				return slot;
+			}
+		}
+		return null;
+	}
+
+	/** One line for the operator running the debug entry. */
+	private static String describeAttachment(dev.g2xmc.attachment.AttachmentInstall.Result result) {
+		return switch (result.outcome()) {
+			case INSTALLED -> "已安装 " + result.attachment().id();
+			case REMOVED -> "已卸下 " + result.attachment().id();
+			case NOT_A_GUN -> "主手不是本模组的枪";
+			case EMPTY_ATTACHMENT -> "副手为空：安装时把配件拿在副手";
+			case UNKNOWN_ATTACHMENT -> "该物品不是已知配件";
+			case WRONG_SLOT -> "该配件只能装在 " + result.attachment().slot();
+			case SLOT_OCCUPIED -> "该槽位已有配件，先 remove 再装";
+			case NO_ATTACHMENT -> "该槽位没有配件";
+			case INVENTORY_FULL -> "背包已满，配件仍留在枪上";
+		};
+	}
+
 	public static void init() {
 		CommandRegistrationCallback.EVENT.register((dispatcher, registry, selection) -> dispatcher.register(
 				Commands.literal("g2")
@@ -268,6 +303,53 @@ public final class G2Commands {
 									"最近噪音: " + NoiseBus.lastPosition() + " 半径 " + NoiseBus.lastRadius()), false);
 							return 1;
 						}))
+						// S4-4a test entry only. The player-facing install path (screen,
+						// network intent, recipes, loot) is S4-4b and stays closed, so this
+						// branch sits behind the debug gate: an operator can exercise the
+						// server API on purpose through a gate a modified client cannot talk
+						// past, an ordinary player cannot reach it at all.
+						// Install reads the gun from the main hand and the part from the off
+						// hand; remove reads the gun from the main hand.
+						.then(Commands.literal("attachment").requires(G2Permissions::debug)
+								.then(Commands.literal("install")
+										.then(Commands.argument("slot", StringArgumentType.word())
+												.suggests(attachmentSlots())
+												.executes(ctx -> {
+													ServerPlayer player = ctx.getSource().getPlayerOrException();
+													dev.g2xmc.attachment.AttachmentSlot slot =
+															attachmentSlot(StringArgumentType.getString(ctx, "slot"));
+													if (slot == null) {
+														ctx.getSource().sendFailure(Component.literal(
+																"未知槽位，可选 muzzle / optic"));
+														return 0;
+													}
+													dev.g2xmc.attachment.AttachmentInstall.Result result =
+															dev.g2xmc.attachment.AttachmentInstall.install(player,
+																	player.getMainHandItem(),
+																	player.getOffhandItem(), slot);
+													ctx.getSource().sendSuccess(
+															() -> Component.literal(describeAttachment(result)), false);
+													return result.changed() ? 1 : 0;
+												})))
+								.then(Commands.literal("remove")
+										.then(Commands.argument("slot", StringArgumentType.word())
+												.suggests(attachmentSlots())
+												.executes(ctx -> {
+													ServerPlayer player = ctx.getSource().getPlayerOrException();
+													dev.g2xmc.attachment.AttachmentSlot slot =
+															attachmentSlot(StringArgumentType.getString(ctx, "slot"));
+													if (slot == null) {
+														ctx.getSource().sendFailure(Component.literal(
+																"未知槽位，可选 muzzle / optic"));
+														return 0;
+													}
+													dev.g2xmc.attachment.AttachmentInstall.Result result =
+															dev.g2xmc.attachment.AttachmentInstall.remove(player,
+																	player.getMainHandItem(), slot);
+													ctx.getSource().sendSuccess(
+															() -> Component.literal(describeAttachment(result)), false);
+													return result.changed() ? 1 : 0;
+												}))))
 						.then(Commands.literal("talent").requires(G2Permissions::admin)
 								.then(Commands.literal("list")
 										.then(Commands.argument("category", StringArgumentType.word())
