@@ -1,12 +1,15 @@
 package dev.g2xmc.entity;
 
 import dev.g2xmc.G2xmc;
+import dev.g2xmc.combat.Downed;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal;
+import net.minecraft.world.entity.monster.Creeper;
 import net.minecraft.world.entity.player.Player;
 
 /**
@@ -48,11 +51,43 @@ public final class Necromorphs {
 		return mob.entityTags().contains(TAG_BOSS);
 	}
 
-	/** Adds "attack players and every non-necromorph living entity" targets. */
+	/**
+	 * Adds the shared filtered targets alongside the vanilla goals. The inherited
+	 * target selectors already run through {@code TargetingConditions.canAttack},
+	 * and every variant overrides it, so downed players are skipped without
+	 * deleting retaliation/enderman/spider behaviour (issue #45 review).
+	 */
 	public static void addTargets(Mob mob, net.minecraft.world.entity.ai.goal.GoalSelector targetSelector) {
-		targetSelector.addGoal(2, new NearestAttackableTargetGoal<>(mob, Player.class, true));
+		targetSelector.addGoal(2, new NearestAttackableTargetGoal<>(mob, Player.class, true,
+				(entity, level) -> !(entity instanceof ServerPlayer player && Downed.isDowned(player))));
 		targetSelector.addGoal(3, new NearestAttackableTargetGoal<>(mob, LivingEntity.class, 10, true, false,
-				(entity, level) -> entity != null && !(entity instanceof NecromorphMob)));
+				(entity, level) -> entity != null && !(entity instanceof NecromorphMob)
+						&& !(entity instanceof ServerPlayer player && Downed.isDowned(player))));
+	}
+
+	/** Shared attack predicate for transformed variants. */
+	public static boolean canAttack(LivingEntity target) {
+		return !(target instanceof ServerPlayer player && Downed.isDowned(player));
+	}
+
+	/**
+	 * Drops an already-locked target that just went down. A creeper's SwellGoal
+	 * caches its target, so clearing the target alone does not defuse an
+	 * already-started fuse; stop the running goal and reset the swell direction.
+	 * An actively ignited creeper (flint and steel) keeps its original fuse.
+	 */
+	public static void dropDownedTarget(Mob mob) {
+		// Use the raw field: getTarget() revalidates against canAttack, which already
+		// returns null for a downed player and would leave the cached target behind.
+		if (mob.getTargetUnchecked() instanceof ServerPlayer player && Downed.isDowned(player)) {
+			mob.setTarget(null);
+			if (mob instanceof NecromorphCreeper creeper && !creeper.isIgnited()) {
+				if (creeper.getSwellDir() > 0) {
+					creeper.setSwellDir(-1);
+				}
+				creeper.stopSwellGoal();
+			}
+		}
 	}
 
 	public static void makeElite(Mob mob) {
