@@ -45,6 +45,10 @@ public final class RequestBudget {
 	public enum Channel {
 		/** Casting a skill by slot. */
 		SKILL,
+		/** Opening/closing the combat backpack session (S3b). */
+		BACKPACK,
+		/** Starting one backpack eat (S3b); a human sends one per attempt. */
+		EAT,
 		/**
 		 * The fire intent.
 		 *
@@ -84,7 +88,9 @@ public final class RequestBudget {
 			Channel.CONTROL, 8,
 			Channel.SKILL, 4,
 			Channel.DODGE, 4,
-			Channel.TALENT, 4);
+			Channel.TALENT, 4,
+			Channel.BACKPACK, 4,
+			Channel.EAT, 4);
 
 	private record Bucket(long windowStart, int used) {
 	}
