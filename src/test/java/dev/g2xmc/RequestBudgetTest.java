@@ -153,4 +153,30 @@ class RequestBudgetTest {
 		assertTrue(RequestBudget.tryConsume(PLAYER, 10L, RequestBudget.Channel.SKILL),
 				"a backwards clock jump must reset the window, not lock the player out");
 	}
+
+	/**
+	 * The attachment channel (S4-4b-1): four requests per window, and its own
+	 * bucket — fiddling with a gun must not eat the reload/aim budget, and vice
+	 * versa. A human mounts a part a few times a minute, so a smaller window than
+	 * CONTROL is deliberate.
+	 */
+	@Test
+	void theAttachmentChannelHasItsOwnSmallWindow() {
+		RequestBudget.clearAll();
+		long t = 1000L;
+		int allowed = 0;
+		for (int i = 0; i < 100; i++) {
+			if (RequestBudget.tryConsume(PLAYER, t, RequestBudget.Channel.ATTACHMENT)) {
+				allowed++;
+			}
+		}
+		assertEquals(4, allowed, "the attachment channel must allow 4 requests per window");
+
+		assertTrue(RequestBudget.tryConsume(PLAYER, t + RequestBudget.WINDOW_TICKS,
+						RequestBudget.Channel.CONTROL),
+				"an exhausted attachment budget must not consume the control budget");
+		assertTrue(RequestBudget.tryConsume(PLAYER, t + RequestBudget.WINDOW_TICKS,
+						RequestBudget.Channel.ATTACHMENT),
+				"a new window must restore the attachment budget");
+	}
 }
