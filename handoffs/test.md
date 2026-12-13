@@ -42,7 +42,7 @@ build 255 单测（33 类，0 失败）/ runGameTest `All 185 required tests pas
 | **T5 真实传送门** | **NOT RUN** | 切维度用命令传送，未走真实传送门方块 |
 | **T6 伪造请求/pilot 门控** | **BLOCKED** | 非 pilot `canSend()=false`，不发 Open/Eat；无第二 pilot 客户端/伪造包 harness（`s7`） |
 | **T7 布局/语言** | **PASS** | 1280×720 GUI2 wide fits；624×321 实落 GUI scale 1 走 wide 且 fits（期望 compact 属夹具边界）；200×120 显示缩放提示且 ESC 可关；GUI3 1280×720 wide + 960×720 compact 可选中/进食（5→4）；zh_cn 文案矩阵（`s4`/`s5`/`s2c`） |
-| **T8 与 #46 交互** | **PASS** | 倒地关屏、进食取消不消耗（8→8）、倒地中 food/sat 四次采样恒 15/0、`/g2 combat off` 被拒、超时进真实 DeathScreen（`s3`） |
+| **T8 与 #46 交互** | **PASS** | 倒地关屏、进食取消不消耗（8→8）、倒地中 food/sat 四次采样恒 15/0、`/g2 combat off` 被拒、超时进真实 DeathScreen（`s3`）；补充轮 gameTime 差 **194–210 tick（9.7–10.5 s）**，与 200 tick 一致；旧 4.8 s 是起点未记录，不判缺陷 |
 
 窗口/GUI（记实际值）：1280×720→GUI 640×360（scale 2）；960×720→320×240（scale 3）；
 854×480→427×240（scale 3）；624×321→624×321（scale 1）；200×120→200×120（scale 1）。
@@ -70,6 +70,8 @@ build 255 单测（33 类，0 失败）/ runGameTest `All 185 required tests pas
 
 | 对象 | 内容 | 链接 |
 | --- | --- | --- |
+| **#57 `006ab67`** | **#55 数字键采样回归 PASS**：NORMAL 正对照 0→3；DRAWN/HOLSTERED 各 30 帧边界采样恒 0、无切换/闪回；C10 延迟/镜像失同步 NOT RUN | https://github.com/SweetDumplingPorridge/g2xmc/pull/57#issuecomment-7673655917 |
+| **#47 `006ab67`** | **T8 倒地计时补充**：进入倒地/实际死亡 gameTime 差 194–210 tick（9.7–10.5 s），与 200 tick 一致；旧 4.8 s 是起点未记录 | https://github.com/SweetDumplingPorridge/g2xmc/pull/47#issuecomment-7673657038 |
 | **#47 `cc19d72`**（测试合成 `db04b44`） | **T1–T8 逐项**：T2/T3/T4/T5/T7/T8 PASS；T1 E/改键/鼠标中键 PASS，真正侧键 BLOCKED，**数字键 1–9 FAIL（#55）**；T6 BLOCKED；真实传送门 NOT RUN；255 单测 / 185 GameTest | https://github.com/SweetDumplingPorridge/g2xmc/pull/47#issuecomment-7669268454 |
 | main `9f9a0a4` | R1/C2 PASS；C3c 夹具 BLOCKED；R2/R3 等未跑 | https://github.com/SweetDumplingPorridge/g2xmc/pull/46#issuecomment-7659474777 |
 | #46 `62da367` | C3a/C3b PASS；A1–A3 PASS；160 GameTest | https://github.com/SweetDumplingPorridge/g2xmc/pull/46#issuecomment-7658215687 |
