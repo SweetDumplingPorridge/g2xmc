@@ -92,7 +92,7 @@
 | [D89](#d89--s4-配件的数据模型与射击效果口径消音器瞄具) | 2026-12-13 | S4 配件组件、消音器/瞄具效果口径 | Draft；物品/UI 后置（S4-4） |
 | [D90](#d90--客户端预测缺口在输入层拦而不是拦-inventorysetselectedslot) | 2026-12-13 | 客户端预测缺口在输入层拦 | 生效 |
 | [D92](#d92--s4-4a-配件物品与服务端安装卸下的口径) | 2026-12-13 | S4-4a 配件物品 id、服务端安装/卸下口径 | 已随 #61 合入 main `39bcc65`；**修订一**：拒绝非默认组件的配件，卸下仍返回默认栈（完整保留 DEFERRED） |
-| [D93](#d93--s4-4b-1-配件安装与卸下的-c2s-意图与服务端自解析) | 2026-12-13 | S4-4b-1 C2S 意图、服务端自解析、门控/限流/反馈 | Draft PR #65；UI/获取途径/实机仍 DEFERRED |
+| [D93](#d93--s4-4b-1-配件安装与卸下的-c2s-意图与服务端自解析) | 2026-12-13 | S4-4b-1 C2S 意图、服务端自解析、门控/限流/反馈 | 已随 #65 合入 main `3108e57`；UI/获取途径/实机仍 DEFERRED |
 
 ---
 
@@ -1909,10 +1909,10 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
   "同样一摞但改过名"不算；改名 / 附魔 / lore / `custom_data` / 耐久任一存在都会被判非默认，
   **不需要逐个枚举组件类型**。同一 API 早在 `AttachmentInstall#roomFor` 里用于"同款未满堆合并"，
   26.2 可用性已在 main 的构建里验证过。
-- **保守边界（写清，避免下一个人当成 bug）**：patch 里存在"与默认值等价"的条目
-  （例如先 `set(ENCHANTMENTS, ItemEnchantments.EMPTY)`）也会被拒，因为比较的是 patch 而非
-  有效值。这是有意的保守取舍：宁可拒掉一个看起来全新的栈，也不静默把它重建成默认栈。
-  真要放宽，得改成"逐组件与默认值比较"，并且仍然解决不了"卸下回写"的问题，收益不对等。
+- **边界（写清，避免下一个人当成 bug）**：判定用 `isSameItemSameComponents`，比较的是组件
+  patch 而不是"有效值"。26.2 的 `PatchedDataComponentMap#set` 在写入等于默认值的条目时会
+  移除该条目，所以"先把附魔显式 set 成 EMPTY"通常仍算默认；若未来出现与默认值等价但未被
+  移除的 patch 条目，行为以该 API 为准。完整组件保留仍 DEFERRED，不在本修订范围。
 - **落点**：`AttachmentInstall`（新 `Outcome` + 安装入口守卫 + `hasDefaultComponents` 辅助方法 +
   类注释/`remove` 注释写明"卸下给默认栈"是本期契约）；`G2Commands#describeAttachment` 补新分支
   （`switch` 是穷尽的，不补编译不过）；`AttachmentInstallGameTest` 新增 4 条。
@@ -1984,7 +1984,7 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
   因为玩家需要知道配件为什么没装上。
 - **落点**：新增 `src/main/java/dev/g2xmc/attachment/AttachmentNetwork.java`（两个 payload +
   `WeaponSource` + `Reply` + 门控 + 自解析 + 写回）、`AttachmentNetworkGameTest.java`
-  （9 条 GameTest）、`src/test/java/dev/g2xmc/AttachmentIntentCodecTest.java`（13 条单测）；
+  （10 条 GameTest）、`src/test/java/dev/g2xmc/AttachmentIntentCodecTest.java`（13 条单测）；
   改 `AttachmentSlot`（显式线码 + `byCode`）、`RequestBudget`（新 `Channel.ATTACHMENT` + 单测）、
   `G2xmc`（`AttachmentNetwork.init()`）、`fabric.mod.json`（登记 GameTest 类）、两种语言。
   **没有新依赖、没有版本变更、没有 Mixin、没有 client-only 类**。

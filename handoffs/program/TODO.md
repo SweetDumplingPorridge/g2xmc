@@ -5,13 +5,16 @@
 
 ## 进行中
 
-- [~] **#64 S4-4a 修订一**（#61 云端复审）：Draft（代码 tip `9abfd02`），278 单测 / **204 GameTest**；
-      安装拒绝非默认组件配件（`MODIFIED_ATTACHMENT`，原栈不动）、卸下仍给默认栈；D92 修订一已写。
-      剩余是审核/owner 处置（不合并、不改 Draft）。完整组件保留是 DEFERRED，不在本 PR。
+- [~] **#65 S4-4b-1 C2S 意图层**：Draft（head `1901ba7`），**292 单测 / 214 GameTest**；
+      两个只带位置的意图包 + 服务端自解析 + `-Dg2xmc.attachments` 与 GAMEMASTER 双门控 +
+      `RequestBudget.Channel.ATTACHMENT` + overlay 反馈；D93 已写；反向验证 3 条精确失败。
+      剩余是审核/owner 处置（不合并、不改 Draft）。UI/键位、获取途径、实机全 DEFERRED / NOT RUN。
+- [~] **#64 S4-4a 修订一**（#61 云端复审）：**已合入 main `087e4a0`**（squash）；`MODIFIED_ATTACHMENT`
+      + D92 修订一；278 单测 / 204 GameTest。合入后本条从“等处置”转为基线事实。
 - [~] **#63 / #61 已合入 main `39bcc65`**：S4-4a（#61，`edd6cac`）与其记录（#62）已在 main；
-      S4-4a 的复审结论由本轮 #64 跟进。UI/C2S/获取途径是 S4-4b，`.wt/s4-net` 属 S4-4b-1，另线推进。
+      S4-4a 的复审结论由 #64 跟进并已合入。UI/获取途径仍是 S4-4b 的剩余部分（意图层见 #65）。
 - [~] **#56 S4-1/S4-2/S4-3 复审**：已随 #56 合入 main `b3c53dc`；S4-4 的取舍已拆成
-      S4-4a（#61，本轮）与 S4-4b（未做）。
+      S4-4a（#61，已合）、S4-4b-1（#65，本轮）与 S4-4b 的其余部分（未做）。
 - [~] **#57（issue #55）真实客户端验证**：等测试组在合并后的 head 上跑——拔枪/收枪两姿态按 1–9
       槽位不动、退出战斗后恢复、创造/旁观照常、滚轮仍被拦、客户端启动日志无 mixin apply 失败、
       多人互不影响。drain 逻辑本身无法用 GameTest 覆盖，不得用 190 项 GameTest 代替。
@@ -28,6 +31,14 @@
       下次碰到先看 downed 状态与变体目标选择的时序，不要先放宽断言。
 
 ## 已完成（本轮）
+
+- [x] **S4-4b-1 / PR #65** `1901ba7`（`c7e1ed5` 功能 + `b4a0d1a` 合并 main + `e1c6e48` 映射 + `1901ba7` D93）：
+      `AttachmentNetwork`（install/remove 意图包、`WeaponSource`、`Reply`、门控、自解析、写回）+
+      `AttachmentNetworkGameTest` 10 条 + `AttachmentIntentCodecTest` 13 条 + `RequestBudget` 新通道；
+      `build` **292 单测 / 36 类**、`runGameTest` **All 214 required tests passed**；
+      反向验证 3 条精确失败后恢复；**D93**。
+      同时修掉上一轮留下的半反证状态：恢复 LOADOUT 写回，并把战斗武器槽改成**副本解析**
+      （否则写回无法被任何测试区分）。
 
 - [x] **S4-4a 修订一 / PR #64** `9abfd02`：安装入口拒绝**非默认组件**配件
       （新 `Outcome.MODIFIED_ATTACHMENT`，不消耗、不快照、原栈不动），卸下仍返回默认栈；
@@ -71,22 +82,25 @@
 4. [x] **S4-4a 物品 + 服务端安装/卸下**：`g2xmc:suppressor` / `g2xmc:scope` 物品（16×16 占位
        美术 + 定义/模型/语言）、`AttachmentInstall`（`install`/`remove`，独立 `Outcome`，
        背包满拒绝且不丢件）、debug 门控的 `/g2 attachment …`；10 GameTest / 3 单测，
-       `build` 278 / `runGameTest` 200 全绿；D89 未改动，新增 **D92**。PR **#61**（Draft，
-       代码 tip `fd1c1d5`）。不含 UI/配方/掉落/网络入口。
-5. [ ] **S4-4b 安装界面 + C2S 意图 + 获取途径**：屏幕与交互、`Serverbound*` 意图包 + 限流、
-   服务端**自己**解析玩家背包里的枪与配件栈（不信客户端给的栈引用）、配方/掉落/商店与
+       `build` 278 / `runGameTest` 200 全绿；D89 未改动，新增 **D92**。已随 #61 合入 main
+       `edd6cac`；复审修订一（拒绝非默认组件配件）随 #64 合入 `087e4a0`（D92 rev1）。
+5. [x] **S4-4b-1 C2S 意图层**：两个只带位置的 `Serverbound*` 意图包 + **服务端自己解析**玩家背包/
+   `PlayerProfile` 里的枪与配件栈（不信客户端给的栈引用）+ `RequestBudget.Channel.ATTACHMENT`
+   （4/窗口，独立桶）+ `-Dg2xmc.attachments` 与 GAMEMASTER 双门控 + overlay 反馈；
+   `build` 292 / `runGameTest` 214 全绿；新增 **D93**。Draft PR **#65**（head `1901ba7`），
+   未合并。**不含**屏幕/键位与获取途径。
+6. [ ] **S4-4b 安装界面 + 获取途径**：屏幕与交互（含 HUD 图标/tooltip 镜像）、配方/掉落/商店、
    普通玩家入口开关；实机验收归测试组。开工前先想清楚 D80 与 S4-4b 是否共用同一套
-   "服务端复核"骨架。
-6. [ ] **S5-1 噪音模型**：把 S4 消音器接到统一 `NoiseModel`，补事件级测试。
+   "服务端复核"骨架，以及新界面要不要复用 #65 的意图包（目前没有客户端发送代码）。
+7. [ ] **S5-1 噪音模型**：把 S4 消音器接到统一 `NoiseModel`，补事件级测试。
 
 ## 收尾 / 记录
 
 - [ ] 每完成一项：更新 `HANDOFF.md` 的 PR 表与基线、`PROGRESS.md`（产品进度）、
       必要时 `DECISIONS.md`；PR 描述与实际 commit/test 数一致。
-- [ ] 新决策编号从 **D91** 起（D89=S4 配件，已随 #56 合入；D90=#55 数字键守卫；
-      **D91 预留给 D80 的槽位同 tick 方案**，不要再被别的切片占用；S4-4a 按 **D92** 落地，
-      其复审修订写在 **D92 修订一**、不占新号；**D93 预留给 S4-4b-1**）；
-      索引行与正文标题同时改。
+- [ ] 新决策编号从 **D94** 起（D89=S4 配件、D90=#55 数字键守卫、D92=S4-4a、D93=S4-4b-1
+      均已占用；**D91 仍预留给 D80 的槽位同 tick 方案**，不要再被别的切片占用；
+      S4-4a 的复审修订写在 **D92 修订一**、不占新号）；索引行与正文标题同时改。
 - [ ] 不把未跑的实机项写成 PASS；写 `NOT RUN` / `BLOCKED` 并注明原因。
 
 ## 已完成（保留索引）

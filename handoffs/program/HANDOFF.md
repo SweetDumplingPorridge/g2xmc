@@ -6,22 +6,21 @@
 ## 基线（2026-12-13）
 
 - 仓库：本仓库（根目录由操作者决定，下称 `<repo>`），GitHub `SweetDumplingPorridge/g2xmc`。
-- `main` = **`39bcc65`**（`docs: sync the post-S4-4a handoffs and cloud test evidence (#63)`，只改
-  handoffs）。其下 `edd6cac`（**#61 S4-4a 配件物品 + 服务端安装/卸下**，squash）、
+- `main` = **`087e4a0`**（`fix: reject modified attachment stacks on install (#64)`，squash）。
+  其下 `39bcc65`（#63 handoffs 同步）、`edd6cac`（**#61 S4-4a 配件物品 + 服务端安装/卸下**，squash）、
   `42ab068`（#62 D92 记录）、`0a387cb`（#60 只改 `.commandcode/agents/`）、`006ab67`（#53 文档）、
   `cee689f`（#59 记录收尾）、`1c1e00b`（#58 D90 记录）、`563f3f8`（#57 数字键守卫 squash）、
   `b3c53dc`（#56 S4 数据/效果），再往下是 #54/#47/#42/#49–#52/#39/#41/#44/#46。
-- main 基线计数：`build` **278 单测**、`runGameTest` **200 GameTest**（#61 的 275+3 / 190+10）。
-- S4 状态：S4-1/S4-2/S4-3 在 main（D89）；**S4-4a（物品 + 服务端安装/卸下）已随 #61 合入**（D92），
-  其**修订一（拒绝非默认组件配件）在 PR #64**；S4-4b（UI/C2S/获取）与 S4-4b-1（网络/意图，
-  `.wt/s4-net`）未做，普通玩家入口仍未开放。
+- main 基线计数：`build` **278 单测**（36 类）、`runGameTest` **204 GameTest**
+  （#61 的 275+3 / 190+10，#64 的 +0/+4）。
+- S4 状态：S4-1/S4-2/S4-3 在 main（D89）；**S4-4a（物品 + 服务端安装/卸下，D92）与其修订一
+  （D92 rev1，拒绝非默认组件配件）都已合入 main**；**S4-4b-1（C2S 意图层）在 Draft PR #65**
+  （`outcome`→`Reply` 映射、门控、限流、反馈，D93）；S4-4b 的安装界面/键位与获取途径
+  （配方/掉落/商店）仍未做，普通玩家入口仍未开放。
 - JDK 25：由操作者设置 `JAVA_HOME` 指向本机 JDK 25；文档不写死安装路径。
   本机 `JAVA_HOME` 默认可能仍指向 JDK 21，跑 Gradle 前显式改成 JDK 25。
-- 网络：Maven 用 Aliyun 镜像；`gh` 的 GraphQL 端点在本机 TLS 超时，读取 PR/CI 状态改用 REST
-  （`api.github.com` 可直连，偶发 TLS handshake timeout / `curl: (52) Empty reply` 时重试）。
-  开 PR 用 `Invoke-RestMethod -Method Post .../pulls`，**body 用文件字节直传**
-  （`[System.IO.File]::ReadAllBytes` + `-ContentType 'application/json'`）：PS 5.1 里
-  `Get-Content -Raw` + `ConvertTo-Json` 会按 ANSI 读中文并向 body 里塞 PSObject 属性，导致 422。
+- 网络：Maven 用 Aliyun 镜像。本机 `gh` 现可用（`gh pr create/edit/view/checks` 均成功），
+  旧的 GraphQL TLS 超时记录保留在下方作为备用方案（REST `api.github.com`）。
   文档不写死代理。
 - 只跑 `runClient` / `runServer` / `runGameTest`，不启动用户真实 Minecraft。
 
@@ -29,7 +28,8 @@
 
 | PR | 分支 / worktree | tip | 状态 |
 | --- | --- | --- | --- |
-| **#64** | `fix/20261213-attachment-components` / `.wt/attach-components` | 代码 `9abfd02` | **Draft**；S4-4a 修订一（#61 云端复审）：安装拒绝非默认组件配件（`MODIFIED_ATTACHMENT`，原栈不动），卸下仍给默认栈；278 单测 / **204 GameTest**；反向验证 2 条精确失败；`DECISIONS.md` **D92 修订一** |
+| **#65** | `feat/20261213-s4-attachment-net` / `.wt/s4-net` | `1901ba7` | **Draft**；S4-4b-1：两个 C2S 意图包（只带位置）+ 服务端自解析 + `-Dg2xmc.attachments` 与 GAMEMASTER 双门控 + `RequestBudget.Channel.ATTACHMENT` + overlay 反馈；**292 单测 / 214 GameTest**；反向验证 3 条精确失败；`DECISIONS.md` **D93** |
+| **#64** | `fix/20261213-attachment-components` / `.wt/attach-components` | `9abfd02` → main `087e4a0` | **已合并**（squash）；S4-4a 修订一：`Outcome.MODIFIED_ATTACHMENT`，安装拒绝非默认组件配件且原栈不动，卸下仍给默认栈（**D92 修订一**）；278 单测 / 204 GameTest |
 | **#61** | `feat/20261213-s4-attachment-items` / `.wt/s4-items` | `fd1c1d5` → main `edd6cac` | **已合并**（squash）；S4-4a 配件物品（占位美术）+ 服务端 `AttachmentInstall` + 10 GameTest / 3 单测（D92）；UI/配方/掉落/网络入口仍无 |
 | **#56** | `feat/20261213-s4-attachments` / `.wt/s4-attachments` | `ed9bb64` → main `b3c53dc` | **已合并**（squash）；S4-1/S4-2/S4-3（D89）；273 单测 / 189 GameTest |
 | **#57** | `fix/20261213-hotbar-number-keys` / `.wt/hotbar-lock` | `f437683` → main `563f3f8` | **已合并**（squash）；issue #55 数字键守卫（**D90**）；275 单测 / 190 GameTest；真实客户端 NOT RUN |
@@ -40,6 +40,57 @@
 | #44 | `fix/20261212-death-hud` | `8baf923` | **已合并**（D82） |
 | #46 | `fix/20261212-downed-state` | `9f9a0a4` 合并提交 | **已按 D87 合并**（D83）；C3a/C3b 实机 PASS，C3c/E/B 仍待测试组 |
 | #43 | `fix/hud-on-death-screen` | `ebe5fd6` | 已关闭（被 #44 取代） |
+
+## 本轮同步（2026-12-13，S4-4b-1：配件安装/卸下的 C2S 意图，PR #65）
+
+- **背景**：S4-4a（D92）只有服务端 API 与 `/g2 attachment` 调试入口。S4-4b-1 只补**意图层**：
+  两个 C2S 包 + 服务端自解析 + 限流 + 反馈；**不做 UI、不做获取途径、不开普通玩家入口**。
+- **包只带位置**：`g2xmc:attachment_install_v1`（4 字节）/ `g2xmc:attachment_remove_v1`（3 字节），
+  字段是「武器来源（战斗武器槽 / 主背包）+ 来源内槽位 + 配件所在背包槽 + `AttachmentSlot` 线码」。
+  没有 `ItemStack`、没有配件 id、没有组件值。固定长度、无字符串/集合，`valid()` 逐字节范围校验；
+  未知 code → `byCode()` 返回 `null` → malformed（不 clamp、不回落）。线码是显式常量不是
+  `ordinal()`，并有单测钉住，枚举重排不得改变老客户端在请求什么。
+- **服务端自解析**：服务端用自己的 `Inventory` 与 `PlayerProfile` 解析两把栈，再调用 S4-4a 的
+  `AttachmentInstall`；**客户端发来的东西永远不会被"照发照装"**。
+- **拒绝顺序（便宜到贵）**：门控 → 形状 → 限流 → API。形状检查在额度之前，垃圾包花不掉额度；
+  API 自己再查一遍并是唯一改栈的地方。
+- **门控默认关闭**：`-Dg2xmc.attachments=true` **且** `commands/gamemaster`（服务端自己的权限集），
+  缺一即拒绝；fail-closed，只有显式 `true` 才算开。普通玩家在本切片没有任何入口。
+- **限流**：`RequestBudget.Channel.ATTACHMENT`，每窗口 4 次，**独立桶**（改配件不吃换弹/瞄准额度）。
+- **反馈**：过了门控与形状检查的请求各回一条 overlay（`sendOverlayMessage`，不新增 S2C 包）；
+  `DENIED`/`THROTTLED`/`MALFORMED` **静默**——回它们等于让被刷/无权的客户端命令服务端发包。
+- **战斗武器槽的写回（本轮修掉的一个真实缺陷）**：上一轮把写回注释成探针、留了个未使用局部变量，
+  工作树停在半反证状态。恢复时发现更根本的问题：`WeaponLoadout` 是不可变 record，但 `get()` 返回
+  它内部持有的**活** `ItemStack`，就地改"碰巧"能持久化，写回因而无法被任何测试区分。
+  现在 LOADOUT 来源在 `weaponAt` 里 `.copy()`，成功后 `profile.loadout = profile.loadout.with(slot, gun)`
+  显式提交并 `CombatSyncPayload.send` 重发；背包槽仍就地改并由容器同步。
+- **合并 `main` `087e4a0`（#64）**：`AttachmentInstall.Outcome` 新增 `MODIFIED_ATTACHMENT`，
+  `Reply.of` 是穷尽 switch，普通 merge 后**先编译失败**（守卫按设计生效），随后补
+  `Reply.MODIFIED_ATTACHMENT` + 两种语言文案 + 一条 GameTest（`e1c6e48`），
+  钉住「服务端解析出的配件带自定义组件时，网络层报它自己的拒绝，而不是装上去或被折成 unknown」。
+- **落点**：新 `attachment/AttachmentNetwork.java`（payload + `WeaponSource` + `Reply` + 门控 +
+  自解析 + 写回）、`AttachmentNetworkGameTest`（10 条 GameTest）、
+  `src/test/java/dev/g2xmc/AttachmentIntentCodecTest.java`（13 条单测）；改 `AttachmentSlot`
+  （显式线码 + `byCode`）、`RequestBudget`（新 `Channel.ATTACHMENT` + 1 条单测）、`G2xmc`
+  （`AttachmentNetwork.init()`）、`fabric.mod.json`（登记 GameTest 类）、两种语言、
+  `DECISIONS.md`（**D93**）。**没有新依赖、没有版本变更、没有 Mixin、没有 client-only 类。**
+- **测试（JDK 25，本机 `.wt/s4-net` head `1901ba7`）**：`cleanTest build --console=plain`
+  **292 单测 / 36 类**，0 失败 0 错误 0 跳过（main 278 + 14）；
+  `runGameTest --console=plain` **`All 214 required tests passed`**（main 204 + 10）。
+  新 GameTest 类已登记进 `fabric.mod.json` 的 `fabric-gametest`，并由单测钉住这条登记。
+- **反向验证（三条守卫同时拆、一次跑出三条精确失败，`3 required tests failed`）**：
+  1. 拆门控 → `an unset property must refuse the install intent: expected DENIED, got INSTALLED on tick 0`；
+  2. 拆 LOADOUT 写回 → `the profile must keep the mounted part, holds Optional.empty on tick 0`；
+  3. 把 `MODIFIED_ATTACHMENT` 误映射成 `UNKNOWN_ATTACHMENT` →
+     `a part with a component of its own must be refused, not mounted: expected MODIFIED_ATTACHMENT, got UNKNOWN_ATTACHMENT on tick 0`。
+  恢复后重跑 292/292、214/214 全绿。
+- **提交**：`c7e1ed5` 功能 → `b4a0d1a` 合并 main → `e1c6e48` 新 Outcome 映射 → `1901ba7` D93；
+  PR **#65**（Draft，未合并）。
+- **未验证 / 不声称**：安装界面/键位、配方/掉落/商店等获取途径、客户端发包路径（本切片不含客户端
+  发送代码）、HUD 图标与 tooltip 镜像、真实客户端/专服/多人/画面 → 全部 **NOT RUN / DEFERRED**。
+  GameTest 跑在专用服务端 + mock 连接上，不构成实机 PASS。
+- **PROGRESS.md 未改**：它最新一条是 2026-12-10 的 M2 记录，S3/S4（#55/#56/#61/#64）都没有进过它；
+  只补 S4-4b-1 一行会让它更不一致，重写属于无关大改，留待单独一轮。
 
 ## 本轮同步（2026-12-13，S4-4a 修订一：#61 云端复审的配件组件口径，PR #64）
 
@@ -147,10 +198,12 @@
    不把 GameTest 当作实机 PASS。
 6. **#55 / #57 的真实客户端项未跑**：数字键守卫的 drain 逻辑与 mixin 实际 apply 只有
    真实客户端能证明；见下一节。不因为 275/190 通过就标 PASS。
-7. **#61 / S4-4b 仍未做**：S4-4a 只有物品与服务端 API，**没有**安装界面、C2S 意图包、配方/掉落
-   等获取途径；普通玩家入口仍未开放。`/g2 attachment …` 是 debug 门控的测试入口，不是玩家路径。
+7. **S4-4b 的剩余部分**：S4-4a（物品 + 服务端 API，D92）、其修订一（D92 rev1）和
+   S4-4b-1（C2S 意图层，**Draft PR #65**，D93）都已落地，但**安装界面/键位**与
+   **配方、掉落、商店等获取途径**仍不存在；普通玩家入口仍未开放。
+   `/g2 attachment …` 与 C2S 意图都挂在 debug/operator 门控后面，不是玩家路径。
    实机验收（图标/名称/多人同步/装卸反馈）`NOT RUN`，归测试组，程序组不代跑。
-   #61 的云端复审结论已由 **#64**（D92 修订一，安装拒绝非默认组件）处理，等审核处置。
+   #65 等审核处置；D80 仍是开放普通入口前的硬门槛。
 
 ## 最近一次同步（2026-12-13，#55 修复分支并入 S4 之后的 main，D89→D90 重编号）
 
