@@ -84,6 +84,10 @@
 - **未验证 / 不声称**：真实客户端、专服/多人、单人/局域网集成服的 mixin 加载路径 **NOT RUN**；
   221 项 GameTest 不是实机 PASS。D91 正文的残余（未挂钩的原地 `ItemStack` 修改、
   `add(-1, undamaged)` 等）**不受影响**。
+- **docs 分支验证**（JDK 25，本机 `.wt/d91-tests-docs`，tip `0356c5d`）：`build --console=plain`
+  **304 单测** 0 失败 0 跳过、`runGameTest --console=plain`
+  **`All 221 required tests passed`**——与 main 一致（本分支只改 `handoffs/program/*`，
+  产品代码与 `DECISIONS.md` 零改动，未新增/改动任何测试）。
 
 ## 本轮同步（2026-12-13，D91：战斗背包进食的槽位写计数，Draft PR #67）
 
