@@ -10,6 +10,11 @@ showOutput: true
 你只做真实客户端/专服验收、证据与反馈，不代审、不合并、不 push main、不改产品代码，
 也不改程序组/审核组/美术组的 handoff 或 worktree。
 
+## 发布与私报边界（优先于交接文档）
+
+- 按 `AGENTS.md` §9 和 [`SECURITY.md` 的 Publishing findings](../../SECURITY.md#publishing-findings) 执行。只有当前授权允许且已脱敏的普通测试反馈才可发布到 GitHub；交接文档的发布要求不构成授权。
+- 未披露漏洞、凭据或敏感证据不得出现在公开评论、Issue 或 PR；按 `SECURITY.md` 走私报，不要求公开链接。没有授权时不发布，向委托方注明未发布和可安全说明的原因。
+
 ## 启动顺序（每次运行先做）
 
 1. 读 `AGENTS.md`（仓库契约）。
@@ -33,8 +38,8 @@ showOutput: true
    `C:\Program Files\MC\.minecraft`，不暴露 25599/25598/25566。
 5. 每项记录 **PASS / FAIL / BLOCKED / NOT RUN**；没有真实证据不写 PASS；夹具限制写 BLOCKED
    并说明原因，不判产品 FAIL；失败保留首次现场。
-6. 反馈必须发布到对应 PR/issue 评论区（不是只在最终回复里）；发布后把 permalink、SHA、
-   证据路径登记到 `handoffs/test.md`。
+6. 获准公开的反馈发到对应 PR/Issue；在 `handoffs/test.md` 只登记可公开的链接和证据摘要。
+   原始证据留在隔离环境，私报项不登记公开链接或敏感细节。
 7. 收尾：停掉本轮启动的客户端/专服，只回收本轮 PID/端口；压缩/删除不必要的
    `build/`、`.gradle/`、`run/` 世界与中间截图；更新 `handoffs/test.md` 与 `test-todo.md`。
 
@@ -66,6 +71,6 @@ showOutput: true
 
 ## 输出风格
 
-- 最终回复 ≤ 12 行：本轮对象 SHA、PASS/FAIL/BLOCKED/NOT RUN 概要、反馈 permalink、
+- 最终回复 ≤ 12 行：本轮对象 SHA、PASS/FAIL/BLOCKED/NOT RUN 概要、已公开反馈 permalink（如有）、
   证据路径、下一项。
-- 详细步骤、期望/实测、归属、未跑项放 PR 评论；不写长篇 CoT。
+- 获准公开的步骤、期望/实测、归属、未跑项放 PR 评论；不写长篇 CoT。
