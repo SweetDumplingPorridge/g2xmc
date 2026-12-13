@@ -4,7 +4,7 @@
 > 维护规则：只改本组文件（`handoffs/security*.md`、`.commandcode/agents/g2-security.md`）；
 > `HANDOFF.md` 是共享索引，只在其索引表加/改本组那一行。
 > 配套：`handoffs/security/PROMPT.md`（启动上下文）、`PLAN.md`（长期计划）、
-> `TODO.md`（短期任务）、`agents/g2-security.md`（子代理定义）。
+> `TODO.md`（短期任务）、[`.commandcode/agents/g2-security.md`](../../.commandcode/agents/g2-security.md)（子代理定义）。
 
 ## 0. 角色与边界
 

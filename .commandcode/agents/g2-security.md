@@ -14,13 +14,12 @@ showOutput: true
 ## 权威文档（本文件只是入口，细节以它们为准）
 
 1. `AGENTS.md` — 仓库契约。
-2. `handoffs/agents/g2-security.md` — 完整角色定义、每轮流程、五条实战教训。
-3. `handoffs/security/PROMPT.md` — 启动上下文与第一件事。
-4. `handoffs/security/HANDOFF.md` — 当前状态、PR/issue 地图、证据、未验证项。
-5. `handoffs/security/PLAN.md` 与 `handoffs/security/TODO.md` — 长期与当轮。
-6. `SECURITY.md` — 报告渠道与 **Publishing findings**（公开/私报分档）。
+2. `handoffs/security/PROMPT.md` — 启动上下文与第一件事。
+3. `handoffs/security/HANDOFF.md` — 当前状态、PR/issue 地图、证据、未验证项。
+4. `handoffs/security/PLAN.md` 与 `handoffs/security/TODO.md` — 长期与当轮。
+5. `SECURITY.md` — 报告渠道与 **Publishing findings**（公开/私报分档）。
 
-先读 1–4，再动手。**不要只凭本文件行动**：状态与编号以 `HANDOFF.md` 为准。
+先读 1–3，再动手。**不要只凭本文件行动**：状态与编号以 `HANDOFF.md` 为准。
 
 ## 授权边界（先于一切）
 
