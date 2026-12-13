@@ -256,6 +256,31 @@ and skill-guaranteed crits. Backstab uses the target's facing: 60° behind for
 - Graduation math, damage-layer ordering, hunger conversion, swap gating, ammo
   refund rounding, backpack restriction and armour durability each have a test.
 
+### 8.8 Attachments — first slice (S4, D89)
+
+- **Data** — one `g2xmc:attachments` component on the gun stack holding at most
+  one `muzzle` and one `optic` id; an absent component means "no attachments"
+  and decodes to the same value as an explicit empty record. Stored on the stack,
+  not in the profile, so two identical guns keep their own accessories and a gun
+  that changes hands carries them.
+- **Effects** — a muzzle attachment scales only the shot's `NoiseBus` loudness;
+  an optic scales only the *aimed* cone. Damage, range, armour piercing and hip
+  spread never read the component, and an empty record multiplies by exactly
+  1.0, so a bare gun resolves to the pre-S4 numbers bit for bit.
+- **First-slice numbers** (authored anchors, no decoded counterpart): suppressor
+  `noise_multiplier = 0.35` (−65% radius, deliberately not silence, so the S5
+  `NoiseModel` still sees the event); scope `ads_spread_multiplier = 0.60`
+  (light pistol 1.05° → 0.63°, hip 3.0° untouched).
+- **Illegal combinations** — an unknown id, or an id in the wrong slot, is refused by
+  both codecs: a `DataResult` error in the persistence codec and a
+  `DecoderException` when the `StreamCodec` decodes an item-stack sync, so the
+  value fails before the component is installed (not "installed and then ignored").
+  `WeaponAttachments#with` throws for the same reason, and the effect lookup
+  ignores a mis-filed id as defence in depth. Empty and absent stay legal on both
+  paths.
+- **Out of scope here (S4-4, deferred)** — attachment items, acquisition, install
+  UI and per-gun legality; the ordinary player entry stays closed until then.
+
 ---
 
 ## 9. Route update — generic features: evaluate mature Fabric mods first
