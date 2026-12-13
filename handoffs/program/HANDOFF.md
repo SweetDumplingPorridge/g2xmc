@@ -110,7 +110,7 @@
 - **下一步（S5-2）**：Creeper 引信爆炸接 `NoiseBus`、换弹是否受消音器（DEFERRED）、噪音可视化/HUD、
   事件历史与分桶、玩法平衡（等 S6 听觉状态机）。前向引用一律标「正文在 #69/main」。
 
-## 上一轮同步（2026-12-13，S5-1 落地时：噪音事件模型与可插拔 NoiseModel，PR #69）
+## 再上一轮同步（2026-12-13，S5-1 落地时：噪音事件模型与可插拔 NoiseModel，PR #69）
 
 - **背景**：S4（D89）的消音器只在**调用点**预乘响度（`mc.noise() * attachments.noiseMultiplier()`），
   事件在总线上不可见；`NoiseBus.radius(loudness, kind)` 是写死 `switch` 的占位模型（无上限、无替换点）。
