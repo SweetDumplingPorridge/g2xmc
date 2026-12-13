@@ -79,6 +79,10 @@
   该测试不读配件代码。已记入 `TODO.md` 的偶发清单，不弱化断言。
 - **未验证 / 不声称**：真实客户端、`/g2 attachment install` 的新拒绝文案、多人同步、
   S4-4b/S4-4b-1 的全部入口 **NOT RUN**。GameTest 只证明无头逻辑，不是实机 PASS。
+- **CI**：普通 push `39bcc65..9abfd02`（代码）、`9abfd02..20b4d79`（本记录）后，`20b4d79` 上
+  **5/5 全绿**（`build` / `gametest` / `Analyze Java` / `CodeQL` / `python-tools`）；
+  PR #64 仍 Draft、`mergeable_state=blocked`（Draft + 待审），未合并、未改 Draft 标记。
+  记录类提交若再追加，结论以其自身 head 为准。
 - **未做**：未合并、未 push main、未改 Draft、未改版本/依赖、未改 review/test/art/security 文件。
   D93 未占用（留给 S4-4b-1）。
 
