@@ -32,7 +32,8 @@
 			"dev.g2xmc.gametest.SliceGameTest",
 			"dev.g2xmc.combat.CombatBackpackGameTest",
 			"dev.g2xmc.attachment.AttachmentGameTest",
-			"dev.g2xmc.attachment.AttachmentInstallGameTest"
+			"dev.g2xmc.attachment.AttachmentInstallGameTest",
+			"dev.g2xmc.attachment.AttachmentNetworkGameTest"
 		]
 	},
 	"depends": {

@@ -63,7 +63,18 @@ public final class RequestBudget {
 		/** Roll / slide. */
 		DODGE,
 		/** Talent point spend. */
-		TALENT
+		TALENT,
+		/**
+		 * Mounting or unmounting a weapon attachment (S4-4b-1).
+		 *
+		 * <p>Its own bucket rather than {@link #CONTROL}: installing is an
+		 * inventory-style action a future screen may send once per click, and a
+		 * player fiddling with a gun must not eat the reload/aim budget. It is the
+		 * smallest kind of budget on purpose — a human changes attachments a few
+		 * times a minute, so 4 per second is already generous, and a scripted client
+		 * has nothing to gain from the dead requests.
+		 */
+		ATTACHMENT
 	}
 
 	/**
@@ -90,7 +101,8 @@ public final class RequestBudget {
 			Channel.DODGE, 4,
 			Channel.TALENT, 4,
 			Channel.BACKPACK, 4,
-			Channel.EAT, 4);
+			Channel.EAT, 4,
+			Channel.ATTACHMENT, 4);
 
 	private record Bucket(long windowStart, int used) {
 	}
