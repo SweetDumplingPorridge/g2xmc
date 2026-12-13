@@ -90,6 +90,7 @@ public final class G2Commands {
 			case EMPTY_ATTACHMENT -> "副手为空：安装时把配件拿在副手";
 			case UNKNOWN_ATTACHMENT -> "该物品不是已知配件";
 			case WRONG_SLOT -> "该配件只能装在 " + result.attachment().slot();
+			case MODIFIED_ATTACHMENT -> "该配件带有自定义组件（名称/附魔/数据），只接受默认配件；原栈未动";
 			case SLOT_OCCUPIED -> "该槽位已有配件，先 remove 再装";
 			case NO_ATTACHMENT -> "该槽位没有配件";
 			case INVENTORY_FULL -> "背包已满，配件仍留在枪上";

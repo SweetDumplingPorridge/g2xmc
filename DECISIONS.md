@@ -91,7 +91,7 @@
 | [D88](#d88--公开仓库的信息披露边界与交接文档的授权边界) | 2026-12-12 | 披露分档、交接文档授权边界、去机器专属值 | 生效 |
 | [D89](#d89--s4-配件的数据模型与射击效果口径消音器瞄具) | 2026-12-13 | S4 配件组件、消音器/瞄具效果口径 | Draft；物品/UI 后置（S4-4） |
 | [D90](#d90--客户端预测缺口在输入层拦而不是拦-inventorysetselectedslot) | 2026-12-13 | 客户端预测缺口在输入层拦 | 生效 |
-| [D92](#d92--s4-4a-配件物品与服务端安装卸下的口径) | 2026-12-13 | S4-4a 配件物品 id、服务端安装/卸下口径 | Draft #61；UI/配方/掉落/美术后置 |
+| [D92](#d92--s4-4a-配件物品与服务端安装卸下的口径) | 2026-12-13 | S4-4a 配件物品 id、服务端安装/卸下口径 | 已随 #61 合入 main `39bcc65`；**修订一**：拒绝非默认组件的配件，卸下仍返回默认栈（完整保留 DEFERRED） |
 
 ---
 
@@ -1888,5 +1888,53 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
   图标/名称/tooltip/多人同步没有实机证据，不得用 200 项 GameTest 当作实机 PASS。
   战斗模式武器槽里的枪、倒地与死亡掉落时装/卸的行为也未测。
 - **编号说明**：D91 已预留给 D80（槽位同 tick 方案，见 TODO），本条按 D92 落地，D89/D90 不变。
+
+### D92 修订一（云端复审 #61，2026-12-13）
+
+- **问题（复审原文要点）**：`AttachmentInstall` 安装时只在枪上保存配件 **id**
+  （`WeaponAttachments`），卸下时用 `AttachmentItems#stackOf` **重建默认物品栈**。一旦允许
+  改过名 / 带自定义组件的配件进入，装卸一趟后名字、附魔、`custom_data` 等不会保留——玩家
+  在装卸过程中**丢东西**，而现有测试全绿（它们只覆盖默认栈）。原文提示的"同款未满堆合并"
+  属附带观察，不是本次主项（见文末 DEFERRED）。
+- **决策（最小口径，本修订采纳）**：安装入口**拒绝非默认组件的配件栈**，返回新增的独立
+  `Outcome.MODIFIED_ATTACHMENT`，且**不消耗配件、不修改枪、原栈逐位保持原样**；默认配件的
+  装卸行为一字不变；**卸下仍返回默认栈**（不改）。因为只有默认栈能装上，这条链上不存在
+  "本可以保留却被丢掉"的组件，所以不动卸下路径、不引入组件快照存储，是这一轮最小的正确闭环。
+- **判定 API（以 26.2 反编译源码为准，不凭记忆）**：`ItemStack.isSameItemSameComponents(ItemStack a, ItemStack b)`
+  （`.dev-sources/minecraft/common/net/minecraft/world/item/ItemStack.java:637-643`）：先比 item，
+  再 `Objects.equals(a.components, b.components)`，即比较整个 `PatchedDataComponentMap`
+  （prototype + patch），**忽略 count**；两栈都空时返回 `true`。参照栈用
+  `new ItemStack(stack.getItem())`（空 patch、数量 1），所以"一摞两个没动过的配件"算默认，
+  "同样一摞但改过名"不算；改名 / 附魔 / lore / `custom_data` / 耐久任一存在都会被判非默认，
+  **不需要逐个枚举组件类型**。同一 API 早在 `AttachmentInstall#roomFor` 里用于"同款未满堆合并"，
+  26.2 可用性已在 main 的构建里验证过。
+- **保守边界（写清，避免下一个人当成 bug）**：patch 里存在"与默认值等价"的条目
+  （例如先 `set(ENCHANTMENTS, ItemEnchantments.EMPTY)`）也会被拒，因为比较的是 patch 而非
+  有效值。这是有意的保守取舍：宁可拒掉一个看起来全新的栈，也不静默把它重建成默认栈。
+  真要放宽，得改成"逐组件与默认值比较"，并且仍然解决不了"卸下回写"的问题，收益不对等。
+- **落点**：`AttachmentInstall`（新 `Outcome` + 安装入口守卫 + `hasDefaultComponents` 辅助方法 +
+  类注释/`remove` 注释写明"卸下给默认栈"是本期契约）；`G2Commands#describeAttachment` 补新分支
+  （`switch` 是穷尽的，不补编译不过）；`AttachmentInstallGameTest` 新增 4 条。
+- **测试**：`build` **278 单测**（与 main 基线相同，0 失败 0 跳过，35 个测试类——本轮只加
+  GameTest）；`runGameTest` **`All 204 required tests passed`**（main 的 200 + 4）。新增：
+  `aRenamedPartIsRefusedAndLeftUntouched`（改名配件被拒、堆数不变、名字还在、枪无组件、
+  噪音倍率仍 1.0；显式给 `muzzle` 槽再来一次也被拒）、
+  `aPartWithExtraDataIsRefusedAndLeftUntouched`（`custom_data` 同样被拒，随后默认配件仍能装）、
+  `unmountingReturnsAPristineDefaultStack`（钉住"卸下给默认栈"这条最小契约）、
+  `unmountingMergesIntoAnExistingPartialPile`（同款未满堆合并，复审的附带观察，一行 GameTest 钉住）。
+- **反向验证（改坏 → 精确失败 → 恢复）**：注释掉 `hasDefaultComponents` 守卫 →
+  `a renamed part must be refused, it would come back without its name: expected MODIFIED_ATTACHMENT, got INSTALLED on tick 0`
+  与 `a part carrying extra data must be refused: expected MODIFIED_ATTACHMENT, got INSTALLED on tick 0`
+  两条精确失败（`2 required tests failed`）；恢复后重跑 `build` 278/278、`runGameTest` 204/204 全绿。
+- **DEFERRED（明确不做，不在本修订范围内）**：
+  1. **完整组件保留**：把配件栈的组件 patch 连同 id 一起随枪持久化，或卸下时把原栈还回；
+     需要新组件/新 codec + 存档兼容 + 网络同步设计，属于新的决策条目。
+  2. **合并细则**：同款未满堆合并目前只按"同 item 同组件、count < max"挑槽（既有行为），
+     没有做跨槽堆叠再均衡；本轮只补测试，不改行为。
+  3. 安装 UI / C2S 意图包 / 获取途径（S4-4b）与真实客户端反馈。
+- **未验证**：`/g2 attachment install` 的新拒绝文案只在运行中的客户端/服务端可见，本轮
+  **NOT RUN**；真实客户端装卸反馈、多人同步、S4-4b 的 UI 入口同样 **NOT RUN**。GameTest 只证明
+  无头逻辑，不能当实机 PASS。
+- **编号说明**：本修订**不占用新编号**，D93 留给 S4-4b-1（配件网络/意图切片）。
 
 

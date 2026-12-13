@@ -3,6 +3,7 @@ package dev.g2xmc.attachment;
 import static dev.g2xmc.attachment.AttachmentInstall.Outcome.EMPTY_ATTACHMENT;
 import static dev.g2xmc.attachment.AttachmentInstall.Outcome.INSTALLED;
 import static dev.g2xmc.attachment.AttachmentInstall.Outcome.INVENTORY_FULL;
+import static dev.g2xmc.attachment.AttachmentInstall.Outcome.MODIFIED_ATTACHMENT;
 import static dev.g2xmc.attachment.AttachmentInstall.Outcome.NOT_A_GUN;
 import static dev.g2xmc.attachment.AttachmentInstall.Outcome.NO_ATTACHMENT;
 import static dev.g2xmc.attachment.AttachmentInstall.Outcome.REMOVED;
@@ -15,17 +16,21 @@ import dev.g2xmc.registry.G2Components;
 import dev.g2xmc.registry.G2Items;
 import io.netty.buffer.Unpooled;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtOps;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.component.CustomData;
 
 /**
  * S4-4a on a real {@link ItemStack} and a real server player: installing and
@@ -37,6 +42,10 @@ import net.minecraft.world.item.Items;
  * "something did not change", so a guard that stops firing fails the test instead
  * of looking like a no-op. Each test also checks the stacks, because the outcome
  * alone would not notice a guard that fires after the mutation.
+ *
+ * <p>The stack-shape refusal (a renamed or otherwise modified part — DECISIONS D92
+ * revision 1, from the cloud review on #61) is covered the same way: the refusal
+ * must leave the part with its components and the gun with nothing.
  *
  * <p>What this cannot show: the player-facing path (UI, `/g2` beyond the debug
  * gate), recipes, loot, and the placeholder art. Those are S4-4b and deferred —
@@ -191,6 +200,62 @@ public final class AttachmentInstallGameTest {
 		helper.succeed();
 	}
 
+	/**
+	 * What comes back is a default stack, and that is the contract of this slice:
+	 * the gun stores only the part's id (D92 revision 1). A renamed part therefore
+	 * cannot be mounted — see {@link #aRenamedPartIsRefusedAndLeftUntouched} — so
+	 * nothing can be lost on the way out. If component preservation is ever added,
+	 * this assertion is the one that has to change.
+	 */
+	@GameTest(maxTicks = 40)
+	public void unmountingReturnsAPristineDefaultStack(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		ItemStack gun = bareGun();
+		expect(helper, INSTALLED, AttachmentInstall.install(player, gun, new ItemStack(G2Items.SUPPRESSOR)),
+				"a default part must install");
+		expect(helper, REMOVED, AttachmentInstall.remove(player, gun, AttachmentSlot.MUZZLE),
+				"unmounting a mounted part must succeed");
+
+		int slot = -1;
+		for (int i = 0; i < Inventory.INVENTORY_SIZE; i++) {
+			if (player.getInventory().getItem(i).is(G2Items.SUPPRESSOR)) {
+				slot = i;
+				break;
+			}
+		}
+		helper.assertTrue(slot >= 0, "unmounting must put the part back into the bag");
+		ItemStack back = player.getInventory().getItem(slot);
+		helper.assertTrue(back.getCount() == 1,
+				"unmounting must return exactly one part, the stack is " + back);
+		helper.assertTrue(AttachmentInstall.hasDefaultComponents(back),
+				"the returned part must be a default stack, found " + back);
+		helper.succeed();
+	}
+
+	/**
+	 * A part the player already carries is topped up instead of taking a second
+	 * slot, so unmounting the same suppressor twice does not fragment the bag.
+	 * (Minor behaviour noted by the #61 review; not part of the fix itself.)
+	 */
+	@GameTest(maxTicks = 40)
+	public void unmountingMergesIntoAnExistingPartialPile(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		ItemStack gun = bareGun();
+		expect(helper, INSTALLED, AttachmentInstall.install(player, gun, new ItemStack(G2Items.SUPPRESSOR)),
+				"a default part must install");
+		player.getInventory().setItem(3, new ItemStack(G2Items.SUPPRESSOR, 1));
+
+		expect(helper, REMOVED, AttachmentInstall.remove(player, gun, AttachmentSlot.MUZZLE),
+				"unmounting must succeed next to an existing pile of the same part");
+		helper.assertTrue(countOf(player, G2Items.SUPPRESSOR) == 2,
+				"the returned part must add to the pile the player had, the bag has "
+						+ countOf(player, G2Items.SUPPRESSOR));
+		helper.assertTrue(player.getInventory().getItem(3).getCount() == 2,
+				"the part must merge into the existing slot instead of taking a new one, slot 3 holds "
+						+ player.getInventory().getItem(3).getCount());
+		helper.succeed();
+	}
+
 	/** A scope does not go into the muzzle, and the attempt changes nothing. */
 	@GameTest(maxTicks = 40)
 	public void theWrongSlotIsRefused(GameTestHelper helper) {
@@ -253,6 +318,78 @@ public final class AttachmentInstallGameTest {
 		helper.assertTrue(WeaponAttachments.of(gun).noiseMultiplier() == 1.0
 				&& WeaponAttachments.of(gun).adsSpreadMultiplier() == 1.0,
 				"a gun with no accepted install must keep the pre-S4 multipliers");
+		helper.succeed();
+	}
+
+	/**
+	 * A renamed part is refused instead of being mounted: the gun would keep only
+	 * the id, and unmounting would then hand back a plain part — the player's
+	 * "Trophy suppressor" name would be gone. The refusal has to leave both stacks
+	 * exactly as they were, so the name and the count are still on the pile and the
+	 * gun has no component at all.
+	 */
+	@GameTest(maxTicks = 40)
+	public void aRenamedPartIsRefusedAndLeftUntouched(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		ItemStack gun = bareGun();
+		ItemStack named = new ItemStack(G2Items.SUPPRESSOR, 2);
+		named.set(DataComponents.CUSTOM_NAME, Component.literal("Trophy suppressor"));
+		helper.assertTrue(!AttachmentInstall.hasDefaultComponents(named),
+				"precondition: a renamed part is not a default stack");
+		helper.assertTrue(AttachmentInstall.hasDefaultComponents(new ItemStack(G2Items.SUPPRESSOR, 2)),
+				"precondition: an untouched pile is a default stack, otherwise the guard refuses everything");
+
+		expect(helper, MODIFIED_ATTACHMENT, AttachmentInstall.install(player, gun, named),
+				"a renamed part must be refused, it would come back without its name");
+		helper.assertTrue(named.getCount() == 2,
+				"a refused install must not consume the renamed part, the pile is " + named.getCount());
+		helper.assertTrue(named.has(DataComponents.CUSTOM_NAME),
+				"a refused install must leave the name on the part");
+		helper.assertTrue(!gun.has(G2Components.ATTACHMENTS),
+				"a refused install must not put a part on the gun, found " + WeaponAttachments.of(gun));
+		helper.assertTrue(WeaponAttachments.of(gun).isEmpty(),
+				"a gun that refused a modified part must read as no attachments");
+		helper.assertTrue(WeaponAttachments.of(gun).noiseMultiplier() == 1.0,
+				"a refused modified part must not make the gun quieter, multiplier "
+						+ WeaponAttachments.of(gun).noiseMultiplier());
+
+		// Naming the slot does not help either: the guard is about the stack, not the
+		// call shape.
+		expect(helper, MODIFIED_ATTACHMENT,
+				AttachmentInstall.install(player, gun, named, AttachmentSlot.MUZZLE),
+				"naming the slot must not let a renamed part through");
+		helper.assertTrue(named.getCount() == 2 && !gun.has(G2Components.ATTACHMENTS),
+				"the second refusal must not change anything either, pile " + named.getCount()
+						+ ", gun " + WeaponAttachments.of(gun));
+		helper.succeed();
+	}
+
+	/**
+	 * The same refusal for a component that is not a name: any extra data on the
+	 * part (here {@code custom_data}) cannot survive the id-only round trip either.
+	 */
+	@GameTest(maxTicks = 40)
+	public void aPartWithExtraDataIsRefusedAndLeftUntouched(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		ItemStack gun = bareGun();
+		CompoundTag extra = new CompoundTag();
+		extra.putString("g2xmc:test", "modified");
+		ItemStack tagged = new ItemStack(G2Items.SUPPRESSOR, 1);
+		tagged.set(DataComponents.CUSTOM_DATA, CustomData.of(extra));
+
+		expect(helper, MODIFIED_ATTACHMENT, AttachmentInstall.install(player, gun, tagged),
+				"a part carrying extra data must be refused");
+		helper.assertTrue(tagged.getCount() == 1,
+				"a refused install must not consume the tagged part, the stack is " + tagged.getCount());
+		helper.assertTrue(tagged.has(DataComponents.CUSTOM_DATA),
+				"a refused install must leave the extra data on the part");
+		helper.assertTrue(!gun.has(G2Components.ATTACHMENTS),
+				"a refused install must not put a part on the gun, found " + WeaponAttachments.of(gun));
+
+		// A different part in the same call shape still goes in, so the refusal above
+		// is about the stack and not about the slot or the gun.
+		expect(helper, INSTALLED, AttachmentInstall.install(player, gun, new ItemStack(G2Items.SUPPRESSOR)),
+				"a default part must still install");
 		helper.succeed();
 	}
 
