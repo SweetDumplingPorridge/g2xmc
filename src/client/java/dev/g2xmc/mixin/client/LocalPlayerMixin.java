@@ -26,8 +26,10 @@ import net.minecraft.client.player.LocalPlayer;
  * That method is also how the server's own {@code ClientboundSetHeldSlotPacket}
  * is applied, so a blanket refusal there would block the correction and leave the
  * client stuck on the refused slot. The scroll wheel is refused through
- * {@code ClientHotbarScrollEvents} and the number keys are refused by the server,
- * which replies with the held slot; the client self-corrects within a tick.
+ * {@code ClientHotbarScrollEvents} and the number keys are swallowed by
+ * {@link MinecraftMixin} before vanilla's {@code handleKeybinds} loop can act on
+ * them (issue #55); the server's {@code handleSetCarriedItem} refusal stays as the
+ * authority for clients that do not have that guard.
  */
 @Mixin(LocalPlayer.class)
 public abstract class LocalPlayerMixin {

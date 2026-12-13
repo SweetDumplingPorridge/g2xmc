@@ -104,6 +104,28 @@ class CombatHandPolicyTest {
 				"a sheathed player must still not break a device");
 	}
 
+	/**
+	 * The number-key guard of issue #55, which composes the switch rule and the exemption.
+	 *
+	 * <p>{@code Minecraft#handleKeybinds} calls {@code Inventory#setSelectedSlot}
+	 * itself, so the client has to swallow the click. This pins the composed
+	 * decision, including the two ways it must stay out of the way: out of combat
+	 * the number keys keep working, and an exempt player (creative/spectator, or an
+	 * unknown game mode) is never refused.
+	 */
+	@Test
+	void theNumberKeyGuardOnlyRefusesManagedPlayersInCombat() {
+		for (Stance stance : new Stance[] { Stance.COMBAT_DRAWN, Stance.COMBAT_HOLSTERED }) {
+			assertTrue(CombatHandPolicy.refusesHotbarSwitch(true, stance),
+					"a managed combat player must not switch slots by number key: " + stance);
+			assertFalse(CombatHandPolicy.refusesHotbarSwitch(false, stance),
+					"an unmanaged player is never refused, combat or not: " + stance);
+		}
+		assertFalse(CombatHandPolicy.refusesHotbarSwitch(true, Stance.NORMAL),
+				"out of combat the number keys must still move the held slot");
+		assertFalse(CombatHandPolicy.refusesHotbarSwitch(false, Stance.NORMAL));
+	}
+
 	@Test
 	void outOfCombatNothingIsRefused() {
 		assertFalse(CombatInteractionPolicy.refuses(Stance.NORMAL,

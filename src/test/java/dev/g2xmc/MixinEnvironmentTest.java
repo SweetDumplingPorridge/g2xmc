@@ -81,6 +81,38 @@ class MixinEnvironmentTest {
 		assertTrue(found, "ServerGamePacketListenerMixin must be registered in a mixin config");
 	}
 
+	/**
+	 * The number-key guard of issue #55 must be registered on the client only.
+	 *
+	 * <p>A mixin that is never listed in a config still compiles and still looks
+	 * right in the source, so it is the silent way to lose this fix: nothing fails
+	 * and the keys quietly move the slot again. {@code MinecraftMixin} also has to
+	 * be in the {@code client} array of a config whose environment is
+	 * {@code client}, because it targets {@code net.minecraft.client.Minecraft},
+	 * which does not exist on a dedicated server.
+	 */
+	@Test
+	void theHotbarNumberKeyMixinLoadsOnlyOnTheClient() throws IOException {
+		JsonObject mod = read("fabric.mod.json");
+		boolean found = false;
+		for (JsonElement element : mod.getAsJsonArray("mixins")) {
+			Entry config = entry(element);
+			JsonObject mixins = read(config.config());
+			if (!classNames(mixins).contains("MinecraftMixin")) {
+				continue;
+			}
+			found = true;
+			assertEquals("client", config.environment(),
+					"MinecraftMixin targets a client class; it must not load on a dedicated server");
+			assertEquals("dev.g2xmc.mixin.client", mixins.get("package").getAsString(),
+					"MinecraftMixin must resolve in the dev.g2xmc.mixin.client package");
+			assertTrue(contains(mixins, "client", "MinecraftMixin"),
+					"MinecraftMixin must be in the \"client\" array, not the common one");
+		}
+		assertTrue(found, "MinecraftMixin must be registered in a mixin config: an unregistered "
+				+ "mixin compiles fine and silently does nothing, which is issue #55 all over again");
+	}
+
 	private record Entry(String config, String environment) {}
 
 	private static Entry entry(JsonElement element) {
@@ -90,6 +122,18 @@ class MixinEnvironmentTest {
 		JsonObject object = element.getAsJsonObject();
 		String environment = object.has("environment") ? object.get("environment").getAsString() : "*";
 		return new Entry(object.get("config").getAsString(), environment);
+	}
+
+	private static boolean contains(JsonObject mixins, String key, String name) {
+		if (!mixins.has(key)) {
+			return false;
+		}
+		for (JsonElement element : mixins.getAsJsonArray(key)) {
+			if (name.equals(element.getAsString())) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	private static List<String> classNames(JsonObject mixins) {

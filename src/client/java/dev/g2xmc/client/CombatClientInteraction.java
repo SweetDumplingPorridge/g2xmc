@@ -52,8 +52,9 @@ public final class CombatClientInteraction {
 			}
 		});
 
-		// The scroll wheel changes the held slot; Fabric exposes this one, so the
-		// number keys are covered by the server refusal plus the client mixin.
+		// The scroll wheel changes the held slot, and Fabric exposes this one.
+		// The nine number keys have no event, so they are swallowed in
+		// MinecraftMixin (issue #55) instead.
 		ClientHotbarScrollEvents.ALLOW.register((inventory, currentSlot, newSlot, xOffset, yOffset) ->
 				CombatHandPolicy.allowsHotbarSwitch(managedStance()));
 

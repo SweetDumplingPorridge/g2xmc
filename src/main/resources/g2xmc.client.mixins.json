@@ -3,7 +3,8 @@
   "package": "dev.g2xmc.mixin.client",
   "compatibilityLevel": "JAVA_25",
   "client": [
-    "LocalPlayerMixin"
+    "LocalPlayerMixin",
+    "MinecraftMixin"
   ],
   "injectors": {
     "defaultRequire": 1

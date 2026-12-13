@@ -99,6 +99,26 @@ public final class CombatHandPolicy {
 	}
 
 	/**
+	 * Whether a number-key hotbar press must be swallowed for this player.
+	 *
+	 * <p>The rule is {@link #allowsHotbarSwitch} plus the exemption, exactly like
+	 * every other entry point. It exists as its own function because the vanilla
+	 * number keys are handled outside Fabric's reach: {@code Minecraft#handleKeybinds}
+	 * loops over {@code options.keyHotbarSlots} and calls
+	 * {@code Inventory#setSelectedSlot} itself, so the client has to consume the
+	 * click before that loop sees it (issue #55). Keeping the decision here rather
+	 * than inline in the mixin means the guard is unit-testable and cannot drift
+	 * from the server's verdict.
+	 *
+	 * @param managed whether {@link #isManagedPlayer} holds for the local player
+	 * @param stance  the player's current stance
+	 * @return {@code true} only for a managed player in one of the combat stances
+	 */
+	public static boolean refusesHotbarSwitch(boolean managed, Stance stance) {
+		return managed && !allowsHotbarSwitch(stance);
+	}
+
+	/**
 	 * Whether the player may use an item ({@code UseItemCallback}, e.g. eating,
 	 * drinking, using a bucket).
 	 *
