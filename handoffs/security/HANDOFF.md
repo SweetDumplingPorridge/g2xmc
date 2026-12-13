@@ -1,7 +1,7 @@
 # 交接文档 — G2xMC 安全整改线（更新：2026-12-08）
 
 > 交接对象：接替**安全整改**工作的 agent 或子代理（`g2-security`）。
-> 维护规则：只改本组文件（`handoffs/security*.md`、`handoffs/agents/g2-security.md`）；
+> 维护规则：只改本组文件（`handoffs/security*.md`、`.commandcode/agents/g2-security.md`）；
 > `HANDOFF.md` 是共享索引，只在其索引表加/改本组那一行。
 > 配套：`handoffs/security/PROMPT.md`（启动上下文）、`PLAN.md`（长期计划）、
 > `TODO.md`（短期任务）、`agents/g2-security.md`（子代理定义）。
