@@ -30,7 +30,8 @@
 		],
 		"fabric-gametest": [
 			"dev.g2xmc.gametest.SliceGameTest",
-			"dev.g2xmc.combat.CombatBackpackGameTest"
+			"dev.g2xmc.combat.CombatBackpackGameTest",
+			"dev.g2xmc.attachment.AttachmentGameTest"
 		]
 	},
 	"depends": {
