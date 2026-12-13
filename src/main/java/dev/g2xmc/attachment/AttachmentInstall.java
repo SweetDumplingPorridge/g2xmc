@@ -37,6 +37,15 @@ import net.minecraft.world.item.ItemStack;
  * There is no "drop it on the floor" path, because a part that silently lands in
  * a wall or on a full inventory is a part the player loses.
  *
+ * <p><b>Only default parts are accepted.</b> The mounted value is the part's id
+ * and nothing else, and unmounting rebuilds a default stack from that id, so a
+ * part carrying a custom name, enchantments or any other extra component would
+ * come back as a plain one — the player would lose whatever made that particular
+ * stack special. Until a component-preserving round trip exists (deferred to
+ * S4-4b, DECISIONS D92 revision 1), such a stack is refused with
+ * {@link Outcome#MODIFIED_ATTACHMENT} and the refusal happens before either
+ * stack is touched, so the part stays exactly as the player had it.
+ *
  * <p><b>Legality.</b> Unknown parts, an empty part stack and a part that belongs
  * to the other slot are refused here; {@link WeaponAttachments} refuses the same
  * things again in both codecs, so a value that reached a save by another route
@@ -61,6 +70,14 @@ public final class AttachmentInstall {
 		UNKNOWN_ATTACHMENT,
 		/** The part belongs to another slot (e.g. a scope into the muzzle). */
 		WRONG_SLOT,
+		/**
+		 * The part stack is not a default one: it carries a custom name,
+		 * enchantments or other extra components. The gun stores only the part's id
+		 * and unmounting rebuilds a default stack, so installing this stack would
+		 * hand back an altered part; it is refused instead and kept as it is
+		 * (DECISIONS D92 revision 1).
+		 */
+		MODIFIED_ATTACHMENT,
 		/** The target slot already holds a part; unmount it first. */
 		SLOT_OCCUPIED,
 		/** Unmounting a slot that holds nothing. */
@@ -133,6 +150,13 @@ public final class AttachmentInstall {
 			// the part does fit; `changed()` stays false either way.
 			return Result.done(Outcome.WRONG_SLOT, definition);
 		}
+		if (!hasDefaultComponents(attachment)) {
+			// Only the id is stored and unmounting rebuilds a default stack, so a
+			// named or enchanted part would come back altered. Refuse before either
+			// mutation: the pile keeps every component it had and the gun is
+			// untouched (D92 revision 1).
+			return Result.refused(Outcome.MODIFIED_ATTACHMENT);
+		}
 		WeaponAttachments mounted = WeaponAttachments.of(gun);
 		if (mounted.get(slot).isPresent()) {
 			return Result.refused(Outcome.SLOT_OCCUPIED);
@@ -150,6 +174,12 @@ public final class AttachmentInstall {
 	 *
 	 * <p>Refuses with {@link Outcome#INVENTORY_FULL} when there is no room: the gun
 	 * keeps the part, so a full inventory cannot delete it.
+	 *
+	 * <p>The stack handed back is a default one ({@link AttachmentItems#stackOf}).
+	 * That is the minimal contract of this slice: since only default parts can be
+	 * installed ({@link Outcome#MODIFIED_ATTACHMENT}), there is nothing to lose on
+	 * the way out. Carrying components through the round trip is deferred — D92
+	 * revision 1.
 	 */
 	public static Result remove(Player player, ItemStack gun, AttachmentSlot slot) {
 		requireServer(player);
@@ -191,6 +221,22 @@ public final class AttachmentInstall {
 	 */
 	public static boolean isGun(ItemStack stack) {
 		return stack != null && !stack.isEmpty() && stack.getItem() instanceof GunItem;
+	}
+
+	/**
+	 * True when {@code stack} carries no component of its own — i.e. it is
+	 * indistinguishable from a freshly built stack of the same item, which is the
+	 * shape {@link AttachmentItems#stackOf} rebuilds when a part is unmounted.
+	 *
+	 * <p>{@link ItemStack#isSameItemSameComponents} compares the item and the whole
+	 * component patch and deliberately ignores the count (26.2 sources,
+	 * {@code ItemStack.java:637}), so a pile of two untouched suppressors counts as
+	 * default while the same pile with a name does not. A custom name, enchantments,
+	 * lore, {@code custom_data} or a damage value each show up as a non-empty patch
+	 * and are therefore refused; nothing needs to enumerate the component types.
+	 */
+	static boolean hasDefaultComponents(ItemStack stack) {
+		return ItemStack.isSameItemSameComponents(stack, new ItemStack(stack.getItem()));
 	}
 
 	/**
