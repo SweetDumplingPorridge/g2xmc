@@ -1,4 +1,4 @@
-# 交接文档 — G2xMC 审核组（更新：2026-12-13，PR #65 轮）
+# 交接文档 — G2xMC 审核组（更新：2026-12-13，PR #67 轮）
 
 > 交接对象：接替**审核/复核**工作的 agent 或子代理（`g2-reviewer`）。
 > 维护规则：只改本组文件（`handoffs/review*.md`）；`HANDOFF.md` 是共享索引，不改写。
@@ -23,6 +23,41 @@
 
 ## 1. 当前状态（2026-12-13）
 
+- **#67 开放 Draft**（head `a4e9bd3`，base（main）`8867214`，分支 `feat/20261213-d91-slot-version`）：
+  `feat: close the combat backpack slot-version gap (D91)`。
+  **两轮复核：`8255ae3` APPROVE（评论 7677237767）→ `a4e9bd3` APPROVE（评论 7677646621）**，
+  均按 D87 开发期；实机项 M-1..M-8 全 NOT RUN。
+  增量 `8255ae3...a4e9bd3` = **3 文件 +233/−30**（`DECISIONS.md` 107、`SliceGameTest` +100、
+  `InventoryMixin` 56），单提交 `a4e9bd3`、父提交 `8255ae3`，两点/三点 `--stat` 一致、
+  `--is-ancestor` 成立；**夹带检查通过**（无 gradle/wrapper/依赖/版本、无 `fabric.mod.json`、
+  无 `src/client`、无 UI/网络/键位、无 `handoffs/`、无 MCTest；`CombatEating`/`CombatSlotVersions`/
+  `CombatBackpack`/`g2xmc.common.mixins.json` 一行未动）。commit subject 带 UTF-8 BOM，
+  **PR 标题干净 → squash 取 PR 标题，不影响 main**（不阻断）。
+  本轮闭合上一轮两条**事实性 P3**：①`pickSlot` `HEAD`→**`TAIL`**（26.2 `Inventory:123-128`：
+  `setSelectedSlot(getSuitableHotbarSlot())` → `tmp=items[selected]` → `items.set(selected,items[slot])`
+  → `items.set(slot,tmp)`；两次都是裸 `items.set`、绕过 `setItem`，真正被写的是**参数槽**与**新 `selected`**，
+  `setSelectedSlot`（`:70-76`）只改字段 → TAIL 处 `selected` 已是新值，两个 bump 正好等于两次写；
+  per-slot 对照保留（仍两个精确槽，不是 `bumpedAll`）；可达性 `ServerGamePacketListenerImpl:738
+  tryPickItem` → `:746 pickSlot`，调用点 `:702`/`:729`）。②`add(-1, damaged)` 补 `getFreeSlot()`
+  精确槽（`:260-266` 是 `items.set` 直写；HEAD 前只做过 `isEmpty()` 且 `getFreeSlot()` `:101-109`
+  是纯读 → 与方法体必然同槽；背包满 `-1` 被 `bumped()` 的 `slot<0` 过滤，与"没写"一致；
+  非受损分支走 `addResource`（`:203-221`）只 `setItem`/`grow`，不记是对的；`isEmpty()` 早退
+  消掉初版空栈幽灵账；钩子的 `isDamaged()` 与方法体 `:260` 同对象同调用 → 不会与分支分歧）。
+  新 2 条 GameTest：`aDamagedItemPickedUpIntoAFreeSlotKeepsTheEat` **双面**（`version(1)==1`
+  精确计数 + `version(0)` 不变 + 进食继续 → 同时排除"不记账""记两次""`bumpedAll`"）、
+  `aPickSlotAwayFromTheEatenSlotKeepsTheEat` **单面**（只钉 HEAD 的假阳性方向；删掉注入点仍绿 → P3-1）。
+  D91 改为**逐注入点**说明（精确 6 + `bumpedAll` 4）并明写「10 个点不等于所有写路径都已关闭」，
+  残余扩到 5 条（原地改活栈 / `add(-1,undamaged)` / 窗口释放及其代价 / `int` 溢出 / 只有静态覆盖的
+  注入点清单）；索引锚点与日期未动、只改 status 格加「复审 P3 已修」，`DecisionsIndexTest` **6/6 PASSED**
+  （未削弱），下一个新号仍 **D94**。
+  CI 5/5 全在 `a4e9bd3`（build 49144797599 / gametest 49144797551 / Analyze Java 49144797553 /
+  CodeQL 151178445490 / python-tools）；build 日志 `PASSED=304 FAILED=0 SKIPPED=0`、
+  gametest `221 tests are now running` → `All 221 required tests passed :)`（main 214 + 7）。
+  反向验证第 3–5 条文案与代码位置逐字对上（`SliceGameTest.java:5663` / `:5709` / `:5712`，
+  在 head 源码上核到同一行）；第 1–2 条沿用初版、本轮未重跑。
+  剩余 P3：①新 `pickSlot` 用例只钉"错误方向"，删掉 `g2$bumpPickSlot` 仍绿（建议加 `version()` 断言）
+  ②`DECISIONS.md:2084`/`:2207` 仍写「D91 预留/仍预留 D80」，与本 PR 的 D91 正文 `:2023` 自相矛盾
+  （上一轮 P3-6 未带掉）③`normalClientEntryIsClosedByDefault` 签名与首条语句仍同一行（格式）。
 - **#65 开放 Draft**（head `1901ba7`，base（main）`087e4a0`，分支 `feat/20261213-s4-attachment-net`，
   2026-12-13T16:34 更新，`mergeable=MERGEABLE`/`CLEAN`）：
   `feat: add server-resolved attachment install/remove packets (S4-4b-1)`。
@@ -158,10 +193,15 @@
   的 default 更严，有过度自我审查风险）②`g2-test.md` 第 6 条登记口径收窄（SHA/证据路径未再点明）
   ③`g2-reviewer.md`「已占用到 D87；新号从 D88 起」是既有漂移（main 已到 D91，不在本 diff）。
   未验证：未启动 Command Code 加载这两份定义。
-- **注意：本机 clone 落后远端**：工作区 `HEAD = b86df7e`（本轮已 `git fetch origin`，
-  `origin/main = 087e4a0`）。核对远端文件必须先 fetch 再 `git show <sha>:path` 或
-  `git show refs/tmp/pr65:path`；**别读本地工作区副本**——本地 `SECURITY.md` 没有 Publishing findings
-  一节、`src/` 也是旧树，读到就会得出错误结论。
+- **注意：本机 clone 落后远端**：工作区 `HEAD = b86df7e`（本轮已 `git fetch origin`；
+  `main = 8867214`、PR 分支 `refs/tmp/pr67 = a4e9bd3`、`refs/tmp/main67 = 8867214`，且
+  **`handoffs/review*.md` 与 main 里的受跟踪副本逐字节相同**）。核对远端文件必须先 fetch 再
+  `git show <sha>:path` 或 `git show refs/tmp/pr67:path`；**别读本地工作区副本**——本地
+  `SECURITY.md` 没有 Publishing findings 一节、`src/` 也是旧树，读到就会得出错误结论。
+- **`main = 8867214`**（`docs: sync the S4-4b-1 closeout and correct D92/D93 (#66)`；本轮用
+  `gh api repos/.../commits/main` + `compare/8867214...main` = **identical** 复核）。#65 已 squash
+  合入 `3108e57`、#66 随后同步文档；**#67 的 base 就是 `8867214`（分支未落后 main）**；
+  main 基线计数 **292 单测 / 214 GameTest**。
 - **`main = 087e4a0`**（本轮 `git rev-parse origin/main` 复核；#64 已 squash 合入，D92 修订一进入 main，
   main 基线计数 **278 单测 / 204 GameTest**）。历史基线：`39bcc65`（#63）→ `563f3f8`（#57）→
   `b3c53dc`（#56）→ `3784a00`（#54）→ `0c24633`（#42）→ `9f9a0a4`（#46）。
@@ -257,6 +297,7 @@
 
 | PR | 分支 | tip | 状态 |
 | --- | --- | --- | --- |
+| #67 | `feat/20261213-d91-slot-version` | `a4e9bd3` | Draft；**APPROVE**（D91 槽位写计数 + `Inventory` 钩子；`8255ae3` 首审 APPROVE → `a4e9bd3` 修正 `pickSlot`→TAIL 与受损分支精确槽，增量 3 文件 +233/−30，CI 5/5 全在 `a4e9bd3` 304/221，评论 7677646621）；实机 M-1..M-8 NOT RUN，普通入口未开，S4-4b-2 待做 |
 | #65 | `feat/20261213-s4-attachment-net` | `1901ba7` | Draft；**APPROVE**（S4-4b-1 两个 C2S 意图 + 服务端自解析 + 双门控 + 独立限流桶，增量 11 文件 +1317/−5，CI 5/5 全在新 head 292/214，评论 7676487378）；实机 L-1..L-8 NOT RUN，UI/获取/客户端发包 DEFERRED |
 | #64 | `fix/20261213-attachment-components` | `c9269e2` | **已合并** → main `087e4a0`；**APPROVE**（S4-4a 修订一：拒绝非默认组件配件，增量 7 文件 +324/−25，CI 5/5 全在新 head 278/204，评论 7675387875）；实机 NOT RUN；完整组件保留 DEFERRED |
 | #61 | `feat/20261213-s4-attachment-items` | `fd1c1d5` | **已合并** → `edd6cac`（main `39bcc65`）；**APPROVE**（S4-4a 物品+服务端安装/卸下，增量 15 文件 +911/−1，CI 5/5 全在 `fd1c1d5` 278/200，评论 7673788169）；实机 R-1..R-7 NOT RUN |
@@ -275,17 +316,36 @@
   D83=#46，D84=#42 进度包，D85=#47 屏幕，D86=#47 合并顺序，D87=开发期合并政策，
   D88=披露分档/交接授权边界，**D89=#56 S4 配件数据模型与射击效果**，**D90=#57 数字键客户端预测缺口
   （拦按键不拦 `Inventory#setSelectedSlot`；正文+索引行随 #58 已入 main）**，
-  **D91 预留给 D80（槽位同 tick 方案，未占用）**，
+  **D91 = #67 S4/D80 槽位同 tick 缺口：`CombatSlotVersions` + `Inventory` 钩子（正文+索引行在
+  PR #67 的 `a4e9bd3`，锚点 `#d91--战斗背包进食的槽位写计数用单调-version-关闭-d80-的同-tick-缺口`，
+  随 #67 squash 入 main；未合并前 main 里仍无 D91）**，
   **D92=#61 S4-4a 配件物品与服务端安装/卸下（正文+索引行已随 #62 `42ab068` 入 main，
   索引锚点 `#d92--s4-4a-配件物品与服务端安装卸下的口径`）**；**D92 修订一（拒绝非默认组件配件）
   已随 #64 squash 进入 main `087e4a0`**（写法是追加 `### D92 修订一` + 只改索引行 status 格，
   **不占新号**）。**D93=#65 S4-4b-1 配件网络意图切片（正文+索引行在 PR #65 的 `1901ba7`，
   锚点 `#d93--s4-4b-1-配件安装与卸下的-c2s-意图与服务端自解析`，与标题 slug 复算一致）**。
-  **新决策从 D94 起**（D91 仍预留 D80，未占用）。
+  **新决策从 D94 起**（D91 已由 #67 占用，正文/索引行在 PR 分支 `a4e9bd3`，未合并前不在 main）。
 - `DECISIONS.md` 正文与索引行（锚点+日期）必须同时改，`DecisionsIndexTest` 不能削弱。
 
 ## 3. 已发布清单与证据
 
+- **#67 `a4e9bd3` 增量复核（2026-12-13，APPROVE/D87）**：`git diff --stat 8255ae3...a4e9bd3`
+  = **3 文件 +233/−30**（`DECISIONS.md` 107、`SliceGameTest` +100、`InventoryMixin` 56）；
+  单提交、父提交 `8255ae3`、两点/三点一致、`--is-ancestor` 成立；无夹带（见 §1）。
+  26.2 `Inventory.java`：`pickSlot:123-128`（`setSelectedSlot(getSuitableHotbarSlot())` → 临时量 →
+  `items.set(selected, items[slot])` → `items.set(slot, tmp)`）、`setSelectedSlot:70-76`（只改字段）、
+  `getSuitableHotbarSlot:162-178`（返回 0..8）、`getFreeSlot:101-109`（纯读，满返回 -1）、
+  `add:254-301`（`:255-257` 空栈 early return、`:260-266` 受损直写 `items.set`）、
+  `addResource:194-221`（空槽 `setItem`、非空 `grow`）；`ItemStack.java:421-423` `isDamaged()`。
+  可达性：`ServerGamePacketListenerImpl:738 tryPickItem` → `:746 pickSlot`（调用点 `:702`/`:729`）。
+  GameTest：受损分支那条 `version(1)==1` + `version(0)` 不变（双面，排除"不记账/记两次/`bumpedAll`"）；
+  `pickSlot` 那条只钉假阳性方向（删注入点仍绿 → P3）。反向验证第 3–5 条与
+  `SliceGameTest.java:5663` / `:5709` / `:5712` 逐条对上（head 源码实核）。
+  CI 5/5 全在 `a4e9bd3`；build `PASSED=304 FAILED=0 SKIPPED=0`；gametest `All 221 required tests passed :)`
+  （main 214 + 7）。`MERGEABLE`/`CLEAN`，仍 Draft。评论 7677646621。
+- **#67 `8255ae3` 首轮复核（2026-12-13，APPROVE/D87）**：`8867214...8255ae3` = 8 文件 +716/−14；
+  10 个注入点与 `Inventory` 写入口逐条核对；两条 P3（`pickSlot` `HEAD` 不精确、`add(-1, damaged)`
+  受损分支不记账）由 `a4e9bd3` 闭合。评论 7677237767。实机 M-1..M-6 未跑。
 - **#65 `1901ba7` 增量复核（2026-12-13，APPROVE/D87）**：`git diff --stat 087e4a0...1901ba7`
   = **11 文件 +1317/−5**（`AttachmentNetwork` +454、`AttachmentNetworkGameTest` +439、
   `AttachmentIntentCodecTest` +247、`DECISIONS.md` +76、`RequestBudgetTest` +26、
@@ -437,6 +497,8 @@
 
 | 对象 | 内容 | 链接 |
 | --- | --- | --- |
+| #67 | `a4e9bd3` D91 槽位写计数**增量**复核：**APPROVE**（D87；增量 3 文件 +233/−30、单提交父=8255ae3、两点/三点一致；`pickSlot` TAIL 落在真正被写的两个槽且保留 per-slot 对照、`setSelectedSlot` 只改字段、可达 `tryPickItem:738→746`；`add(-1,damaged)` 的 `getFreeSlot()` 在 HEAD 与方法体必然同槽、满包 -1 被 `bumped()` 过滤、`isEmpty()` 早退正确、非受损分支不记是对的、`isDamaged()` 同对象同调用；新 GameTest 受损那条双面（`version(1)==1`+`version(0)` 不变）、`pickSlot` 那条单面；D91 逐注入点 + 明写"10 点 ≠ 全路径关闭" + 残余 5 条；`DecisionsIndexTest` 6/6 未削弱、下一号 D94；CI 5/5 全在 `a4e9bd3` 304/221；反向验证 3 条对到 `SliceGameTest.java:5663/5709/5712`；commit subject BOM 不阻断；P3×3；实机 M-1..M-8 NOT RUN） | https://github.com/SweetDumplingPorridge/g2xmc/pull/67#issuecomment-7677646621 |
+| #67 | `8255ae3` D91 首轮复核：**APPROVE**（D87；8 文件 +716/−14、10 个注入点 vs `Inventory` 写入口逐条核对、per-slot 对照齐备、`ServerPlayer` 门控与 common mixin 配置理由成立、CI 5/5 全在 `8255ae3` 304/219；P3×7 中两条为事实错误（`pickSlot` HEAD、`add(-1,damaged)` 不记账）→ 由 `a4e9bd3` 闭合；实机 M-1..M-6 NOT RUN） | https://github.com/SweetDumplingPorridge/g2xmc/pull/67#issuecomment-7677237767 |
 | #65 | `1901ba7` S4-4b-1 配件网络意图复核：**APPROVE**（D87；11 文件 +1317/−5、merge-base=base 且两点/三点一致、无夹带/版本/依赖/客户端代码；包固定 4/3 字节无集合字符串（`PacketBounds` 不必需）、截断/255/未知 code 全拒、`AttachmentSlot` 显式线码不影响持久化；服务端全自解析 + `valid()` 双空间上界；门控=属性 AND `commands/gamemaster`（`ServerPlayer:1874`）fail-closed；`Channel.ATTACHMENT` 独立桶 4/窗口并沿用断线/停服清理；`Outcome`↔`Reply` 10 项穷尽含 `MODIFIED_ATTACHMENT`、静默三类被单测钉住；LOADOUT `.copy()` + `finish()` 唯一写回点、与 `WeaponSlots:200/233` 同写法；D93 锚点↔标题一致、`DecisionsIndexTest` 6/6、D91 仍空、下一个 D94；CI 5/5 全在 `1901ba7` 292/214；反向验证 3 条逐字对应；`b4a0d1a` 中间提交不编译按 P3 不阻断；P3×5；实机 L-1..L-8 全 NOT RUN，UI/获取/客户端发包 DEFERRED） | https://github.com/SweetDumplingPorridge/g2xmc/pull/65#issuecomment-7676487378 |
 | #64 | `c9269e2` S4-4a 修订一（拒绝非默认组件配件）复核：**APPROVE**（D87；7 文件 +324/−25、夹带检查只动程序组 handoff、`isSameItemSameComponents`+`PatchedDataComponentMap#equals` 逐行核对含「忽略 count」、守卫在 set/shrink 之前、默认栈路径与 main 逐行相同、`Outcome` 唯一 switch 已穷尽、4 条 GameTest 真 `ServerPlayer`+`ItemStack` 且真断言数量/原栈/枪上无配件、反向验证 2 条逐字对应、D92 修订一索引一致且 D93 未占、CI 5/5 全在 `c9269e2` 278/204；P3×6；实机全 NOT RUN，完整组件保留 DEFERRED） | https://github.com/SweetDumplingPorridge/g2xmc/pull/64#issuecomment-7675387875 |
 | #61 | `fd1c1d5` S4-4a 物品+服务端安装/卸下复核：**APPROVE**（D87；15 文件 +911/−1；id 与 `Attachments` 同源无第二张表、6 处资源同名 + 贴图实测 16×16、`install/remove` 校验顺序与 9 个 `Outcome` 核对、`isGun`=GunItem 与 D89 空组件语义一致、`/g2` admin+debug 双门控、GameTest 真实 `ServerPlayer`+`ItemStack` 且已登记、无 MCTest/版本/依赖/夹带；CI 5/5 全在新 head 278/200；反向验证抽查 5 条逐字对应；**D92 在 docs 分支且该分支无 PR**；实机 R-1..R-7 NOT RUN） | https://github.com/SweetDumplingPorridge/g2xmc/pull/61#issuecomment-7673788169 |
@@ -458,6 +520,15 @@
 
 ## 4. 未验证 / 不能声称
 
+- **#67 的实机项全部 NOT RUN**（清单 M-1..M-8 见评论 7677646621 §9）：
+  M-1 进食正常；M-2 同槽移走/放回取消；M-3 其它格写入不取消；M-4 Q 丢弃取消；M-5 关背包/断线/
+  重生清理；M-6 单人集成服 + 专服各一遍；**M-7（本轮修正 A）进食中选取方块（中键）取非进食槽物品
+  不取消、取走进食槽则取消**；**M-8（本轮修正 B）带耐久损耗物品 `add(-1, damaged)` 进背包不取消、
+  捡进进食槽所在空位则取消**。前提 `-Dg2xmc.combatBackpack=true` + OP，证据 `run/logs/latest.log`
+  + 截图 + `sha.txt`。`304 / 221` 只算 CI 通过（headless 专用服务端 + mock 连接），不是实机 PASS。
+  **不能声称真实客户端 / 专服 / 多人 / 单人集成服加载已验证**（`instanceof ServerPlayer` 之外那半
+  只有真客户端能证明）；**不能声称普通玩家能进食**（入口仍未开）；**不能声称 D80「在所有写路径上」
+  关闭**（10 个注入点 + 5 条残余，且 `pickSlot` 的行为级用例只覆盖假阳性一面，见 P3-1）。
 - **#65 的实机项全部 NOT RUN**（清单 L-1..L-8 见评论 7676487378 §12）：
   L-1 未设置属性 + OP → 包被静默丢弃且枪/件不变；**L-2 属性开 + OP 的正路目前无触发手段
   （没有 UI/命令/客户端发包代码）→ BLOCKED，随 S4-4b-2 才可验**；L-3 背包枪+件安装与客户端即时可见/

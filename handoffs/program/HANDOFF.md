@@ -18,8 +18,9 @@
   **产品代码含 #64（`087e4a0`）与 #65（`3108e57`）**；`8867214` 只改 handoffs，无产品代码。
 - S4 状态：S4-1/S4-2/S4-3 在 main（D89）；**S4-4a（D92）与其修订一（D92 rev1）已合入**
   （`edd6cac` / `087e4a0`）；**S4-4b-1（C2S 意图层，D93）已合入 `3108e57`**；
-  **D80 的同 tick 槽位缺口已由 D91 实现（Draft PR #67，`8255ae3`）**，等审核/合并。
-  S4-4b 的安装界面/键位与获取途径（配方/掉落/商店）仍未做，普通玩家入口仍未开放。
+  **D80 的同 tick 槽位缺口已由 D91 实现并合入（#67，`f4e9636`）**；D91 只覆盖已挂钩的
+  `Inventory` 写入口，残余见其正文；普通玩家入口仍未开放。
+  S4-4b 的安装界面/键位与获取途径（配方/掉落/商店）仍未做。
 - JDK 25：由操作者设置 `JAVA_HOME` 指向本机 JDK 25；文档不写死安装路径。
   本机 `JAVA_HOME` 默认可能仍指向 JDK 21，跑 Gradle 前显式改成 JDK 25。
 - 网络：Maven 用 Aliyun 镜像。本机 `gh` 现可用（`gh pr create/edit/view/checks` 均成功），
@@ -31,7 +32,7 @@
 
 | PR | 分支 / worktree | tip | 状态 |
 | --- | --- | --- | --- |
-| **#67** | `feat/20261213-d91-slot-version` / `.wt/d91-slot` | `8255ae3` | **Draft**；**D91**：关闭 D80 的同 tick 槽位缺口——`CombatSlotVersions` 单调写计数 + `InventoryMixin` 10 注入点 + 5 GameTest；**304 单测 / 219 GameTest**；反向验证 A/B 两轮各「4 条同时红」；`DECISIONS.md` **D91**；普通入口未开 |
+| **#67** | `feat/20261213-d91-slot-version` / `.wt/d91-slot` | `a4e9bd3` → main `f4e9636` | **已合并**（squash）；**D91**：D80 同 tick 槽位缺口——`CombatSlotVersions` 单调写计数 + `InventoryMixin` 10 注入点 + 7 GameTest；**304 单测 / 221 GameTest**；复审 P3 已修（`pickSlot`→TAIL、受损分支精确槽）；仅覆盖已挂钩入口，残余见 D91；普通入口未开 |
 | **#66** | `docs/20261213-post-s4-4b1-sync` / `.wt/director` | `807662f` → main `8867214` | **已合入**（squash）；只改 handoffs（程序组记录 + 共享事实），**无产品代码** |
 | **#65** | `feat/20261213-s4-attachment-net` / `.wt/s4-net` | `1901ba7` → main `3108e57` | **已合并**（squash）；S4-4b-1：两个 C2S 意图包（只带位置）+ 服务端自解析 + `-Dg2xmc.attachments` 与 GAMEMASTER 双门控 + `RequestBudget.Channel.ATTACHMENT` + overlay 反馈；**292 单测 / 214 GameTest**；反向验证 3 条精确失败；`DECISIONS.md` **D93** |
 | **#64** | `fix/20261213-attachment-components` / `.wt/attach-components` | `9abfd02` → main `087e4a0` | **已合并**（squash）；S4-4a 修订一：`Outcome.MODIFIED_ATTACHMENT`，安装拒绝非默认组件配件且原栈不动，卸下仍给默认栈（**D92 修订一**）；278 单测 / 204 GameTest |
@@ -269,10 +270,11 @@
 ## 当前阻塞 / 不变量
 
 1. **D86 已执行完毕**：#42 已合入 `0c24633`，#47 已同步并合入 `cc19d72`。
-   剩下的是测试组 T1–T8（在 main 上实机）与 D91 的审核/合并处置；合并 ≠ 实机通过 ≠ 对玩家开放。
-2. **D91 已实现、待审核/合并；普通玩家入口仍关闭**：D80 的同 tick 缺口（两次 tick 检查之间
-   “改完又改回”不可见）已由 **D91**（Draft PR #67，`8255ae3`）用服务端**单调槽位写计数**关闭，
-   但 PR 仍是 Draft，等审核/owner 处置；**D91 合入不等于实机通过，也不等于对玩家开放**。
+   剩下的是测试组 T1–T8（在 main 上实机）；合并 ≠ 实机通过 ≠ 对玩家开放。
+2. **D91 已合入 `f4e9636`；普通玩家入口仍关闭**：D80 的同 tick 缺口（两次 tick 检查之间
+   “改完又改回”不可见）已由 **D91** 用服务端**单调槽位写计数**覆盖已挂钩的 `Inventory`
+   写入口；`pickSlot`/受损分支的复审 P3 已修，但 D91 正文仍列明残余（int 溢出、未行为级
+   覆盖的注入点、窗口释放成本）。**D91 合入不等于实机通过，也不等于对玩家开放**。
    普通玩家入口继续保持关闭。
 3. **C2S/普通玩家入口默认关闭**：`-Dg2xmc.combatBackpack=true` + GAME MASTER；`/g2` 是
    唯一调试入口。#47 的实机清单 T1–T8 仍由测试组执行，程序组不代跑。
@@ -286,13 +288,13 @@
    **配方、掉落、商店等获取途径**仍不存在；普通玩家入口仍未开放。
    `/g2 attachment …` 与 C2S 意图都挂在 debug/operator 门控后面，不是玩家路径。
    实机验收（图标/名称/多人同步/装卸反馈）`NOT RUN`，归测试组，程序组不代跑。
-   D80 已由 **D91**（Draft #67）实现，等审核/合并；放开普通玩家入口仍是**独立决定**。
+   D80 已由 **D91**（#67，`f4e9636`）覆盖已挂钩入口；残余见 D91；放开普通玩家入口仍是**独立决定**。
 
 ## 最近一次同步（2026-12-13，#55 修复分支并入 S4 之后的 main，D89→D90 重编号）
 
 - **背景**：S4（#56）以 `b3c53dc` 合入 main，占用了 **D89**。而 #55 的 docs 分支把数字键守卫
   记成了 D89。两者相撞，因此本轮把 #55 的决策统一改记为 **D90**，S4 的 D89 一字不动；
-  D80 的槽位同 tick 设计决策顺延为 **D91**，新决策从 **D91** 起。
+  D80 的槽位同 tick 设计决策为 **D91**（已由 #67 落地），新决策从 **D94** 起。
 - **修复分支**（`.wt/hotbar-lock`）：`git fetch origin --prune` → `git merge origin/main`
   （普通 merge，无 rebase、无 force-push）。**零冲突**：`SliceGameTest` 只有 #55 在改
   （S4 的 GameTest 是独立新文件 `AttachmentGameTest`，并在 `fabric.mod.json` 的

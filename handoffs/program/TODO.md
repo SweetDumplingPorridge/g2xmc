@@ -5,11 +5,11 @@
 
 ## 进行中
 
-- [~] **#67 D91 战斗背包槽位写计数（关闭 D80）**：Draft（head `8255ae3`），**304 单测 / 219 GameTest**；
-      `CombatSlotVersions` 每玩家 `int[36]` 单调写计数 + `InventoryMixin` 10 注入点 + 5 GameTest；
-      反向验证 A/B 两组（短路 tick 版本检查 / 让 mixin 的 `bumped` 空转）各「4 条同时红」；
-      `DECISIONS.md` **D91**；真实客户端/专服/多人/集成服加载 **NOT RUN**。
-      剩余是审核/owner 处置（不合并、不改 Draft）。**普通玩家入口仍关闭**。
+- [x] **#67 D91 战斗背包槽位写计数（关闭 D80）**：已合入 main `f4e9636`（head `a4e9bd3`），
+      **304 单测 / 221 GameTest**；`CombatSlotVersions` 每玩家 `int[36]` 单调写计数 +
+      `InventoryMixin` 10 注入点 + 7 GameTest；复审 P3 已修（`pickSlot`→TAIL、受损分支精确槽）；
+      `DECISIONS.md` **D91**；仅覆盖已挂钩入口，残余见 D91；真实客户端/专服/多人/集成服加载
+      **NOT RUN**。**普通玩家入口仍关闭**。
 - [~] **#65 S4-4b-1 C2S 意图层**：**已合入 main `3108e57`**（squash），main 基线 **292 单测 / 214 GameTest**；
       两个只带位置的意图包 + 服务端自解析 + `-Dg2xmc.attachments` 与 GAMEMASTER 双门控 +
       `RequestBudget.Channel.ATTACHMENT` + overlay 反馈；D93 已写；反向验证 3 条精确失败。
@@ -37,13 +37,13 @@
 
 ## 已完成（本轮）
 
-- [x] **D91 / PR #67 `8255ae3`**：用服务端**单调槽位写计数**关闭 D80 的同 tick 缺口——
-      `CombatSlotVersions`（每玩家 `int[36]`，写入发生时递增、只增不减、写回原内容不撤销）+
+- [x] **D91 / PR #67 `a4e9bd3` → main `f4e9636`**：用服务端**单调槽位写计数**覆盖 D80 的同 tick
+      缺口——`CombatSlotVersions`（每玩家 `int[36]`，写入发生时递增、只增不减、写回原内容不撤销）+
       `InventoryMixin` 10 注入点（精确槽位 6 / 整体覆盖 4，`defaultRequire: 1`）+ `CombatEating`
       先比版本再比内容 + `g2xmc.common.mixins.json`（common，不是 server）；
-      `build` **304 单测 / 37 类**、`runGameTest` **All 219 required tests passed**；
-      反向验证 A/B 两组各「4 条同时红、对照组仍绿」后恢复；**D91**。
-      Draft，等审核/合并；**普通玩家入口未开**；实机/多人 NOT RUN。
+      `build` **304 单测 / 37 类**、`runGameTest` **All 221 required tests passed**；
+      复审 P3 已修（`pickSlot`→TAIL、受损分支记精确槽）+ 3 条反向验证；**D91**。
+      仅覆盖已挂钩入口，残余见 D91；**普通玩家入口未开**；实机/多人 NOT RUN。
 
 - [x] **S4-4b-1 / PR #65** `1901ba7`（`c7e1ed5` 功能 + `b4a0d1a` 合并 main + `e1c6e48` 映射 + `1901ba7` D93）：
       `AttachmentNetwork`（install/remove 意图包、`WeaponSource`、`Reply`、门控、自解析、写回）+
@@ -76,8 +76,8 @@
 
 ## 等待外部决定（程序组不擅自推进）
 
-- [x] **D80 槽位同 tick**：已设计并实现为 **D91**（Draft PR #67，`8255ae3`），见「进行中」与
-      「已完成（本轮）」。**普通玩家入口仍关闭**，等审核/合并；合 PR ≠ 实机通过。
+- [x] **D80 槽位同 tick**：已设计并实现为 **D91**（#67 `f4e9636`），见「已完成（本轮）」。
+      仅覆盖已挂钩的 `Inventory` 写入口，残余见 D91；**普通玩家入口仍关闭**；合 PR ≠ 实机通过。
 - [ ] **#34 `154732b`**：等测试组按新 SHA 复跑；处理赠品/坏回执/双人闸门后再谈 Ready。
 
 
@@ -103,9 +103,9 @@
    `build` 292 / `runGameTest` 214 全绿；新增 **D93**。PR **#65** 已以 squash 合入 main
    `3108e57`。**不含**屏幕/键位与获取途径。
 6. [ ] **S4-4b 安装界面 + 获取途径**：屏幕与交互（含 HUD 图标/tooltip 镜像）、配方/掉落/商店、
-   普通玩家入口开关；实机验收归测试组。开工前先看清：D80 **已由 D91 关闭**（Draft #67），
-   入口开关直接沿用它的「写计数 + 服务端复核」结论，不要再另起一套；新界面要不要复用 #65 的
-   意图包也要在这里定（目前没有客户端发送代码）。
+   普通玩家入口开关；实机验收归测试组。开工前先看清：D91 已随 #67 合入，覆盖已挂钩的
+   `Inventory` 写入口，残余见 D91；入口开关直接沿用「写计数 + 服务端复核」结论，不要再另起一套；
+   新界面要不要复用 #65 的意图包也要在这里定（目前没有客户端发送代码）。
 7. [ ] **S5-1 噪音模型**：把 S4 消音器接到统一 `NoiseModel`，补事件级测试。
 
 ## 收尾 / 记录

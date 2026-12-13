@@ -16,18 +16,17 @@
 6. 读 HANDOFF.md（只取跨组共享事实，不要改写）。
 
 当前基线（只作快速定位，过期时以 HANDOFF.md + git 为准）：
-- main = 8867214（#66 S4-4b-1 记录同步 squash，只改 handoffs）；其下 #65 3108e57
+- main = f4e9636（#67 D91 squash）；其下 #66 8867214（handoffs）、#65 3108e57
   （**S4-4b-1 C2S 意图 + 服务端自解析**，D93）、#64 087e4a0（配件组件往返约束，D92 修订一）、
-  #63 39bcc65（handoffs 同步）、#61 edd6cac（**S4-4a 配件物品 + 服务端安装/卸下**，D92）、
-  #57 563f3f8（数字键守卫 squash，D90）、#56 b3c53dc（**S4 数据/效果**，D89）。
-- main 计数：292 单测（36 类）/ 214 GameTest。
-- #67 8255ae3：**Draft**，**D91**——关闭 D80 的同 tick 槽位缺口（`CombatSlotVersions` 单调写计数 +
-  `InventoryMixin` 10 注入点）；**304 单测 / 219 GameTest**；真实客户端/专服/多人 NOT RUN；
-  普通玩家入口未开。
+  #61 edd6cac（**S4-4a 配件物品 + 服务端安装/卸下**，D92）、#57 563f3f8（数字键守卫，D90）、
+  #56 b3c53dc（**S4 数据/效果**，D89）。
+- main 计数：304 单测（37 类）/ 221 GameTest。
+- #67 `a4e9bd3` → `f4e9636`：**已合并**，**D91**——覆盖 D80 的同 tick 槽位缺口（`CombatSlotVersions`
+  单调写计数 + `InventoryMixin` 10 注入点）；复审 P3 已修（`pickSlot`→TAIL、受损分支精确槽）；
+  仅覆盖已挂钩入口，残余见 D91；真实客户端/专服/多人 NOT RUN；普通玩家入口未开。
 - #48 74b23e1 仍是 test-only（161 GameTest，CI 5/5）。
-- S4 剩余 **S4-4b 的屏幕/键位与获取途径**（配方/掉落/商店）；D80 已由 **D91（#67）** 实现，
-  等审核/合并；D91=#67、D92=S4-4a、D93=S4-4b-1 均已占用，**新编号从 D94 起**；
-  普通玩家入口默认关闭；T1–T8 未跑。
+- S4 剩余 **S4-4b 的屏幕/键位与获取途径**（配方/掉落/商店）；D91=#67、D92=S4-4a、
+  D93=S4-4b-1 均已占用，**新编号从 D94 起**；普通玩家入口默认关闭；T1–T8 未跑。
 - 本机 `gh`（pr create/edit/view/checks）可用；如再遇 GraphQL TLS 超时，PR/CI 状态改用 REST
   （api.github.com）查，开 PR 用 Invoke-RestMethod -Method Post .../pulls，**body 用文件字节直传**
   （`[System.IO.File]::ReadAllBytes`；`Get-Content -Raw` + `ConvertTo-Json` 会按 ANSI 读中文并塞入
