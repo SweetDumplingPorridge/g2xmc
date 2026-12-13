@@ -1225,6 +1225,66 @@ public final class SliceGameTest {
 	}
 
 	/**
+	 * The server refuses a hotbar change in combat and puts the client back on the
+	 * slot it still holds (issue #55).
+	 *
+	 * <p>Half of #55 is the missing client guard (the number keys predicted a slot
+	 * change before the packet went out, fixed in {@code MinecraftMixin}); that part
+	 * needs a real client and cannot be executed here. This is the other half — the
+	 * authority that has to keep refusing regardless of what a client does — and it
+	 * is the first test of {@code ServerGamePacketListenerMixin#handleSetCarriedItem},
+	 * which until now had no automated coverage at all.
+	 *
+	 * <p>The out-of-combat case runs first as a control: without it, "the slot did
+	 * not move" could also mean the handler was never reached.
+	 */
+	@GameTest(maxTicks = 40)
+	public void theServerRefusesTheHotbarChangeInCombatAndCorrectsTheClient(GameTestHelper helper) {
+		ServerPlayer player = combatTestPlayer(helper, net.minecraft.world.level.GameType.SURVIVAL);
+		player.getInventory().clearContent();
+		dev.g2xmc.combat.WeaponSlots.assign(player, 0,
+				new net.minecraft.world.item.ItemStack(dev.g2xmc.registry.G2Items.LIGHT_PISTOL));
+
+		// Control, out of combat: vanilla must honour the same packet, otherwise the
+		// combat assertions below prove nothing about the refusal.
+		dev.g2xmc.gametest.MockConnection.drainOutbound(player);
+		player.getInventory().setSelectedSlot(0);
+		player.connection.handleSetCarriedItem(
+				new net.minecraft.network.protocol.game.ServerboundSetCarriedItemPacket(3));
+		helper.assertTrue(player.getInventory().getSelectedSlot() == 3,
+				"control: out of combat the server must apply the slot change, has "
+						+ player.getInventory().getSelectedSlot());
+
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		var stance = dev.g2xmc.combat.CombatInteractionLock.stanceOf(player);
+		helper.assertTrue(stance == dev.g2xmc.combat.CombatHandPolicy.Stance.COMBAT_DRAWN,
+				"precondition: a weapon must be drawn, stance was " + stance);
+		// Drop the syncs setCombat produced so the queue below is about the packet.
+		dev.g2xmc.gametest.MockConnection.drainOutbound(player);
+
+		player.connection.handleSetCarriedItem(
+				new net.minecraft.network.protocol.game.ServerboundSetCarriedItemPacket(6));
+		helper.assertTrue(player.getInventory().getSelectedSlot() == 3,
+				"in combat the server must not apply the slot change, has "
+						+ player.getInventory().getSelectedSlot());
+
+		net.minecraft.network.protocol.game.ClientboundSetHeldSlotPacket correction = null;
+		for (Object message : dev.g2xmc.gametest.MockConnection.drainOutbound(player)) {
+			if (message instanceof net.minecraft.network.protocol.game.ClientboundSetHeldSlotPacket packet) {
+				correction = packet;
+			}
+		}
+		helper.assertTrue(correction != null,
+				"a refused client must be told which slot the server still holds; "
+						+ "vanilla never replies to this packet on its own");
+		helper.assertTrue(correction.slot() == 3,
+				"the correction must name the server's slot 3, the packet says " + correction.slot());
+
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, false);
+		helper.succeed();
+	}
+
+	/**
 	 * CYCLE after sheathing draws a weapon and puts exactly one sync on the wire.
 	 *
 	 * <p>Final review of {@code fd0d0a6}: the earlier version asserted a server-side
