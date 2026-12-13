@@ -5,8 +5,11 @@
 
 ## 进行中
 
-- [~] **#61 S4-4a 复审**：Draft（代码 tip `fd1c1d5`），278 单测 / 200 GameTest；剩余是审核/owner
-      处置（不合并、不改 Draft）。UI/C2S/获取途径是 S4-4b，不在本 PR。
+- [~] **#64 S4-4a 修订一**（#61 云端复审）：Draft（代码 tip `9abfd02`），278 单测 / **204 GameTest**；
+      安装拒绝非默认组件配件（`MODIFIED_ATTACHMENT`，原栈不动）、卸下仍给默认栈；D92 修订一已写。
+      剩余是审核/owner 处置（不合并、不改 Draft）。完整组件保留是 DEFERRED，不在本 PR。
+- [~] **#63 / #61 已合入 main `39bcc65`**：S4-4a（#61，`edd6cac`）与其记录（#62）已在 main；
+      S4-4a 的复审结论由本轮 #64 跟进。UI/C2S/获取途径是 S4-4b，`.wt/s4-net` 属 S4-4b-1，另线推进。
 - [~] **#56 S4-1/S4-2/S4-3 复审**：已随 #56 合入 main `b3c53dc`；S4-4 的取舍已拆成
       S4-4a（#61，本轮）与 S4-4b（未做）。
 - [~] **#57（issue #55）真实客户端验证**：等测试组在合并后的 head 上跑——拔枪/收枪两姿态按 1–9
@@ -19,8 +22,18 @@
 - [ ] **偶发：`SliceGameTest.skeletonKeepsItsBody`**（2026-12-13 复现一次）：共享关卡里
       skeleton 死亡后没转成 `NecromorphSkeleton`，报“conversion cap box”内 0 只，立即复跑通过。
       与 S4 无关；下次有人碰到时先确认是否转化被 cap/时序挡住，再决定是否加固，不要先弱化断言。
+- [ ] **偶发：`SliceGameTest.transformedNecromorphVariantsDoNotTargetDownedPlayers`**
+      （2026-12-13 在 `.wt/attach-components` 复现一次）：`variant 3 must drop a target that went
+      down on tick 0`，同一次会话内立即复跑 204/204 通过。该测试不读配件代码，与上一条同性质；
+      下次碰到先看 downed 状态与变体目标选择的时序，不要先放宽断言。
 
 ## 已完成（本轮）
+
+- [x] **S4-4a 修订一 / PR #64** `9abfd02`：安装入口拒绝**非默认组件**配件
+      （新 `Outcome.MODIFIED_ATTACHMENT`，不消耗、不快照、原栈不动），卸下仍返回默认栈；
+      `AttachmentInstallGameTest` +4（改名被拒 / `custom_data` 被拒 / 卸下给默认栈 / 同款未满堆合并）；
+      `build` **278 单测**、`runGameTest` **All 204 required tests passed**；反向验证 2 条精确失败；
+      新增 **D92 修订一**（索引行同步，未占用 D93）；完整组件保留 DEFERRED。
 
 - [x] **S4-4a / PR #61** `fd1c1d5`：配件物品（`g2xmc:suppressor` / `g2xmc:scope`，16×16 占位美术）
       + 服务端 `AttachmentInstall`（独立 `Outcome`、只消耗 1 个、背包满拒绝不丢件）+ debug 门控的
@@ -71,7 +84,8 @@
 - [ ] 每完成一项：更新 `HANDOFF.md` 的 PR 表与基线、`PROGRESS.md`（产品进度）、
       必要时 `DECISIONS.md`；PR 描述与实际 commit/test 数一致。
 - [ ] 新决策编号从 **D91** 起（D89=S4 配件，已随 #56 合入；D90=#55 数字键守卫；
-      **D91 预留给 D80 的槽位同 tick 方案**，不要再被别的切片占用；S4-4a 因此按 **D92** 落地）；
+      **D91 预留给 D80 的槽位同 tick 方案**，不要再被别的切片占用；S4-4a 按 **D92** 落地，
+      其复审修订写在 **D92 修订一**、不占新号；**D93 预留给 S4-4b-1**）；
       索引行与正文标题同时改。
 - [ ] 不把未跑的实机项写成 PASS；写 `NOT RUN` / `BLOCKED` 并注明原因。
 
