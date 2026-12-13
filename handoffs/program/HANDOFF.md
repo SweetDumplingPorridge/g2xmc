@@ -20,7 +20,7 @@
 
 | PR | 分支 / worktree | tip | 状态 |
 | --- | --- | --- | --- |
-| **#56** | `feat/20261213-s4-attachments` / `.wt/s4-attachments` | 见下方“最近一次同步” | Draft；S4-1/S4-2/S4-3（D89）；273 单测 / 189 GameTest；本地审核 APPROVE，P3（`STREAM_CODEC` 无校验）已修；S4-4/UI/物品未做 |
+| **#56** | `feat/20261213-s4-attachments` / `.wt/s4-attachments` | `ed9bb64` | Draft；S4-1/S4-2/S4-3（D89）；273 单测 / 189 GameTest；本地审核 APPROVE，P3（`STREAM_CODEC` 无校验）已修；S4-4/UI/物品未做 |
 | **#42** | `feat/20261212-s3a-combat-eat` / `.wt/s3a` | `0c24633` | **已合并**（squash）；S3a+S3b+进度包；255 单测 / 183 GameTest；C2S 默认关闭 |
 | **#47** | `feat/s3c-tactical-backpack` / `.wt/s3c` | `cc19d72` | **已合并**（squash）；S3c 战术背包（D85/D86）；255 单测 / 185 GameTest；T1–T8 仍待实机 |
 | **#53** | `docs/fix-security-agent-handoff-links` | `701357f` | 云端文档 PR；本地审核 **APPROVE**（评论 7668400233）；等云端合并 |
@@ -67,6 +67,8 @@
 - 未验证 / 不声称：真实客户端与真实连接上的丢包/断连行为、多人同步、S4-4（物品/获取/安装 UI）
   全部 **NOT RUN / DEFERRED**；不把 GameTest 当实机 PASS。
 - 范围：未改 Draft 状态、未合并、未触碰 S4-4/UI/物品，也未改 review/test/art/security 文件。
+- 代码提交：`ed9bb64`（6 文件 +189/−28，含 D89/PLAN/本文件的记录）。本轮程序记录的最后一次
+  文档提交排在其后（只改记录，不改代码），推送后的实际 tip 见 PR #56 的 head 或 `git log`。
 
 ## 最近一次同步（2026-12-13，#47 并入 #42 之后的 main）
 
