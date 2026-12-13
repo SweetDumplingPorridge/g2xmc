@@ -25,6 +25,9 @@
   单调写计数 + `InventoryMixin` 10 注入点）；复审 P3 已修（`pickSlot`→TAIL、受损分支精确槽）；
   仅覆盖已挂钩入口，残余见 D91；真实客户端/专服/多人 NOT RUN；普通玩家入口未开。
 - #48 74b23e1 仍是 test-only（161 GameTest，CI 5/5）。
+- **#70 `440a554`（Draft，test-only）**：D91 测试缺口——`removeItemNoUpdate`/`clearContent` 在
+  恢复前断言版本 `+1`、`pickSlot` 补正向断言；`SliceGameTest` +57/−2，304 单测 / 221 GameTest
+  （与 main 相同）；反向验证 3 条精确失败。**合入前不要声称这三个注入点已被行为级覆盖**。
 - S4 剩余 **S4-4b 的屏幕/键位与获取途径**（配方/掉落/商店）；D91=#67、D92=S4-4a、
   D93=S4-4b-1 均已占用，**新编号从 D94 起**；普通玩家入口默认关闭；T1–T8 未跑。
 - 本机 `gh`（pr create/edit/view/checks）可用；如再遇 GraphQL TLS 超时，PR/CI 状态改用 REST

@@ -5,6 +5,12 @@
 
 ## 进行中
 
+- [ ] **#70 D91 测试缺口补强**（test-only，Draft，`440a554`）：`removeItemNoUpdate`/`clearContent`
+      在**恢复之前**断言版本已 `+1`（恢复本身也是挂钩写入，晚断言证明不了什么），`pickSlot` 补
+      「被交换两槽各 `+1`、被吃槽不变」的正向断言；`SliceGameTest` +57/−2，不新增用例；
+      `build` **304 单测**、`runGameTest` **221 全绿**（与 main 相同）；反向验证 3 条精确失败。
+      等审核/owner 处置；**合入前不声称 D91 的三个注入点已被行为级覆盖**。
+      若要求修改，只改 `SliceGameTest`，保持产品代码与注入点不变。
 - [x] **#67 D91 战斗背包槽位写计数（关闭 D80）**：已合入 main `f4e9636`（head `a4e9bd3`），
       **304 单测 / 221 GameTest**；`CombatSlotVersions` 每玩家 `int[36]` 单调写计数 +
       `InventoryMixin` 10 注入点 + 7 GameTest；复审 P3 已修（`pickSlot`→TAIL、受损分支精确槽）；
