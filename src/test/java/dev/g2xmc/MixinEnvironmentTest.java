@@ -113,8 +113,44 @@ class MixinEnvironmentTest {
 				+ "mixin compiles fine and silently does nothing, which is issue #55 all over again");
 	}
 
-	private record Entry(String config, String environment) {}
+	/**
+	 * The D91 slot counter must run wherever the <em>logical</em> server runs.
+	 *
+	 * <p>{@code InventoryMixin} bumps {@link dev.g2xmc.combat.CombatSlotVersions} so a
+	 * same-tick "write then write back" cannot hide from the backpack eat session. A
+	 * single-player or LAN-hosted world runs the logical server inside the physical
+	 * client, so a {@code server}-only config would silently lose the guard there while
+	 * dedicated-server GameTests still pass - the same trap the food mixin test above
+	 * documents. The hook is inert on the client because it only counts writes to a
+	 * {@code ServerPlayer}'s inventory, so listing it in the common array is safe.
+	 */
+	@Test
+	void theSlotVersionMixinLoadsWhereTheLogicalServerRuns() throws IOException {
+		JsonObject mod = read("fabric.mod.json");
+		boolean found = false;
+		int occurrences = 0;
+		for (JsonElement element : mod.getAsJsonArray("mixins")) {
+			Entry config = entry(element);
+			JsonObject mixins = read(config.config());
+			if (!classNames(mixins).contains("InventoryMixin")) {
+				continue;
+			}
+			occurrences++;
+			found = true;
+			assertEquals("dev.g2xmc.mixin.server", mixins.get("package").getAsString(),
+					"InventoryMixin must resolve in the dev.g2xmc.mixin.server package");
+			assertEquals("*", config.environment(),
+					"InventoryMixin must not be limited to one physical side: "
+							+ "a single-player world hosts the logical server in the client");
+			assertTrue(contains(mixins, "mixins", "InventoryMixin"),
+					"InventoryMixin must be in the \"mixins\" array, not the server/client one");
+		}
+		assertTrue(found, "InventoryMixin must be registered in a mixin config: an unregistered "
+				+ "mixin compiles fine and silently stops counting slot writes");
+		assertEquals(1, occurrences, "InventoryMixin must be registered exactly once");
+	}
 
+	private record Entry(String config, String environment) {}
 	private static Entry entry(JsonElement element) {
 		if (element.isJsonPrimitive()) {
 			return new Entry(element.getAsString(), "*");
