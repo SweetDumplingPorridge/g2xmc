@@ -149,6 +149,12 @@ public final class DangerZones {
 				4, zone.radius() * 0.5, 0.1, zone.radius() * 0.5, 0.0);
 		level.playSound(null, net.minecraft.core.BlockPos.containing(zone.center()),
 				SoundEvents.GENERIC_EXPLODE.value(), SoundSource.HOSTILE, 0.8f, 0.9f);
+		// S5 (D94): the strike resolves with an explosion, so it emits the same event
+		// kind as a bomber detonation through the same bus. The caster is the source;
+		// the zone itself carries no player attribution by design.
+		dev.g2xmc.noise.NoiseBus.emit(level, dev.g2xmc.noise.NoiseEvent.of(level,
+				dev.g2xmc.noise.NoiseKind.EXPLOSION, zone.center(), java.util.Optional.of(zone.caster()),
+				dev.g2xmc.noise.NoiseEvent.EXPLOSION_BASE_LOUDNESS, dev.g2xmc.noise.NoiseEvent.MAX_MULTIPLIER));
 	}
 
 	/** Zones owned by one level, for the payload and for tests. */
