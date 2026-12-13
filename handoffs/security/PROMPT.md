@@ -62,7 +62,7 @@ gh issue view 12 --repo SweetDumplingPorridge/g2xmc --json state
 - 不提交 `run/`、`build/`、`.gradle/`、`.dev-sources/`、`logs/`、崩溃报告、存档、密钥。
 - 不加第三方库；不升级 MC/Fabric/Loader/Loom/Gradle/JDK。
 - 不削弱/跳过 `DecisionsIndexTest` 或任何既有测试。
-- 决策新号从 **D88** 起（D64/D65/D68 属本线，D69–D87 属他组）；
+- 决策新号从 **D89** 起（D64/D65/D68 属本线，D69–D88 属他组）；
   正文与索引行必须同时改。
 - 合并 ≠ 实机通过 ≠ 可对玩家开放，三者分开写。
 
