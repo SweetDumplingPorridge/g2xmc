@@ -117,6 +117,33 @@ public final class G2Commands {
 				.orElse("最近噪音: 无记录");
 	}
 
+	/**
+	 * One line per remembered noise, oldest first (S5-2, D96).
+	 *
+	 * <p>Split out of the command so the format is testable without a server: a line
+	 * is a pure function of the entry it describes. Every line carries the five facts
+	 * a reader needs to tell one noise from another — kind, position, radius, source
+	 * and time — because any one of them missing makes the readout ambiguous: a
+	 * radius alone cannot tell a suppressed shot from a reload, and a kind alone
+	 * cannot tell which of two shots was the loud one.
+	 *
+	 * <p>Both counters are printed. {@code #sequence} is the order, and it is the only
+	 * one that works in a GameTest level, where {@code gameTime} is frozen; {@code t=}
+	 * is the level's own tick, which is what an operator correlates with a log line.
+	 */
+	static java.util.List<String> describeNoiseHistory(java.util.List<NoiseBus.HistoryEntry> entries) {
+		java.util.List<String> lines = new java.util.ArrayList<>(entries.size());
+		for (NoiseBus.HistoryEntry entry : entries) {
+			dev.g2xmc.noise.NoiseSnapshot snapshot = entry.snapshot();
+			lines.add("#" + entry.sequence() + " t=" + entry.gameTime() + " " + snapshot.kind()
+					+ " 位置 " + snapshot.event().position()
+					+ " 半径 " + snapshot.radius()
+					+ " 响度 " + snapshot.loudness()
+					+ snapshot.event().source().map(id -> " 来源 " + id).orElse(" 无来源"));
+		}
+		return lines;
+	}
+
 	public static void init() {
 		CommandRegistrationCallback.EVENT.register((dispatcher, registry, selection) -> dispatcher.register(
 				Commands.literal("g2")
@@ -319,10 +346,29 @@ public final class G2Commands {
 											+ "（距离 " + distance + " 格）"), false);
 							return 1;
 						}))
-						.then(Commands.literal("noise").requires(G2Permissions::debug).executes(ctx -> {
-							ctx.getSource().sendSuccess(() -> Component.literal(describeNoise()), false);
-							return 1;
-						}))
+						.then(Commands.literal("noise").requires(G2Permissions::debug)
+								.executes(ctx -> {
+									ctx.getSource().sendSuccess(() -> Component.literal(describeNoise()), false);
+									return 1;
+								})
+								// S5-2 (D96): the bounded history, oldest first, so the last
+								// line is the same record the plain `noise` branch prints.
+								// Still behind the debug gate, like every other probe.
+								.then(Commands.literal("history").executes(ctx -> {
+									java.util.List<NoiseBus.HistoryEntry> entries = NoiseBus.history();
+									if (entries.isEmpty()) {
+										ctx.getSource().sendSuccess(
+												() -> Component.literal("噪音历史: 无记录"), false);
+										return 1;
+									}
+									ctx.getSource().sendSuccess(() -> Component.literal(
+											"噪音历史 " + entries.size() + "/" + NoiseBus.HISTORY_LIMIT
+													+ " 条（旧→新）"), false);
+									for (String line : describeNoiseHistory(entries)) {
+										ctx.getSource().sendSuccess(() -> Component.literal(line), false);
+									}
+									return 1;
+								})))
 						// S4-4a test entry only. The player-facing install path (screen,
 						// network intent, recipes, loot) is S4-4b and stays closed, so this
 						// branch sits behind the debug gate: an operator can exercise the

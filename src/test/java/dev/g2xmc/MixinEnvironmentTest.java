@@ -150,7 +150,50 @@ class MixinEnvironmentTest {
 		assertEquals(1, occurrences, "InventoryMixin must be registered exactly once");
 	}
 
+	/**
+	 * The creeper fuse hook must run wherever the <em>logical</em> server runs
+	 * (S5-2, D96).
+	 *
+	 * <p>{@code CreeperMixin} is what turns a {@link dev.g2xmc.entity.NecromorphCreeper}'s
+	 * fuse detonation into a noise event, because 26.2 has no explosion callback and
+	 * {@code Creeper#explodeCreeper} is private. A single-player or LAN-hosted world
+	 * hosts the logical server inside the physical client, so a {@code server}-only
+	 * config would silently lose the noise there while dedicated-server GameTests
+	 * still passed — exactly the trap the food and slot-version tests above document.
+	 * The hook is inert on the client because it only emits when the entity's level is
+	 * a {@code ServerLevel}, so listing it in the common array is safe.
+	 *
+	 * <p>An unregistered mixin compiles fine and silently stops the feature, so
+	 * "it is in a config, once, in the common one" is the assertion that matters.
+	 */
+	@Test
+	void theCreeperFuseMixinLoadsWhereTheLogicalServerRuns() throws IOException {
+		JsonObject mod = read("fabric.mod.json");
+		boolean found = false;
+		int occurrences = 0;
+		for (JsonElement element : mod.getAsJsonArray("mixins")) {
+			Entry config = entry(element);
+			JsonObject mixins = read(config.config());
+			if (!classNames(mixins).contains("CreeperMixin")) {
+				continue;
+			}
+			occurrences++;
+			found = true;
+			assertEquals("dev.g2xmc.mixin.server", mixins.get("package").getAsString(),
+					"CreeperMixin must resolve in the dev.g2xmc.mixin.server package");
+			assertEquals("*", config.environment(),
+					"CreeperMixin must not be limited to one physical side: "
+							+ "a single-player world hosts the logical server in the client");
+			assertTrue(contains(mixins, "mixins", "CreeperMixin"),
+					"CreeperMixin must be in the \"mixins\" array, not the server/client one");
+		}
+		assertTrue(found, "CreeperMixin must be registered in a mixin config: an unregistered "
+				+ "mixin compiles fine and silently stops the creeper fuse from emitting noise");
+		assertEquals(1, occurrences, "CreeperMixin must be registered exactly once");
+	}
+
 	private record Entry(String config, String environment) {}
+
 	private static Entry entry(JsonElement element) {
 		if (element.isJsonPrimitive()) {
 			return new Entry(element.getAsString(), "*");

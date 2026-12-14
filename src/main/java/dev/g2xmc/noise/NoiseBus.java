@@ -1,5 +1,7 @@
 package dev.g2xmc.noise;
 
+import java.util.ArrayDeque;
+import java.util.Deque;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -50,12 +52,54 @@ import net.minecraft.world.phys.Vec3;
  * {@link Necromorphs#canAttack}, so a downed player is never chosen as a noise
  * target either (D83).
  *
- * <p><b>Lifetime.</b> The last snapshot and the installed model are server-scoped
- * statics, so both are dropped by {@link #clear()} from
+ * <p><b>History.</b> Besides "the last emission", the bus remembers the most
+ * recent {@link #HISTORY_LIMIT} emissions in arrival order (S5-2, D96) so a
+ * single debug line is not the only evidence a noise happened. The window is
+ * bounded on purpose: it is a readout, not a log, so its cost must not grow with
+ * the age of the server. Eviction is FIFO — the oldest goes first, whatever its
+ * loudness — because the question the history answers is "what happened just
+ * now, in what order", not "what was the loudest thing today".
+ *
+ * <p><b>Lifetime.</b> The last snapshot, the history and the installed model are
+ * server-scoped statics, so all three are dropped by {@link #clear()} from
  * {@code ServerState.reset} — including the model, so a test that installs one
  * cannot leak it into the next world or the next test.
  */
 public final class NoiseBus {
+	/**
+	 * How many emissions the bus remembers.
+	 *
+	 * <p>32 is a fight's worth of noise — shots, reloads, a slam, a detonation —
+	 * and small enough that {@code /g2 noise history} stays readable. It is a
+	 * bound, not a tuning knob: raising it only changes how much the readout
+	 * prints.
+	 */
+	public static final int HISTORY_LIMIT = 32;
+
+	/**
+	 * One remembered emission: the resolved snapshot plus when it happened.
+	 *
+	 * @param sequence a monotonic counter starting at {@code 0} after every
+	 *                 {@link #clear()}. This — not the tick — is what orders the
+	 *                 history and what a test asserts on: a GameTest level freezes
+	 *                 {@code gameTime}, so the tick alone cannot tell two emissions
+	 *                 in the same test apart.
+	 * @param gameTime the level's {@code getGameTime()} at the moment of emission
+	 * @param snapshot the resolved event, exactly what {@link NoiseBus#last()}
+	 *                 reported when it was the newest
+	 */
+	public record HistoryEntry(long sequence, long gameTime, NoiseSnapshot snapshot) {
+		public HistoryEntry {
+			Objects.requireNonNull(snapshot, "a history entry needs the snapshot it remembers");
+			if (sequence < 0L) {
+				throw new IllegalArgumentException("a history sequence must be >= 0, was " + sequence);
+			}
+			if (gameTime < 0L) {
+				throw new IllegalArgumentException("a history game time must be >= 0, was " + gameTime);
+			}
+		}
+	}
+
 	/**
 	 * The model in force. Replaced through {@link #setModel} (a balancing pass, a
 	 * test), never by an emitter.
@@ -64,6 +108,19 @@ public final class NoiseBus {
 
 	/** The last emission, or {@code null} when nothing has been emitted since the reset. */
 	private static NoiseSnapshot last;
+
+	/**
+	 * Remembered emissions, oldest first.
+	 *
+	 * <p>A {@link Deque} so both ends are O(1): eviction takes from the head,
+	 * emission appends to the tail. Every emitter runs on the logical server
+	 * thread, so the deque needs no lock; readers get a copy from
+	 * {@link #history()} rather than the deque itself.
+	 */
+	private static final Deque<HistoryEntry> history = new ArrayDeque<>();
+
+	/** Next sequence number; reset by {@link #clear()} so a fresh server starts at 0. */
+	private static long nextSequence;
 
 	private NoiseBus() {
 	}
@@ -77,6 +134,7 @@ public final class NoiseBus {
 		Objects.requireNonNull(event, "a noise needs its event");
 		NoiseSnapshot snapshot = resolve(event);
 		last = snapshot;
+		remember(level.getGameTime(), snapshot);
 
 		Vec3 position = event.position();
 		if (level.getGameTime() % 4 == 0) {
@@ -138,6 +196,21 @@ public final class NoiseBus {
 		return new NoiseSnapshot(event, model.loudness(event), model.radius(event));
 	}
 
+	/**
+	 * Remembers one emission, evicting the oldest when the window is full.
+	 *
+	 * <p>Called from {@link #emit} before the particles and the retargeting: the
+	 * record is the fact, the reaction is a consequence, so a failure in the
+	 * reaction must not erase the evidence that the noise happened — the same
+	 * order {@code last} already used.
+	 */
+	private static void remember(long gameTime, NoiseSnapshot snapshot) {
+		history.addLast(new HistoryEntry(nextSequence++, gameTime, snapshot));
+		while (history.size() > HISTORY_LIMIT) {
+			history.removeFirst();
+		}
+	}
+
 	/** The installed model. */
 	public static NoiseModel model() {
 		return model;
@@ -160,6 +233,18 @@ public final class NoiseBus {
 		return Optional.ofNullable(last);
 	}
 
+	/**
+	 * The remembered emissions, oldest first, as a read-only copy.
+	 *
+	 * <p>Never longer than {@link #HISTORY_LIMIT}, and empty exactly when
+	 * {@link #last()} is empty: every emission is remembered, so the newest entry
+	 * is always the last record. A copy rather than a view, so a caller that walks
+	 * the list cannot be surprised by an emission landing mid-walk.
+	 */
+	public static List<HistoryEntry> history() {
+		return List.copyOf(history);
+	}
+
 	/** Position of the last emission; {@link Vec3#ZERO} when there is none. */
 	public static Vec3 lastPosition() {
 		return last == null ? Vec3.ZERO : last.event().position();
@@ -176,22 +261,30 @@ public final class NoiseBus {
 	}
 
 	/**
-	 * Drops the last-emission record and restores the default model.
+	 * Drops the last-emission record and the history, and restores the default
+	 * model.
 	 *
 	 * <p>Called from {@code ServerState.reset} so the debug readout cannot show a
 	 * position from a previous run (D34: every static table needs an end-of-life
-	 * statement) and so an installed model does not outlive the server either.
+	 * statement) and so an installed model does not outlive the server either. The
+	 * history goes with the last record: both describe the same emissions, so
+	 * keeping one and dropping the other would let {@code /g2 noise history} list
+	 * noises from a world that is already gone.
 	 * Deliberately <b>not</b> called when a single player disconnects — this is one
 	 * server-scoped record, not per-player state, so one player leaving must not
 	 * wipe what the others' debug command reads.
 	 *
-	 * @return 1 when a record was actually dropped, 0 when there was nothing to drop,
-	 *         so the shutdown log does not claim it discarded something it never had
+	 * @return how many remembered emissions were dropped, so the shutdown log does
+	 *         not claim it discarded something it never had. Because every emission
+	 *         is remembered this is also {@code 1} where the pre-history contract
+	 *         said {@code 1} and {@code 0} where it said {@code 0}.
 	 */
 	public static int clear() {
-		boolean had = last != null;
+		int dropped = history.size();
+		history.clear();
+		nextSequence = 0L;
 		last = null;
 		model = WeightedNoiseModel.DEFAULT;
-		return had ? 1 : 0;
+		return dropped;
 	}
 }
