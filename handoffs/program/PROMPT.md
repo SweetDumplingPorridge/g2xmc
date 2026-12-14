@@ -16,35 +16,40 @@
 6. 读 HANDOFF.md（只取跨组共享事实，不要改写）。
 
 当前基线（只作快速定位，过期时以 HANDOFF.md + git 为准）：
-- **main = 122e4bb**（#77 S5-2/D96 记录收尾，只改 `DECISIONS.md` + `handoffs/program/*` + 根
-  `HANDOFF.md`）；其下 **05df83c**（**#76 S5-2**，squash，D96：`CreeperMixin` 引信爆炸 +
-  `NoiseBus` 有界 32 条历史 + `/g2 noise history` + 换弹口径收口）。
-  **main 计数 = 326 单测 / 39 类、`All 233 required tests passed`。**
+- **main = efe8bee**（#81 S4-4b-2b 开发期补给，squash，D99）；其下 **#78 S5-3**
+  （`a746c40`，D97）、**#79 云端 UI 2a**（`49ef4b7`，D98）已合入。
+  **main 计数 = 355 单测 / 42 类、`All 242 required tests passed`。**
 - 上一轮基线（历史）：main `e237281`（#74 D95 记录）、产品代码 `5ab0d74`（#73 S5 目标侧修正）、
   `1ca95b1`（#69 S5-1 噪音模型，D94）；更早 #71 `8fae734`、#70 `661c160`、#67 `f4e9636`（D91）、
   #65 `3108e57`（D93）、#64 `087e4a0`（D92 修订一）、#61 `edd6cac`（D92）、#57 `563f3f8`（D90）、
   #56 `b3c53dc`（D89）；当时 319 单测 / 38 类、`All 229 required tests passed`。
-- **#78（S5-3 + D97）：Draft，head `9fd166e`，基线 `122e4bb`**。分支
-  `feat/20261214-s5-3-noise-snapshot` / `.wt/s5-3`。只读 S2C 快照 `g2xmc:noise_hud_v1`：
-  `NoiseBus` 32 条窗口的**最新 8 条**（kind / 位置 / 半径 / 来源 / 维度 / `sequence` / `gameTime`，
-  oldest first，旧端截断），**只注册 `clientboundPlay`、全仓库无接收器**（只读是结构事实），
-  **不新增 C2S 入口、不新增 `RequestBudget` 通道**；门控 = `-Dg2xmc.noiseHud=true` **且**
-  `commands/gamemaster`（fail-closed，普通玩家永远不收）+ `canSend` 第三层；
-  频率 = 每连接 **≤1 包/20 tick 且仅当窗口变化**；断线/换维度/门控关闭 `forget`，
-  `ServerState.reset` → `clearAll()`。**349 单测 / 41 类、`All 240 required tests passed`**；
-  六条反向验证。**不做客户端 UI/渲染**（云端组 PR #75 消费该契约）；真实客户端/HUD 画面/
-  多人/原版客户端 **NOT RUN**。
+- **#78（S5-3 + D97）：已合入 main `a746c40`**（产品 head `fb88c27`，base `49ef4b7`）。
+  只读 S2C 快照 `g2xmc:noise_hud_v1`：`NoiseBus` 32 条窗口的**最新 8 条**
+  （kind / 位置 / 半径 / 来源 / 维度 / `sequence` / `gameTime`，oldest first，旧端截断），
+  **只注册 `clientboundPlay`、全仓库无接收器**（只读是结构事实），**不新增 C2S 入口、
+  不新增 `RequestBudget` 通道**；门控 = `-Dg2xmc.noiseHud=true` **且** `commands/gamemaster`
+  （fail-closed，普通玩家永远不收）+ `canSend` 第三层；频率 = 每连接 **≤1 包/20 tick 且仅当
+  窗口变化**；断线/换维度/门控关闭 `forget`，`ServerState.reset` → `clearAll()`。
+  **353 单测 / 42 类、`All 240 required tests passed`**；六条反向验证。**不做客户端 UI/渲染**
+  （云端组消费该契约）；真实客户端/HUD 画面/多人/原版客户端 **NOT RUN**。
+- **#79（S4-4b-2a + D98）：已合入 main `49ef4b7`**：J 背包手配件屏幕 + 可选
+  `attachment_access_v1`；仅 INVENTORY，复用 D93 意图；330 单测 / 233 GameTest；
+  实机/画面/多人 NOT RUN。**#81（S4-4b-2b + D99）：已合入 main `efe8bee`**：
+  开发测试补给 `attachment_sample_v1`（单字节槽码，服务端选物品/数量/目标格），
+  复用 D98 门控 + D93 预算；仅开发测试，不是正式获取/经济；355 单测 / 242 GameTest；
+  实机/专服/多人 NOT RUN。
 - **#76（S5-2 + D96）：已合入 main `05df83c`**（product head `80f0675`）：Creeper 引信爆炸接噪音
   （`CreeperMixin` @ `Creeper#explodeCreeper` HEAD，common 配置，只对 `NecromorphCreeper` +
   `ServerLevel` 生效）、`NoiseBus` 有界 32 条 FIFO 历史 + `/g2 noise history`、
   换弹**保持不受消音器**（D96 决策 6）。**#73（D95）已在 main `5ab0d74`**：S5 的 AI 目标响应
   现在真的会发生（`instanceof NecromorphMob` + `Necromorphs::canAttack`）。
 - #48 `74b23e1` 仍是 test-only（161 GameTest，CI 5/5）。
-- S4 剩余 **S4-4b 的屏幕/键位与获取途径**（配方/掉落/商店）。S5 的**服务端**已全部收口，
-  只剩云端组的 **HUD 画面**（#75，消费 D97 契约）与**玩法平衡**（等 S6）。
+- S4 的 **2a 屏幕（#79/D98）与 2b 开发期补给（#81/D99）已合入**，但都只在显式
+  `-Dg2xmc.attachments=true` + GAMEMASTER 下可用；正式配方/掉落/商店仍未做。
+  S5 的**服务端**已全部收口，只剩云端组的 **HUD 画面**（消费 D97 契约）与**玩法平衡**（等 S6）。
 - D91=#67、D92=S4-4a、D93=S4-4b-1、D94=#69（S5-1）、D95=#73（S5 目标侧）、D96=#76（S5-2）、
-  **D97=#78（S5-3 只读噪音快照）** 均已占用，**新编号从 D98 起**；普通玩家入口默认关闭；
-  T1–T8 未跑。
+  D97=#78（S5-3）、D98=#79（S4-4b-2a）、D99=#81（S4-4b-2b）均已占用，
+  **新编号从 D100 起**；普通玩家入口默认关闭；T1–T8 未跑。
 - **#69 `9a8da8a` → main `1ca95b1`：已合并**，**S5-1 + D94**——`NoiseEvent` + 可插拔 `NoiseModel` +
   `WeightedNoiseModel`（占位数值逐位不变、新 `EXPLOSION`、128 格上限）+ 枪声/换弹/爆炸接入 +
   `/g2 noise` 打印快照。换弹**不受**消音器（当时 DEFERRED）；爆炸两个发射点是唯一故意的
