@@ -31,6 +31,7 @@ import net.minecraft.core.component.DataComponents;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.contents.TranslatableContents;
+import net.minecraft.network.protocol.game.ClientboundContainerSetSlotPacket;
 import net.minecraft.network.protocol.game.ClientboundSystemChatPacket;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Inventory;
@@ -380,6 +381,9 @@ public final class AttachmentNetworkGameTest {
 					"an unset property must mean the C2S entry is off");
 			expect(helper, DENIED, AttachmentNetwork.requestInstall(player, payload),
 					"an unset property must refuse the install intent");
+			var sample = new AttachmentSample(AttachmentSlot.OPTIC.code());
+			helper.assertTrue(sample.request(player) == AttachmentSample.Result.DENIED,
+					"disabled supplies must reject even a well-formed sample");
 
 			System.setProperty(AttachmentNetwork.ENTRY_PROPERTY, "true");
 			helper.assertTrue(AttachmentNetwork.entryEnabled(),
@@ -391,6 +395,9 @@ public final class AttachmentNetworkGameTest {
 			expect(helper, DENIED, AttachmentNetwork.requestRemove(player,
 					removePayload(WeaponSource.INVENTORY, 0, AttachmentSlot.MUZZLE)),
 					"the opt-in flag alone must not permit removal either");
+			helper.assertTrue(sample.request(player) == AttachmentSample.Result.DENIED,
+					"the property alone must not grant a sample");
+			helper.assertTrue(player.getInventory().getItem(1).isEmpty(), "no sample for a normal player");
 
 			helper.assertTrue(WeaponAttachments.of(gun).isEmpty(),
 					"a denied intent must not touch the gun, holds " + WeaponAttachments.of(gun));
@@ -405,6 +412,56 @@ public final class AttachmentNetworkGameTest {
 				System.setProperty(AttachmentNetwork.ENTRY_PROPERTY, previous);
 			}
 		}
+		helper.succeed();
+	}
+
+	@GameTest(maxTicks = 40)
+	public void testSuppliesSyncOneDefaultPartAndUseTheExistingInstallPath(GameTestHelper helper) {
+		ServerPlayer player = prepare(helper);
+		Inventory bag = player.getInventory();
+		bag.setItem(0, bareGun());
+		player.containerMenu.broadcastChanges();
+		MockConnection.drainOutbound(player);
+		var sample = new AttachmentSample(AttachmentSlot.MUZZLE.code());
+		helper.assertTrue(sample.supply(player) == AttachmentSample.Result.GRANTED, "sample must be granted");
+		ItemStack one = bag.getItem(1);
+		helper.assertTrue(one.is(G2Items.SUPPRESSOR) && one.getCount() == 1
+				&& AttachmentInstall.hasDefaultComponents(one), "one default part in the first free slot");
+		helper.assertTrue(MockConnection.drainOutbound(player).stream()
+				.anyMatch(ClientboundContainerSetSlotPacket.class::isInstance), "inventory sync packet missing");
+		helper.assertTrue(sample.supply(player) == AttachmentSample.Result.PRESENT, "no duplicate spare");
+		helper.assertTrue(one.getCount() == 1 && bag.getItem(2).isEmpty(), "no growth and no extra stack");
+		expect(helper, INSTALLED, AttachmentNetwork.applyInstall(player, installPayload(
+				WeaponSource.INVENTORY, 0, 1, AttachmentSlot.MUZZLE)), "install the supplied part");
+		helper.assertTrue(bag.getItem(1).isEmpty(), "installation consumes the sample");
+		expect(helper, REMOVED, AttachmentNetwork.applyRemove(player, removePayload(
+				WeaponSource.INVENTORY, 0, AttachmentSlot.MUZZLE)), "return the same part");
+		helper.assertTrue(bag.getItem(1).is(G2Items.SUPPRESSOR) && bag.getItem(1).getCount() == 1,
+				"removal must return precisely one sample");
+		helper.assertTrue(new AttachmentSample(AttachmentSlot.OPTIC.code()).supply(player)
+				== AttachmentSample.Result.THROTTLED, "sample and D93 share four requests per window");
+		helper.assertTrue(bag.getItem(2).isEmpty(), "throttled request must not write");
+		helper.succeed();
+	}
+
+	@GameTest(maxTicks = 40)
+	public void testSuppliesNeverReplaceExistingStacks(GameTestHelper helper) {
+		ServerPlayer player = prepare(helper);
+		Inventory bag = player.getInventory();
+		for (int i = 0; i < Inventory.INVENTORY_SIZE; i++) bag.setItem(i, new ItemStack(Items.STONE, 7));
+		var sample = new AttachmentSample(AttachmentSlot.OPTIC.code());
+		helper.assertTrue(sample.supply(player) == AttachmentSample.Result.FULL, "no room for a sample");
+		for (int i = 0; i < Inventory.INVENTORY_SIZE; i++) {
+			helper.assertTrue(bag.getItem(i).is(Items.STONE) && bag.getItem(i).getCount() == 7,
+					"full inventory changed at " + i);
+		}
+		bag.setItem(35, ItemStack.EMPTY);
+		helper.assertTrue(new AttachmentSample(255).supply(player) == AttachmentSample.Result.INVALID,
+				"reject unknown code");
+		helper.assertTrue(bag.getItem(35).isEmpty(), "invalid code must not fill the spare slot");
+		helper.assertTrue(sample.supply(player) == AttachmentSample.Result.GRANTED, "use last slot");
+		helper.assertTrue(bag.getItem(35).is(G2Items.SCOPE) && bag.getItem(35).getCount() == 1
+				&& AttachmentInstall.hasDefaultComponents(bag.getItem(35)), "one default optic");
 		helper.succeed();
 	}
 
