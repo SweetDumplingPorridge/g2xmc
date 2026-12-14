@@ -363,46 +363,52 @@ public final class NoiseGameTest {
 		Vec3 blast = necromorph.position().subtract(6.0, 0.0, 0.0);
 		ServerPlayer nearBlast = survivalPlayer(helper);
 		ServerPlayer nearMob = survivalPlayer(helper);
-		parkForeignPlayers(level, nearBlast, nearMob);
-		nearBlast.setPos(blast.x, blast.y, blast.z);
-		nearMob.setPos(blast.x + 10.0, blast.y, blast.z);
-		helper.assertTrue(nearMob.distanceToSqr(necromorph) < nearBlast.distanceToSqr(necromorph),
-				"precondition: the second player must be the one nearest to the mob ("
-						+ nearMob.distanceToSqr(necromorph) + " vs "
-						+ nearBlast.distanceToSqr(necromorph) + ")");
-		helper.assertTrue(nearBlast.distanceToSqr(blast) < nearMob.distanceToSqr(blast),
-				"precondition: the first player must be the one nearest to the blast ("
-						+ nearBlast.distanceToSqr(blast) + " vs " + nearMob.distanceToSqr(blast) + ")");
-		// Without this the test would silently prove nothing: a creative fixture player
-		// is dropped by Mob.setTarget before the target is stored.
-		helper.assertTrue(necromorph.canAttack(nearMob),
-				"precondition: the fixture player must be attackable, mode is "
-						+ nearMob.gameMode());
+		try {
+			parkForeignPlayers(level, nearBlast, nearMob);
+			nearBlast.setPos(blast.x, blast.y, blast.z);
+			nearMob.setPos(blast.x + 10.0, blast.y, blast.z);
+			helper.assertTrue(nearMob.distanceToSqr(necromorph) < nearBlast.distanceToSqr(necromorph),
+					"precondition: the second player must be the one nearest to the mob ("
+							+ nearMob.distanceToSqr(necromorph) + " vs "
+							+ nearBlast.distanceToSqr(necromorph) + ")");
+			helper.assertTrue(nearBlast.distanceToSqr(blast) < nearMob.distanceToSqr(blast),
+					"precondition: the first player must be the one nearest to the blast ("
+							+ nearBlast.distanceToSqr(blast) + " vs "
+							+ nearMob.distanceToSqr(blast) + ")");
+			// Without this the test would silently prove nothing: a creative fixture
+			// player is dropped by Mob.setTarget before the target is stored.
+			helper.assertTrue(necromorph.canAttack(nearMob),
+					"precondition: the fixture player must be attackable, mode is "
+							+ nearMob.gameMode());
 
-		// The control: a vanilla zombie in the same box, with no AI of its own so its
-		// target can only move if the noise moves it.
-		Mob bystander = helper.spawn(EntityTypes.ZOMBIE, 6, 2, 6);
-		bystander.setNoAi(true);
-		LivingEntity bystanderBefore = bystander.getTargetUnchecked();
-		helper.assertTrue(bystanderBefore == null,
-				"precondition: the zombie control must start with no target, was " + bystanderBefore);
-		helper.assertTrue(necromorph.getTargetUnchecked() == null,
-				"precondition: the busy necromorph must start with no target");
+			// The control: a vanilla zombie in the same box, with no AI of its own so its
+			// target can only move if the noise moves it.
+			Mob bystander = helper.spawn(EntityTypes.ZOMBIE, 6, 2, 6);
+			bystander.setNoAi(true);
+			LivingEntity bystanderBefore = bystander.getTargetUnchecked();
+			helper.assertTrue(bystanderBefore == null,
+					"precondition: the zombie control must start with no target, was "
+							+ bystanderBefore);
+			helper.assertTrue(necromorph.getTargetUnchecked() == null,
+					"precondition: the busy necromorph must start with no target");
 
-		NoiseBus.emit(level, blast, NoiseKind.EXPLOSION, NoiseEvent.EXPLOSION_BASE_LOUDNESS);
-		helper.assertTrue(NoiseBus.lastRadius() == 20.0,
-				"the explosion must still resolve to the shipped 20-block radius, was "
-						+ NoiseBus.lastRadius());
+			NoiseBus.emit(level, blast, NoiseKind.EXPLOSION, NoiseEvent.EXPLOSION_BASE_LOUDNESS);
+			helper.assertTrue(NoiseBus.lastRadius() == 20.0,
+					"the explosion must still resolve to the shipped 20-block radius, was "
+							+ NoiseBus.lastRadius());
 
-		LivingEntity target = necromorph.getTargetUnchecked();
-		helper.assertTrue(target == nearMob,
-				"the player nearest to the mob must be the noise target, was "
-						+ (target == nearBlast ? "the player nearest to the blast" : target));
-		helper.assertTrue(bystander.getTargetUnchecked() == bystanderBefore,
-				"a plain zombie is not a necromorph, its target must not move, was "
-						+ bystander.getTargetUnchecked());
-		NoiseBus.clear();
-		helper.succeed();
+			LivingEntity target = necromorph.getTargetUnchecked();
+			helper.assertTrue(target == nearMob,
+					"the player nearest to the mob must be the noise target, was "
+							+ (target == nearBlast ? "the player nearest to the blast" : target));
+			helper.assertTrue(bystander.getTargetUnchecked() == bystanderBefore,
+					"a plain zombie is not a necromorph, its target must not move, was "
+							+ bystander.getTargetUnchecked());
+			NoiseBus.clear();
+			helper.succeed();
+		} finally {
+			dropPlayers(nearBlast, nearMob);
+		}
 	}
 
 	/**
@@ -436,39 +442,46 @@ public final class NoiseGameTest {
 				"precondition: the shipped spawn path must produce a living necromorph");
 
 		Vec3 blast = necromorph.position().subtract(6.0, 0.0, 0.0);
-		downed.setPos(blast.x + 8.0, blast.y, blast.z);
-		standing.setPos(blast.x + 14.0, blast.y, blast.z);
-		helper.assertTrue(downed.distanceToSqr(necromorph) <= 20.0 * 20.0
-						&& standing.distanceToSqr(necromorph) <= 20.0 * 20.0,
-				"precondition: both players must be inside the explosion radius, "
-						+ Math.sqrt(downed.distanceToSqr(necromorph)) + " and "
-						+ Math.sqrt(standing.distanceToSqr(necromorph)) + " blocks away");
-		helper.assertTrue(downed.distanceToSqr(necromorph) < standing.distanceToSqr(necromorph),
-				"precondition: the downed player must be the nearer one, otherwise the "
-						+ "filter is never exercised");
-		// The control that makes the assertion below mean something: both players are
-		// valid targets while standing, so the downed flag is what excludes one.
-		helper.assertTrue(necromorph.canAttack(downed) && necromorph.canAttack(standing),
-				"precondition: while standing, both fixture players must be attackable");
-		Downed.enter(downed);
-		helper.assertTrue(Downed.isDowned(downed), "precondition: the player must be downed");
-		helper.assertTrue(!Necromorphs.canAttack(downed),
-				"precondition: the project's attack predicate must refuse a downed player");
-		helper.assertTrue(necromorph.getTargetUnchecked() == null,
-				"precondition: the necromorph must start with no target");
+		try {
+			parkForeignPlayers(level, downed, standing);
+			downed.setPos(blast.x + 8.0, blast.y, blast.z);
+			standing.setPos(blast.x + 14.0, blast.y, blast.z);
+			helper.assertTrue(downed.distanceToSqr(necromorph) <= 20.0 * 20.0
+							&& standing.distanceToSqr(necromorph) <= 20.0 * 20.0,
+					"precondition: both players must be inside the explosion radius, "
+							+ Math.sqrt(downed.distanceToSqr(necromorph)) + " and "
+							+ Math.sqrt(standing.distanceToSqr(necromorph)) + " blocks away");
+			helper.assertTrue(downed.distanceToSqr(necromorph) < standing.distanceToSqr(necromorph),
+					"precondition: the downed player must be the nearer one, otherwise the "
+							+ "filter is never exercised");
+			// The control that makes the assertion below mean something: both players are
+			// valid targets while standing, so the downed flag is what excludes one.
+			helper.assertTrue(necromorph.canAttack(downed) && necromorph.canAttack(standing),
+					"precondition: while standing, both fixture players must be attackable");
+			Downed.enter(downed);
+			helper.assertTrue(Downed.isDowned(downed), "precondition: the player must be downed");
+			helper.assertTrue(!Necromorphs.canAttack(downed),
+					"precondition: the project's attack predicate must refuse a downed player");
+			helper.assertTrue(necromorph.getTargetUnchecked() == null,
+					"precondition: the necromorph must start with no target");
 
-		NoiseBus.emit(level, blast, NoiseKind.EXPLOSION, NoiseEvent.EXPLOSION_BASE_LOUDNESS);
+			NoiseBus.emit(level, blast, NoiseKind.EXPLOSION, NoiseEvent.EXPLOSION_BASE_LOUDNESS);
 
-		LivingEntity target = necromorph.getTargetUnchecked();
-		helper.assertTrue(target != downed,
-				"a downed player must not be the chosen noise target");
-		helper.assertTrue(target == standing,
-				"the noise must fall through to the next attackable player, targeted "
-						+ target);
-		Downed.clear(downed.getUUID());
-		Downed.unrestrict(downed);
-		NoiseBus.clear();
-		helper.succeed();
+			LivingEntity target = necromorph.getTargetUnchecked();
+			helper.assertTrue(target != downed,
+					"a downed player must not be the chosen noise target");
+			helper.assertTrue(target == standing,
+					"the noise must fall through to the next attackable player, targeted "
+							+ target);
+			NoiseBus.clear();
+			helper.succeed();
+		} finally {
+			// The downed flag lives in a static table keyed by UUID, so it has to be
+			// undone even when an assertion above already failed.
+			Downed.clear(downed.getUUID());
+			Downed.unrestrict(downed);
+			dropPlayers(downed, standing);
+		}
 	}
 
 	/**
@@ -499,14 +512,36 @@ public final class NoiseGameTest {
 	}
 
 	/**
+	 * Removes the players a test registered, so the test leaves no "nearest player"
+	 * behind.
+	 *
+	 * <p>Each of them is a real {@link ServerPlayer} inside the level, so leaving one
+	 * there would go on deciding "the nearest player" for every later test in the
+	 * same server — exactly the leak {@link #parkForeignPlayers} has to work around
+	 * for the stock fixtures. Called from a {@code finally} so a failed assertion
+	 * cleans up too. The teardown mirrors the vanilla disconnect path
+	 * ({@code ServerGamePacketListenerImpl.removePlayerFromWorld}): flag the player
+	 * disconnected, then drop it from the player list, which also takes it out of
+	 * the level. No disconnect packet is sent — the connection is an
+	 * {@code EmbeddedChannel} nothing ever flushes.
+	 */
+	private static void dropPlayers(ServerPlayer... players) {
+		for (ServerPlayer player : players) {
+			player.disconnect();
+			player.level().getServer().getPlayerList().remove(player);
+		}
+	}
+
+	/**
 	 * Parks every mock player this test did not create far above the world.
 	 *
 	 * <p>{@code makeMockServerPlayerInLevel} registers a real {@code ServerPlayer}
 	 * and earlier tests never remove theirs, so "the nearest player" would otherwise
-	 * depend on test order. They are moved rather than ignored because the
-	 * production code decides who the target is, and the test has to read that
-	 * answer. Vertically, so the parked player keeps its block position and no chunk
-	 * is loaded on its behalf.
+	 * depend on test order. This test's own players are removed by
+	 * {@link #dropPlayers} instead; only the leftovers are parked here. They are
+	 * moved rather than ignored because the production code decides who the target
+	 * is, and the test has to read that answer. Vertically, so the parked player keeps
+	 * its block position and no chunk is loaded on its behalf.
 	 */
 	private static void parkForeignPlayers(ServerLevel level, ServerPlayer... keep) {
 		for (ServerPlayer other : level.players()) {

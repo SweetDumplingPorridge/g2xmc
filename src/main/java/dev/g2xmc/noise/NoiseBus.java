@@ -25,25 +25,30 @@ import net.minecraft.world.phys.Vec3;
  * emitter computes a radius, and no consumer reads a level to work out what the
  * last noise was.
  *
- * <p><b>Unchanged AI behaviour.</b> The targeting rule is exactly the pre-S5 one:
- * necromorphs in a box of {@code 2r x r x 2r} around the noise are pointed at the
- * nearest living player within {@code r}. A gunshot's radius is bit-identical to
- * before (see {@link WeightedNoiseModel}), so nothing retargets that did not
- * already. The two explosion emitters (a bomber detonation, a slam strike) are the
- * one deliberate addition: they now produce noise where none was produced before,
- * and that is recorded in D94 as the AI-observable part of this change.
+ * <p><b>The rule is unchanged; the set it ran on was not.</b> The targeting rule is
+ * exactly the pre-S5 one: necromorphs in a box of {@code 2r x r x 2r} around the
+ * noise are pointed at the nearest living player within {@code r}, measured from
+ * the mob — the box is not a sphere, and the distance is not measured from the
+ * blast. A gunshot's radius is bit-identical to before (see
+ * {@link WeightedNoiseModel}), so the rule moves nothing that it did not move
+ * before. What was broken is who it ran on: the old filter read the
+ * {@code g2_infected} tag, which nothing in this repository ever wrote, so a
+ * normal necromorph never matched, the loop body never executed, and emitting a
+ * noise could not retarget anything at all — the loop was dead code (D95). Reading
+ * the type instead is what makes the loop live for the first time; on top of that,
+ * the two explosion emitters (a bomber detonation, a slam strike) now produce
+ * noise where none was produced before, and that noise finally reaches a body.
+ * D94 records the emitters, D95 the correction.
  *
  * <p><b>Who listens.</b> The set is {@link NecromorphMob} — the same predicate the
  * spawner cap, the conversion guard, the spawner block and the {@code /g2}
  * cleanup use — so every body type, variant, elite and boss listens, and a mob
  * spawned or converted by any path is covered without a second list to keep in
- * sync. A tag was deliberately not used: the old code filtered on
- * {@code g2_infected}, a tag no entity ever carried, so an emitted explosion
- * silently did nothing (D95). The nearest player is then taken from the project's
- * attack predicate {@link Necromorphs#canAttack}, so a downed player is never
- * chosen as a noise target either (D83). The "nearest to the mob" part and the
- * box are unchanged: the box is not a sphere, and the distance is measured from
- * the mob, not from the blast (D95).
+ * sync. A tag was deliberately not used: a string cannot fail to compile, and the
+ * defect corrected here was exactly a tag that no code ever wrote. The nearest
+ * player is then taken from the project's attack predicate
+ * {@link Necromorphs#canAttack}, so a downed player is never chosen as a noise
+ * target either (D83).
  *
  * <p><b>Lifetime.</b> The last snapshot and the installed model are server-scoped
  * statics, so both are dropped by {@link #clear()} from
@@ -83,8 +88,8 @@ public final class NoiseBus {
 		AABB area = AABB.ofSize(position, radius * 2, radius, radius * 2);
 		// The unified necromorph predicate (D95). The tag this used to read,
 		// "g2_infected", is not applied by anything: Necromorphs.init adds
-		// Necromorphs.TAG = "g2_necromorph", so the filter matched no mob at all and
-		// the retarget below never ran.
+		// Necromorphs.TAG = "g2_necromorph", so the old filter matched no mob and the
+		// retarget loop below was dead code.
 		List<Mob> mobs = level.getEntitiesOfClass(Mob.class, area,
 				mob -> mob.isAlive() && mob instanceof NecromorphMob);
 		for (Mob mob : mobs) {
