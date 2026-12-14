@@ -443,7 +443,6 @@ public final class NoiseGameTest {
 
 		Vec3 blast = necromorph.position().subtract(6.0, 0.0, 0.0);
 		try {
-			parkForeignPlayers(level, downed, standing);
 			downed.setPos(blast.x + 8.0, blast.y, blast.z);
 			standing.setPos(blast.x + 14.0, blast.y, blast.z);
 			helper.assertTrue(downed.distanceToSqr(necromorph) <= 20.0 * 20.0
