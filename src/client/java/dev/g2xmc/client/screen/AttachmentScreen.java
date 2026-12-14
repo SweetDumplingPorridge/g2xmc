@@ -6,6 +6,7 @@ import java.util.List;
 import dev.g2xmc.attachment.AttachmentInstall;
 import dev.g2xmc.attachment.AttachmentItems;
 import dev.g2xmc.attachment.AttachmentNetwork;
+import dev.g2xmc.attachment.AttachmentSample;
 import dev.g2xmc.attachment.AttachmentSelection;
 import dev.g2xmc.attachment.AttachmentSession;
 import dev.g2xmc.attachment.AttachmentSlot;
@@ -37,6 +38,7 @@ public final class AttachmentScreen extends Screen {
 	private int hand, page, chosen = -1;
 	private AttachmentSlot slot = AttachmentSlot.MUZZLE;
 	private boolean stale;
+	private boolean sampleAction;
 
 	private AttachmentScreen(Player player) {
 		super(Component.translatable("g2xmc.kit.title"));
@@ -93,7 +95,6 @@ public final class AttachmentScreen extends Screen {
 		chosen = -1;
 		page = 0;
 		candidates.clear();
-		if (hand < 0) return;
 		for (int i = 0; i < copies.length; i++) {
 			var part = AttachmentItems.of(copies[i]);
 			if (part != null && part.slot() == slot) candidates.add(i);
@@ -135,7 +136,26 @@ public final class AttachmentScreen extends Screen {
 		return hand >= 0 && WeaponAttachments.of(copies[hand]).get(slot).isPresent();
 	}
 
-	private void submit() {
+	private boolean stocked() {
+		ItemStack one = AttachmentItems.stackOf(slot == AttachmentSlot.MUZZLE
+				? Attachments.SUPPRESSOR : Attachments.SCOPE);
+		for (int index : candidates) {
+			if (ItemStack.isSameItemSameComponents(copies[index], one)) return true;
+		}
+		return false;
+	}
+
+	private void submit(boolean sample) {
+		// Confirming one button must never confirm a different operation.
+		if (sampleAction != sample) confirm.changed();
+		sampleAction = sample;
+		if (sample) {
+			if (confirm.confirm(current() && ClientPlayNetworking.canSend(AttachmentSample.TYPE)
+					&& !stocked(), unchanged())) {
+				ClientPlayNetworking.send(new AttachmentSample(slot.code()));
+			}
+			return;
+		}
 		boolean remove = occupied();
 		if (!confirm.confirm(current() && hand >= 0 && (remove || chosen >= 0), unchanged())) return;
 		int source = AttachmentNetwork.WeaponSource.INVENTORY.code();
@@ -214,11 +234,18 @@ public final class AttachmentScreen extends Screen {
 				+ "    >", x + 142, y + 91, 135, INK);
 		label(g, occupied() ? tr("occupied") : chosen < 0 ? tr("choose")
 				: "#" + (chosen + 1) + " " + copies[chosen].getHoverName().getString(), x + 141, y + 106, 137, COOL);
-		boolean canAct = (occupied() || chosen >= 0) && !confirm.waiting();
+		boolean supply = ClientPlayNetworking.canSend(AttachmentSample.TYPE);
+		if (supply) {
+			boolean have = stocked();
+			g.fill(x + 6, y + 124, x + 132, y + 142, have ? LINE : COOL);
+			label(g, tr(have ? "stocked" : sampleAction && confirm.armed() ? "confirmSupply" : "supply"),
+					x + 10, y + 129, 118, have ? INK : DARK);
+		}
+		boolean canAct = hand >= 0 && (occupied() || chosen >= 0);
 		g.fill(x + 141, y + 124, x + 278, y + 142, canAct ? GOLD : LINE);
-		label(g, tr(confirm.waiting() ? "wait" : confirm.armed() ? "confirm" : occupied() ? "remove" : "install"),
+		label(g, tr(!sampleAction && confirm.armed() ? "confirm" : occupied() ? "remove" : "install"),
 				x + 146, y + 129, 127, canAct ? DARK : INK);
-		label(g, tr(confirm.unconfirmed() ? "silent" : stale ? "changed" : "hint"), x + 7, y + 147, 270, INK);
+		label(g, tr(confirm.unconfirmed() ? "silent" : stale ? "changed" : supply ? "supplyHint" : "hint"), x + 7, y + 147, 270, INK);
 	}
 
 	@Override
@@ -251,7 +278,10 @@ public final class AttachmentScreen extends Screen {
 				confirm.changed();
 			}
 		}
-		if (x >= 141 && x < 278 && y >= 124 && y < 142) submit();
+		if (y >= 124 && y < 142) {
+			if (x >= 6 && x < 132 && ClientPlayNetworking.canSend(AttachmentSample.TYPE)) submit(true);
+			if (x >= 141 && x < 278) submit(false);
+		}
 		return true;
 	}
 

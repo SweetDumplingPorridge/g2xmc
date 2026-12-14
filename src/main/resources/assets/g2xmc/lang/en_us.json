@@ -1,4 +1,10 @@
 {
+	"g2xmc.kit.supply": "Dev: get sample",
+	"g2xmc.kit.confirmSupply": "Confirm sample",
+	"g2xmc.kit.stocked": "Sample in bag",
+	"g2xmc.kit.full": "Test supplies: no empty slot",
+	"g2xmc.kit.granted": "Test supplies: received %s",
+	"g2xmc.kit.supplyHint": "Dev only: refill a missing sample by slot.",
 	"key.g2xmc.attachments": "Open field kit",
 	"g2xmc.kit.title": "Field kit",
 	"g2xmc.kit.exit": "Esc Back",

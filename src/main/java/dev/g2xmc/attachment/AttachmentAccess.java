@@ -21,7 +21,15 @@ public record AttachmentAccess(boolean available) implements CustomPacketPayload
 			CustomPacketPayload.codec((value, buf) -> buf.writeBoolean(value.available()),
 					buf -> new AttachmentAccess(buf.readUnsignedByte() == 1));
 
+	/** Shared server-side eligibility for the UI and its development samples. */
+	static boolean availableTo(ServerPlayer player) {
+		return AttachmentNetwork.clientEntryAllowed(player)
+				&& player.isAlive() && !player.isSpectator()
+				&& !CombatState.isActive(player.getUUID()) && !Downed.isDowned(player);
+	}
+
 	static void init() {
+		AttachmentSample.init();
 		PayloadTypeRegistry.clientboundPlay().register(TYPE, CODEC);
 		// A new player instance (including respawn) always receives its own first snapshot.
 		var sent = new WeakHashMap<ServerPlayer, Boolean>();
@@ -29,9 +37,7 @@ public record AttachmentAccess(boolean available) implements CustomPacketPayload
 		ServerTickEvents.END_SERVER_TICK.register(server -> {
 			for (var level : server.getAllLevels()) {
 				for (var player : level.players()) {
-					boolean open = AttachmentNetwork.clientEntryAllowed(player)
-							&& player.isAlive() && !player.isSpectator()
-							&& !CombatState.isActive(player.getUUID()) && !Downed.isDowned(player);
+					boolean open = availableTo(player);
 					// A periodic positive refresh covers same-level client rebuilds and
 					// expires on the client if updates ever stop reaching this connection.
 					if (Boolean.valueOf(open).equals(sent.get(player)) && (!open || server.getTickCount() % 40 != 0)) {

@@ -1,4 +1,10 @@
 {
+	"g2xmc.kit.supply": "开发测试补给",
+	"g2xmc.kit.confirmSupply": "确认领取样本",
+	"g2xmc.kit.stocked": "背包已有样本",
+	"g2xmc.kit.full": "开发测试补给：背包没有空位",
+	"g2xmc.kit.granted": "开发测试补给：已领取%s",
+	"g2xmc.kit.supplyHint": "开发测试：选择槽位，背包无默认样本时可补领。",
 	"key.g2xmc.attachments": "打开配件整备",
 	"g2xmc.kit.title": "配件整备",
 	"g2xmc.kit.exit": "Esc 返回",
