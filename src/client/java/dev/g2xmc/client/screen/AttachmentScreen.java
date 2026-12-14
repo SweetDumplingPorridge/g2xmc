@@ -7,6 +7,7 @@ import dev.g2xmc.attachment.AttachmentInstall;
 import dev.g2xmc.attachment.AttachmentItems;
 import dev.g2xmc.attachment.AttachmentNetwork;
 import dev.g2xmc.attachment.AttachmentSelection;
+import dev.g2xmc.attachment.AttachmentSession;
 import dev.g2xmc.attachment.AttachmentSlot;
 import dev.g2xmc.attachment.Attachments;
 import dev.g2xmc.attachment.WeaponAttachments;
@@ -26,7 +27,7 @@ public final class AttachmentScreen extends Screen {
 	private static final int INK = 0xFFF3F2EA, GOLD = 0xFFFFCA43, COOL = 0xFF83DFD8;
 	private static final int DARK = 0xFF16171D, PANEL = 0xFF292A30, LINE = 0xFF616168;
 	private static final int PAGE = 12;
-	private static Object connection;
+	private static final AttachmentSession SESSION = new AttachmentSession();
 	private final Player owner;
 	private final Object level;
 	private final AttachmentSelection confirm = new AttachmentSelection();
@@ -45,17 +46,21 @@ public final class AttachmentScreen extends Screen {
 	}
 
 	public static void reset() {
-		connection = null;
+		SESSION.clear();
 	}
 
-	public static void access(Minecraft client, Player player, boolean allowed) {
-		if (client.player != player) return;
-		connection = allowed ? client.getConnection() : null;
+	public static void tickAccess(Minecraft client) {
+		SESSION.tick(client.getConnection(), client.player, client.level);
+	}
+
+	public static void access(Minecraft client, Player player, Object source, boolean allowed) {
+		if (client.player != player || client.getConnection() != source) return;
+		SESSION.receive(source, client.getConnection(), player, client.level, allowed);
 		if (!allowed && client.gui.screen() instanceof AttachmentScreen screen) screen.onClose();
 	}
 
 	private static boolean eligible(Minecraft client) {
-		return connection != null && connection == client.getConnection() && client.player != null
+		return SESSION.allows(client.getConnection(), client.player, client.level) && client.player != null
 				&& client.player.isAlive() && !client.player.isSpectator() && !ClientCombat.isActive()
 				&& ClientPlayNetworking.canSend(AttachmentNetwork.InstallPayload.TYPE)
 				&& ClientPlayNetworking.canSend(AttachmentNetwork.RemovePayload.TYPE);
@@ -170,6 +175,13 @@ public final class AttachmentScreen extends Screen {
 			return;
 		}
 		int x = (width - 284) / 2, y = (height - 160) / 2;
+		// D93 uses the vanilla overlay for business replies. Keep its area
+		// unobstructed after send; the waiting indicator is not a success claim.
+		if (confirm.waiting()) {
+			g.fill(x, y, x + 284, y + 20, DARK);
+			label(g, tr("wait"), x + 7, y + 6, 270, GOLD);
+			return;
+		}
 		g.fill(x, y, x + 284, y + 160, DARK);
 		g.fill(x, y, x + 284, y + 1, INK);
 		g.fill(x + 5, y + 4, x + 112, y + 20, GOLD);
@@ -218,7 +230,7 @@ public final class AttachmentScreen extends Screen {
 			return true;
 		}
 		int x = (int) event.x() - (width - 284) / 2, y = (int) event.y() - (height - 160) / 2;
-		if (x >= 227 && x < 284 && y >= 4 && y < 20) {
+		if (!confirm.waiting() && x >= 227 && x < 284 && y >= 4 && y < 20) {
 			onClose();
 			return true;
 		}

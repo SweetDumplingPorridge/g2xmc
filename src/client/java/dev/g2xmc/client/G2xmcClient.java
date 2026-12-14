@@ -103,7 +103,7 @@ public final class G2xmcClient implements ClientModInitializer {
 				"key.g2xmc.attachments", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_J,
 				KeyMapping.Category.GAMEPLAY));
 		ClientPlayNetworking.registerGlobalReceiver(AttachmentAccess.TYPE, (payload, context) ->
-				AttachmentScreen.access(context.client(), context.player(), payload.available()));
+				AttachmentScreen.access(context.client(), context.player(), context.player().connection, payload.available()));
 		ClientPlayConnectionEvents.DISCONNECT.register((listener, client) -> AttachmentScreen.reset());
 
 		G2Hud combatHud = new G2Hud();
@@ -161,6 +161,7 @@ public final class G2xmcClient implements ClientModInitializer {
 		ClientTickEvents.END_CLIENT_TICK.register(client -> {
 			G2ModelExporter.tick();
 			G2SelfCheck.tick();
+			AttachmentScreen.tickAccess(client);
 			while (attachments.consumeClick()) {
 				AttachmentScreen.open(client);
 			}

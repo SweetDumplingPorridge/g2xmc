@@ -5,6 +5,7 @@ import java.util.WeakHashMap;
 import dev.g2xmc.G2xmc;
 import dev.g2xmc.combat.CombatState;
 import dev.g2xmc.combat.Downed;
+import net.fabricmc.fabric.api.entity.event.v1.ServerEntityLevelChangeEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
@@ -24,13 +25,18 @@ public record AttachmentAccess(boolean available) implements CustomPacketPayload
 		PayloadTypeRegistry.clientboundPlay().register(TYPE, CODEC);
 		// A new player instance (including respawn) always receives its own first snapshot.
 		var sent = new WeakHashMap<ServerPlayer, Boolean>();
+		ServerEntityLevelChangeEvents.AFTER_PLAYER_CHANGE_LEVEL.register((player, from, to) -> sent.remove(player));
 		ServerTickEvents.END_SERVER_TICK.register(server -> {
 			for (var level : server.getAllLevels()) {
 				for (var player : level.players()) {
 					boolean open = AttachmentNetwork.clientEntryAllowed(player)
 							&& player.isAlive() && !player.isSpectator()
 							&& !CombatState.isActive(player.getUUID()) && !Downed.isDowned(player);
-					if (Boolean.valueOf(open).equals(sent.get(player))) continue;
+					// A periodic positive refresh covers same-level client rebuilds and
+					// expires on the client if updates ever stop reaching this connection.
+					if (Boolean.valueOf(open).equals(sent.get(player)) && (!open || server.getTickCount() % 40 != 0)) {
+						continue;
+					}
 					if (ServerPlayNetworking.canSend(player, TYPE)) {
 						ServerPlayNetworking.send(player, new AttachmentAccess(open));
 						sent.put(player, open);
