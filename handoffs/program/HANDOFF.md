@@ -3,12 +3,15 @@
 > 只由程序组维护。启动顺序：`AGENTS.md` → `PROMPT.md` → 本文件 → `PLAN.md` → `TODO.md`。
 > `HANDOFF.md`（仓库根）只是跨组索引，不要把本文件内容写回去。
 
-## 基线（2026-12-14）
+## 基线（2026-12-15）
 
 - 仓库：本仓库（根目录由操作者决定，下称 `<repo>`），GitHub `SweetDumplingPorridge/g2xmc`。
-- **当前 `main` = `be0b4f0`**（`fix: move the default combat-fire key off vanilla swap-offhand (#85)`）。
-  其下 **#81 2b（`efe8bee`，D99）**、**#78 S5-3（`a746c40`，D97）**、**#79 2a（`49ef4b7`，D98）**
-  已合入；**当前 main 计数 = 355 单测 / 42 类、`All 242 required tests passed`。**
+- **当前 `main` = `e4088a4`**（`feat: let each necromorph remember the last noise it heard (S6-1, D100) (#87)`）。
+  其下 `be0b4f0`（#85 开火键）、`83b8e73`（#86 docs）、`cd7df8a`（#82 D99 记录收尾）、
+  `efe8bee`（#81 S4-4b-2b）、`a746c40`（#78 S5-3，D97）、`49ef4b7`（#79 S4-4b-2a，D98）；
+  **当前 main 计数 = 359 单测 / 43 类、`All 247 required tests passed`**
+  （#87 在 `eaf4525` 实测；CI 5/5）。
+- 上一轮基线（保留作历史）：`main` = **`efe8bee`**（#81 S4-4b-2b，D99）；355 单测 / 242 GameTest。
 - 上一轮基线（保留作历史）：`main` = **`122e4bb`**（S5-2 closeout #77），其下 `05df83c`
   （#76 S5-2，D96）；326 单测 / 39 类、233 GameTest。
 - 上一轮基线（保留作历史）：`main` = **`e237281`**（`docs: record D95 for the noise target fix and correct the SHA counters
@@ -68,7 +71,7 @@
 
 | PR | 分支 / worktree | tip | 状态 |
 | --- | --- | --- | --- |
-| **#85** | `fix/20261215-combat-fire-key` | `b6d42d8` → main `be0b4f0` | **已合入**（squash）；默认开火键 F→B，避开 vanilla `swapOffhand`；K-1..K-8 实机 PASS；S5-3 发包仍 NOT RUN |
+| **#87** | `feat/20261215-s6-1-hearing-memory` / `.wt/s6-1-hearing` | `eaf4525` → main `e4088a4` | **已合入**（squash）；**S6-1 + D100**：`HearingMemory` 只读值 + `NoiseBus#lastHeard`（`WeakHashMap` 弱键）；在既有 40×20×40 盒内为每只尸变体记录，先记忆后转向，不改目标/AI/客户端；359 单测 / 247 GameTest；实机/多人/AI 行为变化 NOT RUN |
 | **#81** | `feat/s4-dev-attachment-supply` | `c8d03c0` → main `efe8bee` | **已合入**（squash）；**S4-4b-2b + D99**：J 屏幕开发测试补给，独立 C2S `attachment_sample_v1`（单字节槽码、服务端选物品/数量/目标格）+ D98 门控 + D93 预算；355 单测 / 242 GameTest；仅开发测试，不是正式获取/经济；实机/专服/多人 NOT RUN |
 | **#79** | `feat/s4-attachment-workbench` | `facb336` → main `49ef4b7` | **已合入**（squash）；**S4-4b-2a + D98**：J 背包手配件屏幕 + 可选 `attachment_access_v1`；330 单测 / 233 GameTest；仅 INVENTORY，不含 LOADOUT/2b；实机/画面/多人 NOT RUN |
 | **#78** | `feat/20261214-s5-3-noise-snapshot` / `.wt/s5-3` | `fb88c27` → main `a746c40` | **已合入**（squash）；**S5-3 + D97**：只读 S2C 快照 `g2xmc:noise_hud_v1`（最近 8 条：kind/位置/半径/来源/维度/`sequence`/`gameTime`）+ 双门控（`-Dg2xmc.noiseHud=true` 且 GAMEMASTER，fail-closed）+ ≤1 包/20 tick 且仅变化时发 + 无接收器（只读是结构事实）；**353 单测 / 42 类，240 GameTest**；六条反向验证精确失败；客户端 UI/渲染 **不做**，实机/HUD 画面/多人/原版客户端 **NOT RUN** |
@@ -92,6 +95,62 @@
 | #44 | `fix/20261212-death-hud` | `8baf923` | **已合并**（D82） |
 | #46 | `fix/20261212-downed-state` | `9f9a0a4` 合并提交 | **已按 D87 合并**（D83）；C3a/C3b 实机 PASS，C3c/E/B 仍待测试组 |
 | #43 | `fix/hud-on-death-screen` | `ebe5fd6` | 已关闭（被 #44 取代） |
+
+## 本轮同步（2026-12-15，**S6-1：听觉记忆（只读基础设施）**，PR #87，D100）
+
+- **基线**：原 `origin/main` = **`be0b4f0`**（#85 开火键修复）；合入后 main = **`e4088a4`**。
+  隔离 worktree **`.wt/s6-1-hearing`**，分支 `feat/20261215-s6-1-hearing-memory`，
+  产品提交 **`eaf4525`**，PR **#87**（已审核 APPROVE、CI 5/5、squash 合入）。
+  **没有**动 `.wt/cloud-*` 或其它 worktree，没有改 `handoffs/review.md` / `test.md` / `art*` / `security*`。
+- **为什么是这一项**：`逻辑实现文档-v0.1.md` §5.5 把听觉写成
+  `HearingSensor → HEARD_POS / HEARD_INTENSITY / LAST_HEARD_TICK → 状态迁移`。S5 系列
+  （D94/D95/D96/D97）已经把噪音总线做成唯一入口，但总线上只有**全局**读数
+  （`last()` / `history()`）：它回答"世界上最后响过什么"，**不回答"这个身体最后听见了什么"**。
+  S6-1 只补这一块，且明确只读：记录，不判定。
+- **既有盒/目标规则是否妨碍记忆**：**没有**。`emit` 里原本就
+  `getEntitiesOfClass(Mob.class, AABB.ofSize(position, radius*2, radius, radius*2), mob -> mob.isAlive() && mob instanceof NecromorphMob)`
+  ——枚举**在**「找最近的玩家」之前，盒内每只尸变体都进循环体，与有没有玩家无关。
+  所以记忆写在循环体第一行即可，**盒、判据、`setTarget(nearest)`、优先级一行未改**。
+  唯一需要顺带确认的是盒的**判定语义**：`Level#getEntitiesOfClass` 用的是实体
+  **bounding box 与盒相交**，不是中心点包含（本轮"盒外"用例最初按 11 格竖直偏移写，
+  结果尸变体 1.95 格高的包围盒插进了盒内下沿而假红，改成 13 格并把前置条件写成
+  `!getBoundingBox().intersects(box)`）。
+- **落点（3 改 + 2 新）**：新 `noise/HearingMemory.java`（record：
+  position / gameTime / sequence / kind / loudness / radius；构造器拒绝 null、负、非有限；
+  包内工厂 `of(sequence, gameTime, snapshot)` 一处装配，包外只能经 `lastHeard` 拿到）、
+  `src/test/java/dev/g2xmc/HearingMemoryTest.java`（4 条）；改 `noise/NoiseBus.java`
+  （`WeakHashMap<Mob, HearingMemory> hearing`、循环体内先记录、`remember(...)` 改回返回
+  `HistoryEntry` 以复用 `sequence`、新 `lastHeard`、`clear()` 一并清空并写明计数口径）、
+  `noise/NoiseGameTest.java`（+5 条）、`DECISIONS.md`（**D100**：索引行 + 正文）。
+  **没有新依赖、没有版本变更、没有 Mixin、没有客户端/渲染/网络包、没有新包。**
+- **`/g2 noise` 未改**：现有格式已覆盖 kind/位置/响度/半径/来源；本切片加一行会把"基础设施"
+  变成"读数改造"，没有需求支撑。
+- **测试（JDK 25，本机 `.wt/s6-1-hearing`，head `eaf4525`）**：`build` **359 单测 / 43 类**，
+  0 失败 0 错误 0 跳过（main 355/42 + 4）；`runGameTest`
+  **`247 GAME TESTS COMPLETE`、`BUILD SUCCESSFUL`、无 `required tests failed`**
+  （main 242 + 5）。新增 GameTest：盒内听见→六字段与 snapshot 一致且 `sequence` 与最新历史条目
+  相同；盒外（竖直 13 格、距离 < 20 半径但超出 `r/2` 竖直半高）不记；第二次噪音覆盖
+  （kind/位置/响度/`sequence+1` 逐项）；`clear()` 后为空；**半径内没有玩家时仍记录且
+  `target` 仍为 `null`**（"记忆不是 target 的副产物"）。
+- **反向验证（改坏 → 确认精确失败 → 恢复）**：只删掉 `hearing.put(...)` 一条语句 →
+  **4 条精确失败**，原文：
+  1. `a body inside the box must remember the noise it heard on tick 0`；
+  2. `a body must remember a noise it heard even when no player is in reach, so that hearing does not depend on the reaction succeeding on tick 0`；
+  3. `precondition: the first noise must reach the body on tick 0`（覆盖用例前置）；
+  4. `precondition: the body must have heard the noise on tick 0`（clear 用例前置）。
+  恢复后 `build` 359/359、`runGameTest` 247/247 全绿。**"盒外不记"那条结构上抓不到漏记**
+  （它断言"没有"），如实不计入反向验证。
+- **DEFERRED（明确不做）**：警觉状态迁移 / Goal / Sensor / SmartBrainLib 类型 / 任何 AI 优先级；
+  听觉与视觉的仲裁；记忆的持久化（实体移除即回收是设计，不是缺口）；球形听觉（D95 仍是方盒）。
+- **NOT RUN**：真实客户端、专服/多人、**AI 行为变化**（S6-2 未做，本切片不改变任何行为）、
+  画面/粒子、寻路。`runGameTest` 跑在专用服务端上，**不构成实机 PASS**。
+- **下一步（S6-2，需 owner 输入）**：`逻辑实现文档` §5.5/§7 的
+  `CALM/SUSPICIOUS/SEARCHING/COMBAT/RETURN` **迁移条件没有给出**（响度阈值、重复噪音升级窗口、
+  到达记忆点后的停留、丢失目标后的回落、听觉与视觉的优先级）。这些是玩法数值，不是实现细节；
+  owner 给出之前不动 AI，也只在那时谈重量/半径阈值（当前 `EXPLOSION_BASE_LOUDNESS` /
+  权重 / `MAX_RADIUS` 全部未改）。
+- **CI**：`gh pr create` 仍撞 GraphQL TLS 超时，本条 PR 走 REST 建（#87）；
+  **本轮没有取 CI 结论**，359/247 是本机实测值。
 
 ## 本轮同步（2026-12-14，**S5-3：只读噪音快照契约（S2C）**，PR #78，D97）
 
