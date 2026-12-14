@@ -24,6 +24,7 @@ import dev.g2xmc.attachment.AttachmentNetwork.InstallPayload;
 import dev.g2xmc.attachment.AttachmentNetwork.RemovePayload;
 import dev.g2xmc.attachment.AttachmentNetwork.Reply;
 import dev.g2xmc.attachment.AttachmentNetwork.WeaponSource;
+import dev.g2xmc.attachment.AttachmentSample;
 import dev.g2xmc.attachment.AttachmentSlot;
 import io.netty.buffer.Unpooled;
 import net.minecraft.core.RegistryAccess;
@@ -60,6 +61,29 @@ class AttachmentIntentCodecTest {
 
 	private static JsonObject json(Path path) throws IOException {
 		return JsonParser.parseString(Files.readString(path, StandardCharsets.UTF_8)).getAsJsonObject();
+	}
+
+	@Test
+	void sampleAllowsOnlyTheTwoExplicitSingleByteSlots() {
+		for (int i = 0; i < 256; i++) {
+			AttachmentSample sample = AttachmentSample.CODEC.decode(bytes(i));
+			assertEquals(i == 0 || i == 1, sample.valid());
+			RegistryFriendlyByteBuf out = buffer();
+			AttachmentSample.CODEC.encode(out, sample);
+			assertEquals(1, out.readableBytes());
+			assertEquals(i, out.readUnsignedByte());
+		}
+		assertThrows(RuntimeException.class, () -> AttachmentSample.CODEC.decode(buffer()));
+	}
+
+	@Test
+	void sampleMessagesAreLocalized() throws IOException {
+		for (String language : List.of("en_us", "zh_cn")) {
+			JsonObject lang = json(LANG.resolve(language + ".json"));
+			for (String name : List.of("supply", "confirmSupply", "supplyHint", "stocked", "granted", "full")) {
+				assertFalse(lang.get("g2xmc.kit." + name).getAsString().isBlank());
+			}
+		}
 	}
 
 	// ---- round trips and a fixed size -------------------------------------

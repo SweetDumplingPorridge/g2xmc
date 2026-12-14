@@ -6,11 +6,11 @@
 ## 基线（2026-12-14）
 
 - 仓库：本仓库（根目录由操作者决定，下称 `<repo>`），GitHub `SweetDumplingPorridge/g2xmc`。
-- **当前 `main` = `122e4bb`**（`docs: record S5-2 and finish the D96 closeout (#77)`，只改
-  `DECISIONS.md` + `handoffs/program/*` + 根 `HANDOFF.md`）。其下 **`05df83c`**（**#76 S5-2**，
-  squash，D96；product head `80f0675`：`CreeperMixin` 引信爆炸 + `NoiseBus` 有界 32 条历史 +
-  `/g2 noise history` + 换弹口径收口）。**当前 main 计数 = 326 单测 / 39 类、
-  `All 233 required tests passed`。**
+- **当前 `main` = `efe8bee`**（`feat: add development-only attachment samples to the J screen (S4-4b-2b) (#81)`）。
+  其下 **#78 S5-3（`a746c40`，D97）**、**#79 云端 UI 2a（`49ef4b7`，D98）** 已合入；
+  **当前 main 计数 = 355 单测 / 42 类、`All 242 required tests passed`。**
+- 上一轮基线（保留作历史）：`main` = **`122e4bb`**（S5-2 closeout #77），其下 `05df83c`
+  （#76 S5-2，D96）；326 单测 / 39 类、233 GameTest。
 - 上一轮基线（保留作历史）：`main` = **`e237281`**（`docs: record D95 for the noise target fix and correct the SHA counters
   (#74)`，只改 `DECISIONS.md` + `handoffs/program/*`）。其下 **`5ab0d74`**（**#73 S5 目标侧修正**，
   squash，D95；**产品代码只有 `NoiseBus.java` + `NoiseGameTest.java` 两个文件**）、
@@ -54,7 +54,9 @@
   （`edd6cac` / `087e4a0`）；**S4-4b-1（C2S 意图层，D93）已合入 `3108e57`**；
   **D80 的同 tick 槽位缺口已由 D91 实现并合入（#67，`f4e9636`）**；D91 只覆盖已挂钩的
   `Inventory` 写入口，残余见其正文；普通玩家入口仍未开放。
-  S4-4b 的安装界面/键位与获取途径（配方/掉落/商店）仍未做。
+  **S4-4b-2a 安装界面/键位（#79，D98）与 2b 开发期补给（#81，D99）已合入**，但都只在
+  显式 `-Dg2xmc.attachments=true` + GAMEMASTER 下可用；正式配方/掉落/商店仍未做，
+  普通玩家入口仍未开放。
 - JDK 25：由操作者设置 `JAVA_HOME` 指向本机 JDK 25；文档不写死安装路径。
   本机 `JAVA_HOME` 默认可能仍指向 JDK 21，跑 Gradle 前显式改成 JDK 25。
 - 网络：Maven 用 Aliyun 镜像。本机 `gh` 现可用（`gh pr create/edit/view/checks` 均成功），
@@ -66,6 +68,7 @@
 
 | PR | 分支 / worktree | tip | 状态 |
 | --- | --- | --- | --- |
+| **#81** | `feat/s4-dev-attachment-supply` | `c8d03c0` → main `efe8bee` | **已合入**（squash）；**S4-4b-2b + D99**：J 屏幕开发测试补给，独立 C2S `attachment_sample_v1`（单字节槽码、服务端选物品/数量/目标格）+ D98 门控 + D93 预算；355 单测 / 242 GameTest；仅开发测试，不是正式获取/经济；实机/专服/多人 NOT RUN |
 | **#79** | `feat/s4-attachment-workbench` | `facb336` → main `49ef4b7` | **已合入**（squash）；**S4-4b-2a + D98**：J 背包手配件屏幕 + 可选 `attachment_access_v1`；330 单测 / 233 GameTest；仅 INVENTORY，不含 LOADOUT/2b；实机/画面/多人 NOT RUN |
 | **#78** | `feat/20261214-s5-3-noise-snapshot` / `.wt/s5-3` | `fb88c27` → main `a746c40` | **已合入**（squash）；**S5-3 + D97**：只读 S2C 快照 `g2xmc:noise_hud_v1`（最近 8 条：kind/位置/半径/来源/维度/`sequence`/`gameTime`）+ 双门控（`-Dg2xmc.noiseHud=true` 且 GAMEMASTER，fail-closed）+ ≤1 包/20 tick 且仅变化时发 + 无接收器（只读是结构事实）；**353 单测 / 42 类，240 GameTest**；六条反向验证精确失败；客户端 UI/渲染 **不做**，实机/HUD 画面/多人/原版客户端 **NOT RUN** |
 | **#76** | `feat/20261214-s5-2-noise-followups` / `.wt/s5-2` | `80f0675` → main `05df83c` | **已合入**（squash）；**S5-2 + D96**：Creeper 引信爆炸接噪音（`CreeperMixin` @ `Creeper#explodeCreeper` HEAD，common 配置，只对 `ServerLevel`+`NecromorphCreeper` 生效）+ `NoiseBus` 有界 32 条 FIFO 历史 + `/g2 noise history` + 换弹消音器口径收口；**326 单测 / 39 类，233 GameTest**（`80f0675` 实测）；三条反向验证精确失败；那之后 UI/可视化交给云端组（PR #75），其**服务端契约**由 #78（D97）补上 |
