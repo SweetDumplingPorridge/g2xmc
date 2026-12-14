@@ -95,8 +95,8 @@
 | [D92](#d92--s4-4a-配件物品与服务端安装卸下的口径) | 2026-12-13 | S4-4a 配件物品 id、服务端安装/卸下口径 | 已随 #61 合入 main `39bcc65`；**修订一**：拒绝非默认组件的配件，卸下仍返回默认栈（完整保留 DEFERRED） |
 | [D93](#d93--s4-4b-1-配件安装与卸下的-c2s-意图与服务端自解析) | 2026-12-13 | S4-4b-1 C2S 意图、服务端自解析、门控/限流/反馈 | 已随 #65 合入 main `3108e57`；UI/获取途径/实机仍 DEFERRED |
 | [D94](#d94--s5-噪音事件模型与可插拔-noisemodel) | 2026-12-13 | S5 噪音事件模型 + 可插拔 `NoiseModel`（枪声/换弹/爆炸接入） | 已随 #69 合入 main `1ca95b1`（feature head `9a8da8a`，基线 `3290503`）；换弹不受消音器 DEFERRED；Creeper 引信/实机/多人/画面 NOT RUN；**目标侧口径由其后的 D95 更正**（原 `g2_infected` 过滤不匹配任何实体） |
-| [D95](#d95--噪音目标侧的尸变体判定与最近玩家口径d94-更正) | 2026-12-14 | 噪音目标侧：统一尸变体判定 + 保留「离怪最近」+ 排除倒地（D94 更正） | 已在 Draft PR **#73**（`fix/20261214-noise-targets`，head `3f4bd4d`，实测/CI 基线 `fcf42e3`，基线 `010b7a4`）；实机/多人/画面 NOT RUN，球形听觉另立设计 |
-| [D96](#d96--s5-2-苦力怕引信噪音与有界历史) | 2026-12-14 | S5-2：Creeper 引信爆炸接噪音、有界事件历史、换弹消音器口径 | 已在 Draft PR **#76**（`feat/20261214-s5-2-noise-followups`，head `80f0675`，基线 `e237281`）；UI/可视化 DEFERRED 给云端组（PR #75），实机/多人 NOT RUN |
+| [D95](#d95--噪音目标侧的尸变体判定与最近玩家口径d94-更正) | 2026-12-14 | 噪音目标侧：统一尸变体判定 + 保留「离怪最近」+ 排除倒地（D94 更正） | 已随 #73 合入 main `5ab0d74`（产品 head `6b53a2e`；实测/CI 基线 `fcf42e3`）；实机/多人/画面 NOT RUN，球形听觉另立设计 |
+| [D96](#d96--s5-2-苦力怕引信噪音与有界历史) | 2026-12-14 | S5-2：Creeper 引信爆炸接噪音、有界事件历史、换弹消音器口径 | 已随 #76 合入 main `05df83c`（产品 head `80f0675`）；UI/可视化 DEFERRED 给云端组（PR #75），实机/多人 NOT RUN |
 
 ---
 
@@ -2527,7 +2527,7 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
   计划书没有要求它，S4 的配件语义也只写了「只改噪音、不改成命中」。
   所以本条把它从 **DEFERRED** 升级为**已决定的行为**：将来要反过来（换弹也受消音器），
   必须新开一条决策写明设计理由，而不是改一个常量。
-- **落点**（5 改 + 2 新）：新增 `src/main/java/dev/g2xmc/mixin/server/CreeperMixin.java`、
+- **落点**（6 改 + 2 新）：新增 `src/main/java/dev/g2xmc/mixin/server/CreeperMixin.java`、
   `src/test/java/dev/g2xmc/command/NoiseHistoryOutputTest.java`（6 条单测）；
   改 `noise/NoiseBus.java`（`HISTORY_LIMIT`、`HistoryEntry`、`Deque` + `remember`、`history()`、
   `clear()` 清历史并把返回值改成条数）、`entity/NecromorphCreeper.java`

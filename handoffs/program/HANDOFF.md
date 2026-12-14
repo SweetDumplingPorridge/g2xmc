@@ -6,8 +6,11 @@
 ## 基线（2026-12-14）
 
 - 仓库：本仓库（根目录由操作者决定，下称 `<repo>`），GitHub `SweetDumplingPorridge/g2xmc`。
-- `main` = **`1ca95b1`**（`feat: route gunshot, reload and explosion noise through a NoiseModel
-  (S5-1) (#69)`，squash；feature head `9a8da8a`）。其下 `8fae734`（**#71 D91 测试补强记录**，
+- `main` = **`e237281`**（`docs: record D95 for the noise target fix and correct the SHA counters
+  (#74)`，只改 `DECISIONS.md` + `handoffs/program/*`）。其下 **`5ab0d74`**（**#73 S5 目标侧修正**，
+  squash，D95；**产品代码只有 `NoiseBus.java` + `NoiseGameTest.java` 两个文件**）、
+  `010b7a4`（#72 S5-1 记录收尾）、`1ca95b1`（**#69 S5-1 噪音事件模型**，squash；feature head
+  `9a8da8a`）。更早：`8fae734`（**#71 D91 测试补强记录**，
   只改 `handoffs/`）、`661c160`（**#70 D91 test-only 补强**，`SliceGameTest` +57/−2、不加用例）、
   `3290503`（#68；**只改文档**：`DECISIONS.md` 的 D80 残余措辞 + `handoffs/`，含 review 组文件，
   **无产品代码**）、`f4e9636`（**#67 D91 战斗背包槽位写计数**，squash）、
@@ -18,27 +21,30 @@
   `cee689f`（#59 记录收尾）、`1c1e00b`（#58 D90 记录）、`563f3f8`（#57 数字键守卫 squash）、
   `b3c53dc`（#56 S4 数据/效果），再往下是 #54/#47/#42/#49–#52/#39/#41/#44/#46。
 - main 基线计数：`build` **319 单测 / 38 类**（37 类 + `NoiseModelTest`）、
-  `runGameTest` **`All 227 required tests passed`**
-  （#61 的 275+3 / 190+10，#64 的 +0/+4，#65 的 +14/+10，#67 的 +12/+7，#69 的 +15/+6；
-  #70 改的是既有 3 条用例、#71 只改 handoffs，两者都不改计数）。
-  **产品代码含 #64、#65、#67 与 #69**；`8867214`/`3290503` 只改 handoffs，`661c160` 只改测试。
+  `runGameTest` **`All 229 required tests passed`**
+  （#61 的 275+3 / 190+10，#64 的 +0/+4，#65 的 +14/+10，#67 的 +12/+7，#69 的 +15/+6，
+  #73 的 +0/+2；#70 改的是既有 3 条用例、#71/#72/#74 只改文档，三者都不改计数）。
+  **产品代码含 #64、#65、#67、#69 与 #73**；`8867214`/`3290503`/`010b7a4`/`e237281` 只改文档，
+  `661c160` 只改测试。
 - **计数与 SHA 的对应（别混用；这是本轮修正的一处记录错误）**：
   - **304 单测 / 221 GameTest** = #70 自己的 head **`440a554`**（合入为 `661c160`）——**#69 之前**的
     基线，也是 D91 当时的计数。旧记录曾把这一行写成 319/227，是把后来的 S5-1 计数套到了 #70 上。
   - **319 单测 / 227 GameTest** = S5-1 落地后的组合基线：feature head **`9a8da8a`**，合入 main
     **`1ca95b1`**；docs 基线 **`010b7a4`** 上仍是这两个数。
   - **319 单测 / 229 GameTest** = #73 在 **`fcf42e3`** 上的实测值（= 上一条的 319/227 +
-    `NoiseGameTest` 2 条；本条不加单测）。**#73 现在的 head 是 `3f4bd4d`**（只清理夹具/注释，
-    同 2 文件、同 8 条 GameTest），这 229 **没有**在它上面复跑。**229 也不能当作 main 的计数**，
-    main 在 #73 合入前仍是 227。
+    `NoiseGameTest` 2 条；本条不加单测）。#73 的最终 head 是 `3f4bd4d`（只清理夹具/注释），
+    229 没有在它上面复跑；**#73 已以 `5ab0d74` 合入 main，所以 main 现在是 319/229**。
+  - **326 单测 / 233 GameTest** = **#76（S5-2）** 在 head **`80f0675`** 上实测（= main 的 319/229 +
+    7 单测 + 4 GameTest）；head 的 `f363165` 只是 docs-only 提交，未在它上面复跑。
 - S5 状态：**S5-1（噪音事件模型 + 可插拔 `NoiseModel`，D94）已合入 main `1ca95b1`**
   （feature head `9a8da8a`，分支 `feat/20261213-s5-noise-model` / `.wt/s5-noise`，基线 `3290503`）；
-  该分支上 `build` **319 单测 / 38 类**、`runGameTest` **All 227 required tests passed**，
-  与 main 合并后的计数一致。**但 S5-1 的「AI 目标响应」这一半当时是空的**：`NoiseBus` 用
-  `g2_infected` 标签过滤，而没有任何实体带这个标签，所以事件/快照是真的、**目标响应是零**；
-  由 **D95**（#73，head `3f4bd4d`，Draft）改成 `mob instanceof NecromorphMob` + `Necromorphs::canAttack`
-  之后才成立。S5 的其余部分（噪音可视化、Creeper 引信爆炸、事件历史/按维度分桶、玩法平衡）
-  仍未做，见 `TODO.md` 的 S5-2。
+  该分支上 `build` **319 单测 / 38 类**、`runGameTest` **All 227 required tests passed**。
+  S5-1 的「AI 目标响应」当时是空的（`g2_infected` 标签没有任何实体匹配，事件/快照是真的、
+  **目标响应是零**），由 **D95 修正并已随 #73 合入 main `5ab0d74`**：
+  `mob instanceof NecromorphMob` + `Necromorphs::canAttack`，规则（方盒 `40×20×40`、离怪最近）逐位不变。
+  **S5-2（本条记录）接上了 Creeper 引信爆炸与事件历史**，并关闭了换弹消音器这条 DEFERRED，
+  见 **D96 / PR #76**（Draft）。S5 仍未做的只有**噪音可视化/HUD**（已交云端工作组，PR #75）
+  与**玩法平衡**（等 S6 听觉状态机）。
 - S4 状态：S4-1/S4-2/S4-3 在 main（D89）；**S4-4a（D92）与其修订一（D92 rev1）已合入**
   （`edd6cac` / `087e4a0`）；**S4-4b-1（C2S 意图层，D93）已合入 `3108e57`**；
   **D80 的同 tick 槽位缺口已由 D91 实现并合入（#67，`f4e9636`）**；D91 只覆盖已挂钩的
@@ -55,7 +61,9 @@
 
 | PR | 分支 / worktree | tip | 状态 |
 | --- | --- | --- | --- |
-| **#73** | `fix/20261214-noise-targets` / `.wt/noise-targets` | `3f4bd4d`（实测/CI 基线 `fcf42e3`） | **Draft**，等审核/owner 处置；**S5 目标侧补丁 + D95**（`NoiseBus` 的类型过滤改 `instanceof NecromorphMob`、最近玩家加 `Necromorphs::canAttack`）+ `NoiseGameTest` 2 条；**319 单测 / 229 GameTest**（在 `fcf42e3` 上实测且 CI 5/5；`3f4bd4d` 只清理夹具/注释、仍同 2 文件同 8 条 GameTest，其 CI 亦 5/5，但 319/229 未在本机对该 head 复跑）；三条反向验证精确失败；实机/画面/多人/寻路 **NOT RUN**，球形听觉另立设计 |
+| **#76** | `feat/20261214-s5-2-noise-followups` / `.wt/s5-2` | `80f0675`（head `f363165`，docs-only 提交） | **Draft**，等审核/owner 处置；**S5-2 + D96**：Creeper 引信爆炸接噪音（`CreeperMixin` @ `Creeper#explodeCreeper` HEAD，common 配置，只对 `ServerLevel`+`NecromorphCreeper` 生效）+ `NoiseBus` 有界 32 条 FIFO 历史 + `/g2 noise history` + 换弹消音器口径收口；**326 单测 / 39 类，233 GameTest**（`80f0675` 实测）；三条反向验证精确失败；UI/可视化 **DEFERRED 给云端组（PR #75）**，实机/多人/画面 **NOT RUN** |
+| **#74** | `docs/20261214-noise-targets` / `.wt/noise-targets-docs` | → main `e237281` | **已合入**（squash）；只改 `DECISIONS.md` + `handoffs/program/*`，**无产品代码/无测试改动** |
+| **#73** | `fix/20261214-noise-targets` / `.wt/noise-targets` | `3f4bd4d` → main `5ab0d74` | **已合入**（squash）；**S5 目标侧补丁 + D95**（`NoiseBus` 的类型过滤改 `instanceof NecromorphMob`、最近玩家加 `Necromorphs::canAttack`）+ `NoiseGameTest` 2 条；**319 单测 / 229 GameTest**（在 `fcf42e3` 上实测且 CI 5/5；`3f4bd4d` 只清理夹具/注释、仍同 2 文件同 8 条 GameTest）；三条反向验证精确失败；实机/画面/多人/寻路 **NOT RUN**，球形听觉另立设计 |
 | **#71** | `docs/20261214-d91-test-followup` / `.wt/d91-tests-docs` | `7f7ab01` → main `8fae734` | **已合并**（squash）；只改 `handoffs/program/{HANDOFF,PROMPT,TODO}.md`，**无产品代码/无测试改动** |
 | **#70** | `test/20261214-d91-restore-assertions` / `.wt/d91-tests` | `440a554` → main `661c160` | **已合并**（squash）；test-only；D91 测试缺口——`removeItemNoUpdate`/`clearContent` 在**恢复前**断言版本已 +1，`pickSlot` 补「被交换槽版本确实变化」的正向断言；`SliceGameTest` +57/−2，**304 单测 / 221 GameTest**（**它自己的 head `440a554`**，当时 main 还没合 #69，改的是既有 3 条用例所以不加计数）；反向验证 3 条精确失败；CI 5/5（首次 `build` 挂在 GitHub 侧工件上传 `The server is busy.`，`Build and test` 本身成功，重跑该 job 后全绿）；不碰产品代码/注入点 |
 | **#69** | `feat/20261213-s5-noise-model` / `.wt/s5-noise` | `9a8da8a` → main `1ca95b1` | **已合并**（squash）；**S5-1 + D94**：`NoiseEvent`（kind/位置/维度/来源/基础响度/乘数）+ 可插拔 `NoiseModel` + 默认 `WeightedNoiseModel`（占位数值逐位不变 + `EXPLOSION` 2.5 + 上限 128）+ 枪声/换弹/爆炸接入 + `/g2 noise` 打印快照；**319 单测 / 227 GameTest**；反向验证 3 条精确失败；换弹不受消音器 **DEFERRED**；Creeper 引信/实机/多人/画面 **NOT RUN** |
@@ -73,6 +81,92 @@
 | #44 | `fix/20261212-death-hud` | `8baf923` | **已合并**（D82） |
 | #46 | `fix/20261212-downed-state` | `9f9a0a4` 合并提交 | **已按 D87 合并**（D83）；C3a/C3b 实机 PASS，C3c/E/B 仍待测试组 |
 | #43 | `fix/hud-on-death-screen` | `ebe5fd6` | 已关闭（被 #44 取代） |
+
+## 本轮同步（2026-12-14，**S5-2：Creeper 引信噪音 + 有界事件历史 + 换弹口径**，PR #76，D96）
+
+- **基线**：`origin/main` = **`e237281`**（#74 docs），产品代码 **`5ab0d74`**（#73）。
+  隔离 worktree **`.wt/s5-2`**，分支 `feat/20261214-s5-2-noise-followups`，
+  产品提交 **`80f0675`**，其后一个 docs-only 提交 **`f363165`**（只写 PR # 与实测 head）。
+  **没有**合并、没有 push `main`、**没有开 PR 以外的动作**，也没有动 `.wt/cloud-*` 或其它 worktree。
+- **为什么是这三件事**：D94 的 DEFERRED 列了「换弹不受消音器」与「**Creeper 引信爆炸未接**」，
+  D95 的 DEFERRED 又重述了「`NoiseBus` 事件历史/分桶」与同一条 Creeper 缺口。
+  三条都是 S5 自己写下的未完成项，本轮收口（可视化**不**收口，已交云端工作组 PR #75）。
+- **Creeper 为什么是真缺口**：被转化的苦力怕 = `NecromorphVariants.typeFor(CREEPER)` →
+  `G2Entities.NECROMORPH_CREEPER` → `NecromorphCreeper extends Creeper`，靠**原版引信**扩散，
+  从不经过 `NecromorphEntity#die`；而 S5-1 接的两个爆炸点是「slam 结算」与「`NecromorphEntity`
+  的 BOMBER 自杀」。所以地图上最响的东西恰好是噪音框架看不见的那一个。
+- **注入点（已用 `javap` 在 26.2 的解析 jar 上逐字核对）**：`CreeperMixin` @
+  `Creeper#explodeCreeper` 的 `HEAD`。`private void explodeCreeper();`（描述符 `()V`），
+  全类**只有一个**同名方法，调用点**只有一处**（`Creeper#tick` 里 `swell >= maxSwell` 之后）。
+  **否决 `ServerLevel#explode`**：它是全游戏所有爆炸的漏斗，要在里面认出一种实体就得对每一发爆炸
+  做 `instanceof` 过滤，过滤器错一个判断就会把无关爆炸静默算到苦力怕头上——正是 D95 刚修过的缺陷；
+  `explodeCreeper` 体内「这是谁的爆炸」的答案是 `this`，不需要过滤。选 `HEAD` 不选 `TAIL`：
+  `HEAD` 在 `dead = true` / `discard()` **之前**，实体还是世界的正常成员。
+  **不 `@Shadow` 任何原版字段**（只读 `level()`/`position()`/`getUUID()` + 自己类上的标志）。
+- **作用域与配置**：先判 `NecromorphCreeper`（原版苦力怕立刻返回），再判
+  `level() instanceof ServerLevel`（物理客户端惰性；单人世界里逻辑服务端与客户端同 JVM 不同 level，
+  所以只发一次）。因此注册在 **common** 配置（`g2xmc.common.mixins.json` 的 `mixins` 数组），
+  不是 server-only —— 与 `FoodDataMixin`/`InventoryMixin` 同一条理由，并由
+  `MixinEnvironmentTest` 新增的一条守卫钉住「environment `*` + 该包 + `mixins` 数组 + 只注册一次」。
+  `defaultRequire: 1`，目标找不到就启动即失败。
+- **一次爆炸一条**：来源 = 该实体 UUID，位置 = 实体位置，响度复用 D94 共享锚点（20 格）；
+  「一次」由 `NecromorphCreeper#claimFuseNoise()` **声明**（第二次返回 `false`），
+  不是从原版控制流推断。与 `DangerZones` / `NecromorphEntity#die` 无交集，不重复计费。
+  不走引信、被玩家直接打死的 `NecromorphCreeper` **不爆炸也不发噪音**（原版语义，不是新行为）。
+- **事件历史**：`NoiseBus.HISTORY_LIMIT = 32`、内部 `Deque<HistoryEntry>`、FIFO 淘汰最旧、
+  `history()` 返回 `List.copyOf` **只读副本**、`clear()` 与最近记录一起清空（`ServerState.reset`
+  已经调它）。条目 = `(sequence, gameTime, snapshot)`：`sequence` 单调且 `clear()` 归零，
+  是唯一可靠的**顺序**依据（GameTest 的 level `gameTime` 是冻结的），`gameTime` 供操作者对日志。
+  `clear()` 返回值口径从「有记录 1」改成「丢掉的**条数**」——在 0/1 旧语义上完全兼容
+  （`SliceGameTest` 的 `clear() == 0` 断言未改），但多记了「丢了多少」。
+- **`/g2 noise history`**：仍挂 `G2Permissions::debug`；`noise` 原行为不变（打印最近一条），
+  新增子命令打印整个窗口。每行含 **kind / 位置 / 半径 / 来源 / 时间**（`#sequence` 与 `t=` 并列）。
+  行格式抽成包私有纯函数 `G2Commands.describeNoiseHistory`，因此不需要命令源或世界就能单测。
+  空历史打印「噪音历史: 无记录」。
+- **换弹口径（D96 决定，关闭 D94 DEFERRED 1）**：**保持「换弹不受消音器影响」**，因子恒 `1.0`，
+  现有两条 GameTest（因子 1.0 / 受消音与裸枪半径相同）**原样保留、未弱化**。
+  理由：消音器压的是**枪口报告**，弹匣入位是机械声；把换弹也压下去等于让消音器顺带送一份隐蔽收益，
+  那是玩法平衡决定，计划书没有要求。该条从 **DEFERRED 升级为已决定的行为**：要反转必须新开决策写明理由。
+- **落点（7 改 + 2 新，产品代码 9 文件）**：新 `mixin/server/CreeperMixin.java`、
+  `src/test/java/dev/g2xmc/command/NoiseHistoryOutputTest.java`；改 `noise/NoiseBus.java`、
+  `entity/NecromorphCreeper.java`、`command/G2Commands.java`、`noise/NoiseGameTest.java`、
+  `resources/g2xmc.common.mixins.json`、`src/test/java/dev/g2xmc/MixinEnvironmentTest.java`、
+  `DECISIONS.md`（**D96**）。**没有新依赖、没有版本变更、没有 client-only 类，
+  没有改权重/半径/上限，没有改枪声与换弹的事件参数。**
+- **测试（JDK 25，本机 `.wt/s5-2`，head `80f0675`）**：`cleanTest build --console=plain`
+  **326 单测 / 39 类**，0 失败 0 错误 0 跳过（main 319/38 + 7）；`runGameTest --console=plain`
+  **`All 233 required tests passed`**（`233 GAME TESTS COMPLETE`，main 229 + 4）。
+  新增 GameTest：真实 `NecromorphCreeper` 引信爆炸（`spawnBody` → `ignite()` → 逐 tick 推进真实
+  `Creeper#tick` → 断言恰好一条 EXPLOSION、kind/响度/因子/来源/**引爆前记录的位置**/维度/半径 20/
+  历史 1 条 + 第二次 `claimFuseNoise()` 被拒）、**原版苦力怕对照**（先断言**确实炸了**，再断言
+  0 发射、`last()` 与历史皆空）、历史有界/FIFO/顺序（连发 40 → 停在 32、最旧是第 9 条、
+  最新是第 40 条、相邻 `sequence` +1、**按位置**验证被淘汰的正是最前 8 条）、
+  `clear()` 连历史一起清（`== 3` → 皆空 → 再 `== 0` → `sequence` 从 0 重开）。
+  新增单测 7 条：`NoiseHistoryOutputTest` 6 条（行格式逐项 / 无来源打印「无来源」且不出现 `null` /
+  行序=条目序 / 空历史 0 行 / `HISTORY_LIMIT == 32` / 清空后为空且不超窗口）+
+  `MixinEnvironmentTest` 1 条（mixin 登记守卫）。
+- **反向验证（改坏 → 确认精确失败 → 恢复；每次只拆一处）**：
+  1. **删掉 Creeper 的 emit**（注释掉 `CreeperMixin` 里那条 `NoiseBus.emit`，其余判定保留）→
+     `1 required tests failed`：
+     `g2xmc:noise_game_test_a_necromorph_creeper_fuse_emits_one_explosion_event: one fuse detonation must emit exactly one noise event, emitted 0 on tick 0`；
+  2. **破坏历史上限**（删掉 `remember` 里的 FIFO trim）→ `1 required tests failed`：
+     `g2xmc:noise_game_test_the_noise_history_keeps_the_newest_emissions_in_order: the history must stop at 32 entries, kept 40 of 40 on tick 0`；
+  3. **把 `CreeperMixin` 从 common 配置摘掉**（新守卫自身的反向验证）→ `5 tests completed, 1 failed`：
+     `MixinEnvironmentTest.theCreeperFuseMixinLoadsWhereTheLogicalServerRuns() … CreeperMixin must be registered in a mixin config: an unregistered mixin compiles fine and silently stops the creeper fuse from emitting noise ==> expected: <true> but was: <false>`。
+  三处恢复后重跑：`cleanTest build` 326/326、`runGameTest` 233/233 全绿，`DecisionsIndexTest` 6/6。
+- **CI**：本轮**没有**取 CI 结论（`gh` 在本机的 Go TLS 握手仍超时，改用 REST 建 PR）；
+  326/233 是本机实测值，不用 CI 日志替代。
+- **DEFERRED（明确不做）**：
+  1. **UI / 可视化 / HUD** → **云端工作组 PR #75**，本 PR 不碰、也不引用其测试数；本切片只做
+     聊天栏文本读数；
+  2. 球形听觉 / 以爆炸点为中心（仍走 D95 的方盒 + 离怪最近，一行未改；属 S6）；
+  3. `BLOCK` / `HURT` 仍无发射点；声音/音量未改；
+  4. 历史的按 kind 分桶/统计、历史下发客户端、历史持久化。
+- **NOT RUN**：实机/画面（真实客户端上的引信听感、`/g2 noise history` 在真实聊天栏的排版、
+  爆炸是否真的把尸变体引向目标）、专服/多人、**Mixin 在单人世界的实机加载**、
+  数值平衡、历史窗口 32 的手感。`runGameTest` 跑在专用服务端上，**不构成实机 PASS**。
+- **下一步**：等审核处置 #76；S5 的服务端部分到此收口，剩下的是云端组的可视化和 S6 听觉状态机
+  （届时才谈 `EXPLOSION_BASE_LOUDNESS`/权重/上限的平衡）。
 
 ## 本轮同步（2026-12-14，S5 目标侧：#73 的 D95 记录 + 计数口径修正，docs 分支 `docs/20261214-noise-targets`）
 
@@ -576,17 +670,17 @@
    `/g2 attachment …` 与 C2S 意图都挂在 debug/operator 门控后面，不是玩家路径。
    实机验收（图标/名称/多人同步/装卸反馈）`NOT RUN`，归测试组，程序组不代跑。
    D80 已由 **D91**（#67，`f4e9636`）覆盖已挂钩入口；残余见 D91；放开普通玩家入口仍是**独立决定**。
-8. **S5-1 已合入 main `1ca95b1`，但它仍不是玩家可见功能**：噪音模型（D94，#69）只改
-   「事件 → 响度/半径」这一层与 AI 的可听范围；它**不改声音资源**，也没有 HUD/可视化，
-   所以「装上了但听不出差别」是预期而不是缺陷。
-   它声称的**行为增量在 `1ca95b1` 上其实没有发生**：slam 结算与 BOMBER 自爆确实新发了 20 格噪音
-   （此前完全不发），但 `NoiseBus` 的重定向循环用 `g2_infected` 过滤，**没有任何实体带这个标签**
-   （项目打的是 `Necromorphs.TAG = "g2_necromorph"`），所以「20 格内的尸变体会改目标」是**零**。
-   目标侧由 **D95**（#73，head `3f4bd4d`，**Draft，未合入**）修正为
-   `mob instanceof NecromorphMob` + 最近玩家走 `Necromorphs::canAttack`；
-   **在 #73 合入前，main 上的爆炸噪音仍然只发事件、不响应**。
-   实机、多人、画面、数值平衡全部 `NOT RUN`；**Creeper 引信爆炸仍未接**（原版苦力怕爆炸不经
-   `NoiseBus`），换弹是否受消音器影响仍是 DEFERRED（见 `TODO.md` 的 S5-2）。
+8. **S5 服务端已收口（S5-1 `1ca95b1` + 目标侧 `5ab0d74` + S5-2 在 #76），但仍不是玩家可见功能**：
+   噪音模型（D94，#69）只改「事件 → 响度/半径」这一层与 AI 的可听范围；它**不改声音资源**，
+   也没有 HUD/可视化，所以「装上了但听不出差别」是预期而不是缺陷。
+   S5-1 在 `1ca95b1` 上的「AI 目标响应」曾经是**零**（`g2_infected` 过滤从未匹配任何实体），
+   已由 **D95** 修正并随 **#73 合入 main `5ab0d74`**（`instanceof NecromorphMob` +
+   `Necromorphs::canAttack`，方盒与「离怪最近」逐位不变）——所以 **main 上爆炸噪音现在真的会改目标**。
+   **S5-2（#76，Draft，D96）** 补上了最后两处服务端缺口：**Creeper 引信爆炸**（`CreeperMixin` @
+   `Creeper#explodeCreeper` HEAD，原版苦力怕静默）与 **有界 32 条 FIFO 事件历史** +
+   `/g2 noise history`；换弹是否受消音器已**决定为「不受」**（D96 决策 6，关闭 D94 DEFERRED 1）。
+   S5 仍欠的只有**噪音可视化/HUD**（云端工作组 PR #75）与**玩法平衡**（等 S6 听觉状态机）。
+   实机、多人、画面、数值平衡全部 `NOT RUN`。
 
 ## 最近一次同步（2026-12-13，#55 修复分支并入 S4 之后的 main，D89→D90 重编号）
 
