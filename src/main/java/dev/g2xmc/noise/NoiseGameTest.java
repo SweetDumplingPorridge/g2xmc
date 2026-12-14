@@ -37,6 +37,7 @@ import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.monster.Creeper;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.GameType;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 /**
@@ -685,6 +686,206 @@ public final class NoiseGameTest {
 		helper.assertTrue(NoiseBus.history().get(0).sequence() == 0L,
 				"the sequence must restart at 0 after clear(), was "
 						+ NoiseBus.history().get(0).sequence());
+		NoiseBus.clear();
+		helper.succeed();
+	}
+
+	/**
+	 * S6-1 (D100): a body inside the box remembers the noise it heard.
+	 *
+	 * <p>The memory must carry the six facts the design document's §5.5 sensor
+	 * writes — where, when, what kind, how loud, with what radius — plus the bus's
+	 * sequence number, which is what lets a reader match a body's memory against the
+	 * {@code /g2 noise history} entry for the same emission. A memory that carried
+	 * only "a noise happened" would be unassertable and useless to S6-2.
+	 */
+	@GameTest(maxTicks = 60)
+	public void aBodyInTheBoxRemembersTheNoiseItHeard(GameTestHelper helper) {
+		NoiseBus.clear();
+		ServerLevel level = helper.getLevel();
+		Mob necromorph = NecromorphSpawner.spawn(level, helper.absolutePos(new BlockPos(6, 2, 4)),
+				Variant.MELEE, false, false);
+		helper.assertTrue(necromorph != null && necromorph.isAlive(),
+				"precondition: the shipped spawn path must produce a living necromorph");
+		helper.assertTrue(NoiseBus.lastHeard(necromorph).isEmpty(),
+				"precondition: a body that has heard nothing must remember nothing");
+		Vec3 blast = necromorph.position();
+
+		NoiseBus.emit(level, blast, NoiseKind.EXPLOSION, NoiseEvent.EXPLOSION_BASE_LOUDNESS);
+
+		helper.assertTrue(NoiseBus.lastHeard(necromorph).isPresent(),
+				"a body inside the box must remember the noise it heard");
+		HearingMemory heard = NoiseBus.lastHeard(necromorph).orElseThrow();
+		helper.assertTrue(heard.position().equals(blast),
+				"the memory must carry the position of the noise, was " + heard.position() + " vs "
+						+ blast);
+		helper.assertTrue(heard.kind() == NoiseKind.EXPLOSION,
+				"the memory must carry the kind it heard, was " + heard.kind());
+		helper.assertTrue(heard.loudness() == NoiseEvent.EXPLOSION_BASE_LOUDNESS,
+				"the memory must carry the resolved loudness "
+						+ NoiseEvent.EXPLOSION_BASE_LOUDNESS + ", was " + heard.loudness());
+		helper.assertTrue(heard.radius() == 20.0,
+				"the memory must carry the radius the bus actually used (20), was " + heard.radius());
+		helper.assertTrue(heard.gameTime() == level.getGameTime(),
+				"the memory must carry the level tick of the noise, was " + heard.gameTime()
+						+ " vs " + level.getGameTime());
+		List<NoiseBus.HistoryEntry> history = NoiseBus.history();
+		helper.assertTrue(!history.isEmpty(), "precondition: the emission left a history entry");
+		helper.assertTrue(heard.sequence() == history.get(history.size() - 1).sequence(),
+				"the memory and the history entry for the same emission must share one sequence, was "
+						+ heard.sequence() + " vs " + history.get(history.size() - 1).sequence());
+		NoiseBus.clear();
+		helper.succeed();
+	}
+
+	/**
+	 * The box decides, not the distance: a body 13 blocks above the blast is
+	 * <b>inside</b> the 20-block radius and still remembers nothing, because the
+	 * hearing box is the {@code 2r x r x 2r} box the targeting loop already uses
+	 * ({@code AABB.ofSize(position, radius * 2, radius, radius * 2)}) and its
+	 * vertical half-extent is {@code r / 2 = 10}, not {@code r}.
+	 *
+	 * <p>A spherical-hearing assumption would make this test fail, which is the
+	 * point: a memory that disagreed with the box would be a memory of a noise the
+	 * targeting rule never used.
+	 *
+	 * <p><b>13, not 11, and the precondition is written as an intersection.</b>
+	 * {@code Level#getEntitiesOfClass} tests each entity's <em>bounding box</em>
+	 * against the area, not its centre point, so a 2-block-tall body whose feet are
+	 * 11 blocks up still pokes 1.95 blocks into a box that starts at +10 — an
+	 * 11-block fixture fails for a reason that has nothing to do with the rule. The
+	 * precondition below therefore asserts the exact condition the query uses
+	 * ({@code !getBoundingBox().intersects(box)}) instead of restating the
+	 * arithmetic, so a future hitbox or box change shows up as a fixture failure
+	 * rather than as a mysterious red test.
+	 */
+	@GameTest(maxTicks = 60)
+	public void aBodyOutsideTheBoxRemembersNothing(GameTestHelper helper) {
+		NoiseBus.clear();
+		ServerLevel level = helper.getLevel();
+		Mob necromorph = NecromorphSpawner.spawn(level, helper.absolutePos(new BlockPos(6, 2, 4)),
+				Variant.MELEE, false, false);
+		helper.assertTrue(necromorph != null && necromorph.isAlive(),
+				"precondition: the shipped spawn path must produce a living necromorph");
+		Vec3 body = necromorph.position();
+		Vec3 blast = body.add(0.0, 13.0, 0.0);
+		helper.assertTrue(body.distanceTo(blast) < 20.0,
+				"precondition: the body must be nearer than the 20-block radius, so only the box "
+						+ "can exclude it, distance was " + body.distanceTo(blast));
+		AABB box = AABB.ofSize(blast, 20.0 * 2, 20.0, 20.0 * 2);
+		helper.assertTrue(!necromorph.getBoundingBox().intersects(box),
+				"precondition: the body's bounding box must be outside the hearing box " + box
+						+ ", was " + necromorph.getBoundingBox());
+
+		NoiseBus.emit(level, blast, NoiseKind.EXPLOSION, NoiseEvent.EXPLOSION_BASE_LOUDNESS);
+
+		helper.assertTrue(NoiseBus.lastRadius() == 20.0,
+				"precondition: the fixture noise must resolve to the 20-block radius, was "
+						+ NoiseBus.lastRadius());
+		helper.assertTrue(NoiseBus.lastHeard(necromorph).isEmpty(),
+				"a body outside the 2r x r x 2r box must not remember the noise, remembered "
+						+ NoiseBus.lastHeard(necromorph));
+		NoiseBus.clear();
+		helper.succeed();
+	}
+
+	/**
+	 * A later noise replaces the earlier one: the memory is "the last thing I
+	 * heard", not a list. Both noises are emitted at the body so both reach it, and
+	 * the second one is checked field by field — a memory that kept the first
+	 * noise's kind, position or loudness would fail one of them.
+	 */
+	@GameTest(maxTicks = 60)
+	public void aSecondNoiseReplacesWhatTheBodyHeard(GameTestHelper helper) {
+		NoiseBus.clear();
+		ServerLevel level = helper.getLevel();
+		Mob necromorph = NecromorphSpawner.spawn(level, helper.absolutePos(new BlockPos(6, 2, 4)),
+				Variant.MELEE, false, false);
+		helper.assertTrue(necromorph != null && necromorph.isAlive(),
+				"precondition: the shipped spawn path must produce a living necromorph");
+		Vec3 first = necromorph.position();
+		Vec3 second = first.add(1.0, 0.0, 1.0);
+
+		NoiseBus.emit(level, first, NoiseKind.RELOAD, 0.5);
+		helper.assertTrue(NoiseBus.lastHeard(necromorph).isPresent(),
+				"precondition: the first noise must reach the body");
+		long firstSequence = NoiseBus.lastHeard(necromorph).orElseThrow().sequence();
+
+		NoiseBus.emit(level, second, NoiseKind.MOVE, 0.4);
+
+		HearingMemory heard = NoiseBus.lastHeard(necromorph).orElseThrow();
+		helper.assertTrue(heard.kind() == NoiseKind.MOVE,
+				"the memory must be the latest noise, kind was " + heard.kind());
+		helper.assertTrue(heard.position().equals(second),
+				"the memory must be the latest position, was " + heard.position() + " vs " + second);
+		helper.assertTrue(heard.loudness() == 0.4,
+				"the memory must be the latest loudness, was " + heard.loudness());
+		helper.assertTrue(heard.sequence() == firstSequence + 1L,
+				"the latest noise must carry the next sequence, was " + heard.sequence()
+						+ " after " + firstSequence);
+		NoiseBus.clear();
+		helper.succeed();
+	}
+
+	/** {@code clear()} is the single end of life for the memory too (D34). */
+	@GameTest(maxTicks = 60)
+	public void clearingTheNoiseRecordDropsTheHeardMemory(GameTestHelper helper) {
+		NoiseBus.clear();
+		ServerLevel level = helper.getLevel();
+		Mob necromorph = NecromorphSpawner.spawn(level, helper.absolutePos(new BlockPos(6, 2, 4)),
+				Variant.MELEE, false, false);
+		helper.assertTrue(necromorph != null && necromorph.isAlive(),
+				"precondition: the shipped spawn path must produce a living necromorph");
+
+		NoiseBus.emit(level, necromorph.position(), NoiseKind.EXPLOSION,
+				NoiseEvent.EXPLOSION_BASE_LOUDNESS);
+		helper.assertTrue(NoiseBus.lastHeard(necromorph).isPresent(),
+				"precondition: the body must have heard the noise");
+
+		NoiseBus.clear();
+
+		helper.assertTrue(NoiseBus.lastHeard(necromorph).isEmpty(),
+				"clear() must drop every heard memory, kept "
+						+ NoiseBus.lastHeard(necromorph));
+		helper.assertTrue(NoiseBus.last().isEmpty(), "clear() must still drop the last record");
+		helper.succeed();
+	}
+
+	/**
+	 * The memory is not a by-product of finding a target (S6-1, D100).
+	 *
+	 * <p>Every player is parked 250 blocks up, so the targeting loop finds nobody
+	 * and {@code setTarget} is never called; the body must still remember the noise,
+	 * and its target must still be {@code null}. Without this test the feature could
+	 * be re-implemented as "remember only when a player was picked" and every other
+	 * hearing test would still pass.
+	 */
+	@GameTest(maxTicks = 60)
+	public void aBodyWithNoPlayerInReachStillRemembersTheNoise(GameTestHelper helper) {
+		NoiseBus.clear();
+		ServerLevel level = helper.getLevel();
+		Mob necromorph = NecromorphSpawner.spawn(level, helper.absolutePos(new BlockPos(6, 2, 4)),
+				Variant.MELEE, false, false);
+		helper.assertTrue(necromorph != null && necromorph.isAlive(),
+				"precondition: the shipped spawn path must produce a living necromorph");
+		parkForeignPlayers(level);
+		double radius = 20.0;
+		helper.assertTrue(level.players().stream()
+						.noneMatch(player -> player.distanceToSqr(necromorph) <= radius * radius),
+				"precondition: no player may be within the noise radius, otherwise this test "
+						+ "cannot tell hearing apart from targeting");
+		helper.assertTrue(necromorph.getTargetUnchecked() == null,
+				"precondition: the body must start with no target");
+
+		NoiseBus.emit(level, necromorph.position(), NoiseKind.EXPLOSION,
+				NoiseEvent.EXPLOSION_BASE_LOUDNESS);
+
+		helper.assertTrue(NoiseBus.lastHeard(necromorph).isPresent(),
+				"a body must remember a noise it heard even when no player is in reach, so that "
+						+ "hearing does not depend on the reaction succeeding");
+		helper.assertTrue(necromorph.getTargetUnchecked() == null,
+				"the noise must not invent a target when no player is in reach, targeted "
+						+ necromorph.getTargetUnchecked());
 		NoiseBus.clear();
 		helper.succeed();
 	}

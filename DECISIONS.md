@@ -100,6 +100,7 @@
 | [D97](#d97--s5-3-只读噪音快照的-s2c-契约) | 2026-12-14 | S5-3：只读噪音快照 `g2xmc:noise_hud_v1` 的 S2C 契约（给云端 HUD 消费） | 已随 #78 合入 main `a746c40`（base `49ef4b7`，产品 head `fb88c27`）；门控 = 属性 + GAMEMASTER、≤8 条、≤1 包/20 tick 且仅变化时发、只读无接收器；真实客户端/HUD 渲染/多人 NOT RUN |
 | [D98](#d98--s4-4b-2a-背包手配件屏幕与访问协商) | 2026-12-14 | S4-4b-2a：背包手配件屏幕（J）、可选 `attachment_access_v1` 访问协商、复用 D93 意图 | 已随 #79 合入 main `49ef4b7`；仅背包手，不含 LOADOUT/2b 获取；实机/画面/多人 NOT RUN |
 | [D99](#d99--s4-4b-2b-开发期配件补给) | 2026-12-14 | S4-4b-2b：开发期配件补给 `g2xmc:attachment_sample_v1`（单字节槽码、服务端选物品/数量/目标格、复用 D98 门控与 D93 预算） | 已随 #81 合入 main `efe8bee`（产品 head `c8d03c0`，原 head `3fd019e`；base `91f8940`）；仅开发测试，不是正式获取/经济；实机/专服/多人 NOT RUN |
+| [D100](#d100--s6-1-听觉记忆只读) | 2026-12-15 | S6-1：听觉记忆（只读）`HearingMemory` + `NoiseBus#lastHeard` | 已实现（Draft PR，分支 `feat/20261215-s6-1-hearing-memory`）；只记录、不迁移状态、不改 AI；S6-2 迁移条件待 owner；实机/多人 NOT RUN |
 
 ---
 
@@ -2788,4 +2789,74 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
   截断、双语、非授权/关闭、满包、重复、共享预算、末格。本地完整 Gradle/反向变异/实机/
   专服/多人/跨版本 **NOT RUN**。
 - **编号说明**：D97=#78、D98=#79 已占用；本条按 **D99** 落地；新编号从 **D100** 起。
+
+## D100 — S6-1 听觉记忆（只读）
+
+- **日期**：2026-12-15
+- **背景**：`逻辑实现文档-v0.1.md` §5.5 把听觉写成
+  `HearingSensor → 记忆 HEARD_POS / HEARD_INTENSITY / LAST_HEARD_TICK → 触发状态迁移`，
+  `详细设计-敌人与Boss-v0.1.md` §5.1 的听觉行写「走 SmartBrainLib 的自定义传感器，读噪音总线」。
+  S5 系列（D94/D95/D96/D97）已经把噪音总线做成唯一入口，但总线上与"听"有关的只有
+  `last()` / `history()` 这一类**全局**读数：它们回答"世界上最后响过什么"，**没有回答
+  "这个身体最后听见了什么"**。本条补的就是这一块，范围写死在只读基础设施：记录，不判定。
+- **决策 1（`HearingMemory` 是扁平值，不是 `NoiseSnapshot` 的包装）**：新增 record
+  `noise/HearingMemory(position, gameTime, sequence, kind, loudness, radius)`。六个字段全部
+  取自**同一次**解析结果，由包内工厂 `HearingMemory.of(sequence, gameTime, snapshot)` 一处
+  装配，调用点无法把字段顺序写反；工厂是包级可见，所以包外唯一的读取入口是
+  `NoiseBus#lastHeard`，一条记忆无法被伪造。**不持有快照**：快照描述"别人做了什么"
+  （来源 UUID、维度、配件因子都在里面），记忆描述"这个身体听见了什么"；只留解析后的结果，
+  那么之后换 `NoiseModel`（D94 的可插拔点）也不能把已经发生的这一次听见重新解释成另一个答案。
+  构造器**拒绝而不夹取**非法值（null 位置/种类、非有限位置、负 `gameTime`、负 `sequence`、
+  负或非有限响度、负或非有限半径），与 `NoiseEvent`/`NoiseSnapshot` 同口径：非法值只能来自
+  写坏的调用点，静默夹取会留下一条没人能解释的记忆。`radius` 也校验，因为它是总线**真实用过
+  的盒半径**——一条声称 20 格、实际盒只有 2.4 格的记忆，是对"发生了什么"的谎报。
+- **决策 2（记录点 = 目标选择已在枚举的同一个盒，先记忆后转向）**：不改盒、不改目标规则、
+  不改 `setTarget(nearest)`。`NoiseBus.emit` 里原本就有
+  `AABB.ofSize(position, radius * 2, radius, radius * 2)` + `NecromorphMob` 判定（D95 的统一
+  判据），记忆就写在那个循环体的**第一条语句**，然后才算"离该怪最近的玩家"。**顺序有意义**：
+  记录是事实，转向是后果；盒里没有玩家、玩家已倒地、玩家是创造模式时转向不会发生，记忆却已经
+  落下——这正是"记忆不是 target 的副产物"的可测试形式。`sequence` 直接复用
+  `remember(...)` 现在返回的 `HistoryEntry.sequence()`，所以同一次发射在
+  `/g2 noise history` 里和某个身体的记忆里是**同一个号**，"这个身体记的是哪一次噪音"可以
+  对着历史核对，而不必用时间戳猜（GameTest 的 level `gameTime` 是冻结的，只有 `sequence`
+  能分辨同 tick 的两次发射，理由与 D96 相同）。
+- **决策 3（`WeakHashMap<Mob, HearingMemory>`，只逻辑服务端线程访问）**：按身体存，不按
+  玩家/维度/全局存；键弱引用，尸体被移除并失去强引用后条目可回收，静态表不会随服务器年龄
+  增长（D34 的终止状态要求）。**键的选择先看了 26.2 源码**：`Entity#equals` 比的是
+  `getId()`、`hashCode()` 就是 id（反编译源码 `Entity.java` 已核对），实体 id 来自单调计数器，
+  所以两个不同身体不会塌成一条；如果凭"对象引用比较"的直觉选键，这段推断就是错的，所以写在这里。
+  读写都只在逻辑服务端线程（与总线其余状态一致），因此不加锁、不加并发结构。
+- **决策 4（`clear()` 一并清空记忆，返回计数口径不变）**：`ServerState.reset` 已经在调
+  `NoiseBus.clear()`，**调用方一字未改**。记忆跟着清，理由比"顺手"强：记忆是关于
+  **这个世界里的某个身体**的事实，跨世界留下会让下一个世界的身体开局就相信自己听过一个
+  已经消失的世界的枪声。返回值仍然是**历史**被丢弃的条数，**不把记忆计入**：一次发射会给
+  盒内每个身体留一条记忆，计数只反映"当时加载了哪些实体"，而且 `WeakHashMap` 的 `size()`
+  本身不是调用方可依赖的量（可达性受 GC 影响）。既有断言（`dropped == 3`、空表 `== 0`）
+  因此不需要改，也不需要削弱。
+- **决策 5（只记录；不迁移状态、不改 AI、不引入 SmartBrainLib）**：本条**不**新增
+  `Goal`、`Sensor`、`MemoryModuleType`、`AlertState`，不改任何 `setTarget` 判定与目标优先级，
+  不改客户端/渲染/网络包/包结构，`/g2 noise` 的输出**一字未改**（现有格式已覆盖
+  kind/位置/响度/半径/来源；本切片加一行会把"基础设施"变成"读数改造"，没有需求支撑）。
+  `AGENTS.md` §1 规定引入第三方库需 owner 同意，D1 也为"切片阶段不接第三方运行时、先自研"
+  立过先例；§5.5 的 `HearingSensor` 是**设计意图**而不是既有依赖，而"身体记住了什么"是
+  任何实现（SmartBrainLib、原版 `Brain`、自研 Goal）都要读的输入，所以先落地它不欠技术债。
+- **S6-2 的前置（需 owner 输入，本条不猜）**：§5.5/§7 要求"触发状态迁移"，但
+  `CALM/SUSPICIOUS/SEARCHING/COMBAT/RETURN` 的**迁移条件没有给出**：多大响度算可疑、
+  多少 tick 内第二次噪音升级、走到记忆点后停留多久、找不到目标何时回落、听觉与视觉哪个优先。
+  这些是玩法数值而不是实现细节，在 owner 给出之前不动 AI，避免把"我猜的状态机"焊进行为与后续存档。
+- **测试/证据**：`build` **359 单测 / 0 失败**（基线 355；新增 `HearingMemoryTest` 4 条：
+  六字段取自同一次解析、值语义、非法值拒绝、零值合法）；`runGameTest` **247 项全绿**
+  （基线 242；`NoiseGameTest` 新增 5 条：`aBodyInTheBoxRemembersTheNoiseItHeard`、
+  `aBodyOutsideTheBoxRemembersNothing`、`aSecondNoiseReplacesWhatTheBodyHeard`、
+  `clearingTheNoiseRecordDropsTheHeardMemory`、`aBodyWithNoPlayerInReachStillRemembersTheNoise`）。
+  **反向验证**：删掉 `hearing.put(...)` 一条语句 → 247 项里 **4 条失败**，原文分别为
+  `a body inside the box must remember the noise it heard`、
+  `a body must remember a noise it heard even when no player is in reach, so that hearing does
+  not depend on the reaction succeeding`、
+  `precondition: the first noise must reach the body`、
+  `precondition: the body must have heard the noise`；恢复后全绿。
+  "盒外不记"那条**结构上**抓不到漏记（它断言的是"没有"），所以不把它算进反向验证。
+  真实客户端 / 专服 / 多人 / AI 行为变化 **NOT RUN**。
+- **编号说明**：本条按 **D100** 落地；新编号从 **D101** 起。
+
 
