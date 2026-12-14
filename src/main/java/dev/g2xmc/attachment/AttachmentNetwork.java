@@ -85,6 +85,7 @@ public final class AttachmentNetwork {
 
 	/** Registers both channels and their receivers (called from {@code G2xmc}). */
 	public static void init() {
+		AttachmentAccess.init();
 		PayloadTypeRegistry.serverboundPlay().register(InstallPayload.TYPE, InstallPayload.CODEC);
 		PayloadTypeRegistry.serverboundPlay().register(RemovePayload.TYPE, RemovePayload.CODEC);
 		// Global receivers, not per-connection ones: an unregistered channel makes

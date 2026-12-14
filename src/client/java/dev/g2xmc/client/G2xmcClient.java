@@ -3,6 +3,8 @@ package dev.g2xmc.client;
 import com.mojang.blaze3d.platform.InputConstants;
 
 import dev.g2xmc.G2xmc;
+import dev.g2xmc.attachment.AttachmentAccess;
+import dev.g2xmc.client.screen.AttachmentScreen;
 import dev.g2xmc.client.screen.CombatBackpackInput;
 import dev.g2xmc.client.screen.CombatBackpackScreen;
 import dev.g2xmc.combat.CombatBackpackMenu;
@@ -97,6 +99,13 @@ public final class G2xmcClient implements ClientModInitializer {
 				"key.g2xmc.talent_screen", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_K,
 				KeyMapping.Category.GAMEPLAY));
 
+		KeyMapping attachments = KeyMappingHelper.registerKeyMapping(new KeyMapping(
+				"key.g2xmc.attachments", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_J,
+				KeyMapping.Category.GAMEPLAY));
+		ClientPlayNetworking.registerGlobalReceiver(AttachmentAccess.TYPE, (payload, context) ->
+				AttachmentScreen.access(context.client(), context.player(), payload.available()));
+		ClientPlayConnectionEvents.DISCONNECT.register((listener, client) -> AttachmentScreen.reset());
+
 		G2Hud combatHud = new G2Hud();
 		HudElementRegistry.attachElementAfter(VanillaHudElements.HOTBAR, G2xmc.id("skill_hud"), combatHud);
 
@@ -152,6 +161,9 @@ public final class G2xmcClient implements ClientModInitializer {
 		ClientTickEvents.END_CLIENT_TICK.register(client -> {
 			G2ModelExporter.tick();
 			G2SelfCheck.tick();
+			while (attachments.consumeClick()) {
+				AttachmentScreen.open(client);
+			}
 			if (client.player == null) {
 				return;
 			}
