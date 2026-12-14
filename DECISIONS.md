@@ -94,7 +94,8 @@
 | [D91](#d91--战斗背包进食的槽位写计数用单调-version-关闭-d80-的同-tick-缺口) | 2026-12-13 | 槽位单调写计数 + `Inventory` 钩子，关闭 D80 同 tick 缺口 | 已随 #67 合入 main `f4e9636`；**复审 P3 已修**（`pickSlot`→TAIL、受损分支记精确槽）；仅覆盖已挂钩入口，残余见正文；实机/多人 NOT RUN；普通入口未开 |
 | [D92](#d92--s4-4a-配件物品与服务端安装卸下的口径) | 2026-12-13 | S4-4a 配件物品 id、服务端安装/卸下口径 | 已随 #61 合入 main `39bcc65`；**修订一**：拒绝非默认组件的配件，卸下仍返回默认栈（完整保留 DEFERRED） |
 | [D93](#d93--s4-4b-1-配件安装与卸下的-c2s-意图与服务端自解析) | 2026-12-13 | S4-4b-1 C2S 意图、服务端自解析、门控/限流/反馈 | 已随 #65 合入 main `3108e57`；UI/获取途径/实机仍 DEFERRED |
-| [D94](#d94--s5-噪音事件模型与可插拔-noisemodel) | 2026-12-13 | S5 噪音事件模型 + 可插拔 `NoiseModel`（枪声/换弹/爆炸接入） | **Draft PR #69**（`feat/20261213-s5-noise-model`，基线 `3290503`）；换弹不受消音器 DEFERRED；Creeper 引信/实机/多人/画面 NOT RUN |
+| [D94](#d94--s5-噪音事件模型与可插拔-noisemodel) | 2026-12-13 | S5 噪音事件模型 + 可插拔 `NoiseModel`（枪声/换弹/爆炸接入） | 已随 #69 合入 main `1ca95b1`（feature head `9a8da8a`，基线 `3290503`）；换弹不受消音器 DEFERRED；Creeper 引信/实机/多人/画面 NOT RUN；**目标侧口径由其后的 D95 更正**（原 `g2_infected` 过滤不匹配任何实体） |
+| [D95](#d95--噪音目标侧的尸变体判定与最近玩家口径d94-更正) | 2026-12-14 | 噪音目标侧：统一尸变体判定 + 保留「离怪最近」+ 排除倒地（D94 更正） | 已在 Draft PR **#73**（`fix/20261214-noise-targets`，head `3f4bd4d`，实测/CI 基线 `fcf42e3`，基线 `010b7a4`）；实机/多人/画面 NOT RUN，球形听觉另立设计 |
 
 ---
 
@@ -2332,5 +2333,116 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
   5. GameTest 跑在专用服务端上，**不构成实机 PASS**。
 - **编号说明**：D91=#67、D92=S4-4a、D93=S4-4b-1 均已占用，本条按 D94 落地（Draft PR **#69**，
   分支 `feat/20261213-s5-noise-model`，基线 `3290503`）；索引行与正文标题同步。
+- **更正（2026-12-14，见 D95；正文不改）**：上面决策 8 里「20 格内把 `g2_infected` 的目标改到
+  最近的活着的玩家」是**当时的事实描述错误**——重定向循环读的标签是 `g2_infected`，而本项目任何实体都
+  只带 `Necromorphs.TAG = "g2_necromorph"`，所以那一行代码**从来没有匹配到任何 Mob**：事件、快照、
+  `/g2 noise`、半径都是真的，**目标响应是零**。因此本条「唯一故意的 AI 可观察增量」在 `1ca95b1` 上
+  **并不成立**，由 **D95** 修正目标侧后它才成立。本条的其余决策（1–7、9–10）与数值不受影响，
+  索引行状态已同步；原文保留为历史证据。
+
+## D95 — 噪音目标侧的尸变体判定与最近玩家口径（D94 更正）
+
+- **日期**：2026-12-14
+- **背景**：S5-1（#69，`1ca95b1`）合入后，云端独立二审给出 **P2**：`NoiseBus.emit` 的重定向循环用
+  `mob.entityTags().contains("g2_infected")` 过滤，而正常生成/转化的尸变体带的是
+  `Necromorphs.TAG = "g2_necromorph"`（`Necromorphs.init` 打的标签）。`g2_infected` 在整个仓库里
+  **只有这一行**在读、没有任何地方写，于是「爆炸事件已发出」**不等于**「尸变体会响应」——
+  D94 决策 8 声称的 AI 可观察增量实际上没有发生。同一处最近玩家筛选也没有排除倒地玩家（D83 之后
+  仍然缺这条）。本条只修目标筛选，不改事件模型、权重、半径、发射点。
+- **决策 1（统一尸变体判定用 `mob instanceof NecromorphMob`，不用标签）**：
+  `NecromorphMob` 是项目既有的**类型级**唯一谓词——生成上限计数（`NecromorphSpawner`、
+  `NecromorphSpawnerBlockEntity`）、转化守卫与附近上限（`NecromorphConversion`）、
+  `/g2` 清理（`G2Events`）、以及多条既有 GameTest 全都用它。五个身体类型
+  （`NecromorphEntity` / `NecromorphSkeleton` / `NecromorphSpider` / `NecromorphCreeper` /
+  `NecromorphEnderman`）都 `implements NecromorphMob`，所以正常生成、转化、精英、Boss、变种
+  **一次性全覆盖**，不需要第二张清单跟着漂移。
+  **为什么不选 `Necromorphs.TAG`**：标签是运行期字符串，写错不会编译失败——本条的缺陷本身就是
+  「字符串标签写错、编译器与既有测试都看不见」。`Necromorphs.init` 仍然打
+  `g2_necromorph` / `g2_variant:*` / `g2_elite` / `g2_boss` 标签（变体解析与 `BossBars` 还在用），
+  但「谁听噪音」不再依赖字符串。
+- **决策 2（保留旧目标规则：方盒 + 离怪最近）**：目标集合仍是**以事件为中心**的
+  `2r × r × 2r` 方盒（爆炸 20 格 → **40×20×40**，不是球形），盒内每只尸变体仍挑
+  **以该 Mob 为中心、`radius` 内最近**的存活玩家——**不是**以爆炸点最近。
+  这两条是 S5 之前的行为，D94 已声明「不改 AI 目标规则」；把它们改成球形或「离爆炸点最近」
+  会同时改掉枪声/换弹的既有行为，属于**新设计**（见 DEFERRED），不在本条。
+  方盒只是粗筛，真正的距离判据是玩家与 **Mob** 之间的球（`distanceToSqr(mob) <= r²`）。
+- **决策 3（倒地玩家排除走 `Necromorphs.canAttack`）**：最近玩家筛选在 `Player::isAlive` 之后加
+  `Necromorphs::canAttack`，与 `Necromorphs.addTargets` 里 `TargetingConditions` 用的是同一个谓词，
+  所以「AI 不会吃的目标」与「噪音不会指的目标」不会漂移（D83）。
+  **为什么不能只靠 `Mob.setTarget` 兜**：26.2 的 `Mob.setTarget`（`.dev-sources/minecraft/common/
+  net/minecraft/world/entity/Mob.java:249-251`）会走 `asValidTarget`（同文件 `237-243`），把
+  创造/旁观/`!canAttack`（含倒地）的玩家**静默丢掉**。如果循环先选中倒地者，`setTarget` 什么也不写，
+  这只 Mob 就**一个目标都没有**，哪怕旁边还站着可攻击的玩家——噪音被丢掉一半。
+  反向验证 2 正是这个现象（`targeted null`）。
+- **决策 4（事件记录 ≠ 目标响应）**：`NoiseBus.last()` / `/g2 noise` 只能证明「事件发了、模型算了」，
+  不能证明「有身体响应」。任何关于目标响应的声明都必须断言 Mob 的**实际目标**
+  （测试里是 `getTargetUnchecked()`，实机看行为），并且夹具里的玩家必须**真的可被选为目标**——
+  创建/旁观玩家会被 `Mob.setTarget` 丢掉，用它们做夹具会得到**假绿**。本条的两条 GameTest 因此
+  自己注册 SURVIVAL 玩家，并用 `mob.canAttack(player)` 当前置断言。
+- **决策 5（N-4 实机判据，给测试组）**：证明「离怪最近而不是离爆炸最近」的实机做法是——
+  把一只**正常生成**的尸变体放在与爆炸点**同层**、且在 `40×20×40` 盒内；放两名玩家，
+  一名**离爆炸更近**、一名**离怪更近**；触发爆炸（`DangerZones` slam 结算或 BOMBER 自爆）后
+  **断言实际目标 = 离怪更近者**。
+  - **不要**用「怪物有没有走到那条玩家身边」当证据：寻路、视线、地形、AI 冷却都会影响结果，
+    而且两种规则（离爆炸/离怪）都可能走到同一个人身边，区分不了。
+  - **不要**用「事件/快照/半径对不对」代替：那正是本条修掉的假证据。
+  - 真正的**球形听觉**或**以爆炸点为中心**的规则要单独立设计与决策（属 S6 听觉状态机），
+    不在本条的「顺手改」范围。
+- **落点**（2 改 + 0 新）：`noise/NoiseBus.java`（类型过滤换成 `instanceof NecromorphMob`、
+  最近玩家加 `Necromorphs::canAttack`、类注释写清谁听、盒形与距离口径）、
+  `noise/NoiseGameTest.java`（+2 条 GameTest、+夹具 `survivalPlayer` / `parkForeignPlayers`）。
+  **没有新依赖、没有版本变更、没有 Mixin、没有 client-only 类、没有改事件/模型/权重/半径/发射点。**
+- **测试**（JDK 25，本机 `.wt/noise-targets`，head `fcf42e3`）：`cleanTest build --console=plain`
+  **319 单测 / 38 类**，0 失败 0 错误 0 跳过（与 main `010b7a4` 相同，本条不加单测）；
+  `runGameTest --console=plain` **`All 229 required tests passed`**（`229 GAME TESTS COMPLETE`，
+  main 的 227 + 本条 2）。`fcf42e3` 的 CI **5/5 全绿**（`build` / `gametest` / `Analyze Java` /
+  `CodeQL` / `python-tools`，`build` 与 `gametest` 两个 job 均为 `success`）。
+  新增：**离怪最近**（正常生成路径 `NecromorphSpawner.spawn` 生成尸变体，同一盒内另放普通僵尸；
+  A 站在爆炸点上、离怪 6 格，B 离爆炸 10 格、离怪 4 格；断言目标 = B、事件半径仍 20、
+  普通僵尸目标不动）与**倒地排除**（倒地者离怪 2 格、站立者 8 格；断言噪音跳过倒地者落到站立者，
+  并保留「站立时两人都可攻击」的对照）。
+  **夹具约束**（写进测试注释）：`makeMockServerPlayerInLevel()` 恒报 CREATIVE，
+  而 `Mob.setTarget` / `canBeSeenAsEnemy` 会丢掉创造玩家，所以两条用例通过 `placeNewPlayer`
+  自建 SURVIVAL 玩家，把别的用例遗留的 mock 玩家停在 y=250（只改 y，不加载区块）。
+- **head 变更（2026-12-14，本条记录之后）**：上面整段是在 PR head **`fcf42e3`** 上实测的；其后分支
+  又进了一个 **`3f4bd4d`**（`fix: clean up the noise targeting fixtures and correct the retarget
+  comment`），它才是**现在的 head**。该提交只做夹具与注释整理：仍是那 **2 个文件**
+  （`NoiseBus.java` / `NoiseGameTest.java`）、仍是 `instanceof NecromorphMob` +
+  `Necromorphs::canAttack` + `2r × r × 2r` 方盒 + 离怪最近、仍是 **8 条 `@GameTest`**（6 既有 +
+  本条 2，方法名逐字一致）、三条反向验证引用的断言文案逐字未变；只多了一个 `dropPlayers` 辅助。
+  所以 **319 / 229 是 `fcf42e3` 上的实测值，没有在本机对 `3f4bd4d` 复跑**。不过 `3f4bd4d` 的 CI
+  随后已 **5/5 全绿**（`build` / `gametest` / `Analyze Java` / `CodeQL` / `python-tools`），
+  即该 head 上编译与两套测试都通过；**具体条数仍以 `fcf42e3` 的实测 319/229 为准**
+  （没有从 CI 日志里取数，不用它替代实测计数）。
+- **最终 head = `6b53a2e`（2026-12-14）**：在该 head 上复跑 `build` 319/38、`runGameTest` 229/229、
+  CI 5/5；`3f4bd4d`/`6b53a2e` 只做夹具清理与注释修正，不改变过滤/盒形/离怪最近规则。
+- **反向验证（改坏 → 确认精确失败 → 恢复；每次只拆一处）**：
+  1. **把类型过滤改回 `g2_infected`**（即原缺陷）→ `2 required tests failed`：
+     `g2xmc:noise_game_test_an_explosion_retargets_the_necromorph_nearest_to_the_mob: the player nearest to the mob must be the noise target, was null on tick 0`
+     与 `g2xmc:noise_game_test_a_downed_player_is_never_the_chosen_noise_target: the noise must fall through to the next attackable player, targeted null on tick 0`；
+  2. **删掉 `.filter(Necromorphs::canAttack)`** → `1 required tests failed`：
+     `g2xmc:noise_game_test_a_downed_player_is_never_the_chosen_noise_target: the noise must fall through to the next attackable player, targeted null on tick 0`；
+  3. **完全去掉类型过滤**（`mob -> mob.isAlive()`，用来证明「普通僵尸」那条对照不是摆设）→
+     `1 required tests failed`：
+     `g2xmc:noise_game_test_an_explosion_retargets_the_necromorph_nearest_to_the_mob: a plain zombie is not a necromorph, its target must not move, was ServerPlayer['noise-target-player'/5, l='ServerLevel[Test Level]', x=..., y=-55.00, z=...] on tick 0`。
+  三处恢复后重跑：`build` 319/319、`runGameTest` 229/229 全绿，`git status` 干净，
+  分支只含上述 2 个文件。**注意反向验证 2 的第一次尝试（只放一个倒地玩家）是绿的**——
+  因为 `Mob.asValidTarget` 已经不肯把倒地者写进目标，那次「证明」什么也不算；
+  改成「倒地者更近 + 站立者更远」之后才精确失败。这条经验写进决策 4。
+- **DEFERRED（明确不做）**：
+  1. **球形听觉 / 以爆炸点为中心**：见决策 5，属 S6 的听觉状态机，另立决策；
+  2. **旁观/创造玩家过滤**：本条只收口 D83 的倒地；创造/旁观仍由 `Mob.asValidTarget` 兜，
+     要显式排除再说（多人服里创造玩家会不会「吸引」尸变体是玩法问题，不是缺陷）；
+  3. **`NoiseBus` 事件历史/分桶/可视化**：D94 的 DEFERRED 清单不变；
+  4. **Creeper 引信爆炸接 `NoiseBus`**：仍不做（原版苦力怕爆炸不经总线）。
+- **未验证 / 不声称（全部 NOT RUN）**：
+  1. **实机 / 画面**：`/g2 noise` 文案、NOTE 粒子、AI **是否真的走向**目标——GameTest 断言的是
+     「目标被写成谁」，不是寻路/视线/实际追击；
+  2. **专服 / 多人**：目标筛选与最近快照仍是服务器级静态量，没有真实连接验证；
+  3. **数值平衡**：本条没改任何数值（半径/权重/上限逐位不变），因此也没有新的平衡结论；
+  4. GameTest 跑在专用服务端上，**不构成实机 PASS**；N-4 的实机判据见决策 5，由测试组执行。
+- **编号说明**：D91=#67、D92=S4-4a、D93=S4-4b-1、D94=#69 均已占用，本条按 **D95** 落地
+  （Draft PR **#73**，分支 `fix/20261214-noise-targets`，基线 main `010b7a4`，head `3f4bd4d`，
+  实测 head `fcf42e3`）；索引行与正文标题同步。**新编号从 D96 起。**
 
 

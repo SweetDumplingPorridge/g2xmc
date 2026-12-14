@@ -30,12 +30,22 @@
   多人/画面/平衡 NOT RUN。**它不改声音资源，所以「装上了但听不出差别」是预期。**
 - **#70 `440a554` → main `661c160`：已合并**（test-only），**#71 记录 → `8fae734`**：
   D91 测试缺口——`removeItemNoUpdate`/`clearContent` 在恢复前断言版本 `+1`、`pickSlot` 补正向断言；
-  304 单测 / 221 GameTest（不改计数）；反向验证 3 条精确失败。三个注入点的行为级覆盖现在成立。
+  **304 单测 / 221 GameTest**（它自己的 head，在 #69 之前；不改计数）；反向验证 3 条精确失败。
+  三个注入点的行为级覆盖现在成立。
+- **计数别混用**：**304/221 = #70 `440a554`**（#69 之前）；**319/227 = S5-1**（feature head `9a8da8a`
+  → main `1ca95b1`）；**319/229 = #73 在 `fcf42e3` 上实测**（+2 GameTest）。229 不是 main 的计数。
+- **#73 head `3f4bd4d`（实测基线 `fcf42e3`）：Draft，已 APPROVE，等审核/owner 处置——S5 目标侧补丁 + D95**。
+  `3f4bd4d` 只清理夹具/注释（同 2 文件、同 8 条 GameTest），**319/229 没在它上面复跑**。
+  `NoiseBus` 的类型过滤由 `entityTags().contains("g2_infected")`（**从未匹配任何实体**，所以 S5-1
+  声称的 AI 目标响应实际是零）改为 `mob instanceof NecromorphMob`，最近玩家补
+  `Necromorphs::canAttack`（倒地不被选，D83）；**方盒 `40×20×40` 与「离怪最近」逐位不变**
+  （球形/离爆炸最近属新设计，见 S6）。319 单测 / 229 GameTest（`fcf42e3` 实测 + CI 5/5），三条反向验证。
+  实机/画面/多人/寻路 **NOT RUN**。**合入前不得声称 main 上爆炸噪音会改目标。**
 - #48 74b23e1 仍是 test-only（161 GameTest，CI 5/5）。
 - S4 剩余 **S4-4b 的屏幕/键位与获取途径**（配方/掉落/商店）；S5 剩余见 TODO.md 的 S5-2
   （Creeper 引信、换弹口径、可视化、事件历史、平衡）。
-- D91=#67、D92=S4-4a、D93=S4-4b-1、**D94=#69（S5-1）** 均已占用，**新编号从 D95 起**；
-  普通玩家入口默认关闭；T1–T8 未跑。
+- D91=#67、D92=S4-4a、D93=S4-4b-1、D94=#69（S5-1）、**D95=#73（S5 目标侧）** 均已占用，
+  **新编号从 D96 起**；普通玩家入口默认关闭；T1–T8 未跑。
 - 本机 `gh`（pr create/edit/view/checks）可用；如再遇 GraphQL TLS 超时，PR/CI 状态改用 REST
   （api.github.com）查，开 PR 用 Invoke-RestMethod -Method Post .../pulls，**body 用文件字节直传**
   （`[System.IO.File]::ReadAllBytes`；`Get-Content -Raw` + `ConvertTo-Json` 会按 ANSI 读中文并塞入
@@ -51,8 +61,8 @@
 4. 行为变更必须有单测/GameTest；新守卫要反向验证并记录精确失败。
 5. 至少跑 ./gradlew build；玩法改动再跑 ./gradlew runGameTest；失败就修，不弱化测试。
 6. 完成后更新 handoffs/program/HANDOFF.md、TODO.md，必要时 PLAN.md、
-   DECISIONS.md（D91=#67、D92=S4-4a、D93=S4-4b-1、D94=#69 已占用，新编号从 D95 起，不要占用）
-   和 PROGRESS.md。
+   DECISIONS.md（D91=#67、D92=S4-4a、D93=S4-4b-1、D94=#69、D95=#73 已占用，
+   新编号从 D96 起，不要占用）和 PROGRESS.md。
 7. 报告精确 commit/tip、测试数、未验证项和下一项；不把 GameTest 当真实客户端 PASS。
 
 边界：
