@@ -16,15 +16,35 @@
 6. 读 HANDOFF.md（只取跨组共享事实，不要改写）。
 
 当前基线（只作快速定位，过期时以 HANDOFF.md + git 为准）：
-- main = e237281（#74 D95 记录，只改 DECISIONS.md + handoffs/program/*）；
-  产品代码 5ab0d74（#73 S5 目标侧修正，squash，只动 NoiseBus.java + NoiseGameTest.java）；
-  再往下 010b7a4（#72 S5-1 记录收尾）、1ca95b1（#69 S5-1 噪音模型 squash）。
-  更早：#71 8fae734（D91 测试补强记录，只改 handoffs）、#70 661c160（D91 test-only 补强）、
-  #68 3290503（只改文档）、#67 f4e9636（D91 squash）、#66 8867214（handoffs）、
-  #65 3108e57（**S4-4b-1 C2S 意图 + 服务端自解析**，D93）、#64 087e4a0（配件组件往返约束，D92 修订一）、
-  #61 edd6cac（**S4-4a 配件物品 + 服务端安装/卸下**，D92）、#57 563f3f8（数字键守卫，D90）、
-  #56 b3c53dc（**S4 数据/效果**，D89）。
-- main 计数：**319 单测 / 38 类**、**`All 229 required tests passed`**。
+- **main = 122e4bb**（#77 S5-2/D96 记录收尾，只改 `DECISIONS.md` + `handoffs/program/*` + 根
+  `HANDOFF.md`）；其下 **05df83c**（**#76 S5-2**，squash，D96：`CreeperMixin` 引信爆炸 +
+  `NoiseBus` 有界 32 条历史 + `/g2 noise history` + 换弹口径收口）。
+  **main 计数 = 326 单测 / 39 类、`All 233 required tests passed`。**
+- 上一轮基线（历史）：main `e237281`（#74 D95 记录）、产品代码 `5ab0d74`（#73 S5 目标侧修正）、
+  `1ca95b1`（#69 S5-1 噪音模型，D94）；更早 #71 `8fae734`、#70 `661c160`、#67 `f4e9636`（D91）、
+  #65 `3108e57`（D93）、#64 `087e4a0`（D92 修订一）、#61 `edd6cac`（D92）、#57 `563f3f8`（D90）、
+  #56 `b3c53dc`（D89）；当时 319 单测 / 38 类、`All 229 required tests passed`。
+- **#78（S5-3 + D97）：Draft，head `9fd166e`，基线 `122e4bb`**。分支
+  `feat/20261214-s5-3-noise-snapshot` / `.wt/s5-3`。只读 S2C 快照 `g2xmc:noise_hud_v1`：
+  `NoiseBus` 32 条窗口的**最新 8 条**（kind / 位置 / 半径 / 来源 / 维度 / `sequence` / `gameTime`，
+  oldest first，旧端截断），**只注册 `clientboundPlay`、全仓库无接收器**（只读是结构事实），
+  **不新增 C2S 入口、不新增 `RequestBudget` 通道**；门控 = `-Dg2xmc.noiseHud=true` **且**
+  `commands/gamemaster`（fail-closed，普通玩家永远不收）+ `canSend` 第三层；
+  频率 = 每连接 **≤1 包/20 tick 且仅当窗口变化**；断线/换维度/门控关闭 `forget`，
+  `ServerState.reset` → `clearAll()`。**349 单测 / 41 类、`All 240 required tests passed`**；
+  六条反向验证。**不做客户端 UI/渲染**（云端组 PR #75 消费该契约）；真实客户端/HUD 画面/
+  多人/原版客户端 **NOT RUN**。
+- **#76（S5-2 + D96）：已合入 main `05df83c`**（product head `80f0675`）：Creeper 引信爆炸接噪音
+  （`CreeperMixin` @ `Creeper#explodeCreeper` HEAD，common 配置，只对 `NecromorphCreeper` +
+  `ServerLevel` 生效）、`NoiseBus` 有界 32 条 FIFO 历史 + `/g2 noise history`、
+  换弹**保持不受消音器**（D96 决策 6）。**#73（D95）已在 main `5ab0d74`**：S5 的 AI 目标响应
+  现在真的会发生（`instanceof NecromorphMob` + `Necromorphs::canAttack`）。
+- #48 `74b23e1` 仍是 test-only（161 GameTest，CI 5/5）。
+- S4 剩余 **S4-4b 的屏幕/键位与获取途径**（配方/掉落/商店）。S5 的**服务端**已全部收口，
+  只剩云端组的 **HUD 画面**（#75，消费 D97 契约）与**玩法平衡**（等 S6）。
+- D91=#67、D92=S4-4a、D93=S4-4b-1、D94=#69（S5-1）、D95=#73（S5 目标侧）、D96=#76（S5-2）、
+  **D97=#78（S5-3 只读噪音快照）** 均已占用，**新编号从 D98 起**；普通玩家入口默认关闭；
+  T1–T8 未跑。
 - **#69 `9a8da8a` → main `1ca95b1`：已合并**，**S5-1 + D94**——`NoiseEvent` + 可插拔 `NoiseModel` +
   `WeightedNoiseModel`（占位数值逐位不变、新 `EXPLOSION`、128 格上限）+ 枪声/换弹/爆炸接入 +
   `/g2 noise` 打印快照。换弹**不受**消音器（当时 DEFERRED）；爆炸两个发射点是唯一故意的
@@ -34,30 +54,19 @@
   D95 改成 `mob instanceof NecromorphMob` + 最近玩家 `Necromorphs::canAttack`（倒地不被选，D83），
   **方盒 40×20×40 与「离怪最近」逐位不变**（球形/离爆炸最近属新设计，见 S6）。
   **main 上爆炸噪音现在真的会改目标。**
-- **#76（本轮，S5-2 + D96）：Draft，head `80f0675`（docs-only 其后 `f363165`），基线 main `e237281`**。
-  分支 `feat/20261214-s5-2-noise-followups` / `.wt/s5-2`。三件事：
-  ① **Creeper 引信爆炸接噪音**——`CreeperMixin` @ `Creeper#explodeCreeper` 的 **HEAD**
-  （`javap` 核对 26.2：`private void explodeCreeper()`，描述符 `()V`，全类唯一、调用点唯一），
-  注册在 **common** mixin 配置（单人世界逻辑服务端在客户端里，server-only 配置会静默丢失），
-  只对 `NecromorphCreeper` + `ServerLevel` 生效（原版苦力怕静默、物理客户端惰性）；
-  **不用 `Level#explode`**（那是全游戏爆炸的漏斗，过滤错一个判断就会误归属）；
-  来源 = 实体 UUID、位置 = 实体位置、一次爆炸一条（`claimFuseNoise()` 声明）。
-  ② **`NoiseBus` 有界 32 条 FIFO 历史** + `history()` 只读副本 + `clear()` 一并清空 +
-  `/g2 noise history`（仍 debug 门控，行格式抽成纯函数便于单测）；`clear()` 返回值改成「丢掉的条数」
-  （在 0/1 旧语义上完全兼容）。
-  ③ **换弹口径已决定：保持不受消音器**（D96 决策 6，关闭 D94 DEFERRED 1），现有断言原样保留。
-  `build` **326 单测 / 39 类**、`runGameTest` **`All 233 required tests passed`**（`80f0675` 实测）；
-  三条反向验证精确失败后恢复。**UI/可视化 DEFERRED 给云端工作组（PR #75）**；实机/多人/画面/
-  单人世界 mixin 加载 **NOT RUN**。
+- **#76（S5-2 + D96）：已合入 main `05df83c`**（product head `80f0675`）：`CreeperMixin` @
+  `Creeper#explodeCreeper` HEAD（`javap` 核对 26.2：`private void explodeCreeper()`，全类唯一、
+  调用点唯一；注册在 **common** mixin 配置，只对 `NecromorphCreeper` + `ServerLevel` 生效，
+  **不用 `Level#explode`**）→ 引信爆炸一条事件；`NoiseBus` 有界 32 条 FIFO 历史 +
+  `/g2 noise history`；换弹**保持不受消音器**（D96 决策 6）。326 单测 / 233 GameTest。
 - #48 74b23e1 仍是 test-only（161 GameTest，CI 5/5）。
-- S4 剩余 **S4-4b 的屏幕/键位与获取途径**（配方/掉落/商店）。S5 的服务端部分已收口
-  （#76 合入前 main 仍缺 Creeper 引信与历史）；S5 仍欠**噪音可视化**（云端组）与**玩法平衡**（等 S6）。
-- D91=#67、D92=S4-4a、D93=S4-4b-1、D94=#69（S5-1）、D95=#73（S5 目标侧）、
-  **D96=#76（S5-2）** 均已占用，**新编号从 D97 起**；普通玩家入口默认关闭；T1–T8 未跑。
-- 本机 `gh`（pr create/edit/view/checks）可用；如再遇 GraphQL TLS 超时，PR/CI 状态改用 REST
-  （api.github.com）查，开 PR 用 Invoke-RestMethod -Method Post .../pulls，**body 用文件字节直传**
-  （`[System.IO.File]::ReadAllBytes`；`Get-Content -Raw` + `ConvertTo-Json` 会按 ANSI 读中文并塞入
-  PSObject 属性 → 422）。`gh pr create --body-file` 用 UTF-8 文件即可（本轮成功）。
+- S4 剩余 **S4-4b 的屏幕/键位与获取途径**（配方/掉落/商店）。S5 的**服务端**已全部收口
+  （事件/模型/目标侧/历史/引信/读数契约），只剩云端组的 **HUD 画面**（#75，消费 D97 契约）
+  与**玩法平衡**（等 S6）。
+- 本机 `gh`（pr view/checks 等）可用，但**开 PR 时 GraphQL 仍会 TLS 超时**：改用 REST
+  （`Invoke-RestMethod -Method Post https://api.github.com/repos/.../pulls`），body 先写成 UTF-8
+  文件再用 `-InFile`，**不要**用 `Get-Content -Raw` + `ConvertTo-Json`（会按 ANSI 读中文并塞入
+  PSObject 属性 → 422）。token 用 `gh auth token` 取。
 - 本机默认 JAVA_HOME 可能是 JDK 21，跑 Gradle 前显式指向 JDK 25。
 - 想在长套件里只跑一部分 GameTest：`JAVA_TOOL_OPTIONS=-Dfabric-api.gametest.filter=g2xmc:xxx_*`
   （测试 id = `g2xmc:<snake(类名_方法名)>`，支持 `*`/`?`），不必改 build.gradle。
@@ -69,8 +78,8 @@
 4. 行为变更必须有单测/GameTest；新守卫要反向验证并记录精确失败。
 5. 至少跑 ./gradlew build；玩法改动再跑 ./gradlew runGameTest；失败就修，不弱化测试。
 6. 完成后更新 handoffs/program/HANDOFF.md、TODO.md，必要时 PLAN.md、
-   DECISIONS.md（D91=#67、D92=S4-4a、D93=S4-4b-1、D94=#69、D95=#73、D96=#76 已占用，
-   新编号从 D97 起，不要占用）和 PROGRESS.md。
+   DECISIONS.md（D91=#67、D92=S4-4a、D93=S4-4b-1、D94=#69、D95=#73、D96=#76、D97=#78 已占用，
+   新编号从 D98 起，不要占用）和 PROGRESS.md。
 7. 报告精确 commit/tip、测试数、未验证项和下一项；不把 GameTest 当真实客户端 PASS。
 
 边界：

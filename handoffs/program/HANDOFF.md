@@ -6,7 +6,12 @@
 ## 基线（2026-12-14）
 
 - 仓库：本仓库（根目录由操作者决定，下称 `<repo>`），GitHub `SweetDumplingPorridge/g2xmc`。
-- `main` = **`e237281`**（`docs: record D95 for the noise target fix and correct the SHA counters
+- **当前 `main` = `122e4bb`**（`docs: record S5-2 and finish the D96 closeout (#77)`，只改
+  `DECISIONS.md` + `handoffs/program/*` + 根 `HANDOFF.md`）。其下 **`05df83c`**（**#76 S5-2**，
+  squash，D96；product head `80f0675`：`CreeperMixin` 引信爆炸 + `NoiseBus` 有界 32 条历史 +
+  `/g2 noise history` + 换弹口径收口）。**当前 main 计数 = 326 单测 / 39 类、
+  `All 233 required tests passed`。**
+- 上一轮基线（保留作历史）：`main` = **`e237281`**（`docs: record D95 for the noise target fix and correct the SHA counters
   (#74)`，只改 `DECISIONS.md` + `handoffs/program/*`）。其下 **`5ab0d74`**（**#73 S5 目标侧修正**，
   squash，D95；**产品代码只有 `NoiseBus.java` + `NoiseGameTest.java` 两个文件**）、
   `010b7a4`（#72 S5-1 记录收尾）、`1ca95b1`（**#69 S5-1 噪音事件模型**，squash；feature head
@@ -20,7 +25,7 @@
   `42ab068`（#62 D92 记录）、`0a387cb`（#60 只改 `.commandcode/agents/`）、`006ab67`（#53 文档）、
   `cee689f`（#59 记录收尾）、`1c1e00b`（#58 D90 记录）、`563f3f8`（#57 数字键守卫 squash）、
   `b3c53dc`（#56 S4 数据/效果），再往下是 #54/#47/#42/#49–#52/#39/#41/#44/#46。
-- main 基线计数：`build` **319 单测 / 38 类**（37 类 + `NoiseModelTest`）、
+- **上一轮 main**（`1ca95b1` / `5ab0d74`）基线计数：`build` **319 单测 / 38 类**（37 类 + `NoiseModelTest`）、
   `runGameTest` **`All 229 required tests passed`**
   （#61 的 275+3 / 190+10，#64 的 +0/+4，#65 的 +14/+10，#67 的 +12/+7，#69 的 +15/+6，
   #73 的 +0/+2；#70 改的是既有 3 条用例、#71/#72/#74 只改文档，三者都不改计数）。
@@ -61,7 +66,9 @@
 
 | PR | 分支 / worktree | tip | 状态 |
 | --- | --- | --- | --- |
-| **#76** | `feat/20261214-s5-2-noise-followups` / `.wt/s5-2` | `80f0675`（head `f363165`，docs-only 提交） | **Draft**，等审核/owner 处置；**S5-2 + D96**：Creeper 引信爆炸接噪音（`CreeperMixin` @ `Creeper#explodeCreeper` HEAD，common 配置，只对 `ServerLevel`+`NecromorphCreeper` 生效）+ `NoiseBus` 有界 32 条 FIFO 历史 + `/g2 noise history` + 换弹消音器口径收口；**326 单测 / 39 类，233 GameTest**（`80f0675` 实测）；三条反向验证精确失败；UI/可视化 **DEFERRED 给云端组（PR #75）**，实机/多人/画面 **NOT RUN** |
+| **#79** | `feat/s4-attachment-workbench` | `facb336` → main `49ef4b7` | **已合入**（squash）；**S4-4b-2a + D98**：J 背包手配件屏幕 + 可选 `attachment_access_v1`；330 单测 / 233 GameTest；仅 INVENTORY，不含 LOADOUT/2b；实机/画面/多人 NOT RUN |
+| **#78** | `feat/20261214-s5-3-noise-snapshot` / `.wt/s5-3` | `fb88c27` → main `a746c40` | **已合入**（squash）；**S5-3 + D97**：只读 S2C 快照 `g2xmc:noise_hud_v1`（最近 8 条：kind/位置/半径/来源/维度/`sequence`/`gameTime`）+ 双门控（`-Dg2xmc.noiseHud=true` 且 GAMEMASTER，fail-closed）+ ≤1 包/20 tick 且仅变化时发 + 无接收器（只读是结构事实）；**353 单测 / 42 类，240 GameTest**；六条反向验证精确失败；客户端 UI/渲染 **不做**，实机/HUD 画面/多人/原版客户端 **NOT RUN** |
+| **#76** | `feat/20261214-s5-2-noise-followups` / `.wt/s5-2` | `80f0675` → main `05df83c` | **已合入**（squash）；**S5-2 + D96**：Creeper 引信爆炸接噪音（`CreeperMixin` @ `Creeper#explodeCreeper` HEAD，common 配置，只对 `ServerLevel`+`NecromorphCreeper` 生效）+ `NoiseBus` 有界 32 条 FIFO 历史 + `/g2 noise history` + 换弹消音器口径收口；**326 单测 / 39 类，233 GameTest**（`80f0675` 实测）；三条反向验证精确失败；那之后 UI/可视化交给云端组（PR #75），其**服务端契约**由 #78（D97）补上 |
 | **#74** | `docs/20261214-noise-targets` / `.wt/noise-targets-docs` | → main `e237281` | **已合入**（squash）；只改 `DECISIONS.md` + `handoffs/program/*`，**无产品代码/无测试改动** |
 | **#73** | `fix/20261214-noise-targets` / `.wt/noise-targets` | `3f4bd4d` → main `5ab0d74` | **已合入**（squash）；**S5 目标侧补丁 + D95**（`NoiseBus` 的类型过滤改 `instanceof NecromorphMob`、最近玩家加 `Necromorphs::canAttack`）+ `NoiseGameTest` 2 条；**319 单测 / 229 GameTest**（在 `fcf42e3` 上实测且 CI 5/5；`3f4bd4d` 只清理夹具/注释、仍同 2 文件同 8 条 GameTest）；三条反向验证精确失败；实机/画面/多人/寻路 **NOT RUN**，球形听觉另立设计 |
 | **#71** | `docs/20261214-d91-test-followup` / `.wt/d91-tests-docs` | `7f7ab01` → main `8fae734` | **已合并**（squash）；只改 `handoffs/program/{HANDOFF,PROMPT,TODO}.md`，**无产品代码/无测试改动** |
@@ -81,6 +88,100 @@
 | #44 | `fix/20261212-death-hud` | `8baf923` | **已合并**（D82） |
 | #46 | `fix/20261212-downed-state` | `9f9a0a4` 合并提交 | **已按 D87 合并**（D83）；C3a/C3b 实机 PASS，C3c/E/B 仍待测试组 |
 | #43 | `fix/hud-on-death-screen` | `ebe5fd6` | 已关闭（被 #44 取代） |
+
+## 本轮同步（2026-12-14，**S5-3：只读噪音快照契约（S2C）**，PR #78，D97）
+
+- **基线**：`origin/main` = **`122e4bb`**（#77 S5-2/D96 记录收尾），产品代码 **`05df83c`**（#76）。
+  隔离 worktree **`.wt/s5-3`**，分支 `feat/20261214-s5-3-noise-snapshot`，产品提交 **`9fd166e`**，
+  Draft PR **#78**。**没有**合并、没有 push `main`、没有动 `.wt/cloud-*` 或其它 worktree。
+  程序组记录在本 docs 分支 `docs/20261214-s5-3-handoff`（worktree `.wt/s5-3-docs`），
+  **不开 PR、不合并**。
+- **为什么是这一项**：云端工作组要求先确认「服务端历史与客户端调试数据的范围、权限、同步契约」，
+  再做 S5 的 HUD（PR **#75**）。S5-1/S5-2 已经把事件、模型、32 条有界历史做完了，但读数只有
+  `/g2 noise` 与 `/g2 noise history` 两种**服务端文本**，客户端 HUD 拿不到任何数据——所以 HUD
+  无法只靠"消费现有东西"完成。本切片只补**契约与服务端发送**，**不做任何客户端代码**。
+- **契约（D97 的五条）**：
+  1. **只读**：`g2xmc:noise_hud_v1` 只注册在 `PayloadTypeRegistry.clientboundPlay()`，全仓库
+     **没有任何 `registerGlobalReceiver`**，也没有 serverbound 注册 → 客户端收到后没有任何东西
+     可调，「不能改服务端状态」是**结构事实**，不是校验条款。
+  2. **不做 C2S 订阅**：发送端是服务端定时器，所以**没有新入口、没有新 `RequestBudget` 通道**
+     （`RequestBudget` 的用途是限**请求**，而这条路径没有请求）。想要"少收包"的客户端用默认关闭
+     的开关即可达成，不需要额外通道。
+  3. **内容与上限**：最近 **8** 条（`NoiseBus` 32 条窗口的**最新 8 条**，从旧的那端截断），
+     oldest first；每条 kind（**显式线码**，未知码 `DecoderException` 拒绝、不降级）/ x,y,z
+     （`double`，与 `Vec3` 逐位一致）/ radius / source（`Optional<UUID>`，环境噪音是 `empty`
+     而不是 null）/ dimension（**每条都带**，≤128 字符，构建时丢弃超长条目）/ `sequence` /
+     `gameTime`。**四重有界**：构建器切 8、record 构造器拒绝更长、解码器用 `PacketBounds.count`
+     在读条目**之前**拒绝超限计数、维度串用 `PacketBounds.string` 限长。
+     布局固定：将来加字段必须开新 payload id（加长包体会让老客户端读错位）。
+  4. **权限**：`-Dg2xmc.noiseHud=true`（只有显式 `true`）**且** `commands/gamemaster`，从
+     **服务端自己的权限集**读（`ServerPlayer#permissions()`），门控**先于建包**；
+     第三层 `ServerPlayNetworking.canSend` 跳过没宣告 channel 的客户端（原版客户端）。
+     **普通玩家永远收不到** —— 这就是给云端 HUD 的数据范围。
+  5. **频率**：每连接 **≤1 包/20 tick**，**且**只有窗口与上次不同才发。两个条件都在发送端
+     （不依赖调用方 modulo，换调用方也不会退化成一 tick 一包）。状态按连接存在
+     `WeakHashMap`，断线/换维度/门控关闭 `forget`，`ServerState.reset` → `clearAll()`；
+     **空窗口也发一次**（HUD 要能区分"现在没有噪音"和"我还没收到过"）。
+- **落点（4 改 + 5 新，产品代码 9 文件）**：新 `net/NoiseHudPayload.java`（payload + 定宽 codec +
+  `of(history)` 窗口构建器 + `latestSequence()`）、`noise/NoiseHud.java`（`sendAllowed` 纯谓词、
+  `tick`/`refresh`/`deliver`、`Outcome` 五值、`snapshot()`、`forget`、`clearAll`）、
+  `noise/NoiseHudGameTest.java`（7 条）、`src/test/java/dev/g2xmc/NoiseHudCodecTest.java`（10 条）、
+  `NoiseHudGateTest.java`（13 条）；改 `noise/NoiseKind.java`（显式线码 + `byCode`）、
+  `G2xmc.java`（clientbound 注册 + 每 tick 刷新 + 断线/换维度 forget）、
+  `ServerState.java`（`clearAll` + 日志多一个计数）、`gametest/MockConnection.java`
+  （`lastNoiseHud`）、`fabric.mod.json`（登记新 GameTest 类）、`DECISIONS.md`（**D97**）。
+  **没有新依赖、没有版本变更、没有 Mixin、没有 client-only 类、`src/client/java` 一行未改。**
+- **测试（JDK 25，本机 `.wt/s5-3`，head `9fd166e`）**：`cleanTest build --console=plain`
+  **349 单测 / 41 类**，0 失败 0 错误 0 跳过（main 326/39 + 23）；`runGameTest --console=plain`
+  **`All 240 required tests passed`**（`240 GAME TESTS COMPLETE IN 9.868 s`，main 233 + 7）。
+  新增 GameTest：普通玩家（属性开）→ `DENIED` 且线上无包、属性未设（operator 权限集）→`DENIED`、
+  属性开 + GAMEMASTER → 过门控（mock 连接无法 `canSend`，因此断言 `UNSUPPORTED` 而不是 `SENT`）、
+  窗口上线且字段逐项正确 / 20 tick 内不重复 / 变化才发 / 读窗口不消费 `NoiseBus.history()`、
+  32 条历史 → 线上恰好最新 8 条（首条 `#24`）、`forget` 后同窗口重发、
+  `clearAll()` 计数 + `ServerState.reset` 真的清窗口。
+- **反向验证（改坏 → 确认精确失败 → 恢复；每次只拆一处）**：
+  1. **拆权限半**（`sendAllowed` → `return optedIn;`）→ `1 required tests failed`：
+     `g2xmc:noise_hud_game_test_an_ordinary_player_is_refused_even_when_the_server_opted_in: a normal player must be refused even with the property set: expected DENIED, got UNSUPPORTED on tick 0`；
+  2. **拆属性半**（只留 `hasPermission`）→ `1 required tests failed`：
+     `g2xmc:noise_hud_game_test_without_the_property_even_an_operator_gets_nothing: an unset property must refuse an operator too: expected DENIED, got UNSUPPORTED on tick 0`；
+     同一改动下单测也红：`NoiseHudGateTest > theGamemasterPermissionAloneIsNotEnough() FAILED —
+     without the opt-in property even an operator gets nothing ==> expected: <false> but was: <true>`；
+  3. **拆 20 tick 节流**（`if (false && …)`）→ `3 required tests failed`，含
+     `…the_window_reaches_the_wire_once_per_period_and_on_change: a second refresh inside the period must not send: expected THROTTLED, got UNCHANGED on tick 0`；
+  4. **拆"变化才发"** → `1 required tests failed`：
+     `…the_window_reaches_the_wire_once_per_period_and_on_change: an unchanged window must not be resent after the period: expected UNCHANGED, got SENT on tick 0`；
+  5. **拆构建端截断**（`int from = 0`）→ `1 required tests failed`：
+     `…a_full_history_reaches_the_wire_as_the_newest_eight: Unknown internal error: a noise HUD packet carries at most 8 entries, was 32`；
+  6. **拆解码端上限**（`PacketBounds.count` → `readVarInt()`）→ 单测红：
+     `NoiseHudCodecTest > aCountAboveTheCeilingIsRefusedBeforeAllocating() FAILED — Unexpected exception type thrown, expected: <io.netty.handler.codec.DecoderException> but was: <java.lang.IndexOutOfBoundsException>`。
+  六处恢复后重跑：349/349、240/240 全绿（`git status` 无残留、无 `false &&` / `int from = 0` 标记）。
+- **一次偶发（如实记录，与本轮无关）**：本轮有一次整轮 `runGameTest` 挂在
+  `SliceGameTest` 的 `a dead cow without attack_damage did not convert`（服务器 tick 里抛
+  `AssertionError` 并写了 crash report），**同一次会话内立即复跑 240/240 全绿**。该用例不读
+  S5-3 的任何代码（本切片不碰转化/cap/marker），已记入 `TODO.md` 的偶发清单。
+  首次 `runGameTest` 另有一次因 yggdrasil public key 取不到（`Read timed out`）而失败，属网络，
+  与代码无关，重跑即过。
+- **CI**：**本轮没有取 CI 结论**（`gh pr create` 仍撞 GraphQL TLS 超时，改用 REST 建 PR #78）；
+  349/240 是本机实测值，不用 CI 日志替代。
+- **DEFERRED（明确不做）**：
+  1. **HUD / 屏幕 / 渲染 / 键位 / 语言文案** → 云端工作组 **PR #75**；本 PR 不写任何客户端类，
+     不引用其测试数，两边结果不可互相替代；
+  2. **C2S 订阅 / 按需拉取**（决策上否决；要做得先给 `RequestBudget` 新通道 + 字节率口径）；
+  3. 历史的按 kind 分桶/统计、持久化（D96 DEFERRED 原样保留）；
+  4. 按玩家/按维度差异化窗口（当前是服务器级一份窗口）；
+  5. 位置/半径的压缩编码（1 包/秒、~90 字节/条，不值得优化）。
+- **NOT RUN**：**真实客户端**（`canSend` 在真实 Fabric 客户端上是否为真、能否解码、没有接收器时
+  客户端如何处置）、**HUD 画面**（没有任何渲染证据）、**专服/多人**（一名 GAMEMASTER 每秒 1 包
+  而普通玩家 0 包；`WeakHashMap` 在异常断线下的清理）、**原版（未装 mod）客户端**（理论上被
+  `canSend` 拦住，但未观测）、**1 Hz 的手感**。`runGameTest` 跑在专用服务端 + mock 连接上，
+  **不构成实机 PASS**；mock 连接无法 `canSend`，所以"过门控"是用返回码证明的，不是用包证明的
+  （这一层由反向验证 1/2 钉住）。
+- **给云端组的消费契约**（也写在 D97 正文里）：channel `g2xmc:noise_hud_v1`；codec 由 common
+  入口注册，所以同 build 的客户端已具备解码能力；`entries()` 是 oldest-first，**可能为空、也可能
+  少于 8 条**；排序/去重用 `sequence`（`latestSequence()` 给最新一条），不要用 `gameTime`；
+  渲染/屏幕/键位/文案归云端组，本 PR 不提供任何客户端类或额外入口。
+- **下一步**：等审核处置 #78；S5 服务端到此收口，剩下的是云端组的 HUD 画面与 S6 听觉状态机
+  （届时才谈 `EXPLOSION_BASE_LOUDNESS`/权重/上限/窗口 32 的平衡）。
 
 ## 本轮同步（2026-12-14，**S5-2：Creeper 引信噪音 + 有界事件历史 + 换弹口径**，PR #76，D96）
 
@@ -670,17 +771,22 @@
    `/g2 attachment …` 与 C2S 意图都挂在 debug/operator 门控后面，不是玩家路径。
    实机验收（图标/名称/多人同步/装卸反馈）`NOT RUN`，归测试组，程序组不代跑。
    D80 已由 **D91**（#67，`f4e9636`）覆盖已挂钩入口；残余见 D91；放开普通玩家入口仍是**独立决定**。
-8. **S5 服务端已收口（S5-1 `1ca95b1` + 目标侧 `5ab0d74` + S5-2 在 #76），但仍不是玩家可见功能**：
+8. **S5 服务端已收口（S5-1 `1ca95b1` + 目标侧 `5ab0d74` + S5-2 `05df83c` + S5-3 契约在 #78），
+   但服务器上普通玩家仍看不到任何噪音指示**：
    噪音模型（D94，#69）只改「事件 → 响度/半径」这一层与 AI 的可听范围；它**不改声音资源**，
    也没有 HUD/可视化，所以「装上了但听不出差别」是预期而不是缺陷。
    S5-1 在 `1ca95b1` 上的「AI 目标响应」曾经是**零**（`g2_infected` 过滤从未匹配任何实体），
    已由 **D95** 修正并随 **#73 合入 main `5ab0d74`**（`instanceof NecromorphMob` +
    `Necromorphs::canAttack`，方盒与「离怪最近」逐位不变）——所以 **main 上爆炸噪音现在真的会改目标**。
-   **S5-2（#76，Draft，D96）** 补上了最后两处服务端缺口：**Creeper 引信爆炸**（`CreeperMixin` @
+   **S5-2（#76 → main `05df83c`，D96）** 补上了最后两处服务端缺口：**Creeper 引信爆炸**（`CreeperMixin` @
    `Creeper#explodeCreeper` HEAD，原版苦力怕静默）与 **有界 32 条 FIFO 事件历史** +
    `/g2 noise history`；换弹是否受消音器已**决定为「不受」**（D96 决策 6，关闭 D94 DEFERRED 1）。
-   S5 仍欠的只有**噪音可视化/HUD**（云端工作组 PR #75）与**玩法平衡**（等 S6 听觉状态机）。
-   实机、多人、画面、数值平衡全部 `NOT RUN`。
+   **S5-3（#78，Draft，D97）** 补上了读数**离开服务端**的唯一缺口：只读 S2C 快照
+   `g2xmc:noise_hud_v1`（最近 8 条 + kind/位置/半径/来源/维度/sequence/gameTime），
+   只发给 `-Dg2xmc.noiseHud=true` **且** GAMEMASTER 的玩家（fail-closed），每连接
+   ≤1 包/20 tick 且仅变化时发，**没有任何接收器**所以客户端改不了任何东西。
+   S5 仍欠的只有**云端组的 HUD 画面**（PR #75，消费 D97 的契约）与**玩法平衡**
+   （等 S6 听觉状态机）。实机、真实客户端、多人、画面、数值平衡全部 `NOT RUN`。
 
 ## 最近一次同步（2026-12-13，#55 修复分支并入 S4 之后的 main，D89→D90 重编号）
 

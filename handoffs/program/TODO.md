@@ -5,21 +5,27 @@
 
 ## 进行中
 
-- [ ] **#76 S5-2（D96）`80f0675`**：**Draft，等审核/owner 处置**。分支
-      `feat/20261214-s5-2-noise-followups` / `.wt/s5-2`，基线 `origin/main` = `e237281`
-      （产品代码 `5ab0d74`）；head `f363165` 是 docs-only 提交（只写 PR # 与实测 head）。
-      三件事：① **Creeper 引信爆炸接噪音**——`CreeperMixin` 注入 `Creeper#explodeCreeper` 的 `HEAD`
-      （`javap` 核对 26.2：`private void explodeCreeper()`，描述符 `()V`，全类唯一、调用点唯一），
-      注册在 **common** 配置，只对 `NecromorphCreeper` + `ServerLevel` 生效，原版苦力怕静默；
-      来源 = 实体 UUID、位置 = 实体位置、一次爆炸一条（`claimFuseNoise()` 声明，不是推断）。
-      ② **`NoiseBus` 有界 32 条 FIFO 历史** + `history()` 只读副本 + `clear()` 一并清空 +
-      `/g2 noise history`（仍 debug 门控，行格式抽成纯函数便于单测）。
-      ③ **换弹口径收口**：决定**保持不受消音器**（D96 决策 6，关闭 D94 DEFERRED 1），
-      现有两条因子/半径断言**原样保留未弱化**。
-      `build` **326 单测 / 39 类**、`runGameTest` **`All 233 required tests passed`**（`80f0675` 实测，
-      main 319/229 + 7 + 4）；三条反向验证精确失败后恢复（删 creeper emit / 破坏历史上限 /
-      摘掉 mixin 登记）。**UI/可视化 DEFERRED 给云端组（PR #75）**，实机/多人/画面/单人世界 mixin
-      加载 **NOT RUN**。若要求修改：产品代码只动上面 9 个文件里的对应处，不要顺手改权重/半径/上限。
+- [ ] **#78 S5-3（D97）`9fd166e`**：**Draft，等审核/owner 处置**。分支
+      `feat/20261214-s5-3-noise-snapshot` / `.wt/s5-3`，基线 `origin/main` = `122e4bb`。
+      只读 S2C 快照 `g2xmc:noise_hud_v1`：最近 **8** 条（`NoiseBus` 32 条窗口的最新 8 条，旧的那端
+      截断）+ 每条 kind/位置/半径/来源/维度/`sequence`/`gameTime`；`clientboundPlay` 注册，
+      **没有任何接收器**（只读是结构事实，不是校验）；门控 = `-Dg2xmc.noiseHud=true` **且**
+      `commands/gamemaster`（fail-closed，普通玩家永远不收）+ `canSend` 第三层；
+      频率 = 每连接 **≤1 包/20 tick 且仅当窗口变化**；断线/换维度/门控关闭 `forget`，
+      `ServerState.reset` → `clearAll()`。`build` **349 单测 / 41 类**、
+      `runGameTest` **`All 240 required tests passed`**（main 326/39 + 23，233 + 7）；
+      **六条反向验证**精确失败后恢复（拆权限半 / 拆属性半 / 拆节流 / 拆变化判定 /
+      拆截断 / 拆解码上限）。**不做客户端 UI/渲染**（云端组 PR #75 消费）。
+      实机/真实客户端/HUD 画面/多人/原版客户端 **NOT RUN**。若要求修改：只动
+      `net/NoiseHudPayload`、`noise/NoiseHud`、`NoiseKind` 的线码、`G2xmc` 的注册与 tick 循环、
+      `ServerState` 的清表，以及三个测试类；**不要**顺手改 `NoiseBus` 的窗口/权重/半径。
+- [x] **#76 S5-2（D96）`80f0675`**：**已以 squash 合入 main `05df83c`**，记录 #77 → main
+      `122e4bb`（当前基线）。三件事：① **Creeper 引信爆炸接噪音**（`CreeperMixin` @
+      `Creeper#explodeCreeper` HEAD，common 配置，只对 `NecromorphCreeper` + `ServerLevel` 生效）；
+      ② **`NoiseBus` 有界 32 条 FIFO 历史** + `/g2 noise history`；③ **换弹保持不受消音器**
+      （D96 决策 6）。326 单测 / 233 GameTest；三条反向验证精确失败后恢复。
+      **UI/可视化当时 DEFERRED 给云端组——其服务端契约已由 #78（D97）补上**；
+      实机/多人/画面/单人世界 mixin 加载 **NOT RUN**（见 N-5 判据）。
 - [x] **#73 S5 目标侧补丁（D95）`3f4bd4d`**：**已以 squash 合入 main `5ab0d74`**；记录随 #74
       进 main `e237281`。`NoiseBus` 的类型过滤由 `entityTags().contains("g2_infected")`
       （**从未匹配任何实体**）改为 `mob instanceof NecromorphMob`，最近玩家筛选补
@@ -71,6 +77,12 @@
       （2026-12-13 在 `.wt/attach-components` 复现一次）：`variant 3 must drop a target that went
       down on tick 0`，同一次会话内立即复跑 204/204 通过。该测试不读配件代码，与上一条同性质；
       下次碰到先看 downed 状态与变体目标选择的时序，不要先放宽断言。
+- [ ] **偶发：`SliceGameTest` 的转化用例「a dead cow without attack_damage did not convert」**
+      （2026-12-14 在 `.wt/s5-3` 复现一次）：整轮 `runGameTest` 在服务器 tick 里抛
+      `AssertionError: a dead cow without attack_damage did not convert` 并写出 crash report，
+      同一次会话内立即复跑 **240/240 全绿**。与 S5-3 无关（该切片只加一个只读 S2C 包与一个
+      tick 循环，不碰转化/cap/marker）；与上面两条同属"共享关卡里转化被 cap/时序挡住"这一类。
+      下次碰到先看转化上限与死亡处理的时序，**不要先放宽断言**。
 
 ## 已完成（本轮）
 
@@ -170,13 +182,22 @@
        #48 只观测原版 `swell`/`SwellGoal`，本条只发事件，两者没有共享断言。
    2. [x] **换弹是否受消音器影响**：**已决定为「不受」**（D96 决策 6，因子恒 `1.0`，
        关闭 D94 决策 7 的 DEFERRED）。要反转必须新开决策写明玩法理由，不是改一个常量。
-   3. [ ] **噪音可视化**：**DEFERRED 给云端工作组（PR #75）**，程序组不代做、也不把它的结果算进
-       本切片的测试数。调试粒子（每 4 game tick 的 `NOTE`）仍在，没有 HUD 指示/半径渲染。
+   3. [~] **噪音可视化**：**云端工作组做 HUD（PR #75）**，程序组不做渲染；**#78（D97）已把它的
+      服务端契约补上**（`g2xmc:noise_hud_v1` 只读快照、门控、频率、字段上限都在 D97 正文里）。
+      调试粒子（每 4 game tick 的 `NOTE`）仍在。**剩下的是云端组的画面 + 测试组的实机观感**，
+      本组不代做、也不把它的结果算进本切片的测试数。
    4. [x] **事件历史**：`NoiseBus` 有界 **32 条 FIFO** 历史 + `history()` 只读副本 + `clear()`
        一并清空 + `/g2 noise history`（debug 门控）。生命周期仍是 D34 的服务器级静态量。
        **按 kind 分桶/统计、下发客户端、持久化**仍未做（D96 DEFERRED 5/6）。
    5. [ ] **玩法平衡**：`EXPLOSION_BASE_LOUDNESS = 1.0`、权重 2.5、上限 128、历史窗口 32
        都是作者锚点（原作表没有 noise 列），要等 S6 敌人听觉状态机落地后再调。
+9. [x] **S5-3 只读噪音快照（D97，#78 `9fd166e`，Draft）**：`g2xmc:noise_hud_v1` 把
+   `NoiseBus` 窗口的最新 8 条下发给**有权限的**客户端，字段是 kind / 位置 / 半径 / 来源 /
+   维度 / `sequence` / `gameTime`；`clientboundPlay` 注册且**没有任何接收器**（只读是结构事实），
+   **不新增 C2S 入口、也不新增 `RequestBudget` 通道**。门控 = `-Dg2xmc.noiseHud=true` 且
+   `commands/gamemaster`（+ `canSend`）；频率 = ≤1 包/20 tick 且仅当窗口变化。
+   `build` 349/41、`runGameTest` 240；六条反向验证。**不做客户端 UI/渲染**（云端组消费）。
+   剩余：真实客户端解码/HUD 画面/多人/**原版客户端** NOT RUN（见 `HANDOFF.md` 本节末）。
 
 ## 收尾 / 记录
 
@@ -186,11 +207,12 @@
       S4 的 #56/#61/#64/#65、#67 的 D91 与 S5-1（#69/D94）都没进过它，而且 S3c 那条还写着
       「同 tick 外部源槽变更约束仍待完成」（D91 已关闭）。**需要单独一轮**把它重写到当前状态，
       不要在每个功能 PR 里塞一行（只会让它更不一致）。
-- [ ] 新决策编号从 **D97** 起（D91=#67 槽位写计数、D92=S4-4a、D93=S4-4b-1、D94=#69 S5-1 噪音
-      模型、D95=#73 S5 目标侧、**D96=#76 S5-2** 均已占用；S4-4a 的复审修订写在 **D92 修订一**、
-      不占新号）；索引行与正文标题同时改。D91/D94 的正文已随 #67 / #69 在 main `1ca95b1` 上，
-      **D95 的正文已随 #74 进 main `e237281`**，**D96 的正文在 #76（Draft）上**——
-      #76 合入前不要把 D96 当成 main 的事实来引用，也不要在本 docs 分支重抄一份 D96
+- [ ] 新决策编号从 **D98** 起（D91=#67 槽位写计数、D92=S4-4a、D93=S4-4b-1、D94=#69 S5-1 噪音
+      模型、D95=#73 S5 目标侧、D96=#76 S5-2、**D97=#78 S5-3 只读噪音快照** 均已占用；
+      S4-4a 的复审修订写在 **D92 修订一**、不占新号）；索引行与正文标题同时改。D91/D94 的正文
+      已随 #67 / #69 在 main `1ca95b1` 上，**D95 的正文已随 #74 进 main `e237281`**，
+      **D96 的正文随 #76 进 main `05df83c`**，**D97 的正文只在 #78（Draft）上**——
+      #78 合入前不要把 D97 当成 main 的事实来引用，也不要在本 docs 分支重抄一份 D97
       （重抄会让索引/正文在合并前漂移，合并时冲突；D95 那次是唯一例外，已记明理由）。
 - [ ] 不把未跑的实机项写成 PASS；写 `NOT RUN` / `BLOCKED` 并注明原因。
 - [ ] **发现（仍未收口）**：`DecisionsIndexTest` 只校验 `DECISIONS.md` 的索引↔正文，
