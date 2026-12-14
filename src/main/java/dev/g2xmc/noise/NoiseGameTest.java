@@ -1,5 +1,6 @@
 package dev.g2xmc.noise;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -14,6 +15,7 @@ import dev.g2xmc.combat.WeaponActions;
 import dev.g2xmc.data.GameplayData;
 import dev.g2xmc.data.WeaponDefinition;
 import dev.g2xmc.entity.G2Entities;
+import dev.g2xmc.entity.NecromorphCreeper;
 import dev.g2xmc.entity.NecromorphMob;
 import dev.g2xmc.entity.Necromorphs;
 import dev.g2xmc.entity.Variant;
@@ -32,6 +34,7 @@ import net.minecraft.server.network.CommonListenerCookie;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.monster.Creeper;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.phys.Vec3;
@@ -481,6 +484,209 @@ public final class NoiseGameTest {
 			Downed.unrestrict(downed);
 			dropPlayers(downed, standing);
 		}
+	}
+
+	/**
+	 * A real {@link NecromorphCreeper} fuse detonation emits exactly one EXPLOSION
+	 * event, attributed to that creeper, at that creeper (S5-2, D96).
+	 *
+	 * <p>Why this fixture and not the bomb: S5-1 wired the {@code NecromorphEntity}
+	 * BOMBER death and the danger-zone slam. A converted creeper is neither — it is a
+	 * {@link Creeper}, so it detonates through vanilla's private
+	 * {@code explodeCreeper()} and never through {@code die()}. The body therefore
+	 * comes from the shipping spawn path with the same type
+	 * {@code NecromorphVariants.typeFor(CREEPER)} would pick, and the fuse is driven
+	 * the way flint and steel drives it: {@code ignite()} sets the synched ignited
+	 * flag and {@code Creeper#tick} advances {@code swell} one step per tick until
+	 * {@code maxSwell}, then detonates.
+	 *
+	 * <p>The tick loop stops when the entity reports it has claimed its noise, so the
+	 * position captured on the iteration that detonates is the position the event
+	 * must carry. Asserting the position against the entity's <em>current</em>
+	 * position after the loop would not: {@code Creeper#tick} keeps going after
+	 * {@code explodeCreeper} returns.
+	 */
+	@GameTest(maxTicks = 120)
+	public void aNecromorphCreeperFuseEmitsOneExplosionEvent(GameTestHelper helper) {
+		CountingModel counting = instrument();
+		ServerLevel level = helper.getLevel();
+		Mob spawned = NecromorphSpawner.spawnBody(level, helper.absolutePos(new BlockPos(6, 2, 6)),
+				G2Entities.NECROMORPH_CREEPER, Variant.BOMBER, false, false);
+		helper.assertTrue(spawned instanceof NecromorphCreeper,
+				"precondition: the shipped spawn path must produce a NecromorphCreeper, got " + spawned);
+		NecromorphCreeper creeper = (NecromorphCreeper) spawned;
+		helper.assertTrue(!creeper.fuseNoiseEmitted(),
+				"precondition: a spawned creeper must not have claimed a noise yet");
+		helper.assertTrue(NoiseBus.last().isEmpty(), "precondition: spawning a body is not a noise");
+		helper.assertTrue(NoiseBus.history().isEmpty(), "precondition: the spawn left no history");
+		helper.assertTrue(counting.emissions == 0,
+				"precondition: nothing was emitted before the fuse, emitted " + counting.emissions);
+
+		creeper.ignite();
+		Vec3 positionAtDetonation = null;
+		for (int i = 0; i < 60 && !creeper.fuseNoiseEmitted(); i++) {
+			// Captured before the tick: Creeper#tick reaches explodeCreeper before it
+			// moves the entity, so this is the position the event must report.
+			positionAtDetonation = creeper.position();
+			creeper.tick();
+		}
+		helper.assertTrue(creeper.fuseNoiseEmitted(),
+				"an ignited necromorph creeper must reach its fuse threshold within 60 ticks");
+		helper.assertTrue(counting.emissions == 1,
+				"one fuse detonation must emit exactly one noise event, emitted "
+						+ counting.emissions);
+
+		NoiseSnapshot blast = NoiseBus.last().orElseThrow();
+		helper.assertTrue(blast.kind() == NoiseKind.EXPLOSION,
+				"a creeper fuse must emit EXPLOSION, emitted " + blast.kind());
+		helper.assertTrue(blast.event().baseLoudness() == NoiseEvent.EXPLOSION_BASE_LOUDNESS,
+				"the fuse must carry the shared explosion loudness "
+						+ NoiseEvent.EXPLOSION_BASE_LOUDNESS + ", carried "
+						+ blast.event().baseLoudness());
+		helper.assertTrue(blast.event().multiplier() == NoiseEvent.MAX_MULTIPLIER,
+				"no attachment applies to a fuse, carried " + blast.event().multiplier());
+		helper.assertTrue(blast.event().source().equals(Optional.of(creeper.getUUID())),
+				"the detonating creeper must be the source, was " + blast.event().source());
+		helper.assertTrue(blast.event().position().equals(positionAtDetonation),
+				"the event must be at the creeper, was " + blast.event().position() + " vs "
+						+ positionAtDetonation);
+		helper.assertTrue(blast.event().dimension().equals(level.dimension().identifier()),
+				"the event must name the level it happened in, was " + blast.event().dimension());
+		helper.assertTrue(blast.radius() == 20.0,
+				"a fuse explosion must resolve to the shared 20-block radius, was "
+						+ blast.radius());
+		helper.assertTrue(NoiseBus.history().size() == 1,
+				"one detonation must leave exactly one remembered record, kept "
+						+ NoiseBus.history().size());
+		// "Once" is claimed on our own class, so a second claim must be refused even
+		// though the fuse path only reaches the hook once by construction.
+		helper.assertTrue(!creeper.claimFuseNoise(),
+				"one explosion must be able to claim its noise only once");
+		NoiseBus.clear();
+		helper.succeed();
+	}
+
+	/**
+	 * The control for the hook above: a <b>vanilla</b> creeper's fuse emits nothing.
+	 *
+	 * <p>Without this test the mixin could emit for every creeper in the world and
+	 * every other assertion in this file would still pass — the necromorph test only
+	 * says "a necromorph creeper emits", not "only a necromorph creeper emits". The
+	 * blast is real here: the control must actually detonate, otherwise "no noise"
+	 * would be the trivial result of a fuse that never ran.
+	 */
+	@GameTest(maxTicks = 120)
+	public void aVanillaCreeperFuseEmitsNoG2Noise(GameTestHelper helper) {
+		CountingModel counting = instrument();
+		ServerLevel level = helper.getLevel();
+		Creeper vanilla = helper.spawn(EntityTypes.CREEPER, 6, 2, 6);
+		helper.assertTrue(!(vanilla instanceof NecromorphCreeper),
+				"precondition: the control must be a plain creeper");
+		helper.assertTrue(!vanilla.entityTags().contains(Necromorphs.TAG),
+				"precondition: a plain creeper must not carry " + Necromorphs.TAG + ", tags were "
+						+ vanilla.entityTags());
+
+		vanilla.ignite();
+		boolean detonated = false;
+		for (int i = 0; i < 60 && !detonated; i++) {
+			vanilla.tick();
+			detonated = !vanilla.isAlive();
+		}
+		helper.assertTrue(detonated,
+				"precondition: the vanilla control must actually detonate, otherwise this test "
+						+ "proves nothing");
+		helper.assertTrue(counting.emissions == 0,
+				"a vanilla creeper is not a G2 body and must emit no noise, emitted "
+						+ counting.emissions);
+		helper.assertTrue(NoiseBus.last().isEmpty(),
+				"a vanilla creeper must leave no noise record");
+		helper.assertTrue(NoiseBus.history().isEmpty(),
+				"a vanilla creeper must leave no history entry, kept "
+						+ NoiseBus.history().size());
+		NoiseBus.clear();
+		helper.succeed();
+	}
+
+	/**
+	 * The history is a window, not a log: it stops at {@link NoiseBus#HISTORY_LIMIT}
+	 * and evicts the <b>oldest</b> entry, so what remains is the newest run of
+	 * emissions in the order they happened.
+	 *
+	 * <p>Eviction is checked by position as well as by sequence. A "keep the loudest"
+	 * or a "keep the last N by kind" implementation would satisfy a size assertion
+	 * and still lose a quiet reload that followed a loud explosion; the positions here
+	 * make the answer unique, and evicting the first eight of forty emissions is what
+	 * FIFO means.
+	 */
+	@GameTest(maxTicks = 60)
+	public void theNoiseHistoryKeepsTheNewestEmissionsInOrder(GameTestHelper helper) {
+		instrument();
+		ServerLevel level = helper.getLevel();
+		helper.assertTrue(NoiseBus.history().isEmpty(), "precondition: the bus starts empty");
+
+		int emitted = NoiseBus.HISTORY_LIMIT + 8;
+		for (int i = 0; i < emitted; i++) {
+			NoiseBus.emit(level, new Vec3(i, 70.0, 0.0), NoiseKind.FIRE, 1.0);
+		}
+
+		List<NoiseBus.HistoryEntry> kept = NoiseBus.history();
+		helper.assertTrue(kept.size() == NoiseBus.HISTORY_LIMIT,
+				"the history must stop at " + NoiseBus.HISTORY_LIMIT + " entries, kept "
+						+ kept.size() + " of " + emitted);
+		helper.assertTrue(kept.get(0).sequence() == emitted - NoiseBus.HISTORY_LIMIT,
+				"the oldest entry must be the first one still inside the window, was #"
+						+ kept.get(0).sequence());
+		helper.assertTrue(kept.get(kept.size() - 1).sequence() == emitted - 1,
+				"the newest entry must be the last emission, was #"
+						+ kept.get(kept.size() - 1).sequence());
+		for (int i = 1; i < kept.size(); i++) {
+			helper.assertTrue(kept.get(i).sequence() == kept.get(i - 1).sequence() + 1,
+					"the history must stay in emission order, #" + kept.get(i - 1).sequence()
+							+ " then #" + kept.get(i).sequence());
+		}
+		// FIFO: the eight emissions the window slid past are exactly the ones gone.
+		helper.assertTrue(kept.get(0).snapshot().event().position().equals(new Vec3(8.0, 70.0, 0.0)),
+				"the first 8 emissions must have been evicted, the oldest kept one was at "
+						+ kept.get(0).snapshot().event().position());
+		helper.assertTrue(NoiseBus.lastPosition().equals(
+						kept.get(kept.size() - 1).snapshot().event().position()),
+				"the newest history entry and last() must be the same emission, " + NoiseBus.lastPosition()
+						+ " vs " + kept.get(kept.size() - 1).snapshot().event().position());
+		NoiseBus.clear();
+		helper.succeed();
+	}
+
+	/**
+	 * {@code clear()} is the one end of life for the whole readout: it empties the
+	 * history together with the last record, reports how much it dropped, and
+	 * restarts the sequence so a fresh server's numbering does not continue a dead
+	 * world's.
+	 */
+	@GameTest(maxTicks = 60)
+	public void clearingTheNoiseRecordDropsTheBoundedHistory(GameTestHelper helper) {
+		instrument();
+		ServerLevel level = helper.getLevel();
+		for (int i = 0; i < 3; i++) {
+			NoiseBus.emit(level, new Vec3(i, 70.0, 0.0), NoiseKind.RELOAD, 0.5);
+		}
+		helper.assertTrue(NoiseBus.history().size() == 3,
+				"precondition: three emissions are remembered, kept " + NoiseBus.history().size());
+
+		int dropped = NoiseBus.clear();
+		helper.assertTrue(dropped == 3,
+				"clear() must report every record it dropped, reported " + dropped);
+		helper.assertTrue(NoiseBus.history().isEmpty(),
+				"clear() must drop the history, kept " + NoiseBus.history().size());
+		helper.assertTrue(NoiseBus.last().isEmpty(), "clear() must drop the last record");
+		helper.assertTrue(NoiseBus.clear() == 0,
+				"clearing an already empty bus must report nothing dropped");
+
+		NoiseBus.emit(level, Vec3.ZERO, NoiseKind.FIRE, 1.0);
+		helper.assertTrue(NoiseBus.history().get(0).sequence() == 0L,
+				"the sequence must restart at 0 after clear(), was "
+						+ NoiseBus.history().get(0).sequence());
+		NoiseBus.clear();
+		helper.succeed();
 	}
 
 	/**

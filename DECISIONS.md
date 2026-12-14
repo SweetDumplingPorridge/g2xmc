@@ -96,6 +96,7 @@
 | [D93](#d93--s4-4b-1-配件安装与卸下的-c2s-意图与服务端自解析) | 2026-12-13 | S4-4b-1 C2S 意图、服务端自解析、门控/限流/反馈 | 已随 #65 合入 main `3108e57`；UI/获取途径/实机仍 DEFERRED |
 | [D94](#d94--s5-噪音事件模型与可插拔-noisemodel) | 2026-12-13 | S5 噪音事件模型 + 可插拔 `NoiseModel`（枪声/换弹/爆炸接入） | 已随 #69 合入 main `1ca95b1`（feature head `9a8da8a`，基线 `3290503`）；换弹不受消音器 DEFERRED；Creeper 引信/实机/多人/画面 NOT RUN；**目标侧口径由其后的 D95 更正**（原 `g2_infected` 过滤不匹配任何实体） |
 | [D95](#d95--噪音目标侧的尸变体判定与最近玩家口径d94-更正) | 2026-12-14 | 噪音目标侧：统一尸变体判定 + 保留「离怪最近」+ 排除倒地（D94 更正） | 已在 Draft PR **#73**（`fix/20261214-noise-targets`，head `3f4bd4d`，实测/CI 基线 `fcf42e3`，基线 `010b7a4`）；实机/多人/画面 NOT RUN，球形听觉另立设计 |
+| [D96](#d96--s5-2-苦力怕引信噪音与有界历史) | 2026-12-14 | S5-2：Creeper 引信爆炸接噪音、有界事件历史、换弹消音器口径 | 已在 Draft PR **#76**（`feat/20261214-s5-2-noise-followups`，head `80f0675`，基线 `e237281`）；UI/可视化 DEFERRED 给云端组（PR #75），实机/多人 NOT RUN |
 
 ---
 
@@ -2444,5 +2445,158 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
 - **编号说明**：D91=#67、D92=S4-4a、D93=S4-4b-1、D94=#69 均已占用，本条按 **D95** 落地
   （Draft PR **#73**，分支 `fix/20261214-noise-targets`，基线 main `010b7a4`，head `3f4bd4d`，
   实测 head `fcf42e3`）；索引行与正文标题同步。**新编号从 D96 起。**
+
+## D96 — S5-2 苦力怕引信噪音与有界历史
+
+- **日期**：2026-12-14
+- **背景**：S5 系列有三处自己写下的缺口。D94 的 DEFERRED 列了两条——「换弹不受消音器」与
+  「**Creeper 引信爆炸未接**」；D95 的 DEFERRED 又重述了「`NoiseBus` 事件历史/分桶/可视化」
+  与同一条 Creeper 缺口。这三条不是新需求，是 S5-1/S5-1 更正留下的已知未完成项，本条把它们收口
+  （其中可视化**不**收口，见 DEFERRED）。
+  **为什么 Creeper 是个真缺口而不是遗漏**：被转化的苦力怕由
+  `NecromorphVariants.typeFor(CREEPER)` → `G2Entities.NECROMORPH_CREEPER` 产生，是
+  `NecromorphCreeper`（`extends Creeper`）。它扩散靠**原版引信**，从不经过
+  `NecromorphEntity#die`，而 S5-1 接的两个爆炸点正是「slam 结算」与「`NecromorphEntity` 的
+  BOMBER 自杀」。于是地图上最响的东西恰好是噪音框架**看不见**的那一个。
+  本切片**只做服务端**：不做 HUD、不做半径渲染、不做任何可视化——可视化已交给云端工作组
+  （PR **#75**），本条**不碰**那条线，也不把它的产物算进本切片的测试数。
+- **决策 1（注入点选 `Creeper#explodeCreeper` 的 `HEAD`，不选 `Level#explode`）**：
+  26.2 的 `Creeper` **没有**可用的钩子：Fabric API 没有爆炸回调，引信在 `Creeper#tick` 内部推进，
+  引爆是 **private** 的 `explodeCreeper()`。签名在已解析的 26.2 jar 上用 `javap` 逐字核对：
+  `private void explodeCreeper();`（描述符 `()V`），全类**只有这一个**同名方法，
+  调用点也**只有一处**（`Creeper#tick` 里 `swell >= maxSwell` 之后），方法体本身在
+  `level() instanceof ServerLevel` 不成立时是空操作。目标唯一，所以注入点无歧义。
+  `ServerLevel#explode` 是 public、看起来更「稳」，但**否决**了它：它是**全游戏所有爆炸**的漏斗，
+  要在里面认出一种实体就得对每一发爆炸做 `instanceof` 过滤，而过滤器错一个类型判断就会把
+  无关爆炸**静默**算到苦力怕头上——正是 D95 刚修过的那类「字符串/判据错了但没人看得见」的缺陷。
+  `explodeCreeper` 体内「这是谁的爆炸」的答案是 `this`，**不需要过滤**。
+  选 `HEAD` 而不是 `TAIL`：`HEAD` 在 `dead = true` 与 `discard()` **之前**跑，实体还是世界的正常成员，
+  `NoiseBus.emit` 枚举它时不会碰到一个已被移除的实体；而且位置还没被本 tick 的移动改过。
+  `@Mixin` 类**不 `@Shadow` 任何原版字段**：钩子只读公开 API（`level()`、`position()`、
+  `getUUID()`）和自己类上的一个标志，26.2 内部字段改名不会连带打断它。
+- **决策 2（来源 = 该实体 UUID，位置 = 实体位置，一次爆炸一条）**：事件是
+  `NoiseEvent.of(level, EXPLOSION, creeper.position(), Optional.of(creeper.getUUID()), …)`，
+  响度复用 D94 的共享锚点 `EXPLOSION_BASE_LOUDNESS = 1.0`（权重 2.5 × 8 = **20 格**），
+  因子 `MAX_MULTIPLIER = 1.0`（没有配件能作用于引信）。三个爆炸发射点共用同一锚点，因此
+  「slam / BOMBER / 引信」不会各自漂移出不同的半径。
+  **「一次」是声明而不是假设**：`NecromorphCreeper#claimFuseNoise()` 第二次调用返回 `false`。
+  引信路径今天靠构造只走到钩子一次（出去的路上 `discard()` 了实体），但「靠构造」是测试
+  **证明不了**的东西，「一个标志」才证得了；同一实体的第二次 EXPLOSION 会变成一次 20 格重定向
+  的重复计费。
+- **决策 3（作用域：只有 `ServerLevel` + `NecromorphCreeper`，原版苦力怕静默）**：
+  `NecromorphCreeper` 判定在最前面，普通 `Creeper` 立刻返回；`instanceof ServerLevel` 让钩子在
+  **物理客户端**上完全惰性（客户端的 `Creeper#tick` 跑在 `ClientLevel` 上）。单人世界的逻辑服务端
+  与物理客户端**同 JVM 不同 level**，所以噪音只由权威侧发一次，不会双发。
+  因为要覆盖「单人世界里逻辑服务端跑在客户端里」，`CreeperMixin` 注册在
+  **common** 配置（`g2xmc.common.mixins.json` 的 `mixins` 数组）而不是 server-only 配置——
+  与 `FoodDataMixin`/`InventoryMixin` 同一条理由。`defaultRequire: 1` 让目标找不到时**编译期/启动期**
+  就失败，而不是悄悄不注入（本仓库有过「未注册的 mixin 编译通过、功能静默消失」的先例，所以
+  `MixinEnvironmentTest` 里加了一条专门的登记守卫）。
+  **不与既有发射点重复**：`DangerZones` 的 slam 只在 zone 结算时发，`NecromorphEntity#die` 只对
+  `Variant.BOMBER` 的**僵尸系**尸变体发；`NecromorphCreeper` 既不是 slam zone 也不是
+  `NecromorphEntity`，三条路没有交集。不走引信、被玩家直接打死的 `NecromorphCreeper`
+  **不爆炸也不发噪音**——这本来就是原版苦力怕的语义，不是本条新增的行为。
+- **决策 4（事件历史：有界 32 条、FIFO、只读副本、`clear()` 一并清空）**：
+  `NoiseBus` 新增 `HISTORY_LIMIT = 32`、一个内部 `Deque<HistoryEntry>` 与
+  `history()`。条目是 `NoiseBus.HistoryEntry(sequence, gameTime, snapshot)`：
+  `sequence` 是单调计数器（`clear()` 归零），`gameTime` 是发射时的 `level.getGameTime()`。
+  **两个时间都要**：`sequence` 是**顺序**的唯一可靠来源（GameTest 的 level `gameTime` 是冻结的，
+  同一测试里的两次发射用 tick 分不开），`gameTime` 是操作者拿日志对时用的。
+  **为什么有界**：这是调试读数，不是日志；无界的静态表会随服务器年龄增长，且违反 D34
+  「每张静态表都要有终止状态」。**为什么 FIFO 而不是「留最响的」**：历史回答的是
+  「刚才按顺序发生了什么」，一条紧跟爆炸之后的安静换弹不该被挤掉。
+  `history()` 返回 `List.copyOf(...)`——**副本**，调用者走着走着不会有新发射插进来，
+  也不会拿到可变内部表。
+  `clear()` 的返回值口径**从「有记录返回 1」改成「返回丢掉的条数」**：因为每条发射都会被记住，
+  这个数在 0/1 的旧语义上**完全兼容**（旧契约 `1` ↔ 现在 `1`，旧契约 `0` ↔ 现在 `0`），
+  但多记录了「丢了多少」这一位，`ServerState.reset` 的关服日志因此更准确。
+- **决策 5（`/g2 noise history` 仍在 debug 门控后，格式抽成纯函数）**：
+  命令树里 `noise` 保留原行为（打印最近一条），新增子命令 `noise history`；两者都在
+  `G2Permissions::debug` 之下（`admin` + `g2xmc.debugCommands`），普通玩家**无法**触达。
+  输出每行含 **kind / 位置 / 半径 / 来源 / 时间**（`#sequence` 与 `t=gameTime` 并列）：
+  缺任何一项读数都会变得不可分辨——只有半径分不出「消音枪」与「换弹」，只有 kind 分不出
+  两次射击哪次更响。行格式抽成 `G2Commands.describeNoiseHistory(List<HistoryEntry>)`
+  （包私有、纯函数），这样它不需要命令源或世界就能被单测钉住。
+  历史为空时打印「噪音历史: 无记录」，而不是打一个空列表。
+- **决策 6（换弹口径：**保持不受消音器影响**，D94 DEFERRED 1 就此关闭）**：
+  D94 把「换弹该不该被消音器压」留成 DEFERRED。本条的结论是**保持现状**：
+  `NoiseEvent.ofPlayer(player, RELOAD, 0.5)` 因子恒 `1.0`，现有两条 GameTest
+  （「受消音枪的换弹因子仍是 1.0」「受消音与裸枪的换弹半径相同」）**原样保留、不弱化**。
+  理由：消音器压的是**枪口报告**，弹匣入位是机械声，二者不是同一条声源；把换弹也压下去等于
+  让消音器顺带送一份**隐蔽收益**，那是玩法平衡决定（也会与「音效是否听起来更小」的音频口径纠缠），
+  计划书没有要求它，S4 的配件语义也只写了「只改噪音、不改成命中」。
+  所以本条把它从 **DEFERRED** 升级为**已决定的行为**：将来要反过来（换弹也受消音器），
+  必须新开一条决策写明设计理由，而不是改一个常量。
+- **落点**（5 改 + 2 新）：新增 `src/main/java/dev/g2xmc/mixin/server/CreeperMixin.java`、
+  `src/test/java/dev/g2xmc/command/NoiseHistoryOutputTest.java`（6 条单测）；
+  改 `noise/NoiseBus.java`（`HISTORY_LIMIT`、`HistoryEntry`、`Deque` + `remember`、`history()`、
+  `clear()` 清历史并把返回值改成条数）、`entity/NecromorphCreeper.java`
+  （`fuseNoiseEmitted` / `claimFuseNoise()` / `fuseNoiseEmitted()`）、
+  `command/G2Commands.java`（`/g2 noise history` + `describeNoiseHistory`）、
+  `resources/g2xmc.common.mixins.json`（登记 `CreeperMixin`）、
+  `noise/NoiseGameTest.java`（+4 条 GameTest）、`src/test/java/dev/g2xmc/MixinEnvironmentTest.java`
+  （+1 条登记守卫）。
+  **没有新依赖、没有版本变更、没有 client-only 类、没有改权重/半径/上限、没有改枪声与换弹的
+  事件参数。**
+- **测试**（JDK 25，本机 `.wt/s5-2`，基线 `origin/main` = `e237281` / 产品代码 `5ab0d74`）：
+  `build --console=plain` **326 单测 / 39 类**，0 失败 0 错误 0 跳过（基线 319/38，本条 +7：
+  `NoiseHistoryOutputTest` 6 条 + `MixinEnvironmentTest` 1 条）；
+  `runGameTest --console=plain` **`All 233 required tests passed`**（`233 GAME TESTS COMPLETE`，
+  基线 229，本条 +4）。新增 GameTest：
+  1. **真实 `NecromorphCreeper` 引信爆炸**：`NecromorphSpawner.spawnBody(… NECROMORPH_CREEPER …)`
+     生成真实实体 → `ignite()` → 手动逐 tick 推进真实 `Creeper#tick` 直到引爆；
+     断言事件**恰好一条**、kind = EXPLOSION、响度 = 共享锚点、因子 = 1.0、
+     来源 = 该实体 UUID、位置 = **引爆那一 tick 之前**记录的位置、维度 = 该 level、
+     半径 = 20、历史恰好一条，以及「第二次 `claimFuseNoise()` 被拒」；
+  2. **原版苦力怕对照**：`EntityTypes.CREEPER` 同样 `ignite()` 并真的引爆（先断言**确实炸了**，
+     否则「没有噪音」只是因为引信没跑），断言发射数 0、`last()` 为空、历史为空；
+  3. **历史有界/FIFO/顺序**：连发 40 条（`HISTORY_LIMIT + 8`），断言长度停在 32、
+     最旧一条是第 9 条（`sequence == 8`）、最新等于第 40 条、相邻 `sequence` 严格 +1、
+     且**按位置**验证被淘汰的正是最前面 8 条（「留最响的」实现骗不过这条）、
+     `lastPosition()` 与最新历史条目是同一发射；
+  4. **`clear()` 连历史一起清**：3 条后 `clear() == 3`、历史与 `last()` 都空、
+     再 `clear() == 0`、之后 `sequence` 从 0 重新开始。
+  单测侧：行格式逐项（kind / 位置 / 半径 / 来源 / `#sequence` / `t=gameTime`）、
+  无来源打印「无来源」且不出现 `null`、行序 = 条目序、空历史产生 0 行、`HISTORY_LIMIT == 32`、
+  清空后历史为空且不超过窗口；`MixinEnvironmentTest` 新增「`CreeperMixin` 必须注册在
+  environment `*` 的配置、位于 `dev.g2xmc.mixin.server` 包的 `mixins` 数组、且只注册一次」。
+- **反向验证（改坏 → 确认精确失败 → 恢复；每次只拆一处）**：
+  1. **删掉 Creeper 的 emit**（把 `CreeperMixin` 里那条 `NoiseBus.emit(...)` 注释掉，
+     `claimFuseNoise()` 之前的判定全部保留）→ `1 required tests failed`：
+     `g2xmc:noise_game_test_a_necromorph_creeper_fuse_emits_one_explosion_event: one fuse detonation must emit exactly one noise event, emitted 0 on tick 0`；
+  2. **破坏历史上限**（删掉 `remember` 里的 `while (history.size() > HISTORY_LIMIT) removeFirst()`）→
+     `1 required tests failed`：
+     `g2xmc:noise_game_test_the_noise_history_keeps_the_newest_emissions_in_order: the history must stop at 32 entries, kept 40 of 40 on tick 0`；
+  3. **把 `CreeperMixin` 从 common 配置里摘掉**（新守卫自身的反向验证）→
+     `MixinEnvironmentTest` `5 tests completed, 1 failed`：
+     `theCreeperFuseMixinLoadsWhereTheLogicalServerRuns() … CreeperMixin must be registered in a mixin config: an unregistered mixin compiles fine and silently stops the creeper fuse from emitting noise ==> expected: <true> but was: <false>`。
+  三处恢复后重跑：`build` 326/326、`runGameTest` 233/233 全绿。
+- **DEFERRED（明确不做，不在本切片范围内）**：
+  1. **UI / 可视化 / HUD**：已交给**云端工作组**（PR **#75**），本切片不写任何屏幕、渲染、
+     半径指示或叠加层；本条只做 `/g2 noise history` 的**聊天栏文本**读数。
+     两边的测试数**不可互相替代**，本条不引用 #75 的任何结果，也不声称与之集成；
+  2. **球形听觉 / 以爆炸点为中心**：目标规则仍是 D95 的 `2r × r × 2r` 方盒 + 离怪最近，
+     本条一行未改；要改属 S6 听觉状态机，另立决策；
+  3. **`BLOCK` / `HURT`**：仍然没有发射点（权重保留，因为权重表必须完整）；
+  4. **声音/音量**：不改任何 sound event；「听起来更小」属音频线（S10/美术）；
+  5. **历史的按 kind 分桶 / 统计**：本条只做**一个**有界 FIFO 窗口，
+     没有 per-kind 计数、没有分桶查询、没有把历史下发客户端；
+  6. **历史的持久化**：`clear()` 之后不保留，不写盘（这是服务器级静态量，D34）。
+- **未验证 / 不声称（全部 NOT RUN）**：
+  1. **实机 / 画面**：苦力怕引信在真实客户端上是否**听起来**更响、`/g2 noise history` 的排版在
+     真实聊天栏里的观感、引信爆炸是否真的把附近的尸变体引向目标——全部只有无头证据；
+     GameTest 断言的是「事件与目标被写成什么」，不是寻路/视线/实际追击；
+  2. **专服 / 多人**：历史是服务器级静态量；「一个人的引信爆炸惊动另一个人的尸变体」是既有
+     规则的自然推论，但本条没有真实连接验证；
+  3. **Mixin 在单人世界的实机加载**：`MixinEnvironmentTest` 只证明**配置**是 common，
+     没有在真实单人世界里跑过一次引信爆炸；`runGameTest` 跑在专用服务端上，**不构成实机 PASS**；
+  4. **数值平衡**：本条没有改任何数值（20 格引信半径沿用 D94 锚点），因此没有新的平衡结论；
+  5. **历史窗口大小 32 的手感**：32 是作者锚点，不是玩测结论。
+- **编号说明**：D91=#67、D92=S4-4a、D93=S4-4b-1、D94=#69、D95=#73 均已占用，本条按 **D96**
+  落地（Draft PR **#76**，分支 `feat/20261214-s5-2-noise-followups`，基线 `origin/main` = `e237281`，
+  产品代码 `5ab0d74`，实测 head `80f0675`）；索引行与正文标题同步。**新编号从 D97 起。**
+  本条记录的 **326 单测 / 233 GameTest 是 `80f0675` 上的实测值**；其后只追加了一次
+  「写入 PR # 与实测 head」的 docs-only 提交（只动 `DECISIONS.md`，不改产品代码、不改测试），
+  没有在该 head 上复跑，也不用 CI 结果替代实测计数。
 
 
