@@ -97,7 +97,8 @@
 | [D94](#d94--s5-噪音事件模型与可插拔-noisemodel) | 2026-12-13 | S5 噪音事件模型 + 可插拔 `NoiseModel`（枪声/换弹/爆炸接入） | 已随 #69 合入 main `1ca95b1`（feature head `9a8da8a`，基线 `3290503`）；换弹不受消音器 DEFERRED；Creeper 引信/实机/多人/画面 NOT RUN；**目标侧口径由其后的 D95 更正**（原 `g2_infected` 过滤不匹配任何实体） |
 | [D95](#d95--噪音目标侧的尸变体判定与最近玩家口径d94-更正) | 2026-12-14 | 噪音目标侧：统一尸变体判定 + 保留「离怪最近」+ 排除倒地（D94 更正） | 已随 #73 合入 main `5ab0d74`（产品 head `6b53a2e`；实测/CI 基线 `fcf42e3`）；实机/多人/画面 NOT RUN，球形听觉另立设计 |
 | [D96](#d96--s5-2-苦力怕引信噪音与有界历史) | 2026-12-14 | S5-2：Creeper 引信爆炸接噪音、有界事件历史、换弹消音器口径 | 已随 #76 合入 main `05df83c`（产品 head `80f0675`）；UI/可视化 DEFERRED 给云端组（PR #75），实机/多人 NOT RUN |
-| [D97](#d97--s5-3-只读噪音快照的-s2c-契约) | 2026-12-14 | S5-3：只读噪音快照 `g2xmc:noise_hud_v1` 的 S2C 契约（给云端 HUD 消费） | Draft（分支 `feat/20261214-s5-3-noise-snapshot`，基线 `122e4bb`）；门控 = 属性 + GAMEMASTER、≤8 条、≤1 包/20 tick 且仅变化时发、只读无接收器；真实客户端/HUD 渲染/多人 NOT RUN |
+| [D97](#d97--s5-3-只读噪音快照的-s2c-契约) | 2026-12-14 | S5-3：只读噪音快照 `g2xmc:noise_hud_v1` 的 S2C 契约（给云端 HUD 消费） | 已随 #78 合入 main `a746c40`（base `49ef4b7`，产品 head `fb88c27`）；门控 = 属性 + GAMEMASTER、≤8 条、≤1 包/20 tick 且仅变化时发、只读无接收器；真实客户端/HUD 渲染/多人 NOT RUN |
+| [D98](#d98--s4-4b-2a-背包手配件屏幕与访问协商) | 2026-12-14 | S4-4b-2a：背包手配件屏幕（J）、可选 `attachment_access_v1` 访问协商、复用 D93 意图 | 已随 #79 合入 main `49ef4b7`；仅背包手，不含 LOADOUT/2b 获取；实机/画面/多人 NOT RUN |
 
 ---
 
@@ -2677,15 +2678,16 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
   - 去重/排序请用 `sequence`（`latestSequence()` 给出最新一条），`gameTime` 可能相等。
   - 上限：一次最多 8 条、维度字符串 ≤128 字符；**不要**假设"每次都是 8 条"或"每秒一定收到"。
   - 渲染、屏幕、键位、语言文案归云端组；本切片不提供任何客户端类、不提供 `/g2` 之外的入口。
-- **落点**（4 改 + 5 新）：新 `net/NoiseHudPayload.java`（payload + 定宽 codec + 窗口构建器）、
+- **落点**（5 改 + 5 新）：新 `net/NoiseHudPayload.java`（payload + 定宽 codec + 窗口构建器）、
   `noise/NoiseHud.java`（门控 + 节流 + 发送 + 生命周期）、`noise/NoiseHudGameTest.java`（7 条）、
   `src/test/java/dev/g2xmc/NoiseHudCodecTest.java`（10 条）、`NoiseHudGateTest.java`（13 条）；
   改 `noise/NoiseKind.java`（显式线码 + `byCode`）、`G2xmc.java`（注册 + 每 tick 刷新 + 断线/
   换维度 forget）、`ServerState.java`（`clearAll` + 日志）、`gametest/MockConnection.java`
   （`lastNoiseHud`）、`fabric.mod.json`（登记新 GameTest 类）。**没有新依赖、没有版本变更、
   没有 Mixin、没有 client-only 类、没有动 `src/client/java`。**
-- **测试（JDK 25，本机 `.wt/s5-3`）**：`cleanTest build --console=plain` **349 单测 / 41 类**，
-  0 失败 0 错误 0 跳过（main 326/39 + 23：`NoiseHudCodecTest` 10 + `NoiseHudGateTest` 13）；
+- **测试（JDK 25，本机 `.wt/s5-3`，合并 UI #79 后 base `49ef4b7`）**：
+  `cleanTest build --console=plain` **353 单测 / 42 类**，0 失败 0 错误 0 跳过
+  （本条切片单独 349/41；合并 #79 后 353/42）；
   `runGameTest --console=plain` **`All 240 required tests passed`**（`240 GAME TESTS COMPLETE`，
   main 233 + 7）。
   新增 GameTest：普通玩家（属性开）→ `DENIED` 且线上无包、属性未设（operators 权限集）→
@@ -2715,7 +2717,8 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
   6. **去掉解码端的上限**（`PacketBounds.count` 改回 `readVarInt()`）→ 单测红：
      `NoiseHudCodecTest > aCountAboveTheCeilingIsRefusedBeforeAllocating() FAILED — Unexpected exception type thrown, expected: <io.netty.handler.codec.DecoderException> but was: <java.lang.IndexOutOfBoundsException>`
      （`10 tests completed, 1 failed`）。
-  六处恢复后重跑：`cleanTest build` 349/349、`runGameTest` 240/240 全绿。
+  六处恢复后重跑：`cleanTest build` 353/353、`runGameTest` 240/240 全绿
+  （本条切片单独 349/349；合并 UI #79 后 353/353）。
 - **DEFERRED（本切片明确不做）**：
   1. **HUD / 屏幕 / 渲染 / 键位 / 语言文案** → 云端工作组 PR **#75**；本 PR 不写任何客户端类，
      也不引用它的测试数，两边结果不可互相替代；
@@ -2736,7 +2739,26 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
   `runGameTest` 跑在专用服务端 + mock 连接上，**不构成实机 PASS**；mock 连接无法 `canSend`，
   所以"过门控"是用返回码证明的，不是用包证明的（这一层由反向验证 1/2 钉住）。
 - **编号说明**：D94=#69、D95=#73、D96=#76 均已占用，本条按 **D97** 落地
-  （分支 `feat/20261214-s5-3-noise-snapshot` / worktree `.wt/s5-3`，基线 `origin/main` =
-  `122e4bb`）；索引行与正文标题同步。**新编号从 D98 起。**
+  （分支 `feat/20261214-s5-3-noise-snapshot` / worktree `.wt/s5-3`，本条基于 `122e4bb`，
+  合并 UI #79 后 base `49ef4b7`）；索引行与正文标题同步。**新编号从 D99 起。**
 
+## D98 — S4-4b-2a 背包手配件屏幕与访问协商
+
+- **日期**：2026-12-14
+- **背景**：云端工作组按 #75 请求交付 #79（产品 head `facb336` → 合并 `49ef4b7`）：
+  J（可重绑）在非战斗、无其它菜单时打开 field kit，只处理 **背包手（INVENTORY）**；
+  选中 MUZZLE/OPTIC + 兼容栈 + 确认；占用槽需先卸下；获取途径（2b）不在本 PR。
+- **决策 1（服务端权威/只发位置）**：UI 复用 D93 的 install/remove 位置意图，不扩包、
+  不传 `ItemStack`/组件/id、不客户端结算、不乐观改库存、不自动重试；选中不等于已安装。
+- **决策 2（可选访问协商）**：新 S2C `attachment_access_v1`（1 字节），服务端告知 D93
+  属性 + GAMEMASTER 门控与 UI 可用性；**无握手 = 无入口**；普通玩家仍被拒；客户端本地
+  开关不能证明远端授权。
+- **决策 3（取消/生命周期）**：手/配件替换、count/component 变化、死亡/倒地/维度/玩家替换/
+  失去权限/断线关闭或重置；40 tick 本地 debounce 只是显示，不是服务端限流/响应；不声称
+  能看见同 tick 换回，也不冻结传输中的槽。
+- **决策 4（范围）**：只做背包手；LOADOUT 需要逐槽配件组件镜像，另立切片；2b 获取途径
+  另开 PR；渲染只在 `src/client/java`，走 `GuiGraphics`，无直接 GL。
+- **测试/证据**：#79 CI 5/5，330 单测 / 233 GameTest；真实客户端、视觉/布局、J 冲突、
+  多人、包捕获 **NOT RUN**（清单见 #79 评论）。
+- **编号说明**：D97=#78（S5-3）已使用；本条按 **D98** 落地；新编号从 **D99** 起。
 
