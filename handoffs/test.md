@@ -12,7 +12,7 @@
 - 只写 `handoffs/test*.md`、自己的测试脚本和 `run/mctest-evidence/`；不提交 run/build/存档/密钥。
 - 每轮只回收本轮 PID/端口；结束停客户端/专服并清理不必要磁盘。
 
-## 1. 当前状态（2026-12-13）
+## 1. 当前状态（2026-12-14）
 
 - **本轮实机基线 = `cc19d72`**（`feat: add the S3c tactical combat backpack screen (#47)`，
   含 `0c24633` = #42 S3a/S3b）。#39、#41、#44、#46、#42、#47 均已合并；
@@ -23,6 +23,61 @@
   **#35/#36** 美术，视觉验收按 V-1..V-7 分项。
 - 开放 issue：#55（战斗内数字键 1–9，本轮新开）、#45（downed，已由 #46 实现）、#38（S3）、
   #40（Mod 路线）、#31（M2）、#22（战斗态反馈）、#17（手册）、#12（安全）、#9（图标）。
+- **2a/2b 实机基线 = `cd7df8a`**（产品；含 #79/D98、#81/D99、#78/D97）；测试用合成
+  `050a1b6`（未推送）。`build` 355/42、`runGameTest` 242/242，非实机 PASS。
+  2a 大部 PASS、2b S-1..S-12 大部 PASS；S5-3 **NOT RUN**（造不出噪音事件）。
+  证据 `run/mctest-evidence/2026-12-14-2ab/`（≈1.8 MB）；端口已清。
+
+## 1b. 2a/2b 配件 UI 实机（`cd7df8a`，已实机 + 已发布）
+
+对象：产品 `cd7df8a` + 工具链 `094f9c7` → 测试用合成 `050a1b6`（未推送，非发布候选）。
+窗口 854×480→逻辑 427×240（guiScale 2），另做 270×151；`-Dg2xmc.attachments=true`
+与 `-Dg2xmc.noiseHud=true` 由仓库外 init script 注入，未改产品文件。
+证据：`run/mctest-evidence/2026-12-14-2ab/`（`sha.txt`、`summary.json`、`s5/`、`s3/`、
+`gate/`、`control/`、`mp/`、`rebind/`、`small/`、`reconnect/`、`s53*`）。
+
+| 项 | 状态 | 实测/边界 |
+| --- | --- | --- |
+| **2a J 开/关** | **PASS** | 默认 J 无冲突；Esc + 面板 Exit 热区关闭；改键 U 后 J 失效、U 生效 |
+| **2a 安装/卸下** | **PASS** | 2→1、组件 `muzzle:"g2xmc:suppressor"` 同步；卸下 1→2、组件清空；光学槽同样 |
+| **2a 占用/满包/改名** | **PASS** | 占用槽=卸载；满包不写不掉落；改名件被拒且不被改/耗 |
+| **2a 取消/重复** | **PASS** | 换槽作废旧确认；连点只装 1 次；死亡/切维度/战斗关屏 |
+| **2a 语言/尺寸** | **PASS** | zh_cn 无 raw key；小尺寸分支不崩 |
+| **2a E-6 DENIED/THROTTLED** | **NOT RUN** | 面板开着撤权会先关屏，`waiting>0` 挡住重发，打不到额度 |
+| **2a E-10 旧服务端** | **BLOCKED** | 无旧服务端夹具 |
+| **2a E-11 抓包** | **NOT RUN** | 桥接无抓包 |
+| **2b 补给/安装/卸下** | **PASS（S-1..S-7、S-9、S-11、S-12）** | 空手可补、重复锁定、安装→卸下、光学槽、满包、改名样本、换操作取消、撤权 200 ms 自关 |
+| **2b S-8 旧服务端** | **NOT RUN** | 未建旧服务端 |
+| **2b S-10 双人** | **BLOCKED** | 只有一个客户端；未搭第二 harness |
+| **S5-3 包/门控** | **NOT RUN** | 服务端开关已起、`/g2 noise` 可用，但造不出噪音事件；发包路径未执行 |
+
+附注（不判产品 FAIL）：自然双击确认需第三下（`mouseClicked` 丢 `doubleClick`）；
+动作栏回执在任何屏幕开着时都不显示（vanilla 对照相同）；`key.g2xmc.combat_fire`
+默认 F 与 vanilla `swapOffhand`=F 冲突，很可能是本轮打不出枪/噪音的原因；桥接
+`window.resize`/`keybind` 语义与名字不符。**S5-3 的 HUD 画面尚未交付，不能算实机 PASS。**
+
+## 1c. #85 开火键聚焦复测（`be0b4f0`，已实机 + 已发布）
+
+对象：产品 `be0b4f0`（含 #85 默认 F→B）＋工具链 `094f9c7` → 测试用合成 `91093a0`
+（未推送）。`build` 355/42；本轮只改客户端默认键，`runGameTest` 未跑。
+证据：`run/mctest-evidence/2026-12-15-firekey/`（`sha.txt` + 6 个 run 的 report/json/jpg）。
+
+| 项 | 状态 | 实测/边界 |
+| --- | --- | --- |
+| **K-1 默认键** | **PASS** | 首启 `options.txt`、keybinds RPC、日志均为 `B fire` |
+| **K-2 B 开火** | **PASS** | 生存按 B 每次恰好 1 条 `FIRE` 噪音事件；副手不变 |
+| **K-3a F 开火** | **PASS** | 生存按 F 不发火、不扣弹 |
+| **K-3b F 副手** | **PASS** | 创造按 F 不发火，副手照常交换 |
+| **K-4 B 创造** | **PASS** | 创造按 B 只开火、副手不变（修复基线） |
+| **K-5 改键持久化** | **PASS** | 改 B→K 并重启后仍为 K；K 开火、B 无动作 |
+| **K-6 旧配置冲突** | **PASS** | 旧 `options.txt` 仍为 F，复现“F 同时开火+换副手”的冲突 |
+| **K-7 噪音字段** | **PASS** | `#seq/t/kind/位置/半径/响度/来源` 齐全 |
+| **K-8 F3+B** | **PASS** | 仍切换 hitboxes |
+| **S5-3 发包** | **NOT RUN** | 无 HUD 接收器，不猜 PASS |
+| **专服/多人/按键截图** | **NOT RUN** | 未跑 |
+| **G 换弹事件** | **BLOCKED（夹具）** | 新枪 reserve=0，服务端拒绝，未产生 RELOAD |
+
+独立观察：本夹具生存模式按 F 仍交换副手，与审核预期不同；单独记录，不判 FAIL。
 
 ## 2. #47 S3c T1–T8（`cc19d72`，已实机 + 已发布）
 
@@ -70,6 +125,9 @@ build 255 单测（33 类，0 失败）/ runGameTest `All 185 required tests pas
 
 | 对象 | 内容 | 链接 |
 | --- | --- | --- |
+| **#79 `cd7df8a`** | 2a 实机：J 开关/改键/安装/卸下/占用/满包/改名/取消/语言/尺寸 PASS；E-6/E-10/E-11 未跑；双击确认/动作栏/键位附注 | https://github.com/SweetDumplingPorridge/g2xmc/pull/79#issuecomment-7712835993 |
+| **#81 `cd7df8a`** | 2b 实机：S-1..S-7/S-9/S-11/S-12 PASS；S-8 旧服 NOT RUN、S-10 双人 BLOCKED | https://github.com/SweetDumplingPorridge/g2xmc/pull/81#issuecomment-7712836508 |
+| **#78 `cd7df8a`** | S5-3 实机：NOT RUN（造不出噪音事件，发包路径未执行；HUD 画面未交付） | https://github.com/SweetDumplingPorridge/g2xmc/pull/78#issuecomment-7712836992 |
 | **#57 `006ab67`** | **#55 数字键采样回归 PASS**：NORMAL 正对照 0→3；DRAWN/HOLSTERED 各 30 帧边界采样恒 0、无切换/闪回；C10 延迟/镜像失同步 NOT RUN | https://github.com/SweetDumplingPorridge/g2xmc/pull/57#issuecomment-7673655917 |
 | **#47 `006ab67`** | **T8 倒地计时补充**：进入倒地/实际死亡 gameTime 差 194–210 tick（9.7–10.5 s），与 200 tick 一致；旧 4.8 s 是起点未记录 | https://github.com/SweetDumplingPorridge/g2xmc/pull/47#issuecomment-7673657038 |
 | **#47 `cc19d72`**（测试合成 `db04b44`） | **T1–T8 逐项**：T2/T3/T4/T5/T7/T8 PASS；T1 E/改键/鼠标中键 PASS，真正侧键 BLOCKED，**数字键 1–9 FAIL（#55）**；T6 BLOCKED；真实传送门 NOT RUN；255 单测 / 185 GameTest | https://github.com/SweetDumplingPorridge/g2xmc/pull/47#issuecomment-7669268454 |

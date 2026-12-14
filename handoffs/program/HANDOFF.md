@@ -6,9 +6,9 @@
 ## 基线（2026-12-14）
 
 - 仓库：本仓库（根目录由操作者决定，下称 `<repo>`），GitHub `SweetDumplingPorridge/g2xmc`。
-- **当前 `main` = `efe8bee`**（`feat: add development-only attachment samples to the J screen (S4-4b-2b) (#81)`）。
-  其下 **#78 S5-3（`a746c40`，D97）**、**#79 云端 UI 2a（`49ef4b7`，D98）** 已合入；
-  **当前 main 计数 = 355 单测 / 42 类、`All 242 required tests passed`。**
+- **当前 `main` = `be0b4f0`**（`fix: move the default combat-fire key off vanilla swap-offhand (#85)`）。
+  其下 **#81 2b（`efe8bee`，D99）**、**#78 S5-3（`a746c40`，D97）**、**#79 2a（`49ef4b7`，D98）**
+  已合入；**当前 main 计数 = 355 单测 / 42 类、`All 242 required tests passed`。**
 - 上一轮基线（保留作历史）：`main` = **`122e4bb`**（S5-2 closeout #77），其下 `05df83c`
   （#76 S5-2，D96）；326 单测 / 39 类、233 GameTest。
 - 上一轮基线（保留作历史）：`main` = **`e237281`**（`docs: record D95 for the noise target fix and correct the SHA counters
@@ -68,6 +68,7 @@
 
 | PR | 分支 / worktree | tip | 状态 |
 | --- | --- | --- | --- |
+| **#85** | `fix/20261215-combat-fire-key` | `b6d42d8` → main `be0b4f0` | **已合入**（squash）；默认开火键 F→B，避开 vanilla `swapOffhand`；K-1..K-8 实机 PASS；S5-3 发包仍 NOT RUN |
 | **#81** | `feat/s4-dev-attachment-supply` | `c8d03c0` → main `efe8bee` | **已合入**（squash）；**S4-4b-2b + D99**：J 屏幕开发测试补给，独立 C2S `attachment_sample_v1`（单字节槽码、服务端选物品/数量/目标格）+ D98 门控 + D93 预算；355 单测 / 242 GameTest；仅开发测试，不是正式获取/经济；实机/专服/多人 NOT RUN |
 | **#79** | `feat/s4-attachment-workbench` | `facb336` → main `49ef4b7` | **已合入**（squash）；**S4-4b-2a + D98**：J 背包手配件屏幕 + 可选 `attachment_access_v1`；330 单测 / 233 GameTest；仅 INVENTORY，不含 LOADOUT/2b；实机/画面/多人 NOT RUN |
 | **#78** | `feat/20261214-s5-3-noise-snapshot` / `.wt/s5-3` | `fb88c27` → main `a746c40` | **已合入**（squash）；**S5-3 + D97**：只读 S2C 快照 `g2xmc:noise_hud_v1`（最近 8 条：kind/位置/半径/来源/维度/`sequence`/`gameTime`）+ 双门控（`-Dg2xmc.noiseHud=true` 且 GAMEMASTER，fail-closed）+ ≤1 包/20 tick 且仅变化时发 + 无接收器（只读是结构事实）；**353 单测 / 42 类，240 GameTest**；六条反向验证精确失败；客户端 UI/渲染 **不做**，实机/HUD 画面/多人/原版客户端 **NOT RUN** |
