@@ -5,6 +5,8 @@ import java.util.Objects;
 import java.util.Optional;
 
 import dev.g2xmc.G2xmc;
+import dev.g2xmc.entity.NecromorphMob;
+import dev.g2xmc.entity.Necromorphs;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Mob;
@@ -24,13 +26,24 @@ import net.minecraft.world.phys.Vec3;
  * last noise was.
  *
  * <p><b>Unchanged AI behaviour.</b> The targeting rule is exactly the pre-S5 one:
- * mobs in a box of {@code 2r x r x 2r} around the noise, filtered to the
- * {@code g2_infected} entity tag, are pointed at the nearest living player within
- * {@code r}. A gunshot's radius is bit-identical to before (see
- * {@link WeightedNoiseModel}), so nothing retargets that did not already. The two
- * explosion emitters (a bomber detonation, a slam strike) are the one deliberate
- * addition: they now produce noise where none was produced before, and that is
- * recorded in D94 as the AI-observable part of this change.
+ * necromorphs in a box of {@code 2r x r x 2r} around the noise are pointed at the
+ * nearest living player within {@code r}. A gunshot's radius is bit-identical to
+ * before (see {@link WeightedNoiseModel}), so nothing retargets that did not
+ * already. The two explosion emitters (a bomber detonation, a slam strike) are the
+ * one deliberate addition: they now produce noise where none was produced before,
+ * and that is recorded in D94 as the AI-observable part of this change.
+ *
+ * <p><b>Who listens.</b> The set is {@link NecromorphMob} — the same predicate the
+ * spawner cap, the conversion guard, the spawner block and the {@code /g2}
+ * cleanup use — so every body type, variant, elite and boss listens, and a mob
+ * spawned or converted by any path is covered without a second list to keep in
+ * sync. A tag was deliberately not used: the old code filtered on
+ * {@code g2_infected}, a tag no entity ever carried, so an emitted explosion
+ * silently did nothing (D95). The nearest player is then taken from the project's
+ * attack predicate {@link Necromorphs#canAttack}, so a downed player is never
+ * chosen as a noise target either (D83). The "nearest to the mob" part and the
+ * box are unchanged: the box is not a sphere, and the distance is measured from
+ * the mob, not from the blast (D95).
  *
  * <p><b>Lifetime.</b> The last snapshot and the installed model are server-scoped
  * statics, so both are dropped by {@link #clear()} from
@@ -68,13 +81,20 @@ public final class NoiseBus {
 
 		double radius = snapshot.radius();
 		AABB area = AABB.ofSize(position, radius * 2, radius, radius * 2);
-		List<Mob> mobs = level.getEntitiesOfClass(Mob.class, area, mob -> mob.isAlive());
+		// The unified necromorph predicate (D95). The tag this used to read,
+		// "g2_infected", is not applied by anything: Necromorphs.init adds
+		// Necromorphs.TAG = "g2_necromorph", so the filter matched no mob at all and
+		// the retarget below never ran.
+		List<Mob> mobs = level.getEntitiesOfClass(Mob.class, area,
+				mob -> mob.isAlive() && mob instanceof NecromorphMob);
 		for (Mob mob : mobs) {
-			if (!mob.entityTags().contains("g2_infected")) {
-				continue;
-			}
+			// "Nearest to this mob", not "nearest to the blast": the rule predates S5
+			// and D95 keeps it. canAttack is the project's attack predicate, so a
+			// downed player is skipped here exactly as the AI selectors skip them
+			// (D83).
 			Player nearest = level.players().stream()
 					.filter(Player::isAlive)
+					.filter(Necromorphs::canAttack)
 					.filter(p -> p.distanceToSqr(mob) <= radius * radius)
 					.min((a, b) -> Double.compare(a.distanceToSqr(mob), b.distanceToSqr(mob)))
 					.orElse(null);
