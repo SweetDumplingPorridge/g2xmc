@@ -2414,9 +2414,12 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
   随后已 **5/5 全绿**（`build` / `gametest` / `Analyze Java` / `CodeQL` / `python-tools`），
   即该 head 上编译与两套测试都通过；**具体条数仍以 `fcf42e3` 的实测 319/229 为准**
   （没有从 CI 日志里取数，不用它替代实测计数）。
+- **最终 head = `6b53a2e`（2026-12-14）**：在该 head 上复跑 `build` 319/38、`runGameTest` 229/229、
+  CI 5/5；`3f4bd4d`/`6b53a2e` 只做夹具清理与注释修正，不改变过滤/盒形/离怪最近规则。
 - **反向验证（改坏 → 确认精确失败 → 恢复；每次只拆一处）**：
-  1. **把类型过滤改回 `g2_infected`**（即原缺陷）→ `1 required tests failed`：
-     `g2xmc:noise_game_test_an_explosion_retargets_the_necromorph_nearest_to_the_mob: the player nearest to the mob must be the noise target, was null on tick 0`；
+  1. **把类型过滤改回 `g2_infected`**（即原缺陷）→ `2 required tests failed`：
+     `g2xmc:noise_game_test_an_explosion_retargets_the_necromorph_nearest_to_the_mob: the player nearest to the mob must be the noise target, was null on tick 0`
+     与 `g2xmc:noise_game_test_a_downed_player_is_never_the_chosen_noise_target: the noise must fall through to the next attackable player, targeted null on tick 0`；
   2. **删掉 `.filter(Necromorphs::canAttack)`** → `1 required tests failed`：
      `g2xmc:noise_game_test_a_downed_player_is_never_the_chosen_noise_target: the noise must fall through to the next attackable player, targeted null on tick 0`；
   3. **完全去掉类型过滤**（`mob -> mob.isAlive()`，用来证明「普通僵尸」那条对照不是摆设）→

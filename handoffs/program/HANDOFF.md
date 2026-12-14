@@ -243,8 +243,9 @@
      `SliceGameTest` 的两处调用一行未改。
   6. **换弹不受消音器（DEFERRED）**：`RELOAD` 事件因子恒 1.0，并有两条 GameTest 把这条决定钉成行为。
   7. **爆炸新增事件，是本期唯一故意的 AI 可观察增量**：`DangerZones` 的 slam 结算（来源 = caster）
-     与 `NecromorphEntity` 的 BOMBER 自爆（来源 = 该实体）此前**完全不发噪音**，现在 20 格内的
-     `g2_infected` 会改目标到最近的活着的玩家；枪声/换弹/近战/技能的事件参数逐位不变。
+     与 `NecromorphEntity` 的 BOMBER 自爆（来源 = 该实体）此前**完全不发噪音**；D95 之后，
+     20 格内的 `NecromorphMob` 会改目标到**离自己最近**的活着的可攻击玩家（旧 `g2_infected`
+     过滤实际没有实体匹配，见 D95）；枪声/换弹/近战/技能的事件参数逐位不变。
   8. 生命周期沿用 D34：模型与最近快照都是服务端级静态量，`ServerState.reset` → `NoiseBus.clear()`
      连模型一起丢，测试装的模型不会漏进下一个世界。
 - **测试（JDK 25，本机 `.wt/s5-noise` feature head `9a8da8a`）**：`cleanTest build` **319 单测 / 38 类**，
