@@ -41,7 +41,7 @@
   `NoiseSnapshot`；默认 `WeightedNoiseModel` 保留占位数逐位不变，新增 `EXPLOSION` 与 128 格上限；
   枪声**走**消音器（因子进事件）、换弹**不受**消音器（DEFERRED）、两个爆炸发射点是本期唯一故意的
   AI 可观察增量。319 单测 / 227 GameTest。**已合入 main**；Creeper 引信/实机/多人/画面/平衡 NOT RUN。
-- **S5 目标侧修正（D95，#73 = `fcf42e3`，Draft 未合入）**：S5-1 声称的「AI 目标响应」在 `1ca95b1`
+- **S5 目标侧修正（D95，#73 head `3f4bd4d`，Draft 未合入；实测基线 `fcf42e3`）**：S5-1 声称的「AI 目标响应」在 `1ca95b1`
   上其实没发生——重定向循环按 `g2_infected` 标签过滤，而**没有任何实体带这个标签**（项目打的是
   `Necromorphs.TAG = "g2_necromorph"`）。D95 把判定换成类型级 `NecromorphMob`（五个身体类型一次性
   覆盖正常生成/转化/精英/Boss/变种）、最近玩家补 `Necromorphs::canAttack`（倒地不再被选），

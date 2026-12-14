@@ -33,12 +33,13 @@
   **304 单测 / 221 GameTest**（它自己的 head，在 #69 之前；不改计数）；反向验证 3 条精确失败。
   三个注入点的行为级覆盖现在成立。
 - **计数别混用**：**304/221 = #70 `440a554`**（#69 之前）；**319/227 = S5-1**（feature head `9a8da8a`
-  → main `1ca95b1`）；**319/229 = #73 `fcf42e3`**（+2 GameTest）。229 不是 main 的计数。
-- **#73 `fcf42e3`：Draft，已 APPROVE，等审核/owner 处置——S5 目标侧补丁 + D95**。
+  → main `1ca95b1`）；**319/229 = #73 在 `fcf42e3` 上实测**（+2 GameTest）。229 不是 main 的计数。
+- **#73 head `3f4bd4d`（实测基线 `fcf42e3`）：Draft，已 APPROVE，等审核/owner 处置——S5 目标侧补丁 + D95**。
+  `3f4bd4d` 只清理夹具/注释（同 2 文件、同 8 条 GameTest），**319/229 没在它上面复跑**。
   `NoiseBus` 的类型过滤由 `entityTags().contains("g2_infected")`（**从未匹配任何实体**，所以 S5-1
   声称的 AI 目标响应实际是零）改为 `mob instanceof NecromorphMob`，最近玩家补
   `Necromorphs::canAttack`（倒地不被选，D83）；**方盒 `40×20×40` 与「离怪最近」逐位不变**
-  （球形/离爆炸最近属新设计，见 S6）。319 单测 / 229 GameTest，`fcf42e3` CI 5/5，三条反向验证。
+  （球形/离爆炸最近属新设计，见 S6）。319 单测 / 229 GameTest（`fcf42e3` 实测 + CI 5/5），三条反向验证。
   实机/画面/多人/寻路 **NOT RUN**。**合入前不得声称 main 上爆炸噪音会改目标。**
 - #48 74b23e1 仍是 test-only（161 GameTest，CI 5/5）。
 - S4 剩余 **S4-4b 的屏幕/键位与获取途径**（配方/掉落/商店）；S5 剩余见 TODO.md 的 S5-2

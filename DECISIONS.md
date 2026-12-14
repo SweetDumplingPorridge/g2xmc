@@ -95,7 +95,7 @@
 | [D92](#d92--s4-4a-配件物品与服务端安装卸下的口径) | 2026-12-13 | S4-4a 配件物品 id、服务端安装/卸下口径 | 已随 #61 合入 main `39bcc65`；**修订一**：拒绝非默认组件的配件，卸下仍返回默认栈（完整保留 DEFERRED） |
 | [D93](#d93--s4-4b-1-配件安装与卸下的-c2s-意图与服务端自解析) | 2026-12-13 | S4-4b-1 C2S 意图、服务端自解析、门控/限流/反馈 | 已随 #65 合入 main `3108e57`；UI/获取途径/实机仍 DEFERRED |
 | [D94](#d94--s5-噪音事件模型与可插拔-noisemodel) | 2026-12-13 | S5 噪音事件模型 + 可插拔 `NoiseModel`（枪声/换弹/爆炸接入） | 已随 #69 合入 main `1ca95b1`（feature head `9a8da8a`，基线 `3290503`）；换弹不受消音器 DEFERRED；Creeper 引信/实机/多人/画面 NOT RUN；**目标侧口径由其后的 D95 更正**（原 `g2_infected` 过滤不匹配任何实体） |
-| [D95](#d95--噪音目标侧的尸变体判定与最近玩家口径d94-更正) | 2026-12-14 | 噪音目标侧：统一尸变体判定 + 保留「离怪最近」+ 排除倒地（D94 更正） | 已在 Draft PR **#73**（`fix/20261214-noise-targets`，head `fcf42e3`，基线 `010b7a4`）；实机/多人/画面 NOT RUN，球形听觉另立设计 |
+| [D95](#d95--噪音目标侧的尸变体判定与最近玩家口径d94-更正) | 2026-12-14 | 噪音目标侧：统一尸变体判定 + 保留「离怪最近」+ 排除倒地（D94 更正） | 已在 Draft PR **#73**（`fix/20261214-noise-targets`，head `3f4bd4d`，实测/CI 基线 `fcf42e3`，基线 `010b7a4`）；实机/多人/画面 NOT RUN，球形听觉另立设计 |
 
 ---
 
@@ -2404,6 +2404,16 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
   **夹具约束**（写进测试注释）：`makeMockServerPlayerInLevel()` 恒报 CREATIVE，
   而 `Mob.setTarget` / `canBeSeenAsEnemy` 会丢掉创造玩家，所以两条用例通过 `placeNewPlayer`
   自建 SURVIVAL 玩家，把别的用例遗留的 mock 玩家停在 y=250（只改 y，不加载区块）。
+- **head 变更（2026-12-14，本条记录之后）**：上面整段是在 PR head **`fcf42e3`** 上实测的；其后分支
+  又进了一个 **`3f4bd4d`**（`fix: clean up the noise targeting fixtures and correct the retarget
+  comment`），它才是**现在的 head**。该提交只做夹具与注释整理：仍是那 **2 个文件**
+  （`NoiseBus.java` / `NoiseGameTest.java`）、仍是 `instanceof NecromorphMob` +
+  `Necromorphs::canAttack` + `2r × r × 2r` 方盒 + 离怪最近、仍是 **8 条 `@GameTest`**（6 既有 +
+  本条 2，方法名逐字一致）、三条反向验证引用的断言文案逐字未变；只多了一个 `dropPlayers` 辅助。
+  所以 **319 / 229 是 `fcf42e3` 上的实测值，没有在本机对 `3f4bd4d` 复跑**。不过 `3f4bd4d` 的 CI
+  随后已 **5/5 全绿**（`build` / `gametest` / `Analyze Java` / `CodeQL` / `python-tools`），
+  即该 head 上编译与两套测试都通过；**具体条数仍以 `fcf42e3` 的实测 319/229 为准**
+  （没有从 CI 日志里取数，不用它替代实测计数）。
 - **反向验证（改坏 → 确认精确失败 → 恢复；每次只拆一处）**：
   1. **把类型过滤改回 `g2_infected`**（即原缺陷）→ `1 required tests failed`：
      `g2xmc:noise_game_test_an_explosion_retargets_the_necromorph_nearest_to_the_mob: the player nearest to the mob must be the noise target, was null on tick 0`；
@@ -2429,6 +2439,7 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
   3. **数值平衡**：本条没改任何数值（半径/权重/上限逐位不变），因此也没有新的平衡结论；
   4. GameTest 跑在专用服务端上，**不构成实机 PASS**；N-4 的实机判据见决策 5，由测试组执行。
 - **编号说明**：D91=#67、D92=S4-4a、D93=S4-4b-1、D94=#69 均已占用，本条按 **D95** 落地
-  （Draft PR **#73**，分支 `fix/20261214-noise-targets`，基线 main `010b7a4`）；索引行与正文标题同步。
+  （Draft PR **#73**，分支 `fix/20261214-noise-targets`，基线 main `010b7a4`，head `3f4bd4d`，
+  实测 head `fcf42e3`）；索引行与正文标题同步。**新编号从 D96 起。**
 
 

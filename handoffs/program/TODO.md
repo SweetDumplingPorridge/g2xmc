@@ -5,12 +5,14 @@
 
 ## 进行中
 
-- [ ] **#73 S5 目标侧补丁（D95）`fcf42e3`**：**Draft，已 APPROVE，等审核/owner 处置**。
+- [ ] **#73 S5 目标侧补丁（D95）`3f4bd4d`**：**Draft，已 APPROVE，等审核/owner 处置**。
+      （★ head 在记录期间由 `fcf42e3` 前进到 `3f4bd4d`——后者只清理夹具/注释，仍是同 2 文件、
+      同 8 条 GameTest、同断言文案。）
       `NoiseBus` 的类型过滤由 `entityTags().contains("g2_infected")`（**从未匹配任何实体**）改为
       `mob instanceof NecromorphMob`，最近玩家筛选补 `Necromorphs::canAttack`（收口 D83 的倒地）；
       方盒 `40×20×40` 与「每只 Mob 挑离自己最近的玩家」**逐位不变**。
       `build` **319 单测 / 38 类**、`runGameTest` **`All 229 required tests passed`**（main 227 + 2），
-      `fcf42e3` 的 CI 5/5；三条反向验证精确失败后恢复。**分支只改 2 个文件**
+      `fcf42e3` 的 CI 5/5（`3f4bd4d` 的 CI 亦 5/5，但 319/229 未在本机对该 head 复跑）；三条反向验证精确失败后恢复。**分支只改 2 个文件**
       （`NoiseBus.java` + `NoiseGameTest.java`），无新依赖/版本/Mixin/client-only 类。
       实机/画面/多人/寻路 **NOT RUN**；球形听觉另立设计（属 S6）。
       **合入前不得声称 main 上的爆炸噪音会改目标。**

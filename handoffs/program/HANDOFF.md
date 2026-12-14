@@ -27,14 +27,16 @@
     基线，也是 D91 当时的计数。旧记录曾把这一行写成 319/227，是把后来的 S5-1 计数套到了 #70 上。
   - **319 单测 / 227 GameTest** = S5-1 落地后的组合基线：feature head **`9a8da8a`**，合入 main
     **`1ca95b1`**；docs 基线 **`010b7a4`** 上仍是这两个数。
-  - **319 单测 / 229 GameTest** = #73 的 head **`fcf42e3`**（= 上一条的 319/227 + `NoiseGameTest` 2 条；
-    本条不加单测）。**229 不能当作 main 的计数**，main 在 #73 合入前仍是 227。
+  - **319 单测 / 229 GameTest** = #73 在 **`fcf42e3`** 上的实测值（= 上一条的 319/227 +
+    `NoiseGameTest` 2 条；本条不加单测）。**#73 现在的 head 是 `3f4bd4d`**（只清理夹具/注释，
+    同 2 文件、同 8 条 GameTest），这 229 **没有**在它上面复跑。**229 也不能当作 main 的计数**，
+    main 在 #73 合入前仍是 227。
 - S5 状态：**S5-1（噪音事件模型 + 可插拔 `NoiseModel`，D94）已合入 main `1ca95b1`**
   （feature head `9a8da8a`，分支 `feat/20261213-s5-noise-model` / `.wt/s5-noise`，基线 `3290503`）；
   该分支上 `build` **319 单测 / 38 类**、`runGameTest` **All 227 required tests passed**，
   与 main 合并后的计数一致。**但 S5-1 的「AI 目标响应」这一半当时是空的**：`NoiseBus` 用
   `g2_infected` 标签过滤，而没有任何实体带这个标签，所以事件/快照是真的、**目标响应是零**；
-  由 **D95**（#73，`fcf42e3`，Draft）改成 `mob instanceof NecromorphMob` + `Necromorphs::canAttack`
+  由 **D95**（#73，head `3f4bd4d`，Draft）改成 `mob instanceof NecromorphMob` + `Necromorphs::canAttack`
   之后才成立。S5 的其余部分（噪音可视化、Creeper 引信爆炸、事件历史/按维度分桶、玩法平衡）
   仍未做，见 `TODO.md` 的 S5-2。
 - S4 状态：S4-1/S4-2/S4-3 在 main（D89）；**S4-4a（D92）与其修订一（D92 rev1）已合入**
@@ -53,7 +55,7 @@
 
 | PR | 分支 / worktree | tip | 状态 |
 | --- | --- | --- | --- |
-| **#73** | `fix/20261214-noise-targets` / `.wt/noise-targets` | `fcf42e3` | **Draft**，等审核/owner 处置；**S5 目标侧补丁 + D95**（`NoiseBus` 的类型过滤改 `instanceof NecromorphMob`、最近玩家加 `Necromorphs::canAttack`）+ `NoiseGameTest` 2 条；**319 单测 / 229 GameTest**（`fcf42e3` 的 CI 5/5）；三条反向验证精确失败；实机/画面/多人/寻路 **NOT RUN**，球形听觉另立设计 |
+| **#73** | `fix/20261214-noise-targets` / `.wt/noise-targets` | `3f4bd4d`（实测/CI 基线 `fcf42e3`） | **Draft**，等审核/owner 处置；**S5 目标侧补丁 + D95**（`NoiseBus` 的类型过滤改 `instanceof NecromorphMob`、最近玩家加 `Necromorphs::canAttack`）+ `NoiseGameTest` 2 条；**319 单测 / 229 GameTest**（在 `fcf42e3` 上实测且 CI 5/5；`3f4bd4d` 只清理夹具/注释、仍同 2 文件同 8 条 GameTest，其 CI 亦 5/5，但 319/229 未在本机对该 head 复跑）；三条反向验证精确失败；实机/画面/多人/寻路 **NOT RUN**，球形听觉另立设计 |
 | **#71** | `docs/20261214-d91-test-followup` / `.wt/d91-tests-docs` | `7f7ab01` → main `8fae734` | **已合并**（squash）；只改 `handoffs/program/{HANDOFF,PROMPT,TODO}.md`，**无产品代码/无测试改动** |
 | **#70** | `test/20261214-d91-restore-assertions` / `.wt/d91-tests` | `440a554` → main `661c160` | **已合并**（squash）；test-only；D91 测试缺口——`removeItemNoUpdate`/`clearContent` 在**恢复前**断言版本已 +1，`pickSlot` 补「被交换槽版本确实变化」的正向断言；`SliceGameTest` +57/−2，**304 单测 / 221 GameTest**（**它自己的 head `440a554`**，当时 main 还没合 #69，改的是既有 3 条用例所以不加计数）；反向验证 3 条精确失败；CI 5/5（首次 `build` 挂在 GitHub 侧工件上传 `The server is busy.`，`Build and test` 本身成功，重跑该 job 后全绿）；不碰产品代码/注入点 |
 | **#69** | `feat/20261213-s5-noise-model` / `.wt/s5-noise` | `9a8da8a` → main `1ca95b1` | **已合并**（squash）；**S5-1 + D94**：`NoiseEvent`（kind/位置/维度/来源/基础响度/乘数）+ 可插拔 `NoiseModel` + 默认 `WeightedNoiseModel`（占位数值逐位不变 + `EXPLOSION` 2.5 + 上限 128）+ 枪声/换弹/爆炸接入 + `/g2 noise` 打印快照；**319 单测 / 227 GameTest**；反向验证 3 条精确失败；换弹不受消音器 **DEFERRED**；Creeper 引信/实机/多人/画面 **NOT RUN** |
@@ -78,8 +80,8 @@
   用 `mob.entityTags().contains("g2_infected")` 过滤，而**没有任何实体带这个标签**（项目打的是
   `Necromorphs.TAG = "g2_necromorph"`）。所以「爆炸事件已发出」**不等于**「尸变体会响应」——
   D94 决策 8 声称的 AI 可观察增量在 main 上**实际上没有发生**。修法在 **#73**
-  （`fix/20261214-noise-targets` / `.wt/noise-targets`，head **`fcf42e3`**，基线 main `010b7a4`，
-  **Draft，已 APPROVE，未合并**），决策记为 **D95**。
+  （`fix/20261214-noise-targets` / `.wt/noise-targets`，head **`3f4bd4d`**，实测基线 `fcf42e3`，
+  基线 main `010b7a4`，**Draft，已 APPROVE，未合并**），决策记为 **D95**。
 - **本轮范围：只收 docs**。worktree `.wt/noise-targets-docs`，分支
   `docs/20261214-noise-targets`，基线 main **`010b7a4`**（= #72 squash）。**没有开 PR、没有合并、
   没有 push `main`**；**没有动 `.wt/noise-targets`**，也没有改任何产品代码/测试。
@@ -110,12 +112,20 @@
   5. **N-4 实机判据（交测试组，`NOT RUN`）**：见 `TODO.md` 同名条目——同层盒内放正常生成的尸变体，
      两名玩家「离爆炸更近 / 离怪更近」，触发爆炸后**断言实际目标 = 离怪更近者**；
      **不要**用寻路是否走到当证据，**不要**用事件/半径当证据；**真正的球形听觉另立设计**（属 S6）。
-- **测试（#73 `fcf42e3`，本机 `.wt/noise-targets`）**：`build` **319 单测 / 38 类**、
-  `runGameTest` **`All 229 required tests passed`**（main 的 227 + 本条 2，本条不加单测）；
-  `fcf42e3` 的 CI **5/5 全绿**（`build` 与 `gametest` job 均 `success`）。
+- **测试（#73，本机 `.wt/noise-targets`）**：在 head **`fcf42e3`** 上实测 `build` **319 单测 / 38 类**、
+  `runGameTest` **`All 229 required tests passed`**（main 的 227 + 本条 2，本条不加单测），
+  该 head 的 CI **5/5 全绿**（`build` 与 `gametest` job 均 `success`）。
   **三条反向验证**（每次只拆一处）：① 过滤改回 `g2_infected` → `was null on tick 0`；
   ② 删 `.filter(Necromorphs::canAttack)` → `targeted null on tick 0`；
   ③ 完全去掉类型过滤 → 「普通僵尸目标不得移动」那条红。原文见 D95 正文。
+- **head 已在记录期间前进（必须知道）**：写记录时 PR head 变成了 **`3f4bd4d`**
+  （`fix: clean up the noise targeting fixtures and correct the retarget comment`，2026-12-14 推送）。
+  核对结果：**仍是 2 个文件**（`NoiseBus.java` / `NoiseGameTest.java`，PR `changed_files=2`）、
+  仍是 `instanceof NecromorphMob` + `Necromorphs::canAttack` + `2r × r × 2r` 方盒 + 离怪最近、
+  仍是 **8 条 `@GameTest`**（方法名逐字一致）、三条反向验证引用的断言文案逐字未变，只多一个
+  `dropPlayers` 辅助。**319/229 没有在本机对 `3f4bd4d` 复跑**；该 head 的 CI 随后已 **5/5 全绿**
+  （`build` / `gametest` / `Analyze Java` / `CodeQL` / `python-tools`），即该 head 上两套测试都通过，
+  但**具体条数仍以 `fcf42e3` 的实测 319/229 为准**（不从 CI 日志取数）。
 - **本轮 docs 分支验证（JDK 25，`.wt/noise-targets-docs`，基线 `010b7a4`）**：
   1. `cleanTest test --tests dev.g2xmc.DecisionsIndexTest` → **6/6 PASSED**
      （XML 记 `tests=6 failures=0 errors=0 skipped=0`），即 D95 索引行 ↔ 正文标题/日期一致。
@@ -571,7 +581,7 @@
    它声称的**行为增量在 `1ca95b1` 上其实没有发生**：slam 结算与 BOMBER 自爆确实新发了 20 格噪音
    （此前完全不发），但 `NoiseBus` 的重定向循环用 `g2_infected` 过滤，**没有任何实体带这个标签**
    （项目打的是 `Necromorphs.TAG = "g2_necromorph"`），所以「20 格内的尸变体会改目标」是**零**。
-   目标侧由 **D95**（#73，`fcf42e3`，**Draft，未合入**）修正为
+   目标侧由 **D95**（#73，head `3f4bd4d`，**Draft，未合入**）修正为
    `mob instanceof NecromorphMob` + 最近玩家走 `Necromorphs::canAttack`；
    **在 #73 合入前，main 上的爆炸噪音仍然只发事件、不响应**。
    实机、多人、画面、数值平衡全部 `NOT RUN`；**Creeper 引信爆炸仍未接**（原版苦力怕爆炸不经
