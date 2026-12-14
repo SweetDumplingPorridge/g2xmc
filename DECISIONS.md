@@ -97,6 +97,7 @@
 | [D94](#d94--s5-噪音事件模型与可插拔-noisemodel) | 2026-12-13 | S5 噪音事件模型 + 可插拔 `NoiseModel`（枪声/换弹/爆炸接入） | 已随 #69 合入 main `1ca95b1`（feature head `9a8da8a`，基线 `3290503`）；换弹不受消音器 DEFERRED；Creeper 引信/实机/多人/画面 NOT RUN；**目标侧口径由其后的 D95 更正**（原 `g2_infected` 过滤不匹配任何实体） |
 | [D95](#d95--噪音目标侧的尸变体判定与最近玩家口径d94-更正) | 2026-12-14 | 噪音目标侧：统一尸变体判定 + 保留「离怪最近」+ 排除倒地（D94 更正） | 已随 #73 合入 main `5ab0d74`（产品 head `6b53a2e`；实测/CI 基线 `fcf42e3`）；实机/多人/画面 NOT RUN，球形听觉另立设计 |
 | [D96](#d96--s5-2-苦力怕引信噪音与有界历史) | 2026-12-14 | S5-2：Creeper 引信爆炸接噪音、有界事件历史、换弹消音器口径 | 已随 #76 合入 main `05df83c`（产品 head `80f0675`）；UI/可视化 DEFERRED 给云端组（PR #75），实机/多人 NOT RUN |
+| [D97](#d97--s5-3-只读噪音快照的-s2c-契约) | 2026-12-14 | S5-3：只读噪音快照 `g2xmc:noise_hud_v1` 的 S2C 契约（给云端 HUD 消费） | Draft（分支 `feat/20261214-s5-3-noise-snapshot`，基线 `122e4bb`）；门控 = 属性 + GAMEMASTER、≤8 条、≤1 包/20 tick 且仅变化时发、只读无接收器；真实客户端/HUD 渲染/多人 NOT RUN |
 
 ---
 
@@ -2598,5 +2599,144 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
   本条记录的 **326 单测 / 233 GameTest 是 `80f0675` 上的实测值**；其后只追加了一次
   「写入 PR # 与实测 head」的 docs-only 提交（只动 `DECISIONS.md`，不改产品代码、不改测试），
   没有在该 head 上复跑，也不用 CI 结果替代实测计数。
+
+## D97 — S5-3 只读噪音快照的 S2C 契约
+
+- **日期**：2026-12-14
+- **背景**：云端工作组要求先确认「服务端历史与客户端调试数据的范围、权限、同步契约」，再做
+  S5 的 HUD（PR **#75**）。S5-1/S5-2 已经把事件模型、可插拔模型和有界 32 条历史做完了，但读数
+  只有两种，且**都只在服务端**：`/g2 noise`（最近一条）与 `/g2 noise history`（聊天栏文本）。
+  任何客户端 HUD 都拿不到数据，所以 HUD 无法只靠"消费现有东西"完成。
+  本切片只做**契约与服务端发送**：不做屏幕、不做渲染、**不新增任何客户端类**（`src/client/java`
+  一行未改），HUD 的画法归云端组。基线 `origin/main` = `122e4bb`（S5-2/D96 已合入，326 单测 /
+  233 GameTest）。
+- **决策 1（一个只读 S2C 包，没有 C2S 订阅入口）**：channel 是 `g2xmc:noise_hud_v1`，在
+  `PayloadTypeRegistry.clientboundPlay()` 注册（`G2xmc.onInitialize`，common 入口，所以同 build
+  的客户端两侧都知道这个类型与它的 codec）。**全仓库没有任何**
+  `registerGlobalReceiver(NoiseHudPayload.TYPE, …)`，也没有任何 serverbound 注册，因此
+  「客户端用这个包改变服务端状态」**在结构上不成立**，不是靠字段校验拦住的：客户端收到之后
+  没有任何东西可调。
+  **为什么不做 C2S 订阅**：数据是服务器自己的读数，"谁能看、看多少、多久看一次"全部由服务端
+  决定；加一个订阅意图只会多出一个需要限流的入口（`RequestBudget` 存在的理由是**请求**要花
+  服务端业务开销，而这里一个请求都不会有），换来的唯一好处是"不想看的客户端省下 1 包/秒"——
+  用默认关闭的开关即可等价达成。所以本切片**不新增任何 C2S 通道，也没有新的 budget 通道**。
+- **决策 2（内容与上限：8 条、固定结构、逐项有界）**：包体 = 一个计数 + 该数量的定宽条目。
+  每条的字段与理由：
+  1. `kind`：写成 `NoiseKind#code()` 的**显式常量**（0=FIRE … 6=EXPLOSION），不是 `ordinal()`
+     ——在枚举中间插一个 kind 会让老客户端把 `3` 读成别的意思。未知 code **拒绝**（
+     `DecoderException`），不降级、不映射到邻居：降级会让 HUD 静默画出"少一条"。
+  2. `x/y/z`：`double`，与 `Vec3` 逐位一致，不做定点压缩（读数不该有舍入误差）。
+  3. `radius`：`double`，模型算出来的最终值，不是 `loudness`。HUD 要画的就是它。
+  4. `source`：`Optional<UUID>`，环境噪音明确写成 `empty` 而不是 `null`/零 UUID。
+  5. `sequence`：`NoiseBus` 的单调计数器，是**唯一可靠的排序键**（GameTest 的 level `gameTime`
+     冻结，同 tick 多条只能靠它分先后）。
+  6. `gameTime`：发射时刻的 level 时间，供操作者与日志对表。
+  7. `dimension`：**每条都带**，长度上限 128 字符（`PacketBounds.string` 读）。历史是服务器级
+     的，可以同时含多个维度的记录；按"接收者所在维度"过滤会让读数说谎，所以选择带维度而不是
+     过滤。超出上限的条目在**构建时**被丢弃（id 不可截断，截断后什么都不指），而不是让整包炸在
+     服务端 tick 里。
+  **为什么是 8**：HUD 一屏能显示的量；`NoiseBus.HISTORY_LIMIT` 的 32 是给文本读数的窗口，不是
+  包大小。截断**从旧的那端**（`history.size() - MAX_ENTRIES` → 末尾），所以列表最后一条永远是
+  最新的。**双重上限**：构建器只取 8 条、record 构造器拒绝更长的列表（这是编程错误，不是对端
+  输入）、解码器用 `PacketBounds.count` 在读任何条目之前拒绝超限计数（SEC-04 的口径）。
+  布局是**固定的**：将来加字段要开新 payload id，而不是把包体加长——加长会让老客户端把后面的
+  字段读错位（与 `CombatSyncPayload` 保留长度前缀同一条理由）。
+- **决策 3（权限：属性 + GAMEMASTER，两条件缺一即不发，fail-closed）**：`-Dg2xmc.noiseHud=true`
+  **且** `commands/gamemaster`，与 `combatBackpack`/`attachments`/`debugCommands` 同一条
+  "只有显式 `true` 才算开"的规则（未设、拼错、`false` 一律 off）。权限从**服务端自己的**权限集
+  读：`ServerPlayer#permissions()` → `MinecraftServer#getProfilePermissions`（26.2 的
+  `PermissionSet`），没有任何客户端输入参与判定，所以改过的客户端谈不过去。
+  **门控先于建包**：默认配置下每玩家每 tick 只花一次 `System.getProperty` 就返回，不发包、不建
+  payload、不碰 registry。**第三层是 `ServerPlayNetworking.canSend`**：客户端没有宣告这个
+  channel（例如没装本 mod 的原版客户端）就跳过并发 `UNSUPPORTED`，不会给一个解不出来的客户端
+  发包。**普通玩家永远收不到**，这就是"给云端 HUD 的数据范围"：GAMEMASTER + 显式开关。
+- **决策 4（频率：≤1 包/20 tick，且只有窗口真的变了才发）**：两个条件**并列**，缺一不发：
+  1. **节流**：同一连接上两次发包间隔 ≥ `PERIOD_TICKS = 20`（1 s）。一场交火里噪音事件可以是
+     每秒几发，HUD 不需要比 tick 更细。
+  2. **变化**：与"该连接上次拿到的窗口"逐字段相等则不发（`UNCHANGED`）。空闲服务器不会每秒
+     重发同样的 8 条。
+  两个条件都在 `deliver` 里，**不依赖调用方的 modulo**：调用方每 tick 调一次，20 tick 的上限由
+  发送端自己保证（换一个调用方也不会退化成一 tick 一包）。相等时顺手把"上次检查时间"推到当前，
+  所以一个不变的窗口是"每 20 tick 一次比较"而不是"每 tick 一次比较"。
+  **状态按连接存**（`ServerGamePacketListenerImpl` → `WeakHashMap`），断线
+  (`ServerPlayConnectionEvents.DISCONNECT`)、换维度
+  (`ServerEntityLevelChangeEvents.AFTER_PLAYER_CHANGE_LEVEL`)、门控关闭都会 `forget`，所以一个
+  新的会话/新的客户端世界不会继承旧窗口的"没变化"结论；`ServerState.reset` 调 `clearAll()`
+  （D34：每张服务器级静态表都要有结束语）。**空窗口也发一次**：HUD 必须能区分"现在没有噪音"和
+  "我还没收到过"。
+- **决策 5（这是读数，不是玩法；只读有测试而不是只有注释）**：本切片**不改任何发射点**、不改
+  权重/半径/半径上限/`EXPLOSION` 锚点、不改 AI 目标、不改声音；`NoiseBus` 一行未改，包的内容
+  是 `NoiseBus#history()` 的**副本**（`List.copyOf` + 逐字段转换，单元测试钉住
+  `entries()` 不可写）。所以"客户端能看到"与"客户端能影响"是两件事：能看到是因为服务端每秒
+  读一次自己的历史，能影响需要一条 C2S 路径，而那条路径本切片没有建。
+- **云端 HUD 的消费方式（给 PR #75 的契约）**：
+  - channel：`g2xmc:noise_hud_v1`；codec 由 common 入口注册，同 build 的客户端自动具备解码能力。
+  - 内容：`List<Entry>`，**oldest first**，最后一条最新；空列表 = 服务端当前没有记录。
+  - 每条：`kind`（用 `NoiseKind.byCode` 取，未知 code 会在解码时被拒）、`position()`
+    （`x/y/z`）、`radius`、`source`（`Optional<UUID>`）、`dimension`、`sequence`、`gameTime`。
+  - 去重/排序请用 `sequence`（`latestSequence()` 给出最新一条），`gameTime` 可能相等。
+  - 上限：一次最多 8 条、维度字符串 ≤128 字符；**不要**假设"每次都是 8 条"或"每秒一定收到"。
+  - 渲染、屏幕、键位、语言文案归云端组；本切片不提供任何客户端类、不提供 `/g2` 之外的入口。
+- **落点**（4 改 + 5 新）：新 `net/NoiseHudPayload.java`（payload + 定宽 codec + 窗口构建器）、
+  `noise/NoiseHud.java`（门控 + 节流 + 发送 + 生命周期）、`noise/NoiseHudGameTest.java`（7 条）、
+  `src/test/java/dev/g2xmc/NoiseHudCodecTest.java`（10 条）、`NoiseHudGateTest.java`（13 条）；
+  改 `noise/NoiseKind.java`（显式线码 + `byCode`）、`G2xmc.java`（注册 + 每 tick 刷新 + 断线/
+  换维度 forget）、`ServerState.java`（`clearAll` + 日志）、`gametest/MockConnection.java`
+  （`lastNoiseHud`）、`fabric.mod.json`（登记新 GameTest 类）。**没有新依赖、没有版本变更、
+  没有 Mixin、没有 client-only 类、没有动 `src/client/java`。**
+- **测试（JDK 25，本机 `.wt/s5-3`）**：`cleanTest build --console=plain` **349 单测 / 41 类**，
+  0 失败 0 错误 0 跳过（main 326/39 + 23：`NoiseHudCodecTest` 10 + `NoiseHudGateTest` 13）；
+  `runGameTest --console=plain` **`All 240 required tests passed`**（`240 GAME TESTS COMPLETE`，
+  main 233 + 7）。
+  新增 GameTest：普通玩家（属性开）→ `DENIED` 且线上无包、属性未设（operators 权限集）→
+  `DENIED`、属性开 + GAMEMASTER → 过门控（mock 连接无法 `canSend`，所以断言 `UNSUPPORTED`
+  而不是 `SENT`）、窗口上线 + 20 tick 内不重复 + 变化才发（逐字段校验 kind/位置/半径/来源/
+  sequence，并断言 `NoiseBus.history()` 未被消费）、32 条历史 → 线上恰好最新 8 条（首条
+  `#24`）、`forget` 后同窗口重发、`clearAll()` 计数 + `ServerState.reset` 真的清窗口。
+  新增单测：codec round-trip（含/不含来源、空窗口）、构造器拒绝超限、解码拒绝超限计数/
+  未知 kind/NaN 位置/负半径/负 sequence/非法与超长维度、门控真值表（4 种组合 + 高权限）、
+  属性 fail-closed（`""`/`false`/`yes`/`1` 全 off，`true`/`TRUE` on，未设 off）、窗口取最新 8/
+  永不超上限/字段保真/来源为 `empty`/副本不可写/超长维度条目被丢弃、GameTest 类已登记。
+- **反向验证（改坏 → 确认精确失败 → 恢复；每次只拆一处）**：
+  1. **去掉权限那一半门控**（`sendAllowed` 改成 `return optedIn;`）→ `1 required tests failed`：
+     `g2xmc:noise_hud_game_test_an_ordinary_player_is_refused_even_when_the_server_opted_in: a normal player must be refused even with the property set: expected DENIED, got UNSUPPORTED on tick 0`；
+  2. **去掉属性那一半门控**（只留 `hasPermission`）→ `1 required tests failed`：
+     `g2xmc:noise_hud_game_test_without_the_property_even_an_operator_gets_nothing: an unset property must refuse an operator too: expected DENIED, got UNSUPPORTED on tick 0`；
+     同一改动下单测也红：`NoiseHudGateTest > theGamemasterPermissionAloneIsNotEnough() FAILED —
+     without the opt-in property even an operator gets nothing ==> expected: <false> but was: <true>`
+     （`13 tests completed, 1 failed`）；
+  3. **去掉 20 tick 节流**（`if (false && …)`）→ `3 required tests failed`，含
+     `g2xmc:noise_hud_game_test_the_window_reaches_the_wire_once_per_period_and_on_change: a second refresh inside the period must not send: expected THROTTLED, got UNCHANGED on tick 0`；
+  4. **去掉"窗口变化才发"**（同一个 `if` 变 `false &&`）→ `1 required tests failed`：
+     `g2xmc:noise_hud_game_test_the_window_reaches_the_wire_once_per_period_and_on_change: an unchanged window must not be resent after the period: expected UNCHANGED, got SENT on tick 0`；
+  5. **去掉构建端的截断**（`int from = 0`）→ `1 required tests failed`：
+     `g2xmc:noise_hud_game_test_a_full_history_reaches_the_wire_as_the_newest_eight: Unknown internal error: a noise HUD packet carries at most 8 entries, was 32`
+     （构造器上限同时被钉住）；
+  6. **去掉解码端的上限**（`PacketBounds.count` 改回 `readVarInt()`）→ 单测红：
+     `NoiseHudCodecTest > aCountAboveTheCeilingIsRefusedBeforeAllocating() FAILED — Unexpected exception type thrown, expected: <io.netty.handler.codec.DecoderException> but was: <java.lang.IndexOutOfBoundsException>`
+     （`10 tests completed, 1 failed`）。
+  六处恢复后重跑：`cleanTest build` 349/349、`runGameTest` 240/240 全绿。
+- **DEFERRED（本切片明确不做）**：
+  1. **HUD / 屏幕 / 渲染 / 键位 / 语言文案** → 云端工作组 PR **#75**；本 PR 不写任何客户端类，
+     也不引用它的测试数，两边结果不可互相替代；
+  2. **C2S 订阅 / 按需拉取**：不做（见决策 1）；将来若要做，必须走 `RequestBudget` 新通道并
+     先解决"每个客户端可以要求多少字节/秒"；
+  3. **历史的按 kind 分桶/统计、持久化**（D96 的 DEFERRED 原样保留）；
+  4. **按玩家/按维度差异化窗口**：当前是服务器级一份窗口，所有人看到同样的 8 条；
+  5. **位置/半径的压缩编码**：本切片用 `double`，包 ~90 字节/条，1 包/秒不值得优化。
+- **未验证 / 不声称（全部 `NOT RUN`）**：
+  1. **真实客户端**：`canSend` 在真实 Fabric 客户端上的行为（会不会因为 common 注册就宣告
+     channel）、收到包后的解码、以及**有没有接收器**时的表现——本切片没有接收器，所以只有
+     真实客户端能证明"不发/收到的处理"到底是哪一种；
+  2. **HUD 画面**：没有任何画面证据，也没有像素/排版结论；
+  3. **专服 / 多人**：一名 GAMEMASTER + 一名普通玩家同时在线时，前者每秒 1 包、后者 0 包，
+     只有真实连接能证明；`WeakHashMap` 在异常断线下的清理也没有实机证据；
+  4. **原版（未装 mod）客户端**：理论上被 `canSend` 拦住，但没有实机；
+  5. **1 Hz 的手感**：20 tick 是作者锚点，不是玩测结论。
+  `runGameTest` 跑在专用服务端 + mock 连接上，**不构成实机 PASS**；mock 连接无法 `canSend`，
+  所以"过门控"是用返回码证明的，不是用包证明的（这一层由反向验证 1/2 钉住）。
+- **编号说明**：D94=#69、D95=#73、D96=#76 均已占用，本条按 **D97** 落地
+  （分支 `feat/20261214-s5-3-noise-snapshot` / worktree `.wt/s5-3`，基线 `origin/main` =
+  `122e4bb`）；索引行与正文标题同步。**新编号从 D98 起。**
 
 

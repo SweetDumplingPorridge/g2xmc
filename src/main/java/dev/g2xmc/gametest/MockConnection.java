@@ -95,6 +95,27 @@ public final class MockConnection {
 	}
 
 	/**
+	 * The last noise-HUD window this connection actually wrote, or {@code null}
+	 * (S5-3).
+	 *
+	 * <p>Same contract as {@link #lastCombatSync}: the assertion is about what the
+	 * pipeline produced, so removing the {@code ServerPlayNetworking.send} line makes
+	 * it null again. This is the only way to prove the read-only snapshot reaches a
+	 * client, because the sender sits behind a gate no GameTest player can pass.
+	 */
+	public static dev.g2xmc.net.NoiseHudPayload lastNoiseHud(
+			net.minecraft.server.level.ServerPlayer player) {
+		dev.g2xmc.net.NoiseHudPayload found = null;
+		for (Object message : drainOutbound(player)) {
+			if (message instanceof net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket packet
+					&& packet.payload() instanceof dev.g2xmc.net.NoiseHudPayload hud) {
+				found = hud;
+			}
+		}
+		return found;
+	}
+
+	/**
 	 * Drains every outbound packet currently queued on the channel.
 	 *
 	 * @return the packets, oldest first; empty when there is no channel

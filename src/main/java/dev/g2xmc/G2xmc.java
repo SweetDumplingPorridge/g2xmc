@@ -75,9 +75,15 @@ public final class G2xmc implements ModInitializer {
 		PayloadTypeRegistry.clientboundPlay().register(WeaponHudPayload.TYPE, WeaponHudPayload.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(
 				dev.g2xmc.net.CombatResourcesPayload.TYPE, dev.g2xmc.net.CombatResourcesPayload.CODEC);
+		// S5-3 (D97): the read-only noise window for the debug HUD. Registered on both
+		// sides by this common initialiser, and server-to-client only -- no receiver is
+		// registered for it, so a client cannot use it to change anything.
+		PayloadTypeRegistry.clientboundPlay().register(dev.g2xmc.net.NoiseHudPayload.TYPE,
+				dev.g2xmc.net.NoiseHudPayload.CODEC);
 		ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
 			WeaponHudPayload.forget(handler.player);
 			dev.g2xmc.net.CombatResourcesPayload.forget(handler.player);
+			dev.g2xmc.noise.NoiseHud.forget(handler.player);
 		});
 		ServerEntityLevelChangeEvents.AFTER_PLAYER_CHANGE_LEVEL.register((player, origin, destination) -> {
 			// A dimension transition rebuilds the client level without replacing the connection.
@@ -86,6 +92,9 @@ public final class G2xmc implements ModInitializer {
 			dev.g2xmc.net.CombatResourcesPayload.forget(player);
 			dev.g2xmc.net.CombatResourcesPayload.sendIfChanged(player,
 					CombatState.isActive(player.getUUID()));
+			// The new level is a new client-side world; the noise window it was shown
+			// belongs to the old one, so the next refresh has to send a full window.
+			dev.g2xmc.noise.NoiseHud.forget(player);
 		});
 		PayloadTypeRegistry.clientboundPlay().register(dev.g2xmc.net.DangerZonePayload.TYPE,
 				dev.g2xmc.net.DangerZonePayload.CODEC);
@@ -184,6 +193,17 @@ public final class G2xmc implements ModInitializer {
 				for (var player : level.players()) {
 					dev.g2xmc.combat.CombatBackpack.tick(player);
 					dev.g2xmc.combat.CombatEating.tick(player);
+				}
+			}
+			// S5-3 (D97): the read-only noise window for the debug HUD. Called every
+			// tick so the 20-tick cap is decided per connection rather than by the
+			// caller's modulo, and so a window that changed right after a send goes out
+			// on the first tick that is allowed rather than up to a second late. The
+			// default configuration (property unset) costs one property read per player
+			// per tick and writes nothing.
+			for (var level : server.getAllLevels()) {
+				for (var player : level.players()) {
+					dev.g2xmc.noise.NoiseHud.tick(player);
 				}
 			}
 			// Equipment-granted stat points have no change event, so poll them on a
