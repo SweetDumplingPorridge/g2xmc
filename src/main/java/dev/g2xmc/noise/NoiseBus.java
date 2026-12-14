@@ -3,8 +3,10 @@ package dev.g2xmc.noise;
 import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.WeakHashMap;
 
 import dev.g2xmc.G2xmc;
 import dev.g2xmc.entity.NecromorphMob;
@@ -52,6 +54,16 @@ import net.minecraft.world.phys.Vec3;
  * {@link Necromorphs#canAttack}, so a downed player is never chosen as a noise
  * target either (D83).
  *
+ * <p><b>Who hears</b> (S6-1, D100). Every body inside that same box — the one the
+ * targeting loop already enumerates — also <em>remembers</em> the noise:
+ * {@link #lastHeard(Mob)} answers where, when, what kind, how loud and with what
+ * radius. The memory is written for every mob in the box whether or not a player
+ * is within reach, which is the point: hearing is not a by-product of finding a
+ * target, so a body in an empty field still knows a shot went off. Nothing reads
+ * this memory to decide anything yet — S6-1 is the read-only half of the hearing
+ * model, and the alarm state machine that consumes it (S6-2) has its own decision
+ * to make first.
+ *
  * <p><b>History.</b> Besides "the last emission", the bus remembers the most
  * recent {@link #HISTORY_LIMIT} emissions in arrival order (S5-2, D96) so a
  * single debug line is not the only evidence a noise happened. The window is
@@ -60,10 +72,10 @@ import net.minecraft.world.phys.Vec3;
  * loudness — because the question the history answers is "what happened just
  * now, in what order", not "what was the loudest thing today".
  *
- * <p><b>Lifetime.</b> The last snapshot, the history and the installed model are
- * server-scoped statics, so all three are dropped by {@link #clear()} from
- * {@code ServerState.reset} — including the model, so a test that installs one
- * cannot leak it into the next world or the next test.
+ * <p><b>Lifetime.</b> The last snapshot, the history, the per-mob hearing memories
+ * and the installed model are server-scoped statics, so all of them are dropped by
+ * {@link #clear()} from {@code ServerState.reset} — including the model, so a test
+ * that installs one cannot leak it into the next world or the next test.
  */
 public final class NoiseBus {
 	/**
@@ -119,6 +131,20 @@ public final class NoiseBus {
 	 */
 	private static final Deque<HistoryEntry> history = new ArrayDeque<>();
 
+	/**
+	 * What each necromorph last heard (S6-1, D100).
+	 *
+	 * <p>A {@link WeakHashMap} on purpose: the memory belongs to the body, and a
+	 * body that has been removed and dropped must not keep a table entry alive for
+	 * the rest of the server's life. The key is the entity, whose
+	 * {@code equals}/{@code hashCode} are its numeric id (26.2
+	 * {@code Entity#equals}/{@code hashCode}, checked in the decompiled sources),
+	 * and ids come from a monotonic counter, so two different bodies can never
+	 * collapse into one entry. Written and read on the logical server thread only,
+	 * like the rest of the bus, so it needs no lock.
+	 */
+	private static final Map<Mob, HearingMemory> hearing = new WeakHashMap<>();
+
 	/** Next sequence number; reset by {@link #clear()} so a fresh server starts at 0. */
 	private static long nextSequence;
 
@@ -134,7 +160,7 @@ public final class NoiseBus {
 		Objects.requireNonNull(event, "a noise needs its event");
 		NoiseSnapshot snapshot = resolve(event);
 		last = snapshot;
-		remember(level.getGameTime(), snapshot);
+		HistoryEntry entry = remember(level.getGameTime(), snapshot);
 
 		Vec3 position = event.position();
 		if (level.getGameTime() % 4 == 0) {
@@ -151,6 +177,11 @@ public final class NoiseBus {
 		List<Mob> mobs = level.getEntitiesOfClass(Mob.class, area,
 				mob -> mob.isAlive() && mob instanceof NecromorphMob);
 		for (Mob mob : mobs) {
+			// Hearing first, targeting second (S6-1, D100). The memory is written for
+			// every body in the box, including the bodies with no player in reach: a
+			// noise a body heard but cannot act on is still something it heard, and the
+			// ordering says so — the record must not depend on the reaction succeeding.
+			hearing.put(mob, HearingMemory.of(entry.sequence(), entry.gameTime(), snapshot));
 			// "Nearest to this mob", not "nearest to the blast": the rule predates S5
 			// and D95 keeps it. canAttack is the project's attack predicate, so a
 			// downed player is skipped here exactly as the AI selectors skip them
@@ -203,12 +234,18 @@ public final class NoiseBus {
 	 * record is the fact, the reaction is a consequence, so a failure in the
 	 * reaction must not erase the evidence that the noise happened — the same
 	 * order {@code last} already used.
+	 *
+	 * @return the entry it added, so a hearing memory can carry the same sequence
+	 *         number as the history entry for that emission instead of counting a
+	 *         second time
 	 */
-	private static void remember(long gameTime, NoiseSnapshot snapshot) {
-		history.addLast(new HistoryEntry(nextSequence++, gameTime, snapshot));
+	private static HistoryEntry remember(long gameTime, NoiseSnapshot snapshot) {
+		HistoryEntry entry = new HistoryEntry(nextSequence++, gameTime, snapshot);
+		history.addLast(entry);
 		while (history.size() > HISTORY_LIMIT) {
 			history.removeFirst();
 		}
+		return entry;
 	}
 
 	/** The installed model. */
@@ -245,6 +282,24 @@ public final class NoiseBus {
 		return List.copyOf(history);
 	}
 
+	/**
+	 * The last noise {@code mob} heard, or empty when it has not heard one since
+	 * the reset (S6-1, D100).
+	 *
+	 * <p>Read-only by construction: there is no setter, and a
+	 * {@link HearingMemory} is immutable. "Heard" means the body was inside the
+	 * bus's box for an emission — the same box the targeting rule uses, so a memory
+	 * and a retarget can never disagree about whether a noise reached a body. An
+	 * empty answer therefore means one of two things, and both are facts: no noise
+	 * was emitted since the reset, or none of them reached this body.
+	 *
+	 * @param mob the body to ask about; must not be null
+	 */
+	public static Optional<HearingMemory> lastHeard(Mob mob) {
+		Objects.requireNonNull(mob, "a hearing memory is looked up for one mob");
+		return Optional.ofNullable(hearing.get(mob));
+	}
+
 	/** Position of the last emission; {@link Vec3#ZERO} when there is none. */
 	public static Vec3 lastPosition() {
 		return last == null ? Vec3.ZERO : last.event().position();
@@ -261,15 +316,18 @@ public final class NoiseBus {
 	}
 
 	/**
-	 * Drops the last-emission record and the history, and restores the default
-	 * model.
+	 * Drops the last-emission record, the history and every mob's hearing memory,
+	 * and restores the default model.
 	 *
 	 * <p>Called from {@code ServerState.reset} so the debug readout cannot show a
 	 * position from a previous run (D34: every static table needs an end-of-life
 	 * statement) and so an installed model does not outlive the server either. The
 	 * history goes with the last record: both describe the same emissions, so
 	 * keeping one and dropping the other would let {@code /g2 noise history} list
-	 * noises from a world that is already gone.
+	 * noises from a world that is already gone. The hearing memories go with them
+	 * (S6-1, D100) for a stronger reason than tidiness: a memory is a fact about a
+	 * body in <em>this</em> world, and a stale one would let the next world's body
+	 * start out believing it heard a shot in a world that no longer exists.
 	 * Deliberately <b>not</b> called when a single player disconnects — this is one
 	 * server-scoped record, not per-player state, so one player leaving must not
 	 * wipe what the others' debug command reads.
@@ -277,11 +335,16 @@ public final class NoiseBus {
 	 * @return how many remembered emissions were dropped, so the shutdown log does
 	 *         not claim it discarded something it never had. Because every emission
 	 *         is remembered this is also {@code 1} where the pre-history contract
-	 *         said {@code 1} and {@code 0} where it said {@code 0}.
+	 *         said {@code 1} and {@code 0} where it said {@code 0}. <b>The memories
+	 *         are not counted</b>: one emission leaves one memory per body in the
+	 *         box, so a count would say more about which mobs happened to be loaded
+	 *         than about what was dropped, and a {@link WeakHashMap}'s size is not a
+	 *         number a caller may reason about.
 	 */
 	public static int clear() {
 		int dropped = history.size();
 		history.clear();
+		hearing.clear();
 		nextSequence = 0L;
 		last = null;
 		model = WeightedNoiseModel.DEFAULT;
