@@ -388,6 +388,9 @@ public final class AttachmentNetworkGameTest {
 					"a GameTest player holds no commands/gamemaster, so the entry must stay closed");
 			expect(helper, DENIED, AttachmentNetwork.requestInstall(player, payload),
 					"the opt-in flag alone must not open the entry for a normal player");
+			expect(helper, DENIED, AttachmentNetwork.requestRemove(player,
+					removePayload(WeaponSource.INVENTORY, 0, AttachmentSlot.MUZZLE)),
+					"the opt-in flag alone must not permit removal either");
 
 			helper.assertTrue(WeaponAttachments.of(gun).isEmpty(),
 					"a denied intent must not touch the gun, holds " + WeaponAttachments.of(gun));
