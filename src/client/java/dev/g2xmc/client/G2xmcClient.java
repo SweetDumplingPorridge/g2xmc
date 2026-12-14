@@ -249,7 +249,7 @@ public final class G2xmcClient implements ClientModInitializer {
 			dev.g2xmc.client.screen.ClientTalent.reset();
 		}));
 
-		LOGGER.info("[{}] client initialised (R/V skills, Y combat, F fire, G reload, Z aim, C swap, H melee, Alt roll)",
+		LOGGER.info("[{}] client initialised (R/V skills, Y combat, B fire, G reload, Z aim, C swap, H melee, Alt roll)",
 				G2xmc.MOD_ID);
 	}
 }
