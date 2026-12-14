@@ -3,9 +3,16 @@
 > 只放可执行、可勾选的短期任务；完成即勾选并在 `HANDOFF.md` 更新 tip/证据。
 > 每次开始工作先读 `HANDOFF.md` 和本文件，按顺序取最高优先级未完成项。
 
+## 本轮已完成（S6-1 听觉记忆 · `e4088a4`）
+
+- [x] **#87 + D100**：`HearingMemory` 只读值 + `NoiseBus#lastHeard`；盒内每只尸变体记录，先记忆后 `setTarget`；零 AI 行为改动；359/43、247 GameTest；CI 5/5。
+- [x] **反向验证**：删 `hearing.put(...)` → 4 条精确失败，恢复 247 全绿。
+- [ ] **S6-2 状态迁移**：阻塞在 owner 输入（响度阈值、重复噪音升级窗口、到达记忆点停留、丢目标回落、视听优先级）；不引入 SmartBrainLib（D1）。
+- [ ] **S6-1 实机**：真实客户端/专服/多人/AI 行为回归 NOT RUN。
+
 ## 进行中
 
-- [ ] **#78 S5-3（D97）`9fd166e`**：**Draft，等审核/owner 处置**。分支
+- [x] **#78 S5-3（D97）`fb88c27`**：**已合入 main `a746c40`**（CI 5/5；353/42、240 GameTest；实机/HUD 画面 NOT RUN）。分支
       `feat/20261214-s5-3-noise-snapshot` / `.wt/s5-3`，基线 `origin/main` = `122e4bb`。
       只读 S2C 快照 `g2xmc:noise_hud_v1`：最近 **8** 条（`NoiseBus` 32 条窗口的最新 8 条，旧的那端
       截断）+ 每条 kind/位置/半径/来源/维度/`sequence`/`gameTime`；`clientboundPlay` 注册，
