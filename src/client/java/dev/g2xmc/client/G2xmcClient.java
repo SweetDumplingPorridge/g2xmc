@@ -63,14 +63,14 @@ public final class G2xmcClient implements ClientModInitializer {
 		skillTwo = KeyMappingHelper.registerKeyMapping(new KeyMapping(
 				"key.g2xmc.skill_two", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_V,
 				KeyMapping.Category.GAMEPLAY));
-		// Y toggles combat mode; F fires the active weapon slot, G reloads, Z aims,
+		// Y toggles combat mode; B fires the active weapon slot, G reloads, Z aims,
 		// C cycles the weapon slots, H is the quick melee and Left Alt rolls.
-		// Chosen to avoid the vanilla defaults (WASD/space/attack/use).
+		// Chosen to avoid the vanilla defaults (WASD/space/attack/use/swap-offhand F).
 		combatToggle = KeyMappingHelper.registerKeyMapping(new KeyMapping(
 				"key.g2xmc.combat_toggle", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_Y,
 				KeyMapping.Category.GAMEPLAY));
 		combatFire = KeyMappingHelper.registerKeyMapping(new KeyMapping(
-				"key.g2xmc.combat_fire", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_F,
+				"key.g2xmc.combat_fire", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_B,
 				KeyMapping.Category.GAMEPLAY));
 		combatReload = KeyMappingHelper.registerKeyMapping(new KeyMapping(
 				"key.g2xmc.combat_reload", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_G,
