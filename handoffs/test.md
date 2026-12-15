@@ -12,9 +12,12 @@
 - 只写 `handoffs/test*.md`、自己的测试脚本和 `run/mctest-evidence/`；不提交 run/build/存档/密钥。
 - 每轮只回收本轮 PID/端口；结束停客户端/专服并清理不必要磁盘。
 
-## 1. 当前状态（更新：2026-12-15）
+## 1. 当前状态（更新：2026-12-16）
 
-- **最新实机基线 = `ceb8496`**（`origin/main`，产品源码同 `9b5c9df` / #94 head `e9df70d`；
+- **最新实机基线 = `d7c4285`**（`origin/main`，含 #97 S6-3/D102、#98 文档、#99 测试夹具 +4 行；
+  非测试产品源码同 `d5ee5b2`；D102 聚焦实机见 §1f，报告 PR #97 评论）。工具链 `094f9c7`；
+  测试用合成 `0eb5d10`（`test/d102-d7c4285`，仅本地，未推送）。
+- **上一轮实机基线 = `ceb8496`**（`origin/main`，产品源码同 `9b5c9df` / #94 head `e9df70d`；
   S6-2 rev3/rev4 聚焦复测见 §1e，报告 PR #94 评论
   [7745985412](https://github.com/SweetDumplingPorridge/g2xmc/pull/94#issuecomment-7745985412)）。
   工具链 `094f9c7`；测试用合成 `26a487a`（仅本地，未推送）。
@@ -153,6 +156,49 @@ S6-2 行为实机结果见 PR #90 评论 7739961677；GameTest 395/266 只作回
 末影人对视在 <4 格会被原版 `EndermanFreezeWhenLookedAt` 冻住/传送，E1/E5 均已按距离与移开视线规避；
 一次 DeathScreen Respawn 点击未退出（已知死亡屏脱节），改用 `clickWidget` 后恢复。
 
+## 1f. D102 受击反击优先于搜索（Blacklist 式 LKP）实机（`d7c4285`，已实机 + 已发布）
+
+对象：`origin/main d7c4285`（非测试产品源码同 `d5ee5b2`；#99 仅在
+`HearingStateGameTest.java` 改 4 行夹具隔离）＋工具链 `094f9c7` → 测试用合成 `0eb5d10`
+（`test/d102-d7c4285`，仅本地，未推送）。`build` **398 单测 / 0 失败 / 0 跳过**
+（BUILD SUCCESSFUL 18 s）；`runGameTest` 本轮未重跑（产品非测试源码同 `3a24879`，CI/审核
+`All 278 required tests passed`；只作回归背景，不是实机 PASS）。
+环境：JDK 25；隔离 `runServer` 127.0.0.1:25565（RCON 25575，flat/4711，normal，online-mode=false）
+＋真实 `runClient`（MCTest 26.2.0.2，25599）；窗口 **854×480 → 逻辑 GUI 427×240（scale 2）**；
+`-Dg2xmc.debugCommands/attachments/noiseHud=true` 由仓库外 init script 注入。默认配置无
+`config/g2xmc-server.json`（日志生效 walk=160/dwell=100/return=160/targetLoss=20）；短配置
+`walk=40/dwell=30/return=60/targetLoss=10` 冷启动生效。
+证据：`run/mctest-evidence/2026-12-16-d102/`（`sha.txt`、`summary.json`、`README.md`、
+`q1q2b/ q4b/ q5/ q6b/ q7/ misc2/ misc/`、`config-files/`、`server-logs/`、`scripts/`，
+81 文件 ≈ 4.47 MB）。报告：PR #97 comment（见 §4）。
+
+| 项 | 状态 | 实测/边界 |
+| --- | --- | --- |
+| **Q1a SUSPICIOUS 受击** | **PASS** | 消音 FIRE 0.35/3.92 自背后触发；受击前 mob 向旧声源 S=-3.2 移动（x 0.5→-0.75、yaw~92）；玩家于侧方 A 命中 2.0 后立刻转向攻击者（yaw→-164/南）、z 到 -6.82 并打掉玩家 20→12.5；未追旧声源（minX -1.09）。`q1q2b/q1a-suspicious.json`、`q1q2b/q1-suspicious-combat.png` |
+| **Q1b SEARCHING 受击** | **PASS** | 爆炸 1.0/20 在 +Z 触发 SEARCHING（z 2.46、yaw 0）；西侧命中后转西（minX -7.2）并攻击玩家 20→16；不再去旧声源 S=10.5（maxZ 4.17）。`q1q2b/q1b-searching.json`、`q1q2b/q1-searching-combat.png` |
+| **Q2 RETURN 受击 → LKP → 回锚点** | **PASS** | 调查到 S=6.5、dwell 5501 ms≈100 tick、开始 RETURN（z 下降、yaw~179）；受击后转西追攻击者（x 1.84→0.29）；墙挡视线后玩家 20 不变 >20 tick；20 tick 丢目标去 LKP=A(-4.5,0.5)（到点 -3.92,2.21，≤2.1 格）；未追远处玩家（最近 30.5）；dwell 后 RETURN 回受击前 anchor (0.5,0.5)（-1.1,1.01，距锚 1.68）并停留。`q1q2b/q2-return-lkp.json`、`q1q2b/q2-lkp-search.png` |
+| **Q3 LKP + 重新可见再战** | **PASS** | 受击→COMBAT→转西（x 2.34→0）；墙后 LOS 丢失期间血量 20 不变（>20 tick）；去 LKP=A（-3.76,-1.37，≤2.1）；不追远玩家（minFar 26.8）；玩家在正前方重新可见后血量 20→19（重新锁定 COMBAT）。`q1q2b/q3-lkp-relock.json`、`q1q2b/q3-lkp-relock.png` |
+| **Q4a 追 A(村民) 被 B(玩家) 打** | **PASS** | 弱视觉 COMBAT 追 80 HP 村民（80→77，证明在追）；真实玩家 B 命中后转向西（x 5.22→3.98…）；为免村民再次触发视觉确认，证明追 A 后击杀 A；墙在东侧时挡 LOS，B 血量 20 不变；LKP=B 位置 (-4.5,0.5)（-3.9,2.18 ≤2.1）；未回村民 +4.5（maxX -0.75）；回原 anchor (0.5,0.5)（-0.75,0.71，距锚 1.36）。`q4b/q4a-switch.json`、`q4b/q4-switch-lkp.png` |
+| **Q4b 追 A(玩家) 被 B(村民) 打** | **PASS** | A(玩家) 命中后 mob 向西追 A（x 2.48→-0.63、yaw~91）；村民 B 作为 causing entity 命中（`/damage ... by villager`）后 mob 转向 +Z 追 B（z -0.6→2.3、yaw~-40），玩家血量 20 不变。`q4b/q4b-switch-villager-attacker.json` |
+| **Q5 5 身体** | **PASS（5/5）** | 各自 SEARCHING(+Z 爆炸) 中被侧方命中后离开旧声源并攻击：僵尸 20→17；骷髅 `arrow` 实测出现 + 20→18.4；蜘蛛 20→18.4；苦力怕膨胀并在 (-1.64,2.36) 爆炸消失（玩家抗性下 hp20）；末影人 20→11、1 次传送级位移。`q5/q5-summary.json`、`q5/q5-*.json`、`q5/q5-*-combat.png`、`q5/q5-creeper-swell.png` |
+| **Q6a D101 声音规则未回退** | **PASS** | 村民命中进入 COMBAT 追打（80→77）；单条低响度 RELOAD 0.5/半径 2.4，距 mob 2.0 格（在范围内）**不打断**（村民 74→59、距村民 0.57）；随后大声爆炸 1.0 在另一方向 E=(0.5,9.5) **改道**（distE 8.11→1.38），村民血量升级后稳定 53。`q6b/q6a-low-upgrade.json`、`q6b/q6-upgrade-reroute.png` |
+| **Q6b SEARCHING 末影人拒绝对视** | **PASS** | 爆炸触发 SEARCHING 后持续 `look` 对视 >3 s：末影人继续向声源走（z 3.63→10.8，前进 7.17 格），x 恒 0.5，不向玩家 (-4.5) 移动，玩家 20 不变，到源 dwell。`q6b/q6b-enderman-stare.json`、`q6b/q6-enderman-searching-stared.png` |
+| **Q7 配置缩短（冷启动）** | **PASS** | `config/g2xmc-server.json` walk=40/dwell=30/return=60/targetLoss=10，日志 `server config in force`；dwell 2310 ms（默认约 5.5 s）、RETURN 335 ms 后到 anchor；墙后丢目标约 3470 ms 折返（targetLoss 0.5 s + walk 2 s + 采样）并到 anchor。`q7/q7a-dwell-return.json`、`q7/q7b-targetloss.json`、`q7/q7-config-*.png` |
+| **Q10 换维度：下界重做 Q1** | **PASS** | 创造进入下界 y120（onGround、下界截图）；切生存后爆炸 1.0 触发 SEARCHING、受击转西（minX -5.54）并攻击玩家 20→17；不再去 S=8.5（maxZ 4.06）；回主世界。`misc2/m1-nether.json`、`misc2/misc-nether-combat.png` |
+| **Q10 断线重连** | **PASS** | 受击 COMBAT 中真实客户端 `world.leave` → title/JoinMultiplayerScreen；`connect 127.0.0.1:25565`（loadMs 1309）回专服；玩家存活在主世界（血量 17，因重连后 mob 恢复交手）、mob 仍在（hp 38.08）。`misc/m2-disconnect.json` |
+| **Q9 运行中热改配置** | **NOT RUN** | 本轮只做冷启动短配置；D101 上一轮口径为热改不生效（仅 SERVER_STARTING） |
+| **Q9 `-Dg2xmc.config` 覆盖** | **NOT RUN** | 本轮未跑覆盖路径（上一轮有 PASS 证据，不平移） |
+| **真双人（第二真客户端）** | **BLOCKED** | 无第二客户端 harness；Q4 用单客户端 + 村民作为另一攻击者/目标替代（已在表中标明），不冒充真双人 |
+| **Q7 无效攻击者/自爆反击、Q8 寻路手感、Q11 近景画面** | **NOT RUN** | 倒地/创造/旁观/另一尸变体/原版苦力怕自爆未测；寻路手感未建矩阵；画面只有常距截图 |
+
+夹具边界/首败（不判产品 FAIL）：无 `/g2` 状态读数与 `Target` NBT，状态由行为+噪音历史推断；
+MCTest 单命令约 100–250 ms、`/damage` 带原版击退；首次尝试 `q1q2/`（21/26，慢采样/yaw 360
+归一化/窗口短）、`q4/`（8/13，墙建晚于 mob 越过墙面）、`q6/`（12/13，爆炸延迟内多挨一下）、
+`misc/`（首次下界命令/恢复流程失败）均保留，分别由 `q1q2b` 27/27、`q4b` 13/13、`q6b` 13/13、
+`misc2` 7/7 覆盖。DeathScreen Respawn 在窗口未聚焦时点击无效，聚焦后恢复（非产品缺陷）。
+默认服关服日志 `0 alert states, 21 noise records`（`server-logs/default-trimmed.log`）；运转中
+仅一次宿主 `Can't keep up! Running 3767ms behind` 警告，无产品异常；客户端仅离线认证超时。
+
 ## 2. #47 S3c T1–T8（`cc19d72`，已实机 + 已发布）
 
 对象：产品 `cc19d72`；工具链 `094f9c7`；测试用合成 `db04b44`（未推送，非发布候选）。
@@ -199,6 +245,7 @@ build 255 单测（33 类，0 失败）/ runGameTest `All 185 required tests pas
 
 | 对象 | 内容 | 链接 |
 | --- | --- | --- |
+| **#97 `d7c4285`**（测试合成 `0eb5d10`） | **D102 受击反击优先于搜索/LKP 聚焦实机**：Q1a/Q1b 受击反击 PASS、Q2 RETURN 受击→LKP→回原 anchor PASS、Q3 LKP+重新可见再战 PASS、Q4a/Q4b 目标切换/PASS（村民替代，真双人 BLOCKED）、Q5 5 身体 PASS、Q6 D101 声音规则/末影人对视拒绝 PASS、Q7 短配置 PASS、Q10 下界重做/断线重连 PASS；热改配置/`-Dg2xmc.config`/无效攻击者/寻路手感/近景画面 NOT RUN；398 单测 | https://github.com/SweetDumplingPorridge/g2xmc/pull/97#issuecomment-7749921134 |
 | **#94 `ceb8496`**（测试合成 `26a487a`） | **S6-2 rev3/rev4 聚焦实机**：E1 末影人清目标调查/不重取 PASS、E2 对视 PASS、E3 受击反击 5/5 PASS、E4 SEARCHING 连打 5/5 PASS、E5 RETURN 连打+CALM 恢复 PASS、E5b 5 身体接管 PASS、低响度单条不打断/第二条升级 PASS、同 sequence BLOCKED；配置缩短/放大/`-Dg2xmc.config` PASS；E7/E8/E9/E10 细项 NOT RUN | https://github.com/SweetDumplingPorridge/g2xmc/pull/94#issuecomment-7745985412 |
 | **#79 `cd7df8a`** | 2a 实机：J 开关/改键/安装/卸下/占用/满包/改名/取消/语言/尺寸 PASS；E-6/E-10/E-11 未跑；双击确认/动作栏/键位附注 | https://github.com/SweetDumplingPorridge/g2xmc/pull/79#issuecomment-7712835993 |
 | **#81 `cd7df8a`** | 2b 实机：S-1..S-7/S-9/S-11/S-12 PASS；S-8 旧服 NOT RUN、S-10 双人 BLOCKED | https://github.com/SweetDumplingPorridge/g2xmc/pull/81#issuecomment-7712836508 |
@@ -267,9 +314,10 @@ build 255 单测（33 类，0 失败）/ runGameTest `All 185 required tests pas
 
 ## 8. 下一步交接
 
-- **先做**：S6-2 rev3/rev4 聚焦项已完成并发布（§1e，PR #94 `7745985412`）。下一步补
-  E7 寻路（掩体/高台/水边）、E8 其它配置边界与非法值、E9 第二玩家/断线/换维度、
-  E10 末影人嘴/眼等近景画面；同 sequence 实机路径仍 BLOCKED（单测/GameTest 覆盖）。
+- **先做**：D102 聚焦实机已完成并发布（§1f，PR #97 评论）。下一步按 `test-todo.md`：
+  D102 剩余（Q7 无效攻击者/自爆、Q8 寻路手感、Q11 近景、热改配置/`-Dg2xmc.config`、真双人）
+  或审核组新清单；并继续补 E7 寻路、E8 配置边界、E9 第二玩家/端到端状态、E10 近景画面；
+  同 sequence 实机路径仍 BLOCKED（单测/GameTest 覆盖）。
 - 等 #55（战斗内数字键 1–9）修复 head 出现后，用真实客户端复测 1–9 切槽/选中，
   并补落盘采样（json + 截图）；未修复前不重跑其余 T1–T8。
 - 在 main/后续 head 补 R2（双人 harness）、R3（专服断线/重生）、R4-C1、R5-C3a/b、R7。
