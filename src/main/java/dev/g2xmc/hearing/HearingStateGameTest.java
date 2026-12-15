@@ -31,6 +31,7 @@ import net.minecraft.server.network.CommonListenerCookie;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EntityTypes;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.ai.goal.GoalSelector;
@@ -1229,6 +1230,9 @@ public final class HearingStateGameTest {
 			// so the mob is scanned without competing as a candidate.
 			Vec3 mobPos = mob.position();
 			anchor.setPos(mobPos.x - 7.0, mobPos.y, mobPos.z);
+			level.getEntitiesOfClass(LivingEntity.class, mob.getBoundingBox().inflate(8.0),
+					other -> other != mob && other != anchor && !(other instanceof NecromorphMob))
+					.forEach(net.minecraft.world.entity.Entity::discard);
 			villager = helper.spawn(EntityTypes.VILLAGER, new BlockPos(6, 2, 3));
 			villager.setNoAi(true);
 			helper.assertTrue(villager.isAlive() && !(villager instanceof NecromorphMob),
