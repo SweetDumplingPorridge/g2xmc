@@ -79,6 +79,35 @@
 
 独立观察：本夹具生存模式按 F 仍交换副手，与审核预期不同；单独记录，不判 FAIL。
 
+## 1d. S6-2 听觉优先状态机实机（`b9e87a3`，已实机 + 已发布）
+
+对象：产品 `b9e87a3` + 工具链 `094f9c7` → 测试用合成 `931e58a`（未推送）。`build` 395/47；
+隔离 `runServer`（127.0.0.1:25565，flat/seed 4711，RCON）+ `runClient`（MCTest 25599）；
+证据：`run/mctest-evidence/2026-12-15-s6-2/`（`run0-core/bodies/combat/extra2/timing`、
+`priority-hearing-first`、配置/日志、截图）。
+
+| 项 | 状态 | 实测/边界 |
+| --- | --- | --- |
+| 听觉盒 | **PASS** | 水平 8 格内触发；14 格/竖直 13 格（> r/2）不触发（`B-hearing-box.json`） |
+| HEARING_FIRST / VISION_FIRST | **PASS** | 听觉优先走向声源（maxZ 8.65、未锁玩家）；VISION_FIRST 走向玩家（maxX 7.58） |
+| DWELL/返回 | **PASS** | 到达 8.64；停留 5107 ms≈102 tick，漂移 0.053；返回 2.7 s（`C-dwell-return.json`） |
+| 不可达超时 | **PASS** | x 5.27 抵墙，约 8 s 回锚点后 CALM（`D-unreachable.json`） |
+| DWELL 被打反击 | **PASS** | dx −2.52；`HurtByTargetGoal` 保留（`E-dwell-hurt.json`） |
+| 5 身体调查/COMBAT | **PASS** | 僵尸/骷髅/蜘蛛/苦力怕爆炸/末影人均命中或爆炸 |
+| 丢目标 20 tick | **PASS** | 去最后确认位置（1.85 格内、maxZ 2.33），不追 20 格外玩家（`C-target-loss.json`） |
+| COMBAT 低噪音/高升级 | **PASS** | RELOAD 不打断；远爆炸改去新声源（z 0.5→7.12） |
+| 受击反击（6 格不可见） | **PASS** | x 7.5→1.36 并命中（`H-hurt-retaliation.json`） |
+| 创造/旁观/倒地 | **PASS** | 不锁定；血量 20/20、1/1、无 DeathScreen |
+| 普通非 OP | **PASS** | deop 后仍被攻击（`ordinary2.json`） |
+| 换维度 | **PASS** | 回主世界不追远处玩家（`dimension2.json`） |
+| 配置冷启动/热改 | **PASS** | 默认/配置 A 冷启生效；运行中热改不生效（仅 SERVER_STARTING），冷重启 B 生效 |
+| 非法配置 | **PASS** | 负数/越界/未知 priority/错误类型逐项 WARN + 回退/夹取 |
+| `-Dg2xmc.config` | **NOT RUN / BLOCKED** | 新 daemon 触发 Loom cache lock 重建卡住，未拿运行日志 |
+| 真双人/断线状态级/同 sequence | **BLOCKED** | 无状态读数/第二客户端；GameTest 覆盖不替代实机 |
+
+**未验证**：真实客户端/专服/多人全部组合、5 身体逐项手感、遮挡/FOV 观感、平衡、专服重启重连。
+S6-2 行为实机结果见 PR #90 评论 7739961677；GameTest 395/266 只作回归背景，不是实机 PASS。
+
 ## 2. #47 S3c T1–T8（`cc19d72`，已实机 + 已发布）
 
 对象：产品 `cc19d72`；工具链 `094f9c7`；测试用合成 `db04b44`（未推送，非发布候选）。
