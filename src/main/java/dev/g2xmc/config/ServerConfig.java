@@ -1,0 +1,490 @@
+package dev.g2xmc.config;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.EnumMap;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+
+import dev.g2xmc.hearing.HearingController;
+import dev.g2xmc.hearing.HearingPriority;
+import dev.g2xmc.noise.NoiseBus;
+import dev.g2xmc.noise.NoiseKind;
+import dev.g2xmc.noise.WeightedNoiseModel;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
+import net.fabricmc.loader.api.FabricLoader;
+
+/**
+ * The server-owned configuration for the hearing state machine and the noise
+ * model (S6-2, {@code DECISIONS D101}).
+ *
+ * <p><b>One server-side entry.</b> The file lives at
+ * {@code config/g2xmc-server.json} under the game directory, and
+ * {@code -Dg2xmc.config=<path>} overrides that path (used by tests and by an
+ * operator who keeps the file elsewhere). It is only read on the logical server
+ * at {@link ServerLifecycleEvents#SERVER_STARTING}, and nothing here is reachable
+ * from a client: there is no network packet, no command and no client entry
+ * point for it. This class only covers the {@code hearing} and {@code noise}
+ * modules; existing project parameters are intentionally not migrated in this
+ * change.
+ *
+ * <p><b>Missing and illegal values.</b> A missing file, missing module or
+ * missing key silently means "use the default", so an empty or partial file
+ * cannot change behaviour by accident. A value with the wrong type is logged
+ * and falls back to its default; a numeric value out of its declared range is
+ * logged and clamped into range. Two cross-field rules are enforced after
+ * parsing: {@code loudness.suspicious <= loudness.searching}, and
+ * {@code noise.maxRadius} is capped at
+ * {@link WeightedNoiseModel#MAX_RADIUS} (128 blocks), the hard safety ceiling.
+ *
+ * <p><b>Default compatibility.</b> {@link #DEFAULTS} reproduces the numbers the
+ * mod shipped with before S6-2 (including the D94 noise weights and 8
+ * blocks-per-loudness / 128 ceiling). {@link Noise#model()} returns the exact
+ * {@link WeightedNoiseModel#DEFAULT} instance when the parsed noise section is
+ * equal to the defaults, so existing identity and arithmetic tests stay
+ * bit-identical.
+ */
+public final class ServerConfig {
+	/** System property that overrides the config file path. */
+	public static final String CONFIG_PROPERTY = "g2xmc.config";
+
+	/** Config file name under Fabric's config directory. */
+	public static final String CONFIG_FILE = "g2xmc-server.json";
+
+	private static final Logger LOGGER = LoggerFactory.getLogger("g2xmc");
+
+	/** The shipped defaults; also what {@link #reset()} restores. */
+	public static final ServerConfig DEFAULTS = new ServerConfig(Hearing.DEFAULTS, Noise.DEFAULTS);
+
+	private static volatile ServerConfig current = DEFAULTS;
+
+	private final Hearing hearing;
+	private final Noise noise;
+
+	private ServerConfig(Hearing hearing, Noise noise) {
+		this.hearing = Objects.requireNonNull(hearing, "hearing config");
+		this.noise = Objects.requireNonNull(noise, "noise config");
+	}
+
+	/** The current server configuration. */
+	public static ServerConfig current() {
+		return current;
+	}
+
+	public Hearing hearing() {
+		return hearing;
+	}
+
+	public Noise noise() {
+		return noise;
+	}
+
+	/**
+	 * Registers the logical-server startup hook that loads the config and installs
+	 * the derived noise model and hearing state machine.
+	 */
+	public static void init() {
+		ServerLifecycleEvents.SERVER_STARTING.register(server -> loadAndApply());
+	}
+
+	/**
+	 * Resolves the config path: {@code -Dg2xmc.config=<path>} when set, otherwise
+	 * {@code <config dir>/g2xmc-server.json}.
+	 */
+	public static Path configuredPath() {
+		String override = System.getProperty(CONFIG_PROPERTY);
+		if (override != null && !override.isBlank()) {
+			return Path.of(override.trim());
+		}
+		return FabricLoader.getInstance().getConfigDir().resolve(CONFIG_FILE);
+	}
+
+	/** Loads the configured file and installs the result on the server. */
+	public static ServerConfig loadAndApply() {
+		Path path = configuredPath();
+		ServerConfig loaded = load(path);
+		apply(loaded);
+		return loaded;
+	}
+
+	/**
+	 * Loads a config file. A missing file or an unreadable/malformed file is not
+	 * fatal: it is logged and the defaults are returned.
+	 */
+	public static ServerConfig load(Path path) {
+		Objects.requireNonNull(path, "config path");
+		if (!Files.isRegularFile(path)) {
+			LOGGER.info("[g2xmc] server config {} was not found; using defaults", path);
+			return DEFAULTS;
+		}
+		try {
+			return parse(Files.readString(path, StandardCharsets.UTF_8));
+		} catch (IOException | RuntimeException failure) {
+			LOGGER.warn("[g2xmc] cannot read server config {}: {}; using defaults", path,
+					failure.getMessage());
+			return DEFAULTS;
+		}
+	}
+
+	/**
+	 * Parses a JSON config string. Missing keys use defaults; invalid values log a
+	 * warning and fall back or clamp as documented on the class.
+	 */
+	public static ServerConfig parse(String json) {
+		if (json == null || json.isBlank()) {
+			LOGGER.info("[g2xmc] server config is empty; using defaults");
+			return DEFAULTS;
+		}
+		try {
+			JsonElement parsed = JsonParser.parseString(json);
+			if (parsed == null || !parsed.isJsonObject()) {
+				LOGGER.warn("[g2xmc] server config root must be a JSON object; using defaults");
+				return DEFAULTS;
+			}
+			return fromJson(parsed.getAsJsonObject());
+		} catch (RuntimeException failure) {
+			LOGGER.warn("[g2xmc] server config is not valid JSON: {}; using defaults",
+					failure.getMessage());
+			return DEFAULTS;
+		}
+	}
+
+	private static ServerConfig fromJson(JsonObject root) {
+		JsonObject hearing = objectSection(root, "hearing", "hearing");
+		JsonObject loudness = objectSection(hearing, "loudness", "hearing.loudness");
+		JsonObject repeat = objectSection(hearing, "repeat", "hearing.repeat");
+		JsonObject search = objectSection(hearing, "search", "hearing.search");
+		JsonObject returning = objectSection(hearing, "return", "hearing.return");
+		JsonObject targetLoss = objectSection(hearing, "targetLoss", "hearing.targetLoss");
+		JsonObject vision = objectSection(hearing, "vision", "hearing.vision");
+
+		Hearing defaults = Hearing.DEFAULTS;
+		double suspicious = readBoundedDouble(loudness, "suspicious", "hearing.loudness.suspicious",
+				defaults.loudnessSuspicious(), 0.0, 10.0);
+		double searching = readBoundedDouble(loudness, "searching", "hearing.loudness.searching",
+				defaults.loudnessSearching(), 0.0, 10.0);
+		if (suspicious > searching) {
+			LOGGER.warn("[g2xmc] config hearing.loudness.suspicious ({}) must be <= "
+							+ "hearing.loudness.searching ({}); clamping suspicious to {}",
+					suspicious, searching, searching);
+			suspicious = searching;
+		}
+		int repeatWindow = readBoundedInt(repeat, "windowTicks", "hearing.repeat.windowTicks",
+				defaults.repeatWindowTicks(), 1, 1200);
+		int repeatCount = readBoundedInt(repeat, "count", "hearing.repeat.count",
+				defaults.repeatCount(), 2, 10);
+		int searchWalk = readBoundedInt(search, "walkTicks", "hearing.search.walkTicks",
+				defaults.searchWalkTicks(), 1, 1200);
+		int searchDwell = readBoundedInt(search, "dwellTicks", "hearing.search.dwellTicks",
+				defaults.searchDwellTicks(), 0, 1200);
+		int returnTicks = readBoundedInt(returning, "ticks", "hearing.return.ticks",
+				defaults.returnTicks(), 1, 1200);
+		int targetLossTicks = readBoundedInt(targetLoss, "ticks", "hearing.targetLoss.ticks",
+				defaults.targetLossTicks(), 0, 200);
+		double visionRange = readBoundedDouble(vision, "range", "hearing.vision.range",
+				defaults.visionRange(), 0.0, 64.0);
+		double visionFov = readBoundedDouble(vision, "fovDegrees", "hearing.vision.fovDegrees",
+				defaults.visionFovDegrees(), 0.0, 360.0);
+		int visionConfirm = readBoundedInt(vision, "confirmTicks", "hearing.vision.confirmTicks",
+				defaults.visionConfirmTicks(), 1, 200);
+		HearingPriority priority = readPriority(hearing, "priority", "hearing.priority",
+				defaults.priority());
+
+		Hearing hearingConfig = new Hearing(suspicious, searching, repeatWindow, repeatCount,
+				searchWalk, searchDwell, returnTicks, targetLossTicks, visionRange, visionFov,
+				visionConfirm, priority);
+
+		JsonObject noise = objectSection(root, "noise", "noise");
+		Noise noiseDefaults = Noise.DEFAULTS;
+		Map<NoiseKind, Double> weights = new EnumMap<>(NoiseKind.class);
+		for (NoiseKind kind : NoiseKind.values()) {
+			String key = noiseKey(kind);
+			weights.put(kind, readPositiveDouble(noise, key, "noise." + key,
+					noiseDefaults.weights().get(kind)));
+		}
+		double blocksPerLoudness = readPositiveDouble(noise, "blocksPerLoudness",
+				"noise.blocksPerLoudness", noiseDefaults.blocksPerLoudness());
+		double maxRadius = readPositiveDouble(noise, "maxRadius", "noise.maxRadius",
+				noiseDefaults.maxRadius());
+		if (maxRadius > WeightedNoiseModel.MAX_RADIUS) {
+			LOGGER.warn("[g2xmc] config noise.maxRadius ({}) exceeds the hard ceiling {}; "
+							+ "clamping to {}",
+					maxRadius, WeightedNoiseModel.MAX_RADIUS, WeightedNoiseModel.MAX_RADIUS);
+			maxRadius = WeightedNoiseModel.MAX_RADIUS;
+		}
+		Noise noiseConfig = new Noise(weights, blocksPerLoudness, maxRadius);
+		return new ServerConfig(hearingConfig, noiseConfig);
+	}
+
+	private static JsonObject objectSection(JsonObject parent, String key, String path) {
+		if (parent == null) {
+			return new JsonObject();
+		}
+		JsonElement element = parent.get(key);
+		if (element == null) {
+			return new JsonObject();
+		}
+		if (!element.isJsonObject()) {
+			LOGGER.warn("[g2xmc] config {} must be an object, got {}; using defaults for this section",
+					path, element);
+			return new JsonObject();
+		}
+		return element.getAsJsonObject();
+	}
+
+	private static Double readNumber(JsonObject object, String key, String path) {
+		if (object == null) {
+			return null;
+		}
+		JsonElement element = object.get(key);
+		if (element == null) {
+			return null;
+		}
+		if (!element.isJsonPrimitive() || !element.getAsJsonPrimitive().isNumber()) {
+			LOGGER.warn("[g2xmc] config {} must be a number, got {}; using the default", path, element);
+			return null;
+		}
+		double raw = element.getAsDouble();
+		if (!Double.isFinite(raw)) {
+			LOGGER.warn("[g2xmc] config {} must be a finite number, got {}; using the default",
+					path, element);
+			return null;
+		}
+		return raw;
+	}
+
+	private static double readBoundedDouble(JsonObject object, String key, String path, double fallback,
+			double min, double max) {
+		Double raw = readNumber(object, key, path);
+		if (raw == null) {
+			return fallback;
+		}
+		if (raw < min || raw > max) {
+			double clamped = Math.max(min, Math.min(max, raw));
+			LOGGER.warn("[g2xmc] config {} ({}) is outside [{}, {}]; clamped to {}", path, raw,
+					min, max, clamped);
+			return clamped;
+		}
+		return raw;
+	}
+
+	private static int readBoundedInt(JsonObject object, String key, String path, int fallback,
+			int min, int max) {
+		Double raw = readNumber(object, key, path);
+		if (raw == null) {
+			return fallback;
+		}
+		if (raw != Math.rint(raw)) {
+			LOGGER.warn("[g2xmc] config {} must be an integer, got {}; using the default {}", path,
+					raw, fallback);
+			return fallback;
+		}
+		long value = raw.longValue();
+		if (value < min || value > max) {
+			long clamped = Math.max(min, Math.min(max, value));
+			LOGGER.warn("[g2xmc] config {} ({}) is outside [{}, {}]; clamped to {}", path, value,
+					min, max, clamped);
+			return (int) clamped;
+		}
+		return (int) value;
+	}
+
+	private static double readPositiveDouble(JsonObject object, String key, String path,
+			double fallback) {
+		Double raw = readNumber(object, key, path);
+		if (raw == null) {
+			return fallback;
+		}
+		if (!(raw > 0.0) || !Double.isFinite(raw)) {
+			LOGGER.warn("[g2xmc] config {} must be > 0, got {}; using the default {}", path, raw,
+					fallback);
+			return fallback;
+		}
+		return raw;
+	}
+
+	private static HearingPriority readPriority(JsonObject object, String key, String path,
+			HearingPriority fallback) {
+		if (object == null) {
+			return fallback;
+		}
+		JsonElement element = object.get(key);
+		if (element == null) {
+			return fallback;
+		}
+		if (!element.isJsonPrimitive() || !element.getAsJsonPrimitive().isString()) {
+			LOGGER.warn("[g2xmc] config {} must be a string (HEARING_FIRST or VISION_FIRST), got {}; "
+							+ "using the default {}",
+					path, element, fallback);
+			return fallback;
+		}
+		String raw = element.getAsString().trim().toUpperCase(Locale.ROOT);
+		try {
+			return HearingPriority.valueOf(raw);
+		} catch (IllegalArgumentException invalid) {
+			LOGGER.warn("[g2xmc] config {} must be HEARING_FIRST or VISION_FIRST, got {}; using the "
+							+ "default {}",
+					path, element, fallback);
+			return fallback;
+		}
+	}
+
+	private static String noiseKey(NoiseKind kind) {
+		return switch (kind) {
+			case FIRE -> "fire";
+			case RELOAD -> "reload";
+			case MOVE -> "move";
+			case BLOCK -> "block";
+			case SKILL -> "skill";
+			case HURT -> "hurt";
+			case EXPLOSION -> "explosion";
+		};
+	}
+
+	/**
+	 * Installs {@code config} as the current server configuration: replaces the
+	 * configured hearing state machine and installs the derived noise model.
+	 *
+	 * <p>Called at logical-server startup, from {@code ServerState.reset} (with
+	 * {@link #DEFAULTS}) and by tests that need a non-default configuration.
+	 */
+	public static void apply(ServerConfig config) {
+		Objects.requireNonNull(config, "server config");
+		current = config;
+		NoiseBus.setModel(config.noise().model());
+		HearingController.reconfigure(config.hearing());
+		Hearing h = config.hearing();
+		LOGGER.info("[g2xmc] server config in force: priority={} loudness={}/{} repeat={}/{} "
+						+ "walk={} dwell={} return={} targetLoss={} vision={}@{}deg/{}ticks "
+						+ "noise.blocksPerLoudness={} noise.maxRadius={}",
+				h.priority(), h.loudnessSuspicious(), h.loudnessSearching(), h.repeatCount(),
+				h.repeatWindowTicks(), h.searchWalkTicks(), h.searchDwellTicks(), h.returnTicks(),
+				h.targetLossTicks(), h.visionRange(), h.visionFovDegrees(), h.visionConfirmTicks(),
+				config.noise().blocksPerLoudness(), config.noise().maxRadius());
+	}
+
+	/** Restores the shipped defaults; called from {@code ServerState.reset}. */
+	public static void reset() {
+		apply(DEFAULTS);
+		LOGGER.info("[g2xmc] server config reset to defaults");
+	}
+
+	/** The hearing module. All values are already validated/clamped. */
+	public record Hearing(double loudnessSuspicious, double loudnessSearching, int repeatWindowTicks,
+			int repeatCount, int searchWalkTicks, int searchDwellTicks, int returnTicks,
+			int targetLossTicks, double visionRange, double visionFovDegrees, int visionConfirmTicks,
+			HearingPriority priority) {
+		public static final Hearing DEFAULTS = new Hearing(0.25, 0.90, 60, 2, 160, 100, 160, 20,
+				6.0, 70.0, 8, HearingPriority.HEARING_FIRST);
+
+		public Hearing {
+			Objects.requireNonNull(priority, "hearing priority");
+			requireFinite(loudnessSuspicious, "hearing.loudness.suspicious");
+			requireFinite(loudnessSearching, "hearing.loudness.searching");
+			requireFinite(visionRange, "hearing.vision.range");
+			requireFinite(visionFovDegrees, "hearing.vision.fovDegrees");
+			if (loudnessSuspicious < 0.0 || loudnessSearching > 10.0
+					|| loudnessSuspicious > loudnessSearching) {
+				throw new IllegalArgumentException("hearing loudness must satisfy 0 <= suspicious <= "
+						+ "searching <= 10, got " + loudnessSuspicious + " / " + loudnessSearching);
+			}
+			if (repeatWindowTicks < 1 || repeatWindowTicks > 1200) {
+				throw new IllegalArgumentException("hearing repeat window out of range: " + repeatWindowTicks);
+			}
+			if (repeatCount < 2 || repeatCount > 10) {
+				throw new IllegalArgumentException("hearing repeat count out of range: " + repeatCount);
+			}
+			if (searchWalkTicks < 1 || searchWalkTicks > 1200) {
+				throw new IllegalArgumentException("hearing search walkTicks out of range: " + searchWalkTicks);
+			}
+			if (searchDwellTicks < 0 || searchDwellTicks > 1200) {
+				throw new IllegalArgumentException("hearing search dwellTicks out of range: " + searchDwellTicks);
+			}
+			if (returnTicks < 1 || returnTicks > 1200) {
+				throw new IllegalArgumentException("hearing return ticks out of range: " + returnTicks);
+			}
+			if (targetLossTicks < 0 || targetLossTicks > 200) {
+				throw new IllegalArgumentException("hearing targetLoss ticks out of range: " + targetLossTicks);
+			}
+			if (visionRange < 0.0 || visionRange > 64.0) {
+				throw new IllegalArgumentException("hearing vision range out of range: " + visionRange);
+			}
+			if (visionFovDegrees < 0.0 || visionFovDegrees > 360.0) {
+				throw new IllegalArgumentException("hearing vision fov out of range: " + visionFovDegrees);
+			}
+			if (visionConfirmTicks < 1 || visionConfirmTicks > 200) {
+				throw new IllegalArgumentException("hearing vision confirmTicks out of range: "
+						+ visionConfirmTicks);
+			}
+		}
+
+		private static void requireFinite(double value, String name) {
+			if (!Double.isFinite(value)) {
+				throw new IllegalArgumentException(name + " must be finite, was " + value);
+			}
+		}
+	}
+
+	/** The noise module: per-kind weights plus blocks-per-loudness and the radius ceiling. */
+	public record Noise(Map<NoiseKind, Double> weights, double blocksPerLoudness, double maxRadius) {
+		public static final Noise DEFAULTS = new Noise(defaultWeights(),
+				WeightedNoiseModel.BLOCKS_PER_LOUDNESS, WeightedNoiseModel.MAX_RADIUS);
+
+		public Noise {
+			Objects.requireNonNull(weights, "noise weights");
+			Map<NoiseKind, Double> copy = new EnumMap<>(NoiseKind.class);
+			for (NoiseKind kind : NoiseKind.values()) {
+				Double weight = weights.get(kind);
+				if (weight == null || !Double.isFinite(weight) || weight <= 0.0) {
+					throw new IllegalArgumentException("noise weight for " + kind + " must be finite "
+							+ "and > 0, was " + weight);
+				}
+				copy.put(kind, weight);
+			}
+			weights = Map.copyOf(copy);
+			if (!Double.isFinite(blocksPerLoudness) || blocksPerLoudness <= 0.0) {
+				throw new IllegalArgumentException("noise blocksPerLoudness must be finite and > 0, was "
+						+ blocksPerLoudness);
+			}
+			if (!Double.isFinite(maxRadius) || maxRadius <= 0.0
+					|| maxRadius > WeightedNoiseModel.MAX_RADIUS) {
+				throw new IllegalArgumentException("noise maxRadius must be finite, > 0 and <= "
+						+ WeightedNoiseModel.MAX_RADIUS + ", was " + maxRadius);
+			}
+		}
+
+		private static Map<NoiseKind, Double> defaultWeights() {
+			EnumMap<NoiseKind, Double> weights = new EnumMap<>(NoiseKind.class);
+			weights.put(NoiseKind.FIRE, 1.4);
+			weights.put(NoiseKind.RELOAD, 0.6);
+			weights.put(NoiseKind.MOVE, 0.5);
+			weights.put(NoiseKind.BLOCK, 0.8);
+			weights.put(NoiseKind.SKILL, 1.0);
+			weights.put(NoiseKind.HURT, 0.7);
+			weights.put(NoiseKind.EXPLOSION, 2.5);
+			return weights;
+		}
+
+		/**
+		 * Builds the model this section describes. Equal to the defaults returns the
+		 * exact {@link WeightedNoiseModel#DEFAULT} instance so existing identity tests
+		 * stay valid.
+		 */
+		public WeightedNoiseModel model() {
+			if (this.equals(DEFAULTS)) {
+				return WeightedNoiseModel.DEFAULT;
+			}
+			return new WeightedNoiseModel(weights, blocksPerLoudness, maxRadius);
+		}
+	}
+}

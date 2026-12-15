@@ -16,8 +16,9 @@
 6. 读 HANDOFF.md（只取跨组共享事实，不要改写）。
 
 当前基线（只作快速定位，过期时以 HANDOFF.md + git 为准）：
-- **main = e4088a4**（#87 S6-1 听觉记忆，D100）；其下 **#85 开火键**（`be0b4f0`）、
-  **#81 2b**（`efe8bee`，D99）、**#78 S5-3**（`a746c40`，D97）、**#79 2a**（`49ef4b7`，D98）已合入。
+- **main = 2a92b22**（#89 `docs: record the scoped combat HUD retest`，只改 docs；其下 **#87 S6-1
+  听觉记忆**，D100，`e4088a4`）、#85 开火键（`be0b4f0`）、#81 2b（`efe8bee`，D99）、#78 S5-3
+  （`a746c40`，D97）、#79 2a（`49ef4b7`，D98）已合入。
   **main 计数 = 359 单测 / 43 类、`All 247 required tests passed`。**
 - 上一轮基线（历史）：main `e237281`（#74 D95 记录）、产品代码 `5ab0d74`（#73 S5 目标侧修正）、
   `1ca95b1`（#69 S5-1 噪音模型，D94）；更早 #71 `8fae734`、#70 `661c160`、#67 `f4e9636`（D91）、
@@ -48,8 +49,16 @@
   `-Dg2xmc.attachments=true` + GAMEMASTER 下可用；正式配方/掉落/商店仍未做。
   S5 的**服务端**已全部收口，只剩云端组的 **HUD 画面**（消费 D97 契约）与**玩法平衡**（等 S6）。
 - D91=#67、D92=S4-4a、D93=S4-4b-1、D94=#69（S5-1）、D95=#73（S5 目标侧）、D96=#76（S5-2）、
-  D97=#78（S5-3）、D98=#79（S4-4b-2a）、D99=#81（S4-4b-2b）、D100=#87（S6-1）均已占用，
-  **新编号从 D101 起**；普通玩家入口默认关闭；T1–T8 未跑。
+  D97=#78（S5-3）、D98=#79（S4-4b-2a）、D99=#81（S4-4b-2b）、D100=#87（S6-1）、
+  **D101=本 PR（S6-2 听觉优先状态机与服务端配置）** 均已占用，
+  **新编号从 D102 起**；普通玩家入口默认关闭；T1–T8 未跑。
+- **S6-2（D101，本 PR Draft，分支 `feat/20261215-s6-2-hearing-state` / `.wt/s6-2-hearing`）**：
+  `CALM/SUSPICIOUS/SEARCHING/COMBAT/RETURN` 状态机 + `HearingController` + `InvestigateNoiseGoal`；
+  `NoiseBus.emit` 不再 `setTarget(nearestPlayer)`（D95 最近玩家规则被取代，`AABB.ofSize(pos,2r,r,2r)`
+  盒保留），声音只调查声源；弱视觉 6 格/70° 总角/8 tick 确认 `COMBAT`；丢视线 20 tick 后去最后
+  确认位置搜索；`config/g2xmc-server.json`（`-Dg2xmc.config` 覆盖，`hearing`/`noise` 模块）。
+  `393 单测 / 47 类`、`All 258 required tests passed`；4 条反向验证；实机/专服/多人/寻路/
+  平衡 NOT RUN。
 - **#69 `9a8da8a` → main `1ca95b1`：已合并**，**S5-1 + D94**——`NoiseEvent` + 可插拔 `NoiseModel` +
   `WeightedNoiseModel`（占位数值逐位不变、新 `EXPLOSION`、128 格上限）+ 枪声/换弹/爆炸接入 +
   `/g2 noise` 打印快照。换弹**不受**消音器（当时 DEFERRED）；爆炸两个发射点是唯一故意的
@@ -83,8 +92,8 @@
 4. 行为变更必须有单测/GameTest；新守卫要反向验证并记录精确失败。
 5. 至少跑 ./gradlew build；玩法改动再跑 ./gradlew runGameTest；失败就修，不弱化测试。
 6. 完成后更新 handoffs/program/HANDOFF.md、TODO.md，必要时 PLAN.md、
-   DECISIONS.md（D91=#67、D92=S4-4a、D93=S4-4b-1、D94=#69、D95=#73、D96=#76、D97=#78 已占用，
-   新编号从 D98 起，不要占用）和 PROGRESS.md。
+   DECISIONS.md（D91=#67、D92=S4-4a、D93=S4-4b-1、D94=#69、D95=#73、D96=#76、D97=#78、
+   D100=#87、D101=本 PR 已占用，新编号从 D102 起，不要占用）和 PROGRESS.md。
 7. 报告精确 commit/tip、测试数、未验证项和下一项；不把 GameTest 当真实客户端 PASS。
 
 边界：

@@ -51,6 +51,9 @@ public final class G2xmc implements ModInitializer {
 		G2Entities.init();
 		BossBars.init();
 		ServerState.init();
+		// S6-2 (D101): load config/g2xmc-server.json on logical-server startup and
+		// install the hearing/noise configuration. Nothing is read on the client.
+		dev.g2xmc.config.ServerConfig.init();
 		Profiles.init();
 		G2Events.init();
 		G2Commands.init();
@@ -186,6 +189,10 @@ public final class G2xmc implements ModInitializer {
 			for (var level : server.getAllLevels()) {
 				dev.g2xmc.combat.DangerZones.tick(level);
 			}
+			// S6-2 (D101): advance tracked alert states and discover nearby bodies for
+			// weak vision. Only tracked bodies and bodies around living players are
+			// visited, never every entity in the world; sounds never set a target.
+			dev.g2xmc.hearing.HearingController.tick(server);
 			// Backpack session/eating (S3a/S3b) advances one tick per server tick for
 			// every player; the map lookup is a no-op otherwise. The session tick runs
 			// first so an expired session cancels the eat before it can complete.

@@ -35,7 +35,8 @@
 			"dev.g2xmc.attachment.AttachmentInstallGameTest",
 			"dev.g2xmc.attachment.AttachmentNetworkGameTest",
 			"dev.g2xmc.noise.NoiseGameTest",
-			"dev.g2xmc.noise.NoiseHudGameTest"
+			"dev.g2xmc.noise.NoiseHudGameTest",
+			"dev.g2xmc.hearing.HearingStateGameTest"
 		]
 	},
 	"depends": {

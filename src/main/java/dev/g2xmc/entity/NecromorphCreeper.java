@@ -52,7 +52,9 @@ public class NecromorphCreeper extends Creeper implements NecromorphMob {
 	@Override
 	protected void registerGoals() {
 		super.registerGoals();
-		Necromorphs.addTargets(this, this.targetSelector);
+		// S6-2 (D101): state machine + weak vision are the only target sources.
+		this.targetSelector.removeAllGoals(goal -> true);
+		this.goalSelector.addGoal(1, new InvestigateNoiseGoal(this));
 	}
 
 	@Override

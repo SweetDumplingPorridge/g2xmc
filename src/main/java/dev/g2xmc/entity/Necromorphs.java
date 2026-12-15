@@ -8,16 +8,17 @@ import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
-import net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal;
 import net.minecraft.world.entity.monster.Creeper;
-import net.minecraft.world.entity.player.Player;
 
 /**
- * Shared necromorph logic: tags, variant, elite/boss scaling and the "attack
- * every living thing that is not a necromorph" target set.
+ * Shared necromorph logic: tags, variant, elite/boss scaling, the shared attack
+ * predicate and the downed-target transition.
  *
  * <p>Each body type (zombie / skeleton / spider / creeper / enderman) is its own
  * entity type so the renderer and vanilla AI of the infected mob are preserved.
+ * Since S6-2 ({@code DECISIONS D101}) targets are not acquired by automatic
+ * target-selector goals; the hearing state machine and weak vision confirmation
+ * are the only sources of a target, and both pass through {@link #canAttack}.
  */
 public final class Necromorphs {
 	public static final String TAG = "g2_necromorph";
@@ -52,20 +53,12 @@ public final class Necromorphs {
 	}
 
 	/**
-	 * Adds the shared filtered targets alongside the vanilla goals. The inherited
-	 * target selectors already run through {@code TargetingConditions.canAttack},
-	 * and every variant overrides it, so downed players are skipped without
-	 * deleting retaliation/enderman/spider behaviour (issue #45 review).
+	 * Shared attack predicate for transformed variants. S6-2 (D101) removed the
+	 * automatic target-selector registration: the hearing state machine and weak
+	 * vision confirmation are the only sources of a target now, and both still
+	 * pass through this predicate (via each body's {@code canAttack} override), so
+	 * a downed player is never targeted.
 	 */
-	public static void addTargets(Mob mob, net.minecraft.world.entity.ai.goal.GoalSelector targetSelector) {
-		targetSelector.addGoal(2, new NearestAttackableTargetGoal<>(mob, Player.class, true,
-				(entity, level) -> !(entity instanceof ServerPlayer player && Downed.isDowned(player))));
-		targetSelector.addGoal(3, new NearestAttackableTargetGoal<>(mob, LivingEntity.class, 10, true, false,
-				(entity, level) -> entity != null && !(entity instanceof NecromorphMob)
-						&& !(entity instanceof ServerPlayer player && Downed.isDowned(player))));
-	}
-
-	/** Shared attack predicate for transformed variants. */
 	public static boolean canAttack(LivingEntity target) {
 		return !(target instanceof ServerPlayer player && Downed.isDowned(player));
 	}

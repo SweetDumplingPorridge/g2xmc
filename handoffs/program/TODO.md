@@ -3,12 +3,20 @@
 > 只放可执行、可勾选的短期任务；完成即勾选并在 `HANDOFF.md` 更新 tip/证据。
 > 每次开始工作先读 `HANDOFF.md` 和本文件，按顺序取最高优先级未完成项。
 
-## 本轮已完成（S6-1 听觉记忆 · `e4088a4`）
+## 本轮已完成（S6-2 听觉优先状态机 + 服务端配置 · D101）
 
-- [x] **#87 + D100**：`HearingMemory` 只读值 + `NoiseBus#lastHeard`；盒内每只尸变体记录，先记忆后 `setTarget`；零 AI 行为改动；359/43、247 GameTest；CI 5/5。
-- [x] **反向验证**：删 `hearing.put(...)` → 4 条精确失败，恢复 247 全绿。
-- [ ] **S6-2 状态迁移**：阻塞在 owner 输入（响度阈值、重复噪音升级窗口、到达记忆点停留、丢目标回落、视听优先级）；不引入 SmartBrainLib（D1）。
+- [x] **S6-2 + D101**：`AlertState` / `HearingState` / `HearingStateMachine`（可注入配置）/
+      `HearingController`（弱键表 + tick 控制器）/ `InvestigateNoiseGoal`；`NoiseBus.emit` 删除
+      `setTarget(nearest)`、只喂听觉状态机；`ServerConfig` 读取 `config/g2xmc-server.json`
+      （`-Dg2xmc.config` 覆盖，仅 `hearing`/`noise` 模块）；`WeightedNoiseModel` 可配权重/
+      `blocksPerLoudness`/`maxRadius`；`393 单测 / 47 类`、`All 258 required tests passed`；
+      反向验证 4 条（拆门槛/同 sequence 去重/听觉优先/盒外）精确失败后恢复全绿。
+- [x] **S6-1 + D100**：`HearingMemory` 只读值 + `NoiseBus#lastHeard`；359/43、247 GameTest（已合入
+      main `e4088a4`；S6-2 在其上扩展）。
+- [ ] **S6-2 实机**：真实客户端/专服/多人/真实寻路/遮挡与 FOV 观感/数值手感 NOT RUN。
 - [ ] **S6-1 实机**：真实客户端/专服/多人/AI 行为回归 NOT RUN。
+- [ ] **服务端配置按模块迁移**：本次只接 `hearing`/`noise`；今后新功能参数随功能提供，旧参数
+      另开任务按模块迁移（不塞进本次 PR；见 `PLAN.md` 不变量）。
 
 ## 进行中
 
@@ -214,13 +222,12 @@
       S4 的 #56/#61/#64/#65、#67 的 D91 与 S5-1（#69/D94）都没进过它，而且 S3c 那条还写着
       「同 tick 外部源槽变更约束仍待完成」（D91 已关闭）。**需要单独一轮**把它重写到当前状态，
       不要在每个功能 PR 里塞一行（只会让它更不一致）。
-- [ ] 新决策编号从 **D98** 起（D91=#67 槽位写计数、D92=S4-4a、D93=S4-4b-1、D94=#69 S5-1 噪音
-      模型、D95=#73 S5 目标侧、D96=#76 S5-2、**D97=#78 S5-3 只读噪音快照** 均已占用；
-      S4-4a 的复审修订写在 **D92 修订一**、不占新号）；索引行与正文标题同时改。D91/D94 的正文
-      已随 #67 / #69 在 main `1ca95b1` 上，**D95 的正文已随 #74 进 main `e237281`**，
-      **D96 的正文随 #76 进 main `05df83c`**，**D97 的正文只在 #78（Draft）上**——
-      #78 合入前不要把 D97 当成 main 的事实来引用，也不要在本 docs 分支重抄一份 D97
-      （重抄会让索引/正文在合并前漂移，合并时冲突；D95 那次是唯一例外，已记明理由）。
+- [ ] 新决策编号从 **D102** 起（D91=#67 槽位写计数、D92=S4-4a、D93=S4-4b-1、D94=#69 S5-1 噪音
+      模型、D95=#73 S5 目标侧、D96=#76 S5-2、D97=#78 S5-3、D100=#87 S6-1、**D101=本 PR S6-2
+      听觉优先状态机 + 服务端配置** 均已占用；S4-4a 的复审修订写在 **D92 修订一**、不占新号）；
+      索引行与正文标题同时改。D91/D94 的正文已随 #67 / #69 在 main `1ca95b1` 上，**D95 的正文
+      已随 #74 进 main `e237281`**，**D96 的正文随 #76 进 main `05df83c`**。D97/D100/D101 的
+      正文在 main 或本 Draft PR 上，**D101 未合入前不要把 D101 当成 main 的事实来引用**。
 - [ ] 不把未跑的实机项写成 PASS；写 `NOT RUN` / `BLOCKED` 并注明原因。
 - [ ] **发现（仍未收口）**：`DecisionsIndexTest` 只校验 `DECISIONS.md` 的索引↔正文，
   **不覆盖** `handoffs/program/PLAN.md` 的决策索引——`PLAN.md` 里的 `D91=#67`、`D94=#69`
