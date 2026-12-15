@@ -6,8 +6,9 @@
 ## 基线（2026-12-15）
 
 - 仓库：本仓库（根目录由操作者决定，下称 `<repo>`），GitHub `SweetDumplingPorridge/g2xmc`。
-- **当前 `main` = `e4088a4`**（`feat: let each necromorph remember the last noise it heard (S6-1, D100) (#87)`）。
-  其下 `be0b4f0`（#85 开火键）、`83b8e73`（#86 docs）、`cd7df8a`（#82 D99 记录收尾）、
+- **当前 `main` = `2a92b22`**（`docs: record the scoped combat HUD retest (#89)`，只改 `docs/COMBAT-UI-VISUAL-ACCEPTANCE.md`）；
+  产品基线仍是 **`e4088a4`**（`feat: let each necromorph remember the last noise it heard (S6-1, D100) (#87)`）。
+  其下 `7c9581d`（#88 docs）、`be0b4f0`（#85 开火键）、`83b8e73`（#86 docs）、`cd7df8a`（#82 D99 记录收尾）、
   `efe8bee`（#81 S4-4b-2b）、`a746c40`（#78 S5-3，D97）、`49ef4b7`（#79 S4-4b-2a，D98）；
   **当前 main 计数 = 359 单测 / 43 类、`All 247 required tests passed`**
   （#87 在 `eaf4525` 实测；CI 5/5）。
@@ -71,6 +72,7 @@
 
 | PR | 分支 / worktree | tip | 状态 |
 | --- | --- | --- | --- |
+| **#90** | `feat/20261215-s6-2-hearing-state` / `.wt/s6-2-hearing` | `5229435`（code）→ 本 docs 记录提交 | **Draft**；**S6-2 + D101**：听觉优先状态机 + `InvestigateNoiseGoal` + 服务端配置 `config/g2xmc-server.json`（`hearing`/`noise`）；`NoiseBus.emit` 删除最近玩家 `setTarget`（D95 被取代，盒保留）；**393 单测 / 47 类、`All 258 required tests passed`**；4 条反向验证；实机/专服/多人/寻路/平衡 NOT RUN |
 | **#87** | `feat/20261215-s6-1-hearing-memory` / `.wt/s6-1-hearing` | `eaf4525` → main `e4088a4` | **已合入**（squash）；**S6-1 + D100**：`HearingMemory` 只读值 + `NoiseBus#lastHeard`（`WeakHashMap` 弱键）；在既有 40×20×40 盒内为每只尸变体记录，先记忆后转向，不改目标/AI/客户端；359 单测 / 247 GameTest；实机/多人/AI 行为变化 NOT RUN |
 | **#81** | `feat/s4-dev-attachment-supply` | `c8d03c0` → main `efe8bee` | **已合入**（squash）；**S4-4b-2b + D99**：J 屏幕开发测试补给，独立 C2S `attachment_sample_v1`（单字节槽码、服务端选物品/数量/目标格）+ D98 门控 + D93 预算；355 单测 / 242 GameTest；仅开发测试，不是正式获取/经济；实机/专服/多人 NOT RUN |
 | **#79** | `feat/s4-attachment-workbench` | `facb336` → main `49ef4b7` | **已合入**（squash）；**S4-4b-2a + D98**：J 背包手配件屏幕 + 可选 `attachment_access_v1`；330 单测 / 233 GameTest；仅 INVENTORY，不含 LOADOUT/2b；实机/画面/多人 NOT RUN |
@@ -95,6 +97,78 @@
 | #44 | `fix/20261212-death-hud` | `8baf923` | **已合并**（D82） |
 | #46 | `fix/20261212-downed-state` | `9f9a0a4` 合并提交 | **已按 D87 合并**（D83）；C3a/C3b 实机 PASS，C3c/E/B 仍待测试组 |
 | #43 | `fix/hud-on-death-screen` | `ebe5fd6` | 已关闭（被 #44 取代） |
+
+## 本轮同步（2026-12-15，**S6-2：听觉优先警觉状态机 + 服务端配置**，PR #90，D101）
+
+- **基线**：`origin/main` = **`2a92b22`**（#89 docs；产品基线 `e4088a4`）。隔离 worktree
+  **`.wt/s6-2-hearing`**，分支 `feat/20261215-s6-2-hearing-state`，产品/docs 提交
+  **`5229435`**（本记录提交在其后），Draft PR **#90**（REST 建，GraphQL 仍 TLS 超时）。
+  没有合并、没有 push `main`，没有动其它 worktree，没有改 `handoffs/review.md` /
+  `test.md` / `art*` / `security*` 或客户端/渲染/网络/依赖/版本/Mixin。
+- **裁决落实（逐条）**：尸变体听觉优先；听觉盒沿用 `AABB.ofSize(position, 2r, r, 2r)`（水平半宽
+  `r`、竖直半高 `r/2`，包围盒相交，不改球形、不加视线）；声音只让尸变体调查**声源位置**，
+  `NoiseBus.emit` 删除 `mob.setTarget(nearestPlayer)`（**D95 的最近玩家规则被 S6-2 取代，盒与
+  `NecromorphMob` 判据保留**）；追击中被足以升级警觉的新声音优先、低响度单条杂音不打断；
+  同一 sequence 只消费一次；状态 `CALM/SUSPICIOUS/SEARCHING/COMBAT/RETURN`；`SUSPICIOUS` 也走
+  调查点，`SEARCHING` 是升级后的搜索，两者共用搜索预算但断言不同。
+- **落点（产品代码 16 文件 + 测试 + 文档）**：新 `config/ServerConfig.java`（`hearing` 与
+  `noise` 模块，`config/g2xmc-server.json`，`-Dg2xmc.config` 覆盖，缺省/类型错误/越界日志回退
+  或夹取，`suspicious<=searching`，`maxRadius<=128` 硬上界）；新 `hearing/{AlertState,
+  HearingPriority,HearingState,HearingStateMachine,HearingController}.java`（纯状态机 + 可注入
+  配置 + `WeakHashMap<Mob,HearingState>` + tick 控制器：只推进已跟踪状态与存活玩家周围弱视觉盒内
+  的尸变体，不每实体全扫）；新 `entity/InvestigateNoiseGoal.java`（只读状态，`SUSPICIOUS/
+  SEARCHING` 走调查点、`RETURN` 走锚点、不覆盖 `COMBAT`，全部 5 种身体 `goalSelector` 优先级 1）；
+  改 `NoiseBus`（删除直接 setTarget，盒内每只记录记忆后喂状态机；`clear()` 一并清状态与记忆）、
+  `WeightedNoiseModel`（新增权重/`blocksPerLoudness`/`maxRadius` 构造器，默认仍返回
+  `DEFAULT` 同一实例）、`G2xmc`（`ServerConfig.init()` + `HearingController.tick` 注册在
+  `END_SERVER_TICK`）、`ServerState`（清 alert states、恢复默认配置/模型，日志加计数）、
+  `Necromorphs` 及 5 个 `Necromorph*` 身体（删除自动 targetSelector 目标获取，注册
+  `InvestigateNoiseGoal`，`canAttack`/`dropDownedTarget` 保留）、`NoiseModel` 注释、
+  `fabric.mod.json`（登记 `HearingStateGameTest`）。
+- **默认值/配置键**（详见 D101 正文）：`hearing.loudness.suspicious=0.25`、
+  `searching=0.90`、`repeat.windowTicks=60`、`repeat.count=2`、`search.walkTicks=160`、
+  `search.dwellTicks=100`、`return.ticks=160`、`targetLoss.ticks=20`、`vision.range=6.0`、
+  `vision.fovDegrees=70`、`vision.confirmTicks=8`、`priority=HEARING_FIRST`；
+  `noise.fire/reload/move/block/skill/hurt/explosion=1.4/0.6/0.5/0.8/1.0/0.7/2.5`、
+  `blocksPerLoudness=8.0`、`maxRadius=128.0`。`VISION_FIRST` 仅可配置分支（单测覆盖）。
+- **S5 测试按新裁决更新**：`NoiseGameTest` 两条旧 `setTarget(nearest)` 测试改为
+  `anExplosionMakesTheNecromorphInvestigateTheBlastWithoutGrantingATarget` 与
+  `aNoiseNeverTargetsADownedPlayerOrAnyPlayer`（保留盒/半径/普通僵尸对照/倒地前置，改为断言
+  `target == null` + 爆炸点调查状态；不删弱其它断言）。S6-1 记忆测试原样保留。
+- **测试（JDK 25，`.wt/s6-2-hearing`，head `5229435`）**：`build` **393 单测 / 47 类**，0 失败
+  0 错误 0 跳过（基线 359/43；新增 `ServerConfigTest` 11、`HearingStateMachineTest` 17、
+  `HearingVisionTest` 3、`ConfiguredNoiseModelTest` 3）；`runGameTest`
+  **`All 258 required tests passed`**（基线 247 + `HearingStateGameTest` 11）。新增覆盖：
+  非默认配置改变门槛/超时、同 sequence 只消费一次、两条不同 sequence 窗口内升级及过窗重计、
+  搜索到达/停留/100 tick 返回/不可达 160 超时/返回超时、丢视线 20 tick 后不再 setTarget 并去
+  最后确认位置、丢视线宽限期大声改去新声源/低响度不打断、弱视觉 8 tick 确认与听觉优先重置顺序、
+  声音不授予玩家 target（状态 SUSPICIOUS/SEARCHING + 调查点=声源）、盒外 13 格不触发（按包围盒
+  相交写前置）、5 种身体均注册 `InvestigateNoiseGoal`。
+- **反向验证（改坏→精确失败→恢复；四处）**：
+  1. 拆响度门槛（删 `loudness < suspicious` 检查）→ 单测 2 条红：
+     `HearingStateMachineTest > thresholdsUseLoudnessAndIncludeTheBoundaries FAILED —
+     a below-suspicious memory must not be consumed ==> expected: <false> but was: <true>`；
+     `HearingStateMachineTest > nonDefaultLoudnessThresholdsChangeTheTransitions FAILED —
+     0.3 is below the configured 0.5 suspicious threshold ==> expected: <false> but was: <true>`；
+  2. 拆同 sequence 去重（`if (false && memory.sequence() <= ...)`）→
+     `HearingStateMachineTest > sameSequenceIsConsumedOnlyOnce FAILED —
+     the same sequence must be refused even with a new position ==> expected: <false> but was: <true>`；
+  3. 拆听觉优先视觉进度重置 → `HearingStateMachineTest >
+     hearingFirstResetsVisionProgressAndWinsTheConflict FAILED —
+     the sound reset vision confirmation progress ==> expected: <0> but was: <7>`；
+  4. 拆盒外（`NoiseBus` 盒竖直 `radius`→`radius*2`）→ GameTest
+     `g2xmc:hearing_state_game_test_a_body_outside_the_box_does_not_react: a body outside the
+     2r x r x 2r box must not react, state was dev.g2xmc.hearing.HearingState@... on tick 0`。
+  四处恢复后完整 `build` 393/47、`runGameTest` 258/258 全绿，无探针残留。
+- **一次既有偶发（如实记录）**：整轮 `runGameTest` 一次首跑撞 `SliceGameTest.skeletonKeepsItsBody`
+  （`skeleton died but did not convert into a skeleton-bodied necromorph (necromorphs inside the
+  conversion cap box: 0)`，见 `TODO.md` 偶发清单）；同会话立即复跑 **258/258 全绿**，未弱化断言，
+  不归因于本切片。
+- **NOT RUN（不声称）**：真实客户端、专用服务端/多人同步、实际寻路/追击手感、遮挡与 FOV 观感、
+  数值平衡、原版客户端、真实专服目录下 `config/g2xmc-server.json` 读写（仅单测/GameTest 覆盖
+  解析与 `-Dg2xmc.config` 属性路径）。`runGameTest` 不构成实机 PASS。
+- **下一步**：等审核/owner 处置 #90；D102 起新编号；S6-2 实机判据交测试组；服务端配置今后
+  新功能参数随功能提供、旧参数按模块迁移（不塞进本 PR）。
 
 ## 本轮同步（2026-12-15，**S6-1：听觉记忆（只读基础设施）**，PR #87，D100）
 

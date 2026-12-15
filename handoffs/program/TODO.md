@@ -20,6 +20,11 @@
 
 ## 进行中
 
+- [x] **#90 S6-2（D101）`5229435`（Draft）**：分支 `feat/20261215-s6-2-hearing-state` /
+      `.wt/s6-2-hearing`，基线 `origin/main` = `2a92b22`（产品基线 `e4088a4`）。听觉优先状态机 +
+      `InvestigateNoiseGoal` + 服务端配置 `hearing`/`noise`；`393 单测 / 47 类`、
+      `All 258 required tests passed`；4 条反向验证；实机/专服/多人/寻路/平衡 NOT RUN。
+      **等审核/owner 处置。**
 - [x] **#78 S5-3（D97）`fb88c27`**：**已合入 main `a746c40`**（CI 5/5；353/42、240 GameTest；实机/HUD 画面 NOT RUN）。分支
       `feat/20261214-s5-3-noise-snapshot` / `.wt/s5-3`，基线 `origin/main` = `122e4bb`。
       只读 S2C 快照 `g2xmc:noise_hud_v1`：最近 **8** 条（`NoiseBus` 32 条窗口的最新 8 条，旧的那端
