@@ -1,22 +1,46 @@
-# 测试组短期任务（更新：2026-12-13 第二轮，整理轮）
+# 测试组短期任务（更新：2026-12-15 S6-2 rev3/rev4 聚焦复测）
 
 > 状态：`[ ]` 待做 / `[~]` 进行中 / `[x]` 完成。每轮结束把完成项搬到 `test.md` 状态/证据，
 > 并追加下一轮。最新清单优先；旧项被完全覆盖可写 `SKIP（理由）`。
 
-## 本轮已完成（2a/2b 配件 UI · 产品 `cd7df8a` · 已发布）
+## 本轮已完成（S6-2 rev3/rev4 聚焦复测 · 产品 `ceb8496` · 已发布）
 
-- [x] **对象锁定**：产品 `cd7df8a` + 工具链 `094f9c7` → 测试用合成 `050a1b6`（未推送）。
-- [x] **构建/回归**：`build` 355 单测 / 42 类、`runGameTest` `All 242 required tests passed`，非实机 PASS。
-- [x] **2a**：J 开关/改键/安装/卸下/占用/满包/改名/取消/语言/尺寸 PASS；E-6/E-10/E-11 未跑。
-- [x] **2b**：S-1..S-7/S-9/S-11/S-12 PASS；S-8 旧服 NOT RUN、S-10 双人 BLOCKED。
-- [x] **S5-3**：NOT RUN（造不出噪音事件，发包路径未执行；HUD 画面未交付）。
-- [x] **发布**：评论 7712835993（#79）、7712836508（#81）、7712836992（#78）已写入 `test.md` §4。
-- [x] **证据/清理**：`run/mctest-evidence/2026-12-14-2ab/`（≈1.8 MB）；客户端/专服已停，端口无监听。
+- [x] **对象锁定**：`origin/main ceb8496`（产品源码同 `9b5c9df`/`e9df70d`）+ 工具链 `094f9c7`
+      → 测试用合成 `26a487a`（`test/s6-2-rev34`，仅本地，未推送）；工作树 `.wt/test-s6-2-rev34`。
+      `build` 396 单测 / 0 失败；`runGameTest` 未重跑（CI/审核 `e9df70d` 272 项）。
+- [x] **E1 末影人** PASS：真实受击得 target → 另一方向爆炸（1.0/20）→ 清目标走向声源（z -3.32→6.9，
+      到源 1.6，50+ tick，4.1 格/s 无传送），持续对视施压无锁回，最后 dwell（`core2`）。
+- [x] **E2 CALM 对视** PASS：无声音对视 1.9 s 定住，移开视线后接近并命中（1035 ms）；
+      **E3 CALM 受击反击** PASS 5/5（僵尸/骷髅/蜘蛛/苦力怕/末影人）。
+- [x] **E4 SEARCHING 连打 5 身体** PASS：仍在行走途中 3 次命中后继续走向声源（15.67–18.6），
+      玩家 20→20，苦力怕无膨胀/无额外爆炸；**E5 RETURN 连打** PASS（僵尸/末影人继续回锚点、
+      玩家不受伤害、CALM 后再击恢复反击）；**E5b 5 身体接管导航** PASS + 场景截图。
+- [x] **低响度/重复** PASS：单条 0.35 不打断 COMBAT/反击追击；窗口内第二条（23 tick 不同源 /
+      19 tick 同源不同 sequence）升级走最新源、目标村民停止被攻击；同 sequence 实机无路径 → BLOCKED。
+- [x] **配置** PASS：缩短 walk60/dwell20/return80（dwell 1602 ms、RETURN 受击继续返回、walk 超时折返）、
+      放大 walk120/dwell220/return200（dwell 11547 ms）、`-Dg2xmc.config` 覆盖（walk44/dwell33/return55
+      生效；本轮无 Loom lock）。
+- [x] **报告登记**：PR #94 评论 `7745985412` 已写入 `test.md` §1e/§4。
+- [x] **证据落地**：`run/mctest-evidence/2026-12-15-s6-2-rev34/`（`sha.txt`、`summary.json`、`README.md`、
+      core/core2/e5-enderman/low-repeat/config-short/config-long/config-override、config-files、server-logs，
+      ≈1.1 MB）；raw transcript/jpg 已删；首败夹具报告保留。
+- [x] **清理**：客户端/专服已停；25565/25566/25575/25598/25599 无 LISTENING；工作树
+      `build/ .gradle/ run/` 已删；只回收本轮 PID。
 
-## 下一轮（S6-2 修订三/四 复测）
+## 下一轮（S6-2 剩余 + 其它）
 
-- [ ] **#93/#94 rev3/rev4 实机**：原版反击 + 升级声音（末影人 25 tick 不重取）、低响度不打断、窗口内第二条 sequence、SEARCHING 受击抑制、CALM 对视/反击保留、5 身体 InvestigateNoiseGoal 接管/寻路。
-- [ ] 上一轮 `-Dg2xmc.config`（Loom lock BLOCKED）、真双人/断线状态级/同 sequence 仍待补。
+- [ ] **E7 寻路**：掩体后 / 高台 / 水边是否卡 160 tick 超时 → RETURN；近距弱视觉确认后
+      `MeleeAttackGoal` 是否抢回控制。
+- [ ] **E8 其它配置边界**：视觉 range/FOV/confirmTicks、响度阈值、非法/越界值冷启动 WARN/夹取。
+- [ ] **E9 多人/断线/换维度**：第二真客户端、断线重连、维度切换后无 alert 残留（关服 `0 alert states`）。
+- [ ] **E10 近景画面**：SEARCHING/RETURN 期间末影人嘴/眼、苦力怕膨胀、骷髅拉弓、蜘蛛姿态逐帧/近景。
+- [ ] 上一轮 BLOCKED 保留：真双人/断线状态级、同 sequence 实机重放（单测/GameTest 覆盖）。
+- [ ] `-Dg2xmc.config` 上一轮（#90）的 Loom lock BLOCKED 在本轮已 PASS（单 runServer + 单 client）。
+
+## 上一轮（S6-2 修订三/四 清单）
+
+- [x] **#93/#94 rev3/rev4 实机**：见上（本轮完成并发布）。
+- [x] 上一轮 `-Dg2xmc.config`（Loom lock BLOCKED）已在本轮 PASS；真双人/断线状态级/同 sequence 仍待补。
 
 ## 本轮已完成（S6-2 实机 · 产品 `b9e87a3` · 已发布）
 
