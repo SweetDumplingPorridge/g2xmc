@@ -52,14 +52,14 @@ class HearingStateMachineTest {
 		HearingState below = new HearingState();
 		Vec3 point = new Vec3(1.0, 64.0, 0.0);
 
-		assertFalse(machine.onHeard(below, memory(0, 0.249, point), ORIGIN, 0L),
+		assertFalse(machine.onHeard(below, memory(0, 0.249, point), ORIGIN, 0L).accepted(),
 				"a below-suspicious memory must not be consumed");
 		assertEquals(AlertState.CALM, below.state(), "below the low threshold the state stays CALM");
 		assertEquals(-1L, below.lastConsumedSequence(), "an ignored quiet memory is not consumed");
 		assertEquals(0, below.recentClueCount(), "an ignored quiet memory is not counted");
 
 		HearingState low = new HearingState();
-		assertTrue(machine.onHeard(low, memory(1, 0.25, point), ORIGIN, 0L),
+		assertTrue(machine.onHeard(low, memory(1, 0.25, point), ORIGIN, 0L).accepted(),
 				"loudness == suspicious must be accepted");
 		assertEquals(AlertState.SUSPICIOUS, low.state(), "the low threshold starts SUSPICIOUS");
 		assertEquals(point, low.investigatePoint(), "the investigation point is the sound position");
@@ -71,7 +71,7 @@ class HearingStateMachineTest {
 				"just below the searching threshold stays SUSPICIOUS");
 
 		HearingState loud = new HearingState();
-		assertTrue(machine.onHeard(loud, memory(3, 0.90, point), ORIGIN, 0L),
+		assertTrue(machine.onHeard(loud, memory(3, 0.90, point), ORIGIN, 0L).accepted(),
 				"loudness == searching must be accepted");
 		assertEquals(AlertState.SEARCHING, loud.state(),
 				"loudness >= searching goes straight to SEARCHING");
@@ -84,17 +84,19 @@ class HearingStateMachineTest {
 		Vec3 first = new Vec3(1.0, 64.0, 0.0);
 		Vec3 moved = new Vec3(4.0, 64.0, 0.0);
 
-		assertTrue(machine.onHeard(state, memory(7, 0.3, first), ORIGIN, 0L), "first clue accepted");
+		assertTrue(machine.onHeard(state, memory(7, 0.3, first), ORIGIN, 0L).accepted(),
+				"first clue accepted");
 		assertEquals(AlertState.SUSPICIOUS, state.state());
 		assertEquals(1, state.recentClueCount(), "one clue counted");
 
-		assertFalse(machine.onHeard(state, memory(7, 0.3, moved), ORIGIN, 1L),
+		assertFalse(machine.onHeard(state, memory(7, 0.3, moved), ORIGIN, 1L).accepted(),
 				"the same sequence must be refused even with a new position");
 		assertEquals(AlertState.SUSPICIOUS, state.state(), "replaying the same sequence cannot upgrade");
 		assertEquals(first, state.investigatePoint(), "a replayed sequence must not move the point");
 		assertEquals(1, state.recentClueCount(), "a replayed sequence must not count twice");
 
-		assertTrue(machine.onHeard(state, memory(8, 0.3, moved), ORIGIN, 2L), "second clue accepted");
+		assertTrue(machine.onHeard(state, memory(8, 0.3, moved), ORIGIN, 2L).accepted(),
+				"second clue accepted");
 		assertEquals(AlertState.SEARCHING, state.state(),
 				"two distinct sequences in the window upgrade to SEARCHING");
 		assertEquals(moved, state.investigatePoint(), "the upgrade goes to the latest sound source");
@@ -161,7 +163,7 @@ class HearingStateMachineTest {
 		Vec3 point = new Vec3(1.0, 64.0, 0.0);
 
 		HearingState ignored = new HearingState();
-		assertFalse(machine.onHeard(ignored, memory(0, 0.3, point), ORIGIN, 0L),
+		assertFalse(machine.onHeard(ignored, memory(0, 0.3, point), ORIGIN, 0L).accepted(),
 				"0.3 is below the configured 0.5 suspicious threshold");
 		assertEquals(AlertState.CALM, ignored.state());
 
@@ -322,7 +324,7 @@ class HearingStateMachineTest {
 		assertEquals(7, state.visionProgress(), "precondition: one tick from confirmation");
 
 		Vec3 noisePos = new Vec3(-4.0, 64.0, 0.0);
-		assertTrue(machine.onHeard(state, memory(0, 0.3, noisePos), ORIGIN, 7L));
+		assertTrue(machine.onHeard(state, memory(0, 0.3, noisePos), ORIGIN, 7L).accepted());
 		assertEquals(AlertState.SUSPICIOUS, state.state(),
 				"with HEARING_FIRST a valid sound beats an almost-confirmed sighting");
 		assertEquals(0, state.visionProgress(), "the sound reset vision confirmation progress");
@@ -357,7 +359,7 @@ class HearingStateMachineTest {
 		Vec3 noisePos = new Vec3(-4.0, 64.0, 0.0);
 		long tick = 42L;
 
-		assertTrue(machine.onHeard(state, memory(0, 0.3, noisePos), ORIGIN, tick),
+		assertTrue(machine.onHeard(state, memory(0, 0.3, noisePos), ORIGIN, tick).accepted(),
 				"precondition: the sound is accepted as a valid clue");
 		assertEquals(tick, state.lastAcceptedHearingTick(),
 				"the accepted sound tick must be recorded explicitly for arbitration");
@@ -402,7 +404,7 @@ class HearingStateMachineTest {
 		Vec3 noisePos = new Vec3(-4.0, 64.0, 0.0);
 		long tick = 42L;
 
-		assertTrue(machine.onHeard(state, memory(0, 0.3, noisePos), ORIGIN, tick),
+		assertTrue(machine.onHeard(state, memory(0, 0.3, noisePos), ORIGIN, tick).accepted(),
 				"precondition: the sound is accepted under VISION_FIRST too");
 		assertEquals(AlertState.SUSPICIOUS, state.state(),
 				"precondition: the sound records its investigation");
@@ -517,17 +519,67 @@ class HearingStateMachineTest {
 		Vec3 quiet = new Vec3(2.0, 64.0, 0.0);
 		Vec3 loud = new Vec3(-8.0, 64.0, 0.0);
 
-		machine.onHeard(state, memory(0, 0.3, quiet), ORIGIN, 0L);
+		assertEquals(HearingStateMachine.HeardResult.ACCEPTED,
+				machine.onHeard(state, memory(0, 0.3, quiet), ORIGIN, 0L),
+				"a single quiet clue is accepted but must not report an upgrade");
 		assertEquals(AlertState.COMBAT, state.state(),
 				"a single quiet clue must not interrupt the chase");
 		assertEquals(target, state.targetId(), "the current target is kept");
 		assertEquals(0, state.targetLostTicks(), "the quiet clue does not touch the loss timer");
 
-		machine.onHeard(state, memory(1, 0.95, loud), ORIGIN, 1L);
+		assertEquals(HearingStateMachine.HeardResult.UPGRADED,
+				machine.onHeard(state, memory(1, 0.95, loud), ORIGIN, 1L),
+				"an upgrading loud sound explicitly reports an upgrade");
 		assertEquals(AlertState.SEARCHING, state.state(),
 				"an upgrading loud sound takes priority over the chase");
 		assertNull(state.targetId(), "the old target is dropped when investigating the new source");
 		assertEquals(loud, state.investigatePoint(), "the new sound source is the investigation point");
+	}
+
+	/**
+	 * S6-2 D101 rev3: an existing target (a vanilla retaliation target while CALM)
+	 * counts as a chase. A single quiet clue is recorded for the repeat window but
+	 * must not create a fake SUSPICIOUS/SEARCHING state; a loud sound or a second
+	 * distinct quiet sequence in the window explicitly upgrades to SEARCHING.
+	 */
+	@Test
+	void existingTargetCountsAsChaseAndOnlyAnUpgradeEntersSearching() {
+		HearingStateMachine machine = new HearingStateMachine(ServerConfig.Hearing.DEFAULTS);
+		HearingState state = new HearingState();
+		Vec3 first = new Vec3(2.0, 64.0, 0.0);
+		Vec3 second = new Vec3(-3.0, 64.0, 0.0);
+		Vec3 loud = new Vec3(0.0, 64.0, 5.0);
+
+		assertEquals(HearingStateMachine.HeardResult.ACCEPTED,
+				machine.onHeard(state, memory(0, 0.3, first), ORIGIN, 0L, true),
+				"a quiet clue during an existing chase is accepted without upgrading");
+		assertEquals(AlertState.CALM, state.state(),
+				"a quiet clue must not create a fake search while a target is held");
+		assertNull(state.investigatePoint(), "a quiet clue must not set an investigation point");
+		assertEquals(1, state.recentClueCount(), "the quiet clue is still kept for the repeat window");
+		assertEquals(0L, state.lastConsumedSequence(), "the quiet clue consumes its sequence");
+
+		assertEquals(HearingStateMachine.HeardResult.IGNORED,
+				machine.onHeard(state, memory(0, 0.3, second), ORIGIN, 1L, true),
+				"the same sequence must be refused and consumed only once");
+		assertEquals(AlertState.CALM, state.state());
+		assertEquals(1, state.recentClueCount(), "the replay must not count again");
+
+		assertEquals(HearingStateMachine.HeardResult.UPGRADED,
+				machine.onHeard(state, memory(1, 0.3, second), ORIGIN, 2L, true),
+				"a second distinct quiet sequence in the window explicitly upgrades");
+		assertEquals(AlertState.SEARCHING, state.state(),
+				"the repeat threshold moves an existing chase to SEARCHING");
+		assertEquals(second, state.investigatePoint(), "the upgrade investigates the newest clue");
+		assertEquals(0, state.recentClueCount(), "crossing the repeat threshold resets the window");
+
+		HearingState fresh = new HearingState();
+		assertEquals(HearingStateMachine.HeardResult.UPGRADED,
+				machine.onHeard(fresh, memory(2, 0.95, loud), ORIGIN, 0L, true),
+				"a loud sound explicitly upgrades over an existing target");
+		assertEquals(AlertState.SEARCHING, fresh.state());
+		assertEquals(loud, fresh.investigatePoint(), "the loud sound becomes the investigation point");
+		assertNull(fresh.targetId(), "the state machine clears any tracked target fields");
 	}
 
 	@Test

@@ -69,6 +69,39 @@ public final class HearingStateMachine {
 		LOST
 	}
 
+	/**
+	 * Explicit result of feeding one sound to the state machine (S6-2 D101
+	 * rev3). The controller uses {@link #upgraded()} to decide whether an
+	 * existing chase (including a vanilla retaliation target) yields to the
+	 * sound, instead of guessing from a before/after state comparison.
+	 */
+	public enum HeardResult {
+		/** Below the low threshold, or a sequence already consumed: nothing recorded. */
+		IGNORED(false, false),
+		/** A valid new clue recorded without an alert upgrade. */
+		ACCEPTED(true, false),
+		/** A valid new clue met the upgrade condition and the state moved to SEARCHING. */
+		UPGRADED(true, true);
+
+		private final boolean accepted;
+		private final boolean upgraded;
+
+		HeardResult(boolean accepted, boolean upgraded) {
+			this.accepted = accepted;
+			this.upgraded = upgraded;
+		}
+
+		/** Whether the memory was consumed as a valid new clue. */
+		public boolean accepted() {
+			return accepted;
+		}
+
+		/** Whether the sound met the upgrade condition and takes priority over a chase. */
+		public boolean upgraded() {
+			return upgraded;
+		}
+	}
+
 	private final ServerConfig.Hearing config;
 
 	public HearingStateMachine(ServerConfig.Hearing config) {
@@ -80,24 +113,47 @@ public final class HearingStateMachine {
 	}
 
 	/**
+	 * Feeds one new resolved sound to {@code state} when the body has no
+	 * existing target. Convenience overload for callers and tests that only
+	 * exercise the state machine; delegates to
+	 * {@link #onHeard(HearingState, HearingMemory, Vec3, long, boolean)}.
+	 */
+	public HeardResult onHeard(HearingState state, HearingMemory memory, Vec3 currentPos, long now) {
+		return onHeard(state, memory, currentPos, now, false);
+	}
+
+	/**
 	 * Feeds one new resolved sound to {@code state}.
 	 *
-	 * @return {@code true} when the memory was a valid new clue and was consumed
-	 *         (or at least was a valid clue evaluated); {@code false} for a quiet
-	 *         below-threshold memory or a sequence already consumed
+	 * <p>An existing target — including a vanilla retaliation target set by
+	 * {@code HurtByTargetGoal} while the state is still {@code CALM} — counts as
+	 * an existing chase. When the upgrade condition holds (loudness at or above
+	 * the searching threshold, or distinct low-level sequences reaching
+	 * {@code repeat.count} inside the window) the sound takes priority and the
+	 * state enters {@code SEARCHING} at the sound source; the result is
+	 * {@link HeardResult#UPGRADED} so the controller clears the old target. A
+	 * single quiet clue that does not upgrade leaves the chase and its target
+	 * alone, while still recording the clue and sequence for the repeat window.
+	 *
+	 * @param hasExistingTarget whether the body already has a target (chase)
+	 * @return {@link HeardResult#IGNORED} for a quiet below-threshold memory or a
+	 *         sequence already consumed; {@link HeardResult#ACCEPTED} when the
+	 *         clue was recorded without an alert upgrade; {@link HeardResult#UPGRADED}
+	 *         when the sound takes priority and the state is now {@code SEARCHING}
 	 */
-	public boolean onHeard(HearingState state, HearingMemory memory, Vec3 currentPos, long now) {
+	public HeardResult onHeard(HearingState state, HearingMemory memory, Vec3 currentPos, long now,
+			boolean hasExistingTarget) {
 		Objects.requireNonNull(state, "hearing state");
 		Objects.requireNonNull(memory, "hearing memory");
 		Objects.requireNonNull(currentPos, "current position");
 		if (memory.sequence() <= state.lastConsumedSequence()) {
 			// A memory is consumed once: replaying the same sequence (or an older one)
 			// must not count again toward the repeat window or restart a search.
-			return false;
+			return HeardResult.IGNORED;
 		}
 		double loudness = memory.loudness();
 		if (loudness < config.loudnessSuspicious()) {
-			return false;
+			return HeardResult.IGNORED;
 		}
 		state.setLastConsumedSequence(memory.sequence());
 		state.setLastAcceptedHearingTick(now);
@@ -111,24 +167,28 @@ public final class HearingStateMachine {
 		boolean loudEnough = loudness >= config.loudnessSearching();
 		boolean repeated = state.recentClues.size() >= config.repeatCount();
 		boolean upgrade = loudEnough || repeated;
+		boolean chasing = state.state() == AlertState.COMBAT || hasExistingTarget;
 
-		if (state.state() == AlertState.COMBAT) {
-			if (config.priority() == HearingPriority.VISION_FIRST) {
+		if (chasing) {
+			if (state.state() == AlertState.COMBAT
+					&& config.priority() == HearingPriority.VISION_FIRST) {
 				// Vision first: while chasing a confirmed target a sound does not pull the
 				// body away from it. Consume the sequence, but do not accumulate clues in
 				// the repeat window: they never interrupt this chase and would otherwise be
 				// carried into the next search as a stale repeat count.
 				state.recentClues.clear();
-				return true;
+				return HeardResult.ACCEPTED;
 			}
 			if (!upgrade) {
-				// A single quiet clue does not interrupt a chase.
-				return true;
+				// A single quiet clue does not interrupt a chase (COMBAT or an existing
+				// retaliation target). Keep the current state and target, keep the clue in
+				// the repeat window, and let the controller leave the target untouched.
+				return HeardResult.ACCEPTED;
 			}
 			// An alert-upgrading sound takes priority over the existing chase.
 			state.recentClues.clear();
 			enterInvestigation(state, AlertState.SEARCHING, memory.position(), currentPos);
-			return true;
+			return HeardResult.UPGRADED;
 		}
 
 		AlertState next;
@@ -143,7 +203,7 @@ public final class HearingStateMachine {
 			state.recentClues.clear();
 		}
 		enterInvestigation(state, next, memory.position(), currentPos);
-		return true;
+		return upgrade ? HeardResult.UPGRADED : HeardResult.ACCEPTED;
 	}
 
 	/**

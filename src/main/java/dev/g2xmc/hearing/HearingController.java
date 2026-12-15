@@ -9,6 +9,7 @@ import java.util.WeakHashMap;
 
 import dev.g2xmc.config.ServerConfig;
 import dev.g2xmc.entity.NecromorphMob;
+import dev.g2xmc.entity.Necromorphs;
 import dev.g2xmc.noise.HearingMemory;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
@@ -94,23 +95,35 @@ public final class HearingController {
 	 * Feeds one heard sound to {@code mob}'s state machine. Called by
 	 * {@code NoiseBus.emit} for every body inside the hearing box.
 	 *
-	 * @return whether the memory was accepted as a valid new clue
+	 * <p>Any existing target — including a vanilla retaliation target set while
+	 * the state is {@code CALM} — counts as an existing chase. When the state
+	 * machine explicitly reports {@link HearingStateMachine.HeardResult#UPGRADED},
+	 * the sound takes priority: the target (and any running vanilla target goal
+	 * that would re-assert it) is cleared and the body investigates the sound
+	 * source. A quiet clue that did not upgrade leaves the target untouched but
+	 * is still stored with its sequence for the repeat window.
+	 *
+	 * @return the state machine's explicit outcome for this sound
 	 */
-	public static boolean onHeard(Mob mob, HearingMemory memory, long now) {
+	public static HearingStateMachine.HeardResult onHeard(Mob mob, HearingMemory memory, long now) {
 		Objects.requireNonNull(mob, "mob");
 		Objects.requireNonNull(memory, "hearing memory");
 		HearingState existing = STATES.get(mob);
 		HearingState state = existing != null ? existing : new HearingState();
-		AlertState before = state.state();
-		boolean accepted = machine.onHeard(state, memory, mob.position(), now);
-		if (existing == null && state.state() != AlertState.CALM) {
+		boolean hasTarget = mob.getTargetUnchecked() != null;
+		HearingStateMachine.HeardResult result = machine.onHeard(state, memory, mob.position(), now,
+				hasTarget);
+		if (existing == null && !isDroppableCalm(state)) {
+			// A quiet clue during an existing chase keeps CALM (no fake search) but
+			// must stay tracked so the next distinct sequence can upgrade the window.
 			STATES.put(mob, state);
 		}
-		if (before == AlertState.COMBAT && state.state() != AlertState.COMBAT) {
-			// An upgrading sound took priority over the chase: drop the target.
-			mob.setTarget(null);
+		if (result.upgraded()) {
+			// The sound took priority over any existing chase (COMBAT target or a
+			// vanilla retaliation target): drop it so the investigation goal can run.
+			Necromorphs.clearTargetForHearing(mob);
 		}
-		return accepted;
+		return result;
 	}
 
 	/**

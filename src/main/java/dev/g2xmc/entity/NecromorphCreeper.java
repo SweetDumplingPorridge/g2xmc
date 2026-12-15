@@ -64,6 +64,11 @@ public class NecromorphCreeper extends Creeper implements NecromorphMob {
 	}
 
 	@Override
+	public void releaseTargetGoals() {
+		Necromorphs.stopRunningTargetGoals(this.targetSelector);
+	}
+
+	@Override
 	public void tick() {
 		// Creeper.tick advances the fuse before returning. Drop a target that went
 		// down in this tick before that advance, or it can explode exactly on the

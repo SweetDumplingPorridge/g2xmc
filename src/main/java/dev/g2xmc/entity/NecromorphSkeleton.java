@@ -26,6 +26,11 @@ public class NecromorphSkeleton extends Skeleton implements NecromorphMob {
 	}
 
 	@Override
+	public void releaseTargetGoals() {
+		Necromorphs.stopRunningTargetGoals(this.targetSelector);
+	}
+
+	@Override
 	public void tick() {
 		super.tick();
 		if (!this.level().isClientSide()) {
