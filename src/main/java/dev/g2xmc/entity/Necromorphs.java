@@ -36,7 +36,10 @@ import net.minecraft.world.entity.monster.EnderMan;
  * owns navigation ({@code SUSPICIOUS}/{@code SEARCHING}/{@code RETURN}) the
  * body's {@code setTarget} entry refuses a non-visual target ({@link
  * #blocksTargetAcquisition}, D101 rev4), so a retained vanilla target goal
- * cannot re-assert a chase during an investigation.
+ * cannot re-assert a chase during an investigation. A hit is the one priority
+ * above search and return (S6-3, D102): the damage hook moves the state to
+ * {@code COMBAT} before calling {@code setTarget}, so the attacker is allowed
+ * through {@link #blocksTargetAcquisition}.
  */
 public final class Necromorphs {
 	public static final String TAG = "g2_necromorph";
@@ -126,8 +129,9 @@ public final class Necromorphs {
 	 * <p>{@code CALM} is deliberately allowed (no sound: vanilla retaliation
 	 * and the enderman's stare-to-anger goal behave as before). {@code COMBAT}
 	 * is allowed because weak vision confirms the state to {@code COMBAT}
-	 * before calling {@code setTarget}. A {@code null} target is always
-	 * allowed so clearing/dropping a target still works.
+	 * before calling {@code setTarget}, and a hit moves the state to
+	 * {@code COMBAT} before setting the attacker (S6-3, D102). A {@code null}
+	 * target is always allowed so clearing/dropping a target still works.
 	 */
 	public static boolean blocksTargetAcquisition(Mob mob, LivingEntity target) {
 		if (target == null) {

@@ -101,7 +101,8 @@
 | [D98](#d98--s4-4b-2a-背包手配件屏幕与访问协商) | 2026-12-14 | S4-4b-2a：背包手配件屏幕（J）、可选 `attachment_access_v1` 访问协商、复用 D93 意图 | 已随 #79 合入 main `49ef4b7`；仅背包手，不含 LOADOUT/2b 获取；实机/画面/多人 NOT RUN |
 | [D99](#d99--s4-4b-2b-开发期配件补给) | 2026-12-14 | S4-4b-2b：开发期配件补给 `g2xmc:attachment_sample_v1`（单字节槽码、服务端选物品/数量/目标格、复用 D98 门控与 D93 预算） | 已随 #81 合入 main `efe8bee`（产品 head `c8d03c0`，原 head `3fd019e`；base `91f8940`）；仅开发测试，不是正式获取/经济；实机/专服/多人 NOT RUN |
 | [D100](#d100--s6-1-听觉记忆只读) | 2026-12-15 | S6-1：听觉记忆（只读）`HearingMemory` + `NoiseBus#lastHeard` | 已实现（Draft PR，分支 `feat/20261215-s6-1-hearing-memory`）；只记录、不迁移状态、不改 AI；S6-2 迁移条件待 owner；实机/多人 NOT RUN |
-| [D101](#d101--s6-2-听觉优先警觉状态机与服务端配置) | 2026-12-15 | S6-2：听觉优先警觉状态机（CALM/SUSPICIOUS/SEARCHING/COMBAT/RETURN）+ `InvestigateNoiseGoal` + 服务端统一配置 `config/g2xmc-server.json`（`hearing`/`noise`） | 已随 #90 合入 main `b9e87a3`（记录 #91 `857f050`）；**取代 D95 的最近玩家 `setTarget`**，保留 `AABB.ofSize(position,2r,r,2r)` 盒；**修订二**：DWELL 继续占用 `MOVE`、同 tick 优先听觉仲裁（`vision.confirmTicks=1`）；**修订三**：已有追击目标（含原版反击 target）在升级声音下清 target 并进 SEARCHING/导航声源，低响度单条不打断；**修订四**：`SUSPICIOUS`/`SEARCHING`/`RETURN` 期间 `setTarget` 拒绝非视觉目标（封住末影人 `EndermanLookForPlayerGoal` 无 timestamp 重取与 5 身体受击假状态；`CALM` 对视/反击保留）；实机/专服/多人/寻路 NOT RUN |
+| [D101](#d101--s6-2-听觉优先警觉状态机与服务端配置) | 2026-12-15 | S6-2：听觉优先警觉状态机（CALM/SUSPICIOUS/SEARCHING/COMBAT/RETURN）+ `InvestigateNoiseGoal` + 服务端统一配置 `config/g2xmc-server.json`（`hearing`/`noise`） | 已随 #90 合入 main `b9e87a3`（记录 #91 `857f050`）；**取代 D95 的最近玩家 `setTarget`**，保留 `AABB.ofSize(position,2r,r,2r)` 盒；**修订二**：DWELL 继续占用 `MOVE`、同 tick 优先听觉仲裁（`vision.confirmTicks=1`）；**修订三**：已有追击目标（含原版反击 target）在升级声音下清 target 并进 SEARCHING/导航声源，低响度单条不打断；**修订四**：`SUSPICIOUS`/`SEARCHING`/`RETURN` 期间 `setTarget` 拒绝非视觉目标（封住末影人 `EndermanLookForPlayerGoal` 无 timestamp 重取与 5 身体受击假状态；`CALM` 对视/反击保留）；**修订四第 4 条（`SEARCHING` 受击抑制不切 `COMBAT`）已被 D102 取代**，其余口径保持；实机/专服/多人/寻路 NOT RUN |
+| [D102](#d102--s6-3-受击反击优先于搜索blacklist-式-lkp) | 2026-12-16 | S6-3：受击反击优先于搜索/返回（Blacklist 式分级感知与 LKP）：伤害事件直接进入 `COMBAT` 锁定攻击者 | 已实现（Draft PR，分支 `feat/20261216-retaliation-priority`，基线 `f0d50e8`）；逻辑服务端 `ServerLivingEntityEvents.AFTER_DAMAGE`（`damageTaken > 0`、有效活体攻击者），任意状态→`COMBAT`、target=攻击者、LKP=攻击者位置、丢视线计时清零、清调查阶段/视觉进度/重复线索、保留 `lastConsumedSequence` 与已有 anchor；D101 的 COMBAT 声音规则与非受击 `blocksTargetAcquisition` 拒绝保持不变；不新增配置键/不改客户端/网络/渲染/依赖/版本/Mixin；398 单测 / 47 类、278 GameTest；实机/专服/多人/寻路/5 身体攻击/配置读写 NOT RUN |
 
 ---
 
@@ -3221,5 +3222,121 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
      5 种身体各自攻击表现（骷髅射箭 / 蜘蛛扑咬 / 苦力怕起爆 / 末影人近战）、遮挡与 FOV 观感、
      数值平衡、真实专服目录下 `config/g2xmc-server.json` 读写、`HURT` 噪音发射点（待 owner）
      均 `NOT RUN`。GameTest 只证明无头逻辑，不构成实机 PASS。
+  8. **已取代（D102）**：本条修订四第 4 条「`SEARCHING` 时被玩家打的口径：抑制，不切
+     `COMBAT`」已被 **D102（S6-3 受击反击优先于搜索）** 取代——受击现在通过逻辑服务端伤害
+     事件直接进入 `COMBAT`、锁定攻击者并记录 LKP，`blocksTargetAcquisition` 仍对**非受击**的
+     外部目标在 `SUSPICIOUS`/`SEARCHING`/`RETURN` 拒绝（受击路径先设 `COMBAT` 再设 target，
+     因此放行）。修订四第 1–3、5–7 条及其余 D101 口径（非视觉目标拒绝、`CALM` 对视/反击、
+     修订三的 COMBAT 声音规则等）保持有效。
 
+## D102 — S6-3 受击反击优先于搜索（Blacklist 式 LKP）
 
+- **日期**：2026-12-16
+- **状态**：已实现（Draft PR，分支 `feat/20261216-retaliation-priority`，基线 `main` = `f0d50e8`，
+  产品源码同 9b5c9df / #94）；**取代 D101 修订四第 4 条**（`SEARCHING` 受击抑制）；本条只改
+  受击这一路，不新增配置键、不改默认值、不改客户端/网络/渲染/依赖/版本/Mixin。
+- **背景 / 参考**：用户明确要求“受击反击优先于搜索”。参考《细胞分裂：黑名单》
+  （Splinter Cell: Blacklist）的潜行感知设计（GameAIPro2 ch.28 / GDC 2014 “Modeling Perception
+  and Awareness in Splinter Cell: Blacklist”）：感知/警觉是分级状态（suspicious → search →
+  combat），声音事件有优先级与响度，安静事件不打断更高优先级状态；被击中会暴露攻击者方位并
+  进入 combat/反击；丢失视线后不持续追踪不可见目标，而是去**最后已知位置（Last Known
+  Position, LKP）**搜索，最后回到巡逻/返回；搜索/返回期间出现更高优先级事件（受击）应切换，
+  而不是维持“看起来在搜索但实际不对”的假状态。本项目不实现 Blacklist 的视觉骨骼/掩体/群体
+  对话等，只把上述原则映射到现有 `HearingController`/`HearingStateMachine`（已有
+  `lastConfirmedTargetPos` 与 `targetLoss.ticks=20` 丢视线 → `SEARCHING` LKP）。
+- **伤害事件入口（26.2 实核，Fabric API 优先，无 Mixin/反射）**：
+  - 使用 `ServerLivingEntityEvents.AFTER_DAMAGE`（`.dev-sources/deps/fabric-api/
+    fabric-entity-events-v1/net/fabricmc/fabric/api/entity/event/v1/ServerLivingEntityEvents.java:56`）。
+    其 javadoc 明确：由 `LivingEntity#hurtServer` 在伤害应用后（或护盾格挡后）触发、仅服务端、
+    致死死伤不触发；`damageTaken` 是实际承受的伤害（已计护盾等，未计护甲减伤）。在
+    `G2xmc.onInitialize()` 调 `HearingController.init()` 注册；5 个身体无需各自挂钩。
+  - **触发条件**（`HearingController.afterDamage`，包内可见以便 GameTest 直接驱动零伤害守卫）：
+    `damageTaken > 0`（完全格挡/零实际伤害 `<= 0` 忽略，避免纯格挡误触）；受伤实体是 `Mob`
+    且 `instanceof NecromorphMob`、处于 `ServerLevel`、alive 且未 removed；`source.getEntity()`
+    是 `LivingEntity` 且通过控制器既有 `validTarget`（alive/未 removed、同维度、非创造/旁观、
+    非 `NecromorphMob`、`mob.canAttack` 含 `Necromorphs.canAttack`，倒地玩家不算）。无攻击者
+    （摔落、火、无主伤害/爆炸）或无效攻击者（倒地/创造/旁观玩家、另一具尸变体、异维度、已死）
+    一律忽略，不改变状态。致命一击不触发事件（已死身体不反击）。
+- **状态迁移（受击最高优先级）**：
+  - 新 `HearingStateMachine.onAttacked(state, attackerId, attackerPos, currentPos)`：无论当前是
+    `CALM`/`SUSPICIOUS`/`SEARCHING`/`COMBAT`/`RETURN`，立即 → `COMBAT`；`targetId = attacker
+    UUID`、`lastConfirmedTargetPos = attacker.position()`、`targetLostTicks = 0`；清
+    `investigatePoint = null`、`phase = NONE`、`phaseTicks = 0`；清视觉确认进度/候选；清
+    `recentClues`（受击覆盖搜索，旧 sound 线索不得残留升级）；**保留** `lastConsumedSequence`
+    去重语义（受击不是声音，已消费 sequence 重放仍被拒）；`anchor` 仅当为 null 时记录
+    `currentPos`（已有 anchor 保留，供 COMBAT→LKP SEARCHING→RETURN 使用）。
+  - 新 `HearingController.retaliate(mob, attacker)`：`STATES` 无跟踪状态时新建并放入（`COMBAT`
+    不属于可丢弃的 CALM）；**先**由状态机进入 `COMBAT`，**再** `mob.setTarget(attacker)`，
+    因此 5 个身体的 `setTarget` 覆盖（`Necromorphs.blocksTargetAcquisition`）放行；
+    `HurtByTargetGoal` 保留且不被阻断。已有 `COMBAT` 追 A 时被 B 打：目标切到 B、LKP 更新为 B
+    位置、丢视线计时清零（Blacklist 式“受击暴露攻击者方位”）。
+  - `InvestigateNoiseGoal` 在 `COMBAT` 或存在 target 时让出导航（既有 `activeState()` 行为），
+    受击后真实 `GoalSelector` 的攻击 Goal（如 `MeleeAttackGoal`）可运行。
+  - 受击后若丢失视线：沿用 `hearing.targetLoss.ticks`（默认 20）→ 清 target → `SEARCHING`
+    去 `lastConfirmedTargetPos`（LKP），不持续追不可见目标；随后 `RETURN` 回 anchor，这是
+    Blacklist LKP 映射。不新增配置键，复用既有 `targetLoss.ticks`。
+- **优先级（明确口径）**：
+  1. **受击反击 > 搜索/返回**（`SUSPICIOUS`/`SEARCHING`/`RETURN`）——这是 D102 相对 D101
+     修订四的唯一裁决变化：旧「`SEARCHING` 受击抑制 target、保持 `SEARCHING`」被取代。
+  2. 既有 D101 规则保持：`COMBAT` 期间低响度单条杂音不打断；达到升级条件的新声音仍按 D101
+     优先（loudness ≥ searching 或窗口内不同 sequence 达 `repeat.count` → 清 target/停 target
+     goals → `SEARCHING` 导航声源）。受击进入 `COMBAT` 后沿用同一套 COMBAT 声音规则，不另设
+     屏蔽（默认不改 D101 的 COMBAT 规则）。
+  3. `blocksTargetAcquisition` 对**非受击**的外部 target 获取（末影人对视、旧 target goal 等）
+     在 `SUSPICIOUS`/`SEARCHING`/`RETURN` 仍拒绝；`CALM` 与 `COMBAT` 放行；受击路径通过先进入
+     `COMBAT` 放行，`setTarget(null)` 始终放行。
+- **测试（本机，JDK 25，基线 `f0d50e8`）**：
+  - `cleanTest build` **398 单测 / 47 类**，0 失败 0 错误 0 跳过（396 + 2 条新单测：
+    `HearingStateMachineTest > aHitEntersCombatWithTheAttackerFromEveryAlertState`（5 状态逐一
+    断言 COMBAT/target/LKP/清阶段与线索/清视觉进度/保留或捕获 anchor/保留已消费 sequence）与
+    `aSecondAttackerReplacesTheTargetAndResetsTheLossTimer`（COMBAT 丢视线 5 tick 后 B 受击 →
+    target/LKP=B、计时清零、再丢 20 tick → SEARCHING LKP=B））。
+  - `runGameTest` **`All 278 required tests passed`**（`278 GAME TESTS COMPLETE`，272 基线：
+    #94 的 `searchingBodySuppressesARetaliationTargetForEveryBodyType` 按新裁决重命名/改写为
+    `searchingBodyRetaliatesAgainstItsAttackerForEveryBodyType`（5 个身体逐一真实 `hurtServer`
+    后断言 COMBAT + target=attacker + LKP=攻击者位置 + 清调查点/线索 + `InvestigateNoiseGoal`
+    让出 + 12 tick 状态一致），并新增 6 条 GameTest：
+    `suspiciousBodyRetaliatesAgainstItsAttackerAndYieldsNavigation`（SUSPICIOUS 真实受击 →
+    COMBAT/target/LKP/清调查阶段、真实 GoalSelector 下 `InvestigateNoiseGoal` 让出且
+    `MeleeAttackGoal` 可运行）、`returningBodyRetaliatesAgainstItsAttackerAndKeepsItsAnchor`
+    （RETURN 受击 → COMBAT 且保留原 anchor）、
+    `combatTargetSwitchesToANewAttackerAndResetsTheLossTimer`（追 A 丢视线 5 tick 后被 B 打 →
+    target=B/LKP=B/计时清零）、`invalidAttackersAndZeroDamageLeaveTheAlertStateUntouched`
+    （倒地玩家、无主伤害、另一尸变体三种无效攻击者以及 `damageTaken=0`/blocked 直接入口 →
+    SEARCHING 状态/target/调查点不变）、
+    `hitCombatLosesSightAfterGraceAndSearchesTheLastKnownPosition`（受击后丢视线 19 tick 保持、
+    第 20 tick 清 target → SEARCHING LKP=受击时攻击者位置，anchor=身体原位置，调查 Goal 恢复）、
+    `hitCombatKeepsTheD101SoundPriorityRules`（受击进入 COMBAT 后单条低响度不打断、升级大声按
+    D101 清 target → SEARCHING 新声源）。既有 `hurtByTargetRetaliatesAndTheHearingController
+    LeavesItAlone` 与 `retaliationTarget*` 系列只把受击后的状态前置从 CALM 更新为 D102 的
+    COMBAT（断言未削弱）；其余既有 396 单测 / 272 GameTest 未删除或弱化。
+  - **反向验证 1（去掉伤害事件入口）**：临时注释掉 `G2xmc.onInitialize()` 的
+    `HearingController.init()` → `10 required tests failed`，关键原文：
+    `g2xmc:hearing_state_game_test_searching_body_retaliates_against_its_attacker_for_every_body_type:
+    body type 0 hit while SEARCHING must switch to COMBAT: a hit must enter COMBAT, was SEARCHING on tick 0`；
+    `g2xmc:hearing_state_game_test_suspicious_body_retaliates_against_its_attacker_and_yields_navigation:
+    a hit while SUSPICIOUS must switch to COMBAT: a hit must enter COMBAT, was SUSPICIOUS on tick 0`；
+    `g2xmc:hearing_state_game_test_returning_body_retaliates_against_its_attacker_and_keeps_its_anchor:
+    a hit while RETURN must switch to COMBAT: a hit must enter COMBAT, was RETURN on tick 0`；
+    `g2xmc:hearing_state_game_test_combat_target_switches_to_anew_attacker_and_resets_the_loss_timer:
+    a second attacker must replace the existing chase: the attacker must be the tracked target, was <UUID> on tick 0`；
+    `g2xmc:hearing_state_game_test_hit_combat_keeps_the_d101sound_priority_rules:
+    the body must have a tracked alert state on tick 0`。
+  - **反向验证 2（恢复旧 `blocksTargetAcquisition` 恒拒绝）**：临时把 `blocksTargetAcquisition`
+    改成任意非空 target 都返回 true → `19 required tests failed`，受击目标测试精确失败：
+    `g2xmc:hearing_state_game_test_searching_body_retaliates_against_its_attacker_for_every_body_type:
+    body type 0 hit while SEARCHING must switch to COMBAT: the body must target its attacker, targeted null on tick 0`；
+    `g2xmc:hearing_state_game_test_suspicious_body_retaliates_against_its_attacker_and_yields_navigation:
+    a hit while SUSPICIOUS must switch to COMBAT: the body must target its attacker, targeted null on tick 0`；
+    `g2xmc:hearing_state_game_test_returning_body_retaliates_against_its_attacker_and_keeps_its_anchor:
+    a hit while RETURN must switch to COMBAT: the body must target its attacker, targeted null on tick 0`；
+    `g2xmc:hearing_state_game_test_hurt_by_target_retaliates_and_the_hearing_controller_leaves_it_alone:
+    the hit must arm COMBAT toward the attacker: the body must target its attacker, targeted null on tick 0`；
+    `g2xmc:hearing_state_game_test_hit_combat_keeps_the_d101sound_priority_rules:
+    the hit must arm COMBAT: the body must target its attacker, targeted null on tick 0`。
+    两处恢复后重跑 `cleanTest build` 398/47、`runGameTest` **278/278 全绿**，无探针残留。
+- **仍未做 / NOT RUN**：真实客户端、专用服务端 / 多人同步、真实寻路与追击手感、5 种身体各自
+  攻击表现（骷髅射箭 / 蜘蛛扑咬 / 苦力怕起爆 / 末影人近战）、遮挡与 FOV 观感、数值平衡、真实
+  专服目录下 `config/g2xmc-server.json` 读写、`HURT` 噪音发射点（仍待 owner）均 `NOT RUN`。
+  GameTest 只证明无头逻辑，不构成实机 PASS。
+- **编号说明**：D101 已占用；本条按 **D102** 落地；下一号 **D103**。

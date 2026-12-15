@@ -56,6 +56,9 @@ public final class G2xmc implements ModInitializer {
 		dev.g2xmc.config.ServerConfig.init();
 		Profiles.init();
 		G2Events.init();
+		// S6-3 (D102): a hit gives retaliation priority over search/return via the
+		// logical-server Fabric damage event (ServerLivingEntityEvents.AFTER_DAMAGE).
+		dev.g2xmc.hearing.HearingController.init();
 		G2Commands.init();
 
 		PayloadTypeRegistry.serverboundPlay().register(SkillCastPayload.TYPE, SkillCastPayload.CODEC);
