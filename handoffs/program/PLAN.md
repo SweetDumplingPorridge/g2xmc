@@ -67,7 +67,7 @@
 - **S6-1 听觉记忆（D100，#87 → main `e4088a4`）**：`HearingMemory` 只读值 +
   `NoiseBus#lastHeard`，既有 40×20×40 盒内为每只尸变体记录，先记录后反应，不改 AI；359 单测 /
   247 GameTest；实机/多人/AI 行为变化 NOT RUN。
-- **S6-2 听觉优先状态机 + 服务端配置（D101，本 PR Draft，含修订一 `4271eee`）**：
+- **S6-2 听觉优先状态机 + 服务端配置（D101，本 PR Draft，含修订一 `4271eee`、修订二 `d30058b`）**：
   `CALM/SUSPICIOUS/SEARCHING/COMBAT/RETURN` 纯状态机（可注入配置）+ `HearingController`
   弱键表/tick 控制器 + `InvestigateNoiseGoal`；`NoiseBus.emit` 不再 `setTarget(nearestPlayer)`
   （D95 的最近玩家规则被取代，盒子几何保留），只调查声源位置；修订一：只移除广域
@@ -76,10 +76,15 @@
   `COMBAT` 的候选扩到任意可攻击 `LivingEntity`（村民/铁傀儡/海龟/末影螨；排除创造/旁观/
   倒地玩家与 `NecromorphMob`），COMBAT 目标按 UUID 在 `ServerLevel` 解析；`config/g2xmc-server.json`
   （`hearing` / `noise` 模块，`-Dg2xmc.config` 可覆盖）驱动状态机与 `WeightedNoiseModel`；
+  修订二：`DWELL` 期间 `InvestigateNoiseGoal` 继续占用 `MOVE`/`LOOK`（停寻路、不冻结物理；
+  26.2 `canBeReplacedBy` 严格优先级实核），不被同/低优先级游荡抢占且 `RETURN` 正常离开；
+  `lastAcceptedHearingTick` + `HearingController.currentTick()` 逻辑仲裁 tick 显式保证
+  `HEARING_FIRST` 下 `vision.confirmTicks=1` 同 tick 视觉不能抢回听觉，`VISION_FIRST` 仍按
+  配置优先（两种优先级均有 live target/调查点对照测试）；
   `docs/PLAN.md` §10 同步「服务端配置按模块迁移、新功能参数随功能提供」；
-  393 单测 / 47 类、263 GameTest（`HearingStateGameTest` 16 条，含真实 `MeleeAttackGoal`
-  打掉村民血量）；实机/专服/多人/寻路/平衡/5 种身体各自攻击表现 NOT RUN；第二轮独立复审的
-  两条 P2（DWELL MOVE / `confirmTicks=1` 仲裁）与 `HURT` 噪音发射点仍未处理。
+  395 单测 / 47 类、266 GameTest（`HearingStateGameTest` 19 条，含真实 `MeleeAttackGoal`
+  打掉村民血量与真实 GoalSelector DWELL 保持）；实机/专服/多人/寻路/平衡/5 种身体各自攻击
+  表现 NOT RUN；`HURT` 噪音发射点仍未处理（待 owner）。
 
 ## 里程碑
 
@@ -88,7 +93,7 @@
 | P0 | S3 战斗背包进食 | S3a 服务端骨架、S3b 显式会话/C2S/限流、S3c 真实屏幕与进度包 | #42 已合入 `0c24633`；#47 已合入 `cc19d72`；**D91 已随 #67 合入 `f4e9636`（覆盖已挂钩入口，残余见 D91）**；普通玩家入口保持关闭直到实机 T1–T8 |
 | P1 | S4 配件 | 首版仅枪口消音器（降噪）+ 瞄具（视野/散布）；服务端数据与效果先于 UI，物品与安装 API 先于屏幕，屏幕与获取途径最后 | 配件槽位数据可持久化；消音器只改噪音、不改成命中；瞄具只改瞄准散布；无配件时数值与当前一致；GameTest 覆盖；物品 id 与配件定义 id 一致；安装/卸下不静默丢件；**意图包只带位置、服务端自解析**；**S4-4b-2a 屏幕（D98）/2b 开发期补给（D99）已合入，仅显式开关 + GAMEMASTER，普通玩家入口仍关；正式获取途径未做** |
 | P2 | S5 噪音框架 | 噪音事件总线 + 可插拔 `NoiseModel` + 只读快照契约 + 调试可视化 | 枪声/换弹/爆炸都走同一总线；消音器接入同一模型；测试可断言事件。**S5-1（D94）、目标侧（D95）与 S5-2（D96，main `05df83c`）已合入；S5-3（D97，#78 `a746c40`）提供只读 S2C 快照作为 HUD 契约（门控/频率/上限/只读）；UI 2a（D98，#79 `49ef4b7`）只做背包手屏幕，渲染/HUD 仍由云端 #75 后续**；换弹保持不受消音器（D96） |
-| P2 | S6 敌人改造 | 原版怪物属性/掉落/外观 + 听觉与警觉状态机 | 服务端权威；AI 目标与噪音一致；专服/多人安全。**S6-1 听觉记忆（D100，#87）已合入：只记录、不迁移、不改 AI；S6-2 听觉优先状态机 + 服务端配置（D101）已在本 PR Draft 实现（HEARING_FIRST 默认、VISION_FIRST 可配；声音只给声源、不设 target；弱视觉 6 格/70°/8 tick；搜索/停留/返回/丢目标超时可配）；实机/专服/多人/寻路 NOT RUN** |
+| P2 | S6 敌人改造 | 原版怪物属性/掉落/外观 + 听觉与警觉状态机 | 服务端权威；AI 目标与噪音一致；专服/多人安全。**S6-1 听觉记忆（D100，#87）已合入：只记录、不迁移、不改 AI；S6-2 听觉优先状态机 + 服务端配置（D101，含修订二）已在本 PR Draft 实现（HEARING_FIRST 默认、VISION_FIRST 可配；声音只给声源、不设 target；弱视觉 6 格/70°/8 tick；搜索/停留/返回/丢目标超时可配；DWELL 保持 MOVE、同 tick 听觉优先仲裁已修）；实机/专服/多人/寻路 NOT RUN** |
 | P3 | S7/S12 成长 | 等级、技能点、属性点、双轨曲线与界面 | 存档 attachment 兼容；旧档可读；不破坏现有天赋 |
 | P3 | S8 存档 | 玩家附件承载角色/等级/点数/技能 | 持久化 round-trip；`copyOnDeath` 语义有测试 |
 | P3 | S9 HUD | 弹药、冷却、护甲/生命扩展、噪音指示 | 只读服务端快照；死亡/倒地/屏幕状态不叠画 |

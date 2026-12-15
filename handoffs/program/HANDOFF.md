@@ -72,7 +72,7 @@
 
 | PR | 分支 / worktree | tip | 状态 |
 | --- | --- | --- | --- |
-| **#90** | `feat/20261215-s6-2-hearing-state` / `.wt/s6-2-hearing` | `4271eee`（code，D101 修订一）→ 本 docs 记录提交 | **Draft**；**S6-2 + D101（含修订一）**：听觉优先状态机 + `InvestigateNoiseGoal` + 服务端配置 `config/g2xmc-server.json`（`hearing`/`noise`）；`NoiseBus.emit` 删除最近玩家 `setTarget`（D95 被取代，盒保留）；修订一：只移除广域 `NearestAttackableTargetGoal`（保留 `HurtByTargetGoal`/`EndermanLookForPlayerGoal` 等反应目标，`NecromorphEntity` 补注册 `HurtByTargetGoal`）、弱视觉候选扩到 `LivingEntity`（村民/铁傀儡/海龟/末影螨）、COMBAT 按 UUID 在 `ServerLevel` 解析非玩家目标、`COMBAT` 后真实 `MeleeAttackGoal` 打掉村民血量；**393 单测 / 47 类、`All 263 required tests passed`**；3 条反向验证；实机/专服/多人/寻路/平衡 NOT RUN；第二轮独立复审的两条 P2（DWELL MOVE / `confirmTicks=1` 仲裁）未在本轮处理 |
+| **#90** | `feat/20261215-s6-2-hearing-state` / `.wt/s6-2-hearing` | `d30058b`（code，D101 修订二）→ 本 docs 记录提交 | **Draft**；**S6-2 + D101（含修订一、修订二）**：听觉优先状态机 + `InvestigateNoiseGoal` + 服务端配置 `config/g2xmc-server.json`（`hearing`/`noise`）；`NoiseBus.emit` 删除最近玩家 `setTarget`（D95 被取代，盒保留）；**修订一**：只移除广域 `NearestAttackableTargetGoal`（保留反应目标）、弱视觉扩到 `LivingEntity`、COMBAT 按 UUID 解析非玩家目标、真实 `MeleeAttackGoal` 伤害 GameTest；**修订二**：DWELL 继续占用 `MOVE`/停寻路（真 GoalSelector 验证不被游荡抢占、RETURN 可离开），`lastAcceptedHearingTick` 显式同 tick 优先听觉仲裁（`confirmTicks=1` 两种优先级对照）；**395 单测 / 47 类、`All 266 required tests passed`**；修订二 3 条反向验证；实机/专服/多人/寻路/平衡 NOT RUN；`HURT` 噪音发射点待 owner |
 | **#87** | `feat/20261215-s6-1-hearing-memory` / `.wt/s6-1-hearing` | `eaf4525` → main `e4088a4` | **已合入**（squash）；**S6-1 + D100**：`HearingMemory` 只读值 + `NoiseBus#lastHeard`（`WeakHashMap` 弱键）；在既有 40×20×40 盒内为每只尸变体记录，先记忆后转向，不改目标/AI/客户端；359 单测 / 247 GameTest；实机/多人/AI 行为变化 NOT RUN |
 | **#81** | `feat/s4-dev-attachment-supply` | `c8d03c0` → main `efe8bee` | **已合入**（squash）；**S4-4b-2b + D99**：J 屏幕开发测试补给，独立 C2S `attachment_sample_v1`（单字节槽码、服务端选物品/数量/目标格）+ D98 门控 + D93 预算；355 单测 / 242 GameTest；仅开发测试，不是正式获取/经济；实机/专服/多人 NOT RUN |
 | **#79** | `feat/s4-attachment-workbench` | `facb336` → main `49ef4b7` | **已合入**（squash）；**S4-4b-2a + D98**：J 背包手配件屏幕 + 可选 `attachment_access_v1`；330 单测 / 233 GameTest；仅 INVENTORY，不含 LOADOUT/2b；实机/画面/多人 NOT RUN |
@@ -97,6 +97,61 @@
 | #44 | `fix/20261212-death-hud` | `8baf923` | **已合并**（D82） |
 | #46 | `fix/20261212-downed-state` | `9f9a0a4` 合并提交 | **已按 D87 合并**（D83）；C3a/C3b 实机 PASS，C3c/E/B 仍待测试组 |
 | #43 | `fix/hud-on-death-screen` | `ebe5fd6` | 已关闭（被 #44 取代） |
+
+## 本轮同步（2026-12-15，**PR #90 第二轮独立复审 P2-A / P2-B 修订**，D101 修订二，head `d30058b`）
+
+- **范围**：只修独立复审评论 7735184777 的两条 P2 与必要测试；隔离 worktree
+  **`.wt/s6-2-hearing`**，分支 `feat/20261215-s6-2-hearing-state`，基线
+  `origin/main` = `2a92b22`，上一 head `7367c68`；产品/测试提交 **`d30058b`**
+  （本记录提交在其后）。**不改裁决默认值 / 客户端 / 网络 / 配置键**；没有合并、
+  没有 push `main`，没有改 `handoffs/review*`/`test*`/`art*`/`security*`。
+- **P2-A：DWELL 不再让出 `MOVE`（26.2 源码实核）**：`GoalSelector` 的锁定标志只由
+  `WrappedGoal#canBeReplacedBy` 抢占，条件是
+  `this.isInterruptable() && candidate.getPriority() < this.getPriority()`（严格小于；
+  同优先级也不能替换）。`InvestigateNoiseGoal`（优先级 1，`MOVE`+`LOOK`）的 `canUse` 在
+  `phase == DWELL` 时继续返回 true，整个 DWELL 保持 running、`MOVE`/`LOOK` 锁定，
+  `WaterAvoidingRandomStrollGoal`（优先级 7）及同/低优先级游荡无法启动；DWELL 的
+  `tick`/`move` 调 `holdAt` 停止寻路并看向调查点，**不** `setDeltaMovement(0)`，正常
+  导航/物理保留；`isInterruptable()` 仍是原版 `true`，`COMBAT`/已有目标仍由既有
+  `activeState()` 让出（不压制 `SwellGoal`/攻击）。`RETURN` 后回锚点正常离开。
+  新增 GameTest `dwellHoldsMoveAgainstLowerPriorityWanderAndReturnMovesAgain`：真实
+  `GoalSelector`/`mob.tick()` 跑 20 tick DWELL，加确定性优先级 7 `MOVE` 测试目标
+  `TakeoverStrollGoal`：断言 `InvestigateNoiseGoal` still running、测试目标未 start/tick、
+  真实随机游荡未 running、水平漂移 ≤0.5；dwell 到期进 `RETURN` 后断言向锚点移动 ≥0.5。
+- **P2-B：`vision.confirmTicks=1` 同 tick 优先听觉仲裁**：`HearingState` 新增
+  `lastAcceptedHearingTick`（初值 `Long.MIN_VALUE`）；`HearingStateMachine.onHeard` 在被接受
+  的有效新声音上记录当前仲裁 tick；`observeVision(..., long now)` 在 `HEARING_FIRST` 且
+  `lastAcceptedHearingTick == now` 时显式拒绝确认（仍记录视觉进度，但不进 `COMBAT`、不清
+  调查点；下一 tick 无新声音可确认）。`HearingController` 新增逻辑仲裁时钟 `currentTick()`：
+  `tick(server)` 开头取值、末尾 +1，`NoiseBus.emit` 也用该值作 `now`，使同一次控制器 tick 的
+  声音与视觉共享 tick 号，GameTest 冻结 `MinecraftServer#getTickCount()` 时仍每控制器 tick
+  前进一次；`clear()` 归零。生产仍每 server tick 一次 `END_SERVER_TICK`，节奏/重复窗口不变。
+  新增单测 `hearingFirstBlocksSameTickVisionConfirmationWithConfirmTicksOne`（同 tick 声音+
+  可见目标+`confirmTicks=1` → `SUSPICIOUS`/调查点=声源/无 targetId；下一 tick 才 `COMBAT`）与
+  `visionFirstConfirmsSameTickWithConfirmTicksOne`（同条件 `VISION_FIRST` → `COMBAT`/清调查点）；
+  GameTest `confirmTicksOneHearingFirstKeepsTheSoundThisTick`（同 tick `SUSPICIOUS`+调查点保留+
+  `mob.getTargetUnchecked()==null`；下一 tick `COMBAT`+live target=玩家）与
+  `confirmTicksOneVisionFirstConfirmsTheSameTick`（同条件 `VISION_FIRST` → `COMBAT`+live
+  target=玩家+target UUID+调查点清空）。默认 `HEARING_FIRST` 与既有 `VISION_FIRST` 断言未弱化。
+- **测试（JDK 25，`.wt/s6-2-hearing`，`d30058b`）**：`cleanTest build` **395 单测 / 47 类**
+  （393 + 2 新单测），0 失败 0 错误 0 跳过；`runGameTest` **`All 266 required tests passed`**
+  （263 + 3 新 GameTest）。
+- **反向验证（改坏→精确失败→恢复；3 条）**：
+  1. 恢复旧 DWELL 让出 `MOVE`（`canUse` 只认 `navigationPoint() != null`）→
+     `g2xmc:hearing_state_game_test_dwell_holds_move_against_lower_priority_wander_and_return_moves_again: InvestigateNoiseGoal must keep running during DWELL so MOVE stays locked on tick 0`；
+  2. 去掉同 tick 优先声音门禁（`if (false && ...)`）→ 单测
+     `HearingStateMachineTest > hearingFirstBlocksSameTickVisionConfirmationWithConfirmTicksOne FAILED — HEARING_FIRST must not let same-tick vision confirm over the accepted sound with vision.confirmTicks=1 ==> expected: <NONE> but was: <CONFIRMED>`；
+     同一探针下 GameTest
+     `g2xmc:hearing_state_game_test_confirm_ticks_one_hearing_first_keeps_the_sound_this_tick: HEARING_FIRST must keep SUSPICIOUS on the accepted sound tick with confirmTicks=1, was COMBAT on tick 0`；
+  3. 单独去掉“已接受优先声音”标记 `state.setLastAcceptedHearingTick(now)` → 单测
+     `the accepted sound tick must be recorded explicitly for arbitration ==> expected: <42> but was: <-9223372036854775808>`。
+  三处恢复后重跑 `cleanTest build` 395/47、`runGameTest` **266/266 全绿**，无探针残留。
+- **仍未做 / NOT RUN**：`HURT` 噪音发射点仍未加（待 owner 确认）；真实客户端、专服 / 多人、
+  真实寻路与追击手感、5 种身体各自攻击表现（骷髅射箭 / 蜘蛛扑咬 / 苦力怕起爆 / 末影人近战）、
+  遮挡与 FOV 观感、数值平衡、真实专服目录下 `config/g2xmc-server.json` 读写均 `NOT RUN`；
+  `runGameTest` 不构成实机 PASS。
+- **下一步**：push 到 PR #90 分支、等审核/owner 处置；`HURT` 噪音发射点由 owner 决定；
+  S6-2 实机判据交测试组；D102 起新编号。
 
 ## 本轮同步（2026-12-15，**PR #90 审核 P2-1 / P2-2 + P3 修订**，D101 修订一，head `4271eee`）
 

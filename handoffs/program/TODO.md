@@ -3,6 +3,29 @@
 > 只放可执行、可勾选的短期任务；完成即勾选并在 `HANDOFF.md` 更新 tip/证据。
 > 每次开始工作先读 `HANDOFF.md` 和本文件，按顺序取最高优先级未完成项。
 
+## 本轮已完成（PR #90 第二轮独立复审 P2-A / P2-B 修订 · D101 修订二）
+
+- [x] **#90 第二轮独立复审两条 P2（head `d30058b`，D101 修订二）**：
+      **P2-A**：`InvestigateNoiseGoal` 在 `DWELL` 继续保持 running 占用 `MOVE`/`LOOK`（26.2
+      `WrappedGoal#canBeReplacedBy` 严格 `priority <` + `isInterruptable` 实核），`holdAt` 停寻路
+      并看向调查点（不 `setDeltaMovement(0)`，`isInterruptable` 保持 true，战斗/目标仍让出），
+      新增 GameTest `dwellHoldsMoveAgainstLowerPriorityWanderAndReturnMovesAgain`（真实
+      `GoalSelector`/`mob.tick()`；确定性优先级 7 `MOVE` 目标不抢占、真实随机游荡不 running、
+      水平漂移 ≤0.5、RETURN 回锚点移动 ≥0.5）；
+      **P2-B**：`HearingState.lastAcceptedHearingTick` + `HearingController.currentTick()` 逻辑
+      仲裁时钟（`tick(server)` 末尾 +1，`NoiseBus.emit` 用同值，`clear()` 归零），
+      `HEARING_FIRST` 同 tick 显式拒绝视觉确认（`confirmTicks=1` 不再靠清零间接仲裁）；新增
+      单测 `hearingFirstBlocksSameTickVisionConfirmationWithConfirmTicksOne` /
+      `visionFirstConfirmsSameTickWithConfirmTicksOne` 与 GameTest
+      `confirmTicksOneHearingFirstKeepsTheSoundThisTick` /
+      `confirmTicksOneVisionFirstConfirmsTheSameTick`；
+      `build` **395 单测 / 47 类**（393 + 2）、`runGameTest`
+      **`All 266 required tests passed`**（263 + 3）；3 条反向验证精确失败后恢复
+      （DWELL 旧行为、同 tick 门禁、去掉 `setLastAcceptedHearingTick` 标记）；默认值/客户端/
+      网络未改；实机/专服/多人/寻路/5 种身体攻击表现 NOT RUN。**D101 修订二已写入。**
+- [ ] **`HURT` 噪音发射点（待 owner 确认）**：当前受击只靠保留的原版 `HurtByTargetGoal`
+      反击，不产生噪音；是否在受伤处 `NoiseBus.emit(HURT)` 需 owner 一句确认。
+
 ## 本轮已完成（PR #90 审核 P2-1 / P2-2 + P3 修订 · D101 修订一）
 
 - [x] **#90 P2-1/P2-2 + P3 修订**（head `4271eee`）：只移除广域 `NearestAttackableTargetGoal`
@@ -16,10 +39,11 @@
       声音不累积 `recentClues`；`docs/PLAN.md` §10 加服务端配置按模块迁移计划项；
       `build` **393 单测 / 47 类**、`runGameTest` **`All 263 required tests passed`**；
       3 条反向验证精确失败后恢复；实机/专服/多人/寻路/5 种身体攻击表现 NOT RUN。
-- [ ] **#90 第二轮独立复审两条 P2（未做，下一项）**：`DWELL` 期间 `InvestigateNoiseGoal`
-      让出 `MOVE` 可能被随机游荡抢占（应继续占用 MOVE/停寻路或限制活动范围并用确定性低优先级
-      Goal 验证）；`hearing.vision.confirmTicks=1` 合法配置下同 tick 视觉可能抢回
-      `HEARING_FIRST`（需显式记录同 tick 已接收的优先声音而非靠清零间接仲裁，补两种优先级对照）。
+- [x] **#90 第二轮独立复审两条 P2（已完成，`d30058b`，D101 修订二）**：`DWELL` 期间
+      `InvestigateNoiseGoal` 继续占用 `MOVE`/停寻路（确定性低优先级 Goal + 真实 `mob.tick()` 验证，
+      RETURN 后正常离开）；`hearing.vision.confirmTicks=1` 同 tick 视觉不再抢回 `HEARING_FIRST`
+      （显式 `lastAcceptedHearingTick` + 控制器逻辑 tick；`HEARING_FIRST`/`VISION_FIRST` 两种
+      优先级对照测试，含 live target/调查点断言）。测试计数 395 单测 / 47 类、266 GameTest。
 - [ ] **`HURT` 噪音发射点（待 owner 确认）**：当前受击只靠保留的原版 `HurtByTargetGoal`
       反击，不产生噪音；是否在受伤处 `NoiseBus.emit(HURT)` 需 owner 一句确认。
 
@@ -40,12 +64,16 @@
 
 ## 进行中
 
-- [x] **#90 S6-2（D101，含修订一 `4271eee`）（Draft）**：分支 `feat/20261215-s6-2-hearing-state` /
+- [x] **#90 S6-2（D101，含修订一 `4271eee`、修订二 `d30058b`）（Draft）**：分支 `feat/20261215-s6-2-hearing-state` /
       `.wt/s6-2-hearing`，基线 `origin/main` = `2a92b22`（产品基线 `e4088a4`）。听觉优先状态机 +
       `InvestigateNoiseGoal` + 服务端配置 `hearing`/`noise`；修订一（审核 P2-1/P2-2+P3）：保留反应
       目标、非玩家弱视觉、COMBAT 真实攻击 GameTest、控制器分配/留表与 VISION_FIRST 线索清理；
-      `393 单测 / 47 类`、`All 263 required tests passed`；3 条反向验证；实机/专服/多人/寻路/
-      平衡/5 种身体攻击表现 NOT RUN。**等审核/owner 处置；下一项是第二轮独立复审两条 P2。**
+      修订二（第二轮复审 P2-A/P2-B）：DWELL 继续占用 `MOVE`（停寻路不冻结物理，真
+      `GoalSelector`/`mob.tick()` 验证不被游荡抢占、RETURN 可离开）；
+      `lastAcceptedHearingTick` + 逻辑仲裁 tick 显式处理 `vision.confirmTicks=1` 同 tick
+      听觉/视觉优先级，两种优先级对照断言 live target/调查点；
+      `395 单测 / 47 类`、`All 266 required tests passed`；修订二 3 条反向验证；实机/专服/多人/
+      寻路/平衡/5 种身体攻击表现 NOT RUN。**等审核/owner 处置；`HURT` 噪音发射点待 owner。**
 - [x] **#78 S5-3（D97）`fb88c27`**：**已合入 main `a746c40`**（CI 5/5；353/42、240 GameTest；实机/HUD 画面 NOT RUN）。分支
       `feat/20261214-s5-3-noise-snapshot` / `.wt/s5-3`，基线 `origin/main` = `122e4bb`。
       只读 S2C 快照 `g2xmc:noise_hud_v1`：最近 **8** 条（`NoiseBus` 32 条窗口的最新 8 条，旧的那端
