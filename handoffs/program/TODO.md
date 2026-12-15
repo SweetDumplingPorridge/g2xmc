@@ -3,6 +3,26 @@
 > 只放可执行、可勾选的短期任务；完成即勾选并在 `HANDOFF.md` 更新 tip/证据。
 > 每次开始工作先读 `HANDOFF.md` 和本文件，按顺序取最高优先级未完成项。
 
+## 本轮已完成（PR #90 审核 P2-1 / P2-2 + P3 修订 · D101 修订一）
+
+- [x] **#90 P2-1/P2-2 + P3 修订**（head `4271eee`）：只移除广域 `NearestAttackableTargetGoal`
+      （保留 `HurtByTargetGoal` / `EndermanLookForPlayerGoal` / `ResetUniversalAngerTargetGoal`；
+      `NecromorphEntity` 补注册 `HurtByTargetGoal`），`HearingController` 不清受击目标；
+      弱视觉候选扩到 `LivingEntity`（6 格 / 70° / LOS / 8 tick，排除创造/旁观/倒地玩家与
+      `NecromorphMob`），COMBAT 按 UUID 在 `ServerLevel` 解析非玩家目标；新增 5 条 GameTest
+      （含真实 `MeleeAttackGoal` 把确认村民血量打下；夹具 `ServerPlayer` 因
+      `!connection.hasClientLoaded()` 不可受伤，改用可受伤 `LivingEntity` 并写明）；
+      `HearingController` 去掉每 tick 拷贝/记录集与 CALM 永久留表；`VISION_FIRST`+COMBAT
+      声音不累积 `recentClues`；`docs/PLAN.md` §10 加服务端配置按模块迁移计划项；
+      `build` **393 单测 / 47 类**、`runGameTest` **`All 263 required tests passed`**；
+      3 条反向验证精确失败后恢复；实机/专服/多人/寻路/5 种身体攻击表现 NOT RUN。
+- [ ] **#90 第二轮独立复审两条 P2（未做，下一项）**：`DWELL` 期间 `InvestigateNoiseGoal`
+      让出 `MOVE` 可能被随机游荡抢占（应继续占用 MOVE/停寻路或限制活动范围并用确定性低优先级
+      Goal 验证）；`hearing.vision.confirmTicks=1` 合法配置下同 tick 视觉可能抢回
+      `HEARING_FIRST`（需显式记录同 tick 已接收的优先声音而非靠清零间接仲裁，补两种优先级对照）。
+- [ ] **`HURT` 噪音发射点（待 owner 确认）**：当前受击只靠保留的原版 `HurtByTargetGoal`
+      反击，不产生噪音；是否在受伤处 `NoiseBus.emit(HURT)` 需 owner 一句确认。
+
 ## 本轮已完成（S6-2 听觉优先状态机 + 服务端配置 · D101）
 
 - [x] **S6-2 + D101**：`AlertState` / `HearingState` / `HearingStateMachine`（可注入配置）/
@@ -20,11 +40,12 @@
 
 ## 进行中
 
-- [x] **#90 S6-2（D101）`5229435`（Draft）**：分支 `feat/20261215-s6-2-hearing-state` /
+- [x] **#90 S6-2（D101，含修订一 `4271eee`）（Draft）**：分支 `feat/20261215-s6-2-hearing-state` /
       `.wt/s6-2-hearing`，基线 `origin/main` = `2a92b22`（产品基线 `e4088a4`）。听觉优先状态机 +
-      `InvestigateNoiseGoal` + 服务端配置 `hearing`/`noise`；`393 单测 / 47 类`、
-      `All 258 required tests passed`；4 条反向验证；实机/专服/多人/寻路/平衡 NOT RUN。
-      **等审核/owner 处置。**
+      `InvestigateNoiseGoal` + 服务端配置 `hearing`/`noise`；修订一（审核 P2-1/P2-2+P3）：保留反应
+      目标、非玩家弱视觉、COMBAT 真实攻击 GameTest、控制器分配/留表与 VISION_FIRST 线索清理；
+      `393 单测 / 47 类`、`All 263 required tests passed`；3 条反向验证；实机/专服/多人/寻路/
+      平衡/5 种身体攻击表现 NOT RUN。**等审核/owner 处置；下一项是第二轮独立复审两条 P2。**
 - [x] **#78 S5-3（D97）`fb88c27`**：**已合入 main `a746c40`**（CI 5/5；353/42、240 GameTest；实机/HUD 画面 NOT RUN）。分支
       `feat/20261214-s5-3-noise-snapshot` / `.wt/s5-3`，基线 `origin/main` = `122e4bb`。
       只读 S2C 快照 `g2xmc:noise_hud_v1`：最近 **8** 条（`NoiseBus` 32 条窗口的最新 8 条，旧的那端

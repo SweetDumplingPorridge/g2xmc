@@ -67,12 +67,19 @@
 - **S6-1 听觉记忆（D100，#87 → main `e4088a4`）**：`HearingMemory` 只读值 +
   `NoiseBus#lastHeard`，既有 40×20×40 盒内为每只尸变体记录，先记录后反应，不改 AI；359 单测 /
   247 GameTest；实机/多人/AI 行为变化 NOT RUN。
-- **S6-2 听觉优先状态机 + 服务端配置（D101，本 PR Draft）**：`CALM/SUSPICIOUS/SEARCHING/COMBAT/RETURN`
-  纯状态机（可注入配置）+ `HearingController` 弱键表/tick 控制器 + `InvestigateNoiseGoal`；
-  `NoiseBus.emit` 不再 `setTarget(nearestPlayer)`（D95 的最近玩家规则被取代，盒子几何保留），
-  只调查声源位置；弱视觉 6 格 / 70° / 8 tick 确认 `COMBAT`；`config/g2xmc-server.json`
+- **S6-2 听觉优先状态机 + 服务端配置（D101，本 PR Draft，含修订一 `4271eee`）**：
+  `CALM/SUSPICIOUS/SEARCHING/COMBAT/RETURN` 纯状态机（可注入配置）+ `HearingController`
+  弱键表/tick 控制器 + `InvestigateNoiseGoal`；`NoiseBus.emit` 不再 `setTarget(nearestPlayer)`
+  （D95 的最近玩家规则被取代，盒子几何保留），只调查声源位置；修订一：只移除广域
+  `NearestAttackableTargetGoal`（保留 `HurtByTargetGoal` / `EndermanLookForPlayerGoal` 等反应
+  目标；`NecromorphEntity` 补注册 `HurtByTargetGoal`），弱视觉 6 格 / 70° / 8 tick 确认
+  `COMBAT` 的候选扩到任意可攻击 `LivingEntity`（村民/铁傀儡/海龟/末影螨；排除创造/旁观/
+  倒地玩家与 `NecromorphMob`），COMBAT 目标按 UUID 在 `ServerLevel` 解析；`config/g2xmc-server.json`
   （`hearing` / `noise` 模块，`-Dg2xmc.config` 可覆盖）驱动状态机与 `WeightedNoiseModel`；
-  393 单测 / 47 类、258 GameTest；实机/专服/多人/寻路/平衡 NOT RUN。
+  `docs/PLAN.md` §10 同步「服务端配置按模块迁移、新功能参数随功能提供」；
+  393 单测 / 47 类、263 GameTest（`HearingStateGameTest` 16 条，含真实 `MeleeAttackGoal`
+  打掉村民血量）；实机/专服/多人/寻路/平衡/5 种身体各自攻击表现 NOT RUN；第二轮独立复审的
+  两条 P2（DWELL MOVE / `confirmTicks=1` 仲裁）与 `HURT` 噪音发射点仍未处理。
 
 ## 里程碑
 
@@ -164,9 +171,12 @@
 - **听觉优先、声音只给位置、只有弱视觉能给目标（D101）**：`NoiseBus.emit` 保留
   `AABB.ofSize(position, 2r, r, 2r)` 与 `NecromorphMob` 判据，但不再写 `setTarget`；声音进入
   `CALM/SUSPICIOUS/SEARCHING/RETURN` 的搜索/返回状态机。`COMBAT` 目标只能由弱视觉确认（默认
-  6 格 / 70° 总角 / 连续 8 tick 无遮挡）或既有目标产生；丢视线容忍 20 tick，之后去最后确认位置
-  搜索，不持续追踪不可见目标。默认 `HEARING_FIRST`（新有效声音重置视觉确认并优先），
-  `VISION_FIRST` 仅作可配置分支；同一 sequence 只消费一次。参数全部走服务端配置（见下条）。
+  6 格 / 70° 总角 / 连续 8 tick 无遮挡；候选为任意可攻击 `LivingEntity`，排除创造/旁观玩家与
+  `NecromorphMob`）或既有目标（受击反击 / 对视激怒 / 宽限期内的 COMBAT 目标）产生；丢视线容忍
+  20 tick，之后去最后确认位置搜索，不持续追踪不可见目标。默认 `HEARING_FIRST`（新有效声音重置
+  视觉确认并优先），`VISION_FIRST` 仅作可配置分支；同一 sequence 只消费一次。参数全部走服务端
+  配置（见下条）；**只移除广域自动索敌 `NearestAttackableTargetGoal`，保留 `HurtByTargetGoal` /
+  `EndermanLookForPlayerGoal` 等原版反应目标**（修订一）。
 
 - **调试读数只下发、不接受订制（D97）**：给客户端看的服务端读数一律是
   **单向 S2C 快照**——注册在 `clientboundPlay`、**不注册任何接收器**，客户端拿不到任何能改服务端

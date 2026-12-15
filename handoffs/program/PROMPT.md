@@ -52,13 +52,21 @@
   D97=#78（S5-3）、D98=#79（S4-4b-2a）、D99=#81（S4-4b-2b）、D100=#87（S6-1）、
   **D101=本 PR（S6-2 听觉优先状态机与服务端配置）** 均已占用，
   **新编号从 D102 起**；普通玩家入口默认关闭；T1–T8 未跑。
-- **S6-2（D101，本 PR Draft，分支 `feat/20261215-s6-2-hearing-state` / `.wt/s6-2-hearing`）**：
+- **S6-2（D101 + 修订一，本 PR Draft，分支 `feat/20261215-s6-2-hearing-state` / `.wt/s6-2-hearing`，
+  修订一提交 `4271eee`）**：
   `CALM/SUSPICIOUS/SEARCHING/COMBAT/RETURN` 状态机 + `HearingController` + `InvestigateNoiseGoal`；
   `NoiseBus.emit` 不再 `setTarget(nearestPlayer)`（D95 最近玩家规则被取代，`AABB.ofSize(pos,2r,r,2r)`
-  盒保留），声音只调查声源；弱视觉 6 格/70° 总角/8 tick 确认 `COMBAT`；丢视线 20 tick 后去最后
-  确认位置搜索；`config/g2xmc-server.json`（`-Dg2xmc.config` 覆盖，`hearing`/`noise` 模块）。
-  `393 单测 / 47 类`、`All 258 required tests passed`；4 条反向验证；实机/专服/多人/寻路/
-  平衡 NOT RUN。
+  盒保留），声音只调查声源；弱视觉 6 格/70° 总角/8 tick 确认 `COMBAT`，候选已扩到任意可攻击
+  `LivingEntity`（村民/铁傀儡/海龟/末影螨；排除创造/旁观/倒地玩家与 `NecromorphMob`），COMBAT 目标
+  按 UUID 在 `ServerLevel` 解析；只移除广域 `NearestAttackableTargetGoal`，保留 `HurtByTargetGoal` /
+  `EndermanLookForPlayerGoal` 等反应目标（`NecromorphEntity` 补注册 `HurtByTargetGoal`，控制器
+  CALM 下不清既有 target）；丢视线 20 tick 后去最后确认位置搜索；`config/g2xmc-server.json`
+  （`-Dg2xmc.config` 覆盖，`hearing`/`noise` 模块）驱动状态机与 `WeightedNoiseModel`；`docs/PLAN.md`
+  §10 同步服务端配置按模块迁移计划。
+  `393 单测 / 47 类`、`All 263 required tests passed`（`HearingStateGameTest` 16 条，含真实
+  `MeleeAttackGoal` 打掉确认村民血量；夹具 `ServerPlayer` 因 `!connection.hasClientLoaded()` 不可
+  受伤，故用可受伤 `LivingEntity`）；3 条反向验证；实机/专服/多人/寻路/5 种身体攻击表现/平衡
+  NOT RUN；第二轮独立复审两条 P2（DWELL MOVE / `confirmTicks=1` 仲裁）与 `HURT` 噪音发射点未处理。
 - **#69 `9a8da8a` → main `1ca95b1`：已合并**，**S5-1 + D94**——`NoiseEvent` + 可插拔 `NoiseModel` +
   `WeightedNoiseModel`（占位数值逐位不变、新 `EXPLOSION`、128 格上限）+ 枪声/换弹/爆炸接入 +
   `/g2 noise` 打印快照。换弹**不受**消音器（当时 DEFERRED）；爆炸两个发射点是唯一故意的
