@@ -85,6 +85,13 @@
   395 单测 / 47 类、266 GameTest（`HearingStateGameTest` 19 条，含真实 `MeleeAttackGoal`
   打掉村民血量与真实 GoalSelector DWELL 保持）；实机/专服/多人/寻路/平衡/5 种身体各自攻击
   表现 NOT RUN；`HURT` 噪音发射点仍未处理（待 owner）。
+- **S6-2 / D101 修订三 + 修订四（#93 已合入 `cb53346`；修订四 = #94 Draft）**：修订三让已有
+  追击目标（含原版反击 target）在升级声音下清 target 并进 `SEARCHING`/导航声源；修订四在
+  `Necromorphs.blocksTargetAcquisition` + 5 个身体覆盖 `setTarget`（无 Mixin/反射）里，对
+  `SUSPICIOUS`/`SEARCHING`/`RETURN` 拒绝非视觉目标（封住末影人 `EndermanLookForPlayerGoal`
+  26.2 无 timestamp 重取与 5 身体 `SEARCHING` 受击假状态），`CALM` 对视/反击与 `COMBAT` 目标
+  保留；`SEARCHING` 受击口径=抑制不切 COMBAT；396 单测 / 47 类、`All 272 required tests passed`
+  （#94）；实机/专服/多人/寻路 NOT RUN。
 
 ## 里程碑
 
@@ -180,7 +187,9 @@
   20 tick，之后去最后确认位置搜索，不持续追踪不可见目标。默认 `HEARING_FIRST`（新有效声音重置
   视觉确认并优先），`VISION_FIRST` 仅作可配置分支；同一 sequence 只消费一次。参数全部走服务端
   配置（见下条）；**只移除广域自动索敌 `NearestAttackableTargetGoal`，保留 `HurtByTargetGoal` /
-  `EndermanLookForPlayerGoal` 等原版反应目标**（修订一）。
+  `EndermanLookForPlayerGoal` 等原版反应目标**（修订一）。**修订四**：控制器拥有导航
+  （`SUSPICIOUS`/`SEARCHING`/`RETURN`）时，身体 `setTarget` 拒绝非视觉确认的目标；`CALM` 对视/
+  反击保留，`COMBAT` 仍由弱视觉先设状态再 `setTarget`；不删原版反应 goal，不靠 Mixin/反射。
 
 - **调试读数只下发、不接受订制（D97）**：给客户端看的服务端读数一律是
   **单向 S2C 快照**——注册在 `clientboundPlay`、**不注册任何接收器**，客户端拿不到任何能改服务端
@@ -214,7 +223,7 @@
   **D98=#79（S4-4b-2a 背包手配件屏幕与访问协商）**，
   **D99=#81（S4-4b-2b 开发期配件补给）**，
   **D100=#87（S6-1 听觉记忆，只读基础设施）**，
-  **D101=#90（S6-2 听觉优先警觉状态机与服务端配置；`hearing`/`noise`）**。
+  **D101=#90（S6-2 听觉优先警觉状态机与服务端配置；`hearing`/`noise`；修订三见 #93/`cb53346`，修订四见 #94）**。
 - 新决策从 **D102** 起（D91–D101 都已占用，不要再抢）；
   `DECISIONS.md` 索引与正文必须同步。
 - D91 已随 #67 合入 `f4e9636`，D94 已随 #69 合入 `1ca95b1`，D95 已随 #73 合入 `5ab0d74`，

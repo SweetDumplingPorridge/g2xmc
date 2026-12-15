@@ -3,6 +3,34 @@
 > 只放可执行、可勾选的短期任务；完成即勾选并在 `HANDOFF.md` 更新 tip/证据。
 > 每次开始工作先读 `HANDOFF.md` 和本文件，按顺序取最高优先级未完成项。
 
+## 本轮已完成（PR #94：#93 审核 P2-A + P3 #3——听觉导航期间拒绝非视觉目标 · D101 修订四）
+
+- [x] **PR #94 / D101 修订四（base `cb53346`，产品/决策提交 `3530e4f`，Draft）**：
+      末影人保留的 `EndermanLookForPlayerGoal` 在 26.2 无 timestamp 守卫（`EnderMan.java:496-499`/
+      `:545-548`），清 target 后约 6 tick 重取；`tick()` → `NearestAttackableTargetGoal#start`
+      （`:79-82`）→ `Mob#setTarget`（`Mob.java:249-251`，public 非 final），所以无需 Mixin/反射。
+      新增 `Necromorphs.blocksTargetAcquisition(mob, target)`：`target == null` 放行；
+      `SUSPICIOUS`/`SEARCHING`/`RETURN` 拒绝非空 target（`RETURN` 也拒绝因为控制器仍拥有导航，
+      否则出现「RETURN 但在追人」）；`CALM`/未追踪/`COMBAT` 放行；控制器弱视觉在 `observeVision`
+      先设 `COMBAT` 再返回 `CONFIRMED`，所以确认后的 `setTarget` 放行。5 个身体
+      （`NecromorphEntity`/`Enderman`/`Skeleton`/`Spider`/`Creeper`）各自覆盖 `setTarget` 先查
+      helper 再 `super.setTarget`；`setTarget(null)` 仍生效。**`SEARCHING` 受击口径=抑制，不切
+      `COMBAT`**：5 身体 target 保持 null、状态仍 SEARCHING（不出现假状态）。`CALM` 下无声音的
+      末影人对视/受击反击保留（未删 goal）。顺手修正 `Necromorphs` 过时 javadoc（P3 #1）。
+      新增 3 条 GameTest：`endermanRetaliationTargetYieldsToALoudSoundAndStaysCleared`（真实受击
+      target → 升级声音 → SEARCHING/target null/导航声源；再跑 25 个真实 mob tick + controller
+      tick 逐 tick 断言 target null、仍 SEARCHING、`InvestigateNoiseGoal` running）、
+      `calmEndermanStareStillAcquiresATarget`（CALM 无声音注视仍取得 target）、
+      `searchingBodySuppressesARetaliationTargetForEveryBodyType`（5 身体 SEARCHING 受击仍
+      null/SEARCHING）。`cleanTest build` **396 单测 / 47 类**（0 失败 0 错误 0 跳过，
+      `DecisionsIndexTest` 6/6）；`runGameTest` **`All 272 required tests passed`**（269 + 3）。
+      反向验证 1 条（`blocksTargetAcquisition` 恒 false）→ 2 条精确失败（末影人调查 goal 被重取
+      目标挡住；5 身体第 1 具在 tick 1 被设目标）→ 恢复后 272/272 全绿。不改默认值/客户端/网络/
+      配置键；实机/专服/多人/寻路/5 种身体攻击表现 NOT RUN。**待审核/owner 处置。**
+- [ ] **`HURT` 噪音发射点（待 owner 确认）**：当前受击只靠保留的原版 `HurtByTargetGoal`
+      反击（或在 `SUSPICIOUS`/`SEARCHING`/`RETURN` 时被抑制），不产生噪音；是否在受伤处
+      `NoiseBus.emit(HURT)` 需 owner 一句确认。
+
 ## 本轮已完成（PR #93：合并后复查 P2 跟进——已有追击目标时的声音优先级 · D101 修订三）
 
 - [x] **PR #93 / D101 修订三（base `857f050`，产品/决策提交 `694db1f`，Draft）**：
