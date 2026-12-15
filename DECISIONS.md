@@ -2977,5 +2977,75 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
   原版客户端、`config/g2xmc-server.json` 在真实专服目录的读写（仅单测/GameTest 覆盖解析与
   `-Dg2xmc.config` 属性路径）。GameTest 只证明无头逻辑，不构成实机 PASS。
 - **编号说明**：D101 按本条落地；下一号 **D102**。
+- **修订一（PR #90 审核 P2-1 / P2-2 + P3，2026-12-15）**：不改默认值，不重写状态机；
+  修订决策 5 的「移除全部 targetSelector」为**只移除广域自动索敌**，并把弱视觉目标从
+  只扫玩家扩到任意可攻击的 `LivingEntity`。
+  1. **保留/移除哪些原版 target 目标（26.2 实核）**：四个 `super.registerGoals()` 派生的身体
+     （`NecromorphCreeper` / `NecromorphSkeleton` / `NecromorphSpider` / `NecromorphEnderman`）
+     现在用 `Necromorphs::isWideAreaTargetGoal` 过滤，只移除
+     `NearestAttackableTargetGoal`（含 `Spider.SpiderTargetGoal` 这类原版派生），保留
+     `HurtByTargetGoal`、`EndermanLookForPlayerGoal`（对视激怒；26.2 里它是
+     `NearestAttackableTargetGoal` 的私有子类，按外层 `EnderMan` + 类名识别并显式保留）、
+     `ResetUniversalAngerTargetGoal` 以及所有非目标 `goalSelector` 目标。
+     `NecromorphEntity` 不调用 `super.registerGoals()`，因此**补注册**
+     `targetSelector.addGoal(1, new HurtByTargetGoal(this))`（与 `Zombie` 同一构造器）。
+     受击反应与对视激怒都不影响弱视觉 6 格 / 听觉优先；全仓仍**没有** `HURT` 噪音发射点
+     （受击只靠原版 `HurtByTargetGoal` 反击，不产生噪音）——这条仍按审核 R-3 交实机记录。
+  2. **受击目标不被控制器清掉**：`HearingController.step` 在非 `COMBAT` 状态从不写
+     `setTarget(null)`（只有 `COMBAT` 丢目标/无效目标或 `onHeard` 从 `COMBAT` 升级打断时才清），
+     所以 `HurtByTargetGoal` 设的 target 在 CALM 下保持不变；`InvestigateNoiseGoal` 在
+     `mob.getTargetUnchecked() != null` 时让出移动控制，原版 `MeleeAttackGoal` 可照常反击。
+     `weakVisibleTarget` 的候选**从 `ServerPlayer` 扩到 `LivingEntity`**：同维度、alive、
+     非 spectator、`Necromorphs.canAttack`、非 `NecromorphMob`、非创造/旁观/倒地玩家、6 格、
+     水平 FOV 70°、`hasLineOfSight`、连续 8 tick；因此村民 / 铁傀儡 / 海龟 / 末影螨在 6 格内
+     仍可被弱视觉确认（不是永久丢失）。扫描锚点保持既有性能约束：每 tick 只推进已跟踪状态与
+     存活玩家周围 `range + 2` 盒内的 `NecromorphMob`（非玩家候选不新增全实体扫描；已在跟踪
+     表内的身体每 tick 都会扫 `LivingEntity` 候选）。
+  3. **非玩家 COMBAT 目标按 UUID 在 `ServerLevel` 解析**：`HearingController` 用 26.2 的
+     `Level#getEntity(UUID)`（`Level.java:864`，同维度实体表）取回 `LivingEntity`；找不到
+     或不再是 `LivingEntity` 即视为无效目标（走既有 20 tick 宽限/丢失路径）；不再走
+     `PlayerList#getPlayer`，所以村民等非玩家目标在 `COMBAT` 中能保持并刷新最后确认位置。
+  4. **P2-2「COMBAT 之后真的会攻击」自动覆盖**：新增 GameTest
+     `confirmedCombatTargetIsActuallyAttacked` —— 弱视觉确认 `COMBAT` 后，手动 tick 该身体，
+     断言真实原版 `MeleeAttackGoal` 把确认目标（村民，可受伤的 `LivingEntity`）的血量打下；
+     测试期间临时把 `LevelData` 的 `gameTime` 抬到 ≥1000（绕开 `MeleeAttackGoal.canUse` 的
+     20 tick 获取门槛，GameTest 主体同步执行时 gameTime 停在 7），结束后恢复。**说明**：夹具
+     `ServerPlayer`（`placeNewPlayer` + `EmbeddedChannel`）在 26.2 里
+     `ServerPlayer#isInvulnerableTo` 因 `!connection.hasClientLoaded()` 恒为 true
+     （`ServerPlayer.java:1265`），所以 mock/夹具玩家无法掉血；按审核建议改用可受伤的
+     `LivingEntity`（村民）断言真实掉血。该测试覆盖到「弱视觉确认 → 真实原版近战目标造成伤害」，
+     不覆盖骷髅射箭 / 蜘蛛扑咬 / 苦力怕膨胀 / 末影人近战或寻路手感（仍按审核 R-2 交实机）。
+     新增其余 P2-1 GameTest：`wideAutoTargetGoalIsRemovedButReactionGoalsStay`（读
+     `Mob#targetSelector` 只读内省，钉住每个身体保留 `HurtByTargetGoal`、末影人保留对视目标、
+     无 `NearestAttackableTargetGoal`）、
+     `removedAutoTargetGoalDoesNotLockOntoAPlayerInSight`（正面 3 格有视线玩家被 tick 200 次
+     仍不被自动锁定）、`hurtByTargetRetaliatesAndTheHearingControllerLeavesItAlone`（背后
+     受击后 `HurtByTargetGoal` 设 target，控制器 5 tick 不清除、状态保持 CALM）、
+     `weakVisionConfirmsANonPlayerLivingEntityAndKeepsItInCombat`（村民 8 tick 确认 `COMBAT`，
+     之后 3 tick 通过 UUID 解析保持目标且不涨丢失计数）。
+  5. **P3 顺手项**：`NecromorphEntity` 删除未使用的 `NearestAttackableTargetGoal` import；
+     `docs/PLAN.md` 新增「服务端配置按模块迁移、新功能参数随功能提供」计划项（§10）；
+     `HearingController.tick` 去掉每 tick 的 `ArrayList` 拷贝与 `HashSet` 记录集（直接迭代弱表
+     并用迭代器清理），发现扫描只在确有可见候选时创建状态对象（不再 `computeIfAbsent` 后同 tick
+     删掉），且**回到 CALM 且没有视觉进度/线索/目标的状态条目会从表里移除**（弱键清理保留；
+     同一 sequence 只消费一次由状态机在单个状态实例内保证，生产端每次 emit 都是新 sequence 且
+     不重放）；`VISION_FIRST` + `COMBAT` 时声音只消费 sequence、不累积 `recentClues`
+     （避免旧重复计数被带进下一次搜索），`HearingStateMachineTest > visionFirstKeepsProgressAndWinsTheConflict`
+     追加断言（更强断言，不删原断言）。
+  6. **测试/证据（修订一）**：`build` **393 单测 / 47 类**（本修订只改既有单测加断言，不新增
+     单测方法）、`runGameTest` **`All 263 required tests passed`**（原 258 + 5 条新
+     `HearingStateGameTest`）。三条反向验证（改坏→精确失败→恢复）：① 删掉
+     `NecromorphEntity` 的 `HurtByTargetGoal` 注册 → 2 条红
+     （`wideAutoTargetGoalIsRemovedButReactionGoalsStay: body type 0 must keep HurtByTargetGoal so it retaliates, has []`
+     与 `hurtByTargetRetaliatesAndTheHearingControllerLeavesItAlone: HurtByTargetGoal must set the attacker as the target, was null`）；
+     ② 去掉 `NecromorphCreeper` 的 `removeAllGoals(Necromorphs::isWideAreaTargetGoal)` →
+     `wideAutoTargetGoalIsRemovedButReactionGoalsStay: body type 3 must not keep a wide-area auto-target goal, has [NearestAttackableTargetGoal, HurtByTargetGoal]`；
+     ③ 删掉 `NecromorphEntity` 的 `MeleeAttackGoal` 注册 →
+     `confirmedCombatTargetIsActuallyAttacked: the vanilla melee attack goal must actually damage the confirmed target, target health stayed at 20.0`。
+     恢复后重跑完整 `build` 393/47、`runGameTest` 263/263 全绿。
+  7. **仍未做 / NOT RUN**：第二轮独立复审提出的两条 P2（`DWELL` 期间让出 `MOVE` 可能被随机游荡
+     抢占；`hearing.vision.confirmTicks=1` 时同 tick 视觉抢回 `HEARING_FIRST`）**未在本修订
+     处理**（下一项，需单独改状态机仲裁与 Goal 控制）；`HURT` 噪音发射点仍未加；实机 / 专服 /
+     多人 / 真实寻路 / 5 种身体攻击表现 / 遮挡与 FOV 观感 / 数值平衡仍 `NOT RUN`。
 
 

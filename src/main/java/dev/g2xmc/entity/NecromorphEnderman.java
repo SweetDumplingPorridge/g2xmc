@@ -15,8 +15,9 @@ public class NecromorphEnderman extends EnderMan implements NecromorphMob {
 	@Override
 	protected void registerGoals() {
 		super.registerGoals();
-		// S6-2 (D101): state machine + weak vision are the only target sources.
-		this.targetSelector.removeAllGoals(goal -> true);
+		// S6-2 (D101): remove only the wide-area auto-target goal; the stare-to-anger
+		// EndermanLookForPlayerGoal, HurtByTargetGoal and ResetUniversalAngerTargetGoal stay.
+		this.targetSelector.removeAllGoals(Necromorphs::isWideAreaTargetGoal);
 		this.goalSelector.addGoal(1, new InvestigateNoiseGoal(this));
 	}
 

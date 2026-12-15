@@ -8,7 +8,10 @@ import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.ai.goal.Goal;
+import net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal;
 import net.minecraft.world.entity.monster.Creeper;
+import net.minecraft.world.entity.monster.EnderMan;
 
 /**
  * Shared necromorph logic: tags, variant, elite/boss scaling, the shared attack
@@ -16,9 +19,14 @@ import net.minecraft.world.entity.monster.Creeper;
  *
  * <p>Each body type (zombie / skeleton / spider / creeper / enderman) is its own
  * entity type so the renderer and vanilla AI of the infected mob are preserved.
- * Since S6-2 ({@code DECISIONS D101}) targets are not acquired by automatic
- * target-selector goals; the hearing state machine and weak vision confirmation
- * are the only sources of a target, and both pass through {@link #canAttack}.
+ * Since S6-2 ({@code DECISIONS D101}) wide-area automatic target acquisition
+ * ({@code NearestAttackableTargetGoal}) is removed; the hearing state machine and
+ * weak vision confirmation (which now accepts any attackable {@link LivingEntity},
+ * not only players) are the only sources of a <em>new</em> target, and both pass
+ * through {@link #canAttack}. Vanilla reaction goals stay registered: a body
+ * still retaliates when hurt ({@code HurtByTargetGoal}) and an enderman still
+ * reacts to being stared at ({@code EnderMan.EndermanLookForPlayerGoal}); those
+ * existing targets are not cleared by the hearing controller.
  */
 public final class Necromorphs {
 	public static final String TAG = "g2_necromorph";
@@ -54,13 +62,39 @@ public final class Necromorphs {
 
 	/**
 	 * Shared attack predicate for transformed variants. S6-2 (D101) removed the
-	 * automatic target-selector registration: the hearing state machine and weak
-	 * vision confirmation are the only sources of a target now, and both still
-	 * pass through this predicate (via each body's {@code canAttack} override), so
-	 * a downed player is never targeted.
+	 * wide-area auto-target goal: the hearing state machine and weak vision
+	 * confirmation are the only sources of a new target now, and both still pass
+	 * through this predicate (via each body's {@code canAttack} override), so a
+	 * downed player is never targeted. Sound still gives a body only a position;
+	 * it never chooses a player.
 	 */
 	public static boolean canAttack(LivingEntity target) {
 		return !(target instanceof ServerPlayer player && Downed.isDowned(player));
+	}
+
+	/**
+	 * Whether a vanilla target-selector goal is one of the wide-area automatic
+	 * acquisition goals S6-2 (D101) removes.
+	 *
+	 * <p>Only {@link NearestAttackableTargetGoal} (and its vanilla subclasses,
+	 * such as the spider's darkness-gated {@code SpiderTargetGoal}) is removed.
+	 * Everything else in the target selector stays: {@code HurtByTargetGoal}
+	 * (retaliation), {@code ResetUniversalAngerTargetGoal}, and the enderman's
+	 * {@code EndermanLookForPlayerGoal}. The last one is a private subclass of
+	 * {@code NearestAttackableTargetGoal} in 26.2 ({@code EnderMan.java}), so it
+	 * is matched by its enclosing class and name and explicitly kept: it is the
+	 * "stare to anger" reaction, not a "see and lock" search.
+	 */
+	public static boolean isWideAreaTargetGoal(Goal goal) {
+		if (!(goal instanceof NearestAttackableTargetGoal<?>)) {
+			return false;
+		}
+		Class<?> type = goal.getClass();
+		if (type.getEnclosingClass() == EnderMan.class
+				&& "EndermanLookForPlayerGoal".equals(type.getSimpleName())) {
+			return false;
+		}
+		return true;
 	}
 
 	/**

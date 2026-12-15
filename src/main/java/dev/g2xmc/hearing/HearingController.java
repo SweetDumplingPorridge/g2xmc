@@ -1,11 +1,10 @@
 package dev.g2xmc.hearing;
 
-import java.util.ArrayList;
-import java.util.HashSet;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
+import java.util.UUID;
 import java.util.WeakHashMap;
 
 import dev.g2xmc.config.ServerConfig;
@@ -15,7 +14,10 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
@@ -31,13 +33,17 @@ import net.minecraft.world.phys.Vec3;
  * the world: it advances (1) mobs that already have a tracked state and (2) mobs
  * inside a box around a living player sized to the configured weak-vision range
  * (the only way a CALM mob can start a vision confirmation). A state far from
- * every player still advances through its own tracked entry.
+ * every player still advances through its own tracked entry. The scan does not
+ * copy the table or allocate a per-tick bookkeeping set, and a mob that only
+ * enters {@code CALM} (with nothing left to remember) is dropped from the table.
  *
  * <p><b>Sound never grants a target.</b> {@link #onHeard} updates the state
  * machine with the resolved sound position; only weak-vision confirmation (or
- * an existing COMBAT target) is allowed to call {@code Mob#setTarget}. The
- * hearing box is evaluated in {@code NoiseBus}; this class only receives the
- * bodies that were in it.
+ * an existing COMBAT target) is allowed to call {@code Mob#setTarget}. Weak
+ * vision accepts any attackable {@link LivingEntity} (players, villagers,
+ * iron golems, turtles, endermites), excluding other necromorphs, creative /
+ * spectator / downed players. The hearing box is evaluated in {@code NoiseBus};
+ * this class only receives the bodies that were in it.
  */
 public final class HearingController {
 	/** Per-body state; weak keys so unloaded/removed bodies do not pin entries. */
@@ -96,20 +102,21 @@ public final class HearingController {
 		if (server == null) {
 			return;
 		}
-		Set<Mob> stepped = new HashSet<>();
-		for (Mob mob : new ArrayList<>(STATES.keySet())) {
-			HearingState state = STATES.get(mob);
-			if (state == null) {
-				continue;
-			}
+		// Advance tracked states first. Iterate the weak table directly (no per-tick
+		// copy of the key set) and remove dead bodies through the iterator.
+		Iterator<Map.Entry<Mob, HearingState>> tracked = STATES.entrySet().iterator();
+		while (tracked.hasNext()) {
+			Map.Entry<Mob, HearingState> entry = tracked.next();
+			Mob mob = entry.getKey();
+			HearingState state = entry.getValue();
 			if (mob.isRemoved() || !mob.isAlive()) {
-				STATES.remove(mob);
+				tracked.remove();
 				continue;
 			}
 			if (mob.level().isClientSide()) {
 				continue;
 			}
-			step(mob, state, stepped);
+			step(mob, state);
 		}
 
 		double range = machine.config().visionRange();
@@ -124,40 +131,69 @@ public final class HearingController {
 					for (Mob mob : level.getEntitiesOfClass(Mob.class, area,
 							candidate -> candidate.isAlive() && !candidate.isRemoved()
 									&& candidate instanceof NecromorphMob)) {
-						if (stepped.contains(mob)) {
+						// Tracked bodies were already stepped above; skip them without a
+						// per-tick "stepped" set.
+						if (STATES.containsKey(mob)) {
 							continue;
 						}
-						HearingState state = STATES.computeIfAbsent(mob,
-								ignored -> new HearingState());
-						step(mob, state, stepped);
+						discover(mob, level);
 					}
 				}
 			}
 		}
 
-		// Drop pristine CALM entries created only by the discovery scan; alerted
-		// states (and their sequence memory) stay tracked until the body goes away.
-		STATES.entrySet().removeIf(entry -> {
+		// Drop CALM states that no longer carry anything: a pristine entry created by
+		// the scan, or a body that has returned to CALM. The same-sequence guard stays
+		// in HearingStateMachine for the alert episode it belongs to, and the table is
+		// weak-keyed so unloaded bodies are reclaimed as well.
+		Iterator<Map.Entry<Mob, HearingState>> cleanup = STATES.entrySet().iterator();
+		while (cleanup.hasNext()) {
+			Map.Entry<Mob, HearingState> entry = cleanup.next();
 			Mob mob = entry.getKey();
-			HearingState state = entry.getValue();
-			return mob.isRemoved() || !mob.isAlive()
-					|| (state.state() == AlertState.CALM && state.visionProgress() == 0
-							&& state.lastConsumedSequence() < 0L && state.recentClueCount() == 0);
-		});
+			if (mob.isRemoved() || !mob.isAlive() || isDroppableCalm(entry.getValue())) {
+				cleanup.remove();
+			}
+		}
 	}
 
-	private static void step(Mob mob, HearingState state, Set<Mob> stepped) {
-		if (!stepped.add(mob)) {
+	/**
+	 * First sighting of a mob that had no tracked state: runs one weak-vision
+	 * observation and stores a state only when there is something to remember
+	 * (progress started or COMBAT confirmed). A body with nothing visible allocates
+	 * nothing and stays untracked.
+	 */
+	private static void discover(Mob mob, ServerLevel level) {
+		LivingEntity candidate = weakVisibleTarget(mob, level, machine.config());
+		if (candidate == null) {
 			return;
 		}
+		HearingState state = new HearingState();
+		HearingStateMachine.VisionResult vision = machine.observeVision(state,
+				candidate.getUUID(), candidate.position(), true, mob.position());
+		if (vision == HearingStateMachine.VisionResult.CONFIRMED) {
+			mob.setTarget(candidate);
+		}
+		STATES.put(mob, state);
+	}
+
+	private static boolean isDroppableCalm(HearingState state) {
+		return state.state() == AlertState.CALM
+				&& state.visionProgress() == 0
+				&& state.recentClueCount() == 0
+				&& state.targetId() == null
+				&& state.targetLostTicks() == 0
+				&& state.phase() == HearingState.Phase.NONE;
+	}
+
+	private static void step(Mob mob, HearingState state) {
 		if (!(mob.level() instanceof ServerLevel level)) {
 			return;
 		}
 		ServerConfig.Hearing config = machine.config();
 
 		if (state.state() == AlertState.COMBAT) {
-			ServerPlayer target = state.targetId() == null ? null
-					: level.getServer().getPlayerList().getPlayer(state.targetId());
+			LivingEntity target = state.targetId() == null ? null
+					: livingEntity(level, state.targetId());
 			boolean valid = validTarget(mob, target);
 			boolean visible = valid && mob.hasLineOfSight(target);
 			HearingStateMachine.CombatResult result = machine.observeCombatTarget(state, valid,
@@ -177,7 +213,7 @@ public final class HearingController {
 		}
 
 		Vec3 currentPos = mob.position();
-		ServerPlayer candidate = weakVisibleTarget(mob, level, config);
+		LivingEntity candidate = weakVisibleTarget(mob, level, config);
 		HearingStateMachine.VisionResult vision = machine.observeVision(state,
 				candidate == null ? null : candidate.getUUID(),
 				candidate == null ? null : candidate.position(), candidate != null, currentPos);
@@ -188,11 +224,22 @@ public final class HearingController {
 		machine.tickInvestigation(state, currentPos);
 	}
 
+	/** Resolves a COMBAT target id inside this level; a player or any other living entity. */
+	private static LivingEntity livingEntity(ServerLevel level, UUID id) {
+		Entity entity = level.getEntity(id);
+		return entity instanceof LivingEntity living ? living : null;
+	}
+
 	/**
-	 * The nearest player passing weak vision: distance, horizontal FOV total
-	 * angle, line of sight, alive and attackable (not creative/spectator/downed).
+	 * The nearest attackable living entity passing weak vision: distance,
+	 * horizontal FOV total angle, line of sight, alive, in the same dimension and
+	 * attackable. Players are additionally excluded when creative or spectator
+	 * (and downed through {@link dev.g2xmc.entity.Necromorphs#canAttack}); other
+	 * necromorphs are never candidates. Villagers, iron golems, turtles and
+	 * endermites are ordinary candidates, so removing vanilla auto-target goals
+	 * does not make them permanently invisible.
 	 */
-	private static ServerPlayer weakVisibleTarget(Mob mob, ServerLevel level,
+	private static LivingEntity weakVisibleTarget(Mob mob, ServerLevel level,
 			ServerConfig.Hearing config) {
 		double range = config.visionRange();
 		if (!(range > 0.0)) {
@@ -200,34 +247,44 @@ public final class HearingController {
 		}
 		double rangeSq = range * range;
 		double fov = config.visionFovDegrees();
-		ServerPlayer best = null;
+		AABB area = mob.getBoundingBox().inflate(range);
+		List<LivingEntity> candidates = level.getEntitiesOfClass(LivingEntity.class, area,
+				candidate -> candidate != mob && !(candidate instanceof NecromorphMob)
+						&& validTarget(mob, candidate));
+		LivingEntity best = null;
 		double bestSq = Double.MAX_VALUE;
-		for (ServerPlayer player : level.players()) {
-			if (!validTarget(mob, player)) {
-				continue;
-			}
-			double distanceSq = player.distanceToSqr(mob);
+		for (LivingEntity candidate : candidates) {
+			double distanceSq = candidate.distanceToSqr(mob);
 			if (distanceSq > rangeSq) {
 				continue;
 			}
-			if (!inFieldOfView(mob.getYRot(), mob.position(), player.position(), fov)) {
+			if (!inFieldOfView(mob.getYRot(), mob.position(), candidate.position(), fov)) {
 				continue;
 			}
-			if (!mob.hasLineOfSight(player)) {
+			if (!mob.hasLineOfSight(candidate)) {
 				continue;
 			}
 			if (distanceSq < bestSq || (distanceSq == bestSq && best != null
-					&& player.getUUID().compareTo(best.getUUID()) < 0)) {
+					&& candidate.getUUID().compareTo(best.getUUID()) < 0)) {
 				bestSq = distanceSq;
-				best = player;
+				best = candidate;
 			}
 		}
 		return best;
 	}
 
-	private static boolean validTarget(Mob mob, ServerPlayer target) {
-		return target != null && target.isAlive() && !target.isSpectator() && !target.isCreative()
-				&& target.level() == mob.level() && mob.canAttack(target);
+	private static boolean validTarget(Mob mob, LivingEntity target) {
+		if (target == null || target == mob || !target.isAlive() || target.isRemoved()
+				|| target.isSpectator()) {
+			return false;
+		}
+		if (target instanceof Player player && (player.isCreative() || player.isSpectator())) {
+			return false;
+		}
+		if (target instanceof NecromorphMob) {
+			return false;
+		}
+		return target.level() == mob.level() && mob.canAttack(target);
 	}
 
 	/**

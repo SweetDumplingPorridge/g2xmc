@@ -369,6 +369,22 @@ class HearingStateMachineTest {
 		assertEquals(AlertState.COMBAT, state.state(),
 				"under VISION_FIRST even a loud sound does not override a confirmed target");
 		assertEquals(candidate, state.targetId(), "the confirmed target is kept");
+		assertEquals(0, state.recentClueCount(),
+				"a sound heard during a VISION_FIRST chase must not linger in the repeat window");
+
+		// A quiet sound during the chase is consumed but does not count toward the
+		// repeat window either; after losing the target a single new clue counts once.
+		machine.onHeard(state, memory(2, 0.3, new Vec3(-2.0, 64.0, 0.0)), ORIGIN, 2L);
+		assertEquals(0, state.recentClueCount(),
+				"a quiet clue during a VISION_FIRST chase must not accumulate in the repeat window");
+		for (int i = 0; i < machine.config().targetLossTicks(); i++) {
+			machine.observeCombatTarget(state, true, false, null);
+		}
+		assertEquals(AlertState.SEARCHING, state.state(),
+				"losing the target after the grace starts a search");
+		machine.onHeard(state, memory(3, 0.3, new Vec3(0.0, 64.0, 5.0)), ORIGIN, 3L);
+		assertEquals(1, state.recentClueCount(),
+				"a clue after the chase starts a fresh repeat window instead of counting stale combat clues");
 	}
 
 	@Test

@@ -1,5 +1,6 @@
 package dev.g2xmc.hearing;
 
+import java.lang.reflect.Field;
 import java.util.List;
 import java.util.UUID;
 
@@ -8,6 +9,8 @@ import com.mojang.authlib.GameProfile;
 import dev.g2xmc.config.ServerConfig;
 import dev.g2xmc.entity.G2Entities;
 import dev.g2xmc.entity.InvestigateNoiseGoal;
+import dev.g2xmc.entity.NecromorphEnderman;
+import dev.g2xmc.entity.NecromorphMob;
 import dev.g2xmc.entity.Variant;
 import dev.g2xmc.noise.HearingMemory;
 import dev.g2xmc.noise.NoiseBus;
@@ -25,8 +28,16 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.CommonListenerCookie;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.ai.goal.Goal;
+import net.minecraft.world.entity.ai.goal.GoalSelector;
+import net.minecraft.world.entity.ai.goal.WrappedGoal;
+import net.minecraft.world.entity.ai.goal.target.HurtByTargetGoal;
+import net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal;
+import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.storage.ServerLevelData;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
@@ -697,6 +708,310 @@ public final class HearingStateGameTest {
 		} finally {
 			mob.discard();
 			dropPlayers(player);
+			resetAll();
+		}
+	}
+
+	// ---- P2-1: what the target selector keeps and drops ---------------------
+
+	/**
+	 * Reads the protected {@code Mob#targetSelector} (26.2 has no public getter; only
+	 * {@code getGoalSelector()} is exposed for tests). Read-only introspection used to
+	 * pin which vanilla target goals survive S6-2.
+	 */
+	private static List<Goal> targetGoals(Mob mob) {
+		try {
+			Field field = Mob.class.getDeclaredField("targetSelector");
+			field.setAccessible(true);
+			GoalSelector selector = (GoalSelector) field.get(mob);
+			return selector.getAvailableGoals().stream().map(WrappedGoal::getGoal).toList();
+		} catch (ReflectiveOperationException failure) {
+			throw new AssertionError("cannot inspect the target selector of " + mob, failure);
+		}
+	}
+
+	private static String goalNames(List<Goal> goals) {
+		return goals.stream().map(goal -> goal.getClass().getSimpleName()).toList().toString();
+	}
+
+	/**
+	 * S6-2 removes only the wide-area automatic target goals. Every body keeps
+	 * {@code HurtByTargetGoal} (retaliation), the enderman keeps its stare-to-anger
+	 * {@code EndermanLookForPlayerGoal}, and no body keeps a plain
+	 * {@code NearestAttackableTargetGoal} (including the spider's darkness-gated
+	 * subclass).
+	 */
+	@GameTest(maxTicks = 40)
+	public void wideAutoTargetGoalIsRemovedButReactionGoalsStay(GameTestHelper helper) {
+		resetAll();
+		ServerLevel level = helper.getLevel();
+		List<EntityType<? extends Mob>> types = List.of(
+				G2Entities.NECROMORPH,
+				G2Entities.NECROMORPH_SKELETON,
+				G2Entities.NECROMORPH_SPIDER,
+				G2Entities.NECROMORPH_CREEPER,
+				G2Entities.NECROMORPH_ENDERMAN);
+		for (int i = 0; i < types.size(); i++) {
+			Mob mob = NecromorphSpawner.spawnBody(level,
+					helper.absolutePos(new BlockPos(2, 2, 2 + i)), types.get(i), Variant.MELEE,
+					false, false);
+			try {
+				helper.assertTrue(mob instanceof NecromorphMob,
+						"precondition: body type " + i + " must be a NecromorphMob");
+				List<Goal> goals = targetGoals(mob);
+				helper.assertTrue(goals.stream().anyMatch(goal -> goal instanceof HurtByTargetGoal),
+						"body type " + i + " must keep HurtByTargetGoal so it retaliates, has "
+								+ goalNames(goals));
+				helper.assertTrue(goals.stream().noneMatch(goal ->
+								goal instanceof NearestAttackableTargetGoal<?>
+										&& !"EndermanLookForPlayerGoal".equals(goal.getClass().getSimpleName())),
+						"body type " + i + " must not keep a wide-area auto-target goal, has "
+								+ goalNames(goals));
+				boolean isEnderman = mob instanceof NecromorphEnderman;
+				boolean hasLookAnger = goals.stream().anyMatch(goal ->
+						"EndermanLookForPlayerGoal".equals(goal.getClass().getSimpleName()));
+				if (isEnderman) {
+					helper.assertTrue(hasLookAnger,
+							"the enderman must keep its stare-to-anger goal, has " + goalNames(goals));
+				} else {
+					helper.assertTrue(!hasLookAnger,
+							"only the enderman registers EndermanLookForPlayerGoal, has "
+									+ goalNames(goals));
+				}
+			} finally {
+				if (mob != null) {
+					mob.discard();
+				}
+			}
+		}
+		helper.succeed();
+	}
+
+	/**
+	 * Behavioral counterpart: a player standing 5 blocks in front of a necromorph
+	 * (in line of sight, inside the old 36-block auto-target range) does not become
+	 * a target just because the body is ticked. Only weak vision (6 blocks, 8 ticks)
+	 * or a reaction goal may set one.
+	 */
+	@GameTest(maxTicks = 60)
+	public void removedAutoTargetGoalDoesNotLockOntoAPlayerInSight(GameTestHelper helper) {
+		resetAll();
+		ServerLevel level = helper.getLevel();
+		Mob mob = spawnMob(helper);
+		ServerPlayer player = survivalPlayer(helper);
+		try {
+			parkForeignPlayers(level, player);
+			Vec3 mobPos = mob.position();
+			player.setPos(mobPos.x + 3.0, mobPos.y, mobPos.z);
+			face(mob, player.position());
+			helper.assertTrue(mob.hasLineOfSight(player),
+					"precondition: the player must be in line of sight");
+			for (int i = 0; i < 200; i++) {
+				mob.tick();
+			}
+			helper.assertTrue(mob.getTargetUnchecked() == null,
+					"a wide-area auto-target goal must not lock onto a player in sight, targeted "
+							+ mob.getTargetUnchecked());
+			helper.assertTrue(HearingController.state(mob) == null,
+					"ticking the mob alone must not create a hearing state");
+			helper.succeed();
+		} finally {
+			mob.discard();
+			dropPlayers(player);
+			resetAll();
+		}
+	}
+
+	/**
+	 * Retaliation still works and is not undone by the hearing controller: a hit
+	 * from behind (outside the 70-degree weak vision) makes the mob target its
+	 * attacker through the retained {@code HurtByTargetGoal}, and ticking the
+	 * controller leaves that target alone while the state stays CALM.
+	 */
+	@GameTest(maxTicks = 60)
+	public void hurtByTargetRetaliatesAndTheHearingControllerLeavesItAlone(GameTestHelper helper) {
+		resetAll();
+		ServerLevel level = helper.getLevel();
+		Mob mob = spawnMob(helper);
+		ServerPlayer player = survivalPlayer(helper);
+		try {
+			parkForeignPlayers(level, player);
+			Vec3 mobPos = mob.position();
+			player.setPos(mobPos.x - 1.0, mobPos.y, mobPos.z);
+			face(mob, mobPos.add(2.0, 0.0, 0.0));
+			helper.assertTrue(!HearingController.inFieldOfView(mob.getYRot(), mob.position(),
+					player.position(), 70.0),
+					"precondition: the attacker must be outside the 70-degree weak vision");
+			helper.assertTrue(mob.getTargetUnchecked() == null,
+					"precondition: the body starts with no target");
+
+			// Entity.tickCount is advanced by ServerLevel, not by Entity#tick; bump it so
+			// HurtByTargetGoal's timestamp differs from its initial 0.
+			mob.tickCount = 1;
+			float healthBefore = mob.getHealth();
+			boolean hurt = mob.hurtServer(level, level.damageSources().playerAttack(player), 2.0f);
+			helper.assertTrue(hurt, "precondition: the hit must land on the body");
+			helper.assertTrue(mob.getHealth() < healthBefore,
+					"precondition: the hit must reduce the body's health");
+			helper.assertTrue(mob.getLastHurtByMob() == player,
+					"precondition: the body must remember the attacker");
+
+			for (int i = 0; i < 5; i++) {
+				mob.tick();
+			}
+			helper.assertTrue(mob.getTargetUnchecked() == player,
+					"HurtByTargetGoal must set the attacker as the target, was "
+							+ mob.getTargetUnchecked());
+
+			for (int i = 0; i < 5; i++) {
+				HearingController.tick(level.getServer());
+			}
+			helper.assertTrue(mob.getTargetUnchecked() == player,
+					"the hearing controller must not clear the retaliation target, was "
+							+ mob.getTargetUnchecked());
+			HearingState state = HearingController.state(mob);
+			helper.assertTrue(state == null || state.state() == AlertState.CALM,
+					"the unseeing body stays CALM while it retaliates, was "
+							+ (state == null ? "untracked" : state.state()));
+			helper.succeed();
+		} finally {
+			mob.discard();
+			dropPlayers(player);
+			resetAll();
+		}
+	}
+
+	/**
+	 * Weak vision covers attackable non-player living entities: a villager 2 blocks
+	 * in front is confirmed as COMBAT after 8 ticks, the COMBAT loop resolves it by
+	 * UUID inside the level (not through the player list), and it stays the target.
+	 */
+	@GameTest(maxTicks = 60)
+	public void weakVisionConfirmsANonPlayerLivingEntityAndKeepsItInCombat(GameTestHelper helper) {
+		resetAll();
+		ServerLevel level = helper.getLevel();
+		Mob mob = spawnMob(helper);
+		ServerPlayer anchor = survivalPlayer(helper);
+		Villager villager = null;
+		try {
+			parkForeignPlayers(level, anchor);
+			// The discovery scan is anchored on players: keep a survival player 7 blocks
+			// behind the mob (outside the 6-block weak vision range and the 70-degree FOV)
+			// so the mob is scanned without competing as a candidate.
+			Vec3 mobPos = mob.position();
+			anchor.setPos(mobPos.x - 7.0, mobPos.y, mobPos.z);
+			villager = helper.spawn(EntityTypes.VILLAGER, new BlockPos(6, 2, 3));
+			villager.setNoAi(true);
+			helper.assertTrue(villager.isAlive() && !(villager instanceof NecromorphMob),
+					"precondition: the villager must be a living non-necromorph");
+			helper.assertTrue(mob.canAttack(villager),
+					"precondition: the shared attack predicate must allow a villager");
+			face(mob, villager.position());
+			helper.assertTrue(mob.hasLineOfSight(villager),
+					"precondition: the villager must be unobstructed");
+			for (int i = 0; i < 8; i++) {
+				HearingController.tick(level.getServer());
+			}
+			HearingState state = state(helper, mob);
+			helper.assertTrue(state.state() == AlertState.COMBAT,
+					"weak vision must confirm a non-player target after 8 ticks, was "
+							+ state.state());
+			helper.assertTrue(mob.getTargetUnchecked() == villager,
+					"COMBAT must set the confirmed villager as the target, was "
+							+ mob.getTargetUnchecked());
+			helper.assertTrue(villager.getUUID().equals(state.targetId()),
+					"the state must record the villager UUID");
+
+			for (int i = 0; i < 3; i++) {
+				HearingController.tick(level.getServer());
+			}
+			helper.assertTrue(state.state() == AlertState.COMBAT,
+					"a visible non-player target must keep COMBAT, was " + state.state());
+			helper.assertTrue(mob.getTargetUnchecked() == villager,
+					"COMBAT must resolve the non-player target by UUID in the level, was "
+							+ mob.getTargetUnchecked());
+			helper.assertTrue(state.targetLostTicks() == 0,
+					"a visible non-player target must not advance the loss timer, was "
+							+ state.targetLostTicks());
+			helper.succeed();
+		} finally {
+			if (villager != null) {
+				villager.discard();
+			}
+			mob.discard();
+			dropPlayers(anchor);
+			resetAll();
+		}
+	}
+
+	// ---- P2-2: COMBAT actually attacks -------------------------------------
+
+	/**
+	 * After weak vision confirms COMBAT, the real vanilla {@code MeleeAttackGoal}
+	 * runs and damages the confirmed target.
+	 *
+	 * <p>The target is a villager, not the fixture {@code ServerPlayer}: in 26.2
+	 * {@code ServerPlayer#isInvulnerableTo} returns true while the connection has
+	 * not loaded a client ({@code ServerPlayer.java:1265}), so a placed test
+	 * player can never take damage. A villager is a real attackable living entity
+	 * (the same kind the removed vanilla goals used to pick), so it proves the
+	 * vanilla attack actually executes rather than only that a target field is
+	 * set. The survival player stands 7 blocks behind the mob as the discovery
+	 * anchor and stays outside weak vision range and FOV.
+	 *
+	 * <p>The GameTest body is synchronous, so the test ticks the mob itself and
+	 * lifts the shared game time over {@code MeleeAttackGoal}'s 20-tick
+	 * acquisition throttle for the duration of those ticks, restoring it after.
+	 */
+	@GameTest(maxTicks = 80)
+	public void confirmedCombatTargetIsActuallyAttacked(GameTestHelper helper) {
+		resetAll();
+		ServerLevel level = helper.getLevel();
+		Mob mob = spawnMob(helper);
+		ServerPlayer anchor = survivalPlayer(helper);
+		Villager target = null;
+		try {
+			parkForeignPlayers(level, anchor);
+			Vec3 mobPos = mob.position();
+			anchor.setPos(mobPos.x - 7.0, mobPos.y, mobPos.z);
+			target = helper.spawn(EntityTypes.VILLAGER, new BlockPos(4, 2, 3));
+			target.setNoAi(true);
+			face(mob, target.position());
+			helper.assertTrue(mob.hasLineOfSight(target), "precondition: unobstructed");
+			helper.assertTrue(mob.isWithinMeleeAttackRange(target),
+					"precondition: the fixture target must be inside melee reach");
+			helper.assertTrue(mob.canAttack(target),
+					"precondition: the body must be allowed to attack the target");
+			for (int i = 0; i < 8; i++) {
+				HearingController.tick(level.getServer());
+			}
+			HearingState state = state(helper, mob);
+			helper.assertTrue(state.state() == AlertState.COMBAT
+							&& mob.getTargetUnchecked() == target,
+					"precondition: weak vision must confirm COMBAT and set the target");
+
+			float healthBefore = target.getHealth();
+			long originalGameTime = level.getLevelData().getGameTime();
+			ServerLevelData data = (ServerLevelData) level.getLevelData();
+			data.setGameTime(Math.max(originalGameTime, 1000L));
+			try {
+				for (int i = 0; i < 20 && target.getHealth() == healthBefore; i++) {
+					mob.tick();
+				}
+			} finally {
+				data.setGameTime(originalGameTime);
+			}
+			helper.assertTrue(target.getHealth() < healthBefore,
+					"the vanilla melee attack goal must actually damage the confirmed target, "
+							+ "target health stayed at " + target.getHealth());
+			NoiseBus.clear();
+			helper.succeed();
+		} finally {
+			if (target != null) {
+				target.discard();
+			}
+			mob.discard();
+			dropPlayers(anchor);
 			resetAll();
 		}
 	}

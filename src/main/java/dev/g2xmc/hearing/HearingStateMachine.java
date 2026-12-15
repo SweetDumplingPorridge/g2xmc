@@ -114,7 +114,10 @@ public final class HearingStateMachine {
 		if (state.state() == AlertState.COMBAT) {
 			if (config.priority() == HearingPriority.VISION_FIRST) {
 				// Vision first: while chasing a confirmed target a sound does not pull the
-				// body away from it. The sequence is still consumed so it cannot replay later.
+				// body away from it. Consume the sequence, but do not accumulate clues in
+				// the repeat window: they never interrupt this chase and would otherwise be
+				// carried into the next search as a stale repeat count.
+				state.recentClues.clear();
 				return true;
 			}
 			if (!upgrade) {
