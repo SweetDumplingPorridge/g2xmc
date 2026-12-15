@@ -12,9 +12,13 @@
 - 只写 `handoffs/test*.md`、自己的测试脚本和 `run/mctest-evidence/`；不提交 run/build/存档/密钥。
 - 每轮只回收本轮 PID/端口；结束停客户端/专服并清理不必要磁盘。
 
-## 1. 当前状态（2026-12-14）
+## 1. 当前状态（更新：2026-12-15）
 
-- **本轮实机基线 = `cc19d72`**（`feat: add the S3c tactical combat backpack screen (#47)`，
+- **最新实机基线 = `ceb8496`**（`origin/main`，产品源码同 `9b5c9df` / #94 head `e9df70d`；
+  S6-2 rev3/rev4 聚焦复测见 §1e，报告 PR #94 评论
+  [7745985412](https://github.com/SweetDumplingPorridge/g2xmc/pull/94#issuecomment-7745985412)）。
+  工具链 `094f9c7`；测试用合成 `26a487a`（仅本地，未推送）。
+- **本轮实机基线（前一轮） = `cc19d72`**（`feat: add the S3c tactical combat backpack screen (#47)`，
   含 `0c24633` = #42 S3a/S3b）。#39、#41、#44、#46、#42、#47 均已合并；
   `origin/main` 现为 `3784a00` = `cc19d72` + #54（仅 HANDOFF/docs/handoffs 文档，产品源码无差异）。
 - **#47 T1–T8 已实机**（`cc19d72` + 工具链 `094f9c7` 的测试用合成 `db04b44`，未推送）：
@@ -111,6 +115,44 @@ S6-2 行为实机结果见 PR #90 评论 7739961677；GameTest 395/266 只作回
 #94（修订四：`SUSPICIOUS/SEARCHING/RETURN` 拒绝非视觉目标、末影人重取/受击抑制）合入后
 需复测 E1..E10（见 #94 复核评论 7743508887），不得把本表直接平移。
 
+## 1e. S6-2 rev3/rev4 聚焦实机复测（`ceb8496`，已实机 + 已发布）
+
+对象：`origin/main ceb8496`（产品源码与 `9b5c9df` / PR #94 head `e9df70d` 一致；
+`git diff e9df70d ceb8496 -- src tools` 为空）＋工具链 `094f9c7` → 测试用合成 `26a487a`
+（`test/s6-2-rev34`，仅本地，未推送）。`build` **396 单测 / 0 失败**（BUILD SUCCESSFUL 22 s）；
+`runGameTest` 本轮未重跑（CI/审核在 `e9df70d`：`All 272 required tests passed`，源码同）。
+环境：JDK 25；隔离 `runServer` 127.0.0.1:25565（RCON 25575，flat/4711，normal，online-mode=false）
+＋真实 `runClient`（MCTest 26.2.0.2，25599）；窗口 **854×480 → GUI 427×240（scale 2）**；
+`-Dg2xmc.debugCommands/attachments/noiseHud=true` 由仓库外 init script 注入。
+证据：`run/mctest-evidence/2026-12-15-s6-2-rev34/`（`sha.txt`、`summary.json`、`README.md`、
+`core/ core2/ e5-enderman/ low-repeat/ config-short/ config-long/ config-override/`、
+`config-files/`、`server-logs/`，≈1.1 MB）。报告：PR #94 comment `7745985412`。
+
+| 项 | 状态 | 实测/边界 |
+| --- | --- | --- |
+| **E1 末影人 放弃追击/调查声源** | **PASS** | 真实受击得 target 并命中（967 ms，20→18.2）；另一方向 (0.5,100,8.5) 引爆 g2 苦力怕（EXPLOSION 1.0/20）；末影人清目标沿声源列 z -3.32→6.9（到源 1.6，50+ tick，最大 4.1 格/s 无传送），x 恒 0.5，声后血量 16.4 不再掉；全程 `look` RPC 持续对视施压，~6 tick/25+ tick 均未锁回，最后 dwell。`core2` E1；`core/e1-enderman-searching.png`、`core2/e1-enderman-dwell.png` |
+| **E2 CALM 对视** | **PASS** | 无声音对视 1.9 s（末影人定住、new noise=0），移开视线后接近并命中（1035 ms，18.2）。`core` E2；`core/e2-enderman-stare.png` |
+| **E3 CALM 受击反击** | **PASS（5/5）** | 背后真实受击：僵尸 2235 ms、骷髅 2400 ms、蜘蛛 899 ms、苦力怕接近、末影人 898 ms。`core` E3 + `core2` E3-zombie |
+| **E4 SEARCHING 中被连打（5 身体）** | **PASS（5/5）** | 走向声源途中（hitStart z 3.04–4.61）连打 3 次均 Applied 2.0，随后继续走向声源（z 15.67/15.87/18.6/15.87/17.84）；玩家血量 20→20；苦力怕无膨胀/无额外爆炸、存活。`core2/E4-searching-hits.json` |
+| **E5 RETURN 中被连打 + CALM 恢复** | **PASS** | 默认 dwell 100/return 160：z≈16 处连打 2 次仍继续回锚点（末影人 15.99→2.16；僵尸 16.02→3.45），玩家 20 不受伤；回 CALM 再击恢复反击（末影人 2.4 s 命中 18.2；僵尸向玩家移动）。`core2/E5-return-hits.json`（僵尸）、`e5-enderman/rev34-e5-enderman-report.json`（末影人干净复跑） |
+| **E5b 5 身体调查接管导航** | **PASS（5/5）** | 同场景 5 只听到爆炸后均走向声源（dz 4.49–5.91，末影人 3.29）；`core2/e5b-five-bodies-searching.png` |
+| **低响度单条不打断追击** | **PASS** | 消音手枪 FIRE 0.35/半径 3.92：COMBAT（80 HP 村民）单条后仍持续攻击（村民 74→65）；CALM 反击中单条后继续命中（19.2→16.7→11.2）。`low-repeat/rev34-low-repeat-v2-report.json` A/C |
+| **窗口内第二条不同低门槛声升级** | **PASS** | 23 tick 内两条不同源（北/南）：升级离开村民走向 P2（z 0.5→2.11，到 P2 1.83、距村民 1.89），村民停止被攻击（68→68）。`low-repeat` B |
+| **同来源连续声 / 同 sequence** | **PASS / BLOCKED** | 同源两条不同 sequence 间隔 19 tick → 按 D101 升级向该源移动（z 0.5→-1.11）；同 sequence 重放真实客户端无路径（每次 emit 新 sequence）→ **BLOCKED**（单测/GameTest 覆盖）。`low-repeat` D |
+| **配置缩短（walk60/dwell20/return80）** | **PASS** | 日志 `config in force` 生效；dwell 1602 ms；RETURN 受击继续返回（4.49→2.47）且玩家 20；CALM 后恢复追击（2.33→-3.23）；远源 walkTicks 超时 ~3.5 s 折返（maxZ 7.13）回锚点 2.51。首跑 8/9 为 CALM 后采样窗口太短（夹具，`report-first.json` 保留），延长后 9/9。`config-short/` |
+| **配置放大（walk120/dwell220/return200）** | **PASS** | dwell 11547 ms（≈220 tick）后 RETURN 回锚点 CALM，玩家 20。`config-long/` |
+| **`-Dg2xmc.config` 覆盖** | **PASS** | 仓库外 init script 注入；日志生效 walk=44/dwell=33/return=55（与 `run/server/config` 当时 120/220/200 不同，证明读覆盖路径）；行为 dwell 2000 ms 后 CALM。本轮无 Loom lock（单 runServer + 单 runClient）。`config-override/` |
+| **E7 寻路（掩体/高台/水边）** | **NOT RUN** | 本轮聚焦项，未跑 |
+| **E8 其它配置边界/非法值** | **NOT RUN** | 本轮只验证超时缩短/放大与覆盖路径 |
+| **E9 多人/断线/换维度** | **NOT RUN** | 单客户端+单专服，无第二玩家/断线重连 |
+| **E10 画面细项** | **NOT RUN / 部分** | 有 SEARCHING 场景截图（五身体行走、苦力怕不膨胀、无拉弓）；末影人嘴/眼近景、蜘蛛姿态未逐帧判 |
+
+夹具边界（不判产品 FAIL）：当前无 `/g2` 读取 alert state 命令、`data get entity … Target`
+不输出（“Found no elements matching Target”），SEARCHING/RETURN 与清目标由行为证据 + 修订语义
++ 既有 GameTest 判定；`damage` 连打间隔 <10 tick 撞原版无敌帧，已按 600 ms 间隔；
+末影人对视在 <4 格会被原版 `EndermanFreezeWhenLookedAt` 冻住/传送，E1/E5 均已按距离与移开视线规避；
+一次 DeathScreen Respawn 点击未退出（已知死亡屏脱节），改用 `clickWidget` 后恢复。
+
 ## 2. #47 S3c T1–T8（`cc19d72`，已实机 + 已发布）
 
 对象：产品 `cc19d72`；工具链 `094f9c7`；测试用合成 `db04b44`（未推送，非发布候选）。
@@ -157,6 +199,7 @@ build 255 单测（33 类，0 失败）/ runGameTest `All 185 required tests pas
 
 | 对象 | 内容 | 链接 |
 | --- | --- | --- |
+| **#94 `ceb8496`**（测试合成 `26a487a`） | **S6-2 rev3/rev4 聚焦实机**：E1 末影人清目标调查/不重取 PASS、E2 对视 PASS、E3 受击反击 5/5 PASS、E4 SEARCHING 连打 5/5 PASS、E5 RETURN 连打+CALM 恢复 PASS、E5b 5 身体接管 PASS、低响度单条不打断/第二条升级 PASS、同 sequence BLOCKED；配置缩短/放大/`-Dg2xmc.config` PASS；E7/E8/E9/E10 细项 NOT RUN | https://github.com/SweetDumplingPorridge/g2xmc/pull/94#issuecomment-7745985412 |
 | **#79 `cd7df8a`** | 2a 实机：J 开关/改键/安装/卸下/占用/满包/改名/取消/语言/尺寸 PASS；E-6/E-10/E-11 未跑；双击确认/动作栏/键位附注 | https://github.com/SweetDumplingPorridge/g2xmc/pull/79#issuecomment-7712835993 |
 | **#81 `cd7df8a`** | 2b 实机：S-1..S-7/S-9/S-11/S-12 PASS；S-8 旧服 NOT RUN、S-10 双人 BLOCKED | https://github.com/SweetDumplingPorridge/g2xmc/pull/81#issuecomment-7712836508 |
 | **#78 `cd7df8a`** | S5-3 实机：NOT RUN（造不出噪音事件，发包路径未执行；HUD 画面未交付） | https://github.com/SweetDumplingPorridge/g2xmc/pull/78#issuecomment-7712836992 |
@@ -224,7 +267,10 @@ build 255 单测（33 类，0 失败）/ runGameTest `All 185 required tests pas
 
 ## 8. 下一步交接
 
-- **先做**：等 #55（战斗内数字键 1–9）修复 head 出现后，用真实客户端复测 1–9 切槽/选中，
+- **先做**：S6-2 rev3/rev4 聚焦项已完成并发布（§1e，PR #94 `7745985412`）。下一步补
+  E7 寻路（掩体/高台/水边）、E8 其它配置边界与非法值、E9 第二玩家/断线/换维度、
+  E10 末影人嘴/眼等近景画面；同 sequence 实机路径仍 BLOCKED（单测/GameTest 覆盖）。
+- 等 #55（战斗内数字键 1–9）修复 head 出现后，用真实客户端复测 1–9 切槽/选中，
   并补落盘采样（json + 截图）；未修复前不重跑其余 T1–T8。
 - 在 main/后续 head 补 R2（双人 harness）、R3（专服断线/重生）、R4-C1、R5-C3a/b、R7。
 - C3c 用 GameTest 精确 tick/更细夹具；未命中记 BLOCKED。
