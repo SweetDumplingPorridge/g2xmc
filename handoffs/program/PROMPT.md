@@ -16,19 +16,21 @@
 6. 读 HANDOFF.md（只取跨组共享事实，不要改写）。
 
 当前基线（只作快速定位，过期时以 HANDOFF.md + git 为准）：
-- **main = 857f050**（#91 记录 S6-2）；其下 **#90 S6-2 听觉优先状态机 + 服务端配置（`b9e87a3`，
-  D101，含修订一/修订二）**、**#89 HUD 视觉文档**（`2a92b22`）、**#87 S6-1 听觉记忆**
-  （`e4088a4`，D100）、#85 开火键（`be0b4f0`）、#81 2b（`efe8bee`，D99）、#78 S5-3
-  （`a746c40`，D97）、#79 2a（`49ef4b7`，D98）已合入。
-  **main 计数 = 395 单测 / 47 类、`All 266 required tests passed`。**
-- **当前分支 `fix/20261215-hearing-retaliation-priority` / `.wt/hearing-retaliation`，Draft PR
-  #93**（D101 修订三，产品提交 `694db1f`）：已有追击目标（含原版反击 target）在升级声音下
-  清 target 并进 `SEARCHING`/导航声源，低响度单条不打断；`HeardResult` 显式返回升级；
-  **396 单测 / 47 类、`All 269 required tests passed`**；2 条反向验证；不改默认值/客户端/
-  网络/配置键；实机/专服/多人/寻路 NOT RUN。
-- 操作备注：开 PR 时曾误用旧 payload 创建重复 Draft #92（旧分支，等同已合入 #90），已关闭并
-  留评论 7741870726；本任务的正确 PR 是 **#93**。开 PR 前用 `[IO.File]::ReadAllText(...,UTF8)`
-  写入新的 payload 文件，避免复用 scratchpad 里的旧文件。
+- **main = cb53346**（`fix: let an upgrading sound take priority over an existing chase target (S6-2 D101 rev3) (#93)`）：
+  #93（D101 修订三）已合入；其下 #91 记录 `857f050`、**#90 S6-2**（`b9e87a3`，D101 修订一/二）、
+  #89 HUD 视觉文档（`2a92b22`）、#87 S6-1（`e4088a4`，D100）、#85 开火键（`be0b4f0`）、
+  #81 2b（`efe8bee`，D99）、#78 S5-3（`a746c40`，D97）、#79 2a（`49ef4b7`，D98）已合入。
+  **main 计数 = 396 单测 / 47 类、`All 269 required tests passed`。**
+- **当前分支 `fix/20261215-enderman-hearing-target` / `.wt/enderman-hearing-target`，
+  Draft PR #94**（D101 修订四，产品提交 `3530e4f`）：`SUSPICIOUS`/`SEARCHING`/`RETURN` 期间
+  `setTarget` 拒绝非视觉目标（`Necromorphs.blocksTargetAcquisition` + 5 身体覆盖 `setTarget`，
+  无 Mixin/反射），封住末影人 `EndermanLookForPlayerGoal` 26.2 无 timestamp 重取与 5 身体
+  `SEARCHING` 受击假状态；`CALM` 对视/反击保留；`SEARCHING` 受击口径=抑制不切 COMBAT；
+  **396 单测 / 47 类、`All 272 required tests passed`**（269 + 3 GameTest）；1 条反向验证
+  2 条精确失败；不改默认值/客户端/网络/配置键；实机/专服/多人/寻路/5 身体 NOT RUN。
+- 操作备注：上一任务开 PR 时曾误用旧 payload 创建重复 Draft #92（旧分支，等同已合入 #90），
+  已关闭并留评论 7741870726；#93 已合入 `cb53346`，本轮 PR 是 **#94**。开 PR 前用
+  `[IO.File]::ReadAllText(...,UTF8)` 写入新的 payload 文件，避免复用 scratchpad 里的旧文件。
 - 上一轮基线（历史）：main `e237281`（#74 D95 记录）、产品代码 `5ab0d74`（#73 S5 目标侧修正）、
   `1ca95b1`（#69 S5-1 噪音模型，D94）；更早 #71 `8fae734`、#70 `661c160`、#67 `f4e9636`（D91）、
   #65 `3108e57`（D93）、#64 `087e4a0`（D92 修订一）、#61 `edd6cac`（D92）、#57 `563f3f8`（D90）、
@@ -59,11 +61,11 @@
   S5 的**服务端**已全部收口，只剩云端组的 **HUD 画面**（消费 D97 契约）与**玩法平衡**（等 S6）。
 - D91=#67、D92=S4-4a、D93=S4-4b-1、D94=#69（S5-1）、D95=#73（S5 目标侧）、D96=#76（S5-2）、
   D97=#78（S5-3）、D98=#79（S4-4b-2a）、D99=#81（S4-4b-2b）、D100=#87（S6-1）、
-  **D101=#90（S6-2 听觉优先状态机与服务端配置；修订三见 PR #93）** 均已占用，
+  **D101=#90（S6-2 听觉优先状态机与服务端配置；修订三见 #93/`cb53346`，修订四见 #94）** 均已占用，
   **新编号从 D102 起**；普通玩家入口默认关闭；T1–T8 未跑。
-- **S6-2（D101 + 修订一/修订二/修订三：已随 #90 合入 main `b9e87a3`；修订三在 PR #93 Draft，
-  分支 `fix/20261215-hearing-retaliation-priority` / `.wt/hearing-retaliation`，产品提交
-  `694db1f`）**：
+- **S6-2（D101 + 修订一/修订二/修订三：已随 #90 合入 main `b9e87a3`、修订三随 #93 合入 `cb53346`；
+  修订四在 PR #94 Draft，分支 `fix/20261215-enderman-hearing-target` / `.wt/enderman-hearing-target`，
+  产品提交 `3530e4f`）**：
   `CALM/SUSPICIOUS/SEARCHING/COMBAT/RETURN` 状态机 + `HearingController` + `InvestigateNoiseGoal`；
   `NoiseBus.emit` 不再 `setTarget(nearestPlayer)`（D95 最近玩家规则被取代，`AABB.ofSize(pos,2r,r,2r)`
   盒保留），声音只调查声源；弱视觉 6 格/70° 总角/8 tick 确认 `COMBAT`，候选已扩到任意可攻击
@@ -73,10 +75,10 @@
   CALM 下不清既有 target）；丢视线 20 tick 后去最后确认位置搜索；`config/g2xmc-server.json`
   （`-Dg2xmc.config` 覆盖，`hearing`/`noise` 模块）驱动状态机与 `WeightedNoiseModel`；`docs/PLAN.md`
   §10 同步服务端配置按模块迁移计划。
-  `393 单测 / 47 类`、`All 263 required tests passed`（`HearingStateGameTest` 16 条，含真实
-  `MeleeAttackGoal` 打掉确认村民血量；夹具 `ServerPlayer` 因 `!connection.hasClientLoaded()` 不可
-  受伤，故用可受伤 `LivingEntity`）；3 条反向验证；实机/专服/多人/寻路/5 种身体攻击表现/平衡
-  NOT RUN；第二轮独立复审两条 P2（DWELL MOVE / `confirmTicks=1` 仲裁）与 `HURT` 噪音发射点未处理。
+  **main 计数 = 396/47 + 269 GameTest（#93）；本分支 = 396/47 + 272 GameTest（#94 加 3 条）**；
+  修订四补齐：`SUSPICIOUS`/`SEARCHING`/`RETURN` 期间 `setTarget` 拒绝非视觉目标（5 身体覆盖，
+  无 Mixin/反射），`CALM` 末影人对视保留，`SEARCHING` 受击被抑制不切 COMBAT；1 条反向验证
+  （2 条精确失败）。实机/专服/多人/寻路/5 种身体攻击表现/平衡 NOT RUN；`HURT` 噪音发射点待 owner。
 - **#69 `9a8da8a` → main `1ca95b1`：已合并**，**S5-1 + D94**——`NoiseEvent` + 可插拔 `NoiseModel` +
   `WeightedNoiseModel`（占位数值逐位不变、新 `EXPLOSION`、128 格上限）+ 枪声/换弹/爆炸接入 +
   `/g2 noise` 打印快照。换弹**不受**消音器（当时 DEFERRED）；爆炸两个发射点是唯一故意的

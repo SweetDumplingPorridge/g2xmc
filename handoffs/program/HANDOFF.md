@@ -6,12 +6,17 @@
 ## 基线（2026-12-15）
 
 - 仓库：本仓库（根目录由操作者决定，下称 `<repo>`），GitHub `SweetDumplingPorridge/g2xmc`。
-- **当前 `main` = `857f050`**（`docs: record the S6-2 hearing state machine and server config (#91)`）。
-  其下 `b9e87a3`（`feat: hearing-first alert state machine and server config (S6-2, D101) (#90)`）、
+- **当前 `main` = `cb53346`**（`fix: let an upgrading sound take priority over an existing chase target (S6-2 D101 rev3) (#93)`）：
+  #93（D101 修订三）已合入；其下 `857f050`（#91 记录 S6-2）、`b9e87a3`（#90 S6-2 + D101 修订一/二）、
+  `2a92b22`（#89 HUD 视觉文档）、`e4088a4`（#87 S6-1，D100）、`be0b4f0`（#85 开火键）、
+  `83b8e73`（#86 docs）、`cd7df8a`（#82 D99 记录收尾）、`efe8bee`（#81 S4-4b-2b）、
+  `a746c40`（#78 S5-3，D97）、`49ef4b7`（#79 S4-4b-2a，D98）；
+  **当前 main 计数 = 396 单测 / 47 类、`All 269 required tests passed`**（#93 在 `61afc1f` 实测；CI 5/5）。
+- 上一轮基线（保留作历史）：`main` = `857f050`（#91 记录），其下 `b9e87a3`（#90 S6-2）、
   `2a92b22`（#89 HUD 视觉验收文档）、`e4088a4`（#87 S6-1，D100）、`7c9581d`（#88 docs）、
   `be0b4f0`（#85 开火键）、`83b8e73`（#86 docs）、`cd7df8a`（#82 D99 记录收尾）、
   `efe8bee`（#81 S4-4b-2b）、`a746c40`（#78 S5-3，D97）、`49ef4b7`（#79 S4-4b-2a，D98）；
-  **当前 main 计数 = 395 单测 / 47 类、`All 266 required tests passed`**
+  当时 main 计数 = 395 单测 / 47 类、`All 266 required tests passed`
   （#90 在 `30fc93c` 实测；CI 5/5；#91 仅改 `DECISIONS.md` 与 `handoffs/program/*`）。
 - 上一轮基线（保留作历史）：`main` = **`efe8bee`**（#81 S4-4b-2b，D99）；355 单测 / 242 GameTest。
 - 上一轮基线（保留作历史）：`main` = **`122e4bb`**（S5-2 closeout #77），其下 `05df83c`
@@ -73,7 +78,8 @@
 
 | PR | 分支 / worktree | tip | 状态 |
 | --- | --- | --- | --- |
-| **#93** | `fix/20261215-hearing-retaliation-priority` / `.wt/hearing-retaliation` | `694db1f` → 本记录提交 | **Draft**；**D101 修订三（PR #90 合并后复查 P2 跟进）**：已有追击目标（含 `HurtByTargetGoal` 反击 target）在升级声音下清 target→`SEARCHING`/导航声源；低响度单条保持 `CALM` 且不打断但入重复窗口；`HeardResult` 显式返回升级；`clearTargetForHearing` 同时停 running target goals（26.2 `TargetGoal#canContinueToUse` 重设缓存 target）；**396 单测 / 47 类、`All 269 required tests passed`**；2 条反向验证精确失败；不改默认值/客户端/网络/配置键；实机/专服/多人/寻路 NOT RUN |
+| **#94** | `fix/20261215-enderman-hearing-target` / `.wt/enderman-hearing-target` | `3530e4f` → 本记录提交 | **Draft**；**D101 修订四（#93 审核评论 7742432482 P2-A + P3 #3）**：`SUSPICIOUS`/`SEARCHING`/`RETURN` 期间 `setTarget` 拒绝非视觉目标（`Necromorphs.blocksTargetAcquisition` + 5 身体覆盖 `setTarget`，无 Mixin/反射），封住末影人 `EndermanLookForPlayerGoal` 无 timestamp 重取与 5 身体 `SEARCHING` 受击假状态；`CALM` 对视/反击保留；弱视觉先设 `COMBAT` 再 `setTarget` 所以放行；`SEARCHING` 受击口径=**抑制不切 COMBAT**；**396 单测 / 47 类、`All 272 required tests passed`**；1 条反向验证 2 条精确失败；不改默认值/客户端/网络/配置键；实机/专服/多人/寻路/5 身体 NOT RUN |
+| **#93** | `fix/20261215-hearing-retaliation-priority` / `.wt/hearing-retaliation` | `694db1f` / `61afc1f` → main `cb53346` | **已合并**（squash）；**D101 修订三（PR #90 合并后复查 P2 跟进）**：已有追击目标（含 `HurtByTargetGoal` 反击 target）在升级声音下清 target→`SEARCHING`/导航声源；低响度单条保持 `CALM` 且不打断但入重复窗口；`HeardResult` 显式返回升级；`clearTargetForHearing` 同时停 running target goals（26.2 `TargetGoal#canContinueToUse` 重设缓存 target）；**396 单测 / 47 类、`All 269 required tests passed`**；2 条反向验证精确失败；不改默认值/客户端/网络/配置键；实机/专服/多人/寻路 NOT RUN |
 | **#90** | `feat/20261215-s6-2-hearing-state` / `.wt/s6-2-hearing` | `30fc93c` → main `b9e87a3` | **已合入**（squash）；**S6-2 + D101（含修订一、修订二）**：听觉优先状态机 + `InvestigateNoiseGoal` + 服务端配置 `config/g2xmc-server.json`（`hearing`/`noise`）；`NoiseBus.emit` 删除最近玩家 `setTarget`（D95 被取代，盒保留）；**修订一**：只移除广域 `NearestAttackableTargetGoal`（保留反应目标）、弱视觉扩到 `LivingEntity`、COMBAT 按 UUID 解析非玩家目标、真实 `MeleeAttackGoal` 伤害 GameTest；**修订二**：DWELL 继续占用 `MOVE`/停寻路（真 GoalSelector 验证不被游荡抢占、RETURN 可离开），`lastAcceptedHearingTick` 显式同 tick 优先听觉仲裁（`confirmTicks=1` 两种优先级对照）；**395 单测 / 47 类、`All 266 required tests passed`**；修订二 3 条反向验证；实机/专服/多人/寻路/平衡 NOT RUN；`HURT` 噪音发射点待 owner |
 | **#87** | `feat/20261215-s6-1-hearing-memory` / `.wt/s6-1-hearing` | `eaf4525` → main `e4088a4` | **已合入**（squash）；**S6-1 + D100**：`HearingMemory` 只读值 + `NoiseBus#lastHeard`（`WeakHashMap` 弱键）；在既有 40×20×40 盒内为每只尸变体记录，先记忆后转向，不改目标/AI/客户端；359 单测 / 247 GameTest；实机/多人/AI 行为变化 NOT RUN |
 | **#81** | `feat/s4-dev-attachment-supply` | `c8d03c0` → main `efe8bee` | **已合入**（squash）；**S4-4b-2b + D99**：J 屏幕开发测试补给，独立 C2S `attachment_sample_v1`（单字节槽码、服务端选物品/数量/目标格）+ D98 门控 + D93 预算；355 单测 / 242 GameTest；仅开发测试，不是正式获取/经济；实机/专服/多人 NOT RUN |
@@ -99,6 +105,57 @@
 | #44 | `fix/20261212-death-hud` | `8baf923` | **已合并**（D82） |
 | #46 | `fix/20261212-downed-state` | `9f9a0a4` 合并提交 | **已按 D87 合并**（D83）；C3a/C3b 实机 PASS，C3c/E/B 仍待测试组 |
 | #43 | `fix/hud-on-death-screen` | `ebe5fd6` | 已关闭（被 #44 取代） |
+
+## 本轮同步（2026-12-15，**PR #94：#93 审核 P2-A + P3 #3——听觉导航期间拒绝非视觉目标**，D101 修订四）
+
+- **基线 / 范围**：`origin/main` = **`cb53346`**（#93 S6-2 D101 修订三已合入）；
+  隔离 worktree **`.wt/enderman-hearing-target`**，分支 `fix/20261215-enderman-hearing-target`；
+  产品/决策提交 **`3530e4f`**（本记录提交在其后），Draft PR **#94**
+  （https://github.com/SweetDumplingPorridge/g2xmc/pull/94）。只修 PR #93 审核评论 7742432482 的
+  P2-A（末影人保留的 `EndermanLookForPlayerGoal` 在 26.2 无 timestamp 守卫，清 target 后约
+  6 tick 重取，复现「状态在 SEARCHING 但 AI 在追旧目标」）与 P3 #3（`SEARCHING` 时被击中
+  留下假状态）。**不改裁决默认值 / 客户端 / 网络 / 配置键**；没有合并、没有 push `main`，
+  没有改 `handoffs/review*`/`test*`/`art*`/`security*` 或其它 worktree。
+- **26.2 实核**：`EndermanLookForPlayerGoal`（`EnderMan.java:102`）的 `canUse()`（`:496-499`）
+  只看 `isBeingStaredBy || isAngryAt`，无 timestamp；`tick()`（`:545-548`）写 `this.target` 后
+  调 `super.start()` → `NearestAttackableTargetGoal#start`（`:79-82`）的
+  `this.mob.setTarget(this.target)`；`TargetGoal#canContinueToUse`（`:70`）与
+  `HurtByTargetGoal#start`（`:61`）也都走 `Mob#setTarget`（`Mob.java:249-251`，public 非
+  final）→ 不需要 Mixin/反射，覆盖 5 个身体类的 `setTarget` 即可拦截全部目标获取。
+- **实现**：新增 `Necromorphs.blocksTargetAcquisition(mob, target)`：`target == null` 放行；
+  `HearingController.state(mob)` 为 `SUSPICIOUS`/`SEARCHING`/`RETURN` 时拒绝非空 target；
+  `CALM`、未追踪、`COMBAT` 放行（`RETURN` 也拒绝的理由：控制器仍拥有导航，target 非空会让
+  `InvestigateNoiseGoal` 让出并出现「RETURN 但在追人」）。5 个身体
+  （`NecromorphEntity`/`NecromorphEnderman`/`NecromorphSkeleton`/`NecromorphSpider`/
+  `NecromorphCreeper`）各自覆盖 `setTarget` 先查 helper 再 `super.setTarget`；`setTarget(null)`
+  仍生效。控制器弱视觉在 `observeVision` 先设 `COMBAT` 再返回 `CONFIRMED`，所以确认后的
+  `setTarget` 放行；`CALM` 下无声音的末影人对视与受击反击保持，**未删除该 goal**。
+  **`SEARCHING` 受击口径=抑制，不切 `COMBAT`**：`HurtByTargetGoal` 的 `setTarget` 被拒，
+  target 保持 null、状态仍 `SEARCHING`（5 身体一致，不出现「SEARCHING 但 target 非空」）；
+  不选切 COMBAT 以免把状态机扩大为伤害转移并与「只有弱视觉/既有目标进 COMBAT」冲突。
+  顺手修正 `Necromorphs` 过时 javadoc（审核 P3 #1）。`DECISIONS.md` 追加 **D101 修订四**
+  （索引行与正文同步）。
+- **测试（JDK 25，`.wt/enderman-hearing-target`，`3530e4f`）**：新增 3 条 GameTest，保留 #93 的
+  3 条与所有既有测试：
+  `endermanRetaliationTargetYieldsToALoudSoundAndStaysCleared`（末影人真实受击取得 target
+  且 `isAngryAt` 为真 → emit ≥searching 声源 → `SEARCHING`、target null、调查点=声源、
+  `InvestigateNoiseGoal` running/导航到声源列；再跑 25 个真实 mob tick + controller tick，
+  逐 tick 断言 target 仍 null、状态仍 `SEARCHING`、goal 仍 running）、
+  `calmEndermanStareStillAcquiresATarget`（CALM 无声音、玩家注视末影人眼睛，真实 mob tick 后
+  target=玩家，证明对视保留）、`searchingBodySuppressesARetaliationTargetForEveryBodyType`
+  （5 身体逐一在 SEARCHING 时真实 `hurtServer(playerAttack)`，12 tick 逐 tick 断言 target null
+  且状态仍 SEARCHING）。`cleanTest build` **396 单测 / 47 类**（0 失败 0 错误 0 跳过，
+  `DecisionsIndexTest` 6/6）；`runGameTest` **`All 272 required tests passed`**（269 + 3）。
+- **反向验证（改坏→精确失败→恢复；1 条）**：把 `blocksTargetAcquisition` 临时改成恒
+  `return false` → `2 required tests failed`：
+  `g2xmc:hearing_state_game_test_enderman_retaliation_target_yields_to_aloud_sound_and_stays_cleared: the loud sound took priority over the enderman chase: InvestigateNoiseGoal must actually be running on tick 0`；
+  `g2xmc:hearing_state_game_test_searching_body_suppresses_aretaliation_target_for_every_body_type: body type 0 must refuse the retaliation target while SEARCHING, targeted ServerPlayer[...] at tick 1 on tick 0`。
+  恢复后重跑 396/47、**272/272 全绿**，无探针残留。
+- **仍未做 / NOT RUN**：真实客户端、专服 / 多人、真实寻路与追击手感、5 种身体各自攻击表现
+  （骷髅射箭 / 蜘蛛扑咬 / 苦力怕起爆 / 末影人近战）、遮挡与 FOV 观感、数值平衡、真实专服目录下
+  `config/g2xmc-server.json` 读写、`HURT` 噪音发射点（待 owner）均 `NOT RUN`；`runGameTest`
+  不构成实机 PASS。
+- **下一步**：等审核/owner 处置 #94；`HURT` 噪音发射点由 owner 决定；D102 起新编号。
 
 ## 本轮同步（2026-12-15，**PR #93：合并后复查 P2 跟进——已有追击目标时的声音优先级**，D101 修订三）
 
