@@ -26,6 +26,14 @@ public class NecromorphSpider extends Spider implements NecromorphMob {
 	}
 
 	@Override
+	public void setTarget(LivingEntity target) {
+		if (Necromorphs.blocksTargetAcquisition(this, target)) {
+			return;
+		}
+		super.setTarget(target);
+	}
+
+	@Override
 	public void releaseTargetGoals() {
 		Necromorphs.stopRunningTargetGoals(this.targetSelector);
 	}

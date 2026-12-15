@@ -20,6 +20,7 @@ import dev.g2xmc.noise.NoiseKind;
 import dev.g2xmc.world.NecromorphSpawner;
 import io.netty.channel.embedded.EmbeddedChannel;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
+import net.minecraft.commands.arguments.EntityAnchorArgument;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.Connection;
@@ -65,10 +66,20 @@ public final class HearingStateGameTest {
 	}
 
 	private static Mob spawnMob(GameTestHelper helper) {
+		return spawnBody(helper, G2Entities.NECROMORPH, Variant.MELEE, new BlockPos(3, 2, 3));
+	}
+
+	private static Mob spawnEnderman(GameTestHelper helper) {
+		return spawnBody(helper, G2Entities.NECROMORPH_ENDERMAN, Variant.STALKER,
+				new BlockPos(3, 2, 3));
+	}
+
+	private static Mob spawnBody(GameTestHelper helper, EntityType<? extends Mob> type,
+			Variant variant, BlockPos pos) {
 		ServerLevel level = helper.getLevel();
 		level.getServer().setDifficulty(Difficulty.NORMAL, true);
-		Mob mob = NecromorphSpawner.spawnBody(level, helper.absolutePos(new BlockPos(3, 2, 3)),
-				G2Entities.NECROMORPH, Variant.MELEE, false, false);
+		Mob mob = NecromorphSpawner.spawnBody(level, helper.absolutePos(pos),
+				type, variant, false, false);
 		if (mob == null || !mob.isAlive()) {
 			throw new AssertionError("the shipped spawn path must produce a living necromorph");
 		}
@@ -1553,5 +1564,195 @@ public final class HearingStateGameTest {
 			dropPlayers(anchor);
 			resetAll();
 		}
+	}
+
+	// ---- P2-A (D101 rev4): enderman look-for-player goal vs SEARCHING ----------
+
+	/**
+	 * P2-A: the enderman keeps {@code EndermanLookForPlayerGoal}, whose 26.2
+	 * {@code canUse()} ({@code EnderMan.java:496-499}) has no timestamp guard and
+	 * re-enters {@code Mob#setTarget} about every 5 ticks while the player is
+	 * angry ({@code EnderMan.java:545-548} → {@code NearestAttackableTargetGoal#start}).
+	 * A real retaliation target acquired through {@code HurtByTargetGoal} must
+	 * yield to an upgrading loud sound, and 25 real mob ticks (well past the ~3-6
+	 * tick re-acquisition window) must leave the target null while the enderman
+	 * stays {@code SEARCHING} and its {@code InvestigateNoiseGoal} keeps running.
+	 */
+	@GameTest(maxTicks = 140)
+	public void endermanRetaliationTargetYieldsToALoudSoundAndStaysCleared(GameTestHelper helper) {
+		resetAll();
+		ServerLevel level = helper.getLevel();
+		Mob mob = spawnEnderman(helper);
+		ServerPlayer attacker = survivalPlayer(helper);
+		try {
+			parkForeignPlayers(level, attacker);
+			armRetaliation(helper, level, mob, attacker);
+			helper.assertTrue(((NecromorphEnderman) mob).isAngryAt(attacker, level),
+					"precondition: the enderman must still be angry at the attacker so "
+							+ "EndermanLookForPlayerGoal keeps retrying");
+			Vec3 mobPos = mob.position();
+			Vec3 noisePos = mobPos.add(0.0, 0.0, 3.0);
+			helper.assertTrue(noisePos.distanceTo(attacker.position()) > 3.0,
+					"precondition: the sound must come from a different direction than the attacker");
+
+			NoiseBus.emit(level, noisePos, NoiseKind.FIRE, 1.0);
+			HearingState state = state(helper, mob);
+			helper.assertTrue(state.state() == AlertState.SEARCHING,
+					"a loud sound during the enderman chase must enter SEARCHING, was "
+							+ state.state());
+			helper.assertTrue(noisePos.equals(state.investigatePoint()),
+					"the investigation point must be the sound source, was "
+							+ state.investigatePoint());
+			helper.assertTrue(mob.getTargetUnchecked() == null,
+					"the upgrading sound must clear the enderman target, targeted "
+							+ mob.getTargetUnchecked());
+
+			WrappedGoal investigate = investigateGoal(mob);
+			assertGoalNavigatesTo(helper, mob, investigate, noisePos,
+					"the loud sound took priority over the enderman chase");
+
+			for (int i = 0; i < 25; i++) {
+				HearingController.tick(level.getServer());
+				mob.tick();
+				helper.assertTrue(mob.getTargetUnchecked() == null,
+						"EndermanLookForPlayerGoal must not re-acquire a target while SEARCHING, targeted "
+								+ mob.getTargetUnchecked() + " at tick " + (i + 1));
+				helper.assertTrue(state.state() == AlertState.SEARCHING,
+						"the state must stay SEARCHING while investigating, was "
+								+ state.state() + " at tick " + (i + 1));
+				helper.assertTrue(investigate.isRunning(),
+						"InvestigateNoiseGoal must keep running so the enderman does not walk to the old target, at tick "
+								+ (i + 1));
+			}
+			helper.assertTrue(mob.getTargetUnchecked() == null,
+					"the enderman target must remain null after the whole look-for-player window");
+			helper.assertTrue(((NecromorphEnderman) mob).isAngryAt(attacker, level),
+					"precondition: the attacker must still be anger-inducing after the window "
+							+ "so the vanilla goal really retried");
+			BlockPos navTarget = mob.getNavigation().getTargetPos();
+			helper.assertTrue(navTarget == null
+							|| navTargetMatches(navTarget, BlockPos.containing(noisePos)),
+					"if still navigating, the goal must target the sound source column, was "
+							+ navTarget);
+			NoiseBus.clear();
+			helper.succeed();
+		} finally {
+			mob.discard();
+			dropPlayers(attacker);
+			resetAll();
+		}
+	}
+
+	/**
+	 * P2-A control: the enderman's stare-to-anger goal is neither deleted nor
+	 * muted in {@code CALM} without any sound. With the player 3 blocks in front
+	 * and looking at the enderman's eyes, the real
+	 * {@code EndermanLookForPlayerGoal} still sets that player as the target.
+	 */
+	@GameTest(maxTicks = 60)
+	public void calmEndermanStareStillAcquiresATarget(GameTestHelper helper) {
+		resetAll();
+		ServerLevel level = helper.getLevel();
+		Mob mob = spawnEnderman(helper);
+		ServerPlayer player = survivalPlayer(helper);
+		try {
+			parkForeignPlayers(level, player);
+			Vec3 mobPos = mob.position();
+			player.setPos(mobPos.x + 3.0, mobPos.y, mobPos.z);
+			player.lookAt(EntityAnchorArgument.Anchor.EYES, mob.getEyePosition());
+			helper.assertTrue(player.hasLineOfSight(mob),
+					"precondition: the staring player must have line of sight to the enderman");
+			helper.assertTrue(mob.getTargetUnchecked() == null,
+					"precondition: the enderman starts with no target");
+			for (int i = 0; i < 20 && mob.getTargetUnchecked() == null; i++) {
+				mob.tick();
+			}
+			helper.assertTrue(mob.getTargetUnchecked() == player,
+					"in CALM with no sound, EndermanLookForPlayerGoal must still acquire the staring player, targeted "
+							+ mob.getTargetUnchecked());
+			HearingState state = HearingController.state(mob);
+			helper.assertTrue(state == null || state.state() == AlertState.CALM,
+					"the stare-only acquisition must stay CALM/untracked, was "
+							+ (state == null ? "untracked" : state.state()));
+			NoiseBus.clear();
+			helper.succeed();
+		} finally {
+			mob.discard();
+			dropPlayers(player);
+			resetAll();
+		}
+	}
+
+	/**
+	 * P2-A / P3 #3: while {@code SEARCHING}, a hit triggers the retained
+	 * {@code HurtByTargetGoal}, but every body's {@code setTarget} entry refuses
+	 * the non-vision-confirmed target. Chosen policy: suppress the retaliation
+	 * target (do not switch to {@code COMBAT}); each of the five bodies keeps
+	 * target null and stays {@code SEARCHING}, so "SEARCHING with a live target"
+	 * cannot occur.
+	 */
+	@GameTest(maxTicks = 100)
+	public void searchingBodySuppressesARetaliationTargetForEveryBodyType(GameTestHelper helper) {
+		resetAll();
+		ServerLevel level = helper.getLevel();
+		List<EntityType<? extends Mob>> types = List.of(
+				G2Entities.NECROMORPH,
+				G2Entities.NECROMORPH_SKELETON,
+				G2Entities.NECROMORPH_SPIDER,
+				G2Entities.NECROMORPH_CREEPER,
+				G2Entities.NECROMORPH_ENDERMAN);
+		for (int i = 0; i < types.size(); i++) {
+			Mob mob = null;
+			ServerPlayer attacker = null;
+			try {
+				mob = spawnBody(helper, types.get(i), Variant.MELEE, new BlockPos(3, 2, 3));
+				attacker = survivalPlayer(helper);
+				parkForeignPlayers(level, attacker);
+				Vec3 mobPos = mob.position();
+				Vec3 noisePos = mobPos.add(0.0, 0.0, 3.0);
+				NoiseBus.emit(level, noisePos, NoiseKind.FIRE, 1.0);
+				HearingState state = state(helper, mob);
+				helper.assertTrue(state.state() == AlertState.SEARCHING,
+						"precondition: body type " + i + " must be SEARCHING, was "
+								+ state.state());
+				helper.assertTrue(noisePos.equals(state.investigatePoint()),
+						"precondition: body type " + i + " must investigate the sound source");
+
+				attacker.setPos(mobPos.x - 1.0, mobPos.y, mobPos.z);
+				face(mob, mobPos.add(2.0, 0.0, 0.0));
+				helper.assertTrue(!HearingController.inFieldOfView(mob.getYRot(),
+						mob.position(), attacker.position(), 70.0),
+						"precondition: the attacker must be outside the 70-degree weak vision for body type " + i);
+				mob.tickCount = 1;
+				float healthBefore = mob.getHealth();
+				boolean hurt = mob.hurtServer(level, level.damageSources().playerAttack(attacker), 2.0f);
+				helper.assertTrue(hurt, "precondition: the hit must land on body type " + i);
+				helper.assertTrue(mob.getHealth() < healthBefore,
+						"precondition: the hit must reduce body type " + i + "'s health");
+				helper.assertTrue(mob.getLastHurtByMob() == attacker,
+						"precondition: body type " + i + " must remember the attacker");
+
+				for (int tick = 0; tick < 12; tick++) {
+					HearingController.tick(level.getServer());
+					mob.tick();
+					helper.assertTrue(mob.getTargetUnchecked() == null,
+							"body type " + i + " must refuse the retaliation target while SEARCHING, targeted "
+									+ mob.getTargetUnchecked() + " at tick " + (tick + 1));
+					helper.assertTrue(state.state() == AlertState.SEARCHING,
+							"body type " + i + " must stay SEARCHING (chosen policy: suppress, not switch to COMBAT), was "
+									+ state.state() + " at tick " + (tick + 1));
+				}
+				NoiseBus.clear();
+			} finally {
+				if (mob != null) {
+					mob.discard();
+				}
+				if (attacker != null) {
+					dropPlayers(attacker);
+				}
+				resetAll();
+			}
+		}
+		helper.succeed();
 	}
 }

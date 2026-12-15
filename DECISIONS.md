@@ -101,7 +101,7 @@
 | [D98](#d98--s4-4b-2a-背包手配件屏幕与访问协商) | 2026-12-14 | S4-4b-2a：背包手配件屏幕（J）、可选 `attachment_access_v1` 访问协商、复用 D93 意图 | 已随 #79 合入 main `49ef4b7`；仅背包手，不含 LOADOUT/2b 获取；实机/画面/多人 NOT RUN |
 | [D99](#d99--s4-4b-2b-开发期配件补给) | 2026-12-14 | S4-4b-2b：开发期配件补给 `g2xmc:attachment_sample_v1`（单字节槽码、服务端选物品/数量/目标格、复用 D98 门控与 D93 预算） | 已随 #81 合入 main `efe8bee`（产品 head `c8d03c0`，原 head `3fd019e`；base `91f8940`）；仅开发测试，不是正式获取/经济；实机/专服/多人 NOT RUN |
 | [D100](#d100--s6-1-听觉记忆只读) | 2026-12-15 | S6-1：听觉记忆（只读）`HearingMemory` + `NoiseBus#lastHeard` | 已实现（Draft PR，分支 `feat/20261215-s6-1-hearing-memory`）；只记录、不迁移状态、不改 AI；S6-2 迁移条件待 owner；实机/多人 NOT RUN |
-| [D101](#d101--s6-2-听觉优先警觉状态机与服务端配置) | 2026-12-15 | S6-2：听觉优先警觉状态机（CALM/SUSPICIOUS/SEARCHING/COMBAT/RETURN）+ `InvestigateNoiseGoal` + 服务端统一配置 `config/g2xmc-server.json`（`hearing`/`noise`） | 已随 #90 合入 main `b9e87a3`（记录 #91 `857f050`）；**取代 D95 的最近玩家 `setTarget`**，保留 `AABB.ofSize(position,2r,r,2r)` 盒；**修订二**：DWELL 继续占用 `MOVE`、同 tick 优先听觉仲裁（`vision.confirmTicks=1`）；**修订三**：已有追击目标（含原版反击 target）在升级声音下清 target 并进 SEARCHING/导航声源，低响度单条不打断；实机/专服/多人/寻路 NOT RUN |
+| [D101](#d101--s6-2-听觉优先警觉状态机与服务端配置) | 2026-12-15 | S6-2：听觉优先警觉状态机（CALM/SUSPICIOUS/SEARCHING/COMBAT/RETURN）+ `InvestigateNoiseGoal` + 服务端统一配置 `config/g2xmc-server.json`（`hearing`/`noise`） | 已随 #90 合入 main `b9e87a3`（记录 #91 `857f050`）；**取代 D95 的最近玩家 `setTarget`**，保留 `AABB.ofSize(position,2r,r,2r)` 盒；**修订二**：DWELL 继续占用 `MOVE`、同 tick 优先听觉仲裁（`vision.confirmTicks=1`）；**修订三**：已有追击目标（含原版反击 target）在升级声音下清 target 并进 SEARCHING/导航声源，低响度单条不打断；**修订四**：`SUSPICIOUS`/`SEARCHING`/`RETURN` 期间 `setTarget` 拒绝非视觉目标（封住末影人 `EndermanLookForPlayerGoal` 无 timestamp 重取与 5 身体受击假状态；`CALM` 对视/反击保留）；实机/专服/多人/寻路 NOT RUN |
 
 ---
 
@@ -3155,5 +3155,71 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
      专用服务端 / 多人同步、真实寻路与追击手感、5 种身体各自攻击表现（骷髅射箭 / 蜘蛛扑咬 /
      苦力怕起爆 / 末影人近战）、遮挡与 FOV 观感、数值平衡、真实专服目录下
      `config/g2xmc-server.json` 读写均 `NOT RUN`。GameTest 只证明无头逻辑，不构成实机 PASS。
+- **修订四（PR #93 审核评论 7742432482 的 P2-A + P3 #3，2026-12-15）**：只修「状态在
+  `SUSPICIOUS`/`SEARCHING`/`RETURN` 但原版 target goal 又取回目标」；**不改默认值 / 客户端 /
+  网络 / 配置键**，不加 Mixin / 反射，不改 `HearingStateMachine` 状态图。
+  1. **26.2 实核：末影人为什么能绕过修订三**：`EndermanLookForPlayerGoal` 26.2 是
+     `NearestAttackableTargetGoal` 的私有子类（`EnderMan.java:102` 注册）。它的 `canUse()`
+     （`EnderMan.java:496-499`）只判 `isBeingStaredBy || isAngryAt`，**没有 timestamp 守卫**；
+     `tick()`（`:545-548`）在 `aggroTime` 耗尽后写字段 `this.target = pendingTarget` 再调
+     `super.start()` → `NearestAttackableTargetGoal#start`（`NearestAttackableTargetGoal.java:79-82`）
+     的 `this.mob.setTarget(this.target)` → **最终仍走 `Mob#setTarget`**（`Mob.java:249-251`
+     public 非 final）。此外 `TargetGoal#canContinueToUse`（`TargetGoal.java:70`）也会对缓存
+     `targetMob` 再调 `mob.setTarget(target)`，`HurtByTargetGoal#start`（`HurtByTargetGoal.java:61`）
+     同样调 `mob.setTarget(...)`；`TargetGoal.targetMob` 字段只被读、不被直接写入目标。
+     所以**不必 Mixin / 反射**：在 5 个身体类覆盖 `setTarget` 即可拦截所有目标获取入口。
+  2. **落点（最小修法）**：`Necromorphs.blocksTargetAcquisition(mob, target)`：`target == null`
+     一律放行；`HearingController.state(mob)` 为 `SUSPICIOUS` / `SEARCHING` / `RETURN` 时拒绝
+     非空 target，`CALM`、未追踪与 `COMBAT` 放行。5 个身体
+     （`NecromorphEntity` / `NecromorphEnderman` / `NecromorphSkeleton` / `NecromorphSpider` /
+     `NecromorphCreeper`）各自覆盖 `public void setTarget(LivingEntity)`，先查 helper 再
+     `super.setTarget(target)`；`setTarget(null)` 仍然生效（`clearTargetForHearing`、
+     `targetSelector` 停 goal、`dropDownedTarget` 不受影响）。控制器弱视觉在
+     `observeVision` 里**先把状态设成 `COMBAT` 再返回 `CONFIRMED`**，`discover`/`step`/`COMBAT`
+     分支随后调用 `mob.setTarget(...)` 时状态已是 `COMBAT`，因此弱视觉确认与 COMBAT 保持
+     目标全部放行；`CALM` 下无声音的末影人对视（`EndermanLookForPlayerGoal`）与受击反击
+     （`HurtByTargetGoal`）原样保留，**没有删除该 goal**。
+  3. **为什么 `RETURN` 也拒绝**：`InvestigateNoiseGoal.activeState()` 在
+     `mob.getTargetUnchecked() != null` 时返回 null 并让出移动，`RETURN` 与
+     `SUSPICIOUS`/`SEARCHING` 一样由控制器拥有导航；若 `RETURN` 允许外部目标，就会出现
+     「状态 `RETURN` 但 AI 在追人」，直到 160 tick 返回超时才自愈。所以三个由控制器
+     拥有导航的状态统一拒绝非视觉目标。
+  4. **SEARCHING 时被玩家打的口径：抑制，不切 `COMBAT`**。`HurtByTargetGoal` 的
+     `mob.setTarget(lastHurtByMob)` 被 `setTarget` 守卫拒绝，`mob.getTargetUnchecked()` 保持
+     null、状态保持 `SEARCHING`（不会出现“SEARCHING 但 target 非空”），`lastHurtByMob` 仍记录、
+     `HurtByTargetGoal` 因 `targetMob` 为 null 在下一 tick 自行停下；不选“受击即切 COMBAT”
+     是因为那会把状态机从纯听/视觉裁决扩大成伤害转移，且与「只有弱视觉确认/既有目标进 COMBAT」
+     的修订一/二口径冲突。实机里同一击不会在之后自动反击，玩家在回到 `CALM` 后再打一下
+     （timestamp 变化）仍会正常反击。5 个身体都经由自己的 `setTarget` 覆盖，口径一致。
+  5. **顺手 P3 #1**：`Necromorphs` 类 javadoc 里过时的「those existing targets are not cleared by
+     the hearing controller」改为修订三/四的实际口径（升级声音清目标、控制器拥有导航时拒绝
+     非视觉目标）。
+  6. **测试（修订四）**：新增 3 条 GameTest，保留 #93 的 3 条与所有既有测试：
+     - `endermanRetaliationTargetYieldsToALoudSoundAndStaysCleared`：末影人用真实受击经
+       `HurtByTargetGoal` 拿到 target（前置断言 `isAngryAt` 为真，即 `EndermanLookForPlayerGoal`
+       会持续重试），emit ≥searching 声源 → `SEARCHING`、target null、调查点=声源、
+       `InvestigateNoiseGoal` running 并导航到声源列；随后再跑 **25 个真实 `mob.tick()` +
+       controller tick**（覆盖 `adjustedTickDelay(5)`→`reducedTickDelay(5)` 约 3–6 tick 的重取窗口），
+       每 tick 断言 target 仍 null、状态仍 `SEARCHING`、`InvestigateNoiseGoal` 仍 running，
+       且若仍在导航则目标仍是声源列。
+     - `calmEndermanStareStillAcquiresATarget`：CALM、无声音，玩家在 3 格前注视末影人眼睛，
+       真实 `mob.tick()` 后 `getTargetUnchecked() == player`，证明没有删掉对视行为。
+     - `searchingBodySuppressesARetaliationTargetForEveryBodyType`：对 5 个身体逐一在
+       `SEARCHING` 状态下真实 `hurtServer(playerAttack)`，跑 12 tick，逐 tick 断言 target 仍 null
+       且状态仍 `SEARCHING`（选定“抑制”口径，不是切 COMBAT）。
+     `cleanTest build` **396 单测 / 47 类**（0 失败 0 错误 0 跳过，无新增单测），
+     `runGameTest` **`All 272 required tests passed`**（269 + 3 条新 GameTest）。
+     **反向验证（去掉抑制 → 精确失败 → 恢复）**：把 `blocksTargetAcquisition` 临时改成恒
+     `return false`（旧行为）→ `2 required tests failed`：
+     `g2xmc:hearing_state_game_test_enderman_retaliation_target_yields_to_aloud_sound_and_stays_cleared:
+     the loud sound took priority over the enderman chase: InvestigateNoiseGoal must actually be running on tick 0`
+     （末影人在重取窗口内被 `EndermanLookForPlayerGoal` 重新设目标，调查目标被挡住退出）与
+     `g2xmc:hearing_state_game_test_searching_body_suppresses_aretaliation_target_for_every_body_type:
+     body type 0 must refuse the retaliation target while SEARCHING, targeted ServerPlayer[...] at tick 1 on tick 0`。
+     恢复后重跑 `cleanTest build` 396/47、`runGameTest` **272/272 全绿**，无探针残留。
+  7. **仍未做 / NOT RUN（修订四）**：真实客户端、专用服务端 / 多人同步、真实寻路与追击手感、
+     5 种身体各自攻击表现（骷髅射箭 / 蜘蛛扑咬 / 苦力怕起爆 / 末影人近战）、遮挡与 FOV 观感、
+     数值平衡、真实专服目录下 `config/g2xmc-server.json` 读写、`HURT` 噪音发射点（待 owner）
+     均 `NOT RUN`。GameTest 只证明无头逻辑，不构成实机 PASS。
 
 

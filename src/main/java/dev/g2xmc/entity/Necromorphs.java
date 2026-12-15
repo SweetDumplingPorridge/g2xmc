@@ -2,6 +2,9 @@ package dev.g2xmc.entity;
 
 import dev.g2xmc.G2xmc;
 import dev.g2xmc.combat.Downed;
+import dev.g2xmc.hearing.AlertState;
+import dev.g2xmc.hearing.HearingController;
+import dev.g2xmc.hearing.HearingState;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
@@ -27,8 +30,13 @@ import net.minecraft.world.entity.monster.EnderMan;
  * not only players) are the only sources of a <em>new</em> target, and both pass
  * through {@link #canAttack}. Vanilla reaction goals stay registered: a body
  * still retaliates when hurt ({@code HurtByTargetGoal}) and an enderman still
- * reacts to being stared at ({@code EnderMan.EndermanLookForPlayerGoal}); those
- * existing targets are not cleared by the hearing controller.
+ * reacts to being stared at ({@code EnderMan.EndermanLookForPlayerGoal}).
+ * An existing non-visual target yields when an alert-upgrading sound arrives
+ * ({@link #clearTargetForHearing}, D101 rev3), and while the hearing controller
+ * owns navigation ({@code SUSPICIOUS}/{@code SEARCHING}/{@code RETURN}) the
+ * body's {@code setTarget} entry refuses a non-visual target ({@link
+ * #blocksTargetAcquisition}, D101 rev4), so a retained vanilla target goal
+ * cannot re-assert a chase during an investigation.
  */
 public final class Necromorphs {
 	public static final String TAG = "g2_necromorph";
@@ -97,6 +105,42 @@ public final class Necromorphs {
 			return false;
 		}
 		return true;
+	}
+
+	/**
+	 * Whether {@code setTarget} must refuse {@code target} for this body
+	 * (S6-2 D101 rev4).
+	 *
+	 * <p>While the hearing controller owns navigation ({@code SUSPICIOUS},
+	 * {@code SEARCHING} or {@code RETURN}), an external non-visual target would
+	 * hide the real AI state: {@code InvestigateNoiseGoal} yields as soon as
+	 * {@code getTargetUnchecked() != null} (26.2 {@code InvestigateNoiseGoal}),
+	 * so the mob would walk away from its investigation while the state still
+	 * says it is searching. 26.2 {@code EnderMan.EndermanLookForPlayerGoal} has
+	 * no timestamp guard ({@code EnderMan.java:496-499}, {@code :545-548}) and
+	 * re-enters {@code NearestAttackableTargetGoal#start()} →
+	 * {@code Mob#setTarget} about every 5 ticks, and {@code HurtByTargetGoal}
+	 * also writes through {@code Mob#setTarget} ({@code :61}); both are caught
+	 * here without Mixin/reflection.
+	 *
+	 * <p>{@code CALM} is deliberately allowed (no sound: vanilla retaliation
+	 * and the enderman's stare-to-anger goal behave as before). {@code COMBAT}
+	 * is allowed because weak vision confirms the state to {@code COMBAT}
+	 * before calling {@code setTarget}. A {@code null} target is always
+	 * allowed so clearing/dropping a target still works.
+	 */
+	public static boolean blocksTargetAcquisition(Mob mob, LivingEntity target) {
+		if (target == null) {
+			return false;
+		}
+		HearingState state = HearingController.state(mob);
+		if (state == null) {
+			return false;
+		}
+		AlertState alert = state.state();
+		return alert == AlertState.SUSPICIOUS
+				|| alert == AlertState.SEARCHING
+				|| alert == AlertState.RETURN;
 	}
 
 	/**
