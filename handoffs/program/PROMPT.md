@@ -16,18 +16,16 @@
 6. 读 HANDOFF.md（只取跨组共享事实，不要改写）。
 
 当前基线（只作快速定位，过期时以 HANDOFF.md + git 为准）：
-- **main = cb53346**（`fix: let an upgrading sound take priority over an existing chase target (S6-2 D101 rev3) (#93)`）：
-  #93（D101 修订三）已合入；其下 #91 记录 `857f050`、**#90 S6-2**（`b9e87a3`，D101 修订一/二）、
+- **main = 9b5c9df**（`fix: refuse non-visual target acquisition while hearing owns navigation (S6-2 D101 rev4) (#94)`）：
+  #94（D101 修订四）与 #93（修订三）已合入；其下 #91 记录 `857f050`、**#90 S6-2**（`b9e87a3`，D101 修订一/二）、
   #89 HUD 视觉文档（`2a92b22`）、#87 S6-1（`e4088a4`，D100）、#85 开火键（`be0b4f0`）、
   #81 2b（`efe8bee`，D99）、#78 S5-3（`a746c40`，D97）、#79 2a（`49ef4b7`，D98）已合入。
-  **main 计数 = 396 单测 / 47 类、`All 269 required tests passed`。**
-- **当前分支 `fix/20261215-enderman-hearing-target` / `.wt/enderman-hearing-target`，
-  Draft PR #94**（D101 修订四，产品提交 `3530e4f`）：`SUSPICIOUS`/`SEARCHING`/`RETURN` 期间
+  **main 计数 = 396 单测 / 47 类、`All 272 required tests passed`。**
+- **D101 修订四（#94 已合入）**：`SUSPICIOUS`/`SEARCHING`/`RETURN` 期间
   `setTarget` 拒绝非视觉目标（`Necromorphs.blocksTargetAcquisition` + 5 身体覆盖 `setTarget`，
   无 Mixin/反射），封住末影人 `EndermanLookForPlayerGoal` 26.2 无 timestamp 重取与 5 身体
   `SEARCHING` 受击假状态；`CALM` 对视/反击保留；`SEARCHING` 受击口径=抑制不切 COMBAT；
-  **396 单测 / 47 类、`All 272 required tests passed`**（269 + 3 GameTest）；1 条反向验证
-  2 条精确失败；不改默认值/客户端/网络/配置键；实机/专服/多人/寻路/5 身体 NOT RUN。
+  **396 单测 / 47 类、`All 272 required tests passed`**；实机/专服/多人/寻路/5 身体 NOT RUN。
 - 操作备注：上一任务开 PR 时曾误用旧 payload 创建重复 Draft #92（旧分支，等同已合入 #90），
   已关闭并留评论 7741870726；#93 已合入 `cb53346`，本轮 PR 是 **#94**。开 PR 前用
   `[IO.File]::ReadAllText(...,UTF8)` 写入新的 payload 文件，避免复用 scratchpad 里的旧文件。

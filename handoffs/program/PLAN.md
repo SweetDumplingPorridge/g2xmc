@@ -85,7 +85,7 @@
   395 单测 / 47 类、266 GameTest（`HearingStateGameTest` 19 条，含真实 `MeleeAttackGoal`
   打掉村民血量与真实 GoalSelector DWELL 保持）；实机/专服/多人/寻路/平衡/5 种身体各自攻击
   表现 NOT RUN；`HURT` 噪音发射点仍未处理（待 owner）。
-- **S6-2 / D101 修订三 + 修订四（#93 已合入 `cb53346`；修订四 = #94 Draft）**：修订三让已有
+- **S6-2 / D101 修订三 + 修订四（#93 已合入 `cb53346`；修订四 = #94 已合入 `9b5c9df`）**：修订三让已有
   追击目标（含原版反击 target）在升级声音下清 target 并进 `SEARCHING`/导航声源；修订四在
   `Necromorphs.blocksTargetAcquisition` + 5 个身体覆盖 `setTarget`（无 Mixin/反射）里，对
   `SUSPICIOUS`/`SEARCHING`/`RETURN` 拒绝非视觉目标（封住末影人 `EndermanLookForPlayerGoal`
