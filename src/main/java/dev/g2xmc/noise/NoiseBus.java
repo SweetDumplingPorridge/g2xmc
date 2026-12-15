@@ -10,11 +10,10 @@ import java.util.WeakHashMap;
 
 import dev.g2xmc.G2xmc;
 import dev.g2xmc.entity.NecromorphMob;
-import dev.g2xmc.entity.Necromorphs;
+import dev.g2xmc.hearing.HearingController;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Mob;
-import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
@@ -25,44 +24,38 @@ import net.minecraft.world.phys.Vec3;
  * base loudness, attachment factor — and calls {@link #emit(ServerLevel, NoiseEvent)};
  * the bus resolves it with the installed {@link NoiseModel} and keeps the
  * resulting {@link NoiseSnapshot} as the read-only value the consumers use:
- * {@code /g2 noise} prints it and the targeting below reads its radius. No
+ * {@code /g2 noise} prints it, and the hearing box below uses its radius to find
+ * the bodies that hear the event. No
  * emitter computes a radius, and no consumer reads a level to work out what the
  * last noise was.
  *
- * <p><b>The rule is unchanged; the set it ran on was not.</b> The targeting rule is
- * exactly the pre-S5 one: necromorphs in a box of {@code 2r x r x 2r} around the
- * noise are pointed at the nearest living player within {@code r}, measured from
- * the mob — the box is not a sphere, and the distance is not measured from the
- * blast. A gunshot's radius is bit-identical to before (see
- * {@link WeightedNoiseModel}), so the rule moves nothing that it did not move
- * before. What was broken is who it ran on: the old filter read the
- * {@code g2_infected} tag, which nothing in this repository ever wrote, so a
- * normal necromorph never matched, the loop body never executed, and emitting a
- * noise could not retarget anything at all — the loop was dead code (D95). Reading
- * the type instead is what makes the loop live for the first time; on top of that,
- * the two explosion emitters (a bomber detonation, a slam strike) now produce
- * noise where none was produced before, and that noise finally reaches a body.
- * D94 records the emitters, D95 the correction.
+ * <p><b>The hearing box is unchanged; the reaction is not.</b> The audible set is
+ * still every {@link NecromorphMob} whose bounding box intersects
+ * {@code AABB.ofSize(position, 2r, r, 2r)} — horizontal half-width {@code r},
+ * vertical half-height {@code r / 2}, not a sphere and no extra line-of-sight
+ * check (D95 geometry kept by S6-2, {@code DECISIONS D101}). What changed is what
+ * a body does with it: a noise now feeds that body's hearing memory and alert
+ * state machine with the <b>sound position</b>. It does <b>not</b> set
+ * {@code mob.setTarget(nearestPlayer)} any more. D95's "nearest player" rule was
+ * a placeholder response tied to a global event; S6-2 replaces it with
+ * having the body investigate the source of the sound, without learning the
+ * player's identity or live position from a sound. {@code COMBAT} targets only
+ * come from weak vision confirmation or an existing target in
+ * {@code HearingController}.
  *
  * <p><b>Who listens.</b> The set is {@link NecromorphMob} — the same predicate the
  * spawner cap, the conversion guard, the spawner block and the {@code /g2}
  * cleanup use — so every body type, variant, elite and boss listens, and a mob
  * spawned or converted by any path is covered without a second list to keep in
  * sync. A tag was deliberately not used: a string cannot fail to compile, and the
- * defect corrected here was exactly a tag that no code ever wrote. The nearest
- * player is then taken from the project's attack predicate
- * {@link Necromorphs#canAttack}, so a downed player is never chosen as a noise
- * target either (D83).
+ * defect corrected by D95 was exactly a tag that no code ever wrote.
  *
- * <p><b>Who hears</b> (S6-1, D100). Every body inside that same box — the one the
- * targeting loop already enumerates — also <em>remembers</em> the noise:
- * {@link #lastHeard(Mob)} answers where, when, what kind, how loud and with what
- * radius. The memory is written for every mob in the box whether or not a player
- * is within reach, which is the point: hearing is not a by-product of finding a
- * target, so a body in an empty field still knows a shot went off. Nothing reads
- * this memory to decide anything yet — S6-1 is the read-only half of the hearing
- * model, and the alarm state machine that consumes it (S6-2) has its own decision
- * to make first.
+ * <p><b>Who hears</b> (S6-1, D100). Every body inside that same box also
+ * <em>remembers</em> the noise: {@link #lastHeard(Mob)} answers where, when,
+ * what kind, how loud and with what radius. The memory is written for every mob
+ * in the box whether or not a player is within reach, and since S6-2 it is also
+ * handed to {@link HearingController#onHeard} so the body starts investigating
+ * the sound source. Nothing here chooses a player or writes a target.
  *
  * <p><b>History.</b> Besides "the last emission", the bus remembers the most
  * recent {@link #HISTORY_LIMIT} emissions in arrival order (S5-2, D96) so a
@@ -72,10 +65,11 @@ import net.minecraft.world.phys.Vec3;
  * loudness — because the question the history answers is "what happened just
  * now, in what order", not "what was the loudest thing today".
  *
- * <p><b>Lifetime.</b> The last snapshot, the history, the per-mob hearing memories
- * and the installed model are server-scoped statics, so all of them are dropped by
- * {@link #clear()} from {@code ServerState.reset} — including the model, so a test
- * that installs one cannot leak it into the next world or the next test.
+ * <p><b>Lifetime.</b> The last snapshot, the history, the per-mob hearing memories,
+ * the per-mob alert states and the installed model are server-scoped statics, so all
+ * of them are dropped by {@link #clear()} from {@code ServerState.reset} — including
+ * the model, so a test that installs one cannot leak it into the next world or the
+ * next test.
  */
 public final class NoiseBus {
 	/**
@@ -153,7 +147,8 @@ public final class NoiseBus {
 
 	/**
 	 * Emits one noise: resolves it, records the snapshot, draws the debug
-	 * particles and points nearby infected at the nearest player.
+	 * particles, and feeds every body in the hearing box its memory and alert
+	 * state. Never chooses a player or writes a target (S6-2, D101).
 	 */
 	public static void emit(ServerLevel level, NoiseEvent event) {
 		Objects.requireNonNull(level, "a noise needs the level it happens in");
@@ -173,28 +168,22 @@ public final class NoiseBus {
 		// The unified necromorph predicate (D95). The tag this used to read,
 		// "g2_infected", is not applied by anything: Necromorphs.init adds
 		// Necromorphs.TAG = "g2_necromorph", so the old filter matched no mob and the
-		// retarget loop below was dead code.
+		// loop below was dead code.
 		List<Mob> mobs = level.getEntitiesOfClass(Mob.class, area,
 				mob -> mob.isAlive() && mob instanceof NecromorphMob);
+		// The controller's logical tick is the arbitration clock for both the
+		// accepted sound and the vision observation of the same controller tick
+		// (S6-2 D101 rev2); in production it advances once per server tick.
+		long now = HearingController.currentTick();
 		for (Mob mob : mobs) {
-			// Hearing first, targeting second (S6-1, D100). The memory is written for
-			// every body in the box, including the bodies with no player in reach: a
-			// noise a body heard but cannot act on is still something it heard, and the
-			// ordering says so — the record must not depend on the reaction succeeding.
-			hearing.put(mob, HearingMemory.of(entry.sequence(), entry.gameTime(), snapshot));
-			// "Nearest to this mob", not "nearest to the blast": the rule predates S5
-			// and D95 keeps it. canAttack is the project's attack predicate, so a
-			// downed player is skipped here exactly as the AI selectors skip them
-			// (D83).
-			Player nearest = level.players().stream()
-					.filter(Player::isAlive)
-					.filter(Necromorphs::canAttack)
-					.filter(p -> p.distanceToSqr(mob) <= radius * radius)
-					.min((a, b) -> Double.compare(a.distanceToSqr(mob), b.distanceToSqr(mob)))
-					.orElse(null);
-			if (nearest != null && nearest.isAlive()) {
-				mob.setTarget(nearest);
-			}
+			// Hearing first (S6-1, D100): the memory is written for every body in the
+			// box, including bodies with no player in reach. S6-2 (D101) then hands that
+			// memory to the alert state machine, which investigates the sound position.
+			// No player is chosen here and no target is written: a sound does not teach
+			// a body who or where the player is.
+			HearingMemory memory = HearingMemory.of(entry.sequence(), entry.gameTime(), snapshot);
+			hearing.put(mob, memory);
+			HearingController.onHeard(mob, memory, now);
 		}
 		G2xmc.LOGGER.debug("noise {} base={} x{}={} radius={} at {} in {} from {}", event.kind(),
 				event.baseLoudness(), event.multiplier(), snapshot.loudness(), radius, position,
@@ -345,6 +334,7 @@ public final class NoiseBus {
 		int dropped = history.size();
 		history.clear();
 		hearing.clear();
+		dev.g2xmc.hearing.HearingController.clear();
 		nextSequence = 0L;
 		last = null;
 		model = WeightedNoiseModel.DEFAULT;

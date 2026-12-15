@@ -52,7 +52,10 @@ public class NecromorphCreeper extends Creeper implements NecromorphMob {
 	@Override
 	protected void registerGoals() {
 		super.registerGoals();
-		Necromorphs.addTargets(this, this.targetSelector);
+		// S6-2 (D101): remove only the wide-area auto-target goal; retaliation
+		// (HurtByTargetGoal) and every other vanilla target goal stay.
+		this.targetSelector.removeAllGoals(Necromorphs::isWideAreaTargetGoal);
+		this.goalSelector.addGoal(1, new InvestigateNoiseGoal(this));
 	}
 
 	@Override

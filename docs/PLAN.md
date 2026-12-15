@@ -308,3 +308,23 @@ Contractual constraints:
   untested.
 - The first validation sample is nearby dropped-item selection (PickLoot) in an
   isolated 26.2 Fabric save; the plan is in the evaluation document §2.
+
+---
+
+## 10. Server-side configuration — migrate by module
+(owner/cloud instruction recorded for S6-2, 2026-12-15; DECISIONS D101)
+
+- Server behaviour parameters live in the server-owned config
+  (`config/g2xmc-server.json` on the logical server; `-Dg2xmc.config=<path>`
+  may override the path for tests/operators). There is no client read/write
+  path, no network packet and no command for it.
+- **New gameplay parameters ship with the feature that needs them**: a new
+  feature registers its own module/keys in the same change instead of adding
+  hard-coded magic numbers that later need a migration.
+- **Existing project parameters are migrated module by module** in separate
+  follow-up tasks; a feature change must not bulk-migrate unrelated parameters
+  into the same pull request.
+- Missing files/keys use the documented defaults; wrong types log and fall back
+  to defaults; out-of-range values log and clamp to their declared bounds.
+  Hard safety ceilings (for example the noise radius 128-block cap) cannot be
+  bypassed by configuration.

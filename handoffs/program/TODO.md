@@ -3,15 +3,77 @@
 > 只放可执行、可勾选的短期任务；完成即勾选并在 `HANDOFF.md` 更新 tip/证据。
 > 每次开始工作先读 `HANDOFF.md` 和本文件，按顺序取最高优先级未完成项。
 
-## 本轮已完成（S6-1 听觉记忆 · `e4088a4`）
+## 本轮已完成（PR #90 第二轮独立复审 P2-A / P2-B 修订 · D101 修订二）
 
-- [x] **#87 + D100**：`HearingMemory` 只读值 + `NoiseBus#lastHeard`；盒内每只尸变体记录，先记忆后 `setTarget`；零 AI 行为改动；359/43、247 GameTest；CI 5/5。
-- [x] **反向验证**：删 `hearing.put(...)` → 4 条精确失败，恢复 247 全绿。
-- [ ] **S6-2 状态迁移**：阻塞在 owner 输入（响度阈值、重复噪音升级窗口、到达记忆点停留、丢目标回落、视听优先级）；不引入 SmartBrainLib（D1）。
+- [x] **#90 第二轮独立复审两条 P2（head `d30058b`，D101 修订二）**：
+      **P2-A**：`InvestigateNoiseGoal` 在 `DWELL` 继续保持 running 占用 `MOVE`/`LOOK`（26.2
+      `WrappedGoal#canBeReplacedBy` 严格 `priority <` + `isInterruptable` 实核），`holdAt` 停寻路
+      并看向调查点（不 `setDeltaMovement(0)`，`isInterruptable` 保持 true，战斗/目标仍让出），
+      新增 GameTest `dwellHoldsMoveAgainstLowerPriorityWanderAndReturnMovesAgain`（真实
+      `GoalSelector`/`mob.tick()`；确定性优先级 7 `MOVE` 目标不抢占、真实随机游荡不 running、
+      水平漂移 ≤0.5、RETURN 回锚点移动 ≥0.5）；
+      **P2-B**：`HearingState.lastAcceptedHearingTick` + `HearingController.currentTick()` 逻辑
+      仲裁时钟（`tick(server)` 末尾 +1，`NoiseBus.emit` 用同值，`clear()` 归零），
+      `HEARING_FIRST` 同 tick 显式拒绝视觉确认（`confirmTicks=1` 不再靠清零间接仲裁）；新增
+      单测 `hearingFirstBlocksSameTickVisionConfirmationWithConfirmTicksOne` /
+      `visionFirstConfirmsSameTickWithConfirmTicksOne` 与 GameTest
+      `confirmTicksOneHearingFirstKeepsTheSoundThisTick` /
+      `confirmTicksOneVisionFirstConfirmsTheSameTick`；
+      `build` **395 单测 / 47 类**（393 + 2）、`runGameTest`
+      **`All 266 required tests passed`**（263 + 3）；3 条反向验证精确失败后恢复
+      （DWELL 旧行为、同 tick 门禁、去掉 `setLastAcceptedHearingTick` 标记）；默认值/客户端/
+      网络未改；实机/专服/多人/寻路/5 种身体攻击表现 NOT RUN。**D101 修订二已写入。**
+- [ ] **`HURT` 噪音发射点（待 owner 确认）**：当前受击只靠保留的原版 `HurtByTargetGoal`
+      反击，不产生噪音；是否在受伤处 `NoiseBus.emit(HURT)` 需 owner 一句确认。
+
+## 本轮已完成（PR #90 审核 P2-1 / P2-2 + P3 修订 · D101 修订一）
+
+- [x] **#90 P2-1/P2-2 + P3 修订**（head `4271eee`）：只移除广域 `NearestAttackableTargetGoal`
+      （保留 `HurtByTargetGoal` / `EndermanLookForPlayerGoal` / `ResetUniversalAngerTargetGoal`；
+      `NecromorphEntity` 补注册 `HurtByTargetGoal`），`HearingController` 不清受击目标；
+      弱视觉候选扩到 `LivingEntity`（6 格 / 70° / LOS / 8 tick，排除创造/旁观/倒地玩家与
+      `NecromorphMob`），COMBAT 按 UUID 在 `ServerLevel` 解析非玩家目标；新增 5 条 GameTest
+      （含真实 `MeleeAttackGoal` 把确认村民血量打下；夹具 `ServerPlayer` 因
+      `!connection.hasClientLoaded()` 不可受伤，改用可受伤 `LivingEntity` 并写明）；
+      `HearingController` 去掉每 tick 拷贝/记录集与 CALM 永久留表；`VISION_FIRST`+COMBAT
+      声音不累积 `recentClues`；`docs/PLAN.md` §10 加服务端配置按模块迁移计划项；
+      `build` **393 单测 / 47 类**、`runGameTest` **`All 263 required tests passed`**；
+      3 条反向验证精确失败后恢复；实机/专服/多人/寻路/5 种身体攻击表现 NOT RUN。
+- [x] **#90 第二轮独立复审两条 P2（已完成，`d30058b`，D101 修订二）**：`DWELL` 期间
+      `InvestigateNoiseGoal` 继续占用 `MOVE`/停寻路（确定性低优先级 Goal + 真实 `mob.tick()` 验证，
+      RETURN 后正常离开）；`hearing.vision.confirmTicks=1` 同 tick 视觉不再抢回 `HEARING_FIRST`
+      （显式 `lastAcceptedHearingTick` + 控制器逻辑 tick；`HEARING_FIRST`/`VISION_FIRST` 两种
+      优先级对照测试，含 live target/调查点断言）。测试计数 395 单测 / 47 类、266 GameTest。
+- [ ] **`HURT` 噪音发射点（待 owner 确认）**：当前受击只靠保留的原版 `HurtByTargetGoal`
+      反击，不产生噪音；是否在受伤处 `NoiseBus.emit(HURT)` 需 owner 一句确认。
+
+## 本轮已完成（S6-2 听觉优先状态机 + 服务端配置 · D101）
+
+- [x] **S6-2 + D101**：`AlertState` / `HearingState` / `HearingStateMachine`（可注入配置）/
+      `HearingController`（弱键表 + tick 控制器）/ `InvestigateNoiseGoal`；`NoiseBus.emit` 删除
+      `setTarget(nearest)`、只喂听觉状态机；`ServerConfig` 读取 `config/g2xmc-server.json`
+      （`-Dg2xmc.config` 覆盖，仅 `hearing`/`noise` 模块）；`WeightedNoiseModel` 可配权重/
+      `blocksPerLoudness`/`maxRadius`；`393 单测 / 47 类`、`All 258 required tests passed`；
+      反向验证 4 条（拆门槛/同 sequence 去重/听觉优先/盒外）精确失败后恢复全绿。
+- [x] **S6-1 + D100**：`HearingMemory` 只读值 + `NoiseBus#lastHeard`；359/43、247 GameTest（已合入
+      main `e4088a4`；S6-2 在其上扩展）。
+- [ ] **S6-2 实机**：真实客户端/专服/多人/真实寻路/遮挡与 FOV 观感/数值手感 NOT RUN。
 - [ ] **S6-1 实机**：真实客户端/专服/多人/AI 行为回归 NOT RUN。
+- [ ] **服务端配置按模块迁移**：本次只接 `hearing`/`noise`；今后新功能参数随功能提供，旧参数
+      另开任务按模块迁移（不塞进本次 PR；见 `PLAN.md` 不变量）。
 
 ## 进行中
 
+- [x] **#90 S6-2（D101，含修订一 `4271eee`、修订二 `d30058b`）（Draft）**：分支 `feat/20261215-s6-2-hearing-state` /
+      `.wt/s6-2-hearing`，基线 `origin/main` = `2a92b22`（产品基线 `e4088a4`）。听觉优先状态机 +
+      `InvestigateNoiseGoal` + 服务端配置 `hearing`/`noise`；修订一（审核 P2-1/P2-2+P3）：保留反应
+      目标、非玩家弱视觉、COMBAT 真实攻击 GameTest、控制器分配/留表与 VISION_FIRST 线索清理；
+      修订二（第二轮复审 P2-A/P2-B）：DWELL 继续占用 `MOVE`（停寻路不冻结物理，真
+      `GoalSelector`/`mob.tick()` 验证不被游荡抢占、RETURN 可离开）；
+      `lastAcceptedHearingTick` + 逻辑仲裁 tick 显式处理 `vision.confirmTicks=1` 同 tick
+      听觉/视觉优先级，两种优先级对照断言 live target/调查点；
+      `395 单测 / 47 类`、`All 266 required tests passed`；修订二 3 条反向验证；实机/专服/多人/
+      寻路/平衡/5 种身体攻击表现 NOT RUN。**等审核/owner 处置；`HURT` 噪音发射点待 owner。**
 - [x] **#78 S5-3（D97）`fb88c27`**：**已合入 main `a746c40`**（CI 5/5；353/42、240 GameTest；实机/HUD 画面 NOT RUN）。分支
       `feat/20261214-s5-3-noise-snapshot` / `.wt/s5-3`，基线 `origin/main` = `122e4bb`。
       只读 S2C 快照 `g2xmc:noise_hud_v1`：最近 **8** 条（`NoiseBus` 32 条窗口的最新 8 条，旧的那端
@@ -214,13 +276,12 @@
       S4 的 #56/#61/#64/#65、#67 的 D91 与 S5-1（#69/D94）都没进过它，而且 S3c 那条还写着
       「同 tick 外部源槽变更约束仍待完成」（D91 已关闭）。**需要单独一轮**把它重写到当前状态，
       不要在每个功能 PR 里塞一行（只会让它更不一致）。
-- [ ] 新决策编号从 **D98** 起（D91=#67 槽位写计数、D92=S4-4a、D93=S4-4b-1、D94=#69 S5-1 噪音
-      模型、D95=#73 S5 目标侧、D96=#76 S5-2、**D97=#78 S5-3 只读噪音快照** 均已占用；
-      S4-4a 的复审修订写在 **D92 修订一**、不占新号）；索引行与正文标题同时改。D91/D94 的正文
-      已随 #67 / #69 在 main `1ca95b1` 上，**D95 的正文已随 #74 进 main `e237281`**，
-      **D96 的正文随 #76 进 main `05df83c`**，**D97 的正文只在 #78（Draft）上**——
-      #78 合入前不要把 D97 当成 main 的事实来引用，也不要在本 docs 分支重抄一份 D97
-      （重抄会让索引/正文在合并前漂移，合并时冲突；D95 那次是唯一例外，已记明理由）。
+- [ ] 新决策编号从 **D102** 起（D91=#67 槽位写计数、D92=S4-4a、D93=S4-4b-1、D94=#69 S5-1 噪音
+      模型、D95=#73 S5 目标侧、D96=#76 S5-2、D97=#78 S5-3、D100=#87 S6-1、**D101=本 PR S6-2
+      听觉优先状态机 + 服务端配置** 均已占用；S4-4a 的复审修订写在 **D92 修订一**、不占新号）；
+      索引行与正文标题同时改。D91/D94 的正文已随 #67 / #69 在 main `1ca95b1` 上，**D95 的正文
+      已随 #74 进 main `e237281`**，**D96 的正文随 #76 进 main `05df83c`**。D97/D100/D101 的
+      正文在 main 或本 Draft PR 上，**D101 未合入前不要把 D101 当成 main 的事实来引用**。
 - [ ] 不把未跑的实机项写成 PASS；写 `NOT RUN` / `BLOCKED` 并注明原因。
 - [ ] **发现（仍未收口）**：`DecisionsIndexTest` 只校验 `DECISIONS.md` 的索引↔正文，
   **不覆盖** `handoffs/program/PLAN.md` 的决策索引——`PLAN.md` 里的 `D91=#67`、`D94=#69`

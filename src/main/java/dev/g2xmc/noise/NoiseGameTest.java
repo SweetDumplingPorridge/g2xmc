@@ -19,6 +19,9 @@ import dev.g2xmc.entity.NecromorphCreeper;
 import dev.g2xmc.entity.NecromorphMob;
 import dev.g2xmc.entity.Necromorphs;
 import dev.g2xmc.entity.Variant;
+import dev.g2xmc.hearing.AlertState;
+import dev.g2xmc.hearing.HearingController;
+import dev.g2xmc.hearing.HearingState;
 import dev.g2xmc.registry.G2Components;
 import dev.g2xmc.registry.G2Items;
 import dev.g2xmc.world.NecromorphSpawner;
@@ -336,23 +339,22 @@ public final class NoiseGameTest {
 	}
 
 	/**
-	 * An explosion points the necromorph at the player nearest to <b>that mob</b> —
-	 * not at the player nearest to the blast — and a plain zombie is left alone.
+	 * S6-2 (D101) update of the old D95 retarget test: a noise no longer chooses a
+	 * player. The hearing box and {@link NecromorphMob} set are unchanged, but the
+	 * response is to investigate the <b>blast position</b>, not to lock onto the
+	 * player nearest the mob.
 	 *
 	 * <p>Both players sit inside the {@code 40 x 20 x 40} box and inside the mob's
-	 * 20-block radius, but in the opposite order: {@code nearBlast} stands on the
-	 * blast and 6 blocks from the mob, {@code nearMob} stands 10 blocks from the
-	 * blast and 4 blocks from the mob. "Nearest to the mob" and "nearest to the
-	 * explosion" are therefore different answers, so the assertion tells the two
-	 * rules apart instead of restating one of them.
-	 *
-	 * <p>The body comes from the shipping spawn path
-	 * ({@link NecromorphSpawner#spawn}), so it carries whatever tags the real
-	 * spawner applies; the tag is asserted next to the type so a future change to
-	 * either one is visible here.
+	 * 20-block radius, in opposite orders (one nearest the blast, one nearest the
+	 * mob). Neither ordering may produce a target now: the state must be
+	 * {@code SEARCHING} with the blast as the investigation point and the mob's
+	 * target must stay {@code null}, while the plain zombie control is untouched.
+	 * The old "nearest to the mob" assertion is replaced by this stronger one per
+	 * the owner's S6-2 ruling; the box/radius/bystander assertions are kept.
 	 */
 	@GameTest(maxTicks = 60)
-	public void anExplosionRetargetsTheNecromorphNearestToTheMob(GameTestHelper helper) {
+	public void anExplosionMakesTheNecromorphInvestigateTheBlastWithoutGrantingATarget(
+			GameTestHelper helper) {
 		NoiseBus.clear();
 		ServerLevel level = helper.getLevel();
 		Mob necromorph = NecromorphSpawner.spawn(level, helper.absolutePos(new BlockPos(6, 2, 4)),
@@ -401,10 +403,17 @@ public final class NoiseGameTest {
 					"the explosion must still resolve to the shipped 20-block radius, was "
 							+ NoiseBus.lastRadius());
 
+			HearingState state = HearingController.state(necromorph);
+			helper.assertTrue(state != null && state.state() == AlertState.SEARCHING,
+					"the explosion loudness must move the body to SEARCHING, was "
+							+ (state == null ? "no state" : state.state()));
+			helper.assertTrue(state != null && blast.equals(state.investigatePoint()),
+					"the investigation point must be the blast position, was "
+							+ (state == null ? "no state" : state.investigatePoint()));
 			LivingEntity target = necromorph.getTargetUnchecked();
-			helper.assertTrue(target == nearMob,
-					"the player nearest to the mob must be the noise target, was "
-							+ (target == nearBlast ? "the player nearest to the blast" : target));
+			helper.assertTrue(target == null,
+					"a sound must not grant a target (not the player nearest the blast, not the "
+							+ "one nearest the mob), targeted " + target);
 			helper.assertTrue(bystander.getTargetUnchecked() == bystanderBefore,
 					"a plain zombie is not a necromorph, its target must not move, was "
 							+ bystander.getTargetUnchecked());
@@ -416,25 +425,13 @@ public final class NoiseGameTest {
 	}
 
 	/**
-	 * A downed player is never the player the noise picks (D83).
-	 *
-	 * <p>Two players are in range and the downed one is nearer to the mob, so the
-	 * two possible answers are different:
-	 *
-	 * <ul>
-	 *   <li>the loop skips the downed player and picks the standing one — correct;</li>
-	 *   <li>the loop picks the downed player and {@code Mob.setTarget} silently drops
-	 *       it, so the mob ends up with <b>no</b> target even though an attackable
-	 *       player was in range — the bug this pins.</li>
-	 * </ul>
-	 *
-	 * <p>A single downed player in range would not distinguish those two: vanilla's
-	 * {@code Mob.asValidTarget} already refuses a downed target through the variants'
-	 * {@code canAttack}, so the assertion would pass with the filter removed. That is
-	 * why the standing player is here.
+	 * S6-2 (D101) update of the D83 noise-target test: a sound never chooses any
+	 * player as a target, downed or standing. The downed flag is still set up so
+	 * the fixture proves the new rule holds even when a downed player is nearer,
+	 * and the body must still enter {@code SEARCHING} at the blast position.
 	 */
 	@GameTest(maxTicks = 60)
-	public void aDownedPlayerIsNeverTheChosenNoiseTarget(GameTestHelper helper) {
+	public void aNoiseNeverTargetsADownedPlayerOrAnyPlayer(GameTestHelper helper) {
 		NoiseBus.clear();
 		ServerLevel level = helper.getLevel();
 		ServerPlayer downed = survivalPlayer(helper);
@@ -473,9 +470,15 @@ public final class NoiseGameTest {
 			LivingEntity target = necromorph.getTargetUnchecked();
 			helper.assertTrue(target != downed,
 					"a downed player must not be the chosen noise target");
-			helper.assertTrue(target == standing,
-					"the noise must fall through to the next attackable player, targeted "
-							+ target);
+			helper.assertTrue(target == null,
+					"a noise must not choose a target at all now (S6-2), targeted " + target);
+			HearingState state = HearingController.state(necromorph);
+			helper.assertTrue(state != null && state.state() == AlertState.SEARCHING,
+					"the explosion must move the body to SEARCHING, was "
+							+ (state == null ? "no state" : state.state()));
+			helper.assertTrue(state != null && blast.equals(state.investigatePoint()),
+					"the investigation point must be the blast position, was "
+							+ (state == null ? "no state" : state.investigatePoint()));
 			NoiseBus.clear();
 			helper.succeed();
 		} finally {

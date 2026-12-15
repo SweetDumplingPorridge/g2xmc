@@ -17,7 +17,6 @@ import net.minecraft.world.entity.ai.goal.RangedAttackGoal;
 import net.minecraft.world.entity.ai.goal.WaterAvoidingRandomStrollGoal;
 import dev.g2xmc.combat.Downed;
 import net.minecraft.world.entity.ai.goal.target.HurtByTargetGoal;
-import net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal;
 import net.minecraft.world.entity.monster.zombie.Zombie;
 import net.minecraft.world.entity.monster.RangedAttackMob;
 import net.minecraft.server.level.ServerPlayer;
@@ -58,14 +57,17 @@ public class NecromorphEntity extends Zombie implements RangedAttackMob, Necromo
 	@Override
 	protected void registerGoals() {
 		this.goalSelector.addGoal(0, new FloatGoal(this));
+		// S6-2 (D101): the hearing state machine drives investigation movement and only
+		// weak vision confirmation (or an existing combat target) writes setTarget.
+		// No wide-area NearestAttackableTargetGoal is registered; HurtByTargetGoal stays
+		// so a hit body still retaliates (Zombie.java registers it the same way).
+		this.goalSelector.addGoal(1, new InvestigateNoiseGoal(this));
 		this.goalSelector.addGoal(2, new MeleeAttackGoal(this, 1.0, false));
 		this.goalSelector.addGoal(3, new RangedAttackGoal(this, 1.0, 40, 15.0f));
 		this.goalSelector.addGoal(7, new WaterAvoidingRandomStrollGoal(this, 1.0));
 		this.goalSelector.addGoal(8, new LookAtPlayerGoal(this, Player.class, 8.0f));
 		this.goalSelector.addGoal(8, new RandomLookAroundGoal(this));
-		// Adds filtered targets alongside the inherited zombie goals; canAttack
-		// rejects downed players on both sets.
-		Necromorphs.addTargets(this, this.targetSelector);
+		this.targetSelector.addGoal(1, new HurtByTargetGoal(this));
 	}
 
 	@Override

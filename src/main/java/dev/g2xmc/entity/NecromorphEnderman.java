@@ -15,7 +15,10 @@ public class NecromorphEnderman extends EnderMan implements NecromorphMob {
 	@Override
 	protected void registerGoals() {
 		super.registerGoals();
-		Necromorphs.addTargets(this, this.targetSelector);
+		// S6-2 (D101): remove only the wide-area auto-target goal; the stare-to-anger
+		// EndermanLookForPlayerGoal, HurtByTargetGoal and ResetUniversalAngerTargetGoal stay.
+		this.targetSelector.removeAllGoals(Necromorphs::isWideAreaTargetGoal);
+		this.goalSelector.addGoal(1, new InvestigateNoiseGoal(this));
 	}
 
 	@Override

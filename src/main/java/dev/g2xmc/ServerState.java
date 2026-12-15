@@ -56,7 +56,9 @@ public final class ServerState {
 		int plates = dev.g2xmc.combat.G2Armor.clearAll();
 		int downed = dev.g2xmc.combat.Downed.clearAll();
 		int budgets = dev.g2xmc.net.RequestBudget.clearAll();
+		int alerts = dev.g2xmc.hearing.HearingController.clear();
 		int noise = dev.g2xmc.noise.NoiseBus.clear();
+		dev.g2xmc.config.ServerConfig.reset();
 		int noiseHud = dev.g2xmc.noise.NoiseHud.clearAll();
 		int foodTimers = dev.g2xmc.combat.FoodTimers.clearAll();
 		int eating = dev.g2xmc.combat.CombatEating.clearAll();
@@ -65,10 +67,10 @@ public final class ServerState {
 				+ "{} combat states, {} fire gates, {} roll cooldowns, {} weapon swaps, {} aim states, "
 				+ "{} recoil stacks, {} melee cooldowns, {} danger zones, {} stat caches, "
 				+ "{} combat sessions, {} combat pools, {} armour plates, {} downed states, "
-				+ "{} request-budget holders, {} noise records, {} noise HUD windows, {} food timers,"
-				+ " {} eat requests, {} backpack sessions",
+				+ "{} request-budget holders, {} alert states, {} noise records, {} noise HUD windows, "
+				+ "{} food timers, {} eat requests, {} backpack sessions",
 				G2xmc.MOD_ID, markers, bars, cooldowns, combat, fireGates, rolls, swaps, aims, recoils, melee,
-				zones, statCaches, sessions, pools, plates, downed, budgets, noise, noiseHud, foodTimers,
-				eating, backpacks);
+				zones, statCaches, sessions, pools, plates, downed, budgets, alerts, noise, noiseHud,
+				foodTimers, eating, backpacks);
 	}
 }

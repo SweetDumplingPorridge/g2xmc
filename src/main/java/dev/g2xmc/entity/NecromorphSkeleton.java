@@ -15,7 +15,9 @@ public class NecromorphSkeleton extends Skeleton implements NecromorphMob {
 	@Override
 	protected void registerGoals() {
 		super.registerGoals();
-		Necromorphs.addTargets(this, this.targetSelector);
+		// S6-2 (D101): remove only the wide-area auto-target goals; HurtByTargetGoal stays.
+		this.targetSelector.removeAllGoals(Necromorphs::isWideAreaTargetGoal);
+		this.goalSelector.addGoal(1, new InvestigateNoiseGoal(this));
 	}
 
 	@Override

@@ -101,6 +101,7 @@
 | [D98](#d98--s4-4b-2a-背包手配件屏幕与访问协商) | 2026-12-14 | S4-4b-2a：背包手配件屏幕（J）、可选 `attachment_access_v1` 访问协商、复用 D93 意图 | 已随 #79 合入 main `49ef4b7`；仅背包手，不含 LOADOUT/2b 获取；实机/画面/多人 NOT RUN |
 | [D99](#d99--s4-4b-2b-开发期配件补给) | 2026-12-14 | S4-4b-2b：开发期配件补给 `g2xmc:attachment_sample_v1`（单字节槽码、服务端选物品/数量/目标格、复用 D98 门控与 D93 预算） | 已随 #81 合入 main `efe8bee`（产品 head `c8d03c0`，原 head `3fd019e`；base `91f8940`）；仅开发测试，不是正式获取/经济；实机/专服/多人 NOT RUN |
 | [D100](#d100--s6-1-听觉记忆只读) | 2026-12-15 | S6-1：听觉记忆（只读）`HearingMemory` + `NoiseBus#lastHeard` | 已实现（Draft PR，分支 `feat/20261215-s6-1-hearing-memory`）；只记录、不迁移状态、不改 AI；S6-2 迁移条件待 owner；实机/多人 NOT RUN |
+| [D101](#d101--s6-2-听觉优先警觉状态机与服务端配置) | 2026-12-15 | S6-2：听觉优先警觉状态机（CALM/SUSPICIOUS/SEARCHING/COMBAT/RETURN）+ `InvestigateNoiseGoal` + 服务端统一配置 `config/g2xmc-server.json`（`hearing`/`noise`） | 本 PR Draft（分支 `feat/20261215-s6-2-hearing-state`）；**取代 D95 的最近玩家 `setTarget`**，保留 `AABB.ofSize(position,2r,r,2r)` 盒；**修订二**：DWELL 继续占用 `MOVE`、同 tick 优先听觉仲裁（`vision.confirmTicks=1`）；实机/专服/多人/寻路 NOT RUN |
 
 ---
 
@@ -2858,5 +2859,247 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
   "盒外不记"那条**结构上**抓不到漏记（它断言的是"没有"），所以不把它算进反向验证。
   真实客户端 / 专服 / 多人 / AI 行为变化 **NOT RUN**。
 - **编号说明**：本条按 **D100** 落地；新编号从 **D101** 起。
+
+## D101 — S6-2 听觉优先警觉状态机与服务端配置
+
+- **日期**：2026-12-15
+- **背景**：owner 在 PR #87 评论（2026-12-15）给出 S6-2 裁决：尸变体视觉很差、**听觉优先**；
+  听觉判定直接沿用 `NoiseBus` 的 `AABB.ofSize(position, 2*r, r, 2*r)`（水平半宽 `r`、竖直半高
+  `r/2`，包围盒相交语义，**不改球形、不额外加视线判定**）。声音只让尸变体调查**声源位置**，
+  不凭空获取玩家身份或实时位置；因此 `NoiseBus.emit` 不再直接 `mob.setTarget(nearestPlayer)`
+  ——**D95 的「最近玩家 setTarget」被 S6-2 取代，盒子几何与 `NecromorphMob` 判据保留**。无新的
+  有效声音时，才依赖近距离、无遮挡的弱视觉。已有追击期间，由足以升级警觉的新声音优先；低响度
+  单条杂音不打断追击；**同一条听觉记忆 / 同一个 `sequence` 只消费一次**。本条按原文落地。
+- **决策 1（听觉优先状态机）**：新增纯逻辑 `hearing/AlertState`（`CALM` / `SUSPICIOUS` /
+  `SEARCHING` / `COMBAT` / `RETURN`）、`HearingState`（每身体的可变状态与计时器）、
+  `HearingStateMachine`（可注入 `ServerConfig.Hearing`，无世界依赖）、`HearingController`
+  （服务端静态表 `WeakHashMap<Mob, HearingState>` + tick 控制器）。`SUSPICIOUS`（单条达到低门槛
+  的低响度线索）与 `SEARCHING`（高响度或重复升级）都走调查点的**共用搜索预算**，区别在到达
+  方式与测试断言。`NoiseBus.emit` 在既有盒内为每只尸变体先写 `HearingMemory`，再把同一
+  `HearingMemory` 交给 `HearingController.onHeard`；**删除**原来的「离怪最近玩家」筛选与
+  `setTarget` 直连。
+- **决策 2（全部默认值、范围与配置键）**：服务端配置是 `config/g2xmc-server.json`，可用
+  `-Dg2xmc.config=<path>` 覆盖；只在逻辑服务端 `SERVER_STARTING` 读取/安装，客户端无入口
+  （无网络包/无命令/无客户端读取）。模块只含 `hearing` 与 `noise`；**不迁移全项目存量参数**。
+  | 配置键 | 默认 | 单位 / 范围 |
+  | --- | ---: | --- |
+  | `hearing.loudness.suspicious` | 0.25 | 响度，0–10，必须 ≤ `searching` |
+  | `hearing.loudness.searching` | 0.90 | 响度，0–10 |
+  | `hearing.repeat.windowTicks` | 60 | tick，1–1200 |
+  | `hearing.repeat.count` | 2 | 次，2–10 |
+  | `hearing.search.walkTicks` | 160 | tick，1–1200 |
+  | `hearing.search.dwellTicks` | 100 | tick，0–1200 |
+  | `hearing.return.ticks` | 160 | tick，1–1200 |
+  | `hearing.targetLoss.ticks` | 20 | tick，0–200 |
+  | `hearing.vision.range` | 6.0 | 格，0–64 |
+  | `hearing.vision.fovDegrees` | 70 | 度（总角），0–360 |
+  | `hearing.vision.confirmTicks` | 8 | tick，1–200 |
+  | `hearing.priority` | `HEARING_FIRST` | `HEARING_FIRST` / `VISION_FIRST` |
+  | `noise.fire` | 1.4 | 权重，>0 |
+  | `noise.reload` | 0.6 | 权重，>0 |
+  | `noise.move` | 0.5 | 权重，>0 |
+  | `noise.block` | 0.8 | 权重，>0 |
+  | `noise.skill` | 1.0 | 权重，>0 |
+  | `noise.hurt` | 0.7 | 权重，>0 |
+  | `noise.explosion` | 2.5 | 权重，>0 |
+  | `noise.blocksPerLoudness` | 8.0 | 格/响度，>0 |
+  | `noise.maxRadius` | 128.0 | 格，>0，硬安全上界 128（超过夹到 128） |
+  缺文件/缺模块/缺键静默使用默认；类型错误记录日志并回退默认；数值越界记录日志并夹到范围；
+  `suspicious > searching` 时把 `suspicious` 夹到 `searching`；`maxRadius` 非正/非有限回退
+  128、超过 128 夹到 128（模型构造器也拒绝 >128）。`WeightedNoiseModel` 新增接收
+  `weights / blocksPerLoudness / maxRadius` 的构造器；默认配置仍返回 `WeightedNoiseModel.DEFAULT`
+  同一实例，现有默认数值逐位不变。服务端启动调用 `ServerConfig.init()` 安装模型与状态机；
+  `ServerState.reset` 清 `HearingController` 并把配置/模型恢复默认。
+- **决策 3（响度规则、重复升级与消费一次）**：解析后的 `loudness ≥ suspicious` → `SUSPICIOUS`，
+  `≥ searching` → 直接 `SEARCHING`；门槛与用于求 `r` 的类型权重分开。`repeat.windowTicks` 内
+  听到 `repeat.count` 条**不同 sequence** 且达到低门槛 → `SEARCHING`，去最新有效声源；窗口按
+  tick 过期后重新计数（边界含窗口长度：相差 60 tick 仍算在内，61 tick 过期）。同一个 sequence
+  只消费一次（重复/更旧的 sequence 直接忽略，不计入重复窗口、不重置搜索）。低响度线索在
+  `SUSPICIOUS`/`SEARCHING`/`RETURN` 中更新调查点并重置搜索预算；`RETURN` 中新线索重新调查且
+  保留原起始锚点。
+- **决策 4（搜索/停留/返回与不可达超时）**：走向调查点最多 `search.walkTicks`（不可达或走不到
+  也超时）；到达（3D 距离 ≤ 2 格）后停留 `search.dwellTicks`；停留期间无新线索 → `RETURN`；
+  返回起始锚点或超过 `return.ticks` → `CALM`。`search.dwellTicks=0` 到达即返回。`SUSPICIOUS` 与
+  `SEARCHING` 共用这些预算；`InvestigateNoiseGoal` 只读状态（`SUSPICIOUS`/`SEARCHING` 走
+  `WALK` 时去调查点，`RETURN` 去锚点，`DWELL`/`COMBAT`/`CALM` 不接管移动），注册在全部 5 种
+  `Necromorph*` 身体的 `goalSelector`（优先级 1，`MOVE`/`LOOK`），不覆盖 `COMBAT`。
+- **决策 5（弱视觉确认与优先级分支）**：弱视觉候选必须存活、可攻击（排除倒地/创造/旁观）、
+  距离 ≤ `vision.range`、在 `vision.fovDegrees` 总角水平视野内（±一半）、且 `hasLineOfSight`
+  无遮挡；同一候选连续 `vision.confirmTicks` 个 tick 才确认进入 `COMBAT` 并 `setTarget`；候选
+  消失/切换会重置进度。默认 `HEARING_FIRST`：新有效声音**重置视觉确认进度**并优先调查声源。
+  `VISION_FIRST` 作为可配置分支实现（不默认启用）：声音不重置视觉进度，视觉确认/已有目标优先
+  于听觉（含追击中不被大声打断）；单测覆盖该分支。**只有 `COMBAT` 才设置 `mob.setTarget(...)`，
+  且只由弱视觉确认或既有目标（宽限期内保留）产生**；为了保证这一点，移除尸变体上自动
+  `targetSelector` 目标获取（`Necromorphs.addTargets` 删除、各子类清空继承的 target goals），
+  避免 36 格原地「看到就锁」的旧行为绕过弱视觉与听觉优先。
+- **决策 6（丢目标 20 tick 与最后确认位置）**：`COMBAT` 中每 tick 检查当前目标：有效且有视线则
+  刷新 `lastConfirmedTargetPos` 与计时；丢视线容忍 `targetLoss.ticks`（默认 20），期间保留既有
+  目标；宽限期内满足升级条件的新声音（`HEARING_FIRST`）清目标并去新声源调查；达到 20 tick 仍
+  不可见/无效则 `setTarget(null)`，转入 `SEARCHING` 走向**最后确认的位置**（不是玩家实时位置），
+  搜索期间不持续追踪不可见目标。单个低响度杂音不打断追击；默认 `HEARING_FIRST` 下高响度或
+  达到重复升级条件的新声音优先（`VISION_FIRST` 分支除外）。
+- **决策 7（`ServerState.reset` 与 `NoiseBus.clear` 生命周期）**：`HearingController.clear()`
+  清空全部弱键状态；`NoiseBus.clear()` 一并清空听觉记忆与状态（保持历史计数返回值口径不变）；
+  `ServerState.reset` 在清 `NoiseBus` 前调用 `HearingController.clear()`（日志新增 `{} alert
+  states`），并调用 `ServerConfig.reset()` 恢复默认配置与默认 `WeightedNoiseModel`。控制器
+  `HearingController.tick(server)` 注册在 common 的 `ServerTickEvents.END_SERVER_TICK`：只推进
+  **已跟踪状态**与**存活玩家周围弱视觉范围盒内**的 `NecromorphMob`，不每实体每 tick 全量扫描。
+- **S5 测试按新裁决更新（非删弱）**：`NoiseGameTest` 的旧 D95 测试
+  `anExplosionRetargetsTheNecromorphNearestToTheMob` 改为
+  `anExplosionMakesTheNecromorphInvestigateTheBlastWithoutGrantingATarget`（保留盒/半径/普通僵尸
+  对照断言，改为断言 `SEARCHING` + 调查点=爆炸点 + `target == null`）；旧 D83 测试
+  `aDownedPlayerIsNeverTheChosenNoiseTarget` 改为 `aNoiseNeverTargetsADownedPlayerOrAnyPlayer`
+  （保留倒地/站立玩家与半径前置，断言任何玩家都不是 target 且仍在爆炸点 `SEARCHING`）。
+  S6-1 的记忆测试全部原样保留。
+- **测试/证据**：本机 JDK 25，`build` **393 单测 / 47 类** 0 失败 0 错误 0 跳过（基线 359/43；
+  新增 `ServerConfigTest` 11、`HearingStateMachineTest` 17、`HearingVisionTest` 3、
+  `ConfiguredNoiseModelTest` 3）；`runGameTest` **`All 258 required tests passed`**（基线 247 +
+  `HearingStateGameTest` 11，另更新 2 条旧 S5 测试名称/断言不改计数）。新增覆盖：非默认配置改变
+  门槛与超时、同 sequence 只消费一次、两条不同 sequence 在 60 tick 内升级、搜索到达/停留/返回/
+  不可达超时、丢视线 20 tick 后不再 setTarget、宽限期大声改去新声源/低响度不打断、弱视觉 8 tick
+  确认与听觉优先重置、在位玩家不在 6 格时不因声音获得 target、盒外（13 格竖直）不触发且按包围盒
+  相交写前置、全部 5 种身体注册 `InvestigateNoiseGoal`。一次整轮 `runGameTest` 首跑撞既有偶发
+  `SliceGameTest.skeletonKeepsItsBody`（转化 cap 内 0 只，见 `TODO.md` 偶发清单），下一次重跑
+  **258/258 全绿**；不把该偶发归因于本切片，也不弱化该断言。
+  **反向验证（改坏→精确失败→恢复）**：
+  1. 拆响度门槛（删 `loudness < suspicious` 检查）→ 单测 2 条红：
+     `thresholdsUseLoudnessAndIncludeTheBoundaries`: `a below-suspicious memory must not be consumed ==> expected: <false> but was: <true>`；
+     `nonDefaultLoudnessThresholdsChangeTheTransitions`: `0.3 is below the configured 0.5 suspicious threshold ==> expected: <false> but was: <true>`；
+  2. 拆同 sequence 去重（`if (false && memory.sequence() <= ...)`）→ 单测
+     `sameSequenceIsConsumedOnlyOnce`: `the same sequence must be refused even with a new position ==> expected: <false> but was: <true>`；
+  3. 拆听觉优先视觉进度重置 → 单测 `hearingFirstResetsVisionProgressAndWinsTheConflict`:
+     `the sound reset vision confirmation progress ==> expected: <0> but was: <7>`；
+  4. 拆盒外（`NoiseBus` 盒竖直从 `radius` 改 `radius * 2`）→ GameTest
+     `g2xmc:hearing_state_game_test_a_body_outside_the_box_does_not_react: a body outside the 2r x r x 2r box must not react, state was dev.g2xmc.hearing.HearingState@... on tick 0`。
+  四处恢复后重新完整 `build` 与 `runGameTest` 全绿，`git diff` 无探针残留。
+- **未验证 / 不声称（NOT RUN）**：真实客户端、专用服务端与多人同步、实际寻路/追击手感、
+  视觉遮挡与 FOV 的真实观感、数值平衡（默认值是 owner 给出的锚点，未做试玩调参）、
+  原版客户端、`config/g2xmc-server.json` 在真实专服目录的读写（仅单测/GameTest 覆盖解析与
+  `-Dg2xmc.config` 属性路径）。GameTest 只证明无头逻辑，不构成实机 PASS。
+- **编号说明**：D101 按本条落地；下一号 **D102**。
+- **修订一（PR #90 审核 P2-1 / P2-2 + P3，2026-12-15）**：不改默认值，不重写状态机；
+  修订决策 5 的「移除全部 targetSelector」为**只移除广域自动索敌**，并把弱视觉目标从
+  只扫玩家扩到任意可攻击的 `LivingEntity`。
+  1. **保留/移除哪些原版 target 目标（26.2 实核）**：四个 `super.registerGoals()` 派生的身体
+     （`NecromorphCreeper` / `NecromorphSkeleton` / `NecromorphSpider` / `NecromorphEnderman`）
+     现在用 `Necromorphs::isWideAreaTargetGoal` 过滤，只移除
+     `NearestAttackableTargetGoal`（含 `Spider.SpiderTargetGoal` 这类原版派生），保留
+     `HurtByTargetGoal`、`EndermanLookForPlayerGoal`（对视激怒；26.2 里它是
+     `NearestAttackableTargetGoal` 的私有子类，按外层 `EnderMan` + 类名识别并显式保留）、
+     `ResetUniversalAngerTargetGoal` 以及所有非目标 `goalSelector` 目标。
+     `NecromorphEntity` 不调用 `super.registerGoals()`，因此**补注册**
+     `targetSelector.addGoal(1, new HurtByTargetGoal(this))`（与 `Zombie` 同一构造器）。
+     受击反应与对视激怒都不影响弱视觉 6 格 / 听觉优先；全仓仍**没有** `HURT` 噪音发射点
+     （受击只靠原版 `HurtByTargetGoal` 反击，不产生噪音）——这条仍按审核 R-3 交实机记录。
+  2. **受击目标不被控制器清掉**：`HearingController.step` 在非 `COMBAT` 状态从不写
+     `setTarget(null)`（只有 `COMBAT` 丢目标/无效目标或 `onHeard` 从 `COMBAT` 升级打断时才清），
+     所以 `HurtByTargetGoal` 设的 target 在 CALM 下保持不变；`InvestigateNoiseGoal` 在
+     `mob.getTargetUnchecked() != null` 时让出移动控制，原版 `MeleeAttackGoal` 可照常反击。
+     `weakVisibleTarget` 的候选**从 `ServerPlayer` 扩到 `LivingEntity`**：同维度、alive、
+     非 spectator、`Necromorphs.canAttack`、非 `NecromorphMob`、非创造/旁观/倒地玩家、6 格、
+     水平 FOV 70°、`hasLineOfSight`、连续 8 tick；因此村民 / 铁傀儡 / 海龟 / 末影螨在 6 格内
+     仍可被弱视觉确认（不是永久丢失）。扫描锚点保持既有性能约束：每 tick 只推进已跟踪状态与
+     存活玩家周围 `range + 2` 盒内的 `NecromorphMob`（非玩家候选不新增全实体扫描；已在跟踪
+     表内的身体每 tick 都会扫 `LivingEntity` 候选）。
+  3. **非玩家 COMBAT 目标按 UUID 在 `ServerLevel` 解析**：`HearingController` 用 26.2 的
+     `Level#getEntity(UUID)`（`Level.java:864`，同维度实体表）取回 `LivingEntity`；找不到
+     或不再是 `LivingEntity` 即视为无效目标（走既有 20 tick 宽限/丢失路径）；不再走
+     `PlayerList#getPlayer`，所以村民等非玩家目标在 `COMBAT` 中能保持并刷新最后确认位置。
+  4. **P2-2「COMBAT 之后真的会攻击」自动覆盖**：新增 GameTest
+     `confirmedCombatTargetIsActuallyAttacked` —— 弱视觉确认 `COMBAT` 后，手动 tick 该身体，
+     断言真实原版 `MeleeAttackGoal` 把确认目标（村民，可受伤的 `LivingEntity`）的血量打下；
+     测试期间临时把 `LevelData` 的 `gameTime` 抬到 ≥1000（绕开 `MeleeAttackGoal.canUse` 的
+     20 tick 获取门槛，GameTest 主体同步执行时 gameTime 停在 7），结束后恢复。**说明**：夹具
+     `ServerPlayer`（`placeNewPlayer` + `EmbeddedChannel`）在 26.2 里
+     `ServerPlayer#isInvulnerableTo` 因 `!connection.hasClientLoaded()` 恒为 true
+     （`ServerPlayer.java:1265`），所以 mock/夹具玩家无法掉血；按审核建议改用可受伤的
+     `LivingEntity`（村民）断言真实掉血。该测试覆盖到「弱视觉确认 → 真实原版近战目标造成伤害」，
+     不覆盖骷髅射箭 / 蜘蛛扑咬 / 苦力怕膨胀 / 末影人近战或寻路手感（仍按审核 R-2 交实机）。
+     新增其余 P2-1 GameTest：`wideAutoTargetGoalIsRemovedButReactionGoalsStay`（读
+     `Mob#targetSelector` 只读内省，钉住每个身体保留 `HurtByTargetGoal`、末影人保留对视目标、
+     无 `NearestAttackableTargetGoal`）、
+     `removedAutoTargetGoalDoesNotLockOntoAPlayerInSight`（正面 3 格有视线玩家被 tick 200 次
+     仍不被自动锁定）、`hurtByTargetRetaliatesAndTheHearingControllerLeavesItAlone`（背后
+     受击后 `HurtByTargetGoal` 设 target，控制器 5 tick 不清除、状态保持 CALM）、
+     `weakVisionConfirmsANonPlayerLivingEntityAndKeepsItInCombat`（村民 8 tick 确认 `COMBAT`，
+     之后 3 tick 通过 UUID 解析保持目标且不涨丢失计数）。
+  5. **P3 顺手项**：`NecromorphEntity` 删除未使用的 `NearestAttackableTargetGoal` import；
+     `docs/PLAN.md` 新增「服务端配置按模块迁移、新功能参数随功能提供」计划项（§10）；
+     `HearingController.tick` 去掉每 tick 的 `ArrayList` 拷贝与 `HashSet` 记录集（直接迭代弱表
+     并用迭代器清理），发现扫描只在确有可见候选时创建状态对象（不再 `computeIfAbsent` 后同 tick
+     删掉），且**回到 CALM 且没有视觉进度/线索/目标的状态条目会从表里移除**（弱键清理保留；
+     同一 sequence 只消费一次由状态机在单个状态实例内保证，生产端每次 emit 都是新 sequence 且
+     不重放）；`VISION_FIRST` + `COMBAT` 时声音只消费 sequence、不累积 `recentClues`
+     （避免旧重复计数被带进下一次搜索），`HearingStateMachineTest > visionFirstKeepsProgressAndWinsTheConflict`
+     追加断言（更强断言，不删原断言）。
+  6. **测试/证据（修订一）**：`build` **393 单测 / 47 类**（本修订只改既有单测加断言，不新增
+     单测方法）、`runGameTest` **`All 263 required tests passed`**（原 258 + 5 条新
+     `HearingStateGameTest`）。三条反向验证（改坏→精确失败→恢复）：① 删掉
+     `NecromorphEntity` 的 `HurtByTargetGoal` 注册 → 2 条红
+     （`wideAutoTargetGoalIsRemovedButReactionGoalsStay: body type 0 must keep HurtByTargetGoal so it retaliates, has []`
+     与 `hurtByTargetRetaliatesAndTheHearingControllerLeavesItAlone: HurtByTargetGoal must set the attacker as the target, was null`）；
+     ② 去掉 `NecromorphCreeper` 的 `removeAllGoals(Necromorphs::isWideAreaTargetGoal)` →
+     `wideAutoTargetGoalIsRemovedButReactionGoalsStay: body type 3 must not keep a wide-area auto-target goal, has [NearestAttackableTargetGoal, HurtByTargetGoal]`；
+     ③ 删掉 `NecromorphEntity` 的 `MeleeAttackGoal` 注册 →
+     `confirmedCombatTargetIsActuallyAttacked: the vanilla melee attack goal must actually damage the confirmed target, target health stayed at 20.0`。
+     恢复后重跑完整 `build` 393/47、`runGameTest` 263/263 全绿。
+  7. **仍未做 / NOT RUN**：第二轮独立复审提出的两条 P2（`DWELL` 期间让出 `MOVE` 可能被随机游荡
+     抢占；`hearing.vision.confirmTicks=1` 时同 tick 视觉抢回 `HEARING_FIRST`）**未在本修订
+     处理**（下一项，需单独改状态机仲裁与 Goal 控制）；`HURT` 噪音发射点仍未加；实机 / 专服 /
+     多人 / 真实寻路 / 5 种身体攻击表现 / 遮挡与 FOV 观感 / 数值平衡仍 `NOT RUN`。
+- **修订二（PR #90 第二轮独立复审 P2-A / P2-B，2026-12-15）**：只修评论 7735184777 的两条 P2
+  与必要测试；**不改裁决默认值 / 客户端 / 网络 / 配置键**，不重写状态机。
+  1. **P2-A：`DWELL` 期间不让出 `MOVE`（26.2 源码实核）**：
+     `GoalSelector` 的锁定标志只能被 `WrappedGoal#canBeReplacedBy` 抢占，其条件是
+     `this.isInterruptable() && candidate.getPriority() < this.getPriority()`（严格小于，同优先级
+     也不能替换）。`InvestigateNoiseGoal`（优先级 1，`MOVE`+`LOOK`）的 `canUse` 现在在
+     `phase == DWELL` 时仍返回 true，因此整个 DWELL 期间 goal 保持 running、`MOVE`/`LOOK` 保持
+     锁定，`WaterAvoidingRandomStrollGoal`（优先级 7）或同/低优先级游荡无法启动。DWELL 的
+     `tick`/`move` 调 `holdAt`：停止当前寻路并看向调查点，**不** `setDeltaMovement(0)`，正常
+     导航/物理保持；`isInterruptable()` 保持原版 `true`，战斗目标仍由既有的 `activeState()`
+     让出逻辑（`COMBAT` 或 `getTargetUnchecked() != null` 时返回 null）释放，不靠不可中断锁
+     压制 `SwellGoal`/攻击目标。`RETURN` 开始后 `navigationPoint()` 回到锚点并正常寻路离开。
+     新增 GameTest `dwellHoldsMoveAgainstLowerPriorityWanderAndReturnMovesAgain`：用真实
+     `GoalSelector`/`mob.tick()`（不是只调控制器）跑 20 tick DWELL，加入一个确定性的优先级 7
+     `MOVE` 测试目标（`TakeoverStrollGoal`）并断言 `InvestigateNoiseGoal` 仍 running、
+     `TakeoverStrollGoal` 未 start/tick、真实 `WaterAvoidingRandomStrollGoal` 未 running、
+     水平漂移 ≤ 0.5；然后让 dwell 到期进入 `RETURN`，断言向锚点导航缩短距离 ≥ 0.5。
+  2. **P2-B：显式同 tick 优先听觉仲裁（`vision.confirmTicks=1`）**：
+     `HearingState` 新增 `lastAcceptedHearingTick`（初值 `Long.MIN_VALUE`）；状态机 `onHeard`
+     在接受有效新声音时记录当前仲裁 tick；`observeVision(..., long now)` 在
+     `HEARING_FIRST` 且 `lastAcceptedHearingTick == now` 时**显式拒绝确认**（仍记录视觉进度，
+     但不进入 `COMBAT`、不清空调查点；下一 tick 无新声音可正常确认），不再靠“清零进度”间接
+     实现优先级。`HearingController` 增加逻辑仲裁时钟 `currentTick()`：`tick(server)` 开头取
+     当前值、末尾加一，`NoiseBus.emit` 也把该值作为 `now` 传入 `onHeard`，因此同一次控制器
+     tick 内的声音与视觉观察共享同一 tick 号，而 GameTest 冻结
+     `MinecraftServer#getTickCount()` 时仍保持“每控制器 tick 前进一次”；`clear()` 将该时钟
+     归零（连同 `NoiseBus.clear`/`ServerState.reset` 生命周期）。生产端仍是每 server tick 一次
+     `END_SERVER_TICK`，节奏与重复窗口算术不变。
+     新增对照测试：单测 `HearingStateMachineTest >
+     hearingFirstBlocksSameTickVisionConfirmationWithConfirmTicksOne`（同 tick 有效声音 + 可见
+     目标 + `confirmTicks=1` → `SUSPICIOUS`、调查点=声源、无 `targetId`；下一 tick 才确认
+     `COMBAT`）与 `visionFirstConfirmsSameTickWithConfirmTicksOne`（同条件 `VISION_FIRST` →
+     视觉确认 `COMBAT`、清调查点）；GameTest
+     `confirmTicksOneHearingFirstKeepsTheSoundThisTick`（同 tick 断言 `SUSPICIOUS` + 调查点
+     保留 + `mob.getTargetUnchecked() == null`；下一 tick 断言 `COMBAT` + live target=玩家）
+     与 `confirmTicksOneVisionFirstConfirmsTheSameTick`（同条件 `VISION_FIRST` 断言 `COMBAT` +
+     live target=玩家 + 目标 UUID + 调查点清空）。默认 `HEARING_FIRST` 行为与 `VISION_FIRST`
+     既有断言不弱化（既有单测只补上显式 tick 参数）。
+  3. **测试/证据（修订二）**：`cleanTest build` **395 单测 / 47 类**，0 失败 0 错误 0 跳过
+     （393 + 2 条新单测）；`runGameTest` **`All 266 required tests passed`**（263 + 3 条新
+     GameTest）。三条反向验证（改坏→精确失败→恢复）：
+     ① 恢复旧 DWELL 让出 `MOVE` 行为（`canUse` 只认 `navigationPoint() != null`）→ GameTest
+     `g2xmc:hearing_state_game_test_dwell_holds_move_against_lower_priority_wander_and_return_moves_again: InvestigateNoiseGoal must keep running during DWELL so MOVE stays locked on tick 0`；
+     ② 去掉同 tick 优先声音门禁（`if (false && ...)`）→ 单测
+     `HearingStateMachineTest > hearingFirstBlocksSameTickVisionConfirmationWithConfirmTicksOne FAILED — HEARING_FIRST must not let same-tick vision confirm over the accepted sound with vision.confirmTicks=1 ==> expected: <NONE> but was: <CONFIRMED>`，
+     同时 GameTest
+     `g2xmc:hearing_state_game_test_confirm_ticks_one_hearing_first_keeps_the_sound_this_tick: HEARING_FIRST must keep SUSPICIOUS on the accepted sound tick with confirmTicks=1, was COMBAT on tick 0`；
+     ③ 单独去掉“已接受优先声音”标记 `state.setLastAcceptedHearingTick(now)` → 单测
+     `the accepted sound tick must be recorded explicitly for arbitration ==> expected: <42> but was: <-9223372036854775808>`。
+     三处恢复后重跑 `cleanTest build` 395/47、`runGameTest` **266/266 全绿**，无探针残留。
+  4. **仍未做 / NOT RUN（修订二）**：`HURT` 噪音发射点仍未加（待 owner 确认）；真实客户端、
+     专用服务端 / 多人同步、真实寻路与追击手感、5 种身体各自攻击表现（骷髅射箭 / 蜘蛛扑咬 /
+     苦力怕起爆 / 末影人近战）、遮挡与 FOV 观感、数值平衡、真实专服目录下
+     `config/g2xmc-server.json` 读写均 `NOT RUN`。GameTest 只证明无头逻辑，不构成实机 PASS。
 
 

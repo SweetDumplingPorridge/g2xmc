@@ -2,8 +2,10 @@ package dev.g2xmc.noise;
 
 /**
  * Turns a {@link NoiseEvent} into the loudness and radius the rest of the mod
- * acts on: the debug readout, and the "noise attracts the infected" targeting in
- * {@link NoiseBus}.
+ * acts on: the debug readout, and the hearing box in {@link NoiseBus} that
+ * decides which bodies hear an event. Since S6-2 ({@code DECISIONS D101}) the
+ * radius no longer chooses a player target; it only bounds the
+ * {@code 2r x r x 2r} hearing box.
  *
  * <p>This is the seam S4 was missing. Before S5 the conversion lived in
  * {@code NoiseBus.radius(loudness, kind)} — a static placeholder that a
