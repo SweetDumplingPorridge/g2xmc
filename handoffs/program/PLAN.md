@@ -90,8 +90,16 @@
   `Necromorphs.blocksTargetAcquisition` + 5 个身体覆盖 `setTarget`（无 Mixin/反射）里，对
   `SUSPICIOUS`/`SEARCHING`/`RETURN` 拒绝非视觉目标（封住末影人 `EndermanLookForPlayerGoal`
   26.2 无 timestamp 重取与 5 身体 `SEARCHING` 受击假状态），`CALM` 对视/反击与 `COMBAT` 目标
-  保留；`SEARCHING` 受击口径=抑制不切 COMBAT；396 单测 / 47 类、`All 272 required tests passed`
-  （#94）；实机/专服/多人/寻路 NOT RUN。
+  保留；`SEARCHING` 受击口径=抑制不切 COMBAT（**该条已被 D102 取代**）；396 单测 / 47 类、
+  `All 272 required tests passed`（#94）；实机/专服/多人/寻路 NOT RUN。
+- **S6-3 受击反击优先于搜索（D102，#97 Draft，分支 `feat/20261216-retaliation-priority`）**：
+  参考 Blacklist 式分级感知/LKP：逻辑服务端 `ServerLivingEntityEvents.AFTER_DAMAGE` 在
+  `damageTaken > 0` 且攻击者有效（alive、同维度、非创造/旁观、非尸变体、`Necromorphs.canAttack`
+  排除倒地玩家）时，让任意状态立即进入 `COMBAT`（target=攻击者、LKP=攻击者位置、丢视线计时
+  清零、清调查阶段/视觉进度/重复线索、保留 `lastConsumedSequence` 与已有 anchor）；先设
+  `COMBAT` 再 `setTarget`，`blocksTargetAcquisition` 对非受击外部目标仍拒绝；D101 的 COMBAT 声音
+  规则不变；丢视线 20 tick 后按 D101 去 LKP 搜索再返回。不新增配置键/不改客户端/网络/渲染/
+  依赖/版本/Mixin；398 单测 / 47 类、278 GameTest；实机/专服/多人/寻路/5 身体攻击/配置读写 NOT RUN。
 
 ## 里程碑
 
@@ -100,7 +108,7 @@
 | P0 | S3 战斗背包进食 | S3a 服务端骨架、S3b 显式会话/C2S/限流、S3c 真实屏幕与进度包 | #42 已合入 `0c24633`；#47 已合入 `cc19d72`；**D91 已随 #67 合入 `f4e9636`（覆盖已挂钩入口，残余见 D91）**；普通玩家入口保持关闭直到实机 T1–T8 |
 | P1 | S4 配件 | 首版仅枪口消音器（降噪）+ 瞄具（视野/散布）；服务端数据与效果先于 UI，物品与安装 API 先于屏幕，屏幕与获取途径最后 | 配件槽位数据可持久化；消音器只改噪音、不改成命中；瞄具只改瞄准散布；无配件时数值与当前一致；GameTest 覆盖；物品 id 与配件定义 id 一致；安装/卸下不静默丢件；**意图包只带位置、服务端自解析**；**S4-4b-2a 屏幕（D98）/2b 开发期补给（D99）已合入，仅显式开关 + GAMEMASTER，普通玩家入口仍关；正式获取途径未做** |
 | P2 | S5 噪音框架 | 噪音事件总线 + 可插拔 `NoiseModel` + 只读快照契约 + 调试可视化 | 枪声/换弹/爆炸都走同一总线；消音器接入同一模型；测试可断言事件。**S5-1（D94）、目标侧（D95）与 S5-2（D96，main `05df83c`）已合入；S5-3（D97，#78 `a746c40`）提供只读 S2C 快照作为 HUD 契约（门控/频率/上限/只读）；UI 2a（D98，#79 `49ef4b7`）只做背包手屏幕，渲染/HUD 仍由云端 #75 后续**；换弹保持不受消音器（D96） |
-| P2 | S6 敌人改造 | 原版怪物属性/掉落/外观 + 听觉与警觉状态机 | 服务端权威；AI 目标与噪音一致；专服/多人安全。**S6-1 听觉记忆（D100，#87）已合入：只记录、不迁移、不改 AI；S6-2 听觉优先状态机 + 服务端配置（D101，含修订二）已随 #90 合入 main `b9e87a3`（HEARING_FIRST 默认、VISION_FIRST 可配；声音只给声源、不设 target；弱视觉 6 格/70°/8 tick；搜索/停留/返回/丢目标超时可配；DWELL 保持 MOVE、同 tick 听觉优先仲裁已修）；实机/专服/多人/寻路 NOT RUN** |
+| P2 | S6 敌人改造 | 原版怪物属性/掉落/外观 + 听觉与警觉状态机 | 服务端权威；AI 目标与噪音一致；专服/多人安全。**S6-1 听觉记忆（D100，#87）已合入：只记录、不迁移、不改 AI；S6-2 听觉优先状态机 + 服务端配置（D101，含修订二）已随 #90 合入 main `b9e87a3`（HEARING_FIRST 默认、VISION_FIRST 可配；声音只给声源、不设 target；弱视觉 6 格/70°/8 tick；搜索/停留/返回/丢目标超时可配；DWELL 保持 MOVE、同 tick 听觉优先仲裁已修）；S6-3 受击反击优先于搜索/返回 + LKP（D102，#97 Draft；受击任何状态→COMBAT/target=攻击者/LKP，D101 修订四第 4 条受击抑制已取代）；实机/专服/多人/寻路 NOT RUN** |
 | P3 | S7/S12 成长 | 等级、技能点、属性点、双轨曲线与界面 | 存档 attachment 兼容；旧档可读；不破坏现有天赋 |
 | P3 | S8 存档 | 玩家附件承载角色/等级/点数/技能 | 持久化 round-trip；`copyOnDeath` 语义有测试 |
 | P3 | S9 HUD | 弹药、冷却、护甲/生命扩展、噪音指示 | 只读服务端快照；死亡/倒地/屏幕状态不叠画 |
@@ -126,6 +134,8 @@
 4. **S6 敌人改造**：S6-1 听觉记忆已合入（D100）；S6-2（D101，已合入 `b9e87a3`）把听觉记忆接到
    `CALM/SUSPICIOUS/SEARCHING/COMBAT/RETURN` 状态机与 `InvestigateNoiseGoal`，声音只给声源位置，
    `COMBAT` 仅由弱视觉确认/既有目标产生；同时落地服务端统一配置 `hearing`/`noise` 模块。
+   S6-3（D102，#97 Draft）让受击反击优先于搜索/返回（任意状态受击 → `COMBAT` + LKP），丢视线
+   20 tick 后按 D101 去 LKP 搜索再返回，并取代 D101 修订四的 SEARCHING 受击抑制口径。
    剩余：审核/实机验收（真实寻路、专服/多人、手感与数值平衡）；`VISION_FIRST` 仅作可配置分支。
 5. **测试与实机分离**：GameTest 只证明无头逻辑；真实客户端、专服、多人、画面归测试组，
    程序组只记录未验证项。
@@ -190,6 +200,16 @@
   `EndermanLookForPlayerGoal` 等原版反应目标**（修订一）。**修订四**：控制器拥有导航
   （`SUSPICIOUS`/`SEARCHING`/`RETURN`）时，身体 `setTarget` 拒绝非视觉确认的目标；`CALM` 对视/
   反击保留，`COMBAT` 仍由弱视觉先设状态再 `setTarget`；不删原版反应 goal，不靠 Mixin/反射。
+  **修订四第 4 条（`SEARCHING` 受击抑制）已被 D102 取代**：受击是最高优先级，先进入 `COMBAT`
+  再 `setTarget`，`blocksTargetAcquisition` 仍拒绝非受击外部目标。
+
+- **受击反击优先于搜索/返回，丢视线搜 LKP（D102）**：逻辑服务端 `ServerLivingEntityEvents.AFTER_DAMAGE`
+  （无 Mixin/反射）只在 `damageTaken > 0`、受伤实体是存活 `NecromorphMob`、攻击者通过
+  `validTarget`（alive/同维度/非创造旁观/非尸变体/`Necromorphs.canAttack` 排除倒地）时触发；
+  任意状态受击 → `COMBAT`（target=攻击者、LKP=攻击者位置、丢视线计时清零、清调查阶段/视觉进度/
+  重复线索，保留 `lastConsumedSequence` 与已有 anchor）；被另一攻击者打则切换目标并重置计时。
+  受击后丢视线沿用 `hearing.targetLoss.ticks`（20）→ `SEARCHING` LKP → `RETURN`；D101 的
+  COMBAT 声音规则（低响度不打断、升级声音改道）不变；不新增配置键。
 
 - **调试读数只下发、不接受订制（D97）**：给客户端看的服务端读数一律是
   **单向 S2C 快照**——注册在 `clientboundPlay`、**不注册任何接收器**，客户端拿不到任何能改服务端
@@ -223,8 +243,9 @@
   **D98=#79（S4-4b-2a 背包手配件屏幕与访问协商）**，
   **D99=#81（S4-4b-2b 开发期配件补给）**，
   **D100=#87（S6-1 听觉记忆，只读基础设施）**，
-  **D101=#90（S6-2 听觉优先警觉状态机与服务端配置；`hearing`/`noise`；修订三见 #93/`cb53346`，修订四见 #94）**。
-- 新决策从 **D102** 起（D91–D101 都已占用，不要再抢）；
+  **D101=#90（S6-2 听觉优先警觉状态机与服务端配置；`hearing`/`noise`；修订三见 #93/`cb53346`，修订四见 #94）**，
+  **D102=#97（S6-3 受击反击优先于搜索/返回 + LKP；取代 D101 修订四第 4 条受击抑制）**。
+- 新决策从 **D103** 起（D91–D102 都已占用，不要再抢）；
   `DECISIONS.md` 索引与正文必须同步。
 - D91 已随 #67 合入 `f4e9636`，D94 已随 #69 合入 `1ca95b1`，D95 已随 #73 合入 `5ab0d74`，
   D96 已随 #76 合入 `05df83c`，D97 已随 #78 合入 `a746c40`，D98 已随 #80 合入

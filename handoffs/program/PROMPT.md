@@ -16,19 +16,29 @@
 6. 读 HANDOFF.md（只取跨组共享事实，不要改写）。
 
 当前基线（只作快速定位，过期时以 HANDOFF.md + git 为准）：
-- **main = 9b5c9df**（`fix: refuse non-visual target acquisition while hearing owns navigation (S6-2 D101 rev4) (#94)`）：
-  #94（D101 修订四）与 #93（修订三）已合入；其下 #91 记录 `857f050`、**#90 S6-2**（`b9e87a3`，D101 修订一/二）、
-  #89 HUD 视觉文档（`2a92b22`）、#87 S6-1（`e4088a4`，D100）、#85 开火键（`be0b4f0`）、
-  #81 2b（`efe8bee`，D99）、#78 S5-3（`a746c40`，D97）、#79 2a（`49ef4b7`，D98）已合入。
+- **main = f0d50e8**（`test: record the S6-2 rev3/rev4 focused retest (#96)`）：#96（test/记录）与
+  #95 docs 在其上；**产品源码同 9b5c9df**（#94 D101 修订四）；其下 #93（D101 修订三，`cb53346`）、
+  #91 记录 `857f050`、**#90 S6-2**（`b9e87a3`，D101 修订一/二）、#89 HUD 视觉文档（`2a92b22`）、
+  #87 S6-1（`e4088a4`，D100）、#85 开火键（`be0b4f0`）、#81 2b（`efe8bee`，D99）、
+  #78 S5-3（`a746c40`，D97）、#79 2a（`49ef4b7`，D98）已合入。
   **main 计数 = 396 单测 / 47 类、`All 272 required tests passed`。**
+- **D102 / PR #97（Draft）**：S6-3 受击反击优先于搜索/返回（Blacklist 式 LKP），分支
+  `feat/20261216-retaliation-priority` / `.wt/retaliation`，产品/决策提交 `cc84ee5`；
+  `ServerLivingEntityEvents.AFTER_DAMAGE`（`damageTaken > 0`、有效活体攻击者）→ 任意状态立即
+  `COMBAT`（target=攻击者、LKP=攻击者位置、丢视线计时清零、清调查点/phase/视觉进度/重复线索、
+  保留 `lastConsumedSequence` 与已有 anchor）；`blocksTargetAcquisition` 非受击仍拒绝、命中路径
+  先设 `COMBAT` 放行；D101 的 COMBAT 声音规则保持；不新增配置键/不改客户端/网络/渲染/依赖/
+  版本/Mixin；**398 单测 / 47 类、`All 278 required tests passed`**；2 条反向验证（10 / 19 条
+  精确失败）；实机/专服/多人/寻路/5 身体攻击/配置读写 NOT RUN。
 - **D101 修订四（#94 已合入）**：`SUSPICIOUS`/`SEARCHING`/`RETURN` 期间
   `setTarget` 拒绝非视觉目标（`Necromorphs.blocksTargetAcquisition` + 5 身体覆盖 `setTarget`，
   无 Mixin/反射），封住末影人 `EndermanLookForPlayerGoal` 26.2 无 timestamp 重取与 5 身体
-  `SEARCHING` 受击假状态；`CALM` 对视/反击保留；`SEARCHING` 受击口径=抑制不切 COMBAT；
-  **396 单测 / 47 类、`All 272 required tests passed`**；实机/专服/多人/寻路/5 身体 NOT RUN。
+  `SEARCHING` 受击假状态；`CALM` 对视/反击保留；**`SEARCHING` 受击口径=抑制不切 COMBAT 已被
+  D102 取代**（其余口径保持）；**396 单测 / 47 类、`All 272 required tests passed`**；
+  实机/专服/多人/寻路/5 身体 NOT RUN。
 - 操作备注：上一任务开 PR 时曾误用旧 payload 创建重复 Draft #92（旧分支，等同已合入 #90），
-  已关闭并留评论 7741870726；#93 已合入 `cb53346`，本轮 PR 是 **#94**。开 PR 前用
-  `[IO.File]::ReadAllText(...,UTF8)` 写入新的 payload 文件，避免复用 scratchpad 里的旧文件。
+  已关闭并留评论 7741870726；#93/#94/#95/#96 已合入，本轮 PR 是 **#97**（Draft，head `cc84ee5`）。
+  开 PR 前用 `[IO.File]::ReadAllText(...,UTF8)` 写入新的 payload 文件，避免复用 scratchpad 里的旧文件。
 - 上一轮基线（历史）：main `e237281`（#74 D95 记录）、产品代码 `5ab0d74`（#73 S5 目标侧修正）、
   `1ca95b1`（#69 S5-1 噪音模型，D94）；更早 #71 `8fae734`、#70 `661c160`、#67 `f4e9636`（D91）、
   #65 `3108e57`（D93）、#64 `087e4a0`（D92 修订一）、#61 `edd6cac`（D92）、#57 `563f3f8`（D90）、
@@ -59,11 +69,12 @@
   S5 的**服务端**已全部收口，只剩云端组的 **HUD 画面**（消费 D97 契约）与**玩法平衡**（等 S6）。
 - D91=#67、D92=S4-4a、D93=S4-4b-1、D94=#69（S5-1）、D95=#73（S5 目标侧）、D96=#76（S5-2）、
   D97=#78（S5-3）、D98=#79（S4-4b-2a）、D99=#81（S4-4b-2b）、D100=#87（S6-1）、
-  **D101=#90（S6-2 听觉优先状态机与服务端配置；修订三见 #93/`cb53346`，修订四见 #94）** 均已占用，
-  **新编号从 D102 起**；普通玩家入口默认关闭；T1–T8 未跑。
+  **D101=#90（S6-2 听觉优先状态机与服务端配置；修订三见 #93/`cb53346`，修订四见 #94）**、
+  **D102=#97（S6-3 受击反击优先于搜索/返回 + LKP；取代 D101 修订四第 4 条受击抑制）**
+  均已占用，**新编号从 D103 起**；普通玩家入口默认关闭；T1–T8 未跑。
 - **S6-2（D101 + 修订一/修订二/修订三：已随 #90 合入 main `b9e87a3`、修订三随 #93 合入 `cb53346`；
-  修订四在 PR #94 Draft，分支 `fix/20261215-enderman-hearing-target` / `.wt/enderman-hearing-target`，
-  产品提交 `3530e4f`）**：
+  修订四随 #94 合入 `9b5c9df`；S6-3 / D102 在 PR #97 Draft，分支
+  `feat/20261216-retaliation-priority` / `.wt/retaliation`，产品提交 `cc84ee5`）**：
   `CALM/SUSPICIOUS/SEARCHING/COMBAT/RETURN` 状态机 + `HearingController` + `InvestigateNoiseGoal`；
   `NoiseBus.emit` 不再 `setTarget(nearestPlayer)`（D95 最近玩家规则被取代，`AABB.ofSize(pos,2r,r,2r)`
   盒保留），声音只调查声源；弱视觉 6 格/70° 总角/8 tick 确认 `COMBAT`，候选已扩到任意可攻击
@@ -73,10 +84,11 @@
   CALM 下不清既有 target）；丢视线 20 tick 后去最后确认位置搜索；`config/g2xmc-server.json`
   （`-Dg2xmc.config` 覆盖，`hearing`/`noise` 模块）驱动状态机与 `WeightedNoiseModel`；`docs/PLAN.md`
   §10 同步服务端配置按模块迁移计划。
-  **main 计数 = 396/47 + 269 GameTest（#93）；本分支 = 396/47 + 272 GameTest（#94 加 3 条）**；
+  **main 计数 = 396/47 + 272 GameTest（#94 已合入）**；
   修订四补齐：`SUSPICIOUS`/`SEARCHING`/`RETURN` 期间 `setTarget` 拒绝非视觉目标（5 身体覆盖，
-  无 Mixin/反射），`CALM` 末影人对视保留，`SEARCHING` 受击被抑制不切 COMBAT；1 条反向验证
-  （2 条精确失败）。实机/专服/多人/寻路/5 种身体攻击表现/平衡 NOT RUN；`HURT` 噪音发射点待 owner。
+  无 Mixin/反射），`CALM` 末影人对视保留；**`SEARCHING` 受击抑制口径已被 D102 取代**（受击任意
+  状态 → `COMBAT` + LKP，D101 其余规则保持）；D102 分支 `398/47 + 278 GameTest`、2 条反向验证。
+  实机/专服/多人/寻路/5 种身体攻击表现/平衡 NOT RUN；`HURT` 噪音发射点待 owner。
 - **#69 `9a8da8a` → main `1ca95b1`：已合并**，**S5-1 + D94**——`NoiseEvent` + 可插拔 `NoiseModel` +
   `WeightedNoiseModel`（占位数值逐位不变、新 `EXPLOSION`、128 格上限）+ 枪声/换弹/爆炸接入 +
   `/g2 noise` 打印快照。换弹**不受**消音器（当时 DEFERRED）；爆炸两个发射点是唯一故意的
@@ -95,10 +107,12 @@
 - S4 剩余 **S4-4b 的屏幕/键位与获取途径**（配方/掉落/商店）。S5 的**服务端**已全部收口
   （事件/模型/目标侧/历史/引信/读数契约），只剩云端组的 **HUD 画面**（#75，消费 D97 契约）
   与**玩法平衡**（等 S6）。
-- 本机 `gh`（pr view/checks 等）可用，但**开 PR 时 GraphQL 仍会 TLS 超时**：改用 REST
-  （`Invoke-RestMethod -Method Post https://api.github.com/repos/.../pulls`），body 先写成 UTF-8
-  文件再用 `-InFile`，**不要**用 `Get-Content -Raw` + `ConvertTo-Json`（会按 ANSI 读中文并塞入
-  PSObject 属性 → 422）。token 用 `gh auth token` 取。
+- 本机 `gh` 可能 **GraphQL 与 REST 都 TLS 握手超时**（本轮 `gh pr create`/`gh api` 均超时）：
+  PR 改用 PowerShell `Invoke-RestMethod -Method Post https://api.github.com/repos/.../pulls`，
+  body 先写成 UTF-8 文件再用 `[System.IO.File]::ReadAllText(..., [System.Text.Encoding]::UTF8)` +
+  `ConvertTo-Json`；token 用 `git credential fill`（`protocol=https`/`host=github.com`）读取且不打印；
+  `curl.exe https://api.github.com/rate_limit` 可确认 REST 连通。**不要**用 `Get-Content -Raw`
+  （会按 ANSI 读中文并塞入 PSObject 属性 → 422），也不要复用旧 payload 文件。
 - 本机默认 JAVA_HOME 可能是 JDK 21，跑 Gradle 前显式指向 JDK 25。
 - 想在长套件里只跑一部分 GameTest：`JAVA_TOOL_OPTIONS=-Dfabric-api.gametest.filter=g2xmc:xxx_*`
   （测试 id = `g2xmc:<snake(类名_方法名)>`，支持 `*`/`?`），不必改 build.gradle。
@@ -111,7 +125,7 @@
 5. 至少跑 ./gradlew build；玩法改动再跑 ./gradlew runGameTest；失败就修，不弱化测试。
 6. 完成后更新 handoffs/program/HANDOFF.md、TODO.md，必要时 PLAN.md、
    DECISIONS.md（D91=#67、D92=S4-4a、D93=S4-4b-1、D94=#69、D95=#73、D96=#76、D97=#78、
-   D100=#87、D101=本 PR 已占用，新编号从 D102 起，不要占用）和 PROGRESS.md。
+   D100=#87、D101=#90、**D102=本 PR 已占用**，新编号从 D103 起，不要占用）和 PROGRESS.md。
 7. 报告精确 commit/tip、测试数、未验证项和下一项；不把 GameTest 当真实客户端 PASS。
 
 边界：

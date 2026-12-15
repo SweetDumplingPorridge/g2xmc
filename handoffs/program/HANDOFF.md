@@ -3,15 +3,25 @@
 > 只由程序组维护。启动顺序：`AGENTS.md` → `PROMPT.md` → 本文件 → `PLAN.md` → `TODO.md`。
 > `HANDOFF.md`（仓库根）只是跨组索引，不要把本文件内容写回去。
 
-## 基线（2026-12-15）
+## 基线（2026-12-16）
 
 - 仓库：本仓库（根目录由操作者决定，下称 `<repo>`），GitHub `SweetDumplingPorridge/g2xmc`。
-- **当前 `main` = `9b5c9df`**（`fix: refuse non-visual target acquisition while hearing owns navigation (S6-2 D101 rev4) (#94)`）：
+- **当前 `main` = `f0d50e8`**（`test: record the S6-2 rev3/rev4 focused retest (#96)`）：
+  #96（test/记录，未改产品源码）与 #95（docs 记录修订三/四）在其上；**产品源码同 `9b5c9df`**
+  （`fix: refuse non-visual target acquisition while hearing owns navigation (S6-2 D101 rev4) (#94)`）；
+  其下 `ceb8496`（#95 docs）、`9b5c9df`（#94 D101 修订四）、`cb53346`（#93 D101 修订三）、
+  `857f050`（#91 记录 S6-2）、`b9e87a3`（#90 S6-2 + D101 修订一/二）、
+  `2a92b22`（#89 HUD 视觉文档）、`e4088a4`（#87 S6-1，D100）、`be0b4f0`（#85 开火键）、
+  `83b8e73`（#86 docs）、`cd7df8a`（#82 D99 记录收尾）、`efe8bee`（#81 S4-4b-2b）、
+  `a746c40`（#78 S5-3，D97）、`49ef4b7`（#79 S4-4b-2a，D98）；
+  **当前 main 计数 = 396 单测 / 47 类、`All 272 required tests passed`**（产品源码同 #94 在
+  `e9df70d` 实测；CI 5/5；#96 只改测试/记录，不改计数）。
+- 上一轮基线（保留作历史）：`main` = `9b5c9df`（`fix: refuse non-visual target acquisition while hearing owns navigation (S6-2 D101 rev4) (#94)`）：
   #94（D101 修订四）与 #93（修订三）已合入；其下 `857f050`（#91 记录 S6-2）、`b9e87a3`（#90 S6-2 + D101 修订一/二）、
   `2a92b22`（#89 HUD 视觉文档）、`e4088a4`（#87 S6-1，D100）、`be0b4f0`（#85 开火键）、
   `83b8e73`（#86 docs）、`cd7df8a`（#82 D99 记录收尾）、`efe8bee`（#81 S4-4b-2b）、
   `a746c40`（#78 S5-3，D97）、`49ef4b7`（#79 S4-4b-2a，D98）；
-  **当前 main 计数 = 396 单测 / 47 类、`All 272 required tests passed`**（#94 在 `e9df70d` 实测；CI 5/5）。
+  当时 main 计数 = 396 单测 / 47 类、`All 272 required tests passed`（#94 在 `e9df70d` 实测；CI 5/5）。
 - 上一轮基线（保留作历史）：`main` = `857f050`（#91 记录），其下 `b9e87a3`（#90 S6-2）、
   `2a92b22`（#89 HUD 视觉验收文档）、`e4088a4`（#87 S6-1，D100）、`7c9581d`（#88 docs）、
   `be0b4f0`（#85 开火键）、`83b8e73`（#86 docs）、`cd7df8a`（#82 D99 记录收尾）、
@@ -69,8 +79,10 @@
   普通玩家入口仍未开放。
 - JDK 25：由操作者设置 `JAVA_HOME` 指向本机 JDK 25；文档不写死安装路径。
   本机 `JAVA_HOME` 默认可能仍指向 JDK 21，跑 Gradle 前显式改成 JDK 25。
-- 网络：Maven 用 Aliyun 镜像。本机 `gh` 现可用（`gh pr create/edit/view/checks` 均成功），
-  旧的 GraphQL TLS 超时记录保留在下方作为备用方案（REST `api.github.com`）。
+- 网络：Maven 用 Aliyun 镜像。本机 `git push` 正常；**`gh` 在 GraphQL/REST 都可能 TLS 握手超时**
+  （本轮 `gh pr create` 与 `gh api` 均超时）。兜底：PowerShell `Invoke-RestMethod` 走 REST
+  `https://api.github.com/repos/SweetDumplingPorridge/g2xmc/pulls`，token 用
+  `git credential fill` 读取（不打印）；`curl.exe https://api.github.com/rate_limit` 可用来确认连通。
   文档不写死代理。
 - 只跑 `runClient` / `runServer` / `runGameTest`，不启动用户真实 Minecraft。
 
@@ -78,7 +90,8 @@
 
 | PR | 分支 / worktree | tip | 状态 |
 | --- | --- | --- | --- |
-| **#94** | `fix/20261215-enderman-hearing-target` / `.wt/enderman-hearing-target` | `e9df70d` → main `9b5c9df` | **已合入**（squash）；**D101 修订四（#93 审核评论 7742432482 P2-A + P3 #3）**：`SUSPICIOUS`/`SEARCHING`/`RETURN` 期间 `setTarget` 拒绝非视觉目标（`Necromorphs.blocksTargetAcquisition` + 5 身体覆盖 `setTarget`，无 Mixin/反射），封住末影人 `EndermanLookForPlayerGoal` 无 timestamp 重取与 5 身体 `SEARCHING` 受击假状态；`CALM` 对视/反击保留；弱视觉先设 `COMBAT` 再 `setTarget` 所以放行；`SEARCHING` 受击口径=**抑制不切 COMBAT**；**396 单测 / 47 类、`All 272 required tests passed`**；1 条反向验证 2 条精确失败；不改默认值/客户端/网络/配置键；实机/专服/多人/寻路/5 身体 NOT RUN |
+| **#97** | `feat/20261216-retaliation-priority` / `.wt/retaliation` | `cc84ee5` → base `f0d50e8` | Draft；**S6-3 + D102**：受击反击优先于搜索/返回（Blacklist 式 LKP）；`ServerLivingEntityEvents.AFTER_DAMAGE`（`damageTaken > 0`、有效活体攻击者）→ 任意状态立即 `COMBAT`、target=attacker、LKP=attacker 位置、丢视线计时清零、清调查点/phase/视觉进度/重复线索、保留 `lastConsumedSequence` 与已有 anchor；`blocksTargetAcquisition` 非受击仍拒绝、命中路径先设 `COMBAT` 放行；D101 的 COMBAT 声音规则保持；不新增配置键/不改客户端/网络/渲染/依赖/版本/Mixin；**398 单测 / 47 类、`All 278 required tests passed`**；2 条反向验证精确失败（10 / 19 条）；实机/专服/多人/寻路/5 身体攻击/配置读写 NOT RUN |
+| **#94** | `fix/20261215-enderman-hearing-target` / `.wt/enderman-hearing-target` | `e9df70d` → main `9b5c9df` | **已合入**（squash）；**D101 修订四（#93 审核评论 7742432482 P2-A + P3 #3）**：`SUSPICIOUS`/`SEARCHING`/`RETURN` 期间 `setTarget` 拒绝非视觉目标（`Necromorphs.blocksTargetAcquisition` + 5 身体覆盖 `setTarget`，无 Mixin/反射），封住末影人 `EndermanLookForPlayerGoal` 无 timestamp 重取与 5 身体 `SEARCHING` 受击假状态；`CALM` 对视/反击保留；弱视觉先设 `COMBAT` 再 `setTarget` 所以放行；`SEARCHING` 受击口径=**抑制不切 COMBAT**（**已被 D102 取代**）；**396 单测 / 47 类、`All 272 required tests passed`**；1 条反向验证 2 条精确失败；不改默认值/客户端/网络/配置键；实机/专服/多人/寻路/5 身体 NOT RUN |
 | **#93** | `fix/20261215-hearing-retaliation-priority` / `.wt/hearing-retaliation` | `694db1f` / `61afc1f` → main `cb53346` | **已合并**（squash）；**D101 修订三（PR #90 合并后复查 P2 跟进）**：已有追击目标（含 `HurtByTargetGoal` 反击 target）在升级声音下清 target→`SEARCHING`/导航声源；低响度单条保持 `CALM` 且不打断但入重复窗口；`HeardResult` 显式返回升级；`clearTargetForHearing` 同时停 running target goals（26.2 `TargetGoal#canContinueToUse` 重设缓存 target）；**396 单测 / 47 类、`All 269 required tests passed`**；2 条反向验证精确失败；不改默认值/客户端/网络/配置键；实机/专服/多人/寻路 NOT RUN |
 | **#90** | `feat/20261215-s6-2-hearing-state` / `.wt/s6-2-hearing` | `30fc93c` → main `b9e87a3` | **已合入**（squash）；**S6-2 + D101（含修订一、修订二）**：听觉优先状态机 + `InvestigateNoiseGoal` + 服务端配置 `config/g2xmc-server.json`（`hearing`/`noise`）；`NoiseBus.emit` 删除最近玩家 `setTarget`（D95 被取代，盒保留）；**修订一**：只移除广域 `NearestAttackableTargetGoal`（保留反应目标）、弱视觉扩到 `LivingEntity`、COMBAT 按 UUID 解析非玩家目标、真实 `MeleeAttackGoal` 伤害 GameTest；**修订二**：DWELL 继续占用 `MOVE`/停寻路（真 GoalSelector 验证不被游荡抢占、RETURN 可离开），`lastAcceptedHearingTick` 显式同 tick 优先听觉仲裁（`confirmTicks=1` 两种优先级对照）；**395 单测 / 47 类、`All 266 required tests passed`**；修订二 3 条反向验证；实机/专服/多人/寻路/平衡 NOT RUN；`HURT` 噪音发射点待 owner |
 | **#87** | `feat/20261215-s6-1-hearing-memory` / `.wt/s6-1-hearing` | `eaf4525` → main `e4088a4` | **已合入**（squash）；**S6-1 + D100**：`HearingMemory` 只读值 + `NoiseBus#lastHeard`（`WeakHashMap` 弱键）；在既有 40×20×40 盒内为每只尸变体记录，先记忆后转向，不改目标/AI/客户端；359 单测 / 247 GameTest；实机/多人/AI 行为变化 NOT RUN |
@@ -105,6 +118,87 @@
 | #44 | `fix/20261212-death-hud` | `8baf923` | **已合并**（D82） |
 | #46 | `fix/20261212-downed-state` | `9f9a0a4` 合并提交 | **已按 D87 合并**（D83）；C3a/C3b 实机 PASS，C3c/E/B 仍待测试组 |
 | #43 | `fix/hud-on-death-screen` | `ebe5fd6` | 已关闭（被 #44 取代） |
+
+## 本轮同步（2026-12-16，**PR #97：S6-3 受击反击优先于搜索（Blacklist 式 LKP）**，D102）
+
+- **基线 / 范围**：`origin/main` = **`f0d50e8`**（#96 test/记录；#95 docs；产品源码同 `9b5c9df`）；
+  隔离 worktree **`.wt/retaliation`**，分支 `feat/20261216-retaliation-priority`；
+  产品/决策提交 **`cc84ee5`**（本记录提交在其后），Draft PR **#97**
+  （https://github.com/SweetDumplingPorridge/g2xmc/pull/97，head `cc84ee5`）。只改受击这一路：
+  **不改默认值/客户端/网络/渲染/依赖/版本/配置键；无 Mixin/反射**；未合并、未 push main，
+  未改 `handoffs/review*`/`test*`/`art*`/`security*` 或其它 worktree。
+- **参考口径**：《细胞分裂：黑名单》（GameAIPro2 ch.28 / GDC 2014 “Modeling Perception and
+  Awareness in Splinter Cell: Blacklist”）的分级感知（suspicious → search → combat）、声音
+  优先级/响度（quiet 不打断更高优先级）、受击暴露攻击者并进 combat、丢视线去最后已知位置
+  （LKP）搜索再返回；搜索/返回期间出现更高优先级事件（受击）应切换而非保持假状态。
+- **实现（26.2 实核）**：
+  1. 伤害入口：`ServerLivingEntityEvents.AFTER_DAMAGE`
+     （`.dev-sources/deps/fabric-api/fabric-entity-events-v1/.../ServerLivingEntityEvents.java:56`；
+     由 `LivingEntity#hurtServer` 在伤害应用/护盾格挡后触发，仅服务端，致命伤不触发）；
+     `HearingController.init()` 在 `G2xmc.onInitialize()` 注册，5 个身体无需各自挂钩。
+     仅当 `damageTaken > 0`（完全格挡/零伤害忽略）、受伤实体是 `ServerLevel` 上 alive 的
+     `Mob` + `NecromorphMob`、`DamageSource#getEntity()` 通过控制器既有 `validTarget`
+     （alive/同维度/非创造旁观/非 `NecromorphMob`/`canAttack` 含 `Necromorphs.canAttack`
+     排除倒地玩家）时触发；无攻击者（摔落/火/无主伤害）或无效攻击者（倒地/创造/旁观/
+     另一尸变体/异维度）忽略且不改状态。
+  2. `HearingStateMachine.onAttacked(state, attackerId, attackerPos, currentPos)`：任意状态
+     （`CALM`/`SUSPICIOUS`/`SEARCHING`/`COMBAT`/`RETURN`）立即 → `COMBAT`；`targetId`=攻击者
+     UUID、`lastConfirmedTargetPos`=攻击者位置、`targetLostTicks=0`；清 `investigatePoint`/
+     `phase=NONE`/`phaseTicks`/视觉进度与候选/`recentClues`；**保留 `lastConsumedSequence`**；
+     `anchor` 仅在为空时记录 mob 当前位置（已有则保留，供 COMBAT→LKP SEARCHING→RETURN）。
+     `HearingController.retaliate(mob, attacker)` 新建/取得状态（`STATES.computeIfAbsent`），
+     **先**进入 `COMBAT` **再** `mob.setTarget(attacker)`，因此 `blocksTargetAcquisition` 放行；
+     `HurtByTargetGoal` 保留。已有 `COMBAT` 追 A 被 B 打 → target/LKP 切到 B、丢视线计时清零。
+  3. 优先级：受击 > 搜索/返回（`SUSPICIOUS`/`SEARCHING`/`RETURN`）；**取代 D101 修订四第 4 条**
+     （`SEARCHING` 受击抑制不切 `COMBAT`，原文保留并标已取代）；D101 其余口径保持：`COMBAT`
+     期间低响度单条不打断、升级声音（loudness ≥ searching 或窗口内不同 sequence 达
+     `repeat.count`）仍清 target 进 `SEARCHING`；`blocksTargetAcquisition` 对**非受击**外部
+     目标在 `SUSPICIOUS`/`SEARCHING`/`RETURN` 仍拒绝。`InvestigateNoiseGoal` 在 `COMBAT`/有
+     target 时让出（既有行为），攻击 Goal（`MeleeAttackGoal`）可运行。
+  4. LKP 衔接：受击后丢视线沿用 `hearing.targetLoss.ticks`（20）→ 清 target → `SEARCHING` 去
+     LKP → `RETURN` 回 anchor。`docs/PLAN.md` §11 记录该设计口径；`DECISIONS.md` 新增 D102
+     （索引行 + 正文），D101 修订四第 4 条标注已被 D102 取代。
+- **测试（JDK 25，`.wt/retaliation`，`cc84ee5`）**：`cleanTest build` **398 单测 / 47 类**
+  （0 失败 0 错误 0 跳过，`DecisionsIndexTest` 6/6；396 + 2 新单测
+  `aHitEntersCombatWithTheAttackerFromEveryAlertState`、
+  `aSecondAttackerReplacesTheTargetAndResetsTheLossTimer`）；`runGameTest`
+  **`All 278 required tests passed`**（`278 GAME TESTS COMPLETE`；272 基线，重命名/改写 1 条 +
+  新增 6 条）。`searchingBodySuppressesARetaliationTargetForEveryBodyType` 改写为
+  `searchingBodyRetaliatesAgainstItsAttackerForEveryBodyType`（5 个身体逐一真实 `hurtServer`
+  → COMBAT + target=attacker + LKP=攻击者位置 + 清调查点/线索 + `InvestigateNoiseGoal` 让出 +
+  12 tick 状态一致）；新增：`suspiciousBodyRetaliatesAgainstItsAttackerAndYieldsNavigation`
+  （SUSPICIOUS 受击 → COMBAT/清阶段；真实 GoalSelector 下 `InvestigateNoiseGoal` 让出且
+  `MeleeAttackGoal` 可运行）、`returningBodyRetaliatesAgainstItsAttackerAndKeepsItsAnchor`
+  （RETURN 受击 → COMBAT 且保留原 anchor）、
+  `combatTargetSwitchesToANewAttackerAndResetsTheLossTimer`（追 A 丢视线 5 tick 后被 B 打 →
+  target=B/LKP=B/计时清零）、`invalidAttackersAndZeroDamageLeaveTheAlertStateUntouched`
+  （倒地玩家/无主伤害/另一尸变体/`damageTaken=0` blocked 均不改状态）、
+  `hitCombatLosesSightAfterGraceAndSearchesTheLastKnownPosition`（19 tick 保持、第 20 tick 清
+  target → SEARCHING LKP=受击时攻击者位置，anchor=身体原位置）、
+  `hitCombatKeepsTheD101SoundPriorityRules`（受击 COMBAT 后低响度不打断、升级大声按 D101 改道）。
+  既有 `hurtByTargetRetaliatesAndTheHearingControllerLeavesItAlone` 与 `retaliationTarget*`
+  只把受击后状态前置从 CALM 更新为 COMBAT（断言未削弱）。
+- **反向验证 1（去掉伤害事件入口）**：临时注释 `HearingController.init()` → `10 required tests
+  failed`，原文含
+  `g2xmc:hearing_state_game_test_searching_body_retaliates_against_its_attacker_for_every_body_type:
+  body type 0 hit while SEARCHING must switch to COMBAT: a hit must enter COMBAT, was SEARCHING on tick 0`、
+  `...suspicious_body_retaliates...: a hit while SUSPICIOUS must switch to COMBAT: a hit must enter COMBAT, was SUSPICIOUS on tick 0`、
+  `...returning_body_retaliates...: a hit while RETURN must switch to COMBAT: a hit must enter COMBAT, was RETURN on tick 0`、
+  `...hit_combat_keeps_the_d101sound_priority_rules: the body must have a tracked alert state on tick 0`；
+  恢复后全绿。
+- **反向验证 2（恢复旧 `blocksTargetAcquisition` 恒拒绝）**：临时让任意非空 target 被拒绝 →
+  `19 required tests failed`，受击目标测试精确失败（如
+  `...searching_body_retaliates...: ... the body must target its attacker, targeted null on tick 0`、
+  `...suspicious_body_retaliates...: ... targeted null on tick 0`、
+  `...returning_body_retaliates...: ... targeted null on tick 0`、
+  `...hurt_by_target_retaliates...: ... targeted null on tick 0`、
+  `...hit_combat_keeps_the_d101sound_priority_rules: the hit must arm COMBAT: the body must target its attacker, targeted null on tick 0`）；
+  恢复后重跑 `398/47`、**278/278 全绿**，无探针残留。
+- **仍未做 / NOT RUN**：真实客户端、专用服务端 / 多人同步、真实寻路与追击手感、5 种身体各自
+  攻击表现（骷髅射箭 / 蜘蛛扑咬 / 苦力怕起爆 / 末影人近战）、遮挡与 FOV 观感、数值平衡、真实
+  专服目录下 `config/g2xmc-server.json` 读写、`HURT` 噪音发射点（仍待 owner）均 `NOT RUN`。
+  `runGameTest` 只证明无头逻辑，不构成实机 PASS。
+- **下一步**：等审核/owner 处置 #97；`HURT` 噪音发射点由 owner 决定；D102 已占用，下一号 D103。
 
 ## 本轮同步（2026-12-15，**PR #94：#93 审核 P2-A + P3 #3——听觉导航期间拒绝非视觉目标**，D101 修订四）
 
@@ -1171,6 +1265,11 @@
    ≤1 包/20 tick 且仅变化时发，**没有任何接收器**所以客户端改不了任何东西。
    S5 仍欠的只有**云端组的 HUD 画面**（PR #75，消费 D97 的契约）与**玩法平衡**
    （等 S6 听觉状态机）。实机、真实客户端、多人、画面、数值平衡全部 `NOT RUN`。
+9. **S6-3 / D102（#97 Draft）**：受击反击优先于搜索/返回，任意状态受击 → `COMBAT` + target=攻击者
+   + LKP=攻击者位置，丢视线 20 tick 后 `SEARCHING` LKP 再 `RETURN`；**D101 修订四第 4 条
+   （`SEARCHING` 受击抑制）已被 D102 取代**，D101 其余口径（非受击 `blocksTargetAcquisition`
+   拒绝、COMBAT 声音规则、`CALM` 对视/反击）保持。无新配置键。实机/专服/多人/寻路/5 身体攻击/
+   配置读写 `NOT RUN`；`HURT` 噪音发射点仍待 owner。
 
 ## 最近一次同步（2026-12-13，#55 修复分支并入 S4 之后的 main，D89→D90 重编号）
 
