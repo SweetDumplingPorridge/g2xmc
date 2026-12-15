@@ -1,6 +1,7 @@
 package dev.g2xmc.hearing;
 
 import java.lang.reflect.Field;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.UUID;
 
@@ -32,6 +33,7 @@ import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.ai.goal.GoalSelector;
+import net.minecraft.world.entity.ai.goal.WaterAvoidingRandomStrollGoal;
 import net.minecraft.world.entity.ai.goal.WrappedGoal;
 import net.minecraft.world.entity.ai.goal.target.HurtByTargetGoal;
 import net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal;
@@ -245,7 +247,7 @@ public final class HearingStateGameTest {
 					"precondition: one quiet clue starts SUSPICIOUS");
 			HearingMemory heard = NoiseBus.lastHeard(mob).orElseThrow();
 			boolean replayed = HearingController.onHeard(mob, heard,
-					level.getServer().getTickCount());
+					HearingController.currentTick());
 			helper.assertTrue(!replayed,
 					"the same sequence replayed must be refused by the state machine");
 			helper.assertTrue(state.state() == AlertState.SUSPICIOUS,
@@ -940,6 +942,303 @@ public final class HearingStateGameTest {
 			}
 			mob.discard();
 			dropPlayers(anchor);
+			resetAll();
+		}
+	}
+
+	// ---- P2-A (D101 rev2): DWELL holds MOVE against a lower-priority wander ----
+
+	/**
+	 * Deterministic lower-priority {@code MOVE} goal. It can always use and would
+	 * start on the first goal-selector tick if {@code MOVE} were free, so it makes
+	 * the DWELL takeover failure reproducible without depending on the random roll
+	 * inside {@code WaterAvoidingRandomStrollGoal}.
+	 */
+	private static final class TakeoverStrollGoal extends Goal {
+		private final Mob mob;
+		private final Vec3 destination;
+		private boolean started;
+		private boolean ticking;
+
+		TakeoverStrollGoal(Mob mob, Vec3 destination) {
+			this.mob = mob;
+			this.destination = destination;
+			this.setFlags(EnumSet.of(Goal.Flag.MOVE));
+		}
+
+		@Override
+		public boolean canUse() {
+			return true;
+		}
+
+		@Override
+		public void start() {
+			started = true;
+			mob.getNavigation().moveTo(destination.x, destination.y, destination.z, 1.0);
+		}
+
+		@Override
+		public void tick() {
+			ticking = true;
+		}
+	}
+
+	/**
+	 * P2-A: during DWELL the body must not hand MOVE to a lower-priority wander
+	 * goal. Uses real {@code GoalSelector}/entity ticks ({@code mob.tick()}) rather
+	 * than only manual controller calls: while DWELL lasts, the investigation goal
+	 * stays running, the deterministic takeover goal and the real
+	 * {@code WaterAvoidingRandomStrollGoal} never start, and the body stays near
+	 * the investigation point; after RETURN begins, the body navigates back toward
+	 * the anchor.
+	 */
+	@GameTest(maxTicks = 120)
+	public void dwellHoldsMoveAgainstLowerPriorityWanderAndReturnMovesAgain(GameTestHelper helper) {
+		resetAll();
+		ServerLevel level = helper.getLevel();
+		Mob mob = spawnMob(helper);
+		try {
+			parkForeignPlayers(level);
+			Vec3 anchor = mob.position();
+			Vec3 noisePoint = anchor.add(4.0, 0.0, 0.0);
+			NoiseBus.emit(level, noisePoint, NoiseKind.FIRE, 0.4);
+			HearingState state = state(helper, mob);
+			helper.assertTrue(state.state() == AlertState.SUSPICIOUS
+							&& state.phase() == HearingState.Phase.WALK,
+					"precondition: a quiet sound starts a SUSPICIOUS walk, was "
+							+ state.state() + "/" + state.phase());
+			helper.assertTrue(noisePoint.equals(state.investigatePoint()),
+					"precondition: the investigation point must be the sound position");
+			helper.assertTrue(anchor.equals(state.anchor()),
+					"precondition: the anchor must be the position where the sound was heard");
+
+			// Stand on the investigation point and advance the controller once: arrival
+			// (3D distance <= 2) enters DWELL. The default dwell is 100 ticks.
+			mob.setPos(noisePoint.x, mob.getY(), noisePoint.z);
+			HearingController.tick(level.getServer());
+			helper.assertTrue(state.state() == AlertState.SUSPICIOUS
+							&& state.phase() == HearingState.Phase.DWELL,
+					"precondition: arriving on the investigation point enters DWELL, was "
+							+ state.state() + "/" + state.phase());
+
+			Vec3 wanderTarget = noisePoint.add(-12.0, 0.0, 0.0);
+			TakeoverStrollGoal takeover = new TakeoverStrollGoal(mob, wanderTarget);
+			mob.getGoalSelector().addGoal(7, takeover);
+			WrappedGoal investigate = null;
+			WrappedGoal randomStroll = null;
+			for (WrappedGoal wrapped : mob.getGoalSelector().getAvailableGoals()) {
+				if (wrapped.getGoal() instanceof InvestigateNoiseGoal) {
+					investigate = wrapped;
+				}
+				if (wrapped.getGoal() instanceof WaterAvoidingRandomStrollGoal) {
+					randomStroll = wrapped;
+				}
+			}
+			helper.assertTrue(investigate != null,
+					"precondition: InvestigateNoiseGoal must be registered");
+			helper.assertTrue(randomStroll != null,
+					"precondition: the vanilla random stroll goal must be registered");
+
+			Vec3 dwellStart = mob.position();
+			for (int i = 0; i < 20; i++) {
+				HearingController.tick(level.getServer());
+				mob.tick();
+				helper.assertTrue(state.phase() == HearingState.Phase.DWELL,
+						"precondition: DWELL must still hold during the loop, failed at tick "
+								+ (i + 1) + " with " + state.phase());
+			}
+			helper.assertTrue(investigate.isRunning(),
+					"InvestigateNoiseGoal must keep running during DWELL so MOVE stays locked");
+			helper.assertTrue(!takeover.started && !takeover.ticking,
+					"a deterministic lower-priority MOVE goal must not start while DWELL holds MOVE");
+			helper.assertTrue(!randomStroll.isRunning(),
+					"WaterAvoidingRandomStrollGoal must not run while DWELL holds MOVE");
+			double horizontalDrift = Math.hypot(mob.getX() - dwellStart.x,
+					mob.getZ() - dwellStart.z);
+			helper.assertTrue(horizontalDrift <= 0.5,
+					"the body must stay near the investigation point during DWELL, horizontal drift "
+							+ horizontalDrift);
+			double horizontalOffPoint = Math.hypot(mob.getX() - noisePoint.x,
+					mob.getZ() - noisePoint.z);
+			helper.assertTrue(horizontalOffPoint <= 0.5,
+					"the body must remain on its investigation point during DWELL, horizontal offset "
+							+ horizontalOffPoint);
+
+			// Let the dwell budget elapse through the controller: the state enters RETURN
+			// and exposes the anchor as the navigation point.
+			for (int i = 0; i < 100 && state.state() != AlertState.RETURN; i++) {
+				HearingController.tick(level.getServer());
+			}
+			helper.assertTrue(state.state() == AlertState.RETURN
+							&& state.phase() == HearingState.Phase.RETURN
+							&& anchor.equals(state.navigationPoint()),
+					"the elapsed dwell must enter RETURN toward the anchor, was "
+							+ state.state() + "/" + state.phase() + "/" + state.navigationPoint());
+
+			double distanceBeforeReturn = mob.position().distanceTo(anchor);
+			for (int i = 0; i < 60
+					&& mob.position().distanceTo(anchor) >= distanceBeforeReturn - 0.5; i++) {
+				HearingController.tick(level.getServer());
+				mob.tick();
+			}
+			helper.assertTrue(mob.position().distanceTo(anchor) < distanceBeforeReturn - 0.5,
+					"RETURN must navigate back toward the anchor, distance "
+							+ distanceBeforeReturn + " -> " + mob.position().distanceTo(anchor));
+			helper.assertTrue(!takeover.started && !takeover.ticking,
+					"the lower-priority wander goal must not replace the return either");
+			NoiseBus.clear();
+			helper.succeed();
+		} finally {
+			mob.discard();
+			resetAll();
+		}
+	}
+
+	// ---- P2-B (D101 rev2): confirmTicks=1 same-tick hearing/vision arbitration ----
+
+	/**
+	 * P2-B contrast (HEARING_FIRST): with the legal
+	 * {@code hearing.vision.confirmTicks=1}, a visible target and a valid sound in
+	 * the same server tick must keep the investigation (SUSPICIOUS at the sound
+	 * point) and must not set a live target or enter COMBAT.
+	 */
+	@GameTest(maxTicks = 60)
+	public void confirmTicksOneHearingFirstKeepsTheSoundThisTick(GameTestHelper helper) {
+		resetAll();
+		ServerLevel level = helper.getLevel();
+		Mob mob = spawnMob(helper);
+		ServerPlayer player = survivalPlayer(helper);
+		try {
+			parkForeignPlayers(level, player);
+			ServerConfig.apply(ServerConfig.parse("""
+					{
+					  "hearing": {
+					    "priority": "HEARING_FIRST",
+					    "vision": {"confirmTicks": 1}
+					  }
+					}
+					"""));
+			helper.assertTrue(HearingController.machine().config().visionConfirmTicks() == 1,
+					"precondition: the test config must set vision.confirmTicks=1");
+			helper.assertTrue(
+					HearingController.machine().config().priority() == HearingPriority.HEARING_FIRST,
+					"precondition: the test config must use HEARING_FIRST");
+			Vec3 mobPos = mob.position();
+			player.setPos(mobPos.x + 2.0, mobPos.y, mobPos.z);
+			face(mob, player.position());
+			helper.assertTrue(mob.hasLineOfSight(player),
+					"precondition: the fixture player must be unobstructed");
+			helper.assertTrue(HearingController.inFieldOfView(mob.getYRot(), mob.position(),
+					player.position(), 70.0),
+					"precondition: the fixture player must be inside the 70-degree FOV");
+
+			long tick = HearingController.currentTick();
+			Vec3 noise = mobPos.add(-3.0, 0.0, 0.0);
+			NoiseBus.emit(level, noise, NoiseKind.FIRE, 0.4);
+			HearingState state = state(helper, mob);
+			helper.assertTrue(state.state() == AlertState.SUSPICIOUS
+							&& noise.equals(state.investigatePoint()),
+					"precondition: a quiet sound starts SUSPICIOUS at the sound position, was "
+							+ state.state() + "/" + state.investigatePoint());
+			helper.assertTrue(state.lastAcceptedHearingTick() == tick,
+					"the accepted sound tick must be the controller arbitration tick, was "
+							+ state.lastAcceptedHearingTick() + " vs " + tick);
+
+			// Same arbitration tick: controller step observes the visible player with
+			// confirmTicks=1, but HEARING_FIRST owns this tick.
+			HearingController.tick(level.getServer());
+			helper.assertTrue(state.state() == AlertState.SUSPICIOUS,
+					"HEARING_FIRST must keep SUSPICIOUS on the accepted sound tick with "
+							+ "confirmTicks=1, was " + state.state());
+			helper.assertTrue(noise.equals(state.investigatePoint()),
+					"the sound investigation point must survive the same-tick sighting, was "
+							+ state.investigatePoint());
+			helper.assertTrue(mob.getTargetUnchecked() == null,
+					"HEARING_FIRST must not set a live target on the accepted sound tick, targeted "
+							+ mob.getTargetUnchecked());
+
+			// The next controller tick with no new sound lets the sighting confirm.
+			HearingController.tick(level.getServer());
+			helper.assertTrue(state.state() == AlertState.COMBAT,
+					"the next tick without a new sound must confirm COMBAT, was "
+							+ state.state());
+			helper.assertTrue(mob.getTargetUnchecked() == player,
+					"the next tick must set the confirmed visible player as the live target, was "
+							+ mob.getTargetUnchecked());
+			helper.assertTrue(state.investigatePoint() == null,
+					"the later COMBAT confirmation clears the investigation point, was "
+							+ state.investigatePoint());
+			NoiseBus.clear();
+			helper.succeed();
+		} finally {
+			mob.discard();
+			dropPlayers(player);
+			resetAll();
+		}
+	}
+
+	/**
+	 * P2-B contrast (VISION_FIRST): the same legal
+	 * {@code vision.confirmTicks=1}, visible target and same-tick sound under
+	 * {@code VISION_FIRST} let vision win the configured priority: COMBAT, live
+	 * target set to the visible player, investigation point cleared.
+	 */
+	@GameTest(maxTicks = 60)
+	public void confirmTicksOneVisionFirstConfirmsTheSameTick(GameTestHelper helper) {
+		resetAll();
+		ServerLevel level = helper.getLevel();
+		Mob mob = spawnMob(helper);
+		ServerPlayer player = survivalPlayer(helper);
+		try {
+			parkForeignPlayers(level, player);
+			ServerConfig.apply(ServerConfig.parse("""
+					{
+					  "hearing": {
+					    "priority": "VISION_FIRST",
+					    "vision": {"confirmTicks": 1}
+					  }
+					}
+					"""));
+			helper.assertTrue(HearingController.machine().config().visionConfirmTicks() == 1,
+					"precondition: the test config must set vision.confirmTicks=1");
+			helper.assertTrue(
+					HearingController.machine().config().priority() == HearingPriority.VISION_FIRST,
+					"precondition: the test config must use VISION_FIRST");
+			Vec3 mobPos = mob.position();
+			player.setPos(mobPos.x + 2.0, mobPos.y, mobPos.z);
+			face(mob, player.position());
+			helper.assertTrue(mob.hasLineOfSight(player),
+					"precondition: the fixture player must be unobstructed");
+			helper.assertTrue(HearingController.inFieldOfView(mob.getYRot(), mob.position(),
+					player.position(), 70.0),
+					"precondition: the fixture player must be inside the 70-degree FOV");
+
+			Vec3 noise = mobPos.add(-3.0, 0.0, 0.0);
+			NoiseBus.emit(level, noise, NoiseKind.FIRE, 0.4);
+			HearingState state = state(helper, mob);
+			helper.assertTrue(state.state() == AlertState.SUSPICIOUS
+							&& noise.equals(state.investigatePoint()),
+					"precondition: the sound records SUSPICIOUS at its position, was "
+							+ state.state() + "/" + state.investigatePoint());
+
+			HearingController.tick(level.getServer());
+			helper.assertTrue(state.state() == AlertState.COMBAT,
+					"VISION_FIRST must let same-tick vision confirm COMBAT with confirmTicks=1, was "
+							+ state.state());
+			helper.assertTrue(mob.getTargetUnchecked() == player,
+					"VISION_FIRST must set the visible player as the live target, targeted "
+							+ mob.getTargetUnchecked());
+			helper.assertTrue(player.getUUID().equals(state.targetId()),
+					"the state must record the confirmed player as the target id, was "
+							+ state.targetId());
+			helper.assertTrue(state.investigatePoint() == null,
+					"COMBAT must clear the sound investigation point under VISION_FIRST, was "
+							+ state.investigatePoint());
+			NoiseBus.clear();
+			helper.succeed();
+		} finally {
+			mob.discard();
+			dropPlayers(player);
 			resetAll();
 		}
 	}

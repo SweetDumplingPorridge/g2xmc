@@ -49,10 +49,30 @@ public final class HearingController {
 	/** Per-body state; weak keys so unloaded/removed bodies do not pin entries. */
 	private static final Map<Mob, HearingState> STATES = new WeakHashMap<>();
 
+	/**
+	 * Logical arbitration tick (S6-2 D101 rev2). It advances once per controller
+	 * tick instead of reading {@code MinecraftServer#getTickCount()}, because a
+	 * GameTest level freezes the server tick counter while the controller's tick
+	 * loop still advances: sound acceptance and vision observation must share the
+	 * same explicit tick number in tests as well as in production. Production
+	 * ticks run once per server tick (END_SERVER_TICK), so the cadence and the
+	 * repeat-window arithmetic are unchanged.
+	 */
+	private static long tickClock;
+
 	private static HearingStateMachine machine = new HearingStateMachine(
 			ServerConfig.DEFAULTS.hearing());
 
 	private HearingController() {
+	}
+
+	/**
+	 * The logical arbitration tick currently in force. A sound accepted through
+	 * {@link #onHeard} and a vision observation made by the following controller
+	 * tick share this value until {@link #tick} finishes and advances the clock.
+	 */
+	public static long currentTick() {
+		return tickClock;
 	}
 
 	/** The state machine currently in force (config-dependent). */
@@ -102,6 +122,7 @@ public final class HearingController {
 		if (server == null) {
 			return;
 		}
+		long now = tickClock;
 		// Advance tracked states first. Iterate the weak table directly (no per-tick
 		// copy of the key set) and remove dead bodies through the iterator.
 		Iterator<Map.Entry<Mob, HearingState>> tracked = STATES.entrySet().iterator();
@@ -116,7 +137,7 @@ public final class HearingController {
 			if (mob.level().isClientSide()) {
 				continue;
 			}
-			step(mob, state);
+			step(mob, state, now);
 		}
 
 		double range = machine.config().visionRange();
@@ -136,7 +157,7 @@ public final class HearingController {
 						if (STATES.containsKey(mob)) {
 							continue;
 						}
-						discover(mob, level);
+						discover(mob, level, now);
 					}
 				}
 			}
@@ -154,6 +175,9 @@ public final class HearingController {
 				cleanup.remove();
 			}
 		}
+		// The next controller tick is a new arbitration tick; sounds that arrive
+		// before it will share this advanced value with that tick's vision step.
+		tickClock++;
 	}
 
 	/**
@@ -162,14 +186,14 @@ public final class HearingController {
 	 * (progress started or COMBAT confirmed). A body with nothing visible allocates
 	 * nothing and stays untracked.
 	 */
-	private static void discover(Mob mob, ServerLevel level) {
+	private static void discover(Mob mob, ServerLevel level, long now) {
 		LivingEntity candidate = weakVisibleTarget(mob, level, machine.config());
 		if (candidate == null) {
 			return;
 		}
 		HearingState state = new HearingState();
 		HearingStateMachine.VisionResult vision = machine.observeVision(state,
-				candidate.getUUID(), candidate.position(), true, mob.position());
+				candidate.getUUID(), candidate.position(), true, mob.position(), now);
 		if (vision == HearingStateMachine.VisionResult.CONFIRMED) {
 			mob.setTarget(candidate);
 		}
@@ -185,7 +209,7 @@ public final class HearingController {
 				&& state.phase() == HearingState.Phase.NONE;
 	}
 
-	private static void step(Mob mob, HearingState state) {
+	private static void step(Mob mob, HearingState state, long now) {
 		if (!(mob.level() instanceof ServerLevel level)) {
 			return;
 		}
@@ -216,7 +240,8 @@ public final class HearingController {
 		LivingEntity candidate = weakVisibleTarget(mob, level, config);
 		HearingStateMachine.VisionResult vision = machine.observeVision(state,
 				candidate == null ? null : candidate.getUUID(),
-				candidate == null ? null : candidate.position(), candidate != null, currentPos);
+				candidate == null ? null : candidate.position(), candidate != null, currentPos,
+				now);
 		if (vision == HearingStateMachine.VisionResult.CONFIRMED && candidate != null) {
 			mob.setTarget(candidate);
 			return;
@@ -315,6 +340,7 @@ public final class HearingController {
 	public static int clear() {
 		int dropped = STATES.size();
 		STATES.clear();
+		tickClock = 0L;
 		return dropped;
 	}
 }

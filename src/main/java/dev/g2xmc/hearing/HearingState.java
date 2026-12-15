@@ -38,6 +38,13 @@ public final class HearingState {
 	private Phase phase = Phase.NONE;
 	private int phaseTicks;
 	private long lastConsumedSequence = -1L;
+	/**
+	 * Server tick of the last valid sound accepted by the state machine (S6-2
+	 * D101 rev2). The machine compares this against the current observation tick
+	 * so {@code HEARING_FIRST} arbitration is an explicit decision for the tick,
+	 * not a side effect of resetting the vision counter.
+	 */
+	private long lastAcceptedHearingTick = Long.MIN_VALUE;
 	final List<Clue> recentClues = new ArrayList<>();
 	private UUID visionCandidate;
 	private int visionProgress;
@@ -67,6 +74,11 @@ public final class HearingState {
 
 	public long lastConsumedSequence() {
 		return lastConsumedSequence;
+	}
+
+	/** Server tick of the last valid sound accepted for this body, or {@code Long.MIN_VALUE}. */
+	public long lastAcceptedHearingTick() {
+		return lastAcceptedHearingTick;
 	}
 
 	public int recentClueCount() {
@@ -139,6 +151,10 @@ public final class HearingState {
 
 	void setLastConsumedSequence(long sequence) {
 		this.lastConsumedSequence = sequence;
+	}
+
+	void setLastAcceptedHearingTick(long tick) {
+		this.lastAcceptedHearingTick = tick;
 	}
 
 	void setVisionCandidate(UUID visionCandidate) {

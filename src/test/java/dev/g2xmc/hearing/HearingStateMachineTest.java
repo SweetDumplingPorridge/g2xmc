@@ -39,7 +39,7 @@ class HearingStateMachineTest {
 		UUID candidate = UUID.randomUUID();
 		Vec3 targetPos = new Vec3(3.0, 64.0, 0.0);
 		for (int i = 0; i < machine.config().visionConfirmTicks(); i++) {
-			machine.observeVision(state, candidate, targetPos, true, currentPos);
+			machine.observeVision(state, candidate, targetPos, true, currentPos, i);
 		}
 		assertEquals(AlertState.COMBAT, state.state(), "precondition: vision confirmation enters COMBAT");
 		assertEquals(candidate, state.targetId(), "precondition: COMBAT tracks the confirmed candidate");
@@ -277,23 +277,23 @@ class HearingStateMachineTest {
 
 		for (int i = 1; i <= 7; i++) {
 			HearingStateMachine.VisionResult result = machine.observeVision(state, candidate,
-					targetPos, true, ORIGIN);
+					targetPos, true, ORIGIN, i);
 			assertEquals(HearingStateMachine.VisionResult.NONE, result,
 					"must not confirm before 8 ticks, confirmed at " + i);
 			assertEquals(i, state.visionProgress(), "progress advances one per visible tick");
 			assertEquals(AlertState.CALM, state.state(), "still calm while confirming");
 		}
-		machine.observeVision(state, candidate, targetPos, false, ORIGIN);
+		machine.observeVision(state, candidate, targetPos, false, ORIGIN, 8L);
 		assertEquals(0, state.visionProgress(), "a missed tick resets the confirmation progress");
 		assertNull(state.visionCandidate(), "a missed tick forgets the candidate");
 
 		for (int i = 0; i < 7; i++) {
 			assertEquals(HearingStateMachine.VisionResult.NONE,
-					machine.observeVision(state, candidate, targetPos, true, ORIGIN),
+					machine.observeVision(state, candidate, targetPos, true, ORIGIN, 9L + i),
 					"the full 8-tick sequence must restart after an interruption");
 		}
 		assertEquals(HearingStateMachine.VisionResult.CONFIRMED,
-				machine.observeVision(state, candidate, targetPos, true, ORIGIN),
+				machine.observeVision(state, candidate, targetPos, true, ORIGIN, 16L),
 				"the eighth consecutive visible tick confirms weak vision");
 		assertEquals(AlertState.COMBAT, state.state(), "confirmation enters COMBAT");
 		assertEquals(candidate, state.targetId(), "COMBAT records the confirmed candidate");
@@ -302,9 +302,9 @@ class HearingStateMachineTest {
 
 		HearingState changing = new HearingState();
 		UUID other = UUID.randomUUID();
-		machine.observeVision(changing, candidate, targetPos, true, ORIGIN);
-		machine.observeVision(changing, candidate, targetPos, true, ORIGIN);
-		machine.observeVision(changing, other, targetPos, true, ORIGIN);
+		machine.observeVision(changing, candidate, targetPos, true, ORIGIN, 0L);
+		machine.observeVision(changing, candidate, targetPos, true, ORIGIN, 1L);
+		machine.observeVision(changing, other, targetPos, true, ORIGIN, 2L);
 		assertEquals(1, changing.visionProgress(),
 				"a different visible candidate restarts the confirmation progress");
 		assertEquals(other, changing.visionCandidate(), "the new candidate is tracked");
@@ -317,12 +317,12 @@ class HearingStateMachineTest {
 		UUID candidate = UUID.randomUUID();
 		Vec3 targetPos = new Vec3(3.0, 64.0, 0.0);
 		for (int i = 0; i < 7; i++) {
-			machine.observeVision(state, candidate, targetPos, true, ORIGIN);
+			machine.observeVision(state, candidate, targetPos, true, ORIGIN, i);
 		}
 		assertEquals(7, state.visionProgress(), "precondition: one tick from confirmation");
 
 		Vec3 noisePos = new Vec3(-4.0, 64.0, 0.0);
-		assertTrue(machine.onHeard(state, memory(0, 0.3, noisePos), ORIGIN, 0L));
+		assertTrue(machine.onHeard(state, memory(0, 0.3, noisePos), ORIGIN, 7L));
 		assertEquals(AlertState.SUSPICIOUS, state.state(),
 				"with HEARING_FIRST a valid sound beats an almost-confirmed sighting");
 		assertEquals(0, state.visionProgress(), "the sound reset vision confirmation progress");
@@ -331,12 +331,92 @@ class HearingStateMachineTest {
 		assertEquals(noisePos, state.investigatePoint(), "the body investigates the sound position");
 
 		HearingStateMachine.VisionResult next = machine.observeVision(state, candidate, targetPos,
-				true, ORIGIN);
+				true, ORIGIN, 8L);
 		assertEquals(HearingStateMachine.VisionResult.NONE, next,
 				"the next tick restarts vision at progress 1, not confirmation");
 		assertEquals(1, state.visionProgress());
 		assertEquals(AlertState.SUSPICIOUS, state.state(),
 				"the state stays investigating the sound, not COMBAT");
+	}
+
+	/**
+	 * S6-2 D101 rev2 (P2-B): {@code vision.confirmTicks=1} is a legal config. A
+	 * sound accepted in this tick must still own the same-tick arbitration under
+	 * {@code HEARING_FIRST}: vision may record progress but must not confirm
+	 * {@code COMBAT} or clear the sound's investigation point. On the next tick
+	 * with no new sound, vision may confirm normally.
+	 */
+	@Test
+	void hearingFirstBlocksSameTickVisionConfirmationWithConfirmTicksOne() {
+		ServerConfig.Hearing config = hearing(0.25, 0.90, 60, 2, 160, 100, 160, 20, 6.0, 70.0, 1,
+				HearingPriority.HEARING_FIRST);
+		HearingStateMachine machine = new HearingStateMachine(config);
+		HearingState state = new HearingState();
+		UUID candidate = UUID.randomUUID();
+		Vec3 targetPos = new Vec3(3.0, 64.0, 0.0);
+		Vec3 noisePos = new Vec3(-4.0, 64.0, 0.0);
+		long tick = 42L;
+
+		assertTrue(machine.onHeard(state, memory(0, 0.3, noisePos), ORIGIN, tick),
+				"precondition: the sound is accepted as a valid clue");
+		assertEquals(tick, state.lastAcceptedHearingTick(),
+				"the accepted sound tick must be recorded explicitly for arbitration");
+		assertEquals(AlertState.SUSPICIOUS, state.state(),
+				"precondition: a quiet sound starts SUSPICIOUS");
+		assertEquals(noisePos, state.investigatePoint(),
+				"precondition: the investigation point is the sound position");
+
+		assertEquals(HearingStateMachine.VisionResult.NONE,
+				machine.observeVision(state, candidate, targetPos, true, ORIGIN, tick),
+				"HEARING_FIRST must not let same-tick vision confirm over the accepted sound "
+						+ "with vision.confirmTicks=1");
+		assertEquals(AlertState.SUSPICIOUS, state.state(),
+				"the same-tick sighting must not turn the investigation into COMBAT");
+		assertEquals(noisePos, state.investigatePoint(),
+				"the same-tick sighting must not clear the sound investigation point");
+		assertNull(state.targetId(), "the same-tick sighting must not record a COMBAT target");
+
+		assertEquals(HearingStateMachine.VisionResult.CONFIRMED,
+				machine.observeVision(state, candidate, targetPos, true, ORIGIN, tick + 1L),
+				"the next tick without a new sound may confirm vision with confirmTicks=1");
+		assertEquals(AlertState.COMBAT, state.state(),
+				"vision confirmation on the following tick enters COMBAT");
+		assertEquals(candidate, state.targetId(), "the confirmed candidate becomes the target id");
+		assertNull(state.investigatePoint(),
+				"COMBAT confirmation on the following tick clears the investigation point");
+	}
+
+	/**
+	 * S6-2 D101 rev2 (P2-B contrast): the same legal
+	 * {@code vision.confirmTicks=1} + same-tick sound under {@code VISION_FIRST}
+	 * lets vision win the configured priority and confirm {@code COMBAT}.
+	 */
+	@Test
+	void visionFirstConfirmsSameTickWithConfirmTicksOne() {
+		ServerConfig.Hearing config = hearing(0.25, 0.90, 60, 2, 160, 100, 160, 20, 6.0, 70.0, 1,
+				HearingPriority.VISION_FIRST);
+		HearingStateMachine machine = new HearingStateMachine(config);
+		HearingState state = new HearingState();
+		UUID candidate = UUID.randomUUID();
+		Vec3 targetPos = new Vec3(3.0, 64.0, 0.0);
+		Vec3 noisePos = new Vec3(-4.0, 64.0, 0.0);
+		long tick = 42L;
+
+		assertTrue(machine.onHeard(state, memory(0, 0.3, noisePos), ORIGIN, tick),
+				"precondition: the sound is accepted under VISION_FIRST too");
+		assertEquals(AlertState.SUSPICIOUS, state.state(),
+				"precondition: the sound records its investigation");
+		assertEquals(noisePos, state.investigatePoint(),
+				"precondition: the sound position is the investigation point");
+
+		assertEquals(HearingStateMachine.VisionResult.CONFIRMED,
+				machine.observeVision(state, candidate, targetPos, true, ORIGIN, tick),
+				"VISION_FIRST lets same-tick vision confirm with vision.confirmTicks=1");
+		assertEquals(AlertState.COMBAT, state.state(),
+				"under VISION_FIRST the same-tick sighting enters COMBAT");
+		assertEquals(candidate, state.targetId(), "the confirmed candidate is the COMBAT target");
+		assertNull(state.investigatePoint(),
+				"COMBAT clears the sound investigation point under VISION_FIRST");
 	}
 
 	@Test
@@ -348,24 +428,24 @@ class HearingStateMachineTest {
 		UUID candidate = UUID.randomUUID();
 		Vec3 targetPos = new Vec3(3.0, 64.0, 0.0);
 		for (int i = 0; i < 7; i++) {
-			machine.observeVision(state, candidate, targetPos, true, ORIGIN);
+			machine.observeVision(state, candidate, targetPos, true, ORIGIN, i);
 		}
 
 		Vec3 noisePos = new Vec3(-4.0, 64.0, 0.0);
-		machine.onHeard(state, memory(0, 0.3, noisePos), ORIGIN, 0L);
+		machine.onHeard(state, memory(0, 0.3, noisePos), ORIGIN, 7L);
 		assertEquals(AlertState.SUSPICIOUS, state.state(),
 				"the sound still records an investigation under VISION_FIRST");
 		assertEquals(7, state.visionProgress(), "VISION_FIRST does not reset vision progress");
 
 		assertEquals(HearingStateMachine.VisionResult.CONFIRMED,
-				machine.observeVision(state, candidate, targetPos, true, ORIGIN),
+				machine.observeVision(state, candidate, targetPos, true, ORIGIN, 8L),
 				"the eighth visible tick confirms before the sound investigation takes over");
 		assertEquals(AlertState.COMBAT, state.state(),
 				"VISION_FIRST lets vision win the conflict");
 		assertEquals(candidate, state.targetId(), "vision confirmation sets the COMBAT target id");
 		assertNull(state.investigatePoint(), "COMBAT clears the sound investigation point");
 
-		machine.onHeard(state, memory(1, 0.95, new Vec3(8.0, 64.0, 0.0)), ORIGIN, 1L);
+		machine.onHeard(state, memory(1, 0.95, new Vec3(8.0, 64.0, 0.0)), ORIGIN, 9L);
 		assertEquals(AlertState.COMBAT, state.state(),
 				"under VISION_FIRST even a loud sound does not override a confirmed target");
 		assertEquals(candidate, state.targetId(), "the confirmed target is kept");
@@ -374,7 +454,7 @@ class HearingStateMachineTest {
 
 		// A quiet sound during the chase is consumed but does not count toward the
 		// repeat window either; after losing the target a single new clue counts once.
-		machine.onHeard(state, memory(2, 0.3, new Vec3(-2.0, 64.0, 0.0)), ORIGIN, 2L);
+		machine.onHeard(state, memory(2, 0.3, new Vec3(-2.0, 64.0, 0.0)), ORIGIN, 10L);
 		assertEquals(0, state.recentClueCount(),
 				"a quiet clue during a VISION_FIRST chase must not accumulate in the repeat window");
 		for (int i = 0; i < machine.config().targetLossTicks(); i++) {
@@ -382,7 +462,7 @@ class HearingStateMachineTest {
 		}
 		assertEquals(AlertState.SEARCHING, state.state(),
 				"losing the target after the grace starts a search");
-		machine.onHeard(state, memory(3, 0.3, new Vec3(0.0, 64.0, 5.0)), ORIGIN, 3L);
+		machine.onHeard(state, memory(3, 0.3, new Vec3(0.0, 64.0, 5.0)), ORIGIN, 11L);
 		assertEquals(1, state.recentClueCount(),
 				"a clue after the chase starts a fresh repeat window instead of counting stale combat clues");
 	}
@@ -459,9 +539,9 @@ class HearingStateMachineTest {
 		UUID candidate = UUID.randomUUID();
 		Vec3 targetPos = new Vec3(1.0, 64.0, 0.0);
 		assertEquals(HearingStateMachine.VisionResult.NONE,
-				machine.observeVision(state, candidate, targetPos, true, ORIGIN));
+				machine.observeVision(state, candidate, targetPos, true, ORIGIN, 0L));
 		assertEquals(HearingStateMachine.VisionResult.CONFIRMED,
-				machine.observeVision(state, candidate, targetPos, true, ORIGIN),
+				machine.observeVision(state, candidate, targetPos, true, ORIGIN, 1L),
 				"vision.confirmTicks=2 confirms on the second visible tick");
 		assertEquals(AlertState.COMBAT, state.state());
 	}

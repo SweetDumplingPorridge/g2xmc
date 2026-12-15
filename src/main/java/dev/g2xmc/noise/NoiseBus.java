@@ -171,7 +171,10 @@ public final class NoiseBus {
 		// loop below was dead code.
 		List<Mob> mobs = level.getEntitiesOfClass(Mob.class, area,
 				mob -> mob.isAlive() && mob instanceof NecromorphMob);
-		long now = level.getServer().getTickCount();
+		// The controller's logical tick is the arbitration clock for both the
+		// accepted sound and the vision observation of the same controller tick
+		// (S6-2 D101 rev2); in production it advances once per server tick.
+		long now = HearingController.currentTick();
 		for (Mob mob : mobs) {
 			// Hearing first (S6-1, D100): the memory is written for every body in the
 			// box, including bodies with no player in reach. S6-2 (D101) then hands that

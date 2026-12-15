@@ -100,6 +100,7 @@ public final class HearingStateMachine {
 			return false;
 		}
 		state.setLastConsumedSequence(memory.sequence());
+		state.setLastAcceptedHearingTick(now);
 		if (config.priority() == HearingPriority.HEARING_FIRST) {
 			// A valid new sound resets the vision confirmation progress: hearing first.
 			state.resetVisionProgress();
@@ -196,13 +197,22 @@ public final class HearingStateMachine {
 	/**
 	 * Records one weak-vision observation for a non-COMBAT state.
 	 *
+	 * <p>Under {@code HEARING_FIRST}, a valid sound accepted earlier in the same
+	 * server tick owns that tick's arbitration: vision progress is still observed,
+	 * but it cannot confirm {@code COMBAT} over the sound and clear its
+	 * investigation point. The gate is the explicit
+	 * {@link HearingState#lastAcceptedHearingTick()} comparison, so a legal
+	 * {@code vision.confirmTicks=1} cannot win the same tick through the reset
+	 * counter; the next tick without a new sound may confirm normally.
+	 *
 	 * @param candidateId the visible candidate's UUID, or {@code null} when none
 	 * @param candidatePos the candidate's position when visible
 	 * @param visible whether a candidate passed range + FOV + line-of-sight
 	 * @param currentPos the mob's position, used as the anchor if this confirms from CALM
+	 * @param now the server tick of this observation, compared with the accepted sound tick
 	 */
 	public VisionResult observeVision(HearingState state, UUID candidateId, Vec3 candidatePos,
-			boolean visible, Vec3 currentPos) {
+			boolean visible, Vec3 currentPos, long now) {
 		Objects.requireNonNull(state, "hearing state");
 		Objects.requireNonNull(currentPos, "current position");
 		if (state.state() == AlertState.COMBAT) {
@@ -220,6 +230,13 @@ public final class HearingStateMachine {
 					config.visionConfirmTicks()));
 		}
 		if (state.visionProgress() >= config.visionConfirmTicks()) {
+			if (config.priority() == HearingPriority.HEARING_FIRST
+					&& state.lastAcceptedHearingTick() == now) {
+				// A valid priority sound was accepted in this same tick. Hearing owns the
+				// arbitration this tick: keep the progress, do not confirm and do not clear
+				// the investigation point; the next tick can confirm if nothing new is heard.
+				return VisionResult.NONE;
+			}
 			if (state.anchor() == null) {
 				state.setAnchor(currentPos);
 			}
