@@ -11,10 +11,12 @@ import dev.g2xmc.config.ServerConfig;
 import dev.g2xmc.entity.NecromorphMob;
 import dev.g2xmc.entity.Necromorphs;
 import dev.g2xmc.noise.HearingMemory;
+import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
+import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
@@ -65,6 +67,70 @@ public final class HearingController {
 			ServerConfig.DEFAULTS.hearing());
 
 	private HearingController() {
+	}
+
+	/**
+	 * Registers the logical-server damage hook that gives retaliation priority
+	 * over search/return (S6-3, {@code DECISIONS D102}).
+	 *
+	 * <p>26.2 Fabric API {@code ServerLivingEntityEvents.AFTER_DAMAGE} is fired
+	 * from {@code LivingEntity#hurtServer} after damage is applied (or blocked),
+	 * and is server-side only; no Mixin is needed. Its {@code damageTaken} is the
+	 * damage actually taken before armour, so a fully blocked or zero-damage hit
+	 * has {@code damageTaken <= 0} and is ignored. The event is not fired when
+	 * the hit kills the entity (the body is dead and cannot retaliate anyway).
+	 */
+	public static void init() {
+		ServerLivingEntityEvents.AFTER_DAMAGE.register(HearingController::afterDamage);
+	}
+
+	/**
+	 * Damage entry point (S6-3, D102). A living necromorph hit by a valid living
+	 * attacker escalates to {@code COMBAT} toward the attacker, ahead of
+	 * {@code SUSPICIOUS}/{@code SEARCHING}/{@code RETURN}. Anything without a
+	 * living attacker (fall, fire, ownerless explosion) or with an invalid one
+	 * (downed/creative/spectator player, another necromorph, another dimension,
+	 * dead entity) leaves the state untouched.
+	 *
+	 * <p>Package-private so a GameTest can drive the zero-damage guard directly;
+	 * real hits go through {@link ServerLivingEntityEvents#AFTER_DAMAGE}.
+	 */
+	static void afterDamage(LivingEntity entity, DamageSource source, float baseDamageTaken,
+			float damageTaken, boolean blocked) {
+		if (damageTaken <= 0.0f) {
+			return;
+		}
+		if (!(entity instanceof Mob mob) || !(entity instanceof NecromorphMob)) {
+			return;
+		}
+		if (!(mob.level() instanceof ServerLevel) || !mob.isAlive() || mob.isRemoved()) {
+			return;
+		}
+		if (!(source.getEntity() instanceof LivingEntity attacker)) {
+			return;
+		}
+		if (!validTarget(mob, attacker)) {
+			return;
+		}
+		retaliate(mob, attacker);
+	}
+
+	/**
+	 * Makes {@code mob} retaliate against {@code attacker} (S6-3, D102).
+	 *
+	 * <p>The state is moved to {@code COMBAT} first so the body's
+	 * {@code setTarget} entry ({@code Necromorphs.blocksTargetAcquisition})
+	 * allows the attacker; {@code SUSPICIOUS}/{@code SEARCHING}/{@code RETURN}
+	 * still refuse non-hit external targets. A second attacker in {
+	 * {@code COMBAT} replaces the target, updates the last confirmed position and
+	 * resets the loss timer.
+	 */
+	public static void retaliate(Mob mob, LivingEntity attacker) {
+		Objects.requireNonNull(mob, "mob");
+		Objects.requireNonNull(attacker, "attacker");
+		HearingState state = STATES.computeIfAbsent(mob, ignored -> new HearingState());
+		machine.onAttacked(state, attacker.getUUID(), attacker.position(), mob.position());
+		mob.setTarget(attacker);
 	}
 
 	/**

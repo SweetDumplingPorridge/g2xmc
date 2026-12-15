@@ -34,6 +34,7 @@ import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.ai.goal.GoalSelector;
+import net.minecraft.world.entity.ai.goal.MeleeAttackGoal;
 import net.minecraft.world.entity.ai.goal.WaterAvoidingRandomStrollGoal;
 import net.minecraft.world.entity.ai.goal.WrappedGoal;
 import net.minecraft.world.entity.ai.goal.target.HurtByTargetGoal;
@@ -115,8 +116,12 @@ public final class HearingStateGameTest {
 	}
 
 	private static ServerPlayer survivalPlayer(GameTestHelper helper) {
+		return survivalPlayer(helper, "hearing-state-player");
+	}
+
+	private static ServerPlayer survivalPlayer(GameTestHelper helper, String name) {
 		CommonListenerCookie cookie = CommonListenerCookie.createInitial(
-				new GameProfile(UUID.randomUUID(), "hearing-state-player"), false);
+				new GameProfile(UUID.randomUUID(), name), false);
 		ServerPlayer player = new ServerPlayer(helper.getLevel().getServer(), helper.getLevel(),
 				cookie.gameProfile(), cookie.clientInformation());
 		Connection connection = new Connection(PacketFlow.SERVERBOUND);
@@ -130,6 +135,69 @@ public final class HearingStateGameTest {
 		HearingState state = HearingController.state(mob);
 		helper.assertTrue(state != null, "the body must have a tracked alert state");
 		return state;
+	}
+
+	private static void assertVecEquals(GameTestHelper helper, Vec3 expected, Vec3 actual,
+			String message) {
+		helper.assertTrue(actual != null && actual.distanceToSqr(expected) < 1.0E-6,
+				message + " (expected " + expected + ", was " + actual + ")");
+	}
+
+	/**
+	 * Asserts the D102 post-hit contract on a real body: COMBAT toward the
+	 * attacker, the attacker position as the last known position, loss timer
+	 * restarted, investigation phase/point and repeat clues cleared, the live
+	 * vanilla target set to the attacker, and the anchor preserved or captured.
+	 */
+	private static void assertHitEscalated(GameTestHelper helper, Mob mob, ServerPlayer attacker,
+			Vec3 attackerPos, Vec3 expectedAnchor, String description) {
+		HearingState state = state(helper, mob);
+		helper.assertTrue(state.state() == AlertState.COMBAT,
+				description + ": a hit must enter COMBAT, was " + state.state());
+		helper.assertTrue(attacker.getUUID().equals(state.targetId()),
+				description + ": the attacker must be the tracked target, was " + state.targetId());
+		assertVecEquals(helper, attackerPos, state.lastConfirmedTargetPos(),
+				description + ": the last confirmed position must be the attacker position");
+		helper.assertTrue(state.targetLostTicks() == 0,
+				description + ": the loss timer must restart at zero, was "
+						+ state.targetLostTicks());
+		helper.assertTrue(state.investigatePoint() == null,
+				description + ": the investigation point must be cleared, was "
+						+ state.investigatePoint());
+		helper.assertTrue(state.phase() == HearingState.Phase.NONE,
+				description + ": the investigation phase must be cleared, was " + state.phase());
+		helper.assertTrue(state.recentClueCount() == 0,
+				description + ": stale repeat clues must be cleared, counted "
+						+ state.recentClueCount());
+		helper.assertTrue(mob.getTargetUnchecked() == attacker,
+				description + ": the body must target its attacker, targeted "
+						+ mob.getTargetUnchecked());
+		assertVecEquals(helper, expectedAnchor, state.anchor(),
+				description + ": the anchor must be preserved (or captured on the first alert)");
+	}
+
+	/** Real hit on a body with a survival player as attacker. */
+	private static void hit(GameTestHelper helper, ServerLevel level, Mob mob,
+			ServerPlayer attacker) {
+		mob.tickCount = 1;
+		float healthBefore = mob.getHealth();
+		boolean hurt = mob.hurtServer(level, level.damageSources().playerAttack(attacker), 2.0f);
+		helper.assertTrue(hurt, "precondition: the hit must land on the body");
+		helper.assertTrue(mob.getHealth() < healthBefore,
+				"precondition: the hit must reduce the body's health");
+		helper.assertTrue(mob.getLastHurtByMob() == attacker,
+				"precondition: the body must remember the attacker");
+	}
+
+	/** Places {@code attacker} behind the mob, outside its 70-degree weak vision. */
+	private static void placeBehindAndFaceAway(GameTestHelper helper, Mob mob,
+			ServerPlayer attacker, double distance) {
+		Vec3 mobPos = mob.position();
+		attacker.setPos(mobPos.x - distance, mobPos.y, mobPos.z);
+		face(mob, mobPos.add(2.0, 0.0, 0.0));
+		helper.assertTrue(!HearingController.inFieldOfView(mob.getYRot(), mob.position(),
+				attacker.position(), 70.0),
+				"precondition: the attacker must be outside the 70-degree weak vision");
 	}
 
 	// ---- sound never grants a target -------------------------------------
@@ -836,10 +904,11 @@ public final class HearingStateGameTest {
 	}
 
 	/**
-	 * Retaliation still works and is not undone by the hearing controller: a hit
-	 * from behind (outside the 70-degree weak vision) makes the mob target its
-	 * attacker through the retained {@code HurtByTargetGoal}, and ticking the
-	 * controller leaves that target alone while the state stays CALM.
+	 * Retaliation through the retained vanilla {@code HurtByTargetGoal} still
+	 * works and is not undone by the hearing controller. Since S6-3 (D102) the
+	 * damage hook itself escalates the body to {@code COMBAT} toward the attacker
+	 * (with the attacker position as the last known position) before the goal
+	 * even runs; ticking both the mob and the controller keeps that target.
 	 */
 	@GameTest(maxTicks = 60)
 	public void hurtByTargetRetaliatesAndTheHearingControllerLeavesItAlone(GameTestHelper helper) {
@@ -862,12 +931,15 @@ public final class HearingStateGameTest {
 			// HurtByTargetGoal's timestamp differs from its initial 0.
 			mob.tickCount = 1;
 			float healthBefore = mob.getHealth();
+			Vec3 attackerPos = player.position();
 			boolean hurt = mob.hurtServer(level, level.damageSources().playerAttack(player), 2.0f);
 			helper.assertTrue(hurt, "precondition: the hit must land on the body");
 			helper.assertTrue(mob.getHealth() < healthBefore,
 					"precondition: the hit must reduce the body's health");
 			helper.assertTrue(mob.getLastHurtByMob() == player,
 					"precondition: the body must remember the attacker");
+			assertHitEscalated(helper, mob, player, attackerPos, mobPos,
+					"the hit must arm COMBAT toward the attacker");
 
 			for (int i = 0; i < 5; i++) {
 				mob.tick();
@@ -882,10 +954,12 @@ public final class HearingStateGameTest {
 			helper.assertTrue(mob.getTargetUnchecked() == player,
 					"the hearing controller must not clear the retaliation target, was "
 							+ mob.getTargetUnchecked());
-			HearingState state = HearingController.state(mob);
-			helper.assertTrue(state == null || state.state() == AlertState.CALM,
-					"the unseeing body stays CALM while it retaliates, was "
-							+ (state == null ? "untracked" : state.state()));
+			HearingState state = state(helper, mob);
+			helper.assertTrue(state.state() == AlertState.COMBAT,
+					"the hit-armed chase stays COMBAT while the target is held, was "
+							+ state.state());
+			helper.assertTrue(player.getUUID().equals(state.targetId()),
+					"the tracked target id stays the attacker, was " + state.targetId());
 			helper.succeed();
 		} finally {
 			mob.discard();
@@ -897,11 +971,12 @@ public final class HearingStateGameTest {
 	// ---- P2 follow-up (D101 rev3): existing retaliation target vs sound priority ----
 
 	/**
-	 * Arms a real vanilla retaliation target: the attacker stands outside weak
+	 * Arms a real retaliation target: the attacker stands outside weak
 	 * vision behind the mob, one hit lands, and the retained
-	 * {@code HurtByTargetGoal} sets the live target through real mob ticks. The
-	 * existing silent control remains
-	 * {@link #hurtByTargetRetaliatesAndTheHearingControllerLeavesItAlone}.
+	 * {@code HurtByTargetGoal} sets the live target through real mob ticks. Since
+	 * S6-3 (D102) the hit itself also enters {@code COMBAT} toward the attacker,
+	 * so the armed state is COMBAT rather than CALM. The existing silent control
+	 * remains {@link #hurtByTargetRetaliatesAndTheHearingControllerLeavesItAlone}.
 	 */
 	private static void armRetaliation(GameTestHelper helper, ServerLevel level, Mob mob,
 			ServerPlayer attacker) {
@@ -983,10 +1058,11 @@ public final class HearingStateGameTest {
 		try {
 			parkForeignPlayers(level, attacker);
 			armRetaliation(helper, level, mob, attacker);
-			HearingState calm = HearingController.state(mob);
-			helper.assertTrue(calm == null || calm.state() == AlertState.CALM,
-					"precondition: the retaliating body is CALM while silent, was "
-							+ (calm == null ? "untracked" : calm.state()));
+			HearingState armed = state(helper, mob);
+			helper.assertTrue(armed.state() == AlertState.COMBAT
+							&& mob.getTargetUnchecked() == attacker,
+					"precondition: the hit must arm COMBAT toward the attacker, was "
+							+ armed.state() + " targeting " + mob.getTargetUnchecked());
 			Vec3 mobPos = mob.position();
 			Vec3 noisePos = mobPos.add(0.0, 0.0, 3.0);
 			helper.assertTrue(noisePos.distanceTo(attacker.position()) > 3.0,
@@ -1020,10 +1096,10 @@ public final class HearingStateGameTest {
 	}
 
 	/**
-	 * P2 follow-up: a single quiet clue against an existing retaliation target
-	 * must not interrupt the chase — the target stays, no fake search state or
-	 * investigation point is created (explicit choice: the state remains CALM),
-	 * but the sequence and clue are recorded once for the repeat window.
+	 * P2 follow-up + S6-3 (D102): a single quiet clue against a hit-armed chase
+	 * (state {@code COMBAT}) must not interrupt the chase — the target stays, no
+	 * investigation point is created, but the sequence and clue are recorded once
+	 * for the repeat window.
 	 */
 	@GameTest(maxTicks = 80)
 	public void retaliationTargetIgnoresASingleQuietClue(GameTestHelper helper) {
@@ -1038,8 +1114,8 @@ public final class HearingStateGameTest {
 			Vec3 quietPos = mobPos.add(0.0, 0.0, 3.0);
 			NoiseBus.emit(level, quietPos, NoiseKind.FIRE, 0.4);
 			HearingState state = state(helper, mob);
-			helper.assertTrue(state.state() == AlertState.CALM,
-					"a quiet clue during an existing chase must keep CALM instead of faking a search, was "
+			helper.assertTrue(state.state() == AlertState.COMBAT,
+					"a quiet clue during a hit-armed chase must keep COMBAT, was "
 							+ state.state());
 			helper.assertTrue(state.investigatePoint() == null,
 					"a quiet clue must not set an investigation point while the chase is held, was "
@@ -1056,7 +1132,7 @@ public final class HearingStateGameTest {
 					HearingController.currentTick()).accepted();
 			helper.assertTrue(!replayed,
 					"the same sequence replayed must be refused by the state machine");
-			helper.assertTrue(state.state() == AlertState.CALM
+			helper.assertTrue(state.state() == AlertState.COMBAT
 							&& state.recentClueCount() == 1,
 					"replaying the sequence must not count again, state was "
 							+ state.state() + " with " + state.recentClueCount() + " clues");
@@ -1101,9 +1177,9 @@ public final class HearingStateGameTest {
 
 			NoiseBus.emit(level, firstPos, NoiseKind.FIRE, 0.4);
 			HearingState state = state(helper, mob);
-			helper.assertTrue(state.state() == AlertState.CALM
+			helper.assertTrue(state.state() == AlertState.COMBAT
 							&& state.recentClueCount() == 1,
-					"precondition: the first quiet clue keeps CALM and waits in the window, was "
+					"precondition: the first quiet clue keeps COMBAT and waits in the window, was "
 							+ state.state() + "/" + state.recentClueCount());
 			helper.assertTrue(mob.getTargetUnchecked() == attacker,
 					"precondition: the first quiet clue keeps the retaliation target");
@@ -1684,15 +1760,15 @@ public final class HearingStateGameTest {
 	}
 
 	/**
-	 * P2-A / P3 #3: while {@code SEARCHING}, a hit triggers the retained
-	 * {@code HurtByTargetGoal}, but every body's {@code setTarget} entry refuses
-	 * the non-vision-confirmed target. Chosen policy: suppress the retaliation
-	 * target (do not switch to {@code COMBAT}); each of the five bodies keeps
-	 * target null and stays {@code SEARCHING}, so "SEARCHING with a live target"
-	 * cannot occur.
+	 * S6-3 (D102): supersedes the D101 rev4 "suppress while SEARCHING" policy.
+	 * A hit is the highest-priority event: for each of the five body types, a
+	 * real hit while {@code SEARCHING} switches to {@code COMBAT} toward the
+	 * attacker, records the attacker position as the last known position, clears
+	 * the investigation point/clues, sets the live target and keeps it through
+	 * real controller + mob ticks while {@code InvestigateNoiseGoal} yields.
 	 */
-	@GameTest(maxTicks = 100)
-	public void searchingBodySuppressesARetaliationTargetForEveryBodyType(GameTestHelper helper) {
+	@GameTest(maxTicks = 120)
+	public void searchingBodyRetaliatesAgainstItsAttackerForEveryBodyType(GameTestHelper helper) {
 		resetAll();
 		ServerLevel level = helper.getLevel();
 		List<EntityType<? extends Mob>> types = List.of(
@@ -1718,30 +1794,28 @@ public final class HearingStateGameTest {
 				helper.assertTrue(noisePos.equals(state.investigatePoint()),
 						"precondition: body type " + i + " must investigate the sound source");
 
-				attacker.setPos(mobPos.x - 1.0, mobPos.y, mobPos.z);
-				face(mob, mobPos.add(2.0, 0.0, 0.0));
-				helper.assertTrue(!HearingController.inFieldOfView(mob.getYRot(),
-						mob.position(), attacker.position(), 70.0),
-						"precondition: the attacker must be outside the 70-degree weak vision for body type " + i);
-				mob.tickCount = 1;
-				float healthBefore = mob.getHealth();
-				boolean hurt = mob.hurtServer(level, level.damageSources().playerAttack(attacker), 2.0f);
-				helper.assertTrue(hurt, "precondition: the hit must land on body type " + i);
-				helper.assertTrue(mob.getHealth() < healthBefore,
-						"precondition: the hit must reduce body type " + i + "'s health");
-				helper.assertTrue(mob.getLastHurtByMob() == attacker,
-						"precondition: body type " + i + " must remember the attacker");
+				placeBehindAndFaceAway(helper, mob, attacker, 1.0);
+				Vec3 attackerPos = attacker.position();
+				hit(helper, level, mob, attacker);
+				assertHitEscalated(helper, mob, attacker, attackerPos, mobPos,
+						"body type " + i + " hit while SEARCHING must switch to COMBAT");
 
+				WrappedGoal investigate = investigateGoal(mob);
 				for (int tick = 0; tick < 12; tick++) {
 					HearingController.tick(level.getServer());
 					mob.tick();
-					helper.assertTrue(mob.getTargetUnchecked() == null,
-							"body type " + i + " must refuse the retaliation target while SEARCHING, targeted "
+					helper.assertTrue(mob.getTargetUnchecked() == attacker,
+							"body type " + i + " must keep its attacker as the target, targeted "
 									+ mob.getTargetUnchecked() + " at tick " + (tick + 1));
-					helper.assertTrue(state.state() == AlertState.SEARCHING,
-							"body type " + i + " must stay SEARCHING (chosen policy: suppress, not switch to COMBAT), was "
+					helper.assertTrue(state.state() == AlertState.COMBAT,
+							"body type " + i + " must stay COMBAT after the hit, was "
 									+ state.state() + " at tick " + (tick + 1));
 				}
+				helper.assertTrue(!investigate.isRunning(),
+						"body type " + i + " must yield InvestigateNoiseGoal to the retaliation chase");
+				helper.assertTrue(state.investigatePoint() == null,
+						"body type " + i + " must keep no investigation point while in COMBAT, was "
+								+ state.investigatePoint());
 				NoiseBus.clear();
 			} finally {
 				if (mob != null) {
@@ -1754,5 +1828,418 @@ public final class HearingStateGameTest {
 			}
 		}
 		helper.succeed();
+	}
+
+	/**
+	 * S6-3 (D102): a hit while {@code SUSPICIOUS} takes priority over the search
+	 * walk. The investigation point and phase are cleared, the attacker is the
+	 * live target with its position remembered, {@code InvestigateNoiseGoal} gives
+	 * up navigation and the vanilla attack goal can actually run.
+	 */
+	@GameTest(maxTicks = 80)
+	public void suspiciousBodyRetaliatesAgainstItsAttackerAndYieldsNavigation(GameTestHelper helper) {
+		resetAll();
+		ServerLevel level = helper.getLevel();
+		Mob mob = spawnMob(helper);
+		ServerPlayer attacker = survivalPlayer(helper);
+		try {
+			parkForeignPlayers(level, attacker);
+			Vec3 mobPos = mob.position();
+			Vec3 noisePos = mobPos.add(0.0, 0.0, 3.0);
+			NoiseBus.emit(level, noisePos, NoiseKind.FIRE, 0.4);
+			HearingState state = state(helper, mob);
+			helper.assertTrue(state.state() == AlertState.SUSPICIOUS,
+					"precondition: a quiet clue starts SUSPICIOUS, was " + state.state());
+			helper.assertTrue(state.phase() == HearingState.Phase.WALK,
+					"precondition: SUSPICIOUS starts walking, was " + state.phase());
+			helper.assertTrue(noisePos.equals(state.investigatePoint()),
+					"precondition: the investigation point is the noise source");
+			Vec3 anchor = state.anchor();
+
+			WrappedGoal investigate = investigateGoal(mob);
+			mob.tick();
+			helper.assertTrue(investigate.isRunning(),
+					"precondition: InvestigateNoiseGoal must be running on the search walk");
+
+			placeBehindAndFaceAway(helper, mob, attacker, 1.0);
+			Vec3 attackerPos = attacker.position();
+			hit(helper, level, mob, attacker);
+			assertHitEscalated(helper, mob, attacker, attackerPos, anchor,
+					"a hit while SUSPICIOUS must switch to COMBAT");
+
+			WrappedGoal melee = null;
+			for (WrappedGoal wrapped : mob.getGoalSelector().getAvailableGoals()) {
+				if (wrapped.getGoal() instanceof MeleeAttackGoal) {
+					melee = wrapped;
+				}
+			}
+			helper.assertTrue(melee != null,
+					"precondition: the base body must register MeleeAttackGoal");
+			boolean meleeRan = false;
+			long originalGameTime = level.getLevelData().getGameTime();
+			ServerLevelData data = (ServerLevelData) level.getLevelData();
+			data.setGameTime(Math.max(originalGameTime, 1000L));
+			try {
+				for (int tick = 0; tick < 10; tick++) {
+					HearingController.tick(level.getServer());
+					mob.tick();
+					meleeRan |= melee.isRunning();
+					helper.assertTrue(!investigate.isRunning(),
+							"InvestigateNoiseGoal must yield while the hit chase owns navigation, at tick "
+									+ (tick + 1));
+					helper.assertTrue(mob.getTargetUnchecked() == attacker,
+							"the attacker must stay the live target, targeted "
+									+ mob.getTargetUnchecked());
+				}
+			} finally {
+				data.setGameTime(originalGameTime);
+			}
+			helper.assertTrue(meleeRan,
+					"the vanilla attack goal must be able to run after the hit");
+			helper.assertTrue(state.state() == AlertState.COMBAT,
+					"the body must stay COMBAT, was " + state.state());
+			NoiseBus.clear();
+			helper.succeed();
+		} finally {
+			mob.discard();
+			dropPlayers(attacker);
+			resetAll();
+		}
+	}
+
+	/**
+	 * S6-3 (D102): a hit while {@code RETURN} also escalates to {@code COMBAT}.
+	 * The original anchor is preserved (not replaced by the attacker position), so
+	 * after the attacker is lost the body searches the LKP and still returns to
+	 * where its alert episode began.
+	 */
+	@GameTest(maxTicks = 80)
+	public void returningBodyRetaliatesAgainstItsAttackerAndKeepsItsAnchor(GameTestHelper helper) {
+		resetAll();
+		ServerLevel level = helper.getLevel();
+		Mob mob = spawnMob(helper);
+		ServerPlayer attacker = survivalPlayer(helper);
+		try {
+			parkForeignPlayers(level, attacker);
+			ServerConfig.apply(ServerConfig.parse("""
+					{
+					  "hearing": {
+					    "search": {"walkTicks": 2, "dwellTicks": 1},
+					    "return": {"ticks": 60}
+					  }
+					}
+					"""));
+			Vec3 mobPos = mob.position();
+			NoiseBus.emit(level, mobPos.add(0.0, 0.0, 3.0), NoiseKind.FIRE, 0.4);
+			HearingState state = state(helper, mob);
+			helper.assertTrue(state.state() == AlertState.SUSPICIOUS,
+					"precondition: a quiet clue starts SUSPICIOUS, was " + state.state());
+			Vec3 anchor = state.anchor();
+			for (int i = 0; i < 2; i++) {
+				HearingController.tick(level.getServer());
+			}
+			helper.assertTrue(state.state() == AlertState.RETURN,
+					"precondition: the shortened walk must time out to RETURN, was "
+							+ state.state());
+			helper.assertTrue(state.phase() == HearingState.Phase.RETURN,
+					"precondition: RETURN phase is active, was " + state.phase());
+
+			WrappedGoal investigate = investigateGoal(mob);
+			mob.tick();
+			helper.assertTrue(investigate.isRunning(),
+					"precondition: InvestigateNoiseGoal must be running on the return walk");
+
+			placeBehindAndFaceAway(helper, mob, attacker, 1.0);
+			Vec3 attackerPos = attacker.position();
+			hit(helper, level, mob, attacker);
+			assertHitEscalated(helper, mob, attacker, attackerPos, anchor,
+					"a hit while RETURN must switch to COMBAT");
+			mob.tick();
+			helper.assertTrue(!investigate.isRunning(),
+					"InvestigateNoiseGoal must yield once the hit entered COMBAT");
+			NoiseBus.clear();
+			helper.succeed();
+		} finally {
+			mob.discard();
+			dropPlayers(attacker);
+			resetAll();
+		}
+	}
+
+	/**
+	 * S6-3 (D102): a body already in {@code COMBAT} chasing A that is hit by B
+	 * switches its target to B, moves the last known position to B and resets the
+	 * 5-tick loss grace it had accumulated for A.
+	 */
+	@GameTest(maxTicks = 100)
+	public void combatTargetSwitchesToANewAttackerAndResetsTheLossTimer(GameTestHelper helper) {
+		resetAll();
+		ServerLevel level = helper.getLevel();
+		Mob mob = spawnMob(helper);
+		ServerPlayer first = survivalPlayer(helper, "hearing-first-attacker");
+		ServerPlayer second = survivalPlayer(helper, "hearing-second-attacker");
+		try {
+			parkForeignPlayers(level, first, second);
+			Vec3 mobPos = mob.position();
+			first.setPos(mobPos.x + 2.0, mobPos.y, mobPos.z);
+			face(mob, first.position());
+			helper.assertTrue(mob.hasLineOfSight(first), "precondition: first attacker unobstructed");
+			for (int i = 0; i < 8; i++) {
+				HearingController.tick(level.getServer());
+			}
+			HearingState state = state(helper, mob);
+			helper.assertTrue(state.state() == AlertState.COMBAT
+							&& mob.getTargetUnchecked() == first,
+					"precondition: weak vision must confirm COMBAT on the first attacker, was "
+							+ state.state() + " targeting " + mob.getTargetUnchecked());
+			helper.assertTrue(first.getUUID().equals(state.targetId()),
+					"precondition: the first attacker must be the tracked target");
+			Vec3 anchor = state.anchor();
+			helper.assertTrue(anchor != null,
+					"precondition: the COMBAT confirmation must capture an anchor");
+
+			first.setPos(first.getX(), mob.getY() + 200.0, first.getZ());
+			helper.assertTrue(!mob.hasLineOfSight(first),
+					"precondition: the first attacker must be out of line of sight");
+			for (int i = 0; i < 5; i++) {
+				HearingController.tick(level.getServer());
+				helper.assertTrue(state.state() == AlertState.COMBAT,
+						"precondition: the loss grace must still hold, failed at tick " + (i + 1));
+			}
+			helper.assertTrue(state.targetLostTicks() == 5,
+					"precondition: five missing ticks must be counted, was "
+							+ state.targetLostTicks());
+
+			placeBehindAndFaceAway(helper, mob, second, 1.0);
+			helper.assertTrue(!second.getUUID().equals(first.getUUID()),
+					"precondition: the second attacker is a distinct player");
+			Vec3 secondPos = second.position();
+			hit(helper, level, mob, second);
+			assertHitEscalated(helper, mob, second, secondPos, anchor,
+					"a second attacker must replace the existing chase");
+			helper.assertTrue(!first.getUUID().equals(state.targetId()),
+					"the old target id must be replaced, still " + state.targetId());
+			NoiseBus.clear();
+			helper.succeed();
+		} finally {
+			mob.discard();
+			dropPlayers(first, second);
+			resetAll();
+		}
+	}
+
+	private static void assertAlertUntouched(GameTestHelper helper, Mob mob, HearingState state,
+			Vec3 noisePos, String description) {
+		helper.assertTrue(state.state() == AlertState.SEARCHING,
+				description + " must not change the state, was " + state.state());
+		helper.assertTrue(state.targetId() == null && state.lastConfirmedTargetPos() == null,
+				description + " must not record a target, had id " + state.targetId()
+						+ " at " + state.lastConfirmedTargetPos());
+		helper.assertTrue(mob.getTargetUnchecked() == null,
+				description + " must not set a live target, targeted " + mob.getTargetUnchecked());
+		helper.assertTrue(noisePos.equals(state.investigatePoint()),
+				description + " must keep the investigation point, was "
+						+ state.investigatePoint());
+	}
+
+	/**
+	 * S6-3 (D102): only a real hit from a valid living attacker triggers
+	 * retaliation. A downed player, ownerless damage, another necromorph and a
+	 * zero-damage/blocked hit (the {@code damageTaken <= 0} guard) leave a
+	 * {@code SEARCHING} state exactly as it was.
+	 */
+	@GameTest(maxTicks = 80)
+	public void invalidAttackersAndZeroDamageLeaveTheAlertStateUntouched(GameTestHelper helper) {
+		resetAll();
+		ServerLevel level = helper.getLevel();
+		Mob mob = spawnMob(helper);
+		ServerPlayer attacker = survivalPlayer(helper);
+		Mob other = null;
+		try {
+			parkForeignPlayers(level, attacker);
+			Vec3 mobPos = mob.position();
+			Vec3 noisePos = mobPos.add(0.0, 0.0, 3.0);
+			NoiseBus.emit(level, noisePos, NoiseKind.FIRE, 1.0);
+			HearingState state = state(helper, mob);
+			helper.assertTrue(state.state() == AlertState.SEARCHING
+							&& noisePos.equals(state.investigatePoint()),
+					"precondition: a loud clue must start SEARCHING at the noise source, was "
+							+ state.state() + "/" + state.investigatePoint());
+			placeBehindAndFaceAway(helper, mob, attacker, 1.0);
+
+			dev.g2xmc.combat.Downed.enter(attacker);
+			helper.assertTrue(dev.g2xmc.combat.Downed.isDowned(attacker),
+					"precondition: the player must be downed");
+			helper.assertTrue(!mob.canAttack(attacker),
+					"precondition: the shared predicate must refuse a downed player");
+			mob.tickCount = 1;
+			boolean downedHit = mob.hurtServer(level, level.damageSources().playerAttack(attacker),
+					0.5f);
+			helper.assertTrue(downedHit,
+					"precondition: the downed attacker's hit must still damage the body");
+			assertAlertUntouched(helper, mob, state, noisePos, "a downed player attacker");
+			dev.g2xmc.combat.Downed.clear(attacker.getUUID());
+			dev.g2xmc.combat.Downed.unrestrict(attacker);
+
+			mob.tickCount = 2;
+			mob.invulnerableTime = 0;
+			boolean ownerless = mob.hurtServer(level, level.damageSources().generic(), 0.5f);
+			helper.assertTrue(ownerless, "precondition: ownerless damage must land");
+			helper.assertTrue(level.damageSources().generic().getEntity() == null,
+					"precondition: generic damage has no attacker entity");
+			assertAlertUntouched(helper, mob, state, noisePos, "ownerless damage");
+
+			other = spawnBody(helper, G2Entities.NECROMORPH, Variant.MELEE,
+					new BlockPos(6, 2, 3));
+			mob.tickCount = 3;
+			mob.invulnerableTime = 0;
+			boolean necromorphHit = mob.hurtServer(level,
+					level.damageSources().mobAttack(other), 0.5f);
+			helper.assertTrue(necromorphHit,
+					"precondition: the necromorph attacker's hit must land");
+			assertAlertUntouched(helper, mob, state, noisePos, "another necromorph attacker");
+
+			mob.tickCount = 4;
+			HearingController.afterDamage(mob, level.damageSources().playerAttack(attacker), 2.0f,
+					0.0f, true);
+			assertAlertUntouched(helper, mob, state, noisePos, "zero damage / blocked hit");
+			NoiseBus.clear();
+			helper.succeed();
+		} finally {
+			dev.g2xmc.combat.Downed.clear(attacker.getUUID());
+			dev.g2xmc.combat.Downed.unrestrict(attacker);
+			if (other != null) {
+				other.discard();
+			}
+			mob.discard();
+			dropPlayers(attacker);
+			resetAll();
+		}
+	}
+
+	/**
+	 * S6-3 (D102) + D101 LKP handoff: after a hit enters {@code COMBAT}, losing
+	 * line of sight for the configured 20 ticks drops the target and moves to
+	 * {@code SEARCHING} at the attacker's last known position (the position
+	 * remembered at the hit), while the anchor stays the body's own position.
+	 */
+	@GameTest(maxTicks = 100)
+	public void hitCombatLosesSightAfterGraceAndSearchesTheLastKnownPosition(GameTestHelper helper) {
+		resetAll();
+		ServerLevel level = helper.getLevel();
+		Mob mob = spawnMob(helper);
+		ServerPlayer attacker = survivalPlayer(helper);
+		try {
+			parkForeignPlayers(level, attacker);
+			Vec3 mobPos = mob.position();
+			placeBehindAndFaceAway(helper, mob, attacker, 4.0);
+			Vec3 lastKnown = attacker.position();
+			hit(helper, level, mob, attacker);
+			assertHitEscalated(helper, mob, attacker, lastKnown, mobPos,
+					"the hit must arm COMBAT with the attacker position as the LKP");
+
+			attacker.setPos(attacker.getX(), mob.getY() + 200.0, attacker.getZ());
+			helper.assertTrue(!mob.hasLineOfSight(attacker),
+					"precondition: the attacker must be out of line of sight");
+			HearingState state = state(helper, mob);
+			for (int i = 1; i <= 19; i++) {
+				HearingController.tick(level.getServer());
+				helper.assertTrue(state.state() == AlertState.COMBAT,
+						"combat must hold through the loss grace, dropped at tick " + i);
+				helper.assertTrue(mob.getTargetUnchecked() == attacker,
+						"the attacker must still be targeted inside the grace at tick " + i);
+				helper.assertTrue(state.targetLostTicks() == i,
+						"missing ticks must count one per controller tick, was "
+								+ state.targetLostTicks() + " at " + i);
+			}
+			HearingController.tick(level.getServer());
+			helper.assertTrue(state.state() == AlertState.SEARCHING,
+					"the 20th missing tick must move to SEARCHING, was " + state.state());
+			helper.assertTrue(mob.getTargetUnchecked() == null,
+					"the target must be dropped after the grace, was "
+							+ mob.getTargetUnchecked());
+			assertVecEquals(helper, lastKnown, state.investigatePoint(),
+					"the search must go to the attacker's last known position");
+			assertVecEquals(helper, mobPos, state.anchor(),
+					"the anchor captured at the hit must stay the body's original position");
+			WrappedGoal investigate = investigateGoal(mob);
+			mob.tick();
+			helper.assertTrue(investigate.isRunning(),
+					"InvestigateNoiseGoal must resume for the last-known-position search");
+			helper.assertTrue(mob.getTargetUnchecked() == null,
+					"an unseen attacker must not be re-targeted while searching");
+			NoiseBus.clear();
+			helper.succeed();
+		} finally {
+			mob.discard();
+			dropPlayers(attacker);
+			resetAll();
+		}
+	}
+
+	/**
+	 * S6-3 (D102) keeps the D101 rules after a hit: once the hit has entered
+	 * {@code COMBAT}, a single quiet clue does not interrupt; an alert-upgrading
+	 * loud sound still takes priority, clears the chase target and moves the
+	 * body to {@code SEARCHING} at the new source.
+	 */
+	@GameTest(maxTicks = 80)
+	public void hitCombatKeepsTheD101SoundPriorityRules(GameTestHelper helper) {
+		resetAll();
+		ServerLevel level = helper.getLevel();
+		Mob mob = spawnMob(helper);
+		ServerPlayer attacker = survivalPlayer(helper);
+		try {
+			parkForeignPlayers(level, attacker);
+			Vec3 mobPos = mob.position();
+			placeBehindAndFaceAway(helper, mob, attacker, 1.0);
+			Vec3 attackerPos = attacker.position();
+			hit(helper, level, mob, attacker);
+			assertHitEscalated(helper, mob, attacker, attackerPos, mobPos,
+					"the hit must arm COMBAT");
+			HearingState state = state(helper, mob);
+			UUID targetId = state.targetId();
+
+			NoiseBus.emit(level, mobPos.add(0.0, 0.0, 3.0), NoiseKind.FIRE, 0.3);
+			helper.assertTrue(state.state() == AlertState.COMBAT,
+					"a single quiet clue must not interrupt a hit-armed chase, was "
+							+ state.state());
+			helper.assertTrue(mob.getTargetUnchecked() == attacker,
+					"the attacker must remain the target after a quiet clue, targeted "
+							+ mob.getTargetUnchecked());
+			helper.assertTrue(targetId.equals(state.targetId()),
+					"the tracked target id must not move on a quiet clue, was "
+							+ state.targetId());
+			helper.assertTrue(state.investigatePoint() == null,
+					"a quiet clue must not create an investigation point, was "
+							+ state.investigatePoint());
+			helper.assertTrue(state.recentClueCount() == 1,
+					"the quiet clue must still be remembered for the repeat window, counted "
+							+ state.recentClueCount());
+
+			Vec3 loudPos = mobPos.add(0.0, 0.0, -3.0);
+			NoiseBus.emit(level, loudPos, NoiseKind.FIRE, 1.0);
+			helper.assertTrue(state.state() == AlertState.SEARCHING,
+					"an upgrading loud sound must take priority over the hit chase, was "
+							+ state.state());
+			helper.assertTrue(mob.getTargetUnchecked() == null,
+					"the upgrading sound must drop the chase target, targeted "
+							+ mob.getTargetUnchecked());
+			assertVecEquals(helper, loudPos, state.investigatePoint(),
+					"the loud sound source must become the investigation point");
+			helper.assertTrue(state.targetId() == null
+							&& state.lastConfirmedTargetPos() == null,
+					"the upgrade must clear the tracked target fields, had "
+							+ state.targetId() + " at " + state.lastConfirmedTargetPos());
+			helper.assertTrue(state.recentClueCount() == 0,
+					"crossing the upgrade must clear the repeat window, counted "
+							+ state.recentClueCount());
+			NoiseBus.clear();
+			helper.succeed();
+		} finally {
+			mob.discard();
+			dropPlayers(attacker);
+			resetAll();
+		}
 	}
 }

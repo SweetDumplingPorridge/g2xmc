@@ -3,6 +3,32 @@
 > 只放可执行、可勾选的短期任务；完成即勾选并在 `HANDOFF.md` 更新 tip/证据。
 > 每次开始工作先读 `HANDOFF.md` 和本文件，按顺序取最高优先级未完成项。
 
+## 本轮已完成（PR #97：S6-3 受击反击优先于搜索 · D102）
+
+- [x] **PR #97 / D102（base `f0d50e8`，产品/决策提交 `cc84ee5`，Draft）**：S6-3 受击反击优先于
+      搜索/返回（参考 Splinter Cell: Blacklist 分级感知与 LKP）。逻辑服务端
+      `ServerLivingEntityEvents.AFTER_DAMAGE`（`HearingController.init()` 在 `G2xmc` 注册；无
+      Mixin/反射）仅在 `damageTaken > 0`、受伤实体是 `ServerLevel` 上 alive 的 `NecromorphMob`、
+      `DamageSource#getEntity()` 通过 `validTarget`（alive/同维度/非创造旁观/非尸变体/
+      `Necromorphs.canAttack` 排除倒地玩家）时触发。`HearingStateMachine.onAttacked`：任意状态
+      （CALM/SUSPICIOUS/SEARCHING/COMBAT/RETURN）→ `COMBAT`、target=attacker UUID、LKP=attacker
+      位置、`targetLostTicks=0`、清 `investigatePoint`/`phase`/视觉进度/`recentClues`、保留
+      `lastConsumedSequence`，anchor 仅空时记录；`HearingController.retaliate` 先设 `COMBAT`
+      再 `mob.setTarget(attacker)`（`blocksTargetAcquisition` 非受击仍拒绝），追 A 被 B 打则
+      切 B/更新 LKP/清零计时。D101 的 COMBAT 声音规则保持；丢视线 20 tick 后按 D101 去 LKP
+      `SEARCHING` 再 `RETURN`。**取代 D101 修订四第 4 条（`SEARCHING` 受击抑制）**，D101 其余
+      口径保持；不新增配置键/不改客户端/网络/渲染/依赖/版本/Mixin。`DECISIONS.md` 新增 D102，
+      `docs/PLAN.md` §11。旧 `searchingBodySuppressesARetaliationTargetForEveryBodyType` 改写为
+      `searchingBodyRetaliatesAgainstItsAttackerForEveryBodyType`（5 身体逐一验证）；新增 6 条
+      GameTest（SUSPICIOUS / RETURN 受击、COMBAT 切攻击者、无效攻击者与零伤害、受击后丢视线
+      LKP、受击 COMBAT 的 D101 声音对照）与 2 条单测。`cleanTest build` **398 单测 / 47 类**、
+      `runGameTest` **`All 278 required tests passed`**；反向验证 2 条（去掉伤害入口 → 10 条精确
+      失败；`blocksTargetAcquisition` 恒拒绝 → 19 条精确失败）恢复后全绿。实机/专服/多人/寻路/
+      5 身体攻击/配置读写 NOT RUN；`HURT` 噪音发射点仍待 owner。**待审核/owner 处置。**
+- [ ] **`HURT` 噪音发射点（待 owner 确认）**：受击现在按 D102 直接进入 `COMBAT`/反击（不依赖
+      `HurtByTargetGoal` 是否取到 target），但仍然不产生噪音；是否在受伤处 `NoiseBus.emit(HURT)`
+      需 owner 一句确认。
+
 ## 本轮已完成（PR #94：#93 审核 P2-A + P3 #3——听觉导航期间拒绝非视觉目标 · D101 修订四）
 
 - [x] **PR #94 / D101 修订四（base `cb53346`，产品/决策提交 `3530e4f`，Draft）**：
@@ -28,7 +54,7 @@
       目标挡住；5 身体第 1 具在 tick 1 被设目标）→ 恢复后 272/272 全绿。不改默认值/客户端/网络/
       配置键；实机/专服/多人/寻路/5 种身体攻击表现 NOT RUN。**待审核/owner 处置。**
 - [ ] **`HURT` 噪音发射点（待 owner 确认）**：当前受击只靠保留的原版 `HurtByTargetGoal`
-      反击（或在 `SUSPICIOUS`/`SEARCHING`/`RETURN` 时被抑制），不产生噪音；是否在受伤处
+      反击（或按 D102 直接进入 `COMBAT`），不产生噪音；是否在受伤处
       `NoiseBus.emit(HURT)` 需 owner 一句确认。
 
 ## 本轮已完成（PR #93：合并后复查 P2 跟进——已有追击目标时的声音优先级 · D101 修订三）
@@ -245,6 +271,8 @@
 
 ## 等待外部决定（程序组不擅自推进）
 
+- [ ] **#97 `cc84ee5`（Draft）**：S6-3 受击反击优先于搜索（D102）；398 单测 / 47 类、278 GameTest；
+      等审核/owner 处置。若要求修改，只改受击这一路，保持 D101 其余口径与无新配置键。
 - [x] **D80 槽位同 tick**：已设计并实现为 **D91**（#67 `f4e9636`），见「已完成（本轮）」。
       仅覆盖已挂钩的 `Inventory` 写入口，残余见 D91；**普通玩家入口仍关闭**；合 PR ≠ 实机通过。
 - [ ] **#34 `154732b`**：等测试组按新 SHA 复跑；处理赠品/坏回执/双人闸门后再谈 Ready。
@@ -327,12 +355,11 @@
       S4 的 #56/#61/#64/#65、#67 的 D91 与 S5-1（#69/D94）都没进过它，而且 S3c 那条还写着
       「同 tick 外部源槽变更约束仍待完成」（D91 已关闭）。**需要单独一轮**把它重写到当前状态，
       不要在每个功能 PR 里塞一行（只会让它更不一致）。
-- [ ] 新决策编号从 **D102** 起（D91=#67 槽位写计数、D92=S4-4a、D93=S4-4b-1、D94=#69 S5-1 噪音
-      模型、D95=#73 S5 目标侧、D96=#76 S5-2、D97=#78 S5-3、D100=#87 S6-1、**D101=本 PR S6-2
-      听觉优先状态机 + 服务端配置** 均已占用；S4-4a 的复审修订写在 **D92 修订一**、不占新号）；
-      索引行与正文标题同时改。D91/D94 的正文已随 #67 / #69 在 main `1ca95b1` 上，**D95 的正文
-      已随 #74 进 main `e237281`**，**D96 的正文随 #76 进 main `05df83c`**。D97/D100/D101 的
-      正文在 main 或本 Draft PR 上，**D101 未合入前不要把 D101 当成 main 的事实来引用**。
+- [ ] 新决策编号从 **D103** 起（D91=#67 槽位写计数、D92=S4-4a、D93=S4-4b-1、D94=#69 S5-1 噪音
+      模型、D95=#73 S5 目标侧、D96=#76 S5-2、D97=#78 S5-3、D100=#87 S6-1、D101=#90 S6-2 听觉
+      优先状态机 + 服务端配置、**D102=#97 S6-3 受击反击优先于搜索** 均已占用；S4-4a 的复审修订
+      写在 **D92 修订一**、不占新号）；索引行与正文标题同时改。D91/D94–D102 的正文已随各自 PR
+      合入/在当前 Draft PR 上；**D102 未合入前不要把 D102 当成 main 的事实来引用**。
 - [ ] 不把未跑的实机项写成 PASS；写 `NOT RUN` / `BLOCKED` 并注明原因。
 - [ ] **发现（仍未收口）**：`DecisionsIndexTest` 只校验 `DECISIONS.md` 的索引↔正文，
   **不覆盖** `handoffs/program/PLAN.md` 的决策索引——`PLAN.md` 里的 `D91=#67`、`D94=#69`

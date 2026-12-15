@@ -314,6 +314,46 @@ public final class HearingStateMachine {
 	}
 
 	/**
+	 * Gives a hit priority over every other alert state (S6-3, {@code D102}).
+	 *
+	 * <p>A hit exposes the attacker's position (Splinter Cell: Blacklist style
+	 * perception: getting shot immediately escalates to combat and marks where
+	 * the attacker was last known). Whatever the previous state was —
+	 * {@code CALM}, {@code SUSPICIOUS}, {@code SEARCHING}, {@code COMBAT}
+	 * (possibly chasing another attacker) or {@code RETURN} — the state becomes
+	 * {@code COMBAT} with the attacker as the target and its current position as
+	 * the last confirmed position. The loss timer restarts at zero so a new
+	 * attacker is not dropped by a grace that belonged to someone else.
+	 *
+	 * <p>The investigation phase, vision confirmation progress and repeat clue
+	 * window are cleared: a hit overrides any search, and stale sound clues must
+	 * not upgrade the new combat state later. The anchor is kept when already
+	 * set (so after losing sight the body searches the attacker's last known
+	 * position and then returns to where it started) and captured from
+	 * {@code currentPos} only when this is the first alert. The consumed sound
+	 * sequence is deliberately preserved: the hit is not a sound, and replaying
+	 * a sequence already consumed must still be ignored.
+	 */
+	public void onAttacked(HearingState state, UUID attackerId, Vec3 attackerPos, Vec3 currentPos) {
+		Objects.requireNonNull(state, "hearing state");
+		Objects.requireNonNull(attackerId, "attacker id");
+		Objects.requireNonNull(attackerPos, "attacker position");
+		Objects.requireNonNull(currentPos, "current position");
+		if (state.anchor() == null) {
+			state.setAnchor(currentPos);
+		}
+		state.setState(AlertState.COMBAT);
+		state.setInvestigatePoint(null);
+		state.setPhase(HearingState.Phase.NONE);
+		state.setPhaseTicks(0);
+		state.resetVisionProgress();
+		state.recentClues.clear();
+		state.setTargetId(attackerId);
+		state.setLastConfirmedTargetPos(attackerPos);
+		state.setTargetLostTicks(0);
+	}
+
+	/**
 	 * Records one COMBAT target observation. {@code targetValid} is false when the
 	 * target is gone/dead/no longer attackable; {@code targetVisible} is its line
 	 * of sight. While not visible the loss grace counts up; reaching

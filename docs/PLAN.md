@@ -328,3 +328,31 @@ Contractual constraints:
   to defaults; out-of-range values log and clamp to their declared bounds.
   Hard safety ceilings (for example the noise radius 128-block cap) cannot be
   bypassed by configuration.
+
+---
+
+## 11. Hit retaliation has priority over search/return; losing sight searches the LKP
+(owner instruction recorded for S6-3, 2026-12-16; DECISIONS D102)
+
+- Reference is the perception/awareness model of *Splinter Cell: Blacklist*
+  (GameAIPro2 ch.28 / GDC 2014): graded alert states (suspicious → search →
+  combat), loudness/priority on sound events (quiet clues do not interrupt a
+  higher state), a hit exposes the attacker and enters combat, and losing sight
+  searches the **last known position (LKP)** instead of tracking an invisible
+  target, then returns.
+- A real hit on a living necromorph by a valid living attacker (logical server,
+  `damageTaken > 0`, same dimension, not a necromorph, `Necromorphs.canAttack`
+  so downed/creative/spectator players are excluded) immediately enters
+  `COMBAT` toward the attacker from any state (`CALM`/`SUSPICIOUS`/`SEARCHING`/
+  `COMBAT`/`RETURN`): target = attacker, LKP = attacker position, loss timer
+  reset, investigation phase/clues/vision progress cleared, anchor captured
+  only when absent, consumed sound sequence preserved.
+- This supersedes only the D101 rev4 policy that suppressed a hit while
+  `SEARCHING`. D101's rules stay: a single quiet clue does not interrupt
+  `COMBAT`; an alert-upgrading sound still takes priority over a chase; and
+  `blocksTargetAcquisition` still refuses **non-hit** external targets in
+  `SUSPICIOUS`/`SEARCHING`/`RETURN` (the hit path enters `COMBAT` first).
+- Losing sight after a hit uses the existing `hearing.targetLoss.ticks`
+  (default 20) grace: the target is dropped and the body searches the LKP,
+  then returns to the anchor. No new config keys and no changes to the client,
+  network, rendering, dependencies, versions or Mixin.

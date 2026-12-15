@@ -597,4 +597,122 @@ class HearingStateMachineTest {
 				"vision.confirmTicks=2 confirms on the second visible tick");
 		assertEquals(AlertState.COMBAT, state.state());
 	}
+
+	/**
+	 * S6-3 D102: a hit is the highest-priority transition. From every alert state
+	 * it moves to COMBAT toward the attacker, records the attacker position as the
+	 * last confirmed position, restarts the loss timer, clears the investigation
+	 * phase/vision progress/repeat clues, keeps an existing anchor (or captures
+	 * the current position when there was none) and preserves the consumed sound
+	 * sequence.
+	 */
+	@Test
+	void aHitEntersCombatWithTheAttackerFromEveryAlertState() {
+		HearingStateMachine machine = new HearingStateMachine(ServerConfig.Hearing.DEFAULTS);
+		UUID attacker = UUID.randomUUID();
+		Vec3 attackerPos = new Vec3(-4.0, 64.0, 2.0);
+		Vec3 movedPos = new Vec3(9.0, 64.0, 9.0);
+		Vec3 noise = new Vec3(2.0, 64.0, 0.0);
+
+		// CALM: no anchor yet, so the hit captures the mob's position.
+		HearingState calm = new HearingState();
+		UUID sighting = UUID.randomUUID();
+		for (int i = 0; i < 3; i++) {
+			machine.observeVision(calm, sighting, attackerPos, true, ORIGIN, i);
+		}
+		assertEquals(3, calm.visionProgress(), "precondition: partial vision progress exists");
+		assertNull(calm.anchor(), "precondition: CALM has no anchor");
+		machine.onAttacked(calm, attacker, attackerPos, movedPos);
+		assertHitState(calm, attacker, attackerPos, movedPos, "CALM");
+
+		// SUSPICIOUS: one recorded clue and an anchor from the sound position.
+		HearingState suspicious = new HearingState();
+		machine.onHeard(suspicious, memory(4, 0.3, noise), ORIGIN, 0L);
+		assertEquals(AlertState.SUSPICIOUS, suspicious.state());
+		assertEquals(1, suspicious.recentClueCount(), "precondition: one clue recorded");
+		machine.onAttacked(suspicious, attacker, attackerPos, movedPos);
+		assertHitState(suspicious, attacker, attackerPos, ORIGIN, "SUSPICIOUS");
+		assertEquals(4L, suspicious.lastConsumedSequence(),
+				"a hit must preserve the consumed sound sequence");
+
+		// SEARCHING: a loud clue started the search.
+		HearingState searching = new HearingState();
+		machine.onHeard(searching, memory(5, 0.95, noise), ORIGIN, 0L);
+		assertEquals(AlertState.SEARCHING, searching.state());
+		assertEquals(5L, searching.lastConsumedSequence(), "precondition: sequence 5 consumed");
+		machine.onAttacked(searching, attacker, attackerPos, movedPos);
+		assertHitState(searching, attacker, attackerPos, ORIGIN, "SEARCHING");
+
+		// COMBAT: an existing chase of another target.
+		HearingState combat = combatState(machine, ORIGIN);
+		machine.onAttacked(combat, attacker, attackerPos, movedPos);
+		assertHitState(combat, attacker, attackerPos, ORIGIN, "COMBAT");
+
+		// RETURN: a short search timed out to the return walk.
+		HearingStateMachine shortMachine = new HearingStateMachine(shortSearch(1, 0, 5));
+		HearingState returning = new HearingState();
+		shortMachine.onHeard(returning, memory(6, 0.3, noise), ORIGIN, 0L);
+		shortMachine.tickInvestigation(returning, ORIGIN);
+		assertEquals(AlertState.RETURN, returning.state(), "precondition: timed out to RETURN");
+		machine.onAttacked(returning, attacker, attackerPos, movedPos);
+		assertHitState(returning, attacker, attackerPos, ORIGIN, "RETURN");
+	}
+
+	private static void assertHitState(HearingState state, UUID attacker, Vec3 attackerPos,
+			Vec3 expectedAnchor, String from) {
+		assertEquals(AlertState.COMBAT, state.state(), from + ": a hit must enter COMBAT");
+		assertEquals(attacker, state.targetId(), from + ": the attacker becomes the target");
+		assertEquals(attackerPos, state.lastConfirmedTargetPos(),
+				from + ": the attacker position is the last confirmed position");
+		assertEquals(0, state.targetLostTicks(), from + ": the loss timer restarts at zero");
+		assertEquals(expectedAnchor, state.anchor(),
+				from + ": an existing anchor is kept, otherwise the mob position is captured");
+		assertNull(state.investigatePoint(), from + ": the hit clears the investigation point");
+		assertEquals(HearingState.Phase.NONE, state.phase(),
+				from + ": the hit clears the investigation phase");
+		assertEquals(0, state.phaseTicks(), from + ": the hit clears the phase timer");
+		assertEquals(0, state.visionProgress(), from + ": the hit clears vision progress");
+		assertNull(state.visionCandidate(), from + ": the hit clears the vision candidate");
+		assertEquals(0, state.recentClueCount(), from + ": the hit clears stale repeat clues");
+	}
+
+	/**
+	 * S6-3 D102: a second attacker replaces the target, moves the last known
+	 * position to the new attacker and resets the loss grace; losing sight then
+	 * searches the new last known position, not the old chase's.
+	 */
+	@Test
+	void aSecondAttackerReplacesTheTargetAndResetsTheLossTimer() {
+		HearingStateMachine machine = new HearingStateMachine(ServerConfig.Hearing.DEFAULTS);
+		HearingState state = combatState(machine, ORIGIN);
+		UUID first = state.targetId();
+		for (int i = 0; i < 5; i++) {
+			machine.observeCombatTarget(state, true, false, null);
+		}
+		assertEquals(5, state.targetLostTicks(), "precondition: the old target is inside the grace");
+
+		UUID second = UUID.randomUUID();
+		assertFalse(second.equals(first), "precondition: two distinct attackers");
+		Vec3 secondPos = new Vec3(-4.0, 64.0, 2.0);
+		Vec3 mobPos = new Vec3(1.0, 64.0, 1.0);
+		machine.onAttacked(state, second, secondPos, mobPos);
+		assertEquals(AlertState.COMBAT, state.state(), "the new hit keeps COMBAT");
+		assertEquals(second, state.targetId(), "the second attacker replaces the old target");
+		assertEquals(secondPos, state.lastConfirmedTargetPos(),
+				"the last confirmed position moves to the second attacker");
+		assertEquals(0, state.targetLostTicks(), "the loss timer resets for the new attacker");
+		assertEquals(ORIGIN, state.anchor(), "the existing anchor is preserved");
+
+		for (int i = 1; i < 20; i++) {
+			assertEquals(HearingStateMachine.CombatResult.HOLDING,
+					machine.observeCombatTarget(state, true, false, null),
+					"the new target keeps the 20-tick loss grace, failed at " + i);
+		}
+		assertEquals(HearingStateMachine.CombatResult.LOST,
+				machine.observeCombatTarget(state, true, false, null),
+				"the 20th missing tick drops the new target too");
+		assertEquals(AlertState.SEARCHING, state.state(), "losing the new target searches");
+		assertEquals(secondPos, state.investigatePoint(),
+				"the search goes to the second attacker's last known position");
+	}
 }
