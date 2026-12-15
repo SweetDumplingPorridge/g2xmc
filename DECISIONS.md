@@ -101,7 +101,7 @@
 | [D98](#d98--s4-4b-2a-背包手配件屏幕与访问协商) | 2026-12-14 | S4-4b-2a：背包手配件屏幕（J）、可选 `attachment_access_v1` 访问协商、复用 D93 意图 | 已随 #79 合入 main `49ef4b7`；仅背包手，不含 LOADOUT/2b 获取；实机/画面/多人 NOT RUN |
 | [D99](#d99--s4-4b-2b-开发期配件补给) | 2026-12-14 | S4-4b-2b：开发期配件补给 `g2xmc:attachment_sample_v1`（单字节槽码、服务端选物品/数量/目标格、复用 D98 门控与 D93 预算） | 已随 #81 合入 main `efe8bee`（产品 head `c8d03c0`，原 head `3fd019e`；base `91f8940`）；仅开发测试，不是正式获取/经济；实机/专服/多人 NOT RUN |
 | [D100](#d100--s6-1-听觉记忆只读) | 2026-12-15 | S6-1：听觉记忆（只读）`HearingMemory` + `NoiseBus#lastHeard` | 已实现（Draft PR，分支 `feat/20261215-s6-1-hearing-memory`）；只记录、不迁移状态、不改 AI；S6-2 迁移条件待 owner；实机/多人 NOT RUN |
-| [D101](#d101--s6-2-听觉优先警觉状态机与服务端配置) | 2026-12-15 | S6-2：听觉优先警觉状态机（CALM/SUSPICIOUS/SEARCHING/COMBAT/RETURN）+ `InvestigateNoiseGoal` + 服务端统一配置 `config/g2xmc-server.json`（`hearing`/`noise`） | 本 PR Draft（分支 `feat/20261215-s6-2-hearing-state`）；**取代 D95 的最近玩家 `setTarget`**，保留 `AABB.ofSize(position,2r,r,2r)` 盒；**修订二**：DWELL 继续占用 `MOVE`、同 tick 优先听觉仲裁（`vision.confirmTicks=1`）；实机/专服/多人/寻路 NOT RUN |
+| [D101](#d101--s6-2-听觉优先警觉状态机与服务端配置) | 2026-12-15 | S6-2：听觉优先警觉状态机（CALM/SUSPICIOUS/SEARCHING/COMBAT/RETURN）+ `InvestigateNoiseGoal` + 服务端统一配置 `config/g2xmc-server.json`（`hearing`/`noise`） | 已随 #90 合入 main `b9e87a3`（记录 #91 `857f050`）；**取代 D95 的最近玩家 `setTarget`**，保留 `AABB.ofSize(position,2r,r,2r)` 盒；**修订二**：DWELL 继续占用 `MOVE`、同 tick 优先听觉仲裁（`vision.confirmTicks=1`）；**修订三**：已有追击目标（含原版反击 target）在升级声音下清 target 并进 SEARCHING/导航声源，低响度单条不打断；实机/专服/多人/寻路 NOT RUN |
 
 ---
 
@@ -3098,6 +3098,60 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
      `the accepted sound tick must be recorded explicitly for arbitration ==> expected: <42> but was: <-9223372036854775808>`。
      三处恢复后重跑 `cleanTest build` 395/47、`runGameTest` **266/266 全绿**，无探针残留。
   4. **仍未做 / NOT RUN（修订二）**：`HURT` 噪音发射点仍未加（待 owner 确认）；真实客户端、
+     专用服务端 / 多人同步、真实寻路与追击手感、5 种身体各自攻击表现（骷髅射箭 / 蜘蛛扑咬 /
+     苦力怕起爆 / 末影人近战）、遮挡与 FOV 观感、数值平衡、真实专服目录下
+     `config/g2xmc-server.json` 读写均 `NOT RUN`。GameTest 只证明无头逻辑，不构成实机 PASS。
+- **修订三（PR #90 合并后复查 P2 跟进：已有反击目标时的声音优先级，2026-12-15）**：只修已有
+  追击目标（含 `HurtByTargetGoal` 设的原版反击 target，状态可能是 `CALM`/未追踪）与升级声音的
+  优先级；**不改裁决默认值 / 客户端 / 网络 / 配置键**。
+  1. **已有 target 视为已有追击，状态机显式返回是否升级**：`HearingStateMachine.onHeard`
+     新增 `boolean hasExistingTarget` 参数并返回显式枚举 `HeardResult`
+     （`IGNORED` / `ACCEPTED` / `UPGRADED`，含 `accepted()` 与 `upgraded()`）；控制器不再比较
+     前后状态猜是否清目标，而是只在 `result.upgraded()` 时清既有 target。升级条件不变：
+     解析 loudness ≥ `hearing.loudness.searching`，或低门槛不同 sequence 在
+     `repeat.windowTicks` 内达到 `repeat.count`。升级成立时进入 `SEARCHING`、调查点=声源，
+     并清除 `mob.setTarget(null)` 与状态机 target 字段（`targetId` / `lastConfirmedTargetPos` /
+     `targetLostTicks`）。
+  2. **低响度单条不打断追击，但仍记入重复窗口**：已有 target（哪怕状态是 `CALM`）时收到
+     未升级的安静声音，保留 target、**不**进入 `SEARCHING`/`SUSPICIOUS` 的“假搜索”状态
+     （显式选择：状态保持 `CALM`，调查点为空），但 sequence/clue 仍被记录且同 sequence 只消费
+     一次，供窗口内第二条不同 sequence 升级；控制器会把带线索的 `CALM` 状态留在表内，否则
+     下一条无法升级。`before == COMBAT` 的既有行为保持不变（`VISION_FIRST` 不打断、低噪音不
+     打断、`HEARING_FIRST` 升级改道）。
+  3. **清 target 必须同时停掉会重设它的原版 target goal（26.2 实核）**：`TargetGoal#canContinueToUse`
+     在 running 时用缓存的 `targetMob` 再次 `mob.setTarget(target)`，所以只清字段会在下一次
+     target-selector 清理 tick 被 `HurtByTargetGoal` 重设，`InvestigateNoiseGoal` 仍被挡住。
+     `Necromorphs.clearTargetForHearing(mob)` 先 `setTarget(null)`，再通过
+     `NecromorphMob#releaseTargetGoals()`（5 个身体类型各自用继承的 protected
+     `Mob#targetSelector` 实现，无需反射/Mixin）停掉 targetSelector 中正在运行的 goal。
+     停机后同一击的 `HurtByTargetGoal` timestamp 已消费，不会立刻重取目标。
+  4. **测试/证据（修订三）**：新增 GameTest
+     `retaliationTargetYieldsToALoudSoundAndInvestigatesTheSource`（真实受击得到
+     `HurtByTargetGoal` target 后，从不同方向 emit ≥searching 声音：状态=SEARCHING、
+     `getTargetUnchecked()==null`、调查点=声源，并按真实 `GoalSelector`/`mob.tick()` 断言
+     `InvestigateNoiseGoal` running 且导航到声源所在 block 列）、
+     `retaliationTargetIgnoresASingleQuietClue`（target 保留、状态保持 CALM、无调查点、线索
+     计数=1、同 sequence 重放被拒、`InvestigateNoiseGoal` 不运行）、
+     `retaliationTargetUpgradesOnASecondQuietSequenceInTheWindow`（第二条不同低门槛 sequence
+     升级 SEARCHING、清 target、调查点=最新声源、导航到最新声源）与单测
+     `existingTargetCountsAsChaseAndOnlyAnUpgradeEntersSearching`（显式
+     `HeardResult.IGNORED/ACCEPTED/UPGRADED` 断言）。保留并跑通既有无声反击对照、DWELL 反击、
+     COMBAT 低/高噪音测试。`cleanTest build` **396 单测 / 47 类**（395 + 1 条新单测），0 失败
+     0 错误 0 跳过；`runGameTest` **`All 269 required tests passed`**（266 + 3 条新 GameTest）。
+     两条反向验证（改坏→精确失败→恢复）：① 恢复旧控制器条件（只在 tracked `COMBAT` 退出时清
+     target，不覆盖 `CALM` 下的既有反击 target）→ 新 GameTest 两条红：
+     `g2xmc:hearing_state_game_test_retaliation_target_yields_to_aloud_sound_and_investigates_the_source:
+     the upgrading sound must clear the existing retaliation target, targeted ServerPlayer[...] on tick 0`
+     与
+     `g2xmc:hearing_state_game_test_retaliation_target_upgrades_on_asecond_quiet_sequence_in_the_window:
+     the repeat upgrade must clear the retaliation target, targeted ServerPlayer[...] on tick 0`
+     （既有 COMBAT 测试保持绿）；② 把清 target 条件放宽到 `result.accepted()`（单条低响度也清）→
+     新 GameTest
+     `g2xmc:hearing_state_game_test_retaliation_target_ignores_asingle_quiet_clue:
+     a single quiet clue must not clear the retaliation target, targeted null on tick 0`
+     以及旧对照 `combat_quiet_is_ignored_and_loud_takes_priority`、新升级用例前置条件同时红。
+     两处恢复后重跑 `cleanTest build` 396/47、`runGameTest` **269/269 全绿**，无探针残留。
+  5. **仍未做 / NOT RUN（修订三）**：`HURT` 噪音发射点仍未加（待 owner 确认）；真实客户端、
      专用服务端 / 多人同步、真实寻路与追击手感、5 种身体各自攻击表现（骷髅射箭 / 蜘蛛扑咬 /
      苦力怕起爆 / 末影人近战）、遮挡与 FOV 观感、数值平衡、真实专服目录下
      `config/g2xmc-server.json` 读写均 `NOT RUN`。GameTest 只证明无头逻辑，不构成实机 PASS。

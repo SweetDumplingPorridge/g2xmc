@@ -76,6 +76,11 @@ public class NecromorphEntity extends Zombie implements RangedAttackMob, Necromo
 	}
 
 	@Override
+	public void releaseTargetGoals() {
+		Necromorphs.stopRunningTargetGoals(this.targetSelector);
+	}
+
+	@Override
 	public void performRangedAttack(LivingEntity target, float power) {
 		if (variant() != Variant.RANGED) {
 			return;

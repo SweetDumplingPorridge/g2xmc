@@ -9,6 +9,8 @@ import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.goal.Goal;
+import net.minecraft.world.entity.ai.goal.GoalSelector;
+import net.minecraft.world.entity.ai.goal.WrappedGoal;
 import net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal;
 import net.minecraft.world.entity.monster.Creeper;
 import net.minecraft.world.entity.monster.EnderMan;
@@ -95,6 +97,31 @@ public final class Necromorphs {
 			return false;
 		}
 		return true;
+	}
+
+	/**
+	 * Clears an existing charge target because an alert-upgrading sound took
+	 * priority (S6-2 D101 rev3). Clearing {@code Mob#setTarget(null)} alone is not
+	 * enough when a vanilla target goal is still running: 26.2
+	 * {@code TargetGoal#canContinueToUse} re-asserts its cached {@code targetMob}
+	 * on the next target-selector cleanup tick, which would keep
+	 * {@code InvestigateNoiseGoal} blocked. Stopping the running target goals
+	 * makes the cleared target stick while the body walks to the sound source.
+	 */
+	public static void clearTargetForHearing(Mob mob) {
+		mob.setTarget(null);
+		if (mob instanceof NecromorphMob body) {
+			body.releaseTargetGoals();
+		}
+	}
+
+	/** Stops every running goal in a target selector (called by body classes). */
+	static void stopRunningTargetGoals(GoalSelector selector) {
+		for (WrappedGoal goal : selector.getAvailableGoals()) {
+			if (goal.isRunning()) {
+				goal.stop();
+			}
+		}
 	}
 
 	/**

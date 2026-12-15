@@ -247,7 +247,7 @@ public final class HearingStateGameTest {
 					"precondition: one quiet clue starts SUSPICIOUS");
 			HearingMemory heard = NoiseBus.lastHeard(mob).orElseThrow();
 			boolean replayed = HearingController.onHeard(mob, heard,
-					HearingController.currentTick());
+					HearingController.currentTick()).accepted();
 			helper.assertTrue(!replayed,
 					"the same sequence replayed must be refused by the state machine");
 			helper.assertTrue(state.state() == AlertState.SUSPICIOUS,
@@ -879,6 +879,246 @@ public final class HearingStateGameTest {
 		} finally {
 			mob.discard();
 			dropPlayers(player);
+			resetAll();
+		}
+	}
+
+	// ---- P2 follow-up (D101 rev3): existing retaliation target vs sound priority ----
+
+	/**
+	 * Arms a real vanilla retaliation target: the attacker stands outside weak
+	 * vision behind the mob, one hit lands, and the retained
+	 * {@code HurtByTargetGoal} sets the live target through real mob ticks. The
+	 * existing silent control remains
+	 * {@link #hurtByTargetRetaliatesAndTheHearingControllerLeavesItAlone}.
+	 */
+	private static void armRetaliation(GameTestHelper helper, ServerLevel level, Mob mob,
+			ServerPlayer attacker) {
+		Vec3 mobPos = mob.position();
+		attacker.setPos(mobPos.x - 1.0, mobPos.y, mobPos.z);
+		face(mob, mobPos.add(2.0, 0.0, 0.0));
+		helper.assertTrue(!HearingController.inFieldOfView(mob.getYRot(), mob.position(),
+				attacker.position(), 70.0),
+				"precondition: the attacker must be outside the 70-degree weak vision");
+		helper.assertTrue(mob.getTargetUnchecked() == null,
+				"precondition: the body starts with no target");
+		mob.tickCount = 1;
+		float healthBefore = mob.getHealth();
+		boolean hurt = mob.hurtServer(level, level.damageSources().playerAttack(attacker), 2.0f);
+		helper.assertTrue(hurt, "precondition: the hit must land on the body");
+		helper.assertTrue(mob.getHealth() < healthBefore,
+				"precondition: the hit must reduce the body's health");
+		helper.assertTrue(mob.getLastHurtByMob() == attacker,
+				"precondition: the body must remember the attacker");
+		for (int i = 0; i < 5; i++) {
+			mob.tick();
+		}
+		helper.assertTrue(mob.getTargetUnchecked() == attacker,
+				"HurtByTargetGoal must set the attacker as the real target, was "
+						+ mob.getTargetUnchecked());
+	}
+
+	private static WrappedGoal investigateGoal(Mob mob) {
+		for (WrappedGoal wrapped : mob.getGoalSelector().getAvailableGoals()) {
+			if (wrapped.getGoal() instanceof InvestigateNoiseGoal) {
+				return wrapped;
+			}
+		}
+		throw new AssertionError("InvestigateNoiseGoal must be registered");
+	}
+
+	/**
+	 * Ticks the real {@code GoalSelector}/navigation until the investigation goal
+	 * is running and has computed a path to the sound source's block column (the
+	 * ground pathfinder adjusts the target down to the walkable surface, so the
+	 * column and a one-block vertical tolerance identify the source).
+	 */
+	private static void assertGoalNavigatesTo(GameTestHelper helper, Mob mob, WrappedGoal investigate,
+			Vec3 noisePos, String description) {
+		BlockPos expected = BlockPos.containing(noisePos);
+		for (int i = 0; i < 60 && !(investigate.isRunning()
+				&& navTargetMatches(mob.getNavigation().getTargetPos(), expected)); i++) {
+			mob.tick();
+		}
+		helper.assertTrue(investigate.isRunning(),
+				description + ": InvestigateNoiseGoal must actually be running");
+		BlockPos navTarget = mob.getNavigation().getTargetPos();
+		helper.assertTrue(navTargetMatches(navTarget, expected),
+				description + ": the investigation goal must navigate to the sound source " + expected
+						+ ", was " + navTarget);
+	}
+
+	private static boolean navTargetMatches(BlockPos navTarget, BlockPos expected) {
+		return navTarget != null
+				&& navTarget.getX() == expected.getX()
+				&& navTarget.getZ() == expected.getZ()
+				&& Math.abs(navTarget.getY() - expected.getY()) <= 1;
+	}
+
+	/**
+	 * P2 follow-up: an existing vanilla retaliation target counts as a chase; an
+	 * upgrading loud sound from a different direction takes priority — the target
+	 * is cleared (and cannot be re-asserted by the running retaliation goal), the
+	 * state enters SEARCHING at the sound, and the real
+	 * {@code GoalSelector}/navigation actually sends {@code InvestigateNoiseGoal}
+	 * to that source.
+	 */
+	@GameTest(maxTicks = 80)
+	public void retaliationTargetYieldsToALoudSoundAndInvestigatesTheSource(GameTestHelper helper) {
+		resetAll();
+		ServerLevel level = helper.getLevel();
+		Mob mob = spawnMob(helper);
+		ServerPlayer attacker = survivalPlayer(helper);
+		try {
+			parkForeignPlayers(level, attacker);
+			armRetaliation(helper, level, mob, attacker);
+			HearingState calm = HearingController.state(mob);
+			helper.assertTrue(calm == null || calm.state() == AlertState.CALM,
+					"precondition: the retaliating body is CALM while silent, was "
+							+ (calm == null ? "untracked" : calm.state()));
+			Vec3 mobPos = mob.position();
+			Vec3 noisePos = mobPos.add(0.0, 0.0, 3.0);
+			helper.assertTrue(noisePos.distanceTo(attacker.position()) > 3.0,
+					"precondition: the sound must come from a different direction than the attacker");
+
+			NoiseBus.emit(level, noisePos, NoiseKind.FIRE, 1.0);
+			HearingState state = state(helper, mob);
+			helper.assertTrue(state.state() == AlertState.SEARCHING,
+					"a loud sound during an existing chase must enter SEARCHING, was "
+							+ state.state());
+			helper.assertTrue(noisePos.equals(state.investigatePoint()),
+					"the investigation point must be the sound source, was "
+							+ state.investigatePoint());
+			helper.assertTrue(mob.getTargetUnchecked() == null,
+					"the upgrading sound must clear the existing retaliation target, targeted "
+							+ mob.getTargetUnchecked());
+
+			WrappedGoal investigate = investigateGoal(mob);
+			assertGoalNavigatesTo(helper, mob, investigate, noisePos,
+					"the loud sound took priority over the retaliation chase");
+			helper.assertTrue(mob.getTargetUnchecked() == null,
+					"the old retaliation target must stay cleared while walking to the sound, targeted "
+							+ mob.getTargetUnchecked());
+			NoiseBus.clear();
+			helper.succeed();
+		} finally {
+			mob.discard();
+			dropPlayers(attacker);
+			resetAll();
+		}
+	}
+
+	/**
+	 * P2 follow-up: a single quiet clue against an existing retaliation target
+	 * must not interrupt the chase — the target stays, no fake search state or
+	 * investigation point is created (explicit choice: the state remains CALM),
+	 * but the sequence and clue are recorded once for the repeat window.
+	 */
+	@GameTest(maxTicks = 80)
+	public void retaliationTargetIgnoresASingleQuietClue(GameTestHelper helper) {
+		resetAll();
+		ServerLevel level = helper.getLevel();
+		Mob mob = spawnMob(helper);
+		ServerPlayer attacker = survivalPlayer(helper);
+		try {
+			parkForeignPlayers(level, attacker);
+			armRetaliation(helper, level, mob, attacker);
+			Vec3 mobPos = mob.position();
+			Vec3 quietPos = mobPos.add(0.0, 0.0, 3.0);
+			NoiseBus.emit(level, quietPos, NoiseKind.FIRE, 0.4);
+			HearingState state = state(helper, mob);
+			helper.assertTrue(state.state() == AlertState.CALM,
+					"a quiet clue during an existing chase must keep CALM instead of faking a search, was "
+							+ state.state());
+			helper.assertTrue(state.investigatePoint() == null,
+					"a quiet clue must not set an investigation point while the chase is held, was "
+							+ state.investigatePoint());
+			helper.assertTrue(state.recentClueCount() == 1,
+					"the quiet clue must still be remembered for the repeat window, counted "
+							+ state.recentClueCount());
+			helper.assertTrue(mob.getTargetUnchecked() == attacker,
+					"a single quiet clue must not clear the retaliation target, targeted "
+							+ mob.getTargetUnchecked());
+
+			HearingMemory heard = NoiseBus.lastHeard(mob).orElseThrow();
+			boolean replayed = HearingController.onHeard(mob, heard,
+					HearingController.currentTick()).accepted();
+			helper.assertTrue(!replayed,
+					"the same sequence replayed must be refused by the state machine");
+			helper.assertTrue(state.state() == AlertState.CALM
+							&& state.recentClueCount() == 1,
+					"replaying the sequence must not count again, state was "
+							+ state.state() + " with " + state.recentClueCount() + " clues");
+			helper.assertTrue(mob.getTargetUnchecked() == attacker,
+					"replaying the sequence must keep the retaliation target");
+
+			WrappedGoal investigate = investigateGoal(mob);
+			for (int i = 0; i < 4; i++) {
+				mob.tick();
+			}
+			helper.assertTrue(!investigate.isRunning(),
+					"InvestigateNoiseGoal must not run while the old chase target is kept");
+			helper.assertTrue(mob.getTargetUnchecked() == attacker,
+					"the retaliation target must survive ticking the mob");
+			NoiseBus.clear();
+			helper.succeed();
+		} finally {
+			mob.discard();
+			dropPlayers(attacker);
+			resetAll();
+		}
+	}
+
+	/**
+	 * P2 follow-up: two distinct low-threshold sequences inside the repeat window
+	 * upgrade an existing retaliation chase to SEARCHING toward the newest source,
+	 * clearing the target and sending the real investigation goal to that source;
+	 * the same sequence never counts twice.
+	 */
+	@GameTest(maxTicks = 80)
+	public void retaliationTargetUpgradesOnASecondQuietSequenceInTheWindow(GameTestHelper helper) {
+		resetAll();
+		ServerLevel level = helper.getLevel();
+		Mob mob = spawnMob(helper);
+		ServerPlayer attacker = survivalPlayer(helper);
+		try {
+			parkForeignPlayers(level, attacker);
+			armRetaliation(helper, level, mob, attacker);
+			Vec3 mobPos = mob.position();
+			Vec3 firstPos = mobPos.add(0.0, 0.0, 3.0);
+			Vec3 secondPos = mobPos.add(0.0, 0.0, -3.0);
+
+			NoiseBus.emit(level, firstPos, NoiseKind.FIRE, 0.4);
+			HearingState state = state(helper, mob);
+			helper.assertTrue(state.state() == AlertState.CALM
+							&& state.recentClueCount() == 1,
+					"precondition: the first quiet clue keeps CALM and waits in the window, was "
+							+ state.state() + "/" + state.recentClueCount());
+			helper.assertTrue(mob.getTargetUnchecked() == attacker,
+					"precondition: the first quiet clue keeps the retaliation target");
+
+			NoiseBus.emit(level, secondPos, NoiseKind.FIRE, 0.4);
+			helper.assertTrue(state.state() == AlertState.SEARCHING,
+					"a second distinct quiet sequence in the window must upgrade to SEARCHING, was "
+							+ state.state());
+			helper.assertTrue(secondPos.equals(state.investigatePoint()),
+					"the upgrade must investigate the newest sound source, was "
+							+ state.investigatePoint());
+			helper.assertTrue(mob.getTargetUnchecked() == null,
+					"the repeat upgrade must clear the retaliation target, targeted "
+							+ mob.getTargetUnchecked());
+			helper.assertTrue(state.recentClueCount() == 0,
+					"crossing the repeat threshold must reset the clue window, counted "
+							+ state.recentClueCount());
+
+			WrappedGoal investigate = investigateGoal(mob);
+			assertGoalNavigatesTo(helper, mob, investigate, secondPos,
+					"the repeat upgrade cleared the retaliation target");
+			NoiseBus.clear();
+			helper.succeed();
+		} finally {
+			mob.discard();
+			dropPlayers(attacker);
 			resetAll();
 		}
 	}
