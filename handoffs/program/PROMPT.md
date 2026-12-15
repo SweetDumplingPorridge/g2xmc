@@ -16,13 +16,13 @@
 6. 读 HANDOFF.md（只取跨组共享事实，不要改写）。
 
 当前基线（只作快速定位，过期时以 HANDOFF.md + git 为准）：
-- **main = f0d50e8**（`test: record the S6-2 rev3/rev4 focused retest (#96)`）：#96（test/记录）与
-  #95 docs 在其上；**产品源码同 9b5c9df**（#94 D101 修订四）；其下 #93（D101 修订三，`cb53346`）、
-  #91 记录 `857f050`、**#90 S6-2**（`b9e87a3`，D101 修订一/二）、#89 HUD 视觉文档（`2a92b22`）、
-  #87 S6-1（`e4088a4`，D100）、#85 开火键（`be0b4f0`）、#81 2b（`efe8bee`，D99）、
-  #78 S5-3（`a746c40`，D97）、#79 2a（`49ef4b7`，D98）已合入。
-  **main 计数 = 396 单测 / 47 类、`All 272 required tests passed`。**
-- **D102 / PR #97（Draft）**：S6-3 受击反击优先于搜索/返回（Blacklist 式 LKP），分支
+- **main = d5ee5b2**（`feat: let damage retaliation override search (S6-3, D102) (#97)`）：
+  其下 #96 test 记录 `f0d50e8`、#95 docs `ceb8496`、#94 D101 修订四 `9b5c9df`、
+  #93 D101 修订三 `cb53346`、#91 记录 `857f050`、**#90 S6-2**（`b9e87a3`，D101 修订一/二）、
+  #89 HUD 视觉文档（`2a92b22`）、#87 S6-1（`e4088a4`，D100）、#85 开火键（`be0b4f0`）、
+  #81 2b（`efe8bee`，D99）、#78 S5-3（`a746c40`，D97）、#79 2a（`49ef4b7`，D98）已合入。
+  **main 计数 = 398 单测 / 47 类、`All 278 required tests passed`。**
+- **D102 / PR #97（已合入 `d5ee5b2`）**：S6-3 受击反击优先于搜索/返回（Blacklist 式 LKP），分支
   `feat/20261216-retaliation-priority` / `.wt/retaliation`，产品/决策提交 `cc84ee5`；
   `ServerLivingEntityEvents.AFTER_DAMAGE`（`damageTaken > 0`、有效活体攻击者）→ 任意状态立即
   `COMBAT`（target=攻击者、LKP=攻击者位置、丢视线计时清零、清调查点/phase/视觉进度/重复线索、
