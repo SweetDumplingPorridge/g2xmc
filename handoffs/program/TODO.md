@@ -3,6 +3,29 @@
 > 只放可执行、可勾选的短期任务；完成即勾选并在 `HANDOFF.md` 更新 tip/证据。
 > 每次开始工作先读 `HANDOFF.md` 和本文件，按顺序取最高优先级未完成项。
 
+## 本轮已完成（PR #93：合并后复查 P2 跟进——已有追击目标时的声音优先级 · D101 修订三）
+
+- [x] **PR #93 / D101 修订三（base `857f050`，产品/决策提交 `694db1f`，Draft）**：
+      已有追击目标（含 `HurtByTargetGoal` 设在 CALM/未追踪状态的原版反击 target）视为已有追击；
+      `HearingStateMachine.onHeard` 新增 `hasExistingTarget` 并显式返回
+      `HeardResult = IGNORED/ACCEPTED/UPGRADED`，控制器只在 `upgraded()` 时清 target（不比较前后
+      状态猜）。升级条件（loudness ≥ searching 或窗口内不同低门槛 sequence 达 `repeat.count`）成立 →
+      清 `mob.setTarget(null)`、`Necromorphs.clearTargetForHearing` 同时停 running target goals
+      （26.2 `TargetGoal#canContinueToUse` 会用缓存 `targetMob` 重设，故通过
+      `NecromorphMob#releaseTargetGoals()` 在 5 个身体类型用继承的 protected `targetSelector` 停
+      goal，无反射/Mixin）、进入 `SEARCHING`/调查点=声源并让 `InvestigateNoiseGoal` 真正
+      running/导航到声源；单条低响度保留 target 与 `CALM`、不建调查点（不进入假搜索），仍记录
+      sequence/clue 供重复窗口（同 sequence 只消费一次）；`before == COMBAT`/`VISION_FIRST`
+      既有行为保持。新增 3 条 GameTest
+      （`retaliationTargetYieldsToALoudSoundAndInvestigatesTheSource` /
+      `retaliationTargetIgnoresASingleQuietClue` /
+      `retaliationTargetUpgradesOnASecondQuietSequenceInTheWindow`）与 1 条单测
+      `existingTargetCountsAsChaseAndOnlyAnUpgradeEntersSearching`；
+      `build` **396 单测 / 47 类**、`runGameTest` **`All 269 required tests passed`**；
+      2 条反向验证精确失败后恢复（旧“只在 tracked COMBAT 退出时清”条件、低响度也清 target）；
+      不改默认值/客户端/网络/配置键；实机/专服/多人/寻路/5 种身体攻击表现 NOT RUN。
+      **待审核/owner 处置。**
+
 ## 本轮已完成（PR #90 第二轮独立复审 P2-A / P2-B 修订 · D101 修订二）
 
 - [x] **#90 第二轮独立复审两条 P2（head `d30058b`，D101 修订二）**：

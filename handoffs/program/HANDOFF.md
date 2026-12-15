@@ -6,12 +6,13 @@
 ## 基线（2026-12-15）
 
 - 仓库：本仓库（根目录由操作者决定，下称 `<repo>`），GitHub `SweetDumplingPorridge/g2xmc`。
-- **当前 `main` = `b9e87a3`**（`feat: hearing-first alert state machine and server config (S6-2, D101) (#90)`）。
-  其下 `2a92b22`（#89 HUD 视觉验收文档）、`e4088a4`（#87 S6-1，D100）、`7c9581d`（#88 docs）、
+- **当前 `main` = `857f050`**（`docs: record the S6-2 hearing state machine and server config (#91)`）。
+  其下 `b9e87a3`（`feat: hearing-first alert state machine and server config (S6-2, D101) (#90)`）、
+  `2a92b22`（#89 HUD 视觉验收文档）、`e4088a4`（#87 S6-1，D100）、`7c9581d`（#88 docs）、
   `be0b4f0`（#85 开火键）、`83b8e73`（#86 docs）、`cd7df8a`（#82 D99 记录收尾）、
   `efe8bee`（#81 S4-4b-2b）、`a746c40`（#78 S5-3，D97）、`49ef4b7`（#79 S4-4b-2a，D98）；
   **当前 main 计数 = 395 单测 / 47 类、`All 266 required tests passed`**
-  （#90 在 `30fc93c` 实测；CI 5/5）。
+  （#90 在 `30fc93c` 实测；CI 5/5；#91 仅改 `DECISIONS.md` 与 `handoffs/program/*`）。
 - 上一轮基线（保留作历史）：`main` = **`efe8bee`**（#81 S4-4b-2b，D99）；355 单测 / 242 GameTest。
 - 上一轮基线（保留作历史）：`main` = **`122e4bb`**（S5-2 closeout #77），其下 `05df83c`
   （#76 S5-2，D96）；326 单测 / 39 类、233 GameTest。
@@ -72,6 +73,7 @@
 
 | PR | 分支 / worktree | tip | 状态 |
 | --- | --- | --- | --- |
+| **#93** | `fix/20261215-hearing-retaliation-priority` / `.wt/hearing-retaliation` | `694db1f` → 本记录提交 | **Draft**；**D101 修订三（PR #90 合并后复查 P2 跟进）**：已有追击目标（含 `HurtByTargetGoal` 反击 target）在升级声音下清 target→`SEARCHING`/导航声源；低响度单条保持 `CALM` 且不打断但入重复窗口；`HeardResult` 显式返回升级；`clearTargetForHearing` 同时停 running target goals（26.2 `TargetGoal#canContinueToUse` 重设缓存 target）；**396 单测 / 47 类、`All 269 required tests passed`**；2 条反向验证精确失败；不改默认值/客户端/网络/配置键；实机/专服/多人/寻路 NOT RUN |
 | **#90** | `feat/20261215-s6-2-hearing-state` / `.wt/s6-2-hearing` | `30fc93c` → main `b9e87a3` | **已合入**（squash）；**S6-2 + D101（含修订一、修订二）**：听觉优先状态机 + `InvestigateNoiseGoal` + 服务端配置 `config/g2xmc-server.json`（`hearing`/`noise`）；`NoiseBus.emit` 删除最近玩家 `setTarget`（D95 被取代，盒保留）；**修订一**：只移除广域 `NearestAttackableTargetGoal`（保留反应目标）、弱视觉扩到 `LivingEntity`、COMBAT 按 UUID 解析非玩家目标、真实 `MeleeAttackGoal` 伤害 GameTest；**修订二**：DWELL 继续占用 `MOVE`/停寻路（真 GoalSelector 验证不被游荡抢占、RETURN 可离开），`lastAcceptedHearingTick` 显式同 tick 优先听觉仲裁（`confirmTicks=1` 两种优先级对照）；**395 单测 / 47 类、`All 266 required tests passed`**；修订二 3 条反向验证；实机/专服/多人/寻路/平衡 NOT RUN；`HURT` 噪音发射点待 owner |
 | **#87** | `feat/20261215-s6-1-hearing-memory` / `.wt/s6-1-hearing` | `eaf4525` → main `e4088a4` | **已合入**（squash）；**S6-1 + D100**：`HearingMemory` 只读值 + `NoiseBus#lastHeard`（`WeakHashMap` 弱键）；在既有 40×20×40 盒内为每只尸变体记录，先记忆后转向，不改目标/AI/客户端；359 单测 / 247 GameTest；实机/多人/AI 行为变化 NOT RUN |
 | **#81** | `feat/s4-dev-attachment-supply` | `c8d03c0` → main `efe8bee` | **已合入**（squash）；**S4-4b-2b + D99**：J 屏幕开发测试补给，独立 C2S `attachment_sample_v1`（单字节槽码、服务端选物品/数量/目标格）+ D98 门控 + D93 预算；355 单测 / 242 GameTest；仅开发测试，不是正式获取/经济；实机/专服/多人 NOT RUN |
@@ -97,6 +99,67 @@
 | #44 | `fix/20261212-death-hud` | `8baf923` | **已合并**（D82） |
 | #46 | `fix/20261212-downed-state` | `9f9a0a4` 合并提交 | **已按 D87 合并**（D83）；C3a/C3b 实机 PASS，C3c/E/B 仍待测试组 |
 | #43 | `fix/hud-on-death-screen` | `ebe5fd6` | 已关闭（被 #44 取代） |
+
+## 本轮同步（2026-12-15，**PR #93：合并后复查 P2 跟进——已有追击目标时的声音优先级**，D101 修订三）
+
+- **基线 / 范围**：`origin/main` = **`857f050`**（#91 记录；其下 #90 S6-2 `b9e87a3` 已合入）；
+  隔离 worktree **`.wt/hearing-retaliation`**，分支 `fix/20261215-hearing-retaliation-priority`；
+  产品/决策提交 **`694db1f`**（本记录提交在其后），Draft PR **#93**
+  （https://github.com/SweetDumplingPorridge/g2xmc/pull/93）。只修 PR #90 合并后复查 P2
+  （评论 7740309075）：已有原版反击 target（状态可能是 CALM/未追踪）时升级声音优先、
+  低响度单条不打断。**不改裁决默认值 / 客户端 / 网络 / 配置键**；没有合并、没有 push `main`，
+  没有改 `handoffs/review*`/`test*`/`art*`/`security*` 或其它 worktree。
+- **实现**：
+  1. `HearingStateMachine.onHeard` 新增 `boolean hasExistingTarget` 并返回显式
+     `HeardResult = IGNORED/ACCEPTED/UPGRADED`（`accepted()`/`upgraded()`）；控制器不再比较
+     before/after 状态猜是否清 target，只在 `result.upgraded()` 时清。升级条件不变
+     （loudness ≥ searching，或窗口内不同低门槛 sequence 达 `repeat.count`）。
+  2. 已有 target（含 `HurtByTargetGoal` 设在 CALM 状态上的 target）视为已有追击：
+     升级 → `SEARCHING`、调查点=声源、清 `mob.setTarget(null)` + 状态机 target 字段；
+     单条低响度未升级 → 保留 target / 保持 `CALM` / 无调查点（不进入假搜索），但仍记录
+     sequence 与 clue 且同 sequence 只消费一次；带 clue 的 CALM 状态留在控制器表内以支持
+     窗口内第二条升级；`before == COMBAT` 既有行为（VISION_FIRST/低噪音不打断/升级改道）不变。
+  3. **26.2 实核**：`TargetGoal#canContinueToUse` 在 running 时用缓存的 `targetMob` 再次
+     `mob.setTarget(target)`，只清字段会被 `HurtByTargetGoal` 下一次清理 tick 重设并继续挡住
+     `InvestigateNoiseGoal`。新增 `Necromorphs.clearTargetForHearing(mob)`：`setTarget(null)`
+     + 通过 `NecromorphMob#releaseTargetGoals()`（5 个身体类型各自用继承的 protected
+     `Mob#targetSelector` 停掉 running target goal，无反射/Mixin）确保清得掉。
+- **测试（JDK 25，`.wt/hearing-retaliation`，`694db1f`）**：`cleanTest build` **396 单测 / 47 类**、
+  0 失败 0 错误 0 跳过（395 + 1 条新单测
+  `existingTargetCountsAsChaseAndOnlyAnUpgradeEntersSearching`）；
+  `runGameTest` **`All 269 required tests passed`**（266 + 3 条新 GameTest：
+  `retaliationTargetYieldsToALoudSoundAndInvestigatesTheSource`、
+  `retaliationTargetIgnoresASingleQuietClue`、
+  `retaliationTargetUpgradesOnASecondQuietSequenceInTheWindow`）。新增覆盖：真实受击得到
+  `HurtByTargetGoal` target 后从不同方向 emit ≥searching 声源 → `SEARCHING`、
+  `getTargetUnchecked()==null`、调查点=声源，并按真实 `GoalSelector`/`mob.tick()` 断言
+  `InvestigateNoiseGoal` running 且导航目标=声源 block 列（ground pathfinder 允许 y ±1）；
+  单条低响度保留 target/CALM/无调查点（不进入假搜索）、同 sequence 重放被拒且
+  `InvestigateNoiseGoal` 不运行；窗口内第二条不同 sequence 升级清 target 并导航到最新声源。
+  保留并跑通既有无声反击
+  对照、DWELL 反击、COMBAT 低/高噪音测试。
+- **反向验证（改坏→精确失败→恢复；2 条）**：
+  1. 恢复旧控制器条件（只在 tracked `COMBAT` 退出时清 target，不改 CALM 既有反击 target）→
+     新 GameTest 两条红（既有 COMBAT 测试仍绿）：
+     `g2xmc:hearing_state_game_test_retaliation_target_yields_to_aloud_sound_and_investigates_the_source: the upgrading sound must clear the existing retaliation target, targeted ServerPlayer[...] on tick 0`；
+     `g2xmc:hearing_state_game_test_retaliation_target_upgrades_on_asecond_quiet_sequence_in_the_window: the repeat upgrade must clear the retaliation target, targeted ServerPlayer[...] on tick 0`；
+  2. 把清 target 条件放宽为 `result.accepted()`（单条低响度也清）→ 新 GameTest
+     `g2xmc:hearing_state_game_test_retaliation_target_ignores_asingle_quiet_clue: a single quiet clue must not clear the retaliation target, targeted null on tick 0`，
+     同时旧对照 `combat_quiet_is_ignored_and_loud_takes_priority` 与新升级用例前置条件红；
+     两处恢复后重跑 396/47、**269/269 全绿**，无探针残留。
+- **操作备注（如实记录）**：开 PR 时第一次误用了 scratchpad 里旧的 payload 文件，创建了
+  重复 Draft **#92**（旧分支 `feat/20261215-s6-2-hearing-state`，内容等于已合入 #90）；
+  已立即关闭（未合并）并在 #92 留说明评论 7741870726；本任务正确 PR 是 **#93**。
+- **环境备注（不涉及仓库改动）**：本机本轮 Loom 配置期重新取 `version_manifest_v2.json` 时
+  `piston-meta.mojang.com` 的 SSL 握手失败（全局 `mojang_minecraft_info.json` 已超 1 天缓存期），
+  因此测试时用本地 HTTP 暴露缓存的 `~/.gradle/caches/fabric-loom/26.2/mojang_minecraft_info.json`
+  并传 `-Ploom_version_manifests=http://127.0.0.1:8765/version_manifest_v2.json`；没有改
+  `build.gradle` / `gradle.properties` / 版本 / 依赖。后续若同样失败可按此绕过（或等网络恢复）。
+- **仍未做 / NOT RUN**：`HURT` 噪音发射点仍未加（待 owner 确认）；真实客户端、专服 / 多人、
+  真实寻路与追击手感、5 种身体各自攻击表现（骷髅射箭 / 蜘蛛扑咬 / 苦力怕起爆 / 末影人近战）、
+  遮挡与 FOV 观感、数值平衡、真实专服目录下 `config/g2xmc-server.json` 读写均 `NOT RUN`；
+  `runGameTest` 不构成实机 PASS。
+- **下一步**：等审核/owner 处置 #93；`HURT` 噪音发射点由 owner 决定；D102 起新编号。
 
 ## 本轮同步（2026-12-15，**PR #90 第二轮独立复审 P2-A / P2-B 修订**，D101 修订二，head `d30058b`）
 
