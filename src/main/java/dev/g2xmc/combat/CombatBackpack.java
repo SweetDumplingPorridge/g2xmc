@@ -4,6 +4,7 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 
+import dev.g2xmc.config.ServerConfig;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.permissions.Permissions;
 import net.minecraft.world.entity.player.Inventory;
@@ -61,7 +62,8 @@ public final class CombatBackpack {
 				|| player.containerMenu instanceof CombatBackpackMenu) {
 			return false;
 		}
-		OPEN.put(id, player.level().getGameTime() + SESSION_TICKS);
+		OPEN.put(id, player.level().getGameTime()
+				+ ServerConfig.current().combat().backpack().sessionTicks());
 		return true;
 	}
 

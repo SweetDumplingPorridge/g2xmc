@@ -3477,6 +3477,37 @@ public final class SliceGameTest {
 		}
 	}
 
+	/** D106: the backpack session TTL reads combat.backpack.sessionTicks. */
+	@GameTest(maxTicks = 60)
+	public void configuredBackpackSessionTicksChangeTheExpiry(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		try {
+			dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+			helper.assertTrue(dev.g2xmc.combat.CombatBackpack.open(player),
+					"the default backpack session should open");
+			helper.assertTrue(dev.g2xmc.combat.CombatBackpack.remainingTicks(player) > 20,
+					"the default sessionTicks=600 must give a long expiry");
+			dev.g2xmc.combat.CombatBackpack.close(player);
+
+			ServerConfig.apply(ServerConfig.parse("""
+					{"combat":{"eating":{"requestTtlTicks":15},
+					"backpack":{"sessionTicks":25}}}
+					"""));
+			helper.assertTrue(dev.g2xmc.combat.CombatBackpack.open(player),
+					"the configured backpack session should open");
+			int remaining = dev.g2xmc.combat.CombatBackpack.remainingTicks(player);
+			helper.assertTrue(remaining > 0 && remaining <= 25,
+					"configured sessionTicks=25 must cap the expiry, was " + remaining);
+			helper.assertTrue(ServerConfig.current().combat().eating().requestTtlTicks() == 15,
+					"configured requestTtlTicks=15 must be installed");
+			helper.succeed();
+		} finally {
+			dev.g2xmc.combat.CombatBackpack.close(player);
+			dev.g2xmc.combat.WeaponSlots.setCombat(player, false);
+			ServerConfig.reset();
+		}
+	}
+
 	/**
 	 * A backstab is measured against the target's facing, not the attacker's.
 	 */

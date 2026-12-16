@@ -106,6 +106,7 @@
 | [D103](#d103--服务端配置combat-模块downedsession) | 2026-12-16 | 服务端配置：combat 模块（`downed`/`session`）5 个值迁移，默认值与玩法严格不变 | 已实现（Draft PR，分支 `feat/20261216-combat-config`，基线 `554887b`）；`ServerConfig` 新增 `combat.downed.{timeoutTicks,reviveHealthFraction,allyRadius}` 与 `combat.session.{reentryCooldownTicks,exitRegenWindowTicks}`，默认来自现有 public 常量；缺省/缺模块/缺键→默认、错类型 WARN+默认、越界 WARN+夹取；`Downed`/`CombatSession` 逻辑改读 `ServerConfig.current().combat()`（不缓存）；`apply` 日志含 combat 值、`reset` 自动恢复；其余 combat 模块未迁（后续 D104+）；402 单测 / 47 类、282 GameTest；实机/专服/多人/配置热改/外部路径 NOT RUN |
 | [D104](#d104--服务端配置combatroll-模块) | 2026-12-16 | 服务端配置：combat.roll 模块（翻滚/滑铲无敌、速度、冷却）5 个值迁移，默认行为不变 | 已实现（Draft PR，分支 `feat/20261216-combat-roll-config`，基线 `437883c`）；默认取现有 `CombatRoll` 常量 8/6/1.2/1.55/20；范围 0–100/0–100/0–4/0–4/1–240；缺省/错类型/越界按 D101 口径；`CombatRoll` 读 `ServerConfig.current().combat().roll()`；其余 combat 模块未迁 |
 | [D105](#d105--服务端配置combataimswap-模块) | 2026-12-16 | 服务端配置：combat.aim + combat.swap 模块（抬枪 tick、静止阈值、切枪基础 tick）3 个值迁移，默认行为不变 | 已实现（Draft PR，分支 `feat/20261216-combat-aim-swap-config`，基线 `af893b6`）；默认取现有 `AimState`/`WeaponSwap` 常量 4/0.0025/6；范围 raiseTicks 1–100、stillSpeedSqr 0–1、baseTicks 1–20；缺省/错类型/越界按 D101 口径；`AimState`/`WeaponSwap` 读配置；`CombatEating`/`CombatBackpack`/`CombatResources`/伤害常量未迁 |
+| [D106](#d106--服务端配置combateatingbackpack-模块) | 2026-12-16 | 服务端配置：combat.eating + combat.backpack 模块（进食请求 TTL、背包会话 TTL）2 个值迁移，默认行为不变 | 已实现（Draft PR，分支 `feat/20261216-combat-eating-backpack-config`，基线 `91eb645`）；默认取现有 `CombatEating`/`CombatBackpack` 常量 200/600；范围 requestTtlTicks 1–1200、sessionTicks 1–2400；缺省/错类型/越界按 D101 口径；`CombatEating`/`CombatBackpack` 读配置；`CombatResources`/伤害常量未迁 |
 
 ---
 
@@ -3457,3 +3458,16 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
 - **测试**：`ServerConfigTest` 新增 4 条（默认对齐常量、半缺只改点名键、错类型回退、越界夹取），apply 测试追加 aim/swap 字段；`SliceGameTest` 新增 `configuredAimAndSwapSettingsChangeBehavior`（raiseTicks 8 第 8 tick 才满、stillSpeedSqr 0.5 的 0.6/0.8 速度对照、swap baseTicks 10）。本机 **410 单测 / 47 类、`All 284 required tests passed`**；反向验证：把 `AimState.tick` 读回常量 `RAISE_TICKS` → `configuredAimAndSwapSettingsChangeBehavior` 精确失败（`1 required tests failed`），恢复后 284/284 全绿。
 - **NOT RUN**：真实客户端、专服/多人、真实配置冷启动/外部路径/热重载、手感/平衡；GameTest 只证明无头逻辑。
 - **编号说明**：D104 已占用；本条按 **D105** 落地；下一号 **D106**。
+
+## D106 — 服务端配置：combat.eating/backpack 模块
+
+- **日期**：2026-12-16
+- **背景**：继续按 D101/D103 的“服务端配置按模块迁移”要求，迁移 `CombatEating`/`CombatBackpack` 的 2 个现有 TTL 参数；默认值严格保持现状，不改玩法平衡。
+- **键/默认/范围**（JSON 位于 `combat.eating` / `combat.backpack`）：
+  - `combat.eating.requestTtlTicks` = 200（tick，1–1200）
+  - `combat.backpack.sessionTicks` = 600（tick，1–2400）
+- **决策**：默认值直接引用 `CombatEating.REQUEST_TTL_TICKS`/`CombatBackpack.SESSION_TICKS` 现有 public 常量；`CombatEating.startIn` 的请求去重 TTL 与 `CombatBackpack.open` 的会话到期时间读 `ServerConfig.current().combat()`（不缓存）；缺省/缺键→默认、错误类型 WARN+默认、越界 WARN+夹取；`apply` 日志含 eating/backpack 值，`reset` 恢复。
+- **未迁移**：`CombatResources` 与伤害/护甲常量；后续另开 D107+，不批量迁移。
+- **测试**：`ServerConfigTest` 新增 4 条（默认对齐常量、半缺只改点名键、错类型回退、越界夹取），apply 测试追加 eating/backpack 字段；`SliceGameTest` 新增 `configuredBackpackSessionTicksChangeTheExpiry`（默认 >20 tick；配置 sessionTicks=25 后到期 ≤25；requestTtlTicks=15 生效）。本机 **414 单测 / 47 类、`All 285 required tests passed`**；反向验证：把 `CombatBackpack.open` 读回常量 `SESSION_TICKS` → `configuredBackpackSessionTicksChangeTheExpiry` 精确失败（`1 required tests failed`），恢复后 285/285 全绿。
+- **NOT RUN**：真实客户端、专服/多人、真实配置冷启动/外部路径/热重载、手感/平衡；GameTest 只证明无头逻辑。
+- **编号说明**：D105 已占用；本条按 **D106** 落地；下一号 **D107**。
