@@ -23,7 +23,7 @@ import dev.g2xmc.noise.NoiseSnapshot;
 import dev.g2xmc.noise.WeightedNoiseModel;
 import net.minecraft.world.phys.Vec3;
 
-/** S6-2 (D101): server config defaults, parsing, fallback/clamping and model wiring. */
+/** S6-2 (D101) and combat (D103): config defaults, parsing, fallback/clamping and wiring. */
 class ServerConfigTest {
 	@AfterEach
 	void restoreDefaults() {
@@ -201,9 +201,163 @@ class ServerConfigTest {
 	}
 
 	@Test
+	void combatDefaultsMatchTheShippedConstantsAndMissingSectionsFallBack() {
+		ServerConfig.Combat.Downed downed = ServerConfig.DEFAULTS.combat().downed();
+		ServerConfig.Combat.Session session = ServerConfig.DEFAULTS.combat().session();
+		assertEquals(dev.g2xmc.combat.Downed.TIMEOUT_TICKS, downed.timeoutTicks(), 0,
+				"combat.downed.timeoutTicks default must come from the shipped constant");
+		assertEquals(dev.g2xmc.combat.Downed.REVIVE_HEALTH_FRACTION, downed.reviveHealthFraction(), 0.0,
+				"combat.downed.reviveHealthFraction default must come from the shipped constant");
+		assertEquals(dev.g2xmc.combat.Downed.ALLY_RADIUS, downed.allyRadius(), 0.0,
+				"combat.downed.allyRadius default must come from the shipped constant");
+		assertEquals(dev.g2xmc.combat.CombatSession.REENTRY_COOLDOWN_TICKS,
+				session.reentryCooldownTicks(),
+				"combat.session.reentryCooldownTicks default must come from the shipped constant");
+		assertEquals(dev.g2xmc.combat.CombatSession.EXIT_REGEN_WINDOW_TICKS,
+				session.exitRegenWindowTicks(),
+				"combat.session.exitRegenWindowTicks default must come from the shipped constant");
+
+		ServerConfig hearingOnly = ServerConfig.parse("""
+				{"hearing":{"priority":"VISION_FIRST"}}
+				""");
+		assertEquals(ServerConfig.Combat.DEFAULTS, hearingOnly.combat(),
+				"a missing combat module must use defaults");
+		assertEquals(ServerConfig.Combat.DEFAULTS, ServerConfig.parse("""
+				{"combat":{}}
+				""").combat(), "missing downed/session sections must use defaults");
+	}
+
+	@Test
+	void partialCombatConfigOnlyChangesNamedKeysAndLeavesOtherModulesAlone() {
+		ServerConfig parsed = ServerConfig.parse("""
+				{
+				  "combat": {
+				    "downed": {"timeoutTicks": 40},
+				    "session": {"exitRegenWindowTicks": 20}
+				  }
+				}
+				""");
+		ServerConfig.Combat.Downed downed = parsed.combat().downed();
+		ServerConfig.Combat.Session session = parsed.combat().session();
+		assertEquals(40, downed.timeoutTicks(), "the named timeout key must change");
+		assertEquals(20, session.exitRegenWindowTicks(), "the named exit window key must change");
+		assertEquals(ServerConfig.Combat.Downed.DEFAULTS.reviveHealthFraction(),
+				downed.reviveHealthFraction(), 0.0, "a missing downed key must keep its default");
+		assertEquals(ServerConfig.Combat.Downed.DEFAULTS.allyRadius(), downed.allyRadius(), 0.0,
+				"a missing downed key must keep its default");
+		assertEquals(ServerConfig.Combat.Session.DEFAULTS.reentryCooldownTicks(),
+				session.reentryCooldownTicks(), "a missing session key must keep its default");
+		assertEquals(ServerConfig.Hearing.DEFAULTS, parsed.hearing(),
+				"the combat section must not change the hearing defaults");
+		assertEquals(ServerConfig.Noise.DEFAULTS, parsed.noise(),
+				"the combat section must not change the noise defaults");
+
+		ServerConfig otherModules = ServerConfig.parse("""
+				{"hearing":{"priority":"VISION_FIRST","repeat":{"count":3}},
+				 "noise":{"blocksPerLoudness":4.0}}
+				""");
+		assertEquals(ServerConfig.Combat.DEFAULTS, otherModules.combat(),
+				"hearing/noise changes must not leak into the combat defaults");
+	}
+
+	@Test
+	void combatWrongTypesFallBackToDefaults() {
+		ServerConfig wrongTypes = ServerConfig.parse("""
+				{
+				  "combat": {
+				    "downed": {
+				      "timeoutTicks": "far",
+				      "reviveHealthFraction": true,
+				      "allyRadius": {"x": 1}
+				    },
+				    "session": {
+				      "reentryCooldownTicks": 10.5,
+				      "exitRegenWindowTicks": null
+				    }
+				  }
+				}
+				""");
+		assertEquals(ServerConfig.Combat.DEFAULTS, wrongTypes.combat(),
+				"every wrong-typed combat value must fall back to its default");
+		assertEquals(ServerConfig.Combat.DEFAULTS, ServerConfig.parse("""
+				{"combat": []}
+				""").combat(), "a non-object combat section must use defaults");
+		assertEquals(ServerConfig.Combat.DEFAULTS, ServerConfig.parse("""
+				{"combat":{"downed":"bad","session":7}}
+				""").combat(), "non-object downed/session sections must use defaults");
+	}
+
+	@Test
+	void combatOutOfRangeValuesAreClamped() {
+		ServerConfig high = ServerConfig.parse("""
+				{
+				  "combat": {
+				    "downed": {"timeoutTicks": 99999, "reviveHealthFraction": 2.0, "allyRadius": 99.0},
+				    "session": {"reentryCooldownTicks": 99999, "exitRegenWindowTicks": 99999}
+				  }
+				}
+				""");
+		assertEquals(1200, high.combat().downed().timeoutTicks(), 0,
+				"timeoutTicks above 1200 clamps to 1200");
+		assertEquals(1.0, high.combat().downed().reviveHealthFraction(), 0.0,
+				"reviveHealthFraction above 1 clamps to 1.0");
+		assertEquals(64.0, high.combat().downed().allyRadius(), 0.0,
+				"allyRadius above 64 clamps to 64.0");
+		assertEquals(2400, high.combat().session().reentryCooldownTicks(), 0,
+				"reentryCooldownTicks above 2400 clamps to 2400");
+		assertEquals(1200, high.combat().session().exitRegenWindowTicks(), 0,
+				"exitRegenWindowTicks above 1200 clamps to 1200");
+
+		ServerConfig low = ServerConfig.parse("""
+				{
+				  "combat": {
+				    "downed": {"timeoutTicks": 0, "reviveHealthFraction": -0.5, "allyRadius": -1.0},
+				    "session": {"reentryCooldownTicks": -5, "exitRegenWindowTicks": -1}
+				  }
+				}
+				""");
+		assertEquals(1, low.combat().downed().timeoutTicks(), 0,
+				"timeoutTicks below 1 clamps to 1");
+		assertEquals(0.0, low.combat().downed().reviveHealthFraction(), 0.0,
+				"reviveHealthFraction below 0 clamps to 0.0");
+		assertEquals(0.0, low.combat().downed().allyRadius(), 0.0,
+				"allyRadius below 0 clamps to 0.0");
+		assertEquals(0, low.combat().session().reentryCooldownTicks(), 0,
+				"reentryCooldownTicks below 0 clamps to 0");
+		assertEquals(0, low.combat().session().exitRegenWindowTicks(), 0,
+				"exitRegenWindowTicks below 0 clamps to 0");
+
+		ServerConfig exact = ServerConfig.parse("""
+				{
+				  "combat": {
+				    "downed": {"timeoutTicks": 1200, "reviveHealthFraction": 1.0, "allyRadius": 0.0},
+				    "session": {"reentryCooldownTicks": 2400, "exitRegenWindowTicks": 0}
+				  }
+				}
+				""");
+		assertEquals(1200, exact.combat().downed().timeoutTicks(), 0,
+				"the upper timeout boundary is accepted");
+		assertEquals(1.0, exact.combat().downed().reviveHealthFraction(), 0.0,
+				"the upper revive fraction boundary is accepted");
+		assertEquals(0.0, exact.combat().downed().allyRadius(), 0.0,
+				"the lower ally radius boundary is accepted");
+		assertEquals(2400, exact.combat().session().reentryCooldownTicks(), 0,
+				"the upper cooldown boundary is accepted");
+		assertEquals(0, exact.combat().session().exitRegenWindowTicks(), 0,
+				"the zero exit window boundary is accepted");
+	}
+
+	@Test
 	void applyInstallsTheModelAndResetRestoresDefaults() {
 		ServerConfig configured = ServerConfig.parse("""
-				{"hearing":{"priority":"VISION_FIRST"},"noise":{"blocksPerLoudness":4.0}}
+				{
+				  "hearing": {"priority": "VISION_FIRST"},
+				  "noise": {"blocksPerLoudness": 4.0},
+				  "combat": {
+				    "downed": {"timeoutTicks": 5, "reviveHealthFraction": 0.5, "allyRadius": 4.0},
+				    "session": {"reentryCooldownTicks": 0, "exitRegenWindowTicks": 10}
+				  }
+				}
 				""");
 		ServerConfig.apply(configured);
 		assertSame(configured, ServerConfig.current(), "apply must make the config current");
@@ -212,10 +366,22 @@ class ServerConfigTest {
 		assertEquals(HearingPriority.VISION_FIRST,
 				dev.g2xmc.hearing.HearingController.machine().config().priority(),
 				"apply must reconfigure the hearing state machine");
+		assertEquals(5, ServerConfig.current().combat().downed().timeoutTicks(),
+				"apply must expose the configured combat.downed timeout");
+		assertEquals(0.5, ServerConfig.current().combat().downed().reviveHealthFraction(), 0.0,
+				"apply must expose the configured combat.downed revive fraction");
+		assertEquals(4.0, ServerConfig.current().combat().downed().allyRadius(), 0.0,
+				"apply must expose the configured combat.downed ally radius");
+		assertEquals(0, ServerConfig.current().combat().session().reentryCooldownTicks(),
+				"apply must expose the configured combat.session reentry cooldown");
+		assertEquals(10, ServerConfig.current().combat().session().exitRegenWindowTicks(),
+				"apply must expose the configured combat.session exit window");
 
 		ServerConfig.reset();
 		assertSame(ServerConfig.DEFAULTS, ServerConfig.current(),
 				"reset must restore the default config");
+		assertEquals(ServerConfig.Combat.DEFAULTS, ServerConfig.current().combat(),
+				"reset must restore the default combat module");
 		assertSame(WeightedNoiseModel.DEFAULT, NoiseBus.model(),
 				"reset must restore the shipped model instance");
 		assertEquals(HearingPriority.HEARING_FIRST,

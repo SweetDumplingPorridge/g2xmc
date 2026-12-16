@@ -100,6 +100,14 @@
   `COMBAT` 再 `setTarget`，`blocksTargetAcquisition` 对非受击外部目标仍拒绝；D101 的 COMBAT 声音
   规则不变；丢视线 20 tick 后按 D101 去 LKP 搜索再返回。不新增配置键/不改客户端/网络/渲染/
   依赖/版本/Mixin；398 单测 / 47 类、278 GameTest；实机/专服/多人/寻路/5 身体攻击/配置读写 NOT RUN。
+- **服务端配置 combat 模块（D103，#102 已合入 `b774fb1`，分支 `feat/20261216-combat-config`）**：按 `docs/PLAN.md`
+  §10 迁移 `combat.downed` + `combat.session` 共 5 个值（`timeoutTicks` 200/1–1200、
+  `reviveHealthFraction` 0.20/0–1、`allyRadius` 8.0/0–64、`reentryCooldownTicks` 600/0–2400、
+  `exitRegenWindowTicks` 200/0–1200），默认值直接取 `Downed`/`CombatSession` 现有 public 常量，
+  `Downed`/`CombatSession` 每次调用读 `ServerConfig.current().combat()`；缺省/错类型/越界按 D101
+  口径处理；默认行为与玩法不变；`CombatRoll`/`AimState`/`WeaponSwap`/`CombatEating`/
+  `CombatBackpack`/`CombatResources`/伤害常量等留待后续模块；402 单测 / 47 类、282 GameTest；
+  实机/专服/多人/配置热改/外部路径 NOT RUN。
 
 ## 里程碑
 
@@ -224,11 +232,13 @@
      状态按连接存、断线/换维度/关服都要清（D34）。
   4. **读数不是玩法**：加了读数不等于加了能力——不能因为"客户端能看到"就放开任何写路径。
 
-- **服务端配置按模块迁移（D101）**：配置只在**逻辑服务端**读取/生效（当前
+- **服务端配置按模块迁移（D101；D103 迁移 combat downed/session）**：配置只在**逻辑服务端**读取/生效（当前
   `config/g2xmc-server.json`，`-Dg2xmc.config=<path>` 可覆盖；无网络/命令/客户端入口），
   缺文件/缺键用默认，非法类型日志回退、越界日志夹取，硬上界（如 `noise.maxRadius ≤ 128`）
-  不可绕过。当前只接 `hearing` 与 `noise` 两个模块；**不把全项目存量参数塞进同一个 PR**，
-  今后新功能参数随功能提供并登记到对应模块，旧参数按模块逐步迁移。
+  不可绕过。当前已接 `hearing` + `noise`（D101）与 `combat.downed` + `combat.session`（D103，
+  默认值来自现有 public 常量）；**不把全项目存量参数塞进同一个 PR**，今后新功能参数随功能提供并
+  登记到对应模块，旧参数按模块逐步迁移。**尚未迁移（后续模块，另开决策/PR）**：`CombatRoll`、
+  `AimState`、`WeaponSwap`、`CombatEating`、`CombatBackpack`、`CombatResources`、伤害/护甲常量等。
 
 ## 决策索引
 
@@ -244,8 +254,9 @@
   **D99=#81（S4-4b-2b 开发期配件补给）**，
   **D100=#87（S6-1 听觉记忆，只读基础设施）**，
   **D101=#90（S6-2 听觉优先警觉状态机与服务端配置；`hearing`/`noise`；修订三见 #93/`cb53346`，修订四见 #94）**，
-  **D102=#97（S6-3 受击反击优先于搜索/返回 + LKP；取代 D101 修订四第 4 条受击抑制）**。
-- 新决策从 **D103** 起（D91–D102 都已占用，不要再抢）；
+  **D102=#97（S6-3 受击反击优先于搜索/返回 + LKP；取代 D101 修订四第 4 条受击抑制）**，
+  **D103=#102（服务端配置：combat 模块 downed/session 5 个值迁移，默认行为不变）**。
+- 新决策从 **D104** 起（D91–D103 都已占用，不要再抢）；
   `DECISIONS.md` 索引与正文必须同步。
 - D91 已随 #67 合入 `f4e9636`，D94 已随 #69 合入 `1ca95b1`，D95 已随 #73 合入 `5ab0d74`，
   D96 已随 #76 合入 `05df83c`，D97 已随 #78 合入 `a746c40`，D98 已随 #80 合入

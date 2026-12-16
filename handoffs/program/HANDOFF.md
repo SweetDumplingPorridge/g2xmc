@@ -6,14 +6,15 @@
 ## 基线（2026-12-16）
 
 - 仓库：本仓库（根目录由操作者决定，下称 `<repo>`），GitHub `SweetDumplingPorridge/g2xmc`。
-- **当前 `main` = `d5ee5b2`**（`feat: let damage retaliation override search (S6-3, D102) (#97)`）：
-  其下 `f0d50e8`（#96 test 记录）、`ceb8496`（#95 docs）、`9b5c9df`（#94 D101 修订四）、
+- **当前 `main` = `b774fb1`**（`feat: migrate combat downed/session to server config (D103) (#102)`）：
+  #102（D103）已合入；其下 `554887b`（#100 test 记录）、`d7c4285`（#98 docs）、`51ef49d`（#99 弱视觉夹具隔离）、`d5ee5b2`（#97 S6-3 产品代码，D102）、
+  `f0d50e8`（#96 test 记录）、`ceb8496`（#95 docs）、`9b5c9df`（#94 D101 修订四）、
   `cb53346`（#93 D101 修订三）、
   `857f050`（#91 记录 S6-2）、`b9e87a3`（#90 S6-2 + D101 修订一/二）、
   `2a92b22`（#89 HUD 视觉文档）、`e4088a4`（#87 S6-1，D100）、`be0b4f0`（#85 开火键）、
   `83b8e73`（#86 docs）、`cd7df8a`（#82 D99 记录收尾）、`efe8bee`（#81 S4-4b-2b）、
   `a746c40`（#78 S5-3，D97）、`49ef4b7`（#79 S4-4b-2a，D98）；
-  **当前 main 计数 = 398 单测 / 47 类、`All 278 required tests passed`**（#97 在 `3a24879` 实测；CI 5/5）。
+  **当前 main 计数 = 402 单测 / 47 类、`All 282 required tests passed`**（#102 在 `f8f2b58` 实测；CI 5/5）。
 - 上一轮基线（保留作历史）：`main` = `9b5c9df`（`fix: refuse non-visual target acquisition while hearing owns navigation (S6-2 D101 rev4) (#94)`）：
   #94（D101 修订四）与 #93（修订三）已合入；其下 `857f050`（#91 记录 S6-2）、`b9e87a3`（#90 S6-2 + D101 修订一/二）、
   `2a92b22`（#89 HUD 视觉文档）、`e4088a4`（#87 S6-1，D100）、`be0b4f0`（#85 开火键）、
@@ -88,6 +89,7 @@
 
 | PR | 分支 / worktree | tip | 状态 |
 | --- | --- | --- | --- |
+| **#102** | `feat/20261216-combat-config` / `.wt/combat-config` | `f8f2b58` → main `b774fb1` | **已合入**（squash）；**D103**：服务端配置 combat 模块（`downed`/`session`）5 个值迁移；默认值来自现有 public 常量、默认行为/玩法不变；缺省/错类型/越界处理；`apply` 日志含 combat 值、`reset` 自动恢复；其余 combat 模块未迁；**402 单测 / 47 类、282 GameTest**；3 条反向验证；实机/专服/多人/配置热改/外部路径 NOT RUN |
 | **#97** | `feat/20261216-retaliation-priority` / `.wt/retaliation` | `3a24879` → main `d5ee5b2` | **已合入**（squash）；**S6-3 + D102**：受击反击优先于搜索/返回（Blacklist 式 LKP）；`ServerLivingEntityEvents.AFTER_DAMAGE`（`damageTaken > 0`、有效活体攻击者）→ 任意状态立即 `COMBAT`、target=attacker、LKP=attacker 位置、丢视线计时清零、清调查点/phase/视觉进度/重复线索、保留 `lastConsumedSequence` 与已有 anchor；`blocksTargetAcquisition` 非受击仍拒绝、命中路径先设 `COMBAT` 放行；D101 的 COMBAT 声音规则保持；不新增配置键/不改客户端/网络/渲染/依赖/版本/Mixin；**398 单测 / 47 类、`All 278 required tests passed`**；2 条反向验证精确失败（10 / 19 条）；实机/专服/多人/寻路/5 身体攻击/配置读写 NOT RUN |
 | **#94** | `fix/20261215-enderman-hearing-target` / `.wt/enderman-hearing-target` | `e9df70d` → main `9b5c9df` | **已合入**（squash）；**D101 修订四（#93 审核评论 7742432482 P2-A + P3 #3）**：`SUSPICIOUS`/`SEARCHING`/`RETURN` 期间 `setTarget` 拒绝非视觉目标（`Necromorphs.blocksTargetAcquisition` + 5 身体覆盖 `setTarget`，无 Mixin/反射），封住末影人 `EndermanLookForPlayerGoal` 无 timestamp 重取与 5 身体 `SEARCHING` 受击假状态；`CALM` 对视/反击保留；弱视觉先设 `COMBAT` 再 `setTarget` 所以放行；`SEARCHING` 受击口径=**抑制不切 COMBAT**（**已被 D102 取代**）；**396 单测 / 47 类、`All 272 required tests passed`**；1 条反向验证 2 条精确失败；不改默认值/客户端/网络/配置键；实机/专服/多人/寻路/5 身体 NOT RUN |
 | **#93** | `fix/20261215-hearing-retaliation-priority` / `.wt/hearing-retaliation` | `694db1f` / `61afc1f` → main `cb53346` | **已合并**（squash）；**D101 修订三（PR #90 合并后复查 P2 跟进）**：已有追击目标（含 `HurtByTargetGoal` 反击 target）在升级声音下清 target→`SEARCHING`/导航声源；低响度单条保持 `CALM` 且不打断但入重复窗口；`HeardResult` 显式返回升级；`clearTargetForHearing` 同时停 running target goals（26.2 `TargetGoal#canContinueToUse` 重设缓存 target）；**396 单测 / 47 类、`All 269 required tests passed`**；2 条反向验证精确失败；不改默认值/客户端/网络/配置键；实机/专服/多人/寻路 NOT RUN |
@@ -116,6 +118,65 @@
 | #44 | `fix/20261212-death-hud` | `8baf923` | **已合并**（D82） |
 | #46 | `fix/20261212-downed-state` | `9f9a0a4` 合并提交 | **已按 D87 合并**（D83）；C3a/C3b 实机 PASS，C3c/E/B 仍待测试组 |
 | #43 | `fix/hud-on-death-screen` | `ebe5fd6` | 已关闭（被 #44 取代） |
+
+## 本轮同步（2026-12-16，**PR #102：服务端配置按模块迁移——combat 模块（downed/session）**，D103）
+
+- **基线 / 范围**：`origin/main` = **`554887b`**（#100 test 记录；产品源码同 `d5ee5b2` + #99 测试夹具）；
+  隔离 worktree **`.wt/combat-config`**，分支 `feat/20261216-combat-config`；
+  产品/决策提交 **`c93be55`**（本记录提交在其后），Draft PR **#102**
+  （https://github.com/SweetDumplingPorridge/g2xmc/pull/102，head `c93be55` 起）。只迁移
+  `combat.downed` + `combat.session` 共 5 个值：**默认值与玩法严格保持现状，不改客户端/网络/渲染/
+  依赖/版本/Mixin**；未合并、未 push main，未改 `handoffs/review*`/`test*`/`art*`/`security*`
+  或其它 worktree。
+- **配置设计（D103，JSON 形状 / 键 / 默认 / 范围）**：
+  - `combat.downed.timeoutTicks` = 200 tick，1–1200
+  - `combat.downed.reviveHealthFraction` = 0.20（比例），0.0–1.0
+  - `combat.downed.allyRadius` = 8.0 格，0.0–64.0
+  - `combat.session.reentryCooldownTicks` = 600 tick，0–2400（0 = 关闭冷却）
+  - `combat.session.exitRegenWindowTicks` = 200 tick，0–1200（0 = 关闭窗口）
+  - `ServerConfig.Combat.Downed.DEFAULTS` / `Session.DEFAULTS` 直接引用现有 public 常量
+    `Downed.TIMEOUT_TICKS/REVIVE_HEALTH_FRACTION/ALLY_RADIUS` 与
+    `CombatSession.REENTRY_COOLDOWN_TICKS/EXIT_REGEN_WINDOW_TICKS`（唯一真值源，常量保留给
+    测试/兼容并注明是默认值）。`ServerConfig.DEFAULTS` 包含 `Combat.DEFAULTS`；
+    `ServerConfig.apply` 日志追加 5 个 combat 当前值；`ServerState.reset` 的
+    `ServerConfig.reset()` 自动恢复默认。
+  - 缺文件/缺模块/缺 `downed`/`session`/缺键 → 默认；错类型/非对象节 → WARN + 默认；
+    越界 → WARN + 夹取到声明范围；记录构造器同范围校验。
+- **代码接线**：`Downed.tick(player, allyNearby)` 用 `ServerConfig.current().combat().downed()
+  .timeoutTicks()` 比较；`Downed.revive` 用 `getMaxHealth() * reviveHealthFraction` 且不低于
+  `FLOOR_HEALTH`（不超过 max health）；`Downed.hasNearbyAlly` 用 `allyRadius` 的平方；
+  `CombatSession.withinReentryCooldown` / `withinExitRegenWindow` 用配置 tick；`within` 原样保留
+  （0 → `elapsed < 0` 恒假即关闭）。`Downed`/`CombatSession` 不缓存配置，每次调用读
+  `ServerConfig.current()`（逻辑服务端线程），与 `HearingController` 口径一致。
+- **本轮未迁移（后续模块，另开 D104+）**：`CombatRoll`、`AimState`、`WeaponSwap`、`CombatEating`、
+  `CombatBackpack`、`CombatResources`、伤害/护甲常量等不在本轮；`docs/PLAN.md` §10 已记录迁移进度
+  （`hearing`/`noise` = D101，`combat.downed`/`combat.session` = D103）与后续模块清单。
+- **测试（JDK 25，`.wt/combat-config`，基线 `554887b`）**：
+  - `cleanTest build` **402 单测 / 47 类**（0 失败 0 错误 0 跳过；398 + 4 条新 `ServerConfigTest`：
+    `combatDefaultsMatchTheShippedConstantsAndMissingSectionsFallBack`、
+    `partialCombatConfigOnlyChangesNamedKeysAndLeavesOtherModulesAlone`、
+    `combatWrongTypesFallBackToDefaults`、`combatOutOfRangeValuesAreClamped`；既有
+    `applyInstallsTheModelAndResetRestoresDefaults` 追加 combat 断言）。
+  - `runGameTest` **`All 282 required tests passed`**（`282 GAME TESTS COMPLETE`；278 + 4 条新
+    GameTest，复用 `SliceGameTest` 现有 downed/session 夹具）：
+    `configuredDownedTimeoutChangesTheExpiryTick`（默认 200 第 5 tick 不超时；配置 5 第 5 tick 超时）、
+    `configuredReviveFractionRestoresTheConfiguredFraction`（默认 0.20、配置 0.5 → 0.5×max、配置 0.0
+    仍 ≥ `FLOOR_HEALTH`）、`configuredAllyRadiusChangesTheNearbyAllyResult`（10 格外默认 false、
+    配置 12 true、配置 2 false）、`configuredSessionWindowsChangeThePredicates`（默认 0 tick 两窗口
+    true；配置 0/0 均 false；配置 5/10 在 4/5/9/10 tick 精确翻边界）。既有 downed/session 测试保留且全绿。
+  - **反向验证（改坏 → 精确失败 → 恢复；3 条）**：
+    1. `Downed.tick` 读回常量 `TIMEOUT_TICKS` → `1 required tests failed`：
+       `- g2xmc:slice_game_test_configured_downed_timeout_changes_the_expiry_tick: configured timeoutTicks=5 must expire exactly on tick 5 on tick 0`；
+    2. `CombatSession.withinReentryCooldown` 读回常量 `REENTRY_COOLDOWN_TICKS` →
+       `- g2xmc:slice_game_test_configured_session_windows_change_the_predicates: configured reentryCooldownTicks=0 must disable the cooldown on tick 0`；
+    3. 去掉 `allyRadius` 夹取（解析上限 64→128 并放宽记录构造器）→
+       `ServerConfigTest > combatOutOfRangeValuesAreClamped() FAILED — org.opentest4j.AssertionFailedError: allyRadius above 64 clamps to 64.0 ==> expected: <64.0> but was: <99.0>`。
+    恢复后重跑 `cleanTest build` **402/47**、`runGameTest` **282/282 全绿**，无探针/日志残留。
+- **NOT RUN / 不声称**：真实客户端、专用服务端/多人同步、真实专服目录下
+  `config/g2xmc-server.json` 读写与 `-Dg2xmc.config` 外部路径实跑、配置热重载（只在
+  `SERVER_STARTING` 读取一次）、真实游戏内手感/数值平衡、其它配置模块在真实环境中的交互均
+  `NOT RUN`；`runGameTest` 只证明无头逻辑，不构成实机 PASS。
+- **下一步**：等审核/owner 处置 #102；后续迁移模块另开决策（下一号 D104），不要批量塞进无关 PR。
 
 ## 本轮同步（2026-12-16，**PR #97：S6-3 受击反击优先于搜索（Blacklist 式 LKP）**，D102）
 
