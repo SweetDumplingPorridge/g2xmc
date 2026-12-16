@@ -494,6 +494,99 @@ class ServerConfigTest {
 	}
 
 	@Test
+	void combatResourcesDefaultsMatchShippedConstants() {
+		ServerConfig.Combat.Resources d = ServerConfig.DEFAULTS.combat().resources();
+		assertEquals(dev.g2xmc.combat.CombatResources.BASE_STAMINA, d.baseStamina(),
+				"baseStamina default must come from the shipped constant");
+		assertEquals(dev.g2xmc.combat.CombatResources.STAMINA_REGEN_PER_SECOND,
+				d.staminaRegenPerSecond(), "staminaRegenPerSecond default");
+		assertEquals(dev.g2xmc.combat.CombatResources.BASE_STAMINA_DELAY_SECONDS,
+				d.baseStaminaDelaySeconds(), "baseStaminaDelaySeconds default");
+		assertEquals(dev.g2xmc.combat.CombatResources.ROLL_COST, d.rollCost(), "rollCost default");
+		assertEquals(dev.g2xmc.combat.CombatResources.SLIDE_COST, d.slideCost(), "slideCost default");
+		assertEquals(dev.g2xmc.combat.CombatResources.SHIELD_REGEN_PER_SECOND,
+				d.shieldRegenPerSecond(), "shieldRegenPerSecond default");
+		assertEquals(dev.g2xmc.combat.CombatResources.BASE_SHIELD_DELAY_SECONDS,
+				d.baseShieldDelaySeconds(), "baseShieldDelaySeconds default");
+		assertEquals(dev.g2xmc.combat.CombatResources.SHIELD_ARC_DEGREES,
+				d.shieldArcDegrees(), "shieldArcDegrees default");
+		assertEquals(dev.g2xmc.combat.CombatResources.PAIN_CAP_FRACTION,
+				d.painCapFraction(), "painCapFraction default");
+		assertEquals(dev.g2xmc.combat.CombatResources.PAIN_DECAY_PER_SECOND,
+				d.painDecayPerSecond(), "painDecayPerSecond default");
+		assertEquals(dev.g2xmc.combat.CombatResources.PAIN_STUN_MOVE_PENALTY,
+				d.painStunMovePenalty(), "painStunMovePenalty default");
+		assertEquals(dev.g2xmc.combat.CombatResources.PAIN_STUN_RELEASE_FRACTION,
+				d.painStunReleaseFraction(), "painStunReleaseFraction default");
+		assertEquals(ServerConfig.Combat.DEFAULTS, ServerConfig.parse("""
+				{"combat": {"resources": {}}}
+				""").combat(), "an empty resources section must use defaults");
+	}
+
+	@Test
+	void partialCombatResourcesConfigOnlyChangesNamedKeys() {
+		ServerConfig parsed = ServerConfig.parse("""
+				{"combat":{"resources":{"baseStamina":150.0,"rollCost":30.0}}}
+				""");
+		assertEquals(150.0, parsed.combat().resources().baseStamina(),
+				"the named baseStamina key must change");
+		assertEquals(30.0, parsed.combat().resources().rollCost(),
+				"the named rollCost key must change");
+		assertEquals(dev.g2xmc.combat.CombatResources.SLIDE_COST,
+				parsed.combat().resources().slideCost(),
+				"unnamed resources keys must stay at their defaults");
+		assertEquals(ServerConfig.Combat.Resources.DEFAULTS.shieldArcDegrees(),
+				parsed.combat().resources().shieldArcDegrees(),
+				"the resources section must not change shieldArcDegrees");
+		assertEquals(ServerConfig.Hearing.DEFAULTS, parsed.hearing(),
+				"the resources section must not change hearing defaults");
+	}
+
+	@Test
+	void combatResourcesWrongTypesFallBackToDefaults() {
+		ServerConfig wrongTypes = ServerConfig.parse("""
+				{"combat":{"resources":{"baseStamina":"fast","painStunMovePenalty":false}}}
+				""");
+		assertEquals(ServerConfig.Combat.Resources.DEFAULTS.baseStamina(),
+				wrongTypes.combat().resources().baseStamina(),
+				"a wrong-typed baseStamina must fall back to its default");
+		assertEquals(ServerConfig.Combat.Resources.DEFAULTS.painStunMovePenalty(),
+				wrongTypes.combat().resources().painStunMovePenalty(),
+				"a wrong-typed painStunMovePenalty must fall back to its default");
+		assertEquals(ServerConfig.Combat.DEFAULTS, ServerConfig.parse("""
+				{"combat":{"resources":[]}}
+				""").combat(), "a non-object resources section must use defaults");
+	}
+
+	@Test
+	void combatResourcesOutOfRangeValuesAreClamped() {
+		ServerConfig high = ServerConfig.parse("""
+				{"combat":{"resources":{"baseStamina":999999,"shieldArcDegrees":999,
+				"painStunMovePenalty":1,"painStunReleaseFraction":2}}}
+				""");
+		assertEquals(10000.0, high.combat().resources().baseStamina(),
+				"baseStamina clamps to 10000");
+		assertEquals(360.0, high.combat().resources().shieldArcDegrees(),
+				"shieldArcDegrees clamps to 360");
+		assertEquals(0.0, high.combat().resources().painStunMovePenalty(),
+				"painStunMovePenalty clamps to 0");
+		assertEquals(1.0, high.combat().resources().painStunReleaseFraction(),
+				"painStunReleaseFraction clamps to 1");
+
+		ServerConfig low = ServerConfig.parse("""
+				{"combat":{"resources":{"baseStamina":0,"shieldArcDegrees":-1,
+				"painStunMovePenalty":-5,"painStunReleaseFraction":-1}}}
+				""");
+		assertEquals(1.0, low.combat().resources().baseStamina(), "baseStamina clamps to 1");
+		assertEquals(0.0, low.combat().resources().shieldArcDegrees(),
+				"shieldArcDegrees clamps to 0");
+		assertEquals(-1.0, low.combat().resources().painStunMovePenalty(),
+				"painStunMovePenalty clamps to -1");
+		assertEquals(0.0, low.combat().resources().painStunReleaseFraction(),
+				"painStunReleaseFraction clamps to 0");
+	}
+
+	@Test
 	void combatEatingBackpackDefaultsMatchShippedConstants() {
 		assertEquals(dev.g2xmc.combat.CombatEating.REQUEST_TTL_TICKS,
 				ServerConfig.DEFAULTS.combat().eating().requestTtlTicks(),
@@ -571,7 +664,14 @@ class ServerConfigTest {
 				    "aim": {"raiseTicks": 13, "stillSpeedSqr": 0.25},
 				    "swap": {"baseTicks": 9},
 				    "eating": {"requestTtlTicks": 15},
-				    "backpack": {"sessionTicks": 25}
+				    "backpack": {"sessionTicks": 25},
+				    "resources": {"baseStamina": 150.0, "staminaRegenPerSecond": 20.0,
+				                  "baseStaminaDelaySeconds": 2.0, "rollCost": 30.0,
+				                  "slideCost": 25.0, "shieldRegenPerSecond": 4.0,
+				                  "baseShieldDelaySeconds": 1.0, "shieldArcDegrees": 180.0,
+				                  "painCapFraction": 0.25, "painDecayPerSecond": 4.0,
+				                  "painStunMovePenalty": -0.2,
+				                  "painStunReleaseFraction": 0.25}
 				  }
 				}
 				""");
@@ -612,6 +712,14 @@ class ServerConfigTest {
 				"apply must expose the configured combat.eating requestTtlTicks");
 		assertEquals(25, ServerConfig.current().combat().backpack().sessionTicks(),
 				"apply must expose the configured combat.backpack sessionTicks");
+		assertEquals(150.0, ServerConfig.current().combat().resources().baseStamina(),
+				"apply must expose the configured combat.resources baseStamina");
+		assertEquals(30.0, ServerConfig.current().combat().resources().rollCost(),
+				"apply must expose the configured combat.resources rollCost");
+		assertEquals(180.0, ServerConfig.current().combat().resources().shieldArcDegrees(),
+				"apply must expose the configured combat.resources shieldArcDegrees");
+		assertEquals(-0.2, ServerConfig.current().combat().resources().painStunMovePenalty(),
+				"apply must expose the configured combat.resources painStunMovePenalty");
 
 		ServerConfig.reset();
 		assertSame(ServerConfig.DEFAULTS, ServerConfig.current(),

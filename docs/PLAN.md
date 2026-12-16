@@ -314,7 +314,8 @@ Contractual constraints:
 ## 10. Server-side configuration — migrate by module
 (owner/cloud instruction recorded for S6-2, 2026-12-15; DECISIONS D101;
 combat module migrated under D103, 2026-12-16; combat.roll under D104, 2026-12-16;
-combat.aim/swap under D105, 2026-12-16; combat.eating/backpack under D106, 2026-12-16)
+combat.aim/swap under D105, 2026-12-16; combat.eating/backpack under D106, 2026-12-16;
+combat.resources under D107, 2026-12-16)
 
 - Server behaviour parameters live in the server-owned config
   (`config/g2xmc-server.json` on the logical server; `-Dg2xmc.config=<path>`
@@ -359,9 +360,16 @@ combat.aim/swap under D105, 2026-12-16; combat.eating/backpack under D106, 2026-
     `combat.backpack.sessionTicks` (default 600 tick, 1–2400).
     Defaults come from the existing public constants on `CombatEating`/
     `CombatBackpack`; default behaviour is unchanged.
+  - `combat.resources` — migrated under **D107** (12 consumed values):
+    `baseStamina` 100, `staminaRegenPerSecond` 12, `baseStaminaDelaySeconds` 1.2,
+    `rollCost` 15, `slideCost` 10, `shieldRegenPerSecond` 2,
+    `baseShieldDelaySeconds` 5, `shieldArcDegrees` 120, `painCapFraction` 0.5,
+    `painDecayPerSecond` 2, `painStunMovePenalty` -0.6,
+    `painStunReleaseFraction` 0.5. `SPRINT_COST_PER_SECOND` is currently unused
+    and is not migrated.
   - **Not migrated yet (follow-up modules, one decision/PR each)**:
-    `CombatResources`, and the damage/armour constants. Do not bulk-migrate them
-    into an unrelated change.
+    the damage/armour pipeline constants. Do not bulk-migrate them into an
+    unrelated change.
 
 ---
 

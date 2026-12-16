@@ -26,10 +26,11 @@ import net.fabricmc.loader.api.FabricLoader;
 
 /**
  * The server-owned configuration for the hearing state machine, the noise
- * model and the combat downed/session/roll/aim/swap/eating/backpack parameters
- * (S6-2, {@code DECISIONS D101}; combat module, {@code DECISIONS D103}; combat
- * roll, {@code DECISIONS D104}; combat aim/swap, {@code DECISIONS D105};
- * combat eating/backpack, {@code DECISIONS D106}).
+ * model and the combat downed/session/roll/aim/swap/eating/backpack/resources
+ * parameters (S6-2, {@code DECISIONS D101}; combat module, {@code DECISIONS D103};
+ * combat roll, {@code DECISIONS D104}; combat aim/swap, {@code DECISIONS D105};
+ * combat eating/backpack, {@code DECISIONS D106}; combat resources,
+ * {@code DECISIONS D107}).
  *
  * <p><b>One server-side entry.</b> The file lives at
  * {@code config/g2xmc-server.json} under the game directory, and
@@ -39,9 +40,10 @@ import net.fabricmc.loader.api.FabricLoader;
  * from a client: there is no network packet, no command and no client entry
  * point for it. This class covers the {@code hearing}, {@code noise} and
  * {@code combat} ({@code downed}/{@code session}/{@code roll}/{@code aim}/
- * {@code swap}/{@code eating}/{@code backpack}) modules; the remaining combat
- * parameters ({@code CombatResources} and the damage constants) are
- * intentionally not migrated yet.
+ * {@code swap}/{@code eating}/{@code backpack}/{@code resources}) modules; the
+ * remaining combat parameters (the damage/armour pipeline constants, and the
+ * currently unused {@code SPRINT_COST_PER_SECOND}) are intentionally not
+ * migrated yet.
  *
  * <p><b>Missing and illegal values.</b> A missing file, missing module or
  * missing key silently means "use the default", so an empty or partial file
@@ -244,6 +246,7 @@ public final class ServerConfig {
 		JsonObject swap = objectSection(combat, "swap", "combat.swap");
 		JsonObject eating = objectSection(combat, "eating", "combat.eating");
 		JsonObject backpack = objectSection(combat, "backpack", "combat.backpack");
+		JsonObject resources = objectSection(combat, "resources", "combat.resources");
 		Combat combatDefaults = Combat.DEFAULTS;
 		int timeoutTicks = readBoundedInt(downed, "timeoutTicks",
 				"combat.downed.timeoutTicks", combatDefaults.downed().timeoutTicks(), 1, 1200);
@@ -280,6 +283,39 @@ public final class ServerConfig {
 				"combat.eating.requestTtlTicks", combatDefaults.eating().requestTtlTicks(), 1, 1200);
 		int backpackSessionTicks = readBoundedInt(backpack, "sessionTicks",
 				"combat.backpack.sessionTicks", combatDefaults.backpack().sessionTicks(), 1, 2400);
+		double baseStamina = readBoundedDouble(resources, "baseStamina",
+				"combat.resources.baseStamina", combatDefaults.resources().baseStamina(), 1.0, 10000.0);
+		double staminaRegenPerSecond = readBoundedDouble(resources, "staminaRegenPerSecond",
+				"combat.resources.staminaRegenPerSecond",
+				combatDefaults.resources().staminaRegenPerSecond(), 0.0, 1000.0);
+		double baseStaminaDelaySeconds = readBoundedDouble(resources, "baseStaminaDelaySeconds",
+				"combat.resources.baseStaminaDelaySeconds",
+				combatDefaults.resources().baseStaminaDelaySeconds(), 0.0, 60.0);
+		double rollCost = readBoundedDouble(resources, "rollCost",
+				"combat.resources.rollCost", combatDefaults.resources().rollCost(), 0.0, 10000.0);
+		double slideCost = readBoundedDouble(resources, "slideCost",
+				"combat.resources.slideCost", combatDefaults.resources().slideCost(), 0.0, 10000.0);
+		double shieldRegenPerSecond = readBoundedDouble(resources, "shieldRegenPerSecond",
+				"combat.resources.shieldRegenPerSecond",
+				combatDefaults.resources().shieldRegenPerSecond(), 0.0, 1000.0);
+		double baseShieldDelaySeconds = readBoundedDouble(resources, "baseShieldDelaySeconds",
+				"combat.resources.baseShieldDelaySeconds",
+				combatDefaults.resources().baseShieldDelaySeconds(), 0.0, 60.0);
+		double shieldArcDegrees = readBoundedDouble(resources, "shieldArcDegrees",
+				"combat.resources.shieldArcDegrees",
+				combatDefaults.resources().shieldArcDegrees(), 0.0, 360.0);
+		double painCapFraction = readBoundedDouble(resources, "painCapFraction",
+				"combat.resources.painCapFraction",
+				combatDefaults.resources().painCapFraction(), 0.0, 10.0);
+		double painDecayPerSecond = readBoundedDouble(resources, "painDecayPerSecond",
+				"combat.resources.painDecayPerSecond",
+				combatDefaults.resources().painDecayPerSecond(), 0.0, 1000.0);
+		double painStunMovePenalty = readBoundedDouble(resources, "painStunMovePenalty",
+				"combat.resources.painStunMovePenalty",
+				combatDefaults.resources().painStunMovePenalty(), -1.0, 0.0);
+		double painStunReleaseFraction = readBoundedDouble(resources, "painStunReleaseFraction",
+				"combat.resources.painStunReleaseFraction",
+				combatDefaults.resources().painStunReleaseFraction(), 0.0, 1.0);
 		Combat combatConfig = new Combat(
 				new Combat.Downed(timeoutTicks, reviveHealthFraction, allyRadius),
 				new Combat.Session(reentryCooldownTicks, exitRegenWindowTicks),
@@ -288,7 +324,11 @@ public final class ServerConfig {
 				new Combat.Aim(aimRaiseTicks, aimStillSpeedSqr),
 				new Combat.Swap(swapBaseTicks),
 				new Combat.Eating(eatingRequestTtlTicks),
-				new Combat.Backpack(backpackSessionTicks));
+				new Combat.Backpack(backpackSessionTicks),
+				new Combat.Resources(baseStamina, staminaRegenPerSecond, baseStaminaDelaySeconds,
+						rollCost, slideCost, shieldRegenPerSecond, baseShieldDelaySeconds,
+						shieldArcDegrees, painCapFraction, painDecayPerSecond,
+						painStunMovePenalty, painStunReleaseFraction));
 		return new ServerConfig(hearingConfig, noiseConfig, combatConfig);
 	}
 
@@ -437,6 +477,7 @@ public final class ServerConfig {
 		Combat.Swap w = config.combat().swap();
 		Combat.Eating e = config.combat().eating();
 		Combat.Backpack p = config.combat().backpack();
+		Combat.Resources res = config.combat().resources();
 		LOGGER.info("[g2xmc] server config in force: priority={} loudness={}/{} repeat={}/{} "
 						+ "walk={} dwell={} return={} targetLoss={} vision={}@{}deg/{}ticks "
 						+ "noise.blocksPerLoudness={} noise.maxRadius={} "
@@ -447,7 +488,14 @@ public final class ServerConfig {
 						+ "combat.roll.speed={} combat.roll.slideSpeed={} "
 						+ "combat.roll.cooldownTicks={} combat.aim.raiseTicks={} "
 						+ "combat.aim.stillSpeedSqr={} combat.swap.baseTicks={} "
-						+ "combat.eating.requestTtlTicks={} combat.backpack.sessionTicks={}",
+						+ "combat.eating.requestTtlTicks={} combat.backpack.sessionTicks={} "
+						+ "combat.resources.baseStamina={} combat.resources.staminaRegenPerSecond={} "
+						+ "combat.resources.baseStaminaDelaySeconds={} combat.resources.rollCost={} "
+						+ "combat.resources.slideCost={} combat.resources.shieldRegenPerSecond={} "
+						+ "combat.resources.baseShieldDelaySeconds={} combat.resources.shieldArcDegrees={} "
+						+ "combat.resources.painCapFraction={} combat.resources.painDecayPerSecond={} "
+						+ "combat.resources.painStunMovePenalty={} "
+						+ "combat.resources.painStunReleaseFraction={}",
 				h.priority(), h.loudnessSuspicious(), h.loudnessSearching(), h.repeatCount(),
 				h.repeatWindowTicks(), h.searchWalkTicks(), h.searchDwellTicks(), h.returnTicks(),
 				h.targetLossTicks(), h.visionRange(), h.visionFovDegrees(), h.visionConfirmTicks(),
@@ -456,7 +504,12 @@ public final class ServerConfig {
 				s.reentryCooldownTicks(), s.exitRegenWindowTicks(),
 				r.invulnerableTicks(), r.slideInvulnerableTicks(), r.speed(), r.slideSpeed(),
 				r.cooldownTicks(), a.raiseTicks(), a.stillSpeedSqr(), w.baseTicks(),
-				e.requestTtlTicks(), p.sessionTicks());
+				e.requestTtlTicks(), p.sessionTicks(),
+				res.baseStamina(), res.staminaRegenPerSecond(), res.baseStaminaDelaySeconds(),
+				res.rollCost(), res.slideCost(), res.shieldRegenPerSecond(),
+				res.baseShieldDelaySeconds(), res.shieldArcDegrees(), res.painCapFraction(),
+				res.painDecayPerSecond(), res.painStunMovePenalty(),
+				res.painStunReleaseFraction());
 	}
 
 	/** Restores the shipped defaults; called from {@code ServerState.reset}. */
@@ -466,17 +519,19 @@ public final class ServerConfig {
 	}
 
 	/**
-	 * The combat module (D103, D104, D105, D106): downed state timings,
-	 * combat-session windows, roll/slide parameters, aim timings, swap draw time
-	 * and eating/backpack session TTLs. Existing public constants on
-	 * {@code Downed}/{@code CombatSession}/{@code CombatRoll}/{@code AimState}/
-	 * {@code WeaponSwap}/{@code CombatEating}/{@code CombatBackpack} stay the
-	 * single source of the defaults so the two cannot drift.
+	 * The combat module (D103, D104, D105, D106, D107): downed state timings,
+	 * combat-session windows, roll/slide parameters, aim timings, swap draw time,
+	 * eating/backpack session TTLs and stamina/shield/pain resource parameters.
+	 * Existing public constants on {@code Downed}/{@code CombatSession}/
+	 * {@code CombatRoll}/{@code AimState}/{@code WeaponSwap}/{@code CombatEating}/
+	 * {@code CombatBackpack}/{@code CombatResources} stay the single source of
+	 * the defaults so the two cannot drift.
 	 */
 	public record Combat(Downed downed, Session session, Roll roll, Aim aim, Swap swap,
-			Eating eating, Backpack backpack) {
+			Eating eating, Backpack backpack, Resources resources) {
 		public static final Combat DEFAULTS = new Combat(Downed.DEFAULTS, Session.DEFAULTS,
-				Roll.DEFAULTS, Aim.DEFAULTS, Swap.DEFAULTS, Eating.DEFAULTS, Backpack.DEFAULTS);
+				Roll.DEFAULTS, Aim.DEFAULTS, Swap.DEFAULTS, Eating.DEFAULTS, Backpack.DEFAULTS,
+				Resources.DEFAULTS);
 
 		public Combat {
 			Objects.requireNonNull(downed, "combat.downed");
@@ -486,6 +541,7 @@ public final class ServerConfig {
 			Objects.requireNonNull(swap, "combat.swap");
 			Objects.requireNonNull(eating, "combat.eating");
 			Objects.requireNonNull(backpack, "combat.backpack");
+			Objects.requireNonNull(resources, "combat.resources");
 		}
 
 		/** The {@code combat.downed} sub-module. */
@@ -623,6 +679,50 @@ public final class ServerConfig {
 				if (sessionTicks < 1 || sessionTicks > 2400) {
 					throw new IllegalArgumentException(
 							"combat.backpack.sessionTicks out of range [1, 2400]: " + sessionTicks);
+				}
+			}
+		}
+
+		/** The {@code combat.resources} sub-module (D107). */
+		public record Resources(double baseStamina, double staminaRegenPerSecond,
+				double baseStaminaDelaySeconds, double rollCost, double slideCost,
+				double shieldRegenPerSecond, double baseShieldDelaySeconds,
+				double shieldArcDegrees, double painCapFraction, double painDecayPerSecond,
+				double painStunMovePenalty, double painStunReleaseFraction) {
+			public static final Resources DEFAULTS = new Resources(
+					dev.g2xmc.combat.CombatResources.BASE_STAMINA,
+					dev.g2xmc.combat.CombatResources.STAMINA_REGEN_PER_SECOND,
+					dev.g2xmc.combat.CombatResources.BASE_STAMINA_DELAY_SECONDS,
+					dev.g2xmc.combat.CombatResources.ROLL_COST,
+					dev.g2xmc.combat.CombatResources.SLIDE_COST,
+					dev.g2xmc.combat.CombatResources.SHIELD_REGEN_PER_SECOND,
+					dev.g2xmc.combat.CombatResources.BASE_SHIELD_DELAY_SECONDS,
+					dev.g2xmc.combat.CombatResources.SHIELD_ARC_DEGREES,
+					dev.g2xmc.combat.CombatResources.PAIN_CAP_FRACTION,
+					dev.g2xmc.combat.CombatResources.PAIN_DECAY_PER_SECOND,
+					dev.g2xmc.combat.CombatResources.PAIN_STUN_MOVE_PENALTY,
+					dev.g2xmc.combat.CombatResources.PAIN_STUN_RELEASE_FRACTION);
+
+			public Resources {
+				checkRange("baseStamina", baseStamina, 1.0, 10000.0);
+				checkRange("staminaRegenPerSecond", staminaRegenPerSecond, 0.0, 1000.0);
+				checkRange("baseStaminaDelaySeconds", baseStaminaDelaySeconds, 0.0, 60.0);
+				checkRange("rollCost", rollCost, 0.0, 10000.0);
+				checkRange("slideCost", slideCost, 0.0, 10000.0);
+				checkRange("shieldRegenPerSecond", shieldRegenPerSecond, 0.0, 1000.0);
+				checkRange("baseShieldDelaySeconds", baseShieldDelaySeconds, 0.0, 60.0);
+				checkRange("shieldArcDegrees", shieldArcDegrees, 0.0, 360.0);
+				checkRange("painCapFraction", painCapFraction, 0.0, 10.0);
+				checkRange("painDecayPerSecond", painDecayPerSecond, 0.0, 1000.0);
+				checkRange("painStunMovePenalty", painStunMovePenalty, -1.0, 0.0);
+				checkRange("painStunReleaseFraction", painStunReleaseFraction, 0.0, 1.0);
+			}
+
+			private static void checkRange(String key, double value, double min, double max) {
+				if (!Double.isFinite(value) || value < min || value > max) {
+					throw new IllegalArgumentException(
+							"combat.resources." + key + " out of range [" + min + ", " + max
+									+ "]: " + value);
 				}
 			}
 		}
