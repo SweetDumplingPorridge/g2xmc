@@ -25,8 +25,9 @@ import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.loader.api.FabricLoader;
 
 /**
- * The server-owned configuration for the hearing state machine and the noise
- * model (S6-2, {@code DECISIONS D101}).
+ * The server-owned configuration for the hearing state machine, the noise
+ * model and the combat downed/session timer parameters (S6-2, {@code DECISIONS
+ * D101}; combat module, {@code DECISIONS D103}).
  *
  * <p><b>One server-side entry.</b> The file lives at
  * {@code config/g2xmc-server.json} under the game directory, and
@@ -34,9 +35,11 @@ import net.fabricmc.loader.api.FabricLoader;
  * operator who keeps the file elsewhere). It is only read on the logical server
  * at {@link ServerLifecycleEvents#SERVER_STARTING}, and nothing here is reachable
  * from a client: there is no network packet, no command and no client entry
- * point for it. This class only covers the {@code hearing} and {@code noise}
- * modules; existing project parameters are intentionally not migrated in this
- * change.
+ * point for it. This class covers the {@code hearing}, {@code noise} and
+ * {@code combat} ({@code downed}/{@code session}) modules; the remaining combat
+ * parameters ({@code CombatRoll}, {@code AimState}, {@code WeaponSwap},
+ * {@code CombatEating}, {@code CombatBackpack}, {@code CombatResources} and the
+ * damage constants) are intentionally not migrated yet.
  *
  * <p><b>Missing and illegal values.</b> A missing file, missing module or
  * missing key silently means "use the default", so an empty or partial file
@@ -64,16 +67,19 @@ public final class ServerConfig {
 	private static final Logger LOGGER = LoggerFactory.getLogger("g2xmc");
 
 	/** The shipped defaults; also what {@link #reset()} restores. */
-	public static final ServerConfig DEFAULTS = new ServerConfig(Hearing.DEFAULTS, Noise.DEFAULTS);
+	public static final ServerConfig DEFAULTS = new ServerConfig(Hearing.DEFAULTS, Noise.DEFAULTS,
+			Combat.DEFAULTS);
 
 	private static volatile ServerConfig current = DEFAULTS;
 
 	private final Hearing hearing;
 	private final Noise noise;
+	private final Combat combat;
 
-	private ServerConfig(Hearing hearing, Noise noise) {
+	private ServerConfig(Hearing hearing, Noise noise, Combat combat) {
 		this.hearing = Objects.requireNonNull(hearing, "hearing config");
 		this.noise = Objects.requireNonNull(noise, "noise config");
+		this.combat = Objects.requireNonNull(combat, "combat config");
 	}
 
 	/** The current server configuration. */
@@ -87,6 +93,10 @@ public final class ServerConfig {
 
 	public Noise noise() {
 		return noise;
+	}
+
+	public Combat combat() {
+		return combat;
 	}
 
 	/**
@@ -223,7 +233,28 @@ public final class ServerConfig {
 			maxRadius = WeightedNoiseModel.MAX_RADIUS;
 		}
 		Noise noiseConfig = new Noise(weights, blocksPerLoudness, maxRadius);
-		return new ServerConfig(hearingConfig, noiseConfig);
+
+		JsonObject combat = objectSection(root, "combat", "combat");
+		JsonObject downed = objectSection(combat, "downed", "combat.downed");
+		JsonObject session = objectSection(combat, "session", "combat.session");
+		Combat combatDefaults = Combat.DEFAULTS;
+		int timeoutTicks = readBoundedInt(downed, "timeoutTicks",
+				"combat.downed.timeoutTicks", combatDefaults.downed().timeoutTicks(), 1, 1200);
+		double reviveHealthFraction = readBoundedDouble(downed, "reviveHealthFraction",
+				"combat.downed.reviveHealthFraction",
+				combatDefaults.downed().reviveHealthFraction(), 0.0, 1.0);
+		double allyRadius = readBoundedDouble(downed, "allyRadius", "combat.downed.allyRadius",
+				combatDefaults.downed().allyRadius(), 0.0, 64.0);
+		int reentryCooldownTicks = readBoundedInt(session, "reentryCooldownTicks",
+				"combat.session.reentryCooldownTicks",
+				combatDefaults.session().reentryCooldownTicks(), 0, 2400);
+		int exitRegenWindowTicks = readBoundedInt(session, "exitRegenWindowTicks",
+				"combat.session.exitRegenWindowTicks",
+				combatDefaults.session().exitRegenWindowTicks(), 0, 1200);
+		Combat combatConfig = new Combat(
+				new Combat.Downed(timeoutTicks, reviveHealthFraction, allyRadius),
+				new Combat.Session(reentryCooldownTicks, exitRegenWindowTicks));
+		return new ServerConfig(hearingConfig, noiseConfig, combatConfig);
 	}
 
 	private static JsonObject objectSection(JsonObject parent, String key, String path) {
@@ -364,19 +395,85 @@ public final class ServerConfig {
 		NoiseBus.setModel(config.noise().model());
 		HearingController.reconfigure(config.hearing());
 		Hearing h = config.hearing();
+		Combat.Downed d = config.combat().downed();
+		Combat.Session s = config.combat().session();
 		LOGGER.info("[g2xmc] server config in force: priority={} loudness={}/{} repeat={}/{} "
 						+ "walk={} dwell={} return={} targetLoss={} vision={}@{}deg/{}ticks "
-						+ "noise.blocksPerLoudness={} noise.maxRadius={}",
+						+ "noise.blocksPerLoudness={} noise.maxRadius={} "
+						+ "combat.downed.timeoutTicks={} combat.downed.reviveHealthFraction={} "
+						+ "combat.downed.allyRadius={} combat.session.reentryCooldownTicks={} "
+						+ "combat.session.exitRegenWindowTicks={}",
 				h.priority(), h.loudnessSuspicious(), h.loudnessSearching(), h.repeatCount(),
 				h.repeatWindowTicks(), h.searchWalkTicks(), h.searchDwellTicks(), h.returnTicks(),
 				h.targetLossTicks(), h.visionRange(), h.visionFovDegrees(), h.visionConfirmTicks(),
-				config.noise().blocksPerLoudness(), config.noise().maxRadius());
+				config.noise().blocksPerLoudness(), config.noise().maxRadius(),
+				d.timeoutTicks(), d.reviveHealthFraction(), d.allyRadius(),
+				s.reentryCooldownTicks(), s.exitRegenWindowTicks());
 	}
 
 	/** Restores the shipped defaults; called from {@code ServerState.reset}. */
 	public static void reset() {
 		apply(DEFAULTS);
 		LOGGER.info("[g2xmc] server config reset to defaults");
+	}
+
+	/**
+	 * The combat module (D103): downed state timings and combat-session windows.
+	 * Existing public constants on {@code Downed}/{@code CombatSession} stay the
+	 * single source of the defaults so the two cannot drift.
+	 */
+	public record Combat(Downed downed, Session session) {
+		public static final Combat DEFAULTS = new Combat(Downed.DEFAULTS, Session.DEFAULTS);
+
+		public Combat {
+			Objects.requireNonNull(downed, "combat.downed");
+			Objects.requireNonNull(session, "combat.session");
+		}
+
+		/** The {@code combat.downed} sub-module. */
+		public record Downed(int timeoutTicks, double reviveHealthFraction, double allyRadius) {
+			public static final Downed DEFAULTS = new Downed(
+					dev.g2xmc.combat.Downed.TIMEOUT_TICKS,
+					dev.g2xmc.combat.Downed.REVIVE_HEALTH_FRACTION,
+					dev.g2xmc.combat.Downed.ALLY_RADIUS);
+
+			public Downed {
+				if (timeoutTicks < 1 || timeoutTicks > 1200) {
+					throw new IllegalArgumentException("combat.downed.timeoutTicks out of range [1, 1200]: "
+							+ timeoutTicks);
+				}
+				if (!Double.isFinite(reviveHealthFraction) || reviveHealthFraction < 0.0
+						|| reviveHealthFraction > 1.0) {
+					throw new IllegalArgumentException(
+							"combat.downed.reviveHealthFraction out of range [0, 1]: "
+									+ reviveHealthFraction);
+				}
+				if (!Double.isFinite(allyRadius) || allyRadius < 0.0 || allyRadius > 64.0) {
+					throw new IllegalArgumentException("combat.downed.allyRadius out of range [0, 64]: "
+							+ allyRadius);
+				}
+			}
+		}
+
+		/** The {@code combat.session} sub-module. */
+		public record Session(int reentryCooldownTicks, int exitRegenWindowTicks) {
+			public static final Session DEFAULTS = new Session(
+					dev.g2xmc.combat.CombatSession.REENTRY_COOLDOWN_TICKS,
+					dev.g2xmc.combat.CombatSession.EXIT_REGEN_WINDOW_TICKS);
+
+			public Session {
+				if (reentryCooldownTicks < 0 || reentryCooldownTicks > 2400) {
+					throw new IllegalArgumentException(
+							"combat.session.reentryCooldownTicks out of range [0, 2400]: "
+									+ reentryCooldownTicks);
+				}
+				if (exitRegenWindowTicks < 0 || exitRegenWindowTicks > 1200) {
+					throw new IllegalArgumentException(
+							"combat.session.exitRegenWindowTicks out of range [0, 1200]: "
+									+ exitRegenWindowTicks);
+				}
+			}
+		}
 	}
 
 	/** The hearing module. All values are already validated/clamped. */

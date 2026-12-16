@@ -6,6 +6,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
+import dev.g2xmc.config.ServerConfig;
 import net.minecraft.server.level.ServerPlayer;
 
 /**
@@ -26,7 +27,7 @@ import net.minecraft.server.level.ServerPlayer;
  * <h2>Lifecycle</h2>
  * Deliberately session-scoped: a relog or a death drops back to normal mode.
  *
- * <p>The 200-tick exit window is separate from the session. A manual exit records
+ * <p>The exit window (default 200 ticks) is separate from the session. A manual exit records
  * {@code LEFT_AT}; a disconnect keeps it (a reconnect inside the window must not
  * restore fast regeneration early); a real death clears it, together with the food
  * timers. An {@code alive=true} respawn (a data-preserving replacement such as a
@@ -39,7 +40,8 @@ public final class CombatSession {
 	public static final double FULL_HUNGER = 20.0;
 
 	/**
-	 * How long after leaving combat the resource pools refuse to refill on re-entry.
+	 * Default re-entry cooldown in ticks; overridden by
+	 * {@code combat.session.reentryCooldownTicks} (0 disables the cooldown).
 	 *
 	 * <p>Security audit SEC-02: entering combat refills stamina and shield capacity.
 	 * Without a cooldown, a player nearly out of stamina could toggle combat off and on
@@ -49,11 +51,12 @@ public final class CombatSession {
 	public static final int REENTRY_COOLDOWN_TICKS = 600;
 
 	/**
-	 * How long after leaving combat the vanilla saturation fast-regeneration branch stays
-	 * disabled (issue #38 ruling: 200 ticks).
+	 * Default exit regeneration window in ticks; overridden by
+	 * {@code combat.session.exitRegenWindowTicks} (0 disables the window).
 	 *
-	 * <p>Only that branch is suppressed; ordinary food regeneration and every other heal
-	 * keep working, and after the window non-combat behaviour is fully vanilla again.
+	 * <p>Only the vanilla saturation fast-regeneration branch is suppressed; ordinary
+	 * food regeneration and every other heal keep working, and after the window
+	 * non-combat behaviour is fully vanilla again.
 	 */
 	public static final int EXIT_REGEN_WINDOW_TICKS = 200;
 
@@ -147,23 +150,27 @@ public final class CombatSession {
 	}
 
 	/**
-	 * True when the player left combat less than {@link #REENTRY_COOLDOWN_TICKS} ago.
+	 * True when the player left combat less than the configured re-entry cooldown ago
+	 * ({@code combat.session.reentryCooldownTicks}, default
+	 * {@link #REENTRY_COOLDOWN_TICKS}).
 	 *
 	 * <p>A player who has never been in combat, or whose recorded exit is far in the
 	 * past, gets a full refill on entry — only a rapid toggle is penalised.
 	 */
 	public static boolean withinReentryCooldown(ServerPlayer player) {
-		return within(player, REENTRY_COOLDOWN_TICKS);
+		return within(player, ServerConfig.current().combat().session().reentryCooldownTicks());
 	}
 
 	/**
-	 * True when the player left combat less than {@link #EXIT_REGEN_WINDOW_TICKS} ago.
+	 * True when the player left combat less than the configured exit regeneration window
+	 * ago ({@code combat.session.exitRegenWindowTicks}, default
+	 * {@link #EXIT_REGEN_WINDOW_TICKS}).
 	 *
 	 * <p>Used by the regeneration limit to keep the saturation fast branch off just after
 	 * a fight, so stepping out for a moment cannot be turned into a burst of healing.
 	 */
 	public static boolean withinExitRegenWindow(ServerPlayer player) {
-		return within(player, EXIT_REGEN_WINDOW_TICKS);
+		return within(player, ServerConfig.current().combat().session().exitRegenWindowTicks());
 	}
 
 	private static boolean within(ServerPlayer player, int ticks) {

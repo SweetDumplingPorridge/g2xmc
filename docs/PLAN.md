@@ -312,7 +312,8 @@ Contractual constraints:
 ---
 
 ## 10. Server-side configuration — migrate by module
-(owner/cloud instruction recorded for S6-2, 2026-12-15; DECISIONS D101)
+(owner/cloud instruction recorded for S6-2, 2026-12-15; DECISIONS D101;
+combat module migrated under D103, 2026-12-16)
 
 - Server behaviour parameters live in the server-owned config
   (`config/g2xmc-server.json` on the logical server; `-Dg2xmc.config=<path>`
@@ -328,6 +329,20 @@ Contractual constraints:
   to defaults; out-of-range values log and clamp to their declared bounds.
   Hard safety ceilings (for example the noise radius 128-block cap) cannot be
   bypassed by configuration.
+- **Migration progress**:
+  - `hearing` + `noise` — migrated with S6-2 (D101).
+  - `combat.downed` + `combat.session` — migrated under **D103**:
+    `combat.downed.timeoutTicks` (default 200 tick, 1–1200),
+    `combat.downed.reviveHealthFraction` (default 0.20, 0.0–1.0),
+    `combat.downed.allyRadius` (default 8.0 blocks, 0.0–64.0),
+    `combat.session.reentryCooldownTicks` (default 600 tick, 0–2400, 0 = off),
+    `combat.session.exitRegenWindowTicks` (default 200 tick, 0–1200, 0 = off).
+    Defaults come from the existing public constants on `Downed`/`CombatSession`;
+    default behaviour is unchanged.
+  - **Not migrated yet (follow-up modules, one decision/PR each)**:
+    `CombatRoll`, `AimState`, `WeaponSwap`, `CombatEating`, `CombatBackpack`,
+    `CombatResources`, and the damage/armour constants. Do not bulk-migrate them
+    into an unrelated change.
 
 ---
 
