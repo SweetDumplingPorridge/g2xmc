@@ -1,5 +1,6 @@
 package dev.g2xmc.combat;
 
+import dev.g2xmc.config.ServerConfig;
 import dev.g2xmc.data.ArmorRules;
 import dev.g2xmc.data.GameplayData;
 import dev.g2xmc.player.EffectiveStats;
@@ -173,7 +174,8 @@ public final class DamagePipeline {
 		Input input = new Input(
 				CombatResources.shield(player),
 				ArmorMath.efficiency(rules, DamageLayer.SHIELD, kind, 0.0),
-				withinArc(player, sourcePosition, CombatResources.SHIELD_ARC_DEGREES),
+				withinArc(player, sourcePosition,
+						ServerConfig.current().combat().resources().shieldArcDegrees()),
 				dodgeChance,
 				dodgeRoll,
 				withinArc(player, sourcePosition, rules.dodgeArcDegrees()),

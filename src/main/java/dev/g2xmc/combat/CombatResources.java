@@ -4,6 +4,7 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 
+import dev.g2xmc.config.ServerConfig;
 import dev.g2xmc.player.CharacterState;
 import dev.g2xmc.player.EffectiveStats;
 import dev.g2xmc.player.PlayerProfile;
@@ -127,6 +128,10 @@ public final class CombatResources {
 	private CombatResources() {
 	}
 
+	private static ServerConfig.Combat.Resources config() {
+		return ServerConfig.current().combat().resources();
+	}
+
 	private static Pool pool(ServerPlayer player) {
 		return POOLS.computeIfAbsent(player.getUUID(), key -> {
 			Pool pool = new Pool();
@@ -154,7 +159,8 @@ public final class CombatResources {
 	 * changes with the combat session, while this part only changes with stats.
 	 */
 	public static double baseStaminaCapacity(ServerPlayer player) {
-		return Math.max(0.0, BASE_STAMINA + StatMath.channel(stats(player), StatChannel.STAMINA_MAX_FLAT));
+		return Math.max(0.0, config().baseStamina()
+				+ StatMath.channel(stats(player), StatChannel.STAMINA_MAX_FLAT));
 	}
 
 	/** Stamina cap for this player right now, hunger-scaled while in combat. */
@@ -167,7 +173,7 @@ public final class CombatResources {
 	}
 
 	public static double painCapacity(ServerPlayer player) {
-		return player.getMaxHealth() * PAIN_CAP_FRACTION
+		return player.getMaxHealth() * config().painCapFraction()
 				+ StatMath.channel(stats(player), StatChannel.PAIN_MAX_FLAT);
 	}
 
@@ -243,13 +249,13 @@ public final class CombatResources {
 
 	public static long staminaDelayTicks(ServerPlayer player) {
 		double percent = StatMath.channel(stats(player), StatChannel.STAMINA_RESET_DELAY_PERCENT);
-		double seconds = Math.max(0.1, BASE_STAMINA_DELAY_SECONDS * (1.0 + percent));
+		double seconds = Math.max(0.1, config().baseStaminaDelaySeconds() * (1.0 + percent));
 		return Math.round(seconds * 20.0);
 	}
 
 	public static long shieldDelayTicks(ServerPlayer player) {
 		double percent = StatMath.channel(stats(player), StatChannel.SHIELD_RESET_DELAY_PERCENT);
-		double seconds = Math.max(0.5, BASE_SHIELD_DELAY_SECONDS * (1.0 + percent));
+		double seconds = Math.max(0.5, config().baseShieldDelaySeconds() * (1.0 + percent));
 		return Math.round(seconds * 20.0);
 	}
 
@@ -324,15 +330,17 @@ public final class CombatResources {
 		pool.pain = Math.min(pool.pain, pool.painMax);
 
 		if (now >= pool.staminaReadyAt && pool.stamina < pool.staminaMax) {
-			pool.stamina = Math.min(pool.staminaMax, pool.stamina + STAMINA_REGEN_PER_SECOND * seconds);
+			pool.stamina = Math.min(pool.staminaMax,
+					pool.stamina + config().staminaRegenPerSecond() * seconds);
 		}
 		if (now >= pool.shieldReadyAt && pool.shield < pool.shieldMax) {
-			pool.shield = Math.min(pool.shieldMax, pool.shield + SHIELD_REGEN_PER_SECOND * seconds);
+			pool.shield = Math.min(pool.shieldMax,
+					pool.shield + config().shieldRegenPerSecond() * seconds);
 		}
 		if (pool.pain > 0) {
 			double delay = StatMath.channel(stats(player), StatChannel.PAIN_DECAY_DELAY_PERCENT);
 			// A positive delay stat slows the drain; the rate itself is a constant.
-			double rate = PAIN_DECAY_PER_SECOND * Math.max(0.1, 1.0 + delay);
+			double rate = config().painDecayPerSecond() * Math.max(0.1, 1.0 + delay);
 			drainPain(player, rate * seconds);
 		}
 		updatePainStun(player);
@@ -351,7 +359,8 @@ public final class CombatResources {
 		UUID id = player.getUUID();
 		// Engage happens in addPain(); this only releases once the bar has drained
 		// below the release fraction.
-		if (STUNNED.contains(id) && pool.pain <= pool.painMax * PAIN_STUN_RELEASE_FRACTION) {
+		if (STUNNED.contains(id)
+				&& pool.pain <= pool.painMax * config().painStunReleaseFraction()) {
 			STUNNED.remove(id);
 		}
 
@@ -363,7 +372,7 @@ public final class CombatResources {
 		if (STUNNED.contains(id)) {
 			speed.addOrUpdateTransientModifier(
 					new net.minecraft.world.entity.ai.attributes.AttributeModifier(modifierId,
-							PAIN_STUN_MOVE_PENALTY,
+							config().painStunMovePenalty(),
 							net.minecraft.world.entity.ai.attributes.AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
 		} else {
 			speed.removeModifier(modifierId);

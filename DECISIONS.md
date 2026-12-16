@@ -107,6 +107,7 @@
 | [D104](#d104--服务端配置combatroll-模块) | 2026-12-16 | 服务端配置：combat.roll 模块（翻滚/滑铲无敌、速度、冷却）5 个值迁移，默认行为不变 | 已实现（Draft PR，分支 `feat/20261216-combat-roll-config`，基线 `437883c`）；默认取现有 `CombatRoll` 常量 8/6/1.2/1.55/20；范围 0–100/0–100/0–4/0–4/1–240；缺省/错类型/越界按 D101 口径；`CombatRoll` 读 `ServerConfig.current().combat().roll()`；其余 combat 模块未迁 |
 | [D105](#d105--服务端配置combataimswap-模块) | 2026-12-16 | 服务端配置：combat.aim + combat.swap 模块（抬枪 tick、静止阈值、切枪基础 tick）3 个值迁移，默认行为不变 | 已实现（Draft PR，分支 `feat/20261216-combat-aim-swap-config`，基线 `af893b6`）；默认取现有 `AimState`/`WeaponSwap` 常量 4/0.0025/6；范围 raiseTicks 1–100、stillSpeedSqr 0–1、baseTicks 1–20；缺省/错类型/越界按 D101 口径；`AimState`/`WeaponSwap` 读配置；`CombatEating`/`CombatBackpack`/`CombatResources`/伤害常量未迁 |
 | [D106](#d106--服务端配置combateatingbackpack-模块) | 2026-12-16 | 服务端配置：combat.eating + combat.backpack 模块（进食请求 TTL、背包会话 TTL）2 个值迁移，默认行为不变 | 已实现（Draft PR，分支 `feat/20261216-combat-eating-backpack-config`，基线 `91eb645`）；默认取现有 `CombatEating`/`CombatBackpack` 常量 200/600；范围 requestTtlTicks 1–1200、sessionTicks 1–2400；缺省/错类型/越界按 D101 口径；`CombatEating`/`CombatBackpack` 读配置；`CombatResources`/伤害常量未迁 |
+| [D107](#d107--服务端配置combatresources-模块) | 2026-12-16 | 服务端配置：combat.resources 模块（耐力/护盾/疼痛 12 个已消费参数）迁移，默认行为不变 | 已实现（Draft PR，分支 `feat/20261216-combat-resources-config`，基线 `b5efad7`）；默认取现有 `CombatResources` 常量（100/12/1.2/15/10/2/5/120/0.5/2/-0.6/0.5）；范围按字段；缺省/错类型/越界按 D101 口径；`CombatResources`/`CombatRoll`/`DamagePipeline` 读配置；未使用的 `SPRINT_COST_PER_SECOND` 与伤害/护甲常量未迁 |
 
 ---
 
@@ -3471,3 +3472,26 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
 - **测试**：`ServerConfigTest` 新增 4 条（默认对齐常量、半缺只改点名键、错类型回退、越界夹取），apply 测试追加 eating/backpack 字段；`SliceGameTest` 新增 `configuredBackpackSessionTicksChangeTheExpiry`（默认 >20 tick；配置 sessionTicks=25 后到期 ≤25；requestTtlTicks=15 生效）。本机 **414 单测 / 47 类、`All 285 required tests passed`**；反向验证：把 `CombatBackpack.open` 读回常量 `SESSION_TICKS` → `configuredBackpackSessionTicksChangeTheExpiry` 精确失败（`1 required tests failed`），恢复后 285/285 全绿。
 - **NOT RUN**：真实客户端、专服/多人、真实配置冷启动/外部路径/热重载、手感/平衡；GameTest 只证明无头逻辑。
 - **编号说明**：D105 已占用；本条按 **D106** 落地；下一号 **D107**。
+
+## D107 — 服务端配置：combat.resources 模块
+
+- **日期**：2026-12-16
+- **背景**：继续按 D101/D103 的“服务端配置按模块迁移”要求，迁移 `CombatResources` 当前被玩法逻辑消费的 12 个参数；默认值严格保持现状，不改玩法平衡。`SPRINT_COST_PER_SECOND` 目前无任何消费点，因此不迁入配置（避免“配置了但无效”）。
+- **键/默认/范围**（JSON 位于 `combat.resources`）：
+  - `baseStamina` = 100.0（1–10000）
+  - `staminaRegenPerSecond` = 12.0（0–1000）
+  - `baseStaminaDelaySeconds` = 1.2（0–60）
+  - `rollCost` = 15.0（0–10000）
+  - `slideCost` = 10.0（0–10000）
+  - `shieldRegenPerSecond` = 2.0（0–1000）
+  - `baseShieldDelaySeconds` = 5.0（0–60）
+  - `shieldArcDegrees` = 120.0（0–360）
+  - `painCapFraction` = 0.50（0–10）
+  - `painDecayPerSecond` = 2.0（0–1000）
+  - `painStunMovePenalty` = -0.6（-1–0）
+  - `painStunReleaseFraction` = 0.5（0–1）
+- **决策**：默认值直接引用 `CombatResources` 现有 public 常量；`CombatResources` 的容量/延迟/回复/疼痛/硬直、`CombatRoll` 的翻滚/滑铲消耗、`DamagePipeline` 的护盾弧读 `ServerConfig.current().combat().resources()`（不缓存）；缺省/缺键→默认、错误类型 WARN+默认、越界 WARN+夹取；`apply` 日志含 12 个值，`reset` 恢复。
+- **未迁移**：未使用的 `SPRINT_COST_PER_SECOND` 与伤害/护甲常量；后续另开 D108+，不批量迁移。
+- **测试**：`ServerConfigTest` 新增 4 条（默认对齐常量、半缺只改点名键、错类型回退、越界夹取），apply 测试追加资源字段；`SliceGameTest` 新增 `configuredCombatResourcesChangeDelaysAndRollCost`（默认延迟 >20 tick；配置 stamina/shield 延迟 2.0/1.0 秒后为 ≥40/≤20 tick；rollCost=30 实际扣 30）。本机 **418 单测 / 47 类、`All 286 required tests passed`**；反向验证：把 `staminaDelayTicks` 读回常量 `BASE_STAMINA_DELAY_SECONDS` → `configuredCombatResourcesChangeDelaysAndRollCost` 精确失败（`1 required tests failed`），恢复后 286/286 全绿。
+- **NOT RUN**：真实客户端、专服/多人、真实配置冷启动/外部路径/热重载、手感/平衡；GameTest 只证明无头逻辑。
+- **编号说明**：D106 已占用；本条按 **D107** 落地；下一号 **D108**。

@@ -3508,6 +3508,46 @@ public final class SliceGameTest {
 		}
 	}
 
+	/** D107: resource delays and roll cost read combat.resources. */
+	@GameTest(maxTicks = 60)
+	public void configuredCombatResourcesChangeDelaysAndRollCost(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		try {
+			dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+			helper.assertTrue(dev.g2xmc.combat.CombatResources.staminaDelayTicks(player) > 20,
+					"the default stamina delay must stay above 20 ticks");
+			helper.assertTrue(dev.g2xmc.combat.CombatResources.shieldDelayTicks(player) > 20,
+					"the default shield delay must stay above 20 ticks");
+
+			ServerConfig.apply(ServerConfig.parse("""
+					{"combat":{"resources":{"baseStamina":200.0,"staminaRegenPerSecond":20.0,
+					"baseStaminaDelaySeconds":2.0,"rollCost":30.0,"slideCost":25.0,
+					"shieldRegenPerSecond":4.0,"baseShieldDelaySeconds":1.0,
+					"shieldArcDegrees":180.0,"painCapFraction":0.25,
+					"painDecayPerSecond":4.0,"painStunMovePenalty":-0.2,
+					"painStunReleaseFraction":0.25}}}
+					"""));
+			dev.g2xmc.combat.CombatResources.refillFresh(player);
+			helper.assertTrue(dev.g2xmc.combat.CombatResources.staminaDelayTicks(player) >= 40,
+					"baseStaminaDelaySeconds=2.0 must raise the delay to at least 40 ticks");
+			helper.assertTrue(dev.g2xmc.combat.CombatResources.shieldDelayTicks(player) <= 20,
+					"baseShieldDelaySeconds=1.0 must cap the delay at 20 ticks");
+
+			double before = dev.g2xmc.combat.CombatResources.stamina(player);
+			helper.assertTrue(dev.g2xmc.combat.CombatRoll.act(player, false),
+					"the configured roll should be affordable");
+			double spent = before - dev.g2xmc.combat.CombatResources.stamina(player);
+			helper.assertTrue(spent >= 30.0,
+					"rollCost=30 must be charged, was " + spent);
+			helper.succeed();
+		} finally {
+			dev.g2xmc.combat.CombatResources.clear(player.getUUID());
+			dev.g2xmc.combat.CombatRoll.clear(player.getUUID());
+			dev.g2xmc.combat.WeaponSlots.setCombat(player, false);
+			ServerConfig.reset();
+		}
+	}
+
 	/**
 	 * A backstab is measured against the target's facing, not the attacker's.
 	 */
