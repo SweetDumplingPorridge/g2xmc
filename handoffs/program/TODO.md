@@ -3,6 +3,28 @@
 > 只放可执行、可勾选的短期任务；完成即勾选并在 `HANDOFF.md` 更新 tip/证据。
 > 每次开始工作先读 `HANDOFF.md` 和本文件，按顺序取最高优先级未完成项。
 
+## 本轮已完成（PR #102：服务端配置按模块迁移——combat 模块 downed/session · D103）
+
+- [x] **PR #102 / D103（base `554887b`，产品/决策提交 `c93be55`，Draft）**：按 `docs/PLAN.md` §10
+      迁移 `combat.downed` + `combat.session` 共 5 个值到 `config/g2xmc-server.json`
+      （`ServerConfig.Combat` 含 `Downed`/`Session` 子记录）：
+      `timeoutTicks=200/1–1200`、`reviveHealthFraction=0.20/0–1`、`allyRadius=8.0/0–64`、
+      `reentryCooldownTicks=600/0–2400`、`exitRegenWindowTicks=200/0–1200`。默认值直接引用
+      `Downed.TIMEOUT_TICKS/REVIVE_HEALTH_FRACTION/ALLY_RADIUS` 与
+      `CombatSession.REENTRY_COOLDOWN_TICKS/EXIT_REGEN_WINDOW_TICKS`（常量保留，逻辑每次读
+      `ServerConfig.current().combat()` 不缓存）。缺省/缺模块/缺键→默认；错类型 WARN+默认；
+      越界 WARN+夹取；`DEFAULTS` 含 combat、`apply` 日志含 5 个当前值、`ServerState.reset` 的
+      `ServerConfig.reset()` 自动恢复。`Downed.tick/revive/hasNearbyAlly` 与
+      `CombatSession.withinReentryCooldown/withinExitRegenWindow` 按配置生效；默认行为/玩法不变。
+      `cleanTest build` **402 单测 / 47 类**（+4 条 `ServerConfigTest`）、`runGameTest`
+      **`All 282 required tests passed`**（+4 条 `SliceGameTest`：timeout/revive fraction/ally radius/
+      session windows）；3 条反向验证精确失败（`Downed.tick` 读回常量、`withinReentryCooldown`
+      读回常量、去掉 `allyRadius` 夹取）后恢复全绿。不改客户端/网络/渲染/依赖/版本/Mixin；
+      未合入、未 push main；实机/专服/多人/配置热改/外部路径 NOT RUN。**待审核/owner 处置。**
+- [ ] **后续配置模块（未迁移，另开 D104+）**：`CombatRoll`、`AimState`、`WeaponSwap`、
+      `CombatEating`、`CombatBackpack`、`CombatResources`、伤害/护甲常量等；按模块逐个迁移，
+      不批量塞进无关 PR（见 `docs/PLAN.md` §10 与 D103）。
+
 ## 本轮已完成（PR #97：S6-3 受击反击优先于搜索 · D102）
 
 - [x] **PR #97 / D102（base `f0d50e8`，产品/决策提交 `cc84ee5`，Draft）**：S6-3 受击反击优先于
@@ -271,8 +293,11 @@
 
 ## 等待外部决定（程序组不擅自推进）
 
-- [ ] **#97 `cc84ee5`（Draft）**：S6-3 受击反击优先于搜索（D102）；398 单测 / 47 类、278 GameTest；
-      等审核/owner 处置。若要求修改，只改受击这一路，保持 D101 其余口径与无新配置键。
+- [ ] **#102 `c93be55`（Draft）**：服务端配置 combat 模块 downed/session（D103）；402 单测 / 47 类、
+      282 GameTest；等审核/owner 处置。若要求修改，只改这 5 个配置值与接线/测试，不要顺手迁移其它
+      combat 模块，也不改默认行为。
+- [x] **#97 `cc84ee5`（已合入 main `d5ee5b2`，D102）**：S6-3 受击反击优先于搜索；398 单测 / 47 类、
+      278 GameTest；#100 记录在 `554887b`。
 - [x] **D80 槽位同 tick**：已设计并实现为 **D91**（#67 `f4e9636`），见「已完成（本轮）」。
       仅覆盖已挂钩的 `Inventory` 写入口，残余见 D91；**普通玩家入口仍关闭**；合 PR ≠ 实机通过。
 - [ ] **#34 `154732b`**：等测试组按新 SHA 复跑；处理赠品/坏回执/双人闸门后再谈 Ready。
@@ -355,11 +380,12 @@
       S4 的 #56/#61/#64/#65、#67 的 D91 与 S5-1（#69/D94）都没进过它，而且 S3c 那条还写着
       「同 tick 外部源槽变更约束仍待完成」（D91 已关闭）。**需要单独一轮**把它重写到当前状态，
       不要在每个功能 PR 里塞一行（只会让它更不一致）。
-- [ ] 新决策编号从 **D103** 起（D91=#67 槽位写计数、D92=S4-4a、D93=S4-4b-1、D94=#69 S5-1 噪音
+- [ ] 新决策编号从 **D104** 起（D91=#67 槽位写计数、D92=S4-4a、D93=S4-4b-1、D94=#69 S5-1 噪音
       模型、D95=#73 S5 目标侧、D96=#76 S5-2、D97=#78 S5-3、D100=#87 S6-1、D101=#90 S6-2 听觉
-      优先状态机 + 服务端配置、**D102=#97 S6-3 受击反击优先于搜索** 均已占用；S4-4a 的复审修订
-      写在 **D92 修订一**、不占新号）；索引行与正文标题同时改。D91/D94–D102 的正文已随各自 PR
-      合入/在当前 Draft PR 上；**D102 未合入前不要把 D102 当成 main 的事实来引用**。
+      优先状态机 + 服务端配置、D102=#97 S6-3 受击反击优先于搜索、**D103=#102 服务端配置 combat
+      模块 downed/session** 均已占用；S4-4a 的复审修订写在 **D92 修订一**、不占新号）；
+      索引行与正文标题同时改。D91/D94–D103 的正文随各自 PR 合入/在当前 Draft PR 上；
+      **D103 未合入前不要把它当成 main 的事实来引用**。
 - [ ] 不把未跑的实机项写成 PASS；写 `NOT RUN` / `BLOCKED` 并注明原因。
 - [ ] **发现（仍未收口）**：`DecisionsIndexTest` 只校验 `DECISIONS.md` 的索引↔正文，
   **不覆盖** `handoffs/program/PLAN.md` 的决策索引——`PLAN.md` 里的 `D91=#67`、`D94=#69`

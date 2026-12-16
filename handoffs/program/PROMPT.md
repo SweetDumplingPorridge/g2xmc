@@ -16,12 +16,20 @@
 6. 读 HANDOFF.md（只取跨组共享事实，不要改写）。
 
 当前基线（只作快速定位，过期时以 HANDOFF.md + git 为准）：
-- **main = d5ee5b2**（`feat: let damage retaliation override search (S6-3, D102) (#97)`）：
-  其下 #96 test 记录 `f0d50e8`、#95 docs `ceb8496`、#94 D101 修订四 `9b5c9df`、
+- **main = 554887b**（`test: record the D102 retaliation-priority real-machine run (#100)`）：
+  其下 #98 docs `d7c4285`、#99 弱视觉夹具隔离 `51ef49d`、#97 S6-3 产品代码 `d5ee5b2`、
+  #96 test 记录 `f0d50e8`、#95 docs `ceb8496`、#94 D101 修订四 `9b5c9df`、
   #93 D101 修订三 `cb53346`、#91 记录 `857f050`、**#90 S6-2**（`b9e87a3`，D101 修订一/二）、
   #89 HUD 视觉文档（`2a92b22`）、#87 S6-1（`e4088a4`，D100）、#85 开火键（`be0b4f0`）、
   #81 2b（`efe8bee`，D99）、#78 S5-3（`a746c40`，D97）、#79 2a（`49ef4b7`，D98）已合入。
-  **main 计数 = 398 单测 / 47 类、`All 278 required tests passed`。**
+  **main 计数 = 398 单测 / 47 类、`All 278 required tests passed`。**（#99/#100 不改产品源码）
+- **D103 / PR #102（Draft）**：服务端配置按模块迁移 combat 模块（`downed`/`session`），分支
+  `feat/20261216-combat-config` / `.wt/combat-config`，产品/决策提交 `c93be55`（base `554887b`）；
+  5 个键 `combat.downed.{timeoutTicks=200/1–1200, reviveHealthFraction=0.20/0–1, allyRadius=8.0/0–64}`、
+  `combat.session.{reentryCooldownTicks=600/0–2400, exitRegenWindowTicks=200/0–1200}`；默认值引用
+  现有 public 常量；`Downed`/`CombatSession` 读 `ServerConfig.current().combat()`；缺省/错类型/
+  越界按 D101 口径；默认行为不变；其余 combat 模块未迁；**402 单测 / 47 类、282 GameTest**；
+  3 条反向验证；实机/专服/多人/配置热改/外部路径 NOT RUN。
 - **D102 / PR #97（已合入 `d5ee5b2`）**：S6-3 受击反击优先于搜索/返回（Blacklist 式 LKP），分支
   `feat/20261216-retaliation-priority` / `.wt/retaliation`，产品/决策提交 `cc84ee5`；
   `ServerLivingEntityEvents.AFTER_DAMAGE`（`damageTaken > 0`、有效活体攻击者）→ 任意状态立即
@@ -70,8 +78,9 @@
 - D91=#67、D92=S4-4a、D93=S4-4b-1、D94=#69（S5-1）、D95=#73（S5 目标侧）、D96=#76（S5-2）、
   D97=#78（S5-3）、D98=#79（S4-4b-2a）、D99=#81（S4-4b-2b）、D100=#87（S6-1）、
   **D101=#90（S6-2 听觉优先状态机与服务端配置；修订三见 #93/`cb53346`，修订四见 #94）**、
-  **D102=#97（S6-3 受击反击优先于搜索/返回 + LKP；取代 D101 修订四第 4 条受击抑制）**
-  均已占用，**新编号从 D103 起**；普通玩家入口默认关闭；T1–T8 未跑。
+  **D102=#97（S6-3 受击反击优先于搜索/返回 + LKP；取代 D101 修订四第 4 条受击抑制）**、
+  **D103=#102（服务端配置 combat 模块 downed/session，默认行为不变）**
+  均已占用，**新编号从 D104 起**；普通玩家入口默认关闭；T1–T8 未跑。
 - **S6-2（D101 + 修订一/修订二/修订三：已随 #90 合入 main `b9e87a3`、修订三随 #93 合入 `cb53346`；
   修订四随 #94 合入 `9b5c9df`；S6-3 / D102 在 PR #97 Draft，分支
   `feat/20261216-retaliation-priority` / `.wt/retaliation`，产品提交 `cc84ee5`）**：
@@ -125,7 +134,7 @@
 5. 至少跑 ./gradlew build；玩法改动再跑 ./gradlew runGameTest；失败就修，不弱化测试。
 6. 完成后更新 handoffs/program/HANDOFF.md、TODO.md，必要时 PLAN.md、
    DECISIONS.md（D91=#67、D92=S4-4a、D93=S4-4b-1、D94=#69、D95=#73、D96=#76、D97=#78、
-   D100=#87、D101=#90、**D102=本 PR 已占用**，新编号从 D103 起，不要占用）和 PROGRESS.md。
+   D100=#87、D101=#90、D102=#97、**D103=#102 已占用**，新编号从 D104 起，不要占用）和 PROGRESS.md。
 7. 报告精确 commit/tip、测试数、未验证项和下一项；不把 GameTest 当真实客户端 PASS。
 
 边界：
