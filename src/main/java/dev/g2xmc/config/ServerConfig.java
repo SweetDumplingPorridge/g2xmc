@@ -26,9 +26,10 @@ import net.fabricmc.loader.api.FabricLoader;
 
 /**
  * The server-owned configuration for the hearing state machine, the noise
- * model and the combat downed/session/roll/aim/swap parameters (S6-2,
- * {@code DECISIONS D101}; combat module, {@code DECISIONS D103}; combat roll,
- * {@code DECISIONS D104}; combat aim/swap, {@code DECISIONS D105}).
+ * model and the combat downed/session/roll/aim/swap/eating/backpack parameters
+ * (S6-2, {@code DECISIONS D101}; combat module, {@code DECISIONS D103}; combat
+ * roll, {@code DECISIONS D104}; combat aim/swap, {@code DECISIONS D105};
+ * combat eating/backpack, {@code DECISIONS D106}).
  *
  * <p><b>One server-side entry.</b> The file lives at
  * {@code config/g2xmc-server.json} under the game directory, and
@@ -38,9 +39,9 @@ import net.fabricmc.loader.api.FabricLoader;
  * from a client: there is no network packet, no command and no client entry
  * point for it. This class covers the {@code hearing}, {@code noise} and
  * {@code combat} ({@code downed}/{@code session}/{@code roll}/{@code aim}/
- * {@code swap}) modules; the remaining combat parameters ({@code CombatEating},
- * {@code CombatBackpack}, {@code CombatResources} and the damage constants)
- * are intentionally not migrated yet.
+ * {@code swap}/{@code eating}/{@code backpack}) modules; the remaining combat
+ * parameters ({@code CombatResources} and the damage constants) are
+ * intentionally not migrated yet.
  *
  * <p><b>Missing and illegal values.</b> A missing file, missing module or
  * missing key silently means "use the default", so an empty or partial file
@@ -241,6 +242,8 @@ public final class ServerConfig {
 		JsonObject roll = objectSection(combat, "roll", "combat.roll");
 		JsonObject aim = objectSection(combat, "aim", "combat.aim");
 		JsonObject swap = objectSection(combat, "swap", "combat.swap");
+		JsonObject eating = objectSection(combat, "eating", "combat.eating");
+		JsonObject backpack = objectSection(combat, "backpack", "combat.backpack");
 		Combat combatDefaults = Combat.DEFAULTS;
 		int timeoutTicks = readBoundedInt(downed, "timeoutTicks",
 				"combat.downed.timeoutTicks", combatDefaults.downed().timeoutTicks(), 1, 1200);
@@ -273,13 +276,19 @@ public final class ServerConfig {
 				"combat.aim.stillSpeedSqr", combatDefaults.aim().stillSpeedSqr(), 0.0, 1.0);
 		int swapBaseTicks = readBoundedInt(swap, "baseTicks", "combat.swap.baseTicks",
 				combatDefaults.swap().baseTicks(), 1, 20);
+		int eatingRequestTtlTicks = readBoundedInt(eating, "requestTtlTicks",
+				"combat.eating.requestTtlTicks", combatDefaults.eating().requestTtlTicks(), 1, 1200);
+		int backpackSessionTicks = readBoundedInt(backpack, "sessionTicks",
+				"combat.backpack.sessionTicks", combatDefaults.backpack().sessionTicks(), 1, 2400);
 		Combat combatConfig = new Combat(
 				new Combat.Downed(timeoutTicks, reviveHealthFraction, allyRadius),
 				new Combat.Session(reentryCooldownTicks, exitRegenWindowTicks),
 				new Combat.Roll(rollInvulnerableTicks, slideInvulnerableTicks, rollSpeed,
 						slideSpeed, rollCooldownTicks),
 				new Combat.Aim(aimRaiseTicks, aimStillSpeedSqr),
-				new Combat.Swap(swapBaseTicks));
+				new Combat.Swap(swapBaseTicks),
+				new Combat.Eating(eatingRequestTtlTicks),
+				new Combat.Backpack(backpackSessionTicks));
 		return new ServerConfig(hearingConfig, noiseConfig, combatConfig);
 	}
 
@@ -426,6 +435,8 @@ public final class ServerConfig {
 		Combat.Roll r = config.combat().roll();
 		Combat.Aim a = config.combat().aim();
 		Combat.Swap w = config.combat().swap();
+		Combat.Eating e = config.combat().eating();
+		Combat.Backpack p = config.combat().backpack();
 		LOGGER.info("[g2xmc] server config in force: priority={} loudness={}/{} repeat={}/{} "
 						+ "walk={} dwell={} return={} targetLoss={} vision={}@{}deg/{}ticks "
 						+ "noise.blocksPerLoudness={} noise.maxRadius={} "
@@ -435,7 +446,8 @@ public final class ServerConfig {
 						+ "combat.roll.invulnerableTicks={} combat.roll.slideInvulnerableTicks={} "
 						+ "combat.roll.speed={} combat.roll.slideSpeed={} "
 						+ "combat.roll.cooldownTicks={} combat.aim.raiseTicks={} "
-						+ "combat.aim.stillSpeedSqr={} combat.swap.baseTicks={}",
+						+ "combat.aim.stillSpeedSqr={} combat.swap.baseTicks={} "
+						+ "combat.eating.requestTtlTicks={} combat.backpack.sessionTicks={}",
 				h.priority(), h.loudnessSuspicious(), h.loudnessSearching(), h.repeatCount(),
 				h.repeatWindowTicks(), h.searchWalkTicks(), h.searchDwellTicks(), h.returnTicks(),
 				h.targetLossTicks(), h.visionRange(), h.visionFovDegrees(), h.visionConfirmTicks(),
@@ -443,7 +455,8 @@ public final class ServerConfig {
 				d.timeoutTicks(), d.reviveHealthFraction(), d.allyRadius(),
 				s.reentryCooldownTicks(), s.exitRegenWindowTicks(),
 				r.invulnerableTicks(), r.slideInvulnerableTicks(), r.speed(), r.slideSpeed(),
-				r.cooldownTicks(), a.raiseTicks(), a.stillSpeedSqr(), w.baseTicks());
+				r.cooldownTicks(), a.raiseTicks(), a.stillSpeedSqr(), w.baseTicks(),
+				e.requestTtlTicks(), p.sessionTicks());
 	}
 
 	/** Restores the shipped defaults; called from {@code ServerState.reset}. */
@@ -453,15 +466,17 @@ public final class ServerConfig {
 	}
 
 	/**
-	 * The combat module (D103, D104, D105): downed state timings, combat-session
-	 * windows, roll/slide parameters, aim timings and swap draw time. Existing
-	 * public constants on {@code Downed}/{@code CombatSession}/{@code CombatRoll}/
-	 * {@code AimState}/{@code WeaponSwap} stay the single source of the defaults
-	 * so the two cannot drift.
+	 * The combat module (D103, D104, D105, D106): downed state timings,
+	 * combat-session windows, roll/slide parameters, aim timings, swap draw time
+	 * and eating/backpack session TTLs. Existing public constants on
+	 * {@code Downed}/{@code CombatSession}/{@code CombatRoll}/{@code AimState}/
+	 * {@code WeaponSwap}/{@code CombatEating}/{@code CombatBackpack} stay the
+	 * single source of the defaults so the two cannot drift.
 	 */
-	public record Combat(Downed downed, Session session, Roll roll, Aim aim, Swap swap) {
+	public record Combat(Downed downed, Session session, Roll roll, Aim aim, Swap swap,
+			Eating eating, Backpack backpack) {
 		public static final Combat DEFAULTS = new Combat(Downed.DEFAULTS, Session.DEFAULTS,
-				Roll.DEFAULTS, Aim.DEFAULTS, Swap.DEFAULTS);
+				Roll.DEFAULTS, Aim.DEFAULTS, Swap.DEFAULTS, Eating.DEFAULTS, Backpack.DEFAULTS);
 
 		public Combat {
 			Objects.requireNonNull(downed, "combat.downed");
@@ -469,6 +484,8 @@ public final class ServerConfig {
 			Objects.requireNonNull(roll, "combat.roll");
 			Objects.requireNonNull(aim, "combat.aim");
 			Objects.requireNonNull(swap, "combat.swap");
+			Objects.requireNonNull(eating, "combat.eating");
+			Objects.requireNonNull(backpack, "combat.backpack");
 		}
 
 		/** The {@code combat.downed} sub-module. */
@@ -579,6 +596,33 @@ public final class ServerConfig {
 				if (baseTicks < 1 || baseTicks > 20) {
 					throw new IllegalArgumentException(
 							"combat.swap.baseTicks out of range [1, 20]: " + baseTicks);
+				}
+			}
+		}
+
+		/** The {@code combat.eating} sub-module (D106). */
+		public record Eating(int requestTtlTicks) {
+			public static final Eating DEFAULTS = new Eating(
+					dev.g2xmc.combat.CombatEating.REQUEST_TTL_TICKS);
+
+			public Eating {
+				if (requestTtlTicks < 1 || requestTtlTicks > 1200) {
+					throw new IllegalArgumentException(
+							"combat.eating.requestTtlTicks out of range [1, 1200]: "
+									+ requestTtlTicks);
+				}
+			}
+		}
+
+		/** The {@code combat.backpack} sub-module (D106). */
+		public record Backpack(int sessionTicks) {
+			public static final Backpack DEFAULTS = new Backpack(
+					dev.g2xmc.combat.CombatBackpack.SESSION_TICKS);
+
+			public Backpack {
+				if (sessionTicks < 1 || sessionTicks > 2400) {
+					throw new IllegalArgumentException(
+							"combat.backpack.sessionTicks out of range [1, 2400]: " + sessionTicks);
 				}
 			}
 		}

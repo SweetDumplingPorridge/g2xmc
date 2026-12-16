@@ -4,6 +4,7 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 
+import dev.g2xmc.config.ServerConfig;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Inventory;
@@ -168,7 +169,8 @@ public final class CombatEating {
 		if (seen.containsKey(requestId)) {
 			return Start.DUPLICATE;
 		}
-		seen.put(requestId, now + REQUEST_TTL_TICKS);
+		seen.put(requestId, now
+				+ ServerConfig.current().combat().eating().requestTtlTicks());
 		int ticks = consumable.consumeTicks();
 		if (ticks <= 0) {
 			finish(player, slot, stack.copy());

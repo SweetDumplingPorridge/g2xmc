@@ -494,6 +494,70 @@ class ServerConfigTest {
 	}
 
 	@Test
+	void combatEatingBackpackDefaultsMatchShippedConstants() {
+		assertEquals(dev.g2xmc.combat.CombatEating.REQUEST_TTL_TICKS,
+				ServerConfig.DEFAULTS.combat().eating().requestTtlTicks(),
+				"combat.eating.requestTtlTicks default must come from the shipped constant");
+		assertEquals(dev.g2xmc.combat.CombatBackpack.SESSION_TICKS,
+				ServerConfig.DEFAULTS.combat().backpack().sessionTicks(),
+				"combat.backpack.sessionTicks default must come from the shipped constant");
+		assertEquals(ServerConfig.Combat.DEFAULTS, ServerConfig.parse("""
+				{"combat": {}}
+				""").combat(), "missing eating/backpack sections must use defaults");
+	}
+
+	@Test
+	void partialCombatEatingBackpackConfigOnlyChangesNamedKeys() {
+		ServerConfig parsed = ServerConfig.parse("""
+				{"combat":{"eating":{"requestTtlTicks":15},"backpack":{"sessionTicks":25}}}
+				""");
+		assertEquals(15, parsed.combat().eating().requestTtlTicks(),
+				"the named requestTtlTicks key must change");
+		assertEquals(25, parsed.combat().backpack().sessionTicks(),
+				"the named sessionTicks key must change");
+		assertEquals(ServerConfig.Combat.Aim.DEFAULTS, parsed.combat().aim(),
+				"the eating/backpack sections must not change aim defaults");
+		assertEquals(ServerConfig.Combat.Roll.DEFAULTS, parsed.combat().roll(),
+				"the eating/backpack sections must not change roll defaults");
+		assertEquals(ServerConfig.Hearing.DEFAULTS, parsed.hearing(),
+				"the eating/backpack sections must not change hearing defaults");
+	}
+
+	@Test
+	void combatEatingBackpackWrongTypesFallBackToDefaults() {
+		ServerConfig wrongTypes = ServerConfig.parse("""
+				{"combat":{"eating":{"requestTtlTicks":"slow"},
+				"backpack":{"sessionTicks":2.5}}}
+				""");
+		assertEquals(ServerConfig.Combat.Eating.DEFAULTS, wrongTypes.combat().eating(),
+				"a wrong-typed eating value must fall back to its default");
+		assertEquals(ServerConfig.Combat.Backpack.DEFAULTS, wrongTypes.combat().backpack(),
+				"a wrong-typed backpack value must fall back to its default");
+		assertEquals(ServerConfig.Combat.DEFAULTS, ServerConfig.parse("""
+				{"combat":{"eating":[],"backpack":true}}
+				""").combat(), "non-object eating/backpack sections must use defaults");
+	}
+
+	@Test
+	void combatEatingBackpackOutOfRangeValuesAreClamped() {
+		ServerConfig high = ServerConfig.parse("""
+				{"combat":{"eating":{"requestTtlTicks":99999},
+				"backpack":{"sessionTicks":99999}}}
+				""");
+		assertEquals(1200, high.combat().eating().requestTtlTicks(),
+				"requestTtlTicks clamps to 1200");
+		assertEquals(2400, high.combat().backpack().sessionTicks(),
+				"sessionTicks clamps to 2400");
+
+		ServerConfig low = ServerConfig.parse("""
+				{"combat":{"eating":{"requestTtlTicks":0},
+				"backpack":{"sessionTicks":0}}}
+				""");
+		assertEquals(1, low.combat().eating().requestTtlTicks(), "requestTtlTicks clamps to 1");
+		assertEquals(1, low.combat().backpack().sessionTicks(), "sessionTicks clamps to 1");
+	}
+
+	@Test
 	void applyInstallsTheModelAndResetRestoresDefaults() {
 		ServerConfig configured = ServerConfig.parse("""
 				{
@@ -505,7 +569,9 @@ class ServerConfigTest {
 				    "roll": {"invulnerableTicks": 11, "slideInvulnerableTicks": 12,
 				             "speed": 2.0, "slideSpeed": 2.5, "cooldownTicks": 7},
 				    "aim": {"raiseTicks": 13, "stillSpeedSqr": 0.25},
-				    "swap": {"baseTicks": 9}
+				    "swap": {"baseTicks": 9},
+				    "eating": {"requestTtlTicks": 15},
+				    "backpack": {"sessionTicks": 25}
 				  }
 				}
 				""");
@@ -542,6 +608,10 @@ class ServerConfigTest {
 				"apply must expose the configured combat.aim stillSpeedSqr");
 		assertEquals(9, ServerConfig.current().combat().swap().baseTicks(),
 				"apply must expose the configured combat.swap baseTicks");
+		assertEquals(15, ServerConfig.current().combat().eating().requestTtlTicks(),
+				"apply must expose the configured combat.eating requestTtlTicks");
+		assertEquals(25, ServerConfig.current().combat().backpack().sessionTicks(),
+				"apply must expose the configured combat.backpack sessionTicks");
 
 		ServerConfig.reset();
 		assertSame(ServerConfig.DEFAULTS, ServerConfig.current(),
