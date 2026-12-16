@@ -4,6 +4,7 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 
+import dev.g2xmc.config.ServerConfig;
 import dev.g2xmc.data.WeaponDefinition;
 import net.minecraft.server.level.ServerPlayer;
 
@@ -79,7 +80,8 @@ public final class AimState {
 		if (aim == null || !aim.aiming || aim.slot != slot) {
 			return 0.0;
 		}
-		return Math.min(1.0, aim.elapsed / (double) RAISE_TICKS);
+		return Math.min(1.0, aim.elapsed
+				/ (double) ServerConfig.current().combat().aim().raiseTicks());
 	}
 
 	/** Advances the raise timer. Called once per server tick for combat players. */
@@ -93,7 +95,7 @@ public final class AimState {
 			AIM.remove(player.getUUID());
 			return;
 		}
-		if (aim.elapsed < RAISE_TICKS) {
+		if (aim.elapsed < ServerConfig.current().combat().aim().raiseTicks()) {
 			aim.elapsed++;
 		}
 	}
@@ -141,7 +143,8 @@ public final class AimState {
 
 	/** True when the player's horizontal speed is below {@link #STILL_SPEED_SQR}. */
 	public static boolean isStill(ServerPlayer player) {
-		return player.getDeltaMovement().horizontalDistanceSqr() <= STILL_SPEED_SQR;
+		return player.getDeltaMovement().horizontalDistanceSqr()
+				<= ServerConfig.current().combat().aim().stillSpeedSqr();
 	}
 
 	public static int clear(UUID player) {

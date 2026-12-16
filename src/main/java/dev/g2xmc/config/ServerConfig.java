@@ -26,9 +26,9 @@ import net.fabricmc.loader.api.FabricLoader;
 
 /**
  * The server-owned configuration for the hearing state machine, the noise
- * model and the combat downed/session/roll parameters (S6-2, {@code DECISIONS
- * D101}; combat module, {@code DECISIONS D103}; combat roll, {@code DECISIONS
- * D104}).
+ * model and the combat downed/session/roll/aim/swap parameters (S6-2,
+ * {@code DECISIONS D101}; combat module, {@code DECISIONS D103}; combat roll,
+ * {@code DECISIONS D104}; combat aim/swap, {@code DECISIONS D105}).
  *
  * <p><b>One server-side entry.</b> The file lives at
  * {@code config/g2xmc-server.json} under the game directory, and
@@ -37,10 +37,10 @@ import net.fabricmc.loader.api.FabricLoader;
  * at {@link ServerLifecycleEvents#SERVER_STARTING}, and nothing here is reachable
  * from a client: there is no network packet, no command and no client entry
  * point for it. This class covers the {@code hearing}, {@code noise} and
- * {@code combat} ({@code downed}/{@code session}/{@code roll}) modules; the
- * remaining combat parameters ({@code AimState}, {@code WeaponSwap},
- * {@code CombatEating}, {@code CombatBackpack}, {@code CombatResources} and the
- * damage constants) are intentionally not migrated yet.
+ * {@code combat} ({@code downed}/{@code session}/{@code roll}/{@code aim}/
+ * {@code swap}) modules; the remaining combat parameters ({@code CombatEating},
+ * {@code CombatBackpack}, {@code CombatResources} and the damage constants)
+ * are intentionally not migrated yet.
  *
  * <p><b>Missing and illegal values.</b> A missing file, missing module or
  * missing key silently means "use the default", so an empty or partial file
@@ -239,6 +239,8 @@ public final class ServerConfig {
 		JsonObject downed = objectSection(combat, "downed", "combat.downed");
 		JsonObject session = objectSection(combat, "session", "combat.session");
 		JsonObject roll = objectSection(combat, "roll", "combat.roll");
+		JsonObject aim = objectSection(combat, "aim", "combat.aim");
+		JsonObject swap = objectSection(combat, "swap", "combat.swap");
 		Combat combatDefaults = Combat.DEFAULTS;
 		int timeoutTicks = readBoundedInt(downed, "timeoutTicks",
 				"combat.downed.timeoutTicks", combatDefaults.downed().timeoutTicks(), 1, 1200);
@@ -265,11 +267,19 @@ public final class ServerConfig {
 				combatDefaults.roll().slideSpeed(), 0.0, 4.0);
 		int rollCooldownTicks = readBoundedInt(roll, "cooldownTicks",
 				"combat.roll.cooldownTicks", combatDefaults.roll().cooldownTicks(), 1, 240);
+		int aimRaiseTicks = readBoundedInt(aim, "raiseTicks", "combat.aim.raiseTicks",
+				combatDefaults.aim().raiseTicks(), 1, 100);
+		double aimStillSpeedSqr = readBoundedDouble(aim, "stillSpeedSqr",
+				"combat.aim.stillSpeedSqr", combatDefaults.aim().stillSpeedSqr(), 0.0, 1.0);
+		int swapBaseTicks = readBoundedInt(swap, "baseTicks", "combat.swap.baseTicks",
+				combatDefaults.swap().baseTicks(), 1, 20);
 		Combat combatConfig = new Combat(
 				new Combat.Downed(timeoutTicks, reviveHealthFraction, allyRadius),
 				new Combat.Session(reentryCooldownTicks, exitRegenWindowTicks),
 				new Combat.Roll(rollInvulnerableTicks, slideInvulnerableTicks, rollSpeed,
-						slideSpeed, rollCooldownTicks));
+						slideSpeed, rollCooldownTicks),
+				new Combat.Aim(aimRaiseTicks, aimStillSpeedSqr),
+				new Combat.Swap(swapBaseTicks));
 		return new ServerConfig(hearingConfig, noiseConfig, combatConfig);
 	}
 
@@ -414,6 +424,8 @@ public final class ServerConfig {
 		Combat.Downed d = config.combat().downed();
 		Combat.Session s = config.combat().session();
 		Combat.Roll r = config.combat().roll();
+		Combat.Aim a = config.combat().aim();
+		Combat.Swap w = config.combat().swap();
 		LOGGER.info("[g2xmc] server config in force: priority={} loudness={}/{} repeat={}/{} "
 						+ "walk={} dwell={} return={} targetLoss={} vision={}@{}deg/{}ticks "
 						+ "noise.blocksPerLoudness={} noise.maxRadius={} "
@@ -422,7 +434,8 @@ public final class ServerConfig {
 						+ "combat.session.exitRegenWindowTicks={} "
 						+ "combat.roll.invulnerableTicks={} combat.roll.slideInvulnerableTicks={} "
 						+ "combat.roll.speed={} combat.roll.slideSpeed={} "
-						+ "combat.roll.cooldownTicks={}",
+						+ "combat.roll.cooldownTicks={} combat.aim.raiseTicks={} "
+						+ "combat.aim.stillSpeedSqr={} combat.swap.baseTicks={}",
 				h.priority(), h.loudnessSuspicious(), h.loudnessSearching(), h.repeatCount(),
 				h.repeatWindowTicks(), h.searchWalkTicks(), h.searchDwellTicks(), h.returnTicks(),
 				h.targetLossTicks(), h.visionRange(), h.visionFovDegrees(), h.visionConfirmTicks(),
@@ -430,7 +443,7 @@ public final class ServerConfig {
 				d.timeoutTicks(), d.reviveHealthFraction(), d.allyRadius(),
 				s.reentryCooldownTicks(), s.exitRegenWindowTicks(),
 				r.invulnerableTicks(), r.slideInvulnerableTicks(), r.speed(), r.slideSpeed(),
-				r.cooldownTicks());
+				r.cooldownTicks(), a.raiseTicks(), a.stillSpeedSqr(), w.baseTicks());
 	}
 
 	/** Restores the shipped defaults; called from {@code ServerState.reset}. */
@@ -440,19 +453,22 @@ public final class ServerConfig {
 	}
 
 	/**
-	 * The combat module (D103, D104): downed state timings, combat-session windows
-	 * and the roll/slide parameters. Existing public constants on
-	 * {@code Downed}/{@code CombatSession}/{@code CombatRoll} stay the single
-	 * source of the defaults so the two cannot drift.
+	 * The combat module (D103, D104, D105): downed state timings, combat-session
+	 * windows, roll/slide parameters, aim timings and swap draw time. Existing
+	 * public constants on {@code Downed}/{@code CombatSession}/{@code CombatRoll}/
+	 * {@code AimState}/{@code WeaponSwap} stay the single source of the defaults
+	 * so the two cannot drift.
 	 */
-	public record Combat(Downed downed, Session session, Roll roll) {
+	public record Combat(Downed downed, Session session, Roll roll, Aim aim, Swap swap) {
 		public static final Combat DEFAULTS = new Combat(Downed.DEFAULTS, Session.DEFAULTS,
-				Roll.DEFAULTS);
+				Roll.DEFAULTS, Aim.DEFAULTS, Swap.DEFAULTS);
 
 		public Combat {
 			Objects.requireNonNull(downed, "combat.downed");
 			Objects.requireNonNull(session, "combat.session");
 			Objects.requireNonNull(roll, "combat.roll");
+			Objects.requireNonNull(aim, "combat.aim");
+			Objects.requireNonNull(swap, "combat.swap");
 		}
 
 		/** The {@code combat.downed} sub-module. */
@@ -532,6 +548,37 @@ public final class ServerConfig {
 				if (cooldownTicks < 1 || cooldownTicks > 240) {
 					throw new IllegalArgumentException(
 							"combat.roll.cooldownTicks out of range [1, 240]: " + cooldownTicks);
+				}
+			}
+		}
+
+		/** The {@code combat.aim} sub-module (D105). */
+		public record Aim(int raiseTicks, double stillSpeedSqr) {
+			public static final Aim DEFAULTS = new Aim(
+					dev.g2xmc.combat.AimState.RAISE_TICKS,
+					dev.g2xmc.combat.AimState.STILL_SPEED_SQR);
+
+			public Aim {
+				if (raiseTicks < 1 || raiseTicks > 100) {
+					throw new IllegalArgumentException(
+							"combat.aim.raiseTicks out of range [1, 100]: " + raiseTicks);
+				}
+				if (!Double.isFinite(stillSpeedSqr) || stillSpeedSqr < 0.0 || stillSpeedSqr > 1.0) {
+					throw new IllegalArgumentException(
+							"combat.aim.stillSpeedSqr out of range [0, 1]: " + stillSpeedSqr);
+				}
+			}
+		}
+
+		/** The {@code combat.swap} sub-module (D105). */
+		public record Swap(int baseTicks) {
+			public static final Swap DEFAULTS = new Swap(
+					dev.g2xmc.combat.WeaponSwap.BASE_SWAP_TICKS);
+
+			public Swap {
+				if (baseTicks < 1 || baseTicks > 20) {
+					throw new IllegalArgumentException(
+							"combat.swap.baseTicks out of range [1, 20]: " + baseTicks);
 				}
 			}
 		}

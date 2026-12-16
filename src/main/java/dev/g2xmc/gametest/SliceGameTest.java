@@ -3438,6 +3438,45 @@ public final class SliceGameTest {
 		}
 	}
 
+	/** D105: aim raise/still threshold and swap base ticks read combat.aim/swap. */
+	@GameTest(maxTicks = 60)
+	public void configuredAimAndSwapSettingsChangeBehavior(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		try {
+			dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+			ServerConfig.apply(ServerConfig.parse("""
+					{"combat":{"aim":{"raiseTicks":8,"stillSpeedSqr":0.5},
+					"swap":{"baseTicks":10}}}
+					"""));
+			helper.assertTrue(dev.g2xmc.combat.AimState.setAiming(player, 0, true),
+					"the configured aim should start");
+			for (int i = 0; i < 7; i++) {
+				dev.g2xmc.combat.AimState.tick(player);
+			}
+			helper.assertTrue(dev.g2xmc.combat.AimState.progress(player, 0) < 1.0,
+					"configured raiseTicks=8 must not be fully raised after 7 ticks");
+			dev.g2xmc.combat.AimState.tick(player);
+			helper.assertTrue(Math.abs(1.0 - dev.g2xmc.combat.AimState.progress(player, 0)) < 1e-9,
+					"configured raiseTicks=8 must be fully raised after 8 ticks");
+
+			player.setDeltaMovement(0.6, 0.0, 0.0);
+			helper.assertTrue(dev.g2xmc.combat.AimState.isStill(player),
+					"speed 0.6 (sq 0.36) must count as still with stillSpeedSqr=0.5");
+			player.setDeltaMovement(0.8, 0.0, 0.0);
+			helper.assertFalse(dev.g2xmc.combat.AimState.isStill(player),
+					"speed 0.8 (sq 0.64) must not count as still with stillSpeedSqr=0.5");
+
+			helper.assertTrue(dev.g2xmc.combat.WeaponSwap.swapTicks(0.0, 0.0, false) == 10,
+					"configured swap.baseTicks=10 must apply to a gun draw, was "
+							+ dev.g2xmc.combat.WeaponSwap.swapTicks(0.0, 0.0, false));
+			helper.succeed();
+		} finally {
+			dev.g2xmc.combat.AimState.clear(player.getUUID());
+			dev.g2xmc.combat.WeaponSlots.setCombat(player, false);
+			ServerConfig.reset();
+		}
+	}
+
 	/**
 	 * A backstab is measured against the target's facing, not the attacker's.
 	 */
