@@ -16,13 +16,13 @@
 6. 读 HANDOFF.md（只取跨组共享事实，不要改写）。
 
 当前基线（只作快速定位，过期时以 HANDOFF.md + git 为准）：
-- **main = b774fb1**（`feat: migrate combat downed/session to server config (D103) (#102)`）：
-  其下 #100 test 记录 `554887b`、#98 docs `d7c4285`、#99 弱视觉夹具隔离 `51ef49d`、#97 S6-3 产品代码 `d5ee5b2`、
+- **main = d49d7ef**（`feat: migrate combat.roll to server config (D104) (#104)`）：
+  其下 #103 docs `437883c`、#102 D103 `b774fb1`、#100 test 记录 `554887b`、#98 docs `d7c4285`、#99 弱视觉夹具隔离 `51ef49d`、#97 S6-3 产品代码 `d5ee5b2`、
   #96 test 记录 `f0d50e8`、#95 docs `ceb8496`、#94 D101 修订四 `9b5c9df`、
   #93 D101 修订三 `cb53346`、#91 记录 `857f050`、**#90 S6-2**（`b9e87a3`，D101 修订一/二）、
   #89 HUD 视觉文档（`2a92b22`）、#87 S6-1（`e4088a4`，D100）、#85 开火键（`be0b4f0`）、
   #81 2b（`efe8bee`，D99）、#78 S5-3（`a746c40`，D97）、#79 2a（`49ef4b7`，D98）已合入。
-  **main 计数 = 402 单测 / 47 类、`All 282 required tests passed`。**
+  **main 计数 = 406 单测 / 47 类、`All 283 required tests passed`。**
 - **D103 / PR #102（已合入 `b774fb1`）**：服务端配置按模块迁移 combat 模块（`downed`/`session`），分支
   `feat/20261216-combat-config` / `.wt/combat-config`，产品/决策提交 `c93be55`（base `554887b`）；
   5 个键 `combat.downed.{timeoutTicks=200/1–1200, reviveHealthFraction=0.20/0–1, allyRadius=8.0/0–64}`、

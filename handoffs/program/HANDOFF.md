@@ -6,15 +6,15 @@
 ## 基线（2026-12-16）
 
 - 仓库：本仓库（根目录由操作者决定，下称 `<repo>`），GitHub `SweetDumplingPorridge/g2xmc`。
-- **当前 `main` = `b774fb1`**（`feat: migrate combat downed/session to server config (D103) (#102)`）：
-  #102（D103）已合入；其下 `554887b`（#100 test 记录）、`d7c4285`（#98 docs）、`51ef49d`（#99 弱视觉夹具隔离）、`d5ee5b2`（#97 S6-3 产品代码，D102）、
+- **当前 `main` = `d49d7ef`**（`feat: migrate combat.roll to server config (D104) (#104)`）：
+  #104（D104）已合入；其下 `437883c`（#103 docs）、`b774fb1`（#102 D103）、`554887b`（#100 test 记录）、`d7c4285`（#98 docs）、`51ef49d`（#99 弱视觉夹具隔离）、`d5ee5b2`（#97 S6-3 产品代码，D102）、
   `f0d50e8`（#96 test 记录）、`ceb8496`（#95 docs）、`9b5c9df`（#94 D101 修订四）、
   `cb53346`（#93 D101 修订三）、
   `857f050`（#91 记录 S6-2）、`b9e87a3`（#90 S6-2 + D101 修订一/二）、
   `2a92b22`（#89 HUD 视觉文档）、`e4088a4`（#87 S6-1，D100）、`be0b4f0`（#85 开火键）、
   `83b8e73`（#86 docs）、`cd7df8a`（#82 D99 记录收尾）、`efe8bee`（#81 S4-4b-2b）、
   `a746c40`（#78 S5-3，D97）、`49ef4b7`（#79 S4-4b-2a，D98）；
-  **当前 main 计数 = 402 单测 / 47 类、`All 282 required tests passed`**（#102 在 `f8f2b58` 实测；CI 5/5）。
+  **当前 main 计数 = 406 单测 / 47 类、`All 283 required tests passed`**（#104 在 `de6646d` 实测；CI 5/5）。
 - 上一轮基线（保留作历史）：`main` = `9b5c9df`（`fix: refuse non-visual target acquisition while hearing owns navigation (S6-2 D101 rev4) (#94)`）：
   #94（D101 修订四）与 #93（修订三）已合入；其下 `857f050`（#91 记录 S6-2）、`b9e87a3`（#90 S6-2 + D101 修订一/二）、
   `2a92b22`（#89 HUD 视觉文档）、`e4088a4`（#87 S6-1，D100）、`be0b4f0`（#85 开火键）、
@@ -89,7 +89,7 @@
 
 | PR | 分支 / worktree | tip | 状态 |
 | --- | --- | --- | --- |
-| **#104** | `feat/20261216-combat-roll-config` / `.wt/combat-roll` | `7395d9d` → base `437883c` | **Draft**；**D104**：服务端配置 `combat.roll` 5 值（无敌 8/6 tick、速度 1.2/1.55、冷却 20；范围 0–100/0–100/0–4/0–4/1–240）；默认来自 `CombatRoll` 常量；缺省/错类型/越界按 D101；其余 combat 模块未迁；**406 单测 / 47 类、283 GameTest**；反向验证 1 条；实机/专服/多人/配置热改 NOT RUN |
+| **#104** | `feat/20261216-combat-roll-config` / `.wt/combat-roll` | `de6646d` → main `d49d7ef` | **已合入**（squash）；**D104**：服务端配置 `combat.roll` 5 值（无敌 8/6 tick、速度 1.2/1.55、冷却 20；范围 0–100/0–100/0–4/0–4/1–240）；默认来自 `CombatRoll` 常量；缺省/错类型/越界按 D101；其余 combat 模块未迁；**406 单测 / 47 类、283 GameTest**；反向验证 1 条；实机/专服/多人/配置热改 NOT RUN |
 | **#102** | `feat/20261216-combat-config` / `.wt/combat-config` | `f8f2b58` → main `b774fb1` | **已合入**（squash）；**D103**：服务端配置 combat 模块（`downed`/`session`）5 个值迁移；默认值来自现有 public 常量、默认行为/玩法不变；缺省/错类型/越界处理；`apply` 日志含 combat 值、`reset` 自动恢复；其余 combat 模块未迁；**402 单测 / 47 类、282 GameTest**；3 条反向验证；实机/专服/多人/配置热改/外部路径 NOT RUN |
 | **#97** | `feat/20261216-retaliation-priority` / `.wt/retaliation` | `3a24879` → main `d5ee5b2` | **已合入**（squash）；**S6-3 + D102**：受击反击优先于搜索/返回（Blacklist 式 LKP）；`ServerLivingEntityEvents.AFTER_DAMAGE`（`damageTaken > 0`、有效活体攻击者）→ 任意状态立即 `COMBAT`、target=attacker、LKP=attacker 位置、丢视线计时清零、清调查点/phase/视觉进度/重复线索、保留 `lastConsumedSequence` 与已有 anchor；`blocksTargetAcquisition` 非受击仍拒绝、命中路径先设 `COMBAT` 放行；D101 的 COMBAT 声音规则保持；不新增配置键/不改客户端/网络/渲染/依赖/版本/Mixin；**398 单测 / 47 类、`All 278 required tests passed`**；2 条反向验证精确失败（10 / 19 条）；实机/专服/多人/寻路/5 身体攻击/配置读写 NOT RUN |
 | **#94** | `fix/20261215-enderman-hearing-target` / `.wt/enderman-hearing-target` | `e9df70d` → main `9b5c9df` | **已合入**（squash）；**D101 修订四（#93 审核评论 7742432482 P2-A + P3 #3）**：`SUSPICIOUS`/`SEARCHING`/`RETURN` 期间 `setTarget` 拒绝非视觉目标（`Necromorphs.blocksTargetAcquisition` + 5 身体覆盖 `setTarget`，无 Mixin/反射），封住末影人 `EndermanLookForPlayerGoal` 无 timestamp 重取与 5 身体 `SEARCHING` 受击假状态；`CALM` 对视/反击保留；弱视觉先设 `COMBAT` 再 `setTarget` 所以放行；`SEARCHING` 受击口径=**抑制不切 COMBAT**（**已被 D102 取代**）；**396 单测 / 47 类、`All 272 required tests passed`**；1 条反向验证 2 条精确失败；不改默认值/客户端/网络/配置键；实机/专服/多人/寻路/5 身体 NOT RUN |
