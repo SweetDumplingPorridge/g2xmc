@@ -258,7 +258,7 @@
   **D103=#102（服务端配置：combat 模块 downed/session 5 个值迁移，默认行为不变）**。
   **D104=#104（服务端配置 combat.roll 模块，已合入 `d49d7ef`）**，
   **D105=#106（服务端配置 combat.aim/swap 模块，已合入 `cbad77f`）**，
-  **D106=#108（服务端配置 combat.eating/backpack 模块，Draft）**。
+  **D106=#108（服务端配置 combat.eating/backpack 模块，已合入 `e0b1e23`）**。
 - 新决策从 **D107** 起（D91–D106 都已占用，不要再抢）；
   `DECISIONS.md` 索引与正文必须同步。
 - D91 已随 #67 合入 `f4e9636`，D94 已随 #69 合入 `1ca95b1`，D95 已随 #73 合入 `5ab0d74`，

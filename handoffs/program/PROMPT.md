@@ -16,13 +16,13 @@
 6. 读 HANDOFF.md（只取跨组共享事实，不要改写）。
 
 当前基线（只作快速定位，过期时以 HANDOFF.md + git 为准）：
-- **main = cbad77f**（`feat: migrate combat.aim/swap to server config (D105) (#106)`）：
-  其下 #105 docs `af893b6`、#104 D104 `d49d7ef`、#103 docs `437883c`、#102 D103 `b774fb1`、#100 test 记录 `554887b`、#98 docs `d7c4285`、#99 弱视觉夹具隔离 `51ef49d`、#97 S6-3 产品代码 `d5ee5b2`、
+- **main = e0b1e23**（`feat: migrate combat.eating/backpack to server config (D106) (#108)`）：
+  其下 #107 docs `91eb645`、#106 D105 `cbad77f`、#105 docs `af893b6`、#104 D104 `d49d7ef`、#103 docs `437883c`、#102 D103 `b774fb1`、#100 test 记录 `554887b`、#98 docs `d7c4285`、#99 弱视觉夹具隔离 `51ef49d`、#97 S6-3 产品代码 `d5ee5b2`、
   #96 test 记录 `f0d50e8`、#95 docs `ceb8496`、#94 D101 修订四 `9b5c9df`、
   #93 D101 修订三 `cb53346`、#91 记录 `857f050`、**#90 S6-2**（`b9e87a3`，D101 修订一/二）、
   #89 HUD 视觉文档（`2a92b22`）、#87 S6-1（`e4088a4`，D100）、#85 开火键（`be0b4f0`）、
   #81 2b（`efe8bee`，D99）、#78 S5-3（`a746c40`，D97）、#79 2a（`49ef4b7`，D98）已合入。
-  **main 计数 = 410 单测 / 47 类、`All 284 required tests passed`。**
+  **main 计数 = 414 单测 / 47 类、`All 285 required tests passed`。**
 - **D103 / PR #102（已合入 `b774fb1`）**：服务端配置按模块迁移 combat 模块（`downed`/`session`），分支
   `feat/20261216-combat-config` / `.wt/combat-config`，产品/决策提交 `c93be55`（base `554887b`）；
   5 个键 `combat.downed.{timeoutTicks=200/1–1200, reviveHealthFraction=0.20/0–1, allyRadius=8.0/0–64}`、
