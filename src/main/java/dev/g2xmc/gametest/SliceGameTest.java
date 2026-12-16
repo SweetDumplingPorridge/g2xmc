@@ -3390,6 +3390,54 @@ public final class SliceGameTest {
 		}
 	}
 
+	/** D104: the roll/slide speeds, invulnerability and base cooldown read combat.roll. */
+	@GameTest(maxTicks = 60)
+	public void configuredRollSettingsChangeTheMoveAndCooldown(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		try {
+			dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+			dev.g2xmc.combat.CombatResources.refill(player, true);
+			ServerConfig.apply(ServerConfig.parse("""
+					{"combat":{"roll":{"invulnerableTicks":33,"slideInvulnerableTicks":44,
+					"speed":2.0,"slideSpeed":2.5,"cooldownTicks":7}}}
+					"""));
+			player.setYRot(0.0f);
+			player.setYHeadRot(0.0f);
+			player.setXRot(0.0f);
+			player.invulnerableTime = 0;
+			player.setDeltaMovement(0.0, 0.0, 0.0);
+			helper.assertTrue(dev.g2xmc.combat.CombatRoll.act(player, false),
+					"the configured roll should pass");
+			helper.assertTrue(player.invulnerableTime >= 33,
+					"configured invulnerableTicks=33 must apply, was " + player.invulnerableTime);
+			double horizontal = Math.hypot(player.getDeltaMovement().x, player.getDeltaMovement().z);
+			helper.assertTrue(Math.abs(horizontal - 2.0) < 1e-6,
+					"configured speed=2.0 must apply, horizontal speed was " + horizontal);
+			helper.assertTrue(dev.g2xmc.combat.CombatRoll.cooldownTicks(player)
+					< dev.g2xmc.combat.CombatRoll.COOLDOWN_TICKS,
+					"configured cooldownTicks=7 must shorten the default 20-tick cooldown, was "
+							+ dev.g2xmc.combat.CombatRoll.cooldownTicks(player));
+
+			dev.g2xmc.combat.CombatRoll.clear(player.getUUID());
+			dev.g2xmc.combat.CombatResources.refill(player, true);
+			player.setSprinting(true);
+			player.invulnerableTime = 0;
+			player.setDeltaMovement(0.0, 0.0, 0.0);
+			helper.assertTrue(dev.g2xmc.combat.CombatRoll.act(player, true),
+					"the configured slide should pass");
+			helper.assertTrue(player.invulnerableTime >= 44,
+					"configured slideInvulnerableTicks=44 must apply, was " + player.invulnerableTime);
+			horizontal = Math.hypot(player.getDeltaMovement().x, player.getDeltaMovement().z);
+			helper.assertTrue(Math.abs(horizontal - 2.5) < 1e-6,
+					"configured slideSpeed=2.5 must apply, horizontal speed was " + horizontal);
+			helper.succeed();
+		} finally {
+			dev.g2xmc.combat.CombatRoll.clear(player.getUUID());
+			dev.g2xmc.combat.WeaponSlots.setCombat(player, false);
+			ServerConfig.reset();
+		}
+	}
+
 	/**
 	 * A backstab is measured against the target's facing, not the attacker's.
 	 */
