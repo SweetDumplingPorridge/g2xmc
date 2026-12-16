@@ -9,6 +9,7 @@ import dev.g2xmc.combat.BossBars;
 import dev.g2xmc.combat.GunItem;
 import dev.g2xmc.combat.NecromorphConversion;
 import dev.g2xmc.combat.WeaponReserve;
+import dev.g2xmc.config.ServerConfig;
 import dev.g2xmc.data.GameplayData;
 import dev.g2xmc.data.WeaponDefinition;
 import dev.g2xmc.entity.G2Entities;
@@ -3208,6 +3209,185 @@ public final class SliceGameTest {
 		helper.assertTrue(Math.abs(player.getHealth() - expected) < 1e-3,
 				"a revive should restore " + expected + ", restored " + player.getHealth());
 		helper.succeed();
+	}
+
+	// ---- D103: combat config (downed/session) ---------------------------
+
+	/**
+	 * D103: the downed timeout reads {@code combat.downed.timeoutTicks}. The
+	 * default 200 ticks does not expire after 5 ticks; a configured 5 ticks
+	 * expires exactly on the 5th tick.
+	 */
+	@GameTest(maxTicks = 60)
+	public void configuredDownedTimeoutChangesTheExpiryTick(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		try {
+			dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+			dev.g2xmc.combat.Downed.enter(player);
+			helper.assertTrue(dev.g2xmc.combat.Downed.isDowned(player), "precondition: downed");
+			for (int i = 0; i < 5; i++) {
+				helper.assertFalse(dev.g2xmc.combat.Downed.tick(player, false),
+						"the default 200-tick timeout must not expire at tick " + (i + 1));
+			}
+			dev.g2xmc.combat.Downed.clear(player.getUUID());
+			dev.g2xmc.combat.Downed.unrestrict(player);
+
+			ServerConfig.apply(ServerConfig.parse("""
+					{"combat":{"downed":{"timeoutTicks":5}}}
+					"""));
+			dev.g2xmc.combat.Downed.enter(player);
+			helper.assertTrue(dev.g2xmc.combat.Downed.isDowned(player),
+					"precondition: downed with the configured timeout");
+			for (int i = 0; i < 4; i++) {
+				helper.assertFalse(dev.g2xmc.combat.Downed.tick(player, false),
+						"configured timeoutTicks=5 must not expire before tick 5, failed at tick "
+								+ (i + 1));
+			}
+			helper.assertTrue(dev.g2xmc.combat.Downed.tick(player, false),
+					"configured timeoutTicks=5 must expire exactly on tick 5");
+			helper.succeed();
+		} finally {
+			dev.g2xmc.combat.Downed.clear(player.getUUID());
+			dev.g2xmc.combat.Downed.unrestrict(player);
+			dev.g2xmc.combat.WeaponSlots.setCombat(player, false);
+			ServerConfig.reset();
+		}
+	}
+
+	/**
+	 * D103: revive restores {@code combat.downed.reviveHealthFraction} of max health
+	 * and still floors at {@link dev.g2xmc.combat.Downed#FLOOR_HEALTH} at fraction 0.
+	 */
+	@GameTest(maxTicks = 60)
+	public void configuredReviveFractionRestoresTheConfiguredFraction(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		ServerPlayer reviver = helper.makeMockServerPlayerInLevel();
+		try {
+			dev.g2xmc.combat.Downed.enter(player);
+			helper.assertTrue(dev.g2xmc.combat.Downed.revive(player, reviver),
+					"precondition: the default revive must succeed");
+			double defaultExpected = player.getMaxHealth()
+					* dev.g2xmc.combat.Downed.REVIVE_HEALTH_FRACTION;
+			helper.assertTrue(Math.abs(player.getHealth() - defaultExpected) < 1e-3,
+					"the default revive should restore " + defaultExpected + ", restored "
+							+ player.getHealth());
+
+			ServerConfig.apply(ServerConfig.parse("""
+					{"combat":{"downed":{"reviveHealthFraction":0.5}}}
+					"""));
+			dev.g2xmc.combat.Downed.enter(player);
+			helper.assertTrue(dev.g2xmc.combat.Downed.revive(player, reviver),
+					"configured revive must succeed");
+			double expected = player.getMaxHealth() * 0.5;
+			helper.assertTrue(Math.abs(player.getHealth() - expected) < 1e-3,
+					"configured reviveHealthFraction=0.5 should restore " + expected
+							+ ", restored " + player.getHealth());
+
+			ServerConfig.apply(ServerConfig.parse("""
+					{"combat":{"downed":{"reviveHealthFraction":0.0}}}
+					"""));
+			dev.g2xmc.combat.Downed.enter(player);
+			helper.assertTrue(dev.g2xmc.combat.Downed.revive(player, reviver),
+					"configured zero-fraction revive must still succeed");
+			helper.assertTrue(
+					Math.abs(player.getHealth() - dev.g2xmc.combat.Downed.FLOOR_HEALTH) < 1e-4,
+					"reviveHealthFraction=0.0 must still floor at FLOOR_HEALTH="
+							+ dev.g2xmc.combat.Downed.FLOOR_HEALTH + ", restored " + player.getHealth());
+			helper.succeed();
+		} finally {
+			dev.g2xmc.combat.Downed.clear(player.getUUID());
+			dev.g2xmc.combat.Downed.unrestrict(player);
+			ServerConfig.reset();
+		}
+	}
+
+	/**
+	 * D103: {@code hasNearbyAlly} uses {@code combat.downed.allyRadius}. A 10-block
+	 * ally is outside the default 8-block radius and inside a configured 12-block radius.
+	 */
+	@GameTest(maxTicks = 60)
+	public void configuredAllyRadiusChangesTheNearbyAllyResult(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		ServerPlayer ally = helper.makeMockServerPlayerInLevel();
+		try {
+			for (ServerPlayer other : helper.getLevel().players()) {
+				if (other != player && other != ally) {
+					other.setPos(other.getX(), 250.0, other.getZ());
+				}
+			}
+			dev.g2xmc.combat.WeaponSlots.setCombat(ally, true);
+			player.setPos(0.0, 64.0, 0.0);
+			ally.setPos(10.0, 64.0, 0.0);
+			helper.assertFalse(dev.g2xmc.combat.Downed.hasNearbyAlly(player),
+					"a 10-block ally must be outside the default allyRadius=8");
+
+			ServerConfig.apply(ServerConfig.parse("""
+					{"combat":{"downed":{"allyRadius":12.0}}}
+					"""));
+			helper.assertTrue(dev.g2xmc.combat.Downed.hasNearbyAlly(player),
+					"a 10-block ally must be inside the configured allyRadius=12");
+			ServerConfig.apply(ServerConfig.parse("""
+					{"combat":{"downed":{"allyRadius":2.0}}}
+					"""));
+			helper.assertFalse(dev.g2xmc.combat.Downed.hasNearbyAlly(player),
+					"a 10-block ally must be outside the configured allyRadius=2");
+			helper.succeed();
+		} finally {
+			dev.g2xmc.combat.WeaponSlots.setCombat(ally, false);
+			player.setPos(player.getX(), 250.0, player.getZ());
+			ally.setPos(ally.getX(), 250.0, ally.getZ());
+			ServerConfig.reset();
+		}
+	}
+
+	/**
+	 * D103: the session window predicates read {@code combat.session.reentryCooldownTicks}
+	 * and {@code exitRegenWindowTicks}: 0 disables each window, and shorter values move
+	 * the exact expiry tick.
+	 */
+	@GameTest(maxTicks = 60)
+	public void configuredSessionWindowsChangeThePredicates(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		try {
+			long now = player.level().getGameTime();
+			seedLeftAt(player, now);
+			helper.assertTrue(dev.g2xmc.combat.CombatSession.withinReentryCooldown(player),
+					"precondition: the default 600-tick reentry cooldown is open at elapsed 0");
+			helper.assertTrue(dev.g2xmc.combat.CombatSession.withinExitRegenWindow(player),
+					"precondition: the default 200-tick exit window is open at elapsed 0");
+
+			ServerConfig.apply(ServerConfig.parse("""
+					{"combat":{"session":{"reentryCooldownTicks":0,"exitRegenWindowTicks":0}}}
+					"""));
+			helper.assertFalse(dev.g2xmc.combat.CombatSession.withinReentryCooldown(player),
+					"configured reentryCooldownTicks=0 must disable the cooldown");
+			helper.assertFalse(dev.g2xmc.combat.CombatSession.withinExitRegenWindow(player),
+					"configured exitRegenWindowTicks=0 must disable the window");
+
+			ServerConfig.apply(ServerConfig.parse("""
+					{"combat":{"session":{"reentryCooldownTicks":5,"exitRegenWindowTicks":10}}}
+					"""));
+			seedLeftAt(player, now - 4);
+			helper.assertTrue(dev.g2xmc.combat.CombatSession.withinReentryCooldown(player),
+					"4 ticks is inside the configured 5-tick cooldown");
+			helper.assertTrue(dev.g2xmc.combat.CombatSession.withinExitRegenWindow(player),
+					"4 ticks is inside the configured 10-tick exit window");
+			seedLeftAt(player, now - 5);
+			helper.assertFalse(dev.g2xmc.combat.CombatSession.withinReentryCooldown(player),
+					"5 ticks must expire the configured 5-tick cooldown");
+			helper.assertTrue(dev.g2xmc.combat.CombatSession.withinExitRegenWindow(player),
+					"5 ticks must still be inside the configured 10-tick exit window");
+			seedLeftAt(player, now - 9);
+			helper.assertTrue(dev.g2xmc.combat.CombatSession.withinExitRegenWindow(player),
+					"9 ticks must still be inside the configured 10-tick exit window");
+			seedLeftAt(player, now - 10);
+			helper.assertFalse(dev.g2xmc.combat.CombatSession.withinExitRegenWindow(player),
+					"10 ticks must expire the configured 10-tick exit window");
+			helper.succeed();
+		} finally {
+			dev.g2xmc.combat.CombatSession.clear(player.getUUID());
+			ServerConfig.reset();
+		}
 	}
 
 	/**

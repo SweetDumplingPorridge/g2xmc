@@ -5,6 +5,7 @@ import java.util.Map;
 import java.util.UUID;
 
 import dev.g2xmc.G2xmc;
+import dev.g2xmc.config.ServerConfig;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
@@ -18,8 +19,11 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
  *
  * <p>G2 rule (plan v5 §1): at 0 HP a combat-mode player becomes invulnerable,
  * cannot aim down sights, may still fire the secondary weapon, moves very
- * slowly, and dies after {@link #TIMEOUT_TICKS} (10 s) unless another
- * combat-mode player is nearby, in which case they can be revived.
+ * slowly, and dies after the configured timeout (default {@link #TIMEOUT_TICKS},
+ * 10 s) unless another combat-mode player is nearby, in which case they can be
+ * revived. The active timings come from
+ * {@code ServerConfig.current().combat().downed()} (D103); the public constants
+ * on this class are the shipped defaults.
  *
  * <h2>Why health is set to 1 instead of 0</h2>
  * Vanilla treats {@code health <= 0} as dead and retries the death every tick, so
@@ -31,13 +35,13 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
  * treated as death, a respawn clears the state, and a disconnect drops it.
  */
 public final class Downed {
-	/** How long a downed player survives with nobody around, in ticks (10 s). */
+	/** Default timeout in ticks (10 s); overridden by {@code combat.downed.timeoutTicks}. */
 	public static final int TIMEOUT_TICKS = 200;
 	/** Health value used while downed; see the class comment. */
 	public static final float FLOOR_HEALTH = 1.0f;
-	/** Fraction of max health restored on a revive. */
+	/** Default revive fraction; overridden by {@code combat.downed.reviveHealthFraction}. */
 	public static final double REVIVE_HEALTH_FRACTION = 0.20;
-	/** How close a combat-mode ally has to be to keep the downed player alive. */
+	/** Default ally radius in blocks; overridden by {@code combat.downed.allyRadius}. */
 	public static final double ALLY_RADIUS = 8.0;
 	/** Movement penalty while downed (additive-multiplied total). */
 	private static final double SLOW_AMOUNT = -0.85;
@@ -106,7 +110,8 @@ public final class Downed {
 		}
 		int next = ticks + 1;
 		DOWNED.put(player.getUUID(), next);
-		return next >= TIMEOUT_TICKS;
+		int timeoutTicks = ServerConfig.current().combat().downed().timeoutTicks();
+		return next >= timeoutTicks;
 	}
 
 	/** True when another combat-mode player is close enough to revive. */
@@ -114,6 +119,8 @@ public final class Downed {
 		if (!(player.level() instanceof ServerLevel level)) {
 			return false;
 		}
+		double allyRadius = ServerConfig.current().combat().downed().allyRadius();
+		double radiusSquared = allyRadius * allyRadius;
 		for (ServerPlayer other : level.players()) {
 			if (other == player || !other.isAlive() || isDowned(other)) {
 				continue;
@@ -121,7 +128,7 @@ public final class Downed {
 			if (!CombatState.isActive(other.getUUID())) {
 				continue;
 			}
-			if (other.distanceToSqr(player) <= ALLY_RADIUS * ALLY_RADIUS) {
+			if (other.distanceToSqr(player) <= radiusSquared) {
 				return true;
 			}
 		}
@@ -139,8 +146,9 @@ public final class Downed {
 		}
 		clear(player.getUUID());
 		unrestrict(player);
+		double reviveFraction = ServerConfig.current().combat().downed().reviveHealthFraction();
 		float restored = (float) Math.max(FLOOR_HEALTH,
-				player.getMaxHealth() * REVIVE_HEALTH_FRACTION);
+				player.getMaxHealth() * reviveFraction);
 		player.setHealth(Math.min(player.getMaxHealth(), restored));
 		// The revive is a deliberate increase: without this the combat session's
 		// per-tick regen rollback would force the player straight back to 1 HP.

@@ -103,6 +103,7 @@
 | [D100](#d100--s6-1-听觉记忆只读) | 2026-12-15 | S6-1：听觉记忆（只读）`HearingMemory` + `NoiseBus#lastHeard` | 已实现（Draft PR，分支 `feat/20261215-s6-1-hearing-memory`）；只记录、不迁移状态、不改 AI；S6-2 迁移条件待 owner；实机/多人 NOT RUN |
 | [D101](#d101--s6-2-听觉优先警觉状态机与服务端配置) | 2026-12-15 | S6-2：听觉优先警觉状态机（CALM/SUSPICIOUS/SEARCHING/COMBAT/RETURN）+ `InvestigateNoiseGoal` + 服务端统一配置 `config/g2xmc-server.json`（`hearing`/`noise`） | 已随 #90 合入 main `b9e87a3`（记录 #91 `857f050`）；**取代 D95 的最近玩家 `setTarget`**，保留 `AABB.ofSize(position,2r,r,2r)` 盒；**修订二**：DWELL 继续占用 `MOVE`、同 tick 优先听觉仲裁（`vision.confirmTicks=1`）；**修订三**：已有追击目标（含原版反击 target）在升级声音下清 target 并进 SEARCHING/导航声源，低响度单条不打断；**修订四**：`SUSPICIOUS`/`SEARCHING`/`RETURN` 期间 `setTarget` 拒绝非视觉目标（封住末影人 `EndermanLookForPlayerGoal` 无 timestamp 重取与 5 身体受击假状态；`CALM` 对视/反击保留）；**修订四第 4 条（`SEARCHING` 受击抑制不切 `COMBAT`）已被 D102 取代**，其余口径保持；实机/专服/多人/寻路 NOT RUN |
 | [D102](#d102--s6-3-受击反击优先于搜索blacklist-式-lkp) | 2026-12-16 | S6-3：受击反击优先于搜索/返回（Blacklist 式分级感知与 LKP）：伤害事件直接进入 `COMBAT` 锁定攻击者 | 已实现（Draft PR，分支 `feat/20261216-retaliation-priority`，基线 `f0d50e8`）；逻辑服务端 `ServerLivingEntityEvents.AFTER_DAMAGE`（`damageTaken > 0`、有效活体攻击者），任意状态→`COMBAT`、target=攻击者、LKP=攻击者位置、丢视线计时清零、清调查阶段/视觉进度/重复线索、保留 `lastConsumedSequence` 与已有 anchor；D101 的 COMBAT 声音规则与非受击 `blocksTargetAcquisition` 拒绝保持不变；不新增配置键/不改客户端/网络/渲染/依赖/版本/Mixin；398 单测 / 47 类、278 GameTest；实机/专服/多人/寻路/5 身体攻击/配置读写 NOT RUN |
+| [D103](#d103--服务端配置combat-模块downedsession) | 2026-12-16 | 服务端配置：combat 模块（`downed`/`session`）5 个值迁移，默认值与玩法严格不变 | 已实现（Draft PR，分支 `feat/20261216-combat-config`，基线 `554887b`）；`ServerConfig` 新增 `combat.downed.{timeoutTicks,reviveHealthFraction,allyRadius}` 与 `combat.session.{reentryCooldownTicks,exitRegenWindowTicks}`，默认来自现有 public 常量；缺省/缺模块/缺键→默认、错类型 WARN+默认、越界 WARN+夹取；`Downed`/`CombatSession` 逻辑改读 `ServerConfig.current().combat()`（不缓存）；`apply` 日志含 combat 值、`reset` 自动恢复；其余 combat 模块未迁（后续 D104+）；402 单测 / 47 类、282 GameTest；实机/专服/多人/配置热改/外部路径 NOT RUN |
 
 ---
 
@@ -3340,3 +3341,87 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
   专服目录下 `config/g2xmc-server.json` 读写、`HURT` 噪音发射点（仍待 owner）均 `NOT RUN`。
   GameTest 只证明无头逻辑，不构成实机 PASS。
 - **编号说明**：D101 已占用；本条按 **D102** 落地；下一号 **D103**。
+
+## D103 — 服务端配置：combat 模块（downed/session）
+
+- **日期**：2026-12-16
+- **状态**：已实现（Draft PR，分支 `feat/20261216-combat-config` / `.wt/combat-config`，基线 `main` = `554887b`，产品源码同 `d5ee5b2` + #99 测试夹具）。按 `docs/PLAN.md` §10 的「服务端配置按模块迁移」，本轮只迁移 `combat.downed` 与 `combat.session` 的 5 个值：**默认值与玩法平衡严格保持现状，不改客户端/网络/渲染/依赖/版本/Mixin**。
+- **背景**：D101 建立了服务端统一配置 `config/g2xmc-server.json`（`hearing`/`noise`），并规定存量参数按模块逐个迁移、不塞进无关 PR。`Downed` 与 `CombatSession` 的 5 个常量仍是硬编码，运维/调试无法在不改代码的情况下调整倒地超时、救起比例、友军半径、重进冷却与退出回血窗口；本轮只把这 5 个值接入同一配置入口。
+- **JSON 形状 / 键名 / 单位 / 默认 / 范围**：
+
+  ```json
+  {
+    "combat": {
+      "downed": {
+        "timeoutTicks": 200,
+        "reviveHealthFraction": 0.20,
+        "allyRadius": 8.0
+      },
+      "session": {
+        "reentryCooldownTicks": 600,
+        "exitRegenWindowTicks": 200
+      }
+    }
+  }
+  ```
+
+  | 配置键 | 默认 | 单位 / 范围 |
+  | --- | ---: | --- |
+  | `combat.downed.timeoutTicks` | 200 | tick，1–1200 |
+  | `combat.downed.reviveHealthFraction` | 0.20 | 比例（`maxHealth × fraction`），0.0–1.0 |
+  | `combat.downed.allyRadius` | 8.0 | 格，0.0–64.0 |
+  | `combat.session.reentryCooldownTicks` | 600 | tick，0–2400（0 = 关闭冷却） |
+  | `combat.session.exitRegenWindowTicks` | 200 | tick，0–1200（0 = 关闭窗口） |
+
+- **默认值唯一来源**：`ServerConfig.Combat.Downed.DEFAULTS` 直接引用
+  `Downed.TIMEOUT_TICKS` / `Downed.REVIVE_HEALTH_FRACTION` / `Downed.ALLY_RADIUS`，
+  `ServerConfig.Combat.Session.DEFAULTS` 直接引用
+  `CombatSession.REENTRY_COOLDOWN_TICKS` / `CombatSession.EXIT_REGEN_WINDOW_TICKS`；
+  现有 public 常量保留（测试/兼容用）并注明是配置默认值，避免两份真值漂移。
+  `ServerConfig.DEFAULTS` 包含 `Combat.DEFAULTS`；`ServerState.reset` 既有的
+  `ServerConfig.reset()` 会自动恢复默认；`ServerConfig.apply` 的日志追加 5 个 combat 当前值。
+- **非法值处理**：缺文件/缺 `combat` 模块/缺 `downed`/`session` 子节/缺键 → 静默默认；
+  `downed`/`session` 或 `combat` 不是对象 → WARN + 该节默认；类型错误（字符串/布尔/对象/小数
+  写进整数字段等）→ WARN + 该项默认；数值越界 → WARN + 夹取到声明范围（含上下界可达）；
+  记录构造器同样校验范围/有限值（解析后二次兜底）。
+- **代码接线**：`Downed.tick(player, allyNearby)` 的超时比较读
+  `ServerConfig.current().combat().downed().timeoutTicks()`；`Downed.revive` 用
+  `getMaxHealth() * reviveHealthFraction` 且不低于 `FLOOR_HEALTH`（并保持 `≤ getMaxHealth()`）；
+  `Downed.hasNearbyAlly` 用 `allyRadius` 的平方比较；`CombatSession.withinReentryCooldown` /
+  `withinExitRegenWindow` 读 `ServerConfig.current().combat().session()` 对应 tick；
+  `within(player, ticks)` 原样保留（`ticks = 0` 时 `elapsed < 0` 恒假，即关闭该窗口）。
+  `Downed` / `CombatSession` 不缓存配置，每次调用都读 `ServerConfig.current()`（逻辑服务端线程），
+  与 `HearingController` 的配置口径一致。
+- **本轮未迁移（后续模块，另开 D104+）**：`CombatRoll`、`AimState`、`WeaponSwap`、
+  `CombatEating`、`CombatBackpack`、`CombatResources`、伤害/护甲常量等**不在本轮**；
+  不一次性全迁。`docs/PLAN.md` §10 已记录当前迁移进度（`hearing`/`noise` = D101，
+  `combat.downed`/`combat.session` = D103）与上述后续模块清单。
+- **测试（本机 JDK 25，`.wt/combat-config`，基线 `554887b`）**：
+  - `cleanTest build` **402 单测 / 47 类**（0 失败 0 错误 0 跳过；基线 398 + 4 条新单测，全部在
+    `ServerConfigTest`：`combatDefaultsMatchTheShippedConstantsAndMissingSectionsFallBack`
+    断言 5 个默认值等于现有常量且缺模块/缺节回退；`partialCombatConfigOnlyChangesNamedKeysAndLeavesOtherModulesAlone`
+    断言半缺只改点名键且 hearing/noise 互不影响、反向亦成立；`combatWrongTypesFallBackToDefaults`
+    覆盖错类型与非对象节；`combatOutOfRangeValuesAreClamped` 覆盖 5 个键上下界夹取与边界值可用）。
+    既有 `applyInstallsTheModelAndResetRestoresDefaults` 追加 combat 当前值/恢复默认断言。
+  - `runGameTest` **`All 282 required tests passed`**（`282 GAME TESTS COMPLETE`；基线 278 + 4 条新
+    GameTest，复用 `SliceGameTest` 现有 downed/session 夹具）：`configuredDownedTimeoutChangesTheExpiryTick`
+    （默认 200 在第 5 tick 不超时；配置 `timeoutTicks=5` 第 4 tick 不超时、第 5 tick 超时）、
+    `configuredReviveFractionRestoresTheConfiguredFraction`（默认 0.20；配置 0.5 → 0.5×maxHealth；
+    配置 0.0 → 仍不低于 `FLOOR_HEALTH`）、`configuredAllyRadiusChangesTheNearbyAllyResult`
+    （10 格友军在默认 8 格外为 false，配置 12 为 true，配置 2 又为 false）、
+    `configuredSessionWindowsChangeThePredicates`（默认 0 tick 时两个窗口为 true；配置两者为 0
+    后 `within…` 均翻转为 false；配置 5/10 后按 4/5/9/10 tick 精确翻边界）。既有 downed/session
+    测试全部保留并通过，默认行为不变。
+  - **反向验证（改坏 → 精确失败 → 恢复；3 条）**：
+    1. 把 `Downed.tick` 的超时读回常量 `TIMEOUT_TICKS` → GameTest 精确失败：
+       `- g2xmc:slice_game_test_configured_downed_timeout_changes_the_expiry_tick: configured timeoutTicks=5 must expire exactly on tick 5 on tick 0`（`1 required tests failed`）；
+    2. 把 `CombatSession.withinReentryCooldown` 读回常量 `REENTRY_COOLDOWN_TICKS` → GameTest 精确失败：
+       `- g2xmc:slice_game_test_configured_session_windows_change_the_predicates: configured reentryCooldownTicks=0 must disable the cooldown on tick 0`（`1 required tests failed`）；
+    3. 临时去掉 `allyRadius` 的越界夹取（解析上限 64→128，并同步放宽记录构造器校验）→ 单测精确失败：
+       `ServerConfigTest > combatOutOfRangeValuesAreClamped() FAILED — org.opentest4j.AssertionFailedError: allyRadius above 64 clamps to 64.0 ==> expected: <64.0> but was: <99.0>`。
+    三处恢复后重跑 `cleanTest build` **402/47**、`runGameTest` **282/282 全绿**，无探针/日志残留。
+- **NOT RUN / 不声称**：真实客户端、专用服务端/多人同步、真实专服目录下
+  `config/g2xmc-server.json` 读写与 `-Dg2xmc.config` 外部路径实跑、配置热重载（本设计只在
+  `SERVER_STARTING` 读取一次，不热改）、真实游戏内手感/数值平衡、其它已迁移模块在真实环境中的
+  交互；`runGameTest` 只证明无头逻辑，不构成实机 PASS。
+- **编号说明**：D102 已占用；本条按 **D103** 落地；下一号 **D104**。
