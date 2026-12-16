@@ -313,7 +313,8 @@ Contractual constraints:
 
 ## 10. Server-side configuration — migrate by module
 (owner/cloud instruction recorded for S6-2, 2026-12-15; DECISIONS D101;
-combat module migrated under D103, 2026-12-16; combat.roll under D104, 2026-12-16)
+combat module migrated under D103, 2026-12-16; combat.roll under D104, 2026-12-16;
+combat.aim/swap under D105, 2026-12-16)
 
 - Server behaviour parameters live in the server-owned config
   (`config/g2xmc-server.json` on the logical server; `-Dg2xmc.config=<path>`
@@ -347,10 +348,15 @@ combat module migrated under D103, 2026-12-16; combat.roll under D104, 2026-12-1
     `combat.roll.cooldownTicks` (default 20 tick, 1–240).
     Defaults come from the existing public constants on `CombatRoll`; default
     behaviour is unchanged.
+  - `combat.aim` + `combat.swap` — migrated under **D105**:
+    `combat.aim.raiseTicks` (default 4 tick, 1–100),
+    `combat.aim.stillSpeedSqr` (default 0.0025, 0.0–1.0),
+    `combat.swap.baseTicks` (default 6 tick, 1–20; `MAX_SWAP_TICKS=20` remains
+    the hard ceiling). Defaults come from the existing public constants on
+    `AimState`/`WeaponSwap`; default behaviour is unchanged.
   - **Not migrated yet (follow-up modules, one decision/PR each)**:
-    `AimState`, `WeaponSwap`, `CombatEating`, `CombatBackpack`,
-    `CombatResources`, and the damage/armour constants. Do not bulk-migrate them
-    into an unrelated change.
+    `CombatEating`, `CombatBackpack`, `CombatResources`, and the damage/armour
+    constants. Do not bulk-migrate them into an unrelated change.
 
 ---
 

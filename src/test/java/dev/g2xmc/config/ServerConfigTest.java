@@ -427,6 +427,73 @@ class ServerConfigTest {
 	}
 
 	@Test
+	void combatAimSwapDefaultsMatchShippedConstants() {
+		ServerConfig.Combat.Aim aim = ServerConfig.DEFAULTS.combat().aim();
+		ServerConfig.Combat.Swap swap = ServerConfig.DEFAULTS.combat().swap();
+		assertEquals(dev.g2xmc.combat.AimState.RAISE_TICKS, aim.raiseTicks(),
+				"combat.aim.raiseTicks default must come from the shipped constant");
+		assertEquals(dev.g2xmc.combat.AimState.STILL_SPEED_SQR, aim.stillSpeedSqr(), 0.0,
+				"combat.aim.stillSpeedSqr default must come from the shipped constant");
+		assertEquals(dev.g2xmc.combat.WeaponSwap.BASE_SWAP_TICKS, swap.baseTicks(),
+				"combat.swap.baseTicks default must come from the shipped constant");
+		assertEquals(ServerConfig.Combat.DEFAULTS, ServerConfig.parse("""
+				{"combat": {}}
+				""").combat(), "missing aim/swap sections must use defaults");
+	}
+
+	@Test
+	void partialCombatAimSwapConfigOnlyChangesNamedKeys() {
+		ServerConfig parsed = ServerConfig.parse("""
+				{"combat":{"aim":{"raiseTicks":8},"swap":{"baseTicks":10}}}
+				""");
+		assertEquals(8, parsed.combat().aim().raiseTicks(), "the named raiseTicks key must change");
+		assertEquals(10, parsed.combat().swap().baseTicks(), "the named baseTicks key must change");
+		assertEquals(ServerConfig.Combat.Aim.DEFAULTS.stillSpeedSqr(),
+				parsed.combat().aim().stillSpeedSqr(), 0.0,
+				"a missing stillSpeedSqr key must keep its default");
+		assertEquals(ServerConfig.Combat.Roll.DEFAULTS, parsed.combat().roll(),
+				"the aim/swap sections must not change roll defaults");
+		assertEquals(ServerConfig.Combat.Downed.DEFAULTS, parsed.combat().downed(),
+				"the aim/swap sections must not change downed defaults");
+		assertEquals(ServerConfig.Hearing.DEFAULTS, parsed.hearing(),
+				"the aim/swap sections must not change hearing defaults");
+	}
+
+	@Test
+	void combatAimSwapWrongTypesFallBackToDefaults() {
+		ServerConfig wrongTypes = ServerConfig.parse("""
+				{"combat":{"aim":{"raiseTicks":"slow","stillSpeedSqr":true},
+				"swap":{"baseTicks":2.5}}}
+				""");
+		assertEquals(ServerConfig.Combat.Aim.DEFAULTS, wrongTypes.combat().aim(),
+				"every wrong-typed aim value must fall back to its default");
+		assertEquals(ServerConfig.Combat.Swap.DEFAULTS, wrongTypes.combat().swap(),
+				"a wrong-typed swap value must fall back to its default");
+		assertEquals(ServerConfig.Combat.DEFAULTS, ServerConfig.parse("""
+				{"combat":{"aim":[],"swap":"fast"}}
+				""").combat(), "non-object aim/swap sections must use defaults");
+	}
+
+	@Test
+	void combatAimSwapOutOfRangeValuesAreClamped() {
+		ServerConfig high = ServerConfig.parse("""
+				{"combat":{"aim":{"raiseTicks":999,"stillSpeedSqr":99.0},
+				"swap":{"baseTicks":999}}}
+				""");
+		assertEquals(100, high.combat().aim().raiseTicks(), "raiseTicks clamps to 100");
+		assertEquals(1.0, high.combat().aim().stillSpeedSqr(), 0.0, "stillSpeedSqr clamps to 1.0");
+		assertEquals(20, high.combat().swap().baseTicks(), "baseTicks clamps to 20");
+
+		ServerConfig low = ServerConfig.parse("""
+				{"combat":{"aim":{"raiseTicks":0,"stillSpeedSqr":-1.0},
+				"swap":{"baseTicks":0}}}
+				""");
+		assertEquals(1, low.combat().aim().raiseTicks(), "raiseTicks clamps to 1");
+		assertEquals(0.0, low.combat().aim().stillSpeedSqr(), 0.0, "stillSpeedSqr clamps to 0.0");
+		assertEquals(1, low.combat().swap().baseTicks(), "baseTicks clamps to 1");
+	}
+
+	@Test
 	void applyInstallsTheModelAndResetRestoresDefaults() {
 		ServerConfig configured = ServerConfig.parse("""
 				{
@@ -436,7 +503,9 @@ class ServerConfigTest {
 				    "downed": {"timeoutTicks": 5, "reviveHealthFraction": 0.5, "allyRadius": 4.0},
 				    "session": {"reentryCooldownTicks": 0, "exitRegenWindowTicks": 10},
 				    "roll": {"invulnerableTicks": 11, "slideInvulnerableTicks": 12,
-				             "speed": 2.0, "slideSpeed": 2.5, "cooldownTicks": 7}
+				             "speed": 2.0, "slideSpeed": 2.5, "cooldownTicks": 7},
+				    "aim": {"raiseTicks": 13, "stillSpeedSqr": 0.25},
+				    "swap": {"baseTicks": 9}
 				  }
 				}
 				""");
@@ -467,6 +536,12 @@ class ServerConfigTest {
 				"apply must expose the configured combat.roll slide speed");
 		assertEquals(7, ServerConfig.current().combat().roll().cooldownTicks(),
 				"apply must expose the configured combat.roll cooldown");
+		assertEquals(13, ServerConfig.current().combat().aim().raiseTicks(),
+				"apply must expose the configured combat.aim raiseTicks");
+		assertEquals(0.25, ServerConfig.current().combat().aim().stillSpeedSqr(), 0.0,
+				"apply must expose the configured combat.aim stillSpeedSqr");
+		assertEquals(9, ServerConfig.current().combat().swap().baseTicks(),
+				"apply must expose the configured combat.swap baseTicks");
 
 		ServerConfig.reset();
 		assertSame(ServerConfig.DEFAULTS, ServerConfig.current(),

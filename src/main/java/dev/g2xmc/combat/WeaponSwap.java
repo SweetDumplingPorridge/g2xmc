@@ -4,6 +4,7 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 
+import dev.g2xmc.config.ServerConfig;
 import dev.g2xmc.player.CharacterState;
 import dev.g2xmc.player.EffectiveStats;
 import dev.g2xmc.player.Profiles;
@@ -64,7 +65,8 @@ public final class WeaponSwap {
 		if (involvesMelee) {
 			return (int) Math.max(1, Math.min(MAX_SWAP_TICKS, Math.round(attackDelay / 2.0)));
 		}
-		double scaled = BASE_SWAP_TICKS / Math.max(0.1, 1.0 + swapPercent);
+		double scaled = ServerConfig.current().combat().swap().baseTicks()
+				/ Math.max(0.1, 1.0 + swapPercent);
 		return (int) Math.max(1, Math.min(MAX_SWAP_TICKS, Math.round(scaled)));
 	}
 
