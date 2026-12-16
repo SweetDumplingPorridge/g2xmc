@@ -4,6 +4,7 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 
+import dev.g2xmc.config.ServerConfig;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -30,17 +31,21 @@ import net.minecraft.world.phys.Vec3;
  * <p>Not implemented: the lowered body profile of a slide. That is a camera/pose
  * change with no vanilla public API and no `src/main` equivalent; it needs client
  * work and is recorded as a gap instead of faking it with a swimming pose.
+ *
+ * <p><b>Configuration.</b> The speeds, invulnerability windows and base cooldown
+ * read {@code ServerConfig.current().combat().roll()} (D104); the public
+ * constants on this class are the shipped defaults.
  */
 public final class CombatRoll {
-	/** Invulnerability granted by a roll, in ticks (DEX 「翻滚无敌」 expressed in ticks). */
+	/** Default invulnerability granted by a roll, in ticks; overridden by {@code combat.roll.invulnerableTicks}. */
 	public static final int ROLL_INVULNERABLE_TICKS = 8;
-	/** Invulnerability granted by a slide: shorter, it is an approach move. */
+	/** Default invulnerability granted by a slide; overridden by {@code combat.roll.slideInvulnerableTicks}. */
 	public static final int SLIDE_INVULNERABLE_TICKS = 6;
-	/** Horizontal speed in blocks/tick for a roll. */
+	/** Default horizontal speed in blocks/tick for a roll; overridden by {@code combat.roll.speed}. */
 	public static final double ROLL_SPEED = 1.2;
-	/** Horizontal speed in blocks/tick for a slide. */
+	/** Default horizontal speed in blocks/tick for a slide; overridden by {@code combat.roll.slideSpeed}. */
 	public static final double SLIDE_SPEED = 1.55;
-	/** Base cooldown before the {@code roll_cooldown_percent} channel applies. */
+	/** Default base cooldown before the {@code roll_cooldown_percent} channel applies; overridden by {@code combat.roll.cooldownTicks}. */
 	public static final int COOLDOWN_TICKS = 20;
 
 	private static final Map<UUID, Long> READY_AT = new HashMap<>();
@@ -87,6 +92,7 @@ public final class CombatRoll {
 			player.sendOverlayMessage(net.minecraft.network.chat.Component.literal("耐力不足 — 无法翻滚"));
 			return false;
 		}
+		ServerConfig.Combat.Roll config = ServerConfig.current().combat().roll();
 		READY_AT.put(player.getUUID(), now + cooldownTicks(player));
 
 		Vec3 look = player.getLookAngle();
@@ -95,7 +101,7 @@ public final class CombatRoll {
 			horizontal = Vec3.directionFromRotation(0, player.getYRot());
 			horizontal = new Vec3(horizontal.x, 0, horizontal.z);
 		}
-		double speed = slide ? SLIDE_SPEED : ROLL_SPEED;
+		double speed = slide ? config.slideSpeed() : config.speed();
 		horizontal = horizontal.normalize().scale(speed);
 
 		// A roll adds a small hop so it reads as an evasive move; a slide stays on
@@ -104,7 +110,7 @@ public final class CombatRoll {
 				: Math.max(player.getDeltaMovement().y, 0.12);
 		player.setDeltaMovement(horizontal.x, vy, horizontal.z);
 		player.hurtMarked = true;
-		int iFrames = slide ? SLIDE_INVULNERABLE_TICKS : ROLL_INVULNERABLE_TICKS;
+		int iFrames = slide ? config.slideInvulnerableTicks() : config.invulnerableTicks();
 		player.invulnerableTime = Math.max(player.invulnerableTime, iFrames);
 
 		level.sendParticles(slide ? ParticleTypes.POOF : ParticleTypes.CLOUD,
@@ -124,7 +130,8 @@ public final class CombatRoll {
 		double percent = dev.g2xmc.stats.StatMath.channel(
 				dev.g2xmc.player.EffectiveStats.of(player, state),
 				dev.g2xmc.stats.StatChannel.ROLL_COOLDOWN_PERCENT);
-		return (int) Math.max(1, Math.round(COOLDOWN_TICKS * (1.0 + percent)));
+		int base = ServerConfig.current().combat().roll().cooldownTicks();
+		return (int) Math.max(1, Math.round(base * (1.0 + percent)));
 	}
 
 	public static long remaining(UUID player, long gameTime) {

@@ -348,6 +348,85 @@ class ServerConfigTest {
 	}
 
 	@Test
+	void combatRollDefaultsMatchShippedConstants() {
+		ServerConfig.Combat.Roll roll = ServerConfig.DEFAULTS.combat().roll();
+		assertEquals(dev.g2xmc.combat.CombatRoll.ROLL_INVULNERABLE_TICKS, roll.invulnerableTicks(),
+				"combat.roll.invulnerableTicks default must come from the shipped constant");
+		assertEquals(dev.g2xmc.combat.CombatRoll.SLIDE_INVULNERABLE_TICKS,
+				roll.slideInvulnerableTicks(),
+				"combat.roll.slideInvulnerableTicks default must come from the shipped constant");
+		assertEquals(dev.g2xmc.combat.CombatRoll.ROLL_SPEED, roll.speed(), 0.0,
+				"combat.roll.speed default must come from the shipped constant");
+		assertEquals(dev.g2xmc.combat.CombatRoll.SLIDE_SPEED, roll.slideSpeed(), 0.0,
+				"combat.roll.slideSpeed default must come from the shipped constant");
+		assertEquals(dev.g2xmc.combat.CombatRoll.COOLDOWN_TICKS, roll.cooldownTicks(),
+				"combat.roll.cooldownTicks default must come from the shipped constant");
+		assertEquals(ServerConfig.Combat.DEFAULTS, ServerConfig.parse("""
+				{"combat": {}}
+				""").combat(), "a missing combat.roll section must use defaults");
+	}
+
+	@Test
+	void partialCombatRollConfigOnlyChangesNamedKeys() {
+		ServerConfig parsed = ServerConfig.parse("""
+				{"combat":{"roll":{"speed":2.0,"cooldownTicks":5}}}
+				""");
+		ServerConfig.Combat.Roll roll = parsed.combat().roll();
+		assertEquals(2.0, roll.speed(), 0.0, "the named speed key must change");
+		assertEquals(5, roll.cooldownTicks(), "the named cooldown key must change");
+		assertEquals(ServerConfig.Combat.Roll.DEFAULTS.invulnerableTicks(), roll.invulnerableTicks(),
+				"a missing roll key must keep its default");
+		assertEquals(ServerConfig.Combat.Roll.DEFAULTS.slideSpeed(), roll.slideSpeed(), 0.0,
+				"a missing roll key must keep its default");
+		assertEquals(ServerConfig.Combat.Downed.DEFAULTS, parsed.combat().downed(),
+				"the roll section must not change downed defaults");
+		assertEquals(ServerConfig.Combat.Session.DEFAULTS, parsed.combat().session(),
+				"the roll section must not change session defaults");
+		assertEquals(ServerConfig.Hearing.DEFAULTS, parsed.hearing(),
+				"the roll section must not change hearing defaults");
+		assertEquals(ServerConfig.Noise.DEFAULTS, parsed.noise(),
+				"the roll section must not change noise defaults");
+	}
+
+	@Test
+	void combatRollWrongTypesFallBackToDefaults() {
+		ServerConfig wrongTypes = ServerConfig.parse("""
+				{"combat":{"roll":{"invulnerableTicks":"far","slideInvulnerableTicks":true,
+				"speed":{"x":1},"slideSpeed":null,"cooldownTicks":10.5}}}
+				""");
+		assertEquals(ServerConfig.Combat.Roll.DEFAULTS, wrongTypes.combat().roll(),
+				"every wrong-typed roll value must fall back to its default");
+		assertEquals(ServerConfig.Combat.DEFAULTS, ServerConfig.parse("""
+				{"combat":{"roll":[]}}
+				""").combat(), "a non-object roll section must use defaults");
+	}
+
+	@Test
+	void combatRollOutOfRangeValuesAreClamped() {
+		ServerConfig high = ServerConfig.parse("""
+				{"combat":{"roll":{"invulnerableTicks":999,"slideInvulnerableTicks":999,
+				"speed":99.0,"slideSpeed":99.0,"cooldownTicks":999}}}
+				""");
+		assertEquals(100, high.combat().roll().invulnerableTicks(), "invulnerableTicks clamps to 100");
+		assertEquals(100, high.combat().roll().slideInvulnerableTicks(),
+				"slideInvulnerableTicks clamps to 100");
+		assertEquals(4.0, high.combat().roll().speed(), 0.0, "speed clamps to 4.0");
+		assertEquals(4.0, high.combat().roll().slideSpeed(), 0.0, "slideSpeed clamps to 4.0");
+		assertEquals(240, high.combat().roll().cooldownTicks(), "cooldownTicks clamps to 240");
+
+		ServerConfig low = ServerConfig.parse("""
+				{"combat":{"roll":{"invulnerableTicks":-1,"slideInvulnerableTicks":-1,
+				"speed":-1.0,"slideSpeed":-1.0,"cooldownTicks":0}}}
+				""");
+		assertEquals(0, low.combat().roll().invulnerableTicks(), "invulnerableTicks clamps to 0");
+		assertEquals(0, low.combat().roll().slideInvulnerableTicks(),
+				"slideInvulnerableTicks clamps to 0");
+		assertEquals(0.0, low.combat().roll().speed(), 0.0, "speed clamps to 0.0");
+		assertEquals(0.0, low.combat().roll().slideSpeed(), 0.0, "slideSpeed clamps to 0.0");
+		assertEquals(1, low.combat().roll().cooldownTicks(), "cooldownTicks clamps to 1");
+	}
+
+	@Test
 	void applyInstallsTheModelAndResetRestoresDefaults() {
 		ServerConfig configured = ServerConfig.parse("""
 				{
@@ -355,7 +434,9 @@ class ServerConfigTest {
 				  "noise": {"blocksPerLoudness": 4.0},
 				  "combat": {
 				    "downed": {"timeoutTicks": 5, "reviveHealthFraction": 0.5, "allyRadius": 4.0},
-				    "session": {"reentryCooldownTicks": 0, "exitRegenWindowTicks": 10}
+				    "session": {"reentryCooldownTicks": 0, "exitRegenWindowTicks": 10},
+				    "roll": {"invulnerableTicks": 11, "slideInvulnerableTicks": 12,
+				             "speed": 2.0, "slideSpeed": 2.5, "cooldownTicks": 7}
 				  }
 				}
 				""");
@@ -376,6 +457,16 @@ class ServerConfigTest {
 				"apply must expose the configured combat.session reentry cooldown");
 		assertEquals(10, ServerConfig.current().combat().session().exitRegenWindowTicks(),
 				"apply must expose the configured combat.session exit window");
+		assertEquals(11, ServerConfig.current().combat().roll().invulnerableTicks(),
+				"apply must expose the configured combat.roll roll invulnerability");
+		assertEquals(12, ServerConfig.current().combat().roll().slideInvulnerableTicks(),
+				"apply must expose the configured combat.roll slide invulnerability");
+		assertEquals(2.0, ServerConfig.current().combat().roll().speed(), 0.0,
+				"apply must expose the configured combat.roll speed");
+		assertEquals(2.5, ServerConfig.current().combat().roll().slideSpeed(), 0.0,
+				"apply must expose the configured combat.roll slide speed");
+		assertEquals(7, ServerConfig.current().combat().roll().cooldownTicks(),
+				"apply must expose the configured combat.roll cooldown");
 
 		ServerConfig.reset();
 		assertSame(ServerConfig.DEFAULTS, ServerConfig.current(),

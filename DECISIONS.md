@@ -104,6 +104,7 @@
 | [D101](#d101--s6-2-听觉优先警觉状态机与服务端配置) | 2026-12-15 | S6-2：听觉优先警觉状态机（CALM/SUSPICIOUS/SEARCHING/COMBAT/RETURN）+ `InvestigateNoiseGoal` + 服务端统一配置 `config/g2xmc-server.json`（`hearing`/`noise`） | 已随 #90 合入 main `b9e87a3`（记录 #91 `857f050`）；**取代 D95 的最近玩家 `setTarget`**，保留 `AABB.ofSize(position,2r,r,2r)` 盒；**修订二**：DWELL 继续占用 `MOVE`、同 tick 优先听觉仲裁（`vision.confirmTicks=1`）；**修订三**：已有追击目标（含原版反击 target）在升级声音下清 target 并进 SEARCHING/导航声源，低响度单条不打断；**修订四**：`SUSPICIOUS`/`SEARCHING`/`RETURN` 期间 `setTarget` 拒绝非视觉目标（封住末影人 `EndermanLookForPlayerGoal` 无 timestamp 重取与 5 身体受击假状态；`CALM` 对视/反击保留）；**修订四第 4 条（`SEARCHING` 受击抑制不切 `COMBAT`）已被 D102 取代**，其余口径保持；实机/专服/多人/寻路 NOT RUN |
 | [D102](#d102--s6-3-受击反击优先于搜索blacklist-式-lkp) | 2026-12-16 | S6-3：受击反击优先于搜索/返回（Blacklist 式分级感知与 LKP）：伤害事件直接进入 `COMBAT` 锁定攻击者 | 已实现（Draft PR，分支 `feat/20261216-retaliation-priority`，基线 `f0d50e8`）；逻辑服务端 `ServerLivingEntityEvents.AFTER_DAMAGE`（`damageTaken > 0`、有效活体攻击者），任意状态→`COMBAT`、target=攻击者、LKP=攻击者位置、丢视线计时清零、清调查阶段/视觉进度/重复线索、保留 `lastConsumedSequence` 与已有 anchor；D101 的 COMBAT 声音规则与非受击 `blocksTargetAcquisition` 拒绝保持不变；不新增配置键/不改客户端/网络/渲染/依赖/版本/Mixin；398 单测 / 47 类、278 GameTest；实机/专服/多人/寻路/5 身体攻击/配置读写 NOT RUN |
 | [D103](#d103--服务端配置combat-模块downedsession) | 2026-12-16 | 服务端配置：combat 模块（`downed`/`session`）5 个值迁移，默认值与玩法严格不变 | 已实现（Draft PR，分支 `feat/20261216-combat-config`，基线 `554887b`）；`ServerConfig` 新增 `combat.downed.{timeoutTicks,reviveHealthFraction,allyRadius}` 与 `combat.session.{reentryCooldownTicks,exitRegenWindowTicks}`，默认来自现有 public 常量；缺省/缺模块/缺键→默认、错类型 WARN+默认、越界 WARN+夹取；`Downed`/`CombatSession` 逻辑改读 `ServerConfig.current().combat()`（不缓存）；`apply` 日志含 combat 值、`reset` 自动恢复；其余 combat 模块未迁（后续 D104+）；402 单测 / 47 类、282 GameTest；实机/专服/多人/配置热改/外部路径 NOT RUN |
+| [D104](#d104--服务端配置combatroll-模块) | 2026-12-16 | 服务端配置：combat.roll 模块（翻滚/滑铲无敌、速度、冷却）5 个值迁移，默认行为不变 | 已实现（Draft PR，分支 `feat/20261216-combat-roll-config`，基线 `437883c`）；默认取现有 `CombatRoll` 常量 8/6/1.2/1.55/20；范围 0–100/0–100/0–4/0–4/1–240；缺省/错类型/越界按 D101 口径；`CombatRoll` 读 `ServerConfig.current().combat().roll()`；其余 combat 模块未迁 |
 
 ---
 
@@ -3425,3 +3426,19 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
   `SERVER_STARTING` 读取一次，不热改）、真实游戏内手感/数值平衡、其它已迁移模块在真实环境中的
   交互；`runGameTest` 只证明无头逻辑，不构成实机 PASS。
 - **编号说明**：D102 已占用；本条按 **D103** 落地；下一号 **D104**。
+
+## D104 — 服务端配置：combat.roll 模块
+
+- **日期**：2026-12-16
+- **背景**：按 D101/D103 的“服务端配置按模块迁移”要求，迁移 `CombatRoll` 的 5 个现有参数；默认值严格保持现状，不改玩法平衡。
+- **键/默认/范围**（JSON 位于 `combat.roll`）：
+  - `combat.roll.invulnerableTicks` = 8（tick，0–100）
+  - `combat.roll.slideInvulnerableTicks` = 6（tick，0–100）
+  - `combat.roll.speed` = 1.2（格/tick，0.0–4.0）
+  - `combat.roll.slideSpeed` = 1.55（格/tick，0.0–4.0）
+  - `combat.roll.cooldownTicks` = 20（tick，1–240）
+- **决策**：默认值直接引用现有 `CombatRoll` public 常量，避免两份真值；`CombatRoll.act` 读配置的速度与无敌 tick，`cooldownTicks` 读配置基数并保留 `max(1, round(base*(1+percent)))`；缺省/缺键→默认、错误类型 WARN+默认、越界 WARN+夹取；`apply` 日志含 roll 值，`reset` 恢复。
+- **未迁移**：`AimState`、`WeaponSwap`、`CombatEating`、`CombatBackpack`、`CombatResources`、伤害/护甲常量；后续另开 D105+，不批量迁移。
+- **测试**：`ServerConfigTest` 新增 4 条（默认对齐常量、半缺只改点名键、错类型回退、越界夹取），并在 apply 测试追加 roll 字段；`SliceGameTest` 新增 `configuredRollSettingsChangeTheMoveAndCooldown`（非默认 33/44/2.0/2.5/7 改变 roll 无敌/速度/冷却与 slide 无敌/速度）。本机 **406 单测 / 47 类、`All 283 required tests passed`**；反向验证：把 `CombatRoll` 的速度读回常量 `ROLL_SPEED/SLIDE_SPEED` → `configuredRollSettingsChangeTheMoveAndCooldown` 精确失败（`1 required tests failed`，断言 `configured speed=2.0 must apply`），恢复后 283/283 全绿。
+- **NOT RUN**：真实客户端、专服/多人、真实配置冷启动/外部路径/热重载、手感/平衡；GameTest 只证明无头逻辑。
+- **编号说明**：D103 已占用；本条按 **D104** 落地；下一号 **D105**。
