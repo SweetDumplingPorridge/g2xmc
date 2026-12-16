@@ -100,7 +100,7 @@
   `COMBAT` 再 `setTarget`，`blocksTargetAcquisition` 对非受击外部目标仍拒绝；D101 的 COMBAT 声音
   规则不变；丢视线 20 tick 后按 D101 去 LKP 搜索再返回。不新增配置键/不改客户端/网络/渲染/
   依赖/版本/Mixin；398 单测 / 47 类、278 GameTest；实机/专服/多人/寻路/5 身体攻击/配置读写 NOT RUN。
-- **服务端配置 combat 模块（D103，#102 Draft，分支 `feat/20261216-combat-config`）**：按 `docs/PLAN.md`
+- **服务端配置 combat 模块（D103，#102 已合入 `b774fb1`，分支 `feat/20261216-combat-config`）**：按 `docs/PLAN.md`
   §10 迁移 `combat.downed` + `combat.session` 共 5 个值（`timeoutTicks` 200/1–1200、
   `reviveHealthFraction` 0.20/0–1、`allyRadius` 8.0/0–64、`reentryCooldownTicks` 600/0–2400、
   `exitRegenWindowTicks` 200/0–1200），默认值直接取 `Downed`/`CombatSession` 现有 public 常量，
