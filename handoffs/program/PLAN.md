@@ -260,7 +260,7 @@
   **D105=#106（服务端配置 combat.aim/swap 模块，已合入 `cbad77f`）**，
   **D106=#108（服务端配置 combat.eating/backpack 模块，已合入 `e0b1e23`）**，
   **D107=#110（服务端配置 combat.resources 模块，已合入 `fe0cda1`）**，
-  **D108=#112（服务端配置 combat.damage 模块，Draft）**。
+  **D108=#112（服务端配置 combat.damage 模块，已合入 `ffd570c`）**。
 - 新决策从 **D109** 起（D91–D108 都已占用，不要再抢）；
   `DECISIONS.md` 索引与正文必须同步。
 - D91 已随 #67 合入 `f4e9636`，D94 已随 #69 合入 `1ca95b1`，D95 已随 #73 合入 `5ab0d74`，
