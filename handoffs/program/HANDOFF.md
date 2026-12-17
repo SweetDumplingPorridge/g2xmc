@@ -89,6 +89,7 @@
 
 | PR | 分支 / worktree | tip | 状态 |
 | --- | --- | --- | --- |
+| **#112** | `feat/20261216-combat-damage-config` / `.wt/combat-damage` | `2ace4b1` → base `f7d1198` | **Draft**；**D108**：服务端配置 `combat.damage`（疼痛延迟 0.30 + 暴击/背刺 4 值）；默认取 `DamagePipeline`/`CriticalHit` 常量；缺省/错类型/越界按 D101；未使用的 `SPRINT_COST_PER_SECOND` 未迁；**422 单测 / 47 类、287 GameTest**；实机/专服/多人/配置热改 NOT RUN |
 | **#110** | `feat/20261216-combat-resources-config` / `.wt/combat-resources` | `2a5fbe9` → main `fe0cda1` | **已合入**（squash）；**D107**：服务端配置 `combat.resources` 12 个已消费参数（耐力/护盾/疼痛）；默认取 `CombatResources` 常量；缺省/错类型/越界按 D101；未使用的 `SPRINT_COST_PER_SECOND` 与伤害/护甲常量未迁；**418 单测 / 47 类、286 GameTest**；实机/专服/多人/配置热改 NOT RUN |
 | **#108** | `feat/20261216-combat-eating-backpack-config` / `.wt/combat-food` | `de34824` → main `e0b1e23` | **已合入**（squash）；**D106**：服务端配置 `combat.eating`（requestTtlTicks 200/1–1200）+ `combat.backpack`（sessionTicks 600/1–2400）2 值；默认取 `CombatEating`/`CombatBackpack` 常量；缺省/错类型/越界按 D101；`CombatResources`/伤害常量未迁；**414 单测 / 47 类、285 GameTest**；实机/专服/多人/配置热改 NOT RUN |
 | **#106** | `feat/20261216-combat-aim-swap-config` / `.wt/combat-aim` | `b12b01b` → main `cbad77f` | **已合入**（squash）；**D105**：服务端配置 `combat.aim`（raiseTicks 4、stillSpeedSqr 0.0025）+ `combat.swap`（baseTicks 6）3 值；默认取 `AimState`/`WeaponSwap` 常量；缺省/错类型/越界按 D101；其余 combat 模块未迁；**410 单测 / 47 类、284 GameTest**；实机/专服/多人/配置热改 NOT RUN |
