@@ -111,6 +111,7 @@
 | [D108](#d108--服务端配置combatdamage-模块) | 2026-12-16 | 服务端配置：combat.damage 模块（疼痛延迟比例 + 暴击/背刺 5 个参数）迁移，默认行为不变 | 已实现（Draft PR，分支 `feat/20261216-combat-damage-config`，基线 `f7d1198`）；默认取现有 `DamagePipeline`/`CriticalHit` 常量（0.30/1.5/0.75/60/1.5）；范围 painFraction 0–1、critMultiplier 1–10、weakPointHeight 0–1、backstabArcDegrees 0–360、backstabMultiplier 1–10；缺省/错类型/越界按 D101 口径；`DamagePipeline`/`CriticalHit` 读配置；未使用的 `SPRINT_COST_PER_SECOND` 未迁 |
 | [D109](#d109--服务端配置combatmeleerecoil-模块) | 2026-12-17 | 服务端配置：combat.melee + combat.recoil 模块（近战距离/朝向/耐力、后坐力恢复）4 个值迁移，默认行为不变 | 已实现（Draft PR，分支 `feat/20261217-combat-melee-recoil-config`，基线 `42bf1fb`）；默认取现有 `QuickMelee`/`Recoil` 常量（3.0/0.5/10.0/0.65）；范围 reach 0.5–10、minFacing -1–1、staminaCost 0–1000、recoveryPerTick 0–1；缺省/错类型/越界按 D101 口径；`QuickMelee`/`Recoil` 读配置；未使用的 `SPRINT_COST_PER_SECOND` 未迁 |
 | [D110](#d110--服务端配置combatdangerzone-模块) | 2026-12-17 | 服务端配置：combat.dangerZone 模块（预警 tick、默认半径、伤害）3 个值迁移，默认行为不变 | 已实现（Draft PR，分支 `feat/20261217-combat-danger-zone-config`，基线 `eb7e61e`）；默认取现有 `DangerZones` 常量（30/4.0/4.0，新增 `STRIKE_DAMAGE`）；范围 telegraphTicks 1–200、defaultRadius 0.5–32、damage 0–100；缺省/错类型/越界按 D101 口径；`DangerZones`/`NecromorphEntity` 读配置 |
+| [D111](#d111--服务端配置combatdownedfloorhealthhunger-模块) | 2026-12-17 | 服务端配置：`combat.downed.floorHealth`/`slowAmount` 与 `combat.session.minHungerFraction`/`fullHunger` 4 个值迁移，默认行为不变 | 已实现（Draft PR，分支 `feat/20261217-combat-downed-hunger-config`，基线 `2a1069d`）；默认取 `Downed`/`CombatSession` 常量（1.0/-0.85/0.10/20.0，`SLOW_AMOUNT` 改 public 默认源）；范围 floorHealth 0.1–100、slowAmount -1–0、minHungerFraction 0–1、fullHunger 1–20；`Downed`/`CombatSession` 读配置；未使用的 `SPRINT_COST_PER_SECOND` 未迁 |
 
 ---
 
@@ -3543,3 +3544,18 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
 - **测试**：`ServerConfigTest` 新增 4 条 + apply 扩充；`SliceGameTest` 新增 `configuredDangerZoneSettingsChangeTelegraphAndDamage`（telegraphTicks=5 时 4 tick 未爆、第 5 tick 命中；damage=7 扣血；defaultRadius=2.0 生效）。本机 **430 单测 / 47 类、`All 289 required tests passed`**；反向验证：把 `announce` 读回 `TELEGRAPH_TICKS` → 新测试精确失败（`1 required tests failed`），恢复后 289/289。首跑/恢复后复跑遇到既有 hearing 夹具偶发（`body type 2`、附近 Chicken），与 D110 无关，复跑通过。
 - **NOT RUN**：真实客户端、专服/多人、真实配置冷启动/外部路径/热重载、手感/平衡；GameTest 只证明无头逻辑。
 - **编号说明**：D109 已占用；本条按 **D110** 落地；下一号 **D111**。
+
+## D111 — 服务端配置：combat.downed.floorHealth/slowAmount 与 session 饥饿模块
+
+- **日期**：2026-12-17
+- **背景**：继续按 D101/D103 的服务端配置按模块迁移，迁移 `Downed`/`CombatSession` 剩余 4 个已消费参数；默认行为/玩法不变。`Downed.SLOW_AMOUNT` 由 private 改 public，使其继续作为默认值唯一来源。
+- **键/默认/范围**：
+  - `combat.downed.floorHealth` = 1.0（0.1–100）
+  - `combat.downed.slowAmount` = -0.85（-1–0）
+  - `combat.session.minHungerFraction` = 0.10（0–1）
+  - `combat.session.fullHunger` = 20.0（1–20）
+- **决策**：默认值引用 `Downed.FLOOR_HEALTH`/`SLOW_AMOUNT` 与 `CombatSession.MIN_HUNGER_FRACTION`/`FULL_HUNGER`；`Downed.enter/revive` 读倒地血量与移动惩罚，`CombatSession.hungerMultiplier/staminaMultiplier` 读饥饿下限与满饥饿值；缺省/缺键→默认、错误类型 WARN+默认、越界 WARN+夹取；`apply` 日志含 4 个值，`reset` 恢复。
+- **仍未迁移**：`SPRINT_COST_PER_SECOND` 当前无消费点，不迁。
+- **测试**：`ServerConfigTest` 新增 4 条（默认对齐常量、半缺只改点名键、错类型回退、越界夹取），apply 测试追加 downed/session 字段；`SliceGameTest` 新增 `configuredDownedAndHungerSettingsChangeBehavior`（fullHunger=10 时食物 10 给满 stamina 倍率；minHungerFraction=0.25 半饥饿 = 0.625；floorHealth=0.5 时倒地血量钉在 0.5）。本机 **434 单测 / 47 类、`All 290 required tests passed`**；反向验证：把 `Downed.enter` 血量读回常量 `FLOOR_HEALTH` → 新测试精确失败（`1 required tests failed`），恢复后 290/290；期间多次遇到既有 `skeletonKeepsItsBody` / hearing 夹具偶发，均复跑通过。
+- **NOT RUN**：真实客户端、专服/多人、真实配置冷启动/外部路径/热重载、手感/平衡；GameTest 只证明无头逻辑。
+- **编号说明**：D110 已占用；本条按 **D111** 落地；下一号 **D112**。

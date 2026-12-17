@@ -32,7 +32,8 @@ import net.fabricmc.loader.api.FabricLoader;
  * combat aim/swap, {@code DECISIONS D105}; combat eating/backpack,
  * {@code DECISIONS D106}; combat resources, {@code DECISIONS D107}; combat damage,
  * {@code DECISIONS D108}; combat melee/recoil, {@code DECISIONS D109}; combat
- * danger zone, {@code DECISIONS D110}).
+ * danger zone, {@code DECISIONS D110}; downed floor/slow and hunger scaling,
+ * {@code DECISIONS D111}).
  *
  * <p><b>One server-side entry.</b> The file lives at
  * {@code config/g2xmc-server.json} under the game directory, and
@@ -261,12 +262,21 @@ public final class ServerConfig {
 				combatDefaults.downed().reviveHealthFraction(), 0.0, 1.0);
 		double allyRadius = readBoundedDouble(downed, "allyRadius", "combat.downed.allyRadius",
 				combatDefaults.downed().allyRadius(), 0.0, 64.0);
+		double floorHealth = readBoundedDouble(downed, "floorHealth", "combat.downed.floorHealth",
+				combatDefaults.downed().floorHealth(), 0.1, 100.0);
+		double slowAmount = readBoundedDouble(downed, "slowAmount", "combat.downed.slowAmount",
+				combatDefaults.downed().slowAmount(), -1.0, 0.0);
 		int reentryCooldownTicks = readBoundedInt(session, "reentryCooldownTicks",
 				"combat.session.reentryCooldownTicks",
 				combatDefaults.session().reentryCooldownTicks(), 0, 2400);
 		int exitRegenWindowTicks = readBoundedInt(session, "exitRegenWindowTicks",
 				"combat.session.exitRegenWindowTicks",
 				combatDefaults.session().exitRegenWindowTicks(), 0, 1200);
+		double minHungerFraction = readBoundedDouble(session, "minHungerFraction",
+				"combat.session.minHungerFraction",
+				combatDefaults.session().minHungerFraction(), 0.0, 1.0);
+		double fullHunger = readBoundedDouble(session, "fullHunger", "combat.session.fullHunger",
+				combatDefaults.session().fullHunger(), 1.0, 20.0);
 		int rollInvulnerableTicks = readBoundedInt(roll, "invulnerableTicks",
 				"combat.roll.invulnerableTicks",
 				combatDefaults.roll().invulnerableTicks(), 0, 100);
@@ -353,8 +363,10 @@ public final class ServerConfig {
 				"combat.dangerZone.damage",
 				combatDefaults.dangerZone().damage(), 0.0, 100.0);
 		Combat combatConfig = new Combat(
-				new Combat.Downed(timeoutTicks, reviveHealthFraction, allyRadius),
-				new Combat.Session(reentryCooldownTicks, exitRegenWindowTicks),
+				new Combat.Downed(timeoutTicks, reviveHealthFraction, allyRadius,
+						floorHealth, slowAmount),
+				new Combat.Session(reentryCooldownTicks, exitRegenWindowTicks,
+						minHungerFraction, fullHunger),
 				new Combat.Roll(rollInvulnerableTicks, slideInvulnerableTicks, rollSpeed,
 						slideSpeed, rollCooldownTicks),
 				new Combat.Aim(aimRaiseTicks, aimStillSpeedSqr),
@@ -528,8 +540,10 @@ public final class ServerConfig {
 						+ "walk={} dwell={} return={} targetLoss={} vision={}@{}deg/{}ticks "
 						+ "noise.blocksPerLoudness={} noise.maxRadius={} "
 						+ "combat.downed.timeoutTicks={} combat.downed.reviveHealthFraction={} "
-						+ "combat.downed.allyRadius={} combat.session.reentryCooldownTicks={} "
+						+ "combat.downed.allyRadius={} combat.downed.floorHealth={} "
+						+ "combat.downed.slowAmount={} combat.session.reentryCooldownTicks={} "
 						+ "combat.session.exitRegenWindowTicks={} "
+						+ "combat.session.minHungerFraction={} combat.session.fullHunger={} "
 						+ "combat.roll.invulnerableTicks={} combat.roll.slideInvulnerableTicks={} "
 						+ "combat.roll.speed={} combat.roll.slideSpeed={} "
 						+ "combat.roll.cooldownTicks={} combat.aim.raiseTicks={} "
@@ -554,7 +568,9 @@ public final class ServerConfig {
 				h.targetLossTicks(), h.visionRange(), h.visionFovDegrees(), h.visionConfirmTicks(),
 				config.noise().blocksPerLoudness(), config.noise().maxRadius(),
 				d.timeoutTicks(), d.reviveHealthFraction(), d.allyRadius(),
+				d.floorHealth(), d.slowAmount(),
 				s.reentryCooldownTicks(), s.exitRegenWindowTicks(),
+				s.minHungerFraction(), s.fullHunger(),
 				r.invulnerableTicks(), r.slideInvulnerableTicks(), r.speed(), r.slideSpeed(),
 				r.cooldownTicks(), a.raiseTicks(), a.stillSpeedSqr(), w.baseTicks(),
 				e.requestTtlTicks(), p.sessionTicks(),
@@ -576,15 +592,16 @@ public final class ServerConfig {
 	}
 
 	/**
-	 * The combat module (D103, D104, D105, D106, D107, D108, D109): downed state
-	 * timings, combat-session windows, roll/slide parameters, aim timings, swap
-	 * draw time, eating/backpack session TTLs, stamina/shield/pain resource
-	 * parameters, damage/critical parameters, melee reach/facing/cost and recoil
-	 * recovery. Existing public constants on {@code Downed}/{@code CombatSession}/
-	 * {@code CombatRoll}/{@code AimState}/{@code WeaponSwap}/{@code CombatEating}/
-	 * {@code CombatBackpack}/{@code CombatResources}/{@code DamagePipeline}/
-	 * {@code CriticalHit}/{@code QuickMelee}/{@code Recoil} stay the single source
-	 * of the defaults so the two cannot drift.
+	 * The combat module (D103–D111): downed state timings/floor/slow, combat-session
+	 * windows and hunger scaling, roll/slide parameters, aim timings, swap draw
+	 * time, eating/backpack session TTLs, stamina/shield/pain resource parameters,
+	 * damage/critical parameters, melee reach/facing/cost, recoil recovery and
+	 * danger-zone parameters. Existing public constants on {@code Downed}/
+	 * {@code CombatSession}/{@code CombatRoll}/{@code AimState}/{@code WeaponSwap}/
+	 * {@code CombatEating}/{@code CombatBackpack}/{@code CombatResources}/
+	 * {@code DamagePipeline}/{@code CriticalHit}/{@code QuickMelee}/{@code Recoil}/
+	 * {@code DangerZones} stay the single source of the defaults so the two cannot
+	 * drift.
 	 */
 	public record Combat(Downed downed, Session session, Roll roll, Aim aim, Swap swap,
 			Eating eating, Backpack backpack, Resources resources, Damage damage,
@@ -610,11 +627,14 @@ public final class ServerConfig {
 		}
 
 		/** The {@code combat.downed} sub-module. */
-		public record Downed(int timeoutTicks, double reviveHealthFraction, double allyRadius) {
+		public record Downed(int timeoutTicks, double reviveHealthFraction, double allyRadius,
+				double floorHealth, double slowAmount) {
 			public static final Downed DEFAULTS = new Downed(
 					dev.g2xmc.combat.Downed.TIMEOUT_TICKS,
 					dev.g2xmc.combat.Downed.REVIVE_HEALTH_FRACTION,
-					dev.g2xmc.combat.Downed.ALLY_RADIUS);
+					dev.g2xmc.combat.Downed.ALLY_RADIUS,
+					dev.g2xmc.combat.Downed.FLOOR_HEALTH,
+					dev.g2xmc.combat.Downed.SLOW_AMOUNT);
 
 			public Downed {
 				if (timeoutTicks < 1 || timeoutTicks > 1200) {
@@ -631,14 +651,25 @@ public final class ServerConfig {
 					throw new IllegalArgumentException("combat.downed.allyRadius out of range [0, 64]: "
 							+ allyRadius);
 				}
+				if (!Double.isFinite(floorHealth) || floorHealth < 0.1 || floorHealth > 100.0) {
+					throw new IllegalArgumentException("combat.downed.floorHealth out of range [0.1, 100]: "
+							+ floorHealth);
+				}
+				if (!Double.isFinite(slowAmount) || slowAmount < -1.0 || slowAmount > 0.0) {
+					throw new IllegalArgumentException("combat.downed.slowAmount out of range [-1, 0]: "
+							+ slowAmount);
+				}
 			}
 		}
 
 		/** The {@code combat.session} sub-module. */
-		public record Session(int reentryCooldownTicks, int exitRegenWindowTicks) {
+		public record Session(int reentryCooldownTicks, int exitRegenWindowTicks,
+				double minHungerFraction, double fullHunger) {
 			public static final Session DEFAULTS = new Session(
 					dev.g2xmc.combat.CombatSession.REENTRY_COOLDOWN_TICKS,
-					dev.g2xmc.combat.CombatSession.EXIT_REGEN_WINDOW_TICKS);
+					dev.g2xmc.combat.CombatSession.EXIT_REGEN_WINDOW_TICKS,
+					dev.g2xmc.combat.CombatSession.MIN_HUNGER_FRACTION,
+					dev.g2xmc.combat.CombatSession.FULL_HUNGER);
 
 			public Session {
 				if (reentryCooldownTicks < 0 || reentryCooldownTicks > 2400) {
@@ -650,6 +681,16 @@ public final class ServerConfig {
 					throw new IllegalArgumentException(
 							"combat.session.exitRegenWindowTicks out of range [0, 1200]: "
 									+ exitRegenWindowTicks);
+				}
+				if (!Double.isFinite(minHungerFraction) || minHungerFraction < 0.0
+						|| minHungerFraction > 1.0) {
+					throw new IllegalArgumentException(
+							"combat.session.minHungerFraction out of range [0, 1]: "
+									+ minHungerFraction);
+				}
+				if (!Double.isFinite(fullHunger) || fullHunger < 1.0 || fullHunger > 20.0) {
+					throw new IllegalArgumentException(
+							"combat.session.fullHunger out of range [1, 20]: " + fullHunger);
 				}
 			}
 		}

@@ -3613,6 +3613,39 @@ public final class SliceGameTest {
 		}
 	}
 
+	/** D111: downed floor/slow and hunger scaling read combat.downed/session. */
+	@GameTest(maxTicks = 60)
+	public void configuredDownedAndHungerSettingsChangeBehavior(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		try {
+			dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+			dev.g2xmc.combat.CombatSession.enter(player);
+			player.getFoodData().setFoodLevel(10);
+			ServerConfig.apply(ServerConfig.parse("""
+					{"combat":{"downed":{"floorHealth":0.5,"slowAmount":-0.2},
+					"session":{"minHungerFraction":0.25,"fullHunger":10.0}}}
+					"""));
+			helper.assertTrue(Math.abs(dev.g2xmc.combat.CombatSession.staminaMultiplier(player)
+					- 1.0) < 1e-6,
+					"fullHunger=10 with food=10 must give the full stamina multiplier");
+			helper.assertTrue(Math.abs(dev.g2xmc.combat.CombatSession.hungerMultiplier(0.5)
+					- 0.625) < 1e-6,
+					"minHungerFraction=0.25 at half hunger must give 0.625");
+			player.setHealth(20.0f);
+			helper.assertTrue(dev.g2xmc.combat.Downed.enter(player),
+					"the player should enter the downed state");
+			helper.assertTrue(Math.abs(player.getHealth() - 0.5f) < 1e-4,
+					"floorHealth=0.5 must pin health to 0.5, was " + player.getHealth());
+			helper.succeed();
+		} finally {
+			dev.g2xmc.combat.Downed.clear(player.getUUID());
+			dev.g2xmc.combat.Downed.unrestrict(player);
+			dev.g2xmc.combat.CombatSession.clear(player.getUUID());
+			dev.g2xmc.combat.WeaponSlots.setCombat(player, false);
+			ServerConfig.reset();
+		}
+	}
+
 	/** D110: danger-zone telegraph and strike damage read combat.dangerZone. */
 	@GameTest(maxTicks = 60)
 	public void configuredDangerZoneSettingsChangeTelegraphAndDamage(GameTestHelper helper) {

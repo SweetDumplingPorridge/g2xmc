@@ -494,6 +494,89 @@ class ServerConfigTest {
 	}
 
 	@Test
+	void combatDownedFloorAndHungerDefaultsMatchShippedConstants() {
+		assertEquals(dev.g2xmc.combat.Downed.FLOOR_HEALTH,
+				ServerConfig.DEFAULTS.combat().downed().floorHealth(),
+				"combat.downed.floorHealth default must come from the shipped constant");
+		assertEquals(dev.g2xmc.combat.Downed.SLOW_AMOUNT,
+				ServerConfig.DEFAULTS.combat().downed().slowAmount(),
+				"combat.downed.slowAmount default must come from the shipped constant");
+		assertEquals(dev.g2xmc.combat.CombatSession.MIN_HUNGER_FRACTION,
+				ServerConfig.DEFAULTS.combat().session().minHungerFraction(),
+				"combat.session.minHungerFraction default must come from the shipped constant");
+		assertEquals(dev.g2xmc.combat.CombatSession.FULL_HUNGER,
+				ServerConfig.DEFAULTS.combat().session().fullHunger(),
+				"combat.session.fullHunger default must come from the shipped constant");
+		assertEquals(ServerConfig.Combat.DEFAULTS, ServerConfig.parse("""
+				{"combat":{"downed":{},"session":{}}}
+				""").combat(), "empty downed/session sections must use defaults");
+	}
+
+	@Test
+	void partialCombatDownedFloorAndHungerConfigOnlyChangesNamedKeys() {
+		ServerConfig parsed = ServerConfig.parse("""
+				{"combat":{"downed":{"floorHealth":2.5,"slowAmount":-0.5},
+				"session":{"minHungerFraction":0.25,"fullHunger":10.0}}}
+				""");
+		assertEquals(2.5, parsed.combat().downed().floorHealth(),
+				"the named floorHealth key must change");
+		assertEquals(-0.5, parsed.combat().downed().slowAmount(),
+				"the named slowAmount key must change");
+		assertEquals(0.25, parsed.combat().session().minHungerFraction(),
+				"the named minHungerFraction key must change");
+		assertEquals(10.0, parsed.combat().session().fullHunger(),
+				"the named fullHunger key must change");
+		assertEquals(ServerConfig.Combat.Roll.DEFAULTS, parsed.combat().roll(),
+				"downed/session changes must not change roll defaults");
+	}
+
+	@Test
+	void combatDownedFloorAndHungerWrongTypesFallBackToDefaults() {
+		ServerConfig wrongTypes = ServerConfig.parse("""
+				{"combat":{"downed":{"floorHealth":"high","slowAmount":false},
+				"session":{"minHungerFraction":"half","fullHunger":true}}}
+				""");
+		assertEquals(ServerConfig.Combat.Downed.DEFAULTS.floorHealth(),
+				wrongTypes.combat().downed().floorHealth(),
+				"a wrong-typed floorHealth must fall back to its default");
+		assertEquals(ServerConfig.Combat.Downed.DEFAULTS.slowAmount(),
+				wrongTypes.combat().downed().slowAmount(),
+				"a wrong-typed slowAmount must fall back to its default");
+		assertEquals(ServerConfig.Combat.Session.DEFAULTS.minHungerFraction(),
+				wrongTypes.combat().session().minHungerFraction(),
+				"a wrong-typed minHungerFraction must fall back to its default");
+		assertEquals(ServerConfig.Combat.Session.DEFAULTS.fullHunger(),
+				wrongTypes.combat().session().fullHunger(),
+				"a wrong-typed fullHunger must fall back to its default");
+		assertEquals(ServerConfig.Combat.DEFAULTS, ServerConfig.parse("""
+				{"combat":{"downed":[],"session":true}}
+				""").combat(), "non-object downed/session sections must use defaults");
+	}
+
+	@Test
+	void combatDownedFloorAndHungerOutOfRangeValuesAreClamped() {
+		ServerConfig high = ServerConfig.parse("""
+				{"combat":{"downed":{"floorHealth":999,"slowAmount":1},
+				"session":{"minHungerFraction":99,"fullHunger":999}}}
+				""");
+		assertEquals(100.0, high.combat().downed().floorHealth(), "floorHealth clamps to 100");
+		assertEquals(0.0, high.combat().downed().slowAmount(), "slowAmount clamps to 0");
+		assertEquals(1.0, high.combat().session().minHungerFraction(),
+				"minHungerFraction clamps to 1");
+		assertEquals(20.0, high.combat().session().fullHunger(), "fullHunger clamps to 20");
+
+		ServerConfig low = ServerConfig.parse("""
+				{"combat":{"downed":{"floorHealth":0,"slowAmount":-5},
+				"session":{"minHungerFraction":-1,"fullHunger":0}}}
+				""");
+		assertEquals(0.1, low.combat().downed().floorHealth(), "floorHealth clamps to 0.1");
+		assertEquals(-1.0, low.combat().downed().slowAmount(), "slowAmount clamps to -1");
+		assertEquals(0.0, low.combat().session().minHungerFraction(),
+				"minHungerFraction clamps to 0");
+		assertEquals(1.0, low.combat().session().fullHunger(), "fullHunger clamps to 1");
+	}
+
+	@Test
 	void combatDangerZoneDefaultsMatchShippedConstants() {
 		ServerConfig.Combat.DangerZone d = ServerConfig.DEFAULTS.combat().dangerZone();
 		assertEquals(dev.g2xmc.combat.DangerZones.TELEGRAPH_TICKS, d.telegraphTicks(),
@@ -876,8 +959,10 @@ class ServerConfigTest {
 				  "hearing": {"priority": "VISION_FIRST"},
 				  "noise": {"blocksPerLoudness": 4.0},
 				  "combat": {
-				    "downed": {"timeoutTicks": 5, "reviveHealthFraction": 0.5, "allyRadius": 4.0},
-				    "session": {"reentryCooldownTicks": 0, "exitRegenWindowTicks": 10},
+				    "downed": {"timeoutTicks": 5, "reviveHealthFraction": 0.5, "allyRadius": 4.0,
+				               "floorHealth": 2.5, "slowAmount": -0.5},
+				    "session": {"reentryCooldownTicks": 0, "exitRegenWindowTicks": 10,
+				                "minHungerFraction": 0.25, "fullHunger": 10.0},
 				    "roll": {"invulnerableTicks": 11, "slideInvulnerableTicks": 12,
 				             "speed": 2.0, "slideSpeed": 2.5, "cooldownTicks": 7},
 				    "aim": {"raiseTicks": 13, "stillSpeedSqr": 0.25},
@@ -917,6 +1002,14 @@ class ServerConfigTest {
 				"apply must expose the configured combat.session reentry cooldown");
 		assertEquals(10, ServerConfig.current().combat().session().exitRegenWindowTicks(),
 				"apply must expose the configured combat.session exit window");
+		assertEquals(2.5, ServerConfig.current().combat().downed().floorHealth(),
+				"apply must expose the configured combat.downed floorHealth");
+		assertEquals(-0.5, ServerConfig.current().combat().downed().slowAmount(),
+				"apply must expose the configured combat.downed slowAmount");
+		assertEquals(0.25, ServerConfig.current().combat().session().minHungerFraction(),
+				"apply must expose the configured combat.session minHungerFraction");
+		assertEquals(10.0, ServerConfig.current().combat().session().fullHunger(),
+				"apply must expose the configured combat.session fullHunger");
 		assertEquals(11, ServerConfig.current().combat().roll().invulnerableTicks(),
 				"apply must expose the configured combat.roll roll invulnerability");
 		assertEquals(12, ServerConfig.current().combat().roll().slideInvulnerableTicks(),

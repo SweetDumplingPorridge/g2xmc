@@ -72,7 +72,9 @@ public final class CombatSession {
 	 */
 	public static double hungerMultiplier(double hungerFraction) {
 		double clamped = Math.max(0.0, Math.min(1.0, hungerFraction));
-		return MIN_HUNGER_FRACTION + (1.0 - MIN_HUNGER_FRACTION) * clamped;
+		double minHungerFraction =
+				ServerConfig.current().combat().session().minHungerFraction();
+		return minHungerFraction + (1.0 - minHungerFraction) * clamped;
 	}
 
 	/**
@@ -191,7 +193,8 @@ public final class CombatSession {
 	 * "full" would mean a smaller cap at low hunger.
 	 */
 	public static double staminaMultiplier(ServerPlayer player) {
-		return inSession(player) ? hungerMultiplier(player.getFoodData().getFoodLevel() / FULL_HUNGER) : 1.0;
+		return inSession(player) ? hungerMultiplier(player.getFoodData().getFoodLevel()
+				/ ServerConfig.current().combat().session().fullHunger()) : 1.0;
 	}
 
 	public static boolean inSession(ServerPlayer player) {
