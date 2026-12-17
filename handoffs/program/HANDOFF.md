@@ -6,15 +6,15 @@
 ## 基线（2026-12-16）
 
 - 仓库：本仓库（根目录由操作者决定，下称 `<repo>`），GitHub `SweetDumplingPorridge/g2xmc`。
-- **当前 `main` = `ffd570c`**（`feat: migrate combat.damage to server config (D108) (#112)`）：
-  #112（D108）已合入；其下 `f7d1198`（#111 docs）、`fe0cda1`（#110 D107）、`b5efad7`（#109 docs）、`e0b1e23`（#108 D106）、`91eb645`（#107 docs）、`cbad77f`（#106 D105）、`af893b6`（#105 docs）、`d49d7ef`（#104 D104）、`437883c`（#103 docs）、`b774fb1`（#102 D103）、`554887b`（#100 test 记录）、`d7c4285`（#98 docs）、`51ef49d`（#99 弱视觉夹具隔离）、`d5ee5b2`（#97 S6-3 产品代码，D102）、
+- **当前 `main` = `267ea77`**（`feat: migrate combat.melee/recoil to server config (D109) (#114)`）：
+  #114（D109）已合入；其下 `42bf1fb`（#113 docs）、`ffd570c`（#112 D108）、`f7d1198`（#111 docs）、`fe0cda1`（#110 D107）、`b5efad7`（#109 docs）、`e0b1e23`（#108 D106）、`91eb645`（#107 docs）、`cbad77f`（#106 D105）、`af893b6`（#105 docs）、`d49d7ef`（#104 D104）、`437883c`（#103 docs）、`b774fb1`（#102 D103）、`554887b`（#100 test 记录）、`d7c4285`（#98 docs）、`51ef49d`（#99 弱视觉夹具隔离）、`d5ee5b2`（#97 S6-3 产品代码，D102）、
   `f0d50e8`（#96 test 记录）、`ceb8496`（#95 docs）、`9b5c9df`（#94 D101 修订四）、
   `cb53346`（#93 D101 修订三）、
   `857f050`（#91 记录 S6-2）、`b9e87a3`（#90 S6-2 + D101 修订一/二）、
   `2a92b22`（#89 HUD 视觉文档）、`e4088a4`（#87 S6-1，D100）、`be0b4f0`（#85 开火键）、
   `83b8e73`（#86 docs）、`cd7df8a`（#82 D99 记录收尾）、`efe8bee`（#81 S4-4b-2b）、
   `a746c40`（#78 S5-3，D97）、`49ef4b7`（#79 S4-4b-2a，D98）；
-  **当前 main 计数 = 422 单测 / 47 类、`All 287 required tests passed`**（#112 在最新 head 实测；CI 5/5）。
+  **当前 main 计数 = 426 单测 / 47 类、`All 288 required tests passed`**（#114 在最新 head 实测；CI 5/5）。
 - 上一轮基线（保留作历史）：`main` = `9b5c9df`（`fix: refuse non-visual target acquisition while hearing owns navigation (S6-2 D101 rev4) (#94)`）：
   #94（D101 修订四）与 #93（修订三）已合入；其下 `857f050`（#91 记录 S6-2）、`b9e87a3`（#90 S6-2 + D101 修订一/二）、
   `2a92b22`（#89 HUD 视觉文档）、`e4088a4`（#87 S6-1，D100）、`be0b4f0`（#85 开火键）、
@@ -89,7 +89,7 @@
 
 | PR | 分支 / worktree | tip | 状态 |
 | --- | --- | --- | --- |
-| **#114** | `feat/20261217-combat-melee-recoil-config` / `.wt/combat-melee` | `cd71180` → base `42bf1fb` | **Draft**；**D109**：服务端配置 `combat.melee`（reach 3.0/minFacing 0.5/staminaCost 10.0）+ `combat.recoil`（recoveryPerTick 0.65）；默认取 `QuickMelee`/`Recoil` 常量；缺省/错类型/越界按 D101；**426 单测 / 47 类、288 GameTest**；实机/专服/多人/配置热改 NOT RUN |
+| **#114** | `feat/20261217-combat-melee-recoil-config` / `.wt/combat-melee` | `08e2d7b` → main `267ea77` | **已合入**（squash）；**D109**：服务端配置 `combat.melee`（reach 3.0/minFacing 0.5/staminaCost 10.0）+ `combat.recoil`（recoveryPerTick 0.65）；默认取 `QuickMelee`/`Recoil` 常量；缺省/错类型/越界按 D101；**426 单测 / 47 类、288 GameTest**；实机/专服/多人/配置热改 NOT RUN |
 | **#112** | `feat/20261216-combat-damage-config` / `.wt/combat-damage` | `7cce693` → main `ffd570c` | **已合入**（squash）；**D108**：服务端配置 `combat.damage`（疼痛延迟 0.30 + 暴击/背刺 4 值）；默认取 `DamagePipeline`/`CriticalHit` 常量；缺省/错类型/越界按 D101；未使用的 `SPRINT_COST_PER_SECOND` 未迁；**422 单测 / 47 类、287 GameTest**；实机/专服/多人/配置热改 NOT RUN |
 | **#110** | `feat/20261216-combat-resources-config` / `.wt/combat-resources` | `2a5fbe9` → main `fe0cda1` | **已合入**（squash）；**D107**：服务端配置 `combat.resources` 12 个已消费参数（耐力/护盾/疼痛）；默认取 `CombatResources` 常量；缺省/错类型/越界按 D101；未使用的 `SPRINT_COST_PER_SECOND` 与伤害/护甲常量未迁；**418 单测 / 47 类、286 GameTest**；实机/专服/多人/配置热改 NOT RUN |
 | **#108** | `feat/20261216-combat-eating-backpack-config` / `.wt/combat-food` | `de34824` → main `e0b1e23` | **已合入**（squash）；**D106**：服务端配置 `combat.eating`（requestTtlTicks 200/1–1200）+ `combat.backpack`（sessionTicks 600/1–2400）2 值；默认取 `CombatEating`/`CombatBackpack` 常量；缺省/错类型/越界按 D101；`CombatResources`/伤害常量未迁；**414 单测 / 47 类、285 GameTest**；实机/专服/多人/配置热改 NOT RUN |
