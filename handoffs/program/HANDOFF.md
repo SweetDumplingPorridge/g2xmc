@@ -89,6 +89,7 @@
 
 | PR | 分支 / worktree | tip | 状态 |
 | --- | --- | --- | --- |
+| **#121** | `feat/20261217-combat-downed-hunger-config` / `.wt/combat-downed` | `b94d6e4` → base `2a1069d` | **Draft**；**D111**：服务端配置 `combat.downed.floorHealth`/`slowAmount`、`combat.session.minHungerFraction`/`fullHunger` 4 值；默认取 `Downed`/`CombatSession` 常量；缺省/错类型/越界按 D101；**434 单测 / 47 类、290 GameTest**；实机/专服/多人/配置热改 NOT RUN |
 | **#116** | `feat/20261217-combat-danger-zone-config` / `.wt/combat-danger` | `b5cf516` → main `99f6c7a` | **已合入**（squash）；**D110**：服务端配置 `combat.dangerZone`（telegraphTicks 30/defaultRadius 4.0/damage 4.0）；默认取 `DangerZones` 常量；缺省/错类型/越界按 D101；**430 单测 / 47 类、289 GameTest**；实机/专服/多人/配置热改 NOT RUN |
 | **#114** | `feat/20261217-combat-melee-recoil-config` / `.wt/combat-melee` | `08e2d7b` → main `267ea77` | **已合入**（squash）；**D109**：服务端配置 `combat.melee`（reach 3.0/minFacing 0.5/staminaCost 10.0）+ `combat.recoil`（recoveryPerTick 0.65）；默认取 `QuickMelee`/`Recoil` 常量；缺省/错类型/越界按 D101；**426 单测 / 47 类、288 GameTest**；实机/专服/多人/配置热改 NOT RUN |
 | **#112** | `feat/20261216-combat-damage-config` / `.wt/combat-damage` | `7cce693` → main `ffd570c` | **已合入**（squash）；**D108**：服务端配置 `combat.damage`（疼痛延迟 0.30 + 暴击/背刺 4 值）；默认取 `DamagePipeline`/`CriticalHit` 常量；缺省/错类型/越界按 D101；未使用的 `SPRINT_COST_PER_SECOND` 未迁；**422 单测 / 47 类、287 GameTest**；实机/专服/多人/配置热改 NOT RUN |

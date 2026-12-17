@@ -43,8 +43,8 @@ public final class Downed {
 	public static final double REVIVE_HEALTH_FRACTION = 0.20;
 	/** Default ally radius in blocks; overridden by {@code combat.downed.allyRadius}. */
 	public static final double ALLY_RADIUS = 8.0;
-	/** Movement penalty while downed (additive-multiplied total). */
-	private static final double SLOW_AMOUNT = -0.85;
+	/** Movement penalty while downed (additive-multiplied total); overridden by config. */
+	public static final double SLOW_AMOUNT = -0.85;
 
 	private static final Map<UUID, Integer> DOWNED = new HashMap<>();
 
@@ -69,14 +69,15 @@ public final class Downed {
 		// tick will notice. A same-tick down -> revive must not let the old request
 		// resume and consume/heal once the player stands up again.
 		CombatBackpack.close(player);
-		player.setHealth(FLOOR_HEALTH);
+		ServerConfig.Combat.Downed downed = ServerConfig.current().combat().downed();
+		player.setHealth((float) downed.floorHealth());
 		player.setInvulnerable(true);
 		// Going down drops the sights immediately (plan v5 §4.4: 倒地禁开镜).
 		AimState.clear(player.getUUID());
 		AttributeInstance speed = player.getAttribute(Attributes.MOVEMENT_SPEED);
 		if (speed != null) {
 			speed.addOrUpdateTransientModifier(new AttributeModifier(
-					G2xmc.id("downed/slow"), SLOW_AMOUNT,
+					G2xmc.id("downed/slow"), downed.slowAmount(),
 					AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
 		}
 		player.sendOverlayMessage(Component.literal("倒地 — 等待救援"));
@@ -146,9 +147,9 @@ public final class Downed {
 		}
 		clear(player.getUUID());
 		unrestrict(player);
-		double reviveFraction = ServerConfig.current().combat().downed().reviveHealthFraction();
-		float restored = (float) Math.max(FLOOR_HEALTH,
-				player.getMaxHealth() * reviveFraction);
+		ServerConfig.Combat.Downed downed = ServerConfig.current().combat().downed();
+		float restored = (float) Math.max(downed.floorHealth(),
+				player.getMaxHealth() * downed.reviveHealthFraction());
 		player.setHealth(Math.min(player.getMaxHealth(), restored));
 		// The revive is a deliberate increase: without this the combat session's
 		// per-tick regen rollback would force the player straight back to 1 HP.
