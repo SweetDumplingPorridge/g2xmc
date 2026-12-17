@@ -262,7 +262,7 @@
   **D107=#110（服务端配置 combat.resources 模块，已合入 `fe0cda1`）**，
   **D108=#112（服务端配置 combat.damage 模块，已合入 `ffd570c`）**，
   **D109=#114（服务端配置 combat.melee/recoil 模块，已合入 `267ea77`）**，
-  **D110=#116（服务端配置 combat.dangerZone 模块，Draft）**。
+  **D110=#116（服务端配置 combat.dangerZone 模块，已合入 `99f6c7a`）**。
 - 新决策从 **D111** 起（D91–D110 都已占用，不要再抢）；
   `DECISIONS.md` 索引与正文必须同步。
 - D91 已随 #67 合入 `f4e9636`，D94 已随 #69 合入 `1ca95b1`，D95 已随 #73 合入 `5ab0d74`，
