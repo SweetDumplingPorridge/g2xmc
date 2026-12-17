@@ -226,7 +226,8 @@ public class NecromorphEntity extends Zombie implements RangedAttackMob, Necromo
 			LivingEntity target = this.getTarget();
 			if (target instanceof Player && this.distanceToSqr(target) < 64.0 && this.hasLineOfSight(target)) {
 				dev.g2xmc.combat.DangerZones.announce(server, this, target.position(),
-						dev.g2xmc.combat.DangerZones.DEFAULT_RADIUS);
+						dev.g2xmc.config.ServerConfig.current().combat()
+								.dangerZone().defaultRadius());
 				slamCooldown = 140;
 			}
 		}

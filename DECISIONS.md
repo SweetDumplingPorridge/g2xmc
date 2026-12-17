@@ -110,6 +110,7 @@
 | [D107](#d107--服务端配置combatresources-模块) | 2026-12-16 | 服务端配置：combat.resources 模块（耐力/护盾/疼痛 12 个已消费参数）迁移，默认行为不变 | 已实现（Draft PR，分支 `feat/20261216-combat-resources-config`，基线 `b5efad7`）；默认取现有 `CombatResources` 常量（100/12/1.2/15/10/2/5/120/0.5/2/-0.6/0.5）；范围按字段；缺省/错类型/越界按 D101 口径；`CombatResources`/`CombatRoll`/`DamagePipeline` 读配置；未使用的 `SPRINT_COST_PER_SECOND` 与伤害/护甲常量未迁 |
 | [D108](#d108--服务端配置combatdamage-模块) | 2026-12-16 | 服务端配置：combat.damage 模块（疼痛延迟比例 + 暴击/背刺 5 个参数）迁移，默认行为不变 | 已实现（Draft PR，分支 `feat/20261216-combat-damage-config`，基线 `f7d1198`）；默认取现有 `DamagePipeline`/`CriticalHit` 常量（0.30/1.5/0.75/60/1.5）；范围 painFraction 0–1、critMultiplier 1–10、weakPointHeight 0–1、backstabArcDegrees 0–360、backstabMultiplier 1–10；缺省/错类型/越界按 D101 口径；`DamagePipeline`/`CriticalHit` 读配置；未使用的 `SPRINT_COST_PER_SECOND` 未迁 |
 | [D109](#d109--服务端配置combatmeleerecoil-模块) | 2026-12-17 | 服务端配置：combat.melee + combat.recoil 模块（近战距离/朝向/耐力、后坐力恢复）4 个值迁移，默认行为不变 | 已实现（Draft PR，分支 `feat/20261217-combat-melee-recoil-config`，基线 `42bf1fb`）；默认取现有 `QuickMelee`/`Recoil` 常量（3.0/0.5/10.0/0.65）；范围 reach 0.5–10、minFacing -1–1、staminaCost 0–1000、recoveryPerTick 0–1；缺省/错类型/越界按 D101 口径；`QuickMelee`/`Recoil` 读配置；未使用的 `SPRINT_COST_PER_SECOND` 未迁 |
+| [D110](#d110--服务端配置combatdangerzone-模块) | 2026-12-17 | 服务端配置：combat.dangerZone 模块（预警 tick、默认半径、伤害）3 个值迁移，默认行为不变 | 已实现（Draft PR，分支 `feat/20261217-combat-danger-zone-config`，基线 `eb7e61e`）；默认取现有 `DangerZones` 常量（30/4.0/4.0，新增 `STRIKE_DAMAGE`）；范围 telegraphTicks 1–200、defaultRadius 0.5–32、damage 0–100；缺省/错类型/越界按 D101 口径；`DangerZones`/`NecromorphEntity` 读配置 |
 
 ---
 
@@ -3528,3 +3529,17 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
 - **测试**：`ServerConfigTest` 新增 4 条（默认对齐常量、半缺只改点名键、错类型回退、越界夹取），apply 测试追加 melee/recoil 字段；`SliceGameTest` 新增 `configuredMeleeAndRecoilSettingsChangeBehavior`（recoveryPerTick=0.25 时 10° 留 7.5°；staminaCost=20 实际扣 20；reach=4.5/minFacing=0.25 生效）。本机 **426 单测 / 47 类、`All 288 required tests passed`**；反向验证：把 `QuickMelee` 耐力消耗读回常量 `STAMINA_COST` → `configuredMeleeAndRecoilSettingsChangeBehavior` 精确失败（`1 required tests failed`），恢复后 288/288 全绿。
 - **NOT RUN**：真实客户端、专服/多人、真实配置冷启动/外部路径/热重载、手感/平衡；GameTest 只证明无头逻辑。
 - **编号说明**：D108 已占用；本条按 **D109** 落地；下一号 **D110**。
+
+## D110 — 服务端配置：combat.dangerZone 模块
+
+- **日期**：2026-12-17
+- **背景**：继续按 D101/D103 的服务端配置按模块迁移，把 `DangerZones` 的 3 个已消费参数移入 `combat.dangerZone`；默认值/行为不变。为保持“默认值常量唯一来源”，给原先硬编码的 4.0 伤害补了 `DangerZones.STRIKE_DAMAGE` 常量。
+- **键/默认/范围**（JSON 位于 `combat.dangerZone`）：
+  - `telegraphTicks` = 30（1–200）
+  - `defaultRadius` = 4.0（0.5–32）
+  - `damage` = 4.0（0–100）
+- **决策**：默认值引用 `DangerZones.TELEGRAPH_TICKS`/`DEFAULT_RADIUS`/`STRIKE_DAMAGE`；`DangerZones.announce` 读警告 tick，`DangerZones.strike` 读伤害，`NecromorphEntity` 的精英砸地读默认半径；缺省/缺键→默认、错误类型 WARN+默认、越界 WARN+夹取；`apply` 日志含 3 个值，`reset` 恢复。
+- **仍未迁移**：`SPRINT_COST_PER_SECOND`（无消费点）、`Downed.FLOOR_HEALTH`/`SLOW_AMOUNT`、`CombatSession.MIN_HUNGER_FRACTION`/`FULL_HUNGER`；后续按模块另行决策。
+- **测试**：`ServerConfigTest` 新增 4 条 + apply 扩充；`SliceGameTest` 新增 `configuredDangerZoneSettingsChangeTelegraphAndDamage`（telegraphTicks=5 时 4 tick 未爆、第 5 tick 命中；damage=7 扣血；defaultRadius=2.0 生效）。本机 **430 单测 / 47 类、`All 289 required tests passed`**；反向验证：把 `announce` 读回 `TELEGRAPH_TICKS` → 新测试精确失败（`1 required tests failed`），恢复后 289/289。首跑/恢复后复跑遇到既有 hearing 夹具偶发（`body type 2`、附近 Chicken），与 D110 无关，复跑通过。
+- **NOT RUN**：真实客户端、专服/多人、真实配置冷启动/外部路径/热重载、手感/平衡；GameTest 只证明无头逻辑。
+- **编号说明**：D109 已占用；本条按 **D110** 落地；下一号 **D111**。
