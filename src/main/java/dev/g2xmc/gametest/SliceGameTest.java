@@ -3548,6 +3548,39 @@ public final class SliceGameTest {
 		}
 	}
 
+	/** D108: pain fraction and crit/backstab rules read combat.damage. */
+	@GameTest(maxTicks = 40)
+	public void configuredDamageSettingsChangePainAndCriticalRules(GameTestHelper helper) {
+		try {
+			ServerConfig.apply(ServerConfig.parse("""
+					{"combat":{"damage":{"painFraction":0.5,"critMultiplier":2.0,
+					"weakPointHeight":0.5,"backstabArcDegrees":120.0,
+					"backstabMultiplier":2.5}}}
+					"""));
+			var input = new dev.g2xmc.combat.DamagePipeline.Input(
+					0.0, 1.0, false, 0.0, 0.0, false,
+					0.0, 0.0, 1.0, 1.0, 0.0, 100.0);
+			var result = dev.g2xmc.combat.DamagePipeline.apply(input, 10.0);
+			helper.assertTrue(Math.abs(result.painAdded() - 5.0) < 1e-9,
+					"painFraction=0.5 must defer 5 of 10 body damage, was " + result.painAdded());
+			helper.assertTrue(Math.abs(result.healthDamage() - 5.0) < 1e-9,
+					"the other 5 must reach health, was " + result.healthDamage());
+			helper.assertTrue(dev.g2xmc.combat.CriticalHit.isWeakPoint(
+					new net.minecraft.world.phys.AABB(0, 0, 0, 1, 2, 1),
+					new net.minecraft.world.phys.Vec3(0.5, 1.2, 0.5)),
+					"weakPointHeight=0.5 must treat a 0.6 hit as a weak point");
+			helper.assertTrue(Math.abs(dev.g2xmc.combat.CriticalHit.multiplier(
+					true, false, 0.0) - 2.0) < 1e-9,
+					"critMultiplier=2.0 must double a crit");
+			helper.assertTrue(Math.abs(dev.g2xmc.combat.CriticalHit.backstabMultiplier(
+					130.0) - 2.5) < 1e-9,
+					"backstabArcDegrees=120/backstabMultiplier=2.5 must apply at 130 degrees");
+			helper.succeed();
+		} finally {
+			ServerConfig.reset();
+		}
+	}
+
 	/**
 	 * A backstab is measured against the target's facing, not the attacker's.
 	 */

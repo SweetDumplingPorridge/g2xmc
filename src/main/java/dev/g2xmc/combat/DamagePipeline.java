@@ -131,7 +131,8 @@ public final class DamagePipeline {
 
 		// 6. pain: deferral capped by the free room in the bar.
 		double painRoom = Math.max(0.0, input.painCapacity() - input.pain());
-		double painAdded = Math.min(painRoom, fleshDamage * PAIN_FRACTION);
+		double painAdded = Math.min(painRoom,
+				fleshDamage * ServerConfig.current().combat().damage().painFraction());
 		double healthDamage = Math.max(0.0, fleshDamage - painAdded);
 
 		return new Result(absorbedByShield, shieldCost, false, armourConsumed, armourOverflow,

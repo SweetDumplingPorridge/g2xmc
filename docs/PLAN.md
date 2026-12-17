@@ -315,7 +315,7 @@ Contractual constraints:
 (owner/cloud instruction recorded for S6-2, 2026-12-15; DECISIONS D101;
 combat module migrated under D103, 2026-12-16; combat.roll under D104, 2026-12-16;
 combat.aim/swap under D105, 2026-12-16; combat.eating/backpack under D106, 2026-12-16;
-combat.resources under D107, 2026-12-16)
+combat.resources under D107, 2026-12-16; combat.damage under D108, 2026-12-16)
 
 - Server behaviour parameters live in the server-owned config
   (`config/g2xmc-server.json` on the logical server; `-Dg2xmc.config=<path>`
@@ -367,9 +367,12 @@ combat.resources under D107, 2026-12-16)
     `painDecayPerSecond` 2, `painStunMovePenalty` -0.6,
     `painStunReleaseFraction` 0.5. `SPRINT_COST_PER_SECOND` is currently unused
     and is not migrated.
-  - **Not migrated yet (follow-up modules, one decision/PR each)**:
-    the damage/armour pipeline constants. Do not bulk-migrate them into an
-    unrelated change.
+  - `combat.damage` — migrated under **D108** (5 values):
+    `painFraction` 0.30, `critMultiplier` 1.5, `weakPointHeight` 0.75,
+    `backstabArcDegrees` 60, `backstabMultiplier` 1.5. Defaults come from
+    `DamagePipeline`/`CriticalHit`; armour rules remain in `armor.json`.
+  - **Not migrated yet**: the unused `SPRINT_COST_PER_SECOND`; other combat
+    numbers (melee/recoil/danger zones) are outside this migration batch.
 
 ---
 
