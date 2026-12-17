@@ -494,6 +494,81 @@ class ServerConfigTest {
 	}
 
 	@Test
+	void combatMeleeRecoilDefaultsMatchShippedConstants() {
+		ServerConfig.Combat.Melee m = ServerConfig.DEFAULTS.combat().melee();
+		assertEquals(dev.g2xmc.combat.QuickMelee.REACH, m.reach(),
+				"melee.reach default must come from the shipped constant");
+		assertEquals(dev.g2xmc.combat.QuickMelee.MIN_FACING, m.minFacing(),
+				"melee.minFacing default must come from the shipped constant");
+		assertEquals(dev.g2xmc.combat.QuickMelee.STAMINA_COST, m.staminaCost(),
+				"melee.staminaCost default must come from the shipped constant");
+		assertEquals(dev.g2xmc.combat.Recoil.RECOVERY_PER_TICK,
+				ServerConfig.DEFAULTS.combat().recoil().recoveryPerTick(),
+				"recoil.recoveryPerTick default must come from the shipped constant");
+		assertEquals(ServerConfig.Combat.DEFAULTS, ServerConfig.parse("""
+				{"combat":{"melee":{},"recoil":{}}}
+				""").combat(), "empty melee/recoil sections must use defaults");
+	}
+
+	@Test
+	void partialCombatMeleeRecoilConfigOnlyChangesNamedKeys() {
+		ServerConfig parsed = ServerConfig.parse("""
+				{"combat":{"melee":{"reach":4.5,"staminaCost":20.0},
+				"recoil":{"recoveryPerTick":0.25}}}
+				""");
+		assertEquals(4.5, parsed.combat().melee().reach(), "the named reach key must change");
+		assertEquals(20.0, parsed.combat().melee().staminaCost(),
+				"the named staminaCost key must change");
+		assertEquals(0.25, parsed.combat().recoil().recoveryPerTick(),
+				"the named recoveryPerTick key must change");
+		assertEquals(dev.g2xmc.combat.QuickMelee.MIN_FACING,
+				parsed.combat().melee().minFacing(),
+				"unnamed melee keys must stay at their defaults");
+		assertEquals(ServerConfig.Combat.Damage.DEFAULTS, parsed.combat().damage(),
+				"the melee/recoil sections must not change damage defaults");
+	}
+
+	@Test
+	void combatMeleeRecoilWrongTypesFallBackToDefaults() {
+		ServerConfig wrongTypes = ServerConfig.parse("""
+				{"combat":{"melee":{"reach":"long"},"recoil":{"recoveryPerTick":false}}}
+				""");
+		assertEquals(ServerConfig.Combat.Melee.DEFAULTS.reach(),
+				wrongTypes.combat().melee().reach(),
+				"a wrong-typed reach must fall back to its default");
+		assertEquals(ServerConfig.Combat.Recoil.DEFAULTS.recoveryPerTick(),
+				wrongTypes.combat().recoil().recoveryPerTick(),
+				"a wrong-typed recoveryPerTick must fall back to its default");
+		assertEquals(ServerConfig.Combat.DEFAULTS, ServerConfig.parse("""
+				{"combat":{"melee":[],"recoil":true}}
+				""").combat(), "non-object melee/recoil sections must use defaults");
+	}
+
+	@Test
+	void combatMeleeRecoilOutOfRangeValuesAreClamped() {
+		ServerConfig high = ServerConfig.parse("""
+				{"combat":{"melee":{"reach":999,"minFacing":5,"staminaCost":99999},
+				"recoil":{"recoveryPerTick":2}}}
+				""");
+		assertEquals(10.0, high.combat().melee().reach(), "reach clamps to 10");
+		assertEquals(1.0, high.combat().melee().minFacing(), "minFacing clamps to 1");
+		assertEquals(1000.0, high.combat().melee().staminaCost(),
+				"staminaCost clamps to 1000");
+		assertEquals(1.0, high.combat().recoil().recoveryPerTick(),
+				"recoveryPerTick clamps to 1");
+
+		ServerConfig low = ServerConfig.parse("""
+				{"combat":{"melee":{"reach":0,"minFacing":-5,"staminaCost":-1},
+				"recoil":{"recoveryPerTick":-1}}}
+				""");
+		assertEquals(0.5, low.combat().melee().reach(), "reach clamps to 0.5");
+		assertEquals(-1.0, low.combat().melee().minFacing(), "minFacing clamps to -1");
+		assertEquals(0.0, low.combat().melee().staminaCost(), "staminaCost clamps to 0");
+		assertEquals(0.0, low.combat().recoil().recoveryPerTick(),
+				"recoveryPerTick clamps to 0");
+	}
+
+	@Test
 	void combatDamageDefaultsMatchShippedConstants() {
 		ServerConfig.Combat.Damage d = ServerConfig.DEFAULTS.combat().damage();
 		assertEquals(dev.g2xmc.combat.DamagePipeline.PAIN_FRACTION, d.painFraction(),
@@ -751,7 +826,9 @@ class ServerConfigTest {
 				                  "painStunReleaseFraction": 0.25},
 				    "damage": {"painFraction": 0.5, "critMultiplier": 2.0,
 				               "weakPointHeight": 0.25, "backstabArcDegrees": 180.0,
-				               "backstabMultiplier": 2.5}
+				               "backstabMultiplier": 2.5},
+				    "melee": {"reach": 4.5, "minFacing": 0.25, "staminaCost": 20.0},
+				    "recoil": {"recoveryPerTick": 0.25}
 				  }
 				}
 				""");
@@ -810,6 +887,14 @@ class ServerConfigTest {
 				"apply must expose the configured combat.damage backstabArcDegrees");
 		assertEquals(2.5, ServerConfig.current().combat().damage().backstabMultiplier(),
 				"apply must expose the configured combat.damage backstabMultiplier");
+		assertEquals(4.5, ServerConfig.current().combat().melee().reach(),
+				"apply must expose the configured combat.melee reach");
+		assertEquals(0.25, ServerConfig.current().combat().melee().minFacing(),
+				"apply must expose the configured combat.melee minFacing");
+		assertEquals(20.0, ServerConfig.current().combat().melee().staminaCost(),
+				"apply must expose the configured combat.melee staminaCost");
+		assertEquals(0.25, ServerConfig.current().combat().recoil().recoveryPerTick(),
+				"apply must expose the configured combat.recoil recoveryPerTick");
 
 		ServerConfig.reset();
 		assertSame(ServerConfig.DEFAULTS, ServerConfig.current(),

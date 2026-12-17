@@ -7,6 +7,7 @@ import java.util.Map;
 import java.util.UUID;
 
 import dev.g2xmc.G2xmc;
+import dev.g2xmc.config.ServerConfig;
 import dev.g2xmc.noise.NoiseBus;
 import dev.g2xmc.noise.NoiseEvent;
 import dev.g2xmc.noise.NoiseKind;
@@ -95,7 +96,8 @@ public final class QuickMelee {
 		if (remaining(player, now) > 0) {
 			return false;
 		}
-		if (!CombatResources.spendStamina(player, STAMINA_COST)) {
+		if (!CombatResources.spendStamina(player,
+				ServerConfig.current().combat().melee().staminaCost())) {
 			player.sendOverlayMessage(Component.literal("耐力不足 — 无法近战"));
 			return false;
 		}
@@ -139,10 +141,12 @@ public final class QuickMelee {
 	private static LivingEntity findTarget(ServerPlayer player, ServerLevel level) {
 		Vec3 eye = player.getEyePosition();
 		Vec3 look = player.getLookAngle();
-		AABB box = player.getBoundingBox().inflate(REACH);
+		ServerConfig.Combat.Melee melee = ServerConfig.current().combat().melee();
+		double reach = melee.reach();
+		AABB box = player.getBoundingBox().inflate(reach);
 		List<LivingEntity> candidates = level.getEntitiesOfClass(LivingEntity.class, box,
 				e -> e != player && e.isAlive() && e.isAttackable()
-						&& player.hasLineOfSight(e) && e.distanceToSqr(player) <= REACH * REACH);
+						&& player.hasLineOfSight(e) && e.distanceToSqr(player) <= reach * reach);
 		candidates.sort(Comparator.comparingDouble(e -> e.distanceToSqr(player)));
 		for (LivingEntity candidate : candidates) {
 			Vec3 to = candidate.position().add(0, candidate.getBbHeight() * 0.5, 0)
@@ -152,7 +156,7 @@ public final class QuickMelee {
 			if (horizontal.lengthSqr() < 1e-6 || forward.lengthSqr() < 1e-6) {
 				continue;
 			}
-			if (horizontal.normalize().dot(forward.normalize()) >= MIN_FACING) {
+			if (horizontal.normalize().dot(forward.normalize()) >= melee.minFacing()) {
 				return candidate;
 			}
 		}

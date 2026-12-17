@@ -3581,6 +3581,38 @@ public final class SliceGameTest {
 		}
 	}
 
+	/** D109: melee stamina cost and recoil recovery read combat.melee/recoil. */
+	@GameTest(maxTicks = 60)
+	public void configuredMeleeAndRecoilSettingsChangeBehavior(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		try {
+			dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+			ServerConfig.apply(ServerConfig.parse("""
+					{"combat":{"melee":{"reach":4.5,"minFacing":0.25,"staminaCost":20.0},
+					"recoil":{"recoveryPerTick":0.25}}}
+					"""));
+			helper.assertTrue(Math.abs(dev.g2xmc.combat.Recoil.recover(10.0) - 7.5) < 1e-9,
+					"recoveryPerTick=0.25 must keep 7.5 of 10 degrees pending");
+			dev.g2xmc.combat.CombatResources.refillFresh(player);
+			double before = dev.g2xmc.combat.CombatResources.stamina(player);
+			helper.assertTrue(dev.g2xmc.combat.QuickMelee.attack(player),
+					"the configured melee swing should be affordable");
+			double spent = before - dev.g2xmc.combat.CombatResources.stamina(player);
+			helper.assertTrue(spent >= 20.0,
+					"melee.staminaCost=20 must be charged, was " + spent);
+			helper.assertTrue(ServerConfig.current().combat().melee().reach() == 4.5,
+					"configured reach must be installed");
+			helper.assertTrue(ServerConfig.current().combat().melee().minFacing() == 0.25,
+					"configured minFacing must be installed");
+			helper.succeed();
+		} finally {
+			dev.g2xmc.combat.QuickMelee.clear(player.getUUID());
+			dev.g2xmc.combat.CombatResources.clear(player.getUUID());
+			dev.g2xmc.combat.WeaponSlots.setCombat(player, false);
+			ServerConfig.reset();
+		}
+	}
+
 	/**
 	 * A backstab is measured against the target's facing, not the attacker's.
 	 */

@@ -109,6 +109,7 @@
 | [D106](#d106--服务端配置combateatingbackpack-模块) | 2026-12-16 | 服务端配置：combat.eating + combat.backpack 模块（进食请求 TTL、背包会话 TTL）2 个值迁移，默认行为不变 | 已实现（Draft PR，分支 `feat/20261216-combat-eating-backpack-config`，基线 `91eb645`）；默认取现有 `CombatEating`/`CombatBackpack` 常量 200/600；范围 requestTtlTicks 1–1200、sessionTicks 1–2400；缺省/错类型/越界按 D101 口径；`CombatEating`/`CombatBackpack` 读配置；`CombatResources`/伤害常量未迁 |
 | [D107](#d107--服务端配置combatresources-模块) | 2026-12-16 | 服务端配置：combat.resources 模块（耐力/护盾/疼痛 12 个已消费参数）迁移，默认行为不变 | 已实现（Draft PR，分支 `feat/20261216-combat-resources-config`，基线 `b5efad7`）；默认取现有 `CombatResources` 常量（100/12/1.2/15/10/2/5/120/0.5/2/-0.6/0.5）；范围按字段；缺省/错类型/越界按 D101 口径；`CombatResources`/`CombatRoll`/`DamagePipeline` 读配置；未使用的 `SPRINT_COST_PER_SECOND` 与伤害/护甲常量未迁 |
 | [D108](#d108--服务端配置combatdamage-模块) | 2026-12-16 | 服务端配置：combat.damage 模块（疼痛延迟比例 + 暴击/背刺 5 个参数）迁移，默认行为不变 | 已实现（Draft PR，分支 `feat/20261216-combat-damage-config`，基线 `f7d1198`）；默认取现有 `DamagePipeline`/`CriticalHit` 常量（0.30/1.5/0.75/60/1.5）；范围 painFraction 0–1、critMultiplier 1–10、weakPointHeight 0–1、backstabArcDegrees 0–360、backstabMultiplier 1–10；缺省/错类型/越界按 D101 口径；`DamagePipeline`/`CriticalHit` 读配置；未使用的 `SPRINT_COST_PER_SECOND` 未迁 |
+| [D109](#d109--服务端配置combatmeleerecoil-模块) | 2026-12-17 | 服务端配置：combat.melee + combat.recoil 模块（近战距离/朝向/耐力、后坐力恢复）4 个值迁移，默认行为不变 | 已实现（Draft PR，分支 `feat/20261217-combat-melee-recoil-config`，基线 `42bf1fb`）；默认取现有 `QuickMelee`/`Recoil` 常量（3.0/0.5/10.0/0.65）；范围 reach 0.5–10、minFacing -1–1、staminaCost 0–1000、recoveryPerTick 0–1；缺省/错类型/越界按 D101 口径；`QuickMelee`/`Recoil` 读配置；未使用的 `SPRINT_COST_PER_SECOND` 未迁 |
 
 ---
 
@@ -3512,3 +3513,18 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
 - **测试**：`ServerConfigTest` 新增 4 条（默认对齐常量、半缺只改点名键、错类型回退、越界夹取），apply 测试追加 damage 字段；`SliceGameTest` 新增 `configuredDamageSettingsChangePainAndCriticalRules`（painFraction=0.5 时 10 点肉体伤害 5 延迟/5 进 HP；weakPointHeight=0.5 时 0.6 高度暴击；critMultiplier=2.0；backstabArc=120/multiplier=2.5 在 130° 生效）。本机 **422 单测 / 47 类、`All 287 required tests passed`**；反向验证：把 `DamagePipeline` 疼痛比例读回常量 `PAIN_FRACTION` → `configuredDamageSettingsChangePainAndCriticalRules` 精确失败（`1 required tests failed`），恢复后 287/287 全绿。
 - **NOT RUN**：真实客户端、专服/多人、真实配置冷启动/外部路径/热重载、手感/平衡；GameTest 只证明无头逻辑。
 - **编号说明**：D107 已占用；本条按 **D108** 落地；下一号 **D109**。
+
+## D109 — 服务端配置：combat.melee/recoil 模块
+
+- **日期**：2026-12-17
+- **背景**：继续服务端配置按模块迁移，把近战与后坐力的 4 个已消费战斗参数移入 `combat.melee`/`combat.recoil`；默认行为不变。此前提到的既有 GameTest `succeedWhen` 时序偶发仍属独立测试稳定性问题，本轮不改测试机制。
+- **键/默认/范围**（JSON 位于 `combat.melee` / `combat.recoil`）：
+  - `combat.melee.reach` = 3.0（0.5–10）
+  - `combat.melee.minFacing` = 0.5（-1–1）
+  - `combat.melee.staminaCost` = 10.0（0–1000）
+  - `combat.recoil.recoveryPerTick` = 0.65（0–1）
+- **决策**：默认值直接引用 `QuickMelee.REACH`/`MIN_FACING`/`STAMINA_COST` 与 `Recoil.RECOVERY_PER_TICK`；`QuickMelee.attack`/`findTarget` 与 `Recoil.recover`/`tick` 读 `ServerConfig.current().combat()`（不缓存）；缺省/缺键→默认、错误类型 WARN+默认、越界 WARN+夹取；`apply` 日志含 4 个值，`reset` 恢复。
+- **未迁移**：`SPRINT_COST_PER_SECOND` 仍无消费点，不迁；其余战斗数值（如 `DangerZones` 等）后续按需另行决策。
+- **测试**：`ServerConfigTest` 新增 4 条（默认对齐常量、半缺只改点名键、错类型回退、越界夹取），apply 测试追加 melee/recoil 字段；`SliceGameTest` 新增 `configuredMeleeAndRecoilSettingsChangeBehavior`（recoveryPerTick=0.25 时 10° 留 7.5°；staminaCost=20 实际扣 20；reach=4.5/minFacing=0.25 生效）。本机 **426 单测 / 47 类、`All 288 required tests passed`**；反向验证：把 `QuickMelee` 耐力消耗读回常量 `STAMINA_COST` → `configuredMeleeAndRecoilSettingsChangeBehavior` 精确失败（`1 required tests failed`），恢复后 288/288 全绿。
+- **NOT RUN**：真实客户端、专服/多人、真实配置冷启动/外部路径/热重载、手感/平衡；GameTest 只证明无头逻辑。
+- **编号说明**：D108 已占用；本条按 **D109** 落地；下一号 **D110**。
