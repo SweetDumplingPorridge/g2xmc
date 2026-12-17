@@ -27,10 +27,11 @@ import net.fabricmc.loader.api.FabricLoader;
 /**
  * The server-owned configuration for the hearing state machine, the noise
  * model and the combat downed/session/roll/aim/swap/eating/backpack/resources/
- * damage parameters (S6-2, {@code DECISIONS D101}; combat module,
+ * damage/melee/recoil parameters (S6-2, {@code DECISIONS D101}; combat module,
  * {@code DECISIONS D103}; combat roll, {@code DECISIONS D104}; combat aim/swap,
  * {@code DECISIONS D105}; combat eating/backpack, {@code DECISIONS D106};
- * combat resources, {@code DECISIONS D107}; combat damage, {@code DECISIONS D108}).
+ * combat resources, {@code DECISIONS D107}; combat damage, {@code DECISIONS D108};
+ * combat melee/recoil, {@code DECISIONS D109}).
  *
  * <p><b>One server-side entry.</b> The file lives at
  * {@code config/g2xmc-server.json} under the game directory, and
@@ -40,9 +41,10 @@ import net.fabricmc.loader.api.FabricLoader;
  * from a client: there is no network packet, no command and no client entry
  * point for it. This class covers the {@code hearing}, {@code noise} and
  * {@code combat} ({@code downed}/{@code session}/{@code roll}/{@code aim}/
- * {@code swap}/{@code eating}/{@code backpack}/{@code resources}/{@code damage})
- * modules; the remaining combat parameters (the currently unused
- * {@code SPRINT_COST_PER_SECOND}) are intentionally not migrated yet.
+ * {@code swap}/{@code eating}/{@code backpack}/{@code resources}/{@code damage}/
+ * {@code melee}/{@code recoil}) modules; the remaining combat parameters (the
+ * currently unused {@code SPRINT_COST_PER_SECOND}) are intentionally not
+ * migrated yet.
  *
  * <p><b>Missing and illegal values.</b> A missing file, missing module or
  * missing key silently means "use the default", so an empty or partial file
@@ -247,6 +249,8 @@ public final class ServerConfig {
 		JsonObject backpack = objectSection(combat, "backpack", "combat.backpack");
 		JsonObject resources = objectSection(combat, "resources", "combat.resources");
 		JsonObject damage = objectSection(combat, "damage", "combat.damage");
+		JsonObject melee = objectSection(combat, "melee", "combat.melee");
+		JsonObject recoil = objectSection(combat, "recoil", "combat.recoil");
 		Combat combatDefaults = Combat.DEFAULTS;
 		int timeoutTicks = readBoundedInt(downed, "timeoutTicks",
 				"combat.downed.timeoutTicks", combatDefaults.downed().timeoutTicks(), 1, 1200);
@@ -328,6 +332,15 @@ public final class ServerConfig {
 		double backstabMultiplier = readBoundedDouble(damage, "backstabMultiplier",
 				"combat.damage.backstabMultiplier",
 				combatDefaults.damage().backstabMultiplier(), 1.0, 10.0);
+		double meleeReach = readBoundedDouble(melee, "reach", "combat.melee.reach",
+				combatDefaults.melee().reach(), 0.5, 10.0);
+		double meleeMinFacing = readBoundedDouble(melee, "minFacing", "combat.melee.minFacing",
+				combatDefaults.melee().minFacing(), -1.0, 1.0);
+		double meleeStaminaCost = readBoundedDouble(melee, "staminaCost",
+				"combat.melee.staminaCost", combatDefaults.melee().staminaCost(), 0.0, 1000.0);
+		double recoilRecoveryPerTick = readBoundedDouble(recoil, "recoveryPerTick",
+				"combat.recoil.recoveryPerTick",
+				combatDefaults.recoil().recoveryPerTick(), 0.0, 1.0);
 		Combat combatConfig = new Combat(
 				new Combat.Downed(timeoutTicks, reviveHealthFraction, allyRadius),
 				new Combat.Session(reentryCooldownTicks, exitRegenWindowTicks),
@@ -342,7 +355,9 @@ public final class ServerConfig {
 						shieldArcDegrees, painCapFraction, painDecayPerSecond,
 						painStunMovePenalty, painStunReleaseFraction),
 				new Combat.Damage(painFraction, critMultiplier, weakPointHeight,
-						backstabArcDegrees, backstabMultiplier));
+						backstabArcDegrees, backstabMultiplier),
+				new Combat.Melee(meleeReach, meleeMinFacing, meleeStaminaCost),
+				new Combat.Recoil(recoilRecoveryPerTick));
 		return new ServerConfig(hearingConfig, noiseConfig, combatConfig);
 	}
 
@@ -493,6 +508,8 @@ public final class ServerConfig {
 		Combat.Backpack p = config.combat().backpack();
 		Combat.Resources res = config.combat().resources();
 		Combat.Damage dmg = config.combat().damage();
+		Combat.Melee mel = config.combat().melee();
+		Combat.Recoil rec = config.combat().recoil();
 		LOGGER.info("[g2xmc] server config in force: priority={} loudness={}/{} repeat={}/{} "
 						+ "walk={} dwell={} return={} targetLoss={} vision={}@{}deg/{}ticks "
 						+ "noise.blocksPerLoudness={} noise.maxRadius={} "
@@ -513,7 +530,9 @@ public final class ServerConfig {
 						+ "combat.resources.painStunReleaseFraction={} "
 						+ "combat.damage.painFraction={} combat.damage.critMultiplier={} "
 						+ "combat.damage.weakPointHeight={} combat.damage.backstabArcDegrees={} "
-						+ "combat.damage.backstabMultiplier={}",
+						+ "combat.damage.backstabMultiplier={} combat.melee.reach={} "
+						+ "combat.melee.minFacing={} combat.melee.staminaCost={} "
+						+ "combat.recoil.recoveryPerTick={}",
 				h.priority(), h.loudnessSuspicious(), h.loudnessSearching(), h.repeatCount(),
 				h.repeatWindowTicks(), h.searchWalkTicks(), h.searchDwellTicks(), h.returnTicks(),
 				h.targetLossTicks(), h.visionRange(), h.visionFovDegrees(), h.visionConfirmTicks(),
@@ -529,7 +548,8 @@ public final class ServerConfig {
 				res.painDecayPerSecond(), res.painStunMovePenalty(),
 				res.painStunReleaseFraction(),
 				dmg.painFraction(), dmg.critMultiplier(), dmg.weakPointHeight(),
-				dmg.backstabArcDegrees(), dmg.backstabMultiplier());
+				dmg.backstabArcDegrees(), dmg.backstabMultiplier(),
+				mel.reach(), mel.minFacing(), mel.staminaCost(), rec.recoveryPerTick());
 	}
 
 	/** Restores the shipped defaults; called from {@code ServerState.reset}. */
@@ -539,20 +559,22 @@ public final class ServerConfig {
 	}
 
 	/**
-	 * The combat module (D103, D104, D105, D106, D107, D108): downed state
+	 * The combat module (D103, D104, D105, D106, D107, D108, D109): downed state
 	 * timings, combat-session windows, roll/slide parameters, aim timings, swap
 	 * draw time, eating/backpack session TTLs, stamina/shield/pain resource
-	 * parameters and damage/critical parameters. Existing public constants on
-	 * {@code Downed}/{@code CombatSession}/{@code CombatRoll}/{@code AimState}/
-	 * {@code WeaponSwap}/{@code CombatEating}/{@code CombatBackpack}/
-	 * {@code CombatResources}/{@code DamagePipeline}/{@code CriticalHit} stay the
-	 * single source of the defaults so the two cannot drift.
+	 * parameters, damage/critical parameters, melee reach/facing/cost and recoil
+	 * recovery. Existing public constants on {@code Downed}/{@code CombatSession}/
+	 * {@code CombatRoll}/{@code AimState}/{@code WeaponSwap}/{@code CombatEating}/
+	 * {@code CombatBackpack}/{@code CombatResources}/{@code DamagePipeline}/
+	 * {@code CriticalHit}/{@code QuickMelee}/{@code Recoil} stay the single source
+	 * of the defaults so the two cannot drift.
 	 */
 	public record Combat(Downed downed, Session session, Roll roll, Aim aim, Swap swap,
-			Eating eating, Backpack backpack, Resources resources, Damage damage) {
+			Eating eating, Backpack backpack, Resources resources, Damage damage,
+			Melee melee, Recoil recoil) {
 		public static final Combat DEFAULTS = new Combat(Downed.DEFAULTS, Session.DEFAULTS,
 				Roll.DEFAULTS, Aim.DEFAULTS, Swap.DEFAULTS, Eating.DEFAULTS, Backpack.DEFAULTS,
-				Resources.DEFAULTS, Damage.DEFAULTS);
+				Resources.DEFAULTS, Damage.DEFAULTS, Melee.DEFAULTS, Recoil.DEFAULTS);
 
 		public Combat {
 			Objects.requireNonNull(downed, "combat.downed");
@@ -564,6 +586,8 @@ public final class ServerConfig {
 			Objects.requireNonNull(backpack, "combat.backpack");
 			Objects.requireNonNull(resources, "combat.resources");
 			Objects.requireNonNull(damage, "combat.damage");
+			Objects.requireNonNull(melee, "combat.melee");
+			Objects.requireNonNull(recoil, "combat.recoil");
 		}
 
 		/** The {@code combat.downed} sub-module. */
@@ -773,6 +797,43 @@ public final class ServerConfig {
 					throw new IllegalArgumentException(
 							"combat.damage." + key + " out of range [" + min + ", " + max
 									+ "]: " + value);
+				}
+			}
+		}
+
+		/** The {@code combat.melee} sub-module (D109). */
+		public record Melee(double reach, double minFacing, double staminaCost) {
+			public static final Melee DEFAULTS = new Melee(
+					dev.g2xmc.combat.QuickMelee.REACH,
+					dev.g2xmc.combat.QuickMelee.MIN_FACING,
+					dev.g2xmc.combat.QuickMelee.STAMINA_COST);
+
+			public Melee {
+				checkRange("reach", reach, 0.5, 10.0);
+				checkRange("minFacing", minFacing, -1.0, 1.0);
+				checkRange("staminaCost", staminaCost, 0.0, 1000.0);
+			}
+
+			private static void checkRange(String key, double value, double min, double max) {
+				if (!Double.isFinite(value) || value < min || value > max) {
+					throw new IllegalArgumentException(
+							"combat.melee." + key + " out of range [" + min + ", " + max
+									+ "]: " + value);
+				}
+			}
+		}
+
+		/** The {@code combat.recoil} sub-module (D109). */
+		public record Recoil(double recoveryPerTick) {
+			public static final Recoil DEFAULTS = new Recoil(
+					dev.g2xmc.combat.Recoil.RECOVERY_PER_TICK);
+
+			public Recoil {
+				if (!Double.isFinite(recoveryPerTick)
+						|| recoveryPerTick < 0.0 || recoveryPerTick > 1.0) {
+					throw new IllegalArgumentException(
+							"combat.recoil.recoveryPerTick out of range [0, 1]: "
+									+ recoveryPerTick);
 				}
 			}
 		}

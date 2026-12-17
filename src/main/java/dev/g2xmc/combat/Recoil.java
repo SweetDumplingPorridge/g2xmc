@@ -4,6 +4,7 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 
+import dev.g2xmc.config.ServerConfig;
 import dev.g2xmc.data.WeaponDefinition;
 import dev.g2xmc.player.CharacterState;
 import dev.g2xmc.player.EffectiveStats;
@@ -77,7 +78,8 @@ public final class Recoil {
 
 	/** The remaining kick after one recovery tick. */
 	public static double recover(double pending) {
-		return pending * (1.0 - RECOVERY_PER_TICK);
+		return pending * (1.0
+				- ServerConfig.current().combat().recoil().recoveryPerTick());
 	}
 
 	/**
@@ -120,8 +122,9 @@ public final class Recoil {
 			PENDING.remove(player.getUUID());
 			return 0.0;
 		}
-		double returnPitch = pending.pitch * RECOVERY_PER_TICK;
-		double returnYaw = pending.yaw * RECOVERY_PER_TICK;
+		double recovery = ServerConfig.current().combat().recoil().recoveryPerTick();
+		double returnPitch = pending.pitch * recovery;
+		double returnYaw = pending.yaw * recovery;
 		player.forceSetRotation((float) -returnYaw, true, (float) returnPitch, true);
 		pending.pitch = recover(pending.pitch);
 		pending.yaw = recover(pending.yaw);
