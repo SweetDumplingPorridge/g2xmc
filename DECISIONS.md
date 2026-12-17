@@ -108,6 +108,7 @@
 | [D105](#d105--服务端配置combataimswap-模块) | 2026-12-16 | 服务端配置：combat.aim + combat.swap 模块（抬枪 tick、静止阈值、切枪基础 tick）3 个值迁移，默认行为不变 | 已实现（Draft PR，分支 `feat/20261216-combat-aim-swap-config`，基线 `af893b6`）；默认取现有 `AimState`/`WeaponSwap` 常量 4/0.0025/6；范围 raiseTicks 1–100、stillSpeedSqr 0–1、baseTicks 1–20；缺省/错类型/越界按 D101 口径；`AimState`/`WeaponSwap` 读配置；`CombatEating`/`CombatBackpack`/`CombatResources`/伤害常量未迁 |
 | [D106](#d106--服务端配置combateatingbackpack-模块) | 2026-12-16 | 服务端配置：combat.eating + combat.backpack 模块（进食请求 TTL、背包会话 TTL）2 个值迁移，默认行为不变 | 已实现（Draft PR，分支 `feat/20261216-combat-eating-backpack-config`，基线 `91eb645`）；默认取现有 `CombatEating`/`CombatBackpack` 常量 200/600；范围 requestTtlTicks 1–1200、sessionTicks 1–2400；缺省/错类型/越界按 D101 口径；`CombatEating`/`CombatBackpack` 读配置；`CombatResources`/伤害常量未迁 |
 | [D107](#d107--服务端配置combatresources-模块) | 2026-12-16 | 服务端配置：combat.resources 模块（耐力/护盾/疼痛 12 个已消费参数）迁移，默认行为不变 | 已实现（Draft PR，分支 `feat/20261216-combat-resources-config`，基线 `b5efad7`）；默认取现有 `CombatResources` 常量（100/12/1.2/15/10/2/5/120/0.5/2/-0.6/0.5）；范围按字段；缺省/错类型/越界按 D101 口径；`CombatResources`/`CombatRoll`/`DamagePipeline` 读配置；未使用的 `SPRINT_COST_PER_SECOND` 与伤害/护甲常量未迁 |
+| [D108](#d108--服务端配置combatdamage-模块) | 2026-12-16 | 服务端配置：combat.damage 模块（疼痛延迟比例 + 暴击/背刺 5 个参数）迁移，默认行为不变 | 已实现（Draft PR，分支 `feat/20261216-combat-damage-config`，基线 `f7d1198`）；默认取现有 `DamagePipeline`/`CriticalHit` 常量（0.30/1.5/0.75/60/1.5）；范围 painFraction 0–1、critMultiplier 1–10、weakPointHeight 0–1、backstabArcDegrees 0–360、backstabMultiplier 1–10；缺省/错类型/越界按 D101 口径；`DamagePipeline`/`CriticalHit` 读配置；未使用的 `SPRINT_COST_PER_SECOND` 未迁 |
 
 ---
 
@@ -3495,3 +3496,19 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
 - **测试**：`ServerConfigTest` 新增 4 条（默认对齐常量、半缺只改点名键、错类型回退、越界夹取），apply 测试追加资源字段；`SliceGameTest` 新增 `configuredCombatResourcesChangeDelaysAndRollCost`（默认延迟 >20 tick；配置 stamina/shield 延迟 2.0/1.0 秒后为 ≥40/≤20 tick；rollCost=30 实际扣 30）。本机 **418 单测 / 47 类、`All 286 required tests passed`**；反向验证：把 `staminaDelayTicks` 读回常量 `BASE_STAMINA_DELAY_SECONDS` → `configuredCombatResourcesChangeDelaysAndRollCost` 精确失败（`1 required tests failed`），恢复后 286/286 全绿。
 - **NOT RUN**：真实客户端、专服/多人、真实配置冷启动/外部路径/热重载、手感/平衡；GameTest 只证明无头逻辑。
 - **编号说明**：D106 已占用；本条按 **D107** 落地；下一号 **D108**。
+
+## D108 — 服务端配置：combat.damage 模块
+
+- **日期**：2026-12-16
+- **背景**：完成 D107 留下的“伤害/护甲流水线常量”迁移。护甲规则本身已在 `armor.json`/`ArmorRules` 数据中，不在 Java 常量；本轮迁移 `DamagePipeline` 与 `CriticalHit` 的 5 个已消费伤害常量，默认行为不变。
+- **键/默认/范围**（JSON 位于 `combat.damage`）：
+  - `painFraction` = 0.30（0–1）
+  - `critMultiplier` = 1.5（1–10）
+  - `weakPointHeight` = 0.75（0–1）
+  - `backstabArcDegrees` = 60.0（0–360）
+  - `backstabMultiplier` = 1.5（1–10）
+- **决策**：默认值直接引用 `DamagePipeline.PAIN_FRACTION`、`CriticalHit.BASE_CRIT_MULTIPLIER`/`WEAK_POINT_HEIGHT`/`BASE_BACKSTAB_ARC_DEGREES`/`BACKSTAB_MULTIPLIER`；`DamagePipeline.apply` 的疼痛延迟、`CriticalHit.isWeakPoint`/`backstabMultiplier`/`multiplier` 读 `ServerConfig.current().combat().damage()`（不缓存）；缺省/缺键→默认、错误类型 WARN+默认、越界 WARN+夹取；`apply` 日志含 5 个值，`reset` 恢复。
+- **未迁移**：`SPRINT_COST_PER_SECOND` 仍无消费点，不迁。其余战斗数值（近战/后坐力/危险区等）未在本轮范围，后续按需另行决策。
+- **测试**：`ServerConfigTest` 新增 4 条（默认对齐常量、半缺只改点名键、错类型回退、越界夹取），apply 测试追加 damage 字段；`SliceGameTest` 新增 `configuredDamageSettingsChangePainAndCriticalRules`（painFraction=0.5 时 10 点肉体伤害 5 延迟/5 进 HP；weakPointHeight=0.5 时 0.6 高度暴击；critMultiplier=2.0；backstabArc=120/multiplier=2.5 在 130° 生效）。本机 **422 单测 / 47 类、`All 287 required tests passed`**；反向验证：把 `DamagePipeline` 疼痛比例读回常量 `PAIN_FRACTION` → `configuredDamageSettingsChangePainAndCriticalRules` 精确失败（`1 required tests failed`），恢复后 287/287 全绿。
+- **NOT RUN**：真实客户端、专服/多人、真实配置冷启动/外部路径/热重载、手感/平衡；GameTest 只证明无头逻辑。
+- **编号说明**：D107 已占用；本条按 **D108** 落地；下一号 **D109**。

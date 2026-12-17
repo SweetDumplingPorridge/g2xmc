@@ -494,6 +494,83 @@ class ServerConfigTest {
 	}
 
 	@Test
+	void combatDamageDefaultsMatchShippedConstants() {
+		ServerConfig.Combat.Damage d = ServerConfig.DEFAULTS.combat().damage();
+		assertEquals(dev.g2xmc.combat.DamagePipeline.PAIN_FRACTION, d.painFraction(),
+				"painFraction default must come from the shipped constant");
+		assertEquals(dev.g2xmc.combat.CriticalHit.BASE_CRIT_MULTIPLIER, d.critMultiplier(),
+				"critMultiplier default must come from the shipped constant");
+		assertEquals(dev.g2xmc.combat.CriticalHit.WEAK_POINT_HEIGHT, d.weakPointHeight(),
+				"weakPointHeight default must come from the shipped constant");
+		assertEquals(dev.g2xmc.combat.CriticalHit.BASE_BACKSTAB_ARC_DEGREES,
+				d.backstabArcDegrees(), "backstabArcDegrees default must come from the shipped constant");
+		assertEquals(dev.g2xmc.combat.CriticalHit.BACKSTAB_MULTIPLIER, d.backstabMultiplier(),
+				"backstabMultiplier default must come from the shipped constant");
+		assertEquals(ServerConfig.Combat.DEFAULTS, ServerConfig.parse("""
+				{"combat": {"damage": {}}}
+				""").combat(), "an empty damage section must use defaults");
+	}
+
+	@Test
+	void partialCombatDamageConfigOnlyChangesNamedKeys() {
+		ServerConfig parsed = ServerConfig.parse("""
+				{"combat":{"damage":{"painFraction":0.5,"critMultiplier":2.0}}}
+				""");
+		assertEquals(0.5, parsed.combat().damage().painFraction(),
+				"the named painFraction key must change");
+		assertEquals(2.0, parsed.combat().damage().critMultiplier(),
+				"the named critMultiplier key must change");
+		assertEquals(dev.g2xmc.combat.CriticalHit.WEAK_POINT_HEIGHT,
+				parsed.combat().damage().weakPointHeight(),
+				"unnamed damage keys must stay at their defaults");
+		assertEquals(ServerConfig.Combat.Resources.DEFAULTS, parsed.combat().resources(),
+				"the damage section must not change resource defaults");
+	}
+
+	@Test
+	void combatDamageWrongTypesFallBackToDefaults() {
+		ServerConfig wrongTypes = ServerConfig.parse("""
+				{"combat":{"damage":{"painFraction":"lots","backstabMultiplier":false}}}
+				""");
+		assertEquals(ServerConfig.Combat.Damage.DEFAULTS.painFraction(),
+				wrongTypes.combat().damage().painFraction(),
+				"a wrong-typed painFraction must fall back to its default");
+		assertEquals(ServerConfig.Combat.Damage.DEFAULTS.backstabMultiplier(),
+				wrongTypes.combat().damage().backstabMultiplier(),
+				"a wrong-typed backstabMultiplier must fall back to its default");
+		assertEquals(ServerConfig.Combat.DEFAULTS, ServerConfig.parse("""
+				{"combat":{"damage":[]}}
+				""").combat(), "a non-object damage section must use defaults");
+	}
+
+	@Test
+	void combatDamageOutOfRangeValuesAreClamped() {
+		ServerConfig high = ServerConfig.parse("""
+				{"combat":{"damage":{"painFraction":9,"critMultiplier":99,
+				"weakPointHeight":9,"backstabArcDegrees":999,"backstabMultiplier":99}}}
+				""");
+		assertEquals(1.0, high.combat().damage().painFraction(), "painFraction clamps to 1");
+		assertEquals(10.0, high.combat().damage().critMultiplier(), "critMultiplier clamps to 10");
+		assertEquals(1.0, high.combat().damage().weakPointHeight(), "weakPointHeight clamps to 1");
+		assertEquals(360.0, high.combat().damage().backstabArcDegrees(),
+				"backstabArcDegrees clamps to 360");
+		assertEquals(10.0, high.combat().damage().backstabMultiplier(),
+				"backstabMultiplier clamps to 10");
+
+		ServerConfig low = ServerConfig.parse("""
+				{"combat":{"damage":{"painFraction":-1,"critMultiplier":0,
+				"weakPointHeight":-1,"backstabArcDegrees":-1,"backstabMultiplier":0}}}
+				""");
+		assertEquals(0.0, low.combat().damage().painFraction(), "painFraction clamps to 0");
+		assertEquals(1.0, low.combat().damage().critMultiplier(), "critMultiplier clamps to 1");
+		assertEquals(0.0, low.combat().damage().weakPointHeight(), "weakPointHeight clamps to 0");
+		assertEquals(0.0, low.combat().damage().backstabArcDegrees(),
+				"backstabArcDegrees clamps to 0");
+		assertEquals(1.0, low.combat().damage().backstabMultiplier(),
+				"backstabMultiplier clamps to 1");
+	}
+
+	@Test
 	void combatResourcesDefaultsMatchShippedConstants() {
 		ServerConfig.Combat.Resources d = ServerConfig.DEFAULTS.combat().resources();
 		assertEquals(dev.g2xmc.combat.CombatResources.BASE_STAMINA, d.baseStamina(),
@@ -671,7 +748,10 @@ class ServerConfigTest {
 				                  "baseShieldDelaySeconds": 1.0, "shieldArcDegrees": 180.0,
 				                  "painCapFraction": 0.25, "painDecayPerSecond": 4.0,
 				                  "painStunMovePenalty": -0.2,
-				                  "painStunReleaseFraction": 0.25}
+				                  "painStunReleaseFraction": 0.25},
+				    "damage": {"painFraction": 0.5, "critMultiplier": 2.0,
+				               "weakPointHeight": 0.25, "backstabArcDegrees": 180.0,
+				               "backstabMultiplier": 2.5}
 				  }
 				}
 				""");
@@ -720,6 +800,16 @@ class ServerConfigTest {
 				"apply must expose the configured combat.resources shieldArcDegrees");
 		assertEquals(-0.2, ServerConfig.current().combat().resources().painStunMovePenalty(),
 				"apply must expose the configured combat.resources painStunMovePenalty");
+		assertEquals(0.5, ServerConfig.current().combat().damage().painFraction(),
+				"apply must expose the configured combat.damage painFraction");
+		assertEquals(2.0, ServerConfig.current().combat().damage().critMultiplier(),
+				"apply must expose the configured combat.damage critMultiplier");
+		assertEquals(0.25, ServerConfig.current().combat().damage().weakPointHeight(),
+				"apply must expose the configured combat.damage weakPointHeight");
+		assertEquals(180.0, ServerConfig.current().combat().damage().backstabArcDegrees(),
+				"apply must expose the configured combat.damage backstabArcDegrees");
+		assertEquals(2.5, ServerConfig.current().combat().damage().backstabMultiplier(),
+				"apply must expose the configured combat.damage backstabMultiplier");
 
 		ServerConfig.reset();
 		assertSame(ServerConfig.DEFAULTS, ServerConfig.current(),

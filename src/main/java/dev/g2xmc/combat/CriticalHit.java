@@ -1,5 +1,6 @@
 package dev.g2xmc.combat;
 
+import dev.g2xmc.config.ServerConfig;
 import dev.g2xmc.data.GameplayData;
 import dev.g2xmc.player.EffectiveStats;
 import dev.g2xmc.player.Profiles;
@@ -61,7 +62,8 @@ public final class CriticalHit {
 
 	/** Entity-free form of {@link #isWeakPoint(LivingEntity, Vec3)}, so it is unit testable. */
 	public static boolean isWeakPoint(AABB box, Vec3 hit) {
-		return heightFraction(box, hit) >= WEAK_POINT_HEIGHT;
+		return heightFraction(box, hit)
+				>= ServerConfig.current().combat().damage().weakPointHeight();
 	}
 
 	/**
@@ -91,7 +93,9 @@ public final class CriticalHit {
 
 	/** Backstab multiplier for a given angle; 1.0 outside the rear arc. */
 	public static double backstabMultiplier(double angleFromForward) {
-		return isBehind(angleFromForward, BASE_BACKSTAB_ARC_DEGREES) ? BACKSTAB_MULTIPLIER : 1.0;
+		ServerConfig.Combat.Damage damage = ServerConfig.current().combat().damage();
+		return isBehind(angleFromForward, damage.backstabArcDegrees())
+				? damage.backstabMultiplier() : 1.0;
 	}
 
 	public static double backstabMultiplier(LivingEntity target, Vec3 attackerPosition) {
@@ -100,8 +104,9 @@ public final class CriticalHit {
 
 	/** Combined crit x backstab multiplier; both are checked once per hit. */
 	public static double multiplier(boolean crit, boolean backstab, double critDamageBonus) {
-		double critPart = crit ? BASE_CRIT_MULTIPLIER + Math.max(0.0, critDamageBonus) : 1.0;
-		double backPart = backstab ? BACKSTAB_MULTIPLIER : 1.0;
+		ServerConfig.Combat.Damage damage = ServerConfig.current().combat().damage();
+		double critPart = crit ? damage.critMultiplier() + Math.max(0.0, critDamageBonus) : 1.0;
+		double backPart = backstab ? damage.backstabMultiplier() : 1.0;
 		return critPart * backPart;
 	}
 
