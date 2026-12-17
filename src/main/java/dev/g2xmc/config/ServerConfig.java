@@ -27,11 +27,12 @@ import net.fabricmc.loader.api.FabricLoader;
 /**
  * The server-owned configuration for the hearing state machine, the noise
  * model and the combat downed/session/roll/aim/swap/eating/backpack/resources/
- * damage/melee/recoil parameters (S6-2, {@code DECISIONS D101}; combat module,
- * {@code DECISIONS D103}; combat roll, {@code DECISIONS D104}; combat aim/swap,
- * {@code DECISIONS D105}; combat eating/backpack, {@code DECISIONS D106};
- * combat resources, {@code DECISIONS D107}; combat damage, {@code DECISIONS D108};
- * combat melee/recoil, {@code DECISIONS D109}).
+ * damage/melee/recoil/danger-zone parameters (S6-2, {@code DECISIONS D101};
+ * combat module, {@code DECISIONS D103}; combat roll, {@code DECISIONS D104};
+ * combat aim/swap, {@code DECISIONS D105}; combat eating/backpack,
+ * {@code DECISIONS D106}; combat resources, {@code DECISIONS D107}; combat damage,
+ * {@code DECISIONS D108}; combat melee/recoil, {@code DECISIONS D109}; combat
+ * danger zone, {@code DECISIONS D110}).
  *
  * <p><b>One server-side entry.</b> The file lives at
  * {@code config/g2xmc-server.json} under the game directory, and
@@ -42,9 +43,9 @@ import net.fabricmc.loader.api.FabricLoader;
  * point for it. This class covers the {@code hearing}, {@code noise} and
  * {@code combat} ({@code downed}/{@code session}/{@code roll}/{@code aim}/
  * {@code swap}/{@code eating}/{@code backpack}/{@code resources}/{@code damage}/
- * {@code melee}/{@code recoil}) modules; the remaining combat parameters (the
- * currently unused {@code SPRINT_COST_PER_SECOND}) are intentionally not
- * migrated yet.
+ * {@code melee}/{@code recoil}/{@code dangerZone}) modules; the remaining combat
+ * parameters (the currently unused {@code SPRINT_COST_PER_SECOND}) are
+ * intentionally not migrated yet.
  *
  * <p><b>Missing and illegal values.</b> A missing file, missing module or
  * missing key silently means "use the default", so an empty or partial file
@@ -251,6 +252,7 @@ public final class ServerConfig {
 		JsonObject damage = objectSection(combat, "damage", "combat.damage");
 		JsonObject melee = objectSection(combat, "melee", "combat.melee");
 		JsonObject recoil = objectSection(combat, "recoil", "combat.recoil");
+		JsonObject dangerZone = objectSection(combat, "dangerZone", "combat.dangerZone");
 		Combat combatDefaults = Combat.DEFAULTS;
 		int timeoutTicks = readBoundedInt(downed, "timeoutTicks",
 				"combat.downed.timeoutTicks", combatDefaults.downed().timeoutTicks(), 1, 1200);
@@ -341,6 +343,15 @@ public final class ServerConfig {
 		double recoilRecoveryPerTick = readBoundedDouble(recoil, "recoveryPerTick",
 				"combat.recoil.recoveryPerTick",
 				combatDefaults.recoil().recoveryPerTick(), 0.0, 1.0);
+		int dangerZoneTelegraphTicks = readBoundedInt(dangerZone, "telegraphTicks",
+				"combat.dangerZone.telegraphTicks",
+				combatDefaults.dangerZone().telegraphTicks(), 1, 200);
+		double dangerZoneDefaultRadius = readBoundedDouble(dangerZone, "defaultRadius",
+				"combat.dangerZone.defaultRadius",
+				combatDefaults.dangerZone().defaultRadius(), 0.5, 32.0);
+		double dangerZoneDamage = readBoundedDouble(dangerZone, "damage",
+				"combat.dangerZone.damage",
+				combatDefaults.dangerZone().damage(), 0.0, 100.0);
 		Combat combatConfig = new Combat(
 				new Combat.Downed(timeoutTicks, reviveHealthFraction, allyRadius),
 				new Combat.Session(reentryCooldownTicks, exitRegenWindowTicks),
@@ -357,7 +368,9 @@ public final class ServerConfig {
 				new Combat.Damage(painFraction, critMultiplier, weakPointHeight,
 						backstabArcDegrees, backstabMultiplier),
 				new Combat.Melee(meleeReach, meleeMinFacing, meleeStaminaCost),
-				new Combat.Recoil(recoilRecoveryPerTick));
+				new Combat.Recoil(recoilRecoveryPerTick),
+				new Combat.DangerZone(dangerZoneTelegraphTicks, dangerZoneDefaultRadius,
+						dangerZoneDamage));
 		return new ServerConfig(hearingConfig, noiseConfig, combatConfig);
 	}
 
@@ -510,6 +523,7 @@ public final class ServerConfig {
 		Combat.Damage dmg = config.combat().damage();
 		Combat.Melee mel = config.combat().melee();
 		Combat.Recoil rec = config.combat().recoil();
+		Combat.DangerZone dz = config.combat().dangerZone();
 		LOGGER.info("[g2xmc] server config in force: priority={} loudness={}/{} repeat={}/{} "
 						+ "walk={} dwell={} return={} targetLoss={} vision={}@{}deg/{}ticks "
 						+ "noise.blocksPerLoudness={} noise.maxRadius={} "
@@ -532,7 +546,9 @@ public final class ServerConfig {
 						+ "combat.damage.weakPointHeight={} combat.damage.backstabArcDegrees={} "
 						+ "combat.damage.backstabMultiplier={} combat.melee.reach={} "
 						+ "combat.melee.minFacing={} combat.melee.staminaCost={} "
-						+ "combat.recoil.recoveryPerTick={}",
+						+ "combat.recoil.recoveryPerTick={} "
+						+ "combat.dangerZone.telegraphTicks={} combat.dangerZone.defaultRadius={} "
+						+ "combat.dangerZone.damage={}",
 				h.priority(), h.loudnessSuspicious(), h.loudnessSearching(), h.repeatCount(),
 				h.repeatWindowTicks(), h.searchWalkTicks(), h.searchDwellTicks(), h.returnTicks(),
 				h.targetLossTicks(), h.visionRange(), h.visionFovDegrees(), h.visionConfirmTicks(),
@@ -549,7 +565,8 @@ public final class ServerConfig {
 				res.painStunReleaseFraction(),
 				dmg.painFraction(), dmg.critMultiplier(), dmg.weakPointHeight(),
 				dmg.backstabArcDegrees(), dmg.backstabMultiplier(),
-				mel.reach(), mel.minFacing(), mel.staminaCost(), rec.recoveryPerTick());
+				mel.reach(), mel.minFacing(), mel.staminaCost(), rec.recoveryPerTick(),
+				dz.telegraphTicks(), dz.defaultRadius(), dz.damage());
 	}
 
 	/** Restores the shipped defaults; called from {@code ServerState.reset}. */
@@ -571,10 +588,11 @@ public final class ServerConfig {
 	 */
 	public record Combat(Downed downed, Session session, Roll roll, Aim aim, Swap swap,
 			Eating eating, Backpack backpack, Resources resources, Damage damage,
-			Melee melee, Recoil recoil) {
+			Melee melee, Recoil recoil, DangerZone dangerZone) {
 		public static final Combat DEFAULTS = new Combat(Downed.DEFAULTS, Session.DEFAULTS,
 				Roll.DEFAULTS, Aim.DEFAULTS, Swap.DEFAULTS, Eating.DEFAULTS, Backpack.DEFAULTS,
-				Resources.DEFAULTS, Damage.DEFAULTS, Melee.DEFAULTS, Recoil.DEFAULTS);
+				Resources.DEFAULTS, Damage.DEFAULTS, Melee.DEFAULTS, Recoil.DEFAULTS,
+				DangerZone.DEFAULTS);
 
 		public Combat {
 			Objects.requireNonNull(downed, "combat.downed");
@@ -588,6 +606,7 @@ public final class ServerConfig {
 			Objects.requireNonNull(damage, "combat.damage");
 			Objects.requireNonNull(melee, "combat.melee");
 			Objects.requireNonNull(recoil, "combat.recoil");
+			Objects.requireNonNull(dangerZone, "combat.dangerZone");
 		}
 
 		/** The {@code combat.downed} sub-module. */
@@ -834,6 +853,32 @@ public final class ServerConfig {
 					throw new IllegalArgumentException(
 							"combat.recoil.recoveryPerTick out of range [0, 1]: "
 									+ recoveryPerTick);
+				}
+			}
+		}
+
+		/** The {@code combat.dangerZone} sub-module (D110). */
+		public record DangerZone(int telegraphTicks, double defaultRadius, double damage) {
+			public static final DangerZone DEFAULTS = new DangerZone(
+					dev.g2xmc.combat.DangerZones.TELEGRAPH_TICKS,
+					dev.g2xmc.combat.DangerZones.DEFAULT_RADIUS,
+					dev.g2xmc.combat.DangerZones.STRIKE_DAMAGE);
+
+			public DangerZone {
+				if (telegraphTicks < 1 || telegraphTicks > 200) {
+					throw new IllegalArgumentException(
+							"combat.dangerZone.telegraphTicks out of range [1, 200]: "
+									+ telegraphTicks);
+				}
+				if (!Double.isFinite(defaultRadius)
+						|| defaultRadius < 0.5 || defaultRadius > 32.0) {
+					throw new IllegalArgumentException(
+							"combat.dangerZone.defaultRadius out of range [0.5, 32]: "
+									+ defaultRadius);
+				}
+				if (!Double.isFinite(damage) || damage < 0.0 || damage > 100.0) {
+					throw new IllegalArgumentException(
+							"combat.dangerZone.damage out of range [0, 100]: " + damage);
 				}
 			}
 		}

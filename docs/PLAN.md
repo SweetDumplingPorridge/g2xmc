@@ -315,7 +315,7 @@ Contractual constraints:
 (owner/cloud instruction recorded for S6-2, 2026-12-15; DECISIONS D101;
 combat module migrated under D103, 2026-12-16; combat.roll under D104, 2026-12-16;
 combat.aim/swap under D105, 2026-12-16; combat.eating/backpack under D106, 2026-12-16;
-combat.resources under D107, 2026-12-16; combat.damage under D108, 2026-12-16; combat.melee/recoil under D109, 2026-12-17)
+combat.resources under D107, 2026-12-16; combat.damage under D108, 2026-12-16; combat.melee/recoil under D109, 2026-12-17; combat.dangerZone under D110, 2026-12-17)
 
 - Server behaviour parameters live in the server-owned config
   (`config/g2xmc-server.json` on the logical server; `-Dg2xmc.config=<path>`
@@ -374,8 +374,12 @@ combat.resources under D107, 2026-12-16; combat.damage under D108, 2026-12-16; c
   - `combat.melee` + `combat.recoil` — migrated under **D109** (4 values):
     `reach` 3.0, `minFacing` 0.5, `staminaCost` 10.0,
     `recoil.recoveryPerTick` 0.65. Defaults come from `QuickMelee`/`Recoil`.
-  - **Not migrated yet**: the unused `SPRINT_COST_PER_SECOND`; other combat
-    numbers (e.g. danger zones) are outside this migration batch.
+  - `combat.dangerZone` — migrated under **D110** (3 values):
+    `telegraphTicks` 30, `defaultRadius` 4.0, `damage` 4.0. Defaults come from
+    `DangerZones`.
+  - **Not migrated yet**: the unused `SPRINT_COST_PER_SECOND`;
+    `Downed.FLOOR_HEALTH`/`SLOW_AMOUNT` and
+    `CombatSession.MIN_HUNGER_FRACTION`/`FULL_HUNGER` remain follow-up modules.
 
 ---
 

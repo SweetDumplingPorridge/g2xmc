@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
+import dev.g2xmc.config.ServerConfig;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
@@ -45,6 +46,7 @@ public final class DangerZones {
 	/** Telegraph duration in ticks; the client draws the shrinking ring over it. */
 	public static final int TELEGRAPH_TICKS = 30;
 	public static final double DEFAULT_RADIUS = 4.0;
+	public static final double STRIKE_DAMAGE = 4.0;
 
 	/** Mutable because the countdown advances every tick. */
 	public static final class Zone {
@@ -96,7 +98,8 @@ public final class DangerZones {
 	 * once the telegraph elapses, so there is telegraph time to move away.
 	 */
 	public static Zone announce(ServerLevel level, LivingEntity caster, Vec3 center, double radius) {
-		Zone zone = new Zone(center, radius, caster.getUUID(), TELEGRAPH_TICKS);
+		Zone zone = new Zone(center, radius, caster.getUUID(),
+				ServerConfig.current().combat().dangerZone().telegraphTicks());
 		List<Zone> owned = zones(level);
 		owned.add(zone);
 		level.sendParticles(ParticleTypes.ELECTRIC_SPARK, center.x, center.y + 0.2, center.z,
@@ -143,7 +146,8 @@ public final class DangerZones {
 			if (victim.position().distanceTo(zone.center()) > zone.radius()) {
 				continue;
 			}
-			victim.hurtServer(level, level.damageSources().generic(), 4.0f);
+			victim.hurtServer(level, level.damageSources().generic(),
+					(float) ServerConfig.current().combat().dangerZone().damage());
 		}
 		level.sendParticles(ParticleTypes.EXPLOSION, zone.center().x, zone.center().y + 0.3, zone.center().z,
 				4, zone.radius() * 0.5, 0.1, zone.radius() * 0.5, 0.0);

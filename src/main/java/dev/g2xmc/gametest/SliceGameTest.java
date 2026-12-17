@@ -3613,6 +3613,39 @@ public final class SliceGameTest {
 		}
 	}
 
+	/** D110: danger-zone telegraph and strike damage read combat.dangerZone. */
+	@GameTest(maxTicks = 60)
+	public void configuredDangerZoneSettingsChangeTelegraphAndDamage(GameTestHelper helper) {
+		try {
+			ServerConfig.apply(ServerConfig.parse("""
+					{"combat":{"dangerZone":{"telegraphTicks":5,"defaultRadius":2.0,
+					"damage":7.0}}}
+					"""));
+			Zombie caster = helper.spawn(EntityTypes.ZOMBIE, 4, 2, 4);
+			Zombie victim = helper.spawn(EntityTypes.ZOMBIE, 8, 2, 8);
+			dev.g2xmc.combat.DangerZones.Zone zone = dev.g2xmc.combat.DangerZones.announce(
+					helper.getLevel(), caster, victim.position(), 2.0);
+			helper.assertTrue(zone.ticksRemaining() == 5,
+					"telegraphTicks=5 must set the countdown to 5, was " + zone.ticksRemaining());
+			float before = victim.getHealth();
+			for (int i = 0; i < 4; i++) {
+				dev.g2xmc.combat.DangerZones.tick(helper.getLevel());
+			}
+			helper.assertTrue(dev.g2xmc.combat.DangerZones.active(helper.getLevel()).contains(zone),
+					"4 ticks must not expire a 5-tick telegraph");
+			dev.g2xmc.combat.DangerZones.tick(helper.getLevel());
+			helper.assertTrue(victim.getHealth() < before,
+					"dangerZone.damage=7 must hurt the victim, health " + before + " -> "
+							+ victim.getHealth());
+			helper.assertTrue(ServerConfig.current().combat().dangerZone()
+					.defaultRadius() == 2.0, "configured defaultRadius must be installed");
+			helper.succeed();
+		} finally {
+			dev.g2xmc.combat.DangerZones.clear();
+			ServerConfig.reset();
+		}
+	}
+
 	/**
 	 * A backstab is measured against the target's facing, not the attacker's.
 	 */

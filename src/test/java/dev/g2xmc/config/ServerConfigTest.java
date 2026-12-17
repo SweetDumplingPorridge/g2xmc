@@ -494,6 +494,73 @@ class ServerConfigTest {
 	}
 
 	@Test
+	void combatDangerZoneDefaultsMatchShippedConstants() {
+		ServerConfig.Combat.DangerZone d = ServerConfig.DEFAULTS.combat().dangerZone();
+		assertEquals(dev.g2xmc.combat.DangerZones.TELEGRAPH_TICKS, d.telegraphTicks(),
+				"dangerZone.telegraphTicks default must come from the shipped constant");
+		assertEquals(dev.g2xmc.combat.DangerZones.DEFAULT_RADIUS, d.defaultRadius(),
+				"dangerZone.defaultRadius default must come from the shipped constant");
+		assertEquals(dev.g2xmc.combat.DangerZones.STRIKE_DAMAGE, d.damage(),
+				"dangerZone.damage default must come from the shipped constant");
+		assertEquals(ServerConfig.Combat.DEFAULTS, ServerConfig.parse("""
+				{"combat":{"dangerZone":{}}}
+				""").combat(), "an empty dangerZone section must use defaults");
+	}
+
+	@Test
+	void partialCombatDangerZoneConfigOnlyChangesNamedKeys() {
+		ServerConfig parsed = ServerConfig.parse("""
+				{"combat":{"dangerZone":{"telegraphTicks":5,"damage":7.0}}}
+				""");
+		assertEquals(5, parsed.combat().dangerZone().telegraphTicks(),
+				"the named telegraphTicks key must change");
+		assertEquals(7.0, parsed.combat().dangerZone().damage(),
+				"the named damage key must change");
+		assertEquals(dev.g2xmc.combat.DangerZones.DEFAULT_RADIUS,
+				parsed.combat().dangerZone().defaultRadius(),
+				"unnamed dangerZone keys must stay at their defaults");
+		assertEquals(ServerConfig.Combat.Recoil.DEFAULTS, parsed.combat().recoil(),
+				"the dangerZone section must not change recoil defaults");
+	}
+
+	@Test
+	void combatDangerZoneWrongTypesFallBackToDefaults() {
+		ServerConfig wrongTypes = ServerConfig.parse("""
+				{"combat":{"dangerZone":{"telegraphTicks":"soon","damage":false}}}
+				""");
+		assertEquals(ServerConfig.Combat.DangerZone.DEFAULTS.telegraphTicks(),
+				wrongTypes.combat().dangerZone().telegraphTicks(),
+				"a wrong-typed telegraphTicks must fall back to its default");
+		assertEquals(ServerConfig.Combat.DangerZone.DEFAULTS.damage(),
+				wrongTypes.combat().dangerZone().damage(),
+				"a wrong-typed damage must fall back to its default");
+		assertEquals(ServerConfig.Combat.DEFAULTS, ServerConfig.parse("""
+				{"combat":{"dangerZone":[]}}
+				""").combat(), "a non-object dangerZone section must use defaults");
+	}
+
+	@Test
+	void combatDangerZoneOutOfRangeValuesAreClamped() {
+		ServerConfig high = ServerConfig.parse("""
+				{"combat":{"dangerZone":{"telegraphTicks":999,"defaultRadius":999,
+				"damage":999}}}
+				""");
+		assertEquals(200, high.combat().dangerZone().telegraphTicks(),
+				"telegraphTicks clamps to 200");
+		assertEquals(32.0, high.combat().dangerZone().defaultRadius(),
+				"defaultRadius clamps to 32");
+		assertEquals(100.0, high.combat().dangerZone().damage(), "damage clamps to 100");
+
+		ServerConfig low = ServerConfig.parse("""
+				{"combat":{"dangerZone":{"telegraphTicks":0,"defaultRadius":0,"damage":-1}}}
+				""");
+		assertEquals(1, low.combat().dangerZone().telegraphTicks(), "telegraphTicks clamps to 1");
+		assertEquals(0.5, low.combat().dangerZone().defaultRadius(),
+				"defaultRadius clamps to 0.5");
+		assertEquals(0.0, low.combat().dangerZone().damage(), "damage clamps to 0");
+	}
+
+	@Test
 	void combatMeleeRecoilDefaultsMatchShippedConstants() {
 		ServerConfig.Combat.Melee m = ServerConfig.DEFAULTS.combat().melee();
 		assertEquals(dev.g2xmc.combat.QuickMelee.REACH, m.reach(),
@@ -828,7 +895,8 @@ class ServerConfigTest {
 				               "weakPointHeight": 0.25, "backstabArcDegrees": 180.0,
 				               "backstabMultiplier": 2.5},
 				    "melee": {"reach": 4.5, "minFacing": 0.25, "staminaCost": 20.0},
-				    "recoil": {"recoveryPerTick": 0.25}
+				    "recoil": {"recoveryPerTick": 0.25},
+				    "dangerZone": {"telegraphTicks": 5, "defaultRadius": 2.0, "damage": 7.0}
 				  }
 				}
 				""");
@@ -895,6 +963,12 @@ class ServerConfigTest {
 				"apply must expose the configured combat.melee staminaCost");
 		assertEquals(0.25, ServerConfig.current().combat().recoil().recoveryPerTick(),
 				"apply must expose the configured combat.recoil recoveryPerTick");
+		assertEquals(5, ServerConfig.current().combat().dangerZone().telegraphTicks(),
+				"apply must expose the configured combat.dangerZone telegraphTicks");
+		assertEquals(2.0, ServerConfig.current().combat().dangerZone().defaultRadius(),
+				"apply must expose the configured combat.dangerZone defaultRadius");
+		assertEquals(7.0, ServerConfig.current().combat().dangerZone().damage(),
+				"apply must expose the configured combat.dangerZone damage");
 
 		ServerConfig.reset();
 		assertSame(ServerConfig.DEFAULTS, ServerConfig.current(),
