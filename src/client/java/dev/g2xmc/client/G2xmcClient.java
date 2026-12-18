@@ -9,7 +9,9 @@ import dev.g2xmc.equipment.EquipmentQuality;
 import dev.g2xmc.client.screen.AttachmentScreen;
 import dev.g2xmc.client.screen.CombatBackpackInput;
 import dev.g2xmc.client.screen.CombatBackpackScreen;
+import dev.g2xmc.client.screen.DisassemblyScreen;
 import dev.g2xmc.combat.CombatBackpackMenu;
+import dev.g2xmc.player.DisassemblyMenu;
 import net.minecraft.client.gui.screens.MenuScreens;
 import dev.g2xmc.net.CombatActionPayload;
 import dev.g2xmc.net.DodgePayload;
@@ -61,6 +63,7 @@ public final class G2xmcClient implements ClientModInitializer {
 	@Override
 	public void onInitializeClient() {
 		MenuScreens.register(CombatBackpackMenu.TYPE, CombatBackpackScreen::new);
+		MenuScreens.register(DisassemblyMenu.TYPE, DisassemblyScreen::new);
 		CombatBackpackInput.init();
 		skillOne = KeyMappingHelper.registerKeyMapping(new KeyMapping(
 				"key.g2xmc.skill_one", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_R,

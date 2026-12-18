@@ -74,7 +74,9 @@ public final class RequestBudget {
 		 * times a minute, so 4 per second is already generous, and a scripted client
 		 * has nothing to gain from the dead requests.
 		 */
-		ATTACHMENT
+		ATTACHMENT,
+		/** D123 disassembly workstation menu request. */
+		DISASSEMBLY
 	}
 
 	/**
@@ -102,7 +104,8 @@ public final class RequestBudget {
 			Channel.TALENT, 4,
 			Channel.BACKPACK, 4,
 			Channel.EAT, 4,
-			Channel.ATTACHMENT, 4);
+			Channel.ATTACHMENT, 4,
+			Channel.DISASSEMBLY, 4);
 
 	private record Bucket(long windowStart, int used) {
 	}
