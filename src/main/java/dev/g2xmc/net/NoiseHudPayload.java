@@ -29,13 +29,13 @@ import net.minecraft.world.phys.Vec3;
  * {@code ItemStack}, no model instance, no level reference, so a client cannot
  * learn anything the server did not already state in a debug line.
  *
- * <p><b>Read-only by construction.</b> The channel is registered server-to-client
- * only and no receiver is registered for it anywhere in this repository, so
- * receiving one cannot change a single server value: the client has nothing to
- * call. There is deliberately no subscription intent either — the send side is a
- * server-side timer ({@code NoiseHud}), not something a client asks for, so no
- * new client-to-server entry point exists (and nothing needs
- * {@code RequestBudget}, which exists to bound client requests).
+ * <p><b>Read-only by construction.</b> The channel is server-to-client only; the
+ * D112 client receiver only caches the list for a debug overlay and sends nothing
+ * back, so receiving one cannot change a single server value. There is deliberately
+ * no subscription intent either — the send side is a server-side timer
+ * ({@code NoiseHud}), not something a client asks for, so no new client-to-server
+ * entry point exists (and nothing needs {@code RequestBudget}, which exists to
+ * bound client requests).
  *
  * <p><b>Why the window is fixed and small.</b> {@link NoiseBus} keeps
  * {@code HISTORY_LIMIT} entries for the text readout; a HUD shows a handful, so

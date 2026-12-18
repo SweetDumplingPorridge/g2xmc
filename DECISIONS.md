@@ -112,6 +112,7 @@
 | [D109](#d109--服务端配置combatmeleerecoil-模块) | 2026-12-17 | 服务端配置：combat.melee + combat.recoil 模块（近战距离/朝向/耐力、后坐力恢复）4 个值迁移，默认行为不变 | 已实现（Draft PR，分支 `feat/20261217-combat-melee-recoil-config`，基线 `42bf1fb`）；默认取现有 `QuickMelee`/`Recoil` 常量（3.0/0.5/10.0/0.65）；范围 reach 0.5–10、minFacing -1–1、staminaCost 0–1000、recoveryPerTick 0–1；缺省/错类型/越界按 D101 口径；`QuickMelee`/`Recoil` 读配置；未使用的 `SPRINT_COST_PER_SECOND` 未迁 |
 | [D110](#d110--服务端配置combatdangerzone-模块) | 2026-12-17 | 服务端配置：combat.dangerZone 模块（预警 tick、默认半径、伤害）3 个值迁移，默认行为不变 | 已实现（Draft PR，分支 `feat/20261217-combat-danger-zone-config`，基线 `eb7e61e`）；默认取现有 `DangerZones` 常量（30/4.0/4.0，新增 `STRIKE_DAMAGE`）；范围 telegraphTicks 1–200、defaultRadius 0.5–32、damage 0–100；缺省/错类型/越界按 D101 口径；`DangerZones`/`NecromorphEntity` 读配置 |
 | [D111](#d111--服务端配置combatdownedfloorhealthslowamount-与-session-饥饿模块) | 2026-12-17 | 服务端配置：`combat.downed.floorHealth`/`slowAmount` 与 `combat.session.minHungerFraction`/`fullHunger` 4 个值迁移，默认行为不变 | 已实现（Draft PR，分支 `feat/20261217-combat-downed-hunger-config`，基线 `2a1069d`）；默认取 `Downed`/`CombatSession` 常量（1.0/-0.85/0.10/20.0，`SLOW_AMOUNT` 改 public 默认源）；范围 floorHealth 0.1–100、slowAmount -1–0、minHungerFraction 0–1、fullHunger 1–20；`Downed`/`CombatSession` 读配置；未使用的 `SPRINT_COST_PER_SECOND` 未迁 |
+| [D112](#d112--噪音调试-hud-客户端只读列表) | 2026-12-18 | S5/S6 首片：客户端只读噪音调试 HUD，复用 D97 `noise_hud_v1`，不新增 C2S/协议/世界标记 | 已实现（Draft PR，分支 `feat/20261218-noise-hud-client`，基线 `54ce14f`）；`NoiseHudView` 缓存最新快照，本地 200 tick 过期（停发不立刻清空），空窗口覆盖旧记录；切维度/断线清空；`NoiseHudOverlay` 只读列表；不新增 C2S/协议/世界标记；真实客户端/画面 NOT RUN |
 
 ---
 
@@ -3559,3 +3560,16 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
 - **测试**：`ServerConfigTest` 新增 4 条（默认对齐常量、半缺只改点名键、错类型回退、越界夹取），apply 测试追加 downed/session 字段；`SliceGameTest` 新增 `configuredDownedAndHungerSettingsChangeBehavior`（fullHunger=10 时食物 10 给满 stamina 倍率；minHungerFraction=0.25 半饥饿 = 0.625；floorHealth=0.5 时倒地血量钉在 0.5）。本机 **434 单测 / 47 类、`All 290 required tests passed`**；反向验证：把 `Downed.enter` 血量读回常量 `FLOOR_HEALTH` → 新测试精确失败（`1 required tests failed`），恢复后 290/290；期间多次遇到既有 `skeletonKeepsItsBody` / hearing 夹具偶发，均复跑通过。
 - **NOT RUN**：真实客户端、专服/多人、真实配置冷启动/外部路径/热重载、手感/平衡；GameTest 只证明无头逻辑。
 - **编号说明**：D110 已占用；本条按 **D111** 落地；下一号 **D112**。
+
+## D112 — 噪音调试 HUD 客户端只读列表
+
+- **日期**：2026-12-18
+- **背景**：按云端在 issue #120 的首片决定，先接 D97 的只读噪音快照客户端侧；不新增 C2S、世界标记、协议字段或新键位。
+- **决策**：
+  - 客户端只注册 `g2xmc:noise_hud_v1` 接收器，把最新 `NoiseHudPayload` 存入 `NoiseHudView`；不读取/不写入任何服务端状态。
+  - 本地缓存 TTL = `NoiseHud.PERIOD_TICKS × 10 = 200` tick；停发（节流或窗口未变化）不立即清空，超过 TTL 才过期；空 payload 是真实空窗口，会清掉旧条目。
+  - 切维度（`AFTER_CLIENT_LEVEL_CHANGE`）与断线（`DISCONNECT`）清空缓存；`NoiseHudOverlay` 左上角显示只读列表（最新在前），不添加世界标记。
+  - 门控/协商/频率沿用 D97：`-Dg2xmc.noiseHud=true` + `commands/gamemaster` + `canSend` + 每连接 20 tick/变化时发送；服务端不发清空包，客户端靠 TTL 过期。
+- **测试**：`NoiseHudViewTest` 3 条（停发缓存/边界过期、空快照覆盖、清空与时钟回退）；本机 build 437 单测 / 48 类、`compileClientJava` 通过（GameTest 290 条由 CI 复跑确认）。反向验证：把 TTL 边界 `>` 改为 `>=` → `stoppedSendsKeepTheCacheUntilTheLocalGraceExpires` 精确失败，恢复后通过。
+- **NOT RUN**：真实客户端渲染/画面、双客户端、专服/多人、`-Dg2xmc.noiseHud` 实机门控与快照过期、切维度/断线实际观感；GameTest 无法验证客户端渲染。
+- **编号说明**：D111 已占用；本条按 **D112** 落地；下一号 **D113**。

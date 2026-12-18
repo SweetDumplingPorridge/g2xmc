@@ -23,7 +23,9 @@ import net.fabricmc.fabric.api.client.rendering.v1.EntityRendererRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
 import dev.g2xmc.client.hud.G2Hud;
+import dev.g2xmc.client.hud.NoiseHudOverlay;
 import dev.g2xmc.client.hud.SkillCooldownState;
+import dev.g2xmc.noise.NoiseHudView;
 import dev.g2xmc.entity.G2Entities;
 import dev.g2xmc.net.CombatSyncPayload;
 import dev.g2xmc.net.SkillCooldownPayload;
@@ -108,6 +110,14 @@ public final class G2xmcClient implements ClientModInitializer {
 
 		G2Hud combatHud = new G2Hud();
 		HudElementRegistry.attachElementAfter(VanillaHudElements.HOTBAR, G2xmc.id("skill_hud"), combatHud);
+		HudElementRegistry.attachElementAfter(VanillaHudElements.HOTBAR, G2xmc.id("noise_hud"),
+				NoiseHudOverlay.create());
+		ClientPlayNetworking.registerGlobalReceiver(dev.g2xmc.net.NoiseHudPayload.TYPE,
+				(payload, context) -> context.client().execute(() -> {
+					long now = context.client().level == null
+							? 0L : context.client().level.getGameTime();
+					NoiseHudView.apply(payload, now);
+				}));
 
 		ClientPlayNetworking.registerGlobalReceiver(dev.g2xmc.net.CombatEatProgressPayload.TYPE,
 				(payload, context) -> context.client().execute(() -> {
@@ -233,19 +243,26 @@ public final class G2xmcClient implements ClientModInitializer {
 			if (level.tickRateManager().runsNormally()) {
 				SkillCooldownState.tick();
 				combatHud.tickWeaponSelection(Minecraft.getInstance());
+				NoiseHudView.tick(level.getGameTime());
 			}
 		});
 
 		// A level transition keeps the same combat loadout and connection. The server
 		// re-publishes weapon HUD data; do not clear it here and race that snapshot.
-		// Disconnect and inactive combat snapshots still clear it.
-		ClientLevelEvents.AFTER_CLIENT_LEVEL_CHANGE.register((client, level) -> combatHud.resetWeaponSelection());
+		// Disconnect and inactive combat snapshots still clear it. The noise debug
+		// cache is cleared on a level change because the new dimension/lifecycle must
+		// not inherit the old world's readout.
+		ClientLevelEvents.AFTER_CLIENT_LEVEL_CHANGE.register((client, level) -> {
+			combatHud.resetWeaponSelection();
+			NoiseHudView.clear();
+		});
 
 		ClientPlayConnectionEvents.DISCONNECT.register((listener, client) -> client.execute(() -> {
 			SkillCooldownState.clear();
 			ClientCombat.reset();
 			combatHud.resetWeaponSelection();
 			DangerZoneRenderer.clear();
+			NoiseHudView.clear();
 			dev.g2xmc.client.screen.ClientTalent.reset();
 		}));
 
