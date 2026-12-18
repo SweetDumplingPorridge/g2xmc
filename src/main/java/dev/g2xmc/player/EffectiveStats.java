@@ -45,11 +45,14 @@ public final class EffectiveStats {
 				continue;
 			}
 			Map<String, Integer> points = stack.get(G2Components.STAT_POINTS);
-			if (points == null || points.isEmpty()) {
-				continue;
+			if (points != null) {
+				for (Map.Entry<String, Integer> entry : points.entrySet()) {
+					out.merge(entry.getKey(), entry.getValue(), Integer::sum);
+				}
 			}
-			for (Map.Entry<String, Integer> entry : points.entrySet()) {
-				out.merge(entry.getKey(), entry.getValue(), Integer::sum);
+			var affix = stack.get(G2Components.AFFIX);
+			if (affix != null) {
+				out.merge("vit", affix.vitality(), Integer::sum);
 			}
 		}
 		out.replaceAll((key, value) -> StatMath.clampStat(value));

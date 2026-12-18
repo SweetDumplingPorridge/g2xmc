@@ -50,6 +50,19 @@ public final class G2Components {
 							.build());
 
 	/**
+	 * One VIT affix on an equipment stack (D115 first slice). Persisted and
+	 * network-synchronised; an absent component is the pre-affix behaviour.
+	 */
+	public static final DataComponentType<dev.g2xmc.equipment.EquipmentAffix> AFFIX =
+			Registry.register(
+					net.minecraft.core.registries.BuiltInRegistries.DATA_COMPONENT_TYPE,
+					G2xmc.id("affix"),
+					DataComponentType.<dev.g2xmc.equipment.EquipmentAffix>builder()
+							.persistent(dev.g2xmc.equipment.EquipmentAffix.CODEC)
+							.networkSynchronized(dev.g2xmc.equipment.EquipmentAffix.STREAM_CODEC)
+							.build());
+
+	/**
 	 * Stat points granted by an equipped item (stat id -> points).
 	 *
 	 * <p>Equipment in this mod grants stat points instead of armour: the defensive

@@ -4,6 +4,7 @@ import com.mojang.blaze3d.platform.InputConstants;
 
 import dev.g2xmc.G2xmc;
 import dev.g2xmc.attachment.AttachmentAccess;
+import dev.g2xmc.equipment.EquipmentAffix;
 import dev.g2xmc.equipment.EquipmentQuality;
 import dev.g2xmc.client.screen.AttachmentScreen;
 import dev.g2xmc.client.screen.CombatBackpackInput;
@@ -114,10 +115,14 @@ public final class G2xmcClient implements ClientModInitializer {
 		HudElementRegistry.attachElementAfter(VanillaHudElements.HOTBAR, G2xmc.id("skill_hud"), combatHud);
 		HudElementRegistry.attachElementAfter(VanillaHudElements.HOTBAR, G2xmc.id("noise_hud"),
 				NoiseHudOverlay.create());
-		ItemTooltipCallback.EVENT.register((stack, context, flag, lines) ->
-				EquipmentQuality.of(stack).ifPresent(quality ->
-						lines.add(net.minecraft.network.chat.Component.literal(
-								"品质：" + quality.display()))));
+		ItemTooltipCallback.EVENT.register((stack, context, flag, lines) -> {
+			EquipmentQuality.of(stack).ifPresent(quality ->
+					lines.add(net.minecraft.network.chat.Component.literal(
+							"品质：" + quality.display())));
+			EquipmentAffix.of(stack).ifPresent(affix ->
+					lines.add(net.minecraft.network.chat.Component.literal(
+							"词条：" + affix.display())));
+		});
 		ClientPlayNetworking.registerGlobalReceiver(dev.g2xmc.net.NoiseHudPayload.TYPE,
 				(payload, context) -> context.client().execute(() -> {
 					long now = context.client().level == null

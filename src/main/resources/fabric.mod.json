@@ -38,6 +38,7 @@
 			"dev.g2xmc.noise.NoiseHudGameTest",
 			"dev.g2xmc.player.DisassemblyGameTest",
 			"dev.g2xmc.equipment.EquipmentQualityGameTest",
+			"dev.g2xmc.equipment.EquipmentAffixGameTest",
 			"dev.g2xmc.hearing.HearingStateGameTest"
 		]
 	},

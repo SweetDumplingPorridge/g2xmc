@@ -285,6 +285,7 @@ public final class G2Commands {
 									dev.g2xmc.data.EconomyRules.Currency.SCRAP, 64);
 							ItemStack qualityJacket = new ItemStack(G2Items.FIELD_JACKET);
 							dev.g2xmc.equipment.EquipmentQuality.GOOD.setOn(qualityJacket);
+							new dev.g2xmc.equipment.EquipmentAffix(2).setOn(qualityJacket);
 							player.getInventory().add(qualityJacket);
 							player.getInventory().add(new ItemStack(G2Items.FIELD_PANTS));
 							player.getInventory().add(new ItemStack(G2Items.FIELD_BOOTS));
