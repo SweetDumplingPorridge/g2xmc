@@ -6,15 +6,15 @@
 ## 基线（2026-12-16）
 
 - 仓库：本仓库（根目录由操作者决定，下称 `<repo>`），GitHub `SweetDumplingPorridge/g2xmc`。
-- **当前 `main` = `76db180`**（`feat: add read-only client noise debug HUD (D112) (#124)`）：
-  #124（D112）已合入；其下 `54ce14f`（#122 docs）、`b080edb`（#121 D111）、`2a1069d`（#117 docs）、`99f6c7a`（#116 D110）、`eb7e61e`（#115 docs）、`267ea77`（#114 D109）、`42bf1fb`（#113 docs）、`ffd570c`（#112 D108）、`f7d1198`（#111 docs）、`fe0cda1`（#110 D107）、`b5efad7`（#109 docs）、`e0b1e23`（#108 D106）、`91eb645`（#107 docs）、`cbad77f`（#106 D105）、`af893b6`（#105 docs）、`d49d7ef`（#104 D104）、`437883c`（#103 docs）、`b774fb1`（#102 D103）、`554887b`（#100 test 记录）、`d7c4285`（#98 docs）、`51ef49d`（#99 弱视觉夹具隔离）、`d5ee5b2`（#97 S6-3 产品代码，D102）、
+- **当前 `main` = `ca0bfc0`**（`feat: add disassembly quote and apply test chain (D113) (#126)`）：
+  #126（D113）已合入；其下 `ed0d9b1`（#125 docs）、`76db180`（#124 D112）、`54ce14f`（#122 docs）、`b080edb`（#121 D111）、`2a1069d`（#117 docs）、`99f6c7a`（#116 D110）、`eb7e61e`（#115 docs）、`267ea77`（#114 D109）、`42bf1fb`（#113 docs）、`ffd570c`（#112 D108）、`f7d1198`（#111 docs）、`fe0cda1`（#110 D107）、`b5efad7`（#109 docs）、`e0b1e23`（#108 D106）、`91eb645`（#107 docs）、`cbad77f`（#106 D105）、`af893b6`（#105 docs）、`d49d7ef`（#104 D104）、`437883c`（#103 docs）、`b774fb1`（#102 D103）、`554887b`（#100 test 记录）、`d7c4285`（#98 docs）、`51ef49d`（#99 弱视觉夹具隔离）、`d5ee5b2`（#97 S6-3 产品代码，D102）、
   `f0d50e8`（#96 test 记录）、`ceb8496`（#95 docs）、`9b5c9df`（#94 D101 修订四）、
   `cb53346`（#93 D101 修订三）、
   `857f050`（#91 记录 S6-2）、`b9e87a3`（#90 S6-2 + D101 修订一/二）、
   `2a92b22`（#89 HUD 视觉文档）、`e4088a4`（#87 S6-1，D100）、`be0b4f0`（#85 开火键）、
   `83b8e73`（#86 docs）、`cd7df8a`（#82 D99 记录收尾）、`efe8bee`（#81 S4-4b-2b）、
   `a746c40`（#78 S5-3，D97）、`49ef4b7`（#79 S4-4b-2a，D98）；
-  **当前 main 计数 = 437 单测 / 48 类、`All 290 required tests passed`**（#124 在最新 head 实测；CI 5/5）。
+  **当前 main 计数 = 437 单测 / 48 类、`All 291 required tests passed`**（#126 在最新 head 实测；CI 5/5）。
 - 上一轮基线（保留作历史）：`main` = `9b5c9df`（`fix: refuse non-visual target acquisition while hearing owns navigation (S6-2 D101 rev4) (#94)`）：
   #94（D101 修订四）与 #93（修订三）已合入；其下 `857f050`（#91 记录 S6-2）、`b9e87a3`（#90 S6-2 + D101 修订一/二）、
   `2a92b22`（#89 HUD 视觉文档）、`e4088a4`（#87 S6-1，D100）、`be0b4f0`（#85 开火键）、
@@ -89,7 +89,7 @@
 
 | PR | 分支 / worktree | tip | 状态 |
 | --- | --- | --- | --- |
-| **#126** | `feat/20261218-disassembly-quote-slice` / `.wt/disassembly-slice` | `abdadfa` → base `ed0d9b1` | **Draft**；**D113**：P5 首片拆解机服务端 `Disassembly` 报价/原子扣物/给 `scrap` 测试链路；无方块/菜单/命令/网络；夹具 `junk_valuable` + 5 scrap/item；非法/零产出不扣物；**437 单测 / 48 类、291 GameTest**；真实方块/菜单/持久化/并发 NOT RUN |
+| **#126** | `feat/20261218-disassembly-quote-slice` / `.wt/disassembly-slice` | `65a6a7b` → main `ca0bfc0` | **已合入**（squash）；**D113**：P5 首片拆解机服务端 `Disassembly` 报价/原子扣物/给 `scrap` 测试链路；无方块/菜单/命令/网络；夹具 `junk_valuable` + 5 scrap/item；非法/零产出不扣物；**437 单测 / 48 类、291 GameTest**；真实方块/菜单/持久化/并发 NOT RUN |
 | **#124** | `feat/20261218-noise-hud-client` / `.wt/noise-hud` | `d66e3c7` → main `76db180` | **已合入**（squash）；**D112**：客户端只读噪音调试 HUD（复用 D97 `noise_hud_v1`，无 C2S/协议/世界标记）；`NoiseHudView` 本地 200 tick 过期/空窗口覆盖/切维度断线清空；`NoiseHudOverlay` 只读列表；**437 单测 / 48 类、290 GameTest**；真实客户端/画面/双客户端/专服 NOT RUN |
 | **#121** | `feat/20261217-combat-downed-hunger-config` / `.wt/combat-downed` | `b4019d6` → main `b080edb` | **已合入**（squash）；**D111**：服务端配置 `combat.downed.floorHealth`/`slowAmount`、`combat.session.minHungerFraction`/`fullHunger` 4 值；默认取 `Downed`/`CombatSession` 常量；缺省/错类型/越界按 D101；**434 单测 / 47 类、290 GameTest**；实机/专服/多人/配置热改 NOT RUN |
 | **#116** | `feat/20261217-combat-danger-zone-config` / `.wt/combat-danger` | `b5cf516` → main `99f6c7a` | **已合入**（squash）；**D110**：服务端配置 `combat.dangerZone`（telegraphTicks 30/defaultRadius 4.0/damage 4.0）；默认取 `DangerZones` 常量；缺省/错类型/越界按 D101；**430 单测 / 47 类、289 GameTest**；实机/专服/多人/配置热改 NOT RUN |

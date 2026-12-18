@@ -16,13 +16,13 @@
 6. 读 HANDOFF.md（只取跨组共享事实，不要改写）。
 
 当前基线（只作快速定位，过期时以 HANDOFF.md + git 为准）：
-- **main = 76db180**（`feat: add read-only client noise debug HUD (D112) (#124)`）：
-  其下 #122 docs `54ce14f`、#121 D111 `b080edb`、#117 docs `2a1069d`、#116 D110 `99f6c7a`、#115 docs `eb7e61e`、#114 D109 `267ea77`、#113 docs `42bf1fb`、#112 D108 `ffd570c`、#111 docs `f7d1198`、#110 D107 `fe0cda1`、#109 docs `b5efad7`、#108 D106 `e0b1e23`、#107 docs `91eb645`、#106 D105 `cbad77f`、#105 docs `af893b6`、#104 D104 `d49d7ef`、#103 docs `437883c`、#102 D103 `b774fb1`、#100 test 记录 `554887b`、#98 docs `d7c4285`、#99 弱视觉夹具隔离 `51ef49d`、#97 S6-3 产品代码 `d5ee5b2`、
+- **main = ca0bfc0**（`feat: add disassembly quote and apply test chain (D113) (#126)`）：
+  其下 #125 docs `ed0d9b1`、#124 D112 `76db180`、#122 docs `54ce14f`、#121 D111 `b080edb`、#117 docs `2a1069d`、#116 D110 `99f6c7a`、#115 docs `eb7e61e`、#114 D109 `267ea77`、#113 docs `42bf1fb`、#112 D108 `ffd570c`、#111 docs `f7d1198`、#110 D107 `fe0cda1`、#109 docs `b5efad7`、#108 D106 `e0b1e23`、#107 docs `91eb645`、#106 D105 `cbad77f`、#105 docs `af893b6`、#104 D104 `d49d7ef`、#103 docs `437883c`、#102 D103 `b774fb1`、#100 test 记录 `554887b`、#98 docs `d7c4285`、#99 弱视觉夹具隔离 `51ef49d`、#97 S6-3 产品代码 `d5ee5b2`、
   #96 test 记录 `f0d50e8`、#95 docs `ceb8496`、#94 D101 修订四 `9b5c9df`、
   #93 D101 修订三 `cb53346`、#91 记录 `857f050`、**#90 S6-2**（`b9e87a3`，D101 修订一/二）、
   #89 HUD 视觉文档（`2a92b22`）、#87 S6-1（`e4088a4`，D100）、#85 开火键（`be0b4f0`）、
   #81 2b（`efe8bee`，D99）、#78 S5-3（`a746c40`，D97）、#79 2a（`49ef4b7`，D98）已合入。
-  **main 计数 = 437 单测 / 48 类、`All 290 required tests passed`。**
+  **main 计数 = 437 单测 / 48 类、`All 291 required tests passed`。**
 - **D103 / PR #102（已合入 `b774fb1`）**：服务端配置按模块迁移 combat 模块（`downed`/`session`），分支
   `feat/20261216-combat-config` / `.wt/combat-config`，产品/决策提交 `c93be55`（base `554887b`）；
   5 个键 `combat.downed.{timeoutTicks=200/1–1200, reviveHealthFraction=0.20/0–1, allyRadius=8.0/0–64}`、
@@ -80,7 +80,7 @@
   **D101=#90（S6-2 听觉优先状态机与服务端配置；修订三见 #93/`cb53346`，修订四见 #94）**、
   **D102=#97（S6-3 受击反击优先于搜索/返回 + LKP；取代 D101 修订四第 4 条受击抑制）**、
   **D103=#102（服务端配置 combat 模块 downed/session，默认行为不变）**
-  均已占用，**D104=#104（combat.roll 配置，已合入）**、**D105=#106（combat.aim/swap 配置，已合入）**、**D106=#108（combat.eating/backpack 配置，已合入）**、**D107=#110（combat.resources 配置，已合入）**、**D108=#112（combat.damage 配置，已合入）**、**D109=#114（combat.melee/recoil 配置，已合入）**、**D110=#116（combat.dangerZone 配置，已合入）**、**D111=#121（downed/session 剩余配置，已合入）**、**D112=#124（噪音调试 HUD 客户端只读列表，已合入）**、**D113=#126（拆解机首片测试链路，Draft）**；新编号从 D114 起；普通玩家入口默认关闭；T1–T8 未跑。
+  均已占用，**D104=#104（combat.roll 配置，已合入）**、**D105=#106（combat.aim/swap 配置，已合入）**、**D106=#108（combat.eating/backpack 配置，已合入）**、**D107=#110（combat.resources 配置，已合入）**、**D108=#112（combat.damage 配置，已合入）**、**D109=#114（combat.melee/recoil 配置，已合入）**、**D110=#116（combat.dangerZone 配置，已合入）**、**D111=#121（downed/session 剩余配置，已合入）**、**D112=#124（噪音调试 HUD 客户端只读列表，已合入）**、**D113=#126（拆解机首片测试链路，已合入）**；新编号从 D114 起；普通玩家入口默认关闭；T1–T8 未跑。
 - **S6-2（D101 + 修订一/修订二/修订三：已随 #90 合入 main `b9e87a3`、修订三随 #93 合入 `cb53346`；
   修订四随 #94 合入 `9b5c9df`；S6-3 / D102 在 PR #97 Draft，分支
   `feat/20261216-retaliation-priority` / `.wt/retaliation`，产品提交 `cc84ee5`）**：
