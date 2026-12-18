@@ -122,6 +122,7 @@
 | [D119](#d119--p4-固定种子掉落表首片) | 2026-12-18 | P4 第三片：可固定种子验收的加权掉落表服务端首片；保底另做，计数归调用者/无持久状态 | 已实现（Draft PR，分支 `feat/20261218-seeded-loot-table`，基线 `038739e`）；`SeededLootTable` 纯函数：调用方 `Table(id, Entry(item, weight, min..max))`，`roll(table, seed, rolls)` 用 `RandomSource.create(seed)` 加权选条目并滚数量；返回新 `ItemStack` 归调用者；无全局计数/无持久化/无保底、不改现有 `NecromorphLoot`；GameTest 夹具表（非生产值）固定 seed 123456789 验收；437 单测 / 48 类、296 GameTest；真实掉落接线/保底/重启持久计数 NOT RUN |
 | [D120](#d120--s4-配件逐枪白名单首片) | 2026-12-18 | S4 配件首片：现有消音器/瞄具服务端逐枪白名单；旧件可卸、不合法装配不扣物；获取来源仍为现有 `AttachmentSample` | 已实现（Draft PR，分支 `feat/20261218-attachment-whitelist`，基线 `5cb04f3`）；`AttachmentCompatibility` 自定映射（light_pistol 双向；pistol_heavy 仅瞄具；shotgun/smg/ar/rf/lmg 双向；camera/revolve 无），`AttachmentInstall` 先验白名单再扣物并新增 `INCOMPATIBLE_GUN`；`remove` 不查白名单使旧件可卸；`AttachmentNetwork`/命令/语言补结果；不改现有效果、不接 109 行、普通入口关闭；GameTest 1 条；437 单测 / 48 类、297 GameTest；真实来源/兼容表/客户端 NOT RUN |
 | [D121](#d121--战斗手动拾取首片) | 2026-12-18 | S4/S3 首片：战斗背包手动拾取服务端 API/附近列表 + 登录物品自动拾取关闭条件 | 已实现（Draft PR，分支 `feat/20261218-manual-pickup`，基线 `fce3bc5`）；`CombatManualPickup`（4 格自定附近半径；`nearby`/`pick` 原子部分接收，满包不动物）；`manualPathOpen` = 战斗态 + ActionGate + 战斗背包 session；`ItemEntityMixin` 仅在手动路径打开时取消 `playerTouch`，普通态/关包/退战恢复；返回 `PICKED_UP/PARTIAL/INVENTORY_FULL/NOT_FOUND/NOT_OPEN/INVALID/NOT_ALLOWED`；GameTest 1 条；437 单测 / 48 类、298 GameTest；真实客户端/网络/UI NOT RUN |
+| [D122](#d122--p5-拆解持久化两阶段首片) | 2026-12-18 | P5 持久化首片：玩家 attachment 两阶段拆解账本（prepare/commit/recover）与幂等回执；方块/菜单另开 | 已实现（Draft PR，分支 `feat/20261218-disassembly-ledger`，基线 `7e231c3`）；`DisassemblyLedger` persistent+copyOnDeath；`prepare` 只写 pending（先验 quote/余额容量）；`commit` 重验槽位/物品/余额容量后一次性扣物给 scrap 并记回执（上限 256）；重复请求 `REPLAYED` 不双扣；`JOIN` 调 `recover`；按玩家隔离；无方块/菜单/网络；GameTest 1 条；437 单测 / 48 类、299 GameTest；真实存档重启/菜单/UI NOT RUN |
 
 ---
 
@@ -3663,3 +3664,12 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
 - **测试**：`CombatManualPickupGameTest.manualPickupOnlyClosesAutoPickupWhilePathOpenAndConservesItems` 覆盖：手动路径打开时 `playerTouch` 不拾取、关闭后恢复；两人生存玩家争同一 2 件跌落，第一人 1 件 `PARTIAL`、第二人 1 件 `PICKED_UP`，实体清空后第三人 `NOT_FOUND`，背包合计守恒；满包 `INVENTORY_FULL` 且实体不动；只有一格的半满背包只收 1 件并守恒；关包/退战返回 `NOT_OPEN`，退战后普通拾取恢复；本机 **437 单测 / 48 类、`All 298 required tests passed`**；反向验证：`blocksAutoPickup` 临时返回 false → “auto-pickup must be closed while the manual path is open”精确失败，恢复后 298/298。
 - **NOT RUN**：真实客户端附近物列表/点击/网络 C2S、真实多人网络时序、掉落物合并/生命周期/动画音效、权限门控演示、正式附近距离口径、界面与 `CombatBackpackScreen` 接线。
 - **编号说明**：D120 已占用；本条按 **D121** 落地；下一号 **D122**。
+
+## D122 — P5 拆解持久化两阶段首片
+
+- **日期**：2026-12-18
+- **背景**：云端 #119 第二片要求真实方块/菜单和持久化，并验同一请求重复提交、多人并发、意图与两侧效果之间中断后重启，不双扣、双发或吞物。本片先做可持久化的两阶段交易账本与恢复/幂等链路（服务端 API），方块、菜单和客户端入口留到下一片；仍不采用 15/30/45% 机台默认值，测试夹具继续 5 scrap/item。
+- **实现**：`DisassemblyLedger`（pending + completed 两表，CODEC 持久化，`current > MAX_COMPLETED(256)` 丢弃最旧回执）作为玩家 Fabric attachment `g2xmc:disassembly_ledger`（persistent + copyOnDeath + initializer），与玩家档案/背包一起存档；`Disassembly.prepare` 在 quote 与权威余额容量检查通过后只写 pending（库存/余额不变），已存在 pending 不重复写，已完成请求直接返回 `REPLAYED` 与回执；`Disassembly.commit` 重新定位原槽位、校验物品 id/数量与权威余额容量（先检查后 shrink/add），一次扣物并给 scrap，移除 pending 并记录回执；物品/槽位失配移除 pending 且不改库存/余额；`dismantleOnce` = prepare + commit（幂等）；`recover` 遍历本玩家 pending 并 commit，由 `G2Events.JOIN` 在登录时调用；账本按玩家隔离，无全局静态状态；原有 `dismantle` 未改。仍无方块/菜单/命令/C2S/UI，也没有客户端入口。
+- **测试**：`DisassemblyLedgerGameTest.prepareSurvivesRestartAndCommitIsIdempotentPerPlayer` 覆盖 prepare 不改库存/余额且写 pending、ledger CODEC encode/decode 模拟意图与效果之间重启、`recover` 恰好应用一次并把 pending 转 completed、第二次 recover 为 0、重复 request 返回 `REPLAYED` 且不双扣、新 request 正常应用一次、相同 request id 在第二名玩家上独立应用、余额 `Long.MAX_VALUE - 1` 时 prepare 返回 `BALANCE_FULL` 且不写 pending 不扣物；本机 **437 单测 / 48 类、`All 299 required tests passed`**；反向验证：`recover` 临时空操作 → 恢复断言精确失败（`was 0`），恢复后 299/299。
+- **NOT RUN**：真实方块/菜单/UI、真实世界存档并重启玩家 NBT 与背包、实际并发线程/网络同一请求、pending 物品失配后的恢复策略、正式规则/舍入/15/30/45%、真实客户端/多人；本片是无方块/菜单的服务端账本首片。
+- **编号说明**：D121 已占用；本条按 **D122** 落地；下一号 **D123**。

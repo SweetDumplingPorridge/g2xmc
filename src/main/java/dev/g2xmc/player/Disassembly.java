@@ -1,8 +1,12 @@
 package dev.g2xmc.player;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 
 import dev.g2xmc.data.EconomyRules;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -41,7 +45,10 @@ public final class Disassembly {
 		DISMANTLED,
 		INVALID_INPUT,
 		ZERO_OUTPUT,
-		BALANCE_FULL
+		BALANCE_FULL,
+		PREPARED,
+		REPLAYED,
+		PENDING_MISSING
 	}
 
 	/** Result of an apply attempt; only {@link Status#DISMANTLED} changed state. */
@@ -108,5 +115,127 @@ public final class Disassembly {
 		stack.shrink(quote.count());
 		Economy.add(profile, EconomyRules.Currency.SCRAP, quote.scrap());
 		return new Result(Status.DISMANTLED, quote.count(), quote.scrap());
+	}
+
+	/**
+	 * Records a disassembly intent without changing inventory or balance (D122).
+	 * An already completed request replays its receipt; an existing pending
+	 * request is refreshed without creating a second entry.
+	 */
+	public static Result prepare(ServerPlayer player, String requestId, int slot, int count, Rule rule) {
+		if (player == null || requestId == null || requestId.isBlank()) {
+			return new Result(Status.INVALID_INPUT, 0, 0);
+		}
+		DisassemblyLedger ledger = Profiles.ledger(player);
+		DisassemblyLedger.Receipt done = ledger.completed(requestId);
+		if (done != null) {
+			return new Result(Status.REPLAYED, done.consumed(), done.scrap());
+		}
+		DisassemblyLedger.Pending existing = ledger.pending(requestId);
+		if (existing != null) {
+			return new Result(Status.PREPARED, existing.count(), existing.scrap());
+		}
+		if (slot < 0 || slot >= player.getInventory().getContainerSize() || rule == null || count <= 0) {
+			return new Result(Status.INVALID_INPUT, 0, 0);
+		}
+		ItemStack stack = player.getInventory().getItem(slot);
+		if (stack.isEmpty() || !stack.is(rule.input()) || count > stack.getCount()) {
+			return new Result(Status.INVALID_INPUT, 0, 0);
+		}
+		if (rule.scrapPerItem() <= 0) {
+			return new Result(Status.ZERO_OUTPUT, 0, 0);
+		}
+		Quote quote = quote(stack, count, rule);
+		if (quote.empty()) {
+			return new Result(Status.ZERO_OUTPUT, 0, 0);
+		}
+		if (!canHold(player, quote.scrap())) {
+			return new Result(Status.BALANCE_FULL, 0, 0);
+		}
+		String itemId = BuiltInRegistries.ITEM.getKey(rule.input()).toString();
+		ledger.putPending(requestId, new DisassemblyLedger.Pending(
+				itemId, slot, quote.count(), rule.scrapPerItem(), quote.scrap()));
+		return new Result(Status.PREPARED, quote.count(), quote.scrap());
+	}
+
+	/**
+	 * Commits a prepared request exactly once. The balance capacity is rechecked
+	 * against the authoritative current balance before either side is changed.
+	 */
+	public static Result commit(ServerPlayer player, String requestId) {
+		if (player == null || requestId == null || requestId.isBlank()) {
+			return new Result(Status.INVALID_INPUT, 0, 0);
+		}
+		DisassemblyLedger ledger = Profiles.ledger(player);
+		DisassemblyLedger.Receipt done = ledger.completed(requestId);
+		if (done != null) {
+			return new Result(Status.REPLAYED, done.consumed(), done.scrap());
+		}
+		DisassemblyLedger.Pending pending = ledger.pending(requestId);
+		if (pending == null) {
+			return new Result(Status.PENDING_MISSING, 0, 0);
+		}
+		if (pending.slot() < 0 || pending.slot() >= player.getInventory().getContainerSize()) {
+			ledger.removePending(requestId);
+			return new Result(Status.INVALID_INPUT, 0, 0);
+		}
+		Identifier id = Identifier.tryParse(pending.itemId());
+		Item expected = id == null ? null : BuiltInRegistries.ITEM.getValue(id);
+		ItemStack stack = player.getInventory().getItem(pending.slot());
+		if (expected == null || stack.isEmpty() || !stack.is(expected)
+				|| stack.getCount() < pending.count()) {
+			ledger.removePending(requestId);
+			return new Result(Status.INVALID_INPUT, 0, 0);
+		}
+		if (!canHold(player, pending.scrap())) {
+			return new Result(Status.BALANCE_FULL, 0, 0);
+		}
+		stack.shrink(pending.count());
+		Economy.add(Profiles.get(player), EconomyRules.Currency.SCRAP, pending.scrap());
+		ledger.removePending(requestId);
+		ledger.complete(requestId, new DisassemblyLedger.Receipt(pending.count(), pending.scrap()));
+		return new Result(Status.DISMANTLED, pending.count(), pending.scrap());
+	}
+
+	/** Prepare and commit one idempotent request; duplicates return the original receipt. */
+	public static Result dismantleOnce(ServerPlayer player, String requestId, int slot, int count, Rule rule) {
+		if (player == null || requestId == null || requestId.isBlank()) {
+			return new Result(Status.INVALID_INPUT, 0, 0);
+		}
+		DisassemblyLedger ledger = Profiles.ledger(player);
+		DisassemblyLedger.Receipt done = ledger.completed(requestId);
+		if (done != null) {
+			return new Result(Status.REPLAYED, done.consumed(), done.scrap());
+		}
+		if (ledger.pending(requestId) == null) {
+			Result prepared = prepare(player, requestId, slot, count, rule);
+			if (prepared.status() != Status.PREPARED && prepared.status() != Status.REPLAYED) {
+				return prepared;
+			}
+			if (prepared.status() == Status.REPLAYED) {
+				return prepared;
+			}
+		}
+		return commit(player, requestId);
+	}
+
+	/** Commits every pending request for the joining player; returns how many applied. */
+	public static int recover(ServerPlayer player) {
+		if (player == null) {
+			return 0;
+		}
+		List<String> ids = new ArrayList<>(Profiles.ledger(player).pendingIds());
+		int applied = 0;
+		for (String id : ids) {
+			if (commit(player, id).applied()) {
+				applied++;
+			}
+		}
+		return applied;
+	}
+
+	private static boolean canHold(ServerPlayer player, long scrap) {
+		long balance = Economy.get(Profiles.get(player), EconomyRules.Currency.SCRAP);
+		return scrap <= Long.MAX_VALUE - balance;
 	}
 }

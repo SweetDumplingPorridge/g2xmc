@@ -14,6 +14,14 @@ public final class Profiles {
 			.initializer(PlayerProfile::new)
 			.buildAndRegister(G2xmc.id("profile"));
 
+	/** Persistent two-phase disassembly ledger (D122), player-scoped like the profile. */
+	public static final AttachmentType<DisassemblyLedger> DISASSEMBLY_LEDGER = AttachmentRegistry
+			.<DisassemblyLedger>builder()
+			.persistent(DisassemblyLedger.CODEC)
+			.copyOnDeath()
+			.initializer(DisassemblyLedger::new)
+			.buildAndRegister(G2xmc.id("disassembly_ledger"));
+
 	private Profiles() {
 	}
 
@@ -29,5 +37,13 @@ public final class Profiles {
 
 	public static void set(Player player, PlayerProfile profile) {
 		player.setAttached(PROFILE, profile);
+	}
+
+	public static DisassemblyLedger ledger(Player player) {
+		return player.getAttachedOrCreate(DISASSEMBLY_LEDGER, DisassemblyLedger::new);
+	}
+
+	public static void setLedger(Player player, DisassemblyLedger ledger) {
+		player.setAttached(DISASSEMBLY_LEDGER, ledger);
 	}
 }

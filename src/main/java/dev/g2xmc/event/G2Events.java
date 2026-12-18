@@ -49,6 +49,9 @@ public final class G2Events {
 						player.getGameProfile().name(), loaded.schemaVersion,
 						dev.g2xmc.player.PlayerProfile.SCHEMA);
 			}
+			// D122: finish any prepared disassembly that was interrupted before its
+			// effects; duplicate receipts are replayed by id without applying again.
+			dev.g2xmc.player.Disassembly.recover(player);
 			// One publish entry: normalises the save (layer-11 auto nodes), applies
 			// attributes, records the fingerprint and sends both snapshots.
 			dev.g2xmc.player.Progression.publish(player);
