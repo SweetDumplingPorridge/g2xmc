@@ -89,6 +89,7 @@
 
 | PR | 分支 / worktree | tip | 状态 |
 | --- | --- | --- | --- |
+| **#144** | `feat/20261218-manual-pickup` / `.wt/manual-pickup` | `b3fcadd` → base `fce3bc5` | **Draft**；**D121**：战斗背包手动拾取服务端 API/附近列表（4 格自定半径）与 `ItemEntityMixin` 自动拾取门；仅在手动路径打开时取消 `playerTouch`；两人/满包/部分/关包/退战守恒；无新 C2S/UI/G 键；**437 单测 / 48 类、298 GameTest**；真实客户端/网络/UI NOT RUN |
 | **#142** | `feat/20261218-attachment-whitelist` / `.wt/attachment-whitelist` | `bc6d9a5` → main `a2cd281` | **已合入**（squash）；**D120**：S4 现有消音器/瞄具服务端逐枪白名单（自定映射；camera/revolve 全拒绝、pistol_heavy 仅瞄具）；`AttachmentInstall` 先验后扣物并新增 `INCOMPATIBLE_GUN`；旧件仍可卸；不改效果/不接 109 行/来源仍为 `AttachmentSample`；**437 单测 / 48 类、297 GameTest**；真实来源/兼容表/客户端 NOT RUN |
 | **#140** | `feat/20261218-seeded-loot-table` / `.wt/seeded-loot` | `6083ff3` → main `e60eebd` | **已合入**（squash）；**D119**：固定种子掉落表服务端首片（调用方表/权重/数量范围 + `roll(table, seed, rolls)` 纯函数；返回新堆栈归调用者；无全局/持久计数、无保底、不改 `NecromorphLoot`）；夹具固定 seed 验收；**437 单测 / 48 类、296 GameTest**；真实掉落/保底/重启持久计数 NOT RUN |
 | **#138** | `feat/20261218-equipment-set-bonus` / `.wt/equipment-set` | `7300b0f` → main `e3947bd` | **已合入**（squash）；**D118**：P4 套装 2/3 件累计效果首片（field 三件→套装 1 自定映射；2 件暴击 +6%，3 件仍 +6% 另加移速 +7.5%，不叠档）；`g2xmc:equipment_set` + `EquipmentSetBonuses` + `CriticalHit`/`Characters`/`StatRecompute`；**437 单测 / 48 类、295 GameTest**；真实客户端/重登/4 件档/75 套 NOT RUN |
