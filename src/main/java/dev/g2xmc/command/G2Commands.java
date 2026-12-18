@@ -292,6 +292,7 @@ public final class G2Commands {
 							player.getInventory().add(new ItemStack(G2Items.FIELD_BOOTS));
 							player.getInventory().add(new ItemStack(G2Items.LUCKY_CHARM));
 							player.getInventory().add(new net.minecraft.world.item.ItemStack(dev.g2xmc.registry.G2Blocks.AMMO_PRESS_ITEM));
+							player.getInventory().add(new net.minecraft.world.item.ItemStack(dev.g2xmc.registry.G2Blocks.DISASSEMBLY_MACHINE_ITEM));
 							// Seed the combat-mode weapon slots so the module is testable
 							// without a second manual step.
 							dev.g2xmc.combat.WeaponSlots.fillFromInventory(player);

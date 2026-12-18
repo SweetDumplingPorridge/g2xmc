@@ -89,6 +89,7 @@
 
 | PR | 分支 / worktree | tip | 状态 |
 | --- | --- | --- | --- |
+| **#148** | `feat/20261218-disassembly-station` / `.wt/disassembly-station` | `a663fe9` → base `c385fa4` | **Draft**；**D123**：P5 真实拆解机方块/只读菜单/C2S/客户端屏幕接 D122 账本；管理员门控、5 scrap/item 夹具、占位模型、`/g2 kit` 来源；重复请求 `REPLAYED`、溢出 `MAX-1` 拒绝/`MAX-5` 成功；token 改为每次随机正 long 避免重启与旧回执重键；**437 单测 / 48 类、301 GameTest**；真实客户端/方块交互/世界重启/多人 NOT RUN |
 | **#146** | `feat/20261218-disassembly-ledger` / `.wt/disassembly-ledger` | `b38856e` → main `bc58b50` | **已合入**（squash）；**D122**：P5 拆解持久化两阶段首片（玩家 attachment `pending`/`completed` 账本、CODEC 重启恢复、幂等 `REPLAYED`、登录 `recover`、溢出拒绝、按玩家隔离）；无方块/菜单/网络；**437 单测 / 48 类、299 GameTest**；真实世界存档/重启/菜单/UI NOT RUN |
 | **#144** | `feat/20261218-manual-pickup` / `.wt/manual-pickup` | `f4239d8` → main `a6e6f27` | **已合入**（squash）；**D121**：战斗背包手动拾取服务端 API/附近列表（4 格自定半径）与 `ItemEntityMixin` 自动拾取门；仅在手动路径打开时取消 `playerTouch`；两人/满包/部分/关包/退战守恒；无新 C2S/UI/G 键；**437 单测 / 48 类、298 GameTest**；真实客户端/网络/UI NOT RUN |
 | **#142** | `feat/20261218-attachment-whitelist` / `.wt/attachment-whitelist` | `bc6d9a5` → main `a2cd281` | **已合入**（squash）；**D120**：S4 现有消音器/瞄具服务端逐枪白名单（自定映射；camera/revolve 全拒绝、pistol_heavy 仅瞄具）；`AttachmentInstall` 先验后扣物并新增 `INCOMPATIBLE_GUN`；旧件仍可卸；不改效果/不接 109 行/来源仍为 `AttachmentSample`；**437 单测 / 48 类、297 GameTest**；真实来源/兼容表/客户端 NOT RUN |

@@ -56,6 +56,22 @@ public final class G2Blocks {
 					.setId(ResourceKey.create(Registries.ITEM, G2xmc.id("ammo_press")))
 					.useBlockDescriptionPrefix()));
 
+	public static final Block DISASSEMBLY_MACHINE = Registry.register(
+			BuiltInRegistries.BLOCK,
+			G2xmc.id("disassembly_machine"),
+			new dev.g2xmc.block.DisassemblyMachineBlock(BlockBehaviour.Properties.of()
+					.setId(ResourceKey.create(Registries.BLOCK, G2xmc.id("disassembly_machine")))
+					.strength(3.5f, 6.0f)
+					.requiresCorrectToolForDrops()
+					.sound(SoundType.METAL)));
+
+	public static final Item DISASSEMBLY_MACHINE_ITEM = Registry.register(
+			BuiltInRegistries.ITEM,
+			G2xmc.id("disassembly_machine"),
+			new BlockItem(DISASSEMBLY_MACHINE, new Item.Properties()
+					.setId(ResourceKey.create(Registries.ITEM, G2xmc.id("disassembly_machine")))
+					.useBlockDescriptionPrefix()));
+
 	public static final Block NECRO_SPAWNER = Registry.register(
 			BuiltInRegistries.BLOCK,
 			G2xmc.id("necro_spawner"),
