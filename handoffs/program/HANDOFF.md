@@ -6,15 +6,15 @@
 ## 基线（2026-12-16）
 
 - 仓库：本仓库（根目录由操作者决定，下称 `<repo>`），GitHub `SweetDumplingPorridge/g2xmc`。
-- **当前 `main` = `e7336c6`**（`test: stabilize hearing GameTest fixtures (D117) (#136)`）：
-  #136（D117）已合入；其下 `2a1e403`（#133 docs）、`6a21c9f`（#132 D116）、`bfbe95d`（#131 docs）、`c9bd80d`（#130 D115）、`f63fc8e`（#129 docs）、`bcf5268`（#128 D114）、`cdf90bf`（#127 docs）、`ca0bfc0`（#126 D113）、`ed0d9b1`（#125 docs）、`76db180`（#124 D112）、`54ce14f`（#122 docs）、`b080edb`（#121 D111）、`2a1069d`（#117 docs）、`99f6c7a`（#116 D110）、`eb7e61e`（#115 docs）、`267ea77`（#114 D109）、`42bf1fb`（#113 docs）、`ffd570c`（#112 D108）、`f7d1198`（#111 docs）、`fe0cda1`（#110 D107）、`b5efad7`（#109 docs）、`e0b1e23`（#108 D106）、`91eb645`（#107 docs）、`cbad77f`（#106 D105）、`af893b6`（#105 docs）、`d49d7ef`（#104 D104）、`437883c`（#103 docs）、`b774fb1`（#102 D103）、`554887b`（#100 test 记录）、`d7c4285`（#98 docs）、`51ef49d`（#99 弱视觉夹具隔离）、`d5ee5b2`（#97 S6-3 产品代码，D102）、
+- **当前 `main` = `e3947bd`**（`feat: add field set 2/3-piece cumulative bonus (D118) (#138)`）：
+  #138（D118）已合入；其下 `ebfb33d`（#137 docs）、`e7336c6`（#136 D117）、`2a1e403`（#133 docs）、`6a21c9f`（#132 D116）、`bfbe95d`（#131 docs）、`c9bd80d`（#130 D115）、`f63fc8e`（#129 docs）、`bcf5268`（#128 D114）、`cdf90bf`（#127 docs）、`ca0bfc0`（#126 D113）、`ed0d9b1`（#125 docs）、`76db180`（#124 D112）、`54ce14f`（#122 docs）、`b080edb`（#121 D111）、`2a1069d`（#117 docs）、`99f6c7a`（#116 D110）、`eb7e61e`（#115 docs）、`267ea77`（#114 D109）、`42bf1fb`（#113 docs）、`ffd570c`（#112 D108）、`f7d1198`（#111 docs）、`fe0cda1`（#110 D107）、`b5efad7`（#109 docs）、`e0b1e23`（#108 D106）、`91eb645`（#107 docs）、`cbad77f`（#106 D105）、`af893b6`（#105 docs）、`d49d7ef`（#104 D104）、`437883c`（#103 docs）、`b774fb1`（#102 D103）、`554887b`（#100 test 记录）、`d7c4285`（#98 docs）、`51ef49d`（#99 弱视觉夹具隔离）、`d5ee5b2`（#97 S6-3 产品代码，D102）、
   `f0d50e8`（#96 test 记录）、`ceb8496`（#95 docs）、`9b5c9df`（#94 D101 修订四）、
   `cb53346`（#93 D101 修订三）、
   `857f050`（#91 记录 S6-2）、`b9e87a3`（#90 S6-2 + D101 修订一/二）、
   `2a92b22`（#89 HUD 视觉文档）、`e4088a4`（#87 S6-1，D100）、`be0b4f0`（#85 开火键）、
   `83b8e73`（#86 docs）、`cd7df8a`（#82 D99 记录收尾）、`efe8bee`（#81 S4-4b-2b）、
   `a746c40`（#78 S5-3，D97）、`49ef4b7`（#79 S4-4b-2a，D98）；
-  **当前 main 计数 = 437 单测 / 48 类、`All 294 required tests passed`**（#136 在最新 head 实测；CI 5/5）。
+  **当前 main 计数 = 437 单测 / 48 类、`All 295 required tests passed`**（#138 在最新 head 实测；CI 5/5）。
 - 上一轮基线（保留作历史）：`main` = `9b5c9df`（`fix: refuse non-visual target acquisition while hearing owns navigation (S6-2 D101 rev4) (#94)`）：
   #94（D101 修订四）与 #93（修订三）已合入；其下 `857f050`（#91 记录 S6-2）、`b9e87a3`（#90 S6-2 + D101 修订一/二）、
   `2a92b22`（#89 HUD 视觉文档）、`e4088a4`（#87 S6-1，D100）、`be0b4f0`（#85 开火键）、
@@ -89,7 +89,7 @@
 
 | PR | 分支 / worktree | tip | 状态 |
 | --- | --- | --- | --- |
-| **#138** | `feat/20261218-equipment-set-bonus` / `.wt/equipment-set` | `225ecb9` → base `ebfb33d` | **Draft**；**D118**：P4 套装 2/3 件累计效果首片（field 三件→套装 1 自定映射；2 件暴击 +6%，3 件仍 +6% 另加移速 +7.5%，不叠档）；`g2xmc:equipment_set` + `EquipmentSetBonuses` + `CriticalHit`/`Characters`/`StatRecompute`；**437 单测 / 48 类、295 GameTest**；真实客户端/重登/4 件档/75 套 NOT RUN |
+| **#138** | `feat/20261218-equipment-set-bonus` / `.wt/equipment-set` | `7300b0f` → main `e3947bd` | **已合入**（squash）；**D118**：P4 套装 2/3 件累计效果首片（field 三件→套装 1 自定映射；2 件暴击 +6%，3 件仍 +6% 另加移速 +7.5%，不叠档）；`g2xmc:equipment_set` + `EquipmentSetBonuses` + `CriticalHit`/`Characters`/`StatRecompute`；**437 单测 / 48 类、295 GameTest**；真实客户端/重登/4 件档/75 套 NOT RUN |
 | **#136** | `fix/20261218-gametest-stability` / `.wt/test-stability` | `243bfd9` → main `e7336c6` | **已合入**（squash）；**D117**：hearing GameTest 夹具稳定化（清理残余生物 + 蜘蛛夹具隔离原版明亮随机清目标并前置断言）；**437 单测 / 48 类、294 GameTest 多次通过**；产品代码未改；转换偶发由 #134 另修 |
 | **#132** | `feat/20261218-disassembly-overflow-guard` / `.wt/disassembly-overflow` | `f29a44f` → main `6a21c9f` | **已合入**（squash）；**D116**：拆解机余额溢出整笔拒绝；`Status.BALANCE_FULL` + `quote.scrap() > Long.MAX_VALUE - balance` 检查；`MAX-5` 成功、`MAX-1`/`MAX` 拒绝且不扣物；**437 单测 / 48 类、294 GameTest**；真实方块/菜单/持久化 NOT RUN |
 | **#130** | `feat/20261218-vit-affix-slice` / `.wt/affix-slice` | `82b8960` → main `c9bd80d` | **已合入**（squash）；**D115**：P4 第二片单个 VIT 词条；`g2xmc:affix` 组件（1–16）+ `EffectiveStats` 合并 `vit` + `StatRecompute`；`/g2 kit` 给 `field_jacket` 加 `VIT +2`；客户端 tooltip 词条行；**437 单测 / 48 类、293 GameTest**；真实客户端/重登/多人 NOT RUN |
