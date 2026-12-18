@@ -89,6 +89,7 @@
 
 | PR | 分支 / worktree | tip | 状态 |
 | --- | --- | --- | --- |
+| **#126** | `feat/20261218-disassembly-quote-slice` / `.wt/disassembly-slice` | `abdadfa` → base `ed0d9b1` | **Draft**；**D113**：P5 首片拆解机服务端 `Disassembly` 报价/原子扣物/给 `scrap` 测试链路；无方块/菜单/命令/网络；夹具 `junk_valuable` + 5 scrap/item；非法/零产出不扣物；**437 单测 / 48 类、291 GameTest**；真实方块/菜单/持久化/并发 NOT RUN |
 | **#124** | `feat/20261218-noise-hud-client` / `.wt/noise-hud` | `d66e3c7` → main `76db180` | **已合入**（squash）；**D112**：客户端只读噪音调试 HUD（复用 D97 `noise_hud_v1`，无 C2S/协议/世界标记）；`NoiseHudView` 本地 200 tick 过期/空窗口覆盖/切维度断线清空；`NoiseHudOverlay` 只读列表；**437 单测 / 48 类、290 GameTest**；真实客户端/画面/双客户端/专服 NOT RUN |
 | **#121** | `feat/20261217-combat-downed-hunger-config` / `.wt/combat-downed` | `b4019d6` → main `b080edb` | **已合入**（squash）；**D111**：服务端配置 `combat.downed.floorHealth`/`slowAmount`、`combat.session.minHungerFraction`/`fullHunger` 4 值；默认取 `Downed`/`CombatSession` 常量；缺省/错类型/越界按 D101；**434 单测 / 47 类、290 GameTest**；实机/专服/多人/配置热改 NOT RUN |
 | **#116** | `feat/20261217-combat-danger-zone-config` / `.wt/combat-danger` | `b5cf516` → main `99f6c7a` | **已合入**（squash）；**D110**：服务端配置 `combat.dangerZone`（telegraphTicks 30/defaultRadius 4.0/damage 4.0）；默认取 `DangerZones` 常量；缺省/错类型/越界按 D101；**430 单测 / 47 类、289 GameTest**；实机/专服/多人/配置热改 NOT RUN |
