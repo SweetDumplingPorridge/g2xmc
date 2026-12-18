@@ -117,6 +117,7 @@
 | [D114](#d114--p4-首片野战外套与已知品质档) | 2026-12-18 | P4 首片：现有野战外套 + 一个已知品质档（GOOD），接通品质组件的存档/同步与客户端 tooltip | 已实现（Draft PR，分支 `feat/20261218-equipment-quality-slice`，基线 `cdf90bf`）；`g2xmc:quality` 组件绑定 `EquipmentQuality` 6 档；仅 `/g2 kit` 固定测试来源签发 `field_jacket`+`GOOD`；不改基础属性/价格/词条/掉落；无组件旧物品保持原行为；客户端 tooltip 追加品质行；GameTest 1 条；真实客户端画面/重登 NOT RUN |
 | [D115](#d115--p4-首片单个-vit-词条) | 2026-12-18 | P4 第二片：单个 VIT 词条走现有 `EffectiveStats`/`StatRecompute` 属性通路，换装只结算一次、脱下撤回 | 已实现（Draft PR，分支 `feat/20261218-vit-affix-slice`，基线 `f63fc8e`）；`g2xmc:affix` 组件 `EquipmentAffix(vitality 1–16)` persistent+sync；`EffectiveStats.equipmentPoints` 合并到 `vit`；仅 `/g2 kit` 固定来源给 `field_jacket` 加 `VIT +2`（不改 `STAT_POINTS`）；客户端 tooltip 追加词条行；GameTest 1 条；真实客户端/重登/多人 NOT RUN |
 | [D116](#d116--拆解机余额溢出整笔拒绝) | 2026-12-18 | 拆解机结算前校验权威余额容量，装不下完整收益时整笔拒绝、不扣物 | 已实现（Draft PR，分支 `feat/20261218-disassembly-overflow-guard`，基线 `bfbe95d`）；`Status.BALANCE_FULL`；`quote.scrap() > Long.MAX_VALUE - balance` 在 shrink/add 前拒绝；GameTest 增加 `balanceOverflowRejectsWholeRequestWithoutDeducting`（`MAX-5` 成功、`MAX-1`/`MAX` 拒绝且库存余额不变）；437 单测 / 48 类、294 GameTest；真实方块/菜单/持久化 NOT RUN |
+| [D117](#d117--听力-gametest-夹具稳定化) | 2026-12-18 | 修复 hearing GameTest 既有的夹具污染与蜘蛛明亮环境随机清目标偶发失败，不改产品代码/不放宽断言 | 已实现（Draft PR，分支 `fix/20261218-gametest-stability`，基线 `2a1e403`）；`spawnBody` 清理夹具附近非玩家/非尸变体生物；蜘蛛夹具移除原版 `SpiderAttackGoal`（明亮环境每 tick 1% 随机清目标）并以前置断言固定；反向验证移除隔离 → 前置断言精确失败后恢复；437 单测 / 48 类、294 GameTest 多次通过；转换偶发由 #134 另修 |
 
 ---
 
@@ -3613,3 +3614,12 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
 - **测试**：`DisassemblyGameTest.balanceOverflowRejectsWholeRequestWithoutDeducting` 覆盖上述三个余额边界及库存/余额不变；本机 **437 单测 / 48 类、`All 294 required tests passed`**；反向验证：移除余额容量检查 → 新测试精确失败（`1 required tests failed`），恢复后 294/294；运行中仍遇既有 hearing `body type 2` 偶发，复跑通过。
 - **NOT RUN**：真实方块/菜单/UI、持久化与中断恢复、多人并发争同一件、正式规则/15/30/45%/舍入/天赋、真实客户端验收。
 - **编号说明**：D115 已占用；本条按 **D116** 落地；下一号 **D117**。
+
+## D117 — 听力 GameTest 夹具稳定化
+
+- **日期**：2026-12-18
+- **背景**：D112–D116 多张 PR 的 CI/本地复跑反复出现 hearing GameTest 偶发失败：`searching_body_... body type 2` 的 `targeted null`，以及其他 hearing 用例里错误目标（如 Chicken）。经代码核对，`SpiderAttackGoal.canContinueToUse` 在明亮环境（`getLightLevelDependentMagicValue() >= 0.5F`）下每 tick 有 1% 概率 `setTarget(null)`，这是原版蜘蛛行为，不是 hearing 状态机问题；同时复用的 GameTest arena 可能残留非夹具生物。
+- **实现（仅测试夹具）**：`HearingStateGameTest.spawnBody` 在刷出尸变体后清理附近 `32×24×32` 区域内、非玩家且非 `NecromorphMob` 的活体实体；对 `NecromorphSpider` 移除 `SpiderAttackGoal`（按类名匹配的 `MeleeAttackGoal` 子类），使 hearing 断言只受状态机影响。`searching_body...` 增加前置断言：蜘蛛夹具不得再注册 `SpiderAttackGoal`。产品代码、断言强度、GameTest 数量均未变。
+- **测试**：本机 **437 单测 / 48 类、`All 294 required tests passed`**；多次连续 GameTest 通过；反向验证：移除蜘蛛夹具的目标隔离 → `searching_body...` 的前置断言精确失败（`1 required tests failed`），恢复后 294/294。`skeletonKeepsItsBody` 等转换偶发另由 PR #134 处理（本轮不动）。
+- **NOT RUN**：真实客户端/专服；本 PR 只改测试夹具，不涉及游戏行为；另记录既有 hearing 环境清理未单独做反向。
+- **编号说明**：D116 已占用；本条按 **D117** 落地；下一号 **D118**。
