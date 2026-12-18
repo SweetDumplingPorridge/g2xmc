@@ -89,6 +89,7 @@
 
 | PR | 分支 / worktree | tip | 状态 |
 | --- | --- | --- | --- |
+| **#146** | `feat/20261218-disassembly-ledger` / `.wt/disassembly-ledger` | `d076f41` → base `7e231c3` | **Draft**；**D122**：P5 拆解持久化两阶段首片（玩家 attachment `pending`/`completed` 账本、CODEC 重启恢复、幂等 `REPLAYED`、登录 `recover`、溢出拒绝、按玩家隔离）；无方块/菜单/网络；**437 单测 / 48 类、299 GameTest**；真实世界存档/重启/菜单/UI NOT RUN |
 | **#144** | `feat/20261218-manual-pickup` / `.wt/manual-pickup` | `f4239d8` → main `a6e6f27` | **已合入**（squash）；**D121**：战斗背包手动拾取服务端 API/附近列表（4 格自定半径）与 `ItemEntityMixin` 自动拾取门；仅在手动路径打开时取消 `playerTouch`；两人/满包/部分/关包/退战守恒；无新 C2S/UI/G 键；**437 单测 / 48 类、298 GameTest**；真实客户端/网络/UI NOT RUN |
 | **#142** | `feat/20261218-attachment-whitelist` / `.wt/attachment-whitelist` | `bc6d9a5` → main `a2cd281` | **已合入**（squash）；**D120**：S4 现有消音器/瞄具服务端逐枪白名单（自定映射；camera/revolve 全拒绝、pistol_heavy 仅瞄具）；`AttachmentInstall` 先验后扣物并新增 `INCOMPATIBLE_GUN`；旧件仍可卸；不改效果/不接 109 行/来源仍为 `AttachmentSample`；**437 单测 / 48 类、297 GameTest**；真实来源/兼容表/客户端 NOT RUN |
 | **#140** | `feat/20261218-seeded-loot-table` / `.wt/seeded-loot` | `6083ff3` → main `e60eebd` | **已合入**（squash）；**D119**：固定种子掉落表服务端首片（调用方表/权重/数量范围 + `roll(table, seed, rolls)` 纯函数；返回新堆栈归调用者；无全局/持久计数、无保底、不改 `NecromorphLoot`）；夹具固定 seed 验收；**437 单测 / 48 类、296 GameTest**；真实掉落/保底/重启持久计数 NOT RUN |
