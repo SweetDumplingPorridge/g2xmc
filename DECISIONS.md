@@ -115,6 +115,7 @@
 | [D112](#d112--噪音调试-hud-客户端只读列表) | 2026-12-18 | S5/S6 首片：客户端只读噪音调试 HUD，复用 D97 `noise_hud_v1`，不新增 C2S/协议/世界标记 | 已实现（Draft PR，分支 `feat/20261218-noise-hud-client`，基线 `54ce14f`）；`NoiseHudView` 缓存最新快照，本地 200 tick 过期（停发不立刻清空），空窗口覆盖旧记录；切维度/断线清空；`NoiseHudOverlay` 只读列表；不新增 C2S/协议/世界标记；真实客户端/画面 NOT RUN |
 | [D113](#d113--拆解机首片服务端报价扣物与-scrap-测试链路) | 2026-12-18 | P5 首片：拆解机服务端报价/扣物/给玩家 `scrap` 测试链路，默认不开放 | 已实现（Draft PR，分支 `feat/20261218-disassembly-quote-slice`，基线 `ed0d9b1`）；`Disassembly` 仅服务端 API（无方块/菜单/命令/网络），由调用方传入固定 `Rule`；夹具用 `junk_valuable` + 5 scrap/item，不采用 15/30/45% 作默认值、不改 3 scrap→6 发；输入非法/产出为零不扣物；GameTest 1 条；真实方块/菜单/持久化/并发 NOT RUN |
 | [D114](#d114--p4-首片野战外套与已知品质档) | 2026-12-18 | P4 首片：现有野战外套 + 一个已知品质档（GOOD），接通品质组件的存档/同步与客户端 tooltip | 已实现（Draft PR，分支 `feat/20261218-equipment-quality-slice`，基线 `cdf90bf`）；`g2xmc:quality` 组件绑定 `EquipmentQuality` 6 档；仅 `/g2 kit` 固定测试来源签发 `field_jacket`+`GOOD`；不改基础属性/价格/词条/掉落；无组件旧物品保持原行为；客户端 tooltip 追加品质行；GameTest 1 条；真实客户端画面/重登 NOT RUN |
+| [D115](#d115--p4-首片单个-vit-词条) | 2026-12-18 | P4 第二片：单个 VIT 词条走现有 `EffectiveStats`/`StatRecompute` 属性通路，换装只结算一次、脱下撤回 | 已实现（Draft PR，分支 `feat/20261218-vit-affix-slice`，基线 `f63fc8e`）；`g2xmc:affix` 组件 `EquipmentAffix(vitality 1–16)` persistent+sync；`EffectiveStats.equipmentPoints` 合并到 `vit`；仅 `/g2 kit` 固定来源给 `field_jacket` 加 `VIT +2`（不改 `STAT_POINTS`）；客户端 tooltip 追加词条行；GameTest 1 条；真实客户端/重登/多人 NOT RUN |
 
 ---
 
@@ -3593,3 +3594,12 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
 - **测试**：`EquipmentQualityGameTest.fieldJacketQualitySurvivesSaveAndSyncAndUnmarkedStacksStayOld` 覆盖组件写入、ItemStack persistence 往返、network codec 往返、属性点未变、无组件旧物品保持空品质、未知品质 id 拒绝；本机 **437 单测 / 48 类、`All 292 required tests passed`**；反向验证：把 `EquipmentQuality.setOn` 改为空操作 → 新测试精确失败（`1 required tests failed`），恢复后 292/292。
 - **NOT RUN**：真实客户端 tooltip 画面、真实重登存档、多人同步观感；GameTest 只验证组件与编解码；完整品质数值/词条/套装/掉落另开切片。
 - **编号说明**：D113 已占用；本条按 **D114** 落地；下一号 **D115**。
+
+## D115 — P4 首片单个 VIT 词条
+
+- **日期**：2026-12-18
+- **背景**：按云端 issue #118 的第二片建议：单个 VIT 词条走现有属性通路，换装只结算一次，脱下撤回；固定测试来源仍是 `/g2 kit`；不改基础属性、价格、掉落或词条滚动系统。
+- **实现**：`dev.g2xmc.equipment.EquipmentAffix(int vitality)`（范围 1–16；`CODEC` 与 `STREAM_CODEC` 拒绝越界值）；`G2Components.AFFIX`（`g2xmc:affix`）persistent + networkSynchronized；`EffectiveStats.equipmentPoints` 在装备槽扫描中把词条的 `vitality` 合并到 `vit`，不重写 `STAT_POINTS`，因此沿用现有 `StatRecompute` 指纹/节流路径；`/g2 kit` 固定给 `field_jacket` 写入 `EquipmentQuality.GOOD` + `EquipmentAffix(2)`；客户端 `ItemTooltipCallback` 追加“词条：VIT +N”行；其他装备/旧堆栈无组件时保持原行为。
+- **测试**：`EquipmentAffixGameTest.vitAffixAppliesOnceOnEquipAndWithdrawsOnUnequip` 覆盖外套 3 VIT + 词条 2 VIT = 5、`StatRecompute.tick` 首次 true / 再次 false、脱下后首次 true / VIT 撤回、max health 回落、词条与品质 ItemStack persistence/network 往返、无词条旧堆栈保持原行为、`STAT_POINTS` 未被改写；本机 **437 单测 / 48 类、`All 293 required tests passed`**；反向验证：移除 `EffectiveStats` 的 affix 合并 → 新测试精确失败（`1 required tests failed`），恢复后 293/293。
+- **NOT RUN**：真实客户端 tooltip 画面、真实重登、多人同步观感、完整词条池/数值滚动/掉落；GameTest 只验证属性通路与编解码。
+- **编号说明**：D114 已占用；本条按 **D115** 落地；下一号 **D116**。
