@@ -120,6 +120,7 @@
 | [D117](#d117--听力-gametest-夹具稳定化) | 2026-12-18 | 修复 hearing GameTest 既有的夹具污染与蜘蛛明亮环境随机清目标偶发失败，不改产品代码/不放宽断言 | 已实现（Draft PR，分支 `fix/20261218-gametest-stability`，基线 `2a1e403`）；`spawnBody` 清理夹具附近非玩家/非尸变体生物；蜘蛛夹具移除原版 `SpiderAttackGoal`（明亮环境每 tick 1% 随机清目标）并以前置断言固定；反向验证移除隔离 → 前置断言精确失败后恢复；437 单测 / 48 类、294 GameTest 多次通过；转换偶发由 #134 另修 |
 | [D118](#d118--p4-套装-23-件累计效果首片) | 2026-12-18 | P4 第二片：field 三件套映射到套装 1，2/3 件只取最高档累计 Map，不重复叠加 | 已实现（Draft PR，分支 `feat/20261218-equipment-set-bonus`，基线 `ebfb33d`）；自定测试映射 `field_jacket/pants/boots` → 套装 1「幻想超限书屋」（原数据无归属）；`g2xmc:equipment_set` 组件 persistent+sync；2 件暴击率 +6%（枪/近战通道）、3 件仍 +6% 另加移速 +7.5%；`CriticalHit`/`Characters.applyStats` 接线，`StatRecompute` 指纹含套装；无组件旧堆栈保持原行为；GameTest 1 条；437 单测 / 48 类、295 GameTest；真实客户端/重登/4 件档/75 套 NOT RUN |
 | [D119](#d119--p4-固定种子掉落表首片) | 2026-12-18 | P4 第三片：可固定种子验收的加权掉落表服务端首片；保底另做，计数归调用者/无持久状态 | 已实现（Draft PR，分支 `feat/20261218-seeded-loot-table`，基线 `038739e`）；`SeededLootTable` 纯函数：调用方 `Table(id, Entry(item, weight, min..max))`，`roll(table, seed, rolls)` 用 `RandomSource.create(seed)` 加权选条目并滚数量；返回新 `ItemStack` 归调用者；无全局计数/无持久化/无保底、不改现有 `NecromorphLoot`；GameTest 夹具表（非生产值）固定 seed 123456789 验收；437 单测 / 48 类、296 GameTest；真实掉落接线/保底/重启持久计数 NOT RUN |
+| [D120](#d120--s4-配件逐枪白名单首片) | 2026-12-18 | S4 配件首片：现有消音器/瞄具服务端逐枪白名单；旧件可卸、不合法装配不扣物；获取来源仍为现有 `AttachmentSample` | 已实现（Draft PR，分支 `feat/20261218-attachment-whitelist`，基线 `5cb04f3`）；`AttachmentCompatibility` 自定映射（light_pistol 双向；pistol_heavy 仅瞄具；shotgun/smg/ar/rf/lmg 双向；camera/revolve 无），`AttachmentInstall` 先验白名单再扣物并新增 `INCOMPATIBLE_GUN`；`remove` 不查白名单使旧件可卸；`AttachmentNetwork`/命令/语言补结果；不改现有效果、不接 109 行、普通入口关闭；GameTest 1 条；437 单测 / 48 类、297 GameTest；真实来源/兼容表/客户端 NOT RUN |
 
 ---
 
@@ -3643,3 +3644,12 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
 - **测试**：`LootTableGameTest.fixedSeedRollsAreRepeatableAcrossTableInstances` 使用仅测试夹具表（`ammo_recyclable` weight 3, 1..2；`junk_valuable` weight 1, 2..2），固定 seed `123456789`、5 次 roll 钉死向量 `[ammo_recyclablex2, ammo_recyclablex1, ammo_recyclablex1, junk_valuablex2, ammo_recyclablex2]`；同内容新表实例结果一致、返回新鲜堆栈、0 roll 为空、非法构造/负 roll 拒绝；本机 **437 单测 / 48 类、`All 296 required tests passed`**；反向验证：`roll` 忽略 seed 改用 `RandomSource.create(0L)` → 固定 seed 断言精确失败（`1 required tests failed`），恢复后 296/296。
 - **NOT RUN**：生产掉落表接线、真实击杀掉落与掉落物实体、保底算法、计数归属/持久化卷宗、真实重启存档验收、品质/多条目权重原值确认、真实客户端/多人。
 - **编号说明**：D118 已占用；本条按 **D119** 落地；下一号 **D120**。
+
+## D120 — S4 配件逐枪白名单首片
+
+- **日期**：2026-12-18
+- **背景**：按云端 #120 的配件切片：只做现有消音器/瞄具、一种获取来源、服务端逐枪白名单；旧件可卸，不合法装配不扣物；不改现有效果，不批量接 109 行，普通玩家入口继续关闭；正式来源和兼容表仍需确认。本片不把自定白名单声称为已确认的原版兼容表。
+- **实现**：新增 `AttachmentCompatibility` 逐枪白名单，按现有枪械类型自定映射：`light_pistol`/`shotgun`/`smg`/`ar`/`rf`/`lmg` 允许枪口与瞄具，`pistol_heavy` 只允许瞄具，`camera`/`revolve` 及未知枪型两槽均不允许；参考解码选配表的槽位覆盖作为来源，但现有消音器/瞄具是本模组自建件，正式兼容表待确认。`AttachmentInstall.install` 在槽位校验后、任何扣物/写组件之前检查白名单，失败返回新增 `Outcome.INCOMPATIBLE_GUN`（附定义、`changed()` false），不消耗配件且不改枪；`remove` 仍不检查白名单，旧的不合法挂件照常可卸并返还。`AttachmentNetwork.Reply` 与 `/g2 attachment` 文案、en_us/zh_cn 增加对应结果；获取来源仍只有现有操作员/测试入口 `AttachmentSample`，未新增生产来源，普通玩家入口保持关闭；没有改消音/瞄具效果，没有接入其他 107 行配件。
+- **测试**：`AttachmentCompatibilityGameTest.whitelistRejectsIllegalGunsWithoutConsumingAndOldPartsStillUnmount` 遍历 9 把枪 × 枪口/瞄具：允许组合安装成功且只消耗 1 件；不允许组合返回 `INCOMPATIBLE_GUN`、配件数量不变、枪无附件组件；旧 camera 挂着的消音器+瞄具仍可两次卸下并返还到背包；`AttachmentSample` 对普通 mock 玩家的 `request` 返回 `DENIED` 且不发件。本机 **437 单测 / 48 类、`All 297 required tests passed`**；反向验证：移除白名单检查 → 新测试在 `pistol_heavy/MUZZLE` 处精确失败（`got INSTALLED`），恢复后 297/297。
+- **NOT RUN**：真实客户端/配额与权限演示、真实玩家 `AttachmentSample` 授予、正式获取来源、原版 109 行兼容/数值确认、完整 8 槽、效果改动、真实多人/重登；白名单映射为自定测试口径，不代表原版兼容结论。
+- **编号说明**：D119 已占用；本条按 **D120** 落地；下一号 **D121**。

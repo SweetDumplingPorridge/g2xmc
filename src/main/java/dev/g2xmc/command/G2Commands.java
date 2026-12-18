@@ -94,6 +94,7 @@ public final class G2Commands {
 			case SLOT_OCCUPIED -> "该槽位已有配件，先 remove 再装";
 			case NO_ATTACHMENT -> "该槽位没有配件";
 			case INVENTORY_FULL -> "背包已满，配件仍留在枪上";
+			case INCOMPATIBLE_GUN -> "该配件不适配这把枪；原配件未消耗";
 		};
 	}
 
