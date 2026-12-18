@@ -1,7 +1,6 @@
 package dev.g2xmc.player;
 
 import java.util.UUID;
-import java.util.concurrent.atomic.AtomicLong;
 
 import dev.g2xmc.G2xmc;
 import dev.g2xmc.combat.ActionGate;
@@ -38,8 +37,6 @@ public final class DisassemblyMenu extends AbstractContainerMenu {
 	public static final ExtendedMenuType<DisassemblyMenu, Long> TYPE =
 			new ExtendedMenuType<>((id, inventory, token) -> new DisassemblyMenu(id, inventory, token, null),
 					ByteBufCodecs.LONG);
-	private static final AtomicLong NEXT_TOKEN = new AtomicLong(1);
-
 	private final Inventory inventory;
 	private final ServerPlayer owner;
 	private final Level openedLevel;
@@ -68,8 +65,15 @@ public final class DisassemblyMenu extends AbstractContainerMenu {
 		}
 	}
 
+	private static long newToken() {
+		// A fresh positive long per menu, not a process-local counter: a server
+		// restart must not reuse token=1 and collide with a persistent ledger receipt.
+		long token = UUID.randomUUID().getMostSignificantBits() & Long.MAX_VALUE;
+		return token == 0L ? 1L : token;
+	}
+
 	static DisassemblyMenu forServer(int menuId, ServerPlayer player) {
-		return new DisassemblyMenu(menuId, player.getInventory(), NEXT_TOKEN.getAndIncrement(), player);
+		return new DisassemblyMenu(menuId, player.getInventory(), newToken(), player);
 	}
 
 	public static boolean openFor(ServerPlayer player) {

@@ -10,6 +10,42 @@ import net.minecraft.world.item.ItemStack;
 /** D123: real server menu, ledger-backed idempotent request, overflow guard, read-only slots. */
 public final class DisassemblyMenuGameTest {
 	@GameTest(maxTicks = 60)
+	public void newMenuTokenDoesNotReplayAnOldReceipt(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.getInventory().clearContent();
+		Profiles.setLedger(player, new DisassemblyLedger());
+		Profiles.get(player).scrap = 0;
+		try {
+			player.getInventory().setItem(0, new ItemStack(G2Items.JUNK_VALUABLE, 1));
+			helper.assertTrue(DisassemblyMenu.openFor(player), "first menu must open");
+			DisassemblyMenu first = (DisassemblyMenu) player.containerMenu;
+			var firstRequest = first.disassembleRequest(0);
+			helper.assertTrue(first.accept(player, firstRequest), "first request must dismantle once");
+			helper.assertTrue(Profiles.get(player).scrap == 5L,
+					"first request must credit five scrap, was " + Profiles.get(player).scrap);
+			helper.assertTrue(Profiles.ledger(player).completed(first.requestId(firstRequest.request())) != null,
+					"the first receipt must stay in the persisted ledger");
+			long oldToken = first.token();
+
+			player.getInventory().setItem(0, new ItemStack(G2Items.JUNK_VALUABLE, 1));
+			helper.assertTrue(DisassemblyMenu.openFor(player), "a new menu must open after the old one");
+			DisassemblyMenu second = (DisassemblyMenu) player.containerMenu;
+			helper.assertTrue(second.token() != oldToken,
+					"a new menu must get a fresh token that cannot reuse an old request key");
+			var secondRequest = second.disassembleRequest(0);
+			helper.assertTrue(second.accept(player, secondRequest),
+					"request 1 under a fresh menu token must be a real dismantle, not REPLAYED");
+			helper.assertTrue(Profiles.get(player).scrap == 10L,
+					"the new menu request must credit five more scrap, was " + Profiles.get(player).scrap);
+			player.closeContainer();
+			helper.succeed();
+		} finally {
+			Profiles.setLedger(player, new DisassemblyLedger());
+			player.getInventory().clearContent();
+		}
+	}
+
+	@GameTest(maxTicks = 60)
 	public void menuRequestUsesLedgerAndReplaysWithoutDoubleCredit(GameTestHelper helper) {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
 		player.getInventory().clearContent();
