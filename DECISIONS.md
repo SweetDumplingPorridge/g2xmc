@@ -113,6 +113,7 @@
 | [D110](#d110--服务端配置combatdangerzone-模块) | 2026-12-17 | 服务端配置：combat.dangerZone 模块（预警 tick、默认半径、伤害）3 个值迁移，默认行为不变 | 已实现（Draft PR，分支 `feat/20261217-combat-danger-zone-config`，基线 `eb7e61e`）；默认取现有 `DangerZones` 常量（30/4.0/4.0，新增 `STRIKE_DAMAGE`）；范围 telegraphTicks 1–200、defaultRadius 0.5–32、damage 0–100；缺省/错类型/越界按 D101 口径；`DangerZones`/`NecromorphEntity` 读配置 |
 | [D111](#d111--服务端配置combatdownedfloorhealthslowamount-与-session-饥饿模块) | 2026-12-17 | 服务端配置：`combat.downed.floorHealth`/`slowAmount` 与 `combat.session.minHungerFraction`/`fullHunger` 4 个值迁移，默认行为不变 | 已实现（Draft PR，分支 `feat/20261217-combat-downed-hunger-config`，基线 `2a1069d`）；默认取 `Downed`/`CombatSession` 常量（1.0/-0.85/0.10/20.0，`SLOW_AMOUNT` 改 public 默认源）；范围 floorHealth 0.1–100、slowAmount -1–0、minHungerFraction 0–1、fullHunger 1–20；`Downed`/`CombatSession` 读配置；未使用的 `SPRINT_COST_PER_SECOND` 未迁 |
 | [D112](#d112--噪音调试-hud-客户端只读列表) | 2026-12-18 | S5/S6 首片：客户端只读噪音调试 HUD，复用 D97 `noise_hud_v1`，不新增 C2S/协议/世界标记 | 已实现（Draft PR，分支 `feat/20261218-noise-hud-client`，基线 `54ce14f`）；`NoiseHudView` 缓存最新快照，本地 200 tick 过期（停发不立刻清空），空窗口覆盖旧记录；切维度/断线清空；`NoiseHudOverlay` 只读列表；不新增 C2S/协议/世界标记；真实客户端/画面 NOT RUN |
+| [D113](#d113--拆解机首片服务端报价扣物与-scrap-测试链路) | 2026-12-18 | P5 首片：拆解机服务端报价/扣物/给玩家 `scrap` 测试链路，默认不开放 | 已实现（Draft PR，分支 `feat/20261218-disassembly-quote-slice`，基线 `ed0d9b1`）；`Disassembly` 仅服务端 API（无方块/菜单/命令/网络），由调用方传入固定 `Rule`；夹具用 `junk_valuable` + 5 scrap/item，不采用 15/30/45% 作默认值、不改 3 scrap→6 发；输入非法/产出为零不扣物；GameTest 1 条；真实方块/菜单/持久化/并发 NOT RUN |
 
 ---
 
@@ -3573,3 +3574,12 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
 - **测试**：`NoiseHudViewTest` 3 条（停发缓存/边界过期、空快照覆盖、清空与时钟回退）；本机 build 437 单测 / 48 类、`compileClientJava` 通过（GameTest 290 条由 CI 复跑确认）。反向验证：把 TTL 边界 `>` 改为 `>=` → `stoppedSendsKeepTheCacheUntilTheLocalGraceExpires` 精确失败，恢复后通过。
 - **NOT RUN**：真实客户端渲染/画面、双客户端、专服/多人、`-Dg2xmc.noiseHud` 实机门控与快照过期、切维度/断线实际观感；GameTest 无法验证客户端渲染。
 - **编号说明**：D111 已占用；本条按 **D112** 落地；下一号 **D113**。
+
+## D113 — 拆解机首片服务端报价扣物与 scrap 测试链路
+
+- **日期**：2026-12-18
+- **背景**：按云端在 issue #119 的首片决定，先做拆解机的服务端报价、扣物、给玩家 `scrap` 测试链路；默认不开放，不做方块/菜单/命令/网络；产出为零或输入不合法时不扣物；固定测试值只用于夹具，不把 15/30/45% 当机台默认值，不改现有 `3 scrap → 6 发` 铸弹。
+- **实现**：`dev.g2xmc.player.Disassembly` 提供只读 `quote`（纯 stack 与玩家背包槽两种）与原子 `dismantle`；`Rule(Item input, long scrapPerItem)` 必须由调用方显式提供，无生产默认规则；`Quote.empty()` 与 `Result.Status`（`DISMANTLED`/`INVALID_INPUT`/`ZERO_OUTPUT`）区分拒绝原因；仅 `DISMANTLED` 才 `stack.shrink` 后 `Economy.add(SCRAP)`；没有命令、网络、菜单或方块入口。夹具使用 `g2xmc:junk_valuable` 与固定 5 scrap/item（仅测试值）。
+- **测试**：`DisassemblyGameTest.quoteAndDismantleAreAtomicForAllowedInvalidAndZeroOutput` 覆盖报价不扣物、允许项 2→10 scrap、错误物品不扣不增、零产出不扣不增；本机 **437 单测 / 48 类、`All 291 required tests passed`**（`fabric.mod.json` 已登记新 GameTest entrypoint）；反向验证：去掉输入物品校验 → 新测试精确失败（`1 required tests failed`），恢复后 291/291；运行期间遇到既有 hearing 夹具偶发，复跑通过。
+- **NOT RUN**：真实方块/菜单/UI、持久化与中断恢复、多人并发争同一件、正式规则/15/30/45%/舍入/天赋、真实客户端验收；下一片再接方块/菜单/持久化。
+- **编号说明**：D112 已占用；本条按 **D113** 落地；下一号 **D114**。
