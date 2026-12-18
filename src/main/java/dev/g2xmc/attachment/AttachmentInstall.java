@@ -83,7 +83,9 @@ public final class AttachmentInstall {
 		/** Unmounting a slot that holds nothing. */
 		NO_ATTACHMENT,
 		/** Unmounting would have nowhere to put the part, so nothing changed. */
-		INVENTORY_FULL
+		INVENTORY_FULL,
+		/** The gun's per-weapon whitelist does not allow this attachment slot (D120). */
+		INCOMPATIBLE_GUN
 	}
 
 	/**
@@ -149,6 +151,11 @@ public final class AttachmentInstall {
 			// The definition is carried on the refusal so a caller can say which slot
 			// the part does fit; `changed()` stays false either way.
 			return Result.done(Outcome.WRONG_SLOT, definition);
+		}
+		if (!AttachmentCompatibility.allows(gun, definition)) {
+			// Per-gun whitelist runs before either stack is touched: a refused install
+			// must not consume the part or write the attachments component.
+			return Result.done(Outcome.INCOMPATIBLE_GUN, definition);
 		}
 		if (!hasDefaultComponents(attachment)) {
 			// Only the id is stored and unmounting rebuilds a default stack, so a

@@ -88,6 +88,7 @@
 	"g2xmc.attachment.slot_occupied": "请先卸下当前配件",
 	"g2xmc.attachment.no_attachment": "该槽位没有配件",
 	"g2xmc.attachment.inventory_full": "背包已满",
+	"g2xmc.attachment.incompatible_gun": "该配件不适配这把枪",
 	"key.g2xmc.talent_screen": "打开天赋树",
 	"block.g2xmc.marker": "神印结构方块",
 	"block.g2xmc.marker_base": "神印基座",
