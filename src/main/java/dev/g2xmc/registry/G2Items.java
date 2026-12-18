@@ -207,7 +207,9 @@ public final class G2Items {
 		}
 		return new Item.Properties()
 				.humanoidArmor(material, type)
-				.component(G2Components.STAT_POINTS, java.util.Map.copyOf(points));
+				.component(G2Components.STAT_POINTS, java.util.Map.copyOf(points))
+				.component(G2Components.EQUIPMENT_SET,
+						dev.g2xmc.equipment.EquipmentSet.FIELD);
 	}
 
 	private static Item register(String name, Function<Item.Properties, Item> factory, Item.Properties properties) {

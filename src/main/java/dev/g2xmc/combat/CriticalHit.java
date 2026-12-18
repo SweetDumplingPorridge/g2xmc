@@ -116,6 +116,7 @@ public final class CriticalHit {
 		double raw = StatMath.channel(stats, melee
 				? StatChannel.MELEE_CRIT_CHANCE_PERCENT
 				: StatChannel.GUN_CRIT_CHANCE_PERCENT);
+		raw += dev.g2xmc.equipment.EquipmentSetBonuses.critChance(player, melee);
 		return Math.max(0.0, Math.min(GameplayData.statCaps().critChance(), raw));
 	}
 

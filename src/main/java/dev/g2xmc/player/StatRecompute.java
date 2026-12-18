@@ -59,7 +59,9 @@ public final class StatRecompute {
 		for (int value : state.stats.values()) {
 			levelPoints += Math.max(0, value);
 		}
-		return new Snapshot(EffectiveStats.fingerprint(player), levelPoints);
+		int equipment = EffectiveStats.fingerprint(player) * 31
+				+ dev.g2xmc.equipment.EquipmentSetBonuses.fingerprint(player);
+		return new Snapshot(equipment, levelPoints);
 	}
 
 	public static int clear(UUID player) {

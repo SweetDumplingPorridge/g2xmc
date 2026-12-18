@@ -39,6 +39,7 @@
 			"dev.g2xmc.player.DisassemblyGameTest",
 			"dev.g2xmc.equipment.EquipmentQualityGameTest",
 			"dev.g2xmc.equipment.EquipmentAffixGameTest",
+			"dev.g2xmc.equipment.EquipmentSetGameTest",
 			"dev.g2xmc.hearing.HearingStateGameTest"
 		]
 	},
