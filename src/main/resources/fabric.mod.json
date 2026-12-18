@@ -36,6 +36,7 @@
 			"dev.g2xmc.attachment.AttachmentNetworkGameTest",
 			"dev.g2xmc.noise.NoiseGameTest",
 			"dev.g2xmc.noise.NoiseHudGameTest",
+			"dev.g2xmc.player.DisassemblyGameTest",
 			"dev.g2xmc.hearing.HearingStateGameTest"
 		]
 	},
