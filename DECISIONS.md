@@ -114,6 +114,7 @@
 | [D111](#d111--服务端配置combatdownedfloorhealthslowamount-与-session-饥饿模块) | 2026-12-17 | 服务端配置：`combat.downed.floorHealth`/`slowAmount` 与 `combat.session.minHungerFraction`/`fullHunger` 4 个值迁移，默认行为不变 | 已实现（Draft PR，分支 `feat/20261217-combat-downed-hunger-config`，基线 `2a1069d`）；默认取 `Downed`/`CombatSession` 常量（1.0/-0.85/0.10/20.0，`SLOW_AMOUNT` 改 public 默认源）；范围 floorHealth 0.1–100、slowAmount -1–0、minHungerFraction 0–1、fullHunger 1–20；`Downed`/`CombatSession` 读配置；未使用的 `SPRINT_COST_PER_SECOND` 未迁 |
 | [D112](#d112--噪音调试-hud-客户端只读列表) | 2026-12-18 | S5/S6 首片：客户端只读噪音调试 HUD，复用 D97 `noise_hud_v1`，不新增 C2S/协议/世界标记 | 已实现（Draft PR，分支 `feat/20261218-noise-hud-client`，基线 `54ce14f`）；`NoiseHudView` 缓存最新快照，本地 200 tick 过期（停发不立刻清空），空窗口覆盖旧记录；切维度/断线清空；`NoiseHudOverlay` 只读列表；不新增 C2S/协议/世界标记；真实客户端/画面 NOT RUN |
 | [D113](#d113--拆解机首片服务端报价扣物与-scrap-测试链路) | 2026-12-18 | P5 首片：拆解机服务端报价/扣物/给玩家 `scrap` 测试链路，默认不开放 | 已实现（Draft PR，分支 `feat/20261218-disassembly-quote-slice`，基线 `ed0d9b1`）；`Disassembly` 仅服务端 API（无方块/菜单/命令/网络），由调用方传入固定 `Rule`；夹具用 `junk_valuable` + 5 scrap/item，不采用 15/30/45% 作默认值、不改 3 scrap→6 发；输入非法/产出为零不扣物；GameTest 1 条；真实方块/菜单/持久化/并发 NOT RUN |
+| [D114](#d114--p4-首片野战外套与已知品质档) | 2026-12-18 | P4 首片：现有野战外套 + 一个已知品质档（GOOD），接通品质组件的存档/同步与客户端 tooltip | 已实现（Draft PR，分支 `feat/20261218-equipment-quality-slice`，基线 `cdf90bf`）；`g2xmc:quality` 组件绑定 `EquipmentQuality` 6 档；仅 `/g2 kit` 固定测试来源签发 `field_jacket`+`GOOD`；不改基础属性/价格/词条/掉落；无组件旧物品保持原行为；客户端 tooltip 追加品质行；GameTest 1 条；真实客户端画面/重登 NOT RUN |
 
 ---
 
@@ -3583,3 +3584,12 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
 - **测试**：`DisassemblyGameTest.quoteAndDismantleAreAtomicForAllowedInvalidAndZeroOutput` 覆盖报价不扣物、允许项 2→10 scrap、错误物品不扣不增、零产出不扣不增；本机 **437 单测 / 48 类、`All 291 required tests passed`**（`fabric.mod.json` 已登记新 GameTest entrypoint）；反向验证：去掉输入物品校验 → 新测试精确失败（`1 required tests failed`），恢复后 291/291；运行期间遇到既有 hearing 夹具偶发，复跑通过。
 - **NOT RUN**：真实方块/菜单/UI、持久化与中断恢复、多人并发争同一件、正式规则/15/30/45%/舍入/天赋、真实客户端验收；下一片再接方块/菜单/持久化。
 - **编号说明**：D112 已占用；本条按 **D113** 落地；下一号 **D114**。
+
+## D114 — P4 首片野战外套与已知品质档
+
+- **日期**：2026-12-18
+- **背景**：按云端在 issue #118 的首片决定：只做一件现有野战装备 + 一个已知品质档，固定测试来源；不动基础属性、价格、词条或掉落；旧 `QUALITY` 组件已按 D38 移除，按实际读写需求重建 `g2xmc:quality` 并接通存档、同步与客户端显示；未带品质的旧物品保持原行为。
+- **实现**：`dev.g2xmc.equipment.EquipmentQuality` 定义解码到的 6 档（`bad/normal/good/very_good/epic/forget`，code 0–5；`CODEC` 按 id 拒绝未知值，`STREAM_CODEC` 按 code 拒绝未知值）；`G2Components.QUALITY` 以 `persistent(...).networkSynchronized(...)` 绑定 item stack；`/g2 kit` 作为固定测试来源给 `field_jacket` 写入 `GOOD`（`LV_3_good`）；客户端 `ItemTooltipCallback` 给带品质的栈追加“品质：<display>”行；基础属性、价格、词条、掉落和其他物品未改。
+- **测试**：`EquipmentQualityGameTest.fieldJacketQualitySurvivesSaveAndSyncAndUnmarkedStacksStayOld` 覆盖组件写入、ItemStack persistence 往返、network codec 往返、属性点未变、无组件旧物品保持空品质、未知品质 id 拒绝；本机 **437 单测 / 48 类、`All 292 required tests passed`**；反向验证：把 `EquipmentQuality.setOn` 改为空操作 → 新测试精确失败（`1 required tests failed`），恢复后 292/292。
+- **NOT RUN**：真实客户端 tooltip 画面、真实重登存档、多人同步观感；GameTest 只验证组件与编解码；完整品质数值/词条/套装/掉落另开切片。
+- **编号说明**：D113 已占用；本条按 **D114** 落地；下一号 **D115**。

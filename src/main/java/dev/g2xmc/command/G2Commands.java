@@ -283,7 +283,9 @@ public final class G2Commands {
 							player.getInventory().add(pistol);
 							dev.g2xmc.player.Economy.add(Profiles.get(player),
 									dev.g2xmc.data.EconomyRules.Currency.SCRAP, 64);
-							player.getInventory().add(new ItemStack(G2Items.FIELD_JACKET));
+							ItemStack qualityJacket = new ItemStack(G2Items.FIELD_JACKET);
+							dev.g2xmc.equipment.EquipmentQuality.GOOD.setOn(qualityJacket);
+							player.getInventory().add(qualityJacket);
 							player.getInventory().add(new ItemStack(G2Items.FIELD_PANTS));
 							player.getInventory().add(new ItemStack(G2Items.FIELD_BOOTS));
 							player.getInventory().add(new ItemStack(G2Items.LUCKY_CHARM));

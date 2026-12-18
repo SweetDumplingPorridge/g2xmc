@@ -33,10 +33,21 @@ public final class G2Components {
 					.networkSynchronized(ByteBufCodecs.VAR_INT)
 					.build());
 
-	// The quality data component used to be registered here but was never read or
-	// written by any code path (review §2.3). It is removed until the loot/quality
-	// system actually consumes it, so the registry does not advertise a component
-	// that does nothing. See DECISIONS D38.
+	/**
+	 * The decoded G2 equipment quality on one stack (D114 first slice).
+	 *
+	 * <p>Persisted and network-synchronised; an absent component is the old
+	 * behaviour. Only the fixed test source currently writes it, and no stat,
+	 * price, affix or drop reads it yet.
+	 */
+	public static final DataComponentType<dev.g2xmc.equipment.EquipmentQuality> QUALITY =
+			Registry.register(
+					net.minecraft.core.registries.BuiltInRegistries.DATA_COMPONENT_TYPE,
+					G2xmc.id("quality"),
+					DataComponentType.<dev.g2xmc.equipment.EquipmentQuality>builder()
+							.persistent(dev.g2xmc.equipment.EquipmentQuality.CODEC)
+							.networkSynchronized(dev.g2xmc.equipment.EquipmentQuality.STREAM_CODEC)
+							.build());
 
 	/**
 	 * Stat points granted by an equipped item (stat id -> points).
