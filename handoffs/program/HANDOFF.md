@@ -89,6 +89,7 @@
 
 | PR | 分支 / worktree | tip | 状态 |
 | --- | --- | --- | --- |
+| **#136** | `fix/20261218-gametest-stability` / `.wt/test-stability` | `b55bd6b` → base `2a1e403` | **Draft**；**D117**：hearing GameTest 夹具稳定化（清理残余生物 + 蜘蛛夹具隔离原版明亮随机清目标并前置断言）；**437 单测 / 48 类、294 GameTest 多次通过**；产品代码未改；转换偶发由 #134 另修 |
 | **#132** | `feat/20261218-disassembly-overflow-guard` / `.wt/disassembly-overflow` | `f29a44f` → main `6a21c9f` | **已合入**（squash）；**D116**：拆解机余额溢出整笔拒绝；`Status.BALANCE_FULL` + `quote.scrap() > Long.MAX_VALUE - balance` 检查；`MAX-5` 成功、`MAX-1`/`MAX` 拒绝且不扣物；**437 单测 / 48 类、294 GameTest**；真实方块/菜单/持久化 NOT RUN |
 | **#130** | `feat/20261218-vit-affix-slice` / `.wt/affix-slice` | `82b8960` → main `c9bd80d` | **已合入**（squash）；**D115**：P4 第二片单个 VIT 词条；`g2xmc:affix` 组件（1–16）+ `EffectiveStats` 合并 `vit` + `StatRecompute`；`/g2 kit` 给 `field_jacket` 加 `VIT +2`；客户端 tooltip 词条行；**437 单测 / 48 类、293 GameTest**；真实客户端/重登/多人 NOT RUN |
 | **#128** | `feat/20261218-equipment-quality-slice` / `.wt/quality-slice` | `0914324` → main `bcf5268` | **已合入**（squash）；**D114**：P4 首片，`g2xmc:quality` 组件 + `EquipmentQuality` 6 档；仅 `/g2 kit` 固定来源给 `field_jacket`+`GOOD`；不改基础属性/价格/词条/掉落；客户端 tooltip 品质行；**437 单测 / 48 类、292 GameTest**；真实客户端画面/重登 NOT RUN |
