@@ -55,4 +55,34 @@ public final class DisassemblyGameTest {
 				== beforeZero, "zero output must not credit scrap");
 		helper.succeed();
 	}
+
+	@GameTest(maxTicks = 40)
+	public void balanceOverflowRejectsWholeRequestWithoutDeducting(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		Disassembly.Rule rule = new Disassembly.Rule(G2Items.JUNK_VALUABLE, 5L);
+		PlayerProfile profile = Profiles.get(player);
+
+		profile.scrap = Long.MAX_VALUE - 5;
+		player.getInventory().setItem(0, new ItemStack(G2Items.JUNK_VALUABLE, 1));
+		Disassembly.Result exact = Disassembly.dismantle(player, 0, 1, rule);
+		helper.assertTrue(exact.applied() && exact.scrap() == 5L,
+				"balance Long.MAX_VALUE-5 must accept a 5-scrap dismantle");
+		helper.assertTrue(player.getInventory().getItem(0).isEmpty(),
+				"the accepted overflow-boundary request must consume the item");
+		helper.assertTrue(profile.scrap == Long.MAX_VALUE,
+				"the accepted request must credit exactly 5, was " + profile.scrap);
+
+		for (long balance : new long[] {Long.MAX_VALUE - 1, Long.MAX_VALUE}) {
+			profile.scrap = balance;
+			player.getInventory().setItem(0, new ItemStack(G2Items.JUNK_VALUABLE, 1));
+			Disassembly.Result refused = Disassembly.dismantle(player, 0, 1, rule);
+			helper.assertTrue(refused.status() == Disassembly.Status.BALANCE_FULL,
+					"balance " + balance + " must reject as BALANCE_FULL, was " + refused);
+			helper.assertTrue(player.getInventory().getItem(0).getCount() == 1,
+					"a full balance must not consume the item");
+			helper.assertTrue(profile.scrap == balance,
+					"a full balance must stay unchanged, was " + profile.scrap);
+		}
+		helper.succeed();
+	}
 }

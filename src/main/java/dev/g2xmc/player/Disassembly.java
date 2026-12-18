@@ -40,7 +40,8 @@ public final class Disassembly {
 	public enum Status {
 		DISMANTLED,
 		INVALID_INPUT,
-		ZERO_OUTPUT
+		ZERO_OUTPUT,
+		BALANCE_FULL
 	}
 
 	/** Result of an apply attempt; only {@link Status#DISMANTLED} changed state. */
@@ -99,8 +100,13 @@ public final class Disassembly {
 		if (quote.empty()) {
 			return new Result(Status.ZERO_OUTPUT, 0, 0);
 		}
+		PlayerProfile profile = Profiles.get(player);
+		long balance = Economy.get(profile, EconomyRules.Currency.SCRAP);
+		if (quote.scrap() > Long.MAX_VALUE - balance) {
+			return new Result(Status.BALANCE_FULL, 0, 0);
+		}
 		stack.shrink(quote.count());
-		Economy.add(Profiles.get(player), EconomyRules.Currency.SCRAP, quote.scrap());
+		Economy.add(profile, EconomyRules.Currency.SCRAP, quote.scrap());
 		return new Result(Status.DISMANTLED, quote.count(), quote.scrap());
 	}
 }
