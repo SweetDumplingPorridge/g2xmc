@@ -119,6 +119,7 @@
 | [D116](#d116--拆解机余额溢出整笔拒绝) | 2026-12-18 | 拆解机结算前校验权威余额容量，装不下完整收益时整笔拒绝、不扣物 | 已实现（Draft PR，分支 `feat/20261218-disassembly-overflow-guard`，基线 `bfbe95d`）；`Status.BALANCE_FULL`；`quote.scrap() > Long.MAX_VALUE - balance` 在 shrink/add 前拒绝；GameTest 增加 `balanceOverflowRejectsWholeRequestWithoutDeducting`（`MAX-5` 成功、`MAX-1`/`MAX` 拒绝且库存余额不变）；437 单测 / 48 类、294 GameTest；真实方块/菜单/持久化 NOT RUN |
 | [D117](#d117--听力-gametest-夹具稳定化) | 2026-12-18 | 修复 hearing GameTest 既有的夹具污染与蜘蛛明亮环境随机清目标偶发失败，不改产品代码/不放宽断言 | 已实现（Draft PR，分支 `fix/20261218-gametest-stability`，基线 `2a1e403`）；`spawnBody` 清理夹具附近非玩家/非尸变体生物；蜘蛛夹具移除原版 `SpiderAttackGoal`（明亮环境每 tick 1% 随机清目标）并以前置断言固定；反向验证移除隔离 → 前置断言精确失败后恢复；437 单测 / 48 类、294 GameTest 多次通过；转换偶发由 #134 另修 |
 | [D118](#d118--p4-套装-23-件累计效果首片) | 2026-12-18 | P4 第二片：field 三件套映射到套装 1，2/3 件只取最高档累计 Map，不重复叠加 | 已实现（Draft PR，分支 `feat/20261218-equipment-set-bonus`，基线 `ebfb33d`）；自定测试映射 `field_jacket/pants/boots` → 套装 1「幻想超限书屋」（原数据无归属）；`g2xmc:equipment_set` 组件 persistent+sync；2 件暴击率 +6%（枪/近战通道）、3 件仍 +6% 另加移速 +7.5%；`CriticalHit`/`Characters.applyStats` 接线，`StatRecompute` 指纹含套装；无组件旧堆栈保持原行为；GameTest 1 条；437 单测 / 48 类、295 GameTest；真实客户端/重登/4 件档/75 套 NOT RUN |
+| [D119](#d119--p4-固定种子掉落表首片) | 2026-12-18 | P4 第三片：可固定种子验收的加权掉落表服务端首片；保底另做，计数归调用者/无持久状态 | 已实现（Draft PR，分支 `feat/20261218-seeded-loot-table`，基线 `038739e`）；`SeededLootTable` 纯函数：调用方 `Table(id, Entry(item, weight, min..max))`，`roll(table, seed, rolls)` 用 `RandomSource.create(seed)` 加权选条目并滚数量；返回新 `ItemStack` 归调用者；无全局计数/无持久化/无保底、不改现有 `NecromorphLoot`；GameTest 夹具表（非生产值）固定 seed 123456789 验收；437 单测 / 48 类、296 GameTest；真实掉落接线/保底/重启持久计数 NOT RUN |
 
 ---
 
@@ -3633,3 +3634,12 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
 - **测试**：`EquipmentSetGameTest.fieldSetBonusUsesHighestCumulativeTierOnceAndWithdraws` 覆盖 1 件无效果、2 件暴击 +6%（枪/近战两通道）、`StatRecompute.tick` 首次 true/再次 false、3 件暴击仍 0.06 而非 0.12、移速 +0.075 进入原版属性、脱下三件/两件逐步撤回并回落、旧无组件堆栈无套装效果、组件 persistence/network 往返；本机 **437 单测 / 48 类、`All 295 required tests passed`**；反向验证：移除 `CriticalHit` 的套装暴击读取 → 新测试在第 2 件暴击断言处精确失败（`1 required tests failed`），恢复后 295/295。
 - **NOT RUN**：真实客户端 tooltip/角色面板、真实重登与多人同步、4 件档与回避率 +10%、其他 74 套套装、原版归属映射；套装归属为本片自定映射，不代表原数据结论。
 - **编号说明**：D117 已占用；本条按 **D118** 落地；下一号 **D119**。
+
+## D119 — P4 固定种子掉落表首片
+
+- **日期**：2026-12-18
+- **背景**：按云端 #118 第三片：一张可用固定种子验收的掉落表，保底另做，先明确计数归属和跨重启。本片只做服务端纯函数/测试夹具，不接生产掉落，不把测试夹具数值声称成原值。
+- **实现**：`dev.g2xmc.loot.SeededLootTable`：`Entry(Item, weight>=1, minCount>=1, maxCount>=minCount)` 与 `Table(id, entries 非空)` 构造校验；`roll(Table, long seed, int rolls)` 用 `RandomSource.create(seed)` 先按权重抽条目、再在 inclusive count 范围滚数量；`rolls=0` 返回空，负数/空表/零权重/反向范围拒绝。返回新的 `ItemStack` 列表，计数与物品由调用者持有（击杀实体/玩家侧负责生成或持久化），本片没有全局静态计数、没有持久化状态、没有保底；既有 `NecromorphLoot` 的生产掉落路径未改，因此跨重启仍由同 `(table, seed, rolls)` 得到同一结果，不依赖进程内状态。保底/持久计数将另开切片并先确定归属。
+- **测试**：`LootTableGameTest.fixedSeedRollsAreRepeatableAcrossTableInstances` 使用仅测试夹具表（`ammo_recyclable` weight 3, 1..2；`junk_valuable` weight 1, 2..2），固定 seed `123456789`、5 次 roll 钉死向量 `[ammo_recyclablex2, ammo_recyclablex1, ammo_recyclablex1, junk_valuablex2, ammo_recyclablex2]`；同内容新表实例结果一致、返回新鲜堆栈、0 roll 为空、非法构造/负 roll 拒绝；本机 **437 单测 / 48 类、`All 296 required tests passed`**；反向验证：`roll` 忽略 seed 改用 `RandomSource.create(0L)` → 固定 seed 断言精确失败（`1 required tests failed`），恢复后 296/296。
+- **NOT RUN**：生产掉落表接线、真实击杀掉落与掉落物实体、保底算法、计数归属/持久化卷宗、真实重启存档验收、品质/多条目权重原值确认、真实客户端/多人。
+- **编号说明**：D118 已占用；本条按 **D119** 落地；下一号 **D120**。
