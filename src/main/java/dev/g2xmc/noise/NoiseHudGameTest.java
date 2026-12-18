@@ -43,9 +43,9 @@ import net.minecraft.world.phys.Vec3;
  * does not advance, so a test that waited for the clock would never see a second
  * window.
  *
- * <p>What this cannot show: any rendering (this slice adds no client code — the HUD
- * is the cloud work group's change), a real client's decode of the payload, and the
- * behaviour of two players in one server. Those are {@code NOT RUN}.
+ * <p>What this cannot show: any rendering (the D112 client list is outside the
+ * headless GameTest), a real client's decode of the payload, and the behaviour of
+ * two players in one server. Those are {@code NOT RUN}.
  */
 public final class NoiseHudGameTest {
 	/** A tick late enough that the per-connection period is satisfied on first use. */

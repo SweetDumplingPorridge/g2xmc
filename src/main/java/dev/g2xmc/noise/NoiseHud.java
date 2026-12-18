@@ -48,11 +48,12 @@ import net.minecraft.server.permissions.Permissions;
  *
  * <h2>What it does not do</h2>
  *
- * <p>No rendering, no screen, no keybind and no client class of any kind: this
- * slice only puts a bounded, read-only value on the wire, and the HUD that draws
- * it is the cloud work group's change (PR #75). A client that does not advertise
- * the channel is skipped ({@link ServerPlayNetworking#canSend}), so a vanilla
- * client never receives a payload it cannot decode.
+ * <p>No server-side rendering, screen or keybind: this class only puts a bounded,
+ * read-only value on the wire. The client receiver is a read-only debug list
+ * ({@code NoiseHudOverlay} / {@code NoiseHudView}, D112) and sends nothing back.
+ * A client that does not advertise the channel is skipped
+ * ({@link ServerPlayNetworking#canSend}), so a vanilla client never receives a
+ * payload it cannot decode.
  */
 public final class NoiseHud {
 	/**
