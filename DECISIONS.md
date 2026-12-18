@@ -118,6 +118,7 @@
 | [D115](#d115--p4-首片单个-vit-词条) | 2026-12-18 | P4 第二片：单个 VIT 词条走现有 `EffectiveStats`/`StatRecompute` 属性通路，换装只结算一次、脱下撤回 | 已实现（Draft PR，分支 `feat/20261218-vit-affix-slice`，基线 `f63fc8e`）；`g2xmc:affix` 组件 `EquipmentAffix(vitality 1–16)` persistent+sync；`EffectiveStats.equipmentPoints` 合并到 `vit`；仅 `/g2 kit` 固定来源给 `field_jacket` 加 `VIT +2`（不改 `STAT_POINTS`）；客户端 tooltip 追加词条行；GameTest 1 条；真实客户端/重登/多人 NOT RUN |
 | [D116](#d116--拆解机余额溢出整笔拒绝) | 2026-12-18 | 拆解机结算前校验权威余额容量，装不下完整收益时整笔拒绝、不扣物 | 已实现（Draft PR，分支 `feat/20261218-disassembly-overflow-guard`，基线 `bfbe95d`）；`Status.BALANCE_FULL`；`quote.scrap() > Long.MAX_VALUE - balance` 在 shrink/add 前拒绝；GameTest 增加 `balanceOverflowRejectsWholeRequestWithoutDeducting`（`MAX-5` 成功、`MAX-1`/`MAX` 拒绝且库存余额不变）；437 单测 / 48 类、294 GameTest；真实方块/菜单/持久化 NOT RUN |
 | [D117](#d117--听力-gametest-夹具稳定化) | 2026-12-18 | 修复 hearing GameTest 既有的夹具污染与蜘蛛明亮环境随机清目标偶发失败，不改产品代码/不放宽断言 | 已实现（Draft PR，分支 `fix/20261218-gametest-stability`，基线 `2a1e403`）；`spawnBody` 清理夹具附近非玩家/非尸变体生物；蜘蛛夹具移除原版 `SpiderAttackGoal`（明亮环境每 tick 1% 随机清目标）并以前置断言固定；反向验证移除隔离 → 前置断言精确失败后恢复；437 单测 / 48 类、294 GameTest 多次通过；转换偶发由 #134 另修 |
+| [D118](#d118--p4-套装-23-件累计效果首片) | 2026-12-18 | P4 第二片：field 三件套映射到套装 1，2/3 件只取最高档累计 Map，不重复叠加 | 已实现（Draft PR，分支 `feat/20261218-equipment-set-bonus`，基线 `ebfb33d`）；自定测试映射 `field_jacket/pants/boots` → 套装 1「幻想超限书屋」（原数据无归属）；`g2xmc:equipment_set` 组件 persistent+sync；2 件暴击率 +6%（枪/近战通道）、3 件仍 +6% 另加移速 +7.5%；`CriticalHit`/`Characters.applyStats` 接线，`StatRecompute` 指纹含套装；无组件旧堆栈保持原行为；GameTest 1 条；437 单测 / 48 类、295 GameTest；真实客户端/重登/4 件档/75 套 NOT RUN |
 
 ---
 
@@ -3623,3 +3624,12 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
 - **测试**：本机 **437 单测 / 48 类、`All 294 required tests passed`**；多次连续 GameTest 通过；反向验证：移除蜘蛛夹具的目标隔离 → `searching_body...` 的前置断言精确失败（`1 required tests failed`），恢复后 294/294。`skeletonKeepsItsBody` 等转换偶发另由 PR #134 处理（本轮不动）。
 - **NOT RUN**：真实客户端/专服；本 PR 只改测试夹具，不涉及游戏行为；另记录既有 hearing 环境清理未单独做反向。
 - **编号说明**：D116 已占用；本条按 **D117** 落地；下一号 **D118**。
+
+## D118 — P4 套装 2/3 件累计效果首片
+
+- **日期**：2026-12-18
+- **背景**：按云端 #118 的第二片：一套已确认映射的 2/3 件装备，只取最高已解锁档的累计效果，不将两档重复相加。原解码数据 75 套只有定义、`item_suit_type` 全为 `-1`，因此本片自定测试映射：现有 `field_jacket`/`field_pants`/`field_boots` 三件 → 套装 1「幻想超限书屋」；不把这层归属声称为原值。取解码套装的 `suit_gain_map_LV_1`/`LV_2` 数值：2 件暴击率 +6%；3 件为累积 LV2 快照（暴击率仍 +6%，另加移速 +7.5%），不把 LV1+LV2 相加；4 件档不在本片范围，其他套装/75 套全量不接。
+- **实现**：`EquipmentSet(id 1–75; FIELD=1)` + `G2Components.EQUIPMENT_SET`（`g2xmc:equipment_set`，persistent + networkSynchronized，越界拒绝）；`field_*` 三件经由 `G2Items.armour` 携带 `EquipmentSet.FIELD`，基础 `STAT_POINTS` 未改；`EquipmentSetBonuses` 只统计六个装备槽中的 field 套件数，按最高解锁档返回整张累计通道 Map（2 件 `GUN/MELEE_CRIT_CHANCE_PERCENT=0.06`；3 件再加 `MOVEMENT_SPEED_PERCENT=0.075`）；`CriticalHit.critChance` 加上暴击套装值并仍受 caps 钳制；`Characters.applyStats` 以 `set/movement_speed` 修饰符施加移速并在每次重算前移除旧值；`StatRecompute` 指纹纳入套装地图；无组件旧堆栈/非套件物品保持原行为；本片无新 UI/tooltip。
+- **测试**：`EquipmentSetGameTest.fieldSetBonusUsesHighestCumulativeTierOnceAndWithdraws` 覆盖 1 件无效果、2 件暴击 +6%（枪/近战两通道）、`StatRecompute.tick` 首次 true/再次 false、3 件暴击仍 0.06 而非 0.12、移速 +0.075 进入原版属性、脱下三件/两件逐步撤回并回落、旧无组件堆栈无套装效果、组件 persistence/network 往返；本机 **437 单测 / 48 类、`All 295 required tests passed`**；反向验证：移除 `CriticalHit` 的套装暴击读取 → 新测试在第 2 件暴击断言处精确失败（`1 required tests failed`），恢复后 295/295。
+- **NOT RUN**：真实客户端 tooltip/角色面板、真实重登与多人同步、4 件档与回避率 +10%、其他 74 套套装、原版归属映射；套装归属为本片自定映射，不代表原数据结论。
+- **编号说明**：D117 已占用；本条按 **D118** 落地；下一号 **D119**。

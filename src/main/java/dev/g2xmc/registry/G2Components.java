@@ -63,6 +63,21 @@ public final class G2Components {
 							.build());
 
 	/**
+	 * Equipment set membership on an equipment stack (D118 first slice).
+	 *
+	 * <p>Persisted and network-synchronised; an absent component is the old
+	 * non-set behaviour. Only the field armour fixture currently carries it.
+	 */
+	public static final DataComponentType<dev.g2xmc.equipment.EquipmentSet> EQUIPMENT_SET =
+			Registry.register(
+					net.minecraft.core.registries.BuiltInRegistries.DATA_COMPONENT_TYPE,
+					G2xmc.id("equipment_set"),
+					DataComponentType.<dev.g2xmc.equipment.EquipmentSet>builder()
+							.persistent(dev.g2xmc.equipment.EquipmentSet.CODEC)
+							.networkSynchronized(dev.g2xmc.equipment.EquipmentSet.STREAM_CODEC)
+							.build());
+
+	/**
 	 * Stat points granted by an equipped item (stat id -> points).
 	 *
 	 * <p>Equipment in this mod grants stat points instead of armour: the defensive
