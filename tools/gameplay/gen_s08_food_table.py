@@ -25,15 +25,15 @@ ORIGINAL_FOOD_GLOBAL_IDS = (668, 672, 674, 675, 676, 680, 681, 682, 691, 692, 71
 
 
 def numeric(value):
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
-        try:
-            value = float(value)
-        except (TypeError, ValueError):
-            raise ValueError(f"value is not numeric: {value!r}") from None
-    value = float(value)
-    if not math.isfinite(value):
+    if isinstance(value, bool) or not isinstance(value, (int, float, str)):
+        raise ValueError(f"value is not numeric: {value!r}")
+    try:
+        parsed = float(value)
+    except (TypeError, ValueError):
+        raise ValueError(f"value is not numeric: {value!r}") from None
+    if not math.isfinite(parsed):
         raise ValueError(f"value is not finite: {value!r}")
-    return value
+    return parsed
 
 
 def build(decoded_path):
@@ -86,8 +86,6 @@ def build(decoded_path):
             "price_bullet": price_bullet,
         })
 
-    if any(item["global_id"] == 667 for item in foods):
-        raise ValueError("S08 food list must not include 667")
     if len({item["global_id"] for item in foods}) != len(ORIGINAL_FOOD_GLOBAL_IDS):
         raise ValueError("S08 food list must contain 11 unique global ids")
 

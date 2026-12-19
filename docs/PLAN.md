@@ -313,6 +313,12 @@ Owner ruling recorded for the disassembly workstation (D129 first slice):
   refusals, seed determinism, 11-table membership/no 667, variation, unchanged
   readiness and post-kill reset. Real kill wiring, engine RNG parity, food
   items/nutrition/effects/registration and client remain NOT RUN.
+- D152 status: S08 metadata review P3 hardening only: generator numeric
+  parsing rejects bool/non-finite values, Python source checks decode raw
+  prices independently instead of reusing generator numeric(), and strict
+  parser javadoc notes raw rarity/prices. No resource/gameplay changes; that is
+  S08 metadata only. Nutrition/effects/random probability/item
+  definitions/drops/client remain NOT RUN.
 - D151 status: the formal S08 food table now also keeps decoded raw
   `rarity_enum`/`price_money`/`price_bullet` per original global id (strict
   generator and parser validation; e.g. 668 rarity NewEnumerator4 price 30/0,

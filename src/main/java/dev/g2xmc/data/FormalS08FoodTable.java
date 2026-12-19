@@ -116,7 +116,7 @@ public final class FormalS08FoodTable {
 		}
 	}
 
-	/** Strict parser: 11 unique entries, no 667, non-blank decoded name and kind_enum. */
+	/** Strict parser: 11 unique entries, no 667, non-blank decoded name/kind/rarity, finite price_money > 0 and price_bullet >= 0. */
 	public static FormalS08FoodTable parse(JsonObject root) {
 		Objects.requireNonNull(root, "root");
 		int schema = requiredInt(root, "schema", "S08 food table");
