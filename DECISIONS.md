@@ -142,6 +142,7 @@
 | [D139](#d139--p5-拆解机漏斗送入菜单链与机器移除恢复回归) | 2026-12-19 | P5 补片：真实漏斗送入后经生产菜单+机器账本完成拆解与重放；机器被破坏时 pending 清理且不吞掉落物 | 已实现（已合入 #181 `0b68ef5`）；测试专用，无生产代码改动；`DisassemblyMenuGameTest` 扩至 7 条；437 单测 / 48 类、324 GameTest；真实客户端/重启/515 物品/定价 NOT RUN |
 | [D140](#d140--p4-品质颜色显示与四件测试补给品质) | 2026-12-19 | P4 品质补片：`EquipmentQuality` 接入解码颜色并在客户端品质提示着色；固定 `/g2 kit` 给四件锚点写 GOOD 品质（外套保留 VIT+2） | 已实现（已合入 #183 `2df01b7`）；颜色断言 + `G2KitGameTest` 1 条；437 单测 / 48 类、325 GameTest；真实客户端渲染/普通玩家/全 666 品质/属性价格掉落 NOT RUN |
 | [D141](#d141--p4-固定种子掉落表写入品质组件原型) | 2026-12-19 | P4 原型：`QualityLootRoll` 结合固定种子掉落表与正式品质权重，为每次掉落栈写入 `EquipmentQuality` 组件；不接生产掉落/保底/物品生成 | 已实现（已合入 #185 `02250f9`）；`QualityLootRollGameTest` 1 条；437 单测 / 48 类、326 GameTest；生产掉落/保底/cohort/等级门控/物品生成/客户端 NOT RUN |
+| [D142](#d142--p4-品质相关审核-p3-收尾) | 2026-12-19 | P4 补片：品质权重加载器精确整数/类型校验与测试补强；`QualityLootRoll` 重复结果组件与空栈拒绝测试；`G2KitGameTest` 三件无 affix 显式断言 | 已实现（Draft PR，分支 `fix/20261219-quality-review-followups`，基线 `1481ac4`）；无玩法/资源变化；437 单测 / 48 类、326 GameTest；生产/客户端 NOT RUN |
 
 ---
 
@@ -3864,3 +3865,12 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
 - **测试**：新增 `QualityLootRollGameTest.qualityLootRollIsDeterministicAndTagsStacks`：固定夹具表（`junk_valuable` 权重1/1个 + `ammo_recyclable` 权重1/2个）seed 12345 滚32次；断言结果物品/数量与 `SeededLootTable.roll` 基线逐项一致、每个栈可读出与返回值一致的 `EquipmentQuality` 组件、同 seed 两次结果物品/数量/品质完全一致、32次覆盖至少2档、0 roll 为空、负 roll 拒绝。本机 **437 单测 / 48 类、`All 326 required tests passed`**；反向验证：临时移除 `quality.setOn(stack)` → “roll 0 must carry its recorded quality component”精确失败，恢复后 326/326。
 - **NOT RUN**：生产敌人/宝箱/商店/任务掉落接线、保底规则（按 #118 不自创）、small/normal/big 档位映射、等级门控、实际物品定义/注册/Item.Properties、客户端/存档重启/多人；本片只是原型，未启用普通玩家/生产掉落。
 - **编号说明**：D140 已占用；本条按 **D141** 落地；下一号 **D142**。
+
+## D142 — P4 品质相关审核 P3 收尾
+
+- **日期**：2026-12-19
+- **背景**：D138/D140/D141 审核遗留的 P3：`FormalQualityWeights.parse` 的 `getAsJsonArray` 在非数组时抛 ClassCastException、`getAsInt` 会截断小数 code、缺 schema 类型校验；测试中 `Long.MIN_VALUE` 自比恒真；`QualityLootRollGameTest` 重复断言未读取第二份栈且未测空栈拒绝；`G2KitGameTest` 的“其余锚点无 affix”只弱断言长裤。本片只收紧校验/测试，不改数据资源、玩法数值、掉落、物品或客户端。
+- **实现**：`FormalQualityWeights` 增加 `requiredInt(row, key, owner)`：要求 JSON 数值并 `getAsBigDecimal().intValueExact()`，拒绝小数/溢出等非精确整数；schema 先按数值读取再判 1；`weights` 先用 `isJsonArray()` 校验再取，避免 Gson CCE；缺失/类型错的消息可读（`quality weights table is missing numeric schema` / `quality weight row has invalid integer code` / `quality weight row is missing numeric weight` / `quality weights must be an array`）。有效六档资源与 `roll(seed)` 行为不变。
+- **测试**：`FormalQualityWeightsGameTest` 将恒真 `Long.MIN_VALUE` 自比改为 seed 42 的确定性检查，并新增 4 个畸形表拒绝：weights 非数组、code=0.5、weight 字符串、schema 字符串；`QualityLootRollGameTest` 改为断言第二个 `Rolled` 栈也带对应品质组件，并新增 `new Rolled(ItemStack.EMPTY, GOOD)` 被拒绝；`G2KitGameTest` 明确断言长裤/靴子/幸运符均存在且无 affix。本机 **437 单测 / 48 类、`All 326 required tests passed`**；反向验证：临时把 `requiredInt` 改为 `getAsInt()` 容忍小数截断 → “malformed quality weights must be rejected: quality weight row has invalid integer code”精确失败，恢复后 326/326。
+- **NOT RUN**：生产掉落/保底/cohort/等级门控/物品定义注册/客户端/存档重启/多人；未改任何资源或玩法行为。
+- **编号说明**：D141 已占用；本条按 **D142** 落地；下一号 **D143**。

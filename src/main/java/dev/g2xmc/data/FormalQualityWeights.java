@@ -107,15 +107,14 @@ public final class FormalQualityWeights {
 	/** Strict parser: all six decoded tiers exactly once, codes 0..5 and weights summing to 1. */
 	public static FormalQualityWeights parse(JsonObject root) {
 		Objects.requireNonNull(root, "root");
-		if (!root.has("schema") || !root.get("schema").isJsonPrimitive()
-				|| !root.get("schema").getAsJsonPrimitive().isNumber()
-				|| root.get("schema").getAsInt() != 1) {
+		int schema = requiredInt(root, "schema", "quality weights table");
+		if (schema != 1) {
 			throw new IllegalStateException("unsupported quality weights schema");
 		}
-		JsonArray array = root.getAsJsonArray("weights");
-		if (array == null) {
+		if (!root.has("weights") || !root.get("weights").isJsonArray()) {
 			throw new IllegalStateException("quality weights must be an array");
 		}
+		JsonArray array = root.getAsJsonArray("weights");
 		if (array.size() != EquipmentQuality.values().length) {
 			throw new IllegalStateException("quality weights must contain exactly 6 tiers, got " + array.size());
 		}
@@ -139,7 +138,7 @@ public final class FormalQualityWeights {
 			}
 			Weight weight = new Weight(
 					quality,
-					requiredInt(row, "code"),
+					requiredInt(row, "code", "quality weight row"),
 					requiredString(row, "source_id"),
 					requiredDouble(row, "weight"));
 			if (byQuality.put(quality, weight) != null) {
@@ -162,15 +161,15 @@ public final class FormalQualityWeights {
 		return row.get(key).getAsString();
 	}
 
-	private static int requiredInt(JsonObject row, String key) {
+	private static int requiredInt(JsonObject row, String key, String owner) {
 		if (!row.has(key) || row.get(key).isJsonNull()
 				|| !row.get(key).isJsonPrimitive() || !row.get(key).getAsJsonPrimitive().isNumber()) {
-			throw new IllegalStateException("quality weight row is missing numeric " + key);
+			throw new IllegalStateException(owner + " is missing numeric " + key);
 		}
 		try {
-			return row.get(key).getAsInt();
-		} catch (NumberFormatException failure) {
-			throw new IllegalStateException("quality weight row has invalid integer " + key, failure);
+			return row.get(key).getAsJsonPrimitive().getAsBigDecimal().intValueExact();
+		} catch (ArithmeticException | NumberFormatException failure) {
+			throw new IllegalStateException(owner + " has invalid integer " + key, failure);
 		}
 	}
 

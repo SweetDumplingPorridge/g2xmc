@@ -39,8 +39,8 @@ public final class QualityLootRollGameTest {
 							&& two.stack().getCount() == one.stack().getCount()
 							&& two.quality() == one.quality(),
 					"roll " + i + " must be identical for the same seed");
-			helper.assertTrue(EquipmentQuality.of(one.stack()).orElse(null) == one.quality(),
-					"roll " + i + " must not lose its quality after a duplicate roll");
+			helper.assertTrue(EquipmentQuality.of(two.stack()).orElse(null) == two.quality(),
+					"roll " + i + " duplicate stack must carry its recorded quality component");
 			qualities.add(one.quality());
 		}
 		helper.assertTrue(qualities.size() >= 2,
@@ -54,6 +54,13 @@ public final class QualityLootRollGameTest {
 			rejected = true;
 		}
 		helper.assertTrue(rejected, "negative rolls must be rejected");
+		boolean rejectedEmpty = false;
+		try {
+			new QualityLootRoll.Rolled(ItemStack.EMPTY, EquipmentQuality.GOOD);
+		} catch (IllegalArgumentException expectedFailure) {
+			rejectedEmpty = true;
+		}
+		helper.assertTrue(rejectedEmpty, "an empty rolled stack must be rejected");
 		helper.succeed();
 	}
 }

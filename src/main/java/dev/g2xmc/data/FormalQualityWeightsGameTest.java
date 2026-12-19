@@ -40,8 +40,8 @@ public final class FormalQualityWeightsGameTest {
 			helper.assertTrue(table.roll(seeds[i]) == table.roll(seeds[i]),
 					"the fixed-seed draw must be deterministic");
 		}
-		helper.assertTrue(table.roll(Long.MIN_VALUE) == table.roll(Long.MIN_VALUE),
-				"every defined seed must produce a stable tier");
+		helper.assertTrue(table.roll(42L) == table.roll(42L),
+				"the fixed-seed draw must be deterministic for any defined seed");
 
 		String valid = """
 				{"schema": 1, "weights": [
@@ -68,6 +68,14 @@ public final class FormalQualityWeightsGameTest {
 				"quality weight source id must not be blank");
 		expectRejected(helper, "{\"schema\": 1, \"weights\": []}",
 				"quality weights must contain exactly 6 tiers");
+		expectRejected(helper, "{\"schema\": 1, \"weights\": {}}",
+				"quality weights must be an array");
+		expectRejected(helper, valid.replace("\"code\": 0", "\"code\": 0.5"),
+				"quality weight row has invalid integer code");
+		expectRejected(helper, valid.replace("\"weight\": 0.5", "\"weight\": \"0.5\""),
+				"quality weight row is missing numeric weight");
+		expectRejected(helper, valid.replace("\"schema\": 1", "\"schema\": \"1\""),
+				"quality weights table is missing numeric schema");
 		helper.succeed();
 	}
 

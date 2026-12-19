@@ -30,6 +30,13 @@ public final class G2KitGameTest {
 				name + " must carry the GOOD kit quality, got " + EquipmentQuality.of(stack));
 	}
 
+	private static void expectNoAffix(GameTestHelper helper, ServerPlayer player, Item item, String name) {
+		ItemStack stack = find(player, item);
+		helper.assertTrue(!stack.isEmpty(), name + " must be present in the kit");
+		helper.assertTrue(EquipmentAffix.of(stack).isEmpty(),
+				name + " must not gain an affix from the kit, got " + EquipmentAffix.of(stack));
+	}
+
 	@GameTest(maxTicks = 40)
 	public void kitGivesAllAnchorsGoodQualityAndKeepsJacketAffix(GameTestHelper helper) {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
@@ -44,9 +51,9 @@ public final class G2KitGameTest {
 			ItemStack jacket = find(player, G2Items.FIELD_JACKET);
 			helper.assertTrue(EquipmentAffix.of(jacket).map(EquipmentAffix::vitality).orElse(-1) == 2,
 					"the kit jacket must retain its fixed VIT +2 affix");
-			helper.assertFalse(find(player, G2Items.FIELD_PANTS).isEmpty()
-							&& EquipmentAffix.of(find(player, G2Items.FIELD_PANTS)).isPresent(),
-					"the other anchor pieces must not gain an affix from the kit");
+			expectNoAffix(helper, player, G2Items.FIELD_PANTS, "field pants");
+			expectNoAffix(helper, player, G2Items.FIELD_BOOTS, "field boots");
+			expectNoAffix(helper, player, G2Items.LUCKY_CHARM, "lucky charm");
 			helper.assertTrue(Profiles.get(player).scrap == 64L,
 					"the kit must still credit its fixed 64 scrap");
 			helper.succeed();
