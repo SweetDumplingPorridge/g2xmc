@@ -134,7 +134,7 @@ public final class DisassemblyMenuGameTest {
 		try {
 			machine.setItem(0, marked(G2Items.JUNK_VALUABLE, 2, 0));
 			machine.setItem(1, marked(G2Items.AMMO_RECYCLABLE, 1, 7));
-			machine.setItem(2, marked(G2Items.JUNK_VALUABLE, 1, 9));
+			machine.setItem(DisassemblyMachineBlockEntity.SLOTS - 1, marked(G2Items.JUNK_VALUABLE, 1, 9));
 			helper.assertTrue(DisassemblyMenu.openFor(player, machine), "machine menu must open");
 			DisassemblyMenu menu = (DisassemblyMenu) player.containerMenu;
 			var request = menu.disassembleRequest(0);
@@ -142,7 +142,8 @@ public final class DisassemblyMenuGameTest {
 					"a request selecting a zero-recycle slot must still process the first recyclable slot");
 			helper.assertTrue(machine.getItem(0).getCount() == 2 && RecycleAmount.of(machine.getItem(0)) == 0,
 					"the zero-recycle front slot must stay untouched");
-			helper.assertTrue(machine.getItem(1).isEmpty() && machine.getItem(2).getCount() == 1
+			int lastSlot = DisassemblyMachineBlockEntity.SLOTS - 1;
+			helper.assertTrue(machine.getItem(1).isEmpty() && machine.getItem(lastSlot).getCount() == 1
 							&& Profiles.get(player).scrap == 7L,
 					"the first positive slot must be consumed for its configured seven scrap");
 			helper.assertTrue(menu.accept(player, request), "replaying the request must return the receipt");
@@ -153,7 +154,7 @@ public final class DisassemblyMenuGameTest {
 			helper.assertTrue(prepared.status() == Disassembly.Status.PREPARED
 							&& prepared.consumed() == 1 && prepared.scrap() == 9L,
 					"prepareMachine must record the first positive slot without applying, got " + prepared);
-			helper.assertTrue(machine.getItem(2).getCount() == 1 && Profiles.get(player).scrap == 7L,
+			helper.assertTrue(machine.getItem(lastSlot).getCount() == 1 && Profiles.get(player).scrap == 7L,
 					"prepareMachine must not consume or credit");
 			Tag saved = DisassemblyLedger.CODEC.encodeStart(NbtOps.INSTANCE,
 					Profiles.ledger(player)).getOrThrow();
@@ -161,10 +162,96 @@ public final class DisassemblyMenuGameTest {
 			Profiles.setLedger(player, reloaded);
 			helper.assertTrue(Disassembly.recover(player) == 1,
 					"recover must commit the machine pending once");
-			helper.assertTrue(machine.getItem(2).isEmpty() && Profiles.get(player).scrap == 16L,
+			helper.assertTrue(machine.getItem(lastSlot).isEmpty() && Profiles.get(player).scrap == 16L,
 					"machine recovery must consume the item and credit nine more scrap");
 			helper.assertTrue(Disassembly.recover(player) == 0,
 					"a second recovery must not double-credit");
+			player.closeContainer();
+			helper.succeed();
+		} finally {
+			Profiles.setLedger(player, new DisassemblyLedger());
+		}
+	}
+
+	@GameTest(maxTicks = 60)
+	public void machineMenuReportsEmptyAndNoRecycleWithoutLedgerEntry(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		Profiles.setLedger(player, new DisassemblyLedger());
+		Profiles.get(player).scrap = 0;
+		DisassemblyMachineBlockEntity machine = placeMachine(helper, new BlockPos(5, 2, 5));
+		try {
+			helper.assertTrue(DisassemblyMenu.openFor(player, machine), "empty machine menu must open");
+			DisassemblyMenu menu = (DisassemblyMenu) player.containerMenu;
+			var emptyRequest = menu.disassembleRequest(0);
+			helper.assertFalse(menu.accept(player, emptyRequest),
+					"an empty machine must refuse the request");
+			helper.assertTrue(menu.responseCode() == Disassembly.Status.EMPTY.ordinal() + 1,
+					"an empty machine must report EMPTY, got " + menu.responseCode());
+			helper.assertTrue(Profiles.ledger(player).pending("menu:" + menu.token() + ":"
+							+ emptyRequest.request()) == null
+							&& Profiles.ledger(player).completed("menu:" + menu.token() + ":"
+									+ emptyRequest.request()) == null,
+					"an empty machine request must not create a ledger entry");
+
+			machine.setItem(0, marked(G2Items.JUNK_VALUABLE, 2, 0));
+			var noRecycleRequest = menu.disassembleRequest(0);
+			helper.assertFalse(menu.accept(player, noRecycleRequest),
+					"a machine holding only zero-recycle items must refuse the request");
+			helper.assertTrue(menu.responseCode() == Disassembly.Status.NO_RECYCLE.ordinal() + 1,
+					"zero-recycle items must report NO_RECYCLE, got " + menu.responseCode());
+			helper.assertTrue(machine.getItem(0).getCount() == 2 && Profiles.get(player).scrap == 0L,
+					"a refused no-recycle request must not consume or credit");
+			player.closeContainer();
+			helper.succeed();
+		} finally {
+			Profiles.setLedger(player, new DisassemblyLedger());
+		}
+	}
+
+	@GameTest(maxTicks = 60)
+	public void machinePendingClearsOnChangeAndSurvivesBalanceFullRetry(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		Profiles.setLedger(player, new DisassemblyLedger());
+		Profiles.get(player).scrap = 0;
+		DisassemblyMachineBlockEntity machine = placeMachine(helper, new BlockPos(6, 2, 6));
+		try {
+			machine.setItem(0, marked(G2Items.JUNK_VALUABLE, 1, 5));
+			var prepared = Disassembly.prepareMachine(player, "req-change", machine.getBlockPos());
+			helper.assertTrue(prepared.status() == Disassembly.Status.PREPARED,
+					"prepareMachine must record pending, got " + prepared);
+			machine.setItem(0, marked(G2Items.JUNK_VALUABLE, 1, 4));
+			var changed = Disassembly.commit(player, "req-change");
+			helper.assertTrue(changed.status() == Disassembly.Status.INVALID_INPUT,
+					"a changed recycle amount must invalidate pending, got " + changed);
+			helper.assertTrue(Profiles.ledger(player).pending("req-change") == null,
+					"invalidated machine pending must be removed");
+			helper.assertTrue(machine.getItem(0).getCount() == 1
+							&& RecycleAmount.of(machine.getItem(0)) == 4
+							&& Profiles.get(player).scrap == 0L,
+					"invalidated pending must not consume or credit");
+
+			machine.setItem(0, ItemStack.EMPTY);
+			machine.setItem(1, marked(G2Items.JUNK_VALUABLE, 1, 5));
+			var preparedFull = Disassembly.prepareMachine(player, "req-overflow", machine.getBlockPos());
+			helper.assertTrue(preparedFull.status() == Disassembly.Status.PREPARED,
+					"prepareMachine must record the next positive slot, got " + preparedFull);
+			Profiles.get(player).scrap = Long.MAX_VALUE - 1L;
+			var full = Disassembly.commit(player, "req-overflow");
+			helper.assertTrue(full.status() == Disassembly.Status.BALANCE_FULL,
+					"a balance unable to hold 5 must reject commit, got " + full);
+			helper.assertTrue(Profiles.ledger(player).pending("req-overflow") != null
+							&& machine.getItem(1).getCount() == 1
+							&& Profiles.get(player).scrap == Long.MAX_VALUE - 1L,
+					"balance-full commit must keep pending, item and balance");
+			Profiles.get(player).scrap = 0L;
+			var retried = Disassembly.commit(player, "req-overflow");
+			helper.assertTrue(retried.status() == Disassembly.Status.DISMANTLED
+							&& retried.scrap() == 5L,
+					"retrying after capacity returns must commit once, got " + retried);
+			helper.assertTrue(machine.getItem(1).isEmpty() && Profiles.get(player).scrap == 5L
+							&& Profiles.ledger(player).pending("req-overflow") == null
+							&& Profiles.ledger(player).completed("req-overflow") != null,
+					"retry must consume, credit 5 and move pending to completed");
 			player.closeContainer();
 			helper.succeed();
 		} finally {
