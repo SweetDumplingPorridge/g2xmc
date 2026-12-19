@@ -277,6 +277,11 @@ Owner ruling recorded for the disassembly workstation (D129 first slice):
   onto each rolled stack deterministically from the same seed. It is an
   unattached prototype; production drops, pity, cohort mapping, level gates,
   item definitions/registration and clients remain NOT RUN.
+- D142 status: quality-weight/roll/kit review P3 hardening only: strict exact
+  integer/type parsing for `FormalQualityWeights`, duplicate-stack/empty-stack
+  coverage for `QualityLootRoll`, and explicit no-affix assertions for the three
+  non-jacket anchor pieces. No data, gameplay, drop or client changes; real
+  production drops/cohort/level gates/item registration/client remain NOT RUN.
 
 ### 7.6 Combat backpack narrow pickup feedback (D135)
 
