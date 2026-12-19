@@ -32,6 +32,7 @@ public final class CombatBackpackMenu extends AbstractContainerMenu {
 	private final Level openedLevel;
 	private final long token;
 	private final DataSlot response = addDataSlot(DataSlot.standalone());
+	private final DataSlot pickupResponse = addDataSlot(DataSlot.standalone());
 	private long sentRequest;
 	private long acceptedRequest;
 
@@ -122,5 +123,31 @@ public final class CombatBackpackMenu extends AbstractContainerMenu {
 		return result == CombatEating.Start.STARTED;
 	}
 
+	public CombatBackpackNetwork.PickupPayload pickupRequest(UUID entityId) {
+		if (entityId == null || token <= 0) {
+			return null;
+		}
+		return new CombatBackpackNetwork.PickupPayload(containerId,
+				entityId.getMostSignificantBits(), entityId.getLeastSignificantBits(),
+				token, ++sentRequest);
+	}
+
+	boolean acceptPickup(ServerPlayer player, CombatBackpackNetwork.PickupPayload request) {
+		if (request == null || !request.valid() || !stillValid(player)
+				|| request.menuId() != containerId || request.session() != token
+				|| request.request() <= 0 || request.request() <= acceptedRequest) {
+			return false;
+		}
+		acceptedRequest = request.request();
+		UUID entityId = new UUID(request.entityMost(), request.entityLeast());
+		CombatManualPickup.Result result = CombatManualPickup.pick(player, entityId, 1);
+		pickupResponse.set(result.outcome().ordinal() + 1);
+		player.containerMenu.broadcastChanges();
+		return result.outcome() == CombatManualPickup.Outcome.PICKED_UP
+				|| result.outcome() == CombatManualPickup.Outcome.PARTIAL;
+	}
+
 	public int responseCode() { return response.get(); }
+
+	public int pickupResponseCode() { return pickupResponse.get(); }
 }
