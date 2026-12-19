@@ -17,6 +17,7 @@ decisions. Test fixtures must stay separate from this resource.
 
 import argparse
 import json
+import math
 import os
 import sys
 
@@ -38,17 +39,24 @@ SECTIONS = (
 
 
 def numeric(value):
+    """Strictly read a decoded scalar; malformed values must fail loudly."""
     if isinstance(value, bool) or value is None:
-        return 0.0
+        raise ValueError(f"recycle value is not numeric: {value!r}")
     if isinstance(value, (int, float)):
-        return float(value)
-    if isinstance(value, str):
+        raw = float(value)
+    elif isinstance(value, str):
         text = value.strip().replace("+", "")
         try:
-            return float(text)
-        except ValueError:
-            return 0.0
-    return 0.0
+            raw = float(text)
+        except ValueError as failure:
+            raise ValueError(f"recycle value is not numeric: {value!r}") from failure
+    else:
+        raise ValueError(f"recycle value is not numeric: {value!r}")
+    if not math.isfinite(raw):
+        raise ValueError(f"recycle value must be finite: {value!r}")
+    if raw < 0.0:
+        raise ValueError(f"recycle value must be >= 0: {value!r}")
+    return raw
 
 
 def build(decoded_path, catalogue_path):
@@ -66,7 +74,10 @@ def build(decoded_path, catalogue_path):
         total_rows += len(rows)
         positive = []
         for row in rows:
-            raw = numeric(row.get(field))
+            if field not in row:
+                raise ValueError(
+                    f"{section} row {row.get('global_id')} is missing {field}")
+            raw = numeric(row[field])
             if raw <= 0.0:
                 continue
             entry = {
@@ -86,6 +97,21 @@ def build(decoded_path, catalogue_path):
         positive.sort(key=lambda item: item["global_id"])
         counts[section] = len(positive)
         entries.extend(positive)
+
+    runtime_count = decoded.get("runtime_row_count")
+    if runtime_count is not None and runtime_count != total_rows:
+        raise ValueError(
+            f"decoded runtime_row_count {runtime_count} != section rows {total_rows}")
+    equipment_rows = decoded.get("equipment", [])
+    for row in equipment_rows:
+        if int(row["global_id"]) not in catalogue_by_row:
+            raise ValueError(
+                f"equipment row {row['global_id']} is missing from the catalogue")
+    if len(catalogue_by_row) != len(equipment_rows):
+        raise ValueError(
+            f"catalogue has {len(catalogue_by_row)} rows for {len(equipment_rows)} equipment rows")
+    if sum(counts.values()) != len(entries):
+        raise ValueError("recycle section counts do not sum to entries")
 
     return {
         "schema": 1,
