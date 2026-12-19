@@ -13,6 +13,12 @@ generator = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(generator)
 
 
+def decoded_decimal(value):
+    if isinstance(value, str) and value.strip() in ("+0", "+0.0"):
+        return 0.0
+    return float(value)
+
+
 class S08FoodTableGeneratorTest(unittest.TestCase):
     def test_committed_resource_matches_decoded_source(self):
         generated = generator.build(generator.DEFAULT_DECODED)
@@ -43,8 +49,8 @@ class S08FoodTableGeneratorTest(unittest.TestCase):
             self.assertEqual(row["name"].strip(), food["name"])
             self.assertEqual(row["kind_enum"], food["kind_enum"])
             self.assertEqual(row["rarity_enum"].strip(), food["rarity_enum"])
-            self.assertEqual(generator.numeric(row["price_money"]), food["price_money"])
-            self.assertEqual(generator.numeric(row["price_bullet"]), food["price_bullet"])
+            self.assertEqual(decoded_decimal(row["price_money"]), food["price_money"])
+            self.assertEqual(decoded_decimal(row["price_bullet"]), food["price_bullet"])
 
     def test_build_rejects_bad_source_rows(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -97,6 +103,11 @@ class S08FoodTableGeneratorTest(unittest.TestCase):
             non_numeric["use"][0]["price_money"] = "nan"
             with self.assertRaisesRegex(ValueError, "row 668 has invalid price_money"):
                 generator.build(write(non_numeric))
+
+            boolean_money = json.loads(json.dumps(base))
+            boolean_money["use"][0]["price_money"] = True
+            with self.assertRaisesRegex(ValueError, "row 668 has invalid price_money"):
+                generator.build(write(boolean_money))
 
 
 if __name__ == "__main__":

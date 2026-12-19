@@ -152,6 +152,7 @@
 | [D149](#d149--p4-s08-天赋等级服务与资格组合) | 2026-12-19 | P4 服务片：把现有 `survival_008` 天赋等级接入 S08 计数/阈值/就绪/掉落选择组合；等级>0 视为天赋开启；仍不接真实击杀/掉落或物品注册 | 已实现（已合入 #201 `8f0937f`）；`S08FoodService` + `S08FoodServiceGameTest` 1 条；437 单测 / 48 类、331 GameTest；击杀/掉落/物品/S8_on独立开关/客户端 NOT RUN |
 | [D150](#d150--p5-正式装备价格基数与回收候选中点) | 2026-12-19 | P5 数据/校验片：把解码 `table_price_info` 六档原始基数落成正式只读资源，并计算只读回收候选中点（原始枚举→弹药基数×raw×1.05；非装备直接 raw）；不定义正式整数产出/舍入/机器接线 | 已实现（已合入 #203 `819579a`）；`gen_price_bases.py` + `price_bases.json`；`FormalPriceBases` + `RecycleMidpoint` + GameTest；437 单测 / 48 类、332 GameTest、Python 35 tests；正式整数产出/舍入/机器/物品 NOT RUN |
 | [D151](#d151--p4-s08-食物候选表补齐原始稀有度与价格字段) | 2026-12-19 | P4 数据片：S08 正式食物表补齐解码 `rarity_enum`/`price_money`/`price_bullet` 并严格校验；不定义营养/效果/概率/物品注册/掉落 | 已实现（已合入 #205 `cb99669`）；生成器/资源/加载器/GameTest 更新；437 单测 / 48 类、332 GameTest、Python 35 tests；营养/效果/物品/掉落/客户端 NOT RUN |
+| [D152](#d152--p4-s08-元数据审核-p3-收尾) | 2026-12-19 | P4 补片：S08 元数据生成器拒绝 bool 当数值；Python 源值回归独立解码换算；更新严格解析 javadoc；移除恒真 667 自检；无资源/玩法变化 | 已实现（Draft PR，分支 `fix/20261219-s08-metadata-review-followups`，基线 `9e9bbe5`）；`gen_s08_food_table.py` 拒 bool + test + javadoc；437 单测 / 48 类、332 GameTest、Python 35 tests；营养/效果/物品/掉落/客户端 NOT RUN |
 
 ---
 
@@ -3964,3 +3965,12 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
 - **测试**：Python `test_s08_food_table.py` 2 条更新：每行字段集合精确 6 个，与解码 `use` 的 name/kind/rarity/price_money/price_bullet 逐项一致（`"+0"` 作为 0.0），并拒绝缺 `rarity_enum`、price_money=0、price_bullet=-1、price_money 非数值。Java `FormalS08FoodTableGameTest` 增加 668 的 rarity NewEnumerator4/price 30/0、672 的 rarity NewEnumerator3/30、全表 rarity 非空/price 有效断言，以及 parser 拒绝缺 rarity_enum、money=0、bullet=-1、money 非数值（精确消息）。本机 **437 单测 / 48 类、`All 332 required tests passed`、Python 35 tests OK**；反向验证临时把 money 校验放宽为 `<0` → “malformed S08 food table must be rejected: S08 food price_money must be finite and > 0”精确失败，恢复后 332/332。
 - **NOT RUN**：11 种食物的营养/饱食度/效果、随机抽取顺序/概率、物品定义/Item.Properties/配方/模型/贴图/注册、真实掉落/击杀接线、S8_on/S8_LV 独立开关、六角色实机切换/存档重启/多人、客户端/1.0.54 与实机；本片仅补齐正式只读候选表的原始字段，不改变任何玩法。
 - **编号说明**：D150 已占用；本条按 **D151** 落地；下一号 **D152**。
+
+## D152 — P4 S08 元数据审核 P3 收尾
+
+- **日期**：2026-12-19
+- **背景**：D151 独立复核指出 S08 元数据生成器 `numeric()` 把 Python `bool` 当数值（`True`→1.0）、`float` 重复转换、Python 源值对照复用了被测函数，以及 `FormalS08FoodTable.parse` javadoc 未更新；另生成器有对固定元组恒真的 667 自检。本片只做审核 P3 收尾，不改正式 `s08_food_table.json`、加载器行为或任何玩法。
+- **实现**：`gen_s08_food_table.py` 的 `numeric()` 显式对 `isinstance(value, bool)` 先拒绝，仅接受 int/float/str 并可转有限 float（消除 bool 被当作 1/0 与重复 float）；移除 `any(global_id == 667)` 恒真自检（原列表常量不含 667，正式加载器仍拒绝 667）；Python `test_s08_food_table.py` 新增独立 `decoded_decimal` 解释 `"+0"/"+0.0"` 与 float，逐项对照 decoded 的 money/bullet 不再调用生成器 `numeric()`；新增 `price_money=True` 假源拒绝断言；`FormalS08FoodTable.parse` javadoc 补齐 non-blank name/kind/rarity、money>0、bullet>=0。
+- **测试**：本机 **437 单测 / 48 类、`All 332 required tests passed`、Python 35 tests OK**；反向验证临时去掉 bool 拒绝 → `test_build_rejects_bad_source_rows` 在 `price_money=True` 断言“ValueError not raised”精确失败，恢复后 Python 35/35。正式资源与 D151 完全一致，无 GameTest/Unit 数量变化。
+- **NOT RUN**：营养/饱食度/效果、随机抽取顺序/概率、item 定义/Item.Properties/配方/模型/贴图/注册、真实掉落/击杀接线、独立 `S8_on`/`S8_LV`、六角色实机/存档重启/多人、客户端/1.0.54 与实机；本片仅测试/加载器注释与生成器输入硬化。
+- **编号说明**：D151 已占用；本条按 **D152** 落地；下一号 **D153**。
