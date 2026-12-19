@@ -150,6 +150,7 @@
 | [D147](#d147--p4-s08-掉落资格与固定种子选择原型) | 2026-12-19 | P4 原型：按原作 `check_S_8_EX_food_drop` 的 `S8_on && S8_is_enable` 与包含式 `RandomIntegerInRange(0,lastIndex)`，用正式 11 食物表与固定种子选出候选 global id；不清就绪、不改状态、不生成物品/不接生产 | 已实现（已合入 #197 `e47fe98`）；`S08FoodDrop` + `S08FoodDropGameTest` 1 条；437 单测 / 48 类、329 GameTest；真实掉落/因果 RNG/物品/客户端 NOT RUN |
 | [D148](#d148--p4-窄屏背包进食进度条避让与布局几何回归) | 2026-12-19 | P4 补片：按 #120 的 381×180/336×168 目标修正紧凑侧栏展开列表遮住进食进度条的问题；布局几何移到 common 并加 GameTest；不改协议/服务端/键位 | 已实现（已合入 #199 `0eb136a`）；`BackpackLayout` 公共化 + 防遮挡 guard；`BackpackCompactLayoutGameTest` 1 条；437 单测 / 48 类、330 GameTest；真实客户端渲染 NOT RUN |
 | [D149](#d149--p4-s08-天赋等级服务与资格组合) | 2026-12-19 | P4 服务片：把现有 `survival_008` 天赋等级接入 S08 计数/阈值/就绪/掉落选择组合；等级>0 视为天赋开启；仍不接真实击杀/掉落或物品注册 | 已实现（已合入 #201 `8f0937f`）；`S08FoodService` + `S08FoodServiceGameTest` 1 条；437 单测 / 48 类、331 GameTest；击杀/掉落/物品/S8_on独立开关/客户端 NOT RUN |
+| [D150](#d150--p5-正式装备价格基数与回收候选中点) | 2026-12-19 | P5 数据/校验片：把解码 `table_price_info` 六档原始基数落成正式只读资源，并计算只读回收候选中点（原始枚举→弹药基数×raw×1.05；非装备直接 raw）；不定义正式整数产出/舍入/机器接线 | 已实现（Draft PR，分支 `feat/20261219-price-bases-candidate`，基线 `000c1e0`）；`gen_price_bases.py` + `price_bases.json`；`FormalPriceBases` + `RecycleMidpoint` + GameTest；437 单测 / 48 类、332 GameTest、Python 35 tests；正式整数产出/舍入/机器/物品 NOT RUN |
 
 ---
 
@@ -3944,3 +3945,12 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
 - **测试**：`S08FoodServiceGameTest`（注册 fabric-gametest 入口）覆盖：新角色 level=0/off、threshold=30、服务击杀不推进附件（cache 保持 0）、不 due、不 roll；设为1级后 threshold30，29 杀不 arm→cache29、第30杀 arm cache1/due、seed 5 的 roll 返回正式11表内候选且 ready/cache1 不变、下一杀清就绪回 cache2；重置附件后 2 级 threshold20 第20杀 arm；3 级 threshold10 第10杀 arm；arm 后把等级清零：due/roll 被挡、击杀不推进且保留 cache1/ready、重新设回3级后恢复暴露该 armed 状态。本机 **437 单测 / 48 类、`All 331 required tests passed`**；反向验证临时去掉 `level<=0` 短路 → “an inactive S08 talent must leave the attachment cache untouched”精确失败，恢复后 331/331。
 - **NOT RUN**：真实击杀事件接线（`LT_loot_update`/`API_kill_enemy_P2P` 顺序）、原作独立 `S8_on` 开关语义（当前以等级>0 代理）、友方 AI 分支、Unreal/MC RNG 对齐、11 种食物物品定义/营养/效果/注册/掉落生成、六角色存档槽与切换后的实机行为、真实存档重启/多人、客户端与 1.0.54；本片只是服务组合原型，不改变任何生产玩法。
 - **编号说明**：D148 已占用；本条按 **D149** 落地；下一号 **D150**。
+
+## D150 — P5 正式装备价格基数与回收候选中点
+
+- **日期**：2026-12-19
+- **背景**：D144 已在正式回收行保留原始 `quality_enum` 并核对到目录中点；其公式依赖解码 `table_price_info` 的六档弹药/金钱基数（`item_type_1_Equip_LV_Enum` 原始枚举→基数）。本片把六档基数从 `equipment_affixes.json#table_price_info` 落成正式只读资源，并把候选计算做成 common 只读校验 API；仍不定义正式整数产出、取整、随机范围或拆解机/物品接线，也不改目录显示品质/价格。
+- **实现**：新增 `tools/gameplay/gen_price_bases.py`，严格解析 6 行 `table_price_info`：校验 row_count、code 0..5、`raw` 原始枚举非空、display_name 非空、money/bullet base 为正有限数值，按 code 排序生成 `src/main/resources/data/g2xmc/gameplay/price_bases.json`（原值 100/130/175/245/355/600 与 60/90/135/180/270/360；原始枚举 NewEnumerator0/3/4/5/6/7）。新增 `FormalPriceBases` 严格解析/加载器：schema=1、恰好 6 tiers、code 必须按 0..5 顺序、原始枚举唯一、source_id 非空、money/bullet 有限 >0、code 精确整数；提供只读 tiers/tier(qualityEnum)/bulletBase；`RecycleMidpoint.candidate(entry[,bases])`：装备通过原始 `qualityEnum`→`bulletBase × raw × 1.05` 返回未舍入候选 double，非装备直接返回 raw（例如杂物 771=450），未知枚举抛错；javadoc 明确仅为校验候选中点，不是正式输出/取整、不接机器。无现有类/资源/客户端改动。
+- **测试**：Python `test_price_bases.py` 2 条：committed 源相等、6 档原始枚举/source_id/基数与解码逐项一致；缺表、5 行、坏 code、空枚举、0 基数拒绝。Java `FormalPriceBasesGameTest`：当前 6 档与首/第5/第6行精确值；`RecycleMidpoint` 装备 144=340.2（误用显示枚举 NewEnumerator5=226.8 且差>100）、装备 2≈37.8 且未被截断为 0、杂物 771 直接 450、395 缺席；遍历 515 条正式回收条目候选均有限>0且非装备等于 raw；valid 6 行解析与 schema2、7 行、错 code、重复枚举、money=0、source_id 非字符串拒绝。本机 **437 单测 / 48 类、`All 332 required tests passed`、Python 35 tests OK**；反向验证临时把候选因子改为 1.0 → “equipment 144 candidate must be 340.2, got 324.00001287460327”精确失败，恢复后 332/332。
+- **NOT RUN**：正式整数产出/取整/随机范围、拆解机生产定价接线、515/1516 件物品定义/注册/组件、目录显示品质修正、真实客户端/存档重启/多人、1.0.54 与实机；本片仅正式原始基数资源与只读候选中点校验，不改变任何玩法或产出。
+- **编号说明**：D149 已占用；本条按 **D150** 落地；下一号 **D151**。

@@ -1,0 +1,49 @@
+{
+ "schema": 1,
+ "source": "tools/gameplay/decoded/equipment_affixes.json#table_price_info",
+ "note": "Raw decoded six-tier money/bullet bases and original quality enum names only. No rounding, formal integer recycle output, machine pricing, item definition or drop wiring is implied; test fixtures remain separate.",
+ "tiers": [
+  {
+   "code": 0,
+   "quality_enum": "NewEnumerator0",
+   "source_id": "LV_1_bad",
+   "money_base": 100.0,
+   "bullet_base": 60.0
+  },
+  {
+   "code": 1,
+   "quality_enum": "NewEnumerator3",
+   "source_id": "LV_2_nomal",
+   "money_base": 130.0,
+   "bullet_base": 90.0
+  },
+  {
+   "code": 2,
+   "quality_enum": "NewEnumerator4",
+   "source_id": "LV_3_good",
+   "money_base": 175.0,
+   "bullet_base": 135.0
+  },
+  {
+   "code": 3,
+   "quality_enum": "NewEnumerator5",
+   "source_id": "LV_4_very_good",
+   "money_base": 245.0,
+   "bullet_base": 180.0
+  },
+  {
+   "code": 4,
+   "quality_enum": "NewEnumerator6",
+   "source_id": "LV_5_epic",
+   "money_base": 355.0,
+   "bullet_base": 270.0
+  },
+  {
+   "code": 5,
+   "quality_enum": "NewEnumerator7",
+   "source_id": "LV_6_forget",
+   "money_base": 600.0,
+   "bullet_base": 360.0
+  }
+ ]
+}
