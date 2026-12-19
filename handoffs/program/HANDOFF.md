@@ -89,7 +89,7 @@
 
 | PR | 分支 / worktree | tip | 状态 |
 | --- | --- | --- | --- |
-| **#201** | `feat/20261219-s08-talent-service` / `.wt/s08-talent-service` | `0514c11` → base `5e1d8ed` | **Draft**；**D149**：`S08FoodService` 按活动角色 `survival_008` 等级组合 S08 计数/阈值/就绪/选择（等级>0 代理 S8_on）；不接真实击杀/掉落/物品；`S08FoodServiceGameTest` 1 条；**437 单测 / 48 类、331 GameTest**；击杀/掉落/物品/独立S8_on/客户端 NOT RUN |
+| **#201** | `feat/20261219-s08-talent-service` / `.wt/s08-talent-service` | `395055e` → main `8f0937f` | **已合入**（squash）；**D149**：`S08FoodService` 按活动角色 `survival_008` 等级组合 S08 计数/阈值/就绪/选择（等级>0 代理 S8_on）；不接真实击杀/掉落/物品；`S08FoodServiceGameTest` 1 条；**437 单测 / 48 类、331 GameTest**；击杀/掉落/物品/独立S8_on/客户端 NOT RUN |
 | **#199** | `fix/20261219-backpack-eating-bar-layout` / `.wt/backpack-eating-bar-layout` | `ac6d882` → main `0eb136a` | **已合入**（squash）；**D148**：按 #120 381×180 目标修紧凑侧栏列表遮进食进度条（rows 5→4、bottom109≤bar123），336×168 对照保持3/95≤107；`BackpackLayout` 移 common + `BackpackCompactLayoutGameTest` 1 条；**437 单测 / 48 类、330 GameTest**；真实客户端渲染 NOT RUN |
 | **#197** | `feat/20261219-s08-food-drop` / `.wt/s08-food-drop` | `2ed361c` → main `e47fe98` | **已合入**（squash）；**D147**：按原作 `check_S_8_EX_food_drop` 静态规则实现 S08 掉落资格 + 含端点 0..10 固定种子选择原型（正式 11 食物表，返回 global id）；不清就绪、不改状态、不生成物品/不接生产；`S08FoodDropGameTest` 1 条；**437 单测 / 48 类、329 GameTest**；真实掉落/RNG 对齐/物品/客户端 NOT RUN |
 | **#195** | `feat/20261219-s08-food-list` / `.wt/s08-food-list` | `5a591c7` → main `ed718cc` | **已合入**（squash）；**D146**：S08 原始 11 食物候选清单落成正式只读资源（从解码 use 校验，无667），`FormalS08FoodTable` 严格加载/畸形拒绝；不定义营养/效果/物品注册/随机算法/掉落接线；`FormalS08FoodTableGameTest` 1 条 + `test_s08_food_table.py` 2 条；**437 单测 / 48 类、328 GameTest**；物品/掉落/客户端 NOT RUN |
