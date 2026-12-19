@@ -297,6 +297,15 @@ Owner ruling recorded for the disassembly workstation (D129 first slice):
   onto each rolled stack deterministically from the same seed. It is an
   unattached prototype; production drops, pity, cohort mapping, level gates,
   item definitions/registration and clients remain NOT RUN.
+- D155 status: per #118 comment `7876814669`, local GG_save_D fixtures did
+  not contain S8 fields and no original runtime save was available, so the
+  relogin/cache-1 sentinel ambiguity and character-switch inheritance remain
+  UNVERIFIED and production drops stay unwired. Added unattached prototype
+  `S08CharacterCounts` with static six character slots
+  (aya/mmj/nue/yuk/ten/res) and a GameTest that demonstrates both cache-1
+  states encode to the same integer and reload ready=true. Profiles/S08FoodService
+  still use the single-player prototype attachment; actual original save
+  checks remain NOT RUN.
 - D153 status: `S08FoodService.previewEnemyDeath` models the static death
   order (check/roll S08 drop before counting): the threshold kill arms the next
   kill without dropping, the next kill returns a formal candidate then clears
