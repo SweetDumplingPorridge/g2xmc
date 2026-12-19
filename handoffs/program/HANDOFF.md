@@ -89,6 +89,7 @@
 
 | PR | 分支 / worktree | tip | 状态 |
 | --- | --- | --- | --- |
+| **#181** | `test/20261219-disassembly-hopper-recovery` / `.wt/disassembly-hopper-recovery` | `0dd260f` → base `2c05524` | **Draft**；**D139**：测试专用；真实漏斗送入机器后经生产菜单+机器账本拆解/重放不双计；机器被破坏时 pending 清理且不吞掉落栈；`DisassemblyMenuGameTest` 7 条；**437 单测 / 48 类、324 GameTest**；真实客户端/重启/515 物品/定价 NOT RUN |
 | **#179** | `feat/20261219-formal-quality-weights` / `.wt/formal-quality-weights` | `83b7d3d` → main `c7c5ae1` | **已合入**（squash）；**D138**：`gen_quality_weights.py` + `quality_weights.json`（解码 6 档原始品质权重）+ `FormalQualityWeights` 严格解析/固定种子 `roll(seed)` 原型；不接掉落/保底/门控/物品生成；`FormalQualityWeightsGameTest` 1 条 + Python 2 条；**437 单测 / 48 类、322 GameTest**；掉率/品质门控/物品生成/保底/客户端 NOT RUN |
 | **#177** | `fix/20261219-formal-recycle-hardening` / `.wt/formal-recycle-hardening` | `24e85a6` → main `a8d2f5b` | **已合入**（squash）；**D137**：收紧 `FormalRecycleTable`（section 白名单、字段/catalogue_id 规则、缺失字段可读报错、counts/total_rows 校验、移除恒真 `recyclable()`）与 `gen_recycle_table.py`（严格数值/1516 行/catalogue 校验）；资源不变；新增解析拒绝 GameTest + 3 条 Python 回归；**437 单测 / 48 类、321 GameTest、Python 3 tests**；未取整/注册/组件/生产/客户端 NOT RUN |
 | **#175** | `feat/20261219-formal-recycle-table` / `.wt/formal-recycle-table` | `7162673` → main `4da8ab8` | **已合入**（squash）；**D136**：`gen_recycle_table.py` 生成 `recycle_table.json`（515 条非零原始字段：304 装备 `bullet_rate`、0 use、173 杂物/38 强化 `price_bullet` / 1516 行），`FormalRecycleTable` 严格加载校验，与夹具分离；不取整/不注册/不写组件/不接机器；`FormalRecycleTableGameTest` 1 条；**437 单测 / 48 类、320 GameTest**；取整/物品定义注册/组件/生产路径/客户端 NOT RUN |

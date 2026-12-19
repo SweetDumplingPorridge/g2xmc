@@ -12,6 +12,7 @@
   - [x] **D136**：`gen_recycle_table.py` + `recycle_table.json`（515 行非零原始字段：装备 304 `bullet_rate`、use 0、杂物 173 / 强化件 38 `price_bullet`；总 1516 行；原始值不取整；装备带 `eq_XXXX` 交叉引用；夹具分离）+ `FormalRecycleTable` 严格加载器 + GameTest；**437 单测 / 48 类、320 GameTest**；未取整/未接 Item.Properties/注册/组件/生产机器。
   - [x] **D137**：收紧加载器（section 白名单/字段/catalogue_id/缺失字段可读报错/counts/total_rows/无恒真 `recyclable()`）与生成脚本（严格数值/1516 行/catalogue 校验）；资源不变；解析拒绝 GameTest + 3 条 Python 回归；**437 单测 / 48 类、321 GameTest、Python 3 tests**。
   - [ ] 正式解码表到实际物品定义/注册（515 行非零原始字段已落表；实际物品定义/Item.Properties/注册与组件生成未接，未接前不要宣称已启用）。
+  - [x] **D139**：真实漏斗送入后经生产菜单+机器账本拆解/重放不双计；机器被破坏时 pending 清理且不吞掉落栈；测试专用；**437 单测 / 48 类、324 GameTest**。
   - [ ] 外部漏斗从拆解机抽取规则（Owner 明确未定义；当前 `canTakeItemThroughFace=false`），以及真实专服/客户端/世界重启/双客户端验收。
   - 不改现有弹药台 `3 scrap → 6 发`（`GameplayData.economyRules()`）。
 - **#118 Owner 新裁决（2026-12-19T06:41:09Z）：保底完全按原作、不自创**（已回复调查证据：评论 `7863635760`）：
