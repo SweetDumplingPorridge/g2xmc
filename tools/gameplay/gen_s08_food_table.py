@@ -1,0 +1,92 @@
+#!/usr/bin/env python3
+"""Generate the formal S08 food candidate list from committed decoded data.
+
+Source list: original v1.0.52 LT_EX_drop_food_S08_random_array (11 global ids:
+668, 672, 674, 675, 676, 680, 681, 682, 691, 692, 714; 667 is excluded).
+Each row is cross-checked against tools/gameplay/decoded/item_tables.json -> use.
+Only raw ids, decoded names and kind_enum are kept; no food effect, nutrition,
+item definition, random selection algorithm or drop hook is implied here.
+"""
+
+import argparse
+import json
+import os
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(HERE))
+
+DEFAULT_DECODED = os.path.join(HERE, "decoded", "item_tables.json")
+DEFAULT_OUT = os.path.join(
+    ROOT, "src", "main", "resources", "data", "g2xmc", "gameplay", "s08_food_table.json")
+
+ORIGINAL_FOOD_GLOBAL_IDS = (668, 672, 674, 675, 676, 680, 681, 682, 691, 692, 714)
+
+
+def build(decoded_path):
+    with open(decoded_path, encoding="utf-8") as fh:
+        decoded = json.load(fh)
+    rows = decoded.get("use")
+    if not isinstance(rows, list):
+        raise ValueError("decoded data is missing use rows")
+    by_id = {}
+    for row in rows:
+        gid = row.get("global_id")
+        if isinstance(gid, bool) or not isinstance(gid, int):
+            raise ValueError(f"use row has non-integer global_id {gid!r}")
+        if gid in by_id:
+            raise ValueError(f"duplicate use row global_id {gid}")
+        by_id[gid] = row
+
+    foods = []
+    for gid in ORIGINAL_FOOD_GLOBAL_IDS:
+        row = by_id.get(gid)
+        if row is None:
+            raise ValueError(f"S08 food row {gid} is missing from decoded use table")
+        name = row.get("name")
+        if not isinstance(name, str) or not name.strip():
+            raise ValueError(f"S08 food row {gid} has no decoded name")
+        kind_enum = row.get("kind_enum")
+        if not isinstance(kind_enum, str) or not kind_enum.strip():
+            raise ValueError(f"S08 food row {gid} has no decoded kind_enum")
+        foods.append({
+            "global_id": gid,
+            "name": name.strip(),
+            "kind_enum": kind_enum.strip(),
+        })
+
+    if any(item["global_id"] == 667 for item in foods):
+        raise ValueError("S08 food list must not include 667")
+    if len({item["global_id"] for item in foods}) != len(ORIGINAL_FOOD_GLOBAL_IDS):
+        raise ValueError("S08 food list must contain 11 unique global ids")
+
+    return {
+        "schema": 1,
+        "source": (
+            "v1.0.52 LT_EX_drop_food_S08_random_array; decoded via "
+            "tools/gameplay/decoded/item_tables.json#use"
+        ),
+        "note": (
+            "Original S08 food candidate global ids only with decoded name/kind_enum. "
+            "No nutrition/effect, item definition, Item.Properties, registration, "
+            "random selection order or kill-drop wiring is implied; test fixtures "
+            "remain separate. Global id 667 is excluded by the original list."
+        ),
+        "foods": foods,
+    }
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--decoded", default=DEFAULT_DECODED)
+    parser.add_argument("--out", default=DEFAULT_OUT)
+    args = parser.parse_args()
+    table = build(args.decoded)
+    with open(args.out, "w", encoding="utf-8", newline="\n") as fh:
+        json.dump(table, fh, ensure_ascii=False, indent=1)
+        fh.write("\n")
+    print(f"wrote {len(table['foods'])} S08 food candidates to {args.out}", file=sys.stderr)
+
+
+if __name__ == "__main__":
+    main()
