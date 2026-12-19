@@ -3,8 +3,8 @@ package dev.g2xmc.player;
 import java.util.UUID;
 
 import dev.g2xmc.G2xmc;
+import dev.g2xmc.block.DisassemblyMachineBlockEntity;
 import dev.g2xmc.combat.ActionGate;
-import dev.g2xmc.registry.G2Items;
 import net.fabricmc.fabric.api.menu.v1.ExtendedMenuProvider;
 import net.fabricmc.fabric.api.menu.v1.ExtendedMenuType;
 import net.minecraft.core.Registry;
@@ -12,6 +12,8 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.Container;
+import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
@@ -22,23 +24,25 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 
 /**
- * Read-only server-owned workstation menu (D123).
+ * Read-only server-owned workstation menu for the machine's built-in container
+ * (D130; D123 first slice).
  *
- * <p>The menu only re-exposes the player's same 36 inventory slots; clicking
- * it cannot move anything. A pick request is a C2S intent resolved on the
- * server, and every request carries a menu/session/sequence tuple so the D122
- * ledger can make retries idempotent. The fixed 5-scrap/item rule is the
- * test-only fixture, not a production price; the block remains operator-gated.
+ * <p>The 36 menu slots mirror the machine's own {@link DisassemblyMachineBlockEntity}
+ * container, not the player inventory; clicking cannot move anything. A request
+ * is a C2S intent resolved on the server and every request carries a
+ * menu/session/sequence tuple so the D122 ledger (including machine-pending
+ * entries) can make retries idempotent. The machine processes the first slot in
+ * hopper order with a positive recycle amount, ignoring the selected slot; the
+ * client uses a dummy container whose contents are synchronised by vanilla.
  */
 public final class DisassemblyMenu extends AbstractContainerMenu {
-	public static final int SLOTS = Inventory.INVENTORY_SIZE;
-	/** D113 test fixture rule (5 scrap per junk item), not a production price. */
-	public static final Disassembly.Rule RULE = new Disassembly.Rule(G2Items.JUNK_VALUABLE, 5L);
+	public static final int SLOTS = DisassemblyMachineBlockEntity.SLOTS;
 	public static final ExtendedMenuType<DisassemblyMenu, Long> TYPE =
-			new ExtendedMenuType<>((id, inventory, token) -> new DisassemblyMenu(id, inventory, token, null),
+			new ExtendedMenuType<>((id, inventory, token) -> new DisassemblyMenu(id, inventory, token, null, null),
 					ByteBufCodecs.LONG);
 	private final Inventory inventory;
 	private final ServerPlayer owner;
+	private final DisassemblyMachineBlockEntity machine;
 	private final Level openedLevel;
 	private final long token;
 	private final DataSlot response = addDataSlot(DataSlot.standalone());
@@ -49,16 +53,19 @@ public final class DisassemblyMenu extends AbstractContainerMenu {
 		Registry.register(BuiltInRegistries.MENU, G2xmc.id("disassembly_machine"), TYPE);
 	}
 
-	private DisassemblyMenu(int id, Inventory inventory, long token, ServerPlayer owner) {
+	private DisassemblyMenu(int id, Inventory inventory, long token, ServerPlayer owner,
+			DisassemblyMachineBlockEntity machine) {
 		super(TYPE, id);
 		this.inventory = inventory;
 		this.owner = owner;
+		this.machine = machine;
 		this.openedLevel = owner == null ? null : owner.level();
 		this.token = token;
+		Container slots = machine != null ? machine : new SimpleContainer(SLOTS);
 		for (int i = 0; i < SLOTS; i++) {
 			int x = 16 + i % 9 * 20;
 			int y = i < 9 ? 120 : 52 + (i - 9) / 9 * 20;
-			addSlot(new Slot(inventory, i, x, y) {
+			addSlot(new Slot(slots, i, x, y) {
 				@Override public boolean mayPlace(ItemStack stack) { return false; }
 				@Override public boolean mayPickup(Player player) { return false; }
 			});
@@ -72,11 +79,14 @@ public final class DisassemblyMenu extends AbstractContainerMenu {
 		return token == 0L ? 1L : token;
 	}
 
-	static DisassemblyMenu forServer(int menuId, ServerPlayer player) {
-		return new DisassemblyMenu(menuId, player.getInventory(), newToken(), player);
+	static DisassemblyMenu forServer(int menuId, ServerPlayer player, DisassemblyMachineBlockEntity machine) {
+		return new DisassemblyMenu(menuId, player.getInventory(), newToken(), player, machine);
 	}
 
-	public static boolean openFor(ServerPlayer player) {
+	public static boolean openFor(ServerPlayer player, DisassemblyMachineBlockEntity machine) {
+		if (machine == null) {
+			return false;
+		}
 		return player.openMenu(new ExtendedMenuProvider<Long>() {
 			private DisassemblyMenu menu;
 
@@ -88,7 +98,7 @@ public final class DisassemblyMenu extends AbstractContainerMenu {
 				if (viewer != player || inventory != player.getInventory()) {
 					return null;
 				}
-				menu = forServer(id, player);
+				menu = forServer(id, player, machine);
 				return menu;
 			}
 
@@ -104,13 +114,14 @@ public final class DisassemblyMenu extends AbstractContainerMenu {
 			return player.getInventory() == inventory;
 		}
 		return player == owner && owner.containerMenu == this && owner.level() == openedLevel
-				&& ActionGate.canAct(owner);
+				&& ActionGate.canAct(owner) && machine != null
+				&& owner.level().getBlockEntity(machine.getBlockPos()) == machine;
 	}
 
 	@Override public ItemStack quickMoveStack(Player player, int slot) { return ItemStack.EMPTY; }
 
 	@Override public void clicked(int slot, int button, ContainerInput input, Player player) {
-		// Read-only view of the same 36 slots: no transfer or mutation here.
+		// Read-only view of the machine container: no transfer or mutation here.
 	}
 	@Override public void removed(Player player) {
 		super.removed(player);
@@ -124,7 +135,7 @@ public final class DisassemblyMenu extends AbstractContainerMenu {
 	}
 
 	boolean accept(ServerPlayer player, dev.g2xmc.player.DisassemblyNetwork.Payload request) {
-		if (request == null || !request.valid() || !stillValid(player)
+		if (request == null || !request.valid() || !stillValid(player) || machine == null
 				|| request.menuId() != containerId || request.session() != token
 				|| request.slot() < 0 || request.slot() >= SLOTS
 				|| request.request() <= 0 || request.request() < acceptedRequest) {
@@ -132,7 +143,8 @@ public final class DisassemblyMenu extends AbstractContainerMenu {
 		}
 		acceptedRequest = Math.max(acceptedRequest, request.request());
 		String requestId = "menu:" + token + ":" + request.request();
-		Disassembly.Result result = Disassembly.dismantleOnce(player, requestId, request.slot(), 1, RULE);
+		Disassembly.Result result = Disassembly.dismantleOnceMachine(
+				player, requestId, machine.getBlockPos());
 		response.set(result.status().ordinal() + 1);
 		player.containerMenu.broadcastChanges();
 		return result.status() == Disassembly.Status.DISMANTLED

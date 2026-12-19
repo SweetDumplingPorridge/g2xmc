@@ -181,6 +181,54 @@ the defaults below; **each one is a contractual constraint, not a suggestion.**
   equipment modifier net-zero rule each have a GameTest.
 - `PROGRESS.md`, `CHANGELOG.md`, `DECISIONS.md` updated per phase.
 
+### 7.4 P5 disassembly workstation — Owner ruling (2026-12-19, #119)
+
+Owner ruling recorded for the disassembly workstation (D129 first slice):
+
+- Formal recoverable objects are the decoded items whose item data carries a
+  non-zero ammo-material recycle amount (`bullet_rate` / `price_bullet` in the
+  decoded tables); category is not a second hard gate. Other categories with a
+  non-zero amount are recoverable; zero-amount items are skipped without
+  deduction.
+- Output is the configured recycle amount credited as ammo material (scrap).
+  D123's fixed 5 scrap/item remains test-only and is not production output.
+  The existing ammo press ratio (`3 scrap -> 6 rounds`) stays unchanged.
+- The machine consumes from its own built-in container using vanilla hopper slot
+  order: skip empty slots and non-recoverable items, process the first
+  recoverable item; no sorting by amount, category or stack count. Hoppers may
+  insert into the built-in container; external hopper extraction rules are not
+  defined in this slice.
+- Acceptance suggestions: zero-amount front slot plus recoverable rear slot
+  processes only the rear slot; multiple recoverable slots follow vanilla slot
+  order; non-metal category with non-zero amount also produces; hopper-inserted
+  items enter the same processing flow. Test fixture data and formal decoded
+  data must stay separate.
+- D129 status: internal container, hopper insertion, per-item recycle component
+  and processing core implemented and covered by GameTests.
+- D130 status: the admin workstation menu now binds the machine's 36-slot built-in
+  container and uses machine-source ledger pending/commit/recover with the
+  configured `RecycleAmount`; selected slot is display-only and the first
+  recyclable machine slot is processed. The old fixed 5-scrap menu fixture is
+  retired from the production menu path; mapping the decoded 515 positive rows
+  onto actual item definitions, real client/world-restart verification and
+  production pricing remain NOT RUN.
+- D131 status: `DisassemblyScreen` no longer asks for a slot selection (button/Enter
+  sends the first-recyclable request; the server processes machine slot order),
+  and the EMPTY/NO_RECYCLE, slot-35, changed-pending and balance-full-retry
+  branches have GameTests. Real client rendering and decoded item definitions
+  remain NOT RUN.
+
+### 7.5 P4 loot pity status (D132)
+
+- `PityLoot` links the fixed-seed `SeededLootTable` (D119) and per-player
+  `LootPity` counters (D126) without choosing a threshold, guaranteed item or
+  production drop table; the caller supplies table id, threshold, guaranteed
+  table and hit predicate.
+- At the threshold the next call rolls the guaranteed table once and clears the
+  counter; otherwise the normal table is rolled and hit/miss is recorded.
+- Production drop wiring, owner threshold/guarantee definition, config key,
+  quality weights, real saves/restarts and client paths remain NOT RUN.
+
 ---
 
 ## 8. Milestone 3 — combat modality + stat-point equipment (authorized 2026-12-05)

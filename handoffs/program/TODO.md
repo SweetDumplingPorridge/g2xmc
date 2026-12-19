@@ -3,6 +3,20 @@
 > 只放可执行、可勾选的短期任务；完成即勾选并在 `HANDOFF.md` 更新 tip/证据。
 > 每次开始工作先读 `HANDOFF.md` 和本文件，按顺序取最高优先级未完成项。
 
+## 当前待办（Owner 裁决同步：2026-12-19）
+
+- **#119 拆解机 Owner 裁决（已记入 `docs/PLAN.md` §7.4 与 D129）**：
+  - [x] **D129**：内置容器 + 漏斗送入 + `RecycleAmount` 组件 + `processFirst`（槽位跳过空/0，首件非零按配置给 scrap，余额溢出整笔拒绝）；允许漏斗送入、`canTakeItemThroughFace=false` 拒绝外部漏斗抽取；破坏方块由原版 `preRemoveSideEffects` 掉落容器内容；测试夹具值与正式解码表分开；D123 菜单仍固定 5 夹具，D130 再接。
+  - [x] **D130**：机器容器扩为 36 格复用屏幕；`DisassemblyMenu` 绑定机器容器（服务端真实容器/客户端 dummy 槽位同步），`accept` 走 D122 账本的 machine 来源 pending/commit/recover（0..35 跳过空/0、首件正量、忽略选中槽位、溢出整笔拒绝）；D123/D128/D129 测试适配机器夹具，新增零槽顺序/重放/codec 重启恢复测试。
+  - [x] **D131**：`DisassemblyScreen` 去掉选中槽语义/高亮，按钮与 Enter 固定发 `disassembleRequest(0)`；`DisassemblyMenuGameTest` 5 条覆盖槽位 35、`EMPTY/NO_RECYCLE` 无账本项、回收量变更清 pending、余额满保留 pending 重试一次；**437 单测 / 48 类、316 GameTest**；真实客户端/重启/515 物品定义/生产定价 NOT RUN。
+- **#118 P4 保底串联（D132）**：
+  - [x] **D132**：`PityLoot` 按调用方规则（表 ID/阈值/保底表/命中判定）串联 `SeededLootTable` + `LootPity`；达阈值下一次只滚保底表一次清零、命中清零、未中累加；`LootPityGameTest` 2 条（含 codec 跨重启）；**437 单测 / 48 类、317 GameTest**。
+  - [ ] 最终保底阈值/必出物品或品质、配置项、生产掉落接线（`NecromorphLoot`）、质量权重、真实掉落/重启/客户端。
+  - [ ] 正式解码表到实际物品定义/注册（核对到装备 304/666、misc 金属 137/甜食 36、upgrade_mods 38/76 共 515 行非零原始字段；use 105 全 0）与组件生成，未接 Item.Properties/注册前不要宣称已启用。
+  - [ ] 外部漏斗从拆解机抽取规则（Owner 明确未定义；当前 `canTakeItemThroughFace=false`），以及真实专服/客户端/世界重启/双客户端验收。
+  - 不改现有弹药台 `3 scrap → 6 发`（`GameplayData.economyRules()`）。
+- **#120 Owner 裁决（2026-12-19）**：`HURT` 噪音维持关闭，保留 D102 受击反击；不新增受伤发声点/可配置试验，`2r × r × 2r` 范围不变。以下历史 TODO 中关于 HURT 的待确认条目均已按此关闭，不再待裁决。
+
 ## 本轮已完成（PR #102：服务端配置按模块迁移——combat 模块 downed/session · D103）
 
 - [x] **PR #102 / D103（base `554887b`，产品/决策提交 `c93be55`，Draft）**：按 `docs/PLAN.md` §10

@@ -72,6 +72,13 @@ public final class G2Blocks {
 					.setId(ResourceKey.create(Registries.ITEM, G2xmc.id("disassembly_machine")))
 					.useBlockDescriptionPrefix()));
 
+	public static final BlockEntityType<dev.g2xmc.block.DisassemblyMachineBlockEntity> DISASSEMBLY_MACHINE_BE =
+			Registry.register(
+					BuiltInRegistries.BLOCK_ENTITY_TYPE,
+					G2xmc.id("disassembly_machine"),
+					new BlockEntityType<>(dev.g2xmc.block.DisassemblyMachineBlockEntity::new,
+							Set.of(DISASSEMBLY_MACHINE)));
+
 	public static final Block NECRO_SPAWNER = Registry.register(
 			BuiltInRegistries.BLOCK,
 			G2xmc.id("necro_spawner"),

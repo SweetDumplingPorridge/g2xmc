@@ -16,10 +16,11 @@ import net.minecraft.world.item.ItemStack;
  * Equipment set membership on an item stack (D118 first slice).
  *
  * <p>The decoded original data has 75 set definitions but no item-to-set
- * assignment (every {@code item_suit_type} is -1), so the field armour mapping
- * here is our own test mapping for set 1; it is not claimed as decoded original
- * data. Only the three field armour pieces carry this component, and a stack
- * without it keeps the old non-set behaviour.
+ * assignment (every {@code item_suit_type} is -1), so the four-anchor mapping
+ * here (three field armour pieces plus {@code lucky_charm}) is our own test
+ * mapping for set 1; it is not claimed as decoded original data. Only those
+ * four items carry this component, and a stack without it keeps the old
+ * non-set behaviour.
  */
 public record EquipmentSet(int id) {
 	public static final int FIELD_ID = 1;

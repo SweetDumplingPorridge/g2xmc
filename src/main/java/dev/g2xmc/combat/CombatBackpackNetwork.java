@@ -19,6 +19,7 @@ public final class CombatBackpackNetwork {
 	public static void init() {
 		PayloadTypeRegistry.serverboundPlay().register(OpenPayload.TYPE, OpenPayload.CODEC);
 		PayloadTypeRegistry.serverboundPlay().register(EatPayload.TYPE, EatPayload.CODEC);
+		PayloadTypeRegistry.serverboundPlay().register(PickupPayload.TYPE, PickupPayload.CODEC);
 		// Only announce receivers to pilot participants. The client leaves E to
 		// vanilla on all other connections rather than swallowing the key.
 		ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
@@ -27,6 +28,8 @@ public final class CombatBackpackNetwork {
 						(payload, context) -> requestOpen(context.player()));
 				ServerPlayNetworking.registerReceiver(handler, EatPayload.TYPE,
 						(payload, context) -> requestEat(context.player(), payload));
+				ServerPlayNetworking.registerReceiver(handler, PickupPayload.TYPE,
+						(payload, context) -> requestPickup(context.player(), payload));
 			}
 		});
 	}
@@ -54,6 +57,17 @@ public final class CombatBackpackNetwork {
 			return false;
 		}
 		return menu.acceptEat(player, payload);
+	}
+
+	public static boolean requestPickup(ServerPlayer player, PickupPayload payload) {
+		if (payload == null || !payload.valid() || !CombatBackpack.clientEntryAllowed(player)
+				|| !(player.containerMenu instanceof CombatBackpackMenu menu)
+				|| menu.containerId != payload.menuId() || !menu.stillValid(player)
+				|| !RequestBudget.tryConsume(player.getUUID(), player.level().getGameTime(),
+						RequestBudget.Channel.PICKUP)) {
+			return false;
+		}
+		return menu.acceptPickup(player, payload);
 	}
 
 	public record OpenPayload() implements CustomPacketPayload {
@@ -84,6 +98,30 @@ public final class CombatBackpackNetwork {
 
 		@Override
 		public Type<EatPayload> type() {
+			return TYPE;
+		}
+	}
+
+	public record PickupPayload(int menuId, long entityMost, long entityLeast, long session, long request)
+			implements CustomPacketPayload {
+		public static final Type<PickupPayload> TYPE = new Type<>(G2xmc.id("combat_backpack_pickup_v1"));
+		public static final StreamCodec<RegistryFriendlyByteBuf, PickupPayload> CODEC =
+				CustomPacketPayload.codec((payload, buffer) -> {
+					buffer.writeVarInt(payload.menuId());
+					buffer.writeLong(payload.entityMost());
+					buffer.writeLong(payload.entityLeast());
+					buffer.writeLong(payload.session());
+					buffer.writeLong(payload.request());
+				}, buffer -> new PickupPayload(buffer.readVarInt(), buffer.readLong(), buffer.readLong(),
+						buffer.readLong(), buffer.readLong()));
+
+		public boolean valid() {
+			return menuId > 0 && session > 0 && request > 0
+					&& !(entityMost == 0L && entityLeast == 0L);
+		}
+
+		@Override
+		public Type<PickupPayload> type() {
 			return TYPE;
 		}
 	}

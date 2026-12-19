@@ -19,11 +19,22 @@ import com.mojang.serialization.codecs.RecordCodecBuilder;
 public final class DisassemblyLedger {
 	public static final int MAX_COMPLETED = 256;
 
-	public record Pending(String itemId, int slot, int count, long scrapPerItem, long scrap) {
+	public static final String PLAYER_SOURCE = "player";
+	public static final String MACHINE_SOURCE = "machine";
+
+	public record Pending(String itemId, int slot, int count, long scrapPerItem, long scrap,
+			String source, long machinePos) {
+		public Pending(String itemId, int slot, int count, long scrapPerItem, long scrap) {
+			this(itemId, slot, count, scrapPerItem, scrap, PLAYER_SOURCE, 0L);
+		}
+
 		public Pending {
 			if (itemId == null || itemId.isBlank() || slot < 0 || count <= 0
 					|| scrapPerItem <= 0 || scrap <= 0) {
 				throw new IllegalArgumentException("invalid pending disassembly");
+			}
+			if (source == null || source.isBlank()) {
+				throw new IllegalArgumentException("pending source must not be blank");
 			}
 		}
 
@@ -32,7 +43,9 @@ public final class DisassemblyLedger {
 				Codec.INT.fieldOf("slot").forGetter(Pending::slot),
 				Codec.INT.fieldOf("count").forGetter(Pending::count),
 				Codec.LONG.fieldOf("scrap_per_item").forGetter(Pending::scrapPerItem),
-				Codec.LONG.fieldOf("scrap").forGetter(Pending::scrap)
+				Codec.LONG.fieldOf("scrap").forGetter(Pending::scrap),
+				Codec.STRING.optionalFieldOf("source", PLAYER_SOURCE).forGetter(Pending::source),
+				Codec.LONG.optionalFieldOf("machine_pos", 0L).forGetter(Pending::machinePos)
 		).apply(instance, Pending::new));
 	}
 

@@ -1,12 +1,17 @@
 package dev.g2xmc.client.screen;
 
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
 
 import dev.g2xmc.combat.CombatBackpackMenu;
 import dev.g2xmc.combat.CombatBackpackNetwork;
 import dev.g2xmc.combat.CombatEating;
+import dev.g2xmc.combat.CombatManualPickup;
+import net.minecraft.world.entity.item.ItemEntity;
 import dev.g2xmc.net.CombatEatProgressPayload;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -32,6 +37,10 @@ public final class CombatBackpackScreen extends AbstractContainerScreen<CombatBa
 	private static final int TRACK = 0xFF384349;
 	private static final int COLD = 0xFF8BCFC2;
 	private static final int WARNING = 0xFFFF9983;
+	private static final int COMPACT_TOGGLE_WIDTH = 78;
+	private static final int COMPACT_TOGGLE_HEIGHT = 15;
+	private static final int COMPACT_ROW_HEIGHT = 18;
+	private static final int LEFT_PANEL_MIN_X = 116;
 	private int selected = -1;
 	private int lastRequestTick = -100;
 	private boolean showResponse;
@@ -40,6 +49,10 @@ public final class CombatBackpackScreen extends AbstractContainerScreen<CombatBa
 	// Rejected requests need not have progress packets, so never wait on this map.
 	private final LinkedHashMap<UUID, Integer> requests = new LinkedHashMap<>();
 	private CombatEatProgressPayload progress;
+	private List<ItemEntity> nearby = List.of();
+	private int nearbyTick = -1;
+	private int lastPickupTick = -100;
+	private boolean nearbyExpanded;
 
 	public void acceptProgress(CombatEatProgressPayload update) {
 		if (minecraft.player == null || minecraft.player.containerMenu != menu
@@ -95,10 +108,16 @@ public final class CombatBackpackScreen extends AbstractContainerScreen<CombatBa
 		int x = p.x(), y = p.y(), right = x + p.width(), bottom = y + p.height();
 		int active = eatingSlot();
 		int focus = active >= 0 ? active : selected;
-		int hover = p.slotAt(mouseX, mouseY);
 		int occupied = 0;
 		for (int i = 0; i < 36; i++) {
 			if (!stack(i).isEmpty()) occupied++;
+		}
+		refreshNearby();
+		boolean compact = compactLayout(p);
+		int toggleX = compact ? compactToggleX(p, occupied) : 0;
+		int hover = p.slotAt(mouseX, mouseY);
+		if (compact && nearbyExpanded && compactPanelAt(p, mouseX, mouseY)) {
+			hover = -1;
 		}
 
 		// Cut corners and the stepped amber tab echo the field HUD.
@@ -109,7 +128,8 @@ public final class CombatBackpackScreen extends AbstractContainerScreen<CombatBa
 		g.fill(x, bottom - 1, right - 3, bottom, SUB);
 		g.fill(x, y + 3, x + 3, y + 17, AMBER);
 		g.fill(x + 8, y + 18, right - 8, y + 19, TRACK);
-		g.text(font, clip(title, p.width() - 72), x + 9, y + 6, INK, false);
+		int titleWidth = compact ? Math.max(0, toggleX - (x + 9) - 4) : p.width() - 72;
+		g.text(font, clip(title, titleWidth), x + 9, y + 6, INK, false);
 		String count = occupied + " / 36";
 		g.text(font, count, right - 9 - font.width(count), y + 6, AMBER, false);
 
@@ -119,8 +139,162 @@ public final class CombatBackpackScreen extends AbstractContainerScreen<CombatBa
 			drawCell(g, p, i, i == focus, i == hover);
 		}
 		drawAction(g, p, focus, active >= 0, p.actionAt(mouseX, mouseY));
+		drawNearby(g, p, mouseX, mouseY);
 		if (!stack(hover).isEmpty()) {
 			g.setTooltipForNextFrame(font, stack(hover), mouseX, mouseY);
+		}
+	}
+
+	private void refreshNearby() {
+		if (minecraft.player == null || minecraft.level == null) {
+			nearby = List.of();
+			nearbyTick = -1;
+			return;
+		}
+		if (nearbyTick == minecraft.player.tickCount) return;
+		nearbyTick = minecraft.player.tickCount;
+		double maxSq = CombatManualPickup.NEARBY_RADIUS * CombatManualPickup.NEARBY_RADIUS;
+		List<ItemEntity> found = new ArrayList<>(minecraft.level.getEntitiesOfClass(ItemEntity.class,
+				minecraft.player.getBoundingBox().inflate(CombatManualPickup.NEARBY_RADIUS),
+				item -> item.isAlive() && !item.isRemoved() && !item.getItem().isEmpty()));
+		found.removeIf(item -> minecraft.player.distanceToSqr(item) > maxSq);
+		found.sort(Comparator.comparingDouble(item -> minecraft.player.distanceToSqr(item)));
+		nearby = List.copyOf(found.subList(0, Math.min(5, found.size())));
+	}
+
+	private boolean compactLayout(BackpackLayout p) {
+		return p.x() < LEFT_PANEL_MIN_X;
+	}
+
+	private int compactToggleX(BackpackLayout p, int occupied) {
+		int right = p.x() + p.width() - 8;
+		String count = occupied + " / 36";
+		return right - 9 - font.width(count) - 6 - COMPACT_TOGGLE_WIDTH;
+	}
+
+	private boolean compactToggleAt(BackpackLayout p, double mx, double my) {
+		if (!compactLayout(p)) return false;
+		int occupied = 0;
+		for (int i = 0; i < 36; i++) {
+			if (!stack(i).isEmpty()) occupied++;
+		}
+		int tx = compactToggleX(p, occupied), ty = p.y() + 2;
+		return mx >= tx && mx < tx + COMPACT_TOGGLE_WIDTH
+				&& my >= ty && my < ty + COMPACT_TOGGLE_HEIGHT;
+	}
+
+	private int compactListX(BackpackLayout p) {
+		return p.side() ? p.actionX() : p.x() + 8;
+	}
+
+	private int compactListWidth(BackpackLayout p) {
+		return p.side() ? p.x() + p.width() - 8 - compactListX(p) : p.width() - 16;
+	}
+
+	private int compactListY(BackpackLayout p) {
+		return p.y() + 20;
+	}
+
+	private int compactRows(BackpackLayout p) {
+		int maxRows = Math.max(1, (p.actionY() - 4 - compactListY(p)) / COMPACT_ROW_HEIGHT);
+		return Math.min(nearby.size(), maxRows);
+	}
+
+	private boolean compactPanelAt(BackpackLayout p, double mx, double my) {
+		if (!compactLayout(p) || !nearbyExpanded) return false;
+		int rows = compactRows(p);
+		if (rows <= 0) return false;
+		int nx = compactListX(p), nw = compactListWidth(p), ny = compactListY(p);
+		return mx >= nx && mx < nx + nw
+				&& my >= ny && my < ny + rows * COMPACT_ROW_HEIGHT;
+	}
+
+	private int nearbyX(BackpackLayout p) { return p.x() - LEFT_PANEL_MIN_X; }
+	private int nearbyY(BackpackLayout p) { return p.y() + 4; }
+	private int nearbyRowAt(BackpackLayout p, double mx, double my) {
+		if (compactLayout(p)) {
+			if (!nearbyExpanded) return -1;
+			int nx = compactListX(p), nw = compactListWidth(p), ny = compactListY(p);
+			if (mx < nx || mx >= nx + nw || my < ny) return -1;
+			int row = (int) ((my - ny) / COMPACT_ROW_HEIGHT);
+			return row >= 0 && row < compactRows(p) ? row : -1;
+		}
+		int nx = nearbyX(p), ny = nearbyY(p) + 20;
+		if (mx < nx || mx >= nx + 108 || my < ny) return -1;
+		int row = (int) ((my - ny) / 20);
+		return row >= 0 && row < nearby.size() ? row : -1;
+	}
+
+	private void drawNearby(GuiGraphicsExtractor g, BackpackLayout p, int mouseX, int mouseY) {
+		if (!p.fits()) return;
+		refreshNearby();
+		if (!compactLayout(p)) {
+			int nx = nearbyX(p), ny = nearbyY(p), nw = 108;
+			int rows = Math.max(1, nearby.size());
+			g.fill(nx, ny, nx + nw, ny + 22 + rows * 20, FACE);
+			g.fill(nx, ny, nx + 3, ny + 12, AMBER);
+			g.text(font, clip(text("nearby"), nw - 12), nx + 6, ny + 4, INK, false);
+			int hover = nearbyRowAt(p, mouseX, mouseY);
+			for (int i = 0; i < nearby.size(); i++) {
+				ItemStack drop = nearby.get(i).getItem();
+				int ry = ny + 20 + i * 20;
+				g.fill(nx + 2, ry, nx + nw - 2, ry + 18, i == hover ? 0xFF2A3238 : 0xFF20282D);
+				g.item(drop, nx + 4, ry + 1);
+				String label = drop.getHoverName().getString() + " ×" + drop.getCount();
+				g.text(font, clip(Component.literal(label), nw - 28), nx + 24, ry + 5, i == hover ? INK : SUB, false);
+			}
+			int code = menu.pickupResponseCode();
+			if (code > 0 && code <= CombatManualPickup.Outcome.values().length) {
+				String key = "pickup." + CombatManualPickup.Outcome.values()[code - 1].name().toLowerCase(Locale.ROOT);
+				g.text(font, clip(text(key), nw - 8), nx + 4, ny + 22 + rows * 20, SUB, false);
+			}
+			if (hover >= 0 && hover < nearby.size()) {
+				g.setTooltipForNextFrame(font, nearby.get(hover).getItem(), mouseX, mouseY);
+			}
+			return;
+		}
+		int occupied = 0;
+		for (int i = 0; i < 36; i++) {
+			if (!stack(i).isEmpty()) occupied++;
+		}
+		int tx = compactToggleX(p, occupied), ty = p.y() + 2;
+		boolean toggleHover = mouseX >= tx && mouseX < tx + COMPACT_TOGGLE_WIDTH
+				&& mouseY >= ty && mouseY < ty + COMPACT_TOGGLE_HEIGHT;
+		g.fill(tx, ty, tx + COMPACT_TOGGLE_WIDTH, ty + COMPACT_TOGGLE_HEIGHT,
+				toggleHover ? 0xFF2A3238 : TRACK);
+		String toggleLabel = clip(Component.literal(text("nearby").getString() + " " + nearby.size()
+				+ (nearbyExpanded ? " v" : " >")), COMPACT_TOGGLE_WIDTH - 6);
+		g.text(font, toggleLabel, tx + 3, ty + 3, INK, false);
+		if (!nearbyExpanded || nearby.isEmpty()) return;
+		int nx = compactListX(p), nw = compactListWidth(p), ny = compactListY(p);
+		int rows = compactRows(p);
+		g.fill(nx, ny, nx + nw, ny + rows * COMPACT_ROW_HEIGHT, FACE);
+		g.fill(nx, ny, nx + 3, ny + 8, AMBER);
+		int hover = nearbyRowAt(p, mouseX, mouseY);
+		for (int i = 0; i < rows; i++) {
+			ItemStack drop = nearby.get(i).getItem();
+			int ry = ny + i * COMPACT_ROW_HEIGHT;
+			g.fill(nx + 2, ry, nx + nw - 2, ry + COMPACT_ROW_HEIGHT - 1,
+					i == hover ? 0xFF2A3238 : 0xFF20282D);
+			g.item(drop, nx + 4, ry + 1);
+			String label = drop.getHoverName().getString() + " ×" + drop.getCount();
+			g.text(font, clip(Component.literal(label), nw - 28), nx + 24, ry + 5, i == hover ? INK : SUB, false);
+		}
+		if (hover >= 0 && hover < rows) {
+			g.setTooltipForNextFrame(font, nearby.get(hover).getItem(), mouseX, mouseY);
+		}
+	}
+
+	private void pickup(UUID entityId) {
+		if (minecraft.player == null || minecraft.player.containerMenu != menu) return;
+		int now = minecraft.player.tickCount;
+		if (now - lastPickupTick < 5 || !ClientPlayNetworking.canSend(CombatBackpackNetwork.PickupPayload.TYPE)) {
+			return;
+		}
+		var request = menu.pickupRequest(entityId);
+		if (request != null) {
+			lastPickupTick = now;
+			ClientPlayNetworking.send(request);
 		}
 	}
 
@@ -220,6 +394,27 @@ public final class CombatBackpackScreen extends AbstractContainerScreen<CombatBa
 		}
 		BackpackLayout p = BackpackLayout.fit(width, height);
 		if (event.button() != 0 || !p.fits() || eatingSlot() >= 0) return true;
+		refreshNearby();
+		if (compactLayout(p)) {
+			if (compactToggleAt(p, event.x(), event.y())) {
+				nearbyExpanded = !nearbyExpanded;
+				return true;
+			}
+			int row = nearbyRowAt(p, event.x(), event.y());
+			if (row >= 0 && row < nearby.size() && !doubleClick) {
+				pickup(nearby.get(row).getUUID());
+				return true;
+			}
+			if (compactPanelAt(p, event.x(), event.y())) {
+				return true;
+			}
+		} else {
+			int row = nearbyRowAt(p, event.x(), event.y());
+			if (row >= 0 && row < nearby.size() && !doubleClick) {
+				pickup(nearby.get(row).getUUID());
+				return true;
+			}
+		}
 		int slot = p.slotAt(event.x(), event.y());
 		if (slot >= 0) {
 			selected = slot;

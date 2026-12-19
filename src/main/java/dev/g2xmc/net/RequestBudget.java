@@ -76,7 +76,9 @@ public final class RequestBudget {
 		 */
 		ATTACHMENT,
 		/** D123 disassembly workstation menu request. */
-		DISASSEMBLY
+		DISASSEMBLY,
+		/** D124 combat backpack manual pickup click. */
+		PICKUP
 	}
 
 	/**
@@ -105,7 +107,8 @@ public final class RequestBudget {
 			Channel.BACKPACK, 4,
 			Channel.EAT, 4,
 			Channel.ATTACHMENT, 4,
-			Channel.DISASSEMBLY, 4);
+			Channel.DISASSEMBLY, 4,
+			Channel.PICKUP, 4);
 
 	private record Bucket(long windowStart, int used) {
 	}
