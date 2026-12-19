@@ -246,10 +246,11 @@ Owner ruling recorded for the disassembly workstation (D129 first slice):
 
 - `CombatBackpackScreen` reuses the same `pickup.*` result text/color in the
   compact/narrow layout instead of only below the wide left panel. When the
-  compact list is expanded it reserves an 11px status strip (one fewer visible
-  row while feedback is shown, still at most 5 normally); collapsed/empty lists
-  show the same feedback in the action status line for 60 ticks. `INVENTORY_FULL`
-  uses the warning color. No server/protocol/keybind changes.
+  compact list is expanded it reserves an 11px status strip (visible rows are
+  recalculated, usually one fewer while feedback is shown; still at most 5
+  normally); collapsed/empty lists show the same feedback in the action status
+  line for 60 ticks. `INVENTORY_FULL` uses the warning color. No
+  server/protocol/keybind changes.
 - `CombatBackpackPickupGameTest` covers a full-inventory pickup reporting
   `INVENTORY_FULL` without moving the drop. Real client rendering, narrow/wide
   screen checks, saves, multiplayer and client network timing remain NOT RUN.
