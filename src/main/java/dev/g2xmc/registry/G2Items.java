@@ -145,7 +145,9 @@ public final class G2Items {
 	public static final Item LUCKY_CHARM = register("lucky_charm",
 			Item::new,
 			new Item.Properties().stacksTo(1)
-					.component(G2Components.STAT_POINTS, java.util.Map.of("vit", 4)));
+					.component(G2Components.STAT_POINTS, java.util.Map.of("vit", 4))
+					.component(G2Components.EQUIPMENT_SET,
+							dev.g2xmc.equipment.EquipmentSet.FIELD));
 
 	private G2Items() {
 	}
