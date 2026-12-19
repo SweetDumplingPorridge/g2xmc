@@ -32,9 +32,13 @@ public final class FormalRecycleTable {
 	public static final String OTHER_FIELD = "price_bullet";
 	public static final List<String> SECTIONS =
 			List.of("equipment", "use", "misc", "upgrade_mods");
+	/** Original decoded {@code item_type_1_Equip_LV_Enum} raw entry names. */
+	public static final List<String> EQUIPMENT_QUALITY_ENUMS = List.of(
+			"NewEnumerator0", "NewEnumerator3", "NewEnumerator4",
+			"NewEnumerator5", "NewEnumerator6", "NewEnumerator7");
 
 	public record Entry(String key, String section, int globalId, String catalogueId,
-			String field, double raw) {
+			String qualityEnum, String field, double raw) {
 		public Entry {
 			if (key == null || key.isBlank()) {
 				throw new IllegalArgumentException("recycle entry key must not be blank");
@@ -61,8 +65,21 @@ public final class FormalRecycleTable {
 				if (catalogueId == null || catalogueId.isBlank()) {
 					throw new IllegalArgumentException("equipment recycle entry needs a catalogue id");
 				}
-			} else if (catalogueId != null) {
-				throw new IllegalArgumentException("non-equipment recycle entry must not carry a catalogue id");
+				if (qualityEnum == null || qualityEnum.isBlank()) {
+					throw new IllegalArgumentException("equipment recycle entry needs a quality enum");
+				}
+				if (!EQUIPMENT_QUALITY_ENUMS.contains(qualityEnum)) {
+					throw new IllegalArgumentException(
+							"equipment recycle entry has unknown quality enum " + qualityEnum);
+				}
+			} else {
+				if (catalogueId != null) {
+					throw new IllegalArgumentException("non-equipment recycle entry must not carry a catalogue id");
+				}
+				if (qualityEnum != null) {
+					throw new IllegalArgumentException(
+							"non-equipment recycle entry must not carry a quality enum");
+				}
 			}
 		}
 	}
@@ -184,11 +201,20 @@ public final class FormalRecycleTable {
 				}
 				catalogueId = row.get("catalogue_id").getAsString();
 			}
+			String qualityEnum = null;
+			if (row.has("quality_enum") && !row.get("quality_enum").isJsonNull()) {
+				if (!row.get("quality_enum").isJsonPrimitive()
+						|| !row.get("quality_enum").getAsJsonPrimitive().isString()) {
+					throw new IllegalStateException("recycle quality enum must be a string");
+				}
+				qualityEnum = row.get("quality_enum").getAsString();
+			}
 			Entry entry = new Entry(
 					requiredString(row, "key"),
 					section,
 					requiredInt(row, "global_id", "recycle row"),
 					catalogueId,
+					qualityEnum,
 					field,
 					requiredDouble(row, "raw", "recycle row"));
 			if (entries.put(entry.key(), entry) != null) {

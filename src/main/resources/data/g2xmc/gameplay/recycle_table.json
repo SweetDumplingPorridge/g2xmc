@@ -25,7 +25,8 @@
    "global_id": 1,
    "field": "bullet_rate",
    "raw": 2.0,
-   "catalogue_id": "eq_0001"
+   "catalogue_id": "eq_0001",
+   "quality_enum": "NewEnumerator4"
   },
   {
    "key": "equipment:2",
@@ -33,7 +34,8 @@
    "global_id": 2,
    "field": "bullet_rate",
    "raw": 0.20000000298023224,
-   "catalogue_id": "eq_0002"
+   "catalogue_id": "eq_0002",
+   "quality_enum": "NewEnumerator5"
   },
   {
    "key": "equipment:3",
@@ -41,7 +43,8 @@
    "global_id": 3,
    "field": "bullet_rate",
    "raw": 0.10000000149011612,
-   "catalogue_id": "eq_0003"
+   "catalogue_id": "eq_0003",
+   "quality_enum": "NewEnumerator6"
   },
   {
    "key": "equipment:4",
@@ -49,7 +52,8 @@
    "global_id": 4,
    "field": "bullet_rate",
    "raw": 1.399999976158142,
-   "catalogue_id": "eq_0004"
+   "catalogue_id": "eq_0004",
+   "quality_enum": "NewEnumerator5"
   },
   {
    "key": "equipment:5",
@@ -57,7 +61,8 @@
    "global_id": 5,
    "field": "bullet_rate",
    "raw": 0.8999999761581421,
-   "catalogue_id": "eq_0005"
+   "catalogue_id": "eq_0005",
+   "quality_enum": "NewEnumerator6"
   },
   {
    "key": "equipment:6",
@@ -65,7 +70,8 @@
    "global_id": 6,
    "field": "bullet_rate",
    "raw": 1.5,
-   "catalogue_id": "eq_0006"
+   "catalogue_id": "eq_0006",
+   "quality_enum": "NewEnumerator3"
   },
   {
    "key": "equipment:7",
@@ -73,7 +79,8 @@
    "global_id": 7,
    "field": "bullet_rate",
    "raw": 0.4000000059604645,
-   "catalogue_id": "eq_0007"
+   "catalogue_id": "eq_0007",
+   "quality_enum": "NewEnumerator0"
   },
   {
    "key": "equipment:8",
@@ -81,7 +88,8 @@
    "global_id": 8,
    "field": "bullet_rate",
    "raw": 1.7999999523162842,
-   "catalogue_id": "eq_0008"
+   "catalogue_id": "eq_0008",
+   "quality_enum": "NewEnumerator4"
   },
   {
    "key": "equipment:9",
@@ -89,7 +97,8 @@
    "global_id": 9,
    "field": "bullet_rate",
    "raw": 1.5,
-   "catalogue_id": "eq_0009"
+   "catalogue_id": "eq_0009",
+   "quality_enum": "NewEnumerator6"
   },
   {
    "key": "equipment:10",
@@ -97,7 +106,8 @@
    "global_id": 10,
    "field": "bullet_rate",
    "raw": 2.0,
-   "catalogue_id": "eq_0010"
+   "catalogue_id": "eq_0010",
+   "quality_enum": "NewEnumerator6"
   },
   {
    "key": "equipment:11",
@@ -105,7 +115,8 @@
    "global_id": 11,
    "field": "bullet_rate",
    "raw": 0.699999988079071,
-   "catalogue_id": "eq_0011"
+   "catalogue_id": "eq_0011",
+   "quality_enum": "NewEnumerator0"
   },
   {
    "key": "equipment:12",
@@ -113,7 +124,8 @@
    "global_id": 12,
    "field": "bullet_rate",
    "raw": 0.800000011920929,
-   "catalogue_id": "eq_0012"
+   "catalogue_id": "eq_0012",
+   "quality_enum": "NewEnumerator4"
   },
   {
    "key": "equipment:13",
@@ -121,7 +133,8 @@
    "global_id": 13,
    "field": "bullet_rate",
    "raw": 1.399999976158142,
-   "catalogue_id": "eq_0013"
+   "catalogue_id": "eq_0013",
+   "quality_enum": "NewEnumerator3"
   },
   {
    "key": "equipment:14",
@@ -129,7 +142,8 @@
    "global_id": 14,
    "field": "bullet_rate",
    "raw": 1.7999999523162842,
-   "catalogue_id": "eq_0014"
+   "catalogue_id": "eq_0014",
+   "quality_enum": "NewEnumerator4"
   },
   {
    "key": "equipment:15",
@@ -137,7 +151,8 @@
    "global_id": 15,
    "field": "bullet_rate",
    "raw": 2.0,
-   "catalogue_id": "eq_0015"
+   "catalogue_id": "eq_0015",
+   "quality_enum": "NewEnumerator7"
   },
   {
    "key": "equipment:16",
@@ -145,7 +160,8 @@
    "global_id": 16,
    "field": "bullet_rate",
    "raw": 1.2000000476837158,
-   "catalogue_id": "eq_0016"
+   "catalogue_id": "eq_0016",
+   "quality_enum": "NewEnumerator5"
   },
   {
    "key": "equipment:17",
@@ -153,7 +169,8 @@
    "global_id": 17,
    "field": "bullet_rate",
    "raw": 1.600000023841858,
-   "catalogue_id": "eq_0017"
+   "catalogue_id": "eq_0017",
+   "quality_enum": "NewEnumerator6"
   },
   {
    "key": "equipment:18",
@@ -161,7 +178,8 @@
    "global_id": 18,
    "field": "bullet_rate",
    "raw": 1.100000023841858,
-   "catalogue_id": "eq_0018"
+   "catalogue_id": "eq_0018",
+   "quality_enum": "NewEnumerator7"
   },
   {
    "key": "equipment:19",
@@ -169,7 +187,8 @@
    "global_id": 19,
    "field": "bullet_rate",
    "raw": 0.5,
-   "catalogue_id": "eq_0019"
+   "catalogue_id": "eq_0019",
+   "quality_enum": "NewEnumerator3"
   },
   {
    "key": "equipment:20",
@@ -177,7 +196,8 @@
    "global_id": 20,
    "field": "bullet_rate",
    "raw": 1.899999976158142,
-   "catalogue_id": "eq_0020"
+   "catalogue_id": "eq_0020",
+   "quality_enum": "NewEnumerator6"
   },
   {
    "key": "equipment:21",
@@ -185,7 +205,8 @@
    "global_id": 21,
    "field": "bullet_rate",
    "raw": 2.0,
-   "catalogue_id": "eq_0021"
+   "catalogue_id": "eq_0021",
+   "quality_enum": "NewEnumerator3"
   },
   {
    "key": "equipment:22",
@@ -193,7 +214,8 @@
    "global_id": 22,
    "field": "bullet_rate",
    "raw": 0.20000000298023224,
-   "catalogue_id": "eq_0022"
+   "catalogue_id": "eq_0022",
+   "quality_enum": "NewEnumerator0"
   },
   {
    "key": "equipment:23",
@@ -201,7 +223,8 @@
    "global_id": 23,
    "field": "bullet_rate",
    "raw": 0.5,
-   "catalogue_id": "eq_0023"
+   "catalogue_id": "eq_0023",
+   "quality_enum": "NewEnumerator0"
   },
   {
    "key": "equipment:24",
@@ -209,7 +232,8 @@
    "global_id": 24,
    "field": "bullet_rate",
    "raw": 1.0,
-   "catalogue_id": "eq_0024"
+   "catalogue_id": "eq_0024",
+   "quality_enum": "NewEnumerator5"
   },
   {
    "key": "equipment:25",
@@ -217,7 +241,8 @@
    "global_id": 25,
    "field": "bullet_rate",
    "raw": 1.5,
-   "catalogue_id": "eq_0025"
+   "catalogue_id": "eq_0025",
+   "quality_enum": "NewEnumerator6"
   },
   {
    "key": "equipment:28",
@@ -225,7 +250,8 @@
    "global_id": 28,
    "field": "bullet_rate",
    "raw": 1.0,
-   "catalogue_id": "eq_0028"
+   "catalogue_id": "eq_0028",
+   "quality_enum": "NewEnumerator0"
   },
   {
    "key": "equipment:29",
@@ -233,7 +259,8 @@
    "global_id": 29,
    "field": "bullet_rate",
    "raw": 0.10000000149011612,
-   "catalogue_id": "eq_0029"
+   "catalogue_id": "eq_0029",
+   "quality_enum": "NewEnumerator3"
   },
   {
    "key": "equipment:32",
@@ -241,7 +268,8 @@
    "global_id": 32,
    "field": "bullet_rate",
    "raw": 0.800000011920929,
-   "catalogue_id": "eq_0032"
+   "catalogue_id": "eq_0032",
+   "quality_enum": "NewEnumerator0"
   },
   {
    "key": "equipment:33",
@@ -249,7 +277,8 @@
    "global_id": 33,
    "field": "bullet_rate",
    "raw": 0.699999988079071,
-   "catalogue_id": "eq_0033"
+   "catalogue_id": "eq_0033",
+   "quality_enum": "NewEnumerator7"
   },
   {
    "key": "equipment:36",
@@ -257,7 +286,8 @@
    "global_id": 36,
    "field": "bullet_rate",
    "raw": 0.20000000298023224,
-   "catalogue_id": "eq_0036"
+   "catalogue_id": "eq_0036",
+   "quality_enum": "NewEnumerator5"
   },
   {
    "key": "equipment:37",
@@ -265,7 +295,8 @@
    "global_id": 37,
    "field": "bullet_rate",
    "raw": 0.20000000298023224,
-   "catalogue_id": "eq_0037"
+   "catalogue_id": "eq_0037",
+   "quality_enum": "NewEnumerator5"
   },
   {
    "key": "equipment:38",
@@ -273,7 +304,8 @@
    "global_id": 38,
    "field": "bullet_rate",
    "raw": 0.20000000298023224,
-   "catalogue_id": "eq_0038"
+   "catalogue_id": "eq_0038",
+   "quality_enum": "NewEnumerator5"
   },
   {
    "key": "equipment:42",
@@ -281,7 +313,8 @@
    "global_id": 42,
    "field": "bullet_rate",
    "raw": 0.20000000298023224,
-   "catalogue_id": "eq_0042"
+   "catalogue_id": "eq_0042",
+   "quality_enum": "NewEnumerator5"
   },
   {
    "key": "equipment:43",
@@ -289,7 +322,8 @@
    "global_id": 43,
    "field": "bullet_rate",
    "raw": 0.4000000059604645,
-   "catalogue_id": "eq_0043"
+   "catalogue_id": "eq_0043",
+   "quality_enum": "NewEnumerator6"
   },
   {
    "key": "equipment:48",
@@ -297,7 +331,8 @@
    "global_id": 48,
    "field": "bullet_rate",
    "raw": 0.4000000059604645,
-   "catalogue_id": "eq_0048"
+   "catalogue_id": "eq_0048",
+   "quality_enum": "NewEnumerator7"
   },
   {
    "key": "equipment:49",
@@ -305,7 +340,8 @@
    "global_id": 49,
    "field": "bullet_rate",
    "raw": 2.0,
-   "catalogue_id": "eq_0049"
+   "catalogue_id": "eq_0049",
+   "quality_enum": "NewEnumerator5"
   },
   {
    "key": "equipment:51",
@@ -313,7 +349,8 @@
    "global_id": 51,
    "field": "bullet_rate",
    "raw": 0.4000000059604645,
-   "catalogue_id": "eq_0051"
+   "catalogue_id": "eq_0051",
+   "quality_enum": "NewEnumerator4"
   },
   {
    "key": "equipment:52",
@@ -321,7 +358,8 @@
    "global_id": 52,
    "field": "bullet_rate",
    "raw": 0.4000000059604645,
-   "catalogue_id": "eq_0052"
+   "catalogue_id": "eq_0052",
+   "quality_enum": "NewEnumerator5"
   },
   {
    "key": "equipment:53",
@@ -329,7 +367,8 @@
    "global_id": 53,
    "field": "bullet_rate",
    "raw": 1.0,
-   "catalogue_id": "eq_0053"
+   "catalogue_id": "eq_0053",
+   "quality_enum": "NewEnumerator0"
   },
   {
    "key": "equipment:54",
@@ -337,7 +376,8 @@
    "global_id": 54,
    "field": "bullet_rate",
    "raw": 0.20000000298023224,
-   "catalogue_id": "eq_0054"
+   "catalogue_id": "eq_0054",
+   "quality_enum": "NewEnumerator6"
   },
   {
    "key": "equipment:55",
@@ -345,7 +385,8 @@
    "global_id": 55,
    "field": "bullet_rate",
    "raw": 0.5,
-   "catalogue_id": "eq_0055"
+   "catalogue_id": "eq_0055",
+   "quality_enum": "NewEnumerator7"
   },
   {
    "key": "equipment:56",
@@ -353,7 +394,8 @@
    "global_id": 56,
    "field": "bullet_rate",
    "raw": 1.0,
-   "catalogue_id": "eq_0056"
+   "catalogue_id": "eq_0056",
+   "quality_enum": "NewEnumerator3"
   },
   {
    "key": "equipment:57",
@@ -361,7 +403,8 @@
    "global_id": 57,
    "field": "bullet_rate",
    "raw": 1.7999999523162842,
-   "catalogue_id": "eq_0057"
+   "catalogue_id": "eq_0057",
+   "quality_enum": "NewEnumerator6"
   },
   {
    "key": "equipment:59",
@@ -369,7 +412,8 @@
    "global_id": 59,
    "field": "bullet_rate",
    "raw": 0.10000000149011612,
-   "catalogue_id": "eq_0059"
+   "catalogue_id": "eq_0059",
+   "quality_enum": "NewEnumerator7"
   },
   {
    "key": "equipment:60",
@@ -377,7 +421,8 @@
    "global_id": 60,
    "field": "bullet_rate",
    "raw": 1.0,
-   "catalogue_id": "eq_0060"
+   "catalogue_id": "eq_0060",
+   "quality_enum": "NewEnumerator3"
   },
   {
    "key": "equipment:61",
@@ -385,7 +430,8 @@
    "global_id": 61,
    "field": "bullet_rate",
    "raw": 0.30000001192092896,
-   "catalogue_id": "eq_0061"
+   "catalogue_id": "eq_0061",
+   "quality_enum": "NewEnumerator5"
   },
   {
    "key": "equipment:62",
@@ -393,7 +439,8 @@
    "global_id": 62,
    "field": "bullet_rate",
    "raw": 1.2999999523162842,
-   "catalogue_id": "eq_0062"
+   "catalogue_id": "eq_0062",
+   "quality_enum": "NewEnumerator4"
   },
   {
    "key": "equipment:63",
@@ -401,7 +448,8 @@
    "global_id": 63,
    "field": "bullet_rate",
    "raw": 0.30000001192092896,
-   "catalogue_id": "eq_0063"
+   "catalogue_id": "eq_0063",
+   "quality_enum": "NewEnumerator5"
   },
   {
    "key": "equipment:65",
@@ -409,7 +457,8 @@
    "global_id": 65,
    "field": "bullet_rate",
    "raw": 0.5,
-   "catalogue_id": "eq_0065"
+   "catalogue_id": "eq_0065",
+   "quality_enum": "NewEnumerator5"
   },
   {
    "key": "equipment:66",
@@ -417,7 +466,8 @@
    "global_id": 66,
    "field": "bullet_rate",
    "raw": 1.0,
-   "catalogue_id": "eq_0066"
+   "catalogue_id": "eq_0066",
+   "quality_enum": "NewEnumerator5"
   },
   {
    "key": "equipment:67",
@@ -425,7 +475,8 @@
    "global_id": 67,
    "field": "bullet_rate",
    "raw": 0.30000001192092896,
-   "catalogue_id": "eq_0067"
+   "catalogue_id": "eq_0067",
+   "quality_enum": "NewEnumerator7"
   },
   {
    "key": "equipment:68",
@@ -433,7 +484,8 @@
    "global_id": 68,
    "field": "bullet_rate",
    "raw": 0.800000011920929,
-   "catalogue_id": "eq_0068"
+   "catalogue_id": "eq_0068",
+   "quality_enum": "NewEnumerator3"
   },
   {
    "key": "equipment:69",
@@ -441,7 +493,8 @@
    "global_id": 69,
    "field": "bullet_rate",
    "raw": 1.5,
-   "catalogue_id": "eq_0069"
+   "catalogue_id": "eq_0069",
+   "quality_enum": "NewEnumerator6"
   },
   {
    "key": "equipment:70",
@@ -449,7 +502,8 @@
    "global_id": 70,
    "field": "bullet_rate",
    "raw": 1.0,
-   "catalogue_id": "eq_0070"
+   "catalogue_id": "eq_0070",
+   "quality_enum": "NewEnumerator4"
   },
   {
    "key": "equipment:71",
@@ -457,7 +511,8 @@
    "global_id": 71,
    "field": "bullet_rate",
    "raw": 1.0,
-   "catalogue_id": "eq_0071"
+   "catalogue_id": "eq_0071",
+   "quality_enum": "NewEnumerator5"
   },
   {
    "key": "equipment:72",
@@ -465,7 +520,8 @@
    "global_id": 72,
    "field": "bullet_rate",
    "raw": 2.0,
-   "catalogue_id": "eq_0072"
+   "catalogue_id": "eq_0072",
+   "quality_enum": "NewEnumerator6"
   },
   {
    "key": "equipment:74",
@@ -473,7 +529,8 @@
    "global_id": 74,
    "field": "bullet_rate",
    "raw": 0.4000000059604645,
-   "catalogue_id": "eq_0074"
+   "catalogue_id": "eq_0074",
+   "quality_enum": "NewEnumerator0"
   },
   {
    "key": "equipment:75",
@@ -481,7 +538,8 @@
    "global_id": 75,
    "field": "bullet_rate",
    "raw": 2.0,
-   "catalogue_id": "eq_0075"
+   "catalogue_id": "eq_0075",
+   "quality_enum": "NewEnumerator4"
   },
   {
    "key": "equipment:76",
@@ -489,7 +547,8 @@
    "global_id": 76,
    "field": "bullet_rate",
    "raw": 0.800000011920929,
-   "catalogue_id": "eq_0076"
+   "catalogue_id": "eq_0076",
+   "quality_enum": "NewEnumerator5"
   },
   {
    "key": "equipment:77",
@@ -497,7 +556,8 @@
    "global_id": 77,
    "field": "bullet_rate",
    "raw": 0.30000001192092896,
-   "catalogue_id": "eq_0077"
+   "catalogue_id": "eq_0077",
+   "quality_enum": "NewEnumerator7"
   },
   {
    "key": "equipment:78",
@@ -505,7 +565,8 @@
    "global_id": 78,
    "field": "bullet_rate",
    "raw": 1.2999999523162842,
-   "catalogue_id": "eq_0078"
+   "catalogue_id": "eq_0078",
+   "quality_enum": "NewEnumerator6"
   },
   {
    "key": "equipment:79",
@@ -513,7 +574,8 @@
    "global_id": 79,
    "field": "bullet_rate",
    "raw": 0.4000000059604645,
-   "catalogue_id": "eq_0079"
+   "catalogue_id": "eq_0079",
+   "quality_enum": "NewEnumerator7"
   },
   {
    "key": "equipment:80",
@@ -521,7 +583,8 @@
    "global_id": 80,
    "field": "bullet_rate",
    "raw": 1.2000000476837158,
-   "catalogue_id": "eq_0080"
+   "catalogue_id": "eq_0080",
+   "quality_enum": "NewEnumerator5"
   },
   {
    "key": "equipment:81",
@@ -529,7 +592,8 @@
    "global_id": 81,
    "field": "bullet_rate",
    "raw": 1.0,
-   "catalogue_id": "eq_0081"
+   "catalogue_id": "eq_0081",
+   "quality_enum": "NewEnumerator3"
   },
   {
    "key": "equipment:83",
@@ -537,7 +601,8 @@
    "global_id": 83,
    "field": "bullet_rate",
    "raw": 1.5,
-   "catalogue_id": "eq_0083"
+   "catalogue_id": "eq_0083",
+   "quality_enum": "NewEnumerator3"
   },
   {
    "key": "equipment:84",
@@ -545,7 +610,8 @@
    "global_id": 84,
    "field": "bullet_rate",
    "raw": 1.2000000476837158,
-   "catalogue_id": "eq_0084"
+   "catalogue_id": "eq_0084",
+   "quality_enum": "NewEnumerator6"
   },
   {
    "key": "equipment:85",
@@ -553,7 +619,8 @@
    "global_id": 85,
    "field": "bullet_rate",
    "raw": 1.2999999523162842,
-   "catalogue_id": "eq_0085"
+   "catalogue_id": "eq_0085",
+   "quality_enum": "NewEnumerator7"
   },
   {
    "key": "equipment:86",
@@ -561,7 +628,8 @@
    "global_id": 86,
    "field": "bullet_rate",
    "raw": 1.399999976158142,
-   "catalogue_id": "eq_0086"
+   "catalogue_id": "eq_0086",
+   "quality_enum": "NewEnumerator4"
   },
   {
    "key": "equipment:87",
@@ -569,7 +637,8 @@
    "global_id": 87,
    "field": "bullet_rate",
    "raw": 0.30000001192092896,
-   "catalogue_id": "eq_0087"
+   "catalogue_id": "eq_0087",
+   "quality_enum": "NewEnumerator7"
   },
   {
    "key": "equipment:88",
@@ -577,7 +646,8 @@
    "global_id": 88,
    "field": "bullet_rate",
    "raw": 0.800000011920929,
-   "catalogue_id": "eq_0088"
+   "catalogue_id": "eq_0088",
+   "quality_enum": "NewEnumerator0"
   },
   {
    "key": "equipment:89",
@@ -585,7 +655,8 @@
    "global_id": 89,
    "field": "bullet_rate",
    "raw": 2.0,
-   "catalogue_id": "eq_0089"
+   "catalogue_id": "eq_0089",
+   "quality_enum": "NewEnumerator4"
   },
   {
    "key": "equipment:91",
@@ -593,7 +664,8 @@
    "global_id": 91,
    "field": "bullet_rate",
    "raw": 1.7999999523162842,
-   "catalogue_id": "eq_0091"
+   "catalogue_id": "eq_0091",
+   "quality_enum": "NewEnumerator0"
   },
   {
    "key": "equipment:92",
@@ -601,7 +673,8 @@
    "global_id": 92,
    "field": "bullet_rate",
    "raw": 1.7999999523162842,
-   "catalogue_id": "eq_0092"
+   "catalogue_id": "eq_0092",
+   "quality_enum": "NewEnumerator0"
   },
   {
    "key": "equipment:94",
@@ -609,7 +682,8 @@
    "global_id": 94,
    "field": "bullet_rate",
    "raw": 0.5,
-   "catalogue_id": "eq_0094"
+   "catalogue_id": "eq_0094",
+   "quality_enum": "NewEnumerator3"
   },
   {
    "key": "equipment:95",
@@ -617,7 +691,8 @@
    "global_id": 95,
    "field": "bullet_rate",
    "raw": 0.5,
-   "catalogue_id": "eq_0095"
+   "catalogue_id": "eq_0095",
+   "quality_enum": "NewEnumerator3"
   },
   {
    "key": "equipment:96",
@@ -625,7 +700,8 @@
    "global_id": 96,
    "field": "bullet_rate",
    "raw": 1.0,
-   "catalogue_id": "eq_0096"
+   "catalogue_id": "eq_0096",
+   "quality_enum": "NewEnumerator0"
   },
   {
    "key": "equipment:97",
@@ -633,7 +709,8 @@
    "global_id": 97,
    "field": "bullet_rate",
    "raw": 1.2999999523162842,
-   "catalogue_id": "eq_0097"
+   "catalogue_id": "eq_0097",
+   "quality_enum": "NewEnumerator6"
   },
   {
    "key": "equipment:98",
@@ -641,7 +718,8 @@
    "global_id": 98,
    "field": "bullet_rate",
    "raw": 0.6000000238418579,
-   "catalogue_id": "eq_0098"
+   "catalogue_id": "eq_0098",
+   "quality_enum": "NewEnumerator3"
   },
   {
    "key": "equipment:99",
@@ -649,7 +727,8 @@
    "global_id": 99,
    "field": "bullet_rate",
    "raw": 0.699999988079071,
-   "catalogue_id": "eq_0099"
+   "catalogue_id": "eq_0099",
+   "quality_enum": "NewEnumerator6"
   },
   {
    "key": "equipment:101",
@@ -657,7 +736,8 @@
    "global_id": 101,
    "field": "bullet_rate",
    "raw": 1.2999999523162842,
-   "catalogue_id": "eq_0101"
+   "catalogue_id": "eq_0101",
+   "quality_enum": "NewEnumerator4"
   },
   {
    "key": "equipment:102",
@@ -665,7 +745,8 @@
    "global_id": 102,
    "field": "bullet_rate",
    "raw": 1.5,
-   "catalogue_id": "eq_0102"
+   "catalogue_id": "eq_0102",
+   "quality_enum": "NewEnumerator5"
   },
   {
    "key": "equipment:107",
@@ -673,7 +754,8 @@
    "global_id": 107,
    "field": "bullet_rate",
    "raw": 0.6000000238418579,
-   "catalogue_id": "eq_0107"
+   "catalogue_id": "eq_0107",
+   "quality_enum": "NewEnumerator6"
   },
   {
    "key": "equipment:108",
@@ -681,7 +763,8 @@
    "global_id": 108,
    "field": "bullet_rate",
    "raw": 1.2000000476837158,
-   "catalogue_id": "eq_0108"
+   "catalogue_id": "eq_0108",
+   "quality_enum": "NewEnumerator7"
   },
   {
    "key": "equipment:109",
@@ -689,7 +772,8 @@
    "global_id": 109,
    "field": "bullet_rate",
    "raw": 1.0,
-   "catalogue_id": "eq_0109"
+   "catalogue_id": "eq_0109",
+   "quality_enum": "NewEnumerator5"
   },
   {
    "key": "equipment:110",
@@ -697,7 +781,8 @@
    "global_id": 110,
    "field": "bullet_rate",
    "raw": 1.100000023841858,
-   "catalogue_id": "eq_0110"
+   "catalogue_id": "eq_0110",
+   "quality_enum": "NewEnumerator7"
   },
   {
    "key": "equipment:112",
@@ -705,7 +790,8 @@
    "global_id": 112,
    "field": "bullet_rate",
    "raw": 0.5,
-   "catalogue_id": "eq_0112"
+   "catalogue_id": "eq_0112",
+   "quality_enum": "NewEnumerator3"
   },
   {
    "key": "equipment:113",
@@ -713,7 +799,8 @@
    "global_id": 113,
    "field": "bullet_rate",
    "raw": 0.699999988079071,
-   "catalogue_id": "eq_0113"
+   "catalogue_id": "eq_0113",
+   "quality_enum": "NewEnumerator7"
   },
   {
    "key": "equipment:114",
@@ -721,7 +808,8 @@
    "global_id": 114,
    "field": "bullet_rate",
    "raw": 1.0,
-   "catalogue_id": "eq_0114"
+   "catalogue_id": "eq_0114",
+   "quality_enum": "NewEnumerator5"
   },
   {
    "key": "equipment:115",
@@ -729,7 +817,8 @@
    "global_id": 115,
    "field": "bullet_rate",
    "raw": 1.0,
-   "catalogue_id": "eq_0115"
+   "catalogue_id": "eq_0115",
+   "quality_enum": "NewEnumerator4"
   },
   {
    "key": "equipment:118",
@@ -737,7 +826,8 @@
    "global_id": 118,
    "field": "bullet_rate",
    "raw": 1.100000023841858,
-   "catalogue_id": "eq_0118"
+   "catalogue_id": "eq_0118",
+   "quality_enum": "NewEnumerator6"
   },
   {
    "key": "equipment:119",
@@ -745,7 +835,8 @@
    "global_id": 119,
    "field": "bullet_rate",
    "raw": 1.2999999523162842,
-   "catalogue_id": "eq_0119"
+   "catalogue_id": "eq_0119",
+   "quality_enum": "NewEnumerator4"
   },
   {
    "key": "equipment:120",
@@ -753,7 +844,8 @@
    "global_id": 120,
    "field": "bullet_rate",
    "raw": 0.8999999761581421,
-   "catalogue_id": "eq_0120"
+   "catalogue_id": "eq_0120",
+   "quality_enum": "NewEnumerator0"
   },
   {
    "key": "equipment:121",
@@ -761,7 +853,8 @@
    "global_id": 121,
    "field": "bullet_rate",
    "raw": 1.2000000476837158,
-   "catalogue_id": "eq_0121"
+   "catalogue_id": "eq_0121",
+   "quality_enum": "NewEnumerator5"
   },
   {
    "key": "equipment:122",
@@ -769,7 +862,8 @@
    "global_id": 122,
    "field": "bullet_rate",
    "raw": 1.5,
-   "catalogue_id": "eq_0122"
+   "catalogue_id": "eq_0122",
+   "quality_enum": "NewEnumerator7"
   },
   {
    "key": "equipment:123",
@@ -777,7 +871,8 @@
    "global_id": 123,
    "field": "bullet_rate",
    "raw": 1.0,
-   "catalogue_id": "eq_0123"
+   "catalogue_id": "eq_0123",
+   "quality_enum": "NewEnumerator5"
   },
   {
    "key": "equipment:124",
@@ -785,7 +880,8 @@
    "global_id": 124,
    "field": "bullet_rate",
    "raw": 1.0,
-   "catalogue_id": "eq_0124"
+   "catalogue_id": "eq_0124",
+   "quality_enum": "NewEnumerator3"
   },
   {
    "key": "equipment:125",
@@ -793,7 +889,8 @@
    "global_id": 125,
    "field": "bullet_rate",
    "raw": 0.20000000298023224,
-   "catalogue_id": "eq_0125"
+   "catalogue_id": "eq_0125",
+   "quality_enum": "NewEnumerator3"
   },
   {
    "key": "equipment:127",
@@ -801,7 +898,8 @@
    "global_id": 127,
    "field": "bullet_rate",
    "raw": 1.0,
-   "catalogue_id": "eq_0127"
+   "catalogue_id": "eq_0127",
+   "quality_enum": "NewEnumerator7"
   },
   {
    "key": "equipment:128",
@@ -809,7 +907,8 @@
    "global_id": 128,
    "field": "bullet_rate",
    "raw": 0.800000011920929,
-   "catalogue_id": "eq_0128"
+   "catalogue_id": "eq_0128",
+   "quality_enum": "NewEnumerator3"
   },
   {
    "key": "equipment:129",
@@ -817,7 +916,8 @@
    "global_id": 129,
    "field": "bullet_rate",
    "raw": 2.0,
-   "catalogue_id": "eq_0129"
+   "catalogue_id": "eq_0129",
+   "quality_enum": "NewEnumerator7"
   },
   {
    "key": "equipment:130",
@@ -825,7 +925,8 @@
    "global_id": 130,
    "field": "bullet_rate",
    "raw": 1.2999999523162842,
-   "catalogue_id": "eq_0130"
+   "catalogue_id": "eq_0130",
+   "quality_enum": "NewEnumerator5"
   },
   {
    "key": "equipment:132",
@@ -833,7 +934,8 @@
    "global_id": 132,
    "field": "bullet_rate",
    "raw": 1.0,
-   "catalogue_id": "eq_0132"
+   "catalogue_id": "eq_0132",
+   "quality_enum": "NewEnumerator3"
   },
   {
    "key": "equipment:133",
@@ -841,7 +943,8 @@
    "global_id": 133,
    "field": "bullet_rate",
    "raw": 1.100000023841858,
-   "catalogue_id": "eq_0133"
+   "catalogue_id": "eq_0133",
+   "quality_enum": "NewEnumerator4"
   },
   {
    "key": "equipment:134",
@@ -849,7 +952,8 @@
    "global_id": 134,
    "field": "bullet_rate",
    "raw": 1.0,
-   "catalogue_id": "eq_0134"
+   "catalogue_id": "eq_0134",
+   "quality_enum": "NewEnumerator0"
   },
   {
    "key": "equipment:136",
@@ -857,7 +961,8 @@
    "global_id": 136,
    "field": "bullet_rate",
    "raw": 1.100000023841858,
-   "catalogue_id": "eq_0136"
+   "catalogue_id": "eq_0136",
+   "quality_enum": "NewEnumerator0"
   },
   {
    "key": "equipment:137",
@@ -865,7 +970,8 @@
    "global_id": 137,
    "field": "bullet_rate",
    "raw": 0.6000000238418579,
-   "catalogue_id": "eq_0137"
+   "catalogue_id": "eq_0137",
+   "quality_enum": "NewEnumerator5"
   },
   {
    "key": "equipment:138",
@@ -873,7 +979,8 @@
    "global_id": 138,
    "field": "bullet_rate",
    "raw": 1.0,
-   "catalogue_id": "eq_0138"
+   "catalogue_id": "eq_0138",
+   "quality_enum": "NewEnumerator3"
   },
   {
    "key": "equipment:139",
@@ -881,7 +988,8 @@
    "global_id": 139,
    "field": "bullet_rate",
    "raw": 1.0,
-   "catalogue_id": "eq_0139"
+   "catalogue_id": "eq_0139",
+   "quality_enum": "NewEnumerator4"
   },
   {
    "key": "equipment:140",
@@ -889,7 +997,8 @@
    "global_id": 140,
    "field": "bullet_rate",
    "raw": 0.30000001192092896,
-   "catalogue_id": "eq_0140"
+   "catalogue_id": "eq_0140",
+   "quality_enum": "NewEnumerator0"
   },
   {
    "key": "equipment:141",
@@ -897,7 +1006,8 @@
    "global_id": 141,
    "field": "bullet_rate",
    "raw": 1.0,
-   "catalogue_id": "eq_0141"
+   "catalogue_id": "eq_0141",
+   "quality_enum": "NewEnumerator5"
   },
   {
    "key": "equipment:142",
@@ -905,7 +1015,8 @@
    "global_id": 142,
    "field": "bullet_rate",
    "raw": 0.8999999761581421,
-   "catalogue_id": "eq_0142"
+   "catalogue_id": "eq_0142",
+   "quality_enum": "NewEnumerator6"
   },
   {
    "key": "equipment:143",
@@ -913,7 +1024,8 @@
    "global_id": 143,
    "field": "bullet_rate",
    "raw": 1.100000023841858,
-   "catalogue_id": "eq_0143"
+   "catalogue_id": "eq_0143",
+   "quality_enum": "NewEnumerator7"
   },
   {
    "key": "equipment:144",
@@ -921,7 +1033,8 @@
    "global_id": 144,
    "field": "bullet_rate",
    "raw": 1.2000000476837158,
-   "catalogue_id": "eq_0144"
+   "catalogue_id": "eq_0144",
+   "quality_enum": "NewEnumerator6"
   },
   {
    "key": "equipment:145",
@@ -929,7 +1042,8 @@
    "global_id": 145,
    "field": "bullet_rate",
    "raw": 1.100000023841858,
-   "catalogue_id": "eq_0145"
+   "catalogue_id": "eq_0145",
+   "quality_enum": "NewEnumerator7"
   },
   {
    "key": "equipment:146",
@@ -937,7 +1051,8 @@
    "global_id": 146,
    "field": "bullet_rate",
    "raw": 0.4000000059604645,
-   "catalogue_id": "eq_0146"
+   "catalogue_id": "eq_0146",
+   "quality_enum": "NewEnumerator6"
   },
   {
    "key": "equipment:147",
@@ -945,7 +1060,8 @@
    "global_id": 147,
    "field": "bullet_rate",
    "raw": 1.0,
-   "catalogue_id": "eq_0147"
+   "catalogue_id": "eq_0147",
+   "quality_enum": "NewEnumerator4"
   },
   {
    "key": "equipment:148",
@@ -953,7 +1069,8 @@
    "global_id": 148,
    "field": "bullet_rate",
    "raw": 1.0,
-   "catalogue_id": "eq_0148"
+   "catalogue_id": "eq_0148",
+   "quality_enum": "NewEnumerator4"
   },
   {
    "key": "equipment:149",
@@ -961,7 +1078,8 @@
    "global_id": 149,
    "field": "bullet_rate",
    "raw": 1.0,
-   "catalogue_id": "eq_0149"
+   "catalogue_id": "eq_0149",
+   "quality_enum": "NewEnumerator4"
   },
   {
    "key": "equipment:150",
@@ -969,7 +1087,8 @@
    "global_id": 150,
    "field": "bullet_rate",
    "raw": 1.5,
-   "catalogue_id": "eq_0150"
+   "catalogue_id": "eq_0150",
+   "quality_enum": "NewEnumerator0"
   },
   {
    "key": "equipment:151",
@@ -977,7 +1096,8 @@
    "global_id": 151,
    "field": "bullet_rate",
    "raw": 1.2999999523162842,
-   "catalogue_id": "eq_0151"
+   "catalogue_id": "eq_0151",
+   "quality_enum": "NewEnumerator7"
   },
   {
    "key": "equipment:152",
@@ -985,7 +1105,8 @@
    "global_id": 152,
    "field": "bullet_rate",
    "raw": 0.8999999761581421,
-   "catalogue_id": "eq_0152"
+   "catalogue_id": "eq_0152",
+   "quality_enum": "NewEnumerator0"
   },
   {
    "key": "equipment:153",
@@ -993,7 +1114,8 @@
    "global_id": 153,
    "field": "bullet_rate",
    "raw": 1.5,
-   "catalogue_id": "eq_0153"
+   "catalogue_id": "eq_0153",
+   "quality_enum": "NewEnumerator6"
   },
   {
    "key": "equipment:154",
@@ -1001,7 +1123,8 @@
    "global_id": 154,
    "field": "bullet_rate",
    "raw": 0.8999999761581421,
-   "catalogue_id": "eq_0154"
+   "catalogue_id": "eq_0154",
+   "quality_enum": "NewEnumerator4"
   },
   {
    "key": "equipment:155",
@@ -1009,7 +1132,8 @@
    "global_id": 155,
    "field": "bullet_rate",
    "raw": 1.0,
-   "catalogue_id": "eq_0155"
+   "catalogue_id": "eq_0155",
+   "quality_enum": "NewEnumerator4"
   },
   {
    "key": "equipment:156",
@@ -1017,7 +1141,8 @@
    "global_id": 156,
    "field": "bullet_rate",
    "raw": 0.30000001192092896,
-   "catalogue_id": "eq_0156"
+   "catalogue_id": "eq_0156",
+   "quality_enum": "NewEnumerator0"
   },
   {
    "key": "equipment:157",
@@ -1025,7 +1150,8 @@
    "global_id": 157,
    "field": "bullet_rate",
    "raw": 0.800000011920929,
-   "catalogue_id": "eq_0157"
+   "catalogue_id": "eq_0157",
+   "quality_enum": "NewEnumerator5"
   },
   {
    "key": "equipment:158",
@@ -1033,7 +1159,8 @@
    "global_id": 158,
    "field": "bullet_rate",
    "raw": 1.5,
-   "catalogue_id": "eq_0158"
+   "catalogue_id": "eq_0158",
+   "quality_enum": "NewEnumerator7"
   },
   {
    "key": "equipment:159",
@@ -1041,7 +1168,8 @@
    "global_id": 159,
    "field": "bullet_rate",
    "raw": 1.2000000476837158,
-   "catalogue_id": "eq_0159"
+   "catalogue_id": "eq_0159",
+   "quality_enum": "NewEnumerator3"
   },
   {
    "key": "equipment:160",
@@ -1049,7 +1177,8 @@
    "global_id": 160,
    "field": "bullet_rate",
    "raw": 1.2000000476837158,
-   "catalogue_id": "eq_0160"
+   "catalogue_id": "eq_0160",
+   "quality_enum": "NewEnumerator5"
   },
   {
    "key": "equipment:161",
@@ -1057,7 +1186,8 @@
    "global_id": 161,
    "field": "bullet_rate",
    "raw": 0.800000011920929,
-   "catalogue_id": "eq_0161"
+   "catalogue_id": "eq_0161",
+   "quality_enum": "NewEnumerator7"
   },
   {
    "key": "equipment:162",
@@ -1065,7 +1195,8 @@
    "global_id": 162,
    "field": "bullet_rate",
    "raw": 2.0,
-   "catalogue_id": "eq_0162"
+   "catalogue_id": "eq_0162",
+   "quality_enum": "NewEnumerator4"
   },
   {
    "key": "equipment:163",
@@ -1073,7 +1204,8 @@
    "global_id": 163,
    "field": "bullet_rate",
    "raw": 1.2999999523162842,
-   "catalogue_id": "eq_0163"
+   "catalogue_id": "eq_0163",
+   "quality_enum": "NewEnumerator5"
   },
   {
    "key": "equipment:164",
@@ -1081,7 +1213,8 @@
    "global_id": 164,
    "field": "bullet_rate",
    "raw": 1.0,
-   "catalogue_id": "eq_0164"
+   "catalogue_id": "eq_0164",
+   "quality_enum": "NewEnumerator4"
   },
   {
    "key": "equipment:165",
@@ -1089,7 +1222,8 @@
    "global_id": 165,
    "field": "bullet_rate",
    "raw": 0.5,
-   "catalogue_id": "eq_0165"
+   "catalogue_id": "eq_0165",
+   "quality_enum": "NewEnumerator6"
   },
   {
    "key": "equipment:166",
@@ -1097,7 +1231,8 @@
    "global_id": 166,
    "field": "bullet_rate",
    "raw": 1.0,
-   "catalogue_id": "eq_0166"
+   "catalogue_id": "eq_0166",
+   "quality_enum": "NewEnumerator4"
   },
   {
    "key": "equipment:167",
@@ -1105,7 +1240,8 @@
    "global_id": 167,
    "field": "bullet_rate",
    "raw": 1.7999999523162842,
-   "catalogue_id": "eq_0167"
+   "catalogue_id": "eq_0167",
+   "quality_enum": "NewEnumerator6"
   },
   {
    "key": "equipment:168",
@@ -1113,7 +1249,8 @@
    "global_id": 168,
    "field": "bullet_rate",
    "raw": 2.0,
-   "catalogue_id": "eq_0168"
+   "catalogue_id": "eq_0168",
+   "quality_enum": "NewEnumerator7"
   },
   {
    "key": "equipment:169",
@@ -1121,7 +1258,8 @@
    "global_id": 169,
    "field": "bullet_rate",
    "raw": 1.0,
-   "catalogue_id": "eq_0169"
+   "catalogue_id": "eq_0169",
+   "quality_enum": "NewEnumerator7"
   },
   {
    "key": "equipment:170",
@@ -1129,7 +1267,8 @@
    "global_id": 170,
    "field": "bullet_rate",
    "raw": 1.100000023841858,
-   "catalogue_id": "eq_0170"
+   "catalogue_id": "eq_0170",
+   "quality_enum": "NewEnumerator5"
   },
   {
    "key": "equipment:171",
@@ -1137,7 +1276,8 @@
    "global_id": 171,
    "field": "bullet_rate",
    "raw": 2.0,
-   "catalogue_id": "eq_0171"
+   "catalogue_id": "eq_0171",
+   "quality_enum": "NewEnumerator5"
   },
   {
    "key": "equipment:172",
@@ -1145,7 +1285,8 @@
    "global_id": 172,
    "field": "bullet_rate",
    "raw": 1.7999999523162842,
-   "catalogue_id": "eq_0172"
+   "catalogue_id": "eq_0172",
+   "quality_enum": "NewEnumerator6"
   },
   {
    "key": "equipment:173",
@@ -1153,7 +1294,8 @@
    "global_id": 173,
    "field": "bullet_rate",
    "raw": 1.2000000476837158,
-   "catalogue_id": "eq_0173"
+   "catalogue_id": "eq_0173",
+   "quality_enum": "NewEnumerator7"
   },
   {
    "key": "equipment:175",
@@ -1161,7 +1303,8 @@
    "global_id": 175,
    "field": "bullet_rate",
    "raw": 1.600000023841858,
-   "catalogue_id": "eq_0175"
+   "catalogue_id": "eq_0175",
+   "quality_enum": "NewEnumerator7"
   },
   {
    "key": "equipment:176",
@@ -1169,7 +1312,8 @@
    "global_id": 176,
    "field": "bullet_rate",
    "raw": 2.0,
-   "catalogue_id": "eq_0176"
+   "catalogue_id": "eq_0176",
+   "quality_enum": "NewEnumerator5"
   },
   {
    "key": "equipment:177",
@@ -1177,7 +1321,8 @@
    "global_id": 177,
    "field": "bullet_rate",
    "raw": 2.0,
-   "catalogue_id": "eq_0177"
+   "catalogue_id": "eq_0177",
+   "quality_enum": "NewEnumerator5"
   },
   {
    "key": "equipment:178",
@@ -1185,7 +1330,8 @@
    "global_id": 178,
    "field": "bullet_rate",
    "raw": 2.0,
-   "catalogue_id": "eq_0178"
+   "catalogue_id": "eq_0178",
+   "quality_enum": "NewEnumerator7"
   },
   {
    "key": "equipment:179",
@@ -1193,7 +1339,8 @@
    "global_id": 179,
    "field": "bullet_rate",
    "raw": 2.0,
-   "catalogue_id": "eq_0179"
+   "catalogue_id": "eq_0179",
+   "quality_enum": "NewEnumerator5"
   },
   {
    "key": "equipment:180",
@@ -1201,7 +1348,8 @@
    "global_id": 180,
    "field": "bullet_rate",
    "raw": 2.0,
-   "catalogue_id": "eq_0180"
+   "catalogue_id": "eq_0180",
+   "quality_enum": "NewEnumerator6"
   },
   {
    "key": "equipment:185",
@@ -1209,7 +1357,8 @@
    "global_id": 185,
    "field": "bullet_rate",
    "raw": 1.5,
-   "catalogue_id": "eq_0185"
+   "catalogue_id": "eq_0185",
+   "quality_enum": "NewEnumerator6"
   },
   {
    "key": "equipment:187",
@@ -1217,7 +1366,8 @@
    "global_id": 187,
    "field": "bullet_rate",
    "raw": 1.600000023841858,
-   "catalogue_id": "eq_0187"
+   "catalogue_id": "eq_0187",
+   "quality_enum": "NewEnumerator6"
   },
   {
    "key": "equipment:188",
@@ -1225,7 +1375,8 @@
    "global_id": 188,
    "field": "bullet_rate",
    "raw": 0.800000011920929,
-   "catalogue_id": "eq_0188"
+   "catalogue_id": "eq_0188",
+   "quality_enum": "NewEnumerator7"
   },
   {
    "key": "equipment:190",
@@ -1233,7 +1384,8 @@
    "global_id": 190,
    "field": "bullet_rate",
    "raw": 1.0,
-   "catalogue_id": "eq_0190"
+   "catalogue_id": "eq_0190",
+   "quality_enum": "NewEnumerator7"
   },
   {
    "key": "equipment:191",
@@ -1241,7 +1393,8 @@
    "global_id": 191,
    "field": "bullet_rate",
    "raw": 2.0,
-   "catalogue_id": "eq_0191"
+   "catalogue_id": "eq_0191",
+   "quality_enum": "NewEnumerator6"
   },
   {
    "key": "equipment:192",
@@ -1249,7 +1402,8 @@
    "global_id": 192,
    "field": "bullet_rate",
    "raw": 1.5,
-   "catalogue_id": "eq_0192"
+   "catalogue_id": "eq_0192",
+   "quality_enum": "NewEnumerator7"
   },
   {
    "key": "equipment:193",
@@ -1257,7 +1411,8 @@
    "global_id": 193,
    "field": "bullet_rate",
    "raw": 1.2000000476837158,
-   "catalogue_id": "eq_0193"
+   "catalogue_id": "eq_0193",
+   "quality_enum": "NewEnumerator4"
   },
   {
    "key": "equipment:203",
@@ -1265,7 +1420,8 @@
    "global_id": 203,
    "field": "bullet_rate",
    "raw": 0.5,
-   "catalogue_id": "eq_0203"
+   "catalogue_id": "eq_0203",
+   "quality_enum": "NewEnumerator7"
   },
   {
    "key": "equipment:207",
@@ -1273,7 +1429,8 @@
    "global_id": 207,
    "field": "bullet_rate",
    "raw": 0.30000001192092896,
-   "catalogue_id": "eq_0207"
+   "catalogue_id": "eq_0207",
+   "quality_enum": "NewEnumerator3"
   },
   {
    "key": "equipment:211",
@@ -1281,7 +1438,8 @@
    "global_id": 211,
    "field": "bullet_rate",
    "raw": 0.20000000298023224,
-   "catalogue_id": "eq_0211"
+   "catalogue_id": "eq_0211",
+   "quality_enum": "NewEnumerator0"
   },
   {
    "key": "equipment:213",
@@ -1289,7 +1447,8 @@
    "global_id": 213,
    "field": "bullet_rate",
    "raw": 0.30000001192092896,
-   "catalogue_id": "eq_0213"
+   "catalogue_id": "eq_0213",
+   "quality_enum": "NewEnumerator4"
   },
   {
    "key": "equipment:214",
@@ -1297,7 +1456,8 @@
    "global_id": 214,
    "field": "bullet_rate",
    "raw": 0.30000001192092896,
-   "catalogue_id": "eq_0214"
+   "catalogue_id": "eq_0214",
+   "quality_enum": "NewEnumerator5"
   },
   {
    "key": "equipment:216",
@@ -1305,7 +1465,8 @@
    "global_id": 216,
    "field": "bullet_rate",
    "raw": 0.30000001192092896,
-   "catalogue_id": "eq_0216"
+   "catalogue_id": "eq_0216",
+   "quality_enum": "NewEnumerator7"
   },
   {
    "key": "equipment:217",
@@ -1313,7 +1474,8 @@
    "global_id": 217,
    "field": "bullet_rate",
    "raw": 0.5,
-   "catalogue_id": "eq_0217"
+   "catalogue_id": "eq_0217",
+   "quality_enum": "NewEnumerator3"
   },
   {
    "key": "equipment:218",
@@ -1321,7 +1483,8 @@
    "global_id": 218,
    "field": "bullet_rate",
    "raw": 0.20000000298023224,
-   "catalogue_id": "eq_0218"
+   "catalogue_id": "eq_0218",
+   "quality_enum": "NewEnumerator7"
   },
   {
    "key": "equipment:219",
@@ -1329,7 +1492,8 @@
    "global_id": 219,
    "field": "bullet_rate",
    "raw": 0.30000001192092896,
-   "catalogue_id": "eq_0219"
+   "catalogue_id": "eq_0219",
+   "quality_enum": "NewEnumerator7"
   },
   {
    "key": "equipment:226",
@@ -1337,7 +1501,8 @@
    "global_id": 226,
    "field": "bullet_rate",
    "raw": 0.699999988079071,
-   "catalogue_id": "eq_0226"
+   "catalogue_id": "eq_0226",
+   "quality_enum": "NewEnumerator5"
   },
   {
    "key": "equipment:231",
@@ -1345,7 +1510,8 @@
    "global_id": 231,
    "field": "bullet_rate",
    "raw": 1.899999976158142,
-   "catalogue_id": "eq_0231"
+   "catalogue_id": "eq_0231",
+   "quality_enum": "NewEnumerator7"
   },
   {
    "key": "equipment:233",
@@ -1353,7 +1519,8 @@
    "global_id": 233,
    "field": "bullet_rate",
    "raw": 0.20000000298023224,
-   "catalogue_id": "eq_0233"
+   "catalogue_id": "eq_0233",
+   "quality_enum": "NewEnumerator0"
   },
   {
    "key": "equipment:236",
@@ -1361,7 +1528,8 @@
    "global_id": 236,
    "field": "bullet_rate",
    "raw": 0.5,
-   "catalogue_id": "eq_0236"
+   "catalogue_id": "eq_0236",
+   "quality_enum": "NewEnumerator3"
   },
   {
    "key": "equipment:246",
@@ -1369,7 +1537,8 @@
    "global_id": 246,
    "field": "bullet_rate",
    "raw": 0.5,
-   "catalogue_id": "eq_0246"
+   "catalogue_id": "eq_0246",
+   "quality_enum": "NewEnumerator6"
   },
   {
    "key": "equipment:251",
@@ -1377,7 +1546,8 @@
    "global_id": 251,
    "field": "bullet_rate",
    "raw": 0.10000000149011612,
-   "catalogue_id": "eq_0251"
+   "catalogue_id": "eq_0251",
+   "quality_enum": "NewEnumerator7"
   },
   {
    "key": "equipment:258",
@@ -1385,7 +1555,8 @@
    "global_id": 258,
    "field": "bullet_rate",
    "raw": 0.10000000149011612,
-   "catalogue_id": "eq_0258"
+   "catalogue_id": "eq_0258",
+   "quality_enum": "NewEnumerator6"
   },
   {
    "key": "equipment:260",
@@ -1393,7 +1564,8 @@
    "global_id": 260,
    "field": "bullet_rate",
    "raw": 0.10000000149011612,
-   "catalogue_id": "eq_0260"
+   "catalogue_id": "eq_0260",
+   "quality_enum": "NewEnumerator5"
   },
   {
    "key": "equipment:269",
@@ -1401,7 +1573,8 @@
    "global_id": 269,
    "field": "bullet_rate",
    "raw": 0.5,
-   "catalogue_id": "eq_0269"
+   "catalogue_id": "eq_0269",
+   "quality_enum": "NewEnumerator3"
   },
   {
    "key": "equipment:272",
@@ -1409,7 +1582,8 @@
    "global_id": 272,
    "field": "bullet_rate",
    "raw": 1.0,
-   "catalogue_id": "eq_0272"
+   "catalogue_id": "eq_0272",
+   "quality_enum": "NewEnumerator5"
   },
   {
    "key": "equipment:273",
@@ -1417,7 +1591,8 @@
    "global_id": 273,
    "field": "bullet_rate",
    "raw": 0.30000001192092896,
-   "catalogue_id": "eq_0273"
+   "catalogue_id": "eq_0273",
+   "quality_enum": "NewEnumerator5"
   },
   {
    "key": "equipment:275",
@@ -1425,7 +1600,8 @@
    "global_id": 275,
    "field": "bullet_rate",
    "raw": 0.699999988079071,
-   "catalogue_id": "eq_0275"
+   "catalogue_id": "eq_0275",
+   "quality_enum": "NewEnumerator3"
   },
   {
    "key": "equipment:276",
@@ -1433,7 +1609,8 @@
    "global_id": 276,
    "field": "bullet_rate",
    "raw": 0.6000000238418579,
-   "catalogue_id": "eq_0276"
+   "catalogue_id": "eq_0276",
+   "quality_enum": "NewEnumerator4"
   },
   {
    "key": "equipment:282",
@@ -1441,7 +1618,8 @@
    "global_id": 282,
    "field": "bullet_rate",
    "raw": 1.899999976158142,
-   "catalogue_id": "eq_0282"
+   "catalogue_id": "eq_0282",
+   "quality_enum": "NewEnumerator5"
   },
   {
    "key": "equipment:283",
@@ -1449,7 +1627,8 @@
    "global_id": 283,
    "field": "bullet_rate",
    "raw": 0.800000011920929,
-   "catalogue_id": "eq_0283"
+   "catalogue_id": "eq_0283",
+   "quality_enum": "NewEnumerator7"
   },
   {
    "key": "equipment:285",
@@ -1457,7 +1636,8 @@
    "global_id": 285,
    "field": "bullet_rate",
    "raw": 2.0,
-   "catalogue_id": "eq_0285"
+   "catalogue_id": "eq_0285",
+   "quality_enum": "NewEnumerator4"
   },
   {
    "key": "equipment:286",
@@ -1465,7 +1645,8 @@
    "global_id": 286,
    "field": "bullet_rate",
    "raw": 0.4000000059604645,
-   "catalogue_id": "eq_0286"
+   "catalogue_id": "eq_0286",
+   "quality_enum": "NewEnumerator3"
   },
   {
    "key": "equipment:288",
@@ -1473,7 +1654,8 @@
    "global_id": 288,
    "field": "bullet_rate",
    "raw": 0.800000011920929,
-   "catalogue_id": "eq_0288"
+   "catalogue_id": "eq_0288",
+   "quality_enum": "NewEnumerator4"
   },
   {
    "key": "equipment:289",
@@ -1481,7 +1663,8 @@
    "global_id": 289,
    "field": "bullet_rate",
    "raw": 1.5,
-   "catalogue_id": "eq_0289"
+   "catalogue_id": "eq_0289",
+   "quality_enum": "NewEnumerator3"
   },
   {
    "key": "equipment:290",
@@ -1489,7 +1672,8 @@
    "global_id": 290,
    "field": "bullet_rate",
    "raw": 0.5,
-   "catalogue_id": "eq_0290"
+   "catalogue_id": "eq_0290",
+   "quality_enum": "NewEnumerator5"
   },
   {
    "key": "equipment:293",
@@ -1497,7 +1681,8 @@
    "global_id": 293,
    "field": "bullet_rate",
    "raw": 0.10000000149011612,
-   "catalogue_id": "eq_0293"
+   "catalogue_id": "eq_0293",
+   "quality_enum": "NewEnumerator4"
   },
   {
    "key": "equipment:294",
@@ -1505,7 +1690,8 @@
    "global_id": 294,
    "field": "bullet_rate",
    "raw": 0.8999999761581421,
-   "catalogue_id": "eq_0294"
+   "catalogue_id": "eq_0294",
+   "quality_enum": "NewEnumerator4"
   },
   {
    "key": "equipment:296",
@@ -1513,7 +1699,8 @@
    "global_id": 296,
    "field": "bullet_rate",
    "raw": 2.0,
-   "catalogue_id": "eq_0296"
+   "catalogue_id": "eq_0296",
+   "quality_enum": "NewEnumerator0"
   },
   {
    "key": "equipment:297",
@@ -1521,7 +1708,8 @@
    "global_id": 297,
    "field": "bullet_rate",
    "raw": 1.899999976158142,
-   "catalogue_id": "eq_0297"
+   "catalogue_id": "eq_0297",
+   "quality_enum": "NewEnumerator3"
   },
   {
    "key": "equipment:298",
@@ -1529,7 +1717,8 @@
    "global_id": 298,
    "field": "bullet_rate",
    "raw": 1.7999999523162842,
-   "catalogue_id": "eq_0298"
+   "catalogue_id": "eq_0298",
+   "quality_enum": "NewEnumerator4"
   },
   {
    "key": "equipment:299",
@@ -1537,7 +1726,8 @@
    "global_id": 299,
    "field": "bullet_rate",
    "raw": 1.7000000476837158,
-   "catalogue_id": "eq_0299"
+   "catalogue_id": "eq_0299",
+   "quality_enum": "NewEnumerator5"
   },
   {
    "key": "equipment:300",
@@ -1545,7 +1735,8 @@
    "global_id": 300,
    "field": "bullet_rate",
    "raw": 1.600000023841858,
-   "catalogue_id": "eq_0300"
+   "catalogue_id": "eq_0300",
+   "quality_enum": "NewEnumerator6"
   },
   {
    "key": "equipment:301",
@@ -1553,7 +1744,8 @@
    "global_id": 301,
    "field": "bullet_rate",
    "raw": 1.5,
-   "catalogue_id": "eq_0301"
+   "catalogue_id": "eq_0301",
+   "quality_enum": "NewEnumerator7"
   },
   {
    "key": "equipment:302",
@@ -1561,7 +1753,8 @@
    "global_id": 302,
    "field": "bullet_rate",
    "raw": 1.0,
-   "catalogue_id": "eq_0302"
+   "catalogue_id": "eq_0302",
+   "quality_enum": "NewEnumerator3"
   },
   {
    "key": "equipment:304",
@@ -1569,7 +1762,8 @@
    "global_id": 304,
    "field": "bullet_rate",
    "raw": 1.2999999523162842,
-   "catalogue_id": "eq_0304"
+   "catalogue_id": "eq_0304",
+   "quality_enum": "NewEnumerator3"
   },
   {
    "key": "equipment:306",
@@ -1577,7 +1771,8 @@
    "global_id": 306,
    "field": "bullet_rate",
    "raw": 1.2000000476837158,
-   "catalogue_id": "eq_0306"
+   "catalogue_id": "eq_0306",
+   "quality_enum": "NewEnumerator4"
   },
   {
    "key": "equipment:307",
@@ -1585,7 +1780,8 @@
    "global_id": 307,
    "field": "bullet_rate",
    "raw": 2.0,
-   "catalogue_id": "eq_0307"
+   "catalogue_id": "eq_0307",
+   "quality_enum": "NewEnumerator4"
   },
   {
    "key": "equipment:308",
@@ -1593,7 +1789,8 @@
    "global_id": 308,
    "field": "bullet_rate",
    "raw": 1.2999999523162842,
-   "catalogue_id": "eq_0308"
+   "catalogue_id": "eq_0308",
+   "quality_enum": "NewEnumerator0"
   },
   {
    "key": "equipment:309",
@@ -1601,7 +1798,8 @@
    "global_id": 309,
    "field": "bullet_rate",
    "raw": 1.2999999523162842,
-   "catalogue_id": "eq_0309"
+   "catalogue_id": "eq_0309",
+   "quality_enum": "NewEnumerator0"
   },
   {
    "key": "equipment:310",
@@ -1609,7 +1807,8 @@
    "global_id": 310,
    "field": "bullet_rate",
    "raw": 0.699999988079071,
-   "catalogue_id": "eq_0310"
+   "catalogue_id": "eq_0310",
+   "quality_enum": "NewEnumerator0"
   },
   {
    "key": "equipment:311",
@@ -1617,7 +1816,8 @@
    "global_id": 311,
    "field": "bullet_rate",
    "raw": 0.5,
-   "catalogue_id": "eq_0311"
+   "catalogue_id": "eq_0311",
+   "quality_enum": "NewEnumerator5"
   },
   {
    "key": "equipment:313",
@@ -1625,7 +1825,8 @@
    "global_id": 313,
    "field": "bullet_rate",
    "raw": 1.5,
-   "catalogue_id": "eq_0313"
+   "catalogue_id": "eq_0313",
+   "quality_enum": "NewEnumerator3"
   },
   {
    "key": "equipment:314",
@@ -1633,7 +1834,8 @@
    "global_id": 314,
    "field": "bullet_rate",
    "raw": 1.7000000476837158,
-   "catalogue_id": "eq_0314"
+   "catalogue_id": "eq_0314",
+   "quality_enum": "NewEnumerator5"
   },
   {
    "key": "equipment:315",
@@ -1641,7 +1843,8 @@
    "global_id": 315,
    "field": "bullet_rate",
    "raw": 0.8999999761581421,
-   "catalogue_id": "eq_0315"
+   "catalogue_id": "eq_0315",
+   "quality_enum": "NewEnumerator4"
   },
   {
    "key": "equipment:316",
@@ -1649,7 +1852,8 @@
    "global_id": 316,
    "field": "bullet_rate",
    "raw": 0.800000011920929,
-   "catalogue_id": "eq_0316"
+   "catalogue_id": "eq_0316",
+   "quality_enum": "NewEnumerator0"
   },
   {
    "key": "equipment:317",
@@ -1657,7 +1861,8 @@
    "global_id": 317,
    "field": "bullet_rate",
    "raw": 0.699999988079071,
-   "catalogue_id": "eq_0317"
+   "catalogue_id": "eq_0317",
+   "quality_enum": "NewEnumerator3"
   },
   {
    "key": "equipment:319",
@@ -1665,7 +1870,8 @@
    "global_id": 319,
    "field": "bullet_rate",
    "raw": 1.2999999523162842,
-   "catalogue_id": "eq_0319"
+   "catalogue_id": "eq_0319",
+   "quality_enum": "NewEnumerator6"
   },
   {
    "key": "equipment:321",
@@ -1673,7 +1879,8 @@
    "global_id": 321,
    "field": "bullet_rate",
    "raw": 2.0,
-   "catalogue_id": "eq_0321"
+   "catalogue_id": "eq_0321",
+   "quality_enum": "NewEnumerator5"
   },
   {
    "key": "equipment:323",
@@ -1681,7 +1888,8 @@
    "global_id": 323,
    "field": "bullet_rate",
    "raw": 1.0,
-   "catalogue_id": "eq_0323"
+   "catalogue_id": "eq_0323",
+   "quality_enum": "NewEnumerator5"
   },
   {
    "key": "equipment:324",
@@ -1689,7 +1897,8 @@
    "global_id": 324,
    "field": "bullet_rate",
    "raw": 2.0,
-   "catalogue_id": "eq_0324"
+   "catalogue_id": "eq_0324",
+   "quality_enum": "NewEnumerator6"
   },
   {
    "key": "equipment:325",
@@ -1697,7 +1906,8 @@
    "global_id": 325,
    "field": "bullet_rate",
    "raw": 1.5,
-   "catalogue_id": "eq_0325"
+   "catalogue_id": "eq_0325",
+   "quality_enum": "NewEnumerator5"
   },
   {
    "key": "equipment:326",
@@ -1705,7 +1915,8 @@
    "global_id": 326,
    "field": "bullet_rate",
    "raw": 2.0,
-   "catalogue_id": "eq_0326"
+   "catalogue_id": "eq_0326",
+   "quality_enum": "NewEnumerator6"
   },
   {
    "key": "equipment:327",
@@ -1713,7 +1924,8 @@
    "global_id": 327,
    "field": "bullet_rate",
    "raw": 2.0,
-   "catalogue_id": "eq_0327"
+   "catalogue_id": "eq_0327",
+   "quality_enum": "NewEnumerator6"
   },
   {
    "key": "equipment:328",
@@ -1721,7 +1933,8 @@
    "global_id": 328,
    "field": "bullet_rate",
    "raw": 1.7999999523162842,
-   "catalogue_id": "eq_0328"
+   "catalogue_id": "eq_0328",
+   "quality_enum": "NewEnumerator5"
   },
   {
    "key": "equipment:329",
@@ -1729,7 +1942,8 @@
    "global_id": 329,
    "field": "bullet_rate",
    "raw": 2.0,
-   "catalogue_id": "eq_0329"
+   "catalogue_id": "eq_0329",
+   "quality_enum": "NewEnumerator7"
   },
   {
    "key": "equipment:330",
@@ -1737,7 +1951,8 @@
    "global_id": 330,
    "field": "bullet_rate",
    "raw": 2.0,
-   "catalogue_id": "eq_0330"
+   "catalogue_id": "eq_0330",
+   "quality_enum": "NewEnumerator5"
   },
   {
    "key": "equipment:331",
@@ -1745,7 +1960,8 @@
    "global_id": 331,
    "field": "bullet_rate",
    "raw": 1.7000000476837158,
-   "catalogue_id": "eq_0331"
+   "catalogue_id": "eq_0331",
+   "quality_enum": "NewEnumerator5"
   },
   {
    "key": "equipment:332",
@@ -1753,7 +1969,8 @@
    "global_id": 332,
    "field": "bullet_rate",
    "raw": 2.0,
-   "catalogue_id": "eq_0332"
+   "catalogue_id": "eq_0332",
+   "quality_enum": "NewEnumerator7"
   },
   {
    "key": "equipment:333",
@@ -1761,7 +1978,8 @@
    "global_id": 333,
    "field": "bullet_rate",
    "raw": 2.0,
-   "catalogue_id": "eq_0333"
+   "catalogue_id": "eq_0333",
+   "quality_enum": "NewEnumerator7"
   },
   {
    "key": "equipment:334",
@@ -1769,7 +1987,8 @@
    "global_id": 334,
    "field": "bullet_rate",
    "raw": 1.600000023841858,
-   "catalogue_id": "eq_0334"
+   "catalogue_id": "eq_0334",
+   "quality_enum": "NewEnumerator6"
   },
   {
    "key": "equipment:335",
@@ -1777,7 +1996,8 @@
    "global_id": 335,
    "field": "bullet_rate",
    "raw": 1.5,
-   "catalogue_id": "eq_0335"
+   "catalogue_id": "eq_0335",
+   "quality_enum": "NewEnumerator3"
   },
   {
    "key": "equipment:336",
@@ -1785,7 +2005,8 @@
    "global_id": 336,
    "field": "bullet_rate",
    "raw": 1.5,
-   "catalogue_id": "eq_0336"
+   "catalogue_id": "eq_0336",
+   "quality_enum": "NewEnumerator3"
   },
   {
    "key": "equipment:337",
@@ -1793,7 +2014,8 @@
    "global_id": 337,
    "field": "bullet_rate",
    "raw": 0.699999988079071,
-   "catalogue_id": "eq_0337"
+   "catalogue_id": "eq_0337",
+   "quality_enum": "NewEnumerator5"
   },
   {
    "key": "equipment:338",
@@ -1801,7 +2023,8 @@
    "global_id": 338,
    "field": "bullet_rate",
    "raw": 1.399999976158142,
-   "catalogue_id": "eq_0338"
+   "catalogue_id": "eq_0338",
+   "quality_enum": "NewEnumerator6"
   },
   {
    "key": "equipment:343",
@@ -1809,7 +2032,8 @@
    "global_id": 343,
    "field": "bullet_rate",
    "raw": 1.5,
-   "catalogue_id": "eq_0343"
+   "catalogue_id": "eq_0343",
+   "quality_enum": "NewEnumerator3"
   },
   {
    "key": "equipment:345",
@@ -1817,7 +2041,8 @@
    "global_id": 345,
    "field": "bullet_rate",
    "raw": 1.7000000476837158,
-   "catalogue_id": "eq_0345"
+   "catalogue_id": "eq_0345",
+   "quality_enum": "NewEnumerator5"
   },
   {
    "key": "equipment:349",
@@ -1825,7 +2050,8 @@
    "global_id": 349,
    "field": "bullet_rate",
    "raw": 1.2000000476837158,
-   "catalogue_id": "eq_0349"
+   "catalogue_id": "eq_0349",
+   "quality_enum": "NewEnumerator7"
   },
   {
    "key": "equipment:350",
@@ -1833,7 +2059,8 @@
    "global_id": 350,
    "field": "bullet_rate",
    "raw": 2.0,
-   "catalogue_id": "eq_0350"
+   "catalogue_id": "eq_0350",
+   "quality_enum": "NewEnumerator6"
   },
   {
    "key": "equipment:351",
@@ -1841,7 +2068,8 @@
    "global_id": 351,
    "field": "bullet_rate",
    "raw": 1.7000000476837158,
-   "catalogue_id": "eq_0351"
+   "catalogue_id": "eq_0351",
+   "quality_enum": "NewEnumerator6"
   },
   {
    "key": "equipment:352",
@@ -1849,7 +2077,8 @@
    "global_id": 352,
    "field": "bullet_rate",
    "raw": 2.0,
-   "catalogue_id": "eq_0352"
+   "catalogue_id": "eq_0352",
+   "quality_enum": "NewEnumerator6"
   },
   {
    "key": "equipment:354",
@@ -1857,7 +2086,8 @@
    "global_id": 354,
    "field": "bullet_rate",
    "raw": 1.5,
-   "catalogue_id": "eq_0354"
+   "catalogue_id": "eq_0354",
+   "quality_enum": "NewEnumerator5"
   },
   {
    "key": "equipment:355",
@@ -1865,7 +2095,8 @@
    "global_id": 355,
    "field": "bullet_rate",
    "raw": 1.399999976158142,
-   "catalogue_id": "eq_0355"
+   "catalogue_id": "eq_0355",
+   "quality_enum": "NewEnumerator5"
   },
   {
    "key": "equipment:356",
@@ -1873,7 +2104,8 @@
    "global_id": 356,
    "field": "bullet_rate",
    "raw": 0.6000000238418579,
-   "catalogue_id": "eq_0356"
+   "catalogue_id": "eq_0356",
+   "quality_enum": "NewEnumerator7"
   },
   {
    "key": "equipment:358",
@@ -1881,7 +2113,8 @@
    "global_id": 358,
    "field": "bullet_rate",
    "raw": 0.30000001192092896,
-   "catalogue_id": "eq_0358"
+   "catalogue_id": "eq_0358",
+   "quality_enum": "NewEnumerator7"
   },
   {
    "key": "equipment:360",
@@ -1889,7 +2122,8 @@
    "global_id": 360,
    "field": "bullet_rate",
    "raw": 2.0,
-   "catalogue_id": "eq_0360"
+   "catalogue_id": "eq_0360",
+   "quality_enum": "NewEnumerator5"
   },
   {
    "key": "equipment:361",
@@ -1897,7 +2131,8 @@
    "global_id": 361,
    "field": "bullet_rate",
    "raw": 1.0,
-   "catalogue_id": "eq_0361"
+   "catalogue_id": "eq_0361",
+   "quality_enum": "NewEnumerator5"
   },
   {
    "key": "equipment:363",
@@ -1905,7 +2140,8 @@
    "global_id": 363,
    "field": "bullet_rate",
    "raw": 0.4000000059604645,
-   "catalogue_id": "eq_0363"
+   "catalogue_id": "eq_0363",
+   "quality_enum": "NewEnumerator7"
   },
   {
    "key": "equipment:366",
@@ -1913,7 +2149,8 @@
    "global_id": 366,
    "field": "bullet_rate",
    "raw": 2.0,
-   "catalogue_id": "eq_0366"
+   "catalogue_id": "eq_0366",
+   "quality_enum": "NewEnumerator5"
   },
   {
    "key": "equipment:367",
@@ -1921,7 +2158,8 @@
    "global_id": 367,
    "field": "bullet_rate",
    "raw": 1.2000000476837158,
-   "catalogue_id": "eq_0367"
+   "catalogue_id": "eq_0367",
+   "quality_enum": "NewEnumerator6"
   },
   {
    "key": "equipment:368",
@@ -1929,7 +2167,8 @@
    "global_id": 368,
    "field": "bullet_rate",
    "raw": 2.0,
-   "catalogue_id": "eq_0368"
+   "catalogue_id": "eq_0368",
+   "quality_enum": "NewEnumerator6"
   },
   {
    "key": "equipment:369",
@@ -1937,7 +2176,8 @@
    "global_id": 369,
    "field": "bullet_rate",
    "raw": 2.0,
-   "catalogue_id": "eq_0369"
+   "catalogue_id": "eq_0369",
+   "quality_enum": "NewEnumerator7"
   },
   {
    "key": "equipment:370",
@@ -1945,7 +2185,8 @@
    "global_id": 370,
    "field": "bullet_rate",
    "raw": 2.0,
-   "catalogue_id": "eq_0370"
+   "catalogue_id": "eq_0370",
+   "quality_enum": "NewEnumerator5"
   },
   {
    "key": "equipment:371",
@@ -1953,7 +2194,8 @@
    "global_id": 371,
    "field": "bullet_rate",
    "raw": 1.0,
-   "catalogue_id": "eq_0371"
+   "catalogue_id": "eq_0371",
+   "quality_enum": "NewEnumerator5"
   },
   {
    "key": "equipment:372",
@@ -1961,7 +2203,8 @@
    "global_id": 372,
    "field": "bullet_rate",
    "raw": 2.0,
-   "catalogue_id": "eq_0372"
+   "catalogue_id": "eq_0372",
+   "quality_enum": "NewEnumerator5"
   },
   {
    "key": "equipment:373",
@@ -1969,7 +2212,8 @@
    "global_id": 373,
    "field": "bullet_rate",
    "raw": 2.0,
-   "catalogue_id": "eq_0373"
+   "catalogue_id": "eq_0373",
+   "quality_enum": "NewEnumerator7"
   },
   {
    "key": "equipment:374",
@@ -1977,7 +2221,8 @@
    "global_id": 374,
    "field": "bullet_rate",
    "raw": 2.0,
-   "catalogue_id": "eq_0374"
+   "catalogue_id": "eq_0374",
+   "quality_enum": "NewEnumerator5"
   },
   {
    "key": "equipment:375",
@@ -1985,7 +2230,8 @@
    "global_id": 375,
    "field": "bullet_rate",
    "raw": 2.0,
-   "catalogue_id": "eq_0375"
+   "catalogue_id": "eq_0375",
+   "quality_enum": "NewEnumerator6"
   },
   {
    "key": "equipment:377",
@@ -1993,7 +2239,8 @@
    "global_id": 377,
    "field": "bullet_rate",
    "raw": 1.7000000476837158,
-   "catalogue_id": "eq_0377"
+   "catalogue_id": "eq_0377",
+   "quality_enum": "NewEnumerator6"
   },
   {
    "key": "equipment:396",
@@ -2001,7 +2248,8 @@
    "global_id": 396,
    "field": "bullet_rate",
    "raw": 0.5,
-   "catalogue_id": "eq_0396"
+   "catalogue_id": "eq_0396",
+   "quality_enum": "NewEnumerator3"
   },
   {
    "key": "equipment:397",
@@ -2009,7 +2257,8 @@
    "global_id": 397,
    "field": "bullet_rate",
    "raw": 2.0,
-   "catalogue_id": "eq_0397"
+   "catalogue_id": "eq_0397",
+   "quality_enum": "NewEnumerator6"
   },
   {
    "key": "equipment:398",
@@ -2017,7 +2266,8 @@
    "global_id": 398,
    "field": "bullet_rate",
    "raw": 2.0,
-   "catalogue_id": "eq_0398"
+   "catalogue_id": "eq_0398",
+   "quality_enum": "NewEnumerator4"
   },
   {
    "key": "equipment:400",
@@ -2025,7 +2275,8 @@
    "global_id": 400,
    "field": "bullet_rate",
    "raw": 1.0,
-   "catalogue_id": "eq_0400"
+   "catalogue_id": "eq_0400",
+   "quality_enum": "NewEnumerator0"
   },
   {
    "key": "equipment:401",
@@ -2033,7 +2284,8 @@
    "global_id": 401,
    "field": "bullet_rate",
    "raw": 2.0,
-   "catalogue_id": "eq_0401"
+   "catalogue_id": "eq_0401",
+   "quality_enum": "NewEnumerator4"
   },
   {
    "key": "equipment:402",
@@ -2041,7 +2293,8 @@
    "global_id": 402,
    "field": "bullet_rate",
    "raw": 0.699999988079071,
-   "catalogue_id": "eq_0402"
+   "catalogue_id": "eq_0402",
+   "quality_enum": "NewEnumerator3"
   },
   {
    "key": "equipment:404",
@@ -2049,7 +2302,8 @@
    "global_id": 404,
    "field": "bullet_rate",
    "raw": 0.6000000238418579,
-   "catalogue_id": "eq_0404"
+   "catalogue_id": "eq_0404",
+   "quality_enum": "NewEnumerator3"
   },
   {
    "key": "equipment:409",
@@ -2057,7 +2311,8 @@
    "global_id": 409,
    "field": "bullet_rate",
    "raw": 1.399999976158142,
-   "catalogue_id": "eq_0409"
+   "catalogue_id": "eq_0409",
+   "quality_enum": "NewEnumerator0"
   },
   {
    "key": "equipment:411",
@@ -2065,7 +2320,8 @@
    "global_id": 411,
    "field": "bullet_rate",
    "raw": 2.0,
-   "catalogue_id": "eq_0411"
+   "catalogue_id": "eq_0411",
+   "quality_enum": "NewEnumerator6"
   },
   {
    "key": "equipment:412",
@@ -2073,7 +2329,8 @@
    "global_id": 412,
    "field": "bullet_rate",
    "raw": 0.10000000149011612,
-   "catalogue_id": "eq_0412"
+   "catalogue_id": "eq_0412",
+   "quality_enum": "NewEnumerator7"
   },
   {
    "key": "equipment:418",
@@ -2081,7 +2338,8 @@
    "global_id": 418,
    "field": "bullet_rate",
    "raw": 1.7000000476837158,
-   "catalogue_id": "eq_0418"
+   "catalogue_id": "eq_0418",
+   "quality_enum": "NewEnumerator3"
   },
   {
    "key": "equipment:419",
@@ -2089,7 +2347,8 @@
    "global_id": 419,
    "field": "bullet_rate",
    "raw": 2.0,
-   "catalogue_id": "eq_0419"
+   "catalogue_id": "eq_0419",
+   "quality_enum": "NewEnumerator4"
   },
   {
    "key": "equipment:422",
@@ -2097,7 +2356,8 @@
    "global_id": 422,
    "field": "bullet_rate",
    "raw": 0.4000000059604645,
-   "catalogue_id": "eq_0422"
+   "catalogue_id": "eq_0422",
+   "quality_enum": "NewEnumerator0"
   },
   {
    "key": "equipment:423",
@@ -2105,7 +2365,8 @@
    "global_id": 423,
    "field": "bullet_rate",
    "raw": 0.20000000298023224,
-   "catalogue_id": "eq_0423"
+   "catalogue_id": "eq_0423",
+   "quality_enum": "NewEnumerator6"
   },
   {
    "key": "equipment:424",
@@ -2113,7 +2374,8 @@
    "global_id": 424,
    "field": "bullet_rate",
    "raw": 0.4000000059604645,
-   "catalogue_id": "eq_0424"
+   "catalogue_id": "eq_0424",
+   "quality_enum": "NewEnumerator0"
   },
   {
    "key": "equipment:425",
@@ -2121,7 +2383,8 @@
    "global_id": 425,
    "field": "bullet_rate",
    "raw": 0.800000011920929,
-   "catalogue_id": "eq_0425"
+   "catalogue_id": "eq_0425",
+   "quality_enum": "NewEnumerator3"
   },
   {
    "key": "equipment:428",
@@ -2129,7 +2392,8 @@
    "global_id": 428,
    "field": "bullet_rate",
    "raw": 0.699999988079071,
-   "catalogue_id": "eq_0428"
+   "catalogue_id": "eq_0428",
+   "quality_enum": "NewEnumerator3"
   },
   {
    "key": "equipment:429",
@@ -2137,7 +2401,8 @@
    "global_id": 429,
    "field": "bullet_rate",
    "raw": 0.20000000298023224,
-   "catalogue_id": "eq_0429"
+   "catalogue_id": "eq_0429",
+   "quality_enum": "NewEnumerator4"
   },
   {
    "key": "equipment:430",
@@ -2145,7 +2410,8 @@
    "global_id": 430,
    "field": "bullet_rate",
    "raw": 0.4000000059604645,
-   "catalogue_id": "eq_0430"
+   "catalogue_id": "eq_0430",
+   "quality_enum": "NewEnumerator4"
   },
   {
    "key": "equipment:432",
@@ -2153,7 +2419,8 @@
    "global_id": 432,
    "field": "bullet_rate",
    "raw": 0.6000000238418579,
-   "catalogue_id": "eq_0432"
+   "catalogue_id": "eq_0432",
+   "quality_enum": "NewEnumerator3"
   },
   {
    "key": "equipment:433",
@@ -2161,7 +2428,8 @@
    "global_id": 433,
    "field": "bullet_rate",
    "raw": 0.10000000149011612,
-   "catalogue_id": "eq_0433"
+   "catalogue_id": "eq_0433",
+   "quality_enum": "NewEnumerator5"
   },
   {
    "key": "equipment:434",
@@ -2169,7 +2437,8 @@
    "global_id": 434,
    "field": "bullet_rate",
    "raw": 1.0,
-   "catalogue_id": "eq_0434"
+   "catalogue_id": "eq_0434",
+   "quality_enum": "NewEnumerator4"
   },
   {
    "key": "equipment:435",
@@ -2177,7 +2446,8 @@
    "global_id": 435,
    "field": "bullet_rate",
    "raw": 1.0,
-   "catalogue_id": "eq_0435"
+   "catalogue_id": "eq_0435",
+   "quality_enum": "NewEnumerator5"
   },
   {
    "key": "equipment:438",
@@ -2185,7 +2455,8 @@
    "global_id": 438,
    "field": "bullet_rate",
    "raw": 0.10000000149011612,
-   "catalogue_id": "eq_0438"
+   "catalogue_id": "eq_0438",
+   "quality_enum": "NewEnumerator3"
   },
   {
    "key": "equipment:440",
@@ -2193,7 +2464,8 @@
    "global_id": 440,
    "field": "bullet_rate",
    "raw": 0.30000001192092896,
-   "catalogue_id": "eq_0440"
+   "catalogue_id": "eq_0440",
+   "quality_enum": "NewEnumerator3"
   },
   {
    "key": "equipment:441",
@@ -2201,7 +2473,8 @@
    "global_id": 441,
    "field": "bullet_rate",
    "raw": 0.30000001192092896,
-   "catalogue_id": "eq_0441"
+   "catalogue_id": "eq_0441",
+   "quality_enum": "NewEnumerator0"
   },
   {
    "key": "equipment:442",
@@ -2209,7 +2482,8 @@
    "global_id": 442,
    "field": "bullet_rate",
    "raw": 0.30000001192092896,
-   "catalogue_id": "eq_0442"
+   "catalogue_id": "eq_0442",
+   "quality_enum": "NewEnumerator4"
   },
   {
    "key": "equipment:444",
@@ -2217,7 +2491,8 @@
    "global_id": 444,
    "field": "bullet_rate",
    "raw": 1.5,
-   "catalogue_id": "eq_0444"
+   "catalogue_id": "eq_0444",
+   "quality_enum": "NewEnumerator7"
   },
   {
    "key": "equipment:445",
@@ -2225,7 +2500,8 @@
    "global_id": 445,
    "field": "bullet_rate",
    "raw": 0.20000000298023224,
-   "catalogue_id": "eq_0445"
+   "catalogue_id": "eq_0445",
+   "quality_enum": "NewEnumerator3"
   },
   {
    "key": "equipment:446",
@@ -2233,7 +2509,8 @@
    "global_id": 446,
    "field": "bullet_rate",
    "raw": 0.5,
-   "catalogue_id": "eq_0446"
+   "catalogue_id": "eq_0446",
+   "quality_enum": "NewEnumerator4"
   },
   {
    "key": "equipment:447",
@@ -2241,7 +2518,8 @@
    "global_id": 447,
    "field": "bullet_rate",
    "raw": 0.4000000059604645,
-   "catalogue_id": "eq_0447"
+   "catalogue_id": "eq_0447",
+   "quality_enum": "NewEnumerator5"
   },
   {
    "key": "equipment:451",
@@ -2249,7 +2527,8 @@
    "global_id": 451,
    "field": "bullet_rate",
    "raw": 0.20000000298023224,
-   "catalogue_id": "eq_0451"
+   "catalogue_id": "eq_0451",
+   "quality_enum": "NewEnumerator5"
   },
   {
    "key": "equipment:453",
@@ -2257,7 +2536,8 @@
    "global_id": 453,
    "field": "bullet_rate",
    "raw": 1.5,
-   "catalogue_id": "eq_0453"
+   "catalogue_id": "eq_0453",
+   "quality_enum": "NewEnumerator6"
   },
   {
    "key": "equipment:455",
@@ -2265,7 +2545,8 @@
    "global_id": 455,
    "field": "bullet_rate",
    "raw": 0.6000000238418579,
-   "catalogue_id": "eq_0455"
+   "catalogue_id": "eq_0455",
+   "quality_enum": "NewEnumerator6"
   },
   {
    "key": "equipment:458",
@@ -2273,7 +2554,8 @@
    "global_id": 458,
    "field": "bullet_rate",
    "raw": 0.10000000149011612,
-   "catalogue_id": "eq_0458"
+   "catalogue_id": "eq_0458",
+   "quality_enum": "NewEnumerator5"
   },
   {
    "key": "equipment:461",
@@ -2281,7 +2563,8 @@
    "global_id": 461,
    "field": "bullet_rate",
    "raw": 2.0,
-   "catalogue_id": "eq_0461"
+   "catalogue_id": "eq_0461",
+   "quality_enum": "NewEnumerator7"
   },
   {
    "key": "equipment:463",
@@ -2289,7 +2572,8 @@
    "global_id": 463,
    "field": "bullet_rate",
    "raw": 2.0,
-   "catalogue_id": "eq_0463"
+   "catalogue_id": "eq_0463",
+   "quality_enum": "NewEnumerator7"
   },
   {
    "key": "equipment:467",
@@ -2297,7 +2581,8 @@
    "global_id": 467,
    "field": "bullet_rate",
    "raw": 1.0,
-   "catalogue_id": "eq_0467"
+   "catalogue_id": "eq_0467",
+   "quality_enum": "NewEnumerator6"
   },
   {
    "key": "equipment:598",
@@ -2305,7 +2590,8 @@
    "global_id": 598,
    "field": "bullet_rate",
    "raw": 1.5,
-   "catalogue_id": "eq_0598"
+   "catalogue_id": "eq_0598",
+   "quality_enum": "NewEnumerator7"
   },
   {
    "key": "equipment:599",
@@ -2313,7 +2599,8 @@
    "global_id": 599,
    "field": "bullet_rate",
    "raw": 0.4000000059604645,
-   "catalogue_id": "eq_0599"
+   "catalogue_id": "eq_0599",
+   "quality_enum": "NewEnumerator5"
   },
   {
    "key": "equipment:600",
@@ -2321,7 +2608,8 @@
    "global_id": 600,
    "field": "bullet_rate",
    "raw": 2.0,
-   "catalogue_id": "eq_0600"
+   "catalogue_id": "eq_0600",
+   "quality_enum": "NewEnumerator6"
   },
   {
    "key": "equipment:601",
@@ -2329,7 +2617,8 @@
    "global_id": 601,
    "field": "bullet_rate",
    "raw": 0.800000011920929,
-   "catalogue_id": "eq_0601"
+   "catalogue_id": "eq_0601",
+   "quality_enum": "NewEnumerator4"
   },
   {
    "key": "equipment:603",
@@ -2337,7 +2626,8 @@
    "global_id": 603,
    "field": "bullet_rate",
    "raw": 1.7999999523162842,
-   "catalogue_id": "eq_0603"
+   "catalogue_id": "eq_0603",
+   "quality_enum": "NewEnumerator6"
   },
   {
    "key": "equipment:607",
@@ -2345,7 +2635,8 @@
    "global_id": 607,
    "field": "bullet_rate",
    "raw": 0.20000000298023224,
-   "catalogue_id": "eq_0607"
+   "catalogue_id": "eq_0607",
+   "quality_enum": "NewEnumerator4"
   },
   {
    "key": "equipment:621",
@@ -2353,7 +2644,8 @@
    "global_id": 621,
    "field": "bullet_rate",
    "raw": 0.5,
-   "catalogue_id": "eq_0621"
+   "catalogue_id": "eq_0621",
+   "quality_enum": "NewEnumerator7"
   },
   {
    "key": "equipment:625",
@@ -2361,7 +2653,8 @@
    "global_id": 625,
    "field": "bullet_rate",
    "raw": 0.30000001192092896,
-   "catalogue_id": "eq_0625"
+   "catalogue_id": "eq_0625",
+   "quality_enum": "NewEnumerator7"
   },
   {
    "key": "equipment:627",
@@ -2369,7 +2662,8 @@
    "global_id": 627,
    "field": "bullet_rate",
    "raw": 0.6000000238418579,
-   "catalogue_id": "eq_0627"
+   "catalogue_id": "eq_0627",
+   "quality_enum": "NewEnumerator4"
   },
   {
    "key": "equipment:629",
@@ -2377,7 +2671,8 @@
    "global_id": 629,
    "field": "bullet_rate",
    "raw": 0.4000000059604645,
-   "catalogue_id": "eq_0629"
+   "catalogue_id": "eq_0629",
+   "quality_enum": "NewEnumerator4"
   },
   {
    "key": "equipment:631",
@@ -2385,7 +2680,8 @@
    "global_id": 631,
    "field": "bullet_rate",
    "raw": 0.6000000238418579,
-   "catalogue_id": "eq_0631"
+   "catalogue_id": "eq_0631",
+   "quality_enum": "NewEnumerator7"
   },
   {
    "key": "equipment:635",
@@ -2393,7 +2689,8 @@
    "global_id": 635,
    "field": "bullet_rate",
    "raw": 0.4000000059604645,
-   "catalogue_id": "eq_0635"
+   "catalogue_id": "eq_0635",
+   "quality_enum": "NewEnumerator5"
   },
   {
    "key": "equipment:637",
@@ -2401,7 +2698,8 @@
    "global_id": 637,
    "field": "bullet_rate",
    "raw": 0.5,
-   "catalogue_id": "eq_0637"
+   "catalogue_id": "eq_0637",
+   "quality_enum": "NewEnumerator7"
   },
   {
    "key": "equipment:647",
@@ -2409,7 +2707,8 @@
    "global_id": 647,
    "field": "bullet_rate",
    "raw": 1.2000000476837158,
-   "catalogue_id": "eq_0647"
+   "catalogue_id": "eq_0647",
+   "quality_enum": "NewEnumerator7"
   },
   {
    "key": "equipment:649",
@@ -2417,7 +2716,8 @@
    "global_id": 649,
    "field": "bullet_rate",
    "raw": 0.800000011920929,
-   "catalogue_id": "eq_0649"
+   "catalogue_id": "eq_0649",
+   "quality_enum": "NewEnumerator7"
   },
   {
    "key": "equipment:651",
@@ -2425,7 +2725,8 @@
    "global_id": 651,
    "field": "bullet_rate",
    "raw": 1.0,
-   "catalogue_id": "eq_0651"
+   "catalogue_id": "eq_0651",
+   "quality_enum": "NewEnumerator6"
   },
   {
    "key": "equipment:655",
@@ -2433,7 +2734,8 @@
    "global_id": 655,
    "field": "bullet_rate",
    "raw": 0.800000011920929,
-   "catalogue_id": "eq_0655"
+   "catalogue_id": "eq_0655",
+   "quality_enum": "NewEnumerator7"
   },
   {
    "key": "equipment:658",
@@ -2441,7 +2743,8 @@
    "global_id": 658,
    "field": "bullet_rate",
    "raw": 0.10000000149011612,
-   "catalogue_id": "eq_0658"
+   "catalogue_id": "eq_0658",
+   "quality_enum": "NewEnumerator7"
   },
   {
    "key": "equipment:661",
@@ -2449,7 +2752,8 @@
    "global_id": 661,
    "field": "bullet_rate",
    "raw": 0.6000000238418579,
-   "catalogue_id": "eq_0661"
+   "catalogue_id": "eq_0661",
+   "quality_enum": "NewEnumerator4"
   },
   {
    "key": "misc:771",

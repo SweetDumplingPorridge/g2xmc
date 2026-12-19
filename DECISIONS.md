@@ -144,6 +144,7 @@
 | [D141](#d141--p4-固定种子掉落表写入品质组件原型) | 2026-12-19 | P4 原型：`QualityLootRoll` 结合固定种子掉落表与正式品质权重，为每次掉落栈写入 `EquipmentQuality` 组件；不接生产掉落/保底/物品生成 | 已实现（已合入 #185 `02250f9`）；`QualityLootRollGameTest` 1 条；437 单测 / 48 类、326 GameTest；生产掉落/保底/cohort/等级门控/物品生成/客户端 NOT RUN |
 | [D142](#d142--p4-品质相关审核-p3-收尾) | 2026-12-19 | P4 补片：品质权重加载器精确整数/类型校验与测试补强；`QualityLootRoll` 重复结果组件与空栈拒绝测试；`G2KitGameTest` 三件无 affix 显式断言 | 已实现（已合入 #187 `5287d14`）；无玩法/资源变化；437 单测 / 48 类、326 GameTest；生产/客户端 NOT RUN |
 | [D143](#d143--p5-测试补给加入拆解机回收夹具) | 2026-12-19 | P5 补片：固定管理员 `/g2 kit` 增加 `RecycleAmount(5)` 的 3 件弹药回收品测试栈与 2 件未标记零回收量对照栈，方便实机验证拆解机；不接正式产出/定价 | 已实现（已合入 #189 `0704227`）；`G2KitGameTest` 扩断言；437 单测 / 48 类、326 GameTest；真实命令链路/客户端/正式物品/定价 NOT RUN |
+| [D144](#d144--p5-正式回收映射源值回归与原始品质枚举保留) | 2026-12-19 | P5 数据回归：装备正式回收行保留原始 `quality_enum`；补源值对齐测试核对 666 装备中点（含 144/2/395 与杂物 771），不定义正式产出/取整 | 已实现（Draft PR，分支 `feat/20261219-recycle-source-alignment`，基线 `e73b950`）；`recycle_table.json` 增 `quality_enum`；`FormalRecycleTable` 严格要求；`test_recycle_table.py` 源值对齐；437 单测 / 48 类、326 GameTest；正式产出/注册/客户端 NOT RUN |
 
 ---
 
@@ -3884,3 +3885,12 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
 - **测试**：`G2KitGameTest.kitGivesAllAnchorsGoodQualityAndKeepsJacketAffix` 增加断言：找到 `AMMO_RECYCLABLE` 栈数量 3 且 `RecycleAmount.of == 5`；找到 `JUNK_VALUABLE` 栈数量 2 且 `RecycleAmount.of == 0`；保留既有四锚点品质/affix/scrap 断言。本机 **437 单测 / 48 类、`All 326 required tests passed`**；反向验证：临时移除 `new RecycleAmount(5).setOn(recyclableFixture)` → “the kit recycle fixture must carry recycle amount 5”精确失败，恢复后 326/326。
 - **NOT RUN**：真实 `/g2 kit` 管理员命令链路/权限源码路径、真实客户端菜单/拆解流程/存档重启/双客户端、正式 515 行物品定义/Item.Properties/注册/组件生成、生产定价/舍入、普通玩家入口；测试 5 值保持测试专用、未混入正式表。
 - **编号说明**：D142 已占用；本条按 **D143** 落地；下一号 **D144**。
+
+## D144 — P5 正式回收映射源值回归与原始品质枚举保留
+
+- **日期**：2026-12-19
+- **背景**：接 #119 评论 `7867458545`：D136/D137 的正式回收表已按 `source_row/global_id` 对齐 666 件装备，但需补一组源值回归验证原表品质枚举与目录中点的连接（重点是 144 / 2 / 395 与杂物 771），且不得靠改显示品质来修报价；正式整数产出、随机范围和取整仍未确定。本片只在正式回收行保留原始 `quality_enum` 并新增 Python 源值对齐回归，不改目录显示品质/价格、不定义正式产出/取整、不改机器/物品/客户端。
+- **实现**：`gen_recycle_table.py` 对装备正回收行从 `item_tables.equipment.rarity_enum` 读取原始枚举并写入 `quality_enum`（缺失则报错）；重新生成 `recycle_table.json`，304 条装备行多该字段，非装备行不带。`FormalRecycleTable` 新增 `EQUIPMENT_QUALITY_ENUMS`（NewEnumerator0/3/4/5/6/7）与 `Entry.qualityEnum`：装备必须为非空且属于原始枚举集合、非装备不得携带；`parse` 读取可选字符串 `quality_enum`，补畸形拒绝（缺/未知枚举）。
+- **测试**：`FormalRecycleTableGameTest` 断言 `equipment:1` NewEnumerator4、`equipment:2` NewEnumerator5、`equipment:144` NewEnumerator6 且 raw≈1.2000000476837158 / `eq_0144`、`equipment:395` 零值省略、`misc:771` 无 `quality_enum`；逐条校验装备枚举合法/非装备无枚举；解析拒绝缺枚举与未知 NewEnumerator1。`tools/gameplay/tests/test_recycle_table.py` 增加 `test_source_value_alignment_for_formal_mapping`：从 `equipment_enums` 解析枚举值、`table_price_info` 解析品质弹药基数，按 `base × bullet_rate × 1.05` 对 666 件装备计算候选并与目录中点比较，最大偏差 0.075（worst 446）；144 核对 `NewEnumerator6 → 基数270 → 340.2`，并显式证明误用 `equipment_quality.json` 的展示 `NewEnumerator5 → 180 → 226.8` 不匹配；2 核对 0.2 不得截断为 0、候选 37.8；771 为直接 `price_bullet=450`；395 倍率0/目录0/正式表缺席。本机 **437 单测 / 48 类、`All 326 required tests passed`、`test_recycle_table.py` 4 tests OK**；反向验证：临时放宽缺 `quality_enum` 拒绝 → “malformed recycle table must be rejected: equipment recycle entry needs a quality enum”精确失败，恢复后 326/326。
+- **NOT RUN**：正式整数产出/取整/随机范围、515/1516 件实际物品定义与 `Item.Properties`/注册、向真实物品栈写 `RecycleAmount` 组件、拆解机生产定价接入、目录显示品质修正、客户端/存档重启/多人；本片只做数据字段与源值回归，未改任何产出/价格/显示品质。
+- **编号说明**：D143 已占用；本条按 **D144** 落地；下一号 **D145**。

@@ -27,19 +27,29 @@ public final class FormalRecycleTableGameTest {
 		FormalRecycleTable.Entry equipment = table.entry("equipment:1");
 		helper.assertTrue(equipment != null
 						&& equipment.raw() == 2.0 && equipment.field().equals("bullet_rate")
-						&& "eq_0001".equals(equipment.catalogueId()),
-				"equipment:1 must keep decoded bullet_rate 2.0 and eq_0001, got " + equipment);
+						&& "eq_0001".equals(equipment.catalogueId())
+						&& "NewEnumerator4".equals(equipment.qualityEnum()),
+				"equipment:1 must keep decoded bullet_rate 2.0, eq_0001 and NewEnumerator4, got " + equipment);
 		FormalRecycleTable.Entry second = table.entry("equipment:2");
 		helper.assertTrue(second != null && Math.abs(second.raw() - 0.20000000298023224) < 1e-12
-						&& second.globalId() == 2,
-				"equipment:2 must keep its decoded bullet_rate value, got " + second);
+						&& second.globalId() == 2 && "NewEnumerator5".equals(second.qualityEnum()),
+				"equipment:2 must keep its decoded bullet_rate and NewEnumerator5, got " + second);
+		FormalRecycleTable.Entry mismatch = table.entry("equipment:144");
+		helper.assertTrue(mismatch != null
+						&& Math.abs(mismatch.raw() - 1.2000000476837158) < 1e-12
+						&& "eq_0144".equals(mismatch.catalogueId())
+						&& "NewEnumerator6".equals(mismatch.qualityEnum()),
+				"equipment:144 must preserve original quality enum NewEnumerator6, got " + mismatch);
 		helper.assertTrue(table.entry("equipment:26") == null,
 				"zero-rate equipment row 26 must be omitted from the formal resource");
+		helper.assertTrue(table.entry("equipment:395") == null,
+				"zero-rate equipment row 395 must be a no-output control in source data");
 
 		FormalRecycleTable.Entry misc = table.entry("misc:771");
 		helper.assertTrue(misc != null && misc.raw() == 450.0
-						&& misc.field().equals("price_bullet") && misc.catalogueId() == null,
-				"misc:771 must keep decoded price_bullet 450.0, got " + misc);
+						&& misc.field().equals("price_bullet") && misc.catalogueId() == null
+						&& misc.qualityEnum() == null,
+				"misc:771 must keep decoded price_bullet 450.0 and no equipment quality enum, got " + misc);
 		FormalRecycleTable.Entry upgrade = table.entry("upgrade_mods:1440");
 		helper.assertTrue(upgrade != null && upgrade.raw() == 120.0
 						&& upgrade.field().equals("price_bullet"),
@@ -57,6 +67,14 @@ public final class FormalRecycleTableGameTest {
 					"formal recycle entries must all be positive finite raw values: " + entry);
 			helper.assertTrue(entry.catalogueId() == null || entry.section().equals("equipment"),
 					"only equipment rows may carry a catalogue id: " + entry);
+			if (entry.section().equals("equipment")) {
+				helper.assertTrue(entry.qualityEnum() != null
+								&& FormalRecycleTable.EQUIPMENT_QUALITY_ENUMS.contains(entry.qualityEnum()),
+						"equipment rows must preserve an original quality enum: " + entry);
+			} else {
+				helper.assertTrue(entry.qualityEnum() == null,
+						"non-equipment rows must not carry a quality enum: " + entry);
+			}
 		}
 		helper.assertTrue(keys.size() == 515, "all 515 recycle keys must be unique");
 		helper.assertTrue(table.entry("test_fixture:1") == null,
@@ -71,7 +89,8 @@ public final class FormalRecycleTableGameTest {
 			  "counts": {"equipment": 1, "use": 0, "misc": 0, "upgrade_mods": 0},
 			  "entries": [
 			    {"key": "equipment:1", "section": "equipment", "global_id": 1,
-			     "catalogue_id": "eq_0001", "field": "bullet_rate", "raw": 2.0}
+			     "catalogue_id": "eq_0001", "quality_enum": "NewEnumerator4",
+			     "field": "bullet_rate", "raw": 2.0}
 			  ]
 			}
 			""";
@@ -132,6 +151,12 @@ public final class FormalRecycleTableGameTest {
 				"recycle total_rows must be >= 1");
 		expectRejected(helper, MISC_WITH_CATALOGUE_JSON,
 				"non-equipment recycle entry must not carry a catalogue id");
+		expectRejected(helper,
+				VALID_ROW_PARSER_JSON.replace("\"quality_enum\": \"NewEnumerator4\",", ""),
+				"equipment recycle entry needs a quality enum");
+		expectRejected(helper,
+				VALID_ROW_PARSER_JSON.replace("\"NewEnumerator4\"", "\"NewEnumerator1\""),
+				"equipment recycle entry has unknown quality enum NewEnumerator1");
 		helper.succeed();
 	}
 }
