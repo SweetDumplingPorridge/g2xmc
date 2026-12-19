@@ -135,6 +135,7 @@
 | [D132](#d132--p4-保底计数与固定种子掉落表串联首片) | 2026-12-19 | P4 保底首片：`PityLoot` 按调用方给定的表 ID/阈值/保底表和命中判定串联 `SeededLootTable` 与 `LootPity`，不设默认阈值或生产掉落 | 已实现（已合入 #167 `25e7915`）；未达阈值滚普通表并记录 miss，达到阈值后下一次滚保底表一次并清零；`hitTest` 只判普通表结果；补跨 codec 保留、阈值触发、保底仅出一次、命中清零和非法规则拒绝 GameTest；437 单测 / 48 类、317 GameTest；生产掉落/阈值/保底内容/配置/客户端 NOT RUN |
 | [D133](#d133--p4-尸变体击杀掉落接入保底计数首片) | 2026-12-19 | P4 保底计数接线：玩家击杀 `NecromorphLoot.onDeath` 后按本次掉落 0/非 0 记录该玩家 `LootPity` miss 或清零，表 ID 固定 `necromorph_loot`；不设阈值/保底奖励/配置 | 已实现（已合入 #169 `4012897`，随后由 D134 撤销生产接线）；`PITY_TABLE` 常量；有无击杀者与 miss/hit 分支；固定种子 0/4192 GameTest 走真实 `onDeath`；437 单测 / 48 类、318 GameTest；阈值/保底内容/配置/真实掉落/重启/客户端 NOT RUN |
 | [D134](#d134--p4-按原作裁决撤销自创击杀掉落保底计数接线) | 2026-12-19 | P4 保底纠偏：按 #118 Owner 裁决与原作 v1.0.52 调查，撤销 D133 在 `NecromorphLoot.onDeath` 的自创保底计数写入，保留 D126/D132 为未接线原型并标注非正式 | 已实现（已合入 #171 `61f409c`）；`NecromorphLoot` 移除 `PITY_TABLE`/`recordPityOutcome`/调用，掉落与科技点不变；`LootPity`/`PityLoot` javadoc 标注未接生产原型；`LootPityGameTest` 断言空附件不新建、预置计数不累加/不清除；原作调查报告回复 #118 评论 `7863635760`；437 单测 / 48 类、318 GameTest；S08 食物天赋/1.0.54/实机/客户端 NOT RUN |
+| [D135](#d135--s4s3-战斗背包窄屏复用拾取结果提示) | 2026-12-19 | S4/S3 交互补片：窄屏/紧凑战斗背包复用同一 `pickup.*` 结果反馈，满包用警告色；不改服务端/协议/键位 | 已实现（Draft PR，分支 `fix/20261219-backpack-narrow-pickup-feedback`，基线 `04924c7`）；`CombatBackpackScreen` 共享结果文案/颜色，窄屏展开列表底部预留 11px 状态条（可见反馈时行数减 1）或折叠/空列表时写动作状态行，60 tick 内显示；满包 GameTest 1 条；437 单测 / 48 类、319 GameTest；真实客户端/窄屏渲染/网络/多人 NOT RUN |
 
 ---
 
@@ -3794,3 +3795,12 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
 - **测试**：`LootPityGameTest` 将 D133 的 `necromorphKillRecordsMissAndClearsOnDrop` 改为 `necromorphKillDoesNotWriteSelfInventedPityCounters`（仍 3 条）：先以空附件用真实 `NecromorphLoot.onDeath` + 固定种子 `0`（不掉落）/`4192`（掉落）断言不新建任何计数/表集合仍为空；再预置 `necromorph_loot=3`、`other_fixture=1`，同种子与无击杀者调用断言计数与表集合均不被累加或清除。未改动/清空任何已有玩家存档或 `Profiles.LOOT_PITY` 注册。本机 **437 单测 / 48 类、`All 318 required tests passed`**；反向验证：临时在 `onDeath` 写入 `recordMiss("necromorph_loot")` → 空附件段 “a default credited miss must not create a new pity counter”精确失败（加入空附件断言前旧探针曾在预置段“a credited kill with no drop must not write a self-invented necromorph_loot counter”失败），恢复后 318/318。
 - **NOT RUN**：S08 食物天赋实现与运行时触发偏移/多人边界验证、1.0.54 与 v1.0.52 的资产差异、原作编辑器源图、真实尸变体/玩家击杀与存档重启/客户端；调查证据见 #118 评论，未把静态字节码解读当作实机通过。
 - **编号说明**：D133 已占用；本条按 **D134** 落地；下一号 **D135**。
+
+## D135 — S4/S3 战斗背包窄屏复用拾取结果提示
+
+- **日期**：2026-12-19
+- **背景**：接 #120 独立复核评论 `7860379103`：`CombatBackpackScreen` 的拾取结果只在宽屏左侧附近列表面板下方显示；窄屏/紧凑布局下虽然发的是同一个 `pickupRequest(UUID)`，满包时看起来像点了没反应，且窄屏最多可见行数/文字遮挡尚未实机核对。复核建议普通玩家开放前让窄屏复用同一结果提示，不改服务端或键位；真实客户端/网络/多人仍 NOT RUN。
+- **实现**：`CombatBackpackScreen` 抽出共享 `pickupStatusText()`/`pickupStatusColor()`，继续使用现有 `menu.g2xmc.combat_backpack.pickup.*` 文案（不新增 lang/服务端/协议/键位），宽屏分支复用它，`INVENTORY_FULL` 统一显示警告色 `WARNING`。紧凑布局（`p.x()<116`，含窄屏和侧栏紧凑）：点击附近列表发出拾取请求时记录 `lastPickupFeedbackTick`，在 60 tick 内显示最近结果；窄屏列表展开且非空时在列表底部预留 `COMPACT_STATUS_HEIGHT=11` 的状态条并纳入 `compactPanelAt` 点击吞没与 `compactRows` 计算（反馈可见时最多可见行数比平时少 1，平时仍最多 5 行），文字放在状态条内不覆盖列表行/动作按钮；列表折叠或附近为空时改在动作状态行显示，60 tick 后恢复原有吃食提示/拒绝文案。未改服务端菜单、网络包、协议字段、键位、普通玩家入口或宽屏左栏布局。
+- **测试**：`CombatBackpackPickupGameTest` 新增 `pickupWithFullInventoryReportsFullWithoutMovingDrop`（总 3 条）：用 36 格各 `cobblestone ×64` 填满玩家背包，通过真实 `CombatBackpackMenu.pickupRequest` / `acceptPickup` 拾取 1 个钻石掉落，断言接受返回 false、`pickupResponseCode` 为 `INVENTORY_FULL.ordinal()+1`、掉落物仍存活且数量 1、玩家未获得钻石。本机 **437 单测 / 48 类、`All 319 required tests passed`**；反向验证：临时把 `CombatBackpackMenu.acceptPickup` 对 `INVENTORY_FULL` 写入 `PICKED_UP` 响应码 → “a full inventory must report INVENTORY_FULL, got 1”精确失败，恢复后 319/319（中间一次既有网络/偶发失败已复跑通过）。
+- **NOT RUN**：真实客户端窄屏/宽屏/侧栏紧凑渲染、按钮/列表点击、状态条与文字遮挡、60 tick 反馈时序、GUI 缩放/分辨率、真实满包玩家/存档重启、双客户端/多人/网络时序、普通玩家入口；本片只对客户端渲染代码做静态核对，不把代码审查当客户端实测。
+- **编号说明**：D134 已占用；本条按 **D135** 落地；下一号 **D136**。

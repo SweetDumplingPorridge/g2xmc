@@ -26,7 +26,7 @@ import org.lwjgl.glfw.GLFW;
 
 /**
  * Read-only field inventory. Vanilla owns screen lifetime, slot and menu data
- * sync. The only action sent here is a server-bound eating intent.
+ * sync. Actions sent here are server-bound eating and nearby pickup intents.
  */
 public final class CombatBackpackScreen extends AbstractContainerScreen<CombatBackpackMenu> {
 	private static final String KEY = "menu.g2xmc.combat_backpack.";
@@ -40,9 +40,12 @@ public final class CombatBackpackScreen extends AbstractContainerScreen<CombatBa
 	private static final int COMPACT_TOGGLE_WIDTH = 78;
 	private static final int COMPACT_TOGGLE_HEIGHT = 15;
 	private static final int COMPACT_ROW_HEIGHT = 18;
+	private static final int COMPACT_STATUS_HEIGHT = 11;
+	private static final int PICKUP_FEEDBACK_TICKS = 60;
 	private static final int LEFT_PANEL_MIN_X = 116;
 	private int selected = -1;
 	private int lastRequestTick = -100;
+	private int lastPickupFeedbackTick = -100;
 	private boolean showResponse;
 	private boolean confirmHeld;
 	// Keep a small in-flight window: two clicks can precede the first server reply.
@@ -196,7 +199,9 @@ public final class CombatBackpackScreen extends AbstractContainerScreen<CombatBa
 	}
 
 	private int compactRows(BackpackLayout p) {
-		int maxRows = Math.max(1, (p.actionY() - 4 - compactListY(p)) / COMPACT_ROW_HEIGHT);
+		boolean reserveStatus = nearbyExpanded && !nearby.isEmpty() && compactPickupStatus() != null;
+		int status = reserveStatus ? COMPACT_STATUS_HEIGHT : 0;
+		int maxRows = Math.max(1, (p.actionY() - 4 - status - compactListY(p)) / COMPACT_ROW_HEIGHT);
 		return Math.min(nearby.size(), maxRows);
 	}
 
@@ -204,9 +209,31 @@ public final class CombatBackpackScreen extends AbstractContainerScreen<CombatBa
 		if (!compactLayout(p) || !nearbyExpanded) return false;
 		int rows = compactRows(p);
 		if (rows <= 0) return false;
+		int height = rows * COMPACT_ROW_HEIGHT
+				+ (compactPickupStatus() != null ? COMPACT_STATUS_HEIGHT : 0);
 		int nx = compactListX(p), nw = compactListWidth(p), ny = compactListY(p);
-		return mx >= nx && mx < nx + nw
-				&& my >= ny && my < ny + rows * COMPACT_ROW_HEIGHT;
+		return mx >= nx && mx < nx + nw && my >= ny && my < ny + height;
+	}
+
+	private Component pickupStatusText() {
+		int code = menu.pickupResponseCode();
+		CombatManualPickup.Outcome[] outcomes = CombatManualPickup.Outcome.values();
+		if (code <= 0 || code > outcomes.length) return null;
+		String key = "pickup." + outcomes[code - 1].name().toLowerCase(Locale.ROOT);
+		return text(key);
+	}
+
+	private int pickupStatusColor() {
+		return menu.pickupResponseCode() == CombatManualPickup.Outcome.INVENTORY_FULL.ordinal() + 1
+				? WARNING : SUB;
+	}
+
+	private Component compactPickupStatus() {
+		if (minecraft.player == null
+				|| minecraft.player.tickCount - lastPickupFeedbackTick > PICKUP_FEEDBACK_TICKS) {
+			return null;
+		}
+		return pickupStatusText();
 	}
 
 	private int nearbyX(BackpackLayout p) { return p.x() - LEFT_PANEL_MIN_X; }
@@ -243,10 +270,10 @@ public final class CombatBackpackScreen extends AbstractContainerScreen<CombatBa
 				String label = drop.getHoverName().getString() + " ×" + drop.getCount();
 				g.text(font, clip(Component.literal(label), nw - 28), nx + 24, ry + 5, i == hover ? INK : SUB, false);
 			}
-			int code = menu.pickupResponseCode();
-			if (code > 0 && code <= CombatManualPickup.Outcome.values().length) {
-				String key = "pickup." + CombatManualPickup.Outcome.values()[code - 1].name().toLowerCase(Locale.ROOT);
-				g.text(font, clip(text(key), nw - 8), nx + 4, ny + 22 + rows * 20, SUB, false);
+			Component pickup = pickupStatusText();
+			if (pickup != null) {
+				g.text(font, clip(pickup, nw - 8), nx + 4, ny + 22 + rows * 20,
+						pickupStatusColor(), false);
 			}
 			if (hover >= 0 && hover < nearby.size()) {
 				g.setTooltipForNextFrame(font, nearby.get(hover).getItem(), mouseX, mouseY);
@@ -268,7 +295,9 @@ public final class CombatBackpackScreen extends AbstractContainerScreen<CombatBa
 		if (!nearbyExpanded || nearby.isEmpty()) return;
 		int nx = compactListX(p), nw = compactListWidth(p), ny = compactListY(p);
 		int rows = compactRows(p);
-		g.fill(nx, ny, nx + nw, ny + rows * COMPACT_ROW_HEIGHT, FACE);
+		Component pickup = compactPickupStatus();
+		int height = rows * COMPACT_ROW_HEIGHT + (pickup != null ? COMPACT_STATUS_HEIGHT : 0);
+		g.fill(nx, ny, nx + nw, ny + height, FACE);
 		g.fill(nx, ny, nx + 3, ny + 8, AMBER);
 		int hover = nearbyRowAt(p, mouseX, mouseY);
 		for (int i = 0; i < rows; i++) {
@@ -279,6 +308,11 @@ public final class CombatBackpackScreen extends AbstractContainerScreen<CombatBa
 			g.item(drop, nx + 4, ry + 1);
 			String label = drop.getHoverName().getString() + " ×" + drop.getCount();
 			g.text(font, clip(Component.literal(label), nw - 28), nx + 24, ry + 5, i == hover ? INK : SUB, false);
+		}
+		if (pickup != null) {
+			int sy = ny + rows * COMPACT_ROW_HEIGHT;
+			g.fill(nx + 2, sy, nx + nw - 2, sy + COMPACT_STATUS_HEIGHT - 1, 0xFF20282D);
+			g.text(font, clip(pickup, nw - 12), nx + 4, sy + 1, pickupStatusColor(), false);
 		}
 		if (hover >= 0 && hover < rows) {
 			g.setTooltipForNextFrame(font, nearby.get(hover).getItem(), mouseX, mouseY);
@@ -294,6 +328,7 @@ public final class CombatBackpackScreen extends AbstractContainerScreen<CombatBa
 		var request = menu.pickupRequest(entityId);
 		if (request != null) {
 			lastPickupTick = now;
+			lastPickupFeedbackTick = now;
 			ClientPlayNetworking.send(request);
 		}
 	}
@@ -349,6 +384,12 @@ public final class CombatBackpackScreen extends AbstractContainerScreen<CombatBa
 			int pixels = (int) ((long) done * (right - left) / total);
 			if (pixels > 0) g.fill(left, barY, left + pixels, barY + 3, AMBER);
 			g.text(font, (100L * done / total) + "%", left, statusY, AMBER, false);
+			return;
+		}
+		Component compactPickup = compactLayout(p) && (!nearbyExpanded || nearby.isEmpty())
+				? compactPickupStatus() : null;
+		if (compactPickup != null) {
+			g.text(font, clip(compactPickup, available), left, statusY, pickupStatusColor(), false);
 			return;
 		}
 		Component reason = refusal();

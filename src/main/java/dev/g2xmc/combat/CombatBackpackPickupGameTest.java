@@ -136,5 +136,42 @@ public final class CombatBackpackPickupGameTest {
 			player.disconnect();
 			player.level().getServer().getPlayerList().remove(player);
 		}
+		helper.succeed();
+	}
+
+	@GameTest(maxTicks = 60)
+	public void pickupWithFullInventoryReportsFullWithoutMovingDrop(GameTestHelper helper) {
+		ServerPlayer player = survivalPlayer(helper, "backpack-full-pickup-player");
+		player.getInventory().clearContent();
+		ItemEntity drop = null;
+		try {
+			for (int slot = 0; slot < net.minecraft.world.entity.player.Inventory.INVENTORY_SIZE; slot++) {
+				player.getInventory().setItem(slot, new ItemStack(Items.COBBLESTONE, 64));
+			}
+			CombatState.set(player.getUUID(), true);
+			CombatBackpackMenu menu = CombatBackpackMenu.forServer(19, player);
+			player.containerMenu = menu;
+			drop = drop(player, new ItemStack(Items.DIAMOND, 1));
+			var request = menu.pickupRequest(drop.getUUID());
+			helper.assertTrue(request != null && request.valid(),
+					"full-inventory fixture must build a valid pickup request");
+			helper.assertFalse(menu.acceptPickup(player, request),
+					"a full inventory must refuse the pickup instead of reporting success");
+			helper.assertTrue(menu.pickupResponseCode()
+							== CombatManualPickup.Outcome.INVENTORY_FULL.ordinal() + 1,
+					"a full inventory must report INVENTORY_FULL, got " + menu.pickupResponseCode());
+			helper.assertTrue(drop.isAlive() && !drop.isRemoved()
+							&& drop.getItem().is(Items.DIAMOND) && drop.getItem().getCount() == 1
+							&& count(player, Items.DIAMOND) == 0,
+					"a refused full-inventory pickup must leave the drop untouched");
+			helper.succeed();
+		} finally {
+			if (drop != null) drop.discard();
+			CombatBackpack.close(player);
+			CombatState.clear(player.getUUID());
+			player.getInventory().clearContent();
+			player.disconnect();
+			player.level().getServer().getPlayerList().remove(player);
+		}
 	}
 }
