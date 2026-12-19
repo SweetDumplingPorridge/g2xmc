@@ -184,14 +184,28 @@ public final class LootPityGameTest {
 		ServerPlayer killer = helper.makeMockServerPlayerInLevel();
 		ServerLevel level = helper.getLevel();
 		try {
+			Profiles.setPity(killer, new LootPity());
+			ItemEntity victim = new ItemEntity(level, 0.0, 100.0, 0.0,
+					new ItemStack(G2Items.JUNK_VALUABLE));
+
+			// Default kill with an empty attachment must neither create nor clear a counter.
+			level.getRandom().setSeed(0L);
+			helper.assertTrue(NecromorphLoot.onDeath(level, victim, killer) == 0,
+					"the fixed miss seed must produce no drop");
+			helper.assertTrue(Profiles.pity(killer).tableIds().isEmpty(),
+					"a default credited miss must not create a new pity counter");
+			level.getRandom().setSeed(4192L);
+			helper.assertTrue(NecromorphLoot.onDeath(level, victim, killer) >= 1,
+					"the fixed hit seed must produce a drop");
+			helper.assertTrue(Profiles.pity(killer).tableIds().isEmpty(),
+					"a default credited drop must not create or clear a pity counter");
+
 			LootPity pity = new LootPity();
 			pity.recordMiss("necromorph_loot");
 			pity.recordMiss("necromorph_loot");
 			pity.recordMiss("necromorph_loot");
 			pity.recordMiss("other_fixture");
 			Profiles.setPity(killer, pity);
-			ItemEntity victim = new ItemEntity(level, 0.0, 100.0, 0.0,
-					new ItemStack(G2Items.JUNK_VALUABLE));
 
 			// Fixed seed 0: nextDouble 0.731 >= 0.09 small-tier chance -> no drop.
 			level.getRandom().setSeed(0L);
