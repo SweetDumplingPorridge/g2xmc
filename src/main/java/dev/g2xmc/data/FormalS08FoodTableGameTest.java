@@ -19,10 +19,17 @@ public final class FormalS08FoodTableGameTest {
 				"S08 food ids must keep original order, got " + table.globalIds());
 		helper.assertFalse(table.contains(667), "S08 food table must exclude global id 667");
 		helper.assertTrue(table.entry(668) != null && !table.entry(668).name().isBlank()
-						&& "NewEnumerator3".equals(table.entry(668).kindEnum()),
-				"S08 food 668 must carry decoded name and kind_enum NewEnumerator3");
+						&& "NewEnumerator3".equals(table.entry(668).kindEnum())
+						&& "NewEnumerator4".equals(table.entry(668).rarityEnum())
+						&& table.entry(668).priceMoney() == 30.0
+						&& table.entry(668).priceBullet() == 0.0,
+				"S08 food 668 must carry decoded name/kind/rarity and price 30/0");
 		helper.assertTrue(table.entry(714) != null && !table.entry(714).name().isBlank(),
 				"S08 food 714 must be present");
+		helper.assertTrue(table.entry(672) != null
+						&& "NewEnumerator3".equals(table.entry(672).rarityEnum())
+						&& table.entry(672).priceMoney() == 30.0,
+				"S08 food 672 must keep decoded rarity NewEnumerator3 and price_money 30");
 		helper.assertTrue(table.entry(1) == null && table.entry(9999) == null,
 				"non-S08 items must not appear in the food table");
 
@@ -31,8 +38,10 @@ public final class FormalS08FoodTableGameTest {
 			helper.assertTrue(ids.add(entry.globalId()),
 					"S08 food ids must be unique: " + entry.globalId());
 			helper.assertTrue(entry.globalId() != 667, "667 must never enter the S08 food table");
-			helper.assertTrue(!entry.name().isBlank() && !entry.kindEnum().isBlank(),
-					"S08 food rows must carry non-blank decoded strings: " + entry);
+			helper.assertTrue(!entry.name().isBlank() && !entry.kindEnum().isBlank()
+							&& !entry.rarityEnum().isBlank()
+							&& entry.priceMoney() > 0.0 && entry.priceBullet() >= 0.0,
+					"S08 food rows must carry non-blank decoded strings and valid raw prices: " + entry);
 		}
 		helper.assertTrue(ids.size() == 11, "all 11 S08 food ids must be unique");
 		helper.assertTrue(table.entry(690) == null,
@@ -60,12 +69,21 @@ public final class FormalS08FoodTableGameTest {
 						", \"kind_enum\": \"NewEnumerator3\"", "")));
 		expectRejected(helper, "S08 food order must match original list at index 0",
 				valid.replace("\"global_id\": 668", "\"global_id\": 715"));
+		expectRejected(helper, "S08 food row is missing string rarity_enum",
+				valid.replace(", \"rarity_enum\": \"NewEnumerator4\"", ""));
+		expectRejected(helper, "S08 food price_money must be finite and > 0",
+				valid.replace("\"price_money\": 30.0", "\"price_money\": 0.0"));
+		expectRejected(helper, "S08 food price_bullet must be finite and >= 0",
+				valid.replace("\"price_bullet\": 0.0", "\"price_bullet\": -1.0"));
+		expectRejected(helper, "S08 food row is missing numeric price_money",
+				valid.replace("\"price_money\": 30.0", "\"price_money\": \"30\""));
 		helper.succeed();
 	}
 
 	private static String row(int globalId, String name) {
 		return "{\"global_id\": " + globalId + ", \"name\": \"" + name
-				+ "\", \"kind_enum\": \"NewEnumerator3\"}";
+				+ "\", \"kind_enum\": \"NewEnumerator3\", \"rarity_enum\": \"NewEnumerator4\", "
+				+ "\"price_money\": 30.0, \"price_bullet\": 0.0}";
 	}
 
 	private static void expectRejected(GameTestHelper helper, String needle, String json) {

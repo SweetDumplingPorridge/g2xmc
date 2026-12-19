@@ -22,9 +22,9 @@ import com.google.gson.JsonParser;
  *
  * <p>The 11 global ids come from the original v1.0.52
  * {@code LT_EX_drop_food_S08_random_array} list and are cross-checked against
- * decoded {@code item_tables.use}. Only ids plus decoded name/kind_enum are
- * stored; no nutrition, food effect, item definition, registration, random
- * draw algorithm or kill-drop hook is implied here.
+ * decoded {@code item_tables.use}. The decoded name, kind/rarity enums and raw
+ * money/bullet prices are stored; no nutrition, food effect, item definition,
+ * registration, random draw algorithm or kill-drop hook is implied here.
  */
 public final class FormalS08FoodTable {
 	public static final String RESOURCE = "data/g2xmc/gameplay/s08_food_table.json";
@@ -33,7 +33,8 @@ public final class FormalS08FoodTable {
 			668, 672, 674, 675, 676, 680, 681, 682, 691, 692, 714);
 	public static final int EXCLUDED_GLOBAL_ID = 667;
 
-	public record Entry(int globalId, String name, String kindEnum) {
+	public record Entry(int globalId, String name, String kindEnum, String rarityEnum,
+			double priceMoney, double priceBullet) {
 		public Entry {
 			if (globalId < 1) {
 				throw new IllegalArgumentException("S08 food global id must be >= 1, was " + globalId);
@@ -46,6 +47,17 @@ public final class FormalS08FoodTable {
 			}
 			if (kindEnum == null || kindEnum.isBlank()) {
 				throw new IllegalArgumentException("S08 food kind_enum must not be blank");
+			}
+			if (rarityEnum == null || rarityEnum.isBlank()) {
+				throw new IllegalArgumentException("S08 food rarity_enum must not be blank");
+			}
+			if (!Double.isFinite(priceMoney) || priceMoney <= 0.0) {
+				throw new IllegalArgumentException(
+						"S08 food price_money must be finite and > 0, was " + priceMoney);
+			}
+			if (!Double.isFinite(priceBullet) || priceBullet < 0.0) {
+				throw new IllegalArgumentException(
+						"S08 food price_bullet must be finite and >= 0, was " + priceBullet);
 			}
 		}
 	}
@@ -129,7 +141,10 @@ public final class FormalS08FoodTable {
 			Entry entry = new Entry(
 					requiredInt(row, "global_id", "S08 food row"),
 					requiredString(row, "name"),
-					requiredString(row, "kind_enum"));
+					requiredString(row, "kind_enum"),
+					requiredString(row, "rarity_enum"),
+					requiredDouble(row, "price_money"),
+					requiredDouble(row, "price_bullet"));
 			if (seen.put(entry.globalId(), entry) != null) {
 				throw new IllegalStateException("duplicate S08 food global id " + entry.globalId());
 			}
@@ -163,5 +178,13 @@ public final class FormalS08FoodTable {
 		} catch (ArithmeticException | NumberFormatException failure) {
 			throw new IllegalStateException(owner + " has invalid integer " + key, failure);
 		}
+	}
+
+	private static double requiredDouble(JsonObject row, String key) {
+		if (!row.has(key) || row.get(key).isJsonNull()
+				|| !row.get(key).isJsonPrimitive() || !row.get(key).getAsJsonPrimitive().isNumber()) {
+			throw new IllegalStateException("S08 food row is missing numeric " + key);
+		}
+		return row.get(key).getAsDouble();
 	}
 }
