@@ -11,7 +11,8 @@
   - [x] **D131**：`DisassemblyScreen` 去掉选中槽语义/高亮，按钮与 Enter 固定发 `disassembleRequest(0)`；`DisassemblyMenuGameTest` 5 条覆盖槽位 35、`EMPTY/NO_RECYCLE` 无账本项、回收量变更清 pending、余额满保留 pending 重试一次；**437 单测 / 48 类、316 GameTest**；真实客户端/重启/515 物品定义/生产定价 NOT RUN。
 - **#118 P4 保底串联（D132）**：
   - [x] **D132**：`PityLoot` 按调用方规则（表 ID/阈值/保底表/命中判定）串联 `SeededLootTable` + `LootPity`；达阈值下一次只滚保底表一次清零、命中清零、未中累加；`LootPityGameTest` 2 条（含 codec 跨重启）；**437 单测 / 48 类、317 GameTest**。
-  - [ ] 最终保底阈值/必出物品或品质、配置项、生产掉落接线（`NecromorphLoot`）、质量权重、真实掉落/重启/客户端。
+  - [x] **D133**：`NecromorphLoot.onDeath` 对 credited player 按本次掉落 0/非 0 记录 `necromorph_loot` miss 或清零（无击杀者不写；不改掉落/科技点；不设阈值/保底/配置）；`LootPityGameTest` 3 条（固定种子 0/4192 走真实 `onDeath`）；**437 单测 / 48 类、318 GameTest**。
+  - [ ] 最终保底阈值/必出物品或品质、配置项、`PityLoot` 在击杀路径的阈值触发、质量权重、真实生物/玩家掉落/重启/客户端。
   - [ ] 正式解码表到实际物品定义/注册（核对到装备 304/666、misc 金属 137/甜食 36、upgrade_mods 38/76 共 515 行非零原始字段；use 105 全 0）与组件生成，未接 Item.Properties/注册前不要宣称已启用。
   - [ ] 外部漏斗从拆解机抽取规则（Owner 明确未定义；当前 `canTakeItemThroughFace=false`），以及真实专服/客户端/世界重启/双客户端验收。
   - 不改现有弹药台 `3 scrap → 6 发`（`GameplayData.economyRules()`）。
