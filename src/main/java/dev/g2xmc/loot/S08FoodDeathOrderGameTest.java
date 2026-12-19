@@ -41,19 +41,22 @@ public final class S08FoodDeathOrderGameTest {
 							&& !S08FoodService.foodDropDue(player),
 					"the dropping kill must clear readiness and restart cache at 2");
 			S08FoodDrop.Result afterDrop = S08FoodService.previewEnemyDeath(player, 11L);
-			helper.assertFalse(afterDrop.selected()
-							&& Profiles.s08FoodTalent(player).cacheValue() == 3,
-					"the next preview kill must not drop and must continue counting");
+			helper.assertFalse(afterDrop.selected(),
+					"the next preview kill after a drop must not select another food");
+			helper.assertTrue(Profiles.s08FoodTalent(player).cacheValue() == 3
+							&& !S08FoodService.foodDropDue(player),
+					"the next preview kill must continue counting to cache 3, got "
+							+ Profiles.s08FoodTalent(player).cacheValue());
 
-			Profiles.setS08FoodTalent(player, new S08FoodTalent());
 			profile.current().talents.put(S08FoodService.TALENT_ID, 0);
 			for (int kill = 0; kill < 3; kill++) {
 				helper.assertFalse(S08FoodService.previewEnemyDeath(player, 3L).selected(),
 						"a character without survival_008 must never drop");
 			}
-			helper.assertTrue(Profiles.s08FoodTalent(player).cacheValue() == 0
+			helper.assertTrue(Profiles.s08FoodTalent(player).cacheValue() == 3
+							&& !Profiles.s08FoodTalent(player).readyForFoodDrop()
 							&& !S08FoodService.talentOn(player),
-					"inactive talent preview deaths must leave cache untouched");
+					"inactive talent preview deaths must leave the existing cache untouched");
 		} finally {
 			Profiles.set(player, new PlayerProfile());
 			Profiles.setS08FoodTalent(player, new S08FoodTalent());
