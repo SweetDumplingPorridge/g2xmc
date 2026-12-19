@@ -89,7 +89,7 @@
 
 | PR | 分支 / worktree | tip | 状态 |
 | --- | --- | --- | --- |
-| **#193** | `feat/20261219-s08-food-pity-state` / `.wt/s08-food-pity-state` | `8089bf0` → base `6964cad` | **Draft**；**D145**：按 v1.0.52 静态证据实现 S08 基础求生训练计数状态（30/20/10、就绪写 1、下一次击杀从 2 起算）与玩家持久化附件；不接击杀/食物掉落/物品/客户端；`S08FoodTalentGameTest` 1 条；**437 单测 / 48 类、327 GameTest**；击杀/掉落/食物/实机 NOT RUN |
+| **#193** | `feat/20261219-s08-food-pity-state` / `.wt/s08-food-pity-state` | `1019764` → main `7f3274a` | **已合入**（squash）；**D145**：按 v1.0.52 静态证据实现 S08 基础求生训练计数状态（30/20/10、就绪写 1、下一次击杀从 2 起算）与玩家持久化附件；不接击杀/食物掉落/物品/客户端；`S08FoodTalentGameTest` 1 条；**437 单测 / 48 类、327 GameTest**；击杀/掉落/食物/实机 NOT RUN |
 | **#191** | `feat/20261219-recycle-source-alignment` / `.wt/recycle-source-alignment` | `3810414` → main `c1f0bb1` | **已合入**（squash）；**D144**：装备回收行保留原始 `quality_enum`；`FormalRecycleTable` 严格要求；Python 源值对齐测试核对 666 装备中点（144/2/395、杂物 771）；资源增字段；**437 单测 / 48 类、326 GameTest、recycle 4 tests**；正式产出/取整/注册/客户端 NOT RUN |
 | **#189** | `feat/20261219-kit-recycle-fixture` / `.wt/kit-recycle-fixture` | `9d70dbe` → main `0704227` | **已合入**（squash）；**D143**：`/g2 kit` 增 `AMMO_RECYCLABLE x3 + RecycleAmount(5)` 测试夹具与未标记 `JUNK_VALUABLE x2` 零对照；`G2KitGameTest` 扩断言；**437 单测 / 48 类、326 GameTest**；真实命令/客户端/正式物品/定价 NOT RUN |
 | **#187** | `fix/20261219-quality-review-followups` / `.wt/quality-review-followups` | `87e7704` → main `5287d14` | **已合入**（squash）；**D142**：品质权重加载器精确整数/类型校验与额外畸形拒绝；`QualityLootRoll` 重复栈组件/空栈拒绝测试；`G2KitGameTest` 三件无 affix 显式断言；无资源/玩法变化；**437 单测 / 48 类、326 GameTest**；生产/客户端 NOT RUN |
