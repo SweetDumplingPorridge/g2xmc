@@ -89,6 +89,7 @@
 
 | PR | 分支 / worktree | tip | 状态 |
 | --- | --- | --- | --- |
+| **#203** | `feat/20261219-price-bases-candidate` / `.wt/price-bases-candidate` | `facc208` → base `000c1e0` | **Draft**；**D150**：六档原始价格基数落成正式资源 + 只读回收候选中点（144=340.2/2=37.8/771=450/395缺席）；`FormalPriceBases` + `RecycleMidpoint` + GameTest 1 条 + Python 2 条；**437 单测 / 48 类、332 GameTest、Python 35 tests**；正式整数产出/舍入/机器/物品 NOT RUN |
 | **#201** | `feat/20261219-s08-talent-service` / `.wt/s08-talent-service` | `395055e` → main `8f0937f` | **已合入**（squash）；**D149**：`S08FoodService` 按活动角色 `survival_008` 等级组合 S08 计数/阈值/就绪/选择（等级>0 代理 S8_on）；不接真实击杀/掉落/物品；`S08FoodServiceGameTest` 1 条；**437 单测 / 48 类、331 GameTest**；击杀/掉落/物品/独立S8_on/客户端 NOT RUN |
 | **#199** | `fix/20261219-backpack-eating-bar-layout` / `.wt/backpack-eating-bar-layout` | `ac6d882` → main `0eb136a` | **已合入**（squash）；**D148**：按 #120 381×180 目标修紧凑侧栏列表遮进食进度条（rows 5→4、bottom109≤bar123），336×168 对照保持3/95≤107；`BackpackLayout` 移 common + `BackpackCompactLayoutGameTest` 1 条；**437 单测 / 48 类、330 GameTest**；真实客户端渲染 NOT RUN |
 | **#197** | `feat/20261219-s08-food-drop` / `.wt/s08-food-drop` | `2ed361c` → main `e47fe98` | **已合入**（squash）；**D147**：按原作 `check_S_8_EX_food_drop` 静态规则实现 S08 掉落资格 + 含端点 0..10 固定种子选择原型（正式 11 食物表，返回 global id）；不清就绪、不改状态、不生成物品/不接生产；`S08FoodDropGameTest` 1 条；**437 单测 / 48 类、329 GameTest**；真实掉落/RNG 对齐/物品/客户端 NOT RUN |
