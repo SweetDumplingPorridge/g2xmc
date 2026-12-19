@@ -27,9 +27,14 @@ class S08FoodTableGeneratorTest(unittest.TestCase):
         self.assertNotIn(667, [food["global_id"] for food in foods])
         self.assertEqual(11, len({food["global_id"] for food in foods}))
         for food in foods:
-            self.assertEqual({"global_id", "name", "kind_enum"}, set(food))
+            self.assertEqual(
+                {"global_id", "name", "kind_enum", "rarity_enum", "price_money", "price_bullet"},
+                set(food))
             self.assertTrue(food["name"].strip())
             self.assertEqual("NewEnumerator3", food["kind_enum"])
+            self.assertTrue(food["rarity_enum"].strip())
+            self.assertGreater(food["price_money"], 0.0)
+            self.assertGreaterEqual(food["price_bullet"], 0.0)
 
         decoded = json.loads(Path(generator.DEFAULT_DECODED).read_text(encoding="utf-8"))
         source = {row["global_id"]: row for row in decoded["use"]}
@@ -37,6 +42,9 @@ class S08FoodTableGeneratorTest(unittest.TestCase):
             row = source[food["global_id"]]
             self.assertEqual(row["name"].strip(), food["name"])
             self.assertEqual(row["kind_enum"], food["kind_enum"])
+            self.assertEqual(row["rarity_enum"].strip(), food["rarity_enum"])
+            self.assertEqual(generator.numeric(row["price_money"]), food["price_money"])
+            self.assertEqual(generator.numeric(row["price_bullet"]), food["price_bullet"])
 
     def test_build_rejects_bad_source_rows(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -47,7 +55,8 @@ class S08FoodTableGeneratorTest(unittest.TestCase):
                 return path
 
             base_rows = [
-                {"global_id": gid, "name": f"fixture {gid}", "kind_enum": "NewEnumerator3"}
+                {"global_id": gid, "name": f"fixture {gid}", "kind_enum": "NewEnumerator3",
+                 "rarity_enum": "NewEnumerator4", "price_money": 30.0, "price_bullet": "+0"}
                 for gid in generator.ORIGINAL_FOOD_GLOBAL_IDS
             ]
             base = {"use": base_rows}
@@ -68,6 +77,26 @@ class S08FoodTableGeneratorTest(unittest.TestCase):
             del missing_kind["use"][0]["kind_enum"]
             with self.assertRaisesRegex(ValueError, "row 668 has no decoded kind_enum"):
                 generator.build(write(missing_kind))
+
+            missing_rarity = json.loads(json.dumps(base))
+            del missing_rarity["use"][0]["rarity_enum"]
+            with self.assertRaisesRegex(ValueError, "row 668 has no decoded rarity_enum"):
+                generator.build(write(missing_rarity))
+
+            bad_money = json.loads(json.dumps(base))
+            bad_money["use"][0]["price_money"] = 0.0
+            with self.assertRaisesRegex(ValueError, "row 668 has invalid price_money"):
+                generator.build(write(bad_money))
+
+            bad_bullet = json.loads(json.dumps(base))
+            bad_bullet["use"][0]["price_bullet"] = -1.0
+            with self.assertRaisesRegex(ValueError, "row 668 has invalid price_bullet"):
+                generator.build(write(bad_bullet))
+
+            non_numeric = json.loads(json.dumps(base))
+            non_numeric["use"][0]["price_money"] = "nan"
+            with self.assertRaisesRegex(ValueError, "row 668 has invalid price_money"):
+                generator.build(write(non_numeric))
 
 
 if __name__ == "__main__":

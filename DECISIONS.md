@@ -151,6 +151,7 @@
 | [D148](#d148--p4-窄屏背包进食进度条避让与布局几何回归) | 2026-12-19 | P4 补片：按 #120 的 381×180/336×168 目标修正紧凑侧栏展开列表遮住进食进度条的问题；布局几何移到 common 并加 GameTest；不改协议/服务端/键位 | 已实现（已合入 #199 `0eb136a`）；`BackpackLayout` 公共化 + 防遮挡 guard；`BackpackCompactLayoutGameTest` 1 条；437 单测 / 48 类、330 GameTest；真实客户端渲染 NOT RUN |
 | [D149](#d149--p4-s08-天赋等级服务与资格组合) | 2026-12-19 | P4 服务片：把现有 `survival_008` 天赋等级接入 S08 计数/阈值/就绪/掉落选择组合；等级>0 视为天赋开启；仍不接真实击杀/掉落或物品注册 | 已实现（已合入 #201 `8f0937f`）；`S08FoodService` + `S08FoodServiceGameTest` 1 条；437 单测 / 48 类、331 GameTest；击杀/掉落/物品/S8_on独立开关/客户端 NOT RUN |
 | [D150](#d150--p5-正式装备价格基数与回收候选中点) | 2026-12-19 | P5 数据/校验片：把解码 `table_price_info` 六档原始基数落成正式只读资源，并计算只读回收候选中点（原始枚举→弹药基数×raw×1.05；非装备直接 raw）；不定义正式整数产出/舍入/机器接线 | 已实现（已合入 #203 `819579a`）；`gen_price_bases.py` + `price_bases.json`；`FormalPriceBases` + `RecycleMidpoint` + GameTest；437 单测 / 48 类、332 GameTest、Python 35 tests；正式整数产出/舍入/机器/物品 NOT RUN |
+| [D151](#d151--p4-s08-食物候选表补齐原始稀有度与价格字段) | 2026-12-19 | P4 数据片：S08 正式食物表补齐解码 `rarity_enum`/`price_money`/`price_bullet` 并严格校验；不定义营养/效果/概率/物品注册/掉落 | 已实现（Draft PR，分支 `feat/20261219-s08-food-metadata`，基线 `b51079e`）；生成器/资源/加载器/GameTest 更新；437 单测 / 48 类、332 GameTest、Python 35 tests；营养/效果/物品/掉落/客户端 NOT RUN |
 
 ---
 
@@ -3954,3 +3955,12 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
 - **测试**：Python `test_price_bases.py` 2 条：committed 源相等、6 档原始枚举/source_id/基数与解码逐项一致；缺表、5 行、坏 code、空枚举、0 基数拒绝。Java `FormalPriceBasesGameTest`：当前 6 档与首/第5/第6行精确值；`RecycleMidpoint` 装备 144=340.2（误用显示枚举 NewEnumerator5=226.8 且差>100）、装备 2≈37.8 且未被截断为 0、杂物 771 直接 450、395 缺席；遍历 515 条正式回收条目候选均有限>0且非装备等于 raw；valid 6 行解析与 schema2、7 行、错 code、重复枚举、money=0、source_id 非字符串拒绝。本机 **437 单测 / 48 类、`All 332 required tests passed`、Python 35 tests OK**；反向验证临时把候选因子改为 1.0 → “equipment 144 candidate must be 340.2, got 324.00001287460327”精确失败，恢复后 332/332。
 - **NOT RUN**：正式整数产出/取整/随机范围、拆解机生产定价接线、515/1516 件物品定义/注册/组件、目录显示品质修正、真实客户端/存档重启/多人、1.0.54 与实机；本片仅正式原始基数资源与只读候选中点校验，不改变任何玩法或产出。
 - **编号说明**：D149 已占用；本条按 **D150** 落地；下一号 **D151**。
+
+## D151 — P4 S08 食物候选表补齐原始稀有度与价格字段
+
+- **日期**：2026-12-19
+- **背景**：D146 的 `s08_food_table.json` 只有原列表 11 个 global id 与解码 `name/kind_enum`；未来物品定义/注册还需要同一行的原始稀有度与价格字段。本片从 `item_tables.json#use` 补齐这 11 行的 `rarity_enum`、`price_money`、`price_bullet`（原始数值），加严格源校验与加载校验；仍不推断营养、食物效果、随机抽取/概率、物品定义/Item.Properties/注册、掉落或客户端，不新增自创规则。
+- **实现**：`gen_s08_food_table.py` 对每个原列表 id 额外读取 `rarity_enum`（非空字符串）、`price_money`（严格数值 >0）、`price_bullet`（严格数值 >=0；解码 `"+0"` 转原始 0.0，拒绝非数值/非有限/负值），写入 `s08_food_table.json` 每行 6 字段（`global_id/name/kind_enum/rarity_enum/price_money/price_bullet`）；note 更新为仅原始字段、不含营养/效果/注册/掉落；保留 11 个原 id 顺序与 667 排除。`FormalS08FoodTable.Entry` 增 `rarityEnum/priceMoney/priceBullet`，校验 rarity 非空、money 有限且 >0、bullet 有限且 >=0；parser 对新字段做字符串/数值类型严格校验并保持 11 行/顺序/唯一/无667 校验。现有 `S08FoodTalent/S08FoodDrop/S08FoodService` 及其他资源/客户端未改。
+- **测试**：Python `test_s08_food_table.py` 2 条更新：每行字段集合精确 6 个，与解码 `use` 的 name/kind/rarity/price_money/price_bullet 逐项一致（`"+0"` 作为 0.0），并拒绝缺 `rarity_enum`、price_money=0、price_bullet=-1、price_money 非数值。Java `FormalS08FoodTableGameTest` 增加 668 的 rarity NewEnumerator4/price 30/0、672 的 rarity NewEnumerator3/30、全表 rarity 非空/price 有效断言，以及 parser 拒绝缺 rarity_enum、money=0、bullet=-1、money 非数值（精确消息）。本机 **437 单测 / 48 类、`All 332 required tests passed`、Python 35 tests OK**；反向验证临时把 money 校验放宽为 `<0` → “malformed S08 food table must be rejected: S08 food price_money must be finite and > 0”精确失败，恢复后 332/332。
+- **NOT RUN**：11 种食物的营养/饱食度/效果、随机抽取顺序/概率、物品定义/Item.Properties/配方/模型/贴图/注册、真实掉落/击杀接线、S8_on/S8_LV 独立开关、六角色实机切换/存档重启/多人、客户端/1.0.54 与实机；本片仅补齐正式只读候选表的原始字段，不改变任何玩法。
+- **编号说明**：D150 已占用；本条按 **D151** 落地；下一号 **D152**。

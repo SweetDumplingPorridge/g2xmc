@@ -10,6 +10,7 @@ item definition, random selection algorithm or drop hook is implied here.
 
 import argparse
 import json
+import math
 import os
 import sys
 
@@ -21,6 +22,18 @@ DEFAULT_OUT = os.path.join(
     ROOT, "src", "main", "resources", "data", "g2xmc", "gameplay", "s08_food_table.json")
 
 ORIGINAL_FOOD_GLOBAL_IDS = (668, 672, 674, 675, 676, 680, 681, 682, 691, 692, 714)
+
+
+def numeric(value):
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        try:
+            value = float(value)
+        except (TypeError, ValueError):
+            raise ValueError(f"value is not numeric: {value!r}") from None
+    value = float(value)
+    if not math.isfinite(value):
+        raise ValueError(f"value is not finite: {value!r}")
+    return value
 
 
 def build(decoded_path):
@@ -49,10 +62,28 @@ def build(decoded_path):
         kind_enum = row.get("kind_enum")
         if not isinstance(kind_enum, str) or not kind_enum.strip():
             raise ValueError(f"S08 food row {gid} has no decoded kind_enum")
+        rarity_enum = row.get("rarity_enum")
+        if not isinstance(rarity_enum, str) or not rarity_enum.strip():
+            raise ValueError(f"S08 food row {gid} has no decoded rarity_enum")
+        try:
+            price_money = numeric(row.get("price_money"))
+        except ValueError:
+            price_money = float("nan")
+        if not math.isfinite(price_money) or price_money <= 0.0:
+            raise ValueError(f"S08 food row {gid} has invalid price_money {row.get('price_money')!r}")
+        try:
+            price_bullet = numeric(row.get("price_bullet"))
+        except ValueError:
+            price_bullet = float("nan")
+        if not math.isfinite(price_bullet) or price_bullet < 0.0:
+            raise ValueError(f"S08 food row {gid} has invalid price_bullet {row.get('price_bullet')!r}")
         foods.append({
             "global_id": gid,
             "name": name.strip(),
             "kind_enum": kind_enum.strip(),
+            "rarity_enum": rarity_enum.strip(),
+            "price_money": price_money,
+            "price_bullet": price_bullet,
         })
 
     if any(item["global_id"] == 667 for item in foods):
@@ -67,10 +98,10 @@ def build(decoded_path):
             "tools/gameplay/decoded/item_tables.json#use"
         ),
         "note": (
-            "Original S08 food candidate global ids only with decoded name/kind_enum. "
-            "No nutrition/effect, item definition, Item.Properties, registration, "
-            "random selection order or kill-drop wiring is implied; test fixtures "
-            "remain separate. Global id 667 is excluded by the original list."
+            "Original S08 food candidate global ids with decoded name/kind_enum/rarity_enum "
+            "and numeric price_money/price_bullet only. No nutrition/effect, item definition, "
+            "Item.Properties, registration, random selection order or kill-drop wiring is "
+            "implied; test fixtures remain separate. Global id 667 is excluded by the original list."
         ),
         "foods": foods,
     }

@@ -25,6 +25,7 @@
   - [x] **D148**：按 #120 381×180 目标修紧凑侧栏列表遮进食进度条（rows 5→4、bottom109≤bar123），336×168 对照保持3/95≤107；`BackpackLayout` 移 common + `BackpackCompactLayoutGameTest` 1 条；**437 单测 / 48 类、330 GameTest**；真实客户端渲染 NOT RUN。
   - [x] **D149**：`S08FoodService` 按活动角色 `survival_008` 等级组合 S08 计数/阈值/就绪/选择（等级>0 代理 S8_on）；不接真实击杀/掉落/物品；`S08FoodServiceGameTest` 1 条；**437 单测 / 48 类、331 GameTest**；击杀/掉落/物品/独立S8_on/客户端 NOT RUN。
   - [x] **D150**：六档 `table_price_info` 原始基数落成正式资源 + 只读 `RecycleMidpoint` 候选中点校验（144=340.2/2=37.8/771=450/395缺席）；`FormalPriceBases` 严格加载 + GameTest 1 条 + Python 2 条；**437 单测 / 48 类、332 GameTest、Python 35 tests**；正式整数产出/舍入/机器/物品 NOT RUN。
+  - [x] **D151**：S08 正式食物表补齐解码 `rarity_enum/price_money/price_bullet` 并严格源/加载校验（668 rarity4/30/0、672 rarity3/30）；不定义营养/效果/物品/掉落；**437 单测 / 48 类、332 GameTest、Python 35 tests**；营养/效果/物品/掉落/客户端 NOT RUN。
   - [ ] 外部漏斗从拆解机抽取规则（Owner 明确未定义；当前 `canTakeItemThroughFace=false`），以及真实专服/客户端/世界重启/双客户端验收。
   - 不改现有弹药台 `3 scrap → 6 发`（`GameplayData.economyRules()`）。
 - **#118 Owner 新裁决（2026-12-19T06:41:09Z）：保底完全按原作、不自创**（已回复调查证据：评论 `7863635760`）：
