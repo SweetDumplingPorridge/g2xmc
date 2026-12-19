@@ -318,8 +318,14 @@ Owner ruling recorded for the disassembly workstation (D129 first slice):
   non-jacket anchor pieces. No data, gameplay, drop or client changes; real
   production drops/cohort/level gates/item registration/client remain NOT RUN.
 
-### 7.6 Combat backpack narrow pickup feedback (D135)
+### 7.6 Combat backpack narrow pickup feedback (D135 / D148)
 
+- D148 status: per #120's 381x180 target, compact side list geometry now
+  reserves 4 px for the eating progress bar (`BackpackLayout.compactRows`),
+  reducing 5 rows to 4 and list bottom from 127 to 109 above bar y=123; the
+  336x168 control remains 3 rows/bottom 95 above bar y=107. `BackpackLayout`
+  moved to common for `BackpackCompactLayoutGameTest`; actual client rendering
+  at both sizes and pixel-level checks remain NOT RUN.
 - `CombatBackpackScreen` reuses the same `pickup.*` result text/color in the
   compact/narrow layout instead of only below the wide left panel. When the
   compact list is expanded it reserves an 11px status strip (visible rows are
