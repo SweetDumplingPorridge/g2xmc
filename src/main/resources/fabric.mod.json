@@ -47,6 +47,7 @@
 			"dev.g2xmc.loot.LootTableGameTest",
 			"dev.g2xmc.loot.LootPityGameTest",
 			"dev.g2xmc.data.FormalRecycleTableGameTest",
+			"dev.g2xmc.data.FormalQualityWeightsGameTest",
 			"dev.g2xmc.equipment.EquipmentQualityGameTest",
 			"dev.g2xmc.equipment.EquipmentAffixGameTest",
 			"dev.g2xmc.equipment.EquipmentSetGameTest",
