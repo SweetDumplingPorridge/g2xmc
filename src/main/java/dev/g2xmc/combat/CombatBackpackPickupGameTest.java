@@ -100,4 +100,41 @@ public final class CombatBackpackPickupGameTest {
 			player.level().getServer().getPlayerList().remove(player);
 		}
 	}
+
+	@GameTest(maxTicks = 60)
+	public void closingOnlyTheBackpackRestoresAutoPickupWhileStillInCombat(GameTestHelper helper) {
+		ServerPlayer player = survivalPlayer(helper, "backpack-close-only-player");
+		player.getInventory().clearContent();
+		ItemEntity drop = null;
+		try {
+			CombatState.set(player.getUUID(), true);
+			CombatBackpackMenu menu = CombatBackpackMenu.forServer(18, player);
+			player.containerMenu = menu;
+			helper.assertTrue(CombatManualPickup.manualPathOpen(player),
+					"the open backpack menu must be the manual path");
+			drop = drop(player, new ItemStack(Items.DIAMOND, 1));
+			drop.playerTouch(player);
+			helper.assertTrue(drop.isAlive() && count(player, Items.DIAMOND) == 0,
+					"auto-pickup must be closed while the menu is open");
+
+			// Close only the container: combat stays active and no debug session is
+			// cleared, so this isolates the menu-close restoration from leaving combat.
+			player.closeContainer();
+			helper.assertTrue(CombatState.isActive(player.getUUID()),
+					"combat must remain active after closing only the backpack");
+			helper.assertFalse(CombatManualPickup.manualPathOpen(player),
+					"closing only the backpack must end the manual path");
+			drop.playerTouch(player);
+			helper.assertTrue(drop.isRemoved() && count(player, Items.DIAMOND) == 1,
+					"ordinary auto-pickup must return after closing only the backpack");
+			helper.succeed();
+		} finally {
+			if (drop != null) drop.discard();
+			CombatBackpack.close(player);
+			CombatState.clear(player.getUUID());
+			player.getInventory().clearContent();
+			player.disconnect();
+			player.level().getServer().getPlayerList().remove(player);
+		}
+	}
 }

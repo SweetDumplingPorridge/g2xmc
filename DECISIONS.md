@@ -127,6 +127,7 @@
 | [D124](#d124--战斗背包附近物列表与拾取界面) | 2026-12-18 | S4/S3 第二片：战斗背包菜单视为手动路径，客户端附近物列表 + C2S 单击拾取，复用 D121 服务端 API | 已实现（Draft PR，分支 `feat/20261218-backpack-pickup-ui`，基线 `874c226`）；`manualPathOpen` 认打开且仍有效的 `CombatBackpackMenu`；`CombatBackpackMenu.pickupRequest/acceptPickup` + `pickupResponse` DataSlot；`CombatBackpackNetwork.PickupPayload` 五字段 C2S + `RequestBudget.PICKUP`；`CombatBackpackScreen` 左侧 4 格半径附近列表（最多 5 项）、点击发送、状态文案；无新键位/普通态变化；GameTest 1 条；437 单测 / 48 类、302 GameTest；真实客户端/网络/多人/UI NOT RUN |
 | [D125](#d125--p4-套装-4-件档与闪避通道) | 2026-12-18 | P4 套装下一片：现有四件锚点补套装 1 的 4 件档，接真实闪避通道；仍为自定映射 | 已实现（Draft PR，分支 `feat/20261218-set-four-piece`，基线 `cd3d3d9`）；`G2Items.LUCKY_CHARM` 携带 `EQUIPMENT_SET=FIELD`，`EquipmentSetBonuses` 新增 `TIER_4`（crit +6%/移速 +7.5%/闪避 +10%，最高档快照不叠加）与 `dodgeChance`；`DamagePipeline` 将套装闪避并入 `DODGE_CHANCE_PERCENT` 后按 caps clamp；`StatRecompute` 指纹沿用；GameTest 1 条；437 单测 / 48 类、303 GameTest；其余 74 套/正式套装归属/比例确认/真实客户端 NOT RUN |
 | [D126](#d126--p4-保底计数持久化首片) | 2026-12-18 | P4 掉落后续：按玩家隔离的持久化连续未中计数附件，阈值/命中判定留给调用方；不接生产掉落 | 已实现（Draft PR，分支 `feat/20261218-loot-pity`，基线 `a862b27`）；`LootPity`（`misses`/`recordMiss`/`recordHit`/`reset`/`guaranteeDue`，表上限 64，count codec 拒绝 <1）+ `Profiles.LOOT_PITY` persistent+copyOnDeath；无默认阈值/全局状态/生产掉落接线；`SeededLootTable` 不改滚动；GameTest 1 条；437 单测 / 48 类、304 GameTest；真实存档重启/死亡/生产掉落/配置/语义 NOT RUN |
+| [D127](#d127--战斗背包窄屏折叠附近列表与只关包验证) | 2026-12-19 | S4/S3 交互补片：窄屏（左边距 <116）时战斗背包内折叠附近列表 + 独立“只关包不退战”拾取恢复验证 | 已实现（Draft PR，分支 `feat/20261219-backpack-narrow-nearby`，基线 `7e5faab`）；`CombatBackpackScreen` 窄屏在标题栏加折叠按钮，展开后按可用高度显示 18px 行列表（侧栏/全宽覆盖，点击复用 `pickup(UUID)`），宽屏左栏不变；无新键位/服务端/普通态变化；GameTest 1 条；437 单测 / 48 类、305 GameTest；真实窄屏/缩放/点击/网络 NOT RUN |
 
 ---
 
@@ -3713,3 +3714,12 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
 - **测试**：`LootPityGameTest.pityCountsPersistPerPlayerAndResetOnHit`：新玩家 misses=0/未达阈值；连续 miss 递增、表之间独立、`guaranteeDue` 对 caller 阈值判定；`LootPity.CODEC`（NbtOps）往返保存 2 张表计数并 `Profiles.setPity` 模拟重启后保留；第二名玩家同表不共享、其记录不改变第一名；`recordHit` 清本表且不影响另一表、无计数器返回 false、`reset` 移除表；拒绝阈值 0、负 misses、空白表 id。本机 **437 单测 / 48 类、`All 304 required tests passed`**；反向验证：`recordHit` 临时不清计数 → “recording a hit must clear an existing counter”精确失败，恢复后 304/304。
 - **NOT RUN**：真实世界存档/重启/死亡后 copyOnDeath 实测、生产敌人/箱子掉落与击杀调用方、保底阈值/品质还是某件的最终口径、配置键与热改、表上限 64 触发与跨玩家并发、真实客户端/专服/双客户端；本片不宣称已启用保底。
 - **编号说明**：D125 已占用；本条按 **D126** 落地；下一号 **D127**。
+
+## D127 — 战斗背包窄屏折叠附近列表与只关包验证
+
+- **日期**：2026-12-19
+- **背景**：云端 #120 补验收指出：D124 在背包仍放得下但左边距少于 116 GUI 单位时，左侧附近列表既不画也不接收点击，而服务端仍因背包菜单有效而禁止自动拾取，形成开包时两条路径同时不可用的窗口；同时原 GameTest 一起关包/清调试会话/退战，不能独立证明“只关包、不退战”自动拾取恢复。本片按建议优先在背包内做折叠的附近列表，复用同一拾取请求，不加 G 键、不改普通态，并补独立回归。
+- **实现**：`CombatBackpackScreen` 增加 `compactLayout(p) = p.x() < 116`：窄屏时在标题栏右侧（计数左边）绘制 78×15 折叠按钮 `附近掉落物 N v/>`，点击切换 `nearbyExpanded`；展开后在背包内绘制紧凑列表（`side` 模式在右侧面板 `actionX` 起、否则在内容区全宽；起点 `y+20`，18px 行，行数按 `actionY()-4` 自动收敛，最多 5 项），每行物品图标 + 截断名称×数量，点击行调用既有 `pickup(UUID)` 发出同一 `combat_backpack_pickup_v1` 意图，悬停显示物品 tooltip；展开覆盖区吞掉底层槽位点击/悬停，不误选格；标题截断避让按钮；宽屏 `x >= 116` 的左侧面板保持不变；未改服务端、网络、`CombatManualPickup`、`BackpackLayout`、普通态或键位。新增 `CombatBackpackPickupGameTest.closingOnlyTheBackpackRestoresAutoPickupWhileStillInCombat`：战斗态不变，菜单打开时 `playerTouch` 被阻止；仅调用 `player.closeContainer()`（不调用 `CombatBackpack.close`/不退战/不碰调试会话）后 `CombatState` 仍 active、`manualPathOpen` 为 false，下一件掉落由普通自动拾取收走。
+- **测试**：本机 **437 单测 / 48 类、`All 305 required tests passed`**；反向验证：临时让 `manualPathOpen` 在战斗态恒 true → 新测试 “closing only the backpack must end the manual path” 精确失败（同时既有 D121 也因 broader probe 失败），恢复后 305/305。窄屏折叠 UI 的绘制/点击无自动化客户端测试，只做过编译与代码静态核对。
+- **NOT RUN**：真实客户端窄屏/大 GUI 缩放/缩小窗口布局、折叠按钮与展开列表的绘制/命中/遮挡/滚出、真实网络协商下的点击拾取与结果文案、宽屏左栏回归观感、实际“只关包不退战”观感与真实自动拾取、多人/双客户端、服务端/客户端同步；本片未运行实机。
+- **编号说明**：D126 已占用；本条按 **D127** 落地；下一号 **D128**。
