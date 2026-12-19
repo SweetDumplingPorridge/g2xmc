@@ -4,7 +4,9 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 
+import dev.g2xmc.block.DisassemblyMachineBlockEntity;
 import dev.g2xmc.data.EconomyRules;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
@@ -48,7 +50,9 @@ public final class Disassembly {
 		BALANCE_FULL,
 		PREPARED,
 		REPLAYED,
-		PENDING_MISSING
+		PENDING_MISSING,
+		EMPTY,
+		NO_RECYCLE
 	}
 
 	/** Result of an apply attempt; only {@link Status#DISMANTLED} changed state. */
@@ -175,6 +179,9 @@ public final class Disassembly {
 		if (pending == null) {
 			return new Result(Status.PENDING_MISSING, 0, 0);
 		}
+		if (DisassemblyLedger.MACHINE_SOURCE.equals(pending.source())) {
+			return commitMachine(player, requestId, pending, ledger);
+		}
 		if (pending.slot() < 0 || pending.slot() >= player.getInventory().getContainerSize()) {
 			ledger.removePending(requestId);
 			return new Result(Status.INVALID_INPUT, 0, 0);
@@ -209,6 +216,103 @@ public final class Disassembly {
 		}
 		if (ledger.pending(requestId) == null) {
 			Result prepared = prepare(player, requestId, slot, count, rule);
+			if (prepared.status() != Status.PREPARED && prepared.status() != Status.REPLAYED) {
+				return prepared;
+			}
+			if (prepared.status() == Status.REPLAYED) {
+				return prepared;
+			}
+		}
+		return commit(player, requestId);
+	}
+
+	/**
+	 * Prepares a machine-container request without consuming. The first slot in
+	 * vanilla hopper order with a positive recycle amount is recorded, skipping
+	 * empty and zero-recycle slots.
+	 */
+	public static Result prepareMachine(ServerPlayer player, String requestId, BlockPos machinePos) {
+		if (player == null || requestId == null || requestId.isBlank() || machinePos == null) {
+			return new Result(Status.INVALID_INPUT, 0, 0);
+		}
+		DisassemblyLedger ledger = Profiles.ledger(player);
+		DisassemblyLedger.Receipt done = ledger.completed(requestId);
+		if (done != null) {
+			return new Result(Status.REPLAYED, done.consumed(), done.scrap());
+		}
+		DisassemblyLedger.Pending existing = ledger.pending(requestId);
+		if (existing != null) {
+			return new Result(Status.PREPARED, existing.count(), existing.scrap());
+		}
+		if (!(player.level().getBlockEntity(machinePos) instanceof DisassemblyMachineBlockEntity machine)) {
+			return new Result(Status.INVALID_INPUT, 0, 0);
+		}
+		boolean any = false;
+		for (int slot = 0; slot < machine.getContainerSize(); slot++) {
+			ItemStack stack = machine.getItem(slot);
+			if (stack.isEmpty()) {
+				continue;
+			}
+			any = true;
+			long amount = RecycleAmount.of(stack);
+			if (amount <= 0) {
+				continue;
+			}
+			if (!canHold(player, amount)) {
+				return new Result(Status.BALANCE_FULL, 0, 0);
+			}
+			String itemId = BuiltInRegistries.ITEM.getKey(stack.getItem()).toString();
+			ledger.putPending(requestId, new DisassemblyLedger.Pending(
+					itemId, slot, 1, amount, amount,
+					DisassemblyLedger.MACHINE_SOURCE, machinePos.asLong()));
+			return new Result(Status.PREPARED, 1, amount);
+		}
+		return new Result(any ? Status.NO_RECYCLE : Status.EMPTY, 0, 0);
+	}
+
+	private static Result commitMachine(ServerPlayer player, String requestId,
+			DisassemblyLedger.Pending pending, DisassemblyLedger ledger) {
+		BlockPos pos = BlockPos.of(pending.machinePos());
+		if (!(player.level().getBlockEntity(pos) instanceof DisassemblyMachineBlockEntity machine)) {
+			ledger.removePending(requestId);
+			return new Result(Status.INVALID_INPUT, 0, 0);
+		}
+		if (pending.slot() < 0 || pending.slot() >= machine.getContainerSize()) {
+			ledger.removePending(requestId);
+			return new Result(Status.INVALID_INPUT, 0, 0);
+		}
+		Identifier id = Identifier.tryParse(pending.itemId());
+		Item expected = id == null ? null : BuiltInRegistries.ITEM.getValue(id);
+		ItemStack stack = machine.getItem(pending.slot());
+		if (expected == null || stack.isEmpty() || !stack.is(expected)
+				|| stack.getCount() < pending.count()
+				|| RecycleAmount.of(stack) != pending.scrap()) {
+			ledger.removePending(requestId);
+			return new Result(Status.INVALID_INPUT, 0, 0);
+		}
+		if (!canHold(player, pending.scrap())) {
+			return new Result(Status.BALANCE_FULL, 0, 0);
+		}
+		stack.shrink(pending.count());
+		machine.setItem(pending.slot(), stack);
+		Economy.add(Profiles.get(player), EconomyRules.Currency.SCRAP, pending.scrap());
+		ledger.removePending(requestId);
+		ledger.complete(requestId, new DisassemblyLedger.Receipt(pending.count(), pending.scrap()));
+		return new Result(Status.DISMANTLED, pending.count(), pending.scrap());
+	}
+
+	/** Prepare and commit one machine-container request; duplicates replay the receipt. */
+	public static Result dismantleOnceMachine(ServerPlayer player, String requestId, BlockPos machinePos) {
+		if (player == null || requestId == null || requestId.isBlank() || machinePos == null) {
+			return new Result(Status.INVALID_INPUT, 0, 0);
+		}
+		DisassemblyLedger ledger = Profiles.ledger(player);
+		DisassemblyLedger.Receipt done = ledger.completed(requestId);
+		if (done != null) {
+			return new Result(Status.REPLAYED, done.consumed(), done.scrap());
+		}
+		if (ledger.pending(requestId) == null) {
+			Result prepared = prepareMachine(player, requestId, machinePos);
 			if (prepared.status() != Status.PREPARED && prepared.status() != Status.REPLAYED) {
 				return prepared;
 			}

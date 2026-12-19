@@ -31,12 +31,13 @@ import net.minecraft.world.level.storage.ValueOutput;
  * stack whose data carries a positive recycle amount. The output is the
  * configured amount of scrap (ammo material) credited to the requesting
  * player; a balance that cannot hold the whole amount rejects without
- * consuming. Slot count and fixture amounts are authored first-slice values,
- * not decoded pricing.
+ * consuming. The 36-slot container (D130) reuses the existing read-only screen;
+ * fixture amounts remain authored values, not decoded pricing.
  */
 public class DisassemblyMachineBlockEntity extends BlockEntity implements WorldlyContainer {
-	public static final int SLOTS = 9;
-	private static final int[] ALL_SLOTS = {0, 1, 2, 3, 4, 5, 6, 7, 8};
+	/** 36 slots (authored first-slice size) so the existing 36-slot workstation screen can reuse it. */
+	public static final int SLOTS = 36;
+	private static final int[] ALL_SLOTS = java.util.stream.IntStream.range(0, SLOTS).toArray();
 	private final NonNullList<ItemStack> items = NonNullList.withSize(SLOTS, ItemStack.EMPTY);
 
 	public enum Outcome {

@@ -114,6 +114,8 @@
 	"menu.g2xmc.disassembly.status.prepared": "请求已记录",
 	"menu.g2xmc.disassembly.status.replayed": "该请求已完成",
 	"menu.g2xmc.disassembly.status.pending_missing": "没有待处理请求",
+	"menu.g2xmc.disassembly.status.empty": "拆解机容器为空",
+	"menu.g2xmc.disassembly.status.no_recycle": "拆解机内没有可拆解物品",
 	"menu.g2xmc.disassembly.status.unavailable": "不可用",
 	"death.attack.g2xmc.ballistic": "%1$s 被 %2$s 的子弹打死",
 	"death.attack.g2xmc.impact": "%1$s 被 %2$s 打碎",

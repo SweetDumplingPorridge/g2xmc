@@ -204,9 +204,14 @@ Owner ruling recorded for the disassembly workstation (D129 first slice):
   items enter the same processing flow. Test fixture data and formal decoded
   data must stay separate.
 - D129 status: internal container, hopper insertion, per-item recycle component
-  and processing core implemented and covered by GameTests; D123 menu/ledger
-  still use the fixed admin test fixture, and mapping the decoded 515 positive
-  rows onto actual item definitions is still NOT RUN.
+  and processing core implemented and covered by GameTests.
+- D130 status: the admin workstation menu now binds the machine's 36-slot built-in
+  container and uses machine-source ledger pending/commit/recover with the
+  configured `RecycleAmount`; selected slot is display-only and the first
+  recyclable machine slot is processed. The old fixed 5-scrap menu fixture is
+  retired from the production menu path; mapping the decoded 515 positive rows
+  onto actual item definitions, real client/world-restart verification and
+  production pricing remain NOT RUN.
 
 ---
 
