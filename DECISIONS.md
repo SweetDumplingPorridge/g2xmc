@@ -126,6 +126,7 @@
 | [D123](#d123--p5-拆解机方块菜单首片) | 2026-12-18 | P5 工作站首片：真实拆解机方块、服务端只读菜单、C2S 意图与客户端屏幕，接 D122 账本；5 scrap/item 仅夹具且管理员门控 | 已实现（Draft PR，分支 `feat/20261218-disassembly-station`，基线 `c385fa4`）；`DisassemblyMachineBlock` + 注册/占位模型/语言 + `/g2 kit` 来源；`DisassemblyMenu` 36 格只读 + 随机正 long token/request 幂等 request id；`DisassemblyNetwork` 4 字段 C2S + `RequestBudget.DISASSEMBLY`；`accept` 走 `dismantleOnce`、重复 request `REPLAYED`；溢出 `MAX-1` 拒绝 `MAX-5` 成功；`DisassemblyScreen` 客户端界面；普通入口/生产规则仍未开放；GameTest 2 条；437 单测 / 48 类、301 GameTest；真实客户端/方块交互/世界重启/多人 NOT RUN |
 | [D124](#d124--战斗背包附近物列表与拾取界面) | 2026-12-18 | S4/S3 第二片：战斗背包菜单视为手动路径，客户端附近物列表 + C2S 单击拾取，复用 D121 服务端 API | 已实现（Draft PR，分支 `feat/20261218-backpack-pickup-ui`，基线 `874c226`）；`manualPathOpen` 认打开且仍有效的 `CombatBackpackMenu`；`CombatBackpackMenu.pickupRequest/acceptPickup` + `pickupResponse` DataSlot；`CombatBackpackNetwork.PickupPayload` 五字段 C2S + `RequestBudget.PICKUP`；`CombatBackpackScreen` 左侧 4 格半径附近列表（最多 5 项）、点击发送、状态文案；无新键位/普通态变化；GameTest 1 条；437 单测 / 48 类、302 GameTest；真实客户端/网络/多人/UI NOT RUN |
 | [D125](#d125--p4-套装-4-件档与闪避通道) | 2026-12-18 | P4 套装下一片：现有四件锚点补套装 1 的 4 件档，接真实闪避通道；仍为自定映射 | 已实现（Draft PR，分支 `feat/20261218-set-four-piece`，基线 `cd3d3d9`）；`G2Items.LUCKY_CHARM` 携带 `EQUIPMENT_SET=FIELD`，`EquipmentSetBonuses` 新增 `TIER_4`（crit +6%/移速 +7.5%/闪避 +10%，最高档快照不叠加）与 `dodgeChance`；`DamagePipeline` 将套装闪避并入 `DODGE_CHANCE_PERCENT` 后按 caps clamp；`StatRecompute` 指纹沿用；GameTest 1 条；437 单测 / 48 类、303 GameTest；其余 74 套/正式套装归属/比例确认/真实客户端 NOT RUN |
+| [D126](#d126--p4-保底计数持久化首片) | 2026-12-18 | P4 掉落后续：按玩家隔离的持久化连续未中计数附件，阈值/命中判定留给调用方；不接生产掉落 | 已实现（Draft PR，分支 `feat/20261218-loot-pity`，基线 `a862b27`）；`LootPity`（`misses`/`recordMiss`/`recordHit`/`reset`/`guaranteeDue`，表上限 64，count codec 拒绝 <1）+ `Profiles.LOOT_PITY` persistent+copyOnDeath；无默认阈值/全局状态/生产掉落接线；`SeededLootTable` 不改滚动；GameTest 1 条；437 单测 / 48 类、304 GameTest；真实存档重启/死亡/生产掉落/配置/语义 NOT RUN |
 
 ---
 
@@ -3703,3 +3704,12 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
 - **测试**：`EquipmentSetGameTest.fourthPieceUnlocksDodgeAndWithdrawsOnUnequip`：验证幸运护符携带套装 1 且仍为 4 VIT、三件时 `dodgeChance == 0` 且 5% roll 不闪避；把护符放副手成为第四件后 `active` 为 crit .06 / 移速 .075 / 闪避 .10 的 LV3 快照、`dodgeChance == .10`、`StatRecompute.tick` 首次 true/再次 false、`DamagePipeline.resolve` 对前方 5% roll 真正闪避且 `healthDamage == 0`；卸下护符后档位回到 3 件、闪避通道归零、recompute 一次、5% roll 不再闪避。本机 **437 单测 / 48 类、`All 303 required tests passed`**；反向验证：临时去掉 `DamagePipeline` 的套装闪避并入 → “the four-piece dodge must be used by the damage pipeline”精确失败（返回 dodged=false/healthDamage=7.0），恢复后 303/303。
 - **NOT RUN**：真实客户端/装备栏界面、真实重登录与多人同步、其余 74 套及其 4 件档、原版真实套装归属与 4 件档比例审批、所有权重/掉落确认、完整 4 件档被运维拒绝或改值后的回归、实机/专服/双客户端；`lucky_charm/field_* → 套装 1` 仍是自定测试映射。
 - **编号说明**：D124 已占用；本条按 **D125** 落地；下一号 **D126**。
+
+## D126 — P4 保底计数持久化首片
+
+- **日期**：2026-12-18
+- **背景**：在 D119 固定种子掉落表之后处理 #118 的“保底另做，先明确计数归属和跨重启”。云端尚未拍板“每 N 次必出某件还是某品质”及阈值；本片只实现按玩家隔离、可跨重启保存的连续未中计数附件，把阈值和“什么算命中”明确留给调用方/未来配置，不接生产敌人掉落、不编默认保底次数或品质权重，也不改 `SeededLootTable` 的确定性滚动。
+- **实现**：新增 `dev.g2xmc.loot.LootPity`：按 `table` id 保存连续未中次数（每玩家最多 64 张表，值为 >=1，`recordMiss` 饱和到 `Integer.MAX_VALUE`）；`recordHit(table)` 清该表计数并返回是否清零，`reset(table)` 清并返回旧值，`guaranteeDue(table, threshold)` 仅做 `misses >= threshold` 的纯判断且拒绝阈值 <1/负计数，`tableIds()` 暴露已跟踪表；`Profiles.LOOT_PITY` 以 `g2xmc:loot_pity` 注册为 persistent + copyOnDeath 的玩家 attachment，`Profiles.pity/setPity` 读写；测试重置钩子只用于夹具。无全局计数、无配置键、无掉落/击杀路径、无 UI/网络改动；`SeededLootTable` 文档改为指向独立 `LootPity` 并声明仍未接线。
+- **测试**：`LootPityGameTest.pityCountsPersistPerPlayerAndResetOnHit`：新玩家 misses=0/未达阈值；连续 miss 递增、表之间独立、`guaranteeDue` 对 caller 阈值判定；`LootPity.CODEC`（NbtOps）往返保存 2 张表计数并 `Profiles.setPity` 模拟重启后保留；第二名玩家同表不共享、其记录不改变第一名；`recordHit` 清本表且不影响另一表、无计数器返回 false、`reset` 移除表；拒绝阈值 0、负 misses、空白表 id。本机 **437 单测 / 48 类、`All 304 required tests passed`**；反向验证：`recordHit` 临时不清计数 → “recording a hit must clear an existing counter”精确失败，恢复后 304/304。
+- **NOT RUN**：真实世界存档/重启/死亡后 copyOnDeath 实测、生产敌人/箱子掉落与击杀调用方、保底阈值/品质还是某件的最终口径、配置键与热改、表上限 64 触发与跨玩家并发、真实客户端/专服/双客户端；本片不宣称已启用保底。
+- **编号说明**：D125 已占用；本条按 **D126** 落地；下一号 **D127**。

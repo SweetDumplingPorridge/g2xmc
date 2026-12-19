@@ -17,8 +17,8 @@ import net.minecraft.world.item.ItemStack;
  * persisted counter, so the same table and seed produce the same result across
  * a server restart. Returned stacks belong to the caller (for example the
  * killing entity/player); the caller is responsible for persisting or dropping
- * them. Pity counters are a separate later slice and must choose their own
- * owner and persistence before they are added.
+ * them. Pity counters live separately in {@link LootPity} (D126); they do not
+ * change rolling and are not wired into a production drop path.
  */
 public final class SeededLootTable {
 	public record Entry(Item item, int weight, int minCount, int maxCount) {
