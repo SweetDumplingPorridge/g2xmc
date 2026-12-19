@@ -9,10 +9,13 @@
   - [x] **D129**：内置容器 + 漏斗送入 + `RecycleAmount` 组件 + `processFirst`（槽位跳过空/0，首件非零按配置给 scrap，余额溢出整笔拒绝）；允许漏斗送入、`canTakeItemThroughFace=false` 拒绝外部漏斗抽取；破坏方块由原版 `preRemoveSideEffects` 掉落容器内容；测试夹具值与正式解码表分开；D123 菜单仍固定 5 夹具，D130 再接。
   - [x] **D130**：机器容器扩为 36 格复用屏幕；`DisassemblyMenu` 绑定机器容器（服务端真实容器/客户端 dummy 槽位同步），`accept` 走 D122 账本的 machine 来源 pending/commit/recover（0..35 跳过空/0、首件正量、忽略选中槽位、溢出整笔拒绝）；D123/D128/D129 测试适配机器夹具，新增零槽顺序/重放/codec 重启恢复测试。
   - [x] **D131**：`DisassemblyScreen` 去掉选中槽语义/高亮，按钮与 Enter 固定发 `disassembleRequest(0)`；`DisassemblyMenuGameTest` 5 条覆盖槽位 35、`EMPTY/NO_RECYCLE` 无账本项、回收量变更清 pending、余额满保留 pending 重试一次；**437 单测 / 48 类、316 GameTest**；真实客户端/重启/515 物品定义/生产定价 NOT RUN。
-- **#118 P4 保底串联（D132）**：
-  - [x] **D132**：`PityLoot` 按调用方规则（表 ID/阈值/保底表/命中判定）串联 `SeededLootTable` + `LootPity`；达阈值下一次只滚保底表一次清零、命中清零、未中累加；`LootPityGameTest` 2 条（含 codec 跨重启）；**437 单测 / 48 类、317 GameTest**。
-  - [x] **D133**：`NecromorphLoot.onDeath` 对 credited player 按本次掉落 0/非 0 记录 `necromorph_loot` miss 或清零（无击杀者不写；不改掉落/科技点；不设阈值/保底/配置）；`LootPityGameTest` 3 条（固定种子 0/4192 走真实 `onDeath`）；**437 单测 / 48 类、318 GameTest**。
-  - [ ] 最终保底阈值/必出物品或品质、配置项、`PityLoot` 在击杀路径的阈值触发、质量权重、真实生物/玩家掉落/重启/客户端。
+- **#118 Owner 新裁决（2026-12-19T06:41:09Z）：保底完全按原作、不自创**（已回复调查证据：评论 `7863635760`）：
+  - 原作 v1.0.52 只读调查：敌人击杀/宝箱/商店/任务均**确认无**次数保底；唯一确认有的“必出”是天赋 S08「基础求生训练」额外掉食物（30/20/10 杀、击杀者、6 角色跨存档），不是装备掉落保底；单件必得词条/S120 上限/S72 当次掉率不是保底；1.0.54 与实机未核对。
+  - [x] **D134**：移除 D133 `NecromorphLoot.onDeath` 的自创 `LootPity` miss/hit 写入；掉落/科技点不变；`LootPity`/`PityLoot` 保留未接线原型并标注非正式；`LootPityGameTest` 3 条断言击杀不写自创计数；**437 单测 / 48 类、318 GameTest**。
+  - [ ] 等待 owner 对调查结论/S08 是否复刻的处置；S08 食物天赋按原作细节实现（含 1 击杀偏移/每角色存档/多人边界），未核对 1.0.54 与实机；不再接入任何自创装备掉落保底。
+- **#118 P4 保底原型（D132/D133，非正式，D134 后无生产接线）**：
+  - [x] **D132**：`PityLoot` 调用方规则串联 `SeededLootTable` + `LootPity`；`LootPityGameTest` 2 条；**437 单测 / 48 类、317 GameTest**；非正式原型。
+  - [x] **D133**：`NecromorphLoot.onDeath` 记录 `necromorph_loot` miss/清零；**437 单测 / 48 类、318 GameTest**；由 D134 撤销生产接线，未再启用。
   - [ ] 正式解码表到实际物品定义/注册（核对到装备 304/666、misc 金属 137/甜食 36、upgrade_mods 38/76 共 515 行非零原始字段；use 105 全 0）与组件生成，未接 Item.Properties/注册前不要宣称已启用。
   - [ ] 外部漏斗从拆解机抽取规则（Owner 明确未定义；当前 `canTakeItemThroughFace=false`），以及真实专服/客户端/世界重启/双客户端验收。
   - 不改现有弹药台 `3 scrap → 6 发`（`GameplayData.economyRules()`）。

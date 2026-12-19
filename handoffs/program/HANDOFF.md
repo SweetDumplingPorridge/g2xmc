@@ -89,6 +89,7 @@
 
 | PR | 分支 / worktree | tip | 状态 |
 | --- | --- | --- | --- |
+| **#171** | `fix/20261219-remove-invented-drop-pity` / `.wt/remove-invented-drop-pity` | `e351429` → base `c3f6296` | **Draft**；**D134**：按 #118 Owner 新裁决（保底完全按原作、不自创）及 v1.0.52 只读调查（评论 `7863635760`：装备/敌人/宝箱/商店/任务均确认无次数保底，唯一 S08 食物天赋另计），移除 D133 `NecromorphLoot.onDeath` 自创 `LootPity` 计数写入；`LootPity`/`PityLoot` 保留为未接线原型并标注非正式；`LootPityGameTest` 3 条改为断言击杀不写自创计数；**437 单测 / 48 类、318 GameTest**；S08/1.0.54/实机 NOT RUN |
 | **#169** | `feat/20261219-pity-drop-wire` / `.wt/pity-drop-wire` | `c863356` → main `4012897` | **已合入**（squash）；**D133**：`NecromorphLoot.onDeath` 对 credited player 按本次掉落 0/非 0 记录 `Profiles.pity(killer)` 的 `necromorph_loot` miss 或清零，无击杀者不写；不改掉落/科技点，不设阈值/保底/配置；`LootPityGameTest` 3 条（固定种子 0/4192 走真实 `onDeath`）；**437 单测 / 48 类、318 GameTest**；阈值/保底内容/配置/真实生物与玩家/重启/客户端 NOT RUN |
 | **#167** | `feat/20261219-pity-loot-integration` / `.wt/pity-loot-integration` | `b1cf4cf` → main `25e7915` | **已合入**（squash）；**D132**：`PityLoot` 调用方规则（表 ID/阈值/保底表/命中判定）串联 `SeededLootTable` 与 `LootPity`；未达阈值普通表+miss，达阈值下一次只滚保底表一次并清零，命中清零；`LootPityGameTest` 2 条；**437 单测 / 48 类、317 GameTest**；生产掉落/阈值/保底定义/配置/客户端 NOT RUN |
 | **#165** | `feat/20261219-disassembly-menu-hardening` / `.wt/disassembly-menu-hardening` | `0a1e9dd` → main `5714307` | **已合入**（squash）；**D131**：`DisassemblyScreen` 去掉 selected/高亮，按钮与 Enter 固定发 `disassembleRequest(0)`（服务端按机器顺序处理）；测试扩至机器槽位 35、`EMPTY/NO_RECYCLE` 无账本项、内容变更清 pending、余额满保留 pending 重试；**437 单测 / 48 类、316 GameTest**；真实客户端/重启/515 物品定义/定价 NOT RUN |
