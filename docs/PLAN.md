@@ -224,6 +224,13 @@ Owner ruling recorded for the disassembly workstation (D129 first slice):
   strictly loaded by `FormalRecycleTable`, kept separate from test fixtures.
   Rounding/derived output, item definitions/`Item.Properties`/registration,
   component stamping and production machine wiring remain NOT RUN.
+- D144 status: formal equipment recycle rows now retain the original decoded
+  `quality_enum` (e.g. equipment 144 = `NewEnumerator6`), and
+  `test_source_value_alignment_for_formal_mapping` checks the 666 equipment
+  midpoints against original enum + price-table base × `bullet_rate` × 1.05
+  (max deviation 0.075; equipment 144/2/395 and misc 771 spot checks). Formal
+  integer output/rounding, random ranges, display-quality changes, item
+  registration and production wiring remain NOT RUN.
 - D139 status: GameTest now exercises the production menu + machine ledger path
   for a real hopper-inserted stack (DISMANTLED once, replay without double
   credit) and machine destruction clearing machine pending without swallowing

@@ -93,6 +93,11 @@ def build(decoded_path, catalogue_path):
                     raise ValueError(
                         f"equipment row {row['global_id']} has no catalogue id")
                 entry["catalogue_id"] = catalogue_id
+                quality_enum = row.get("rarity_enum")
+                if not isinstance(quality_enum, str) or not quality_enum.strip():
+                    raise ValueError(
+                        f"equipment row {row['global_id']} has no original rarity_enum")
+                entry["quality_enum"] = quality_enum.strip()
             positive.append(entry)
         positive.sort(key=lambda item: item["global_id"])
         counts[section] = len(positive)

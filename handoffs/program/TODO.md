@@ -18,6 +18,7 @@
   - [x] **D141**：`QualityLootRoll` 固定种子掉落表 + 正式品质权重给每个掉落栈写 `EquipmentQuality` 组件（派生确定性品质流）；不接生产掉落/保底/cohort/物品生成；`QualityLootRollGameTest` 1 条；**437 单测 / 48 类、326 GameTest**。
   - [x] **D142**：`FormalQualityWeights` 精确整数/数组/类型校验与 4 个畸形拒绝；`QualityLootRollGameTest` 重复栈组件/空栈拒绝；`G2KitGameTest` 三件无 affix 显式断言；无资源/玩法变化；**437 单测 / 48 类、326 GameTest**。
   - [x] **D143**：固定 `/g2 kit` 增加 `AMMO_RECYCLABLE x3` 测试栈（`RecycleAmount(5)`，仅测试）与未标记 `JUNK_VALUABLE x2` 零对照；`G2KitGameTest` 断言；**437 单测 / 48 类、326 GameTest**；真实命令/客户端/正式物品/定价 NOT RUN。
+  - [x] **D144**：装备正式回收行增原始 `quality_enum`（含 144=NewEnumerator6）；`FormalRecycleTable` 校验；Python 源值对齐测试核对 666 装备中点最大偏差 0.075（含 144/2/395、杂物 771）；**437 单测 / 48 类、326 GameTest、recycle 4 tests**；正式产出/取整/注册/客户端 NOT RUN。
   - [ ] 外部漏斗从拆解机抽取规则（Owner 明确未定义；当前 `canTakeItemThroughFace=false`），以及真实专服/客户端/世界重启/双客户端验收。
   - 不改现有弹药台 `3 scrap → 6 发`（`GameplayData.economyRules()`）。
 - **#118 Owner 新裁决（2026-12-19T06:41:09Z）：保底完全按原作、不自创**（已回复调查证据：评论 `7863635760`）：
