@@ -13,12 +13,15 @@ import net.minecraft.nbt.Tag;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.ProblemReporter;
+import java.util.List;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.HopperBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.storage.TagValueInput;
+import net.minecraft.world.phys.AABB;
 
 /** D129: machine container order, zero skip, non-metal positive, hopper insertion, overflow. */
 public final class DisassemblyMachineContainerGameTest {
@@ -172,6 +175,33 @@ public final class DisassemblyMachineContainerGameTest {
 		helper.assertTrue(loaded.getItem(4).getCount() == 1 && RecycleAmount.of(loaded.getItem(4)) == 7
 						&& loaded.getItem(4).is(G2Items.AMMO_RECYCLABLE),
 				"other slots must survive block entity save/load");
+		helper.succeed();
+	}
+
+	@GameTest(maxTicks = 60)
+	public void hopperCannotExtractFromMachineButBreakingDropsContents(GameTestHelper helper) {
+		BlockPos machineRel = new BlockPos(2, 2, 2);
+		BlockPos hopperRel = new BlockPos(2, 1, 2);
+		DisassemblyMachineBlockEntity machine = placeMachine(helper, machineRel);
+		ItemStack input = stack(G2Items.JUNK_VALUABLE, 1, 9);
+		machine.setItem(0, input);
+		helper.setBlock(hopperRel, Blocks.HOPPER);
+		HopperBlockEntity hopper = helper.getBlockEntity(hopperRel, HopperBlockEntity.class);
+		helper.assertTrue(hopper != null, "the fixture hopper must have a block entity");
+		HopperBlockEntity.suckInItems(helper.getLevel(), hopper);
+		helper.assertTrue(hopper.isEmpty() && machine.getItem(0).getCount() == 1,
+				"external hopper extraction is not defined and must not pull machine contents");
+
+		BlockPos machineAbs = helper.absolutePos(machineRel);
+		helper.destroyBlock(machineRel);
+		helper.assertTrue(helper.getLevel().getBlockState(machineAbs).isAir(),
+				"breaking the machine removes the block");
+		List<ItemEntity> drops = helper.getLevel().getEntitiesOfClass(ItemEntity.class,
+				new AABB(machineAbs).inflate(2.0),
+				item -> item.isAlive() && item.getItem().is(G2Items.JUNK_VALUABLE));
+		helper.assertTrue(drops.stream().anyMatch(item -> item.getItem().getCount() == 1
+						&& RecycleAmount.of(item.getItem()) == 9L),
+				"breaking the machine must drop its built-in container contents without loss");
 		helper.succeed();
 	}
 }

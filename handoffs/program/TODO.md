@@ -6,7 +6,7 @@
 ## 当前待办（Owner 裁决同步：2026-12-19）
 
 - **#119 拆解机 Owner 裁决（已记入 `docs/PLAN.md` §7.4 与 D129）**：
-  - [x] **D129**：内置容器 + 漏斗送入 + `RecycleAmount` 组件 + `processFirst`（槽位 0..8 跳过空/0，首件非零按配置给 scrap，余额溢出整笔拒绝）；测试夹具值与正式解码表分开；面板/菜单仍走 D123 管理员测试固定 5 夹具。
+  - [x] **D129**：内置容器 + 漏斗送入 + `RecycleAmount` 组件 + `processFirst`（槽位 0..8 跳过空/0，首件非零按配置给 scrap，余额溢出整笔拒绝）；允许漏斗送入、`canTakeItemThroughFace=false` 拒绝外部漏斗抽取；破坏方块由原版 `preRemoveSideEffects` 掉落容器内容；测试夹具值与正式解码表分开；面板/菜单仍走 D123 管理员测试固定 5 夹具（`processFirst` 尚未有正式菜单调用点）。
   - [ ] 正式解码表到实际物品定义/注册（核对到装备 304/666、misc 金属 137/甜食 36、upgrade_mods 38/76 共 515 行非零原始字段；use 105 全 0）与组件生成，未接 Item.Properties/注册前不要宣称已启用。
   - [ ] D123 `DisassemblyMenu`/`DisassemblyScreen`/账本切到内置容器与真实配置产出（当前仍固定 5 scrap 测试夹具）。
   - [ ] 外部漏斗从拆解机抽取规则（Owner 明确未定义；当前 `canTakeItemThroughFace=false`），以及真实专服/客户端/世界重启/双客户端验收。
