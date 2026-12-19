@@ -39,10 +39,17 @@ import net.minecraft.world.item.ItemStack;
  * <p>The talent values are read from the decoded talent description, not from
  * {@code effects}: {@code battle_006} is flagged {@code script_driven} with an
  * empty effect list because its effect key lives in a blueprint.
+ *
+ * <p>D133: a credited player kill also records the consecutive drop outcome in
+ * that player's {@link LootPity} under {@link #PITY_TABLE}. This slice only
+ * counts misses and clears the count on a drop; no threshold, guaranteed reward
+ * or config key is chosen here.
  */
 public final class NecromorphLoot {
 	/** The talent that pays tech per kill; its level is the amount (1/2/3). */
 	public static final String TECH_TALENT = "battle_006";
+	/** Pity counter key for the necromorph kill drop, owning player = killer. */
+	public static final String PITY_TABLE = "necromorph_loot";
 
 	private NecromorphLoot() {
 	}
@@ -60,12 +67,29 @@ public final class NecromorphLoot {
 		EconomyRules.LootTier row = loot.forTier(tierOf(entity));
 		int dropped = drop(level, entity, row.chance(), row.countMin(), row.countMax());
 		if (killer != null) {
+			recordPityOutcome(killer, dropped);
 			int tech = techPerKill(killer);
 			if (tech > 0) {
 				Economy.add(Profiles.get(killer), EconomyRules.Currency.TECH, tech);
 			}
 		}
 		return dropped;
+	}
+
+	/**
+	 * Records the drop outcome for the credited player: a drop clears the
+	 * consecutive-miss counter, no drop increments it. No guarantee is applied.
+	 */
+	static void recordPityOutcome(ServerPlayer killer, int dropped) {
+		if (killer == null) {
+			return;
+		}
+		LootPity pity = Profiles.pity(killer);
+		if (dropped > 0) {
+			pity.recordHit(PITY_TABLE);
+		} else {
+			pity.recordMiss(PITY_TABLE);
+		}
 	}
 
 	/**
