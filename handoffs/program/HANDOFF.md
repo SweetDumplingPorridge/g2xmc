@@ -89,7 +89,7 @@
 
 | PR | 分支 / worktree | tip | 状态 |
 | --- | --- | --- | --- |
-| **#195** | `feat/20261219-s08-food-list` / `.wt/s08-food-list` | `aadee94` → base `c250f95` | **Draft**；**D146**：S08 原始 11 食物候选清单落成正式只读资源（从解码 use 校验，无667），`FormalS08FoodTable` 严格加载/畸形拒绝；不定义营养/效果/物品注册/随机算法/掉落接线；`FormalS08FoodTableGameTest` 1 条 + `test_s08_food_table.py` 2 条；**437 单测 / 48 类、328 GameTest**；物品/掉落/客户端 NOT RUN |
+| **#195** | `feat/20261219-s08-food-list` / `.wt/s08-food-list` | `5a591c7` → main `ed718cc` | **已合入**（squash）；**D146**：S08 原始 11 食物候选清单落成正式只读资源（从解码 use 校验，无667），`FormalS08FoodTable` 严格加载/畸形拒绝；不定义营养/效果/物品注册/随机算法/掉落接线；`FormalS08FoodTableGameTest` 1 条 + `test_s08_food_table.py` 2 条；**437 单测 / 48 类、328 GameTest**；物品/掉落/客户端 NOT RUN |
 | **#193** | `feat/20261219-s08-food-pity-state` / `.wt/s08-food-pity-state` | `1019764` → main `7f3274a` | **已合入**（squash）；**D145**：按 v1.0.52 静态证据实现 S08 基础求生训练计数状态（30/20/10、就绪写 1、下一次击杀从 2 起算）与玩家持久化附件；不接击杀/食物掉落/物品/客户端；`S08FoodTalentGameTest` 1 条；**437 单测 / 48 类、327 GameTest**；击杀/掉落/食物/实机 NOT RUN |
 | **#191** | `feat/20261219-recycle-source-alignment` / `.wt/recycle-source-alignment` | `3810414` → main `c1f0bb1` | **已合入**（squash）；**D144**：装备回收行保留原始 `quality_enum`；`FormalRecycleTable` 严格要求；Python 源值对齐测试核对 666 装备中点（144/2/395、杂物 771）；资源增字段；**437 单测 / 48 类、326 GameTest、recycle 4 tests**；正式产出/取整/注册/客户端 NOT RUN |
 | **#189** | `feat/20261219-kit-recycle-fixture` / `.wt/kit-recycle-fixture` | `9d70dbe` → main `0704227` | **已合入**（squash）；**D143**：`/g2 kit` 增 `AMMO_RECYCLABLE x3 + RecycleAmount(5)` 测试夹具与未标记 `JUNK_VALUABLE x2` 零对照；`G2KitGameTest` 扩断言；**437 单测 / 48 类、326 GameTest**；真实命令/客户端/正式物品/定价 NOT RUN |
