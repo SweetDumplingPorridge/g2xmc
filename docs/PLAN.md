@@ -224,6 +224,11 @@ Owner ruling recorded for the disassembly workstation (D129 first slice):
   strictly loaded by `FormalRecycleTable`, kept separate from test fixtures.
   Rounding/derived output, item definitions/`Item.Properties`/registration,
   component stamping and production machine wiring remain NOT RUN.
+- D139 status: GameTest now exercises the production menu + machine ledger path
+  for a real hopper-inserted stack (DISMANTLED once, replay without double
+  credit) and machine destruction clearing machine pending without swallowing
+  the dropped stack. Test-only change; real client/world restart/515 item
+  definitions/pricing remain NOT RUN.
 - D137 status: the D136 loader/generator checks are tightened (section
   whitelist, field/catalogue-id rules, strict numeric parsing, counts and
   `total_rows` checks, no NPE on missing fields; generator rejects malformed
