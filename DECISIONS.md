@@ -148,6 +148,7 @@
 | [D145](#d145--p4-s08-食物保底计数状态机与持久化原型) | 2026-12-19 | P4 原作保底首片：按 v1.0.52 静态证据实现 S08 基础求生训练计数状态（30/20/10 阈值、就绪写 1、下一次击杀从 2 起算）与玩家持久化；不接击杀/食物掉落/物品/客户端 | 已实现（已合入 #193 `7f3274a`）；`S08FoodTalent` + `Profiles.S08_FOOD_TALENT`；`S08FoodTalentGameTest` 1 条；437 单测 / 48 类、327 GameTest；击杀/掉落/食物物品/存档实机 NOT RUN |
 | [D146](#d146--p4-s08-原始食物候选清单正式资源与严格加载) | 2026-12-19 | P4 数据片：把原作 S08 的 11 个食物 global id 落成正式只读资源并从解码 `use` 表校验；附严格加载器与畸形拒绝；不定义营养/效果/物品/随机算法/掉落接线 | 已实现（已合入 #195 `ed718cc`）；`gen_s08_food_table.py` + `s08_food_table.json`；`FormalS08FoodTable` + `FormalS08FoodTableGameTest`；437 单测 / 48 类、328 GameTest；食物物品/掉落/客户端 NOT RUN |
 | [D147](#d147--p4-s08-掉落资格与固定种子选择原型) | 2026-12-19 | P4 原型：按原作 `check_S_8_EX_food_drop` 的 `S8_on && S8_is_enable` 与包含式 `RandomIntegerInRange(0,lastIndex)`，用正式 11 食物表与固定种子选出候选 global id；不清就绪、不改状态、不生成物品/不接生产 | 已实现（已合入 #197 `e47fe98`）；`S08FoodDrop` + `S08FoodDropGameTest` 1 条；437 单测 / 48 类、329 GameTest；真实掉落/因果 RNG/物品/客户端 NOT RUN |
+| [D148](#d148--p4-窄屏背包进食进度条避让与布局几何回归) | 2026-12-19 | P4 补片：按 #120 的 381×180/336×168 目标修正紧凑侧栏展开列表遮住进食进度条的问题；布局几何移到 common 并加 GameTest；不改协议/服务端/键位 | 已实现（Draft PR，分支 `fix/20261219-backpack-eating-bar-layout`，基线 `f028717`）；`BackpackLayout` 公共化 + 防遮挡 guard；`BackpackCompactLayoutGameTest` 1 条；437 单测 / 48 类、330 GameTest；真实客户端渲染 NOT RUN |
 
 ---
 
@@ -3924,3 +3925,12 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
 - **测试**：`S08FoodDropGameTest`（注册 fabric-gametest 入口）覆盖：未就绪时即使 talentOn=true 或 false 都不选；LV3 第 10 杀就绪后 talentOn=false 仍拒绝且不破坏就绪；talentOn=true 在 64 个种子上对同一 seed 重复调用返回相同 id、所选 id 均属于正式 11 行表且≠667、跨 seed 观察到 >1 种食物、调用后 ready/cache=1 不变；再调用 `recordEnemyKill(3)` 清就绪并回 cache=2 后再次不选；`Result` 非法 selected/0 与 unselected/非0 被拒。本机 **437 单测 / 48 类、`All 329 required tests passed`**；反向验证临时固定 index=0 → “seeded S08 rolls must vary across seeds, saw [668]”精确失败，恢复后 329/329。
 - **NOT RUN**：与 `LT_loot_update`→`API_kill_enemy_P2P` 死亡时序的生产接线、真实击杀者/友方 AI 分支、Unreal `RandomIntegerInRange` 与 Minecraft `RandomSource` RNG 流的一致性、11 种食物物品定义/`Item.Properties`/营养/效果/注册/掉落生成、S8_on/S8_LV 解锁与等级来源、六角色存档槽、真实存档重启/多人、客户端/实机与 1.0.54；本片仅选择原型，不改变任何玩法。
 - **编号说明**：D146 已占用；本条按 **D147** 落地；下一号 **D148**。
+
+## D148 — P4 窄屏背包进食进度条避让与布局几何回归
+
+- **日期**：2026-12-19
+- **背景**：接 #120 评论 `7867459093`：测试组得到可复现 GUI 目标 381×180（展开紧凑侧栏、≥5 附近候选、拾取结果与进食进度条同时出现，检查进度条是否被后绘制列表遮住）与 336×168 进度条遮挡对照。按现有布局公式复算：381×180 → compact side 布局 `x=6,y=6,pitch=27,width=369,height=168,actionY=131,barY=123`；有空拾取状态条时 5 行紧凑列表 `listY=26`、高 `5*18+11=101`，底边 y=127，覆盖后绘制的 y=123..125 进度条；336×168 → `actionY=115,barY=107`，列表 3 行底边 y=95，不重叠。D135 的屏幕改动本身不改；本片只修紧凑侧栏进食中的列表高度避让，真实渲染仍未实机验证。
+- **实现**：把 `BackpackLayout` 从 `src/client/java/dev/g2xmc/client/screen` 移到 common `dev.g2xmc.combat`（公开 record + 公共常量/方法，纯 GUI 单位几何，无客户端类依赖），供 GameTest 直接覆盖；行为/公式不变，客户端 `CombatBackpackScreen` 导入并委托其常量与 `compactListX/Width/Y`、`compactRows`。`BackpackLayout.compactRows(nearbyCount, reserveStatus, reserveEatingBar)` 在 `side && reserveEatingBar` 时增加 4px 底部 guard（因为侧栏进度条在 `actionY()-8`、原列表底限 `actionY()-4`），把列表底边限制到进度条上沿或以上；客户端传入 `p.side() && progress != null`（仅进食进度存在时）。点击检测 `compactPanelAt`/`nearbyRowAt` 与绘制共用 `compactRows`，行数/命中区同步；非侧栏/非进食路径不变，服务端/协议/菜单/键位未改。
+- **测试**：新增 common `BackpackCompactLayoutGameTest`（已注册 fabric-gametest 入口）：381×180 命中 compact side 公式与 barY=123，带拾取状态+进食条时 rows=4、列表底边=109 ≤ 123，无进食条时仍为 5 行；336×168 对照保持 rows=3、底边=95 ≤ 107；300×150 compact non-side 保持 4 行且在 action row/bar 之上。本机 **437 单测 / 48 类、`All 330 required tests passed`**；反向验证临时移除 guard → “381×180 with pickup status and eating bar must show 4 rows, got 5”精确失败，恢复后 330/330。
+- **NOT RUN**：真实客户端 381×180 / 336×168 渲染截图、进度条/百分比文字与列表内容遮挡的像素级检查、GUI 缩放/不同字体、拾取结果与进食进度同时出现时的完整客户端时序、存档重启/多人；本片只做几何公式与 GameTest，未声称屏幕已实机通过；无服务端/协议/物品改动。
+- **编号说明**：D147 已占用；本条按 **D148** 落地；下一号 **D149**。
