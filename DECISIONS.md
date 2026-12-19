@@ -140,6 +140,7 @@
 | [D137](#d137--p5-正式回收表加载器与生成脚本校验补片) | 2026-12-19 | P5 补片：收紧 D136 加载器 section/字段/catalogue_id/counts/缺失字段校验，生成脚本严格校验源行数/数值，补 Python 回归与解析拒绝 GameTest；资源内容不变 | 已实现（已合入 #177 `a8d2f5b`）；`FormalRecycleTable` 白名单/强类型/无 `recyclable()`；`gen_recycle_table.py` 严格数值与 1516 行/catalogue 校验；`test_recycle_table.py` 3 条 + GameTest 2 条（解析拒绝 7 例）；437 单测 / 48 类、321 GameTest、Python 3 tests；未取整/未注册/未接生产/客户端 NOT RUN |
 | [D138](#d138--p4-正式品质掉落权重表与固定种子抽取原型) | 2026-12-19 | P4 数据/原型首片：从解码 `table_loot_LV_random` 生成 6 档原始品质权重资源，严格加载与固定种子抽取原型；不接掉落/保底/物品生成，不推断 small/normal/big 映射 | 已实现（已合入 #179 `c7c5ae1`）；`gen_quality_weights.py` + `quality_weights.json`（bad..forget 6 行原始权重）+ `FormalQualityWeights`（严格解析拒绝 + `roll(seed)`）；`FormalQualityWeightsGameTest` 1 条 + Python 2 条；437 单测 / 48 类、322 GameTest；掉率/品质门控/物品生成/保底/客户端 NOT RUN |
 | [D139](#d139--p5-拆解机漏斗送入菜单链与机器移除恢复回归) | 2026-12-19 | P5 补片：真实漏斗送入后经生产菜单+机器账本完成拆解与重放；机器被破坏时 pending 清理且不吞掉落物 | 已实现（已合入 #181 `0b68ef5`）；测试专用，无生产代码改动；`DisassemblyMenuGameTest` 扩至 7 条；437 单测 / 48 类、324 GameTest；真实客户端/重启/515 物品/定价 NOT RUN |
+| [D140](#d140--p4-品质颜色显示与四件测试补给品质) | 2026-12-19 | P4 品质补片：`EquipmentQuality` 接入解码颜色并在客户端品质提示着色；固定 `/g2 kit` 给四件锚点写 GOOD 品质（外套保留 VIT+2） | 已实现（Draft PR，分支 `feat/20261219-quality-colors-kit`，基线 `c4dfa8e`）；颜色断言 + `G2KitGameTest` 1 条；437 单测 / 48 类、325 GameTest；真实客户端渲染/普通玩家/全 666 品质/属性价格掉落 NOT RUN |
 
 ---
 
@@ -3844,3 +3845,12 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
 - **测试**：本机 **437 单测 / 48 类、`All 324 required tests passed`**；反向验证：临时在 `Disassembly.commitMachine` 的机器缺失分支移除 `ledger.removePending(requestId)` → “a missing machine must clear pending without consuming or crediting”精确失败，恢复后 324/324。
 - **NOT RUN**：真实客户端/菜单渲染/网络/专服存档重启/双客户端、正式 515 行物品定义/Item.Properties/注册/组件生成、生产定价/舍入、外部漏斗从拆解机抽取规则、普通玩家入口；本片未新增生产行为。
 - **编号说明**：D138 已占用；本条按 **D139** 落地；下一号 **D140**。
+
+## D140 — P4 品质颜色显示与四件测试补给品质
+
+- **日期**：2026-12-19
+- **背景**：D114 首个品质切片只给野战外套写 GOOD；D118 原值报告已解码六档品质颜色（`equipment_enums.json` 的 `STR_EQ_LV_color`：0xCCCCCC / 0x0ECC0F / 0x0841CC / 0xCC1A7D / 0xCC6108 / 0xCC0909），但客户端提示只有纯文本；`/g2 kit` 固定测试补给只给外套写品质，另外三件锚点装备没有品质。本片只把解码颜色接入枚举/客户端品质提示，并把固定测试补给的 GOOD 品质覆盖到四件锚点（外套保留 VIT+2 词条）；不改基础属性、价格、词条、掉落、普通玩家入口或现有 662 件未注册装备。
+- **实现**：`EquipmentQuality` 增加 `color` 字段与 `color()` 访问器，六档使用上面已解码 RGB（由解码 float×255 核对）；客户端 `G2xmcClient` 的 `ItemTooltipCallback` 对品质提示行使用 `.withStyle(style -> style.withColor(quality.color()))`。`G2Commands` 抽出包内 `grantKit(ServerPlayer)`（命令 `/g2 kit` 调它，内容/顺序/64 scrap/武器槽填充与以前一致），对 `FIELD_JACKET/FIELD_PANTS/FIELD_BOOTS/LUCKY_CHARM` 均写 `GOOD` 品质；仅外套继续写 `EquipmentAffix(2)`。无新物品、无语言/协议/键位/服务端行为变化。
+- **测试**：`EquipmentQualityGameTest` 既有用例增加六档颜色断言（0xCCCCCC/0x0ECC0F/0x0841CC/0xCC1A7D/0xCC6108/0xCC0909）；新增 `G2KitGameTest.kitGivesAllAnchorsGoodQualityAndKeepsJacketAffix`：调用 `G2Commands.grantKit`，断言四件锚点都在背包且为 GOOD 品质、外套保留 VIT+2、其余三件无 affix、scrap=64。本机 **437 单测 / 48 类、`All 325 required tests passed`**；反向验证：临时不为长裤写 GOOD 品质 → “field pants must carry the GOOD kit quality, got Optional.empty”精确失败，恢复后 325/325。
+- **NOT RUN**：真实客户端 tooltip 颜色渲染/字体/中文宽度、真实 `/g2 kit` 管理员命令链路与权限源码路径、其余 662 件装备品质/属性/价格/掉落/词条随机、普通玩家获取入口、真实存档重启/多人；本片不宣称客户端画面已实测。
+- **编号说明**：D139 已占用；本条按 **D140** 落地；下一号 **D141**。

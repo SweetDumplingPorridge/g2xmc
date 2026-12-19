@@ -25,12 +25,12 @@ import net.minecraft.world.item.ItemStack;
  * both codecs, while an absent component is legal and stays absent.
  */
 public enum EquipmentQuality {
-	BAD("bad", "劣质", 0),
-	NORMAL("normal", "普通", 1),
-	GOOD("good", "优良", 2),
-	VERY_GOOD("very_good", "精良", 3),
-	EPIC("epic", "史诗", 4),
-	FORGET("forget", "遗物", 5);
+	BAD("bad", "劣质", 0, 0xCCCCCC),
+	NORMAL("normal", "普通", 1, 0x0ECC0F),
+	GOOD("good", "优良", 2, 0x0841CC),
+	VERY_GOOD("very_good", "精良", 3, 0xCC1A7D),
+	EPIC("epic", "史诗", 4, 0xCC6108),
+	FORGET("forget", "遗物", 5, 0xCC0909);
 
 	public static final Codec<EquipmentQuality> CODEC = Codec.STRING.comapFlatMap(
 			EquipmentQuality::decode,
@@ -41,11 +41,13 @@ public enum EquipmentQuality {
 	private final String id;
 	private final String display;
 	private final int code;
+	private final int color;
 
-	EquipmentQuality(String id, String display, int code) {
+	EquipmentQuality(String id, String display, int code, int color) {
 		this.id = id;
 		this.display = display;
 		this.code = code;
+		this.color = color;
 	}
 
 	public String id() {
@@ -59,6 +61,11 @@ public enum EquipmentQuality {
 	/** The decoded 0-based quality value / wire code. */
 	public int code() {
 		return code;
+	}
+
+	/** The decoded {@code STR_EQ_LV_color} RGB color (opaque, 0xRRGGBB). */
+	public int color() {
+		return color;
 	}
 
 	public static EquipmentQuality byId(String id) {

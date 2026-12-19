@@ -41,6 +41,38 @@ public final class G2Commands {
 	private G2Commands() {
 	}
 
+	/** Fixed-admin test supply; writes GOOD quality to all four anchor pieces (jacket keeps VIT+2). */
+	static void grantKit(ServerPlayer player) {
+		// A playable gun: full magazine and a full reserve, since ammo is
+		// no longer an item (the press turns scrap points into reserve).
+		var pistolDef = dev.g2xmc.data.GameplayData.weapon("light_pistol");
+		ItemStack pistol = new ItemStack(G2Items.LIGHT_PISTOL);
+		pistol.set(dev.g2xmc.registry.G2Components.MAGAZINE, pistolDef.mc().magazine());
+		pistol.set(dev.g2xmc.registry.G2Components.RESERVE,
+				dev.g2xmc.combat.WeaponReserve.capacity(pistolDef));
+		player.getInventory().add(pistol);
+		dev.g2xmc.player.Economy.add(Profiles.get(player),
+				dev.g2xmc.data.EconomyRules.Currency.SCRAP, 64);
+		ItemStack qualityJacket = new ItemStack(G2Items.FIELD_JACKET);
+		dev.g2xmc.equipment.EquipmentQuality.GOOD.setOn(qualityJacket);
+		new dev.g2xmc.equipment.EquipmentAffix(2).setOn(qualityJacket);
+		player.getInventory().add(qualityJacket);
+		ItemStack qualityPants = new ItemStack(G2Items.FIELD_PANTS);
+		dev.g2xmc.equipment.EquipmentQuality.GOOD.setOn(qualityPants);
+		player.getInventory().add(qualityPants);
+		ItemStack qualityBoots = new ItemStack(G2Items.FIELD_BOOTS);
+		dev.g2xmc.equipment.EquipmentQuality.GOOD.setOn(qualityBoots);
+		player.getInventory().add(qualityBoots);
+		ItemStack qualityCharm = new ItemStack(G2Items.LUCKY_CHARM);
+		dev.g2xmc.equipment.EquipmentQuality.GOOD.setOn(qualityCharm);
+		player.getInventory().add(qualityCharm);
+		player.getInventory().add(new net.minecraft.world.item.ItemStack(dev.g2xmc.registry.G2Blocks.AMMO_PRESS_ITEM));
+		player.getInventory().add(new net.minecraft.world.item.ItemStack(dev.g2xmc.registry.G2Blocks.DISASSEMBLY_MACHINE_ITEM));
+		// Seed the combat-mode weapon slots so the module is testable
+		// without a second manual step.
+		dev.g2xmc.combat.WeaponSlots.fillFromInventory(player);
+	}
+
 	/** Tab completion for {@code state add}: the six attribute ids. */
 	private static com.mojang.brigadier.suggestion.SuggestionProvider<CommandSourceStack> statKeys() {
 		return (ctx, builder) -> {
@@ -274,28 +306,7 @@ public final class G2Commands {
 										})))
 						.then(Commands.literal("kit").requires(G2Permissions::admin).executes(ctx -> {
 							ServerPlayer player = ctx.getSource().getPlayerOrException();
-							// A playable gun: full magazine and a full reserve, since ammo is
-							// no longer an item (the press turns scrap points into reserve).
-							var pistolDef = dev.g2xmc.data.GameplayData.weapon("light_pistol");
-							ItemStack pistol = new ItemStack(G2Items.LIGHT_PISTOL);
-							pistol.set(dev.g2xmc.registry.G2Components.MAGAZINE, pistolDef.mc().magazine());
-							pistol.set(dev.g2xmc.registry.G2Components.RESERVE,
-									dev.g2xmc.combat.WeaponReserve.capacity(pistolDef));
-							player.getInventory().add(pistol);
-							dev.g2xmc.player.Economy.add(Profiles.get(player),
-									dev.g2xmc.data.EconomyRules.Currency.SCRAP, 64);
-							ItemStack qualityJacket = new ItemStack(G2Items.FIELD_JACKET);
-							dev.g2xmc.equipment.EquipmentQuality.GOOD.setOn(qualityJacket);
-							new dev.g2xmc.equipment.EquipmentAffix(2).setOn(qualityJacket);
-							player.getInventory().add(qualityJacket);
-							player.getInventory().add(new ItemStack(G2Items.FIELD_PANTS));
-							player.getInventory().add(new ItemStack(G2Items.FIELD_BOOTS));
-							player.getInventory().add(new ItemStack(G2Items.LUCKY_CHARM));
-							player.getInventory().add(new net.minecraft.world.item.ItemStack(dev.g2xmc.registry.G2Blocks.AMMO_PRESS_ITEM));
-							player.getInventory().add(new net.minecraft.world.item.ItemStack(dev.g2xmc.registry.G2Blocks.DISASSEMBLY_MACHINE_ITEM));
-							// Seed the combat-mode weapon slots so the module is testable
-							// without a second manual step.
-							dev.g2xmc.combat.WeaponSlots.fillFromInventory(player);
+							grantKit(player);
 							ctx.getSource().sendSuccess(() -> Component.literal(
 									"已发放切片测试装备（枪械已放入武器槽）"), false);
 							return 1;
