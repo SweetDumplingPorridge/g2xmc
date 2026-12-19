@@ -353,6 +353,12 @@ Owner ruling recorded for the disassembly workstation (D129 first slice):
 
 ### 7.6 Combat backpack narrow pickup feedback (D135 / D148)
 
+- D154 status: test-only hardening adds compact pitch=23 widths 345/352/353
+  geometry assertions (rows 3 bottom 93 above bar 109; without guard 4 rows/111
+  would overlap) and locks the S08 generator numeric() accept/reject contract
+  (numbers/+0 strings accepted; bool/non-finite/nonnumeric rejected). No
+  production/resource changes; real client rendering and S08 item work remain
+  NOT RUN.
 - D148 status: per #120's 381x180 target, compact side list geometry now
   reserves 4 px for the eating progress bar (`BackpackLayout.compactRows`),
   reducing 5 rows to 4 and list bottom from 127 to 109 above bar y=123; the

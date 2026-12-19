@@ -154,6 +154,7 @@
 | [D151](#d151--p4-s08-食物候选表补齐原始稀有度与价格字段) | 2026-12-19 | P4 数据片：S08 正式食物表补齐解码 `rarity_enum`/`price_money`/`price_bullet` 并严格校验；不定义营养/效果/概率/物品注册/掉落 | 已实现（已合入 #205 `cb99669`）；生成器/资源/加载器/GameTest 更新；437 单测 / 48 类、332 GameTest、Python 35 tests；营养/效果/物品/掉落/客户端 NOT RUN |
 | [D152](#d152--p4-s08-元数据审核-p3-收尾) | 2026-12-19 | P4 补片：S08 元数据生成器拒绝 bool 当数值；Python 源值回归独立解码换算；更新严格解析 javadoc；移除恒真 667 自检；无资源/玩法变化 | 已实现（已合入 #207 `f0eb770`）；`gen_s08_food_table.py` 拒 bool + test + javadoc；437 单测 / 48 类、332 GameTest、Python 35 tests；营养/效果/物品/掉落/客户端 NOT RUN |
 | [D153](#d153--p4-s08-死亡顺序预览与阈值击不掉落回归) | 2026-12-19 | P4 原型：按原作 `LT_loot_update`（S08 掉落检查）先于 `API_kill_enemy_P2P`（计杀）实现纯预览组合；阈值击只武装下一杀不掉落，下一杀返回候选后清就绪回2 | 已实现（已合入 #209 `324cb51`）；`previewEnemyDeath` + `S08FoodDeathOrderGameTest` 1 条；437 单测 / 48 类、333 GameTest；真实掉落/物品/客户端 NOT RUN |
+| [D154](#d154--p4-布局-pitch23-与数值契约测试硬化) | 2026-12-19 | P4 补片：补 D148 pitch=23 紧凑侧栏 345/352/353 宽度边界测试；新增 D152 生成器 `numeric()` 数值/字符串接受与 bool/非有限拒绝契约测试；无生产行为变化 | 已实现（Draft PR，分支 `test/20261219-layout-and-numeric-boundaries`，基线 `1076b43`）；`BackpackCompactLayoutGameTest` 第2条 + Python 第3条；437 单测 / 48 类、334 GameTest、Python 36 tests；营养/效果/物品/真实渲染 NOT RUN |
 
 ---
 
@@ -3984,3 +3985,12 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
 - **测试**：新增 `S08FoodDeathOrderGameTest`（注册 fabric-gametest 入口，3 级）：前 9 次 preview 均未选且 cache 从1递增到9/未 due；第10次（达到阈值）返回 none，但 cache=1/ready=true（仅武装下一杀）；第11次返回正式 11 表内候选，随后 cache=2/ready=false/未 due；第12次 none 且 cache=3；等级清零并重置附件后 3 次 preview 均 none、cache 保持0。本机 **437 单测 / 48 类、`All 333 required tests passed`**；反向验证临时先计杀再检查掉落 → “the threshold kill itself must not drop: original checks drop before counting”精确失败，恢复后 333/333。
 - **NOT RUN**：真实尸变体死亡接线与 `LT_loot_update`/`API_kill_enemy_P2P` 运行时顺序、真实击杀者/友方 AI、11 种食物营养/效果/物品定义/注册/掉落生成、独立 `S8_on` 开关、Unreal RNG 对齐、六角色实机/存档重启/多人、客户端与 1.0.54；本片仅死亡顺序预览，不改变任何生产玩法。
 - **编号说明**：D152 已占用；本条按 **D153** 落地；下一号 **D154**。
+
+## D154 — P4 布局 pitch23 与数值契约测试硬化
+
+- **日期**：2026-12-19
+- **背景**：D148 审核 P3 指出侧栏 pitch=23 的宽度区间（约 345–353）行数会从 4 降到 3 未点明；D152 审核 P3 指出 Python 源值 oracle 未镜像生成器对 bool/非有限的拒绝。本片只补自动化测试，不改生产逻辑/资源/玩法。
+- **实现**：无生产代码改动。`BackpackCompactLayoutGameTest` 增加 `compactPitch23WidthsReserveEatingBarWithNoOverlap`：对 345/352/353×168 校验 fit 为 pitch=23、width=333、height=152、y=8、x=6/9/10、side+compact，actionY=117/barY=109；带拾取状态+进食条时 rows=3、底边=93≤109；无进食条时 rows=4、底边=111 会超过 109（证明 guard 在该宽度区间实际生效）。Python `test_s08_food_table.py` 增加 `test_numeric_contract_accepts_numbers_and_strings_but_rejects_bool_nonfinite`：锁定 `numeric()` 接受 0/1/1.5/"+0"/"+0.0"/"2.5"，并以 ValueError 拒绝 True/False/None/object/\"abc\"/\"nan\"/\"inf\"/\"-inf\"/\"1e999\" 与 nan/inf/-inf 浮点。
+- **测试**：本机 **437 单测 / 48 类、`All 334 required tests passed`、Python 36 tests OK**；反向验证临时去掉 bool 拒绝 → 定向运行 numeric 契约测试在 `assertRaises(ValueError)` 处“ValueError not raised”精确失败，恢复后 Python 36/36。
+- **NOT RUN**：真实客户端 345/352/353 宽度渲染与像素遮挡、GUI 缩放/字体、拾取+进食完整时序、存档重启/多人；S08 营养/效果、随机概率、物品定义/注册、真实掉落/击杀、独立 S8_on、客户端/1.0.54 仍 NOT RUN；本片仅测试硬化。
+- **编号说明**：D153 已占用；本条按 **D154** 落地；下一号 **D155**。
