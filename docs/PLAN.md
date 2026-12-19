@@ -212,6 +212,11 @@ Owner ruling recorded for the disassembly workstation (D129 first slice):
   retired from the production menu path; mapping the decoded 515 positive rows
   onto actual item definitions, real client/world-restart verification and
   production pricing remain NOT RUN.
+- D131 status: `DisassemblyScreen` no longer asks for a slot selection (button/Enter
+  sends the first-recyclable request; the server processes machine slot order),
+  and the EMPTY/NO_RECYCLE, slot-35, changed-pending and balance-full-retry
+  branches have GameTests. Real client rendering and decoded item definitions
+  remain NOT RUN.
 
 ---
 

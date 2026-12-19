@@ -15,7 +15,7 @@ import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
 import org.lwjgl.glfw.GLFW;
 
-/** Minimal read-only D123 disassembly workstation screen. */
+/** Read-only machine-container workstation screen (D123/D130/D131). */
 public final class DisassemblyScreen extends AbstractContainerScreen<DisassemblyMenu> {
 	private static final int PANEL_W = 212;
 	private static final int PANEL_H = 168;
@@ -24,7 +24,6 @@ public final class DisassemblyScreen extends AbstractContainerScreen<Disassembly
 	private static final int AMBER = 0xFFFFB856;
 	private static final int FACE = 0xF5151B20;
 	private static final int TRACK = 0xFF384349;
-	private int selected = -1;
 	private int lastRequestTick = -100;
 
 	public DisassemblyScreen(DisassemblyMenu menu, Inventory inventory, Component title) {
@@ -87,9 +86,9 @@ public final class DisassemblyScreen extends AbstractContainerScreen<Disassembly
 		int hover = slotAt(mouseX, mouseY);
 		for (int i = 0; i < DisassemblyMenu.SLOTS; i++) {
 			int sx = slotX(i), sy = slotY(i);
-			int border = i == selected ? AMBER : i == hover ? INK : TRACK;
+			int border = i == hover ? INK : TRACK;
 			g.fill(sx, sy, sx + 19, sy + 19, border);
-			g.fill(sx + 1, sy + 1, sx + 18, sy + 18, i == selected ? 0xFF574129 : 0xFF20282D);
+			g.fill(sx + 1, sy + 1, sx + 18, sy + 18, 0xFF20282D);
 			ItemStack item = stack(i);
 			if (!item.isEmpty()) {
 				g.item(item, sx + 1, sy + 1);
@@ -98,11 +97,10 @@ public final class DisassemblyScreen extends AbstractContainerScreen<Disassembly
 		}
 		boolean hoverAction = actionAt(mouseX, mouseY);
 		g.fill(actionX(), actionY(), actionX() + actionW(), actionY() + actionH(),
-				selected >= 0 ? (hoverAction ? INK : AMBER) : TRACK);
+				hoverAction ? INK : AMBER);
 		Component action = Component.translatable("menu.g2xmc.disassembly.action");
 		g.text(font, clip(action, actionW() - 4),
-				actionX() + (actionW() - font.width(action)) / 2, actionY() + 5,
-				selected >= 0 ? FACE : INK, false);
+				actionX() + (actionW() - font.width(action)) / 2, actionY() + 5, FACE, false);
 		Component status = statusMessage();
 		if (status != null) {
 			g.text(font, clip(status, PANEL_W - 32), actionX(), panelY() + 148, SUB, false);
@@ -113,10 +111,12 @@ public final class DisassemblyScreen extends AbstractContainerScreen<Disassembly
 	}
 
 	private void send() {
-		if (selected < 0 || minecraft.player == null || minecraft.player.containerMenu != menu) return;
+		if (minecraft.player == null || minecraft.player.containerMenu != menu) return;
 		int now = minecraft.player.tickCount;
 		if (now - lastRequestTick < 5 || !ClientPlayNetworking.canSend(DisassemblyNetwork.Payload.TYPE)) return;
-		DisassemblyNetwork.Payload request = menu.disassembleRequest(selected);
+		// The server processes the first recyclable machine slot; the request's
+		// slot field is a valid index it ignores, not a player selection.
+		DisassemblyNetwork.Payload request = menu.disassembleRequest(0);
 		if (request != null) {
 			lastRequestTick = now;
 			ClientPlayNetworking.send(request);
@@ -130,10 +130,7 @@ public final class DisassemblyScreen extends AbstractContainerScreen<Disassembly
 			return true;
 		}
 		if (event.button() != 0) return true;
-		int slot = slotAt(event.x(), event.y());
-		if (slot >= 0) {
-			selected = slot;
-		} else if (actionAt(event.x(), event.y()) && !doubleClick) {
+		if (actionAt(event.x(), event.y()) && !doubleClick) {
 			send();
 		}
 		return true;
