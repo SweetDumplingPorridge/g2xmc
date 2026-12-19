@@ -180,11 +180,16 @@ public final class LootPityGameTest {
 	}
 
 	@GameTest(maxTicks = 40)
-	public void necromorphKillRecordsMissAndClearsOnDrop(GameTestHelper helper) {
+	public void necromorphKillDoesNotWriteSelfInventedPityCounters(GameTestHelper helper) {
 		ServerPlayer killer = helper.makeMockServerPlayerInLevel();
 		ServerLevel level = helper.getLevel();
 		try {
-			Profiles.setPity(killer, new LootPity());
+			LootPity pity = new LootPity();
+			pity.recordMiss("necromorph_loot");
+			pity.recordMiss("necromorph_loot");
+			pity.recordMiss("necromorph_loot");
+			pity.recordMiss("other_fixture");
+			Profiles.setPity(killer, pity);
 			ItemEntity victim = new ItemEntity(level, 0.0, 100.0, 0.0,
 					new ItemStack(G2Items.JUNK_VALUABLE));
 
@@ -193,20 +198,25 @@ public final class LootPityGameTest {
 			int missed = NecromorphLoot.onDeath(level, victim, killer);
 			helper.assertTrue(missed == 0,
 					"the fixed miss seed must produce no drop, got " + missed);
-			helper.assertTrue(Profiles.pity(killer).misses(NecromorphLoot.PITY_TABLE) == 1,
-					"a credited kill with no drop must increment the killer's pity misses");
+			helper.assertTrue(Profiles.pity(killer).misses("necromorph_loot") == 3
+							&& Profiles.pity(killer).misses("other_fixture") == 1
+							&& Profiles.pity(killer).tableIds().size() == 2,
+					"a credited kill with no drop must not write a self-invented necromorph_loot counter");
 
-			// Fixed seed 4192: nextDouble 0.0893 < 0.09 -> a drop, clearing the count.
+			// Fixed seed 4192: nextDouble 0.0893 < 0.09 -> a drop.
 			level.getRandom().setSeed(4192L);
 			int dropped = NecromorphLoot.onDeath(level, victim, killer);
 			helper.assertTrue(dropped >= 1,
 					"the fixed hit seed must produce a drop, got " + dropped);
-			helper.assertTrue(Profiles.pity(killer).misses(NecromorphLoot.PITY_TABLE) == 0,
-					"a credited kill with a drop must clear the killer's pity misses");
+			helper.assertTrue(Profiles.pity(killer).misses("necromorph_loot") == 3
+							&& Profiles.pity(killer).misses("other_fixture") == 1
+							&& Profiles.pity(killer).tableIds().size() == 2,
+					"a credited kill with a drop must not clear a self-invented necromorph_loot counter");
 
 			level.getRandom().setSeed(0L);
 			NecromorphLoot.onDeath(level, victim, null);
-			helper.assertTrue(Profiles.pity(killer).misses(NecromorphLoot.PITY_TABLE) == 0,
+			helper.assertTrue(Profiles.pity(killer).misses("necromorph_loot") == 3
+							&& Profiles.pity(killer).misses("other_fixture") == 1,
 					"a kill without a credited player must not change any player's counter");
 		} finally {
 			Profiles.setPity(killer, new LootPity());

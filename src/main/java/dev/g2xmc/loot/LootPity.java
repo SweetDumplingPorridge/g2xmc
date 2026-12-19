@@ -16,6 +16,11 @@ import com.mojang.serialization.DataResult;
  * global counter: each player's counts live in their own persistent attachment
  * and survive restarts. Hitting the tracked table clears that table's counter;
  * misses on another table do not touch it.
+ *
+ * <p>D134: the #118 owner ruling confirms the original game has no
+ * consecutive-miss pity on equipment or enemy drops. This attachment is an
+ * unattached prototype, not a formal original rule, and must not be wired into
+ * production loot sources without original evidence.
  */
 public final class LootPity {
 	/** Upper bound on tracked tables per player, keeping the attachment bounded. */

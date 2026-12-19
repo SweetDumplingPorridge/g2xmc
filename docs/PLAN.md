@@ -228,10 +228,19 @@ Owner ruling recorded for the disassembly workstation (D129 first slice):
   counter; otherwise the normal table is rolled and hit/miss is recorded.
 - Production drop wiring, owner threshold/guarantee definition, config key,
   quality weights, real saves/restarts and client paths remain NOT RUN.
-- D133 status: `NecromorphLoot.onDeath` records a credited player kill's drop
-  outcome in that player's `necromorph_loot` counter (no drop = miss, drop =
-  clear); no threshold, guaranteed reward, config key or drop-behavior change.
-  Real mobs/players, saves/restarts and client paths remain NOT RUN.
+- D133 status (superseded by D134): `NecromorphLoot.onDeath` briefly recorded
+  the credited kill's drop outcome in that player's `necromorph_loot` counter;
+  no threshold, guaranteed reward, config key or drop-behavior change. D134
+  removes that production write per the #118 owner ruling.
+- D134 status: owner ruling #118 (2026-12-19T06:41:09Z) requires original-game
+  pity only, never an invented rule. The local read-only v1.0.52 investigation
+  (posted to #118) confirms enemy loot, map/world loot boxes, shops and
+  quests have no consecutive-miss pity; the only confirmed "guaranteed" drop is
+  talent S08's extra food after 30/20/10 kills (not equipment). Accordingly
+  `NecromorphLoot.onDeath` no longer writes any `LootPity` counter; `LootPity`
+  (D126) and `PityLoot` (D132) remain unattached prototypes marked non-formal.
+  Implementing S08, checking v1.0.54, runtime verification and client paths
+  remain NOT RUN.
 
 ---
 
