@@ -89,7 +89,7 @@
 
 | PR | 分支 / worktree | tip | 状态 |
 | --- | --- | --- | --- |
-| **#187** | `fix/20261219-quality-review-followups` / `.wt/quality-review-followups` | `6131477` → base `1481ac4` | **Draft**；**D142**：品质权重加载器精确整数/类型校验与额外畸形拒绝；`QualityLootRoll` 重复栈组件/空栈拒绝测试；`G2KitGameTest` 三件无 affix 显式断言；无资源/玩法变化；**437 单测 / 48 类、326 GameTest**；生产/客户端 NOT RUN |
+| **#187** | `fix/20261219-quality-review-followups` / `.wt/quality-review-followups` | `87e7704` → main `5287d14` | **已合入**（squash）；**D142**：品质权重加载器精确整数/类型校验与额外畸形拒绝；`QualityLootRoll` 重复栈组件/空栈拒绝测试；`G2KitGameTest` 三件无 affix 显式断言；无资源/玩法变化；**437 单测 / 48 类、326 GameTest**；生产/客户端 NOT RUN |
 | **#185** | `feat/20261219-quality-loot-roll` / `.wt/quality-loot-roll` | `154e857` → main `02250f9` | **已合入**（squash）；**D141**：`QualityLootRoll` 将固定种子掉落表与正式品质权重串联，给掉落栈写 `EquipmentQuality` 组件（派生确定性品质流）；不接生产掉落/保底/cohort/物品生成；`QualityLootRollGameTest` 1 条；**437 单测 / 48 类、326 GameTest**；生产/客户端 NOT RUN |
 | **#183** | `feat/20261219-quality-colors-kit` / `.wt/quality-colors-kit` | `4c3413dc` → main `2df01b7` | **已合入**（squash）；**D140**：`EquipmentQuality` 接入解码六档 RGB，客户端品质提示着色；`/g2 kit` 抽 `grantKit` 给四件锚点写 GOOD 品质（外套保留 VIT+2）；颜色断言 + `G2KitGameTest` 1 条；**437 单测 / 48 类、325 GameTest**；真实客户端渲染/命令链路/其余 662 件/普通入口 NOT RUN |
 | **#181** | `test/20261219-disassembly-hopper-recovery` / `.wt/disassembly-hopper-recovery` | `d41d8c4` → main `0b68ef5` | **已合入**（squash）；**D139**：测试专用；真实漏斗送入机器后经生产菜单+机器账本拆解/重放不双计；机器被破坏时 pending 清理且不吞掉落栈；`DisassemblyMenuGameTest` 7 条；**437 单测 / 48 类、324 GameTest**；真实客户端/重启/515 物品/定价 NOT RUN |
