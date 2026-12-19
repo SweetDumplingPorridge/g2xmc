@@ -218,6 +218,17 @@ Owner ruling recorded for the disassembly workstation (D129 first slice):
   branches have GameTests. Real client rendering and decoded item definitions
   remain NOT RUN.
 
+### 7.5 P4 loot pity status (D132)
+
+- `PityLoot` links the fixed-seed `SeededLootTable` (D119) and per-player
+  `LootPity` counters (D126) without choosing a threshold, guaranteed item or
+  production drop table; the caller supplies table id, threshold, guaranteed
+  table and hit predicate.
+- At the threshold the next call rolls the guaranteed table once and clears the
+  counter; otherwise the normal table is rolled and hit/miss is recorded.
+- Production drop wiring, owner threshold/guarantee definition, config key,
+  quality weights, real saves/restarts and client paths remain NOT RUN.
+
 ---
 
 ## 8. Milestone 3 — combat modality + stat-point equipment (authorized 2026-12-05)
