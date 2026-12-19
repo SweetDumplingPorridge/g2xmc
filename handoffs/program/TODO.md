@@ -13,6 +13,8 @@
   - [x] **D137**：收紧加载器（section 白名单/字段/catalogue_id/缺失字段可读报错/counts/total_rows/无恒真 `recyclable()`）与生成脚本（严格数值/1516 行/catalogue 校验）；资源不变；解析拒绝 GameTest + 3 条 Python 回归；**437 单测 / 48 类、321 GameTest、Python 3 tests**。
   - [ ] 正式解码表到实际物品定义/注册（515 行非零原始字段已落表；实际物品定义/Item.Properties/注册与组件生成未接，未接前不要宣称已启用）。
   - [x] **D139**：真实漏斗送入后经生产菜单+机器账本拆解/重放不双计；机器被破坏时 pending 清理且不吞掉落栈；测试专用；**437 单测 / 48 类、324 GameTest**。
+- **P4 品质显示补片（D140）**：
+  - [x] **D140**：`EquipmentQuality` 解码六档 RGB + 客户端品质提示着色；`/g2 kit` 四锚点写 GOOD 品质（外套保留 VIT+2）；颜色断言 + `G2KitGameTest`；**437 单测 / 48 类、325 GameTest**；真实客户端/命令链路/其余 662 件/普通入口 NOT RUN。
   - [ ] 外部漏斗从拆解机抽取规则（Owner 明确未定义；当前 `canTakeItemThroughFace=false`），以及真实专服/客户端/世界重启/双客户端验收。
   - 不改现有弹药台 `3 scrap → 6 发`（`GameplayData.economyRules()`）。
 - **#118 Owner 新裁决（2026-12-19T06:41:09Z）：保底完全按原作、不自创**（已回复调查证据：评论 `7863635760`）：

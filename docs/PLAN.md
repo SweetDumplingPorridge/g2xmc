@@ -266,6 +266,12 @@ Owner ruling recorded for the disassembly workstation (D129 first slice):
   them and offers a pure fixed-seed draw prototype. Production quality drops,
   small/normal/big cohort mapping, level gates, drop-table wiring, pity rules,
   item generation and clients remain NOT RUN.
+- D140 status: `EquipmentQuality` exposes the decoded six-tier RGB colors and
+  the client quality tooltip line uses that color; the fixed admin `/g2 kit`
+  supply now writes GOOD quality to all four anchor pieces (jacket keeps VIT+2,
+  other pieces have no affix). Basic stats/prices/affixes/drops/ordinary entry
+  and the other 662 equipment items remain unchanged; real client tooltip
+  rendering and `/g2 kit` command runtime remain NOT RUN.
 
 ### 7.6 Combat backpack narrow pickup feedback (D135)
 

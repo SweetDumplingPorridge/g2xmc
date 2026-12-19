@@ -51,6 +51,13 @@ public final class EquipmentQualityGameTest {
 				ops, net.minecraft.nbt.StringTag.valueOf(EquipmentQuality.GOOD.id()));
 		helper.assertTrue(roundTrip.result().orElse(null) == EquipmentQuality.GOOD,
 				"the known tier id must round-trip");
+		int[] decodedColors = {0xCCCCCC, 0x0ECC0F, 0x0841CC, 0xCC1A7D, 0xCC6108, 0xCC0909};
+		for (int code = 0; code < decodedColors.length; code++) {
+			EquipmentQuality quality = EquipmentQuality.byCode(code);
+			helper.assertTrue(quality != null && quality.color() == decodedColors[code],
+					"quality code " + code + " must use its decoded RGB color, got "
+							+ (quality == null ? null : Integer.toHexString(quality.color())));
+		}
 		helper.succeed();
 	}
 }
