@@ -6,15 +6,15 @@
 ## 基线（2026-12-16）
 
 - 仓库：本仓库（根目录由操作者决定，下称 `<repo>`），GitHub `SweetDumplingPorridge/g2xmc`。
-- **当前 `main` = `ecf119e`**（`feat: add combat backpack nearby list and pickup UI slice (D124) (#151)`）：
-  #151（D124）已合入；其下 `874c226`（#149 docs）、`77e3141`（#148 D123）、`c385fa4`（#147 docs）、`bc58b50`（#146 D122）、`7e231c3`（#145 docs）、`a6e6f27`（#144 D121）、`fce3bc5`（#143 docs）、`a2cd281`（#142 D120）、`5cb04f3`（#141 docs）、`e60eebd`（#140 D119）、`038739e`（#139 docs）、`e3947bd`（#138 D118）、`ebfb33d`（#137 docs）、`e7336c6`（#136 D117）、`2a1e403`（#133 docs）、`6a21c9f`（#132 D116）、`bfbe95d`（#131 docs）、`c9bd80d`（#130 D115）、`f63fc8e`（#129 docs）、`bcf5268`（#128 D114）、`cdf90bf`（#127 docs）、`ca0bfc0`（#126 D113）、`ed0d9b1`（#125 docs）、`76db180`（#124 D112）、`54ce14f`（#122 docs）、`b080edb`（#121 D111）、`2a1069d`（#117 docs）、`99f6c7a`（#116 D110）、`eb7e61e`（#115 docs）、`267ea77`（#114 D109）、`42bf1fb`（#113 docs）、`ffd570c`（#112 D108）、`f7d1198`（#111 docs）、`fe0cda1`（#110 D107）、`b5efad7`（#109 docs）、`e0b1e23`（#108 D106）、`91eb645`（#107 docs）、`cbad77f`（#106 D105）、`af893b6`（#105 docs）、`d49d7ef`（#104 D104）、`437883c`（#103 docs）、`b774fb1`（#102 D103）、`554887b`（#100 test 记录）、`d7c4285`（#98 docs）、`51ef49d`（#99 弱视觉夹具隔离）、`d5ee5b2`（#97 S6-3 产品代码，D102）、
+- **当前 `main` = `9be40f3`**（`feat: add four-piece field set tier and dodge bonus slice (D125) (#153)`）：
+  #153（D125）已合入；其下 `cd3d3d9`（#152 docs）、`ecf119e`（#151 D124）、`874c226`（#149 docs）、`77e3141`（#148 D123）、`c385fa4`（#147 docs）、`bc58b50`（#146 D122）、`7e231c3`（#145 docs）、`a6e6f27`（#144 D121）、`fce3bc5`（#143 docs）、`a2cd281`（#142 D120）、`5cb04f3`（#141 docs）、`e60eebd`（#140 D119）、`038739e`（#139 docs）、`e3947bd`（#138 D118）、`ebfb33d`（#137 docs）、`e7336c6`（#136 D117）、`2a1e403`（#133 docs）、`6a21c9f`（#132 D116）、`bfbe95d`（#131 docs）、`c9bd80d`（#130 D115）、`f63fc8e`（#129 docs）、`bcf5268`（#128 D114）、`cdf90bf`（#127 docs）、`ca0bfc0`（#126 D113）、`ed0d9b1`（#125 docs）、`76db180`（#124 D112）、`54ce14f`（#122 docs）、`b080edb`（#121 D111）、`2a1069d`（#117 docs）、`99f6c7a`（#116 D110）、`eb7e61e`（#115 docs）、`267ea77`（#114 D109）、`42bf1fb`（#113 docs）、`ffd570c`（#112 D108）、`f7d1198`（#111 docs）、`fe0cda1`（#110 D107）、`b5efad7`（#109 docs）、`e0b1e23`（#108 D106）、`91eb645`（#107 docs）、`cbad77f`（#106 D105）、`af893b6`（#105 docs）、`d49d7ef`（#104 D104）、`437883c`（#103 docs）、`b774fb1`（#102 D103）、`554887b`（#100 test 记录）、`d7c4285`（#98 docs）、`51ef49d`（#99 弱视觉夹具隔离）、`d5ee5b2`（#97 S6-3 产品代码，D102）、
   `f0d50e8`（#96 test 记录）、`ceb8496`（#95 docs）、`9b5c9df`（#94 D101 修订四）、
   `cb53346`（#93 D101 修订三）、
   `857f050`（#91 记录 S6-2）、`b9e87a3`（#90 S6-2 + D101 修订一/二）、
   `2a92b22`（#89 HUD 视觉文档）、`e4088a4`（#87 S6-1，D100）、`be0b4f0`（#85 开火键）、
   `83b8e73`（#86 docs）、`cd7df8a`（#82 D99 记录收尾）、`efe8bee`（#81 S4-4b-2b）、
   `a746c40`（#78 S5-3，D97）、`49ef4b7`（#79 S4-4b-2a，D98）；
-  **当前 main 计数 = 437 单测 / 48 类、`All 302 required tests passed`**（#151 在最新 head 实测；CI 5/5）。
+  **当前 main 计数 = 437 单测 / 48 类、`All 303 required tests passed`**（#153 在最新 head 实测；CI 5/5）。
 - 上一轮基线（保留作历史）：`main` = `9b5c9df`（`fix: refuse non-visual target acquisition while hearing owns navigation (S6-2 D101 rev4) (#94)`）：
   #94（D101 修订四）与 #93（修订三）已合入；其下 `857f050`（#91 记录 S6-2）、`b9e87a3`（#90 S6-2 + D101 修订一/二）、
   `2a92b22`（#89 HUD 视觉文档）、`e4088a4`（#87 S6-1，D100）、`be0b4f0`（#85 开火键）、
@@ -89,7 +89,7 @@
 
 | PR | 分支 / worktree | tip | 状态 |
 | --- | --- | --- | --- |
-| **#153** | `feat/20261218-set-four-piece` / `.wt/set-four-piece` | `3d57414` → base `cd3d3d9` | **Draft**；**D125**：四件锚点装备（field 3 + lucky_charm）自定映射套装 1 的 4 件档；`EquipmentSetBonuses.TIER_4` 累计快照 crit +6%/移速 +7.5%/闪避 +10%（不叠加各档）、`dodgeChance`；`DamagePipeline` 并入 `DODGE_CHANCE_PERCENT` 后按 caps clamp；`StatRecompute` 指纹沿用；无新组件/网络/界面；GameTest 1 条；**437 单测 / 48 类、303 GameTest**；其余 74 套/正式归属/比例确认/真实客户端 NOT RUN |
+| **#153** | `feat/20261218-set-four-piece` / `.wt/set-four-piece` | `9530dd5` → main `9be40f3` | **已合入**（squash）；**D125**：四件锚点装备（field 3 + lucky_charm）自定映射套装 1 的 4 件档；`EquipmentSetBonuses.TIER_4` 累计快照 crit +6%/移速 +7.5%/闪避 +10%（不叠加各档）、`dodgeChance`；`DamagePipeline` 并入 `DODGE_CHANCE_PERCENT` 后按 caps clamp；`StatRecompute` 指纹沿用；无新组件/网络/界面；GameTest 1 条；**437 单测 / 48 类、303 GameTest**；其余 74 套/正式归属/比例确认/真实客户端 NOT RUN |
 | **#151** | `feat/20261218-backpack-pickup-ui` / `.wt/backpack-pickup-ui` | `9ebc558` → main `ecf119e` | **已合入**（squash）；**D124**：战斗背包菜单视为手动路径；客户端左侧附近掉落物列表（4 格自定半径/最多 5 项）+ C2S `combat_backpack_pickup_v1` + `RequestBudget.PICKUP` + `pickupResponse`；无新键位/G 键；菜单打开关自动拾取、单击拾取、重放拒绝、关包退战恢复；**437 单测 / 48 类、302 GameTest**；真实客户端/网络/多人/UI NOT RUN |
 | **#148** | `feat/20261218-disassembly-station` / `.wt/disassembly-station` | `c63acda` → main `77e3141` | **已合入**（squash）；**D123**：P5 真实拆解机方块/只读菜单/C2S/客户端屏幕接 D122 账本；管理员门控、5 scrap/item 夹具、占位模型、`/g2 kit` 来源；重复请求 `REPLAYED`、溢出 `MAX-1` 拒绝/`MAX-5` 成功；token 改为每次随机正 long 避免重启与旧回执重键；**437 单测 / 48 类、301 GameTest**；真实客户端/方块交互/世界重启/多人 NOT RUN |
 | **#146** | `feat/20261218-disassembly-ledger` / `.wt/disassembly-ledger` | `b38856e` → main `bc58b50` | **已合入**（squash）；**D122**：P5 拆解持久化两阶段首片（玩家 attachment `pending`/`completed` 账本、CODEC 重启恢复、幂等 `REPLAYED`、登录 `recover`、溢出拒绝、按玩家隔离）；无方块/菜单/网络；**437 单测 / 48 类、299 GameTest**；真实世界存档/重启/菜单/UI NOT RUN |
