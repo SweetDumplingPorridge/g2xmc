@@ -89,7 +89,7 @@
 
 | PR | 分支 / worktree | tip | 状态 |
 | --- | --- | --- | --- |
-| **#183** | `feat/20261219-quality-colors-kit` / `.wt/quality-colors-kit` | `ebfda8b` → base `c4dfa8e` | **Draft**；**D140**：`EquipmentQuality` 接入解码六档 RGB，客户端品质提示着色；`/g2 kit` 抽 `grantKit` 给四件锚点写 GOOD 品质（外套保留 VIT+2）；颜色断言 + `G2KitGameTest` 1 条；**437 单测 / 48 类、325 GameTest**；真实客户端渲染/命令链路/其余 662 件/普通入口 NOT RUN |
+| **#183** | `feat/20261219-quality-colors-kit` / `.wt/quality-colors-kit` | `4c3413dc` → main `2df01b7` | **已合入**（squash）；**D140**：`EquipmentQuality` 接入解码六档 RGB，客户端品质提示着色；`/g2 kit` 抽 `grantKit` 给四件锚点写 GOOD 品质（外套保留 VIT+2）；颜色断言 + `G2KitGameTest` 1 条；**437 单测 / 48 类、325 GameTest**；真实客户端渲染/命令链路/其余 662 件/普通入口 NOT RUN |
 | **#181** | `test/20261219-disassembly-hopper-recovery` / `.wt/disassembly-hopper-recovery` | `d41d8c4` → main `0b68ef5` | **已合入**（squash）；**D139**：测试专用；真实漏斗送入机器后经生产菜单+机器账本拆解/重放不双计；机器被破坏时 pending 清理且不吞掉落栈；`DisassemblyMenuGameTest` 7 条；**437 单测 / 48 类、324 GameTest**；真实客户端/重启/515 物品/定价 NOT RUN |
 | **#179** | `feat/20261219-formal-quality-weights` / `.wt/formal-quality-weights` | `83b7d3d` → main `c7c5ae1` | **已合入**（squash）；**D138**：`gen_quality_weights.py` + `quality_weights.json`（解码 6 档原始品质权重）+ `FormalQualityWeights` 严格解析/固定种子 `roll(seed)` 原型；不接掉落/保底/门控/物品生成；`FormalQualityWeightsGameTest` 1 条 + Python 2 条；**437 单测 / 48 类、322 GameTest**；掉率/品质门控/物品生成/保底/客户端 NOT RUN |
 | **#177** | `fix/20261219-formal-recycle-hardening` / `.wt/formal-recycle-hardening` | `24e85a6` → main `a8d2f5b` | **已合入**（squash）；**D137**：收紧 `FormalRecycleTable`（section 白名单、字段/catalogue_id 规则、缺失字段可读报错、counts/total_rows 校验、移除恒真 `recyclable()`）与 `gen_recycle_table.py`（严格数值/1516 行/catalogue 校验）；资源不变；新增解析拒绝 GameTest + 3 条 Python 回归；**437 单测 / 48 类、321 GameTest、Python 3 tests**；未取整/注册/组件/生产/客户端 NOT RUN |

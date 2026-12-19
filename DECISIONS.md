@@ -140,7 +140,7 @@
 | [D137](#d137--p5-正式回收表加载器与生成脚本校验补片) | 2026-12-19 | P5 补片：收紧 D136 加载器 section/字段/catalogue_id/counts/缺失字段校验，生成脚本严格校验源行数/数值，补 Python 回归与解析拒绝 GameTest；资源内容不变 | 已实现（已合入 #177 `a8d2f5b`）；`FormalRecycleTable` 白名单/强类型/无 `recyclable()`；`gen_recycle_table.py` 严格数值与 1516 行/catalogue 校验；`test_recycle_table.py` 3 条 + GameTest 2 条（解析拒绝 7 例）；437 单测 / 48 类、321 GameTest、Python 3 tests；未取整/未注册/未接生产/客户端 NOT RUN |
 | [D138](#d138--p4-正式品质掉落权重表与固定种子抽取原型) | 2026-12-19 | P4 数据/原型首片：从解码 `table_loot_LV_random` 生成 6 档原始品质权重资源，严格加载与固定种子抽取原型；不接掉落/保底/物品生成，不推断 small/normal/big 映射 | 已实现（已合入 #179 `c7c5ae1`）；`gen_quality_weights.py` + `quality_weights.json`（bad..forget 6 行原始权重）+ `FormalQualityWeights`（严格解析拒绝 + `roll(seed)`）；`FormalQualityWeightsGameTest` 1 条 + Python 2 条；437 单测 / 48 类、322 GameTest；掉率/品质门控/物品生成/保底/客户端 NOT RUN |
 | [D139](#d139--p5-拆解机漏斗送入菜单链与机器移除恢复回归) | 2026-12-19 | P5 补片：真实漏斗送入后经生产菜单+机器账本完成拆解与重放；机器被破坏时 pending 清理且不吞掉落物 | 已实现（已合入 #181 `0b68ef5`）；测试专用，无生产代码改动；`DisassemblyMenuGameTest` 扩至 7 条；437 单测 / 48 类、324 GameTest；真实客户端/重启/515 物品/定价 NOT RUN |
-| [D140](#d140--p4-品质颜色显示与四件测试补给品质) | 2026-12-19 | P4 品质补片：`EquipmentQuality` 接入解码颜色并在客户端品质提示着色；固定 `/g2 kit` 给四件锚点写 GOOD 品质（外套保留 VIT+2） | 已实现（Draft PR，分支 `feat/20261219-quality-colors-kit`，基线 `c4dfa8e`）；颜色断言 + `G2KitGameTest` 1 条；437 单测 / 48 类、325 GameTest；真实客户端渲染/普通玩家/全 666 品质/属性价格掉落 NOT RUN |
+| [D140](#d140--p4-品质颜色显示与四件测试补给品质) | 2026-12-19 | P4 品质补片：`EquipmentQuality` 接入解码颜色并在客户端品质提示着色；固定 `/g2 kit` 给四件锚点写 GOOD 品质（外套保留 VIT+2） | 已实现（已合入 #183 `2df01b7`）；颜色断言 + `G2KitGameTest` 1 条；437 单测 / 48 类、325 GameTest；真实客户端渲染/普通玩家/全 666 品质/属性价格掉落 NOT RUN |
 
 ---
 
