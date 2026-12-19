@@ -16,7 +16,8 @@
 - **#118 P4 保底原型（D132/D133，非正式，D134 后无生产接线）**：
   - [x] **D132**：`PityLoot` 调用方规则串联 `SeededLootTable` + `LootPity`；`LootPityGameTest` 2 条；**437 单测 / 48 类、317 GameTest**；非正式原型。
   - [x] **D133**：`NecromorphLoot.onDeath` 记录 `necromorph_loot` miss/清零；**437 单测 / 48 类、318 GameTest**；由 D134 撤销生产接线，未再启用。
-  - [ ] 正式解码表到实际物品定义/注册（核对到装备 304/666、misc 金属 137/甜食 36、upgrade_mods 38/76 共 515 行非零原始字段；use 105 全 0）与组件生成，未接 Item.Properties/注册前不要宣称已启用。
+  - [x] **D136**：`gen_recycle_table.py` + `recycle_table.json`（515 行非零原始字段：装备 304 `bullet_rate`、use 0、杂物 173 / 强化件 38 `price_bullet`；总 1516 行；原始值不取整；装备带 `eq_XXXX` 交叉引用；夹具分离）+ `FormalRecycleTable` 严格加载器 + GameTest；**437 单测 / 48 类、320 GameTest**；未取整/未接 Item.Properties/注册/组件/生产机器。
+  - [ ] 正式解码表到实际物品定义/注册（515 行非零原始字段已落表；实际物品定义/Item.Properties/注册与组件生成未接，未接前不要宣称已启用）。
   - [ ] 外部漏斗从拆解机抽取规则（Owner 明确未定义；当前 `canTakeItemThroughFace=false`），以及真实专服/客户端/世界重启/双客户端验收。
   - 不改现有弹药台 `3 scrap → 6 发`（`GameplayData.economyRules()`）。
 - **#120 Owner 裁决（2026-12-19）**：`HURT` 噪音维持关闭，保留 D102 受击反击；不新增受伤发声点/可配置试验，`2r × r × 2r` 范围不变。以下历史 TODO 中关于 HURT 的待确认条目均已按此关闭，不再待裁决。
