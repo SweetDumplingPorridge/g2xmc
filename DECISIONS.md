@@ -147,7 +147,7 @@
 | [D144](#d144--p5-正式回收映射源值回归与原始品质枚举保留) | 2026-12-19 | P5 数据回归：装备正式回收行保留原始 `quality_enum`；补源值对齐测试核对 666 装备中点（含 144/2/395 与杂物 771），不定义正式产出/取整 | 已实现（已合入 #191 `c1f0bb1`）；`recycle_table.json` 增 `quality_enum`；`FormalRecycleTable` 严格要求；`test_recycle_table.py` 源值对齐；437 单测 / 48 类、326 GameTest；正式产出/注册/客户端 NOT RUN |
 | [D145](#d145--p4-s08-食物保底计数状态机与持久化原型) | 2026-12-19 | P4 原作保底首片：按 v1.0.52 静态证据实现 S08 基础求生训练计数状态（30/20/10 阈值、就绪写 1、下一次击杀从 2 起算）与玩家持久化；不接击杀/食物掉落/物品/客户端 | 已实现（已合入 #193 `7f3274a`）；`S08FoodTalent` + `Profiles.S08_FOOD_TALENT`；`S08FoodTalentGameTest` 1 条；437 单测 / 48 类、327 GameTest；击杀/掉落/食物物品/存档实机 NOT RUN |
 | [D146](#d146--p4-s08-原始食物候选清单正式资源与严格加载) | 2026-12-19 | P4 数据片：把原作 S08 的 11 个食物 global id 落成正式只读资源并从解码 `use` 表校验；附严格加载器与畸形拒绝；不定义营养/效果/物品/随机算法/掉落接线 | 已实现（已合入 #195 `ed718cc`）；`gen_s08_food_table.py` + `s08_food_table.json`；`FormalS08FoodTable` + `FormalS08FoodTableGameTest`；437 单测 / 48 类、328 GameTest；食物物品/掉落/客户端 NOT RUN |
-| [D147](#d147--p4-s08-掉落资格与固定种子选择原型) | 2026-12-19 | P4 原型：按原作 `check_S_8_EX_food_drop` 的 `S8_on && S8_is_enable` 与包含式 `RandomIntegerInRange(0,lastIndex)`，用正式 11 食物表与固定种子选出候选 global id；不清就绪、不改状态、不生成物品/不接生产 | 已实现（Draft PR，分支 `feat/20261219-s08-food-drop`，基线 `95ca00e`）；`S08FoodDrop` + `S08FoodDropGameTest` 1 条；437 单测 / 48 类、329 GameTest；真实掉落/因果 RNG/物品/客户端 NOT RUN |
+| [D147](#d147--p4-s08-掉落资格与固定种子选择原型) | 2026-12-19 | P4 原型：按原作 `check_S_8_EX_food_drop` 的 `S8_on && S8_is_enable` 与包含式 `RandomIntegerInRange(0,lastIndex)`，用正式 11 食物表与固定种子选出候选 global id；不清就绪、不改状态、不生成物品/不接生产 | 已实现（已合入 #197 `e47fe98`）；`S08FoodDrop` + `S08FoodDropGameTest` 1 条；437 单测 / 48 类、329 GameTest；真实掉落/因果 RNG/物品/客户端 NOT RUN |
 
 ---
 
