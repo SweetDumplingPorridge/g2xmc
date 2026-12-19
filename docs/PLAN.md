@@ -224,6 +224,13 @@ Owner ruling recorded for the disassembly workstation (D129 first slice):
   strictly loaded by `FormalRecycleTable`, kept separate from test fixtures.
   Rounding/derived output, item definitions/`Item.Properties`/registration,
   component stamping and production machine wiring remain NOT RUN.
+- D137 status: the D136 loader/generator checks are tightened (section
+  whitelist, field/catalogue-id rules, strict numeric parsing, counts and
+  `total_rows` checks, no NPE on missing fields; generator rejects malformed
+  numeric values and checks decoded runtime/catalogue rows) and covered by the
+  new parser-rejection GameTest and three Python regression tests. The
+  committed resource is unchanged; item definitions/registration, component
+  stamping, rounding and production wiring remain NOT RUN.
 
 ### 7.5 P4 loot pity status (D132)
 

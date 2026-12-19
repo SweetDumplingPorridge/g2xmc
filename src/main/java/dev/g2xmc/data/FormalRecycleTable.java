@@ -30,6 +30,8 @@ public final class FormalRecycleTable {
 	public static final String RESOURCE = "data/g2xmc/gameplay/recycle_table.json";
 	public static final String EQUIPMENT_FIELD = "bullet_rate";
 	public static final String OTHER_FIELD = "price_bullet";
+	public static final List<String> SECTIONS =
+			List.of("equipment", "use", "misc", "upgrade_mods");
 
 	public record Entry(String key, String section, int globalId, String catalogueId,
 			String field, double raw) {
@@ -37,14 +39,16 @@ public final class FormalRecycleTable {
 			if (key == null || key.isBlank()) {
 				throw new IllegalArgumentException("recycle entry key must not be blank");
 			}
-			if (section == null || section.isBlank()) {
-				throw new IllegalArgumentException("recycle entry section must not be blank");
+			if (section == null || !SECTIONS.contains(section)) {
+				throw new IllegalArgumentException("unknown recycle section " + section);
 			}
 			if (globalId < 1) {
 				throw new IllegalArgumentException("recycle global id must be >= 1, was " + globalId);
 			}
-			if (field == null || field.isBlank()) {
-				throw new IllegalArgumentException("recycle field must not be blank");
+			String expectedField = section.equals("equipment") ? EQUIPMENT_FIELD : OTHER_FIELD;
+			if (!expectedField.equals(field)) {
+				throw new IllegalArgumentException(
+						"recycle field " + field + " does not match section " + section);
 			}
 			if (!Double.isFinite(raw) || raw <= 0.0) {
 				throw new IllegalArgumentException("formal recycle raw must be finite and > 0, was " + raw);
@@ -53,14 +57,13 @@ public final class FormalRecycleTable {
 				throw new IllegalArgumentException(
 						"recycle key " + key + " does not match " + section + ":" + globalId);
 			}
-			if (section.equals("equipment") && EQUIPMENT_FIELD.equals(field)
-					&& (catalogueId == null || catalogueId.isBlank())) {
-				throw new IllegalArgumentException("equipment recycle entry needs a catalogue id");
+			if (section.equals("equipment")) {
+				if (catalogueId == null || catalogueId.isBlank()) {
+					throw new IllegalArgumentException("equipment recycle entry needs a catalogue id");
+				}
+			} else if (catalogueId != null) {
+				throw new IllegalArgumentException("non-equipment recycle entry must not carry a catalogue id");
 			}
-		}
-
-		public boolean recyclable() {
-			return raw > 0.0;
 		}
 	}
 
@@ -127,47 +130,67 @@ public final class FormalRecycleTable {
 	 */
 	public static FormalRecycleTable parse(JsonObject root) {
 		Objects.requireNonNull(root, "root");
-		if (!root.has("schema") || root.get("schema").getAsInt() != 1) {
+		if (!root.has("schema") || !root.get("schema").isJsonPrimitive()
+				|| !root.get("schema").getAsJsonPrimitive().isNumber()
+				|| root.get("schema").getAsInt() != 1) {
 			throw new IllegalStateException("unsupported recycle table schema");
 		}
-		int totalRows = root.get("total_rows").getAsInt();
+		int totalRows = requiredInt(root, "total_rows", "recycle table");
 		if (totalRows < 1) {
 			throw new IllegalStateException("recycle total_rows must be >= 1, was " + totalRows);
 		}
 
-		Map<String, Integer> declaredCounts = new LinkedHashMap<>();
 		JsonObject countsObject = root.getAsJsonObject("counts");
-		if (countsObject != null) {
-			for (Map.Entry<String, JsonElement> entry : countsObject.entrySet()) {
-				declaredCounts.put(entry.getKey(), entry.getValue().getAsInt());
+		if (countsObject == null) {
+			throw new IllegalStateException("recycle table is missing counts");
+		}
+		Map<String, Integer> declaredCounts = new LinkedHashMap<>();
+		for (Map.Entry<String, JsonElement> entry : countsObject.entrySet()) {
+			if (!SECTIONS.contains(entry.getKey())) {
+				throw new IllegalStateException("unknown recycle count section " + entry.getKey());
+			}
+			if (!entry.getValue().isJsonPrimitive()
+					|| !entry.getValue().getAsJsonPrimitive().isNumber()) {
+				throw new IllegalStateException(
+						"recycle count must be numeric for section " + entry.getKey());
+			}
+			declaredCounts.put(entry.getKey(), entry.getValue().getAsInt());
+		}
+		for (String section : SECTIONS) {
+			if (!declaredCounts.containsKey(section)) {
+				throw new IllegalStateException("recycle table is missing count for section " + section);
 			}
 		}
 
-		Map<String, Entry> entries = new LinkedHashMap<>();
-		List<Entry> ordered = new ArrayList<>();
-		Map<String, Integer> actualCounts = new LinkedHashMap<>();
 		JsonArray array = root.getAsJsonArray("entries");
 		if (array == null) {
 			throw new IllegalStateException("recycle table entries must be an array");
 		}
+		Map<String, Entry> entries = new LinkedHashMap<>();
+		List<Entry> ordered = new ArrayList<>();
+		Map<String, Integer> actualCounts = new LinkedHashMap<>();
 		for (JsonElement element : array) {
+			if (!element.isJsonObject()) {
+				throw new IllegalStateException("recycle entry must be an object");
+			}
 			JsonObject row = element.getAsJsonObject();
 			String section = requiredString(row, "section");
 			String field = requiredString(row, "field");
-			String expectedField = section.equals("equipment") ? EQUIPMENT_FIELD : OTHER_FIELD;
-			if (!field.equals(expectedField)) {
-				throw new IllegalStateException(
-						"recycle field " + field + " does not match section " + section);
+			String catalogueId = null;
+			if (row.has("catalogue_id") && !row.get("catalogue_id").isJsonNull()) {
+				if (!row.get("catalogue_id").isJsonPrimitive()
+						|| !row.get("catalogue_id").getAsJsonPrimitive().isString()) {
+					throw new IllegalStateException("recycle catalogue id must be a string");
+				}
+				catalogueId = row.get("catalogue_id").getAsString();
 			}
-			String catalogueId = row.has("catalogue_id") && !row.get("catalogue_id").isJsonNull()
-					? row.get("catalogue_id").getAsString() : null;
 			Entry entry = new Entry(
 					requiredString(row, "key"),
 					section,
-					row.get("global_id").getAsInt(),
+					requiredInt(row, "global_id", "recycle row"),
 					catalogueId,
 					field,
-					row.get("raw").getAsDouble());
+					requiredDouble(row, "raw", "recycle row"));
 			if (entries.put(entry.key(), entry) != null) {
 				throw new IllegalStateException("duplicate recycle key " + entry.key());
 			}
@@ -177,20 +200,46 @@ public final class FormalRecycleTable {
 		if (entries.isEmpty()) {
 			throw new IllegalStateException("formal recycle table must not be empty");
 		}
-		for (Map.Entry<String, Integer> declared : declaredCounts.entrySet()) {
-			int actual = actualCounts.getOrDefault(declared.getKey(), 0);
-			if (actual != declared.getValue().intValue()) {
-				throw new IllegalStateException("recycle count mismatch for section " + declared.getKey()
-						+ ": declared " + declared.getValue() + ", actual " + actual);
+		if (totalRows < entries.size()) {
+			throw new IllegalStateException("recycle total_rows must cover all entries: " + totalRows
+					+ " < " + entries.size());
+		}
+		for (String section : SECTIONS) {
+			int actual = actualCounts.getOrDefault(section, 0);
+			int declared = declaredCounts.get(section);
+			if (actual != declared) {
+				throw new IllegalStateException("recycle count mismatch for section " + section
+						+ ": declared " + declared + ", actual " + actual);
 			}
 		}
 		return new FormalRecycleTable(entries, actualCounts, ordered, totalRows);
 	}
 
 	private static String requiredString(JsonObject row, String key) {
-		if (!row.has(key) || row.get(key).isJsonNull()) {
-			throw new IllegalStateException("recycle row is missing " + key);
+		if (!row.has(key) || row.get(key).isJsonNull()
+				|| !row.get(key).isJsonPrimitive() || !row.get(key).getAsJsonPrimitive().isString()) {
+			throw new IllegalStateException("recycle row is missing string " + key);
 		}
 		return row.get(key).getAsString();
+	}
+
+	private static int requiredInt(JsonObject row, String key, String owner) {
+		if (!row.has(key) || row.get(key).isJsonNull()
+				|| !row.get(key).isJsonPrimitive() || !row.get(key).getAsJsonPrimitive().isNumber()) {
+			throw new IllegalStateException(owner + " is missing numeric " + key);
+		}
+		try {
+			return row.get(key).getAsInt();
+		} catch (NumberFormatException failure) {
+			throw new IllegalStateException(owner + " has invalid integer " + key, failure);
+		}
+	}
+
+	private static double requiredDouble(JsonObject row, String key, String owner) {
+		if (!row.has(key) || row.get(key).isJsonNull()
+				|| !row.get(key).isJsonPrimitive() || !row.get(key).getAsJsonPrimitive().isNumber()) {
+			throw new IllegalStateException(owner + " is missing numeric " + key);
+		}
+		return row.get(key).getAsDouble();
 	}
 }

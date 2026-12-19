@@ -10,6 +10,7 @@
   - [x] **D130**：机器容器扩为 36 格复用屏幕；`DisassemblyMenu` 绑定机器容器（服务端真实容器/客户端 dummy 槽位同步），`accept` 走 D122 账本的 machine 来源 pending/commit/recover（0..35 跳过空/0、首件正量、忽略选中槽位、溢出整笔拒绝）；D123/D128/D129 测试适配机器夹具，新增零槽顺序/重放/codec 重启恢复测试。
   - [x] **D131**：`DisassemblyScreen` 去掉选中槽语义/高亮，按钮与 Enter 固定发 `disassembleRequest(0)`；`DisassemblyMenuGameTest` 5 条覆盖槽位 35、`EMPTY/NO_RECYCLE` 无账本项、回收量变更清 pending、余额满保留 pending 重试一次；**437 单测 / 48 类、316 GameTest**；真实客户端/重启/515 物品定义/生产定价 NOT RUN。
   - [x] **D136**：`gen_recycle_table.py` + `recycle_table.json`（515 行非零原始字段：装备 304 `bullet_rate`、use 0、杂物 173 / 强化件 38 `price_bullet`；总 1516 行；原始值不取整；装备带 `eq_XXXX` 交叉引用；夹具分离）+ `FormalRecycleTable` 严格加载器 + GameTest；**437 单测 / 48 类、320 GameTest**；未取整/未接 Item.Properties/注册/组件/生产机器。
+  - [x] **D137**：收紧加载器（section 白名单/字段/catalogue_id/缺失字段可读报错/counts/total_rows/无恒真 `recyclable()`）与生成脚本（严格数值/1516 行/catalogue 校验）；资源不变；解析拒绝 GameTest + 3 条 Python 回归；**437 单测 / 48 类、321 GameTest、Python 3 tests**。
   - [ ] 正式解码表到实际物品定义/注册（515 行非零原始字段已落表；实际物品定义/Item.Properties/注册与组件生成未接，未接前不要宣称已启用）。
   - [ ] 外部漏斗从拆解机抽取规则（Owner 明确未定义；当前 `canTakeItemThroughFace=false`），以及真实专服/客户端/世界重启/双客户端验收。
   - 不改现有弹药台 `3 scrap → 6 发`（`GameplayData.economyRules()`）。
