@@ -170,7 +170,8 @@ public final class DamagePipeline {
 		ArmorRules rules = GameplayData.armorRules();
 		var stats = EffectiveStats.of(player, Profiles.get(player).current());
 		double dodgeChance = Math.max(0.0, Math.min(GameplayData.statCaps().dodgeChance(),
-				StatMath.channel(stats, StatChannel.DODGE_CHANCE_PERCENT)));
+				StatMath.channel(stats, StatChannel.DODGE_CHANCE_PERCENT)
+						+ dev.g2xmc.equipment.EquipmentSetBonuses.dodgeChance(player)));
 
 		Input input = new Input(
 				CombatResources.shield(player),
