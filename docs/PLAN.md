@@ -297,6 +297,13 @@ Owner ruling recorded for the disassembly workstation (D129 first slice):
   onto each rolled stack deterministically from the same seed. It is an
   unattached prototype; production drops, pity, cohort mapping, level gates,
   item definitions/registration and clients remain NOT RUN.
+- D153 status: `S08FoodService.previewEnemyDeath` models the static death
+  order (check/roll S08 drop before counting): the threshold kill arms the next
+  kill without dropping, the next kill returns a formal candidate then clears
+  readiness to cache 2. `S08FoodDeathOrderGameTest` covers 9-preview ramp,
+  threshold no-drop, next-kill candidate/reset, post-drop none and inactive
+  talent no-op. Still unwired; no item spawn, real death hook, food items or
+  client changes; those remain NOT RUN.
 - D149 status: `S08FoodService` composes the existing `survival_008` talent
   level from the active character state with D145 attachment and D147 selection
   prototype: level>0 acts as the current S8_on proxy, threshold uses the original
