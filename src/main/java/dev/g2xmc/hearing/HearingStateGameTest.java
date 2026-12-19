@@ -80,10 +80,27 @@ public final class HearingStateGameTest {
 			Variant variant, BlockPos pos) {
 		ServerLevel level = helper.getLevel();
 		level.getServer().setDifficulty(Difficulty.NORMAL, true);
-		Mob mob = NecromorphSpawner.spawnBody(level, helper.absolutePos(pos),
-				type, variant, false, false);
+		BlockPos absolute = helper.absolutePos(pos);
+		Mob mob = NecromorphSpawner.spawnBody(level, absolute, type, variant, false, false);
 		if (mob == null || !mob.isAlive()) {
 			throw new AssertionError("the shipped spawn path must produce a living necromorph");
+		}
+		// The GameTest arena is reused across tests and can still hold ambient
+		// animals or other non-fixture living entities. They are unrelated to the
+		// hearing fixture and can steal a vanilla reaction goal or be reported as
+		// the wrong target; remove them without touching players or necromorphs.
+		AABB area = AABB.ofSize(Vec3.atCenterOf(absolute), 32.0, 24.0, 32.0);
+		level.getEntitiesOfClass(LivingEntity.class, area,
+				other -> other != mob && !(other instanceof ServerPlayer)
+						&& !(other instanceof NecromorphMob))
+				.forEach(net.minecraft.world.entity.Entity::discard);
+		if (mob instanceof dev.g2xmc.entity.NecromorphSpider) {
+			// Vanilla SpiderAttackGoal has a 1% per-tick chance to clear its target in
+			// bright light. The retaliation fixture isolates that unrelated random
+			// sunlight retreat so the hearing state is the only thing that can drop
+			// the target here.
+			mob.getGoalSelector().removeAllGoals(goal -> goal instanceof MeleeAttackGoal
+					&& "SpiderAttackGoal".equals(goal.getClass().getSimpleName()));
 		}
 		return mob;
 	}
@@ -1786,6 +1803,13 @@ public final class HearingStateGameTest {
 			ServerPlayer attacker = null;
 			try {
 				mob = spawnBody(helper, types.get(i), Variant.MELEE, new BlockPos(3, 2, 3));
+				if (types.get(i) == G2Entities.NECROMORPH_SPIDER) {
+					helper.assertTrue(mob.getGoalSelector().getAvailableGoals().stream()
+							.noneMatch(wrapped -> "SpiderAttackGoal".equals(
+									wrapped.getGoal().getClass().getSimpleName())),
+							"precondition: the spider fixture must isolate the random sunlight"
+									+ " target-drop goal from the hearing assertion");
+				}
 				attacker = survivalPlayer(helper);
 				parkForeignPlayers(level, attacker);
 				Vec3 mobPos = mob.position();

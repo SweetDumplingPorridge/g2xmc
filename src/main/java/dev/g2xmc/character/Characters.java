@@ -138,6 +138,7 @@ public final class Characters {
 		remove(player, Attributes.ATTACK_SPEED, "stat/dex");
 		remove(player, Attributes.MOVEMENT_SPEED, "stat/agi");
 		remove(player, Attributes.MOVEMENT_SPEED, "talent/movement_speed");
+		remove(player, Attributes.MOVEMENT_SPEED, "set/movement_speed");
 		remove(player, Attributes.ATTACK_DAMAGE, "talent/melee_damage");
 
 		double maxHealth = dev.g2xmc.stats.StatMath.channel(stats,
@@ -160,6 +161,9 @@ public final class Characters {
 		add(player, Attributes.ATTACK_SPEED, "stat/dex", attackSpeed,
 				AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL);
 		add(player, Attributes.MOVEMENT_SPEED, "stat/agi", moveSpeed,
+				AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL);
+		add(player, Attributes.MOVEMENT_SPEED, "set/movement_speed",
+				dev.g2xmc.equipment.EquipmentSetBonuses.movementSpeed(player),
 				AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL);
 
 		// Talent channels that map onto vanilla attributes (see TalentModifiers).

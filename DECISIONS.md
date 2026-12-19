@@ -117,6 +117,31 @@
 | [D114](#d114--p4-首片野战外套与已知品质档) | 2026-12-18 | P4 首片：现有野战外套 + 一个已知品质档（GOOD），接通品质组件的存档/同步与客户端 tooltip | 已实现（Draft PR，分支 `feat/20261218-equipment-quality-slice`，基线 `cdf90bf`）；`g2xmc:quality` 组件绑定 `EquipmentQuality` 6 档；仅 `/g2 kit` 固定测试来源签发 `field_jacket`+`GOOD`；不改基础属性/价格/词条/掉落；无组件旧物品保持原行为；客户端 tooltip 追加品质行；GameTest 1 条；真实客户端画面/重登 NOT RUN |
 | [D115](#d115--p4-首片单个-vit-词条) | 2026-12-18 | P4 第二片：单个 VIT 词条走现有 `EffectiveStats`/`StatRecompute` 属性通路，换装只结算一次、脱下撤回 | 已实现（Draft PR，分支 `feat/20261218-vit-affix-slice`，基线 `f63fc8e`）；`g2xmc:affix` 组件 `EquipmentAffix(vitality 1–16)` persistent+sync；`EffectiveStats.equipmentPoints` 合并到 `vit`；仅 `/g2 kit` 固定来源给 `field_jacket` 加 `VIT +2`（不改 `STAT_POINTS`）；客户端 tooltip 追加词条行；GameTest 1 条；真实客户端/重登/多人 NOT RUN |
 | [D116](#d116--拆解机余额溢出整笔拒绝) | 2026-12-18 | 拆解机结算前校验权威余额容量，装不下完整收益时整笔拒绝、不扣物 | 已实现（Draft PR，分支 `feat/20261218-disassembly-overflow-guard`，基线 `bfbe95d`）；`Status.BALANCE_FULL`；`quote.scrap() > Long.MAX_VALUE - balance` 在 shrink/add 前拒绝；GameTest 增加 `balanceOverflowRejectsWholeRequestWithoutDeducting`（`MAX-5` 成功、`MAX-1`/`MAX` 拒绝且库存余额不变）；437 单测 / 48 类、294 GameTest；真实方块/菜单/持久化 NOT RUN |
+| [D117](#d117--听力-gametest-夹具稳定化) | 2026-12-18 | 修复 hearing GameTest 既有的夹具污染与蜘蛛明亮环境随机清目标偶发失败，不改产品代码/不放宽断言 | 已实现（Draft PR，分支 `fix/20261218-gametest-stability`，基线 `2a1e403`）；`spawnBody` 清理夹具附近非玩家/非尸变体生物；蜘蛛夹具移除原版 `SpiderAttackGoal`（明亮环境每 tick 1% 随机清目标）并以前置断言固定；反向验证移除隔离 → 前置断言精确失败后恢复；437 单测 / 48 类、294 GameTest 多次通过；转换偶发由 #134 另修 |
+| [D118](#d118--p4-套装-23-件累计效果首片) | 2026-12-18 | P4 第二片：field 三件套映射到套装 1，2/3 件只取最高档累计 Map，不重复叠加 | 已实现（Draft PR，分支 `feat/20261218-equipment-set-bonus`，基线 `ebfb33d`）；自定测试映射 `field_jacket/pants/boots` → 套装 1「幻想超限书屋」（原数据无归属）；`g2xmc:equipment_set` 组件 persistent+sync；2 件暴击率 +6%（枪/近战通道）、3 件仍 +6% 另加移速 +7.5%；`CriticalHit`/`Characters.applyStats` 接线，`StatRecompute` 指纹含套装；无组件旧堆栈保持原行为；GameTest 1 条；437 单测 / 48 类、295 GameTest；真实客户端/重登/4 件档/75 套 NOT RUN |
+| [D119](#d119--p4-固定种子掉落表首片) | 2026-12-18 | P4 第三片：可固定种子验收的加权掉落表服务端首片；保底另做，计数归调用者/无持久状态 | 已实现（Draft PR，分支 `feat/20261218-seeded-loot-table`，基线 `038739e`）；`SeededLootTable` 纯函数：调用方 `Table(id, Entry(item, weight, min..max))`，`roll(table, seed, rolls)` 用 `RandomSource.create(seed)` 加权选条目并滚数量；返回新 `ItemStack` 归调用者；无全局计数/无持久化/无保底、不改现有 `NecromorphLoot`；GameTest 夹具表（非生产值）固定 seed 123456789 验收；437 单测 / 48 类、296 GameTest；真实掉落接线/保底/重启持久计数 NOT RUN |
+| [D120](#d120--s4-配件逐枪白名单首片) | 2026-12-18 | S4 配件首片：现有消音器/瞄具服务端逐枪白名单；旧件可卸、不合法装配不扣物；获取来源仍为现有 `AttachmentSample` | 已实现（Draft PR，分支 `feat/20261218-attachment-whitelist`，基线 `5cb04f3`）；`AttachmentCompatibility` 自定映射（light_pistol 双向；pistol_heavy 仅瞄具；shotgun/smg/ar/rf/lmg 双向；camera/revolve 无），`AttachmentInstall` 先验白名单再扣物并新增 `INCOMPATIBLE_GUN`；`remove` 不查白名单使旧件可卸；`AttachmentNetwork`/命令/语言补结果；不改现有效果、不接 109 行、普通入口关闭；GameTest 1 条；437 单测 / 48 类、297 GameTest；真实来源/兼容表/客户端 NOT RUN |
+| [D121](#d121--战斗手动拾取首片) | 2026-12-18 | S4/S3 首片：战斗背包手动拾取服务端 API/附近列表 + 登录物品自动拾取关闭条件 | 已实现（Draft PR，分支 `feat/20261218-manual-pickup`，基线 `fce3bc5`）；`CombatManualPickup`（4 格自定附近半径；`nearby`/`pick` 原子部分接收，满包不动物）；`manualPathOpen` = 战斗态 + ActionGate + 战斗背包 session；`ItemEntityMixin` 仅在手动路径打开时取消 `playerTouch`，普通态/关包/退战恢复；返回 `PICKED_UP/PARTIAL/INVENTORY_FULL/NOT_FOUND/NOT_OPEN/INVALID/NOT_ALLOWED`；GameTest 1 条；437 单测 / 48 类、298 GameTest；真实客户端/网络/UI NOT RUN |
+| [D122](#d122--p5-拆解持久化两阶段首片) | 2026-12-18 | P5 持久化首片：玩家 attachment 两阶段拆解账本（prepare/commit/recover）与幂等回执；方块/菜单另开 | 已实现（Draft PR，分支 `feat/20261218-disassembly-ledger`，基线 `7e231c3`）；`DisassemblyLedger` persistent+copyOnDeath；`prepare` 只写 pending（先验 quote/余额容量）；`commit` 重验槽位/物品/余额容量后一次性扣物给 scrap 并记回执（上限 256）；重复请求 `REPLAYED` 不双扣；`JOIN` 调 `recover`；按玩家隔离；无方块/菜单/网络；GameTest 1 条；437 单测 / 48 类、299 GameTest；真实存档重启/菜单/UI NOT RUN |
+| [D123](#d123--p5-拆解机方块菜单首片) | 2026-12-18 | P5 工作站首片：真实拆解机方块、服务端只读菜单、C2S 意图与客户端屏幕，接 D122 账本；5 scrap/item 仅夹具且管理员门控 | 已实现（Draft PR，分支 `feat/20261218-disassembly-station`，基线 `c385fa4`）；`DisassemblyMachineBlock` + 注册/占位模型/语言 + `/g2 kit` 来源；`DisassemblyMenu` 36 格只读 + 随机正 long token/request 幂等 request id；`DisassemblyNetwork` 4 字段 C2S + `RequestBudget.DISASSEMBLY`；`accept` 走 `dismantleOnce`、重复 request `REPLAYED`；溢出 `MAX-1` 拒绝 `MAX-5` 成功；`DisassemblyScreen` 客户端界面；普通入口/生产规则仍未开放；GameTest 2 条；437 单测 / 48 类、301 GameTest；真实客户端/方块交互/世界重启/多人 NOT RUN |
+| [D124](#d124--战斗背包附近物列表与拾取界面) | 2026-12-18 | S4/S3 第二片：战斗背包菜单视为手动路径，客户端附近物列表 + C2S 单击拾取，复用 D121 服务端 API | 已实现（Draft PR，分支 `feat/20261218-backpack-pickup-ui`，基线 `874c226`）；`manualPathOpen` 认打开且仍有效的 `CombatBackpackMenu`；`CombatBackpackMenu.pickupRequest/acceptPickup` + `pickupResponse` DataSlot；`CombatBackpackNetwork.PickupPayload` 五字段 C2S + `RequestBudget.PICKUP`；`CombatBackpackScreen` 左侧 4 格半径附近列表（最多 5 项）、点击发送、状态文案；无新键位/普通态变化；GameTest 1 条；437 单测 / 48 类、302 GameTest；真实客户端/网络/多人/UI NOT RUN |
+| [D125](#d125--p4-套装-4-件档与闪避通道) | 2026-12-18 | P4 套装下一片：现有四件锚点补套装 1 的 4 件档，接真实闪避通道；仍为自定映射 | 已实现（Draft PR，分支 `feat/20261218-set-four-piece`，基线 `cd3d3d9`）；`G2Items.LUCKY_CHARM` 携带 `EQUIPMENT_SET=FIELD`，`EquipmentSetBonuses` 新增 `TIER_4`（crit +6%/移速 +7.5%/闪避 +10%，最高档快照不叠加）与 `dodgeChance`；`DamagePipeline` 将套装闪避并入 `DODGE_CHANCE_PERCENT` 后按 caps clamp；`StatRecompute` 指纹沿用；GameTest 1 条；437 单测 / 48 类、303 GameTest；其余 74 套/正式套装归属/比例确认/真实客户端 NOT RUN |
+| [D126](#d126--p4-保底计数持久化首片) | 2026-12-18 | P4 掉落后续：按玩家隔离的持久化连续未中计数附件，阈值/命中判定留给调用方；不接生产掉落 | 已实现（Draft PR，分支 `feat/20261218-loot-pity`，基线 `a862b27`）；`LootPity`（`misses`/`recordMiss`/`recordHit`/`reset`/`guaranteeDue`，表上限 64，count codec 拒绝 <1）+ `Profiles.LOOT_PITY` persistent+copyOnDeath；无默认阈值/全局状态/生产掉落接线；`SeededLootTable` 不改滚动；GameTest 1 条；437 单测 / 48 类、304 GameTest；真实存档重启/死亡/生产掉落/配置/语义 NOT RUN |
+| [D127](#d127--战斗背包窄屏折叠附近列表与只关包验证) | 2026-12-19 | S4/S3 交互补片：窄屏（左边距 <116）时战斗背包内折叠附近列表 + 独立“只关包不退战”拾取恢复验证 | 已实现（Draft PR，分支 `feat/20261219-backpack-narrow-nearby`，基线 `7e5faab`）；`CombatBackpackScreen` 窄屏在标题栏加折叠按钮，展开后按可用高度显示 18px 行列表（侧栏/全宽覆盖，点击复用 `pickup(UUID)`），宽屏左栏不变；无新键位/服务端/普通态变化；GameTest 1 条；437 单测 / 48 类、305 GameTest；真实窄屏/缩放/点击/网络 NOT RUN |
+| [D128](#d128--p5-拆解机方块门禁与多玩家隔离回归) | 2026-12-19 | P5 工作站补片：拆解机方块门禁改接共享 `G2Permissions.admin`，补真实放置方块的非管理员拒绝/管理员打开与双玩家菜单隔离 GameTest | 已实现（Draft PR，分支 `feat/20261219-disassembly-block-gate`，基线 `d27d925`）；`DisassemblyMachineBlock` 使用 `G2Permissions.admin(createCommandSourceStack())`；新增 `DisassemblyMachineGameTest` 2 条（实际 setBlock + BlockState.useWithoutItem：非管理员 FAIL/无菜单/方块保留，显式 GAMEMASTER op 后 SUCCESS_SERVER 并打开真实菜单；两名玩家各自菜单/账本只动自己并拒绝跨玩家重放）；437 单测 / 48 类、307 GameTest；真实专服/客户端/重启/生产定价 NOT RUN |
+| [D129](#d129--p5-拆解机内置容器与正式回收量首片) | 2026-12-19 | P5 拆解机正式输入/产出首片：按物品组件回收量，内置 9 格容器按槽位顺序取第一件非零、跳过零；支持漏斗送入；不接 D123 菜单/666 物品定义 | 已实现（Draft PR，分支 `feat/20261219-disassembly-machine-container`，基线 `7d286e4`）；`RecycleAmount`（`g2xmc:recycle_amount` 持久化+同步，负值拒绝）+ `DisassemblyMachineBlockEntity`（`WorldlyContainer` 9 格自定首片；`processFirst` 0..8 顺序跳过空/0，余额溢出整笔拒绝，消费 1 件、按配置给 scrap；save/load；允许漏斗送入、`canTakeItemThroughFace=false` 禁止外部抽取；破坏方块由原版 `preRemoveSideEffects` 对 Container 掉落内容）；测试夹具值与正式解码表分离；GameTest 6 条；437 单测 / 48 类、313 GameTest；菜单接线/666/1516 物品定义映射/外部抽取/实机 NOT RUN |
+| [D130](#d130--p5-拆解机菜单接内置容器与机器账本首片) | 2026-12-19 | P5 菜单接线：36 格机器容器绑定只读菜单，请求按槽位顺序用配置回收量产出，D122 账本支持机器来源 pending/commit/recover | 已实现（Draft PR，分支 `feat/20261219-disassembly-menu-container`，基线 `91cdaf5`）；容器 9→36（复用屏幕）；`DisassemblyLedger.Pending` 增加向后兼容 `source`/`machine_pos`；`Disassembly.prepareMachine/commitMachine/dismantleOnceMachine`（0..35 跳过空/0，首件正量，忽略选中槽位；余额溢出整笔拒绝；机器缺失/变更清 pending）；菜单/方块绑定 `machine` 并在 `accept` 走机器账本；新状态 `EMPTY/NO_RECYCLE` + en/zh；D123/D128/D129 现测改为机器夹具并新增机器槽位/恢复测试；437 单测 / 48 类、314 GameTest；真实客户端/世界重启/515 物品定义/生产定价 NOT RUN |
+| [D131](#d131--p5-拆解机界面语义与机器账本边界回归) | 2026-12-19 | P5 补片：屏幕去掉选中槽语义、直接发送首个可拆处理请求；补 EMPTY/NO_RECYCLE、槽位 35、内容变更清 pending、余额满重试回归 | 已实现（已合入 #165 `5714307`）；`DisassemblyScreen` 移除 selected 选择/高亮，按钮与 Enter 固定发 `disassembleRequest(0)`，服务端按机器顺序处理；`DisassemblyMenuGameTest` 扩至 5 条（机器槽位 35、EMPTY/NO_RECYCLE 无账本项、变更清 pending、余额满保留 pending 重试成功）；437 单测 / 48 类、316 GameTest；真实客户端/重启/515 物品定义/定价 NOT RUN |
+| [D132](#d132--p4-保底计数与固定种子掉落表串联首片) | 2026-12-19 | P4 保底首片：`PityLoot` 按调用方给定的表 ID/阈值/保底表和命中判定串联 `SeededLootTable` 与 `LootPity`，不设默认阈值或生产掉落 | 已实现（已合入 #167 `25e7915`）；未达阈值滚普通表并记录 miss，达到阈值后下一次滚保底表一次并清零；`hitTest` 只判普通表结果；补跨 codec 保留、阈值触发、保底仅出一次、命中清零和非法规则拒绝 GameTest；437 单测 / 48 类、317 GameTest；生产掉落/阈值/保底内容/配置/客户端 NOT RUN |
+| [D133](#d133--p4-尸变体击杀掉落接入保底计数首片) | 2026-12-19 | P4 保底计数接线：玩家击杀 `NecromorphLoot.onDeath` 后按本次掉落 0/非 0 记录该玩家 `LootPity` miss 或清零，表 ID 固定 `necromorph_loot`；不设阈值/保底奖励/配置 | 已实现（已合入 #169 `4012897`，随后由 D134 撤销生产接线）；`PITY_TABLE` 常量；有无击杀者与 miss/hit 分支；固定种子 0/4192 GameTest 走真实 `onDeath`；437 单测 / 48 类、318 GameTest；阈值/保底内容/配置/真实掉落/重启/客户端 NOT RUN |
+| [D134](#d134--p4-按原作裁决撤销自创击杀掉落保底计数接线) | 2026-12-19 | P4 保底纠偏：按 #118 Owner 裁决与原作 v1.0.52 调查，撤销 D133 在 `NecromorphLoot.onDeath` 的自创保底计数写入，保留 D126/D132 为未接线原型并标注非正式 | 已实现（已合入 #171 `61f409c`）；`NecromorphLoot` 移除 `PITY_TABLE`/`recordPityOutcome`/调用，掉落与科技点不变；`LootPity`/`PityLoot` javadoc 标注未接生产原型；`LootPityGameTest` 断言空附件不新建、预置计数不累加/不清除；原作调查报告回复 #118 评论 `7863635760`；437 单测 / 48 类、318 GameTest；S08 食物天赋/1.0.54/实机/客户端 NOT RUN |
+| [D135](#d135--s4s3-战斗背包窄屏复用拾取结果提示) | 2026-12-19 | S4/S3 交互补片：窄屏/紧凑战斗背包复用同一 `pickup.*` 结果反馈，满包用警告色；不改服务端/协议/键位 | 已实现（已合入 #173 `bc96428`）；`CombatBackpackScreen` 共享结果文案/颜色，窄屏展开列表底部预留 11px 状态条（按预留高度重算可见行数，通常少 1 行）或折叠/空列表时写动作状态行，60 tick 内显示；满包 GameTest 1 条；437 单测 / 48 类、319 GameTest；真实客户端/窄屏渲染/网络/多人 NOT RUN |
+| [D136](#d136--p5-正式回收原始数据表首片) | 2026-12-19 | P5 数据首片：从解码主表生成 515 行非零原始弹药原料回收字段的正式资源（304 装备 `bullet_rate` + 173 杂物/38 强化件 `price_bullet`，use 0），与测试夹具分离；不做取整/产出推导/物品注册 | 已实现（已合入 #175 `4da8ab8`）；`gen_recycle_table.py` + `recycle_table.json` + `FormalRecycleTable` 严格加载器；`FormalRecycleTableGameTest` 校验 304/0/173/38、515/1516 行、样本/重复键/非正数拒绝/无夹具；437 单测 / 48 类、320 GameTest；取整/Item.Properties/注册/组件/生产物品/客户端 NOT RUN |
+| [D137](#d137--p5-正式回收表加载器与生成脚本校验补片) | 2026-12-19 | P5 补片：收紧 D136 加载器 section/字段/catalogue_id/counts/缺失字段校验，生成脚本严格校验源行数/数值，补 Python 回归与解析拒绝 GameTest；资源内容不变 | 已实现（已合入 #177 `a8d2f5b`）；`FormalRecycleTable` 白名单/强类型/无 `recyclable()`；`gen_recycle_table.py` 严格数值与 1516 行/catalogue 校验；`test_recycle_table.py` 3 条 + GameTest 2 条（解析拒绝 7 例）；437 单测 / 48 类、321 GameTest、Python 3 tests；未取整/未注册/未接生产/客户端 NOT RUN |
+| [D138](#d138--p4-正式品质掉落权重表与固定种子抽取原型) | 2026-12-19 | P4 数据/原型首片：从解码 `table_loot_LV_random` 生成 6 档原始品质权重资源，严格加载与固定种子抽取原型；不接掉落/保底/物品生成，不推断 small/normal/big 映射 | 已实现（已合入 #179 `c7c5ae1`）；`gen_quality_weights.py` + `quality_weights.json`（bad..forget 6 行原始权重）+ `FormalQualityWeights`（严格解析拒绝 + `roll(seed)`）；`FormalQualityWeightsGameTest` 1 条 + Python 2 条；437 单测 / 48 类、322 GameTest；掉率/品质门控/物品生成/保底/客户端 NOT RUN |
+| [D139](#d139--p5-拆解机漏斗送入菜单链与机器移除恢复回归) | 2026-12-19 | P5 补片：真实漏斗送入后经生产菜单+机器账本完成拆解与重放；机器被破坏时 pending 清理且不吞掉落物 | 已实现（已合入 #181 `0b68ef5`）；测试专用，无生产代码改动；`DisassemblyMenuGameTest` 扩至 7 条；437 单测 / 48 类、324 GameTest；真实客户端/重启/515 物品/定价 NOT RUN |
+| [D140](#d140--p4-品质颜色显示与四件测试补给品质) | 2026-12-19 | P4 品质补片：`EquipmentQuality` 接入解码颜色并在客户端品质提示着色；固定 `/g2 kit` 给四件锚点写 GOOD 品质（外套保留 VIT+2） | 已实现（已合入 #183 `2df01b7`）；颜色断言 + `G2KitGameTest` 1 条；437 单测 / 48 类、325 GameTest；真实客户端渲染/普通玩家/全 666 品质/属性价格掉落 NOT RUN |
+| [D141](#d141--p4-固定种子掉落表写入品质组件原型) | 2026-12-19 | P4 原型：`QualityLootRoll` 结合固定种子掉落表与正式品质权重，为每次掉落栈写入 `EquipmentQuality` 组件；不接生产掉落/保底/物品生成 | 已实现（Draft PR，分支 `feat/20261219-quality-loot-roll`，基线 `92547fa`）；`QualityLootRollGameTest` 1 条；437 单测 / 48 类、326 GameTest；生产掉落/保底/cohort/等级门控/物品生成/客户端 NOT RUN |
 
 ---
 
@@ -3613,3 +3638,229 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
 - **测试**：`DisassemblyGameTest.balanceOverflowRejectsWholeRequestWithoutDeducting` 覆盖上述三个余额边界及库存/余额不变；本机 **437 单测 / 48 类、`All 294 required tests passed`**；反向验证：移除余额容量检查 → 新测试精确失败（`1 required tests failed`），恢复后 294/294；运行中仍遇既有 hearing `body type 2` 偶发，复跑通过。
 - **NOT RUN**：真实方块/菜单/UI、持久化与中断恢复、多人并发争同一件、正式规则/15/30/45%/舍入/天赋、真实客户端验收。
 - **编号说明**：D115 已占用；本条按 **D116** 落地；下一号 **D117**。
+
+## D117 — 听力 GameTest 夹具稳定化
+
+- **日期**：2026-12-18
+- **背景**：D112–D116 多张 PR 的 CI/本地复跑反复出现 hearing GameTest 偶发失败：`searching_body_... body type 2` 的 `targeted null`，以及其他 hearing 用例里错误目标（如 Chicken）。经代码核对，`SpiderAttackGoal.canContinueToUse` 在明亮环境（`getLightLevelDependentMagicValue() >= 0.5F`）下每 tick 有 1% 概率 `setTarget(null)`，这是原版蜘蛛行为，不是 hearing 状态机问题；同时复用的 GameTest arena 可能残留非夹具生物。
+- **实现（仅测试夹具）**：`HearingStateGameTest.spawnBody` 在刷出尸变体后清理附近 `32×24×32` 区域内、非玩家且非 `NecromorphMob` 的活体实体；对 `NecromorphSpider` 移除 `SpiderAttackGoal`（按类名匹配的 `MeleeAttackGoal` 子类），使 hearing 断言只受状态机影响。`searching_body...` 增加前置断言：蜘蛛夹具不得再注册 `SpiderAttackGoal`。产品代码、断言强度、GameTest 数量均未变。
+- **测试**：本机 **437 单测 / 48 类、`All 294 required tests passed`**；多次连续 GameTest 通过；反向验证：移除蜘蛛夹具的目标隔离 → `searching_body...` 的前置断言精确失败（`1 required tests failed`），恢复后 294/294。`skeletonKeepsItsBody` 等转换偶发另由 PR #134 处理（本轮不动）。
+- **NOT RUN**：真实客户端/专服；本 PR 只改测试夹具，不涉及游戏行为；另记录既有 hearing 环境清理未单独做反向。
+- **编号说明**：D116 已占用；本条按 **D117** 落地；下一号 **D118**。
+
+## D118 — P4 套装 2/3 件累计效果首片
+
+- **日期**：2026-12-18
+- **背景**：按云端 #118 的第二片：一套已确认映射的 2/3 件装备，只取最高已解锁档的累计效果，不将两档重复相加。原解码数据 75 套只有定义、`item_suit_type` 全为 `-1`，因此本片自定测试映射：现有 `field_jacket`/`field_pants`/`field_boots` 三件 → 套装 1「幻想超限书屋」；不把这层归属声称为原值。取解码套装的 `suit_gain_map_LV_1`/`LV_2` 数值：2 件暴击率 +6%；3 件为累积 LV2 快照（暴击率仍 +6%，另加移速 +7.5%），不把 LV1+LV2 相加；4 件档不在本片范围，其他套装/75 套全量不接。
+- **实现**：`EquipmentSet(id 1–75; FIELD=1)` + `G2Components.EQUIPMENT_SET`（`g2xmc:equipment_set`，persistent + networkSynchronized，越界拒绝）；`field_*` 三件经由 `G2Items.armour` 携带 `EquipmentSet.FIELD`，基础 `STAT_POINTS` 未改；`EquipmentSetBonuses` 只统计六个装备槽中的 field 套件数，按最高解锁档返回整张累计通道 Map（2 件 `GUN/MELEE_CRIT_CHANCE_PERCENT=0.06`；3 件再加 `MOVEMENT_SPEED_PERCENT=0.075`）；`CriticalHit.critChance` 加上暴击套装值并仍受 caps 钳制；`Characters.applyStats` 以 `set/movement_speed` 修饰符施加移速并在每次重算前移除旧值；`StatRecompute` 指纹纳入套装地图；无组件旧堆栈/非套件物品保持原行为；本片无新 UI/tooltip。
+- **测试**：`EquipmentSetGameTest.fieldSetBonusUsesHighestCumulativeTierOnceAndWithdraws` 覆盖 1 件无效果、2 件暴击 +6%（枪/近战两通道）、`StatRecompute.tick` 首次 true/再次 false、3 件暴击仍 0.06 而非 0.12、移速 +0.075 进入原版属性、脱下三件/两件逐步撤回并回落、旧无组件堆栈无套装效果、组件 persistence/network 往返；本机 **437 单测 / 48 类、`All 295 required tests passed`**；反向验证：移除 `CriticalHit` 的套装暴击读取 → 新测试在第 2 件暴击断言处精确失败（`1 required tests failed`），恢复后 295/295。
+- **NOT RUN**：真实客户端 tooltip/角色面板、真实重登与多人同步、4 件档与回避率 +10%、其他 74 套套装、原版归属映射；套装归属为本片自定映射，不代表原数据结论。
+- **编号说明**：D117 已占用；本条按 **D118** 落地；下一号 **D119**。
+
+## D119 — P4 固定种子掉落表首片
+
+- **日期**：2026-12-18
+- **背景**：按云端 #118 第三片：一张可用固定种子验收的掉落表，保底另做，先明确计数归属和跨重启。本片只做服务端纯函数/测试夹具，不接生产掉落，不把测试夹具数值声称成原值。
+- **实现**：`dev.g2xmc.loot.SeededLootTable`：`Entry(Item, weight>=1, minCount>=1, maxCount>=minCount)` 与 `Table(id, entries 非空)` 构造校验；`roll(Table, long seed, int rolls)` 用 `RandomSource.create(seed)` 先按权重抽条目、再在 inclusive count 范围滚数量；`rolls=0` 返回空，负数/空表/零权重/反向范围拒绝。返回新的 `ItemStack` 列表，计数与物品由调用者持有（击杀实体/玩家侧负责生成或持久化），本片没有全局静态计数、没有持久化状态、没有保底；既有 `NecromorphLoot` 的生产掉落路径未改，因此跨重启仍由同 `(table, seed, rolls)` 得到同一结果，不依赖进程内状态。保底/持久计数将另开切片并先确定归属。
+- **测试**：`LootTableGameTest.fixedSeedRollsAreRepeatableAcrossTableInstances` 使用仅测试夹具表（`ammo_recyclable` weight 3, 1..2；`junk_valuable` weight 1, 2..2），固定 seed `123456789`、5 次 roll 钉死向量 `[ammo_recyclablex2, ammo_recyclablex1, ammo_recyclablex1, junk_valuablex2, ammo_recyclablex2]`；同内容新表实例结果一致、返回新鲜堆栈、0 roll 为空、非法构造/负 roll 拒绝；本机 **437 单测 / 48 类、`All 296 required tests passed`**；反向验证：`roll` 忽略 seed 改用 `RandomSource.create(0L)` → 固定 seed 断言精确失败（`1 required tests failed`），恢复后 296/296。
+- **NOT RUN**：生产掉落表接线、真实击杀掉落与掉落物实体、保底算法、计数归属/持久化卷宗、真实重启存档验收、品质/多条目权重原值确认、真实客户端/多人。
+- **编号说明**：D118 已占用；本条按 **D119** 落地；下一号 **D120**。
+
+## D120 — S4 配件逐枪白名单首片
+
+- **日期**：2026-12-18
+- **背景**：按云端 #120 的配件切片：只做现有消音器/瞄具、一种获取来源、服务端逐枪白名单；旧件可卸，不合法装配不扣物；不改现有效果，不批量接 109 行，普通玩家入口继续关闭；正式来源和兼容表仍需确认。本片不把自定白名单声称为已确认的原版兼容表。
+- **实现**：新增 `AttachmentCompatibility` 逐枪白名单，按现有枪械类型自定映射：`light_pistol`/`shotgun`/`smg`/`ar`/`rf`/`lmg` 允许枪口与瞄具，`pistol_heavy` 只允许瞄具，`camera`/`revolve` 及未知枪型两槽均不允许；参考解码选配表的槽位覆盖作为来源，但现有消音器/瞄具是本模组自建件，正式兼容表待确认。`AttachmentInstall.install` 在槽位校验后、任何扣物/写组件之前检查白名单，失败返回新增 `Outcome.INCOMPATIBLE_GUN`（附定义、`changed()` false），不消耗配件且不改枪；`remove` 仍不检查白名单，旧的不合法挂件照常可卸并返还。`AttachmentNetwork.Reply` 与 `/g2 attachment` 文案、en_us/zh_cn 增加对应结果；获取来源仍只有现有操作员/测试入口 `AttachmentSample`，未新增生产来源，普通玩家入口保持关闭；没有改消音/瞄具效果，没有接入其他 107 行配件。
+- **测试**：`AttachmentCompatibilityGameTest.whitelistRejectsIllegalGunsWithoutConsumingAndOldPartsStillUnmount` 遍历 9 把枪 × 枪口/瞄具：允许组合安装成功且只消耗 1 件；不允许组合返回 `INCOMPATIBLE_GUN`、配件数量不变、枪无附件组件；旧 camera 挂着的消音器+瞄具仍可两次卸下并返还到背包；`AttachmentSample` 对普通 mock 玩家的 `request` 返回 `DENIED` 且不发件。本机 **437 单测 / 48 类、`All 297 required tests passed`**；反向验证：移除白名单检查 → 新测试在 `pistol_heavy/MUZZLE` 处精确失败（`got INSTALLED`），恢复后 297/297。
+- **NOT RUN**：真实客户端/配额与权限演示、真实玩家 `AttachmentSample` 授予、正式获取来源、原版 109 行兼容/数值确认、完整 8 槽、效果改动、真实多人/重登；白名单映射为自定测试口径，不代表原版兼容结论。
+- **编号说明**：D119 已占用；本条按 **D120** 落地；下一号 **D121**。
+
+## D121 — 战斗手动拾取首片
+
+- **日期**：2026-12-18
+- **背景**：按云端 #120 第二片：战斗手动拾取按战斗背包附近物列表做，不另设 G 键；服务端在有效手动路径开放时才关闭战斗自动拾取，普通态不变；验两人争同一件、满包/部分接收、退战与关包，不复制、不吞物。本片先做服务端 API + 物品实体自动拾取门；未接客户端列表/新协议。
+- **实现**：`CombatManualPickup`：`manualPathOpen` = 战斗态 active + `ActionGate.canAct` + 战斗背包 session open；`nearby(player)` 返回 4 格自定半径内（原数据无距离，首片 authored）按距离/ UUID 排序的物品副本列表；`pick(player, entityId, requested)` 拒绝未开路径/创造模式/非法请求/非附近或不存在实体；先复制 `ItemStack` 交给 `Inventory.add`，只按实际 `moved` 从物品实体扣除，数量为零 `INVENTORY_FULL` 不动实体，部分成功返回 `PARTIAL`，取净返回 `PICKED_UP`；保留 `NOT_FOUND`/`INVALID`/`NOT_ALLOWED`。新增 `ItemEntityMixin`（common mixin）在 `ItemEntity.playerTouch` HEAD 仅在 `blocksAutoPickup` 为真（等价 `manualPathOpen`）时取消；关包、退战、过期后恢复原版自动拾取，普通态完全不变；没有新 C2S、UI、G 键或菜单改动。
+- **测试**：`CombatManualPickupGameTest.manualPickupOnlyClosesAutoPickupWhilePathOpenAndConservesItems` 覆盖：手动路径打开时 `playerTouch` 不拾取、关闭后恢复；两人生存玩家争同一 2 件跌落，第一人 1 件 `PARTIAL`、第二人 1 件 `PICKED_UP`，实体清空后第三人 `NOT_FOUND`，背包合计守恒；满包 `INVENTORY_FULL` 且实体不动；只有一格的半满背包只收 1 件并守恒；关包/退战返回 `NOT_OPEN`，退战后普通拾取恢复；本机 **437 单测 / 48 类、`All 298 required tests passed`**；反向验证：`blocksAutoPickup` 临时返回 false → “auto-pickup must be closed while the manual path is open”精确失败，恢复后 298/298。
+- **NOT RUN**：真实客户端附近物列表/点击/网络 C2S、真实多人网络时序、掉落物合并/生命周期/动画音效、权限门控演示、正式附近距离口径、界面与 `CombatBackpackScreen` 接线。
+- **编号说明**：D120 已占用；本条按 **D121** 落地；下一号 **D122**。
+
+## D122 — P5 拆解持久化两阶段首片
+
+- **日期**：2026-12-18
+- **背景**：云端 #119 第二片要求真实方块/菜单和持久化，并验同一请求重复提交、多人并发、意图与两侧效果之间中断后重启，不双扣、双发或吞物。本片先做可持久化的两阶段交易账本与恢复/幂等链路（服务端 API），方块、菜单和客户端入口留到下一片；仍不采用 15/30/45% 机台默认值，测试夹具继续 5 scrap/item。
+- **实现**：`DisassemblyLedger`（pending + completed 两表，CODEC 持久化，`current > MAX_COMPLETED(256)` 丢弃最旧回执）作为玩家 Fabric attachment `g2xmc:disassembly_ledger`（persistent + copyOnDeath + initializer），与玩家档案/背包一起存档；`Disassembly.prepare` 在 quote 与权威余额容量检查通过后只写 pending（库存/余额不变），已存在 pending 不重复写，已完成请求直接返回 `REPLAYED` 与回执；`Disassembly.commit` 重新定位原槽位、校验物品 id/数量与权威余额容量（先检查后 shrink/add），一次扣物并给 scrap，移除 pending 并记录回执；物品/槽位失配移除 pending 且不改库存/余额；`dismantleOnce` = prepare + commit（幂等）；`recover` 遍历本玩家 pending 并 commit，由 `G2Events.JOIN` 在登录时调用；账本按玩家隔离，无全局静态状态；原有 `dismantle` 未改。仍无方块/菜单/命令/C2S/UI，也没有客户端入口。
+- **测试**：`DisassemblyLedgerGameTest.prepareSurvivesRestartAndCommitIsIdempotentPerPlayer` 覆盖 prepare 不改库存/余额且写 pending、ledger CODEC encode/decode 模拟意图与效果之间重启、`recover` 恰好应用一次并把 pending 转 completed、第二次 recover 为 0、重复 request 返回 `REPLAYED` 且不双扣、新 request 正常应用一次、相同 request id 在第二名玩家上独立应用、余额 `Long.MAX_VALUE - 1` 时 prepare 返回 `BALANCE_FULL` 且不写 pending 不扣物；本机 **437 单测 / 48 类、`All 299 required tests passed`**；反向验证：`recover` 临时空操作 → 恢复断言精确失败（`was 0`），恢复后 299/299。
+- **NOT RUN**：真实方块/菜单/UI、真实世界存档并重启玩家 NBT 与背包、实际并发线程/网络同一请求、pending 物品失配后的恢复策略、正式规则/舍入/15/30/45%、真实客户端/多人；本片是无方块/菜单的服务端账本首片。
+- **编号说明**：D121 已占用；本条按 **D122** 落地；下一号 **D123**。
+
+## D123 — P5 拆解机方块菜单首片
+
+- **日期**：2026-12-18
+- **背景**：按云端 #119 第二片：真实方块/菜单和持久化，验同一请求重复提交、多人并发、意图与两侧效果之间中断后重启，不双扣、双发或吞物。D122 已有玩家账本；本片接真实方块/菜单/客户端屏幕/C2S 意图。生产定价未确认，继续使用 D113 的 5 scrap/item 测试夹具、不采用 15/30/45%；方块交互仅 `COMMANDS_GAMEMASTER` 可用，物品只由管理员 `/g2 kit`/创造路径给出，无普通合成或掉落入口。
+- **实现**：新增 `G2Blocks.DISASSEMBLY_MACHINE`/`DISASSEMBLY_MACHINE_ITEM` 与 `DisassemblyMachineBlock`（右键打开菜单，非管理员收到提示并拒绝）；占位 blockstate/item definition/item model 复用现有铸造机模型贴图，补 en_us/zh_cn 文案；`DisassemblyMenu` 为 36 格只读真实库存视图，`ExtendedMenuType` 注册、每次随机正 `long` token（源自 UUID，避免重启后 `token=1` 与持久旧回执重键）与 request sequence，`disassembleRequest(slot)` 生成请求，`accept` 以 `"menu:<token>:<request>"` 调 D122 `Disassembly.dismantleOnce(..., 1, RULE)`，重复请求返回 `REPLAYED` 原回执，结果写 DataSlot 并广播；`DisassemblyNetwork` 新增 `disassembly_request_v1` 四字段 C2S（menuId/slot/session/request，无物品/规则字段），服务端校验菜单实例/menuId/格式、`RequestBudget.Channel.DISASSEMBLY` 每窗口 4，再交菜单处理；`DisassemblyScreen` 客户端只读网格、选槽与“拆解”按钮/Enter 发送，关闭/E 退出，显示状态文案；`G2xmc` 注册菜单和网络，`G2xmcClient` 用 `MenuScreens` 注册屏幕，`/g2 kit` 增加拆解机方块；不新增键位/方块实体/合成/掉落。
+- **测试**：`DisassemblyMenuGameTest.menuRequestUsesLedgerAndReplaysWithoutDoubleCredit` 覆盖真实菜单打开与槽位只读（`clicked` 不移物）、首次请求 `DISMANTLED` 1 件→5 scrap、同请求重放返回 `REPLAYED` 且不双扣、余额 `Long.MAX_VALUE - 1` 请求返回 `BALANCE_FULL` 且物品/余额不变、`Long.MAX_VALUE - 5` 成功到账至 `Long.MAX_VALUE`；`newMenuTokenDoesNotReplayAnOldReceipt` 覆盖旧回执保留时新菜单 token 变化、相同 request 1 在新菜单下真实拆解而非 `REPLAYED`；本机 **437 单测 / 48 类、`All 301 required tests passed`**；反向验证：将菜单 request id 加入 `System.nanoTime()` 破坏幂等 → 重放断言精确失败（`a replayed request must return the receipt`），恢复后 301/301；修复重度审核 P2（token 重启碰撞），另本机运行中既有转尸偶发已复跑通过。
+- **NOT RUN**：真实客户端屏幕绘制/点击/与服务器 DataSlot 同步、真实方块放置与管理员右键/非管理员拒绝、真实多人并发请求与网络时序、真实世界存档并重启、占位模型外观/正式美术、生产定价/舍入/15/30/45%、多人同请求跨重连、完整方块交互动画/音效；本片仍为测试夹具与管理员门控，不宣称普通玩家已开放。
+- **编号说明**：D122 已占用；本条按 **D123** 落地；下一号 **D124**。
+
+## D124 — 战斗背包附近物列表与拾取界面
+
+- **日期**：2026-12-18
+- **背景**：按云端 #120 第二片：战斗手动拾取按已经定好的战斗背包附近物列表做，不另设 G 键；服务端在有效手动路径开放时才关闭战斗自动拾取，普通态不变；验两人争同一件、满包/部分接收、退战与关包，不复制、不吞物。D121 已做服务端 API/门控；本片补真实战斗背包菜单路径识别、客户端附近列表与 C2S 单击拾取。
+- **实现**：`CombatManualPickup.manualPathOpen` 在战斗态 + `ActionGate.canAct` 下同时认可 `CombatBackpack.isOpen` 或当前打开且 `stillValid` 的 `CombatBackpackMenu`（实际屏幕路径），普通态仍 false；`CombatBackpackMenu` 新增 `pickupRequest(UUID)`（menuId + 实体 UUID 双 long + session + request 序号）与 `acceptPickup`，调用 D121 `CombatManualPickup.pick(player, uuid, 1)`，`pickupResponse` DataSlot 记录结果，复用 `acceptedRequest` 拒绝重复请求；`CombatBackpackNetwork` 新增 `combat_backpack_pickup_v1` 五字段 C2S（不含物品/数量），仅对 opt-in/GM 参与者注册接收，校验 payload/菜单实例/menuId/stillValid 与 `RequestBudget.Channel.PICKUP` 4/窗口；`CombatBackpackScreen` 在左侧空间足够时（`p.x() >= 116`）绘制客户端附近 `ItemEntity` 列表（与 D121 同 4 格自定半径、按距离排序最多 5 项），点击行发送拾取意图（5 tick 去抖），显示 PICKED_UP/PARTIAL/INVENTORY_FULL 等状态文案，不新增键位/屏幕/普通态行为；en_us/zh_cn 补列表与结果文案。
+- **测试**：`CombatBackpackPickupGameTest.menuNearbyPickupUsesServerPathAndRejectsReplay` 使用生存测试玩家，`CombatBackpackMenu.forServer` 设为当前 container 并进入战斗态：确认菜单为有效手动路径、打开期间 `playerTouch` 不自动拾取、`pickupRequest` + `acceptPickup` 把 1 件掉落移动到背包且 removed、响应为 `PICKED_UP`、同请求重放被拒绝且不复制物品；恢复 inventoryMenu/关包/退战后普通自动拾取恢复。本机 **437 单测 / 48 类、`All 302 required tests passed`**；反向验证：`manualPathOpen` 临时不认菜单路径 → “open combat backpack menu must be the valid manual path”精确失败，恢复后 302/302；运行中既有转尸偶发已复跑通过。
+- **NOT RUN**：真实客户端左侧附近列表面板绘制/点击/坐标系、真实 opt-in/GM 服务器网络与 `canSend` 协商、真实多人/延迟下的列表刷新与拾取、真实背包同步、正式附近距离/列表数量上限、客户端与服务器 DataSlot 结果同步、完整视觉/音效；仍无新键位/G 键。
+- **编号说明**：D123 已占用；本条按 **D124** 落地；下一号 **D125**。
+
+## D125 — P4 套装 4 件档与闪避通道
+
+- **日期**：2026-12-18
+- **背景**：沿 #118 套装下一档，把现有四件锚点装备补齐套装 1「幻想超限书屋」的 4 件档。原值调查给出 4 件再加闪避 +0.10，同时提醒该合计接近属性预算、是否原样采用需 owner/云端确认；本片按同 D118 的测试映射继续采用解码档位做可验证链路，明确不把它宣称为已确认的正式套装归属或全 75 套规则，也不改基础属性或其余套装。
+- **实现**：`EquipmentSetBonuses` 新增 `TIER_4`（保留 2 件 crit +6%、3 件再加移速 +7.5% 的累计快照，4 件再加闪避 +10%，仍只取最高已解锁档整张 Map、不把两档相加）与 `dodgeChance(Player)`；`G2Items.LUCKY_CHARM` 的 `Item.Properties` 增加 `EQUIPMENT_SET=FIELD`，与 `field_jacket/field_pants/field_boots` 组成自定四件映射（`EquipmentSet` 文档同步；仍保留其 4 VIT）；`DamagePipeline.resolve` 在读取 `DODGE_CHANCE_PERCENT` 后加 `EquipmentSetBonuses.dodgeChance(player)`，再按 `statCaps().dodgeChance()` 统一 clamp，不写 `STAT_POINTS`；`StatRecompute` 继续以 `EquipmentSetBonuses.fingerprint` 感知档位变化，`/g2 kit` 既有四件来源不改；无新组件、网络或界面。
+- **测试**：`EquipmentSetGameTest.fourthPieceUnlocksDodgeAndWithdrawsOnUnequip`：验证幸运护符携带套装 1 且仍为 4 VIT、三件时 `dodgeChance == 0` 且 5% roll 不闪避；把护符放副手成为第四件后 `active` 为 crit .06 / 移速 .075 / 闪避 .10 的 LV3 快照、`dodgeChance == .10`、`StatRecompute.tick` 首次 true/再次 false、`DamagePipeline.resolve` 对前方 5% roll 真正闪避且 `healthDamage == 0`；卸下护符后档位回到 3 件、闪避通道归零、recompute 一次、5% roll 不再闪避。本机 **437 单测 / 48 类、`All 303 required tests passed`**；反向验证：临时去掉 `DamagePipeline` 的套装闪避并入 → “the four-piece dodge must be used by the damage pipeline”精确失败（返回 dodged=false/healthDamage=7.0），恢复后 303/303。
+- **NOT RUN**：真实客户端/装备栏界面、真实重登录与多人同步、其余 74 套及其 4 件档、原版真实套装归属与 4 件档比例审批、所有权重/掉落确认、完整 4 件档被运维拒绝或改值后的回归、实机/专服/双客户端；`lucky_charm/field_* → 套装 1` 仍是自定测试映射。
+- **编号说明**：D124 已占用；本条按 **D125** 落地；下一号 **D126**。
+
+## D126 — P4 保底计数持久化首片
+
+- **日期**：2026-12-18
+- **背景**：在 D119 固定种子掉落表之后处理 #118 的“保底另做，先明确计数归属和跨重启”。云端尚未拍板“每 N 次必出某件还是某品质”及阈值；本片只实现按玩家隔离、可跨重启保存的连续未中计数附件，把阈值和“什么算命中”明确留给调用方/未来配置，不接生产敌人掉落、不编默认保底次数或品质权重，也不改 `SeededLootTable` 的确定性滚动。
+- **实现**：新增 `dev.g2xmc.loot.LootPity`：按 `table` id 保存连续未中次数（每玩家最多 64 张表，值为 >=1，`recordMiss` 饱和到 `Integer.MAX_VALUE`）；`recordHit(table)` 清该表计数并返回是否清零，`reset(table)` 清并返回旧值，`guaranteeDue(table, threshold)` 仅做 `misses >= threshold` 的纯判断且拒绝阈值 <1/负计数，`tableIds()` 暴露已跟踪表；`Profiles.LOOT_PITY` 以 `g2xmc:loot_pity` 注册为 persistent + copyOnDeath 的玩家 attachment，`Profiles.pity/setPity` 读写；测试重置钩子只用于夹具。无全局计数、无配置键、无掉落/击杀路径、无 UI/网络改动；`SeededLootTable` 文档改为指向独立 `LootPity` 并声明仍未接线。
+- **测试**：`LootPityGameTest.pityCountsPersistPerPlayerAndResetOnHit`：新玩家 misses=0/未达阈值；连续 miss 递增、表之间独立、`guaranteeDue` 对 caller 阈值判定；`LootPity.CODEC`（NbtOps）往返保存 2 张表计数并 `Profiles.setPity` 模拟重启后保留；第二名玩家同表不共享、其记录不改变第一名；`recordHit` 清本表且不影响另一表、无计数器返回 false、`reset` 移除表；拒绝阈值 0、负 misses、空白表 id。本机 **437 单测 / 48 类、`All 304 required tests passed`**；反向验证：`recordHit` 临时不清计数 → “recording a hit must clear an existing counter”精确失败，恢复后 304/304。
+- **NOT RUN**：真实世界存档/重启/死亡后 copyOnDeath 实测、生产敌人/箱子掉落与击杀调用方、保底阈值/品质还是某件的最终口径、配置键与热改、表上限 64 触发与跨玩家并发、真实客户端/专服/双客户端；本片不宣称已启用保底。
+- **编号说明**：D125 已占用；本条按 **D126** 落地；下一号 **D127**。
+
+## D127 — 战斗背包窄屏折叠附近列表与只关包验证
+
+- **日期**：2026-12-19
+- **背景**：云端 #120 补验收指出：D124 在背包仍放得下但左边距少于 116 GUI 单位时，左侧附近列表既不画也不接收点击，而服务端仍因背包菜单有效而禁止自动拾取，形成开包时两条路径同时不可用的窗口；同时原 GameTest 一起关包/清调试会话/退战，不能独立证明“只关包、不退战”自动拾取恢复。本片按建议优先在背包内做折叠的附近列表，复用同一拾取请求，不加 G 键、不改普通态，并补独立回归。
+- **实现**：`CombatBackpackScreen` 增加 `compactLayout(p) = p.x() < 116`：窄屏时在标题栏右侧（计数左边）绘制 78×15 折叠按钮 `附近掉落物 N v/>`，点击切换 `nearbyExpanded`；展开后在背包内绘制紧凑列表（`side` 模式在右侧面板 `actionX` 起、否则在内容区全宽；起点 `y+20`，18px 行，行数按 `actionY()-4` 自动收敛，最多 5 项），每行物品图标 + 截断名称×数量，点击行调用既有 `pickup(UUID)` 发出同一 `combat_backpack_pickup_v1` 意图，悬停显示物品 tooltip；展开覆盖区吞掉底层槽位点击/悬停，不误选格；标题截断避让按钮；宽屏 `x >= 116` 的左侧面板保持不变；未改服务端、网络、`CombatManualPickup`、`BackpackLayout`、普通态或键位。新增 `CombatBackpackPickupGameTest.closingOnlyTheBackpackRestoresAutoPickupWhileStillInCombat`：战斗态不变，菜单打开时 `playerTouch` 被阻止；仅调用 `player.closeContainer()`（不调用 `CombatBackpack.close`/不退战/不碰调试会话）后 `CombatState` 仍 active、`manualPathOpen` 为 false，下一件掉落由普通自动拾取收走。
+- **测试**：本机 **437 单测 / 48 类、`All 305 required tests passed`**；反向验证：临时让 `manualPathOpen` 在战斗态恒 true → 新测试 “closing only the backpack must end the manual path” 精确失败（同时既有 D121 也因 broader probe 失败），恢复后 305/305。窄屏折叠 UI 的绘制/点击无自动化客户端测试，只做过编译与代码静态核对。
+- **NOT RUN**：真实客户端窄屏/大 GUI 缩放/缩小窗口布局、折叠按钮与展开列表的绘制/命中/遮挡/滚出、真实网络协商下的点击拾取与结果文案、宽屏左栏回归观感、实际“只关包不退战”观感与真实自动拾取、多人/双客户端、服务端/客户端同步；本片未运行实机。
+- **编号说明**：D126 已占用；本条按 **D127** 落地；下一号 **D128**。
+
+## D128 — P5 拆解机方块门禁与多玩家隔离回归
+
+- **日期**：2026-12-19
+- **背景**：云端 #119 最新口径再次把真实专服/方块/管理员与非管理员/重启/双客户端证据列为 NOT RUN，并要求后续分别记证据。本片先用自动化覆盖真实世界中已放置的拆解机方块交互与管理权限切换、以及两名玩家各自打开拆解菜单的账本/余额隔离；同时把方块门禁与 `/g2` 管理员门禁统一到 `G2Permissions.admin`，避免两处权限判断漂移。固定 5 scrap/item 仍只作为测试夹具，不改为生产定价，不改弹药台。
+- **实现**：`DisassemblyMachineBlock.open` 不再直接查 `Permissions.COMMANDS_GAMEMASTER`，改用 `G2Permissions.admin(serverPlayer.createCommandSourceStack())`（注释同步，`G2Permissions` 文档注明工作站方块共享 admin gate；非管理员仍 `FAIL` 并关闭菜单，方块行为不变）。新增 `DisassemblyMachineGameTest`：`placedBlockRejectsNonAdminAndOpensForGamemaster` 用 `helper.setBlock` 放置 `g2xmc:disassembly_machine`，通过 `BlockState.useWithoutItem` 和 `BlockHitResult` 调真实交互；非管理员返回 `FAIL`、不开菜单、方块保留；用 `PlayerList.op(identity, Optional.of(LevelBasedPermissionSet.GAMEMASTER), Optional.empty())` 显式授予 GameTestServer 的权限（其默认 operator 权限为 level 0 `ALL`，不能直接用默认 op），断言权限成立、交互返回 `SUCCESS_SERVER`、`containerMenu` 是真实 `DisassemblyMenu` 且 `stillValid`，最后 deop 并清理玩家；`twoPlayersUseSeparateMenusAndLedgers` 让两名玩家各开自己的菜单（菜单实例不同且各自 `stillValid`），各拆自己 1 件 `junk_valuable` 得 5 scrap，第一名重放不改变第二名余额，双方账本各自保留自己的 `menu:<token>:<request>` 回执。
+- **测试**：本机 **437 单测 / 48 类、`All 307 required tests passed`**（新增 2 条 GameTest；先前夹具修正：GameTestServer 默认 op 权限 `ALL` 不足以通过 `COMMANDS_GAMEMASTER`，改为显式 `LevelBasedPermissionSet.GAMEMASTER`；两名玩家的容器 id 各自从 0 计数不要求不同，改为断言不同实例且各自有效）。反向验证：临时删掉 `DisassemblyMachineBlock` 的管理员门禁 → “a non-admin interaction must be refused, got Success[...]”精确失败，恢复后 307/307。
+- **NOT RUN**：真实专服/客户端方块放置模型与交互演出、真实权限连接/重连与 op/deop 同步、真实双客户端并发/网络时序、真实世界存档重启、客户端 `DisassemblyScreen` 与 DataSlot 同步、生产物品白名单/定价/舍入、普通玩家获取入口；GameTest 只验证服务端逻辑，未跑实机。
+- **编号说明**：D127 已占用；本条按 **D128** 落地；下一号 **D129**。
+
+## D129 — P5 拆解机内置容器与正式回收量首片
+
+- **日期**：2026-12-19
+- **背景**：按 #119 的 Owner 裁决开始落正式拆解机口径：正式回收对象看物品数据里“弹药原料回收量”是否非零，不把分类当作第二道门槛；非零即产、为零跳过且不扣物；输出为物品配置的回收量，D123 固定 5 只用于测试；拆解机从自己的内置容器按原版漏斗取料顺序处理第一件可拆解物；漏斗可以送入物品；本决策不改弹药台 `3 scrap → 6 发`。切片先做可独立验收的内置容器/漏斗/回收量组件与处理核心，不把 D123 仍绑定玩家背包的固定 5 测试菜单声称为正式入口；正式 666/1516 物品定义与菜单接线另开。
+- **数据核对（分开记录，不写入生产夹具）**：核对已提交的 `tools/gameplay/decoded/item_tables.json`：装备 666 行中 `bullet_rate > 0` 304 行、0 为 362 行；`use` 105 行 `price_bullet` 全为 0；`misc` 669 行中金属废料类 137 行与甜食材料类 36 行 `price_bullet > 0`，其余杂货/技术类为 0；`upgrade_mods` 76 行中 38 行 `price_bullet > 0`；共 515 行有非零原始回收字段。该统计只用于确认“非零才可拆”的边界，不代表正式物品定义已注册或数值已拍板；`RecycleAmount` 组件是当前物品栈承载点，测试用 0/3/5/7/9 均只属于夹具，不写入任何现有物品默认定义。
+- **实现**：新增 `dev.g2xmc.player.RecycleAmount(long amount)`（拒绝负值；持久化 CODEC 与 VAR_LONG 网络编解码；缺省/空栈视为 0）并注册 `G2Components.RECYCLE_AMOUNT`（`g2xmc:recycle_amount`，persistent + networkSynchronized）。`DisassemblyMachineBlock` 改为 `EntityBlock`，注册 `G2Blocks.DISASSEMBLY_MACHINE_BE` 并在 `block` 创建 `DisassemblyMachineBlockEntity`。该方块实体实现 `WorldlyContainer`/`Container`：9 格（首片自定，非解码）内置容器；`saveAdditional`/`loadAdditional` 用 `ContainerHelper` 持久化；所有槽位对漏斗送入开放、`canTakeItemThroughFace` 拒绝（本片不定义外部抽取）；`processFirst(ServerPlayer)` 按槽位 0→8 顺序跳过空槽与回收量 ≤0 的槽，遇到第一件非零回收量物品时先按权威 scrap 余额检查容量（溢出返回 `BALANCE_FULL`、不扣物不加钱），再消耗 1 件并把该物品配置的回收量记入 scrap；返回 `EMPTY/NO_RECYCLE/BALANCE_FULL/PROCESSED/UNAVAILABLE`、槽位和到账值。没有 tick/燃料/自动计时；D123 `DisassemblyMenu` 与 `RULE=5` 原样保留为管理员测试路径，未改弹药台/现有测试夹具/普通玩家入口。
+- **测试**：新增 `DisassemblyMachineContainerGameTest` 6 条：前槽零回收量+后槽正回收量时只处理后槽且零槽不扣；非金属 `Items.APPLE` 配非零回收量可产出；仅剩零回收量返回 `NO_RECYCLE`、清空返回 `EMPTY`；余额 `MAX-1` 拒绝且不扣、`MAX-5` 精确成功到 `MAX`；真实 `Blocks.HOPPER` 经 `HopperBlockEntity.pushItemsTick` 把物品送入内置容器后走同一 `processFirst`（夹具按原版一 tick 一件修正为单件）；回收量组件经 ItemStack NBT/网络往返、未标记为 0、负值拒绝；方块实体 `saveWithFullMetadata`/`loadWithComponents` 后槽位与回收量保留；`hopperCannotExtractFromMachineButBreakingDropsContents` 确认真实漏斗 `suckInItems` 不能从机器抽取、`helper.destroyBlock` 后方块消失且容器物品带组件掉落在世界中（使用原版 `BlockEntity.preRemoveSideEffects` 对 `Container` 的自动掉落；审核首轮 P0 提到的“破坏丢库存/只进不出”已由此覆盖，未加会双掉的自定义移除钩子）。本机 **437 单测 / 48 类、`All 313 required tests passed`**；反向验证：把“回收量 ≤0 跳过”临时改为 `< 0` → “the first positive slot after a zero slot must be processed, got Result[outcome=PROCESSED, slot=0, scrap=0]”精确失败，恢复后 313/313；审核 P0 复核后补掉落/禁止抽取测试。
+- **NOT RUN**：正式解码 515 行到实际物品定义/Item.Properties 的生成与注册（666/1516 物品尚未逐件落地）、D123 菜单/屏幕/账本切换到内置容器与真实产出（当前仍是管理员测试 5 scrap 夹具，`processFirst` 尚无正式菜单调用点）、外部漏斗从拆解机抽取规则（裁决明确未定义，当前拒绝）、真实专服/客户端/世界重启/双客户端、生产定价/舍入/天赋比例/甜食等分类细目、普通玩家获取入口；本片未启用正式生产保底/定价。
+- **编号说明**：D128 已占用；本条按 **D129** 落地；下一号 **D130**。
+
+## D130 — P5 拆解机菜单接内置容器与机器账本首片
+
+- **日期**：2026-12-19
+- **背景**：接续 D129 的 Owner 裁决（#119）：真实菜单不能再是玩家背包的固定 5 测试夹具，拆解机应从自己的内置容器按原版槽位顺序取第一件回收量非零的物品并按配置回收量产出；同时保留 D122 账本的幂等回执与跨重启 pending 语义。本片把 D123 管理员工作站菜单和方块交互切到内置容器/配置产出，D113/D116/D122 的玩家背包测试 API 保持可回归。
+- **实现**：`DisassemblyMachineBlockEntity.SLOTS` 由 9 扩为 36（首片自定，复用以 36 槽为布局的现有只读屏幕），`getSlotsForFace` 覆盖 0..35。`DisassemblyLedger.Pending` 增加向后兼容的 `source`（默认 `"player"`）与 `machine_pos` 字段，5 参构造保留；旧持久化 JSON 仍按 player 读取。`Disassembly` 新增 `prepareMachine(player, requestId, pos)` / `commitMachine` / `dismantleOnceMachine`：prepare 按 0..35 跳过空槽及回收量 ≤0 槽，记录首个正回收量槽到 ledger pending（source=machine、machine_pos、item id、slot、count=1、scrapPerItem=scrap=当前配置），不扣物；commit 重新取得该位置机器、校验槽位/物品/数量/`RecycleAmount` 与余额容量后扣 1 件并给 scrap、完成回执；机器不存在/内容变化清 pending（不吞物）；`recover` 自动分派机器 pending；`dismantleOnceMachine` 幂等重放。请求中的选中槽位只作界面参数，服务端始终按机器容器顺序处理。`DisassemblyMenu.SLOTS=36`，服务端槽位绑定机器容器、客户端使用 `SimpleContainer(36)` 由原版同步；`openFor(serverPlayer, machine)`；`accept` 调 `dismantleOnceMachine(machine.getBlockPos())`，`stillValid` 校验机器仍在原位置；`DisassemblyMachineBlock` 打开菜单前取得方块实体并传入；新增 `Status.EMPTY/NO_RECYCLE` 以及 en/zh 状态文案。旧的 `DisassemblyMenu.RULE`/固定 5 菜单测试路径删除；D113/D122 的玩家背包 `Disassembly.dismantle/prepare/commit/dismantleOnce` 保持原样供底层测试与历史回执兼容。
+- **测试**：更新 D123 `DisassemblyMenuGameTest` 为真实机器容器夹具（5 scrap 仅由测试给栈写 `RecycleAmount(5)`）：新 token 重放隔离、只读槽点击不移物、首次拆解/重放/余额溢出 `MAX-1` 拒绝与 `MAX-5` 成功；新增 `machineRequestUsesFirstRecyclableInOrderAndRecoversPending`：前槽零回收量、选中零槽请求仍只处理后槽正量 7 scrap，第二可拆槽保留；`prepareMachine` 不扣物，经 `DisassemblyLedger.CODEC` 往返后 `recover` 一次扣 9 并到账，二次 recover 不双发。D128 双玩家测试改为各自机器容器+`RecycleAmount(5)` 基准；D129 容器测试改为 36 槽并保持 6 条；本机 **437 单测 / 48 类、`All 314 required tests passed`**。反向验证：把 `prepareMachine` 槽位扫描临时倒序 → “the first positive slot must be consumed for its configured seven scrap”精确失败，恢复后 314/314。
+- **NOT RUN**：真实客户端 36 槽机器容器屏幕/点击/与服务器槽位同步、真实管理员右键方块打开画面、真实专服/世界存档重启后 machine pending 与容器持久化、双客户端并发/网络时序、正式 515 行解码物品定义/Item.Properties 与回收量组件生成、生产定价/舍入/天赋比例/普通玩家入口、外部漏斗抽取规则；`DisassemblyScreen` 布局未改（复用 36 格）。本片未启用普通玩家获取入口。
+- **编号说明**：D129 已占用；本条按 **D130** 落地；下一号 **D131**。
+
+## D131 — P5 拆解机界面语义与机器账本边界回归
+
+- **日期**：2026-12-19
+- **背景**：接 D130 审核的 P3 缺口：服务端已按机器容器槽位顺序处理第一件可拆解物，但客户端 `DisassemblyScreen` 仍要求先选中槽位并高亮所选槽，语义与服务端不一致；同时 `EMPTY/NO_RECYCLE`、槽位 35 范围、机器内容变更清 pending、余额满保留 pending 重试等早退分支缺少专门回归。本片只修客户端交互语义并补服务端边界测试，不改机器顺序/账本/产出规则，也不接 515 行正式物品定义。
+- **实现**：`DisassemblyScreen` 移除 `selected` 槽位选择与高亮；操作按钮始终可点（不再依赖选中槽），点击按钮或 Enter 固定发 `menu.disassembleRequest(0)`（槽位字段为有效索引，服务端按机器槽位顺序处理），保留 5 tick 去抖、`canSend` 与状态文案；槽位仅作悬停 tooltip/展示，不再修改选择状态；无新键位/协议/服务端改动。
+- **测试**：`DisassemblyMenuGameTest` 扩至 5 条：原机器顺序/重放/恢复测试把第二个可拆栈改到槽位 35，覆盖 0..35 范围；新增 `machineMenuReportsEmptyAndNoRecycleWithoutLedgerEntry`：空机器返回 `EMPTY`、只有零回收量栈返回 `NO_RECYCLE`、均不扣物/不入账/不创建 pending 或 completed；新增 `machinePendingClearsOnChangeAndSurvivesBalanceFullRetry`：`prepareMachine` 后回收量变更 → `commit` 返回 `INVALID_INPUT` 并移除 pending、不扣物不入账；余额 `MAX-1` 时 `commit` 返回 `BALANCE_FULL` 且 pending/物品/余额保留，余额恢复后重试 `DISMANTLED` 一次并转 completed。本机 **437 单测 / 48 类、`All 316 required tests passed`**；反向验证：临时让内容失配分支保留 pending → “invalidated machine pending must be removed”精确失败，恢复后 316/316（中间一次既有转尸偶发已复跑通过）。
+- **NOT RUN**：真实客户端屏幕按钮/Enter/悬停/状态文案与槽位同步、真实世界重启后的机器容器与 pending、双客户端/网络时序、515 行正式物品定义/组件生成、生产定价/舍入/普通入口、外部漏斗抽取；屏幕槽位仍只读展示，不宣称客户端画面已实测。
+- **编号说明**：D130 已占用；本条按 **D131** 落地；下一号 **D132**。
+
+## D132 — P4 保底计数与固定种子掉落表串联首片
+
+- **日期**：2026-12-19
+- **背景**：接 #118 的“保底另做”与 D119/D126 的边界：固定种子掉落表和玩家持续未中计数已分别存在，但两者尚未串联；owner/云端尚未给出最终保底定义（阈值、必出物品或品质、配置项）。本片只提供由调用方完全控制策略的纯函数组合，不写死任何阈值、保底内容或生产掉落表，也不改变 `NecromorphLoot`/现有掉落。
+- **实现**：新增 `dev.g2xmc.loot.PityLoot`。`Rule(tableId, threshold, guaranteed)` 校验非空表 ID、`threshold >= 1`、非空保底表；`Result(stacks, guaranteed, missesAfter)` 防御复制列表并校验 `missesAfter >= 0`。`roll(normal, seed, rolls, pity, rule, hitTest)`：若 `pity.guaranteeDue(tableId, threshold)` 为真，下一次调用只滚 `guaranteed` 表一次（`rolls` 传 1）、`recordHit` 清零计数并返回 `guaranteed=true, missesAfter=0`；否则滚动 `normal` 表（调用方传入种子和次数），`hitTest` 仅检查普通表结果，命中时清零返回 `missesAfter=0`，未命中时 `recordMiss` 并返回累计未中数。`hitTest` 不参与保底表选择，保底表也不与普通表叠加。
+- **测试**：`LootPityGameTest` 新增 `pityRollUsesCallerGuaranteedTableAfterThresholdAndResets`（总 2 条）：测试夹具普通表仅 `junk_valuable` 1 个、保底表 `ammo_recyclable` 2 个、调用方阈值 2、命中判定仅认 `ammo_recyclable`；第 1 次普通 miss=1，经 `LootPity.CODEC` 往返重挂后第 2 次 miss=2 且 `guaranteeDue` 为真；第 3 次只出保底表 2 个且不混普通表、计数清零；第 4 次回到普通表 miss=1；先存 1 个 miss 再滚普通表命中时计数清零；零阈值与空表 ID 的规则被拒绝。本机 **437 单测 / 48 类、`All 317 required tests passed`**；反向验证：临时忽略 `guaranteeDue` 分支 → “the threshold must roll the guaranteed table on the next request”精确失败，恢复后 317/317。
+- **NOT RUN**：最终保底阈值/必出物品或品质定义、生产掉落表接入/`NecromorphLoot` 调用、配置项（`ServerConfig`）、质量权重、真实掉落/存档重启/多人/客户端；本片未启用普通玩家入口或新掉落。
+- **编号说明**：D131 已占用；本条按 **D132** 落地；下一号 **D133**。
+
+## D133 — P4 尸变体击杀掉落接入保底计数首片
+
+- **日期**：2026-12-19
+- **背景**：接 D126（玩家持久连续未中计数）、D132（调用方保底表组合）与 #118 的“保底另做，先明确计数归属和跨重启”：现有尸变体击杀掉落尚未记录任何保底计数，owner 也尚未给出最终阈值、必出物品/品质或配置项。本片只接通现有击杀掉落的计数归属：有击杀玩家时，按本次 `NecromorphLoot.onDeath` 实际掉落数量是否为 0 记 miss 或 hit；不改变掉落几率/数量/物品，不触发保底，不选默认阈值。
+- **实现**：`NecromorphLoot` 新增公开表常量 `PITY_TABLE = "necromorph_loot"`；`onDeath` 在已有掉落计算后、对有 `killer` 的击杀调用包内 `recordPityOutcome(killer, dropped)`：`dropped > 0` 时 `Profiles.pity(killer).recordHit(PITY_TABLE)` 清零，否则 `recordMiss(PITY_TABLE)` 累加；`killer == null` 不记录，无击杀归属时不写任何玩家。未改动 `LootPity`/`PityLoot` 规则，也未调用 `PityLoot.roll` 或设置阈值/保底表/配置键；现有 `NecromorphLoot` 的掉落率、数量、科技点结算与弹药台比例均不变。
+- **测试**：`LootPityGameTest` 新增 `necromorphKillRecordsMissAndClearsOnDrop`（总 3 条）：用真实 `NecromorphLoot.onDeath`，以固定随机种子 `0`（小怪档 0.09 几率下 `nextDouble=0.731` 不中）确认掉落 0 且该玩家 `necromorph_loot` 计数为 1；固定种子 `4192`（`nextDouble=0.0893 < 0.09`，掉落 1..3）确认掉落 ≥1 且计数清零；无击杀者调用不改计数。本机 **437 单测 / 48 类、`All 318 required tests passed`**；反向验证：临时从 `onDeath` 移除 `recordPityOutcome` 调用 → “a credited kill with no drop must increment the killer's pity misses”精确失败，恢复后 318/318。
+- **NOT RUN**：最终保底阈值/必出物品或品质、配置项、`PityLoot` 在击杀路径的阈值触发、质量权重、真实尸变体实体/真实玩家击杀与物品掉落、存档重启/多人/客户端；测试夹具用 `ItemEntity` 走小怪档与固定随机种子，不代表实机掉落已验证；未启用普通玩家保底效果或新掉落。
+- **编号说明**：D132 已占用；本条按 **D133** 落地；下一号 **D134**。
+
+## D134 — P4 按原作裁决撤销自创击杀掉落保底计数接线
+
+- **日期**：2026-12-19
+- **背景**：Owner 在 #118 新裁决（2026-12-19T06:41:09Z）：「保底完全按原作，不自创」：原作有保底的来源按原规则实现，原作没有保底的来源 G2XMC 也不加；D132（#167）是未接正式掉落的原型，其 N+1/计数/替换整批不算正式规则。云端跟进评论 `7863229014` 要求先断开普通 `onDeath` 计数写入（或默认关闭），保留 D126/D132 独立原型和测试，不清玩家存档、不把已累积的试验计数当正式数据，回归默认击杀不新建、不累加也不清除保底状态，原掉落与科技点照旧。本地只读调查 v1.0.52 原件（回复见 #118 评论 `7863635760`）：敌人击杀掉落、宝箱/地图容器、商店/每日刷新、任务奖励均**确认无**次数保底；唯一确认有的“必出”是天赋 S08「基础求生训练」额外掉落一份食物（30/20/10 次击杀阈值、击杀者本人、按 6 个角色存 `GG_save_D`），不是装备掉落保底；装备单件生成必得词条、S120 上限增加、S72 当次掉率增加均不是连续未中保底。1.0.54 与运行时实测未核对。按裁决，D133 把自创保底计数接到尸变体击杀掉落路径不符合原作，本片撤销该生产接线。
+- **实现**：`NecromorphLoot` 移除 D133 的 `PITY_TABLE` 常量、`recordPityOutcome` 方法与 `onDeath` 中的调用；`onDeath` 恢复为只做原有 116 行逻辑（掉落几率/数量/物品与科技点结算不变）。`LootPity` 与 `PityLoot` 保留为未接生产掉落路径的原型，类注释明确标注 #118 裁决确认原作无装备/敌人掉落连续未中保底，不得在无原作证据时接入生产掉落；D126 的玩家附件仍注册但击杀掉落不写、不读。未实现 S08 食物保底、未新增装备掉落保底、未改弹药台比例/配置/客户端。
+- **测试**：`LootPityGameTest` 将 D133 的 `necromorphKillRecordsMissAndClearsOnDrop` 改为 `necromorphKillDoesNotWriteSelfInventedPityCounters`（仍 3 条）：先以空附件用真实 `NecromorphLoot.onDeath` + 固定种子 `0`（不掉落）/`4192`（掉落）断言不新建任何计数/表集合仍为空；再预置 `necromorph_loot=3`、`other_fixture=1`，同种子与无击杀者调用断言计数与表集合均不被累加或清除。未改动/清空任何已有玩家存档或 `Profiles.LOOT_PITY` 注册。本机 **437 单测 / 48 类、`All 318 required tests passed`**；反向验证：临时在 `onDeath` 写入 `recordMiss("necromorph_loot")` → 空附件段 “a default credited miss must not create a new pity counter”精确失败（加入空附件断言前旧探针曾在预置段“a credited kill with no drop must not write a self-invented necromorph_loot counter”失败），恢复后 318/318。
+- **NOT RUN**：S08 食物天赋实现与运行时触发偏移/多人边界验证、1.0.54 与 v1.0.52 的资产差异、原作编辑器源图、真实尸变体/玩家击杀与存档重启/客户端；调查证据见 #118 评论，未把静态字节码解读当作实机通过。
+- **编号说明**：D133 已占用；本条按 **D134** 落地；下一号 **D135**。
+
+## D135 — S4/S3 战斗背包窄屏复用拾取结果提示
+
+- **日期**：2026-12-19
+- **背景**：接 #120 独立复核评论 `7860379103`：`CombatBackpackScreen` 的拾取结果只在宽屏左侧附近列表面板下方显示；窄屏/紧凑布局下虽然发的是同一个 `pickupRequest(UUID)`，满包时看起来像点了没反应，且窄屏最多可见行数/文字遮挡尚未实机核对。复核建议普通玩家开放前让窄屏复用同一结果提示，不改服务端或键位；真实客户端/网络/多人仍 NOT RUN。
+- **实现**：`CombatBackpackScreen` 抽出共享 `pickupStatusText()`/`pickupStatusColor()`，继续使用现有 `menu.g2xmc.combat_backpack.pickup.*` 文案（不新增 lang/服务端/协议/键位），宽屏分支复用它，`INVENTORY_FULL` 统一显示警告色 `WARNING`。紧凑布局（`p.x()<116`，含窄屏和侧栏紧凑）：点击附近列表发出拾取请求时记录 `lastPickupFeedbackTick`，在 60 tick 内显示最近结果；窄屏列表展开且非空时在列表底部预留 `COMPACT_STATUS_HEIGHT=11` 的状态条并纳入 `compactPanelAt` 点击吞没与 `compactRows` 计算（按预留高度重算可见行数，通常少 1 行，平时仍最多 5 行），文字放在状态条内不覆盖列表行/动作按钮；列表折叠或附近为空时改在动作状态行显示，60 tick 后恢复原有吃食提示/拒绝文案。未改服务端菜单、网络包、协议字段、键位、普通玩家入口或宽屏左栏布局。
+- **测试**：`CombatBackpackPickupGameTest` 新增 `pickupWithFullInventoryReportsFullWithoutMovingDrop`（总 3 条）：用 36 格各 `cobblestone ×64` 填满玩家背包，通过真实 `CombatBackpackMenu.pickupRequest` / `acceptPickup` 拾取 1 个钻石掉落，断言接受返回 false、`pickupResponseCode` 为 `INVENTORY_FULL.ordinal()+1`、掉落物仍存活且数量 1、玩家未获得钻石。本机 **437 单测 / 48 类、`All 319 required tests passed`**；反向验证：临时把 `CombatBackpackMenu.acceptPickup` 对 `INVENTORY_FULL` 写入 `PICKED_UP` 响应码 → “a full inventory must report INVENTORY_FULL, got 1”精确失败，恢复后 319/319（中间一次既有网络/偶发失败已复跑通过）。
+- **NOT RUN**：真实客户端窄屏/宽屏/侧栏紧凑渲染、按钮/列表点击、状态条与文字遮挡（含侧栏紧凑布局与吃食进度条同时出现时）、60 tick 反馈时序、GUI 缩放/分辨率、真实满包玩家/存档重启、双客户端/多人/网络时序、普通玩家入口；本片只对客户端渲染代码做静态核对，不把代码审查当客户端实测。
+- **编号说明**：D134 已占用；本条按 **D135** 落地；下一号 **D136**。
+
+## D136 — P5 正式回收原始数据表首片
+
+- **日期**：2026-12-19
+- **背景**：接 #119 拆解机 Owner 裁决：通用可拆解条件是物品数据里的弹药原料回收量不为 0（并非按分类设第二道硬门槛），产出给弹药原料；测试夹具与正式数据分开。D129–D135 的回收量均来自测试夹具（`RecycleAmount` 组件手写值），正式 515 行仍未落表。本片只把已解码主表里的非零原始回收字段固化为正式数据资源与校验加载器；不选取取整/产出推导规则，不注册物品，不写 `Item.Properties`，不生成/写入 `RecycleAmount` 组件，不接拆解机生产路径。
+- **实现**：新增 `tools/gameplay/gen_recycle_table.py`，仅读仓库已提交的 `tools/gameplay/decoded/item_tables.json`（并用 `catalogue.json` 给装备行带上 `eq_XXXX` 交叉引用），写 `src/main/resources/data/g2xmc/gameplay/recycle_table.json`。资源 schema 1、`total_rows=1516`、按 section 统计 `equipment=304 / use=0 / misc=173 / upgrade_mods=38`，共 **515** 条；字段 `equipment → bullet_rate`，`use/misc/upgrade_mods → price_bullet`；每条含 `key=section:global_id`、`global_id`、`field`、`raw`（原值，不取整），装备额外带 `catalogue_id`；零值行一律省略，夹具值不进表。新增 `dev.g2xmc.data.FormalRecycleTable`（`current()` 加载 classpath 资源；严格校验 schema、section 对应字段、正有限 raw、唯一 key、装备必须有 `catalogue_id`、`counts` 与实际条目一致；提供 `size/totalRows/entry/entries/count/counts`），无生产玩法调用。`fabric.mod.json` 的 `fabric-gametest` 注册新 GameTest。
+- **测试**：新增 `FormalRecycleTableGameTest.formalRecycleTableMatchesDecodedPositiveRows`：断言 515 条/1516 行、304/0/173/38 计数合计 515；样本 `equipment:1` raw=2.0/`bullet_rate`/`eq_0001`、`equipment:2` raw≈0.20000000298023224、`equipment:26` 零值省略、`misc:771` raw=450.0、`upgrade_mods:1440` raw=120.0、`upgrade_mods:1477` raw=240.0、use 段为空；逐条断言 key 唯一、raw 正且有限、非装备不带 `catalogue_id`、不存在 `test_fixture:*` 测试夹具。本机 **437 单测 / 48 类、`All 320 required tests passed`**；反向验证：临时把资源 `equipment:1` 的 raw 从 2.0 改为 3.0 → “equipment:1 must keep decoded bullet_rate 2.0 and eq_0001, got … raw=3.0”精确失败，恢复后 320/320（中间既有网络/偶发失败已复跑通过）。
+- **NOT RUN**：取整/舍入与产出推导规则、515/1516 件的实际物品定义与 `Item.Properties`/注册、向真实物品栈写入 `RecycleAmount` 组件、拆解机生产物品接入、原始 decoded JSON 的重新解码复跑、真实客户端/存档重启；本片只是数据与加载器，未启用普通玩家或生产拆解产出。
+- **编号说明**：D135 已占用；本条按 **D136** 落地；下一号 **D137**。
+
+## D137 — P5 正式回收表加载器与生成脚本校验补片
+
+- **日期**：2026-12-19
+- **背景**：接 D136 审核 P3：加载器缺少 section 白名单、`total_rows` 仅 `>=1`、缺字段会抛 NPE、`recyclable()` 恒真；生成脚本无源行数断言且 `numeric()` 遇非法值静默当 0。本片只收紧数据加载/生成校验并补回归，不改变已提交资源内容，不新增取整/产出推导/物品注册/组件/生产机器接线。
+- **实现**：`FormalRecycleTable` 增加 `SECTIONS = equipment/use/misc/upgrade_mods` 白名单；`Entry` 校验 section 在表内、字段必须与 section 对应、装备必须有非空 `catalogue_id`、非装备不得携带 `catalogue_id`；删除恒真的 `recyclable()`（调用方按 `raw() > 0` 判断）。`parse` 严格校验 schema/total_rows/counts/entries 均为数字/对象类型，拒绝未知 section、缺失四个 section 任一 counts、counts 与条目不一致、`total_rows < entries.size()`；新增 `requiredInt`/`requiredDouble`/严格 `requiredString`，缺失 `global_id`/`raw` 抛出可读 `IllegalStateException` 而非 NPE。`gen_recycle_table.py` 的 `numeric()` 拒绝 bool/None/非数值字符串/非有限/负数（仍接受解码的 `+0` 写法），`build` 校验字段存在、`runtime_row_count` 等于四段行数、所有装备行有 catalogue 且 catalogue 行数等于装备行数；生成结果与已提交资源逐字节/逐值一致（未改资源）。
+- **测试**：`FormalRecycleTableGameTest` 更新既有断言为 `raw() > 0`，新增 `formalRecycleTableParserRejectsMalformedRows`（共 2 条）：有效最小表可解析，缺失 `global_id`、`raw=0`、未知 section、counts 不匹配、缺失 use count、`total_rows=0`、非装备带 `catalogue_id` 均按精确消息拒绝。新增 `tools/gameplay/tests/test_recycle_table.py` 3 条 Python 测试：`build(DEFAULT_DECODED, DEFAULT_CATALOGUE)` 与提交 `recycle_table.json` 逐项相等、515/1516 与 304/0/173/38 计数/样本/键唯一/无夹具/catalogue 规则；`numeric` 接受 `+0` 并拒绝非法值；`build` 拒绝 `runtime_row_count` 错误、缺字段、非法数值与缺 catalogue。本机 **437 单测 / 48 类、`All 321 required tests passed`、Python 3 tests OK**；反向验证：临时禁用非装备 `catalogue_id` 拒绝 → “malformed recycle table must be rejected: non-equipment recycle entry must not carry a catalogue id”精确失败，恢复后 321/321。
+- **NOT RUN**：取整/舍入与产出推导、515/1516 件实际物品定义与 `Item.Properties`/注册、向真实物品栈写 `RecycleAmount` 组件、拆解机生产接入、raw decoded 重解码复跑、真实客户端/存档重启；资源内容未改、未启用普通玩家/生产拆解产出。
+- **编号说明**：D136 已占用；本条按 **D137** 落地；下一号 **D138**。
+
+## D138 — P4 正式品质掉落权重表与固定种子抽取原型
+
+- **日期**：2026-12-19
+- **背景**：D118 解码资料中已有 `table_loot_LV_random` 的六档品质权重（`equipment_affixes.json` 6 行，原值 0.36893999576568604 / 0.30847999453544617 / 0.22924000024795532 / 0.0646200031042099 / 0.021539999172091484 / 0.007180000189691782，source display LV_1_bad..LV_6_forget），且报告明确品质到 small/normal/big 档位权重与等级门控仍 UNKNOWN。本片只把这份已解码六档原始权重固化为正式数据资源与严格加载器，并提供纯固定种子抽取原型；不接任何生产掉落/保底规则（遵守 #118 原裁决：不自创保底）、不选等级门槛、不推断 cohort 映射、不生成物品或写组件；不改变现有掉落/概率/物品/客户端。
+- **实现**：新增 `tools/gameplay/gen_quality_weights.py`，只读已提交 `tools/gameplay/decoded/equipment_affixes.json` 的 `table_loot_LV_random`，校验 6 行/row_count=6/codes 0..5 各一次/显示名非空/权重正有限/总和 1±1e-5，写 `src/main/resources/data/g2xmc/gameplay/quality_weights.json`（schema 1、来源、note、`weights[{quality,code,source_id,weight}]`，不取整）。新增 `dev.g2xmc.data.FormalQualityWeights`：严格加载/`parse` 校验 schema、正好 6 档、quality 顺序对应 code 0..5 且不重复、code 与枚举一致、source_id 非空、weight 正有限、总和 1±1e-5；提供 `weights()`/`weight(quality)`/`totalWeight()` 与纯函数 `roll(long seed)`（`RandomSource.create(seed).nextDouble()*totalWeight` 累计扣权重，固定种子结果稳定；欠浮点尾差回退末档）。无生产玩法调用；`fabric.mod.json` 注册新 GameTest。
+- **测试**：新增 `FormalQualityWeightsGameTest.formalQualityWeightsMatchDecodedTableAndRollSeeded`：断言 6 档完整顺序与解码权重/source_id；`roll` 固定种子 4096→BAD、608→NORMAL、0→GOOD、2048→VERY_GOOD、5760→EPIC、5189→FORGET 且重复调用一致；畸形表拒绝未知 quality、code 不匹配、weight=0、总和不等于 1、空 source_id、非 6 档数组。新增 `tools/gameplay/tests/test_quality_weights.py` 2 条：生成结果与提交资源逐项相等、顺序/权重/总和；`build` 拒绝 row_count 错、总和非 1、code 越界、非数值权重。本机 **437 单测 / 48 类、`All 322 required tests passed`、Python 2 tests OK**；反向验证：临时让 `roll` 恒返回 BAD → “seed 608 must draw NORMAL, got BAD”精确失败，恢复后 322/322。
+- **NOT RUN**：实际品质掉落/物品生成、small/normal/big 档位映射、等级门控、掉落表接线、保底规则（按 #118 不自创）、物品定义/注册/组件、客户端/存档重启/多人；本片只是数据与纯抽取原型，未启用普通玩家/生产掉落。
+- **编号说明**：D137 已占用；本条按 **D138** 落地；下一号 **D139**。
+
+## D139 — P5 拆解机漏斗送入菜单链与机器移除恢复回归
+
+- **日期**：2026-12-19
+- **背景**：接 #119 Owner 裁决的验收口径「漏斗送入后能参与同一取料流程」，以及 D130/D131 的机器缺失/pending 清理边界：D129 的漏斗测试只直接调用 `machine.processFirst`，未覆盖真实菜单+机器账本路径；D130/D131 覆盖了内容变更/余额不足，未覆盖机器被破坏后 pending 清理与掉落物不丢失。本片只补测试，不改产品代码/服务端行为/物品/定价/客户端。
+- **实现**：仅修改 `src/main/java/dev/g2xmc/player/DisassemblyMenuGameTest.java`，新增 2 条 GameTest（该类增至 7 条，`Disassembly.java` 等生产代码未改）：`hopperInsertedStackProcessesThroughMachineMenuAndLedger` 用真实 `Blocks.HOPPER` + `HopperBlockEntity.pushItemsTick` 将带 `RecycleAmount(9)` 的栈送入机器槽 0，经 `DisassemblyMenu.openFor` + `menu.disassembleRequest(0)` + `menu.accept` 走生产机器账本，断言 DISMANTLED、输入消耗、scrap=9、pending 清空且 completed 回执存在，重放返回 REPLAYED 不重复入账；`destroyedMachineClearsPendingWithoutSwallowingDroppedStack` 先 `openFor` 并 `prepareMachine` 记录 pending，再 `helper.destroyBlock` 破坏机器并确认容器栈以 `RecycleAmount(9)` 掉落，随后菜单 `accept` 因 `stillValid` 拒绝、`Disassembly.commit` 返回 INVALID_INPUT、pending/completed 均清空且 scrap=0、掉落栈仍存活未吞。
+- **测试**：本机 **437 单测 / 48 类、`All 324 required tests passed`**；反向验证：临时在 `Disassembly.commitMachine` 的机器缺失分支移除 `ledger.removePending(requestId)` → “a missing machine must clear pending without consuming or crediting”精确失败，恢复后 324/324。
+- **NOT RUN**：真实客户端/菜单渲染/网络/专服存档重启/双客户端、正式 515 行物品定义/Item.Properties/注册/组件生成、生产定价/舍入、外部漏斗从拆解机抽取规则、普通玩家入口；本片未新增生产行为。
+- **编号说明**：D138 已占用；本条按 **D139** 落地；下一号 **D140**。
+
+## D140 — P4 品质颜色显示与四件测试补给品质
+
+- **日期**：2026-12-19
+- **背景**：D114 首个品质切片只给野战外套写 GOOD；D118 原值报告已解码六档品质颜色（`equipment_enums.json` 的 `STR_EQ_LV_color`：0xCCCCCC / 0x0ECC0F / 0x0841CC / 0xCC1A7D / 0xCC6108 / 0xCC0909），但客户端提示只有纯文本；`/g2 kit` 固定测试补给只给外套写品质，另外三件锚点装备没有品质。本片只把解码颜色接入枚举/客户端品质提示，并把固定测试补给的 GOOD 品质覆盖到四件锚点（外套保留 VIT+2 词条）；不改基础属性、价格、词条、掉落、普通玩家入口或现有 662 件未注册装备。
+- **实现**：`EquipmentQuality` 增加 `color` 字段与 `color()` 访问器，六档使用上面已解码 RGB（由解码 float×255 核对）；客户端 `G2xmcClient` 的 `ItemTooltipCallback` 对品质提示行使用 `.withStyle(style -> style.withColor(quality.color()))`。`G2Commands` 抽出包内 `grantKit(ServerPlayer)`（命令 `/g2 kit` 调它，内容/顺序/64 scrap/武器槽填充与以前一致），对 `FIELD_JACKET/FIELD_PANTS/FIELD_BOOTS/LUCKY_CHARM` 均写 `GOOD` 品质；仅外套继续写 `EquipmentAffix(2)`。无新物品、无语言/协议/键位/服务端行为变化。
+- **测试**：`EquipmentQualityGameTest` 既有用例增加六档颜色断言（0xCCCCCC/0x0ECC0F/0x0841CC/0xCC1A7D/0xCC6108/0xCC0909）；新增 `G2KitGameTest.kitGivesAllAnchorsGoodQualityAndKeepsJacketAffix`：调用 `G2Commands.grantKit`，断言四件锚点都在背包且为 GOOD 品质、外套保留 VIT+2、其余三件无 affix、scrap=64。本机 **437 单测 / 48 类、`All 325 required tests passed`**；反向验证：临时不为长裤写 GOOD 品质 → “field pants must carry the GOOD kit quality, got Optional.empty”精确失败，恢复后 325/325。
+- **NOT RUN**：真实客户端 tooltip 颜色渲染/字体/中文宽度、真实 `/g2 kit` 管理员命令链路与权限源码路径、其余 662 件装备品质/属性/价格/掉落/词条随机、普通玩家获取入口、真实存档重启/多人；本片不宣称客户端画面已实测。
+- **编号说明**：D139 已占用；本条按 **D140** 落地；下一号 **D141**。
+
+## D141 — P4 固定种子掉落表写入品质组件原型
+
+- **日期**：2026-12-19
+- **背景**：D119 的 `SeededLootTable` 能做固定种子物品/数量抽取，D138 的 `FormalQualityWeights` 能做固定种子六档品质抽取，D140 的 `EquipmentQuality` 已可用于物品栈；但两者尚未串联，掉落栈不会带品质。本片提供纯函数原型：同一张表、同一 seed、同一 roll 数生成确定的物品/数量并为每个栈写入所选品质组件；不接生产掉落/保底（遵守 #118 不自创）、不选 small/normal/big cohort/等级门控、不注册物品、不改现有掉落/客户端。
+- **实现**：新增 `dev.g2xmc.loot.QualityLootRoll`：`Rolled(ItemStack stack, EquipmentQuality quality)` 防御复制并拒绝空栈；`roll(table, seed, rolls, qualities)` 校验非空/rolls>=0，调用 `SeededLootTable.roll(table, seed, rolls)` 保持物品/数量基线，再以 `RandomSource.create(seed ^ 0x9E3779B97F4A7C15L)` 派生独立确定性品质流，每个栈 `nextLong()` 交给 `FormalQualityWeights.roll` 选档，`EquipmentQuality.setOn(stack)` 写入组件后返回不可变结果列表；rolls=0 返回空列表。无生产调用方；`fabric.mod.json` 注册新 GameTest。
+- **测试**：新增 `QualityLootRollGameTest.qualityLootRollIsDeterministicAndTagsStacks`：固定夹具表（`junk_valuable` 权重1/1个 + `ammo_recyclable` 权重1/2个）seed 12345 滚32次；断言结果物品/数量与 `SeededLootTable.roll` 基线逐项一致、每个栈可读出与返回值一致的 `EquipmentQuality` 组件、同 seed 两次结果物品/数量/品质完全一致、32次覆盖至少2档、0 roll 为空、负 roll 拒绝。本机 **437 单测 / 48 类、`All 326 required tests passed`**；反向验证：临时移除 `quality.setOn(stack)` → “roll 0 must carry its recorded quality component”精确失败，恢复后 326/326。
+- **NOT RUN**：生产敌人/宝箱/商店/任务掉落接线、保底规则（按 #118 不自创）、small/normal/big 档位映射、等级门控、实际物品定义/注册/Item.Properties、客户端/存档重启/多人；本片只是原型，未启用普通玩家/生产掉落。
+- **编号说明**：D140 已占用；本条按 **D141** 落地；下一号 **D142**。

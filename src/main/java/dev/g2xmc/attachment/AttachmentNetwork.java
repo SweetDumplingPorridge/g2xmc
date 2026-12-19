@@ -329,7 +329,8 @@ public final class AttachmentNetwork {
 		MODIFIED_ATTACHMENT,
 		SLOT_OCCUPIED,
 		NO_ATTACHMENT,
-		INVENTORY_FULL;
+		INVENTORY_FULL,
+		INCOMPATIBLE_GUN;
 
 		/** True for the two outcomes that mutated a stack. */
 		public boolean changed() {
@@ -359,6 +360,7 @@ public final class AttachmentNetwork {
 				case SLOT_OCCUPIED -> SLOT_OCCUPIED;
 				case NO_ATTACHMENT -> NO_ATTACHMENT;
 				case INVENTORY_FULL -> INVENTORY_FULL;
+				case INCOMPATIBLE_GUN -> INCOMPATIBLE_GUN;
 			};
 		}
 	}

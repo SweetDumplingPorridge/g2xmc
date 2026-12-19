@@ -63,6 +63,21 @@ public final class G2Components {
 							.build());
 
 	/**
+	 * Equipment set membership on an equipment stack (D118 first slice).
+	 *
+	 * <p>Persisted and network-synchronised; an absent component is the old
+	 * non-set behaviour. Only the field armour fixture currently carries it.
+	 */
+	public static final DataComponentType<dev.g2xmc.equipment.EquipmentSet> EQUIPMENT_SET =
+			Registry.register(
+					net.minecraft.core.registries.BuiltInRegistries.DATA_COMPONENT_TYPE,
+					G2xmc.id("equipment_set"),
+					DataComponentType.<dev.g2xmc.equipment.EquipmentSet>builder()
+							.persistent(dev.g2xmc.equipment.EquipmentSet.CODEC)
+							.networkSynchronized(dev.g2xmc.equipment.EquipmentSet.STREAM_CODEC)
+							.build());
+
+	/**
 	 * Stat points granted by an equipped item (stat id -> points).
 	 *
 	 * <p>Equipment in this mod grants stat points instead of armour: the defensive
@@ -93,6 +108,22 @@ public final class G2Components {
 					.persistent(dev.g2xmc.attachment.WeaponAttachments.CODEC)
 					.networkSynchronized(dev.g2xmc.attachment.WeaponAttachments.STREAM_CODEC)
 					.build());
+
+	/**
+	 * Per-item disassembly recycle amount (D129 first slice).
+	 *
+	 * <p>Persisted and network-synchronised; an absent component means zero and
+	 * the machine skips the stack. Item definitions may stamp this from decoded
+	 * data later; tests stamp fixture values separately.
+	 */
+	public static final DataComponentType<dev.g2xmc.player.RecycleAmount> RECYCLE_AMOUNT =
+			Registry.register(
+					net.minecraft.core.registries.BuiltInRegistries.DATA_COMPONENT_TYPE,
+					G2xmc.id("recycle_amount"),
+					DataComponentType.<dev.g2xmc.player.RecycleAmount>builder()
+							.persistent(dev.g2xmc.player.RecycleAmount.CODEC)
+							.networkSynchronized(dev.g2xmc.player.RecycleAmount.STREAM_CODEC)
+							.build());
 
 	private G2Components() {
 	}
