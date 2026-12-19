@@ -17,6 +17,9 @@ import net.minecraft.world.item.ItemStack;
  * drop table is chosen here. When the stored misses have reached the threshold,
  * the next call rolls the guaranteed table once and clears that table's
  * counter; otherwise it rolls the normal table and records a hit or a miss.
+ *
+ * <p>D134: this is an unattached prototype and not a formal original rule; the
+ * #118 owner ruling confirms the original game has no equipment-drop pity.
  */
 public final class PityLoot {
 	/** Caller-owned rule: tracked table id, miss threshold and guaranteed table. */
