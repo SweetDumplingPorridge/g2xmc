@@ -143,6 +143,7 @@
 | [D140](#d140--p4-品质颜色显示与四件测试补给品质) | 2026-12-19 | P4 品质补片：`EquipmentQuality` 接入解码颜色并在客户端品质提示着色；固定 `/g2 kit` 给四件锚点写 GOOD 品质（外套保留 VIT+2） | 已实现（已合入 #183 `2df01b7`）；颜色断言 + `G2KitGameTest` 1 条；437 单测 / 48 类、325 GameTest；真实客户端渲染/普通玩家/全 666 品质/属性价格掉落 NOT RUN |
 | [D141](#d141--p4-固定种子掉落表写入品质组件原型) | 2026-12-19 | P4 原型：`QualityLootRoll` 结合固定种子掉落表与正式品质权重，为每次掉落栈写入 `EquipmentQuality` 组件；不接生产掉落/保底/物品生成 | 已实现（已合入 #185 `02250f9`）；`QualityLootRollGameTest` 1 条；437 单测 / 48 类、326 GameTest；生产掉落/保底/cohort/等级门控/物品生成/客户端 NOT RUN |
 | [D142](#d142--p4-品质相关审核-p3-收尾) | 2026-12-19 | P4 补片：品质权重加载器精确整数/类型校验与测试补强；`QualityLootRoll` 重复结果组件与空栈拒绝测试；`G2KitGameTest` 三件无 affix 显式断言 | 已实现（已合入 #187 `5287d14`）；无玩法/资源变化；437 单测 / 48 类、326 GameTest；生产/客户端 NOT RUN |
+| [D143](#d143--p5-测试补给加入拆解机回收夹具) | 2026-12-19 | P5 补片：固定管理员 `/g2 kit` 增加 `RecycleAmount(5)` 的 3 件弹药回收品测试栈与 2 件未标记零回收量对照栈，方便实机验证拆解机；不接正式产出/定价 | 已实现（Draft PR，分支 `feat/20261219-kit-recycle-fixture`，基线 `9ca3aed`）；`G2KitGameTest` 扩断言；437 单测 / 48 类、326 GameTest；真实命令链路/客户端/正式物品/定价 NOT RUN |
 
 ---
 
@@ -3874,3 +3875,12 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
 - **测试**：`FormalQualityWeightsGameTest` 将恒真 `Long.MIN_VALUE` 自比改为 seed 42 的确定性检查，并新增 4 个畸形表拒绝：weights 非数组、code=0.5、weight 字符串、schema 字符串；`QualityLootRollGameTest` 改为断言第二个 `Rolled` 栈也带对应品质组件，并新增 `new Rolled(ItemStack.EMPTY, GOOD)` 被拒绝；`G2KitGameTest` 明确断言长裤/靴子/幸运符均存在且无 affix。本机 **437 单测 / 48 类、`All 326 required tests passed`**；反向验证：临时把 `requiredInt` 改为 `getAsInt()` 容忍小数截断 → “malformed quality weights must be rejected: quality weight row has invalid integer code”精确失败，恢复后 326/326。
 - **NOT RUN**：生产掉落/保底/cohort/等级门控/物品定义注册/客户端/存档重启/多人；未改任何资源或玩法行为。
 - **编号说明**：D141 已占用；本条按 **D142** 落地；下一号 **D143**。
+
+## D143 — P5 测试补给加入拆解机回收夹具
+
+- **日期**：2026-12-19
+- **背景**：D123 起拆解机的固定 5 scrap 仅作为测试夹具；D140 之后 `/g2 kit` 给管理员机器/锚点装备，但没有带 `RecycleAmount` 的输入栈，管理员无法仅靠固定测试补给实机验证机器；D136 的正式 515 行回收表尚未接物品定义/注册。本片只在固定管理员 `/g2 kit` 测试补给中增加两件测试栈：`AMMO_RECYCLABLE` 3 个并写入测试用 `RecycleAmount(5)`（D123 同一测试值，不是正式产出），以及未标记 `JUNK_VALUABLE` 2 个作为零回收量对照；不改变机器逻辑、正式回收表、物品注册/组件生成、定价或普通玩家入口。
+- **实现**：`G2Commands.grantKit` 在机器方块物品之后追加两栈：`new ItemStack(G2Items.AMMO_RECYCLABLE, 3)` 写 `new RecycleAmount(5)`；`new ItemStack(G2Items.JUNK_VALUABLE, 2)` 不写组件（0）。其余 kit 内容、顺序（在两件方块物品后新增）、GOOD 品质四锚点、外套 VIT+2、64 scrap、武器槽填充与权限/消息保持不变；无协议/键位/客户端改动。
+- **测试**：`G2KitGameTest.kitGivesAllAnchorsGoodQualityAndKeepsJacketAffix` 增加断言：找到 `AMMO_RECYCLABLE` 栈数量 3 且 `RecycleAmount.of == 5`；找到 `JUNK_VALUABLE` 栈数量 2 且 `RecycleAmount.of == 0`；保留既有四锚点品质/affix/scrap 断言。本机 **437 单测 / 48 类、`All 326 required tests passed`**；反向验证：临时移除 `new RecycleAmount(5).setOn(recyclableFixture)` → “the kit recycle fixture must carry recycle amount 5”精确失败，恢复后 326/326。
+- **NOT RUN**：真实 `/g2 kit` 管理员命令链路/权限源码路径、真实客户端菜单/拆解流程/存档重启/双客户端、正式 515 行物品定义/Item.Properties/注册/组件生成、生产定价/舍入、普通玩家入口；测试 5 值保持测试专用、未混入正式表。
+- **编号说明**：D142 已占用；本条按 **D143** 落地；下一号 **D144**。

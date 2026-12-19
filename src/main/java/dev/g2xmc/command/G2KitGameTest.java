@@ -3,6 +3,7 @@ package dev.g2xmc.command;
 import dev.g2xmc.equipment.EquipmentAffix;
 import dev.g2xmc.equipment.EquipmentQuality;
 import dev.g2xmc.player.Profiles;
+import dev.g2xmc.player.RecycleAmount;
 import dev.g2xmc.registry.G2Items;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -54,6 +55,15 @@ public final class G2KitGameTest {
 			expectNoAffix(helper, player, G2Items.FIELD_PANTS, "field pants");
 			expectNoAffix(helper, player, G2Items.FIELD_BOOTS, "field boots");
 			expectNoAffix(helper, player, G2Items.LUCKY_CHARM, "lucky charm");
+			ItemStack recyclable = find(player, G2Items.AMMO_RECYCLABLE);
+			helper.assertTrue(!recyclable.isEmpty() && recyclable.getCount() == 3,
+					"the kit must contain the three-item recyclable fixture stack");
+			helper.assertTrue(RecycleAmount.of(recyclable) == 5L,
+					"the kit recycle fixture must carry recycle amount 5");
+			ItemStack zeroControl = find(player, G2Items.JUNK_VALUABLE);
+			helper.assertTrue(!zeroControl.isEmpty() && zeroControl.getCount() == 2
+							&& RecycleAmount.of(zeroControl) == 0L,
+					"the kit must contain the unmarked zero-recycle control stack");
 			helper.assertTrue(Profiles.get(player).scrap == 64L,
 					"the kit must still credit its fixed 64 scrap");
 			helper.succeed();

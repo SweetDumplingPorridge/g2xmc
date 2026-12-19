@@ -229,6 +229,11 @@ Owner ruling recorded for the disassembly workstation (D129 first slice):
   credit) and machine destruction clearing machine pending without swallowing
   the dropped stack. Test-only change; real client/world restart/515 item
   definitions/pricing remain NOT RUN.
+- D143 status: the fixed admin `/g2 kit` test supply now also contains a
+  test-only `AMMO_RECYCLABLE` x3 stack with `RecycleAmount(5)` and an unmarked
+  `JUNK_VALUABLE` x2 zero-control stack, so the machine can be exercised
+  without extra commands. The 5 value is test-only and is not formal pricing;
+  real command/client paths and formal item definitions remain NOT RUN.
 - D137 status: the D136 loader/generator checks are tightened (section
   whitelist, field/catalogue-id rules, strict numeric parsing, counts and
   `total_rows` checks, no NPE on missing fields; generator rejects malformed
