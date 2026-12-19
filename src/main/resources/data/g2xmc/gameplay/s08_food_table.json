@@ -1,0 +1,62 @@
+{
+ "schema": 1,
+ "source": "v1.0.52 LT_EX_drop_food_S08_random_array; decoded via tools/gameplay/decoded/item_tables.json#use",
+ "note": "Original S08 food candidate global ids only with decoded name/kind_enum. No nutrition/effect, item definition, Item.Properties, registration, random selection order or kill-drop wiring is implied; test fixtures remain separate. Global id 667 is excluded by the original list.",
+ "foods": [
+  {
+   "global_id": 668,
+   "name": "烤土司",
+   "kind_enum": "NewEnumerator3"
+  },
+  {
+   "global_id": 672,
+   "name": "烤土豆",
+   "kind_enum": "NewEnumerator3"
+  },
+  {
+   "global_id": 674,
+   "name": "咸水角",
+   "kind_enum": "NewEnumerator3"
+  },
+  {
+   "global_id": 675,
+   "name": "洋葱圈",
+   "kind_enum": "NewEnumerator3"
+  },
+  {
+   "global_id": 676,
+   "name": "牛角面包",
+   "kind_enum": "NewEnumerator3"
+  },
+  {
+   "global_id": 680,
+   "name": "袋装曲奇",
+   "kind_enum": "NewEnumerator3"
+  },
+  {
+   "global_id": 681,
+   "name": "糊塌子",
+   "kind_enum": "NewEnumerator3"
+  },
+  {
+   "global_id": 682,
+   "name": "鲷鱼烧",
+   "kind_enum": "NewEnumerator3"
+  },
+  {
+   "global_id": 691,
+   "name": "迅捷能量饮料",
+   "kind_enum": "NewEnumerator3"
+  },
+  {
+   "global_id": 692,
+   "name": "干面包",
+   "kind_enum": "NewEnumerator3"
+  },
+  {
+   "global_id": 714,
+   "name": "椰蓉",
+   "kind_enum": "NewEnumerator3"
+  }
+ ]
+}
