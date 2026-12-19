@@ -109,6 +109,18 @@ class S08FoodTableGeneratorTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "row 668 has invalid price_money"):
                 generator.build(write(boolean_money))
 
+    def test_numeric_contract_accepts_numbers_and_strings_but_rejects_bool_nonfinite(self):
+        self.assertEqual(0.0, generator.numeric(0))
+        self.assertEqual(1.0, generator.numeric(1))
+        self.assertEqual(1.5, generator.numeric(1.5))
+        self.assertEqual(0.0, generator.numeric("+0"))
+        self.assertEqual(0.0, generator.numeric("+0.0"))
+        self.assertEqual(2.5, generator.numeric("2.5"))
+        for bad in (True, False, None, object(), "abc", "nan", "inf", "-inf",
+                    "1e999", float("nan"), float("inf"), float("-inf")):
+            with self.assertRaises(ValueError):
+                generator.numeric(bad)
+
 
 if __name__ == "__main__":
     unittest.main()

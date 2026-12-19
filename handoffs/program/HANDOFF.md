@@ -89,6 +89,7 @@
 
 | PR | 分支 / worktree | tip | 状态 |
 | --- | --- | --- | --- |
+| **#211** | `test/20261219-layout-and-numeric-boundaries` / `.wt/layout-and-numeric-boundaries` | `846b85d` → base `1076b43` | **Draft**；**D154**：测试硬化：pitch23 宽度345/352/353行数/bar避让 + S08 numeric()契约（数字/+0接受，bool/非有限拒绝）；无生产/资源变化；**437 单测 / 48 类、334 GameTest、Python 36 tests**；真实渲染/S08物品 NOT RUN |
 | **#209** | `feat/20261219-s08-death-order-preview` / `.wt/s08-death-order-preview` | `e27c6a4` → main `324cb51` | **已合入**（squash）；**D153**：S08 死亡顺序预览（`LT_loot_update`先于计杀）：阈值击只武装下一杀、下一杀返回候选后清就绪回2；不生成物品/不接生产；`S08FoodDeathOrderGameTest` 1 条；**437 单测 / 48 类、333 GameTest**；真实掉落/物品/客户端 NOT RUN |
 | **#207** | `fix/20261219-s08-metadata-review-followups` / `.wt/s08-metadata-review-followups` | `86f39cd` → main `f0eb770` | **已合入**（squash）；**D152**：S08 元数据审核 P3 收尾：生成器拒 bool 当数值、Python 源值回归独立解码换算、javadoc补齐、移除恒真667自检；无资源/玩法变化；**437 单测 / 48 类、332 GameTest、Python 35 tests**；营养/效果/物品/掉落/客户端 NOT RUN |
 | **#205** | `feat/20261219-s08-food-metadata` / `.wt/s08-food-metadata` | `efaefb3` → main `cb99669` | **已合入**（squash）；**D151**：S08 正式食物表补齐解码 `rarity_enum/price_money/price_bullet` 并严格源/加载校验（668 rarity4/30/0、672 rarity3/30）；不定义营养/效果/物品/掉落；**437 单测 / 48 类、332 GameTest、Python 35 tests**；营养/效果/物品/掉落/客户端 NOT RUN |

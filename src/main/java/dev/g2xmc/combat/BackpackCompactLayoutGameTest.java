@@ -52,4 +52,30 @@ public final class BackpackCompactLayoutGameTest {
 						+ " bottom=" + nonSideBottom + " actionY=" + nonSide.actionY());
 		helper.succeed();
 	}
+
+	@GameTest(maxTicks = 40)
+	public void compactPitch23WidthsReserveEatingBarWithNoOverlap(GameTestHelper helper) {
+		int[] widths = {345, 352, 353};
+		int[] expectedX = {6, 9, 10};
+		for (int index = 0; index < widths.length; index++) {
+			BackpackLayout layout = BackpackLayout.fit(widths[index], 168);
+			helper.assertTrue(layout.pitch() == 23 && layout.width() == 333
+							&& layout.height() == 152 && layout.y() == 8
+							&& layout.x() == expectedX[index] && layout.side() && layout.compact(),
+					"width " + widths[index] + " must use pitch 23 compact side geometry, got " + layout);
+			int barY = layout.actionY() - 8;
+			helper.assertTrue(layout.actionY() == 117 && barY == 109,
+					"width " + widths[index] + " must place bar at y=109");
+			int rows = layout.compactRows(5, true, true);
+			int bottom = layout.compactListY() + rows * ROW_HEIGHT + STATUS_HEIGHT;
+			helper.assertTrue(rows == 3 && bottom == 93 && bottom <= barY,
+					"width " + widths[index] + " must reserve the eating bar: rows=" + rows
+							+ " bottom=" + bottom + " barY=" + barY);
+			int rowsWithoutBar = layout.compactRows(5, true, false);
+			int bottomWithoutBar = layout.compactListY() + rowsWithoutBar * ROW_HEIGHT + STATUS_HEIGHT;
+			helper.assertTrue(rowsWithoutBar == 4 && bottomWithoutBar == 111 && bottomWithoutBar > barY,
+					"width " + widths[index] + " without the bar guard would reach 4 rows/111 over 109");
+		}
+		helper.succeed();
+	}
 }
