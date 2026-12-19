@@ -151,7 +151,7 @@
 | [D148](#d148--p4-窄屏背包进食进度条避让与布局几何回归) | 2026-12-19 | P4 补片：按 #120 的 381×180/336×168 目标修正紧凑侧栏展开列表遮住进食进度条的问题；布局几何移到 common 并加 GameTest；不改协议/服务端/键位 | 已实现（已合入 #199 `0eb136a`）；`BackpackLayout` 公共化 + 防遮挡 guard；`BackpackCompactLayoutGameTest` 1 条；437 单测 / 48 类、330 GameTest；真实客户端渲染 NOT RUN |
 | [D149](#d149--p4-s08-天赋等级服务与资格组合) | 2026-12-19 | P4 服务片：把现有 `survival_008` 天赋等级接入 S08 计数/阈值/就绪/掉落选择组合；等级>0 视为天赋开启；仍不接真实击杀/掉落或物品注册 | 已实现（已合入 #201 `8f0937f`）；`S08FoodService` + `S08FoodServiceGameTest` 1 条；437 单测 / 48 类、331 GameTest；击杀/掉落/物品/S8_on独立开关/客户端 NOT RUN |
 | [D150](#d150--p5-正式装备价格基数与回收候选中点) | 2026-12-19 | P5 数据/校验片：把解码 `table_price_info` 六档原始基数落成正式只读资源，并计算只读回收候选中点（原始枚举→弹药基数×raw×1.05；非装备直接 raw）；不定义正式整数产出/舍入/机器接线 | 已实现（已合入 #203 `819579a`）；`gen_price_bases.py` + `price_bases.json`；`FormalPriceBases` + `RecycleMidpoint` + GameTest；437 单测 / 48 类、332 GameTest、Python 35 tests；正式整数产出/舍入/机器/物品 NOT RUN |
-| [D151](#d151--p4-s08-食物候选表补齐原始稀有度与价格字段) | 2026-12-19 | P4 数据片：S08 正式食物表补齐解码 `rarity_enum`/`price_money`/`price_bullet` 并严格校验；不定义营养/效果/概率/物品注册/掉落 | 已实现（Draft PR，分支 `feat/20261219-s08-food-metadata`，基线 `b51079e`）；生成器/资源/加载器/GameTest 更新；437 单测 / 48 类、332 GameTest、Python 35 tests；营养/效果/物品/掉落/客户端 NOT RUN |
+| [D151](#d151--p4-s08-食物候选表补齐原始稀有度与价格字段) | 2026-12-19 | P4 数据片：S08 正式食物表补齐解码 `rarity_enum`/`price_money`/`price_bullet` 并严格校验；不定义营养/效果/概率/物品注册/掉落 | 已实现（已合入 #205 `cb99669`）；生成器/资源/加载器/GameTest 更新；437 单测 / 48 类、332 GameTest、Python 35 tests；营养/效果/物品/掉落/客户端 NOT RUN |
 
 ---
 
