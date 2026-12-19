@@ -272,6 +272,11 @@ Owner ruling recorded for the disassembly workstation (D129 first slice):
   other pieces have no affix). Basic stats/prices/affixes/drops/ordinary entry
   and the other 662 equipment items remain unchanged; real client tooltip
   rendering and `/g2 kit` command runtime remain NOT RUN.
+- D141 status: `QualityLootRoll` links the fixed-seed `SeededLootTable` item roll
+  with `FormalQualityWeights` and writes the chosen `EquipmentQuality` component
+  onto each rolled stack deterministically from the same seed. It is an
+  unattached prototype; production drops, pity, cohort mapping, level gates,
+  item definitions/registration and clients remain NOT RUN.
 
 ### 7.6 Combat backpack narrow pickup feedback (D135)
 
