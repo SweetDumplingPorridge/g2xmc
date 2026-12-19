@@ -1,0 +1,43 @@
+{
+ "schema": 1,
+ "source": "tools/gameplay/decoded/equipment_affixes.json#table_loot_LV_random",
+ "note": "Decoded original six-tier quality drop weights only. No small/normal/big cohort mapping, level gate, drop table, pity rule or item generation is implied; test fixtures remain separate.",
+ "weights": [
+  {
+   "quality": "bad",
+   "code": 0,
+   "source_id": "LV_1_bad",
+   "weight": 0.36893999576568604
+  },
+  {
+   "quality": "normal",
+   "code": 1,
+   "source_id": "LV_2_nomal",
+   "weight": 0.30847999453544617
+  },
+  {
+   "quality": "good",
+   "code": 2,
+   "source_id": "LV_3_good",
+   "weight": 0.22924000024795532
+  },
+  {
+   "quality": "very_good",
+   "code": 3,
+   "source_id": "LV_4_very_good",
+   "weight": 0.0646200031042099
+  },
+  {
+   "quality": "epic",
+   "code": 4,
+   "source_id": "LV_5_epic",
+   "weight": 0.021539999172091484
+  },
+  {
+   "quality": "forget",
+   "code": 5,
+   "source_id": "LV_6_forget",
+   "weight": 0.007180000189691782
+  }
+ ]
+}
