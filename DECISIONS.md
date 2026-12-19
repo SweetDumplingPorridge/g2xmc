@@ -148,7 +148,7 @@
 | [D145](#d145--p4-s08-食物保底计数状态机与持久化原型) | 2026-12-19 | P4 原作保底首片：按 v1.0.52 静态证据实现 S08 基础求生训练计数状态（30/20/10 阈值、就绪写 1、下一次击杀从 2 起算）与玩家持久化；不接击杀/食物掉落/物品/客户端 | 已实现（已合入 #193 `7f3274a`）；`S08FoodTalent` + `Profiles.S08_FOOD_TALENT`；`S08FoodTalentGameTest` 1 条；437 单测 / 48 类、327 GameTest；击杀/掉落/食物物品/存档实机 NOT RUN |
 | [D146](#d146--p4-s08-原始食物候选清单正式资源与严格加载) | 2026-12-19 | P4 数据片：把原作 S08 的 11 个食物 global id 落成正式只读资源并从解码 `use` 表校验；附严格加载器与畸形拒绝；不定义营养/效果/物品/随机算法/掉落接线 | 已实现（已合入 #195 `ed718cc`）；`gen_s08_food_table.py` + `s08_food_table.json`；`FormalS08FoodTable` + `FormalS08FoodTableGameTest`；437 单测 / 48 类、328 GameTest；食物物品/掉落/客户端 NOT RUN |
 | [D147](#d147--p4-s08-掉落资格与固定种子选择原型) | 2026-12-19 | P4 原型：按原作 `check_S_8_EX_food_drop` 的 `S8_on && S8_is_enable` 与包含式 `RandomIntegerInRange(0,lastIndex)`，用正式 11 食物表与固定种子选出候选 global id；不清就绪、不改状态、不生成物品/不接生产 | 已实现（已合入 #197 `e47fe98`）；`S08FoodDrop` + `S08FoodDropGameTest` 1 条；437 单测 / 48 类、329 GameTest；真实掉落/因果 RNG/物品/客户端 NOT RUN |
-| [D148](#d148--p4-窄屏背包进食进度条避让与布局几何回归) | 2026-12-19 | P4 补片：按 #120 的 381×180/336×168 目标修正紧凑侧栏展开列表遮住进食进度条的问题；布局几何移到 common 并加 GameTest；不改协议/服务端/键位 | 已实现（Draft PR，分支 `fix/20261219-backpack-eating-bar-layout`，基线 `f028717`）；`BackpackLayout` 公共化 + 防遮挡 guard；`BackpackCompactLayoutGameTest` 1 条；437 单测 / 48 类、330 GameTest；真实客户端渲染 NOT RUN |
+| [D148](#d148--p4-窄屏背包进食进度条避让与布局几何回归) | 2026-12-19 | P4 补片：按 #120 的 381×180/336×168 目标修正紧凑侧栏展开列表遮住进食进度条的问题；布局几何移到 common 并加 GameTest；不改协议/服务端/键位 | 已实现（已合入 #199 `0eb136a`）；`BackpackLayout` 公共化 + 防遮挡 guard；`BackpackCompactLayoutGameTest` 1 条；437 单测 / 48 类、330 GameTest；真实客户端渲染 NOT RUN |
 
 ---
 
