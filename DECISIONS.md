@@ -147,6 +147,7 @@
 | [D144](#d144--p5-正式回收映射源值回归与原始品质枚举保留) | 2026-12-19 | P5 数据回归：装备正式回收行保留原始 `quality_enum`；补源值对齐测试核对 666 装备中点（含 144/2/395 与杂物 771），不定义正式产出/取整 | 已实现（已合入 #191 `c1f0bb1`）；`recycle_table.json` 增 `quality_enum`；`FormalRecycleTable` 严格要求；`test_recycle_table.py` 源值对齐；437 单测 / 48 类、326 GameTest；正式产出/注册/客户端 NOT RUN |
 | [D145](#d145--p4-s08-食物保底计数状态机与持久化原型) | 2026-12-19 | P4 原作保底首片：按 v1.0.52 静态证据实现 S08 基础求生训练计数状态（30/20/10 阈值、就绪写 1、下一次击杀从 2 起算）与玩家持久化；不接击杀/食物掉落/物品/客户端 | 已实现（已合入 #193 `7f3274a`）；`S08FoodTalent` + `Profiles.S08_FOOD_TALENT`；`S08FoodTalentGameTest` 1 条；437 单测 / 48 类、327 GameTest；击杀/掉落/食物物品/存档实机 NOT RUN |
 | [D146](#d146--p4-s08-原始食物候选清单正式资源与严格加载) | 2026-12-19 | P4 数据片：把原作 S08 的 11 个食物 global id 落成正式只读资源并从解码 `use` 表校验；附严格加载器与畸形拒绝；不定义营养/效果/物品/随机算法/掉落接线 | 已实现（已合入 #195 `ed718cc`）；`gen_s08_food_table.py` + `s08_food_table.json`；`FormalS08FoodTable` + `FormalS08FoodTableGameTest`；437 单测 / 48 类、328 GameTest；食物物品/掉落/客户端 NOT RUN |
+| [D147](#d147--p4-s08-掉落资格与固定种子选择原型) | 2026-12-19 | P4 原型：按原作 `check_S_8_EX_food_drop` 的 `S8_on && S8_is_enable` 与包含式 `RandomIntegerInRange(0,lastIndex)`，用正式 11 食物表与固定种子选出候选 global id；不清就绪、不改状态、不生成物品/不接生产 | 已实现（Draft PR，分支 `feat/20261219-s08-food-drop`，基线 `95ca00e`）；`S08FoodDrop` + `S08FoodDropGameTest` 1 条；437 单测 / 48 类、329 GameTest；真实掉落/因果 RNG/物品/客户端 NOT RUN |
 
 ---
 
@@ -3914,3 +3915,12 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
 - **测试**：Python `test_s08_food_table.py` 2 条：committed 资源深相等生成结果；11 个 id 精确顺序（668/672/674/675/676/680/681/682/691/692/714）、无 667、name/kind_enum 与解码 `use` 行逐项一致；坏源行（缺 668、空 name、缺 kind_enum）被拒。Java `FormalS08FoodTableGameTest` 校验当前资源 11 条/顺序/不含667/668 的 kind=NewEnumerator3/714 存在/非 S08 id 不在表；valid 11 行可解析，并拒绝 schema=2、仅 10 行、重复 id、667、空 name、缺 kind_enum、错误顺序（含对应精确消息）。本机 **437 单测 / 48 类、`All 328 required tests passed`、`test_s08_food_table.py` 2 tests OK**；反向验证临时放开 667 拒绝 → “rejection should mention 'S08 food list must not include 667', got: S08 food order must match original list at index 10, got 667”失败，恢复后 328/328。
 - **NOT RUN**：随机抽取/顺序算法（原列表 RNG 实现未核对）、11 种食物的营养/效果、物品定义/`Item.Properties`/配方/模型/贴图/注册、真实掉落接线与击杀事件、S8_on/S8_LV 天赋解锁、客户端/存档重启/多人、1.0.54 与实机；本片只做正式候选数据资源和严格读取，不改变任何玩法。
 - **编号说明**：D145 已占用；本条按 **D146** 落地；下一号 **D147**。
+
+## D147 — P4 S08 掉落资格与固定种子选择原型
+
+- **日期**：2026-12-19
+- **背景**：D145 已落 S08 计数/就绪状态，D146 已落 11 个食物候选的正式只读表。原作 v1.0.52 静态辅助函数 `check_S_8_EX_food_drop`（`PP_slasher` 抽取，见 scratchpad）显示：只有击杀者为 `Player_BP_Child`（或友方 AI 分支）且 `S8_on == true` 与 `S8_is_enable == true` 时，才取列表 `LastIndex` 并调用 `RandomIntegerInRange(0, lastIndex)`（含端点）选 1 个食物，`Array_Add` 到当前掉落数组；该函数**不**清除 `S8_is_enable`/计数，下一次击杀由 `CC_S_08_kill_count` 清零就绪并回 cache=2，且 `LT_loot_update` 先检查 S72 再检查 S08，`API_kill_enemy_P2P` 之后才调用计数函数。此片按此静态规则做未接线、固定种子的选择原型；不改生产掉落、不决定引擎 RNG 对齐、不创建物品、不消耗状态。
+- **实现**：新增 `dev.g2xmc.loot.S08FoodDrop`：`roll(talent, talentOn, seed)` / 可注入表的 `roll(table, talent, talentOn, seed)`；不满足 `talentOn && talent.readyForFoodDrop()` 返回 `Result.none()`（id=0）；否则 `lastIndex = table.size()-1`，用 `RandomSource.create(seed).nextInt(lastIndex+1)`（对应含端点 `0..10` 均匀索引，固定种子原型）从 `FormalS08FoodTable.current()` 取条目并返回 `Result(true, globalId)`。`Result` 校验 selected 时 id≥1、未选中 id=0。**不**修改 `S08FoodTalent` 的 cache/ready、不写玩家附件、不触碰 `NecromorphLoot`/`LootPity`/`PityLoot`/`G2Items`/客户端；class javadoc 标明未接线原型、未接天赋解锁/等级、未注册食物物品、未声称与 Unreal RNG 流逐位一致。
+- **测试**：`S08FoodDropGameTest`（注册 fabric-gametest 入口）覆盖：未就绪时即使 talentOn=true 或 false 都不选；LV3 第 10 杀就绪后 talentOn=false 仍拒绝且不破坏就绪；talentOn=true 在 64 个种子上对同一 seed 重复调用返回相同 id、所选 id 均属于正式 11 行表且≠667、跨 seed 观察到 >1 种食物、调用后 ready/cache=1 不变；再调用 `recordEnemyKill(3)` 清就绪并回 cache=2 后再次不选；`Result` 非法 selected/0 与 unselected/非0 被拒。本机 **437 单测 / 48 类、`All 329 required tests passed`**；反向验证临时固定 index=0 → “seeded S08 rolls must vary across seeds, saw [668]”精确失败，恢复后 329/329。
+- **NOT RUN**：与 `LT_loot_update`→`API_kill_enemy_P2P` 死亡时序的生产接线、真实击杀者/友方 AI 分支、Unreal `RandomIntegerInRange` 与 Minecraft `RandomSource` RNG 流的一致性、11 种食物物品定义/`Item.Properties`/营养/效果/注册/掉落生成、S8_on/S8_LV 解锁与等级来源、六角色存档槽、真实存档重启/多人、客户端/实机与 1.0.54；本片仅选择原型，不改变任何玩法。
+- **编号说明**：D146 已占用；本条按 **D147** 落地；下一号 **D148**。
