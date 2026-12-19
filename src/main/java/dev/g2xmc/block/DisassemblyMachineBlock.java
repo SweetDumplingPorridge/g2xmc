@@ -9,21 +9,29 @@ import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.EntityBlock;
+import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
 
 /**
  * Disassembly workstation block (D123).
  *
- * <p>The menu uses the D122 ledger and the fixed 5-scrap/item test fixture.
- * Production pricing is still unconfirmed, so the block interaction stays
- * gated to the shared gamemaster permission check and the block is only
+ * <p>The D122/D123 menu still uses the fixed 5-scrap/item test fixture while
+ * the D129 built-in container/hopper path is being wired; production pricing
+ * and the full decoded item table are not enabled yet. The block interaction
+ * stays gated to the shared gamemaster permission check and the block is only
  * supplied by the admin kit/creative path; no ordinary crafting or loot entry
  * exists.
  */
-public class DisassemblyMachineBlock extends Block {
+public class DisassemblyMachineBlock extends Block implements EntityBlock {
 	public DisassemblyMachineBlock(Properties properties) {
 		super(properties);
+	}
+
+	@Override
+	public BlockEntity newBlockEntity(BlockPos pos, BlockState state) {
+		return new DisassemblyMachineBlockEntity(pos, state);
 	}
 
 	private static InteractionResult open(Level level, Player player) {
