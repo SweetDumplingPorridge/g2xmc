@@ -89,7 +89,7 @@
 
 | PR | 分支 / worktree | tip | 状态 |
 | --- | --- | --- | --- |
-| **#191** | `feat/20261219-recycle-source-alignment` / `.wt/recycle-source-alignment` | `c9b4d85` → base `e73b950` | **Draft**；**D144**：装备回收行保留原始 `quality_enum`；`FormalRecycleTable` 严格要求；Python 源值对齐测试核对 666 装备中点（144/2/395、杂物 771）；资源增字段；**437 单测 / 48 类、326 GameTest、recycle 4 tests**；正式产出/取整/注册/客户端 NOT RUN |
+| **#191** | `feat/20261219-recycle-source-alignment` / `.wt/recycle-source-alignment` | `3810414` → main `c1f0bb1` | **已合入**（squash）；**D144**：装备回收行保留原始 `quality_enum`；`FormalRecycleTable` 严格要求；Python 源值对齐测试核对 666 装备中点（144/2/395、杂物 771）；资源增字段；**437 单测 / 48 类、326 GameTest、recycle 4 tests**；正式产出/取整/注册/客户端 NOT RUN |
 | **#189** | `feat/20261219-kit-recycle-fixture` / `.wt/kit-recycle-fixture` | `9d70dbe` → main `0704227` | **已合入**（squash）；**D143**：`/g2 kit` 增 `AMMO_RECYCLABLE x3 + RecycleAmount(5)` 测试夹具与未标记 `JUNK_VALUABLE x2` 零对照；`G2KitGameTest` 扩断言；**437 单测 / 48 类、326 GameTest**；真实命令/客户端/正式物品/定价 NOT RUN |
 | **#187** | `fix/20261219-quality-review-followups` / `.wt/quality-review-followups` | `87e7704` → main `5287d14` | **已合入**（squash）；**D142**：品质权重加载器精确整数/类型校验与额外畸形拒绝；`QualityLootRoll` 重复栈组件/空栈拒绝测试；`G2KitGameTest` 三件无 affix 显式断言；无资源/玩法变化；**437 单测 / 48 类、326 GameTest**；生产/客户端 NOT RUN |
 | **#185** | `feat/20261219-quality-loot-roll` / `.wt/quality-loot-roll` | `154e857` → main `02250f9` | **已合入**（squash）；**D141**：`QualityLootRoll` 将固定种子掉落表与正式品质权重串联，给掉落栈写 `EquipmentQuality` 组件（派生确定性品质流）；不接生产掉落/保底/cohort/物品生成；`QualityLootRollGameTest` 1 条；**437 单测 / 48 类、326 GameTest**；生产/客户端 NOT RUN |
