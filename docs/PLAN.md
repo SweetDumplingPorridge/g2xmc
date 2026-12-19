@@ -181,6 +181,33 @@ the defaults below; **each one is a contractual constraint, not a suggestion.**
   equipment modifier net-zero rule each have a GameTest.
 - `PROGRESS.md`, `CHANGELOG.md`, `DECISIONS.md` updated per phase.
 
+### 7.4 P5 disassembly workstation — Owner ruling (2026-12-19, #119)
+
+Owner ruling recorded for the disassembly workstation (D129 first slice):
+
+- Formal recoverable objects are the decoded items whose item data carries a
+  non-zero ammo-material recycle amount (`bullet_rate` / `price_bullet` in the
+  decoded tables); category is not a second hard gate. Other categories with a
+  non-zero amount are recoverable; zero-amount items are skipped without
+  deduction.
+- Output is the configured recycle amount credited as ammo material (scrap).
+  D123's fixed 5 scrap/item remains test-only and is not production output.
+  The existing ammo press ratio (`3 scrap -> 6 rounds`) stays unchanged.
+- The machine consumes from its own built-in container using vanilla hopper slot
+  order: skip empty slots and non-recoverable items, process the first
+  recoverable item; no sorting by amount, category or stack count. Hoppers may
+  insert into the built-in container; external hopper extraction rules are not
+  defined in this slice.
+- Acceptance suggestions: zero-amount front slot plus recoverable rear slot
+  processes only the rear slot; multiple recoverable slots follow vanilla slot
+  order; non-metal category with non-zero amount also produces; hopper-inserted
+  items enter the same processing flow. Test fixture data and formal decoded
+  data must stay separate.
+- D129 status: internal container, hopper insertion, per-item recycle component
+  and processing core implemented and covered by GameTests; D123 menu/ledger
+  still use the fixed admin test fixture, and mapping the decoded 515 positive
+  rows onto actual item definitions is still NOT RUN.
+
 ---
 
 ## 8. Milestone 3 — combat modality + stat-point equipment (authorized 2026-12-05)

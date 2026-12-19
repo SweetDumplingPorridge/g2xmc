@@ -109,6 +109,22 @@ public final class G2Components {
 					.networkSynchronized(dev.g2xmc.attachment.WeaponAttachments.STREAM_CODEC)
 					.build());
 
+	/**
+	 * Per-item disassembly recycle amount (D129 first slice).
+	 *
+	 * <p>Persisted and network-synchronised; an absent component means zero and
+	 * the machine skips the stack. Item definitions may stamp this from decoded
+	 * data later; tests stamp fixture values separately.
+	 */
+	public static final DataComponentType<dev.g2xmc.player.RecycleAmount> RECYCLE_AMOUNT =
+			Registry.register(
+					net.minecraft.core.registries.BuiltInRegistries.DATA_COMPONENT_TYPE,
+					G2xmc.id("recycle_amount"),
+					DataComponentType.<dev.g2xmc.player.RecycleAmount>builder()
+							.persistent(dev.g2xmc.player.RecycleAmount.CODEC)
+							.networkSynchronized(dev.g2xmc.player.RecycleAmount.STREAM_CODEC)
+							.build());
+
 	private G2Components() {
 	}
 

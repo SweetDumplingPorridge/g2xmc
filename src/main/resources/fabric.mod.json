@@ -43,6 +43,7 @@
 			"dev.g2xmc.player.DisassemblyLedgerGameTest",
 			"dev.g2xmc.player.DisassemblyMenuGameTest",
 			"dev.g2xmc.player.DisassemblyMachineGameTest",
+			"dev.g2xmc.player.DisassemblyMachineContainerGameTest",
 			"dev.g2xmc.loot.LootTableGameTest",
 			"dev.g2xmc.loot.LootPityGameTest",
 			"dev.g2xmc.equipment.EquipmentQualityGameTest",
