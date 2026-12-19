@@ -89,7 +89,7 @@
 
 | PR | 分支 / worktree | tip | 状态 |
 | --- | --- | --- | --- |
-| **#199** | `fix/20261219-backpack-eating-bar-layout` / `.wt/backpack-eating-bar-layout` | `467d75e` → base `f028717` | **Draft**；**D148**：按 #120 381×180 目标修紧凑侧栏列表遮进食进度条（rows 5→4、bottom109≤bar123），336×168 对照保持3/95≤107；`BackpackLayout` 移 common + `BackpackCompactLayoutGameTest` 1 条；**437 单测 / 48 类、330 GameTest**；真实客户端渲染 NOT RUN |
+| **#199** | `fix/20261219-backpack-eating-bar-layout` / `.wt/backpack-eating-bar-layout` | `ac6d882` → main `0eb136a` | **已合入**（squash）；**D148**：按 #120 381×180 目标修紧凑侧栏列表遮进食进度条（rows 5→4、bottom109≤bar123），336×168 对照保持3/95≤107；`BackpackLayout` 移 common + `BackpackCompactLayoutGameTest` 1 条；**437 单测 / 48 类、330 GameTest**；真实客户端渲染 NOT RUN |
 | **#197** | `feat/20261219-s08-food-drop` / `.wt/s08-food-drop` | `2ed361c` → main `e47fe98` | **已合入**（squash）；**D147**：按原作 `check_S_8_EX_food_drop` 静态规则实现 S08 掉落资格 + 含端点 0..10 固定种子选择原型（正式 11 食物表，返回 global id）；不清就绪、不改状态、不生成物品/不接生产；`S08FoodDropGameTest` 1 条；**437 单测 / 48 类、329 GameTest**；真实掉落/RNG 对齐/物品/客户端 NOT RUN |
 | **#195** | `feat/20261219-s08-food-list` / `.wt/s08-food-list` | `5a591c7` → main `ed718cc` | **已合入**（squash）；**D146**：S08 原始 11 食物候选清单落成正式只读资源（从解码 use 校验，无667），`FormalS08FoodTable` 严格加载/畸形拒绝；不定义营养/效果/物品注册/随机算法/掉落接线；`FormalS08FoodTableGameTest` 1 条 + `test_s08_food_table.py` 2 条；**437 单测 / 48 类、328 GameTest**；物品/掉落/客户端 NOT RUN |
 | **#193** | `feat/20261219-s08-food-pity-state` / `.wt/s08-food-pity-state` | `1019764` → main `7f3274a` | **已合入**（squash）；**D145**：按 v1.0.52 静态证据实现 S08 基础求生训练计数状态（30/20/10、就绪写 1、下一次击杀从 2 起算）与玩家持久化附件；不接击杀/食物掉落/物品/客户端；`S08FoodTalentGameTest` 1 条；**437 单测 / 48 类、327 GameTest**；击杀/掉落/食物/实机 NOT RUN |
