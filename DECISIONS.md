@@ -141,6 +141,7 @@
 | [D138](#d138--p4-正式品质掉落权重表与固定种子抽取原型) | 2026-12-19 | P4 数据/原型首片：从解码 `table_loot_LV_random` 生成 6 档原始品质权重资源，严格加载与固定种子抽取原型；不接掉落/保底/物品生成，不推断 small/normal/big 映射 | 已实现（已合入 #179 `c7c5ae1`）；`gen_quality_weights.py` + `quality_weights.json`（bad..forget 6 行原始权重）+ `FormalQualityWeights`（严格解析拒绝 + `roll(seed)`）；`FormalQualityWeightsGameTest` 1 条 + Python 2 条；437 单测 / 48 类、322 GameTest；掉率/品质门控/物品生成/保底/客户端 NOT RUN |
 | [D139](#d139--p5-拆解机漏斗送入菜单链与机器移除恢复回归) | 2026-12-19 | P5 补片：真实漏斗送入后经生产菜单+机器账本完成拆解与重放；机器被破坏时 pending 清理且不吞掉落物 | 已实现（已合入 #181 `0b68ef5`）；测试专用，无生产代码改动；`DisassemblyMenuGameTest` 扩至 7 条；437 单测 / 48 类、324 GameTest；真实客户端/重启/515 物品/定价 NOT RUN |
 | [D140](#d140--p4-品质颜色显示与四件测试补给品质) | 2026-12-19 | P4 品质补片：`EquipmentQuality` 接入解码颜色并在客户端品质提示着色；固定 `/g2 kit` 给四件锚点写 GOOD 品质（外套保留 VIT+2） | 已实现（已合入 #183 `2df01b7`）；颜色断言 + `G2KitGameTest` 1 条；437 单测 / 48 类、325 GameTest；真实客户端渲染/普通玩家/全 666 品质/属性价格掉落 NOT RUN |
+| [D141](#d141--p4-固定种子掉落表写入品质组件原型) | 2026-12-19 | P4 原型：`QualityLootRoll` 结合固定种子掉落表与正式品质权重，为每次掉落栈写入 `EquipmentQuality` 组件；不接生产掉落/保底/物品生成 | 已实现（Draft PR，分支 `feat/20261219-quality-loot-roll`，基线 `92547fa`）；`QualityLootRollGameTest` 1 条；437 单测 / 48 类、326 GameTest；生产掉落/保底/cohort/等级门控/物品生成/客户端 NOT RUN |
 
 ---
 
@@ -3854,3 +3855,12 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
 - **测试**：`EquipmentQualityGameTest` 既有用例增加六档颜色断言（0xCCCCCC/0x0ECC0F/0x0841CC/0xCC1A7D/0xCC6108/0xCC0909）；新增 `G2KitGameTest.kitGivesAllAnchorsGoodQualityAndKeepsJacketAffix`：调用 `G2Commands.grantKit`，断言四件锚点都在背包且为 GOOD 品质、外套保留 VIT+2、其余三件无 affix、scrap=64。本机 **437 单测 / 48 类、`All 325 required tests passed`**；反向验证：临时不为长裤写 GOOD 品质 → “field pants must carry the GOOD kit quality, got Optional.empty”精确失败，恢复后 325/325。
 - **NOT RUN**：真实客户端 tooltip 颜色渲染/字体/中文宽度、真实 `/g2 kit` 管理员命令链路与权限源码路径、其余 662 件装备品质/属性/价格/掉落/词条随机、普通玩家获取入口、真实存档重启/多人；本片不宣称客户端画面已实测。
 - **编号说明**：D139 已占用；本条按 **D140** 落地；下一号 **D141**。
+
+## D141 — P4 固定种子掉落表写入品质组件原型
+
+- **日期**：2026-12-19
+- **背景**：D119 的 `SeededLootTable` 能做固定种子物品/数量抽取，D138 的 `FormalQualityWeights` 能做固定种子六档品质抽取，D140 的 `EquipmentQuality` 已可用于物品栈；但两者尚未串联，掉落栈不会带品质。本片提供纯函数原型：同一张表、同一 seed、同一 roll 数生成确定的物品/数量并为每个栈写入所选品质组件；不接生产掉落/保底（遵守 #118 不自创）、不选 small/normal/big cohort/等级门控、不注册物品、不改现有掉落/客户端。
+- **实现**：新增 `dev.g2xmc.loot.QualityLootRoll`：`Rolled(ItemStack stack, EquipmentQuality quality)` 防御复制并拒绝空栈；`roll(table, seed, rolls, qualities)` 校验非空/rolls>=0，调用 `SeededLootTable.roll(table, seed, rolls)` 保持物品/数量基线，再以 `RandomSource.create(seed ^ 0x9E3779B97F4A7C15L)` 派生独立确定性品质流，每个栈 `nextLong()` 交给 `FormalQualityWeights.roll` 选档，`EquipmentQuality.setOn(stack)` 写入组件后返回不可变结果列表；rolls=0 返回空列表。无生产调用方；`fabric.mod.json` 注册新 GameTest。
+- **测试**：新增 `QualityLootRollGameTest.qualityLootRollIsDeterministicAndTagsStacks`：固定夹具表（`junk_valuable` 权重1/1个 + `ammo_recyclable` 权重1/2个）seed 12345 滚32次；断言结果物品/数量与 `SeededLootTable.roll` 基线逐项一致、每个栈可读出与返回值一致的 `EquipmentQuality` 组件、同 seed 两次结果物品/数量/品质完全一致、32次覆盖至少2档、0 roll 为空、负 roll 拒绝。本机 **437 单测 / 48 类、`All 326 required tests passed`**；反向验证：临时移除 `quality.setOn(stack)` → “roll 0 must carry its recorded quality component”精确失败，恢复后 326/326。
+- **NOT RUN**：生产敌人/宝箱/商店/任务掉落接线、保底规则（按 #118 不自创）、small/normal/big 档位映射、等级门控、实际物品定义/注册/Item.Properties、客户端/存档重启/多人；本片只是原型，未启用普通玩家/生产掉落。
+- **编号说明**：D140 已占用；本条按 **D141** 落地；下一号 **D142**。
