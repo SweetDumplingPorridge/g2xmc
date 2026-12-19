@@ -1,5 +1,7 @@
 package dev.g2xmc.player;
 
+import java.util.List;
+
 import dev.g2xmc.block.DisassemblyMachineBlockEntity;
 import dev.g2xmc.registry.G2Blocks;
 import dev.g2xmc.registry.G2Items;
@@ -9,10 +11,15 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.NbtOps;
 import net.minecraft.nbt.Tag;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.entity.HopperBlockEntity;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.AABB;
 
-/** D123/D130: machine-container menu, ledger-backed idempotency, overflow, slot order. */
+/** D123/D130/D139: machine-container menu, ledger-backed idempotency, overflow, hopper and removal edges. */
 public final class DisassemblyMenuGameTest {
 	private static DisassemblyMachineBlockEntity placeMachine(GameTestHelper helper, BlockPos relative) {
 		helper.setBlock(relative, G2Blocks.DISASSEMBLY_MACHINE);
@@ -255,6 +262,106 @@ public final class DisassemblyMenuGameTest {
 			player.closeContainer();
 			helper.succeed();
 		} finally {
+			Profiles.setLedger(player, new DisassemblyLedger());
+		}
+	}
+
+	@GameTest(maxTicks = 60)
+	public void hopperInsertedStackProcessesThroughMachineMenuAndLedger(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		Profiles.setLedger(player, new DisassemblyLedger());
+		Profiles.get(player).scrap = 0;
+		BlockPos machineRel = new BlockPos(2, 2, 2);
+		BlockPos hopperRel = new BlockPos(2, 3, 2);
+		DisassemblyMachineBlockEntity machine = placeMachine(helper, machineRel);
+		helper.setBlock(hopperRel, Blocks.HOPPER);
+		HopperBlockEntity hopper = helper.getBlockEntity(hopperRel, HopperBlockEntity.class);
+		helper.assertTrue(hopper != null, "the fixture hopper must have a block entity");
+		hopper.setItem(0, marked(G2Items.JUNK_VALUABLE, 1, 9));
+		try {
+			BlockPos hopperAbs = helper.absolutePos(hopperRel);
+			BlockState hopperState = helper.getLevel().getBlockState(hopperAbs);
+			HopperBlockEntity.pushItemsTick(helper.getLevel(), hopperAbs, hopperState, hopper);
+			helper.assertTrue(hopper.getItem(0).isEmpty(), "the hopper must push into the machine");
+			helper.assertTrue(machine.getItem(0).getCount() == 1
+							&& RecycleAmount.of(machine.getItem(0)) == 9L,
+					"the hopper-inserted stack must keep its recycle amount in the machine");
+
+			helper.assertTrue(DisassemblyMenu.openFor(player, machine), "machine menu must open");
+			DisassemblyMenu menu = (DisassemblyMenu) player.containerMenu;
+			var request = menu.disassembleRequest(0);
+			helper.assertTrue(request != null && request.valid(), "menu must build a valid request");
+			helper.assertTrue(menu.accept(player, request),
+					"the production menu must process a hopper-inserted stack");
+			helper.assertTrue(menu.responseCode() == Disassembly.Status.DISMANTLED.ordinal() + 1,
+					"hopper-fed request must report DISMANTLED, got " + menu.responseCode());
+			helper.assertTrue(machine.getItem(0).isEmpty() && Profiles.get(player).scrap == 9L,
+					"the hopper-inserted item must be consumed and credited exactly once");
+			helper.assertTrue(Profiles.ledger(player).pending("menu:" + menu.token() + ":"
+							+ request.request()) == null
+							&& Profiles.ledger(player).completed("menu:" + menu.token() + ":"
+									+ request.request()) != null,
+					"the hopper-fed request must complete through the machine ledger");
+
+			helper.assertTrue(menu.accept(player, request), "replaying the request returns the receipt");
+			helper.assertTrue(menu.responseCode() == Disassembly.Status.REPLAYED.ordinal() + 1
+							&& Profiles.get(player).scrap == 9L,
+					"a replay must not credit the hopper-fed item twice");
+			player.closeContainer();
+			helper.succeed();
+		} finally {
+			player.closeContainer();
+			Profiles.setLedger(player, new DisassemblyLedger());
+		}
+	}
+
+	@GameTest(maxTicks = 60)
+	public void destroyedMachineClearsPendingWithoutSwallowingDroppedStack(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		Profiles.setLedger(player, new DisassemblyLedger());
+		Profiles.get(player).scrap = 0;
+		BlockPos machineRel = new BlockPos(3, 2, 2);
+		DisassemblyMachineBlockEntity machine = placeMachine(helper, machineRel);
+		machine.setItem(0, marked(G2Items.JUNK_VALUABLE, 1, 9));
+		try {
+			helper.assertTrue(DisassemblyMenu.openFor(player, machine), "machine menu must open");
+			DisassemblyMenu menu = (DisassemblyMenu) player.containerMenu;
+			var prepared = Disassembly.prepareMachine(player, "req-removed", machine.getBlockPos());
+			helper.assertTrue(prepared.status() == Disassembly.Status.PREPARED,
+					"prepareMachine must record pending before destruction, got " + prepared);
+			helper.assertTrue(Profiles.ledger(player).pending("req-removed") != null,
+					"the pending entry must exist before destruction");
+
+			BlockPos machineAbs = helper.absolutePos(machineRel);
+			helper.destroyBlock(machineRel);
+			helper.assertTrue(helper.getLevel().getBlockState(machineAbs).isAir(),
+					"destroying the machine must remove the block");
+			List<ItemEntity> drops = helper.getLevel().getEntitiesOfClass(ItemEntity.class,
+					new AABB(machineAbs).inflate(2.0),
+					item -> item.isAlive() && item.getItem().is(G2Items.JUNK_VALUABLE));
+			helper.assertTrue(drops.stream().anyMatch(item -> item.getItem().getCount() == 1
+							&& RecycleAmount.of(item.getItem()) == 9L),
+					"destroying the machine must drop its pending input without loss");
+
+			var request = menu.disassembleRequest(0);
+			helper.assertFalse(menu.accept(player, request),
+					"a destroyed machine's menu must not accept the request");
+			var committed = Disassembly.commit(player, "req-removed");
+			helper.assertTrue(committed.status() == Disassembly.Status.INVALID_INPUT,
+					"a missing machine must invalidate pending, got " + committed);
+			helper.assertTrue(Profiles.ledger(player).pending("req-removed") == null
+							&& Profiles.ledger(player).completed("req-removed") == null
+							&& Profiles.get(player).scrap == 0L,
+					"a missing machine must clear pending without consuming or crediting");
+			helper.assertTrue(drops.stream().anyMatch(item -> item.isAlive()
+							&& item.getItem().is(G2Items.JUNK_VALUABLE)
+							&& item.getItem().getCount() == 1
+							&& RecycleAmount.of(item.getItem()) == 9L),
+					"clearing pending for a missing machine must not swallow the dropped stack");
+			player.closeContainer();
+			helper.succeed();
+		} finally {
+			player.closeContainer();
 			Profiles.setLedger(player, new DisassemblyLedger());
 		}
 	}

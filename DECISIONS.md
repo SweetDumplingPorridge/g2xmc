@@ -139,6 +139,7 @@
 | [D136](#d136--p5-正式回收原始数据表首片) | 2026-12-19 | P5 数据首片：从解码主表生成 515 行非零原始弹药原料回收字段的正式资源（304 装备 `bullet_rate` + 173 杂物/38 强化件 `price_bullet`，use 0），与测试夹具分离；不做取整/产出推导/物品注册 | 已实现（已合入 #175 `4da8ab8`）；`gen_recycle_table.py` + `recycle_table.json` + `FormalRecycleTable` 严格加载器；`FormalRecycleTableGameTest` 校验 304/0/173/38、515/1516 行、样本/重复键/非正数拒绝/无夹具；437 单测 / 48 类、320 GameTest；取整/Item.Properties/注册/组件/生产物品/客户端 NOT RUN |
 | [D137](#d137--p5-正式回收表加载器与生成脚本校验补片) | 2026-12-19 | P5 补片：收紧 D136 加载器 section/字段/catalogue_id/counts/缺失字段校验，生成脚本严格校验源行数/数值，补 Python 回归与解析拒绝 GameTest；资源内容不变 | 已实现（已合入 #177 `a8d2f5b`）；`FormalRecycleTable` 白名单/强类型/无 `recyclable()`；`gen_recycle_table.py` 严格数值与 1516 行/catalogue 校验；`test_recycle_table.py` 3 条 + GameTest 2 条（解析拒绝 7 例）；437 单测 / 48 类、321 GameTest、Python 3 tests；未取整/未注册/未接生产/客户端 NOT RUN |
 | [D138](#d138--p4-正式品质掉落权重表与固定种子抽取原型) | 2026-12-19 | P4 数据/原型首片：从解码 `table_loot_LV_random` 生成 6 档原始品质权重资源，严格加载与固定种子抽取原型；不接掉落/保底/物品生成，不推断 small/normal/big 映射 | 已实现（已合入 #179 `c7c5ae1`）；`gen_quality_weights.py` + `quality_weights.json`（bad..forget 6 行原始权重）+ `FormalQualityWeights`（严格解析拒绝 + `roll(seed)`）；`FormalQualityWeightsGameTest` 1 条 + Python 2 条；437 单测 / 48 类、322 GameTest；掉率/品质门控/物品生成/保底/客户端 NOT RUN |
+| [D139](#d139--p5-拆解机漏斗送入菜单链与机器移除恢复回归) | 2026-12-19 | P5 补片：真实漏斗送入后经生产菜单+机器账本完成拆解与重放；机器被破坏时 pending 清理且不吞掉落物 | 已实现（Draft PR，分支 `test/20261219-disassembly-hopper-recovery`，基线 `2c05524`）；测试专用，无生产代码改动；`DisassemblyMenuGameTest` 扩至 7 条；437 单测 / 48 类、324 GameTest；真实客户端/重启/515 物品/定价 NOT RUN |
 
 ---
 
@@ -3834,3 +3835,12 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
 - **测试**：新增 `FormalQualityWeightsGameTest.formalQualityWeightsMatchDecodedTableAndRollSeeded`：断言 6 档完整顺序与解码权重/source_id；`roll` 固定种子 4096→BAD、608→NORMAL、0→GOOD、2048→VERY_GOOD、5760→EPIC、5189→FORGET 且重复调用一致；畸形表拒绝未知 quality、code 不匹配、weight=0、总和不等于 1、空 source_id、非 6 档数组。新增 `tools/gameplay/tests/test_quality_weights.py` 2 条：生成结果与提交资源逐项相等、顺序/权重/总和；`build` 拒绝 row_count 错、总和非 1、code 越界、非数值权重。本机 **437 单测 / 48 类、`All 322 required tests passed`、Python 2 tests OK**；反向验证：临时让 `roll` 恒返回 BAD → “seed 608 must draw NORMAL, got BAD”精确失败，恢复后 322/322。
 - **NOT RUN**：实际品质掉落/物品生成、small/normal/big 档位映射、等级门控、掉落表接线、保底规则（按 #118 不自创）、物品定义/注册/组件、客户端/存档重启/多人；本片只是数据与纯抽取原型，未启用普通玩家/生产掉落。
 - **编号说明**：D137 已占用；本条按 **D138** 落地；下一号 **D139**。
+
+## D139 — P5 拆解机漏斗送入菜单链与机器移除恢复回归
+
+- **日期**：2026-12-19
+- **背景**：接 #119 Owner 裁决的验收口径「漏斗送入后能参与同一取料流程」，以及 D130/D131 的机器缺失/pending 清理边界：D129 的漏斗测试只直接调用 `machine.processFirst`，未覆盖真实菜单+机器账本路径；D130/D131 覆盖了内容变更/余额不足，未覆盖机器被破坏后 pending 清理与掉落物不丢失。本片只补测试，不改产品代码/服务端行为/物品/定价/客户端。
+- **实现**：仅修改 `src/main/java/dev/g2xmc/player/DisassemblyMenuGameTest.java`，新增 2 条 GameTest（该类增至 7 条，`Disassembly.java` 等生产代码未改）：`hopperInsertedStackProcessesThroughMachineMenuAndLedger` 用真实 `Blocks.HOPPER` + `HopperBlockEntity.pushItemsTick` 将带 `RecycleAmount(9)` 的栈送入机器槽 0，经 `DisassemblyMenu.openFor` + `menu.disassembleRequest(0)` + `menu.accept` 走生产机器账本，断言 DISMANTLED、输入消耗、scrap=9、pending 清空且 completed 回执存在，重放返回 REPLAYED 不重复入账；`destroyedMachineClearsPendingWithoutSwallowingDroppedStack` 先 `openFor` 并 `prepareMachine` 记录 pending，再 `helper.destroyBlock` 破坏机器并确认容器栈以 `RecycleAmount(9)` 掉落，随后菜单 `accept` 因 `stillValid` 拒绝、`Disassembly.commit` 返回 INVALID_INPUT、pending/completed 均清空且 scrap=0、掉落栈仍存活未吞。
+- **测试**：本机 **437 单测 / 48 类、`All 324 required tests passed`**；反向验证：临时在 `Disassembly.commitMachine` 的机器缺失分支移除 `ledger.removePending(requestId)` → “a missing machine must clear pending without consuming or crediting”精确失败，恢复后 324/324。
+- **NOT RUN**：真实客户端/菜单渲染/网络/专服存档重启/双客户端、正式 515 行物品定义/Item.Properties/注册/组件生成、生产定价/舍入、外部漏斗从拆解机抽取规则、普通玩家入口；本片未新增生产行为。
+- **编号说明**：D138 已占用；本条按 **D139** 落地；下一号 **D140**。
