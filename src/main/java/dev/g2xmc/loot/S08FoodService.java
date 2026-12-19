@@ -49,4 +49,19 @@ public final class S08FoodService {
 	public static S08FoodDrop.Result rollFoodDrop(Player player, long seed) {
 		return S08FoodDrop.roll(Profiles.s08FoodTalent(player), talentOn(player), seed);
 	}
+
+	/**
+	 * Unwired death-order preview: original {@code LT_loot_update} checks the
+	 * S08 drop before {@code API_kill_enemy_P2P} increments/clears the count.
+	 * This method reads the pre-kill readiness, rolls a candidate if due, then
+	 * applies the credited kill. It spawns no item and is not attached to any
+	 * entity death hook.
+	 */
+	public static S08FoodDrop.Result previewEnemyDeath(Player player, long seed) {
+		S08FoodDrop.Result drop = foodDropDue(player)
+				? rollFoodDrop(player, seed)
+				: S08FoodDrop.Result.none();
+		recordEnemyKill(player);
+		return drop;
+	}
 }
