@@ -20,6 +20,7 @@
   - [ ] 外部漏斗从拆解机抽取规则（Owner 明确未定义；当前 `canTakeItemThroughFace=false`），以及真实专服/客户端/世界重启/双客户端验收。
   - 不改现有弹药台 `3 scrap → 6 发`（`GameplayData.economyRules()`）。
 - **#120 Owner 裁决（2026-12-19）**：`HURT` 噪音维持关闭，保留 D102 受击反击；不新增受伤发声点/可配置试验，`2r × r × 2r` 范围不变。以下历史 TODO 中关于 HURT 的待确认条目均已按此关闭，不再待裁决。
+  - [x] **D135**（#120 独立复核评论 `7860379103`）：`CombatBackpackScreen` 窄屏/紧凑布局复用 `pickup.*` 结果提示（展开列表底部状态条/反馈时行数减 1/折叠空列表动作状态行 60 tick/满包警告色），无服务端/协议/键位改动；满包 `INVENTORY_FULL` 不掉物 GameTest；**437 单测 / 48 类、319 GameTest**；真实客户端/窄屏渲染/文字遮挡/网络/多人 NOT RUN。
 
 ## 本轮已完成（PR #102：服务端配置按模块迁移——combat 模块 downed/session · D103）
 
