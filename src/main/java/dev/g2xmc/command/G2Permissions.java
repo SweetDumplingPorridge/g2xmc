@@ -30,7 +30,8 @@ import net.minecraft.server.permissions.Permissions;
  * <p>The predicate runs on the server against the {@link CommandSourceStack},
  * never against anything the client sends, so a modified client cannot talk past
  * it. {@code requires} also hides the branch from tab completion for sources that
- * would be refused.
+ * would be refused. The {@link #admin} gate is also shared by the disassembly
+ * workstation block (D128).
  *
  * <p>26.2 note: {@code CommandSourceStack} no longer exposes
  * {@code hasPermission(int)}; it carries a {@code PermissionSet} and the level

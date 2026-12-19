@@ -128,6 +128,7 @@
 | [D125](#d125--p4-套装-4-件档与闪避通道) | 2026-12-18 | P4 套装下一片：现有四件锚点补套装 1 的 4 件档，接真实闪避通道；仍为自定映射 | 已实现（Draft PR，分支 `feat/20261218-set-four-piece`，基线 `cd3d3d9`）；`G2Items.LUCKY_CHARM` 携带 `EQUIPMENT_SET=FIELD`，`EquipmentSetBonuses` 新增 `TIER_4`（crit +6%/移速 +7.5%/闪避 +10%，最高档快照不叠加）与 `dodgeChance`；`DamagePipeline` 将套装闪避并入 `DODGE_CHANCE_PERCENT` 后按 caps clamp；`StatRecompute` 指纹沿用；GameTest 1 条；437 单测 / 48 类、303 GameTest；其余 74 套/正式套装归属/比例确认/真实客户端 NOT RUN |
 | [D126](#d126--p4-保底计数持久化首片) | 2026-12-18 | P4 掉落后续：按玩家隔离的持久化连续未中计数附件，阈值/命中判定留给调用方；不接生产掉落 | 已实现（Draft PR，分支 `feat/20261218-loot-pity`，基线 `a862b27`）；`LootPity`（`misses`/`recordMiss`/`recordHit`/`reset`/`guaranteeDue`，表上限 64，count codec 拒绝 <1）+ `Profiles.LOOT_PITY` persistent+copyOnDeath；无默认阈值/全局状态/生产掉落接线；`SeededLootTable` 不改滚动；GameTest 1 条；437 单测 / 48 类、304 GameTest；真实存档重启/死亡/生产掉落/配置/语义 NOT RUN |
 | [D127](#d127--战斗背包窄屏折叠附近列表与只关包验证) | 2026-12-19 | S4/S3 交互补片：窄屏（左边距 <116）时战斗背包内折叠附近列表 + 独立“只关包不退战”拾取恢复验证 | 已实现（Draft PR，分支 `feat/20261219-backpack-narrow-nearby`，基线 `7e5faab`）；`CombatBackpackScreen` 窄屏在标题栏加折叠按钮，展开后按可用高度显示 18px 行列表（侧栏/全宽覆盖，点击复用 `pickup(UUID)`），宽屏左栏不变；无新键位/服务端/普通态变化；GameTest 1 条；437 单测 / 48 类、305 GameTest；真实窄屏/缩放/点击/网络 NOT RUN |
+| [D128](#d128--p5-拆解机方块门禁与多玩家隔离回归) | 2026-12-19 | P5 工作站补片：拆解机方块门禁改接共享 `G2Permissions.admin`，补真实放置方块的非管理员拒绝/管理员打开与双玩家菜单隔离 GameTest | 已实现（Draft PR，分支 `feat/20261219-disassembly-block-gate`，基线 `d27d925`）；`DisassemblyMachineBlock` 使用 `G2Permissions.admin(createCommandSourceStack())`；新增 `DisassemblyMachineGameTest` 2 条（实际 setBlock + BlockState.useWithoutItem：非管理员 FAIL/无菜单/方块保留，显式 GAMEMASTER op 后 SUCCESS_SERVER 并打开真实菜单；两名玩家各自菜单/账本只动自己并拒绝跨玩家重放）；437 单测 / 48 类、307 GameTest；真实专服/客户端/重启/生产定价 NOT RUN |
 
 ---
 
@@ -3723,3 +3724,12 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
 - **测试**：本机 **437 单测 / 48 类、`All 305 required tests passed`**；反向验证：临时让 `manualPathOpen` 在战斗态恒 true → 新测试 “closing only the backpack must end the manual path” 精确失败（同时既有 D121 也因 broader probe 失败），恢复后 305/305。窄屏折叠 UI 的绘制/点击无自动化客户端测试，只做过编译与代码静态核对。
 - **NOT RUN**：真实客户端窄屏/大 GUI 缩放/缩小窗口布局、折叠按钮与展开列表的绘制/命中/遮挡/滚出、真实网络协商下的点击拾取与结果文案、宽屏左栏回归观感、实际“只关包不退战”观感与真实自动拾取、多人/双客户端、服务端/客户端同步；本片未运行实机。
 - **编号说明**：D126 已占用；本条按 **D127** 落地；下一号 **D128**。
+
+## D128 — P5 拆解机方块门禁与多玩家隔离回归
+
+- **日期**：2026-12-19
+- **背景**：云端 #119 最新口径再次把真实专服/方块/管理员与非管理员/重启/双客户端证据列为 NOT RUN，并要求后续分别记证据。本片先用自动化覆盖真实世界中已放置的拆解机方块交互与管理权限切换、以及两名玩家各自打开拆解菜单的账本/余额隔离；同时把方块门禁与 `/g2` 管理员门禁统一到 `G2Permissions.admin`，避免两处权限判断漂移。固定 5 scrap/item 仍只作为测试夹具，不改为生产定价，不改弹药台。
+- **实现**：`DisassemblyMachineBlock.open` 不再直接查 `Permissions.COMMANDS_GAMEMASTER`，改用 `G2Permissions.admin(serverPlayer.createCommandSourceStack())`（注释同步，`G2Permissions` 文档注明工作站方块共享 admin gate；非管理员仍 `FAIL` 并关闭菜单，方块行为不变）。新增 `DisassemblyMachineGameTest`：`placedBlockRejectsNonAdminAndOpensForGamemaster` 用 `helper.setBlock` 放置 `g2xmc:disassembly_machine`，通过 `BlockState.useWithoutItem` 和 `BlockHitResult` 调真实交互；非管理员返回 `FAIL`、不开菜单、方块保留；用 `PlayerList.op(identity, Optional.of(LevelBasedPermissionSet.GAMEMASTER), Optional.empty())` 显式授予 GameTestServer 的权限（其默认 operator 权限为 level 0 `ALL`，不能直接用默认 op），断言权限成立、交互返回 `SUCCESS_SERVER`、`containerMenu` 是真实 `DisassemblyMenu` 且 `stillValid`，最后 deop 并清理玩家；`twoPlayersUseSeparateMenusAndLedgers` 让两名玩家各开自己的菜单（菜单实例不同且各自 `stillValid`），各拆自己 1 件 `junk_valuable` 得 5 scrap，第一名重放不改变第二名余额，双方账本各自保留自己的 `menu:<token>:<request>` 回执。
+- **测试**：本机 **437 单测 / 48 类、`All 307 required tests passed`**（新增 2 条 GameTest；先前夹具修正：GameTestServer 默认 op 权限 `ALL` 不足以通过 `COMMANDS_GAMEMASTER`，改为显式 `LevelBasedPermissionSet.GAMEMASTER`；两名玩家的容器 id 各自从 0 计数不要求不同，改为断言不同实例且各自有效）。反向验证：临时删掉 `DisassemblyMachineBlock` 的管理员门禁 → “a non-admin interaction must be refused, got Success[...]”精确失败，恢复后 307/307。
+- **NOT RUN**：真实专服/客户端方块放置模型与交互演出、真实权限连接/重连与 op/deop 同步、真实双客户端并发/网络时序、真实世界存档重启、客户端 `DisassemblyScreen` 与 DataSlot 同步、生产物品白名单/定价/舍入、普通玩家获取入口；GameTest 只验证服务端逻辑，未跑实机。
+- **编号说明**：D127 已占用；本条按 **D128** 落地；下一号 **D129**。

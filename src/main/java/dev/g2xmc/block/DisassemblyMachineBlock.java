@@ -1,10 +1,10 @@
 package dev.g2xmc.block;
 
+import dev.g2xmc.command.G2Permissions;
 import dev.g2xmc.player.DisassemblyMenu;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.server.permissions.Permissions;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
@@ -17,8 +17,9 @@ import net.minecraft.world.phys.BlockHitResult;
  *
  * <p>The menu uses the D122 ledger and the fixed 5-scrap/item test fixture.
  * Production pricing is still unconfirmed, so the block interaction stays
- * gated to the gamemaster permission and the block is only supplied by the
- * admin kit/creative path; no ordinary crafting or loot entry exists.
+ * gated to the shared gamemaster permission check and the block is only
+ * supplied by the admin kit/creative path; no ordinary crafting or loot entry
+ * exists.
  */
 public class DisassemblyMachineBlock extends Block {
 	public DisassemblyMachineBlock(Properties properties) {
@@ -32,7 +33,7 @@ public class DisassemblyMachineBlock extends Block {
 		if (!(player instanceof ServerPlayer serverPlayer)) {
 			return InteractionResult.PASS;
 		}
-		if (!serverPlayer.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER)) {
+		if (!G2Permissions.admin(serverPlayer.createCommandSourceStack())) {
 			serverPlayer.sendOverlayMessage(Component.translatable("menu.g2xmc.disassembly.gated"));
 			return InteractionResult.FAIL;
 		}
