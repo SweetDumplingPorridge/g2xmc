@@ -23,6 +23,7 @@
   - [x] **D146**：S08 原始 11 食物候选清单落成正式只读资源（从解码 use 校验，无667），`FormalS08FoodTable` 严格加载/畸形拒绝；不定义营养/效果/物品注册/随机算法/掉落；`FormalS08FoodTableGameTest` 1 条 + Python 2 条；**437 单测 / 48 类、328 GameTest**；物品/掉落/客户端 NOT RUN。
   - [x] **D147**：按原作静态 `check_S_8_EX_food_drop` 规则实现 S08 掉落资格（S8_on && S8_is_enable）与含端点 0..10 固定种子选择原型（正式11食物表，返回候选 global id）；不清就绪/不改状态/不生成物品/不接生产；`S08FoodDropGameTest` 1 条；**437 单测 / 48 类、329 GameTest**；真实掉落/RNG对齐/物品/客户端 NOT RUN。
   - [x] **D148**：按 #120 381×180 目标修紧凑侧栏列表遮进食进度条（rows 5→4、bottom109≤bar123），336×168 对照保持3/95≤107；`BackpackLayout` 移 common + `BackpackCompactLayoutGameTest` 1 条；**437 单测 / 48 类、330 GameTest**；真实客户端渲染 NOT RUN。
+  - [x] **D149**：`S08FoodService` 按活动角色 `survival_008` 等级组合 S08 计数/阈值/就绪/选择（等级>0 代理 S8_on）；不接真实击杀/掉落/物品；`S08FoodServiceGameTest` 1 条；**437 单测 / 48 类、331 GameTest**；击杀/掉落/物品/独立S8_on/客户端 NOT RUN。
   - [ ] 外部漏斗从拆解机抽取规则（Owner 明确未定义；当前 `canTakeItemThroughFace=false`），以及真实专服/客户端/世界重启/双客户端验收。
   - 不改现有弹药台 `3 scrap → 6 发`（`GameplayData.economyRules()`）。
 - **#118 Owner 新裁决（2026-12-19T06:41:09Z）：保底完全按原作、不自创**（已回复调查证据：评论 `7863635760`）：

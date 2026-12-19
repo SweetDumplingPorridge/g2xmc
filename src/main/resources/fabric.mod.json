@@ -49,6 +49,7 @@
 			"dev.g2xmc.loot.LootPityGameTest",
 			"dev.g2xmc.loot.S08FoodTalentGameTest",
 			"dev.g2xmc.loot.S08FoodDropGameTest",
+			"dev.g2xmc.loot.S08FoodServiceGameTest",
 			"dev.g2xmc.data.FormalRecycleTableGameTest",
 			"dev.g2xmc.data.FormalS08FoodTableGameTest",
 			"dev.g2xmc.data.FormalQualityWeightsGameTest",
