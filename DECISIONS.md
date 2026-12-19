@@ -149,6 +149,7 @@
 | [D146](#d146--p4-s08-原始食物候选清单正式资源与严格加载) | 2026-12-19 | P4 数据片：把原作 S08 的 11 个食物 global id 落成正式只读资源并从解码 `use` 表校验；附严格加载器与畸形拒绝；不定义营养/效果/物品/随机算法/掉落接线 | 已实现（已合入 #195 `ed718cc`）；`gen_s08_food_table.py` + `s08_food_table.json`；`FormalS08FoodTable` + `FormalS08FoodTableGameTest`；437 单测 / 48 类、328 GameTest；食物物品/掉落/客户端 NOT RUN |
 | [D147](#d147--p4-s08-掉落资格与固定种子选择原型) | 2026-12-19 | P4 原型：按原作 `check_S_8_EX_food_drop` 的 `S8_on && S8_is_enable` 与包含式 `RandomIntegerInRange(0,lastIndex)`，用正式 11 食物表与固定种子选出候选 global id；不清就绪、不改状态、不生成物品/不接生产 | 已实现（已合入 #197 `e47fe98`）；`S08FoodDrop` + `S08FoodDropGameTest` 1 条；437 单测 / 48 类、329 GameTest；真实掉落/因果 RNG/物品/客户端 NOT RUN |
 | [D148](#d148--p4-窄屏背包进食进度条避让与布局几何回归) | 2026-12-19 | P4 补片：按 #120 的 381×180/336×168 目标修正紧凑侧栏展开列表遮住进食进度条的问题；布局几何移到 common 并加 GameTest；不改协议/服务端/键位 | 已实现（已合入 #199 `0eb136a`）；`BackpackLayout` 公共化 + 防遮挡 guard；`BackpackCompactLayoutGameTest` 1 条；437 单测 / 48 类、330 GameTest；真实客户端渲染 NOT RUN |
+| [D149](#d149--p4-s08-天赋等级服务与资格组合) | 2026-12-19 | P4 服务片：把现有 `survival_008` 天赋等级接入 S08 计数/阈值/就绪/掉落选择组合；等级>0 视为天赋开启；仍不接真实击杀/掉落或物品注册 | 已实现（Draft PR，分支 `feat/20261219-s08-talent-service`，基线 `5e1d8ed`）；`S08FoodService` + `S08FoodServiceGameTest` 1 条；437 单测 / 48 类、331 GameTest；击杀/掉落/物品/S8_on独立开关/客户端 NOT RUN |
 
 ---
 
@@ -3934,3 +3935,12 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
 - **测试**：新增 common `BackpackCompactLayoutGameTest`（已注册 fabric-gametest 入口）：381×180 命中 compact side 公式与 barY=123，带拾取状态+进食条时 rows=4、列表底边=109 ≤ 123，无进食条时仍为 5 行；336×168 对照保持 rows=3、底边=95 ≤ 107；300×150 compact non-side 保持 4 行且在 action row/bar 之上。本机 **437 单测 / 48 类、`All 330 required tests passed`**；反向验证临时移除 guard → “381×180 with pickup status and eating bar must show 4 rows, got 5”精确失败，恢复后 330/330。
 - **NOT RUN**：真实客户端 381×180 / 336×168 渲染截图、进度条/百分比文字与列表内容遮挡的像素级检查、GUI 缩放/不同字体、拾取结果与进食进度同时出现时的完整客户端时序、存档重启/多人；本片只做几何公式与 GameTest，未声称屏幕已实机通过；无服务端/协议/物品改动。
 - **编号说明**：D147 已占用；本条按 **D148** 落地；下一号 **D149**。
+
+## D149 — P4 S08 天赋等级服务与资格组合
+
+- **日期**：2026-12-19
+- **背景**：现有 `talents.json` 已有 `survival_008`（S08 基础求生训练：3 级、script_driven、无普通 effects，描述 30/20/10 杀后下一次额外一份食物）；D145 已落玩家计数/就绪附件，D146 已落正式 11 食物表，D147 已落资格+固定种子选择原型。本片加服务层把这些部件按当前**活动角色**的 `survival_008` 等级组合起来；把等级>0 当作原作 `S8_on` 的当前 G2XMC 代理（原作有独立运行时开关，未核对独立 toggle 语义），并明确写入文档。仍不接真实怪物死亡事件/`NecromorphLoot`、不注册食物物品、不生成物品、不写客户端；未新增自创阈值/概率。
+- **实现**：新增 `dev.g2xmc.loot.S08FoodService`：`TALENT_ID = "survival_008"`；`level(Player)` 读取 `Profiles.get(player).current().talentLevel(TALENT_ID)`；`talentOn = level > 0`；`threshold(Player)` 委托 `S08FoodTalent.thresholdForLevel(level)`（LV1=30/LV2=20/LV3=10，clamp 10..30）；`recordEnemyKill(Player)` 在 level<=0 时直接返回 false 且不触碰附件，否则调用玩家 S08 附件的 `recordEnemyKill(level)`；`foodDropDue(Player)` = `talentOn && readyForFoodDrop`；`rollFoodDrop(Player, seed)` 委托 `S08FoodDrop.roll(attachment, talentOn, seed)`，不清状态、不生成物品。未改现有 `S08FoodTalent`/`S08FoodDrop`/`FormalS08FoodTable`/`Profiles`/`NecromorphLoot`/`LootPity`/`PityLoot`/`G2Items`/客户端。
+- **测试**：`S08FoodServiceGameTest`（注册 fabric-gametest 入口）覆盖：新角色 level=0/off、threshold=30、服务击杀不推进附件（cache 保持 0）、不 due、不 roll；设为1级后 threshold30，29 杀不 arm→cache29、第30杀 arm cache1/due、seed 5 的 roll 返回正式11表内候选且 ready/cache1 不变、下一杀清就绪回 cache2；重置附件后 2 级 threshold20 第20杀 arm；3 级 threshold10 第10杀 arm；arm 后把等级清零：due/roll 被挡、击杀不推进且保留 cache1/ready、重新设回3级后恢复暴露该 armed 状态。本机 **437 单测 / 48 类、`All 331 required tests passed`**；反向验证临时去掉 `level<=0` 短路 → “an inactive S08 talent must leave the attachment cache untouched”精确失败，恢复后 331/331。
+- **NOT RUN**：真实击杀事件接线（`LT_loot_update`/`API_kill_enemy_P2P` 顺序）、原作独立 `S8_on` 开关语义（当前以等级>0 代理）、友方 AI 分支、Unreal/MC RNG 对齐、11 种食物物品定义/营养/效果/注册/掉落生成、六角色存档槽与切换后的实机行为、真实存档重启/多人、客户端与 1.0.54；本片只是服务组合原型，不改变任何生产玩法。
+- **编号说明**：D148 已占用；本条按 **D149** 落地；下一号 **D150**。

@@ -1,0 +1,105 @@
+package dev.g2xmc.loot;
+
+import dev.g2xmc.data.FormalS08FoodTable;
+import dev.g2xmc.player.PlayerProfile;
+import dev.g2xmc.player.Profiles;
+import net.fabricmc.fabric.api.gametest.v1.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.server.level.ServerPlayer;
+
+/** D149: S08 service uses active survival_008 talent level for counter/eligibility composition. */
+public final class S08FoodServiceGameTest {
+	@GameTest(maxTicks = 40)
+	public void s08FoodServiceUsesActiveTalentLevelAndGatesEligibility(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		try {
+			Profiles.set(player, new PlayerProfile());
+			Profiles.setS08FoodTalent(player, new S08FoodTalent());
+			PlayerProfile profile = Profiles.get(player);
+
+			helper.assertTrue(S08FoodService.level(player) == 0 && !S08FoodService.talentOn(player),
+					"a fresh character must have survival_008 at level 0 and off");
+			helper.assertTrue(S08FoodService.threshold(player) == 30,
+					"level 0 must still resolve the base threshold formula to 30");
+			helper.assertFalse(S08FoodService.recordEnemyKill(player),
+					"a character without survival_008 must not advance the S08 counter");
+			helper.assertTrue(Profiles.s08FoodTalent(player).cacheValue() == 0,
+					"an inactive S08 talent must leave the attachment cache untouched");
+			helper.assertFalse(S08FoodService.foodDropDue(player),
+					"a character without survival_008 must never be due");
+			helper.assertFalse(S08FoodService.rollFoodDrop(player, 1L).selected(),
+					"a character without survival_008 must not roll a food");
+
+			profile.current().talents.put(S08FoodService.TALENT_ID, 1);
+			helper.assertTrue(S08FoodService.level(player) == 1 && S08FoodService.talentOn(player)
+							&& S08FoodService.threshold(player) == 30,
+					"survival_008 level 1 must map to threshold 30");
+			for (int kill = 1; kill < 30; kill++) {
+				helper.assertFalse(S08FoodService.recordEnemyKill(player),
+						"level 1 must not arm before the 30th service kill, failed at " + kill);
+			}
+			helper.assertTrue(Profiles.s08FoodTalent(player).cacheValue() == 29
+							&& !S08FoodService.foodDropDue(player),
+					"29 level-1 service kills must leave cache 29 and not due");
+			helper.assertTrue(S08FoodService.recordEnemyKill(player),
+					"the 30th level-1 service kill must arm the drop");
+			helper.assertTrue(Profiles.s08FoodTalent(player).cacheValue() == 1
+							&& S08FoodService.foodDropDue(player),
+					"arming through the service must set cache 1 and make food due");
+			S08FoodDrop.Result rolled = S08FoodService.rollFoodDrop(player, 5L);
+			helper.assertTrue(rolled.selected()
+							&& FormalS08FoodTable.current().contains(rolled.foodGlobalId()),
+					"an active armed character must roll from the formal S08 food table");
+			helper.assertTrue(Profiles.s08FoodTalent(player).readyForFoodDrop()
+							&& Profiles.s08FoodTalent(player).cacheValue() == 1,
+					"service rolling must not consume readiness or cache");
+			helper.assertFalse(S08FoodService.recordEnemyKill(player),
+					"the service kill after an armed drop must clear readiness");
+			helper.assertTrue(Profiles.s08FoodTalent(player).cacheValue() == 2
+							&& !S08FoodService.foodDropDue(player),
+					"the post-arm service kill must restart the cache at 2");
+
+			Profiles.setS08FoodTalent(player, new S08FoodTalent());
+			profile.current().talents.put(S08FoodService.TALENT_ID, 2);
+			helper.assertTrue(S08FoodService.threshold(player) == 20,
+					"survival_008 level 2 must map to threshold 20");
+			for (int kill = 1; kill < 20; kill++) {
+				helper.assertFalse(S08FoodService.recordEnemyKill(player),
+						"level 2 must not arm before the 20th service kill, failed at " + kill);
+			}
+			helper.assertTrue(S08FoodService.recordEnemyKill(player)
+							&& Profiles.s08FoodTalent(player).cacheValue() == 1,
+					"the 20th level-2 service kill must arm");
+
+			Profiles.setS08FoodTalent(player, new S08FoodTalent());
+			profile.current().talents.put(S08FoodService.TALENT_ID, 3);
+			helper.assertTrue(S08FoodService.threshold(player) == 10,
+					"survival_008 level 3 must map to threshold 10");
+			for (int kill = 1; kill < 10; kill++) {
+				helper.assertFalse(S08FoodService.recordEnemyKill(player),
+						"level 3 must not arm before the 10th service kill, failed at " + kill);
+			}
+			helper.assertTrue(S08FoodService.recordEnemyKill(player)
+							&& Profiles.s08FoodTalent(player).readyForFoodDrop(),
+					"the 10th level-3 service kill must arm the state");
+			profile.current().talents.put(S08FoodService.TALENT_ID, 0);
+			helper.assertFalse(S08FoodService.talentOn(player) && S08FoodService.foodDropDue(player),
+					"clearing the talent level must block drop eligibility even while armed");
+			helper.assertFalse(S08FoodService.recordEnemyKill(player),
+					"an inactive talent must ignore further service kills");
+			helper.assertTrue(Profiles.s08FoodTalent(player).cacheValue() == 1
+							&& Profiles.s08FoodTalent(player).readyForFoodDrop(),
+					"inactive talent kills must preserve the armed state");
+			helper.assertFalse(S08FoodService.rollFoodDrop(player, 7L).selected(),
+					"an inactive talent must not roll even when the attachment is armed");
+			profile.current().talents.put(S08FoodService.TALENT_ID, 3);
+			helper.assertTrue(S08FoodService.foodDropDue(player)
+							&& S08FoodService.rollFoodDrop(player, 7L).selected(),
+					"re-enabling the talent must expose the preserved armed state");
+		} finally {
+			Profiles.set(player, new PlayerProfile());
+			Profiles.setS08FoodTalent(player, new S08FoodTalent());
+		}
+		helper.succeed();
+	}
+}

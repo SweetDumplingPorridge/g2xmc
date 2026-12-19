@@ -289,6 +289,13 @@ Owner ruling recorded for the disassembly workstation (D129 first slice):
   onto each rolled stack deterministically from the same seed. It is an
   unattached prototype; production drops, pity, cohort mapping, level gates,
   item definitions/registration and clients remain NOT RUN.
+- D149 status: `S08FoodService` composes the existing `survival_008` talent
+  level from the active character state with D145 attachment and D147 selection
+  prototype: level>0 acts as the current S8_on proxy, threshold uses the original
+  formula, inactive levels neither advance nor expose due/roll, and service rolls
+  do not mutate state. Still unwired to real kills/drops; independent original
+  S8_on flag semantics, food items/nutrition/effects/registration, friend AI,
+  RNG parity, client/live saves/multiplayer remain NOT RUN.
 - D147 status: `S08FoodDrop` prototype reproduces the static
   `check_S_8_EX_food_drop` eligibility (`S8_on && S8_is_enable`) and inclusive
   `RandomIntegerInRange(0, lastIndex)` selection over the formal 11-row S08
