@@ -89,6 +89,7 @@
 
 | PR | 分支 / worktree | tip | 状态 |
 | --- | --- | --- | --- |
+| **#151** | `feat/20261218-backpack-pickup-ui` / `.wt/backpack-pickup-ui` | `b82b165` → base `874c226` | **Draft**；**D124**：战斗背包菜单视为手动路径；客户端左侧附近掉落物列表（4 格自定半径/最多 5 项）+ C2S `combat_backpack_pickup_v1` + `RequestBudget.PICKUP` + `pickupResponse`；无新键位/G 键；菜单打开关自动拾取、单击拾取、重放拒绝、关包退战恢复；**437 单测 / 48 类、302 GameTest**；真实客户端/网络/多人/UI NOT RUN |
 | **#148** | `feat/20261218-disassembly-station` / `.wt/disassembly-station` | `c63acda` → main `77e3141` | **已合入**（squash）；**D123**：P5 真实拆解机方块/只读菜单/C2S/客户端屏幕接 D122 账本；管理员门控、5 scrap/item 夹具、占位模型、`/g2 kit` 来源；重复请求 `REPLAYED`、溢出 `MAX-1` 拒绝/`MAX-5` 成功；token 改为每次随机正 long 避免重启与旧回执重键；**437 单测 / 48 类、301 GameTest**；真实客户端/方块交互/世界重启/多人 NOT RUN |
 | **#146** | `feat/20261218-disassembly-ledger` / `.wt/disassembly-ledger` | `b38856e` → main `bc58b50` | **已合入**（squash）；**D122**：P5 拆解持久化两阶段首片（玩家 attachment `pending`/`completed` 账本、CODEC 重启恢复、幂等 `REPLAYED`、登录 `recover`、溢出拒绝、按玩家隔离）；无方块/菜单/网络；**437 单测 / 48 类、299 GameTest**；真实世界存档/重启/菜单/UI NOT RUN |
 | **#144** | `feat/20261218-manual-pickup` / `.wt/manual-pickup` | `f4239d8` → main `a6e6f27` | **已合入**（squash）；**D121**：战斗背包手动拾取服务端 API/附近列表（4 格自定半径）与 `ItemEntityMixin` 自动拾取门；仅在手动路径打开时取消 `playerTouch`；两人/满包/部分/关包/退战守恒；无新 C2S/UI/G 键；**437 单测 / 48 类、298 GameTest**；真实客户端/网络/UI NOT RUN |

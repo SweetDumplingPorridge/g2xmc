@@ -66,10 +66,13 @@ public final class CombatManualPickup {
 
 	/** True only while a combat backpack session is the active manual path. */
 	public static boolean manualPathOpen(ServerPlayer player) {
-		return player != null
-				&& CombatState.isActive(player.getUUID())
-				&& ActionGate.canAct(player)
-				&& CombatBackpack.isOpen(player);
+		if (player == null || !CombatState.isActive(player.getUUID())
+				|| !ActionGate.canAct(player)) {
+			return false;
+		}
+		return CombatBackpack.isOpen(player)
+				|| (player.containerMenu instanceof CombatBackpackMenu menu
+						&& menu.stillValid(player));
 	}
 
 	/** Server-side gate called by the ItemEntity mixin before vanilla pickup. */
