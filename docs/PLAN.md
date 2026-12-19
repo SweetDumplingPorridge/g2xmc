@@ -289,6 +289,14 @@ Owner ruling recorded for the disassembly workstation (D129 first slice):
   onto each rolled stack deterministically from the same seed. It is an
   unattached prototype; production drops, pity, cohort mapping, level gates,
   item definitions/registration and clients remain NOT RUN.
+- D145 status: `S08FoodTalent` now holds the original v1.0.52 S08 kill-count
+  state (`clamp(40 - level*10, 10, 30)`, saved ready sentinel `1`, post-armed
+  next count restarting at `2`) and a `CODEC` round-trip on the player
+  `s08_food_talent` attachment (copy on death). This is a state/persistence
+  prototype only: no kill-event wiring, food item definitions or selection,
+  talent unlock/level source, six-character save slots, client or live save
+  checks are done. `S08FoodTalentGameTest` covers LV1/LV2/LV3 thresholds,
+  ready/restart transitions, codec sentinel and per-player isolation.
 - D142 status: quality-weight/roll/kit review P3 hardening only: strict exact
   integer/type parsing for `FormalQualityWeights`, duplicate-stack/empty-stack
   coverage for `QualityLootRoll`, and explicit no-affix assertions for the three

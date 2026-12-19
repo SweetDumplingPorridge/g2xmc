@@ -145,6 +145,7 @@
 | [D142](#d142--p4-品质相关审核-p3-收尾) | 2026-12-19 | P4 补片：品质权重加载器精确整数/类型校验与测试补强；`QualityLootRoll` 重复结果组件与空栈拒绝测试；`G2KitGameTest` 三件无 affix 显式断言 | 已实现（已合入 #187 `5287d14`）；无玩法/资源变化；437 单测 / 48 类、326 GameTest；生产/客户端 NOT RUN |
 | [D143](#d143--p5-测试补给加入拆解机回收夹具) | 2026-12-19 | P5 补片：固定管理员 `/g2 kit` 增加 `RecycleAmount(5)` 的 3 件弹药回收品测试栈与 2 件未标记零回收量对照栈，方便实机验证拆解机；不接正式产出/定价 | 已实现（已合入 #189 `0704227`）；`G2KitGameTest` 扩断言；437 单测 / 48 类、326 GameTest；真实命令链路/客户端/正式物品/定价 NOT RUN |
 | [D144](#d144--p5-正式回收映射源值回归与原始品质枚举保留) | 2026-12-19 | P5 数据回归：装备正式回收行保留原始 `quality_enum`；补源值对齐测试核对 666 装备中点（含 144/2/395 与杂物 771），不定义正式产出/取整 | 已实现（已合入 #191 `c1f0bb1`）；`recycle_table.json` 增 `quality_enum`；`FormalRecycleTable` 严格要求；`test_recycle_table.py` 源值对齐；437 单测 / 48 类、326 GameTest；正式产出/注册/客户端 NOT RUN |
+| [D145](#d145--p4-s08-食物保底计数状态机与持久化原型) | 2026-12-19 | P4 原作保底首片：按 v1.0.52 静态证据实现 S08 基础求生训练计数状态（30/20/10 阈值、就绪写 1、下一次击杀从 2 起算）与玩家持久化；不接击杀/食物掉落/物品/客户端 | 已实现（Draft PR，分支 `feat/20261219-s08-food-pity-state`，基线 `6964cad`）；`S08FoodTalent` + `Profiles.S08_FOOD_TALENT`；`S08FoodTalentGameTest` 1 条；437 单测 / 48 类、327 GameTest；击杀/掉落/食物物品/存档实机 NOT RUN |
 
 ---
 
@@ -3894,3 +3895,12 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
 - **测试**：`FormalRecycleTableGameTest` 断言 `equipment:1` NewEnumerator4、`equipment:2` NewEnumerator5、`equipment:144` NewEnumerator6 且 raw≈1.2000000476837158 / `eq_0144`、`equipment:395` 零值省略、`misc:771` 无 `quality_enum`；逐条校验装备枚举合法/非装备无枚举；解析拒绝缺枚举与未知 NewEnumerator1。`tools/gameplay/tests/test_recycle_table.py` 增加 `test_source_value_alignment_for_formal_mapping`：从 `equipment_enums` 解析枚举值、`table_price_info` 解析品质弹药基数，按 `base × bullet_rate × 1.05` 对 666 件装备计算候选并与目录中点比较，最大偏差 0.075（worst 446）；144 核对 `NewEnumerator6 → 基数270 → 340.2`，并显式证明误用 `equipment_quality.json` 的展示 `NewEnumerator5 → 180 → 226.8` 不匹配；2 核对 0.2 不得截断为 0、候选 37.8；771 为直接 `price_bullet=450`；395 倍率0/目录0/正式表缺席。本机 **437 单测 / 48 类、`All 326 required tests passed`、`test_recycle_table.py` 4 tests OK**；反向验证：临时放宽缺 `quality_enum` 拒绝 → “malformed recycle table must be rejected: equipment recycle entry needs a quality enum”精确失败，恢复后 326/326。
 - **NOT RUN**：正式整数产出/取整/随机范围、515/1516 件实际物品定义与 `Item.Properties`/注册、向真实物品栈写 `RecycleAmount` 组件、拆解机生产定价接入、目录显示品质修正、客户端/存档重启/多人；本片只做数据字段与源值回归，未改任何产出/价格/显示品质。
 - **编号说明**：D143 已占用；本条按 **D144** 落地；下一号 **D145**。
+
+## D145 — P4 S08 食物保底计数状态机与持久化原型
+
+- **日期**：2026-12-19
+- **背景**：Owner 在 #118（2026-12-19T06:41:09Z）裁决「保底完全按原作，不自创」。本地只读 v1.0.52 静态调查（评论 `7863635760`）确认唯一“必出”规则为天赋 S08「基础求生训练」：击杀者本人计数；阈值 `clamp(40 - S8_LV*10, 10, 30)`（LV1=30 / LV2=20 / LV3=10）；满足阈值时保存 `1` 作为就绪标志，下一次怪物死亡额外给一份食物；就绪后的下一次击杀把计数写回 `2`；按角色/玩家保存单个整数。此次调查未核对 1.0.54、未启动原作实机、字节码静态解读非运行时验证；本片只落计数状态与持久化，不新增自创保底，也不接击杀/掉落。
+- **实现**：新增 `dev.g2xmc.loot.S08FoodTalent`，保存单个 `cache` 整数与运行时 `readyForDrop` 标志；默认 `cache=0`、未就绪；`thresholdForLevel` 逐字使用 `Math.clamp(40 - level*10, 10, 30)`（LV0/1=30、LV2=20、LV3=10、超出 clamp 10）；`recordEnemyKill(level)` 按原字节码：`next=cache+1`、`armed=next>=threshold`、`ready=armed`、`cache=armed?1:next`（因此就绪后的下一次击杀从 cache=2 重新计数）；`CODEC` 只持久化这一个非负整数，解码时 `cache==1` 恢复 `readyForDrop=true`（对应 `CC_S_08_load_kill_count` 的 `cache==1 → is_enable=true`，包括静态解读中计数 1 与就绪哨兵 1 的歧义，不擅自“修正”）；负数加载拒绝。`Profiles.S08_FOOD_TALENT` 为 persistent + copyOnDeath 的玩家附件（`g2xmc:s08_food_talent`），提供 `s08FoodTalent(player)` / `setS08FoodTalent`。不修改 `LootPity`、`PityLoot`、`NecromorphLoot`、现有食物/物品或客户端。
+- **测试**：`S08FoodTalentGameTest`（fabric-gametest 入口注册）覆盖阈值表；LV1 从 0 开始 29 杀不就绪、第 30 杀就绪且 cache=1、下一次击杀清除就绪并回到 cache=2、再从 2 起 28 杀就绪；LV2 第 20 杀就绪/重计 2；LV3 第 10 杀就绪/重计 2/从 2 起 8 杀再次就绪；NBT codec 只写单个 IntTag、1 恢复就绪、29 恢复未就绪、负数拒绝；两名玩家附件隔离。本机 **437 单测 / 48 类、`All 327 required tests passed`**；反向验证：临时不在就绪时写哨兵 1（cache=next）→ “arming must write the saved sentinel 1 and set ready”精确失败，恢复后 327/327。
+- **NOT RUN**：真实击杀事件接线（`API_kill_enemy_P2P`/尸变体死亡顺序先 `LT_loot_update` 后计数是否等价）、11 种食物（668/672/674/675/676/680/681/682/691/692/714）的物品定义/随机列表/额外掉落、S8_on/S8_LV 天赋解锁与等级来源、六角色存档槽（G2XMC 单人档案）、真实存档重启/多人/友方 AI 分支、1.0.54 差异、客户端与实机；本片为未接线的状态/持久化原型，不是完整 S08 行为。
+- **编号说明**：D144 已占用；本条按 **D145** 落地；下一号 **D146**。
