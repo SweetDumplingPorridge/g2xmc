@@ -54,8 +54,8 @@ public final class DisassemblyMachineContainerGameTest {
 		machine.setItem(2, nonMetal);
 
 		helper.assertFalse(machine.isEmpty(), "the machine must expose its container contents");
-		helper.assertTrue(DisassemblyMachineBlockEntity.SLOTS == 9,
-				"the first-slice authored container keeps nine slots");
+		helper.assertTrue(DisassemblyMachineBlockEntity.SLOTS == 36,
+				"the workstation container reuses the 36-slot read-only screen");
 		var processed = machine.processFirst(player);
 		helper.assertTrue(processed.outcome() == DisassemblyMachineBlockEntity.Outcome.PROCESSED
 						&& processed.slot() == 1 && processed.scrap() == 7L,

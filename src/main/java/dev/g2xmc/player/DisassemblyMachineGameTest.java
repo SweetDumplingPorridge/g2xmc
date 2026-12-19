@@ -5,6 +5,7 @@ import java.util.UUID;
 
 import com.mojang.authlib.GameProfile;
 
+import dev.g2xmc.block.DisassemblyMachineBlockEntity;
 import dev.g2xmc.registry.G2Blocks;
 import dev.g2xmc.registry.G2Items;
 import io.netty.channel.embedded.EmbeddedChannel;
@@ -94,10 +95,25 @@ public final class DisassemblyMachineGameTest {
 		Profiles.setLedger(second, new DisassemblyLedger());
 		Profiles.get(first).scrap = 0;
 		Profiles.get(second).scrap = 0;
+		BlockPos firstRel = new BlockPos(2, 2, 2);
+		BlockPos secondRel = new BlockPos(4, 2, 4);
+		helper.setBlock(firstRel, G2Blocks.DISASSEMBLY_MACHINE);
+		helper.setBlock(secondRel, G2Blocks.DISASSEMBLY_MACHINE);
+		DisassemblyMachineBlockEntity firstMachine =
+				helper.getBlockEntity(firstRel, DisassemblyMachineBlockEntity.class);
+		DisassemblyMachineBlockEntity secondMachine =
+				helper.getBlockEntity(secondRel, DisassemblyMachineBlockEntity.class);
+		helper.assertTrue(firstMachine != null && secondMachine != null,
+				"both machine containers must exist");
 		try {
-			first.getInventory().setItem(0, new ItemStack(G2Items.JUNK_VALUABLE, 1));
-			second.getInventory().setItem(0, new ItemStack(G2Items.JUNK_VALUABLE, 1));
-			helper.assertTrue(DisassemblyMenu.openFor(first) && DisassemblyMenu.openFor(second),
+			ItemStack firstInput = new ItemStack(G2Items.JUNK_VALUABLE, 1);
+			new RecycleAmount(5).setOn(firstInput);
+			firstMachine.setItem(0, firstInput);
+			ItemStack secondInput = new ItemStack(G2Items.JUNK_VALUABLE, 1);
+			new RecycleAmount(5).setOn(secondInput);
+			secondMachine.setItem(0, secondInput);
+			helper.assertTrue(DisassemblyMenu.openFor(first, firstMachine)
+							&& DisassemblyMenu.openFor(second, secondMachine),
 					"both players must be able to open their own workstation menus");
 			DisassemblyMenu firstMenu = (DisassemblyMenu) first.containerMenu;
 			DisassemblyMenu secondMenu = (DisassemblyMenu) second.containerMenu;
@@ -110,11 +126,11 @@ public final class DisassemblyMachineGameTest {
 			helper.assertTrue(firstMenu.accept(first, firstRequest)
 							&& secondMenu.accept(second, secondRequest),
 					"both players' first requests must dismantle independently");
-			helper.assertTrue(first.getInventory().getItem(0).isEmpty()
-							&& second.getInventory().getItem(0).isEmpty()
+			helper.assertTrue(firstMachine.getItem(0).isEmpty()
+							&& secondMachine.getItem(0).isEmpty()
 							&& Profiles.get(first).scrap == 5L
 							&& Profiles.get(second).scrap == 5L,
-					"each player must consume only their own item and receive five scrap");
+					"each player must consume only their own machine item and receive five scrap");
 
 			helper.assertTrue(firstMenu.accept(first, firstRequest),
 					"replaying the first player's request must return the receipt");

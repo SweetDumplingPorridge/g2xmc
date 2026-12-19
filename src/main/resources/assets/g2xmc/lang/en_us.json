@@ -114,6 +114,8 @@
 	"menu.g2xmc.disassembly.status.prepared": "Request recorded",
 	"menu.g2xmc.disassembly.status.replayed": "Already completed",
 	"menu.g2xmc.disassembly.status.pending_missing": "No pending request",
+	"menu.g2xmc.disassembly.status.empty": "The machine container is empty",
+	"menu.g2xmc.disassembly.status.no_recycle": "No recyclable item in the machine",
 	"menu.g2xmc.disassembly.status.unavailable": "Unavailable",
 	"death.attack.g2xmc.ballistic": "%1$s was shot dead by %2$s",
 	"death.attack.g2xmc.impact": "%1$s was beaten to death by %2$s",
