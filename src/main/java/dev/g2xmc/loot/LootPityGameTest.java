@@ -9,10 +9,12 @@ import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.NbtOps;
 import net.minecraft.nbt.Tag;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
 
-/** D126/D132: per-player persistent pity counters, codec restart, hit reset and table roll orchestration. */
+/** D126/D132/D133: per-player persistent pity counters, table orchestration and kill-drop wiring. */
 public final class LootPityGameTest {
 	@GameTest(maxTicks = 40)
 	public void pityCountsPersistPerPlayerAndResetOnHit(GameTestHelper helper) {
@@ -173,6 +175,41 @@ public final class LootPityGameTest {
 			helper.assertTrue(rejectedBlankId, "a blank rule table id must be rejected");
 		} finally {
 			Profiles.setPity(player, new LootPity());
+		}
+		helper.succeed();
+	}
+
+	@GameTest(maxTicks = 40)
+	public void necromorphKillRecordsMissAndClearsOnDrop(GameTestHelper helper) {
+		ServerPlayer killer = helper.makeMockServerPlayerInLevel();
+		ServerLevel level = helper.getLevel();
+		try {
+			Profiles.setPity(killer, new LootPity());
+			ItemEntity victim = new ItemEntity(level, 0.0, 100.0, 0.0,
+					new ItemStack(G2Items.JUNK_VALUABLE));
+
+			// Fixed seed 0: nextDouble 0.731 >= 0.09 small-tier chance -> no drop.
+			level.getRandom().setSeed(0L);
+			int missed = NecromorphLoot.onDeath(level, victim, killer);
+			helper.assertTrue(missed == 0,
+					"the fixed miss seed must produce no drop, got " + missed);
+			helper.assertTrue(Profiles.pity(killer).misses(NecromorphLoot.PITY_TABLE) == 1,
+					"a credited kill with no drop must increment the killer's pity misses");
+
+			// Fixed seed 4192: nextDouble 0.0893 < 0.09 -> a drop, clearing the count.
+			level.getRandom().setSeed(4192L);
+			int dropped = NecromorphLoot.onDeath(level, victim, killer);
+			helper.assertTrue(dropped >= 1,
+					"the fixed hit seed must produce a drop, got " + dropped);
+			helper.assertTrue(Profiles.pity(killer).misses(NecromorphLoot.PITY_TABLE) == 0,
+					"a credited kill with a drop must clear the killer's pity misses");
+
+			level.getRandom().setSeed(0L);
+			NecromorphLoot.onDeath(level, victim, null);
+			helper.assertTrue(Profiles.pity(killer).misses(NecromorphLoot.PITY_TABLE) == 0,
+					"a kill without a credited player must not change any player's counter");
+		} finally {
+			Profiles.setPity(killer, new LootPity());
 		}
 		helper.succeed();
 	}

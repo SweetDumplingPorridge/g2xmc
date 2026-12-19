@@ -228,6 +228,10 @@ Owner ruling recorded for the disassembly workstation (D129 first slice):
   counter; otherwise the normal table is rolled and hit/miss is recorded.
 - Production drop wiring, owner threshold/guarantee definition, config key,
   quality weights, real saves/restarts and client paths remain NOT RUN.
+- D133 status: `NecromorphLoot.onDeath` records a credited player kill's drop
+  outcome in that player's `necromorph_loot` counter (no drop = miss, drop =
+  clear); no threshold, guaranteed reward, config key or drop-behavior change.
+  Real mobs/players, saves/restarts and client paths remain NOT RUN.
 
 ---
 
