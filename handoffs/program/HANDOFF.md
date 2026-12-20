@@ -89,6 +89,7 @@
 
 | PR | 分支 / worktree | tip | 状态 |
 | --- | --- | --- | --- |
+| **#233** | `fix/20261220-s08-food-heal-percent-fidelity` / `.wt/s08-food-heal-percent-fidelity` | `62159f1` → base `748e53e` | **Draft**；**D165**：D164 P3修正：`displayPercent` 改用无 FClamp 的 `rawFraction`，`amount` 保持 `[0,10000]`；补负/大加成分歧回归；不接玩法/控件/物品/资源；**437单测/48类、341 GameTest、Python38**；运行 NOT RUN |
 | **#231** | `feat/20261220-s08-food-heal-percent` / `.wt/s08-food-heal-percent` | `20d698e` → main `1f1e50d` | **已合入**（squash）；**D164**：解码 `UI_item_hovered.update_block_4` + 枚举定义，S08食物主/使用ordinal1走 `{X}`→`Round(100×比例)+"%"` 分支；扩展只读 `S08FoodHeal.displayPercent`/`formatTypeText` + GameTest第3条，更新资源note；不接控件/物品/玩法；**437单测/48类、341 GameTest、Python38**；真实渲染/其他分支/运行时 NOT RUN |
 | **#229** | `feat/20261220-s08-food-heal-apply` / `.wt/s08-food-heal-apply` | `73028a0` → main `061d864` | **已合入**（squash）；**D163**：解码 `reset_HP_step`（入口533120/块20434–20454）食物调用门禁与 `clamp(HP_current+amount,0,HP_max)`；扩展只读 `S08FoodHeal.applyFoodHeal` + GameTest 第2条（+1）；不接玩法；**437 单测/48类、340 GameTest**；真实网络/OFL/冷却/物品/运行时 NOT RUN |
 | **#227** | `feat/20261220-s08-food-heal-formula` / `.wt/s08-food-heal-formula` | `2316482` → main `a44a489` | **已合入**（squash）；**D162**：解码 `use_food_self`（入口718758/块27019–27033）食物HP恢复公式，新增只读未接线 `S08FoodHeal` 原型 + GameTest（fabric.mod.json 注册，+1条）；不接玩法；**437 单测/48类、339 GameTest**；真实HP_max/变量单位/`{X}`/运行时/掉落 NOT RUN |
