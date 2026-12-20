@@ -18,14 +18,20 @@ public final class FormalS08FoodTableGameTest {
 		helper.assertTrue(table.globalIds().equals(FormalS08FoodTable.EXPECTED_GLOBAL_IDS),
 				"S08 food ids must keep original order, got " + table.globalIds());
 		helper.assertFalse(table.contains(667), "S08 food table must exclude global id 667");
-		helper.assertTrue(table.entry(668) != null && !table.entry(668).name().isBlank()
-						&& "NewEnumerator3".equals(table.entry(668).kindEnum())
-						&& "NewEnumerator4".equals(table.entry(668).rarityEnum())
-						&& table.entry(668).priceMoney() == 30.0
-						&& table.entry(668).priceBullet() == 0.0,
-				"S08 food 668 must carry decoded name/kind/rarity and price 30/0");
-		helper.assertTrue(table.entry(714) != null && !table.entry(714).name().isBlank(),
-				"S08 food 714 must be present");
+		FormalS08FoodTable.Entry food668 = table.entry(668);
+		helper.assertTrue(food668 != null && !food668.name().isBlank()
+						&& "NewEnumerator3".equals(food668.kindEnum())
+						&& "NewEnumerator4".equals(food668.rarityEnum())
+						&& food668.priceMoney() == 30.0
+						&& food668.priceBullet() == 0.0
+						&& !food668.typeText().isBlank()
+						&& food668.typeText().contains("{X}")
+						&& !food668.flavour().isBlank()
+						&& food668.icon() == -122,
+				"S08 food 668 must carry decoded name/kind/rarity, price 30/0, type_text with {X}, flavour and icon -122");
+		helper.assertTrue(table.entry(714) != null && !table.entry(714).name().isBlank()
+						&& table.entry(714).icon() == -210,
+				"S08 food 714 must be present with original icon -210");
 		helper.assertTrue(table.entry(672) != null
 						&& "NewEnumerator3".equals(table.entry(672).rarityEnum())
 						&& table.entry(672).priceMoney() == 30.0,
@@ -40,8 +46,10 @@ public final class FormalS08FoodTableGameTest {
 			helper.assertTrue(entry.globalId() != 667, "667 must never enter the S08 food table");
 			helper.assertTrue(!entry.name().isBlank() && !entry.kindEnum().isBlank()
 							&& !entry.rarityEnum().isBlank()
-							&& entry.priceMoney() > 0.0 && entry.priceBullet() >= 0.0,
-					"S08 food rows must carry non-blank decoded strings and valid raw prices: " + entry);
+							&& entry.priceMoney() > 0.0 && entry.priceBullet() >= 0.0
+							&& !entry.typeText().isBlank() && entry.typeText().contains("{X}")
+							&& !entry.flavour().isBlank() && entry.icon() < 0,
+					"S08 food rows must carry non-blank decoded strings, {X} placeholder, valid prices and original icon: " + entry);
 		}
 		helper.assertTrue(ids.size() == 11, "all 11 S08 food ids must be unique");
 		helper.assertTrue(table.entry(690) == null,
@@ -77,13 +85,30 @@ public final class FormalS08FoodTableGameTest {
 				valid.replace("\"price_bullet\": 0.0", "\"price_bullet\": -1.0"));
 		expectRejected(helper, "S08 food row is missing numeric price_money",
 				valid.replace("\"price_money\": 30.0", "\"price_money\": \"30\""));
+		expectRejected(helper, "S08 food row is missing string type_text",
+				valid.replace(row(668, "a"), row(668, "a").replace(
+						", \"type_text\": \"restore {X} food\"", "")));
+		expectRejected(helper, "S08 food type_text must not be blank",
+				valid.replace("\"type_text\": \"restore {X} food\"", "\"type_text\": \" \""));
+		expectRejected(helper, "S08 food type_text must retain the literal {X} placeholder",
+				valid.replace("\"type_text\": \"restore {X} food\"", "\"type_text\": \"restore food\""));
+		expectRejected(helper, "S08 food row is missing string flavour",
+				valid.replace(row(668, "a"), row(668, "a").replace(
+						", \"flavour\": \"fixture flavour\"", "")));
+		expectRejected(helper, "S08 food flavour must not be blank",
+				valid.replace("\"flavour\": \"fixture flavour\"", "\"flavour\": \" \""));
+		expectRejected(helper, "S08 food row is missing numeric icon",
+				valid.replace(", \"icon\": -1", ""));
+		expectRejected(helper, "S08 food row has invalid integer icon",
+				valid.replace("\"icon\": -1", "\"icon\": -1.5"));
 		helper.succeed();
 	}
 
 	private static String row(int globalId, String name) {
 		return "{\"global_id\": " + globalId + ", \"name\": \"" + name
 				+ "\", \"kind_enum\": \"NewEnumerator3\", \"rarity_enum\": \"NewEnumerator4\", "
-				+ "\"price_money\": 30.0, \"price_bullet\": 0.0}";
+				+ "\"price_money\": 30.0, \"price_bullet\": 0.0, "
+				+ "\"type_text\": \"restore {X} food\", \"flavour\": \"fixture flavour\", \"icon\": -1}";
 	}
 
 	private static void expectRejected(GameTestHelper helper, String needle, String json) {

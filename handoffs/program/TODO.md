@@ -35,6 +35,7 @@
   - [x] **D158**：原作pak `GG_save_D` CDO 六槽S8默认均1；未接线 `S08CharacterCounts` 默认0→原作1/就绪并更新隔离/部分解码/观察值回归；不接 Profiles/生产/掉落；**437 单测 / 48 类、336 GameTest**；重登/切角色/掉落 NOT RUN。
   - [x] **D159**：`Profiles.S08_FOOD_TALENT` 初始/回退改为 `S08FoodTalent.originalDefault()`（cache1/就绪，对齐原作CDO默认1），核心零态构造保留夹具；不接生产/掉落；**437 单测 / 48 类、337 GameTest**；重登/切角色/掉落 NOT RUN。
   - [x] **D160**：fresh未set附件 default1/ready 经 Service 在level3首次预览即返回正式候选并清回2→7杀到9→第8杀arm→下一杀候选；补 restored(-1)/0 断言与附件javadoc；不接生产/掉落；**437 单测 / 48 类、338 GameTest**；重登/切角色/掉落 NOT RUN。
+  - [x] **D161**：`s08_food_table.json` 11行补原作 `type_text`/`flavour`/`icon`，保留字面 `{X}` 占位符；生成器/严格加载器/GameTest/Python源值回归同步；**437 单测 / 48 类、338 GameTest、Python 38 tests**；`{X}`来源、营养/效果、icon映射/物品注册/掉落 NOT RUN。
   - [ ] 外部漏斗从拆解机抽取规则（Owner 明确未定义；当前 `canTakeItemThroughFace=false`），以及真实专服/客户端/世界重启/双客户端验收。
   - 不改现有弹药台 `3 scrap → 6 发`（`GameplayData.economyRules()`）。
 - **#118 Owner 新裁决（2026-12-19T06:41:09Z）：保底完全按原作、不自创**（已回复调查证据：评论 `7863635760`）：

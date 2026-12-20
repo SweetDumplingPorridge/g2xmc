@@ -297,6 +297,12 @@ Owner ruling recorded for the disassembly workstation (D129 first slice):
   onto each rolled stack deterministically from the same seed. It is an
   unattached prototype; production drops, pity, cohort mapping, level gates,
   item definitions/registration and clients remain NOT RUN.
+- D161 status: formal S08 food table now also stores original decoded
+  `type_text`, `flavour` and `icon` for all 11 rows. `type_text` keeps the
+  literal `{X}` placeholder and loader/generator reject missing/blank/floating
+  metadata or a missing placeholder; icon remains raw decoded negative integer.
+  Placeholder value/source, nutrition/effects, icon mapping, item definitions
+  and clients remain NOT RUN/UNVERIFIED.
 - D160 status: consequence test locks the static D159 default1/ready semantics
   through S08FoodService: fresh unset attachment is cache1/ready but gated off
   at level0; level3 activation makes first preview death return a formal
