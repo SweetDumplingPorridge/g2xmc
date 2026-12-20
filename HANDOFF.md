@@ -10,6 +10,7 @@
 | 测试组 | [`handoffs/test.md`](handoffs/test.md) | [`handoffs/test-prompt.md`](handoffs/test-prompt.md) |
 | 美术组 | [`handoffs/art/HANDOFF.md`](handoffs/art/HANDOFF.md) | [`handoffs/art/PROMPT.md`](handoffs/art/PROMPT.md)（`handoffs/art.md` 已拆分，仅作指针） |
 | 安全整改组 | [`handoffs/security/HANDOFF.md`](handoffs/security/HANDOFF.md) | [`handoffs/security/PROMPT.md`](handoffs/security/PROMPT.md)；子代理 `.commandcode/agents/g2-security.md` |
+| GPT 全量实施组 | [`handoffs/gpt/HANDOFF.md`](handoffs/gpt/HANDOFF.md) | 专用一次性交接：全仓库未完成项、许可边界、实施顺序与验收/维护协议 |
 
 ## 共享事实（2026-12-13）
 
