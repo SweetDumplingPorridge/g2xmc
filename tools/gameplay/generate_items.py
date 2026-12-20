@@ -62,13 +62,6 @@ SECTION_PLACEHOLDER_MODEL = {
     "upgrade_mods": "suppressor",
 }
 
-SECTION_EN_LABEL = {
-    "equipment": "Equipment",
-    "use": "Use",
-    "misc": "Misc",
-    "upgrade_mods": "Upgrade Mod",
-}
-
 RARITY_ENUMS = frozenset({
     "NewEnumerator0", "NewEnumerator3", "NewEnumerator4",
     "NewEnumerator5", "NewEnumerator6", "NewEnumerator7",
@@ -486,13 +479,16 @@ def model_for(item):
 def language_entries(items, lang):
     if lang not in ("en_us", "zh_cn"):
         raise ValueError(f"unsupported language: {lang!r}")
+    translations = _load_json(DEFAULT_DECODED.with_name("item_names_en.json"), "English item names")
+    if set(translations) != {str(i) for i in range(1, 1517)}:
+        raise ValueError("incomplete English item names")
     entries = {}
     for item in items:
         key = f"item.g2xmc.{item['id']}"
         if lang == "zh_cn":
             value = item["name"]
         else:
-            value = f"{SECTION_EN_LABEL[item['section']]} {item['global_id']:04d}"
+            value = _text(translations.get(str(item["global_id"])), "English item name")
         entries[key] = value
     return entries
 
