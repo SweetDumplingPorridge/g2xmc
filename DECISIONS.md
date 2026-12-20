@@ -166,7 +166,7 @@
 | [D163](#d163--p4-s08-食物恢复应用reset_hp_step-门禁与夹取只读预览) | 2026-12-19 | P4 效果应用片：解码 `reset_HP_step`（入口533120/块20434–20454）食物调用 `(amount,false,false)` 的本地受控/倒地门禁、check_gain=false ×1.0、`clamp(HP_current+amount,0,HP_max)` 与 `set_HP_current`/`OFL_HP_check`；扩展只读 `S08FoodHeal.applyFoodHeal` 与 GameTest | 已实现（已合入 #229 `061d864`）；`ResetResult` + `applyFoodHeal` + GameTest 第2条；437 单测 / 48 类、340 GameTest；真实网络同步/OFL/冷却/物品/运行时 NOT RUN |
 | [D164](#d164--p4-s08-食物-x-占位符-ui-百分比替换只读预览) | 2026-12-19 | P4 展示证据片：解码 `UI_item_hovered.update_block_4` 与主/使用枚举定义，确认全部11个S08食物走主枚举ordinal1/使用ordinal1分支，`{X}`替换为 `Round(100×食物恢复比例)+"%"`；扩展只读 `S08FoodHeal.displayPercent`/`formatTypeText` + GameTest 第3条，并更新正式表 note | 已实现（已合入 #231 `1f1e50d`）；437 单测 / 48 类、341 GameTest、Python 38 tests；真实控件渲染/其他分支/物品/运行时 NOT RUN |
 | [D165](#d165--p4-s08-食物-ui-百分比无-fclamp-保真修正) | 2026-12-19 | P4 审核 P3 修正：`UI_item_hovered.update_block_4` 百分比分支无 FClamp；拆出 `rawFraction`，`displayPercent` 不再经 `amount()` 夹取，`amount` 仍保留 HP 恢复的 `[0,10000]` FClamp；补负加成/大加成分歧回归 | 已实现（已合入 #233 `80f9991`）；`S08FoodHeal` + GameTest 断言；437 单测 / 48 类、341 GameTest、Python 38 tests；运行/控件/物品 NOT RUN |
-| [D166](#d166--p4-s08-食物-ui-百分比-finite-与-null-测试硬化) | 2026-12-19 | P4 测试硬化：`displayPercent` 补 NaN/±Infinity 三个输入拒绝断言，`formatTypeText` 补 null 类型拒绝断言；无生产行为变化 | 已实现（Draft PR，分支 `test/20261220-s08-food-heal-percent-hardening`，基线 `03f97f8`）；GameTest 断言扩充；437 单测 / 48 类、341 GameTest；运行 NOT RUN |
+| [D166](#d166--p4-s08-食物-ui-百分比-finite-与-null-测试硬化) | 2026-12-19 | P4 测试硬化：`displayPercent` 补 NaN/±Infinity 三个输入拒绝断言，`formatTypeText` 补 null 类型拒绝断言；无生产行为变化 | 已实现（已合入 #235 `2430e1c`）；GameTest 断言扩充；437 单测 / 48 类、341 GameTest；运行 NOT RUN |
 
 ---
 
