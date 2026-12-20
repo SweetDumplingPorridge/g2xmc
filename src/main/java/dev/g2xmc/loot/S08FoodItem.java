@@ -17,7 +17,7 @@ import net.minecraft.world.level.Level;
 /**
  * One of the 11 S08 foods ({@code s08_food_table.json}).
  *
- * <p>Nutrition and saturation are intentionally zero with {@code alwaysEdible}
+ * <p>By default nutrition and saturation are zero with {@code alwaysEdible}
  * set: the original table has no decoded nutrition or consume effect, so this
  * item only carries the verified food-use chain. The vanilla eat animation and
  * consume duration come from the default {@code Consumable} that
@@ -33,7 +33,12 @@ public final class S08FoodItem extends Item {
 	public static final String SPECIAL_FOOD_TALENT = "special_003";
 
 	public S08FoodItem(Properties properties) {
-		super(properties.food(new FoodProperties(0, 0.0f, true)));
+		super(properties.food(foodProperties()));
+	}
+
+	private static FoodProperties foodProperties() {
+		var policy = dev.g2xmc.data.GameplayData.foodPolicy();
+		return new FoodProperties(policy.nutrition(), policy.saturation(), policy.alwaysEdible());
 	}
 
 	@Override

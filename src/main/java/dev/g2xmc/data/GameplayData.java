@@ -52,6 +52,32 @@ public final class GameplayData {
 	private static final Catalogue CATALOGUE = loadCatalogue();
 	private static final ItemDefinitions ITEMS = ItemDefinitions.parse(read("/data/g2xmc/gameplay/items.json"));
 
+	/** Minecraft-only choices where the source has no hunger or integer-tick equivalent. */
+	public record FoodPolicy(int nutrition, float saturation, boolean alwaysEdible, int minimumCooldownTicks) {
+		public FoodPolicy {
+			if (nutrition < 0 || nutrition > 20 || !Float.isFinite(saturation) || saturation < 0
+					|| saturation > 20 || minimumCooldownTicks < 0 || minimumCooldownTicks > 1) {
+				throw new IllegalArgumentException("S08 food adaptation out of range");
+			}
+		}
+	}
+
+	private static final FoodPolicy FOOD_POLICY = loadFoodPolicy();
+
+	private static FoodPolicy loadFoodPolicy() {
+		String context = "s08_adaptation";
+		JsonObject root = read("/data/g2xmc/gameplay/s08_adaptation.json");
+		requireSchema(root, context, 1);
+		JsonObject policy = obj(root, "mc_adaptation", context);
+		return new FoodPolicy(new java.math.BigDecimal(number(policy, "nutrition", context).toString()).intValueExact(),
+				number(policy, "saturation", context).floatValue(), bool(policy, "always_edible", context),
+				new java.math.BigDecimal(number(policy, "minimum_cooldown_ticks", context).toString()).intValueExact());
+	}
+
+	public static FoodPolicy foodPolicy() {
+		return FOOD_POLICY;
+	}
+
 	private GameplayData() {
 	}
 

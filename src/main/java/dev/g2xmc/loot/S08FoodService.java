@@ -78,7 +78,7 @@ public final class S08FoodService {
 	 * when not due, and no state is touched for a null killer or inactive talent.
 	 */
 	public static S08FoodDrop.Result handleEnemyDeath(ServerLevel level, Entity entity, Player killer) {
-		if (entity == null || killer == null) {
+		if (entity == null || killer == null || entity.level() != level || killer.level() != level) {
 			return S08FoodDrop.Result.none();
 		}
 		S08FoodDrop.Result drop = foodDropDue(killer)
@@ -86,9 +86,10 @@ public final class S08FoodService {
 				: S08FoodDrop.Result.none();
 		if (drop.selected()) {
 			Item food = G2Items.catalogueItem(drop.foodGlobalId());
-			if (food != null) {
-				entity.spawnAtLocation(level, new ItemStack(food));
+			if (!(food instanceof S08FoodItem)) {
+				throw new IllegalStateException("unregistered S08 food " + drop.foodGlobalId());
 			}
+			entity.spawnAtLocation(level, new ItemStack(food));
 		}
 		recordEnemyKill(killer);
 		return drop;

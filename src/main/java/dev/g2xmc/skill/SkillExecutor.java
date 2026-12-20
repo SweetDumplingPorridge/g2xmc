@@ -39,7 +39,7 @@ public final class SkillExecutor {
 	}
 
 	/**
-	 * 1% of a skill's base cooldown, rounded to the nearest tick, at least 1.
+	 * 1% of a skill's base cooldown, rounded to the nearest tick, default minimum 1.
 	 * Pure arithmetic so the rounding and minimum can be unit-tested.
 	 */
 	public static int specialFeastCooldownReduction(int baseCooldownTicks) {
@@ -47,7 +47,7 @@ public final class SkillExecutor {
 			return 0;
 		}
 		long rounded = (baseCooldownTicks + 50L) / 100L;
-		return (int) Math.max(1L, rounded);
+		return (int) Math.max(dev.g2xmc.data.GameplayData.foodPolicy().minimumCooldownTicks(), rounded);
 	}
 
 	/**

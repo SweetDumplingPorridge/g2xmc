@@ -211,6 +211,29 @@ public final class S08FoodDeathOrderGameTest {
 		helper.succeed();
 	}
 
+	@GameTest(maxTicks = 80)
+	public void freshCharacterDropsOnFirstConvertedBodyKill(GameTestHelper helper) {
+		ServerLevel level = helper.getLevel();
+		ServerPlayer killer = helper.makeMockServerPlayerInLevel();
+		Profiles.get(killer).current().talents.put(S08FoodService.TALENT_ID, 3);
+		BlockPos center = helper.absolutePos(new BlockPos(2, 2, 2));
+		AABB area = AABB.ofSize(Vec3.atCenterOf(center), 6, 6, 6);
+		Mob victim = NecromorphSpawner.spawnBody(level, center,
+				dev.g2xmc.entity.G2Entities.NECROMORPH_SKELETON, Variant.RANGED, false, false);
+		helper.assertTrue(victim != null && S08FoodService.foodDropDue(killer),
+				"fresh character must be ready before its first actual kill");
+		List<ItemEntity> before = s08FoodDrops(level, area);
+		victim.hurtServer(level, level.damageSources().playerAttack(killer), 1000.0f);
+		List<ItemEntity> added = s08FoodDrops(level, area).stream().filter(item -> !before.contains(item)).toList();
+		helper.assertTrue(added.size() == 1 && added.getFirst().getItem().getItem() instanceof S08FoodItem
+				&& added.getFirst().getItem().getCount() == 1,
+				"a converted skeleton kill must spawn one usable food");
+		helper.assertTrue(!S08FoodService.foodDropDue(killer) && Profiles.s08FoodTalent(killer).cacheValue() == 2,
+				"the first credited death must advance the ready slot exactly once");
+		added.getFirst().discard();
+		helper.succeed();
+	}
+
 	private static boolean killNecromorph(ServerLevel level, BlockPos center, int index,
 			ServerPlayer killer) {
 		BlockPos pos = center.offset((index % 3) * 2, 0, ((index / 3) % 3) * 2);

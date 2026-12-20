@@ -7,6 +7,16 @@ import org.junit.jupiter.api.Test;
 
 class SkillSpecialFeastCooldownTest {
 	@Test
+	void foodPolicyIsExplicitAndBounded() {
+		var policy = dev.g2xmc.data.GameplayData.foodPolicy();
+		assertEquals(new dev.g2xmc.data.GameplayData.FoodPolicy(0, 0, true, 1), policy);
+		org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+				() -> new dev.g2xmc.data.GameplayData.FoodPolicy(0, Float.NaN, true, 1));
+		org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+				() -> new dev.g2xmc.data.GameplayData.FoodPolicy(0, 0, true, -1));
+	}
+
+	@Test
 	void reductionIsOnePercentRoundedToNearestTick() {
 		assertEquals(4, SkillExecutor.specialFeastCooldownReduction(400));
 		assertEquals(2, SkillExecutor.specialFeastCooldownReduction(200));
