@@ -1732,122 +1732,145 @@ public final class SliceGameTest {
 	@GameTest(maxTicks = 60)
 	public void activelyIgnitedCreeperStillDetonatesWhenTargetGoesDown(GameTestHelper helper) {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
-		player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
-		player.setHealth(20.0f);
-		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
-		var creeper = (dev.g2xmc.entity.NecromorphCreeper) dev.g2xmc.world.NecromorphSpawner.spawnBody(
-				helper.getLevel(), player.blockPosition().offset(10, 0, 0),
-				dev.g2xmc.entity.G2Entities.NECROMORPH_CREEPER,
-				dev.g2xmc.entity.Variant.BOMBER, false, false);
-		helper.assertTrue(creeper != null, "precondition: the creeper spawned");
-		setRawTarget(creeper, player);
-		creeper.ignite();
-		setRawSwell(creeper, 29);
-		creeper.setSwellDir(1);
+		var previousDifficulty = helper.getLevel().getDifficulty();
+		try {
+			helper.getLevel().getServer().setDifficulty(net.minecraft.world.Difficulty.NORMAL, true);
+			player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+			player.setHealth(20.0f);
+			dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+			var creeper = (dev.g2xmc.entity.NecromorphCreeper) dev.g2xmc.world.NecromorphSpawner.spawnBody(
+					helper.getLevel(), player.blockPosition().offset(10, 0, 0),
+					dev.g2xmc.entity.G2Entities.NECROMORPH_CREEPER,
+					dev.g2xmc.entity.Variant.BOMBER, false, false);
+			helper.assertTrue(creeper != null, "precondition: the creeper spawned");
+			setRawTarget(creeper, player);
+			creeper.ignite();
+			setRawSwell(creeper, 29);
+			creeper.setSwellDir(1);
 
-		dev.g2xmc.combat.Downed.enter(player);
-		creeper.tick();
-		helper.assertTrue(creeper.isIgnited(), "active ignition must not be cleared by the target drop");
-		helper.assertFalse(creeper.isAlive(), "an actively ignited creeper must still reach the threshold");
-		creeper.discard();
-		dev.g2xmc.combat.Downed.clear(player.getUUID());
+			dev.g2xmc.combat.Downed.enter(player);
+			creeper.tick();
+			helper.assertTrue(creeper.isIgnited(), "active ignition must not be cleared by the target drop");
+			helper.assertFalse(creeper.isAlive(), "an actively ignited creeper must still reach the threshold");
+			creeper.discard();
+		} finally {
+			dev.g2xmc.combat.Downed.clear(player.getUUID());
+			dev.g2xmc.combat.Downed.unrestrict(player);
+			dev.g2xmc.combat.WeaponSlots.setCombat(player, false);
+			helper.getLevel().getServer().setDifficulty(previousDifficulty, true);
+		}
 		helper.succeed();
 	}
 
 	/** The converted skeleton/spider/creeper/enderman inherit the same filter. */
 	@GameTest(maxTicks = 80)
 	public void transformedNecromorphVariantsDoNotTargetDownedPlayers(GameTestHelper helper) {
-		helper.getLevel().getServer().setDifficulty(net.minecraft.world.Difficulty.NORMAL, true);
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
-		player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
-		player.setHealth(20.0f);
-		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		var previousDifficulty = helper.getLevel().getDifficulty();
+		try {
+			helper.getLevel().getServer().setDifficulty(net.minecraft.world.Difficulty.NORMAL, true);
+			player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+			player.setHealth(20.0f);
+			dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
 
-		var types = java.util.List.of(
-				dev.g2xmc.entity.G2Entities.NECROMORPH_SKELETON,
-				dev.g2xmc.entity.G2Entities.NECROMORPH_SPIDER,
-				dev.g2xmc.entity.G2Entities.NECROMORPH_CREEPER,
-				dev.g2xmc.entity.G2Entities.NECROMORPH_ENDERMAN);
-		var variants = java.util.List.of(
-				dev.g2xmc.entity.Variant.RANGED,
-				dev.g2xmc.entity.Variant.MELEE,
-				dev.g2xmc.entity.Variant.BOMBER,
-				dev.g2xmc.entity.Variant.STALKER);
-		var mobs = new java.util.ArrayList<net.minecraft.world.entity.Mob>();
-		for (int i = 0; i < types.size(); i++) {
-			net.minecraft.world.entity.Mob mob = dev.g2xmc.world.NecromorphSpawner.spawnBody(
-					helper.getLevel(), player.blockPosition(), types.get(i), variants.get(i), false, false);
-			helper.assertTrue(mob != null, "precondition: variant " + i + " spawned");
-			setRawTarget(mob, player);
-			helper.assertTrue(mob.getTargetUnchecked() == player,
-					"precondition: variant " + i + " has a raw locked target");
-			mobs.add(mob);
-		}
+			var types = java.util.List.of(
+					dev.g2xmc.entity.G2Entities.NECROMORPH_SKELETON,
+					dev.g2xmc.entity.G2Entities.NECROMORPH_SPIDER,
+					dev.g2xmc.entity.G2Entities.NECROMORPH_CREEPER,
+					dev.g2xmc.entity.G2Entities.NECROMORPH_ENDERMAN);
+			var variants = java.util.List.of(
+					dev.g2xmc.entity.Variant.RANGED,
+					dev.g2xmc.entity.Variant.MELEE,
+					dev.g2xmc.entity.Variant.BOMBER,
+					dev.g2xmc.entity.Variant.STALKER);
+			var mobs = new java.util.ArrayList<net.minecraft.world.entity.Mob>();
+			for (int i = 0; i < types.size(); i++) {
+				net.minecraft.world.entity.Mob mob = dev.g2xmc.world.NecromorphSpawner.spawnBody(
+						helper.getLevel(), player.blockPosition(), types.get(i), variants.get(i), false, false);
+				helper.assertTrue(mob != null, "precondition: variant " + i + " spawned");
+				setRawTarget(mob, player);
+				helper.assertTrue(mob.getTargetUnchecked() == player,
+						"precondition: variant " + i + " has a raw locked target");
+				mobs.add(mob);
+			}
 
-		dev.g2xmc.combat.Downed.enter(player);
-		helper.assertFalse(dev.g2xmc.entity.Necromorphs.canAttack(player),
-				"the shared predicate must reject a downed player");
-		for (int i = 0; i < mobs.size(); i++) {
-			mobs.get(i).tick();
-			helper.assertTrue(mobs.get(i).getTargetUnchecked() == null,
-					"variant " + i + " must drop a target that went down");
-			mobs.get(i).discard();
+			dev.g2xmc.combat.Downed.enter(player);
+			helper.assertFalse(dev.g2xmc.entity.Necromorphs.canAttack(player),
+					"the shared predicate must reject a downed player");
+			for (int i = 0; i < mobs.size(); i++) {
+				mobs.get(i).tick();
+				helper.assertTrue(mobs.get(i).getTargetUnchecked() == null,
+						"variant " + i + " must drop a target that went down");
+				mobs.get(i).discard();
+			}
+		} finally {
+			dev.g2xmc.combat.Downed.clear(player.getUUID());
+			dev.g2xmc.combat.Downed.unrestrict(player);
+			dev.g2xmc.combat.WeaponSlots.setCombat(player, false);
+			helper.getLevel().getServer().setDifficulty(previousDifficulty, true);
 		}
-		dev.g2xmc.combat.Downed.clear(player.getUUID());
 		helper.succeed();
 	}
 
 	/** An already-started creeper fuse stops when its target goes down. */
 	@GameTest(maxTicks = 60)
 	public void creeperSwellStopsWhenTargetGoesDown(GameTestHelper helper) {
-		helper.getLevel().getServer().setDifficulty(net.minecraft.world.Difficulty.NORMAL, true);
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
-		player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
-		player.setHealth(20.0f);
-		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
-		var creeper = (dev.g2xmc.entity.NecromorphCreeper) dev.g2xmc.world.NecromorphSpawner.spawnBody(
-				helper.getLevel(), player.blockPosition(),
-				dev.g2xmc.entity.G2Entities.NECROMORPH_CREEPER,
-				dev.g2xmc.entity.Variant.BOMBER, false, false);
-		helper.assertTrue(creeper != null, "precondition: the creeper spawned");
+		var previousDifficulty = helper.getLevel().getDifficulty();
+		try {
+			helper.getLevel().getServer().setDifficulty(net.minecraft.world.Difficulty.NORMAL, true);
+			player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+			player.setHealth(20.0f);
+			dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+			var creeper = (dev.g2xmc.entity.NecromorphCreeper) dev.g2xmc.world.NecromorphSpawner.spawnBody(
+					helper.getLevel(), player.blockPosition(),
+					dev.g2xmc.entity.G2Entities.NECROMORPH_CREEPER,
+					dev.g2xmc.entity.Variant.BOMBER, false, false);
+			helper.assertTrue(creeper != null, "precondition: the creeper spawned");
 
-		setRawTarget(creeper, player);
-		helper.assertTrue(creeper.getTargetUnchecked() == player,
-				"precondition: the creeper has a raw locked target");
-		var runningSwell = creeper.getGoalSelector().getAvailableGoals().stream()
-				.filter(goal -> goal.getGoal() instanceof net.minecraft.world.entity.ai.goal.SwellGoal)
-				.findFirst().orElseThrow();
-		runningSwell.start();
-		helper.assertTrue(runningSwell.isRunning(), "precondition: SwellGoal has started");
-		dev.g2xmc.combat.Downed.enter(player);
-		creeper.setSwellDir(1);
-		// Call the transition hook directly: this is the same hook the creeper tick
-		// runs before super.tick(); the full-tick test above covers the real goal
-		// cache and fuse ordering.
-		dev.g2xmc.entity.Necromorphs.dropDownedTarget(creeper);
-		// A later vanilla selector tick may also stop this goal, masking a missed transition.
-		helper.assertFalse(runningSwell.isRunning(), "the downed hook must stop the cached SwellGoal immediately");
-		helper.assertTrue(creeper.getSwellDir() <= 0,
-				"a started fuse must defuse when the target goes down, was " + creeper.getSwellDir());
-		helper.assertTrue(creeper.getTargetUnchecked() == null,
-				"the raw target must be cleared on the transition");
+			setRawTarget(creeper, player);
+			helper.assertTrue(creeper.getTargetUnchecked() == player,
+					"precondition: the creeper has a raw locked target");
+			var runningSwell = creeper.getGoalSelector().getAvailableGoals().stream()
+					.filter(goal -> goal.getGoal() instanceof net.minecraft.world.entity.ai.goal.SwellGoal)
+					.findFirst().orElseThrow();
+			runningSwell.start();
+			helper.assertTrue(runningSwell.isRunning(), "precondition: SwellGoal has started");
+			dev.g2xmc.combat.Downed.enter(player);
+			creeper.setSwellDir(1);
+			// Call the transition hook directly: this is the same hook the creeper tick
+			// runs before super.tick(); the full-tick test above covers the real goal
+			// cache and fuse ordering.
+			dev.g2xmc.entity.Necromorphs.dropDownedTarget(creeper);
+			// A later vanilla selector tick may also stop this goal, masking a missed transition.
+			helper.assertFalse(runningSwell.isRunning(), "the downed hook must stop the cached SwellGoal immediately");
+			helper.assertTrue(creeper.getSwellDir() <= 0,
+					"a started fuse must defuse when the target goes down, was " + creeper.getSwellDir());
+			helper.assertTrue(creeper.getTargetUnchecked() == null,
+					"the raw target must be cleared on the transition");
 
-		// Alive control: a normal player is still a valid target and is not defused.
-		dev.g2xmc.combat.Downed.clear(player.getUUID());
-		dev.g2xmc.combat.Downed.unrestrict(player);
-		player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
-		player.setHealth(20.0f);
-		setRawTarget(creeper, player);
-		helper.assertTrue(creeper.getTargetUnchecked() == player,
-				"precondition: the control has a raw alive target");
-		creeper.setSwellDir(1);
-		// The new defuse hook must be a no-op for an alive target. Do not run the
-		// vanilla SwellGoal here: its cached target/goal state is a separate fixture
-		// concern and would mask which side reset the fuse.
-		dev.g2xmc.entity.Necromorphs.dropDownedTarget(creeper);
-		helper.assertTrue(creeper.getSwellDir() > 0,
-				"an alive target must keep the fuse going, was " + creeper.getSwellDir());
-		creeper.discard();
+			// Alive control: a normal player is still a valid target and is not defused.
+			dev.g2xmc.combat.Downed.clear(player.getUUID());
+			dev.g2xmc.combat.Downed.unrestrict(player);
+			player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+			player.setHealth(20.0f);
+			setRawTarget(creeper, player);
+			helper.assertTrue(creeper.getTargetUnchecked() == player,
+					"precondition: the control has a raw alive target");
+			creeper.setSwellDir(1);
+			// The new defuse hook must be a no-op for an alive target. Do not run the
+			// vanilla SwellGoal here: its cached target/goal state is a separate fixture
+			// concern and would mask which side reset the fuse.
+			dev.g2xmc.entity.Necromorphs.dropDownedTarget(creeper);
+			helper.assertTrue(creeper.getSwellDir() > 0,
+					"an alive target must keep the fuse going, was " + creeper.getSwellDir());
+			creeper.discard();
+		} finally {
+			dev.g2xmc.combat.Downed.clear(player.getUUID());
+			dev.g2xmc.combat.Downed.unrestrict(player);
+			dev.g2xmc.combat.WeaponSlots.setCombat(player, false);
+			helper.getLevel().getServer().setDifficulty(previousDifficulty, true);
+		}
 		helper.succeed();
 	}
 
@@ -4687,8 +4710,8 @@ public final class SliceGameTest {
 	 * intermittently once the cap fills up. Clearing this box keeps the cap
 	 * bounded by what the test itself spawned.
 	 */
-	private static AABB conversionCapArea(BlockPos center) {
-		return AABB.ofSize(Vec3.atCenterOf(center), 128, 64, 128);
+	private static AABB conversionCapArea(Mob source) {
+		return AABB.ofSize(source.position(), 128, 64, 128);
 	}
 
 	// Conversion preserves the source's name with this prefix. A unique name
@@ -4714,7 +4737,7 @@ public final class SliceGameTest {
 				mob -> isFixtureConversion(mob, expectedName, expectedType));
 	}
 
-	private static void awaitFixtureConversion(GameTestHelper helper, ServerLevel level, BlockPos center,
+	private static void awaitFixtureConversion(GameTestHelper helper, ServerLevel level,
 			AABB area, Mob source, String expectedName, net.minecraft.world.entity.EntityType<?> expectedType,
 			String expectedDescription) {
 		helper.succeedWhen(() -> {
@@ -4730,7 +4753,7 @@ public final class SliceGameTest {
 			var sameName = level.getEntitiesOfClass(Mob.class, area,
 					mob -> mob.isAlive() && mob.hasCustomName()
 							&& expectedName.equals(mob.getName().getString()));
-			int nearby = countNecromorphs(level, conversionCapArea(center));
+			int nearby = countNecromorphs(level, conversionCapArea(source));
 			helper.assertTrue(false,
 					"dead fixture did not convert into " + expectedDescription + " (expected "
 							+ String.valueOf(BuiltInRegistries.ENTITY_TYPE.getKey(expectedType)) + " named " + expectedName
@@ -4745,7 +4768,6 @@ public final class SliceGameTest {
 	public void skeletonKeepsItsBody(GameTestHelper helper) {
 		ServerLevel level = helper.getLevel();
 		BlockPos center = helper.absolutePos(new BlockPos(16, 2, 16));
-		clearNecromorphs(level, conversionCapArea(center));
 		// build() returns false when the jigsaw assembly fails; without this check
 		// the test would run with no marker registered and fail later with a
 		// confusing "did not convert" that says nothing about the real cause.
@@ -4756,9 +4778,10 @@ public final class SliceGameTest {
 		AABB area = AABB.ofSize(Vec3.atCenterOf(center), 24, 16, 24);
 
 		var skeleton = helper.spawn(EntityTypes.SKELETON, 17, 2, 17);
+		clearNecromorphs(level, conversionCapArea(skeleton));
 		String expectedName = nameConversionFixture(skeleton);
 		skeleton.hurtServer(level, level.damageSources().generic(), 1000.0f);
-		awaitFixtureConversion(helper, level, center, area, skeleton, expectedName,
+		awaitFixtureConversion(helper, level, area, skeleton, expectedName,
 				G2Entities.NECROMORPH_SKELETON, "a skeleton-bodied necromorph");
 	}
 
@@ -4766,14 +4789,14 @@ public final class SliceGameTest {
 	public void passiveMobConvertsWithoutAttackAttribute(GameTestHelper helper) {
 		ServerLevel level = helper.getLevel();
 		BlockPos center = helper.absolutePos(new BlockPos(10, 2, 10));
-		clearNecromorphs(level, conversionCapArea(center));
 		MarkerStructures.build(level, center);
 
 		AABB area = AABB.ofSize(Vec3.atCenterOf(center), 24, 16, 24);
 		var cow = helper.spawn(EntityTypes.COW, 11, 2, 11);
+		clearNecromorphs(level, conversionCapArea(cow));
 		String expectedName = nameConversionFixture(cow);
 		cow.hurtServer(level, level.damageSources().generic(), 1000.0f);
-		awaitFixtureConversion(helper, level, center, area, cow, expectedName,
+		awaitFixtureConversion(helper, level, area, cow, expectedName,
 				G2Entities.NECROMORPH, "a necromorph from the cow without attack_damage");
 	}
 
@@ -4781,14 +4804,14 @@ public final class SliceGameTest {
 	public void deathInsideMarkerConverts(GameTestHelper helper) {
 		ServerLevel level = helper.getLevel();
 		BlockPos center = helper.absolutePos(new BlockPos(4, 2, 4));
-		clearNecromorphs(level, conversionCapArea(center));
 		MarkerStructures.build(level, center);
 
 		AABB area = AABB.ofSize(Vec3.atCenterOf(center), 24, 16, 24);
 		Zombie zombie = helper.spawn(EntityTypes.ZOMBIE, 5, 2, 5);
+		clearNecromorphs(level, conversionCapArea(zombie));
 		String expectedName = nameConversionFixture(zombie);
 		zombie.hurtServer(level, level.damageSources().generic(), 1000.0f);
-		awaitFixtureConversion(helper, level, center, area, zombie, expectedName,
+		awaitFixtureConversion(helper, level, area, zombie, expectedName,
 				G2Entities.NECROMORPH, "a necromorph from the zombie inside the marker");
 	}
 
@@ -4817,7 +4840,7 @@ public final class SliceGameTest {
 			converted.setCustomName(net.minecraft.network.chat.Component.literal(expectedName));
 		});
 
-		awaitFixtureConversion(helper, level, center, area, source, expectedName,
+		awaitFixtureConversion(helper, level, area, source, expectedName,
 				G2Entities.NECROMORPH, "a necromorph that appears after a delay");
 	}
 

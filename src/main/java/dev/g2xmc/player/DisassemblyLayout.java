@@ -4,6 +4,7 @@ package dev.g2xmc.player;
 public final class DisassemblyLayout {
 	public static final int PANEL_W = 212;
 	public static final int PANEL_H = 168;
+	/** Combined space on opposite sides (four pixels each). */
 	public static final int PANEL_MARGIN = 8;
 
 	private DisassemblyLayout() {

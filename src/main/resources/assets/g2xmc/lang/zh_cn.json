@@ -150,5 +150,5 @@
 	"guide.g2xmc.bosses.title": "完整雷暴与首领",
 	"guide.g2xmc.bosses.body": "当前有风暴巡逻、精英和带首领标记的尸变体，但没有独立的完整雷暴事件、月族敌人或东方人形多阶段 Boss 战。",
 	"guide.g2xmc.hud.title": "完整战斗 HUD",
-	"guide.g2xmc.hud.body": "战斗 HUD 显示武器槽、弹匣与备弹、生命、体力、护盾和技能冷却。"
+	"guide.g2xmc.hud.body": "战斗 HUD 显示武器槽、弹匣与备弹、生命、体力、护盾和技能冷却。护甲值和痛苦条暂不显示。"
 }
