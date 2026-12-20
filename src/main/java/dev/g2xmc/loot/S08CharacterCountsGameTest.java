@@ -353,4 +353,51 @@ public final class S08CharacterCountsGameTest {
 		}
 		helper.succeed();
 	}
+
+	@GameTest(maxTicks = 40)
+	public void unknownActiveDefersLegacyUntilSwitchToKnownCharacter(GameTestHelper helper) {
+		for (boolean existingSixSlots : new boolean[]{false, true}) {
+			ServerPlayer player = helper.makeMockServerPlayerInLevel();
+			try {
+				String unknown = "future_character";
+				PlayerProfile profile = new PlayerProfile();
+				profile.active = unknown;
+				profile.characters.put(unknown, new dev.g2xmc.player.CharacterState());
+				Profiles.set(player, profile);
+				player.removeAttached(Profiles.S08_CHARACTER_COUNTS);
+				player.setAttached(Profiles.S08_FOOD_TALENT, S08FoodTalent.restored(7));
+				if (existingSixSlots) {
+					S08CharacterCounts counts = new S08CharacterCounts();
+					counts.setSlot("res", S08FoodTalent.restored(11));
+					counts.setSlot("yuk", S08FoodTalent.restored(13));
+					player.setAttached(Profiles.S08_CHARACTER_COUNTS, counts);
+				}
+				helper.assertTrue(unknown.equals(Profiles.get(player).active)
+								&& player.getAttached(Profiles.S08_FOOD_TALENT).cacheValue() == 7,
+						"unknown active must preserve the legacy count before switching");
+				helper.assertTrue(CharacterSwitch.switchTo(player, "res", true) == CharacterSwitch.Result.SWITCHED,
+						"switch from unknown active to res must succeed");
+				helper.assertFalse(player.hasAttached(Profiles.S08_FOOD_TALENT),
+						"legacy state must be retired once a supported character is active");
+				int resCount = existingSixSlots ? 11 : 7;
+				int yukCount = existingSixSlots ? 13 : S08CharacterCounts.DEFAULT_SAVED_COUNT;
+				helper.assertTrue(Profiles.s08FoodTalent(player).cacheValue() == resCount,
+						"res must receive the legacy counter only if no six-slot attachment existed");
+				helper.assertTrue(CharacterSwitch.switchTo(player, "yuk", true) == CharacterSwitch.Result.SWITCHED,
+						"switch to yuk must succeed");
+				helper.assertTrue(Profiles.s08FoodTalent(player).cacheValue() == yukCount,
+						"switching to yuk must not reapply the legacy counter");
+				helper.assertTrue(CharacterSwitch.switchTo(player, "res", true) == CharacterSwitch.Result.SWITCHED,
+						"switch back to res must succeed");
+				helper.assertTrue(Profiles.s08FoodTalent(player).cacheValue() == resCount
+								&& !player.hasAttached(Profiles.S08_FOOD_TALENT),
+						"switching back must retain res's own value with no duplicate migration");
+			} finally {
+				player.removeAttached(Profiles.S08_FOOD_TALENT);
+				player.removeAttached(Profiles.S08_CHARACTER_COUNTS);
+				Profiles.set(player, new PlayerProfile());
+			}
+		}
+		helper.succeed();
+	}
 }
