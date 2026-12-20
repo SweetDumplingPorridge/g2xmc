@@ -62,7 +62,8 @@ public final class CombatEating {
 		DIMENSION_CHANGED,
 		SESSION_ENDED,
 		SERVER_STOP,
-		HAND_BUSY
+		HAND_BUSY,
+		EFFECT_FAILED
 	}
 
 	/**
@@ -172,15 +173,13 @@ public final class CombatEating {
 		seen.put(requestId, now
 				+ ServerConfig.current().combat().eating().requestTtlTicks());
 		int ticks = consumable.consumeTicks();
+		SESSIONS.put(id, new Session(slot, stack, stack.copy(), Math.max(1, ticks), ticks, requestId, menu,
+				CombatSlotVersions.track(id, slot)));
 		if (ticks <= 0) {
-			finish(player, slot, stack.copy());
-			dev.g2xmc.net.CombatEatProgressPayload.send(player,
-					new dev.g2xmc.net.CombatEatProgressPayload(requestId, slot, 0, 0,
-							dev.g2xmc.net.CombatEatProgressPayload.FINISHED, 0));
+			// Even instant components must finish against the tracked source.
+			tick(player);
 			return Start.STARTED;
 		}
-		SESSIONS.put(id, new Session(slot, stack, stack.copy(), ticks, ticks, requestId, menu,
-				CombatSlotVersions.track(id, slot)));
 		dev.g2xmc.net.CombatEatProgressPayload.send(player,
 				new dev.g2xmc.net.CombatEatProgressPayload(requestId, slot, ticks, ticks,
 						dev.g2xmc.net.CombatEatProgressPayload.ACTIVE, 0));
@@ -240,10 +239,20 @@ public final class CombatEating {
 		}
 		// Keep the final session visible to the item for the duration of this
 		// synchronous call. A cancelled hand use cannot impersonate a backpack.
+		Session completing = new Session(session.slot(), session.source(), session.snapshot(), 0,
+				session.totalTicks(), session.requestId(), session.menu(), session.slotVersion());
+		SESSIONS.put(id, completing);
 		try {
-			finish(player, session.slot(), current);
+			ItemStack result = current.finishUsingItem(player.level(), player);
+			player.getInventory().setItem(session.slot(), result);
+		} catch (RuntimeException exception) {
+			// A broken consume effect must not take down the server tick.
+			dev.g2xmc.G2xmc.LOGGER.warn("[{}] backpack eat completion failed for {}",
+					dev.g2xmc.G2xmc.MOD_ID, id, exception);
+			cancel(player, Cancel.EFFECT_FAILED);
+			return;
 		} finally {
-			SESSIONS.remove(id, session);
+			SESSIONS.remove(id, completing);
 		}
 		dev.g2xmc.net.CombatEatProgressPayload.send(player,
 				new dev.g2xmc.net.CombatEatProgressPayload(session.requestId(), session.slot(), 0,
@@ -266,7 +275,7 @@ public final class CombatEating {
 
 	public static boolean completing(ServerPlayer player, ItemStack stack) {
 		Session session = SESSIONS.get(player.getUUID());
-		return session != null && session.remainingTicks() == 1 && session.source() == stack
+		return session != null && session.remainingTicks() == 0 && session.source() == stack
 				&& player.getInventory().getItem(session.slot()) == stack
 				&& CombatSlotVersions.version(player.getUUID(), session.slot()) == session.slotVersion()
 				&& ItemStack.matches(stack, session.snapshot());
@@ -315,17 +324,5 @@ public final class CombatEating {
 		RECENT.clear();
 		CombatSlotVersions.clearAll();
 		return dropped;
-	}
-
-	private static void finish(ServerPlayer player, int slot, ItemStack stack) {
-		// A broken consume effect must end this one request, not take down the
-		// server tick; the session is already removed before completion.
-		try {
-			ItemStack result = stack.finishUsingItem(player.level(), player);
-			player.getInventory().setItem(slot, result);
-		} catch (RuntimeException exception) {
-			dev.g2xmc.G2xmc.LOGGER.warn("[{}] backpack eat completion failed for {}",
-					dev.g2xmc.G2xmc.MOD_ID, player.getUUID(), exception);
-		}
 	}
 }

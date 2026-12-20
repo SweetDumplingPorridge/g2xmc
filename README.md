@@ -72,7 +72,7 @@ export JAVA_HOME=/path/to/jdk-25   # Windows: 指向 JDK 25 安装目录
 
 ./gradlew build          # 编译 + 单元测试 + 打包
 ./gradlew test           # 仅单元测试（477 项 / 55 个测试类）
-./gradlew runGameTest    # 无头 GameTest 服务器（371 项 required）
+./gradlew runGameTest    # 无头 GameTest 服务器（372 项 required）
 python tools/gameplay/generate_items.py --check  # 核对物品表、语言、定义和占位模型。省略 --check 可重新生成
 python -m unittest discover -s tools/gameplay/tests   # Python 回归（53 项）
 ```

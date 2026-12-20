@@ -114,7 +114,12 @@ public final class CombatBackpackGameTest {
 	@GameTest(maxTicks = 60)
 	public void s08FoodSpecialTalentHealsSevenPercent(GameTestHelper helper) {
 		ServerPlayer player = prepare(helper);
+		Profiles.get(player).active = "aya";
 		Profiles.get(player).current().talents.put(S08FoodItem.SPECIAL_FOOD_TALENT, 1);
+		dev.g2xmc.skill.SkillProgression.unlock(player, "wind_dash");
+		helper.assertTrue(dev.g2xmc.skill.SkillExecutor.cast(player, "wind_dash"), "cast before eating");
+		long before = dev.g2xmc.skill.SkillExecutor.remaining(player, "wind_dash");
+		helper.assertTrue(before > 2, "precondition: dash is on cooldown");
 		player.setHealth(10.0F);
 		Item food = s08Food();
 		ItemStack stack = new ItemStack(food, 2);
@@ -125,6 +130,8 @@ public final class CombatBackpackGameTest {
 		stack.finishUsingItem(player.level(), player);
 		helper.assertTrue(Math.abs(player.getHealth() - 11.4F) < 1.0E-4F,
 				"special_003 must use 7% of 20 max HP, got " + player.getHealth());
+		helper.assertTrue(dev.g2xmc.skill.SkillExecutor.remaining(player, "wind_dash") == before - 2,
+				"finishing one S08 food must take 1% off the 160-tick dash exactly once");
 		player.stopUsingItem();
 		WeaponSlots.setCombat(player, false);
 		helper.succeed();
@@ -139,12 +146,36 @@ public final class CombatBackpackGameTest {
 		var menu = (CombatBackpackMenu) player.containerMenu;
 		helper.assertTrue(menu.acceptEat(player, menu.eatRequest(9)), "S08 backpack eat should start");
 
-		for (int i = 0; i < 40; i++) CombatEating.tick(player);
+		for (int i = 0; i < 40 && CombatEating.remainingTicks(player) > 1; i++) CombatEating.tick(player);
+		helper.assertTrue(CombatEating.remainingTicks(player) == 1, "one tick still pending");
+		ItemStack pending = player.getInventory().getItem(9);
+		pending.finishUsingItem(player.level(), player);
+		helper.assertTrue(pending.getCount() == 2 && player.getHealth() == 10.0F,
+				"a pending session must not authorize an early finish");
+		CombatEating.tick(player);
 
 		helper.assertTrue(player.getInventory().getItem(9).getCount() == 1,
 				"one S08 food must be consumed from the authoritative stack");
 		helper.assertTrue(Math.abs(player.getHealth() - 11.0F) < 1.0E-4F,
 				"backpack S08 food must heal 5%, got " + player.getHealth());
+		player.containerMenu = player.inventoryMenu;
+		WeaponSlots.setCombat(player, false);
+		helper.succeed();
+	}
+
+	@GameTest(maxTicks = 60)
+	public void s08InstantBackpackFoodUsesTrackedSource(GameTestHelper helper) {
+		ServerPlayer player = prepare(helper);
+		player.setHealth(10.0F);
+		ItemStack stack = new ItemStack(s08Food(), 2);
+		stack.set(net.minecraft.core.component.DataComponents.CONSUMABLE,
+				net.minecraft.world.item.component.Consumable.builder().consumeSeconds(0.0F).build());
+		player.getInventory().setItem(9, stack);
+		helper.assertTrue(CombatBackpackMenu.openFor(player), "Fabric menu must open");
+		var menu = (CombatBackpackMenu) player.containerMenu;
+		helper.assertTrue(menu.acceptEat(player, menu.eatRequest(9)), "instant S08 use");
+		helper.assertTrue(!CombatEating.isEating(player) && player.getInventory().getItem(9).getCount() == 1
+				&& Math.abs(player.getHealth() - 11.0F) < 1.0E-4F, "instant finish must apply exactly once");
 		player.containerMenu = player.inventoryMenu;
 		WeaponSlots.setCombat(player, false);
 		helper.succeed();
