@@ -17,6 +17,7 @@ import net.fabricmc.fabric.api.attachment.v1.AttachmentRegistry;
 import net.fabricmc.fabric.api.attachment.v1.AttachmentType;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.ItemStack;
 
 /**
@@ -40,14 +41,6 @@ public record GearSlots(List<ItemStack> slots) {
 	public static final int CHARM = 4;
 	public static final int SPECIAL = 5;
 
-	private static final String KIND_GLOVES = "NewEnumerator0";
-	private static final String KIND_BELT = "NewEnumerator5";
-	private static final String KIND_COAT = "NewEnumerator6";
-	private static final String KIND_BACK = "NewEnumerator10";
-	private static final String KIND_CHARM = "NewEnumerator11";
-	private static final String KIND_SPECIAL_4 = "NewEnumerator4";
-	private static final String KIND_SPECIAL_7 = "NewEnumerator7";
-	private static final String KIND_SPECIAL_13 = "NewEnumerator13";
 	private static final String EQUIPMENT_SECTION = "equipment";
 
 	private static final Codec<List<ItemStack>> SLOTS_CODEC = ItemStack.OPTIONAL_CODEC.listOf()
@@ -157,19 +150,32 @@ public record GearSlots(List<ItemStack> slots) {
 		if (definition == null || !EQUIPMENT_SECTION.equals(definition.section())) {
 			return false;
 		}
-		String kind = definition.kindEnum();
-		if (kind == null) {
-			return false;
-		}
-		return switch (slot) {
-			case GLOVES -> KIND_GLOVES.equals(kind);
-			case BELT -> KIND_BELT.equals(kind);
-			case COAT -> KIND_COAT.equals(kind);
-			case BACK -> KIND_BACK.equals(kind);
-			case CHARM -> KIND_CHARM.equals(kind);
-			case SPECIAL -> KIND_SPECIAL_4.equals(kind) || KIND_SPECIAL_7.equals(kind)
-					|| KIND_SPECIAL_13.equals(kind);
-			default -> false;
+		return custom(definition.kindEnum()) == slot;
+	}
+
+	// Place each kind in a distinct slot so even four-piece sets containing
+	// all three original special classes can be worn simultaneously.
+	public static int custom(String kind) {
+		return switch (kind) {
+			case "NewEnumerator0" -> GLOVES;
+			case "NewEnumerator3" -> BELT;
+			case "NewEnumerator6" -> COAT;
+			case "NewEnumerator10" -> BACK;
+			case "NewEnumerator13" -> CHARM;
+			case "NewEnumerator4" -> SPECIAL;
+			default -> -1;
+		};
+	}
+
+	public static EquipmentSlot vanilla(String kind) {
+		return switch (kind) {
+			case "NewEnumerator5" -> EquipmentSlot.MAINHAND; // knife
+			case "NewEnumerator7" -> EquipmentSlot.LEGS; // defensive special
+			case "NewEnumerator8" -> EquipmentSlot.OFFHAND;
+			case "NewEnumerator9" -> EquipmentSlot.CHEST;
+			case "NewEnumerator11" -> EquipmentSlot.HEAD; // cosmetic coating
+			case "NewEnumerator12" -> EquipmentSlot.FEET;
+			default -> null;
 		};
 	}
 }

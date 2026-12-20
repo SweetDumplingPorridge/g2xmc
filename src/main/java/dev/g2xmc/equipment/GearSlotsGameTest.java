@@ -19,10 +19,10 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 
 public final class GearSlotsGameTest {
-	private static final int[] SLOT_ITEMS = { 1, 112, 234, 422, 468, 354 };
+	private static final int[] SLOT_ITEMS = { 1, 53, 234, 422, 598, 168 };
 	private static final String[] SLOT_KINDS = {
-			"NewEnumerator0", "NewEnumerator5", "NewEnumerator6",
-			"NewEnumerator10", "NewEnumerator11", "NewEnumerator7"
+			"NewEnumerator0", "NewEnumerator3", "NewEnumerator6",
+			"NewEnumerator10", "NewEnumerator13", "NewEnumerator4"
 	};
 
 	private static ItemStack real(GameTestHelper helper, int globalId) {
@@ -38,6 +38,29 @@ public final class GearSlotsGameTest {
 	}
 
 	@GameTest(maxTicks = 40)
+	public void allFormalSetsCanWearTheirHighestTier(GameTestHelper helper) {
+		var seen = new java.util.HashMap<Integer, java.util.Set<String>>();
+		for (int id = 1; id <= 666; id++) {
+			var def = GameplayData.items().get(id);
+			ItemStack stack = real(helper, id);
+			var vanilla = GearSlots.vanilla(def.kindEnum());
+			int slot = GearSlots.custom(def.kindEnum());
+			helper.assertTrue((vanilla != null) != GearSlots.accepts(slot, stack), "must occupy one slot: " + id);
+			if (vanilla != null && vanilla != net.minecraft.world.entity.EquipmentSlot.MAINHAND) {
+				var component = stack.get(net.minecraft.core.component.DataComponents.EQUIPPABLE);
+				helper.assertTrue(component != null && component.slot() == vanilla, "wrong vanilla slot: " + id);
+			}
+			if (def.suitId() > 0) {
+				String key = vanilla == null ? "custom" + slot : vanilla.name();
+				helper.assertTrue(seen.computeIfAbsent(def.suitId(), ignored -> new java.util.HashSet<>()).add(key),
+						"slot conflict in set " + def.suitId() + " at item " + id);
+			}
+		}
+		helper.assertTrue(seen.size() == 75, "missing set assignment");
+		helper.succeed();
+	}
+
+	@GameTest(maxTicks = 40)
 	public void acceptsRealCatalogueItemsPerSlotAndRejectsInvalid(GameTestHelper helper) {
 		for (int slot = 0; slot < GearSlots.SIZE; slot++) {
 			ItemStack stack = real(helper, SLOT_ITEMS[slot]);
@@ -47,16 +70,16 @@ public final class GearSlotsGameTest {
 			helper.assertTrue(GearSlots.accepts(slot, stack),
 					"slot " + slot + " must accept catalogue item " + SLOT_ITEMS[slot]);
 		}
-		for (int globalId : new int[] { 168, 354, 598 }) {
+		for (int globalId : new int[] { 168, 175, 233 }) {
 			helper.assertTrue(GearSlots.accepts(GearSlots.SPECIAL, real(helper, globalId)),
 					"special slot must accept kind "
 							+ GameplayData.items().get(globalId).kindEnum());
 		}
-		helper.assertFalse(GearSlots.accepts(GearSlots.GLOVES, real(helper, 112)),
+		helper.assertFalse(GearSlots.accepts(GearSlots.GLOVES, real(helper, 53)),
 				"belt must not go into gloves");
 		helper.assertFalse(GearSlots.accepts(GearSlots.BELT, real(helper, 1)),
 				"gloves must not go into belt");
-		helper.assertFalse(GearSlots.accepts(GearSlots.CHARM, real(helper, 598)),
+		helper.assertFalse(GearSlots.accepts(GearSlots.CHARM, real(helper, 168)),
 				"special must not go into charm");
 		helper.assertFalse(GearSlots.accepts(GearSlots.SPECIAL, real(helper, 1)),
 				"gloves must not go into special");
@@ -113,7 +136,7 @@ public final class GearSlotsGameTest {
 					"negative slot must be rejected");
 			helper.assertFalse(GearSlots.replace(player, GearSlots.SIZE, real(helper, 1)),
 					"out-of-range slot must be rejected");
-			helper.assertFalse(GearSlots.replace(player, GearSlots.GLOVES, real(helper, 112)),
+			helper.assertFalse(GearSlots.replace(player, GearSlots.GLOVES, real(helper, 53)),
 					"wrong item kind must not overwrite gloves");
 			helper.assertFalse(GearSlots.replace(player, GearSlots.GLOVES, real(helper, 667)),
 					"non-equipment item must not overwrite gloves");
@@ -128,7 +151,7 @@ public final class GearSlotsGameTest {
 					"null stack must be rejected");
 			helper.assertFalse(GearSlots.replace(null, GearSlots.GLOVES, real(helper, 1)),
 					"null player must be rejected");
-			for (int globalId : new int[] { 168, 354, 598 }) {
+			for (int globalId : new int[] { 168, 175, 233 }) {
 				helper.assertTrue(GearSlots.replace(player, GearSlots.SPECIAL, real(helper, globalId)),
 						"special slot must accept " + globalId);
 				helper.assertTrue(GearSlots.get(player).stack(GearSlots.SPECIAL)
@@ -182,7 +205,7 @@ public final class GearSlotsGameTest {
 					"a missing slots field must decode as six empty slots");
 			CompoundTag wrongKind = new CompoundTag();
 			wrongKind.put("slots", ItemStack.OPTIONAL_CODEC.listOf()
-					.encodeStart(ops, List.of(real(helper, 112))).getOrThrow());
+					.encodeStart(ops, List.of(real(helper, 53))).getOrThrow());
 			helper.assertTrue(GearSlots.CODEC.parse(ops, wrongKind).isError(),
 					"a saved belt in the gloves slot must be rejected");
 			ItemStack two = real(helper, 1);
