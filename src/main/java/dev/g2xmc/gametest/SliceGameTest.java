@@ -4631,6 +4631,34 @@ public final class SliceGameTest {
 		return AABB.ofSize(Vec3.atCenterOf(center), 128, 64, 128);
 	}
 
+	// Conversion preserves the source's name with this prefix. A unique name
+	// prevents nearby fixtures from satisfying this test with another conversion.
+	private static String nameConversionFixture(Mob source) {
+		String name = "g2xmc-conversion-fixture-" + source.getUUID();
+		source.setCustomName(net.minecraft.network.chat.Component.literal(name));
+		return "尸变·" + name;
+	}
+
+	private static void awaitFixtureConversion(GameTestHelper helper, ServerLevel level, BlockPos center,
+			AABB area, Mob source, String expectedName, net.minecraft.world.entity.EntityType<?> expectedType,
+			String expectedDescription) {
+		helper.succeedWhen(() -> {
+			helper.assertTrue(!source.isAlive(), "waiting for source death: " + expectedDescription);
+			var found = level.getEntitiesOfClass(Mob.class, area,
+					mob -> mob.isAlive() && mob instanceof NecromorphMob && mob.hasCustomName()
+							&& expectedName.equals(mob.getName().getString()));
+			boolean matched = found.stream().anyMatch(mob -> mob.getType() == expectedType);
+			if (matched) {
+				return; // The fixture's unique name and exact type identify its conversion.
+			}
+			int nearby = countNecromorphs(level, conversionCapArea(center));
+			helper.assertTrue(false,
+					"dead fixture did not convert into " + expectedDescription + " (matches by name: "
+							+ found.stream().map(mob -> mob.getType().toString()).toList()
+							+ "; necromorphs inside the conversion cap box: " + nearby + ")");
+		});
+	}
+
 	@GameTest(maxTicks = 120)
 	public void skeletonKeepsItsBody(GameTestHelper helper) {
 		ServerLevel level = helper.getLevel();
@@ -4646,30 +4674,10 @@ public final class SliceGameTest {
 		AABB area = AABB.ofSize(Vec3.atCenterOf(center), 24, 16, 24);
 
 		var skeleton = helper.spawn(EntityTypes.SKELETON, 17, 2, 17);
+		String expectedName = nameConversionFixture(skeleton);
 		skeleton.hurtServer(level, level.damageSources().generic(), 1000.0f);
-
-		// succeedWhen re-runs this every tick until it either passes or the test
-		// times out. Conversion happens on the tick after the death is processed, so
-		// a "not converted yet" observation is expected and must not fail the test:
-		// throwing here on the first tick would abort before the conversion had a
-		// chance to run, which is exactly how this test used to flake.
-		helper.succeedWhen(() -> {
-			boolean found = level.getEntitiesOfClass(Mob.class, area,
-					mob -> mob instanceof dev.g2xmc.entity.NecromorphSkeleton).size() > 0;
-			if (found) {
-				return; // the conversion happened
-			}
-			if (skeleton.isAlive()) {
-				return; // the hit has not been processed yet
-			}
-			// The skeleton is gone but no skeleton-bodied necromorph appeared. Report
-			// the cap occupancy too: a full cap silently refuses the conversion, and
-			// saying so turns "did not convert" into an actionable message.
-			int nearby = level.getEntitiesOfClass(Mob.class, conversionCapArea(center),
-					mob -> mob instanceof dev.g2xmc.entity.NecromorphMob).size();
-			throw new AssertionError("skeleton died but did not convert into a skeleton-bodied"
-					+ " necromorph (necromorphs inside the conversion cap box: " + nearby + ")");
-		});
+		awaitFixtureConversion(helper, level, center, area, skeleton, expectedName,
+				G2Entities.NECROMORPH_SKELETON, "a skeleton-bodied necromorph");
 	}
 
 	@GameTest(maxTicks = 120)
@@ -4680,23 +4688,11 @@ public final class SliceGameTest {
 		MarkerStructures.build(level, center);
 
 		AABB area = AABB.ofSize(Vec3.atCenterOf(center), 24, 16, 24);
-		int before = countNecromorphs(level, area);
-
 		var cow = helper.spawn(EntityTypes.COW, 11, 2, 11);
+		String expectedName = nameConversionFixture(cow);
 		cow.hurtServer(level, level.damageSources().generic(), 1000.0f);
-
-		// Conversion lands on the tick after the death is processed, so "not
-		// converted yet" is expected here. Only a dead cow with no new necromorph
-		// is a real failure; see the comment on skeletonKeepsItsBody.
-		helper.succeedWhen(() -> {
-			if (countNecromorphs(level, area) > before) {
-				return;
-			}
-			if (cow.isAlive()) {
-				return;
-			}
-			throw new AssertionError("a dead cow without attack_damage did not convert");
-		});
+		awaitFixtureConversion(helper, level, center, area, cow, expectedName,
+				G2Entities.NECROMORPH, "a necromorph from the cow without attack_damage");
 	}
 
 	@GameTest(maxTicks = 120)
@@ -4707,22 +4703,11 @@ public final class SliceGameTest {
 		MarkerStructures.build(level, center);
 
 		AABB area = AABB.ofSize(Vec3.atCenterOf(center), 24, 16, 24);
-		int before = countNecromorphs(level, area);
-
 		Zombie zombie = helper.spawn(EntityTypes.ZOMBIE, 5, 2, 5);
+		String expectedName = nameConversionFixture(zombie);
 		zombie.hurtServer(level, level.damageSources().generic(), 1000.0f);
-
-		// Same race as the other two conversion tests: wait for the death to be
-		// processed before judging the conversion.
-		helper.succeedWhen(() -> {
-			if (countNecromorphs(level, area) > before) {
-				return;
-			}
-			if (zombie.isAlive()) {
-				return;
-			}
-			throw new AssertionError("a zombie that died inside the marker did not convert");
-		});
+		awaitFixtureConversion(helper, level, center, area, zombie, expectedName,
+				G2Entities.NECROMORPH, "a necromorph from the zombie inside the marker");
 	}
 
 	/**
