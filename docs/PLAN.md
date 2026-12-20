@@ -297,6 +297,13 @@ Owner ruling recorded for the disassembly workstation (D129 first slice):
   onto each rolled stack deterministically from the same seed. It is an
   unattached prototype; production drops, pity, cohort mapping, level gates,
   item definitions/registration and clients remain NOT RUN.
+- D162 status: decoded original `Player_BP_Child` Ubergraph `use_food_self`
+  block (entry 718758, bytecode 27019-27033) computes HP restore as
+  `HP_max * clamp((1 + skillGain + equipmentGain + suitGain) * (0.05 +
+  (S3_on ? 0.02 : 0)), 0, 10000)` and calls `reset_HP_step`. Unattached
+  read-only `S08FoodHeal` preview + GameTest added. Actual HP_max, gain units,
+  S3_on source, reset/UI/skill CD effects, `{X}` substitution, item use/drop
+  wiring and runtime healing remain NOT RUN/UNVERIFIED.
 - D161 status: formal S08 food table now also stores original decoded
   `type_text`, `flavour` and `icon` for all 11 rows. `type_text` keeps the
   literal `{X}` placeholder and loader/generator reject missing/blank/floating
