@@ -171,7 +171,7 @@
 | [D168](#d168--p4-食物使用静态顺序组合预览foodusepreview) | 2026-12-19 | P4 组合预览：按 D167选择→D162恢复量→D163 `reset_HP_step`门禁/夹取→D164百分比显示 的顺序新增未接线只读 `FoodUsePreview` 与 GameTest；无新原证据、不接背包/物品/UI/玩家HP | 已实现（已合入 #239 `4a15093`）；`FoodUsePreview` + GameTest（fabric.mod.json，+1条）；437 单测 / 48 类、343 GameTest；真实顺序/消耗/UI/物品/掉落 NOT RUN |
 | [D169](#d169--p4-食物使用预览非本地受控门禁提前p3-修正) | 2026-12-19 | P4 审核 P3 修正：原 `item_use_and_destroy_food` 语句4–5先校验 `IsLocallyControlled`，非本地不选择/不消费；`FoodUsePreview` 提前本地门禁，前置输入校验并强化 `Preview` 构造约束；补断言 | 已实现（已合入 #241 `40bb725`）；`FoodUsePreview` + GameTest 断言；437 单测 / 48 类、343 GameTest；真实调用/消耗/物品/运行时 NOT RUN |
 | [D170](#d170--p4-食物背包移除loco_remove_eq_from_backpack-静态原型) | 2026-12-19 | P4 移除证据片：解码 `LOCO_remove_EQ_from_backpack`（Export 2535），本地受控下按背包顺序匹配 `item_index_2` 后 `Array_Remove` 删除首个整行并调用保存/索引调整/清空重排/绷带计数更新；扩展只读 `removeFirstByItemIndex`/`RemovalResult` + GameTest，不接背包/存档/UI | 已实现（已合入 #243 `8521165`）；437 单测 / 48 类、344 GameTest；真实数组移除/保存/索引/UI/掉材/运行 NOT RUN |
-| [D171](#d171--p4-排除特殊-item_index-与原装备目录证据关联回归) | 2026-12-19 | P4 证据回归：8 个特殊排除 item_index_state 在原解码 equipment 行均为 rarity NewEnumerator7，且在正式 catalogue.json 中均为对应 source_row/quality6 装备；11个S08食物id与装备目录无碰撞；仅新增 GameTest 断言 | 已实现（Draft PR，分支 `test/20261220-excluded-special-catalogue-evidence`，基线 `4884255`）；GameTest +1；437 单测 / 48 类、345 GameTest；运行 NOT RUN |
+| [D171](#d171--p4-排除特殊-item_index-与原装备目录证据关联回归) | 2026-12-19 | P4 证据回归：8 个特殊排除 item_index_state 在原解码 equipment 行均为 rarity NewEnumerator7，且在正式 catalogue.json 中均为对应 source_row/quality6 装备；11个S08食物id与装备目录无碰撞；仅新增 GameTest 断言 | 已实现（已合入 #245 `a3c9896`）；GameTest +1；437 单测 / 48 类、345 GameTest；运行 NOT RUN |
 
 ---
 
