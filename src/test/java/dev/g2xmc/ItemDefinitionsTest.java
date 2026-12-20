@@ -317,6 +317,10 @@ class ItemDefinitionsTest {
 		row(negativeEquipmentSuit, 0).addProperty("suit_id", -1);
 		assertRejected(negativeEquipmentSuit);
 
+		JsonObject unknownSet = mutateReal();
+		row(unknownSet, 0).addProperty("suit_id", 76);
+		assertRejected(unknownSet);
+
 		JsonObject nanMoney = mutateReal();
 		row(nanMoney, 0).add("money", new JsonPrimitive(Double.NaN));
 		assertRejected(nanMoney);

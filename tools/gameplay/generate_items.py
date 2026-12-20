@@ -38,7 +38,13 @@ DEFAULT_ITEMS_DIR = REPO / "src/main/resources/assets/g2xmc/items"
 DEFAULT_LANG_DIR = REPO / "src/main/resources/assets/g2xmc/lang"
 DEFAULT_MODELS_DIR = REPO / "src/main/resources/assets/g2xmc/models/item"
 
-SECTIONS = ("equipment", "use", "misc", "upgrade_mods")
+SECTION_IDS = {
+    "equipment": frozenset(range(1, 667)),
+    "use": frozenset(range(667, 771)) | {1516},
+    "misc": frozenset(range(771, 1440)),
+    "upgrade_mods": frozenset(range(1440, 1516)),
+}
+SECTIONS = tuple(SECTION_IDS)
 
 SECTION_PREFIX = {
     "equipment": "eq",
@@ -259,6 +265,11 @@ def build_items(decoded_path=DEFAULT_DECODED, catalogue_path=DEFAULT_CATALOGUE,
             raise ValueError(
                 f"decoded runtime_row_count {runtime_count} != section rows {total_rows}")
 
+    for section, expected in SECTION_IDS.items():
+        actual = {gid for gid, group in seen.items() if group == section}
+        if expected != actual:
+            raise ValueError(f"{section} global_id mismatch; missing {sorted(expected - actual)[:4]}, "
+                             f"unexpected {sorted(actual - expected)[:4]}")
     items.sort(key=lambda item: item["global_id"])
     _validate_catalogue(catalogue_path, items)
     _validate_recycle(recycle_path, items, total_rows)
@@ -572,6 +583,11 @@ def check(decoded_path=DEFAULT_DECODED, catalogue_path=DEFAULT_CATALOGUE,
         raise ValueError(f"items.json is out of date: {out_path}")
 
     items_dir = Path(items_dir)
+    ids = {item["id"] for item in items}
+    for directory in (items_dir, Path(models_dir)):
+        for path in directory.glob("*.json"):
+            if re.fullmatch(r"(eq|use|misc|upgrade)_\d+", path.stem) and path.stem not in ids:
+                raise ValueError(f"stale catalogue resource: {path}")
     for item in items:
         path = items_dir / f"{item['id']}.json"
         if not path.is_file():
@@ -589,6 +605,9 @@ def check(decoded_path=DEFAULT_DECODED, catalogue_path=DEFAULT_CATALOGUE,
         path = lang_dir / f"{lang}.json"
         current = _read_lang(path, f"{lang}.json")
         entries = language_entries(items, lang)
+        for key in current:
+            if re.fullmatch(r"item[.]g2xmc[.](eq|use|misc|upgrade)_[0-9]+", key) and key not in entries:
+                raise ValueError(f"stale catalogue key {key} in {lang}")
         merged = merge_language(current, entries)
         if merged != current:
             wrong = [key for key, value in entries.items()

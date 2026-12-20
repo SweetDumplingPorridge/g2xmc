@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Registered 1,516 catalogue items with inherited models and 515 configurable recycle values. Original equipment quality codes determine pricing.
+
 - Added a bilingual field guide (U), filtered debug noise by dimension and blocked hidden disassembly controls.
 
 ### Maintenance

@@ -132,9 +132,9 @@ public final class ItemDefinitions {
 					throw new IllegalStateException(
 							"equipment item " + id + " has negative level_need " + levelNeed);
 				}
-				if (suitId < 0) {
+				if (suitId < 0 || suitId > 75) {
 					throw new IllegalStateException(
-							"equipment item " + id + " has negative suit_id " + suitId);
+							"equipment item " + id + " has out-of-range suit_id " + suitId);
 				}
 			}
 
