@@ -6253,7 +6253,8 @@ public final class SliceGameTest {
 
 	/** The C2S entry is closed by default until S3c ships a real screen. */
 	@GameTest(maxTicks = 60)
-	public void normalClientEntryIsClosedByDefault(GameTestHelper helper) {		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+	public void normalClientEntryIsClosedByDefault(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
 		player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
 		player.getFoodData().setFoodLevel(10);
 		player.getInventory().setItem(0, new ItemStack(Items.APPLE, 2));
