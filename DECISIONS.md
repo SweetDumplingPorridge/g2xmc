@@ -172,7 +172,7 @@
 | [D169](#d169--p4-食物使用预览非本地受控门禁提前p3-修正) | 2026-12-19 | P4 审核 P3 修正：原 `item_use_and_destroy_food` 语句4–5先校验 `IsLocallyControlled`，非本地不选择/不消费；`FoodUsePreview` 提前本地门禁，前置输入校验并强化 `Preview` 构造约束；补断言 | 已实现（已合入 #241 `40bb725`）；`FoodUsePreview` + GameTest 断言；437 单测 / 48 类、343 GameTest；真实调用/消耗/物品/运行时 NOT RUN |
 | [D170](#d170--p4-食物背包移除loco_remove_eq_from_backpack-静态原型) | 2026-12-19 | P4 移除证据片：解码 `LOCO_remove_EQ_from_backpack`（Export 2535），本地受控下按背包顺序匹配 `item_index_2` 后 `Array_Remove` 删除首个整行并调用保存/索引调整/清空重排/绷带计数更新；扩展只读 `removeFirstByItemIndex`/`RemovalResult` + GameTest，不接背包/存档/UI | 已实现（已合入 #243 `8521165`）；437 单测 / 48 类、344 GameTest；真实数组移除/保存/索引/UI/掉材/运行 NOT RUN |
 | [D171](#d171--p4-排除特殊-item_index-与原装备目录证据关联回归) | 2026-12-19 | P4 证据回归：8 个特殊排除 item_index_state 在原解码 equipment 行均为 rarity NewEnumerator7，且在正式 catalogue.json 中均为对应 source_row/quality6 装备；11个S08食物id与装备目录无碰撞；仅新增 GameTest 断言 | 已实现（已合入 #245 `a3c9896`）；GameTest +1；437 单测 / 48 类、345 GameTest；运行 NOT RUN |
-| [D172](#d172--p4-食物背包状态字段与移除键分离按-owner-要求补区分用例) | 2026-12-19 | P4 按 #118 Owner 要求补区分：追到 `item_index_2=EQ_index`（写入方 buy/loot builder）、`item_index_state_144=STR_EQ.item_index_state_144`；将 `Candidate` 拆为 state/index 两字段，移除按 `itemIndex`；新增 state均668、key101/202 移除第二行保第一行测试；D171 增 eq_0015 同品质负对照 | 已实现（Draft PR，分支 `fix/20261220-food-candidate-removal-fields`，基线 `e349ba6`）；437 单测 / 48 类、346 GameTest；真实槽位/堆叠/界面/消耗/掉落 NOT RUN |
+| [D172](#d172--p4-食物背包状态字段与移除键分离按-owner-要求补区分用例) | 2026-12-19 | P4 按 #118 Owner 要求补区分：追到 `item_index_2=EQ_index`（写入方 buy/loot builder）、`item_index_state_144=STR_EQ.item_index_state_144`；将 `Candidate` 拆为 state/index 两字段，移除按 `itemIndex`；新增 state均668、key101/202 移除第二行保第一行测试；D171 增 eq_0015 同品质负对照 | 已实现（已合入 #247 `e01047d`）；437 单测 / 48 类、346 GameTest；真实槽位/堆叠/界面/消耗/掉落 NOT RUN |
 
 ---
 
