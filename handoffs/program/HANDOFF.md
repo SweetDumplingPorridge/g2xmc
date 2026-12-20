@@ -89,6 +89,7 @@
 
 | PR | 分支 / worktree | tip | 状态 |
 | --- | --- | --- | --- |
+| **#215** | `test/20261219-s08-save-evidence` / `.wt/s08-save-evidence` | `64a7a0d` → base `c3ceb89` | **Draft**；**D156**：本地2039份GG_save_D夹具扫描：707含S8全为 `S8_kill_count_AYA` 值4/5/7/8、无1/其他角色字段；补4/5/7/8 codec读回仍未就绪回归；重登/切角色 UNVERIFIED；**437 单测 / 48 类、336 GameTest**；生产掉落 NOT RUN |
 | **#213** | `feat/20261219-s08-character-slots` / `.wt/s08-character-slots` | `0ecc1aa` → main `834e473` | **已合入**（squash）；**D155**：按 #118 新要求加未接线六角色 S08 槽位形状原型 `S08CharacterCounts`；显式测试 cache1首次杀/武装哨兵编码相同读回皆ready；不接 Profiles/生产/掉落；**437 单测 / 48 类、335 GameTest**；原作真实存档重登/切角色/掉落 NOT RUN（未验证保留） |
 | **#211** | `test/20261219-layout-and-numeric-boundaries` / `.wt/layout-and-numeric-boundaries` | `6ce7319` → main `64a064d` | **已合入**（squash）；**D154**：测试硬化：pitch23 宽度345/352/353行数/bar避让 + S08 numeric()契约（数字/+0接受，bool/非有限拒绝）；无生产/资源变化；**437 单测 / 48 类、334 GameTest、Python 36 tests**；真实渲染/S08物品 NOT RUN |
 | **#209** | `feat/20261219-s08-death-order-preview` / `.wt/s08-death-order-preview` | `e27c6a4` → main `324cb51` | **已合入**（squash）；**D153**：S08 死亡顺序预览（`LT_loot_update`先于计杀）：阈值击只武装下一杀、下一杀返回候选后清就绪回2；不生成物品/不接生产；`S08FoodDeathOrderGameTest` 1 条；**437 单测 / 48 类、333 GameTest**；真实掉落/物品/客户端 NOT RUN |
