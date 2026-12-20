@@ -1,5 +1,125 @@
 # PROGRESS
 
+## WP0 · 2026-12-20 · D173
+
+- 基线已按工作表的 `r:id` 找关系。本次补齐了错误关系拒绝、包内路径解析、重复名称与编号检查，保留解析预算和重复目标缓存。合法的包内父路径仍可读取。
+- 程序组索引按范围或并列编号校验，#34/#37 的预留号移到说明中。移除关系类型、重复 ID 检查后，对应两项 Python 回归失败。把索引改成 D171 重复和 D999 悬空后，两项 JUnit 分别报出 171 和 999。
+- 恢复后本机全量构建通过，442 项单测（49 类）、346 项 GameTest、50 项 Python 测试通过（含复审补充的关系文件缺失回归）。没有改动玩法。客户端、专服、多人、重启及 1.0.54 未验证。
+
+## 2026-12-20 — WP0 文档真值同步与 D86–D172 交付索引（基线 `8737d23`）
+
+| 项 | 内容 |
+| --- | --- |
+| 当前基线 | `main = 8737d23`（MITNC-1.0 许可 + 全仓库 GPT 交接，PR #249）；产品代码基线 `e01047d`（D172，PR #247）。历史条目（2026-12-13 及更早，D1–D85）保留在下方不改写。 |
+| 测试基线（D172，2026-12-20 实测） | **437 单测 / 48 类、346 GameTest（required）、Python 38 tests**；`DecisionsIndexTest` 6/6。 |
+| 许可 | 根 `LICENSE` 为 MITNC-1.0（source-available，含 Excluded Party）；`fabric.mod.json` 为 `LicenseRef-MITNC-1.0`；第三方声明在 `THIRD_PARTY_NOTICES.md`。 |
+| 本轮文档修正（WP0 A1/A2/A9） | 只改 `README.md`、`PROGRESS.md`、根 `HANDOFF.md`；对照代码与 D86–D172 同步现状、计数、命令/键位、路线图与共享事实；不改产品代码/构建/依赖/美术/各组交接明细。 |
+| 未验证总览 | 真实客户端/专服/多人/重登/重启/画面/配置热改全部 **NOT RUN / UNVERIFIED**；战斗背包、配件 C2S、噪音 HUD 与拆解机普通玩家入口保持关闭；S08 食物链 D145–D172 为未接线只读原型；D134 撤销自创击杀保底接线。 |
+
+### D86–D172 实际交付 / 未验证索引
+
+> 逐项对照：历史提交与详细未验证清单见 `DECISIONS.md` D86–D172；各 PR 已合入 `main`（D87 开发期合并口径）。测试计数为各条落地时记录。
+
+| 决策 | PR | 实际交付 | 未验证 / 边界 |
+| --- | --- | --- | --- |
+| D86 | #47 | S3c 整栈合并顺序（#42 先、#47 后）；历史规则保留 | 文档/流程 |
+| D87 | — | 开发期合并与实机验收分开：默认关闭原型可按 D87 合入 | 普通入口/发布需单独验收与 owner 决定 |
+| D88 | #49 | 公开披露分档、交接文档不构成授权、不写机器专属值 | 文档/安全 |
+| D89 | #56 | S4 消音器/瞄具数据组件与射击效果（消音器只缩放枪声噪音、瞄具只收瞄准散布） | 物品/获取/UI 属 D92+；实机 NOT RUN |
+| D90 | #57 | 客户端数字键输入层 Mixin 守卫；服务端拒绝+纠正保留 | drain 本身无自动测试，真实客户端 NOT RUN |
+| D91 | #67 | 战斗背包进食单调槽位写计数（InventoryMixin 10 注入点，pickSlot TAIL/受损分支修正） | 非全部注入点有行为级测试、int 溢出/窗口释放残余；实机/多人 NOT RUN |
+| D92 | #61 | S4-4a 消音器/瞄具物品 + 服务端安装/卸下 API；修订一拒绝非默认组件配件 | 无 UI/网络/获取/普通入口；真实客户端 NOT RUN |
+| D93 | #65 | S4-4b-1 配件 install/remove C2S 意图 + 服务端自解析 + ATTACHMENT 限流 + overlay 反馈 | 无 UI/获取/客户端发送；实机/多人 NOT RUN |
+| D94 | #69 | S5-1 NoiseEvent/NoiseModel/WeightedNoiseModel（权重、128 上限、EXPLOSION 事件）；换弹不受消音器 | 引信当时未接（D96）、声音/画面/平衡 NOT RUN；正文 AI 目标描述由 D95 更正 |
+| D95 | #73 | 噪音目标侧改 `NecromorphMob` + `Necromorphs.canAttack`；保留 2r×r×2r 盒 + 离怪最近 | 寻路/视线/多人/实机 NOT RUN；N-4 实机判据留测试组 |
+| D96 | #76 | S5-2 CreeperMixin 引信爆炸噪音 + 32 条有界 FIFO 历史 + `/g2 noise history` | UI/视觉在 #75；实机/多人/单人生成加载 NOT RUN |
+| D97 | #78 | S5-3 只读 `g2xmc:noise_hud_v1` S2C 快照（≤8 条、≤1 包/20tick、门控 fail-closed） | 无客户端接收器（D112 接只读 HUD）；真实客户端/多人 NOT RUN |
+| D98 | #79 | S4-4b-2a 背包手配件屏幕 `J` + `attachment_access_v1` 访问协商（仅 INVENTORY） | 普通玩家仍拒；LOADOUT/获取 2b 另切；真实客户端/视觉/J 冲突 NOT RUN |
+| D99 | #81 | S4-4b-2b 开发期配件补给：独立 C2S、服务端选物、共享 ATTACHMENT 预算、不顶替/满包不掉落 | 仅开发测试，不是商店/掉落；实机/专服/多人 NOT RUN |
+| D100 | #87 | S6-1 HearingMemory 只读记忆 + `NoiseBus#lastHeard`（先记忆后 setTarget） | 零 AI 行为改动；S6-2 后续；实机/多人 NOT RUN |
+| D101 | #90/#93/#94 | S6-2 警觉状态机 `CALM/SUSPICIOUS/SEARCHING/COMBAT/RETURN`、InvestigateNoiseGoal、服务端配置 hearing/noise、硬上限 128；修订三/四补升级声音清 target 与非视觉外部目标拒绝 | 实机/专服/多人/寻路/平衡 NOT RUN；`HURT` 噪音保持 OFF（D120） |
+| D102 | #97 | S6-3 受击反击优先：有效受击立即 COMBAT、target=attacker、丢视线 20tick 去 LKP | 实机/专服/多人 NOT RUN |
+| D103 | #102 | 服务端配置 `combat.downed`/`combat.session` 5 值迁移 | 其余 combat 参数后续；实机/热改 NOT RUN |
+| D104 | #104 | 服务端配置 `combat.roll` 5 值迁移 | 实机/热改 NOT RUN |
+| D105 | #106 | 服务端配置 `combat.aim`/`combat.swap` 迁移 | 实机/热改 NOT RUN |
+| D106 | #108 | 服务端配置 `combat.eating`/`combat.backpack` 迁移 | 实机/热改 NOT RUN |
+| D107 | #110 | 服务端配置 `combat.resources` 12 值迁移（未用 SPRINT_COST 未迁） | 实机/热改 NOT RUN |
+| D108 | #112 | 服务端配置 `combat.damage` 5 值迁移 | 护甲规则仍在 armor.json；实机/热改 NOT RUN |
+| D109 | #114 | 服务端配置 `combat.melee`/`combat.recoil` 4 值迁移 | 实机/热改 NOT RUN |
+| D110 | #116 | 服务端配置 `combat.dangerZone` 3 值迁移 | 实机/热改 NOT RUN |
+| D111 | #121 | `combat.downed.floorHealth/slowAmount` + `session.minHungerFraction/fullHunger` 迁移 | 配置迁移仅剩未使用 SPRINT_COST；实机/热改 NOT RUN |
+| D112 | #124 | 噪音调试 HUD 客户端只读列表（NoiseHudView 200tick 过期/清空，NoiseHudOverlay） | 真实客户端/画面/双客户端/专服 NOT RUN |
+| D113 | #126 | 拆解机服务端报价/原子扣物/给 scrap 测试链路（5 scrap/item 夹具） | 无方块/菜单/网络；真实方块/持久化/并发 NOT RUN |
+| D114 | #128 | `g2xmc:quality` 组件 + EquipmentQuality 6 档；kit 给四锚点写 GOOD；客户端 tooltip | 不改基础属性/价格/词条/掉落；真实客户端/重登 NOT RUN |
+| D115 | #130 | 单个 VIT 词条 `g2xmc:affix` 组件接入 EffectiveStats/StatRecompute；kit 外套 VIT+2 | 真实客户端/重登/多人 NOT RUN |
+| D116 | #132 | 拆解机结算前余额容量检查；`BALANCE_FULL` 整笔拒绝 | 真实方块/菜单/持久化 NOT RUN |
+| D117 | #136 | hearing GameTest 夹具稳定化（测试-only，清理残余生物/隔离蜘蛛随机） | 产品代码未改；转换偶发另由 #134 |
+| D118 | #138 | field 套装 1 的 2/3 件累计效果首片（暴击/移速，不叠档） | 真实客户端/重登/4 件档（D125）/75 套/正式归属 NOT RUN |
+| D119 | #140 | `SeededLootTable` 固定种子掉落表纯函数首片 | 无全局/持久计数/保底/掉落接线；真实掉落 NOT RUN |
+| D120 | #142 | `AttachmentCompatibility` 逐枪白名单首片 + `INCOMPATIBLE_GUN` | 普通来源/客户端 NOT RUN |
+| D121 | #144 | `CombatManualPickup` 服务端手动拾取/附近列表 + `ItemEntityMixin` 自动拾取门 | 无 C2S/UI/G 键；真实客户端/网络 NOT RUN |
+| D122 | #146 | 玩家附件两阶段拆解账本（pending/completed、重放不双扣、登录 recover） | 无方块/菜单/网络；真实存档重启/菜单/UI NOT RUN |
+| D123 | #148 | 拆解机方块/只读菜单/C2S/客户端屏幕接 D122 账本；管理员门控；5 scrap 夹具 | 真实客户端/方块交互/重启/多人 NOT RUN |
+| D124 | #151 | 战斗背包附近掉落列表 + C2S `combat_backpack_pickup_v1` + PICKUP 预算 | 无新键位；真实客户端/网络/多人/UI NOT RUN |
+| D125 | #153 | field 套装 4 件档 + 闪避通道（crit+6%/移速+7.5%/闪避+10%） | 其余 74 套/正式归属/比例/真实客户端 NOT RUN |
+| D126 | #155 | 每玩家隔离持久化连续未中计数 `LootPity` 原型（阈值/判定留调用方） | 未接线、无默认阈值/生产掉落；真实存档重启/死亡/配置 NOT RUN；不宣称已启用保底 |
+| D127 | #157 | 战斗背包窄屏折叠附近列表（<116 边距、18px 行、最多 5）+ 只关包恢复回归 | 真实客户端窄屏/缩放/点击/网络 NOT RUN |
+| D128 | #159 | 拆解机方块门禁统一 `G2Permissions.admin` + 两玩家菜单/账本隔离回归 | 真实专服/客户端/权限/重启/生产定价 NOT RUN |
+| D129 | #161 | 拆解机 9 格内置容器 + `RecycleAmount` + `processFirst`；漏斗可送入、拒绝外部抽取 | 正式 515 行物品映射/菜单接线（D130）/外部抽取/实机 NOT RUN |
+| D130 | #163 | 拆解机容器 9→36 复用屏幕；DisassemblyMenu 接 D122 machine 账本 + EMPTY/NO_RECYCLE | 真实客户端/世界重启/515 物品定义/生产定价 NOT RUN |
+| D131 | #165 | DisassemblyScreen 改为发送首个可回收请求（服务端按槽序处理）+ 分支 GameTest | 真实客户端渲染/物品定义 NOT RUN |
+| D132 | #167 | `PityLoot` 串联 SeededLootTable + LootPity 原型（调用方给阈值/保底表） | 无生产阈值/掉落接线；真实存档/客户端 NOT RUN |
+| D133 | #169 | NecromorphLoot 击杀写保底计数首片 | 生产写入已由 D134 撤销（历史保留） |
+| D134 | #171 | 按 #118 撤销自创击杀保底接线；LootPity/PityLoot 保持未接线非正式原型 | 1.0.54/实机未核对；不得接生产；S08 是唯一确认原作必出机制 |
+| D135 | #173 | 战斗背包窄屏复用 `pickup.*` 反馈文本/颜色 + INVENTORY_FULL 警告色 + 60tick 状态行 | 真实客户端画面/网络/多人 NOT RUN |
+| D136 | #175 | 正式回收原始表 `recycle_table.json`（515 非零行：装备304/杂项173/强化38）+ FormalRecycleTable + 生成脚本 | 取整/整数产出/物品定义/组件写入/生产接线 NOT RUN |
+| D137 | #177 | 回收表加载器/生成脚本校验补片（白名单/严格数值/计数/no NPE）+ 回归 | 资源未变；其余生产项 NOT RUN |
+| D138 | #179 | 品质掉落权重表 `quality_weights.json`（table_loot_LV_random 六档）+ FormalQualityWeights 固定种子原型 | 生产品质掉落/cohort/等级门控/掉落接线/物品/client NOT RUN |
+| D139 | #181 | 拆解机漏斗送入菜单链 + 机器移除恢复清理 pending 不吞掉落回归 | 测试-only 行为回归；真实客户端/重启/515 定义/定价 NOT RUN |
+| D140 | #183 | EquipmentQuality 六档 RGB 颜色 + 客户端品质 tooltip；kit 四件写 GOOD | 真实客户端 tooltip / `/g2 kit` 运行 NOT RUN |
+| D141 | #185 | QualityLootRoll 固定种子抽取并写入品质组件原型 | 未接生产掉落/保底/cohort/等级/物品/client NOT RUN |
+| D142 | #187 | 品质相关审核 P3 收尾（严格整数类型解析、重复/空栈断言、无词条断言） | 无数据/玩法改动；生产掉落/client NOT RUN |
+| D143 | #189 | kit 加入 `AMMO_RECYCLABLE`×3（RecycleAmount 5 测试值）+ `JUNK_VALUABLE`×2 零对照 | 5 仅测试值，非正式定价；真实命令/client/物品定义 NOT RUN |
+| D144 | #191 | 正式回收映射保留原始 `quality_enum` + 666 装备中点回归（max dev 0.075） | 正式整数/舍入/随机范围/物品注册/生产接线 NOT RUN |
+| D145 | #193 | `S08FoodTalent` 保底计数状态机 + `s08_food_talent` attachment CODEC（sentinel 1） | 状态/持久化原型：无击杀接线/食物物品/解锁来源/六角色槽/client/实存 NOT RUN |
+| D146 | #195 | `s08_food_table.json`（11 个 global id，667 排除）+ FormalS08FoodTable + 生成脚本 | 随机顺序/概率/营养效果/物品定义/掉落接线 NOT RUN |
+| D147 | #197 | `S08FoodDrop` 资格与固定种子选择原型（不改状态/不生成物品） | 真实击杀接线/引擎 RNG 对齐/食物物品/nutrition/client NOT RUN |
+| D148 | #199 | 窄屏背包 `BackpackLayout.compactRows` 为进食进度条让 4px；BackpackLayout 移 common；几何回归 | 真实客户端两尺寸画面/像素检查 NOT RUN |
+| D149 | #201 | `S08FoodService` 组合天赋等级与 D145 附件/D147 选择原型；不活动等级不推进不暴露 | 未接真实击杀/掉落；S8_on 独立语义/食物物品/营养/友方 AI/RNG/客户端 NOT RUN |
+| D150 | #203 | `price_bases.json`（table_price_info 六档基数）+ FormalPriceBases + RecycleMidpoint 候选（144=340.2、2=37.8、misc771=450、395 缺） | 正式整数/舍入/随机范围/机器定价/物品定义/客户端 NOT RUN |
+| D151 | #205 | S08 食物表补齐原始 `rarity_enum`/`price_money`/`price_bullet` + 严格校验 | 营养/效果/概率/物品定义/掉落 NOT RUN |
+| D152 | #207 | S08 元数据审核 P3 收尾（拒 bool/非有限数值、Python 独立解码） | 无资源/玩法改动；其余 S08 生产项 NOT RUN |
+| D153 | #209 | `S08FoodService.previewEnemyDeath` 死亡顺序（先判定掉落后计杀）+ 阈值击不掉落回归 | 未接线：无生成物品/真实死亡钩子/食物物品/客户端 NOT RUN |
+| D154 | #211 | pitch23 宽度几何断言（345/352/353）+ S08 生成器 numeric 契约测试硬化 | 无生产/资源改动；真实客户端渲染 NOT RUN |
+| D155 | #213 | `S08CharacterCounts` 六角色槽位形状原型 + 静态存档歧义记录 | 未接 Profiles；重登 cache-1 语义/切角色继承 UNVERIFIED；生产掉落未接 |
+| D156 | #215 | 本地 2039 GG_save_D 夹具扫描证据（707 含 S8，仅 AYA 4/5/7/8）+ 普通计数读回回归 | 重登 sentinel/切角色继承 UNVERIFIED；无生产接线 |
+| D157 | #217 | `tools/gameplay/scan_s8_saves.py` 只读 GVAS 扫描 + 合成帧 Python 回归 | 重登/切角色运行时证据 UNVERIFIED；无生产改动 |
+| D158 | #219 | S08 六槽原型对齐 GG_save_D 默认值 1（`restored(1)`）+ 测试 | Profiles/S08FoodService 仍单玩家；重登/切角色/生产掉落 UNVERIFIED |
+| D159 | #221 | `Profiles.S08_FOOD_TALENT` 默认/回退对齐原作默认 1（cache1/ready） | 六槽切换/重登/切角色/生产掉落 UNVERIFIED |
+| D160 | #223 | 默认1/就绪服务后果回归（level3 首候选、7→9、第8杀 arm、下一杀候选）+ restored(-1)/0 断言 | 无生产掉落钩子；重登/切角色 UNVERIFIED |
+| D161 | #225 | S08 食物表补齐原始 `type_text`/`flavour`/`icon` 与 `{X}` 占位符校验 | 占位符值/来源、营养/效果、icon 映射、物品定义/客户端 NOT RUN |
+| D162 | #227 | `S08FoodHeal` 只读恢复公式原型（HP_max×clamp((1+skill+equip+suit)×(0.05+(S3_on?0.02:0)),0,10000)） | HP_max/增益单位/S3_on 来源/重置/UI/技能 CD/物品使用/真实治疗 NOT RUN |
+| D163 | #229 | `S08FoodHeal.applyFoodHeal` 门禁与夹取只读预览（down_reset/check_gain/clamp [0,HP_max]） | 网络/OFL/flag/冷却/物品/运行时 NOT RUN |
+| D164 | #231 | `S08FoodHeal.displayPercent`/`formatTypeText` 的 `{X}`→百分比只读预览（11 行均走百分比分支） | 其余 UI 分支、增益值、物品定义/注册/消耗/运行时 NOT RUN |
+| D165 | #233 | `displayPercent` 去掉 FClamp 的保真修正（`amount` 保持 [0,10000] clamp） | 无玩法/widget/物品/资源/客户端改动 |
+| D166 | #235 | S08 UI 百分比 null/NaN/±Inf 拒绝测试硬化 | 测试-only；无生产改动 |
+| D167 | #237 | `FoodBackpackSelection` 候选选择静态原型（main/use class 1，排除 8 项特殊 state） | 背包变更/UI/消耗/物品/运行时 NOT RUN |
+| D168 | #239 | `FoodUsePreview` 顺序组合只读预览（D167/D162/D163/D164） | 未接背包/物品/UI/HP/服务/资源/客户端 |
+| D169 | #241 | `FoodUsePreview` 非本地受控门禁提前（不扫描，返回 consumed=false/index=-1/heal0/percent0）+ 校验 | 无玩法/背包/物品/UI/资源/客户端改动 |
+| D170 | #243 | `FoodBackpackSelection.removeFirstByItemIndex`/`RemovalResult` 只读移除原型 | 实际数组变更/持久化/索引/UI/运行时 NOT RUN |
+| D171 | #245 | 8 项排除特殊 item_index 与原装备目录证据关联回归；S08 id 无碰撞 | 测试-only；运行时排除/物品行为 NOT RUN |
+| D172 | #247 | `FoodBackpackSelection.Candidate` 拆 `itemIndexState`/`itemIndex`（remove key）；state668 键101/202 区分用例 + `eq_0015` 负对照 | 运行时槽位/堆栈与真实消耗/丢失 NOT RUN/UNVERIFIED；接 MC 以服务端槽位/堆栈为准 |
+
+### 未验证/边界总览（D86–D172 合并后）
+
+- 真实客户端、专服、多人同步、重登/世界重启、画面/像素、配置热改全部 **NOT RUN / UNVERIFIED**；无头 GameTest 不代表实机 PASS，实机验收归测试组。
+- 默认关闭/仅开发入口：战斗背包 C2S（`-Dg2xmc.combatBackpack=true` + GAMEMASTER）、配件意图（`-Dg2xmc.attachments=true` + GAMEMASTER）、噪音 HUD（`-Dg2xmc.noiseHud=true` + GAMEMASTER）、拆解机管理员门控；普通玩家入口均未开放。
+- S08 食物链（D145–D172）与掉落保底/固定种子/品质权重均为未接线原型；D134 明确不引入原作没有的自创保底。
+- 仍未完成：666 装备定义/注册、完整词条/强化/重铸、75 套正式归属、自建 6 槽、生产掉落接线、4 类结构、其余 P5 工作方块、M2 生产接线、多弹种/备弹、完整配件 8 槽与获取、剩余角色技能/被动；Boss 框架/3+2 技能重排/datapack 覆盖/客户端 GameTest/第三方库按 PLAN 未授权或暂缓。
+- 已知偶发不稳定：`SliceGameTest` 转化类与部分 hearing 用例（见 `handoffs/gpt/HANDOFF.md` §8 与 #134），不要以放宽断言代替修复。
+
+---
+
 ## 2026-12-13 — S3c 战术背包试行（D85，#38）
 
 真实容器和 G2 战术界面已接通。仅在战斗试用会话复用原版背包键，36 格只读；使用 D84 的服务器进食进度包。仅隔离测试服 opt-in 与 GAME MASTER；玩家入口默认关闭。真实客户端验收、
