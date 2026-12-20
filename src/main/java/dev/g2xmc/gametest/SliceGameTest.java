@@ -4631,7 +4631,6 @@ public final class SliceGameTest {
 		return AABB.ofSize(Vec3.atCenterOf(center), 128, 64, 128);
 	}
 
-
 	// Conversion preserves the source's name with this prefix. A unique name
 	// prevents nearby fixtures from satisfying this test with another conversion.
 	private static String nameConversionFixture(Mob source) {
@@ -4642,15 +4641,18 @@ public final class SliceGameTest {
 
 	private static void awaitFixtureConversion(GameTestHelper helper, ServerLevel level, BlockPos center,
 			AABB area, Mob source, String expectedName, net.minecraft.world.entity.EntityType<?> expectedType,
-			String expectedDescription, int before) {
+			String expectedDescription) {
 		helper.succeedWhen(() -> {
 			helper.assertTrue(!source.isAlive(), "waiting for source death: " + expectedDescription);
 			var found = level.getEntitiesOfClass(Mob.class, area,
 					mob -> mob.isAlive() && mob instanceof NecromorphMob && mob.hasCustomName()
 							&& expectedName.equals(mob.getName().getString()));
 			boolean matched = found.stream().anyMatch(mob -> mob.getType() == expectedType);
+			if (matched) {
+				return; // The fixture's unique name and exact type identify its conversion.
+			}
 			int nearby = countNecromorphs(level, conversionCapArea(center));
-			helper.assertTrue(matched && countNecromorphs(level, area) > before,
+			helper.assertTrue(false,
 					"dead fixture did not convert into " + expectedDescription + " (matches by name: "
 							+ found.stream().map(mob -> mob.getType().toString()).toList()
 							+ "; necromorphs inside the conversion cap box: " + nearby + ")");
@@ -4675,7 +4677,7 @@ public final class SliceGameTest {
 		String expectedName = nameConversionFixture(skeleton);
 		skeleton.hurtServer(level, level.damageSources().generic(), 1000.0f);
 		awaitFixtureConversion(helper, level, center, area, skeleton, expectedName,
-				G2Entities.NECROMORPH_SKELETON, "a skeleton-bodied necromorph", 0);
+				G2Entities.NECROMORPH_SKELETON, "a skeleton-bodied necromorph");
 	}
 
 	@GameTest(maxTicks = 120)
@@ -4686,12 +4688,11 @@ public final class SliceGameTest {
 		MarkerStructures.build(level, center);
 
 		AABB area = AABB.ofSize(Vec3.atCenterOf(center), 24, 16, 24);
-		int before = countNecromorphs(level, area);
 		var cow = helper.spawn(EntityTypes.COW, 11, 2, 11);
 		String expectedName = nameConversionFixture(cow);
 		cow.hurtServer(level, level.damageSources().generic(), 1000.0f);
 		awaitFixtureConversion(helper, level, center, area, cow, expectedName,
-				G2Entities.NECROMORPH, "a necromorph from the cow without attack_damage", before);
+				G2Entities.NECROMORPH, "a necromorph from the cow without attack_damage");
 	}
 
 	@GameTest(maxTicks = 120)
@@ -4702,12 +4703,11 @@ public final class SliceGameTest {
 		MarkerStructures.build(level, center);
 
 		AABB area = AABB.ofSize(Vec3.atCenterOf(center), 24, 16, 24);
-		int before = countNecromorphs(level, area);
 		Zombie zombie = helper.spawn(EntityTypes.ZOMBIE, 5, 2, 5);
 		String expectedName = nameConversionFixture(zombie);
 		zombie.hurtServer(level, level.damageSources().generic(), 1000.0f);
 		awaitFixtureConversion(helper, level, center, area, zombie, expectedName,
-				G2Entities.NECROMORPH, "a necromorph from the zombie inside the marker", before);
+				G2Entities.NECROMORPH, "a necromorph from the zombie inside the marker");
 	}
 
 	/**

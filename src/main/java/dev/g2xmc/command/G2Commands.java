@@ -68,6 +68,10 @@ public final class G2Commands {
 		player.getInventory().add(qualityCharm);
 		player.getInventory().add(new net.minecraft.world.item.ItemStack(dev.g2xmc.registry.G2Blocks.AMMO_PRESS_ITEM));
 		player.getInventory().add(new net.minecraft.world.item.ItemStack(dev.g2xmc.registry.G2Blocks.DISASSEMBLY_MACHINE_ITEM));
+		ItemStack recyclableFixture = new ItemStack(G2Items.AMMO_RECYCLABLE, 3);
+		new dev.g2xmc.player.RecycleAmount(5).setOn(recyclableFixture);
+		player.getInventory().add(recyclableFixture);
+		player.getInventory().add(new ItemStack(G2Items.JUNK_VALUABLE, 2));
 		// Seed the combat-mode weapon slots so the module is testable
 		// without a second manual step.
 		dev.g2xmc.combat.WeaponSlots.fillFromInventory(player);

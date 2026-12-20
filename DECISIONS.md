@@ -141,7 +141,36 @@
 | [D138](#d138--p4-正式品质掉落权重表与固定种子抽取原型) | 2026-12-19 | P4 数据/原型首片：从解码 `table_loot_LV_random` 生成 6 档原始品质权重资源，严格加载与固定种子抽取原型；不接掉落/保底/物品生成，不推断 small/normal/big 映射 | 已实现（已合入 #179 `c7c5ae1`）；`gen_quality_weights.py` + `quality_weights.json`（bad..forget 6 行原始权重）+ `FormalQualityWeights`（严格解析拒绝 + `roll(seed)`）；`FormalQualityWeightsGameTest` 1 条 + Python 2 条；437 单测 / 48 类、322 GameTest；掉率/品质门控/物品生成/保底/客户端 NOT RUN |
 | [D139](#d139--p5-拆解机漏斗送入菜单链与机器移除恢复回归) | 2026-12-19 | P5 补片：真实漏斗送入后经生产菜单+机器账本完成拆解与重放；机器被破坏时 pending 清理且不吞掉落物 | 已实现（已合入 #181 `0b68ef5`）；测试专用，无生产代码改动；`DisassemblyMenuGameTest` 扩至 7 条；437 单测 / 48 类、324 GameTest；真实客户端/重启/515 物品/定价 NOT RUN |
 | [D140](#d140--p4-品质颜色显示与四件测试补给品质) | 2026-12-19 | P4 品质补片：`EquipmentQuality` 接入解码颜色并在客户端品质提示着色；固定 `/g2 kit` 给四件锚点写 GOOD 品质（外套保留 VIT+2） | 已实现（已合入 #183 `2df01b7`）；颜色断言 + `G2KitGameTest` 1 条；437 单测 / 48 类、325 GameTest；真实客户端渲染/普通玩家/全 666 品质/属性价格掉落 NOT RUN |
-| [D141](#d141--p4-固定种子掉落表写入品质组件原型) | 2026-12-19 | P4 原型：`QualityLootRoll` 结合固定种子掉落表与正式品质权重，为每次掉落栈写入 `EquipmentQuality` 组件；不接生产掉落/保底/物品生成 | 已实现（Draft PR，分支 `feat/20261219-quality-loot-roll`，基线 `92547fa`）；`QualityLootRollGameTest` 1 条；437 单测 / 48 类、326 GameTest；生产掉落/保底/cohort/等级门控/物品生成/客户端 NOT RUN |
+| [D141](#d141--p4-固定种子掉落表写入品质组件原型) | 2026-12-19 | P4 原型：`QualityLootRoll` 结合固定种子掉落表与正式品质权重，为每次掉落栈写入 `EquipmentQuality` 组件；不接生产掉落/保底/物品生成 | 已实现（已合入 #185 `02250f9`）；`QualityLootRollGameTest` 1 条；437 单测 / 48 类、326 GameTest；生产掉落/保底/cohort/等级门控/物品生成/客户端 NOT RUN |
+| [D142](#d142--p4-品质相关审核-p3-收尾) | 2026-12-19 | P4 补片：品质权重加载器精确整数/类型校验与测试补强；`QualityLootRoll` 重复结果组件与空栈拒绝测试；`G2KitGameTest` 三件无 affix 显式断言 | 已实现（已合入 #187 `5287d14`）；无玩法/资源变化；437 单测 / 48 类、326 GameTest；生产/客户端 NOT RUN |
+| [D143](#d143--p5-测试补给加入拆解机回收夹具) | 2026-12-19 | P5 补片：固定管理员 `/g2 kit` 增加 `RecycleAmount(5)` 的 3 件弹药回收品测试栈与 2 件未标记零回收量对照栈，方便实机验证拆解机；不接正式产出/定价 | 已实现（已合入 #189 `0704227`）；`G2KitGameTest` 扩断言；437 单测 / 48 类、326 GameTest；真实命令链路/客户端/正式物品/定价 NOT RUN |
+| [D144](#d144--p5-正式回收映射源值回归与原始品质枚举保留) | 2026-12-19 | P5 数据回归：装备正式回收行保留原始 `quality_enum`；补源值对齐测试核对 666 装备中点（含 144/2/395 与杂物 771），不定义正式产出/取整 | 已实现（已合入 #191 `c1f0bb1`）；`recycle_table.json` 增 `quality_enum`；`FormalRecycleTable` 严格要求；`test_recycle_table.py` 源值对齐；437 单测 / 48 类、326 GameTest；正式产出/注册/客户端 NOT RUN |
+| [D145](#d145--p4-s08-食物保底计数状态机与持久化原型) | 2026-12-19 | P4 原作保底首片：按 v1.0.52 静态证据实现 S08 基础求生训练计数状态（30/20/10 阈值、就绪写 1、下一次击杀从 2 起算）与玩家持久化；不接击杀/食物掉落/物品/客户端 | 已实现（已合入 #193 `7f3274a`）；`S08FoodTalent` + `Profiles.S08_FOOD_TALENT`；`S08FoodTalentGameTest` 1 条；437 单测 / 48 类、327 GameTest；击杀/掉落/食物物品/存档实机 NOT RUN |
+| [D146](#d146--p4-s08-原始食物候选清单正式资源与严格加载) | 2026-12-19 | P4 数据片：把原作 S08 的 11 个食物 global id 落成正式只读资源并从解码 `use` 表校验；附严格加载器与畸形拒绝；不定义营养/效果/物品/随机算法/掉落接线 | 已实现（已合入 #195 `ed718cc`）；`gen_s08_food_table.py` + `s08_food_table.json`；`FormalS08FoodTable` + `FormalS08FoodTableGameTest`；437 单测 / 48 类、328 GameTest；食物物品/掉落/客户端 NOT RUN |
+| [D147](#d147--p4-s08-掉落资格与固定种子选择原型) | 2026-12-19 | P4 原型：按原作 `check_S_8_EX_food_drop` 的 `S8_on && S8_is_enable` 与包含式 `RandomIntegerInRange(0,lastIndex)`，用正式 11 食物表与固定种子选出候选 global id；不清就绪、不改状态、不生成物品/不接生产 | 已实现（已合入 #197 `e47fe98`）；`S08FoodDrop` + `S08FoodDropGameTest` 1 条；437 单测 / 48 类、329 GameTest；真实掉落/因果 RNG/物品/客户端 NOT RUN |
+| [D148](#d148--p4-窄屏背包进食进度条避让与布局几何回归) | 2026-12-19 | P4 补片：按 #120 的 381×180/336×168 目标修正紧凑侧栏展开列表遮住进食进度条的问题；布局几何移到 common 并加 GameTest；不改协议/服务端/键位 | 已实现（已合入 #199 `0eb136a`）；`BackpackLayout` 公共化 + 防遮挡 guard；`BackpackCompactLayoutGameTest` 1 条；437 单测 / 48 类、330 GameTest；真实客户端渲染 NOT RUN |
+| [D149](#d149--p4-s08-天赋等级服务与资格组合) | 2026-12-19 | P4 服务片：把现有 `survival_008` 天赋等级接入 S08 计数/阈值/就绪/掉落选择组合；等级>0 视为天赋开启；仍不接真实击杀/掉落或物品注册 | 已实现（已合入 #201 `8f0937f`）；`S08FoodService` + `S08FoodServiceGameTest` 1 条；437 单测 / 48 类、331 GameTest；击杀/掉落/物品/S8_on独立开关/客户端 NOT RUN |
+| [D150](#d150--p5-正式装备价格基数与回收候选中点) | 2026-12-19 | P5 数据/校验片：把解码 `table_price_info` 六档原始基数落成正式只读资源，并计算只读回收候选中点（原始枚举→弹药基数×raw×1.05；非装备直接 raw）；不定义正式整数产出/舍入/机器接线 | 已实现（已合入 #203 `819579a`）；`gen_price_bases.py` + `price_bases.json`；`FormalPriceBases` + `RecycleMidpoint` + GameTest；437 单测 / 48 类、332 GameTest、Python 35 tests；正式整数产出/舍入/机器/物品 NOT RUN |
+| [D151](#d151--p4-s08-食物候选表补齐原始稀有度与价格字段) | 2026-12-19 | P4 数据片：S08 正式食物表补齐解码 `rarity_enum`/`price_money`/`price_bullet` 并严格校验；不定义营养/效果/概率/物品注册/掉落 | 已实现（已合入 #205 `cb99669`）；生成器/资源/加载器/GameTest 更新；437 单测 / 48 类、332 GameTest、Python 35 tests；营养/效果/物品/掉落/客户端 NOT RUN |
+| [D152](#d152--p4-s08-元数据审核-p3-收尾) | 2026-12-19 | P4 补片：S08 元数据生成器拒绝 bool 当数值；Python 源值回归独立解码换算；更新严格解析 javadoc；移除恒真 667 自检；无资源/玩法变化 | 已实现（已合入 #207 `f0eb770`）；`gen_s08_food_table.py` 拒 bool + test + javadoc；437 单测 / 48 类、332 GameTest、Python 35 tests；营养/效果/物品/掉落/客户端 NOT RUN |
+| [D153](#d153--p4-s08-死亡顺序预览与阈值击不掉落回归) | 2026-12-19 | P4 原型：按原作 `LT_loot_update`（S08 掉落检查）先于 `API_kill_enemy_P2P`（计杀）实现纯预览组合；阈值击只武装下一杀不掉落，下一杀返回候选后清就绪回2 | 已实现（已合入 #209 `324cb51`）；`previewEnemyDeath` + `S08FoodDeathOrderGameTest` 1 条；437 单测 / 48 类、333 GameTest；真实掉落/物品/客户端 NOT RUN |
+| [D154](#d154--p4-布局-pitch23-与数值契约测试硬化) | 2026-12-19 | P4 补片：补 D148 pitch=23 紧凑侧栏 345/352/353 宽度边界测试；新增 D152 生成器 `numeric()` 数值/字符串接受与 bool/非有限拒绝契约测试；无生产行为变化 | 已实现（已合入 #211 `64a064d`）；`BackpackCompactLayoutGameTest` 第2条 + Python 第3条；437 单测 / 48 类、334 GameTest、Python 36 tests；营养/效果/物品/真实渲染 NOT RUN |
+| [D155](#d155--p4-s08-六角色槽位形状原型与静态存档歧义记录) | 2026-12-19 | P4 原型：按 #118 新对照要求建模静态 `GG_save_D.S8_kill_count_*` 六角色槽位原型；显式测试 cache=1 首次杀/武装哨兵编码相同读回皆 ready；不接 Profiles/生产/掉落，保留未验证 | 已实现（已合入 #213 `834e473`）；`S08CharacterCounts` + GameTest 1 条；437 单测 / 48 类、335 GameTest；真实原作存档/重登/切角色/掉落 NOT RUN |
+| [D156](#d156--p4-s08-原作存档夹具扫描证据与普通计数读回回归) | 2026-12-19 | P4 证据片：扫描本地 2039 份 GG_save_D 夹具，707 份含 S8 且只有 `S8_kill_count_AYA` 值4/5/7/8、无1/其他角色字段；补普通计数4/5/7/8 codec 读回仍未就绪回归；重登/切角色仍 UNVERIFIED | 已实现（已合入 #215 `17a4f58`）；`S08CharacterCountsGameTest` 第2条；437 单测 / 48 类、336 GameTest；真实重登/切角色/生产掉落 NOT RUN |
+| [D157](#d157--p4-s08-原作存档扫描工具与字段解析回归) | 2026-12-19 | P4 工具片：新增只读 GVAS S08 存档扫描器与合成帧单测，复现统计（总计5148 .sav、2039 GG_save_D、707 GG含S8、唯一AYA值696/6/5/1，含1份其他路径证据）；不提交存档/不接生产，运行结论仍UNVERIFIED | 已实现（已合入 #217 `d164d74`）；`scan_s8_saves.py` + Python 2 tests；437 单测 / 48 类、336 GameTest、Python 38 tests；真实重登/切角色/掉落 NOT RUN |
+| [D158](#d158--p4-s08-六槽原型对齐原作-gg_save_d-默认值1) | 2026-12-19 | P4 证据纠正：从原作 pak 抽取 `GG_save_D` CDO 确认六个 `S8_kill_count_*` 默认值均1；未接线 `S08CharacterCounts` 默认由0改为原作默认1/就绪，更新隔离/部分解码/观察值回归；运行结论仍UNVERIFIED | 已实现（已合入 #219 `5d96d2e`）；`S08FoodTalent.restored` + `S08CharacterCounts` 默认1；437 单测 / 48 类、336 GameTest；真实重登/切角色/生产掉落 NOT RUN |
+| [D159](#d159--p4-s08-玩家附件默认状态对齐原作默认1) | 2026-12-19 | P4 证据纠正：`Profiles.S08_FOOD_TALENT` 注册/获取初始器使用 `S08FoodTalent.originalDefault()`（cache1/就绪），对齐原作 CDO 默认1；核心构造函数保留零态测试夹具；不接生产掉落，运行结论仍UNVERIFIED | 已实现（已合入 #221 `8b6d54b`）；`originalDefault` + `Profiles` 初始器 + GameTest 1 条；437 单测 / 48 类、337 GameTest；真实重登/切角色/生产掉落 NOT RUN |
+| [D160](#d160--p4-s08-默认1就绪的服务后果回归与-p3-小补齐) | 2026-12-19 | P4 测试/证据片：未显式设置的 fresh 附件经 `S08FoodService` 在 level3 激活时首次死亡即返回正式候选，随后按阈值清回2→7杀到9→第8杀arm→下一杀掉落；补 `restored(-1)` 拒绝/`restored(0)` 零态断言与附件 javadoc；不接生产掉落，运行仍UNVERIFIED | 已实现（已合入 #223 `51ed9d7`）；`S08FoodServiceGameTest` 第2条 + 断言；437 单测 / 48 类、338 GameTest；真实重登/切角色/生产掉落 NOT RUN |
+| [D161](#d161--p4-s08-食物元数据补齐type_textflavouricon-与-x-占位符证据) | 2026-12-19 | P4 元数据片：`s08_food_table.json` 11 行补原作 `type_text`/`flavour`/`icon`；保留 `type_text` 原文字面 `{X}` 占位符，不解释其数值来源/营养/效果/icon 映射；生成器/严格加载器/源值测试同步 | 已实现（已合入 #225 `235943e`）；`FormalS08FoodTable.Entry` 9字段 + 生成器校验 + `FormalS08FoodTableGameTest`/Python 扩充；437 单测 / 48 类、338 GameTest、Python 38 tests；`{X}`来源/营养/效果/物品注册 NOT RUN |
+| [D162](#d162--p4-s08-食物生命值恢复公式只读原型use_food_self-静态证据) | 2026-12-19 | P4 效果公式片：解码 `Player_BP_Child` Ubergraph 的 `use_food_self` 块（入口718758/块27019–27033），确认食物恢复生命值而非饱食度，公式 `HP_max * clamp((1+skill+equip+suit)*(0.05+(S3_on?0.02:0)),0,10000)`；新增未接线只读 `S08FoodHeal` 原型与 GameTest | 已实现（已合入 #227 `a44a489`）；`S08FoodHeal` + `S08FoodHealGameTest`（fabric.mod.json 注册，+1条）；437 单测 / 48 类、339 GameTest；真实 HP_max/变量单位/`{X}`替换/运行时/物品掉落 NOT RUN |
+| [D163](#d163--p4-s08-食物恢复应用reset_hp_step-门禁与夹取只读预览) | 2026-12-19 | P4 效果应用片：解码 `reset_HP_step`（入口533120/块20434–20454）食物调用 `(amount,false,false)` 的本地受控/倒地门禁、check_gain=false ×1.0、`clamp(HP_current+amount,0,HP_max)` 与 `set_HP_current`/`OFL_HP_check`；扩展只读 `S08FoodHeal.applyFoodHeal` 与 GameTest | 已实现（已合入 #229 `061d864`）；`ResetResult` + `applyFoodHeal` + GameTest 第2条；437 单测 / 48 类、340 GameTest；真实网络同步/OFL/冷却/物品/运行时 NOT RUN |
+| [D164](#d164--p4-s08-食物-x-占位符-ui-百分比替换只读预览) | 2026-12-19 | P4 展示证据片：解码 `UI_item_hovered.update_block_4` 与主/使用枚举定义，确认全部11个S08食物走主枚举ordinal1/使用ordinal1分支，`{X}`替换为 `Round(100×食物恢复比例)+"%"`；扩展只读 `S08FoodHeal.displayPercent`/`formatTypeText` + GameTest 第3条，并更新正式表 note | 已实现（已合入 #231 `1f1e50d`）；437 单测 / 48 类、341 GameTest、Python 38 tests；真实控件渲染/其他分支/物品/运行时 NOT RUN |
+| [D165](#d165--p4-s08-食物-ui-百分比无-fclamp-保真修正) | 2026-12-19 | P4 审核 P3 修正：`UI_item_hovered.update_block_4` 百分比分支无 FClamp；拆出 `rawFraction`，`displayPercent` 不再经 `amount()` 夹取，`amount` 仍保留 HP 恢复的 `[0,10000]` FClamp；补负加成/大加成分歧回归 | 已实现（已合入 #233 `80f9991`）；`S08FoodHeal` + GameTest 断言；437 单测 / 48 类、341 GameTest、Python 38 tests；运行/控件/物品 NOT RUN |
+| [D166](#d166--p4-s08-食物-ui-百分比-finite-与-null-测试硬化) | 2026-12-19 | P4 测试硬化：`displayPercent` 补 NaN/±Infinity 三个输入拒绝断言，`formatTypeText` 补 null 类型拒绝断言；无生产行为变化 | 已实现（已合入 #235 `2430e1c`）；GameTest 断言扩充；437 单测 / 48 类、341 GameTest；运行 NOT RUN |
+| [D167](#d167--p4-食物背包候选选择item_use_and_destroy_food-静态原型) | 2026-12-19 | P4 选择证据片：解码 `item_use_and_destroy_food`（Export 2714），按背包顺序选首个 main=1/use=1 且不在特殊排除表 `[40,168,197,216,225,256,266,625]` 的条目；11个S08食物均不在排除表；新增只读 `FoodBackpackSelection` 与 GameTest，不接背包/物品 | 已实现（已合入 #237 `3a0b4f9`）；`FoodBackpackSelection` + GameTest（fabric.mod.json，+1条）；437 单测 / 48 类、342 GameTest；真实背包/物品/UI/消耗/掉落 NOT RUN |
+| [D168](#d168--p4-食物使用静态顺序组合预览foodusepreview) | 2026-12-19 | P4 组合预览：按 D167选择→D162恢复量→D163 `reset_HP_step`门禁/夹取→D164百分比显示 的顺序新增未接线只读 `FoodUsePreview` 与 GameTest；无新原证据、不接背包/物品/UI/玩家HP | 已实现（已合入 #239 `4a15093`）；`FoodUsePreview` + GameTest（fabric.mod.json，+1条）；437 单测 / 48 类、343 GameTest；真实顺序/消耗/UI/物品/掉落 NOT RUN |
+| [D169](#d169--p4-食物使用预览非本地受控门禁提前p3-修正) | 2026-12-19 | P4 审核 P3 修正：原 `item_use_and_destroy_food` 语句4–5先校验 `IsLocallyControlled`，非本地不选择/不消费；`FoodUsePreview` 提前本地门禁，前置输入校验并强化 `Preview` 构造约束；补断言 | 已实现（已合入 #241 `40bb725`）；`FoodUsePreview` + GameTest 断言；437 单测 / 48 类、343 GameTest；真实调用/消耗/物品/运行时 NOT RUN |
+| [D170](#d170--p4-食物背包移除loco_remove_eq_from_backpack-静态原型) | 2026-12-19 | P4 移除证据片：解码 `LOCO_remove_EQ_from_backpack`（Export 2535），本地受控下按背包顺序匹配 `item_index_2` 后 `Array_Remove` 删除首个整行并调用保存/索引调整/清空重排/绷带计数更新；扩展只读 `removeFirstByItemIndex`/`RemovalResult` + GameTest，不接背包/存档/UI | 已实现（已合入 #243 `8521165`）；437 单测 / 48 类、344 GameTest；真实数组移除/保存/索引/UI/掉材/运行 NOT RUN |
 
 ---
 
@@ -3864,3 +3893,265 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
 - **测试**：新增 `QualityLootRollGameTest.qualityLootRollIsDeterministicAndTagsStacks`：固定夹具表（`junk_valuable` 权重1/1个 + `ammo_recyclable` 权重1/2个）seed 12345 滚32次；断言结果物品/数量与 `SeededLootTable.roll` 基线逐项一致、每个栈可读出与返回值一致的 `EquipmentQuality` 组件、同 seed 两次结果物品/数量/品质完全一致、32次覆盖至少2档、0 roll 为空、负 roll 拒绝。本机 **437 单测 / 48 类、`All 326 required tests passed`**；反向验证：临时移除 `quality.setOn(stack)` → “roll 0 must carry its recorded quality component”精确失败，恢复后 326/326。
 - **NOT RUN**：生产敌人/宝箱/商店/任务掉落接线、保底规则（按 #118 不自创）、small/normal/big 档位映射、等级门控、实际物品定义/注册/Item.Properties、客户端/存档重启/多人；本片只是原型，未启用普通玩家/生产掉落。
 - **编号说明**：D140 已占用；本条按 **D141** 落地；下一号 **D142**。
+
+## D142 — P4 品质相关审核 P3 收尾
+
+- **日期**：2026-12-19
+- **背景**：D138/D140/D141 审核遗留的 P3：`FormalQualityWeights.parse` 的 `getAsJsonArray` 在非数组时抛 ClassCastException、`getAsInt` 会截断小数 code、缺 schema 类型校验；测试中 `Long.MIN_VALUE` 自比恒真；`QualityLootRollGameTest` 重复断言未读取第二份栈且未测空栈拒绝；`G2KitGameTest` 的“其余锚点无 affix”只弱断言长裤。本片只收紧校验/测试，不改数据资源、玩法数值、掉落、物品或客户端。
+- **实现**：`FormalQualityWeights` 增加 `requiredInt(row, key, owner)`：要求 JSON 数值并 `getAsBigDecimal().intValueExact()`，拒绝小数/溢出等非精确整数；schema 先按数值读取再判 1；`weights` 先用 `isJsonArray()` 校验再取，避免 Gson CCE；缺失/类型错的消息可读（`quality weights table is missing numeric schema` / `quality weight row has invalid integer code` / `quality weight row is missing numeric weight` / `quality weights must be an array`）。有效六档资源与 `roll(seed)` 行为不变。
+- **测试**：`FormalQualityWeightsGameTest` 将恒真 `Long.MIN_VALUE` 自比改为 seed 42 的确定性检查，并新增 4 个畸形表拒绝：weights 非数组、code=0.5、weight 字符串、schema 字符串；`QualityLootRollGameTest` 改为断言第二个 `Rolled` 栈也带对应品质组件，并新增 `new Rolled(ItemStack.EMPTY, GOOD)` 被拒绝；`G2KitGameTest` 明确断言长裤/靴子/幸运符均存在且无 affix。本机 **437 单测 / 48 类、`All 326 required tests passed`**；反向验证：临时把 `requiredInt` 改为 `getAsInt()` 容忍小数截断 → “malformed quality weights must be rejected: quality weight row has invalid integer code”精确失败，恢复后 326/326。
+- **NOT RUN**：生产掉落/保底/cohort/等级门控/物品定义注册/客户端/存档重启/多人；未改任何资源或玩法行为。
+- **编号说明**：D141 已占用；本条按 **D142** 落地；下一号 **D143**。
+
+## D143 — P5 测试补给加入拆解机回收夹具
+
+- **日期**：2026-12-19
+- **背景**：D123 起拆解机的固定 5 scrap 仅作为测试夹具；D140 之后 `/g2 kit` 给管理员机器/锚点装备，但没有带 `RecycleAmount` 的输入栈，管理员无法仅靠固定测试补给实机验证机器；D136 的正式 515 行回收表尚未接物品定义/注册。本片只在固定管理员 `/g2 kit` 测试补给中增加两件测试栈：`AMMO_RECYCLABLE` 3 个并写入测试用 `RecycleAmount(5)`（D123 同一测试值，不是正式产出），以及未标记 `JUNK_VALUABLE` 2 个作为零回收量对照；不改变机器逻辑、正式回收表、物品注册/组件生成、定价或普通玩家入口。
+- **实现**：`G2Commands.grantKit` 在机器方块物品之后追加两栈：`new ItemStack(G2Items.AMMO_RECYCLABLE, 3)` 写 `new RecycleAmount(5)`；`new ItemStack(G2Items.JUNK_VALUABLE, 2)` 不写组件（0）。其余 kit 内容、顺序（在两件方块物品后新增）、GOOD 品质四锚点、外套 VIT+2、64 scrap、武器槽填充与权限/消息保持不变；无协议/键位/客户端改动。
+- **测试**：`G2KitGameTest.kitGivesAllAnchorsGoodQualityAndKeepsJacketAffix` 增加断言：找到 `AMMO_RECYCLABLE` 栈数量 3 且 `RecycleAmount.of == 5`；找到 `JUNK_VALUABLE` 栈数量 2 且 `RecycleAmount.of == 0`；保留既有四锚点品质/affix/scrap 断言。本机 **437 单测 / 48 类、`All 326 required tests passed`**；反向验证：临时移除 `new RecycleAmount(5).setOn(recyclableFixture)` → “the kit recycle fixture must carry recycle amount 5”精确失败，恢复后 326/326。
+- **NOT RUN**：真实 `/g2 kit` 管理员命令链路/权限源码路径、真实客户端菜单/拆解流程/存档重启/双客户端、正式 515 行物品定义/Item.Properties/注册/组件生成、生产定价/舍入、普通玩家入口；测试 5 值保持测试专用、未混入正式表。
+- **编号说明**：D142 已占用；本条按 **D143** 落地；下一号 **D144**。
+
+## D144 — P5 正式回收映射源值回归与原始品质枚举保留
+
+- **日期**：2026-12-19
+- **背景**：接 #119 评论 `7867458545`：D136/D137 的正式回收表已按 `source_row/global_id` 对齐 666 件装备，但需补一组源值回归验证原表品质枚举与目录中点的连接（重点是 144 / 2 / 395 与杂物 771），且不得靠改显示品质来修报价；正式整数产出、随机范围和取整仍未确定。本片只在正式回收行保留原始 `quality_enum` 并新增 Python 源值对齐回归，不改目录显示品质/价格、不定义正式产出/取整、不改机器/物品/客户端。
+- **实现**：`gen_recycle_table.py` 对装备正回收行从 `item_tables.equipment.rarity_enum` 读取原始枚举并写入 `quality_enum`（缺失则报错）；重新生成 `recycle_table.json`，304 条装备行多该字段，非装备行不带。`FormalRecycleTable` 新增 `EQUIPMENT_QUALITY_ENUMS`（NewEnumerator0/3/4/5/6/7）与 `Entry.qualityEnum`：装备必须为非空且属于原始枚举集合、非装备不得携带；`parse` 读取可选字符串 `quality_enum`，补畸形拒绝（缺/未知枚举）。
+- **测试**：`FormalRecycleTableGameTest` 断言 `equipment:1` NewEnumerator4、`equipment:2` NewEnumerator5、`equipment:144` NewEnumerator6 且 raw≈1.2000000476837158 / `eq_0144`、`equipment:395` 零值省略、`misc:771` 无 `quality_enum`；逐条校验装备枚举合法/非装备无枚举；解析拒绝缺枚举与未知 NewEnumerator1。`tools/gameplay/tests/test_recycle_table.py` 增加 `test_source_value_alignment_for_formal_mapping`：从 `equipment_enums` 解析枚举值、`table_price_info` 解析品质弹药基数，按 `base × bullet_rate × 1.05` 对 666 件装备计算候选并与目录中点比较，最大偏差 0.075（worst 446）；144 核对 `NewEnumerator6 → 基数270 → 340.2`，并显式证明误用 `equipment_quality.json` 的展示 `NewEnumerator5 → 180 → 226.8` 不匹配；2 核对 0.2 不得截断为 0、候选 37.8；771 为直接 `price_bullet=450`；395 倍率0/目录0/正式表缺席。本机 **437 单测 / 48 类、`All 326 required tests passed`、`test_recycle_table.py` 4 tests OK**；反向验证：临时放宽缺 `quality_enum` 拒绝 → “malformed recycle table must be rejected: equipment recycle entry needs a quality enum”精确失败，恢复后 326/326。
+- **NOT RUN**：正式整数产出/取整/随机范围、515/1516 件实际物品定义与 `Item.Properties`/注册、向真实物品栈写 `RecycleAmount` 组件、拆解机生产定价接入、目录显示品质修正、客户端/存档重启/多人；本片只做数据字段与源值回归，未改任何产出/价格/显示品质。
+- **编号说明**：D143 已占用；本条按 **D144** 落地；下一号 **D145**。
+
+## D145 — P4 S08 食物保底计数状态机与持久化原型
+
+- **日期**：2026-12-19
+- **背景**：Owner 在 #118（2026-12-19T06:41:09Z）裁决「保底完全按原作，不自创」。本地只读 v1.0.52 静态调查（评论 `7863635760`）确认唯一“必出”规则为天赋 S08「基础求生训练」：击杀者本人计数；阈值 `clamp(40 - S8_LV*10, 10, 30)`（LV1=30 / LV2=20 / LV3=10）；满足阈值时保存 `1` 作为就绪标志，下一次怪物死亡额外给一份食物；就绪后的下一次击杀把计数写回 `2`；按角色/玩家保存单个整数。此次调查未核对 1.0.54、未启动原作实机、字节码静态解读非运行时验证；本片只落计数状态与持久化，不新增自创保底，也不接击杀/掉落。
+- **实现**：新增 `dev.g2xmc.loot.S08FoodTalent`，保存单个 `cache` 整数与运行时 `readyForDrop` 标志；默认 `cache=0`、未就绪；`thresholdForLevel` 逐字使用 `Math.clamp(40 - level*10, 10, 30)`（LV0/1=30、LV2=20、LV3=10、超出 clamp 10）；`recordEnemyKill(level)` 按原字节码：`next=cache+1`、`armed=next>=threshold`、`ready=armed`、`cache=armed?1:next`（因此就绪后的下一次击杀从 cache=2 重新计数）；`CODEC` 只持久化这一个非负整数，解码时 `cache==1` 恢复 `readyForDrop=true`（对应 `CC_S_08_load_kill_count` 的 `cache==1 → is_enable=true`，包括静态解读中计数 1 与就绪哨兵 1 的歧义，不擅自“修正”）；负数加载拒绝。`Profiles.S08_FOOD_TALENT` 为 persistent + copyOnDeath 的玩家附件（`g2xmc:s08_food_talent`），提供 `s08FoodTalent(player)` / `setS08FoodTalent`。不修改 `LootPity`、`PityLoot`、`NecromorphLoot`、现有食物/物品或客户端。
+- **测试**：`S08FoodTalentGameTest`（fabric-gametest 入口注册）覆盖阈值表；LV1 从 0 开始 29 杀不就绪、第 30 杀就绪且 cache=1、下一次击杀清除就绪并回到 cache=2、再从 2 起 28 杀就绪；LV2 第 20 杀就绪/重计 2；LV3 第 10 杀就绪/重计 2/从 2 起 8 杀再次就绪；NBT codec 只写单个 IntTag、1 恢复就绪、29 恢复未就绪、负数拒绝；两名玩家附件隔离。本机 **437 单测 / 48 类、`All 327 required tests passed`**；反向验证：临时不在就绪时写哨兵 1（cache=next）→ “arming must write the saved sentinel 1 and set ready”精确失败，恢复后 327/327。
+- **NOT RUN**：真实击杀事件接线（`API_kill_enemy_P2P`/尸变体死亡顺序先 `LT_loot_update` 后计数是否等价）、11 种食物（668/672/674/675/676/680/681/682/691/692/714）的物品定义/随机列表/额外掉落、S8_on/S8_LV 天赋解锁与等级来源、六角色存档槽（G2XMC 单人档案）、真实存档重启/多人/友方 AI 分支、1.0.54 差异、客户端与实机；本片为未接线的状态/持久化原型，不是完整 S08 行为。
+- **编号说明**：D144 已占用；本条按 **D145** 落地；下一号 **D146**。
+
+## D146 — P4 S08 原始食物候选清单正式资源与严格加载
+
+- **日期**：2026-12-19
+- **背景**：D145 落下了 S08 计数状态原型；#118 原作 v1.0.52 静态证据（评论 `7863635760`）列出 S08 额外食物随机列表 `LT_EX_drop_food_S08_random_array` 的 11 个 global id：668 烤土司 / 672 烤土豆 / 674 咸水角 / 675 洋葱圈 / 676 牛角面包 / 680 袋装曲奇 / 681 糊塌子 / 682 鲷鱼烧 / 691 迅捷能量饮料 / 692 干面包 / 714 椰蓉，明确不含 667。本片只把该候选清单落成正式只读数据并与已解码 `item_tables.use` 交叉核对，不推断任何随机抽取顺序、概率算法、营养/效果、物品定义、注册或击杀掉落接线；不新增自创规则。
+- **实现**：新增 `tools/gameplay/gen_s08_food_table.py`，按原列表硬编码 11 个 global id（显式源值，不自动猜测），从 `tools/gameplay/decoded/item_tables.json#use` 校验每行存在、name 非空、kind_enum 非空后生成 `src/main/resources/data/g2xmc/gameplay/s08_food_table.json`（schema 1、source/note、foods 11 行，字段仅 `global_id`/`name`/`kind_enum`，保持原始顺序；生成器显式拒绝 667 与重复）。新增 `FormalS08FoodTable` 严格解析/加载器：schema=1、恰好 11 行、id 正整数且≠667、全局 id 唯一、保持原列表顺序、name/kind_enum 为非空字符串、整数用 `getAsBigDecimal().intValueExact()`；对外仅提供不可变 entries/按 id 查询/contains/globalIds，不含抽取/掉落/物品注册。`FormalS08FoodTableGameTest` 注册 fabric-gametest 入口。未改 `S08FoodTalent`/`Profiles`/`LootPity`/`NecromorphLoot`/`G2Items`/客户端。
+- **测试**：Python `test_s08_food_table.py` 2 条：committed 资源深相等生成结果；11 个 id 精确顺序（668/672/674/675/676/680/681/682/691/692/714）、无 667、name/kind_enum 与解码 `use` 行逐项一致；坏源行（缺 668、空 name、缺 kind_enum）被拒。Java `FormalS08FoodTableGameTest` 校验当前资源 11 条/顺序/不含667/668 的 kind=NewEnumerator3/714 存在/非 S08 id 不在表；valid 11 行可解析，并拒绝 schema=2、仅 10 行、重复 id、667、空 name、缺 kind_enum、错误顺序（含对应精确消息）。本机 **437 单测 / 48 类、`All 328 required tests passed`、`test_s08_food_table.py` 2 tests OK**；反向验证临时放开 667 拒绝 → “rejection should mention 'S08 food list must not include 667', got: S08 food order must match original list at index 10, got 667”失败，恢复后 328/328。
+- **NOT RUN**：随机抽取/顺序算法（原列表 RNG 实现未核对）、11 种食物的营养/效果、物品定义/`Item.Properties`/配方/模型/贴图/注册、真实掉落接线与击杀事件、S8_on/S8_LV 天赋解锁、客户端/存档重启/多人、1.0.54 与实机；本片只做正式候选数据资源和严格读取，不改变任何玩法。
+- **编号说明**：D145 已占用；本条按 **D146** 落地；下一号 **D147**。
+
+## D147 — P4 S08 掉落资格与固定种子选择原型
+
+- **日期**：2026-12-19
+- **背景**：D145 已落 S08 计数/就绪状态，D146 已落 11 个食物候选的正式只读表。原作 v1.0.52 静态辅助函数 `check_S_8_EX_food_drop`（`PP_slasher` 抽取，见 scratchpad）显示：只有击杀者为 `Player_BP_Child`（或友方 AI 分支）且 `S8_on == true` 与 `S8_is_enable == true` 时，才取列表 `LastIndex` 并调用 `RandomIntegerInRange(0, lastIndex)`（含端点）选 1 个食物，`Array_Add` 到当前掉落数组；该函数**不**清除 `S8_is_enable`/计数，下一次击杀由 `CC_S_08_kill_count` 清零就绪并回 cache=2，且 `LT_loot_update` 先检查 S72 再检查 S08，`API_kill_enemy_P2P` 之后才调用计数函数。此片按此静态规则做未接线、固定种子的选择原型；不改生产掉落、不决定引擎 RNG 对齐、不创建物品、不消耗状态。
+- **实现**：新增 `dev.g2xmc.loot.S08FoodDrop`：`roll(talent, talentOn, seed)` / 可注入表的 `roll(table, talent, talentOn, seed)`；不满足 `talentOn && talent.readyForFoodDrop()` 返回 `Result.none()`（id=0）；否则 `lastIndex = table.size()-1`，用 `RandomSource.create(seed).nextInt(lastIndex+1)`（对应含端点 `0..10` 均匀索引，固定种子原型）从 `FormalS08FoodTable.current()` 取条目并返回 `Result(true, globalId)`。`Result` 校验 selected 时 id≥1、未选中 id=0。**不**修改 `S08FoodTalent` 的 cache/ready、不写玩家附件、不触碰 `NecromorphLoot`/`LootPity`/`PityLoot`/`G2Items`/客户端；class javadoc 标明未接线原型、未接天赋解锁/等级、未注册食物物品、未声称与 Unreal RNG 流逐位一致。
+- **测试**：`S08FoodDropGameTest`（注册 fabric-gametest 入口）覆盖：未就绪时即使 talentOn=true 或 false 都不选；LV3 第 10 杀就绪后 talentOn=false 仍拒绝且不破坏就绪；talentOn=true 在 64 个种子上对同一 seed 重复调用返回相同 id、所选 id 均属于正式 11 行表且≠667、跨 seed 观察到 >1 种食物、调用后 ready/cache=1 不变；再调用 `recordEnemyKill(3)` 清就绪并回 cache=2 后再次不选；`Result` 非法 selected/0 与 unselected/非0 被拒。本机 **437 单测 / 48 类、`All 329 required tests passed`**；反向验证临时固定 index=0 → “seeded S08 rolls must vary across seeds, saw [668]”精确失败，恢复后 329/329。
+- **NOT RUN**：与 `LT_loot_update`→`API_kill_enemy_P2P` 死亡时序的生产接线、真实击杀者/友方 AI 分支、Unreal `RandomIntegerInRange` 与 Minecraft `RandomSource` RNG 流的一致性、11 种食物物品定义/`Item.Properties`/营养/效果/注册/掉落生成、S8_on/S8_LV 解锁与等级来源、六角色存档槽、真实存档重启/多人、客户端/实机与 1.0.54；本片仅选择原型，不改变任何玩法。
+- **编号说明**：D146 已占用；本条按 **D147** 落地；下一号 **D148**。
+
+## D148 — P4 窄屏背包进食进度条避让与布局几何回归
+
+- **日期**：2026-12-19
+- **背景**：接 #120 评论 `7867459093`：测试组得到可复现 GUI 目标 381×180（展开紧凑侧栏、≥5 附近候选、拾取结果与进食进度条同时出现，检查进度条是否被后绘制列表遮住）与 336×168 进度条遮挡对照。按现有布局公式复算：381×180 → compact side 布局 `x=6,y=6,pitch=27,width=369,height=168,actionY=131,barY=123`；有空拾取状态条时 5 行紧凑列表 `listY=26`、高 `5*18+11=101`，底边 y=127，覆盖后绘制的 y=123..125 进度条；336×168 → `actionY=115,barY=107`，列表 3 行底边 y=95，不重叠。D135 的屏幕改动本身不改；本片只修紧凑侧栏进食中的列表高度避让，真实渲染仍未实机验证。
+- **实现**：把 `BackpackLayout` 从 `src/client/java/dev/g2xmc/client/screen` 移到 common `dev.g2xmc.combat`（公开 record + 公共常量/方法，纯 GUI 单位几何，无客户端类依赖），供 GameTest 直接覆盖；行为/公式不变，客户端 `CombatBackpackScreen` 导入并委托其常量与 `compactListX/Width/Y`、`compactRows`。`BackpackLayout.compactRows(nearbyCount, reserveStatus, reserveEatingBar)` 在 `side && reserveEatingBar` 时增加 4px 底部 guard（因为侧栏进度条在 `actionY()-8`、原列表底限 `actionY()-4`），把列表底边限制到进度条上沿或以上；客户端传入 `p.side() && progress != null`（仅进食进度存在时）。点击检测 `compactPanelAt`/`nearbyRowAt` 与绘制共用 `compactRows`，行数/命中区同步；非侧栏/非进食路径不变，服务端/协议/菜单/键位未改。
+- **测试**：新增 common `BackpackCompactLayoutGameTest`（已注册 fabric-gametest 入口）：381×180 命中 compact side 公式与 barY=123，带拾取状态+进食条时 rows=4、列表底边=109 ≤ 123，无进食条时仍为 5 行；336×168 对照保持 rows=3、底边=95 ≤ 107；300×150 compact non-side 保持 4 行且在 action row/bar 之上。本机 **437 单测 / 48 类、`All 330 required tests passed`**；反向验证临时移除 guard → “381×180 with pickup status and eating bar must show 4 rows, got 5”精确失败，恢复后 330/330。
+- **NOT RUN**：真实客户端 381×180 / 336×168 渲染截图、进度条/百分比文字与列表内容遮挡的像素级检查、GUI 缩放/不同字体、拾取结果与进食进度同时出现时的完整客户端时序、存档重启/多人；本片只做几何公式与 GameTest，未声称屏幕已实机通过；无服务端/协议/物品改动。
+- **编号说明**：D147 已占用；本条按 **D148** 落地；下一号 **D149**。
+
+## D149 — P4 S08 天赋等级服务与资格组合
+
+- **日期**：2026-12-19
+- **背景**：现有 `talents.json` 已有 `survival_008`（S08 基础求生训练：3 级、script_driven、无普通 effects，描述 30/20/10 杀后下一次额外一份食物）；D145 已落玩家计数/就绪附件，D146 已落正式 11 食物表，D147 已落资格+固定种子选择原型。本片加服务层把这些部件按当前**活动角色**的 `survival_008` 等级组合起来；把等级>0 当作原作 `S8_on` 的当前 G2XMC 代理（原作有独立运行时开关，未核对独立 toggle 语义），并明确写入文档。仍不接真实怪物死亡事件/`NecromorphLoot`、不注册食物物品、不生成物品、不写客户端；未新增自创阈值/概率。
+- **实现**：新增 `dev.g2xmc.loot.S08FoodService`：`TALENT_ID = "survival_008"`；`level(Player)` 读取 `Profiles.get(player).current().talentLevel(TALENT_ID)`；`talentOn = level > 0`；`threshold(Player)` 委托 `S08FoodTalent.thresholdForLevel(level)`（LV1=30/LV2=20/LV3=10，clamp 10..30）；`recordEnemyKill(Player)` 在 level<=0 时直接返回 false 且不触碰附件，否则调用玩家 S08 附件的 `recordEnemyKill(level)`；`foodDropDue(Player)` = `talentOn && readyForFoodDrop`；`rollFoodDrop(Player, seed)` 委托 `S08FoodDrop.roll(attachment, talentOn, seed)`，不清状态、不生成物品。未改现有 `S08FoodTalent`/`S08FoodDrop`/`FormalS08FoodTable`/`Profiles`/`NecromorphLoot`/`LootPity`/`PityLoot`/`G2Items`/客户端。
+- **测试**：`S08FoodServiceGameTest`（注册 fabric-gametest 入口）覆盖：新角色 level=0/off、threshold=30、服务击杀不推进附件（cache 保持 0）、不 due、不 roll；设为1级后 threshold30，29 杀不 arm→cache29、第30杀 arm cache1/due、seed 5 的 roll 返回正式11表内候选且 ready/cache1 不变、下一杀清就绪回 cache2；重置附件后 2 级 threshold20 第20杀 arm；3 级 threshold10 第10杀 arm；arm 后把等级清零：due/roll 被挡、击杀不推进且保留 cache1/ready、重新设回3级后恢复暴露该 armed 状态。本机 **437 单测 / 48 类、`All 331 required tests passed`**；反向验证临时去掉 `level<=0` 短路 → “an inactive S08 talent must leave the attachment cache untouched”精确失败，恢复后 331/331。
+- **NOT RUN**：真实击杀事件接线（`LT_loot_update`/`API_kill_enemy_P2P` 顺序）、原作独立 `S8_on` 开关语义（当前以等级>0 代理）、友方 AI 分支、Unreal/MC RNG 对齐、11 种食物物品定义/营养/效果/注册/掉落生成、六角色存档槽与切换后的实机行为、真实存档重启/多人、客户端与 1.0.54；本片只是服务组合原型，不改变任何生产玩法。
+- **编号说明**：D148 已占用；本条按 **D149** 落地；下一号 **D150**。
+
+## D150 — P5 正式装备价格基数与回收候选中点
+
+- **日期**：2026-12-19
+- **背景**：D144 已在正式回收行保留原始 `quality_enum` 并核对到目录中点；其公式依赖解码 `table_price_info` 的六档弹药/金钱基数（`item_type_1_Equip_LV_Enum` 原始枚举→基数）。本片把六档基数从 `equipment_affixes.json#table_price_info` 落成正式只读资源，并把候选计算做成 common 只读校验 API；仍不定义正式整数产出、取整、随机范围或拆解机/物品接线，也不改目录显示品质/价格。
+- **实现**：新增 `tools/gameplay/gen_price_bases.py`，严格解析 6 行 `table_price_info`：校验 row_count、code 0..5、`raw` 原始枚举非空、display_name 非空、money/bullet base 为正有限数值，按 code 排序生成 `src/main/resources/data/g2xmc/gameplay/price_bases.json`（原值 100/130/175/245/355/600 与 60/90/135/180/270/360；原始枚举 NewEnumerator0/3/4/5/6/7）。新增 `FormalPriceBases` 严格解析/加载器：schema=1、恰好 6 tiers、code 必须按 0..5 顺序、原始枚举唯一、source_id 非空、money/bullet 有限 >0、code 精确整数；提供只读 tiers/tier(qualityEnum)/bulletBase；`RecycleMidpoint.candidate(entry[,bases])`：装备通过原始 `qualityEnum`→`bulletBase × raw × 1.05` 返回未舍入候选 double，非装备直接返回 raw（例如杂物 771=450），未知枚举抛错；javadoc 明确仅为校验候选中点，不是正式输出/取整、不接机器。无现有类/资源/客户端改动。
+- **测试**：Python `test_price_bases.py` 2 条：committed 源相等、6 档原始枚举/source_id/基数与解码逐项一致；缺表、5 行、坏 code、空枚举、0 基数拒绝。Java `FormalPriceBasesGameTest`：当前 6 档与首/第5/第6行精确值；`RecycleMidpoint` 装备 144=340.2（误用显示枚举 NewEnumerator5=226.8 且差>100）、装备 2≈37.8 且未被截断为 0、杂物 771 直接 450、395 缺席；遍历 515 条正式回收条目候选均有限>0且非装备等于 raw；valid 6 行解析与 schema2、7 行、错 code、重复枚举、money=0、source_id 非字符串拒绝。本机 **437 单测 / 48 类、`All 332 required tests passed`、Python 35 tests OK**；反向验证临时把候选因子改为 1.0 → “equipment 144 candidate must be 340.2, got 324.00001287460327”精确失败，恢复后 332/332。
+- **NOT RUN**：正式整数产出/取整/随机范围、拆解机生产定价接线、515/1516 件物品定义/注册/组件、目录显示品质修正、真实客户端/存档重启/多人、1.0.54 与实机；本片仅正式原始基数资源与只读候选中点校验，不改变任何玩法或产出。
+- **编号说明**：D149 已占用；本条按 **D150** 落地；下一号 **D151**。
+
+## D151 — P4 S08 食物候选表补齐原始稀有度与价格字段
+
+- **日期**：2026-12-19
+- **背景**：D146 的 `s08_food_table.json` 只有原列表 11 个 global id 与解码 `name/kind_enum`；未来物品定义/注册还需要同一行的原始稀有度与价格字段。本片从 `item_tables.json#use` 补齐这 11 行的 `rarity_enum`、`price_money`、`price_bullet`（原始数值），加严格源校验与加载校验；仍不推断营养、食物效果、随机抽取/概率、物品定义/Item.Properties/注册、掉落或客户端，不新增自创规则。
+- **实现**：`gen_s08_food_table.py` 对每个原列表 id 额外读取 `rarity_enum`（非空字符串）、`price_money`（严格数值 >0）、`price_bullet`（严格数值 >=0；解码 `"+0"` 转原始 0.0，拒绝非数值/非有限/负值），写入 `s08_food_table.json` 每行 6 字段（`global_id/name/kind_enum/rarity_enum/price_money/price_bullet`）；note 更新为仅原始字段、不含营养/效果/注册/掉落；保留 11 个原 id 顺序与 667 排除。`FormalS08FoodTable.Entry` 增 `rarityEnum/priceMoney/priceBullet`，校验 rarity 非空、money 有限且 >0、bullet 有限且 >=0；parser 对新字段做字符串/数值类型严格校验并保持 11 行/顺序/唯一/无667 校验。现有 `S08FoodTalent/S08FoodDrop/S08FoodService` 及其他资源/客户端未改。
+- **测试**：Python `test_s08_food_table.py` 2 条更新：每行字段集合精确 6 个，与解码 `use` 的 name/kind/rarity/price_money/price_bullet 逐项一致（`"+0"` 作为 0.0），并拒绝缺 `rarity_enum`、price_money=0、price_bullet=-1、price_money 非数值。Java `FormalS08FoodTableGameTest` 增加 668 的 rarity NewEnumerator4/price 30/0、672 的 rarity NewEnumerator3/30、全表 rarity 非空/price 有效断言，以及 parser 拒绝缺 rarity_enum、money=0、bullet=-1、money 非数值（精确消息）。本机 **437 单测 / 48 类、`All 332 required tests passed`、Python 35 tests OK**；反向验证临时把 money 校验放宽为 `<0` → “malformed S08 food table must be rejected: S08 food price_money must be finite and > 0”精确失败，恢复后 332/332。
+- **NOT RUN**：11 种食物的营养/饱食度/效果、随机抽取顺序/概率、物品定义/Item.Properties/配方/模型/贴图/注册、真实掉落/击杀接线、S8_on/S8_LV 独立开关、六角色实机切换/存档重启/多人、客户端/1.0.54 与实机；本片仅补齐正式只读候选表的原始字段，不改变任何玩法。
+- **编号说明**：D150 已占用；本条按 **D151** 落地；下一号 **D152**。
+
+## D152 — P4 S08 元数据审核 P3 收尾
+
+- **日期**：2026-12-19
+- **背景**：D151 独立复核指出 S08 元数据生成器 `numeric()` 把 Python `bool` 当数值（`True`→1.0）、`float` 重复转换、Python 源值对照复用了被测函数，以及 `FormalS08FoodTable.parse` javadoc 未更新；另生成器有对固定元组恒真的 667 自检。本片只做审核 P3 收尾，不改正式 `s08_food_table.json`、加载器行为或任何玩法。
+- **实现**：`gen_s08_food_table.py` 的 `numeric()` 显式对 `isinstance(value, bool)` 先拒绝，仅接受 int/float/str 并可转有限 float（消除 bool 被当作 1/0 与重复 float）；移除 `any(global_id == 667)` 恒真自检（原列表常量不含 667，正式加载器仍拒绝 667）；Python `test_s08_food_table.py` 新增独立 `decoded_decimal` 解释 `"+0"/"+0.0"` 与 float，逐项对照 decoded 的 money/bullet 不再调用生成器 `numeric()`；新增 `price_money=True` 假源拒绝断言；`FormalS08FoodTable.parse` javadoc 补齐 non-blank name/kind/rarity、money>0、bullet>=0。
+- **测试**：本机 **437 单测 / 48 类、`All 332 required tests passed`、Python 35 tests OK**；反向验证临时去掉 bool 拒绝 → `test_build_rejects_bad_source_rows` 在 `price_money=True` 断言“ValueError not raised”精确失败，恢复后 Python 35/35。正式资源与 D151 完全一致，无 GameTest/Unit 数量变化。
+- **NOT RUN**：营养/饱食度/效果、随机抽取顺序/概率、item 定义/Item.Properties/配方/模型/贴图/注册、真实掉落/击杀接线、独立 `S8_on`/`S8_LV`、六角色实机/存档重启/多人、客户端/1.0.54 与实机；本片仅测试/加载器注释与生成器输入硬化。
+- **编号说明**：D151 已占用；本条按 **D152** 落地；下一号 **D153**。
+
+## D153 — P4 S08 死亡顺序预览与阈值击不掉落回归
+
+- **日期**：2026-12-19
+- **背景**：原作 v1.0.52 静态调查（#118 评论 `7863635760`）明确 `MG_AI_enemy_slasher_main` 死亡流程先 `LT_loot_update`（其中 `check_S_8_EX_food_drop` 检查 S8_on/S8_is_enable 并选食物），后 `API_kill_enemy_P2P`（`CC_S_08_kill_count` 计杀/清就绪）。D149/D147 分别有资格/选择原型但未组合死亡顺序；本片加未接线的纯预览方法验证：凑满阈值的那一杀只武装下一杀不立即掉食物；下一杀先返回候选再清就绪并回 cache=2；不生成物品、不接实体死亡事件。
+- **实现**：`S08FoodService.previewEnemyDeath(Player, long seed)`：先读取 `foodDropDue(player)`，若 ready 则 `rollFoodDrop(player, seed)` 得到候选（否则 none），再调用 `recordEnemyKill(player)` 计杀/清就绪；返回本次掉落前检查的 `S08FoodDrop.Result`。talent 关闭时 foodDropDue=false、recordEnemyKill 不推进附件。javadoc 明确为未接线的死亡顺序预览，不 spawn 物品、不挂任何死亡 hook。未改 `S08FoodTalent`/`S08FoodDrop`/`FormalS08FoodTable`/`NecromorphLoot`/`LootPity`/`PityLoot`/`G2Items`/客户端。
+- **测试**：新增 `S08FoodDeathOrderGameTest`（注册 fabric-gametest 入口，3 级）：前 9 次 preview 均未选且 cache 从1递增到9/未 due；第10次（达到阈值）返回 none，但 cache=1/ready=true（仅武装下一杀）；第11次返回正式 11 表内候选，随后 cache=2/ready=false/未 due；第12次 none 且 cache=3；等级清零并重置附件后 3 次 preview 均 none、cache 保持0。本机 **437 单测 / 48 类、`All 333 required tests passed`**；反向验证临时先计杀再检查掉落 → “the threshold kill itself must not drop: original checks drop before counting”精确失败，恢复后 333/333。
+- **NOT RUN**：真实尸变体死亡接线与 `LT_loot_update`/`API_kill_enemy_P2P` 运行时顺序、真实击杀者/友方 AI、11 种食物营养/效果/物品定义/注册/掉落生成、独立 `S8_on` 开关、Unreal RNG 对齐、六角色实机/存档重启/多人、客户端与 1.0.54；本片仅死亡顺序预览，不改变任何生产玩法。
+- **编号说明**：D152 已占用；本条按 **D153** 落地；下一号 **D154**。
+
+## D154 — P4 布局 pitch23 与数值契约测试硬化
+
+- **日期**：2026-12-19
+- **背景**：D148 审核 P3 指出侧栏 pitch=23 的宽度区间（约 345–353）行数会从 4 降到 3 未点明；D152 审核 P3 指出 Python 源值 oracle 未镜像生成器对 bool/非有限的拒绝。本片只补自动化测试，不改生产逻辑/资源/玩法。
+- **实现**：无生产代码改动。`BackpackCompactLayoutGameTest` 增加 `compactPitch23WidthsReserveEatingBarWithNoOverlap`：对 345/352/353×168 校验 fit 为 pitch=23、width=333、height=152、y=8、x=6/9/10、side+compact，actionY=117/barY=109；带拾取状态+进食条时 rows=3、底边=93≤109；无进食条时 rows=4、底边=111 会超过 109（证明 guard 在该宽度区间实际生效）。Python `test_s08_food_table.py` 增加 `test_numeric_contract_accepts_numbers_and_strings_but_rejects_bool_nonfinite`：锁定 `numeric()` 接受 0/1/1.5/"+0"/"+0.0"/"2.5"，并以 ValueError 拒绝 True/False/None/object/\"abc\"/\"nan\"/\"inf\"/\"-inf\"/\"1e999\" 与 nan/inf/-inf 浮点。
+- **测试**：本机 **437 单测 / 48 类、`All 334 required tests passed`、Python 36 tests OK**；反向验证临时去掉 bool 拒绝 → 定向运行 numeric 契约测试在 `assertRaises(ValueError)` 处“ValueError not raised”精确失败，恢复后 Python 36/36。
+- **NOT RUN**：真实客户端 345/352/353 宽度渲染与像素遮挡、GUI 缩放/字体、拾取+进食完整时序、存档重启/多人；S08 营养/效果、随机概率、物品定义/注册、真实掉落/击杀、独立 S8_on、客户端/1.0.54 仍 NOT RUN；本片仅测试硬化。
+- **编号说明**：D153 已占用；本条按 **D154** 落地；下一号 **D155**。
+
+## D155 — P4 S08 六角色槽位形状原型与静态存档歧义记录
+
+- **日期**：2026-12-19
+- **背景**：接 #118 新评论 `7876814669`：首次接真实掉落前需用**原作实际存档**确认两件事：① 三级第1杀后 `cache=1, ready=false` 与第10杀武装后 `cache=1, ready=true` 经现有只存整数 codec 读回都变成 `ready=true`，重登后下一杀是否多出食物；② 等级来自当前角色而计数是玩家共用一份，但 v1.0.52 静态调查是六份角色计数，需确认 A 武装切到 B 是否继承就绪、切回 A 是否保留。本地检查 `D:\G2Depart_ModVersion\build\ReleaseProbe\...\GG_save_D_*.sav` 夹具未检出 `S8_kill_count` 字段，且无原作运行环境/真实玩家存档可用于重登与切角色实测；因此本片不宣称运行结论、不接正式掉落，只按静态 `GSS_S_8_load_data`/`SSS_S_8_save_data` 的 `character_type` switch 建模六角色槽位形状并显式锁定编码歧义为未验证。
+- **实现**：新增未接线 `dev.g2xmc.loot.S08CharacterCounts`：六个固定原角色 id `aya/mmj/nue/yuk/ten/res`，每槽持有独立 `S08FoodTalent`（单整数 cache + ready）；`CODEC` 为 string→S08FoodTalent 的 map，编码全部六槽，解码缺失槽回默认0、未知键/空值拒绝；提供 `slot/cache/ready/recordEnemyKill(character,level)`（仅操作该角色槽）。javadoc 写明这是静态六字段形状原型、实际原作存档/重登/切角色与哨兵歧义运行结果未验证，未挂玩家附件、不改 `Profiles.S08_FOOD_TALENT`（仍为单人原型）、不改 `S08FoodService`/`S08FoodDrop`/`NecromorphLoot`/物品/客户端，不接真实掉落。
+- **测试**：新增 `S08CharacterCountsGameTest`（注册 fabric-gametest 入口）：六槽顺序与默认0/未就绪；aya 10次3级击杀（9次不arm、第10次 arm cache1/ready）不触碰 mmj；mmj 首杀得到 cache=1/ready=false（静态计数1与哨兵1歧义），独立10杀后 arm；aya 下一杀清就绪回 cache2 不影响 mmj；构造 aya cache1未就绪 + mmj cache1就绪，NBT codec 往返后两槽均 cache1/ready=true（显式记录“两个1读回都 ready”）；未知槽键经 codec 拒绝、未知 `slot("bad")` 抛错；`Profiles.s08FoodTalent` 仍是单人原型 cache1未就绪（说明生产/附件尚未切换）。本机 **437 单测 / 48 类、`All 335 required tests passed`**；反向验证临时让 `recordEnemyKill` 忽略角色参数都写 aya 槽 → “mmj's first-kill count is cache=1 with ready=false”精确失败，恢复后 335/335。
+- **NOT RUN**：**原作真实存档的重登/切角色实测**（①第1杀/第10杀重登后下一杀是否多出食物；②A 武装切 B 是否继承、切回 A 是否保留）未取得证据，保持 UNVERIFIED；`Profiles`/`S08FoodService` 仍用单人附件未切换六槽；真实死亡接线、11 食物营养/效果/物品定义/注册/掉落生成、独立 `S8_on`、RNG 对齐、多人/存档重启/客户端/1.0.54 全部未跑；本片仅未接线静态形状原型，不改变玩法。
+- **编号说明**：D154 已占用；本条按 **D155** 落地；下一号 **D156**。
+
+## D156 — P4 S08 原作存档夹具扫描证据与普通计数读回回归
+
+- **日期**：2026-12-19
+- **背景**：接 D155/#118 对两项原作运行对照的未验证保留。本机对 `D:\G2Depart_ModVersion` 下全部 `.sav` 只读扫描：2039 份 `GG_save_D*.sav` 中 707 份含 S8 字段，且**全部只有 `S8_kill_count_AYA`**，值分布为 4（695份）/5（6份）/7（5份）/8（1份）；未检出 `S8_kill_count_MMJ/NUE/YUK/TEN/RES`、未检出值 `1`（武装哨兵或首次杀歧义态）、也未包含重登/切角色运行样本。该证据只说明实际存档夹具中观察到的是普通单整数字段 4/5/7/8 与仅 AYA 字段存在，不能回答① cache1 首次杀/武装重登行为、② A/B 切角色继承保留，两项仍 UNVERIFIED；不提交任何游戏存档文件，不接生产掉落。
+- **实现**：无生产代码/资源改动。`S08CharacterCountsGameTest` 增加 `originalSaveObservedCountsRoundTripAsPlainUnreadyCaches`：对实际存档观察值 4/5/7/8，逐次调用 aya 3级击杀（均未达阈值）得到对应 cache 且未就绪；NBT codec 往返后 cache 保持原值且仍未就绪（与 cache=1 读回 ready=true 歧义对照）。其余既有隔离/歧义/Profiles未切换断言保留。
+- **测试**：本机 **437 单测 / 48 类、`All 336 required tests passed`**；反向验证暂不新增（测试直接绑定观察值；D155 反向探针已覆盖槽隔离）；无资源/玩法改动。
+- **NOT RUN/UNVERIFIED**：① 原作实际重登后第1杀/第10杀下一杀是否多出食物；② A 武装切 B/切回 A 的继承保留；原作 v1.0.52 独占真实玩家存档、其他角色字段样本、独立 `S8_on`、真实死亡/掉落接线、11 食物营养/效果/物品定义/注册、RNG 对齐、多人/存档重启/客户端/1.0.54 全部未完成；本片仅本地存档扫描证据与普通整数读回回归。
+- **编号说明**：D155 已占用；本条按 **D156** 落地；下一号 **D157**。
+
+## D157 — P4 S08 原作存档扫描工具与字段解析回归
+
+- **日期**：2026-12-19
+- **背景**：D156 手工扫描记录 2039 份 GG_save_D / 707 含 S8，审核侧复算出现 2047/2039 口径差异；为可复现，本片把只读扫描做成 `tools/gameplay/scan_s8_saves.py`，按 GVAS property frame（`S8_kill_count_*` ASCII 名后 NUL、类型 FString `IntProperty\0`、size=4、array_index=0、has_guid=0、4字节小端值）解析并输出聚合 JSON；不写回/复制/提交任何游戏存档，不接生产，仍保留 #118 两项运行对照 UNVERIFIED。
+- **实现**：新增 `scan_s8_saves.py`：`decode_value(data, match)` 严格验证长度/type/size/index/guid 并返回 int（非 plain IntProperty 或截断返回 None）；`scan(root)` 遍历 `.sav`（忽略其他扩展名），统计全部 `.sav`、GG_save_D 文件、GG 含 S8、其他路径含 S8、按角色字段计数与 `character:value` 计数；CLI `--root` 默认 `D:\G2Depart_ModVersion` 输出 JSON。新增 `tools/gameplay/tests/test_scan_s8_saves.py` 2 条：合成 GVAS property frame 扫描（含嵌套目录/忽略非sav/拒绝 has_guid/array_index/错误 type/非 GG 文件计数/值分布）；截断与错误 type 拒绝。无 Java/资源/客户端/生产改动。
+- **验证**：本机对本地 Archive root 运行 scanner 输出：`total_sav=5148`、`gg_save_d_files=2039`、`gg_save_d_with_s8=707`、`other_s8_files` 1份（`...runtime-weapon-trace-isolated-0.2.26-r2\evidence\round-2-before-correction-GG_save_D_0.sav`）、`field_counts_by_character={"AYA":708}`、`value_counts` AYA:4=696/AYA:5=6/AYA:7=5/AYA:8=1（GG-only 707 = 695/6/5/1）；无 MMJ/NUE/YUK/TEN/RES 字段、无值1、无运行重登/切换样本。Python 单测 38 tests OK（新增2），Java 437 单测 / 48 类、`All 336 required tests passed`未改；反向验证临时把读取偏移-1 → 合成扫描值变 1024/2048/1280，精确失败，恢复后38/38。
+- **NOT RUN/UNVERIFIED**：① 原作真实重登后第1杀/第10杀下一杀是否多出食物；② A 武装切 B/切回 A 的继承保留；v1.0.52真实玩家存档与其他角色字段样本、真实死亡/掉落接线、食物营养/效果/物品定义/注册、独立 `S8_on`、RNG 对齐、多人/存档重启/客户端/1.0.54 均未完成；本片仅只读扫描工具与合成解析回归，不改变玩法。
+- **编号说明**：D156 已占用；本条按 **D157** 落地；下一号 **D158**。
+
+## D158 — P4 S08 六槽原型对齐原作 GG_save_D 默认值1
+
+- **日期**：2026-12-19
+- **背景**：D155/D157 原型默认六槽 cache=0；D156 夹具扫描只看到 AYA 非1值（4/5/7/8）。本片直接从原作 v1.0.52 pak 只读抽取 `G2_depart/Content/player_character_BP/00_char_bp/save/GG_save_D.uasset/.uexp`，UAssetGUI 转 JSON 后确认 `Default__GG_save_D_C` 中 `S8_kill_count_AYA/MMJ/NUE/YUK/TEN/RES` 六个 IntProperty 默认值均为 `1`；本地 ReleaseProbe 多个 `GG_save_D-readback.json` 同样为六个1。实际 `.sav` 夹具只出现被改变/序列化的 AYA 值 4/5/7/8，其它槽保持默认值；这解释了缺失槽应按原作默认1处理，而不是0。仍不宣称重登/切角色运行时行为已验证，不接生产掉落。
+- **实现**：`S08FoodTalent` 新增 package-private `restored(int cache)`（拒绝负数，`cache==1` 恢复 ready=true，codec `fromSavedCache` 复用之）；`S08CharacterCounts` 增加 `DEFAULT_SAVED_COUNT=1`，构造与缺失槽默认均使用 `S08FoodTalent.restored(1)`（cache1/ready），`fromMap` 仍拒绝未知键/空值；其他规则/类/资源/客户端未改。javadoc 记录原作 pak CDO 与 ReleaseProbe readback 证据及运行未验证。
+- **测试**：`S08CharacterCountsGameTest` 更新：六槽 fresh 为 cache1/ready；aya 首杀从默认1清到 cache2/未就绪不触 mmj；再7次未 arm，第9次从默认1达到阈值 arm cache1/ready，下一杀清回2；mmj 独立同流程；部分 codec（仅 `aya=4`）缺失槽回默认 cache1/ready；原观察值 4/5/7/8 从默认1经 observed-1 次击杀得到未就绪 cache 并经 codec 读回保持；未知键/槽仍拒绝；Profiles 仍单人原型。本机 **437 单测 / 48 类、`All 336 required tests passed`**；反向验证临时 `DEFAULT_SAVED_COUNT=0` → “fresh slot must use original CDO default cache1/ready for aya”精确失败（两测试失败），恢复后 336/336。
+- **NOT RUN/UNVERIFIED**：#118 两项原作实际重登/切角色运行对照仍缺真实运行证据；`Profiles`/`S08FoodService` 仍单人附件未切换六槽；真实死亡/掉落接线、11食物营养/效果/物品定义/注册、独立 `S8_on`、RNG对齐、多人/存档重启/客户端/1.0.54 均未完成；本片只校正未接线六槽原型默认值，不改变玩法。
+- **编号说明**：D157 已占用；本条按 **D158** 落地；下一号 **D159**。
+
+## D159 — P4 S08 玩家附件默认状态对齐原作默认1
+
+- **日期**：2026-12-19
+- **背景**：D158 已从原作 v1.0.52 `GG_save_D` CDO 确认六个 `S8_kill_count_*` 默认值均为 1；但 `Profiles.S08_FOOD_TALENT` 注册初始器与 `s08FoodTalent(player)` 获取回退仍用 `new S08FoodTalent()`（默认 cache0/未就绪），与新证据不一致。本片把**玩家持久化附件**的默认状态对齐原作默认 1（cache1/就绪）；保留 `new S08FoodTalent()` 零态构造作为状态机/测试夹具，不修改既有 D145/D147/D149/D153 状态机测试语义；仍不接真实掉落/生产，运行重登/切角色仍 UNVERIFIED。
+- **实现**：`S08FoodTalent` 增 `ORIGINAL_SAVED_DEFAULT=1` 与 `public static originalDefault()`（内部 `restored(1)`，cache1/ready）；`S08CharacterCounts.DEFAULT_SAVED_COUNT` 引用该常量。`Profiles.S08_FOOD_TALENT` `.initializer(S08FoodTalent::originalDefault)`，`Profiles.s08FoodTalent(player)` 的 `getAttachedOrCreate` 回退也改为 `S08FoodTalent::originalDefault`；`new S08FoodTalent()` 仍保持 cache0/未就绪。未改 `S08FoodService`/`S08FoodDrop`/`S08FoodDeathOrder`/`NecromorphLoot`/物品/客户端/生产掉落。
+- **测试**：`S08FoodTalentGameTest` 新增 `freshPlayerAttachmentUsesOriginalDefaultOne`：不显式 set 的玩家通过 `Profiles.s08FoodTalent` 得到 cache1/ready，NBT codec 往返仍 cache1/ready；既有 D145 阈值/转移/flags/codec 测试未改。本机 **437 单测 / 48 类、`All 337 required tests passed`**；反向验证临时把 `s08FoodTalent` 回退改回 `S08FoodTalent::new` → “fresh attachment must use original GG_save_D CDO default cache1/ready”精确失败，恢复后 337/337。
+- **NOT RUN/UNVERIFIED**：① 原作真实重登 cache1/武装行为与切角色继承仍缺运行样本；实际玩家存档默认/序列化时点、`Profiles`/`S08FoodService` 切六槽、真实死亡/掉落接线、11食物营养/效果/物品定义/注册、独立 `S8_on`、RNG 对齐、多人/存档重启/客户端/1.0.54 均未完成；本片仅将未接线的玩家附件默认状态对齐原作默认 1，不改变玩法。
+- **编号说明**：D158 已占用；本条按 **D159** 落地；下一号 **D160**。
+
+## D160 — P4 S08 默认1/就绪的服务后果回归与 P3 小补齐
+
+- **日期**：2026-12-19
+- **背景**：D159 把玩家持久化附件默认状态对齐原作 CDO 默认 1（cache1/就绪），但既有 `S08FoodServiceGameTest` 都先显式 `setS08FoodTalent(new S08FoodTalent())` 零态夹具，未覆盖“未显式设置 fresh 附件”经服务路径的静态后果；审核也指出 `restored` 负值分支/`ORIGINAL_SAVED_DEFAULT` 与 `READY_SENTINEL` 同值缺测试，以及默认 1 接线后果未点名。本片只补测试/javadoc，不改任何规则、资源、生产掉落或 Profiles/Service 逻辑，运行重登/切角色仍 UNVERIFIED。
+- **实现/测试**：`S08FoodServiceGameTest` 新增 `freshDefaultOneAttachmentMakesFirstActiveDeathDue`：fresh mock player 未 set 附件 → cache1/ready 但 level0 `foodDropDue=false`；level3 激活 → `foodDropDue=true`；首次 `previewEnemyDeath` 返回正式 11 表候选并把 cache 清回2/未就绪；随后7次预览不掉落且 cache 3..9；第8次预览 `selected=false` 且 arm cache1/ready/due；下一次预览返回正式候选并清回2。`S08FoodTalentGameTest` fresh 方法增断言 `restored(-1)` 抛 IAE、`restored(0)` 为 cache0/未就绪零态夹具。`Profiles.S08_FOOD_TALENT` javadoc 点名默认1/ready 的静态后果并保留运行 UNVERIFIED。未改 `S08FoodService`/`S08FoodDrop`/生产掉落/物品/客户端。
+- **验证**：本机 **437 单测 / 48 类、`All 338 required tests passed`**；反向验证临时把 `Profiles.s08FoodTalent` 回退改回 `S08FoodTalent::new` → `freshPlayerAttachmentUsesOriginalDefaultOne` 与 `freshDefaultOneAttachmentMakesFirstActiveDeathDue` 两条均以 “fresh attachment must use original GG_save_D CDO default cache1/ready”/“an unset fresh attachment must start at original default cache1/ready”精确失败（2 failed），恢复后 338/338。
+- **NOT RUN/UNVERIFIED**：① 原作真实重登默认1/cache1 的首次击杀/第10杀下一杀食物表现；② A 武装切 B/切回 A 继承；实际存档序列化时机、`Profiles`/`S08FoodService` 切六槽、真实死亡/掉落接线、11食物营养/效果/物品定义/注册、独立 `S8_on`、RNG 对齐、多人/存档重启/客户端/1.0.54 均未完成。本片仅记录/锁定静态默认1经服务的后果，不改变玩法。
+- **编号说明**：D159 已占用；本条按 **D160** 落地；下一号 **D161**。
+
+## D161 — P4 S08 食物元数据补齐（type_text/flavour/icon 与 {X} 占位符证据）
+
+- **日期**：2026-12-19
+- **背景**：D151 的正式 `s08_food_table.json` 只保留 id/name/kind/rarity/price。原始解码 `item_tables.use` 中 11 个 S08 食物行还带有 `type_text`、`flavour`、`icon`：11 条 `type_text` 均包含字面 `{X}`（"恢复{X}点..."，原文长度86）、`flavour` 均非空、`icon` 均为负整数（668=-122，714=-210，其余唯一负值）；这些字段不解释 `{X}` 的数值/来源，也不确定营养、效果或图标映射。本片只把原始字符串/整数作为正式只读元数据留存并严格校验，不做物品定义/注册/客户端/掉落接线，`{X}` 来源、营养/效果与运行时仍 NOT RUN/UNVERIFIED。
+- **实现**：`tools/gameplay/gen_s08_food_table.py` 从 `item_tables.json#use` 校验并写入每个 11 行固定的 9 字段（新增 `type_text`、`flavour`、`icon`）；拒绝缺失/空白 `type_text`、缺少 `{X}`、缺失/空白 `flavour`、非整数/bool/浮点/缺失 `icon`；`note`/docstring 明确 `{X}` 及营养/效果/映射未定。`FormalS08FoodTable.Entry` 增加 `typeText`/`flavour`/`icon`（type_text 非空且必须保留字面 `{X}`，flavour 非空，icon 为严格整数）；`parse` 读取三个新字段并沿用严格 11 行/顺序/唯一 id/价格校验；资源由生成器重新生成（`s08_food_table.json` schema 仍 1，11 行 9 字段）。未改服务/掉落/状态机/物品/客户端。
+- **测试/验证**：`FormalS08FoodTableGameTest` 扩充确认 668 带 `{X}`/flavour/icon=-122、714 icon=-210、11 行均含 `{X}`/非空 flavour/负 icon，并新增拒绝类别：缺 `type_text` 字符串、空白 `type_text`、缺 `{X}` 字面、缺 `flavour`、空白 `flavour`、缺/非整数 `icon`；Python `test_s08_food_table.py` 扩充逐行对照 decoded 源 `type_text`/`flavour`/`icon`、9 字段集合、`{X}`/负 icon 断言与坏源拒绝（缺/空白 text、缺 placeholder、缺/空白 flavour、bool/float/缺 icon）。本机 **437 单测 / 48 类、`All 338 required tests passed`**、Python **38 tests OK**；反向验证临时移除 Entry 的 `{X}` 检查 → GameTest 精确失败 “malformed S08 food table must be rejected: S08 food type_text must retain the literal {X} placeholder”，恢复后通过。
+- **NOT RUN/UNVERIFIED**：`{X}` 占位符数值/来源与格式化，营养/饥饿/效果，icon 映射/纹理/语言/物品定义与注册，真实死亡/掉落接线，`S8_on` 独立语义，重登/切角色运行，RNG 对齐，多人/存档重启/客户端/1.0.54。
+- **编号说明**：D160 已占用；本条按 **D161** 落地；下一号 **D162**。
+
+## D162 — P4 S08 食物生命值恢复公式只读原型（use_food_self 静态证据）
+
+- **日期**：2026-12-19
+- **背景**：D151/D161 的 `type_text` 原文字面为“消耗以恢复{X}生命值”（非饱食度），但未解释效果。本片直接解码原始 `Player_BP_Child` 资产：`use_food_self` stub（Export 713）调用 `ExecuteUbergraph_Player_BP_Child` 并传入口常量 `718758`；Ubergraph 字节码块 27019–27033 即该入口的静态实现：`Add_FloatFloat(1.0, food_Heal_skill_gain%) → + food_Heal_equipment_gain% → + bandge_Heal_EQ_suit_gain%`；`___float_Variable_108=0`、`___float_Variable_109=0.02`、`___bool_Variable_112=S3_on`、`SwitchValue` 选 0/0.02 后 `Add(0.05, 选值) → Multiply(两者) → FClamp(…,0,10000) → Multiply(HP_max, …) → reset_HP_step(amount,false,false)`，随后 `UI_menu_backpack_update_HP`、`S_68_reset_HP`、`SK_skill_003_eat_skill_CD`、`BG_play_eat_food_sound`。该静态公式只描述恢复 HP 的候选量，不代表真实 HP_max、S3_on 来源、增益变量单位、`reset_HP_step` 截断、`{X}` 文本替换或运行时效果已验证。
+- **实现**：新增未接线只读 `dev.g2xmc.loot.S08FoodHeal`：常量 `BASE_FRACTION=0.05`、`S3_ON_BONUS=0.02`、`MAX_FRACTION=10000.0`；`amount(hpMax, foodHealSkillGain, foodHealEquipmentGain, bandageHealSuitGain, s3On)` 按上述顺序计算 `hpMax * clamp((1+skill+equip+suit)*(0.05+(s3On?0.02:0)),0,10000)`；输入必须有限、`hpMax>=0`（负值/non-finite 抛 IAE）。未接吃东西/物品/掉落/玩家 HP，未改服务/资源/客户端；`fabric.mod.json` 注册测试类。
+- **测试/验证**：新增 `S08FoodHealGameTest`：默认 HP100→5；S3_on→7；+0.1/+0.05/+0.05 加成→12/16.8；负乘积 clamp 0；巨大加成 clamp 10000 后 HP200→2,000,000；HP_max0→0；NaN/±Infinity/负 hpMax 拒绝。本机 **437 单测 / 48 类、`All 339 required tests passed`**；反向验证临时 `BASE_FRACTION=0.04` → GameTest 精确失败 “default food heal must be HP_max * 0.05”，恢复后 339/339。
+- **NOT RUN/UNVERIFIED**：真实 `HP_max` 数值与单位、`food_Heal_skill_gain%`/`food_Heal_equipment_gain%`/`bandge_Heal_EQ_suit_gain%` 的运行时取值/含义、`S3_on` 来源与真实开关语义、`reset_HP_step`/`S_68_reset_HP`/`SK_skill_003_eat_skill_CD`/UI 更新细节、`{X}` 文本替换/数值、物品定义/注册与物品消耗、真实死亡/掉落接线、独立 `S8_on`、重登/切角色运行、RNG、多人/存档重启/客户端/1.0.54。
+- **编号说明**：D161 已占用；本条按 **D162** 落地；下一号 **D163**。
+
+## D163 — P4 S08 食物恢复应用（reset_HP_step 门禁与夹取只读预览）
+
+- **日期**：2026-12-19
+- **背景**：D162 只算 `use_food_self` 的候选量；实际 `use_food_self` 随后调用 `reset_HP_step(amount,false,false)`。本片从原始 `Player_BP_Child` 解码 `reset_HP_step` stub（Export 886，入口 533120）对应 Ubergraph 块 20434–20454：`IsLocallyControlled` 为假直接返回；`down_reset_` 为 false 时要求 `!Is_down? && !Is_down/GetUp_anim && !CC_TEN_down_skill_start` 否则返回；`check_gain_` 为真用 `1+bandge_Heal_skill_gain%+bandge_Heal_equipment_gain%+bandge_Heal_EQ_suit_gain%`、为假用常量 `1.0`；随后 `Multiply_FloatFloat(HP_to_reset, 选值)`、`Add(HP_current, …)`、`FClamp(…,0,HP_max)`、`set_HP_current(…)`、`OFL_HP_check`。食物调用固定 `check_gain_=false`（不重复加成）且 `down_reset_=false`（受倒地/起身/TEN 倒地技能门禁）。真实 `HP_current` 同步、OFL、玩家状态标志与运行时仍未验证。
+- **实现**：`S08FoodHeal` 增 `public record ResetResult(boolean applied, double hp)` 与 `applyFoodHeal(currentHp, hpMax, healAmount, locallyControlled, isDown, isDownGetUpAnim, tenDownSkillStart)`：校验数值有限且 `hpMax>=0`；任一 `locallyControlled=false` 或三个倒地相关 flag 为真时返回 `applied=false, hp=currentHp`（不改变）；否则返回 `applied=true, hp=clamp(currentHp+healAmount,0,hpMax)`。只读纯函数，不接吃东西/物品/玩家 HP/掉落/服务/资源/客户端；`check_gain_=true` 的绷带加成路径未纳入（食物调用固定 false）。
+- **测试/验证**：`S08FoodHealGameTest` 增第2条：HP90+5→95；HP98+5→clamp100；HP2-5→clamp0；hpMax0→0；非本地受控/Is_down?/Is_down/GetUp_anim/CC_TEN_down_skill_start 分别返回 applied=false 且 HP 保持90；currentHp/hpMax/healAmount non-finite 与负 hpMax 拒绝。本机 **437 单测 / 48 类、`All 340 required tests passed`**；反向验证临时去掉 upper clamp → GameTest 精确失败 “food reset_HP_step must clamp current HP to HP_max”，恢复后 340/340。
+- **NOT RUN/UNVERIFIED**：`set_HP_current` 的实际同步/网络/上限内部、`OFL_HP_check` 行为、真实本地受控与三个玩家状态源、`S_68_reset_HP`、`SK_skill_003_eat_skill_CD` 及吃东西动画/冷却/物品消耗、真实 `HP_current`/`HP_max` 取值、`{X}` 替换、物品定义/注册、真实吃食物运行、死亡/掉落接线、`S8_on`、重登/切角色、RNG、多人/存档重启/客户端/1.0.54。
+- **编号说明**：D162 已占用；本条按 **D163** 落地；下一号 **D164**。
+
+## D164 — P4 S08 食物 `{X}` 占位符 UI 百分比替换只读预览
+
+- **日期**：2026-12-19
+- **背景**：D161 保留字面 `{X}`、D162 给出食物恢复比例公式。本片从原 pak 解码 `G2_depart/Content/TD_Dynamic_Crosshair/UI_main_button/UI_item_mouse_widget/UI_item_hovered`（Export 13 `update_block_4`）及枚举定义 `item_type_0_main_Enum`/`item_type_2_Use_Enum`：枚举资产明示 `main NewEnumerator1 -> 1`、`use NewEnumerator3 -> 1`；原始 `table_use_info` 的 11 个 S08 食物行全部为 `main NewEnumerator1`、`use NewEnumerator3`、`misc NewEnumerator0`。`update_block_4` 把 `item_text_cache` 以字面 `{X}` 拆分：对 `item_class_main` 字节 1 进入 `Switch(item_class_use)`，字节 0/1 走带百分号分支（字节2用原 text）。该分支计算食物比例：`(0.05 + (S3_on ? 0.02 : 0)) × (1 + food_Heal_skill_gain% + food_Heal_equipment_gain% + bandge_Heal_EQ_suit_gain%)`（与 D162 一致），`×100` 后 `Round` 取整转字符串，拼回 `Split_LeftS + 数字 + "%" + Split_RightS` 并 `SetTextPropertyByName(buff_effect_text, …)`。因此 S08 食物 `{X}` 的静态显示值是四舍五入后的整数百分比 + `%`。其他分支（如 use 字节0/2、main字节2等）、真实控件渲染与运行时值仍未验证。
+- **实现**：`S08FoodHeal` 增 `displayPercent(foodHealSkillGain, foodHealEquipmentGain, bandageHealSuitGain, s3On)`（调用 D162 `amount(1.0,…)` 后 `Math.round(fraction * 100)` 取整）与 `formatTypeText(typeText, …)`（校验非空且含字面 `{X}`，仅替换首个 `{X}` 为 `百分比%`）。只读预览，不接控件/物品/吃食物/掉落/服务/资源/客户端；更新 `tools/gameplay/gen_s08_food_table.py` note/docstring 与正式 `s08_food_table.json` note（保留 raw 字面 `{X}` 原字段，不改变数据行）及 `FormalS08FoodTable` javadoc，记录 `{X}` 显示来源。`S08FoodHealGameTest` 增第3条：默认 5%、S3_on 7%、加成 6%/8%、5.05→5、5.95→6；样例与正式表 668 文本替换；空白/缺 `{X}` 拒绝。
+- **测试/验证**：本机 Python **38 tests OK**（生成器重生成资源与提交一致）；**437 单测 / 48 类、`All 341 required tests passed`**；反向验证临时把 `Round` 改为 `Math.floor` → GameTest 精确失败 “5.95 must round to 6”，恢复后 341/341。
+- **NOT RUN/UNVERIFIED**：UI 实际渲染/字体/本地化/布局与 `{X}` 多占位符行为、`S3_on`/`S26_on` 来源与运行时取值、三个增益变量真实值/单位、其他 `item_class_main/use/misc` 展示分支、`Round` 恰好 .5 的运行时边界、icon 映射/纹理/语言、物品定义/注册/消耗、真实吃食物与恢复、死亡/掉落接线、`S8_on`、重登/切角色运行、RNG、多人/存档重启/客户端/1.0.54。
+- **编号说明**：D163 已占用；本条按 **D164** 落地；下一号 **D165**。
+
+## D165 — P4 S08 食物 UI 百分比无 FClamp 保真修正
+
+- **日期**：2026-12-19
+- **背景**：D164 审核 P3 指出 `displayPercent` 通过 D162 `amount(1.0,…)` 继承了 `[0,10000]` FClamp 和 `hpMax>=0` 形式，而原 `UI_item_hovered.update_block_4` 百分比分支（`0.05+(S3_on?0.02:0)` × 食物加成 ×100 → Round）没有 FClamp。对普通正值无差异，但负加成/极大加成会产生不同结果。本片只修正只读预览与测试，不改变原证据或任何玩法/控件/物品/资源/客户端。
+- **实现**：`S08FoodHeal` 抽出私有 `rawFraction(skill,equip,suit,s3On) = (1+skill+equip+suit) * (0.05+(s3On?0.02:0))`；`amount` 仍 `clamp(rawFraction, 0, 10000) * hpMax`；`displayPercent` 直接 `Math.round(rawFraction * 100)`，仅保留 finite 输入校验，不再继承 `amount()` 的夹取；`formatTypeText` 复用 `displayPercent` 不变；javadoc 记录无 FClamp 证据。
+- **测试/验证**：`S08FoodHealGameTest` 第3条增断言：`displayPercent(-2,0,0,false) == -5`（无下夹取）；`displayPercent(2_000_000,0,0,false) == 10_000_005`（无上夹取）；同时 `amount(100,-2,…)=0`、`amount(100,2_000_000,…)=1,000,000`（HP 恢复仍保留 FClamp）；原有 5/7/6/8/5.05/5.95 与文本替换断言保持。本机 **437 单测 / 48 类、`All 341 required tests passed`**、Python **38 tests OK**；反向验证临时在 `displayPercent` 恢复 clamp → GameTest 精确失败 “UI percent branch has no FClamp; negative bonus must stay -5”，恢复后 341/341。
+- **NOT RUN/UNVERIFIED**：真实 UI 渲染/字体/本地化/多占位符、`S3_on`/`S26_on` 来源值、增益变量运行时值/单位、其他 main/use/misc 分支、Round 恰好 .5 边界、icon/纹理/语言、物品定义/注册/消耗、真实吃食物/HP 恢复、死亡/掉落接线、`S8_on`、重登/切角色、RNG、多人/存档重启/客户端/1.0.54。
+- **编号说明**：D164 已占用；本条按 **D165** 落地；下一号 **D166**。
+
+## D166 — P4 S08 食物 UI 百分比 finite 与 null 测试硬化
+
+- **日期**：2026-12-19
+- **背景**：D164/D165 审核 P3 指出 `displayPercent` 的 finite 输入拒绝与 `formatTypeText` 的 null 输入未覆盖（仅测了空白字符串/缺占位符）。本片只补测试断言，不改生产实现、资源、控件、物品、掉落或客户端；`{X}` 多占位符、Round .5 边界等仍保持 NOT RUN。
+- **实现/测试**：`S08FoodHealGameTest` 第3条新增：`formatTypeText(null, …)` 以 “S08 food type_text must not be blank” 拒绝；`displayPercent` 的 `food_Heal_skill_gain%=NaN`、`food_Heal_equipment_gain%=+Infinity`、`bandge_Heal_EQ_suit_gain%=-Infinity` 分别以对应 “must be finite” 消息拒绝。未改 `S08FoodHeal` 代码。
+- **验证**：本机 **437 单测 / 48 类、`All 341 required tests passed`**（无新增条数）；反向验证临时移除 `displayPercent` 三个 finite 检查 → GameTest 精确失败 “invalid S08 food heal input must be rejected: food_Heal_skill_gain% must be finite”，恢复后 341/341。
+- **NOT RUN/UNVERIFIED**：真实 UI 渲染/字体/本地化/多占位符、`S3_on`/`S26_on` 来源值、增益变量运行时值/单位、其他 main/use/misc 展示分支、Round 恰好 .5 边界、icon/纹理/语言、物品定义/注册/消耗、真实吃食物/HP 恢复、死亡/掉落接线、`S8_on`、重登/切角色、RNG、多人/存档重启/客户端/1.0.54。
+- **编号说明**：D165 已占用；本条按 **D166** 落地；下一号 **D167**。
+
+## D167 — P4 食物背包候选选择（item_use_and_destroy_food 静态原型）
+
+- **日期**：2026-12-19
+- **背景**：D162–D164 给出食物使用/显示公式，但未描述从背包取出哪份食物。本片解码原始 `Player_BP_Child` Export 2714 `item_use_and_destroy_food`：`SetArray EQ_specal_item_state_index_cache = [40,168,197,216,225,256,266,625]`；`get? = false`；要求 `IsLocallyControlled`；`item_load_backpack(false)`；遍历 `EQ_backpack_array`；仅当 `item_class_self_USE_129_... == 1 && item_class_main_5_... == 1` 且 `EQ_specal_item_state_index_cache` 不包含 `item_index_state_144_...` 时，置 `get?=true`、`LOCO_remove_EQ_from_backpack(item)`、break；若 `main_menu` 有效且能转成 `UI_Layer_1_Backpack` 则 `update_all_slot(false)`；返回 `get_food?=get?`。因此食物使用选择的背包顺序是“首个主类1/使用类1且不在8项特殊排除表内的条目”；11个S08食物 id 均不在该排除表。背包移除、UI 更新与函数返回值在实际运行中的状态未接/未验证。
+- **实现**：新增未接线只读 `dev.g2xmc.loot.FoodBackpackSelection`：常量 `FOOD_MAIN_CLASS_ORDINAL=1`、`FOOD_USE_CLASS_ORDINAL=1`、`EXCLUDED_SPECIAL_INDEX_STATES=[40,168,197,216,225,256,266,625]`；record `Candidate(itemIndexState, mainClassOrdinal, useClassOrdinal)`；`isConsumableFood(Candidate)` 校验 main/use 且不在排除表；`firstConsumableFoodIndex(List<Candidate>)` 返回首个位置或 -1（空/无匹配）。未改背包、物品、UI、服务、资源、客户端；`fabric.mod.json` 注册测试类。
+- **测试/验证**：新增 `FoodBackpackSelectionGameTest`：排除表精确顺序；main0/use1、main1/use0、8个排除 id 均不可用；11个 S08 id 均不在排除表且单独选中 index0；混合背包 [main0/use1, main1/use0, 40, 668, 672] 选出 index3；[625,668,672] 跳过625选 index1；空/只含排除项返回 -1。本机 **437 单测 / 48 类、`All 342 required tests passed`**；反向验证临时移除排除表检查 → GameTest 精确失败 “special excluded index 40 must not be consumable as food”，恢复后 342/342。
+- **NOT RUN/UNVERIFIED**：实际背包顺序/容器型背包/多堆叠处理、`IsLocallyControlled`/`item_load_backpack`/`LOCO_remove_EQ_from_backpack`/`update_all_slot` 运行时行为、数量扣减、食物消耗后 UI 刷新、11 食物物品定义/注册、真实吃食物/HP 恢复、掉落/死亡接线、`S8_on`、重登/切角色、RNG、多人/存档重启/客户端/1.0.54。
+- **编号说明**：D166 已占用；本条按 **D167** 落地；下一号 **D168**。
+
+## D168 — P4 食物使用静态顺序组合预览（FoodUsePreview）
+
+- **日期**：2026-12-19
+- **背景**：D162–D167 分别证明恢复量、`reset_HP_step` 门禁/夹取、UI 百分比、背包选择。本片不引入新原作数值或规则，只按原始调用顺序组合现有只读预览：`item_use_and_destroy_food` 先选/移背包食物（D167）→若找到则 `use_food_self`（D162）算量并调 `reset_HP_step(amount,false,false)`（D163）→物品提示 UI 百分比（D164）。真实游戏里 `use_food_self`/背包移除/UI 刷新/网络/HP 或调用顺序仍为 NOT RUN；本片无生产接线。
+- **实现**：新增 `dev.g2xmc.loot.FoodUsePreview`：record `Preview(boolean consumed, int backpackIndex, double healAmount, S08FoodHeal.ResetResult application, int displayedPercent)`（`consumed` 必须与 `backpackIndex>=0` 一致，否则 IAE）；`previewUse(backpack, currentHp, hpMax, skill, equip, suit, s3On, locallyControlled, isDown, isDownGetUpAnim, tenDownSkillStart)`：先 `firstConsumableFoodIndex`，无候选返回 consumed=false/index=-1/heal=0/applied=false/percent=0；有候选则调 D162 `amount`、D163 `applyFoodHeal`、D164 `displayPercent`。只读纯函数，不改背包/物品/UI/HP/资源/客户端；`fabric.mod.json` 注册测试类。
+- **测试/验证**：新增 `FoodUsePreviewGameTest`：混合背包先跳过 main0/use1 与排除40，选中668 index2；默认 HP90/100→heal5→95、显示5%；空背包或仅排除项→consumed=false/heal0/percent0；倒地时仍选中668/预览heal5/percent5但 applied=false HP保持90；非本地受控同样选中但阻止应用；起身动画/TEN倒地技能各阻止应用；S3_on→heal7→97/7%；加成0.1/0.05/0.05→heal6→96/6%；加成+S3_on→heal8.4→98.4/显示8%；当前98+5 clamp到100。本机 **437 单测 / 48 类、`All 343 required tests passed`**；反向验证临时忽略 `isDown` 门禁 → GameTest 精确失败 “food selection happens before reset_HP_step; down gate blocks HP application only”，恢复后 343/343。
+- **NOT RUN/UNVERIFIED**：真实调用/时序（消耗物品后倒地/本地受控变化、`get_food?` 使用方、`LOCO_remove_EQ_from_backpack`、`update_all_slot`、UI 刷新）、真实背包顺序/堆叠/数量扣减、`HP_current`/`HP_max` 运行值、`S3_on`/`S26_on` 与三增益变量真实值/单位、真实物品定义/注册/消耗、真实吃食物与 HP 恢复、UI 文本渲染、死亡/掉落接线、`S8_on`、重登/切角色、RNG、多人/存档重启/客户端/1.0.54。
+- **编号说明**：D167 已占用；本条按 **D168** 落地；下一号 **D169**。
+- **D169 更正（superseded 部分）**：本片当时将“非本地受控”描述为仍选中/预览但阻止 HP 应用，与 Export 2714 语句 4–5 先校验 `IsLocallyControlled` 不符；D169 已改为非本地直接不选择/不消费/不预览，详见 D169。
+
+## D169 — P4 食物使用预览非本地受控门禁提前（P3 修正）
+
+- **日期**：2026-12-19
+- **背景**：D168 审核 P3 指出 `item_use_and_destroy_food`（Export 2714）语句 4–5 在进入背包扫描前先检查 `IsLocallyControlled`；非本地受控时跳过扫描/移除路径，`get_food?` 保持 false，后续 `use_food_self` 调用也不会发生。D168 `FoodUsePreview` 原先仍先选背包并返回 consumed=true，与证据不符；同时无候选 early return 绕过输入 finite/`hpMax>=0` 校验、`Preview` 构造允许 `consumed=false` 配任意负索引或 null application。本片只修正只读预览与测试，不接背包/物品/UI/玩家 HP/资源/客户端。
+- **实现**：`FoodUsePreview.previewUse` 在任何早返回前校验 `currentHp`/`hpMax`/三个增益 finite 与 `hpMax>=0`；`locallyControlled=false` 时在调用 `firstConsumableFoodIndex` 之前直接返回 `Preview(false,-1,0,ResetResult(false,currentHp),0)`；`Preview` 构造拒绝 null application、`consumed=true` 且 index<0、`consumed=false` 且 index!=-1，消息明确。javadoc 记录 D169 门禁证据；其他 D162–D167 规则/服务/资源/控件未改。
+- **测试/验证**：`FoodUsePreviewGameTest` 更新非本地断言为 consumed=false/index=-1/heal0/applied=false/HP90/percent0；并新增断言：`Preview(false,-2,...)`、`Preview(true,-1,...)`、`Preview(...,null,...)` 拒绝；空背包下 `currentHp=NaN`、`hpMax=-1`、`skill=NaN` 仍以对应消息拒绝。既有选择/门禁/数值/夹取断言保持。本机 **437 单测 / 48 类、`All 343 required tests passed`**；反向验证临时移除本地受控早退 → GameTest 精确失败 “not locally controlled must not select/consume/heal (original gate inside item_use_and_destroy_food)”，恢复后 343/343。
+- **NOT RUN/UNVERIFIED**：真实 `IsLocallyControlled`/调用时序/状态变化、`get_food?` 使用方、背包移除/UI 刷新、真实背包顺序/堆叠/数量、`HP_current`/`HP_max`、`S3_on`/`S26_on` 与增益变量值/单位、真实物品定义/注册/消耗、真实吃食物/HP 恢复、UI 渲染、死亡/掉落接线、`S8_on`、重登/切角色、RNG、多人/存档重启/客户端/1.0.54。
+- **编号说明**：D168 已占用；本条按 **D169** 落地；下一号 **D170**。
+
+## D170 — P4 食物背包移除（LOCO_remove_EQ_from_backpack 静态原型）
+
+- **日期**：2026-12-19
+- **背景**：D167/D168 只做选择与只读组合，未描述移除细节。本片解码原始 `Player_BP_Child` Export 2535 `LOCO_remove_EQ_from_backpack`：`drop_EQ = InputPin`；要求 `IsLocallyControlled`（否则 Pop 返回）；`item_index_cache=0`；`item_load_backpack(false)`；顺序扫描 `EQ_backpack_array`，比较 `CallFunc_Array_Get_Item.item_index_2_... == InputPin.item_index_2_...`；匹配时设 `item_index_cache=InputPin.item_index_2`、`Array_Remove(EQ_backpack_array, loop_index)`、break；循环后调用 `item_save_backpack(false)`、`item_bag_array_index_change_single(item_index_cache, -1)`、`EQ_clear_and_fit_bag_array()`、`item_update_bandage_count()`、`UI_update_bandage_count(bandage_count)`。移除是删除该条目整行（无数量递减字段），重复同 index 时删除首个。真实 `Array_Remove`/保存/索引重映射/绷带计数/UI/多堆叠仍 NOT RUN。
+- **实现**：`FoodBackpackSelection` 增 `RemovalResult(boolean removed, int removedBackpackIndex, List<Candidate> remaining)`（构造拒绝移除标记与索引不一致：`removed=true` 需 index>=0，`removed=false` 需 index==-1，remaining 非空）与 `removeFirstByItemIndex(List<Candidate>, int itemIndexState)`：在输入副本上顺序匹配首个 itemIndexState 并删除该位置返回 remaining；未匹配返回 removed=false/-1/原内容；输入原列表不变。未改背包/存档/索引/UI/服务/资源/客户端、未接玩法。
+- **测试/验证**：`FoodBackpackSelectionGameTest` 新增第2条：混合背包 [998,668,672,668] 移除668返回 removed=true/index1/remaining[998,672,668]，原输入仍4项且索引1为668；缺失714返回 removed=false/-1/同内容；空背包返回无移除；`RemovalResult(false,-2,[])` 被拒绝。本机 **437 单测 / 48 类、`All 344 required tests passed`**；反向验证临时跳过 `remaining.remove(index)` → GameTest 精确失败 “removal must delete the first matching item_index row and keep the duplicate”，恢复后 344/344。
+- **NOT RUN/UNVERIFIED**：真实 `EQ_backpack_array`/堆叠数量、`item_load_backpack`/`item_save_backpack`/`item_bag_array_index_change_single`/`EQ_clear_and_fit_bag_array`/`item_update_bandage_count`/`UI_update_bandage_count` 运行时、无匹配路径的 item_index_cache=0 后续行为、真实背包/UI 刷新、物品定义/注册/消耗、真实吃食物/HP 恢复、死亡/掉落接线、`S8_on`、重登/切角色、RNG、多人/存档重启/客户端/1.0.54。
+- **编号说明**：D169 已占用；本条按 **D170** 落地；下一号 **D171**。

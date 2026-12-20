@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
 
+import dev.g2xmc.combat.BackpackLayout;
 import dev.g2xmc.combat.CombatBackpackMenu;
 import dev.g2xmc.combat.CombatBackpackNetwork;
 import dev.g2xmc.combat.CombatEating;
@@ -39,10 +40,10 @@ public final class CombatBackpackScreen extends AbstractContainerScreen<CombatBa
 	private static final int WARNING = 0xFFFF9983;
 	private static final int COMPACT_TOGGLE_WIDTH = 78;
 	private static final int COMPACT_TOGGLE_HEIGHT = 15;
-	private static final int COMPACT_ROW_HEIGHT = 18;
-	private static final int COMPACT_STATUS_HEIGHT = 11;
+	private static final int COMPACT_ROW_HEIGHT = BackpackLayout.COMPACT_ROW_HEIGHT;
+	private static final int COMPACT_STATUS_HEIGHT = BackpackLayout.COMPACT_STATUS_HEIGHT;
 	private static final int PICKUP_FEEDBACK_TICKS = 60;
-	private static final int LEFT_PANEL_MIN_X = 116;
+	private static final int LEFT_PANEL_MIN_X = BackpackLayout.COMPACT_MIN_X;
 	private int selected = -1;
 	private int lastRequestTick = -100;
 	private int lastPickupFeedbackTick = -100;
@@ -166,7 +167,7 @@ public final class CombatBackpackScreen extends AbstractContainerScreen<CombatBa
 	}
 
 	private boolean compactLayout(BackpackLayout p) {
-		return p.x() < LEFT_PANEL_MIN_X;
+		return p.compact();
 	}
 
 	private int compactToggleX(BackpackLayout p, int occupied) {
@@ -187,22 +188,20 @@ public final class CombatBackpackScreen extends AbstractContainerScreen<CombatBa
 	}
 
 	private int compactListX(BackpackLayout p) {
-		return p.side() ? p.actionX() : p.x() + 8;
+		return p.compactListX();
 	}
 
 	private int compactListWidth(BackpackLayout p) {
-		return p.side() ? p.x() + p.width() - 8 - compactListX(p) : p.width() - 16;
+		return p.compactListWidth();
 	}
 
 	private int compactListY(BackpackLayout p) {
-		return p.y() + 20;
+		return p.compactListY();
 	}
 
 	private int compactRows(BackpackLayout p) {
 		boolean reserveStatus = nearbyExpanded && !nearby.isEmpty() && compactPickupStatus() != null;
-		int status = reserveStatus ? COMPACT_STATUS_HEIGHT : 0;
-		int maxRows = Math.max(1, (p.actionY() - 4 - status - compactListY(p)) / COMPACT_ROW_HEIGHT);
-		return Math.min(nearby.size(), maxRows);
+		return p.compactRows(nearby.size(), reserveStatus, p.side() && progress != null);
 	}
 
 	private boolean compactPanelAt(BackpackLayout p, double mx, double my) {

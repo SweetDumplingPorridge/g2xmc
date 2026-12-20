@@ -16,6 +16,35 @@
 - **P4 品质显示补片（D140/D141）**：
   - [x] **D140**：`EquipmentQuality` 解码六档 RGB + 客户端品质提示着色；`/g2 kit` 四锚点写 GOOD 品质（外套保留 VIT+2）；颜色断言 + `G2KitGameTest`；**437 单测 / 48 类、325 GameTest**；真实客户端/命令链路/其余 662 件/普通入口 NOT RUN。
   - [x] **D141**：`QualityLootRoll` 固定种子掉落表 + 正式品质权重给每个掉落栈写 `EquipmentQuality` 组件（派生确定性品质流）；不接生产掉落/保底/cohort/物品生成；`QualityLootRollGameTest` 1 条；**437 单测 / 48 类、326 GameTest**。
+  - [x] **D142**：`FormalQualityWeights` 精确整数/数组/类型校验与 4 个畸形拒绝；`QualityLootRollGameTest` 重复栈组件/空栈拒绝；`G2KitGameTest` 三件无 affix 显式断言；无资源/玩法变化；**437 单测 / 48 类、326 GameTest**。
+  - [x] **D143**：固定 `/g2 kit` 增加 `AMMO_RECYCLABLE x3` 测试栈（`RecycleAmount(5)`，仅测试）与未标记 `JUNK_VALUABLE x2` 零对照；`G2KitGameTest` 断言；**437 单测 / 48 类、326 GameTest**；真实命令/客户端/正式物品/定价 NOT RUN。
+  - [x] **D144**：装备正式回收行增原始 `quality_enum`（含 144=NewEnumerator6）；`FormalRecycleTable` 校验；Python 源值对齐测试核对 666 装备中点最大偏差 0.075（含 144/2/395、杂物 771）；**437 单测 / 48 类、326 GameTest、recycle 4 tests**；正式产出/取整/注册/客户端 NOT RUN。
+  - [x] **D145**：按 v1.0.52 静态证据实现 S08 食物保底计数状态机（30/20/10、就绪哨兵 1、下一次击杀从 2 起算）与玩家持久化附件；不接击杀/食物掉落/物品/客户端；`S08FoodTalentGameTest` 1 条；**437 单测 / 48 类、327 GameTest**；击杀/掉落/食物/实机 NOT RUN。
+  - [x] **D146**：S08 原始 11 食物候选清单落成正式只读资源（从解码 use 校验，无667），`FormalS08FoodTable` 严格加载/畸形拒绝；不定义营养/效果/物品注册/随机算法/掉落；`FormalS08FoodTableGameTest` 1 条 + Python 2 条；**437 单测 / 48 类、328 GameTest**；物品/掉落/客户端 NOT RUN。
+  - [x] **D147**：按原作静态 `check_S_8_EX_food_drop` 规则实现 S08 掉落资格（S8_on && S8_is_enable）与含端点 0..10 固定种子选择原型（正式11食物表，返回候选 global id）；不清就绪/不改状态/不生成物品/不接生产；`S08FoodDropGameTest` 1 条；**437 单测 / 48 类、329 GameTest**；真实掉落/RNG对齐/物品/客户端 NOT RUN。
+  - [x] **D148**：按 #120 381×180 目标修紧凑侧栏列表遮进食进度条（rows 5→4、bottom109≤bar123），336×168 对照保持3/95≤107；`BackpackLayout` 移 common + `BackpackCompactLayoutGameTest` 1 条；**437 单测 / 48 类、330 GameTest**；真实客户端渲染 NOT RUN。
+  - [x] **D149**：`S08FoodService` 按活动角色 `survival_008` 等级组合 S08 计数/阈值/就绪/选择（等级>0 代理 S8_on）；不接真实击杀/掉落/物品；`S08FoodServiceGameTest` 1 条；**437 单测 / 48 类、331 GameTest**；击杀/掉落/物品/独立S8_on/客户端 NOT RUN。
+  - [x] **D150**：六档 `table_price_info` 原始基数落成正式资源 + 只读 `RecycleMidpoint` 候选中点校验（144=340.2/2=37.8/771=450/395缺席）；`FormalPriceBases` 严格加载 + GameTest 1 条 + Python 2 条；**437 单测 / 48 类、332 GameTest、Python 35 tests**；正式整数产出/舍入/机器/物品 NOT RUN。
+  - [x] **D151**：S08 正式食物表补齐解码 `rarity_enum/price_money/price_bullet` 并严格源/加载校验（668 rarity4/30/0、672 rarity3/30）；不定义营养/效果/物品/掉落；**437 单测 / 48 类、332 GameTest、Python 35 tests**；营养/效果/物品/掉落/客户端 NOT RUN。
+  - [x] **D152**：S08 元数据审核 P3 收尾：生成器拒 bool 当数值、Python 源值回归独立解码换算、javadoc补齐、移除恒真667自检；无资源/玩法变化；**437 单测 / 48 类、332 GameTest、Python 35 tests**；营养/效果/物品/掉落/客户端 NOT RUN。
+  - [x] **D153**：S08 死亡顺序预览（`LT_loot_update`先于计杀）：阈值击只武装下一杀、下一杀返回候选后清就绪回2；不生成物品/不接生产；`S08FoodDeathOrderGameTest` 1 条；**437 单测 / 48 类、333 GameTest**；真实掉落/物品/客户端 NOT RUN。
+  - [x] **D154**：测试硬化：pitch23 宽度345/352/353行数/bar避让 + S08 numeric()契约（数字/+0接受，bool/非有限拒绝）；无生产/资源变化；**437 单测 / 48 类、334 GameTest、Python 36 tests**；真实渲染/S08物品 NOT RUN。
+  - [x] **D155**：按 #118 新要求加未接线六角色 S08 槽位形状原型 `S08CharacterCounts`；显式测试 cache1首次杀/武装哨兵编码相同读回皆ready；不接 Profiles/生产/掉落；**437 单测 / 48 类、335 GameTest**；原作真实存档重登/切角色/掉落 NOT RUN（未验证保留）。
+  - [x] **D156**：本地2039份GG_save_D夹具扫描：707含S8全为 `S8_kill_count_AYA` 值4/5/7/8、无1/其他角色字段；补4/5/7/8 codec读回仍未就绪回归；重登/切角色 UNVERIFIED；**437 单测 / 48 类、336 GameTest**；生产掉落 NOT RUN。
+  - [x] **D157**：新增只读GVAS S08存档扫描器 `scan_s8_saves.py` + 合成帧Python 2 tests；本地复现5148总.sav/2039 GG/707 GG含S8/唯一AYA值696,6,5,1（含1份其他路径），无1/其他角色字段；不提交存档/不接生产；**437 单测 / 48 类、336 GameTest、Python 38 tests**；运行对照 UNVERIFIED。
+  - [x] **D158**：原作pak `GG_save_D` CDO 六槽S8默认均1；未接线 `S08CharacterCounts` 默认0→原作1/就绪并更新隔离/部分解码/观察值回归；不接 Profiles/生产/掉落；**437 单测 / 48 类、336 GameTest**；重登/切角色/掉落 NOT RUN。
+  - [x] **D159**：`Profiles.S08_FOOD_TALENT` 初始/回退改为 `S08FoodTalent.originalDefault()`（cache1/就绪，对齐原作CDO默认1），核心零态构造保留夹具；不接生产/掉落；**437 单测 / 48 类、337 GameTest**；重登/切角色/掉落 NOT RUN。
+  - [x] **D160**：fresh未set附件 default1/ready 经 Service 在level3首次预览即返回正式候选并清回2→7杀到9→第8杀arm→下一杀候选；补 restored(-1)/0 断言与附件javadoc；不接生产/掉落；**437 单测 / 48 类、338 GameTest**；重登/切角色/掉落 NOT RUN。
+  - [x] **D161**：`s08_food_table.json` 11行补原作 `type_text`/`flavour`/`icon`，保留字面 `{X}` 占位符；生成器/严格加载器/GameTest/Python源值回归同步；**437 单测 / 48 类、338 GameTest、Python 38 tests**；`{X}`来源、营养/效果、icon映射/物品注册/掉落 NOT RUN。
+  - [x] **D162**：解码 `Player_BP_Child` `use_food_self` 块（入口718758/27019–27033）确认食物恢复HP，公式 `HP_max*clamp((1+skill+equip+suit)*(0.05+(S3_on?0.02:0)),0,10000)`；新增未接线只读 `S08FoodHeal` + GameTest；**437 单测 / 48 类、339 GameTest**；真实HP_max/变量单位/`{X}`/运行时/掉落 NOT RUN。
+  - [x] **D163**：解码 `reset_HP_step`（入口533120/块20434–20454）食物调用门禁与 `clamp(HP_current+amount,0,HP_max)`；扩展只读 `S08FoodHeal.applyFoodHeal` + GameTest 第2条；**437 单测 / 48 类、340 GameTest**；真实网络/OFL/冷却/物品/运行时 NOT RUN。
+  - [x] **D164**：解码 `UI_item_hovered.update_block_4` 与主/使用枚举定义，确认11个S08食物走主ordinal1/使用ordinal1的 `{X}`→`Round(100×比例)+"%"` 分支；扩展只读 `S08FoodHeal.displayPercent`/`formatTypeText` + GameTest 第3条；更新资源 note；**437 单测 / 48 类、341 GameTest、Python 38 tests**；真实渲染/其他分支/物品/运行时 NOT RUN。
+  - [x] **D165**：D164 P3修正：`displayPercent` 改用无 FClamp 的 `rawFraction`，`amount` 保持 `[0,10000]`；补负/大加成分歧回归；不接玩法/控件/物品/资源；**437 单测 / 48 类、341 GameTest、Python 38 tests**；运行 NOT RUN。
+  - [x] **D166**：测试硬化：`displayPercent` NaN/±Inf 与 `formatTypeText(null)` 拒绝断言；无生产/资源/客户端变化；**437 单测 / 48 类、341 GameTest**；运行 NOT RUN。
+  - [x] **D167**：解码 `item_use_and_destroy_food` 食物候选过滤（main1/use1且不在特殊排除表[40,168,197,216,225,256,266,625]）；新增只读 `FoodBackpackSelection` + GameTest；**437 单测 / 48 类、342 GameTest**；背包/物品/UI/消耗/掉落 NOT RUN。
+  - [x] **D168**：只读 `FoodUsePreview` 组合D167选择→D162恢复量→D163 `reset_HP_step`门禁/夹取→D164百分比显示，并新增 GameTest；无新原证据/不接背包/物品/UI/HP/资源；**437 单测 / 48 类、343 GameTest**；真实顺序/消耗/物品/掉落 NOT RUN。
+  - [x] **D169**：D168 P3修正：`FoodUsePreview` 非本地受控在选择前直接不消费/heal0/percent0；前置输入校验与 `Preview` 构造约束；补断言；不接玩法/资源/物品/UI；**437 单测 / 48 类、343 GameTest**；运行 NOT RUN。
+  - [x] **D170**：解码 `LOCO_remove_EQ_from_backpack`（Export2535）首个 item_index 匹配 `Array_Remove` 整行与保存/索引/绷带计数更新；扩展只读 `removeFirstByItemIndex`/`RemovalResult` + GameTest；**437 单测 / 48 类、344 GameTest**；真实移除/堆叠/保存/UI/物品/掉落 NOT RUN。
   - [ ] 外部漏斗从拆解机抽取规则（Owner 明确未定义；当前 `canTakeItemThroughFace=false`），以及真实专服/客户端/世界重启/双客户端验收。
   - 不改现有弹药台 `3 scrap → 6 发`（`GameplayData.economyRules()`）。
 - **#118 Owner 新裁决（2026-12-19T06:41:09Z）：保底完全按原作、不自创**（已回复调查证据：评论 `7863635760`）：

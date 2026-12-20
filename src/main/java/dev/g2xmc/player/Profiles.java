@@ -2,6 +2,7 @@ package dev.g2xmc.player;
 
 import dev.g2xmc.G2xmc;
 import dev.g2xmc.loot.LootPity;
+import dev.g2xmc.loot.S08FoodTalent;
 import net.fabricmc.fabric.api.attachment.v1.AttachmentRegistry;
 import net.fabricmc.fabric.api.attachment.v1.AttachmentType;
 import net.minecraft.world.entity.player.Player;
@@ -30,6 +31,19 @@ public final class Profiles {
 			.copyOnDeath()
 			.initializer(LootPity::new)
 			.buildAndRegister(G2xmc.id("loot_pity"));
+
+	/**
+	 * Persistent S08 food-guarantee state (D145), not wired to kills or drops yet.
+	 * Fresh attachments default to original saved cache1/ready (D159), so under the
+	 * static model a fresh save with survival_008 active reports due on its first
+	 * death (D160 consequence test); actual relogin/switch runtime is UNVERIFIED.
+	 */
+	public static final AttachmentType<S08FoodTalent> S08_FOOD_TALENT = AttachmentRegistry
+			.<S08FoodTalent>builder()
+			.persistent(S08FoodTalent.CODEC)
+			.copyOnDeath()
+			.initializer(S08FoodTalent::originalDefault)
+			.buildAndRegister(G2xmc.id("s08_food_talent"));
 
 	private Profiles() {
 	}
@@ -62,5 +76,13 @@ public final class Profiles {
 
 	public static void setPity(Player player, LootPity pity) {
 		player.setAttached(LOOT_PITY, pity);
+	}
+
+	public static S08FoodTalent s08FoodTalent(Player player) {
+		return player.getAttachedOrCreate(S08_FOOD_TALENT, S08FoodTalent::originalDefault);
+	}
+
+	public static void setS08FoodTalent(Player player, S08FoodTalent talent) {
+		player.setAttached(S08_FOOD_TALENT, talent);
 	}
 }

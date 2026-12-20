@@ -1,0 +1,128 @@
+{
+ "schema": 1,
+ "source": "v1.0.52 LT_EX_drop_food_S08_random_array; decoded via tools/gameplay/decoded/item_tables.json#use",
+ "note": "Original S08 food candidate global ids with decoded name/kind_enum/rarity_enum, numeric price_money/price_bullet, and raw type_text/flavour/icon only. type_text retains the original literal {X} placeholder; the original UI_item_hovered update_block_4 display branch replaces {X} with a rounded heal percent for these main/use enum ordinals (previewed by S08FoodHeal). Icon mapping, item definition, Item.Properties, registration, random selection order or kill-drop wiring is not implied; test fixtures remain separate. Global id 667 is excluded by the original list.",
+ "foods": [
+  {
+   "global_id": 668,
+   "name": "烤土司",
+   "kind_enum": "NewEnumerator3",
+   "rarity_enum": "NewEnumerator4",
+   "price_money": 30.0,
+   "price_bullet": 0.0,
+   "type_text": "— 消耗以恢复{X}生命值 —\n野生的或是鬼犄觉醒前的人们制作的食物，可以补充一些体力，愈合一些旧伤。\n根据食品保鲜条例，转卖给狸猫市场的食物将会立刻流入居住区，不得回购。",
+   "flavour": "「烘焙好的整片面包，虽然放置了很长一段时间，但稻谷和油脂的香气仍然在弥漫，即使是其中略微烤焦的部分也别有一番嚼劲。\n当前据点已经可以大量产出制作面包的原材料了，所以面包类的食品常被用作特勤队的军粮。」",
+   "icon": -122
+  },
+  {
+   "global_id": 672,
+   "name": "烤土豆",
+   "kind_enum": "NewEnumerator3",
+   "rarity_enum": "NewEnumerator3",
+   "price_money": 30.0,
+   "price_bullet": 0.0,
+   "type_text": "— 消耗以恢复{X}生命值 —\n野生的或是鬼犄觉醒前的人们制作的食物，可以补充一些体力，愈合一些旧伤。\n根据食品保鲜条例，转卖给狸猫市场的食物将会立刻流入居住区，不得回购。",
+   "flavour": "「朴素的土豆菜肴，放在避难所的冷却塔顶部烤熟后就可以食用了，是轮值工程师加班检修时的宵夜。\n如果想要为此菜肴添加些许可怜的仪式感，食用时可以用金属小勺舀出并慢慢咀嚼，以回忆在深秋时用落叶烤土豆的自由时日。」",
+   "icon": -134
+  },
+  {
+   "global_id": 674,
+   "name": "咸水角",
+   "kind_enum": "NewEnumerator3",
+   "rarity_enum": "NewEnumerator5",
+   "price_money": 30.0,
+   "price_bullet": 0.0,
+   "type_text": "— 消耗以恢复{X}生命值 —\n野生的或是鬼犄觉醒前的人们制作的食物，可以补充一些体力，愈合一些旧伤。\n根据食品保鲜条例，转卖给狸猫市场的食物将会立刻流入居住区，不得回购。",
+   "flavour": "「将多种蘑菇和蔬菜包裹进糯米团中炸成金黄色的面食，口感酥脆却不油腻。据说是妖怪山下某地的特产，很多人直到避难所时代才第一次见到这种小吃。 \n很多妖怪制作的食品都会因为妖力的缘故保存很久，这也就是为何能在野外见到如此多却仍能食用的食物的缘故。」",
+   "icon": -138
+  },
+  {
+   "global_id": 675,
+   "name": "洋葱圈",
+   "kind_enum": "NewEnumerator3",
+   "rarity_enum": "NewEnumerator5",
+   "price_money": 30.0,
+   "price_bullet": 0.0,
+   "type_text": "— 消耗以恢复{X}生命值 —\n野生的或是鬼犄觉醒前的人们制作的食物，可以补充一些体力，愈合一些旧伤。\n根据食品保鲜条例，转卖给狸猫市场的食物将会立刻流入居住区，不得回购。",
+   "flavour": "「将洋葱切片裹上面粉油炸制成。拥有漂亮的外形和香甜的口感。曾在是害坊非常风靡，不过这种食品讲究趁热。\n据说技艺高超的厨师可以像释放魔法一样制作出环环相扣的洋葱圈，但也有人指出他们确实见到魔理沙曾自发地在后厨出没。」",
+   "icon": -139
+  },
+  {
+   "global_id": 676,
+   "name": "牛角面包",
+   "kind_enum": "NewEnumerator3",
+   "rarity_enum": "NewEnumerator5",
+   "price_money": 30.0,
+   "price_bullet": 0.0,
+   "type_text": "— 消耗以恢复{X}生命值 —\n野生的或是鬼犄觉醒前的人们制作的食物，可以补充一些体力，愈合一些旧伤。\n根据食品保鲜条例，转卖给狸猫市场的食物将会立刻流入居住区，不得回购。",
+   "flavour": "「西洋妖怪和妖精们喜爱的面包类甜点，弯弯的造型好像一只牛角。食用时放入牛奶中沾一沾可以获得绝佳的风味。\n据说曾有妖精看串了菜谱而烤出了过于坚硬的牛角面包，导致了比较严重的事故，所以现在幸存者们在吃前都要检测一下硬度。」",
+   "icon": -140
+  },
+  {
+   "global_id": 680,
+   "name": "袋装曲奇",
+   "kind_enum": "NewEnumerator3",
+   "rarity_enum": "NewEnumerator5",
+   "price_money": 30.0,
+   "price_bullet": 0.0,
+   "type_text": "— 消耗以恢复{X}生命值 —\n野生的或是鬼犄觉醒前的人们制作的食物，可以补充一些体力，愈合一些旧伤。\n根据食品保鲜条例，转卖给狸猫市场的食物将会立刻流入居住区，不得回购。",
+   "flavour": "「满满一包烘焙好的小饼干，酥脆可口具有颗粒感，是下午茶时光的标准伴侣。情侣之间也会在特定节日相互赠送以表爱慕之情。\n在鬼犄觉醒后，由于蛋奶和小麦粉供应紧张，导致饼干的口感也发生了很大变化。现在不管是什么日子，在小卖部里要买曲奇的原料只能得到“没有了”的回答。」",
+   "icon": -115
+  },
+  {
+   "global_id": 681,
+   "name": "糊塌子",
+   "kind_enum": "NewEnumerator3",
+   "rarity_enum": "NewEnumerator5",
+   "price_money": 30.0,
+   "price_bullet": 0.0,
+   "type_text": "— 消耗以恢复{X}生命值 —\n野生的或是鬼犄觉醒前的人们制作的食物，可以补充一些体力，愈合一些旧伤。\n根据食品保鲜条例，转卖给狸猫市场的食物将会立刻流入居住区，不得回购。",
+   "flavour": "「一种传统面食，最初只有人类烹饪这些卖相不佳的面饼，但在妖怪品尝过后逐渐在人间之里以外的地区流行起来。\n制作要先将葫芦丝和鸡蛋和入面团中，用少量的油煎熟后在上面撒一些胡椒，就可以出锅了。」",
+   "icon": -116
+  },
+  {
+   "global_id": 682,
+   "name": "鲷鱼烧",
+   "kind_enum": "NewEnumerator3",
+   "rarity_enum": "NewEnumerator5",
+   "price_money": 30.0,
+   "price_bullet": 0.0,
+   "type_text": "— 消耗以恢复{X}生命值 —\n野生的或是鬼犄觉醒前的人们制作的食物，可以补充一些体力，愈合一些旧伤。\n根据食品保鲜条例，转卖给狸猫市场的食物将会立刻流入居住区，不得回购。",
+   "flavour": "「外形像是一条鱼的糕点。用面粉、糖精等材料烘焙而成，内部还裹藏着红豆沙馅，深受小孩子和妖精喜欢。\n要制成栩栩如生的鲷鱼烧并不简单，如果没有合适的模板当做烘焙盘，其外形也会大打折扣。据说当世的很多能工巧匠会将自己的名字或称号刻入模板当中，在无形中也增加了鲷鱼烧的价值。」",
+   "icon": -117
+  },
+  {
+   "global_id": 691,
+   "name": "迅捷能量饮料",
+   "kind_enum": "NewEnumerator3",
+   "rarity_enum": "NewEnumerator4",
+   "price_money": 30.0,
+   "price_bullet": 0.0,
+   "type_text": "— 消耗以恢复{X}生命值 —\n野生的或是鬼犄觉醒前的人们制作的食物，可以补充一些体力，愈合一些旧伤。\n根据食品保鲜条例，转卖给狸猫市场的食物将会立刻流入居住区，不得回购。",
+   "flavour": "「饮用后可以迅速补充体内电解质的能量饮料，添加了多种高能补品，本身的价格也非常不菲。如果在平时喝下去很有可能导致整宿翻来覆去地睡不着。\n早先有些妖怪因为饮用这种能量饮料而赢得弹幕决斗，这对于另外一些无法承受其价格的人来说，就显得不太公平了。」",
+   "icon": -127
+  },
+  {
+   "global_id": 692,
+   "name": "干面包",
+   "kind_enum": "NewEnumerator3",
+   "rarity_enum": "NewEnumerator4",
+   "price_money": 30.0,
+   "price_bullet": 0.0,
+   "type_text": "— 消耗以恢复{X}生命值 —\n野生的或是鬼犄觉醒前的人们制作的食物，可以补充一些体力，愈合一些旧伤。\n根据食品保鲜条例，转卖给狸猫市场的食物将会立刻流入居住区，不得回购。",
+   "flavour": "「将烘焙过的面包再次加热后风干的产物，可以保存很久。由于经过二次加热，其中的糖分含量更高，可以迅速填饱饥饿的肚子。\n当前据点已经可以大量产出制作面包的原材料了，所以面包类的食品常被用作特勤队的军粮。」",
+   "icon": -128
+  },
+  {
+   "global_id": 714,
+   "name": "椰蓉",
+   "kind_enum": "NewEnumerator3",
+   "rarity_enum": "NewEnumerator4",
+   "price_money": 30.0,
+   "price_bullet": 0.0,
+   "type_text": "— 消耗以恢复{X}生命值 —\n野生的或是鬼犄觉醒前的人们制作的食物，可以补充一些体力，愈合一些旧伤。\n根据食品保鲜条例，转卖给狸猫市场的食物将会立刻流入居住区，不得回购。",
+   "flavour": "「是外界的热带特产椰子内壁的果肉部分，经过烘干和研磨后制成的甜度极高的点心，可以存放非常久的时间。是是害坊时期从去外界的妖怪带来的名产。\n大多数妖精并不能接受这种甜食，不是因为难吃的缘故，而是椰子的海洋气息不能被久居内陆的妖精们所接受。」",
+   "icon": -210
+  }
+ ]
+}
