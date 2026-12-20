@@ -7,6 +7,8 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
+import dev.g2xmc.combat.CombatContainerPolicy;
+import dev.g2xmc.combat.CombatBackpackMenu;
 import dev.g2xmc.combat.CombatHandPolicy;
 import dev.g2xmc.combat.CombatInteractionLock;
 import net.minecraft.network.protocol.game.ClientboundSetHeldSlotPacket;
@@ -48,6 +50,24 @@ public abstract class ServerGamePacketListenerMixin {
 		// Put the client back on the slot the server still believes in.
 		this.player.connection.send(new ClientboundSetHeldSlotPacket(
 				this.player.getInventory().getSelectedSlot()));
+		info.cancel();
+	}
+
+	/**
+	 * Refuses vanilla container clicks and container bypasses during combat.
+	 * Fabric has no cancellable server click event. Inject after thread dispatch.
+	 * The combat backpack is the only server menu click allowed while active.
+	 */
+	@Inject(method = {"handleContainerClick", "handlePlaceRecipe", "handleContainerButtonClick"}, at = @At(value = "INVOKE",
+			target = "Lnet/minecraft/server/level/ServerPlayer;resetLastActionTime()V"), cancellable = true)
+	private void g2xmc$refuseContainerClickInCombat(CallbackInfo info) {
+		boolean managed = CombatHandPolicy.isManagedPlayer(this.player);
+		CombatHandPolicy.Stance stance = CombatInteractionLock.stanceOf(this.player);
+		if (CombatContainerPolicy.allowsServerMenu(managed, stance,
+				this.player.containerMenu instanceof CombatBackpackMenu)) {
+			return;
+		}
+		this.player.containerMenu.sendAllDataToRemote();
 		info.cancel();
 	}
 

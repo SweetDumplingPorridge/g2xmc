@@ -32,7 +32,12 @@ import net.minecraft.network.chat.Component;
  */
 public final class TalentScreen extends Screen {
 	private static final String[] CATEGORIES = { "special", "battle", "survival", "support" };
-	private static final String[] CATEGORY_LABELS = { "特殊", "战斗", "生存", "辅助" };
+	private static final String[] CATEGORY_LABELS = {
+			"talent.g2xmc.category.special",
+			"talent.g2xmc.category.battle",
+			"talent.g2xmc.category.survival",
+			"talent.g2xmc.category.support"
+	};
 
 	// Same palette as the combat HUD. Shapes and level pips also distinguish state.
 	private static final int COLOR_BG = 0xE00B1119;
@@ -44,6 +49,8 @@ public final class TalentScreen extends Screen {
 	private static final int COLOR_TEXT_DIM = 0xFFACB7BC;
 	private static final int COLOR_AMBER = 0xFFD6AF57;
 	private static final int COLOR_CYAN = 0xFF76B6B4;
+	private static final int COLOR_AUTO = COLOR_AMBER;
+	private static final int COLOR_MAXED = COLOR_CYAN;
 	private static final int COLOR_RED = 0xFFC86566;
 	private static final int COLOR_HATCH = 0xFF725D35;
 	private static final int BOARD_TOP = 29;
@@ -69,6 +76,7 @@ public final class TalentScreen extends Screen {
 
 	/** Layout computed in {@link #init()} so clicks and drawing agree. */
 	private final List<HitBox> boxes = new ArrayList<>();
+	private final boolean[] categoryHasAuto = new boolean[CATEGORIES.length];
 
 	private record HitBox(String talentId, int x, int y, int w, int h) {
 		boolean contains(double mx, double my) {
@@ -77,7 +85,7 @@ public final class TalentScreen extends Screen {
 	}
 
 	public TalentScreen() {
-		super(Component.literal("天赋树"));
+		super(Component.translatable("talent.g2xmc.title"));
 	}
 
 	/** Applies a server snapshot; called on the client thread by the packet handler. */
@@ -102,7 +110,11 @@ public final class TalentScreen extends Screen {
 		for (int c = 0; c < CATEGORIES.length; c++) {
 			int columnX = columnLeft(c);
 			List<TalentDefinition> nodes = nodesOf(CATEGORIES[c]);
+			categoryHasAuto[c] = false;
 			for (TalentDefinition def : nodes) {
+				if (TalentRules.isAutoLayer(def.layer())) {
+					categoryHasAuto[c] = true;
+				}
 				int row = def.layer() - 1;
 				int col = indexWithinLayer(nodes, def);
 				int x = columnX + (columnWidth - rowWidth) / 2 + col * (nodeSize + gap);
@@ -216,11 +228,11 @@ public final class TalentScreen extends Screen {
 		graphics.fill(boardLeft, BOARD_TOP + 6, boardLeft + 1, bottom - 6, COLOR_RAIL);
 		graphics.fill(right - 1, BOARD_TOP + 6, right, bottom - 6, COLOR_RAIL);
 		graphics.fill(boardLeft + 4, 12, boardLeft + 6, 22, COLOR_AMBER);
-		graphics.text(this.font, fit("天赋矩阵 / TALENT GRID", right - boardLeft - 82),
+		graphics.text(this.font, fit(tr("talent.g2xmc.grid_title"), right - boardLeft - 82),
 				boardLeft + 10, 13, COLOR_TEXT, true);
-		String close = "ESC 关闭";
+		String close = tr("talent.g2xmc.close");
 		graphics.text(this.font, close, right - this.font.width(close) - 4, 13, COLOR_TEXT_DIM, true);
-		graphics.text(this.font, "层", boardLeft + 6, 35, COLOR_TEXT_DIM, false);
+		graphics.text(this.font, tr("talent.g2xmc.layer"), boardLeft + 6, 35, COLOR_TEXT_DIM, false);
 
 		for (int c = 0; c < CATEGORIES.length; c++) {
 			int x = columnLeft(c);
@@ -232,7 +244,7 @@ public final class TalentScreen extends Screen {
 				drawCategoryMark(graphics, c, x + inset, 38, color);
 				inset += 8;
 			}
-			String caption = CATEGORY_LABELS[c] + " " + spentIn(CATEGORIES[c]);
+			String caption = tr(CATEGORY_LABELS[c]) + " " + spentIn(CATEGORIES[c]);
 			graphics.text(this.font, fit(caption, columnWidth - inset - 4), x + inset, 37, COLOR_TEXT, false);
 		}
 
@@ -242,9 +254,16 @@ public final class TalentScreen extends Screen {
 				graphics.fill(boardLeft + 1, y, right - 1, y + rowHeight, COLOR_GRID);
 			}
 			if (row == TalentRules.LAYERS - 1) {
-				// Final tier is an automatic grant, not another purchase.
-				for (int x = boardLeft + TIER_WIDTH; x + 2 < right; x += 5) {
-					graphics.fill(x, y, x + 2, y + 1, COLOR_HATCH);
+				// Only categories with a decoded layer-11 node get the automatic-tier hatch.
+				for (int c = 0; c < CATEGORIES.length; c++) {
+					if (!categoryHasAuto[c]) {
+						continue;
+					}
+					int start = columnLeft(c) + 2;
+					int end = columnLeft(c) + columnWidth - 2;
+					for (int x = start; x + 2 < end; x += 5) {
+						graphics.fill(x, y, x + 2, y + 1, COLOR_HATCH);
+					}
 				}
 			}
 			if (rowHeight >= 9) {
@@ -258,8 +277,8 @@ public final class TalentScreen extends Screen {
 			int x = columnLeft(c);
 			graphics.fill(x, ROW_TOP, x + 1, bottom, COLOR_RAIL);
 		}
-		String legend = "+ 可加点 · – 不可加点 · ◆ 自动 · ✓ 满级";
-		graphics.text(this.font, fit("可用点数 " + points + "   /   " + legend, right - boardLeft - 8),
+		String footer = tr("talent.g2xmc.footer", points);
+		graphics.text(this.font, fit(footer, right - boardLeft - 8),
 				boardLeft + 4, bottom + 5, COLOR_TEXT_DIM, true);
 	}
 
@@ -276,10 +295,10 @@ public final class TalentScreen extends Screen {
 
 	private void renderNode(GuiGraphicsExtractor graphics, HitBox box, TalentDefinition def, boolean focused) {
 		int level = levelOf(def.id());
-		boolean automatic = def.layer() >= TalentRules.LAYERS;
+		boolean automatic = TalentRules.isAutoLayer(def.layer());
 		boolean canSpend = refusalOf(def) == TalentRules.Refusal.ALLOWED;
 		boolean maxed = level >= def.maxLevel();
-		int ink = maxed ? COLOR_CYAN : automatic || canSpend ? COLOR_AMBER : COLOR_TEXT_DIM;
+		int ink = automatic ? COLOR_AUTO : maxed ? COLOR_MAXED : canSpend ? COLOR_AMBER : COLOR_TEXT_DIM;
 		int x = box.x();
 		int y = box.y();
 		int right = x + box.w();
@@ -292,15 +311,15 @@ public final class TalentScreen extends Screen {
 		// Small original pixel glyphs: plus, dash, stepped diamond, or check.
 		int cx = x + box.w() / 2;
 		int cy = y + (box.h() - 2) / 2;
-		if (maxed) {
+		if (automatic) {
+			graphics.fill(cx, cy - 2, cx + 1, cy - 1, ink);
+			graphics.fill(cx - 1, cy - 1, cx + 2, cy + 1, ink);
+			graphics.fill(cx, cy + 1, cx + 1, cy + 2, ink);
+		} else if (maxed) {
 			graphics.fill(cx - 2, cy, cx - 1, cy + 2, ink);
 			graphics.fill(cx - 1, cy + 1, cx, cy + 2, ink);
 			graphics.fill(cx, cy, cx + 1, cy + 1, ink);
 			graphics.fill(cx + 1, cy - 2, cx + 2, cy, ink);
-		} else if (automatic) {
-			graphics.fill(cx, cy - 2, cx + 1, cy - 1, ink);
-			graphics.fill(cx - 1, cy - 1, cx + 2, cy + 1, ink);
-			graphics.fill(cx, cy + 1, cx + 1, cy + 2, ink);
 		} else {
 			graphics.fill(cx - 2, cy, cx + 3, cy + 1, ink);
 			if (canSpend) {
@@ -330,47 +349,60 @@ public final class TalentScreen extends Screen {
 
 	private void renderTooltip(GuiGraphicsExtractor graphics, TalentDefinition def, HitBox source) {
 		int level = levelOf(def.id());
+		TalentRules.Refusal refusal = refusalOf(def);
+		boolean automatic = TalentRules.isAutoLayer(def.layer());
+		boolean maxed = level >= def.maxLevel();
 		List<String> lines = new ArrayList<>();
 		lines.add(def.name() + "  " + level + "/" + def.maxLevel());
-		String status = def.layer() >= TalentRules.LAYERS && level <= 0
-				? "自动节点 · 尚未获得" : switch (refusalOf(def)) {
-			case ALLOWED -> "可加点";
-			case MAXED -> "已满级";
-			case AUTO_NODE -> "自动获得";
-			case NO_POINTS -> "点数不足";
-			case LAYER_LOCKED -> "层级未开放";
-			case PREREQUISITE -> "未满足前置";
-		};
-		lines.add("第 " + def.layer() + " 层  /  " + status);
-
-		if (def.layer() >= TalentRules.LAYERS) {
-			lines.add("本类别投入 " + TalentRules.LAYER_11_POINTS + " 点后自动获得，不消耗技能点");
+		String status;
+		if (automatic) {
+			status = tr(maxed ? "talent.g2xmc.status.auto_granted" : "talent.g2xmc.status.auto_pending");
+		} else {
+			status = switch (refusal) {
+				case ALLOWED -> tr("talent.g2xmc.status.available");
+				case MAXED -> tr("talent.g2xmc.status.maxed");
+				case AUTO_NODE -> tr("talent.g2xmc.status.auto");
+				case NO_POINTS -> tr("talent.g2xmc.status.no_points");
+				case LAYER_LOCKED -> tr("talent.g2xmc.status.layer_locked");
+				case PREREQUISITE -> tr("talent.g2xmc.status.prerequisite");
+			};
+		}
+		lines.add(tr("talent.g2xmc.tier", def.layer(), status));
+		if (TalentRules.isSingleLevel(def.maxLevel())) {
+			lines.add(tr("talent.g2xmc.single_level"));
+		}
+		if (automatic) {
+			lines.add(tr("talent.g2xmc.auto_rule", TalentRules.LAYER_11_POINTS));
 		}
 
 		if (def.prerequisite() != null) {
 			TalentDefinition prereq = GameplayData.talent(def.prerequisite().talentId());
-			lines.add("前置：" + (prereq == null ? def.prerequisite().talentId() : prereq.name())
-					+ " Lv." + def.prerequisite().level());
+			lines.add(tr("talent.g2xmc.prerequisite",
+					prereq == null ? def.prerequisite().talentId() : prereq.name(),
+					def.prerequisite().level()));
 		}
 
 		if (def.hasDecodedEffects()) {
 			for (TalentDefinition.Effect effect : def.effects()) {
 				double total = effect.atLevel(level);
 				String sign = total >= 0 ? "+" : "";
-				if (effect.isPercent()) {
-					lines.add(String.format("%s  %s%.1f%%/级  当前 %s%.1f%%",
-							effect.stat(), sign, effect.perLevel() * 100, sign, total * 100));
-				} else {
-					lines.add(String.format("%s  %s%.2f/级  当前 %s%.2f",
-							effect.stat(), sign, effect.perLevel(), sign, total));
-				}
+				String perLevel = sign + (effect.isPercent()
+						? String.format("%.1f%%", effect.perLevel() * 100)
+						: String.format("%.2f", effect.perLevel()));
+				String current = sign + (effect.isPercent()
+						? String.format("%.1f%%", total * 100)
+						: String.format("%.2f", total));
+				lines.add(tr(effect.isPercent()
+						? "talent.g2xmc.effect.percent"
+						: "talent.g2xmc.effect.value",
+						effect.stat(), perLevel, current));
 			}
 		}
 		if (def.scriptDriven()) {
-			lines.add("另有脚本效果（原作蓝图，未解码）");
+			lines.add(tr("talent.g2xmc.script_effect"));
 		}
 		if (!def.hasDecodedEffects() && !def.scriptDriven()) {
-			lines.add("无数值效果");
+			lines.add(tr("talent.g2xmc.no_effect"));
 		}
 		if (def.description() != null && !def.description().isBlank()) {
 			String first = def.description().split("\n")[0];
@@ -406,7 +438,8 @@ public final class TalentScreen extends Screen {
 
 		graphics.fill(x + 2, y, x + w - 2, y + h, COLOR_PANEL);
 		graphics.fill(x, y + 2, x + w, y + h - 2, COLOR_PANEL);
-		int tipAccent = refusalOf(def) == TalentRules.Refusal.PREREQUISITE ? COLOR_RED : COLOR_AMBER;
+		int tipAccent = automatic ? COLOR_AUTO : maxed ? COLOR_MAXED
+				: refusal == TalentRules.Refusal.PREREQUISITE ? COLOR_RED : COLOR_AMBER;
 		graphics.fill(x + 2, y, x + w - 2, y + 1, tipAccent);
 		graphics.fill(x + 2, y + h - 1, x + w - 2, y + h, COLOR_RAIL);
 		for (int i = 0; i < visible; i++) {
@@ -448,6 +481,10 @@ public final class TalentScreen extends Screen {
 			return true;
 		}
 		return super.mouseClicked(event, doubleClick);
+	}
+
+	private static String tr(String key, Object... args) {
+		return Component.translatable(key, args).getString();
 	}
 
 	@Override

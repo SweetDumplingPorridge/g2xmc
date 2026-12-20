@@ -68,7 +68,7 @@ class TalentRulesTest {
 	void thirtyThreeNodesAreSingleLevelAsDecoded() {
 		int oneLevel = 0;
 		for (TalentDefinition def : GameplayData.talents().values()) {
-			if (def.maxLevel() == 1) {
+			if (TalentRules.isSingleLevel(def.maxLevel())) {
 				oneLevel++;
 			} else {
 				assertEquals(3, def.maxLevel(), def.id() + " must be level 3");
@@ -76,9 +76,43 @@ class TalentRulesTest {
 		}
 		assertEquals(33, oneLevel, "the original table marks exactly 33 nodes as 1-level");
 		// The decoded set is the 30 special nodes plus the three layer-11 nodes.
-		for (String id : new String[] { "battle_121", "survival_122", "support_123" }) {
+		for (String id : new String[] { "battle_121", "support_123", "survival_122" }) {
 			assertEquals(1, GameplayData.talent(id).maxLevel(), id + " is a layer-11 node (1 level)");
 		}
+	}
+
+	@Test
+	void specialEndsAtLayerTenAndAllNodesAreSingleLevel() {
+		int count = 0;
+		int highestLayer = 0;
+		for (TalentDefinition def : GameplayData.talents().values()) {
+			if (!def.category().equals("special")) {
+				continue;
+			}
+			count++;
+			highestLayer = Math.max(highestLayer, def.layer());
+			assertTrue(TalentRules.isSingleLevel(def.maxLevel()), def.id() + " must be single-level");
+			assertFalse(TalentRules.isAutoLayer(def.layer()), def.id() + " must not be automatic");
+		}
+		assertEquals(30, count, "special has exactly 30 decoded nodes");
+		assertEquals(10, highestLayer, "special ends at layer 10; layer 11 is not invented");
+	}
+
+	@Test
+	void automaticNodesAreExactlyTheThreeDecodedLayerElevenNodes() {
+		java.util.List<String> ids = new java.util.ArrayList<>();
+		for (TalentDefinition def : GameplayData.talents().values()) {
+			if (!TalentRules.isAutoLayer(def.layer())) {
+				continue;
+			}
+			ids.add(def.id());
+			assertTrue(TalentRules.isSingleLevel(def.maxLevel()), def.id() + " must be single-level");
+		}
+		ids.sort(String::compareTo);
+		assertEquals(java.util.List.of("battle_121", "support_123", "survival_122"), ids);
+		assertTrue(TalentRules.isAutoLayer(11));
+		assertFalse(TalentRules.isAutoLayer(10));
+		assertFalse(TalentRules.isSingleLevel(3));
 	}
 
 	@Test

@@ -98,6 +98,12 @@ public final class CombatSession {
 		if (!CombatState.isActive(player.getUUID())) {
 			return;
 		}
+		// Finish a pre-existing vanilla transaction through the server menu's
+		// normal close path, including any carried stack, before locking clicks.
+		if (CombatHandPolicy.isManagedPlayer(player) && player.containerMenu != player.inventoryMenu
+				&& !(player.containerMenu instanceof CombatBackpackMenu)) {
+			player.closeContainer();
+		}
 		SESSIONS.add(player.getUUID());
 	}
 
