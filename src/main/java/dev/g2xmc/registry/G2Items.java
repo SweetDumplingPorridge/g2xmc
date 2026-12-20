@@ -220,9 +220,9 @@ public final class G2Items {
 					.stacksTo(equipment ? EQUIPMENT_STACK_SIZE : DEFAULT_STACK_SIZE)
 					.component(G2Components.QUALITY, EquipmentQuality.byCode(def.quality() - 1));
 			if (equipment) {
-				var slot = dev.g2xmc.equipment.GearSlots.vanilla(def.kindEnum());
-				if (slot != null && slot != net.minecraft.world.entity.EquipmentSlot.MAINHAND) {
-					properties.equippable(slot);
+				var slot = dev.g2xmc.equipment.GearSlots.vanilla(def);
+				if (slot != null) {
+					properties.equippableUnswappable(slot);
 				}
 			}
 			if (def.suitId() != 0) {

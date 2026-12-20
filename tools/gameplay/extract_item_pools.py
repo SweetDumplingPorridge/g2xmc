@@ -72,6 +72,12 @@ def export(directory):
                 if name != expected[idx]:
                     raise ValueError(f"mismatched source for {idx}")
                 if section == "equipment":
+                    fixed = channel_map(row, "State_must_type_", True)
+                    bag = field(row, "bag_gain_necessarily_")["Value"]
+                    if type(bag) is not int or bag < 0 or (bag and "49" in fixed):
+                        raise ValueError(f"invalid bag capacity for {idx}")
+                    if bag:
+                        fixed["49"] = bag
                     pools[idx] = {
                         "stat": stat(field(row, "State_random_gain_necessarily_")),
                         "positive_stats": [stat(v) for v in field(row, "State_random_gain_plus_")["Value"]],
@@ -79,7 +85,7 @@ def export(directory):
                         "required": channel_map(row, "State_random_type_necessarily_"),
                         "positive": channel_map(row, "State_random_type_plus_"),
                         "negative": channel_map(row, "State_random_type_minus_"),
-                        "fixed": channel_map(row, "State_must_type_", True),
+                        "fixed": fixed,
                     }
             if seen != expected.keys():
                 raise ValueError(f"missing {section} IDs")

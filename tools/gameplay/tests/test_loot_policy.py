@@ -39,6 +39,8 @@ def valid_sources(root):
         {"id": "3", "loot_drop_rate": 1.0, "loot_item_count_min": 2, "loot_item_count_max": 4},
         {"id": "4", "loot_drop_rate": 0.0, "loot_item_count_min": 0, "loot_item_count_max": 0},
     ]
+    for row, tier in zip(enemy_rows, ("small", "elite", "boss", "none")):
+        row["inferred_tier"] = tier
     enemy = write_json(root / "enemy.json", {
         "source": "fixture/table_enemy_loot_row.json",
         "rows_decoded": len(enemy_rows),
@@ -187,6 +189,23 @@ class LootPolicyGeneratorTest(unittest.TestCase):
                 self.assertEqual(1, generator.main(args + ["--check"]))
             self.assertIn("out of date", stderr.getvalue())
             self.assertEqual("{\"schema\": 1}\n", out.read_text(encoding="utf-8"))
+
+    def test_cohorts_use_decoder_labels_and_cross_check_summary(self):
+        source = read_json(generator.DEFAULT_ENEMY)
+        self.assertEqual(104, len(source["rows"]))
+        for row in source["rows"]:
+            self.assertIn(row["inferred_tier"], source["cohorts"])
+        source["cohorts"]["small"]["rows"] += 1
+        with self.assertRaisesRegex(ValueError, "cohorts disagree"):
+            generator._enemy_groups(source)
+        for rate, high in ((1.0, 3), (0.7, 4), (0.5, 2)):
+            row = dict(loot_drop_rate=rate, loot_item_count_min=1,
+                       loot_item_count_max=high, inferred_tier="small")
+            doc = dict(rows_decoded=1, rows=[row])
+            self.assertEqual([(rate, 1, high)], generator._enemy_groups(doc)[1]["small"])
+            row["inferred_tier"] = "unknown"
+            with self.assertRaisesRegex(ValueError, "inferred_tier"):
+                generator._enemy_groups(doc)
 
     def test_build_rejects_bad_enemy_rows(self):
         with tempfile.TemporaryDirectory() as temp:

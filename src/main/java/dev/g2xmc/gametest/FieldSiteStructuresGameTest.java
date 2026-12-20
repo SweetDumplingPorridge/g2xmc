@@ -18,8 +18,8 @@ import net.minecraft.world.level.levelgen.structure.pools.JigsawPlacement;
 import net.minecraft.world.level.levelgen.structure.pools.StructureTemplatePool;
 
 /**
- * WP4 B6: assembles the two field-site Jigsaw structures through the same
- * {@link JigsawPlacement#generateJigsaw} entry point used by worldgen, then
+ * WP4 B6: assembles the three field-site Jigsaw structures through the same
+ * {@link JigsawPlacement#generateJigsaw} entry point as /place jigsaw, then
  * checks their placed core blocks, loot containers and distinct identities.
  */
 public final class FieldSiteStructuresGameTest {
@@ -83,6 +83,14 @@ public final class FieldSiteStructuresGameTest {
 
 	private static void placeJigsaw(ServerLevel level, BlockPos center,
 			String poolPath, String anchorPath) {
+		String name = poolPath.split("/")[1];
+		var id = G2xmc.id(name);
+		var structure = level.registryAccess().lookupOrThrow(Registries.STRUCTURE).get(id).orElseThrow();
+		var set = level.registryAccess().lookupOrThrow(Registries.STRUCTURE_SET).get(id).orElseThrow().value();
+		if (structure.value().biomes().size() == 0 || set.structures().size() != 1
+				|| set.structures().getFirst().structure().value() != structure.value()) {
+			throw new AssertionError("unreachable natural structure " + id);
+		}
 		Registry<StructureTemplatePool> pools =
 				level.registryAccess().lookupOrThrow(Registries.TEMPLATE_POOL);
 		Holder<StructureTemplatePool> startPool =
@@ -93,6 +101,28 @@ public final class FieldSiteStructuresGameTest {
 		if (!JigsawPlacement.generateJigsaw(level, startPool, G2xmc.id(anchorPath),
 				MAX_DEPTH, center, false)) {
 			throw new AssertionError("jigsaw assembly for g2xmc:" + poolPath + " failed");
+		}
+		if (!name.equals("arena")) {
+			var side = G2xmc.id("field_sites/" + name + "/side");
+			if (pools.get(side).orElseThrow().value().size() < 2) {
+				throw new AssertionError("empty side pool " + side);
+			}
+			// Both 4x5 wings must attach outside the 7x7 core, in any rotation.
+			var floor = name.equals("infection_nest") ? Blocks.NETHERRACK : Blocks.COARSE_DIRT;
+			// StructurePoolElement.getGroundLevelDelta() is one in 26.2:
+			// JigsawPlacement aligns the walking surface, one above the floor.
+			int wingTiles = 0;
+			for (int dx = -7; dx <= 7; dx++) {
+				for (int dz = -7; dz <= 7; dz++) {
+					if (Math.max(Math.abs(dx), Math.abs(dz)) > 3
+							&& level.getBlockState(center.offset(dx, -1, dz)).is(floor)) {
+						wingTiles++;
+					}
+				}
+			}
+			if (wingTiles != 40) {
+				throw new AssertionError("expected both wings for " + side + ", found " + wingTiles + " tiles");
+			}
 		}
 	}
 
@@ -110,6 +140,15 @@ public final class FieldSiteStructuresGameTest {
 			} else if (block == Blocks.CRAFTING_TABLE) {
 				craftingTables++;
 			} else if (block == G2Blocks.NECRO_SPAWNER) {
+				if (!(level.getBlockEntity(pos) instanceof dev.g2xmc.block.NecromorphSpawnerBlockEntity spawner)) {
+					throw new AssertionError("missing spawner block entity at " + pos);
+				}
+				int before = spawner.saveWithoutMetadata(level.registryAccess()).getIntOr("cooldown", -1);
+				spawner.tick();
+				int after = spawner.saveWithoutMetadata(level.registryAccess()).getIntOr("cooldown", -1);
+				if (before <= 1 || after != before - 1) {
+					throw new AssertionError("placed spawner failed to advance at " + pos);
+				}
 				spawners++;
 			} else if (block == Blocks.JIGSAW) {
 				jigsaws++;

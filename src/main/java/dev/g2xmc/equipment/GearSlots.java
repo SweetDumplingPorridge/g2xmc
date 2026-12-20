@@ -21,9 +21,9 @@ import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.ItemStack;
 
 /**
- * Server-authoritative persistent storage for the six custom equipment slots.
+ * Server-authoritative persistent storage for the eight custom equipment slots.
  *
- * <p>Slots 0..5 are gloves, belt, coat, back, charm and special. Vanilla
+ * <p>Slots 0..7 are gloves, belt, paint, back, charm, special, knife and generator. Vanilla
  * equipment slots are intentionally not accepted here; the controller wires
  * the vanilla slots separately. This class is storage only: it never grants,
  * moves, drops or deletes inventory items and never creates an acquisition
@@ -33,13 +33,15 @@ import net.minecraft.world.item.ItemStack;
  * stored stacks.
  */
 public record GearSlots(List<ItemStack> slots) {
-	public static final int SIZE = 6;
+	public static final int SIZE = 8;
 	public static final int GLOVES = 0;
 	public static final int BELT = 1;
-	public static final int COAT = 2;
+	public static final int PAINT = 2;
 	public static final int BACK = 3;
 	public static final int CHARM = 4;
 	public static final int SPECIAL = 5;
+	public static final int KNIFE = 6;
+	public static final int GENERATOR = 7;
 
 	private static final String EQUIPMENT_SECTION = "equipment";
 
@@ -150,31 +152,33 @@ public record GearSlots(List<ItemStack> slots) {
 		if (definition == null || !EQUIPMENT_SECTION.equals(definition.section())) {
 			return false;
 		}
-		return custom(definition.kindEnum()) == slot;
+		return custom(definition) == slot;
 	}
 
 	// Place each kind in a distinct slot so even four-piece sets containing
 	// all three original special classes can be worn simultaneously.
-	public static int custom(String kind) {
-		return switch (kind) {
+	public static int custom(ItemDefinitions.Entry def) {
+		return switch (def.kindEnum()) {
 			case "NewEnumerator0" -> GLOVES;
 			case "NewEnumerator3" -> BELT;
-			case "NewEnumerator6" -> COAT;
+			case "NewEnumerator11" -> PAINT;
 			case "NewEnumerator10" -> BACK;
 			case "NewEnumerator13" -> CHARM;
 			case "NewEnumerator4" -> SPECIAL;
+			case "NewEnumerator5" -> KNIFE;
+			case "NewEnumerator8" -> GENERATOR;
 			default -> -1;
 		};
 	}
 
-	public static EquipmentSlot vanilla(String kind) {
-		return switch (kind) {
-			case "NewEnumerator5" -> EquipmentSlot.MAINHAND; // knife
-			case "NewEnumerator7" -> EquipmentSlot.LEGS; // defensive special
-			case "NewEnumerator8" -> EquipmentSlot.OFFHAND;
+	// The original Jacket class shares a single physical slot with helmets.
+	// Use the player's real armour inventory to preserve enchantments and flight.
+	public static EquipmentSlot vanilla(ItemDefinitions.Entry def) {
+		return switch (def.kindEnum()) {
+			case "NewEnumerator6" -> EquipmentSlot.HEAD;
+			case "NewEnumerator7" -> EquipmentSlot.FEET;
 			case "NewEnumerator9" -> EquipmentSlot.CHEST;
-			case "NewEnumerator11" -> EquipmentSlot.HEAD; // cosmetic coating
-			case "NewEnumerator12" -> EquipmentSlot.FEET;
+			case "NewEnumerator12" -> EquipmentSlot.LEGS;
 			default -> null;
 		};
 	}

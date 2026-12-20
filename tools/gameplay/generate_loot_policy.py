@@ -216,15 +216,22 @@ def _enemy_groups(decoded):
         high = _integer(row.get("loot_item_count_max"), f"{label} loot_item_count_max", 0)
         if high < low:
             raise ValueError(f"{label} loot_item_count_max {high} < min {low}")
-        if rate >= 0.999 and high >= 4:
-            tier = "boss"
-        elif rate >= 0.7:
-            tier = "elite"
-        elif rate <= 0.0:
-            tier = "none"
-        else:
-            tier = "small"
+        tier = row.get("inferred_tier")
+        if not isinstance(tier, str) or tier not in groups:
+            raise ValueError(f"{label} has invalid inferred_tier: {tier!r}")
         groups[tier].append((rate, low, high))
+    # The decoder infers group labels. Never reconstruct them here using a
+    # second classifier. Check the independent aggregate in the source too.
+    if "cohorts" in decoded:
+        totals = {}
+        for tier, group in groups.items():
+            if group:
+                rates, lows, highs = zip(*group)
+                totals[tier] = dict(rows=len(group), drop_rate_min=min(rates),
+                                    drop_rate_max=max(rates), count_min=min(lows),
+                                    count_max=max(highs))
+        if totals != decoded["cohorts"]:
+            raise ValueError("enemy cohorts disagree with decoded rows")
     return len(rows), groups
 
 

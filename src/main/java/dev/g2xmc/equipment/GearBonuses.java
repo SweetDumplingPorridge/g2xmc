@@ -42,7 +42,7 @@ public final class GearBonuses {
 	private GearBonuses() {
 	}
 
-	/** Adds the highest unlocked cumulative tier per set. Pass only worn vanilla and six custom slots, never inventory contents. */
+	/** Adds the highest unlocked cumulative tier per set. Pass only worn vanilla and eight custom slots, never inventory contents. */
 	public static Map<Integer, Double> active(Collection<Integer> equippedIds) {
 		return active(Holder.DATA, equippedIds);
 	}
@@ -298,8 +298,8 @@ public final class GearBonuses {
 			throw new IllegalStateException("set_rules.json " + label + " must be an integer");
 		}
 		try {
-			return element.getAsInt();
-		} catch (NumberFormatException | UnsupportedOperationException e) {
+			return element.getAsBigDecimal().intValueExact();
+		} catch (ArithmeticException | NumberFormatException | UnsupportedOperationException e) {
 			throw new IllegalStateException(
 					"set_rules.json " + label + " must be an integer", e);
 		}
@@ -327,6 +327,10 @@ public final class GearBonuses {
 			throw new IllegalStateException("set_rules.json " + label + " must be an object");
 		}
 		return element.getAsJsonObject();
+	}
+
+	static Map<Integer, Integer> membership() {
+		return Holder.DATA.itemSets();
 	}
 
 	private static final class Holder {

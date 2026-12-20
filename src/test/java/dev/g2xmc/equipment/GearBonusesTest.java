@@ -139,6 +139,10 @@ class GearBonusesTest {
 
 	@Test
 	void parserRejectsInconsistentData() {
+		for (String invalid : List.of("2.9", "4294967298")) {
+			String bad = FIXTURE.replace("\"pieces\": 2", "\"pieces\": " + invalid);
+			assertThrows(IllegalStateException.class, () -> GearBonuses.parse(fixture(bad)));
+		}
 		assertThrows(IllegalStateException.class,
 				() -> GearBonuses.parse(fixture(FIXTURE.replace("\"level\": 1", "\"level\": 2"))));
 		assertThrows(IllegalStateException.class, () -> GearBonuses.parse(fixture("""

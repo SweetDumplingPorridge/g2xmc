@@ -6,8 +6,7 @@ item_type_0_main_Enum to that class's drop rate.
 
 The mod runs vanilla-mob proxies, not G2's roster, so this script only extracts
 the cohort statistics the owner asked for: the min/max drop chance and item
-count over the small-enemy, elite and boss cohorts. Cohort membership comes from
-the enemy_name prefix, which is the only grouping signal in the shipped data.
+count over the small-enemy, elite and boss cohorts. Cohort labels are inferred from rate and count, not explicit original tags.
 """
 
 import json
@@ -57,6 +56,28 @@ FIELDS = ("enemy_index", "enemy_name", "loot_drop_rate",
           "loot_item_count_min", "loot_item_count_max", "monster_type")
 
 
+# Cohort tiers.
+#
+# The names carry no elite/boss marker ("小怪-切割者-1", "月兔小队-盾哥", ...),
+# and monster_type_26 is empty on every row, so the tier has to come from the
+# numbers themselves. The table has a clear shape: ordinary enemies roll a
+# fractional chance for 1-3 items, elites roll 0.75, and boss-grade rows drop
+# 1.0 with 4-4 items or more. This matches what the previous B6 batch recorded
+# by hand (elite 0.75-1.0 / 6-18, boss 1.0 / larger counts).
+def tier_of(row):
+    rate = row.get("loot_drop_rate")
+    top = row.get("loot_item_count_max")
+    if not isinstance(rate, (int, float)) or not isinstance(top, int):
+        return "none"
+    if rate >= 0.999 and top >= 4:
+        return "boss"
+    if rate >= 0.7:
+        return "elite"
+    if rate <= 0.0:
+        return "none"
+    return "small"
+
+
 def main():
     print(f"loading {SRC} ...", file=sys.stderr)
     with open(SRC, encoding="utf-8") as fh:
@@ -84,30 +105,10 @@ def main():
                     got[key] = value_of(prop)
         decoded.append(got)
 
-    # Cohort tiers.
-    #
-    # The names carry no elite/boss marker ("小怪-切割者-1", "月兔小队-盾哥", ...),
-    # and monster_type_26 is empty on every row, so the tier has to come from the
-    # numbers themselves. The table has a clear shape: ordinary enemies roll a
-    # fractional chance for 1-3 items, elites roll 0.75, and boss-grade rows drop
-    # 1.0 with 4-4 items or more. This matches what the previous B6 batch recorded
-    # by hand (elite 0.75-1.0 / 6-18, boss 1.0 / larger counts).
-    def tier_of(row):
-        rate = row.get("loot_drop_rate")
-        top = row.get("loot_item_count_max")
-        if not isinstance(rate, (int, float)) or not isinstance(top, int):
-            return "none"
-        if rate >= 0.999 and top >= 4:
-            return "boss"
-        if rate >= 0.7:
-            return "elite"
-        if rate <= 0.0:
-            return "none"
-        return "small"
-
     cohorts = {}
     for row in decoded:
-        cohorts.setdefault(tier_of(row), []).append(row)
+        row["inferred_tier"] = tier_of(row)
+        cohorts.setdefault(row["inferred_tier"], []).append(row)
 
     summary = {}
     for key, group in cohorts.items():
