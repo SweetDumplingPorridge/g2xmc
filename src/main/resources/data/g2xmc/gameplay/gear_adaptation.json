@@ -1,0 +1,23 @@
+{
+  "origin": "mc_adaptation_default",
+  "classes": {
+    "NewEnumerator0": 1,
+    "NewEnumerator3": 3,
+    "NewEnumerator4": 1,
+    "NewEnumerator5": 1,
+    "NewEnumerator6": 2,
+    "NewEnumerator7": 2,
+    "NewEnumerator8": 2,
+    "NewEnumerator9": 2,
+    "NewEnumerator10": 3,
+    "NewEnumerator11": 3,
+    "NewEnumerator12": 3,
+    "NewEnumerator13": 3
+  },
+  "weights": [1.0, 1.1, 1.2, 1.3],
+  "growth": 0.05,
+  "maxBonus": 0.5,
+  "negativeChance": 0.125,
+  "primaryPoints": 1.0,
+  "secondaryPoints": 1.0
+}

@@ -8,3 +8,8 @@ gradlew text eol=lf
 *.jar binary
 *.png binary
 *.ogg binary
+
+# Byte-for-byte output of tools/structures/gen_field_sites.py on all platforms.
+src/main/resources/data/g2xmc/worldgen/**/*.json text eol=lf
+src/main/resources/data/g2xmc/tags/worldgen/**/*.json text eol=lf
+*.nbt binary

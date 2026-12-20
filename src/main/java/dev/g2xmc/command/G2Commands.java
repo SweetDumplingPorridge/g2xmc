@@ -494,6 +494,18 @@ public final class G2Commands {
 																	def.name())));
 													return 0;
 												}))))
+						.then(Commands.literal("gear").requires(G2Permissions::admin)
+								.then(Commands.literal("open").executes(ctx -> {
+									ServerPlayer player = ctx.getSource().getPlayerOrException();
+									if (!dev.g2xmc.equipment.GearMenu.openFor(player)) {
+										ctx.getSource().sendFailure(Component.translatable(
+												"menu.g2xmc.gear.unavailable"));
+										return 0;
+									}
+									ctx.getSource().sendSuccess(() -> Component.translatable(
+											"menu.g2xmc.gear.opened"), false);
+									return 1;
+								})))
 						.then(Commands.literal("combat")
 								.executes(ctx -> {
 									ServerPlayer player = ctx.getSource().getPlayerOrException();
