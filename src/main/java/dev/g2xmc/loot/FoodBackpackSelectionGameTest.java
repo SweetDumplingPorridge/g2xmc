@@ -57,4 +57,41 @@ public final class FoodBackpackSelectionGameTest {
 				"only excluded special items must report no consumable food");
 		helper.succeed();
 	}
+
+	@GameTest(maxTicks = 40)
+	public void backpackRemovalDeletesFirstMatchingEntryOnly(GameTestHelper helper) {
+		List<FoodBackpackSelection.Candidate> backpack = List.of(
+				new FoodBackpackSelection.Candidate(998, 0, 1),
+				new FoodBackpackSelection.Candidate(668, 1, 1),
+				new FoodBackpackSelection.Candidate(672, 1, 1),
+				new FoodBackpackSelection.Candidate(668, 1, 1));
+		FoodBackpackSelection.RemovalResult removed =
+				FoodBackpackSelection.removeFirstByItemIndex(backpack, 668);
+		helper.assertTrue(removed.removed() && removed.removedBackpackIndex() == 1
+						&& removed.remaining().equals(List.of(
+								new FoodBackpackSelection.Candidate(998, 0, 1),
+								new FoodBackpackSelection.Candidate(672, 1, 1),
+								new FoodBackpackSelection.Candidate(668, 1, 1))),
+				"removal must delete the first matching item_index row and keep the duplicate");
+		helper.assertTrue(backpack.size() == 4 && backpack.get(1).itemIndexState() == 668,
+				"preview removal must leave the original backpack input unchanged");
+
+		FoodBackpackSelection.RemovalResult missing =
+				FoodBackpackSelection.removeFirstByItemIndex(backpack, 714);
+		helper.assertTrue(!missing.removed() && missing.removedBackpackIndex() == -1
+						&& missing.remaining().equals(backpack),
+				"missing item_index must report no removal and unchanged remaining rows");
+		helper.assertTrue(FoodBackpackSelection.removeFirstByItemIndex(List.of(), 668).equals(
+						new FoodBackpackSelection.RemovalResult(false, -1, List.of())),
+				"empty backpack must report no removal");
+
+		boolean rejected = false;
+		try {
+			new FoodBackpackSelection.RemovalResult(false, -2, List.of());
+		} catch (IllegalArgumentException expectedFailure) {
+			rejected = true;
+		}
+		helper.assertTrue(rejected, "RemovalResult(false, negative != -1) must be rejected");
+		helper.succeed();
+	}
 }

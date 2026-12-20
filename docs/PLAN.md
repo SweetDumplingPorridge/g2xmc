@@ -297,6 +297,11 @@ Owner ruling recorded for the disassembly workstation (D129 first slice):
   onto each rolled stack deterministically from the same seed. It is an
   unattached prototype; production drops, pity, cohort mapping, level gates,
   item definitions/registration and clients remain NOT RUN.
+- D170 status: decoded original `LOCO_remove_EQ_from_backpack` (Export 2535):
+  local-control gate, sequential item_index matching, Array_Remove first
+  matching row, then save/index-change/fit/bandage-count UX calls. Added
+  read-only `removeFirstByItemIndex`/`RemovalResult` preview + GameTest.
+  Actual array mutation/persistence/index/UI/runtime remain NOT RUN.
 - D169 status: fidelity fix from D168 review: non-local control must stop
   before selection (`item_use_and_destroy_food` gate at statements 4-5), so
   `FoodUsePreview` returns consumed=false/index=-1/heal0/percent0 without
