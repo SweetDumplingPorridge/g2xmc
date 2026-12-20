@@ -1,6 +1,7 @@
 package dev.g2xmc.registry;
 
 import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.function.Function;
@@ -8,10 +9,18 @@ import java.util.function.Function;
 import dev.g2xmc.G2xmc;
 import dev.g2xmc.attachment.Attachments;
 import dev.g2xmc.combat.GunItem;
+import dev.g2xmc.data.FormalRecycleTable;
+import dev.g2xmc.data.FormalS08FoodTable;
 import dev.g2xmc.data.GameplayData;
+import dev.g2xmc.data.ItemDefinitions;
+import dev.g2xmc.data.RecyclePricing;
 import dev.g2xmc.data.WeaponDefinition;
+import dev.g2xmc.equipment.EquipmentQuality;
+import dev.g2xmc.equipment.EquipmentSet;
+import dev.g2xmc.player.RecycleAmount;
 import net.minecraft.core.Registry;
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
@@ -35,6 +44,12 @@ import net.minecraft.world.item.Rarity;
  * the HUD reference it directly.
  */
 public final class G2Items {
+	/** Expected number of rows in {@code items.json}. */
+	public static final int CATALOGUE_ITEM_COUNT = 1516;
+	private static final String EQUIPMENT_SECTION = "equipment";
+	private static final int EQUIPMENT_STACK_SIZE = 1;
+	private static final int DEFAULT_STACK_SIZE = 64;
+
 	/** The item is a carrier: every number comes from {@code weapons.json}. */
 	public static final Item LIGHT_PISTOL = gun("light_pistol");
 
@@ -149,6 +164,11 @@ public final class G2Items {
 					.component(G2Components.EQUIPMENT_SET,
 							dev.g2xmc.equipment.EquipmentSet.FIELD));
 
+	private record CatalogueRegistration(Map<Integer, Item> byGlobalId, Map<Item, Integer> byItem) {
+	}
+
+	private static final CatalogueRegistration CATALOGUE = registerCatalogue();
+
 	private G2Items() {
 	}
 
@@ -164,6 +184,75 @@ public final class G2Items {
 	/** Resolves a weapon definition id to its item, or {@code null}. */
 	public static Item gunItem(String weaponId) {
 		return GUNS.get(weaponId);
+	}
+
+	/** Resolves a catalogue global id to its item, or {@code null}. */
+	public static Item catalogueItem(int globalId) {
+		return CATALOGUE.byGlobalId().get(globalId);
+	}
+
+	/** Reverse catalogue lookup; returns {@code 0} for unknown/non-catalogue items. */
+	public static int catalogueId(Item item) {
+		if (item == null) {
+			return 0;
+		}
+		Integer globalId = CATALOGUE.byItem().get(item);
+		return globalId == null ? 0 : globalId;
+	}
+
+	private static CatalogueRegistration registerCatalogue() {
+		ItemDefinitions definitions = GameplayData.items();
+		Map<Integer, Item> byGlobalId = new LinkedHashMap<>();
+		Map<Item, Integer> byItem = new IdentityHashMap<>();
+		int recoverable = 0;
+		for (ItemDefinitions.Entry def : definitions.entries().values()) {
+			int globalId = def.globalId();
+			String itemId = def.id();
+			if (BuiltInRegistries.ITEM.containsKey(G2xmc.id(itemId))) {
+				throw new IllegalStateException("catalogue item id collision: " + itemId);
+			}
+			boolean equipment = EQUIPMENT_SECTION.equals(def.section());
+			if (equipment && GameplayData.catalogue().item(itemId) == null) {
+				throw new IllegalStateException("missing equipment catalogue row " + itemId);
+			}
+			// Decoded tiers are one-based. The component wire codes start at zero.
+			Item.Properties properties = new Item.Properties()
+					.stacksTo(equipment ? EQUIPMENT_STACK_SIZE : DEFAULT_STACK_SIZE)
+					.component(G2Components.QUALITY, EquipmentQuality.byCode(def.quality() - 1));
+			if (def.suitId() != 0) {
+				properties.component(G2Components.EQUIPMENT_SET, new EquipmentSet(def.suitId()));
+			}
+
+			FormalRecycleTable.Entry recycle = FormalRecycleTable.current().entry(def.section() + ":" + globalId);
+			if (recycle == null ? def.bullet() != 0 : recycle.raw() != def.bullet()
+					|| (equipment && (!itemId.equals(recycle.catalogueId())
+					|| !def.rarityEnum().equals(recycle.qualityEnum())))) {
+				throw new IllegalStateException("inconsistent recycle source for " + itemId);
+			}
+			if (recycle != null) {
+				long amount = RecyclePricing.defaultAmount(recycle);
+				properties.component(G2Components.RECYCLE_AMOUNT, new RecycleAmount(amount));
+				recoverable++;
+			}
+
+			Item item = register(itemId, Item::new, properties);
+			byGlobalId.put(globalId, item);
+			byItem.put(item, globalId);
+		}
+		if (recoverable != FormalRecycleTable.current().size()) {
+			throw new IllegalStateException("orphan recycle rows in recycle_table.json");
+		}
+		for (FormalS08FoodTable.Entry food : FormalS08FoodTable.current().entries()) {
+			ItemDefinitions.Entry def = definitions.get(food.globalId());
+			if (def == null || !"use".equals(def.section()) || !food.name().equals(def.name())
+					|| !food.kindEnum().equals(def.kindEnum()) || !food.rarityEnum().equals(def.rarityEnum())) {
+				throw new IllegalStateException("inconsistent S08 food definition " + food.globalId());
+			}
+		}
+
+		return new CatalogueRegistration(
+				Collections.unmodifiableMap(byGlobalId),
+				Collections.unmodifiableMap(new IdentityHashMap<>(byItem)));
 	}
 
 	private static Map<String, Item> collectGuns() {

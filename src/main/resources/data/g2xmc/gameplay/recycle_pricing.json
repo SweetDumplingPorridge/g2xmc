@@ -1,0 +1,25 @@
+{
+ "schema": 1,
+ "source": {
+  "recycle_table": "data/g2xmc/gameplay/recycle_table.json",
+  "price_bases": "data/g2xmc/gameplay/price_bases.json",
+  "documentation": "docs/物品数据导出-使用说明-v0.1.md",
+  "export_tool": "tools/gameplay/export_item_catalogue.py",
+  "decision": "D150"
+ },
+ "note": "Read-only MC recycle pricing policy. source_formula records the original-derived formula (D150 candidate midpoint: equipment bulletBase * raw * 1.05 with original quality enum; non-equipment direct raw factor 1.0; random window 0.8..1.2 from the export documentation/tool). mc_adaptation is an authored MC adaptation: half_up integer rounding and minimum_amount 1 have no decoded original evidence, and its formula knobs may deviate from source_formula; Quote.sourceDeviation reports that difference. Catalogue items use the configured base at registration without sampling the random window.",
+ "source_formula": {
+  "random_min": 0.8,
+  "random_max": 1.2,
+  "equipment_factor": 1.05,
+  "non_equipment_factor": 1.0
+ },
+ "mc_adaptation": {
+  "rounding": "half_up",
+  "minimum_amount": 1,
+  "random_min": 0.8,
+  "random_max": 1.2,
+  "equipment_factor": 1.05,
+  "non_equipment_factor": 1.0
+ }
+}

@@ -59,6 +59,7 @@
 			"dev.g2xmc.data.FormalS08FoodTableGameTest",
 			"dev.g2xmc.data.FormalQualityWeightsGameTest",
 			"dev.g2xmc.data.FormalPriceBasesGameTest",
+			"dev.g2xmc.data.CatalogueItemsGameTest",
 			"dev.g2xmc.loot.QualityLootRollGameTest",
 			"dev.g2xmc.command.G2KitGameTest",
 			"dev.g2xmc.equipment.EquipmentQualityGameTest",
