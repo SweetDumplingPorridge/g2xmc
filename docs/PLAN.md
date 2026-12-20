@@ -297,6 +297,12 @@ Owner ruling recorded for the disassembly workstation (D129 first slice):
   onto each rolled stack deterministically from the same seed. It is an
   unattached prototype; production drops, pity, cohort mapping, level gates,
   item definitions/registration and clients remain NOT RUN.
+- D163 status: decoded original `reset_HP_step` (entry 533120, block
+  20434-20454) for the food call `(amount,false,false)`: local-control gate,
+  no down/get-up/TEN-down-skill when down_reset=false, check_gain=false uses
+  multiplier 1.0, then `clamp(HP_current + amount, 0, HP_max)`, set_HP_current
+  and OFL_HP_check. `S08FoodHeal.applyFoodHeal` pure preview + tests added.
+  Network/OFL/flag sources/cooldown/items/runtime remain NOT RUN/UNVERIFIED.
 - D162 status: decoded original `Player_BP_Child` Ubergraph `use_food_self`
   block (entry 718758, bytecode 27019-27033) computes HP restore as
   `HP_max * clamp((1 + skillGain + equipmentGain + suitGain) * (0.05 +
