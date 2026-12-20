@@ -32,7 +32,12 @@ public final class Profiles {
 			.initializer(LootPity::new)
 			.buildAndRegister(G2xmc.id("loot_pity"));
 
-	/** Persistent S08 food-guarantee state (D145), not wired to kills or drops yet. */
+	/**
+	 * Persistent S08 food-guarantee state (D145), not wired to kills or drops yet.
+	 * Fresh attachments default to original saved cache1/ready (D159), so under the
+	 * static model a fresh save with survival_008 active reports due on its first
+	 * death (D160 consequence test); actual relogin/switch runtime is UNVERIFIED.
+	 */
 	public static final AttachmentType<S08FoodTalent> S08_FOOD_TALENT = AttachmentRegistry
 			.<S08FoodTalent>builder()
 			.persistent(S08FoodTalent.CODEC)

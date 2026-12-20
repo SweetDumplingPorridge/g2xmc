@@ -126,6 +126,16 @@ public final class S08FoodTalentGameTest {
 			S08FoodTalent reloaded = S08FoodTalent.CODEC.parse(NbtOps.INSTANCE, saved).getOrThrow();
 			helper.assertTrue(reloaded.cacheValue() == 1 && reloaded.readyForFoodDrop(),
 					"default one must survive codec round-trip as ready");
+			boolean negativeRejected = false;
+			try {
+				S08FoodTalent.restored(-1);
+			} catch (IllegalArgumentException expectedFailure) {
+				negativeRejected = true;
+			}
+			helper.assertTrue(negativeRejected, "restored(-1) must reject negative saved cache");
+			helper.assertTrue(S08FoodTalent.restored(0).cacheValue() == 0
+							&& !S08FoodTalent.restored(0).readyForFoodDrop(),
+					"restored(0) must remain an unarmed zero-state fixture");
 		} finally {
 			Profiles.setS08FoodTalent(fresh, new S08FoodTalent());
 		}
