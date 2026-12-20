@@ -71,7 +71,7 @@ export JAVA_HOME=/path/to/jdk-25   # Windows: 指向 JDK 25 安装目录
 ./gradlew build          # 编译 + 单元测试 + 打包
 ./gradlew test           # 仅单元测试（442 项 / 49 个测试类）
 ./gradlew runGameTest    # 无头 GameTest 服务器（346 项 required）
-python -m unittest discover -s tools/gameplay/tests   # Python 回归（49 项）
+python -m unittest discover -s tools/gameplay/tests   # Python 回归（50 项）
 ```
 
 产物：`build/libs/g2xmc-<version>.jar`。
@@ -162,12 +162,12 @@ src/main/java/dev/g2xmc/
 └─ gametest/               无头 GameTest 入口与 MockConnection
 
 src/client/java/dev/g2xmc/client/    HUD/屏幕/渲染器/按键/客户端交互与 Mixin
-src/test/java/dev/g2xmc/             48 个纯逻辑单测类（437 项）
+src/test/java/dev/g2xmc/             单元测试与决策索引检查
 src/main/resources/data/g2xmc/gameplay/   运行期 JSON 定义表（枪/技能/天赋/角色/装备等）
 docs/                                设计文档与决策记录（索引见 docs/README.md）
 handoffs/                            各组交接文件（根 HANDOFF.md 为索引）
 export/                              Blender 导出与作品参考图标（不是 mod 资源）
-tools/gameplay/                      原作数据解码、生成脚本与 38 项 Python 回归
+tools/gameplay/                      原作数据解码、生成脚本与 Python 回归
 ```
 
 ---

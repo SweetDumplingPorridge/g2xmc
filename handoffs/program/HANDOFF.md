@@ -5,7 +5,7 @@
 从 `8737d23`（#249，产品 `e01047d`）开始，按 [工作包](../gpt/HANDOFF.md) 推进。
 本机 JDK 25 全量复跑 437 项单测（48 类）、346 项必跑 GameTest、38 项 Python 测试。
 真实客户端、专服、多人与重启未验收。缺证据的参数按 D173 区分原始值和 MC 适配。
-WP0 新增 5 项 JUnit 和 11 项 Python 回归，恢复反向探针后共 442 / 346 / 49 项通过。详见根 PROGRESS.md。
+WP0 新增 5 项 JUnit 和 12 项 Python 回归，恢复反向探针后共 442 / 346 / 50 项通过。详见根 PROGRESS.md。
 下文保留各阶段的历史 SHA 和验证记录。
 
 > 只由程序组维护。启动顺序：`AGENTS.md` → `PROMPT.md` → 本文件 → `PLAN.md` → `TODO.md`。

@@ -101,6 +101,12 @@ class WorkbookRelationshipTest(unittest.TestCase):
                 with self.assertRaises(importer.WorkbookRelationshipError):
                     self.read()
 
+    def test_missing_relationship_part_names_the_member(self):
+        with zipfile.ZipFile(self.path, "w") as archive:
+            archive.writestr("xl/workbook.xml", f'<workbook xmlns="{MAIN_NS}"/>')
+        with self.assertRaisesRegex(importer.WorkbookRelationshipError, "xl/_rels/workbook.xml.rels"):
+            self.read()
+
     def test_missing_relationship_is_refused(self):
         self.write_fixture(
             '<sheet name="Ghost" sheetId="1" r:id="rId7"/>',

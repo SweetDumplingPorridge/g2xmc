@@ -18,7 +18,7 @@ column: the workbook disagrees with the raw data on two rows (see the report in
 the commit message), and the raw dump is the primary source.
 
 Usage:
-  python tools/gameplay/import_workbook.py [--xlsx PATH] [--report PATH]
+  python tools/gameplay/import_workbook.py [--xlsx PATH] [--decoded PATH] [--out PATH]
 """
 
 import argparse
@@ -140,6 +140,8 @@ def read_workbook(path):
         def read_part(part):
             # The size was already checked; this second guard covers the case
             # where the central directory lies about file_size.
+            if part not in names:
+                raise WorkbookRelationshipError(f"workbook is missing required part {part!r}")
             data = z.read(part)
             _budget(f"member size ({part})", len(data), MAX_MEMBER_BYTES)
             return data
