@@ -75,6 +75,11 @@ public final class Hitscan {
 	 */
 	public static boolean fire(ServerPlayer player, float damage, double range, double noise, double noiseMultiplier,
 			double spreadDegrees, double armourPierce) {
+		return fire(player, damage, range, noise, noiseMultiplier, spreadDegrees, armourPierce, AmmoKind.DEF);
+	}
+
+	public static boolean fire(ServerPlayer player, float damage, double range, double noise, double noiseMultiplier,
+			double spreadDegrees, double armourPierce, AmmoKind ammo) {
 		ServerLevel level = (ServerLevel) player.level();
 		Vec3 eye = player.getEyePosition();
 		Vec3 look = applySpread(player, player.getLookAngle(), spreadDegrees);
@@ -95,7 +100,8 @@ public final class Hitscan {
 					|| player.getRandom().nextDouble() < CriticalHit.critChance(player, false);
 			boolean backstab = CriticalHit.backstabMultiplier(target, player.position()) > 1.0;
 			double multiplier = CriticalHit.multiplier(crit, backstab, CriticalHit.critDamageBonus(player));
-			applyDamage(level, player, target, (float) (damage * multiplier), armourPierce);
+			if (applyDamage(level, player, target, (float) (damage * multiplier), armourPierce) && ammo == AmmoKind.FIRE)
+				target.igniteForSeconds(3);
 			level.sendParticles(crit ? ParticleTypes.CRIT : ParticleTypes.DAMAGE_INDICATOR,
 					hit.x, hit.y, hit.z, crit ? 8 : 4, 0.15, 0.15, 0.15, 0.05);
 			G2xmc.LOGGER.debug("hitscan hit {} crit={} (weak={}) backstab={} x{} = {}",
@@ -135,14 +141,15 @@ public final class Hitscan {
 	 * pipeline read it as melee, so the shield's ranged efficiency and the plate's
 	 * melee efficiency were applied to gunfire.
 	 */
-	private static void applyDamage(ServerLevel level, ServerPlayer player, LivingEntity target, float damage,
+	private static boolean applyDamage(ServerLevel level, ServerPlayer player, LivingEntity target, float damage,
 			double armourPierce) {
 		double clamped = Math.max(0.0, Math.min(1.0, armourPierce));
-		float pierced = (float) Math.floor(damage * clamped);
+		float pierced = clamped == 1.0 ? damage : (float) Math.floor(damage * clamped);
 		float normal = damage - pierced;
+		boolean hit = false;
 		if (pierced >= 1.0f) {
 			DamageSource ap = level.damageSources().source(AP_DAMAGE_TYPE, player);
-			target.hurtServer(level, ap, pierced);
+			hit |= target.hurtServer(level, ap, pierced);
 		} else {
 			normal = damage;
 		}
@@ -150,8 +157,9 @@ public final class Hitscan {
 			// Not AP: vanilla armour still applies to non-combat targets, because
 			// g2_bullet is absent from #minecraft:bypasses_armor.
 			DamageSource bullet = level.damageSources().source(DamageKind.BULLET, player, player);
-			target.hurtServer(level, bullet, normal);
+			hit |= target.hurtServer(level, bullet, normal);
 		}
+		return hit;
 	}
 
 	/**

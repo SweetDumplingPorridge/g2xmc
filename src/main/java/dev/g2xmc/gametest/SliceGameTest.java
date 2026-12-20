@@ -185,6 +185,27 @@ public final class SliceGameTest {
 	 * and it is all-or-nothing: an unaffordable or full press spends nothing.
 	 */
 	@GameTest(maxTicks = 40)
+	public void ammoKindsPressAndUpgrade(GameTestHelper helper) {
+		var player = helper.makeMockServerPlayerInLevel();
+		var profile = Profiles.get(player);
+		profile.tech = 17500;
+		profile.scrap = 15;
+		var gun = new ItemStack(G2Items.gunItem("ar"));
+		gun.set(G2Components.RESERVE, 5);
+		var ap = dev.g2xmc.combat.AmmoKind.AP;
+		helper.assertTrue(!WeaponReserve.select(gun, ap), "never relabel a loaded magazine");
+		gun.set(G2Components.MAGAZINE, 0);
+		helper.assertTrue(WeaponReserve.select(gun, ap), "AP compatible");
+		helper.assertTrue(AmmoPressBlock.cast(player, gun, false) && profile.scrap == 0, "ceil paid");
+		helper.assertTrue(!AmmoPressBlock.cast(player, gun, false) && WeaponReserve.of(gun) == 6, "no free cast");
+		helper.assertTrue(WeaponReserve.select(gun, dev.g2xmc.combat.AmmoKind.DEF) && WeaponReserve.of(gun) == 5, "legacy isolated");
+		for (int i = 0; i < 4; i++) helper.assertTrue(AmmoPressBlock.upgrade(player), "upgrade");
+		helper.assertTrue(!AmmoPressBlock.upgrade(player) && profile.tech == 3500, "max level");
+		helper.assertTrue(WeaponReserve.unload(player, gun).changed() && WeaponReserve.state(gun).isEmpty(), "all cleared");
+		helper.succeed();
+	}
+
+	@GameTest(maxTicks = 40)
 	public void ammoPressTurnsScrapPointsIntoTheWeaponsReserve(GameTestHelper helper) {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
 		player.getInventory().clearContent();

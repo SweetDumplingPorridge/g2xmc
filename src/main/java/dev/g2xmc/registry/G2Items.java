@@ -66,6 +66,17 @@ public final class G2Items {
 	/** weaponId -> item, in definition order, for commands and the creative tab. */
 	private static final Map<String, Item> GUNS = collectGuns();
 
+	public static final Map<dev.g2xmc.combat.AmmoKind, Item> ROUNDS = registerRounds();
+
+	private static Map<dev.g2xmc.combat.AmmoKind, Item> registerRounds() {
+		var map = new java.util.EnumMap<dev.g2xmc.combat.AmmoKind, Item>(dev.g2xmc.combat.AmmoKind.class);
+		for (var kind : dev.g2xmc.combat.AmmoKind.values()) {
+			// ammo_light remains legacy currency. Tracers must never auto-convert on login.
+			map.put(kind, register("round_" + kind.id(), Item::new, new Item.Properties().stacksTo(64)));
+		}
+		return Map.copyOf(map);
+	}
+
 	public static final Item AMMO_LIGHT = register("ammo_light",
 			Item::new, new Item.Properties().stacksTo(64));
 

@@ -43,7 +43,7 @@ public final class PlayerProfile {
 
 	/** Field names this build's codec emits; anything else is preserved verbatim. */
 	public static final Set<String> FIELDS = Set.of("schema", "active", "characters", "loadout", "ascension",
-			"credits", "tech", "scrap");
+			"credits", "tech", "scrap", "press_level");
 
 	public int schemaVersion = SCHEMA;
 	public String active = "aya";
@@ -58,6 +58,7 @@ public final class PlayerProfile {
 	public long tech;
 	/** ECO_bullet equivalent, kept as a counter next to the item form. */
 	public long scrap;
+	public int pressLevel;
 	/** Fields of a newer schema, preserved so a save cannot downgrade them away. */
 	private Map<String, Dynamic<?>> unknownFields = Map.of();
 
@@ -71,14 +72,15 @@ public final class PlayerProfile {
 			Codec.INT.optionalFieldOf("ascension", 0).forGetter(p -> p.ascension),
 			Codec.LONG.optionalFieldOf("credits", 0L).forGetter(p -> p.credits),
 			Codec.LONG.optionalFieldOf("tech", 0L).forGetter(p -> p.tech),
-			Codec.LONG.optionalFieldOf("scrap", 0L).forGetter(p -> p.scrap)
+			Codec.LONG.optionalFieldOf("scrap", 0L).forGetter(p -> p.scrap),
+			Codec.intRange(0, 4).optionalFieldOf("press_level", 0).forGetter(p -> p.pressLevel)
 	).apply(instance, PlayerProfile::fromCodec));
 
 	public static final Codec<PlayerProfile> CODEC = SchemaCompat.preservingUnknown(RECORD, FIELDS,
 			PlayerProfile::unknownFields, PlayerProfile::unknownFields);
 
 	private static PlayerProfile fromCodec(int schema, String active, Map<String, CharacterState> characters,
-			WeaponLoadout loadout, int ascension, long credits, long tech, long scrap) {
+			WeaponLoadout loadout, int ascension, long credits, long tech, long scrap, int pressLevel) {
 		PlayerProfile profile = new PlayerProfile();
 		// Never lower the number: after this build saves, the file really is at least
 		// SCHEMA. Never invent a higher one either, so a newer build can still see
@@ -91,6 +93,7 @@ public final class PlayerProfile {
 		profile.credits = credits;
 		profile.tech = tech;
 		profile.scrap = scrap;
+		profile.pressLevel = pressLevel;
 		profile.ensureDefaults();
 		return profile;
 	}

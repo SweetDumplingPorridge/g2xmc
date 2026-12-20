@@ -98,8 +98,9 @@ public final class WeaponActions {
 		// noise event rather than into the loudness, so the model (and the debug
 		// readout) can see the base value and the factor separately.
 		WeaponAttachments attachments = WeaponAttachments.of(stack);
-		Hitscan.fire(player, finalDamage, mc.range(), mc.noise(), attachments.noiseMultiplier(), spread,
-				mc.armourPierce());
+		var ammo = WeaponReserve.active(stack);
+		Hitscan.fire(player, finalDamage * dev.g2xmc.data.AmmoPressRules.damage(ammo), mc.range(), mc.noise(), attachments.noiseMultiplier(), spread,
+				ammo == AmmoKind.AP ? 1.0 : ammo == AmmoKind.HP ? 0.0 : mc.armourPierce(), ammo);
 		// The kick is applied after the shot so the round uses the aim the player
 		// had when the trigger was pulled.
 		if (CombatState.isActive(player.getUUID())) {
@@ -192,7 +193,12 @@ public final class WeaponActions {
 		boolean creative = player.getAbilities().instabuild;
 		int rounds = stack.getOrDefault(G2Components.MAGAZINE, 0);
 		int needed = mc.magazine() - rounds;
-		boolean unlimited = WeaponReserve.unlimited(def, slot);
+		if (rounds == 0 && WeaponReserve.unlimited(def, slot) && WeaponReserve.of(stack) == 0) {
+			WeaponReserve.select(stack, AmmoKind.DEF);
+		}
+		boolean unlimited = WeaponReserve.unlimited(def, slot, stack);
+		if (!creative && !unlimited && WeaponReserve.active(stack) != AmmoKind.DEF && WeaponReserve.of(stack) > 0)
+			needed = Math.min(needed, WeaponReserve.of(stack));
 
 		// A creative player reloads for free, exactly like an unlimited reserve.
 		if (creative || unlimited) {
@@ -208,8 +214,8 @@ public final class WeaponActions {
 			return false;
 		}
 		WeaponReserve.set(stack, WeaponReserve.of(stack) - needed);
-		stack.set(G2Components.MAGAZINE, mc.magazine());
-		player.sendOverlayMessage(Component.literal("已换弹 " + mc.magazine() + "/" + mc.magazine()
+		stack.set(G2Components.MAGAZINE, rounds + needed);
+		player.sendOverlayMessage(Component.literal("已换弹 " + (rounds + needed) + "/" + mc.magazine()
 				+ "  " + WeaponReserve.describe(def, stack, slot)));
 		return true;
 	}
