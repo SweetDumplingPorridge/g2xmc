@@ -38,6 +38,7 @@ public final class DisassemblyScreen extends AbstractContainerScreen<Disassembly
 	private int actionY() { return panelY() + 28; }
 	private int actionW() { return PANEL_W - 32; }
 	private int actionH() { return 18; }
+	private boolean fitsPanel() { return width >= PANEL_W + 8 && height >= PANEL_H + 8; }
 
 	private int slotAt(double mx, double my) {
 		for (int i = 0; i < DisassemblyMenu.SLOTS; i++) {
@@ -74,7 +75,7 @@ public final class DisassemblyScreen extends AbstractContainerScreen<Disassembly
 	public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
 		int px = panelX(), py = panelY();
 		g.fill(0, 0, width, height, 0x8E060B10);
-		if (width < PANEL_W + 8 || height < PANEL_H + 8) {
+		if (!fitsPanel()) {
 			g.text(font, clip(Component.translatable("menu.g2xmc.disassembly.small"), width - 8),
 					4, height / 2, INK, false);
 			return;
@@ -111,6 +112,7 @@ public final class DisassemblyScreen extends AbstractContainerScreen<Disassembly
 	}
 
 	private void send() {
+		if (!fitsPanel()) return;
 		if (minecraft.player == null || minecraft.player.containerMenu != menu) return;
 		int now = minecraft.player.tickCount;
 		if (now - lastRequestTick < 5 || !ClientPlayNetworking.canSend(DisassemblyNetwork.Payload.TYPE)) return;
@@ -129,7 +131,7 @@ public final class DisassemblyScreen extends AbstractContainerScreen<Disassembly
 			onClose();
 			return true;
 		}
-		if (event.button() != 0) return true;
+		if (!fitsPanel() || event.button() != 0) return true;
 		if (actionAt(event.x(), event.y()) && !doubleClick) {
 			send();
 		}
