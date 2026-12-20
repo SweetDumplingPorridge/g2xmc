@@ -26,7 +26,9 @@ package dev.g2xmc.loot;
  * (all 11 S08 rows have main {@code NewEnumerator1}=1 and use
  * {@code NewEnumerator3}=1) it displays left + {@code Round(fraction * 100)} +
  * {@code "%"} + right, using the same food bonus fraction as D162.
- * {@link #displayPercent} and {@link #formatTypeText} preview only that
+ * Unlike the use_food_self HP amount, that UI branch has no FClamp, so D165
+ * keeps {@link #displayPercent} unclamped while {@link #amount} keeps the
+ * original [0, 10000] clamp. {@link #formatTypeText} previews only that
  * branch; actual widget rendering and other branches remain UNVERIFIED.
  */
 public final class S08FoodHeal {
@@ -49,10 +51,16 @@ public final class S08FoodHeal {
 		if (hpMax < 0.0) {
 			throw new IllegalArgumentException("hpMax must be >= 0, was " + hpMax);
 		}
+		double fraction = Math.max(0.0, Math.min(MAX_FRACTION,
+				rawFraction(foodHealSkillGain, foodHealEquipmentGain, bandageHealSuitGain, s3On)));
+		return hpMax * fraction;
+	}
+
+	private static double rawFraction(double foodHealSkillGain, double foodHealEquipmentGain,
+			double bandageHealSuitGain, boolean s3On) {
 		double bonus = 1.0 + foodHealSkillGain + foodHealEquipmentGain + bandageHealSuitGain;
 		double base = BASE_FRACTION + (s3On ? S3_ON_BONUS : 0.0);
-		double fraction = Math.max(0.0, Math.min(MAX_FRACTION, bonus * base));
-		return hpMax * fraction;
+		return bonus * base;
 	}
 
 	public static ResetResult applyFoodHeal(double currentHp, double hpMax, double healAmount,
@@ -72,7 +80,10 @@ public final class S08FoodHeal {
 
 	public static int displayPercent(double foodHealSkillGain, double foodHealEquipmentGain,
 			double bandageHealSuitGain, boolean s3On) {
-		double fraction = amount(1.0, foodHealSkillGain, foodHealEquipmentGain, bandageHealSuitGain, s3On);
+		requireFinite("food_Heal_skill_gain%", foodHealSkillGain);
+		requireFinite("food_Heal_equipment_gain%", foodHealEquipmentGain);
+		requireFinite("bandge_Heal_EQ_suit_gain%", bandageHealSuitGain);
+		double fraction = rawFraction(foodHealSkillGain, foodHealEquipmentGain, bandageHealSuitGain, s3On);
 		return (int) Math.round(fraction * 100.0);
 	}
 
