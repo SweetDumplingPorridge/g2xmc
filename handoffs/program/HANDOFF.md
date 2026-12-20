@@ -89,7 +89,7 @@
 
 | PR | 分支 / worktree | tip | 状态 |
 | --- | --- | --- | --- |
-| **#225** | `data/20261220-s08-food-metadata` / `.wt/d161-s08-food-metadata` | `57d1779` → base `c0f8957` | **Draft**；**D161**：`s08_food_table.json` 11行补 `type_text`/`flavour`/`icon`，保留字面 `{X}` 占位符，严格校验；不解释营养/效果/映射、不接生产；**437 单测/48类、338 GameTest、Python 38 tests**；`{X}`来源/营养/物品注册 NOT RUN |
+| **#225** | `data/20261220-s08-food-metadata` / `.wt/d161-s08-food-metadata` | `9489ff8` → main `235943e` | **已合入**（squash）；**D161**：`s08_food_table.json` 11行补 `type_text`/`flavour`/`icon`，保留字面 `{X}` 占位符，严格校验；不解释营养/效果/映射、不接生产；**437 单测/48类、338 GameTest、Python 38 tests**；`{X}`来源/营养/物品注册 NOT RUN |
 | **#223** | `test/20261220-s08-default-service-consequence` / `.wt/s08-default-service-consequence` | `6de51f8` → main `51ed9d7` | **已合入**（squash）；**D160**：fresh未set附件 default1/ready 经 Service 在level3首次预览即正式候选并清2→7杀到9→第8杀arm→下一杀候选；补 restored(-1)/0 与 javadoc；不接生产/掉落；**437 单测/48类、338 GameTest**；运行 NOT RUN |
 | **#221** | `fix/20261220-s08-talent-default-one` / `.wt/s08-talent-default-one` | `5c26a78` → main `8b6d54b` | **已合入**（squash）；**D159**：`Profiles.S08_FOOD_TALENT` 初始/回退改为 `S08FoodTalent.originalDefault()`（cache1/就绪，对齐原作CDO默认1），核心零态构造保留夹具；不接生产/掉落；**437 单测 / 48 类、337 GameTest**；重登/切角色/掉落 NOT RUN |
 | **#219** | `feat/20261220-s08-save-default-one` / `.wt/s08-save-default-one` | `bcc4e9e` → main `5d96d2e` | **已合入**（squash）；**D158**：原作pak `GG_save_D` CDO 六槽S8默认均1；未接线 `S08CharacterCounts` 默认0→原作1/就绪并更新隔离/部分解码/观察值回归；不接 Profiles/生产/掉落；**437 单测 / 48 类、336 GameTest**；重登/切角色/掉落 NOT RUN |
