@@ -1,14 +1,17 @@
 package dev.g2xmc.loot;
 
+import dev.g2xmc.character.CharacterSwitch;
+import dev.g2xmc.player.PlayerProfile;
 import dev.g2xmc.player.Profiles;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.IntTag;
 import net.minecraft.nbt.NbtOps;
 import net.minecraft.nbt.Tag;
 import net.minecraft.server.level.ServerPlayer;
 
-/** D155: unentangled six-character S08 count shape and documented static save ambiguities. */
+/** D155: six-character S08 count shape, migration, isolation and documented static save ambiguities. */
 public final class S08CharacterCountsGameTest {
 	@GameTest(maxTicks = 40)
 	public void s08CharacterSlotsIsolateAndPreserveDocumentedStaticAmbiguity(GameTestHelper helper) {
@@ -80,15 +83,22 @@ public final class S08CharacterCountsGameTest {
 			rejected = true;
 		}
 		helper.assertTrue(rejected, "unknown character slot lookup must be rejected");
-		// Explicitly show Profiles still uses the single-player prototype attachment.
+		// Profiles now stores the six-slot model; the legacy helpers address the active slot.
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
 		try {
+			Profiles.set(player, new PlayerProfile());
 			Profiles.setS08FoodTalent(player, new S08FoodTalent());
 			Profiles.s08FoodTalent(player).recordEnemyKill(3);
 			helper.assertTrue(Profiles.s08FoodTalent(player).cacheValue() == 1
 							&& !Profiles.s08FoodTalent(player).readyForFoodDrop(),
-					"profiles still holds the single-player D145 prototype, not the six-slot model");
+					"the legacy helper must address the active character's six-slot entry");
+			S08CharacterCounts attached = Profiles.s08CharacterCounts(player);
+			helper.assertTrue(attached.cache("aya") == 1 && !attached.ready("aya")
+							&& attached.cache("mmj") == S08CharacterCounts.DEFAULT_SAVED_COUNT
+							&& attached.ready("mmj"),
+					"writing aya's active slot must leave mmj at default1/ready");
 		} finally {
+			Profiles.set(player, new PlayerProfile());
 			Profiles.setS08FoodTalent(player, new S08FoodTalent());
 		}
 		helper.succeed();
@@ -109,6 +119,192 @@ public final class S08CharacterCountsGameTest {
 			S08CharacterCounts reloaded = S08CharacterCounts.CODEC.parse(NbtOps.INSTANCE, saved).getOrThrow();
 			helper.assertTrue(reloaded.cache("aya") == observed && !reloaded.ready("aya"),
 					"observed count " + observed + " must reload unchanged and not become ready");
+		}
+		helper.succeed();
+	}
+
+	@GameTest(maxTicks = 60)
+	public void legacySingleAttachmentMigratesOnceToFirstActiveCharacterBeforeSwitch(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		try {
+			PlayerProfile profile = new PlayerProfile();
+			profile.active = "aya";
+			Profiles.set(player, profile);
+			player.setAttached(Profiles.S08_FOOD_TALENT,
+					S08FoodTalent.CODEC.parse(NbtOps.INSTANCE, IntTag.valueOf(4)).getOrThrow());
+
+			CharacterSwitch.Result switched = CharacterSwitch.switchTo(player, "mmj", true);
+			helper.assertTrue(switched == CharacterSwitch.Result.SWITCHED,
+					"switching from aya to mmj must succeed, got " + switched);
+			helper.assertTrue("mmj".equals(Profiles.get(player).active),
+					"the active character must now be mmj");
+
+			S08CharacterCounts counts = Profiles.s08CharacterCounts(player);
+			helper.assertTrue(counts.cache("aya") == 4 && !counts.ready("aya"),
+					"the old single attachment must migrate to the first-load active character aya");
+			for (String character : S08CharacterCounts.CHARACTERS) {
+				if (!"aya".equals(character)) {
+					helper.assertTrue(counts.cache(character) == S08CharacterCounts.DEFAULT_SAVED_COUNT
+									&& counts.ready(character),
+							"unmigrated slot " + character + " must stay default1/ready");
+				}
+			}
+			helper.assertFalse(player.hasAttached(Profiles.S08_FOOD_TALENT),
+					"the legacy attachment must be removed after one migration");
+
+			counts.recordEnemyKill("aya", 3);
+			player.setAttached(Profiles.S08_FOOD_TALENT, S08FoodTalent.restored(8));
+			Profiles.get(player);
+			S08CharacterCounts after = Profiles.s08CharacterCounts(player);
+			helper.assertTrue(after.cache("aya") == 5 && !after.ready("aya"),
+					"a duplicate legacy attachment must not overwrite the migrated six-slot state");
+			helper.assertTrue(after.cache("mmj") == 1 && after.ready("mmj"),
+					"the current active slot must not inherit the legacy count on duplicate migration");
+			helper.assertFalse(player.hasAttached(Profiles.S08_FOOD_TALENT),
+					"the duplicate legacy attachment must also be removed");
+		} finally {
+			player.removeAttached(Profiles.S08_FOOD_TALENT);
+			Profiles.set(player, new PlayerProfile());
+		}
+
+		ServerPlayer activeOne = helper.makeMockServerPlayerInLevel();
+		try {
+			PlayerProfile profile = new PlayerProfile();
+			profile.active = "res";
+			Profiles.set(activeOne, profile);
+			activeOne.setAttached(Profiles.S08_FOOD_TALENT,
+					S08FoodTalent.CODEC.parse(NbtOps.INSTANCE, IntTag.valueOf(1)).getOrThrow());
+			S08CharacterCounts migrated = Profiles.s08CharacterCounts(activeOne);
+			helper.assertTrue(migrated.cache("res") == 1 && migrated.ready("res"),
+					"legacy saved value 1 must migrate to res with original load-ready semantics");
+			for (String character : S08CharacterCounts.CHARACTERS) {
+				if (!"res".equals(character)) {
+					helper.assertTrue(migrated.cache(character) == S08CharacterCounts.DEFAULT_SAVED_COUNT
+									&& migrated.ready(character),
+							"other slot " + character + " must stay default1/ready after active-one migration");
+				}
+			}
+			helper.assertFalse(activeOne.hasAttached(Profiles.S08_FOOD_TALENT),
+					"active-one migration must remove the legacy attachment");
+		} finally {
+			activeOne.removeAttached(Profiles.S08_FOOD_TALENT);
+			Profiles.set(activeOne, new PlayerProfile());
+		}
+		helper.succeed();
+	}
+
+	@GameTest(maxTicks = 60)
+	public void attachedSixSlotsStayIndependentAcrossCharacterSwitches(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		try {
+			Profiles.set(player, new PlayerProfile());
+			Profiles.setS08FoodTalent(player, S08FoodTalent.restored(2));
+			S08CharacterCounts counts = Profiles.s08CharacterCounts(player);
+			helper.assertTrue(counts.cache("aya") == 2 && !counts.ready("aya"),
+					"setS08FoodTalent must replace aya's slot with cache2/unready");
+			helper.assertTrue(counts.cache("mmj") == 1 && counts.ready("mmj"),
+					"mmj's untouched slot must remain default1/ready");
+
+			helper.assertTrue(CharacterSwitch.switchTo(player, "mmj", true)
+							== CharacterSwitch.Result.SWITCHED,
+					"switch to mmj must succeed");
+			helper.assertTrue(Profiles.s08FoodTalent(player).cacheValue() == 1
+							&& Profiles.s08FoodTalent(player).readyForFoodDrop(),
+					"after switching, the legacy helper must read mmj's default1/ready slot");
+
+			S08FoodTalent mmjSlot = new S08FoodTalent();
+			for (int kill = 0; kill < 4; kill++) {
+				helper.assertFalse(mmjSlot.recordEnemyKill(1),
+						"level 1 must not arm during mmj's first four kills, kill " + kill);
+			}
+			Profiles.setS08FoodTalent(player, mmjSlot);
+			helper.assertTrue(counts.cache("mmj") == 4 && !counts.ready("mmj")
+							&& counts.cache("aya") == 2 && !counts.ready("aya"),
+					"writing mmj's active slot must not modify aya's separate slot");
+
+			helper.assertTrue(CharacterSwitch.switchTo(player, "aya", true)
+							== CharacterSwitch.Result.SWITCHED,
+					"switch back to aya must succeed");
+			helper.assertTrue(Profiles.s08FoodTalent(player).cacheValue() == 2
+							&& !Profiles.s08FoodTalent(player).readyForFoodDrop(),
+					"switching back to aya must expose its preserved cache2/unready slot");
+			for (String character : S08CharacterCounts.CHARACTERS) {
+				if (!"aya".equals(character) && !"mmj".equals(character)) {
+					helper.assertTrue(counts.cache(character) == S08CharacterCounts.DEFAULT_SAVED_COUNT
+									&& counts.ready(character),
+							"untouched slot " + character + " must stay default1/ready");
+				}
+			}
+		} finally {
+			Profiles.set(player, new PlayerProfile());
+		}
+		helper.succeed();
+	}
+
+	@GameTest(maxTicks = 60)
+	public void codecReloadSeparatesDefaultOneFromReadyAndReloadsAttachment(GameTestHelper helper) {
+		S08CharacterCounts counts = new S08CharacterCounts();
+		S08FoodTalent cacheOneUnready = new S08FoodTalent();
+		helper.assertFalse(cacheOneUnready.recordEnemyKill(1),
+				"the zero fixture's first level-1 kill must stay below threshold");
+		helper.assertTrue(cacheOneUnready.cacheValue() == 1
+						&& !cacheOneUnready.readyForFoodDrop(),
+				"cache1/unready must be distinct from the default cache1/ready slot");
+		counts.setSlot("mmj", cacheOneUnready);
+		counts.recordEnemyKill("aya", 3);
+		for (int kill = 0; kill < 8; kill++) {
+			helper.assertFalse(counts.recordEnemyKill("nue", 3),
+					"nue must not arm before its 9th level-3 kill, kill " + (kill + 1));
+		}
+		helper.assertTrue(counts.recordEnemyKill("nue", 3)
+						&& counts.cache("aya") == 2 && !counts.ready("aya")
+						&& counts.cache("mmj") == 1 && !counts.ready("mmj")
+						&& counts.cache("nue") == 1 && counts.ready("nue"),
+				"fixture states must distinguish cache2/unready, cache1/unready and cache1/ready");
+
+		Tag saved = S08CharacterCounts.CODEC.encodeStart(NbtOps.INSTANCE, counts).getOrThrow();
+		S08CharacterCounts reloaded = S08CharacterCounts.CODEC.parse(NbtOps.INSTANCE, saved).getOrThrow();
+		helper.assertTrue(reloaded.cache("aya") == 2 && !reloaded.ready("aya")
+						&& reloaded.cache("mmj") == 1 && !reloaded.ready("mmj")
+						&& reloaded.cache("nue") == 1 && reloaded.ready("nue")
+						&& reloaded.cache("yuk") == 1 && reloaded.ready("yuk")
+						&& reloaded.cache("ten") == 1 && reloaded.ready("ten")
+						&& reloaded.cache("res") == 1 && reloaded.ready("res"),
+				"codec reload must preserve separate cache and ready for all six slots");
+
+		CompoundTag legacyOne = new CompoundTag();
+		legacyOne.putInt("aya", 1);
+		S08CharacterCounts fromLegacyOne = S08CharacterCounts.CODEC.parse(
+				NbtOps.INSTANCE, legacyOne).getOrThrow();
+		helper.assertTrue(fromLegacyOne.cache("aya") == 1 && fromLegacyOne.ready("aya")
+						&& fromLegacyOne.cache("mmj") == 1 && fromLegacyOne.ready("mmj"),
+				"legacy single-integer slot 1 must keep original load-ready semantics");
+		CompoundTag invalidReady = new CompoundTag();
+		CompoundTag invalidSlot = new CompoundTag();
+		invalidSlot.putInt("cache", 2);
+		invalidSlot.putBoolean("ready", true);
+		invalidReady.put("aya", invalidSlot);
+		helper.assertTrue(S08CharacterCounts.CODEC.parse(NbtOps.INSTANCE, invalidReady).isError(),
+				"ready with cache != 1 must be rejected");
+
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		try {
+			PlayerProfile profile = new PlayerProfile();
+			profile.active = "mmj";
+			Profiles.set(player, profile);
+			player.setAttached(Profiles.S08_CHARACTER_COUNTS, reloaded);
+			helper.assertTrue(Profiles.s08FoodTalent(player).cacheValue() == 1
+							&& !Profiles.s08FoodTalent(player).readyForFoodDrop(),
+					"the reloaded attachment must expose mmj's cache1/unready slot as active");
+			helper.assertTrue(CharacterSwitch.switchTo(player, "aya", true)
+							== CharacterSwitch.Result.SWITCHED,
+					"switch to aya must succeed on the reloaded attachment");
+			helper.assertTrue(Profiles.s08FoodTalent(player).cacheValue() == 2
+							&& !Profiles.s08FoodTalent(player).readyForFoodDrop()
+							&& Profiles.s08CharacterCounts(player).ready("nue"),
+					"the reloaded attachment must expose aya cache2/unready and keep nue ready");
+		} finally {
+			Profiles.set(player, new PlayerProfile());
 		}
 		helper.succeed();
 	}

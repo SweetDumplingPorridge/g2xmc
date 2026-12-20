@@ -17,10 +17,9 @@ import net.minecraft.util.RandomSource;
  * and inclusive index range with a caller-supplied fixed seed and the formal
  * D146 food table, returning only a candidate global id.
  *
- * <p>This is an unattached prototype: it does not apply talent unlock/level,
- * mutate any player/state, spawn items, touch NecromorphLoot, choose the
- * original engine RNG stream, or register food items. Production wiring,
- * nutrition/effects and item definitions remain NOT RUN.
+ * <p>The server death adapter in {@link S08FoodService} supplies an entity
+ * seed and handles spawning and persistence separately. This pure selection
+ * does not rely on reproducing the original engine's RNG stream.
  */
 public final class S08FoodDrop {
 	public record Result(boolean selected, int foodGlobalId) {

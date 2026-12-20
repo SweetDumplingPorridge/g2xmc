@@ -21,6 +21,15 @@ import java.util.List;
  * backpack rows, so non-local calls return consumed=false with no heal,
  * application or displayed percent. Inputs are validated before any early
  * return, and {@link Preview} enforces index/null invariants.
+ * <p>WP3 C1 static evidence: original {@code USE_check_can_use_food?}
+ * (Export 3112) ORs {@code ragdoll_stop_input}, {@code Is_death?},
+ * {@code Is_down/GetUp_anim}, {@code resistence_anim} and {@code Is_using?}
+ * in that order, then negates the result to produce {@code can_use?}.
+ * {@link #canUseFood(UseGate)} models that pure boolean gate; the real source
+ * and runtime meaning of the five inputs remain UNVERIFIED/NOT RUN. The
+ * existing overload delegates with all five inputs false, preserving its old
+ * behavior, while the {@link UseGate} overload evaluates the gate before food
+ * selection and returns the rejected preview without consuming or healing.
  */
 public final class FoodUsePreview {
 	public record Preview(boolean consumed, int backpackIndex, double healAmount,
@@ -38,13 +47,35 @@ public final class FoodUsePreview {
 		}
 	}
 
+	/** Five original inputs ORed, in order, by {@code USE_check_can_use_food?}. */
+	public record UseGate(boolean ragdollStopInput, boolean isDeath,
+			boolean isDownGetUpAnim, boolean resistanceAnim, boolean isUsing) {
+	}
+
 	private FoodUsePreview() {
+	}
+
+	public static boolean canUseFood(UseGate gate) {
+		if (gate == null) {
+			throw new IllegalArgumentException("gate must not be null");
+		}
+		return !(gate.ragdollStopInput() || gate.isDeath() || gate.isDownGetUpAnim()
+				|| gate.resistanceAnim() || gate.isUsing());
 	}
 
 	public static Preview previewUse(List<FoodBackpackSelection.Candidate> backpack,
 			double currentHp, double hpMax, double foodHealSkillGain, double foodHealEquipmentGain,
 			double bandageHealSuitGain, boolean s3On, boolean locallyControlled, boolean isDown,
 			boolean isDownGetUpAnim, boolean tenDownSkillStart) {
+		return previewUse(backpack, currentHp, hpMax, foodHealSkillGain, foodHealEquipmentGain,
+				bandageHealSuitGain, s3On, locallyControlled, isDown, isDownGetUpAnim,
+				tenDownSkillStart, new UseGate(false, false, false, false, false));
+	}
+
+	public static Preview previewUse(List<FoodBackpackSelection.Candidate> backpack,
+			double currentHp, double hpMax, double foodHealSkillGain, double foodHealEquipmentGain,
+			double bandageHealSuitGain, boolean s3On, boolean locallyControlled, boolean isDown,
+			boolean isDownGetUpAnim, boolean tenDownSkillStart, UseGate gate) {
 		requireFinite("currentHp", currentHp);
 		requireFinite("hpMax", hpMax);
 		requireFinite("food_Heal_skill_gain%", foodHealSkillGain);
@@ -53,14 +84,15 @@ public final class FoodUsePreview {
 		if (hpMax < 0.0) {
 			throw new IllegalArgumentException("hpMax must be >= 0, was " + hpMax);
 		}
+		if (!canUseFood(gate)) {
+			return rejected(currentHp);
+		}
 		if (!locallyControlled) {
-			return new Preview(false, -1, 0.0,
-					new S08FoodHeal.ResetResult(false, currentHp), 0);
+			return rejected(currentHp);
 		}
 		int backpackIndex = FoodBackpackSelection.firstConsumableFoodIndex(backpack);
 		if (backpackIndex < 0) {
-			return new Preview(false, -1, 0.0,
-					new S08FoodHeal.ResetResult(false, currentHp), 0);
+			return rejected(currentHp);
 		}
 		double healAmount = S08FoodHeal.amount(
 				hpMax, foodHealSkillGain, foodHealEquipmentGain, bandageHealSuitGain, s3On);
@@ -69,6 +101,11 @@ public final class FoodUsePreview {
 		int displayedPercent = S08FoodHeal.displayPercent(
 				foodHealSkillGain, foodHealEquipmentGain, bandageHealSuitGain, s3On);
 		return new Preview(true, backpackIndex, healAmount, application, displayedPercent);
+	}
+
+	private static Preview rejected(double currentHp) {
+		return new Preview(false, -1, 0.0,
+				new S08FoodHeal.ResetResult(false, currentHp), 0);
 	}
 
 	private static void requireFinite(String name, double value) {

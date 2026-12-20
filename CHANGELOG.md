@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Connected S08 drops, six character counters, held and backpack food consumption, healing, cooldown reduction and tooltip previews. The owner also authorized the arena without bosses, persistent M2 settlement with an admin-only payment screen, and the original Aya 3 / MMJ 2 skill layout.
+
 - Registered 1,516 catalogue items with inherited models and 515 configurable recycle values. Original equipment quality codes determine pricing.
 
 - Added a bilingual field guide (U), filtered debug noise by dimension and blocked hidden disassembly controls.
