@@ -166,6 +166,7 @@
 | [D163](#d163--p4-s08-食物恢复应用reset_hp_step-门禁与夹取只读预览) | 2026-12-19 | P4 效果应用片：解码 `reset_HP_step`（入口533120/块20434–20454）食物调用 `(amount,false,false)` 的本地受控/倒地门禁、check_gain=false ×1.0、`clamp(HP_current+amount,0,HP_max)` 与 `set_HP_current`/`OFL_HP_check`；扩展只读 `S08FoodHeal.applyFoodHeal` 与 GameTest | 已实现（已合入 #229 `061d864`）；`ResetResult` + `applyFoodHeal` + GameTest 第2条；437 单测 / 48 类、340 GameTest；真实网络同步/OFL/冷却/物品/运行时 NOT RUN |
 | [D164](#d164--p4-s08-食物-x-占位符-ui-百分比替换只读预览) | 2026-12-19 | P4 展示证据片：解码 `UI_item_hovered.update_block_4` 与主/使用枚举定义，确认全部11个S08食物走主枚举ordinal1/使用ordinal1分支，`{X}`替换为 `Round(100×食物恢复比例)+"%"`；扩展只读 `S08FoodHeal.displayPercent`/`formatTypeText` + GameTest 第3条，并更新正式表 note | 已实现（已合入 #231 `1f1e50d`）；437 单测 / 48 类、341 GameTest、Python 38 tests；真实控件渲染/其他分支/物品/运行时 NOT RUN |
 | [D165](#d165--p4-s08-食物-ui-百分比无-fclamp-保真修正) | 2026-12-19 | P4 审核 P3 修正：`UI_item_hovered.update_block_4` 百分比分支无 FClamp；拆出 `rawFraction`，`displayPercent` 不再经 `amount()` 夹取，`amount` 仍保留 HP 恢复的 `[0,10000]` FClamp；补负加成/大加成分歧回归 | 已实现（已合入 #233 `80f9991`）；`S08FoodHeal` + GameTest 断言；437 单测 / 48 类、341 GameTest、Python 38 tests；运行/控件/物品 NOT RUN |
+| [D166](#d166--p4-s08-食物-ui-百分比-finite-与-null-测试硬化) | 2026-12-19 | P4 测试硬化：`displayPercent` 补 NaN/±Infinity 三个输入拒绝断言，`formatTypeText` 补 null 类型拒绝断言；无生产行为变化 | 已实现（Draft PR，分支 `test/20261220-s08-food-heal-percent-hardening`，基线 `03f97f8`）；GameTest 断言扩充；437 单测 / 48 类、341 GameTest；运行 NOT RUN |
 
 ---
 
@@ -4104,3 +4105,12 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
 - **测试/验证**：`S08FoodHealGameTest` 第3条增断言：`displayPercent(-2,0,0,false) == -5`（无下夹取）；`displayPercent(2_000_000,0,0,false) == 10_000_005`（无上夹取）；同时 `amount(100,-2,…)=0`、`amount(100,2_000_000,…)=1,000,000`（HP 恢复仍保留 FClamp）；原有 5/7/6/8/5.05/5.95 与文本替换断言保持。本机 **437 单测 / 48 类、`All 341 required tests passed`**、Python **38 tests OK**；反向验证临时在 `displayPercent` 恢复 clamp → GameTest 精确失败 “UI percent branch has no FClamp; negative bonus must stay -5”，恢复后 341/341。
 - **NOT RUN/UNVERIFIED**：真实 UI 渲染/字体/本地化/多占位符、`S3_on`/`S26_on` 来源值、增益变量运行时值/单位、其他 main/use/misc 分支、Round 恰好 .5 边界、icon/纹理/语言、物品定义/注册/消耗、真实吃食物/HP 恢复、死亡/掉落接线、`S8_on`、重登/切角色、RNG、多人/存档重启/客户端/1.0.54。
 - **编号说明**：D164 已占用；本条按 **D165** 落地；下一号 **D166**。
+
+## D166 — P4 S08 食物 UI 百分比 finite 与 null 测试硬化
+
+- **日期**：2026-12-19
+- **背景**：D164/D165 审核 P3 指出 `displayPercent` 的 finite 输入拒绝与 `formatTypeText` 的 null 输入未覆盖（仅测了空白字符串/缺占位符）。本片只补测试断言，不改生产实现、资源、控件、物品、掉落或客户端；`{X}` 多占位符、Round .5 边界等仍保持 NOT RUN。
+- **实现/测试**：`S08FoodHealGameTest` 第3条新增：`formatTypeText(null, …)` 以 “S08 food type_text must not be blank” 拒绝；`displayPercent` 的 `food_Heal_skill_gain%=NaN`、`food_Heal_equipment_gain%=+Infinity`、`bandge_Heal_EQ_suit_gain%=-Infinity` 分别以对应 “must be finite” 消息拒绝。未改 `S08FoodHeal` 代码。
+- **验证**：本机 **437 单测 / 48 类、`All 341 required tests passed`**（无新增条数）；反向验证临时移除 `displayPercent` 三个 finite 检查 → GameTest 精确失败 “invalid S08 food heal input must be rejected: food_Heal_skill_gain% must be finite”，恢复后 341/341。
+- **NOT RUN/UNVERIFIED**：真实 UI 渲染/字体/本地化/多占位符、`S3_on`/`S26_on` 来源值、增益变量运行时值/单位、其他 main/use/misc 展示分支、Round 恰好 .5 边界、icon/纹理/语言、物品定义/注册/消耗、真实吃食物/HP 恢复、死亡/掉落接线、`S8_on`、重登/切角色、RNG、多人/存档重启/客户端/1.0.54。
+- **编号说明**：D165 已占用；本条按 **D166** 落地；下一号 **D167**。

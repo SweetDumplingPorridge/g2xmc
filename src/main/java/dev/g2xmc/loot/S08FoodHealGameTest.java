@@ -114,8 +114,16 @@ public final class S08FoodHealGameTest {
 				"original 668 type_text must preview with {X} replaced by 5%");
 		expectRejected(helper, "S08 food type_text must not be blank", () ->
 				S08FoodHeal.formatTypeText(" ", 0.0, 0.0, 0.0, false));
+		expectRejected(helper, "S08 food type_text must not be blank", () ->
+				S08FoodHeal.formatTypeText(null, 0.0, 0.0, 0.0, false));
 		expectRejected(helper, "S08 food type_text must contain the literal {X} placeholder", () ->
 				S08FoodHeal.formatTypeText("no placeholder", 0.0, 0.0, 0.0, false));
+		expectRejected(helper, "food_Heal_skill_gain% must be finite", () ->
+				S08FoodHeal.displayPercent(Double.NaN, 0.0, 0.0, false));
+		expectRejected(helper, "food_Heal_equipment_gain% must be finite", () ->
+				S08FoodHeal.displayPercent(0.0, Double.POSITIVE_INFINITY, 0.0, false));
+		expectRejected(helper, "bandge_Heal_EQ_suit_gain% must be finite", () ->
+				S08FoodHeal.displayPercent(0.0, 0.0, Double.NEGATIVE_INFINITY, false));
 		helper.succeed();
 	}
 
