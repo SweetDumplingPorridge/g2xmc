@@ -44,6 +44,7 @@
   - [x] **D167**：解码 `item_use_and_destroy_food` 食物候选过滤（main1/use1且不在特殊排除表[40,168,197,216,225,256,266,625]）；新增只读 `FoodBackpackSelection` + GameTest；**437 单测 / 48 类、342 GameTest**；背包/物品/UI/消耗/掉落 NOT RUN。
   - [x] **D168**：只读 `FoodUsePreview` 组合D167选择→D162恢复量→D163 `reset_HP_step`门禁/夹取→D164百分比显示，并新增 GameTest；无新原证据/不接背包/物品/UI/HP/资源；**437 单测 / 48 类、343 GameTest**；真实顺序/消耗/物品/掉落 NOT RUN。
   - [x] **D169**：D168 P3修正：`FoodUsePreview` 非本地受控在选择前直接不消费/heal0/percent0；前置输入校验与 `Preview` 构造约束；补断言；不接玩法/资源/物品/UI；**437 单测 / 48 类、343 GameTest**；运行 NOT RUN。
+  - [x] **D170**：解码 `LOCO_remove_EQ_from_backpack`（Export2535）首个 item_index 匹配 `Array_Remove` 整行与保存/索引/绷带计数更新；扩展只读 `removeFirstByItemIndex`/`RemovalResult` + GameTest；**437 单测 / 48 类、344 GameTest**；真实移除/堆叠/保存/UI/物品/掉落 NOT RUN。
   - [ ] 外部漏斗从拆解机抽取规则（Owner 明确未定义；当前 `canTakeItemThroughFace=false`），以及真实专服/客户端/世界重启/双客户端验收。
   - 不改现有弹药台 `3 scrap → 6 发`（`GameplayData.economyRules()`）。
 - **#118 Owner 新裁决（2026-12-19T06:41:09Z）：保底完全按原作、不自创**（已回复调查证据：评论 `7863635760`）：

@@ -89,6 +89,7 @@
 
 | PR | 分支 / worktree | tip | 状态 |
 | --- | --- | --- | --- |
+| **#243** | `feat/20261220-food-backpack-removal` / `.wt/s08-food-backpack-removal` | `cef289c` → base `b835c7a` | **Draft**；**D170**：解码 `LOCO_remove_EQ_from_backpack`（Export2535）首个 item_index 匹配 `Array_Remove` 整行+后续保存/索引/UI侧效应；扩展只读 `removeFirstByItemIndex`/`RemovalResult` + GameTest第2条（+1）；不接背包/存档/UI；**437单测/48类、344 GameTest**；真实移除/堆叠/保存/运行 NOT RUN |
 | **#241** | `fix/20261220-food-use-preview-local-gate` / `.wt/s08-food-use-preview-local-gate` | `57fc6a3` → main `40bb725` | **已合入**（squash）；**D169**：D168 P3修正：`FoodUsePreview` 非本地受控在选择前直接返回不消费/heal0/percent0；前置输入校验+Preview构造约束+断言；不接玩法/资源/物品/UI；**437单测/48类、343 GameTest**；运行 NOT RUN |
 | **#239** | `feat/20261220-food-use-preview` / `.wt/s08-food-use-preview` | `ac44126` → main `4a15093` | **已合入**（squash）；**D168**：只读 `FoodUsePreview` 组合D167选择→D162量→D163门禁/夹取→D164百分比；GameTest新1条（+1）；无新证据/不接背包/物品/UI/HP/资源；**437单测/48类、343 GameTest**；真实顺序/消耗/物品/掉落 NOT RUN |
 | **#237** | `feat/20261220-food-backpack-selection` / `.wt/s08-food-backpack-selection` | `b93e5ac` → main `3a0b4f9` | **已合入**（squash）；**D167**：解码 `item_use_and_destroy_food` 食物候选过滤（main1/use1且不在特殊排除表[40,168,197,216,225,256,266,625]）；新增只读 `FoodBackpackSelection` + GameTest（fabric.mod.json，+1）；不接背包/物品/UI；**437单测/48类、342 GameTest**；真实消耗/物品/掉落/运行 NOT RUN |

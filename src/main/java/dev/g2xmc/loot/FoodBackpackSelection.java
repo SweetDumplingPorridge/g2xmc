@@ -1,5 +1,6 @@
 package dev.g2xmc.loot;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 
@@ -19,6 +20,17 @@ import java.util.Objects;
  * backpack widget is valid). None of the 11 S08 food ids are in the excluded
  * array. This class models only the pure filter/order; backpack mutation, UI
  * updates, item definitions/registration and runtime behavior are not wired.
+ * <p>D170 static evidence: original {@code LOCO_remove_EQ_from_backpack}
+ * (Export 2535) requires local control, reloads backpack, scans
+ * {@code EQ_backpack_array} in order comparing {@code item_index_2} against
+ * the input row, calls {@code Array_Remove} on the first matching position
+ * (removing that entry, not decrementing a count), then calls
+ * {@code item_save_backpack(false)},
+ * {@code item_bag_array_index_change_single(item_index_cache, -1)},
+ * {@code EQ_clear_and_fit_bag_array()}, {@code item_update_bandage_count()} and
+ * {@code UI_update_bandage_count(bandage_count)}. {@link #removeFirstByItemIndex}
+ * previews only the first-match removal on a copy; persistence/index-map/UI
+ * side effects and runtime are not modeled.
  */
 public final class FoodBackpackSelection {
 	public static final int FOOD_MAIN_CLASS_ORDINAL = 1;
@@ -27,6 +39,18 @@ public final class FoodBackpackSelection {
 			List.of(40, 168, 197, 216, 225, 256, 266, 625);
 
 	public record Candidate(int itemIndexState, int mainClassOrdinal, int useClassOrdinal) {
+	}
+
+	public record RemovalResult(boolean removed, int removedBackpackIndex, List<Candidate> remaining) {
+		public RemovalResult {
+			if (removed && removedBackpackIndex < 0) {
+				throw new IllegalArgumentException("removed=true requires removedBackpackIndex >= 0");
+			}
+			if (!removed && removedBackpackIndex != -1) {
+				throw new IllegalArgumentException("removed=false requires removedBackpackIndex == -1");
+			}
+			remaining = List.copyOf(Objects.requireNonNull(remaining, "remaining"));
+		}
 	}
 
 	private FoodBackpackSelection() {
@@ -47,5 +71,18 @@ public final class FoodBackpackSelection {
 			}
 		}
 		return -1;
+	}
+
+	public static RemovalResult removeFirstByItemIndex(List<Candidate> backpack, int itemIndexState) {
+		Objects.requireNonNull(backpack, "backpack");
+		for (int index = 0; index < backpack.size(); index++) {
+			Candidate candidate = Objects.requireNonNull(backpack.get(index), "candidate");
+			if (candidate.itemIndexState() == itemIndexState) {
+				List<Candidate> remaining = new ArrayList<>(backpack);
+				remaining.remove(index);
+				return new RemovalResult(true, index, remaining);
+			}
+		}
+		return new RemovalResult(false, -1, backpack);
 	}
 }
