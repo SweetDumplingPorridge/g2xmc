@@ -171,6 +171,7 @@
 | [D168](#d168--p4-食物使用静态顺序组合预览foodusepreview) | 2026-12-19 | P4 组合预览：按 D167选择→D162恢复量→D163 `reset_HP_step`门禁/夹取→D164百分比显示 的顺序新增未接线只读 `FoodUsePreview` 与 GameTest；无新原证据、不接背包/物品/UI/玩家HP | 已实现（已合入 #239 `4a15093`）；`FoodUsePreview` + GameTest（fabric.mod.json，+1条）；437 单测 / 48 类、343 GameTest；真实顺序/消耗/UI/物品/掉落 NOT RUN |
 | [D169](#d169--p4-食物使用预览非本地受控门禁提前p3-修正) | 2026-12-19 | P4 审核 P3 修正：原 `item_use_and_destroy_food` 语句4–5先校验 `IsLocallyControlled`，非本地不选择/不消费；`FoodUsePreview` 提前本地门禁，前置输入校验并强化 `Preview` 构造约束；补断言 | 已实现（已合入 #241 `40bb725`）；`FoodUsePreview` + GameTest 断言；437 单测 / 48 类、343 GameTest；真实调用/消耗/物品/运行时 NOT RUN |
 | [D170](#d170--p4-食物背包移除loco_remove_eq_from_backpack-静态原型) | 2026-12-19 | P4 移除证据片：解码 `LOCO_remove_EQ_from_backpack`（Export 2535），本地受控下按背包顺序匹配 `item_index_2` 后 `Array_Remove` 删除首个整行并调用保存/索引调整/清空重排/绷带计数更新；扩展只读 `removeFirstByItemIndex`/`RemovalResult` + GameTest，不接背包/存档/UI | 已实现（已合入 #243 `8521165`）；437 单测 / 48 类、344 GameTest；真实数组移除/保存/索引/UI/掉材/运行 NOT RUN |
+| [D171](#d171--p4-排除特殊-item_index-与原装备目录证据关联回归) | 2026-12-19 | P4 证据回归：8 个特殊排除 item_index_state 在原解码 equipment 行均为 rarity NewEnumerator7，且在正式 catalogue.json 中均为对应 source_row/quality6 装备；11个S08食物id与装备目录无碰撞；仅新增 GameTest 断言 | 已实现（Draft PR，分支 `test/20261220-excluded-special-catalogue-evidence`，基线 `4884255`）；GameTest +1；437 单测 / 48 类、345 GameTest；运行 NOT RUN |
 
 ---
 
@@ -4155,3 +4156,12 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
 - **测试/验证**：`FoodBackpackSelectionGameTest` 新增第2条：混合背包 [998,668,672,668] 移除668返回 removed=true/index1/remaining[998,672,668]，原输入仍4项且索引1为668；缺失714返回 removed=false/-1/同内容；空背包返回无移除；`RemovalResult(false,-2,[])` 被拒绝。本机 **437 单测 / 48 类、`All 344 required tests passed`**；反向验证临时跳过 `remaining.remove(index)` → GameTest 精确失败 “removal must delete the first matching item_index row and keep the duplicate”，恢复后 344/344。
 - **NOT RUN/UNVERIFIED**：真实 `EQ_backpack_array`/堆叠数量、`item_load_backpack`/`item_save_backpack`/`item_bag_array_index_change_single`/`EQ_clear_and_fit_bag_array`/`item_update_bandage_count`/`UI_update_bandage_count` 运行时、无匹配路径的 item_index_cache=0 后续行为、真实背包/UI 刷新、物品定义/注册/消耗、真实吃食物/HP 恢复、死亡/掉落接线、`S8_on`、重登/切角色、RNG、多人/存档重启/客户端/1.0.54。
 - **编号说明**：D169 已占用；本条按 **D170** 落地；下一号 **D171**。
+
+## D171 — P4 排除特殊 item_index 与原装备目录证据关联回归
+
+- **日期**：2026-12-19
+- **背景**：D167 特殊排除表 `[40,168,197,216,225,256,266,625]` 来自 Export 2714，但此前只记录为整数；本片核对原 decoded `item_tables.equipment` 与正式 `catalogue.json`：这 8 个 id 都不是 use/misc/upgrade 行，全部在 equipment 表中为 `rarity_enum = NewEnumerator7`，且在 `catalogue.json` 中分别对应 `eq_0040/0168/0197/0216/0225/0256/0266/0625`（`source_row` 对齐、`quality=6`、slot 混合 glove/weapon/jacket/mage）；11 个 S08 food id（668/672/674/675/676/680/681/682/691/692/714）均大于装备目录最大 source_row 666 且无 `eq_XXXX` 碰撞。说明该特殊排除表针对原特殊装备 id，而不是 S08 食物；仅作证据回归，不改代码常量、背包、物品、UI、掉落或玩法。
+- **实现/测试**：`FoodBackpackSelectionGameTest` 新增第3条 `excludedSpecialStatesAreQualitySixEquipmentInFormalCatalogue`：对固定 8 个 id 断言仍存在于 `EXCLUDED_SPECIAL_INDEX_STATES`，并在 `GameplayData.catalogue().item("eq_%04d")` 存在且 `sourceRow==id`、`quality==6`；对 11 个 S08 id 断言 catalogue 无对应装备碰撞。无生产实现改动，`fabric.mod.json` 未变。
+- **验证**：本机 **437 单测 / 48 类、`All 345 required tests passed`**；反向验证临时从 `EXCLUDED_SPECIAL_INDEX_STATES` 移除 625 → 新 GameTest 精确失败 “excluded special id 625 must remain in the original exclusion list”（共3条失败，含既有常量/过滤断言），恢复后 345/345。
+- **NOT RUN/UNVERIFIED**：排除表在真实背包/物品使用/UI 中的运行时作用、实际存档内这些特殊装备行的 main/use 类值、真实背包顺序/堆叠/移除/保存/UI、物品定义/注册/消耗、真实吃食物/HP 恢复、掉落/死亡接线、`S8_on`、重登/切角色、RNG、多人/存档重启/客户端/1.0.54。
+- **编号说明**：D170 已占用；本条按 **D171** 落地；下一号 **D172**。

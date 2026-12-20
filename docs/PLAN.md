@@ -297,6 +297,11 @@ Owner ruling recorded for the disassembly workstation (D129 first slice):
   onto each rolled stack deterministically from the same seed. It is an
   unattached prototype; production drops, pity, cohort mapping, level gates,
   item definitions/registration and clients remain NOT RUN.
+- D171 status: evidence-link regression: all 8 D167 excluded special item
+  index states are equipment rows in the original decoded equipment table
+  (rarity NewEnumerator7) and in formal catalogue.json with matching source_row
+  and quality=6; all 11 S08 ids do not collide with catalogue equipment rows.
+  Test-only change; runtime exclusion/item behavior remains NOT RUN.
 - D170 status: decoded original `LOCO_remove_EQ_from_backpack` (Export 2535):
   local-control gate, sequential item_index matching, Array_Remove first
   matching row, then save/index-change/fit/bandage-count UX calls. Added
