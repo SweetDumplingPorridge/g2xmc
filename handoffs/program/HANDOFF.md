@@ -1,9 +1,17 @@
 # 程序组交接（program / `g2-program`）
 
+## 2026-12-20 · 接手基线
+
+从 `8737d23`（#249，产品 `e01047d`）开始，按 [工作包](../gpt/HANDOFF.md) 推进。
+本机 JDK 25 全量复跑 437 项单测（48 类）、346 项必跑 GameTest、38 项 Python 测试。
+真实客户端、专服、多人与重启未验收。缺证据的参数按 D173 区分原始值和 MC 适配。
+WP0 新增 5 项 JUnit 和 12 项 Python 回归，恢复反向探针后共 442 / 346 / 50 项通过。详见根 PROGRESS.md。
+下文保留各阶段的历史 SHA 和验证记录。
+
 > 只由程序组维护。启动顺序：`AGENTS.md` → `PROMPT.md` → 本文件 → `PLAN.md` → `TODO.md`。
 > `HANDOFF.md`（仓库根）只是跨组索引，不要把本文件内容写回去。
 
-## 基线（2026-12-16）
+## 历史基线（2026-12-16）
 
 - 仓库：本仓库（根目录由操作者决定，下称 `<repo>`），GitHub `SweetDumplingPorridge/g2xmc`。
 - **当前 `main` = `eb48b8f`**（`feat: wire disassembly menu to machine container and ledger (D130) (#163)`）：

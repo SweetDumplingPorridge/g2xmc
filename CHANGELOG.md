@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Maintenance
+
+- Validate internal XLSX worksheet targets and detect duplicate or dangling
+  decision numbers in the program handoff. Keep the existing workbook budgets.
+
+- Refresh the player controls, test checklist and development handoff against
+  D172. Separate decoded facts from configurable Minecraft rules (D173).
+
 格式参考 [Keep a Changelog](https://keepachangelog.com/)，版本遵循 `0.MINOR.PATCH`。
 
 ### Security (issue #25)

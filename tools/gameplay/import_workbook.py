@@ -18,7 +18,7 @@ column: the workbook disagrees with the raw data on two rows (see the report in
 the commit message), and the raw dump is the primary source.
 
 Usage:
-  python tools/gameplay/import_workbook.py [--xlsx PATH] [--report PATH]
+  python tools/gameplay/import_workbook.py [--xlsx PATH] [--decoded PATH] [--out PATH]
 """
 
 import argparse
@@ -85,6 +85,39 @@ def _budget(what, actual, limit):
             f"(see MAX_* in {__file__})")
 
 
+class WorkbookRelationshipError(SystemExit):
+    """A sheet relationship is missing, external or escapes the package."""
+
+
+_SCHEME = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*:")
+
+
+def _resolve_workbook_part(base_part, target, sheet_name, rel_id):
+    """Resolve an internal relationship target to a zip member name.
+
+    Relative targets resolve from the source part's directory, absolute ones
+    from the package root. External targets, backslashes and ``..`` segments
+    that could escape the package are refused.
+    """
+    where = f"sheet {sheet_name!r} relationship {rel_id!r}"
+    if not target or not target.strip():
+        raise WorkbookRelationshipError(f"{where} has no target")
+    if "\\" in target:
+        raise WorkbookRelationshipError(
+            f"{where} target {target!r} uses a backslash")
+    if _SCHEME.match(target) or target.startswith("//"):
+        raise WorkbookRelationshipError(
+            f"{where} target {target!r} is external")
+    # Keep the path relative while normalising so an excess ".." remains
+    # visible instead of being silently clamped to the package root.
+    base = "" if target.startswith("/") else posixpath.dirname(base_part)
+    part = posixpath.normpath(posixpath.join(base, target.lstrip("/")))
+    if part in ("", ".", "..") or part.startswith("../") or part.startswith("/"):
+        raise WorkbookRelationshipError(
+            f"{where} target {target!r} escapes the package root")
+    return part
+
+
 def read_workbook(path):
     """Returns {sheet_name: [[cell, ...], ...]} preserving sheet order.
 
@@ -107,6 +140,8 @@ def read_workbook(path):
         def read_part(part):
             # The size was already checked; this second guard covers the case
             # where the central directory lies about file_size.
+            if part not in names:
+                raise WorkbookRelationshipError(f"workbook is missing required part {part!r}")
             data = z.read(part)
             _budget(f"member size ({part})", len(data), MAX_MEMBER_BYTES)
             return data
@@ -116,8 +151,17 @@ def read_workbook(path):
         sheets = [(s.get("name"), s.get(R + "id")) for s in wb.iter(M + "sheet")]
         _budget("sheet count", len(sheets), MAX_SHEETS)
         rels = ET.fromstring(read_part("xl/_rels/workbook.xml.rels"))
-        rel_map = {r.get("Id"): r.get("Target") for r in rels
-                   if r.get("Id") and r.get("Target") and r.get("TargetMode") != "External"}
+        rel_map = {}
+        for rel in rels:
+            rel_id = rel.get("Id")
+            if not rel_id:
+                raise WorkbookRelationshipError(
+                    "workbook.xml.rels has a relationship without an Id")
+            if rel_id in rel_map:
+                raise WorkbookRelationshipError(
+                    f"workbook.xml.rels defines relationship id {rel_id!r} "
+                    f"more than once")
+            rel_map[rel_id] = rel
 
         shared = []
         if "xl/sharedStrings.xml" in names:
@@ -208,13 +252,30 @@ def read_workbook(path):
 
         out = {}
         for name, rel_id in sheets:
-            target = rel_map.get(rel_id)
-            if not target:
-                continue
-            part = posixpath.normpath(posixpath.join("/" + posixpath.dirname(workbook_part),
-                                                   target)).lstrip("/")
-            if part in names:
-                out[name] = read_sheet(part)
+            if not name or name in out:
+                raise WorkbookRelationshipError(f"missing or duplicate sheet name {name!r}")
+            if not rel_id:
+                raise WorkbookRelationshipError(
+                    f"sheet {name!r} has no relationship id (r:id)")
+            rel = rel_map.get(rel_id)
+            if rel is None:
+                raise WorkbookRelationshipError(
+                    f"sheet {name!r} references missing relationship {rel_id!r}")
+            if rel.get("TargetMode", "Internal") != "Internal":
+                raise WorkbookRelationshipError(
+                    f"sheet {name!r} relationship {rel_id!r} is external")
+            rel_type = rel.get("Type")
+            if rel_type != R[1:-1] + "/worksheet":
+                raise WorkbookRelationshipError(
+                    f"sheet {name!r} relationship {rel_id!r} is not a "
+                    f"worksheet relationship ({rel_type!r})")
+            part = _resolve_workbook_part(
+                workbook_part, rel.get("Target"), name, rel_id)
+            if part not in names:
+                raise WorkbookRelationshipError(
+                    f"sheet {name!r} relationship {rel_id!r} points at "
+                    f"{part!r}, which is not in the workbook")
+            out[name] = read_sheet(part)
         return out
 
 
