@@ -30,10 +30,86 @@ import net.minecraft.world.phys.Vec3;
  * then run the effect. The client only asks; it never applies state.
  */
 public final class SkillExecutor {
+	/** Talent id for 末日盛宴 (special_003). */
+	public static final String SPECIAL_FEAST_TALENT_ID = "special_003";
 	/** player -> skill -> game tick when the cooldown ends. */
 	private static final Map<UUID, Map<String, Long>> COOLDOWNS = new HashMap<>();
 
 	private SkillExecutor() {
+	}
+
+	/**
+	 * 1% of a skill's base cooldown, rounded to the nearest tick, at least 1.
+	 * Pure arithmetic so the rounding and minimum can be unit-tested.
+	 */
+	public static int specialFeastCooldownReduction(int baseCooldownTicks) {
+		if (baseCooldownTicks <= 0) {
+			return 0;
+		}
+		long rounded = (baseCooldownTicks + 50L) / 100L;
+		return (int) Math.max(1L, rounded);
+	}
+
+	/**
+	 * Remaining cooldown after one food reduction, capped at the remaining time
+	 * and never below zero. An already-expired cooldown stays at zero.
+	 */
+	public static long specialFeastShortenedRemaining(long remainingTicks, int baseCooldownTicks) {
+		if (remainingTicks <= 0) {
+			return 0;
+		}
+		long reduction = specialFeastCooldownReduction(baseCooldownTicks);
+		if (reduction <= 0) {
+			return remainingTicks;
+		}
+		return Math.max(0L, remainingTicks - reduction);
+	}
+
+	/**
+	 * 末日盛宴 (special_003): eating food shortens every live active-skill
+	 * cooldown of the active character by 1% of its base cooldown, rounded to
+	 * the nearest tick with a floor of one tick. Ultimates are not implemented
+	 * in this build and are deliberately not invented here.
+	 */
+	public static void onSpecialFoodConsumed(ServerPlayer player) {
+		PlayerProfile profile = Profiles.get(player);
+		if (profile.current().talentLevel(SPECIAL_FEAST_TALENT_ID) <= 0) {
+			return;
+		}
+		Map<String, Long> cooldowns = COOLDOWNS.get(player.getUUID());
+		if (cooldowns == null || cooldowns.isEmpty()) {
+			return;
+		}
+		Characters.Def character = Characters.of(profile.active);
+		long now = player.level().getGameTime();
+		boolean changed = false;
+		for (String skillId : character.skills()) {
+			Long readyAt = cooldowns.get(skillId);
+			if (readyAt == null || readyAt <= now) {
+				continue;
+			}
+			Skills.Def def = Skills.of(skillId);
+			if (def == null) {
+				continue;
+			}
+			long left = readyAt - now;
+			long shortened = specialFeastShortenedRemaining(left, def.cooldownTicks());
+			if (shortened >= left) {
+				continue;
+			}
+			if (shortened <= 0) {
+				cooldowns.remove(skillId);
+			} else {
+				cooldowns.put(skillId, now + shortened);
+			}
+			net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking.send(player,
+					new dev.g2xmc.net.SkillCooldownPayload(skillId,
+							CooldownClock.ofTicks(shortened).remainingTicks()));
+			changed = true;
+		}
+		if (changed && cooldowns.isEmpty()) {
+			COOLDOWNS.remove(player.getUUID());
+		}
 	}
 
 	public static boolean cast(ServerPlayer player, String skillId) {

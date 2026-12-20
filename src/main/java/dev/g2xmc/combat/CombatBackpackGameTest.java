@@ -1,9 +1,16 @@
 package dev.g2xmc.combat;
 
+import dev.g2xmc.data.FormalS08FoodTable;
+import dev.g2xmc.loot.S08FoodItem;
+import dev.g2xmc.player.Profiles;
+import dev.g2xmc.registry.G2Items;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
 import net.minecraft.world.inventory.ContainerInput;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
@@ -16,6 +23,10 @@ public final class CombatBackpackGameTest {
 		player.getFoodData().setFoodLevel(10);
 		player.getInventory().setItem(9, new ItemStack(Items.APPLE, 2));
 		return player;
+	}
+
+	private static Item s08Food() {
+		return G2Items.catalogueItem(FormalS08FoodTable.EXPECTED_GLOBAL_IDS.get(0));
 	}
 
 	@GameTest(maxTicks = 60)
@@ -58,6 +69,218 @@ public final class CombatBackpackGameTest {
 		helper.assertFalse(current.acceptEat(player, fresh), "a menu must not repeat a completed request");
 		player.containerMenu = player.inventoryMenu;
 		WeaponSlots.setCombat(player, false);
+		helper.succeed();
+	}
+
+	@GameTest(maxTicks = 60)
+	public void s08FoodHandUseConsumesOneAndHealsFivePercent(GameTestHelper helper) {
+		ServerPlayer player = prepare(helper);
+		player.setHealth(10.0F);
+		Item food = s08Food();
+		ItemStack stack = new ItemStack(food, 2);
+		player.setItemInHand(InteractionHand.MAIN_HAND, stack);
+
+		helper.assertTrue(food.use(player.level(), player, InteractionHand.MAIN_HAND) == InteractionResult.CONSUME,
+				"S08 food must start the vanilla use animation");
+		helper.assertTrue(player.isUsingItem(), "S08 food must enter the vanilla using state");
+
+		ItemStack result = stack.finishUsingItem(player.level(), player);
+		helper.assertTrue(result.getCount() == 1, "one S08 food must be consumed from a stack of two");
+		helper.assertTrue(Math.abs(player.getHealth() - 11.0F) < 1.0E-4F,
+				"5% of 20 max HP must heal 1, got " + player.getHealth());
+		player.stopUsingItem();
+		WeaponSlots.setCombat(player, false);
+		helper.succeed();
+	}
+
+	@GameTest(maxTicks = 60)
+	public void s08FoodHandHealClampsAtMaxHealth(GameTestHelper helper) {
+		ServerPlayer player = prepare(helper);
+		player.setHealth(19.5F);
+		Item food = s08Food();
+		ItemStack stack = new ItemStack(food, 2);
+		player.setItemInHand(InteractionHand.MAIN_HAND, stack);
+
+		helper.assertTrue(food.use(player.level(), player, InteractionHand.MAIN_HAND) == InteractionResult.CONSUME,
+				"S08 food must start");
+		stack.finishUsingItem(player.level(), player);
+		helper.assertTrue(Math.abs(player.getHealth() - 20.0F) < 1.0E-4F,
+				"heal must clamp to max HP, got " + player.getHealth());
+		player.stopUsingItem();
+		WeaponSlots.setCombat(player, false);
+		helper.succeed();
+	}
+
+	@GameTest(maxTicks = 60)
+	public void s08FoodSpecialTalentHealsSevenPercent(GameTestHelper helper) {
+		ServerPlayer player = prepare(helper);
+		Profiles.get(player).current().talents.put(S08FoodItem.SPECIAL_FOOD_TALENT, 1);
+		player.setHealth(10.0F);
+		Item food = s08Food();
+		ItemStack stack = new ItemStack(food, 2);
+		player.setItemInHand(InteractionHand.MAIN_HAND, stack);
+
+		helper.assertTrue(food.use(player.level(), player, InteractionHand.MAIN_HAND) == InteractionResult.CONSUME,
+				"S08 food must start with special_003");
+		stack.finishUsingItem(player.level(), player);
+		helper.assertTrue(Math.abs(player.getHealth() - 11.4F) < 1.0E-4F,
+				"special_003 must use 7% of 20 max HP, got " + player.getHealth());
+		player.stopUsingItem();
+		WeaponSlots.setCombat(player, false);
+		helper.succeed();
+	}
+
+	@GameTest(maxTicks = 60)
+	public void s08FoodBackpackConsumesOneAndHealsFivePercent(GameTestHelper helper) {
+		ServerPlayer player = prepare(helper);
+		player.setHealth(10.0F);
+		player.getInventory().setItem(9, new ItemStack(s08Food(), 2));
+		helper.assertTrue(CombatBackpackMenu.openFor(player), "Fabric menu must open");
+		var menu = (CombatBackpackMenu) player.containerMenu;
+		helper.assertTrue(menu.acceptEat(player, menu.eatRequest(9)), "S08 backpack eat should start");
+
+		for (int i = 0; i < 40; i++) CombatEating.tick(player);
+
+		helper.assertTrue(player.getInventory().getItem(9).getCount() == 1,
+				"one S08 food must be consumed from the authoritative stack");
+		helper.assertTrue(Math.abs(player.getHealth() - 11.0F) < 1.0E-4F,
+				"backpack S08 food must heal 5%, got " + player.getHealth());
+		player.containerMenu = player.inventoryMenu;
+		WeaponSlots.setCombat(player, false);
+		helper.succeed();
+	}
+
+	@GameTest(maxTicks = 80)
+	public void s08FoodHandUseRejectsUnavailableStates(GameTestHelper helper) {
+		Item food = s08Food();
+
+		ServerPlayer dead = prepare(helper);
+		dead.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(food, 2));
+		dead.setHealth(0.0F);
+		helper.assertTrue(food.use(dead.level(), dead, InteractionHand.MAIN_HAND) == InteractionResult.FAIL,
+				"dead player must not start S08 hand use");
+
+		ServerPlayer downed = prepare(helper);
+		downed.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(food, 2));
+		helper.assertTrue(Downed.enter(downed), "precondition: player must enter downed state");
+		helper.assertTrue(food.use(downed.level(), downed, InteractionHand.MAIN_HAND) == InteractionResult.FAIL,
+				"downed player must not start S08 hand use");
+		Downed.clear(downed.getUUID());
+		Downed.unrestrict(downed);
+
+		// The in-level helper overrides gameMode() to always return CREATIVE.
+		ServerPlayer spectator = (ServerPlayer) helper.makeMockServerPlayer(GameType.SPECTATOR);
+		helper.assertTrue(spectator.isSpectator(), "precondition: the spectator fixture is in spectator mode");
+		spectator.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(food, 2));
+		helper.assertTrue(food.use(spectator.level(), spectator, InteractionHand.MAIN_HAND) == InteractionResult.FAIL,
+				"spectator must not start S08 hand use");
+
+		ServerPlayer busy = prepare(helper);
+		busy.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.BOW));
+		busy.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(food, 2));
+		busy.startUsingItem(InteractionHand.MAIN_HAND);
+		helper.assertTrue(busy.isUsingItem(), "precondition: the other hand is using an item");
+		helper.assertTrue(food.use(busy.level(), busy, InteractionHand.OFF_HAND) == InteractionResult.FAIL,
+				"another item in use must block S08 hand use");
+		busy.stopUsingItem();
+
+		WeaponSlots.setCombat(dead, false);
+		WeaponSlots.setCombat(downed, false);
+		WeaponSlots.setCombat(busy, false);
+		helper.succeed();
+	}
+
+	@GameTest(maxTicks = 60)
+	public void s08FoodCannotFinishAfterUseWasCancelled(GameTestHelper helper) {
+		ServerPlayer player = prepare(helper);
+		ItemStack stack = new ItemStack(s08Food(), 2);
+		player.setHealth(10.0F);
+		player.setItemInHand(InteractionHand.MAIN_HAND, stack);
+		s08Food().use(player.level(), player, InteractionHand.MAIN_HAND);
+		helper.assertTrue(player.isUsingItem(), "precondition: hand use started");
+		player.stopUsingItem();
+		stack.finishUsingItem(player.level(), player);
+		helper.assertTrue(player.getHealth() == 10.0F && stack.getCount() == 2,
+				"cancelled hand use is not a completed backpack session");
+		WeaponSlots.setCombat(player, false);
+		helper.succeed();
+	}
+
+	@GameTest(maxTicks = 60)
+	public void s08FoodHandUseRejectsMidUseReplacement(GameTestHelper helper) {
+		ServerPlayer player = prepare(helper);
+		player.setHealth(10.0F);
+		Item food = s08Food();
+		ItemStack stack = new ItemStack(food, 2);
+		player.setItemInHand(InteractionHand.MAIN_HAND, stack);
+		helper.assertTrue(food.use(player.level(), player, InteractionHand.MAIN_HAND) == InteractionResult.CONSUME,
+				"S08 food must start");
+
+		player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.APPLE, 1));
+		ItemStack result = stack.finishUsingItem(player.level(), player);
+
+		helper.assertTrue(result.getCount() == 2, "replaced mid-use stack must not be consumed");
+		helper.assertTrue(Math.abs(player.getHealth() - 10.0F) < 1.0E-4F,
+				"replaced mid-use stack must not heal, got " + player.getHealth());
+		helper.assertTrue(player.getItemInHand(InteractionHand.MAIN_HAND).is(Items.APPLE),
+				"replacement item must stay in the hand");
+		player.stopUsingItem();
+		WeaponSlots.setCombat(player, false);
+		helper.succeed();
+	}
+
+	@GameTest(maxTicks = 80)
+	public void s08FoodBackpackRejectsReplacementBusyHandAndDowned(GameTestHelper helper) {
+		Item food = s08Food();
+
+		ServerPlayer replaced = prepare(helper);
+		replaced.setHealth(10.0F);
+		replaced.getInventory().setItem(9, new ItemStack(food, 2));
+		helper.assertTrue(CombatBackpackMenu.openFor(replaced), "Fabric menu must open");
+		var replacedMenu = (CombatBackpackMenu) replaced.containerMenu;
+		helper.assertTrue(replacedMenu.acceptEat(replaced, replacedMenu.eatRequest(9)), "eat should start");
+		replaced.getInventory().setItem(9, new ItemStack(Items.APPLE, 1));
+		for (int i = 0; i < 40; i++) CombatEating.tick(replaced);
+		helper.assertTrue(replaced.getInventory().getItem(9).is(Items.APPLE)
+						&& replaced.getInventory().getItem(9).getCount() == 1,
+				"replaced backpack slot must not be eaten");
+		helper.assertTrue(Math.abs(replaced.getHealth() - 10.0F) < 1.0E-4F,
+				"replaced backpack slot must not heal");
+		replaced.containerMenu = replaced.inventoryMenu;
+		WeaponSlots.setCombat(replaced, false);
+
+		ServerPlayer busy = prepare(helper);
+		busy.setHealth(10.0F);
+		busy.getInventory().setItem(9, new ItemStack(food, 2));
+		helper.assertTrue(CombatBackpackMenu.openFor(busy), "Fabric menu must open");
+		var busyMenu = (CombatBackpackMenu) busy.containerMenu;
+		helper.assertTrue(busyMenu.acceptEat(busy, busyMenu.eatRequest(9)), "eat should start");
+		busy.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.BOW));
+		busy.startUsingItem(InteractionHand.MAIN_HAND);
+		for (int i = 0; i < 40; i++) CombatEating.tick(busy);
+		helper.assertTrue(busy.getInventory().getItem(9).getCount() == 2,
+				"backpack completion must not run while the hand uses another item");
+		helper.assertTrue(Math.abs(busy.getHealth() - 10.0F) < 1.0E-4F,
+				"busy hand must not heal from the backpack");
+		busy.stopUsingItem();
+		busy.containerMenu = busy.inventoryMenu;
+		WeaponSlots.setCombat(busy, false);
+
+		ServerPlayer downed = prepare(helper);
+		downed.getInventory().setItem(9, new ItemStack(food, 2));
+		helper.assertTrue(CombatBackpackMenu.openFor(downed), "Fabric menu must open");
+		var downedMenu = (CombatBackpackMenu) downed.containerMenu;
+		helper.assertTrue(downedMenu.acceptEat(downed, downedMenu.eatRequest(9)), "eat should start");
+		helper.assertTrue(Downed.enter(downed), "precondition: player must enter downed state");
+		for (int i = 0; i < 40; i++) CombatEating.tick(downed);
+		helper.assertTrue(downed.getInventory().getItem(9).getCount() == 2,
+				"downed player must not consume the backpack item");
+		helper.assertFalse(CombatEating.isEating(downed), "downed must end the backpack eat");
+		Downed.clear(downed.getUUID());
+		Downed.unrestrict(downed);
+		downed.containerMenu = downed.inventoryMenu;
+		WeaponSlots.setCombat(downed, false);
+
 		helper.succeed();
 	}
 }

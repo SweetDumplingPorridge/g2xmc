@@ -194,7 +194,7 @@ public final class CombatEating {
 		if (session == null) {
 			return;
 		}
-		if (!player.isAlive() || !CombatState.isActive(id)) {
+		if (!player.isAlive() || player.isSpectator() || !CombatState.isActive(id)) {
 			cancel(player, Cancel.LEFT_COMBAT);
 			return;
 		}
@@ -238,8 +238,13 @@ public final class CombatEating {
 			}
 			return;
 		}
-		SESSIONS.remove(id);
-		finish(player, session.slot(), current);
+		// Keep the final session visible to the item for the duration of this
+		// synchronous call. A cancelled hand use cannot impersonate a backpack.
+		try {
+			finish(player, session.slot(), current);
+		} finally {
+			SESSIONS.remove(id, session);
+		}
 		dev.g2xmc.net.CombatEatProgressPayload.send(player,
 				new dev.g2xmc.net.CombatEatProgressPayload(session.requestId(), session.slot(), 0,
 						session.totalTicks(), dev.g2xmc.net.CombatEatProgressPayload.FINISHED, 0));
@@ -257,6 +262,14 @@ public final class CombatEating {
 							session.remainingTicks(), session.totalTicks(),
 							dev.g2xmc.net.CombatEatProgressPayload.CANCELLED, reason.ordinal() + 1));
 		}
+	}
+
+	public static boolean completing(ServerPlayer player, ItemStack stack) {
+		Session session = SESSIONS.get(player.getUUID());
+		return session != null && session.remainingTicks() == 1 && session.source() == stack
+				&& player.getInventory().getItem(session.slot()) == stack
+				&& CombatSlotVersions.version(player.getUUID(), session.slot()) == session.slotVersion()
+				&& ItemStack.matches(stack, session.snapshot());
 	}
 
 	public static boolean isEating(ServerPlayer player) {

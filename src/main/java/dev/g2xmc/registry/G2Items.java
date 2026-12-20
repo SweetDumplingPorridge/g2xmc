@@ -235,7 +235,8 @@ public final class G2Items {
 				recoverable++;
 			}
 
-			Item item = register(itemId, Item::new, properties);
+			Item item = register(itemId, FormalS08FoodTable.current().contains(globalId)
+					? dev.g2xmc.loot.S08FoodItem::new : Item::new, properties);
 			byGlobalId.put(globalId, item);
 			byItem.put(item, globalId);
 		}

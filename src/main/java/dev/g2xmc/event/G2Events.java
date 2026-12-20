@@ -112,6 +112,12 @@ public final class G2Events {
 				ServerPlayer killer = source.getEntity() instanceof ServerPlayer player ? player : null;
 				dev.g2xmc.loot.NecromorphLoot.onDeath(level, entity, killer);
 			}
+			// All body types participate. Kill credit is independent of the final
+			// damage source, which still governs the original ammo/tech and XP paths.
+			if (entity instanceof dev.g2xmc.entity.NecromorphMob
+					&& entity.getKillCredit() instanceof ServerPlayer credited) {
+				dev.g2xmc.loot.S08FoodService.handleEnemyDeath(level, entity, credited);
+			}
 
 			// Exp only from hostile mobs killed by a player.
 			if (!(source.getEntity() instanceof ServerPlayer killer) || !(entity instanceof Mob)) {
