@@ -160,6 +160,7 @@
 | [D157](#d157--p4-s08-原作存档扫描工具与字段解析回归) | 2026-12-19 | P4 工具片：新增只读 GVAS S08 存档扫描器与合成帧单测，复现统计（总计5148 .sav、2039 GG_save_D、707 GG含S8、唯一AYA值696/6/5/1，含1份其他路径证据）；不提交存档/不接生产，运行结论仍UNVERIFIED | 已实现（已合入 #217 `d164d74`）；`scan_s8_saves.py` + Python 2 tests；437 单测 / 48 类、336 GameTest、Python 38 tests；真实重登/切角色/掉落 NOT RUN |
 | [D158](#d158--p4-s08-六槽原型对齐原作-gg_save_d-默认值1) | 2026-12-19 | P4 证据纠正：从原作 pak 抽取 `GG_save_D` CDO 确认六个 `S8_kill_count_*` 默认值均1；未接线 `S08CharacterCounts` 默认由0改为原作默认1/就绪，更新隔离/部分解码/观察值回归；运行结论仍UNVERIFIED | 已实现（已合入 #219 `5d96d2e`）；`S08FoodTalent.restored` + `S08CharacterCounts` 默认1；437 单测 / 48 类、336 GameTest；真实重登/切角色/生产掉落 NOT RUN |
 | [D159](#d159--p4-s08-玩家附件默认状态对齐原作默认1) | 2026-12-19 | P4 证据纠正：`Profiles.S08_FOOD_TALENT` 注册/获取初始器使用 `S08FoodTalent.originalDefault()`（cache1/就绪），对齐原作 CDO 默认1；核心构造函数保留零态测试夹具；不接生产掉落，运行结论仍UNVERIFIED | 已实现（已合入 #221 `8b6d54b`）；`originalDefault` + `Profiles` 初始器 + GameTest 1 条；437 单测 / 48 类、337 GameTest；真实重登/切角色/生产掉落 NOT RUN |
+| [D160](#d160--p4-s08-默认1就绪的服务后果回归与-p3-小补齐) | 2026-12-19 | P4 测试/证据片：未显式设置的 fresh 附件经 `S08FoodService` 在 level3 激活时首次死亡即返回正式候选，随后按阈值清回2→7杀到9→第8杀arm→下一杀掉落；补 `restored(-1)` 拒绝/`restored(0)` 零态断言与附件 javadoc；不接生产掉落，运行仍UNVERIFIED | 已实现（Draft PR，分支 `test/20261220-s08-default-service-consequence`，基线 `cdb5040`）；`S08FoodServiceGameTest` 第2条 + 断言；437 单测 / 48 类、338 GameTest；真实重登/切角色/生产掉落 NOT RUN |
 
 ---
 
@@ -4044,3 +4045,12 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
 - **测试**：`S08FoodTalentGameTest` 新增 `freshPlayerAttachmentUsesOriginalDefaultOne`：不显式 set 的玩家通过 `Profiles.s08FoodTalent` 得到 cache1/ready，NBT codec 往返仍 cache1/ready；既有 D145 阈值/转移/flags/codec 测试未改。本机 **437 单测 / 48 类、`All 337 required tests passed`**；反向验证临时把 `s08FoodTalent` 回退改回 `S08FoodTalent::new` → “fresh attachment must use original GG_save_D CDO default cache1/ready”精确失败，恢复后 337/337。
 - **NOT RUN/UNVERIFIED**：① 原作真实重登 cache1/武装行为与切角色继承仍缺运行样本；实际玩家存档默认/序列化时点、`Profiles`/`S08FoodService` 切六槽、真实死亡/掉落接线、11食物营养/效果/物品定义/注册、独立 `S8_on`、RNG 对齐、多人/存档重启/客户端/1.0.54 均未完成；本片仅将未接线的玩家附件默认状态对齐原作默认 1，不改变玩法。
 - **编号说明**：D158 已占用；本条按 **D159** 落地；下一号 **D160**。
+
+## D160 — P4 S08 默认1/就绪的服务后果回归与 P3 小补齐
+
+- **日期**：2026-12-19
+- **背景**：D159 把玩家持久化附件默认状态对齐原作 CDO 默认 1（cache1/就绪），但既有 `S08FoodServiceGameTest` 都先显式 `setS08FoodTalent(new S08FoodTalent())` 零态夹具，未覆盖“未显式设置 fresh 附件”经服务路径的静态后果；审核也指出 `restored` 负值分支/`ORIGINAL_SAVED_DEFAULT` 与 `READY_SENTINEL` 同值缺测试，以及默认 1 接线后果未点名。本片只补测试/javadoc，不改任何规则、资源、生产掉落或 Profiles/Service 逻辑，运行重登/切角色仍 UNVERIFIED。
+- **实现/测试**：`S08FoodServiceGameTest` 新增 `freshDefaultOneAttachmentMakesFirstActiveDeathDue`：fresh mock player 未 set 附件 → cache1/ready 但 level0 `foodDropDue=false`；level3 激活 → `foodDropDue=true`；首次 `previewEnemyDeath` 返回正式 11 表候选并把 cache 清回2/未就绪；随后7次预览不掉落且 cache 3..9；第8次预览 `selected=false` 且 arm cache1/ready/due；下一次预览返回正式候选并清回2。`S08FoodTalentGameTest` fresh 方法增断言 `restored(-1)` 抛 IAE、`restored(0)` 为 cache0/未就绪零态夹具。`Profiles.S08_FOOD_TALENT` javadoc 点名默认1/ready 的静态后果并保留运行 UNVERIFIED。未改 `S08FoodService`/`S08FoodDrop`/生产掉落/物品/客户端。
+- **验证**：本机 **437 单测 / 48 类、`All 338 required tests passed`**；反向验证临时把 `Profiles.s08FoodTalent` 回退改回 `S08FoodTalent::new` → `freshPlayerAttachmentUsesOriginalDefaultOne` 与 `freshDefaultOneAttachmentMakesFirstActiveDeathDue` 两条均以 “fresh attachment must use original GG_save_D CDO default cache1/ready”/“an unset fresh attachment must start at original default cache1/ready”精确失败（2 failed），恢复后 338/338。
+- **NOT RUN/UNVERIFIED**：① 原作真实重登默认1/cache1 的首次击杀/第10杀下一杀食物表现；② A 武装切 B/切回 A 继承；实际存档序列化时机、`Profiles`/`S08FoodService` 切六槽、真实死亡/掉落接线、11食物营养/效果/物品定义/注册、独立 `S8_on`、RNG 对齐、多人/存档重启/客户端/1.0.54 均未完成。本片仅记录/锁定静态默认1经服务的后果，不改变玩法。
+- **编号说明**：D159 已占用；本条按 **D160** 落地；下一号 **D161**。

@@ -297,6 +297,13 @@ Owner ruling recorded for the disassembly workstation (D129 first slice):
   onto each rolled stack deterministically from the same seed. It is an
   unattached prototype; production drops, pity, cohort mapping, level gates,
   item definitions/registration and clients remain NOT RUN.
+- D160 status: consequence test locks the static D159 default1/ready semantics
+  through S08FoodService: fresh unset attachment is cache1/ready but gated off
+  at level0; level3 activation makes first preview death return a formal
+  candidate and clear to cache2, then 7 previews reach cache9, the 8th arms
+  cache1/ready, and the next returns a candidate and clears to2. Also adds
+  restored(-1) rejection / restored(0) zero fixture assertions and attachment
+  javadoc. No production drop hook; relogin/switch runtime UNVERIFIED.
 - D159 status: persistent player attachment `Profiles.S08_FOOD_TALENT`
   initializer and helper fallback now use `S08FoodTalent.originalDefault()`
   (cache1/ready) matching the original CDO default 1; `new S08FoodTalent()`

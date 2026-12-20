@@ -102,4 +102,57 @@ public final class S08FoodServiceGameTest {
 		}
 		helper.succeed();
 	}
+
+	@GameTest(maxTicks = 40)
+	public void freshDefaultOneAttachmentMakesFirstActiveDeathDue(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		try {
+			Profiles.set(player, new PlayerProfile());
+			S08FoodTalent attachment = Profiles.s08FoodTalent(player);
+			helper.assertTrue(attachment.cacheValue() == S08FoodTalent.ORIGINAL_SAVED_DEFAULT
+							&& attachment.readyForFoodDrop(),
+					"an unset fresh attachment must start at original default cache1/ready");
+			helper.assertFalse(S08FoodService.foodDropDue(player),
+					"level 0 must gate the fresh default-ready attachment off");
+
+			Profiles.get(player).current().talents.put(S08FoodService.TALENT_ID, 3);
+			helper.assertTrue(S08FoodService.foodDropDue(player),
+					"activating level 3 must expose the fresh attachment's static readiness");
+			S08FoodDrop.Result first = S08FoodService.previewEnemyDeath(player, 11L);
+			helper.assertTrue(first.selected()
+							&& FormalS08FoodTable.current().contains(first.foodGlobalId()),
+					"the first active death under the static default1 model must return a formal food");
+			helper.assertTrue(Profiles.s08FoodTalent(player).cacheValue() == 2
+							&& !Profiles.s08FoodTalent(player).readyForFoodDrop()
+							&& !S08FoodService.foodDropDue(player),
+					"the first active death must clear default readiness and restart at cache 2");
+
+			for (int kill = 0; kill < 7; kill++) {
+				S08FoodDrop.Result early = S08FoodService.previewEnemyDeath(player, 11L);
+				helper.assertFalse(early.selected(),
+						"post-default cycle must not drop before re-arming, failed at " + kill);
+				helper.assertTrue(Profiles.s08FoodTalent(player).cacheValue() == 3 + kill
+								&& !S08FoodService.foodDropDue(player),
+						"post-default cycle must count to " + (3 + kill));
+			}
+			S08FoodDrop.Result arming = S08FoodService.previewEnemyDeath(player, 11L);
+			helper.assertFalse(arming.selected(),
+					"the kill that reaches threshold must not itself drop");
+			helper.assertTrue(Profiles.s08FoodTalent(player).cacheValue() == 1
+							&& Profiles.s08FoodTalent(player).readyForFoodDrop()
+							&& S08FoodService.foodDropDue(player),
+					"the eighth post-default preview must arm cache1/ready");
+			S08FoodDrop.Result next = S08FoodService.previewEnemyDeath(player, 11L);
+			helper.assertTrue(next.selected()
+							&& FormalS08FoodTable.current().contains(next.foodGlobalId()),
+					"the kill after re-arming must return a formal food candidate");
+			helper.assertTrue(Profiles.s08FoodTalent(player).cacheValue() == 2
+							&& !S08FoodService.foodDropDue(player),
+					"the armed drop must restart the post-default cycle at cache 2");
+		} finally {
+			Profiles.set(player, new PlayerProfile());
+			Profiles.setS08FoodTalent(player, new S08FoodTalent());
+		}
+		helper.succeed();
+	}
 }
