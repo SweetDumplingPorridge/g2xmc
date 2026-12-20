@@ -86,4 +86,23 @@ public final class S08CharacterCountsGameTest {
 		}
 		helper.succeed();
 	}
+
+	@GameTest(maxTicks = 40)
+	public void originalSaveObservedCountsRoundTripAsPlainUnreadyCaches(GameTestHelper helper) {
+		int[] observedCounts = {4, 5, 7, 8};
+		for (int observed : observedCounts) {
+			S08CharacterCounts counts = new S08CharacterCounts();
+			for (int kill = 0; kill < observed; kill++) {
+				helper.assertFalse(counts.recordEnemyKill("aya", 3),
+						"observed non-sentinel count " + observed + " must stay below threshold at kill " + kill);
+			}
+			helper.assertTrue(counts.cache("aya") == observed && !counts.ready("aya"),
+					"observed original-save count " + observed + " must be an unready plain cache");
+			Tag saved = S08CharacterCounts.CODEC.encodeStart(NbtOps.INSTANCE, counts).getOrThrow();
+			S08CharacterCounts reloaded = S08CharacterCounts.CODEC.parse(NbtOps.INSTANCE, saved).getOrThrow();
+			helper.assertTrue(reloaded.cache("aya") == observed && !reloaded.ready("aya"),
+					"observed count " + observed + " must reload unchanged and not become ready");
+		}
+		helper.succeed();
+	}
 }
