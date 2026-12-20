@@ -37,7 +37,7 @@ public final class NoiseHudOverlay implements HudElement {
 		if (minecraft.player == null || minecraft.level == null) {
 			return;
 		}
-		List<NoiseHudPayload.Entry> entries = NoiseHudView.entries();
+		List<NoiseHudPayload.Entry> entries = NoiseHudView.entriesForDimension(minecraft.level.dimension().identifier());
 		List<String> lines = new ArrayList<>();
 		lines.add("噪音 " + entries.size());
 		for (int i = entries.size() - 1; i >= 0; i--) {

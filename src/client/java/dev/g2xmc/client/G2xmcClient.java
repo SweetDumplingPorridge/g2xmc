@@ -3,6 +3,8 @@ package dev.g2xmc.client;
 import com.mojang.blaze3d.platform.InputConstants;
 
 import dev.g2xmc.G2xmc;
+import dev.g2xmc.client.screen.FieldGuideScreen;
+import net.minecraft.network.chat.Component;
 import dev.g2xmc.attachment.AttachmentAccess;
 import dev.g2xmc.equipment.EquipmentAffix;
 import dev.g2xmc.equipment.EquipmentQuality;
@@ -59,6 +61,8 @@ public final class G2xmcClient implements ClientModInitializer {
 	private static KeyMapping combatHolster;
 	private static KeyMapping combatMelee;
 	private static KeyMapping talentScreen;
+	private static KeyMapping fieldGuide;
+	private static boolean guideHintShown;
 
 	@Override
 	public void onInitializeClient() {
@@ -105,6 +109,10 @@ public final class G2xmcClient implements ClientModInitializer {
 		// the talent matrix. K is unbound by vanilla and by our other combat keys.
 		talentScreen = KeyMappingHelper.registerKeyMapping(new KeyMapping(
 				"key.g2xmc.talent_screen", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_K,
+				KeyMapping.Category.GAMEPLAY));
+
+		fieldGuide = KeyMappingHelper.registerKeyMapping(new KeyMapping(
+				FieldGuideScreen.KEY, InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_U,
 				KeyMapping.Category.GAMEPLAY));
 
 		KeyMapping attachments = KeyMappingHelper.registerKeyMapping(new KeyMapping(
@@ -203,6 +211,16 @@ public final class G2xmcClient implements ClientModInitializer {
 			}
 			if (client.player == null) {
 				return;
+			}
+			if (!guideHintShown && client.level != null) {
+				guideHintShown = true;
+				client.gui.hud.getChat().addClientSystemMessage(Component.translatable(
+						"guide.g2xmc.hint", Component.keybind(FieldGuideScreen.KEY)));
+			}
+			while (fieldGuide.consumeClick()) {
+				if (client.gui.screen() == null) {
+					FieldGuideScreen.open(client);
+				}
 			}
 			while (skillOne.consumeClick()) {
 				ClientPlayNetworking.send(new SkillCastPayload(0));

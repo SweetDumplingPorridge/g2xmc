@@ -1,5 +1,7 @@
 # G2 Depart × Minecraft
 
+> WP1 · D174　U 打开双语只读手册（11 章，可改键）。调试噪音只显示当前维度，拆解面板隐藏时禁止发送。
+
 [![Build](https://github.com/SweetDumplingPorridge/g2xmc/actions/workflows/build.yml/badge.svg)](https://github.com/SweetDumplingPorridge/g2xmc/actions/workflows/build.yml)
 [![GameTest](https://github.com/SweetDumplingPorridge/g2xmc/actions/workflows/gametest.yml/badge.svg)](https://github.com/SweetDumplingPorridge/g2xmc/actions/workflows/gametest.yml)
 [![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](LICENSE)
@@ -69,8 +71,8 @@ M2 营地持久化；完整配件 8 槽与获取；剩余角色技能/被动、�
 export JAVA_HOME=/path/to/jdk-25   # Windows: 指向 JDK 25 安装目录
 
 ./gradlew build          # 编译 + 单元测试 + 打包
-./gradlew test           # 仅单元测试（442 项 / 49 个测试类）
-./gradlew runGameTest    # 无头 GameTest 服务器（346 项 required）
+./gradlew test           # 仅单元测试（448 项 / 51 个测试类）
+./gradlew runGameTest    # 无头 GameTest 服务器（349 项 required）
 python -m unittest discover -s tools/gameplay/tests   # Python 回归（50 项）
 ```
 

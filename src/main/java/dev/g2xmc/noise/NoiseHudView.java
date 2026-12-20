@@ -3,6 +3,7 @@ package dev.g2xmc.noise;
 import java.util.List;
 
 import dev.g2xmc.net.NoiseHudPayload;
+import net.minecraft.resources.Identifier;
 
 /**
  * Client-side read-only cache of the latest noise HUD snapshot (D112).
@@ -58,6 +59,11 @@ public final class NoiseHudView {
 
 	public static List<NoiseHudPayload.Entry> entries() {
 		return entries;
+	}
+
+	/** Returns the current dimension's subset, in server snapshot order. */
+	public static List<NoiseHudPayload.Entry> entriesForDimension(Identifier dimension) {
+		return entries.stream().filter(entry -> entry.dimension().equals(dimension)).toList();
 	}
 
 	public static void clear() {
