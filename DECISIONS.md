@@ -158,6 +158,7 @@
 | [D155](#d155--p4-s08-六角色槽位形状原型与静态存档歧义记录) | 2026-12-19 | P4 原型：按 #118 新对照要求建模静态 `GG_save_D.S8_kill_count_*` 六角色槽位原型；显式测试 cache=1 首次杀/武装哨兵编码相同读回皆 ready；不接 Profiles/生产/掉落，保留未验证 | 已实现（已合入 #213 `834e473`）；`S08CharacterCounts` + GameTest 1 条；437 单测 / 48 类、335 GameTest；真实原作存档/重登/切角色/掉落 NOT RUN |
 | [D156](#d156--p4-s08-原作存档夹具扫描证据与普通计数读回回归) | 2026-12-19 | P4 证据片：扫描本地 2039 份 GG_save_D 夹具，707 份含 S8 且只有 `S8_kill_count_AYA` 值4/5/7/8、无1/其他角色字段；补普通计数4/5/7/8 codec 读回仍未就绪回归；重登/切角色仍 UNVERIFIED | 已实现（已合入 #215 `17a4f58`）；`S08CharacterCountsGameTest` 第2条；437 单测 / 48 类、336 GameTest；真实重登/切角色/生产掉落 NOT RUN |
 | [D157](#d157--p4-s08-原作存档扫描工具与字段解析回归) | 2026-12-19 | P4 工具片：新增只读 GVAS S08 存档扫描器与合成帧单测，复现统计（总计5148 .sav、2039 GG_save_D、707 GG含S8、唯一AYA值696/6/5/1，含1份其他路径证据）；不提交存档/不接生产，运行结论仍UNVERIFIED | 已实现（已合入 #217 `d164d74`）；`scan_s8_saves.py` + Python 2 tests；437 单测 / 48 类、336 GameTest、Python 38 tests；真实重登/切角色/掉落 NOT RUN |
+| [D158](#d158--p4-s08-六槽原型对齐原作-gg_save_d-默认值1) | 2026-12-19 | P4 证据纠正：从原作 pak 抽取 `GG_save_D` CDO 确认六个 `S8_kill_count_*` 默认值均1；未接线 `S08CharacterCounts` 默认由0改为原作默认1/就绪，更新隔离/部分解码/观察值回归；运行结论仍UNVERIFIED | 已实现（Draft PR，分支 `feat/20261220-s08-save-default-one`，基线 `25e5a8b`）；`S08FoodTalent.restored` + `S08CharacterCounts` 默认1；437 单测 / 48 类、336 GameTest；真实重登/切角色/生产掉落 NOT RUN |
 
 ---
 
@@ -4024,3 +4025,12 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
 - **验证**：本机对本地 Archive root 运行 scanner 输出：`total_sav=5148`、`gg_save_d_files=2039`、`gg_save_d_with_s8=707`、`other_s8_files` 1份（`...runtime-weapon-trace-isolated-0.2.26-r2\evidence\round-2-before-correction-GG_save_D_0.sav`）、`field_counts_by_character={"AYA":708}`、`value_counts` AYA:4=696/AYA:5=6/AYA:7=5/AYA:8=1（GG-only 707 = 695/6/5/1）；无 MMJ/NUE/YUK/TEN/RES 字段、无值1、无运行重登/切换样本。Python 单测 38 tests OK（新增2），Java 437 单测 / 48 类、`All 336 required tests passed`未改；反向验证临时把读取偏移-1 → 合成扫描值变 1024/2048/1280，精确失败，恢复后38/38。
 - **NOT RUN/UNVERIFIED**：① 原作真实重登后第1杀/第10杀下一杀是否多出食物；② A 武装切 B/切回 A 的继承保留；v1.0.52真实玩家存档与其他角色字段样本、真实死亡/掉落接线、食物营养/效果/物品定义/注册、独立 `S8_on`、RNG 对齐、多人/存档重启/客户端/1.0.54 均未完成；本片仅只读扫描工具与合成解析回归，不改变玩法。
 - **编号说明**：D156 已占用；本条按 **D157** 落地；下一号 **D158**。
+
+## D158 — P4 S08 六槽原型对齐原作 GG_save_D 默认值1
+
+- **日期**：2026-12-19
+- **背景**：D155/D157 原型默认六槽 cache=0；D156 夹具扫描只看到 AYA 非1值（4/5/7/8）。本片直接从原作 v1.0.52 pak 只读抽取 `G2_depart/Content/player_character_BP/00_char_bp/save/GG_save_D.uasset/.uexp`，UAssetGUI 转 JSON 后确认 `Default__GG_save_D_C` 中 `S8_kill_count_AYA/MMJ/NUE/YUK/TEN/RES` 六个 IntProperty 默认值均为 `1`；本地 ReleaseProbe 多个 `GG_save_D-readback.json` 同样为六个1。实际 `.sav` 夹具只出现被改变/序列化的 AYA 值 4/5/7/8，其它槽保持默认值；这解释了缺失槽应按原作默认1处理，而不是0。仍不宣称重登/切角色运行时行为已验证，不接生产掉落。
+- **实现**：`S08FoodTalent` 新增 package-private `restored(int cache)`（拒绝负数，`cache==1` 恢复 ready=true，codec `fromSavedCache` 复用之）；`S08CharacterCounts` 增加 `DEFAULT_SAVED_COUNT=1`，构造与缺失槽默认均使用 `S08FoodTalent.restored(1)`（cache1/ready），`fromMap` 仍拒绝未知键/空值；其他规则/类/资源/客户端未改。javadoc 记录原作 pak CDO 与 ReleaseProbe readback 证据及运行未验证。
+- **测试**：`S08CharacterCountsGameTest` 更新：六槽 fresh 为 cache1/ready；aya 首杀从默认1清到 cache2/未就绪不触 mmj；再7次未 arm，第9次从默认1达到阈值 arm cache1/ready，下一杀清回2；mmj 独立同流程；部分 codec（仅 `aya=4`）缺失槽回默认 cache1/ready；原观察值 4/5/7/8 从默认1经 observed-1 次击杀得到未就绪 cache 并经 codec 读回保持；未知键/槽仍拒绝；Profiles 仍单人原型。本机 **437 单测 / 48 类、`All 336 required tests passed`**；反向验证临时 `DEFAULT_SAVED_COUNT=0` → “fresh slot must use original CDO default cache1/ready for aya”精确失败（两测试失败），恢复后 336/336。
+- **NOT RUN/UNVERIFIED**：#118 两项原作实际重登/切角色运行对照仍缺真实运行证据；`Profiles`/`S08FoodService` 仍单人附件未切换六槽；真实死亡/掉落接线、11食物营养/效果/物品定义/注册、独立 `S8_on`、RNG对齐、多人/存档重启/客户端/1.0.54 均未完成；本片只校正未接线六槽原型默认值，不改变玩法。
+- **编号说明**：D157 已占用；本条按 **D158** 落地；下一号 **D159**。

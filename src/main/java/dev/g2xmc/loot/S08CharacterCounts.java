@@ -11,17 +11,20 @@ import com.mojang.serialization.DataResult;
 /**
  * Unattached six-character S08 kill-count shape prototype (D155).
  *
- * <p>Original v1.0.52 static evidence: {@code GSS_S_8_load_data} and
+ * <p>Original v1.0.52 evidence: {@code GSS_S_8_load_data} and
  * {@code SSS_S_8_save_data} switch on {@code character_type} between
- * {@code GG_save_D.S8_kill_count_AYA/MMJ/NUE/YUK/TEN/RES}. This class models
- * those six slots with the same single-integer state per slot, including the
- * static sentinel ambiguity: a first-kill cache of 1 and the armed sentinel 1
- * encode identically and both decode as ready. Actual original save/relogin
- * and character-switch runtime results have not been verified; this class is
- * not attached to any player, does not change Profiles/S08FoodService, and
- * must not be used for production drops before that evidence exists.
+ * {@code GG_save_D.S8_kill_count_AYA/MMJ/NUE/YUK/TEN/RES}; the original pak
+ * {@code GG_save_D} CDO sets all six defaults to 1 (confirmed from the
+ * extracted original asset and ReleaseProbe readbacks). This class models
+ * those six slots with that default single-integer state per slot, including
+ * the static sentinel ambiguity: default/first-kill cache 1 and armed sentinel
+ * 1 encode identically and decode as ready. Actual original save/relogin and
+ * character-switch runtime results have not been verified; this class is not
+ * attached to any player, does not change Profiles/S08FoodService, and must
+ * not be used for production drops before that evidence exists.
  */
 public final class S08CharacterCounts {
+	public static final int DEFAULT_SAVED_COUNT = 1;
 	public static final List<String> CHARACTERS =
 			List.of("aya", "mmj", "nue", "yuk", "ten", "res");
 	public static final Codec<S08CharacterCounts> CODEC =
@@ -32,7 +35,7 @@ public final class S08CharacterCounts {
 
 	public S08CharacterCounts() {
 		for (String character : CHARACTERS) {
-			slots.put(character, new S08FoodTalent());
+			slots.put(character, S08FoodTalent.restored(DEFAULT_SAVED_COUNT));
 		}
 	}
 
