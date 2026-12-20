@@ -89,7 +89,7 @@
 
 | PR | 分支 / worktree | tip | 状态 |
 | --- | --- | --- | --- |
-| **#229** | `feat/20261220-s08-food-heal-apply` / `.wt/s08-food-heal-apply` | `33c80c2` → base `5ea764d` | **Draft**；**D163**：解码 `reset_HP_step`（入口533120/块20434–20454）食物调用门禁与 `clamp(HP_current+amount,0,HP_max)`；扩展只读 `S08FoodHeal.applyFoodHeal` + GameTest 第2条（+1）；不接玩法；**437 单测/48类、340 GameTest**；真实网络/OFL/冷却/物品/运行时 NOT RUN |
+| **#229** | `feat/20261220-s08-food-heal-apply` / `.wt/s08-food-heal-apply` | `73028a0` → main `061d864` | **已合入**（squash）；**D163**：解码 `reset_HP_step`（入口533120/块20434–20454）食物调用门禁与 `clamp(HP_current+amount,0,HP_max)`；扩展只读 `S08FoodHeal.applyFoodHeal` + GameTest 第2条（+1）；不接玩法；**437 单测/48类、340 GameTest**；真实网络/OFL/冷却/物品/运行时 NOT RUN |
 | **#227** | `feat/20261220-s08-food-heal-formula` / `.wt/s08-food-heal-formula` | `2316482` → main `a44a489` | **已合入**（squash）；**D162**：解码 `use_food_self`（入口718758/块27019–27033）食物HP恢复公式，新增只读未接线 `S08FoodHeal` 原型 + GameTest（fabric.mod.json 注册，+1条）；不接玩法；**437 单测/48类、339 GameTest**；真实HP_max/变量单位/`{X}`/运行时/掉落 NOT RUN |
 | **#225** | `data/20261220-s08-food-metadata` / `.wt/d161-s08-food-metadata` | `9489ff8` → main `235943e` | **已合入**（squash）；**D161**：`s08_food_table.json` 11行补 `type_text`/`flavour`/`icon`，保留字面 `{X}` 占位符，严格校验；不解释营养/效果/映射、不接生产；**437 单测/48类、338 GameTest、Python 38 tests**；`{X}`来源/营养/物品注册 NOT RUN |
 | **#223** | `test/20261220-s08-default-service-consequence` / `.wt/s08-default-service-consequence` | `6de51f8` → main `51ed9d7` | **已合入**（squash）；**D160**：fresh未set附件 default1/ready 经 Service 在level3首次预览即正式候选并清2→7杀到9→第8杀arm→下一杀候选；补 restored(-1)/0 与 javadoc；不接生产/掉落；**437 单测/48类、338 GameTest**；运行 NOT RUN |
