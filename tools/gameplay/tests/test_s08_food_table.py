@@ -34,13 +34,21 @@ class S08FoodTableGeneratorTest(unittest.TestCase):
         self.assertEqual(11, len({food["global_id"] for food in foods}))
         for food in foods:
             self.assertEqual(
-                {"global_id", "name", "kind_enum", "rarity_enum", "price_money", "price_bullet"},
+                {"global_id", "name", "kind_enum", "rarity_enum", "price_money", "price_bullet",
+                 "type_text", "flavour", "icon"},
                 set(food))
             self.assertTrue(food["name"].strip())
             self.assertEqual("NewEnumerator3", food["kind_enum"])
             self.assertTrue(food["rarity_enum"].strip())
             self.assertGreater(food["price_money"], 0.0)
             self.assertGreaterEqual(food["price_bullet"], 0.0)
+            self.assertIn("{X}", food["type_text"])
+            self.assertTrue(food["flavour"].strip())
+            self.assertIsInstance(food["icon"], int)
+            self.assertNotIsInstance(food["icon"], bool)
+            self.assertLess(food["icon"], 0)
+        self.assertEqual(-122, foods[0]["icon"])
+        self.assertEqual(-210, foods[-1]["icon"])
 
         decoded = json.loads(Path(generator.DEFAULT_DECODED).read_text(encoding="utf-8"))
         source = {row["global_id"]: row for row in decoded["use"]}
@@ -51,6 +59,10 @@ class S08FoodTableGeneratorTest(unittest.TestCase):
             self.assertEqual(row["rarity_enum"].strip(), food["rarity_enum"])
             self.assertEqual(decoded_decimal(row["price_money"]), food["price_money"])
             self.assertEqual(decoded_decimal(row["price_bullet"]), food["price_bullet"])
+            self.assertEqual(row["type_text"], food["type_text"])
+            self.assertEqual(row["flavour"], food["flavour"])
+            self.assertEqual(row["icon"], food["icon"])
+            self.assertIn("{X}", food["type_text"])
 
     def test_build_rejects_bad_source_rows(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -62,7 +74,9 @@ class S08FoodTableGeneratorTest(unittest.TestCase):
 
             base_rows = [
                 {"global_id": gid, "name": f"fixture {gid}", "kind_enum": "NewEnumerator3",
-                 "rarity_enum": "NewEnumerator4", "price_money": 30.0, "price_bullet": "+0"}
+                 "rarity_enum": "NewEnumerator4", "price_money": 30.0, "price_bullet": "+0",
+                 "type_text": f"fixture {gid} restores {{X}} food",
+                 "flavour": f"fixture flavour {gid}", "icon": -100 - gid}
                 for gid in generator.ORIGINAL_FOOD_GLOBAL_IDS
             ]
             base = {"use": base_rows}
@@ -108,6 +122,46 @@ class S08FoodTableGeneratorTest(unittest.TestCase):
             boolean_money["use"][0]["price_money"] = True
             with self.assertRaisesRegex(ValueError, "row 668 has invalid price_money"):
                 generator.build(write(boolean_money))
+
+            missing_type_text = json.loads(json.dumps(base))
+            del missing_type_text["use"][0]["type_text"]
+            with self.assertRaisesRegex(ValueError, "row 668 has no decoded type_text"):
+                generator.build(write(missing_type_text))
+
+            blank_type_text = json.loads(json.dumps(base))
+            blank_type_text["use"][0]["type_text"] = " "
+            with self.assertRaisesRegex(ValueError, "row 668 has no decoded type_text"):
+                generator.build(write(blank_type_text))
+
+            no_placeholder = json.loads(json.dumps(base))
+            no_placeholder["use"][0]["type_text"] = "restores food"
+            with self.assertRaisesRegex(ValueError, "row 668 type_text must retain \\{X\\} placeholder"):
+                generator.build(write(no_placeholder))
+
+            missing_flavour = json.loads(json.dumps(base))
+            del missing_flavour["use"][0]["flavour"]
+            with self.assertRaisesRegex(ValueError, "row 668 has no decoded flavour"):
+                generator.build(write(missing_flavour))
+
+            blank_flavour = json.loads(json.dumps(base))
+            blank_flavour["use"][0]["flavour"] = " "
+            with self.assertRaisesRegex(ValueError, "row 668 has no decoded flavour"):
+                generator.build(write(blank_flavour))
+
+            bad_icon_bool = json.loads(json.dumps(base))
+            bad_icon_bool["use"][0]["icon"] = True
+            with self.assertRaisesRegex(ValueError, "row 668 has invalid icon"):
+                generator.build(write(bad_icon_bool))
+
+            bad_icon_float = json.loads(json.dumps(base))
+            bad_icon_float["use"][0]["icon"] = -1.5
+            with self.assertRaisesRegex(ValueError, "row 668 has invalid icon"):
+                generator.build(write(bad_icon_float))
+
+            missing_icon = json.loads(json.dumps(base))
+            del missing_icon["use"][0]["icon"]
+            with self.assertRaisesRegex(ValueError, "row 668 has invalid icon"):
+                generator.build(write(missing_icon))
 
     def test_numeric_contract_accepts_numbers_and_strings_but_rejects_bool_nonfinite(self):
         self.assertEqual(0.0, generator.numeric(0))

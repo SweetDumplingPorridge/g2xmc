@@ -161,6 +161,7 @@
 | [D158](#d158--p4-s08-六槽原型对齐原作-gg_save_d-默认值1) | 2026-12-19 | P4 证据纠正：从原作 pak 抽取 `GG_save_D` CDO 确认六个 `S8_kill_count_*` 默认值均1；未接线 `S08CharacterCounts` 默认由0改为原作默认1/就绪，更新隔离/部分解码/观察值回归；运行结论仍UNVERIFIED | 已实现（已合入 #219 `5d96d2e`）；`S08FoodTalent.restored` + `S08CharacterCounts` 默认1；437 单测 / 48 类、336 GameTest；真实重登/切角色/生产掉落 NOT RUN |
 | [D159](#d159--p4-s08-玩家附件默认状态对齐原作默认1) | 2026-12-19 | P4 证据纠正：`Profiles.S08_FOOD_TALENT` 注册/获取初始器使用 `S08FoodTalent.originalDefault()`（cache1/就绪），对齐原作 CDO 默认1；核心构造函数保留零态测试夹具；不接生产掉落，运行结论仍UNVERIFIED | 已实现（已合入 #221 `8b6d54b`）；`originalDefault` + `Profiles` 初始器 + GameTest 1 条；437 单测 / 48 类、337 GameTest；真实重登/切角色/生产掉落 NOT RUN |
 | [D160](#d160--p4-s08-默认1就绪的服务后果回归与-p3-小补齐) | 2026-12-19 | P4 测试/证据片：未显式设置的 fresh 附件经 `S08FoodService` 在 level3 激活时首次死亡即返回正式候选，随后按阈值清回2→7杀到9→第8杀arm→下一杀掉落；补 `restored(-1)` 拒绝/`restored(0)` 零态断言与附件 javadoc；不接生产掉落，运行仍UNVERIFIED | 已实现（已合入 #223 `51ed9d7`）；`S08FoodServiceGameTest` 第2条 + 断言；437 单测 / 48 类、338 GameTest；真实重登/切角色/生产掉落 NOT RUN |
+| [D161](#d161--p4-s08-食物元数据补齐type_textflavouricon-与-x-占位符证据) | 2026-12-19 | P4 元数据片：`s08_food_table.json` 11 行补原作 `type_text`/`flavour`/`icon`；保留 `type_text` 原文字面 `{X}` 占位符，不解释其数值来源/营养/效果/icon 映射；生成器/严格加载器/源值测试同步 | 已实现（Draft PR，分支 `data/20261220-s08-food-metadata`，基线 `c0f8957`）；`FormalS08FoodTable.Entry` 9字段 + 生成器校验 + `FormalS08FoodTableGameTest`/Python 扩充；437 单测 / 48 类、338 GameTest、Python 38 tests；`{X}`来源/营养/效果/物品注册 NOT RUN |
 
 ---
 
@@ -4054,3 +4055,12 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
 - **验证**：本机 **437 单测 / 48 类、`All 338 required tests passed`**；反向验证临时把 `Profiles.s08FoodTalent` 回退改回 `S08FoodTalent::new` → `freshPlayerAttachmentUsesOriginalDefaultOne` 与 `freshDefaultOneAttachmentMakesFirstActiveDeathDue` 两条均以 “fresh attachment must use original GG_save_D CDO default cache1/ready”/“an unset fresh attachment must start at original default cache1/ready”精确失败（2 failed），恢复后 338/338。
 - **NOT RUN/UNVERIFIED**：① 原作真实重登默认1/cache1 的首次击杀/第10杀下一杀食物表现；② A 武装切 B/切回 A 继承；实际存档序列化时机、`Profiles`/`S08FoodService` 切六槽、真实死亡/掉落接线、11食物营养/效果/物品定义/注册、独立 `S8_on`、RNG 对齐、多人/存档重启/客户端/1.0.54 均未完成。本片仅记录/锁定静态默认1经服务的后果，不改变玩法。
 - **编号说明**：D159 已占用；本条按 **D160** 落地；下一号 **D161**。
+
+## D161 — P4 S08 食物元数据补齐（type_text/flavour/icon 与 {X} 占位符证据）
+
+- **日期**：2026-12-19
+- **背景**：D151 的正式 `s08_food_table.json` 只保留 id/name/kind/rarity/price。原始解码 `item_tables.use` 中 11 个 S08 食物行还带有 `type_text`、`flavour`、`icon`：11 条 `type_text` 均包含字面 `{X}`（"恢复{X}点..."，原文长度86）、`flavour` 均非空、`icon` 均为负整数（668=-122，714=-210，其余唯一负值）；这些字段不解释 `{X}` 的数值/来源，也不确定营养、效果或图标映射。本片只把原始字符串/整数作为正式只读元数据留存并严格校验，不做物品定义/注册/客户端/掉落接线，`{X}` 来源、营养/效果与运行时仍 NOT RUN/UNVERIFIED。
+- **实现**：`tools/gameplay/gen_s08_food_table.py` 从 `item_tables.json#use` 校验并写入每个 11 行固定的 9 字段（新增 `type_text`、`flavour`、`icon`）；拒绝缺失/空白 `type_text`、缺少 `{X}`、缺失/空白 `flavour`、非整数/bool/浮点/缺失 `icon`；`note`/docstring 明确 `{X}` 及营养/效果/映射未定。`FormalS08FoodTable.Entry` 增加 `typeText`/`flavour`/`icon`（type_text 非空且必须保留字面 `{X}`，flavour 非空，icon 为严格整数）；`parse` 读取三个新字段并沿用严格 11 行/顺序/唯一 id/价格校验；资源由生成器重新生成（`s08_food_table.json` schema 仍 1，11 行 9 字段）。未改服务/掉落/状态机/物品/客户端。
+- **测试/验证**：`FormalS08FoodTableGameTest` 扩充确认 668 带 `{X}`/flavour/icon=-122、714 icon=-210、11 行均含 `{X}`/非空 flavour/负 icon，并新增拒绝类别：缺 `type_text` 字符串、空白 `type_text`、缺 `{X}` 字面、缺 `flavour`、空白 `flavour`、缺/非整数 `icon`；Python `test_s08_food_table.py` 扩充逐行对照 decoded 源 `type_text`/`flavour`/`icon`、9 字段集合、`{X}`/负 icon 断言与坏源拒绝（缺/空白 text、缺 placeholder、缺/空白 flavour、bool/float/缺 icon）。本机 **437 单测 / 48 类、`All 338 required tests passed`**、Python **38 tests OK**；反向验证临时移除 Entry 的 `{X}` 检查 → GameTest 精确失败 “malformed S08 food table must be rejected: S08 food type_text must retain the literal {X} placeholder”，恢复后通过。
+- **NOT RUN/UNVERIFIED**：`{X}` 占位符数值/来源与格式化，营养/饥饿/效果，icon 映射/纹理/语言/物品定义与注册，真实死亡/掉落接线，`S8_on` 独立语义，重登/切角色运行，RNG 对齐，多人/存档重启/客户端/1.0.54。
+- **编号说明**：D160 已占用；本条按 **D161** 落地；下一号 **D162**。

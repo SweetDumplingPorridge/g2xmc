@@ -4,7 +4,9 @@
 Source list: original v1.0.52 LT_EX_drop_food_S08_random_array (11 global ids:
 668, 672, 674, 675, 676, 680, 681, 682, 691, 692, 714; 667 is excluded).
 Each row is cross-checked against tools/gameplay/decoded/item_tables.json -> use.
-Only raw ids, decoded names and kind_enum are kept; no food effect, nutrition,
+Raw ids, decoded name/kind_enum/rarity_enum, numeric price_money/price_bullet,
+and raw type_text/flavour/icon are kept; type_text retains the original literal
+{X} placeholder. No placeholder value/source, nutrition/effect, icon mapping,
 item definition, random selection algorithm or drop hook is implied here.
 """
 
@@ -77,6 +79,17 @@ def build(decoded_path):
             price_bullet = float("nan")
         if not math.isfinite(price_bullet) or price_bullet < 0.0:
             raise ValueError(f"S08 food row {gid} has invalid price_bullet {row.get('price_bullet')!r}")
+        type_text = row.get("type_text")
+        if not isinstance(type_text, str) or not type_text.strip():
+            raise ValueError(f"S08 food row {gid} has no decoded type_text")
+        if "{X}" not in type_text:
+            raise ValueError(f"S08 food row {gid} type_text must retain {{X}} placeholder")
+        flavour = row.get("flavour")
+        if not isinstance(flavour, str) or not flavour.strip():
+            raise ValueError(f"S08 food row {gid} has no decoded flavour")
+        icon = row.get("icon")
+        if isinstance(icon, bool) or not isinstance(icon, int):
+            raise ValueError(f"S08 food row {gid} has invalid icon {icon!r}")
         foods.append({
             "global_id": gid,
             "name": name.strip(),
@@ -84,6 +97,9 @@ def build(decoded_path):
             "rarity_enum": rarity_enum.strip(),
             "price_money": price_money,
             "price_bullet": price_bullet,
+            "type_text": type_text,
+            "flavour": flavour,
+            "icon": icon,
         })
 
     if len({item["global_id"] for item in foods}) != len(ORIGINAL_FOOD_GLOBAL_IDS):
@@ -96,10 +112,12 @@ def build(decoded_path):
             "tools/gameplay/decoded/item_tables.json#use"
         ),
         "note": (
-            "Original S08 food candidate global ids with decoded name/kind_enum/rarity_enum "
-            "and numeric price_money/price_bullet only. No nutrition/effect, item definition, "
-            "Item.Properties, registration, random selection order or kill-drop wiring is "
-            "implied; test fixtures remain separate. Global id 667 is excluded by the original list."
+            "Original S08 food candidate global ids with decoded name/kind_enum/rarity_enum, "
+            "numeric price_money/price_bullet, and raw type_text/flavour/icon only. type_text "
+            "retains the original literal {X} placeholder: its numeric value/source, nutrition/"
+            "effect, icon mapping, item definition, Item.Properties, registration, random "
+            "selection order or kill-drop wiring is not implied; test fixtures remain separate. "
+            "Global id 667 is excluded by the original list."
         ),
         "foods": foods,
     }
