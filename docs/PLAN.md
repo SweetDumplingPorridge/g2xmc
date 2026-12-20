@@ -29,6 +29,21 @@ Rules for this file:
 
 ---
 
+## Reading the milestone snapshots (2026-12-20, WP0)
+
+Historical targets below describe their original milestones. For the current
+implementation use [the decision log](../DECISIONS.md) and [progress](../PROGRESS.md).
+
+- D46/D49 and §8 specify a cap of 282 per stat and four loadout slots
+  (two primary, one secondary, one melee). D50 shares the dodge entry.
+- D134 supersedes the generic pity floor in §7.1. Only S08 has evidence
+  for guaranteed food. Counting misses for other drops stays disconnected.
+- D1 and §7 keep the custom hitscan implementation, classpath data and
+  existing dependencies. Datapack overrides and the Boss framework remain
+  outside this milestone. Client GameTest infrastructure remains deferred.
+- Under D173, check original data first. Where evidence is missing, identify
+  the gap and document any configurable Minecraft adaptation separately.
+
 ## 1. Overview
 
 Milestone 1: **skill & weapon data fidelity** (owner instruction, 2026-12-05).

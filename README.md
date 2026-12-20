@@ -5,7 +5,10 @@
 [![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](LICENSE)
 
 把《G2 Depart》的玩法搬进 Minecraft Java 版 26.2：角色与技能、hitscan 枪械、
-神印结构与尸变体转化。当前是**可玩的纵向切片**，不是完整移植。
+神印结构与尸变体转化。当前是**可玩的纵向切片**（战斗模式、九把枪械、配件、
+战斗背包、听觉状态机、拆解机测试切片与多张原作数据表已落地），
+不是完整移植；测试数字与已验证/未验证边界以本文件、[`PROGRESS.md`](PROGRESS.md)
+与 [`DECISIONS.md`](DECISIONS.md) 为准。
 
 ---
 
@@ -13,20 +16,35 @@
 
 | 系统 | 内容 |
 | --- | --- |
-| 角色 | 射命丸文（+10% 移速，疾风突进 / 风刃）、犬走椛（+4 HP +2 护甲，铁壁 / 盾击） |
-| 存档 | 每个角色独立等级/经验/六维/技能，死亡不掉，切换角色不丢进度 |
+| 角色 | 六个数据化角色（`aya` / `mmj` / `nue` / `res` / `ten` / `yuk`）。射命丸文（+10% 移速，疾风突进 / 风刃）与犬走椛（+4 HP +2 护甲，铁壁 / 盾击）的被动与技能已实现；其余四角色目前是数据定义，技能与被动显式未定（`ten`/`yuk` 伤害公式为文档通用回退，数值 UNKNOWN） |
+| 存档 | 每个角色独立等级/经验/六维/技能，死亡不掉，切换角色不丢进度（战斗中禁止切换；未知角色 id 明确失败） |
 | 成长 | 1–100 级曲线，每级 1 技能点，每 5 级 2 属性点；技能默认锁定，花 1 点解锁 |
-| 枪械 | 轻型手枪：12 发弹匣、6t 射速、30t 换弹、32 格 hitscan、开枪产生噪音 |
-| 装备 | 野战外套/长裤/靴、幸运护符（+2 HP +1 护甲） |
+| 枪械 | 9 把原作枪械均注册为物品，数值全部来自 `weapons.json`（伤害/射程/弹匣/换弹/射速/散布/噪音/穿甲/后坐/瞄准散布）；备弹按枪独立 |
+| 战斗模式 | 服务端权威开关（`Y`）：4 个武器槽（主武器 ×2 / 副武器 / 近战，独立于快捷栏）、开火（`B`）、换弹（`G`）、切枪（`C`）、瞄准（`Z`）、收枪/拔枪（`X`）、快速近战（`H`）、翻滚（`Alt`；冲刺+翻滚为滑铲）；持枪时接管快捷栏与交互，收枪后恢复方块白名单（拉杆/按钮/门/活板门/栅栏门/床）；含耐力/护盾/疼痛/护甲/倒地与伤害分层；创造/旁观豁免 |
+| 装备 | 四件锚点装备（野战外套 VIT+3/STR+1、长裤 AGI+3/VIT+1、靴 DEX+3/AGI+1、幸运护符 VIT+4）；品质组件（6 档 + 客户端 tooltip 颜色）；单个 VIT 词条测试切片（`/g2 kit` 外套）；field 套装 2/3/4 件累计效果（暴击/移速/闪避） |
+| 配件 | 消音器 / 瞄具物品与数据效果（消音器只降枪声噪音，瞄具只收瞄准散布）；逐枪兼容白名单；服务端安装/卸下 API 与 C2S 意图（开发补给仅测试用途；完整 8 槽与获取途径未做，普通入口关闭） |
+| 战斗背包 | 战斗态背包会话与进食进度、附近掉落列表手动拾取、窄屏折叠列表（C2S 默认关闭，需 `-Dg2xmc.combatBackpack=true` + GAMEMASTER） |
+| 噪音与听觉 | 可插拔 `NoiseModel`（FIRE/RELOAD/EXPLOSION 等权重，半径上限 128）、32 条有界历史；听觉记忆与 `CALM/SUSPICIOUS/SEARCHING/COMBAT/RETURN` 状态机、受击反击优先与丢失视线搜索 LKP；调试 HUD 只读列表需 `-Dg2xmc.noiseHud=true` + GAMEMASTER |
 | 敌人 | 尸变体 5 个身体类型：僵尸 / 骷髅 / 蜘蛛 / 苦力怕 / 末影人，各自保留来源 AI |
 | 转化 | 神印半径（32 格）内死亡，或被尸变体杀死 → 转化为尸变体；精英不参与转化 |
 | 神印 | 真正的 worldgen structure（三维度按间距生成）；平台 + 神印柱 + 2 个刷怪笼 + 战利品箱；玩家靠近触发守卫；激活后周期召唤 |
 | 巡逻 | 夜间与雷暴按区域等级（距神印远近）生成 2–12 只，高级区域带精英/首领 |
-| 经济 | 三种货币是玩家绑定的点数（死亡不丢）；弹药铸造机收 3 废料点，喂当前枪 6 发备弹，闭合「搜刮 → 铸弹 → 射击」循环 |
+| 经济 | 三种货币是玩家绑定的点数（废料 / 信用点 / 科研点，死亡不丢）；弹药铸造机收 3 废料点给当前枪 6 发备弹 |
+| 拆解机（测试切片） | 管理员门控方块：36 格内置容器、漏斗送入、两阶段拆解账本、正式回收原始表（515 条非零行）与价格基数资源；`/g2 kit` 的 5 scrap/件仅是测试夹具，正式整数产出/取整、生产定价与普通玩家入口未定/未开放 |
+| 服务端配置 | `config/g2xmc-server.json`（`-Dg2xmc.config=<path>` 可覆盖）：`hearing`/`noise` 与 `combat.*` 模块已迁移，缺省/范围回退有日志 |
 
-**还没做**：畸变肢体（等外部模型）；完整移植（装备词条/套装、天赋树界面、
-经济工作方块）见 [`PROGRESS.md`](PROGRESS.md) 的「已知缺口」。
-完整清单见 [`docs/REVIEW-G2还原度-v0.1.md`](docs/REVIEW-G2还原度-v0.1.md)。
+**明确的未接线原型**：S08 食物链（D145–D172：保底计数状态机、11 行原始表、
+掉落资格/选择/死亡顺序、HP 恢复/门禁/百分比只读预览、六角色槽位形状）
+是**只读原型**——没有食物物品注册、真实击杀掉落、真实 HP 结算、背包扣除或 UI；
+固定种子掉落表 / 品质权重 / 保底计数同样未接生产（按 D134，不引入原作没有的自创保底）。
+
+**还没做**：畸变肢体（等外部模型）；666 件装备物品定义/注册与完整词条/强化/重铸、
+75 套正式套装归属、自建 6 装备槽；品质掉落生产接线与 4 类结构（Boss 框架不在当前里程碑）；
+S08 食物完整生产链；其余 P5 工作方块（狸猫超市 / 仓库 / 洗点 / 护甲台 / 武器台 / 委托板）与
+M2 营地持久化；完整配件 8 槽与获取；剩余角色技能/被动、多弹种/备弹、弹药机 9×8 表；
+客户端 GameTest（PLAN 决策 9 Deferred）、datapack 覆盖（out-of-scope）、第三方库（未采用）。
+完整缺口见 [`PROGRESS.md`](PROGRESS.md) 与 [`docs/PLAN.md`](docs/PLAN.md)；
+历史审查快照见 [`docs/REVIEW-G2还原度-v0.1.md`](docs/REVIEW-G2还原度-v0.1.md)。
 
 ---
 
@@ -51,8 +69,9 @@
 export JAVA_HOME=/path/to/jdk-25   # Windows: 指向 JDK 25 安装目录
 
 ./gradlew build          # 编译 + 单元测试 + 打包
-./gradlew test           # 仅单元测试（52 项）
-./gradlew runGameTest    # 无头 GameTest 服务器（22 项，含真实世界转化链路）
+./gradlew test           # 仅单元测试（442 项 / 49 个测试类）
+./gradlew runGameTest    # 无头 GameTest 服务器（346 项 required）
+python -m unittest discover -s tools/gameplay/tests   # Python 回归（49 项）
 ```
 
 产物：`build/libs/g2xmc-<version>.jar`。
@@ -76,13 +95,13 @@ export JAVA_HOME=/path/to/jdk-25   # Windows: 指向 JDK 25 安装目录
 
 | 命令 | 谁能用 |
 | --- | --- |
-| `/g2 info`、`/g2 combat [on\|off]` | 所有人（自助） |
-| `/g2 skill list`、`/g2 skill <id>` | 所有人（看自己的技能、施放自己的技能） |
+| `/g2 info`、`/g2 combat [on\|off]`、`/g2 combat assign <0-3>`、`/g2 skill list`、`/g2 skill <id>` | 所有人（自助） |
 | `/g2 skill unlock <id>` | 管理员 |
 | `/g2 kit`、`/g2 character set <id>`、`/g2 talent …` | 管理员 |
-| `/g2 spawn`、`/g2 marker`、`/g2 convert`、`/g2 locate`、`/g2 noise`、`/g2 level add`、`/g2 state add` | 管理员 **且** 调试命令已开启 |
+| `/g2 attachment install <slot>`、`/g2 attachment remove <slot>`、`/g2 combat backpack open\|close`、`/g2 combat eat <slot>` | 管理员 **且** 调试命令已开启 |
+| `/g2 spawn`、`/g2 marker`、`/g2 convert`、`/g2 locate`、`/g2 noise [history]`、`/g2 level add`、`/g2 state add` | 管理员 **且** 调试命令已开启 |
 
-「管理员」= 权限等级 2（与 `/gamemode`、`/give` 同档），单人存档默认就是。
+「管理员」= `commands/gamemaster` 权限（与 `/gamemode`、`/give` 同档），单人存档默认就是。
 
 **调试命令是 opt-in 的。** 它只在 JVM 参数 `-Dg2xmc.debugCommands=true` 时存在，
 默认关闭——这样一台没专门配置过的服务器不会带上生成结构、搜索 200 区块这类命令。
@@ -94,21 +113,26 @@ java -Dg2xmc.debugCommands=true -jar server.jar
 ```
 
 ```text
-/g2 kit                 # 手枪（满弹匣 + 满备弹）+ 废料点 + 三件套 + 护符
-/g2 character set mmj   # 切换角色（aya / mmj）
+/g2 kit                 # 测试补给：轻型手枪+满备弹、64 废料点、四件 GOOD 锚点装备（外套含 VIT+2）、
+                        # 弹药铸造机、拆解机方块、回收夹具×3、杂货×2；并填充武器槽
+/g2 character set mmj   # 切换角色（aya / mmj / nue / res / ten / yuk）
 /g2 spawn               # 生成一只尸变体
 /g2 marker              # 就地生成神印结构（含刷怪笼/守卫/战利品箱）
 /g2 convert             # 杀死附近一只原版生物，测试转化
 /g2 skill list          # 技能点、解锁状态
-/g2 skill unlock wind_dash   # 花 1 点解锁技能（新角色自带 2 点）
+/g2 skill unlock wind_dash   # 花 1 点解锁技能
 /g2 info                # 等级/点数/经济/扬升
-/g2 noise               # 上一次噪音位置与半径
+/g2 noise               # 上一次噪音位置与半径；/g2 noise history 查看 32 条历史
+/g2 attachment install muzzle   # 把副手消音器装到主手枪（同理 optic）
+/g2 combat backpack open       # 战斗背包调试会话；/g2 combat eat <slot> 开始进食
 /g2 locate              # 找最近的神印结构（worldgen 抽查用）
-/g2 kit                 # 含弹药铸造机，可当场试「3 废料点 → 6 发备弹」
 ```
 
-- 开枪：右键；换弹：潜行 + 右键；技能：`R` / `V`
-- 所有判定（伤害、冷却、转化、召唤）都在服务端执行，客户端只发意图
+- 技能：`R` / `V`；战斗模式：`Y`；开火：`B`；换弹：`G`；瞄准：`Z`；切枪：`C`；
+  收枪/拔枪：`X`；快速近战：`H`；翻滚：`Alt`（冲刺时为滑铲）；天赋树：`K`；
+  配件整备：`J`（开发期，仅服务端授权 + 访问握手时可用）
+- 战斗背包在战斗态复用原版背包键（默认关闭的试用入口，需服务端显式开关 + GAMEMASTER）
+- 所有判定（伤害、冷却、转化、召唤、拆解）都在服务端执行，客户端只发意图
 
 ---
 
@@ -116,27 +140,34 @@ java -Dg2xmc.debugCommands=true -jar server.jar
 
 ```text
 src/main/java/dev/g2xmc/
-├─ G2xmc.java              入口：注册表、事件、命令、网络
+├─ G2xmc.java              入口：数据/组件/物品/方块/实体/事件/命令/网络注册
 ├─ registry/               物品、方块、数据组件
-├─ player/                 每角色存档（Attachment + Codec）
-├─ character/              角色定义、被动与六维加成
-├─ skill/                  技能数据与服务端执行
-├─ combat/                 枪械、hitscan、转化、BossBar
-├─ entity/                 5 类尸变体 + 共享逻辑
-├─ world/                  神印注册表、结构生成、召唤、巡逻
-├─ block/                  神印方块与 BlockEntity
-├─ progression/            等级曲线
-├─ event/                  登录、重生、击杀、开发演示钩子
-├─ command/                /g2 子命令
-├─ net/                    C2S 技能包
-└─ gametest/               22 项行为测试
+├─ data/                   JSON 定义表加载与正式回收/价格/品质权重/S08 表
+├─ player/                 每角色存档（Attachment + Codec）、经济、拆解机与账本
+├─ character/              六个角色定义、被动与属性重算
+├─ skill/                  4 个已实现技能、服务端执行与冷却
+├─ talent/                 123 条天赋数据、进度与服务端裁决
+├─ stats/ progression/     六维/属性通道、等级曲线
+├─ combat/                 枪械、hitscan、战斗态/武器槽、伤害管线、瞄准/后坐/翻滚/倒地、战斗背包
+├─ attachment/             消音器/瞄具、逐枪兼容、安装 API、C2S 意图与开发补给
+├─ equipment/              品质、单 VIT 词条、field 套装 2–4 件效果
+├─ loot/                   固定种子掉落表、品质权重原型、保底计数（未接线）、S08 食物只读原型
+├─ noise/ hearing/         噪音模型/历史/HUD 快照、听觉记忆与警觉状态机
+├─ entity/                 5 类尸变体 + 共享逻辑与转化
+├─ world/                  神印结构/召唤/巡逻；camp/ M2 授权结算内核
+├─ block/                  神印、弹药铸造机、拆解机、刷怪笼方块与 BlockEntity
+├─ event/ mixin/ net/      生命周期钩子、Mixin、C2S/S2C 协议与限流
+├─ config/                 config/g2xmc-server.json 服务端配置
+├─ command/                /g2 子命令与权限
+└─ gametest/               无头 GameTest 入口与 MockConnection
 
-src/client/java/dev/g2xmc/client/   渲染器注册、按键、模型导出钩子
-src/test/java/dev/g2xmc/            纯逻辑单测（等级、Codec、计时规则）
-docs/                               设计文档与决策记录
-export/blender/                     骨骼/网格导出与 Blender 导入脚本
-export/icons/                       原作图标的 PNG 参考（不是 mod 资源）
-tools/gameplay/                     原作数据解码与表格导出
+src/client/java/dev/g2xmc/client/    HUD/屏幕/渲染器/按键/客户端交互与 Mixin
+src/test/java/dev/g2xmc/             48 个纯逻辑单测类（437 项）
+src/main/resources/data/g2xmc/gameplay/   运行期 JSON 定义表（枪/技能/天赋/角色/装备等）
+docs/                                设计文档与决策记录（索引见 docs/README.md）
+handoffs/                            各组交接文件（根 HANDOFF.md 为索引）
+export/                              Blender 导出与作品参考图标（不是 mod 资源）
+tools/gameplay/                      原作数据解码、生成脚本与 38 项 Python 回归
 ```
 
 ---
@@ -146,15 +177,17 @@ tools/gameplay/                     原作数据解码与表格导出
 | 文档 | 内容 |
 | --- | --- |
 | [`docs/README.md`](docs/README.md) | 文档索引（从这里开始） |
-| [`docs/PLAN.md`](docs/PLAN.md) | 总体设计计划 |
+| [`docs/PLAN.md`](docs/PLAN.md) | 总体设计计划与各里程碑授权/状态 |
+| [`docs/ENVIRONMENT.md`](docs/ENVIRONMENT.md) | 已验证版本、源码位置、构建/测试环境 |
 | [`docs/详细设计-神印与转化-v0.1.md`](docs/详细设计-神印与转化-v0.1.md) | 尸变体、神印、转化、巡逻 |
 | [`docs/详细设计-敌人与Boss-v0.1.md`](docs/详细设计-敌人与Boss-v0.1.md) | 敌人阵营与 Boss |
 | [`docs/详细设计-属性与装备-v0.1.md`](docs/详细设计-属性与装备-v0.1.md) | 六维、词条、装备 |
 | [`docs/逻辑实现文档-v0.1.md`](docs/逻辑实现文档-v0.1.md) | 系统实现映射 |
 | [`docs/建模工具与流程-v0.1.md`](docs/建模工具与流程-v0.1.md) | Blockbench / Blender 工作流 |
 | [`docs/物品数据导出-使用说明-v0.1.md`](docs/物品数据导出-使用说明-v0.1.md) | 原作物品表/图标怎么重跑、有哪些坑 |
-| [`PROGRESS.md`](PROGRESS.md) | 当前进度、缺口、下一步 |
-| [`DECISIONS.md`](DECISIONS.md) | 技术决策与理由 |
+| [`PROGRESS.md`](PROGRESS.md) | 当前进度、缺口、下一步（含 D86–D172 交付索引） |
+| [`DECISIONS.md`](DECISIONS.md) | 技术决策与理由（编号只增不改） |
+| [`handoffs/gpt/HANDOFF.md`](handoffs/gpt/HANDOFF.md) | 全仓库剩余项与实施交接（一次性任务包） |
 
 ---
 
@@ -191,25 +224,33 @@ python tools/gameplay/export_item_catalogue.py
 ## 路线图
 
 - [ ] 自定义模型（双臂→触须）与动画
-- [x] HUD：弹药、技能冷却（Fabric HUD API）
+- [x] HUD：弹药、技能冷却（Fabric HUD API）；战斗资源/噪音调试只读列表
 - [x] 技能点消费（`/g2 skill unlock`）
-- [x] 弹药铸造机（3 废料点 → 6 发备弹，右键交互；备弹按枪独立、副武器无限）
-- [x] 货币点数化（废料 / 信用点 / 科研点；死亡不丢，旧物品登录时无损转换）
-- [x] 神印结构 worldgen 化（Jigsaw + NBT 模板）
-- [x] 战斗模式 + 4 个武器槽（主 ×2 / 副 / 近战，独立于物品栏，Y 键）
-- [x] 战斗态操作：切枪门禁（C 切换）、开镜双散布（Z）、后坐回弹、翻滚/滑铲（Alt）、快速近战（H）
+- [x] 弹药铸造机（3 废料点 → 6 发备弹；备弹按枪独立）
+- [x] 货币点数化（废料 / 信用点 / 科研点；死亡不丢）
+- [x] 神印结构 worldgen 化（Jigsaw + NBT 模板）；尸变体转化与巡逻
+- [x] 战斗模式 + 4 个武器槽（主 ×2 / 副 / 近战，独立于物品栏，`Y` 键）
+- [x] 战斗态操作：切枪门禁（`C`）、开镜双散布（`Z`）、后坐回弹、翻滚/滑铲（`Alt`）、快速近战（`H`）、收枪白名单（`X`）
 - [x] 9 把枪械注册为物品（数值全取自 `weapons.json`）
-- [x] 六个原作角色（数据化）+ 切换事务（退点、战斗中禁止）
-- [x] 天赋树结构与界面（123 条；数值效果待解码）
-- [ ] 装备词条 / 套装 / 自建槽
-- [ ] 经济工作方块（拆解 / 超市 / 仓库 / 洗点）
+- [x] 六个角色数据化 + 切换事务（退点、战斗中禁止；仅 aya/mmj 的 2+2 技能与被动已实现）
+- [x] 天赋树结构与界面（123 条；数值效果仅接少量通道，其余待解码）
+- [x] 噪音/听觉：可插拔模型、32 条历史、警觉状态机、受击反击/LKP、服务端配置模块迁移
+- [x] 配件：消音器/瞄具数据与效果、逐枪白名单、服务端安装 API 与 C2S 意图（普通入口关闭）
+- [x] 战斗背包/手动拾取原型与窄屏布局几何（C2S 默认关闭，真实客户端未验证）
+- [ ] 装备完整系统：666 件物品注册、完整词条/强化/重铸、75 套正式归属、自建 6 槽
+  - 已有测试切片：品质组件与 tooltip 颜色、单个 VIT 词条、field 套装 2/3/4 件效果、固定种子掉落表/品质权重原型
+- [ ] 掉落生产接线、4 类结构与 S08 食物生产链（D134：不得引入自创保底）
+- [ ] 经济工作方块：拆解机已落管理员门控测试切片（36 槽容器、漏斗送入、两阶段账本、正式回收表）；规范化产出/定价/普通入口待定，其余五类工作方块未实现
+- [ ] 弹药铸造机完整 9×8 表/升级、多弹种/备弹、完整配件 8 槽与获取途径
+- [ ] 剩余角色技能/被动、M2 营地持久化、Boss 框架（当前里程碑明确不含）
 
 ---
 
 ## 贡献
 
 先读 [`AGENTS.md`](AGENTS.md) 与 [`CONTRIBUTING.md`](CONTRIBUTING.md)。
-提 PR 前至少跑 `./gradlew build`，涉及游戏行为再跑 `./gradlew runGameTest`。
+提 PR 前至少跑 `./gradlew build`，涉及游戏行为再跑 `./gradlew runGameTest`；
+工具脚本改动跑 `python -m unittest discover -s tools/gameplay/tests`。
 
 ## 许可
 

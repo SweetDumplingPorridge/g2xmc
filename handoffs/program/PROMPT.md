@@ -15,7 +15,10 @@
 5. 读 handoffs/program/TODO.md（短期队列）。
 6. 读 HANDOFF.md（只取跨组共享事实，不要改写）。
 
-当前基线（只作快速定位，过期时以 HANDOFF.md + git 为准）：
+接手基线见本目录 HANDOFF.md 顶部。以 git、DECISIONS.md 和实际测试为准。
+按 handoffs/gpt/HANDOFF.md 工作包执行，D173 记录缺证据时的适配权限。
+
+以下为历史基线，保留用于追溯：
 - **main = eb48b8f**（`feat: wire disassembly menu to machine container and ledger (D130) (#163)`）：
   其下 #162 docs `91cdaf5`、#161 D129 `a3b9a35`、#160 docs `7d286e4`、#159 D128 `0eac04c`、#158 docs `d27d925`、#157 D127 `6957e7f`、#156 docs `7e5faab`、#155 D126 `aeade21`、#154 docs `a862b27`、#153 D125 `9be40f3`、#152 docs `cd3d3d9`、#151 D124 `ecf119e`、#149 docs `874c226`、#148 D123 `77e3141`、#147 docs `c385fa4`、#146 D122 `bc58b50`、#145 docs `7e231c3`、#144 D121 `a6e6f27`、#143 docs `fce3bc5`、#142 D120 `a2cd281`、#141 docs `5cb04f3`、#140 D119 `e60eebd`、#139 docs `038739e`、#138 D118 `e3947bd`、#137 docs `ebfb33d`、#136 D117 `e7336c6`、#133 docs `2a1e403`、#132 D116 `6a21c9f`、#131 docs `bfbe95d`、#130 D115 `c9bd80d`、#129 docs `f63fc8e`、#128 D114 `bcf5268`、#127 docs `cdf90bf`、#126 D113 `ca0bfc0`、#125 docs `ed0d9b1`、#124 D112 `76db180`、#122 docs `54ce14f`、#121 D111 `b080edb`、#117 docs `2a1069d`、#116 D110 `99f6c7a`、#115 docs `eb7e61e`、#114 D109 `267ea77`、#113 docs `42bf1fb`、#112 D108 `ffd570c`、#111 docs `f7d1198`、#110 D107 `fe0cda1`、#109 docs `b5efad7`、#108 D106 `e0b1e23`、#107 docs `91eb645`、#106 D105 `cbad77f`、#105 docs `af893b6`、#104 D104 `d49d7ef`、#103 docs `437883c`、#102 D103 `b774fb1`、#100 test 记录 `554887b`、#98 docs `d7c4285`、#99 弱视觉夹具隔离 `51ef49d`、#97 S6-3 产品代码 `d5ee5b2`、
   #96 test 记录 `f0d50e8`、#95 docs `ceb8496`、#94 D101 修订四 `9b5c9df`、
