@@ -297,6 +297,11 @@ Owner ruling recorded for the disassembly workstation (D129 first slice):
   onto each rolled stack deterministically from the same seed. It is an
   unattached prototype; production drops, pity, cohort mapping, level gates,
   item definitions/registration and clients remain NOT RUN.
+- D156 status: read-only scan of local 2039 GG_save_D fixture saves found 707
+  with S8 fields, all only `S8_kill_count_AYA` values 4 (695)/5 (6)/7 (5)/8 (1),
+  no value 1 and no other character fields. Test now locks 4/5/7/8 as ordinary
+  unready cache values through codec round-trip; relogin sentinel behavior and
+  character-switch inheritance remain UNVERIFIED; no production wiring.
 - D155 status: per #118 comment `7876814669`, local GG_save_D fixtures did
   not contain S8 fields and no original runtime save was available, so the
   relogin/cache-1 sentinel ambiguity and character-switch inheritance remain

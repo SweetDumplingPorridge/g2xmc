@@ -156,6 +156,7 @@
 | [D153](#d153--p4-s08-死亡顺序预览与阈值击不掉落回归) | 2026-12-19 | P4 原型：按原作 `LT_loot_update`（S08 掉落检查）先于 `API_kill_enemy_P2P`（计杀）实现纯预览组合；阈值击只武装下一杀不掉落，下一杀返回候选后清就绪回2 | 已实现（已合入 #209 `324cb51`）；`previewEnemyDeath` + `S08FoodDeathOrderGameTest` 1 条；437 单测 / 48 类、333 GameTest；真实掉落/物品/客户端 NOT RUN |
 | [D154](#d154--p4-布局-pitch23-与数值契约测试硬化) | 2026-12-19 | P4 补片：补 D148 pitch=23 紧凑侧栏 345/352/353 宽度边界测试；新增 D152 生成器 `numeric()` 数值/字符串接受与 bool/非有限拒绝契约测试；无生产行为变化 | 已实现（已合入 #211 `64a064d`）；`BackpackCompactLayoutGameTest` 第2条 + Python 第3条；437 单测 / 48 类、334 GameTest、Python 36 tests；营养/效果/物品/真实渲染 NOT RUN |
 | [D155](#d155--p4-s08-六角色槽位形状原型与静态存档歧义记录) | 2026-12-19 | P4 原型：按 #118 新对照要求建模静态 `GG_save_D.S8_kill_count_*` 六角色槽位原型；显式测试 cache=1 首次杀/武装哨兵编码相同读回皆 ready；不接 Profiles/生产/掉落，保留未验证 | 已实现（已合入 #213 `834e473`）；`S08CharacterCounts` + GameTest 1 条；437 单测 / 48 类、335 GameTest；真实原作存档/重登/切角色/掉落 NOT RUN |
+| [D156](#d156--p4-s08-原作存档夹具扫描证据与普通计数读回回归) | 2026-12-19 | P4 证据片：扫描本地 2039 份 GG_save_D 夹具，707 份含 S8 且只有 `S8_kill_count_AYA` 值4/5/7/8、无1/其他角色字段；补普通计数4/5/7/8 codec 读回仍未就绪回归；重登/切角色仍 UNVERIFIED | 已实现（Draft PR，分支 `test/20261219-s08-save-evidence`，基线 `c3ceb89`）；`S08CharacterCountsGameTest` 第2条；437 单测 / 48 类、336 GameTest；真实重登/切角色/生产掉落 NOT RUN |
 
 ---
 
@@ -4004,3 +4005,12 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
 - **测试**：新增 `S08CharacterCountsGameTest`（注册 fabric-gametest 入口）：六槽顺序与默认0/未就绪；aya 10次3级击杀（9次不arm、第10次 arm cache1/ready）不触碰 mmj；mmj 首杀得到 cache=1/ready=false（静态计数1与哨兵1歧义），独立10杀后 arm；aya 下一杀清就绪回 cache2 不影响 mmj；构造 aya cache1未就绪 + mmj cache1就绪，NBT codec 往返后两槽均 cache1/ready=true（显式记录“两个1读回都 ready”）；未知槽键经 codec 拒绝、未知 `slot("bad")` 抛错；`Profiles.s08FoodTalent` 仍是单人原型 cache1未就绪（说明生产/附件尚未切换）。本机 **437 单测 / 48 类、`All 335 required tests passed`**；反向验证临时让 `recordEnemyKill` 忽略角色参数都写 aya 槽 → “mmj's first-kill count is cache=1 with ready=false”精确失败，恢复后 335/335。
 - **NOT RUN**：**原作真实存档的重登/切角色实测**（①第1杀/第10杀重登后下一杀是否多出食物；②A 武装切 B 是否继承、切回 A 是否保留）未取得证据，保持 UNVERIFIED；`Profiles`/`S08FoodService` 仍用单人附件未切换六槽；真实死亡接线、11 食物营养/效果/物品定义/注册/掉落生成、独立 `S8_on`、RNG 对齐、多人/存档重启/客户端/1.0.54 全部未跑；本片仅未接线静态形状原型，不改变玩法。
 - **编号说明**：D154 已占用；本条按 **D155** 落地；下一号 **D156**。
+
+## D156 — P4 S08 原作存档夹具扫描证据与普通计数读回回归
+
+- **日期**：2026-12-19
+- **背景**：接 D155/#118 对两项原作运行对照的未验证保留。本机对 `D:\G2Depart_ModVersion` 下全部 `.sav` 只读扫描：2039 份 `GG_save_D*.sav` 中 707 份含 S8 字段，且**全部只有 `S8_kill_count_AYA`**，值分布为 4（695份）/5（6份）/7（5份）/8（1份）；未检出 `S8_kill_count_MMJ/NUE/YUK/TEN/RES`、未检出值 `1`（武装哨兵或首次杀歧义态）、也未包含重登/切角色运行样本。该证据只说明实际存档夹具中观察到的是普通单整数字段 4/5/7/8 与仅 AYA 字段存在，不能回答① cache1 首次杀/武装重登行为、② A/B 切角色继承保留，两项仍 UNVERIFIED；不提交任何游戏存档文件，不接生产掉落。
+- **实现**：无生产代码/资源改动。`S08CharacterCountsGameTest` 增加 `originalSaveObservedCountsRoundTripAsPlainUnreadyCaches`：对实际存档观察值 4/5/7/8，逐次调用 aya 3级击杀（均未达阈值）得到对应 cache 且未就绪；NBT codec 往返后 cache 保持原值且仍未就绪（与 cache=1 读回 ready=true 歧义对照）。其余既有隔离/歧义/Profiles未切换断言保留。
+- **测试**：本机 **437 单测 / 48 类、`All 336 required tests passed`**；反向验证暂不新增（测试直接绑定观察值；D155 反向探针已覆盖槽隔离）；无资源/玩法改动。
+- **NOT RUN/UNVERIFIED**：① 原作实际重登后第1杀/第10杀下一杀是否多出食物；② A 武装切 B/切回 A 的继承保留；原作 v1.0.52 独占真实玩家存档、其他角色字段样本、独立 `S8_on`、真实死亡/掉落接线、11 食物营养/效果/物品定义/注册、RNG 对齐、多人/存档重启/客户端/1.0.54 全部未完成；本片仅本地存档扫描证据与普通整数读回回归。
+- **编号说明**：D155 已占用；本条按 **D156** 落地；下一号 **D157**。
