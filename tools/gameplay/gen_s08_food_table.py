@@ -6,8 +6,10 @@ Source list: original v1.0.52 LT_EX_drop_food_S08_random_array (11 global ids:
 Each row is cross-checked against tools/gameplay/decoded/item_tables.json -> use.
 Raw ids, decoded name/kind_enum/rarity_enum, numeric price_money/price_bullet,
 and raw type_text/flavour/icon are kept; type_text retains the original literal
-{X} placeholder. No placeholder value/source, nutrition/effect, icon mapping,
-item definition, random selection algorithm or drop hook is implied here.
+{X} placeholder. The original UI_item_hovered update_block_4 branch replaces
+{X} with a rounded heal percent for these main/use enum ordinals (previewed by
+S08FoodHeal), but no icon mapping, item definition, random selection algorithm
+or drop hook is implied here.
 """
 
 import argparse
@@ -114,10 +116,11 @@ def build(decoded_path):
         "note": (
             "Original S08 food candidate global ids with decoded name/kind_enum/rarity_enum, "
             "numeric price_money/price_bullet, and raw type_text/flavour/icon only. type_text "
-            "retains the original literal {X} placeholder: its numeric value/source, nutrition/"
-            "effect, icon mapping, item definition, Item.Properties, registration, random "
-            "selection order or kill-drop wiring is not implied; test fixtures remain separate. "
-            "Global id 667 is excluded by the original list."
+            "retains the original literal {X} placeholder; the original UI_item_hovered "
+            "update_block_4 display branch replaces {X} with a rounded heal percent for these "
+            "main/use enum ordinals (previewed by S08FoodHeal). Icon mapping, item definition, "
+            "Item.Properties, registration, random selection order or kill-drop wiring is not "
+            "implied; test fixtures remain separate. Global id 667 is excluded by the original list."
         ),
         "foods": foods,
     }

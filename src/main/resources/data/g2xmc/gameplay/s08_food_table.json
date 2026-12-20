@@ -1,7 +1,7 @@
 {
  "schema": 1,
  "source": "v1.0.52 LT_EX_drop_food_S08_random_array; decoded via tools/gameplay/decoded/item_tables.json#use",
- "note": "Original S08 food candidate global ids with decoded name/kind_enum/rarity_enum, numeric price_money/price_bullet, and raw type_text/flavour/icon only. type_text retains the original literal {X} placeholder: its numeric value/source, nutrition/effect, icon mapping, item definition, Item.Properties, registration, random selection order or kill-drop wiring is not implied; test fixtures remain separate. Global id 667 is excluded by the original list.",
+ "note": "Original S08 food candidate global ids with decoded name/kind_enum/rarity_enum, numeric price_money/price_bullet, and raw type_text/flavour/icon only. type_text retains the original literal {X} placeholder; the original UI_item_hovered update_block_4 display branch replaces {X} with a rounded heal percent for these main/use enum ordinals (previewed by S08FoodHeal). Icon mapping, item definition, Item.Properties, registration, random selection order or kill-drop wiring is not implied; test fixtures remain separate. Global id 667 is excluded by the original list.",
  "foods": [
   {
    "global_id": 668,

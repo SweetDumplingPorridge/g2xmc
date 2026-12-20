@@ -297,6 +297,13 @@ Owner ruling recorded for the disassembly workstation (D129 first slice):
   onto each rolled stack deterministically from the same seed. It is an
   unattached prototype; production drops, pity, cohort mapping, level gates,
   item definitions/registration and clients remain NOT RUN.
+- D164 status: decoded UI_item_hovered `update_block_4` plus main/use enum
+  ordinals: all 11 S08 foods take the percent branch and replace literal `{X}`
+  with `Round(100 * food fraction) + "%"`. Read-only `S08FoodHeal.displayPercent`
+  and `formatTypeText` preview + test added; formal table keeps raw `{X}` text
+  and note/javadoc updated. Actual widget rendering, other branches, gain
+  values, item definitions/registration/consumption and runtime remain
+  NOT RUN/UNVERIFIED.
 - D163 status: decoded original `reset_HP_step` (entry 533120, block
   20434-20454) for the food call `(amount,false,false)`: local-control gate,
   no down/get-up/TEN-down-skill when down_reset=false, check_gain=false uses

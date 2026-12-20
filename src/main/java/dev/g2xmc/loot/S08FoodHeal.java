@@ -20,6 +20,14 @@ package dev.g2xmc.loot;
  * {@code HP_current + amount} into [0, HP_max] and calls {@code set_HP_current}
  * and {@code OFL_HP_check}. This class is not wired to eating, items, drops or
  * player HP.
+ * <p>D164 static evidence: original {@code UI_item_hovered.update_block_4}
+ * splits {@code type_text} at the literal {@code {X}}; for
+ * {@code item_class_main} ordinal 1 and {@code item_class_use} ordinal 1
+ * (all 11 S08 rows have main {@code NewEnumerator1}=1 and use
+ * {@code NewEnumerator3}=1) it displays left + {@code Round(fraction * 100)} +
+ * {@code "%"} + right, using the same food bonus fraction as D162.
+ * {@link #displayPercent} and {@link #formatTypeText} preview only that
+ * branch; actual widget rendering and other branches remain UNVERIFIED.
  */
 public final class S08FoodHeal {
 	public static final double BASE_FRACTION = 0.05;
@@ -60,6 +68,27 @@ public final class S08FoodHeal {
 		}
 		double next = Math.max(0.0, Math.min(hpMax, currentHp + healAmount));
 		return new ResetResult(true, next);
+	}
+
+	public static int displayPercent(double foodHealSkillGain, double foodHealEquipmentGain,
+			double bandageHealSuitGain, boolean s3On) {
+		double fraction = amount(1.0, foodHealSkillGain, foodHealEquipmentGain, bandageHealSuitGain, s3On);
+		return (int) Math.round(fraction * 100.0);
+	}
+
+	public static String formatTypeText(String typeText, double foodHealSkillGain,
+			double foodHealEquipmentGain, double bandageHealSuitGain, boolean s3On) {
+		if (typeText == null || typeText.isBlank()) {
+			throw new IllegalArgumentException("S08 food type_text must not be blank");
+		}
+		int index = typeText.indexOf("{X}");
+		if (index < 0) {
+			throw new IllegalArgumentException(
+					"S08 food type_text must contain the literal {X} placeholder");
+		}
+		String percent = displayPercent(
+				foodHealSkillGain, foodHealEquipmentGain, bandageHealSuitGain, s3On) + "%";
+		return typeText.substring(0, index) + percent + typeText.substring(index + 3);
 	}
 
 	private static void requireFinite(String name, double value) {

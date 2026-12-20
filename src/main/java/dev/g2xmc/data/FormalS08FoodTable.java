@@ -24,9 +24,11 @@ import com.google.gson.JsonParser;
  * {@code LT_EX_drop_food_S08_random_array} list and are cross-checked against
  * decoded {@code item_tables.use}. The decoded name, kind/rarity enums, raw
  * money/bullet prices, and raw type_text/flavour/icon are stored; type_text
- * retains the original literal {@code {X}} placeholder. No placeholder value/
- * source, nutrition, food effect, icon mapping, item definition, registration,
- * random draw algorithm or kill-drop hook is implied here.
+ * retains the original literal {@code {X}} placeholder. The original
+ * UI_item_hovered display branch replaces {@code {X}} with a rounded heal
+ * percent (previewed by {@code S08FoodHeal} D164); no icon mapping, item
+ * definition, registration, random draw algorithm or kill-drop hook is
+ * implied here.
  */
 public final class FormalS08FoodTable {
 	public static final String RESOURCE = "data/g2xmc/gameplay/s08_food_table.json";

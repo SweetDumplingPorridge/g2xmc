@@ -1,5 +1,6 @@
 package dev.g2xmc.loot;
 
+import dev.g2xmc.data.FormalS08FoodTable;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 
@@ -71,6 +72,42 @@ public final class S08FoodHealGameTest {
 				S08FoodHeal.applyFoodHeal(90.0, 100.0, Double.NEGATIVE_INFINITY, true, false, false, false));
 		expectRejected(helper, "hpMax must be >= 0", () ->
 				S08FoodHeal.applyFoodHeal(90.0, -1.0, heal, true, false, false, false));
+		helper.succeed();
+	}
+
+	@GameTest(maxTicks = 40)
+	public void s08FoodHealFormatsTypeTextWithRoundedPercent(GameTestHelper helper) {
+		helper.assertTrue(S08FoodHeal.displayPercent(0.0, 0.0, 0.0, false) == 5,
+				"default UI food heal percent must be 5");
+		helper.assertTrue(S08FoodHeal.displayPercent(0.0, 0.0, 0.0, true) == 7,
+				"S3_on UI food heal percent must be 7");
+		helper.assertTrue(S08FoodHeal.displayPercent(0.1, 0.05, 0.05, false) == 6,
+				"additive bonuses must produce rounded 6% for default food");
+		helper.assertTrue(S08FoodHeal.displayPercent(0.1, 0.05, 0.05, true) == 8,
+				"additive bonuses plus S3_on must round 8.4 to 8");
+		helper.assertTrue(S08FoodHeal.displayPercent(0.01, 0.0, 0.0, false) == 5,
+				"5.05 must round to 5");
+		helper.assertTrue(S08FoodHeal.displayPercent(0.19, 0.0, 0.0, false) == 6,
+				"5.95 must round to 6");
+
+		String sample = "\u6d88\u8017\u4ee5\u6062\u590d{X}\u751f\u547d\u503c";
+		helper.assertTrue(sample.replace("{X}", "5%").equals(
+						S08FoodHeal.formatTypeText(sample, 0.0, 0.0, 0.0, false)),
+				"formatted type_text must replace {X} with 5% at default");
+		helper.assertTrue(sample.replace("{X}", "7%").equals(
+						S08FoodHeal.formatTypeText(sample, 0.0, 0.0, 0.0, true)),
+				"formatted type_text must replace {X} with 7% when S3_on");
+		helper.assertTrue(sample.replace("{X}", "8%").equals(
+						S08FoodHeal.formatTypeText(sample, 0.1, 0.05, 0.05, true)),
+				"formatted type_text must replace {X} with rounded 8% under bonuses");
+		String actual = FormalS08FoodTable.current().entry(668).typeText();
+		String formatted = S08FoodHeal.formatTypeText(actual, 0.0, 0.0, 0.0, false);
+		helper.assertTrue(!formatted.contains("{X}") && formatted.contains("5%"),
+				"original 668 type_text must preview with {X} replaced by 5%");
+		expectRejected(helper, "S08 food type_text must not be blank", () ->
+				S08FoodHeal.formatTypeText(" ", 0.0, 0.0, 0.0, false));
+		expectRejected(helper, "S08 food type_text must contain the literal {X} placeholder", () ->
+				S08FoodHeal.formatTypeText("no placeholder", 0.0, 0.0, 0.0, false));
 		helper.succeed();
 	}
 
