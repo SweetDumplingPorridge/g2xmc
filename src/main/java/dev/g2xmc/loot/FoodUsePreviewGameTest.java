@@ -48,9 +48,11 @@ public final class FoodUsePreviewGameTest {
 				"food selection happens before reset_HP_step; down gate blocks HP application only");
 		FoodUsePreview.Preview notLocal = FoodUsePreview.previewUse(
 				backpack, 90.0, 100.0, 0.0, 0.0, 0.0, false, false, false, false, false);
-		helper.assertTrue(notLocal.consumed() && !notLocal.application().applied()
-						&& close(notLocal.application().hp(), 90.0),
-				"not locally controlled must still preview consumption but block HP application");
+		helper.assertTrue(!notLocal.consumed() && notLocal.backpackIndex() == -1
+						&& close(notLocal.healAmount(), 0.0)
+						&& !notLocal.application().applied() && close(notLocal.application().hp(), 90.0)
+						&& notLocal.displayedPercent() == 0,
+				"not locally controlled must not select/consume/heal (original gate inside item_use_and_destroy_food)");
 		FoodUsePreview.Preview getUp = FoodUsePreview.previewUse(
 				backpack, 90.0, 100.0, 0.0, 0.0, 0.0, false, true, false, true, false);
 		FoodUsePreview.Preview tenDown = FoodUsePreview.previewUse(
@@ -79,7 +81,39 @@ public final class FoodUsePreviewGameTest {
 		helper.assertTrue(capped.consumed() && close(capped.healAmount(), 5.0)
 						&& capped.application().applied() && close(capped.application().hp(), 100.0),
 				"preview must clamp HP result to HP_max when consuming food near full health");
+
+		expectRejected(helper, "consumed=false requires backpackIndex == -1", () ->
+				new FoodUsePreview.Preview(false, -2, 0.0,
+						new S08FoodHeal.ResetResult(false, 90.0), 0));
+		expectRejected(helper, "consumed=true requires backpackIndex >= 0", () ->
+				new FoodUsePreview.Preview(true, -1, 0.0,
+						new S08FoodHeal.ResetResult(false, 90.0), 0));
+		expectRejected(helper, "application must not be null", () ->
+				new FoodUsePreview.Preview(false, -1, 0.0, null, 0));
+		expectRejected(helper, "currentHp must be finite", () ->
+				FoodUsePreview.previewUse(List.of(), Double.NaN, 100.0, 0.0, 0.0, 0.0,
+						false, true, false, false, false));
+		expectRejected(helper, "hpMax must be >= 0", () ->
+				FoodUsePreview.previewUse(List.of(), 90.0, -1.0, 0.0, 0.0, 0.0,
+						false, true, false, false, false));
+		expectRejected(helper, "food_Heal_skill_gain% must be finite", () ->
+				FoodUsePreview.previewUse(List.of(), 90.0, 100.0, Double.NaN, 0.0, 0.0,
+						false, true, false, false, false));
 		helper.succeed();
+	}
+
+	private static void expectRejected(GameTestHelper helper, String needle, Runnable action) {
+		boolean rejected = false;
+		String message = "";
+		try {
+			action.run();
+		} catch (IllegalArgumentException expectedFailure) {
+			rejected = true;
+			message = expectedFailure.getMessage() == null ? "" : expectedFailure.getMessage();
+		}
+		helper.assertTrue(rejected, "invalid preview input must be rejected: " + needle);
+		helper.assertTrue(message.contains(needle),
+				"rejection should mention '" + needle + "', got: " + message);
 	}
 
 	private static boolean close(double actual, double expected) {
