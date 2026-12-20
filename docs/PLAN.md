@@ -297,6 +297,9 @@ Owner ruling recorded for the disassembly workstation (D129 first slice):
   onto each rolled stack deterministically from the same seed. It is an
   unattached prototype; production drops, pity, cohort mapping, level gates,
   item definitions/registration and clients remain NOT RUN.
+- D166 status: test hardening only: adds null type_text and NaN/+Inf/-Inf
+  gain rejection assertions for S08FoodHeal.formatTypeText/displayPercent.
+  No production/resource/client/item changes.
 - D165 status: fidelity fix from D164 review: the original UI percent branch
   has no FClamp, so `S08FoodHeal.displayPercent` now uses an unclamped
   `rawFraction` with only finite input checks, while `amount` keeps the
