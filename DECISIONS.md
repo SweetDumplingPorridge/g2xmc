@@ -159,7 +159,7 @@
 | [D156](#d156--p4-s08-原作存档夹具扫描证据与普通计数读回回归) | 2026-12-19 | P4 证据片：扫描本地 2039 份 GG_save_D 夹具，707 份含 S8 且只有 `S8_kill_count_AYA` 值4/5/7/8、无1/其他角色字段；补普通计数4/5/7/8 codec 读回仍未就绪回归；重登/切角色仍 UNVERIFIED | 已实现（已合入 #215 `17a4f58`）；`S08CharacterCountsGameTest` 第2条；437 单测 / 48 类、336 GameTest；真实重登/切角色/生产掉落 NOT RUN |
 | [D157](#d157--p4-s08-原作存档扫描工具与字段解析回归) | 2026-12-19 | P4 工具片：新增只读 GVAS S08 存档扫描器与合成帧单测，复现统计（总计5148 .sav、2039 GG_save_D、707 GG含S8、唯一AYA值696/6/5/1，含1份其他路径证据）；不提交存档/不接生产，运行结论仍UNVERIFIED | 已实现（已合入 #217 `d164d74`）；`scan_s8_saves.py` + Python 2 tests；437 单测 / 48 类、336 GameTest、Python 38 tests；真实重登/切角色/掉落 NOT RUN |
 | [D158](#d158--p4-s08-六槽原型对齐原作-gg_save_d-默认值1) | 2026-12-19 | P4 证据纠正：从原作 pak 抽取 `GG_save_D` CDO 确认六个 `S8_kill_count_*` 默认值均1；未接线 `S08CharacterCounts` 默认由0改为原作默认1/就绪，更新隔离/部分解码/观察值回归；运行结论仍UNVERIFIED | 已实现（已合入 #219 `5d96d2e`）；`S08FoodTalent.restored` + `S08CharacterCounts` 默认1；437 单测 / 48 类、336 GameTest；真实重登/切角色/生产掉落 NOT RUN |
-| [D159](#d159--p4-s08-玩家附件默认状态对齐原作默认1) | 2026-12-19 | P4 证据纠正：`Profiles.S08_FOOD_TALENT` 注册/获取初始器使用 `S08FoodTalent.originalDefault()`（cache1/就绪），对齐原作 CDO 默认1；核心构造函数保留零态测试夹具；不接生产掉落，运行结论仍UNVERIFIED | 已实现（Draft PR，分支 `fix/20261220-s08-talent-default-one`，基线 `9785604`）；`originalDefault` + `Profiles` 初始器 + GameTest 1 条；437 单测 / 48 类、337 GameTest；真实重登/切角色/生产掉落 NOT RUN |
+| [D159](#d159--p4-s08-玩家附件默认状态对齐原作默认1) | 2026-12-19 | P4 证据纠正：`Profiles.S08_FOOD_TALENT` 注册/获取初始器使用 `S08FoodTalent.originalDefault()`（cache1/就绪），对齐原作 CDO 默认1；核心构造函数保留零态测试夹具；不接生产掉落，运行结论仍UNVERIFIED | 已实现（已合入 #221 `8b6d54b`）；`originalDefault` + `Profiles` 初始器 + GameTest 1 条；437 单测 / 48 类、337 GameTest；真实重登/切角色/生产掉落 NOT RUN |
 
 ---
 
