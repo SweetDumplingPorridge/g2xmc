@@ -74,11 +74,12 @@ public final class Profiles {
 	 * Migrates the legacy single-counter attachment only into the active character of
 	 * the first access, leaving other slots at default1/ready. Called from {@link #get}
 	 * so character switching (which reads the profile first) migrates before active
-	 * changes. The legacy attachment is always removed to prevent duplicate migration,
-	 * and an already-present six-slot attachment is never overwritten.
+	 * changes. Unknown active characters retain the legacy attachment unchanged;
+	 * for supported characters, a six-slot attachment is never overwritten.
 	 */
 	private static void migrateLegacyS08(Player player, PlayerProfile profile) {
-		if (!player.hasAttached(S08_FOOD_TALENT)) {
+		if (profile.active == null || !S08CharacterCounts.CHARACTERS.contains(profile.active)
+				|| !player.hasAttached(S08_FOOD_TALENT)) {
 			return;
 		}
 		S08FoodTalent legacy = player.getAttached(S08_FOOD_TALENT);

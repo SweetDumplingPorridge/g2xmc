@@ -308,4 +308,49 @@ public final class S08CharacterCountsGameTest {
 		}
 		helper.succeed();
 	}
+
+	@GameTest(maxTicks = 40)
+	public void unknownActiveCharacterRetainsLegacyAndSkipsFoodTalent(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		try {
+			String unknown = "future_character";
+			PlayerProfile profile = new PlayerProfile();
+			profile.active = unknown;
+			var future = new dev.g2xmc.player.CharacterState();
+			future.talents.put(S08FoodService.TALENT_ID, 3);
+			profile.characters.put(unknown, future);
+			Profiles.set(player, profile);
+			player.removeAttached(Profiles.S08_CHARACTER_COUNTS);
+			player.setAttached(Profiles.S08_FOOD_TALENT, S08FoodTalent.restored(7));
+
+			helper.assertTrue(unknown.equals(Profiles.get(player).active),
+					"reading an unknown saved character must preserve the active character");
+			helper.assertTrue(player.hasAttached(Profiles.S08_FOOD_TALENT)
+						&& player.getAttached(Profiles.S08_FOOD_TALENT).cacheValue() == 7
+						&& !player.hasAttached(Profiles.S08_CHARACTER_COUNTS),
+					"an unknown active character must not migrate or consume the legacy counter");
+			helper.assertFalse(S08FoodService.foodDropDue(player),
+					"an unknown active character with learned S08 has no supported drop slot");
+			helper.assertFalse(S08FoodService.rollFoodDrop(player, 123L).selected(),
+					"direct rolling must not look up an unknown slot");
+			helper.assertFalse(S08FoodService.recordEnemyKill(player),
+					"an unknown active character's credited kill must not change its counter");
+			helper.assertFalse(player.hasAttached(Profiles.S08_CHARACTER_COUNTS),
+					"skipping unsupported S08 must not create six-slot state");
+
+			S08CharacterCounts counts = new S08CharacterCounts();
+			counts.setSlot("aya", S08FoodTalent.restored(4));
+			player.setAttached(Profiles.S08_CHARACTER_COUNTS, counts);
+			helper.assertFalse(S08FoodService.previewEnemyDeath(player, 123L).selected(),
+					"an existing six-slot attachment must not enable S08 on an unknown character");
+			helper.assertTrue(counts.cache("aya") == 4 && player.hasAttached(Profiles.S08_FOOD_TALENT)
+						&& future.talentLevel(S08FoodService.TALENT_ID) == 3,
+					"skipping S08 must preserve both saved attachments and the unknown character's talent");
+		} finally {
+			player.removeAttached(Profiles.S08_FOOD_TALENT);
+			player.removeAttached(Profiles.S08_CHARACTER_COUNTS);
+			Profiles.set(player, new PlayerProfile());
+		}
+		helper.succeed();
+	}
 }

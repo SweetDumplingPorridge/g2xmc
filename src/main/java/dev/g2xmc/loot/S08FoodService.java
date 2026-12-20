@@ -37,7 +37,9 @@ public final class S08FoodService {
 	}
 
 	public static int level(Player player) {
-		return Profiles.get(player).current().talentLevel(TALENT_ID);
+		var profile = Profiles.get(player);
+		return profile.active != null && S08CharacterCounts.CHARACTERS.contains(profile.active)
+				? profile.current().talentLevel(TALENT_ID) : 0;
 	}
 
 	public static boolean talentOn(Player player) {
@@ -64,7 +66,10 @@ public final class S08FoodService {
 
 	/** Seeded selection prototype; does not mutate state or spawn items. */
 	public static S08FoodDrop.Result rollFoodDrop(Player player, long seed) {
-		return S08FoodDrop.roll(Profiles.s08FoodTalent(player), talentOn(player), seed);
+		if (!talentOn(player)) {
+			return S08FoodDrop.Result.none();
+		}
+		return S08FoodDrop.roll(Profiles.s08FoodTalent(player), true, seed);
 	}
 
 	/**
