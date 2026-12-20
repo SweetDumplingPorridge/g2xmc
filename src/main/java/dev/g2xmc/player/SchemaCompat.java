@@ -36,11 +36,10 @@ import com.mojang.serialization.MapLike;
  * PlayerProfile keeps a loaded schema newer than this build's, so the newer
  * build still recognises its own data.
  *
- * <p>Scope: the wrapper is applied per record. Nested records must be wrapped
- * themselves to be protected (both {@link PlayerProfile} and
- * {@link CharacterState} are). Value-shaped types with an additive schema inside
- * — {@code WeaponLoadout}, item stacks — are not wrapped; an unknown field there
- * would still be dropped, which is why the schema number is the primary signal.
+ * <p>Scope: the wrapper is applied per persisted record. Nested records must be
+ * wrapped themselves to be protected ({@link PlayerProfile},
+ * {@link CharacterState} and {@code WeaponLoadout} are). Item stacks are not
+ * wrapped; their data-component codec remains owned by Minecraft.
  */
 public final class SchemaCompat {
 	private SchemaCompat() {

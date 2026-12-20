@@ -1,4 +1,6 @@
 {
+	"profile.g2xmc.unreadable": "Cannot read your G2 profile. Original data retained. Contact the server administrator.",
+	"profile.g2xmc.newer": "Your G2 profile uses newer schema %s. Known fields will be updated. Back up before playing.",
 	"g2xmc.kit.supply": "Dev: get sample",
 	"g2xmc.kit.confirmSupply": "Confirm sample",
 	"g2xmc.kit.stocked": "Sample in bag",

@@ -2,11 +2,17 @@ package dev.g2xmc.player;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 
+import com.mojang.datafixers.util.Pair;
 import com.mojang.serialization.Codec;
+import com.mojang.serialization.DataResult;
+import com.mojang.serialization.Decoder;
 import com.mojang.serialization.Dynamic;
+import com.mojang.serialization.DynamicOps;
+import com.mojang.serialization.Encoder;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import dev.g2xmc.character.Characters;
 import dev.g2xmc.combat.WeaponLoadout;
@@ -38,7 +44,7 @@ public final class PlayerProfile {
 
 	// The codec omits values equal to its default. Keep this sentinel below
 	// every real version so current saves always write their schema explicitly.
-	// On read, fromCodec normalizes this sentinel to SCHEMA via Math.max.
+	// On read, fromCodec normalizes this sentinel to SCHEMA via migratedSchema.
 	private static final int UNVERSIONED_SCHEMA = 0;
 
 	/** Field names this build's codec emits; anything else is preserved verbatim. */
@@ -60,6 +66,11 @@ public final class PlayerProfile {
 	public long scrap;
 	/** Fields of a newer schema, preserved so a save cannot downgrade them away. */
 	private Map<String, Dynamic<?>> unknownFields = Map.of();
+	/**
+	 * Complete payload of a unreadable save. When present it is written
+	 * back unchanged instead of encoding live/default fields over the original.
+	 */
+	private Dynamic<?> originalPayload;
 
 	private static final Codec<PlayerProfile> RECORD = RecordCodecBuilder.<PlayerProfile>create(instance -> instance.group(
 			Codec.INT.optionalFieldOf("schema", UNVERSIONED_SCHEMA).forGetter(p -> p.schemaVersion),
@@ -74,8 +85,46 @@ public final class PlayerProfile {
 			Codec.LONG.optionalFieldOf("scrap", 0L).forGetter(p -> p.scrap)
 	).apply(instance, PlayerProfile::fromCodec));
 
-	public static final Codec<PlayerProfile> CODEC = SchemaCompat.preservingUnknown(RECORD, FIELDS,
+	private static final Codec<PlayerProfile> PRESERVING = SchemaCompat.preservingUnknown(RECORD, FIELDS,
 			PlayerProfile::unknownFields, PlayerProfile::unknownFields);
+
+	public static final Codec<PlayerProfile> CODEC = guarded(PRESERVING);
+
+	private static Codec<PlayerProfile> guarded(Codec<PlayerProfile> known) {
+		Encoder<PlayerProfile> encoder = new Encoder<PlayerProfile>() {
+			@Override
+			public <T> DataResult<T> encode(PlayerProfile value, DynamicOps<T> ops, T prefix) {
+				if (value.originalPayload != null) {
+					return DataResult.success(value.originalPayload.castTyped(ops).getValue());
+				}
+				return known.encode(value, ops, prefix);
+			}
+		};
+		Decoder<PlayerProfile> decoder = new Decoder<PlayerProfile>() {
+			@Override
+			public <T> DataResult<Pair<PlayerProfile, T>> decode(DynamicOps<T> ops, T input) {
+				Optional<PlayerProfile> parsed = known.parse(ops, input).result();
+				if (parsed.isPresent()) {
+					PlayerProfile profile = parsed.get();
+					return DataResult.success(Pair.of(profile, input));
+				}
+				return DataResult.success(Pair.of(quarantined(ops, input), input));
+			}
+		};
+		return Codec.of(encoder, decoder);
+	}
+
+	private static <T> PlayerProfile quarantined(DynamicOps<T> ops, T input) {
+		PlayerProfile profile = new PlayerProfile();
+		profile.originalPayload = new Dynamic<>(ops, input);
+		profile.ensureDefaults();
+		return profile;
+	}
+
+	/** True when the known codec could not read this save. */
+	public boolean quarantined() {
+		return originalPayload != null;
+	}
 
 	private static PlayerProfile fromCodec(int schema, String active, Map<String, CharacterState> characters,
 			WeaponLoadout loadout, int ascension, long credits, long tech, long scrap) {
@@ -83,7 +132,7 @@ public final class PlayerProfile {
 		// Never lower the number: after this build saves, the file really is at least
 		// SCHEMA. Never invent a higher one either, so a newer build can still see
 		// that the payload came from its own schema.
-		profile.schemaVersion = Math.max(schema, SCHEMA);
+		profile.schemaVersion = migratedSchema(schema);
 		profile.active = active;
 		profile.characters.putAll(characters);
 		profile.loadout = loadout;
@@ -93,6 +142,21 @@ public final class PlayerProfile {
 		profile.scrap = scrap;
 		profile.ensureDefaults();
 		return profile;
+	}
+
+	/**
+	 * Both upgrades are additive. The optional codecs materialize missing
+	 * fields before this point. Never reset a backported rack or paid map.
+	 */
+	private static int migratedSchema(int schema) {
+		int version = Math.max(1, schema);
+		if (version == 1) {
+			version = 2; // WeaponLoadout.empty() for an absent rack
+		}
+		if (version == 2) {
+			version = 3; // CharacterState.paid defaults to an empty ledger
+		}
+		return version;
 	}
 
 	/** True when the save was written by a build with a newer schema. */

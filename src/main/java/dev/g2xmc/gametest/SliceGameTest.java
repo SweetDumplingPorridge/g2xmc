@@ -7040,4 +7040,26 @@ public final class SliceGameTest {
 				"the melee weapon has no applicable reserve");
 		helper.succeed();
 	}
+
+	/** Unknown fields inside WeaponLoadout survive even when all slots are empty. */
+	@GameTest(maxTicks = 40)
+	public void unknownWeaponLoadoutFieldsSurviveTheProfileCodec(GameTestHelper helper) {
+		var ops = com.mojang.serialization.JsonOps.INSTANCE;
+		var json = com.google.gson.JsonParser.parseString("""
+				{"schema": 3, "loadout": {"slots": [], "future_sight": {"zoom": 4}}}
+				""");
+		PlayerProfile decoded = PlayerProfile.CODEC.parse(ops, json).getOrThrow();
+
+		helper.assertTrue(decoded.loadout.unknownFieldNames().contains("future_sight"),
+				"the loadout must retain fields from a newer build");
+
+		decoded.loadout = decoded.loadout.with(0, ItemStack.EMPTY);
+		var encoded = PlayerProfile.CODEC.encodeStart(ops, decoded).getOrThrow().getAsJsonObject();
+		helper.assertTrue(encoded.has("loadout"),
+				"an otherwise-empty loadout with unknown fields must still be written");
+		helper.assertTrue(encoded.getAsJsonObject("loadout").getAsJsonObject("future_sight")
+				.get("zoom").getAsInt() == 4,
+				"the nested unknown field must survive the round trip");
+		helper.succeed();
+	}
 }

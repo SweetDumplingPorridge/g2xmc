@@ -24,6 +24,12 @@ public final class G2Events {
 	public static void init() {
 		ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
 			ServerPlayer player = handler.player;
+			var saved = player.getAttached(dev.g2xmc.player.Profiles.PROFILE);
+			if (saved != null && saved.quarantined()) {
+				dev.g2xmc.G2xmc.LOGGER.error("Cannot decode G2 profile for {}, preserving payload", player.getUUID());
+				handler.disconnect(Component.translatable("profile.g2xmc.unreadable"));
+				return;
+			}
 			Characters.applyPassive(player);
 			// Economy boundary: currency is player-bound points now, so any legacy
 			// item stacks in the inventory become points. This is the one-time
@@ -45,6 +51,7 @@ public final class G2Events {
 			// so, because this build cannot be expected to understand its new fields.
 			dev.g2xmc.player.PlayerProfile loaded = dev.g2xmc.player.Profiles.get(player);
 			if (loaded.foreign()) {
+				player.sendSystemMessage(Component.translatable("profile.g2xmc.newer", loaded.schemaVersion));
 				dev.g2xmc.G2xmc.LOGGER.warn("player {} loaded a save with schema {} (this build supports {})",
 						player.getGameProfile().name(), loaded.schemaVersion,
 						dev.g2xmc.player.PlayerProfile.SCHEMA);

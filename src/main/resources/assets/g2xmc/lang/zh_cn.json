@@ -1,4 +1,6 @@
 {
+	"profile.g2xmc.unreadable": "无法读取 G2 档案，已保留原数据。请联系服务器管理员。",
+	"profile.g2xmc.newer": "G2 档案来自更高版本（%s），本版本仍会更新已知字段，请先备份。",
 	"g2xmc.kit.supply": "开发测试补给",
 	"g2xmc.kit.confirmSupply": "确认领取样本",
 	"g2xmc.kit.stocked": "背包已有样本",

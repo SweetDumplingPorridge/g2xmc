@@ -275,4 +275,32 @@ class ProfileCodecTest {
 		assertEquals(1, state.skillLevel("wind_dash"));
 		assertTrue(state.paid.isEmpty(), "an old save must load with no recorded prices");
 	}
+
+	@Test
+	void aCorruptSaveIsQuarantinedAndWrittenBackWithoutChangingValues() {
+		var original = JsonParser.parseString("""
+				{"schema": 3, "credits": "broken", "future_field": {"kept": true}}
+				""").getAsJsonObject();
+		PlayerProfile decoded = PlayerProfile.CODEC.parse(JsonOps.INSTANCE, original).getOrThrow();
+
+		assertTrue(decoded.quarantined());
+		decoded.credits = 99;
+
+		JsonObject saved = PlayerProfile.CODEC.encodeStart(JsonOps.INSTANCE, decoded).getOrThrow()
+				.getAsJsonObject();
+		assertEquals(original, saved, "a corrupt payload must not be replaced by defaults");
+	}
+
+	@Test
+	void versionTwoSaveUsesTheExplicitMigrationPath() {
+		var json = JsonParser.parseString("""
+				{"schema": 2, "active": "ten", "characters": {"ten": {"level": 6}}}
+				""");
+		PlayerProfile decoded = PlayerProfile.CODEC.parse(JsonOps.INSTANCE, json).getOrThrow();
+
+		assertEquals(PlayerProfile.SCHEMA, decoded.schemaVersion);
+		assertFalse(decoded.quarantined());
+		assertEquals(6, decoded.of("ten").level);
+		assertTrue(decoded.of("ten").paid.isEmpty());
+	}
 }
