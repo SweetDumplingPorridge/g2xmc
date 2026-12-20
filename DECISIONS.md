@@ -157,6 +157,7 @@
 | [D154](#d154--p4-布局-pitch23-与数值契约测试硬化) | 2026-12-19 | P4 补片：补 D148 pitch=23 紧凑侧栏 345/352/353 宽度边界测试；新增 D152 生成器 `numeric()` 数值/字符串接受与 bool/非有限拒绝契约测试；无生产行为变化 | 已实现（已合入 #211 `64a064d`）；`BackpackCompactLayoutGameTest` 第2条 + Python 第3条；437 单测 / 48 类、334 GameTest、Python 36 tests；营养/效果/物品/真实渲染 NOT RUN |
 | [D155](#d155--p4-s08-六角色槽位形状原型与静态存档歧义记录) | 2026-12-19 | P4 原型：按 #118 新对照要求建模静态 `GG_save_D.S8_kill_count_*` 六角色槽位原型；显式测试 cache=1 首次杀/武装哨兵编码相同读回皆 ready；不接 Profiles/生产/掉落，保留未验证 | 已实现（已合入 #213 `834e473`）；`S08CharacterCounts` + GameTest 1 条；437 单测 / 48 类、335 GameTest；真实原作存档/重登/切角色/掉落 NOT RUN |
 | [D156](#d156--p4-s08-原作存档夹具扫描证据与普通计数读回回归) | 2026-12-19 | P4 证据片：扫描本地 2039 份 GG_save_D 夹具，707 份含 S8 且只有 `S8_kill_count_AYA` 值4/5/7/8、无1/其他角色字段；补普通计数4/5/7/8 codec 读回仍未就绪回归；重登/切角色仍 UNVERIFIED | 已实现（已合入 #215 `17a4f58`）；`S08CharacterCountsGameTest` 第2条；437 单测 / 48 类、336 GameTest；真实重登/切角色/生产掉落 NOT RUN |
+| [D157](#d157--p4-s08-原作存档扫描工具与字段解析回归) | 2026-12-19 | P4 工具片：新增只读 GVAS S08 存档扫描器与合成帧单测，复现统计（总计5148 .sav、2039 GG_save_D、707 GG含S8、唯一AYA值696/6/5/1，含1份其他路径证据）；不提交存档/不接生产，运行结论仍UNVERIFIED | 已实现（Draft PR，分支 `tools/20261220-s08-save-scanner`，基线 `cdf731c`）；`scan_s8_saves.py` + Python 2 tests；437 单测 / 48 类、336 GameTest、Python 38 tests；真实重登/切角色/掉落 NOT RUN |
 
 ---
 
@@ -4014,3 +4015,12 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
 - **测试**：本机 **437 单测 / 48 类、`All 336 required tests passed`**；反向验证暂不新增（测试直接绑定观察值；D155 反向探针已覆盖槽隔离）；无资源/玩法改动。
 - **NOT RUN/UNVERIFIED**：① 原作实际重登后第1杀/第10杀下一杀是否多出食物；② A 武装切 B/切回 A 的继承保留；原作 v1.0.52 独占真实玩家存档、其他角色字段样本、独立 `S8_on`、真实死亡/掉落接线、11 食物营养/效果/物品定义/注册、RNG 对齐、多人/存档重启/客户端/1.0.54 全部未完成；本片仅本地存档扫描证据与普通整数读回回归。
 - **编号说明**：D155 已占用；本条按 **D156** 落地；下一号 **D157**。
+
+## D157 — P4 S08 原作存档扫描工具与字段解析回归
+
+- **日期**：2026-12-19
+- **背景**：D156 手工扫描记录 2039 份 GG_save_D / 707 含 S8，审核侧复算出现 2047/2039 口径差异；为可复现，本片把只读扫描做成 `tools/gameplay/scan_s8_saves.py`，按 GVAS property frame（`S8_kill_count_*` ASCII 名后 NUL、类型 FString `IntProperty\0`、size=4、array_index=0、has_guid=0、4字节小端值）解析并输出聚合 JSON；不写回/复制/提交任何游戏存档，不接生产，仍保留 #118 两项运行对照 UNVERIFIED。
+- **实现**：新增 `scan_s8_saves.py`：`decode_value(data, match)` 严格验证长度/type/size/index/guid 并返回 int（非 plain IntProperty 或截断返回 None）；`scan(root)` 遍历 `.sav`（忽略其他扩展名），统计全部 `.sav`、GG_save_D 文件、GG 含 S8、其他路径含 S8、按角色字段计数与 `character:value` 计数；CLI `--root` 默认 `D:\G2Depart_ModVersion` 输出 JSON。新增 `tools/gameplay/tests/test_scan_s8_saves.py` 2 条：合成 GVAS property frame 扫描（含嵌套目录/忽略非sav/拒绝 has_guid/array_index/错误 type/非 GG 文件计数/值分布）；截断与错误 type 拒绝。无 Java/资源/客户端/生产改动。
+- **验证**：本机对本地 Archive root 运行 scanner 输出：`total_sav=5148`、`gg_save_d_files=2039`、`gg_save_d_with_s8=707`、`other_s8_files` 1份（`...runtime-weapon-trace-isolated-0.2.26-r2\evidence\round-2-before-correction-GG_save_D_0.sav`）、`field_counts_by_character={"AYA":708}`、`value_counts` AYA:4=696/AYA:5=6/AYA:7=5/AYA:8=1（GG-only 707 = 695/6/5/1）；无 MMJ/NUE/YUK/TEN/RES 字段、无值1、无运行重登/切换样本。Python 单测 38 tests OK（新增2），Java 437 单测 / 48 类、`All 336 required tests passed`未改；反向验证临时把读取偏移-1 → 合成扫描值变 1024/2048/1280，精确失败，恢复后38/38。
+- **NOT RUN/UNVERIFIED**：① 原作真实重登后第1杀/第10杀下一杀是否多出食物；② A 武装切 B/切回 A 的继承保留；v1.0.52真实玩家存档与其他角色字段样本、真实死亡/掉落接线、食物营养/效果/物品定义/注册、独立 `S8_on`、RNG 对齐、多人/存档重启/客户端/1.0.54 均未完成；本片仅只读扫描工具与合成解析回归，不改变玩法。
+- **编号说明**：D156 已占用；本条按 **D157** 落地；下一号 **D158**。

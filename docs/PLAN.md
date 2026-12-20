@@ -297,6 +297,12 @@ Owner ruling recorded for the disassembly workstation (D129 first slice):
   onto each rolled stack deterministically from the same seed. It is an
   unattached prototype; production drops, pity, cohort mapping, level gates,
   item definitions/registration and clients remain NOT RUN.
+- D157 status: `tools/gameplay/scan_s8_saves.py` provides a reproducible
+  read-only GVAS IntProperty scan (`--root`) plus synthetic-frame Python tests.
+  Local run: 5148 total .sav, 2039 GG_save_D, 707 GG with S8, one other-path S8
+  file; only AYA fields counted (696/6/5/1 for 4/5/7/8 overall; GG-only
+  695/6/5/1), no value 1 and no other character fields. Relogin/character-switch
+  runtime evidence remains UNVERIFIED and no production wiring is changed.
 - D156 status: read-only scan of local 2039 GG_save_D fixture saves found 707
   with S8 fields, all only `S8_kill_count_AYA` values 4 (695)/5 (6)/7 (5)/8 (1),
   no value 1 and no other character fields. Test now locks 4/5/7/8 as ordinary
