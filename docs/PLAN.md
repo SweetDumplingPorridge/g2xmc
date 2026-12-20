@@ -297,6 +297,11 @@ Owner ruling recorded for the disassembly workstation (D129 first slice):
   onto each rolled stack deterministically from the same seed. It is an
   unattached prototype; production drops, pity, cohort mapping, level gates,
   item definitions/registration and clients remain NOT RUN.
+- D169 status: fidelity fix from D168 review: non-local control must stop
+  before selection (`item_use_and_destroy_food` gate at statements 4-5), so
+  `FoodUsePreview` returns consumed=false/index=-1/heal0/percent0 without
+  scanning; adds upfront finite/hpMax validation and stricter Preview index/
+  null invariants + tests. No gameplay/backpack/item/UI/resource/client change.
 - D168 status: unattached read-only `FoodUsePreview` composes D167 selection,
   D162 heal amount, D163 reset_HP_step gates/clamp and D164 display percent in
   original call order; no new original evidence and no backpack/item/UI/HP/

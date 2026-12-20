@@ -169,6 +169,7 @@
 | [D166](#d166--p4-s08-食物-ui-百分比-finite-与-null-测试硬化) | 2026-12-19 | P4 测试硬化：`displayPercent` 补 NaN/±Infinity 三个输入拒绝断言，`formatTypeText` 补 null 类型拒绝断言；无生产行为变化 | 已实现（已合入 #235 `2430e1c`）；GameTest 断言扩充；437 单测 / 48 类、341 GameTest；运行 NOT RUN |
 | [D167](#d167--p4-食物背包候选选择item_use_and_destroy_food-静态原型) | 2026-12-19 | P4 选择证据片：解码 `item_use_and_destroy_food`（Export 2714），按背包顺序选首个 main=1/use=1 且不在特殊排除表 `[40,168,197,216,225,256,266,625]` 的条目；11个S08食物均不在排除表；新增只读 `FoodBackpackSelection` 与 GameTest，不接背包/物品 | 已实现（已合入 #237 `3a0b4f9`）；`FoodBackpackSelection` + GameTest（fabric.mod.json，+1条）；437 单测 / 48 类、342 GameTest；真实背包/物品/UI/消耗/掉落 NOT RUN |
 | [D168](#d168--p4-食物使用静态顺序组合预览foodusepreview) | 2026-12-19 | P4 组合预览：按 D167选择→D162恢复量→D163 `reset_HP_step`门禁/夹取→D164百分比显示 的顺序新增未接线只读 `FoodUsePreview` 与 GameTest；无新原证据、不接背包/物品/UI/玩家HP | 已实现（已合入 #239 `4a15093`）；`FoodUsePreview` + GameTest（fabric.mod.json，+1条）；437 单测 / 48 类、343 GameTest；真实顺序/消耗/UI/物品/掉落 NOT RUN |
+| [D169](#d169--p4-食物使用预览非本地受控门禁提前p3-修正) | 2026-12-19 | P4 审核 P3 修正：原 `item_use_and_destroy_food` 语句4–5先校验 `IsLocallyControlled`，非本地不选择/不消费；`FoodUsePreview` 提前本地门禁，前置输入校验并强化 `Preview` 构造约束；补断言 | 已实现（Draft PR，分支 `fix/20261220-food-use-preview-local-gate`，基线 `ec03569`）；`FoodUsePreview` + GameTest 断言；437 单测 / 48 类、343 GameTest；真实调用/消耗/物品/运行时 NOT RUN |
 
 ---
 
@@ -4134,3 +4135,13 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
 - **测试/验证**：新增 `FoodUsePreviewGameTest`：混合背包先跳过 main0/use1 与排除40，选中668 index2；默认 HP90/100→heal5→95、显示5%；空背包或仅排除项→consumed=false/heal0/percent0；倒地时仍选中668/预览heal5/percent5但 applied=false HP保持90；非本地受控同样选中但阻止应用；起身动画/TEN倒地技能各阻止应用；S3_on→heal7→97/7%；加成0.1/0.05/0.05→heal6→96/6%；加成+S3_on→heal8.4→98.4/显示8%；当前98+5 clamp到100。本机 **437 单测 / 48 类、`All 343 required tests passed`**；反向验证临时忽略 `isDown` 门禁 → GameTest 精确失败 “food selection happens before reset_HP_step; down gate blocks HP application only”，恢复后 343/343。
 - **NOT RUN/UNVERIFIED**：真实调用/时序（消耗物品后倒地/本地受控变化、`get_food?` 使用方、`LOCO_remove_EQ_from_backpack`、`update_all_slot`、UI 刷新）、真实背包顺序/堆叠/数量扣减、`HP_current`/`HP_max` 运行值、`S3_on`/`S26_on` 与三增益变量真实值/单位、真实物品定义/注册/消耗、真实吃食物与 HP 恢复、UI 文本渲染、死亡/掉落接线、`S8_on`、重登/切角色、RNG、多人/存档重启/客户端/1.0.54。
 - **编号说明**：D167 已占用；本条按 **D168** 落地；下一号 **D169**。
+- **D169 更正（superseded 部分）**：本片当时将“非本地受控”描述为仍选中/预览但阻止 HP 应用，与 Export 2714 语句 4–5 先校验 `IsLocallyControlled` 不符；D169 已改为非本地直接不选择/不消费/不预览，详见 D169。
+
+## D169 — P4 食物使用预览非本地受控门禁提前（P3 修正）
+
+- **日期**：2026-12-19
+- **背景**：D168 审核 P3 指出 `item_use_and_destroy_food`（Export 2714）语句 4–5 在进入背包扫描前先检查 `IsLocallyControlled`；非本地受控时跳过扫描/移除路径，`get_food?` 保持 false，后续 `use_food_self` 调用也不会发生。D168 `FoodUsePreview` 原先仍先选背包并返回 consumed=true，与证据不符；同时无候选 early return 绕过输入 finite/`hpMax>=0` 校验、`Preview` 构造允许 `consumed=false` 配任意负索引或 null application。本片只修正只读预览与测试，不接背包/物品/UI/玩家 HP/资源/客户端。
+- **实现**：`FoodUsePreview.previewUse` 在任何早返回前校验 `currentHp`/`hpMax`/三个增益 finite 与 `hpMax>=0`；`locallyControlled=false` 时在调用 `firstConsumableFoodIndex` 之前直接返回 `Preview(false,-1,0,ResetResult(false,currentHp),0)`；`Preview` 构造拒绝 null application、`consumed=true` 且 index<0、`consumed=false` 且 index!=-1，消息明确。javadoc 记录 D169 门禁证据；其他 D162–D167 规则/服务/资源/控件未改。
+- **测试/验证**：`FoodUsePreviewGameTest` 更新非本地断言为 consumed=false/index=-1/heal0/applied=false/HP90/percent0；并新增断言：`Preview(false,-2,...)`、`Preview(true,-1,...)`、`Preview(...,null,...)` 拒绝；空背包下 `currentHp=NaN`、`hpMax=-1`、`skill=NaN` 仍以对应消息拒绝。既有选择/门禁/数值/夹取断言保持。本机 **437 单测 / 48 类、`All 343 required tests passed`**；反向验证临时移除本地受控早退 → GameTest 精确失败 “not locally controlled must not select/consume/heal (original gate inside item_use_and_destroy_food)”，恢复后 343/343。
+- **NOT RUN/UNVERIFIED**：真实 `IsLocallyControlled`/调用时序/状态变化、`get_food?` 使用方、背包移除/UI 刷新、真实背包顺序/堆叠/数量、`HP_current`/`HP_max`、`S3_on`/`S26_on` 与增益变量值/单位、真实物品定义/注册/消耗、真实吃食物/HP 恢复、UI 渲染、死亡/掉落接线、`S8_on`、重登/切角色、RNG、多人/存档重启/客户端/1.0.54。
+- **编号说明**：D168 已占用；本条按 **D169** 落地；下一号 **D170**。

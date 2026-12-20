@@ -16,14 +16,24 @@ import java.util.List;
  * application=false and percent 0. This class does not mutate the backpack,
  * remove/consume items, update UI, change HP or register items; actual hook
  * order, state and runtime behavior remain UNVERIFIED/NOT RUN.
+ * <p>D169 fidelity fix: {@code item_use_and_destroy_food} checks
+ * {@code IsLocallyControlled} at statements 4-5 before scanning/removing
+ * backpack rows, so non-local calls return consumed=false with no heal,
+ * application or displayed percent. Inputs are validated before any early
+ * return, and {@link Preview} enforces index/null invariants.
  */
 public final class FoodUsePreview {
 	public record Preview(boolean consumed, int backpackIndex, double healAmount,
 			S08FoodHeal.ResetResult application, int displayedPercent) {
 		public Preview {
-			if (consumed != (backpackIndex >= 0)) {
-				throw new IllegalArgumentException(
-						"consumed must match whether backpackIndex is >= 0");
+			if (application == null) {
+				throw new IllegalArgumentException("application must not be null");
+			}
+			if (consumed && backpackIndex < 0) {
+				throw new IllegalArgumentException("consumed=true requires backpackIndex >= 0");
+			}
+			if (!consumed && backpackIndex != -1) {
+				throw new IllegalArgumentException("consumed=false requires backpackIndex == -1");
 			}
 		}
 	}
@@ -35,6 +45,18 @@ public final class FoodUsePreview {
 			double currentHp, double hpMax, double foodHealSkillGain, double foodHealEquipmentGain,
 			double bandageHealSuitGain, boolean s3On, boolean locallyControlled, boolean isDown,
 			boolean isDownGetUpAnim, boolean tenDownSkillStart) {
+		requireFinite("currentHp", currentHp);
+		requireFinite("hpMax", hpMax);
+		requireFinite("food_Heal_skill_gain%", foodHealSkillGain);
+		requireFinite("food_Heal_equipment_gain%", foodHealEquipmentGain);
+		requireFinite("bandge_Heal_EQ_suit_gain%", bandageHealSuitGain);
+		if (hpMax < 0.0) {
+			throw new IllegalArgumentException("hpMax must be >= 0, was " + hpMax);
+		}
+		if (!locallyControlled) {
+			return new Preview(false, -1, 0.0,
+					new S08FoodHeal.ResetResult(false, currentHp), 0);
+		}
 		int backpackIndex = FoodBackpackSelection.firstConsumableFoodIndex(backpack);
 		if (backpackIndex < 0) {
 			return new Preview(false, -1, 0.0,
@@ -47,5 +69,11 @@ public final class FoodUsePreview {
 		int displayedPercent = S08FoodHeal.displayPercent(
 				foodHealSkillGain, foodHealEquipmentGain, bandageHealSuitGain, s3On);
 		return new Preview(true, backpackIndex, healAmount, application, displayedPercent);
+	}
+
+	private static void requireFinite(String name, double value) {
+		if (!Double.isFinite(value)) {
+			throw new IllegalArgumentException(name + " must be finite, was " + value);
+		}
 	}
 }
