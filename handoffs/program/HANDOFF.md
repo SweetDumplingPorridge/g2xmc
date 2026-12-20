@@ -89,6 +89,7 @@
 
 | PR | 分支 / worktree | tip | 状态 |
 | --- | --- | --- | --- |
+| **#221** | `fix/20261220-s08-talent-default-one` / `.wt/s08-talent-default-one` | `93db83c` → base `9785604` | **Draft**；**D159**：`Profiles.S08_FOOD_TALENT` 初始/回退改为 `S08FoodTalent.originalDefault()`（cache1/就绪，对齐原作CDO默认1），核心零态构造保留夹具；不接生产/掉落；**437 单测 / 48 类、337 GameTest**；重登/切角色/掉落 NOT RUN |
 | **#219** | `feat/20261220-s08-save-default-one` / `.wt/s08-save-default-one` | `bcc4e9e` → main `5d96d2e` | **已合入**（squash）；**D158**：原作pak `GG_save_D` CDO 六槽S8默认均1；未接线 `S08CharacterCounts` 默认0→原作1/就绪并更新隔离/部分解码/观察值回归；不接 Profiles/生产/掉落；**437 单测 / 48 类、336 GameTest**；重登/切角色/掉落 NOT RUN |
 | **#217** | `tools/20261220-s08-save-scanner` / `.wt/s08-save-scanner` | `8fedee1` → main `d164d74` | **已合入**（squash）；**D157**：新增只读GVAS S08存档扫描器 `scan_s8_saves.py` + 合成帧Python 2 tests；本地复现5148总.sav/2039 GG/707 GG含S8/唯一AYA值696,6,5,1（含1份其他路径），无1/其他角色字段；不提交存档/不接生产；**437 单测 / 48 类、336 GameTest、Python 38 tests**；运行对照 UNVERIFIED |
 | **#215** | `test/20261219-s08-save-evidence` / `.wt/s08-save-evidence` | `689c1e6` → main `17a4f58` | **已合入**（squash）；**D156**：本地2039份GG_save_D夹具扫描：707含S8全为 `S8_kill_count_AYA` 值4/5/7/8、无1/其他角色字段；补4/5/7/8 codec读回仍未就绪回归；重登/切角色 UNVERIFIED；**437 单测 / 48 类、336 GameTest**；生产掉落 NOT RUN |

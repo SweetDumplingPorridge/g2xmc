@@ -24,7 +24,7 @@ import com.mojang.serialization.DataResult;
  * not be used for production drops before that evidence exists.
  */
 public final class S08CharacterCounts {
-	public static final int DEFAULT_SAVED_COUNT = 1;
+	public static final int DEFAULT_SAVED_COUNT = S08FoodTalent.ORIGINAL_SAVED_DEFAULT;
 	public static final List<String> CHARACTERS =
 			List.of("aya", "mmj", "nue", "yuk", "ten", "res");
 	public static final Codec<S08CharacterCounts> CODEC =
