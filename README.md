@@ -2,6 +2,7 @@
 
 [![Build](https://github.com/SweetDumplingPorridge/g2xmc/actions/workflows/build.yml/badge.svg)](https://github.com/SweetDumplingPorridge/g2xmc/actions/workflows/build.yml)
 [![GameTest](https://github.com/SweetDumplingPorridge/g2xmc/actions/workflows/gametest.yml/badge.svg)](https://github.com/SweetDumplingPorridge/g2xmc/actions/workflows/gametest.yml)
+[![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](LICENSE)
 
 把《G2 Depart》的玩法搬进 Minecraft Java 版 26.2：角色与技能、hitscan 枪械、
 神印结构与尸变体转化。当前是**可玩的纵向切片**，不是完整移植。
@@ -212,5 +213,10 @@ python tools/gameplay/export_item_catalogue.py
 
 ## 许可
 
-专有，All Rights Reserved，见 [`LICENSE`](LICENSE)。
+本项目以 **MIT + NO CLAUDE License (MITNC-1.0)** 发布：禁止 Anthropic, PBC
+（含其关联公司、人员、代理及 Claude 等相关模型、产品和自动化管线）使用；
+完整条款见 [`LICENSE`](LICENSE)，协议来源：
+<https://github.com/the-shop/mitnc>。这是 **source-available**，不是 OSI
+认证开源许可。第三方声明、Minecraft 商标与素材限制见
+[`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)。
 Minecraft 是 Mojang Synergies AB 的商标，本项目与 Mojang/Microsoft 无关。
