@@ -17,50 +17,57 @@ public final class S08CharacterCountsGameTest {
 				"six original character slots must be modeled in original order");
 		S08CharacterCounts counts = new S08CharacterCounts();
 		for (String character : S08CharacterCounts.CHARACTERS) {
-			helper.assertTrue(counts.cache(character) == 0 && !counts.ready(character),
-					"fresh slot must start cache0/unready for " + character);
+			helper.assertTrue(counts.cache(character) == S08CharacterCounts.DEFAULT_SAVED_COUNT
+							&& counts.ready(character),
+					"fresh slot must use original CDO default cache1/ready for " + character);
 		}
-
-		for (int kill = 1; kill < 10; kill++) {
+		helper.assertFalse(counts.recordEnemyKill("aya", 3),
+				"aya's first kill transitions from default cache1 to cache2, not ready");
+		helper.assertTrue(counts.cache("aya") == 2 && !counts.ready("aya"),
+				"aya must be cache2/unready after its first level-3 kill");
+		helper.assertTrue(counts.cache("mmj") == 1 && counts.ready("mmj"),
+				"aya activity must not touch mmj's separate default slot");
+		for (int kill = 0; kill < 7; kill++) {
 			helper.assertFalse(counts.recordEnemyKill("aya", 3),
-					"aya must not arm before the 10th kill, failed at " + kill);
+					"aya must not arm before cache9, failed at " + kill);
 		}
 		helper.assertTrue(counts.recordEnemyKill("aya", 3)
 						&& counts.cache("aya") == 1 && counts.ready("aya"),
-				"aya 10th level-3 kill must arm cache1/ready");
-		helper.assertTrue(counts.cache("mmj") == 0 && !counts.ready("mmj"),
-				"arming aya must not touch mmj's separate slot");
-		helper.assertFalse(counts.recordEnemyKill("mmj", 3),
-				"mmj's first kill is below threshold and not ready");
-		helper.assertTrue(counts.cache("mmj") == 1 && !counts.ready("mmj"),
-				"mmj's first-kill count is cache=1 with ready=false");
-		helper.assertTrue(counts.ready("aya") && counts.cache("aya") == 1,
-				"mmj activity must not change aya's armed slot");
-		for (int kill = 2; kill <= 10; kill++) {
-			counts.recordEnemyKill("mmj", 3);
-		}
-		helper.assertTrue(counts.cache("mmj") == 1 && counts.ready("mmj"),
-				"mmj must arm independently on its 10th level-3 kill");
+				"aya must arm at cache1/ready on its 9th level-3 kill from default1");
 		helper.assertFalse(counts.recordEnemyKill("aya", 3),
 				"aya's next kill must clear its own readiness");
 		helper.assertTrue(counts.cache("aya") == 2 && !counts.ready("aya"),
 				"aya must restart at cache2 after its armed kill");
 		helper.assertTrue(counts.ready("mmj") && counts.cache("mmj") == 1,
-				"aya's clear must not touch mmj's armed slot");
+				"aya's clear must not touch mmj's default armed slot");
 
-		S08CharacterCounts ambiguous = new S08CharacterCounts();
-		ambiguous.recordEnemyKill("aya", 3);
-		for (int kill = 1; kill <= 10; kill++) {
-			ambiguous.recordEnemyKill("mmj", 3);
+		helper.assertFalse(counts.recordEnemyKill("mmj", 3),
+				"mmj first kill must clear default readiness to cache2");
+		helper.assertTrue(counts.cache("mmj") == 2 && !counts.ready("mmj")
+						&& counts.cache("aya") == 2 && !counts.ready("aya"),
+				"mmj first kill must stay isolated from aya");
+		for (int kill = 0; kill < 7; kill++) {
+			helper.assertFalse(counts.recordEnemyKill("mmj", 3),
+					"mmj must not arm before cache9, failed at " + kill);
 		}
-		helper.assertTrue(ambiguous.cache("aya") == 1 && !ambiguous.ready("aya")
-						&& ambiguous.cache("mmj") == 1 && ambiguous.ready("mmj"),
-				"fixture must hold cache1 unready (first kill) and cache1 ready (armed)");
-		Tag saved = S08CharacterCounts.CODEC.encodeStart(NbtOps.INSTANCE, ambiguous).getOrThrow();
+		helper.assertTrue(counts.recordEnemyKill("mmj", 3)
+						&& counts.cache("mmj") == 1 && counts.ready("mmj"),
+				"mmj must arm independently on its 9th level-3 kill from default1");
+
+		S08CharacterCounts partial = new S08CharacterCounts();
+		partial.recordEnemyKill("aya", 3);
+		Tag saved = S08CharacterCounts.CODEC.encodeStart(NbtOps.INSTANCE, partial).getOrThrow();
 		S08CharacterCounts reloaded = S08CharacterCounts.CODEC.parse(NbtOps.INSTANCE, saved).getOrThrow();
-		helper.assertTrue(reloaded.cache("aya") == 1 && reloaded.ready("aya")
+		helper.assertTrue(reloaded.cache("aya") == 2 && !reloaded.ready("aya")
 						&& reloaded.cache("mmj") == 1 && reloaded.ready("mmj"),
-				"static codec ambiguity: both cache1 states reload as ready=true");
+				"saved cache2 stays unready while default cache1 reloads ready");
+		CompoundTag partialMap = new CompoundTag();
+		partialMap.putInt("aya", 4);
+		S08CharacterCounts fromPartial = S08CharacterCounts.CODEC.parse(
+				NbtOps.INSTANCE, partialMap).getOrThrow();
+		helper.assertTrue(fromPartial.cache("aya") == 4 && !fromPartial.ready("aya")
+						&& fromPartial.cache("mmj") == 1 && fromPartial.ready("mmj"),
+				"missing character keys must default to original cache1/ready");
 		CompoundTag unknownSlot = new CompoundTag();
 		unknownSlot.putInt("bad", 0);
 		helper.assertTrue(S08CharacterCounts.CODEC.parse(NbtOps.INSTANCE, unknownSlot).isError(),
@@ -92,7 +99,7 @@ public final class S08CharacterCountsGameTest {
 		int[] observedCounts = {4, 5, 7, 8};
 		for (int observed : observedCounts) {
 			S08CharacterCounts counts = new S08CharacterCounts();
-			for (int kill = 0; kill < observed; kill++) {
+			for (int kill = 1; kill < observed; kill++) {
 				helper.assertFalse(counts.recordEnemyKill("aya", 3),
 						"observed non-sentinel count " + observed + " must stay below threshold at kill " + kill);
 			}

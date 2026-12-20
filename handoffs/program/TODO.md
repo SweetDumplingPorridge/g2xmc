@@ -32,6 +32,7 @@
   - [x] **D155**：按 #118 新要求加未接线六角色 S08 槽位形状原型 `S08CharacterCounts`；显式测试 cache1首次杀/武装哨兵编码相同读回皆ready；不接 Profiles/生产/掉落；**437 单测 / 48 类、335 GameTest**；原作真实存档重登/切角色/掉落 NOT RUN（未验证保留）。
   - [x] **D156**：本地2039份GG_save_D夹具扫描：707含S8全为 `S8_kill_count_AYA` 值4/5/7/8、无1/其他角色字段；补4/5/7/8 codec读回仍未就绪回归；重登/切角色 UNVERIFIED；**437 单测 / 48 类、336 GameTest**；生产掉落 NOT RUN。
   - [x] **D157**：新增只读GVAS S08存档扫描器 `scan_s8_saves.py` + 合成帧Python 2 tests；本地复现5148总.sav/2039 GG/707 GG含S8/唯一AYA值696,6,5,1（含1份其他路径），无1/其他角色字段；不提交存档/不接生产；**437 单测 / 48 类、336 GameTest、Python 38 tests**；运行对照 UNVERIFIED。
+  - [x] **D158**：原作pak `GG_save_D` CDO 六槽S8默认均1；未接线 `S08CharacterCounts` 默认0→原作1/就绪并更新隔离/部分解码/观察值回归；不接 Profiles/生产/掉落；**437 单测 / 48 类、336 GameTest**；重登/切角色/掉落 NOT RUN。
   - [ ] 外部漏斗从拆解机抽取规则（Owner 明确未定义；当前 `canTakeItemThroughFace=false`），以及真实专服/客户端/世界重启/双客户端验收。
   - 不改现有弹药台 `3 scrap → 6 发`（`GameplayData.economyRules()`）。
 - **#118 Owner 新裁决（2026-12-19T06:41:09Z）：保底完全按原作、不自创**（已回复调查证据：评论 `7863635760`）：

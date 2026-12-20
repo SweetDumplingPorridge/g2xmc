@@ -45,12 +45,19 @@ public final class S08FoodTalent {
 		this.readyForDrop = readyForDrop;
 	}
 
+	static S08FoodTalent restored(int cache) {
+		if (cache < 0) {
+			throw new IllegalArgumentException("S08 kill count cache must be >= 0, was " + cache);
+		}
+		// Original CC_S_08_load_kill_count: cache == 1 sets S8_is_enable = true.
+		return new S08FoodTalent(cache, cache == READY_SENTINEL);
+	}
+
 	private static DataResult<S08FoodTalent> fromSavedCache(int cache) {
 		if (cache < 0) {
 			return DataResult.error(() -> "S08 kill count cache must be >= 0, was " + cache);
 		}
-		// Original CC_S_08_load_kill_count: cache == 1 sets S8_is_enable = true.
-		return DataResult.success(new S08FoodTalent(cache, cache == READY_SENTINEL));
+		return DataResult.success(restored(cache));
 	}
 
 	private int cache() {

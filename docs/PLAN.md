@@ -297,6 +297,13 @@ Owner ruling recorded for the disassembly workstation (D129 first slice):
   onto each rolled stack deterministically from the same seed. It is an
   unattached prototype; production drops, pity, cohort mapping, level gates,
   item definitions/registration and clients remain NOT RUN.
+- D158 status: original pak extraction of `GG_save_D` CDO confirms all six
+  `S8_kill_count_*` defaults are 1 (matching ReleaseProbe readbacks);
+  unattached `S08CharacterCounts` now defaults each slot to cache1/ready using
+  `S08FoodTalent.restored(1)`, with tests for first-kill clear, 9-kill arm from
+  default1, partial map defaults, observed 4/5/7/8 round-trip and isolation.
+  Profiles/S08FoodService remain single-player; relogin/character-switch
+  runtime and production drops remain UNVERIFIED/NOT RUN.
 - D157 status: `tools/gameplay/scan_s8_saves.py` provides a reproducible
   read-only GVAS IntProperty scan (`--root`) plus synthetic-frame Python tests.
   Local run: 5148 total .sav, 2039 GG_save_D, 707 GG with S8, one other-path S8
