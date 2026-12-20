@@ -219,6 +219,12 @@ public final class G2Items {
 			Item.Properties properties = new Item.Properties()
 					.stacksTo(equipment ? EQUIPMENT_STACK_SIZE : DEFAULT_STACK_SIZE)
 					.component(G2Components.QUALITY, EquipmentQuality.byCode(def.quality() - 1));
+			if (equipment) {
+				var slot = dev.g2xmc.equipment.GearSlots.vanilla(def);
+				if (slot != null) {
+					properties.equippableUnswappable(slot);
+				}
+			}
 			if (def.suitId() != 0) {
 				properties.component(G2Components.EQUIPMENT_SET, new EquipmentSet(def.suitId()));
 			}

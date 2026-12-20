@@ -125,6 +125,15 @@ public final class G2Components {
 							.networkSynchronized(dev.g2xmc.player.RecycleAmount.STREAM_CODEC)
 							.build());
 
+	/** Full per-point rolls are kept apart from the legacy VIT-only fixture. */
+	public static final DataComponentType<dev.g2xmc.equipment.GearRolls.State> GEAR_ROLL = Registry.register(
+			net.minecraft.core.registries.BuiltInRegistries.DATA_COMPONENT_TYPE,
+			G2xmc.id("gear_roll"),
+			DataComponentType.<dev.g2xmc.equipment.GearRolls.State>builder()
+					.persistent(dev.g2xmc.equipment.GearRollCodec.CODEC)
+					.networkSynchronized(dev.g2xmc.equipment.GearRollCodec.STREAM_CODEC)
+					.build());
+
 	private G2Components() {
 	}
 

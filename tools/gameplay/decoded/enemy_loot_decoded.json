@@ -39,7 +39,8 @@
    "loot_drop_rate": 0.07500000298023224,
    "loot_item_count_min": 1,
    "loot_item_count_max": 3,
-   "monster_type": null
+   "monster_type": null,
+   "inferred_tier": "small"
   },
   {
    "id": "2",
@@ -48,7 +49,8 @@
    "loot_drop_rate": 0.09000000357627869,
    "loot_item_count_min": 1,
    "loot_item_count_max": 2,
-   "monster_type": null
+   "monster_type": null,
+   "inferred_tier": "small"
   },
   {
    "id": "3",
@@ -57,7 +59,8 @@
    "loot_drop_rate": 0.07500000298023224,
    "loot_item_count_min": 1,
    "loot_item_count_max": 2,
-   "monster_type": null
+   "monster_type": null,
+   "inferred_tier": "small"
   },
   {
    "id": "4",
@@ -66,7 +69,8 @@
    "loot_drop_rate": 0.09000000357627869,
    "loot_item_count_min": 1,
    "loot_item_count_max": 2,
-   "monster_type": null
+   "monster_type": null,
+   "inferred_tier": "small"
   },
   {
    "id": "5",
@@ -75,7 +79,8 @@
    "loot_drop_rate": 0.09000000357627869,
    "loot_item_count_min": 1,
    "loot_item_count_max": 3,
-   "monster_type": null
+   "monster_type": null,
+   "inferred_tier": "small"
   },
   {
    "id": "6",
@@ -84,7 +89,8 @@
    "loot_drop_rate": 0.09000000357627869,
    "loot_item_count_min": 1,
    "loot_item_count_max": 2,
-   "monster_type": null
+   "monster_type": null,
+   "inferred_tier": "small"
   },
   {
    "id": "7",
@@ -93,7 +99,8 @@
    "loot_drop_rate": 0.09000000357627869,
    "loot_item_count_min": 1,
    "loot_item_count_max": 2,
-   "monster_type": null
+   "monster_type": null,
+   "inferred_tier": "small"
   },
   {
    "id": "8",
@@ -102,7 +109,8 @@
    "loot_drop_rate": 0.13500000536441803,
    "loot_item_count_min": 1,
    "loot_item_count_max": 3,
-   "monster_type": null
+   "monster_type": null,
+   "inferred_tier": "small"
   },
   {
    "id": "9",
@@ -111,7 +119,8 @@
    "loot_drop_rate": 0.13500000536441803,
    "loot_item_count_min": 1,
    "loot_item_count_max": 3,
-   "monster_type": null
+   "monster_type": null,
+   "inferred_tier": "small"
   },
   {
    "id": "10",
@@ -120,7 +129,8 @@
    "loot_drop_rate": 0.09000000357627869,
    "loot_item_count_min": 1,
    "loot_item_count_max": 2,
-   "monster_type": null
+   "monster_type": null,
+   "inferred_tier": "small"
   },
   {
    "id": "11",
@@ -129,7 +139,8 @@
    "loot_drop_rate": 0.09000000357627869,
    "loot_item_count_min": 1,
    "loot_item_count_max": 2,
-   "monster_type": null
+   "monster_type": null,
+   "inferred_tier": "small"
   },
   {
    "id": "12",
@@ -138,7 +149,8 @@
    "loot_drop_rate": 0.30000001192092896,
    "loot_item_count_min": 1,
    "loot_item_count_max": 3,
-   "monster_type": null
+   "monster_type": null,
+   "inferred_tier": "small"
   },
   {
    "id": "13",
@@ -147,7 +159,8 @@
    "loot_drop_rate": 0.07500000298023224,
    "loot_item_count_min": 1,
    "loot_item_count_max": 1,
-   "monster_type": null
+   "monster_type": null,
+   "inferred_tier": "small"
   },
   {
    "id": "14",
@@ -156,7 +169,8 @@
    "loot_drop_rate": 0.07500000298023224,
    "loot_item_count_min": 1,
    "loot_item_count_max": 1,
-   "monster_type": null
+   "monster_type": null,
+   "inferred_tier": "small"
   },
   {
    "id": "15",
@@ -165,7 +179,8 @@
    "loot_drop_rate": 0.07500000298023224,
    "loot_item_count_min": 1,
    "loot_item_count_max": 1,
-   "monster_type": null
+   "monster_type": null,
+   "inferred_tier": "small"
   },
   {
    "id": "16",
@@ -174,7 +189,8 @@
    "loot_drop_rate": 0.11249999701976776,
    "loot_item_count_min": 1,
    "loot_item_count_max": 3,
-   "monster_type": null
+   "monster_type": null,
+   "inferred_tier": "small"
   },
   {
    "id": "17",
@@ -183,7 +199,8 @@
    "loot_drop_rate": 0.30000001192092896,
    "loot_item_count_min": 1,
    "loot_item_count_max": 3,
-   "monster_type": null
+   "monster_type": null,
+   "inferred_tier": "small"
   },
   {
    "id": "18",
@@ -192,7 +209,8 @@
    "loot_drop_rate": 0.09000000357627869,
    "loot_item_count_min": 1,
    "loot_item_count_max": 3,
-   "monster_type": null
+   "monster_type": null,
+   "inferred_tier": "small"
   },
   {
    "id": "19",
@@ -201,7 +219,8 @@
    "loot_drop_rate": 0.13500000536441803,
    "loot_item_count_min": 1,
    "loot_item_count_max": 1,
-   "monster_type": null
+   "monster_type": null,
+   "inferred_tier": "small"
   },
   {
    "id": "20",
@@ -210,7 +229,8 @@
    "loot_drop_rate": 0.07500000298023224,
    "loot_item_count_min": 1,
    "loot_item_count_max": 1,
-   "monster_type": null
+   "monster_type": null,
+   "inferred_tier": "small"
   },
   {
    "id": "21",
@@ -219,7 +239,8 @@
    "loot_drop_rate": 0.375,
    "loot_item_count_min": 1,
    "loot_item_count_max": 1,
-   "monster_type": null
+   "monster_type": null,
+   "inferred_tier": "small"
   },
   {
    "id": "22",
@@ -228,7 +249,8 @@
    "loot_drop_rate": 0.375,
    "loot_item_count_min": 1,
    "loot_item_count_max": 1,
-   "monster_type": null
+   "monster_type": null,
+   "inferred_tier": "small"
   },
   {
    "id": "23",
@@ -237,7 +259,8 @@
    "loot_drop_rate": 0.0,
    "loot_item_count_min": 0,
    "loot_item_count_max": 0,
-   "monster_type": null
+   "monster_type": null,
+   "inferred_tier": "none"
   },
   {
    "id": "24",
@@ -246,7 +269,8 @@
    "loot_drop_rate": 0.03750000149011612,
    "loot_item_count_min": 1,
    "loot_item_count_max": 1,
-   "monster_type": null
+   "monster_type": null,
+   "inferred_tier": "small"
   },
   {
    "id": "25",
@@ -255,7 +279,8 @@
    "loot_drop_rate": 0.15000000596046448,
    "loot_item_count_min": 1,
    "loot_item_count_max": 2,
-   "monster_type": null
+   "monster_type": null,
+   "inferred_tier": "small"
   },
   {
    "id": "26",
@@ -264,7 +289,8 @@
    "loot_drop_rate": 0.05999999865889549,
    "loot_item_count_min": 1,
    "loot_item_count_max": 1,
-   "monster_type": null
+   "monster_type": null,
+   "inferred_tier": "small"
   },
   {
    "id": "27",
@@ -273,7 +299,8 @@
    "loot_drop_rate": 0.05999999865889549,
    "loot_item_count_min": 1,
    "loot_item_count_max": 1,
-   "monster_type": null
+   "monster_type": null,
+   "inferred_tier": "small"
   },
   {
    "id": "28",
@@ -282,7 +309,8 @@
    "loot_drop_rate": 0.03750000149011612,
    "loot_item_count_min": 1,
    "loot_item_count_max": 1,
-   "monster_type": null
+   "monster_type": null,
+   "inferred_tier": "small"
   },
   {
    "id": "29",
@@ -291,7 +319,8 @@
    "loot_drop_rate": 0.03750000149011612,
    "loot_item_count_min": 1,
    "loot_item_count_max": 1,
-   "monster_type": null
+   "monster_type": null,
+   "inferred_tier": "small"
   },
   {
    "id": "30",
@@ -300,7 +329,8 @@
    "loot_drop_rate": 0.0,
    "loot_item_count_min": 0,
    "loot_item_count_max": 0,
-   "monster_type": null
+   "monster_type": null,
+   "inferred_tier": "none"
   },
   {
    "id": "31",
@@ -309,7 +339,8 @@
    "loot_drop_rate": 0.0,
    "loot_item_count_min": 0,
    "loot_item_count_max": 0,
-   "monster_type": null
+   "monster_type": null,
+   "inferred_tier": "none"
   },
   {
    "id": "32",
@@ -318,7 +349,8 @@
    "loot_drop_rate": 0.375,
    "loot_item_count_min": 1,
    "loot_item_count_max": 3,
-   "monster_type": null
+   "monster_type": null,
+   "inferred_tier": "small"
   },
   {
    "id": "33",
@@ -327,7 +359,8 @@
    "loot_drop_rate": 0.02250000089406967,
    "loot_item_count_min": 1,
    "loot_item_count_max": 1,
-   "monster_type": null
+   "monster_type": null,
+   "inferred_tier": "small"
   },
   {
    "id": "34",
@@ -336,7 +369,8 @@
    "loot_drop_rate": 0.04500000178813934,
    "loot_item_count_min": 1,
    "loot_item_count_max": 2,
-   "monster_type": null
+   "monster_type": null,
+   "inferred_tier": "small"
   },
   {
    "id": "35",
@@ -345,7 +379,8 @@
    "loot_drop_rate": 0.75,
    "loot_item_count_min": 3,
    "loot_item_count_max": 5,
-   "monster_type": null
+   "monster_type": null,
+   "inferred_tier": "elite"
   },
   {
    "id": "36",
@@ -354,7 +389,8 @@
    "loot_drop_rate": 0.75,
    "loot_item_count_min": 4,
    "loot_item_count_max": 6,
-   "monster_type": null
+   "monster_type": null,
+   "inferred_tier": "elite"
   },
   {
    "id": "37",
@@ -363,7 +399,8 @@
    "loot_drop_rate": 0.75,
    "loot_item_count_min": 4,
    "loot_item_count_max": 6,
-   "monster_type": null
+   "monster_type": null,
+   "inferred_tier": "elite"
   },
   {
    "id": "38",
@@ -372,7 +409,8 @@
    "loot_drop_rate": 0.30000001192092896,
    "loot_item_count_min": 1,
    "loot_item_count_max": 3,
-   "monster_type": null
+   "monster_type": null,
+   "inferred_tier": "small"
   },
   {
    "id": "39",
@@ -381,7 +419,8 @@
    "loot_drop_rate": 0.0,
    "loot_item_count_min": 0,
    "loot_item_count_max": 0,
-   "monster_type": null
+   "monster_type": null,
+   "inferred_tier": "none"
   },
   {
    "id": "40",
@@ -390,7 +429,8 @@
    "loot_drop_rate": 1.0,
    "loot_item_count_min": 3,
    "loot_item_count_max": 5,
-   "monster_type": null
+   "monster_type": null,
+   "inferred_tier": "boss"
   },
   {
    "id": "41",
@@ -399,7 +439,8 @@
    "loot_drop_rate": 0.0,
    "loot_item_count_min": 0,
    "loot_item_count_max": 0,
-   "monster_type": null
+   "monster_type": null,
+   "inferred_tier": "none"
   },
   {
    "id": "42",
@@ -408,7 +449,8 @@
    "loot_drop_rate": 0.0,
    "loot_item_count_min": 0,
    "loot_item_count_max": 0,
-   "monster_type": null
+   "monster_type": null,
+   "inferred_tier": "none"
   },
   {
    "id": "43",
@@ -417,7 +459,8 @@
    "loot_drop_rate": 0.0,
    "loot_item_count_min": 0,
    "loot_item_count_max": 0,
-   "monster_type": null
+   "monster_type": null,
+   "inferred_tier": "none"
   },
   {
    "id": "44",
@@ -426,7 +469,8 @@
    "loot_drop_rate": 0.11249999701976776,
    "loot_item_count_min": 1,
    "loot_item_count_max": 2,
-   "monster_type": null
+   "monster_type": null,
+   "inferred_tier": "small"
   },
   {
    "id": "45",
@@ -435,7 +479,8 @@
    "loot_drop_rate": 0.4000000059604645,
    "loot_item_count_min": 1,
    "loot_item_count_max": 3,
-   "monster_type": null
+   "monster_type": null,
+   "inferred_tier": "small"
   },
   {
    "id": "46",
@@ -444,7 +489,8 @@
    "loot_drop_rate": 0.6000000238418579,
    "loot_item_count_min": 1,
    "loot_item_count_max": 3,
-   "monster_type": null
+   "monster_type": null,
+   "inferred_tier": "small"
   },
   {
    "id": "47",
@@ -453,7 +499,8 @@
    "loot_drop_rate": 0.26249998807907104,
    "loot_item_count_min": 1,
    "loot_item_count_max": 2,
-   "monster_type": null
+   "monster_type": null,
+   "inferred_tier": "small"
   },
   {
    "id": "48",
@@ -462,7 +509,8 @@
    "loot_drop_rate": 0.75,
    "loot_item_count_min": 2,
    "loot_item_count_max": 3,
-   "monster_type": null
+   "monster_type": null,
+   "inferred_tier": "elite"
   },
   {
    "id": "49",
@@ -471,7 +519,8 @@
    "loot_drop_rate": 0.44999998807907104,
    "loot_item_count_min": 2,
    "loot_item_count_max": 4,
-   "monster_type": null
+   "monster_type": null,
+   "inferred_tier": "small"
   },
   {
    "id": "50",
@@ -480,7 +529,8 @@
    "loot_drop_rate": 0.44999998807907104,
    "loot_item_count_min": 2,
    "loot_item_count_max": 4,
-   "monster_type": null
+   "monster_type": null,
+   "inferred_tier": "small"
   },
   {
    "id": "51",
@@ -489,7 +539,8 @@
    "loot_drop_rate": 0.75,
    "loot_item_count_min": 1,
    "loot_item_count_max": 3,
-   "monster_type": null
+   "monster_type": null,
+   "inferred_tier": "elite"
   },
   {
    "id": "52",
@@ -498,7 +549,8 @@
    "loot_drop_rate": 0.6000000238418579,
    "loot_item_count_min": 2,
    "loot_item_count_max": 3,
-   "monster_type": null
+   "monster_type": null,
+   "inferred_tier": "small"
   },
   {
    "id": "53",
@@ -507,7 +559,8 @@
    "loot_drop_rate": 0.26249998807907104,
    "loot_item_count_min": 1,
    "loot_item_count_max": 2,
-   "monster_type": null
+   "monster_type": null,
+   "inferred_tier": "small"
   },
   {
    "id": "54",
@@ -516,7 +569,8 @@
    "loot_drop_rate": 1.0,
    "loot_item_count_min": 2,
    "loot_item_count_max": 3,
-   "monster_type": null
+   "monster_type": null,
+   "inferred_tier": "elite"
   },
   {
    "id": "55",
@@ -525,7 +579,8 @@
    "loot_drop_rate": 1.0,
    "loot_item_count_min": 6,
    "loot_item_count_max": 12,
-   "monster_type": null
+   "monster_type": null,
+   "inferred_tier": "boss"
   },
   {
    "id": "56",
@@ -534,7 +589,8 @@
    "loot_drop_rate": 1.0,
    "loot_item_count_min": 6,
    "loot_item_count_max": 12,
-   "monster_type": null
+   "monster_type": null,
+   "inferred_tier": "boss"
   },
   {
    "id": "57",
@@ -543,7 +599,8 @@
    "loot_drop_rate": 1.0,
    "loot_item_count_min": 6,
    "loot_item_count_max": 12,
-   "monster_type": null
+   "monster_type": null,
+   "inferred_tier": "boss"
   },
   {
    "id": "58",
@@ -552,7 +609,8 @@
    "loot_drop_rate": 0.30000001192092896,
    "loot_item_count_min": 1,
    "loot_item_count_max": 3,
-   "monster_type": null
+   "monster_type": null,
+   "inferred_tier": "small"
   },
   {
    "id": "59",
@@ -561,7 +619,8 @@
    "loot_drop_rate": 0.0,
    "loot_item_count_min": 0,
    "loot_item_count_max": 0,
-   "monster_type": null
+   "monster_type": null,
+   "inferred_tier": "none"
   },
   {
    "id": "60",
@@ -570,7 +629,8 @@
    "loot_drop_rate": 0.0,
    "loot_item_count_min": 0,
    "loot_item_count_max": 0,
-   "monster_type": null
+   "monster_type": null,
+   "inferred_tier": "none"
   },
   {
    "id": "61",
@@ -579,7 +639,8 @@
    "loot_drop_rate": 0.699999988079071,
    "loot_item_count_min": 2,
    "loot_item_count_max": 3,
-   "monster_type": null
+   "monster_type": null,
+   "inferred_tier": "small"
   },
   {
    "id": "62",
@@ -588,7 +649,8 @@
    "loot_drop_rate": 0.05000000074505806,
    "loot_item_count_min": 1,
    "loot_item_count_max": 1,
-   "monster_type": null
+   "monster_type": null,
+   "inferred_tier": "small"
   },
   {
    "id": "63",
@@ -597,7 +659,8 @@
    "loot_drop_rate": 0.75,
    "loot_item_count_min": 1,
    "loot_item_count_max": 2,
-   "monster_type": null
+   "monster_type": null,
+   "inferred_tier": "elite"
   },
   {
    "id": "64",
@@ -606,7 +669,8 @@
    "loot_drop_rate": 0.75,
    "loot_item_count_min": 1,
    "loot_item_count_max": 2,
-   "monster_type": null
+   "monster_type": null,
+   "inferred_tier": "elite"
   },
   {
    "id": "65",
@@ -615,7 +679,8 @@
    "loot_drop_rate": 0.75,
    "loot_item_count_min": 1,
    "loot_item_count_max": 2,
-   "monster_type": null
+   "monster_type": null,
+   "inferred_tier": "elite"
   },
   {
    "id": "66",
@@ -624,7 +689,8 @@
    "loot_drop_rate": 0.25,
    "loot_item_count_min": 2,
    "loot_item_count_max": 3,
-   "monster_type": null
+   "monster_type": null,
+   "inferred_tier": "small"
   },
   {
    "id": "67",
@@ -633,7 +699,8 @@
    "loot_drop_rate": 0.05000000074505806,
    "loot_item_count_min": 1,
    "loot_item_count_max": 2,
-   "monster_type": null
+   "monster_type": null,
+   "inferred_tier": "small"
   },
   {
    "id": "68",
@@ -642,7 +709,8 @@
    "loot_drop_rate": 0.4000000059604645,
    "loot_item_count_min": 1,
    "loot_item_count_max": 3,
-   "monster_type": null
+   "monster_type": null,
+   "inferred_tier": "small"
   },
   {
    "id": "69",
@@ -651,7 +719,8 @@
    "loot_drop_rate": 1.0,
    "loot_item_count_min": 4,
    "loot_item_count_max": 8,
-   "monster_type": null
+   "monster_type": null,
+   "inferred_tier": "boss"
   },
   {
    "id": "70",
@@ -660,7 +729,8 @@
    "loot_drop_rate": 1.0,
    "loot_item_count_min": 6,
    "loot_item_count_max": 12,
-   "monster_type": null
+   "monster_type": null,
+   "inferred_tier": "boss"
   },
   {
    "id": "71",
@@ -669,7 +739,8 @@
    "loot_drop_rate": 1.0,
    "loot_item_count_min": 3,
    "loot_item_count_max": 6,
-   "monster_type": null
+   "monster_type": null,
+   "inferred_tier": "boss"
   },
   {
    "id": "72",
@@ -678,7 +749,8 @@
    "loot_drop_rate": 1.0,
    "loot_item_count_min": 6,
    "loot_item_count_max": 12,
-   "monster_type": null
+   "monster_type": null,
+   "inferred_tier": "boss"
   },
   {
    "id": "73",
@@ -687,7 +759,8 @@
    "loot_drop_rate": 1.0,
    "loot_item_count_min": 6,
    "loot_item_count_max": 12,
-   "monster_type": null
+   "monster_type": null,
+   "inferred_tier": "boss"
   },
   {
    "id": "74",
@@ -696,7 +769,8 @@
    "loot_drop_rate": 1.0,
    "loot_item_count_min": 9,
    "loot_item_count_max": 18,
-   "monster_type": null
+   "monster_type": null,
+   "inferred_tier": "boss"
   },
   {
    "id": "75",
@@ -705,7 +779,8 @@
    "loot_drop_rate": 1.0,
    "loot_item_count_min": 2,
    "loot_item_count_max": 3,
-   "monster_type": null
+   "monster_type": null,
+   "inferred_tier": "elite"
   },
   {
    "id": "76",
@@ -714,7 +789,8 @@
    "loot_drop_rate": 0.75,
    "loot_item_count_min": 1,
    "loot_item_count_max": 2,
-   "monster_type": null
+   "monster_type": null,
+   "inferred_tier": "elite"
   },
   {
    "id": "77",
@@ -723,7 +799,8 @@
    "loot_drop_rate": 0.75,
    "loot_item_count_min": 1,
    "loot_item_count_max": 2,
-   "monster_type": null
+   "monster_type": null,
+   "inferred_tier": "elite"
   },
   {
    "id": "78",
@@ -732,7 +809,8 @@
    "loot_drop_rate": 0.75,
    "loot_item_count_min": 1,
    "loot_item_count_max": 2,
-   "monster_type": null
+   "monster_type": null,
+   "inferred_tier": "elite"
   },
   {
    "id": "79",
@@ -741,7 +819,8 @@
    "loot_drop_rate": 0.75,
    "loot_item_count_min": 1,
    "loot_item_count_max": 2,
-   "monster_type": null
+   "monster_type": null,
+   "inferred_tier": "elite"
   },
   {
    "id": "80",
@@ -750,7 +829,8 @@
    "loot_drop_rate": 0.75,
    "loot_item_count_min": 1,
    "loot_item_count_max": 2,
-   "monster_type": null
+   "monster_type": null,
+   "inferred_tier": "elite"
   },
   {
    "id": "81",
@@ -759,7 +839,8 @@
    "loot_drop_rate": 1.0,
    "loot_item_count_min": 2,
    "loot_item_count_max": 3,
-   "monster_type": null
+   "monster_type": null,
+   "inferred_tier": "elite"
   },
   {
    "id": "82",
@@ -768,7 +849,8 @@
    "loot_drop_rate": 0.75,
    "loot_item_count_min": 1,
    "loot_item_count_max": 2,
-   "monster_type": null
+   "monster_type": null,
+   "inferred_tier": "elite"
   },
   {
    "id": "83",
@@ -777,7 +859,8 @@
    "loot_drop_rate": 0.699999988079071,
    "loot_item_count_min": 2,
    "loot_item_count_max": 3,
-   "monster_type": null
+   "monster_type": null,
+   "inferred_tier": "small"
   },
   {
    "id": "84",
@@ -786,7 +869,8 @@
    "loot_drop_rate": 0.15000000596046448,
    "loot_item_count_min": 1,
    "loot_item_count_max": 3,
-   "monster_type": null
+   "monster_type": null,
+   "inferred_tier": "small"
   },
   {
    "id": "85",
@@ -795,7 +879,8 @@
    "loot_drop_rate": 1.0,
    "loot_item_count_min": 1,
    "loot_item_count_max": 4,
-   "monster_type": null
+   "monster_type": null,
+   "inferred_tier": "boss"
   },
   {
    "id": "86",
@@ -804,7 +889,8 @@
    "loot_drop_rate": 1.0,
    "loot_item_count_min": 0,
    "loot_item_count_max": 0,
-   "monster_type": null
+   "monster_type": null,
+   "inferred_tier": "elite"
   },
   {
    "id": "87",
@@ -813,7 +899,8 @@
    "loot_drop_rate": 0.75,
    "loot_item_count_min": 0,
    "loot_item_count_max": 0,
-   "monster_type": null
+   "monster_type": null,
+   "inferred_tier": "elite"
   },
   {
    "id": "88",
@@ -822,7 +909,8 @@
    "loot_drop_rate": 1.0,
    "loot_item_count_min": 6,
    "loot_item_count_max": 12,
-   "monster_type": null
+   "monster_type": null,
+   "inferred_tier": "boss"
   },
   {
    "id": "89",
@@ -831,7 +919,8 @@
    "loot_drop_rate": 1.0,
    "loot_item_count_min": 6,
    "loot_item_count_max": 12,
-   "monster_type": null
+   "monster_type": null,
+   "inferred_tier": "boss"
   },
   {
    "id": "90",
@@ -840,7 +929,8 @@
    "loot_drop_rate": 1.0,
    "loot_item_count_min": 6,
    "loot_item_count_max": 12,
-   "monster_type": null
+   "monster_type": null,
+   "inferred_tier": "boss"
   },
   {
    "id": "91",
@@ -849,7 +939,8 @@
    "loot_drop_rate": 1.0,
    "loot_item_count_min": 6,
    "loot_item_count_max": 12,
-   "monster_type": null
+   "monster_type": null,
+   "inferred_tier": "boss"
   },
   {
    "id": "92",
@@ -858,7 +949,8 @@
    "loot_drop_rate": 1.0,
    "loot_item_count_min": 6,
    "loot_item_count_max": 12,
-   "monster_type": null
+   "monster_type": null,
+   "inferred_tier": "boss"
   },
   {
    "id": "93",
@@ -867,7 +959,8 @@
    "loot_drop_rate": 1.0,
    "loot_item_count_min": 6,
    "loot_item_count_max": 12,
-   "monster_type": null
+   "monster_type": null,
+   "inferred_tier": "boss"
   },
   {
    "id": "94",
@@ -876,7 +969,8 @@
    "loot_drop_rate": 1.0,
    "loot_item_count_min": 6,
    "loot_item_count_max": 12,
-   "monster_type": null
+   "monster_type": null,
+   "inferred_tier": "boss"
   },
   {
    "id": "95",
@@ -885,7 +979,8 @@
    "loot_drop_rate": 1.0,
    "loot_item_count_min": 3,
    "loot_item_count_max": 5,
-   "monster_type": null
+   "monster_type": null,
+   "inferred_tier": "boss"
   },
   {
    "id": "96",
@@ -894,7 +989,8 @@
    "loot_drop_rate": 1.0,
    "loot_item_count_min": 6,
    "loot_item_count_max": 12,
-   "monster_type": null
+   "monster_type": null,
+   "inferred_tier": "boss"
   },
   {
    "id": "97",
@@ -903,7 +999,8 @@
    "loot_drop_rate": 1.0,
    "loot_item_count_min": 6,
    "loot_item_count_max": 12,
-   "monster_type": null
+   "monster_type": null,
+   "inferred_tier": "boss"
   },
   {
    "id": "98",
@@ -912,7 +1009,8 @@
    "loot_drop_rate": 0.0,
    "loot_item_count_min": 0,
    "loot_item_count_max": 0,
-   "monster_type": null
+   "monster_type": null,
+   "inferred_tier": "none"
   },
   {
    "id": "99",
@@ -921,7 +1019,8 @@
    "loot_drop_rate": 1.0,
    "loot_item_count_min": 7,
    "loot_item_count_max": 11,
-   "monster_type": null
+   "monster_type": null,
+   "inferred_tier": "boss"
   },
   {
    "id": "100",
@@ -930,7 +1029,8 @@
    "loot_drop_rate": 0.0,
    "loot_item_count_min": 0,
    "loot_item_count_max": 0,
-   "monster_type": null
+   "monster_type": null,
+   "inferred_tier": "none"
   },
   {
    "id": "101",
@@ -939,7 +1039,8 @@
    "loot_drop_rate": 0.0,
    "loot_item_count_min": 0,
    "loot_item_count_max": 0,
-   "monster_type": null
+   "monster_type": null,
+   "inferred_tier": "none"
   },
   {
    "id": "102",
@@ -948,7 +1049,8 @@
    "loot_drop_rate": 1.0,
    "loot_item_count_min": 8,
    "loot_item_count_max": 12,
-   "monster_type": null
+   "monster_type": null,
+   "inferred_tier": "boss"
   },
   {
    "id": "103",
@@ -957,7 +1059,8 @@
    "loot_drop_rate": 1.0,
    "loot_item_count_min": 8,
    "loot_item_count_max": 12,
-   "monster_type": null
+   "monster_type": null,
+   "inferred_tier": "boss"
   },
   {
    "id": "104",
@@ -966,7 +1069,8 @@
    "loot_drop_rate": 1.0,
    "loot_item_count_min": 8,
    "loot_item_count_max": 12,
-   "monster_type": null
+   "monster_type": null,
+   "inferred_tier": "boss"
   }
  ]
 }
