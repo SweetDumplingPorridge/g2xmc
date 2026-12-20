@@ -297,6 +297,11 @@ Owner ruling recorded for the disassembly workstation (D129 first slice):
   onto each rolled stack deterministically from the same seed. It is an
   unattached prototype; production drops, pity, cohort mapping, level gates,
   item definitions/registration and clients remain NOT RUN.
+- D165 status: fidelity fix from D164 review: the original UI percent branch
+  has no FClamp, so `S08FoodHeal.displayPercent` now uses an unclamped
+  `rawFraction` with only finite input checks, while `amount` keeps the
+  original [0, 10000] FClamp. Tests pin negative/huge bonus divergence.
+  No gameplay/widget/item/resource/client changes.
 - D164 status: decoded UI_item_hovered `update_block_4` plus main/use enum
   ordinals: all 11 S08 foods take the percent branch and replace literal `{X}`
   with `Round(100 * food fraction) + "%"`. Read-only `S08FoodHeal.displayPercent`

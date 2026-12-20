@@ -89,6 +89,14 @@ public final class S08FoodHealGameTest {
 				"5.05 must round to 5");
 		helper.assertTrue(S08FoodHeal.displayPercent(0.19, 0.0, 0.0, false) == 6,
 				"5.95 must round to 6");
+		helper.assertTrue(S08FoodHeal.displayPercent(-2.0, 0.0, 0.0, false) == -5,
+				"UI percent branch has no FClamp; negative bonus must stay -5");
+		helper.assertTrue(S08FoodHeal.displayPercent(2_000_000.0, 0.0, 0.0, false) == 10_000_005,
+				"UI percent branch has no upper FClamp; huge bonus must produce 10000005");
+		helper.assertTrue(close(S08FoodHeal.amount(100.0, -2.0, 0.0, 0.0, false), 0.0),
+				"HP amount must still clamp negative product to 0");
+		helper.assertTrue(close(S08FoodHeal.amount(100.0, 2_000_000.0, 0.0, 0.0, false), 1_000_000.0),
+				"HP amount must still clamp large product to 10000 * HP_max");
 
 		String sample = "\u6d88\u8017\u4ee5\u6062\u590d{X}\u751f\u547d\u503c";
 		helper.assertTrue(sample.replace("{X}", "5%").equals(

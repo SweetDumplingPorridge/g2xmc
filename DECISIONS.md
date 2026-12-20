@@ -165,6 +165,7 @@
 | [D162](#d162--p4-s08-食物生命值恢复公式只读原型use_food_self-静态证据) | 2026-12-19 | P4 效果公式片：解码 `Player_BP_Child` Ubergraph 的 `use_food_self` 块（入口718758/块27019–27033），确认食物恢复生命值而非饱食度，公式 `HP_max * clamp((1+skill+equip+suit)*(0.05+(S3_on?0.02:0)),0,10000)`；新增未接线只读 `S08FoodHeal` 原型与 GameTest | 已实现（已合入 #227 `a44a489`）；`S08FoodHeal` + `S08FoodHealGameTest`（fabric.mod.json 注册，+1条）；437 单测 / 48 类、339 GameTest；真实 HP_max/变量单位/`{X}`替换/运行时/物品掉落 NOT RUN |
 | [D163](#d163--p4-s08-食物恢复应用reset_hp_step-门禁与夹取只读预览) | 2026-12-19 | P4 效果应用片：解码 `reset_HP_step`（入口533120/块20434–20454）食物调用 `(amount,false,false)` 的本地受控/倒地门禁、check_gain=false ×1.0、`clamp(HP_current+amount,0,HP_max)` 与 `set_HP_current`/`OFL_HP_check`；扩展只读 `S08FoodHeal.applyFoodHeal` 与 GameTest | 已实现（已合入 #229 `061d864`）；`ResetResult` + `applyFoodHeal` + GameTest 第2条；437 单测 / 48 类、340 GameTest；真实网络同步/OFL/冷却/物品/运行时 NOT RUN |
 | [D164](#d164--p4-s08-食物-x-占位符-ui-百分比替换只读预览) | 2026-12-19 | P4 展示证据片：解码 `UI_item_hovered.update_block_4` 与主/使用枚举定义，确认全部11个S08食物走主枚举ordinal1/使用ordinal1分支，`{X}`替换为 `Round(100×食物恢复比例)+"%"`；扩展只读 `S08FoodHeal.displayPercent`/`formatTypeText` + GameTest 第3条，并更新正式表 note | 已实现（已合入 #231 `1f1e50d`）；437 单测 / 48 类、341 GameTest、Python 38 tests；真实控件渲染/其他分支/物品/运行时 NOT RUN |
+| [D165](#d165--p4-s08-食物-ui-百分比无-fclamp-保真修正) | 2026-12-19 | P4 审核 P3 修正：`UI_item_hovered.update_block_4` 百分比分支无 FClamp；拆出 `rawFraction`，`displayPercent` 不再经 `amount()` 夹取，`amount` 仍保留 HP 恢复的 `[0,10000]` FClamp；补负加成/大加成分歧回归 | 已实现（Draft PR，分支 `fix/20261220-s08-food-heal-percent-fidelity`，基线 `748e53e`）；`S08FoodHeal` + GameTest 断言；437 单测 / 48 类、341 GameTest、Python 38 tests；运行/控件/物品 NOT RUN |
 
 ---
 
@@ -4094,3 +4095,12 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
 - **测试/验证**：本机 Python **38 tests OK**（生成器重生成资源与提交一致）；**437 单测 / 48 类、`All 341 required tests passed`**；反向验证临时把 `Round` 改为 `Math.floor` → GameTest 精确失败 “5.95 must round to 6”，恢复后 341/341。
 - **NOT RUN/UNVERIFIED**：UI 实际渲染/字体/本地化/布局与 `{X}` 多占位符行为、`S3_on`/`S26_on` 来源与运行时取值、三个增益变量真实值/单位、其他 `item_class_main/use/misc` 展示分支、`Round` 恰好 .5 的运行时边界、icon 映射/纹理/语言、物品定义/注册/消耗、真实吃食物与恢复、死亡/掉落接线、`S8_on`、重登/切角色运行、RNG、多人/存档重启/客户端/1.0.54。
 - **编号说明**：D163 已占用；本条按 **D164** 落地；下一号 **D165**。
+
+## D165 — P4 S08 食物 UI 百分比无 FClamp 保真修正
+
+- **日期**：2026-12-19
+- **背景**：D164 审核 P3 指出 `displayPercent` 通过 D162 `amount(1.0,…)` 继承了 `[0,10000]` FClamp 和 `hpMax>=0` 形式，而原 `UI_item_hovered.update_block_4` 百分比分支（`0.05+(S3_on?0.02:0)` × 食物加成 ×100 → Round）没有 FClamp。对普通正值无差异，但负加成/极大加成会产生不同结果。本片只修正只读预览与测试，不改变原证据或任何玩法/控件/物品/资源/客户端。
+- **实现**：`S08FoodHeal` 抽出私有 `rawFraction(skill,equip,suit,s3On) = (1+skill+equip+suit) * (0.05+(s3On?0.02:0))`；`amount` 仍 `clamp(rawFraction, 0, 10000) * hpMax`；`displayPercent` 直接 `Math.round(rawFraction * 100)`，仅保留 finite 输入校验，不再继承 `amount()` 的夹取；`formatTypeText` 复用 `displayPercent` 不变；javadoc 记录无 FClamp 证据。
+- **测试/验证**：`S08FoodHealGameTest` 第3条增断言：`displayPercent(-2,0,0,false) == -5`（无下夹取）；`displayPercent(2_000_000,0,0,false) == 10_000_005`（无上夹取）；同时 `amount(100,-2,…)=0`、`amount(100,2_000_000,…)=1,000,000`（HP 恢复仍保留 FClamp）；原有 5/7/6/8/5.05/5.95 与文本替换断言保持。本机 **437 单测 / 48 类、`All 341 required tests passed`**、Python **38 tests OK**；反向验证临时在 `displayPercent` 恢复 clamp → GameTest 精确失败 “UI percent branch has no FClamp; negative bonus must stay -5”，恢复后 341/341。
+- **NOT RUN/UNVERIFIED**：真实 UI 渲染/字体/本地化/多占位符、`S3_on`/`S26_on` 来源值、增益变量运行时值/单位、其他 main/use/misc 分支、Round 恰好 .5 边界、icon/纹理/语言、物品定义/注册/消耗、真实吃食物/HP 恢复、死亡/掉落接线、`S8_on`、重登/切角色、RNG、多人/存档重启/客户端/1.0.54。
+- **编号说明**：D164 已占用；本条按 **D165** 落地；下一号 **D166**。
