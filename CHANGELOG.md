@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added a bilingual field guide (U), filtered debug noise by dimension and blocked hidden disassembly controls.
+
 ### Maintenance
 
 - Validate internal XLSX worksheet targets and detect duplicate or dangling
