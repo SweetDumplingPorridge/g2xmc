@@ -1,6 +1,6 @@
 # G2 Depart × Minecraft
 
-> WP1 · D174　U 打开双语只读手册（11 章，可改键）。调试噪音只显示当前维度，拆解面板隐藏时禁止发送。
+> WP2 · D175　注册 1516 件目录物品，515 件非零回收物品按配置写入废料数。
 
 [![Build](https://github.com/SweetDumplingPorridge/g2xmc/actions/workflows/build.yml/badge.svg)](https://github.com/SweetDumplingPorridge/g2xmc/actions/workflows/build.yml)
 [![GameTest](https://github.com/SweetDumplingPorridge/g2xmc/actions/workflows/gametest.yml/badge.svg)](https://github.com/SweetDumplingPorridge/g2xmc/actions/workflows/gametest.yml)
@@ -23,6 +23,7 @@
 | 成长 | 1–100 级曲线，每级 1 技能点，每 5 级 2 属性点；技能默认锁定，花 1 点解锁 |
 | 枪械 | 9 把原作枪械均注册为物品，数值全部来自 `weapons.json`（伤害/射程/弹匣/换弹/射速/散布/噪音/穿甲/后坐/瞄准散布）；备弹按枪独立 |
 | 战斗模式 | 服务端权威开关（`Y`）：4 个武器槽（主武器 ×2 / 副武器 / 近战，独立于快捷栏）、开火（`B`）、换弹（`G`）、切枪（`C`）、瞄准（`Z`）、收枪/拔枪（`X`）、快速近战（`H`）、翻滚（`Alt`；冲刺+翻滚为滑铲）；持枪时接管快捷栏与交互，收枪后恢复方块白名单（拉杆/按钮/门/活板门/栅栏门/床）；含耐力/护盾/疼痛/护甲/倒地与伤害分层；创造/旁观豁免 |
+| 目录物品 | 装备 666、使用物品 105、杂项 669、强化部件 76。含原始品质、套装编号、双语名称和同名占位模型，未引入新贴图。 |
 | 装备 | 四件锚点装备（野战外套 VIT+3/STR+1、长裤 AGI+3/VIT+1、靴 DEX+3/AGI+1、幸运护符 VIT+4）；品质组件（6 档 + 客户端 tooltip 颜色）；单个 VIT 词条测试切片（`/g2 kit` 外套）；field 套装 2/3/4 件累计效果（暴击/移速/闪避） |
 | 配件 | 消音器 / 瞄具物品与数据效果（消音器只降枪声噪音，瞄具只收瞄准散布）；逐枪兼容白名单；服务端安装/卸下 API 与 C2S 意图（开发补给仅测试用途；完整 8 槽与获取途径未做，普通入口关闭） |
 | 战斗背包 | 战斗态背包会话与进食进度、附近掉落列表手动拾取、窄屏折叠列表（C2S 默认关闭，需 `-Dg2xmc.combatBackpack=true` + GAMEMASTER） |
@@ -32,16 +33,16 @@
 | 神印 | 真正的 worldgen structure（三维度按间距生成）；平台 + 神印柱 + 2 个刷怪笼 + 战利品箱；玩家靠近触发守卫；激活后周期召唤 |
 | 巡逻 | 夜间与雷暴按区域等级（距神印远近）生成 2–12 只，高级区域带精英/首领 |
 | 经济 | 三种货币是玩家绑定的点数（废料 / 信用点 / 科研点，死亡不丢）；弹药铸造机收 3 废料点给当前枪 6 发备弹 |
-| 拆解机（测试切片） | 管理员门控方块：36 格内置容器、漏斗送入、两阶段拆解账本、正式回收原始表（515 条非零行）与价格基数资源；`/g2 kit` 的 5 scrap/件仅是测试夹具，正式整数产出/取整、生产定价与普通玩家入口未定/未开放 |
+| 拆解机（测试切片） | 管理员门控方块：36 格内置容器、漏斗送入、两阶段拆解账本、正式回收原始表（515 条非零行）与价格基数资源；`/g2 kit` 的 5 scrap/件仅是测试夹具，目录物品采用 D175 的可配置整数适配，普通玩家入口关闭 |
 | 服务端配置 | `config/g2xmc-server.json`（`-Dg2xmc.config=<path>` 可覆盖）：`hearing`/`noise` 与 `combat.*` 模块已迁移，缺省/范围回退有日志 |
 
 **明确的未接线原型**：S08 食物链（D145–D172：保底计数状态机、11 行原始表、
 掉落资格/选择/死亡顺序、HP 恢复/门禁/百分比只读预览、六角色槽位形状）
-是**只读原型**——没有食物物品注册、真实击杀掉落、真实 HP 结算、背包扣除或 UI；
+是**只读原型**——已注册 11 个物品壳，尚无真实击杀掉落、真实 HP 结算、背包扣除或 UI；
 固定种子掉落表 / 品质权重 / 保底计数同样未接生产（按 D134，不引入原作没有的自创保底）。
 
-**还没做**：畸变肢体（等外部模型）；666 件装备物品定义/注册与完整词条/强化/重铸、
-75 套正式套装归属、自建 6 装备槽；品质掉落生产接线与 4 类结构（Boss 框架不在当前里程碑）；
+**还没做**：畸变肢体（等外部模型）；完整词条/强化/重铸、
+75 套正式套装效果、自建 6 装备槽；品质掉落生产接线与 4 类结构（Boss 框架不在当前里程碑）；
 S08 食物完整生产链；其余 P5 工作方块（狸猫超市 / 仓库 / 洗点 / 护甲台 / 武器台 / 委托板）与
 M2 营地持久化；完整配件 8 槽与获取；剩余角色技能/被动、多弹种/备弹、弹药机 9×8 表；
 客户端 GameTest（PLAN 决策 9 Deferred）、datapack 覆盖（out-of-scope）、第三方库（未采用）。
@@ -71,9 +72,10 @@ M2 营地持久化；完整配件 8 槽与获取；剩余角色技能/被动、�
 export JAVA_HOME=/path/to/jdk-25   # Windows: 指向 JDK 25 安装目录
 
 ./gradlew build          # 编译 + 单元测试 + 打包
-./gradlew test           # 仅单元测试（448 项 / 51 个测试类）
-./gradlew runGameTest    # 无头 GameTest 服务器（349 项 required）
-python -m unittest discover -s tools/gameplay/tests   # Python 回归（50 项）
+./gradlew test           # 仅单元测试（467 项 / 53 个测试类）
+./gradlew runGameTest    # 无头 GameTest 服务器（352 项 required）
+python tools/gameplay/generate_items.py --check  # 核对物品表、语言、定义和占位模型。省略 --check 可重新生成
+python -m unittest discover -s tools/gameplay/tests   # Python 回归（53 项）
 ```
 
 产物：`build/libs/g2xmc-<version>.jar`。

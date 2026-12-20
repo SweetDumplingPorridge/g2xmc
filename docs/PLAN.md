@@ -46,6 +46,8 @@ implementation use [the decision log](../DECISIONS.md) and [progress](../PROGRES
 
 - D174 (WP1). Added a bilingual field guide (U), filtered debug noise by dimension and blocked hidden disassembly controls.
 
+- D175 (WP2). Registered 1,516 catalogue items with inherited models and 515 configurable recycle values. Original equipment quality codes determine pricing.
+
 ## 1. Overview
 
 Milestone 1: **skill & weapon data fidelity** (owner instruction, 2026-12-05).
