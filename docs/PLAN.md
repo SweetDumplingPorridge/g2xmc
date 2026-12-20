@@ -297,6 +297,11 @@ Owner ruling recorded for the disassembly workstation (D129 first slice):
   onto each rolled stack deterministically from the same seed. It is an
   unattached prototype; production drops, pity, cohort mapping, level gates,
   item definitions/registration and clients remain NOT RUN.
+- D167 status: decoded original `item_use_and_destroy_food` food filter:
+  first backpack entry with main class 1, use class 1, and item_index_state
+  not in allowed exclusion array [40,168,197,216,225,256,266,625]; all 11
+  S08 ids are not excluded. Unattached read-only `FoodBackpackSelection` +
+  GameTest added. Backpack mutation/UI/consumption/items/runtime NOT RUN.
 - D166 status: test hardening only: adds null type_text and NaN/+Inf/-Inf
   gain rejection assertions for S08FoodHeal.formatTypeText/displayPercent.
   No production/resource/client/item changes.

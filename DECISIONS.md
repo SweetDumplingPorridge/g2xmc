@@ -167,6 +167,7 @@
 | [D164](#d164--p4-s08-食物-x-占位符-ui-百分比替换只读预览) | 2026-12-19 | P4 展示证据片：解码 `UI_item_hovered.update_block_4` 与主/使用枚举定义，确认全部11个S08食物走主枚举ordinal1/使用ordinal1分支，`{X}`替换为 `Round(100×食物恢复比例)+"%"`；扩展只读 `S08FoodHeal.displayPercent`/`formatTypeText` + GameTest 第3条，并更新正式表 note | 已实现（已合入 #231 `1f1e50d`）；437 单测 / 48 类、341 GameTest、Python 38 tests；真实控件渲染/其他分支/物品/运行时 NOT RUN |
 | [D165](#d165--p4-s08-食物-ui-百分比无-fclamp-保真修正) | 2026-12-19 | P4 审核 P3 修正：`UI_item_hovered.update_block_4` 百分比分支无 FClamp；拆出 `rawFraction`，`displayPercent` 不再经 `amount()` 夹取，`amount` 仍保留 HP 恢复的 `[0,10000]` FClamp；补负加成/大加成分歧回归 | 已实现（已合入 #233 `80f9991`）；`S08FoodHeal` + GameTest 断言；437 单测 / 48 类、341 GameTest、Python 38 tests；运行/控件/物品 NOT RUN |
 | [D166](#d166--p4-s08-食物-ui-百分比-finite-与-null-测试硬化) | 2026-12-19 | P4 测试硬化：`displayPercent` 补 NaN/±Infinity 三个输入拒绝断言，`formatTypeText` 补 null 类型拒绝断言；无生产行为变化 | 已实现（已合入 #235 `2430e1c`）；GameTest 断言扩充；437 单测 / 48 类、341 GameTest；运行 NOT RUN |
+| [D167](#d167--p4-食物背包候选选择item_use_and_destroy_food-静态原型) | 2026-12-19 | P4 选择证据片：解码 `item_use_and_destroy_food`（Export 2714），按背包顺序选首个 main=1/use=1 且不在特殊排除表 `[40,168,197,216,225,256,266,625]` 的条目；11个S08食物均不在排除表；新增只读 `FoodBackpackSelection` 与 GameTest，不接背包/物品 | 已实现（Draft PR，分支 `feat/20261220-food-backpack-selection`，基线 `9ee8979`）；`FoodBackpackSelection` + GameTest（fabric.mod.json，+1条）；437 单测 / 48 类、342 GameTest；真实背包/物品/UI/消耗/掉落 NOT RUN |
 
 ---
 
@@ -4114,3 +4115,12 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
 - **验证**：本机 **437 单测 / 48 类、`All 341 required tests passed`**（无新增条数）；反向验证临时移除 `displayPercent` 三个 finite 检查 → GameTest 精确失败 “invalid S08 food heal input must be rejected: food_Heal_skill_gain% must be finite”，恢复后 341/341。
 - **NOT RUN/UNVERIFIED**：真实 UI 渲染/字体/本地化/多占位符、`S3_on`/`S26_on` 来源值、增益变量运行时值/单位、其他 main/use/misc 展示分支、Round 恰好 .5 边界、icon/纹理/语言、物品定义/注册/消耗、真实吃食物/HP 恢复、死亡/掉落接线、`S8_on`、重登/切角色、RNG、多人/存档重启/客户端/1.0.54。
 - **编号说明**：D165 已占用；本条按 **D166** 落地；下一号 **D167**。
+
+## D167 — P4 食物背包候选选择（item_use_and_destroy_food 静态原型）
+
+- **日期**：2026-12-19
+- **背景**：D162–D164 给出食物使用/显示公式，但未描述从背包取出哪份食物。本片解码原始 `Player_BP_Child` Export 2714 `item_use_and_destroy_food`：`SetArray EQ_specal_item_state_index_cache = [40,168,197,216,225,256,266,625]`；`get? = false`；要求 `IsLocallyControlled`；`item_load_backpack(false)`；遍历 `EQ_backpack_array`；仅当 `item_class_self_USE_129_... == 1 && item_class_main_5_... == 1` 且 `EQ_specal_item_state_index_cache` 不包含 `item_index_state_144_...` 时，置 `get?=true`、`LOCO_remove_EQ_from_backpack(item)`、break；若 `main_menu` 有效且能转成 `UI_Layer_1_Backpack` 则 `update_all_slot(false)`；返回 `get_food?=get?`。因此食物使用选择的背包顺序是“首个主类1/使用类1且不在8项特殊排除表内的条目”；11个S08食物 id 均不在该排除表。背包移除、UI 更新与函数返回值在实际运行中的状态未接/未验证。
+- **实现**：新增未接线只读 `dev.g2xmc.loot.FoodBackpackSelection`：常量 `FOOD_MAIN_CLASS_ORDINAL=1`、`FOOD_USE_CLASS_ORDINAL=1`、`EXCLUDED_SPECIAL_INDEX_STATES=[40,168,197,216,225,256,266,625]`；record `Candidate(itemIndexState, mainClassOrdinal, useClassOrdinal)`；`isConsumableFood(Candidate)` 校验 main/use 且不在排除表；`firstConsumableFoodIndex(List<Candidate>)` 返回首个位置或 -1（空/无匹配）。未改背包、物品、UI、服务、资源、客户端；`fabric.mod.json` 注册测试类。
+- **测试/验证**：新增 `FoodBackpackSelectionGameTest`：排除表精确顺序；main0/use1、main1/use0、8个排除 id 均不可用；11个 S08 id 均不在排除表且单独选中 index0；混合背包 [main0/use1, main1/use0, 40, 668, 672] 选出 index3；[625,668,672] 跳过625选 index1；空/只含排除项返回 -1。本机 **437 单测 / 48 类、`All 342 required tests passed`**；反向验证临时移除排除表检查 → GameTest 精确失败 “special excluded index 40 must not be consumable as food”，恢复后 342/342。
+- **NOT RUN/UNVERIFIED**：实际背包顺序/容器型背包/多堆叠处理、`IsLocallyControlled`/`item_load_backpack`/`LOCO_remove_EQ_from_backpack`/`update_all_slot` 运行时行为、数量扣减、食物消耗后 UI 刷新、11 食物物品定义/注册、真实吃食物/HP 恢复、掉落/死亡接线、`S8_on`、重登/切角色、RNG、多人/存档重启/客户端/1.0.54。
+- **编号说明**：D166 已占用；本条按 **D167** 落地；下一号 **D168**。

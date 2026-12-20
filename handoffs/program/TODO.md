@@ -41,6 +41,7 @@
   - [x] **D164**：解码 `UI_item_hovered.update_block_4` 与主/使用枚举定义，确认11个S08食物走主ordinal1/使用ordinal1的 `{X}`→`Round(100×比例)+"%"` 分支；扩展只读 `S08FoodHeal.displayPercent`/`formatTypeText` + GameTest 第3条；更新资源 note；**437 单测 / 48 类、341 GameTest、Python 38 tests**；真实渲染/其他分支/物品/运行时 NOT RUN。
   - [x] **D165**：D164 P3修正：`displayPercent` 改用无 FClamp 的 `rawFraction`，`amount` 保持 `[0,10000]`；补负/大加成分歧回归；不接玩法/控件/物品/资源；**437 单测 / 48 类、341 GameTest、Python 38 tests**；运行 NOT RUN。
   - [x] **D166**：测试硬化：`displayPercent` NaN/±Inf 与 `formatTypeText(null)` 拒绝断言；无生产/资源/客户端变化；**437 单测 / 48 类、341 GameTest**；运行 NOT RUN。
+  - [x] **D167**：解码 `item_use_and_destroy_food` 食物候选过滤（main1/use1且不在特殊排除表[40,168,197,216,225,256,266,625]）；新增只读 `FoodBackpackSelection` + GameTest；**437 单测 / 48 类、342 GameTest**；背包/物品/UI/消耗/掉落 NOT RUN。
   - [ ] 外部漏斗从拆解机抽取规则（Owner 明确未定义；当前 `canTakeItemThroughFace=false`），以及真实专服/客户端/世界重启/双客户端验收。
   - 不改现有弹药台 `3 scrap → 6 发`（`GameplayData.economyRules()`）。
 - **#118 Owner 新裁决（2026-12-19T06:41:09Z）：保底完全按原作、不自创**（已回复调查证据：评论 `7863635760`）：
