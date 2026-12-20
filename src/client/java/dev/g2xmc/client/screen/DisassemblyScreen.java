@@ -3,6 +3,7 @@ package dev.g2xmc.client.screen;
 import java.util.Locale;
 
 import dev.g2xmc.player.Disassembly;
+import dev.g2xmc.player.DisassemblyLayout;
 import dev.g2xmc.player.DisassemblyMenu;
 import dev.g2xmc.player.DisassemblyNetwork;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
@@ -17,8 +18,8 @@ import org.lwjgl.glfw.GLFW;
 
 /** Read-only machine-container workstation screen (D123/D130/D131). */
 public final class DisassemblyScreen extends AbstractContainerScreen<DisassemblyMenu> {
-	private static final int PANEL_W = 212;
-	private static final int PANEL_H = 168;
+	private static final int PANEL_W = DisassemblyLayout.PANEL_W;
+	private static final int PANEL_H = DisassemblyLayout.PANEL_H;
 	private static final int INK = 0xFFF4EFE5;
 	private static final int SUB = 0xFFBAC4C4;
 	private static final int AMBER = 0xFFFFB856;
@@ -38,6 +39,7 @@ public final class DisassemblyScreen extends AbstractContainerScreen<Disassembly
 	private int actionY() { return panelY() + 28; }
 	private int actionW() { return PANEL_W - 32; }
 	private int actionH() { return 18; }
+	private boolean fitsPanel() { return DisassemblyLayout.fitsPanel(width, height); }
 
 	private int slotAt(double mx, double my) {
 		for (int i = 0; i < DisassemblyMenu.SLOTS; i++) {
@@ -74,7 +76,7 @@ public final class DisassemblyScreen extends AbstractContainerScreen<Disassembly
 	public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
 		int px = panelX(), py = panelY();
 		g.fill(0, 0, width, height, 0x8E060B10);
-		if (width < PANEL_W + 8 || height < PANEL_H + 8) {
+		if (!fitsPanel()) {
 			g.text(font, clip(Component.translatable("menu.g2xmc.disassembly.small"), width - 8),
 					4, height / 2, INK, false);
 			return;
@@ -111,6 +113,7 @@ public final class DisassemblyScreen extends AbstractContainerScreen<Disassembly
 	}
 
 	private void send() {
+		if (!fitsPanel()) return;
 		if (minecraft.player == null || minecraft.player.containerMenu != menu) return;
 		int now = minecraft.player.tickCount;
 		if (now - lastRequestTick < 5 || !ClientPlayNetworking.canSend(DisassemblyNetwork.Payload.TYPE)) return;
@@ -129,7 +132,7 @@ public final class DisassemblyScreen extends AbstractContainerScreen<Disassembly
 			onClose();
 			return true;
 		}
-		if (event.button() != 0) return true;
+		if (!fitsPanel() || event.button() != 0) return true;
 		if (actionAt(event.x(), event.y()) && !doubleClick) {
 			send();
 		}
