@@ -7,7 +7,7 @@
 	"authors": [
 		"G2xMC"
 	],
-	"license": "All-Rights-Reserved",
+	"license": "LicenseRef-MITNC-1.0",
 	"icon": "assets/g2xmc/icon.png",
 	"environment": "*",
 	"mixins": [
