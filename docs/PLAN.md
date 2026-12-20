@@ -297,6 +297,13 @@ Owner ruling recorded for the disassembly workstation (D129 first slice):
   onto each rolled stack deterministically from the same seed. It is an
   unattached prototype; production drops, pity, cohort mapping, level gates,
   item definitions/registration and clients remain NOT RUN.
+- D172 status: per #118 Owner request, traced `item_index_2=EQ_index` vs
+  `item_index_state_144=STR_EQ.item_index_state_144` in backpack builders and
+  EQ_fix_item_STR; FoodBackpackSelection.Candidate now separates itemIndexState
+  from itemIndex (remove key). New distinguishing test uses state668 rows with
+  keys101/202 and removes key202 keeping first row; D171 adds eq_0015
+  same-quality but not-excluded negative control. Runtime slots/stacks and real
+  consumption/loss remain NOT RUN/UNVERIFIED.
 - D171 status: evidence-link regression: all 8 D167 excluded special item
   index states are equipment rows in the original decoded equipment table
   (rarity NewEnumerator7) and in formal catalogue.json with matching source_row

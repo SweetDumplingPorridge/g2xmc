@@ -89,6 +89,7 @@
 
 | PR | 分支 / worktree | tip | 状态 |
 | --- | --- | --- | --- |
+| **#247** | `fix/20261220-food-candidate-removal-fields` / `.wt/s08-food-candidate-removal-fields` | `2f9deda` → base `e349ba6` | **Draft**；**D172**：按#118 Owner要求分离 `Candidate.itemIndexState` 与 `itemIndex`（item_index_2 写入方=EQ_index）；新增 state668/key101/202 移除第二行保第一行测试；D171加eq_0015同品质负对照；不接网络/背包/UI；**437单测/48类、346 GameTest**；真实槽位/堆叠/消耗/丢物 NOT RUN |
 | **#245** | `test/20261220-excluded-special-catalogue-evidence` / `.wt/s08-excluded-special-catalogue` | `861044c` → main `a3c9896` | **已合入**（squash）；**D171**：8个特殊排除 item_index 均对应正式catalogue `eq_XXXX` 装备 source_row/quality6（原equipment rarity NewEnumerator7）；11个S08食物id与装备目录无碰撞；仅新增GameTest第3条（+1）；**437单测/48类、345 GameTest**；运行 NOT RUN |
 | **#243** | `feat/20261220-food-backpack-removal` / `.wt/s08-food-backpack-removal` | `25a7838` → main `8521165` | **已合入**（squash）；**D170**：解码 `LOCO_remove_EQ_from_backpack`（Export2535）首个 item_index 匹配 `Array_Remove` 整行+后续保存/索引/UI侧效应；扩展只读 `removeFirstByItemIndex`/`RemovalResult` + GameTest第2条（+1）；不接背包/存档/UI；**437单测/48类、344 GameTest**；真实移除/堆叠/保存/运行 NOT RUN |
 | **#241** | `fix/20261220-food-use-preview-local-gate` / `.wt/s08-food-use-preview-local-gate` | `57fc6a3` → main `40bb725` | **已合入**（squash）；**D169**：D168 P3修正：`FoodUsePreview` 非本地受控在选择前直接返回不消费/heal0/percent0；前置输入校验+Preview构造约束+断言；不接玩法/资源/物品/UI；**437单测/48类、343 GameTest**；运行 NOT RUN |
