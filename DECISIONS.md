@@ -168,6 +168,7 @@
 | [D165](#d165--p4-s08-食物-ui-百分比无-fclamp-保真修正) | 2026-12-19 | P4 审核 P3 修正：`UI_item_hovered.update_block_4` 百分比分支无 FClamp；拆出 `rawFraction`，`displayPercent` 不再经 `amount()` 夹取，`amount` 仍保留 HP 恢复的 `[0,10000]` FClamp；补负加成/大加成分歧回归 | 已实现（已合入 #233 `80f9991`）；`S08FoodHeal` + GameTest 断言；437 单测 / 48 类、341 GameTest、Python 38 tests；运行/控件/物品 NOT RUN |
 | [D166](#d166--p4-s08-食物-ui-百分比-finite-与-null-测试硬化) | 2026-12-19 | P4 测试硬化：`displayPercent` 补 NaN/±Infinity 三个输入拒绝断言，`formatTypeText` 补 null 类型拒绝断言；无生产行为变化 | 已实现（已合入 #235 `2430e1c`）；GameTest 断言扩充；437 单测 / 48 类、341 GameTest；运行 NOT RUN |
 | [D167](#d167--p4-食物背包候选选择item_use_and_destroy_food-静态原型) | 2026-12-19 | P4 选择证据片：解码 `item_use_and_destroy_food`（Export 2714），按背包顺序选首个 main=1/use=1 且不在特殊排除表 `[40,168,197,216,225,256,266,625]` 的条目；11个S08食物均不在排除表；新增只读 `FoodBackpackSelection` 与 GameTest，不接背包/物品 | 已实现（已合入 #237 `3a0b4f9`）；`FoodBackpackSelection` + GameTest（fabric.mod.json，+1条）；437 单测 / 48 类、342 GameTest；真实背包/物品/UI/消耗/掉落 NOT RUN |
+| [D168](#d168--p4-食物使用静态顺序组合预览foodusepreview) | 2026-12-19 | P4 组合预览：按 D167选择→D162恢复量→D163 `reset_HP_step`门禁/夹取→D164百分比显示 的顺序新增未接线只读 `FoodUsePreview` 与 GameTest；无新原证据、不接背包/物品/UI/玩家HP | 已实现（Draft PR，分支 `feat/20261220-food-use-preview`，基线 `a975e21`）；`FoodUsePreview` + GameTest（fabric.mod.json，+1条）；437 单测 / 48 类、343 GameTest；真实顺序/消耗/UI/物品/掉落 NOT RUN |
 
 ---
 
@@ -4124,3 +4125,12 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
 - **测试/验证**：新增 `FoodBackpackSelectionGameTest`：排除表精确顺序；main0/use1、main1/use0、8个排除 id 均不可用；11个 S08 id 均不在排除表且单独选中 index0；混合背包 [main0/use1, main1/use0, 40, 668, 672] 选出 index3；[625,668,672] 跳过625选 index1；空/只含排除项返回 -1。本机 **437 单测 / 48 类、`All 342 required tests passed`**；反向验证临时移除排除表检查 → GameTest 精确失败 “special excluded index 40 must not be consumable as food”，恢复后 342/342。
 - **NOT RUN/UNVERIFIED**：实际背包顺序/容器型背包/多堆叠处理、`IsLocallyControlled`/`item_load_backpack`/`LOCO_remove_EQ_from_backpack`/`update_all_slot` 运行时行为、数量扣减、食物消耗后 UI 刷新、11 食物物品定义/注册、真实吃食物/HP 恢复、掉落/死亡接线、`S8_on`、重登/切角色、RNG、多人/存档重启/客户端/1.0.54。
 - **编号说明**：D166 已占用；本条按 **D167** 落地；下一号 **D168**。
+
+## D168 — P4 食物使用静态顺序组合预览（FoodUsePreview）
+
+- **日期**：2026-12-19
+- **背景**：D162–D167 分别证明恢复量、`reset_HP_step` 门禁/夹取、UI 百分比、背包选择。本片不引入新原作数值或规则，只按原始调用顺序组合现有只读预览：`item_use_and_destroy_food` 先选/移背包食物（D167）→若找到则 `use_food_self`（D162）算量并调 `reset_HP_step(amount,false,false)`（D163）→物品提示 UI 百分比（D164）。真实游戏里 `use_food_self`/背包移除/UI 刷新/网络/HP 或调用顺序仍为 NOT RUN；本片无生产接线。
+- **实现**：新增 `dev.g2xmc.loot.FoodUsePreview`：record `Preview(boolean consumed, int backpackIndex, double healAmount, S08FoodHeal.ResetResult application, int displayedPercent)`（`consumed` 必须与 `backpackIndex>=0` 一致，否则 IAE）；`previewUse(backpack, currentHp, hpMax, skill, equip, suit, s3On, locallyControlled, isDown, isDownGetUpAnim, tenDownSkillStart)`：先 `firstConsumableFoodIndex`，无候选返回 consumed=false/index=-1/heal=0/applied=false/percent=0；有候选则调 D162 `amount`、D163 `applyFoodHeal`、D164 `displayPercent`。只读纯函数，不改背包/物品/UI/HP/资源/客户端；`fabric.mod.json` 注册测试类。
+- **测试/验证**：新增 `FoodUsePreviewGameTest`：混合背包先跳过 main0/use1 与排除40，选中668 index2；默认 HP90/100→heal5→95、显示5%；空背包或仅排除项→consumed=false/heal0/percent0；倒地时仍选中668/预览heal5/percent5但 applied=false HP保持90；非本地受控同样选中但阻止应用；起身动画/TEN倒地技能各阻止应用；S3_on→heal7→97/7%；加成0.1/0.05/0.05→heal6→96/6%；加成+S3_on→heal8.4→98.4/显示8%；当前98+5 clamp到100。本机 **437 单测 / 48 类、`All 343 required tests passed`**；反向验证临时忽略 `isDown` 门禁 → GameTest 精确失败 “food selection happens before reset_HP_step; down gate blocks HP application only”，恢复后 343/343。
+- **NOT RUN/UNVERIFIED**：真实调用/时序（消耗物品后倒地/本地受控变化、`get_food?` 使用方、`LOCO_remove_EQ_from_backpack`、`update_all_slot`、UI 刷新）、真实背包顺序/堆叠/数量扣减、`HP_current`/`HP_max` 运行值、`S3_on`/`S26_on` 与三增益变量真实值/单位、真实物品定义/注册/消耗、真实吃食物与 HP 恢复、UI 文本渲染、死亡/掉落接线、`S8_on`、重登/切角色、RNG、多人/存档重启/客户端/1.0.54。
+- **编号说明**：D167 已占用；本条按 **D168** 落地；下一号 **D169**。

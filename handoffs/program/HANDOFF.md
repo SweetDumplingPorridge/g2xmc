@@ -89,6 +89,7 @@
 
 | PR | 分支 / worktree | tip | 状态 |
 | --- | --- | --- | --- |
+| **#239** | `feat/20261220-food-use-preview` / `.wt/s08-food-use-preview` | `433cfc1` → base `a975e21` | **Draft**；**D168**：只读 `FoodUsePreview` 组合D167选择→D162量→D163门禁/夹取→D164百分比；GameTest新1条（+1）；无新证据/不接背包/物品/UI/HP/资源；**437单测/48类、343 GameTest**；真实顺序/消耗/物品/掉落 NOT RUN |
 | **#237** | `feat/20261220-food-backpack-selection` / `.wt/s08-food-backpack-selection` | `b93e5ac` → main `3a0b4f9` | **已合入**（squash）；**D167**：解码 `item_use_and_destroy_food` 食物候选过滤（main1/use1且不在特殊排除表[40,168,197,216,225,256,266,625]）；新增只读 `FoodBackpackSelection` + GameTest（fabric.mod.json，+1）；不接背包/物品/UI；**437单测/48类、342 GameTest**；真实消耗/物品/掉落/运行 NOT RUN |
 | **#235** | `test/20261220-s08-food-heal-percent-hardening` / `.wt/s08-food-heal-percent-hardening` | `b201ca0` → main `2430e1c` | **已合入**（squash）；**D166**：测试硬化：`displayPercent` NaN/±Inf 与 `formatTypeText(null)` 拒绝断言；无生产/资源/客户端变化；**437 单测/48类、341 GameTest**；运行 NOT RUN |
 | **#233** | `fix/20261220-s08-food-heal-percent-fidelity` / `.wt/s08-food-heal-percent-fidelity` | `d18bfa5` → main `80f9991` | **已合入**（squash）；**D165**：D164 P3修正：`displayPercent` 改用无 FClamp 的 `rawFraction`，`amount` 保持 `[0,10000]`；补负/大加成分歧回归；不接玩法/控件/物品/资源；**437单测/48类、341 GameTest、Python38**；运行 NOT RUN |
