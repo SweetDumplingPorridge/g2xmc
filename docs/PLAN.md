@@ -48,6 +48,8 @@ implementation use [the decision log](../DECISIONS.md) and [progress](../PROGRES
 
 - D175 (WP2). Registered 1,516 catalogue items with inherited models and 515 configurable recycle values. Original equipment quality codes determine pricing.
 
+- D176 (WP3). Connected S08 drops, six character counters, held and backpack food consumption, healing, cooldown reduction and tooltip previews. The owner also authorized the arena without bosses, persistent M2 settlement with an admin-only payment screen, and the original Aya 3 / MMJ 2 skill layout.
+
 ## 1. Overview
 
 Milestone 1: **skill & weapon data fidelity** (owner instruction, 2026-12-05).

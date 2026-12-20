@@ -18,9 +18,8 @@ import com.mojang.serialization.DataResult;
  * ambiguity around cache {@code 1}; it does not decide whether the original
  * runtime actually loads at that moment.
  *
- * <p>This slice is state and persistence only: it is not wired to creature
- * deaths, food item definitions, random food selection or clients. The
- * original food list and drop hook remain NOT RUN.
+ * <p>The legacy single-integer codec retains the original sentinel rule.
+ * The six-slot player attachment stores readiness separately on new writes.
  */
 public final class S08FoodTalent {
 	/** Original GG_save_D CDO default for every S8_kill_count_* IntProperty. */
@@ -58,6 +57,13 @@ public final class S08FoodTalent {
 		}
 		// Original CC_S_08_load_kill_count: cache == 1 sets S8_is_enable = true.
 		return new S08FoodTalent(cache, cache == READY_SENTINEL);
+	}
+
+	static S08FoodTalent fromSlot(int cache, boolean ready) {
+		if (cache < 0 || (ready && cache != READY_SENTINEL)) {
+			throw new IllegalArgumentException("invalid S08 slot");
+		}
+		return new S08FoodTalent(cache, ready);
 	}
 
 	private static DataResult<S08FoodTalent> fromSavedCache(int cache) {

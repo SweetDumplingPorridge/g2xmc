@@ -134,6 +134,17 @@ public final class G2xmcClient implements ClientModInitializer {
 			EquipmentAffix.of(stack).ifPresent(affix ->
 					lines.add(net.minecraft.network.chat.Component.literal(
 							"词条：" + affix.display())));
+			int globalId = dev.g2xmc.registry.G2Items.catalogueId(stack.getItem());
+			if (dev.g2xmc.loot.S08FoodTooltip.isListed(globalId)) {
+				int special003Level = dev.g2xmc.client.screen.ClientTalent.snapshot().levels().stream()
+						.filter(entry -> dev.g2xmc.loot.S08FoodTooltip.S3_TALENT_ID.equals(entry.id()))
+						.mapToInt(entry -> entry.level())
+						.max()
+						.orElse(0);
+				dev.g2xmc.loot.S08FoodTooltip.lineFor(globalId, special003Level)
+						.ifPresent(line -> lines.add(
+								net.minecraft.network.chat.Component.literal(line)));
+			}
 		});
 		ClientPlayNetworking.registerGlobalReceiver(dev.g2xmc.net.NoiseHudPayload.TYPE,
 				(payload, context) -> context.client().execute(() -> {

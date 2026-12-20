@@ -223,7 +223,8 @@ public final class CatalogueItemsGameTest {
 							&& "use".equals(def.section()),
 					"S08 food " + globalId + " must exist as a use item row, got " + def);
 			Item item = G2Items.catalogueItem(globalId);
-			helper.assertTrue(item != null, "S08 food " + globalId + " must be registered");
+			helper.assertTrue(item instanceof dev.g2xmc.loot.S08FoodItem,
+					"S08 food " + globalId + " must be registered and usable");
 			helper.assertTrue(BuiltInRegistries.ITEM.getValue(G2xmc.id(def.id())) == item,
 					"S08 registry identity mismatch for " + globalId);
 			helper.assertTrue(G2Items.catalogueId(item) == globalId,
@@ -248,7 +249,8 @@ public final class CatalogueItemsGameTest {
 		helper.assertTrue(excluded != null && "use".equals(excluded.section()),
 				"667 must remain an ordinary use catalogue row, got " + excluded);
 		Item excludedItem = G2Items.catalogueItem(667);
-		helper.assertTrue(excludedItem != null && G2Items.catalogueId(excludedItem) == 667,
+		helper.assertTrue(excludedItem != null && !(excludedItem instanceof dev.g2xmc.loot.S08FoodItem)
+				&& G2Items.catalogueId(excludedItem) == 667,
 				"667 must be registered but excluded from S08 food selection");
 		helper.assertTrue(new ItemStack(excludedItem).getMaxStackSize() == 64,
 				"667 must stack to 64");

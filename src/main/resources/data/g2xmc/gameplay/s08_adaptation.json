@@ -1,0 +1,10 @@
+{
+ "schema": 1,
+ "evidence": "use_food_self and reset_HP_step define HP restoration. No decoded vanilla hunger equivalent or fractional tick rule. The 1% bonus comes from special_003.",
+ "mc_adaptation": {
+  "nutrition": 0,
+  "saturation": 0.0,
+  "always_edible": true,
+  "minimum_cooldown_ticks": 1
+ }
+}

@@ -5004,6 +5004,165 @@ public final class SliceGameTest {
 		helper.succeed();
 	}
 
+	/** 末日盛宴 requires special_003 on the active character; otherwise nothing changes. */
+	@GameTest(maxTicks = 60)
+	public void specialFeastFoodWithoutTalentLeavesCooldownAndClientAlone(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		Profiles.get(player).active = "aya";
+		dev.g2xmc.skill.SkillProgression.unlock(player, "wind_dash");
+		helper.assertTrue(SkillExecutor.cast(player, "wind_dash"), "the first cast should succeed");
+		long before = SkillExecutor.remaining(player, "wind_dash");
+		helper.assertTrue(before > 0, "fixture needs a live cooldown");
+		MockConnection.drainOutbound(player);
+
+		SkillExecutor.onSpecialFoodConsumed(player);
+
+		helper.assertTrue(SkillExecutor.remaining(player, "wind_dash") == before,
+				"without special_003 the food must not shorten the cooldown");
+		boolean sent = false;
+		for (Object message : MockConnection.drainOutbound(player)) {
+			if (message instanceof net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket packet
+					&& packet.payload() instanceof dev.g2xmc.net.SkillCooldownPayload) {
+				sent = true;
+			}
+		}
+		helper.assertFalse(sent, "without special_003 no cooldown sync may be sent");
+		helper.succeed();
+	}
+
+	/** 末日盛宴 shortens every live active skill of the active character and syncs the result. */
+	@GameTest(maxTicks = 60)
+	public void specialFeastFoodShortensLiveCooldownsAndSyncs(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		PlayerProfile profile = Profiles.get(player);
+		profile.active = "aya";
+		profile.current().talents.put(SkillExecutor.SPECIAL_FEAST_TALENT_ID, 1);
+		dev.g2xmc.skill.SkillProgression.unlock(player, "wind_dash");
+		dev.g2xmc.skill.SkillProgression.unlock(player, "wind_blade");
+		helper.assertTrue(SkillExecutor.cast(player, "wind_dash"), "wind_dash cast failed");
+		helper.assertTrue(SkillExecutor.cast(player, "wind_blade"), "wind_blade cast failed");
+
+		long dashBefore = SkillExecutor.remaining(player, "wind_dash");
+		long bladeBefore = SkillExecutor.remaining(player, "wind_blade");
+		int dashReduction = SkillExecutor.specialFeastCooldownReduction(
+				dev.g2xmc.skill.Skills.of("wind_dash").cooldownTicks());
+		int bladeReduction = SkillExecutor.specialFeastCooldownReduction(
+				dev.g2xmc.skill.Skills.of("wind_blade").cooldownTicks());
+		MockConnection.drainOutbound(player);
+
+		SkillExecutor.onSpecialFoodConsumed(player);
+
+		long dashAfter = SkillExecutor.remaining(player, "wind_dash");
+		long bladeAfter = SkillExecutor.remaining(player, "wind_blade");
+		helper.assertTrue(dashAfter == dashBefore - dashReduction,
+				"wind_dash should shorten by " + dashReduction + ", was " + dashBefore + " -> " + dashAfter);
+		helper.assertTrue(bladeAfter == bladeBefore - bladeReduction,
+				"wind_blade should shorten by " + bladeReduction + ", was " + bladeBefore + " -> " + bladeAfter);
+
+		java.util.Map<String, Integer> synced = new java.util.HashMap<>();
+		for (Object message : MockConnection.drainOutbound(player)) {
+			if (message instanceof net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket packet
+					&& packet.payload() instanceof dev.g2xmc.net.SkillCooldownPayload payload) {
+				synced.put(payload.skillId(), payload.ticks());
+			}
+		}
+		helper.assertTrue(synced.getOrDefault("wind_dash", -1) == (int) dashAfter,
+				"wind_dash sync ticks wrong: " + synced);
+		helper.assertTrue(synced.getOrDefault("wind_blade", -1) == (int) bladeAfter,
+				"wind_blade sync ticks wrong: " + synced);
+		helper.assertTrue(synced.size() == 2, "only the two live active skills may be synced: " + synced);
+		helper.succeed();
+	}
+
+	/** The effect is isolated to the active character; another character's cooldown is untouched. */
+	@GameTest(maxTicks = 60)
+	public void specialFeastFoodOnlyTouchesActiveCharacterCooldowns(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		PlayerProfile profile = Profiles.get(player);
+		profile.active = "aya";
+		profile.of("aya").talents.put(SkillExecutor.SPECIAL_FEAST_TALENT_ID, 1);
+		dev.g2xmc.skill.SkillProgression.unlock(player, "wind_dash");
+		helper.assertTrue(SkillExecutor.cast(player, "wind_dash"), "wind_dash cast failed");
+		long ayaBefore = SkillExecutor.remaining(player, "wind_dash");
+
+		profile.active = "mmj";
+		profile.of("mmj").talents.put(SkillExecutor.SPECIAL_FEAST_TALENT_ID, 1);
+		dev.g2xmc.skill.SkillProgression.unlock(player, "iron_wall");
+		helper.assertTrue(SkillExecutor.cast(player, "iron_wall"), "iron_wall cast failed");
+		long mmjBefore = SkillExecutor.remaining(player, "iron_wall");
+		int reduction = SkillExecutor.specialFeastCooldownReduction(
+				dev.g2xmc.skill.Skills.of("iron_wall").cooldownTicks());
+		MockConnection.drainOutbound(player);
+
+		SkillExecutor.onSpecialFoodConsumed(player);
+
+		helper.assertTrue(SkillExecutor.remaining(player, "wind_dash") == ayaBefore,
+				"inactive character cooldown was shortened");
+		long mmjAfter = SkillExecutor.remaining(player, "iron_wall");
+		helper.assertTrue(mmjAfter == mmjBefore - reduction,
+				"active character cooldown should shorten by " + reduction + ", was "
+						+ mmjBefore + " -> " + mmjAfter);
+		java.util.Map<String, Integer> synced = new java.util.HashMap<>();
+		for (Object message : MockConnection.drainOutbound(player)) {
+			if (message instanceof net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket packet
+					&& packet.payload() instanceof dev.g2xmc.net.SkillCooldownPayload payload) {
+				synced.put(payload.skillId(), payload.ticks());
+			}
+		}
+		helper.assertTrue(synced.size() == 1 && synced.getOrDefault("iron_wall", -1) == (int) mmjAfter,
+				"only the active character's live cooldown may be synced: " + synced);
+		java.util.Set<String> listed = SkillExecutor.remainingCooldowns(player).keySet();
+		helper.assertTrue(listed.equals(java.util.Set.of("iron_wall")),
+				"no unowned or unimplemented ultimate cooldown may appear: " + listed);
+		helper.succeed();
+	}
+
+	/** Stacked food shortens to zero, caps at the remaining time, and expired entries stay untouched. */
+	@GameTest(maxTicks = 60)
+	public void specialFeastFoodCapsAtRemainingAndIgnoresExpiredCooldowns(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		PlayerProfile profile = Profiles.get(player);
+		profile.active = "aya";
+		profile.current().talents.put(SkillExecutor.SPECIAL_FEAST_TALENT_ID, 1);
+		dev.g2xmc.skill.SkillProgression.unlock(player, "wind_dash");
+		helper.assertTrue(SkillExecutor.cast(player, "wind_dash"), "wind_dash cast failed");
+		int base = dev.g2xmc.skill.Skills.of("wind_dash").cooldownTicks();
+		int reduction = SkillExecutor.specialFeastCooldownReduction(base);
+		int callsToLeaveReduction = (base / reduction) - 1;
+		for (int i = 0; i < callsToLeaveReduction; i++) {
+			SkillExecutor.onSpecialFoodConsumed(player);
+		}
+		long remaining = SkillExecutor.remaining(player, "wind_dash");
+		helper.assertTrue(remaining == reduction,
+				"fixture should leave exactly one reduction (" + reduction + "), was " + remaining);
+		MockConnection.drainOutbound(player);
+
+		SkillExecutor.onSpecialFoodConsumed(player);
+		helper.assertTrue(SkillExecutor.remaining(player, "wind_dash") == 0,
+				"a reduction larger than the remaining time must cap at zero");
+		java.util.Map<String, Integer> synced = new java.util.HashMap<>();
+		for (Object message : MockConnection.drainOutbound(player)) {
+			if (message instanceof net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket packet
+					&& packet.payload() instanceof dev.g2xmc.net.SkillCooldownPayload payload) {
+				synced.put(payload.skillId(), payload.ticks());
+			}
+		}
+		helper.assertTrue(synced.getOrDefault("wind_dash", -1) == 0,
+				"expiring a cooldown must sync 0 ticks so the client clears its HUD: " + synced);
+
+		SkillExecutor.onSpecialFoodConsumed(player);
+		helper.assertTrue(SkillExecutor.remaining(player, "wind_dash") == 0, "expired cooldown changed");
+		boolean sent = false;
+		for (Object message : MockConnection.drainOutbound(player)) {
+			if (message instanceof net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket packet
+					&& packet.payload() instanceof dev.g2xmc.net.SkillCooldownPayload) {
+				sent = true;
+			}
+		}
+		helper.assertFalse(sent, "an expired or absent cooldown must not be synced");
+		helper.succeed();
+	}
+
 	// ---- B6: the point economy ------------------------------------------
 
 	/**
