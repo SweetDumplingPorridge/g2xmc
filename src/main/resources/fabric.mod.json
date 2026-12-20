@@ -53,6 +53,7 @@
 			"dev.g2xmc.loot.S08FoodDeathOrderGameTest",
 			"dev.g2xmc.loot.S08FoodHealGameTest",
 			"dev.g2xmc.loot.FoodBackpackSelectionGameTest",
+			"dev.g2xmc.loot.FoodUsePreviewGameTest",
 			"dev.g2xmc.loot.S08CharacterCountsGameTest",
 			"dev.g2xmc.data.FormalRecycleTableGameTest",
 			"dev.g2xmc.data.FormalS08FoodTableGameTest",

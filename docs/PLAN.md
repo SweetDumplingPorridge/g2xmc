@@ -297,6 +297,11 @@ Owner ruling recorded for the disassembly workstation (D129 first slice):
   onto each rolled stack deterministically from the same seed. It is an
   unattached prototype; production drops, pity, cohort mapping, level gates,
   item definitions/registration and clients remain NOT RUN.
+- D168 status: unattached read-only `FoodUsePreview` composes D167 selection,
+  D162 heal amount, D163 reset_HP_step gates/clamp and D164 display percent in
+  original call order; no new original evidence and no backpack/item/UI/HP/
+  service/resource/client wiring. Runtime order/hook/consumption/items remain
+  NOT RUN/UNVERIFIED.
 - D167 status: decoded original `item_use_and_destroy_food` food filter:
   first backpack entry with main class 1, use class 1, and item_index_state
   not in allowed exclusion array [40,168,197,216,225,256,266,625]; all 11
