@@ -172,6 +172,7 @@
 | [D169](#d169--p4-食物使用预览非本地受控门禁提前p3-修正) | 2026-12-19 | P4 审核 P3 修正：原 `item_use_and_destroy_food` 语句4–5先校验 `IsLocallyControlled`，非本地不选择/不消费；`FoodUsePreview` 提前本地门禁，前置输入校验并强化 `Preview` 构造约束；补断言 | 已实现（已合入 #241 `40bb725`）；`FoodUsePreview` + GameTest 断言；437 单测 / 48 类、343 GameTest；真实调用/消耗/物品/运行时 NOT RUN |
 | [D170](#d170--p4-食物背包移除loco_remove_eq_from_backpack-静态原型) | 2026-12-19 | P4 移除证据片：解码 `LOCO_remove_EQ_from_backpack`（Export 2535），本地受控下按背包顺序匹配 `item_index_2` 后 `Array_Remove` 删除首个整行并调用保存/索引调整/清空重排/绷带计数更新；扩展只读 `removeFirstByItemIndex`/`RemovalResult` + GameTest，不接背包/存档/UI | 已实现（已合入 #243 `8521165`）；437 单测 / 48 类、344 GameTest；真实数组移除/保存/索引/UI/掉材/运行 NOT RUN |
 | [D171](#d171--p4-排除特殊-item_index-与原装备目录证据关联回归) | 2026-12-19 | P4 证据回归：8 个特殊排除 item_index_state 在原解码 equipment 行均为 rarity NewEnumerator7，且在正式 catalogue.json 中均为对应 source_row/quality6 装备；11个S08食物id与装备目录无碰撞；仅新增 GameTest 断言 | 已实现（已合入 #245 `a3c9896`）；GameTest +1；437 单测 / 48 类、345 GameTest；运行 NOT RUN |
+| [D172](#d172--p4-食物背包状态字段与移除键分离按-owner-要求补区分用例) | 2026-12-19 | P4 按 #118 Owner 要求补区分：追到 `item_index_2=EQ_index`（写入方 buy/loot builder）、`item_index_state_144=STR_EQ.item_index_state_144`；将 `Candidate` 拆为 state/index 两字段，移除按 `itemIndex`；新增 state均668、key101/202 移除第二行保第一行测试；D171 增 eq_0015 同品质负对照 | 已实现（Draft PR，分支 `fix/20261220-food-candidate-removal-fields`，基线 `e349ba6`）；437 单测 / 48 类、346 GameTest；真实槽位/堆叠/界面/消耗/掉落 NOT RUN |
 
 ---
 
@@ -4165,3 +4166,13 @@ outbound 队列读取 ClientboundCustomPayloadPacket 中真正的 CombatSyncPayl
 - **验证**：本机 **437 单测 / 48 类、`All 345 required tests passed`**；反向验证临时从 `EXCLUDED_SPECIAL_INDEX_STATES` 移除 625 → 新 GameTest 精确失败 “excluded special id 625 must remain in the original exclusion list”（共3条失败，含既有常量/过滤断言），恢复后 345/345。
 - **NOT RUN/UNVERIFIED**：排除表在真实背包/物品使用/UI 中的运行时作用、实际存档内这些特殊装备行的 main/use 类值、真实背包顺序/堆叠/移除/保存/UI、物品定义/注册/消耗、真实吃食物/HP 恢复、掉落/死亡接线、`S8_on`、重登/切角色、RNG、多人/存档重启/客户端/1.0.54。
 - **编号说明**：D170 已占用；本条按 **D171** 落地；下一号 **D172**。
+
+## D172 — P4 食物背包状态字段与移除键分离（按 Owner 要求补区分用例）
+
+- **日期**：2026-12-19
+- **背景**：Owner 在 #118 评论 `7882685271` 要求：D170/D171 接线前补区分用例——原作候选判断读 `item_index_state`，移除却比对 `item_index_2`；当前 Java 两处都用 `itemIndexState`，两行均668夹具不能证明等价。先追 `item_index_2` 写入方，再测两行 catalogue state 都668、移除键分别101/202（合成夹具），请求移除第二行验证第一行仍在；MC 接线以服务端实际槽位/堆栈为准，不从原作数组删整行直接推扣除数量。并指出 D171 排除证据是显式八项而非品质规则：装备15为同 NewEnumerator7/quality6 但不在排除表的负对照。
+- **证据（写入方）**：原 `Player_BP_Child` `LOCO_item_buy_EQ_to_backpack`（Export2859）、`_custom_index`（2860）、`LOCO_item_loot_EQ_to_backpack`（2525）等构造背包行时：`item_index_2 = InstanceVariable(EQ_index)`，`item_index_state_144 = STR_EQ.item_index_state_144`；`EQ_fix_item_STR`（3102）循环比 `item_index_2 == EQ_item_index_cache`，并以 `item_index_state_144` 调 `EQ_build_equip`/`EQ_build_use_item`/`EQ_build_Misc_*`。解码 equipment 中 `NewEnumerator7` 共150行（catalogue quality6为149，缺395，见既有记录）；`eq_0015` 为 quality6、sourceRow15 且不在显式排除表。因此两字段语义不同，`item_index_2` 绑定 `EQ_index` 槽/索引而 `item_index_state_144` 是目录/使用行状态 id。实际运行时 `EQ_index` 槽位与堆栈仍 UNVERIFIED。
+- **实现**：`FoodBackpackSelection.Candidate` 改为 `(itemIndexState, itemIndex, mainClassOrdinal, useClassOrdinal)`；`isConsumableFood` 仍用 `itemIndexState`（含显式排除表判断）；`removeFirstByItemIndex(backpack, itemIndex)` 改为比较 `candidate.itemIndex()`；`Candidate` 四周所有测试夹具显式提供两字段（不再用同一值隐式代替）。`FoodUsePreview`/选择逻辑不变。javadoc 记录 D172 写入方证据和字段区别；未改背包/存档/UI/物品/服务/资源/客户端/传输。
+- **测试/验证**：新增 `removalUsesStoredItemIndexNotCatalogueState`：两行 state 均668、keys 101/202，候选选择 index0；请求移除 key202 删除第二行并保留第一行 state668；用 state668 作为 key 查找不删除任何行；请求 key101 删除第一行保留第二行。`excludedSpecialStatesAreQualitySixEquipmentInFormalCatalogue` 增 `eq_0015`（sourceRow15、quality6、不在排除表）负对照，并断言同品质但未列入排除表的 Candidate(15,15,1,1) 仍合格。既有 D167/D170/D171 断言显式更新到四字段并保留。本机 **437 单测 / 48 类、`All 346 required tests passed`**；反向验证临时把移除比较退回 `candidate.itemIndexState() == itemIndex` → 新 GameTest 精确失败 “requesting stored removal key 202 must remove second row and keep first 668-state row”，恢复后 346/346。
+- **NOT RUN/UNVERIFIED**：真实 `EQ_index` 槽位/堆栈与 `item_index_2` 运行时值、实际存档特殊装备行 main/use 值、真实背包顺序/多堆叠/扣除数量/保存/索引重映射/UI刷新、物品定义/注册/消耗、真实吃食物/HP恢复、死亡/掉落接线、`S8_on`、重登/切角色、RNG、多人/存档重启/客户端/1.0.54；Owner 指出两处只影响接线前验收，仍无实机消费/玩家丢物证据。
+- **编号说明**：D171 已占用；本条按 **D172** 落地；下一号 **D173**。

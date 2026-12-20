@@ -10,10 +10,10 @@ public final class FoodUsePreviewGameTest {
 	@GameTest(maxTicks = 40)
 	public void foodUsePreviewComposesSelectionHealAndPercent(GameTestHelper helper) {
 		List<FoodBackpackSelection.Candidate> backpack = List.of(
-				new FoodBackpackSelection.Candidate(998, 0, 1),
-				new FoodBackpackSelection.Candidate(40, 1, 1),
-				new FoodBackpackSelection.Candidate(668, 1, 1),
-				new FoodBackpackSelection.Candidate(672, 1, 1));
+				new FoodBackpackSelection.Candidate(998, 998, 0, 1),
+				new FoodBackpackSelection.Candidate(40, 40, 1, 1),
+				new FoodBackpackSelection.Candidate(668, 668, 1, 1),
+				new FoodBackpackSelection.Candidate(672, 672, 1, 1));
 
 		FoodUsePreview.Preview normal = FoodUsePreview.previewUse(
 				backpack, 90.0, 100.0, 0.0, 0.0, 0.0, false, true, false, false, false);
@@ -32,8 +32,8 @@ public final class FoodUsePreviewGameTest {
 				"empty backpack must consume nothing and preview no heal/percent");
 
 		FoodUsePreview.Preview onlyExcluded = FoodUsePreview.previewUse(
-				List.of(new FoodBackpackSelection.Candidate(40, 1, 1),
-						new FoodBackpackSelection.Candidate(625, 1, 1)),
+				List.of(new FoodBackpackSelection.Candidate(40, 40, 1, 1),
+						new FoodBackpackSelection.Candidate(625, 625, 1, 1)),
 				90.0, 100.0, 0.0, 0.0, 0.0, false, true, false, false, false);
 		helper.assertTrue(!onlyExcluded.consumed() && onlyExcluded.backpackIndex() == -1
 						&& close(onlyExcluded.healAmount(), 0.0),

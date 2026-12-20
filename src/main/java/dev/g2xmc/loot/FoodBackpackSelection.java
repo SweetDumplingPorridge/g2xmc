@@ -31,6 +31,16 @@ import java.util.Objects;
  * {@code UI_update_bandage_count(bandage_count)}. {@link #removeFirstByItemIndex}
  * previews only the first-match removal on a copy; persistence/index-map/UI
  * side effects and runtime are not modeled.
+ * <p>D172 static evidence: {@code LOCO_item_buy_EQ_to_backpack} /
+ * {@code LOCO_item_loot_EQ_to_backpack} (and related builders) assign
+ * {@code item_index_2 = EQ_index} while
+ * {@code item_index_state_144 = STR_EQ.item_index_state_144};
+ * {@code EQ_fix_item_STR} matches {@code item_index_2} against
+ * {@code EQ_item_index_cache} and builds the item from
+ * {@code item_index_state_144}. The two fields are therefore not equivalent:
+ * {@link Candidate#itemIndexState()} is the catalogue/use state checked by
+ * {@code item_use_and_destroy_food}, and {@link Candidate#itemIndex()} is the
+ * stored slot/remove key compared by {@code LOCO_remove_EQ_from_backpack}.
  */
 public final class FoodBackpackSelection {
 	public static final int FOOD_MAIN_CLASS_ORDINAL = 1;
@@ -38,7 +48,7 @@ public final class FoodBackpackSelection {
 	public static final List<Integer> EXCLUDED_SPECIAL_INDEX_STATES =
 			List.of(40, 168, 197, 216, 225, 256, 266, 625);
 
-	public record Candidate(int itemIndexState, int mainClassOrdinal, int useClassOrdinal) {
+	public record Candidate(int itemIndexState, int itemIndex, int mainClassOrdinal, int useClassOrdinal) {
 	}
 
 	public record RemovalResult(boolean removed, int removedBackpackIndex, List<Candidate> remaining) {
@@ -73,11 +83,11 @@ public final class FoodBackpackSelection {
 		return -1;
 	}
 
-	public static RemovalResult removeFirstByItemIndex(List<Candidate> backpack, int itemIndexState) {
+	public static RemovalResult removeFirstByItemIndex(List<Candidate> backpack, int itemIndex) {
 		Objects.requireNonNull(backpack, "backpack");
 		for (int index = 0; index < backpack.size(); index++) {
 			Candidate candidate = Objects.requireNonNull(backpack.get(index), "candidate");
-			if (candidate.itemIndexState() == itemIndexState) {
+			if (candidate.itemIndex() == itemIndex) {
 				List<Candidate> remaining = new ArrayList<>(backpack);
 				remaining.remove(index);
 				return new RemovalResult(true, index, remaining);
