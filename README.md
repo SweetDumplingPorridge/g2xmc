@@ -1,6 +1,6 @@
 # G2 Depart × Minecraft
 
-> WP2 · D175　注册 1516 件目录物品，515 件非零回收物品按配置写入废料数。
+> WP3 · D176　11 种 S08 食物已接入击杀掉落、手持与战斗背包进食、恢复和提示。
 
 [![Build](https://github.com/SweetDumplingPorridge/g2xmc/actions/workflows/build.yml/badge.svg)](https://github.com/SweetDumplingPorridge/g2xmc/actions/workflows/build.yml)
 [![GameTest](https://github.com/SweetDumplingPorridge/g2xmc/actions/workflows/gametest.yml/badge.svg)](https://github.com/SweetDumplingPorridge/g2xmc/actions/workflows/gametest.yml)
@@ -36,14 +36,13 @@
 | 拆解机（测试切片） | 管理员门控方块：36 格内置容器、漏斗送入、两阶段拆解账本、正式回收原始表（515 条非零行）与价格基数资源；`/g2 kit` 的 5 scrap/件仅是测试夹具，目录物品采用 D175 的可配置整数适配，普通玩家入口关闭 |
 | 服务端配置 | `config/g2xmc-server.json`（`-Dg2xmc.config=<path>` 可覆盖）：`hearing`/`noise` 与 `combat.*` 模块已迁移，缺省/范围回退有日志 |
 
-**明确的未接线原型**：S08 食物链（D145–D172：保底计数状态机、11 行原始表、
-掉落资格/选择/死亡顺序、HP 恢复/门禁/百分比只读预览、六角色槽位形状）
-是**只读原型**——已注册 11 个物品壳，尚无真实击杀掉落、真实 HP 结算、背包扣除或 UI；
+**S08 食物**　击杀者的当前角色学习 survival_008 后，按 D176 在尸变体死亡时先检查掉落再计杀。手持使用，或在已授权的战斗背包会话中选择食物。默认恢复 5% 最大生命，末日盛宴提升至 7%，并缩短当前角色主动技能冷却。食物的额外营养和独立增益仍待原作证据。
+
 固定种子掉落表 / 品质权重 / 保底计数同样未接生产（按 D134，不引入原作没有的自创保底）。
 
 **还没做**：畸变肢体（等外部模型）；完整词条/强化/重铸、
 75 套正式套装效果、自建 6 装备槽；品质掉落生产接线与 4 类结构（Boss 框架不在当前里程碑）；
-S08 食物完整生产链；其余 P5 工作方块（狸猫超市 / 仓库 / 洗点 / 护甲台 / 武器台 / 委托板）与
+其余 P5 工作方块（狸猫超市 / 仓库 / 洗点 / 护甲台 / 武器台 / 委托板）与
 M2 营地持久化；完整配件 8 槽与获取；剩余角色技能/被动、多弹种/备弹、弹药机 9×8 表；
 客户端 GameTest（PLAN 决策 9 Deferred）、datapack 覆盖（out-of-scope）、第三方库（未采用）。
 完整缺口见 [`PROGRESS.md`](PROGRESS.md) 与 [`docs/PLAN.md`](docs/PLAN.md)；
@@ -72,8 +71,8 @@ M2 营地持久化；完整配件 8 槽与获取；剩余角色技能/被动、�
 export JAVA_HOME=/path/to/jdk-25   # Windows: 指向 JDK 25 安装目录
 
 ./gradlew build          # 编译 + 单元测试 + 打包
-./gradlew test           # 仅单元测试（467 项 / 53 个测试类）
-./gradlew runGameTest    # 无头 GameTest 服务器（352 项 required）
+./gradlew test           # 仅单元测试（477 项 / 55 个测试类）
+./gradlew runGameTest    # 无头 GameTest 服务器（371 项 required）
 python tools/gameplay/generate_items.py --check  # 核对物品表、语言、定义和占位模型。省略 --check 可重新生成
 python -m unittest discover -s tools/gameplay/tests   # Python 回归（53 项）
 ```
