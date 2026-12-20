@@ -73,6 +73,7 @@ public final class G2xmc implements ModInitializer {
 		// D123: real disassembly workstation menu + bounded C2S intent.
 		dev.g2xmc.player.DisassemblyMenu.init();
 		dev.g2xmc.player.DisassemblyNetwork.init();
+		dev.g2xmc.world.camp.CampMenu.init();
 		// S4-4b-1: install/remove intents. The channels are registered here, but the
 		// receiver refuses every request until the opt-in property and the operator
 		// permission are both present (see AttachmentNetwork#clientEntryAllowed).

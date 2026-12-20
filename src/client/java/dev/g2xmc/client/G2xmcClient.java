@@ -1,5 +1,7 @@
 package dev.g2xmc.client;
 
+import dev.g2xmc.client.screen.CampScreen;
+import dev.g2xmc.world.camp.CampMenu;
 import com.mojang.blaze3d.platform.InputConstants;
 
 import dev.g2xmc.G2xmc;
@@ -68,6 +70,7 @@ public final class G2xmcClient implements ClientModInitializer {
 	public void onInitializeClient() {
 		MenuScreens.register(CombatBackpackMenu.TYPE, CombatBackpackScreen::new);
 		MenuScreens.register(DisassemblyMenu.TYPE, DisassemblyScreen::new);
+		MenuScreens.register(CampMenu.TYPE, CampScreen::new);
 		CombatBackpackInput.init();
 		skillOne = KeyMappingHelper.registerKeyMapping(new KeyMapping(
 				"key.g2xmc.skill_one", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_R,
