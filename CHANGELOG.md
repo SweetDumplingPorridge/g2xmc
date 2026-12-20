@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Recovered all 1516 English item names, twelve original equipment positions, 75 cumulative set rules and three field sites. The four armour slots back the original jacket, shoes, armour and socks positions. Eight independent slots include knife, shield and colour. Menu and live effects follow separately.
+
 - Connected S08 drops, six character counters, held and backpack food consumption, healing, cooldown reduction and tooltip previews. The owner also authorized the arena without bosses, persistent M2 settlement with an admin-only payment screen, and the original Aya 3 / MMJ 2 skill layout.
 
 - Registered 1,516 catalogue items with inherited models and 515 configurable recycle values. Original equipment quality codes determine pricing.
