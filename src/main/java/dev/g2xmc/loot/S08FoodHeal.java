@@ -12,12 +12,22 @@ package dev.g2xmc.loot;
  * {@code reset_HP_step(amount, false, false)}. Input names mirror the original
  * float variables; units, actual HP_max, the source of S3_on, the {@code {X}}
  * description substitution and real runtime healing are UNVERIFIED/NOT RUN.
- * This class is not wired to eating, items, drops or player HP.
+ * <p>D163 static evidence: the original {@code reset_HP_step(amount, false, false)}
+ * implementation (entry 533120, Ubergraph block 20434-20454) requires local
+ * control and, because down_reset is false, rejects {@code Is_down?},
+ * {@code Is_down/GetUp_anim} and {@code CC_TEN_down_skill_start}; check_gain
+ * false multiplies the argument by 1.0, then clamps
+ * {@code HP_current + amount} into [0, HP_max] and calls {@code set_HP_current}
+ * and {@code OFL_HP_check}. This class is not wired to eating, items, drops or
+ * player HP.
  */
 public final class S08FoodHeal {
 	public static final double BASE_FRACTION = 0.05;
 	public static final double S3_ON_BONUS = 0.02;
 	public static final double MAX_FRACTION = 10000.0;
+
+	public record ResetResult(boolean applied, double hp) {
+	}
 
 	private S08FoodHeal() {
 	}
@@ -35,6 +45,21 @@ public final class S08FoodHeal {
 		double base = BASE_FRACTION + (s3On ? S3_ON_BONUS : 0.0);
 		double fraction = Math.max(0.0, Math.min(MAX_FRACTION, bonus * base));
 		return hpMax * fraction;
+	}
+
+	public static ResetResult applyFoodHeal(double currentHp, double hpMax, double healAmount,
+			boolean locallyControlled, boolean isDown, boolean isDownGetUpAnim, boolean tenDownSkillStart) {
+		requireFinite("currentHp", currentHp);
+		requireFinite("hpMax", hpMax);
+		requireFinite("healAmount", healAmount);
+		if (hpMax < 0.0) {
+			throw new IllegalArgumentException("hpMax must be >= 0, was " + hpMax);
+		}
+		if (!locallyControlled || isDown || isDownGetUpAnim || tenDownSkillStart) {
+			return new ResetResult(false, currentHp);
+		}
+		double next = Math.max(0.0, Math.min(hpMax, currentHp + healAmount));
+		return new ResetResult(true, next);
 	}
 
 	private static void requireFinite(String name, double value) {

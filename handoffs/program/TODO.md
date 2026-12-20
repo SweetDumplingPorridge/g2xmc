@@ -37,6 +37,7 @@
   - [x] **D160**：fresh未set附件 default1/ready 经 Service 在level3首次预览即返回正式候选并清回2→7杀到9→第8杀arm→下一杀候选；补 restored(-1)/0 断言与附件javadoc；不接生产/掉落；**437 单测 / 48 类、338 GameTest**；重登/切角色/掉落 NOT RUN。
   - [x] **D161**：`s08_food_table.json` 11行补原作 `type_text`/`flavour`/`icon`，保留字面 `{X}` 占位符；生成器/严格加载器/GameTest/Python源值回归同步；**437 单测 / 48 类、338 GameTest、Python 38 tests**；`{X}`来源、营养/效果、icon映射/物品注册/掉落 NOT RUN。
   - [x] **D162**：解码 `Player_BP_Child` `use_food_self` 块（入口718758/27019–27033）确认食物恢复HP，公式 `HP_max*clamp((1+skill+equip+suit)*(0.05+(S3_on?0.02:0)),0,10000)`；新增未接线只读 `S08FoodHeal` + GameTest；**437 单测 / 48 类、339 GameTest**；真实HP_max/变量单位/`{X}`/运行时/掉落 NOT RUN。
+  - [x] **D163**：解码 `reset_HP_step`（入口533120/块20434–20454）食物调用门禁与 `clamp(HP_current+amount,0,HP_max)`；扩展只读 `S08FoodHeal.applyFoodHeal` + GameTest 第2条；**437 单测 / 48 类、340 GameTest**；真实网络/OFL/冷却/物品/运行时 NOT RUN。
   - [ ] 外部漏斗从拆解机抽取规则（Owner 明确未定义；当前 `canTakeItemThroughFace=false`），以及真实专服/客户端/世界重启/双客户端验收。
   - 不改现有弹药台 `3 scrap → 6 发`（`GameplayData.economyRules()`）。
 - **#118 Owner 新裁决（2026-12-19T06:41:09Z）：保底完全按原作、不自创**（已回复调查证据：评论 `7863635760`）：

@@ -34,6 +34,52 @@ public final class S08FoodHealGameTest {
 		helper.succeed();
 	}
 
+	@GameTest(maxTicks = 40)
+	public void s08FoodHealAppliesResetHpStepWithClampAndDownGate(GameTestHelper helper) {
+		double heal = S08FoodHeal.amount(100.0, 0.0, 0.0, 0.0, false);
+		S08FoodHeal.ResetResult normal = S08FoodHeal.applyFoodHeal(
+				90.0, 100.0, heal, true, false, false, false);
+		helper.assertTrue(normal.applied() && close(normal.hp(), 95.0),
+				"food reset_HP_step must add the heal amount normally");
+		S08FoodHeal.ResetResult capped = S08FoodHeal.applyFoodHeal(
+				98.0, 100.0, heal, true, false, false, false);
+		helper.assertTrue(capped.applied() && close(capped.hp(), 100.0),
+				"food reset_HP_step must clamp current HP to HP_max");
+		S08FoodHeal.ResetResult floored = S08FoodHeal.applyFoodHeal(
+				2.0, 100.0, -5.0, true, false, false, false);
+		helper.assertTrue(floored.applied() && close(floored.hp(), 0.0),
+				"reset_HP_step must clamp the sum to the original lower bound 0");
+		S08FoodHeal.ResetResult zeroMax = S08FoodHeal.applyFoodHeal(
+				5.0, 0.0, heal, true, false, false, false);
+		helper.assertTrue(zeroMax.applied() && close(zeroMax.hp(), 0.0),
+				"zero HP_max must clamp the resulting HP to 0");
+
+		assertBlocked(helper, "not locally controlled",
+				S08FoodHeal.applyFoodHeal(90.0, 100.0, heal, false, false, false, false), 90.0);
+		assertBlocked(helper, "Is_down?",
+				S08FoodHeal.applyFoodHeal(90.0, 100.0, heal, true, true, false, false), 90.0);
+		assertBlocked(helper, "Is_down/GetUp_anim",
+				S08FoodHeal.applyFoodHeal(90.0, 100.0, heal, true, false, true, false), 90.0);
+		assertBlocked(helper, "CC_TEN_down_skill_start",
+				S08FoodHeal.applyFoodHeal(90.0, 100.0, heal, true, false, false, true), 90.0);
+
+		expectRejected(helper, "currentHp must be finite", () ->
+				S08FoodHeal.applyFoodHeal(Double.NaN, 100.0, heal, true, false, false, false));
+		expectRejected(helper, "hpMax must be finite", () ->
+				S08FoodHeal.applyFoodHeal(90.0, Double.POSITIVE_INFINITY, heal, true, false, false, false));
+		expectRejected(helper, "healAmount must be finite", () ->
+				S08FoodHeal.applyFoodHeal(90.0, 100.0, Double.NEGATIVE_INFINITY, true, false, false, false));
+		expectRejected(helper, "hpMax must be >= 0", () ->
+				S08FoodHeal.applyFoodHeal(90.0, -1.0, heal, true, false, false, false));
+		helper.succeed();
+	}
+
+	private static void assertBlocked(GameTestHelper helper, String gate, S08FoodHeal.ResetResult result,
+			double expectedHp) {
+		helper.assertTrue(!result.applied() && close(result.hp(), expectedHp),
+				"reset_HP_step gate must leave HP unchanged and unapplied for " + gate);
+	}
+
 	private static boolean close(double actual, double expected) {
 		return Math.abs(actual - expected) < 1e-9;
 	}
