@@ -50,6 +50,7 @@ public final class GameplayData {
 	private static final ArmorRules ARMOR_RULES = loadArmorRules();
 	private static final EconomyRules ECONOMY_RULES = loadEconomyRules();
 	private static final Catalogue CATALOGUE = loadCatalogue();
+	private static final ItemDefinitions ITEMS = ItemDefinitions.parse(read("/data/g2xmc/gameplay/items.json"));
 
 	private GameplayData() {
 	}
@@ -127,6 +128,10 @@ public final class GameplayData {
 	/** The item catalogue (666 decoded equipment rows + 75 suits). */
 	public static Catalogue catalogue() {
 		return CATALOGUE;
+	}
+
+	public static ItemDefinitions items() {
+		return ITEMS;
 	}
 
 	private static Catalogue loadCatalogue() {
