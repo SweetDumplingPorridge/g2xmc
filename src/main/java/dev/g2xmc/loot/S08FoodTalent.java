@@ -23,6 +23,8 @@ import com.mojang.serialization.DataResult;
  * original food list and drop hook remain NOT RUN.
  */
 public final class S08FoodTalent {
+	/** Original GG_save_D CDO default for every S8_kill_count_* IntProperty. */
+	public static final int ORIGINAL_SAVED_DEFAULT = 1;
 	/** Saved value that means the next death is armed for a guaranteed food drop. */
 	public static final int READY_SENTINEL = 1;
 	public static final int MIN_THRESHOLD = 10;
@@ -43,6 +45,11 @@ public final class S08FoodTalent {
 	private S08FoodTalent(int cache, boolean readyForDrop) {
 		this.cache = cache;
 		this.readyForDrop = readyForDrop;
+	}
+
+	/** Fresh player attachment state matching the original GG_save_D CDO default 1. */
+	public static S08FoodTalent originalDefault() {
+		return restored(ORIGINAL_SAVED_DEFAULT);
 	}
 
 	static S08FoodTalent restored(int cache) {

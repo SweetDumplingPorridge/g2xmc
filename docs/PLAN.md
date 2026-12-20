@@ -297,6 +297,12 @@ Owner ruling recorded for the disassembly workstation (D129 first slice):
   onto each rolled stack deterministically from the same seed. It is an
   unattached prototype; production drops, pity, cohort mapping, level gates,
   item definitions/registration and clients remain NOT RUN.
+- D159 status: persistent player attachment `Profiles.S08_FOOD_TALENT`
+  initializer and helper fallback now use `S08FoodTalent.originalDefault()`
+  (cache1/ready) matching the original CDO default 1; `new S08FoodTalent()`
+  remains the zero-state test fixture. Fresh attachment GameTest added;
+  Profiles/S08FoodService six-slot switch, relogin/character-switch runtime
+  and production drops remain UNVERIFIED/NOT RUN.
 - D158 status: original pak extraction of `GG_save_D` CDO confirms all six
   `S8_kill_count_*` defaults are 1 (matching ReleaseProbe readbacks);
   unattached `S08CharacterCounts` now defaults each slot to cache1/ready using

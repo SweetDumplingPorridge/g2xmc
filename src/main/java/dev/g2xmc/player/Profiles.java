@@ -37,7 +37,7 @@ public final class Profiles {
 			.<S08FoodTalent>builder()
 			.persistent(S08FoodTalent.CODEC)
 			.copyOnDeath()
-			.initializer(S08FoodTalent::new)
+			.initializer(S08FoodTalent::originalDefault)
 			.buildAndRegister(G2xmc.id("s08_food_talent"));
 
 	private Profiles() {
@@ -74,7 +74,7 @@ public final class Profiles {
 	}
 
 	public static S08FoodTalent s08FoodTalent(Player player) {
-		return player.getAttachedOrCreate(S08_FOOD_TALENT, S08FoodTalent::new);
+		return player.getAttachedOrCreate(S08_FOOD_TALENT, S08FoodTalent::originalDefault);
 	}
 
 	public static void setS08FoodTalent(Player player, S08FoodTalent talent) {

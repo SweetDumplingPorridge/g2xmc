@@ -113,4 +113,22 @@ public final class S08FoodTalentGameTest {
 		}
 		helper.succeed();
 	}
+
+	@GameTest(maxTicks = 40)
+	public void freshPlayerAttachmentUsesOriginalDefaultOne(GameTestHelper helper) {
+		ServerPlayer fresh = helper.makeMockServerPlayerInLevel();
+		try {
+			S08FoodTalent attachment = Profiles.s08FoodTalent(fresh);
+			helper.assertTrue(attachment.cacheValue() == S08FoodTalent.ORIGINAL_SAVED_DEFAULT
+							&& attachment.readyForFoodDrop(),
+					"fresh attachment must use original GG_save_D CDO default cache1/ready");
+			Tag saved = S08FoodTalent.CODEC.encodeStart(NbtOps.INSTANCE, attachment).getOrThrow();
+			S08FoodTalent reloaded = S08FoodTalent.CODEC.parse(NbtOps.INSTANCE, saved).getOrThrow();
+			helper.assertTrue(reloaded.cacheValue() == 1 && reloaded.readyForFoodDrop(),
+					"default one must survive codec round-trip as ready");
+		} finally {
+			Profiles.setS08FoodTalent(fresh, new S08FoodTalent());
+		}
+		helper.succeed();
+	}
 }
