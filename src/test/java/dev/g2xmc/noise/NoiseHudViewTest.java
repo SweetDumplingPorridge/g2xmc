@@ -55,6 +55,25 @@ class NoiseHudViewTest {
 	}
 
 	@Test
+	void visibleEntriesMatchCurrentDimensionInSnapshotOrder() {
+		var overworld = Identifier.fromNamespaceAndPath("minecraft", "overworld");
+		var nether = Identifier.fromNamespaceAndPath("minecraft", "the_nether");
+		var end = Identifier.fromNamespaceAndPath("minecraft", "the_end");
+		var first = payload(1).entries().getFirst();
+		var second = new NoiseHudPayload.Entry(NoiseKind.FIRE, 10, 70, 20, 11.2,
+				Optional.empty(), nether, 2L, 100L);
+		var third = payload(3).entries().getFirst();
+		var latest = List.of(first, second, third);
+		NoiseHudView.apply(new NoiseHudPayload(latest), 100L);
+
+		assertEquals(List.of(first, third), NoiseHudView.entriesForDimension(overworld));
+		assertEquals(List.of(second), NoiseHudView.entriesForDimension(nether));
+		assertTrue(NoiseHudView.entriesForDimension(end).isEmpty());
+		assertTrue(NoiseHudView.active());
+		assertEquals(latest, NoiseHudView.entries());
+	}
+
+	@Test
 	void clearDropsTheSnapshotAndClockRegressionDoesNotKeepStaleEntries() {
 		NoiseHudView.apply(payload(2), 50L);
 		NoiseHudView.clear();

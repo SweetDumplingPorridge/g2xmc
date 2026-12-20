@@ -44,6 +44,8 @@ implementation use [the decision log](../DECISIONS.md) and [progress](../PROGRES
 - Under D173, check original data first. Where evidence is missing, identify
   the gap and document any configurable Minecraft adaptation separately.
 
+- D174 (WP1). Added a bilingual field guide (U), filtered debug noise by dimension and blocked hidden disassembly controls.
+
 ## 1. Overview
 
 Milestone 1: **skill & weapon data fidelity** (owner instruction, 2026-12-05).
