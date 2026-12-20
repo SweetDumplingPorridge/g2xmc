@@ -156,7 +156,7 @@
 | [D153](#d153--p4-s08-死亡顺序预览与阈值击不掉落回归) | 2026-12-19 | P4 原型：按原作 `LT_loot_update`（S08 掉落检查）先于 `API_kill_enemy_P2P`（计杀）实现纯预览组合；阈值击只武装下一杀不掉落，下一杀返回候选后清就绪回2 | 已实现（已合入 #209 `324cb51`）；`previewEnemyDeath` + `S08FoodDeathOrderGameTest` 1 条；437 单测 / 48 类、333 GameTest；真实掉落/物品/客户端 NOT RUN |
 | [D154](#d154--p4-布局-pitch23-与数值契约测试硬化) | 2026-12-19 | P4 补片：补 D148 pitch=23 紧凑侧栏 345/352/353 宽度边界测试；新增 D152 生成器 `numeric()` 数值/字符串接受与 bool/非有限拒绝契约测试；无生产行为变化 | 已实现（已合入 #211 `64a064d`）；`BackpackCompactLayoutGameTest` 第2条 + Python 第3条；437 单测 / 48 类、334 GameTest、Python 36 tests；营养/效果/物品/真实渲染 NOT RUN |
 | [D155](#d155--p4-s08-六角色槽位形状原型与静态存档歧义记录) | 2026-12-19 | P4 原型：按 #118 新对照要求建模静态 `GG_save_D.S8_kill_count_*` 六角色槽位原型；显式测试 cache=1 首次杀/武装哨兵编码相同读回皆 ready；不接 Profiles/生产/掉落，保留未验证 | 已实现（已合入 #213 `834e473`）；`S08CharacterCounts` + GameTest 1 条；437 单测 / 48 类、335 GameTest；真实原作存档/重登/切角色/掉落 NOT RUN |
-| [D156](#d156--p4-s08-原作存档夹具扫描证据与普通计数读回回归) | 2026-12-19 | P4 证据片：扫描本地 2039 份 GG_save_D 夹具，707 份含 S8 且只有 `S8_kill_count_AYA` 值4/5/7/8、无1/其他角色字段；补普通计数4/5/7/8 codec 读回仍未就绪回归；重登/切角色仍 UNVERIFIED | 已实现（Draft PR，分支 `test/20261219-s08-save-evidence`，基线 `c3ceb89`）；`S08CharacterCountsGameTest` 第2条；437 单测 / 48 类、336 GameTest；真实重登/切角色/生产掉落 NOT RUN |
+| [D156](#d156--p4-s08-原作存档夹具扫描证据与普通计数读回回归) | 2026-12-19 | P4 证据片：扫描本地 2039 份 GG_save_D 夹具，707 份含 S8 且只有 `S8_kill_count_AYA` 值4/5/7/8、无1/其他角色字段；补普通计数4/5/7/8 codec 读回仍未就绪回归；重登/切角色仍 UNVERIFIED | 已实现（已合入 #215 `17a4f58`）；`S08CharacterCountsGameTest` 第2条；437 单测 / 48 类、336 GameTest；真实重登/切角色/生产掉落 NOT RUN |
 
 ---
 
