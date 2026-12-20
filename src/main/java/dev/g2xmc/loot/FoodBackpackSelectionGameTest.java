@@ -2,7 +2,9 @@ package dev.g2xmc.loot;
 
 import java.util.List;
 
+import dev.g2xmc.data.CatalogueItem;
 import dev.g2xmc.data.FormalS08FoodTable;
+import dev.g2xmc.data.GameplayData;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 
@@ -92,6 +94,30 @@ public final class FoodBackpackSelectionGameTest {
 			rejected = true;
 		}
 		helper.assertTrue(rejected, "RemovalResult(false, negative != -1) must be rejected");
+		helper.succeed();
+	}
+
+	@GameTest(maxTicks = 40)
+	public void excludedSpecialStatesAreQualitySixEquipmentInFormalCatalogue(GameTestHelper helper) {
+		int[] expectedExcluded = {40, 168, 197, 216, 225, 256, 266, 625};
+		for (int itemIndexState : expectedExcluded) {
+			helper.assertTrue(
+					FoodBackpackSelection.EXCLUDED_SPECIAL_INDEX_STATES.contains(itemIndexState),
+					"excluded special id " + itemIndexState
+							+ " must remain in the original exclusion list");
+			String catalogueId = "eq_%04d".formatted(itemIndexState);
+			CatalogueItem item = GameplayData.catalogue().item(catalogueId);
+			helper.assertTrue(item != null && item.sourceRow() == itemIndexState,
+					"excluded special id " + itemIndexState
+							+ " must correspond to catalogue equipment row " + catalogueId);
+			helper.assertTrue(item.quality() == 6,
+					"excluded special id " + itemIndexState
+							+ " must have catalogue quality 6 (original rarity NewEnumerator7)");
+		}
+		for (int foodId : FormalS08FoodTable.EXPECTED_GLOBAL_IDS) {
+			helper.assertTrue(GameplayData.catalogue().item("eq_%04d".formatted(foodId)) == null,
+					"S08 food id must not collide with catalogue equipment row: " + foodId);
+		}
 		helper.succeed();
 	}
 }
