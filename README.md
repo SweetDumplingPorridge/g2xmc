@@ -1,6 +1,6 @@
 # G2 Depart × Minecraft
 
-> WP4a · D177　确认原作十二格映射、75 套与 230 件归属，补齐营地、感染巢穴和无 Boss 竞技场。
+> WP5a · D179　管理员可登记营地、在终端试购设施，登录时核对世界账本和玩家付款记录。
 
 [![Build](https://github.com/SweetDumplingPorridge/g2xmc/actions/workflows/build.yml/badge.svg)](https://github.com/SweetDumplingPorridge/g2xmc/actions/workflows/build.yml)
 [![GameTest](https://github.com/SweetDumplingPorridge/g2xmc/actions/workflows/gametest.yml/badge.svg)](https://github.com/SweetDumplingPorridge/g2xmc/actions/workflows/gametest.yml)
@@ -38,6 +38,8 @@
 
 **S08 食物**　击杀者的当前角色学习 survival_008 后，按 D176 在尸变体死亡时先检查掉落再计杀。手持使用，或在已授权的战斗背包会话中选择食物。默认恢复 5% 最大生命，末日盛宴提升至 7%，并缩短当前角色主动技能冷却。食物的额外营养和独立增益仍待原作证据。
 
+**装备菜单**　管理员用 `/g2 gear open`。第 5 格共用头盔、兜帽和外套。普通点击交换时旧件移到光标，Shift 点击装备可放回背包。物品名字、附魔、自定义数据和词条随整件物品移动。刀、护盾发生器和涂装各有独立格，手持不提供正式装备加成。普通玩家保留原版穿戴入口。
+
 **装备与野外**　[12 格映射](docs/内容清单-v0.1.md#5-装备表12-类666-件已证实)沿用四个原版穿戴位和八个服务端持久槽。新世界生成补给营地、感染巢穴和无 Boss 竞技场。生成物可用以下命令检查。
 
 ```bash
@@ -46,12 +48,13 @@ python tools/gameplay/generate_loot_policy.py --check
 python tools/structures/gen_field_sites.py --check
 ```
 
-固定种子掉落表 / 品质权重 / 保底计数尚未接生产（按 D134，不引入原作没有的自创保底）。
+正式品质掉落已按 D178 接到侵染怪击杀和野外箱。按 D134 不引入自创保底。
 
-**还没做**：畸变肢体（等外部模型）；完整词条/强化/重铸、
-75 套正式套装效果、自建 6 装备槽；品质掉落生产接线与 4 类结构（Boss 框架不在当前里程碑）；
-其余 P5 工作方块（狸猫超市 / 仓库 / 洗点 / 护甲台 / 武器台 / 委托板）与
-M2 营地持久化；完整配件 8 槽与获取；剩余角色技能/被动、多弹种/备弹、弹药机 9×8 表；
+**营地测试**　管理员使用 `/g2 camp register` 登记营地，在营地终端测试设施购买。首免按世界和设施类型记录，付费使用信用点。仅限管理员测试。隔离验收脚本 `python tools/camp_acceptance.py` 需要 `CAMP_EULA_FILE` 指向已同意的服务器 EULA 文件。
+
+**还没做**：畸变肢体（等外部模型）、护甲消耗和工作台接线、
+其余 P5 工作方块（狸猫超市 / 仓库 / 洗点 / 护甲台 / 武器台 / 委托板）、
+完整配件 8 槽与获取；剩余角色技能/被动、多弹种/备弹、弹药机 9×8 表；
 客户端 GameTest（PLAN 决策 9 Deferred）、datapack 覆盖（out-of-scope）、第三方库（未采用）。
 完整缺口见 [`PROGRESS.md`](PROGRESS.md) 与 [`docs/PLAN.md`](docs/PLAN.md)；
 历史审查快照见 [`docs/REVIEW-G2还原度-v0.1.md`](docs/REVIEW-G2还原度-v0.1.md)。
@@ -79,10 +82,10 @@ M2 营地持久化；完整配件 8 槽与获取；剩余角色技能/被动、�
 export JAVA_HOME=/path/to/jdk-25   # Windows: 指向 JDK 25 安装目录
 
 ./gradlew build          # 编译 + 单元测试 + 打包
-./gradlew test           # 仅单元测试（509 项 / 58 个测试类）
-./gradlew runGameTest    # 无头 GameTest 服务器（382 项 required）
+./gradlew test           # 仅单元测试（548 项 / 62 个测试类）
+./gradlew runGameTest    # 无头 GameTest 服务器（433 项 required）
 python tools/gameplay/generate_items.py --check  # 核对物品表、语言、定义和占位模型。省略 --check 可重新生成
-python -m unittest discover -s tools/gameplay/tests   # Python 回归（73 项）
+python -m unittest discover -s tools/gameplay/tests   # Python 回归（82 项）
 ```
 
 产物：`build/libs/g2xmc-<version>.jar`。
@@ -165,7 +168,7 @@ src/main/java/dev/g2xmc/
 ├─ loot/                   固定种子掉落表、品质权重原型、保底计数（未接线）、S08 食物生产逻辑
 ├─ noise/ hearing/         噪音模型/历史/HUD 快照、听觉记忆与警觉状态机
 ├─ entity/                 5 类尸变体 + 共享逻辑与转化
-├─ world/                  神印结构/召唤/巡逻；camp/ M2 授权结算内核
+├─ world/                  神印结构/召唤/巡逻；camp/ M2 营地存档、授权和结算
 ├─ block/                  神印、弹药铸造机、拆解机、刷怪笼方块与 BlockEntity
 ├─ event/ mixin/ net/      生命周期钩子、Mixin、C2S/S2C 协议与限流
 ├─ config/                 config/g2xmc-server.json 服务端配置
@@ -253,7 +256,7 @@ python tools/gameplay/export_item_catalogue.py
 - [ ] 品质掉落生产接线（4 类结构与 S08 食物链已接入）（D134：不得引入自创保底）
 - [ ] 经济工作方块：拆解机已落管理员门控测试切片（36 槽容器、漏斗送入、两阶段账本、正式回收表）；规范化产出/定价/普通入口待定，其余五类工作方块未实现
 - [ ] 弹药铸造机完整 9×8 表/升级、多弹种/备弹、完整配件 8 槽与获取途径
-- [ ] 剩余角色技能/被动、M2 营地持久化、Boss 框架（当前里程碑明确不含）
+- [ ] 剩余角色技能/被动、Boss 框架（当前里程碑明确不含）
 
 ---
 

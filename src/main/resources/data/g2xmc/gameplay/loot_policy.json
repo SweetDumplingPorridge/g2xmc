@@ -81,6 +81,38 @@
     "code": 5,
     "count": 149
    }
+  ],
+  "registered_counts": [
+   {
+    "quality": "bad",
+    "code": 0,
+    "count": 186
+   },
+   {
+    "quality": "normal",
+    "code": 1,
+    "count": 64
+   },
+   {
+    "quality": "good",
+    "code": 2,
+    "count": 67
+   },
+   {
+    "quality": "very_good",
+    "code": 3,
+    "count": 105
+   },
+   {
+    "quality": "epic",
+    "code": 4,
+    "count": 94
+   },
+   {
+    "quality": "forget",
+    "code": 5,
+    "count": 150
+   }
   ]
  },
  "enemy": {

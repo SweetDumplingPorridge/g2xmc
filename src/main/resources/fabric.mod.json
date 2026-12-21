@@ -30,6 +30,7 @@
 		],
 		"fabric-gametest": [
 			"dev.g2xmc.gametest.SliceGameTest",
+			"dev.g2xmc.gametest.CampRecoveryGameTest",
 			"dev.g2xmc.combat.CombatBackpackGameTest",
 			"dev.g2xmc.combat.CombatManualPickupGameTest",
 			"dev.g2xmc.combat.CombatBackpackPickupGameTest",
@@ -71,6 +72,13 @@
 			"dev.g2xmc.equipment.EquipmentAffixGameTest",
 			"dev.g2xmc.equipment.EquipmentSetGameTest",
 			"dev.g2xmc.equipment.GearSlotsGameTest",
+      "dev.g2xmc.equipment.GearMenuGameTest",
+      "dev.g2xmc.equipment.EffectiveGearGameTest",
+      "dev.g2xmc.equipment.GearGoldenGameTest",
+      "dev.g2xmc.loot.GearLootHooksGameTest",
+      "dev.g2xmc.equipment.GearFactoryGameTest",
+      "dev.g2xmc.equipment.WornGearGameTest",
+      "dev.g2xmc.loot.GearLootGameTest",
 			"dev.g2xmc.equipment.GearRollCodecGameTest",
 			"dev.g2xmc.gametest.FieldSiteStructuresGameTest",
 			"dev.g2xmc.hearing.HearingStateGameTest"
