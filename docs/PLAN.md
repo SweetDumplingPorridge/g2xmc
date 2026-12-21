@@ -54,6 +54,8 @@ implementation use [the decision log](../DECISIONS.md) and [progress](../PROGRES
 
 - D178 (WP4b). Operators open the twelve-slot equipment menu with /g2 gear open. Equipped affixes and formal sets feed effective attributes. Credited kills and field chests roll gear using the registered quality and level gates. Generated worldgen JSON uses LF for byte-identical verification on Windows.
 
+- D179 (WP5a). Camp terminals now use the world ledger and persistent player receipts. Purchases remain restricted to administrators for testing.
+
 ## 1. Overview
 
 Milestone 1: **skill & weapon data fidelity** (owner instruction, 2026-12-05).

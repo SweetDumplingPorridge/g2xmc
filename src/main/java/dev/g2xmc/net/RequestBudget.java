@@ -78,7 +78,9 @@ public final class RequestBudget {
 		/** D123 disassembly workstation menu request. */
 		DISASSEMBLY,
 		/** D124 combat backpack manual pickup click. */
-		PICKUP
+		PICKUP,
+		/** WP5 camp terminal purchase click. */
+		CAMP
 	}
 
 	/**
@@ -98,17 +100,19 @@ public final class RequestBudget {
 	 * a player cannot click reload, aim, swap and select more than a few times a
 	 * second. SKILL/DODGE/TALENT are one-click actions and get 4.
 	 */
-	private static final Map<Channel, Integer> PER_WINDOW = Map.of(
-			Channel.FIRE, 24,
-			Channel.CONTROL, 8,
-			Channel.SKILL, 4,
-			Channel.DODGE, 4,
-			Channel.TALENT, 4,
-			Channel.BACKPACK, 4,
-			Channel.EAT, 4,
-			Channel.ATTACHMENT, 4,
-			Channel.DISASSEMBLY, 4,
-			Channel.PICKUP, 4);
+	private static final Map<Channel, Integer> PER_WINDOW = Map.ofEntries(
+			Map.entry(Channel.FIRE, 24),
+			Map.entry(Channel.CONTROL, 8),
+			Map.entry(Channel.SKILL, 4),
+			Map.entry(Channel.DODGE, 4),
+			Map.entry(Channel.TALENT, 4),
+			Map.entry(Channel.BACKPACK, 4),
+			Map.entry(Channel.EAT, 4),
+			Map.entry(Channel.ATTACHMENT, 4),
+			Map.entry(Channel.DISASSEMBLY, 4),
+			Map.entry(Channel.PICKUP, 4),
+			Map.entry(Channel.CAMP, 4));
+
 
 	private record Bucket(long windowStart, int used) {
 	}

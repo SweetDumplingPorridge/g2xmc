@@ -120,6 +120,7 @@
 	"block.g2xmc.ammo_press": "Ammo Press",
 	"block.g2xmc.disassembly_machine": "Disassembly Machine",
 	"block.g2xmc.necro_spawner": "Necromorph Spawner",
+	"block.g2xmc.camp_terminal": "Communications Terminal",
 	"menu.g2xmc.disassembly": "Disassembly Machine",
 	"menu.g2xmc.disassembly.action": "Disassemble",
 	"menu.g2xmc.disassembly.gated": "The disassembly machine is operator-only in this test slice",

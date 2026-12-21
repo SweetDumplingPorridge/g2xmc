@@ -30,6 +30,7 @@
 		],
 		"fabric-gametest": [
 			"dev.g2xmc.gametest.SliceGameTest",
+			"dev.g2xmc.gametest.CampRecoveryGameTest",
 			"dev.g2xmc.combat.CombatBackpackGameTest",
 			"dev.g2xmc.combat.CombatManualPickupGameTest",
 			"dev.g2xmc.combat.CombatBackpackPickupGameTest",

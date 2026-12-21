@@ -157,8 +157,16 @@ public final class FacilitySettlement {
 	 * ledger that still looks unconsumed.
 	 */
 	public interface Effects {
-		/** True when the world already got this settlement's payment. */
-		boolean paymentApplied(UUID settlementId);
+		/**
+		 * True when this settlement's payment is <b>durably</b> applied.
+		 *
+		 * <p>Takes the whole record, not just the id, because "was this charged?" is not
+		 * answerable from an id alone: a free purchase never charges anything, and the
+		 * authority for a paid one is the player save (balance and charge ledger in one
+		 * commit), not the world receipt. An implementation that cannot tell yet must
+		 * throw {@link Unavailable} rather than guess (PR #31 review).
+		 */
+		boolean paymentApplied(Record record);
 
 		/** Debits the payer. Called only when {@link #paymentApplied} is false. */
 		void applyPayment(Record record);
@@ -443,7 +451,7 @@ public final class FacilitySettlement {
 	}
 
 	private static void apply(Record record, Journal journal, Effects effects) {
-		if (!effects.paymentApplied(record.settlementId())) {
+		if (!effects.paymentApplied(record)) {
 			effects.applyPayment(record);
 		}
 		if (!effects.authorizationApplied(record.settlementId())) {
