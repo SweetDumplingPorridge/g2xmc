@@ -1,0 +1,236 @@
+{
+  "schema": 1,
+  "source": {
+    "conversion_table": "docs/内容清单-v0.1.md section 3",
+    "ammo_types": "docs/内容清单-v0.1.md section 2",
+    "gun_ids": "src/main/resources/data/g2xmc/gameplay/weapons.json",
+    "existing_anchor": "src/main/resources/data/g2xmc/gameplay/economy.json#press",
+    "status": "known_table_plus_explicit_mc_adaptation",
+    "known_original": [
+      "九个枪行乘八个弹种枚举的转化率",
+      "cost = need / rate",
+      "退弹返 95%",
+      "升级 3500 科研点/级，+5% 转化，LV4 封顶",
+      "轻型手枪、相机、非想轮铳全为零，不能在该站制造"
+    ],
+    "missing_original": [
+      "材料消耗与退弹返还的整数取整规则",
+      "每级 +5% 的精确作用位置和取整方式",
+      "退弹 95% 的计算基数与取整方式",
+      "八种弹种的原作物品 ID；当前只保留已有 MC 锚点物品"
+    ]
+  },
+  "material": {
+    "currency": "scrap",
+    "item": "g2xmc:ammo_scrap"
+  },
+  "mc_damage": {
+    "DEF": 1,
+    "light": 0.85,
+    "HP": 1.25,
+    "Dam": 1.15,
+    "Fire": 0.9,
+    "AP": 1,
+    "NS": 1,
+    "Bad": 0.65
+  },
+  "ammo_types": [
+    {
+      "id": "DEF",
+      "name": "标准弹"
+    },
+    {
+      "id": "light",
+      "name": "曳光弹"
+    },
+    {
+      "id": "HP",
+      "name": "空尖弹"
+    },
+    {
+      "id": "Dam",
+      "name": "达姆弹"
+    },
+    {
+      "id": "Fire",
+      "name": "燃烧弹"
+    },
+    {
+      "id": "AP",
+      "name": "穿甲弹"
+    },
+    {
+      "id": "NS",
+      "name": "无壳弹"
+    },
+    {
+      "id": "Bad",
+      "name": "劣质弹"
+    }
+  ],
+  "guns": [
+    {
+      "id": "light_pistol",
+      "name": "轻型手枪",
+      "source_row": 1,
+      "rates": {
+        "DEF": "0",
+        "light": "0",
+        "HP": "0",
+        "Dam": "0",
+        "Fire": "0",
+        "AP": "0",
+        "NS": "0",
+        "Bad": "0"
+      }
+    },
+    {
+      "id": "pistol_heavy",
+      "name": "重型手枪",
+      "source_row": 2,
+      "rates": {
+        "DEF": "1.00",
+        "light": "0.70",
+        "HP": "0",
+        "Dam": "0",
+        "Fire": "0",
+        "AP": "0.75",
+        "NS": "0.70",
+        "Bad": "1.80"
+      }
+    },
+    {
+      "id": "shotgun",
+      "name": "霰弹枪",
+      "source_row": 3,
+      "rates": {
+        "DEF": "0.10",
+        "light": "0",
+        "HP": "0",
+        "Dam": "0",
+        "Fire": "0.05",
+        "AP": "0",
+        "NS": "0",
+        "Bad": "0.45"
+      }
+    },
+    {
+      "id": "smg",
+      "name": "冲锋枪",
+      "source_row": 4,
+      "rates": {
+        "DEF": "1.00",
+        "light": "0.75",
+        "HP": "0.80",
+        "Dam": "0.65",
+        "Fire": "0.50",
+        "AP": "0",
+        "NS": "0.70",
+        "Bad": "1.80"
+      }
+    },
+    {
+      "id": "ar",
+      "name": "突击步枪",
+      "source_row": 5,
+      "rates": {
+        "DEF": "0.70",
+        "light": "0.50",
+        "HP": "0.55",
+        "Dam": "0.40",
+        "Fire": "0.35",
+        "AP": "0.42",
+        "NS": "0.50",
+        "Bad": "1.55"
+      }
+    },
+    {
+      "id": "rf",
+      "name": "狙击枪",
+      "source_row": 6,
+      "rates": {
+        "DEF": "0.30",
+        "light": "0.20",
+        "HP": "0",
+        "Dam": "0",
+        "Fire": "0",
+        "AP": "0.10",
+        "NS": "0",
+        "Bad": "0"
+      }
+    },
+    {
+      "id": "lmg",
+      "name": "轻机枪",
+      "source_row": 7,
+      "rates": {
+        "DEF": "0.55",
+        "light": "0.40",
+        "HP": "0",
+        "Dam": "0",
+        "Fire": "0.27",
+        "AP": "0.25",
+        "NS": "0.30",
+        "Bad": "0.80"
+      }
+    },
+    {
+      "id": "camera",
+      "name": "照相机",
+      "source_row": 8,
+      "rates": {
+        "DEF": "0",
+        "light": "0",
+        "HP": "0",
+        "Dam": "0",
+        "Fire": "0",
+        "AP": "0",
+        "NS": "0",
+        "Bad": "0"
+      }
+    },
+    {
+      "id": "revolve",
+      "name": "非想轮铳",
+      "source_row": 9,
+      "rates": {
+        "DEF": "0",
+        "light": "0",
+        "HP": "0",
+        "Dam": "0",
+        "Fire": "0",
+        "AP": "0",
+        "NS": "0",
+        "Bad": "0"
+      }
+    }
+  ],
+  "original_rules": {
+    "rate_unit": "rounds_per_material",
+    "cost": "need / rate",
+    "unload_refund_percent": 95,
+    "upgrade": {
+      "cost_tech": 3500,
+      "conversion_bonus_percent": 5,
+      "max_level": 4
+    },
+    "zero_rate": "cannot_craft"
+  },
+  "mc_adaptation": {
+    "not_original": true,
+    "editable": true,
+    "effective_rate": "rate * (1 + conversion_bonus_percent * level / 100)",
+    "cost_rounding": "ceil",
+    "refund_rounding": "floor",
+    "existing_anchor": {
+      "source": "economy.json#press",
+      "scrap_cost": 3,
+      "rounds": 6,
+      "ammo": "light",
+      "item": "g2xmc:ammo_light",
+      "must_preserve": true,
+      "note": "Separate existing MC anchor. Do not copy it into guns[].rates or turn a zero original rate into craftable."
+    },
+    "note": "The formula, rounding, refund rounding and item mapping are authored MC adaptations, not decoded original values. Zero rates remain zero."
+  }
+}

@@ -48,7 +48,7 @@ public final class PlayerProfile {
 
 	/** Field names this build's codec emits; anything else is preserved verbatim. */
 	public static final Set<String> FIELDS = Set.of("schema", "active", "characters", "loadout", "ascension",
-			"credits", "tech", "scrap", "settled", "pending", "camp_history", "camp_gifts");
+			"credits", "tech", "scrap", "press_level", "settled", "pending", "camp_history", "camp_gifts");
 
 	public int schemaVersion = SCHEMA;
 	public String active = "aya";
@@ -63,6 +63,7 @@ public final class PlayerProfile {
 	public long tech;
 	/** ECO_bullet equivalent, kept as a counter next to the item form. */
 	public long scrap;
+	public int pressLevel;
 	/**
 	 * Settlement ids this player has already been charged for.
 	 *
@@ -179,6 +180,7 @@ public final class PlayerProfile {
 			Codec.LONG.optionalFieldOf("credits", 0L).forGetter(p -> p.credits),
 			Codec.LONG.optionalFieldOf("tech", 0L).forGetter(p -> p.tech),
 			Codec.LONG.optionalFieldOf("scrap", 0L).forGetter(p -> p.scrap),
+			Codec.intRange(0, 4).optionalFieldOf("press_level", 0).forGetter(p -> p.pressLevel),
 			Codec.STRING.listOf().optionalFieldOf("settled", List.of()).forGetter(
 					p -> p.settled.stream().map(UUID::toString).toList()),
 			PENDING_LIST.optionalFieldOf("pending", List.of())
@@ -191,7 +193,7 @@ public final class PlayerProfile {
 			PlayerProfile::unknownFields, PlayerProfile::unknownFields);
 
 	private static PlayerProfile fromCodec(int schema, String active, Map<String, CharacterState> characters,
-			WeaponLoadout loadout, int ascension, long credits, long tech, long scrap,
+			WeaponLoadout loadout, int ascension, long credits, long tech, long scrap, int pressLevel,
 			List<String> settled, List<PendingCharge> pending, List<PendingCharge> history, List<String> gifts) {
 		PlayerProfile profile = new PlayerProfile();
 		// Never lower the number: after this build saves, the file really is at least
@@ -205,6 +207,7 @@ public final class PlayerProfile {
 		profile.credits = credits;
 		profile.tech = tech;
 		profile.scrap = scrap;
+		profile.pressLevel = pressLevel;
 		for (String id : settled) {
 			try {
 				profile.settled.add(UUID.fromString(id));

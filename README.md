@@ -1,6 +1,10 @@
 # G2 Depart × Minecraft
 
-> WP4c · D181　第 7 格发生器提供装备护盾，第 8 格单件护甲按磨损比例保存，修理只扣实际费用。
+### 弹药台与武器配件（管理员试验）
+
+普通标准铸造沿用 3 原料换 6 发。管理员在弹药台双手持纸升级，每级 3500 科研点，最多 4 级。主手枪械，副手纸切弹种、木棍造散装实物、弹药原料按表铸造、同种子弹补入备弹。切换前清空弹匣。配件界面与配件箱掉落还需服务端启动参数 `-Dg2xmc.attachments=true`。
+
+> WP5c · D182　弹药台新增 9 枪 × 8 弹种和四级升级，配件导入 107 行，100 行可用。
 
 [![Build](https://github.com/SweetDumplingPorridge/g2xmc/actions/workflows/build.yml/badge.svg)](https://github.com/SweetDumplingPorridge/g2xmc/actions/workflows/build.yml)
 [![GameTest](https://github.com/SweetDumplingPorridge/g2xmc/actions/workflows/gametest.yml/badge.svg)](https://github.com/SweetDumplingPorridge/g2xmc/actions/workflows/gametest.yml)
@@ -82,8 +86,8 @@ python tools/structures/gen_field_sites.py --check
 export JAVA_HOME=/path/to/jdk-25   # Windows: 指向 JDK 25 安装目录
 
 ./gradlew build          # 编译 + 单元测试 + 打包
-./gradlew test           # 仅单元测试（564 项 / 64 个测试类）
-./gradlew runGameTest    # 无头 GameTest 服务器（452 项 required）
+./gradlew test           # 仅单元测试（583 项 / 67 个测试类）
+./gradlew runGameTest    # 无头 GameTest 服务器（474 项 required）
 python tools/gameplay/generate_items.py --check  # 核对物品表、语言、定义和占位模型。省略 --check 可重新生成
 python -m unittest discover -s tools/gameplay/tests   # Python 回归（82 项）
 ```

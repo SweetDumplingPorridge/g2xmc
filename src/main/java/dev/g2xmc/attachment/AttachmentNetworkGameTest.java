@@ -337,7 +337,7 @@ public final class AttachmentNetworkGameTest {
 				{ WeaponSource.INVENTORY.code(), 0, Inventory.INVENTORY_SIZE,
 						AttachmentSlot.MUZZLE.code() },                             // part past the bag
 				{ WeaponSource.INVENTORY.code(), 0, 0, AttachmentSlot.MUZZLE.code() }, // gun == part
-				{ WeaponSource.INVENTORY.code(), 0, 9, 7 },                         // unknown slot code
+				{ WeaponSource.INVENTORY.code(), 0, 9, 8 },                         // unknown slot code
 				{ 255, 255, 255, 255 }                                              // every byte maxed
 		};
 		for (int[] values : forged) {

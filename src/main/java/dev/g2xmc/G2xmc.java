@@ -88,6 +88,7 @@ public final class G2xmc implements ModInitializer {
 		// receiver refuses every request until the opt-in property and the operator
 		// permission are both present (see AttachmentNetwork#clientEntryAllowed).
 		dev.g2xmc.attachment.AttachmentNetwork.init();
+		dev.g2xmc.attachment.AttachmentChestLoot.init();
 		PayloadTypeRegistry.clientboundPlay().register(dev.g2xmc.net.SkillCooldownPayload.TYPE, dev.g2xmc.net.SkillCooldownPayload.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(dev.g2xmc.net.ProfileSyncPayload.TYPE, dev.g2xmc.net.ProfileSyncPayload.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(dev.g2xmc.net.CombatSyncPayload.TYPE,

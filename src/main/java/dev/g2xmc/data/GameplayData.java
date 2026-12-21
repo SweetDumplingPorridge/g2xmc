@@ -83,6 +83,7 @@ public final class GameplayData {
 
 	/** Forces class initialisation so a broken table fails during mod startup. */
 	public static void init() {
+		AmmoPressRules.init();
 		if (WEAPONS.isEmpty() || SKILLS.isEmpty()) {
 			throw new IllegalStateException("gameplay definition tables are empty");
 		}
@@ -635,7 +636,7 @@ public final class GameplayData {
 		return new CharacterDefinition.SkillDamage(base, perPoint, List.copyOf(stats), generic);
 	}
 
-	private static JsonObject read(String resource) {
+	static JsonObject read(String resource) {
 		try (InputStream in = GameplayData.class.getResourceAsStream(resource)) {
 			if (in == null) {
 				throw new IllegalStateException("missing gameplay definition resource: " + resource);

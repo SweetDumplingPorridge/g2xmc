@@ -171,10 +171,10 @@ class AttachmentIntentCodecTest {
 
 	@Test
 	void anUnknownAttachmentSlotIsMalformed() {
-		assertNull(AttachmentSlot.byCode(2), "a slot code this build does not model must not resolve");
-		assertFalse(new InstallPayload(WeaponSource.INVENTORY.code(), 0, 9, 2).valid(),
+		assertNull(AttachmentSlot.byCode(8), "a slot code this build does not model must not resolve");
+		assertFalse(new InstallPayload(WeaponSource.INVENTORY.code(), 0, 9, 8).valid(),
 				"an unknown attachment slot must be malformed");
-		assertFalse(new RemovePayload(WeaponSource.INVENTORY.code(), 0, 2).valid(),
+		assertFalse(new RemovePayload(WeaponSource.INVENTORY.code(), 0, 8).valid(),
 				"an unknown attachment slot must be malformed on both channels");
 	}
 
@@ -215,7 +215,7 @@ class AttachmentIntentCodecTest {
 	void theWireCodesAreStable() {
 		assertEquals(0, WeaponSource.LOADOUT.code(), "loadout wire code");
 		assertEquals(1, WeaponSource.INVENTORY.code(), "inventory wire code");
-		assertEquals(AttachmentSlot.values().length, 2, "this slice models exactly two slots");
+		assertEquals(8, AttachmentSlot.values().length, "eight decoded slots");
 		assertEquals(0, AttachmentSlot.MUZZLE.code(), "muzzle wire code");
 		assertEquals(1, AttachmentSlot.OPTIC.code(), "optic wire code");
 		assertEquals(WeaponSource.LOADOUT, WeaponSource.byCode(0));
