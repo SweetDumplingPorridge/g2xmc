@@ -1,0 +1,7 @@
+{
+  "schema": 1,
+  "origin": "mc_adaptation_default",
+  "source_reference": "src/main/resources/data/g2xmc/gameplay/attachment_rules.json#mc_field_site_probability",
+  "note": "The decoded attachment table has no field-site chest loot row. This independent config controls the MC-adapted chance to append one extra active attachment to g2xmc:chests/field_site; vanilla drops are kept.",
+  "field_site_probability": 0.1
+}

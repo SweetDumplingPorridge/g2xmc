@@ -53,6 +53,35 @@ import net.minecraft.world.item.component.CustomData;
  * the visual or audio behaviour.
  */
 public final class AttachmentInstallGameTest {
+	@GameTest(maxTicks = 80)
+	public void decodedPartsPreserveComponents(GameTestHelper helper) {
+		var player = helper.makeMockServerPlayerInLevel();
+		var ops = helper.getLevel().registryAccess().createSerializationContext(NbtOps.INSTANCE);
+		helper.assertTrue(AttachmentMarket.offers().size() == 100, "exclude placeholders and test gun");
+		for (var row : dev.g2xmc.data.AttachmentRules.entries()) {
+			player.getInventory().clearContent();
+			var definition = Attachments.byId(Attachments.original(row.attachId()));
+			var one = AttachmentItems.stackOf(definition);
+			helper.assertTrue(!one.isEmpty(), "registered " + row.attachId());
+			one.set(DataComponents.CUSTOM_NAME, Component.literal("part " + row.attachId()));
+			var original = one.copy();
+			for (var entry : G2Items.guns().entrySet()) {
+				boolean allowed = AttachmentCompatibility.allows(new ItemStack(entry.getValue()), definition);
+				helper.assertTrue(allowed == row.weapons().contains(entry.getKey()), "compatibility " + row.attachId());
+			}
+			var gun = new ItemStack(G2Items.gunItem(row.weapons().getFirst()));
+			helper.assertTrue(AttachmentInstall.install(player, gun, one, row.slot()).changed() && one.isEmpty(), "install");
+			var restored = ItemStack.CODEC.parse(ops, ItemStack.CODEC.encodeStart(ops, gun).getOrThrow()).getOrThrow();
+			var buffer = new RegistryFriendlyByteBuf(Unpooled.buffer(), helper.getLevel().registryAccess());
+			ItemStack.OPTIONAL_STREAM_CODEC.encode(buffer, restored);
+			var synced = ItemStack.OPTIONAL_STREAM_CODEC.decode(buffer);
+			buffer.release();
+			helper.assertTrue(AttachmentInstall.remove(player, synced, row.slot()).changed(), "remove");
+			helper.assertTrue(ItemStack.isSameItemSameComponents(original, player.getInventory().getItem(0)), "return exact");
+		}
+		helper.succeed();
+	}
+
 	private static final String GUN = "light_pistol";
 
 	private static ItemStack bareGun() {

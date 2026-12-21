@@ -60,6 +60,8 @@ implementation use [the decision log](../DECISIONS.md) and [progress](../PROGRES
 
 - D181 (WP4c). Apply generator and chest-plate effects to combat. Retain wear on the original stack, preserve its wear ratio across capacity changes and apply melee attributes once.
 
+- D182 (WP5c). Keep the standard press at 3 scrap for 6 rounds. Add gated multi-ammo press controls, eight attachment slots and component-preserving returns.
+
 ## 1. Overview
 
 Milestone 1: **skill & weapon data fidelity** (owner instruction, 2026-12-05).

@@ -3,12 +3,17 @@ package dev.g2xmc.attachment;
 import java.util.Objects;
 import java.util.Optional;
 
+import dev.g2xmc.combat.AttachmentEffects;
 import dev.g2xmc.combat.GunItem;
+import dev.g2xmc.combat.WeaponReserve;
+import dev.g2xmc.data.WeaponDefinition;
 import dev.g2xmc.registry.G2Components;
 import net.minecraft.resources.Identifier;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.component.ItemContainerContents;
 
 /**
  * Server-side install / remove of weapon attachments (S4-4a).
@@ -16,40 +21,8 @@ import net.minecraft.world.item.ItemStack;
  * <p>This is the only place that moves a part between an inventory and a gun.
  * It is a plain server API: a client never mutates a gun, it sends an intention
  * and this runs on the logical server against the stacks the server resolved.
- * There is deliberately no packet entry point in this slice — the player-facing
- * UI and network path are S4-4b, deferred. {@code /g2 attachment …} exists as a
- * debug-gated test entry only.
- *
- * <p><b>Why the gate is "is a g2xmc gun" and not {@code stack.has(ATTACHMENTS)}.</b>
- * A gun that has never had a part mounted carries no {@code g2xmc:attachments}
- * component at all, by design: an absent component reads as
- * {@link WeaponAttachments#EMPTY}, which is what keeps a bare gun bit-identical
- * to its pre-S4 numbers (DECISIONS D89). A literal "has the component" check
- * would therefore refuse every first install. The effective gate is the same
- * thing the requirement is after — the stack must be one of this mod's guns,
- * the only items the component means anything on. A stack that carries the
- * component but is not a gun is refused as well, because the item check runs
- * first.
- *
- * <p><b>Nothing is ever destroyed.</b> Installing consumes exactly one part and
- * only after every check passed; unmounting puts the part back into the player's
- * main inventory and refuses when there is no room, leaving the gun untouched.
- * There is no "drop it on the floor" path, because a part that silently lands in
- * a wall or on a full inventory is a part the player loses.
- *
- * <p><b>Only default parts are accepted.</b> The mounted value is the part's id
- * and nothing else, and unmounting rebuilds a default stack from that id, so a
- * part carrying a custom name, enchantments or any other extra component would
- * come back as a plain one — the player would lose whatever made that particular
- * stack special. Until a component-preserving round trip exists (deferred to
- * S4-4b, DECISIONS D92 revision 1), such a stack is refused with
- * {@link Outcome#MODIFIED_ATTACHMENT} and the refusal happens before either
- * stack is touched, so the part stays exactly as the player had it.
- *
- * <p><b>Legality.</b> Unknown parts, an empty part stack and a part that belongs
- * to the other slot are refused here; {@link WeaponAttachments} refuses the same
- * things again in both codecs, so a value that reached a save by another route
- * still cannot be mounted or applied.
+ * Decoded parts are stored as a full one-item stack in PARTS. The two legacy
+ * sample types only accept unmodified parts (D92). All changes are server-side.
  */
 public final class AttachmentInstall {
 	/**
@@ -82,7 +55,10 @@ public final class AttachmentInstall {
 		SLOT_OCCUPIED,
 		/** Unmounting a slot that holds nothing. */
 		NO_ATTACHMENT,
-		/** Unmounting would have nowhere to put the part, so nothing changed. */
+		/**
+		 * Unmounting would have nowhere to put the part or its displaced rounds,
+		 * so nothing changed.
+		 */
 		INVENTORY_FULL,
 		/** The gun's per-weapon whitelist does not allow this attachment slot (D120). */
 		INCOMPATIBLE_GUN
@@ -157,7 +133,7 @@ public final class AttachmentInstall {
 			// must not consume the part or write the attachments component.
 			return Result.done(Outcome.INCOMPATIBLE_GUN, definition);
 		}
-		if (!hasDefaultComponents(attachment)) {
+		if (Attachments.originalNumber(definition.id()).isEmpty() && !hasDefaultComponents(attachment)) {
 			// Only the id is stored and unmounting rebuilds a default stack, so a
 			// named or enchanted part would come back altered. Refuse before either
 			// mutation: the pile keeps every component it had and the gun is
@@ -168,11 +144,34 @@ public final class AttachmentInstall {
 		if (mounted.get(slot).isPresent()) {
 			return Result.refused(Outcome.SLOT_OCCUPIED);
 		}
-		// Both mutations are last and cannot fail: the value is legal by the
-		// construction above, and a stack of at least one part is what was checked.
-		gun.set(G2Components.ATTACHMENTS, mounted.with(slot, definition.id()));
+		WeaponAttachments updated = mounted.with(slot, definition.id());
+		if (slot == AttachmentSlot.MAG && !fitMagazine(player, gun, updated)) {
+			return Result.refused(Outcome.INVENTORY_FULL);
+		}
+		gun.set(G2Components.ATTACHMENTS, updated);
+		if (Attachments.originalNumber(definition.id()).isPresent()) {
+			var parts = parts(gun);
+			parts.set(slot.code(), attachment.copyWithCount(1));
+			gun.set(G2Components.PARTS, ItemContainerContents.fromItems(parts));
+		}
 		attachment.shrink(1);
 		return Result.done(Outcome.INSTALLED, definition);
+	}
+
+	/** Preflight both directions before changing the gun or consuming the part. */
+	private static boolean fitMagazine(Player player, ItemStack gun, WeaponAttachments updated) {
+		ServerPlayer serverPlayer = player instanceof ServerPlayer server ? server : null;
+		WeaponDefinition weapon = ((GunItem) gun.getItem()).definition();
+		int capacity = AttachmentEffects.resolve(weapon.id(), updated)
+				.magazineCapacity(serverPlayer, weapon.mc().magazine());
+		int loaded = gun.getOrDefault(G2Components.MAGAZINE, 0);
+		if (loaded <= capacity) return true;
+		int overflow = loaded - capacity;
+		int reserve = WeaponReserve.of(gun);
+		if (WeaponReserve.capacity(serverPlayer, weapon, gun) - reserve < overflow) return false;
+		WeaponReserve.set(gun, reserve + overflow);
+		gun.set(G2Components.MAGAZINE, capacity);
+		return true;
 	}
 
 	/**
@@ -182,11 +181,8 @@ public final class AttachmentInstall {
 	 * <p>Refuses with {@link Outcome#INVENTORY_FULL} when there is no room: the gun
 	 * keeps the part, so a full inventory cannot delete it.
 	 *
-	 * <p>The stack handed back is a default one ({@link AttachmentItems#stackOf}).
-	 * That is the minimal contract of this slice: since only default parts can be
-	 * installed ({@link Outcome#MODIFIED_ATTACHMENT}), there is nothing to lose on
-	 * the way out. Carrying components through the round trip is deferred — D92
-	 * revision 1.
+	 * <p>Return the original component-bearing stack. Only older id-only saves
+	 * require the canonical default part.
 	 */
 	public static Result remove(Player player, ItemStack gun, AttachmentSlot slot) {
 		requireServer(player);
@@ -206,7 +202,11 @@ public final class AttachmentInstall {
 		if (definition == null) {
 			return Result.refused(Outcome.UNKNOWN_ATTACHMENT);
 		}
-		ItemStack returned = AttachmentItems.stackOf(definition);
+		var parts = parts(gun);
+		ItemStack returned = parts.get(slot.code());
+		if (returned.isEmpty()) returned = AttachmentItems.stackOf(definition);
+		else if (AttachmentItems.of(returned) != definition || returned.getCount() != 1)
+			return Result.refused(Outcome.UNKNOWN_ATTACHMENT);
 		if (returned.isEmpty()) {
 			return Result.refused(Outcome.UNKNOWN_ATTACHMENT);
 		}
@@ -214,11 +214,19 @@ public final class AttachmentInstall {
 		if (target == Inventory.NOT_FOUND_INDEX) {
 			return Result.refused(Outcome.INVENTORY_FULL);
 		}
+		WeaponAttachments remaining = mounted.without(slot);
+		if (slot == AttachmentSlot.MAG && !fitMagazine(player, gun, remaining)) {
+			return Result.refused(Outcome.INVENTORY_FULL);
+		}
 		// Room was found above, so neither line below can fail. Handing the part back
 		// first means the worst imaginable interleaving duplicates a part instead of
 		// deleting one.
 		addToSlot(player.getInventory(), target, returned);
-		gun.set(G2Components.ATTACHMENTS, mounted.without(slot));
+		gun.set(G2Components.ATTACHMENTS, remaining);
+		if (!parts.get(slot.code()).isEmpty()) {
+			parts.set(slot.code(), ItemStack.EMPTY);
+			gun.set(G2Components.PARTS, ItemContainerContents.fromItems(parts));
+		}
 		return Result.done(Outcome.REMOVED, definition);
 	}
 
@@ -256,6 +264,12 @@ public final class AttachmentInstall {
 	 * preferred, so unmounting a part the player already carries does not consume
 	 * a fresh slot.
 	 */
+	private static net.minecraft.core.NonNullList<ItemStack> parts(ItemStack gun) {
+		var items = net.minecraft.core.NonNullList.withSize(8, ItemStack.EMPTY);
+		gun.getOrDefault(G2Components.PARTS, ItemContainerContents.EMPTY).copyInto(items);
+		return items;
+	}
+
 	private static int roomFor(Player player, ItemStack one) {
 		Inventory inventory = player.getInventory();
 		for (int slot = 0; slot < Inventory.INVENTORY_SIZE; slot++) {

@@ -186,6 +186,55 @@ public final class SliceGameTest {
 	 * and it is all-or-nothing: an unaffordable or full press spends nothing.
 	 */
 	@GameTest(maxTicks = 40)
+	public void ammoPressTrialControlsStayClosedForOrdinaryPlayers(GameTestHelper helper) {
+		var player = helper.makeMockServerPlayerInLevel();
+		var profile = Profiles.get(player);
+		profile.tech = 3500;
+		profile.scrap = 3;
+		var pos = helper.absolutePos(new net.minecraft.core.BlockPos(2, 2, 2));
+		var state = dev.g2xmc.registry.G2Blocks.AMMO_PRESS.defaultBlockState();
+		var hit = new net.minecraft.world.phys.BlockHitResult(net.minecraft.world.phys.Vec3.atCenterOf(pos),
+				net.minecraft.core.Direction.UP, pos, false);
+		var hand = net.minecraft.world.InteractionHand.MAIN_HAND;
+		var paper = new ItemStack(net.minecraft.world.item.Items.PAPER);
+		player.setItemSlot(net.minecraft.world.entity.EquipmentSlot.OFFHAND, paper.copy());
+		player.setItemSlot(net.minecraft.world.entity.EquipmentSlot.MAINHAND, paper);
+		state.useItemOn(paper, helper.getLevel(), player, hand, hit);
+		helper.assertTrue(profile.tech == 3500 && profile.pressLevel == 0,
+				"ordinary players must not pay for trial upgrades");
+		var gun = new ItemStack(G2Items.gunItem("ar"));
+		gun.set(G2Components.MAGAZINE, 0);
+		gun.set(G2Components.RESERVE, 0);
+		player.setItemSlot(net.minecraft.world.entity.EquipmentSlot.MAINHAND, gun);
+		state.useItemOn(gun, helper.getLevel(), player, hand, hit);
+		helper.assertTrue(WeaponReserve.active(gun) == dev.g2xmc.combat.AmmoKind.DEF
+						&& WeaponReserve.of(gun) == 6 && profile.scrap == 0,
+				"paper in the offhand must not displace the ordinary 3-to-6 transaction");
+		helper.succeed();
+	}
+
+	@GameTest(maxTicks = 40)
+	public void ammoKindsPressAndUpgrade(GameTestHelper helper) {
+		var player = helper.makeMockServerPlayerInLevel();
+		var profile = Profiles.get(player);
+		profile.tech = 17500;
+		profile.scrap = 15;
+		var gun = new ItemStack(G2Items.gunItem("ar"));
+		gun.set(G2Components.RESERVE, 5);
+		var ap = dev.g2xmc.combat.AmmoKind.AP;
+		helper.assertTrue(!WeaponReserve.select(gun, ap), "never relabel a loaded magazine");
+		gun.set(G2Components.MAGAZINE, 0);
+		helper.assertTrue(WeaponReserve.select(gun, ap), "AP compatible");
+		helper.assertTrue(AmmoPressBlock.cast(player, gun, false) && profile.scrap == 0, "ceil paid");
+		helper.assertTrue(!AmmoPressBlock.cast(player, gun, false) && WeaponReserve.of(gun) == 6, "no free cast");
+		helper.assertTrue(WeaponReserve.select(gun, dev.g2xmc.combat.AmmoKind.DEF) && WeaponReserve.of(gun) == 5, "legacy isolated");
+		for (int i = 0; i < 4; i++) helper.assertTrue(AmmoPressBlock.upgrade(player), "upgrade");
+		helper.assertTrue(!AmmoPressBlock.upgrade(player) && profile.tech == 3500, "max level");
+		helper.assertTrue(WeaponReserve.unload(player, gun).changed() && WeaponReserve.state(gun).isEmpty(), "all cleared");
+		helper.succeed();
+	}
+
+	@GameTest(maxTicks = 40)
 	public void ammoPressTurnsScrapPointsIntoTheWeaponsReserve(GameTestHelper helper) {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
 		player.getInventory().clearContent();

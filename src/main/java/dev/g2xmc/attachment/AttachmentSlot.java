@@ -1,38 +1,52 @@
 package dev.g2xmc.attachment;
 
 /**
- * Where an attachment mounts on a gun.
+ * The eight slots used by the decoded attachment table.
  *
- * <p>First slice (S4): the muzzle takes a suppressor (noise only) and the optic
- * takes a scope (aimed spread only) — see DECISIONS D89. Nothing else is
- * modelled yet: per-gun legality, magazines, barrels and stocks belong to the
- * item/acquisition slice (S4-4), which is deferred.
- *
- * <p>An unknown slot is a compile error rather than a string comparison, so a
- * persisted attachment id can only ever be mapped to one of these two places.
- *
- * <p><b>The number is part of the wire format.</b> The C2S intent packets
- * ({@code dev.g2xmc.attachment.AttachmentNetwork}) address a slot by its
- * {@link #code()}, not by {@link #ordinal()}: reordering the constants would
- * silently change what an old client asks for, so the codes are explicit and
- * pinned by a test. An unknown code is a malformed intent, never a fallback.
+ * <p>Wire codes 0 and 1 are the pre-WP6 muzzle/optic codes and stay pinned.
+ * Codes 2..7 are the six slots added for the decoded table. The declaration
+ * order follows the source table S01..S08; the wire code, not the ordinal,
+ * is the stable protocol value.
  */
 public enum AttachmentSlot {
-	MUZZLE(0),
-	OPTIC(1);
+	LASER(2, "laser", "S01_Laser"),
+	GRIP(3, "grip", "S02_Grip"),
+	KNIFE(4, "knife", "S03_Knife"),
+	BUTT(5, "butt", "S04_Butt"),
+	MAG(6, "mag", "S05_Mag"),
+	OPTIC(1, "optic", "S06_Scope"),
+	MUZZLE(0, "muzzle", "S07_Muzzle"),
+	TRIPOD(7, "tripod", "S08_Tripod");
 
 	private final int code;
+	private final String key;
+	private final String sourceName;
 
-	AttachmentSlot(int code) {
+	AttachmentSlot(int code, String key, String sourceName) {
 		this.code = code;
+		this.key = key;
+		this.sourceName = sourceName;
 	}
 
-	/** The value written on the wire. */
+	/** Stable wire code. */
 	public int code() {
 		return code;
 	}
 
-	/** The slot for a wire code, or {@code null} when this build does not model it. */
+	/**
+	 * Persisted component key. {@code optic} and {@code muzzle} intentionally
+	 * keep their pre-WP6 names so existing NBT is not rewritten on load/save.
+	 */
+	public String key() {
+		return key;
+	}
+
+	/** Decoded source enum display name, for diagnostics and UI labels. */
+	public String sourceName() {
+		return sourceName;
+	}
+
+	/** The slot for a wire code, or {@code null} for an unknown code. */
 	public static AttachmentSlot byCode(int code) {
 		for (AttachmentSlot slot : values()) {
 			if (slot.code == code) {
