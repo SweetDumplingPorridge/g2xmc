@@ -63,6 +63,8 @@ public final class G2xmc implements ModInitializer {
 		dev.g2xmc.player.TechDataUse.init();
 		dev.g2xmc.equipment.GearSlots.init();
 		dev.g2xmc.equipment.WornGear.init();
+		dev.g2xmc.player.BackpackStorage.init();
+		dev.g2xmc.equipment.GearBackpackMenu.init();
 		dev.g2xmc.equipment.GearMenu.init();
 		dev.g2xmc.equipment.VanillaArmorEntryNetwork.init();
 		G2Events.init();

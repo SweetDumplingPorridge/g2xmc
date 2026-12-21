@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Store real stacks in equipment-granted storage, retain overflow on shrink and require the kit charm in slot twelve.
+
 - Apply catalogue research values and spending rewards, preserve claimed daily commissions, and limit supported installs to world creation.
 
 - Apply per-character skills and passive effects, restrict combat menus, combine noise and concealment bonuses, and quarantine unreadable profiles.

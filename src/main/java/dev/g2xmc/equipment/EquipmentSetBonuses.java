@@ -3,9 +3,7 @@ package dev.g2xmc.equipment;
 import java.util.Map;
 
 import dev.g2xmc.registry.G2Components;
-import dev.g2xmc.registry.G2Items;
 import dev.g2xmc.stats.StatChannel;
-import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 
@@ -18,15 +16,6 @@ import net.minecraft.world.item.ItemStack;
  * stack, so formal gear cannot be counted twice.
  */
 public final class EquipmentSetBonuses {
-	private static final EquipmentSlot[] COUNTED = {
-			EquipmentSlot.MAINHAND,
-			EquipmentSlot.OFFHAND,
-			EquipmentSlot.HEAD,
-			EquipmentSlot.CHEST,
-			EquipmentSlot.LEGS,
-			EquipmentSlot.FEET,
-	};
-
 	private static final Map<StatChannel, Double> TIER_2 = Map.of(
 			StatChannel.GUN_CRIT_CHANCE_PERCENT, 0.06,
 			StatChannel.MELEE_CRIT_CHANCE_PERCENT, 0.06);
@@ -46,12 +35,8 @@ public final class EquipmentSetBonuses {
 	/** Number of equipped legacy fixture pieces, excluding formal catalogue items. */
 	public static int fieldPieceCount(Player player) {
 		int count = 0;
-		for (EquipmentSlot slot : COUNTED) {
-			ItemStack stack = player.getItemBySlot(slot);
+		for (ItemStack stack : GearSlots.wornKit(player)) {
 			if (stack.isEmpty()) {
-				continue;
-			}
-			if (G2Items.catalogueId(stack.getItem()) > 0) {
 				continue;
 			}
 			EquipmentSet set = stack.get(G2Components.EQUIPMENT_SET);

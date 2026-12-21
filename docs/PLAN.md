@@ -70,6 +70,8 @@ implementation use [the decision log](../DECISIONS.md) and [progress](../PROGRES
 
 - D185 (WP5e). Apply catalogue research values and spending rewards, preserve claimed daily commissions, and limit supported installs to world creation.
 
+- D186 (WP4d). Store real stacks in equipment-granted storage, retain overflow on shrink and require the kit charm in slot twelve.
+
 ## 1. Overview
 
 Milestone 1: **skill & weapon data fidelity** (owner instruction, 2026-12-05).

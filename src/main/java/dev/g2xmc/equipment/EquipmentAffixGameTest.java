@@ -29,6 +29,17 @@ public final class EquipmentAffixGameTest {
 
 		ItemStack jacket = new ItemStack(G2Items.FIELD_JACKET);
 		new EquipmentAffix(2).setOn(jacket);
+		StatRecompute.force(player);
+		player.setItemSlot(EquipmentSlot.MAINHAND, jacket.copy());
+		player.setItemSlot(EquipmentSlot.OFFHAND, jacket.copy());
+		helper.assertTrue(EffectiveStats.equipmentPoints(player).isEmpty(),
+				"a non-catalogue affixed jacket in either hand must not grant points");
+		helper.assertTrue(EquipmentSetBonuses.fieldPieceCount(player) == 0,
+				"held field jackets must not count as set pieces");
+		helper.assertFalse(StatRecompute.tick(player),
+				"holding the affixed jacket must not trigger a recompute");
+		player.setItemSlot(EquipmentSlot.MAINHAND, ItemStack.EMPTY);
+		player.setItemSlot(EquipmentSlot.OFFHAND, ItemStack.EMPTY);
 		player.setItemSlot(EquipmentSlot.CHEST, jacket);
 
 		var equipped = EffectiveStats.equipmentPoints(player);
