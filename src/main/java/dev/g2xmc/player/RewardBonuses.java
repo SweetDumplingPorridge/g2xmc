@@ -28,7 +28,9 @@ public final class RewardBonuses {
 		if (player == null || !G2Permissions.admin(player.createCommandSourceStack())) {
 			return 1.0;
 		}
-		return multiplierForBonus(GearBonus.value(player, channel));
+		double bonus = GearBonus.value(player, channel);
+		if (channel == 46) bonus += dev.g2xmc.talent.TalentModifiers.effect(player, "S16_item_loot_rate_gain%");
+		return multiplierForBonus(bonus);
 	}
 
 	/** Scales integer credits, rounding down and saturating at the balance cap. */

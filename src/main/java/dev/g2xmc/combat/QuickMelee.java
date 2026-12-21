@@ -86,7 +86,8 @@ public final class QuickMelee {
 			return false;
 		}
 		if (!CombatResources.spendStamina(player,
-				ServerConfig.current().combat().melee().staminaCost())) {
+				ServerConfig.current().combat().melee().staminaCost(),
+				dev.g2xmc.talent.TalentModifiers.effect(player, "s13_melee_cost_gain%"))) {
 			player.sendOverlayMessage(Component.literal("耐力不足 — 无法近战"));
 			return false;
 		}

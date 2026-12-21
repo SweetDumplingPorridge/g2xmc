@@ -32,6 +32,7 @@ package dev.g2xmc.loot;
  * branch; actual widget rendering and other branches remain UNVERIFIED.
  */
 public final class S08FoodHeal {
+	public static final String FOOD_HEALING_TALENT_KEY = "S19_food_healing_gain%";
 	public static final double BASE_FRACTION = 0.05;
 	public static final double S3_ON_BONUS = 0.02;
 	public static final double MAX_FRACTION = 10000.0;

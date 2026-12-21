@@ -102,7 +102,7 @@ public final class WeaponActions {
 		// acoustic multiplier remains visible in the noise diagnostic.
 		WeaponAttachments attachments = WeaponAttachments.of(stack);
 		var ammo = WeaponReserve.active(stack);
-		Hitscan.fire(player, finalDamage * dev.g2xmc.data.AmmoPressRules.damage(ammo) * (float) effects.damageScale(),
+		Hitscan.fire(player, finalDamage * ammoDamage(player, ammo) * (float) effects.damageScale(),
 				range * effects.rangeScaleWithGear(player), mc.noise() * effects.noiseScale(), attachments.noiseMultiplier(), spread * effects.spreadScale(),
 				ammo == AmmoKind.AP ? 1.0 : ammo == AmmoKind.HP ? 0.0 : mc.armourPierce(), ammo, effects.critChanceBonus(), effects.critDamage());
 		// The kick is applied after the shot so the round uses the aim the player
@@ -247,5 +247,12 @@ public final class WeaponActions {
 		player.sendOverlayMessage(Component.literal("已换弹 " + (rounds + needed) + "/" + capacity
 				+ "  " + WeaponReserve.describe(player, def, stack, slot)));
 		return true;
+	}
+
+	static float ammoDamage(ServerPlayer player, AmmoKind ammo) {
+		float factor = dev.g2xmc.data.AmmoPressRules.damage(ammo);
+		if (factor <= 1) return factor;
+		return (float) (factor + (factor - 1) * dev.g2xmc.talent.TalentModifiers.effect(player,
+				"S_19_S_bullet_effect_gain%"));
 	}
 }

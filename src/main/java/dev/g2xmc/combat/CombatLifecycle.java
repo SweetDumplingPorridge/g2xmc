@@ -87,7 +87,7 @@ public final class CombatLifecycle {
 		G2Armor.clearForExit(player);
 		FireRateGate.clear(id);
 		WeaponSwap.clear(id);
-		AimState.clear(id);
+		AimState.clear(player);
 		Recoil.clear(id);
 		QuickMelee.clear(id);
 
@@ -95,11 +95,6 @@ public final class CombatLifecycle {
 			// Only non-manual reasons reach here (manual was refused above):
 			// disconnect/respawn/replacement clear the state without a kill.
 			Downed.clear(id);
-			Downed.unrestrict(player);
-		} else if (wasActive) {
-			// Defensive: only a session that existed can have left an entity modifier
-			// behind. Doing this unconditionally would also clear invulnerability that
-			// came from somewhere else (a dev command, another mod).
 			Downed.unrestrict(player);
 		}
 

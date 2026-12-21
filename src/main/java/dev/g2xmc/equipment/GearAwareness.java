@@ -1,14 +1,20 @@
 package dev.g2xmc.equipment;
 
 import dev.g2xmc.noise.NoiseKind;
+import dev.g2xmc.player.CharacterState;
+import dev.g2xmc.player.EffectiveStats;
+import dev.g2xmc.player.Profiles;
+import dev.g2xmc.stats.StatChannel;
+import dev.g2xmc.stats.StatMath;
+import dev.g2xmc.talent.TalentModifiers;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 
 /**
  * Minecraft adaptation of decoded equipment channels 33 (action noise) and
- * 34 (concealment). Only actually worn gear is read through GearBonus.value;
- * inventory and held items are not inspected.
+ * 34 (concealment). Worn gear and stat points are read through EffectiveStats
+ * and GearChannels; inventory and held items are not inspected.
  *
  * <p>Noise is a signed change; positive concealment reduces detection range. The adaptation clamps the resulting factor to
  * [0.05, 1.0]: it cannot amplify noise or vision beyond the vanilla baseline
@@ -32,15 +38,25 @@ public final class GearAwareness {
 		if (kind == NoiseKind.HURT) {
 			return attachmentMultiplier;
 		}
-		return attachmentMultiplier * noiseFactor(player);
+		return attachmentMultiplier * noiseFactor(player, kind);
 	}
 
-	/** Worn channel 33 factor for a player; non-server players use the baseline. */
+	/** Worn channel 33 + stat noise factor for a player; non-server players use the baseline. */
 	public static double noiseFactor(Player player) {
+		return noiseFactor(player, null);
+	}
+
+	private static double noiseFactor(Player player, NoiseKind kind) {
 		if (!(player instanceof ServerPlayer serverPlayer)) {
 			return 1.0;
 		}
-		return noiseFactor(GearBonus.value(serverPlayer, ACTION_NOISE_CHANNEL));
+		CharacterState state = Profiles.get(serverPlayer).current();
+		double gain = StatMath.channel(
+				EffectiveStats.of(serverPlayer, state), StatChannel.NOISE_PERCENT)
+				+ TalentModifiers.effect(state, "S_21noise_DEF_gain%");
+		if (kind == NoiseKind.FIRE) gain += TalentModifiers.effect(state, "S_21_noise_gun_gain%");
+		if (player.isShiftKeyDown()) gain += TalentModifiers.effect(state, "S_21_noise_crouch_gain%");
+		return noiseFactor(gain);
 	}
 
 	/** Worn channel 34 factor for a visible target; non-players use the baseline. */
@@ -48,7 +64,8 @@ public final class GearAwareness {
 		if (!(target instanceof ServerPlayer serverPlayer)) {
 			return 1.0;
 		}
-		return visionFactor(GearBonus.value(serverPlayer, CONCEALMENT_CHANNEL));
+		return visionFactor(GearBonus.value(serverPlayer, CONCEALMENT_CHANNEL)
+				+ TalentModifiers.effect(serverPlayer, "S_21_hide_gain%"));
 	}
 
 	static double noiseFactor(double rawChannelValue) {

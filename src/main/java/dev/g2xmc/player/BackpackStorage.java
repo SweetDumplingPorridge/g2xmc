@@ -101,7 +101,13 @@ public final class BackpackStorage {
 	}
 
 	public static int capacity(ServerPlayer player) {
-		return player == null ? 0 : capacityForRaw(GearBonus.value(player, CHANNEL_49));
+		if (player == null) return 0;
+		double slots = GearBonus.value(player, CHANNEL_49)
+				+ dev.g2xmc.talent.TalentModifiers.effect(player, "S_17_backpack_gain");
+		if (dev.g2xmc.equipment.GearSlots.hasBackpack(player)) {
+			slots += dev.g2xmc.talent.TalentModifiers.effect(player, "S_17_backpack_gain_bagequip_only");
+		}
+		return capacityForRaw(slots);
 	}
 
 	public static int capacityForRaw(double raw) {

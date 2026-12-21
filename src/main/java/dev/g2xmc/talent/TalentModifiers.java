@@ -6,6 +6,9 @@ import java.util.Map;
 import dev.g2xmc.data.GameplayData;
 import dev.g2xmc.data.TalentDefinition;
 import dev.g2xmc.player.CharacterState;
+import dev.g2xmc.player.Profiles;
+import dev.g2xmc.equipment.ArmorPlates;
+import net.minecraft.server.level.ServerPlayer;
 import dev.g2xmc.stats.StatChannel;
 
 /**
@@ -17,10 +20,8 @@ import dev.g2xmc.stats.StatChannel;
  * once by the owning system; no consumer may separately multiply by a legacy
  * talent value.
  *
- * <p>Unmapped keys intentionally remain data-only: conditional actions, typed
- * defence, ammunition, loot, healing, script-only effects and ultimate (U)
- * skills need their own runtime context or decoded evidence. Script effects
- * enter only through an explicit {@link TalentScriptChannel}.
+ * <p>Conditional actions use the original effect key at their call sites.
+ * Script effects enter only through an explicit {@link TalentScriptChannel}.
  */
 public final class TalentModifiers {
 	/**
@@ -139,21 +140,45 @@ public final class TalentModifiers {
 		};
 	}
 
-	/** Single-channel hot path avoids allocating a map per resource per tick. */
-	public static double value(CharacterState state, StatChannel channel) {
+	/**
+	 * Action-specific gains stay separate from unconditional attribute channels.
+	 * Preserve the original key including its unit marker. The caller determines
+	 * whether the action (e.g. a dodge, a crouched shot) is taking place.
+	 */
+	public static double effect(CharacterState state, String key) {
+		return sum(state, null, key, null);
+	}
+
+	public static double effect(ServerPlayer player, String key) {
+		return player == null ? 0 : sum(Profiles.get(player).current(), null, key, player);
+	}
+
+	public static double equippedValue(ServerPlayer player, CharacterState state, StatChannel channel) {
+		return sum(state, channel, null, player);
+	}
+
+	private static double sum(CharacterState state, StatChannel channel, String key, ServerPlayer player) {
 		double total = 0;
 		for (var entry : state.talents.entrySet()) {
-			TalentDefinition def = GameplayData.talent(entry.getKey());
-			if (def == null || entry.getValue() == null || entry.getValue() <= 0) {
-				continue;
-			}
+			if (entry.getValue() == null || entry.getValue() <= 0) continue;
+			var def = GameplayData.talent(entry.getKey());
+			if (def == null) continue;
 			for (var effect : def.effects()) {
-				if (channelFor(effect) == channel) {
-					total += scaledGain(effect, channel, Math.min(entry.getValue(), def.maxLevel()));
+				if (key != null ? effect.key().equals(key) : channelFor(effect) == channel) {
+					// Light and extreme armour require a worn plate, even for their trade-offs.
+					if (player != null && (def.number() == 62 || def.number() == 73)
+							&& !ArmorPlates.hasWorn(player)) continue;
+					int level = Math.min(entry.getValue(), def.maxLevel());
+					total += key != null ? effect.atLevel(level) : scaledGain(effect, channel, level);
 				}
 			}
 		}
 		return total;
+	}
+
+	/** Single-channel hot path avoids allocating a map per resource per tick. */
+	public static double value(CharacterState state, StatChannel channel) {
+		return sum(state, channel, null, null);
 	}
 
 	public static double value(CharacterState state, StatChannel channel,

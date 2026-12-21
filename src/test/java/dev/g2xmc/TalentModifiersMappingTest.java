@@ -17,6 +17,21 @@ import org.junit.jupiter.api.Test;
 
 class TalentModifiersMappingTest {
 	@Test
+	void actionEffectsRequireTheExactKeyAndRespectLevelCaps() {
+		CharacterState state = new CharacterState();
+		state.talents.put("battle_004", 99);
+		state.talents.put("survival_019", 1);
+		state.talents.put("support_012", 2);
+		state.talents.put("support_123", 1);
+		assertEquals(-0.15, TalentModifiers.effect(state, "s13_melee_cost_gain%"), 1e-9);
+		assertEquals(-0.05, TalentModifiers.effect(state, "s13_rolling_cost_gain%"), 1e-9);
+		assertEquals(0.0, TalentModifiers.effect(state, "s13_rolling_cost_gain"));
+		assertEquals(0.0, TalentModifiers.value(state, StatChannel.STAMINA_COST_PERCENT));
+		assertEquals(0.28, TalentModifiers.effect(state, "S19_ammo_pack_gain%"), 1e-9);
+		assertEquals(0.0, TalentModifiers.effect(new CharacterState(), "S19_ammo_pack_gain%"));
+	}
+
+	@Test
 	void percentAndAbsoluteUseSeparateChannelsWhenTheKeyIsShared() {
 		TalentDefinition.Effect percent = new TalentDefinition.Effect(
 				"s07_resistence_gain%", "s07_resistence_gain", "percent", 0.05);

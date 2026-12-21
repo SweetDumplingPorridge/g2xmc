@@ -6,6 +6,7 @@ import java.util.OptionalInt;
 import java.util.Set;
 
 import dev.g2xmc.attachment.AttachmentSlot;
+import dev.g2xmc.talent.TalentModifiers;
 import dev.g2xmc.attachment.Attachments;
 import dev.g2xmc.attachment.WeaponAttachments;
 import dev.g2xmc.data.AttachmentRules;
@@ -164,15 +165,16 @@ public record AttachmentEffects(
 
 	public int magazineCapacity(ServerPlayer player, int baseCapacity) {
 		return Math.max(1, gearCapacity(magazineCapacity(baseCapacity),
-				GearBonus.value(player, GEAR_MAGAZINE_CHANNEL)));
+				GearBonus.value(player, GEAR_MAGAZINE_CHANNEL) + TalentModifiers.effect(player, "S19_ammo_max_gain%")));
 	}
 
 	public static int reserveCapacity(ServerPlayer player, int baseCapacity) {
-		return gearCapacity(baseCapacity, GearBonus.value(player, GEAR_RESERVE_CHANNEL));
+		return gearCapacity(baseCapacity, GearBonus.value(player, GEAR_RESERVE_CHANNEL) + TalentModifiers.effect(player, "S19_ammo_pack_gain%"));
 	}
 
 	public double fireRateWithGear(ServerPlayer player) {
-		return clampScale(fireRate * gearScale(player, GEAR_FIRE_RATE_CHANNEL));
+		return clampScale(fireRate * gearScale(GearBonus.value(player, GEAR_FIRE_RATE_CHANNEL)
+				+ TalentModifiers.effect(player, "s11_shooting_delay_gain%")));
 	}
 
 	public double rangeScaleWithGear(ServerPlayer player) {

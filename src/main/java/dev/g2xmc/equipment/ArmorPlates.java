@@ -72,7 +72,9 @@ public final class ArmorPlates {
 	}
 
 	public static double maximum(ServerPlayer player) {
-		return hasWorn(player) ? capacity(WornGear.raw(player)) : 0.0;
+		if (!hasWorn(player)) return 0.0;
+		return capacity(WornGear.raw(player)) * Math.max(0.0,
+				1.0 + dev.g2xmc.talent.TalentModifiers.effect(player, "04_armor_max_gain%"));
 	}
 
 	public static double remaining(ServerPlayer player) {
@@ -115,7 +117,8 @@ public final class ArmorPlates {
 			return;
 		}
 		ArmorPlateState oldState = stack.get(G2Components.ARMOR_PLATE);
-		if (oldState == null) {
+		if (oldState == null || (oldState.capacity() == capacity && oldState.remaining() >= 0.0
+				&& oldState.remaining() < capacity - EPSILON)) {
 			return;
 		}
 		double remaining = current(stack, capacity);
