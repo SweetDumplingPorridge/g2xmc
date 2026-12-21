@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Build an optional local item icon pack from a supplied icon map without including it in the mod JAR.
+
 - Apply talent bonuses to the affected actions, including rolling, aiming, eating and recovering scrap. Require worn equipment for conditional bonuses and penalties.
 
 - Store real stacks in equipment-granted storage, retain overflow on shrink and require the kit charm in slot twelve.

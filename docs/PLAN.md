@@ -74,6 +74,8 @@ implementation use [the decision log](../DECISIONS.md) and [progress](../PROGRES
 
 - D187 (WP6). Read conditional talent bonuses and penalties on the current action, character and worn equipment.
 
+- D188 (next). [Combat controls, six character kits, emergency treatment and local icon previews](superpowers/plans/2026-12-22-combat-and-emergency.md). Only the local pack tool is implemented in this planning change.
+
 ## 1. Overview
 
 Milestone 1: **skill & weapon data fidelity** (owner instruction, 2026-12-05).
@@ -181,10 +183,10 @@ the defaults below; **each one is a contractual constraint, not a suggestion.**
 | 4 | Third-party libs | **None added.** Gun Core / GeckoLib / SmartBrainLib / YACL stay un-adopted (D1 unchanged) |
 | 5 | Data layer | Stays classpath JSON; datapack override remains out of scope |
 | 6 | Self-built equipment slots | Server-side `Attachment` container + vanilla `Menu`; no third-party slot library |
-| 7 | Skill group layout | Aya has three actions (R, V, N). MMJ has two (R, V). See D176 and D184. |
-| 8 | Art | Placeholder icons only; no pixel reuse from the original game |
+| 7 | Skill group layout | D188 replaces the D176/D184 layout with Q active and G ultimate (three ranks) in combat. The old bindings remain until implementation. |
+| 8 | Art | D188 allows local development previews from user-supplied icons. No original pixels in Git or distributed builds. |
 | 9 | Client GameTest | **Deferred** — it changes `build.gradle` + a source set and is not required to deliver gameplay; recorded as an open gap |
-| 10 | Character names | Only names/assets with decoded evidence are added; `ten`/`yuk` stay explicitly UNKNOWN |
+| 10 | Character names | Use the six-character stock UI_table_ability (D188). Keep unidentified assets and names unassigned. |
 
 ### 7.1 Deliverables per phase
 
