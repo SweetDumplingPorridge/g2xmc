@@ -1,5 +1,6 @@
 package dev.g2xmc.combat;
 
+import dev.g2xmc.block.AmmoPressBlock;
 import dev.g2xmc.data.GameplayData;
 import dev.g2xmc.data.WeaponDefinition;
 import net.minecraft.network.chat.Component;
@@ -10,6 +11,7 @@ import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.Level;
 
 /**
@@ -43,6 +45,19 @@ public final class GunItem extends Item {
 
 	public int magazine() {
 		return this.definition.mc().magazine();
+	}
+
+	// Secondary use with a held item bypasses the block in ServerPlayerGameMode.
+	@Override
+	public InteractionResult useOn(UseOnContext context) {
+		var level = context.getLevel();
+		var pos = context.getClickedPos();
+		if (!context.isSecondaryUseActive() || !level.getBlockState(pos).is(dev.g2xmc.registry.G2Blocks.AMMO_PRESS)) {
+			return super.useOn(context);
+		}
+		if (level.isClientSide()) return InteractionResult.SUCCESS;
+		return context.getPlayer() instanceof ServerPlayer player
+				? AmmoPressBlock.unload(player, context.getItemInHand(), pos) : InteractionResult.FAIL;
 	}
 
 	@Override

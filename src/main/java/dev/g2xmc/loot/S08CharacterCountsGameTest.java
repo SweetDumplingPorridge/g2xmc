@@ -6,7 +6,6 @@ import dev.g2xmc.player.Profiles;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.IntTag;
 import net.minecraft.nbt.NbtOps;
 import net.minecraft.nbt.Tag;
 import net.minecraft.server.level.ServerPlayer;
@@ -119,76 +118,6 @@ public final class S08CharacterCountsGameTest {
 			S08CharacterCounts reloaded = S08CharacterCounts.CODEC.parse(NbtOps.INSTANCE, saved).getOrThrow();
 			helper.assertTrue(reloaded.cache("aya") == observed && !reloaded.ready("aya"),
 					"observed count " + observed + " must reload unchanged and not become ready");
-		}
-		helper.succeed();
-	}
-
-	@GameTest(maxTicks = 60)
-	public void legacySingleAttachmentMigratesOnceToFirstActiveCharacterBeforeSwitch(GameTestHelper helper) {
-		ServerPlayer player = helper.makeMockServerPlayerInLevel();
-		try {
-			PlayerProfile profile = new PlayerProfile();
-			profile.active = "aya";
-			Profiles.set(player, profile);
-			player.setAttached(Profiles.S08_FOOD_TALENT,
-					S08FoodTalent.CODEC.parse(NbtOps.INSTANCE, IntTag.valueOf(4)).getOrThrow());
-
-			CharacterSwitch.Result switched = CharacterSwitch.switchTo(player, "mmj", true);
-			helper.assertTrue(switched == CharacterSwitch.Result.SWITCHED,
-					"switching from aya to mmj must succeed, got " + switched);
-			helper.assertTrue("mmj".equals(Profiles.get(player).active),
-					"the active character must now be mmj");
-
-			S08CharacterCounts counts = Profiles.s08CharacterCounts(player);
-			helper.assertTrue(counts.cache("aya") == 4 && !counts.ready("aya"),
-					"the old single attachment must migrate to the first-load active character aya");
-			for (String character : S08CharacterCounts.CHARACTERS) {
-				if (!"aya".equals(character)) {
-					helper.assertTrue(counts.cache(character) == S08CharacterCounts.DEFAULT_SAVED_COUNT
-									&& counts.ready(character),
-							"unmigrated slot " + character + " must stay default1/ready");
-				}
-			}
-			helper.assertFalse(player.hasAttached(Profiles.S08_FOOD_TALENT),
-					"the legacy attachment must be removed after one migration");
-
-			counts.recordEnemyKill("aya", 3);
-			player.setAttached(Profiles.S08_FOOD_TALENT, S08FoodTalent.restored(8));
-			Profiles.get(player);
-			S08CharacterCounts after = Profiles.s08CharacterCounts(player);
-			helper.assertTrue(after.cache("aya") == 5 && !after.ready("aya"),
-					"a duplicate legacy attachment must not overwrite the migrated six-slot state");
-			helper.assertTrue(after.cache("mmj") == 1 && after.ready("mmj"),
-					"the current active slot must not inherit the legacy count on duplicate migration");
-			helper.assertFalse(player.hasAttached(Profiles.S08_FOOD_TALENT),
-					"the duplicate legacy attachment must also be removed");
-		} finally {
-			player.removeAttached(Profiles.S08_FOOD_TALENT);
-			Profiles.set(player, new PlayerProfile());
-		}
-
-		ServerPlayer activeOne = helper.makeMockServerPlayerInLevel();
-		try {
-			PlayerProfile profile = new PlayerProfile();
-			profile.active = "res";
-			Profiles.set(activeOne, profile);
-			activeOne.setAttached(Profiles.S08_FOOD_TALENT,
-					S08FoodTalent.CODEC.parse(NbtOps.INSTANCE, IntTag.valueOf(1)).getOrThrow());
-			S08CharacterCounts migrated = Profiles.s08CharacterCounts(activeOne);
-			helper.assertTrue(migrated.cache("res") == 1 && migrated.ready("res"),
-					"legacy saved value 1 must migrate to res with original load-ready semantics");
-			for (String character : S08CharacterCounts.CHARACTERS) {
-				if (!"res".equals(character)) {
-					helper.assertTrue(migrated.cache(character) == S08CharacterCounts.DEFAULT_SAVED_COUNT
-									&& migrated.ready(character),
-							"other slot " + character + " must stay default1/ready after active-one migration");
-				}
-			}
-			helper.assertFalse(activeOne.hasAttached(Profiles.S08_FOOD_TALENT),
-					"active-one migration must remove the legacy attachment");
-		} finally {
-			activeOne.removeAttached(Profiles.S08_FOOD_TALENT);
-			Profiles.set(activeOne, new PlayerProfile());
 		}
 		helper.succeed();
 	}

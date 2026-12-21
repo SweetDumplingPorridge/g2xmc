@@ -7,6 +7,13 @@ import com.mojang.authlib.GameProfile;
 
 import dev.g2xmc.G2xmc;
 import dev.g2xmc.block.PersonalStorage;
+import dev.g2xmc.combat.WeaponReserve;
+import dev.g2xmc.combat.WeaponSlots;
+import dev.g2xmc.player.PlayerProfile;
+import dev.g2xmc.player.Profiles;
+import dev.g2xmc.registry.G2Blocks;
+import dev.g2xmc.registry.G2Components;
+import dev.g2xmc.registry.G2Items;
 import io.netty.channel.embedded.EmbeddedChannel;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
@@ -470,17 +477,98 @@ public final class WorkstationGameTest {
 		}
 	}
 
+	@GameTest(maxTicks = 40)
+	public void survivalPressRecyclesCastsAndLoadsOnce(GameTestHelper helper) {
+		ServerPlayer player = connectedPlayer(helper, "press-survival");
+		try {
+			player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+			player.getInventory().clearContent();
+			helper.assertFalse(dev.g2xmc.command.G2Permissions.admin(player.createCommandSourceStack()),
+					"the survival press fixture must not have trial access");
+			BlockPos local = new BlockPos(2, 2, 2);
+			helper.setBlock(local, G2Blocks.AMMO_PRESS);
+			BlockPos pos = helper.absolutePos(local);
+			player.setPos(pos.getX() + 1.5, pos.getY(), pos.getZ() + 0.5);
+			var hit = hitAt(pos);
+			var hand = InteractionHand.MAIN_HAND;
+			Runnable click = () -> player.gameMode.useItemOn(player, helper.getLevel(), player.getItemInHand(hand), hand, hit);
+
+			PlayerProfile profile = Profiles.get(player);
+			profile.scrap = Long.MAX_VALUE - 2;
+			ItemStack batch = new ItemStack(G2Items.AMMO_RECYCLABLE, 3);
+			player.setItemInHand(hand, batch);
+			click.run();
+			helper.assertTrue(profile.scrap == Long.MAX_VALUE - 2 && batch.getCount() == 3 && player.getItemInHand(hand) == batch,
+					"a partial credit must leave the whole stack in hand and the balance unchanged");
+
+			profile.scrap = Long.MAX_VALUE - 3;
+			click.run();
+			helper.assertTrue(profile.scrap == Long.MAX_VALUE && player.getItemInHand(hand).isEmpty(),
+					"an exact fit must consume the stack and fill the balance");
+
+			profile.scrap = 0;
+			player.setItemInHand(hand, new ItemStack(G2Items.AMMO_RECYCLABLE, 3));
+			click.run();
+			helper.assertTrue(player.getItemInHand(hand).isEmpty() && profile.scrap == 3,
+					"three recyclables must pay three material");
+			ItemStack gun = new ItemStack(G2Items.LIGHT_PISTOL);
+			gun.set(G2Components.MAGAZINE, 0);
+			WeaponReserve.set(gun, 0);
+			player.setItemInHand(hand, gun);
+			click.run();
+			helper.assertTrue(profile.scrap == 0 && WeaponReserve.of(gun) == 6, "one paid batch gives six rounds");
+			click.run();
+			helper.assertTrue(profile.scrap == 0 && WeaponReserve.of(gun) == 6, "no free rounds on retry");
+			helper.assertTrue(WeaponSlots.assignHeld(player, 1)
+					&& WeaponSlots.reload(player, 1), "load the crafted rounds");
+			ItemStack loaded = profile.loadout.get(1);
+			helper.assertTrue(loaded.getOrDefault(G2Components.MAGAZINE, -1) == 6 && WeaponReserve.of(loaded) == 0,
+					"reload must consume the exact reserve once");
+
+			ItemStack spare = new ItemStack(G2Items.gunItem("ar")); // Pistol is on reload cooldown.
+			WeaponReserve.set(spare, 6);
+			player.setItemInHand(hand, spare);
+			player.setShiftKeyDown(true);
+			profile.scrap = Long.MAX_VALUE;
+			click.run();
+			helper.assertTrue(WeaponReserve.of(spare) == 6 && profile.scrap == Long.MAX_VALUE,
+					"an unpayable manual unload must leave the reserve intact");
+			profile.scrap = 0;
+			click.run();
+			helper.assertTrue(WeaponReserve.of(spare) == 0 && profile.scrap == 2,
+					"sneak-use on the press must unload six rounds with one material lost");
+		} finally {
+			release(helper, player);
+		}
+		helper.succeed();
+	}
+
 	@GameTest(maxTicks = 100)
 	public void warehouseBlockMenuDispatchesDepositToTheRoutedProvider(GameTestHelper helper) {
 		BlockPos pos = helper.absolutePos(BLOCK_RELATIVE);
 		ServerPlayer player = connectedPlayer(helper, "workstation-warehouse-deposit");
 		try {
-			setAdmin(helper, player, true);
+			player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+			setAdmin(helper, player, false);
 			player.getInventory().clearContent();
 			player.setAttached(PersonalStorage.ATTACHMENT, new PersonalStorage());
-			helper.setBlock(BLOCK_RELATIVE, WorkstationBlocks.WAREHOUSE);
-			standAbove(player, pos);
+			// An operator supplies the block item. There is no survival recipe.
+			helper.setBlock(BLOCK_RELATIVE.below(), Blocks.STONE);
+			player.setPos(pos.getX() + 1.5, pos.getY(), pos.getZ() + 0.5);
+			InteractionHand main = InteractionHand.MAIN_HAND;
+			ItemStack station = new ItemStack(WorkstationBlocks.WAREHOUSE);
+			player.setItemInHand(main, station);
+			player.gameMode.useItemOn(player, helper.getLevel(), station, main, hitAt(pos.below()));
+			helper.assertTrue(player.getMainHandItem().isEmpty()
+							&& helper.getLevel().getBlockState(pos).is(WorkstationBlocks.WAREHOUSE),
+					"survival placement must consume exactly one supplied warehouse");
+			player.gameMode.useItemOn(player, helper.getLevel(), ItemStack.EMPTY, main, hitAt(pos));
+			helper.assertTrue(player.containerMenu == player.inventoryMenu, "placing the station grants no permission");
+
+			setAdmin(helper, player, true);
 			ItemStack hand = new ItemStack(Items.IRON_INGOT, 3);
+			hand.set(net.minecraft.core.component.DataComponents.CUSTOM_NAME,
+					net.minecraft.network.chat.Component.literal("Reserve"));
 			String expectedName = hand.getHoverName().getString();
 			player.setItemInHand(InteractionHand.MAIN_HAND, hand);
 
@@ -501,6 +589,13 @@ public final class WorkstationGameTest {
 					"warehouse row 1 must show the deposited stack, was " + after);
 			helper.assertTrue(menu.getSlot(1).getItem().getHoverName().getString().equals(after),
 					"the block-opened menu must refresh the deposited row label");
+			player.closeContainer();
+			menu = openFromBlock(helper, player, pos);
+			helper.assertTrue(menu.accept(player, menu.applyRequest(1))
+							&& player.getInventory().getItem(0) == hand && hand.getCount() == 3
+							&& hand.getHoverName().getString().equals(expectedName)
+							&& WorkstationActions.label(player, kind, 1).getString().equals(before),
+					"withdrawing must return the original named stack once and clear its row");
 			player.closeContainer();
 			helper.succeed();
 		} finally {

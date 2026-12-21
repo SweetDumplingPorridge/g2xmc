@@ -137,6 +137,7 @@ jar {
 	def projectName = project.name
 	inputs.property "projectName", projectName
 
+	from("THIRD_PARTY_NOTICES.md")
 	from("LICENSE") {
 		rename { "${it}_$projectName" }
 	}

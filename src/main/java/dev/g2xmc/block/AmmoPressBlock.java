@@ -96,9 +96,7 @@ public class AmmoPressBlock extends Block {
 				// Success is "rounds left the gun", not "material was paid": one
 				// leftover round is worth less than a material at the press ratio,
 				// so a legitimate unload can pay nothing.
-				return WeaponReserve.unload(serverPlayer, stack).changed()
-						? sound(level, pos)
-						: InteractionResult.FAIL;
+				return unload(serverPlayer, stack, pos);
 			}
 			return operate(serverPlayer, stack, gun.definition())
 					? sound(level, pos)
@@ -130,6 +128,10 @@ public class AmmoPressBlock extends Block {
 		return sound(level, pos);
 	}
 
+	public static InteractionResult unload(ServerPlayer player, ItemStack gun, BlockPos pos) {
+		return WeaponReserve.unload(player, gun).changed() ? sound(player.level(), pos) : InteractionResult.FAIL;
+	}
+
 	/** Whether the stack is the recyclable ammo item declared in {@code economy.json}. */
 	public static boolean isRecyclable(ItemStack stack) {
 		Identifier id = Identifier.tryParse(GameplayData.economyRules().recycle().item());
@@ -144,7 +146,7 @@ public class AmmoPressBlock extends Block {
 	/**
 	 * Recycles one or more 弹药回收品 into material points.
 	 *
-	 * @return {@code false} when the stack is not recyclable
+	 * @return {@code false} if the stack cannot be recycled or the whole credit does not fit
 	 */
 	public static boolean recycle(ServerPlayer player, ItemStack stack) {
 		if (!isRecyclable(stack)) {
@@ -155,8 +157,13 @@ public class AmmoPressBlock extends Block {
 			return false;
 		}
 		long material = count * GameplayData.economyRules().recycle().scrapPerItem();
+		PlayerProfile profile = Profiles.get(player);
+		if (profile.scrap > Long.MAX_VALUE - material) {
+			player.sendOverlayMessage(Component.literal("弹药原料余额不足以容纳整组回收品"));
+			return false;
+		}
+		Economy.add(profile, EconomyRules.Currency.SCRAP, material);
 		stack.setCount(0);
-		Economy.add(Profiles.get(player), EconomyRules.Currency.SCRAP, material);
 		player.sendOverlayMessage(Component.literal("回收 " + count + " 件弹药回收品 → 弹药原料 +" + material));
 		return true;
 	}
@@ -239,7 +246,7 @@ public class AmmoPressBlock extends Block {
 	 * <p>Static and inventory-free apart from the profile, so a GameTest can drive
 	 * it without a block in the world.
 	 *
-	 * @return {@code false} (with nothing spent) when the reserve is full or the
+	 * @return {@code false} (with nothing spent) when a full batch does not fit or the
 	 *         balance cannot pay
 	 */
 	public static boolean press(Player player, ItemStack gun, WeaponDefinition def) {
@@ -247,8 +254,8 @@ public class AmmoPressBlock extends Block {
 		EconomyRules.Press press = GameplayData.economyRules().press();
 		int cap = WeaponReserve.capacity(player, def, gun);
 		int current = WeaponReserve.of(gun);
-		if (current >= cap) {
-			player.sendSystemMessage(Component.literal("备弹已满（" + current + "/" + cap + "）"));
+		if (cap - current < press.rounds()) {
+			player.sendSystemMessage(Component.literal("备弹空间不足一批（" + current + "/" + cap + "）"));
 			return false;
 		}
 		PlayerProfile profile = Profiles.get(player);
