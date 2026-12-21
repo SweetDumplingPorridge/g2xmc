@@ -114,6 +114,7 @@ public final class GearMenu extends AbstractContainerMenu {
 		return player != null
 				&& player.isAlive()
 				&& !player.isSpectator()
+				&& !dev.g2xmc.combat.CombatState.isActive(player.getUUID())
 				&& G2Permissions.admin(player.createCommandSourceStack());
 	}
 
@@ -152,6 +153,14 @@ public final class GearMenu extends AbstractContainerMenu {
 				&& owner.containerMenu == this
 				&& owner.level() == openedLevel
 				&& allowed(owner);
+	}
+
+	public static final int OPEN_STORAGE = 0;
+
+	@Override
+	public boolean clickMenuButton(Player player, int buttonId) {
+		return buttonId == OPEN_STORAGE && owner != null && stillValid(player)
+				&& getCarried().isEmpty() && GearBackpackMenu.openFor(owner);
 	}
 
 	@Override

@@ -3,6 +3,7 @@ package dev.g2xmc.client.screen;
 import dev.g2xmc.equipment.GearMenu;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
 
@@ -16,6 +17,8 @@ public final class GearScreen extends AbstractContainerScreen<GearMenu> {
 	private static final int TRACK = 0xFF384349;
 	private static final int INNER = 0xFF20282D;
 	private static final int STATUS_Y = 60;
+	private static final int BACKPACK_W = 48;
+	private static final int BACKPACK_H = 14;
 
 	private static final String[] SLOT_KEYS = {
 			"gloves",
@@ -92,6 +95,32 @@ public final class GearScreen extends AbstractContainerScreen<GearMenu> {
 		return row * 6 + col;
 	}
 
+	private int backpackX() {
+		return panelX() + GearMenu.PANEL_W - 8 - BACKPACK_W;
+	}
+
+	private int backpackY() {
+		return panelY() + STATUS_Y - 2;
+	}
+
+	private boolean backpackAt(double mouseX, double mouseY) {
+		int x = backpackX();
+		int y = backpackY();
+		return mouseX >= x && mouseX < x + BACKPACK_W
+				&& mouseY >= y && mouseY < y + BACKPACK_H;
+	}
+
+	@Override
+	public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+		if (event.button() == 0 && backpackAt(event.x(), event.y())) {
+			if (minecraft.gameMode != null && menu.getCarried().isEmpty()) {
+				minecraft.gameMode.handleInventoryButtonClick(menu.containerId, GearMenu.OPEN_STORAGE);
+			}
+			return true;
+		}
+		return super.mouseClicked(event, doubleClick);
+	}
+
 	@Override
 	public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
 		drawPanel(g);
@@ -100,10 +129,18 @@ public final class GearScreen extends AbstractContainerScreen<GearMenu> {
 		int slot = gearSlotAt(mouseX - panelX(), mouseY - panelY());
 		String suffix = slot >= 0 ? "slot." + SLOT_KEYS[slot] : "hint";
 		Component status = Component.translatable(KEY + suffix);
-		g.text(font, clip(status, GearMenu.PANEL_W - 16),
+		g.text(font, clip(status, GearMenu.PANEL_W - 16 - BACKPACK_W - 6),
 				panelX() + 8,
 				panelY() + STATUS_Y,
 				slot >= 0 ? INK : SUB,
 				false);
+
+		int bx = backpackX();
+		int by = backpackY();
+		g.fill(bx, by, bx + BACKPACK_W, by + BACKPACK_H,
+				backpackAt(mouseX, mouseY) ? INK : AMBER);
+		String label = Component.translatable("menu.g2xmc.extra").getString();
+		g.text(font, label,
+				bx + (BACKPACK_W - font.width(label)) / 2, by + 3, FACE, false);
 	}
 }

@@ -8,6 +8,8 @@ import com.mojang.authlib.GameProfile;
 
 import dev.g2xmc.registry.G2Components;
 import dev.g2xmc.registry.G2Items;
+import dev.g2xmc.player.BackpackStorage;
+import dev.g2xmc.combat.CombatState;
 import io.netty.channel.embedded.EmbeddedChannel;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -585,6 +587,201 @@ public final class GearMenuGameTest {
 			leave(helper, admin);
 		}
 		helper.succeed();
+	}
+
+	@GameTest(maxTicks = 100)
+	public void equippedCapacityProtectsOriginalStackAcrossShrinkAndRevocation(GameTestHelper helper) {
+		ServerPlayer p = joinAdmin(helper, "ExtraSlots");
+		try {
+			var def = dev.g2xmc.data.GameplayData.items().get(60);
+			var gear = GearFactory.create(60, 1L);
+			var vanilla = GearSlots.vanilla(def);
+			if (vanilla != null) p.setItemSlot(vanilla, gear);
+			else helper.assertTrue(GearSlots.replace(p, GearSlots.custom(def), gear), "wear item 60");
+			helper.assertTrue(BackpackStorage.capacity(p) >= 1, "raw 49 must grant a real slot");
+			var prior = open(helper, p);
+			helper.assertTrue(prior.clickMenuButton(p, GearMenu.OPEN_STORAGE), "open the storage page");
+			helper.assertTrue(!prior.clickMenuButton(p, GearMenu.OPEN_STORAGE), "reject stale open request");
+			var page = (GearBackpackMenu) p.containerMenu;
+			helper.assertTrue(page.capacity() == BackpackStorage.capacity(p), "sync current capacity");
+			var original = marked(helper, GearFactory.create(112, 171L), "bag", 4);
+			var expected = original.copy();
+			p.getInventory().setItem(0, original);
+			helper.assertTrue(page.clickMenuButton(p, GearBackpackMenu.MAIN_END)
+					&& p.getInventory().getItem(0).isEmpty()
+					&& ItemStack.matches(BackpackStorage.of(p).stack(0), expected), "one exact deposit");
+			helper.assertTrue(!page.clickMenuButton(p, GearBackpackMenu.MAIN_END)
+					&& !page.clickMenuButton(p, GearBackpackMenu.PLAYER_END), "no replay or invalid slot");
+			if (vanilla != null) p.setItemSlot(vanilla, ItemStack.EMPTY);
+			else GearSlots.replace(p, GearSlots.custom(def), ItemStack.EMPTY);
+			page.broadcastChanges();
+			helper.assertTrue(page.capacity() == 0, "removing equipment shrinks capacity");
+			p.getAbilities().instabuild = true;
+			for (int i = 0; i < 36; i++) p.getInventory().setItem(i, new ItemStack(Items.STONE, 64));
+			helper.assertTrue(!page.clickMenuButton(p, 0)
+					&& ItemStack.matches(BackpackStorage.of(p).stack(0), expected), "full creative inventory must not void overflow");
+			p.getInventory().setItem(0, ItemStack.EMPTY);
+			CombatState.set(p.getUUID(), true);
+			helper.assertTrue(!page.clickMenuButton(p, 0), "no transfer during combat");
+			helper.assertTrue(!GearMenu.openFor(p), "no open from command during combat");
+			CombatState.clear(p.getUUID());
+			helper.assertTrue(page.clickMenuButton(p, 0) && BackpackStorage.of(p).isEmpty()
+					&& ItemStack.matches(p.getInventory().getItem(0), expected), "overflow returns unchanged exactly once");
+			helper.assertTrue(!page.clickMenuButton(p, GearBackpackMenu.MAIN_END), "no deposit after shrink");
+			helper.getLevel().getServer().getPlayerList().deop(p.nameAndId());
+			helper.assertTrue(!page.stillValid(p) && !GearBackpackMenu.openFor(p), "revoked permissions close both routes");
+		} finally {
+			CombatState.clear(p.getUUID());
+			leave(helper, p);
+		}
+		helper.succeed();
+	}
+
+	@GameTest(maxTicks = 120)
+	public void storageNetworkPacketsEnforceWindowCombatRevocationAndPreserveStacks(GameTestHelper helper) {
+		ServerPlayer admin = joinAdmin(helper, "PackPackets");
+		try {
+			var def = dev.g2xmc.data.GameplayData.items().get(60);
+			var capacityGear = GearFactory.create(60, 1L);
+			var vanilla = GearSlots.vanilla(def);
+			if (vanilla != null) {
+				admin.setItemSlot(vanilla, capacityGear);
+			} else {
+				helper.assertTrue(GearSlots.replace(admin, GearSlots.custom(def), capacityGear),
+						"capacity gear must be wearable");
+			}
+			helper.assertTrue(BackpackStorage.capacity(admin) >= 1,
+					"worn gear must grant at least one storage slot");
+
+			GearMenu gear = open(helper, admin);
+			int gearWindow = gear.containerId;
+			admin.connection.handleContainerButtonClick(
+					new net.minecraft.network.protocol.game.ServerboundContainerButtonClickPacket(gearWindow, GearMenu.OPEN_STORAGE));
+			helper.assertTrue(admin.containerMenu instanceof GearBackpackMenu,
+					"real open-storage packet must install GearBackpackMenu");
+			GearBackpackMenu page = (GearBackpackMenu) admin.containerMenu;
+			int storageWindow = page.containerId;
+			helper.assertTrue(storageWindow != gearWindow,
+					"storage page must have its own window id");
+
+			ItemStack original = marked(helper, new ItemStack(Items.EMERALD, 37), "packet-37", 4);
+			ItemStack expected = original.copy();
+			admin.getInventory().setItem(0, original);
+			admin.connection.handleContainerButtonClick(
+					new net.minecraft.network.protocol.game.ServerboundContainerButtonClickPacket(storageWindow, GearBackpackMenu.MAIN_END));
+			helper.assertTrue(admin.getInventory().getItem(0).isEmpty()
+							&& ItemStack.matches(BackpackStorage.of(admin).stack(0), expected)
+							&& BackpackStorage.of(admin).stack(0).getCount() == 37,
+					"real store packet must preserve custom NBT, enchantment and count 37");
+
+			admin.connection.handleContainerButtonClick(
+					new net.minecraft.network.protocol.game.ServerboundContainerButtonClickPacket(gearWindow, 0));
+			helper.assertTrue(admin.getInventory().getItem(0).isEmpty()
+							&& ItemStack.matches(BackpackStorage.of(admin).stack(0), expected),
+					"an old window id must not trigger slot 0 on the replacement storage page");
+
+			CombatState.set(admin.getUUID(), true);
+			try {
+				admin.connection.handleContainerButtonClick(
+						new net.minecraft.network.protocol.game.ServerboundContainerButtonClickPacket(storageWindow, 0));
+				helper.assertTrue(admin.containerMenu == admin.inventoryMenu,
+						"combat button packet must close the storage page");
+				helper.assertTrue(admin.getInventory().getItem(0).isEmpty()
+								&& ItemStack.matches(BackpackStorage.of(admin).stack(0), expected),
+						"combat button packet must not withdraw stored items");
+			} finally {
+				CombatState.clear(admin.getUUID());
+			}
+
+			GearMenu reopenedGear = open(helper, admin);
+			admin.connection.handleContainerButtonClick(new net.minecraft.network.protocol.game.ServerboundContainerButtonClickPacket(
+					reopenedGear.containerId, GearMenu.OPEN_STORAGE));
+			helper.assertTrue(admin.containerMenu instanceof GearBackpackMenu,
+					"storage must open again after combat ends");
+			GearBackpackMenu reopened = (GearBackpackMenu) admin.containerMenu;
+			int reopenedWindow = reopened.containerId;
+			admin.connection.handleContainerButtonClick(
+					new net.minecraft.network.protocol.game.ServerboundContainerButtonClickPacket(reopenedWindow, 0));
+			helper.assertTrue(BackpackStorage.of(admin).isEmpty()
+							&& ItemStack.matches(admin.getInventory().getItem(0), expected)
+							&& admin.getInventory().getItem(0).getCount() == 37,
+					"real withdraw packet must return the exact named enchanted stack of 37");
+
+			admin.connection.handleContainerButtonClick(
+					new net.minecraft.network.protocol.game.ServerboundContainerButtonClickPacket(reopenedWindow, GearBackpackMenu.MAIN_END));
+			helper.assertTrue(ItemStack.matches(BackpackStorage.of(admin).stack(0), expected),
+					"second store packet must place the exact stack back");
+			helper.getLevel().getServer().getPlayerList().deop(admin.nameAndId());
+			admin.connection.handleContainerButtonClick(
+					new net.minecraft.network.protocol.game.ServerboundContainerButtonClickPacket(reopenedWindow, 0));
+			helper.assertTrue(!reopened.stillValid(admin)
+							&& !GearBackpackMenu.openFor(admin)
+							&& admin.getInventory().getItem(0).isEmpty()
+							&& ItemStack.matches(BackpackStorage.of(admin).stack(0), expected),
+					"revoked operator must not withdraw or reopen the storage page");
+		} finally {
+			CombatState.clear(admin.getUUID());
+			leave(helper, admin);
+		}
+		helper.succeed();
+	}
+
+	@GameTest(maxTicks = 40)
+	public void backpackAttachmentSurvivesActualServerRespawn(GameTestHelper helper) {
+		ServerPlayer active = joinPlayer(helper, "BagRespawn");
+		try {
+			active.setGameMode(GameType.SURVIVAL);
+			active.getInventory().clearContent();
+
+			ItemStack sword = new ItemStack(Items.DIAMOND_SWORD);
+			marked(helper, sword, "respawn-backpack-sword", 3);
+			active.getInventory().setItem(0, sword);
+			active.getInventory().setItem(1, new ItemStack(Items.COBBLESTONE, 23));
+
+			BackpackStorage.Transfer first = BackpackStorage.empty()
+					.deposit(active.getInventory(), 2, 0);
+			BackpackStorage.Transfer second = first.storage()
+					.deposit(active.getInventory(), 2, 1);
+			helper.assertTrue(first.moved() == 1 && second.moved() == 23
+							&& second.storage() != null,
+					"precondition: both fixture stacks must enter the backpack");
+			active.setAttached(BackpackStorage.ATTACHMENT, second.storage());
+
+			helper.assertTrue(active.getInventory().getItem(0).isEmpty()
+							&& active.getInventory().getItem(1).isEmpty(),
+					"precondition: the vanilla inventory must be empty before death");
+
+			ItemStack expectedSword = BackpackStorage.of(active).stack(0);
+			ItemStack expectedPile = BackpackStorage.of(active).stack(1);
+
+			ServerPlayer old = active;
+			new net.minecraft.network.protocol.game.ServerboundPlayerLoadedPacket().handle(old.connection);
+			old.kill(helper.getLevel());
+			helper.assertFalse(old.isAlive(), "precondition: the connected player died");
+
+			var connection = old.connection;
+			new net.minecraft.network.protocol.game.ServerboundClientCommandPacket(
+					net.minecraft.network.protocol.game.ServerboundClientCommandPacket.Action.PERFORM_RESPAWN)
+					.handle(connection);
+			ServerPlayer reborn = connection.player;
+			active = reborn;
+
+			helper.assertTrue(reborn != null && reborn != old && reborn.isAlive(),
+					"a real death respawn must replace the player with a live ServerPlayer");
+			helper.assertTrue(reborn.getUUID().equals(old.getUUID()),
+					"respawn must keep the player UUID");
+
+			BackpackStorage after = BackpackStorage.of(reborn);
+			helper.assertTrue(ItemStack.matches(after.stack(0), expectedSword),
+					"the named sword must survive actual death respawn");
+			helper.assertTrue(ItemStack.matches(after.stack(1), expectedPile),
+					"the overflow pile count and item must survive actual death respawn");
+			helper.assertTrue(after.stack(2).isEmpty(),
+					"unused backpack slots must remain empty after respawn");
+			helper.succeed();
+		} finally {
+			leave(helper, active);
+		}
 	}
 
 	private static ItemStack marked(GameTestHelper helper, ItemStack stack, String serial, int level) {

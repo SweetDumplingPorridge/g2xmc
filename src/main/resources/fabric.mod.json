@@ -106,6 +106,7 @@
       "dev.g2xmc.workstation.ArmorStationActionsGameTest",
       "dev.g2xmc.block.CommissionBoardBoundaryGameTest",
       "dev.g2xmc.equipment.GearAwarenessGameTest",
+      "dev.g2xmc.player.BackpackStorageGameTest",
       "dev.g2xmc.equipment.GearFactoryGameTest",
       "dev.g2xmc.equipment.WornGearGameTest",
       "dev.g2xmc.loot.GearLootGameTest",
