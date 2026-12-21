@@ -18,6 +18,12 @@ public final class GearAwarenessGameTest {
 		NoiseEvent shot = NoiseEvent.ofPlayer(player, NoiseKind.FIRE, 1.0, 0.5);
 		helper.assertTrue(shot.multiplier() == 0.5,
 				"the existing attachment multiplier must be preserved without worn gear");
+		var state = dev.g2xmc.player.Profiles.get(player).current();
+		state.stats.put("agi", 10);
+		state.stats.put("int", 20);
+		double expected = 0.5 * (1.0 - 10 * 0.0007092 - 20 * 0.0002837);
+		helper.assertTrue(Math.abs(NoiseEvent.ofPlayer(player, NoiseKind.FIRE, 1.0, 0.5).multiplier()
+				- expected) < 1e-8, "count AGI and INT noise reduction before the suppressor");
 		helper.succeed();
 	}
 

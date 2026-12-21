@@ -5,6 +5,7 @@ import java.util.Map;
 import java.util.UUID;
 
 import dev.g2xmc.data.ArmorRules;
+import dev.g2xmc.talent.TalentModifiers;
 import dev.g2xmc.data.GameplayData;
 import dev.g2xmc.equipment.ArmorPlates;
 import dev.g2xmc.equipment.GearBonus;
@@ -48,6 +49,7 @@ public final class G2Armor {
 		}
 		double base = ArmorMath.coverage(activeRules, points);
 		double bonus = ArmorPlates.coverageBonus(player);
+		if (points > 0) bonus += TalentModifiers.effect(player, "S_04_armor_cover_rate_gain%");
 		double max = Math.max(0.0, Math.min(1.0, activeRules.coverageMax()));
 		return Math.max(0.0, Math.min(max, base + bonus));
 	}
@@ -72,22 +74,34 @@ public final class G2Armor {
 	public static double efficiency(ServerPlayer player, DamageKind kind) {
 		double base = ArmorMath.efficiency(rules(), DamageLayer.ARMOR, kind, toughness(player));
 		return DamagePipeline.efficiencyWithBonuses(base,
-				GearBonus.value(player, DamagePipeline.CHANNEL_ARMOR_EFFICIENCY),
+				GearBonus.value(player, DamagePipeline.CHANNEL_ARMOR_EFFICIENCY)
+						+ defense(player, kind, "s04_armor_DEF_"),
 				kindEfficiencyBonus(player, kind));
 	}
 
 	public static double shieldEfficiency(ServerPlayer player, DamageKind kind) {
 		double base = ArmorMath.efficiency(rules(), DamageLayer.SHIELD, kind, 0.0);
 		return DamagePipeline.efficiencyWithBonuses(base,
-				GearBonus.value(player, DamagePipeline.CHANNEL_SHIELD_EFFICIENCY),
+				GearBonus.value(player, DamagePipeline.CHANNEL_SHIELD_EFFICIENCY)
+						+ defense(player, kind, "s05_shield_DEF_"),
 				kindEfficiencyBonus(player, kind));
 	}
 
 	public static double fleshEfficiency(ServerPlayer player, DamageKind kind) {
 		double base = ArmorMath.efficiency(rules(), DamageLayer.FLESH, kind, 0.0);
 		return DamagePipeline.efficiencyWithBonuses(base,
-				GearBonus.value(player, DamagePipeline.CHANNEL_FLESH_EFFICIENCY),
+				GearBonus.value(player, DamagePipeline.CHANNEL_FLESH_EFFICIENCY)
+						+ defense(player, kind, "s03_HP_DEF_"),
 				kindEfficiencyBonus(player, kind));
+	}
+
+	private static double defense(ServerPlayer player, DamageKind kind, String layer) {
+		String suffix = switch (kind) {
+			case MELEE -> "melee_gain%";
+			case RANGED -> "gun_gain%";
+			case MAGIC -> "magic_gain%";
+		};
+		return TalentModifiers.effect(player, layer + suffix);
 	}
 
 	private static double kindEfficiencyBonus(ServerPlayer player, DamageKind kind) {
@@ -106,7 +120,8 @@ public final class G2Armor {
 
 	public static double backstabMultiplier(ServerPlayer player) {
 		return DamagePipeline.damageTakenMultiplier(
-				GearBonus.value(player, DamagePipeline.CHANNEL_BACKSTAB_TAKEN));
+				GearBonus.value(player, DamagePipeline.CHANNEL_BACKSTAB_TAKEN)
+						+ TalentModifiers.effect(player, "s14_back_hit_damage_gain%"));
 	}
 
 	/** Spends pool units; a worn formal chest piece pays from its persistent remaining value. */

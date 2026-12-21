@@ -107,6 +107,10 @@ public record GearSlots(List<ItemStack> slots) {
 		// Class initialisation registers ATTACHMENT.
 	}
 
+	public static boolean hasBackpack(ServerPlayer player) {
+		return accepts(BACK, get(player).slots.get(BACK));
+	}
+
 	public static GearSlots get(Player player) {
 		Objects.requireNonNull(player, "player");
 		return player.getAttachedOrCreate(ATTACHMENT, GearSlots::empty);

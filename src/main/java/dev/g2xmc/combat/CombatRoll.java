@@ -91,7 +91,8 @@ public final class CombatRoll {
 		boolean slide = slideWanted && player.isSprinting();
 		ServerConfig.Combat.Resources resources = ServerConfig.current().combat().resources();
 		double cost = slide ? resources.slideCost() : resources.rollCost();
-		if (!CombatResources.spendStamina(player, cost)) {
+		if (!CombatResources.spendStamina(player, cost,
+				dev.g2xmc.talent.TalentModifiers.effect(player, "s13_rolling_cost_gain%"))) {
 			player.sendOverlayMessage(net.minecraft.network.chat.Component.literal("耐力不足 — 无法翻滚"));
 			return false;
 		}

@@ -72,6 +72,8 @@ implementation use [the decision log](../DECISIONS.md) and [progress](../PROGRES
 
 - D186 (WP4d). Store real stacks in equipment-granted storage, retain overflow on shrink and require the kit charm in slot twelve.
 
+- D187 (WP6). Read conditional talent bonuses and penalties on the current action, character and worn equipment.
+
 ## 1. Overview
 
 Milestone 1: **skill & weapon data fidelity** (owner instruction, 2026-12-05).

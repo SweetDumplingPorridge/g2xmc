@@ -95,7 +95,7 @@ public final class WeaponSwap {
 		int from = current < 0 ? WeaponLoadout.MAIN_FIRST : current;
 		ACTIVE.put(player.getUUID(), new Swap(slot, swapTicks(player, from, slot)));
 		// The sights always come down when the weapon changes.
-		AimState.clear(player.getUUID());
+		AimState.clear(player);
 		return true;
 	}
 
@@ -112,7 +112,7 @@ public final class WeaponSwap {
 			return;
 		}
 		ACTIVE.put(player.getUUID(), new Swap(slot, 0));
-		AimState.clear(player.getUUID());
+		AimState.clear(player);
 	}
 
 	/** Counts the draw down. Called once per server tick for combat players. */
@@ -198,7 +198,7 @@ public final class WeaponSwap {
 		}
 		if (activeSlot(player) >= 0) {
 			ACTIVE.put(player.getUUID(), new Swap(-1, 0));
-			AimState.clear(player.getUUID());
+			AimState.clear(player);
 			return -1;
 		}
 		int first = WeaponSlots.loadout(player).firstOccupied();

@@ -26,7 +26,7 @@ import net.minecraft.world.level.Level;
  * {@link Item.Properties#food} installs.
  *
  * <p>HP restore uses the decoded {@code use_food_self} formula through
- * {@link S08FoodHeal}: {@code HP_max * (0.05 + S3_on * 0.02)} with the original
+ * {@link S08FoodHeal}: {@code HP_max * (0.05 + S3_on * 0.02) * (1 + foodGain)} with the original
  * clamp. {@code special_003} is the verified talent used as the {@code S3_on}
  * proxy. The item is server-authoritative; the client only starts the vanilla
  * use animation.
@@ -92,7 +92,8 @@ public final class S08FoodItem extends Item {
 	private static void applyHeal(ServerPlayer player) {
 		double hpMax = player.getMaxHealth();
 		double amount = GearChannelMath.incomingHealing(S08FoodHeal.amount(
-				hpMax, 0.0, 0.0, 0.0, hasSpecialFoodTalent(player)),
+				hpMax, dev.g2xmc.talent.TalentModifiers.effect(player, S08FoodHeal.FOOD_HEALING_TALENT_KEY),
+				0.0, 0.0, hasSpecialFoodTalent(player)),
 				GearBonus.value(player, GearChannelMath.HEALING_RECEIVED));
 		S08FoodHeal.ResetResult result = S08FoodHeal.applyFoodHeal(
 				player.getHealth(), hpMax, amount, true, false, false, false);

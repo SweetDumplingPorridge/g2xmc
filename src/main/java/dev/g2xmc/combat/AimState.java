@@ -65,6 +65,7 @@ public final class AimState {
 			return false;
 		}
 		aim.aiming = aiming;
+		dev.g2xmc.character.Characters.applyAimSpeed(player, aiming);
 		aim.elapsed = 0;
 		return true;
 	}
@@ -92,7 +93,7 @@ public final class AimState {
 		}
 		// A downed player's sights drop immediately rather than freezing mid-raise.
 		if (!aim.aiming || Downed.isDowned(player)) {
-			AIM.remove(player.getUUID());
+			clear(player);
 			return;
 		}
 		if (aim.elapsed < ServerConfig.current().combat().aim().raiseTicks()) {
@@ -138,13 +139,26 @@ public final class AimState {
 	public static double spread(ServerPlayer player, int slot, WeaponDefinition.Mc mc, double adsMultiplier) {
 		double raise = progress(player, slot);
 		double ads = mc.spreadAdsDegrees() * adsMultiplier;
-		return spread(mc.spreadDegrees(), ads, raise, isStill(player));
+		double cone = spread(mc.spreadDegrees(), ads, raise, isStill(player));
+		if (raise < 1.0 || cone == 0.0) return cone;
+		// At full aim only movement separates the current cone from the still one.
+		return cone * Math.max(0, 1 - dev.g2xmc.talent.TalentModifiers.effect(player,
+				"s11_shooting_spread_movement_gain%"));
 	}
 
 	/** True when the player's horizontal speed is below {@link #STILL_SPEED_SQR}. */
 	public static boolean isStill(ServerPlayer player) {
 		return player.getDeltaMovement().horizontalDistanceSqr()
 				<= ServerConfig.current().combat().aim().stillSpeedSqr();
+	}
+
+	public static boolean isAiming(ServerPlayer player) {
+		Aim aim = AIM.get(player.getUUID());
+		return aim != null && aim.aiming;
+	}
+
+	public static void clear(ServerPlayer player) {
+		if (clear(player.getUUID()) != 0) dev.g2xmc.character.Characters.applyAimSpeed(player, false);
 	}
 
 	public static int clear(UUID player) {

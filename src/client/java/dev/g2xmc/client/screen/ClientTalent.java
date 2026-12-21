@@ -14,6 +14,11 @@ import dev.g2xmc.net.TalentSyncPayload;
  */
 public final class ClientTalent {
 	private static int points;
+	private static double foodGain;
+
+	public static double foodGain() {
+		return foodGain;
+	}
 	private static final List<TalentSyncPayload.Entry> LEVELS = new ArrayList<>();
 
 	private ClientTalent() {
@@ -23,6 +28,10 @@ public final class ClientTalent {
 		points = payload.points();
 		LEVELS.clear();
 		LEVELS.addAll(payload.levels());
+		var snapshot = new dev.g2xmc.player.CharacterState();
+		for (var entry : LEVELS) snapshot.talents.put(entry.id(), entry.level());
+		foodGain = dev.g2xmc.talent.TalentModifiers.effect(snapshot,
+				dev.g2xmc.loot.S08FoodHeal.FOOD_HEALING_TALENT_KEY);
 	}
 
 	public static TalentSyncPayload snapshot() {
@@ -35,6 +44,7 @@ public final class ClientTalent {
 
 	public static void reset() {
 		points = 0;
+		foodGain = 0;
 		LEVELS.clear();
 	}
 }

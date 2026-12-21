@@ -34,7 +34,7 @@ public final class GearChannels {
 
 	private static final double MAX_HEALTH_SCALE = 20.0 / (282.0 * 5.0);
 	private static final double STAMINA_SCALE = 100.0 / (282.0 * 5.0);
-	private static final double SHIELD_SCALE = 40.0 / (282.0 * 3.0);
+	public static final double SHIELD_SCALE = 40.0 / (282.0 * 3.0);
 
 	private GearChannels() {
 	}

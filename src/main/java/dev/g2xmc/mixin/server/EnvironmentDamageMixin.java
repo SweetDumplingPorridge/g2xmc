@@ -29,6 +29,10 @@ public abstract class EnvironmentDamageMixin {
 				|| !CombatState.isActive(player.getUUID())) {
 			return amount;
 		}
-		return (float) (amount * G2Armor.environmentalMultiplier(player));
+		double multiplier = G2Armor.environmentalMultiplier(player);
+		if (source.is(net.minecraft.world.damagesource.DamageTypes.FALL)) {
+			multiplier *= Math.max(0.0, 1 + dev.g2xmc.talent.TalentModifiers.effect(player, "s02_fall_DMG_gain%"));
+		}
+		return (float) (amount * multiplier);
 	}
 }

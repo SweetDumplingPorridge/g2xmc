@@ -9,9 +9,7 @@ import dev.g2xmc.data.FormalS08FoodTable;
  *
  * <p>Only the short {@code type_text} line containing {@code {X}} is shown; the
  * remaining description lines are skipped so long text cannot flood or truncate
- * the tooltip. The percentage reuses {@link S08FoodHeal#formatTypeText} with
- * zero skill/equipment/suit gain: 5% by default, 7% when the existing
- * {@code special_003} talent has level &gt; 0.
+ * the tooltip. The client uses the same talent gain as the server.
  */
 public final class S08FoodTooltip {
 	public static final String S3_TALENT_ID = "special_003";
@@ -28,19 +26,27 @@ public final class S08FoodTooltip {
 	}
 
 	public static Optional<String> lineFor(int globalId, boolean s3On) {
+		return lineFor(globalId, s3On, 0);
+	}
+
+	public static Optional<String> lineFor(int globalId, boolean s3On, double foodGain) {
 		FormalS08FoodTable.Entry entry = FormalS08FoodTable.current().entry(globalId);
 		if (entry == null) {
 			return Optional.empty();
 		}
-		return formatLine(entry.typeText(), s3On);
+		return formatLine(entry.typeText(), s3On, foodGain);
 	}
 
 	public static Optional<String> formatLine(String typeText, boolean s3On) {
+		return formatLine(typeText, s3On, 0);
+	}
+
+	private static Optional<String> formatLine(String typeText, boolean s3On, double foodGain) {
 		String line = shortPlaceholderLine(typeText);
 		if (line.isEmpty()) {
 			return Optional.empty();
 		}
-		return Optional.of(S08FoodHeal.formatTypeText(line, 0.0, 0.0, 0.0, s3On));
+		return Optional.of(S08FoodHeal.formatTypeText(line, foodGain, 0.0, 0.0, s3On));
 	}
 
 	private static String shortPlaceholderLine(String typeText) {

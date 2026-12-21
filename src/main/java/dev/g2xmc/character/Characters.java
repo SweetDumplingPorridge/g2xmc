@@ -175,9 +175,9 @@ public final class Characters {
 
 		double maxHealth = dev.g2xmc.stats.StatMath.channel(stats,
 				dev.g2xmc.stats.StatChannel.MAX_HEALTH_FLAT)
-				+ dev.g2xmc.talent.TalentModifiers.value(state, dev.g2xmc.stats.StatChannel.MAX_HEALTH_FLAT);
+				+ dev.g2xmc.talent.TalentModifiers.equippedValue(player, state, dev.g2xmc.stats.StatChannel.MAX_HEALTH_FLAT);
 		add(player, Attributes.MAX_HEALTH, "talent/health",
-				dev.g2xmc.talent.TalentModifiers.value(state, dev.g2xmc.stats.StatChannel.MAX_HEALTH_PERCENT),
+				dev.g2xmc.talent.TalentModifiers.equippedValue(player, state, dev.g2xmc.stats.StatChannel.MAX_HEALTH_PERCENT),
 				AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL);
 		add(player, Attributes.MAX_HEALTH, "gear/health",
 				dev.g2xmc.equipment.GearChannelMath.healthMultiplier(
@@ -209,21 +209,32 @@ public final class Characters {
 
 		// Talent channels that map onto vanilla attributes (see TalentModifiers).
 		add(player, Attributes.MOVEMENT_SPEED, "talent/movement_speed",
-				dev.g2xmc.talent.TalentModifiers.value(state,
+				dev.g2xmc.talent.TalentModifiers.equippedValue(player, state,
 						dev.g2xmc.stats.StatChannel.MOVEMENT_SPEED_PERCENT),
 				AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL);
 		add(player, Attributes.ATTACK_DAMAGE, "talent/melee_damage",
-				dev.g2xmc.talent.TalentModifiers.value(state,
+				dev.g2xmc.talent.TalentModifiers.equippedValue(player, state,
 						dev.g2xmc.stats.StatChannel.MELEE_DAMAGE_PERCENT),
 				AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL);
 		add(player, Attributes.ATTACK_SPEED, "talent/attack_speed",
-				dev.g2xmc.talent.TalentModifiers.value(state,
+				dev.g2xmc.talent.TalentModifiers.equippedValue(player, state,
 						dev.g2xmc.stats.StatChannel.ATTACK_SPEED_PERCENT),
 				AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL);
+
+		applyAimSpeed(player, dev.g2xmc.combat.AimState.isAiming(player));
 
 		// Keep health inside the new maximum after a max-health change.
 		if (player.getHealth() > player.getMaxHealth()) {
 			player.setHealth(player.getMaxHealth());
+		}
+	}
+
+	public static void applyAimSpeed(ServerPlayer player, boolean aiming) {
+		remove(player, Attributes.MOVEMENT_SPEED, "talent/aim_speed");
+		if (aiming) {
+			add(player, Attributes.MOVEMENT_SPEED, "talent/aim_speed",
+					dev.g2xmc.talent.TalentModifiers.effect(player, "s01_movement_speed_aim_gain%"),
+					AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL);
 		}
 	}
 

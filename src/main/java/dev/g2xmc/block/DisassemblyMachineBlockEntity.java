@@ -71,7 +71,10 @@ public class DisassemblyMachineBlockEntity extends BlockEntity implements Worldl
 		if (base <= 0 || stack.is(dev.g2xmc.registry.G2Items.AMMO_RECYCLABLE)) {
 			return base;
 		}
-		double rate = GearBonus.value(player, RAW_RECYCLE_RATE_CHANNEL);
+		// The talent text and equipment channel 50 both specify scrap recovery.
+		double rate = GearBonus.value(player, RAW_RECYCLE_RATE_CHANNEL)
+				+ dev.g2xmc.talent.TalentModifiers.effect(player, "S_20_make_bullet_rate%_gain%");
+		if (rate < 0) return Math.max(1L, base - (long) Math.floor(-rate * base));
 		if (!(rate > 0.0) || !Double.isFinite(rate)) {
 			return base;
 		}

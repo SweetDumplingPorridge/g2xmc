@@ -143,7 +143,8 @@ public final class G2xmcClient implements ClientModInitializer {
 						.mapToInt(entry -> entry.level())
 						.max()
 						.orElse(0);
-				dev.g2xmc.loot.S08FoodTooltip.lineFor(globalId, special003Level)
+				dev.g2xmc.loot.S08FoodTooltip.lineFor(globalId, special003Level > 0,
+						dev.g2xmc.client.screen.ClientTalent.foodGain())
 						.ifPresent(line -> lines.add(
 								net.minecraft.network.chat.Component.literal(line)));
 			}

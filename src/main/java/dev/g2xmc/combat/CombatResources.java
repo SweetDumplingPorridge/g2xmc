@@ -117,7 +117,7 @@ public final class CombatResources {
 	private static double channel(ServerPlayer player, StatChannel channel) {
 		CharacterState state = Profiles.get(player).current();
 		return StatMath.channel(EffectiveStats.of(player, state), channel)
-				+ TalentModifiers.value(state, channel);
+				+ TalentModifiers.equippedValue(player, state, channel);
 	}
 
 	/**
@@ -142,6 +142,10 @@ public final class CombatResources {
 			return 0.0;
 		}
 		double flat = channel(player, StatChannel.SHIELD_FLAT);
+		if (dev.g2xmc.equipment.GearSlots.hasBackpack(player)) {
+			flat += dev.g2xmc.equipment.GearChannels.SHIELD_SCALE
+					* TalentModifiers.effect(player, "S_05_shield_max_gain_bag_equip_only");
+		}
 		double percent = channel(player, StatChannel.SHIELD_CAPACITY_PERCENT);
 		return Math.max(0.0, flat * Math.max(0.0, 1.0 + percent));
 	}
@@ -149,6 +153,7 @@ public final class CombatResources {
 	public static double shieldArcDegrees(ServerPlayer player) {
 		double extra = ShieldGenerator.isActive(player)
 				? channel(player, StatChannel.SHIELD_ANGLE_DEGREES)
+						+ (Profiles.get(player).current().talentLevel("survival_122") > 0 ? 30.0 : 0.0)
 				: 0.0;
 		return Math.max(0.0, Math.min(360.0, config().shieldArcDegrees() + extra));
 	}
@@ -215,7 +220,11 @@ public final class CombatResources {
 	 * @return {@code false} (and no charge) when the player cannot afford it
 	 */
 	public static boolean spendStamina(ServerPlayer player, double baseCost) {
-		double percent = channel(player, StatChannel.STAMINA_COST_PERCENT);
+		return spendStamina(player, baseCost, 0.0);
+	}
+
+	static boolean spendStamina(ServerPlayer player, double baseCost, double actionBonus) {
+		double percent = channel(player, StatChannel.STAMINA_COST_PERCENT) + actionBonus;
 		double cost = Math.max(0.0, baseCost * (1.0 + percent));
 		Pool pool = pool(player);
 		if (pool.stamina < cost) {
@@ -362,7 +371,13 @@ public final class CombatResources {
 		}
 		if (pool.pain > 0) {
 			double delay = channel(player, StatChannel.PAIN_DECAY_DELAY_PERCENT);
-			double rate = painRecoveryRate(config().painDecayPerSecond(), delay);
+			// MC drains immediately. Express the signed seconds against a full bar,
+			// retaining the same 10% minimum interval as equipment channel 42.
+			double base = config().painDecayPerSecond();
+			if (pool.painMax > 0) {
+				delay += TalentModifiers.effect(player, "s07_resistence_reset_delay_gain") * base / pool.painMax;
+			}
+			double rate = painRecoveryRate(base, delay);
 			drainPain(player, rate * seconds);
 		}
 		updatePainStun(player);

@@ -315,4 +315,29 @@ public final class CombatBackpackGameTest {
 
 		helper.succeed();
 	}
+
+	@GameTest(maxTicks = 60)
+	public void automaticSupportTalentBoostsActualFoodAndTooltip(GameTestHelper helper) {
+		ServerPlayer player = prepare(helper);
+		try {
+			var state = Profiles.get(player).current();
+			state.talents.put("support_123", 1);
+			player.setHealth(10);
+			ItemStack stack = new ItemStack(s08Food(), 2);
+			player.setItemInHand(InteractionHand.MAIN_HAND, stack);
+			helper.assertTrue(stack.getItem().use(player.level(), player, InteractionHand.MAIN_HAND)
+					== InteractionResult.CONSUME, "start eating with the support talent");
+			stack.finishUsingItem(player.level(), player);
+			helper.assertTrue(Math.abs(player.getHealth() - 11.3) < 1e-4 && stack.getCount() == 1,
+					"support 123 grants 30% more healing once, not 30 percentage points");
+			double bonus = dev.g2xmc.talent.TalentModifiers.effect(state,
+					dev.g2xmc.loot.S08FoodHeal.FOOD_HEALING_TALENT_KEY);
+			helper.assertTrue(dev.g2xmc.loot.S08FoodTooltip.lineFor(668, false, bonus)
+					.orElseThrow().contains("7%"), "6.5 percent rounds to 7 on the tooltip");
+		} finally {
+			player.stopUsingItem();
+			WeaponSlots.setCombat(player, false);
+		}
+		helper.succeed();
+	}
 }
