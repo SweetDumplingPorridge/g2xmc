@@ -56,6 +56,8 @@ implementation use [the decision log](../DECISIONS.md) and [progress](../PROGRES
 
 - D179 (WP5a). Camp terminals now use the world ledger and persistent player receipts. Purchases remain restricted to administrators for testing.
 
+- D180 (WP5b). Read camp.standardFee once per new camp ledger. Legacy worlds retain their historical 40-credit fee.
+
 ## 1. Overview
 
 Milestone 1: **skill & weapon data fidelity** (owner instruction, 2026-12-05).

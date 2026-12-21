@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Read camp.standardFee once per new camp ledger. Legacy worlds retain their historical 40-credit fee.
+
 - Camp terminals now use the world ledger and persistent player receipts. Purchases remain restricted to administrators for testing.
 
 - Operators open the twelve-slot equipment menu with /g2 gear open. Equipped affixes and formal sets feed effective attributes. Credited kills and field chests roll gear using the registered quality and level gates. Generated worldgen JSON uses LF for byte-identical verification on Windows.

@@ -217,7 +217,13 @@ public final class CampSavedData extends SavedData {
 			Codec.unboundedMap(Codec.STRING, Codec.STRING.listOf()).optionalFieldOf("authorized", Map.of())
 					.forGetter(CampSavedData::authorizedView),
 			lenientList(RECEIPT_CODEC, "receipt").optionalFieldOf("receipts", List.of())
-					.forGetter(d -> new ArrayList<>(d.receipts.values()))
+					.forGetter(d -> new ArrayList<>(d.receipts.values())),
+			Codec.LONG.comapFlatMap(value -> value > 0L && value <= Integer.MAX_VALUE
+					? com.mojang.serialization.DataResult.success(value)
+					: com.mojang.serialization.DataResult.<Long>error(() -> "invalid camp standard_fee"),
+					java.util.function.Function.identity())
+					.optionalFieldOf("standard_fee", CampPurchases.STANDARD_FEE)
+					.forGetter(CampSavedData::standardFee)
 	).apply(i, CampSavedData::fromCodec));
 
 	public static final SavedDataType<CampSavedData> TYPE = new SavedDataType<>(
@@ -239,7 +245,18 @@ public final class CampSavedData extends SavedData {
 	/** Receipts that were already complete in the file this instance was loaded from. */
 	private final Set<UUID> completeAtLoad = new HashSet<>();
 
+	private final long standardFee;
+
 	public CampSavedData() {
+		this(dev.g2xmc.config.ServerConfig.current().initialCampFee());
+	}
+
+	private CampSavedData(long standardFee) {
+		this.standardFee = standardFee;
+	}
+
+	public long standardFee() {
+		return standardFee;
 	}
 
 	/** The world id this ledger belongs to. */
@@ -455,8 +472,8 @@ public final class CampSavedData extends SavedData {
 	}
 
 	private static CampSavedData fromCodec(UUID world, List<String> claimed, List<Camp> camps,
-			Map<String, List<String>> authorized, List<Receipt> receipts) {
-		CampSavedData data = new CampSavedData();
+			Map<String, List<String>> authorized, List<Receipt> receipts, long standardFee) {
+		CampSavedData data = new CampSavedData(standardFee);
 		// The sentinel means "the save did not carry a usable world id"; minting one keeps
 		// the ledger usable instead of discarding it.
 		data.worldId = world.equals(new UUID(0, 0)) ? UUID.randomUUID() : world;
@@ -469,7 +486,7 @@ public final class CampSavedData extends SavedData {
 		for (Receipt receipt : receipts) {
 			if (!data.worldId.equals(receipt.worldId())
 					|| (receipt.kind() == FeeKind.FIRST_FREE ? receipt.fee() != 0
-							: receipt.fee() != CampPurchases.STANDARD_FEE || receipt.giftDue())) {
+							: receipt.fee() != data.standardFee() || receipt.giftDue())) {
 				G2xmc.LOGGER.warn("camp ledger: ignoring foreign or invalid receipt {}", receipt.settlementId());
 				continue;
 			}

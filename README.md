@@ -1,6 +1,6 @@
 # G2 Depart × Minecraft
 
-> WP5a · D179　管理员可登记营地、在终端试购设施，登录时核对世界账本和玩家付款记录。
+> WP5b · D180　营地首次建账时读取 camp.standardFee，旧档和默认值均为 40 信用点，后续配置变化不改价。
 
 [![Build](https://github.com/SweetDumplingPorridge/g2xmc/actions/workflows/build.yml/badge.svg)](https://github.com/SweetDumplingPorridge/g2xmc/actions/workflows/build.yml)
 [![GameTest](https://github.com/SweetDumplingPorridge/g2xmc/actions/workflows/gametest.yml/badge.svg)](https://github.com/SweetDumplingPorridge/g2xmc/actions/workflows/gametest.yml)
@@ -50,7 +50,7 @@ python tools/structures/gen_field_sites.py --check
 
 正式品质掉落已按 D178 接到侵染怪击杀和野外箱。按 D134 不引入自创保底。
 
-**营地测试**　管理员使用 `/g2 camp register` 登记营地，在营地终端测试设施购买。首免按世界和设施类型记录，付费使用信用点。仅限管理员测试。隔离验收脚本 `python tools/camp_acceptance.py` 需要 `CAMP_EULA_FILE` 指向已同意的服务器 EULA 文件。
+**营地测试**　管理员使用 `/g2 camp register` 登记营地，在营地终端测试设施购买。首免按世界和设施类型记录，付费使用信用点。仅限管理员测试。首次建账前可在 `config/g2xmc-server.json` 设置 `{"camp":{"standardFee":40}}`，旧账本不重新定价。隔离验收脚本 `python tools/camp_acceptance.py` 需要 `CAMP_EULA_FILE` 指向已同意的服务器 EULA 文件。
 
 **还没做**：畸变肢体（等外部模型）、护甲消耗和工作台接线、
 其余 P5 工作方块（狸猫超市 / 仓库 / 洗点 / 护甲台 / 武器台 / 委托板）、
@@ -82,8 +82,8 @@ python tools/structures/gen_field_sites.py --check
 export JAVA_HOME=/path/to/jdk-25   # Windows: 指向 JDK 25 安装目录
 
 ./gradlew build          # 编译 + 单元测试 + 打包
-./gradlew test           # 仅单元测试（548 项 / 62 个测试类）
-./gradlew runGameTest    # 无头 GameTest 服务器（433 项 required）
+./gradlew test           # 仅单元测试（554 项 / 63 个测试类）
+./gradlew runGameTest    # 无头 GameTest 服务器（434 项 required）
 python tools/gameplay/generate_items.py --check  # 核对物品表、语言、定义和占位模型。省略 --check 可重新生成
 python -m unittest discover -s tools/gameplay/tests   # Python 回归（82 项）
 ```

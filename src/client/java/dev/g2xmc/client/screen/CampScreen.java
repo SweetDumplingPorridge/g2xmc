@@ -1,7 +1,6 @@
 package dev.g2xmc.client.screen;
 
 import dev.g2xmc.world.camp.CampMenu;
-import dev.g2xmc.world.camp.CampPurchases;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
@@ -82,7 +81,7 @@ public final class CampScreen extends AbstractContainerScreen<CampMenu> {
 		if (menu.firstFree(index)) {
 			return "首次免费";
 		}
-		return CampPurchases.STANDARD_FEE + " 信用点";
+		return menu.price(index) + " 信用点";
 	}
 
 	private Component statusText() {
