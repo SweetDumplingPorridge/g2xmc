@@ -98,6 +98,8 @@
       "dev.g2xmc.combat.EnvironmentDamageGameTest",
       "dev.g2xmc.workstation.ArmorStationActionsGameTest",
       "dev.g2xmc.block.CommissionBoardBoundaryGameTest",
+      "dev.g2xmc.block.EconomyRewardChannelsGameTest",
+      "dev.g2xmc.player.ResearchGameTest",
       "dev.g2xmc.equipment.GearFactoryGameTest",
       "dev.g2xmc.equipment.WornGearGameTest",
       "dev.g2xmc.loot.GearLootGameTest",

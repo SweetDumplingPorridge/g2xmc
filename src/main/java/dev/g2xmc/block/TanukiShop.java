@@ -364,6 +364,7 @@ public final class TanukiShop {
 			Economy.add(profile, EconomyRules.Currency.CREDITS, price);
 			return false;
 		}
+		dev.g2xmc.player.CreditSpendReward.record(player, price);
 		return true;
 	}
 

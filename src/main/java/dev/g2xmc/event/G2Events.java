@@ -140,10 +140,14 @@ public final class G2Events {
 			if (!(source.getEntity() instanceof ServerPlayer killer) || !(entity instanceof Mob)) {
 				return;
 			}
+			double multiplier = entity instanceof dev.g2xmc.entity.NecromorphMob
+					? dev.g2xmc.player.RewardBonuses.multiplier(killer, 47)
+					: 1.0;
 			// awardExp owns the level-up side effects *and* the single publish entry,
 			// so the talent screen sees the new point immediately instead of after a
 			// relog (the old code only re-applied attributes here).
-			dev.g2xmc.player.Progression.awardExp(killer, EXP_PER_KILL);
+			// Channel 47 stays on real enemy rewards, not commission or fixed-exp buys.
+			dev.g2xmc.player.Progression.awardExp(killer, EXP_PER_KILL * multiplier);
 		});
 	}
 

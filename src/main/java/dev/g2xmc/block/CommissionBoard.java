@@ -10,6 +10,7 @@ import com.mojang.serialization.codecs.RecordCodecBuilder;
 
 import dev.g2xmc.G2xmc;
 import dev.g2xmc.data.EconomyRules;
+import dev.g2xmc.data.WorkstationRules;
 import dev.g2xmc.entity.NecromorphMob;
 import dev.g2xmc.entity.Necromorphs;
 import dev.g2xmc.player.Economy;
@@ -40,9 +41,9 @@ import net.minecraft.world.entity.monster.zombie.Zombie;
 public final class CommissionBoard {
 	public static final int ENTRIES = 3;
 	public static final int REROLL_INDEX = ENTRIES;
-	public static final long REROLL_COST = 200L;
+	public static final long REROLL_COST = WorkstationRules.COMMISSION.rerollCost();
 	public static final long TICKS_PER_DAY = 24_000L;
-	public static final long BASE_DAILY_TECH = 200L;
+	public static final long BASE_DAILY_TECH = WorkstationRules.COMMISSION.baseDailyTech();
 	public static final long TALENT_DAILY_TECH = 100L;
 	public static final String DAILY_TECH_TALENT = "support_035";
 
@@ -110,9 +111,18 @@ public final class CommissionBoard {
 	}
 
 	private enum Difficulty {
-		SIMPLE(5, 300L, 30L, 200.0),
-		NORMAL(12, 700L, 60L, 500.0),
-		HARD(25, 1500L, 120L, 1200.0);
+		SIMPLE(WorkstationRules.COMMISSION.simple().required(),
+				WorkstationRules.COMMISSION.simple().credits(),
+				WorkstationRules.COMMISSION.simple().tech(),
+				WorkstationRules.COMMISSION.simple().exp()),
+		NORMAL(WorkstationRules.COMMISSION.normal().required(),
+				WorkstationRules.COMMISSION.normal().credits(),
+				WorkstationRules.COMMISSION.normal().tech(),
+				WorkstationRules.COMMISSION.normal().exp()),
+		HARD(WorkstationRules.COMMISSION.hard().required(),
+				WorkstationRules.COMMISSION.hard().credits(),
+				WorkstationRules.COMMISSION.hard().tech(),
+				WorkstationRules.COMMISSION.hard().exp());
 
 		private final int required;
 		private final long credits;
@@ -229,6 +239,7 @@ public final class CommissionBoard {
 	 * per world day. Paid rerolls never grant it again.
 	 */
 	public static void onDaily(ServerPlayer player) {
+		if (player != null) dev.g2xmc.player.CreditSpendReward.tryPending(player);
 		if (player == null) {
 			return;
 		}
@@ -292,6 +303,7 @@ public final class CommissionBoard {
 			}
 			state.revision++;
 			rollInto(state, player, today, state.revision);
+			dev.g2xmc.player.CreditSpendReward.record(player, REROLL_COST);
 			return true;
 		}
 		if (index < 0 || index >= ENTRIES) {

@@ -1,0 +1,14 @@
+{
+  "schema": 1,
+  "note": "MC adaptation (D173/D183): commission reward tiers, reroll fee, base daily tech and armor-bench level price are trial values without decoded original data. Defaults match the values previously hardcoded.",
+  "commission": {
+    "rerollCost": 200,
+    "baseDailyTech": 200,
+    "simple": { "required": 5, "credits": 300, "tech": 30, "exp": 200.0 },
+    "normal": { "required": 12, "credits": 700, "tech": 60, "exp": 500.0 },
+    "hard": { "required": 25, "credits": 1500, "tech": 120, "exp": 1200.0 }
+  },
+  "armor": {
+    "levelCostTech": 100
+  }
+}

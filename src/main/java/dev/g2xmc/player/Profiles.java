@@ -12,6 +12,13 @@ import net.minecraft.world.entity.player.Player;
 
 /** Attachment wiring for {@link PlayerProfile}. */
 public final class Profiles {
+	public static final AttachmentType<Long> CREDIT_SPEND_REWARD = AttachmentRegistry
+			.<Long>builder()
+			.persistent(com.mojang.serialization.Codec.LONG)
+			.copyOnDeath()
+			.initializer(() -> 0L)
+			.buildAndRegister(G2xmc.id("credit_spend_reward"));
+
 	public static final AttachmentType<PlayerProfile> PROFILE = AttachmentRegistry
 			.<PlayerProfile>builder()
 			.persistent(PlayerProfile.CODEC)
