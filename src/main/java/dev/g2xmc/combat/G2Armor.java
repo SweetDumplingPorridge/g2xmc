@@ -7,6 +7,7 @@ import java.util.UUID;
 import dev.g2xmc.data.ArmorRules;
 import dev.g2xmc.data.GameplayData;
 import dev.g2xmc.equipment.ArmorPlates;
+import dev.g2xmc.equipment.GearBonus;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 
@@ -69,7 +70,43 @@ public final class G2Armor {
 	}
 
 	public static double efficiency(ServerPlayer player, DamageKind kind) {
-		return ArmorMath.efficiency(rules(), DamageLayer.ARMOR, kind, toughness(player));
+		double base = ArmorMath.efficiency(rules(), DamageLayer.ARMOR, kind, toughness(player));
+		return DamagePipeline.efficiencyWithBonuses(base,
+				GearBonus.value(player, DamagePipeline.CHANNEL_ARMOR_EFFICIENCY),
+				kindEfficiencyBonus(player, kind));
+	}
+
+	public static double shieldEfficiency(ServerPlayer player, DamageKind kind) {
+		double base = ArmorMath.efficiency(rules(), DamageLayer.SHIELD, kind, 0.0);
+		return DamagePipeline.efficiencyWithBonuses(base,
+				GearBonus.value(player, DamagePipeline.CHANNEL_SHIELD_EFFICIENCY),
+				kindEfficiencyBonus(player, kind));
+	}
+
+	public static double fleshEfficiency(ServerPlayer player, DamageKind kind) {
+		double base = ArmorMath.efficiency(rules(), DamageLayer.FLESH, kind, 0.0);
+		return DamagePipeline.efficiencyWithBonuses(base,
+				GearBonus.value(player, DamagePipeline.CHANNEL_FLESH_EFFICIENCY),
+				kindEfficiencyBonus(player, kind));
+	}
+
+	private static double kindEfficiencyBonus(ServerPlayer player, DamageKind kind) {
+		int channel = switch (kind) {
+			case MELEE -> DamagePipeline.CHANNEL_MELEE_DEFENSE;
+			case RANGED -> DamagePipeline.CHANNEL_GUN_DEFENSE;
+			case MAGIC -> DamagePipeline.CHANNEL_MAGIC_DEFENSE;
+		};
+		return GearBonus.value(player, channel);
+	}
+
+	public static double environmentalMultiplier(ServerPlayer player) {
+		return DamagePipeline.damageTakenMultiplier(
+				GearBonus.value(player, DamagePipeline.CHANNEL_ENVIRONMENT_TAKEN));
+	}
+
+	public static double backstabMultiplier(ServerPlayer player) {
+		return DamagePipeline.damageTakenMultiplier(
+				GearBonus.value(player, DamagePipeline.CHANNEL_BACKSTAB_TAKEN));
 	}
 
 	/** Spends pool units; a worn formal chest piece pays from its persistent remaining value. */

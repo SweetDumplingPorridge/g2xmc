@@ -151,7 +151,7 @@ public final class ArmorPlates {
 		return true;
 	}
 
-	private static double current(ItemStack stack, double capacity) {
+	static double current(ItemStack stack, double capacity) {
 		ArmorPlateState state = stack.get(G2Components.ARMOR_PLATE);
 		if (state == null) {
 			return capacity;

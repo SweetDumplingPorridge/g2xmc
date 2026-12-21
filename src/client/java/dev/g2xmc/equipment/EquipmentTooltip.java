@@ -79,6 +79,9 @@ public final class EquipmentTooltip {
 	}
 
 	private static Component affixValue(int channel, double value) {
+		if (isSlots(channel)) {
+			return Component.translatable("tooltip.g2xmc.gear.value.slots", signed(value));
+		}
 		if (isFlat(channel)) {
 			return Component.translatable("tooltip.g2xmc.gear.value.flat", signed(value));
 		}
@@ -93,9 +96,13 @@ public final class EquipmentTooltip {
 
 	private static boolean isFlat(int channel) {
 		return switch (channel) {
-			case 15, 19, 22, 35, 40, 49 -> true;
+			case 15, 19, 22, 35, 40 -> true;
 			default -> false;
 		};
+	}
+
+	private static boolean isSlots(int channel) {
+		return channel == 49;
 	}
 
 	private static boolean isSeconds(int channel) {
@@ -104,16 +111,14 @@ public final class EquipmentTooltip {
 
 	private static void appendArmorWear(ItemStack stack, List<Component> lines) {
 		double capacity = ArmorPlates.capacityFor(stack);
-		double remaining = capacity;
-		ArmorPlateState plate = stack.get(G2Components.ARMOR_PLATE);
-		if (plate != null) {
-			capacity = plate.capacity();
-			remaining = plate.remaining();
-		}
-		if (!(capacity > 0.0) || !Double.isFinite(capacity) || !Double.isFinite(remaining)) {
+		if (!(capacity > 0.0) || !Double.isFinite(capacity)) {
 			return;
 		}
-		double loss = Math.max(0.0, capacity - remaining);
+		if (!(capacity > 0.0)) {
+			return;
+		}
+		double remaining = ArmorPlates.current(stack, capacity);
+		double loss = capacity - remaining;
 		double percent = Math.max(0.0, Math.min(100.0, loss / capacity * 100.0));
 		lines.add(Component.translatable("tooltip.g2xmc.gear.wear",
 				number(loss), number(capacity), number(percent)));

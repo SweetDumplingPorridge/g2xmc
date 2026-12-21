@@ -75,6 +75,7 @@
       "dev.g2xmc.equipment.ShieldGeneratorGameTest",
       "dev.g2xmc.equipment.PlateWearRatioGameTest",
       "dev.g2xmc.equipment.PlateRepairGameTest",
+      "dev.g2xmc.combat.CombatResourcesGearChannelsGameTest",
       "dev.g2xmc.equipment.GearFactoryGameTest",
       "dev.g2xmc.equipment.WornGearGameTest",
       "dev.g2xmc.loot.GearLootGameTest",

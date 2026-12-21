@@ -58,6 +58,10 @@ public enum EquipmentQuality {
 		return display;
 	}
 
+	public String translationKey() {
+		return "tooltip.g2xmc.gear.quality." + id;
+	}
+
 	/** The decoded 0-based quality value / wire code. */
 	public int code() {
 		return code;
