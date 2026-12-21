@@ -47,12 +47,16 @@ final class GuideContentsTest {
 				}
 				assertTrue(entries.get("guide.g2xmc.hint").getAsString().contains("%s"), locale);
 				String combat = entries.get("guide.g2xmc.combat.body").getAsString();
-				for (String key : Set.of("X", "Y", "C", "B", "G")) {
+				for (String key : Set.of("X", "Y", "C", "R", "G", "Q", "F", "E", "T", "I")) {
 					assertTrue(combat.matches("(?s).*(?<![a-zA-Z])" + key + "(?![a-zA-Z]).*"), locale + ": " + key);
 				}
 				assertTrue(combat.contains(locale.equals("en_us") ? "hotbar" : "快捷栏"), locale);
 				boolean en = locale.equals("en_us");
-				assertTrue(combat.contains(en ? "C switches weapons" : "C 切换武器"), locale);
+				assertTrue(combat.contains(en ? "wheel cycles" : "滚轮切武器"), locale);
+				assertTrue(combat.contains(en ? "5 holster or draw" : "5 收枪或拔枪"), locale);
+				for (var action : dev.g2xmc.combat.CombatBindings.Action.values()) {
+					assertTrue(entries.has(action.id), locale + " " + action.id);
+				}
 				String kit = entries.get("guide.g2xmc.test_gear.body").getAsString();
 				assertTrue(kit.contains("/g2 gear open") && kit.contains("12"), locale);
 				assertTrue(entries.get("guide.g2xmc.start.body").getAsString()

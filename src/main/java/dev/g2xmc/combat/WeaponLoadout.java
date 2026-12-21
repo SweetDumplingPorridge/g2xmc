@@ -133,8 +133,13 @@ public final class WeaponLoadout {
 	 *         loadout is empty
 	 */
 	public int nextOccupied(int current) {
+		return nextOccupied(current, false);
+	}
+
+	public int nextOccupied(int current, boolean reverse) {
+		int start = current < 0 ? (reverse ? 0 : -1) : current;
 		for (int step = 1; step <= SIZE; step++) {
-			int candidate = Math.floorMod(current + step, SIZE);
+			int candidate = Math.floorMod(start + (reverse ? -step : step), SIZE);
 			if (!slots.get(candidate).isEmpty()) {
 				return candidate;
 			}

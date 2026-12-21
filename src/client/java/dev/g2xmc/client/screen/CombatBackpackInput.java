@@ -10,15 +10,7 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 
-/**
- * Handles the player's vanilla inventory binding before vanilla consumes it.
- *
- * <p>On eligible combat connections the key opens the server-owned combat
- * backpack, preserving rebinds and mouse bindings. On every other managed
- * combat connection it is swallowed so the vanilla inventory screen cannot
- * open. Outside combat, or for creative/spectator players, the key is left
- * untouched for vanilla.
- */
+/** Only the combat bag action opens this menu. Vanilla inventory must stay closed. */
 public final class CombatBackpackInput {
 	private CombatBackpackInput() {
 	}
@@ -42,17 +34,13 @@ public final class CombatBackpackInput {
 				&& !(screen.getMenu() instanceof CombatBackpackMenu)) {
 			screen.onClose();
 		}
-		if (client.gui.screen() != null || client.player.containerMenu != client.player.inventoryMenu) {
-			return;
-		}
-		boolean backpackAvailable =
-				ClientPlayNetworking.canSend(CombatBackpackNetwork.OpenPayload.TYPE)
-						&& ClientPlayNetworking.canSend(CombatBackpackNetwork.EatPayload.TYPE);
-		boolean requested = false;
-		while (client.options.keyInventory.consumeClick()) {
-			requested = true;
-		}
-		if (requested && backpackAvailable) {
+	}
+
+	public static void open(Minecraft client) {
+		if (client.player == null || !dev.g2xmc.client.CombatInput.managed(client)
+				|| client.gui.screen() != null || client.player.containerMenu != client.player.inventoryMenu) return;
+		if (ClientPlayNetworking.canSend(CombatBackpackNetwork.OpenPayload.TYPE)
+				&& ClientPlayNetworking.canSend(CombatBackpackNetwork.EatPayload.TYPE)) {
 			ClientPlayNetworking.send(CombatBackpackNetwork.OpenPayload.INSTANCE);
 		}
 	}

@@ -25,6 +25,8 @@
 
 ## 1　战斗模式独占输入
 
+第 1 批接入独立键位、设备白名单和服务端物品保护。用 `CombatBindingsTest` 验证模式、焦点及界面切换，用 `serverProtectsHeldStackInBothCombatStances` 和 `networkReloadRequiresDrawnWeapon` 验证手持栈及收枪换弹。MC 26.2 的 `KeyMapping.releaseAll()` 同时清除按下状态和点击数。已在隔离客户端启动加载，长按跨模式、真实改键与双人操作仍待手测。Q/G 的实际技能在第 2、4 批替换，T 在第 3 批接入。
+
 **位置**　`G2xmcClient.java`、`SkillKeyBindings.java`、`CombatClientInteraction.java`、客户端 `mixin/client/MinecraftMixin.java`、`combat/CombatHandPolicy.java`、`CombatInteractionPolicy.java`、`mixin/server/ServerGamePacketListenerMixin.java`、`ContainerClickGuardMixin.java`。
 
 | G2 默认操作 | 战斗态行为 |
@@ -39,8 +41,8 @@
 | Z / Tab / V / Esc | 一三人称、镜头侧、观察、菜单 |
 
 - [ ] 写模式切换测试。战斗内 Q 不丢物、T 不聊天、F 不换副手、E 不开原版背包，左右键不挖方块、不放方块、不使用手持物。数字键和滚轮不碰原版快捷栏。未实现的 G2 操作只保留键位，不回落 MC 动作。
-- [ ] 按服务端确认的战斗状态选择输入表，先拦截原版预测，再投递一次对应动作。收枪仍在战斗态，只允许 E 对已有设备白名单交互。保留退出、菜单和文本输入通路。界面打开、失焦、换维度、倒地、死亡和退出要清除按住状态及排队点击。
-- [ ] **MC 适配提案** 用可重绑 X 切换模式，原收枪转到 5，Y 留给进食。不要覆盖玩家的原版 bindings 或磁盘设置。退出后原 MC 键位及玩家改键立即恢复，持续按住的键需释放再按。对绕过客户端的丢弃、切副手、切栏、容器和攻击包复验现有服务端门禁。倒地不能用切模式逃离。
+- [x] 按服务端确认的战斗状态选择输入表，先拦截原版预测，再投递一次对应动作。收枪仍在战斗态，只允许 E 对已有设备白名单交互。保留退出、菜单和文本输入通路。界面打开、失焦、换维度、倒地、死亡和退出要清除按住状态及排队点击。
+- [x] **MC 适配** 用可重绑 X 切换模式，原收枪转到 5，Y 留给进食。不要覆盖玩家的原版 bindings 或磁盘设置。退出后原 MC 键位及玩家改键立即恢复，持续按住的键需释放再按。对绕过客户端的丢弃、切副手、切栏、容器和攻击包复验现有服务端门禁。倒地不能用切模式逃离。
 - [ ] 更新中英文提示、手册、键位说明和 `SkillLayoutTest`，检查跨模式长按 Q/T/鼠标及两个玩家模式不同的情况。与第 2 批共用同一套动作编号，上线时不能让旧锤击从未绑定槽或命令继续施放。
 
 ## 2　先交付文的两个原作动作以及两套专属副武器

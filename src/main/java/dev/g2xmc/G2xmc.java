@@ -140,6 +140,8 @@ public final class G2xmc implements ModInitializer {
 		ServerPlayNetworking.registerGlobalReceiver(SkillCastPayload.TYPE, (payload, context) ->
 				context.server().execute(() -> {
 					var player = context.player();
+					if (!dev.g2xmc.combat.CombatState.isActive(player.getUUID())
+							|| payload.slot() < 0 || payload.slot() > 1) return;
 					if (!dev.g2xmc.net.RequestBudget.tryConsume(player.getUUID(),
 							player.level().getGameTime(), dev.g2xmc.net.RequestBudget.Channel.SKILL)) {
 						return;
