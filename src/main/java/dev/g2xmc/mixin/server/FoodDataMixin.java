@@ -11,6 +11,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import dev.g2xmc.combat.CombatSession;
 import dev.g2xmc.combat.CombatState;
 import dev.g2xmc.combat.FoodTimers;
+import dev.g2xmc.equipment.GearBonus;
+import dev.g2xmc.equipment.GearChannelMath;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.food.FoodData;
@@ -117,7 +119,8 @@ public abstract class FoodDataMixin {
 			// Saturation fast regeneration is deliberately skipped in both states.
 			int progress = FoodTimers.regen(id) + 1;
 			if (progress >= interval) {
-				player.heal(1.0F);
+				player.heal((float) GearChannelMath.incomingHealing(1.0F,
+						GearBonus.value(player, GearChannelMath.HEALING_RECEIVED)));
 				((FoodData) (Object) this).addExhaustion(6.0F);
 				progress = 0;
 			}

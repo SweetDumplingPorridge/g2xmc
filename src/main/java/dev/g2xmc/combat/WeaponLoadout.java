@@ -3,6 +3,11 @@ package dev.g2xmc.combat;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.Objects;
+import com.mojang.serialization.Dynamic;
+import dev.g2xmc.player.SchemaCompat;
 
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
@@ -20,10 +25,10 @@ import net.minecraft.world.item.ItemStack;
  * <p>Immutable so it can be stored directly in the player profile attachment
  * without sharing mutable state between the saved and live copies (see the
  * Fabric attachment contract). Out-of-range slots read as {@link ItemStack#EMPTY}.
- * Older profiles saved with three slots load fine: the compact constructor pads
+ * Older profiles saved with three slots load fine: the constructor pads
  * the list to {@link #SIZE} with empty stacks.
  */
-public record WeaponLoadout(List<ItemStack> slots) {
+public final class WeaponLoadout {
 	/** Total number of slots: two main weapons, one sidearm, one melee. */
 	public static final int SIZE = 4;
 	/** First main-weapon slot index. */
@@ -35,25 +40,41 @@ public record WeaponLoadout(List<ItemStack> slots) {
 	/** The melee slot; its swap time reuses vanilla {@code attack_speed}. */
 	public static final int MELEE = 3;
 
-	public static final Codec<WeaponLoadout> CODEC = RecordCodecBuilder.create(instance -> instance.group(
+	private static final Codec<WeaponLoadout> RECORD = RecordCodecBuilder.<WeaponLoadout>create(instance -> instance.group(
 			// OPTIONAL_CODEC, not CODEC: an empty slot is ItemStack.EMPTY (air), and the
 			// plain ItemStack codec refuses to encode air ("Item must not be
 			// minecraft:air"). Empty slots are the normal state of a fresh loadout, so
 			// they must round-trip through the persistent attachment.
-			ItemStack.OPTIONAL_CODEC.listOf().optionalFieldOf("slots", List.of())
+			ItemStack.OPTIONAL_CODEC.listOf(0, SIZE).optionalFieldOf("slots", List.of())
 					.forGetter(loadout -> loadout.slots))
 			.apply(instance, WeaponLoadout::new));
 
-	public WeaponLoadout {
+	public static final Codec<WeaponLoadout> CODEC = SchemaCompat.preservingUnknown(RECORD, Set.of("slots"),
+			WeaponLoadout::unknownFields, WeaponLoadout::unknownFields);
+
+	private final List<ItemStack> slots;
+	/** Fields of a newer schema, preserved so a save cannot downgrade them away. */
+	private Map<String, Dynamic<?>> unknownFields = Map.of();
+
+	public WeaponLoadout(List<ItemStack> slots) {
+		this(slots, Map.of());
+	}
+
+	private WeaponLoadout(List<ItemStack> slots, Map<String, Dynamic<?>> unknownFields) {
 		List<ItemStack> copy = new ArrayList<>(SIZE);
 		for (int i = 0; i < SIZE; i++) {
 			copy.add(i < slots.size() ? slots.get(i).copy() : ItemStack.EMPTY);
 		}
-		slots = Collections.unmodifiableList(copy);
+		this.slots = Collections.unmodifiableList(copy);
+		this.unknownFields = Map.copyOf(unknownFields);
 	}
 
 	public static WeaponLoadout empty() {
 		return new WeaponLoadout(List.of());
+	}
+
+	public List<ItemStack> slots() {
+		return slots;
 	}
 
 	public ItemStack get(int slot) {
@@ -70,7 +91,7 @@ public record WeaponLoadout(List<ItemStack> slots) {
 		}
 		List<ItemStack> next = new ArrayList<>(slots);
 		next.set(slot, stack == null ? ItemStack.EMPTY : stack.copy());
-		return new WeaponLoadout(next);
+		return new WeaponLoadout(next, unknownFields);
 	}
 
 	/** Index of the first non-empty weapon slot, or -1. */
@@ -119,5 +140,38 @@ public record WeaponLoadout(List<ItemStack> slots) {
 			}
 		}
 		return -1;
+	}
+
+	public Set<String> unknownFieldNames() {
+		return unknownFields.keySet();
+	}
+
+	private Map<String, Dynamic<?>> unknownFields() {
+		return unknownFields;
+	}
+
+	private void unknownFields(Map<String, Dynamic<?>> fields) {
+		unknownFields = Map.copyOf(fields);
+	}
+
+	@Override
+	public boolean equals(Object other) {
+		if (this == other) {
+			return true;
+		}
+		if (!(other instanceof WeaponLoadout loadout)) {
+			return false;
+		}
+		return slots.equals(loadout.slots) && unknownFields.equals(loadout.unknownFields);
+	}
+
+	@Override
+	public int hashCode() {
+		return Objects.hash(slots, unknownFields);
+	}
+
+	@Override
+	public String toString() {
+		return "WeaponLoadout[slots=" + slots + ", unknownFields=" + unknownFields.keySet() + "]";
 	}
 }

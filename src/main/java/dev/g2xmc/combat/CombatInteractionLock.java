@@ -109,6 +109,7 @@ public final class CombatInteractionLock {
 			for (var level : server.getAllLevels()) {
 				for (var player : level.players()) {
 					enforceNoHeldUse(player);
+					enforceNoVanillaMenu(player);
 				}
 			}
 		});
@@ -161,7 +162,7 @@ public final class CombatInteractionLock {
 	/**
 	 * Cancels an item that was already in use when combat mode began.
 	 *
-	 * <p>{@code UseItemCallback} only sees the start of a use; a player who was
+	 * {@code UseItemCallback} only sees the start of a use; a player who was
 	 * eating at the moment combat mode came on would otherwise finish the bite and
 	 * refill hunger the mode is supposed to freeze.
 	 */
@@ -172,6 +173,23 @@ public final class CombatInteractionLock {
 			return;
 		}
 		player.stopUsingItem();
+	}
+
+	/**
+	 * Closes a non-backpack container that was already open when combat began.
+	 * Packet handlers reject new clicks, but they never run if the player simply
+	 * keeps the stale screen open. The combat backpack is the sole exception.
+	 */
+	static void enforceNoVanillaMenu(ServerPlayer player) {
+		if (!CombatHandPolicy.isManagedPlayer(player)
+				|| player.containerMenu == player.inventoryMenu) {
+			return;
+		}
+		if (CombatContainerPolicy.allowsServerMenu(true, stanceOf(player),
+				player.containerMenu instanceof CombatBackpackMenu)) {
+			return;
+		}
+		player.closeContainer();
 	}
 
 	/** The stance for one server-side player; shared with the client mirror. */

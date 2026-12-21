@@ -68,21 +68,21 @@ class ProfileCodecTest {
 		// in this build, then saving again, must not erase what we do not understand.
 		var json = JsonParser.parseString("""
 				{
-				  "schema": 4,
+				  "schema": %d,
 				  "active": "ten",
 				  "credits": 77,
 				  "future_bank": {"interest": 1.5},
 				  "characters": {"ten": {"level": 4, "future_node": 9}}
 				}
-				""");
+				""".formatted(PlayerProfile.SCHEMA + 1));
 		PlayerProfile decoded = PlayerProfile.CODEC.parse(JsonOps.INSTANCE, json).getOrThrow();
 
-		assertEquals(4, decoded.schemaVersion, "the schema number of a newer save must be kept");
+		assertEquals(PlayerProfile.SCHEMA + 1, decoded.schemaVersion, "the schema number of a newer save must be kept");
 		assertEquals(4, decoded.of("ten").level, "known fields must still load");
 
 		JsonObject reencoded = PlayerProfile.CODEC.encodeStart(JsonOps.INSTANCE, decoded).getOrThrow()
 				.getAsJsonObject();
-		assertEquals(4, reencoded.get("schema").getAsInt(), "saving must not downgrade the schema number");
+		assertEquals(PlayerProfile.SCHEMA + 1, reencoded.get("schema").getAsInt(), "saving must not downgrade the schema number");
 		assertTrue(reencoded.has("future_bank"), "an unknown top-level field must survive a save");
 		assertEquals(9, reencoded.getAsJsonObject("characters").getAsJsonObject("ten")
 				.get("future_node").getAsInt(), "an unknown per-character field must survive a save");
@@ -274,6 +274,34 @@ class ProfileCodecTest {
 				""")).getOrThrow();
 		assertEquals(1, state.skillLevel("wind_dash"));
 		assertTrue(state.paid.isEmpty(), "an old save must load with no recorded prices");
+	}
+
+	@Test
+	void aCorruptSaveIsQuarantinedAndWrittenBackWithoutChangingValues() {
+		var original = JsonParser.parseString("""
+				{"schema": 3, "credits": "broken", "future_field": {"kept": true}}
+				""").getAsJsonObject();
+		PlayerProfile decoded = PlayerProfile.CODEC.parse(JsonOps.INSTANCE, original).getOrThrow();
+
+		assertTrue(decoded.quarantined());
+		decoded.credits = 99;
+
+		JsonObject saved = PlayerProfile.CODEC.encodeStart(JsonOps.INSTANCE, decoded).getOrThrow()
+				.getAsJsonObject();
+		assertEquals(original, saved, "a corrupt payload must not be replaced by defaults");
+	}
+
+	@Test
+	void versionTwoSaveUsesTheExplicitMigrationPath() {
+		var json = JsonParser.parseString("""
+				{"schema": 2, "active": "ten", "characters": {"ten": {"level": 6}}}
+				""");
+		PlayerProfile decoded = PlayerProfile.CODEC.parse(JsonOps.INSTANCE, json).getOrThrow();
+
+		assertEquals(PlayerProfile.SCHEMA, decoded.schemaVersion);
+		assertFalse(decoded.quarantined());
+		assertEquals(6, decoded.of("ten").level);
+		assertTrue(decoded.of("ten").paid.isEmpty());
 	}
 
 	// --- settlement charge ledger (PR #32 review, required fix 1) -----------

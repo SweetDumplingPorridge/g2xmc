@@ -9,10 +9,10 @@ import dev.g2xmc.equipment.GearBonus;
 import dev.g2xmc.equipment.ShieldGenerator;
 import dev.g2xmc.player.CharacterState;
 import dev.g2xmc.player.EffectiveStats;
-import dev.g2xmc.player.PlayerProfile;
 import dev.g2xmc.player.Profiles;
 import dev.g2xmc.stats.StatChannel;
 import dev.g2xmc.stats.StatMath;
+import dev.g2xmc.talent.TalentModifiers;
 import net.minecraft.server.level.ServerPlayer;
 
 /**
@@ -114,10 +114,10 @@ public final class CombatResources {
 		});
 	}
 
-	private static Map<String, Integer> stats(ServerPlayer player) {
-		PlayerProfile profile = Profiles.get(player);
-		CharacterState state = profile.current();
-		return EffectiveStats.of(player, state);
+	private static double channel(ServerPlayer player, StatChannel channel) {
+		CharacterState state = Profiles.get(player).current();
+		return StatMath.channel(EffectiveStats.of(player, state), channel)
+				+ TalentModifiers.value(state, channel);
 	}
 
 	/**
@@ -128,8 +128,8 @@ public final class CombatResources {
 	 */
 	public static double baseStaminaCapacity(ServerPlayer player) {
 		double flat = Math.max(0.0, config().baseStamina()
-				+ StatMath.channel(stats(player), StatChannel.STAMINA_MAX_FLAT));
-		return flat * Math.max(0.0, 1.0 + GearBonus.value(player, 36));
+				+ channel(player, StatChannel.STAMINA_MAX_FLAT));
+		return flat * Math.max(0.0, 1.0 + GearBonus.value(player, 36) + channel(player, StatChannel.STAMINA_MAX_PERCENT));
 	}
 
 	/** Stamina cap for this player right now, hunger-scaled while in combat. */
@@ -141,23 +141,23 @@ public final class CombatResources {
 		if (!ShieldGenerator.isActive(player)) {
 			return 0.0;
 		}
-		double flat = StatMath.channel(stats(player), StatChannel.SHIELD_FLAT);
-		double percent = StatMath.channel(stats(player), StatChannel.SHIELD_CAPACITY_PERCENT);
+		double flat = channel(player, StatChannel.SHIELD_FLAT);
+		double percent = channel(player, StatChannel.SHIELD_CAPACITY_PERCENT);
 		return Math.max(0.0, flat * Math.max(0.0, 1.0 + percent));
 	}
 
 	public static double shieldArcDegrees(ServerPlayer player) {
 		double extra = ShieldGenerator.isActive(player)
-				? StatMath.channel(stats(player), StatChannel.SHIELD_ANGLE_DEGREES)
+				? channel(player, StatChannel.SHIELD_ANGLE_DEGREES)
 				: 0.0;
 		return Math.max(0.0, Math.min(360.0, config().shieldArcDegrees() + extra));
 	}
 
 	public static double painCapacity(ServerPlayer player) {
 		double flat = player.getMaxHealth() * config().painCapFraction()
-				+ StatMath.channel(stats(player), StatChannel.PAIN_MAX_FLAT)
+				+ channel(player, StatChannel.PAIN_MAX_FLAT)
 				+ GearBonus.value(player, 40);
-		return Math.max(0.0, flat * Math.max(0.0, 1.0 + GearBonus.value(player, 41)));
+		return Math.max(0.0, flat * Math.max(0.0, 1.0 + GearBonus.value(player, 41) + channel(player, StatChannel.PAIN_MAX_PERCENT)));
 	}
 
 	public static double stamina(ServerPlayer player) {
@@ -215,7 +215,7 @@ public final class CombatResources {
 	 * @return {@code false} (and no charge) when the player cannot afford it
 	 */
 	public static boolean spendStamina(ServerPlayer player, double baseCost) {
-		double percent = StatMath.channel(stats(player), StatChannel.STAMINA_COST_PERCENT);
+		double percent = channel(player, StatChannel.STAMINA_COST_PERCENT);
 		double cost = Math.max(0.0, baseCost * (1.0 + percent));
 		Pool pool = pool(player);
 		if (pool.stamina < cost) {
@@ -223,7 +223,7 @@ public final class CombatResources {
 		}
 		pool.stamina -= cost;
 		pool.staminaReadyAt = gameTime(player) + staminaDelayTicks(player);
-		double refund = StatMath.channel(stats(player), StatChannel.STAMINA_RESET_FLAT);
+		double refund = channel(player, StatChannel.STAMINA_RESET_FLAT);
 		if (refund > 0) {
 			pool.stamina = Math.min(pool.staminaMax, pool.stamina + refund);
 		}
@@ -231,8 +231,8 @@ public final class CombatResources {
 	}
 
 	public static long staminaDelayTicks(ServerPlayer player) {
-		double percent = StatMath.channel(stats(player), StatChannel.STAMINA_RESET_DELAY_PERCENT);
-		double secondsDelta = GearBonus.value(player, 37);
+		double percent = channel(player, StatChannel.STAMINA_RESET_DELAY_PERCENT);
+		double secondsDelta = GearBonus.value(player, 37) + channel(player, StatChannel.STAMINA_RESET_DELAY_FLAT);
 		double seconds = Math.max(0.1,
 				config().baseStaminaDelaySeconds() * (1.0 + percent) + secondsDelta);
 		return Math.round(seconds * 20.0);
@@ -240,7 +240,7 @@ public final class CombatResources {
 
 	public static double staminaRegenPerSecond(ServerPlayer player) {
 		return Math.max(0.0,
-				config().staminaRegenPerSecond() * (1.0 + GearBonus.value(player, 38)));
+				config().staminaRegenPerSecond() * (1.0 + GearBonus.value(player, 38) + channel(player, StatChannel.STAMINA_REGEN_PERCENT)));
 	}
 
 	public static double shieldRegenPerSecond(ServerPlayer player) {
@@ -249,8 +249,9 @@ public final class CombatResources {
 	}
 
 	public static long shieldDelayTicks(ServerPlayer player) {
-		double percent = StatMath.channel(stats(player), StatChannel.SHIELD_RESET_DELAY_PERCENT);
-		double secondsDelta = StatMath.channel(stats(player), StatChannel.SHIELD_RESET_DELAY_SECONDS);
+		double percent = channel(player, StatChannel.SHIELD_RESET_DELAY_PERCENT);
+		double secondsDelta = channel(player, StatChannel.SHIELD_RESET_DELAY_SECONDS)
+				+ channel(player, StatChannel.SHIELD_RESET_DELAY_FLAT);
 		double seconds = Math.max(0.5,
 				config().baseShieldDelaySeconds() * (1.0 + percent) + secondsDelta);
 		return Math.round(seconds * 20.0);
@@ -360,7 +361,7 @@ public final class CombatResources {
 					pool.shield + shieldRegenPerSecond(player) * seconds);
 		}
 		if (pool.pain > 0) {
-			double delay = StatMath.channel(stats(player), StatChannel.PAIN_DECAY_DELAY_PERCENT);
+			double delay = channel(player, StatChannel.PAIN_DECAY_DELAY_PERCENT);
 			double rate = painRecoveryRate(config().painDecayPerSecond(), delay);
 			drainPain(player, rate * seconds);
 		}

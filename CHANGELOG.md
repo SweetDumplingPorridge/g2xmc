@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Apply per-character skills and passive effects, restrict combat menus, combine noise and concealment bonuses, and quarantine unreadable profiles.
+
 - Add six operator-only workstations, session-bound quotes, per-player storage, equipment work, active character levels and six daily commission types.
 
 - Keep the standard press at 3 scrap for 6 rounds. Add gated multi-ammo press controls, eight attachment slots and component-preserving returns.

@@ -41,9 +41,14 @@ public final class TalentRules {
 		return pointsSpentInCategory >= pointsRequiredForLayer(layer);
 	}
 
+	/** Layer 11 and later are automatic tiers, never bought. */
+	public static boolean isAutoLayer(int layer) {
+		return layer >= LAYERS;
+	}
+
 	/** Layer 11 is granted automatically by the 51-point threshold, never bought. */
 	public static boolean isAutoNode(int layer, int pointsSpentInCategory) {
-		return layer >= LAYERS && pointsSpentInCategory >= LAYER_11_POINTS;
+		return isAutoLayer(layer) && pointsSpentInCategory >= LAYER_11_POINTS;
 	}
 
 	/**
@@ -122,6 +127,11 @@ public final class TalentRules {
 	/** Every decoded talent costs 1 point per level; kept as a named constant. */
 	public static int minCost() {
 		return 1;
+	}
+
+	/** Whether a decoded node has only one rank. */
+	public static boolean isSingleLevel(int maxLevel) {
+		return maxLevel == 1;
 	}
 
 	/**

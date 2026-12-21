@@ -10,7 +10,8 @@
     "FoodDataMixin",
     "InventoryMixin",
     "CreeperMixin",
-    "ItemEntityMixin"
+    "ItemEntityMixin",
+    "ContainerClickGuardMixin"
   ],
   "injectors": {
     "defaultRequire": 1
