@@ -283,6 +283,17 @@ public final class SliceGameTest {
 		helper.assertTrue(profile.scrap == 30, "a refused press must not charge, was " + profile.scrap);
 		helper.assertTrue(WeaponReserve.of(gun) == WeaponReserve.capacity(def),
 				"the reserve must not change");
+
+		int cap = WeaponReserve.capacity(player, def, gun);
+		WeaponReserve.set(gun, cap - 5);
+		helper.assertFalse(AmmoPressBlock.press(player, gun, def),
+				"five free slots cannot hold a six-round batch");
+		helper.assertTrue(profile.scrap == 30 && WeaponReserve.of(gun) == cap - 5,
+				"rejecting a partial batch must not spend or grant anything");
+		WeaponReserve.set(gun, cap - 6);
+		helper.assertTrue(AmmoPressBlock.press(player, gun, def)
+						&& profile.scrap == 27 && WeaponReserve.of(gun) == cap,
+				"six free slots must accept one complete batch for three scrap");
 		helper.succeed();
 	}
 

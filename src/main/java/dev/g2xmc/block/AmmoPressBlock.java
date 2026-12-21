@@ -246,7 +246,7 @@ public class AmmoPressBlock extends Block {
 	 * <p>Static and inventory-free apart from the profile, so a GameTest can drive
 	 * it without a block in the world.
 	 *
-	 * @return {@code false} (with nothing spent) when the reserve is full or the
+	 * @return {@code false} (with nothing spent) when a full batch does not fit or the
 	 *         balance cannot pay
 	 */
 	public static boolean press(Player player, ItemStack gun, WeaponDefinition def) {
@@ -254,8 +254,8 @@ public class AmmoPressBlock extends Block {
 		EconomyRules.Press press = GameplayData.economyRules().press();
 		int cap = WeaponReserve.capacity(player, def, gun);
 		int current = WeaponReserve.of(gun);
-		if (current >= cap) {
-			player.sendSystemMessage(Component.literal("备弹已满（" + current + "/" + cap + "）"));
+		if (cap - current < press.rounds()) {
+			player.sendSystemMessage(Component.literal("备弹空间不足一批（" + current + "/" + cap + "）"));
 			return false;
 		}
 		PlayerProfile profile = Profiles.get(player);
