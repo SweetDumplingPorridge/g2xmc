@@ -26,7 +26,7 @@ public final class CharacterState {
 	public int skillPoints;
 	public int statePoints;
 	public final Map<String, Integer> stats = new HashMap<>();
-	/** Active-skill levels (R/V slots). */
+	/** Active and ultimate levels, keyed by action id. */
 	public final Map<String, Integer> skills = new HashMap<>();
 	/**
 	 * Talent-tree levels, keyed by talent id, kept separate from {@link #skills}:

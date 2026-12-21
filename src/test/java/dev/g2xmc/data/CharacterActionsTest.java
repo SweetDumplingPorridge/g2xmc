@@ -1,7 +1,6 @@
 package dev.g2xmc.data;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -10,9 +9,9 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
-import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 import org.junit.jupiter.api.Test;
@@ -21,15 +20,27 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
+import dev.g2xmc.skill.Skills;
+
 /**
- * Guards the 3+2 character action contract including legacy compatibility.
- *
- * <p>Positive assertions lock the owner layout and the four stable ids; the
- * reverse probes mutate a deep copy and expect the strict parser to reject it.
+ * Guards the D188 one-active/one-ultimate table: fixed ids, ownership,
+ * layout, cooldown consistency and passive shape.
  */
 class CharacterActionsTest {
 	private static final String RESOURCE = "/data/g2xmc/gameplay/character_actions.json";
-	private static final String SKILLS = "/data/g2xmc/gameplay/skills.json";
+	private static final Map<String, Integer> COOLDOWNS = Map.ofEntries(
+			Map.entry("aya_active", 1200),
+			Map.entry("aya_ultimate", 18000),
+			Map.entry("mmj_active", 3000),
+			Map.entry("mmj_ultimate", 18000),
+			Map.entry("nue_active", 1000),
+			Map.entry("nue_ultimate", 18000),
+			Map.entry("res_active", 1200),
+			Map.entry("res_ultimate", 1200),
+			Map.entry("ten_active", 1500),
+			Map.entry("ten_ultimate", 18000),
+			Map.entry("yuk_active", 0),
+			Map.entry("yuk_ultimate", 30000));
 
 	private static JsonObject read(String resource) {
 		try (InputStream in = CharacterActionsTest.class.getResourceAsStream(resource)) {
@@ -59,16 +70,13 @@ class CharacterActionsTest {
 		return character(root, id).getAsJsonObject("passive");
 	}
 
-	private static JsonObject action(JsonObject character, int slot) {
-		return character.getAsJsonArray("actions").get(slot).getAsJsonObject();
+	private static JsonObject layoutSlot(JsonObject root, int index) {
+		return root.getAsJsonObject("layout").getAsJsonArray("slots")
+				.get(index).getAsJsonObject();
 	}
 
-	private static JsonArray arrayOf(String... values) {
-		JsonArray array = new JsonArray();
-		for (String value : values) {
-			array.add(value);
-		}
-		return array;
+	private static JsonObject action(JsonObject character, int slot) {
+		return character.getAsJsonArray("actions").get(slot).getAsJsonObject();
 	}
 
 	private static void assertRejected(JsonObject root) {
@@ -76,28 +84,8 @@ class CharacterActionsTest {
 				"mutated table must be rejected");
 	}
 
-	private static List<String> strings(JsonArray array) {
-		List<String> out = new ArrayList<>();
-		for (var element : array) {
-			out.add(element.getAsString());
-		}
-		return out;
-	}
-
-	private static List<Double> doubles(JsonArray array) {
-		List<Double> out = new ArrayList<>();
-		for (var element : array) {
-			out.add(element.getAsDouble());
-		}
-		return out;
-	}
-
-	private static List<Integer> ints(JsonArray array) {
-		List<Integer> out = new ArrayList<>();
-		for (var element : array) {
-			out.add(element.getAsInt());
-		}
-		return out;
+	private static List<String> actionIds(CharacterActions.CharacterEntry entry) {
+		return entry.actions().stream().map(CharacterActions.Action::id).toList();
 	}
 
 	private static double passiveValue(String characterId, String channel) {
@@ -126,44 +114,66 @@ class CharacterActionsTest {
 	}
 
 	@Test
-	void ownerLayoutIsThreeSlotsForAyaAndTwoForEveryoneElse() {
-		assertEquals(3, CharacterActions.current().actionsOf("aya").size());
-		for (String id : List.of("mmj", "nue", "res", "ten", "yuk")) {
-			assertEquals(2, CharacterActions.current().actionsOf(id).size(), id);
+	void everyCharacterHasOneActiveAndOneUltimate() {
+		CharacterActions actions = CharacterActions.current();
+		for (String id : CharacterActions.CHARACTER_IDS) {
+			CharacterActions.CharacterEntry entry = actions.character(id);
+			assertNotNull(entry, id);
+			assertEquals(2, entry.actions().size(), id + " has one active and one ultimate");
+			CharacterActions.Action active = entry.actions().get(0);
+			CharacterActions.Action ultimate = entry.actions().get(1);
+			assertEquals(0, active.slot());
+			assertEquals(1, ultimate.slot());
+			assertEquals(id + "_active", active.id());
+			assertEquals(id + "_ultimate", ultimate.id());
+			assertEquals(active.id(), active.effect());
+			assertEquals(ultimate.id(), ultimate.effect());
+			assertEquals(CharacterActions.Origin.UI_TABLE_ABILITY, active.origin(), active.id());
+			assertEquals(CharacterActions.Origin.UI_TABLE_ABILITY, ultimate.origin(), ultimate.id());
+			assertTrue(active.configurable(), active.id());
+			assertTrue(ultimate.configurable(), ultimate.id());
 		}
-		for (CharacterActions.CharacterEntry character : CharacterActions.current().characters()) {
-			for (int slot = 0; slot < character.actions().size(); slot++) {
-				assertEquals(slot, character.actions().get(slot).slot());
-			}
-		}
-		assertEquals(List.of("R", "V", "N"), CharacterActions.current().layout().slots()
-				.stream().map(CharacterActions.LayoutSlot::key).toList());
+		assertEquals(List.of("Q", "G"), actions.layout().slots().stream()
+				.map(CharacterActions.LayoutSlot::key).toList());
+		assertEquals(2, actions.layout().slots().size());
+		assertTrue(actions.layout().slots().stream()
+				.noneMatch(CharacterActions.LayoutSlot::legacy));
 	}
 
 	@Test
-	void legacySlotsAndCooldownsStillPointAtTheRuntimeCatalogue() {
-		for (String id : List.of("aya", "mmj")) {
-			List<String> runtime = GameplayData.skillsOf(id);
-			List<String> data = CharacterActions.current().actionsOf(id).subList(0, 2).stream()
-					.map(CharacterActions.Action::id).toList();
-			assertEquals(runtime, data, id + " slots 0/1 must keep the stable ids");
-			for (int slot = 0; slot < 2; slot++) {
-				CharacterActions.Action action = CharacterActions.current().actionsOf(id).get(slot);
-				assertEquals("legacy_runtime", action.origin().id());
-				assertFalse(action.configurable());
-				assertEquals(action.id(), action.effect());
-				assertEquals(GameplayData.skill(action.id()).cooldownTicks(), action.cooldownTicks(),
-						action.id() + " cooldown drift");
+	void cooldownsMatchTheCombatPlanAndSkillsTable() {
+		CharacterActions actions = CharacterActions.current();
+		assertEquals(12, COOLDOWNS.size());
+		for (CharacterActions.CharacterEntry entry : actions.characters()) {
+			for (CharacterActions.Action action : entry.actions()) {
+				Integer expected = COOLDOWNS.get(action.id());
+				assertNotNull(expected, action.id() + " missing expected cooldown");
+				assertEquals(expected.intValue(), action.cooldownTicks(), action.id() + " cooldown");
+				SkillDefinition skill = GameplayData.skill(action.id());
+				assertNotNull(skill, action.id() + " missing from skills.json");
+				assertEquals(action.id(), skill.id());
+				assertEquals(entry.id(), skill.owner(), action.id() + " owner");
+				assertEquals(action.cooldownTicks(), skill.cooldownTicks(), action.id() + " cooldown drift");
+				assertEquals(action.name(), skill.name(), action.id() + " name drift");
 			}
 		}
 	}
 
 	@Test
-	void everyActionReusesOneOfTheFourImplementedEffects() {
+	void runtimeCatalogueFollowsCharacterActions() {
+		CharacterActions actions = CharacterActions.current();
 		Set<String> used = new LinkedHashSet<>();
-		for (CharacterActions.CharacterEntry character : CharacterActions.current().characters()) {
-			for (CharacterActions.Action action : character.actions()) {
-				used.add(action.effect());
+		for (CharacterActions.CharacterEntry entry : actions.characters()) {
+			assertEquals(actionIds(entry), GameplayData.skillsOf(entry.id()), entry.id() + " skill order");
+			for (CharacterActions.Action action : entry.actions()) {
+				used.add(action.id());
+				Skills.Def def = Skills.of(action.id());
+				assertNotNull(def, "Skills.of missing " + action.id());
+				assertEquals(action.id(), def.id());
+				assertEquals(entry.id(), def.owner());
+				assertEquals(action.name(), def.name());
+				assertEquals(action.cooldownTicks(), def.cooldownTicks());
+				assertNotNull(Skills.definition(action.id()));
 			}
 		}
 		assertEquals(GameplayData.skills().keySet(), used);
@@ -171,73 +181,23 @@ class CharacterActionsTest {
 	}
 
 	@Test
-	void adaptationIsExplicitAndNeverFrozen() {
-		for (CharacterActions.CharacterEntry character : CharacterActions.current().characters()) {
-			boolean known = character.id().equals("aya") || character.id().equals("mmj");
-			if (known) {
-				assertEquals("legacy_runtime", character.passive().origin().id());
-				assertFalse(character.passive().configurable());
-			} else {
-				assertEquals("mc_adaptation", character.passive().origin().id());
-				assertTrue(character.passive().configurable());
-				assertTrue(character.passive().id().startsWith("mc_"));
-			}
-			for (CharacterActions.Action action : character.actions()) {
-				if (action.origin() == CharacterActions.Origin.MC_ADAPTATION) {
-					assertTrue(action.configurable(), action.id());
-					assertTrue(action.id().startsWith("mc_"), action.id());
-				}
-			}
-		}
-		CharacterActions.Action third = CharacterActions.current().action("aya_hammer");
-		assertNotNull(third);
-		assertEquals("decoded_asset_adapted", third.origin().id());
-		assertTrue(third.configurable());
-		assertFalse(third.id().startsWith("mc_"));
-	}
-
-	@Test
-	void decodedAssetsAreAccountedForInsteadOfDropped() {
-		assertEquals(List.of("BP_S_96_armor"),
-				CharacterActions.current().character("aya").unmappedAssets());
-		assertEquals(List.of("BP_MMJ_sword"),
-				CharacterActions.current().character("mmj").unmappedAssets());
-		for (String id : List.of("nue", "res", "ten", "yuk")) {
-			assertTrue(CharacterActions.current().character(id).unmappedAssets().isEmpty(), id);
-		}
-		assertEquals(List.of("BP_S_96_hammer"),
-				CharacterActions.current().action("aya_hammer").sourceAssets());
-	}
-
-	@Test
-	void decodedAssetInventoryMatchesTheExistingSkillsReferenceBlock() {
-		JsonObject skills = read(SKILLS);
-		JsonObject original = skills.getAsJsonObject("reference").getAsJsonObject("original_assets");
-		JsonObject actions = read(RESOURCE).getAsJsonObject("source").getAsJsonObject("decoded_assets");
-		for (String id : List.of("aya", "mmj")) {
-			assertEquals(strings(original.getAsJsonArray(id)), strings(actions.getAsJsonArray(id)),
-					id + " asset inventory drift");
-		}
-		JsonObject reference = skills.getAsJsonObject("reference");
-		JsonObject tables = read(RESOURCE).getAsJsonObject("source").getAsJsonObject("decoded_tables");
-		assertEquals(doubles(reference.getAsJsonArray("table_skill_CD_seconds")),
-				doubles(tables.getAsJsonArray("cd_seconds")), "CD seconds drift");
-		assertEquals(ints(reference.getAsJsonArray("table_skill_CD_ticks")),
-				ints(tables.getAsJsonArray("cd_ticks")), "CD ticks drift");
-	}
-
-	@Test
-	void passiveChannelsStayInsideTheRuntimeAttributeVocabulary() {
+	void passivesHaveStableIdsAndOnlyAyaHasAnAlwaysOnEffect() {
 		Set<String> channels = new LinkedHashSet<>();
-		for (CharacterActions.CharacterEntry character : CharacterActions.current().characters()) {
-			for (CharacterActions.PassiveEffect effect : character.passive().effects()) {
+		for (CharacterActions.CharacterEntry entry : CharacterActions.current().characters()) {
+			CharacterActions.Passive passive = entry.passive();
+			assertEquals(entry.id() + "_passive", passive.id());
+			assertEquals(CharacterActions.Origin.UI_TABLE_ABILITY, passive.origin());
+			assertTrue(passive.configurable());
+			for (CharacterActions.PassiveEffect effect : passive.effects()) {
 				channels.add(effect.channel());
+				assertTrue(effect.value() > 0.0, entry.id() + " passive value must stay positive");
+			}
+			if (!entry.id().equals("aya")) {
+				assertTrue(passive.effects().isEmpty(), entry.id() + " keeps its passive effects in Kit logic");
 			}
 		}
-		assertEquals(Set.of("movement_speed_percent", "max_health_flat", "armor_flat"), channels);
-		assertEquals(0.10, passiveValue("aya", "movement_speed_percent"), 1e-9);
-		assertEquals(4.0, passiveValue("mmj", "max_health_flat"), 1e-9);
-		assertEquals(2.0, passiveValue("mmj", "armor_flat"), 1e-9);
+		assertEquals(Set.of("movement_speed_percent"), channels);
+		assertEquals(0.025, passiveValue("aya", "movement_speed_percent"), 1e-9);
 	}
 
 	@Test
@@ -247,13 +207,17 @@ class CharacterActionsTest {
 		assertThrows(UnsupportedOperationException.class,
 				() -> CharacterActions.current().actionsOf("aya").add(null));
 		assertThrows(UnsupportedOperationException.class,
+				() -> CharacterActions.current().character("aya").actions().add(null));
+		assertThrows(UnsupportedOperationException.class,
+				() -> CharacterActions.current().character("aya").passive().effects().add(null));
+		assertThrows(UnsupportedOperationException.class,
 				() -> CharacterActions.current().character("aya").unmappedAssets().add("BP_FAKE"));
 	}
 
 	@Test
 	void rejectsBrokenCharacterSetsAndOrder() {
 		JsonObject wrongSchema = mutable();
-		wrongSchema.addProperty("schema", 2);
+		wrongSchema.addProperty("schema", 3);
 		assertRejected(wrongSchema);
 
 		JsonObject five = mutable();
@@ -271,102 +235,84 @@ class CharacterActionsTest {
 	}
 
 	@Test
-	void rejectsBrokenSlots() {
-		JsonObject legacyDrift = mutable();
-		action(character(legacyDrift, "aya"), 0).addProperty("id", "wind_blade");
-		assertRejected(legacyDrift);
+	void rejectsBrokenLayoutAndActionIds() {
+		JsonObject wrongKey = mutable();
+		layoutSlot(wrongKey, 0).addProperty("key", "R");
+		assertRejected(wrongKey);
+
+		JsonObject legacyLayout = mutable();
+		layoutSlot(legacyLayout, 1).addProperty("legacy", true);
+		assertRejected(legacyLayout);
+
+		JsonObject wrongActionCount = mutable();
+		character(wrongActionCount, "aya").getAsJsonArray("actions").remove(1);
+		assertRejected(wrongActionCount);
+
+		JsonObject legacyId = mutable();
+		JsonObject ayaAction = action(character(legacyId, "aya"), 0);
+		ayaAction.addProperty("id", "wind_dash");
+		ayaAction.addProperty("effect", "wind_dash");
+		assertRejected(legacyId);
 
 		JsonObject duplicateSlot = mutable();
-		action(character(duplicateSlot, "aya"), 2).addProperty("slot", 1);
+		action(character(duplicateSlot, "aya"), 1).addProperty("slot", 0);
 		assertRejected(duplicateSlot);
 
 		JsonObject gap = mutable();
-		action(character(gap, "aya"), 2).addProperty("slot", 3);
+		action(character(gap, "aya"), 1).addProperty("slot", 2);
 		assertRejected(gap);
 
-		JsonObject wrongThirdAsset = mutable();
-		action(character(wrongThirdAsset, "aya"), 2).add("source_assets", arrayOf("BP_S_96_armor"));
-		assertRejected(wrongThirdAsset);
-	}
-
-	@Test
-	void rejectsBrokenOriginsAndFlags() {
-		JsonObject frozenAdaptation = mutable();
-		action(character(frozenAdaptation, "nue"), 0).addProperty("configurable", false);
-		assertRejected(frozenAdaptation);
-
-		JsonObject configurableLegacy = mutable();
-		action(character(configurableLegacy, "aya"), 0).addProperty("configurable", true);
-		assertRejected(configurableLegacy);
-
-		JsonObject missingPrefix = mutable();
-		action(character(missingPrefix, "nue"), 0).addProperty("id", "nue_step");
-		assertRejected(missingPrefix);
-
-		JsonObject emptyThirdSource = mutable();
-		action(character(emptyThirdSource, "aya"), 2).add("source_assets", new JsonArray());
-		assertRejected(emptyThirdSource);
-
-		JsonObject fakeLegacyOrigin = mutable();
-		action(character(fakeLegacyOrigin, "aya"), 2).addProperty("origin", "legacy_runtime");
-		assertRejected(fakeLegacyOrigin);
+		JsonObject wrongEffect = mutable();
+		action(character(wrongEffect, "aya"), 0).addProperty("effect", "aya_ultimate");
+		assertRejected(wrongEffect);
 	}
 
 	@Test
 	void rejectsBrokenEffectsAndNumbers() {
-		JsonObject unknownEffect = mutable();
-		action(character(unknownEffect, "aya"), 2).addProperty("effect", "meteor");
-		assertRejected(unknownEffect);
-
-		JsonObject zeroCooldown = mutable();
-		action(character(zeroCooldown, "aya"), 2).addProperty("cooldown_ticks", 0);
-		assertRejected(zeroCooldown);
+		JsonObject negativeCooldown = mutable();
+		action(character(negativeCooldown, "yuk"), 0).addProperty("cooldown_ticks", -1);
+		assertRejected(negativeCooldown);
 
 		JsonObject blankName = mutable();
-		action(character(blankName, "aya"), 2).addProperty("name", "");
+		action(character(blankName, "aya"), 0).addProperty("name", "");
 		assertRejected(blankName);
+
+		JsonObject unknownOrigin = mutable();
+		action(character(unknownOrigin, "aya"), 0).addProperty("origin", "made_up");
+		assertRejected(unknownOrigin);
 	}
 
 	@Test
 	void rejectsBrokenPassives() {
 		JsonObject unknownChannel = mutable();
-		passive(unknownChannel, "nue").getAsJsonArray("effects").get(0).getAsJsonObject()
+		passive(unknownChannel, "aya").getAsJsonArray("effects").get(0).getAsJsonObject()
 				.addProperty("channel", "meteor_damage");
 		assertRejected(unknownChannel);
 
 		JsonObject zeroValue = mutable();
-		passive(zeroValue, "nue").getAsJsonArray("effects").get(0).getAsJsonObject()
+		passive(zeroValue, "aya").getAsJsonArray("effects").get(0).getAsJsonObject()
 				.addProperty("value", 0.0);
 		assertRejected(zeroValue);
 
-		JsonObject configurableLegacy = mutable();
-		passive(configurableLegacy, "aya").addProperty("configurable", true);
-		assertRejected(configurableLegacy);
-	}
+		JsonObject wrongPassiveId = mutable();
+		passive(wrongPassiveId, "nue").addProperty("id", "mc_nue_veil");
+		assertRejected(wrongPassiveId);
 
-	@Test
-	void rejectsDroppedOrInventedAssets() {
-		JsonObject droppedSword = mutable();
-		character(droppedSword, "mmj").add("unmapped_assets", new JsonArray());
-		assertRejected(droppedSword);
-
-		JsonObject inventedAsset = mutable();
-		character(inventedAsset, "res").getAsJsonArray("unmapped_assets").add("BP_FAKE");
-		assertRejected(inventedAsset);
-
-		JsonObject droppedArmour = mutable();
-		character(droppedArmour, "aya").add("unmapped_assets", new JsonArray());
-		assertRejected(droppedArmour);
+		JsonObject unknownOrigin = mutable();
+		passive(unknownOrigin, "aya").addProperty("origin", "made_up");
+		assertRejected(unknownOrigin);
 	}
 
 	@Test
 	void rejectsDuplicateIdsUnknownKeysAndFalseDisplayClaims() {
 		JsonObject duplicateId = mutable();
-		action(character(duplicateId, "nue"), 0).addProperty("id", "mc_yuk_snowfall");
+		JsonObject nueActive = action(character(duplicateId, "nue"), 0);
+		nueActive.addProperty("id", "aya_active");
+		nueActive.addProperty("effect", "aya_active");
 		assertRejected(duplicateId);
 
 		JsonObject unknownKey = mutable();
-		action(character(unknownKey, "aya"), 2).addProperty("extra", 1);
+		action(character(unknownKey, "aya"), 0).addProperty("extra", 1);
 		assertRejected(unknownKey);
 
 		JsonObject falseDisplay = mutable();

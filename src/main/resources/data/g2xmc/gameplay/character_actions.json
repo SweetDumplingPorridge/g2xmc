@@ -1,49 +1,18 @@
 {
-  "schema": 1,
+  "schema": 2,
   "source": {
-    "documents": [
-      "PROGRESS.md:1032-1038 (2026-12-03 original asset inventory: aya 3 blueprints, mmj 2)",
-      "docs/REVIEW-G2还原度-v0.1.md:210-212 (six characters; original aya 3 / mmj 2)",
-      "docs/PLAN.md:81-93 (skill table is data-driven; 4 stable ids frozen; no invented gameplay)",
-      "docs/详细设计-属性与装备-v0.1.md:54-63 (decoded skill-damage formulas)",
-      "skills.json reference block (table names, row counts, CD rows, asset gap)",
-      "characters.json source block (display names only for aya/mmj; ten/yuk formulas UNKNOWN)"
-    ],
-    "decoded_assets": {
-      "aya": ["BP_skill_aya_wind_attach", "BP_S_96_hammer", "BP_S_96_armor"],
-      "mmj": ["BP_MMJ_shield", "BP_MMJ_sword"],
-      "nue": [],
-      "res": [],
-      "ten": [],
-      "yuk": []
-    },
-    "decoded_tables": {
-      "table_spell_data_rows": 123,
-      "table_skill_CD_rows": 6,
-      "UI_table_ability_rows": 48,
-      "cd_seconds": [60.0, 150.0, 50.0, 1.5, 75.0, 60.0],
-      "cd_ticks": [1200, 3000, 1000, 30, 1500, 1200],
-      "cd_mapping": "NOT DECODED: table_skill_CD has no readable character_type column, so no row is assigned to an individual skill."
-    },
-    "unknowns": [
-      "Original skill names, effects, power and per-skill cooldown rows are not decoded; only the asset inventory, table row counts and the six-row CD list exist.",
-      "BP_S_96_hammer and BP_S_96_armor are both present; the asset inventory alone cannot prove which is the third slot. Slot 2 selects the hammer blueprint as a development default and records the armour blueprint as unmapped.",
-      "nue/res/ten/yuk have no decoded skill blueprint or passive value; every action and passive for them is mc_adaptation.",
-      "Display names for nue/res/ten/yuk are not decoded; the id is used as the display name.",
-      "ten/yuk skill-damage formulas are UNKNOWN in characters.json and are not re-invented here."
-    ],
-    "policy": "legacy_runtime = the existing four stable ids/effects kept for save and R/V compatibility (their cooldowns are slice values, not decoded rows); decoded_asset_adapted = identity anchored to a decoded aya blueprint, with effect/name/number authored; mc_adaptation = no decoded original blueprint, authored and configurable.",
-    "runtime_wiring": "Action slots, effect identifiers and adapted passives are consumed at startup. Legacy skill IDs and numeric definitions remain in skills.json."
+    "table": "UI_table_ability",
+    "rows": 48,
+    "note": "Six characters, eight rows each: race, three passives, one active and ultimate I-III. Names and values follow the combat plan; unverified MC values remain configurable."
   },
   "layout": {
-    "owner_decision": "2026-12-20: original Aya 3 + MMJ 2. This replaces PLAN section 7 decision 7 ('skill group layout unchanged, aya 2 / mmj 2').",
+    "owner_decision": "D188: one active and one ultimate per character.",
     "slots": [
-      {"slot": 0, "key": "R", "legacy": true},
-      {"slot": 1, "key": "V", "legacy": true},
-      {"slot": 2, "key": "N", "legacy": false}
+      {"slot": 0, "key": "Q", "legacy": false},
+      {"slot": 1, "key": "G", "legacy": false}
     ],
-    "compatibility": "Slots 0/1 keep wind_dash + wind_blade (aya) and iron_wall + shield_bash (mmj) exactly, so CharacterState.skills keys and the R/V bindings keep their meaning. Slot 2 is additive and uses the rebindable N key.",
-    "other_characters": "nue/res/ten/yuk get two adaptation actions each because no decoded count exists and two slots reuse the existing R/V input without a new keybinding."
+    "compatibility": "The old 3+2 layout, legacy ids and compatibility templates are removed.",
+    "other_characters": "All six characters use the same active/ultimate layout."
   },
   "characters": [
     {
@@ -51,258 +20,236 @@
       "display": "射命丸文",
       "display_origin": "decoded",
       "passive": {
-        "id": "swift_wind",
+        "id": "aya_passive",
         "name": "疾风",
-        "origin": "legacy_runtime",
-        "configurable": false,
+        "origin": "ui_table_ability",
+        "configurable": true,
         "effects": [
-          {"channel": "movement_speed_percent", "value": 0.10}
+          {"channel": "movement_speed_percent", "value": 0.025}
         ],
-        "note": "Existing Characters.applyPassive value; no decoded original passive number."
+        "note": "Always-on movement speed +2.5%; the remaining racial effects are implemented in Kit logic."
       },
       "actions": [
         {
-          "id": "wind_dash",
+          "id": "aya_active",
           "slot": 0,
-          "name": "疾风突进",
-          "origin": "legacy_runtime",
-          "configurable": false,
-          "effect": "wind_dash",
-          "cooldown_ticks": 160,
-          "source_assets": ["BP_skill_aya_wind_attach"],
-          "note": "Stable legacy id and effect; cooldown is the slice value, not a decoded original CD row."
-        },
-        {
-          "id": "wind_blade",
-          "slot": 1,
-          "name": "风刃",
-          "origin": "legacy_runtime",
-          "configurable": false,
-          "effect": "wind_blade",
-          "cooldown_ticks": 120,
-          "source_assets": ["BP_skill_aya_wind_attach"],
-          "note": "Stable legacy id and effect; cooldown is the slice value."
-        },
-        {
-          "id": "aya_hammer",
-          "slot": 2,
-          "name": "锤击",
-          "origin": "decoded_asset_adapted",
+          "name": "风之开道",
+          "origin": "ui_table_ability",
           "configurable": true,
-          "effect": "shield_bash",
-          "cooldown_ticks": 240,
-          "source_assets": ["BP_S_96_hammer"],
-          "note": "Identity is anchored to a decoded aya blueprint; name, effect reuse and cooldown are authored. BP_S_96_armor is the other candidate and stays unmapped."
+          "effect": "aya_active",
+          "cooldown_ticks": 1200,
+          "source_assets": [],
+          "note": "Q active: wind dash, 60 s cooldown."
+        },
+        {
+          "id": "aya_ultimate",
+          "slot": 1,
+          "name": "高速摄影",
+          "origin": "ui_table_ability",
+          "configurable": true,
+          "effect": "aya_ultimate",
+          "cooldown_ticks": 18000,
+          "source_assets": [],
+          "note": "G ultimate: high-speed photography, 900 s cooldown."
         }
       ],
-      "unmapped_assets": ["BP_S_96_armor"],
-      "note": "Aya has three decoded skill-folder blueprints. The legacy pair covers the wind family twice, so only one of hammer/armour fits the owner's 3-slot layout; the armour blueprint is recorded rather than silently renamed."
+      "unmapped_assets": [],
+      "note": "Decoded blueprints remain recorded in characters.json."
     },
     {
       "id": "mmj",
       "display": "犬走椛",
       "display_origin": "decoded",
       "passive": {
-        "id": "stone_guard",
+        "id": "mmj_passive",
         "name": "石卫",
-        "origin": "legacy_runtime",
-        "configurable": false,
-        "effects": [
-          {"channel": "max_health_flat", "value": 4.0},
-          {"channel": "armor_flat", "value": 2.0}
-        ],
-        "note": "Existing Characters.applyPassive value; no decoded original passive number."
+        "origin": "ui_table_ability",
+        "configurable": true,
+        "effects": [],
+        "note": "Racial effects are implemented in Kit logic and exposed through no attribute effect here."
       },
       "actions": [
         {
-          "id": "iron_wall",
+          "id": "mmj_active",
           "slot": 0,
-          "name": "铁壁",
-          "origin": "legacy_runtime",
-          "configurable": false,
-          "effect": "iron_wall",
-          "cooldown_ticks": 400,
-          "source_assets": ["BP_MMJ_shield"],
-          "note": "Stable legacy id and effect; cooldown is the slice value."
+          "name": "铁壁铜墙",
+          "origin": "ui_table_ability",
+          "configurable": true,
+          "effect": "mmj_active",
+          "cooldown_ticks": 3000,
+          "source_assets": [],
+          "note": "Q active: iron wall, 150 s cooldown."
         },
         {
-          "id": "shield_bash",
+          "id": "mmj_ultimate",
           "slot": 1,
-          "name": "盾击",
-          "origin": "legacy_runtime",
-          "configurable": false,
-          "effect": "shield_bash",
-          "cooldown_ticks": 200,
-          "source_assets": ["BP_MMJ_shield"],
-          "note": "Stable legacy id and effect; cooldown is the slice value."
+          "name": "蓄力一击",
+          "origin": "ui_table_ability",
+          "configurable": true,
+          "effect": "mmj_ultimate",
+          "cooldown_ticks": 18000,
+          "source_assets": [],
+          "note": "G ultimate: charged strike, 900 s cooldown."
         }
       ],
-      "unmapped_assets": ["BP_MMJ_sword"],
-      "note": "MMJ has exactly two decoded blueprints (shield/sword), but both legacy ids trace to the shield family. The sword blueprint has no stable runtime id; renaming a legacy skill or adding a third slot is out of this data-only change."
+      "unmapped_assets": [],
+      "note": "Decoded blueprints remain recorded in characters.json."
     },
     {
       "id": "nue",
       "display": "nue",
       "display_origin": "id_fallback",
       "passive": {
-        "id": "mc_nue_veil",
+        "id": "nue_passive",
         "name": "虚影",
-        "origin": "mc_adaptation",
+        "origin": "ui_table_ability",
         "configurable": true,
-        "effects": [
-          {"channel": "movement_speed_percent", "value": 0.05}
-        ],
-        "note": "No decoded original passive for nue; adaptation shell only."
+        "effects": [],
+        "note": "Racial effects are implemented in Kit logic and exposed through no attribute effect here."
       },
       "actions": [
         {
-          "id": "mc_nue_step",
+          "id": "nue_active",
           "slot": 0,
-          "name": "残影步",
-          "origin": "mc_adaptation",
+          "name": "正体不明",
+          "origin": "ui_table_ability",
           "configurable": true,
-          "effect": "wind_dash",
-          "cooldown_ticks": 180,
+          "effect": "nue_active",
+          "cooldown_ticks": 1000,
           "source_assets": [],
-          "note": "No decoded nue blueprint; reuses the existing dash effect and is configurable."
+          "note": "Q active: unknown form, 50 s cooldown."
         },
         {
-          "id": "mc_nue_burst",
+          "id": "nue_ultimate",
           "slot": 1,
-          "name": "灵能爆发",
-          "origin": "mc_adaptation",
+          "name": "深渊",
+          "origin": "ui_table_ability",
           "configurable": true,
-          "effect": "wind_blade",
-          "cooldown_ticks": 200,
+          "effect": "nue_ultimate",
+          "cooldown_ticks": 18000,
           "source_assets": [],
-          "note": "No decoded nue blueprint; reuses the existing cone effect."
+          "note": "G ultimate: abyss, 900 s cooldown."
         }
       ],
       "unmapped_assets": [],
-      "note": "Decoded skill-damage formula (AGI+POW) lives in characters.json; it is not re-invented here."
+      "note": "Decoded skill-damage formula lives in characters.json."
     },
     {
       "id": "res",
       "display": "res",
       "display_origin": "id_fallback",
       "passive": {
-        "id": "mc_res_ward",
+        "id": "res_passive",
         "name": "术式护壁",
-        "origin": "mc_adaptation",
+        "origin": "ui_table_ability",
         "configurable": true,
-        "effects": [
-          {"channel": "armor_flat", "value": 1.0}
-        ],
-        "note": "No decoded original passive for res; adaptation shell only."
+        "effects": [],
+        "note": "Racial effects are implemented in Kit logic and exposed through no attribute effect here."
       },
       "actions": [
         {
-          "id": "mc_res_bolt",
+          "id": "res_active",
           "slot": 0,
-          "name": "术弹",
-          "origin": "mc_adaptation",
+          "name": "兔的逃脱术",
+          "origin": "ui_table_ability",
           "configurable": true,
-          "effect": "wind_blade",
-          "cooldown_ticks": 180,
+          "effect": "res_active",
+          "cooldown_ticks": 1200,
           "source_assets": [],
-          "note": "No decoded res blueprint; reuses the existing cone effect."
+          "note": "Q active: rabbit escape, base 60 s cooldown."
         },
         {
-          "id": "mc_res_barrier",
+          "id": "res_ultimate",
           "slot": 1,
-          "name": "术式屏障",
-          "origin": "mc_adaptation",
+          "name": "火箭",
+          "origin": "ui_table_ability",
           "configurable": true,
-          "effect": "iron_wall",
-          "cooldown_ticks": 480,
+          "effect": "res_ultimate",
+          "cooldown_ticks": 1200,
           "source_assets": [],
-          "note": "No decoded res blueprint; reuses the existing self-buff effect."
+          "note": "G ultimate: rocket, 60 s cooldown."
         }
       ],
       "unmapped_assets": [],
-      "note": "Decoded skill-damage formula (INT+DEX) lives in characters.json; it is not re-invented here."
+      "note": "Decoded skill-damage formula lives in characters.json."
     },
     {
       "id": "ten",
       "display": "ten",
       "display_origin": "id_fallback",
       "passive": {
-        "id": "mc_ten_poise",
+        "id": "ten_passive",
         "name": "静定",
-        "origin": "mc_adaptation",
+        "origin": "ui_table_ability",
         "configurable": true,
-        "effects": [
-          {"channel": "max_health_flat", "value": 2.0}
-        ],
-        "note": "No decoded original passive for ten; adaptation shell only."
+        "effects": [],
+        "note": "Racial effects are implemented in Kit logic and exposed through no attribute effect here."
       },
       "actions": [
         {
-          "id": "mc_ten_quickdraw",
+          "id": "ten_active",
           "slot": 0,
-          "name": "速射",
-          "origin": "mc_adaptation",
+          "name": "开天",
+          "origin": "ui_table_ability",
           "configurable": true,
-          "effect": "wind_blade",
-          "cooldown_ticks": 180,
+          "effect": "ten_active",
+          "cooldown_ticks": 1500,
           "source_assets": [],
-          "note": "No decoded ten blueprint; reuses the existing cone effect."
+          "note": "Q active: open heaven, 75 s cooldown."
         },
         {
-          "id": "mc_ten_keystone",
+          "id": "ten_ultimate",
           "slot": 1,
-          "name": "要石",
-          "origin": "mc_adaptation",
+          "name": "无限左轮",
+          "origin": "ui_table_ability",
           "configurable": true,
-          "effect": "shield_bash",
-          "cooldown_ticks": 300,
+          "effect": "ten_ultimate",
+          "cooldown_ticks": 18000,
           "source_assets": [],
-          "note": "No decoded ten blueprint; reuses the existing knockback cone effect."
+          "note": "G ultimate: unlimited revolver, 900 s cooldown."
         }
       ],
       "unmapped_assets": [],
-      "note": "The revolver sidearm and the generic UNKNOWN damage fallback stay in characters.json; they are not re-invented here."
+      "note": "The revolver sidearm and generic damage fallback live in characters.json."
     },
     {
       "id": "yuk",
       "display": "yuk",
       "display_origin": "id_fallback",
       "passive": {
-        "id": "mc_yuk_calm",
+        "id": "yuk_passive",
         "name": "静息",
-        "origin": "mc_adaptation",
+        "origin": "ui_table_ability",
         "configurable": true,
-        "effects": [
-          {"channel": "movement_speed_percent", "value": 0.05}
-        ],
-        "note": "No decoded original passive for yuk; adaptation shell only."
+        "effects": [],
+        "note": "Racial effects are implemented in Kit logic and exposed through no attribute effect here."
       },
       "actions": [
         {
-          "id": "mc_yuk_snowfall",
+          "id": "yuk_active",
           "slot": 0,
-          "name": "落雪",
-          "origin": "mc_adaptation",
+          "name": "元祖魔炮",
+          "origin": "ui_table_ability",
           "configurable": true,
-          "effect": "wind_blade",
-          "cooldown_ticks": 180,
+          "effect": "yuk_active",
+          "cooldown_ticks": 0,
           "source_assets": [],
-          "note": "No decoded yuk blueprint; reuses the existing cone effect."
+          "note": "Q active: origin magic cannon, no cooldown."
         },
         {
-          "id": "mc_yuk_veil",
+          "id": "yuk_ultimate",
           "slot": 1,
-          "name": "雪幕",
-          "origin": "mc_adaptation",
+          "name": "不朽者",
+          "origin": "ui_table_ability",
           "configurable": true,
-          "effect": "iron_wall",
-          "cooldown_ticks": 480,
+          "effect": "yuk_ultimate",
+          "cooldown_ticks": 30000,
           "source_assets": [],
-          "note": "No decoded yuk blueprint; reuses the existing self-buff effect."
+          "note": "G ultimate: immortal, 1500 s cooldown."
         }
       ],
       "unmapped_assets": [],
-      "note": "The generic UNKNOWN damage fallback stays in characters.json; it is not re-invented here."
+      "note": "The generic damage fallback lives in characters.json."
     }
   ]
 }

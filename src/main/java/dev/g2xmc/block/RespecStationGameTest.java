@@ -5,6 +5,7 @@ import dev.g2xmc.data.TalentDefinition;
 import dev.g2xmc.player.CharacterState;
 import dev.g2xmc.player.PlayerProfile;
 import dev.g2xmc.player.Profiles;
+import dev.g2xmc.skill.SkillProgression;
 import dev.g2xmc.talent.TalentRules;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -76,14 +77,14 @@ public final class RespecStationGameTest {
 		state.skills.clear();
 		state.paid.clear();
 		state.talents.clear();
-		state.skills.put("wind_dash", 1);
-		state.paid.put("wind_dash", 2);
+		state.skills.put("aya_ultimate", 3);
+		state.paid.put("aya_ultimate", 3);
 		state.talents.put(manual.id(), 2);
 		state.talents.put(auto.id(), 1);
 		state.talents.put("unknown_future_talent", 2);
 		profile.tech = 500;
 
-		int refund = 2 + 2 * Math.max(0, manual.costPerLevel());
+		int refund = 3 + 2 * Math.max(0, manual.costPerLevel());
 		String label = RespecStation.label(player, RespecStation.TALENTS).getString();
 		helper.assertTrue(label.contains(String.valueOf(refund)) && label.contains("200"),
 				"the talent label must show the recorded refund and two billable entries, was " + label);
@@ -110,6 +111,53 @@ public final class RespecStationGameTest {
 				"unknown future talent entries must survive a repeated respec");
 		helper.assertTrue(state.skillPoints == 7 + refund && profile.tech == 300,
 				"a repeated talent respec must not refund or charge again");
+		helper.succeed();
+	}
+
+	@GameTest(maxTicks = 60)
+	public void ultimateUpgradeRespecRefundsCumulativePaidPoints(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		PlayerProfile profile = Profiles.get(player);
+		profile.active = "aya";
+		CharacterState state = profile.current();
+		state.skills.clear();
+		state.paid.clear();
+		state.skillPoints = 10;
+		profile.tech = 100;
+
+		int cost = SkillProgression.levelCost("aya_ultimate");
+		for (int level = 1; level <= SkillProgression.ULTIMATE_MAX_LEVEL; level++) {
+			helper.assertTrue(SkillProgression.unlock(player, "aya_ultimate")
+							== SkillProgression.Result.UNLOCKED,
+					"ultimate tier " + level + " must unlock");
+			helper.assertTrue(state.skillLevel("aya_ultimate") == level,
+					"ultimate must be level " + level + ", was " + state.skillLevel("aya_ultimate"));
+		}
+		int spent = cost * 3;
+		helper.assertTrue(state.skillPoints == 10 - spent,
+				"three ultimate tiers must spend " + spent + " points, left " + state.skillPoints);
+		helper.assertTrue(state.paid.getOrDefault("aya_ultimate", -1) == spent,
+				"paid ledger must accumulate all " + spent + " points, was "
+						+ state.paid.get("aya_ultimate"));
+
+		String label = RespecStation.label(player, RespecStation.TALENTS).getString();
+		helper.assertTrue(label.contains("返还 " + spent) && label.contains("100"),
+				"the respec label must show cumulative refund " + spent + " and 100 tech, was " + label);
+		helper.assertTrue(RespecStation.apply(player, RespecStation.TALENTS),
+				"the ultimate skill respec must succeed");
+		helper.assertTrue(state.skills.isEmpty() && state.paid.isEmpty(),
+				"the respec must clear the upgraded skill and its cumulative ledger");
+		helper.assertTrue(state.skillPoints == 10,
+				"the respec must refund all " + spent + " paid points, had " + state.skillPoints);
+		helper.assertTrue(profile.tech == 0,
+				"one skill entry must cost 100 tech, had " + profile.tech);
+
+		helper.assertFalse(RespecStation.apply(player, RespecStation.TALENTS),
+				"a repeated respec must be refused");
+		helper.assertTrue(state.skillPoints == 10 && profile.tech == 0,
+				"a repeated respec must not refund or charge again");
+		helper.assertTrue(state.skills.isEmpty() && state.paid.isEmpty(),
+				"a repeated respec must leave the skill state cleared");
 		helper.succeed();
 	}
 }

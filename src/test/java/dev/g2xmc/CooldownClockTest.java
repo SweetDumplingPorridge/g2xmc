@@ -27,10 +27,12 @@ class CooldownClockTest {
 		assertEquals(1, new CooldownClock(20).remainingSeconds());
 		assertEquals(2, new CooldownClock(21).remainingSeconds());
 		assertEquals(2, new CooldownClock(40).remainingSeconds());
-		assertEquals(20, new CooldownClock(400).remainingSeconds(), "iron_wall is a 20 second cooldown");
-		assertEquals(8, new CooldownClock(160).remainingSeconds(), "wind_dash");
-		assertEquals(6, new CooldownClock(120).remainingSeconds(), "wind_blade");
-		assertEquals(10, new CooldownClock(200).remainingSeconds(), "shield_bash");
+		assertEquals(20, new CooldownClock(400).remainingSeconds());
+		assertEquals(8, new CooldownClock(160).remainingSeconds());
+		assertEquals(6, new CooldownClock(120).remainingSeconds());
+		assertEquals(10, new CooldownClock(200).remainingSeconds());
+		assertEquals(900, new CooldownClock(18000).remainingSeconds());
+		assertEquals(1500, new CooldownClock(30000).remainingSeconds());
 	}
 
 	@Test

@@ -114,13 +114,13 @@ public final class CombatBackpackGameTest {
 	@GameTest(maxTicks = 60)
 	public void s08FoodSpecialTalentHealsSevenPercent(GameTestHelper helper) {
 		ServerPlayer player = prepare(helper);
-		Profiles.get(player).active = "aya";
+		Profiles.get(player).active = "nue";
 		Profiles.get(player).current().talents.put(S08FoodItem.SPECIAL_FOOD_TALENT, 1);
-		dev.g2xmc.skill.SkillProgression.unlock(player, "wind_dash");
+		dev.g2xmc.skill.SkillProgression.unlock(player, "nue_active");
 		dev.g2xmc.skill.SkillTargetingGameTest.faceOpenLane(helper, player);
-		helper.assertTrue(dev.g2xmc.skill.SkillExecutor.cast(player, "wind_dash"), "cast before eating");
-		long before = dev.g2xmc.skill.SkillExecutor.remaining(player, "wind_dash");
-		helper.assertTrue(before > 2, "precondition: dash is on cooldown");
+		helper.assertTrue(dev.g2xmc.skill.SkillExecutor.cast(player, "nue_active"), "cast before eating");
+		long before = dev.g2xmc.skill.SkillExecutor.remaining(player, "nue_active");
+		helper.assertTrue(before > 2, "precondition: veil is on cooldown");
 		player.setHealth(10.0F);
 		Item food = s08Food();
 		ItemStack stack = new ItemStack(food, 2);
@@ -131,8 +131,8 @@ public final class CombatBackpackGameTest {
 		stack.finishUsingItem(player.level(), player);
 		helper.assertTrue(Math.abs(player.getHealth() - 11.4F) < 1.0E-4F,
 				"special_003 must use 7% of 20 max HP, got " + player.getHealth());
-		helper.assertTrue(dev.g2xmc.skill.SkillExecutor.remaining(player, "wind_dash") == before - 2,
-				"finishing one S08 food must take 1% off the 160-tick dash exactly once");
+		helper.assertTrue(dev.g2xmc.skill.SkillExecutor.remaining(player, "nue_active") == before - 10,
+				"finishing one S08 food must take 1% off the 1000-tick veil exactly once");
 		player.stopUsingItem();
 		WeaponSlots.setCombat(player, false);
 		helper.succeed();

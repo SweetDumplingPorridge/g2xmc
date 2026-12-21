@@ -78,9 +78,6 @@ public final class Characters {
 
 	/**
 	 * Passive attribute modifiers, driven by CharacterActions.
-	 *
-	 * <p>Legacy modifier ids are preserved so aya/mmj keep their previous
-	 * attributes exactly. Adaptation passives use a channel-qualified id.
 	 */
 	public static void applyPassive(ServerPlayer player) {
 		PlayerProfile profile = Profiles.get(player);
@@ -106,7 +103,7 @@ public final class Characters {
 
 	private static void applyPassiveEffect(ServerPlayer player, CharacterActions.Passive passive,
 			CharacterActions.PassiveEffect effect, boolean apply) {
-		String path = passivePath(passive, effect.channel());
+		String path = "passive/" + passive.id() + "/" + effect.channel();
 		switch (effect.channel()) {
 			case "movement_speed_percent" -> {
 				if (apply) {
@@ -134,15 +131,6 @@ public final class Characters {
 			}
 			default -> throw new IllegalStateException("unknown passive channel " + effect.channel());
 		}
-	}
-
-	private static String passivePath(CharacterActions.Passive passive, String channel) {
-		return switch (passive.id() + "/" + channel) {
-			case "swift_wind/movement_speed_percent" -> "passive/swift_wind";
-			case "stone_guard/max_health_flat" -> "passive/stone_guard_health";
-			case "stone_guard/armor_flat" -> "passive/stone_guard_armor";
-			default -> "passive/" + passive.id() + "/" + channel;
-		};
 	}
 
 	/**

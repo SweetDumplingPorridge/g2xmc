@@ -1,22 +1,22 @@
 {
   "schema": 2,
   "source": {
-    "documents": ["详细设计-属性与装备-v0.1.md §2.2", "内容清单-v0.1.md §9.1"],
-    "note": "Only decoded values are stored. The original game has six playable characters. Per-character skill damage is decoded for aya/mmj/res/nue; ten and yuk are explicitly UNKNOWN and keep a null formula so the runtime falls back to the documented generic formula instead of a made-up number.",
+    "documents": ["详细设计-属性与装备-v0.1.md §2.2", "内容清单-v0.1.md §9.1", "DECISIONS.md D188"],
+    "note": "Only decoded values are stored. Every character now uses the D188 one-active/one-ultimate layout; ten and yuk keep the documented generic skill-damage fallback because their own formulas are UNKNOWN here.",
     "generic_formulas": {
       "dex_agi": {"base": 450.0, "per_point": 7.5, "stats": ["dex", "agi"]},
       "vit_pow": {"base": 300.0, "per_point": 3.0, "stats": ["vit", "pow"]},
       "str_int": {"base": 300.0, "per_point": 1.5, "stats": ["str", "int"]}
     },
-    "display_name_note": "Chinese display names for aya and mmj are the slice's; nue/res/ten/yuk have no decoded name, so they keep the id as the display name until the owner supplies one (PLAN §7 decision 10).",
+    "display_name_note": "Chinese display names are decoded for aya and mmj; nue/res/ten/yuk keep the id until an approved name is supplied.",
     "sidearm_note": "Plan v5 §4.7: the sidearm slot is fixed and mandatory; 天子 (ten) carries the dual revolvers, 射命丸文 (aya) carries the camera, and every other character chooses between the light and heavy pistol. Values are weapon definition ids resolved against weapons.json, not item ids."
   },
   "characters": [
     {
       "id": "aya",
       "display": "射命丸文",
-      "passive": "swift_wind",
-      "skills": ["wind_dash", "wind_blade"],
+      "passive": "aya_passive",
+      "skills": ["aya_active", "aya_ultimate"],
       "sidearm": ["camera"],
       "source_assets": ["BP_skill_aya_wind_attach", "BP_S_96_hammer", "BP_S_96_armor"],
       "skill_damage": {"base": 400.0, "per_point": 4.0, "stats": ["dex", "agi"], "generic": false}
@@ -24,8 +24,8 @@
     {
       "id": "mmj",
       "display": "犬走椛",
-      "passive": "stone_guard",
-      "skills": ["iron_wall", "shield_bash"],
+      "passive": "mmj_passive",
+      "skills": ["mmj_active", "mmj_ultimate"],
       "sidearm": ["light_pistol", "pistol_heavy"],
       "source_assets": ["BP_MMJ_shield", "BP_MMJ_sword"],
       "skill_damage": {"base": 1500.0, "per_point": 50.0, "stats": ["str", "vit"], "generic": false}
@@ -33,8 +33,8 @@
     {
       "id": "nue",
       "display": "nue",
-      "passive": "nue_unset",
-      "skills": [],
+      "passive": "nue_passive",
+      "skills": ["nue_active", "nue_ultimate"],
       "sidearm": ["light_pistol", "pistol_heavy"],
       "source_assets": [],
       "skill_damage": {"base": 2000.0, "per_point": 35.0, "stats": ["agi", "pow"], "generic": false}
@@ -42,8 +42,8 @@
     {
       "id": "res",
       "display": "res",
-      "passive": "res_unset",
-      "skills": [],
+      "passive": "res_passive",
+      "skills": ["res_active", "res_ultimate"],
       "sidearm": ["light_pistol", "pistol_heavy"],
       "source_assets": [],
       "skill_damage": {"base": 2800.0, "per_point": 10.0, "stats": ["int", "dex"], "generic": false}
@@ -51,8 +51,8 @@
     {
       "id": "ten",
       "display": "ten",
-      "passive": "ten_unset",
-      "skills": [],
+      "passive": "ten_passive",
+      "skills": ["ten_active", "ten_ultimate"],
       "sidearm": ["revolve"],
       "source_assets": [],
       "skill_damage": {"base": 450.0, "per_point": 7.5, "stats": ["dex", "agi"], "generic": true}
@@ -60,8 +60,8 @@
     {
       "id": "yuk",
       "display": "yuk",
-      "passive": "yuk_unset",
-      "skills": [],
+      "passive": "yuk_passive",
+      "skills": ["yuk_active", "yuk_ultimate"],
       "sidearm": ["light_pistol", "pistol_heavy"],
       "source_assets": [],
       "skill_damage": {"base": 450.0, "per_point": 7.5, "stats": ["dex", "agi"], "generic": true}

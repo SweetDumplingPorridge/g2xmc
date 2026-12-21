@@ -78,8 +78,8 @@ public final class CharacterSwitch {
 				continue;
 			}
 			SkillDefinition def = dev.g2xmc.skill.Skills.definition(entry.getKey());
-			// A skill costs its declared point cost once, at unlock; levels stay 1.
-			total += def == null ? 0 : Math.max(1, def.skillPointCost());
+			// Without a ledger, refund only tiers that could actually be purchased.
+			total += def == null ? 0 : Math.min(level, def.maxLevel()) * Math.max(1, def.skillPointCost());
 		}
 		return total;
 	}

@@ -160,7 +160,7 @@ public final class G2Hud implements HudElement {
 			int portraitY = wide ? height * 65 / 100 - 3 : y + 21;
 			renderOperator(g, font, operator, name, wide ? width * 4 / 100 : margin, portraitY, wide);
 		} else {
-			int count = operator == null ? 0 : Math.min(3, operator.skills().size());
+			int count = operator == null ? 0 : operator.skills().size();
 			int columns = Math.max(1, count);
 			int cell = (panelWidth - 8) / columns;
 			g.text(font, fit(font, name, panelWidth - 10), x + 5, y - 25, INK, true);
@@ -347,6 +347,19 @@ public final class G2Hud implements HudElement {
 		}
 	}
 
+	private static String skillLabel(Skills.Def skill) {
+		int level = ClientProfile.level(skill.id());
+		if (level == 0 || dev.g2xmc.skill.SkillProgression.maxLevel(skill.id()) == 1) {
+			return skill.name();
+		}
+		return switch (level) {
+			case 1 -> "I ";
+			case 2 -> "II ";
+			case 3 -> "III ";
+			default -> "";
+		} + skill.name();
+	}
+
 	private static void skillLine(GuiGraphicsExtractor g, Font font, Characters.Def character, int slot,
 			int x, int y, int maxWidth) {
 		if (character == null || slot >= character.skills().size()) {
@@ -364,7 +377,7 @@ public final class G2Hud implements HudElement {
 		int stateWidth = font.width(state);
 		String key = SkillKeyBindings.label(slot) + " ";
 		g.fill(x, y + 2, x + 2, y + 7, color);
-		g.text(font, fit(font, key + skill.name(), maxWidth - stateWidth - 9), x + 5, y, DIM, false);
+		g.text(font, fit(font, key + skillLabel(skill), maxWidth - stateWidth - 9), x + 5, y, DIM, false);
 		g.text(font, state, x + maxWidth - stateWidth, y, color, false);
 	}
 
@@ -399,13 +412,13 @@ public final class G2Hud implements HudElement {
 			String text;
 			int color;
 			if (!unlocked) {
-				text = key + " " + def.name() + "  (锁定)";
+				text = key + " " + skillLabel(def) + "  (锁定)";
 				color = COOLING;
 			} else if (remaining > 0) {
-				text = key + " " + def.name() + "  " + remaining + "s";
+				text = key + " " + skillLabel(def) + "  " + remaining + "s";
 				color = COOLING;
 			} else {
-				text = key + " " + def.name();
+				text = key + " " + skillLabel(def);
 				color = READY;
 			}
 			graphics.text(font, text, 10, y - i * 11, color, true);
