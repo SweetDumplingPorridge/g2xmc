@@ -2996,6 +2996,7 @@ public final class SliceGameTest {
 	@GameTest(maxTicks = 60)
 	public void shieldAbsorbsBeforePainAndPainIgnoresIt(GameTestHelper helper) {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		ShieldGeneratorFixture.equipReal296(helper, player);
 		var state = Profiles.get(player).current();
 		state.stats.clear();
 		// INT gives shield: 60 points -> 60 * 0.1418440 = 8.5 shield.
@@ -3023,6 +3024,7 @@ public final class SliceGameTest {
 	@GameTest(maxTicks = 60)
 	public void overflowPastTheShieldEntersPain(GameTestHelper helper) {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		ShieldGeneratorFixture.equipReal296(helper, player);
 		var state = Profiles.get(player).current();
 		state.stats.clear();
 		state.stats.put("int", 30);
@@ -3814,6 +3816,7 @@ public final class SliceGameTest {
 	@GameTest(maxTicks = 60)
 	public void shieldOnlyCoversTheFront(GameTestHelper helper) {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		ShieldGeneratorFixture.equipReal296(helper, player);
 		var state = Profiles.get(player).current();
 		state.stats.clear();
 		state.stats.put("int", 60);
@@ -5280,6 +5283,7 @@ public final class SliceGameTest {
 	@GameTest(maxTicks = 60)
 	public void reenteringCombatInsideTheCooldownKeepsConsumedPools(GameTestHelper helper) {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		ShieldGeneratorFixture.equipReal296(helper, player);
 		player.getInventory().clearContent();
 		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
 
@@ -5419,6 +5423,7 @@ public final class SliceGameTest {
 	@GameTest(maxTicks = 60)
 	public void aDisconnectDoesNotCarrySpentPools(GameTestHelper helper) {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		ShieldGeneratorFixture.equipReal296(helper, player);
 		player.getInventory().clearContent();
 		var armor = player.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.ARMOR);
 		helper.assertTrue(armor != null, "the player has no ARMOR attribute");
@@ -5470,6 +5475,7 @@ public final class SliceGameTest {
 	@GameTest(maxTicks = 60)
 	public void aRespawnDoesNotCarrySpentPools(GameTestHelper helper) {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		ShieldGeneratorFixture.equipReal296(helper, player);
 		player.getInventory().clearContent();
 		var armor = player.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.ARMOR);
 		helper.assertTrue(armor != null, "the player has no ARMOR attribute");

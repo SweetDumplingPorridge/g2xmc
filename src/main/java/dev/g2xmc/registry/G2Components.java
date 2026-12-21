@@ -137,6 +137,15 @@ public final class G2Components {
 	private G2Components() {
 	}
 
+	public static final DataComponentType<dev.g2xmc.equipment.ArmorPlateState> ARMOR_PLATE =
+			Registry.register(
+					net.minecraft.core.registries.BuiltInRegistries.DATA_COMPONENT_TYPE,
+					G2xmc.id("armor_plate"),
+					DataComponentType.<dev.g2xmc.equipment.ArmorPlateState>builder()
+							.persistent(dev.g2xmc.equipment.ArmorPlateState.CODEC)
+							.networkSynchronized(dev.g2xmc.equipment.ArmorPlateState.STREAM_CODEC)
+							.build());
+
 	public static void init() {
 		// Force class initialisation so the registry entries above are created.
 	}
