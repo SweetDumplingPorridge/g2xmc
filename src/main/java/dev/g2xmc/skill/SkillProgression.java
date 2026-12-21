@@ -24,29 +24,6 @@ public final class SkillProgression {
 		NO_POINTS
 	}
 
-	// Previous actions were all single purchases at one point before the paid ledger.
-	private static final java.util.Set<String> RETIRED = java.util.Set.of(
-			"wind_dash", "wind_blade", "aya_hammer", "iron_wall", "shield_bash",
-			"mc_nue_step", "mc_nue_burst", "mc_res_bolt", "mc_res_barrier",
-			"mc_ten_quickdraw", "mc_ten_keystone", "mc_yuk_snowfall", "mc_yuk_veil");
-
-	/** Join migration leaves unknown actions and newer or quarantined saves untouched. */
-	public static void refundRetired(PlayerProfile profile) {
-		if (profile.foreign() || profile.quarantined()) {
-			return;
-		}
-		for (var state : profile.characters.values()) {
-			for (String id : RETIRED) {
-				if (state.skillLevel(id) > 0) {
-					int refund = Math.max(1, state.paid.getOrDefault(id, 0));
-					state.skillPoints = Math.addExact(state.skillPoints, refund);
-					state.skills.remove(id);
-					state.paid.remove(id);
-				}
-			}
-		}
-	}
-
 	private SkillProgression() {
 	}
 

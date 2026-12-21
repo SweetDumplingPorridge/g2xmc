@@ -85,24 +85,6 @@ class CharacterDataTest {
 	}
 
 	@Test
-	void retiredActionsRefundOnceWithoutGrantingReplacementSkills() {
-		var profile = new dev.g2xmc.player.PlayerProfile();
-		var aya = profile.of("aya");
-		aya.skillPoints = 0;
-		aya.skills.put("wind_dash", 1);
-		aya.skills.put("aya_hammer", 1);
-		aya.paid.put("aya_hammer", 4);
-		aya.skills.put("unknown", 1);
-		aya.skills.put("aya_ultimate", 2);
-		aya.paid.put("aya_ultimate", 2);
-		dev.g2xmc.skill.SkillProgression.refundRetired(profile);
-		dev.g2xmc.skill.SkillProgression.refundRetired(profile);
-		assertEquals(5, aya.skillPoints);
-		assertEquals(Map.of("unknown", 1, "aya_ultimate", 2), aya.skills);
-		assertEquals(Map.of("aya_ultimate", 2), aya.paid);
-	}
-
-	@Test
 	void switchRefundsEverySpentSkillPoint() {
 		// aya's two skills each cost 1 point at unlock.
 		int refund = CharacterSwitch.spentSkillPoints(Map.of("aya_active", 1, "aya_ultimate", 1), Map.of());

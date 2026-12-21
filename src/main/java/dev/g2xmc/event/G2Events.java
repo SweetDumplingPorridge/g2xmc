@@ -56,7 +56,6 @@ public final class G2Events {
 			// A save from a newer build is carried forward verbatim (SchemaCompat); say
 			// so, because this build cannot be expected to understand its new fields.
 			dev.g2xmc.player.PlayerProfile loaded = dev.g2xmc.player.Profiles.get(player);
-			dev.g2xmc.skill.SkillProgression.refundRetired(loaded);
 			if (loaded.foreign()) {
 				player.sendSystemMessage(Component.translatable("profile.g2xmc.newer", loaded.schemaVersion));
 				dev.g2xmc.G2xmc.LOGGER.warn("player {} loaded a save with schema {} (this build supports {})",
