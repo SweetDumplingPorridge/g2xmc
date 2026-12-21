@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Apply generator and chest-plate effects to combat. Retain wear on the original stack, preserve its wear ratio across capacity changes and apply melee attributes once.
+
 - Read camp.standardFee once per new camp ledger. Legacy worlds retain their historical 40-credit fee.
 
 - Camp terminals now use the world ledger and persistent player receipts. Purchases remain restricted to administrators for testing.

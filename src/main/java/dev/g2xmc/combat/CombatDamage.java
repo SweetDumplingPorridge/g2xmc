@@ -31,9 +31,8 @@ import net.minecraft.world.phys.EntityHitResult;
  * returns {@code true} immediately, so the event cannot loop.
  *
  * <p>Only damage that has an attacker is taken over. Fall, fire, drowning and
- * other environmental sources keep vanilla rules: combat mode changes how you
- * fight, not whether lava hurts, and routing a hazard through the armour plate
- * would invent a mechanic the design does not describe.
+ * other environmental sources stay on the vanilla path after the channel 29
+ * multiplier at ServerPlayer.hurtServer. They never drain the armour plate.
  */
 public final class CombatDamage {
 	private CombatDamage() {
