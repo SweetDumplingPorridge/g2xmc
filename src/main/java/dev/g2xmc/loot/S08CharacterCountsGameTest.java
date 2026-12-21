@@ -308,4 +308,96 @@ public final class S08CharacterCountsGameTest {
 		}
 		helper.succeed();
 	}
+
+	@GameTest(maxTicks = 40)
+	public void unknownActiveCharacterRetainsLegacyAndSkipsFoodTalent(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		try {
+			String unknown = "future_character";
+			PlayerProfile profile = new PlayerProfile();
+			profile.active = unknown;
+			var future = new dev.g2xmc.player.CharacterState();
+			future.talents.put(S08FoodService.TALENT_ID, 3);
+			profile.characters.put(unknown, future);
+			Profiles.set(player, profile);
+			player.removeAttached(Profiles.S08_CHARACTER_COUNTS);
+			player.setAttached(Profiles.S08_FOOD_TALENT, S08FoodTalent.restored(7));
+
+			helper.assertTrue(unknown.equals(Profiles.get(player).active),
+					"reading an unknown saved character must preserve the active character");
+			helper.assertTrue(player.hasAttached(Profiles.S08_FOOD_TALENT)
+						&& player.getAttached(Profiles.S08_FOOD_TALENT).cacheValue() == 7
+						&& !player.hasAttached(Profiles.S08_CHARACTER_COUNTS),
+					"an unknown active character must not migrate or consume the legacy counter");
+			helper.assertFalse(S08FoodService.foodDropDue(player),
+					"an unknown active character with learned S08 has no supported drop slot");
+			helper.assertFalse(S08FoodService.rollFoodDrop(player, 123L).selected(),
+					"direct rolling must not look up an unknown slot");
+			helper.assertFalse(S08FoodService.recordEnemyKill(player),
+					"an unknown active character's credited kill must not change its counter");
+			helper.assertFalse(player.hasAttached(Profiles.S08_CHARACTER_COUNTS),
+					"skipping unsupported S08 must not create six-slot state");
+
+			S08CharacterCounts counts = new S08CharacterCounts();
+			counts.setSlot("aya", S08FoodTalent.restored(4));
+			player.setAttached(Profiles.S08_CHARACTER_COUNTS, counts);
+			helper.assertFalse(S08FoodService.previewEnemyDeath(player, 123L).selected(),
+					"an existing six-slot attachment must not enable S08 on an unknown character");
+			helper.assertTrue(counts.cache("aya") == 4 && player.hasAttached(Profiles.S08_FOOD_TALENT)
+						&& future.talentLevel(S08FoodService.TALENT_ID) == 3,
+					"skipping S08 must preserve both saved attachments and the unknown character's talent");
+		} finally {
+			player.removeAttached(Profiles.S08_FOOD_TALENT);
+			player.removeAttached(Profiles.S08_CHARACTER_COUNTS);
+			Profiles.set(player, new PlayerProfile());
+		}
+		helper.succeed();
+	}
+
+	@GameTest(maxTicks = 40)
+	public void unknownActiveDefersLegacyUntilSwitchToKnownCharacter(GameTestHelper helper) {
+		for (boolean existingSixSlots : new boolean[]{false, true}) {
+			ServerPlayer player = helper.makeMockServerPlayerInLevel();
+			try {
+				String unknown = "future_character";
+				PlayerProfile profile = new PlayerProfile();
+				profile.active = unknown;
+				profile.characters.put(unknown, new dev.g2xmc.player.CharacterState());
+				Profiles.set(player, profile);
+				player.removeAttached(Profiles.S08_CHARACTER_COUNTS);
+				player.setAttached(Profiles.S08_FOOD_TALENT, S08FoodTalent.restored(7));
+				if (existingSixSlots) {
+					S08CharacterCounts counts = new S08CharacterCounts();
+					counts.setSlot("res", S08FoodTalent.restored(11));
+					counts.setSlot("yuk", S08FoodTalent.restored(13));
+					player.setAttached(Profiles.S08_CHARACTER_COUNTS, counts);
+				}
+				helper.assertTrue(unknown.equals(Profiles.get(player).active)
+								&& player.getAttached(Profiles.S08_FOOD_TALENT).cacheValue() == 7,
+						"unknown active must preserve the legacy count before switching");
+				helper.assertTrue(CharacterSwitch.switchTo(player, "res", true) == CharacterSwitch.Result.SWITCHED,
+						"switch from unknown active to res must succeed");
+				helper.assertFalse(player.hasAttached(Profiles.S08_FOOD_TALENT),
+						"legacy state must be retired once a supported character is active");
+				int resCount = existingSixSlots ? 11 : 7;
+				int yukCount = existingSixSlots ? 13 : S08CharacterCounts.DEFAULT_SAVED_COUNT;
+				helper.assertTrue(Profiles.s08FoodTalent(player).cacheValue() == resCount,
+						"res must receive the legacy counter only if no six-slot attachment existed");
+				helper.assertTrue(CharacterSwitch.switchTo(player, "yuk", true) == CharacterSwitch.Result.SWITCHED,
+						"switch to yuk must succeed");
+				helper.assertTrue(Profiles.s08FoodTalent(player).cacheValue() == yukCount,
+						"switching to yuk must not reapply the legacy counter");
+				helper.assertTrue(CharacterSwitch.switchTo(player, "res", true) == CharacterSwitch.Result.SWITCHED,
+						"switch back to res must succeed");
+				helper.assertTrue(Profiles.s08FoodTalent(player).cacheValue() == resCount
+								&& !player.hasAttached(Profiles.S08_FOOD_TALENT),
+						"switching back must retain res's own value with no duplicate migration");
+			} finally {
+				player.removeAttached(Profiles.S08_FOOD_TALENT);
+				player.removeAttached(Profiles.S08_CHARACTER_COUNTS);
+				Profiles.set(player, new PlayerProfile());
+			}
+		}
+		helper.succeed();
+	}
 }
