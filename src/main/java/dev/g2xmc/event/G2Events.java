@@ -22,6 +22,9 @@ public final class G2Events {
 	}
 
 	public static void init() {
+		net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents.END_SERVER_TICK.register(server -> {
+			if (server.getTickCount() % 200 == 0) tickCommissions(server);
+		});
 		ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
 			ServerPlayer player = handler.player;
 			var saved = player.getAttached(dev.g2xmc.player.Profiles.PROFILE);
@@ -31,6 +34,9 @@ public final class G2Events {
 				return;
 			}
 			Characters.applyPassive(player);
+			if (dev.g2xmc.command.G2Permissions.admin(player.createCommandSourceStack())) {
+				dev.g2xmc.block.CommissionBoard.onDaily(player);
+			}
 			// Economy boundary: currency is player-bound points now, so any legacy
 			// item stacks in the inventory become points. This is the one-time
 			// conversion PLAN.md section 8.5 asks for, and it needs no free slot —
@@ -131,6 +137,10 @@ public final class G2Events {
 					&& entity.getKillCredit() instanceof ServerPlayer credited) {
 				dev.g2xmc.loot.S08FoodService.handleEnemyDeath(level, entity, credited);
 				dev.g2xmc.loot.GearLoot.onDeath(level, entity, credited);
+				if (dev.g2xmc.command.G2Permissions.admin(credited.createCommandSourceStack())) {
+					dev.g2xmc.loot.CreditDrops.onKill(entity, credited);
+					dev.g2xmc.block.CommissionBoard.onKill(credited, entity);
+				}
 			}
 
 			// Exp only from hostile mobs killed by a player.
@@ -142,6 +152,15 @@ public final class G2Events {
 			// relog (the old code only re-applied attributes here).
 			dev.g2xmc.player.Progression.awardExp(killer, EXP_PER_KILL);
 		});
+	}
+
+	/** Check long-running sessions too. The ledger deduplicates awards by world day. */
+	public static void tickCommissions(net.minecraft.server.MinecraftServer server) {
+		for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+			if (dev.g2xmc.command.G2Permissions.admin(player.createCommandSourceStack())) {
+				dev.g2xmc.block.CommissionBoard.onDaily(player);
+			}
+		}
 	}
 
 	/** Death is immediate: close the session/eat before the respawn callback. */

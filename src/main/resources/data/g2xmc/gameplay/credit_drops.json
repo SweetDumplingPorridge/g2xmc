@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "_note": "MC adaptation: 原作怪物/补给点掉落的是可拾取货币，本作货币是 PlayerProfile 计数（PLAN 8.5），因此击杀与开箱直接到账；金额原作未公开，由 owner 授权自定，可在此调整。",
+  "kill": {
+    "small": 4,
+    "elite": 25,
+    "boss": 100
+  },
+  "field_site_chest": {
+    "min": 15,
+    "max": 45
+  }
+}

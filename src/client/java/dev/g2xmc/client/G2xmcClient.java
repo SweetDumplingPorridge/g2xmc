@@ -70,6 +70,7 @@ public final class G2xmcClient implements ClientModInitializer {
 		MenuScreens.register(CampMenu.TYPE, CampScreen::new);
 		MenuScreens.register(dev.g2xmc.equipment.GearMenu.TYPE, dev.g2xmc.client.screen.GearScreen::new);
 		ClientVanillaArmorEntryNetwork.register();
+		dev.g2xmc.workstation.WorkstationClient.init();
 		CombatBackpackInput.init();
 		SkillKeyBindings.init();
 		// Y toggles combat mode; B fires the active weapon slot, G reloads, Z aims,

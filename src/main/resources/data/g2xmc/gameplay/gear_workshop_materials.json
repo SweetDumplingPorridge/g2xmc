@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "note": "MC adaptation: the original upgrade parts are catalogue items upgrade_1440..upgrade_1515 and need no remap. The four operation materials are a Minecraft-only stand-in because the decoded tables do not name the original workshop consumables.",
+  "upgrade_parts": {},
+  "operations": {
+    "clear": ["minecraft:copper_ingot"],
+    "reroll_values": ["minecraft:gold_ingot"],
+    "reroll_types": ["minecraft:emerald"],
+    "reroll_full": ["minecraft:diamond"]
+  }
+}

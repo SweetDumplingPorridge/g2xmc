@@ -628,7 +628,9 @@ public final class SliceGameTest {
 	}
 
 	private static void clearNecromorphs(ServerLevel level, AABB area) {
-		level.getEntitiesOfClass(Mob.class, area, mob -> mob instanceof NecromorphMob)
+		level.getEntitiesOfClass(Mob.class, area, mob -> mob instanceof NecromorphMob
+				// Shared GameTest world. Another conversion may still be awaiting its assertion.
+				&& !(mob.hasCustomName() && mob.getName().getString().startsWith("尸变·g2xmc-conversion-fixture-")))
 				.forEach(net.minecraft.world.entity.Entity::discard);
 	}
 
@@ -4795,7 +4797,9 @@ public final class SliceGameTest {
 			String expectedDescription) {
 		helper.succeedWhen(() -> {
 			helper.assertTrue(!source.isAlive(), "waiting for source death: " + expectedDescription);
-			if (!findFixtureConversions(level, area, expectedName, expectedType).isEmpty()) {
+			var exact = findFixtureConversions(level, area, expectedName, expectedType);
+			if (!exact.isEmpty()) {
+				exact.forEach(net.minecraft.world.entity.Entity::discard);
 				return; // The fixture's unique name and exact type identify its conversion.
 			}
 			// A dead fixture without the exact result is the real failure. Report the

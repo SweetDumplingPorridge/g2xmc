@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add six operator-only workstations, session-bound quotes, per-player storage, equipment work, active character levels and six daily commission types.
+
 - Keep the standard press at 3 scrap for 6 rounds. Add gated multi-ammo press controls, eight attachment slots and component-preserving returns.
 
 - Apply generator and chest-plate effects to combat. Retain wear on the original stack, preserve its wear ratio across capacity changes and apply melee attributes once.
