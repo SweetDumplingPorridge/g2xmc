@@ -7,6 +7,8 @@ import java.util.Set;
 
 import dev.g2xmc.G2xmc;
 import dev.g2xmc.data.AttachmentRules;
+import dev.g2xmc.equipment.EquipmentQuality;
+import dev.g2xmc.registry.G2Components;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.Registries;
@@ -170,14 +172,23 @@ public final class AttachmentChestLootGameTest {
 		chest.unpackLootTable(player);
 
 		int count = 0;
+		int equipment = 0;
 		for (int slot = 0; slot < chest.getContainerSize(); slot++) {
 			ItemStack stack = chest.getItem(slot);
 			if (stack.isEmpty()) {
 				continue;
 			}
-			count += stack.getCount();
 			helper.assertTrue(AttachmentItems.of(stack) == null,
 					what + ": a normal player must not receive an attachment, got " + stack);
+			// D178 adds up to two rolled pieces independently of the attachment gate.
+			if (stack.has(G2Components.GEAR_ROLL)) {
+				helper.assertTrue(stack.getCount() == 1 && EquipmentQuality.of(stack).isPresent()
+								&& equipment < 2,
+						what + ": only complete D178 equipment rolls may accompany vanilla loot, got " + stack);
+				equipment++;
+				continue;
+			}
+			count += stack.getCount();
 			helper.assertTrue(isVanillaFieldSiteDrop(stack),
 					what + ": original field-site loot must remain untouched, got " + stack);
 		}
