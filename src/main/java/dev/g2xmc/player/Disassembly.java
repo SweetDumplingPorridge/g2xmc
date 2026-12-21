@@ -118,6 +118,7 @@ public final class Disassembly {
 		}
 		stack.shrink(quote.count());
 		Economy.add(profile, EconomyRules.Currency.SCRAP, quote.scrap());
+		dev.g2xmc.block.CommissionBoard.progress(player, dev.g2xmc.block.CommissionBoard.Kind.DISASSEMBLE, quote.count());
 		return new Result(Status.DISMANTLED, quote.count(), quote.scrap());
 	}
 
@@ -201,6 +202,7 @@ public final class Disassembly {
 		Economy.add(Profiles.get(player), EconomyRules.Currency.SCRAP, pending.scrap());
 		ledger.removePending(requestId);
 		ledger.complete(requestId, new DisassemblyLedger.Receipt(pending.count(), pending.scrap()));
+		dev.g2xmc.block.CommissionBoard.progress(player, dev.g2xmc.block.CommissionBoard.Kind.DISASSEMBLE, pending.count());
 		return new Result(Status.DISMANTLED, pending.count(), pending.scrap());
 	}
 
@@ -298,6 +300,7 @@ public final class Disassembly {
 		Economy.add(Profiles.get(player), EconomyRules.Currency.SCRAP, pending.scrap());
 		ledger.removePending(requestId);
 		ledger.complete(requestId, new DisassemblyLedger.Receipt(pending.count(), pending.scrap()));
+		dev.g2xmc.block.CommissionBoard.progress(player, dev.g2xmc.block.CommissionBoard.Kind.DISASSEMBLE, pending.count());
 		return new Result(Status.DISMANTLED, pending.count(), pending.scrap());
 	}
 
