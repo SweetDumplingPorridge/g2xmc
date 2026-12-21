@@ -82,6 +82,7 @@ public final class CharacterActionsGameTest {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
 		try {
 			unlock(helper, player, "aya", "wind_dash");
+			dev.g2xmc.skill.SkillTargetingGameTest.faceOpenLane(helper, player);
 			Vec3 origin = player.position();
 			helper.assertTrue(SkillExecutor.cast(player, "wind_dash"), "wind_dash cast failed");
 			helper.assertTrue(movedDistanceSquared(player, origin) > 1.0,

@@ -139,6 +139,7 @@ public final class SliceGameTest {
 		Profiles.get(player).active = "aya";
 		dev.g2xmc.skill.SkillProgression.unlock(player, "wind_dash");
 
+		dev.g2xmc.skill.SkillTargetingGameTest.faceOpenLane(helper, player);
 		boolean first = SkillExecutor.cast(player, "wind_dash");
 		boolean second = SkillExecutor.cast(player, "wind_dash");
 
@@ -4968,6 +4969,7 @@ public final class SliceGameTest {
 		Profiles.get(player).active = "aya";
 		dev.g2xmc.skill.SkillProgression.unlock(player, "wind_dash");
 
+		dev.g2xmc.skill.SkillTargetingGameTest.faceOpenLane(helper, player);
 		helper.assertTrue(SkillExecutor.cast(player, "wind_dash"), "the first cast should succeed");
 		helper.assertTrue(SkillExecutor.remaining(player, "wind_dash") > 0,
 				"no cooldown recorded, the reset below would pass vacuously");
@@ -4994,6 +4996,7 @@ public final class SliceGameTest {
 		helper.assertTrue(SkillExecutor.remainingCooldowns(player).isEmpty(),
 				"nothing is cooling down yet, so nothing should be queued for the client");
 
+		dev.g2xmc.skill.SkillTargetingGameTest.faceOpenLane(helper, player);
 		helper.assertTrue(SkillExecutor.cast(player, "wind_dash"), "the first cast should succeed");
 		var pending = SkillExecutor.remainingCooldowns(player);
 		helper.assertTrue(pending.containsKey("wind_dash"),
@@ -5010,6 +5013,7 @@ public final class SliceGameTest {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
 		Profiles.get(player).active = "aya";
 		dev.g2xmc.skill.SkillProgression.unlock(player, "wind_dash");
+		dev.g2xmc.skill.SkillTargetingGameTest.faceOpenLane(helper, player);
 		helper.assertTrue(SkillExecutor.cast(player, "wind_dash"), "the first cast should succeed");
 		long before = SkillExecutor.remaining(player, "wind_dash");
 		helper.assertTrue(before > 0, "fixture needs a live cooldown");
@@ -5039,6 +5043,7 @@ public final class SliceGameTest {
 		profile.current().talents.put(SkillExecutor.SPECIAL_FEAST_TALENT_ID, 1);
 		dev.g2xmc.skill.SkillProgression.unlock(player, "wind_dash");
 		dev.g2xmc.skill.SkillProgression.unlock(player, "wind_blade");
+		dev.g2xmc.skill.SkillTargetingGameTest.faceOpenLane(helper, player);
 		helper.assertTrue(SkillExecutor.cast(player, "wind_dash"), "wind_dash cast failed");
 		helper.assertTrue(SkillExecutor.cast(player, "wind_blade"), "wind_blade cast failed");
 
@@ -5082,6 +5087,7 @@ public final class SliceGameTest {
 		profile.active = "aya";
 		profile.of("aya").talents.put(SkillExecutor.SPECIAL_FEAST_TALENT_ID, 1);
 		dev.g2xmc.skill.SkillProgression.unlock(player, "wind_dash");
+		dev.g2xmc.skill.SkillTargetingGameTest.faceOpenLane(helper, player);
 		helper.assertTrue(SkillExecutor.cast(player, "wind_dash"), "wind_dash cast failed");
 		long ayaBefore = SkillExecutor.remaining(player, "wind_dash");
 
@@ -5125,6 +5131,7 @@ public final class SliceGameTest {
 		profile.active = "aya";
 		profile.current().talents.put(SkillExecutor.SPECIAL_FEAST_TALENT_ID, 1);
 		dev.g2xmc.skill.SkillProgression.unlock(player, "wind_dash");
+		dev.g2xmc.skill.SkillTargetingGameTest.faceOpenLane(helper, player);
 		helper.assertTrue(SkillExecutor.cast(player, "wind_dash"), "wind_dash cast failed");
 		int base = dev.g2xmc.skill.Skills.of("wind_dash").cooldownTicks();
 		int reduction = SkillExecutor.specialFeastCooldownReduction(base);

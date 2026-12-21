@@ -54,6 +54,14 @@ public final class SkillTargetingGameTest {
 		return new Vec3(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
 	}
 
+	/** The mock's login coordinates are outside the test and may be unloaded or obstructed. */
+	public static void faceOpenLane(GameTestHelper helper, ServerPlayer player) {
+		Vec3 start = feet(helper, 4, 2, 1);
+		player.teleportTo(start.x, start.y, start.z);
+		player.setYRot(0.0F);
+		player.setXRot(0.0F);
+	}
+
 	private static void place(ServerPlayer player, Vec3 position) {
 		player.setGameMode(GameType.SURVIVAL);
 		player.getAbilities().invulnerable = false;
