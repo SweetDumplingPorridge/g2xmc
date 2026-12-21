@@ -2,11 +2,20 @@ package dev.g2xmc;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import dev.g2xmc.combat.CombatResources;
 import dev.g2xmc.combat.DamagePipeline;
 import org.junit.jupiter.api.Test;
 
 class GearCombatChannelsTest {
 	private static final double EPSILON = 1e-9;
+
+	@Test
+	void aShorterPainIntervalSpeedsUpRecovery() {
+		assertEquals(2.0, CombatResources.painRecoveryRate(2.0, 0.0), EPSILON);
+		assertEquals(2.5, CombatResources.painRecoveryRate(2.0, -0.2), EPSILON);
+		assertEquals(1.6, CombatResources.painRecoveryRate(2.0, 0.25), EPSILON);
+		assertEquals(20.0, CombatResources.painRecoveryRate(2.0, -1.0), EPSILON);
+	}
 
 	@Test
 	void channelIdsMatchTheDecodedAffixRows() {

@@ -1698,7 +1698,7 @@
 	"tooltip.g2xmc.gear.set": "Set: #%s",
 	"tooltip.g2xmc.gear.upgrade": "Upgrade parts: %s",
 	"tooltip.g2xmc.gear.affix": "Affix: %s %s",
-	"tooltip.g2xmc.gear.wear": "Single-piece armor wear: %s / %s (%s%%)",
+	"tooltip.g2xmc.gear.wear": "Armor wear (item alone): %s / %s (%s%%)",
 	"tooltip.g2xmc.gear.value.percent": "%s%%",
 	"tooltip.g2xmc.gear.value.flat": "%s pts",
 	"tooltip.g2xmc.gear.value.seconds": "%s s",

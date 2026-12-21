@@ -17,6 +17,20 @@ import net.minecraft.world.item.ItemStack;
 
 /** Decoded original channels 36/37/38, 40/41 and 52 feed the live combat pools. */
 public final class CombatResourcesGearChannelsGameTest {
+	@GameTest(maxTicks = 40)
+	public void quickMeleeUsesFinalAttributesOnce(GameTestHelper helper) {
+		var player = helper.makeMockServerPlayerInLevel();
+		var state = dev.g2xmc.player.Profiles.get(player).current();
+		state.stats.put("str", 40);
+		state.stats.put("dex", 40);
+		dev.g2xmc.character.Characters.applyStats(player);
+		double damage = player.getAttributeValue(net.minecraft.world.entity.ai.attributes.Attributes.ATTACK_DAMAGE);
+		helper.assertTrue(Math.abs(QuickMelee.damage(player) - damage) < 1e-4, "STR applied twice");
+		helper.assertTrue(QuickMelee.cooldownTicks(player)
+				== Math.round(player.getCurrentItemAttackStrengthDelay()), "DEX applied twice");
+		helper.succeed();
+	}
+
 	private static final long SEED = 0x5EED_0296L;
 	private static final double EPS = 1e-6;
 	private static final int[] CHANNELS = {36, 37, 38, 40, 41, 52};

@@ -361,10 +361,15 @@ public final class CombatResources {
 		}
 		if (pool.pain > 0) {
 			double delay = StatMath.channel(stats(player), StatChannel.PAIN_DECAY_DELAY_PERCENT);
-			double rate = config().painDecayPerSecond() * Math.max(0.1, 1.0 + delay);
+			double rate = painRecoveryRate(config().painDecayPerSecond(), delay);
 			drainPain(player, rate * seconds);
 		}
 		updatePainStun(player);
+	}
+
+	/** Channel 42 scales the interval. A shorter interval drains more pain per second. */
+	public static double painRecoveryRate(double base, double delay) {
+		return base / Math.max(0.1, 1.0 + delay);
 	}
 
 	/**

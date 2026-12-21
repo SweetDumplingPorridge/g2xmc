@@ -1698,7 +1698,7 @@
 	"tooltip.g2xmc.gear.set": "套装：#%s",
 	"tooltip.g2xmc.gear.upgrade": "改造部件：%s",
 	"tooltip.g2xmc.gear.affix": "词条：%s %s",
-	"tooltip.g2xmc.gear.wear": "单甲损耗：%s / %s（%s%%）",
+	"tooltip.g2xmc.gear.wear": "单甲损耗（不含其他装备加成）：%s / %s（%s%%）",
 	"tooltip.g2xmc.gear.value.percent": "%s%%",
 	"tooltip.g2xmc.gear.value.flat": "%s 点",
 	"tooltip.g2xmc.gear.value.seconds": "%s 秒",
