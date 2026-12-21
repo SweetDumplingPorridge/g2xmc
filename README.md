@@ -1,6 +1,6 @@
 # G2 Depart × Minecraft
 
-> WP4a · D177　确认原作十二格映射、75 套与 230 件归属，补齐营地、感染巢穴和无 Boss 竞技场。
+> WP4b · D178　管理员可用 /g2 gear open 操作 12 格，接入逐件词条、套装、击杀与野外箱掉落。
 
 [![Build](https://github.com/SweetDumplingPorridge/g2xmc/actions/workflows/build.yml/badge.svg)](https://github.com/SweetDumplingPorridge/g2xmc/actions/workflows/build.yml)
 [![GameTest](https://github.com/SweetDumplingPorridge/g2xmc/actions/workflows/gametest.yml/badge.svg)](https://github.com/SweetDumplingPorridge/g2xmc/actions/workflows/gametest.yml)
@@ -37,6 +37,8 @@
 | 服务端配置 | `config/g2xmc-server.json`（`-Dg2xmc.config=<path>` 可覆盖）：`hearing`/`noise` 与 `combat.*` 模块已迁移，缺省/范围回退有日志 |
 
 **S08 食物**　击杀者的当前角色学习 survival_008 后，按 D176 在尸变体死亡时先检查掉落再计杀。手持使用，或在已授权的战斗背包会话中选择食物。默认恢复 5% 最大生命，末日盛宴提升至 7%，并缩短当前角色主动技能冷却。食物的额外营养和独立增益仍待原作证据。
+
+**装备菜单**　管理员用 `/g2 gear open`。第 5 格共用头盔、兜帽和外套。普通点击交换时旧件移到光标，Shift 点击装备可放回背包。物品名字、附魔、自定义数据和词条随整件物品移动。刀、护盾发生器和涂装各有独立格，手持不提供正式装备加成。普通玩家保留原版穿戴入口。
 
 **装备与野外**　[12 格映射](docs/内容清单-v0.1.md#5-装备表12-类666-件已证实)沿用四个原版穿戴位和八个服务端持久槽。新世界生成补给营地、感染巢穴和无 Boss 竞技场。生成物可用以下命令检查。
 
@@ -79,10 +81,10 @@ M2 营地持久化；完整配件 8 槽与获取；剩余角色技能/被动、�
 export JAVA_HOME=/path/to/jdk-25   # Windows: 指向 JDK 25 安装目录
 
 ./gradlew build          # 编译 + 单元测试 + 打包
-./gradlew test           # 仅单元测试（509 项 / 58 个测试类）
-./gradlew runGameTest    # 无头 GameTest 服务器（382 项 required）
+./gradlew test           # 仅单元测试（522 项 / 60 个测试类）
+./gradlew runGameTest    # 无头 GameTest 服务器（413 项 required）
 python tools/gameplay/generate_items.py --check  # 核对物品表、语言、定义和占位模型。省略 --check 可重新生成
-python -m unittest discover -s tools/gameplay/tests   # Python 回归（73 项）
+python -m unittest discover -s tools/gameplay/tests   # Python 回归（82 项）
 ```
 
 产物：`build/libs/g2xmc-<version>.jar`。

@@ -23,7 +23,7 @@ public final class StatMath {
 		return Math.max(0, Math.min(GameplayData.statCaps().perStat(), points));
 	}
 
-	/** Sums every stat's contribution to one channel. */
+	/** Sums every stat's contribution to one channel, plus any attached channel bonus. */
 	public static double channel(Map<String, Integer> effectiveStats, StatChannel channel) {
 		double total = 0.0;
 		for (StatDefinition def : GameplayData.stats().values()) {
@@ -33,6 +33,13 @@ public final class StatMath {
 			}
 			int points = clampStat(effectiveStats.getOrDefault(def.id(), 0));
 			total += perPoint * points;
+		}
+		if (effectiveStats instanceof ChannelBonus bonusSource) {
+			double bonus = bonusSource.bonus(channel);
+			if (!Double.isFinite(bonus)) {
+				throw new IllegalStateException("non-finite channel bonus for " + channel);
+			}
+			total += bonus;
 		}
 		return total;
 	}
