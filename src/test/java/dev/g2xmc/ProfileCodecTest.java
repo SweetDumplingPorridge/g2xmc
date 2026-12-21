@@ -68,21 +68,21 @@ class ProfileCodecTest {
 		// in this build, then saving again, must not erase what we do not understand.
 		var json = JsonParser.parseString("""
 				{
-				  "schema": 4,
+				  "schema": %d,
 				  "active": "ten",
 				  "credits": 77,
 				  "future_bank": {"interest": 1.5},
 				  "characters": {"ten": {"level": 4, "future_node": 9}}
 				}
-				""");
+				""".formatted(PlayerProfile.SCHEMA + 1));
 		PlayerProfile decoded = PlayerProfile.CODEC.parse(JsonOps.INSTANCE, json).getOrThrow();
 
-		assertEquals(4, decoded.schemaVersion, "the schema number of a newer save must be kept");
+		assertEquals(PlayerProfile.SCHEMA + 1, decoded.schemaVersion, "the schema number of a newer save must be kept");
 		assertEquals(4, decoded.of("ten").level, "known fields must still load");
 
 		JsonObject reencoded = PlayerProfile.CODEC.encodeStart(JsonOps.INSTANCE, decoded).getOrThrow()
 				.getAsJsonObject();
-		assertEquals(4, reencoded.get("schema").getAsInt(), "saving must not downgrade the schema number");
+		assertEquals(PlayerProfile.SCHEMA + 1, reencoded.get("schema").getAsInt(), "saving must not downgrade the schema number");
 		assertTrue(reencoded.has("future_bank"), "an unknown top-level field must survive a save");
 		assertEquals(9, reencoded.getAsJsonObject("characters").getAsJsonObject("ten")
 				.get("future_node").getAsInt(), "an unknown per-character field must survive a save");
@@ -302,5 +302,104 @@ class ProfileCodecTest {
 		assertFalse(decoded.quarantined());
 		assertEquals(6, decoded.of("ten").level);
 		assertTrue(decoded.of("ten").paid.isEmpty());
+	}
+
+	// --- settlement charge ledger (PR #32 review, required fix 1) -----------
+
+	@Test
+	void settlementChargesSurviveTheProfileCodec() {
+		PlayerProfile profile = new PlayerProfile();
+		java.util.UUID first = new java.util.UUID(0, 11);
+		java.util.UUID second = new java.util.UUID(0, 12);
+		profile.markSettled(first);
+		profile.markSettled(second);
+
+		var tag = PlayerProfile.CODEC.encodeStart(NbtOps.INSTANCE, profile).getOrThrow();
+		PlayerProfile decoded = PlayerProfile.CODEC.parse(NbtOps.INSTANCE, tag).getOrThrow();
+
+		assertTrue(decoded.hasSettled(first), "a charged settlement must survive the save");
+		assertTrue(decoded.hasSettled(second));
+		assertFalse(decoded.hasSettled(new java.util.UUID(0, 13)));
+	}
+
+	@Test
+	void theSettlementLedgerKeepsEveryChargedId() {
+		// PR #31 review: an old settlement whose receipt lost its paid flag must still be
+		// recognised. A fixed-size window made that guarantee depend on the window.
+		PlayerProfile profile = new PlayerProfile();
+		int count = 500;
+		java.util.UUID first = new java.util.UUID(1, 0);
+		for (int i = 0; i < count; i++) {
+			profile.markSettled(new java.util.UUID(1, i));
+		}
+		assertEquals(count, profile.settled.size(), "every charged id is remembered");
+		assertTrue(profile.hasSettled(first), "including the oldest one");
+
+		PlayerProfile decoded = PlayerProfile.CODEC
+				.parse(com.mojang.serialization.JsonOps.INSTANCE,
+						PlayerProfile.CODEC.encodeStart(
+								com.mojang.serialization.JsonOps.INSTANCE, profile).getOrThrow())
+				.getOrThrow();
+		assertEquals(count, decoded.settled.size(), "and they survive a save");
+		assertTrue(decoded.hasSettled(first));
+	}
+
+	@Test
+	void confirmedPurchasesAndGiftEvidenceSurviveARoundTrip() {
+		PlayerProfile profile = new PlayerProfile();
+		profile.campHistory.add(new PlayerProfile.PendingCharge(new java.util.UUID(1, 7),
+				new java.util.UUID(1, 8), new java.util.UUID(1, 9),
+				"WEAPON_VAULT", "STANDARD", 40L, false));
+		profile.campGifts.add(java.util.UUID.randomUUID().toString());
+		PlayerProfile decoded = PlayerProfile.CODEC.parse(JsonOps.INSTANCE,
+				PlayerProfile.CODEC.encodeStart(JsonOps.INSTANCE, profile).getOrThrow()).getOrThrow();
+		assertEquals(profile.campHistory, decoded.campHistory);
+		assertEquals(profile.campGifts, decoded.campGifts);
+		assertTrue(decoded.pending.isEmpty());
+	}
+
+	@Test
+	void aPendingChargeSurvivesARoundTrip() {
+		PlayerProfile profile = new PlayerProfile();
+		profile.pending.add(new PlayerProfile.PendingCharge(new java.util.UUID(1, 7),
+				new java.util.UUID(1, 8), new java.util.UUID(1, 9),
+				"WEAPON_VAULT", "STANDARD", 40L, false));
+
+		PlayerProfile decoded = PlayerProfile.CODEC.parse(JsonOps.INSTANCE,
+				PlayerProfile.CODEC.encodeStart(JsonOps.INSTANCE, profile).getOrThrow())
+				.getOrThrow();
+
+		assertEquals(1, decoded.pending.size(), "the pending intent is part of the player save");
+		assertEquals(new java.util.UUID(1, 7), decoded.pending.get(0).settlementId());
+		assertEquals("WEAPON_VAULT", decoded.pending.get(0).facility());
+		assertEquals(40L, decoded.pending.get(0).fee());
+	}
+
+	@Test
+	void anUnreadablePendingEntryDoesNotCostTheProfile() {
+		PlayerProfile profile = new PlayerProfile();
+		profile.credits = 10;
+		profile.pending.add(new PlayerProfile.PendingCharge(new java.util.UUID(1, 11),
+				new java.util.UUID(1, 12), new java.util.UUID(1, 13),
+				"WEAPON_VAULT", "STANDARD", 40L, false));
+
+		var encoded = (com.google.gson.JsonObject) PlayerProfile.CODEC
+				.encodeStart(JsonOps.INSTANCE, profile).getOrThrow();
+		var pending = encoded.getAsJsonArray("pending");
+		pending.add(new com.google.gson.JsonObject()); // missing every required field
+		encoded.add("pending", pending);
+
+		PlayerProfile decoded = PlayerProfile.CODEC.parse(JsonOps.INSTANCE, encoded).getOrThrow();
+
+		assertEquals(1, decoded.pending.size(), "the unreadable entry is dropped, the rest survive");
+		assertEquals(10L, decoded.credits, "and the balance is never lost to a bad entry");
+	}
+
+	@Test
+	void aSaveWithoutSettlementsLoadsWithAnEmptyLedger() {
+		PlayerProfile decoded = PlayerProfile.CODEC.parse(JsonOps.INSTANCE,
+				JsonParser.parseString("{\"schema\": 4, \"credits\": 10}")).getOrThrow();
+		assertTrue(decoded.settled.isEmpty(), "an older profile must load with no settlements recorded");
+		assertEquals(10L, decoded.credits);
 	}
 }

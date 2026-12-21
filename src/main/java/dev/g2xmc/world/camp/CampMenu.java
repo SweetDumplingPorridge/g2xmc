@@ -1,0 +1,322 @@
+package dev.g2xmc.world.camp;
+
+import java.util.Set;
+import java.util.UUID;
+
+import dev.g2xmc.G2xmc;
+import dev.g2xmc.block.CampTerminalBlock;
+import dev.g2xmc.command.G2Permissions;
+import dev.g2xmc.net.RequestBudget;
+import dev.g2xmc.registry.G2Blocks;
+import dev.g2xmc.world.camp.FacilityAuthorization.Facility;
+import net.fabricmc.fabric.api.menu.v1.ExtendedMenuProvider;
+import net.fabricmc.fabric.api.menu.v1.ExtendedMenuType;
+import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Registry;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.codec.ByteBufCodecs;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.ContainerInput;
+import net.minecraft.world.inventory.DataSlot;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
+
+/**
+ * Server-authoritative camp terminal purchase menu.
+ *
+ * The server checks the menu session, increasing sequence and current price tier.
+ * A stale free offer cannot silently become a paid purchase.
+ * <p>Minecraft adaptation: the original UI rules do not define a numeric interaction
+ * radius, so this menu uses an explicit 8-block server-side limit.
+ */
+public final class CampMenu extends AbstractContainerMenu {
+	public static final int SUCCESS = 1;
+	public static final int ALREADY = 2;
+	public static final int INSUFFICIENT = 3;
+	public static final int STALE = 4;
+	public static final int PENDING = 5;
+	public static final int REJECTED = 6;
+	public static final int FAILED = 7;
+	public static final double MAX_DISTANCE = 8.0;
+	public static final int FACILITY_COUNT = Facility.values().length;
+
+	private static final Facility[] FACILITIES = Facility.values();
+
+	public static final ExtendedMenuType<CampMenu, Long> TYPE = new ExtendedMenuType<>(
+			(id, inventory, token) -> new CampMenu(id, inventory, token, null, null, null),
+			ByteBufCodecs.LONG);
+
+	private final Inventory inventory;
+	private final ServerPlayer owner;
+	private final BlockPos terminalPos;
+	private final UUID campId;
+	private final ResourceKey<Level> openedDimension;
+	private final long session;
+	private final DataSlot state = addDataSlot(DataSlot.standalone());
+	private final DataSlot response = addDataSlot(DataSlot.standalone());
+	private final DataSlot replySerial = addDataSlot(DataSlot.standalone());
+	// ClientboundContainerSetDataPacket sends signed shorts on 26.2.
+	private final DataSlot feeLow = addDataSlot(DataSlot.standalone());
+	private final DataSlot feeHigh = addDataSlot(DataSlot.standalone());
+	private long acceptedRequest;
+
+	private CampMenu(int menuId, Inventory inventory, long session, ServerPlayer owner,
+			BlockPos terminalPos, UUID campId) {
+		super(TYPE, menuId);
+		this.inventory = inventory;
+		this.owner = owner;
+		this.terminalPos = terminalPos;
+		this.campId = campId;
+		this.openedDimension = owner == null ? null : owner.level().dimension();
+		this.session = session;
+		if (owner != null) {
+			refreshState();
+		}
+	}
+
+	public static void init() {
+		Registry.register(BuiltInRegistries.MENU, G2xmc.id("camp_terminal"), TYPE);
+		PayloadTypeRegistry.serverboundPlay().register(Payload.TYPE, Payload.CODEC);
+		ServerPlayNetworking.registerGlobalReceiver(Payload.TYPE, (payload, context) ->
+				context.server().execute(() -> {
+					ServerPlayer player = context.player();
+					if (!payload.valid()
+							|| !(player.containerMenu instanceof CampMenu menu)
+							|| menu.containerId != payload.menuId()) {
+						return;
+					}
+					if (!RequestBudget.tryConsume(player.getUUID(), player.level().getGameTime(),
+							RequestBudget.Channel.CAMP)) {
+						return;
+					}
+					menu.accept(player, payload);
+				}));
+	}
+
+	private static long newSession() {
+		long token = UUID.randomUUID().getMostSignificantBits() & Long.MAX_VALUE;
+		return token == 0L ? 1L : token;
+	}
+
+	public static boolean openFor(ServerPlayer player, BlockPos pos, UUID campId) {
+		if (campId == null || !locationAllowed(player, pos, campId)) {
+			return false;
+		}
+		BlockPos terminal = pos.immutable();
+		long token = newSession();
+		return player.openMenu(new ExtendedMenuProvider<Long>() {
+			@Override
+			public Component getDisplayName() {
+				return Component.literal("营地通讯台");
+			}
+
+			@Override
+			public AbstractContainerMenu createMenu(int id, Inventory inventory, Player viewer) {
+				if (viewer != player || inventory != player.getInventory()) {
+					return null;
+				}
+				return new CampMenu(id, inventory, token, player, terminal, campId);
+			}
+
+			@Override
+			public Long getScreenOpeningData(ServerPlayer viewer) {
+				return token;
+			}
+		}).isPresent();
+	}
+
+	private static boolean locationAllowed(ServerPlayer player, BlockPos pos, UUID campId) {
+		if (!G2Permissions.admin(player.createCommandSourceStack())) {
+			return false;
+		}
+		MinecraftServer server = player.level().getServer();
+		if (server == null) {
+			return false;
+		}
+		Level level = player.level();
+		if (!level.getBlockState(pos).is(G2Blocks.CAMP_TERMINAL)) {
+			return false;
+		}
+		CampSavedData data = CampPurchases.data(server);
+		CampSavedData.Camp camp = data.camp(campId).orElse(null);
+		if (camp == null || !camp.active()
+				|| !camp.dimension().equals(level.dimension())
+				|| camp.x() != pos.getX() || camp.y() != pos.getY() || camp.z() != pos.getZ()) {
+			return false;
+		}
+		double dx = player.getX() - (pos.getX() + 0.5);
+		double dy = player.getY() - (pos.getY() + 0.5);
+		double dz = player.getZ() - (pos.getZ() + 0.5);
+		return dx * dx + dy * dy + dz * dz <= MAX_DISTANCE * MAX_DISTANCE;
+	}
+
+	private void refreshState() {
+		if (owner == null || terminalPos == null || campId == null) {
+			return;
+		}
+		MinecraftServer server = owner.level().getServer();
+		if (server == null) {
+			state.set(0);
+			return;
+		}
+		int bits = locationAllowed(owner, terminalPos, campId) ? 1 : 0;
+		CampSavedData data = CampPurchases.data(server);
+		feeLow.set((short) data.standardFee());
+		feeHigh.set((short) (data.standardFee() >>> 16));
+		Set<Facility> owned = data.authorized(campId);
+		Set<Facility> claimed = data.claimed();
+		for (int i = 0; i < FACILITIES.length; i++) {
+			if (owned.contains(FACILITIES[i])) {
+				bits |= 1 << (1 + i);
+			}
+			if (!claimed.contains(FACILITIES[i])) {
+				bits |= 1 << (4 + i);
+			}
+		}
+		state.set(bits);
+	}
+
+	private void publish(int code) {
+		response.set(code);
+		replySerial.set(replySerial.get() + 1);
+		refreshState();
+		broadcastChanges();
+	}
+
+	public void accept(ServerPlayer player, Payload request) {
+		if (!request.valid() || request.menuId() != containerId || request.session() != session || !stillValid(player)) {
+			return;
+		}
+		Facility facility = FACILITIES[request.facility()];
+		if (request.request() <= acceptedRequest) {
+			publish(REJECTED);
+			return;
+		}
+		acceptedRequest = request.request();
+		refreshState();
+		if (request.free() != firstFree(request.facility())) {
+			publish(STALE);
+			return;
+		}
+		UUID settlementId = UUID.randomUUID();
+		try {
+			publish(translate(CampPurchases.buy(player.level().getServer(), player, settlementId, campId, facility)));
+		} catch (FacilitySettlement.Effects.Unavailable unavailable) {
+			G2xmc.LOGGER.warn("camp settlement {} awaiting recovery", settlementId, unavailable);
+			publish(PENDING);
+		}
+	}
+
+	private static int translate(CampPurchases.Result result) {
+		if (result instanceof CampPurchases.Bought) {
+			return SUCCESS;
+		}
+		if (result instanceof CampPurchases.Refused refused) {
+			return switch (refused.reason()) {
+				case ALREADY_AUTHORIZED -> ALREADY;
+				case INSUFFICIENT_BALANCE -> INSUFFICIENT;
+				case STALE_QUOTE -> STALE;
+				case INVALID_STANDARD_FEE -> FAILED;
+			};
+		}
+		if (result instanceof CampPurchases.Deferred) {
+			return PENDING;
+		}
+		return REJECTED;
+	}
+
+	@Override
+	public boolean stillValid(Player player) {
+		if (owner == null) {
+			return player.getInventory() == inventory;
+		}
+		return player == owner && owner.isAlive()
+				&& owner.containerMenu == this
+				&& openedDimension != null
+				&& owner.level().dimension().equals(openedDimension)
+				&& terminalPos != null
+				&& campId != null
+				&& locationAllowed(owner, terminalPos, campId);
+	}
+
+	@Override
+	public ItemStack quickMoveStack(Player player, int slot) {
+		return ItemStack.EMPTY;
+	}
+
+	@Override
+	public void clicked(int slot, int button, ContainerInput input, Player player) {
+	}
+
+	public boolean contextValid() {
+		return (state.get() & 1) != 0;
+	}
+
+	public boolean owned(int facility) {
+		return facility >= 0 && facility < FACILITIES.length
+				&& (state.get() & (1 << (1 + facility))) != 0;
+	}
+
+	public boolean firstFree(int facility) {
+		return facility >= 0 && facility < FACILITIES.length
+				&& (state.get() & (1 << (4 + facility))) != 0;
+	}
+
+	public long price(int facility) {
+		return firstFree(facility) ? 0L : ((long) feeHigh.get() << 16) | (feeLow.get() & 0xFFFFL);
+	}
+
+	public String facilityName(int facility) {
+		return CampTerminalBlock.facilityName(FACILITIES[facility]);
+	}
+
+	public int responseCode() {
+		return response.get();
+	}
+
+	public int replySerial() {
+		return replySerial.get();
+	}
+
+	public Payload buyRequest(int facility, long request) {
+		if (session <= 0 || facility < 0 || facility >= FACILITIES.length || request <= 0) {
+			return null;
+		}
+		return new Payload(containerId, facility, session, request, firstFree(facility));
+	}
+
+	public record Payload(int menuId, int facility, long session, long request, boolean free)
+			implements CustomPacketPayload {
+		public static final Type<Payload> TYPE = new Type<>(G2xmc.id("camp_buy_v1"));
+		public static final StreamCodec<RegistryFriendlyByteBuf, Payload> CODEC =
+				CustomPacketPayload.codec((payload, buffer) -> {
+					buffer.writeVarInt(payload.menuId());
+					buffer.writeVarInt(payload.facility());
+					buffer.writeLong(payload.session());
+					buffer.writeLong(payload.request());
+					buffer.writeBoolean(payload.free());
+				}, buffer -> new Payload(buffer.readVarInt(), buffer.readVarInt(),
+						buffer.readLong(), buffer.readLong(), buffer.readBoolean()));
+
+		public boolean valid() {
+			return menuId > 0 && facility >= 0 && facility < FACILITY_COUNT
+					&& session > 0 && request > 0;
+		}
+
+		@Override
+		public Type<? extends CustomPacketPayload> type() {
+			return TYPE;
+		}
+	}
+}
