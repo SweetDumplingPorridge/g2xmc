@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Apply catalogue research values and spending rewards, preserve claimed daily commissions, and limit supported installs to world creation.
+
 - Apply per-character skills and passive effects, restrict combat menus, combine noise and concealment bonuses, and quarantine unreadable profiles.
 
 - Add six operator-only workstations, session-bound quotes, per-player storage, equipment work, active character levels and six daily commission types.

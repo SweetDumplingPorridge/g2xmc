@@ -60,6 +60,7 @@ public final class G2xmc implements ModInitializer {
 		// install the hearing/noise configuration. Nothing is read on the client.
 		dev.g2xmc.config.ServerConfig.init();
 		Profiles.init();
+		dev.g2xmc.player.TechDataUse.init();
 		dev.g2xmc.equipment.GearSlots.init();
 		dev.g2xmc.equipment.WornGear.init();
 		dev.g2xmc.equipment.GearMenu.init();

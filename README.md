@@ -1,14 +1,16 @@
 # G2 Depart × Minecraft
 
+**请在创建世界前安装本模组。** 仅支持从创建时就已启用本模组的世界。不支持给已有世界中途加装，也不承诺旧版本存档兼容。测试和备份恢复请使用同一版本。
+
 [六个工作站的操作、费用和验收说明](docs/工作站使用说明.md)
 
-技能默认键 R、V，Aya 另有 N。遇到存档异常先看[玩家档迁移、隔离与还原](docs/OPS-profile-recovery.md)。
+技能默认键 R、V，Aya 另有 N。遇到存档异常先看[本版本玩家档备份、隔离与还原](docs/OPS-profile-recovery.md)。
 
 ### 弹药台与武器配件（管理员试验）
 
 普通标准铸造沿用 3 原料换 6 发。管理员在弹药台双手持纸升级，每级 3500 科研点，最多 4 级。主手枪械，副手纸切弹种、木棍造散装实物、弹药原料按表铸造、同种子弹补入备弹。切换前清空弹匣。配件界面与配件箱掉落还需服务端启动参数 `-Dg2xmc.attachments=true`。
 
-> WP6a · D184　按活动角色分配技能键，接入战斗容器限制、天赋和穿戴效果，隔离无法读取的档案。
+> WP5e · D185　接入 53 项科研点数值、累计消费返奖和装备收益，重掷保留已领奖的委托。
 
 [![Build](https://github.com/SweetDumplingPorridge/g2xmc/actions/workflows/build.yml/badge.svg)](https://github.com/SweetDumplingPorridge/g2xmc/actions/workflows/build.yml)
 [![GameTest](https://github.com/SweetDumplingPorridge/g2xmc/actions/workflows/gametest.yml/badge.svg)](https://github.com/SweetDumplingPorridge/g2xmc/actions/workflows/gametest.yml)
@@ -90,8 +92,8 @@ python tools/structures/gen_field_sites.py --check
 export JAVA_HOME=/path/to/jdk-25   # Windows: 指向 JDK 25 安装目录
 
 ./gradlew build          # 编译 + 单元测试 + 打包
-./gradlew test           # 仅单元测试（642 项 / 77 个测试类）
-./gradlew runGameTest    # 无头 GameTest 服务器（574 项 required）
+./gradlew test           # 仅单元测试（650 项 / 80 个测试类）
+./gradlew runGameTest    # 无头 GameTest 服务器（586 项 required）
 python tools/gameplay/generate_items.py --check  # 核对物品表、语言、定义和占位模型。省略 --check 可重新生成
 python -m unittest discover -s tools/gameplay/tests   # Python 回归（82 项）
 ```

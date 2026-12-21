@@ -1,7 +1,6 @@
 package dev.g2xmc.block;
 
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 import java.util.Random;
 
@@ -10,6 +9,7 @@ import com.mojang.serialization.codecs.RecordCodecBuilder;
 
 import dev.g2xmc.G2xmc;
 import dev.g2xmc.data.EconomyRules;
+import dev.g2xmc.data.WorkstationRules;
 import dev.g2xmc.entity.NecromorphMob;
 import dev.g2xmc.entity.Necromorphs;
 import dev.g2xmc.player.Economy;
@@ -31,18 +31,21 @@ import net.minecraft.world.entity.monster.zombie.Zombie;
 /**
  * Server-authoritative daily commission board state and transactions.
  *
- * <p>MC adaptation from the owner-authorized plan: three distinct kinds are rolled
- * per world day from the six implemented kinds. Gameplay events report only actual
- * outcomes: kills report target/elite through {@link #onKill}, while other systems
- * report the obtained credit or handled item amount through
+ * <p>MC adaptation from the owner-authorized plan: three to six commissions are
+ * rolled per world day from the six implemented kinds, with at most two of any
+ * kind. The base three rows are UI indices 0..2, reroll remains index 3, and
+ * talent-added rows are UI indices 4..6. Gameplay events report only actual
+ * outcomes: kills report target/elite through {@link #onKill}, while other
+ * systems report the obtained credit or handled item amount through
  * {@link #progress(ServerPlayer, Kind, int)}. No event rewards credits or items.
  */
 public final class CommissionBoard {
 	public static final int ENTRIES = 3;
 	public static final int REROLL_INDEX = ENTRIES;
-	public static final long REROLL_COST = 200L;
+	public static final int MAX_TASKS = ENTRIES + 3;
+	public static final long REROLL_COST = WorkstationRules.COMMISSION.rerollCost();
 	public static final long TICKS_PER_DAY = 24_000L;
-	public static final long BASE_DAILY_TECH = 200L;
+	public static final long BASE_DAILY_TECH = WorkstationRules.COMMISSION.baseDailyTech();
 	public static final long TALENT_DAILY_TECH = 100L;
 	public static final String DAILY_TECH_TALENT = "support_035";
 
@@ -110,9 +113,18 @@ public final class CommissionBoard {
 	}
 
 	private enum Difficulty {
-		SIMPLE(5, 300L, 30L, 200.0),
-		NORMAL(12, 700L, 60L, 500.0),
-		HARD(25, 1500L, 120L, 1200.0);
+		SIMPLE(WorkstationRules.COMMISSION.simple().required(),
+				WorkstationRules.COMMISSION.simple().credits(),
+				WorkstationRules.COMMISSION.simple().tech(),
+				WorkstationRules.COMMISSION.simple().exp()),
+		NORMAL(WorkstationRules.COMMISSION.normal().required(),
+				WorkstationRules.COMMISSION.normal().credits(),
+				WorkstationRules.COMMISSION.normal().tech(),
+				WorkstationRules.COMMISSION.normal().exp()),
+		HARD(WorkstationRules.COMMISSION.hard().required(),
+				WorkstationRules.COMMISSION.hard().credits(),
+				WorkstationRules.COMMISSION.hard().tech(),
+				WorkstationRules.COMMISSION.hard().exp());
 
 		private final int required;
 		private final long credits;
@@ -226,21 +238,17 @@ public final class CommissionBoard {
 	/**
 	 * Daily login/day-change entry point. It rolls the day once and grants the
 	 * documented base daily tech plus support_035's 100/200/300 bonus exactly once
-	 * per world day. Paid rerolls never grant it again.
+	 * per world day. Paid rerolls never grant it again. Existing same-day rows,
+	 * including legacy three-row saves, are extended without discarding progress.
 	 */
 	public static void onDaily(ServerPlayer player) {
 		if (player == null) {
 			return;
 		}
+		dev.g2xmc.player.CreditSpendReward.tryPending(player);
 		State state = rawState(player);
 		long today = currentDay(player);
-		if (state.day != today) {
-			state.day = today;
-			state.revision = 0L;
-			rollInto(state, player, today, state.revision);
-		} else if (state.entries.size() != ENTRIES) {
-			rollInto(state, player, today, state.revision);
-		}
+		ensureDay(state, player, today);
 		grantDailyTech(state, player, today);
 	}
 
@@ -248,8 +256,7 @@ public final class CommissionBoard {
 		if (player == null) {
 			return 0;
 		}
-		state(player);
-		return ENTRIES + 1;
+		return state(player).entries.size() + 1;
 	}
 
 	public static Component label(ServerPlayer player, int index) {
@@ -257,14 +264,15 @@ public final class CommissionBoard {
 			return Component.literal("委托板");
 		}
 		State state = state(player);
-		if (index >= 0 && index < ENTRIES && index < state.entries.size()) {
-			Entry entry = state.entries.get(index);
+		int entryIndex = entryIndexFor(index, state.entries.size());
+		if (entryIndex >= 0) {
+			Entry entry = state.entries.get(entryIndex);
 			String what = entry.kind() == Kind.KILL_TARGET
 					? entry.kind().display() + "·" + entry.targetDisplay()
 					: entry.kind().display();
 			String status = entry.claimed() ? "已领取"
 					: entry.progress() >= entry.required() ? "可领取" : "进行中";
-			return Component.literal("每日委托 " + (index + 1) + "："
+			return Component.literal("每日委托 " + (entryIndex + 1) + "："
 					+ what + " " + entry.progress() + "/" + entry.required()
 					+ " · 奖励 " + entry.creditReward() + " 信用点 + "
 					+ entry.techReward() + " 科研点 + " + entry.expReward() + " 经验"
@@ -286,22 +294,27 @@ public final class CommissionBoard {
 			if (ensureDay(state, player, today)) {
 				return true;
 			}
+			if (allClaimed(state)) {
+				return false;
+			}
 			PlayerProfile profile = Profiles.get(player);
 			if (!Economy.spend(profile, EconomyRules.Currency.CREDITS, REROLL_COST)) {
 				return false;
 			}
 			state.revision++;
 			rollInto(state, player, today, state.revision);
+			dev.g2xmc.player.CreditSpendReward.record(player, REROLL_COST);
 			return true;
 		}
-		if (index < 0 || index >= ENTRIES) {
+		if (index < 0) {
 			return false;
 		}
 		ensureDay(state, player, today);
-		if (index >= state.entries.size()) {
+		int entryIndex = entryIndexFor(index, state.entries.size());
+		if (entryIndex < 0) {
 			return false;
 		}
-		Entry entry = state.entries.get(index);
+		Entry entry = state.entries.get(entryIndex);
 		if (entry.claimed() || entry.progress() < entry.required()) {
 			return false;
 		}
@@ -310,7 +323,7 @@ public final class CommissionBoard {
 				|| entry.techReward() > Long.MAX_VALUE - profile.tech) {
 			return false;
 		}
-		state.entries.set(index, entry.claim());
+		state.entries.set(entryIndex, entry.claim());
 		Economy.add(profile, EconomyRules.Currency.CREDITS, entry.creditReward());
 		Economy.add(profile, EconomyRules.Currency.TECH, entry.techReward());
 		Progression.awardExp(player, entry.expReward());
@@ -412,13 +425,7 @@ public final class CommissionBoard {
 	static State state(ServerPlayer player) {
 		State state = rawState(player);
 		long today = currentDay(player);
-		if (state.day != today) {
-			state.day = today;
-			state.revision = 0L;
-			rollInto(state, player, today, state.revision);
-		} else if (state.entries.size() != ENTRIES) {
-			rollInto(state, player, today, state.revision);
-		}
+		ensureDay(state, player, today);
 		return state;
 	}
 
@@ -430,13 +437,10 @@ public final class CommissionBoard {
 		if (state.day != today) {
 			state.day = today;
 			state.revision = 0L;
-			rollInto(state, player, today, state.revision);
+			state.entries = freshEntries(player, today, state.revision, taskTarget(player));
 			return true;
 		}
-		if (state.entries.size() != ENTRIES) {
-			rollInto(state, player, today, state.revision);
-			return true;
-		}
+		extendForLevel(state, player, today, state.revision, safeTalentLevel(player));
 		return false;
 	}
 
@@ -449,28 +453,136 @@ public final class CommissionBoard {
 			return;
 		}
 		PlayerProfile profile = Profiles.get(player);
-		int level = profile.current().talentLevel(DAILY_TECH_TALENT);
-		int safeLevel = Math.max(0, Math.min(3, level));
+		int safeLevel = safeTalentLevel(player);
 		long reward = BASE_DAILY_TECH + TALENT_DAILY_TECH * safeLevel;
 		if (profile.tech > Long.MAX_VALUE - reward) return;
 		Economy.add(profile, EconomyRules.Currency.TECH, reward);
 		state.dailyTechDay = today;
 	}
 
-	private static void rollInto(State state, ServerPlayer player, long day, long revision) {
-		List<Kind> kinds = new ArrayList<>(List.of(Kind.values()));
+	static int taskTargetForLevel(int level) {
+		return ENTRIES + Math.max(0, Math.min(3, level));
+	}
+
+	private static int taskTarget(ServerPlayer player) {
+		return taskTargetForLevel(safeTalentLevel(player));
+	}
+
+	private static int safeTalentLevel(ServerPlayer player) {
+		int level = Profiles.get(player).current().talentLevel(DAILY_TECH_TALENT);
+		return Math.max(0, Math.min(3, level));
+	}
+
+	private static int entryIndexFor(int index, int entries) {
+		if (index >= 0 && index < ENTRIES && index < entries) {
+			return index;
+		}
+		if (index <= REROLL_INDEX || index > MAX_TASKS) return -1;
+		int extra = index - (REROLL_INDEX + 1);
+		if (extra >= 0 && ENTRIES + extra < entries) {
+			return ENTRIES + extra;
+		}
+		return -1;
+	}
+
+	private static boolean allClaimed(State state) {
+		if (state.entries.isEmpty()) {
+			return true;
+		}
+		for (Entry entry : state.entries) {
+			if (!entry.claimed()) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	static void extendForLevel(State state, ServerPlayer player, long day, long revision, int level) {
+		extendTo(state, player, day, revision, taskTargetForLevel(level));
+	}
+
+	private static void extendTo(State state, ServerPlayer player, long day, long revision, int target) {
+		if (state.entries.size() >= target) {
+			return;
+		}
+		int[] counts = new int[Kind.values().length];
+		for (Entry entry : state.entries) {
+			counts[entry.kind().ordinal()]++;
+		}
 		long rollSeed = seed(player, day, revision);
-		Collections.shuffle(kinds, new Random(rollSeed));
-		List<Entry> next = new ArrayList<>(ENTRIES);
+		Random random = new Random(rollSeed ^ 0xD1B54A32D192ED03L);
+		List<Entry> next = new ArrayList<>(state.entries);
+		while (next.size() < target) {
+			int index = next.size();
+			Kind kind = chooseKind(counts, random);
+			counts[kind.ordinal()]++;
+			next.add(entry(kind, index, rollSeed));
+		}
+		state.entries = next;
+	}
+
+	private static List<Entry> freshEntries(ServerPlayer player, long day, long revision, int target) {
+		int[] counts = new int[Kind.values().length];
+		long rollSeed = seed(player, day, revision);
+		Random random = new Random(rollSeed);
+		List<Entry> entries = new ArrayList<>(target);
+		for (int i = 0; i < target; i++) {
+			Kind kind = chooseKind(counts, random);
+			counts[kind.ordinal()]++;
+			entries.add(entry(kind, i, rollSeed));
+		}
+		return entries;
+	}
+
+	private static Kind chooseKind(int[] counts, Random random) {
+		List<Kind> fresh = new ArrayList<>();
+		List<Kind> available = new ArrayList<>();
+		for (Kind kind : Kind.values()) {
+			int used = counts[kind.ordinal()];
+			if (used < 2) {
+				available.add(kind);
+				if (used == 0) {
+					fresh.add(kind);
+				}
+			}
+		}
+		List<Kind> choices = fresh.isEmpty() ? available : fresh;
+		return choices.get(random.nextInt(choices.size()));
+	}
+
+	private static Entry entry(Kind kind, int index, long rollSeed) {
 		Difficulty[] difficulties = Difficulty.values();
-		for (int i = 0; i < ENTRIES; i++) {
-			Kind kind = kinds.get(i);
-			String target = kind == Kind.KILL_TARGET
-					? Target.roll(rollSeed + 0x9E3779B97F4A7C15L * (long) (i + 1)).name()
-					: "";
-			Difficulty difficulty = difficulties[i];
-			next.add(new Entry(kind, target, difficulty.required, 0,
-					difficulty.credits, difficulty.tech, difficulty.exp, false));
+		Difficulty difficulty = difficulties[index % difficulties.length];
+		String target = kind == Kind.KILL_TARGET
+				? Target.roll(rollSeed + 0x9E3779B97F4A7C15L * (long) (index + 1)).name()
+				: "";
+		return new Entry(kind, target, difficulty.required, 0,
+				difficulty.credits, difficulty.tech, difficulty.exp, false);
+	}
+
+	private static void rollInto(State state, ServerPlayer player, long day, long revision) {
+		int target = Math.max(taskTarget(player),
+				Math.min(MAX_TASKS, state.entries.size()));
+		long rollSeed = seed(player, day, revision);
+		int[] counts = new int[Kind.values().length];
+		Entry[] preserved = new Entry[target];
+		for (int i = 0; i < target && i < state.entries.size(); i++) {
+			Entry old = state.entries.get(i);
+			if (old.claimed()) {
+				preserved[i] = old;
+				counts[old.kind().ordinal()]++;
+			}
+		}
+		Random random = new Random(rollSeed ^ 0xA5A3564E27F8862BL);
+		List<Entry> next = new ArrayList<>(target);
+		for (int i = 0; i < target; i++) {
+			if (preserved[i] != null) {
+				next.add(preserved[i]);
+				continue;
+			}
+			Kind kind = chooseKind(counts, random);
+			counts[kind.ordinal()]++;
+			next.add(entry(kind, i, rollSeed));
 		}
 		state.entries = next;
 	}

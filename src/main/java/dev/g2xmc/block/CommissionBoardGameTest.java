@@ -104,6 +104,55 @@ public final class CommissionBoardGameTest {
 		helper.succeed();
 	}
 
+	@GameTest(maxTicks = 80)
+	public void rerollPreservesClaimedEntriesAndRefusesWhenAllClaimed(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		PlayerProfile profile = Profiles.get(player);
+		profile.credits = 0L;
+		profile.tech = 0L;
+		CommissionBoard.State state = CommissionBoard.state(player);
+		CommissionBoard.Entry first = state.entries.get(0);
+		complete(player, first);
+		helper.assertTrue(CommissionBoard.apply(player, 0),
+				"the first completed commission should be claimable");
+		CommissionBoard.Entry claimed = state.entries.get(0);
+		helper.assertTrue(claimed.claimed(), "claimed flag must be set");
+
+		profile.credits = CommissionBoard.REROLL_COST;
+		helper.assertTrue(CommissionBoard.apply(player, CommissionBoard.REROLL_INDEX),
+				"reroll should still refresh the two unclaimed slots");
+		helper.assertTrue(profile.credits == 0L,
+				"reroll must charge exactly 200 credits");
+		helper.assertTrue(state.entries.get(0).equals(claimed),
+				"a reroll must preserve the claimed entry exactly");
+		for (int i = 1; i < CommissionBoard.ENTRIES; i++) {
+			CommissionBoard.Entry entry = state.entries.get(i);
+			helper.assertTrue(!entry.claimed() && entry.progress() == 0,
+					"unclaimed slots must start fresh after reroll");
+		}
+
+		for (int i = 1; i < CommissionBoard.ENTRIES; i++) {
+			CommissionBoard.Entry entry = state.entries.get(i);
+			complete(player, entry);
+			helper.assertTrue(CommissionBoard.apply(player, i),
+					"the remaining commission " + i + " should be claimable");
+		}
+		long techAfterAll = profile.tech;
+		helper.assertTrue(profile.credits > 0L, "claims must pay credits");
+		profile.credits = CommissionBoard.REROLL_COST;
+		helper.assertFalse(CommissionBoard.apply(player, CommissionBoard.REROLL_INDEX),
+				"an all-claimed board must reject reroll");
+		helper.assertTrue(profile.credits == CommissionBoard.REROLL_COST,
+				"a refused reroll must not charge");
+		helper.assertTrue(profile.tech == techAfterAll,
+				"a refused reroll must not change tech");
+		for (int i = 0; i < CommissionBoard.ENTRIES; i++) {
+			helper.assertTrue(state.entries.get(i).claimed(),
+					"all claimed commissions must stay claimed");
+		}
+		helper.succeed();
+	}
+
 	@GameTest(maxTicks = 40)
 	public void persistentStateCodecRoundTripsProgressClaimsAndRevision(GameTestHelper helper) {
 		CommissionBoard.State state = new CommissionBoard.State();

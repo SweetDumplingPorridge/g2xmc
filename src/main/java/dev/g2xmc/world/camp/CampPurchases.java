@@ -159,6 +159,7 @@ public final class CampPurchases {
 						profile.pending.add(new PlayerProfile.PendingCharge(record.settlementId(),
 								record.worldId(), record.campId(), record.facility().name(),
 								record.kind().name(), record.fee(), record.giftDue()));
+						dev.g2xmc.player.CreditSpendReward.record(payer, record.fee());
 					}
 				}
 				data.putJournal(record, true, false, false);
@@ -571,6 +572,7 @@ public final class CampPurchases {
 				continue;
 			}
 			charged++;
+			dev.g2xmc.player.CreditSpendReward.record(player, receipt.fee());
 			dev.g2xmc.G2xmc.LOGGER.info("camp settlement {} for {} was unpaid; charged {} on login",
 					receipt.settlementId(), payer, receipt.fee());
 		}

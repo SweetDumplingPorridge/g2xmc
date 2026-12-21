@@ -3,6 +3,7 @@ package dev.g2xmc.workstation;
 
 import dev.g2xmc.command.G2Permissions;
 import dev.g2xmc.data.EconomyRules;
+import dev.g2xmc.data.WorkstationRules;
 import dev.g2xmc.equipment.GearWorkbenchActions;
 import dev.g2xmc.equipment.PlateRepair;
 import dev.g2xmc.player.Economy;
@@ -17,7 +18,7 @@ import net.minecraft.server.level.ServerPlayer;
 public final class ArmorStationActions {
 	public static final int ROW_REPAIR = GearWorkbenchActions.ROW_REROLL_FULL + 1;
 	public static final int ROW_BUY_LEVEL = ROW_REPAIR + 1;
-	public static final long LEVEL_COST_TECH = 100L;
+	public static final long LEVEL_COST_TECH = WorkstationRules.ARMOR.levelCostTech();
 
 	private ArmorStationActions() {}
 

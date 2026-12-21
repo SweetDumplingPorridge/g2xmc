@@ -23,6 +23,7 @@ import dev.g2xmc.data.ItemDefinitions;
 import dev.g2xmc.equipment.EquipmentQuality;
 import dev.g2xmc.equipment.GearFactory;
 import dev.g2xmc.player.Profiles;
+import dev.g2xmc.player.RewardBonuses;
 import net.fabricmc.fabric.api.loot.v3.LootTableEvents;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -78,10 +79,11 @@ public final class GearLoot {
 				return;
 			}
 			Entity entity = context.getOptionalParameter(LootContextParams.THIS_ENTITY);
-			int playerLevel = entity instanceof ServerPlayer player
-					? Profiles.get(player).current().level
-					: 0;
-			drops.addAll(roll(CHEST_COHORT, playerLevel, context.getRandom().nextLong()));
+			ServerPlayer player = entity instanceof ServerPlayer p ? p : null;
+			int playerLevel = player == null ? 0 : Profiles.get(player).current().level;
+			double multiplier = player == null ? 1.0 : RewardBonuses.multiplier(player, 46);
+			drops.addAll(roll(CHEST_COHORT, playerLevel, context.getRandom().nextLong(),
+					multiplier));
 		});
 		initialized = true;
 	}
@@ -91,6 +93,15 @@ public final class GearLoot {
 	 * {@code big} and {@code chest} are accepted.
 	 */
 	public static List<ItemStack> roll(String cohort, int playerLevel, long seed) {
+		return roll(cohort, playerLevel, seed, 1.0);
+	}
+
+	/**
+	 * Deterministic roll with an explicit reward multiplier. The decoded rate is
+	 * multiplied and capped at 1; decoded count bounds stay unchanged.
+	 */
+	public static List<ItemStack> roll(String cohort, int playerLevel, long seed,
+			double dropRateMultiplier) {
 		if (cohort == null) {
 			throw new IllegalArgumentException("loot cohort must not be null");
 		}
@@ -102,10 +113,15 @@ public final class GearLoot {
 		if (playerLevel < 0) {
 			throw new IllegalArgumentException("playerLevel must be >= 0, was " + playerLevel);
 		}
+		if (!Double.isFinite(dropRateMultiplier) || dropRateMultiplier < 0.0) {
+			throw new IllegalArgumentException(
+					"dropRateMultiplier must be finite and >= 0, was " + dropRateMultiplier);
+		}
 
 		RandomSource random = RandomSource.create(seed);
 		DropRow row = rows.get(random.nextInt(rows.size()));
-		if (random.nextDouble() >= row.rate()) {
+		double rate = Math.min(1.0, Math.max(0.0, row.rate() * dropRateMultiplier));
+		if (random.nextDouble() >= rate) {
 			return List.of();
 		}
 		int span = row.max() - row.min();
@@ -171,7 +187,10 @@ public final class GearLoot {
 			case SMALL -> "small";
 		};
 		int playerLevel = killer == null ? 0 : Profiles.get(killer).current().level;
-		List<ItemStack> drops = roll(cohort, playerLevel, level.getRandom().nextLong());
+		double multiplier = killer == null ? 1.0
+				: RewardBonuses.multiplier(killer, 46);
+		List<ItemStack> drops = roll(cohort, playerLevel, level.getRandom().nextLong(),
+				multiplier);
 		for (ItemStack stack : drops) {
 			victim.spawnAtLocation(level, stack);
 		}
