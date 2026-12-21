@@ -22,6 +22,9 @@ public final class G2Events {
 	}
 
 	public static void init() {
+		net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents.END_SERVER_TICK.register(server -> {
+			if (server.getTickCount() % 200 == 0) tickCommissions(server);
+		});
 		ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
 			ServerPlayer player = handler.player;
 			Characters.applyPassive(player);
@@ -142,6 +145,15 @@ public final class G2Events {
 			// relog (the old code only re-applied attributes here).
 			dev.g2xmc.player.Progression.awardExp(killer, EXP_PER_KILL);
 		});
+	}
+
+	/** Check long-running sessions too. The ledger deduplicates awards by world day. */
+	public static void tickCommissions(net.minecraft.server.MinecraftServer server) {
+		for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+			if (dev.g2xmc.command.G2Permissions.admin(player.createCommandSourceStack())) {
+				dev.g2xmc.block.CommissionBoard.onDaily(player);
+			}
+		}
 	}
 
 	/** Death is immediate: close the session/eat before the respawn callback. */

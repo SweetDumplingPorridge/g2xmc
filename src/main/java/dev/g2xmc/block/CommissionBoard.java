@@ -47,7 +47,7 @@ public final class CommissionBoard {
 	public static final String DAILY_TECH_TALENT = "support_035";
 
 	public enum Kind {
-		KILL_ENEMY("击杀侵染怪"),
+		KILL_ENEMY("从侵染怪获得信用点"),
 		KILL_TARGET("击杀指定侵染怪"),
 		ELITE("击杀精英侵染怪"),
 		LOOT_CREDITS("从补给点搜刮信用点"),
@@ -305,8 +305,12 @@ public final class CommissionBoard {
 		if (entry.claimed() || entry.progress() < entry.required()) {
 			return false;
 		}
-		state.entries.set(index, entry.claim());
 		PlayerProfile profile = Profiles.get(player);
+		if (entry.creditReward() > Long.MAX_VALUE - profile.credits
+				|| entry.techReward() > Long.MAX_VALUE - profile.tech) {
+			return false;
+		}
+		state.entries.set(index, entry.claim());
 		Economy.add(profile, EconomyRules.Currency.CREDITS, entry.creditReward());
 		Economy.add(profile, EconomyRules.Currency.TECH, entry.techReward());
 		Progression.awardExp(player, entry.expReward());
@@ -441,14 +445,15 @@ public final class CommissionBoard {
 	}
 
 	private static void grantDailyTech(State state, ServerPlayer player, long today) {
-		if (state.dailyTechDay == today) {
+		if (state.dailyTechDay >= today) {
 			return;
 		}
 		PlayerProfile profile = Profiles.get(player);
 		int level = profile.current().talentLevel(DAILY_TECH_TALENT);
 		int safeLevel = Math.max(0, Math.min(3, level));
-		Economy.add(profile, EconomyRules.Currency.TECH,
-				BASE_DAILY_TECH + TALENT_DAILY_TECH * safeLevel);
+		long reward = BASE_DAILY_TECH + TALENT_DAILY_TECH * safeLevel;
+		if (profile.tech > Long.MAX_VALUE - reward) return;
+		Economy.add(profile, EconomyRules.Currency.TECH, reward);
 		state.dailyTechDay = today;
 	}
 

@@ -41,8 +41,44 @@ public final class TanukiShop {
 	private static final Set<String> FORMAL_SECTIONS =
 			Set.of("equipment", "use", "misc", "upgrade_mods");
 	private static final long GOLDEN = 0x9E3779B97F4A7C15L;
-	private static final DailyShopRotation.DayGuard DAY_GUARD =
-			new DailyShopRotation.DayGuard();
+	private static final net.fabricmc.fabric.api.attachment.v1.AttachmentType<Long> DISPLAY_DAY =
+			net.fabricmc.fabric.api.attachment.v1.AttachmentRegistry.create(dev.g2xmc.G2xmc.id("shop_display_day"));
+
+	public static void init() {
+		// Register the transient per-player display gate during mod initialization.
+	}
+
+	/** Daily stock is deterministic for this player, day, level and ruleset. */
+	public static final class Quote {
+		private final java.util.UUID owner;
+		private final long day;
+		private final int stock;
+		private final Rules terms;
+		private final ItemStack hand;
+
+		private Quote(ServerPlayer player) {
+			owner = player.getUUID();
+			day = shoppingDay(player);
+			terms = rules;
+			stock = stockSlots(player, terms);
+			hand = player.getMainHandItem().copy();
+		}
+
+		public boolean apply(ServerPlayer player, int slot) {
+			if (!owner.equals(player.getUUID()) || day != shoppingDay(player)
+					|| !terms.equals(rules) || stock != stockSlots(player, terms)) return false;
+			int sell = DailyShopRotation.sellSlot(stock, terms.foodSlots());
+			if (slot == sell) {
+				return ItemStack.matches(hand, player.getMainHandItem()) && sellMainHand(player, terms);
+			}
+			return slot >= 0 && slot < sell && buy(player, slot, terms, stock);
+		}
+	}
+
+	public static Quote capture(ServerPlayer player) {
+		return new Quote(player);
+	}
+
 
 	/** Configurable shop rules. Empty goods means all priced formal table entries. */
 	public record Rules(int stockSlots, double buyMultiplier, double sellMultiplier,
@@ -198,7 +234,7 @@ public final class TanukiShop {
 		if (slot == sell) {
 			return sellMainHand(player, current);
 		}
-		if (!DAY_GUARD.isCurrent(player.getUUID(), shoppingDay(player))) {
+		if (!Objects.equals(player.getAttached(DISPLAY_DAY), shoppingDay(player))) {
 			return false;
 		}
 		return buy(player, slot, current, stock);
@@ -296,7 +332,7 @@ public final class TanukiShop {
 	/** Package-private so tests can simulate a display from a previous day. */
 	static void noteDisplayedDay(ServerPlayer player, long day) {
 		Objects.requireNonNull(player, "player");
-		DAY_GUARD.record(player.getUUID(), day);
+		player.setAttached(DISPLAY_DAY, day);
 	}
 
 	private static boolean buy(ServerPlayer player, int slot, Rules current, int stock) {

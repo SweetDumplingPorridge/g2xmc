@@ -194,6 +194,7 @@ public final class TanukiShopGameTest {
 		try {
 			clear(player);
 			Profiles.get(player).credits = buyPrice(sample);
+			TanukiShop.label(player, 0);
 			long seed = TanukiShop.offerSeed(player, 0);
 			ItemStack expected = GearFactory.create(sample.id(), seed);
 			helper.assertTrue(expected != null && !expected.isEmpty(),
@@ -379,6 +380,43 @@ public final class TanukiShopGameTest {
 		helper.assertTrue(rejectsConfig(() -> new TanukiShop.Rules(
 						15, 4.0, 0.7, 1L, Set.of("use"), List.of(), 0, three)),
 				"configured food ids without food slots must fail");
+		helper.succeed();
+	}
+
+	@GameTest(maxTicks = 40)
+	public void unshownQuoteCannotBuy(GameTestHelper helper) {
+		TanukiShop.configure(TanukiShop.DEFAULTS);
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		try {
+			clear(player);
+			Profiles.get(player).current().level = 1;
+			int slot = 15;
+			int id = TanukiShop.offerId(player, slot);
+			ItemDefinitions.Entry entry = GameplayData.items().get(id);
+			Item item = G2Items.catalogueItem(id);
+			helper.assertTrue(entry != null && item != null,
+					"daily food must resolve formal entry and registered item");
+			long price = ShopPricing.buyPrice(entry, 4.0);
+			Profiles.get(player).credits = price;
+
+			helper.assertFalse(TanukiShop.apply(player, slot),
+					"a purchase without a displayed quote must be rejected");
+			helper.assertTrue(count(player, item) == 0,
+					"unshown rejection must not add an item");
+			helper.assertTrue(Profiles.get(player).credits == price,
+					"unshown rejection must not deduct credits");
+
+			helper.assertTrue(TanukiShop.label(player, slot).getString().contains("今日食物"),
+					"display must build the current-day offer label");
+			helper.assertTrue(TanukiShop.apply(player, slot),
+					"the displayed quote must allow the purchase");
+			helper.assertTrue(count(player, item) == 1,
+					"displayed quote purchase must add exactly one item");
+			helper.assertTrue(Profiles.get(player).credits == 0L,
+					"displayed quote purchase must deduct the exact x4 price");
+		} finally {
+			TanukiShop.configure(TanukiShop.DEFAULTS);
+		}
 		helper.succeed();
 	}
 }

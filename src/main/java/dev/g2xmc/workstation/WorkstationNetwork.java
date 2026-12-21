@@ -30,9 +30,14 @@ public final class WorkstationNetwork {
 				}));
 	}
 
-	public record Payload(int menuId, int op, int value, long session, long request)
+	public record Payload(int menuId, int op, int value, long session, long request,
+			int quote)
 			implements CustomPacketPayload {
-		public static final Type<Payload> TYPE = new Type<>(G2xmc.id("workstation_request_v1"));
+		public Payload(int menuId, int op, int value, long session, long request) {
+			this(menuId, op, value, session, request, 0);
+		}
+
+		public static final Type<Payload> TYPE = new Type<>(G2xmc.id("workstation_request_v2"));
 		public static final StreamCodec<RegistryFriendlyByteBuf, Payload> CODEC =
 				CustomPacketPayload.codec((payload, buffer) -> {
 					buffer.writeVarInt(payload.menuId());
@@ -40,12 +45,14 @@ public final class WorkstationNetwork {
 					buffer.writeVarInt(payload.value());
 					buffer.writeLong(payload.session());
 					buffer.writeLong(payload.request());
+					buffer.writeVarInt(payload.quote());
 				}, buffer -> new Payload(buffer.readVarInt(), buffer.readUnsignedByte(),
-						buffer.readVarInt(), buffer.readLong(), buffer.readLong()));
+						buffer.readVarInt(), buffer.readLong(), buffer.readLong(),
+						buffer.readVarInt()));
 
 		public boolean valid() {
 			return menuId > 0 && (op == PAGE || op == APPLY) && value >= 0
-					&& session > 0 && request > 0;
+					&& session > 0 && request > 0 && quote >= 0;
 		}
 
 		@Override

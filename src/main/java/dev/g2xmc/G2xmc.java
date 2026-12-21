@@ -48,6 +48,7 @@ public final class G2xmc implements ModInitializer {
 		dev.g2xmc.loot.GearLoot.init();
 		// 7.5 get_ECO_map: field-site chest credits, player-only (never a hopper).
 		dev.g2xmc.loot.CreditDrops.init();
+		dev.g2xmc.block.TanukiShop.init();
 		// Legacy currency items are resolved after item registration, so a bad id in
 		// economy.json fails at startup instead of leaving stacks unconvertible.
 		dev.g2xmc.player.Economy.init();

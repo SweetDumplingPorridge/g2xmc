@@ -3,6 +3,7 @@ package dev.g2xmc.workstation;
 import java.util.UUID;
 
 import dev.g2xmc.G2xmc;
+import dev.g2xmc.block.TanukiShop;
 import dev.g2xmc.command.G2Permissions;
 import net.fabricmc.fabric.api.menu.v1.ExtendedMenuProvider;
 import net.fabricmc.fabric.api.menu.v1.ExtendedMenuType;
@@ -72,9 +73,11 @@ public final class WorkstationMenu extends AbstractContainerMenu {
 	private final int kind;
 	private final long token;
 	private final SimpleContainer entries;
+	private TanukiShop.Quote marketQuote;
 	private final DataSlot pageSlot = addDataSlot(DataSlot.standalone());
 	private final DataSlot pagesSlot = addDataSlot(DataSlot.standalone());
 	private final DataSlot responseSlot = addDataSlot(DataSlot.standalone());
+	private final DataSlot quoteRevisionSlot = addDataSlot(DataSlot.standalone());
 	private long sentRequest;
 	private long acceptedRequest;
 	private long lastApplyTick = -100;
@@ -143,6 +146,7 @@ public final class WorkstationMenu extends AbstractContainerMenu {
 	}
 
 	private void refreshPage(int requestedPage) {
+		marketQuote = kind == MARKET && owner != null ? TanukiShop.capture(owner) : null;
 		int count = Math.max(0, WorkstationActions.size(owner, kind));
 		int pages = pageCount(count);
 		int page = Math.max(0, Math.min(requestedPage, pages - 1));
@@ -152,6 +156,8 @@ public final class WorkstationMenu extends AbstractContainerMenu {
 		}
 		pageSlot.set(page);
 		pagesSlot.set(pages);
+		int revision = quoteRevisionSlot.get();
+		quoteRevisionSlot.set(revision >= Short.MAX_VALUE ? 1 : revision + 1);
 	}
 
 	/** Shared block-use entry point: call from useWithoutItem and useItemOn. */
@@ -257,11 +263,16 @@ public final class WorkstationMenu extends AbstractContainerMenu {
 		return responseSlot.get();
 	}
 
+	public int quoteRevision() {
+		return quoteRevisionSlot.get();
+	}
+
 	private WorkstationNetwork.Payload request(int op, int value) {
-		if (token <= 0 || sentRequest == Long.MAX_VALUE) {
+		int revision = quoteRevisionSlot.get();
+		if (token <= 0 || revision <= 0 || sentRequest == Long.MAX_VALUE) {
 			return null;
 		}
-		return new WorkstationNetwork.Payload(containerId, op, value, token, ++sentRequest);
+		return new WorkstationNetwork.Payload(containerId, op, value, token, ++sentRequest, revision);
 	}
 
 	public WorkstationNetwork.Payload pageRequest(int targetPage) {
@@ -306,8 +317,14 @@ public final class WorkstationMenu extends AbstractContainerMenu {
 		}
 
 		long now = player.level().getGameTime();
+		int revision = quoteRevisionSlot.get();
 		if (request.op() == WorkstationNetwork.PAGE) {
 			if (now - lastPageTick < PAGE_COOLDOWN_TICKS) {
+				return false;
+			}
+			if (request.quote() != 0 && request.quote() != revision) {
+				responseSlot.set(RESPONSE_REJECTED);
+				broadcastChanges();
 				return false;
 			}
 			acceptedRequest = request.request();
@@ -318,6 +335,12 @@ public final class WorkstationMenu extends AbstractContainerMenu {
 			return true;
 		}
 		if (request.op() != WorkstationNetwork.APPLY) {
+			return false;
+		}
+
+		if (revision <= 0 || request.quote() != revision) {
+			responseSlot.set(RESPONSE_REJECTED);
+			broadcastChanges();
 			return false;
 		}
 
@@ -340,7 +363,13 @@ public final class WorkstationMenu extends AbstractContainerMenu {
 		acceptedRequest = request.request();
 		lastApplyTick = now;
 
-		boolean applied = WorkstationActions.apply(player, kind, index);
+		boolean applied;
+		if (kind == MARKET) {
+			TanukiShop.Quote quote = marketQuote;
+			applied = quote != null && quote.apply(player, index);
+		} else {
+			applied = WorkstationActions.apply(player, kind, index);
+		}
 		responseSlot.set(applied ? RESPONSE_OK : RESPONSE_FAILED);
 		refreshPage(pageSlot.get());
 		broadcastChanges();
