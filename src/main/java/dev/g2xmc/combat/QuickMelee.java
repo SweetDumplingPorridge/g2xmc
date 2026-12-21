@@ -52,7 +52,7 @@ public final class QuickMelee {
 	private QuickMelee() {
 	}
 
-	/** Cooldown in ticks: vanilla attack interval, shortened by {@code attack_speed_percent}. */
+	/** Cooldown in ticks: the already adjusted vanilla attack interval. */
 	public static int cooldownTicks(ServerPlayer player) {
 		double delay = player.getCurrentItemAttackStrengthDelay();
 		return (int) Math.max(1, Math.round(delay));

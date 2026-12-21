@@ -3,6 +3,7 @@
   "package": "dev.g2xmc.mixin.server",
   "compatibilityLevel": "JAVA_25",
   "mixins": [
+    "EnvironmentDamageMixin",
     "ArmorSlotMixin",
     "InventoryMenuMixin",
     "EquippableMixin",

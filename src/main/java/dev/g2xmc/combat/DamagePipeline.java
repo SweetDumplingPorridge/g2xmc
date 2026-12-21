@@ -46,6 +46,16 @@ public final class DamagePipeline {
 	/** Fraction of the body damage that is deferred into the pain bar. */
 	public static final double PAIN_FRACTION = 0.30;
 
+	/** Decoded equipment affix channels wired into the defence layers. */
+	public static final int CHANNEL_SHIELD_EFFICIENCY = 26;
+	public static final int CHANNEL_ARMOR_EFFICIENCY = 27;
+	public static final int CHANNEL_FLESH_EFFICIENCY = 28;
+	public static final int CHANNEL_ENVIRONMENT_TAKEN = 29;
+	public static final int CHANNEL_BACKSTAB_TAKEN = 30;
+	public static final int CHANNEL_MELEE_DEFENSE = 53;
+	public static final int CHANNEL_GUN_DEFENSE = 54;
+	public static final int CHANNEL_MAGIC_DEFENSE = 55;
+
 	private DamagePipeline() {
 	}
 
@@ -92,7 +102,7 @@ public final class DamagePipeline {
 	}
 
 	public static Result apply(Input input, double amount) {
-		double remaining = Math.max(0.0, amount);
+		double remaining = Double.isFinite(amount) ? Math.max(0.0, amount) : 0.0;
 
 		// 1. shield — only a hit arriving inside the frontal cone is caught.
 		double absorbedByShield = 0.0;
@@ -140,6 +150,28 @@ public final class DamagePipeline {
 	}
 
 	/**
+	 * Applies decimal percentage bonuses to a layer efficiency. Layer (26/27/28)
+	 * and damage-category (53/54/55) bonuses add before the multiplier; values are
+	 * already fractions, so {@code 0.20} means +20%.
+	 */
+	public static double efficiencyWithBonuses(double base, double layerBonus, double kindBonus) {
+		double multiplier = Math.max(0.0, 1.0 + finite(layerBonus) + finite(kindBonus));
+		return Math.max(0.1, base * multiplier);
+	}
+
+	/**
+	 * Multiplier for damage-taken bonuses (29 environmental, 30 backstab). A
+	 * negative decoded window reduces the incoming amount and floors at zero.
+	 */
+	public static double damageTakenMultiplier(double bonus) {
+		return Math.max(0.0, 1.0 + finite(bonus));
+	}
+
+	private static double finite(double value) {
+		return Double.isFinite(value) ? value : 0.0;
+	}
+
+	/**
 	 * Runs the order against a player's live state and applies the pool side
 	 * effects. The returned {@link Result#healthDamage()} still has to be applied
 	 * by the caller: this class never calls {@code hurtServer}, so the event hook
@@ -168,6 +200,13 @@ public final class DamagePipeline {
 	public static Result resolve(ServerPlayer player, DamageKind kind, double amount, double dodgeRoll,
 			Vec3 sourcePosition, boolean bypassArmour) {
 		ArmorRules rules = GameplayData.armorRules();
+		if (sourcePosition != null) {
+			double angle = CriticalHit.angleFromForward(player, sourcePosition);
+			double arc = ServerConfig.current().combat().damage().backstabArcDegrees();
+			if (CriticalHit.isBehind(angle, arc)) {
+				amount = Math.max(0.0, amount) * G2Armor.backstabMultiplier(player);
+			}
+		}
 		var state = Profiles.get(player).current();
 		var stats = EffectiveStats.of(player, state);
 		double dodgeChance = Math.max(0.0, Math.min(GameplayData.statCaps().dodgeChance(),
@@ -178,16 +217,15 @@ public final class DamagePipeline {
 
 		Input input = new Input(
 				CombatResources.shield(player),
-				ArmorMath.efficiency(rules, DamageLayer.SHIELD, kind, 0.0),
-				withinArc(player, sourcePosition,
-						ServerConfig.current().combat().resources().shieldArcDegrees()),
+				G2Armor.shieldEfficiency(player, kind),
+				withinArc(player, sourcePosition, CombatResources.shieldArcDegrees(player)),
 				dodgeChance,
 				dodgeRoll,
 				withinArc(player, sourcePosition, rules.dodgeArcDegrees()),
 				bypassArmour ? 0.0 : G2Armor.coverage(player),
 				bypassArmour ? 0.0 : G2Armor.capacity(player),
 				G2Armor.efficiency(player, kind),
-				ArmorMath.efficiency(rules, DamageLayer.FLESH, kind, 0.0),
+				G2Armor.fleshEfficiency(player, kind),
 				CombatResources.pain(player),
 				CombatResources.painMax(player));
 

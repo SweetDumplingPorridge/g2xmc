@@ -14,16 +14,11 @@ import dev.g2xmc.equipment.GearChannels;
 import dev.g2xmc.stats.StatChannel;
 import org.junit.jupiter.api.Test;
 
-/**
- * Guards the 55 decoded equipment channels: only the equivalent channels are
- * mapped, signed windows are not negated twice, and unmapped raw values stay
- * untouched for the caller.
- */
 class GearChannelsTest {
 	private static final double EPS = 1e-9;
 	private static final Set<Integer> MAPPED = Set.of(
 			1, 4, 5, 6, 7, 10, 11, 12, 13, 14,
-			15, 22, 31, 33, 35, 39, 42, 43, 44, 49);
+			15, 16, 17, 18, 22, 31, 33, 35, 39, 42, 43, 44, 49);
 
 	private static Map<StatChannel, Double> one(int rawChannel, double rawValue) {
 		return GearChannels.mapped(Map.of(rawChannel, rawValue));
@@ -54,6 +49,14 @@ class GearChannelsTest {
 		assertSingle(42, -0.06, StatChannel.PAIN_DECAY_DELAY_PERCENT, -0.06);
 		assertSingle(43, 0.03, StatChannel.MOVEMENT_SPEED_PERCENT, 0.03);
 		assertSingle(44, -0.06, StatChannel.SKILL_COOLDOWN_PERCENT, -0.06);
+	}
+
+	@Test
+	void shieldChannelsUseDecodedUnits() {
+		assertSingle(16, 0.06, StatChannel.SHIELD_CAPACITY_PERCENT, 0.06);
+		assertSingle(17, -0.6, StatChannel.SHIELD_RESET_DELAY_SECONDS, -0.6);
+		assertSingle(18, 4.0, StatChannel.SHIELD_ANGLE_DEGREES, 8.0);
+		assertSingle(18, 1.0, StatChannel.SHIELD_ANGLE_DEGREES, 2.0);
 	}
 
 	@Test
@@ -112,7 +115,7 @@ class GearChannelsTest {
 				unmapped.put(channel, 0.25);
 			}
 		}
-		assertEquals(35, unmapped.size());
+		assertEquals(32, unmapped.size());
 		assertTrue(GearChannels.mapped(unmapped).isEmpty());
 	}
 

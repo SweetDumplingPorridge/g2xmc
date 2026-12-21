@@ -1,6 +1,6 @@
 # G2 Depart × Minecraft
 
-> WP5b · D180　营地首次建账时读取 camp.standardFee，旧档和默认值均为 40 信用点，后续配置变化不改价。
+> WP4c · D181　第 7 格发生器提供装备护盾，第 8 格单件护甲按磨损比例保存，修理只扣实际费用。
 
 [![Build](https://github.com/SweetDumplingPorridge/g2xmc/actions/workflows/build.yml/badge.svg)](https://github.com/SweetDumplingPorridge/g2xmc/actions/workflows/build.yml)
 [![GameTest](https://github.com/SweetDumplingPorridge/g2xmc/actions/workflows/gametest.yml/badge.svg)](https://github.com/SweetDumplingPorridge/g2xmc/actions/workflows/gametest.yml)
@@ -82,8 +82,8 @@ python tools/structures/gen_field_sites.py --check
 export JAVA_HOME=/path/to/jdk-25   # Windows: 指向 JDK 25 安装目录
 
 ./gradlew build          # 编译 + 单元测试 + 打包
-./gradlew test           # 仅单元测试（554 项 / 63 个测试类）
-./gradlew runGameTest    # 无头 GameTest 服务器（434 项 required）
+./gradlew test           # 仅单元测试（564 项 / 64 个测试类）
+./gradlew runGameTest    # 无头 GameTest 服务器（452 项 required）
 python tools/gameplay/generate_items.py --check  # 核对物品表、语言、定义和占位模型。省略 --check 可重新生成
 python -m unittest discover -s tools/gameplay/tests   # Python 回归（82 项）
 ```

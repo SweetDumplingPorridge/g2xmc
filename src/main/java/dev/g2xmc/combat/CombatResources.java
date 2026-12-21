@@ -5,6 +5,8 @@ import java.util.Map;
 import java.util.UUID;
 
 import dev.g2xmc.config.ServerConfig;
+import dev.g2xmc.equipment.GearBonus;
+import dev.g2xmc.equipment.ShieldGenerator;
 import dev.g2xmc.player.CharacterState;
 import dev.g2xmc.player.EffectiveStats;
 import dev.g2xmc.player.Profiles;
@@ -25,9 +27,11 @@ import net.minecraft.server.level.ServerPlayer;
  * The review asked that the carry rules be written down rather than implied by
  * the code. They are:
  *
+ * <p>Formal chest plates store their remaining capacity on the item itself.
+ * The plate column below covers the vanilla fallback pool only.
  * <table>
  *   <caption>What survives each kind of session end</caption>
- *   <tr><th>Event</th><th>stamina / shield</th><th>armour plate</th><th>pain</th>
+ *   <tr><th>Event</th><th>stamina / shield</th><th>vanilla armour plate</th><th>pain</th>
  *       <th>fire-rate gate</th></tr>
  *   <tr><td>manual exit, re-enter within 30 s</td>
  *       <td>stamina kept (clamped); shield always 0 on entry; earned recovery delays kept</td>
@@ -53,50 +57,20 @@ import net.minecraft.server.level.ServerPlayer;
  * gains; the per-point gains are in {@code stats.json}.
  */
 public final class CombatResources {
-	// ---- stamina ----
-	/** Base stamina capacity before VIT (G2 1000 scaled by 1/10 per design doc §7.1). */
 	public static final double BASE_STAMINA = 100.0;
 	public static final double STAMINA_REGEN_PER_SECOND = 12.0;
 	public static final double BASE_STAMINA_DELAY_SECONDS = 1.2;
-	/** Stamina spent by one combat roll. */
 	public static final double ROLL_COST = 15.0;
-	/** Stamina spent by one slide; cheaper than a roll because it is a forward move. */
 	public static final double SLIDE_COST = 10.0;
-	/** Stamina spent per second while sprinting in combat mode. */
 	public static final double SPRINT_COST_PER_SECOND = 6.0;
 
-	// ---- shield ----
 	public static final double SHIELD_REGEN_PER_SECOND = 2.0;
 	public static final double BASE_SHIELD_DELAY_SECONDS = 5.0;
-	/**
-	 * Total width of the frontal arc the shield covers, in degrees (± half to each
-	 * side), matching the convention {@code armor.json}'s {@code dodge.arc_degrees}
-	 * uses. 120 = ±60°, the "正面 60° 基准" of plan v5 §4.2 read as a half-angle.
-	 *
-	 * <p>The plan does not settle half vs total angle; this constant is the single
-	 * place to change it, and {@code DECISIONS.md} D48 records the reading.
-	 */
 	public static final double SHIELD_ARC_DEGREES = 120.0;
 
-	// ---- pain ----
-	/** Pain capacity as a fraction of max health. */
 	public static final double PAIN_CAP_FRACTION = 0.50;
-	/** Pain drained per second. */
 	public static final double PAIN_DECAY_PER_SECOND = 2.0;
-	/**
-	 * Movement penalty while staggered ("不可控硬直", plan v5 §4.6).
-	 *
-	 * <p>No decoded G2 value exists for the penalty, so this is the documented
-	 * generic fallback: a full bar staggers the player heavily and blocks firing.
-	 */
 	public static final double PAIN_STUN_MOVE_PENALTY = -0.6;
-	/**
-	 * Fraction of the bar the stun has to drain below before it releases.
-	 *
-	 * <p>A single threshold would stun for exactly one tick — the bar starts
-	 * draining on the same tick it fills. 0.5 gives a readable stagger: full bar
-	 * locks you, half a bar frees you.
-	 */
 	public static final double PAIN_STUN_RELEASE_FRACTION = 0.5;
 
 	private static final class Pool {
@@ -106,23 +80,17 @@ public final class CombatResources {
 		double shield;
 		double shieldMax;
 		long shieldReadyAt;
+		boolean shieldActive;
 		double pain;
 		double painMax;
 	}
 
 	private static final Map<UUID, Pool> POOLS = new HashMap<>();
 
-	/**
-	 * Pool values carried across a short re-entry, so leaving and re-entering combat
-	 * cannot refill spent bars (security audit SEC-02). Set by {@link #exit} while
-	 * the player is inside the re-entry cooldown, consumed by
-	 * {@link #refill(ServerPlayer, boolean)}.
-	 */
 	private record Carried(double stamina, long staminaReadyAt, long shieldReadyAt) {
 	}
 
 	private static final Map<UUID, Carried> CARRIED = new HashMap<>();
-	/** Players currently staggered by a full pain bar. */
 	private static final java.util.Set<UUID> STUNNED = new java.util.HashSet<>();
 
 	private CombatResources() {
@@ -137,8 +105,10 @@ public final class CombatResources {
 			Pool pool = new Pool();
 			pool.stamina = staminaCapacity(player);
 			pool.staminaMax = pool.stamina;
-			pool.shield = shieldCapacity(player);
-			pool.shieldMax = pool.shield;
+			pool.shieldMax = shieldCapacity(player);
+			pool.shield = 0.0;
+			pool.shieldActive = ShieldGenerator.isActive(player);
+			if (pool.shieldActive) pool.shieldReadyAt = gameTime(player) + shieldDelayTicks(player);
 			pool.painMax = painCapacity(player);
 			return pool;
 		});
@@ -150,8 +120,6 @@ public final class CombatResources {
 				+ TalentModifiers.value(state, channel);
 	}
 
-	// ---- capacities ----
-
 	/**
 	 * Stat-granted stamina, before the hunger multiplier.
 	 *
@@ -159,8 +127,9 @@ public final class CombatResources {
 	 * changes with the combat session, while this part only changes with stats.
 	 */
 	public static double baseStaminaCapacity(ServerPlayer player) {
-		return Math.max(0.0, config().baseStamina() * (1.0 + channel(player, StatChannel.STAMINA_MAX_PERCENT))
+		double flat = Math.max(0.0, config().baseStamina()
 				+ channel(player, StatChannel.STAMINA_MAX_FLAT));
+		return flat * Math.max(0.0, 1.0 + GearBonus.value(player, 36) + channel(player, StatChannel.STAMINA_MAX_PERCENT));
 	}
 
 	/** Stamina cap for this player right now, hunger-scaled while in combat. */
@@ -169,16 +138,27 @@ public final class CombatResources {
 	}
 
 	public static double shieldCapacity(ServerPlayer player) {
-		return Math.max(0.0, channel(player, StatChannel.SHIELD_FLAT));
+		if (!ShieldGenerator.isActive(player)) {
+			return 0.0;
+		}
+		double flat = channel(player, StatChannel.SHIELD_FLAT);
+		double percent = channel(player, StatChannel.SHIELD_CAPACITY_PERCENT);
+		return Math.max(0.0, flat * Math.max(0.0, 1.0 + percent));
+	}
+
+	public static double shieldArcDegrees(ServerPlayer player) {
+		double extra = ShieldGenerator.isActive(player)
+				? channel(player, StatChannel.SHIELD_ANGLE_DEGREES)
+				: 0.0;
+		return Math.max(0.0, Math.min(360.0, config().shieldArcDegrees() + extra));
 	}
 
 	public static double painCapacity(ServerPlayer player) {
-		double base = player.getMaxHealth() * config().painCapFraction();
-		return Math.max(0.0, base * (1.0 + channel(player, StatChannel.PAIN_MAX_PERCENT))
-				+ channel(player, StatChannel.PAIN_MAX_FLAT));
+		double flat = player.getMaxHealth() * config().painCapFraction()
+				+ channel(player, StatChannel.PAIN_MAX_FLAT)
+				+ GearBonus.value(player, 40);
+		return Math.max(0.0, flat * Math.max(0.0, 1.0 + GearBonus.value(player, 41) + channel(player, StatChannel.PAIN_MAX_PERCENT)));
 	}
-
-	// ---- reads ----
 
 	public static double stamina(ServerPlayer player) {
 		return pool(player).stamina;
@@ -194,11 +174,15 @@ public final class CombatResources {
 	}
 
 	public static double shield(ServerPlayer player) {
-		return pool(player).shield;
+		Pool pool = pool(player);
+		syncShield(player, pool);
+		return pool.shield;
 	}
 
 	public static double shieldMax(ServerPlayer player) {
-		return pool(player).shieldMax;
+		Pool pool = pool(player);
+		syncShield(player, pool);
+		return pool.shieldMax;
 	}
 
 	public static double pain(ServerPlayer player) {
@@ -216,6 +200,7 @@ public final class CombatResources {
 
 	public static double shieldFraction(ServerPlayer player) {
 		Pool pool = pool(player);
+		syncShield(player, pool);
 		return pool.shieldMax <= 0 ? 0.0 : pool.shield / pool.shieldMax;
 	}
 
@@ -223,8 +208,6 @@ public final class CombatResources {
 		Pool pool = pool(player);
 		return pool.painMax <= 0 ? 0.0 : pool.pain / pool.painMax;
 	}
-
-	// ---- stamina ----
 
 	/**
 	 * Spends stamina.
@@ -240,7 +223,6 @@ public final class CombatResources {
 		}
 		pool.stamina -= cost;
 		pool.staminaReadyAt = gameTime(player) + staminaDelayTicks(player);
-		// G2 「耐力重置量」: an action refunds a flat amount immediately.
 		double refund = channel(player, StatChannel.STAMINA_RESET_FLAT);
 		if (refund > 0) {
 			pool.stamina = Math.min(pool.staminaMax, pool.stamina + refund);
@@ -250,21 +232,53 @@ public final class CombatResources {
 
 	public static long staminaDelayTicks(ServerPlayer player) {
 		double percent = channel(player, StatChannel.STAMINA_RESET_DELAY_PERCENT);
-		double flat = channel(player, StatChannel.STAMINA_RESET_DELAY_FLAT);
+		double secondsDelta = GearBonus.value(player, 37) + channel(player, StatChannel.STAMINA_RESET_DELAY_FLAT);
 		double seconds = Math.max(0.1,
-				config().baseStaminaDelaySeconds() * (1.0 + percent) + flat);
+				config().baseStaminaDelaySeconds() * (1.0 + percent) + secondsDelta);
 		return Math.round(seconds * 20.0);
+	}
+
+	public static double staminaRegenPerSecond(ServerPlayer player) {
+		return Math.max(0.0,
+				config().staminaRegenPerSecond() * (1.0 + GearBonus.value(player, 38) + channel(player, StatChannel.STAMINA_REGEN_PERCENT)));
+	}
+
+	public static double shieldRegenPerSecond(ServerPlayer player) {
+		return Math.max(0.0,
+				config().shieldRegenPerSecond() * (1.0 + GearBonus.value(player, 52)));
 	}
 
 	public static long shieldDelayTicks(ServerPlayer player) {
 		double percent = channel(player, StatChannel.SHIELD_RESET_DELAY_PERCENT);
-		double flat = channel(player, StatChannel.SHIELD_RESET_DELAY_FLAT);
+		double secondsDelta = channel(player, StatChannel.SHIELD_RESET_DELAY_SECONDS)
+				+ channel(player, StatChannel.SHIELD_RESET_DELAY_FLAT);
 		double seconds = Math.max(0.5,
-				config().baseShieldDelaySeconds() * (1.0 + percent) + flat);
+				config().baseShieldDelaySeconds() * (1.0 + percent) + secondsDelta);
 		return Math.round(seconds * 20.0);
 	}
 
-	// ---- damage ----
+	private static boolean syncShield(ServerPlayer player, Pool pool) {
+		boolean active = ShieldGenerator.isActive(player);
+		long now = gameTime(player);
+		if (!active) {
+			if (pool.shieldActive) {
+				pool.shield = 0.0;
+				pool.shieldMax = 0.0;
+				pool.shieldReadyAt = now + shieldDelayTicks(player);
+			}
+			pool.shieldActive = false;
+			pool.shield = 0.0;
+			pool.shieldMax = 0.0;
+			return false;
+		}
+		if (!pool.shieldActive) {
+			pool.shieldActive = true;
+			pool.shield = 0.0;
+			pool.shieldMax = shieldCapacity(player);
+			pool.shieldReadyAt = now + shieldDelayTicks(player);
+		}
+		return true;
+	}
 
 	/**
 	 * Spends shield pool units.
@@ -279,6 +293,9 @@ public final class CombatResources {
 			return;
 		}
 		Pool pool = pool(player);
+		if (!syncShield(player, pool)) {
+			return;
+		}
 		pool.shield = Math.max(0.0, pool.shield - units);
 		pool.shieldReadyAt = gameTime(player) + shieldDelayTicks(player);
 	}
@@ -293,8 +310,6 @@ public final class CombatResources {
 		double room = Math.max(0.0, pool.painMax - pool.pain);
 		double added = Math.min(room, amount);
 		pool.pain += added;
-		// Engage the stagger here, not in tick(): the bar starts draining on the same
-		// tick it fills, so a full-bar check after the drain would never fire.
 		if (pool.pain >= pool.painMax - 1e-6) {
 			STUNNED.add(player.getUUID());
 		}
@@ -318,38 +333,44 @@ public final class CombatResources {
 		}
 	}
 
-	// ---- lifecycle ----
-
 	/** Advances regen. Called once per server tick per player. */
 	public static void tick(ServerPlayer player) {
 		Pool pool = pool(player);
 		long now = gameTime(player);
 		double seconds = 1.0 / 20.0;
 
-		// Capacities track stats and (for stamina) the hunger snapshot.
 		pool.staminaMax = staminaCapacity(player);
 		pool.stamina = Math.min(pool.stamina, pool.staminaMax);
-		pool.shieldMax = shieldCapacity(player);
-		pool.shield = Math.min(pool.shield, pool.shieldMax);
+		boolean shieldActive = syncShield(player, pool);
+		if (shieldActive) {
+			pool.shieldMax = shieldCapacity(player);
+			pool.shield = Math.min(pool.shield, pool.shieldMax);
+		} else {
+			pool.shieldMax = 0.0;
+			pool.shield = 0.0;
+		}
 		pool.painMax = painCapacity(player);
 		pool.pain = Math.min(pool.pain, pool.painMax);
 
 		if (now >= pool.staminaReadyAt && pool.stamina < pool.staminaMax) {
 			pool.stamina = Math.min(pool.staminaMax,
-					pool.stamina + StatMath.scale(config().staminaRegenPerSecond(),
-							channel(player, StatChannel.STAMINA_REGEN_PERCENT)) * seconds);
+					pool.stamina + staminaRegenPerSecond(player) * seconds);
 		}
-		if (now >= pool.shieldReadyAt && pool.shield < pool.shieldMax) {
+		if (shieldActive && now >= pool.shieldReadyAt && pool.shield < pool.shieldMax) {
 			pool.shield = Math.min(pool.shieldMax,
-					pool.shield + config().shieldRegenPerSecond() * seconds);
+					pool.shield + shieldRegenPerSecond(player) * seconds);
 		}
 		if (pool.pain > 0) {
 			double delay = channel(player, StatChannel.PAIN_DECAY_DELAY_PERCENT);
-			// A positive delay stat slows the drain; the rate itself is a constant.
-			double rate = config().painDecayPerSecond() * Math.max(0.1, 1.0 + delay);
+			double rate = painRecoveryRate(config().painDecayPerSecond(), delay);
 			drainPain(player, rate * seconds);
 		}
 		updatePainStun(player);
+	}
+
+	/** Channel 42 scales the interval. A shorter interval drains more pain per second. */
+	public static double painRecoveryRate(double base, double delay) {
+		return base / Math.max(0.1, 1.0 + delay);
 	}
 
 	/**
@@ -363,13 +384,10 @@ public final class CombatResources {
 	private static void updatePainStun(ServerPlayer player) {
 		Pool pool = pool(player);
 		UUID id = player.getUUID();
-		// Engage happens in addPain(); this only releases once the bar has drained
-		// below the release fraction.
 		if (STUNNED.contains(id)
 				&& pool.pain <= pool.painMax * config().painStunReleaseFraction()) {
 			STUNNED.remove(id);
 		}
-
 		var speed = player.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MOVEMENT_SPEED);
 		if (speed == null) {
 			return;
@@ -406,10 +424,7 @@ public final class CombatResources {
 	 */
 	public static void refill(ServerPlayer player, boolean fresh) {
 		Pool pool = pool(player);
-		// The exit dropped the old pool, so pool(player) is a fresh full one; the
-		// carried numbers are what the player actually had. Take them from CARRIED
-		// rather than from the pool, which is why this cannot just read pool.stamina
-		// (security audit SEC-02).
+		boolean shieldActive = syncShield(player, pool);
 		Carried carried = (!fresh && CombatSession.withinReentryCooldown(player))
 				? CARRIED.remove(player.getUUID())
 				: null;
@@ -422,38 +437,26 @@ public final class CombatResources {
 		pool.staminaMax = staminaCapacity(player);
 		pool.shieldMax = shieldCapacity(player);
 		pool.painMax = painCapacity(player);
-
-		// Pain always clears: it is a deferral buffer, not a resource the player
-		// banks, and carrying a full bar into a new session would stun them on
-		// entry.
 		pool.pain = 0;
 		STUNNED.remove(player.getUUID());
 
 		if (keepConsumed) {
-			// Clamp to the (possibly changed) cap without topping up, and keep the delays
-			// the player had already earned: a quick re-entry must not clear a recovery
-			// wait caused by spending stamina or taking a hit (issue #38 ruling).
 			pool.stamina = Math.min(staminaBefore, pool.staminaMax);
 			pool.staminaReadyAt = carried.staminaReadyAt();
 			pool.shieldReadyAt = carried.shieldReadyAt();
 		} else if (!fresh) {
-			// Issue #38: a fresh fight starts with stamina set by the current saturation
-			// fraction of the effective cap. Entering combat does not hand out a full bar.
 			pool.stamina = pool.staminaMax * CombatSession.saturationFraction(player);
 		} else {
 			pool.stamina = pool.staminaMax;
 		}
 		if (fresh) {
-			pool.shield = pool.shieldMax;
+			pool.shield = shieldActive ? pool.shieldMax : 0.0;
 		} else {
-			// Issue #38: shield always starts at zero; on a fresh entry the entry-triggered
-			// delay is skipped so it can begin recovering immediately, but nothing is granted
-			// for free. A quick re-entry kept the delays above.
 			pool.shield = 0.0;
 			if (!keepConsumed) {
 				long now = gameTime(player);
 				pool.staminaReadyAt = now;
-				pool.shieldReadyAt = now;
+				pool.shieldReadyAt = shieldActive ? now + shieldDelayTicks(player) : now;
 			}
 		}
 	}
@@ -463,14 +466,6 @@ public final class CombatResources {
 		refill(player, true);
 	}
 
-	/**
-	 * Ends the player's combat pools and removes the effects they put on the entity.
-	 *
-	 * <p>The stagger is a movement modifier on the <em>entity</em>, so dropping the
-	 * UUID entry alone leaves a −60% slow behind: the only code that removed it was
-	 * the per-tick pass, which stops running the moment the player leaves combat.
-	 * This is why the exit path must remove modifiers, not just clear tables.
-	 */
 	/**
 	 * Ends the player's combat pools and removes the effects they put on the entity.
 	 *
@@ -486,11 +481,6 @@ public final class CombatResources {
 		STUNNED.remove(player.getUUID());
 		Pool pool = POOLS.get(player.getUUID());
 		if (pool != null && manual) {
-			// Security audit SEC-02: keep what was consumed, so re-entering inside
-			// the cooldown cannot be turned into a free refill. Stored separately
-			// because the pool itself is dropped here. The recovery delays come along:
-			// a quick re-entry must not clear waits earned by spending or by damage
-			// (issue #38 ruling).
 			CARRIED.put(player.getUUID(), new Carried(
 					pool.stamina, pool.staminaReadyAt, pool.shieldReadyAt));
 		}
@@ -507,8 +497,6 @@ public final class CombatResources {
 		int dropped = POOLS.size();
 		POOLS.clear();
 		STUNNED.clear();
-		// The carried values are session state too: leaving them would let a new
-		// world start with a stale "you are still in cooldown" carry (review SEC-02).
 		CARRIED.clear();
 		return dropped;
 	}
