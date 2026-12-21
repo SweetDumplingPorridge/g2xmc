@@ -170,8 +170,8 @@ class FacilitySettlementTest {
 		}
 
 		@Override
-		public boolean paymentApplied(UUID settlementId) {
-			return paid.contains(settlementId);
+		public boolean paymentApplied(Record record) {
+			return paid.contains(record.settlementId());
 		}
 
 		@Override

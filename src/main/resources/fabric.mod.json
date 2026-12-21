@@ -30,6 +30,7 @@
 		],
 		"fabric-gametest": [
 			"dev.g2xmc.gametest.SliceGameTest",
+			"dev.g2xmc.gametest.CampRecoveryGameTest",
 			"dev.g2xmc.combat.CombatBackpackGameTest",
 			"dev.g2xmc.combat.CombatManualPickupGameTest",
 			"dev.g2xmc.combat.CombatBackpackPickupGameTest",
@@ -79,6 +80,9 @@
       "dev.g2xmc.block.CommissionTargetGameTest",
       "dev.g2xmc.block.CreditCommissionGameTest",
       "dev.g2xmc.block.CommissionProgressGameTest",
+      "dev.g2xmc.equipment.GearGoldenGameTest",
+      "dev.g2xmc.loot.GearLootHooksGameTest",
+      "dev.g2xmc.gametest.CampStandardFeeGameTest",
       "dev.g2xmc.equipment.GearFactoryGameTest",
       "dev.g2xmc.equipment.WornGearGameTest",
       "dev.g2xmc.loot.GearLootGameTest",

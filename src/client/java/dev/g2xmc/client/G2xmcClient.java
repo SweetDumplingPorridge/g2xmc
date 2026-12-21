@@ -1,5 +1,7 @@
 package dev.g2xmc.client;
 
+import dev.g2xmc.client.screen.CampScreen;
+import dev.g2xmc.world.camp.CampMenu;
 import com.mojang.blaze3d.platform.InputConstants;
 
 import dev.g2xmc.G2xmc;
@@ -68,6 +70,7 @@ public final class G2xmcClient implements ClientModInitializer {
 	public void onInitializeClient() {
 		MenuScreens.register(CombatBackpackMenu.TYPE, CombatBackpackScreen::new);
 		MenuScreens.register(DisassemblyMenu.TYPE, DisassemblyScreen::new);
+		MenuScreens.register(CampMenu.TYPE, CampScreen::new);
 		MenuScreens.register(dev.g2xmc.equipment.GearMenu.TYPE, dev.g2xmc.client.screen.GearScreen::new);
 		ClientVanillaArmorEntryNetwork.register();
 		dev.g2xmc.workstation.WorkstationClient.init();
