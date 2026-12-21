@@ -25,29 +25,23 @@ public final class EquippedBonusesGameTest {
 	private static final double EPS = 1e-5;
 
 	private static boolean wearChannel(ServerPlayer player, int channel) {
-		for (int id = 1; id <= 666; id++) {
-			ItemStack stack;
-			try {
-				stack = GearFactory.create(id, SEED);
-			} catch (IllegalArgumentException notEquipment) {
-				continue;
-			}
-			if (GearFactory.raw(stack).getOrDefault(channel, 0.0) == 0.0) {
-				continue;
-			}
-			for (int slot = 0; slot < GearSlots.SIZE; slot++) {
-				if (slot == GearSlots.GENERATOR
-						|| !GearSlots.get(player).stack(slot).isEmpty()
-						|| !GearSlots.accepts(slot, stack)) {
-					continue;
-				}
-				if (GearSlots.replace(player, slot, stack)
-						&& GearBonus.value(player, channel) != 0.0) {
-					return true;
-				}
-			}
+		// Each fixture has its tested channel in the required pool. 355 is
+		// footwear, so use the same vanilla slot mapping as the server menu.
+		int id = switch (channel) {
+			case GearChannelMath.HEALTH -> 21;
+			case GearChannelMath.HEALING_RECEIVED -> 50;
+			case GearChannelMath.ROLL_INVULNERABILITY -> 355;
+			default -> throw new IllegalArgumentException("channel " + channel);
+		};
+		ItemStack stack = GearFactory.create(id, SEED);
+		var definition = dev.g2xmc.data.GameplayData.items().get(id);
+		var vanilla = GearSlots.vanilla(definition);
+		if (vanilla != null) {
+			player.setItemSlot(vanilla, stack);
+		} else if (!GearSlots.replace(player, GearSlots.custom(definition), stack)) {
+			return false;
 		}
-		return false;
+		return GearBonus.value(player, channel) != 0.0;
 	}
 
 	@GameTest(maxTicks = 80)
