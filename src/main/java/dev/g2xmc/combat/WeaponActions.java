@@ -78,18 +78,22 @@ public final class WeaponActions {
 		// the earlier STR x4% slice formula contradicted that table).
 		var stats = dev.g2xmc.player.EffectiveStats.of(player, state);
 		float finalDamage = (float) dev.g2xmc.stats.StatMath.scale(mc.damage(),
-				dev.g2xmc.stats.StatMath.channel(stats, dev.g2xmc.stats.StatChannel.GUN_DAMAGE_PERCENT));
-		// Talent channels (decoded originals, see TalentModifiers).
-		var talents = dev.g2xmc.talent.TalentModifiers.forCharacter(state);
-		finalDamage = (float) dev.g2xmc.talent.TalentModifiers.scale(finalDamage,
-				talents.getOrDefault(dev.g2xmc.talent.TalentModifiers.Channel.GUN_DAMAGE, 0.0));
+				dev.g2xmc.stats.StatMath.channel(stats, dev.g2xmc.stats.StatChannel.GUN_DAMAGE_PERCENT)
+						+ dev.g2xmc.talent.TalentModifiers.value(state,
+								dev.g2xmc.stats.StatChannel.GUN_DAMAGE_PERCENT));
 
 		// Spread: hip fire uses the weapon's plain cone; a weapon fired from a slot
 		// resolves through the aim state, which also removes it entirely once the
 		// sights are fully up and the player is standing still.
 		double spread = spreadDegrees(player, stack, mc, slot);
-		spread = dev.g2xmc.talent.TalentModifiers.scale(spread,
-				talents.getOrDefault(dev.g2xmc.talent.TalentModifiers.Channel.GUN_SPREAD, 0.0));
+		spread = dev.g2xmc.stats.StatMath.scale(spread,
+				dev.g2xmc.stats.StatMath.channel(stats, dev.g2xmc.stats.StatChannel.GUN_SPREAD_PERCENT)
+						+ dev.g2xmc.talent.TalentModifiers.value(state,
+								dev.g2xmc.stats.StatChannel.GUN_SPREAD_PERCENT));
+		double range = dev.g2xmc.stats.StatMath.scale(mc.range(),
+				dev.g2xmc.stats.StatMath.channel(stats, dev.g2xmc.stats.StatChannel.GUN_RANGE_PERCENT)
+						+ dev.g2xmc.talent.TalentModifiers.value(state,
+								dev.g2xmc.stats.StatChannel.GUN_RANGE_PERCENT));
 
 		// Attachments (S4, D89; S5, D94): the muzzle scales this shot's noise and the
 		// optic scales the aimed cone only. Damage, range, armour piercing and the hip
@@ -98,7 +102,7 @@ public final class WeaponActions {
 		// noise event rather than into the loudness, so the model (and the debug
 		// readout) can see the base value and the factor separately.
 		WeaponAttachments attachments = WeaponAttachments.of(stack);
-		Hitscan.fire(player, finalDamage, mc.range(), mc.noise(), attachments.noiseMultiplier(), spread,
+		Hitscan.fire(player, finalDamage, range, mc.noise(), attachments.noiseMultiplier(), spread,
 				mc.armourPierce());
 		// The kick is applied after the shot so the round uses the aim the player
 		// had when the trigger was pulled.
@@ -164,11 +168,14 @@ public final class WeaponActions {
 			return false;
 		}
 		if (mc.reloadTicks() > 0) {
-			// Reload-time talents scale the cooldown, not the magazine count.
-			double reloadBonus = dev.g2xmc.talent.TalentModifiers.value(
-					Profiles.get(player).current(), dev.g2xmc.talent.TalentModifiers.Channel.RELOAD_TIME);
+			var state = Profiles.get(player).current();
+			double reloadBonus = dev.g2xmc.stats.StatMath.channel(
+					dev.g2xmc.player.EffectiveStats.of(player, state),
+					dev.g2xmc.stats.StatChannel.RELOAD_TIME_PERCENT)
+					+ dev.g2xmc.talent.TalentModifiers.value(state,
+							dev.g2xmc.stats.StatChannel.RELOAD_TIME_PERCENT);
 			int ticks = (int) Math.max(1,
-					Math.round(dev.g2xmc.talent.TalentModifiers.scale(mc.reloadTicks(), reloadBonus)));
+					Math.round(dev.g2xmc.stats.StatMath.scale(mc.reloadTicks(), reloadBonus)));
 			player.getCooldowns().addCooldown(stack, ticks);
 		}
 		level.playSound(null, player.blockPosition(), SoundEvents.ITEM_PICKUP, SoundSource.PLAYERS, 0.7f, 0.8f);

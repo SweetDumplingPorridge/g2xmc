@@ -1,12 +1,14 @@
 package dev.g2xmc.client.screen;
 
 import dev.g2xmc.client.ClientCombat;
+import dev.g2xmc.combat.CombatBackpackMenu;
 import dev.g2xmc.combat.CombatBackpackNetwork;
 import dev.g2xmc.combat.CombatContainerPolicy;
 import dev.g2xmc.combat.CombatHandPolicy;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 
 /**
  * Handles the player's vanilla inventory binding before vanilla consumes it.
@@ -26,16 +28,21 @@ public final class CombatBackpackInput {
 	}
 
 	private static void beforeVanillaInventory(Minecraft client) {
-		// Fabric calls this at the head of Minecraft.tick, before vanilla
-		// handleKeybinds consumes keyInventory.
-		if (client.player == null || client.level == null || client.gui.screen() != null
-				|| client.player.containerMenu != client.player.inventoryMenu) {
+		if (client.player == null || client.level == null) {
 			return;
 		}
 		CombatHandPolicy.Stance stance =
 				CombatHandPolicy.stance(ClientCombat.isActive(), ClientCombat.activeSlot());
 		if (!CombatContainerPolicy.refusesVanillaContainer(
 				CombatHandPolicy.isManagedPlayer(client.player), stance)) {
+			return;
+		}
+		// Combat may have begun while a vanilla container screen was already open.
+		if (client.gui.screen() instanceof AbstractContainerScreen<?> screen
+				&& !(screen.getMenu() instanceof CombatBackpackMenu)) {
+			screen.onClose();
+		}
+		if (client.gui.screen() != null || client.player.containerMenu != client.player.inventoryMenu) {
 			return;
 		}
 		boolean backpackAvailable =

@@ -168,7 +168,7 @@ class GameplayDataTest {
 	@Test
 	void skillTableMatchesTheRuntimeCatalogue() {
 		assertEquals(1, read(SKILLS).get("schema").getAsInt());
-		assertEquals(4, GameplayData.skills().size(), "the slice implements 4 skills, not the original 3+2");
+		assertEquals(4, GameplayData.skills().size(), "the original four effect templates stay frozen");
 		for (var element : read(SKILLS).getAsJsonArray("skills")) {
 			String id = element.getAsJsonObject().get("id").getAsString();
 			SkillDefinition def = GameplayData.skill(id);
@@ -178,7 +178,14 @@ class GameplayDataTest {
 			assertEquals(def.name(), Skills.of(id).name(), id + " name drift");
 			assertEquals(def.owner(), Skills.of(id).owner(), id + " owner drift");
 		}
-		assertEquals(4, Skills.all().size());
+		assertEquals(4, Skills.all().keySet().stream().filter(GameplayData.skills()::containsKey).count());
+		assertEquals(13, Skills.all().size());
+		for (var entry : Skills.all().entrySet()) {
+			SkillDefinition def = Skills.definition(entry.getKey());
+			assertEquals(entry.getValue().owner(), def.owner());
+			assertEquals(entry.getValue().cooldownTicks(), def.cooldownTicks());
+			assertTrue(def.skillPointCost() > 0);
+		}
 	}
 
 	@Test

@@ -30,6 +30,12 @@
 		],
 		"fabric-gametest": [
 			"dev.g2xmc.gametest.SliceGameTest",
+			"dev.g2xmc.skill.CharacterActionsGameTest",
+			"dev.g2xmc.skill.SkillChannelsGameTest",
+			"dev.g2xmc.skill.SkillTargetingGameTest",
+			"dev.g2xmc.skill.CharacterIntegrationGameTest",
+			"dev.g2xmc.combat.CombatContainerBoundaryGameTest",
+			"dev.g2xmc.command.G2SkillUnlockCommandGameTest",
 			"dev.g2xmc.combat.CombatBackpackGameTest",
 			"dev.g2xmc.combat.CombatManualPickupGameTest",
 			"dev.g2xmc.combat.CombatBackpackPickupGameTest",

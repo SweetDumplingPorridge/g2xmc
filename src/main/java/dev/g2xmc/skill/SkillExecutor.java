@@ -21,7 +21,9 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
@@ -116,7 +118,14 @@ public final class SkillExecutor {
 		// Issue #25: a downed, dead or spectator player cannot cast. Previously no
 		// skill entry checked this at all -- only dodge did -- so a client could send
 		// a cast while bleeding out and the skill would run.
-		if (!ActionGate.canAct(player)) {
+		//
+		// The stagger check is the second half of the same rule: dodge
+		// (CombatRoll), quick melee and the weapon actions all refuse while
+		// CombatResources reports a stun, and a skill must not be the way around it.
+		// Without this a staggered player could wind_dash out of the stagger or
+		// raise iron_wall and ignore it, which is exactly what the stagger exists to
+		// prevent.
+		if (!ActionGate.canActWhileNotStunned(player)) {
 			return false;
 		}
 		Skills.Def def = Skills.of(skillId);
@@ -142,19 +151,23 @@ public final class SkillExecutor {
 			return false;
 		}
 
-		boolean ok = switch (skillId) {
+		SkillChannels.Modifiers channels = SkillChannels.of(player);
+		boolean ok = switch (dev.g2xmc.data.CharacterActions.current().action(skillId).effect()) {
 			case "wind_dash" -> windDash(player);
-			case "wind_blade" -> windBlade(player);
+			case "wind_blade" -> windBlade(player,
+					channels.damage(SkillChannels.BASE_WIND_BLADE_DAMAGE));
 			case "iron_wall" -> ironWall(player);
-			case "shield_bash" -> shieldBash(player);
+			case "shield_bash" -> shieldBash(player,
+					channels.damage(SkillChannels.BASE_SHIELD_BASH_DAMAGE));
 			default -> false;
 		};
 
 		if (ok) {
+			int cooldownTicks = channels.cooldownTicks(def.cooldownTicks());
 			COOLDOWNS.computeIfAbsent(player.getUUID(), key -> new HashMap<>())
-					.put(skillId, now + def.cooldownTicks());
+					.put(skillId, now + cooldownTicks);
 			net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking.send(player,
-					new dev.g2xmc.net.SkillCooldownPayload(skillId, def.cooldownTicks()));
+					new dev.g2xmc.net.SkillCooldownPayload(skillId, cooldownTicks));
 		}
 		return ok;
 	}
@@ -190,8 +203,8 @@ public final class SkillExecutor {
 	 * Forgets every recorded cooldown and returns how many players had one.
 	 *
 	 * <p>Keyed by player UUID, so the table outlives the player and, without a
-	 * reset, the world session: nothing else removes an entry — not a disconnect,
-	 * not a save — so a new world entered by the same account would start with the
+	 * reset, the world session: nothing else removes an entry -- not a disconnect,
+	 * not a save -- so a new world entered by the same account would start with the
 	 * previous world's cooldowns still running.
 	 */
 	public static int clearCooldowns() {
@@ -206,16 +219,56 @@ public final class SkillExecutor {
 		return Math.max(0, readyAt - now);
 	}
 
+	/**
+	 * Whether a self-teleport may move the player right now.
+	 *
+	 * <p>A dash is a raw position write: on a mount the vehicle stays behind and the
+	 * client is pulled back, and while sleeping the bed state is never released
+	 * because teleportTo never goes through the wake-up path. Both are refused
+	 * instead of repaired. Pure so the rule has a repeatable unit test.
+	 */
+	public static boolean mayTravel(boolean riding, boolean sleeping) {
+		return !riding && !sleeping;
+	}
+
 	private static ServerLevel level(ServerPlayer player) {
 		return (ServerLevel) player.level();
 	}
 
 	/** Dash six blocks along the view direction, with a short particle trail. */
 	private static boolean windDash(ServerPlayer player) {
+		if (!mayTravel(player.isPassenger(), player.isSleeping())) {
+			player.sendSystemMessage(Component.literal("骑乘或睡眠时无法冲刺"));
+			return false;
+		}
 		Vec3 look = player.getLookAngle();
-		double x = player.getX() + look.x * 6.0;
-		double y = player.getY() + Math.max(0, look.y * 4.0);
-		double z = player.getZ() + look.z * 6.0;
+		ServerLevel level = level(player);
+		// Clip short steps with the full hitbox so a clear destination behind a wall
+		// cannot permit a teleport. Never load chunks for a dash.
+		Vec3 step = new Vec3(look.x * 6.0, Math.max(0, look.y * 4.0), look.z * 6.0).scale(1.0 / 24);
+		Vec3 destination = player.position();
+		AABB box = player.getBoundingBox();
+		for (int i = 0; i < 24; i++) {
+			AABB next = box.move(step);
+			if (!level.getWorldBorder().isWithinBounds(next)
+					|| !level.hasChunksAt((int) Math.floor(next.minX), (int) Math.floor(next.minZ),
+							(int) Math.floor(next.maxX), (int) Math.floor(next.maxZ))) {
+				break;
+			}
+			Vec3 clipped = Entity.collideBoundingBox(player, step, box, level,
+					level.getEntityCollisions(player, box.expandTowards(step)));
+			if (clipped.subtract(step).lengthSqr() > 1.0E-12 || !level.noCollision(player, next)) {
+				break;
+			}
+			destination = destination.add(step);
+			box = next;
+		}
+		if (destination.distanceToSqr(player.position()) < 1.0E-8) {
+			return false;
+		}
+		double x = destination.x;
+		double y = destination.y;
+		double z = destination.z;
 		player.teleportTo(x, y, z);
 		level(player).sendParticles(ParticleTypes.CLOUD, x, y + 0.5, z, 24, 0.4, 0.4, 0.4, 0.02);
 		level(player).playSound(null, x, y, z, SoundEvents.PLAYER_ATTACK_SWEEP, SoundSource.PLAYERS, 0.9f, 1.2f);
@@ -223,20 +276,29 @@ public final class SkillExecutor {
 		return true;
 	}
 
+	private static boolean canStrike(ServerPlayer player, LivingEntity target) {
+		return target != player && target.isAlive() && !target.isSpectator()
+				&& !player.isAlliedTo(target)
+				&& (!(target instanceof Player other) || player.canHarmPlayer(other))
+				&& player.hasLineOfSight(target);
+	}
+
 	/** Short-range cone hit in front of the player. */
-	private static boolean windBlade(ServerPlayer player) {
+	private static boolean windBlade(ServerPlayer player, float damage) {
 		ServerLevel level = level(player);
 		Vec3 look = player.getLookAngle();
 		AABB box = player.getBoundingBox().inflate(9.0);
 		List<LivingEntity> targets = level.getEntitiesOfClass(LivingEntity.class, box,
-				e -> e != player && e.isAlive() && player.hasLineOfSight(e));
+				e -> canStrike(player, e));
 		int hits = 0;
 		for (LivingEntity target : targets) {
 			Vec3 to = target.position().subtract(player.position()).normalize();
 			if (to.dot(look) < 0.75) {
 				continue;
 			}
-			target.hurtServer(level, player.damageSources().playerAttack(player), 8.0f);
+			if (!target.hurtServer(level, player.damageSources().playerAttack(player), damage)) {
+				continue;
+			}
 			target.push(look.x * 0.6, 0.2, look.z * 0.6);
 			hits++;
 			if (hits >= 3) {
@@ -260,19 +322,21 @@ public final class SkillExecutor {
 	}
 
 	/** Shield bash: damage and knock back everything in a short cone. */
-	private static boolean shieldBash(ServerPlayer player) {
+	private static boolean shieldBash(ServerPlayer player, float damage) {
 		ServerLevel level = level(player);
 		Vec3 look = player.getLookAngle();
 		AABB box = player.getBoundingBox().inflate(3.0);
 		List<LivingEntity> targets = level.getEntitiesOfClass(LivingEntity.class, box,
-				e -> e != player && e.isAlive());
+				e -> canStrike(player, e));
 		boolean any = false;
 		for (LivingEntity target : targets) {
 			Vec3 to = target.position().subtract(player.position()).normalize();
 			if (to.dot(look) < 0.5) {
 				continue;
 			}
-			target.hurtServer(level, player.damageSources().playerAttack(player), 6.0f);
+			if (!target.hurtServer(level, player.damageSources().playerAttack(player), damage)) {
+				continue;
+			}
 			target.push(look.x * 1.2, 0.45, look.z * 1.2);
 			any = true;
 		}

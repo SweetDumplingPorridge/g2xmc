@@ -7,10 +7,10 @@ import java.util.UUID;
 import dev.g2xmc.config.ServerConfig;
 import dev.g2xmc.player.CharacterState;
 import dev.g2xmc.player.EffectiveStats;
-import dev.g2xmc.player.PlayerProfile;
 import dev.g2xmc.player.Profiles;
 import dev.g2xmc.stats.StatChannel;
 import dev.g2xmc.stats.StatMath;
+import dev.g2xmc.talent.TalentModifiers;
 import net.minecraft.server.level.ServerPlayer;
 
 /**
@@ -144,10 +144,10 @@ public final class CombatResources {
 		});
 	}
 
-	private static Map<String, Integer> stats(ServerPlayer player) {
-		PlayerProfile profile = Profiles.get(player);
-		CharacterState state = profile.current();
-		return EffectiveStats.of(player, state);
+	private static double channel(ServerPlayer player, StatChannel channel) {
+		CharacterState state = Profiles.get(player).current();
+		return StatMath.channel(EffectiveStats.of(player, state), channel)
+				+ TalentModifiers.value(state, channel);
 	}
 
 	// ---- capacities ----
@@ -159,8 +159,8 @@ public final class CombatResources {
 	 * changes with the combat session, while this part only changes with stats.
 	 */
 	public static double baseStaminaCapacity(ServerPlayer player) {
-		return Math.max(0.0, config().baseStamina()
-				+ StatMath.channel(stats(player), StatChannel.STAMINA_MAX_FLAT));
+		return Math.max(0.0, config().baseStamina() * (1.0 + channel(player, StatChannel.STAMINA_MAX_PERCENT))
+				+ channel(player, StatChannel.STAMINA_MAX_FLAT));
 	}
 
 	/** Stamina cap for this player right now, hunger-scaled while in combat. */
@@ -169,12 +169,13 @@ public final class CombatResources {
 	}
 
 	public static double shieldCapacity(ServerPlayer player) {
-		return Math.max(0.0, StatMath.channel(stats(player), StatChannel.SHIELD_FLAT));
+		return Math.max(0.0, channel(player, StatChannel.SHIELD_FLAT));
 	}
 
 	public static double painCapacity(ServerPlayer player) {
-		return player.getMaxHealth() * config().painCapFraction()
-				+ StatMath.channel(stats(player), StatChannel.PAIN_MAX_FLAT);
+		double base = player.getMaxHealth() * config().painCapFraction();
+		return Math.max(0.0, base * (1.0 + channel(player, StatChannel.PAIN_MAX_PERCENT))
+				+ channel(player, StatChannel.PAIN_MAX_FLAT));
 	}
 
 	// ---- reads ----
@@ -231,7 +232,7 @@ public final class CombatResources {
 	 * @return {@code false} (and no charge) when the player cannot afford it
 	 */
 	public static boolean spendStamina(ServerPlayer player, double baseCost) {
-		double percent = StatMath.channel(stats(player), StatChannel.STAMINA_COST_PERCENT);
+		double percent = channel(player, StatChannel.STAMINA_COST_PERCENT);
 		double cost = Math.max(0.0, baseCost * (1.0 + percent));
 		Pool pool = pool(player);
 		if (pool.stamina < cost) {
@@ -240,7 +241,7 @@ public final class CombatResources {
 		pool.stamina -= cost;
 		pool.staminaReadyAt = gameTime(player) + staminaDelayTicks(player);
 		// G2 「耐力重置量」: an action refunds a flat amount immediately.
-		double refund = StatMath.channel(stats(player), StatChannel.STAMINA_RESET_FLAT);
+		double refund = channel(player, StatChannel.STAMINA_RESET_FLAT);
 		if (refund > 0) {
 			pool.stamina = Math.min(pool.staminaMax, pool.stamina + refund);
 		}
@@ -248,14 +249,18 @@ public final class CombatResources {
 	}
 
 	public static long staminaDelayTicks(ServerPlayer player) {
-		double percent = StatMath.channel(stats(player), StatChannel.STAMINA_RESET_DELAY_PERCENT);
-		double seconds = Math.max(0.1, config().baseStaminaDelaySeconds() * (1.0 + percent));
+		double percent = channel(player, StatChannel.STAMINA_RESET_DELAY_PERCENT);
+		double flat = channel(player, StatChannel.STAMINA_RESET_DELAY_FLAT);
+		double seconds = Math.max(0.1,
+				config().baseStaminaDelaySeconds() * (1.0 + percent) + flat);
 		return Math.round(seconds * 20.0);
 	}
 
 	public static long shieldDelayTicks(ServerPlayer player) {
-		double percent = StatMath.channel(stats(player), StatChannel.SHIELD_RESET_DELAY_PERCENT);
-		double seconds = Math.max(0.5, config().baseShieldDelaySeconds() * (1.0 + percent));
+		double percent = channel(player, StatChannel.SHIELD_RESET_DELAY_PERCENT);
+		double flat = channel(player, StatChannel.SHIELD_RESET_DELAY_FLAT);
+		double seconds = Math.max(0.5,
+				config().baseShieldDelaySeconds() * (1.0 + percent) + flat);
 		return Math.round(seconds * 20.0);
 	}
 
@@ -331,14 +336,15 @@ public final class CombatResources {
 
 		if (now >= pool.staminaReadyAt && pool.stamina < pool.staminaMax) {
 			pool.stamina = Math.min(pool.staminaMax,
-					pool.stamina + config().staminaRegenPerSecond() * seconds);
+					pool.stamina + StatMath.scale(config().staminaRegenPerSecond(),
+							channel(player, StatChannel.STAMINA_REGEN_PERCENT)) * seconds);
 		}
 		if (now >= pool.shieldReadyAt && pool.shield < pool.shieldMax) {
 			pool.shield = Math.min(pool.shieldMax,
 					pool.shield + config().shieldRegenPerSecond() * seconds);
 		}
 		if (pool.pain > 0) {
-			double delay = StatMath.channel(stats(player), StatChannel.PAIN_DECAY_DELAY_PERCENT);
+			double delay = channel(player, StatChannel.PAIN_DECAY_DELAY_PERCENT);
 			// A positive delay stat slows the drain; the rate itself is a constant.
 			double rate = config().painDecayPerSecond() * Math.max(0.1, 1.0 + delay);
 			drainPain(player, rate * seconds);

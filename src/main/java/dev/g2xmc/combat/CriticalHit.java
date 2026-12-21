@@ -112,10 +112,13 @@ public final class CriticalHit {
 
 	/** Crit chance for a player's current stats, clamped by {@code stats.json} caps. */
 	public static double critChance(ServerPlayer player, boolean melee) {
-		var stats = EffectiveStats.of(player, Profiles.get(player).current());
-		double raw = StatMath.channel(stats, melee
+		var state = Profiles.get(player).current();
+		var stats = EffectiveStats.of(player, state);
+		StatChannel channel = melee
 				? StatChannel.MELEE_CRIT_CHANCE_PERCENT
-				: StatChannel.GUN_CRIT_CHANCE_PERCENT);
+				: StatChannel.GUN_CRIT_CHANCE_PERCENT;
+		double raw = StatMath.channel(stats, channel)
+				+ dev.g2xmc.talent.TalentModifiers.value(state, channel);
 		raw += dev.g2xmc.equipment.EquipmentSetBonuses.critChance(player, melee);
 		return Math.max(0.0, Math.min(GameplayData.statCaps().critChance(), raw));
 	}

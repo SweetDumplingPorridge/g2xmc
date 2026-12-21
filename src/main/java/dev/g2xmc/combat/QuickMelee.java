@@ -11,11 +11,6 @@ import dev.g2xmc.config.ServerConfig;
 import dev.g2xmc.noise.NoiseBus;
 import dev.g2xmc.noise.NoiseEvent;
 import dev.g2xmc.noise.NoiseKind;
-import dev.g2xmc.player.CharacterState;
-import dev.g2xmc.player.EffectiveStats;
-import dev.g2xmc.player.Profiles;
-import dev.g2xmc.stats.StatChannel;
-import dev.g2xmc.stats.StatMath;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
@@ -36,9 +31,8 @@ import net.minecraft.world.phys.Vec3;
  * {@link CriticalHit} so melee crits and backstabs finally have a caller (B4 left
  * the melee crit channel unused because no melee path existed).
  *
- * <p>Damage is the player's attack-damage attribute scaled by the
- * {@code melee_damage_percent} channel, so STR and melee talents land on the same
- * number the vanilla attack would use. A hit on a combat-mode player goes through
+ * <p>Vanilla attack attributes already include stat and talent modifiers.
+ * A hit on a combat-mode player goes through
  * {@link CombatDamage}'s takeover like any other hit; nothing special is done here.
  *
  * <p>Character-specific variants (犬走椛 free melee, 幽香 vines, 天子 switching to
@@ -60,18 +54,13 @@ public final class QuickMelee {
 
 	/** Cooldown in ticks: vanilla attack interval, shortened by {@code attack_speed_percent}. */
 	public static int cooldownTicks(ServerPlayer player) {
-		CharacterState state = Profiles.get(player).current();
-		double percent = StatMath.channel(EffectiveStats.of(player, state), StatChannel.ATTACK_SPEED_PERCENT);
-		double delay = player.getCurrentItemAttackStrengthDelay() / Math.max(0.1, 1.0 + percent);
+		double delay = player.getCurrentItemAttackStrengthDelay();
 		return (int) Math.max(1, Math.round(delay));
 	}
 
 	/** Melee damage before crit/backstab multipliers. */
 	public static double damage(ServerPlayer player) {
-		CharacterState state = Profiles.get(player).current();
-		double percent = StatMath.channel(EffectiveStats.of(player, state), StatChannel.MELEE_DAMAGE_PERCENT);
-		double base = Math.max(1.0, player.getAttributeValue(Attributes.ATTACK_DAMAGE));
-		return StatMath.scale(base, percent);
+		return Math.max(1.0, player.getAttributeValue(Attributes.ATTACK_DAMAGE));
 	}
 
 	/**

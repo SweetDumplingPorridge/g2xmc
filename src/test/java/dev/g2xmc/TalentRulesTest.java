@@ -12,6 +12,7 @@ import dev.g2xmc.data.GameplayData;
 import dev.g2xmc.data.TalentDefinition;
 import dev.g2xmc.talent.TalentModifiers;
 import dev.g2xmc.talent.TalentRules;
+import dev.g2xmc.stats.StatChannel;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -274,8 +275,7 @@ class TalentRulesTest {
 		assertEquals(TalentRules.LAYER_11_POINTS, dev.g2xmc.talent.TalentProgression.categoryPoints(state, "battle"));
 		assertEquals(0, state.talentLevel("battle_121"), "nothing is granted below the threshold");
 
-		double before = TalentModifiers.forCharacter(state)
-				.getOrDefault(TalentModifiers.Channel.GUN_DAMAGE, 0.0);
+		double before = TalentModifiers.value(state, StatChannel.GUN_DAMAGE_PERCENT);
 		var granted = dev.g2xmc.talent.TalentProgression.grantAutoNodes(state);
 		assertEquals(java.util.List.of("battle_121"),
 				granted.stream().map(TalentDefinition::id).toList(),
@@ -288,8 +288,7 @@ class TalentRulesTest {
 
 		// The decoded effect has to reach a real channel, otherwise the grant is
 		// cosmetic and the 51-point threshold means nothing.
-		double after = TalentModifiers.forCharacter(state)
-				.getOrDefault(TalentModifiers.Channel.GUN_DAMAGE, 0.0);
+		double after = TalentModifiers.value(state, StatChannel.GUN_DAMAGE_PERCENT);
 		assertEquals(0.075, after - before, 1e-9, "battle_121 must add its +7.5% gun damage");
 
 		// Save/load: the level is already recorded, so a second normalisation is a
@@ -329,12 +328,12 @@ class TalentRulesTest {
 	void onlyChannelsWithARealEffectAreMapped() {
 		// Most decoded keys describe G2 systems Minecraft does not have; they must
 		// not be silently treated as supported.
-		assertTrue(TalentModifiers.isSupported("s01_movement_speed_gain"));
-		assertTrue(TalentModifiers.isSupported("s12_shooting_DMG_gain"));
-		assertTrue(TalentModifiers.isSupported("s13_melee_DMG_gain"));
-		assertFalse(TalentModifiers.isSupported("s05_shield_DEF_gun_gain"),
+		assertTrue(TalentModifiers.isMapped("s01_movement_speed_gain"));
+		assertTrue(TalentModifiers.isMapped("s12_shooting_DMG_gain"));
+		assertTrue(TalentModifiers.isMapped("s13_melee_DMG_gain"));
+		assertFalse(TalentModifiers.isMapped("s05_shield_DEF_gun_gain"),
 				"shield defence has no Minecraft channel yet");
-		assertFalse(TalentModifiers.isSupported("S19_ammo_max_gain"),
+		assertFalse(TalentModifiers.isMapped("S19_ammo_max_gain"),
 				"magazine capacity needs a client-sync change before it can apply");
 	}
 

@@ -73,6 +73,7 @@ public final class WeaponSlots {
 		if (active) {
 			CombatState.set(player.getUUID(), true);
 			CombatSession.enter(player);
+			CombatInteractionLock.enforceNoVanillaMenu(player);
 			// fresh=false: a re-entry inside the cooldown keeps the consumed bars
 			// (security audit SEC-02). See CombatResources#refill(player, boolean).
 			CombatResources.refill(player, false);

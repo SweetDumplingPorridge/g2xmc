@@ -83,6 +83,7 @@ public final class GameplayData {
 
 	/** Forces class initialisation so a broken table fails during mod startup. */
 	public static void init() {
+		CharacterActions.current();
 		if (WEAPONS.isEmpty() || SKILLS.isEmpty()) {
 			throw new IllegalStateException("gameplay definition tables are empty");
 		}

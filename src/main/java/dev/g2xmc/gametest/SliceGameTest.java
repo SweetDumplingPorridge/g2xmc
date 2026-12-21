@@ -7062,4 +7062,27 @@ public final class SliceGameTest {
 				"the nested unknown field must survive the round trip");
 		helper.succeed();
 	}
+
+	@GameTest(maxTicks = 40)
+	public void talentAttributesAreAppliedOnce(GameTestHelper helper) {
+		var player = helper.makeMockServerPlayerInLevel();
+		var state = Profiles.get(player).current();
+		state.stats.put("str", 40);
+		state.stats.put("dex", 40);
+		dev.g2xmc.character.Characters.applyStats(player);
+		double hp = player.getMaxHealth();
+		double damage = player.getAttributeValue(net.minecraft.world.entity.ai.attributes.Attributes.ATTACK_DAMAGE);
+		state.talents.put("survival_044", 1);
+		state.talents.put("battle_017", 1);
+		state.talents.put("battle_004", 1);
+		dev.g2xmc.character.Characters.applyStats(player);
+		dev.g2xmc.character.Characters.applyStats(player);
+		helper.assertTrue(Math.abs(player.getMaxHealth() - hp - 75 * 20.0 / 1410) < 1e-4,
+				"flat HP uses the VIT conversion once");
+		helper.assertTrue(Math.abs(dev.g2xmc.combat.QuickMelee.damage(player) - damage * 1.05) < 1e-4,
+				"quick melee must not reapply STR");
+		helper.assertTrue(dev.g2xmc.combat.QuickMelee.cooldownTicks(player)
+				== Math.round(player.getCurrentItemAttackStrengthDelay()), "quick melee must not reapply DEX");
+		helper.succeed();
+	}
 }
