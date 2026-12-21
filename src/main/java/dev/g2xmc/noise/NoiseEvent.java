@@ -4,6 +4,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 
+import dev.g2xmc.equipment.GearAwareness;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.player.Player;
@@ -22,7 +23,7 @@ import net.minecraft.world.phys.Vec3;
  * separately from the result.
  *
  * <p><b>Base loudness and multiplier stay apart.</b> {@link #baseLoudness()} is
- * what the emitter asked for, {@link #multiplier()} is the muzzle attachment's
+ * what the emitter asked for, {@link #multiplier()} is the combined attachment and worn gear
  * factor (exactly {@code 1.0} when there is none). Keeping them separate is what
  * lets S4's suppressor be visible to the model — and to the debug readout —
  * instead of being pre-multiplied into the loudness at the call site, which
@@ -42,7 +43,7 @@ import net.minecraft.world.phys.Vec3;
  *                     describe any dimension without holding a level
  * @param source       the player or entity that caused it; empty for ambient noise
  * @param baseLoudness the emitter's own loudness, {@code >= 0}, before any model
- * @param multiplier   factor on the loudness from a mounted attachment, in
+ * @param multiplier   factor on the loudness from attachments and gear, in
  *                     {@code (0, 1]}; exactly {@code 1.0} without one
  */
 public record NoiseEvent(NoiseKind kind, Vec3 position, Identifier dimension, Optional<UUID> source,
@@ -91,11 +92,12 @@ public record NoiseEvent(NoiseKind kind, Vec3 position, Identifier dimension, Op
 		return new NoiseEvent(kind, position, level.dimension().identifier(), source, baseLoudness, multiplier);
 	}
 
-	/** An event caused by a player, scaled by that player's attachment factor. */
+	/** An event caused by a player, scaled by that player's attachment and equipped gear. */
 	public static NoiseEvent ofPlayer(Player player, NoiseKind kind, double baseLoudness, double multiplier) {
 		Objects.requireNonNull(player, "a player noise event needs its player");
 		return new NoiseEvent(kind, player.position(), player.level().dimension().identifier(),
-				Optional.of(player.getUUID()), baseLoudness, multiplier);
+				Optional.of(player.getUUID()), baseLoudness,
+				GearAwareness.noiseMultiplier(player, kind, multiplier));
 	}
 
 	/** An event caused by a player with no attachment factor (the S5 baseline). */
