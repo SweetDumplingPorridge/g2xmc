@@ -140,9 +140,27 @@ public record GearSlots(List<ItemStack> slots) {
 		return stored.isEmpty() ? ItemStack.EMPTY : stored.copy();
 	}
 
+	/** The kit uses the same four physical positions as the formal equivalents.
+	 * Read only matching items so hand-held components cannot grant a bonus.
+	 */
+	public static List<ItemStack> wornKit(Player player) {
+		return List.of(
+				kitPiece(player.getItemBySlot(EquipmentSlot.CHEST), G2Items.FIELD_JACKET),
+				kitPiece(player.getItemBySlot(EquipmentSlot.LEGS), G2Items.FIELD_PANTS),
+				kitPiece(player.getItemBySlot(EquipmentSlot.FEET), G2Items.FIELD_BOOTS),
+				kitPiece(get(player).stack(CHARM), G2Items.LUCKY_CHARM));
+	}
+
+	private static ItemStack kitPiece(ItemStack stack, net.minecraft.world.item.Item expected) {
+		return stack.getCount() == 1 && stack.is(expected) ? stack : ItemStack.EMPTY;
+	}
+
 	public static boolean accepts(int slot, ItemStack stack) {
 		if (slot < 0 || slot >= SIZE || stack == null || stack.isEmpty() || stack.getCount() != 1) {
 			return false;
+		}
+		if (stack.is(G2Items.LUCKY_CHARM)) {
+			return slot == CHARM;
 		}
 		int globalId = G2Items.catalogueId(stack.getItem());
 		if (globalId <= 0) {

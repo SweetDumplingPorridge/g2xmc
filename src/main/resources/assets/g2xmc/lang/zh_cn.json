@@ -1935,5 +1935,8 @@
 	"tooltip.g2xmc.gear.channel.52": "护盾回复速率",
 	"tooltip.g2xmc.gear.channel.53": "对近战防御效率",
 	"tooltip.g2xmc.gear.channel.54": "对枪弹防御效率",
-	"tooltip.g2xmc.gear.channel.55": "对魔法防御效率"
+	"tooltip.g2xmc.gear.channel.55": "对魔法防御效率",
+	"menu.g2xmc.extra": "扩容背包",
+	"menu.g2xmc.extra.take": "左键取出",
+	"menu.g2xmc.extra.store": "右键存入"
 }

@@ -172,6 +172,10 @@ public final class GearSlotsGameTest {
 			helper.assertTrue(GearSlots.get(player).stack(GearSlots.GLOVES)
 							.is(real(helper, 1).getItem()),
 					"a refused replace must leave the slot untouched");
+			helper.assertFalse(GearSlots.replace(player, GearSlots.GLOVES, new ItemStack(G2Items.LUCKY_CHARM)),
+					"test charm belongs to the dedicated charm slot");
+			helper.assertTrue(GearSlots.get(player).stack(GearSlots.GLOVES).is(real(helper, 1).getItem()),
+					"wrong-slot charm must leave gloves untouched");
 			ItemStack two = real(helper, 1);
 			two.setCount(2);
 			helper.assertFalse(GearSlots.replace(player, GearSlots.GLOVES, two),

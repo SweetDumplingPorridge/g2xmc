@@ -1935,5 +1935,8 @@
 	"tooltip.g2xmc.gear.channel.52": "Shield recovery rate",
 	"tooltip.g2xmc.gear.channel.53": "Defense efficiency vs. melee",
 	"tooltip.g2xmc.gear.channel.54": "Defense efficiency vs. bullets",
-	"tooltip.g2xmc.gear.channel.55": "Defense efficiency vs. magic"
+	"tooltip.g2xmc.gear.channel.55": "Defense efficiency vs. magic",
+	"menu.g2xmc.extra": "Storage",
+	"menu.g2xmc.extra.take": "Left: take",
+	"menu.g2xmc.extra.store": "Right: store"
 }
