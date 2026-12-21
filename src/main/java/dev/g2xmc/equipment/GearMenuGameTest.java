@@ -784,6 +784,27 @@ public final class GearMenuGameTest {
 		}
 	}
 
+	@GameTest(maxTicks = 60)
+	public void testKitCharmAlsoRequiresSlotTwelve(GameTestHelper helper) {
+		ServerPlayer p = joinAdmin(helper, "CharmSlot");
+		try {
+			GearMenu menu = open(helper, p);
+			var item = G2Items.LUCKY_CHARM;
+			for (int slot = 0; slot < GearMenu.GEAR_SLOTS; slot++) {
+				helper.assertTrue(menu.getSlot(slot).mayPlace(new ItemStack(item)) == (slot == 11),
+						"test charm must fit only the twelfth slot, checked " + slot);
+			}
+			quickPlace(helper, menu, p, 0, 11, item);
+			helper.assertTrue(GearSlots.get(p).stack(GearSlots.CHARM).is(item), "persist in charm slot");
+			menu.quickMoveStack(p, 11);
+			helper.assertTrue(GearSlots.get(p).stack(GearSlots.CHARM).isEmpty()
+					&& backpackCount(p, item) == 1, "return exactly one charm");
+		} finally {
+			leave(helper, p);
+		}
+		helper.succeed();
+	}
+
 	private static ItemStack marked(GameTestHelper helper, ItemStack stack, String serial, int level) {
 		var data = new CompoundTag();
 		data.putString("serial", serial);

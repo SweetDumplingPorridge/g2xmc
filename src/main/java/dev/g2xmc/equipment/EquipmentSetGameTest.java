@@ -159,9 +159,19 @@ public final class EquipmentSetGameTest {
 						.dodged(),
 				"without the fourth piece a 5% roll must not dodge");
 
-		player.setItemSlot(EquipmentSlot.OFFHAND, charm);
+		int beforeCharm = EffectiveStats.equipmentPoints(player).getOrDefault("vit", 0);
+		for (EquipmentSlot hand : new EquipmentSlot[] {EquipmentSlot.MAINHAND, EquipmentSlot.OFFHAND}) {
+			player.setItemSlot(hand, charm);
+			helper.assertTrue(EquipmentSetBonuses.fieldPieceCount(player) == 3
+							&& EffectiveStats.equipmentPoints(player).getOrDefault("vit", 0) == beforeCharm,
+					"holding the charm must not grant VIT or complete the field set: " + hand);
+			player.setItemSlot(hand, ItemStack.EMPTY);
+		}
+		helper.assertTrue(GearSlots.replace(player, GearSlots.CHARM, charm), "equip in slot twelve");
+		helper.assertTrue(EffectiveStats.equipmentPoints(player).getOrDefault("vit", 0) == beforeCharm + 4,
+				"the dedicated charm slot must grant four VIT exactly once");
 		helper.assertTrue(EquipmentSetBonuses.fieldPieceCount(player) == 4,
-				"the offhand charm must count as the fourth piece");
+				"the equipped charm must count as the fourth piece");
 		Map<StatChannel, Double> four = EquipmentSetBonuses.active(player);
 		helper.assertTrue(four.getOrDefault(StatChannel.GUN_CRIT_CHANCE_PERCENT, 0.0) == 0.06
 						&& four.getOrDefault(StatChannel.MELEE_CRIT_CHANCE_PERCENT, 0.0) == 0.06
@@ -177,9 +187,11 @@ public final class EquipmentSetGameTest {
 		helper.assertTrue(dodged.dodged() && dodged.healthDamage() == 0.0,
 				"the four-piece dodge must be used by the damage pipeline, got " + dodged);
 
-		player.setItemSlot(EquipmentSlot.OFFHAND, ItemStack.EMPTY);
+		helper.assertTrue(GearSlots.replace(player, GearSlots.CHARM, ItemStack.EMPTY), "unequip charm");
 		helper.assertTrue(EquipmentSetBonuses.fieldPieceCount(player) == 3,
 				"removing the charm must return to three pieces");
+		helper.assertTrue(EffectiveStats.equipmentPoints(player).getOrDefault("vit", 0) == beforeCharm,
+				"unequipping the charm must withdraw the entire VIT bonus");
 		helper.assertTrue(EquipmentSetBonuses.dodgeChance(player) == 0.0
 						&& EquipmentSetBonuses.active(player).getOrDefault(
 								StatChannel.DODGE_CHANCE_PERCENT, 0.0) == 0.0,

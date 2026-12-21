@@ -168,7 +168,7 @@ public final class G2Items {
 			Item::new, armour(FIELD_MATERIAL, ArmorType.BOOTS, "dex", 3, "agi", 1));
 
 	/**
-	 * Offhand charm: grants VIT points instead of a flat health/armour modifier.
+	 * Slot 12 charm: grants VIT points instead of a flat health/armour modifier.
 	 *
 	 * <p>4 VIT at the current per-point gains is roughly the old "+2 HP +1 armour",
 	 * but it now flows through the same armour conversion as every other piece.

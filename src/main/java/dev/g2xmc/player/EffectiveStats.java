@@ -10,13 +10,12 @@ import java.util.Set;
 import java.util.TreeMap;
 
 import dev.g2xmc.data.GameplayData;
+import dev.g2xmc.equipment.GearSlots;
 import dev.g2xmc.equipment.WornGear;
 import dev.g2xmc.registry.G2Components;
-import dev.g2xmc.registry.G2Items;
 import dev.g2xmc.stats.ChannelBonus;
 import dev.g2xmc.stats.StatChannel;
 import dev.g2xmc.stats.StatMath;
-import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 
@@ -31,16 +30,6 @@ import net.minecraft.world.item.ItemStack;
  * catalogue item, so formal gear and the legacy set prototype cannot double up.
  */
 public final class EffectiveStats {
-	/** Legacy fixture slots. Formal gear is read from the strict twelve slots by WornGear. */
-	private static final EquipmentSlot[] COUNTED = {
-			EquipmentSlot.MAINHAND,
-			EquipmentSlot.OFFHAND,
-			EquipmentSlot.HEAD,
-			EquipmentSlot.CHEST,
-			EquipmentSlot.LEGS,
-			EquipmentSlot.FEET,
-	};
-
 	private EffectiveStats() {
 	}
 
@@ -53,12 +42,8 @@ public final class EffectiveStats {
 	/** Legacy component points for non-catalogue fixture stacks only. */
 	public static Map<String, Integer> equipmentPoints(Player player) {
 		Map<String, Integer> out = new LinkedHashMap<>();
-		for (EquipmentSlot slot : COUNTED) {
-			ItemStack stack = player.getItemBySlot(slot);
+		for (ItemStack stack : GearSlots.wornKit(player)) {
 			if (stack.isEmpty()) {
-				continue;
-			}
-			if (G2Items.catalogueId(stack.getItem()) > 0) {
 				continue;
 			}
 			Map<String, Integer> points = stack.get(G2Components.STAT_POINTS);
