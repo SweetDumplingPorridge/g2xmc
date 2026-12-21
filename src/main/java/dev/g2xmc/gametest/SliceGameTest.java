@@ -185,6 +185,34 @@ public final class SliceGameTest {
 	 * and it is all-or-nothing: an unaffordable or full press spends nothing.
 	 */
 	@GameTest(maxTicks = 40)
+	public void ammoPressTrialControlsStayClosedForOrdinaryPlayers(GameTestHelper helper) {
+		var player = helper.makeMockServerPlayerInLevel();
+		var profile = Profiles.get(player);
+		profile.tech = 3500;
+		profile.scrap = 3;
+		var pos = helper.absolutePos(new net.minecraft.core.BlockPos(2, 2, 2));
+		var state = dev.g2xmc.registry.G2Blocks.AMMO_PRESS.defaultBlockState();
+		var hit = new net.minecraft.world.phys.BlockHitResult(net.minecraft.world.phys.Vec3.atCenterOf(pos),
+				net.minecraft.core.Direction.UP, pos, false);
+		var hand = net.minecraft.world.InteractionHand.MAIN_HAND;
+		var paper = new ItemStack(net.minecraft.world.item.Items.PAPER);
+		player.setItemSlot(net.minecraft.world.entity.EquipmentSlot.OFFHAND, paper.copy());
+		player.setItemSlot(net.minecraft.world.entity.EquipmentSlot.MAINHAND, paper);
+		state.useItemOn(paper, helper.getLevel(), player, hand, hit);
+		helper.assertTrue(profile.tech == 3500 && profile.pressLevel == 0,
+				"ordinary players must not pay for trial upgrades");
+		var gun = new ItemStack(G2Items.gunItem("ar"));
+		gun.set(G2Components.MAGAZINE, 0);
+		gun.set(G2Components.RESERVE, 0);
+		player.setItemSlot(net.minecraft.world.entity.EquipmentSlot.MAINHAND, gun);
+		state.useItemOn(gun, helper.getLevel(), player, hand, hit);
+		helper.assertTrue(WeaponReserve.active(gun) == dev.g2xmc.combat.AmmoKind.DEF
+						&& WeaponReserve.of(gun) == 6 && profile.scrap == 0,
+				"paper in the offhand must not displace the ordinary 3-to-6 transaction");
+		helper.succeed();
+	}
+
+	@GameTest(maxTicks = 40)
 	public void ammoKindsPressAndUpgrade(GameTestHelper helper) {
 		var player = helper.makeMockServerPlayerInLevel();
 		var profile = Profiles.get(player);

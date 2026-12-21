@@ -73,7 +73,7 @@ public class AmmoPressBlock extends Block {
 		// before the side split so both sides agree the click was not consumed.
 		if (hand == InteractionHand.MAIN_HAND && stack.is(Items.PAPER) && player.getOffhandItem().is(Items.PAPER)) {
 			if (level.isClientSide()) return InteractionResult.SUCCESS;
-			return player instanceof ServerPlayer sp && upgrade(sp) ? sound(level, pos) : InteractionResult.FAIL;
+			return player instanceof ServerPlayer sp && trialAllowed(sp) && upgrade(sp) ? sound(level, pos) : InteractionResult.FAIL;
 		}
 		boolean recyclable = !stack.isEmpty() && isRecyclable(stack);
 		if (!stack.isEmpty() && !(stack.getItem() instanceof GunItem) && !recyclable) {
@@ -174,7 +174,15 @@ public class AmmoPressBlock extends Block {
 
 	// MC controls: offhand paper selects, stick casts loose rounds, scrap
 	// forces the original table for DEF, a round feeds its kind directly.
+	private static boolean trialAllowed(ServerPlayer player) {
+		return dev.g2xmc.command.G2Permissions.admin(player.createCommandSourceStack());
+	}
+
 	private static boolean operate(ServerPlayer player, ItemStack gun, WeaponDefinition def) {
+		// Only the existing default 3-to-6 press is available outside the trial.
+		if (!trialAllowed(player)) {
+			return WeaponReserve.active(gun) == AmmoKind.DEF && press(player, gun, def);
+		}
 		ItemStack aux = player.getOffhandItem();
 		AmmoKind kind = WeaponReserve.active(gun);
 		if (aux.is(Items.PAPER)) {

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Keep the standard press at 3 scrap for 6 rounds. Add gated multi-ammo press controls, eight attachment slots and component-preserving returns.
+
 - Apply generator and chest-plate effects to combat. Retain wear on the original stack, preserve its wear ratio across capacity changes and apply melee attributes once.
 
 - Read camp.standardFee once per new camp ledger. Legacy worlds retain their historical 40-credit fee.
