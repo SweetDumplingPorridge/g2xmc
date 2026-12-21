@@ -25,6 +25,9 @@ public final class G2Events {
 		ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
 			ServerPlayer player = handler.player;
 			Characters.applyPassive(player);
+			if (dev.g2xmc.command.G2Permissions.admin(player.createCommandSourceStack())) {
+				dev.g2xmc.block.CommissionBoard.onDaily(player);
+			}
 			// Economy boundary: currency is player-bound points now, so any legacy
 			// item stacks in the inventory become points. This is the one-time
 			// conversion PLAN.md section 8.5 asks for, and it needs no free slot —
@@ -118,6 +121,10 @@ public final class G2Events {
 					&& entity.getKillCredit() instanceof ServerPlayer credited) {
 				dev.g2xmc.loot.S08FoodService.handleEnemyDeath(level, entity, credited);
 				dev.g2xmc.loot.GearLoot.onDeath(level, entity, credited);
+				if (dev.g2xmc.command.G2Permissions.admin(credited.createCommandSourceStack())) {
+					dev.g2xmc.loot.CreditDrops.onKill(entity, credited);
+					dev.g2xmc.block.CommissionBoard.onKill(credited, entity);
+				}
 			}
 
 			// Exp only from hostile mobs killed by a player.

@@ -46,6 +46,8 @@ public final class G2xmc implements ModInitializer {
 		G2Items.init();
 		dev.g2xmc.equipment.GearFactory.init();
 		dev.g2xmc.loot.GearLoot.init();
+		// 7.5 get_ECO_map: field-site chest credits, player-only (never a hopper).
+		dev.g2xmc.loot.CreditDrops.init();
 		// Legacy currency items are resolved after item registration, so a bad id in
 		// economy.json fails at startup instead of leaving stacks unconvertible.
 		dev.g2xmc.player.Economy.init();
@@ -65,6 +67,7 @@ public final class G2xmc implements ModInitializer {
 		// logical-server Fabric damage event (ServerLivingEntityEvents.AFTER_DAMAGE).
 		dev.g2xmc.hearing.HearingController.init();
 		G2Commands.init();
+		dev.g2xmc.workstation.WorkstationBootstrap.init();
 
 		PayloadTypeRegistry.serverboundPlay().register(SkillCastPayload.TYPE, SkillCastPayload.CODEC);
 		PayloadTypeRegistry.serverboundPlay().register(dev.g2xmc.net.CombatActionPayload.TYPE,

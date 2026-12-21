@@ -162,11 +162,9 @@ public final class TalentRules {
 			if (level == null || level <= 0) {
 				continue;
 			}
-			if (layerOf.applyAsInt(entry.getKey()) >= LAYERS) {
-				continue;
-			}
+			// Unknown nodes survive version changes. Never unbox their absent layer.
 			String nodeCategory = categoryOf.get(entry.getKey());
-			if (nodeCategory == null) {
+			if (nodeCategory == null || layerOf.applyAsInt(entry.getKey()) >= LAYERS) {
 				continue;
 			}
 			if (category != null && !category.equals(nodeCategory)) {
