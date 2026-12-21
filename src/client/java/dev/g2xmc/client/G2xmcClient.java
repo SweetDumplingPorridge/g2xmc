@@ -133,6 +133,7 @@ public final class G2xmcClient implements ClientModInitializer {
 					lines.add(net.minecraft.network.chat.Component.literal(
 							"品质：" + quality.display())
 							.withStyle(style -> style.withColor(quality.color()))));
+			dev.g2xmc.equipment.EquipmentTooltip.append(stack, lines);
 			EquipmentAffix.of(stack).ifPresent(affix ->
 					lines.add(net.minecraft.network.chat.Component.literal(
 							"词条：" + affix.display())));

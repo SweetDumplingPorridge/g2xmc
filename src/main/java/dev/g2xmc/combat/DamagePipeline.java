@@ -92,7 +92,7 @@ public final class DamagePipeline {
 	}
 
 	public static Result apply(Input input, double amount) {
-		double remaining = Math.max(0.0, amount);
+		double remaining = Double.isFinite(amount) ? Math.max(0.0, amount) : 0.0;
 
 		// 1. shield — only a hit arriving inside the frontal cone is caught.
 		double absorbedByShield = 0.0;
@@ -176,8 +176,7 @@ public final class DamagePipeline {
 		Input input = new Input(
 				CombatResources.shield(player),
 				ArmorMath.efficiency(rules, DamageLayer.SHIELD, kind, 0.0),
-				withinArc(player, sourcePosition,
-						ServerConfig.current().combat().resources().shieldArcDegrees()),
+				withinArc(player, sourcePosition, CombatResources.shieldArcDegrees(player)),
 				dodgeChance,
 				dodgeRoll,
 				withinArc(player, sourcePosition, rules.dodgeArcDegrees()),
