@@ -75,7 +75,7 @@ public final class ServerConfig {
 
 	/** The shipped defaults; also what {@link #reset()} restores. */
 	public static final ServerConfig DEFAULTS = new ServerConfig(Hearing.DEFAULTS, Noise.DEFAULTS,
-			Combat.DEFAULTS);
+			Combat.DEFAULTS, 40);
 
 	private static volatile ServerConfig current = DEFAULTS;
 
@@ -83,7 +83,15 @@ public final class ServerConfig {
 	private final Noise noise;
 	private final Combat combat;
 
-	private ServerConfig(Hearing hearing, Noise noise, Combat combat) {
+	private final int initialCampFee;
+
+	/** Consulted only when the logical server creates the world's camp ledger. */
+	public int initialCampFee() {
+		return initialCampFee;
+	}
+
+	private ServerConfig(Hearing hearing, Noise noise, Combat combat, int initialCampFee) {
+		this.initialCampFee = initialCampFee;
 		this.hearing = Objects.requireNonNull(hearing, "hearing config");
 		this.noise = Objects.requireNonNull(noise, "noise config");
 		this.combat = Objects.requireNonNull(combat, "combat config");
@@ -383,7 +391,10 @@ public final class ServerConfig {
 				new Combat.Recoil(recoilRecoveryPerTick),
 				new Combat.DangerZone(dangerZoneTelegraphTicks, dangerZoneDefaultRadius,
 						dangerZoneDamage));
-		return new ServerConfig(hearingConfig, noiseConfig, combatConfig);
+		JsonObject camp = objectSection(root, "camp", "camp");
+		int fee = readBoundedInt(camp, "standardFee", "camp.standardFee",
+				DEFAULTS.initialCampFee(), 1, Integer.MAX_VALUE);
+		return new ServerConfig(hearingConfig, noiseConfig, combatConfig, fee);
 	}
 
 	private static JsonObject objectSection(JsonObject parent, String key, String path) {
