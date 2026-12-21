@@ -249,6 +249,12 @@ def build(enemy_path=DEFAULT_ENEMY, quality_path=DEFAULT_QUALITY,
         raise ValueError(
             f"item_tables equipment rows {level_rows} != equipment_quality rows {equipment_total}")
 
+    # D144: the display table differs from the registered tiers at 144 and 395.
+    # Apply gates to the actual item the player receives, retaining both sources.
+    tiers = ["NewEnumerator" + str(i) for i in (0, 3, 4, 5, 6, 7)]
+    delivered = [tiers.index(row["rarity_enum"]) for row in tables_doc["equipment"]]
+    drop_counts = [dict(quality=quality, code=code, count=delivered.count(code))
+                   for code, quality in enumerate(QUALITY_IDS)]
     enemy_rows, groups = _enemy_groups(enemy_doc)
     cohorts = {}
     for out_tier, source_tier in COHORT_MAP:
@@ -284,6 +290,7 @@ def build(enemy_path=DEFAULT_ENEMY, quality_path=DEFAULT_QUALITY,
             "original_source": quality_doc.get("source"),
             "total": equipment_total,
             "counts": quality_counts,
+            "registered_counts": drop_counts,
         },
         "enemy": {
             "origin": "decoded_evidence",

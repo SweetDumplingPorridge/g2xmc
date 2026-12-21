@@ -117,6 +117,7 @@ public final class G2Events {
 			if (entity instanceof dev.g2xmc.entity.NecromorphMob
 					&& entity.getKillCredit() instanceof ServerPlayer credited) {
 				dev.g2xmc.loot.S08FoodService.handleEnemyDeath(level, entity, credited);
+				dev.g2xmc.loot.GearLoot.onDeath(level, entity, credited);
 			}
 
 			// Exp only from hostile mobs killed by a player.

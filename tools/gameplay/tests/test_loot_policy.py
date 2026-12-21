@@ -56,7 +56,7 @@ def valid_sources(root):
         "rows": quality_rows,
     })
     equipment = [
-        {"global_id": idx + 1, "level_need": 0, "rarity_enum": f"NewEnumerator{idx}"}
+        {"global_id": idx + 1, "level_need": 0, "rarity_enum": f"NewEnumerator{(0, 3, 4, 5, 6, 7)[idx]}"}
         for idx in range(6)
     ]
     tables = write_json(root / "tables.json", {
@@ -107,6 +107,8 @@ class LootPolicyGeneratorTest(unittest.TestCase):
         self.assertEqual([186, 64, 67, 107, 93, 149],
                          [row["count"] for row in quality["counts"]])
 
+        self.assertEqual([186, 64, 67, 105, 94, 150],
+                         [row["count"] for row in quality["registered_counts"]])
         enemy = generated["enemy"]
         self.assertEqual(104, enemy["rows_decoded"])
         self.assertTrue(enemy["original_source"].endswith("table_enemy_loot_row.json"))
