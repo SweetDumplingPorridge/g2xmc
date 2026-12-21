@@ -1,6 +1,7 @@
 package dev.g2xmc.block;
 
 import dev.g2xmc.data.EconomyRules;
+import dev.g2xmc.equipment.GearBonus;
 import dev.g2xmc.player.Economy;
 import dev.g2xmc.player.Profiles;
 import dev.g2xmc.player.RecycleAmount;
@@ -37,6 +38,8 @@ import net.minecraft.world.level.storage.ValueOutput;
 public class DisassemblyMachineBlockEntity extends BlockEntity implements WorldlyContainer {
 	/** 36 slots (authored first-slice size) so the existing 36-slot workstation screen can reuse it. */
 	public static final int SLOTS = 36;
+	/** Decoded "ammo material disassembly rate" raw channel. */
+	public static final int RAW_RECYCLE_RATE_CHANNEL = 50;
 	private static final int[] ALL_SLOTS = java.util.stream.IntStream.range(0, SLOTS).toArray();
 	private final NonNullList<ItemStack> items = NonNullList.withSize(SLOTS, ItemStack.EMPTY);
 
@@ -61,6 +64,25 @@ public class DisassemblyMachineBlockEntity extends BlockEntity implements Worldl
 	}
 
 	/**
+	 * Applies raw channel 50 without inflating a fixed five-scrap fixture:
+	 * only whole extra scrap is added and empty gear keeps the base amount.
+	 */
+	public static long scrapWithGear(ServerPlayer player, ItemStack stack, long base) {
+		if (base <= 0 || stack.is(dev.g2xmc.registry.G2Items.AMMO_RECYCLABLE)) {
+			return base;
+		}
+		double rate = GearBonus.value(player, RAW_RECYCLE_RATE_CHANNEL);
+		if (!(rate > 0.0) || !Double.isFinite(rate)) {
+			return base;
+		}
+		double extra = Math.floor(base * rate);
+		if (!Double.isFinite(extra) || extra >= Long.MAX_VALUE - base) {
+			return Long.MAX_VALUE;
+		}
+		return base + (long)extra;
+	}
+
+	/**
 	 * Processes the first recyclable item in slot order. Zero-recycle stacks are
 	 * left untouched; an overflow rejects before either side changes.
 	 */
@@ -75,10 +97,11 @@ public class DisassemblyMachineBlockEntity extends BlockEntity implements Worldl
 				continue;
 			}
 			any = true;
-			long amount = RecycleAmount.of(stack);
-			if (amount <= 0) {
+			long base = RecycleAmount.of(stack);
+			if (base <= 0) {
 				continue;
 			}
+			long amount = scrapWithGear(player, stack, base);
 			long balance = Economy.get(Profiles.get(player), EconomyRules.Currency.SCRAP);
 			if (amount > Long.MAX_VALUE - balance) {
 				return new Result(Outcome.BALANCE_FULL, slot, 0);

@@ -16,6 +16,7 @@ import dev.g2xmc.data.EconomyRules;
 import dev.g2xmc.entity.NecromorphMob;
 import dev.g2xmc.player.Economy;
 import dev.g2xmc.player.Profiles;
+import dev.g2xmc.player.RewardBonuses;
 import net.fabricmc.fabric.api.loot.v3.LootTableEvents;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
@@ -119,6 +120,7 @@ public final class CreditDrops {
 			return 0L;
 		}
 		long amount = killCredits(NecromorphLoot.tierOf(victim));
+		amount = RewardBonuses.scaled(amount, RewardBonuses.multiplier(killer, 48));
 		if (amount <= 0L) {
 			return 0L;
 		}
@@ -139,8 +141,9 @@ public final class CreditDrops {
 		if (player == null) {
 			return 0L;
 		}
-		int amount = chestCredits(random);
-		if (amount <= 0) {
+		long amount = RewardBonuses.scaled(chestCredits(random),
+				RewardBonuses.multiplier(player, 48));
+		if (amount <= 0L) {
 			return 0L;
 		}
 		var profile = Profiles.get(player);

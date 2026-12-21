@@ -133,6 +133,7 @@ public final class PlateRepair {
 			throw failure;
 		}
 
+		dev.g2xmc.player.CreditSpendReward.record(player, priceCredits);
 		return new Result(Status.REPAIRED, priceCredits, quote.maximum() - quote.remaining());
 	}
 }

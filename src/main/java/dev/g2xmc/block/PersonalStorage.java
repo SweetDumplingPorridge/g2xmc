@@ -188,6 +188,7 @@ public final class PersonalStorage {
 		}
 		storage.level++;
 		player.setAttached(ATTACHMENT, storage);
+		dev.g2xmc.player.CreditSpendReward.record(player, cost);
 		return true;
 	}
 

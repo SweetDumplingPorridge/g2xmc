@@ -1,5 +1,7 @@
 # Mod design plan (index)
 
+**World lifecycle (owner, 2026-12-22).** Install before world creation. Adding the mod to an existing world and migrating older versions are outside the supported scope. Verify persistence, recovery and item integrity on worlds created with the same build. This supersedes earlier compatibility goals.
+
 **Status: two milestones are authorized (both owner instructions, 2026-12-05).**
 1. *skill & weapon data fidelity* — delivered and closed (`PROGRESS.md` 17:45,
    `DECISIONS.md` D36); see §2–§6.
@@ -65,6 +67,8 @@ implementation use [the decision log](../DECISIONS.md) and [progress](../PROGRES
 - D183 (WP5d). Add six operator-only workstations, session-bound quotes, per-player storage, equipment work, active character levels and six daily commission types.
 
 - D184 (WP6a). Apply per-character skills and passive effects, restrict combat menus, combine noise and concealment bonuses, and quarantine unreadable profiles.
+
+- D185 (WP5e). Apply catalogue research values and spending rewards, preserve claimed daily commissions, and limit supported installs to world creation.
 
 ## 1. Overview
 

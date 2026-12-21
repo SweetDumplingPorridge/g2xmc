@@ -6,14 +6,21 @@ import java.util.Map;
 import java.util.TreeMap;
 
 import dev.g2xmc.attachment.WeaponAttachments;
+import dev.g2xmc.block.DisassemblyMachineBlockEntity;
 import dev.g2xmc.data.GameplayData;
 import dev.g2xmc.data.WeaponDefinition;
 import dev.g2xmc.equipment.GearBonus;
 import dev.g2xmc.equipment.GearBonuses;
 import dev.g2xmc.equipment.GearSlots;
+import dev.g2xmc.player.Disassembly;
+import dev.g2xmc.player.DisassemblyLedger;
+import dev.g2xmc.player.Profiles;
+import dev.g2xmc.player.RecycleAmount;
 import dev.g2xmc.registry.G2Components;
+import dev.g2xmc.registry.G2Blocks;
 import dev.g2xmc.registry.G2Items;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
+import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -118,6 +125,106 @@ public final class WeaponGearGameTest {
 			clearGear(player);
 		}
 		helper.succeed();
+	}
+
+	@GameTest(maxTicks = 120)
+	public void disassemblyGearRateUsesRaw50AndKeepsAdminFive(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.getAbilities().instabuild = false;
+		BlockPos relative = new BlockPos(2, 2, 2);
+		helper.setBlock(relative, G2Blocks.DISASSEMBLY_MACHINE);
+		DisassemblyMachineBlockEntity machine =
+				helper.getBlockEntity(relative, DisassemblyMachineBlockEntity.class);
+		helper.assertTrue(machine != null, "the disassembly machine must exist");
+		BlockPos absolute = helper.absolutePos(relative);
+		Profiles.setLedger(player, new DisassemblyLedger());
+		Profiles.get(player).scrap = 0L;
+		try {
+			clearGear(player);
+			Disassembly.Result empty =
+					Disassembly.dismantleOnceMachine(player, "rate-empty", absolute);
+			helper.assertTrue(empty.status() == Disassembly.Status.EMPTY
+							&& Profiles.get(player).scrap == 0L,
+					"an empty machine must retain its existing refusal, got " + empty);
+
+			machine.setItem(0, new ItemStack(G2Items.JUNK_VALUABLE, 2));
+			Disassembly.Result noRecycle =
+					Disassembly.dismantleOnceMachine(player, "rate-zero", absolute);
+			helper.assertTrue(noRecycle.status() == Disassembly.Status.NO_RECYCLE
+							&& machine.getItem(0).getCount() == 2
+							&& Profiles.get(player).scrap == 0L,
+					"a zero-recycle item must be untouched, got " + noRecycle);
+
+			machine.setItem(0, recyclable(G2Items.JUNK_VALUABLE, 2, 20L));
+			Disassembly.Result plain =
+					Disassembly.dismantleOnceMachine(player, "rate-plain", absolute);
+			helper.assertTrue(plain.status() == Disassembly.Status.DISMANTLED
+							&& plain.consumed() == 1 && plain.scrap() == 20L
+							&& machine.getItem(0).getCount() == 1
+							&& Profiles.get(player).scrap == 20L,
+					"without worn gear the configured amount must stay unchanged, got " + plain);
+
+			Grant grant = equipGranting(helper, player, 50);
+			long expected = 20L + (long)Math.floor(20.0 * grant.bonus());
+			helper.assertTrue(expected > 20L,
+					"the formal channel-50 set must increase a 20-scrap item, bonus=" + grant.bonus());
+			machine.setItem(0, recyclable(G2Items.JUNK_VALUABLE, 2, 20L));
+			Disassembly.Result boosted =
+					Disassembly.dismantleOnceMachine(player, "rate-boosted", absolute);
+			helper.assertTrue(boosted.status() == Disassembly.Status.DISMANTLED
+							&& boosted.consumed() == 1 && boosted.scrap() == expected
+							&& machine.getItem(0).getCount() == 1
+							&& Profiles.get(player).scrap == 20L + expected,
+					"the machine path must apply raw channel 50 once, got " + boosted);
+
+			machine.setItem(0, recyclable(G2Items.JUNK_VALUABLE, 2, 20L));
+			long beforeDirect = Profiles.get(player).scrap;
+			DisassemblyMachineBlockEntity.Result direct = machine.processFirst(player);
+			helper.assertTrue(direct.outcome() == DisassemblyMachineBlockEntity.Outcome.PROCESSED
+							&& direct.slot() == 0 && direct.scrap() == expected
+							&& machine.getItem(0).getCount() == 1
+							&& Profiles.get(player).scrap == beforeDirect + expected,
+					"the direct machine path must match the menu path, got " + direct);
+
+			helper.assertTrue(DisassemblyMachineBlockEntity.scrapWithGear(player, new ItemStack(G2Items.AMMO_RECYCLABLE), 5L) == 5L,
+					"the admin test fixture of five scrap must not be amplified, bonus=" + grant.bonus());
+			machine.setItem(0, recyclable(G2Items.AMMO_RECYCLABLE, 2, 5L));
+			long beforeFive = Profiles.get(player).scrap;
+			Disassembly.Result five =
+					Disassembly.dismantleOnceMachine(player, "rate-five", absolute);
+			helper.assertTrue(five.status() == Disassembly.Status.DISMANTLED
+							&& five.consumed() == 1 && five.scrap() == 5L
+							&& machine.getItem(0).getCount() == 1
+							&& Profiles.get(player).scrap == beforeFive + 5L,
+					"the five-scrap admin fixture must stay five, got " + five);
+
+			machine.setItem(0, recyclable(G2Items.JUNK_VALUABLE, 1, 20L));
+			long fullBalance = Long.MAX_VALUE - expected + 1L;
+			Profiles.get(player).scrap = fullBalance;
+			Disassembly.Result full =
+					Disassembly.dismantleOnceMachine(player, "rate-full", absolute);
+			helper.assertTrue(full.status() == Disassembly.Status.BALANCE_FULL
+							&& full.consumed() == 0 && full.scrap() == 0L
+							&& machine.getItem(0).getCount() == 1
+							&& Profiles.get(player).scrap == fullBalance,
+					"overflowing the scrap balance must reject without consuming, got " + full);
+			DisassemblyMachineBlockEntity.Result directFull = machine.processFirst(player);
+			helper.assertTrue(directFull.outcome() == DisassemblyMachineBlockEntity.Outcome.BALANCE_FULL
+							&& machine.getItem(0).getCount() == 1
+							&& Profiles.get(player).scrap == fullBalance,
+					"the direct path must also reject overflow, got " + directFull);
+		} finally {
+			clearGear(player);
+			Profiles.setLedger(player, new DisassemblyLedger());
+			Profiles.get(player).scrap = 0L;
+		}
+		helper.succeed();
+	}
+
+	private static ItemStack recyclable(Item item, int count, long amount) {
+		ItemStack stack = new ItemStack(item, count);
+		new RecycleAmount(amount).setOn(stack);
+		return stack;
 	}
 
 	private static Grant equipGranting(GameTestHelper helper, ServerPlayer player, int channel) {
