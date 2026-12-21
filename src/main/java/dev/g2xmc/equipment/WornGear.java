@@ -8,6 +8,9 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.TreeMap;
 
+import dev.g2xmc.G2xmc;
+import net.fabricmc.fabric.api.attachment.v1.AttachmentRegistry;
+import net.fabricmc.fabric.api.attachment.v1.AttachmentType;
 import dev.g2xmc.data.GameplayData;
 import dev.g2xmc.data.ItemDefinitions;
 import dev.g2xmc.registry.G2Items;
@@ -43,53 +46,65 @@ public final class WornGear {
 	private WornGear() {
 	}
 
-	/**
-	 * Net raw equipment channels 1..55, including item raw channels, fixed
-	 * channels supplied by {@link GearFactory#raw}, and each active formal set tier.
-	 */
-	public static Map<Integer, Double> raw(Player player) {
+	// Non-persistent, player-owned cache. GearSlots is immutable. Vanilla stacks
+	// are mutable, so compare saved copies even when the item id stays the same.
+	private static final AttachmentType<Snapshot> CACHE = AttachmentRegistry.create(G2xmc.id("worn_cache"));
+
+	public static void init() {
+		// Register before registry freeze.
+	}
+
+	private record Snapshot(GearSlots custom, ItemStack[] armor, Map<Integer, Double> raw,
+			Map<String, Double> attributes, Map<StatChannel, Double> stats) {
+		boolean current(Player player, GearSlots slots) {
+			if (slots != custom) return false;
+			for (int i = 0; i < VANILLA_SLOTS.length; i++) {
+				if (!ItemStack.matches(armor[i], player.getItemBySlot(VANILLA_SLOTS[i]))) return false;
+			}
+			return true;
+		}
+	}
+
+	private static Snapshot snapshot(Player player) {
 		Objects.requireNonNull(player, "player");
+		GearSlots custom = GearSlots.get(player);
+		Snapshot cached = player.getAttached(CACHE);
+		if (cached != null && cached.current(player, custom)) return cached;
 
-		TreeMap<Integer, Double> out = new TreeMap<>();
+		var armor = new ItemStack[VANILLA_SLOTS.length];
+		for (int i = 0; i < armor.length; i++) {
+			armor[i] = player.getItemBySlot(VANILLA_SLOTS[i]).copy();
+		}
+		TreeMap<Integer, Double> raw = new TreeMap<>();
+		TreeMap<String, Double> attributes = new TreeMap<>();
 		List<Integer> bonusIds = new ArrayList<>();
-
 		for (WornPiece piece : wornPieces(player)) {
-			addChannels(out, GearFactory.raw(piece.stack()), "GearFactory.raw");
+			addChannels(raw, GearFactory.raw(piece.stack()), "GearFactory.raw");
+			addAttributes(attributes, GearFactory.attributes(piece.stack()), "GearFactory.attributes");
 			bonusIds.add(piece.globalId());
 		}
-
-		addChannels(out, GearBonuses.active(bonusIds), "GearBonuses.active");
-		return Collections.unmodifiableMap(out);
+		addChannels(raw, GearBonuses.active(bonusIds), "GearBonuses.active");
+		var stats = new EnumMap<StatChannel, Double>(StatChannel.class);
+		GearChannels.mapped(raw).forEach((channel, value) -> {
+			if (!Double.isFinite(value)) throw new IllegalStateException("Non-finite channel " + channel);
+			if (value != 0.0) stats.put(channel, value);
+		});
+		var next = new Snapshot(custom, armor, Collections.unmodifiableMap(raw),
+				Collections.unmodifiableMap(attributes), Collections.unmodifiableMap(stats));
+		player.setAttached(CACHE, next);
+		return next;
 	}
 
-	/**
-	 * Existing {@link StatChannel} values derived from the net raw channels.
-	 * Unmapped raw channels remain available through {@link #raw(Player)}.
-	 */
+	public static Map<Integer, Double> raw(Player player) {
+		return snapshot(player).raw();
+	}
+
 	public static Map<StatChannel, Double> stats(Player player) {
-		EnumMap<StatChannel, Double> out = new EnumMap<>(StatChannel.class);
-		for (Map.Entry<StatChannel, Double> entry : GearChannels.mapped(raw(player)).entrySet()) {
-			Double value = entry.getValue();
-			if (value == null || !Double.isFinite(value)) {
-				throw new IllegalStateException(
-						"mapped channel " + entry.getKey() + " is not finite: " + value);
-			}
-			if (value != 0.0) {
-				out.put(entry.getKey(), value);
-			}
-		}
-		return Collections.unmodifiableMap(out);
+		return snapshot(player).stats();
 	}
 
-	/** Net attributes from worn items; keys follow GearFactory's STR/VIT/AGI/INT/POW/DEX contract. */
 	public static Map<String, Double> attributes(Player player) {
-		TreeMap<String, Double> out = new TreeMap<>();
-
-		for (WornPiece piece : wornPieces(player)) {
-			addAttributes(out, GearFactory.attributes(piece.stack()), "GearFactory.attributes");
-		}
-
-		return Collections.unmodifiableMap(out);
+		return snapshot(player).attributes();
 	}
 
 	private static List<WornPiece> wornPieces(Player player) {

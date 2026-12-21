@@ -241,4 +241,25 @@ public final class WornGearGameTest {
 		}
 		helper.succeed();
 	}
+
+	@GameTest(maxTicks = 60)
+	public void sameStackRerollInvalidatesOnlyTheWearersCache(GameTestHelper helper) {
+		var player = helper.makeMockServerPlayerInLevel();
+		var other = helper.makeMockServerPlayerInLevel();
+		clear(player);
+		clear(other);
+		var original = WornGear.raw(other);
+		player.setItemSlot(EquipmentSlot.HEAD, GearFactory.create(265, 17));
+		var first = WornGear.raw(player);
+		helper.assertTrue(first == WornGear.raw(player), "unchanged gear should reuse its projection");
+		var hood = player.getItemBySlot(EquipmentSlot.HEAD);
+		helper.assertTrue(GearFactory.reroll(hood, GearRolls.Mode.VALUES, 12345), "reroll must succeed");
+		helper.assertTrue(!first.equals(WornGear.raw(player)) && GearFactory.raw(hood).equals(WornGear.raw(player)),
+				"mutating the worn stack in place must immediately invalidate its cached rolls");
+		helper.assertTrue(original == WornGear.raw(other) && original.isEmpty(),
+				"one player's reroll must not invalidate or populate another player's projection");
+		clear(player);
+		assertAllEmpty(helper, player, "after clearing cached hood");
+		helper.succeed();
+	}
 }
