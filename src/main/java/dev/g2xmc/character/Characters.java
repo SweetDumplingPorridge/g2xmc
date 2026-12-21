@@ -163,6 +163,7 @@ public final class Characters {
 
 		remove(player, Attributes.MAX_HEALTH, "stat/vit");
 		remove(player, Attributes.MAX_HEALTH, "talent/health");
+		remove(player, Attributes.MAX_HEALTH, "gear/health");
 		remove(player, Attributes.ARMOR, "stat/vit");
 		remove(player, Attributes.ATTACK_DAMAGE, "stat/str");
 		remove(player, Attributes.ATTACK_SPEED, "stat/dex");
@@ -177,6 +178,11 @@ public final class Characters {
 				+ dev.g2xmc.talent.TalentModifiers.value(state, dev.g2xmc.stats.StatChannel.MAX_HEALTH_FLAT);
 		add(player, Attributes.MAX_HEALTH, "talent/health",
 				dev.g2xmc.talent.TalentModifiers.value(state, dev.g2xmc.stats.StatChannel.MAX_HEALTH_PERCENT),
+				AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL);
+		add(player, Attributes.MAX_HEALTH, "gear/health",
+				dev.g2xmc.equipment.GearChannelMath.healthMultiplier(
+						dev.g2xmc.equipment.GearBonus.value(player,
+								dev.g2xmc.equipment.GearChannelMath.HEALTH)) - 1.0,
 				AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL);
 		double armor = dev.g2xmc.stats.StatMath.clampArmor(dev.g2xmc.stats.StatMath.channel(stats,
 				dev.g2xmc.stats.StatChannel.ARMOR_FLAT));

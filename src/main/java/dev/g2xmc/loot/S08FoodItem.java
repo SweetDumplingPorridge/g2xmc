@@ -2,6 +2,8 @@ package dev.g2xmc.loot;
 
 import dev.g2xmc.combat.CombatEating;
 import dev.g2xmc.combat.Downed;
+import dev.g2xmc.equipment.GearBonus;
+import dev.g2xmc.equipment.GearChannelMath;
 import dev.g2xmc.player.Profiles;
 import dev.g2xmc.skill.SkillExecutor;
 import net.minecraft.server.level.ServerPlayer;
@@ -89,8 +91,9 @@ public final class S08FoodItem extends Item {
 
 	private static void applyHeal(ServerPlayer player) {
 		double hpMax = player.getMaxHealth();
-		double amount = S08FoodHeal.amount(
-				hpMax, 0.0, 0.0, 0.0, hasSpecialFoodTalent(player));
+		double amount = GearChannelMath.incomingHealing(S08FoodHeal.amount(
+				hpMax, 0.0, 0.0, 0.0, hasSpecialFoodTalent(player)),
+				GearBonus.value(player, GearChannelMath.HEALING_RECEIVED));
 		S08FoodHeal.ResetResult result = S08FoodHeal.applyFoodHeal(
 				player.getHealth(), hpMax, amount, true, false, false, false);
 		if (result.applied()) {

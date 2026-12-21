@@ -5,6 +5,8 @@ import java.util.Map;
 import java.util.UUID;
 
 import dev.g2xmc.config.ServerConfig;
+import dev.g2xmc.equipment.GearBonus;
+import dev.g2xmc.equipment.GearChannelMath;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -111,7 +113,10 @@ public final class CombatRoll {
 				: Math.max(player.getDeltaMovement().y, 0.12);
 		player.setDeltaMovement(horizontal.x, vy, horizontal.z);
 		player.hurtMarked = true;
-		int iFrames = slide ? config.slideInvulnerableTicks() : config.invulnerableTicks();
+		int baseIFrames = slide ? config.slideInvulnerableTicks() : config.invulnerableTicks();
+		int iFrames = slide ? baseIFrames
+				: GearChannelMath.rollInvulnerableTicks(baseIFrames,
+						GearBonus.value(player, GearChannelMath.ROLL_INVULNERABILITY));
 		player.invulnerableTime = Math.max(player.invulnerableTime, iFrames);
 
 		level.sendParticles(slide ? ParticleTypes.POOF : ParticleTypes.CLOUD,
