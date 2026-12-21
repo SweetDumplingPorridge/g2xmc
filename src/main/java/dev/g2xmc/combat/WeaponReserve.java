@@ -201,6 +201,10 @@ public final class WeaponReserve {
 		if (rounds <= 0) {
 			return new Unloaded(0, 0);
 		}
+		if (returned > 0 && Profiles.get(player).scrap > Long.MAX_VALUE - returned) {
+			player.sendOverlayMessage(Component.literal("弹药原料余额已满，备弹保留在枪内"));
+			return new Unloaded(0, 0);
+		}
 		write(gun, AmmoReserve.EMPTY.withActive(reserve.active()));
 		if (returned > 0) {
 			Economy.add(Profiles.get(player), EconomyRules.Currency.SCRAP, returned);

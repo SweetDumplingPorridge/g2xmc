@@ -8,11 +8,11 @@
 
 技能默认键 R、V，Aya 另有 N。遇到存档异常先看[本版本玩家档备份、隔离与还原](docs/OPS-profile-recovery.md)。
 
-### 弹药台与武器配件（管理员试验）
+### 弹药台与武器配件
 
-普通标准铸造沿用 3 原料换 6 发。管理员在弹药台双手持纸升级，每级 3500 科研点，最多 4 级。主手枪械，副手纸切弹种、木棍造散装实物、弹药原料按表铸造、同种子弹补入备弹。切换前清空弹匣。配件界面与配件箱掉落还需服务端启动参数 `-Dg2xmc.attachments=true`。
+普通生存玩家拿到枪和弹药台后，手持弹药回收品右键回收，改拿标准弹枪械右键用 3 原料换 6 发备弹。潜行持枪右键弹药台可卸下备弹，退还原料时计损耗。回收或退弹的原料若无法全部入账，物品或备弹保持原状。
 
-> WP4d · D186　扩容装备按实际穿戴提供储物空间，缩容后保留物品。测试护符与正式护符都只在第十二格生效。
+管理员在弹药台双手持纸升级，每级 3500 科研点，最多 4 级。主手枪械，副手纸切弹种、木棍造散装实物、弹药原料按表铸造、同种子弹补入备弹。切换前清空弹匣。配件界面与配件箱掉落还需服务端启动参数 `-Dg2xmc.attachments=true`。
 
 [![Build](https://github.com/SweetDumplingPorridge/g2xmc/actions/workflows/build.yml/badge.svg)](https://github.com/SweetDumplingPorridge/g2xmc/actions/workflows/build.yml)
 [![GameTest](https://github.com/SweetDumplingPorridge/g2xmc/actions/workflows/gametest.yml/badge.svg)](https://github.com/SweetDumplingPorridge/g2xmc/actions/workflows/gametest.yml)
@@ -136,7 +136,7 @@ java -Dg2xmc.debugCommands=true -jar server.jar
 ```
 
 ```text
-/g2 kit                 # 测试补给：轻型手枪+满备弹、64 废料点、四件 GOOD 锚点装备（外套含 VIT+2）、
+/g2 kit                 # 测试补给：轻型手枪+满备弹、64 废料点、四件 GOOD 锚点装备（测试胸甲含 VIT+2）、
                         # 弹药铸造机、拆解机方块、回收夹具×3、杂货×2；并填充武器槽
 /g2 character set mmj   # 切换角色（aya / mmj / nue / res / ten / yuk）
 /g2 spawn               # 生成一只尸变体

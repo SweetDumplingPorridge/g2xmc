@@ -38,12 +38,30 @@ public final class DisassemblyMachineGameTest {
 		return player;
 	}
 
+	static ServerPlayer operator(GameTestHelper helper, DisassemblyMachineBlockEntity machine) {
+		ServerPlayer player = survivalPlayer(helper, "machine-admin");
+		var pos = machine.getBlockPos();
+		player.setPos(pos.getX() + 1.5, pos.getY(), pos.getZ() + 0.5);
+		helper.getLevel().getServer().getPlayerList().op(player.nameAndId(),
+				Optional.of(LevelBasedPermissionSet.GAMEMASTER), Optional.empty());
+		return player;
+	}
+
+	static void releaseOperator(ServerPlayer player) {
+		var list = player.level().getServer().getPlayerList();
+		list.deop(player.nameAndId());
+		player.closeContainer();
+		player.disconnect();
+		list.remove(player);
+	}
+
 	@GameTest(maxTicks = 60)
 	public void placedBlockRejectsNonAdminAndOpensForGamemaster(GameTestHelper helper) {
 		ServerPlayer player = survivalPlayer(helper, "disassembly-block-player");
 		BlockPos relative = new BlockPos(2, 2, 2);
 		BlockPos pos = helper.absolutePos(relative);
 		helper.setBlock(relative, G2Blocks.DISASSEMBLY_MACHINE);
+		player.setPos(pos.getX() + 1.5, pos.getY(), pos.getZ() + 0.5);
 		BlockState state = helper.getLevel().getBlockState(pos);
 		helper.assertTrue(state.is(G2Blocks.DISASSEMBLY_MACHINE),
 				"the workstation block must be placed in the world");
@@ -59,6 +77,7 @@ public final class DisassemblyMachineGameTest {
 
 			var playerList = helper.getLevel().getServer().getPlayerList();
 			var identity = player.nameAndId();
+			DisassemblyMenu openedMenu;
 			// GameTestServer's default operator permission is ALL (level 0), so grant
 			// the gamemaster level explicitly instead of relying on the default op entry.
 			playerList.op(identity, Optional.of(LevelBasedPermissionSet.GAMEMASTER), Optional.empty());
@@ -72,9 +91,20 @@ public final class DisassemblyMachineGameTest {
 						"the server must open the real disassembly menu");
 				helper.assertTrue(player.containerMenu.stillValid(player),
 						"the opened menu must be valid for its owner");
+				openedMenu = (DisassemblyMenu) player.containerMenu;
 			} finally {
 				playerList.deop(identity);
 			}
+			var machine = helper.getBlockEntity(relative, DisassemblyMachineBlockEntity.class);
+			var input = new ItemStack(G2Items.JUNK_VALUABLE);
+			new RecycleAmount(5).setOn(input);
+			machine.setItem(0, input);
+			long balance = Profiles.get(player).scrap;
+			helper.assertFalse(openedMenu.accept(player, openedMenu.disassembleRequest(0)),
+					"revoking operator rights must invalidate pending machine clicks");
+			helper.assertTrue(!openedMenu.stillValid(player) && machine.getItem(0) == input
+							&& input.getCount() == 1 && Profiles.get(player).scrap == balance,
+					"revocation must leave machine input and player balance untouched");
 			helper.assertTrue(helper.getLevel().getBlockState(pos).is(G2Blocks.DISASSEMBLY_MACHINE),
 					"the block must remain until its own removal");
 			helper.succeed();
@@ -87,14 +117,6 @@ public final class DisassemblyMachineGameTest {
 
 	@GameTest(maxTicks = 60)
 	public void twoPlayersUseSeparateMenusAndLedgers(GameTestHelper helper) {
-		ServerPlayer first = helper.makeMockServerPlayerInLevel();
-		ServerPlayer second = helper.makeMockServerPlayerInLevel();
-		first.getInventory().clearContent();
-		second.getInventory().clearContent();
-		Profiles.setLedger(first, new DisassemblyLedger());
-		Profiles.setLedger(second, new DisassemblyLedger());
-		Profiles.get(first).scrap = 0;
-		Profiles.get(second).scrap = 0;
 		BlockPos firstRel = new BlockPos(2, 2, 2);
 		BlockPos secondRel = new BlockPos(4, 2, 4);
 		helper.setBlock(firstRel, G2Blocks.DISASSEMBLY_MACHINE);
@@ -105,6 +127,14 @@ public final class DisassemblyMachineGameTest {
 				helper.getBlockEntity(secondRel, DisassemblyMachineBlockEntity.class);
 		helper.assertTrue(firstMachine != null && secondMachine != null,
 				"both machine containers must exist");
+		ServerPlayer first = operator(helper, firstMachine);
+		ServerPlayer second = operator(helper, secondMachine);
+		first.getInventory().clearContent();
+		second.getInventory().clearContent();
+		Profiles.setLedger(first, new DisassemblyLedger());
+		Profiles.setLedger(second, new DisassemblyLedger());
+		Profiles.get(first).scrap = 0;
+		Profiles.get(second).scrap = 0;
 		try {
 			ItemStack firstInput = new ItemStack(G2Items.JUNK_VALUABLE, 1);
 			new RecycleAmount(5).setOn(firstInput);
@@ -150,6 +180,8 @@ public final class DisassemblyMachineGameTest {
 			Profiles.setLedger(second, new DisassemblyLedger());
 			first.getInventory().clearContent();
 			second.getInventory().clearContent();
+			releaseOperator(first);
+			releaseOperator(second);
 		}
 	}
 }

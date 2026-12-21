@@ -3,7 +3,7 @@
 	"id": "g2xmc",
 	"version": "${version}",
 	"name": "G2 Depart x Minecraft",
-	"description": "G2 Depart mechanics in Minecraft: two playable characters with passives and skills, hitscan firearms, light equipment, Marker structures and necromorph conversion.",
+	"description": "G2 Depart mechanics in Minecraft: six playable characters, hitscan firearms, equipment sets, field structures and necromorph conversion.",
 	"authors": [
 		"G2xMC"
 	],
@@ -58,7 +58,6 @@
 			"dev.g2xmc.player.DisassemblyMachineGameTest",
 			"dev.g2xmc.player.DisassemblyMachineContainerGameTest",
 			"dev.g2xmc.loot.LootTableGameTest",
-			"dev.g2xmc.loot.LootPityGameTest",
 			"dev.g2xmc.loot.S08FoodTalentGameTest",
 			"dev.g2xmc.loot.S08FoodDropGameTest",
 			"dev.g2xmc.loot.S08FoodServiceGameTest",

@@ -12,13 +12,12 @@ import net.minecraft.world.item.ItemStack;
  * Fixed-seed loot table slice (D119).
  *
  * <p>The table is caller-supplied and explicitly a test/first-slice fixture;
- * no production drop table or pity rule reads it yet. Rolling is a pure
+ * no production drop table reads it yet. Rolling is a pure
  * function of (table, seed, rolls): there is no mutable global state and no
  * persisted counter, so the same table and seed produce the same result across
  * a server restart. Returned stacks belong to the caller (for example the
  * killing entity/player); the caller is responsible for persisting or dropping
- * them. Pity counters live separately in {@link LootPity} (D126); they do not
- * change rolling and are not wired into a production drop path.
+ * them.
  */
 public final class SeededLootTable {
 	public record Entry(Item item, int weight, int minCount, int maxCount) {

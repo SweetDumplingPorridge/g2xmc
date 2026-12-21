@@ -43,9 +43,7 @@
 - [ ] **#67 合入后**：测试组在 main 上跑 M-1..M-8（评论 7677646621 §9），重点是
   **M-7 进食中选取方块（中键）不取消**、**M-8 带耐久损耗物品拾取进别的槽不取消 / 进进食槽空位要取消**；
   前提 `-Dg2xmc.combatBackpack=true` + OP；证据 `run/logs/latest.log` + 截图 + `sha.txt`；失败按严重度开 issue。
-- [ ] **#67 的 P3 清理（不单独开 PR）**：`DECISIONS.md` 的 D92/D93 编号说明（`:2084`/`:2207`）
-  改写「D91 已占用」；`pickSlot` 用例补 `version(5)`/`version(新 selected)` 递增 + `version(0)` 不变的断言；
-  `normalClientEntryIsClosedByDefault` 拆行。由下一个动 `DECISIONS.md`/`SliceGameTest` 的 PR 带掉。
+- [x] #67 的 P3 已核对。D92、D93 明记 D91 已被 #67 使用。pickSlot 已断言 5 和新选中格递增、0 不变，默认入口测试已拆行。
 - [ ] **S4-4b-2 开工前的口径**：客户端发包只发位置、服务端继续自解析；UI 不得绕过
   `AttachmentNetwork#requestInstall`；放开普通玩家入口是新决定（D94 起）；D80/D91 已由 #67 收口但要等实机。
 - [x] **#65（`1901ba7`）已复核 → APPROVE（D87 开发期）**，评论 7676487378。
@@ -75,8 +73,7 @@
 - [ ] **#65 合入后**：测试组在 main 上跑 L-1..L-8（评论 7676487378 §12）；
   **L-2（属性开 + OP 的正路）目前无触发手段 → 记 BLOCKED**，随 S4-4b-2 的客户端发送一起验；
   证据 `run/logs/latest.log` + 截图 + `sha.txt`；失败按严重度开 issue。
-- [ ] **D93 文档数字**：「落点」的「9 条 GameTest」应为 10 条（下一个动 `DECISIONS.md` 的 PR 带掉，
-  不要为它单独开 PR，也不要削弱 `DecisionsIndexTest`）。
+- [x] D93 落点已写明 10 条 GameTest。
 - [ ] **S4-4b-2 开工前的口径**（写给程序组，不由审核组实现）：先同步 main（`087e4a0` 之后）；
   客户端发包**必须**只发位置、服务端继续自解析；UI 不得绕过 `AttachmentNetwork#requestInstall`
   （否则丢掉门控/额度）；放开普通玩家入口是**新决定**（新号 D94 起），D80/D91 仍是硬门槛；

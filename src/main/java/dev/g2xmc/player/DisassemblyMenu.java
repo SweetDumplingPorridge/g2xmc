@@ -5,6 +5,7 @@ import java.util.UUID;
 import dev.g2xmc.G2xmc;
 import dev.g2xmc.block.DisassemblyMachineBlockEntity;
 import dev.g2xmc.combat.ActionGate;
+import dev.g2xmc.command.G2Permissions;
 import net.fabricmc.fabric.api.menu.v1.ExtendedMenuProvider;
 import net.fabricmc.fabric.api.menu.v1.ExtendedMenuType;
 import net.minecraft.core.Registry;
@@ -84,7 +85,7 @@ public final class DisassemblyMenu extends AbstractContainerMenu {
 	}
 
 	public static boolean openFor(ServerPlayer player, DisassemblyMachineBlockEntity machine) {
-		if (machine == null) {
+		if (machine == null || !G2Permissions.admin(player.createCommandSourceStack())) {
 			return false;
 		}
 		return player.openMenu(new ExtendedMenuProvider<Long>() {
@@ -114,7 +115,8 @@ public final class DisassemblyMenu extends AbstractContainerMenu {
 			return player.getInventory() == inventory;
 		}
 		return player == owner && owner.containerMenu == this && owner.level() == openedLevel
-				&& ActionGate.canAct(owner) && machine != null
+				&& G2Permissions.admin(owner.createCommandSourceStack()) && ActionGate.canAct(owner)
+				&& machine != null && machine.stillValid(owner)
 				&& owner.level().getBlockEntity(machine.getBlockPos()) == machine;
 	}
 

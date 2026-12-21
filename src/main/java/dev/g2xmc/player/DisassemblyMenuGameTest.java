@@ -39,10 +39,10 @@ public final class DisassemblyMenuGameTest {
 
 	@GameTest(maxTicks = 60)
 	public void newMenuTokenDoesNotReplayAnOldReceipt(GameTestHelper helper) {
-		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		DisassemblyMachineBlockEntity machine = placeMachine(helper, new BlockPos(2, 2, 2));
+		ServerPlayer player = DisassemblyMachineGameTest.operator(helper, machine);
 		Profiles.setLedger(player, new DisassemblyLedger());
 		Profiles.get(player).scrap = 0;
-		DisassemblyMachineBlockEntity machine = placeMachine(helper, new BlockPos(2, 2, 2));
 		try {
 			machine.setItem(0, marked(G2Items.JUNK_VALUABLE, 1, 5));
 			helper.assertTrue(DisassemblyMenu.openFor(player, machine), "first menu must open");
@@ -71,16 +71,16 @@ public final class DisassemblyMenuGameTest {
 			player.closeContainer();
 			helper.succeed();
 		} finally {
-			Profiles.setLedger(player, new DisassemblyLedger());
+			DisassemblyMachineGameTest.releaseOperator(player);
 		}
 	}
 
 	@GameTest(maxTicks = 60)
 	public void menuRequestUsesLedgerAndReplaysWithoutDoubleCredit(GameTestHelper helper) {
-		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		DisassemblyMachineBlockEntity machine = placeMachine(helper, new BlockPos(3, 2, 3));
+		ServerPlayer player = DisassemblyMachineGameTest.operator(helper, machine);
 		Profiles.setLedger(player, new DisassemblyLedger());
 		Profiles.get(player).scrap = 0;
-		DisassemblyMachineBlockEntity machine = placeMachine(helper, new BlockPos(3, 2, 3));
 		try {
 			machine.setItem(0, marked(G2Items.JUNK_VALUABLE, 1, 5));
 			helper.assertTrue(DisassemblyMenu.openFor(player, machine), "the workstation menu must open");
@@ -128,16 +128,16 @@ public final class DisassemblyMenuGameTest {
 			player.closeContainer();
 			helper.succeed();
 		} finally {
-			Profiles.setLedger(player, new DisassemblyLedger());
+			DisassemblyMachineGameTest.releaseOperator(player);
 		}
 	}
 
 	@GameTest(maxTicks = 60)
 	public void machineRequestUsesFirstRecyclableInOrderAndRecoversPending(GameTestHelper helper) {
-		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		DisassemblyMachineBlockEntity machine = placeMachine(helper, new BlockPos(4, 2, 4));
+		ServerPlayer player = DisassemblyMachineGameTest.operator(helper, machine);
 		Profiles.setLedger(player, new DisassemblyLedger());
 		Profiles.get(player).scrap = 0;
-		DisassemblyMachineBlockEntity machine = placeMachine(helper, new BlockPos(4, 2, 4));
 		try {
 			machine.setItem(0, marked(G2Items.JUNK_VALUABLE, 2, 0));
 			machine.setItem(1, marked(G2Items.AMMO_RECYCLABLE, 1, 7));
@@ -176,16 +176,16 @@ public final class DisassemblyMenuGameTest {
 			player.closeContainer();
 			helper.succeed();
 		} finally {
-			Profiles.setLedger(player, new DisassemblyLedger());
+			DisassemblyMachineGameTest.releaseOperator(player);
 		}
 	}
 
 	@GameTest(maxTicks = 60)
 	public void machineMenuReportsEmptyAndNoRecycleWithoutLedgerEntry(GameTestHelper helper) {
-		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		DisassemblyMachineBlockEntity machine = placeMachine(helper, new BlockPos(5, 2, 5));
+		ServerPlayer player = DisassemblyMachineGameTest.operator(helper, machine);
 		Profiles.setLedger(player, new DisassemblyLedger());
 		Profiles.get(player).scrap = 0;
-		DisassemblyMachineBlockEntity machine = placeMachine(helper, new BlockPos(5, 2, 5));
 		try {
 			helper.assertTrue(DisassemblyMenu.openFor(player, machine), "empty machine menu must open");
 			DisassemblyMenu menu = (DisassemblyMenu) player.containerMenu;
@@ -211,7 +211,7 @@ public final class DisassemblyMenuGameTest {
 			player.closeContainer();
 			helper.succeed();
 		} finally {
-			Profiles.setLedger(player, new DisassemblyLedger());
+			DisassemblyMachineGameTest.releaseOperator(player);
 		}
 	}
 
@@ -268,9 +268,6 @@ public final class DisassemblyMenuGameTest {
 
 	@GameTest(maxTicks = 60)
 	public void hopperInsertedStackProcessesThroughMachineMenuAndLedger(GameTestHelper helper) {
-		ServerPlayer player = helper.makeMockServerPlayerInLevel();
-		Profiles.setLedger(player, new DisassemblyLedger());
-		Profiles.get(player).scrap = 0;
 		BlockPos machineRel = new BlockPos(2, 2, 2);
 		BlockPos hopperRel = new BlockPos(2, 3, 2);
 		DisassemblyMachineBlockEntity machine = placeMachine(helper, machineRel);
@@ -278,6 +275,9 @@ public final class DisassemblyMenuGameTest {
 		HopperBlockEntity hopper = helper.getBlockEntity(hopperRel, HopperBlockEntity.class);
 		helper.assertTrue(hopper != null, "the fixture hopper must have a block entity");
 		hopper.setItem(0, marked(G2Items.JUNK_VALUABLE, 1, 9));
+		ServerPlayer player = DisassemblyMachineGameTest.operator(helper, machine);
+		Profiles.setLedger(player, new DisassemblyLedger());
+		Profiles.get(player).scrap = 0;
 		try {
 			BlockPos hopperAbs = helper.absolutePos(hopperRel);
 			BlockState hopperState = helper.getLevel().getBlockState(hopperAbs);
@@ -311,18 +311,18 @@ public final class DisassemblyMenuGameTest {
 			helper.succeed();
 		} finally {
 			player.closeContainer();
-			Profiles.setLedger(player, new DisassemblyLedger());
+			DisassemblyMachineGameTest.releaseOperator(player);
 		}
 	}
 
 	@GameTest(maxTicks = 60)
 	public void destroyedMachineClearsPendingWithoutSwallowingDroppedStack(GameTestHelper helper) {
-		ServerPlayer player = helper.makeMockServerPlayerInLevel();
-		Profiles.setLedger(player, new DisassemblyLedger());
-		Profiles.get(player).scrap = 0;
 		BlockPos machineRel = new BlockPos(3, 2, 2);
 		DisassemblyMachineBlockEntity machine = placeMachine(helper, machineRel);
 		machine.setItem(0, marked(G2Items.JUNK_VALUABLE, 1, 9));
+		ServerPlayer player = DisassemblyMachineGameTest.operator(helper, machine);
+		Profiles.setLedger(player, new DisassemblyLedger());
+		Profiles.get(player).scrap = 0;
 		try {
 			helper.assertTrue(DisassemblyMenu.openFor(player, machine), "machine menu must open");
 			DisassemblyMenu menu = (DisassemblyMenu) player.containerMenu;
@@ -362,7 +362,7 @@ public final class DisassemblyMenuGameTest {
 			helper.succeed();
 		} finally {
 			player.closeContainer();
-			Profiles.setLedger(player, new DisassemblyLedger());
+			DisassemblyMachineGameTest.releaseOperator(player);
 		}
 	}
 }
