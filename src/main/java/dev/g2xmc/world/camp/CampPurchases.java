@@ -52,7 +52,7 @@ public final class CampPurchases {
 	private CampPurchases() {
 	}
 
-	/** Price of a facility, keyed by type. A data table would be nicer; one constant is honest. */
+	/** Historical price of a ledger saved before standard_fee existed. Never reprice it. */
 	public static final long STANDARD_FEE = 40L;
 	/**
 	 * What a camp binding is bought with.
@@ -297,7 +297,7 @@ public final class CampPurchases {
 				new FacilityAuthorization.CampAuthorizations(campId, data.authorized(campId));
 		Quote quote = FacilityAuthorization.quote(
 				new FacilityAuthorization.WorldEntitlements(data.worldId(), data.claimed()),
-				campView, payer, facility, STANDARD_FEE);
+				campView, payer, facility, data.standardFee());
 
 		Balance tagged = new Balance(payer, Math.max(0L, available));
 
@@ -315,7 +315,7 @@ public final class CampPurchases {
 			effects = effectsOverride.apply(effects);
 		}
 		FacilitySettlement.Outcome outcome = FacilitySettlement.settle(
-				settlementId, quote, data.reader(), STANDARD_FEE, tagged,
+				settlementId, quote, data.reader(), data.standardFee(), tagged,
 				serverGiftDue, journal(data), effects);
 		return translate(outcome, camp);
 	}
@@ -461,7 +461,7 @@ public final class CampPurchases {
 						pending.settlementId(), pending.facility(), pending.kind());
 				continue;
 			}
-			if (kind != FeeKind.STANDARD || pending.fee() != STANDARD_FEE || pending.giftDue()
+			if (kind != FeeKind.STANDARD || pending.fee() != data.standardFee() || pending.giftDue()
 					|| !profile.hasSettled(pending.settlementId())) {
 				continue;
 			}

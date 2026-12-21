@@ -66,6 +66,9 @@ public final class CampMenu extends AbstractContainerMenu {
 	private final DataSlot state = addDataSlot(DataSlot.standalone());
 	private final DataSlot response = addDataSlot(DataSlot.standalone());
 	private final DataSlot replySerial = addDataSlot(DataSlot.standalone());
+	// ClientboundContainerSetDataPacket sends signed shorts on 26.2.
+	private final DataSlot feeLow = addDataSlot(DataSlot.standalone());
+	private final DataSlot feeHigh = addDataSlot(DataSlot.standalone());
 	private long acceptedRequest;
 
 	private CampMenu(int menuId, Inventory inventory, long session, ServerPlayer owner,
@@ -169,6 +172,8 @@ public final class CampMenu extends AbstractContainerMenu {
 		}
 		int bits = locationAllowed(owner, terminalPos, campId) ? 1 : 0;
 		CampSavedData data = CampPurchases.data(server);
+		feeLow.set((short) data.standardFee());
+		feeHigh.set((short) (data.standardFee() >>> 16));
 		Set<Facility> owned = data.authorized(campId);
 		Set<Facility> claimed = data.claimed();
 		for (int i = 0; i < FACILITIES.length; i++) {
@@ -269,7 +274,7 @@ public final class CampMenu extends AbstractContainerMenu {
 	}
 
 	public long price(int facility) {
-		return firstFree(facility) ? 0L : CampPurchases.STANDARD_FEE;
+		return firstFree(facility) ? 0L : ((long) feeHigh.get() << 16) | (feeLow.get() & 0xFFFFL);
 	}
 
 	public String facilityName(int facility) {
