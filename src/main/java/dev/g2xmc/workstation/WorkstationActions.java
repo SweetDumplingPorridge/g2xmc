@@ -1,5 +1,7 @@
 package dev.g2xmc.workstation;
 
+import dev.g2xmc.attachment.AttachmentMarket;
+import dev.g2xmc.attachment.AttachmentNetwork;
 import dev.g2xmc.block.CommissionBoard;
 import dev.g2xmc.block.PersonalStorage;
 import dev.g2xmc.block.RespecStation;
@@ -31,7 +33,8 @@ public final class WorkstationActions {
 			case MARKET -> TanukiShop.size(player);
 			case WAREHOUSE -> PersonalStorage.size(player);
 			case RESPEC -> RespecStation.size(player);
-			case WEAPON -> GearWorkbenchActions.size(player);
+			case WEAPON -> GearWorkbenchActions.size(player)
+					+ (AttachmentNetwork.clientEntryAllowed(player) ? AttachmentMarket.offers().size() : 0);
 			case ARMOR -> ArmorStationActions.size(player);
 			case BOARD -> CommissionBoard.size(player);
 		};
@@ -46,7 +49,16 @@ public final class WorkstationActions {
 			case MARKET -> TanukiShop.label(player, index);
 			case WAREHOUSE -> PersonalStorage.label(player, index);
 			case RESPEC -> RespecStation.label(player, index);
-			case WEAPON -> GearWorkbenchActions.label(player, workbench.id(), index);
+			case WEAPON -> {
+				int row = index - GearWorkbenchActions.size(player);
+				if (row < 0) yield GearWorkbenchActions.label(player, workbench.id(), index);
+				if (!AttachmentNetwork.clientEntryAllowed(player)) yield Component.empty();
+				var offers = AttachmentMarket.offers();
+				if (row >= offers.size()) yield Component.empty();
+				var offer = offers.get(row);
+				yield Component.translatable("menu.g2xmc.workstation.purchase_part",
+						offer.name(), offer.slot().key(), offer.price());
+			}
 			case ARMOR -> ArmorStationActions.label(player, index);
 			case BOARD -> CommissionBoard.label(player, index);
 		};
@@ -64,7 +76,14 @@ public final class WorkstationActions {
 			case MARKET -> TanukiShop.apply(player, index);
 			case WAREHOUSE -> PersonalStorage.apply(player, index);
 			case RESPEC -> RespecStation.apply(player, index);
-			case WEAPON -> GearWorkbenchActions.apply(player, workbench.id(), index);
+			case WEAPON -> {
+				int row = index - GearWorkbenchActions.size(player);
+				if (row < 0) yield GearWorkbenchActions.apply(player, workbench.id(), index);
+				if (!AttachmentNetwork.clientEntryAllowed(player)) yield false;
+				var offers = AttachmentMarket.offers();
+				// Delivery and rollback both belong to the market.
+				yield row < offers.size() && AttachmentMarket.purchase(player, offers.get(row).attachId()).delivered();
+			}
 			case ARMOR -> ArmorStationActions.apply(player, index);
 			case BOARD -> CommissionBoard.apply(player, index);
 		};

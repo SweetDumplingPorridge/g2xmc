@@ -1,4 +1,5 @@
 {
+	"menu.g2xmc.workstation.purchase_part": "购买 %s [%s] ×1（%s 科研点）",
 	"menu.g2xmc.workstation.repair": "修理胸甲（%s 信用点）",
 	"menu.g2xmc.workstation.level": "当前角色提升一级（%s 科研点）",
 	"menu.g2xmc.workstation": "工作方块",

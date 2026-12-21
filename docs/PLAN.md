@@ -62,6 +62,8 @@ implementation use [the decision log](../DECISIONS.md) and [progress](../PROGRES
 
 - D182 (WP5c). Keep the standard press at 3 scrap for 6 rounds. Add gated multi-ammo press controls, eight attachment slots and component-preserving returns.
 
+- D183 (WP5d). Add six operator-only workstations, session-bound quotes, per-player storage, equipment work, active character levels and six daily commission types.
+
 ## 1. Overview
 
 Milestone 1: **skill & weapon data fidelity** (owner instruction, 2026-12-05).

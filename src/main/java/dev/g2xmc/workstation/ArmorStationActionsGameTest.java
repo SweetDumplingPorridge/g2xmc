@@ -21,7 +21,8 @@ public final class ArmorStationActionsGameTest {
 		try {
 			int existing = GearWorkbenchActions.size(player);
 			helper.assertTrue(
-					WorkstationActions.size(player, WorkstationKind.WEAPON.id()) == existing,
+					WorkstationActions.size(player, WorkstationKind.WEAPON.id()) == existing + (dev.g2xmc.attachment.AttachmentNetwork.clientEntryAllowed(player)
+							? dev.g2xmc.attachment.AttachmentMarket.offers().size() : 0),
 					"the weapon bench must keep its existing rows");
 			helper.assertTrue(
 					WorkstationActions.size(player, WorkstationKind.ARMOR.id()) == existing + 2,
@@ -91,6 +92,43 @@ public final class ArmorStationActionsGameTest {
 			helper.assertFalse(WorkstationActions.apply(player, kind, level), "ordinary player");
 			helper.assertTrue(profile.tech == 100, "refused purchase preserves research");
 		} finally {
+			WorkstationGameTest.release(helper, player);
+		}
+		helper.succeed();
+	}
+
+	@GameTest(maxTicks = 80)
+	public void purchaseDeliversExactlyOnePartAndRechecksGate(GameTestHelper helper) {
+		ServerPlayer player = admin(helper, "parts-shop");
+		String flag = dev.g2xmc.attachment.AttachmentNetwork.ENTRY_PROPERTY;
+		String previous = System.getProperty(flag);
+		try {
+			player.getInventory().clearContent();
+			var profile = Profiles.get(player);
+			var offer = dev.g2xmc.attachment.AttachmentMarket.offers().getFirst();
+			int index = GearWorkbenchActions.size(player);
+			int kind = WorkstationKind.WEAPON.id();
+			profile.tech = offer.price();
+			System.setProperty(flag, "true");
+			helper.assertTrue(WorkstationActions.size(player, kind) == index + 100, "100 active rows");
+			helper.assertTrue(WorkstationActions.apply(player, kind, index), "purchase");
+			helper.assertTrue(profile.tech == 0, "charged once");
+			System.setProperty(flag, "false");
+			profile.tech = offer.price();
+			helper.assertFalse(WorkstationActions.apply(player, kind, index), "disabled after displaying");
+			helper.assertTrue(profile.tech == offer.price(), "rejected quote must cost nothing");
+			int count = 0;
+			for (int i = 0; i < net.minecraft.world.entity.player.Inventory.INVENTORY_SIZE; i++) {
+				var stack = player.getInventory().getItem(i);
+				if (stack.isEmpty()) continue;
+				helper.assertTrue(dev.g2xmc.attachment.AttachmentItems.of(stack)
+						== dev.g2xmc.attachment.Attachments.byId(offer.itemId()), "selected part");
+				count += stack.getCount();
+			}
+			helper.assertTrue(count == 1, "only the market delivers the purchased item");
+		} finally {
+			if (previous == null) System.clearProperty(flag);
+			else System.setProperty(flag, previous);
 			WorkstationGameTest.release(helper, player);
 		}
 		helper.succeed();

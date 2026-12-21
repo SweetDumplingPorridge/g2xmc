@@ -1,4 +1,5 @@
 {
+	"menu.g2xmc.workstation.purchase_part": "Buy %s [%s] ×1 (%s research points)",
 	"menu.g2xmc.workstation.repair": "Repair equipped armor (%s credits)",
 	"menu.g2xmc.workstation.level": "Gain one character level (%s research points)",
 	"menu.g2xmc.workstation": "Workstation",

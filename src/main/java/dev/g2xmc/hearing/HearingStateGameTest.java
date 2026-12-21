@@ -1621,6 +1621,10 @@ public final class HearingStateGameTest {
 			parkForeignPlayers(level, anchor);
 			Vec3 mobPos = mob.position();
 			anchor.setPos(mobPos.x - 7.0, mobPos.y, mobPos.z);
+			// EVENT spawns can roll an iron spear with a minimum attack distance.
+			// Exercise the default melee goal at one block with a fixed empty hand.
+			mob.setItemSlot(net.minecraft.world.entity.EquipmentSlot.MAINHAND,
+					net.minecraft.world.item.ItemStack.EMPTY);
 			target = helper.spawn(EntityTypes.VILLAGER, new BlockPos(4, 2, 3));
 			target.setNoAi(true);
 			face(mob, target.position());
