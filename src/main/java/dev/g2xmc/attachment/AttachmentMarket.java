@@ -133,7 +133,7 @@ public final class AttachmentMarket {
 			return refused(Outcome.UNAVAILABLE, offer);
 		}
 		Inventory inventory = player.getInventory();
-		if (!hasRoom(inventory)) {
+		if (!hasRoom(inventory, item)) {
 			return refused(Outcome.NO_SPACE, offer);
 		}
 		var profile = Profiles.get(player);
@@ -147,9 +147,15 @@ public final class AttachmentMarket {
 		return new Result(Outcome.PURCHASED, offer, offer.price());
 	}
 
-	private static boolean hasRoom(Inventory inventory) {
+	private static boolean hasRoom(Inventory inventory, Item item) {
+		ItemStack sample = new ItemStack(item);
 		for (int slot = 0; slot < Inventory.INVENTORY_SIZE; slot++) {
-			if (inventory.getItem(slot).isEmpty()) {
+			ItemStack existing = inventory.getItem(slot);
+			if (existing.isEmpty()) {
+				return true;
+			}
+			if (ItemStack.isSameItemSameComponents(existing, sample)
+					&& existing.getCount() < existing.getMaxStackSize()) {
 				return true;
 			}
 		}

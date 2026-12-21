@@ -10,7 +10,9 @@ import dev.g2xmc.attachment.Attachments;
 import dev.g2xmc.attachment.WeaponAttachments;
 import dev.g2xmc.data.AttachmentRules;
 import dev.g2xmc.data.WeaponDefinition;
+import dev.g2xmc.equipment.GearBonus;
 import net.minecraft.resources.Identifier;
+import net.minecraft.server.level.ServerPlayer;
 
 /**
  * Server-resolved numeric effect of the decoded attachment rules on one shot.
@@ -45,6 +47,16 @@ public record AttachmentEffects(
 	public static final double MIN_SCALE = 0.05;
 	public static final double MAX_SCALE = 4.0;
 	public static final int MAX_MAGAZINE_BONUS = 1000;
+	/**
+	 * Original worn-gear channels wired to shooting. Owner-authorized MC
+	 * adaptation: decoded fractions are applied directly as 1 + raw, scales clamp
+	 * to [0.05, 4.0], and capacities round half-up (magazine at least 1, reserve
+	 * at least 0).
+	 */
+	public static final int GEAR_FIRE_RATE_CHANNEL = 2;
+	public static final int GEAR_RANGE_CHANNEL = 3;
+	public static final int GEAR_MAGAZINE_CHANNEL = 8;
+	public static final int GEAR_RESERVE_CHANNEL = 9;
 
 	public static final Set<String> SHOT_KEYS = Set.of(
 			"shooting_DMG_weapon_gain%",
@@ -148,6 +160,38 @@ public record AttachmentEffects(
 	/** Final magazine size after the additive count bonus. */
 	public int magazineCapacity(int baseCapacity) {
 		return Math.max(1, baseCapacity + magazineBonus);
+	}
+
+	public int magazineCapacity(ServerPlayer player, int baseCapacity) {
+		return Math.max(1, gearCapacity(magazineCapacity(baseCapacity),
+				GearBonus.value(player, GEAR_MAGAZINE_CHANNEL)));
+	}
+
+	public static int reserveCapacity(ServerPlayer player, int baseCapacity) {
+		return gearCapacity(baseCapacity, GearBonus.value(player, GEAR_RESERVE_CHANNEL));
+	}
+
+	public double fireRateWithGear(ServerPlayer player) {
+		return clampScale(fireRate * gearScale(player, GEAR_FIRE_RATE_CHANNEL));
+	}
+
+	public double rangeScaleWithGear(ServerPlayer player) {
+		return clampScale(rangeScale * gearScale(player, GEAR_RANGE_CHANNEL));
+	}
+
+	public static double gearScale(ServerPlayer player, int channel) {
+		return gearScale(GearBonus.value(player, channel));
+	}
+
+	public static double gearScale(double bonus) {
+		if (!Double.isFinite(bonus)) {
+			throw new IllegalArgumentException("gear bonus must be finite, was " + bonus);
+		}
+		return clampScale(1.0 + bonus);
+	}
+
+	public static int gearCapacity(int baseCapacity, double bonus) {
+		return (int) Math.clamp(Math.round(baseCapacity * gearScale(bonus)), 0, Integer.MAX_VALUE);
 	}
 
 	/** Copy of the weapon values with attachment recoil scaling applied. */

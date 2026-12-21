@@ -8,6 +8,7 @@ import dev.g2xmc.player.Profiles;
 import dev.g2xmc.registry.G2Components;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 
 /**
@@ -74,6 +75,24 @@ public final class WeaponReserve {
 	}
 
 	public static int capacity(WeaponDefinition def, ItemStack stack) {
+		return baseCapacity(def, stack);
+	}
+
+	public static int capacity(Player player, WeaponDefinition def, ItemStack stack) {
+		if (!(player instanceof ServerPlayer serverPlayer)) {
+			return baseCapacity(def, stack);
+		}
+		return AttachmentEffects.reserveCapacity(serverPlayer, baseCapacity(def, stack));
+	}
+
+	public static int capacity(Player player, WeaponDefinition def) {
+		if (!(player instanceof ServerPlayer serverPlayer)) {
+			return capacity(def);
+		}
+		return AttachmentEffects.reserveCapacity(serverPlayer, capacity(def));
+	}
+
+	private static int baseCapacity(WeaponDefinition def, ItemStack stack) {
 		int base = capacity(def);
 		return active(stack) == AmmoKind.NS ? base + def.mc().magazine() : base;
 	}
@@ -203,7 +222,17 @@ public final class WeaponReserve {
 		if (rounds <= 0 || stack == null || stack.isEmpty()) {
 			return 0;
 		}
-		int cap = capacity(def, stack);
+		return add(stack, rounds, capacity(def, stack));
+	}
+
+	public static int add(Player player, ItemStack stack, WeaponDefinition def, int rounds) {
+		if (rounds <= 0 || stack == null || stack.isEmpty()) {
+			return 0;
+		}
+		return add(stack, rounds, capacity(player, def, stack));
+	}
+
+	private static int add(ItemStack stack, int rounds, int cap) {
 		int current = of(stack);
 		int stored = Math.min(rounds, Math.max(0, cap - current));
 		if (stored > 0) {
@@ -243,6 +272,13 @@ public final class WeaponReserve {
 			return "备弹 无限";
 		}
 		return active(stack).id() + " 备弹 " + of(stack) + "/" + capacity(def, stack);
+	}
+
+	public static String describe(Player player, WeaponDefinition def, ItemStack stack, int slot) {
+		if (unlimited(def, slot, stack)) {
+			return "备弹 无限";
+		}
+		return active(stack).id() + " 备弹 " + of(stack) + "/" + capacity(player, def, stack);
 	}
 
 	/** Convenience for callers that only have the rules object (tests). */

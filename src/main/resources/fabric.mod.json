@@ -77,6 +77,7 @@
       "dev.g2xmc.equipment.GearGoldenGameTest",
       "dev.g2xmc.loot.GearLootHooksGameTest",
       "dev.g2xmc.gametest.CampStandardFeeGameTest",
+      "dev.g2xmc.combat.WeaponGearGameTest",
       "dev.g2xmc.equipment.GearFactoryGameTest",
       "dev.g2xmc.equipment.WornGearGameTest",
       "dev.g2xmc.loot.GearLootGameTest",

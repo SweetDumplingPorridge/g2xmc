@@ -182,7 +182,7 @@ public class AmmoPressBlock extends Block {
 			for (int i = 1; i < all.length; i++) {
 				AmmoKind next = all[(kind.ordinal() + i) % all.length];
 				if (WeaponReserve.select(gun, next)) {
-					player.sendOverlayMessage(Component.literal("已切换 " + WeaponReserve.describe(def, gun, -1)));
+					player.sendOverlayMessage(Component.literal("已切换 " + WeaponReserve.describe(player, def, gun, -1)));
 					return true;
 				}
 			}
@@ -191,7 +191,7 @@ public class AmmoPressBlock extends Block {
 		}
 		for (var entry : G2Items.ROUNDS.entrySet()) {
 			if (aux.is(entry.getValue())) {
-				if (kind != entry.getKey() || WeaponReserve.add(gun, def, 1) != 1) return false;
+				if (kind != entry.getKey() || WeaponReserve.add(player, gun, def, 1) != 1) return false;
 				aux.shrink(1);
 				return true;
 			}
@@ -207,7 +207,7 @@ public class AmmoPressBlock extends Block {
 		var kind = WeaponReserve.active(gun);
 		var profile = Profiles.get(player);
 		int batch = GameplayData.economyRules().press().rounds();
-		int count = loose ? batch : Math.min(batch, WeaponReserve.capacity(def, gun) - WeaponReserve.of(gun));
+		int count = loose ? batch : Math.min(batch, WeaponReserve.capacity(player, def, gun) - WeaponReserve.of(gun));
 		if (count <= 0) return false;
 		int cost = AmmoPressRules.cost(def.id(), kind, count, profile.pressLevel);
 		if (cost == 0 || !Economy.spend(profile, EconomyRules.Currency.SCRAP, cost)) {
@@ -215,7 +215,7 @@ public class AmmoPressBlock extends Block {
 			return false;
 		}
 		if (loose) player.getInventory().placeItemBackInInventory(new ItemStack(G2Items.ROUNDS.get(kind), count));
-		else WeaponReserve.add(gun, def, count);
+		else WeaponReserve.add(player, gun, def, count);
 		player.sendOverlayMessage(Component.literal("LV" + profile.pressLevel + " " + kind.id() + " +" + count + " 原料 -" + cost));
 		return true;
 	}
@@ -237,7 +237,7 @@ public class AmmoPressBlock extends Block {
 	public static boolean press(Player player, ItemStack gun, WeaponDefinition def) {
 		if (!(player instanceof ServerPlayer) || WeaponReserve.active(gun) != AmmoKind.DEF) return false;
 		EconomyRules.Press press = GameplayData.economyRules().press();
-		int cap = WeaponReserve.capacity(def);
+		int cap = WeaponReserve.capacity(player, def, gun);
 		int current = WeaponReserve.of(gun);
 		if (current >= cap) {
 			player.sendSystemMessage(Component.literal("备弹已满（" + current + "/" + cap + "）"));
@@ -249,9 +249,9 @@ public class AmmoPressBlock extends Block {
 					+ "，持有 " + Economy.get(profile, EconomyRules.Currency.SCRAP)));
 			return false;
 		}
-		int stored = WeaponReserve.add(gun, def, press.rounds());
+		int stored = WeaponReserve.add(player, gun, def, press.rounds());
 		player.sendOverlayMessage(Component.literal("铸造 " + stored + " 发  "
-				+ WeaponReserve.describe(def, gun, -1)));
+				+ WeaponReserve.describe(player, def, gun, -1)));
 		return true;
 	}
 }

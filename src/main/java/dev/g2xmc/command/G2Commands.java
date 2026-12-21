@@ -107,7 +107,7 @@ public final class G2Commands {
 		};
 	}
 
-	/** {@code muzzle} / {@code optic} to the enum, or {@code null} for anything else. */
+	/** Maps any of the eight slot names to the enum, or {@code null} for anything else. */
 	private static dev.g2xmc.attachment.AttachmentSlot attachmentSlot(String value) {
 		for (dev.g2xmc.attachment.AttachmentSlot slot : dev.g2xmc.attachment.AttachmentSlot.values()) {
 			if (slot.name().equalsIgnoreCase(value)) {
@@ -406,7 +406,7 @@ public final class G2Commands {
 															attachmentSlot(StringArgumentType.getString(ctx, "slot"));
 													if (slot == null) {
 														ctx.getSource().sendFailure(Component.literal(
-																"未知槽位，可选 muzzle / optic"));
+																"未知槽位，可选 laser / grip / knife / butt / mag / optic / muzzle / tripod"));
 														return 0;
 													}
 													dev.g2xmc.attachment.AttachmentInstall.Result result =
@@ -426,7 +426,7 @@ public final class G2Commands {
 															attachmentSlot(StringArgumentType.getString(ctx, "slot"));
 													if (slot == null) {
 														ctx.getSource().sendFailure(Component.literal(
-																"未知槽位，可选 muzzle / optic"));
+																"未知槽位，可选 laser / grip / knife / butt / mag / optic / muzzle / tripod"));
 														return 0;
 													}
 													dev.g2xmc.attachment.AttachmentInstall.Result result =

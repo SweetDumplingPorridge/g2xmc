@@ -58,8 +58,9 @@ public final class WeaponActions {
 		}
 		WeaponDefinition.Mc mc = def.mc();
 		var effects = AttachmentEffects.resolve(def.id(), WeaponAttachments.of(stack));
-		if (!normalizeMagazine(stack, def)) return false;
+		if (!normalizeMagazine(player, stack, def)) return false;
 		int rounds = stack.getOrDefault(G2Components.MAGAZINE, 0);
+		int capacity = effects.magazineCapacity(player, mc.magazine());
 		if (rounds <= 0) {
 			level.playSound(null, player.blockPosition(), SoundEvents.ITEM_BREAK.value(), SoundSource.PLAYERS,
 					0.4f, 1.8f);
@@ -69,10 +70,10 @@ public final class WeaponActions {
 		}
 
 		if (!rateLimited) {
-			player.getCooldowns().addCooldown(stack, Math.max(1, (int)Math.round(mc.fireRateTicks() / effects.fireRate())));
+			player.getCooldowns().addCooldown(stack, Math.max(1, (int)Math.round(mc.fireRateTicks() / effects.fireRateWithGear(player))));
 		}
 		stack.set(G2Components.MAGAZINE, rounds - 1);
-		player.sendOverlayMessage(Component.literal("弹匣 " + (rounds - 1) + "/" + effects.magazineCapacity(mc.magazine())));
+		player.sendOverlayMessage(Component.literal("弹匣 " + (rounds - 1) + "/" + capacity));
 
 		PlayerProfile profile = Profiles.get(player);
 		CharacterState state = profile.current();
@@ -102,7 +103,7 @@ public final class WeaponActions {
 		WeaponAttachments attachments = WeaponAttachments.of(stack);
 		var ammo = WeaponReserve.active(stack);
 		Hitscan.fire(player, finalDamage * dev.g2xmc.data.AmmoPressRules.damage(ammo) * (float) effects.damageScale(),
-				mc.range() * effects.rangeScale(), mc.noise() * effects.noiseScale(), attachments.noiseMultiplier(), spread * effects.spreadScale(),
+				mc.range() * effects.rangeScaleWithGear(player), mc.noise() * effects.noiseScale(), attachments.noiseMultiplier(), spread * effects.spreadScale(),
 				ammo == AmmoKind.AP ? 1.0 : ammo == AmmoKind.HP ? 0.0 : mc.armourPierce(), ammo, effects.critChanceBonus(), effects.critDamage());
 		// The kick is applied after the shot so the round uses the aim the player
 		// had when the trigger was pulled.
@@ -160,10 +161,11 @@ public final class WeaponActions {
 			int slot) {
 		WeaponDefinition.Mc mc = def.mc();
 		var effects = AttachmentEffects.resolve(def.id(), WeaponAttachments.of(stack));
-		if (!normalizeMagazine(stack, def)) return false;
+		if (!normalizeMagazine(player, stack, def)) return false;
 		int rounds = stack.getOrDefault(G2Components.MAGAZINE, 0);
-		if (rounds >= effects.magazineCapacity(mc.magazine())) {
-			player.sendSystemMessage(Component.literal("弹匣已满（" + rounds + "/" + effects.magazineCapacity(mc.magazine()) + "）"));
+		int capacity = effects.magazineCapacity(player, mc.magazine());
+		if (rounds >= capacity) {
+			player.sendSystemMessage(Component.literal("弹匣已满（" + rounds + "/" + capacity + "）"));
 			return false;
 		}
 		if (!topUp(player, stack, def, slot)) {
@@ -186,14 +188,18 @@ public final class WeaponActions {
 		return true;
 	}
 
-	/** Normalize legacy overfilled guns only if every displaced round fits. */
-	static boolean normalizeMagazine(ItemStack stack, WeaponDefinition def) {
+	/**
+	 * Moves displaced rounds to the reserve when all of them fit; otherwise keeps
+	 * the existing magazine stock untouched so firing is not blocked and no round
+	 * is swallowed. Reload still stops at the current capacity.
+	 */
+	static boolean normalizeMagazine(ServerPlayer player, ItemStack stack, WeaponDefinition def) {
 		int rounds = stack.getOrDefault(G2Components.MAGAZINE, 0);
 		int capacity = AttachmentEffects.resolve(def.id(), WeaponAttachments.of(stack))
-				.magazineCapacity(def.mc().magazine());
+				.magazineCapacity(player, def.mc().magazine());
 		if (rounds <= capacity) return rounds >= 0;
 		int surplus = rounds - capacity;
-		if (surplus > WeaponReserve.capacity(def, stack) - WeaponReserve.of(stack)) return false;
+		if (surplus > WeaponReserve.capacity(player, def, stack) - WeaponReserve.of(stack)) return true;
 		WeaponReserve.set(stack, WeaponReserve.of(stack) + surplus);
 		stack.set(G2Components.MAGAZINE, capacity);
 		return true;
@@ -211,7 +217,8 @@ public final class WeaponActions {
 		var effects = AttachmentEffects.resolve(def.id(), WeaponAttachments.of(stack));
 		boolean creative = player.getAbilities().instabuild;
 		int rounds = stack.getOrDefault(G2Components.MAGAZINE, 0);
-		int needed = effects.magazineCapacity(mc.magazine()) - rounds;
+		int capacity = effects.magazineCapacity(player, mc.magazine());
+		int needed = capacity - rounds;
 		if (rounds == 0 && WeaponReserve.unlimited(def, slot) && WeaponReserve.of(stack) == 0) {
 			WeaponReserve.select(stack, AmmoKind.DEF);
 		}
@@ -221,9 +228,9 @@ public final class WeaponActions {
 
 		// A creative player reloads for free, exactly like an unlimited reserve.
 		if (creative || unlimited) {
-			stack.set(G2Components.MAGAZINE, effects.magazineCapacity(mc.magazine()));
+			stack.set(G2Components.MAGAZINE, capacity);
 			player.sendOverlayMessage(Component.literal(
-					"已换弹 " + effects.magazineCapacity(mc.magazine()) + "/" + effects.magazineCapacity(mc.magazine()) + "  " + WeaponReserve.describe(def, stack, slot)));
+					"已换弹 " + capacity + "/" + capacity + "  " + WeaponReserve.describe(player, def, stack, slot)));
 			return true;
 		}
 
@@ -234,8 +241,8 @@ public final class WeaponActions {
 		}
 		WeaponReserve.set(stack, WeaponReserve.of(stack) - needed);
 		stack.set(G2Components.MAGAZINE, rounds + needed);
-		player.sendOverlayMessage(Component.literal("已换弹 " + (rounds + needed) + "/" + effects.magazineCapacity(mc.magazine())
-				+ "  " + WeaponReserve.describe(def, stack, slot)));
+		player.sendOverlayMessage(Component.literal("已换弹 " + (rounds + needed) + "/" + capacity
+				+ "  " + WeaponReserve.describe(player, def, stack, slot)));
 		return true;
 	}
 }

@@ -196,7 +196,7 @@ public final class WeaponSlots {
 		}
 		ItemStack incoming = held.copy();
 		if (incoming.getItem() instanceof GunItem gun
-				&& !WeaponActions.normalizeMagazine(incoming, gun.definition())) return false;
+				&& !WeaponActions.normalizeMagazine(player, incoming, gun.definition())) return false;
 		if (previous.getItem() instanceof GunItem) {
 			WeaponReserve.unload(player, previous);
 		}
@@ -225,7 +225,7 @@ public final class WeaponSlots {
 		}
 		ItemStack incoming = stack.copy();
 		if (incoming.getItem() instanceof GunItem gun
-				&& !WeaponActions.normalizeMagazine(incoming, gun.definition())) return false;
+				&& !WeaponActions.normalizeMagazine(player, incoming, gun.definition())) return false;
 		ItemStack previous = profile.loadout.get(slot);
 		if (!previous.isEmpty()) {
 			if (previous.getItem() instanceof GunItem) {
@@ -280,7 +280,7 @@ public final class WeaponSlots {
 			return false;
 		}
 		var effects = AttachmentEffects.resolve(gun.definition().id(), dev.g2xmc.attachment.WeaponAttachments.of(stack));
-		int cooldown = Math.max(1, (int)Math.round(gun.definition().mc().fireRateTicks() / effects.fireRate()));
+		int cooldown = Math.max(1, (int)Math.round(gun.definition().mc().fireRateTicks() / effects.fireRateWithGear(player)));
 		if (!FireRateGate.tryFire(player.getUUID(), now, slot, cooldown)) {
 			return false;
 		}
@@ -403,7 +403,7 @@ public final class WeaponSlots {
 					continue;
 				}
 				ItemStack incoming = candidate.copy();
-				if (!WeaponActions.normalizeMagazine(incoming, ((GunItem) candidate.getItem()).definition())) continue;
+				if (!WeaponActions.normalizeMagazine(player, incoming, ((GunItem) candidate.getItem()).definition())) continue;
 				loadout = loadout.with(slot, incoming);
 				inventory.removeItem(i, candidate.getCount());
 				assigned++;
