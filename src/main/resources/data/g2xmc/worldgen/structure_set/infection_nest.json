@@ -1,0 +1,14 @@
+{
+  "structures": [
+    {
+      "structure": "g2xmc:infection_nest",
+      "weight": 1
+    }
+  ],
+  "placement": {
+    "type": "minecraft:random_spread",
+    "spacing": 44,
+    "separation": 12,
+    "salt": 736451102
+  }
+}

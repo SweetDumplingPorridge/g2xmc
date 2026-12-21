@@ -1,0 +1,728 @@
+{
+ "schema": 1,
+ "source": {
+  "generator": "tools/gameplay/generate_loot_policy.py",
+  "enemy_loot": "tools/gameplay/decoded/enemy_loot_decoded.json",
+  "equipment_quality": "tools/gameplay/decoded/equipment_quality.json",
+  "item_tables": "tools/gameplay/decoded/item_tables.json",
+  "equipment_affixes": "tools/gameplay/decoded/equipment_affixes.json#table_loot_LV_random"
+ },
+ "note": "Decoded evidence keeps the six quality drop weights, equipment quality catalog counts, enemy loot chance/count ranges by cohort (source labels small/elite/boss mapped to small/normal/big), and the all-zero decoded equipment level_need. Chest values and level gates are configurable MC adaptations, not original evidence. Enemy loot_drop_rate is not split into an equipment-only probability by the decoded table. No pity or guaranteed equipment rule is defined; D171 exclusions apply only to the corresponding food backpack candidate pool.",
+ "quality_weights": [
+  {
+   "quality": "bad",
+   "code": 0,
+   "source_id": "LV_1_bad",
+   "weight": 0.36893999576568604
+  },
+  {
+   "quality": "normal",
+   "code": 1,
+   "source_id": "LV_2_nomal",
+   "weight": 0.30847999453544617
+  },
+  {
+   "quality": "good",
+   "code": 2,
+   "source_id": "LV_3_good",
+   "weight": 0.22924000024795532
+  },
+  {
+   "quality": "very_good",
+   "code": 3,
+   "source_id": "LV_4_very_good",
+   "weight": 0.0646200031042099
+  },
+  {
+   "quality": "epic",
+   "code": 4,
+   "source_id": "LV_5_epic",
+   "weight": 0.021539999172091484
+  },
+  {
+   "quality": "forget",
+   "code": 5,
+   "source_id": "LV_6_forget",
+   "weight": 0.007180000189691782
+  }
+ ],
+ "equipment_quality": {
+  "origin": "decoded_evidence",
+  "original_source": "tools/gameplay/decoded/equipment_decoded.json (12.6 MB, gitignored)",
+  "total": 666,
+  "counts": [
+   {
+    "quality": "bad",
+    "code": 0,
+    "count": 186
+   },
+   {
+    "quality": "normal",
+    "code": 1,
+    "count": 64
+   },
+   {
+    "quality": "good",
+    "code": 2,
+    "count": 67
+   },
+   {
+    "quality": "very_good",
+    "code": 3,
+    "count": 107
+   },
+   {
+    "quality": "epic",
+    "code": 4,
+    "count": 93
+   },
+   {
+    "quality": "forget",
+    "code": 5,
+    "count": 149
+   }
+  ],
+  "registered_counts": [
+   {
+    "quality": "bad",
+    "code": 0,
+    "count": 186
+   },
+   {
+    "quality": "normal",
+    "code": 1,
+    "count": 64
+   },
+   {
+    "quality": "good",
+    "code": 2,
+    "count": 67
+   },
+   {
+    "quality": "very_good",
+    "code": 3,
+    "count": 105
+   },
+   {
+    "quality": "epic",
+    "code": 4,
+    "count": 94
+   },
+   {
+    "quality": "forget",
+    "code": 5,
+    "count": 150
+   }
+  ]
+ },
+ "enemy": {
+  "origin": "decoded_evidence",
+  "original_source": ".dev-extract\\table_enemy_loot_row.json",
+  "rows_decoded": 104,
+  "cohort_mapping": {
+   "small": "small",
+   "normal": "elite",
+   "big": "boss",
+   "disabled": "none"
+  },
+  "cohorts": {
+   "small": {
+    "origin": "decoded_evidence",
+    "source_tier": "small",
+    "rows": 48,
+    "loot_drop_rate_min": 0.02250000089406967,
+    "loot_drop_rate_max": 0.699999988079071,
+    "item_count_min": 1,
+    "item_count_max": 4,
+    "samples": [
+     [
+      0.07500000298023224,
+      1,
+      3
+     ],
+     [
+      0.09000000357627869,
+      1,
+      2
+     ],
+     [
+      0.07500000298023224,
+      1,
+      2
+     ],
+     [
+      0.09000000357627869,
+      1,
+      2
+     ],
+     [
+      0.09000000357627869,
+      1,
+      3
+     ],
+     [
+      0.09000000357627869,
+      1,
+      2
+     ],
+     [
+      0.09000000357627869,
+      1,
+      2
+     ],
+     [
+      0.13500000536441803,
+      1,
+      3
+     ],
+     [
+      0.13500000536441803,
+      1,
+      3
+     ],
+     [
+      0.09000000357627869,
+      1,
+      2
+     ],
+     [
+      0.09000000357627869,
+      1,
+      2
+     ],
+     [
+      0.30000001192092896,
+      1,
+      3
+     ],
+     [
+      0.07500000298023224,
+      1,
+      1
+     ],
+     [
+      0.07500000298023224,
+      1,
+      1
+     ],
+     [
+      0.07500000298023224,
+      1,
+      1
+     ],
+     [
+      0.11249999701976776,
+      1,
+      3
+     ],
+     [
+      0.30000001192092896,
+      1,
+      3
+     ],
+     [
+      0.09000000357627869,
+      1,
+      3
+     ],
+     [
+      0.13500000536441803,
+      1,
+      1
+     ],
+     [
+      0.07500000298023224,
+      1,
+      1
+     ],
+     [
+      0.375,
+      1,
+      1
+     ],
+     [
+      0.375,
+      1,
+      1
+     ],
+     [
+      0.03750000149011612,
+      1,
+      1
+     ],
+     [
+      0.15000000596046448,
+      1,
+      2
+     ],
+     [
+      0.05999999865889549,
+      1,
+      1
+     ],
+     [
+      0.05999999865889549,
+      1,
+      1
+     ],
+     [
+      0.03750000149011612,
+      1,
+      1
+     ],
+     [
+      0.03750000149011612,
+      1,
+      1
+     ],
+     [
+      0.375,
+      1,
+      3
+     ],
+     [
+      0.02250000089406967,
+      1,
+      1
+     ],
+     [
+      0.04500000178813934,
+      1,
+      2
+     ],
+     [
+      0.30000001192092896,
+      1,
+      3
+     ],
+     [
+      0.11249999701976776,
+      1,
+      2
+     ],
+     [
+      0.4000000059604645,
+      1,
+      3
+     ],
+     [
+      0.6000000238418579,
+      1,
+      3
+     ],
+     [
+      0.26249998807907104,
+      1,
+      2
+     ],
+     [
+      0.44999998807907104,
+      2,
+      4
+     ],
+     [
+      0.44999998807907104,
+      2,
+      4
+     ],
+     [
+      0.6000000238418579,
+      2,
+      3
+     ],
+     [
+      0.26249998807907104,
+      1,
+      2
+     ],
+     [
+      0.30000001192092896,
+      1,
+      3
+     ],
+     [
+      0.699999988079071,
+      2,
+      3
+     ],
+     [
+      0.05000000074505806,
+      1,
+      1
+     ],
+     [
+      0.25,
+      2,
+      3
+     ],
+     [
+      0.05000000074505806,
+      1,
+      2
+     ],
+     [
+      0.4000000059604645,
+      1,
+      3
+     ],
+     [
+      0.699999988079071,
+      2,
+      3
+     ],
+     [
+      0.15000000596046448,
+      1,
+      3
+     ]
+    ]
+   },
+   "normal": {
+    "origin": "decoded_evidence",
+    "source_tier": "elite",
+    "rows": 19,
+    "loot_drop_rate_min": 0.75,
+    "loot_drop_rate_max": 1.0,
+    "item_count_min": 0,
+    "item_count_max": 6,
+    "samples": [
+     [
+      0.75,
+      3,
+      5
+     ],
+     [
+      0.75,
+      4,
+      6
+     ],
+     [
+      0.75,
+      4,
+      6
+     ],
+     [
+      0.75,
+      2,
+      3
+     ],
+     [
+      0.75,
+      1,
+      3
+     ],
+     [
+      1.0,
+      2,
+      3
+     ],
+     [
+      0.75,
+      1,
+      2
+     ],
+     [
+      0.75,
+      1,
+      2
+     ],
+     [
+      0.75,
+      1,
+      2
+     ],
+     [
+      1.0,
+      2,
+      3
+     ],
+     [
+      0.75,
+      1,
+      2
+     ],
+     [
+      0.75,
+      1,
+      2
+     ],
+     [
+      0.75,
+      1,
+      2
+     ],
+     [
+      0.75,
+      1,
+      2
+     ],
+     [
+      0.75,
+      1,
+      2
+     ],
+     [
+      1.0,
+      2,
+      3
+     ],
+     [
+      0.75,
+      1,
+      2
+     ],
+     [
+      1.0,
+      0,
+      0
+     ],
+     [
+      0.75,
+      0,
+      0
+     ]
+    ]
+   },
+   "big": {
+    "origin": "decoded_evidence",
+    "source_tier": "boss",
+    "rows": 25,
+    "loot_drop_rate_min": 1.0,
+    "loot_drop_rate_max": 1.0,
+    "item_count_min": 1,
+    "item_count_max": 18,
+    "samples": [
+     [
+      1.0,
+      3,
+      5
+     ],
+     [
+      1.0,
+      6,
+      12
+     ],
+     [
+      1.0,
+      6,
+      12
+     ],
+     [
+      1.0,
+      6,
+      12
+     ],
+     [
+      1.0,
+      4,
+      8
+     ],
+     [
+      1.0,
+      6,
+      12
+     ],
+     [
+      1.0,
+      3,
+      6
+     ],
+     [
+      1.0,
+      6,
+      12
+     ],
+     [
+      1.0,
+      6,
+      12
+     ],
+     [
+      1.0,
+      9,
+      18
+     ],
+     [
+      1.0,
+      1,
+      4
+     ],
+     [
+      1.0,
+      6,
+      12
+     ],
+     [
+      1.0,
+      6,
+      12
+     ],
+     [
+      1.0,
+      6,
+      12
+     ],
+     [
+      1.0,
+      6,
+      12
+     ],
+     [
+      1.0,
+      6,
+      12
+     ],
+     [
+      1.0,
+      6,
+      12
+     ],
+     [
+      1.0,
+      6,
+      12
+     ],
+     [
+      1.0,
+      3,
+      5
+     ],
+     [
+      1.0,
+      6,
+      12
+     ],
+     [
+      1.0,
+      6,
+      12
+     ],
+     [
+      1.0,
+      7,
+      11
+     ],
+     [
+      1.0,
+      8,
+      12
+     ],
+     [
+      1.0,
+      8,
+      12
+     ],
+     [
+      1.0,
+      8,
+      12
+     ]
+    ]
+   }
+  },
+  "disabled": {
+   "origin": "decoded_evidence",
+   "source_tier": "none",
+   "rows": 12,
+   "loot_drop_rate_min": 0.0,
+   "loot_drop_rate_max": 0.0,
+   "item_count_min": 0,
+   "item_count_max": 0
+  }
+ },
+ "chest": {
+  "origin": "mc_adaptation_default",
+  "evidence": "No chest loot chance/count table exists in committed decoded loot sources.",
+  "drop_rate": 0.5,
+  "item_count_min": 1,
+  "item_count_max": 2
+ },
+ "level_gates": {
+  "evidence": {
+   "origin": "decoded_evidence",
+   "original_source": {
+    "pak": "G2_depart-WindowsNoEditor.pak",
+    "note": "Regenerate with tools/gameplay/decoded/decode_item_tables.py; do not hand-edit.",
+    "provenance": {
+     "equipment_text_suit_price": "table_equipment_info (build table) — NOT table_EQ_info",
+     "runtime_table_eq_info": "item_text_13 / item_suit_type_162 / item_price_* are empty here"
+    }
+   },
+   "rows": 666,
+   "unique_values": [
+    0
+   ],
+   "all_zero": true
+  },
+  "mc_adaptation_default": {
+   "origin": "mc_adaptation_default",
+   "basis": "docs/详细设计-属性与装备-v0.1.md:109-118 lists six player-level thresholds 0/5/10/20/35/50; pairing them in ascending order with quality codes 0..5 is an authored configurable MC adaptation because decoded item_tables.level_need is 0 on every equipment row.",
+   "gates": [
+    {
+     "quality": "bad",
+     "code": 0,
+     "design_grade": "LV0",
+     "min_player_level": 0
+    },
+    {
+     "quality": "normal",
+     "code": 1,
+     "design_grade": "LV3",
+     "min_player_level": 5
+    },
+    {
+     "quality": "good",
+     "code": 2,
+     "design_grade": "LV4",
+     "min_player_level": 10
+    },
+    {
+     "quality": "very_good",
+     "code": 3,
+     "design_grade": "LV5",
+     "min_player_level": 20
+    },
+    {
+     "quality": "epic",
+     "code": 4,
+     "design_grade": "LV6",
+     "min_player_level": 35
+    },
+    {
+     "quality": "forget",
+     "code": 5,
+     "design_grade": "LV7",
+     "min_player_level": 50
+    }
+   ]
+  }
+ },
+ "exclusions": {
+  "d171": {
+   "item_index_states": [
+    40,
+    168,
+    197,
+    216,
+    225,
+    256,
+    266,
+    625
+   ],
+   "applies_to": [
+    "s08_food_backpack_candidates"
+   ],
+   "does_not_apply_to": [
+    "enemy_loot_pool",
+    "chest_loot_pool",
+    "equipment_quality_weights"
+   ],
+   "note": "D171 is the explicit eight-state exclusion for the S08 food backpack candidate pool, not a quality rule. Equipment row 15 is the same rarity/quality negative control; never apply this list to enemy or chest loot pools."
+  }
+ },
+ "pity": {
+  "enabled": false,
+  "source": "D134",
+  "note": "No pity counter, threshold, or guaranteed equipment reward is defined. The only confirmed original guaranteed mechanism is the S08 food talent, outside this loot policy."
+ }
+}

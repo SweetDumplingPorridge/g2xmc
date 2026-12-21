@@ -71,6 +71,8 @@ public final class G2xmcClient implements ClientModInitializer {
 		MenuScreens.register(CombatBackpackMenu.TYPE, CombatBackpackScreen::new);
 		MenuScreens.register(DisassemblyMenu.TYPE, DisassemblyScreen::new);
 		MenuScreens.register(CampMenu.TYPE, CampScreen::new);
+		MenuScreens.register(dev.g2xmc.equipment.GearMenu.TYPE, dev.g2xmc.client.screen.GearScreen::new);
+		ClientVanillaArmorEntryNetwork.register();
 		CombatBackpackInput.init();
 		skillOne = KeyMappingHelper.registerKeyMapping(new KeyMapping(
 				"key.g2xmc.skill_one", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_R,

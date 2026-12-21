@@ -44,6 +44,8 @@ public final class G2xmc implements ModInitializer {
 		dev.g2xmc.data.GameplayData.init();
 		G2Components.init();
 		G2Items.init();
+		dev.g2xmc.equipment.GearFactory.init();
+		dev.g2xmc.loot.GearLoot.init();
 		// Legacy currency items are resolved after item registration, so a bad id in
 		// economy.json fails at startup instead of leaving stacks unconvertible.
 		dev.g2xmc.player.Economy.init();
@@ -55,6 +57,10 @@ public final class G2xmc implements ModInitializer {
 		// install the hearing/noise configuration. Nothing is read on the client.
 		dev.g2xmc.config.ServerConfig.init();
 		Profiles.init();
+		dev.g2xmc.equipment.GearSlots.init();
+		dev.g2xmc.equipment.WornGear.init();
+		dev.g2xmc.equipment.GearMenu.init();
+		dev.g2xmc.equipment.VanillaArmorEntryNetwork.init();
 		G2Events.init();
 		// S6-3 (D102): a hit gives retaliation priority over search/return via the
 		// logical-server Fabric damage event (ServerLivingEntityEvents.AFTER_DAMAGE).
