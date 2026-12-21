@@ -7,6 +7,8 @@ import dev.g2xmc.combat.CombatHandPolicy;
 import dev.g2xmc.combat.GunItem;
 import dev.g2xmc.combat.WeaponLoadout;
 import dev.g2xmc.registry.G2Components;
+import java.util.List;
+import dev.g2xmc.client.SkillKeyBindings;
 import dev.g2xmc.skill.Skills;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElement;
 import net.minecraft.client.DeltaTracker;
@@ -158,10 +160,13 @@ public final class G2Hud implements HudElement {
 			int portraitY = wide ? height * 65 / 100 - 3 : y + 21;
 			renderOperator(g, font, operator, name, wide ? width * 4 / 100 : margin, portraitY, wide);
 		} else {
-			int half = (panelWidth - 12) / 2;
+			int count = operator == null ? 0 : Math.min(3, operator.skills().size());
+			int columns = Math.max(1, count);
+			int cell = (panelWidth - 8) / columns;
 			g.text(font, fit(font, name, panelWidth - 10), x + 5, y - 25, INK, true);
-			skillLine(g, font, operator, 0, x + 5, y - 13, half - 2);
-			skillLine(g, font, operator, 1, x + 5 + half, y - 13, half - 2);
+			for (int slot = 0; slot < count; slot++) {
+				skillLine(g, font, operator, slot, x + 5 + slot * cell, y - 13, cell - 2);
+			}
 		}
 
 		int slot = ClientCombat.activeSlot();
@@ -211,25 +216,27 @@ public final class G2Hud implements HudElement {
 
 	private static void renderSkillDial(GuiGraphicsExtractor g, Font font, Characters.Def operator,
 			int center, int baseline) {
+		List<String> skills = operator == null ? List.of() : operator.skills();
 		int best = -1;
 		int time = 0;
-		if (operator != null) {
-			for (int i = 0; i < Math.min(2, operator.skills().size()); i++) {
-				String id = operator.skills().get(i);
-				if (!ClientProfile.isUnlocked(id)) continue;
-				int seconds = SkillCooldownState.remainingSeconds(id);
-				if (best < 0 || seconds > time) {
-					best = i;
-					time = seconds;
-				}
+		for (int i = 0; i < skills.size(); i++) {
+			String id = skills.get(i);
+			if (!ClientProfile.isUnlocked(id)) {
+				continue;
+			}
+			int seconds = SkillCooldownState.remainingSeconds(id);
+			if (best < 0 || seconds > time) {
+				best = i;
+				time = seconds;
 			}
 		}
 		if (best < 0) {
 			FieldSkillDial.render(g, font, center, baseline, Double.NaN, "—");
 		} else {
-			String key = best == 0 ? "R" : "V";
+			String id = skills.get(best);
+			String key = SkillKeyBindings.label(best);
 			FieldSkillDial.render(g, font, center, baseline,
-					SkillCooldownState.readyFraction(operator.skills().get(best)),
+					SkillCooldownState.readyFraction(id),
 					time > 0 ? time + "s" : key);
 		}
 	}
@@ -257,8 +264,11 @@ public final class G2Hud implements HudElement {
 			g.fill(x + 1 + col, line, x + 2 + col, line + 1, EDGE);
 		}
 		int skills = x + end + 9;
-		skillLine(g, font, operator, 0, skills, y + 11, wide ? 77 : 73);
-		skillLine(g, font, operator, 1, skills, y + 24, wide ? 77 : 73);
+		List<String> ids = operator == null ? List.of() : operator.skills();
+		int visible = ids.size();
+		for (int slot = 0; slot < visible; slot++) {
+			skillLine(g, font, operator, slot, skills, y + (wide ? 11 + slot * 13 : 6 + slot * 11), wide ? 77 : 73);
+		}
 	}
 
 	/** Faint curved sight line only, without any resource semantics. */
@@ -352,7 +362,7 @@ public final class G2Hud implements HudElement {
 		String state = !unlocked ? "锁" : seconds > 0 ? seconds + "s" : "就绪";
 		int color = !unlocked ? DIM : seconds > 0 ? GOLD : MINT;
 		int stateWidth = font.width(state);
-		String key = slot == 0 ? "R " : "V ";
+		String key = SkillKeyBindings.label(slot) + " ";
 		g.fill(x, y + 2, x + 2, y + 7, color);
 		g.text(font, fit(font, key + skill.name(), maxWidth - stateWidth - 9), x + 5, y, DIM, false);
 		g.text(font, state, x + maxWidth - stateWidth, y, color, false);
@@ -385,7 +395,7 @@ public final class G2Hud implements HudElement {
 			}
 			int remaining = SkillCooldownState.remainingSeconds(id);
 			boolean unlocked = ClientProfile.isUnlocked(id);
-			String key = i == 0 ? "R" : "V";
+			String key = SkillKeyBindings.label(i);
 			String text;
 			int color;
 			if (!unlocked) {

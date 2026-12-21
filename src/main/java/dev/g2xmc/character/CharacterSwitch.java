@@ -77,7 +77,7 @@ public final class CharacterSwitch {
 				total += recorded;
 				continue;
 			}
-			SkillDefinition def = GameplayData.skill(entry.getKey());
+			SkillDefinition def = dev.g2xmc.skill.Skills.definition(entry.getKey());
 			// A skill costs its declared point cost once, at unlock; levels stay 1.
 			total += def == null ? 0 : Math.max(1, def.skillPointCost());
 		}

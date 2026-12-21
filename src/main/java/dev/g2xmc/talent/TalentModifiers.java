@@ -6,65 +6,102 @@ import java.util.Map;
 import dev.g2xmc.data.GameplayData;
 import dev.g2xmc.data.TalentDefinition;
 import dev.g2xmc.player.CharacterState;
+import dev.g2xmc.stats.StatChannel;
 
 /**
- * Aggregates a character's talent effects into the handful of channels this mod
- * actually has.
+ * Maps decoded original talent gains onto the channels that the mod actually
+ * consumes.
  *
- * <p>The original table has 63 distinct stat keys, but most describe G2 systems
- * Minecraft does not have (shield, stamina, recoil, loot rate, hiding). Mapping
- * those onto a vanilla attribute would be an invented mechanic, so
- * {@link #SUPPORTED} lists only the keys with a faithful channel. Everything else
- * stays decoded data that the talent screen displays; it applies nothing.
+ * <p>A route keeps percent and absolute effects separate when the original table
+ * uses the same stat key for both units. Values are summed linearly and applied
+ * once by the owning system; no consumer may separately multiply by a legacy
+ * talent value.
  *
- * <p>Percentages are summed linearly and applied once (design rule: add all
- * modifiers, then clamp), never multiplied together.
+ * <p>Unmapped keys intentionally remain data-only: conditional actions, typed
+ * defence, ammunition, loot, healing, script-only effects and ultimate (U)
+ * skills need their own runtime context or decoded evidence. Script effects
+ * enter only through an explicit {@link TalentScriptChannel}.
  */
 public final class TalentModifiers {
-	/** Original effect key -> the channel it feeds. */
-	public enum Channel {
-		/** ADD_MULTIPLIED_TOTAL on MOVEMENT_SPEED. */
-		MOVEMENT_SPEED,
-		/** Multiplier on melee ATTACK_DAMAGE. */
-		MELEE_DAMAGE,
-		/** Multiplier on gun damage. */
-		GUN_DAMAGE,
-		/** Multiplier on the gun's spread cone. */
-		GUN_SPREAD,
-		/** Multiplier on reload duration. */
-		RELOAD_TIME
+	/**
+	 * A decoded key can have different channels for percent and absolute units.
+	 * A {@code null} branch means that unit is not mapped.
+	 */
+	public record Route(StatChannel percent, StatChannel absolute) {
 	}
 
-	/**
-	 * Only these keys map to a real channel; the value is the channel.
-	 *
-	 * <p>{@code S19_ammo_max_gain} is deliberately absent: magazine capacity is
-	 * baked into the item component and read by the HUD without a player context,
-	 * so applying it needs a client-sync change first. It stays decoded data.
-	 */
-	private static final Map<String, Channel> SUPPORTED = Map.of(
-			"s01_movement_speed_gain", Channel.MOVEMENT_SPEED,
-			"s13_melee_DMG_gain", Channel.MELEE_DAMAGE,
-			"s12_shooting_DMG_gain", Channel.GUN_DAMAGE,
-			"s11_shooting_spread_gain", Channel.GUN_SPREAD,
-			"s09_reloading_timer_gain", Channel.RELOAD_TIME);
+	private static final Map<String, Route> ROUTES = Map.ofEntries(
+			Map.entry("s01_movement_speed_gain",
+					new Route(StatChannel.MOVEMENT_SPEED_PERCENT, null)),
+			Map.entry("s12_shooting_range_gain",
+					new Route(StatChannel.GUN_RANGE_PERCENT, null)),
+			Map.entry("s13_melee_DMG_gain",
+					new Route(StatChannel.MELEE_DAMAGE_PERCENT, null)),
+			Map.entry("s12_shooting_DMG_gain",
+					new Route(StatChannel.GUN_DAMAGE_PERCENT, null)),
+			Map.entry("s11_shooting_spread_gain",
+					new Route(StatChannel.GUN_SPREAD_PERCENT, null)),
+			Map.entry("s11_shooting_recoil_gain",
+					new Route(StatChannel.RECOIL_PERCENT, null)),
+			Map.entry("s09_reloading_timer_gain",
+					new Route(StatChannel.RELOAD_TIME_PERCENT, null)),
+			Map.entry("s12_shooting_Crit_gain",
+					new Route(StatChannel.GUN_CRIT_CHANCE_PERCENT, null)),
+			Map.entry("s13_melee_Crit_gain",
+					new Route(StatChannel.MELEE_CRIT_CHANCE_PERCENT, null)),
+			Map.entry("S13_melee_anim_rate",
+					new Route(StatChannel.ATTACK_SPEED_PERCENT, null)),
+			Map.entry("S_18_skill_damage_gain",
+					new Route(StatChannel.SKILL_DAMAGE_PERCENT, null)),
+			Map.entry("s08_dodge_gain",
+					new Route(StatChannel.DODGE_CHANCE_PERCENT, null)),
+			Map.entry("s03_HP_max_gain",
+					new Route(StatChannel.MAX_HEALTH_PERCENT, StatChannel.MAX_HEALTH_FLAT)),
+			Map.entry("s06_stamina_max_gain",
+					new Route(StatChannel.STAMINA_MAX_PERCENT, null)),
+			Map.entry("s06_stamina_cost_gain",
+					new Route(StatChannel.STAMINA_COST_PERCENT, null)),
+			Map.entry("s06_stamina_reset_gain",
+					new Route(StatChannel.STAMINA_REGEN_PERCENT, null)),
+			Map.entry("s06_stamina_reset_delay",
+					new Route(null, StatChannel.STAMINA_RESET_DELAY_FLAT)),
+			Map.entry("s05_shield_reset_delay_gain",
+					new Route(null, StatChannel.SHIELD_RESET_DELAY_FLAT)),
+			Map.entry("s07_resistence_gain",
+					new Route(StatChannel.PAIN_MAX_PERCENT, StatChannel.PAIN_MAX_FLAT)));
 
 	private TalentModifiers() {
 	}
 
-	/** Whether a decoded key feeds a real channel in this mod. */
-	public static boolean isSupported(String statKey) {
-		return SUPPORTED.containsKey(statKey);
+	/** Whether at least one unit of this decoded key has a real channel. */
+	public static boolean isMapped(String statKey) {
+		return ROUTES.containsKey(statKey);
 	}
 
-	/**
-	 * Sums every supported talent effect for the given character.
-	 *
-	 * @return channel -> summed relative bonus (0.05 = +5%); channels that no
-	 *         talent touches are absent
-	 */
-	public static Map<Channel, Double> forCharacter(CharacterState state) {
-		Map<Channel, Double> totals = new LinkedHashMap<>();
+	/** Resolves the concrete channel for one decoded effect, or {@code null}. */
+	public static StatChannel channelFor(TalentDefinition.Effect effect) {
+		Route route = ROUTES.get(effect.stat());
+		if (route == null) {
+			return null;
+		}
+		if (effect.isPercent()) {
+			return route.percent();
+		}
+		if ("value".equals(effect.unit()) || "absolute".equals(effect.unit())) {
+			return route.absolute();
+		}
+		return null;
+	}
+
+	/** Decoded gains only; script-driven talents contribute nothing implicitly. */
+	public static Map<StatChannel, Double> forCharacter(CharacterState state) {
+		return forCharacter(state, TalentScriptChannel.NONE);
+	}
+
+	/** Decoded gains plus one explicitly supplied, verified script bridge. */
+	public static Map<StatChannel, Double> forCharacter(CharacterState state,
+			TalentScriptChannel scripts) {
+		Map<StatChannel, Double> totals = new LinkedHashMap<>();
 		for (Map.Entry<String, Integer> entry : state.talents.entrySet()) {
 			int level = entry.getValue() == null ? 0 : entry.getValue();
 			if (level <= 0) {
@@ -75,29 +112,61 @@ public final class TalentModifiers {
 				continue;
 			}
 			for (TalentDefinition.Effect effect : def.effects()) {
-				Channel channel = SUPPORTED.get(effect.stat());
-				if (channel == null) {
-					continue;
+				StatChannel channel = channelFor(effect);
+				if (channel != null) {
+					totals.merge(channel, scaledGain(effect, channel, Math.min(def.maxLevel(), level)), Double::sum);
 				}
-				totals.merge(channel, effect.atLevel(level), Double::sum);
+			}
+		}
+		if (scripts != null) {
+			for (Map.Entry<StatChannel, Double> entry : scripts.bonuses(state).entrySet()) {
+				double bonus = entry.getValue() == null ? 0.0 : entry.getValue();
+				if (entry.getKey() != null && Double.isFinite(bonus) && bonus != 0.0) {
+					totals.merge(entry.getKey(), bonus, Double::sum);
+				}
 			}
 		}
 		return Map.copyOf(totals);
 	}
 
-	public static double value(CharacterState state, Channel channel) {
-		return forCharacter(state).getOrDefault(channel, 0.0);
+	// HP follows D46's VIT conversion, pain follows HP because its pool is
+	// expressed in health units. Delay values already use seconds.
+	private static double scaledGain(TalentDefinition.Effect effect, StatChannel channel, int level) {
+		double raw = effect.atLevel(level);
+		return switch (channel) {
+			case MAX_HEALTH_FLAT, PAIN_MAX_FLAT -> raw * 20.0 / (282.0 * 5.0);
+			default -> raw;
+		};
 	}
 
-	/**
-	 * Applies a relative bonus to a base number: {@code base * (1 + bonus)}.
-	 * Clamped so a stack of reductions cannot turn a value negative or zero.
-	 */
+	/** Single-channel hot path avoids allocating a map per resource per tick. */
+	public static double value(CharacterState state, StatChannel channel) {
+		double total = 0;
+		for (var entry : state.talents.entrySet()) {
+			TalentDefinition def = GameplayData.talent(entry.getKey());
+			if (def == null || entry.getValue() == null || entry.getValue() <= 0) {
+				continue;
+			}
+			for (var effect : def.effects()) {
+				if (channelFor(effect) == channel) {
+					total += scaledGain(effect, channel, Math.min(entry.getValue(), def.maxLevel()));
+				}
+			}
+		}
+		return total;
+	}
+
+	public static double value(CharacterState state, StatChannel channel,
+			TalentScriptChannel scripts) {
+		return forCharacter(state, scripts).getOrDefault(channel, 0.0);
+	}
+
+	/** Applies a relative bonus once: {@code base * (1 + bonus)}, never below zero. */
 	public static double scale(double base, double bonus) {
 		return Math.max(0.0, base * (1.0 + bonus));
 	}
 
-	/** Applies a relative bonus to an integer count, never below 1. */
+	/** Applies a relative bonus to a count, never below one. */
 	public static int scaleCount(int base, double bonus) {
 		return Math.max(1, (int) Math.round(base * (1.0 + bonus)));
 	}

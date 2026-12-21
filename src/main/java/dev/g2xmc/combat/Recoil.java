@@ -93,7 +93,8 @@ public final class Recoil {
 			return new Kick(0.0, 0.0);
 		}
 		CharacterState state = Profiles.get(player).current();
-		double percent = StatMath.channel(EffectiveStats.of(player, state), StatChannel.RECOIL_PERCENT);
+		double percent = StatMath.channel(EffectiveStats.of(player, state), StatChannel.RECOIL_PERCENT)
+				+ dev.g2xmc.talent.TalentModifiers.value(state, StatChannel.RECOIL_PERCENT);
 		RandomSource random = player.getRandom();
 		Kick kick = kick(mc.recoilVertical(), mc.recoilHorizontal(), 1.0 + percent,
 				random.nextDouble(), random.nextDouble() * 2.0 - 1.0);

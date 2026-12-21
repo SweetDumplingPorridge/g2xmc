@@ -64,6 +64,8 @@ implementation use [the decision log](../DECISIONS.md) and [progress](../PROGRES
 
 - D183 (WP5d). Add six operator-only workstations, session-bound quotes, per-player storage, equipment work, active character levels and six daily commission types.
 
+- D184 (WP6a). Apply per-character skills and passive effects, restrict combat menus, combine noise and concealment bonuses, and quarantine unreadable profiles.
+
 ## 1. Overview
 
 Milestone 1: **skill & weapon data fidelity** (owner instruction, 2026-12-05).

@@ -19,7 +19,6 @@ import dev.g2xmc.player.DisassemblyMenu;
 import net.minecraft.client.gui.screens.MenuScreens;
 import dev.g2xmc.net.CombatActionPayload;
 import dev.g2xmc.net.DodgePayload;
-import dev.g2xmc.net.SkillCastPayload;
 import dev.g2xmc.net.WeaponHudPayload;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLevelEvents;
@@ -52,8 +51,6 @@ import org.slf4j.LoggerFactory;
 public final class G2xmcClient implements ClientModInitializer {
 	private static final Logger LOGGER = LoggerFactory.getLogger(G2xmc.MOD_ID + "/client");
 
-	private static KeyMapping skillOne;
-	private static KeyMapping skillTwo;
 	private static KeyMapping combatToggle;
 	private static KeyMapping combatFire;
 	private static KeyMapping combatReload;
@@ -75,12 +72,7 @@ public final class G2xmcClient implements ClientModInitializer {
 		ClientVanillaArmorEntryNetwork.register();
 		dev.g2xmc.workstation.WorkstationClient.init();
 		CombatBackpackInput.init();
-		skillOne = KeyMappingHelper.registerKeyMapping(new KeyMapping(
-				"key.g2xmc.skill_one", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_R,
-				KeyMapping.Category.GAMEPLAY));
-		skillTwo = KeyMappingHelper.registerKeyMapping(new KeyMapping(
-				"key.g2xmc.skill_two", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_V,
-				KeyMapping.Category.GAMEPLAY));
+		SkillKeyBindings.init();
 		// Y toggles combat mode; B fires the active weapon slot, G reloads, Z aims,
 		// C cycles the weapon slots, H is the quick melee and Left Alt rolls.
 		// Chosen to avoid the vanilla defaults (WASD/space/attack/use/swap-offhand F).
@@ -231,12 +223,7 @@ public final class G2xmcClient implements ClientModInitializer {
 					FieldGuideScreen.open(client);
 				}
 			}
-			while (skillOne.consumeClick()) {
-				ClientPlayNetworking.send(new SkillCastPayload(0));
-			}
-			while (skillTwo.consumeClick()) {
-				ClientPlayNetworking.send(new SkillCastPayload(1));
-			}
+			SkillKeyBindings.tick();
 			while (combatToggle.consumeClick()) {
 				ClientPlayNetworking.send(new CombatActionPayload(CombatActionPayload.TOGGLE, 0));
 			}
@@ -319,7 +306,7 @@ public final class G2xmcClient implements ClientModInitializer {
 			dev.g2xmc.client.screen.ClientTalent.reset();
 		}));
 
-		LOGGER.info("[{}] client initialised (R/V skills, Y combat, B fire, G reload, Z aim, C swap, H melee, Alt roll)",
+		LOGGER.info("[{}] client initialised (R/V/N skills, Y combat, B fire, G reload, Z aim, C swap, H melee, Alt roll)",
 				G2xmc.MOD_ID);
 	}
 }

@@ -43,7 +43,7 @@ public final class SkillProgression {
 		// The old code always spent one point while the refund path read the table,
 		// so a skill costing more than one point would have paid back more than it
 		// cost (see CharacterSwitch#spentSkillPoints).
-		int cost = Math.max(1, dev.g2xmc.data.GameplayData.skill(skillId).skillPointCost());
+		int cost = Math.max(1, Skills.definition(skillId).skillPointCost());
 		if (state.skillPoints() < cost) {
 			return Result.NO_POINTS;
 		}

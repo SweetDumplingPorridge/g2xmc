@@ -8,6 +8,7 @@ import java.util.Set;
 
 import dev.g2xmc.G2xmc;
 import dev.g2xmc.data.CharacterDefinition;
+import dev.g2xmc.data.CharacterActions;
 import dev.g2xmc.data.GameplayData;
 import dev.g2xmc.player.PlayerProfile;
 import dev.g2xmc.player.Profiles;
@@ -17,14 +18,7 @@ import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 
-/**
- * Playable characters, read from {@code characters.json}.
- *
- * <p>All six original characters are defined in data. Only aya and mmj have
- * skill groups (the 3+2 re-layout is still a separate decision, D36); the
- * others are defined so switching, stats and the talent tree have a target, but
- * their passives are explicitly unset rather than invented.
- */
+/** Runtime roster. The decoded formula table stays separate from MC action adaptations. */
 public final class Characters {
 	/** Runtime view kept shape-compatible with the earlier hard-coded record. */
 	public record Def(String id, String display, String passive, List<String> skills) {
@@ -38,7 +32,9 @@ public final class Characters {
 	private static Map<String, Def> build() {
 		Map<String, Def> out = new LinkedHashMap<>();
 		for (CharacterDefinition def : GameplayData.characters().values()) {
-			out.put(def.id(), new Def(def.id(), def.display(), def.passive(), def.skills()));
+			var entry = CharacterActions.current().character(def.id());
+			List<String> skills = entry.actions().stream().map(CharacterActions.Action::id).toList();
+			out.put(def.id(), new Def(def.id(), def.display(), entry.passive().id(), skills));
 		}
 		return Collections.unmodifiableMap(out);
 	}
@@ -81,38 +77,72 @@ public final class Characters {
 	}
 
 	/**
-	 * Passive attribute modifiers, keyed by the passive id in data.
+	 * Passive attribute modifiers, driven by CharacterActions.
 	 *
-	 * <p>Every known modifier id is removed first, then the active character's
-	 * passive is applied, so switching is idempotent. Passives for characters
-	 * without a decided design ({@code *_unset}) apply nothing.
+	 * <p>Legacy modifier ids are preserved so aya/mmj keep their previous
+	 * attributes exactly. Adaptation passives use a channel-qualified id.
 	 */
 	public static void applyPassive(ServerPlayer player) {
 		PlayerProfile profile = Profiles.get(player);
-		String active = profile.active;
+		CharacterActions actions = CharacterActions.current();
 
-		remove(player, Attributes.MOVEMENT_SPEED, "passive/swift_wind");
-		remove(player, Attributes.MAX_HEALTH, "passive/stone_guard_health");
-		remove(player, Attributes.ARMOR, "passive/stone_guard_armor");
-
-		String passive = exists(active) ? of(active).passive() : "";
-		switch (passive) {
-			case "swift_wind" -> add(player, Attributes.MOVEMENT_SPEED, "passive/swift_wind", 0.10,
-					AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL);
-			case "stone_guard" -> {
-				add(player, Attributes.MAX_HEALTH, "passive/stone_guard_health", 4.0,
-						AttributeModifier.Operation.ADD_VALUE);
-				add(player, Attributes.ARMOR, "passive/stone_guard_armor", 2.0,
-						AttributeModifier.Operation.ADD_VALUE);
+		for (CharacterActions.CharacterEntry entry : actions.characters()) {
+			for (CharacterActions.PassiveEffect effect : entry.passive().effects()) {
+				applyPassiveEffect(player, entry.passive(), effect, false);
 			}
-			// *_unset: no passive decided yet; deliberately applies nothing.
-			default -> { }
 		}
 
-		// Keep health sane after the max-health change.
+		CharacterActions.CharacterEntry activeEntry = actions.character(profile.active);
+		if (activeEntry != null) {
+			for (CharacterActions.PassiveEffect effect : activeEntry.passive().effects()) {
+				applyPassiveEffect(player, activeEntry.passive(), effect, true);
+			}
+		}
+
 		if (player.getHealth() > player.getMaxHealth()) {
 			player.setHealth(player.getMaxHealth());
 		}
+	}
+
+	private static void applyPassiveEffect(ServerPlayer player, CharacterActions.Passive passive,
+			CharacterActions.PassiveEffect effect, boolean apply) {
+		String path = passivePath(passive, effect.channel());
+		switch (effect.channel()) {
+			case "movement_speed_percent" -> {
+				if (apply) {
+					add(player, Attributes.MOVEMENT_SPEED, path, effect.value(),
+							AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL);
+				} else {
+					remove(player, Attributes.MOVEMENT_SPEED, path);
+				}
+			}
+			case "max_health_flat" -> {
+				if (apply) {
+					add(player, Attributes.MAX_HEALTH, path, effect.value(),
+							AttributeModifier.Operation.ADD_VALUE);
+				} else {
+					remove(player, Attributes.MAX_HEALTH, path);
+				}
+			}
+			case "armor_flat" -> {
+				if (apply) {
+					add(player, Attributes.ARMOR, path, effect.value(),
+							AttributeModifier.Operation.ADD_VALUE);
+				} else {
+					remove(player, Attributes.ARMOR, path);
+				}
+			}
+			default -> throw new IllegalStateException("unknown passive channel " + effect.channel());
+		}
+	}
+
+	private static String passivePath(CharacterActions.Passive passive, String channel) {
+		return switch (passive.id() + "/" + channel) {
+			case "swift_wind/movement_speed_percent" -> "passive/swift_wind";
+			case "stone_guard/max_health_flat" -> "passive/stone_guard_health";
+			case "stone_guard/armor_flat" -> "passive/stone_guard_armor";
+			default -> "passive/" + passive.id() + "/" + channel;
+		};
 	}
 
 	/**
@@ -130,9 +160,10 @@ public final class Characters {
 		var state = profile.current();
 		// Level points + points granted by whatever is equipped right now.
 		var stats = dev.g2xmc.player.EffectiveStats.of(player, state);
-		var talents = dev.g2xmc.talent.TalentModifiers.forCharacter(state);
 
 		remove(player, Attributes.MAX_HEALTH, "stat/vit");
+		remove(player, Attributes.MAX_HEALTH, "talent/health");
+		remove(player, Attributes.MAX_HEALTH, "gear/health");
 		remove(player, Attributes.ARMOR, "stat/vit");
 		remove(player, Attributes.ATTACK_DAMAGE, "stat/str");
 		remove(player, Attributes.ATTACK_SPEED, "stat/dex");
@@ -140,9 +171,19 @@ public final class Characters {
 		remove(player, Attributes.MOVEMENT_SPEED, "talent/movement_speed");
 		remove(player, Attributes.MOVEMENT_SPEED, "set/movement_speed");
 		remove(player, Attributes.ATTACK_DAMAGE, "talent/melee_damage");
+		remove(player, Attributes.ATTACK_SPEED, "talent/attack_speed");
 
 		double maxHealth = dev.g2xmc.stats.StatMath.channel(stats,
-				dev.g2xmc.stats.StatChannel.MAX_HEALTH_FLAT);
+				dev.g2xmc.stats.StatChannel.MAX_HEALTH_FLAT)
+				+ dev.g2xmc.talent.TalentModifiers.value(state, dev.g2xmc.stats.StatChannel.MAX_HEALTH_FLAT);
+		add(player, Attributes.MAX_HEALTH, "talent/health",
+				dev.g2xmc.talent.TalentModifiers.value(state, dev.g2xmc.stats.StatChannel.MAX_HEALTH_PERCENT),
+				AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL);
+		add(player, Attributes.MAX_HEALTH, "gear/health",
+				dev.g2xmc.equipment.GearChannelMath.healthMultiplier(
+						dev.g2xmc.equipment.GearBonus.value(player,
+								dev.g2xmc.equipment.GearChannelMath.HEALTH)) - 1.0,
+				AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL);
 		double armor = dev.g2xmc.stats.StatMath.clampArmor(dev.g2xmc.stats.StatMath.channel(stats,
 				dev.g2xmc.stats.StatChannel.ARMOR_FLAT));
 		double melee = dev.g2xmc.stats.StatMath.channel(stats,
@@ -168,10 +209,16 @@ public final class Characters {
 
 		// Talent channels that map onto vanilla attributes (see TalentModifiers).
 		add(player, Attributes.MOVEMENT_SPEED, "talent/movement_speed",
-				talents.getOrDefault(dev.g2xmc.talent.TalentModifiers.Channel.MOVEMENT_SPEED, 0.0),
+				dev.g2xmc.talent.TalentModifiers.value(state,
+						dev.g2xmc.stats.StatChannel.MOVEMENT_SPEED_PERCENT),
 				AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL);
 		add(player, Attributes.ATTACK_DAMAGE, "talent/melee_damage",
-				talents.getOrDefault(dev.g2xmc.talent.TalentModifiers.Channel.MELEE_DAMAGE, 0.0),
+				dev.g2xmc.talent.TalentModifiers.value(state,
+						dev.g2xmc.stats.StatChannel.MELEE_DAMAGE_PERCENT),
+				AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL);
+		add(player, Attributes.ATTACK_SPEED, "talent/attack_speed",
+				dev.g2xmc.talent.TalentModifiers.value(state,
+						dev.g2xmc.stats.StatChannel.ATTACK_SPEED_PERCENT),
 				AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL);
 
 		// Keep health inside the new maximum after a max-health change.

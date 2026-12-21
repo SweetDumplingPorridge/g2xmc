@@ -12,6 +12,7 @@ import dev.g2xmc.data.GameplayData;
 import dev.g2xmc.data.TalentDefinition;
 import dev.g2xmc.talent.TalentModifiers;
 import dev.g2xmc.talent.TalentRules;
+import dev.g2xmc.stats.StatChannel;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -68,7 +69,7 @@ class TalentRulesTest {
 	void thirtyThreeNodesAreSingleLevelAsDecoded() {
 		int oneLevel = 0;
 		for (TalentDefinition def : GameplayData.talents().values()) {
-			if (def.maxLevel() == 1) {
+			if (TalentRules.isSingleLevel(def.maxLevel())) {
 				oneLevel++;
 			} else {
 				assertEquals(3, def.maxLevel(), def.id() + " must be level 3");
@@ -76,9 +77,43 @@ class TalentRulesTest {
 		}
 		assertEquals(33, oneLevel, "the original table marks exactly 33 nodes as 1-level");
 		// The decoded set is the 30 special nodes plus the three layer-11 nodes.
-		for (String id : new String[] { "battle_121", "survival_122", "support_123" }) {
+		for (String id : new String[] { "battle_121", "support_123", "survival_122" }) {
 			assertEquals(1, GameplayData.talent(id).maxLevel(), id + " is a layer-11 node (1 level)");
 		}
+	}
+
+	@Test
+	void specialEndsAtLayerTenAndAllNodesAreSingleLevel() {
+		int count = 0;
+		int highestLayer = 0;
+		for (TalentDefinition def : GameplayData.talents().values()) {
+			if (!def.category().equals("special")) {
+				continue;
+			}
+			count++;
+			highestLayer = Math.max(highestLayer, def.layer());
+			assertTrue(TalentRules.isSingleLevel(def.maxLevel()), def.id() + " must be single-level");
+			assertFalse(TalentRules.isAutoLayer(def.layer()), def.id() + " must not be automatic");
+		}
+		assertEquals(30, count, "special has exactly 30 decoded nodes");
+		assertEquals(10, highestLayer, "special ends at layer 10; layer 11 is not invented");
+	}
+
+	@Test
+	void automaticNodesAreExactlyTheThreeDecodedLayerElevenNodes() {
+		java.util.List<String> ids = new java.util.ArrayList<>();
+		for (TalentDefinition def : GameplayData.talents().values()) {
+			if (!TalentRules.isAutoLayer(def.layer())) {
+				continue;
+			}
+			ids.add(def.id());
+			assertTrue(TalentRules.isSingleLevel(def.maxLevel()), def.id() + " must be single-level");
+		}
+		ids.sort(String::compareTo);
+		assertEquals(java.util.List.of("battle_121", "support_123", "survival_122"), ids);
+		assertTrue(TalentRules.isAutoLayer(11));
+		assertFalse(TalentRules.isAutoLayer(10));
+		assertFalse(TalentRules.isSingleLevel(3));
 	}
 
 	@Test
@@ -240,8 +275,7 @@ class TalentRulesTest {
 		assertEquals(TalentRules.LAYER_11_POINTS, dev.g2xmc.talent.TalentProgression.categoryPoints(state, "battle"));
 		assertEquals(0, state.talentLevel("battle_121"), "nothing is granted below the threshold");
 
-		double before = TalentModifiers.forCharacter(state)
-				.getOrDefault(TalentModifiers.Channel.GUN_DAMAGE, 0.0);
+		double before = TalentModifiers.value(state, StatChannel.GUN_DAMAGE_PERCENT);
 		var granted = dev.g2xmc.talent.TalentProgression.grantAutoNodes(state);
 		assertEquals(java.util.List.of("battle_121"),
 				granted.stream().map(TalentDefinition::id).toList(),
@@ -254,8 +288,7 @@ class TalentRulesTest {
 
 		// The decoded effect has to reach a real channel, otherwise the grant is
 		// cosmetic and the 51-point threshold means nothing.
-		double after = TalentModifiers.forCharacter(state)
-				.getOrDefault(TalentModifiers.Channel.GUN_DAMAGE, 0.0);
+		double after = TalentModifiers.value(state, StatChannel.GUN_DAMAGE_PERCENT);
 		assertEquals(0.075, after - before, 1e-9, "battle_121 must add its +7.5% gun damage");
 
 		// Save/load: the level is already recorded, so a second normalisation is a
@@ -295,12 +328,12 @@ class TalentRulesTest {
 	void onlyChannelsWithARealEffectAreMapped() {
 		// Most decoded keys describe G2 systems Minecraft does not have; they must
 		// not be silently treated as supported.
-		assertTrue(TalentModifiers.isSupported("s01_movement_speed_gain"));
-		assertTrue(TalentModifiers.isSupported("s12_shooting_DMG_gain"));
-		assertTrue(TalentModifiers.isSupported("s13_melee_DMG_gain"));
-		assertFalse(TalentModifiers.isSupported("s05_shield_DEF_gun_gain"),
+		assertTrue(TalentModifiers.isMapped("s01_movement_speed_gain"));
+		assertTrue(TalentModifiers.isMapped("s12_shooting_DMG_gain"));
+		assertTrue(TalentModifiers.isMapped("s13_melee_DMG_gain"));
+		assertFalse(TalentModifiers.isMapped("s05_shield_DEF_gun_gain"),
 				"shield defence has no Minecraft channel yet");
-		assertFalse(TalentModifiers.isSupported("S19_ammo_max_gain"),
+		assertFalse(TalentModifiers.isMapped("S19_ammo_max_gain"),
 				"magazine capacity needs a client-sync change before it can apply");
 	}
 

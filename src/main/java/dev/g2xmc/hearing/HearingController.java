@@ -10,6 +10,7 @@ import java.util.WeakHashMap;
 import dev.g2xmc.config.ServerConfig;
 import dev.g2xmc.entity.NecromorphMob;
 import dev.g2xmc.entity.Necromorphs;
+import dev.g2xmc.equipment.GearAwareness;
 import dev.g2xmc.noise.HearingMemory;
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 import net.minecraft.server.MinecraftServer;
@@ -349,7 +350,6 @@ public final class HearingController {
 		if (!(range > 0.0)) {
 			return null;
 		}
-		double rangeSq = range * range;
 		double fov = config.visionFovDegrees();
 		AABB area = mob.getBoundingBox().inflate(range);
 		List<LivingEntity> candidates = level.getEntitiesOfClass(LivingEntity.class, area,
@@ -359,7 +359,8 @@ public final class HearingController {
 		double bestSq = Double.MAX_VALUE;
 		for (LivingEntity candidate : candidates) {
 			double distanceSq = candidate.distanceToSqr(mob);
-			if (distanceSq > rangeSq) {
+			double effectiveRange = range * GearAwareness.visionFactor(candidate);
+			if (distanceSq > effectiveRange * effectiveRange) {
 				continue;
 			}
 			if (!inFieldOfView(mob.getYRot(), mob.position(), candidate.position(), fov)) {

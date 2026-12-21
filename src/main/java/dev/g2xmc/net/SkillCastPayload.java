@@ -6,7 +6,7 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 
 /**
- * Client asks the server to cast the skill in slot 0 or 1. The server resolves
+ * Client asks the server to cast the skill in the requested slot. The server resolves
  * the slot against the player's active character, so the client never decides
  * which skill is legal.
  */

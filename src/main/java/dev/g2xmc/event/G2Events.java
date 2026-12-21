@@ -27,6 +27,12 @@ public final class G2Events {
 		});
 		ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
 			ServerPlayer player = handler.player;
+			var saved = player.getAttached(dev.g2xmc.player.Profiles.PROFILE);
+			if (saved != null && saved.quarantined()) {
+				dev.g2xmc.G2xmc.LOGGER.error("Cannot decode G2 profile for {}, preserving payload", player.getUUID());
+				handler.disconnect(Component.translatable("profile.g2xmc.unreadable"));
+				return;
+			}
 			Characters.applyPassive(player);
 			if (dev.g2xmc.command.G2Permissions.admin(player.createCommandSourceStack())) {
 				dev.g2xmc.block.CommissionBoard.onDaily(player);
@@ -51,6 +57,7 @@ public final class G2Events {
 			// so, because this build cannot be expected to understand its new fields.
 			dev.g2xmc.player.PlayerProfile loaded = dev.g2xmc.player.Profiles.get(player);
 			if (loaded.foreign()) {
+				player.sendSystemMessage(Component.translatable("profile.g2xmc.newer", loaded.schemaVersion));
 				dev.g2xmc.G2xmc.LOGGER.warn("player {} loaded a save with schema {} (this build supports {})",
 						player.getGameProfile().name(), loaded.schemaVersion,
 						dev.g2xmc.player.PlayerProfile.SCHEMA);

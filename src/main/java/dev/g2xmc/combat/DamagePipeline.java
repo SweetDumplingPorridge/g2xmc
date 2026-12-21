@@ -207,9 +207,12 @@ public final class DamagePipeline {
 				amount = Math.max(0.0, amount) * G2Armor.backstabMultiplier(player);
 			}
 		}
-		var stats = EffectiveStats.of(player, Profiles.get(player).current());
+		var state = Profiles.get(player).current();
+		var stats = EffectiveStats.of(player, state);
 		double dodgeChance = Math.max(0.0, Math.min(GameplayData.statCaps().dodgeChance(),
 				StatMath.channel(stats, StatChannel.DODGE_CHANCE_PERCENT)
+						+ dev.g2xmc.talent.TalentModifiers.value(
+								state, StatChannel.DODGE_CHANCE_PERCENT)
 						+ dev.g2xmc.equipment.EquipmentSetBonuses.dodgeChance(player)));
 
 		Input input = new Input(

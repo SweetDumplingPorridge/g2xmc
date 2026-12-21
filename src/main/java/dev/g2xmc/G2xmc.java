@@ -142,9 +142,9 @@ public final class G2xmc implements ModInitializer {
 						return;
 					}
 					var def = dev.g2xmc.character.Characters.of(dev.g2xmc.player.Profiles.get(player).active);
-					int slot = payload.slot();
-					if (slot >= 0 && slot < def.skills().size()) {
-						SkillExecutor.cast(player, def.skills().get(slot));
+					String id = dev.g2xmc.skill.SkillLayout.skillAt(def.skills(), payload.slot());
+					if (id != null) {
+						SkillExecutor.cast(player, id);
 					}
 				}));
 

@@ -117,6 +117,7 @@ public final class CombatBackpackGameTest {
 		Profiles.get(player).active = "aya";
 		Profiles.get(player).current().talents.put(S08FoodItem.SPECIAL_FOOD_TALENT, 1);
 		dev.g2xmc.skill.SkillProgression.unlock(player, "wind_dash");
+		dev.g2xmc.skill.SkillTargetingGameTest.faceOpenLane(helper, player);
 		helper.assertTrue(dev.g2xmc.skill.SkillExecutor.cast(player, "wind_dash"), "cast before eating");
 		long before = dev.g2xmc.skill.SkillExecutor.remaining(player, "wind_dash");
 		helper.assertTrue(before > 2, "precondition: dash is on cooldown");
