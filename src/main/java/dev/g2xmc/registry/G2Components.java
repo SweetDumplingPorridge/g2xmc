@@ -2,12 +2,28 @@ package dev.g2xmc.registry;
 
 import com.mojang.serialization.Codec;
 import dev.g2xmc.G2xmc;
+import net.minecraft.world.item.component.ItemContainerContents;
 import net.minecraft.core.Registry;
 import net.minecraft.core.component.DataComponentType;
 import net.minecraft.network.codec.ByteBufCodecs;
 
 /** Data components owned by this mod. */
 public final class G2Components {
+	public static final DataComponentType<ItemContainerContents> PARTS = Registry.register(
+			net.minecraft.core.registries.BuiltInRegistries.DATA_COMPONENT_TYPE, G2xmc.id("parts"),
+			DataComponentType.<ItemContainerContents>builder().persistent(ItemContainerContents.CODEC)
+					.networkSynchronized(ItemContainerContents.STREAM_CODEC).build());
+
+	/** 八弹种分离备弹；旧 reserve 单值只作为迁移输入保留。 */
+	public static final DataComponentType<dev.g2xmc.combat.AmmoReserve> AMMO_RESERVE =
+			Registry.register(
+					net.minecraft.core.registries.BuiltInRegistries.DATA_COMPONENT_TYPE,
+					G2xmc.id("ammo_reserve"),
+					DataComponentType.<dev.g2xmc.combat.AmmoReserve>builder()
+							.persistent(dev.g2xmc.combat.AmmoReserve.CODEC)
+							.networkSynchronized(dev.g2xmc.combat.AmmoReserve.STREAM_CODEC)
+							.build());
+
 	/** Rounds currently loaded in a gun's magazine. */
 	public static final DataComponentType<Integer> MAGAZINE = Registry.register(
 			net.minecraft.core.registries.BuiltInRegistries.DATA_COMPONENT_TYPE,

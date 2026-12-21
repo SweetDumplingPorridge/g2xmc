@@ -86,7 +86,7 @@ public record WeaponHudPayload(List<Slot> slots) implements CustomPacketPayload 
 			ItemStack stack = loadout.get(i);
 			int reserve = RESERVE_NOT_APPLICABLE;
 			if (stack.getItem() instanceof GunItem gun) {
-				reserve = WeaponReserve.unlimited(gun.definition(), i) ? RESERVE_UNLIMITED : WeaponReserve.of(stack);
+				reserve = WeaponReserve.unlimited(gun.definition(), i, stack) ? RESERVE_UNLIMITED : WeaponReserve.of(stack);
 			}
 			Identifier visual = stack.isEmpty() ? null : BuiltInRegistries.ITEM.getKey(stack.getItem());
 			// A long identifier from another mod must not prevent reporting ammo.

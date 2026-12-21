@@ -1,6 +1,5 @@
 package dev.g2xmc.combat;
 
-import java.util.Comparator;
 import java.util.List;
 
 import dev.g2xmc.G2xmc;
@@ -11,6 +10,7 @@ import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.ClipContext;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
@@ -75,27 +75,61 @@ public final class Hitscan {
 	 */
 	public static boolean fire(ServerPlayer player, float damage, double range, double noise, double noiseMultiplier,
 			double spreadDegrees, double armourPierce) {
+		return fire(player, damage, range, noise, noiseMultiplier, spreadDegrees, armourPierce, AmmoKind.DEF, 0, 0);
+	}
+
+	public static boolean fire(ServerPlayer player, float damage, double range, double noise, double noiseMultiplier,
+			double spreadDegrees, double armourPierce, AmmoKind ammo, double critBonus, double critDamage) {
 		ServerLevel level = (ServerLevel) player.level();
 		Vec3 eye = player.getEyePosition();
 		Vec3 look = applySpread(player, player.getLookAngle(), spreadDegrees);
-		Vec3 end = eye.add(look.scale(range));
+		Vec3 end = level.clip(new ClipContext(eye, eye.add(look.scale(range)),
+				ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player)).getLocation();
 
+		// Broad phase only: the inflated box may include entities the ray never
+		// crosses, so the hit test below decides. Keeping the inflation means a
+		// target whose hitbox straddles the line is still found.
 		AABB box = new AABB(eye, end).inflate(1.0);
 		List<LivingEntity> candidates = level.getEntitiesOfClass(LivingEntity.class, box,
 				e -> e != player && e.isAlive() && player.hasLineOfSight(e));
 
-		candidates.sort(Comparator.comparingDouble(e -> e.distanceToSqr(eye)));
-		if (!candidates.isEmpty()) {
-			LivingEntity target = candidates.get(0);
+		// A shot hits the nearest entity whose hitbox the ray actually crosses,
+		// measured along the ray and never past the weapon's range. Selecting by
+		// distance-to-eye (the old behaviour) let a mob 0.9 blocks off the line
+		// absorb a shot aimed down the line.
+		LivingEntity target = null;
+		Vec3 hit = null;
+		double nearest = Double.MAX_VALUE;
+		double maxRangeSqr = range * range;
+		for (LivingEntity candidate : candidates) {
+			Vec3 point = candidate.getBoundingBox().clip(eye, end).orElse(null);
+			if (point == null) {
+				if (!candidate.getBoundingBox().contains(eye)) {
+					continue;
+				}
+				// The muzzle is already inside the hitbox: point-blank hit.
+				point = eye;
+			}
+			double along = point.distanceToSqr(eye);
+			if (along > maxRangeSqr) {
+				continue;
+			}
+			if (along < nearest) {
+				nearest = along;
+				target = candidate;
+				hit = point;
+			}
+		}
+
+		if (target != null) {
 			// Where the round actually landed decides whether it was a weak point.
-			Vec3 hit = target.getBoundingBox().clip(eye, end)
-					.orElseGet(() -> target.getBoundingBox().getCenter());
 			boolean weakPoint = CriticalHit.isWeakPoint(target, hit);
 			boolean crit = weakPoint
-					|| player.getRandom().nextDouble() < CriticalHit.critChance(player, false);
+					|| player.getRandom().nextDouble() < CriticalHit.critChance(player, false) + critBonus;
 			boolean backstab = CriticalHit.backstabMultiplier(target, player.position()) > 1.0;
-			double multiplier = CriticalHit.multiplier(crit, backstab, CriticalHit.critDamageBonus(player));
-			applyDamage(level, player, target, (float) (damage * multiplier), armourPierce);
+			double multiplier = CriticalHit.multiplier(crit, backstab, CriticalHit.critDamageBonus(player) + critDamage);
+			if (applyDamage(level, player, target, (float) (damage * multiplier), armourPierce) && ammo == AmmoKind.FIRE)
+				target.igniteForSeconds(3);
 			level.sendParticles(crit ? ParticleTypes.CRIT : ParticleTypes.DAMAGE_INDICATOR,
 					hit.x, hit.y, hit.z, crit ? 8 : 4, 0.15, 0.15, 0.15, 0.05);
 			G2xmc.LOGGER.debug("hitscan hit {} crit={} (weak={}) backstab={} x{} = {}",
@@ -135,14 +169,15 @@ public final class Hitscan {
 	 * pipeline read it as melee, so the shield's ranged efficiency and the plate's
 	 * melee efficiency were applied to gunfire.
 	 */
-	private static void applyDamage(ServerLevel level, ServerPlayer player, LivingEntity target, float damage,
+	private static boolean applyDamage(ServerLevel level, ServerPlayer player, LivingEntity target, float damage,
 			double armourPierce) {
 		double clamped = Math.max(0.0, Math.min(1.0, armourPierce));
-		float pierced = (float) Math.floor(damage * clamped);
+		float pierced = clamped == 1.0 ? damage : (float) Math.floor(damage * clamped);
 		float normal = damage - pierced;
+		boolean hit = false;
 		if (pierced >= 1.0f) {
 			DamageSource ap = level.damageSources().source(AP_DAMAGE_TYPE, player);
-			target.hurtServer(level, ap, pierced);
+			hit |= target.hurtServer(level, ap, pierced);
 		} else {
 			normal = damage;
 		}
@@ -150,8 +185,9 @@ public final class Hitscan {
 			// Not AP: vanilla armour still applies to non-combat targets, because
 			// g2_bullet is absent from #minecraft:bypasses_armor.
 			DamageSource bullet = level.damageSources().source(DamageKind.BULLET, player, player);
-			target.hurtServer(level, bullet, normal);
+			hit |= target.hurtServer(level, bullet, normal);
 		}
+		return hit;
 	}
 
 	/**

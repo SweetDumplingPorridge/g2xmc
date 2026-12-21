@@ -57,7 +57,10 @@ public final class WeaponActions {
 			return false;
 		}
 		WeaponDefinition.Mc mc = def.mc();
+		var effects = AttachmentEffects.resolve(def.id(), WeaponAttachments.of(stack));
+		if (!normalizeMagazine(player, stack, def)) return false;
 		int rounds = stack.getOrDefault(G2Components.MAGAZINE, 0);
+		int capacity = effects.magazineCapacity(player, mc.magazine());
 		if (rounds <= 0) {
 			level.playSound(null, player.blockPosition(), SoundEvents.ITEM_BREAK.value(), SoundSource.PLAYERS,
 					0.4f, 1.8f);
@@ -67,10 +70,10 @@ public final class WeaponActions {
 		}
 
 		if (!rateLimited) {
-			player.getCooldowns().addCooldown(stack, mc.fireRateTicks());
+			player.getCooldowns().addCooldown(stack, Math.max(1, (int)Math.round(mc.fireRateTicks() / effects.fireRateWithGear(player))));
 		}
 		stack.set(G2Components.MAGAZINE, rounds - 1);
-		player.sendOverlayMessage(Component.literal("弹匣 " + (rounds - 1) + "/" + mc.magazine()));
+		player.sendOverlayMessage(Component.literal("弹匣 " + (rounds - 1) + "/" + capacity));
 
 		PlayerProfile profile = Profiles.get(player);
 		CharacterState state = profile.current();
@@ -98,12 +101,14 @@ public final class WeaponActions {
 		// noise event rather than into the loudness, so the model (and the debug
 		// readout) can see the base value and the factor separately.
 		WeaponAttachments attachments = WeaponAttachments.of(stack);
-		Hitscan.fire(player, finalDamage, mc.range(), mc.noise(), attachments.noiseMultiplier(), spread,
-				mc.armourPierce());
+		var ammo = WeaponReserve.active(stack);
+		Hitscan.fire(player, finalDamage * dev.g2xmc.data.AmmoPressRules.damage(ammo) * (float) effects.damageScale(),
+				mc.range() * effects.rangeScaleWithGear(player), mc.noise() * effects.noiseScale(), attachments.noiseMultiplier(), spread * effects.spreadScale(),
+				ammo == AmmoKind.AP ? 1.0 : ammo == AmmoKind.HP ? 0.0 : mc.armourPierce(), ammo, effects.critChanceBonus(), effects.critDamage());
 		// The kick is applied after the shot so the round uses the aim the player
 		// had when the trigger was pulled.
 		if (CombatState.isActive(player.getUUID())) {
-			Recoil.apply(player, mc);
+			Recoil.apply(player, effects.recoil(mc));
 		}
 		return true;
 	}
@@ -147,17 +152,20 @@ public final class WeaponActions {
 	 * turns rounds back into material; charging the 1% here as well would tax the
 	 * same rounds twice.
 	 *
-	 * <p>Failure is a no-op: nothing is withdrawn unless the whole top-up can be
-	 * paid for, so a refused reload cannot be used to launder rounds.
+	 * <p>Finite reserves supply as many rounds as remain. No rounds are created
+	 * when the reserve runs short.
 	 *
 	 * @param slot the combat weapon slot ({@code -1} for the held-item path)
 	 */
 	public static boolean reload(ServerLevel level, ServerPlayer player, ItemStack stack, WeaponDefinition def,
 			int slot) {
 		WeaponDefinition.Mc mc = def.mc();
+		var effects = AttachmentEffects.resolve(def.id(), WeaponAttachments.of(stack));
+		if (!normalizeMagazine(player, stack, def)) return false;
 		int rounds = stack.getOrDefault(G2Components.MAGAZINE, 0);
-		if (rounds >= mc.magazine()) {
-			player.sendSystemMessage(Component.literal("弹匣已满（" + rounds + "/" + mc.magazine() + "）"));
+		int capacity = effects.magazineCapacity(player, mc.magazine());
+		if (rounds >= capacity) {
+			player.sendSystemMessage(Component.literal("弹匣已满（" + rounds + "/" + capacity + "）"));
 			return false;
 		}
 		if (!topUp(player, stack, def, slot)) {
@@ -168,7 +176,7 @@ public final class WeaponActions {
 			double reloadBonus = dev.g2xmc.talent.TalentModifiers.value(
 					Profiles.get(player).current(), dev.g2xmc.talent.TalentModifiers.Channel.RELOAD_TIME);
 			int ticks = (int) Math.max(1,
-					Math.round(dev.g2xmc.talent.TalentModifiers.scale(mc.reloadTicks(), reloadBonus)));
+					Math.round(dev.g2xmc.talent.TalentModifiers.scale(mc.reloadTicks() * effects.reloadScale(), reloadBonus)));
 			player.getCooldowns().addCooldown(stack, ticks);
 		}
 		level.playSound(null, player.blockPosition(), SoundEvents.ITEM_PICKUP, SoundSource.PLAYERS, 0.7f, 0.8f);
@@ -181,6 +189,23 @@ public final class WeaponActions {
 	}
 
 	/**
+	 * Moves displaced rounds to the reserve when all of them fit; otherwise keeps
+	 * the existing magazine stock untouched so firing is not blocked and no round
+	 * is swallowed. Reload still stops at the current capacity.
+	 */
+	static boolean normalizeMagazine(ServerPlayer player, ItemStack stack, WeaponDefinition def) {
+		int rounds = stack.getOrDefault(G2Components.MAGAZINE, 0);
+		int capacity = AttachmentEffects.resolve(def.id(), WeaponAttachments.of(stack))
+				.magazineCapacity(player, def.mc().magazine());
+		if (rounds <= capacity) return rounds >= 0;
+		int surplus = rounds - capacity;
+		if (surplus > WeaponReserve.capacity(player, def, stack) - WeaponReserve.of(stack)) return true;
+		WeaponReserve.set(stack, WeaponReserve.of(stack) + surplus);
+		stack.set(G2Components.MAGAZINE, capacity);
+		return true;
+	}
+
+	/**
 	 * Moves the missing rounds from the reserve into the magazine.
 	 *
 	 * <p>Checks the whole transaction before touching the stack, so a failed reload
@@ -189,16 +214,23 @@ public final class WeaponActions {
 	private static boolean topUp(ServerPlayer player, ItemStack stack, WeaponDefinition def,
 			int slot) {
 		WeaponDefinition.Mc mc = def.mc();
+		var effects = AttachmentEffects.resolve(def.id(), WeaponAttachments.of(stack));
 		boolean creative = player.getAbilities().instabuild;
 		int rounds = stack.getOrDefault(G2Components.MAGAZINE, 0);
-		int needed = mc.magazine() - rounds;
-		boolean unlimited = WeaponReserve.unlimited(def, slot);
+		int capacity = effects.magazineCapacity(player, mc.magazine());
+		int needed = capacity - rounds;
+		if (rounds == 0 && WeaponReserve.unlimited(def, slot) && WeaponReserve.of(stack) == 0) {
+			WeaponReserve.select(stack, AmmoKind.DEF);
+		}
+		boolean unlimited = WeaponReserve.unlimited(def, slot, stack);
+		if (!creative && !unlimited && WeaponReserve.of(stack) > 0)
+			needed = Math.min(needed, WeaponReserve.of(stack));
 
 		// A creative player reloads for free, exactly like an unlimited reserve.
 		if (creative || unlimited) {
-			stack.set(G2Components.MAGAZINE, mc.magazine());
+			stack.set(G2Components.MAGAZINE, capacity);
 			player.sendOverlayMessage(Component.literal(
-					"已换弹 " + mc.magazine() + "/" + mc.magazine() + "  " + WeaponReserve.describe(def, stack, slot)));
+					"已换弹 " + capacity + "/" + capacity + "  " + WeaponReserve.describe(player, def, stack, slot)));
 			return true;
 		}
 
@@ -208,9 +240,9 @@ public final class WeaponActions {
 			return false;
 		}
 		WeaponReserve.set(stack, WeaponReserve.of(stack) - needed);
-		stack.set(G2Components.MAGAZINE, mc.magazine());
-		player.sendOverlayMessage(Component.literal("已换弹 " + mc.magazine() + "/" + mc.magazine()
-				+ "  " + WeaponReserve.describe(def, stack, slot)));
+		stack.set(G2Components.MAGAZINE, rounds + needed);
+		player.sendOverlayMessage(Component.literal("已换弹 " + (rounds + needed) + "/" + capacity
+				+ "  " + WeaponReserve.describe(player, def, stack, slot)));
 		return true;
 	}
 }

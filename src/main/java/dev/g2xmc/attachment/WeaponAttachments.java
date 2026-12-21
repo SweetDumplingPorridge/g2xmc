@@ -1,152 +1,248 @@
 package dev.g2xmc.attachment;
 
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.ToDoubleFunction;
 
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.DataResult;
+import com.mojang.serialization.Dynamic;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 
+import dev.g2xmc.player.SchemaCompat;
 import dev.g2xmc.registry.G2Components;
-import io.netty.buffer.ByteBuf;
 import io.netty.handler.codec.DecoderException;
 import net.minecraft.network.RegistryFriendlyByteBuf;
-import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
 
 /**
- * The attachments mounted on one gun stack: at most one muzzle and one optic.
+ * The attachment state of one gun stack. All eight decoded slots coexist.
  *
- * <p>This is the value of the {@code g2xmc:attachments} data component, so it is
- * persisted with the stack and synchronised with it — a gun keeps its
- * attachments through inventory moves, world reloads and dimension changes, and
- * the client sees the same value the server resolved the shot with.
+ * <p>Persistence keeps the legacy {@code muzzle}/{@code optic} keys and adds
+ * {@code laser}/{@code grip}/{@code knife}/{@code butt}/{@code mag}/{@code tripod}.
+ * Keys this build does not own are retained verbatim through
+ * {@link SchemaCompat}, so loading and saving an older or newer stack does not
+ * erase them.
  *
- * <p><b>Empty is the baseline.</b> {@link #EMPTY} carries no fields at all (the
- * codec writes nothing, exactly like a stack that never had the component), and
- * both effect lookups then return {@code 1.0}. Multiplying by {@code 1.0} is
- * exact in IEEE-754, so a gun with no attachments resolves to the same noise,
- * cone and damage numbers it did before this component existed.
+ * <p>The legacy two-identifier constructor remains available for old fixtures.
+ * Known definitions are still checked against their slot. Unknown ids and
+ * numeric decoded-table references are persisted as state only and grant no
+ * effect; effect lookups continue to resolve only real definitions.
  *
- * <p><b>Illegal combinations.</b> An id that this build does not know, or that
- * belongs to the other slot, is refused by both codecs — a {@link DataResult}
- * error in {@link #CODEC} (a hand-edited or out-of-date save) and a
- * {@link DecoderException} in {@link #STREAM_CODEC} (a packet) — and by
- * {@link #with} throwing, which is the programmatic guard the future install UI
- * (S4-4) has to go through. The effect lookups additionally ignore a mis-filed
- * id, so even a record built directly with the canonical constructor cannot
- * apply its bonus to the wrong slot.
- *
- * @param muzzle the id mounted in {@link AttachmentSlot#MUZZLE}, if any
- * @param optic  the id mounted in {@link AttachmentSlot#OPTIC}, if any
+ * <p>Network format is versioned with a magic first byte because the old
+ * two-field stream had no version marker. Decoding still accepts the old
+ * {@code muzzle}, {@code optic} layout.
  */
-public record WeaponAttachments(Optional<Identifier> muzzle, Optional<Identifier> optic) {
-	/** No attachments: the numbers every gun had before S4. */
-	public static final WeaponAttachments EMPTY = new WeaponAttachments(Optional.empty(), Optional.empty());
+public final class WeaponAttachments {
+	private static final int WIRE_MAGIC = 0x47;
+	private static final int WIRE_SLOT_COUNT = 8;
 
-	/**
-	 * Persistence codec. Field names are {@code muzzle} / {@code optic};
-	 * an absent field decodes to {@link Optional#empty()}, so a stack saved
-	 * without attachments and a stack saved as {@code EMPTY} are the same value.
-	 */
-	public static final Codec<WeaponAttachments> CODEC = RecordCodecBuilder.<WeaponAttachments>create(
-			instance -> instance.group(
+	private static final Set<String> KNOWN_FIELDS = Set.of(
+			"laser", "grip", "knife", "butt", "mag", "optic", "muzzle", "tripod");
+
+	private final Optional<Identifier> muzzle;
+	private final Optional<Identifier> optic;
+	private final Optional<Identifier> laser;
+	private final Optional<Identifier> grip;
+	private final Optional<Identifier> knife;
+	private final Optional<Identifier> butt;
+	private final Optional<Identifier> mag;
+	private final Optional<Identifier> tripod;
+
+	/** Set only by the persistence decoder; immutable values copied from it keep the map. */
+	private Map<String, Dynamic<?>> unknownFields;
+
+	/** No attachments. */
+	public static final WeaponAttachments EMPTY =
+			new WeaponAttachments(Optional.empty(), Optional.empty());
+
+	private static final Codec<WeaponAttachments> KNOWN_CODEC =
+			RecordCodecBuilder.<WeaponAttachments>create(instance -> instance.group(
 					Identifier.CODEC.optionalFieldOf("muzzle").forGetter(WeaponAttachments::muzzle),
-					Identifier.CODEC.optionalFieldOf("optic").forGetter(WeaponAttachments::optic))
-				.apply(instance, WeaponAttachments::new))
+					Identifier.CODEC.optionalFieldOf("optic").forGetter(WeaponAttachments::optic),
+					Identifier.CODEC.optionalFieldOf("laser").forGetter(WeaponAttachments::laser),
+					Identifier.CODEC.optionalFieldOf("grip").forGetter(WeaponAttachments::grip),
+					Identifier.CODEC.optionalFieldOf("knife").forGetter(WeaponAttachments::knife),
+					Identifier.CODEC.optionalFieldOf("butt").forGetter(WeaponAttachments::butt),
+					Identifier.CODEC.optionalFieldOf("mag").forGetter(WeaponAttachments::mag),
+					Identifier.CODEC.optionalFieldOf("tripod").forGetter(WeaponAttachments::tripod))
+					.apply(instance, WeaponAttachments::new))
 			.validate(WeaponAttachments::checked);
 
-	/** Two presence flags, then the ids that are present: the wire format itself. */
-	private static final StreamCodec<RegistryFriendlyByteBuf, WeaponAttachments> UNCHECKED_STREAM_CODEC =
-			StreamCodec.composite(
-					ByteBufCodecs.<ByteBuf, Identifier>optional(Identifier.STREAM_CODEC), WeaponAttachments::muzzle,
-					ByteBufCodecs.<ByteBuf, Identifier>optional(Identifier.STREAM_CODEC), WeaponAttachments::optic,
-					WeaponAttachments::new);
+	/** Persistence codec that preserves unknown keys as their original dynamic value. */
+	public static final Codec<WeaponAttachments> CODEC = SchemaCompat.preservingUnknown(
+			KNOWN_CODEC, KNOWN_FIELDS,
+			WeaponAttachments::unknownFields, WeaponAttachments::setUnknownFields);
 
-	/**
-	 * Network codec: the same refusal as {@link #CODEC}, in the only form a stream
-	 * codec has.
-	 *
-	 * <p>There is no {@code DataResult} on the wire, so an unknown or mis-filed id
-	 * arriving in an item-stack sync makes {@code decode} throw a
-	 * {@link DecoderException} — the packet fails while it is being read, before the
-	 * component is installed, instead of installing an id this build cannot resolve
-	 * and relying on the effect lookup to ignore it. Encoding the same illegal value
-	 * is refused as well, so this build cannot send what its own decoder would
-	 * reject. Empty stays legal in both directions — {@link #EMPTY} and an absent
-	 * field are the pre-S4 baseline.
-	 */
-	public static final StreamCodec<RegistryFriendlyByteBuf, WeaponAttachments> STREAM_CODEC = UNCHECKED_STREAM_CODEC
-			.map(WeaponAttachments::decodedOrRejected, WeaponAttachments::encodedOrRejected);
+	/** Versioned eight-slot stream, with read compatibility for the old two-slot stream. */
+	public static final StreamCodec<RegistryFriendlyByteBuf, WeaponAttachments> STREAM_CODEC =
+			new StreamCodec<>() {
+				@Override
+				public WeaponAttachments decode(RegistryFriendlyByteBuf buffer) {
+					int first = buffer.readUnsignedByte();
+					WeaponAttachments value;
 
-	public WeaponAttachments {
-		Objects.requireNonNull(muzzle, "muzzle");
-		Objects.requireNonNull(optic, "optic");
+					if (first == WIRE_MAGIC) {
+						value = EMPTY;
+						for (int code = 0; code < WIRE_SLOT_COUNT; code++) {
+							AttachmentSlot slot = AttachmentSlot.byCode(code);
+							if (slot == null) {
+								throw new DecoderException("Missing attachment slot for wire code " + code);
+							}
+							value = value.replaceSlot(slot, readOptionalId(buffer));
+						}
+					} else if (first <= 1) {
+						// Pre-WP6 stream: optional muzzle, optional optic.
+						Optional<Identifier> oldMuzzle = first == 1
+								? Optional.of(readId(buffer))
+								: Optional.empty();
+						Optional<Identifier> oldOptic = readOptionalId(buffer);
+						value = new WeaponAttachments(oldMuzzle, oldOptic);
+					} else {
+						throw new DecoderException("Unknown attachment wire header " + first);
+					}
+
+					return decodedOrRejected(value);
+				}
+
+				@Override
+				public void encode(RegistryFriendlyByteBuf buffer, WeaponAttachments value) {
+					WeaponAttachments checked = encodedOrRejected(value);
+					buffer.writeByte(WIRE_MAGIC);
+					for (int code = 0; code < WIRE_SLOT_COUNT; code++) {
+						AttachmentSlot slot = AttachmentSlot.byCode(code);
+						writeOptionalId(buffer, checked.get(slot));
+					}
+				}
+			};
+
+	/** Compatibility constructor for old fixtures: muzzle and optic only. */
+	public WeaponAttachments(Optional<Identifier> muzzle, Optional<Identifier> optic) {
+		this(muzzle, optic, Optional.empty(), Optional.empty(), Optional.empty(),
+				Optional.empty(), Optional.empty(), Optional.empty(), Map.of());
 	}
 
-	/** The attachments on {@code stack}, or {@link #EMPTY} when it has none. */
+	private WeaponAttachments(Optional<Identifier> muzzle, Optional<Identifier> optic,
+			Optional<Identifier> laser, Optional<Identifier> grip, Optional<Identifier> knife,
+			Optional<Identifier> butt, Optional<Identifier> mag, Optional<Identifier> tripod) {
+		this(muzzle, optic, laser, grip, knife, butt, mag, tripod, Map.of());
+	}
+
+	private WeaponAttachments(Optional<Identifier> muzzle, Optional<Identifier> optic,
+			Optional<Identifier> laser, Optional<Identifier> grip, Optional<Identifier> knife,
+			Optional<Identifier> butt, Optional<Identifier> mag, Optional<Identifier> tripod,
+			Map<String, Dynamic<?>> unknownFields) {
+		this.muzzle = Objects.requireNonNull(muzzle, "muzzle");
+		this.optic = Objects.requireNonNull(optic, "optic");
+		this.laser = Objects.requireNonNull(laser, "laser");
+		this.grip = Objects.requireNonNull(grip, "grip");
+		this.knife = Objects.requireNonNull(knife, "knife");
+		this.butt = Objects.requireNonNull(butt, "butt");
+		this.mag = Objects.requireNonNull(mag, "mag");
+		this.tripod = Objects.requireNonNull(tripod, "tripod");
+		this.unknownFields = Map.copyOf(Objects.requireNonNull(unknownFields, "unknownFields"));
+	}
+
 	public static WeaponAttachments of(ItemStack stack) {
 		return stack.getOrDefault(G2Components.ATTACHMENTS, EMPTY);
 	}
 
-	/** The id mounted in {@code slot}, if any. */
+	public Optional<Identifier> muzzle() {
+		return muzzle;
+	}
+
+	public Optional<Identifier> optic() {
+		return optic;
+	}
+
+	public Optional<Identifier> laser() {
+		return laser;
+	}
+
+	public Optional<Identifier> grip() {
+		return grip;
+	}
+
+	public Optional<Identifier> knife() {
+		return knife;
+	}
+
+	public Optional<Identifier> butt() {
+		return butt;
+	}
+
+	public Optional<Identifier> mag() {
+		return mag;
+	}
+
+	public Optional<Identifier> tripod() {
+		return tripod;
+	}
+
 	public Optional<Identifier> get(AttachmentSlot slot) {
 		return switch (slot) {
-			case MUZZLE -> this.muzzle;
-			case OPTIC -> this.optic;
+			case MUZZLE -> muzzle;
+			case OPTIC -> optic;
+			case LASER -> laser;
+			case GRIP -> grip;
+			case KNIFE -> knife;
+			case BUTT -> butt;
+			case MAG -> mag;
+			case TRIPOD -> tripod;
 		};
 	}
 
 	public boolean isEmpty() {
-		return this.muzzle.isEmpty() && this.optic.isEmpty();
+		return muzzle.isEmpty() && optic.isEmpty() && laser.isEmpty() && grip.isEmpty()
+				&& knife.isEmpty() && butt.isEmpty() && mag.isEmpty() && tripod.isEmpty();
 	}
 
 	/**
-	 * Mounts {@code id} in {@code slot}, replacing whatever was there.
-	 *
-	 * @throws IllegalArgumentException when the id is unknown to this build or
-	 *                                  belongs to a different slot
+	 * Mounts {@code id} in {@code slot}. A known definition must match the slot;
+	 * decoded numeric references are state-only and may be stored in any slot
+	 * until the catalogue supplies ownership validation.
 	 */
 	public WeaponAttachments with(AttachmentSlot slot, Identifier id) {
+		Objects.requireNonNull(slot, "slot");
+		Objects.requireNonNull(id, "attachment id");
 		Attachment definition = Attachments.byId(id);
 		if (definition == null) {
-			throw new IllegalArgumentException("unknown attachment " + id);
-		}
-		if (definition.slot() != slot) {
+			if (!Attachments.isValidReference(id)) {
+				throw new IllegalArgumentException("unknown attachment " + id);
+			}
+		} else if (definition.slot() != slot) {
 			throw new IllegalArgumentException("attachment " + id + " fits " + definition.slot()
 					+ ", not " + slot);
 		}
-		return switch (slot) {
-			case MUZZLE -> new WeaponAttachments(Optional.of(id), this.optic);
-			case OPTIC -> new WeaponAttachments(this.muzzle, Optional.of(id));
-		};
+		return replaceSlot(slot, Optional.of(id));
 	}
 
-	/** Unmounts whatever sits in {@code slot}; unmounting an empty slot is a no-op. */
 	public WeaponAttachments without(AttachmentSlot slot) {
-		return switch (slot) {
-			case MUZZLE -> new WeaponAttachments(Optional.empty(), this.optic);
-			case OPTIC -> new WeaponAttachments(this.muzzle, Optional.empty());
-		};
+		Objects.requireNonNull(slot, "slot");
+		return replaceSlot(slot, Optional.empty());
 	}
 
-	/**
-	 * Factor on a shot's {@code NoiseBus} loudness: the mounted suppressor's
-	 * value, or {@code 1.0}. Only the muzzle is read — an optic can never make a
-	 * gun quieter.
-	 */
+	private WeaponAttachments replaceSlot(AttachmentSlot slot, Optional<Identifier> value) {
+		return new WeaponAttachments(
+				slot == AttachmentSlot.MUZZLE ? value : muzzle,
+				slot == AttachmentSlot.OPTIC ? value : optic,
+				slot == AttachmentSlot.LASER ? value : laser,
+				slot == AttachmentSlot.GRIP ? value : grip,
+				slot == AttachmentSlot.KNIFE ? value : knife,
+				slot == AttachmentSlot.BUTT ? value : butt,
+				slot == AttachmentSlot.MAG ? value : mag,
+				slot == AttachmentSlot.TRIPOD ? value : tripod,
+				unknownFields);
+	}
+
 	public double noiseMultiplier() {
 		return multiplier(AttachmentSlot.MUZZLE, Attachment::noiseMultiplier);
 	}
 
-	/**
-	 * Factor on the aimed (ADS) cone half-angle: the mounted scope's value, or
-	 * {@code 1.0}. Only the optic is read, and the caller applies it to the ADS
-	 * cone alone so hip fire is untouched.
-	 */
 	public double adsSpreadMultiplier() {
 		return multiplier(AttachmentSlot.OPTIC, Attachment::adsSpreadMultiplier);
 	}
@@ -154,11 +250,17 @@ public record WeaponAttachments(Optional<Identifier> muzzle, Optional<Identifier
 	private double multiplier(AttachmentSlot slot, ToDoubleFunction<Attachment> knob) {
 		Attachment definition = Attachments.byId(get(slot).orElse(null));
 		if (definition == null || definition.slot() != slot) {
-			// Unknown id, or an id filed under the wrong slot by a direct
-			// construction: no effect rather than a wrong effect.
 			return Attachment.MAX_MULTIPLIER;
 		}
 		return knob.applyAsDouble(definition);
+	}
+
+	private Map<String, Dynamic<?>> unknownFields() {
+		return unknownFields;
+	}
+
+	private void setUnknownFields(Map<String, Dynamic<?>> fields) {
+		this.unknownFields = Map.copyOf(fields);
 	}
 
 	private static DataResult<WeaponAttachments> checked(WeaponAttachments value) {
@@ -166,23 +268,22 @@ public record WeaponAttachments(Optional<Identifier> muzzle, Optional<Identifier
 		return rejection == null ? DataResult.success(value) : DataResult.error(() -> rejection);
 	}
 
-	/**
-	 * Why {@code value} is illegal, or {@code null} when it is legal. The single
-	 * source of truth for both codecs, so persistence and the wire cannot drift
-	 * apart on what they accept or on how they phrase the refusal.
-	 */
 	private static String rejection(WeaponAttachments value) {
 		for (AttachmentSlot slot : AttachmentSlot.values()) {
 			Optional<Identifier> id = value.get(slot);
 			if (id.isEmpty()) {
 				continue;
 			}
-			Attachment definition = Attachments.byId(id.get());
+			Identifier identifier = id.get();
+			Attachment definition = Attachments.byId(identifier);
 			if (definition == null) {
-				return "unknown attachment " + id.get();
+				if (!Attachments.isValidReference(identifier)) {
+					return "unknown attachment " + identifier;
+				}
+				continue;
 			}
 			if (definition.slot() != slot) {
-				return "attachment " + id.get() + " fits " + definition.slot() + ", not " + slot;
+				return "attachment " + identifier + " fits " + definition.slot() + ", not " + slot;
 			}
 		}
 		return null;
@@ -191,8 +292,6 @@ public record WeaponAttachments(Optional<Identifier> muzzle, Optional<Identifier
 	private static WeaponAttachments decodedOrRejected(WeaponAttachments value) {
 		String rejection = rejection(value);
 		if (rejection != null) {
-			// Netty's own failure type for a rejected packet: the sync is dropped
-			// instead of installing an attachment this build cannot resolve.
 			throw new DecoderException("Rejected weapon attachments: " + rejection);
 		}
 		return value;
@@ -204,5 +303,40 @@ public record WeaponAttachments(Optional<Identifier> muzzle, Optional<Identifier
 			throw new IllegalStateException("Refusing to send illegal weapon attachments: " + rejection);
 		}
 		return value;
+	}
+
+	private static Identifier readId(RegistryFriendlyByteBuf buffer) {
+		return Identifier.STREAM_CODEC.decode(buffer);
+	}
+
+	private static Optional<Identifier> readOptionalId(RegistryFriendlyByteBuf buffer) {
+		return buffer.readBoolean() ? Optional.of(readId(buffer)) : Optional.empty();
+	}
+
+	private static void writeOptionalId(RegistryFriendlyByteBuf buffer, Optional<Identifier> id) {
+		buffer.writeBoolean(id.isPresent());
+		if (id.isPresent()) {
+			Identifier.STREAM_CODEC.encode(buffer, id.get());
+		}
+	}
+
+	@Override
+	public boolean equals(Object other) {
+		if (this == other) {
+			return true;
+		}
+		if (!(other instanceof WeaponAttachments that)) {
+			return false;
+		}
+		return muzzle.equals(that.muzzle) && optic.equals(that.optic)
+				&& laser.equals(that.laser) && grip.equals(that.grip)
+				&& knife.equals(that.knife) && butt.equals(that.butt)
+				&& mag.equals(that.mag) && tripod.equals(that.tripod)
+				&& unknownFields.equals(that.unknownFields);
+	}
+
+	@Override
+	public int hashCode() {
+		return Objects.hash(muzzle, optic, laser, grip, knife, butt, mag, tripod, unknownFields);
 	}
 }
