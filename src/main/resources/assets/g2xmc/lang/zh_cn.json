@@ -1,4 +1,6 @@
 {
+	"menu.g2xmc.workstation.repair": "修理胸甲（%s 信用点）",
+	"menu.g2xmc.workstation.level": "当前角色提升一级（%s 科研点）",
 	"menu.g2xmc.workstation": "工作方块",
 	"menu.g2xmc.workstation.kind.market": "狸猫超市",
 	"menu.g2xmc.workstation.kind.warehouse": "仓库",

@@ -1,4 +1,6 @@
 {
+	"menu.g2xmc.workstation.repair": "Repair equipped armor (%s credits)",
+	"menu.g2xmc.workstation.level": "Gain one character level (%s research points)",
 	"menu.g2xmc.workstation": "Workstation",
 	"menu.g2xmc.workstation.kind.market": "Raccoon Market",
 	"menu.g2xmc.workstation.kind.warehouse": "Warehouse",

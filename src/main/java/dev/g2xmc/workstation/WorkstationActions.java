@@ -31,7 +31,8 @@ public final class WorkstationActions {
 			case MARKET -> TanukiShop.size(player);
 			case WAREHOUSE -> PersonalStorage.size(player);
 			case RESPEC -> RespecStation.size(player);
-			case WEAPON, ARMOR -> GearWorkbenchActions.size(player);
+			case WEAPON -> GearWorkbenchActions.size(player);
+			case ARMOR -> ArmorStationActions.size(player);
 			case BOARD -> CommissionBoard.size(player);
 		};
 	}
@@ -45,7 +46,8 @@ public final class WorkstationActions {
 			case MARKET -> TanukiShop.label(player, index);
 			case WAREHOUSE -> PersonalStorage.label(player, index);
 			case RESPEC -> RespecStation.label(player, index);
-			case WEAPON, ARMOR -> GearWorkbenchActions.label(player, workbench.id(), index);
+			case WEAPON -> GearWorkbenchActions.label(player, workbench.id(), index);
+			case ARMOR -> ArmorStationActions.label(player, index);
 			case BOARD -> CommissionBoard.label(player, index);
 		};
 	}
@@ -62,7 +64,8 @@ public final class WorkstationActions {
 			case MARKET -> TanukiShop.apply(player, index);
 			case WAREHOUSE -> PersonalStorage.apply(player, index);
 			case RESPEC -> RespecStation.apply(player, index);
-			case WEAPON, ARMOR -> GearWorkbenchActions.apply(player, workbench.id(), index);
+			case WEAPON -> GearWorkbenchActions.apply(player, workbench.id(), index);
+			case ARMOR -> ArmorStationActions.apply(player, index);
 			case BOARD -> CommissionBoard.apply(player, index);
 		};
 	}
