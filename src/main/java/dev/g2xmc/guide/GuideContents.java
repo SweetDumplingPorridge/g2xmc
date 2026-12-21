@@ -38,8 +38,8 @@ public final class GuideContents {
 			new Chapter("combat", Status.AVAILABLE),
 			new Chapter("test_gear", Status.ADMIN),
 			new Chapter("ammo", Status.PARTIAL),
-			new Chapter("gear", Status.PARTIAL),
-			new Chapter("economy", Status.PARTIAL),
+			new Chapter("gear", Status.ADMIN),
+			new Chapter("economy", Status.ADMIN),
 			new Chapter("bosses", Status.UNIMPLEMENTED),
 			new Chapter("hud", Status.PARTIAL));
 

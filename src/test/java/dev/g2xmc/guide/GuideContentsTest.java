@@ -51,6 +51,14 @@ final class GuideContentsTest {
 					assertTrue(combat.matches("(?s).*(?<![a-zA-Z])" + key + "(?![a-zA-Z]).*"), locale + ": " + key);
 				}
 				assertTrue(combat.contains(locale.equals("en_us") ? "hotbar" : "快捷栏"), locale);
+				boolean en = locale.equals("en_us");
+				assertTrue(combat.contains(en ? "C switches weapons" : "C 切换武器"), locale);
+				String kit = entries.get("guide.g2xmc.test_gear.body").getAsString();
+				assertTrue(kit.contains("/g2 gear open") && kit.contains("12"), locale);
+				assertTrue(entries.get("guide.g2xmc.start.body").getAsString()
+						.contains(en ? "before creating the world" : "再创建世界"), locale);
+				assertTrue(entries.get("guide.g2xmc.economy.body").getAsString()
+						.contains(en ? "Rerolls keep claimed jobs" : "重掷保留已领取项"), locale);
 			}
 		}
 	}
