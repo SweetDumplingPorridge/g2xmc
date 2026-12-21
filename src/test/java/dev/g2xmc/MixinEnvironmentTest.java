@@ -28,7 +28,7 @@ import com.google.gson.JsonParser;
  * inside the physical client, so putting the mixin in a config declared as
  * {@code environment: server} silently disables S2 there while dedicated-server
  * GameTests still pass. This test pins the split: the food mixin loads on both sides,
- * and the packet-listener mixin (which needs a real server connection) stays server-only.
+ * and the packet listener also runs on the integrated server.
  */
 class MixinEnvironmentTest {
 	private static final String FOOD_MIXIN = "dev.g2xmc.mixin.server.FoodDataMixin";
@@ -64,21 +64,20 @@ class MixinEnvironmentTest {
 	}
 
 	@Test
-	void thePacketListenerMixinStaysServerOnly() throws IOException {
+	void thePacketListenerMixinCoversBothLogicalServersOnce() throws IOException {
 		JsonObject mod = read("fabric.mod.json");
-		boolean found = false;
+		int registrations = 0;
 		for (JsonElement element : mod.getAsJsonArray("mixins")) {
 			Entry config = entry(element);
 			JsonObject mixins = read(config.config());
-			if (!classNames(mixins).contains("ServerGamePacketListenerMixin")) {
-				continue;
+			for (String name : classNames(mixins)) {
+				if (!PACKET_MIXIN.equals(mixins.get("package").getAsString() + "." + name)) continue;
+				registrations++;
+				assertEquals("*", config.environment());
+				assertTrue(contains(mixins, "mixins", name));
 			}
-			found = true;
-			assertEquals("server", config.environment(),
-					"ServerGamePacketListenerMixin needs a real server connection; keep it server-only");
-			assertEquals("dev.g2xmc.mixin.server", mixins.get("package").getAsString());
 		}
-		assertTrue(found, "ServerGamePacketListenerMixin must be registered in a mixin config");
+		assertEquals(1, registrations);
 	}
 
 	/**
