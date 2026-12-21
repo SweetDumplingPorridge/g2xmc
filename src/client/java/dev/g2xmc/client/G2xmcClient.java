@@ -133,12 +133,15 @@ public final class G2xmcClient implements ClientModInitializer {
 				NoiseHudOverlay.create());
 		ItemTooltipCallback.EVENT.register((stack, context, flag, lines) -> {
 			EquipmentQuality.of(stack).ifPresent(quality ->
-					lines.add(net.minecraft.network.chat.Component.literal(
-							"品质：" + quality.display())
+					lines.add(Component.translatable("tooltip.g2xmc.gear.quality",
+							Component.translatable(quality.translationKey()))
 							.withStyle(style -> style.withColor(quality.color()))));
-			EquipmentAffix.of(stack).ifPresent(affix ->
-					lines.add(net.minecraft.network.chat.Component.literal(
-							"词条：" + affix.display())));
+			dev.g2xmc.equipment.EquipmentTooltip.append(stack, lines);
+			if (!stack.has(dev.g2xmc.registry.G2Components.GEAR_ROLL)) {
+				EquipmentAffix.of(stack).ifPresent(affix ->
+						lines.add(Component.translatable("tooltip.g2xmc.gear.legacy_affix",
+								affix.vitality())));
+			}
 			int globalId = dev.g2xmc.registry.G2Items.catalogueId(stack.getItem());
 			if (dev.g2xmc.loot.S08FoodTooltip.isListed(globalId)) {
 				int special003Level = dev.g2xmc.client.screen.ClientTalent.snapshot().levels().stream()
