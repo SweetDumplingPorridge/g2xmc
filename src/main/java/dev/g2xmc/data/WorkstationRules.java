@@ -64,6 +64,6 @@ public final class WorkstationRules {
 		JsonElement e = o == null ? null : o.get(key);
 		if (e == null || !e.isJsonPrimitive() || !e.getAsJsonPrimitive().isNumber()) return fallback;
 		double raw = e.getAsDouble();
-		return Double.isFinite(raw) && raw >= 0.0 ? raw : fallback;
+		return Double.isFinite(raw) && raw > 0.0 && raw <= Integer.MAX_VALUE ? raw : fallback;
 	}
 }

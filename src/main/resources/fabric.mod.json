@@ -108,6 +108,7 @@
       "dev.g2xmc.block.EconomyRewardChannelsGameTest",
       "dev.g2xmc.player.ResearchGameTest",
       "dev.g2xmc.equipment.GearAwarenessGameTest",
+      "dev.g2xmc.block.CommissionTalentGameTest",
       "dev.g2xmc.equipment.GearFactoryGameTest",
       "dev.g2xmc.equipment.WornGearGameTest",
       "dev.g2xmc.loot.GearLootGameTest",

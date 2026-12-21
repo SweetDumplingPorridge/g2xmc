@@ -256,16 +256,17 @@ public final class Disassembly {
 				continue;
 			}
 			any = true;
-			long amount = RecycleAmount.of(stack);
-			if (amount <= 0) {
+			long base = RecycleAmount.of(stack);
+			if (base <= 0) {
 				continue;
 			}
+			long amount = DisassemblyMachineBlockEntity.scrapWithGear(player, stack, base);
 			if (!canHold(player, amount)) {
 				return new Result(Status.BALANCE_FULL, 0, 0);
 			}
 			String itemId = BuiltInRegistries.ITEM.getKey(stack.getItem()).toString();
 			ledger.putPending(requestId, new DisassemblyLedger.Pending(
-					itemId, slot, 1, amount, amount,
+					itemId, slot, 1, base, amount,
 					DisassemblyLedger.MACHINE_SOURCE, machinePos.asLong()));
 			return new Result(Status.PREPARED, 1, amount);
 		}
@@ -288,7 +289,7 @@ public final class Disassembly {
 		ItemStack stack = machine.getItem(pending.slot());
 		if (expected == null || stack.isEmpty() || !stack.is(expected)
 				|| stack.getCount() < pending.count()
-				|| RecycleAmount.of(stack) != pending.scrap()) {
+				|| RecycleAmount.of(stack) != pending.scrapPerItem()) {
 			ledger.removePending(requestId);
 			return new Result(Status.INVALID_INPUT, 0, 0);
 		}
