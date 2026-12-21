@@ -118,6 +118,11 @@ public final class G2Items {
 	 * turns material back into a weapon's reserve. It is therefore a carrier, not a
 	 * currency: it can be traded or lost like any item, while the points cannot.
 	 */
+	static {
+		for (var row : dev.g2xmc.data.AttachmentRules.entries())
+			register(Attachments.original(row.attachId()).getPath(), Item::new, new Item.Properties().stacksTo(16));
+	}
+
 	public static final Item AMMO_RECYCLABLE = register("ammo_recyclable",
 			Item::new, new Item.Properties().stacksTo(64));
 

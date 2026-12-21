@@ -194,10 +194,13 @@ public final class WeaponSlots {
 			player.sendOverlayMessage(Component.literal(refusal));
 			return false;
 		}
+		ItemStack incoming = held.copy();
+		if (incoming.getItem() instanceof GunItem gun
+				&& !WeaponActions.normalizeMagazine(incoming, gun.definition())) return false;
 		if (previous.getItem() instanceof GunItem) {
 			WeaponReserve.unload(player, previous);
 		}
-		profile.loadout = profile.loadout.with(slot, held.copy());
+		profile.loadout = profile.loadout.with(slot, incoming);
 		player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, previous.copy());
 		CombatSyncPayload.send(player);
 		return true;
@@ -220,6 +223,9 @@ public final class WeaponSlots {
 			player.sendOverlayMessage(Component.literal(refusal));
 			return false;
 		}
+		ItemStack incoming = stack.copy();
+		if (incoming.getItem() instanceof GunItem gun
+				&& !WeaponActions.normalizeMagazine(incoming, gun.definition())) return false;
 		ItemStack previous = profile.loadout.get(slot);
 		if (!previous.isEmpty()) {
 			if (previous.getItem() instanceof GunItem) {
@@ -230,7 +236,7 @@ public final class WeaponSlots {
 				player.drop(returning, false);
 			}
 		}
-		profile.loadout = profile.loadout.with(slot, stack.copy());
+		profile.loadout = profile.loadout.with(slot, incoming);
 		CombatSyncPayload.send(player);
 		return true;
 	}
@@ -273,7 +279,8 @@ public final class WeaponSlots {
 			player.sendOverlayMessage(Component.literal("倒地中只能用副武器"));
 			return false;
 		}
-		int cooldown = gun.definition().mc().fireRateTicks();
+		var effects = AttachmentEffects.resolve(gun.definition().id(), dev.g2xmc.attachment.WeaponAttachments.of(stack));
+		int cooldown = Math.max(1, (int)Math.round(gun.definition().mc().fireRateTicks() / effects.fireRate()));
 		if (!FireRateGate.tryFire(player.getUUID(), now, slot, cooldown)) {
 			return false;
 		}
@@ -395,7 +402,9 @@ public final class WeaponSlots {
 				if (refusal(slot, candidate, sidearms) != null || containsSameGun(loadout, candidate)) {
 					continue;
 				}
-				loadout = loadout.with(slot, candidate.copy());
+				ItemStack incoming = candidate.copy();
+				if (!WeaponActions.normalizeMagazine(incoming, ((GunItem) candidate.getItem()).definition())) continue;
+				loadout = loadout.with(slot, incoming);
 				inventory.removeItem(i, candidate.getCount());
 				assigned++;
 				break;

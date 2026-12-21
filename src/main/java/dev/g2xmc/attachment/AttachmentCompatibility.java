@@ -46,6 +46,12 @@ public final class AttachmentCompatibility {
 		if (attachment == null) {
 			return false;
 		}
+		var number = Attachments.originalNumber(attachment.id());
+		if (number.isPresent()) {
+			return dev.g2xmc.data.AttachmentRules.entries().stream().anyMatch(row ->
+					row.attachId() == number.getAsInt() && row.slot() == attachment.slot()
+					&& row.weapons().contains(gunItem.definition().id()));
+		}
 		return slotsFor(gunItem.definition().id()).contains(attachment.slot());
 	}
 }

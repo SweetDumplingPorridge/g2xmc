@@ -3,12 +3,16 @@ package dev.g2xmc.attachment;
 import java.util.Objects;
 import java.util.Optional;
 
+import dev.g2xmc.combat.AttachmentEffects;
 import dev.g2xmc.combat.GunItem;
+import dev.g2xmc.combat.WeaponReserve;
+import dev.g2xmc.data.WeaponDefinition;
 import dev.g2xmc.registry.G2Components;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.component.ItemContainerContents;
 
 /**
  * Server-side install / remove of weapon attachments (S4-4a).
@@ -82,7 +86,10 @@ public final class AttachmentInstall {
 		SLOT_OCCUPIED,
 		/** Unmounting a slot that holds nothing. */
 		NO_ATTACHMENT,
-		/** Unmounting would have nowhere to put the part, so nothing changed. */
+		/**
+		 * Unmounting would have nowhere to put the part or its displaced rounds,
+		 * so nothing changed.
+		 */
 		INVENTORY_FULL,
 		/** The gun's per-weapon whitelist does not allow this attachment slot (D120). */
 		INCOMPATIBLE_GUN
@@ -157,7 +164,7 @@ public final class AttachmentInstall {
 			// must not consume the part or write the attachments component.
 			return Result.done(Outcome.INCOMPATIBLE_GUN, definition);
 		}
-		if (!hasDefaultComponents(attachment)) {
+		if (Attachments.originalNumber(definition.id()).isEmpty() && !hasDefaultComponents(attachment)) {
 			// Only the id is stored and unmounting rebuilds a default stack, so a
 			// named or enchanted part would come back altered. Refuse before either
 			// mutation: the pile keeps every component it had and the gun is
@@ -171,6 +178,11 @@ public final class AttachmentInstall {
 		// Both mutations are last and cannot fail: the value is legal by the
 		// construction above, and a stack of at least one part is what was checked.
 		gun.set(G2Components.ATTACHMENTS, mounted.with(slot, definition.id()));
+		if (Attachments.originalNumber(definition.id()).isPresent()) {
+			var parts = parts(gun);
+			parts.set(slot.code(), attachment.copyWithCount(1));
+			gun.set(G2Components.PARTS, ItemContainerContents.fromItems(parts));
+		}
 		attachment.shrink(1);
 		return Result.done(Outcome.INSTALLED, definition);
 	}
@@ -206,7 +218,11 @@ public final class AttachmentInstall {
 		if (definition == null) {
 			return Result.refused(Outcome.UNKNOWN_ATTACHMENT);
 		}
-		ItemStack returned = AttachmentItems.stackOf(definition);
+		var parts = parts(gun);
+		ItemStack returned = parts.get(slot.code());
+		if (returned.isEmpty()) returned = AttachmentItems.stackOf(definition);
+		else if (AttachmentItems.of(returned) != definition || returned.getCount() != 1)
+			return Result.refused(Outcome.UNKNOWN_ATTACHMENT);
 		if (returned.isEmpty()) {
 			return Result.refused(Outcome.UNKNOWN_ATTACHMENT);
 		}
@@ -214,11 +230,36 @@ public final class AttachmentInstall {
 		if (target == Inventory.NOT_FOUND_INDEX) {
 			return Result.refused(Outcome.INVENTORY_FULL);
 		}
+		WeaponAttachments remaining = mounted.without(slot);
+		int overflow = 0;
+		if (slot == AttachmentSlot.MAG) {
+			WeaponDefinition definitionOfGun = ((GunItem) gun.getItem()).definition();
+			int loaded = gun.getOrDefault(G2Components.MAGAZINE, 0);
+			int capacity = AttachmentEffects.resolve(definitionOfGun.id(), remaining)
+					.magazineCapacity(definitionOfGun.mc().magazine());
+			overflow = Math.max(0, loaded - capacity);
+			if (overflow > 0
+					&& WeaponReserve.capacity(definitionOfGun, gun) - WeaponReserve.of(gun) < overflow) {
+				return Result.refused(Outcome.INVENTORY_FULL);
+			}
+		}
+		// Move displaced rounds before shrinking the magazine. If anything is
+		// interrupted between these statements, the worst case is a temporary
+		// duplicate rather than lost ammunition; capacity was checked above.
+		if (overflow > 0) {
+			int loaded = gun.getOrDefault(G2Components.MAGAZINE, 0);
+			WeaponReserve.set(gun, WeaponReserve.of(gun) + overflow);
+			gun.set(G2Components.MAGAZINE, loaded - overflow);
+		}
 		// Room was found above, so neither line below can fail. Handing the part back
 		// first means the worst imaginable interleaving duplicates a part instead of
 		// deleting one.
 		addToSlot(player.getInventory(), target, returned);
-		gun.set(G2Components.ATTACHMENTS, mounted.without(slot));
+		gun.set(G2Components.ATTACHMENTS, remaining);
+		if (!parts.get(slot.code()).isEmpty()) {
+			parts.set(slot.code(), ItemStack.EMPTY);
+			gun.set(G2Components.PARTS, ItemContainerContents.fromItems(parts));
+		}
 		return Result.done(Outcome.REMOVED, definition);
 	}
 
@@ -256,6 +297,12 @@ public final class AttachmentInstall {
 	 * preferred, so unmounting a part the player already carries does not consume
 	 * a fresh slot.
 	 */
+	private static net.minecraft.core.NonNullList<ItemStack> parts(ItemStack gun) {
+		var items = net.minecraft.core.NonNullList.withSize(8, ItemStack.EMPTY);
+		gun.getOrDefault(G2Components.PARTS, ItemContainerContents.EMPTY).copyInto(items);
+		return items;
+	}
+
 	private static int roomFor(Player player, ItemStack one) {
 		Inventory inventory = player.getInventory();
 		for (int slot = 0; slot < Inventory.INVENTORY_SIZE; slot++) {
