@@ -21,8 +21,8 @@ public final class CombatBackpackNetwork {
 		PayloadTypeRegistry.serverboundPlay().register(EatPayload.TYPE, EatPayload.CODEC);
 		PayloadTypeRegistry.serverboundPlay().register(PickupPayload.TYPE, PickupPayload.CODEC);
 		PayloadTypeRegistry.serverboundPlay().register(EmergencyPayload.TYPE, EmergencyPayload.CODEC);
-		// Only announce receivers to pilot participants. The client leaves E to
-		// vanilla on all other connections rather than swallowing the key.
+		// Only advertise I to pilot participants at join. Recheck authorization
+		// on every request, including after a permission change.
 		ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
 			if (CombatBackpack.clientEntryAllowed(handler.player)) {
 				ServerPlayNetworking.registerReceiver(handler, OpenPayload.TYPE,

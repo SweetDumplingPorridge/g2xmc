@@ -498,7 +498,7 @@ public final class CombatBackpackScreen extends AbstractContainerScreen<CombatBa
 		}
 		g.text(font, clip(status, Math.max(0, tr - tx)), tx, ey + 9, color, false);
 		int closeX = tr + 8;
-		g.text(font, clip(text("close"), Math.max(0, p.x() + p.width() - 8 - closeX)),
+		g.text(font, clip(text(progress == null ? "close_only" : "close"), Math.max(0, p.x() + p.width() - 8 - closeX)),
 				closeX, ey + 5, SUB, false);
 		if (hover && !stack.isEmpty()) {
 			g.setTooltipForNextFrame(font, stack, mouseX, mouseY);

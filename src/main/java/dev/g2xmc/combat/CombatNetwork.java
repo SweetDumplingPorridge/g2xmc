@@ -51,10 +51,11 @@ public final class CombatNetwork {
 			}
 			// ADS is the one part of firing the design denies while downed.
 			case CombatActionPayload.AIM -> {
-				if (!ActionGate.canAim(player)) {
-					return;
+				// Ten's right click draws a sidearm. It never raises the sights.
+				boolean draw = slot == 1 && ShootingPassives.selectsSidearmOnAim(player);
+				if (draw ? ActionGate.canSelectSlot(player, WeaponLoadout.SIDEARM) : ActionGate.canAim(player)) {
+					WeaponSlots.aim(player, slot != 0);
 				}
-				WeaponSlots.aim(player, slot != 0);
 			}
 			// Everything else is a normal-mode action: a downed or dead player
 			// cannot do it.
@@ -94,6 +95,9 @@ public final class CombatNetwork {
 			case CombatActionPayload.CYCLE -> WeaponSwap.cycle(player, slot < 0);
 			case CombatActionPayload.MEDICINE -> {
 				if (slot == 0 && CombatHandPolicy.isManagedPlayer(player)) EmergencyTreatment.start(player);
+			}
+			case CombatActionPayload.FOOD -> {
+				if (slot == 0 && CombatHandPolicy.isManagedPlayer(player)) CombatEating.startFood(player);
 			}
 			default -> { }
 		}

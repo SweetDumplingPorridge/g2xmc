@@ -40,6 +40,19 @@ public abstract class ServerGamePacketListenerMixin {
 	@Shadow
 	public ServerPlayer player;
 
+	// Fabric has no cancellable sprint-start event. Check after vanilla's server thread handoff.
+	@Inject(method = "handlePlayerCommand(Lnet/minecraft/network/protocol/game/ServerboundPlayerCommandPacket;)V", at = @At(value = "INVOKE",
+			target = "Lnet/minecraft/network/protocol/PacketUtils;ensureRunningOnSameThread(Lnet/minecraft/network/protocol/Packet;Lnet/minecraft/network/PacketListener;Lnet/minecraft/server/level/ServerLevel;)V",
+			shift = At.Shift.AFTER), cancellable = true)
+	private void g2xmc$guardPreventsSprint(net.minecraft.network.protocol.game.ServerboundPlayerCommandPacket packet,
+			CallbackInfo info) {
+		if (packet.getAction() == net.minecraft.network.protocol.game.ServerboundPlayerCommandPacket.Action.START_SPRINTING
+				&& dev.g2xmc.skill.MmjKit.guarding(player)) {
+			player.setSprinting(false);
+			info.cancel();
+		}
+	}
+
 	@Inject(method = "handleSetCarriedItem", at = @At(value = "INVOKE",
 			target = "Lnet/minecraft/network/protocol/PacketUtils;ensureRunningOnSameThread(Lnet/minecraft/network/protocol/Packet;Lnet/minecraft/network/PacketListener;Lnet/minecraft/server/level/ServerLevel;)V",
 			shift = At.Shift.AFTER), cancellable = true)

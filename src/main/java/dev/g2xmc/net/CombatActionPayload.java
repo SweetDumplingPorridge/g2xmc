@@ -14,7 +14,7 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
  *
  * @param action one of {@link #TOGGLE}, {@link #FIRE}, {@link #RELOAD},
  *               {@link #ASSIGN_HELD}, {@link #SELECT}, {@link #AIM},
- *               {@link #MELEE}, {@link #CYCLE}, {@link #MEDICINE}
+ *               {@link #MELEE}, {@link #CYCLE}, {@link #MEDICINE}, {@link #FOOD}
  * @param slot   weapon slot for slot-scoped actions; ignored otherwise
  */
 public record CombatActionPayload(int action, int slot) implements CustomPacketPayload {
@@ -33,6 +33,8 @@ public record CombatActionPayload(int action, int slot) implements CustomPacketP
 	public static final int HOLSTER = 8;
 	/** Use the player's emergency slot. No inventory index is accepted. */
 	public static final int MEDICINE = 9;
+	/** Eat the first eligible food in 0..35. No inventory index is accepted. */
+	public static final int FOOD = 10;
 
 	public static final CustomPacketPayload.Type<CombatActionPayload> TYPE = new CustomPacketPayload.Type<>(
 			G2xmc.id("combat_action"));

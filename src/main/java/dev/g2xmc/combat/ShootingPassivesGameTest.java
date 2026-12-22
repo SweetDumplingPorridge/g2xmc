@@ -336,4 +336,30 @@ public final class ShootingPassivesGameTest {
 		}
 		helper.succeed();
 	}
+
+	@GameTest(maxTicks = 40)
+	public void forcedSwitchDropsAimAndDownedTenCanStillDrawTheRevolver(GameTestHelper helper) {
+		ServerPlayer player = fresh(helper, "mmj");
+		try {
+			helper.assertTrue(WeaponSlots.assign(player, 0, new ItemStack(G2Items.LIGHT_PISTOL)), "main gun");
+			WeaponSlots.setCombat(player, true);
+			WeaponSwap.equip(player, 0);
+			helper.assertTrue(WeaponSlots.aim(player, true) && AimState.isAiming(player), "raised sights");
+			helper.assertTrue(dev.g2xmc.character.CharacterSwitch.switchTo(player, "ten", true)
+					== dev.g2xmc.character.CharacterSwitch.Result.SWITCHED, "admin switch to Ten");
+			helper.assertFalse(AimState.isAiming(player), "forced switch must drop the previous character's ADS");
+			helper.assertTrue(WeaponSwap.activeSlot(player) == 0, "main weapon stays selected");
+			helper.assertTrue(Downed.enter(player), "downed");
+			CombatNetwork.handle(player, new dev.g2xmc.net.CombatActionPayload(
+					dev.g2xmc.net.CombatActionPayload.AIM, 1));
+			helper.assertTrue(WeaponSwap.activeSlot(player) == WeaponLoadout.SIDEARM,
+					"Ten's right click selects her sidearm even when downed");
+			helper.assertFalse(AimState.isAiming(player), "no downed ADS");
+		} finally {
+			Downed.clear(player.getUUID());
+			Downed.unrestrict(player);
+			cleanup(player);
+		}
+		helper.succeed();
+	}
 }

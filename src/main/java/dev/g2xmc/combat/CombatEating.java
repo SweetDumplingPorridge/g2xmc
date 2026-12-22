@@ -17,8 +17,8 @@ import net.minecraft.world.item.component.Consumable;
  *
  * <p>Combat mode locks hand item use; this is the server-side skeleton that lets a
  * confirmed inventory session eat an item from a slot instead. It does <b>not</b>
- * open a session or send progress on its own: the player-facing entry is S3c, and
- * until then only the admin {@code /g2 eat <slot>} test command starts a request.
+ * open a session or send progress on its own: starts come from the backpack menu,
+ * the admin {@code /g2 eat} probe, or the Y hotkey ({@link #startFood}).
  *
  * <p>The client's slot/item are hints only. The item is re-read from the
  * server-authoritative inventory and compared with the snapshot taken when the eat
@@ -78,7 +78,10 @@ public final class CombatEating {
 	 * what closes that gap (D80/D91).
 	 */
 	private record Session(int slot, ItemStack source, ItemStack snapshot, int remainingTicks, int totalTicks,
-			UUID requestId, CombatBackpackMenu menu, long slotVersion) {
+			UUID requestId, CombatBackpackMenu menu, long slotVersion, boolean debugBackpack) {
+		Session withRemaining(int ticks) {
+			return new Session(slot, source, snapshot, ticks, totalTicks, requestId, menu, slotVersion, debugBackpack);
+		}
 	}
 
 	private static final Map<UUID, Session> SESSIONS = new HashMap<>();
@@ -93,7 +96,7 @@ public final class CombatEating {
 	// dedicated attachment and must never be serialized as a food progress slot.
 	static boolean beginTreatment(ServerPlayer player, ItemStack snapshot, int duration, long version) {
 		return SESSIONS.putIfAbsent(player.getUUID(), new Session(-1, snapshot, snapshot, duration,
-				duration, null, null, version)) == null;
+				duration, null, null, version, false)) == null;
 	}
 
 	static boolean treating(ServerPlayer player) {
@@ -104,6 +107,13 @@ public final class CombatEating {
 	static int treatmentTotal(ServerPlayer player) {
 		Session session = SESSIONS.get(player.getUUID());
 		return session != null && session.slot() < 0 ? session.totalTicks() : 0;
+	}
+
+	// The debug menu, T and Y all lack a real menu reference. Only the debug
+	// command owns a TTL. Closing that session cannot end a hotkey action.
+	static void debugBackpackEnded(ServerPlayer player) {
+		Session session = SESSIONS.get(player.getUUID());
+		if (session != null && session.debugBackpack()) cancel(player, Cancel.SESSION_ENDED);
 	}
 
 	private CombatEating() {
@@ -127,23 +137,39 @@ public final class CombatEating {
 	 * starting a second eat. The expected item is a hint only.
 	 */
 	public static Start start(ServerPlayer player, int slot, UUID requestId, String expectedItem) {
-		return startIn(player, null, slot, requestId, expectedItem);
+		return startIn(player, null, slot, requestId, expectedItem, true);
 	}
 
 	static Start startMenu(ServerPlayer player, CombatBackpackMenu menu, int slot, UUID requestId) {
-		return startIn(player, menu, slot, requestId, "");
+		return startIn(player, menu, slot, requestId, "", true);
+	}
+
+	/** Y hotkey: first eligible food in 0..35 without requiring the admin backpack. */
+	public static Start startFood(ServerPlayer player) {
+		UUID requestId = UUID.randomUUID();
+		Start result = Start.NO_ITEM;
+		// startIn commits only after every per-slot check passes, so failed slots leave no state.
+		for (int slot = 0; slot <= MAX_SLOT; slot++) {
+			result = startIn(player, null, slot, requestId, "", false);
+			switch (result) {
+				case NO_ITEM, NOT_FOOD, COOLDOWN, REFUSED_FULL -> { }
+				default -> { return result; }
+			}
+		}
+		return result;
 	}
 
 	private static Start startIn(ServerPlayer player, CombatBackpackMenu menu, int slot, UUID requestId,
-			String expectedItem) {
+			String expectedItem, boolean requireBackpack) {
 		UUID id = player.getUUID();
-		if (!CombatState.isActive(id) || !player.isAlive() || player.isSpectator()) {
+		if (!CombatState.isActive(id) || !player.isAlive() || player.isSpectator()
+				|| dev.g2xmc.skill.YukKit.restricted(player)) {
 			return Start.NOT_IN_COMBAT;
 		}
 		if (Downed.isDowned(player)) {
 			return Start.DOWNED;
 		}
-		if (menu == null ? !CombatBackpack.isOpen(player) : !menu.stillValid(player)) {
+		if (requireBackpack && (menu == null ? !CombatBackpack.isOpen(player) : !menu.stillValid(player))) {
 			return Start.NO_BACKPACK;
 		}
 		if (SESSIONS.containsKey(id)) {
@@ -191,7 +217,7 @@ public final class CombatEating {
 				+ ServerConfig.current().combat().eating().requestTtlTicks());
 		int ticks = consumable.consumeTicks();
 		SESSIONS.put(id, new Session(slot, stack, stack.copy(), Math.max(1, ticks), ticks, requestId, menu,
-				CombatSlotVersions.track(id, slot)));
+				CombatSlotVersions.track(id, slot), requireBackpack && menu == null));
 		if (ticks <= 0) {
 			// Even instant components must finish against the tracked source.
 			tick(player);
@@ -254,9 +280,14 @@ public final class CombatEating {
 			}
 		}
 		int remaining = session.remainingTicks() - 1;
+		// The optional I menu has its own progress. T and Y work outside that menu.
+		if (session.menu() == null && remaining > 0 && session.totalTicks() > 0
+				&& (session.totalTicks() - remaining - 1) % 5 == 0) {
+			int percent = (int) ((session.totalTicks() - remaining) * 100L / session.totalTicks());
+			player.sendOverlayMessage(session.snapshot().getHoverName().copy().append("  " + percent + "%"));
+		}
 		if (remaining > 0) {
-			SESSIONS.put(id, new Session(session.slot(), session.source(), session.snapshot(), remaining,
-					session.totalTicks(), session.requestId(), session.menu(), session.slotVersion()));
+			SESSIONS.put(id, session.withRemaining(remaining));
 			// 5-tick cadence is enough for a bar and keeps the optional packet cheap.
 			if (!medical && (session.totalTicks() - remaining) % 5 == 0) {
 				dev.g2xmc.net.CombatEatProgressPayload.send(player,
@@ -267,16 +298,19 @@ public final class CombatEating {
 		}
 		// Keep the final session visible to the item for the duration of this
 		// synchronous call. A cancelled hand use cannot impersonate a backpack.
-		Session completing = new Session(session.slot(), session.source(), session.snapshot(), 0,
-				session.totalTicks(), session.requestId(), session.menu(), session.slotVersion());
+		Session completing = session.withRemaining(0);
 		SESSIONS.put(id, completing);
 		try {
 			if (medical) {
 				EmergencyTreatment.finish(player, current, session.snapshot());
-				return;
+			} else {
+				ItemStack result = current.finishUsingItem(player.level(), player);
+				player.getInventory().setItem(session.slot(), result);
 			}
-			ItemStack result = current.finishUsingItem(player.level(), player);
-			player.getInventory().setItem(session.slot(), result);
+			if (session.menu() == null) {
+				player.sendOverlayMessage(session.snapshot().getHoverName().copy().append("  100%"));
+			}
+			if (medical) return;
 		} catch (RuntimeException exception) {
 			// A broken consume effect must not take down the server tick.
 			dev.g2xmc.G2xmc.LOGGER.warn("[{}] backpack eat completion failed for {}",
@@ -297,6 +331,9 @@ public final class CombatEating {
 	 */
 	public static void cancel(ServerPlayer player, Cancel reason) {
 		Session session = SESSIONS.remove(player.getUUID());
+		if (session != null && session.menu() == null && player.connection != null) {
+			player.sendOverlayMessage(net.minecraft.network.chat.Component.empty());
+		}
 		if (session != null && session.slot() >= 0) {
 			dev.g2xmc.net.CombatEatProgressPayload.send(player,
 					new dev.g2xmc.net.CombatEatProgressPayload(session.requestId(), session.slot(),
