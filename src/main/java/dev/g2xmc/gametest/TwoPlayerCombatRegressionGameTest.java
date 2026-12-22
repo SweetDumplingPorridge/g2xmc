@@ -3,9 +3,21 @@ package dev.g2xmc.gametest;
 import java.util.List;
 import java.util.Optional;
 
-
+import dev.g2xmc.character.CharacterSwitch;
+import dev.g2xmc.registry.G2Components;
+import dev.g2xmc.registry.G2Items;
+import dev.g2xmc.skill.SkillTimers;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.game.ServerboundClientCommandPacket;
+import net.minecraft.network.protocol.game.ServerboundPlayerLoadedPacket;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.level.gamerules.GameRules;
+import dev.g2xmc.combat.WeaponLoadout;
+import dev.g2xmc.combat.ExclusiveSidearms;
 import dev.g2xmc.character.Characters;
 import dev.g2xmc.combat.CombatBackpack;
+import dev.g2xmc.combat.CombatEating;
 import dev.g2xmc.combat.CombatBackpackMenu;
 import dev.g2xmc.combat.CombatBackpackNetwork;
 import dev.g2xmc.combat.CombatHandPolicy;
@@ -142,7 +154,7 @@ public final class TwoPlayerCombatRegressionGameTest {
 	private static void finishTreatment(GameTestHelper helper, ServerPlayer player, String label) {
 		int guard = 0;
 		while (EmergencyTreatment.busy(player) && guard++ < 200) {
-			dev.g2xmc.combat.CombatEating.tick(player);
+			CombatEating.tick(player);
 		}
 		helper.assertFalse(EmergencyTreatment.busy(player),
 				label + " 的 T 使用必须在 200 次 tick 内结束");
@@ -273,11 +285,46 @@ public final class TwoPlayerCombatRegressionGameTest {
 			helper.assertFalse(normal.containerMenu instanceof CombatBackpackMenu,
 					"普通玩家不得拿到战斗背包菜单");
 
+			loadPotionIntoEmergency(helper, admin, 16, PotionContents.createItemStack(Items.POTION, Potions.HEALING));
+			helper.assertTrue(EmergencyTreatment.start(admin), "管理员进入 I 页之前先按 T");
+			int duration = EmergencyTreatment.remaining(admin);
+			CombatEating.tick(admin);
 			helper.assertTrue(CombatBackpackNetwork.requestOpen(admin),
 					"管理员的 I 页请求必须成功");
 			helper.assertTrue(admin.containerMenu instanceof CombatBackpackMenu,
 					"管理员必须打开真实战斗背包菜单");
+			var menu = (CombatBackpackMenu) admin.containerMenu;
+			menu.broadcastChanges();
+			helper.assertTrue(menu.emergencyBusy() && menu.emergencyTotalTicks() == duration
+							&& menu.emergencyRemainingTicks() == duration - 1,
+					"I 页必须显示正在进行的 T 治疗及原倒计时");
 			admin.closeContainer();
+			helper.assertTrue(EmergencyTreatment.remaining(admin) == duration - 1,
+					"关 I 页不能中断独立于菜单的 T 治疗");
+			finishTreatment(helper, admin, "T 期间开关 I 页");
+			helper.assertTrue(EmergencySlot.get(admin).isEmpty() && countInInventory(admin, Items.GLASS_BOTTLE) == 1,
+					"开关 I 页后药水只能完成一次");
+
+			admin.getFoodData().setFoodLevel(10);
+			admin.getInventory().setItem(9, new ItemStack(Items.BREAD, 2));
+			helper.assertTrue(CombatBackpack.open(admin), "预先存在调试背包会话");
+			helper.assertTrue(CombatEating.startFood(admin) == CombatEating.Start.STARTED, "先按 Y 再开背包");
+			int foodTicks = CombatEating.remainingTicks(admin);
+			helper.assertTrue(CombatBackpackNetwork.requestOpen(admin), "Y 进食时允许查看 I 页");
+			admin.closeContainer();
+			CombatEating.tick(admin);
+			helper.assertTrue(CombatEating.remainingTicks(admin) == foodTicks - 1 && CombatEating.isEating(admin),
+					"I 页不应清除 Y 的进度或来源格版本");
+			for (int i = 1; i < foodTicks; i++) CombatEating.tick(admin);
+			helper.assertTrue(admin.getInventory().getItem(9).getCount() == 1, "开关 I 页后 Y 仍只吃一份");
+			helper.assertFalse(CombatBackpack.isOpen(admin), "打开 I 页后旧调试背包会话必须结束");
+			helper.assertTrue(CombatBackpack.open(admin)
+							&& CombatEating.start(admin, 9, "bread") == CombatEating.Start.STARTED,
+					"调试背包进食可单独开始");
+			helper.assertTrue(CombatBackpackNetwork.requestOpen(admin) && !CombatEating.isEating(admin),
+					"打开 I 页时必须中止来自旧调试背包的进食");
+			admin.closeContainer();
+			helper.assertTrue(admin.getInventory().getItem(9).getCount() == 1, "已中止的进食不得扣物");
 			helper.assertFalse(CombatBackpackNetwork.requestOpen(normal),
 					"管理员关闭后普通玩家仍不得打开 I 页");
 
@@ -419,6 +466,94 @@ public final class TwoPlayerCombatRegressionGameTest {
 		} finally {
 			leave(helper, first);
 			leave(helper, second);
+		}
+		helper.succeed();
+	}
+
+	private static ItemStack bandage(int count, String name) {
+		ItemStack stack = new ItemStack(G2Items.catalogueItem(EmergencySlot.BANDAGE_GLOBAL_ID), count);
+		stack.set(DataComponents.CUSTOM_NAME, Component.literal(name));
+		return stack;
+	}
+
+	private static int drops(GameTestHelper helper, ServerPlayer near, ItemStack expected) {
+		return helper.getLevel().getEntitiesOfClass(ItemEntity.class, near.getBoundingBox().inflate(8.0),
+				entity -> ItemStack.matches(entity.getItem(), expected)).size();
+	}
+
+	@GameTest(maxTicks = 60)
+	public void trueDeathKeepsEmergencySlotParkedSidearmAndCharacterCooldown(GameTestHelper helper) {
+		ServerPlayer active = MockConnection.named(helper, "EmergencyRespawn");
+		var level = helper.getLevel();
+		var rules = level.getGameRules();
+		boolean previousKeep = rules.get(GameRules.KEEP_INVENTORY);
+		try {
+			rules.set(GameRules.KEEP_INVENTORY, true, level.getServer());
+
+			PlayerProfile profile = Profiles.get(active);
+			profile.active = "aya";
+			profile.loadout = WeaponLoadout.empty();
+			ExclusiveSidearms.setState(active, ExclusiveSidearms.State.empty());
+			helper.assertTrue(CharacterSwitch.normalizeSidearm(active) == CharacterSwitch.NormalizeResult.GRANTED,
+					"fixture: aya must receive the locked camera");
+			ItemStack camera = profile.loadout.get(WeaponLoadout.SIDEARM);
+			camera.set(G2Components.MAGAZINE, 2);
+			profile.loadout = profile.loadout.with(WeaponLoadout.SIDEARM, camera);
+			helper.assertTrue(CharacterSwitch.switchTo(active, "ten", false) == CharacterSwitch.Result.SWITCHED,
+					"fixture: switching to ten must park aya's camera");
+			ItemStack parked = ExclusiveSidearms.state(active).get(ExclusiveSidearms.AYA);
+			helper.assertTrue(parked.is(G2Items.CAMERA)
+							&& parked.getOrDefault(G2Components.MAGAZINE, -1) == 2,
+					"precondition: aya's camera must be parked with its magazine");
+
+			ItemStack kept = bandage(2, "real-respawn-bandage");
+			active.getInventory().setItem(0, kept);
+			helper.assertTrue(EmergencySlot.swap(active, 0), "precondition: bandage must enter the emergency slot");
+			long emergencyVersion = EmergencySlot.version(active);
+
+			SkillTimers.begin(active, "ten_active", 120);
+			long cooldownBefore = SkillExecutor.remaining(active, "ten_active");
+			helper.assertTrue(cooldownBefore > 0L, "precondition: ten active cooldown must start");
+
+			ServerPlayer old = active;
+			new ServerboundPlayerLoadedPacket().handle(old.connection);
+			old.kill(level);
+			helper.assertFalse(old.isAlive(), "precondition: the connected player died");
+
+			new ServerboundClientCommandPacket(ServerboundClientCommandPacket.Action.PERFORM_RESPAWN)
+					.handle(old.connection);
+			ServerPlayer reborn = old.connection.player;
+			active = reborn;
+			helper.assertTrue(reborn != null && reborn != old && reborn.isAlive(),
+					"a real death respawn must produce a live replacement player");
+
+			helper.assertTrue(ItemStack.matches(EmergencySlot.get(reborn), kept),
+					"keepInventory=true must hand the exact emergency stack to the respawned player");
+			helper.assertTrue(EmergencySlot.get(old).isEmpty(), "the dying player must be cleared");
+			helper.assertTrue(EmergencySlot.version(reborn) == emergencyVersion + 1L,
+					"the respawn handover must bump the emergency version");
+			helper.assertTrue(drops(helper, old, kept) == 0,
+					"keepInventory=true must not drop the emergency stack");
+
+			ItemStack parkedAfter = ExclusiveSidearms.state(reborn).get(ExclusiveSidearms.AYA);
+			helper.assertTrue(ItemStack.matches(parkedAfter, parked),
+					"the parked exclusive sidearm must survive real respawn with its components");
+			helper.assertTrue(Profiles.get(reborn).active.equals("ten")
+							&& Profiles.get(reborn).loadout.get(WeaponLoadout.SIDEARM).is(G2Items.REVOLVE),
+					"the active character and ten's locked sidearm must survive real respawn");
+
+			long cooldownAfter = SkillExecutor.remaining(reborn, "ten_active");
+			helper.assertTrue(cooldownAfter > 0L && cooldownAfter <= cooldownBefore,
+					"a character cooldown must survive respawn and keep counting, before=" + cooldownBefore
+							+ " after=" + cooldownAfter);
+			helper.assertTrue(CharacterSwitch.switchTo(reborn, "aya", false) == CharacterSwitch.Result.SWITCHED,
+					"switching back after respawn must restore the parked camera");
+			ItemStack restored = Profiles.get(reborn).loadout.get(WeaponLoadout.SIDEARM);
+			helper.assertTrue(ItemStack.matches(restored, parked),
+					"the restored exclusive sidearm must equal the parked camera with magazine 2");
+		} finally {
+			rules.set(GameRules.KEEP_INVENTORY, previousKeep, level.getServer());
+			leave(helper, active);
 		}
 		helper.succeed();
 	}

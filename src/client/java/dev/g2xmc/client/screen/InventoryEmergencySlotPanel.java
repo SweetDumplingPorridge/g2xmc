@@ -32,7 +32,7 @@ public final class InventoryEmergencySlotPanel {
 		this.client = client;
 		this.screen = screen;
 		this.button = Button.builder(Component.empty(), ignored -> InventoryEmergencySlotClient.sendSwap(InventoryEmergencySlotPayload.CURSOR))
-				.bounds(buttonX(), buttonY(), BUTTON_WIDTH, BUTTON_HEIGHT)
+				.bounds(buttonX(), buttonY(), buttonWidth(), BUTTON_HEIGHT)
 				.build();
 	}
 
@@ -105,17 +105,24 @@ public final class InventoryEmergencySlotPanel {
 		return index >= 0 && index < net.minecraft.world.entity.player.Inventory.INVENTORY_SIZE ? index : -1;
 	}
 
+	// At widths just above the side-by-side recipe book breakpoint the left
+	// margin contains the book. Keep a square item slot in the right margin.
+	private int buttonWidth() {
+		int left = ((ContainerScreenAccess) screen).g2$left();
+		return screen.width - (left + VANILLA_WIDTH + 4) >= BUTTON_WIDTH ? BUTTON_WIDTH : BUTTON_HEIGHT;
+	}
+
 	private int buttonX() {
 		int guiLeft = ((ContainerScreenAccess) screen).g2$left();
 		int right = guiLeft + VANILLA_WIDTH + 4;
-		if (right + BUTTON_WIDTH <= screen.width) {
+		if (right + buttonWidth() <= screen.width) {
 			return right;
 		}
-		int left = guiLeft - BUTTON_WIDTH - 4;
+		int left = guiLeft - buttonWidth() - 4;
 		if (left >= 0) {
 			return left;
 		}
-		return Math.max(2, screen.width - BUTTON_WIDTH - 2);
+		return Math.max(2, screen.width - buttonWidth() - 2);
 	}
 
 	private int buttonY() {
@@ -134,6 +141,7 @@ public final class InventoryEmergencySlotPanel {
 	}
 
 	private void tick() {
+		button.setWidth(buttonWidth());
 		button.setX(buttonX());
 		button.active = canAct();
 	}
@@ -144,6 +152,12 @@ public final class InventoryEmergencySlotPanel {
 	}
 
 	private void draw(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
+		// 26.2 AbstractRecipeBookScreen skips all widget rendering when the
+		// recipe book covers the inventory. Draw our frame with its contents.
+		if (screen.width < 379 && client.player != null
+				&& client.player.getRecipeBook().isOpen(screen.getMenu().getRecipeBookType())) {
+			button.extractRenderState(graphics, mouseX, mouseY, 0.0F);
+		}
 		int x = button.getX();
 		int y = button.getY();
 		int width = button.getWidth();

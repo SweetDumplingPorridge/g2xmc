@@ -78,7 +78,10 @@ public final class CombatEating {
 	 * what closes that gap (D80/D91).
 	 */
 	private record Session(int slot, ItemStack source, ItemStack snapshot, int remainingTicks, int totalTicks,
-			UUID requestId, CombatBackpackMenu menu, long slotVersion) {
+			UUID requestId, CombatBackpackMenu menu, long slotVersion, boolean debugBackpack) {
+		Session withRemaining(int ticks) {
+			return new Session(slot, source, snapshot, ticks, totalTicks, requestId, menu, slotVersion, debugBackpack);
+		}
 	}
 
 	private static final Map<UUID, Session> SESSIONS = new HashMap<>();
@@ -93,7 +96,7 @@ public final class CombatEating {
 	// dedicated attachment and must never be serialized as a food progress slot.
 	static boolean beginTreatment(ServerPlayer player, ItemStack snapshot, int duration, long version) {
 		return SESSIONS.putIfAbsent(player.getUUID(), new Session(-1, snapshot, snapshot, duration,
-				duration, null, null, version)) == null;
+				duration, null, null, version, false)) == null;
 	}
 
 	static boolean treating(ServerPlayer player) {
@@ -104,6 +107,13 @@ public final class CombatEating {
 	static int treatmentTotal(ServerPlayer player) {
 		Session session = SESSIONS.get(player.getUUID());
 		return session != null && session.slot() < 0 ? session.totalTicks() : 0;
+	}
+
+	// The debug menu, T and Y all lack a real menu reference. Only the debug
+	// command owns a TTL. Closing that session cannot end a hotkey action.
+	static void debugBackpackEnded(ServerPlayer player) {
+		Session session = SESSIONS.get(player.getUUID());
+		if (session != null && session.debugBackpack()) cancel(player, Cancel.SESSION_ENDED);
 	}
 
 	private CombatEating() {
@@ -207,7 +217,7 @@ public final class CombatEating {
 				+ ServerConfig.current().combat().eating().requestTtlTicks());
 		int ticks = consumable.consumeTicks();
 		SESSIONS.put(id, new Session(slot, stack, stack.copy(), Math.max(1, ticks), ticks, requestId, menu,
-				CombatSlotVersions.track(id, slot)));
+				CombatSlotVersions.track(id, slot), requireBackpack && menu == null));
 		if (ticks <= 0) {
 			// Even instant components must finish against the tracked source.
 			tick(player);
@@ -277,8 +287,7 @@ public final class CombatEating {
 			player.sendOverlayMessage(session.snapshot().getHoverName().copy().append("  " + percent + "%"));
 		}
 		if (remaining > 0) {
-			SESSIONS.put(id, new Session(session.slot(), session.source(), session.snapshot(), remaining,
-					session.totalTicks(), session.requestId(), session.menu(), session.slotVersion()));
+			SESSIONS.put(id, session.withRemaining(remaining));
 			// 5-tick cadence is enough for a bar and keeps the optional packet cheap.
 			if (!medical && (session.totalTicks() - remaining) % 5 == 0) {
 				dev.g2xmc.net.CombatEatProgressPayload.send(player,
@@ -289,8 +298,7 @@ public final class CombatEating {
 		}
 		// Keep the final session visible to the item for the duration of this
 		// synchronous call. A cancelled hand use cannot impersonate a backpack.
-		Session completing = new Session(session.slot(), session.source(), session.snapshot(), 0,
-				session.totalTicks(), session.requestId(), session.menu(), session.slotVersion());
+		Session completing = session.withRemaining(0);
 		SESSIONS.put(id, completing);
 		try {
 			if (medical) {

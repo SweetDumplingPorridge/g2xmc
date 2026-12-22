@@ -144,6 +144,8 @@ public final class CharacterSwitch {
 		}
 
 		dev.g2xmc.skill.KitRuntime.clear(player);
+		// An administrative in-combat switch must not carry the old aiming modifier.
+		dev.g2xmc.combat.AimState.clear(player);
 		profile.active = targetId;
 		profile.ensureDefaults();
 
