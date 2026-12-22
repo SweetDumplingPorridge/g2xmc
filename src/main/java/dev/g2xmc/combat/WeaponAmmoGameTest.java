@@ -21,6 +21,33 @@ public final class WeaponAmmoGameTest {
 	private static final String GUN = "light_pistol";
 	private static final int SLOT = 1;
 
+	@GameTest(maxTicks = 60)
+	public void networkReloadRequiresDrawnWeapon(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.getAbilities().instabuild = false;
+		Profiles.get(player).active = "mmj";
+		ItemStack gun = new ItemStack(G2Items.LIGHT_PISTOL);
+		gun.set(G2Components.MAGAZINE, 0);
+		WeaponReserve.set(gun, 2);
+		helper.assertTrue(WeaponSlots.assign(player, SLOT, gun), "assign fixture");
+		var request = new dev.g2xmc.net.CombatActionPayload(dev.g2xmc.net.CombatActionPayload.RELOAD, SLOT);
+		CombatNetwork.handle(player, request);
+		helper.assertTrue(WeaponReserve.of(Profiles.get(player).loadout.get(SLOT)) == 2, "outside combat");
+		WeaponSlots.setCombat(player, true);
+		try {
+			WeaponSwap.equip(player, SLOT);
+			WeaponSlots.holster(player);
+			CombatNetwork.handle(player, request);
+			helper.assertTrue(WeaponReserve.of(Profiles.get(player).loadout.get(SLOT)) == 2, "holstered");
+			WeaponSwap.equip(player, SLOT);
+			CombatNetwork.handle(player, request);
+			helper.assertTrue(WeaponReserve.of(Profiles.get(player).loadout.get(SLOT)) == 0, "drawn");
+		} finally {
+			WeaponSlots.setCombat(player, false);
+		}
+		helper.succeed();
+	}
+
 	/** A finite reserve that cannot cover the deficit loads what it has. */
 	@GameTest(maxTicks = 60)
 	public void partialReloadDrawsWhatTheReserveHas(GameTestHelper helper) {

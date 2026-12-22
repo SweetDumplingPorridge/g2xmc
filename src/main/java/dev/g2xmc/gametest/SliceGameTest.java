@@ -8197,4 +8197,41 @@ public final class SliceGameTest {
 		helper.assertTrue(data.authorized(camp.campId()).isEmpty(), "and must not authorize");
 		helper.succeed();
 	}
+
+	@GameTest(maxTicks = 40)
+	public void serverProtectsHeldStackInBothCombatStances(GameTestHelper helper) {
+		var player = combatTestPlayer(helper, net.minecraft.world.level.GameType.SURVIVAL);
+		dev.g2xmc.player.Profiles.get(player).active = "mmj";
+		player.connection.handleAcceptPlayerLoad(new net.minecraft.network.protocol.game.ServerboundPlayerLoadedPacket());
+		var inv = player.getInventory();
+		inv.clearContent();
+		inv.setSelectedSlot(0);
+		inv.setItem(0, new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.APPLE, 3));
+		var swap = new net.minecraft.network.protocol.game.ServerboundPlayerActionPacket(
+				net.minecraft.network.protocol.game.ServerboundPlayerActionPacket.Action.SWAP_ITEM_WITH_OFFHAND,
+				net.minecraft.core.BlockPos.ZERO, net.minecraft.core.Direction.DOWN);
+		var drop = new net.minecraft.network.protocol.game.ServerboundPlayerActionPacket(
+				net.minecraft.network.protocol.game.ServerboundPlayerActionPacket.Action.DROP_ALL_ITEMS,
+				net.minecraft.core.BlockPos.ZERO, net.minecraft.core.Direction.DOWN);
+		player.connection.handlePlayerAction(swap);
+		helper.assertTrue(player.getOffhandItem().getCount() == 3, "control: vanilla swap before combat");
+		player.connection.handlePlayerAction(swap);
+		dev.g2xmc.combat.WeaponSlots.assign(player, 0,
+				new net.minecraft.world.item.ItemStack(dev.g2xmc.registry.G2Items.LIGHT_PISTOL));
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		try {
+			for (int i = 0; i < 2; i++) {
+				player.connection.handlePlayerAction(swap);
+				player.connection.handlePlayerAction(drop);
+				helper.assertTrue(player.getMainHandItem().getCount() == 3 && player.getOffhandItem().isEmpty(),
+						"a combat packet changed vanilla hands");
+				dev.g2xmc.combat.WeaponSlots.holster(player);
+			}
+		} finally {
+			dev.g2xmc.combat.WeaponSlots.setCombat(player, false);
+		}
+		player.connection.handlePlayerAction(swap);
+		helper.assertTrue(player.getOffhandItem().getCount() == 3, "exit restores vanilla hands");
+		helper.succeed();
+	}
 }

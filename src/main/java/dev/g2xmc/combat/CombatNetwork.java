@@ -41,7 +41,9 @@ public final class CombatNetwork {
 			}
 			// Reloading: allowed while downed, or the sidearm runs dry for good.
 			case CombatActionPayload.RELOAD -> {
-				if (!ActionGate.canReload(player)) {
+				if (!ActionGate.canReload(player) || !CombatState.isActive(player.getUUID())
+						|| slot < 0 || !WeaponSwap.canFire(player, slot)
+						|| (Downed.isDowned(player) && WeaponLoadout.isMain(slot))) {
 					return;
 				}
 				WeaponSlots.reload(player, slot);
@@ -88,7 +90,7 @@ public final class CombatNetwork {
 			}
 			// Cycle itself decides which slots are reachable while downed, so the
 			// rule lives in WeaponSwap and both entries get it (issue #25 review).
-			case CombatActionPayload.CYCLE -> WeaponSwap.cycle(player);
+			case CombatActionPayload.CYCLE -> WeaponSwap.cycle(player, slot < 0);
 			default -> { }
 		}
 	}

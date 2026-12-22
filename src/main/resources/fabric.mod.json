@@ -12,10 +12,7 @@
 	"environment": "*",
 	"mixins": [
 		"g2xmc.common.mixins.json",
-		{
-			"config": "g2xmc.server.mixins.json",
-			"environment": "server"
-		},
+		"g2xmc.server.mixins.json",
 		{
 			"config": "g2xmc.client.mixins.json",
 			"environment": "client"

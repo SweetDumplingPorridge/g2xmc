@@ -28,8 +28,6 @@ import net.minecraft.server.network.ServerGamePacketListenerImpl;
  * thread dispatch and before vanilla mutates the menu. The combat backpack is
  * the only server menu click allowed while combat is active.
  *
- * <p>The server-only {@code ServerGamePacketListenerMixin} no longer contains
- * this block, so a dedicated server injects this gate once, not twice.
  */
 @Mixin(ServerGamePacketListenerImpl.class)
 public abstract class ContainerClickGuardMixin {

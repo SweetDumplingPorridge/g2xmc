@@ -156,11 +156,15 @@ public final class WeaponSwap {
 	 * An empty sidearm slot returns -1 and creates nothing.
 	 */
 	public static int cycle(ServerPlayer player) {
+		return cycle(player, false);
+	}
+
+	public static int cycle(ServerPlayer player, boolean reverse) {
 		WeaponLoadout loadout = WeaponSlots.loadout(player);
 		int target;
 		if (ActionGate.canAct(player)) {
 			int current = activeSlot(player);
-			target = loadout.nextOccupied(current < 0 ? -1 : current);
+			target = loadout.nextOccupied(current, reverse);
 		} else if (Downed.isDowned(player) && ActionGate.canFire(player)) {
 			// Downed and alive: the sidearm is the only candidate.
 			target = loadout.get(WeaponLoadout.SIDEARM).isEmpty()
