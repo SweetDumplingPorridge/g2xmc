@@ -169,6 +169,8 @@ public final class G2Events {
 
 	/** Death is immediate: close the session/eat before the respawn callback. */
 	public static void afterPlayerDeath(ServerPlayer player) {
+		dev.g2xmc.player.EmergencySlot.onDeath(player);
+		dev.g2xmc.combat.EmergencyTreatment.cancel(player);
 		dev.g2xmc.combat.CombatBackpack.close(player);
 	}
 
@@ -183,6 +185,7 @@ public final class G2Events {
 	 * restore fast regeneration early (P0-K/P0-L).
 	 */
 	public static void afterRespawn(ServerPlayer oldPlayer, ServerPlayer newPlayer, boolean alive) {
+		dev.g2xmc.player.EmergencySlot.onRespawn(oldPlayer, newPlayer, alive);
 		Characters.applyPassive(newPlayer);
 		dev.g2xmc.combat.CombatLifecycle.exit(newPlayer, alive
 				? dev.g2xmc.combat.CombatLifecycle.Reason.REPLACED

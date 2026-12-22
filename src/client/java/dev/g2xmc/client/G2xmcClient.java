@@ -64,6 +64,7 @@ public final class G2xmcClient implements ClientModInitializer {
 		ClientVanillaArmorEntryNetwork.register();
 		dev.g2xmc.workstation.WorkstationClient.init();
 		CombatBackpackInput.init();
+		InventoryEmergencySlotClient.init();
 		CombatInput.init();
 		ClientTickEvents.START_CLIENT_TICK.register(CombatInput::beforeTick);
 		combatToggle = KeyMappingHelper.registerKeyMapping(new KeyMapping(

@@ -16,6 +16,18 @@ import io.netty.channel.embedded.EmbeddedChannel;
  * channel. This helper digs the channel out so a test can read them.
  */
 public final class MockConnection {
+	/** The no-argument 26.2 helper hard-codes creative even after setGameMode. */
+	public static net.minecraft.server.level.ServerPlayer survival(net.minecraft.gametest.framework.GameTestHelper helper) {
+		var player = (net.minecraft.server.level.ServerPlayer) helper.makeMockServerPlayer(
+				net.minecraft.world.level.GameType.SURVIVAL);
+		var cookie = net.minecraft.server.network.CommonListenerCookie.createInitial(player.getGameProfile(), false);
+		var connection = new net.minecraft.network.Connection(net.minecraft.network.protocol.PacketFlow.SERVERBOUND);
+		new io.netty.channel.embedded.EmbeddedChannel(connection);
+		helper.getLevel().getServer().getPlayerList().placeNewPlayer(connection, player, cookie);
+		new net.minecraft.network.protocol.game.ServerboundPlayerLoadedPacket().handle(player.connection);
+		return player;
+	}
+
 	private MockConnection() {
 	}
 

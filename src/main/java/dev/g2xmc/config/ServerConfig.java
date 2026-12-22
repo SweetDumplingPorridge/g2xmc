@@ -379,7 +379,10 @@ public final class ServerConfig {
 						slideSpeed, rollCooldownTicks),
 				new Combat.Aim(aimRaiseTicks, aimStillSpeedSqr),
 				new Combat.Swap(swapBaseTicks),
-				new Combat.Eating(eatingRequestTtlTicks),
+				new Combat.Eating(eatingRequestTtlTicks,
+						readBoundedInt(eating, "medicalCooldownTicks", "combat.eating.medicalCooldownTicks", 160, 0, 12000),
+						readBoundedInt(eating, "bandageUseTicks", "combat.eating.bandageUseTicks", 32, 1, 1200),
+						readBoundedInt(eating, "bandageRegenTicks", "combat.eating.bandageRegenTicks", 100, 50, 12000)),
 				new Combat.Backpack(backpackSessionTicks),
 				new Combat.Resources(baseStamina, staminaRegenPerSecond, baseStaminaDelaySeconds,
 						rollCost, slideCost, shieldRegenPerSecond, baseShieldDelaySeconds,
@@ -774,9 +777,9 @@ public final class ServerConfig {
 		}
 
 		/** The {@code combat.eating} sub-module (D106). */
-		public record Eating(int requestTtlTicks) {
+		public record Eating(int requestTtlTicks, int medicalCooldownTicks, int bandageUseTicks, int bandageRegenTicks) {
 			public static final Eating DEFAULTS = new Eating(
-					dev.g2xmc.combat.CombatEating.REQUEST_TTL_TICKS);
+					dev.g2xmc.combat.CombatEating.REQUEST_TTL_TICKS, 160, 32, 100);
 
 			public Eating {
 				if (requestTtlTicks < 1 || requestTtlTicks > 1200) {

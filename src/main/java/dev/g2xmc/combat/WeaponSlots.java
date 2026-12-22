@@ -251,6 +251,7 @@ public final class WeaponSlots {
 	 * and finally the shot itself.
 	 */
 	public static boolean fire(ServerPlayer player, int slot) {
+		if (EmergencyTreatment.busy(player)) return false;
 		if (!CombatState.isActive(player.getUUID())) {
 			player.sendOverlayMessage(Component.literal("不在战斗模式"));
 			return false;
@@ -296,6 +297,7 @@ public final class WeaponSlots {
 
 	/** Reloads the weapon in a slot from that weapon's own reserve. */
 	public static boolean reload(ServerPlayer player, int slot) {
+		if (EmergencyTreatment.busy(player)) return false;
 		WeaponLoadout loadout = loadout(player);
 		ItemStack stack = loadout.get(slot);
 		if (!(stack.getItem() instanceof GunItem gun) || !(player.level() instanceof ServerLevel level)) {

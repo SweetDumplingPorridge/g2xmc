@@ -4,6 +4,7 @@ import java.util.UUID;
 import java.util.concurrent.atomic.AtomicLong;
 
 import dev.g2xmc.G2xmc;
+import dev.g2xmc.player.EmergencySlot;
 import net.fabricmc.fabric.api.menu.v1.ExtendedMenuProvider;
 import net.fabricmc.fabric.api.menu.v1.ExtendedMenuType;
 import net.minecraft.core.Registry;
@@ -11,6 +12,7 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
@@ -27,12 +29,34 @@ public final class CombatBackpackMenu extends AbstractContainerMenu {
 					ByteBufCodecs.LONG);
 	private static final AtomicLong NEXT_TOKEN = new AtomicLong(1);
 
+	/** The emergency cell is one extra read-only slot after the 36 inventory slots. */
+	public static final int EMERGENCY_SLOT = Inventory.INVENTORY_SIZE;
+
+	/** Result of one server-checked swap; ordinal + 1 is the data-slot value. */
+	public enum EmergencySwap {
+		SWAPPED,
+		STALE,
+		INVALID_SLOT,
+		BUSY,
+		NOT_ELIGIBLE,
+		UNAVAILABLE
+	}
+
 	private final Inventory inventory;
 	private final ServerPlayer owner;
 	private final Level openedLevel;
 	private final long token;
 	private final DataSlot response = addDataSlot(DataSlot.standalone());
 	private final DataSlot pickupResponse = addDataSlot(DataSlot.standalone());
+	private final DataSlot emergencyResponse = addDataSlot(DataSlot.standalone());
+	private final DataSlot emergencyVersionLow = addDataSlot(DataSlot.standalone());
+	private final DataSlot emergencyVersionMidLow = addDataSlot(DataSlot.standalone());
+	private final DataSlot emergencyVersionMidHigh = addDataSlot(DataSlot.standalone());
+	private final DataSlot emergencyVersionHigh = addDataSlot(DataSlot.standalone());
+	private final DataSlot emergencyRemaining = addDataSlot(DataSlot.standalone());
+	private final DataSlot emergencyTotal = addDataSlot(DataSlot.standalone());
+	private final DataSlot emergencyCooldown = addDataSlot(DataSlot.standalone());
+	private final DataSlot emergencyBusy = addDataSlot(DataSlot.standalone());
 	private long sentRequest;
 	private long acceptedRequest;
 
@@ -54,6 +78,11 @@ public final class CombatBackpackMenu extends AbstractContainerMenu {
 				@Override public boolean mayPickup(Player player) { return false; }
 			});
 		}
+		// Drawn by the custom screen, so the vanilla coordinates are unused.
+		addSlot(new Slot(new EmergencyView(owner), 0, 0, 0) {
+			@Override public boolean mayPlace(ItemStack stack) { return false; }
+			@Override public boolean mayPickup(Player player) { return false; }
+		});
 	}
 
 	static CombatBackpackMenu forServer(int menuId, ServerPlayer player) {
@@ -150,4 +179,125 @@ public final class CombatBackpackMenu extends AbstractContainerMenu {
 	public int responseCode() { return response.get(); }
 
 	public int pickupResponseCode() { return pickupResponse.get(); }
+
+	/** Refreshes the mirrored stack plus the version/progress/gate data slots. */
+	@Override
+	public void broadcastChanges() {
+		if (owner != null) {
+			long version = EmergencySlot.version(owner);
+			emergencyVersionLow.set((int) version);
+			// Vanilla container data is signed 16-bit on the wire.
+			emergencyVersionMidLow.set((int) (version >>> 16));
+			emergencyVersionMidHigh.set((int) (version >>> 32));
+			emergencyVersionHigh.set((int) (version >>> 48));
+			emergencyTotal.set(CombatEating.treatmentTotal(owner));
+			emergencyRemaining.set(EmergencyTreatment.remaining(owner));
+			emergencyCooldown.set(EmergencyTreatment.cooldown(owner));
+			emergencyBusy.set(EmergencyTreatment.busy(owner) ? 1 : 0);
+		}
+		super.broadcastChanges();
+	}
+
+	public ItemStack emergencyStack() {
+		return getSlot(EMERGENCY_SLOT).getItem();
+	}
+
+	/** Version the client last saw; a swap carries it so a stale view is refused. */
+	public long emergencyVersion() {
+		return ((long) emergencyVersionHigh.get() << 48) | ((emergencyVersionMidHigh.get() & 0xffffL) << 32)
+				| ((emergencyVersionMidLow.get() & 0xffffL) << 16) | (emergencyVersionLow.get() & 0xffffL);
+	}
+
+	public int emergencyRemainingTicks() { return emergencyRemaining.get(); }
+
+	public int emergencyTotalTicks() { return emergencyTotal.get(); }
+
+	public int emergencyCooldownTicks() { return emergencyCooldown.get(); }
+
+	public boolean emergencyBusy() { return emergencyBusy.get() != 0; }
+
+	/** Ordinal + 1 of the last {@link EmergencySwap}; zero before the first request. */
+	public int emergencyResponseCode() { return emergencyResponse.get(); }
+
+	public CombatBackpackNetwork.EmergencyPayload emergencyRequest(int inventoryIndex) {
+		if (inventoryIndex < 0 || inventoryIndex > CombatBackpack.MAX_SLOT || token <= 0) {
+			return null;
+		}
+		return new CombatBackpackNetwork.EmergencyPayload(containerId, inventoryIndex, token,
+				emergencyVersion(), ++sentRequest);
+	}
+
+	boolean acceptEmergency(ServerPlayer player, CombatBackpackNetwork.EmergencyPayload request) {
+		if (request == null || !stillValid(player) || request.menuId() != containerId
+				|| request.session() != token || request.request() <= 0
+				|| request.request() <= acceptedRequest) {
+			return false;
+		}
+		acceptedRequest = request.request();
+		EmergencySwap result = swapEmergency(player, request.inventoryIndex(), request.version());
+		emergencyResponse.set(result.ordinal() + 1);
+		broadcastChanges();
+		return result == EmergencySwap.SWAPPED;
+	}
+
+	private static EmergencySwap swapEmergency(ServerPlayer player, int inventoryIndex, long expectedVersion) {
+		if (inventoryIndex < 0 || inventoryIndex > CombatBackpack.MAX_SLOT) {
+			return EmergencySwap.INVALID_SLOT;
+		}
+		// One treatment at a time, and a swap must not cut an active food session short.
+		if (player.isUsingItem() || EmergencyTreatment.busy(player) || CombatEating.isEating(player)) {
+			return EmergencySwap.BUSY;
+		}
+		if (expectedVersion != EmergencySlot.version(player)) {
+			return EmergencySwap.STALE;
+		}
+		ItemStack incoming = player.getInventory().getItem(inventoryIndex);
+		if (EmergencySlot.get(player).isEmpty() && incoming.isEmpty()) {
+			return EmergencySwap.UNAVAILABLE;
+		}
+		// EmergencySlot.swap repeats this check; doing it here keeps the response precise.
+		if (!incoming.isEmpty() && !EmergencySlot.eligible(incoming)) {
+			return EmergencySwap.NOT_ELIGIBLE;
+		}
+		return EmergencySlot.swap(player, inventoryIndex) ? EmergencySwap.SWAPPED : EmergencySwap.UNAVAILABLE;
+	}
+
+	/** Server reads the attachment; the client side is the synced mirror. */
+	private static final class EmergencyView extends SimpleContainer {
+		private final ServerPlayer owner;
+
+		private EmergencyView(ServerPlayer owner) {
+			super(1);
+			this.owner = owner;
+		}
+
+		@Override
+		public ItemStack getItem(int index) {
+			return owner == null ? super.getItem(0) : EmergencySlot.get(owner);
+		}
+
+		@Override
+		public void setItem(int index, ItemStack stack) {
+			if (owner == null) {
+				super.setItem(0, stack == null ? ItemStack.EMPTY : stack);
+			}
+		}
+
+		@Override public ItemStack removeItem(int index, int count) { return ItemStack.EMPTY; }
+		@Override public ItemStack removeItemNoUpdate(int index) { return ItemStack.EMPTY; }
+		@Override public boolean canPlaceItem(int index, ItemStack stack) { return false; }
+		@Override public void setChanged() { }
+
+		@Override
+		public boolean isEmpty() {
+			return owner == null ? super.isEmpty() : EmergencySlot.get(owner).isEmpty();
+		}
+
+		@Override
+		public void clearContent() {
+			if (owner == null) {
+				super.clearContent();
+			}
+		}
+	}
 }

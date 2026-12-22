@@ -50,6 +50,7 @@ public final class WeaponActions {
 	 */
 	public static boolean shoot(ServerLevel level, ServerPlayer player, ItemStack stack, WeaponDefinition def,
 			boolean rateLimited, int slot) {
+		if (EmergencyTreatment.busy(player)) return false;
 		// A staggered player (full pain bar) cannot fire until it drains. Checked
 		// here because this is the single fire implementation both paths use.
 		if (CombatState.isActive(player.getUUID()) && CombatResources.isStunned(player)) {
@@ -159,6 +160,7 @@ public final class WeaponActions {
 	 */
 	public static boolean reload(ServerLevel level, ServerPlayer player, ItemStack stack, WeaponDefinition def,
 			int slot) {
+		if (EmergencyTreatment.busy(player)) return false;
 		WeaponDefinition.Mc mc = def.mc();
 		var effects = AttachmentEffects.resolve(def.id(), WeaponAttachments.of(stack));
 		if (!normalizeMagazine(player, stack, def)) return false;
