@@ -12,6 +12,7 @@
     "ItemStackMixin",
     "LivingEntityMixin",
     "MobEffectInstanceMixin",
+    "TreatmentSaveMixin",
     "RegenerationTreatmentMixin",
     "CreeperMixin",
     "ItemEntityMixin",

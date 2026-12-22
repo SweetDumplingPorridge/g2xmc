@@ -350,7 +350,7 @@
 	"guide.g2xmc.progress.title": "Talents and XP",
 	"guide.g2xmc.progress.body": "Each character earns XP separately. Press K for talents and check /g2 skill list. In combat, Q uses the current character's active skill and G the ultimate, which has three ranks. Leave combat to switch characters.",
 	"guide.g2xmc.combat.title": "Combat mode",
-	"guide.g2xmc.combat.body": "X toggles combat and locks the hotbar. Left-click fires, right-click aims, wheel cycles. 1/2/3 select weapons, 5 holster or draw. Q active skill, G ultimate, R reload, F melee, C roll, I backpack. T and Y are reserved for treatment and food. Holster and press E for doors and levers. Exit combat for chests and trading.",
+	"guide.g2xmc.combat.body": "X toggles combat and locks the hotbar. Left-click fires, right-click aims, wheel cycles. 1/2/3 select weapons, 5 holster or draw. Q active skill, G ultimate, R reload, F melee, C roll, I pilot backpack. Load a bandage or healing/regen potion in the inventory aid slot. T treats you in combat and chats outside. Y reserved for food. Holster and press E for doors and levers. Exit combat for chests and trading.",
 	"guide.g2xmc.test_gear.title": "Admin playtest",
 	"guide.g2xmc.test_gear.body": "Operators can use /g2 kit for test supplies. Leave combat and run /g2 gear open. Equip the charm in slot 12 with three field armour pieces for the full set. Holding it grants no bonus.",
 	"guide.g2xmc.ammo.title": "Recycle ammo",

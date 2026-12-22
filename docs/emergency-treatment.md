@@ -25,4 +25,4 @@
 
 在 JDK 25 上执行 `./gradlew build runGameTest --rerun-tasks`。重点查看 EmergencySlot、EmergencyTreatment、EmergencyBonuses、Bandage 和 CombatBackpackEmergency 的 GameTest，以及 BackpackEmergencyLayoutTest。普通生存与管理员各用一名玩家，在同版本新世界实测上述步骤。分别检查 345、352、353 × 168 和宽屏，切角色、重登、死亡、打开配方书、使用期间退出战斗，再比对物品组件和数量。
 
-尚需实机确认按键、画面、拖放以及跨连接表现。玩家格、冷却和计次持久化。附在原版再生效果实例上的本次倍率只在运行时有效，保存并重新加载药效后剩余脉冲使用原版倍率。
+尚需实机确认按键、画面、拖放以及跨连接表现。玩家格、冷却和计次持久化。再生倍率按当前和被覆盖的药效顺序随玩家存档，恢复时分别生效。普通药效不继承治疗用品的倍率。

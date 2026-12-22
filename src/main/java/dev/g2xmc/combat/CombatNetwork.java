@@ -87,6 +87,9 @@ public final class CombatNetwork {
 			// Cycle itself decides which slots are reachable while downed, so the
 			// rule lives in WeaponSwap and both entries get it (issue #25 review).
 			case CombatActionPayload.CYCLE -> WeaponSwap.cycle(player, slot < 0);
+			case CombatActionPayload.MEDICINE -> {
+				if (slot == 0 && CombatHandPolicy.isManagedPlayer(player)) EmergencyTreatment.start(player);
+			}
 			default -> { }
 		}
 	}

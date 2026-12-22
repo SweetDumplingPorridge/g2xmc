@@ -245,7 +245,7 @@ public final class CombatBackpackMenu extends AbstractContainerMenu {
 			return EmergencySwap.INVALID_SLOT;
 		}
 		// One treatment at a time, and a swap must not cut an active food session short.
-		if (EmergencyTreatment.busy(player) || CombatEating.isEating(player)) {
+		if (player.isUsingItem() || EmergencyTreatment.busy(player) || CombatEating.isEating(player)) {
 			return EmergencySwap.BUSY;
 		}
 		if (expectedVersion != EmergencySlot.version(player)) {

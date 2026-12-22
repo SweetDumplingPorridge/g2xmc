@@ -29,6 +29,7 @@ public final class TreatmentFinish {
 	public interface TreatmentEffect {
 		double g2$multiplier();
 		void g2$multiplier(double value);
+		TreatmentEffect g2$hidden();
 	}
 
 	private TreatmentFinish() {
@@ -47,6 +48,7 @@ public final class TreatmentFinish {
 		}
 
 		if (!EmergencySlot.eligible(stack)) return item.finishUsingItem(stack, level, entity);
+		if (!EmergencyTreatment.busy(player) && (!player.isUsingItem() || player.getUseItem() != stack)) return stack;
 		if (!EmergencyBonuses.mayUse(player) || !player.isAlive() || player.isSpectator()
 				|| EmergencyTreatment.busy(player) && (EmergencyTreatment.remaining(player) != 0
 				|| player.isUsingItem() || !ItemStack.matches(EmergencySlot.get(player), stack))) return stack;

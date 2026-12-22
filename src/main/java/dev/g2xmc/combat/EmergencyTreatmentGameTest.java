@@ -12,6 +12,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -44,7 +45,7 @@ public final class EmergencyTreatmentGameTest {
 	}
 
 	private static ServerPlayer prepare(GameTestHelper helper) {
-		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		ServerPlayer player = dev.g2xmc.gametest.MockConnection.survival(helper);
 		player.setGameMode(GameType.SURVIVAL);
 		for (int i = 0; i < Inventory.INVENTORY_SIZE; i++) {
 			player.getInventory().setItem(i, ItemStack.EMPTY);
@@ -632,6 +633,89 @@ public final class EmergencyTreatmentGameTest {
 			Downed.clear(player.getUUID());
 			Downed.unrestrict(player);
 			((ServerLevelData) player.level().getLevelData()).setGameTime(now);
+			cleanup(player);
+		}
+		helper.succeed();
+	}
+
+	@GameTest(maxTicks = 60)
+	public void medicineIntentRequiresCombatButNotPilotPermission(GameTestHelper helper) {
+		var players = helper.getLevel().getServer().getPlayerList();
+		var action = new dev.g2xmc.net.CombatActionPayload(dev.g2xmc.net.CombatActionPayload.MEDICINE, 0);
+		for (boolean admin : new boolean[] {false, true}) {
+			ServerPlayer player = prepare(helper);
+			try {
+				if (admin) players.op(player.nameAndId(), java.util.Optional.of(
+						net.minecraft.server.permissions.LevelBasedPermissionSet.GAMEMASTER), java.util.Optional.empty());
+				helper.assertTrue(player.permissions().hasPermission(
+						net.minecraft.server.permissions.Permissions.COMMANDS_GAMEMASTER) == admin, "permission fixture");
+				installEmergency(helper, player, bandage(2));
+				CombatNetwork.handle(player, new dev.g2xmc.net.CombatActionPayload(dev.g2xmc.net.CombatActionPayload.MEDICINE, 1));
+				helper.assertFalse(EmergencyTreatment.busy(player), "slot-bearing medicine packet refused");
+				CombatNetwork.handle(player, action);
+				helper.assertTrue(EmergencyTreatment.busy(player), "T works without I");
+				CombatEating.tick(player);
+				int left = EmergencyTreatment.remaining(player);
+				CombatNetwork.handle(player, action);
+				helper.assertTrue(EmergencyTreatment.remaining(player) == left, "no restart");
+				for (int i = 0; i < left; i++) CombatEating.tick(player);
+				helper.assertTrue(EmergencySlot.get(player).getCount() == 1, "one dose");
+			} finally {
+				if (admin) players.deop(player.nameAndId());
+				cleanup(player);
+			}
+		}
+		ServerPlayer ordinary = prepare(helper);
+		try {
+			WeaponSlots.setCombat(ordinary, false);
+			installEmergency(helper, ordinary, bandage(2));
+			CombatNetwork.handle(ordinary, action);
+			helper.assertFalse(EmergencyTreatment.busy(ordinary), "out-of-combat T is vanilla chat");
+		} finally {
+			cleanup(ordinary);
+		}
+		helper.succeed();
+	}
+
+	@GameTest(maxTicks = 20)
+	public void cancellationRejectsLateHandFinish(GameTestHelper helper) {
+		ServerPlayer player = prepare(helper);
+		try {
+			WeaponSlots.setCombat(player, false);
+			ItemStack stack = potion(Potions.HEALING);
+			player.setItemInHand(InteractionHand.MAIN_HAND, stack);
+			player.startUsingItem(InteractionHand.MAIN_HAND);
+			player.stopUsingItem();
+			ItemStack result = stack.finishUsingItem(player.level(), player);
+			helper.assertTrue(result == stack && result.getCount() == 1 && player.getHealth() == 10,
+					"late finish after cancellation must not drink");
+		} finally {
+			cleanup(player);
+		}
+		helper.succeed();
+	}
+
+	@GameTest(maxTicks = 20)
+	public void savedRegenerationKeepsItsOwnBonusUnderStrongerVanillaEffect(GameTestHelper helper) {
+		ServerPlayer player = prepare(helper);
+		try {
+			installEmergency(helper, player, bandage(1));
+			runUse(helper, player);
+			var original = player.getEffect(MobEffects.REGENERATION);
+			((TreatmentFinish.TreatmentEffect) (Object) original).g2$multiplier(1.625);
+			player.addEffect(new net.minecraft.world.effect.MobEffectInstance(MobEffects.REGENERATION, 20, 1));
+			var reporter = net.minecraft.util.ProblemReporter.DISCARDING;
+			var registry = helper.getLevel().registryAccess();
+			var out = net.minecraft.world.level.storage.TagValueOutput.createWithContext(reporter, registry);
+			player.saveWithoutId(out);
+			player.removeEffect(MobEffects.REGENERATION);
+			player.load(net.minecraft.world.level.storage.TagValueInput.create(reporter, registry, out.buildResult()));
+			var restored = (TreatmentFinish.TreatmentEffect) (Object) player.getEffect(MobEffects.REGENERATION);
+			helper.assertTrue(restored != null && restored.g2$multiplier() == 1,
+					"ordinary regeneration must not inherit treatment");
+			helper.assertTrue(restored.g2$hidden() != null && restored.g2$hidden().g2$multiplier() == 1.625,
+					"hidden treatment retains its own multiplier after saving and loading");
+		} finally {
 			cleanup(player);
 		}
 		helper.succeed();

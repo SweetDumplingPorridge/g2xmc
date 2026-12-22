@@ -350,7 +350,7 @@
 	"guide.g2xmc.progress.title": "经验与天赋",
 	"guide.g2xmc.progress.body": "角色分别积累经验。K 查看天赋，/g2 skill list 查看技能。战斗中 Q 为当前角色主动、G 为当前角色必杀；必杀分三档。切换角色需退出战斗。",
 	"guide.g2xmc.combat.title": "战斗模式",
-	"guide.g2xmc.combat.body": "X 进出战斗，战斗接管快捷栏。左键开火，右键肩射，滚轮切武器。1/2/3 选枪，5 收枪或拔枪。Q 当前角色主动，G 当前角色必杀，R 换弹，F 近战，C 翻滚，I 战斗背包。T 和 Y 预留给治疗和进食。收枪后按 E 使用门或拉杆，开箱和交易请先退战。",
+	"guide.g2xmc.combat.body": "X 进出战斗，战斗接管快捷栏。左键开火，右键肩射，滚轮切武器。1/2/3 选枪，5 收枪或拔枪。Q 当前角色主动，G 当前角色必杀，R 换弹，F 近战，C 翻滚，I 试验背包。普通背包应急格可放绷带、治疗或再生药水。战斗按 T 自用，退战恢复聊天。Y 预留进食。收枪后按 E 使用门或拉杆，开箱和交易请先退战。",
 	"guide.g2xmc.test_gear.title": "枪械与技能试玩",
 	"guide.g2xmc.test_gear.body": "管理员可用 /g2 kit 领测试补给。退出战斗后用 /g2 gear open 穿戴。测试护符放第 12 格，与三件野战护甲组成四件套。手持护符不提供属性。",
 	"guide.g2xmc.ammo.title": "回收和造弹",

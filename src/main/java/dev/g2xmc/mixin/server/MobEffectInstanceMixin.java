@@ -16,6 +16,10 @@ import net.minecraft.world.effect.MobEffectInstance;
 public abstract class MobEffectInstanceMixin implements TreatmentFinish.TreatmentEffect {
 	@Shadow private int duration;
 	@Shadow private int amplifier;
+	@Shadow private MobEffectInstance hiddenEffect;
+	@Override public TreatmentFinish.TreatmentEffect g2$hidden() {
+		return (TreatmentFinish.TreatmentEffect) (Object) hiddenEffect;
+	}
 	@Unique private double g2$treatmentMultiplier = 1.0;
 
 	@Override public double g2$multiplier() { return g2$treatmentMultiplier; }
