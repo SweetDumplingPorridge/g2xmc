@@ -5,6 +5,7 @@ import json
 import tempfile
 import unittest
 import zipfile
+from unittest import mock
 from pathlib import Path
 
 spec = importlib.util.spec_from_file_location(
@@ -49,6 +50,18 @@ class BuildIconPackTest(unittest.TestCase):
             with self.subTest(png=png), self.assertRaises(ValueError):
                 self.run_build()
             self.assertEqual(b"old pack", self.output.read_bytes())
+
+    def test_failed_pack_write_or_replace_does_not_leave_partial_file(self):
+        self.output.write_bytes(b"old pack")
+        patches = [
+            mock.patch.object(zipfile.ZipFile, "writestr", side_effect=OSError("write failed")),
+            mock.patch.object(Path, "replace", side_effect=PermissionError("destination is open")),
+        ]
+        for failure in patches:
+            with self.subTest(failure=failure.attribute), failure, self.assertRaises(OSError):
+                self.run_build()
+            self.assertEqual(b"old pack", self.output.read_bytes())
+            self.assertEqual([], list(self.root.glob("*.part")))
 
     def test_missing_or_swapped_icon_ids_are_rejected(self):
         self.mapping["1"]["uid"] = 2
