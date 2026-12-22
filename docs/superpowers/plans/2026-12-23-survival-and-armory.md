@@ -50,7 +50,8 @@
 | 切到椛、鵺、铃仙或幽香 | 成功切角时查个人全部枪，缺 `light_pistol` 免费补一把，自动装备到副武器。未到过营地也生效 | 等首次开库，因枪已在身上重复发，已有重手枪时销毁它，切角失败仍发枪 |
 | 切回文或天子 | 普通副武器自动归库，保留安装件，退弹。分别锁定相机 `camera`、双左轮 `revolve` | 往背包塞枪，用新枪覆盖装过配件的旧枪，把无限备弹变成有限弹药 |
 | 搜索、存枪、兑换 | 营地之间共享个人收藏。配件随枪，弹匣和备弹随人。额外搜索所得可在营地主动换科研点 | 枪变为原版物品、自动出售新发现、用赠品刷点、跨玩家取用或复制配件 |
-| 战斗模式 | 现有战斗仪表接管原版生命、经验条和等级、饥饿值。退战交还原版 | 同一数值画两遍，以角色经验代替附魔经验，隐藏坐骑、氧气或定位信息 |
+| 战斗模式 | 现有战斗仪表接管原版生命、经验条和等级、饥饿值。定位标记并入顶部方位指示器，退战交还原版 | 重复画条，以角色经验代替附魔经验，遮挡氧气或遗漏定位信息 |
+| 骑乘与战斗互斥 | 战斗中禁止上坐骑，收枪也一样。骑乘中禁止主动进入或退出战斗，先下坐骑再切换 | 强制下马、自动退战、异常组合下锁死下坐骑操作，或拒绝操作后仍报告切换成功 |
 
 ### 需要验证的 MC 适配
 
@@ -72,7 +73,11 @@
 - [ ] 在 `equipment/{GearMenu,GearBackpackMenu,GearWorkbenchActions,VanillaArmorEntryGate}` 和客户端普通背包接入装备按钮。同步启用十二格与原版防重复穿戴。无空位拒绝时原物品、名称、附魔、组件、数量不变。将 `BackpackStorage.MoveResult.outcome` 传给 `screen/GearBackpackScreen`，下一次成功清除旧提示。
 - [ ] 逐项解除 `combat/CombatBackpack`、`attachment/{AttachmentNetwork,AttachmentMarket,AttachmentChestLoot}`、`workstation/{WorkstationMenu,WorkstationActions,ArmorStationActions}`、`block/{PersonalStorage,DisassemblyMachineBlock,AmmoPressBlock}`、`player/{DisassemblyMenu,RewardBonuses,TechDataUse}` 的玩法限制。同步复查 `event/G2Events`、`loot/CreditDrops` 的每日、击杀、委托和奖励，检查客户端接入条件。通讯台随第 4 批开放。调试 HUD、后台发试验物品和管理命令不随之解锁。
 - [ ] 在 `G2xmcClient`、`CombatClientInteraction`、`hud/{G2Hud,FieldStatusInstrument}` 共用同一个战斗显示条件。现有仪表已读生命和最大生命，在原位置补吸收量与中毒、凋零提示，和模组护盾分开。饥饿条靠近耐力，标明数值与饥饿效果。经验细条及原版等级放在技能盘下缘，窄屏移到仪表下方。沿用原版同步，不加每刻网络包。
-- [ ] 已核对 26.2 的 `Hud.java` 与 Fabric `VanillaHudElements`。优先用 `HudElementRegistry.replaceElement` 条件代理 `HEALTH_BAR`、`FOOD_BAR`、`EXPERIENCE_LEVEL`。只接管 `INFO_BAR` 的经验分支，它还负责坐骑蓄力和定位。先验证可区分当前类型，若 Fabric 不暴露则核实 `ExperienceBar` 的准确签名后仅拦经验绘制。复查 `HudStatusBarHeightRegistry` 对护甲和氧气位置的影响。仪表无法绘制、退战、旁观或重连时委托原版，尊重 F1。
+- [ ] 在 `combat/WeaponSlots.setCombat` 处理实际状态变化前检查 `player.isPassenger()`。骑乘时双向拒绝，回同步当前状态并提示「请先下坐骑」。保留同状态同步与倒地限制。X、`CombatNetwork`、`command/G2Commands` 的切换、开、关共用检查。命令按实际结果反馈，拒绝时不重置精力、护盾、武器和会话。死亡、断线、重生仍按 `CombatLifecycle` 清理。
+- [ ] 复用 `combat/{CombatInteractionLock,CombatHandPolicy}` 与 `CombatClientInteraction` 已有的实体交互阻断。拔枪、收枪均不得上坐骑，保留 E 救援。核实 26.2 的 `ServerPlayer.startRiding(Entity, boolean, boolean)` 非交互路径，若可绕过且 Fabric 无相应事件，再对玩家上坐骑入口补最小服务端限制。保留下坐骑操作，避免异常组合锁死。
+- [ ] 新增 `combat/CombatRidingGameTest.java`。覆盖先骑后按 X、先战斗后骑、骑乘与切换同刻先后到达、异常骑乘战斗态拒绝手动退战、下坐骑后切换成功、断线重生清理。马作基本用例。舟和矿车也走乘客状态，作为暂拟的统一范围一起复验。非战斗时原版骑乘、跳跃和下坐骑不变。
+- [ ] 已核对 26.2 的 `Hud.java` 与 Fabric `VanillaHudElements`。战斗仪表可绘制时用 `HudElementRegistry.replaceElement` 条件代理 `HEALTH_BAR`、`FOOD_BAR`、`EXPERIENCE_LEVEL` 和 `INFO_BAR`。经验与定位各自显示，取消原版底部的重复条。复查 `HudStatusBarHeightRegistry` 对护甲和氧气的影响。仪表无法绘制、退战、旁观或重连时委托原版，尊重 F1。
+- [ ] 当前 `hud/G2Hud` 尚无方位刻度。新增 `hud/FieldCompass.java`，在战斗 HUD 顶部居中绘制随镜头转动的方位刻度和原版定位标记。沿用 `LocatorBar` 所读的客户端航点、可见范围、图标颜色、远近样式和高低箭头，排除镜头所属实体，不扫描世界或额外发送坐标。无目标时只留刻度。测正前、左右边缘、跨北向、上下层、定位关闭和切维度，避开 Boss 条及其他顶部提示。定位与寻找营地的信号指南针分别验收。
 - [ ] 用隔离客户端对照受伤、吸收、进食、拾取经验、跨级、切换模式和死亡重生。覆盖第一与第三人称、GUI 宽 309/310、624、899/900 及极小窗口，确认原版条和替代条恰有一套可见，弹量、技能、文字不重叠。记录前后截图。
 
 ### 2 · 先把枪从物品系统分离，再接入发枪
@@ -138,4 +143,5 @@ python -m unittest discover -s tools/gameplay/tests
 | 紧随首局 | 核对技能与天赋的脚本效果、余下装备通道、伤害和数值。补全战斗输入中预留的瞄具、灯光、射击模式、给予、地图、侧身和观察 | 按实际操作与变化量验收。没有行为的键不要显示为可用 |
 | 营地经营 | 核对 #19 九类设施与旧六站的对应关系、升级、金属队列、市场轮换、跨日委托、维修、重铸与重置。处理旧台最高 4 级与提案 3 级差异 | 旧报价、跨日、拆除、卸载重启无丢单。未实装服务不售卖 |
 | 探索和失败后恢复 | 个人登记、主动撤离、濒死救援或撤回与损失、污染区和更多探索目标、单机队友 | 先验独自倒地可恢复，再校正死亡惩罚。跨角色共享等级等草案差异暂沿用现行规则 |
+| 后期骑乘战斗 | 本阶段不开放。以后支持时将 `getJumpRidingScale()` 的蓄力比例绘为精力条上的蓝色覆盖层，沿用原版跳跃冷却 | 覆盖层按精力条全宽映射，与当前精力独立，释放或下坐骑后清除。当前版本非战斗骑乘仍用原版蓄力条 |
 | 后续专项 | 服务器配置 WIP、多人回归、第三方兼容评估、长期平衡、发布验收 | 保持单机逻辑和服务端校验一致。无 Boss 竞技场维持现状，不开 Boss 框架、旧档迁移或 HURT 噪音任务 |
