@@ -277,6 +277,8 @@ public final class SkillChannels {
 		if (player == null) {
 			return;
 		}
+		// Damage from a previous ultimate must not shorten this new cooldown.
+		clearPainAccumulator(player.getUUID());
 		int level = Profiles.get(player).current().talentLevel(AFTERMATH_TALENT_ID);
 		if (level <= 0) {
 			return;

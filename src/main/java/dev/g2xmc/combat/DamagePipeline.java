@@ -184,6 +184,12 @@ public final class DamagePipeline {
 		return Math.max(0.0, 1.0 + finite(bonus));
 	}
 
+	/** 众生平等 uses the same 5/10/15 percent for the cost as for the benefit. */
+	public static double incomingDamageMultiplier(ServerPlayer player) {
+		int rank = dev.g2xmc.player.Profiles.get(player).current().talentLevel("battle_114");
+		return 1.0 + 0.05 * Math.clamp(rank, 0, 3);
+	}
+
 	private static double finite(double value) {
 		return Double.isFinite(value) ? value : 0.0;
 	}
@@ -233,6 +239,7 @@ public final class DamagePipeline {
 			Vec3 sourcePosition, boolean bypassArmour) {
 		ArmorRules rules = GameplayData.armorRules();
 		boolean combat = CombatState.isActive(player.getUUID());
+		if (combat) amount *= incomingDamageMultiplier(player);
 		boolean mmj = combat && KitTools.is(player, "mmj");
 		if (sourcePosition != null) {
 			double angle = CriticalHit.angleFromForward(player, sourcePosition);

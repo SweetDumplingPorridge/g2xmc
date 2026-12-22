@@ -1,5 +1,8 @@
 package dev.g2xmc.skill;
 
+import dev.g2xmc.combat.DamageKind;
+import dev.g2xmc.combat.DamagePipeline;
+import dev.g2xmc.combat.WeaponSlots;
 import dev.g2xmc.player.CharacterState;
 import dev.g2xmc.player.EffectiveStats;
 import dev.g2xmc.player.PlayerProfile;
@@ -203,5 +206,78 @@ public final class UltimateChannelsGameTest {
 				helper.succeed();
 			});
 		});
+	}
+
+	@GameTest(maxTicks = 20)
+	public void support048DoesNotCarryPartialDamageAcrossCooldownCycles(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		try {
+			PlayerProfile profile = Profiles.get(player);
+			profile.active = "aya";
+			profile.current().talents.put("support_048", 1);
+
+			SkillTimers.begin(player, "aya_ultimate", 1000);
+			SkillChannels.onDamage(player, 4.99);
+
+			SkillTimers.begin(player, "aya_ultimate", 0);     // 到期，期间没有再受伤
+			SkillTimers.begin(player, "aya_ultimate", 1000);  // 下一次必杀
+			SkillChannels.onUltimate(player);                 // 成功施放必杀的入口
+			SkillChannels.onDamage(player, 0.01);
+
+			helper.assertTrue(SkillExecutor.remaining(player, "aya_ultimate") == 1000L,
+					"旧冷却残留的 499 点伤害不得计入新的冷却窗口");
+		} finally {
+			SkillChannels.clear(player);
+			SkillTimers.begin(player, "aya_ultimate", 0);
+		}
+		helper.succeed();
+	}
+
+	@GameTest(maxTicks = 40)
+	public void support103StartsOnlyAfterARealSuccessfulUltimateCast(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		try {
+			PlayerProfile profile = Profiles.get(player);
+			profile.active = "nue";
+			profile.current().talents.put("survival_103", 1);
+			profile.current().skillPoints = SkillProgression.levelCost("nue_ultimate");
+			WeaponSlots.setCombat(player, true);
+
+			helper.assertFalse(SkillExecutor.cast(player, "nue_ultimate"), "未解锁必须拒绝");
+			helper.assertFalse(SkillChannels.aftermathActive(player), "失败施放不得启动增益");
+
+			helper.assertTrue(SkillProgression.unlock(player, "nue_ultimate")
+					== SkillProgression.Result.UNLOCKED, "正常解锁");
+			helper.assertTrue(SkillExecutor.cast(player, "nue_ultimate"), "真实施放必杀");
+			helper.assertTrue(SkillChannels.aftermathActive(player), "成功后必须启动 10 秒增益");
+		} finally {
+			KitRuntime.clear(player);
+			SkillTimers.begin(player, SkillChannels.AFTERMATH_COOLDOWN_ID, 0);
+			WeaponSlots.setCombat(player, false);
+		}
+		helper.succeed();
+	}
+
+	@GameTest(maxTicks = 20)
+	public void battle114AddsIncomingDamageOnceThroughTheDamagePipeline(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		PlayerProfile profile = Profiles.get(player);
+		profile.active = "nue";
+		WeaponSlots.setCombat(player, true);
+		try {
+			CharacterState state = profile.current();
+
+			double base = DamagePipeline.resolve(
+					player, DamageKind.MELEE, 100.0, 2.0, null, true).fleshDamage();
+			state.talents.put("battle_114", 1);
+			double boosted = DamagePipeline.resolve(
+					player, DamageKind.MELEE, 100.0, 2.0, null, true).fleshDamage();
+
+			helper.assertTrue(Math.abs(boosted - base * 1.05) < 1e-4,
+					"battle_114 I 必须让实际承受伤害增加 5%，实际 " + base + " -> " + boosted);
+		} finally {
+			WeaponSlots.setCombat(player, false);
+		}
+		helper.succeed();
 	}
 }

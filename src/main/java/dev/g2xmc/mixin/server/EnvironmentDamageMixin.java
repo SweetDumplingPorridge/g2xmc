@@ -33,7 +33,8 @@ public abstract class EnvironmentDamageMixin {
 		if (KitRuntime.invulnerable(player, source)) {
 			return 0.0f;
 		}
-		double multiplier = G2Armor.environmentalMultiplier(player);
+		double multiplier = G2Armor.environmentalMultiplier(player)
+				* dev.g2xmc.combat.DamagePipeline.incomingDamageMultiplier(player);
 		if (source.is(net.minecraft.world.damagesource.DamageTypes.FALL)) {
 			multiplier *= G2Armor.fallDamageMultiplier(player);
 		}

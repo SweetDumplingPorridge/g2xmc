@@ -75,7 +75,7 @@ public final class CombatDamage {
 			return false;
 		}
 		if (KitTools.is(player, "mmj") && MmjKit.guarding(player)) {
-			MmjKit.guardDamage(player, amount);
+			MmjKit.guardDamage(player, (float) (amount * DamagePipeline.incomingDamageMultiplier(player)));
 			return false;
 		}
 

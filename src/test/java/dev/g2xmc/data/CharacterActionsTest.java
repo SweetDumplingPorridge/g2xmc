@@ -319,4 +319,64 @@ class CharacterActionsTest {
 		character(falseDisplay, "nue").addProperty("display", "鵺");
 		assertRejected(falseDisplay);
 	}
+
+	private static JsonObject skillTable() {
+		return read("/data/g2xmc/gameplay/skills.json");
+	}
+
+	@Test
+	void decodedAssetsRemainAccountedForWithoutInferringSlotsFromNames() {
+		var assets = skillTable().getAsJsonObject("reference").getAsJsonObject("original_assets");
+		for (String id : List.of("aya", "mmj")) {
+			var character = CharacterActions.current().character(id);
+			var expected = new LinkedHashSet<String>();
+			assets.getAsJsonArray(id).forEach(name -> expected.add(name.getAsString()));
+			assertEquals(id.equals("aya") ? 3 : 2, expected.size());
+			assertEquals(expected, new LinkedHashSet<>(character.unmappedAssets()));
+			for (var action : character.actions()) assertTrue(action.sourceAssets().isEmpty());
+		}
+	}
+
+	@Test
+	void bothOriginalCooldownArraysPreserveTheSecondsToTicksConversion() {
+		JsonObject reference = skillTable().getAsJsonObject("reference");
+		for (String key : List.of("table_skill_CD", "U_skill_CD")) {
+			var seconds = reference.getAsJsonArray(key + "_seconds");
+			var ticks = reference.getAsJsonArray(key + "_ticks");
+			assertEquals(6, seconds.size());
+			assertEquals(6, ticks.size());
+			for (int i = 0; i < 6; i++) assertEquals(seconds.get(i).getAsDouble() * 20, ticks.get(i).getAsDouble());
+		}
+	}
+
+	@Test
+	void actionOriginsFollowTheSameFortyEightRowTable() {
+		for (var table : List.of(read(RESOURCE), skillTable())) {
+			var source = table.getAsJsonObject("source");
+			assertEquals("UI_table_ability", source.get("table").getAsString());
+			assertEquals(48, source.get("rows").getAsInt());
+		}
+		for (var character : CharacterActions.current().characters()) {
+			for (var action : character.actions()) {
+				assertTrue(action.configurable());
+				assertEquals("ui_table_ability", action.origin().id());
+			}
+		}
+	}
+
+	@Test
+	void sharedUnitConversionsAreExplicitAndApplyToCappedDamage() {
+		assertEquals(0.1, GameplayData.skillSetting("staminaScale", -1));
+		double damage = GameplayData.skillSetting("damageScale", -1);
+		assertEquals(0.01, damage);
+		assertEquals(0.5, damage * GameplayData.skillSetting("res.g.selfDamageCap", -1));
+	}
+
+	@Test
+	void unverifiedGeometryAndTimingAreExposedForEveryKit() {
+		for (String key : List.of("aya.q.segments", "mmj.ult.frontCos", "nue.q.reveal_delay_ticks",
+				"res.smoke.radius", "ten.q.segments", "yuk.ultimate.width")) {
+			assertTrue(GameplayData.skillSetting(key, 0) > 0, key);
+		}
+	}
 }

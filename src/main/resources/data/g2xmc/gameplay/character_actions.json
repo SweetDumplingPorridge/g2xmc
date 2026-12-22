@@ -53,7 +53,7 @@
           "note": "G ultimate: high-speed photography, 900 s cooldown."
         }
       ],
-      "unmapped_assets": [],
+      "unmapped_assets": ["BP_skill_aya_wind_attach", "BP_S_96_hammer", "BP_S_96_armor"],
       "note": "Decoded blueprints remain recorded in characters.json."
     },
     {
@@ -92,7 +92,7 @@
           "note": "G ultimate: charged strike, 900 s cooldown."
         }
       ],
-      "unmapped_assets": [],
+      "unmapped_assets": ["BP_MMJ_shield", "BP_MMJ_sword"],
       "note": "Decoded blueprints remain recorded in characters.json."
     },
     {

@@ -189,6 +189,52 @@
     "yuk.ultimate.width": 1.5
   },
   "schema": 2,
+  "reference": {
+    "original_assets": {
+      "aya": [
+        "BP_skill_aya_wind_attach",
+        "BP_S_96_hammer",
+        "BP_S_96_armor"
+      ],
+      "mmj": [
+        "BP_MMJ_shield",
+        "BP_MMJ_sword"
+      ]
+    },
+    "table_skill_CD_seconds": [
+      60.0,
+      150.0,
+      50.0,
+      1.5,
+      75.0,
+      60.0
+    ],
+    "table_skill_CD_ticks": [
+      1200,
+      3000,
+      1000,
+      30,
+      1500,
+      1200
+    ],
+    "U_skill_CD_seconds": [
+      900.0,
+      900.0,
+      900.0,
+      1500.0,
+      900.0,
+      60.0
+    ],
+    "U_skill_CD_ticks": [
+      18000,
+      18000,
+      18000,
+      30000,
+      18000,
+      1200
+    ],
+    "note": "Historical reference only. Array order and blueprint names do not establish character actions. D188 uses the 48 ability rows."
+  },
   "source": {
     "table": "UI_table_ability",
     "rows": 48,
