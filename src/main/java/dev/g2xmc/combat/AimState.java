@@ -52,7 +52,8 @@ public final class AimState {
 	 */
 	public static boolean setAiming(ServerPlayer player, int slot, boolean aiming) {
 		// A downed player may fire the sidearm but cannot aim (plan v5 §4.4).
-		if (aiming && (Downed.isDowned(player) || !CombatState.isActive(player.getUUID()))) {
+		if (aiming && (Downed.isDowned(player) || !CombatState.isActive(player.getUUID())
+				|| ShootingPassives.noAds(player))) {
 			return false;
 		}
 		Aim aim = AIM.computeIfAbsent(player.getUUID(), key -> new Aim());
@@ -138,12 +139,16 @@ public final class AimState {
 	 */
 	public static double spread(ServerPlayer player, int slot, WeaponDefinition.Mc mc, double adsMultiplier) {
 		double raise = progress(player, slot);
-		double ads = mc.spreadAdsDegrees() * adsMultiplier;
-		double cone = spread(mc.spreadDegrees(), ads, raise, isStill(player));
+		double ads = mc.spreadAdsDegrees() * adsMultiplier * ShootingPassives.adsSpreadScale(player);
+		boolean still = isStill(player);
+		double cone = spread(mc.spreadDegrees(), ads, raise, still);
+		// Ten cannot raise sights. Scale the moving hip cone while leaving stationary fire unchanged.
+		if (!still && ShootingPassives.noAds(player)) return cone * ShootingPassives.movementSpreadScale(player);
 		if (raise < 1.0 || cone == 0.0) return cone;
 		// At full aim only movement separates the current cone from the still one.
-		return cone * Math.max(0, 1 - dev.g2xmc.talent.TalentModifiers.effect(player,
+		double moving = cone * Math.max(0, 1 - dev.g2xmc.talent.TalentModifiers.effect(player,
 				"s11_shooting_spread_movement_gain%"));
+		return moving;
 	}
 
 	/** True when the player's horizontal speed is below {@link #STILL_SPEED_SQR}. */

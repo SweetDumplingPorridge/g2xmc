@@ -176,7 +176,8 @@ class WeaponHandlingTest {
 	void eachSlotHasItsOwnAdmissionRule() {
 		List<String> ayaSidearms = List.of("camera");
 		assertNull(WeaponSlots.refusalReason(0, true, "ar", ayaSidearms), "a main slot takes any gun");
-		assertNull(WeaponSlots.refusalReason(1, true, "camera", ayaSidearms), "so does the second main slot");
+		assertNull(WeaponSlots.refusalReason(1, true, "light_pistol", ayaSidearms));
+		assertTrue(WeaponSlots.refusalReason(1, true, "camera", ayaSidearms) != null);
 		assertEquals("主武器槽只能放枪械", WeaponSlots.refusalReason(0, false, "", ayaSidearms));
 		assertNull(WeaponSlots.refusalReason(WeaponLoadout.SIDEARM, true, "camera", ayaSidearms),
 				"the declared sidearm is allowed");

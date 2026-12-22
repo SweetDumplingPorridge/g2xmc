@@ -1,5 +1,6 @@
 package dev.g2xmc.combat;
 
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
@@ -11,6 +12,11 @@ import dev.g2xmc.config.ServerConfig;
 import dev.g2xmc.noise.NoiseBus;
 import dev.g2xmc.noise.NoiseEvent;
 import dev.g2xmc.noise.NoiseKind;
+import dev.g2xmc.skill.AyaKit;
+import dev.g2xmc.skill.KitTools;
+import dev.g2xmc.skill.MmjKit;
+import dev.g2xmc.skill.NueKit;
+import dev.g2xmc.skill.TenKit;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
@@ -23,52 +29,149 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * Quick melee: the melee slot's attack, available without leaving combat mode
- * (plan v5 §4.1 / §4.7).
- *
- * <p>It is the counterpart of the gun path: stamina is spent, the cooldown comes
- * from the same {@code attack_speed} value vanilla uses, and the hit runs through
- * {@link CriticalHit} so melee crits and backstabs finally have a caller (B4 left
- * the melee crit channel unused because no melee path existed).
- *
- * <p>Vanilla attack attributes already include stat and talent modifiers.
- * A hit on a combat-mode player goes through
- * {@link CombatDamage}'s takeover like any other hit; nothing special is done here.
- *
- * <p>Character-specific variants (犬走椛 free melee, 幽香 vines, 天子 switching to
- * the sidearm) are not decoded, so this implements the generic melee only —
- * recorded as a gap in {@code PROGRESS.md}.
+ * Combat-mode quick melee. Character passives are always applied here and tune
+ * per-character reach, facing, target count, damage, cooldown and knockback.
  */
 public final class QuickMelee {
-	/** Reach in blocks, about a vanilla sword's 3.0. */
+	/** Generic melee reach in blocks. */
 	public static final double REACH = 3.0;
-	/** Minimum dot(look, toTarget) for the target to count as "in front". */
+	/** Generic minimum dot(look, toTarget). */
 	public static final double MIN_FACING = 0.5;
-	/** Stamina spent per swing. */
+	/** Generic stamina spent per swing. */
 	public static final double STAMINA_COST = 10.0;
 
+	private static final double AYA_KNOCKBACK_BASE = 0.6;
 	private static final Map<UUID, Long> READY_AT = new HashMap<>();
+
+	private record Profile(double reach, double minFacing, int maxTargets,
+			double damageMultiplier, double cooldownMultiplier, double knockback,
+			double gunKnockback) {
+	}
 
 	private QuickMelee() {
 	}
 
-	/** Cooldown in ticks: the already adjusted vanilla attack interval. */
-	public static int cooldownTicks(ServerPlayer player) {
-		double delay = player.getCurrentItemAttackStrengthDelay();
-		return (int) Math.max(1, Math.round(delay));
+	private static Profile profile(ServerPlayer player) {
+		ServerConfig.Combat.Melee generic = ServerConfig.current().combat().melee();
+		if (KitTools.is(player, "aya")) {
+			double knockback = clamp(AyaKit.meleeKnockback(player, AYA_KNOCKBACK_BASE), 0.0, 4.0);
+			return new Profile(
+					clamp(AyaKit.meleeReach(player, generic.reach()), 0.5, 10.0),
+					clamp(KitTools.tune("aya.melee_min_facing", 0.25), -1.0, 1.0),
+					targets("aya.melee_targets", 4),
+					clamp(AyaKit.meleeDamage(player, 1.0), 0.0, 100.0),
+					clamp(AyaKit.meleeCooldown(player, 1.0), 0.05, 10.0),
+					knockback,
+					knockback);
+		}
+		if (KitTools.is(player, "mmj")) {
+			return tuned("mmj", 4.0, 0.20, 4, 1.00, 1.00, 0.00, 0.00);
+		}
+		if (KitTools.is(player, "nue")) {
+			return tuned("nue", 2.75, 0.80, 1, 1.45, 1.45, 0.00, 0.00);
+		}
+		if (KitTools.is(player, "res")) {
+			return tuned("res", 2.75, 0.65, 2, 0.65, 0.65, 0.18, 0.90);
+		}
+		if (KitTools.is(player, "ten")) {
+			double knockback = clamp(TenKit.meleeKnockback(player), 0.0, 4.0);
+			return new Profile(
+					clamp(generic.reach() * TenKit.meleeReachMultiplier(player), 0.5, 10.0),
+					clamp(KitTools.tune("ten.melee_min_facing", 0.65), -1.0, 1.0),
+					targets("ten.melee_targets", 2),
+					clamp(TenKit.meleeDamageMultiplier(player), 0.0, 100.0),
+					clamp(TenKit.meleeCooldownMultiplier(player), 0.05, 10.0),
+					knockback,
+					knockback);
+		}
+		if (KitTools.is(player, "yuk")) {
+			return tuned("yuk", 3.50, 0.50, 2, 1.00, 1.35, 0.25, 0.25);
+		}
+		return new Profile(generic.reach(), generic.minFacing(), 1, 1.0, 1.0, 0.0, 0.0);
 	}
 
-	/** Melee damage before crit/backstab multipliers. */
+	private static double modifiedDamage(ServerPlayer player, Profile profile) {
+		return damage(player) * profile.damageMultiplier();
+	}
+
+	private static double knockbackFor(ServerPlayer player, Profile profile) {
+		if (KitTools.is(player, "res") && holdsGun(player)) {
+			return profile.gunKnockback();
+		}
+		return profile.knockback();
+	}
+
+	private static int targets(String key, int fallback) {
+		return (int) Math.max(1, Math.min(64, Math.round(KitTools.tune(key, fallback))));
+	}
+
+	private static Profile tuned(String id, double reach, double minFacing, int maxTargets,
+			double damage, double cooldown, double knockback, double gunKnockback) {
+		return new Profile(
+				clamp(readTuned(id, "melee_reach", reach), 0.5, 10.0),
+				clamp(readTuned(id, "melee_min_facing", minFacing), -1.0, 1.0),
+				targets(id + ".melee_targets", maxTargets),
+				clamp(readTuned(id, "melee_damage_multiplier", damage), 0.0, 100.0),
+				clamp(readTuned(id, "melee_cooldown_multiplier", cooldown), 0.05, 10.0),
+				clamp(readTuned(id, "melee_knockback", knockback), 0.0, 4.0),
+				clamp(readTuned(id, "melee_gun_knockback", gunKnockback), 0.0, 4.0));
+	}
+
+	private static double readTuned(String id, String parameter, double fallback) {
+		double value = KitTools.tune(id + "." + parameter, fallback);
+		return Double.isFinite(value) ? value : fallback;
+	}
+
+	private static double clamp(double value, double min, double max) {
+		return Math.max(min, Math.min(max, value));
+	}
+
+	/** Effective reach for the active character. */
+	public static double reach(ServerPlayer player) {
+		return profile(player).reach();
+	}
+
+	/** Effective facing threshold for the active character. */
+	public static double minFacing(ServerPlayer player) {
+		return profile(player).minFacing();
+	}
+
+	/** Maximum targets hit by one swing. */
+	public static int maxTargets(ServerPlayer player) {
+		return profile(player).maxTargets();
+	}
+
+	/** Base melee damage before character, crit and backstab multipliers. */
 	public static double damage(ServerPlayer player) {
 		return Math.max(1.0, player.getAttributeValue(Attributes.ATTACK_DAMAGE));
 	}
 
+	/** Damage after character passive and Ten's attack attribute bonus. */
+	public static double attackDamage(ServerPlayer player) {
+		return modifiedDamage(player, profile(player));
+	}
+
+	/** Knockback strength for this swing; Resen uses the drawn gun variant. */
+	public static double knockback(ServerPlayer player) {
+		return knockbackFor(player, profile(player));
+	}
+
+	private static boolean holdsGun(ServerPlayer player) {
+		int slot = WeaponSwap.activeSlot(player);
+		return slot >= 0 && WeaponSlots.loadout(player).get(slot).getItem() instanceof GunItem;
+	}
+
+	/** Cooldown in ticks, scaled from the adjusted vanilla attack interval. */
+	public static int cooldownTicks(ServerPlayer player) {
+		double delay = player.getCurrentItemAttackStrengthDelay();
+		return (int) Math.max(1, Math.round(delay * profile(player).cooldownMultiplier()));
+	}
+
 	/**
-	 * Swings at the nearest target in front.
+	 * Swings at targets in front.
 	 *
-	 * @return {@code true} when a swing happened (hit or whiff); {@code false} when
-	 *         the swing was refused (not in combat, downed, stunned, no stamina,
-	 *         still on cooldown)
+	 * @return {@code true} when a swing happened (hit or whiff); {@code false}
+	 *         when refused
 	 */
 	public static boolean attack(ServerPlayer player) {
 		if (!(player.level() instanceof ServerLevel level)) {
@@ -81,11 +184,18 @@ public final class QuickMelee {
 		if (Downed.isDowned(player) || CombatResources.isStunned(player)) {
 			return false;
 		}
+		if (KitTools.is(player, "mmj") && MmjKit.guarding(player)) {
+			player.sendOverlayMessage(Component.literal("铁壁中无法近战"));
+			return false;
+		}
+
 		long now = level.getGameTime();
 		if (remaining(player, now) > 0) {
 			return false;
 		}
-		if (!CombatResources.spendStamina(player,
+
+		boolean free = KitTools.is(player, "mmj") && CombatRoll.consumeFreeMelee(player, now);
+		if (!free && !CombatResources.spendStamina(player,
 				ServerConfig.current().combat().melee().staminaCost(),
 				dev.g2xmc.talent.TalentModifiers.effect(player, "s13_melee_cost_gain%"))) {
 			player.sendOverlayMessage(Component.literal("耐力不足 — 无法近战"));
@@ -93,64 +203,113 @@ public final class QuickMelee {
 		}
 		READY_AT.put(player.getUUID(), now + cooldownTicks(player));
 
-		LivingEntity target = findTarget(player, level);
-		if (target != null) {
-			hit(player, level, target);
-		} else {
-			// A whiff still costs the swing and plays the sound, so the player can
-			// hear that the swing happened rather than guessing at the cooldown.
+		Profile profile = profile(player);
+		List<LivingEntity> targets = findTargets(player, level, profile);
+		if (targets.isEmpty()) {
 			level.playSound(null, player.blockPosition(), SoundEvents.PLAYER_ATTACK_SWEEP,
 					SoundSource.PLAYERS, 0.6f, 1.0f);
+			return true;
 		}
-		return true;
-	}
 
-	private static void hit(ServerPlayer player, ServerLevel level, LivingEntity target) {
-		Vec3 eye = player.getEyePosition();
-		Vec3 center = target.getBoundingBox().getCenter();
-		// Where the blow lands: the target's centre at the attacker's eye height,
-		// clipped to the hitbox, so a tall mob is hit high and a short one low.
-		Vec3 hit = target.getBoundingBox().clip(eye, new Vec3(center.x, eye.y, center.z))
-				.orElse(center);
-		boolean weak = CriticalHit.isWeakPoint(target, hit);
-		boolean crit = weak || player.getRandom().nextDouble() < CriticalHit.critChance(player, true);
-		boolean backstab = CriticalHit.backstabMultiplier(target, player.position()) > 1.0;
-		double multiplier = CriticalHit.multiplier(crit, backstab, CriticalHit.critDamageBonus(player));
-		float finalDamage = (float) (damage(player) * multiplier);
-
-		target.hurtServer(level, player.damageSources().playerAttack(player), finalDamage);
-		level.sendParticles(crit ? ParticleTypes.CRIT : ParticleTypes.SWEEP_ATTACK,
-				hit.x, hit.y, hit.z, crit ? 6 : 3, 0.15, 0.15, 0.15, 0.02);
+		for (LivingEntity target : targets) {
+			hit(player, level, target, profile);
+		}
 		level.playSound(null, player.blockPosition(), SoundEvents.PLAYER_ATTACK_STRONG,
 				SoundSource.PLAYERS, 0.8f, 1.2f);
 		NoiseBus.emit(level, NoiseEvent.ofPlayer(player, NoiseKind.MOVE, 0.4));
-		G2xmc.LOGGER.debug("quick melee hit {} crit={} weak={} backstab={} x{} = {}",
-				target.getName().getString(), crit, weak, backstab, multiplier, finalDamage);
+		return true;
 	}
 
-	private static LivingEntity findTarget(ServerPlayer player, ServerLevel level) {
+	private static void hit(ServerPlayer player, ServerLevel level, LivingEntity target,
+			Profile profile) {
 		Vec3 eye = player.getEyePosition();
+		Vec3 center = target.getBoundingBox().getCenter();
+		Vec3 hit = target.getBoundingBox().clip(eye, new Vec3(center.x, eye.y, center.z))
+				.orElse(center);
+		boolean weak = CriticalHit.isWeakPoint(target, hit);
+		boolean confident = NueKit.firstStrikeReady(player);
+		boolean crit = confident || weak
+				|| player.getRandom().nextDouble() < CriticalHit.critChance(player, true);
+		boolean backstab = CriticalHit.backstabMultiplier(target, player.position()) > 1.0;
+		double multiplier = CriticalHit.multiplier(crit, backstab,
+				CriticalHit.critDamageBonus(player));
+		float finalDamage = (float) (modifiedDamage(player, profile) * multiplier);
+
+		boolean wasAlive = target.isAlive();
+		Vec3 beforeHit = target.getDeltaMovement();
+		boolean hurt = target.hurtServer(level, player.damageSources().playerAttack(player), finalDamage);
+		if (hurt) {
+			if (confident) NueKit.onAttack(player);
+			// hurtServer already applies vanilla knockback. Replace that impulse,
+			// preserving motion the target had before this swing.
+			target.setDeltaMovement(beforeHit);
+			applyKnockback(player, target, profile);
+			if (wasAlive && !target.isAlive() && KitTools.is(player, "mmj")) {
+				MmjKit.onMeleeKill(player);
+			}
+		}
+
+		level.sendParticles(crit ? ParticleTypes.CRIT : ParticleTypes.SWEEP_ATTACK,
+				hit.x, hit.y, hit.z, crit ? 6 : 3, 0.15, 0.15, 0.15, 0.02);
+		G2xmc.LOGGER.debug("quick melee hit {} crit={} confident={} weak={} backstab={} x{} = {}",
+				target.getName().getString(), crit, confident, weak, backstab, multiplier,
+				finalDamage);
+	}
+
+	private static void applyKnockback(ServerPlayer player, LivingEntity target, Profile profile) {
+		double strength = knockbackFor(player, profile);
+		if (strength <= 0.0) {
+			return;
+		}
+		Vec3 away = target.position().subtract(player.position());
+		away = new Vec3(away.x, 0.0, away.z);
+		if (away.lengthSqr() < 1.0E-6) {
+			Vec3 look = player.getLookAngle();
+			away = new Vec3(look.x, 0.0, look.z);
+		}
+		if (away.lengthSqr() < 1.0E-6) {
+			return;
+		}
+		away = away.normalize();
+		double lift = Math.min(0.35, 0.08 + strength * 0.12);
+		target.push(away.x * strength, lift, away.z * strength);
+		target.hurtMarked = true;
+	}
+
+	private static List<LivingEntity> findTargets(ServerPlayer player, ServerLevel level,
+			Profile profile) {
 		Vec3 look = player.getLookAngle();
-		ServerConfig.Combat.Melee melee = ServerConfig.current().combat().melee();
-		double reach = melee.reach();
+		Vec3 forward = new Vec3(look.x, 0.0, look.z);
+		if (forward.lengthSqr() < 1.0E-6) {
+			return List.of();
+		}
+		forward = forward.normalize();
+
+		double reach = profile.reach();
 		AABB box = player.getBoundingBox().inflate(reach);
 		List<LivingEntity> candidates = level.getEntitiesOfClass(LivingEntity.class, box,
 				e -> e != player && e.isAlive() && e.isAttackable()
-						&& player.hasLineOfSight(e) && e.distanceToSqr(player) <= reach * reach);
+						&& !e.isSpectator() && !player.isAlliedTo(e)
+						&& (!(e instanceof ServerPlayer other) || player.canHarmPlayer(other))
+						&& player.hasLineOfSight(e)
+						&& e.distanceToSqr(player) <= reach * reach);
 		candidates.sort(Comparator.comparingDouble(e -> e.distanceToSqr(player)));
+
+		List<LivingEntity> targets = new ArrayList<>(profile.maxTargets());
 		for (LivingEntity candidate : candidates) {
-			Vec3 to = candidate.position().add(0, candidate.getBbHeight() * 0.5, 0)
-					.subtract(player.position());
-			Vec3 horizontal = new Vec3(to.x, 0, to.z);
-			Vec3 forward = new Vec3(look.x, 0, look.z);
-			if (horizontal.lengthSqr() < 1e-6 || forward.lengthSqr() < 1e-6) {
+			Vec3 to = candidate.position().subtract(player.position());
+			Vec3 horizontal = new Vec3(to.x, 0.0, to.z);
+			if (horizontal.lengthSqr() < 1.0E-6) {
 				continue;
 			}
-			if (horizontal.normalize().dot(forward.normalize()) >= melee.minFacing()) {
-				return candidate;
+			if (horizontal.normalize().dot(forward) >= profile.minFacing()) {
+				targets.add(candidate);
+				if (targets.size() >= profile.maxTargets()) {
+					break;
+				}
 			}
 		}
-		return null;
+		return targets;
 	}
 
 	public static long remaining(ServerPlayer player, long gameTime) {

@@ -99,6 +99,7 @@
       "gains": [
         {"channel": "skill_damage_percent", "per_point": 0.0035461},
         {"channel": "skill_cooldown_percent", "per_point": -0.0010284},
+        {"channel": "ult_cooldown_percent", "per_point": -0.0015426},
         {"channel": "shield_reset_delay_percent", "per_point": -0.0010284}
       ]
     }

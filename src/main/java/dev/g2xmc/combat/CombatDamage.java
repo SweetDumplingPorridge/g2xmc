@@ -1,6 +1,12 @@
 package dev.g2xmc.combat;
 
 import dev.g2xmc.G2xmc;
+import dev.g2xmc.skill.KitRuntime;
+import dev.g2xmc.skill.KitTools;
+import dev.g2xmc.skill.MmjKit;
+import dev.g2xmc.skill.ResKit;
+import dev.g2xmc.skill.TenKit;
+import dev.g2xmc.skill.YukKit;
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 import net.fabricmc.fabric.api.event.player.UseEntityCallback;
 import net.minecraft.network.chat.Component;
@@ -62,11 +68,25 @@ public final class CombatDamage {
 		if (source.getEntity() == null && source.getDirectEntity() == null) {
 			return true;
 		}
+		if (KitRuntime.invulnerable(player, source)) {
+			return false;
+		}
+		if (KitTools.is(player, "res") && ResKit.smoke(player)) {
+			return false;
+		}
+		if (KitTools.is(player, "mmj") && MmjKit.guarding(player)) {
+			MmjKit.guardDamage(player, amount);
+			return false;
+		}
 
 		boolean bypassArmour = source.is(DamageTypeTags.BYPASSES_ARMOR);
 		var result = DamagePipeline.resolveFrom(player, source, amount,
 				player.getRandom().nextDouble(), bypassArmour);
 		if (result.healthDamage() <= 0) {
+			return false;
+		}
+		if (player.isAlive() && result.healthDamage() >= player.getHealth() - 1.0e-6
+				&& KitTools.is(player, "ten") && TenKit.onLethal(player)) {
 			return false;
 		}
 
@@ -77,6 +97,9 @@ public final class CombatDamage {
 		// Zero the vanilla window so the plate-owned damage is not halved by i-frames.
 		player.invulnerableTime = 0;
 		player.hurtServer(level, own, (float) result.healthDamage());
+		if (KitTools.is(player, "yuk") && player.isAlive() && !Downed.isDowned(player)) {
+			YukKit.onHurt(player);
+		}
 		G2xmc.LOGGER.debug("g2 damage {} kind={} amount={} shield={} armour={} pain={} hp={}",
 				player.getName().getString(), DamageKind.of(source), amount,
 				result.absorbedByShield(), result.armourConsumed(), result.painAdded(),

@@ -96,8 +96,9 @@ public final class Recoil {
 		double percent = StatMath.channel(EffectiveStats.of(player, state), StatChannel.RECOIL_PERCENT)
 				+ dev.g2xmc.talent.TalentModifiers.value(state, StatChannel.RECOIL_PERCENT)
 				+ (player.isShiftKeyDown() ? dev.g2xmc.talent.TalentModifiers.effect(state, "s11_shooting_recoil_crouch_gain%") : 0);
+		double scale = (1.0 + percent) * ShootingPassives.recoilScale(player, AimState.isAiming(player));
 		RandomSource random = player.getRandom();
-		Kick kick = kick(mc.recoilVertical(), mc.recoilHorizontal(), 1.0 + percent,
+		Kick kick = kick(mc.recoilVertical(), mc.recoilHorizontal(), scale,
 				random.nextDouble(), random.nextDouble() * 2.0 - 1.0);
 		if (kick.pitch() <= 0 && kick.yaw() == 0) {
 			return kick;

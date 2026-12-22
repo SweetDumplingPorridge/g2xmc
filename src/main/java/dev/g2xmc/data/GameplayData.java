@@ -61,6 +61,26 @@ public final class GameplayData {
 		}
 	}
 
+	private static final Map<String, Double> SKILL_SETTINGS = loadSkillSettings();
+
+	public static double skillSetting(String key, double fallback) {
+		return SKILL_SETTINGS.getOrDefault(key, fallback);
+	}
+
+	private static Map<String, Double> loadSkillSettings() {
+		JsonObject root = read(SKILLS_RESOURCE);
+		Map<String, Double> settings = new java.util.HashMap<>();
+		for (var entry : root.getAsJsonObject("mc_adaptation").entrySet()) {
+			double value = entry.getValue().getAsDouble();
+			if (!Double.isFinite(value)) throw new IllegalStateException("Bad skill setting " + entry.getKey());
+			settings.put(entry.getKey(), value);
+		}
+		for (String key : List.of("damageScale", "staminaScale")) {
+			if (settings.getOrDefault(key, 0.0) <= 0) throw new IllegalStateException("Invalid " + key);
+		}
+		return Map.copyOf(settings);
+	}
+
 	private static final FoodPolicy FOOD_POLICY = loadFoodPolicy();
 
 	private static FoodPolicy loadFoodPolicy() {

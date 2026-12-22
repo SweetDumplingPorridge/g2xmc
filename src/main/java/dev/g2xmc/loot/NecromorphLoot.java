@@ -5,6 +5,7 @@ import dev.g2xmc.data.GameplayData;
 import dev.g2xmc.entity.NecromorphEntity;
 import dev.g2xmc.player.Economy;
 import dev.g2xmc.player.Profiles;
+import dev.g2xmc.player.RewardBonuses;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
@@ -58,7 +59,11 @@ public final class NecromorphLoot {
 	public static int onDeath(ServerLevel level, Entity entity, ServerPlayer killer) {
 		EconomyRules.Loot loot = GameplayData.economyRules().loot();
 		EconomyRules.LootTier row = loot.forTier(tierOf(entity));
-		int dropped = drop(level, entity, row.chance(), row.countMin(), row.countMax());
+		double chance = row.chance();
+		if (killer != null) {
+			chance = Math.min(1.0, chance * RewardBonuses.multiplier(killer, 46));
+		}
+		int dropped = drop(level, entity, chance, row.countMin(), row.countMax());
 		if (killer != null) {
 			int tech = techPerKill(killer);
 			if (tech > 0) {

@@ -37,6 +37,7 @@ public final class WeaponGearGameTest {
 	@GameTest(maxTicks = 80)
 	public void gearChannelsScaleFireRateRangeMagazineAndReserve(GameTestHelper helper) {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		dev.g2xmc.player.Profiles.get(player).active = "mmj";
 		player.getAbilities().instabuild = false;
 		try {
 			WeaponDefinition def = GameplayData.weapon(GUN);
@@ -72,6 +73,7 @@ public final class WeaponGearGameTest {
 	@GameTest(maxTicks = 100)
 	public void shrinkingGearKeepsStoredAmmoAndOnlyLimitsLoading(GameTestHelper helper) {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		dev.g2xmc.player.Profiles.get(player).active = "mmj";
 		player.getAbilities().instabuild = false;
 		ServerLevel level = helper.getLevel();
 		try {
@@ -130,6 +132,7 @@ public final class WeaponGearGameTest {
 	@GameTest(maxTicks = 120)
 	public void disassemblyGearRateUsesRaw50AndKeepsAdminFive(GameTestHelper helper) {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		dev.g2xmc.player.Profiles.get(player).active = "mmj";
 		player.getAbilities().instabuild = false;
 		BlockPos relative = new BlockPos(2, 2, 2);
 		helper.setBlock(relative, G2Blocks.DISASSEMBLY_MACHINE);

@@ -10,6 +10,7 @@ import dev.g2xmc.equipment.ShieldGenerator;
 import dev.g2xmc.player.CharacterState;
 import dev.g2xmc.player.EffectiveStats;
 import dev.g2xmc.player.Profiles;
+import dev.g2xmc.skill.KitTools;
 import dev.g2xmc.stats.StatChannel;
 import dev.g2xmc.stats.StatMath;
 import dev.g2xmc.talent.TalentModifiers;
@@ -219,11 +220,22 @@ public final class CombatResources {
 	 *
 	 * @return {@code false} (and no charge) when the player cannot afford it
 	 */
+	public static void restoreStamina(ServerPlayer player, double amount) {
+		if (!Double.isFinite(amount) || amount <= 0) return;
+		Pool pool = pool(player);
+		pool.stamina = Math.min(pool.staminaMax, pool.stamina + amount);
+	}
+
 	public static boolean spendStamina(ServerPlayer player, double baseCost) {
 		return spendStamina(player, baseCost, 0.0);
 	}
 
 	static boolean spendStamina(ServerPlayer player, double baseCost, double actionBonus) {
+		if (dev.g2xmc.skill.TenKit.keepsStaminaFull(player)) {
+			Pool pool = pool(player);
+			pool.stamina = pool.staminaMax;
+			return true;
+		}
 		double percent = channel(player, StatChannel.STAMINA_COST_PERCENT) + actionBonus;
 		double cost = Math.max(0.0, baseCost * (1.0 + percent));
 		Pool pool = pool(player);
@@ -244,12 +256,23 @@ public final class CombatResources {
 		double secondsDelta = GearBonus.value(player, 37) + channel(player, StatChannel.STAMINA_RESET_DELAY_FLAT);
 		double seconds = Math.max(0.1,
 				config().baseStaminaDelaySeconds() * (1.0 + percent) + secondsDelta);
-		return Math.round(seconds * 20.0);
+		return Math.round(seconds * 20.0 * dev.g2xmc.skill.MmjKit.staminaDelayMultiplier(player));
 	}
 
 	public static double staminaRegenPerSecond(ServerPlayer player) {
 		return Math.max(0.0,
 				config().staminaRegenPerSecond() * (1.0 + GearBonus.value(player, 38) + channel(player, StatChannel.STAMINA_REGEN_PERCENT)));
+	}
+
+	public static double effectiveStaminaRegenPerSecond(ServerPlayer player) {
+		double base = staminaRegenPerSecond(player);
+		String id = dev.g2xmc.player.Profiles.get(player).active;
+		if ((id.equals("aya") || id.equals("mmj") || id.equals("nue") || id.equals("yuk"))
+				&& player.level() instanceof net.minecraft.server.level.ServerLevel level
+				&& dev.g2xmc.world.PatrolSpawner.isPatrolNight(level) && level.canSeeSky(player.blockPosition())) {
+			return base * 1.25;
+		}
+		return base;
 	}
 
 	public static double shieldRegenPerSecond(ServerPlayer player) {
@@ -349,7 +372,8 @@ public final class CombatResources {
 		double seconds = 1.0 / 20.0;
 
 		pool.staminaMax = staminaCapacity(player);
-		pool.stamina = Math.min(pool.stamina, pool.staminaMax);
+		pool.stamina = dev.g2xmc.skill.TenKit.keepsStaminaFull(player) ? pool.staminaMax
+				: Math.min(pool.stamina, pool.staminaMax);
 		boolean shieldActive = syncShield(player, pool);
 		if (shieldActive) {
 			pool.shieldMax = shieldCapacity(player);
@@ -363,7 +387,7 @@ public final class CombatResources {
 
 		if (now >= pool.staminaReadyAt && pool.stamina < pool.staminaMax) {
 			pool.stamina = Math.min(pool.staminaMax,
-					pool.stamina + staminaRegenPerSecond(player) * seconds);
+					pool.stamina + effectiveStaminaRegenPerSecond(player) * seconds);
 		}
 		if (shieldActive && now >= pool.shieldReadyAt && pool.shield < pool.shieldMax) {
 			pool.shield = Math.min(pool.shieldMax,
@@ -371,6 +395,9 @@ public final class CombatResources {
 		}
 		if (pool.pain > 0) {
 			double delay = channel(player, StatChannel.PAIN_DECAY_DELAY_PERCENT);
+			if (CombatState.isActive(player.getUUID()) && KitTools.is(player, "aya")) {
+				delay -= 0.20;
+			}
 			// MC drains immediately. Express the signed seconds against a full bar,
 			// retaining the same 10% minimum interval as equipment channel 42.
 			double base = config().painDecayPerSecond();

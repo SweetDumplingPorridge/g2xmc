@@ -41,7 +41,7 @@ public final class CombatBackpack {
 	}
 
 	static boolean openMenu(ServerPlayer player) {
-		if (!clientEntryAllowed(player) || !ActionGate.canAct(player)
+		if (dev.g2xmc.skill.YukKit.restricted(player) || !clientEntryAllowed(player) || !ActionGate.canAct(player)
 				|| !CombatState.isActive(player.getUUID())) {
 			return false;
 		}
@@ -58,7 +58,7 @@ public final class CombatBackpack {
 	/** Opens (or refreshes) the session; only in combat and while not downed. */
 	public static boolean open(ServerPlayer player) {
 		UUID id = player.getUUID();
-		if (!CombatState.isActive(id) || !ActionGate.canAct(player)
+		if (dev.g2xmc.skill.YukKit.restricted(player) || !CombatState.isActive(id) || !ActionGate.canAct(player)
 				|| player.containerMenu instanceof CombatBackpackMenu) {
 			return false;
 		}

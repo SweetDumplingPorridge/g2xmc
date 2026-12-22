@@ -107,8 +107,10 @@ public final class G2Events {
 		// A regular level change does not fire AFTER_RESPAWN (Fabric 26.2 has a
 		// separate event). Close the session, which cancels the eat, but do not
 		// leave combat by itself.
-		ServerEntityLevelChangeEvents.AFTER_PLAYER_CHANGE_LEVEL.register((player, origin, destination) ->
-				dev.g2xmc.combat.CombatBackpack.close(player));
+		ServerEntityLevelChangeEvents.AFTER_PLAYER_CHANGE_LEVEL.register((player, origin, destination) -> {
+			dev.g2xmc.skill.KitRuntime.clear(player);
+			dev.g2xmc.combat.CombatBackpack.close(player);
+		});
 
 		ServerLivingEntityEvents.AFTER_DEATH.register((entity, source) -> {
 			if (entity instanceof ServerPlayer player) {
@@ -154,6 +156,7 @@ public final class G2Events {
 			// so the talent screen sees the new point immediately instead of after a
 			// relog (the old code only re-applied attributes here).
 			// Channel 47 stays on real enemy rewards, not commission or fixed-exp buys.
+			dev.g2xmc.skill.NueKit.onKill(killer, entity);
 			dev.g2xmc.player.Progression.awardExp(killer, EXP_PER_KILL * multiplier);
 		});
 	}
@@ -169,6 +172,7 @@ public final class G2Events {
 
 	/** Death is immediate: close the session/eat before the respawn callback. */
 	public static void afterPlayerDeath(ServerPlayer player) {
+		dev.g2xmc.skill.KitRuntime.clear(player);
 		dev.g2xmc.combat.CombatBackpack.close(player);
 	}
 

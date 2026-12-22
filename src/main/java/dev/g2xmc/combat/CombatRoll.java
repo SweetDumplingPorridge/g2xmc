@@ -7,6 +7,9 @@ import java.util.UUID;
 import dev.g2xmc.config.ServerConfig;
 import dev.g2xmc.equipment.GearBonus;
 import dev.g2xmc.equipment.GearChannelMath;
+import dev.g2xmc.skill.AyaKit;
+import dev.g2xmc.skill.KitTools;
+import dev.g2xmc.skill.TenKit;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -15,60 +18,36 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * Combat roll and slide (plan v5 §4.9).
- *
- * <p>Sprint + roll key turns the move into a slide; the roll key alone rolls.
- * Both spend stamina, both grant a short invulnerability window, and both only
- * exist in combat mode. The dispatch itself is
- * {@link #act(ServerPlayer, boolean)}; {@link #roll(ServerPlayer)} is the plain
- * roll kept for commands and tests.
- *
- * <p>Implemented on the server by setting the player's delta movement, not by a
- * Mixin into {@code LivingEntity#travel}. Fabric has no player-movement event,
- * and `AGENTS.md` §4 asks for a Mixin only after proving no API exists; the
- * velocity approach uses only vanilla public API. Vanilla friction and collision
- * still apply, so neither move can tunnel through walls — the slide's extra
- * speed is a starting impulse that friction eats, which is what "前冲减速" means.
- *
- * <p>Not implemented: the lowered body profile of a slide. That is a camera/pose
- * change with no vanilla public API and no `src/main` equivalent; it needs client
- * work and is recorded as a gap instead of faking it with a swimming pose.
- *
- * <p><b>Configuration.</b> The speeds, invulnerability windows and base cooldown
- * read {@code ServerConfig.current().combat().roll()} (D104); the public
- * constants on this class are the shipped defaults.
+ * Combat roll and slide. Character passives hook here: Aya refills the current
+ * gun, Mmj receives one free melee, and Ten steps at the adapted stamina cost
+ * with invulnerability capped to the original 8-tick limit.
  */
 public final class CombatRoll {
-	/** Default invulnerability granted by a roll, in ticks; overridden by {@code combat.roll.invulnerableTicks}. */
 	public static final int ROLL_INVULNERABLE_TICKS = 8;
-	/** Default invulnerability granted by a slide; overridden by {@code combat.roll.slideInvulnerableTicks}. */
 	public static final int SLIDE_INVULNERABLE_TICKS = 6;
-	/** Default horizontal speed in blocks/tick for a roll; overridden by {@code combat.roll.speed}. */
 	public static final double ROLL_SPEED = 1.2;
-	/** Default horizontal speed in blocks/tick for a slide; overridden by {@code combat.roll.slideSpeed}. */
 	public static final double SLIDE_SPEED = 1.55;
-	/** Default base cooldown before the {@code roll_cooldown_percent} channel applies; overridden by {@code combat.roll.cooldownTicks}. */
 	public static final int COOLDOWN_TICKS = 20;
 
+	/** Ten's original 200 stamina converted to MC 20. */
+	public static final double TEN_STEP_STAMINA_COST = 200.0;
+	/** Ten's step never exceeds the original 8-tick invulnerability. */
+	public static final int TEN_STEP_INVULNERABLE_CAP = 8;
+	/** Default grace period for Mmj's free melee after roll or slide. */
+	public static final int MMJ_FREE_MELEE_TICKS = 20;
+
 	private static final Map<UUID, Long> READY_AT = new HashMap<>();
+	private static final Map<UUID, Long> FREE_MELEE_READY_AT = new HashMap<>();
 
 	private CombatRoll() {
 	}
 
-	/**
-	 * Performs the plain roll.
-	 *
-	 * @return {@code true} when a roll actually happened
-	 */
+	/** Performs the plain roll. */
 	public static boolean roll(ServerPlayer player) {
 		return act(player, false);
 	}
 
-	/**
-	 * Rolls, or slides when {@code slideWanted} and the player is sprinting.
-	 *
-	 * @return {@code true} when the move happened
-	 */
+	/** Rolls, or slides when {@code slideWanted} and the player is sprinting. */
 	public static boolean act(ServerPlayer player, boolean slideWanted) {
 		if (!(player.level() instanceof ServerLevel level)) {
 			return false;
@@ -77,15 +56,20 @@ public final class CombatRoll {
 			player.sendOverlayMessage(net.minecraft.network.chat.Component.literal("不在战斗模式"));
 			return false;
 		}
-		// The downed check used to live only here; it is shared now so skill casting
-		// and the combat actions cannot disagree (issue #25). Stun is included
-		// because a roll is exactly the move a stagger should forbid.
-		if (!ActionGate.canActWhileNotStunned(player)) {
+		if (!ActionGate.canActWhileNotStunned(player) || dev.g2xmc.skill.YukKit.restricted(player)) {
 			return false;
 		}
 		long now = level.getGameTime();
 		if (remaining(player.getUUID(), now) > 0) {
 			return false;
+		}
+
+		if (KitTools.is(player, "ten")) {
+			if (!TenKit.blink(player)) {
+				return false;
+			}
+			READY_AT.put(player.getUUID(), now + cooldownTicks(player));
+			return true;
 		}
 
 		boolean slide = slideWanted && player.isSprinting();
@@ -96,6 +80,7 @@ public final class CombatRoll {
 			player.sendOverlayMessage(net.minecraft.network.chat.Component.literal("耐力不足 — 无法翻滚"));
 			return false;
 		}
+
 		ServerConfig.Combat.Roll config = ServerConfig.current().combat().roll();
 		READY_AT.put(player.getUUID(), now + cooldownTicks(player));
 
@@ -106,19 +91,30 @@ public final class CombatRoll {
 			horizontal = new Vec3(horizontal.x, 0, horizontal.z);
 		}
 		double speed = slide ? config.slideSpeed() : config.speed();
-		horizontal = horizontal.normalize().scale(speed);
+		horizontal = horizontal.normalize().scale(AyaKit.rollSpeed(player, speed));
 
-		// A roll adds a small hop so it reads as an evasive move; a slide stays on
-		// the ground and keeps its forward momentum low.
 		double vy = slide ? Math.min(0.0, player.getDeltaMovement().y)
 				: Math.max(player.getDeltaMovement().y, 0.12);
 		player.setDeltaMovement(horizontal.x, vy, horizontal.z);
 		player.hurtMarked = true;
+
 		int baseIFrames = slide ? config.slideInvulnerableTicks() : config.invulnerableTicks();
 		int iFrames = slide ? baseIFrames
 				: GearChannelMath.rollInvulnerableTicks(baseIFrames,
 						GearBonus.value(player, GearChannelMath.ROLL_INVULNERABILITY));
 		player.invulnerableTime = Math.max(player.invulnerableTime, iFrames);
+
+		if (KitTools.is(player, "aya")) {
+			AyaKit.onRoll(player);
+		}
+		if (KitTools.is(player, "mmj")) {
+			int ticks = mmjFreeMeleeTicks();
+			if (ticks > 0) {
+				FREE_MELEE_READY_AT.put(player.getUUID(), now + ticks);
+			} else {
+				FREE_MELEE_READY_AT.remove(player.getUUID());
+			}
+		}
 
 		level.sendParticles(slide ? ParticleTypes.POOF : ParticleTypes.CLOUD,
 				player.getX(), player.getY() + 0.2, player.getZ(),
@@ -128,10 +124,20 @@ public final class CombatRoll {
 		return true;
 	}
 
-	/**
-	 * Cooldown after {@code roll_cooldown_percent} (DEX): the channel is a
-	 * reduction, so a negative value shortens the wait.
-	 */
+	private static int mmjFreeMeleeTicks() {
+		double raw = KitTools.tune("mmj.roll_free_melee_ticks", MMJ_FREE_MELEE_TICKS);
+		if (!Double.isFinite(raw)) {
+			raw = MMJ_FREE_MELEE_TICKS;
+		}
+		return (int) Math.max(0.0, Math.min(200.0, Math.round(raw)));
+	}
+
+	/** Consumes Mmj's pending free melee, if it is still inside the grace window. */
+	static boolean consumeFreeMelee(ServerPlayer player, long gameTime) {
+		Long readyAt = FREE_MELEE_READY_AT.remove(player.getUUID());
+		return readyAt != null && readyAt > gameTime;
+	}
+
 	public static int cooldownTicks(ServerPlayer player) {
 		var state = dev.g2xmc.player.Profiles.get(player).current();
 		double percent = dev.g2xmc.stats.StatMath.channel(
@@ -146,12 +152,14 @@ public final class CombatRoll {
 	}
 
 	public static int clear(UUID player) {
+		FREE_MELEE_READY_AT.remove(player);
 		return READY_AT.remove(player) == null ? 0 : 1;
 	}
 
 	public static int clearAll() {
 		int dropped = READY_AT.size();
 		READY_AT.clear();
+		FREE_MELEE_READY_AT.clear();
 		return dropped;
 	}
 }

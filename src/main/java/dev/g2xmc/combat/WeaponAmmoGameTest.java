@@ -27,6 +27,7 @@ public final class WeaponAmmoGameTest {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
 		player.getInventory().clearContent();
 		player.getAbilities().instabuild = false;
+		Profiles.get(player).active = "mmj";
 
 		WeaponDefinition def = GameplayData.weapon(GUN);
 		int base = def.mc().magazine();
@@ -54,6 +55,7 @@ public final class WeaponAmmoGameTest {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
 		player.getInventory().clearContent();
 		player.getAbilities().instabuild = false;
+		Profiles.get(player).active = "mmj";
 
 		WeaponDefinition def = GameplayData.weapon(GUN);
 		int base = def.mc().magazine();
@@ -72,6 +74,24 @@ public final class WeaponAmmoGameTest {
 						+ clamped.getOrDefault(G2Components.MAGAZINE, -1));
 		helper.assertTrue(WeaponReserve.of(clamped) == 8,
 				"the eight surplus rounds must return to the reserve, got " + WeaponReserve.of(clamped));
+		helper.succeed();
+	}
+
+	@GameTest(maxTicks = 40)
+	public void yukReserveScalesWithLevelWithoutMintingRounds(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		var profile = Profiles.get(player);
+		profile.active = "yuk";
+		profile.current().level = 10;
+		var gun = new ItemStack(G2Items.LIGHT_PISTOL);
+		WeaponReserve.set(gun, 7);
+		var def = GameplayData.weapon(GUN);
+		int base = WeaponReserve.capacity(def, gun);
+		helper.assertTrue(WeaponReserve.capacity(player, def, gun) == Math.round(base * 1.10),
+				"Yuk gains one percent reserve capacity per level");
+		profile.active = "mmj";
+		helper.assertTrue(WeaponReserve.capacity(player, def, gun) == base && WeaponReserve.of(gun) == 7,
+				"switching must restore base capacity and preserve actual rounds");
 		helper.succeed();
 	}
 }

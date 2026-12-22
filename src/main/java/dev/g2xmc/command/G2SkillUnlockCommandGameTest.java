@@ -86,7 +86,6 @@ public final class G2SkillUnlockCommandGameTest {
 		try {
 			int cost = SkillProgression.levelCost(AYA_ACTIVE);
 			PlayerProfile profile = fresh(player, "aya", cost + 2);
-			SkillExecutor.clearCooldowns();
 			op(helper, player);
 
 			CommandSourceStack source = player.createCommandSourceStack();
@@ -113,7 +112,6 @@ public final class G2SkillUnlockCommandGameTest {
 			helper.assertTrue(profile.current().skillPoints == 2,
 					"满级拒绝不得继续扣点，实际剩余 " + profile.current().skillPoints);
 		} finally {
-			SkillExecutor.clearCooldowns();
 			Profiles.set(player, new PlayerProfile());
 		}
 		helper.succeed();
@@ -126,7 +124,6 @@ public final class G2SkillUnlockCommandGameTest {
 		try {
 			int cost = SkillProgression.levelCost(AYA_ULTIMATE);
 			PlayerProfile profile = fresh(player, "aya", cost * 3);
-			SkillExecutor.clearCooldowns();
 			op(helper, player);
 			CommandSourceStack source = player.createCommandSourceStack();
 			CommandDispatcher<CommandSourceStack> dispatcher = source.getServer().getCommands().getDispatcher();
@@ -155,7 +152,6 @@ public final class G2SkillUnlockCommandGameTest {
 			helper.assertTrue(profile.current().paid.getOrDefault(AYA_ULTIMATE, -1) == cost * 3,
 					"满级拒绝不得改动累计账本");
 		} finally {
-			SkillExecutor.clearCooldowns();
 			Profiles.set(player, new PlayerProfile());
 		}
 		helper.succeed();
@@ -168,7 +164,6 @@ public final class G2SkillUnlockCommandGameTest {
 		try {
 			int cost = SkillProgression.levelCost(AYA_ULTIMATE);
 			PlayerProfile profile = fresh(player, "aya", cost);
-			SkillExecutor.clearCooldowns();
 			op(helper, player);
 			CommandSourceStack source = player.createCommandSourceStack();
 			CommandDispatcher<CommandSourceStack> dispatcher = source.getServer().getCommands().getDispatcher();
@@ -205,7 +200,6 @@ public final class G2SkillUnlockCommandGameTest {
 							&& profile.current().paid.getOrDefault(AYA_ULTIMATE, -1) == cost * 2,
 					"第三档点数不足不得改动等级、点数或账本");
 		} finally {
-			SkillExecutor.clearCooldowns();
 			Profiles.set(player, new PlayerProfile());
 		}
 		helper.succeed();
@@ -218,7 +212,6 @@ public final class G2SkillUnlockCommandGameTest {
 		try {
 			int cost = SkillProgression.levelCost(AYA_ACTIVE);
 			PlayerProfile profile = fresh(player, "aya", 0);
-			SkillExecutor.clearCooldowns();
 			op(helper, player);
 			CommandSourceStack source = player.createCommandSourceStack();
 			CommandDispatcher<CommandSourceStack> dispatcher = source.getServer().getCommands().getDispatcher();
@@ -253,7 +246,6 @@ public final class G2SkillUnlockCommandGameTest {
 			helper.assertTrue(profile.current().skillPoints == afterFirst,
 					"未知技能不得扣点");
 		} finally {
-			SkillExecutor.clearCooldowns();
 			Profiles.set(player, new PlayerProfile());
 		}
 		helper.succeed();
@@ -266,7 +258,6 @@ public final class G2SkillUnlockCommandGameTest {
 		try {
 			int cost = SkillProgression.levelCost(MMJ_ULTIMATE);
 			PlayerProfile profile = fresh(player, "aya", cost + 1);
-			SkillExecutor.clearCooldowns();
 			op(helper, player);
 			CommandSourceStack source = player.createCommandSourceStack();
 			CommandDispatcher<CommandSourceStack> dispatcher = source.getServer().getCommands().getDispatcher();
@@ -295,7 +286,6 @@ public final class G2SkillUnlockCommandGameTest {
 			helper.assertTrue(profile.current().paid.getOrDefault(MMJ_ULTIMATE, -1) == cost,
 					"mmj 的账本必须记录实扣点数 " + cost);
 		} finally {
-			SkillExecutor.clearCooldowns();
 			Profiles.set(player, new PlayerProfile());
 		}
 		helper.succeed();
@@ -309,7 +299,6 @@ public final class G2SkillUnlockCommandGameTest {
 			int cost = SkillProgression.levelCost(AYA_ULTIMATE);
 			int startPoints = cost * 3 + 2;
 			PlayerProfile profile = fresh(player, "aya", startPoints);
-			SkillExecutor.clearCooldowns();
 			op(helper, player);
 			CommandSourceStack source = player.createCommandSourceStack();
 			CommandDispatcher<CommandSourceStack> dispatcher = source.getServer().getCommands().getDispatcher();
@@ -354,7 +343,6 @@ public final class G2SkillUnlockCommandGameTest {
 							&& aya.paid.getOrDefault(AYA_ULTIMATE, -1) == cost,
 					"重新解锁只能从 1 级开始，并按当前单价重新记账");
 		} finally {
-			SkillExecutor.clearCooldowns();
 			Profiles.set(player, new PlayerProfile());
 		}
 		helper.succeed();
@@ -368,7 +356,6 @@ public final class G2SkillUnlockCommandGameTest {
 			int startPoints = SkillProgression.levelCost(NUE_ACTIVE)
 					+ SkillProgression.levelCost(NUE_ULTIMATE) + 1;
 			PlayerProfile profile = fresh(player, "nue", startPoints);
-			SkillExecutor.clearCooldowns();
 			op(helper, player);
 			CommandSourceStack adminSource = player.createCommandSourceStack();
 			CommandDispatcher<CommandSourceStack> dispatcher =
@@ -410,7 +397,6 @@ public final class G2SkillUnlockCommandGameTest {
 		} finally {
 			dev.g2xmc.combat.WeaponSlots.setCombat(player, false);
 			deop(player);
-			SkillExecutor.clearCooldowns();
 			Profiles.set(player, new PlayerProfile());
 		}
 		helper.succeed();

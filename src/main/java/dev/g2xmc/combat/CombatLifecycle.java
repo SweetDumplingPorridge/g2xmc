@@ -86,6 +86,7 @@ public final class CombatLifecycle {
 		CombatResources.exit(player, reason == Reason.MANUAL);
 		G2Armor.clearForExit(player);
 		FireRateGate.clear(id);
+		dev.g2xmc.skill.KitRuntime.clear(player);
 		WeaponSwap.clear(id);
 		AimState.clear(player);
 		Recoil.clear(id);

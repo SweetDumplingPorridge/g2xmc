@@ -73,7 +73,8 @@ public final class WeaponSwap {
 	/** Swap ticks for a live player moving from one slot to another. */
 	public static int swapTicks(ServerPlayer player, int from, int to) {
 		CharacterState state = Profiles.get(player).current();
-		double percent = StatMath.channel(EffectiveStats.of(player, state), StatChannel.SWAP_SPEED_PERCENT);
+		double percent = StatMath.channel(EffectiveStats.of(player, state), StatChannel.SWAP_SPEED_PERCENT)
+				+ ShootingPassives.swapSpeedBonus(player);
 		boolean melee = from == WeaponLoadout.MELEE || to == WeaponLoadout.MELEE;
 		return swapTicks(percent, player.getCurrentItemAttackStrengthDelay(), melee);
 	}

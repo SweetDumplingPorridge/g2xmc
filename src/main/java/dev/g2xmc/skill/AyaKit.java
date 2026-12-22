@@ -1,0 +1,579 @@
+package dev.g2xmc.skill;
+
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+
+import dev.g2xmc.G2xmc;
+import dev.g2xmc.attachment.WeaponAttachments;
+import dev.g2xmc.combat.AttachmentEffects;
+import dev.g2xmc.net.CombatSyncPayload;
+import dev.g2xmc.combat.DamageKind;
+import dev.g2xmc.combat.GunItem;
+import dev.g2xmc.combat.WeaponLoadout;
+import dev.g2xmc.combat.WeaponReserve;
+import dev.g2xmc.combat.WeaponSwap;
+import dev.g2xmc.data.WeaponDefinition;
+import dev.g2xmc.player.PlayerProfile;
+import dev.g2xmc.player.Profiles;
+import dev.g2xmc.registry.G2Components;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.resources.Identifier;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.ai.attributes.AttributeInstance;
+import net.minecraft.world.entity.ai.attributes.AttributeModifier;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+
+/**
+ * Server-side kit for 射命丸文 (aya).
+ *
+ * <p>The controller owns unlock/cooldown writes and calls the hooks in this
+ * class. Every transient value is kept per player in {@link State}; no vanilla
+ * invulnerability or foreign attribute modifier is touched. The world state is
+ * only mutated on the logical server through {@link KitTools}.
+ */
+public final class AyaKit {
+	private static final String BREAK_SPEED_PATH = "kit/aya/break_speed";
+
+	private static final class State {
+		double qDirX;
+		double qDirZ;
+		double qStepDistance;
+		double qRadius;
+		int qRemainingSegments;
+		boolean grounded;
+		boolean climbing;
+		long qLastTime;
+		long activeInvulnUntil;
+		long passiveInvulnUntil;
+		long breakSpeedUntil;
+		long gChargeEnd;
+		long gEnd;
+		long photoNextAt;
+	}
+
+	private static final Map<UUID, State> STATES = new HashMap<>();
+
+	private AyaKit() {
+	}
+
+	private static State state(ServerPlayer player) {
+		return STATES.computeIfAbsent(player.getUUID(), key -> new State());
+	}
+
+	private static double tune(String key, double fallback) {
+		return KitTools.tune("aya." + key, fallback);
+	}
+
+	private static int ticks(String key, double fallback) {
+		return (int) Math.max(0.0, Math.round(tune(key, fallback)));
+	}
+
+	private static int rank(ServerPlayer player) {
+		return Math.max(0, Math.min(3, KitTools.rank(player)));
+	}
+
+	private static ServerLevel serverLevel(ServerPlayer player) {
+		return player.level() instanceof ServerLevel level ? level : null;
+	}
+
+	// ---- actions ----------------------------------------------------------
+
+	public static boolean cast(ServerPlayer player, boolean ultimate) {
+		if (!KitTools.is(player, "aya")) {
+			return false;
+		}
+		return ultimate ? castUltimate(player) : castOpenRoad(player);
+	}
+
+	private static boolean castOpenRoad(ServerPlayer player) {
+		ServerLevel level = serverLevel(player);
+		if (level == null) {
+			return false;
+		}
+		if (!KitTools.spend(player, tune("q.stamina", 300.0))) {
+			return false;
+		}
+		long now = KitTools.now(player);
+		Vec3 direction = horizontalLook(player);
+		double retreat = Math.max(0.0, tune("q.retreat", 2.0));
+		if (retreat > 0.0) {
+			Vec3 back = travel(player, level, direction.scale(-1.0), retreat);
+			if (back.lengthSqr() > 1.0E-12) {
+				Vec3 destination = player.position().add(back);
+				player.teleportTo(destination.x, destination.y, destination.z);
+			}
+		}
+		int segments = Math.max(1, ticks("q.segments", 6.0));
+		double distance = Math.max(0.0, tune("q.distance", 12.0));
+		State state = state(player);
+		state.qDirX = direction.x;
+		state.qDirZ = direction.z;
+		state.qStepDistance = distance / segments;
+		state.qRadius = Math.max(0.0, tune("q.radius", 2.5));
+		state.qRemainingSegments = segments;
+		state.qLastTime = now;
+		state.activeInvulnUntil = Math.max(state.activeInvulnUntil, now + segments + 1L);
+		level.playSound(null, player.blockPosition(), SoundEvents.PLAYER_ATTACK_SWEEP,
+				SoundSource.PLAYERS, 0.9f, 1.3f);
+		level.sendParticles(ParticleTypes.SWEEP_ATTACK,
+				player.getX() + direction.x * 1.5, player.getY() + 1.0,
+				player.getZ() + direction.z * 1.5, 8, 0.4, 0.3, 0.4, 0.0);
+		return true;
+	}
+
+	private static boolean castUltimate(ServerPlayer player) {
+		ServerLevel level = serverLevel(player);
+		if (level == null) {
+			return false;
+		}
+		long now = KitTools.now(player);
+		State state = state(player);
+		if (state.gEnd > now) {
+			return false;
+		}
+		int charge = Math.max(0, ticks("g.charge", 30.0));
+		state.gChargeEnd = now + charge;
+		state.gEnd = state.gChargeEnd + ultimateDurationTicks(rank(player));
+		state.activeInvulnUntil = Math.max(state.activeInvulnUntil, state.gEnd);
+		state.photoNextAt = 0L;
+		level.playSound(null, player.blockPosition(), SoundEvents.RESPAWN_ANCHOR_CHARGE,
+				SoundSource.PLAYERS, 0.7f, 1.5f);
+		level.sendParticles(ParticleTypes.END_ROD, player.getX(), player.getY() + 1.2, player.getZ(),
+				12, 0.35, 0.35, 0.35, 0.02);
+		return true;
+	}
+
+	static int ultimateDurationTicks(int rank) {
+		int duration = ticks("g.base_duration", 80.0);
+		if (rank >= 2) {
+			duration += ticks("g.rank2_duration", 40.0);
+		}
+		if (rank >= 3) {
+			duration += ticks("g.rank3_duration", 40.0);
+		}
+		return Math.max(1, duration);
+	}
+
+	static double windOriginalDamage(ServerPlayer player) {
+		double base = tune("q.damage_base", 450.0);
+		double perStat = tune("q.damage_per_stat", 7.5);
+		return Math.max(0.0, base + perStat
+				* (KitTools.stat(player, "dex") + KitTools.stat(player, "agi")));
+	}
+
+	// ---- per-tick state ---------------------------------------------------
+
+	public static void tick(ServerPlayer player) {
+		if (!KitTools.is(player, "aya")) {
+			clear(player);
+			return;
+		}
+		long now = KitTools.now(player);
+		State state = state(player);
+		boolean climbing = player.onClimbable() && player.getDeltaMovement().y > 0.02;
+		boolean jumped = state.grounded && !player.onGround() && !climbing && player.getDeltaMovement().y > 0.1;
+		if (jumped || (climbing && !state.climbing)) KitTools.spend(player, jumpClimbCost(player, 0));
+		state.grounded = player.onGround();
+		state.climbing = climbing;
+		if (state.breakSpeedUntil > 0L && now >= state.breakSpeedUntil) {
+			state.breakSpeedUntil = 0L;
+			removeModifier(player, BREAK_SPEED_PATH);
+		}
+		if (state.qRemainingSegments > 0 && now > state.qLastTime) {
+			state.qLastTime = now;
+			stepOpenRoad(player, state);
+			if (state.qRemainingSegments > 0) {
+				state.qRemainingSegments--;
+			}
+		}
+		if (state.activeInvulnUntil > 0L && now >= state.activeInvulnUntil) {
+			state.activeInvulnUntil = 0L;
+		}
+		if (state.passiveInvulnUntil > 0L && now >= state.passiveInvulnUntil) {
+			state.passiveInvulnUntil = 0L;
+		}
+		if (state.gEnd > 0L && now >= state.gEnd) {
+			state.gEnd = 0L;
+			state.gChargeEnd = 0L;
+		}
+	}
+
+	public static void clear(ServerPlayer player) {
+		STATES.remove(player.getUUID());
+		removeModifier(player, BREAK_SPEED_PATH);
+	}
+
+	public static boolean invulnerable(ServerPlayer player) {
+		if (!KitTools.is(player, "aya")) {
+			return false;
+		}
+		State state = STATES.get(player.getUUID());
+		if (state == null) {
+			return false;
+		}
+		long now = KitTools.now(player);
+		return state.activeInvulnUntil > now || state.passiveInvulnUntil > now;
+	}
+
+	// ---- camera and ultimate photo ---------------------------------------
+
+	public static boolean photographing(ServerPlayer player) {
+		if (!KitTools.is(player, "aya")) {
+			return false;
+		}
+		State state = STATES.get(player.getUUID());
+		if (state == null) {
+			return false;
+		}
+		long now = KitTools.now(player);
+		return state.gEnd > 0L && now < state.gEnd;
+	}
+
+	public static boolean camera(ServerPlayer player) {
+		if (!KitTools.is(player, "aya")) {
+			return false;
+		}
+		long now = KitTools.now(player);
+		State state = state(player);
+		boolean inUltimate = state.gEnd > 0L && now < state.gEnd;
+		if (inUltimate) {
+			if (now < state.gChargeEnd) {
+				return false;
+			}
+		} else if (state.gEnd > 0L) {
+			state.gEnd = 0L;
+			state.gChargeEnd = 0L;
+		}
+		if (now < state.photoNextAt) {
+			return false;
+		}
+		int rank = rank(player);
+		int kills = photo(player, inUltimate, rank);
+		state.photoNextAt = now + Math.max(1, ticks("camera.interval", 3.0));
+		if (!inUltimate) {
+			int reduction = killCooldownReductionTicks(kills, false, rank);
+			if (reduction > 0) {
+				KitTools.reduce(player, reduction);
+			}
+		}
+		return true;
+	}
+
+	static int killCooldownReductionTicks(int kills, boolean ultimate, int rank) {
+		if (ultimate || rank < 2 || kills <= 0) {
+			return 0;
+		}
+		long perKill = Math.max(0L, Math.round(tune("camera.kill_reduction_ticks", 200.0)));
+		return (int) Math.min(Integer.MAX_VALUE, perKill * kills);
+	}
+
+	static double cameraOriginalDamage(ServerPlayer player, int rank) {
+		double base = tune("camera.damage", 400.0);
+		if (rank >= 3) {
+			base += tune("g.rank3_per_stat", 4.0)
+					* (KitTools.stat(player, "dex") + KitTools.stat(player, "agi"));
+		}
+		return Math.max(0.0, base);
+	}
+
+	private static int photo(ServerPlayer player, boolean ultimate, int rank) {
+		ServerLevel level = serverLevel(player);
+		if (level == null) {
+			return 0;
+		}
+		var camera = dev.g2xmc.data.GameplayData.weapon("camera");
+		double range = ultimate ? Math.max(0.0, tune("camera.range", 25.0)) : camera.mc().range();
+		double minCos = tune("camera.front_cos", 0.5);
+		double raw = cameraOriginalDamage(player, rank);
+		if (!ultimate) raw += camera.original().gunDamage() - tune("camera.damage", 400.0);
+		float amount = KitTools.damage(player, raw, ultimate);
+		List<LivingEntity> targets = KitTools.enemies(player, player.position(), range);
+		int kills = 0;
+		for (LivingEntity target : targets) {
+			if (target == player || !target.isAlive()) {
+				continue;
+			}
+			if (!KitTools.front(player, target, minCos)) {
+				continue;
+			}
+			if (!KitTools.hit(player, target, amount, DamageKind.MAGIC)) {
+				continue;
+			}
+			// Attribution is decided by this photo's own damage event, not by
+			// whatever state the player is in later when something settles.
+			if (target.isDeadOrDying() || target.getHealth() <= 0.0f) {
+				kills++;
+				awardResearch(player);
+			}
+		}
+		flash(player, level);
+		return kills;
+	}
+
+	private static void awardResearch(ServerPlayer player) {
+		PlayerProfile profile = Profiles.get(player);
+		if (profile.tech < Long.MAX_VALUE) {
+			profile.tech += 1L;
+		}
+	}
+
+	private static void flash(ServerPlayer player, ServerLevel level) {
+		Vec3 eye = player.getEyePosition();
+		Vec3 look = player.getLookAngle();
+		Vec3 at = eye.add(look.scale(2.0));
+		level.sendParticles(ParticleTypes.END_ROD, at.x, at.y, at.z,
+				16, 0.35, 0.35, 0.35, 0.02);
+		level.playSound(null, player.blockPosition(), SoundEvents.GENERIC_EXPLODE.value(),
+				SoundSource.PLAYERS, 0.25f, 1.8f);
+	}
+
+	// ---- passive triggers -------------------------------------------------
+
+	public static void onRoll(ServerPlayer player) {
+		if (!KitTools.is(player, "aya")) {
+			return;
+		}
+		int slot = WeaponSwap.activeSlot(player);
+		if (slot < 0 || slot == WeaponLoadout.MELEE) {
+			return;
+		}
+		PlayerProfile profile = Profiles.get(player);
+		ItemStack stack = profile.loadout.get(slot);
+		if (!(stack.getItem() instanceof GunItem gun)) {
+			return;
+		}
+		WeaponDefinition def = gun.definition();
+		ItemStack updated = stack.copy();
+		AttachmentEffects effects = AttachmentEffects.resolve(def.id(), WeaponAttachments.of(updated));
+		int capacity = effects.magazineCapacity(player, def.mc().magazine());
+		int current = Math.max(0, updated.getOrDefault(G2Components.MAGAZINE, 0));
+		int missing = Math.max(0, capacity - current);
+		if (missing <= 0) {
+			return;
+		}
+		double fraction = Math.max(0.0, tune("roll.reload_fraction", 0.10));
+		int cap = Math.max(0, (int) Math.round(tune("roll.reload_cap", 5.0)));
+		int desired = fraction <= 0.0 || cap <= 0 ? 0
+				: Math.max(1, (int) Math.floor(capacity * fraction));
+		int rounds = Math.min(missing, Math.min(cap, desired));
+		if (rounds <= 0) {
+			return;
+		}
+		if (!WeaponReserve.unlimited(def, slot, updated)) {
+			rounds = Math.min(rounds, WeaponReserve.of(updated));
+			if (rounds <= 0 || !WeaponReserve.withdraw(def, updated, slot, rounds)) {
+				return;
+			}
+		}
+		updated.set(G2Components.MAGAZINE, current + rounds);
+		profile.loadout = profile.loadout.with(slot, updated);
+		CombatSyncPayload.send(player);
+	}
+
+	public static void onBreak(ServerPlayer player) {
+		if (!KitTools.is(player, "aya")) {
+			return;
+		}
+		long now = KitTools.now(player);
+		State state = state(player);
+		if (SkillTimers.remaining(player, "aya_break") > 0) {
+			return;
+		}
+		int invulnerableTicks = ticks("break.invuln_ticks", 30.0);
+		if (invulnerableTicks > 0) {
+			state.passiveInvulnUntil = Math.max(state.passiveInvulnUntil, now + invulnerableTicks);
+		}
+		int speedTicks = ticks("break.speed_ticks", 30.0);
+		double speed = tune("break.speed", 0.30);
+		if (speedTicks > 0 && speed > 0.0) {
+			state.breakSpeedUntil = Math.max(state.breakSpeedUntil, now + speedTicks);
+			applyModifier(player, BREAK_SPEED_PATH, speed);
+		}
+		SkillTimers.begin(player, "aya_break", ticks("break.cooldown_ticks", 1800.0));
+	}
+
+	// ---- passive hooks for the controller --------------------------------
+
+	public static double dodge(ServerPlayer player, double original) {
+		return KitTools.is(player, "aya") ? original + tune("dodge", 0.05) : original;
+	}
+
+	public static double staminaRegen(ServerPlayer player, double original) {
+		if (!KitTools.is(player, "aya") || !nightOpenAir(player)) {
+			return original;
+		}
+		return original * (1.0 + Math.max(0.0, tune("night_stamina_regen", 0.25)));
+	}
+
+	public static float fallDamage(ServerPlayer player, float original) {
+		if (!KitTools.is(player, "aya")) {
+			return original;
+		}
+		double reduction = Math.max(0.0, Math.min(1.0, tune("fall_reduction", 0.40)));
+		return (float) (Math.max(0.0f, original) * (1.0 - reduction));
+	}
+
+	public static double painDelay(ServerPlayer player, double original) {
+		return KitTools.is(player, "aya") ? original + tune("pain_delay", -0.20) : original;
+	}
+
+	public static double rollSpeed(ServerPlayer player, double original) {
+		if (!KitTools.is(player, "aya")) {
+			return original;
+		}
+		return original * Math.max(0.0, tune("roll_speed_mult", 1.25));
+	}
+
+	public static double jumpClimbCost(ServerPlayer player, double original) {
+		return KitTools.is(player, "aya") ? Math.max(0.0, tune("jump_climb_stamina", 25.0)) : original;
+	}
+
+	public static double meleeReach(ServerPlayer player, double original) {
+		return KitTools.is(player, "aya") ? original * Math.max(0.0, tune("melee_reach_mult", 1.5)) : original;
+	}
+
+	public static double meleeDamage(ServerPlayer player, double original) {
+		return KitTools.is(player, "aya") ? original * Math.max(0.0, tune("melee_damage_mult", 0.75)) : original;
+	}
+
+	public static double meleeCooldown(ServerPlayer player, double original) {
+		return KitTools.is(player, "aya") ? original * Math.max(0.0, tune("melee_cooldown_mult", 1.0)) : original;
+	}
+
+	public static double meleeKnockback(ServerPlayer player, double original) {
+		return KitTools.is(player, "aya") ? original * Math.max(0.0, tune("melee_knockback_mult", 1.75)) : original;
+	}
+
+	// ---- helpers ----------------------------------------------------------
+
+	private static void applyModifier(ServerPlayer player, String path, double amount) {
+		AttributeInstance instance = player.getAttribute(Attributes.MOVEMENT_SPEED);
+		if (instance == null) {
+			return;
+		}
+		instance.addOrUpdateTransientModifier(new AttributeModifier(G2xmc.id(path), amount,
+				AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
+	}
+
+	private static void removeModifier(ServerPlayer player, String path) {
+		AttributeInstance instance = player.getAttribute(Attributes.MOVEMENT_SPEED);
+		if (instance == null) {
+			return;
+		}
+		Identifier id = G2xmc.id(path);
+		instance.removeModifier(id);
+	}
+
+	private static Vec3 horizontalLook(ServerPlayer player) {
+		Vec3 look = player.getLookAngle();
+		Vec3 horizontal = new Vec3(look.x, 0.0, look.z);
+		if (horizontal.lengthSqr() < 1.0E-4) {
+			Vec3 fallback = Vec3.directionFromRotation(0.0f, player.getYRot());
+			horizontal = new Vec3(fallback.x, 0.0, fallback.z);
+		}
+		return horizontal.lengthSqr() < 1.0E-8 ? new Vec3(0.0, 0.0, 1.0) : horizontal.normalize();
+	}
+
+	private static void stepOpenRoad(ServerPlayer player, State state) {
+		ServerLevel level = serverLevel(player);
+		if (level == null) {
+			state.qRemainingSegments = 0;
+			return;
+		}
+		Vec3 direction = new Vec3(state.qDirX, 0.0, state.qDirZ);
+		double stepDistance = Math.max(0.0, state.qStepDistance);
+		boolean blocked = stepDistance <= 1.0E-9;
+		if (!blocked) {
+			Vec3 moved = travel(player, level, direction, stepDistance);
+			if (moved.lengthSqr() > 1.0E-12) {
+				Vec3 destination = player.position().add(moved);
+				player.teleportTo(destination.x, destination.y, destination.z);
+			}
+			if (moved.lengthSqr() < stepDistance * stepDistance - 1.0E-6) {
+				blocked = true;
+			}
+		}
+		float amount = KitTools.damage(player, windOriginalDamage(player), false);
+		double knockback = Math.max(0.0, tune("q.knockback", 0.9));
+		double knockbackUp = Math.max(0.0, tune("q.knockback_up", 0.45));
+		Set<UUID> seen = new HashSet<>();
+		for (LivingEntity target : KitTools.enemies(player, player.position(), state.qRadius)) {
+			if (target == player || !target.isAlive() || !seen.add(target.getUUID())) {
+				continue;
+			}
+			if (KitTools.hit(player, target, amount, DamageKind.MAGIC)) {
+				target.push(direction.x * knockback, knockbackUp, direction.z * knockback);
+			}
+		}
+		if (blocked) {
+			state.qRemainingSegments = 0;
+		}
+	}
+
+	private static Vec3 travel(ServerPlayer player, ServerLevel level, Vec3 direction, double distance) {
+		if (distance <= 0.0 || direction.lengthSqr() < 1.0E-12) {
+			return Vec3.ZERO;
+		}
+		Vec3 unit = direction.normalize();
+		int steps = (int) Math.ceil(distance / 0.25);
+		Vec3 moved = Vec3.ZERO;
+		for (int i = 0; i < steps; i++) {
+			double remaining = distance - moved.length();
+			if (remaining <= 1.0E-9) {
+				break;
+			}
+			Vec3 delta = unit.scale(Math.min(0.25, remaining));
+			AABB box = player.getBoundingBox().move(moved);
+			AABB next = box.move(delta);
+			if (!level.getWorldBorder().isWithinBounds(next)
+					|| !level.hasChunksAt((int) Math.floor(next.minX), (int) Math.floor(next.minZ),
+							(int) Math.floor(next.maxX), (int) Math.floor(next.maxZ))) {
+				break;
+			}
+			Vec3 clipped = Entity.collideBoundingBox(player, delta, box, level,
+					level.getEntityCollisions(player, box.expandTowards(delta)));
+			if (clipped.lengthSqr() < delta.lengthSqr() - 1.0E-12) {
+				break;
+			}
+			if (!level.noCollision(player, next) || !hasSupport(level, player, next)) {
+				break;
+			}
+			moved = moved.add(delta);
+		}
+		return moved;
+	}
+
+	private static boolean hasSupport(ServerLevel level, ServerPlayer player, AABB box) {
+		return !level.noCollision(player, box.move(0.0, -0.25, 0.0));
+	}
+
+	private static boolean nightOpenAir(ServerPlayer player) {
+		ServerLevel level = serverLevel(player);
+		if (level == null) {
+			return false;
+		}
+		long time = Level.OVERWORLD.equals(level.dimension())
+				? Math.floorMod(level.getDefaultClockTime(), 24000L)
+				: Math.floorMod(level.getGameTime(), 24000L);
+		if (time < 13000L || time > 23000L) {
+			return false;
+		}
+		BlockPos pos = player.blockPosition();
+		return level.getHeight(Heightmap.Types.WORLD_SURFACE, pos.getX(), pos.getZ()) <= pos.getY();
+	}
+}

@@ -134,6 +134,7 @@ public final class EquipmentSetGameTest {
 	@GameTest(maxTicks = 60)
 	public void fourthPieceUnlocksDodgeAndWithdrawsOnUnequip(GameTestHelper helper) {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		Profiles.get(player).active = "res";
 		player.getInventory().clearContent();
 		var state = Profiles.get(player).current();
 		state.stats.clear();

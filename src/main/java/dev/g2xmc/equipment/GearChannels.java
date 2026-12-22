@@ -119,7 +119,7 @@ public final class GearChannels {
 			raw(42, StatChannel.PAIN_DECAY_DELAY_PERCENT),
 			raw(43, StatChannel.MOVEMENT_SPEED_PERCENT),
 			raw(44, StatChannel.SKILL_COOLDOWN_PERCENT),
-			none(45),
+			raw(45, StatChannel.ULT_COOLDOWN_PERCENT),
 			none(46),
 			none(47),
 			none(48),

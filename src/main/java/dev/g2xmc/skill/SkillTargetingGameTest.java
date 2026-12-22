@@ -1,5 +1,6 @@
 package dev.g2xmc.skill;
 
+import dev.g2xmc.combat.CombatResources;
 import dev.g2xmc.player.PlayerProfile;
 import dev.g2xmc.player.Profiles;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
@@ -15,22 +16,7 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.gamerules.GameRules;
 import net.minecraft.world.phys.Vec3;
 
-/**
- * WP6 skill regression: dash collision and protected-target filtering.
- *
- * <p>Pins the server-authoritative behaviour of the real {@link SkillExecutor}:
- * <ul>
- *   <li>wind_dash must not tunnel through a one-block solid wall, and must keep
- *       its six-block reach when nothing is in the way;</li>
- *   <li>wind_blade and shield_bash must neither damage nor knock back a player
- *       that is on the caster's team or when server PvP is disabled, and must
- *       spare allied mobs, while an enemy still takes damage and knockback.</li>
- * </ul>
- *
- * <p>wind_blade stops after three hits, so every method here places at most
- * three in-cone targets; a skipped protected target therefore cannot be hidden
- * by the hit cap.
- */
+/** Target filtering through Ten's pulse and Mmj's release, plus Aya's segmented travel. */
 public final class SkillTargetingGameTest {
 	private static final String TEAM = "g2_wp6_skill_team";
 	private static final float EPSILON = 1.0E-6F;
@@ -38,6 +24,7 @@ public final class SkillTargetingGameTest {
 	private static void unlock(GameTestHelper helper, ServerPlayer player, String characterId, String skillId) {
 		PlayerProfile profile = Profiles.get(player);
 		profile.active = characterId;
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
 		profile.current().skillPoints = 100;
 		SkillProgression.Result result = SkillProgression.unlock(player, skillId);
 		helper.assertTrue(result == SkillProgression.Result.UNLOCKED,
@@ -45,6 +32,8 @@ public final class SkillTargetingGameTest {
 	}
 
 	private static void resetPlayer(ServerPlayer player) {
+		KitRuntime.clear(player);
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, false);
 		Profiles.set(player, new PlayerProfile());
 		player.discard();
 	}
@@ -109,30 +98,69 @@ public final class SkillTargetingGameTest {
 						+ target.getDeltaMovement().subtract(deltaBefore));
 	}
 
+	private static void runRoad(GameTestHelper helper, ServerPlayer player) {
+		for (int z = 1; z <= 8; z++) {
+			helper.setBlock(new BlockPos(4, 1, z), Blocks.STONE);
+		}
+		var data = (net.minecraft.world.level.storage.ServerLevelData) helper.getLevel().getLevelData();
+		long start = data.getGameTime();
+		double zBefore = player.getZ();
+		// The fresh survival fixture enters combat with 5/20 saturation (25 stamina).
+		// Isolate the collision checks from that independent resource gate.
+		CombatResources.refillFresh(player);
+		helper.assertTrue(CombatResources.stamina(player) >= 30.0, "insufficient fixture stamina");
+		try {
+			helper.assertTrue(SkillExecutor.cast(player, "aya_active"), "aya_active cast failed");
+			helper.assertTrue(Math.abs(player.getZ() - zBefore + 2) < 0.01, "must first retreat two blocks");
+			for (int i = 1; i <= 3; i++) {
+				data.setGameTime(start + i);
+				AyaKit.tick(player);
+			}
+		} finally {
+			data.setGameTime(start);
+		}
+	}
+
 	private static void assertEnemyHit(GameTestHelper helper, LivingEntity target, String label,
 			float expectedDamage, float healthBefore, Vec3 deltaBefore) {
 		float dealt = healthBefore - target.getHealth();
 		helper.assertTrue(Math.abs(dealt - expectedDamage) < 0.01F,
 				label + " must take " + expectedDamage + ", took " + dealt);
-		helper.assertTrue(target.getDeltaMovement().z - deltaBefore.z > 0.3,
-				label + " must be knocked back along +Z, delta z was "
-						+ (target.getDeltaMovement().z - deltaBefore.z));
 	}
 
 	private static void assertEnemyHurt(GameTestHelper helper, LivingEntity target, String label,
 			float healthBefore, Vec3 deltaBefore) {
 		float dealt = healthBefore - target.getHealth();
 		helper.assertTrue(dealt > 1.0F, label + " must be damaged, took " + dealt);
-		helper.assertTrue(target.getDeltaMovement().z - deltaBefore.z > 0.3,
-				label + " must be knocked back along +Z, delta z was "
-						+ (target.getDeltaMovement().z - deltaBefore.z));
 	}
 
 	@GameTest(maxTicks = 60)
-	public void windDashStopsAtOneBlockSolidWall(GameTestHelper helper) {
+	public void ayaActiveRejectsLowStaminaBeforeRetreatOrCooldown(GameTestHelper helper) {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
 		try {
-			unlock(helper, player, "aya", "wind_dash");
+			unlock(helper, player, "aya", "aya_active");
+			place(player, feet(helper, 4, 2, 4));
+			CombatResources.refillFresh(player);
+			helper.assertTrue(CombatResources.spendStamina(player, CombatResources.stamina(player) - 29),
+					"set up one unit below the 30 stamina cost");
+			Vec3 start = player.position();
+			helper.assertFalse(SkillExecutor.cast(player, "aya_active"), "low stamina must reject Q");
+			helper.assertTrue(player.position().distanceToSqr(start) < 1e-8
+					&& SkillExecutor.remaining(player, "aya_active") == 0
+					&& Math.abs(CombatResources.stamina(player) - 29) < 1e-5, "failed cast was not atomic");
+			CombatResources.refillFresh(player);
+			helper.assertTrue(SkillExecutor.cast(player, "aya_active"), "same player must cast when refilled");
+		} finally {
+			resetPlayer(player);
+		}
+		helper.succeed();
+	}
+
+	@GameTest(maxTicks = 60)
+	public void ayaActiveStopsAtOneBlockSolidWall(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		try {
+			unlock(helper, player, "aya", "aya_active");
 			Vec3 start = feet(helper, 4, 2, 4);
 			place(player, start);
 			for (int dx = -1; dx <= 1; dx++) {
@@ -141,14 +169,14 @@ public final class SkillTargetingGameTest {
 				}
 			}
 			BlockPos wall = helper.absolutePos(new BlockPos(4, 2, 6));
-			helper.assertTrue(SkillExecutor.cast(player, "wind_dash"), "wind_dash cast failed");
+			runRoad(helper, player);
 			helper.assertTrue(player.getZ() > start.z + 0.1,
-					"wind_dash must still move toward the wall, z " + player.getZ());
+					"aya_active must still move toward the wall, z " + player.getZ());
 			helper.assertTrue(player.getZ() < wall.getZ(),
-					"wind_dash crossed the wall: player z " + player.getZ()
+					"aya_active crossed the wall: player z " + player.getZ()
 							+ " wall min z " + wall.getZ());
 			helper.assertTrue(helper.getLevel().getBlockState(player.blockPosition()).isAir(),
-					"wind_dash left the player inside the wall at " + player.blockPosition());
+					"aya_active left the player inside the wall at " + player.blockPosition());
 		} finally {
 			resetPlayer(player);
 		}
@@ -156,20 +184,20 @@ public final class SkillTargetingGameTest {
 	}
 
 	@GameTest(maxTicks = 60)
-	public void windDashKeepsSixBlockReachWithoutWall(GameTestHelper helper) {
+	public void ayaActiveTravelsThreeSegmentsWithoutWall(GameTestHelper helper) {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
 		try {
-			unlock(helper, player, "aya", "wind_dash");
-			Vec3 start = feet(helper, 4, 2, 1);
+			unlock(helper, player, "aya", "aya_active");
+			Vec3 start = feet(helper, 4, 2, 3);
 			place(player, start);
-			helper.assertTrue(SkillExecutor.cast(player, "wind_dash"), "wind_dash cast failed");
+			runRoad(helper, player);
 			double dz = player.getZ() - start.z;
 			helper.assertTrue(Math.abs(player.getX() - start.x) < 0.05,
 					"open-ground dash must stay on the view axis, dx " + (player.getX() - start.x));
 			helper.assertTrue(Math.abs(player.getY() - start.y) < 0.05,
 					"level dash must not change height, dy " + (player.getY() - start.y));
-			helper.assertTrue(Math.abs(dz - 6.0) < 0.01,
-					"open-ground wind_dash must keep its 6-block reach, dz " + dz);
+			helper.assertTrue(Math.abs(dz - 4.0) < 0.01,
+					"open-ground aya_active must travel 6 blocks after a 2-block retreat, dz " + dz);
 		} finally {
 			resetPlayer(player);
 		}
@@ -177,11 +205,11 @@ public final class SkillTargetingGameTest {
 	}
 
 	@GameTest(maxTicks = 60)
-	public void windBladeSparesTeammateAndAllyWhileEnemyStillTakesDamage(GameTestHelper helper) {
+	public void tenActiveSparesTeammateAndAllyWhileEnemyStillTakesDamage(GameTestHelper helper) {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
 		ServerPlayer teammate = helper.makeMockServerPlayerInLevel();
 		try {
-			unlock(helper, player, "aya", "wind_blade");
+			unlock(helper, player, "ten", "ten_active");
 			place(player, feet(helper, 4, 2, 4));
 			place(teammate, feet(helper, 3, 2, 6));
 			joinTeam(helper, player);
@@ -197,10 +225,10 @@ public final class SkillTargetingGameTest {
 			float enemyHealth = enemyCow.getHealth();
 			Vec3 enemyDelta = enemyCow.getDeltaMovement();
 
-			helper.assertTrue(SkillExecutor.cast(player, "wind_blade"), "wind_blade cast failed");
+			helper.assertTrue(SkillExecutor.cast(player, "ten_active"), "ten_active cast failed");
 			assertUntouched(helper, teammate, "same-team player", teammateHealth, teammateDelta);
 			assertUntouched(helper, allyCow, "same-team ally mob", allyHealth, allyDelta);
-			assertEnemyHit(helper, enemyCow, "enemy mob", SkillChannels.of(player).damage(8.0F), enemyHealth, enemyDelta);
+			assertEnemyHit(helper, enemyCow, "enemy mob", KitTools.damage(player, 150, false), enemyHealth, enemyDelta);
 		} finally {
 			leaveTeam(helper);
 			resetPlayer(player);
@@ -210,13 +238,13 @@ public final class SkillTargetingGameTest {
 	}
 
 	@GameTest(maxTicks = 60)
-	public void windBladeSparesPlayerWhenPvpDisabled(GameTestHelper helper) {
+	public void tenActiveSparesPlayerWhenPvpDisabled(GameTestHelper helper) {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
 		ServerPlayer target = helper.makeMockServerPlayerInLevel();
 		MinecraftServer server = helper.getLevel().getServer();
 		boolean pvp = helper.getLevel().isPvpAllowed();
 		try {
-			unlock(helper, player, "aya", "wind_blade");
+			unlock(helper, player, "ten", "ten_active");
 			place(player, feet(helper, 4, 2, 4));
 			place(target, feet(helper, 4, 2, 6));
 			LivingEntity enemyCow = freshTargetCow(helper, 5, 2, 6);
@@ -227,9 +255,9 @@ public final class SkillTargetingGameTest {
 			float cowHealth = enemyCow.getHealth();
 			Vec3 cowDelta = enemyCow.getDeltaMovement();
 
-			helper.assertTrue(SkillExecutor.cast(player, "wind_blade"), "wind_blade cast failed");
+			helper.assertTrue(SkillExecutor.cast(player, "ten_active"), "ten_active cast failed");
 			assertUntouched(helper, target, "PvP-disabled player", targetHealth, targetDelta);
-			assertEnemyHit(helper, enemyCow, "enemy mob", SkillChannels.of(player).damage(8.0F), cowHealth, cowDelta);
+			assertEnemyHit(helper, enemyCow, "enemy mob", KitTools.damage(player, 150, false), cowHealth, cowDelta);
 		} finally {
 			helper.getLevel().getGameRules().set(GameRules.PVP, pvp, server);
 			resetPlayer(player);
@@ -239,13 +267,13 @@ public final class SkillTargetingGameTest {
 	}
 
 	@GameTest(maxTicks = 60)
-	public void windBladeHurtsUnrelatedPlayerWhenPvpEnabled(GameTestHelper helper) {
+	public void tenActiveHurtsUnrelatedPlayerWhenPvpEnabled(GameTestHelper helper) {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
 		ServerPlayer target = helper.makeMockServerPlayerInLevel();
 		MinecraftServer server = helper.getLevel().getServer();
 		boolean pvp = helper.getLevel().isPvpAllowed();
 		try {
-			unlock(helper, player, "aya", "wind_blade");
+			unlock(helper, player, "ten", "ten_active");
 			place(player, feet(helper, 4, 2, 4));
 			place(target, feet(helper, 4, 2, 6));
 			helper.getLevel().getGameRules().set(GameRules.PVP, true, server);
@@ -256,7 +284,7 @@ public final class SkillTargetingGameTest {
 			float targetHealth = target.getHealth();
 			Vec3 targetDelta = target.getDeltaMovement();
 
-			helper.assertTrue(SkillExecutor.cast(player, "wind_blade"), "wind_blade cast failed");
+			helper.assertTrue(SkillExecutor.cast(player, "ten_active"), "ten_active cast failed");
 			assertEnemyHurt(helper, target, "PvP-enabled unrelated player", targetHealth, targetDelta);
 		} finally {
 			helper.getLevel().getGameRules().set(GameRules.PVP, pvp, server);
@@ -267,18 +295,18 @@ public final class SkillTargetingGameTest {
 	}
 
 	@GameTest(maxTicks = 60)
-	public void shieldBashSparesTeammateAndAllyWhileEnemyStillTakesDamage(GameTestHelper helper) {
+	public void mmjReleaseSparesTeammateAndAllyWhileEnemyStillTakesDamage(GameTestHelper helper) {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
 		ServerPlayer teammate = helper.makeMockServerPlayerInLevel();
 		try {
-			unlock(helper, player, "mmj", "shield_bash");
+			unlock(helper, player, "mmj", "mmj_active");
 			place(player, feet(helper, 4, 2, 4));
-			place(teammate, feet(helper, 3, 2, 6));
+			place(teammate, feet(helper, 3, 2, 5));
 			joinTeam(helper, player);
 			joinTeam(helper, teammate);
-			LivingEntity allyCow = freshTargetCow(helper, 4, 2, 6);
+			LivingEntity allyCow = freshTargetCow(helper, 4, 2, 5);
 			joinTeam(helper, allyCow);
-			LivingEntity enemyCow = freshTargetCow(helper, 5, 2, 6);
+			LivingEntity enemyCow = freshTargetCow(helper, 5, 2, 5);
 
 			float teammateHealth = teammate.getHealth();
 			Vec3 teammateDelta = teammate.getDeltaMovement();
@@ -287,10 +315,13 @@ public final class SkillTargetingGameTest {
 			float enemyHealth = enemyCow.getHealth();
 			Vec3 enemyDelta = enemyCow.getDeltaMovement();
 
-			helper.assertTrue(SkillExecutor.cast(player, "shield_bash"), "shield_bash cast failed");
+			helper.assertTrue(SkillExecutor.cast(player, "mmj_active"), "mmj_active cast failed");
+			helper.assertTrue(MmjKit.guarding(player), "first press must guard");
+			helper.assertTrue(SkillExecutor.cast(player, "mmj_active"), "release must ignore active cooldown");
+			helper.assertFalse(MmjKit.guarding(player), "second press must release");
 			assertUntouched(helper, teammate, "same-team player", teammateHealth, teammateDelta);
 			assertUntouched(helper, allyCow, "same-team ally mob", allyHealth, allyDelta);
-			assertEnemyHit(helper, enemyCow, "enemy mob", SkillChannels.of(player).damage(6.0F), enemyHealth, enemyDelta);
+			assertEnemyHit(helper, enemyCow, "enemy mob", KitTools.damage(player, 1500, false), enemyHealth, enemyDelta);
 		} finally {
 			leaveTeam(helper);
 			resetPlayer(player);

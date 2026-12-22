@@ -3,10 +3,17 @@ package dev.g2xmc.combat;
 import dev.g2xmc.config.ServerConfig;
 import dev.g2xmc.data.ArmorRules;
 import dev.g2xmc.data.GameplayData;
+import dev.g2xmc.equipment.EquipmentSetBonuses;
 import dev.g2xmc.player.EffectiveStats;
 import dev.g2xmc.player.Profiles;
+import dev.g2xmc.skill.AyaKit;
+import dev.g2xmc.skill.KitTools;
+import dev.g2xmc.skill.ResKit;
+import dev.g2xmc.skill.SkillChannels;
+import dev.g2xmc.skill.TenKit;
 import dev.g2xmc.stats.StatChannel;
 import dev.g2xmc.stats.StatMath;
+import dev.g2xmc.talent.TalentModifiers;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.phys.Vec3;
@@ -102,6 +109,12 @@ public final class DamagePipeline {
 	}
 
 	public static Result apply(Input input, double amount) {
+		return apply(input, amount, 0.0, false,
+				ServerConfig.current().combat().damage().painFraction());
+	}
+
+	public static Result apply(Input input, double amount, double flatReduction,
+			boolean dodgeAsReduction, double painFraction) {
 		double remaining = Double.isFinite(amount) ? Math.max(0.0, amount) : 0.0;
 
 		// 1. shield — only a hit arriving inside the frontal cone is caught.
@@ -114,8 +127,13 @@ public final class DamagePipeline {
 			remaining -= absorbedByShield;
 		}
 
-		// 2. dodge — only the part that got past the shield can be dodged.
-		boolean dodged = remaining > EPSILON
+		// 2. dodge / Momiji conversion. Only what got past the shield reaches here.
+		double reduction = clamp(finite(flatReduction)
+				+ (dodgeAsReduction ? finite(input.dodgeChance()) : 0.0));
+		if (remaining > EPSILON && reduction > 0.0) {
+			remaining *= 1.0 - reduction;
+		}
+		boolean dodged = !dodgeAsReduction && remaining > EPSILON
 				&& input.inDodgeArc()
 				&& input.dodgeRoll() < input.dodgeChance();
 		if (dodged) {
@@ -141,8 +159,7 @@ public final class DamagePipeline {
 
 		// 6. pain: deferral capped by the free room in the bar.
 		double painRoom = Math.max(0.0, input.painCapacity() - input.pain());
-		double painAdded = Math.min(painRoom,
-				fleshDamage * ServerConfig.current().combat().damage().painFraction());
+		double painAdded = Math.min(painRoom, fleshDamage * clamp(finite(painFraction)));
 		double healthDamage = Math.max(0.0, fleshDamage - painAdded);
 
 		return new Result(absorbedByShield, shieldCost, false, armourConsumed, armourOverflow,
@@ -169,6 +186,21 @@ public final class DamagePipeline {
 
 	private static double finite(double value) {
 		return Double.isFinite(value) ? value : 0.0;
+	}
+
+	private static double clamp(double value) {
+		return Math.max(0.0, Math.min(1.0, value));
+	}
+
+	/** Current dodge before any smoke override or Momiji conversion. */
+	public static double dodgeChance(ServerPlayer player) {
+		var state = Profiles.get(player).current();
+		var stats = EffectiveStats.of(player, state);
+		double chance = StatMath.channel(stats, StatChannel.DODGE_CHANCE_PERCENT)
+				+ TalentModifiers.value(state, StatChannel.DODGE_CHANCE_PERCENT)
+				+ EquipmentSetBonuses.dodgeChance(player);
+		chance = AyaKit.dodge(player, chance);
+		return Math.max(0.0, Math.min(GameplayData.statCaps().dodgeChance(), chance));
 	}
 
 	/**
@@ -200,6 +232,8 @@ public final class DamagePipeline {
 	public static Result resolve(ServerPlayer player, DamageKind kind, double amount, double dodgeRoll,
 			Vec3 sourcePosition, boolean bypassArmour) {
 		ArmorRules rules = GameplayData.armorRules();
+		boolean combat = CombatState.isActive(player.getUUID());
+		boolean mmj = combat && KitTools.is(player, "mmj");
 		if (sourcePosition != null) {
 			double angle = CriticalHit.angleFromForward(player, sourcePosition);
 			double arc = ServerConfig.current().combat().damage().backstabArcDegrees();
@@ -207,21 +241,28 @@ public final class DamagePipeline {
 				amount = Math.max(0.0, amount) * G2Armor.backstabMultiplier(player);
 			}
 		}
-		var state = Profiles.get(player).current();
-		var stats = EffectiveStats.of(player, state);
-		double dodgeChance = Math.max(0.0, Math.min(GameplayData.statCaps().dodgeChance(),
-				StatMath.channel(stats, StatChannel.DODGE_CHANCE_PERCENT)
-						+ dev.g2xmc.talent.TalentModifiers.value(
-								state, StatChannel.DODGE_CHANCE_PERCENT)
-						+ dev.g2xmc.equipment.EquipmentSetBonuses.dodgeChance(player)));
+		double dodge = dodgeChance(player);
+		boolean inDodgeArc = withinArc(player, sourcePosition, rules.dodgeArcDegrees());
+		double frontalReduction = mmj && inDodgeArc ? 0.10 : 0.0;
+		if (combat && ResKit.inSmoke(player)) {
+			dodge = 1.0;
+			inDodgeArc = true;
+		}
+		double painFraction = ServerConfig.current().combat().damage().painFraction();
+		if (combat && KitTools.is(player, "ten") && TenKit.ignoresPain(player)) {
+			painFraction = 0.0;
+		}
+		double shieldBonus = combat
+				? Math.max(0.0, finite(SkillChannels.shieldBonus(player))) : 0.0;
+		double shieldEfficiency = G2Armor.shieldEfficiency(player, kind) * (1.0 + shieldBonus);
 
 		Input input = new Input(
 				CombatResources.shield(player),
-				G2Armor.shieldEfficiency(player, kind),
+				shieldEfficiency,
 				withinArc(player, sourcePosition, CombatResources.shieldArcDegrees(player)),
-				dodgeChance,
+				dodge,
 				dodgeRoll,
-				withinArc(player, sourcePosition, rules.dodgeArcDegrees()),
+				inDodgeArc,
 				bypassArmour ? 0.0 : G2Armor.coverage(player),
 				bypassArmour ? 0.0 : G2Armor.capacity(player),
 				G2Armor.efficiency(player, kind),
@@ -229,7 +270,7 @@ public final class DamagePipeline {
 				CombatResources.pain(player),
 				CombatResources.painMax(player));
 
-		Result result = apply(input, amount);
+		Result result = apply(input, amount, frontalReduction, mmj, painFraction);
 
 		if (result.shieldCost() > 0) {
 			CombatResources.spendShield(player, result.shieldCost());
@@ -239,6 +280,22 @@ public final class DamagePipeline {
 		}
 		if (result.painAdded() > 0) {
 			CombatResources.addPain(player, result.painAdded());
+		}
+		boolean shieldBroke = result.shieldCost() > 0.0 && input.shield() > 0.0
+				&& CombatResources.shield(player) <= EPSILON;
+		boolean armourBroke = result.armourConsumed() > 0.0 && input.armourCapacity() > 0.0
+				&& G2Armor.capacity(player) <= EPSILON;
+		if (combat && KitTools.is(player, "aya") && (shieldBroke || armourBroke)) {
+			AyaKit.onBreak(player);
+		}
+		if (combat) {
+			double armourAbsorbed = result.armourConsumed()
+					* Math.max(0.1, input.armourEfficiency());
+			double taken = result.absorbedByShield() + Math.max(0.0, armourAbsorbed)
+					+ result.fleshDamage();
+			if (taken > 0.0) {
+				SkillChannels.onDamage(player, taken);
+			}
 		}
 		return result;
 	}

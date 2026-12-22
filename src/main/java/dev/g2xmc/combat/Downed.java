@@ -65,6 +65,7 @@ public final class Downed {
 			return false;
 		}
 		DOWNED.put(player.getUUID(), 0);
+		dev.g2xmc.skill.KitRuntime.clear(player);
 		// S3: going down is an immediate cancel, not a condition the next eating
 		// tick will notice. A same-tick down -> revive must not let the old request
 		// resume and consume/heal once the player stands up again.
