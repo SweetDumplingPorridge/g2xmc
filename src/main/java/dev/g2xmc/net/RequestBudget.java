@@ -78,6 +78,8 @@ public final class RequestBudget {
 		/** D123 disassembly workstation menu request. */
 		DISASSEMBLY,
 		/** D124 combat backpack manual pickup click. */
+		/** 普通背包里应急格快照/交换请求。 */
+		EMERGENCY_SLOT,
 		PICKUP,
 		/** WP5 camp terminal purchase click. */
 		CAMP
@@ -110,6 +112,7 @@ public final class RequestBudget {
 			Map.entry(Channel.EAT, 4),
 			Map.entry(Channel.ATTACHMENT, 4),
 			Map.entry(Channel.DISASSEMBLY, 4),
+			Map.entry(Channel.EMERGENCY_SLOT, 4),
 			Map.entry(Channel.PICKUP, 4),
 			Map.entry(Channel.CAMP, 4));
 

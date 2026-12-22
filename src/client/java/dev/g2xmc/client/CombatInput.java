@@ -140,6 +140,7 @@ public final class CombatInput {
 				case HOLSTER -> send(CombatActionPayload.HOLSTER, 0);
 				case SKILL, ULTIMATE -> ClientPlayNetworking.send(new SkillCastPayload(action == Action.SKILL ? 0 : 1));
 				case BACKPACK -> CombatBackpackInput.open(client);
+				case MEDICINE -> send(CombatActionPayload.MEDICINE, 0);
 				case TALENT -> TalentScreen.open();
 				case USE -> use = ClientCombat.activeSlot() < 0 && client.level != null
 						&& client.hitResult instanceof BlockHitResult hit && hit.getType() == HitResult.Type.BLOCK

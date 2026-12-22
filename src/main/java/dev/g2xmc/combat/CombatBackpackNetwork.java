@@ -20,6 +20,7 @@ public final class CombatBackpackNetwork {
 		PayloadTypeRegistry.serverboundPlay().register(OpenPayload.TYPE, OpenPayload.CODEC);
 		PayloadTypeRegistry.serverboundPlay().register(EatPayload.TYPE, EatPayload.CODEC);
 		PayloadTypeRegistry.serverboundPlay().register(PickupPayload.TYPE, PickupPayload.CODEC);
+		PayloadTypeRegistry.serverboundPlay().register(EmergencyPayload.TYPE, EmergencyPayload.CODEC);
 		// Only announce receivers to pilot participants. The client leaves E to
 		// vanilla on all other connections rather than swallowing the key.
 		ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
@@ -30,6 +31,8 @@ public final class CombatBackpackNetwork {
 						(payload, context) -> requestEat(context.player(), payload));
 				ServerPlayNetworking.registerReceiver(handler, PickupPayload.TYPE,
 						(payload, context) -> requestPickup(context.player(), payload));
+				ServerPlayNetworking.registerReceiver(handler, EmergencyPayload.TYPE,
+						(payload, context) -> requestEmergency(context.player(), payload));
 			}
 		});
 	}
@@ -68,6 +71,43 @@ public final class CombatBackpackNetwork {
 			return false;
 		}
 		return menu.acceptPickup(player, payload);
+	}
+
+	public static boolean requestEmergency(ServerPlayer player, EmergencyPayload payload) {
+		if (payload == null || !payload.valid() || !CombatBackpack.clientEntryAllowed(player)
+				|| !(player.containerMenu instanceof CombatBackpackMenu menu)
+				|| menu.containerId != payload.menuId() || !menu.stillValid(player)
+				|| !RequestBudget.tryConsume(player.getUUID(), player.level().getGameTime(),
+						RequestBudget.Channel.EMERGENCY_SLOT)) {
+			return false;
+		}
+		return menu.acceptEmergency(player, payload);
+	}
+
+	/** Whole-stack swap between the emergency cell and one inventory slot (0..35). */
+	public record EmergencyPayload(int menuId, int inventoryIndex, long session, long version, long request)
+			implements CustomPacketPayload {
+		public static final Type<EmergencyPayload> TYPE =
+				new Type<>(G2xmc.id("combat_backpack_emergency_v1"));
+		public static final StreamCodec<RegistryFriendlyByteBuf, EmergencyPayload> CODEC =
+				CustomPacketPayload.codec((payload, buffer) -> {
+					buffer.writeVarInt(payload.menuId());
+					buffer.writeByte(payload.inventoryIndex());
+					buffer.writeLong(payload.session());
+					buffer.writeLong(payload.version());
+					buffer.writeLong(payload.request());
+				}, buffer -> new EmergencyPayload(buffer.readVarInt(), buffer.readUnsignedByte(),
+						buffer.readLong(), buffer.readLong(), buffer.readLong()));
+
+		public boolean valid() {
+			return menuId > 0 && inventoryIndex >= 0 && inventoryIndex <= CombatBackpack.MAX_SLOT
+					&& session > 0 && version >= 0 && request > 0;
+		}
+
+		@Override
+		public Type<EmergencyPayload> type() {
+			return TYPE;
+		}
 	}
 
 	public record OpenPayload() implements CustomPacketPayload {

@@ -41,6 +41,7 @@ public final class MmjKit {
 		boolean charging;
 		long strikeAt;
 		long invulnerableUntil;
+		long recoveryUntil;
 	}
 
 	private static final Map<UUID, State> STATES = new HashMap<>();
@@ -88,11 +89,11 @@ public final class MmjKit {
 				cancelUltimate(state);
 			} else if (now >= state.strikeAt) {
 				state.charging = false;
-				strike(player);
+				strike(player, state);
 			}
 		}
 
-		if (!state.charging && !state.guarding && now >= state.invulnerableUntil) {
+		if (!state.charging && !state.guarding && now >= state.invulnerableUntil && now >= state.recoveryUntil) {
 			STATES.remove(player.getUUID());
 		}
 	}
@@ -153,7 +154,8 @@ public final class MmjKit {
 
 	/** Rank III shortens the caster's stamina recovery delay for fifteen seconds. */
 	public static double staminaDelayMultiplier(ServerPlayer player) {
-		return KitTools.is(player, "mmj") && SkillTimers.remaining(player, "mmj_recovery") > 0
+		State state = STATES.get(player.getUUID());
+		return state != null && KitTools.is(player, "mmj") && KitTools.now(player) < state.recoveryUntil
 				? KitTools.tune("mmj.ult.staminaDelayMultiplier", 0.01) : 1.0;
 	}
 
@@ -246,7 +248,7 @@ public final class MmjKit {
 		state.invulnerableUntil = 0L;
 	}
 
-	private static void strike(ServerPlayer player) {
+	private static void strike(ServerPlayer player, State state) {
 		int rank = KitTools.rank(player);
 		double frontRange = KitTools.tune("mmj.ult.frontRange", 15.0);
 		double nearRadius = KitTools.tune("mmj.ult.nearRadius", 3.0);
@@ -279,8 +281,7 @@ public final class MmjKit {
 					+ KitTools.tune("mmj.ult.magicPerStat", 50.0)
 							* (KitTools.stat(player, "str") + KitTools.stat(player, "vit"));
 			float magic = KitTools.damage(player, rawMagic, true);
-			SkillTimers.begin(player, "mmj_recovery",
-					(int) Math.round(KitTools.tune("mmj.ult.recoveryTicks", 300)));
+			state.recoveryUntil = KitTools.now(player) + Math.round(KitTools.tune("mmj.ult.recoveryTicks", 300));
 			for (LivingEntity target : targets) {
 				KitTools.hit(player, target, magic, DamageKind.MAGIC);
 			}

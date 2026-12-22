@@ -9,6 +9,11 @@
     "EquippableMixin",
     "FoodDataMixin",
     "InventoryMixin",
+    "ItemStackMixin",
+    "LivingEntityMixin",
+    "MobEffectInstanceMixin",
+    "TreatmentSaveMixin",
+    "RegenerationTreatmentMixin",
     "CreeperMixin",
     "ItemEntityMixin",
     "ContainerClickGuardMixin"

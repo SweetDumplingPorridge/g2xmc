@@ -78,6 +78,9 @@ public final class CombatManualPickupGameTest {
 		ItemEntity fullDrop = null;
 		ItemEntity partialDrop = null;
 		try {
+			// A mock player's default spawn is shared by other loot tests.
+			var origin = helper.absolutePos(new net.minecraft.core.BlockPos(2, 2, 2));
+			first.setPos(origin.getX(), origin.getY() + 12, origin.getZ());
 			openManual(first);
 			helper.assertTrue(CombatManualPickup.manualPathOpen(first),
 					"combat backpack session must be the active manual path");

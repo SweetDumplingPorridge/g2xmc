@@ -23,6 +23,7 @@ import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.component.Consumable;
 import org.lwjgl.glfw.GLFW;
 
 /**
@@ -47,6 +48,10 @@ public final class CombatBackpackScreen extends AbstractContainerScreen<CombatBa
 	private int selected = -1;
 	private int lastRequestTick = -100;
 	private int lastPickupFeedbackTick = -100;
+	private boolean emergencyArmed;
+	private boolean emergencyHeld;
+	private int lastEmergencyTick = -100;
+	private int lastEmergencyFeedbackTick = -100;
 	private boolean showResponse;
 	private boolean confirmHeld;
 	// Keep a small in-flight window: two clicks can precede the first server reply.
@@ -70,6 +75,26 @@ public final class CombatBackpackScreen extends AbstractContainerScreen<CombatBa
 				requests.remove(update.requestId());
 				progress = null;
 			}
+		}
+	}
+
+	/** One server intent; the client never moves the stack itself. */
+	private void swapEmergency(int inventoryIndex) {
+		if (minecraft.player == null || minecraft.player.containerMenu != menu
+				|| eatingSlot() >= 0 || menu.emergencyBusy()
+				|| inventoryIndex < 0 || inventoryIndex > 35) {
+			return;
+		}
+		int now = minecraft.player.tickCount;
+		if (now - lastEmergencyTick < 5
+				|| !ClientPlayNetworking.canSend(CombatBackpackNetwork.EmergencyPayload.TYPE)) {
+			return;
+		}
+		var request = menu.emergencyRequest(inventoryIndex);
+		if (request != null) {
+			lastEmergencyTick = now;
+			lastEmergencyFeedbackTick = now;
+			ClientPlayNetworking.send(request);
 		}
 	}
 
@@ -144,6 +169,7 @@ public final class CombatBackpackScreen extends AbstractContainerScreen<CombatBa
 		}
 		drawAction(g, p, focus, active >= 0, p.actionAt(mouseX, mouseY));
 		drawNearby(g, p, mouseX, mouseY);
+		drawEmergency(g, p, mouseX, mouseY);
 		if (!stack(hover).isEmpty()) {
 			g.setTooltipForNextFrame(font, stack(hover), mouseX, mouseY);
 		}
@@ -361,11 +387,9 @@ public final class CombatBackpackScreen extends AbstractContainerScreen<CombatBa
 			g.text(font, clip(text("source"), available - 30), ax + 30, p.y() + 29, SUB, false);
 			g.text(font, focus < 0 ? "—" : "#" + focus, ax + 30, p.y() + 41, AMBER, false);
 			g.text(font, clip(text("hint"), 9 * p.pitch()), p.x() + 8, p.y() + 21, SUB, false);
-			g.text(font, clip(text("close"), p.width() - 16), p.x() + 8,
-					p.y() + p.height() - 14, SUB, false);
 		}
 		Component name = item.isEmpty() ? text("choose") : item.getHoverName();
-		g.text(font, clip(name, available), left, nameY, INK, false);
+		g.text(font, clip(name, p.side() ? available : available - 22), left, nameY, INK, false);
 
 		boolean enabled = !eating && food(item);
 		int button = eating ? TRACK : enabled ? (hover ? INK : AMBER) : TRACK;
@@ -397,6 +421,90 @@ public final class CombatBackpackScreen extends AbstractContainerScreen<CombatBa
 		g.text(font, clip(hint, available), left, statusY, !eating && reason != null ? WARNING : SUB, false);
 	}
 
+	/** Last server swap verdict, only while its short feedback window is open. */
+	private Component emergencyReply() {
+		if (minecraft.player == null
+				|| minecraft.player.tickCount - lastEmergencyFeedbackTick > PICKUP_FEEDBACK_TICKS) {
+			return null;
+		}
+		int code = menu.emergencyResponseCode();
+		CombatBackpackMenu.EmergencySwap[] states = CombatBackpackMenu.EmergencySwap.values();
+		if (code <= 0 || code > states.length) {
+			return null;
+		}
+		return text("swap." + states[code - 1].name().toLowerCase(Locale.ROOT));
+	}
+
+	/**
+	 * The treatment API exposes remaining ticks, not the total. The first observed
+	 * remaining value is the total; the item's consume time is a stable fallback.
+	 */
+
+
+	private void drawEmergency(GuiGraphicsExtractor g, BackpackLayout p, int mouseX, int mouseY) {
+		ItemStack stack = menu.emergencyStack();
+		int ex = p.emergencyCellX(), ey = p.emergencyCellY(), size = BackpackLayout.EMERGENCY_CELL;
+		boolean hover = p.emergencyAt(mouseX, mouseY);
+		g.fill(ex, ey, ex + size, ey + size, emergencyArmed ? AMBER : hover ? INK : TRACK);
+		g.fill(ex + 1, ey + 1, ex + size - 1, ey + size - 1,
+				emergencyArmed ? 0xFF574129 : 0xFF20282D);
+		if (!stack.isEmpty()) {
+			g.item(stack, ex + 1, ey + 1);
+			g.itemDecorations(font, stack, ex + 1, ey + 1);
+		}
+		boolean busy = menu.emergencyBusy();
+		int remaining = menu.emergencyRemainingTicks();
+		int total = busy ? menu.emergencyTotalTicks() : 0;
+		if (busy && total > 0 && remaining > 0) {
+			int done = Math.max(0, total - Math.min(remaining, total));
+			int pixels = (int) ((long) done * (size - 2) / total);
+			g.fill(ex + 1, ey + size - 2, ex + size - 1, ey + size, TRACK);
+			if (pixels > 0) {
+				g.fill(ex + 1, ey + size - 2, ex + 1 + pixels, ey + size, AMBER);
+			}
+		} else if (!busy && menu.emergencyCooldownTicks() > 0) {
+			g.fill(ex + 1, ey + size - 2, ex + size - 1, ey + size, TRACK);
+		}
+		if (!p.side()) {
+			// The compact band above the action button has no room for text.
+			if (hover && !stack.isEmpty()) {
+				g.setTooltipForNextFrame(font, stack, mouseX, mouseY);
+			}
+			return;
+		}
+		int tx = ex + 22, tr = p.emergencyTextRight();
+		String title = stack.isEmpty()
+				? Component.translatable("screen.g2xmc.emergency_slot").getString()
+				: stack.getHoverName().getString()
+						+ (stack.getCount() > 1 ? " ×" + stack.getCount() : "");
+		g.text(font, clip(Component.literal(title), Math.max(0, tr - tx)), tx, ey, INK, false);
+		Component reply = emergencyReply();
+		Component status;
+		int color = SUB;
+		if (reply != null) {
+			status = reply;
+			color = menu.emergencyResponseCode() == CombatBackpackMenu.EmergencySwap.SWAPPED.ordinal() + 1
+					? COLD : WARNING;
+		} else if (busy) {
+			status = text("emergency.busy");
+			color = AMBER;
+		} else if (menu.emergencyCooldownTicks() > 0) {
+			status = Component.translatable(KEY + "emergency.cooldown",
+					(menu.emergencyCooldownTicks() + 19) / 20);
+		} else if (stack.isEmpty()) {
+			status = text("emergency.empty");
+		} else {
+			status = text(emergencyArmed ? "emergency.armed" : "emergency.ready");
+		}
+		g.text(font, clip(status, Math.max(0, tr - tx)), tx, ey + 9, color, false);
+		int closeX = tr + 8;
+		g.text(font, clip(text("close"), Math.max(0, p.x() + p.width() - 8 - closeX)),
+				closeX, ey + 5, SUB, false);
+		if (hover && !stack.isEmpty()) {
+			g.setTooltipForNextFrame(font, stack, mouseX, mouseY);
+		}
+	}
+
 	private Component refusal() {
 		int code = menu.responseCode();
 		if (!showResponse || code <= 0) return null;
@@ -410,6 +518,7 @@ public final class CombatBackpackScreen extends AbstractContainerScreen<CombatBa
 	private void eat() {
 		if (minecraft.player == null || minecraft.player.containerMenu != menu
 				|| eatingSlot() >= 0 || !food(stack(selected))) return;
+		emergencyArmed = false;
 		// Only a click debounce. No local food use, progress timer or completion.
 		int now = minecraft.player.tickCount;
 		if (now - lastRequestTick < 5 || !ClientPlayNetworking.canSend(CombatBackpackNetwork.EatPayload.TYPE)) {
@@ -434,6 +543,20 @@ public final class CombatBackpackScreen extends AbstractContainerScreen<CombatBa
 		}
 		BackpackLayout p = BackpackLayout.fit(width, height);
 		if (event.button() != 0 || !p.fits() || eatingSlot() >= 0) return true;
+		// The emergency strip comes first: it is outside the 36-cell hit-test grid.
+		if (p.emergencyAt(event.x(), event.y())) {
+			emergencyArmed = !emergencyArmed;
+			return true;
+		}
+		if (emergencyArmed) {
+			// Armed: the next click only picks the partner slot, or disarms.
+			emergencyArmed = false;
+			int target = p.slotAt(event.x(), event.y());
+			if (target >= 0) {
+				swapEmergency(target);
+			}
+			return true;
+		}
 		refreshNearby();
 		if (compactLayout(p)) {
 			if (compactToggleAt(p, event.x(), event.y())) {
@@ -479,6 +602,11 @@ public final class CombatBackpackScreen extends AbstractContainerScreen<CombatBa
 				confirmHeld = true;
 				return true;
 			}
+			case GLFW.GLFW_KEY_SPACE -> {
+				if (!emergencyHeld) swapEmergency(selected);
+				emergencyHeld = true;
+				return true;
+			}
 			case GLFW.GLFW_KEY_LEFT -> index = (index + 35) % 36;
 			case GLFW.GLFW_KEY_RIGHT -> index = (index + 1) % 36;
 			case GLFW.GLFW_KEY_UP -> index = (index + 27) % 36;
@@ -492,6 +620,7 @@ public final class CombatBackpackScreen extends AbstractContainerScreen<CombatBa
 
 	@Override
 	public boolean keyReleased(KeyEvent event) {
+		if (event.key() == GLFW.GLFW_KEY_SPACE) emergencyHeld = false;
 		if (event.key() == GLFW.GLFW_KEY_ENTER || event.key() == GLFW.GLFW_KEY_KP_ENTER) {
 			confirmHeld = false;
 		}
