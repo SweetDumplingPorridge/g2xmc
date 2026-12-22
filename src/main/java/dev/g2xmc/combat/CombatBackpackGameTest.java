@@ -1,14 +1,20 @@
 package dev.g2xmc.combat;
 
 import dev.g2xmc.data.FormalS08FoodTable;
+import dev.g2xmc.gametest.MockConnection;
 import dev.g2xmc.loot.S08FoodItem;
+import dev.g2xmc.net.CombatActionPayload;
+import dev.g2xmc.player.EmergencySlot;
 import dev.g2xmc.player.Profiles;
+import dev.g2xmc.registry.G2Components;
 import dev.g2xmc.registry.G2Items;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.permissions.Permissions;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -336,6 +342,88 @@ public final class CombatBackpackGameTest {
 					.orElseThrow().contains("7%"), "6.5 percent rounds to 7 on the tooltip");
 		} finally {
 			player.stopUsingItem();
+			WeaponSlots.setCombat(player, false);
+		}
+		helper.succeed();
+	}
+
+	@GameTest(maxTicks = 60)
+	public void foodHotkeyFindsFirstEligibleFoodWithoutBackpackOrAdmin(GameTestHelper helper) {
+		ServerPlayer player = MockConnection.survival(helper);
+		try {
+			Profiles.get(player).active = "mmj";
+			player.setGameMode(GameType.SURVIVAL);
+			for (int i = 0; i < Inventory.INVENTORY_SIZE; i++) {
+				player.getInventory().setItem(i, ItemStack.EMPTY);
+			}
+			player.getFoodData().setFoodLevel(20);
+			player.getFoodData().setSaturation(5.0F);
+			player.getInventory().setItem(4, new ItemStack(Items.STICK));
+			player.getInventory().setItem(9, new ItemStack(Items.APPLE, 2));
+			player.getInventory().setItem(12, new ItemStack(Items.GOLDEN_APPLE, 2));
+			player.getInventory().setItem(35, new ItemStack(Items.GOLDEN_APPLE, 2));
+			WeaponSlots.setCombat(player, true);
+			helper.assertFalse(CombatBackpack.isOpen(player), "Y must not need the pilot backpack");
+			helper.assertFalse(player.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER),
+					"ordinary survival must not need admin permission");
+			CombatNetwork.handle(player, new CombatActionPayload(CombatActionPayload.FOOD, 9));
+			helper.assertFalse(CombatEating.isEating(player), "the client cannot choose the food slot");
+			CombatNetwork.handle(player, new CombatActionPayload(CombatActionPayload.FOOD, 0));
+			var progress = CombatEating.progress(player);
+			helper.assertTrue(progress != null && progress.slot() == 12 && progress.remaining() > 0,
+					"Y must pick the first eligible food in 0..35");
+			for (int i = 0; i < progress.total(); i++) CombatEating.tick(player);
+			helper.assertTrue(!CombatEating.isEating(player)
+							&& player.getInventory().getItem(9).getCount() == 2
+							&& player.getInventory().getItem(12).getCount() == 1
+							&& player.getInventory().getItem(35).getCount() == 2,
+					"Y must skip ineligible slots and consume only the first eligible food");
+		} finally {
+			CombatEating.cancel(player, CombatEating.Cancel.SESSION_ENDED);
+			WeaponSlots.setCombat(player, false);
+		}
+		helper.succeed();
+	}
+
+	@GameTest(maxTicks = 60)
+	public void foodHotkeyConflictsWithTreatmentFireAndReload(GameTestHelper helper) {
+		ServerPlayer player = MockConnection.survival(helper);
+		try {
+			Profiles.get(player).active = "mmj";
+			player.setGameMode(GameType.SURVIVAL);
+			player.getAbilities().instabuild = false;
+			for (int i = 0; i < Inventory.INVENTORY_SIZE; i++) {
+				player.getInventory().setItem(i, ItemStack.EMPTY);
+			}
+			player.getFoodData().setFoodLevel(10);
+			player.setHealth(10.0F);
+			Item bandage = G2Items.catalogueItem(667);
+			helper.assertTrue(bandage != null, "precondition: bandage item exists");
+			player.getInventory().setItem(20, new ItemStack(bandage, 2));
+			helper.assertTrue(EmergencySlot.swap(player, 20), "precondition: emergency slot holds a bandage");
+			ItemStack gun = new ItemStack(G2Items.LIGHT_PISTOL);
+			gun.set(G2Components.MAGAZINE, 1);
+			WeaponReserve.set(gun, 2);
+			helper.assertTrue(WeaponSlots.assign(player, 1, gun), "precondition: slot 1 holds a pistol");
+			player.getInventory().setItem(9, new ItemStack(Items.BREAD, 2));
+			WeaponSlots.setCombat(player, true);
+			CombatNetwork.handle(player, new CombatActionPayload(CombatActionPayload.FOOD, 0));
+			helper.assertTrue(CombatEating.progress(player) != null, "precondition: Y started");
+			CombatNetwork.handle(player, new CombatActionPayload(CombatActionPayload.MEDICINE, 0));
+			helper.assertFalse(EmergencyTreatment.busy(player), "T must be refused while eating");
+			helper.assertFalse(WeaponSlots.fire(player, 1), "fire must be refused while eating");
+			helper.assertFalse(WeaponSlots.reload(player, 1), "reload must be refused while eating");
+			ItemStack unchanged = Profiles.get(player).loadout.get(1);
+			helper.assertTrue(unchanged.getOrDefault(G2Components.MAGAZINE, -1) == 1
+							&& WeaponReserve.of(unchanged) == 2,
+					"refused fire and reload must leave the gun unchanged");
+			for (int left = CombatEating.remainingTicks(player); left > 0; left--) CombatEating.tick(player);
+			helper.assertTrue(EmergencyTreatment.start(player), "T works once the food session ends");
+			CombatNetwork.handle(player, new CombatActionPayload(CombatActionPayload.FOOD, 0));
+			helper.assertFalse(CombatEating.isEating(player), "Y must be refused while T is active");
+		} finally {
+			EmergencyTreatment.cancel(player);
+			CombatEating.cancel(player, CombatEating.Cancel.SESSION_ENDED);
 			WeaponSlots.setCombat(player, false);
 		}
 		helper.succeed();

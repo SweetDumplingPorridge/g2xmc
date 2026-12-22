@@ -58,6 +58,7 @@ public final class InventoryEmergencySlotServer {
 		var menu = player.inventoryMenu;
 		ItemStack outgoing = EmergencySlot.get(player);
 		ItemStack carried = menu.getCarried();
+		if (action >= 0) return carried.isEmpty() && EmergencySlot.swap(player, action);
 		if (action == InventoryEmergencySlotPayload.QUICK_MOVE) {
 			return carried.isEmpty() && !outgoing.isEmpty()
 					&& EmergencySlot.swap(player, player.getInventory().getFreeSlot());

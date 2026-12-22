@@ -124,6 +124,7 @@
       "dev.g2xmc.character.CharacterPassivesGameTest",
       "dev.g2xmc.combat.KitDefenseGameTest",
       "dev.g2xmc.combat.CharacterMeleeRollGameTest",
+      "dev.g2xmc.gametest.TwoPlayerCombatRegressionGameTest",
       "dev.g2xmc.equipment.GearFactoryGameTest",
       "dev.g2xmc.equipment.WornGearGameTest",
       "dev.g2xmc.loot.GearLootGameTest",

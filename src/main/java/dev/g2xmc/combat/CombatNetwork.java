@@ -95,6 +95,9 @@ public final class CombatNetwork {
 			case CombatActionPayload.MEDICINE -> {
 				if (slot == 0 && CombatHandPolicy.isManagedPlayer(player)) EmergencyTreatment.start(player);
 			}
+			case CombatActionPayload.FOOD -> {
+				if (slot == 0 && CombatHandPolicy.isManagedPlayer(player)) CombatEating.startFood(player);
+			}
 			default -> { }
 		}
 	}

@@ -151,6 +151,11 @@ public final class CombatRoll {
 		return Math.max(0L, READY_AT.getOrDefault(player, 0L) - gameTime);
 	}
 
+	/** Do not let toggling combat erase the roll cooldown. */
+	public static void clearFreeStrike(UUID player) {
+		FREE_MELEE_READY_AT.remove(player);
+	}
+
 	public static int clear(UUID player) {
 		FREE_MELEE_READY_AT.remove(player);
 		return READY_AT.remove(player) == null ? 0 : 1;

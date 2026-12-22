@@ -336,6 +336,7 @@ public final class YukKit {
 		if (shooting(player) || !ActionGate.canActWhileNotStunned(player)) {
 			return false;
 		}
+		dev.g2xmc.combat.CombatBackpack.close(player);
 		State state = state(player);
 		long now = KitTools.now(player);
 		state.laserNextAt = 0;
