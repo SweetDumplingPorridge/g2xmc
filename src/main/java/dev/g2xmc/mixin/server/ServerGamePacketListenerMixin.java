@@ -32,17 +32,17 @@ import net.minecraft.server.network.ServerGamePacketListenerImpl;
  * would leave the client believing it moved. The held-slot packet is sent back
  * explicitly, which is what {@code tryPickItem} already does elsewhere.
  *
- * <p>The container packet gate lives in {@link ContainerClickGuardMixin} in the
- * common mixin config. This class stays in the server-only config as pinned by
- * {@code MixinEnvironmentTest}; keeping the container block here as well would
- * inject the same authoritative gate twice on a dedicated server.
+ * Both integrated and dedicated servers receive these packets. Inject after
+ * the vanilla thread handoff, before reading the player's inventory.
  */
 @Mixin(ServerGamePacketListenerImpl.class)
 public abstract class ServerGamePacketListenerMixin {
 	@Shadow
 	public ServerPlayer player;
 
-	@Inject(method = "handleSetCarriedItem", at = @At("HEAD"), cancellable = true)
+	@Inject(method = "handleSetCarriedItem", at = @At(value = "INVOKE",
+			target = "Lnet/minecraft/network/protocol/PacketUtils;ensureRunningOnSameThread(Lnet/minecraft/network/protocol/Packet;Lnet/minecraft/network/PacketListener;Lnet/minecraft/server/level/ServerLevel;)V",
+			shift = At.Shift.AFTER), cancellable = true)
 	private void g2xmc$refuseHotbarSwitchInCombat(ServerboundSetCarriedItemPacket packet, CallbackInfo info) {
 		if (!CombatHandPolicy.isManagedPlayer(this.player)
 				|| CombatHandPolicy.allowsHotbarSwitch(CombatInteractionLock.stanceOf(this.player))) {
@@ -53,10 +53,12 @@ public abstract class ServerGamePacketListenerMixin {
 		info.cancel();
 	}
 
-	@Inject(method = "handlePlayerAction", at = @At("HEAD"), cancellable = true)
+	@Inject(method = "handlePlayerAction", at = @At(value = "INVOKE",
+			target = "Lnet/minecraft/network/protocol/PacketUtils;ensureRunningOnSameThread(Lnet/minecraft/network/protocol/Packet;Lnet/minecraft/network/PacketListener;Lnet/minecraft/server/level/ServerLevel;)V",
+			shift = At.Shift.AFTER), cancellable = true)
 	private void g2xmc$refuseHandActionsInCombat(ServerboundPlayerActionPacket packet, CallbackInfo info) {
 		switch (packet.getAction()) {
-			case DROP_ITEM, DROP_ALL_ITEMS, SWAP_ITEM_WITH_OFFHAND -> {
+			case DROP_ITEM, DROP_ALL_ITEMS, SWAP_ITEM_WITH_OFFHAND, STAB -> {
 				if (!CombatHandPolicy.isManagedPlayer(this.player)
 						|| CombatHandPolicy.allowsDrop(CombatInteractionLock.stanceOf(this.player))) {
 					return;
@@ -67,6 +69,17 @@ public abstract class ServerGamePacketListenerMixin {
 			}
 			default -> {
 			}
+		}
+	}
+
+	// Vanilla pick-block and pick-entity also change the hotbar without a
+	// carried-item packet. Both callers have already switched to the server thread.
+	@Inject(method = "tryPickItem(Lnet/minecraft/world/item/ItemStack;)V", at = @At("HEAD"), cancellable = true)
+	private void g2xmc$refusePicking(CallbackInfo info) {
+		if (CombatHandPolicy.refusesHotbarSwitch(CombatHandPolicy.isManagedPlayer(player),
+				CombatInteractionLock.stanceOf(player))) {
+			player.connection.send(new ClientboundSetHeldSlotPacket(player.getInventory().getSelectedSlot()));
+			info.cancel();
 		}
 	}
 }

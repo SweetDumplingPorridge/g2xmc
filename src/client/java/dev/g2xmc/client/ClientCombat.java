@@ -145,17 +145,6 @@ public final class ClientCombat {
 		return -1;
 	}
 
-	/**
-	 * The slot firing keys should target: the server's active slot when it is
-	 * known, otherwise the first occupied one.
-	 */
-	public static int firingSlot() {
-		if (activeSlot >= 0 && !name(activeSlot).isEmpty()) {
-			return activeSlot;
-		}
-		return firstWeapon();
-	}
-
 	/** Whether the weapon in {@code slot} is held-fire (auto). */
 	public static boolean isAutomatic(int slot) {
 		return slot >= 0 && slot < automatic.length && automatic[slot];

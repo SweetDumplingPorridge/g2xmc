@@ -56,7 +56,7 @@ public final class CombatClientInteraction {
 		// The nine number keys have no event, so they are swallowed in
 		// MinecraftMixin (issue #55) instead.
 		ClientHotbarScrollEvents.ALLOW.register((inventory, currentSlot, newSlot, xOffset, yOffset) ->
-				CombatHandPolicy.allowsHotbarSwitch(managedStance()));
+				CombatInput.scroll(yOffset));
 
 		UseBlockCallback.EVENT.register((player, level, hand, hitResult) ->
 				level.isClientSide()
