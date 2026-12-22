@@ -1,5 +1,6 @@
 package dev.g2xmc.client.screen;
 
+import dev.g2xmc.mixin.client.ContainerScreenAccess;
 import dev.g2xmc.client.ClientCombat;
 import dev.g2xmc.client.InventoryEmergencySlotClient;
 import dev.g2xmc.net.InventoryEmergencySlotPayload;
@@ -24,12 +25,14 @@ public final class InventoryEmergencySlotPanel {
 	private final Minecraft client;
 	private final InventoryScreen screen;
 	private final Button button;
+	private boolean panelPress;
+	private boolean externalDrag;
 
 	public InventoryEmergencySlotPanel(Minecraft client, InventoryScreen screen) {
 		this.client = client;
 		this.screen = screen;
 		this.button = Button.builder(Component.empty(), ignored -> InventoryEmergencySlotClient.sendSwap(InventoryEmergencySlotPayload.CURSOR))
-				.bounds(buttonX(), buttonY(), BUTTON_WIDTH, BUTTON_HEIGHT)
+				.bounds(buttonX(), buttonY(), buttonWidth(), BUTTON_HEIGHT)
 				.build();
 	}
 
@@ -39,12 +42,53 @@ public final class InventoryEmergencySlotPanel {
 		ScreenEvents.afterExtract(screen).register(
 				(ignored, graphics, mouseX, mouseY, tickDelta) -> draw(graphics, mouseX, mouseY));
 		ScreenMouseEvents.allowMouseClick(screen).register((ignored, click) -> {
-			if (!contains(click.x(), click.y())) return true;
-			if (click.button() == 0 && canAct()) {
-				InventoryEmergencySlotClient.sendSwap(click.hasShiftDown()
-						? InventoryEmergencySlotPayload.QUICK_MOVE : InventoryEmergencySlotPayload.CURSOR);
+			if (click.button() != 0) {
+				return !contains(click.x(), click.y());
 			}
-			return false;
+			externalDrag = false;
+			if (contains(click.x(), click.y())) {
+				panelPress = true;
+				return false;
+			}
+			// 空光标按在原版槽上会立即拾取；此时不会进入原版 quick-craft 状态。
+			externalDrag = screenUsable() && !click.hasShiftDown()
+					&& screen.getMenu().getCarried().isEmpty();
+			return true;
+		});
+		ScreenMouseEvents.allowMouseDrag(screen).register((ignored, drag, dx, dy) -> {
+			return !panelPress || drag.button() != 0;
+		});
+		ScreenMouseEvents.allowMouseRelease(screen).register((ignored, release) -> {
+			if (release.button() != 0) {
+				return !contains(release.x(), release.y());
+			}
+			if (panelPress) {
+				panelPress = false;
+				if (contains(release.x(), release.y())) {
+					if (canAct()) {
+						InventoryEmergencySlotClient.sendSwap(release.hasShiftDown()
+								? InventoryEmergencySlotPayload.QUICK_MOVE
+								: InventoryEmergencySlotPayload.CURSOR);
+					}
+				} else if (!release.hasShiftDown() && canAct()
+						&& screen.getMenu().getCarried().isEmpty()
+						&& !InventoryEmergencySlotClient.stack().isEmpty()) {
+					int target = inventorySlotAt(release.x(), release.y());
+					if (target >= 0) {
+						InventoryEmergencySlotClient.sendSwap(target);
+					}
+				}
+				return false;
+			}
+			if (externalDrag) {
+				externalDrag = false;
+				if (contains(release.x(), release.y()) && canAct()
+						&& !screen.getMenu().getCarried().isEmpty()) {
+					InventoryEmergencySlotClient.sendSwap(InventoryEmergencySlotPayload.CURSOR);
+					return false;
+				}
+			}
+			return true;
 		});
 
 		if (screenUsable()) {
@@ -54,17 +98,31 @@ public final class InventoryEmergencySlotPanel {
 		tick();
 	}
 
+	private int inventorySlotAt(double x, double y) {
+		var slot = ((ContainerScreenAccess) screen).g2$slotAt(x, y);
+		if (slot == null || slot.container != client.player.getInventory()) return -1;
+		int index = slot.getContainerSlot();
+		return index >= 0 && index < net.minecraft.world.entity.player.Inventory.INVENTORY_SIZE ? index : -1;
+	}
+
+	// At widths just above the side-by-side recipe book breakpoint the left
+	// margin contains the book. Keep a square item slot in the right margin.
+	private int buttonWidth() {
+		int left = ((ContainerScreenAccess) screen).g2$left();
+		return screen.width - (left + VANILLA_WIDTH + 4) >= BUTTON_WIDTH ? BUTTON_WIDTH : BUTTON_HEIGHT;
+	}
+
 	private int buttonX() {
-		int guiLeft = (screen.width - VANILLA_WIDTH) / 2;
+		int guiLeft = ((ContainerScreenAccess) screen).g2$left();
 		int right = guiLeft + VANILLA_WIDTH + 4;
-		if (right + BUTTON_WIDTH <= screen.width) {
+		if (right + buttonWidth() <= screen.width) {
 			return right;
 		}
-		int left = guiLeft - BUTTON_WIDTH - 4;
+		int left = guiLeft - buttonWidth() - 4;
 		if (left >= 0) {
 			return left;
 		}
-		return Math.max(2, screen.width - BUTTON_WIDTH - 2);
+		return Math.max(2, screen.width - buttonWidth() - 2);
 	}
 
 	private int buttonY() {
@@ -83,6 +141,8 @@ public final class InventoryEmergencySlotPanel {
 	}
 
 	private void tick() {
+		button.setWidth(buttonWidth());
+		button.setX(buttonX());
 		button.active = canAct();
 	}
 
@@ -92,6 +152,12 @@ public final class InventoryEmergencySlotPanel {
 	}
 
 	private void draw(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
+		// 26.2 AbstractRecipeBookScreen skips all widget rendering when the
+		// recipe book covers the inventory. Draw our frame with its contents.
+		if (screen.width < 379 && client.player != null
+				&& client.player.getRecipeBook().isOpen(screen.getMenu().getRecipeBookType())) {
+			button.extractRenderState(graphics, mouseX, mouseY, 0.0F);
+		}
 		int x = button.getX();
 		int y = button.getY();
 		int width = button.getWidth();

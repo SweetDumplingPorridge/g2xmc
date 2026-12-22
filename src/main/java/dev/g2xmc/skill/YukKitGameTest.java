@@ -275,4 +275,28 @@ public final class YukKitGameTest {
 		helper.assertFalse(YukKit.braced(player), "clear must remove stance");
 		helper.succeed();
 	}
+
+	@GameTest(maxTicks = 40)
+	public void immortalStopsBackpackAndDoesNotLetCommandsMutateWeapons(GameTestHelper helper) {
+		var player = dev.g2xmc.gametest.MockConnection.survival(helper);
+		prepare(player);
+		try {
+			dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+			dev.g2xmc.combat.CombatBackpack.open(player);
+			helper.assertTrue(dev.g2xmc.combat.CombatBackpack.isOpen(player), "precondition: backpack open");
+			helper.assertTrue(YukKit.cast(player, true), "G must start");
+			helper.assertFalse(dev.g2xmc.combat.CombatBackpack.isOpen(player), "G closes backpack");
+			helper.assertFalse(dev.g2xmc.combat.WeaponSlots.aim(player, true), "no aiming during G");
+			helper.assertFalse(dev.g2xmc.combat.WeaponSlots.holster(player), "no holstering during G");
+			helper.assertFalse(dev.g2xmc.combat.WeaponSlots.select(player, 1), "no switching during G");
+			helper.assertFalse(dev.g2xmc.combat.WeaponSlots.assign(player, 1,
+					new net.minecraft.world.item.ItemStack(dev.g2xmc.registry.G2Items.LIGHT_PISTOL)), "no swapping guns");
+			dev.g2xmc.combat.WeaponSlots.setCombat(player, false);
+			helper.assertFalse(YukKit.shooting(player), "manual exit remains available and ends G");
+		} finally {
+			dev.g2xmc.combat.WeaponSlots.setCombat(player, false);
+			YukKit.clear(player);
+		}
+		helper.succeed();
+	}
 }

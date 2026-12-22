@@ -391,4 +391,29 @@ public final class EmergencySlotGameTest {
 		helper.assertTrue(EmergencySlot.get(player).isEmpty(), "manual removal never refills");
 		helper.succeed();
 	}
+
+	@GameTest(maxTicks = 40)
+	public void dragTargetsUseOnlyRealInventoryAndAnEmptyCursor(GameTestHelper helper) {
+		ServerPlayer player = fresh(helper);
+		for (int index : new int[] {0, 8, 9, 35}) {
+			ItemStack original = bandage(3, "slot-" + index);
+			player.getInventory().setItem(index, original.copy());
+			helper.assertTrue(new dev.g2xmc.net.InventoryEmergencySlotPayload(index, 0).valid(), "valid index");
+			helper.assertTrue(InventoryEmergencySlotServer.exchange(player, index), "drag in");
+			player.inventoryMenu.setCarried(bandage(1, "busy"));
+			helper.assertFalse(InventoryEmergencySlotServer.exchange(player, index), "occupied cursor");
+			player.inventoryMenu.setCarried(ItemStack.EMPTY);
+			player.getInventory().setItem(index, new ItemStack(Items.STONE));
+			helper.assertFalse(InventoryEmergencySlotServer.exchange(player, index), "reject stone");
+			helper.assertTrue(player.getInventory().getItem(index).is(Items.STONE)
+					&& ItemStack.matches(original, EmergencySlot.get(player)), "no partial exchange");
+			player.getInventory().setItem(index, ItemStack.EMPTY);
+			helper.assertTrue(InventoryEmergencySlotServer.exchange(player, index), "drag out");
+			helper.assertTrue(ItemStack.matches(original, player.getInventory().getItem(index)), "keep components");
+		}
+		for (int index : new int[] {-4, 36, 40, Integer.MAX_VALUE}) {
+			helper.assertFalse(new dev.g2xmc.net.InventoryEmergencySlotPayload(index, 0).valid(), "invalid index");
+		}
+		helper.succeed();
+	}
 }

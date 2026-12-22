@@ -66,6 +66,9 @@ public final class MmjKitGameTest {
 
 			helper.assertTrue(MmjKit.cast(player, false), "Q must raise the shield");
 			helper.assertTrue(MmjKit.guarding(player), "Q must report guarding");
+			player.connection.handlePlayerCommand(new net.minecraft.network.protocol.game.ServerboundPlayerCommandPacket(
+					player, net.minecraft.network.protocol.game.ServerboundPlayerCommandPacket.Action.START_SPRINTING));
+			helper.assertFalse(player.isSprinting(), "sprint packets must not bypass an active guard");
 			helper.assertFalse(MmjKit.cast(player, true), "G must wait until the shield drops");
 
 			for (int i = 0; i < 8 && MmjKit.guarding(player); i++) {

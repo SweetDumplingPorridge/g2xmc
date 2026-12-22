@@ -193,6 +193,7 @@ public final class WeaponSlots {
 	 * @return {@code true} when something changed
 	 */
 	public static boolean assignHeld(ServerPlayer player, int slot) {
+		if (dev.g2xmc.skill.YukKit.restricted(player)) return false;
 		PlayerProfile profile = Profiles.get(player);
 		ItemStack held = player.getMainHandItem();
 		ItemStack previous = profile.loadout.get(slot);
@@ -228,6 +229,7 @@ public final class WeaponSlots {
 	 * assign silently deleted the previous weapon.
 	 */
 	public static boolean assign(ServerPlayer player, int slot, ItemStack stack) {
+		if (dev.g2xmc.skill.YukKit.restricted(player)) return false;
 		PlayerProfile profile = Profiles.get(player);
 		if (stack.isEmpty() || ExclusiveSidearms.isExclusive(stack)) {
 			return false;
@@ -268,7 +270,7 @@ public final class WeaponSlots {
 	 * and finally the shot itself.
 	 */
 	public static boolean fire(ServerPlayer player, int slot) {
-		if (EmergencyTreatment.busy(player)) return false;
+		if (EmergencyTreatment.busy(player) || CombatEating.isEating(player)) return false;
 		if (!CombatState.isActive(player.getUUID())) {
 			player.sendOverlayMessage(Component.literal("不在战斗模式"));
 			return false;
@@ -326,7 +328,7 @@ public final class WeaponSlots {
 	public static boolean reload(ServerPlayer player, int slot) {
 		if (dev.g2xmc.skill.TenKit.blocksReload(player, slot)
 				|| dev.g2xmc.skill.YukKit.restricted(player)) return false;
-		if (EmergencyTreatment.busy(player)) return false;
+		if (EmergencyTreatment.busy(player) || CombatEating.isEating(player)) return false;
 		WeaponLoadout loadout = loadout(player);
 		ItemStack stack = loadout.get(slot);
 		if (!(stack.getItem() instanceof GunItem gun) || !(player.level() instanceof ServerLevel level)) {
@@ -347,6 +349,7 @@ public final class WeaponSlots {
 
 	/** Raises or drops the sights on the active slot. */
 	public static boolean aim(ServerPlayer player, boolean aiming) {
+		if (dev.g2xmc.skill.YukKit.restricted(player)) return false;
 		if (!CombatState.isActive(player.getUUID())) {
 			return false;
 		}
@@ -377,6 +380,7 @@ public final class WeaponSlots {
 
 	/** Selects a slot, starting its swap. */
 	public static boolean select(ServerPlayer player, int slot) {
+		if (dev.g2xmc.skill.YukKit.restricted(player)) return false;
 		if (!CombatState.isActive(player.getUUID())) {
 			return false;
 		}
@@ -405,6 +409,7 @@ public final class WeaponSlots {
 	 * the client has to stop hiding the world's interactions on the same frame.
 	 */
 	public static boolean holster(ServerPlayer player) {
+		if (dev.g2xmc.skill.YukKit.restricted(player)) return false;
 		if (!CombatState.isActive(player.getUUID())) {
 			return false;
 		}
@@ -427,6 +432,7 @@ public final class WeaponSlots {
 	 * because there is no "melee weapon" item in the mod yet.
 	 */
 	public static int fillFromInventory(ServerPlayer player) {
+		if (dev.g2xmc.skill.YukKit.restricted(player)) return 0;
 		PlayerProfile profile = Profiles.get(player);
 		WeaponLoadout loadout = profile.loadout;
 		Inventory inventory = player.getInventory();

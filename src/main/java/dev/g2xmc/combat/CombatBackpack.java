@@ -51,7 +51,8 @@ public final class CombatBackpack {
 		if (player.containerMenu != player.inventoryMenu) {
 			return false;
 		}
-		close(player);
+		// Opening I must preserve T/Y, including the source slot write counter.
+		endDebugSession(player);
 		return CombatBackpackMenu.openFor(player);
 	}
 
@@ -93,11 +94,14 @@ public final class CombatBackpack {
 			return false;
 		}
 		if (player.level().getGameTime() >= expiry) {
-			OPEN.remove(id);
-			CombatEating.cancel(player, CombatEating.Cancel.SESSION_ENDED);
+			endDebugSession(player);
 			return false;
 		}
 		return true;
+	}
+
+	private static void endDebugSession(ServerPlayer player) {
+		if (OPEN.remove(player.getUUID()) != null) CombatEating.debugBackpackEnded(player);
 	}
 
 	/** Advances expiry once per server tick; cheap when no session exists. */

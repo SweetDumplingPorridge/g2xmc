@@ -112,7 +112,7 @@ public final class CombatInput {
 		return false;
 	}
 
-	/** Return true only when a holstered player asked to use a whitelisted device. */
+	/** Only forward E for an allowed device or a possible teammate rescue. */
 	public static boolean handle(Minecraft client) {
 		boolean use = false;
 		int slot = ClientCombat.activeSlot();
@@ -141,10 +141,19 @@ public final class CombatInput {
 				case SKILL, ULTIMATE -> ClientPlayNetworking.send(new SkillCastPayload(action == Action.SKILL ? 0 : 1));
 				case BACKPACK -> CombatBackpackInput.open(client);
 				case MEDICINE -> send(CombatActionPayload.MEDICINE, 0);
+				case FOOD -> send(CombatActionPayload.FOOD, 0);
 				case TALENT -> TalentScreen.open();
-				case USE -> use = ClientCombat.activeSlot() < 0 && client.level != null
-						&& client.hitResult instanceof BlockHitResult hit && hit.getType() == HitResult.Type.BLOCK
-						&& CombatInteractionPolicy.isDevice(client.level.getBlockState(hit.getBlockPos()));
+				case USE -> {
+					// The server rechecks the target. Never fall back to a hand item or general entity interaction.
+					if (client.hitResult instanceof net.minecraft.world.phys.EntityHitResult hit
+							&& hit.getEntity() instanceof net.minecraft.world.entity.player.Player target) {
+						var speed = target.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MOVEMENT_SPEED);
+						use = speed != null && speed.hasModifier(dev.g2xmc.combat.Downed.SLOW_ID);
+					} else if (slot < 0 && client.level != null && client.hitResult instanceof BlockHitResult hit
+							&& hit.getType() == HitResult.Type.BLOCK) {
+						use = CombatInteractionPolicy.isDevice(client.level.getBlockState(hit.getBlockPos()));
+					}
+				}
 				case CAMERA -> {
 					client.options.setCameraType(client.options.getCameraType().isFirstPerson()
 							? CameraType.THIRD_PERSON_BACK : CameraType.FIRST_PERSON);

@@ -44,6 +44,7 @@ public final class KitRuntime {
 	}
 
 	public static void clear(ServerPlayer player) {
+		dev.g2xmc.combat.CombatRoll.clearFreeStrike(player.getUUID());
 		switch (Profiles.get(player).active) {
 			case "aya" -> AyaKit.clear(player);
 			case "mmj" -> MmjKit.clear(player);
