@@ -69,6 +69,8 @@
 
 ### 1 · 让关闭作弊的存档能正常操作，先更新战斗 HUD
 
+- [ ] 同批验证[护盾和战术动作](#第一批补充调研--护盾和战术动作)，先修实际伤害与 HUD 联动。动作手感方案先实测再定。
+
 - [ ] 新增 `gametest/SurvivalAccessGameTest.java`。普通生存身份、默认启动参数进服，能打开装备、扩容、进入战斗按 I 拾取。分别检查普通玩家不能调试、管理员未开调试选项仍受限、有权限且启用后能调试。更新过时的权限预期，同时保留死亡、伪造会话、过距、过期、无物资拒绝用例。
 - [ ] 在 `equipment/{GearMenu,GearBackpackMenu,GearWorkbenchActions,VanillaArmorEntryGate}` 和客户端普通背包接入装备按钮。同步启用十二格与原版防重复穿戴。无空位拒绝时原物品、名称、附魔、组件、数量不变。将 `BackpackStorage.MoveResult.outcome` 传给 `screen/GearBackpackScreen`，下一次成功清除旧提示。
 - [ ] 逐项解除 `combat/CombatBackpack`、`attachment/{AttachmentNetwork,AttachmentMarket,AttachmentChestLoot}`、`workstation/{WorkstationMenu,WorkstationActions,ArmorStationActions}`、`block/{PersonalStorage,DisassemblyMachineBlock,AmmoPressBlock}`、`player/{DisassemblyMenu,RewardBonuses,TechDataUse}` 的玩法限制。同步复查 `event/G2Events`、`loot/CreditDrops` 的每日、击杀、委托和奖励，检查客户端接入条件。通讯台随第 4 批开放。调试 HUD、后台发试验物品和管理命令不随之解锁。
@@ -119,6 +121,61 @@ assertEquals(scrapBefore, scrapAfterStow);
 - [ ] 在 `attachment/AttachmentChestLoot` 所用的野外箱入口核对 26.2 的真实开箱时机。新增 `loot/ArmoryFinds.java`。仅以首次有效搜索结果结算，方块容器只记录来源和是否已领，枪直接进私人枪库。漏斗、无玩家生成、关开、重载不能重抽。用同一个发现标识在玩家侧去重，存档先后顺序不同也不重复给。普通配件保留整件来源，拆装或转移不得凭空获得兑换资格。
 - [ ] 兑换复用 `player/Economy` 的 `TECH`，先校验营地、归属、来源、实例、数量、报价和余额空间。现有 `Economy.add` 会饱和，超过上限必须先拒绝。确认后一次消耗一次入账。预览不扣除，双击、旧版本、断线重试均不多给。测同型号 A/B 保留 A 只兑 B、安装件未卸、赠品、已携带、余额临界和配件堆叠。
 - [ ] 弹药台从玩家携带槽选择目标。击杀拿回收品，回收品按现有规则变原料，基础 3 原料换 6 发标准弹，再实际装填射击。验证特殊弹种、台子升级、原料不足、满备弹、无限备弹、归库后重取。回收不产生科研点，科研兑换不产生弹药。
+
+## 第一批补充调研 · 护盾和战术动作
+
+**交付建议**　和战斗 HUD 一起校验护盾、翻滚与滑铲的实际伤害，再调动作手感。静音翻越和滑铲低姿态各做一个小场景验证。下列外部代码仅用于对照设计，未引入依赖。分支和 issue 覆盖不同版本，未在本机安装这些模组。
+
+### 护盾的开关和回充
+
+依据 [D193](../../../DECISIONS.md#d193--按发生器配置破盾保护与回充延迟) 和 [PLAN §8.3–8.4](../../PLAN.md#83-eight-systems)。建议将两个独立字段放在 `gameplay/gear_adaptation.json` 的发生器条目，按现有 `items.json` 的型号 ID 读取。两项暂用下列拟定名称，配置归逻辑服务端，不扩展服务器管理界面。
+
+| 发生器 | `breakProtection` | `rechargeDelaySeconds` | 剩 2 点盾、正面受到 10 点伤害、效率为 1 |
+| --- | --- | --- | --- |
+| 普通盾 | 开 | 默认 5 秒，受既有属性修正 | 消耗 2 点盾，其余 8 点免除，破盾事件一次 |
+| 持续回复盾候选 | 关 | 0 秒 | 消耗 2 点盾，其余 8 点继续走闪避、护甲、血肉与痛感 |
+
+- [ ] 区分装有发生器和护盾正在工作。仅战斗中且 `GearSlots.GENERATOR` 第 7 格有效时吸收、回充并显示。手持、背包、原版副手均无效。退战或卸下立即停用，快速重入不满盾。现有 `CombatResourcesPayload` 只给当前盾值，`FieldStatusInstrument` 无条件画轨道。显式区分未启用与启用但空盾，空盾显示回充状态。
+- [ ] `CombatResources.shieldArcDegrees` 默认水平总角 120°，正面左右各 60°，角度词条按原始半角乘二，生存 122 另加 30°，总角限制在 0–360°。侧后方超出弧、无来源方向、原本绕过护盾的伤害不触发破盾保护。测试正面、实际边界、边界外与背后。
+- [ ] 延迟盾沿用 `spendShield` 实际扣盾才重计时，默认基础 100 tick、每秒 2 点。正延迟应用 POW、装备与天赋，保留 0.5 秒下限。显式配置 0 秒时绕过该下限和一切等待，持续按正常资源 tick 回充，受击不暂停，入战与重新装备不会瞬间充满。切换型号不继承另一种盾的延迟策略。未指定哪款采用持续回复，先不把 296–301 中任一款指定为候选。
+- [ ] `DamagePipeline.apply` 按方向、有效盾量、效率计算实际吸收和消耗。只有这次实际耗尽正盾量且开启保护，才免除同次结算的溢出。保留 `resolve` 的真实扣盾、文的破盾被动和回充计时。免除部分不算吸收、受伤、痛感或受击收益。空盾在回充前再挨一下没有通用保护。文的独立被动另算。
+- [ ] `CombatLayerTest.shieldEfficiencyStretchesTheAbsorbedDamage`、`GearCombatChannelsTest.shieldEfficiencyBonusReducesWhatTheShieldCosts`、`SliceGameTest.overflowPastTheShieldEntersPain` 当前都验证溢出下传。保留为关闭保护的对照，配对增加开启保护的断言。另测恰好打空、极小余盾、同 tick 第二击、回充后再破、零延迟开保护与正延迟关保护，防止把两个字段绑定。多弹丸按实际伤害结算次数记录，暂不合并成整次开火。
+
+### 本机对照结果
+
+在主线 `15283ff` 的游戏代码上临时扩展 `EnvironmentDamageGameTest`。使用加载完成的生存玩家、椛、无主动格挡，同 tick 内在动作成功后立即调用 `hurtServer`，伤害为 6 的僵尸近战。各列是独立样本。第二组将攻击者放在正面，用 296 号发生器并由测试夹具预充，不能当成自然入战回充速度。
+
+| 条件 | 站立 | 翻滚起手 | 滑铲起手 |
+| --- | --- | --- | --- |
+| 原版受伤计时字段 | 0 | 8 | 6 |
+| 战斗内，无发生器 | 生命 −4.2，痛感 +1.8 | 生命 −4.2，痛感 +1.8 | 生命 −4.2，痛感 +1.8 |
+| 战斗内，有充足护盾 | 盾 −6，生命不变 | 盾 −6，生命不变 | 盾 −6，生命不变 |
+| 战斗外，强制预充作对照 | 生命 −6，盾不变 | 不适用 | 不适用 |
+
+盾先承伤符合 §8.3。无盾时动作起手仍受伤确已复现。`CombatRoll.act` 写入原版 `invulnerableTime`，26.2 `LivingEntity.hurtServer` 的差额判定要求该值大于 10，`CombatDamage` 回写生命伤害前还会清零。建议在模组内保存动作免伤截止 tick，对未被护盾接住的适用攻击，在护甲和痛感之前判定。别给原版计时器加一个常数。保留虚空、摔落等现行环境伤害路径，天子的瞬移独立处理。先用普通角色验证起手、最后受保护一刻和过期首刻，再验椛、文和天子。两轮观察各通过 735 项含临时探针，撤回探针后 734 项基线通过。探针只记录数值，测试通过不能证明动作免伤生效。
+
+### 四个模组里值得借鉴的做法
+
+| 来源与实现 | 遇到的问题 | 放到本项目里怎么做 |
+| --- | --- | --- |
+| [StepUpBlocks](https://github.com/kabanod1m/StepUpBlocks) 的[按键与步高判断](https://github.com/kabanod1m/StepUpBlocks/blob/a92303665f2555bc1113f5db049a57062c11f897/src/main/java/org/winglessbirds/stepupblocks/event/ClientEndTickHandler.java#L24-L48) | 持续改步高会影响所有满足条件的移动，无法单独表达一次翻越后的硬直。这是适配限制 | 只借鉴按键、蹲伏、游泳的条件。普通台阶和半砖照常走，不常驻修改步高 |
+| [ParCool 翻越](https://github.com/alRex-U/ParCool/blob/c17e61fd5281bf99eeb10b1de56b4c23bbcc327a/src/main/java/com/alrex/parcool/common/action/impl/Vault.java#L104-L138) 先测实际前移是否受阻，再测抬高后的通路 | [作者解释连续障碍间距太小时上一次动作尚未结束](https://github.com/alRex-U/ParCool/issues/255#issuecomment-2106254576)。另有[单机暂停后动画仍推进的报告](https://github.com/alRex-U/ParCool/issues/537) | 只上到安全顶面，不借用其 1.5 格围栏分支。用世界 tick 控制结束。同键按住不重复触发 |
+| [Combat Roll](https://www.curseforge.com/minecraft/mc-mods/combat-roll) 支持方向输入，分别管[跳跃和自动跳跃](https://github.com/ZsoltMolnarrr/CombatRoll/blob/21ea9cbdb45b4abca4408c3a90bb2587b3711b29/common/src/main/java/net/combat_roll/mixin/ClientPlayerEntityMixin.java#L34-L64)、[独立免伤计时](https://github.com/ZsoltMolnarrr/CombatRoll/blob/21ea9cbdb45b4abca4408c3a90bb2587b3711b29/common/src/main/java/net/combat_roll/mixin/LivingEntityInvulnerable.java#L14-L35) | [维护者确认与 Better Combat 的挥击动画需要互斥](https://github.com/ZsoltMolnarrr/CombatRoll/issues/47#issuecomment-2206105726)，[旧版暂停时仍回充](https://github.com/ZsoltMolnarrr/CombatRoll/issues/45) | 翻滚读移动意图，枪口和镜头朝向独立。动作与近战、装填、应急用品共用现有动作校验。只借独立计时，避免绕开护盾顺序 |
+| [FastMove 的尺寸与眼高处理](https://github.com/BeeeBea/FastMove/blob/f7ea3c7b37afb104f7b335e19453a29c792a803c/src/main/java/io/github/beeebea/fastmove/mixin/PlayerEntityMixin.java#L191-L202)，对照 [ParCool 定向减速](https://github.com/alRex-U/ParCool/blob/c17e61fd5281bf99eeb10b1de56b4c23bbcc327a/src/main/java/com/alrex/parcool/common/action/impl/Slide.java#L55-L72) | FastMove 有[下坡受伤和空中误触](https://github.com/BeeeBea/FastMove/issues/30)与[连按空中翻滚叠速](https://github.com/BeeeBea/FastMove/issues/66)报告。ParCool 有[枪械模组导致滑铲碰撞箱异常的报告](https://github.com/alRex-U/ParCool/issues/515)，[联机回弹未在作者单机复现](https://github.com/alRex-U/ParCool/issues/439#issuecomment-3392841521) | 单机先验真实碰撞、视点和枪口。落差保留重力与已有坠落距离。禁用空中再加速，联机回弹另测 |
+
+### 建议试玩的三种动作
+
+以下键位组合、硬直和姿态属于候选 MC 适配，翻滚与滑铲保留 [D50](../../../DECISIONS.md#d50--b5-翻滚与滑铲共用一条入口快速近战接上近战暴击通道) 的基础消耗和角色联动。
+
+| 动作 | 起手与收益 | 代价和边界 |
+| --- | --- | --- |
+| 静音上翻 | 战斗中贴近障碍，向前、蹲伏加新按跳跃，默认 Ctrl + W + 空格。单按空格仍跳。只处理超过正常步高、不超过一格且能按原版高度跳上的顶面 | 先试 6 tick 抬升前移、4 tick 收势，共 0.5 秒。无无敌。可转头，锁射击、换弹、再次位移。碰头、无支撑、目标被占时拒绝，执行中受阻在安全位置停下 |
+| 战术翻滚 | 地面非疾跑按 C，按方向键相对镜头八向滚，无方向沿视线。瞄准前方时能侧向离开射线 | 默认 15 精力、8 tick 保护。撞墙停止位移，不重置冷却。保留文补弹、椛免费近战和天子替代动作 |
+| 滑铲 | 地面疾跑按 C，按实际前进方向滑行并减速，视角自由。用真实低姿态通过一格高空隙 | 默认 10 精力、6 tick 保护。和翻滚共享基础 20 tick 冷却。离地不补速度，停止后头顶不够高则保持低姿爬出，不强行站立、不续免伤 |
+
+**静音验收要把三件事分开。** 原版 26.2 的自动跳跃会调用 `input.makeJump()`。行走音效和 `GameEvent.STEP` 可分别触发。模组敌人另有 `NoiseBus`。当前没有找到普通跳跃落地稳定发出 `NoiseKind.MOVE` 的路径。先用隔墙敌人比较走台阶、普通跳上一格和静音上翻。建议普通跳落地只记一次移动噪音，上翻不播放动作脚步或落地声，不向模组敌人发该次移动噪音。幽匿感测体是否响应单独记录，暂不全局屏蔽振动。保留压力板触发、其他玩家声音和同期枪声。
+
+**首轮实机场景**　半砖、楼梯、一格台、围栏、顶板、连续障碍各走一次。侧滚贴墙，滑过一格高两格长的通道，再测冰面、下坡、断崖、暂停与恢复。每个动作核对位移、碰撞箱、眼高、枪口、扣费次数和恢复操作的时刻。骑乘、倒地和非战斗均不能起手。
 
 ## 每批验收与收尾
 
