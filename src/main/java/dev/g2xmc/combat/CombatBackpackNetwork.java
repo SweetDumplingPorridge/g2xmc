@@ -1,6 +1,7 @@
 package dev.g2xmc.combat;
 
 import dev.g2xmc.G2xmc;
+import dev.g2xmc.net.CombatPickupReceiptPayload;
 import dev.g2xmc.net.RequestBudget;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
@@ -20,6 +21,7 @@ public final class CombatBackpackNetwork {
 		PayloadTypeRegistry.serverboundPlay().register(OpenPayload.TYPE, OpenPayload.CODEC);
 		PayloadTypeRegistry.serverboundPlay().register(EatPayload.TYPE, EatPayload.CODEC);
 		PayloadTypeRegistry.serverboundPlay().register(PickupPayload.TYPE, PickupPayload.CODEC);
+		PayloadTypeRegistry.clientboundPlay().register(CombatPickupReceiptPayload.TYPE, CombatPickupReceiptPayload.CODEC);
 		PayloadTypeRegistry.serverboundPlay().register(EmergencyPayload.TYPE, EmergencyPayload.CODEC);
 		// Only advertise I to pilot participants at join. Recheck authorization
 		// on every request, including after a permission change.

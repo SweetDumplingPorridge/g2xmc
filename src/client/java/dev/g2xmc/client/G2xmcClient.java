@@ -124,6 +124,13 @@ public final class G2xmcClient implements ClientModInitializer {
 					}
 				}));
 
+		ClientPlayNetworking.registerGlobalReceiver(dev.g2xmc.net.CombatPickupReceiptPayload.TYPE,
+				(payload, context) -> context.client().execute(() -> {
+					if (context.client().gui.screen() instanceof CombatBackpackScreen screen) {
+						screen.acceptPickupReceipt(payload);
+					}
+				}));
+
 		ClientPlayNetworking.registerGlobalReceiver(SkillCooldownPayload.TYPE, (payload, context) ->
 				context.client().execute(() -> SkillCooldownState.start(payload.skillId(), payload.ticks())));
 
