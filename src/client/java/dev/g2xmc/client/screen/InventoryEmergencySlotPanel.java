@@ -21,12 +21,15 @@ public final class InventoryEmergencySlotPanel {
 	private static final int VANILLA_HEIGHT = 166;
 	private static final int BUTTON_WIDTH = 36;
 	private static final int BUTTON_HEIGHT = 20;
+	private static final int SNAPSHOT_RETRY_TICKS = 20;
 
 	private final Minecraft client;
 	private final InventoryScreen screen;
 	private final Button button;
 	private boolean panelPress;
 	private boolean externalDrag;
+	private boolean requestedSnapshot;
+	private int snapshotRetryTicks;
 
 	public InventoryEmergencySlotPanel(Minecraft client, InventoryScreen screen) {
 		this.client = client;
@@ -91,10 +94,6 @@ public final class InventoryEmergencySlotPanel {
 			return true;
 		});
 
-		if (screenUsable()) {
-			// 每次打开都重新查询，避免显示上一屏或上一个玩家的旧内容。
-			InventoryEmergencySlotClient.requestSnapshot();
-		}
 		tick();
 	}
 
@@ -143,6 +142,13 @@ public final class InventoryEmergencySlotPanel {
 	private void tick() {
 		button.setWidth(buttonWidth());
 		button.setX(buttonX());
+		if (snapshotRetryTicks > 0) snapshotRetryTicks--;
+		// 每次打开先查询；首次查询被暂时拒绝时，只重试只读快照，不重试交换。
+		if (screenUsable() && (!requestedSnapshot || !InventoryEmergencySlotClient.known())
+				&& snapshotRetryTicks == 0 && InventoryEmergencySlotClient.requestSnapshot()) {
+			requestedSnapshot = true;
+			snapshotRetryTicks = SNAPSHOT_RETRY_TICKS;
+		}
 		button.active = canAct();
 	}
 
