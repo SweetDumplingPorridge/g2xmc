@@ -30,6 +30,11 @@
 		],
 		"fabric-gametest": [
 			"dev.g2xmc.gametest.SliceGameTest",
+			"dev.g2xmc.combat.EmergencyTreatmentGameTest",
+			"dev.g2xmc.combat.CombatBackpackEmergencyGameTest",
+			"dev.g2xmc.skill.EmergencyBonusesGameTest",
+			"dev.g2xmc.player.EmergencySlotGameTest",
+			"dev.g2xmc.loot.BandageGameTest",
 			"dev.g2xmc.skill.CharacterActionsGameTest",
 			"dev.g2xmc.skill.SkillChannelsGameTest",
 			"dev.g2xmc.skill.SkillTargetingGameTest",

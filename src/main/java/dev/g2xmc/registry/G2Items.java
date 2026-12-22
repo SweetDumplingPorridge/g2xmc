@@ -257,8 +257,11 @@ public final class G2Items {
 				recoverable++;
 			}
 
-			Item item = register(itemId, FormalS08FoodTable.current().contains(globalId)
-					? dev.g2xmc.loot.S08FoodItem::new : Item::new, properties);
+			Function<Item.Properties, Item> factory = dev.g2xmc.loot.BandageItem.ITEM_ID.equals(itemId)
+					? dev.g2xmc.loot.BandageItem::new
+					: FormalS08FoodTable.current().contains(globalId)
+							? dev.g2xmc.loot.S08FoodItem::new : Item::new;
+			Item item = register(itemId, factory, properties);
 			byGlobalId.put(globalId, item);
 			byItem.put(item, globalId);
 		}

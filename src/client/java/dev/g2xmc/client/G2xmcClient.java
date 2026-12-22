@@ -73,6 +73,7 @@ public final class G2xmcClient implements ClientModInitializer {
 		ClientVanillaArmorEntryNetwork.register();
 		dev.g2xmc.workstation.WorkstationClient.init();
 		CombatBackpackInput.init();
+		dev.g2xmc.client.InventoryEmergencySlotClient.init();
 		SkillKeyBindings.init();
 		// Y toggles combat mode; B fires the active weapon slot, G reloads, Z aims,
 		// C cycles the weapon slots, H is the quick melee and Left Alt rolls.

@@ -78,7 +78,7 @@ public final class CombatEating {
 	 * what closes that gap (D80/D91).
 	 */
 	private record Session(int slot, ItemStack source, ItemStack snapshot, int remainingTicks, int totalTicks,
-			UUID requestId, CombatBackpackMenu menu, int slotVersion) {
+			UUID requestId, CombatBackpackMenu menu, long slotVersion) {
 	}
 
 	private static final Map<UUID, Session> SESSIONS = new HashMap<>();
@@ -88,6 +88,23 @@ public final class CombatEating {
 
 	/** Recently seen request ids per player, with their expiry game time. */
 	private static final Map<UUID, Map<UUID, Long>> RECENT = new HashMap<>();
+
+	// One per-player channel and one countdown. A negative source denotes the
+	// dedicated attachment and must never be serialized as a food progress slot.
+	static boolean beginTreatment(ServerPlayer player, ItemStack snapshot, int duration, long version) {
+		return SESSIONS.putIfAbsent(player.getUUID(), new Session(-1, snapshot, snapshot, duration,
+				duration, null, null, version)) == null;
+	}
+
+	static boolean treating(ServerPlayer player) {
+		Session session = SESSIONS.get(player.getUUID());
+		return session != null && session.slot() < 0;
+	}
+
+	static int treatmentTotal(ServerPlayer player) {
+		Session session = SESSIONS.get(player.getUUID());
+		return session != null && session.slot() < 0 ? session.totalTicks() : 0;
+	}
 
 	private CombatEating() {
 	}
@@ -197,40 +214,51 @@ public final class CombatEating {
 			cancel(player, Cancel.LEFT_COMBAT);
 			return;
 		}
-		if (Downed.isDowned(player)) {
-			cancel(player, Cancel.DOWNED);
-			return;
-		}
-		if (session.menu() != null && !session.menu().stillValid(player)) {
-			cancel(player, Cancel.SESSION_ENDED);
-			return;
-		}
-		if (player.isUsingItem()) {
-			cancel(player, Cancel.HAND_BUSY);
-			return;
-		}
-		// A write since the session started ends it, even when the slot reads the same
-		// now: the counter records that the write happened, so "write then write back"
-		// inside one tick is no longer indistinguishable from "untouched" (D80/D91).
-		// Checked before identity/content because it is the only check that can see a
-		// revert; those two stay as defence for in-place edits the hook cannot name.
-		if (CombatSlotVersions.version(id, session.slot()) != session.slotVersion()) {
-			cancel(player, Cancel.SOURCE_CHANGED);
-			return;
-		}
-		ItemStack current = player.getInventory().getItem(session.slot());
-		// Identity catches a same-value replacement between ticks; the content
-		// snapshot catches an in-place edit of the original object.
-		if (current != session.source() || !ItemStack.matches(current, session.snapshot())) {
-			cancel(player, Cancel.SOURCE_CHANGED);
-			return;
+		boolean medical = session.slot() < 0;
+		ItemStack current;
+		if (medical) {
+			current = dev.g2xmc.player.EmergencySlot.get(player);
+			if (!EmergencyTreatment.valid(player, current, session.slotVersion())
+					|| !ItemStack.matches(current, session.snapshot())) {
+				cancel(player, Cancel.SOURCE_CHANGED);
+				return;
+			}
+		} else {
+			if (Downed.isDowned(player)) {
+				cancel(player, Cancel.DOWNED);
+				return;
+			}
+			if (session.menu() != null && !session.menu().stillValid(player)) {
+				cancel(player, Cancel.SESSION_ENDED);
+				return;
+			}
+			if (player.isUsingItem()) {
+				cancel(player, Cancel.HAND_BUSY);
+				return;
+			}
+			// A write since the session started ends it, even when the slot reads the same
+			// now: the counter records that the write happened, so "write then write back"
+			// inside one tick is no longer indistinguishable from "untouched" (D80/D91).
+			// Checked before identity/content because it is the only check that can see a
+			// revert; those two stay as defence for in-place edits the hook cannot name.
+			if (CombatSlotVersions.version(id, session.slot()) != session.slotVersion()) {
+				cancel(player, Cancel.SOURCE_CHANGED);
+				return;
+			}
+			current = player.getInventory().getItem(session.slot());
+			// Identity catches a same-value replacement between ticks; the content
+			// snapshot catches an in-place edit of the original object.
+			if (current != session.source() || !ItemStack.matches(current, session.snapshot())) {
+				cancel(player, Cancel.SOURCE_CHANGED);
+				return;
+			}
 		}
 		int remaining = session.remainingTicks() - 1;
 		if (remaining > 0) {
 			SESSIONS.put(id, new Session(session.slot(), session.source(), session.snapshot(), remaining,
 					session.totalTicks(), session.requestId(), session.menu(), session.slotVersion()));
 			// 5-tick cadence is enough for a bar and keeps the optional packet cheap.
-			if ((session.totalTicks() - remaining) % 5 == 0) {
+			if (!medical && (session.totalTicks() - remaining) % 5 == 0) {
 				dev.g2xmc.net.CombatEatProgressPayload.send(player,
 						new dev.g2xmc.net.CombatEatProgressPayload(session.requestId(), session.slot(), remaining,
 								session.totalTicks(), dev.g2xmc.net.CombatEatProgressPayload.ACTIVE, 0));
@@ -243,6 +271,10 @@ public final class CombatEating {
 				session.totalTicks(), session.requestId(), session.menu(), session.slotVersion());
 		SESSIONS.put(id, completing);
 		try {
+			if (medical) {
+				EmergencyTreatment.finish(player, current, session.snapshot());
+				return;
+			}
 			ItemStack result = current.finishUsingItem(player.level(), player);
 			player.getInventory().setItem(session.slot(), result);
 		} catch (RuntimeException exception) {
@@ -265,7 +297,7 @@ public final class CombatEating {
 	 */
 	public static void cancel(ServerPlayer player, Cancel reason) {
 		Session session = SESSIONS.remove(player.getUUID());
-		if (session != null) {
+		if (session != null && session.slot() >= 0) {
 			dev.g2xmc.net.CombatEatProgressPayload.send(player,
 					new dev.g2xmc.net.CombatEatProgressPayload(session.requestId(), session.slot(),
 							session.remainingTicks(), session.totalTicks(),
@@ -275,14 +307,14 @@ public final class CombatEating {
 
 	public static boolean completing(ServerPlayer player, ItemStack stack) {
 		Session session = SESSIONS.get(player.getUUID());
-		return session != null && session.remainingTicks() == 0 && session.source() == stack
+		return session != null && session.slot() >= 0 && session.remainingTicks() == 0 && session.source() == stack
 				&& player.getInventory().getItem(session.slot()) == stack
 				&& CombatSlotVersions.version(player.getUUID(), session.slot()) == session.slotVersion()
 				&& ItemStack.matches(stack, session.snapshot());
 	}
 
 	public static boolean isEating(ServerPlayer player) {
-		return SESSIONS.containsKey(player.getUUID());
+		return SESSIONS.containsKey(player.getUUID()) && !treating(player);
 	}
 
 	/** Remaining ticks of the active request, or 0. */
@@ -294,7 +326,7 @@ public final class CombatEating {
 	/** The active progress snapshot, or {@code null}; S3c/tests read this. */
 	public static dev.g2xmc.net.CombatEatProgressPayload progress(ServerPlayer player) {
 		Session session = SESSIONS.get(player.getUUID());
-		return session == null ? null : new dev.g2xmc.net.CombatEatProgressPayload(
+		return session == null || session.slot() < 0 ? null : new dev.g2xmc.net.CombatEatProgressPayload(
 				session.requestId(), session.slot(), session.remainingTicks(), session.totalTicks(),
 				dev.g2xmc.net.CombatEatProgressPayload.ACTIVE, 0);
 	}

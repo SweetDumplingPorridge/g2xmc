@@ -82,6 +82,9 @@ public final class G2xmc implements ModInitializer {
 		PayloadTypeRegistry.serverboundPlay().register(dev.g2xmc.net.TalentSpendPayload.TYPE,
 				dev.g2xmc.net.TalentSpendPayload.CODEC);
 		dev.g2xmc.combat.CombatBackpackMenu.init();
+		dev.g2xmc.player.EmergencySlot.init();
+		dev.g2xmc.skill.EmergencyBonuses.init();
+		dev.g2xmc.player.InventoryEmergencySlotServer.init();
 		dev.g2xmc.combat.CombatBackpackNetwork.init();
 		// D123: real disassembly workstation menu + bounded C2S intent.
 		dev.g2xmc.player.DisassemblyMenu.init();

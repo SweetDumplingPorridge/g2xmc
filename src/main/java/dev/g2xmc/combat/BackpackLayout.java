@@ -5,6 +5,8 @@ public record BackpackLayout(int x, int y, int pitch, int width, int height, boo
 	public static final int COMPACT_ROW_HEIGHT = 18;
 	public static final int COMPACT_STATUS_HEIGHT = 11;
 	public static final int COMPACT_MIN_X = 116;
+	/** 18px emergency-treatment cell; a separate strip, not one of the 36 slots. */
+	public static final int EMERGENCY_CELL = 18;
 	private static final int COMPACT_ACTION_BOTTOM = 4;
 	private static final int COMPACT_SIDE_BAR_GUARD = 4;
 
@@ -32,7 +34,7 @@ public record BackpackLayout(int x, int y, int pitch, int width, int height, boo
 
 	public int cellY(int slot) {
 		int row = (slot / 9 + 3) % 4;
-		return y + (side ? 32 : 22) + row * pitch + (row == 3 ? 5 : 0);
+		return y + (side ? 32 : 22) + row * pitch + (row == 3 ? (side ? 5 : 4) : 0);
 	}
 
 	public int slotAt(double mx, double my) {
@@ -76,5 +78,26 @@ public record BackpackLayout(int x, int y, int pitch, int width, int height, boo
 		int maxRows = Math.max(1, (actionY() - COMPACT_ACTION_BOTTOM - guard - status - compactListY())
 				/ COMPACT_ROW_HEIGHT);
 		return Math.min(nearbyCount, maxRows);
+	}
+
+	/** Bottom-left strip in the side layout; right of the action column otherwise. */
+	public int emergencyCellX() {
+		return side ? x + 8 : actionX() - 22;
+	}
+
+	/** Side: the free band under the 4th row. Non-side: the band above the action button. */
+	public int emergencyCellY() {
+		return side ? y + height - 21 : actionY() - 21;
+	}
+
+	/** Right edge of the strip label/progress text; only the side layout draws text. */
+	public int emergencyTextRight() {
+		return side ? x + 8 + Math.max(120, (width - 16) * 3 / 5) : emergencyCellX();
+	}
+
+	public boolean emergencyAt(double mx, double my) {
+		int ex = emergencyCellX();
+		int ey = emergencyCellY();
+		return mx >= ex && mx < ex + EMERGENCY_CELL && my >= ey && my < ey + EMERGENCY_CELL;
 	}
 }
