@@ -420,12 +420,12 @@ public final class AyaKit {
 		return original * (1.0 + Math.max(0.0, tune("night_stamina_regen", 0.25)));
 	}
 
-	public static float fallDamage(ServerPlayer player, float original) {
+	public static double fallDamage(ServerPlayer player, double original) {
 		if (!KitTools.is(player, "aya")) {
 			return original;
 		}
 		double reduction = Math.max(0.0, Math.min(1.0, tune("fall_reduction", 0.40)));
-		return (float) (Math.max(0.0f, original) * (1.0 - reduction));
+		return Math.max(0.0, original) * (1.0 - reduction);
 	}
 
 	public static double painDelay(ServerPlayer player, double original) {

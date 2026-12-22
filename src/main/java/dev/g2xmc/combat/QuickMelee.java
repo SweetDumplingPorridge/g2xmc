@@ -237,7 +237,8 @@ public final class QuickMelee {
 
 		boolean wasAlive = target.isAlive();
 		Vec3 beforeHit = target.getDeltaMovement();
-		boolean hurt = target.hurtServer(level, player.damageSources().playerAttack(player), finalDamage);
+		boolean hurt = target.hurtServer(level, player.damageSources().playerAttack(player),
+				dev.g2xmc.skill.NueKit.againstBoss(player, target, finalDamage));
 		if (hurt) {
 			if (confident) NueKit.onAttack(player);
 			// hurtServer already applies vanilla knockback. Replace that impulse,

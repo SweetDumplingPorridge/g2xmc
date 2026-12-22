@@ -59,6 +59,13 @@ public final class NueKit {
 
 	private static final Map<UUID, State> STATES = new HashMap<>();
 
+	public static float againstBoss(ServerPlayer player, LivingEntity target, float amount) {
+		if (target instanceof Mob mob && Necromorphs.isBoss(mob) && KitTools.is(player, "nue")) {
+			return (float) (amount * (1.0 + Math.max(0.0, tune("passive.boss_bonus", 0.10))));
+		}
+		return amount;
+	}
+
 	private NueKit() {
 	}
 
@@ -176,7 +183,8 @@ public final class NueKit {
 	 * and extends the abyss by one second per attributed kill, capped at 12 s.
 	 */
 	public static void onKill(ServerPlayer player, LivingEntity victim) {
-		if (player == null || victim == null || !KitTools.is(player, "nue")) {
+		if (player == null || victim == null || victim == player || !KitTools.is(player, "nue")
+				|| player.isAlliedTo(victim) || (victim instanceof ServerPlayer other && !player.canHarmPlayer(other))) {
 			return;
 		}
 		State state = STATES.get(player.getUUID());

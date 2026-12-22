@@ -35,6 +35,7 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
  * treated as death, a respawn clears the state, and a disconnect drops it.
  */
 public final class Downed {
+	public static final Identifier SLOW_ID = G2xmc.id("downed/slow");
 	/** Default timeout in ticks (10 s); overridden by {@code combat.downed.timeoutTicks}. */
 	public static final int TIMEOUT_TICKS = 200;
 	/** Health value used while downed; see the class comment. */
@@ -78,7 +79,7 @@ public final class Downed {
 		AttributeInstance speed = player.getAttribute(Attributes.MOVEMENT_SPEED);
 		if (speed != null) {
 			speed.addOrUpdateTransientModifier(new AttributeModifier(
-					G2xmc.id("downed/slow"), downed.slowAmount(),
+					SLOW_ID, downed.slowAmount(),
 					AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
 		}
 		player.sendOverlayMessage(Component.literal("倒地 — 等待救援"));
@@ -188,7 +189,7 @@ public final class Downed {
 	public static void unrestrict(ServerPlayer player) {
 		AttributeInstance speed = player.getAttribute(Attributes.MOVEMENT_SPEED);
 		if (speed != null) {
-			speed.removeModifier(Identifier.fromNamespaceAndPath(G2xmc.MOD_ID, "downed/slow"));
+			speed.removeModifier(SLOW_ID);
 		}
 		player.setInvulnerable(false);
 	}

@@ -45,7 +45,6 @@ public final class ResKit {
 	private static final String KEY_Q_RADIUS = "res.q.radius";
 	private static final String KEY_Q_STUN_TICKS = "res.q.stunTicks";
 	private static final String KEY_Q_AGGRO_STUN_TICKS = "res.q.aggroStunTicks";
-	private static final String KEY_Q_COOLDOWN_SECONDS = "res.q.cooldownSeconds";
 	private static final String KEY_Q_COOLDOWN_PER_STAT_SECONDS = "res.q.cooldownPerStatSeconds";
 
 	private static final String KEY_G_BASE_DAMAGE = "res.g.baseDamage";
@@ -53,7 +52,6 @@ public final class ResKit {
 	private static final String KEY_G_RANGE_II = "res.g.range2";
 	private static final String KEY_G_RADIUS = "res.g.radius";
 	private static final String KEY_G_SELF_DAMAGE_CAP = "res.g.selfDamageCap";
-	private static final String KEY_G_COOLDOWN_SECONDS = "res.g.cooldownSeconds";
 
 	private static final String KEY_SMOKE_DURATION_TICKS = "res.smoke.durationTicks";
 	private static final String KEY_SMOKE_COOLDOWN_TICKS = "res.smoke.cooldownTicks";
@@ -165,7 +163,8 @@ public final class ResKit {
 		long now = KitTools.now(player);
 		double radius = radius(KEY_SMOKE_RADIUS, 4.0);
 		double radiusSqr = radius * radius;
-		for (State state : STATES.values()) {
+		for (var entry : STATES.entrySet()) {
+			State state = entry.getValue();
 			if (state.smokeUntil <= now || state.smokeCenter == null || state.smokeDimension == null) {
 				continue;
 			}
@@ -173,7 +172,9 @@ public final class ResKit {
 				continue;
 			}
 			if (player.position().distanceToSqr(state.smokeCenter) <= radiusSqr) {
-				return true;
+				if (player.getUUID().equals(entry.getKey())) return true;
+				var caster = player.level().getServer().getPlayerList().getPlayer(entry.getKey());
+				if (caster != null && (caster.isAlliedTo(player) || !caster.canHarmPlayer(player))) return true;
 			}
 		}
 		return false;
@@ -196,15 +197,14 @@ public final class ResKit {
 		if (player == null) {
 			return 1;
 		}
-		double seconds;
-		if (ultimate) {
-			seconds = KitTools.tune(KEY_G_COOLDOWN_SECONDS, 60.0);
-		} else {
-			double base = KitTools.tune(KEY_Q_COOLDOWN_SECONDS, 60.0);
-			double perStat = KitTools.tune(KEY_Q_COOLDOWN_PER_STAT_SECONDS, 0.1);
-			seconds = base - perStat * (KitTools.stat(player, "int") + KitTools.stat(player, "dex"));
-		}
-		return Math.max(1, (int) Math.round(Math.max(0.0, seconds) * 20.0));
+		int base = Skills.of(ultimate ? "res_ultimate" : "res_active").cooldownTicks();
+		return ultimate ? base : activeCooldown(player, base);
+	}
+
+	static int activeCooldown(ServerPlayer player, int baseTicks) {
+		double perStat = KitTools.tune(KEY_Q_COOLDOWN_PER_STAT_SECONDS, 0.1);
+		long discount = Math.round(perStat * (KitTools.stat(player, "int") + KitTools.stat(player, "dex")) * 20);
+		return (int) Math.max(1L, baseTicks - discount);
 	}
 
 	static double rocketRange(int rank) {
@@ -287,7 +287,8 @@ public final class ResKit {
 		if (player.distanceToSqr(end) <= radius * radius) {
 			float self = amount;
 			if (rank >= 2) {
-				self = Math.min(self, (float) Math.max(0.0, KitTools.tune(KEY_G_SELF_DAMAGE_CAP, 50.0)));
+				self = Math.min(self, (float) (Math.max(0.0, KitTools.tune(KEY_G_SELF_DAMAGE_CAP, 50.0))
+						* KitTools.tune("damageScale", 0.01)));
 			}
 			if (self > 0.0f) {
 				player.invulnerableTime = 0;

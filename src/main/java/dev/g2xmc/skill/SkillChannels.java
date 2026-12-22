@@ -240,7 +240,8 @@ public final class SkillChannels {
 			clearPainAccumulator(uuid);
 			return;
 		}
-		double threshold = painCooldownDamageThreshold(level);
+		// The talent table is in G2 health units. DamagePipeline reports Minecraft hit points.
+		double threshold = painCooldownDamageThreshold(level) * KitTools.tune("damageScale", 0.01);
 		if (threshold <= 0.0) {
 			clearPainAccumulator(uuid);
 			return;

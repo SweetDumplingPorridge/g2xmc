@@ -58,18 +58,15 @@ public final class ShootingPassives {
 	}
 
 	public static boolean noAds(ServerPlayer player) {
-		return KitTools.is(player, TEN);
+		return TenKit.blocksAim(player);
 	}
 
 	public static double critChanceBonus(ServerPlayer player, boolean melee) {
-		if (melee || !tenAlone(player)) {
-			return 0.0;
-		}
-		return TEN_ALONE_CRIT_BONUS;
+		return melee ? 0.0 : TenKit.critChanceBonus(player);
 	}
 
 	public static double movementSpreadScale(ServerPlayer player) {
-		return KitTools.is(player, TEN) ? TEN_MOVEMENT_PENALTY_SCALE : 1.0;
+		return TenKit.movementSpreadPenaltyScale(player);
 	}
 
 	public static int tenRefillIntervalTicks(boolean alone) {
@@ -111,13 +108,13 @@ public final class ShootingPassives {
 			speedBonus += RES_SPEED_BONUS;
 		}
 		if (KitTools.is(player, YUK) && YukKit.braced(player)) {
-			speedBonus += YUK_BRACED_RELOAD_BONUS + clampStillBonus(YukKit.stillBonus(player));
+			speedBonus += YukKit.reloadBonus(player);
 		}
 		return speedBonus <= 0.0 ? 1.0 : 1.0 / (1.0 + speedBonus);
 	}
 
 	public static void onReloadCompleted(ServerPlayer player) {
-		if (KitTools.is(player, RES) && KitTools.rank(player) >= 2) {
+		if (CombatState.isActive(player.getUUID()) && KitTools.is(player, RES) && KitTools.rank(player) >= 2) {
 			KitTools.reduce(player, RES_RELOAD_ULT_REDUCTION_TICKS);
 		}
 	}
@@ -169,7 +166,7 @@ public final class ShootingPassives {
 		if (!KitTools.is(player, YUK)) {
 			return 1.0;
 		}
-		return yukRangeScale(YukKit.braced(player));
+		return 1.0 + YukKit.rangeBonus(player);
 	}
 
 	public static double fireRateScale(ServerPlayer player) {
@@ -185,7 +182,7 @@ public final class ShootingPassives {
 			scale *= RES_ADS_SCALE;
 		}
 		if (KitTools.is(player, YUK)) {
-			scale *= yukRecoilScale(YukKit.braced(player));
+			scale *= Math.max(0.0, 1.0 - YukKit.recoilReduction(player));
 		}
 		return scale;
 	}

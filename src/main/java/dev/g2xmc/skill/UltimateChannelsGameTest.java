@@ -120,25 +120,25 @@ public final class UltimateChannelsGameTest {
 			profile.current().talents.put("support_048", 1);
 			SkillTimers.begin(player, "aya_ultimate", 10000);
 
-			SkillChannels.onDamage(player, 499.0);
+			SkillChannels.onDamage(player, 4.99);
 			helper.assertTrue(SkillTimers.remaining(player, "aya_ultimate") == 10000L,
 					"below the threshold must not touch the cooldown, was "
 							+ SkillTimers.remaining(player, "aya_ultimate"));
-			SkillChannels.onDamage(player, 1.0);
+			SkillChannels.onDamage(player, 0.01);
 			helper.assertTrue(SkillTimers.remaining(player, "aya_ultimate") == 9900L,
 					"one threshold must cut 1% of 10000, was "
 							+ SkillTimers.remaining(player, "aya_ultimate"));
 
 			SkillTimers.begin(player, "aya_ultimate", 10000);
-			SkillChannels.onDamage(player, 1000.0);
+			SkillChannels.onDamage(player, 10.0);
 			helper.assertTrue(SkillTimers.remaining(player, "aya_ultimate") == 9801L,
 					"one large hit must cross two thresholds (10000 -> 9900 -> 9801), was "
 							+ SkillTimers.remaining(player, "aya_ultimate"));
 
 			SkillTimers.begin(player, "aya_ultimate", 0);
-			SkillChannels.onDamage(player, 5000.0);
+			SkillChannels.onDamage(player, 50.0);
 			SkillTimers.begin(player, "aya_ultimate", 1000);
-			SkillChannels.onDamage(player, 1.0);
+			SkillChannels.onDamage(player, 0.01);
 			helper.assertTrue(SkillTimers.remaining(player, "aya_ultimate") == 1000L,
 					"damage accumulated while not cooling must not be banked, was "
 							+ SkillTimers.remaining(player, "aya_ultimate"));

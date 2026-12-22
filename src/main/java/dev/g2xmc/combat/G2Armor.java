@@ -96,7 +96,7 @@ public final class G2Armor {
 		double layerBonus = GearBonus.value(player, DamagePipeline.CHANNEL_FLESH_EFFICIENCY)
 				+ defense(player, kind, "s03_HP_DEF_");
 		if (CombatState.isActive(player.getUUID()) && KitTools.is(player, "ten")) {
-			layerBonus += 0.40;
+			layerBonus += dev.g2xmc.skill.TenKit.fleshEfficiencyBonus(player);
 		}
 		return DamagePipeline.efficiencyWithBonuses(base, layerBonus,
 				kindEfficiencyBonus(player, kind));
@@ -137,7 +137,7 @@ public final class G2Armor {
 		double multiplier = Math.max(0.0,
 				1.0 + TalentModifiers.effect(player, "s02_fall_DMG_gain%"));
 		if (CombatState.isActive(player.getUUID()) && KitTools.is(player, "aya")) {
-			multiplier *= 0.60;
+			multiplier = dev.g2xmc.skill.AyaKit.fallDamage(player, multiplier);
 		}
 		return multiplier;
 	}

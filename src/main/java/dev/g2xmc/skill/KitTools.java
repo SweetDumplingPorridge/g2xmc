@@ -4,7 +4,9 @@ import java.util.List;
 
 import dev.g2xmc.combat.CombatResources;
 import dev.g2xmc.combat.CombatSession;
+import dev.g2xmc.combat.CriticalHit;
 import dev.g2xmc.combat.DamageKind;
+import dev.g2xmc.combat.ShootingPassives;
 import dev.g2xmc.data.GameplayData;
 import dev.g2xmc.player.EffectiveStats;
 import dev.g2xmc.player.Profiles;
@@ -86,7 +88,11 @@ public final class KitTools {
 		int frames = target.invulnerableTime;
 		try {
 			target.invulnerableTime = 0;
-			boolean hit = target.hurtServer(level, source, crit ? amount * 1.7f : amount);
+			if (crit) {
+				double bonus = CriticalHit.critDamageBonus(player) + ShootingPassives.critDamageBonus(player, null);
+				amount *= (float) CriticalHit.multiplier(true, false, bonus);
+			}
+			boolean hit = target.hurtServer(level, source, NueKit.againstBoss(player, target, amount));
 			if (hit && crit) NueKit.onAttack(player);
 			return hit;
 		} finally {

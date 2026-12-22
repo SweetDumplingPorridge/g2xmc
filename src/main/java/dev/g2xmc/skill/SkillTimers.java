@@ -7,11 +7,7 @@ import java.util.Objects;
 import com.mojang.serialization.Codec;
 
 import dev.g2xmc.G2xmc;
-import dev.g2xmc.player.CharacterState;
-import dev.g2xmc.player.EffectiveStats;
-import dev.g2xmc.player.PlayerProfile;
 import dev.g2xmc.player.Profiles;
-import dev.g2xmc.stats.StatMath;
 import net.fabricmc.fabric.api.attachment.v1.AttachmentRegistry;
 import net.fabricmc.fabric.api.attachment.v1.AttachmentType;
 import net.minecraft.server.level.ServerPlayer;
@@ -19,7 +15,7 @@ import net.minecraft.server.level.ServerPlayer;
 public final class SkillTimers {
 	public static final double MIN_COOLDOWN_MULTIPLIER = 0.2;
 	private static final double MAX_COOLDOWN_MULTIPLIER = 1.0;
-	private static final double REISEN_REDUCTION_SECONDS_PER_POINT = 0.1;
+
 
 	public static final AttachmentType<State> ATTACHMENT = AttachmentRegistry
 			.<State>builder()
@@ -122,15 +118,9 @@ public final class SkillTimers {
 		}
 		Objects.requireNonNull(player, "player");
 		Objects.requireNonNull(id, "id");
-		PlayerProfile profile = Profiles.get(player);
-		CharacterState state = profile.current();
 		if (!isUltimate(id)) {
 			int scaled = SkillChannels.of(player).cooldownTicks(baseTicks);
-			if ("res".equals(profile.active)) {
-				long reduced = (long) scaled - reisenFlatTicks(player, state);
-				scaled = (int) Math.max(1L, Math.min(Integer.MAX_VALUE, reduced));
-			}
-			return scaled;
+			return "res_active".equals(id) ? ResKit.activeCooldown(player, scaled) : scaled;
 		}
 		return SkillChannels.of(player).ultimateCooldownTicks(baseTicks);
 	}
@@ -144,14 +134,6 @@ public final class SkillTimers {
 				Math.min(MAX_COOLDOWN_MULTIPLIER, 1.0 + reduction));
 		long rounded = Math.round(baseTicks * multiplier);
 		return (int) Math.max(1L, Math.min(Integer.MAX_VALUE, rounded));
-	}
-
-	private static long reisenFlatTicks(ServerPlayer player, CharacterState state) {
-		Map<String, Integer> stats = EffectiveStats.of(player, state);
-		int intPoints = StatMath.clampStat(stats.getOrDefault("int", 0));
-		int dexPoints = StatMath.clampStat(stats.getOrDefault("dex", 0));
-		double seconds = REISEN_REDUCTION_SECONDS_PER_POINT * (intPoints + dexPoints);
-		return Math.round(seconds * CooldownClock.TICKS_PER_SECOND);
 	}
 
 	private static boolean isUltimate(String id) {

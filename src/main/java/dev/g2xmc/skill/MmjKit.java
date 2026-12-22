@@ -231,8 +231,7 @@ public final class MmjKit {
 		long now = KitTools.now(player);
 		state.charging = true;
 		state.strikeAt = now + Math.max(1L, Math.round(windup));
-		state.invulnerableUntil = state.strikeAt
-				+ Math.max(0L, Math.round(KitTools.tune("mmj.ult.invulnerableAfterTicks", 10.0)));
+		state.invulnerableUntil = state.strikeAt;
 		if (player.level() instanceof ServerLevel level) {
 			Vec3 at = player.position();
 			level.sendParticles(ParticleTypes.CRIT, at.x, at.y + 1.0, at.z, 24, 0.8, 0.8, 0.8, 0.02);

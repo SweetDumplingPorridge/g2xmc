@@ -72,7 +72,10 @@ public final class GameplayData {
 		Map<String, Double> settings = new java.util.HashMap<>();
 		for (var entry : root.getAsJsonObject("mc_adaptation").entrySet()) {
 			double value = entry.getValue().getAsDouble();
-			if (!Double.isFinite(value)) throw new IllegalStateException("Bad skill setting " + entry.getKey());
+			if (!Double.isFinite(value) || ((entry.getKey().equals("damageScale")
+					|| entry.getKey().equals("staminaScale")) && value <= 0)) {
+				throw new IllegalStateException("Bad skill setting " + entry.getKey());
+			}
 			settings.put(entry.getKey(), value);
 		}
 		for (String key : List.of("damageScale", "staminaScale")) {

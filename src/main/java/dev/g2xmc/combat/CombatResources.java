@@ -267,7 +267,9 @@ public final class CombatResources {
 	public static double effectiveStaminaRegenPerSecond(ServerPlayer player) {
 		double base = staminaRegenPerSecond(player);
 		String id = dev.g2xmc.player.Profiles.get(player).active;
-		if ((id.equals("aya") || id.equals("mmj") || id.equals("nue") || id.equals("yuk"))
+		if (id.equals("aya")) return dev.g2xmc.skill.AyaKit.staminaRegen(player, base);
+		if (id.equals("yuk")) return base * (1.0 + dev.g2xmc.skill.YukKit.staminaRegenBonus(player));
+		if ((id.equals("mmj") || id.equals("nue"))
 				&& player.level() instanceof net.minecraft.server.level.ServerLevel level
 				&& dev.g2xmc.world.PatrolSpawner.isPatrolNight(level) && level.canSeeSky(player.blockPosition())) {
 			return base * 1.25;
@@ -396,7 +398,7 @@ public final class CombatResources {
 		if (pool.pain > 0) {
 			double delay = channel(player, StatChannel.PAIN_DECAY_DELAY_PERCENT);
 			if (CombatState.isActive(player.getUUID()) && KitTools.is(player, "aya")) {
-				delay -= 0.20;
+				delay = dev.g2xmc.skill.AyaKit.painDelay(player, delay);
 			}
 			// MC drains immediately. Express the signed seconds against a full bar,
 			// retaining the same 10% minimum interval as equipment channel 42.

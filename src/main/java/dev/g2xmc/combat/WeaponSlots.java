@@ -323,6 +323,8 @@ public final class WeaponSlots {
 
 	/** Reloads the weapon in a slot from that weapon's own reserve. */
 	public static boolean reload(ServerPlayer player, int slot) {
+		if (dev.g2xmc.skill.TenKit.blocksReload(player, slot)
+				|| dev.g2xmc.skill.YukKit.restricted(player)) return false;
 		WeaponLoadout loadout = loadout(player);
 		ItemStack stack = loadout.get(slot);
 		if (!(stack.getItem() instanceof GunItem gun) || !(player.level() instanceof ServerLevel level)) {

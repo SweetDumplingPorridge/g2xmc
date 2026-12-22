@@ -207,8 +207,8 @@ public final class ResKitGameTest {
 			helper.assertTrue(ResKit.cast(player, true, 2), "rank II rocket must cast");
 			float lost = before - player.getHealth();
 			helper.assertTrue(lost > 0.0F, "a point-blank rocket must hurt the caster");
-			helper.assertTrue(lost <= 50.0001F,
-					"rank II self damage must be capped at 50, lost " + lost);
+			helper.assertTrue(lost <= 0.5001F,
+					"rank II self damage must be capped at 50 G2 units (0.5 HP), lost " + lost);
 		} finally {
 			resetPlayer(player);
 		}
@@ -217,17 +217,24 @@ public final class ResKitGameTest {
 
 	@GameTest(maxTicks = 80)
 	public void resSmokeCancelsOneHitAndCoversAllies(GameTestHelper helper) {
-		ServerPlayer player = helper.makeMockServerPlayerInLevel();
-		ServerPlayer ally = helper.makeMockServerPlayerInLevel();
+		var player = dev.g2xmc.gametest.MockConnection.named(helper, "res-owner");
+		var ally = dev.g2xmc.gametest.MockConnection.named(helper, "res-friend");
+		var enemy = dev.g2xmc.gametest.MockConnection.named(helper, "res-enemy");
+		var board = helper.getLevel().getServer().getScoreboard();
+		var team = board.addPlayerTeam("res-smoke");
+		board.addPlayerToTeam(player.getScoreboardName(), team);
+		board.addPlayerToTeam(ally.getScoreboardName(), team);
 		try {
 			prepareRes(player);
 			place(player, feet(helper, 4, 2, 4));
 			place(ally, feet(helper, 4, 2, 5));
+			place(enemy, feet(helper, 4, 2, 5));
 
 			helper.assertFalse(ResKit.inSmoke(player), "no smoke yet");
 			helper.assertTrue(ResKit.smoke(player), "the first hit must trigger smoke");
 			helper.assertTrue(ResKit.inSmoke(player),
 					"the cloud is a spatial query that includes its owner");
+			helper.assertFalse(ResKit.inSmoke(enemy), "the other side cannot inherit smoke dodge");
 			helper.assertTrue(ResKit.inSmoke(ally), "an ally inside the cloud must be covered");
 			helper.assertFalse(ResKit.smoke(player), "smoke must stay on cooldown");
 
@@ -239,6 +246,8 @@ public final class ResKitGameTest {
 			ResKit.forget(player);
 			helper.assertTrue(ResKit.smoke(player), "forget must allow a fresh world to smoke again");
 		} finally {
+			board.removePlayerTeam(team);
+			resetPlayer(enemy);
 			resetPlayer(ally);
 			resetPlayer(player);
 		}

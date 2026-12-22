@@ -113,6 +113,9 @@ public final class G2Events {
 		});
 
 		ServerLivingEntityEvents.AFTER_DEATH.register((entity, source) -> {
+			if (source.getEntity() instanceof ServerPlayer attacker) {
+				dev.g2xmc.skill.NueKit.onKill(attacker, entity);
+			}
 			if (entity instanceof ServerPlayer player) {
 				afterPlayerDeath(player);
 				return;
@@ -156,7 +159,6 @@ public final class G2Events {
 			// so the talent screen sees the new point immediately instead of after a
 			// relog (the old code only re-applied attributes here).
 			// Channel 47 stays on real enemy rewards, not commission or fixed-exp buys.
-			dev.g2xmc.skill.NueKit.onKill(killer, entity);
 			dev.g2xmc.player.Progression.awardExp(killer, EXP_PER_KILL * multiplier);
 		});
 	}

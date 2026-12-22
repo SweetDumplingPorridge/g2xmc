@@ -428,7 +428,7 @@ public final class CombatBackpackScreen extends AbstractContainerScreen<CombatBa
 	@Override
 	public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
 		// The inventory binding may be a mouse button; keyPressed cannot see that.
-		if (minecraft.options.keyInventory.matchesMouse(event)) {
+		if (dev.g2xmc.client.CombatInput.backpackKey().matchesMouse(event)) {
 			onClose();
 			return true;
 		}
@@ -467,7 +467,7 @@ public final class CombatBackpackScreen extends AbstractContainerScreen<CombatBa
 
 	@Override
 	public boolean keyPressed(KeyEvent event) {
-		if (event.key() == GLFW.GLFW_KEY_ESCAPE || minecraft.options.keyInventory.matches(event)) {
+		if (event.key() == GLFW.GLFW_KEY_ESCAPE || dev.g2xmc.client.CombatInput.backpackKey().matches(event)) {
 			onClose(); // LocalPlayer.closeContainer sends the vanilla close packet.
 			return true;
 		}

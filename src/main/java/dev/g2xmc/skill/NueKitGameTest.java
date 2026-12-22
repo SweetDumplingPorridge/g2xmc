@@ -360,4 +360,23 @@ public final class NueKitGameTest {
 		}
 		helper.succeed();
 	}
+
+	@GameTest(maxTicks = 20)
+	public void bossBonusIsAppliedOnlyToTaggedMobs(GameTestHelper helper) {
+		ServerPlayer player = dev.g2xmc.gametest.MockConnection.survival(helper);
+		try {
+			Profiles.get(player).active = "nue";
+			var pos = place(helper, player, 4, 2, 2);
+			Zombie normal = zombieAt(helper, pos.add(1, 0, 0), 60);
+			Zombie boss = zombieAt(helper, pos.add(2, 0, 0), 60);
+			boss.addTag(Necromorphs.TAG_BOSS);
+			for (var target : java.util.List.of(normal, boss)) {
+				helper.assertTrue(KitTools.hit(player, target, 10, dev.g2xmc.combat.DamageKind.MAGIC), "magic hit");
+			}
+			helper.assertTrue(normal.getHealth() == 50 && boss.getHealth() == 49, "only a tagged boss takes +10%");
+		} finally {
+			reset(player);
+		}
+		helper.succeed();
+	}
 }

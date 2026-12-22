@@ -583,6 +583,7 @@ public final class G2Commands {
 												.executes(ctx -> {
 													ServerPlayer player = ctx.getSource().getPlayerOrException();
 													int slot = IntegerArgumentType.getInteger(ctx, "slot");
+													if (!dev.g2xmc.combat.CombatState.isActive(player.getUUID())) return 0;
 													return dev.g2xmc.combat.WeaponSlots.reload(player, slot) ? 1 : 0;
 												})))
 								// S3a test entry only: the player-facing backpack entry is

@@ -158,7 +158,7 @@ public final class YukKit {
 		double knockback = tune("retaliate.knockback", 0.8);
 		Vec3 look = player.getLookAngle();
 		for (LivingEntity target : targets) {
-			KitTools.hit(player, target, amount, DamageKind.MAGIC);
+			if (!KitTools.hit(player, target, amount, DamageKind.MAGIC)) continue;
 			Vec3 away = target.position().subtract(player.position());
 			double dx = away.x;
 			double dz = away.z;

@@ -131,7 +131,8 @@ public final class Hitscan {
 			boolean backstab = CriticalHit.backstabMultiplier(target, player.position()) > 1.0;
 			double multiplier = CriticalHit.multiplier(crit, backstab, CriticalHit.critDamageBonus(player) + critDamage
 					+ dev.g2xmc.talent.TalentModifiers.effect(player, "s12_shooting_Crit_DMG_gain%"));
-			boolean landed = applyDamage(level, player, target, (float) (damage * multiplier), armourPierce);
+			float dealt = dev.g2xmc.skill.NueKit.againstBoss(player, target, (float) (damage * multiplier));
+			boolean landed = applyDamage(level, player, target, dealt, armourPierce);
 			if (landed) {
 				ShootingPassives.onBulletHit(player);
 				if (ammo == AmmoKind.FIRE) {
