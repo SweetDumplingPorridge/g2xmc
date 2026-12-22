@@ -40,6 +40,10 @@ public final class CombatInput {
 
 	private CombatInput() {}
 
+	public static KeyMapping backpackKey() {
+		return KEYS.get(Action.BACKPACK);
+	}
+
 	public static void init() {
 		for (Action action : Action.values()) {
 			var type = action.mouse ? InputConstants.Type.MOUSE : InputConstants.Type.KEYSYM;
@@ -76,7 +80,7 @@ public final class CombatInput {
 		boolean next = managed(client);
 		boolean focused = available(client) && client.player.isAlive();
 		var speed = next ? client.player.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MOVEMENT_SPEED) : null;
-		boolean restricted = speed != null && speed.hasModifier(dev.g2xmc.G2xmc.id("downed/slow"));
+		boolean restricted = speed != null && speed.hasModifier(dev.g2xmc.combat.Downed.SLOW_ID);
 		if (owned != next || ready != focused || downed != restricted) {
 			downed = restricted;
 			reset();

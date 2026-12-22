@@ -9,10 +9,8 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.util.Set;
-import java.util.stream.Collectors;
+import java.util.List;
+import dev.g2xmc.data.CharacterActions;
 
 import org.junit.jupiter.api.Test;
 
@@ -167,81 +165,75 @@ class GameplayDataTest {
 
 	@Test
 	void skillTableMatchesTheRuntimeCatalogue() {
-		assertEquals(1, read(SKILLS).get("schema").getAsInt());
-		assertEquals(4, GameplayData.skills().size(), "the original four effect templates stay frozen");
+		assertEquals(2, read(SKILLS).get("schema").getAsInt());
+		assertEquals(12, GameplayData.skills().size(), "six characters x active/ultimate");
+		assertEquals(GameplayData.skills().keySet(), Skills.all().keySet());
 		for (var element : read(SKILLS).getAsJsonArray("skills")) {
-			String id = element.getAsJsonObject().get("id").getAsString();
+			JsonObject row = element.getAsJsonObject();
+			String id = row.get("id").getAsString();
 			SkillDefinition def = GameplayData.skill(id);
 			assertNotNull(def, id + " missing from the runtime catalogue");
-			assertNotNull(Skills.of(id), id + " missing from Skills.of()");
-			assertEquals(def.cooldownTicks(), Skills.of(id).cooldownTicks(), id + " cooldown drift");
-			assertEquals(def.name(), Skills.of(id).name(), id + " name drift");
-			assertEquals(def.owner(), Skills.of(id).owner(), id + " owner drift");
+			Skills.Def runtime = Skills.of(id);
+			assertNotNull(runtime, id + " missing from Skills.of()");
+			assertEquals(def.cooldownTicks(), runtime.cooldownTicks(), id + " cooldown drift");
+			assertEquals(def.name(), runtime.name(), id + " name drift");
+			assertEquals(def.owner(), runtime.owner(), id + " owner drift");
+			assertFalse(def.description().isBlank(), id + " must document its effect");
+			assertEquals(1, def.skillPointCost(), id + " keeps the original one-point unlock");
+			assertEquals(id.endsWith("_ultimate") ? 3 : 1, def.maxLevel(), id + " max level");
 		}
-		assertEquals(4, Skills.all().keySet().stream().filter(GameplayData.skills()::containsKey).count());
-		assertEquals(13, Skills.all().size());
 		for (var entry : Skills.all().entrySet()) {
 			SkillDefinition def = Skills.definition(entry.getKey());
+			assertNotNull(def, entry.getKey() + " missing from Skills.definition()");
 			assertEquals(entry.getValue().owner(), def.owner());
 			assertEquals(entry.getValue().cooldownTicks(), def.cooldownTicks());
-			assertTrue(def.skillPointCost() > 0);
+			assertEquals(entry.getValue().name(), def.name());
 		}
 	}
 
 	@Test
-	void everyDataSkillStillHasAnEffectImplementation() {
-		// SkillExecutor dispatches effects by id in a switch. A definition without a
-		// case would silently return false at runtime, so lock the two sets together.
-		Path source = Path.of("src/main/java/dev/g2xmc/skill/SkillExecutor.java");
-		String text;
-		try {
-			text = Files.readString(source, StandardCharsets.UTF_8);
-		} catch (IOException e) {
-			throw new AssertionError("could not read " + source, e);
+	void everySkillDefinitionIsBackedByACharacterAction() {
+		for (String id : GameplayData.skills().keySet()) {
+			CharacterActions.Action action = CharacterActions.current().action(id);
+			assertNotNull(action, id + " must be declared by CharacterActions");
+			assertEquals(id, action.effect(), id + " effect must be the stable skill id");
+			assertEquals(id, GameplayData.skill(action.effect()).id());
+			assertTrue(dev.g2xmc.skill.SkillExecutor.supports(id), id + " missing executor");
 		}
-		Set<String> implemented = java.util.regex.Pattern.compile("case\\s+\"([a-z_]+)\"\\s*->")
-				.matcher(text).results().map(m -> m.group(1)).collect(Collectors.toSet());
-		assertEquals(Set.of("wind_dash", "wind_blade", "iron_wall", "shield_bash"), implemented,
-				"SkillExecutor's effect switch must cover exactly the JSON skills");
-		assertEquals(implemented, GameplayData.skills().keySet(),
-				"every JSON skill needs an effect case and no case may be orphaned");
+		assertEquals(GameplayData.skills().keySet(), Skills.all().keySet());
 	}
 
 	@Test
 	void characterSkillGroupsComeFromDataAndStayTwoPerCharacter() {
-		assertEquals(java.util.List.of("wind_dash", "wind_blade"), GameplayData.skillsOf("aya"));
-		assertEquals(java.util.List.of("iron_wall", "shield_bash"), GameplayData.skillsOf("mmj"));
-		for (var element : read(SKILLS).getAsJsonArray("characters")) {
-			String id = element.getAsJsonObject().get("id").getAsString();
-			assertEquals(2, GameplayData.skillsOf(id).size(), id + " has 2 R/V slots");
-			for (String skillId : GameplayData.skillsOf(id)) {
+		assertEquals(List.of("aya_active", "aya_ultimate"), GameplayData.skillsOf("aya"));
+		assertEquals(List.of("mmj_active", "mmj_ultimate"), GameplayData.skillsOf("mmj"));
+		for (String id : List.of("aya", "mmj", "nue", "res", "ten", "yuk")) {
+			List<String> skills = GameplayData.skillsOf(id);
+			assertEquals(2, skills.size(), id + " has one active and one ultimate");
+			assertEquals(id + "_active", skills.get(0), id + " active first");
+			assertEquals(id + "_ultimate", skills.get(1), id + " ultimate second");
+			for (String skillId : skills) {
 				assertEquals(id, GameplayData.skill(skillId).owner(), skillId + " owner mismatch");
 			}
+			CharacterActions.CharacterEntry entry = CharacterActions.current().character(id);
+			assertEquals(skills, entry.actions().stream().map(CharacterActions.Action::id).toList(),
+					id + " data layout must match CharacterActions order");
 		}
 	}
 
 	@Test
-	void originalCdTableIsConvertedAtTwentyTicksPerSecond() {
-		JsonObject ref = read(SKILLS).getAsJsonObject("reference");
-		JsonArray seconds = ref.getAsJsonArray("table_skill_CD_seconds");
-		JsonArray ticks = ref.getAsJsonArray("table_skill_CD_ticks");
-		assertEquals(6, seconds.size());
-		assertEquals(seconds.size(), ticks.size());
-		for (int i = 0; i < seconds.size(); i++) {
-			assertEquals(Math.round(seconds.get(i).getAsDouble() * 20), ticks.get(i).getAsInt(),
-					"CD row " + i + " must use 1 s = 20 ticks");
-		}
-		assertEquals(3, ref.getAsJsonObject("original_assets").getAsJsonArray("aya").size(),
-				"aya: wind / hammer / armour");
-		assertEquals(2, ref.getAsJsonObject("original_assets").getAsJsonArray("mmj").size(),
-				"mmj: shield / sword");
-	}
-
-	@Test
-	void runtimeCooldownsAreUnchangedByTheDataMigration() {
-		assertEquals(160, Skills.of("wind_dash").cooldownTicks());
-		assertEquals(120, Skills.of("wind_blade").cooldownTicks());
-		assertEquals(400, Skills.of("iron_wall").cooldownTicks());
-		assertEquals(200, Skills.of("shield_bash").cooldownTicks());
+	void actionCooldownsMatchThePlanAtTwentyTicksPerSecond() {
+		assertEquals(60 * 20, Skills.of("aya_active").cooldownTicks());
+		assertEquals(900 * 20, Skills.of("aya_ultimate").cooldownTicks());
+		assertEquals(150 * 20, Skills.of("mmj_active").cooldownTicks());
+		assertEquals(900 * 20, Skills.of("mmj_ultimate").cooldownTicks());
+		assertEquals(50 * 20, Skills.of("nue_active").cooldownTicks());
+		assertEquals(900 * 20, Skills.of("nue_ultimate").cooldownTicks());
+		assertEquals(60 * 20, Skills.of("res_active").cooldownTicks());
+		assertEquals(60 * 20, Skills.of("res_ultimate").cooldownTicks());
+		assertEquals(75 * 20, Skills.of("ten_active").cooldownTicks());
+		assertEquals(900 * 20, Skills.of("ten_ultimate").cooldownTicks());
+		assertEquals(0, Skills.of("yuk_active").cooldownTicks(), "yuk active has no cooldown");
+		assertEquals(1500 * 20, Skills.of("yuk_ultimate").cooldownTicks());
 	}
 }

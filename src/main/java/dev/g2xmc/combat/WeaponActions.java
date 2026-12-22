@@ -58,11 +58,15 @@ public final class WeaponActions {
 			return false;
 		}
 		WeaponDefinition.Mc mc = def.mc();
-		var effects = AttachmentEffects.resolve(def.id(), WeaponAttachments.of(stack));
+		if (ExclusiveSidearms.isExclusiveWeapon(def.id()) && (slot != WeaponLoadout.SIDEARM
+				|| !ExclusiveSidearms.isOwner(Profiles.get(player).active, stack))) return false;
+		WeaponAttachments attachments = WeaponAttachments.of(stack);
+		var effects = AttachmentEffects.resolve(player, def.id(), attachments);
 		if (!normalizeMagazine(player, stack, def)) return false;
 		int rounds = stack.getOrDefault(G2Components.MAGAZINE, 0);
 		int capacity = effects.magazineCapacity(player, mc.magazine());
-		if (rounds <= 0) {
+		boolean unlimited = ShootingPassives.tenUnlimited(player, def.id());
+		if (rounds <= 0 && !unlimited) {
 			level.playSound(null, player.blockPosition(), SoundEvents.ITEM_BREAK.value(), SoundSource.PLAYERS,
 					0.4f, 1.8f);
 			player.sendSystemMessage(Component.literal("弹匣已空（潜行 + 右键换弹）"));
@@ -70,12 +74,19 @@ public final class WeaponActions {
 			return false;
 		}
 
+		boolean camera = ExclusiveSidearms.CAMERA.equals(def.id());
+		if (camera && !dev.g2xmc.skill.AyaKit.camera(player)) return false;
 		if (!rateLimited) {
 			player.getCooldowns().addCooldown(stack, Math.max(1, (int)Math.round(mc.fireRateTicks() / effects.fireRateWithGear(player))));
 		}
-		stack.set(G2Components.MAGAZINE, rounds - 1);
-		player.sendOverlayMessage(Component.literal("弹匣 " + (rounds - 1) + "/" + capacity));
+		if (unlimited) {
+			player.sendOverlayMessage(Component.literal("弹匣 ∞/" + capacity));
+		} else {
+			stack.set(G2Components.MAGAZINE, rounds - 1);
+			player.sendOverlayMessage(Component.literal("弹匣 " + (rounds - 1) + "/" + capacity));
+		}
 
+		if (camera) return true;
 		PlayerProfile profile = Profiles.get(player);
 		CharacterState state = profile.current();
 		// Gun damage comes from the INT channel in stats.json (INT is the gun stat;
@@ -101,11 +112,11 @@ public final class WeaponActions {
 
 		// Resolve the cartridge and part modifiers after base stats. The separate
 		// acoustic multiplier remains visible in the noise diagnostic.
-		WeaponAttachments attachments = WeaponAttachments.of(stack);
 		var ammo = WeaponReserve.active(stack);
 		Hitscan.fire(player, finalDamage * ammoDamage(player, ammo) * (float) effects.damageScale(),
 				range * effects.rangeScaleWithGear(player), mc.noise() * effects.noiseScale(), attachments.noiseMultiplier(), spread * effects.spreadScale(),
-				ammo == AmmoKind.AP ? 1.0 : ammo == AmmoKind.HP ? 0.0 : mc.armourPierce(), ammo, effects.critChanceBonus(), effects.critDamage());
+				ammo == AmmoKind.AP ? 1.0 : ammo == AmmoKind.HP ? 0.0 : mc.armourPierce(), ammo, effects.critChanceBonus(),
+				effects.critDamage() + ShootingPassives.critDamageBonus(player, attachments));
 		// The kick is applied after the shot so the round uses the aim the player
 		// had when the trigger was pulled.
 		if (CombatState.isActive(player.getUUID())) {
@@ -162,7 +173,12 @@ public final class WeaponActions {
 			int slot) {
 		if (EmergencyTreatment.busy(player)) return false;
 		WeaponDefinition.Mc mc = def.mc();
-		var effects = AttachmentEffects.resolve(def.id(), WeaponAttachments.of(stack));
+		var effects = AttachmentEffects.resolve(player, def.id(), WeaponAttachments.of(stack));
+		if (ExclusiveSidearms.REVOLVE.equals(def.id()) || (ExclusiveSidearms.CAMERA.equals(def.id())
+				&& (slot != WeaponLoadout.SIDEARM || !ExclusiveSidearms.isOwner(Profiles.get(player).active, stack)))) {
+			player.sendSystemMessage(Component.literal("双左轮自动回弹，无法主动换弹"));
+			return false;
+		}
 		if (!normalizeMagazine(player, stack, def)) return false;
 		int rounds = stack.getOrDefault(G2Components.MAGAZINE, 0);
 		int capacity = effects.magazineCapacity(player, mc.magazine());
@@ -173,15 +189,8 @@ public final class WeaponActions {
 		if (!topUp(player, stack, def, slot)) {
 			return false;
 		}
-		if (mc.reloadTicks() > 0) {
-			var state = Profiles.get(player).current();
-			double reloadBonus = dev.g2xmc.stats.StatMath.channel(
-					dev.g2xmc.player.EffectiveStats.of(player, state),
-					dev.g2xmc.stats.StatChannel.RELOAD_TIME_PERCENT)
-					+ dev.g2xmc.talent.TalentModifiers.value(state,
-							dev.g2xmc.stats.StatChannel.RELOAD_TIME_PERCENT);
-			int ticks = (int) Math.max(1,
-					Math.round(dev.g2xmc.stats.StatMath.scale(mc.reloadTicks() * effects.reloadScale(), reloadBonus)));
+		int ticks = reloadTicks(player, mc, effects);
+		if (ticks > 0) {
 			player.getCooldowns().addCooldown(stack, ticks);
 		}
 		level.playSound(null, player.blockPosition(), SoundEvents.ITEM_PICKUP, SoundSource.PLAYERS, 0.7f, 0.8f);
@@ -190,7 +199,24 @@ public final class WeaponActions {
 		// The reload is therefore *not* suppressed in this slice — recorded as DEFERRED
 		// in D94 so a later stealth/audio pass has one place to change.
 		NoiseBus.emit(level, NoiseEvent.ofPlayer(player, NoiseKind.RELOAD, 0.5));
+		ShootingPassives.onReloadCompleted(player);
 		return true;
+	}
+
+	/** Server-authoritative reload cooldown for tests and the reload path. */
+	public static int reloadTicks(ServerPlayer player, WeaponDefinition.Mc mc, AttachmentEffects effects) {
+		if (mc.reloadTicks() <= 0) {
+			return 0;
+		}
+		var state = Profiles.get(player).current();
+		double reloadBonus = dev.g2xmc.stats.StatMath.channel(
+				dev.g2xmc.player.EffectiveStats.of(player, state),
+				dev.g2xmc.stats.StatChannel.RELOAD_TIME_PERCENT)
+				+ dev.g2xmc.talent.TalentModifiers.value(state,
+						dev.g2xmc.stats.StatChannel.RELOAD_TIME_PERCENT);
+		double timeScale = effects.reloadScale() * ShootingPassives.reloadTimeScale(player);
+		return (int) Math.max(1,
+				Math.round(dev.g2xmc.stats.StatMath.scale(mc.reloadTicks() * timeScale, reloadBonus)));
 	}
 
 	/**
@@ -200,7 +226,7 @@ public final class WeaponActions {
 	 */
 	static boolean normalizeMagazine(ServerPlayer player, ItemStack stack, WeaponDefinition def) {
 		int rounds = stack.getOrDefault(G2Components.MAGAZINE, 0);
-		int capacity = AttachmentEffects.resolve(def.id(), WeaponAttachments.of(stack))
+		int capacity = AttachmentEffects.resolve(player, def.id(), WeaponAttachments.of(stack))
 				.magazineCapacity(player, def.mc().magazine());
 		if (rounds <= capacity) return rounds >= 0;
 		int surplus = rounds - capacity;
@@ -219,7 +245,7 @@ public final class WeaponActions {
 	private static boolean topUp(ServerPlayer player, ItemStack stack, WeaponDefinition def,
 			int slot) {
 		WeaponDefinition.Mc mc = def.mc();
-		var effects = AttachmentEffects.resolve(def.id(), WeaponAttachments.of(stack));
+		var effects = AttachmentEffects.resolve(player, def.id(), WeaponAttachments.of(stack));
 		boolean creative = player.getAbilities().instabuild;
 		int rounds = stack.getOrDefault(G2Components.MAGAZINE, 0);
 		int capacity = effects.magazineCapacity(player, mc.magazine());

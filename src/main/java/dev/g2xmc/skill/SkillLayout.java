@@ -3,15 +3,14 @@ package dev.g2xmc.skill;
 import java.util.List;
 
 /**
- * Ordered projection of a character's declared skill group.
+ * Ordered projection of a character's declared skill group (active, ultimate).
  *
- * <p>Saved progress is keyed by skill id, never by slot. Growing or reordering a
- * group therefore keeps existing save ids intact. Slots at or beyond
+ * <p>Saved progress is keyed by skill id, never by slot. Slots at or beyond
  * {@link #BOUND_KEY_SLOTS} remain valid for the server and HUD, but have no
  * invented default key.
  */
 public final class SkillLayout {
-	public static final int BOUND_KEY_SLOTS = 3;
+	public static final int BOUND_KEY_SLOTS = 2;
 
 	private SkillLayout() {
 	}

@@ -105,6 +105,19 @@ public record AttachmentEffects(
 
 	/** Resolves the numeric effects for one weapon stack on the server. */
 	public static AttachmentEffects resolve(String weaponId, WeaponAttachments attachments) {
+		return resolve(weaponId, attachments, false);
+	}
+
+	/** Resolves effects with the active character's passive context. */
+	public static AttachmentEffects resolve(ServerPlayer player, String weaponId, WeaponAttachments attachments) {
+		Objects.requireNonNull(attachments, "attachments");
+		boolean ignoreSuppressorPenalties = player != null
+				&& ShootingPassives.ignoresSuppressorPenalties(player);
+		return resolve(weaponId, attachments, ignoreSuppressorPenalties);
+	}
+
+	private static AttachmentEffects resolve(String weaponId, WeaponAttachments attachments,
+			boolean ignoreSuppressorPenalties) {
 		Objects.requireNonNull(attachments, "attachments");
 		if (weaponId == null || weaponId.isBlank() || attachments.isEmpty()) {
 			return NONE;
@@ -129,14 +142,19 @@ public record AttachmentEffects(
 			if (number.isEmpty()) {
 				continue;
 			}
+			boolean suppressor = ignoreSuppressorPenalties && isSuppressor(weaponId, slot, mounted.get());
 			for (AttachmentRules.Gain gain : AttachmentRules.gainsFor(weaponId, slot, mounted.get())) {
 				switch (gain.key()) {
-					case "shooting_DMG_weapon_gain%" -> damage += gain.value();
+					case "shooting_DMG_weapon_gain%" -> {
+						if (!(suppressor && gain.value() < 0.0)) damage += gain.value();
+					}
 					case "shooting_spread_gain%" -> spread += gain.value();
 					case "shooting_recoil_gain%" -> recoil += gain.value();
 					case "reloading_timer_weapon_gain%" -> reload += gain.value();
 					case "shooting_sound_fall_range_gain%" -> noise += gain.value();
-					case "shooting_range_fall_weapon_gain%" -> range += gain.value();
+					case "shooting_range_fall_weapon_gain%" -> {
+						if (!(suppressor && gain.value() < 0.0)) range += gain.value();
+					}
 					case "shooting_Crit_gain%" -> crit += gain.value();
 					case "shooting_Crit_Damage_gain%" -> critical += gain.value();
 					case "shooting_speed_gain%" -> rate += gain.value();
@@ -164,21 +182,25 @@ public record AttachmentEffects(
 	}
 
 	public int magazineCapacity(ServerPlayer player, int baseCapacity) {
-		return Math.max(1, gearCapacity(magazineCapacity(baseCapacity),
-				GearBonus.value(player, GEAR_MAGAZINE_CHANNEL) + TalentModifiers.effect(player, "S19_ammo_max_gain%")));
+		int capacity = gearCapacity(magazineCapacity(baseCapacity),
+				GearBonus.value(player, GEAR_MAGAZINE_CHANNEL) + TalentModifiers.effect(player, "S19_ammo_max_gain%"));
+		return Math.max(1, ShootingPassives.magazineCapacity(player, capacity));
 	}
 
 	public static int reserveCapacity(ServerPlayer player, int baseCapacity) {
-		return gearCapacity(baseCapacity, GearBonus.value(player, GEAR_RESERVE_CHANNEL) + TalentModifiers.effect(player, "S19_ammo_pack_gain%"));
+		return gearCapacity(baseCapacity, GearBonus.value(player, GEAR_RESERVE_CHANNEL) + TalentModifiers.effect(player, "S19_ammo_pack_gain%")
+				+ dev.g2xmc.skill.YukKit.ammoReserveBonus(player));
 	}
 
 	public double fireRateWithGear(ServerPlayer player) {
-		return clampScale(fireRate * gearScale(GearBonus.value(player, GEAR_FIRE_RATE_CHANNEL)
-				+ TalentModifiers.effect(player, "s11_shooting_delay_gain%")));
+		double scale = fireRate * gearScale(GearBonus.value(player, GEAR_FIRE_RATE_CHANNEL)
+				+ TalentModifiers.effect(player, "s11_shooting_delay_gain%"));
+		return clampScale(scale * ShootingPassives.fireRateScale(player));
 	}
 
 	public double rangeScaleWithGear(ServerPlayer player) {
-		return clampScale(rangeScale * gearScale(player, GEAR_RANGE_CHANNEL));
+		return clampScale(rangeScale * gearScale(player, GEAR_RANGE_CHANNEL)
+				* ShootingPassives.rangeScale(player));
 	}
 
 	public static double gearScale(ServerPlayer player, int channel) {
@@ -209,6 +231,23 @@ public record AttachmentEffects(
 				mc.recoilVertical() * recoilScale,
 				mc.recoilHorizontal() * recoilScale,
 				mc.recoilRecoveryTicks());
+	}
+
+	private static boolean isSuppressor(String weaponId, AttachmentSlot slot, Identifier id) {
+		if (slot != AttachmentSlot.MUZZLE) {
+			return false;
+		}
+		var definition = Attachments.byId(id);
+		if (definition != null && definition.slot() == AttachmentSlot.MUZZLE
+				&& definition.noiseMultiplier() < 1.0) {
+			return true;
+		}
+		for (AttachmentRules.Gain gain : AttachmentRules.gainsFor(weaponId, slot, id)) {
+			if ("shooting_sound_fall_range_gain%".equals(gain.key()) && gain.value() < 0.0) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	private static void checkScale(double value, String name) {

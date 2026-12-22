@@ -6,23 +6,50 @@ import dev.g2xmc.player.Profiles;
 import net.minecraft.server.level.ServerPlayer;
 
 /**
- * Skill point spending. Skills start locked; one point unlocks a character's
- * skill permanently for that character.
+ * Skill point spending. An active action unlocks once; an ultimate upgrades
+ * through three tiers. Every purchased level costs the action's declared skill
+ * points, and the paid ledger accumulates the total so refunds return exactly
+ * what was spent.
  */
 public final class SkillProgression {
+	public static final int ACTIVE_MAX_LEVEL = 1;
+	public static final int ULTIMATE_MAX_LEVEL = 3;
+
 	public enum Result {
 		UNLOCKED,
 		UNKNOWN_SKILL,
 		NOT_OWNER,
 		ALREADY_UNLOCKED,
+		MAX_LEVEL,
 		NO_POINTS
 	}
 
 	private SkillProgression() {
 	}
 
+	/** Highest purchasable level for an action id. */
+	public static int maxLevel(String skillId) {
+		var definition = Skills.definition(skillId);
+		return definition == null ? 0 : definition.maxLevel();
+	}
+
+	/** Point cost of one level, never below one. */
+	public static int levelCost(String skillId) {
+		var definition = Skills.definition(skillId);
+		return definition == null ? 1 : Math.max(1, definition.skillPointCost());
+	}
+
 	public static boolean isUnlocked(ServerPlayer player, String skillId) {
-		return Profiles.get(player).current().skillLevel(skillId) > 0;
+		return level(player, skillId) > 0;
+	}
+
+	public static int level(ServerPlayer player, String skillId) {
+		var profile = Profiles.get(player);
+		var def = Skills.of(skillId);
+		if (def == null || !def.owner().equals(profile.active)) {
+			return 0;
+		}
+		return Math.clamp(profile.current().skillLevel(skillId), 0, maxLevel(skillId));
 	}
 
 	public static Result unlock(ServerPlayer player, String skillId) {
@@ -35,48 +62,30 @@ public final class SkillProgression {
 		if (!character.id().equals(def.owner()) || !character.skills().contains(skillId)) {
 			return Result.NOT_OWNER;
 		}
-		CharacterStateView state = new CharacterStateView(profile);
-		if (state.skillLevel(skillId) > 0) {
-			return Result.ALREADY_UNLOCKED;
+		var state = profile.current();
+		int level = level(player, skillId);
+		int maxLevel = maxLevel(skillId);
+		if (level >= maxLevel) {
+			return maxLevel == ACTIVE_MAX_LEVEL ? Result.ALREADY_UNLOCKED : Result.MAX_LEVEL;
 		}
-		// The declared cost is what is charged, and it is what the ledger records.
-		// The old code always spent one point while the refund path read the table,
-		// so a skill costing more than one point would have paid back more than it
-		// cost (see CharacterSwitch#spentSkillPoints).
-		int cost = Math.max(1, Skills.definition(skillId).skillPointCost());
-		if (state.skillPoints() < cost) {
+		// The declared cost is what is charged for every level, and the ledger
+		// records the running total that CharacterSwitch#spentSkillPoints and
+		// RespecStation refund.
+		int cost = levelCost(skillId);
+		if (state.skillPoints < cost) {
 			return Result.NO_POINTS;
 		}
-		state.spendPoints(cost);
-		state.unlock(skillId);
-		state.recordPaid(skillId, cost);
-		// Unlocking spends a skill point, which the talent screen also displays.
-		// Publishing here keeps both snapshots in step instead of leaving the screen
-		// one point ahead until the next relog.
+		int previous = level == 0 ? 0 : state.paid.getOrDefault(skillId, 0);
+		if (previous <= 0) {
+			previous = level * cost;
+		}
+		int total = Math.addExact(previous, cost);
+		state.skillPoints -= cost;
+		state.skills.put(skillId, level + 1);
+		state.paid.put(skillId, total);
+		// Spending a skill point changes what the talent screen displays; publish
+		// here so both client snapshots stay in step without waiting for a relog.
 		dev.g2xmc.player.Progression.publish(player);
 		return Result.UNLOCKED;
-	}
-
-	/** Thin alias so the command layer and tests do not touch profile internals. */
-	private record CharacterStateView(PlayerProfile profile) {
-		int skillLevel(String id) {
-			return profile.current().skillLevel(id);
-		}
-
-		int skillPoints() {
-			return profile.current().skillPoints;
-		}
-
-		void spendPoints(int amount) {
-			profile.current().skillPoints -= amount;
-		}
-
-		void unlock(String id) {
-			profile.current().skills.put(id, 1);
-		}
-
-		void recordPaid(String id, int amount) {
-			profile.current().paid.put(id, amount);
-		}
 	}
 }

@@ -70,38 +70,36 @@ class CharacterDataTest {
 	}
 
 	@Test
-	void onlyAyaAndMmjHaveSkillGroupsRightNow() {
-		assertEquals(java.util.List.of("wind_dash", "wind_blade"), GameplayData.character("aya").skills());
-		assertEquals(java.util.List.of("iron_wall", "shield_bash"), GameplayData.character("mmj").skills());
-		for (String id : new String[] { "nue", "res", "ten", "yuk" }) {
-			assertTrue(GameplayData.character(id).skills().isEmpty(),
-					id + " has no decoded skill group yet; do not invent one");
+	void everyCharacterHasAnActiveAndAnUltimate() {
+		for (String id : new String[] { "aya", "mmj", "nue", "res", "ten", "yuk" }) {
+			assertEquals(java.util.List.of(id + "_active", id + "_ultimate"),
+					GameplayData.character(id).skills(), id + " must use the active/ultimate layout");
 		}
 	}
 
 	@Test
-	void passiveIdsAreExplicitAndUnsetPassivesAreMarked() {
-		assertEquals("swift_wind", GameplayData.character("aya").passive());
-		assertEquals("stone_guard", GameplayData.character("mmj").passive());
-		for (String id : new String[] { "nue", "res", "ten", "yuk" }) {
-			assertTrue(GameplayData.character(id).passive().endsWith("_unset"),
-					id + " has no decided passive and must say so");
+	void passiveIdsArePerCharacter() {
+		for (String id : new String[] { "aya", "mmj", "nue", "res", "ten", "yuk" }) {
+			assertEquals(id + "_passive", GameplayData.character(id).passive());
 		}
 	}
 
 	@Test
 	void switchRefundsEverySpentSkillPoint() {
 		// aya's two skills each cost 1 point at unlock.
-		int refund = CharacterSwitch.spentSkillPoints(Map.of("wind_dash", 1, "wind_blade", 1), Map.of());
+		int refund = CharacterSwitch.spentSkillPoints(Map.of("aya_active", 1, "aya_ultimate", 1), Map.of());
 		assertEquals(2, refund);
+		assertEquals(3, CharacterSwitch.spentSkillPoints(Map.of("aya_ultimate", 3), Map.of()));
+		assertEquals(3, CharacterSwitch.spentSkillPoints(Map.of("aya_ultimate", 99), Map.of()));
+		assertEquals(1, CharacterSwitch.spentSkillPoints(Map.of("aya_active", 3), Map.of()));
 	}
 
 	@Test
 	void switchRefundIgnoresUnknownAndUnspentSkills() {
 		assertEquals(0, CharacterSwitch.spentSkillPoints(Map.of(), Map.of()));
-		assertEquals(0, CharacterSwitch.spentSkillPoints(Map.of("wind_dash", 0), Map.of()));
+		assertEquals(0, CharacterSwitch.spentSkillPoints(Map.of("aya_active", 0), Map.of()));
 		assertEquals(0, CharacterSwitch.spentSkillPoints(Map.of("not_a_skill", 1), Map.of()));
-		assertEquals(1, CharacterSwitch.spentSkillPoints(Map.of("shield_bash", 1), Map.of()));
+		assertEquals(1, CharacterSwitch.spentSkillPoints(Map.of("mmj_active", 1), Map.of()));
 	}
 
 	@Test
@@ -109,13 +107,13 @@ class CharacterDataTest {
 		// A recorded payment is the truth: a retuned table must not change what a
 		// switch hands back. This is the "改价前的已支付金额" rule, checked without a
 		// world so it cannot be masked by an in-game path.
-		int refund = CharacterSwitch.spentSkillPoints(Map.of("wind_dash", 1, "shield_bash", 1),
-				Map.of("wind_dash", 5));
+		int refund = CharacterSwitch.spentSkillPoints(Map.of("aya_active", 1, "mmj_active", 1),
+				Map.of("aya_active", 5));
 		assertEquals(6, refund, "5 recorded plus 1 from the table for the unrecorded skill");
 
 		// A zero or negative recorded amount is not a payment: it must not erase the
 		// cost of a skill the save says was unlocked.
-		assertEquals(1, CharacterSwitch.spentSkillPoints(Map.of("wind_dash", 1), Map.of("wind_dash", 0)));
-		assertEquals(1, CharacterSwitch.spentSkillPoints(Map.of("wind_dash", 1), Map.of("wind_dash", -4)));
+		assertEquals(1, CharacterSwitch.spentSkillPoints(Map.of("aya_active", 1), Map.of("aya_active", 0)));
+		assertEquals(1, CharacterSwitch.spentSkillPoints(Map.of("aya_active", 1), Map.of("aya_active", -4)));
 	}
 }

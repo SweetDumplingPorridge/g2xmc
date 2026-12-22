@@ -107,10 +107,15 @@ public final class G2Events {
 		// A regular level change does not fire AFTER_RESPAWN (Fabric 26.2 has a
 		// separate event). Close the session, which cancels the eat, but do not
 		// leave combat by itself.
-		ServerEntityLevelChangeEvents.AFTER_PLAYER_CHANGE_LEVEL.register((player, origin, destination) ->
-				dev.g2xmc.combat.CombatBackpack.close(player));
+		ServerEntityLevelChangeEvents.AFTER_PLAYER_CHANGE_LEVEL.register((player, origin, destination) -> {
+			dev.g2xmc.skill.KitRuntime.clear(player);
+			dev.g2xmc.combat.CombatBackpack.close(player);
+		});
 
 		ServerLivingEntityEvents.AFTER_DEATH.register((entity, source) -> {
+			if (source.getEntity() instanceof ServerPlayer attacker) {
+				dev.g2xmc.skill.NueKit.onKill(attacker, entity);
+			}
 			if (entity instanceof ServerPlayer player) {
 				afterPlayerDeath(player);
 				return;
@@ -169,6 +174,7 @@ public final class G2Events {
 
 	/** Death is immediate: close the session/eat before the respawn callback. */
 	public static void afterPlayerDeath(ServerPlayer player) {
+		dev.g2xmc.skill.KitRuntime.clear(player);
 		dev.g2xmc.player.EmergencySlot.onDeath(player);
 		dev.g2xmc.combat.EmergencyTreatment.cancel(player);
 		dev.g2xmc.combat.CombatBackpack.close(player);

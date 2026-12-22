@@ -26,6 +26,11 @@ public final class CombatNetwork {
 		if (player == null) {
 			return;
 		}
+		if (dev.g2xmc.skill.YukKit.restricted(player)
+				&& payload.action() != CombatActionPayload.TOGGLE
+				&& payload.action() != CombatActionPayload.FIRE && payload.action() != CombatActionPayload.MELEE) {
+			return;
+		}
 		int slot = payload.slot();
 		switch (payload.action()) {
 			// Firing: allowed while downed; WeaponSlots#fire refuses a main weapon.

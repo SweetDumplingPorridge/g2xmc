@@ -19,6 +19,7 @@ public final class HitscanGameTest {
 	@GameTest(maxTicks = 40)
 	public void offRayTargetIsNotHit(GameTestHelper helper) {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		dev.g2xmc.player.Profiles.get(player).active = "mmj";
 		player.getInventory().clearContent();
 		Zombie onRay = helper.spawn(EntityTypes.ZOMBIE, 2, 2, 6);
 		Zombie offRay = helper.spawn(EntityTypes.ZOMBIE, 3, 2, 4);
@@ -45,6 +46,7 @@ public final class HitscanGameTest {
 	@GameTest(maxTicks = 40)
 	public void targetBeyondRangeIsNotHit(GameTestHelper helper) {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		dev.g2xmc.player.Profiles.get(player).active = "mmj";
 		player.getInventory().clearContent();
 		Zombie far = helper.spawn(EntityTypes.ZOMBIE, 2, 2, 6);
 		// 2.5 blocks away, hitbox near face at ~2.2: still inside the inflated
@@ -67,6 +69,7 @@ public final class HitscanGameTest {
 	@GameTest(maxTicks = 40)
 	public void solidCoverStopsTheRound(GameTestHelper helper) {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		dev.g2xmc.player.Profiles.get(player).active = "mmj";
 		Zombie behind = helper.spawn(EntityTypes.ZOMBIE, 2, 2, 6);
 		player.setPos(behind.getX(), behind.getY(), behind.getZ() - 4.0);
 		player.setYRot(0.0f);

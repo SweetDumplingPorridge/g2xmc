@@ -23,7 +23,7 @@ import net.minecraft.world.item.ItemStack;
  *
  * <p>Slot semantics (plan v5 §4.7): slots 0–1 are main weapons (0–2 of them),
  * slot 2 is the fixed sidearm and slot 3 is melee. Each slot has its own
- * admission rule — a main slot takes any gun, the sidearm only takes the weapons
+ * admission rule — a main slot takes any non-exclusive gun, the sidearm only takes the weapons
  * the character is allowed to carry, and the melee slot takes anything that is
  * not a gun.
  *
@@ -111,6 +111,14 @@ public final class WeaponSlots {
 		}
 		boolean gun = stack.getItem() instanceof GunItem;
 		String weaponId = gun ? ((GunItem) stack.getItem()).definition().id() : "";
+		if (ExclusiveSidearms.isExclusiveWeapon(weaponId)) {
+			if (!allowedSidearms.contains(weaponId)) {
+				return "该角色不能装备专属副武器（" + stack.getHoverName().getString() + "）";
+			}
+			if (slot != WeaponLoadout.SIDEARM) {
+				return "专属副武器只能装备在副武器槽";
+			}
+		}
 		String reason = refusalReason(slot, gun, weaponId, allowedSidearms);
 		if (reason != null && reason.startsWith("该角色的副武器")) {
 			return reason + "（" + stack.getHoverName().getString() + "）";
@@ -130,6 +138,7 @@ public final class WeaponSlots {
 			return "没有这个武器槽";
 		}
 		if (WeaponLoadout.isMain(slot)) {
+			if (gun && ("camera".equals(weaponId) || "revolve".equals(weaponId))) return "专属副武器只能装备在副武器槽";
 			return gun ? null : "主武器槽只能放枪械";
 		}
 		if (slot == WeaponLoadout.SIDEARM) {
@@ -157,7 +166,7 @@ public final class WeaponSlots {
 	 */
 	private static boolean sidearmAllowed(ServerPlayer player, int slot, ItemStack stack) {
 		if (slot != WeaponLoadout.SIDEARM) {
-			return true;
+			return !ExclusiveSidearms.isExclusive(stack);
 		}
 		if (dev.g2xmc.character.CharacterSwitch.sidearmCompatible(Profiles.get(player).active, stack)) {
 			return true;
@@ -187,7 +196,11 @@ public final class WeaponSlots {
 		PlayerProfile profile = Profiles.get(player);
 		ItemStack held = player.getMainHandItem();
 		ItemStack previous = profile.loadout.get(slot);
-		if (held.isEmpty() && previous.isEmpty()) {
+		if (ExclusiveSidearms.isExclusive(held) || (held.isEmpty() && previous.isEmpty())) {
+			return false;
+		}
+		if (slot == WeaponLoadout.SIDEARM && ExclusiveSidearms.isExclusive(previous)) {
+			player.sendOverlayMessage(Component.literal("专属副武器已锁定，不能卸下或替换"));
 			return false;
 		}
 		String refusal = refusal(slot, held, allowedSidearms(player));
@@ -216,7 +229,12 @@ public final class WeaponSlots {
 	 */
 	public static boolean assign(ServerPlayer player, int slot, ItemStack stack) {
 		PlayerProfile profile = Profiles.get(player);
-		if (stack.isEmpty()) {
+		if (stack.isEmpty() || ExclusiveSidearms.isExclusive(stack)) {
+			return false;
+		}
+		ItemStack previous = profile.loadout.get(slot);
+		if (slot == WeaponLoadout.SIDEARM && ExclusiveSidearms.isExclusive(previous)) {
+			player.sendOverlayMessage(Component.literal("专属副武器已锁定，不能卸下或替换"));
 			return false;
 		}
 		String refusal = refusal(slot, stack, allowedSidearms(player));
@@ -227,7 +245,6 @@ public final class WeaponSlots {
 		ItemStack incoming = stack.copy();
 		if (incoming.getItem() instanceof GunItem gun
 				&& !WeaponActions.normalizeMagazine(player, incoming, gun.definition())) return false;
-		ItemStack previous = profile.loadout.get(slot);
 		if (!previous.isEmpty()) {
 			if (previous.getItem() instanceof GunItem) {
 				WeaponReserve.unload(player, previous);
@@ -281,10 +298,20 @@ public final class WeaponSlots {
 			player.sendOverlayMessage(Component.literal("倒地中只能用副武器"));
 			return false;
 		}
-		var effects = AttachmentEffects.resolve(gun.definition().id(), dev.g2xmc.attachment.WeaponAttachments.of(stack));
+		if (CombatResources.isStunned(player)) return false;
+		if (dev.g2xmc.skill.AyaKit.photographing(player)) return dev.g2xmc.skill.AyaKit.camera(player);
+		String weaponId = gun.definition().id();
+		var effects = AttachmentEffects.resolve(player, weaponId, dev.g2xmc.attachment.WeaponAttachments.of(stack));
 		int cooldown = Math.max(1, (int)Math.round(gun.definition().mc().fireRateTicks() / effects.fireRateWithGear(player)));
 		if (!FireRateGate.tryFire(player.getUUID(), now, slot, cooldown)) {
 			return false;
+		}
+		// Replacement fire uses the selected weapon's cadence and recoil only.
+		// Skip even magazine normalization so an overfull physical stack stays untouched.
+		if (dev.g2xmc.skill.YukKit.shooting(player)) {
+			if (!dev.g2xmc.skill.YukKit.fire(player)) return false;
+			Recoil.apply(player, effects.recoil(gun.definition().mc()));
+			return true;
 		}
 		boolean fired = WeaponActions.shoot(level, player, stack, gun.definition(), true, slot);
 		if (fired) {
@@ -297,6 +324,8 @@ public final class WeaponSlots {
 
 	/** Reloads the weapon in a slot from that weapon's own reserve. */
 	public static boolean reload(ServerPlayer player, int slot) {
+		if (dev.g2xmc.skill.TenKit.blocksReload(player, slot)
+				|| dev.g2xmc.skill.YukKit.restricted(player)) return false;
 		if (EmergencyTreatment.busy(player)) return false;
 		WeaponLoadout loadout = loadout(player);
 		ItemStack stack = loadout.get(slot);
@@ -320,6 +349,16 @@ public final class WeaponSlots {
 	public static boolean aim(ServerPlayer player, boolean aiming) {
 		if (!CombatState.isActive(player.getUUID())) {
 			return false;
+		}
+		if (aiming && ShootingPassives.selectsSidearmOnAim(player)) {
+			if (WeaponSwap.activeSlot(player) == WeaponLoadout.SIDEARM) {
+				return false;
+			}
+			boolean changed = select(player, WeaponLoadout.SIDEARM);
+			if (changed) {
+				player.sendOverlayMessage(Component.literal("切换双左轮"));
+			}
+			return changed;
 		}
 		int slot = WeaponSwap.activeSlot(player);
 		if (slot < 0) {
@@ -402,7 +441,7 @@ public final class WeaponSlots {
 				if (!(candidate.getItem() instanceof GunItem)) {
 					continue;
 				}
-				if (refusal(slot, candidate, sidearms) != null || containsSameGun(loadout, candidate)) {
+				if (ExclusiveSidearms.isExclusive(candidate) || refusal(slot, candidate, sidearms) != null || containsSameGun(loadout, candidate)) {
 					continue;
 				}
 				ItemStack incoming = candidate.copy();

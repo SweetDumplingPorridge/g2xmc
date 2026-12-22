@@ -42,7 +42,6 @@ public final class GameplayData {
 
 	private static final Map<String, WeaponDefinition> WEAPONS = loadWeapons();
 	private static final Map<String, SkillDefinition> SKILLS = loadSkills();
-	private static final Map<String, List<String>> CHARACTER_SKILLS = loadCharacterSkills();
 	private static final Map<String, CharacterDefinition> CHARACTERS = loadCharacters();
 	private static final Map<String, TalentDefinition> TALENTS = loadTalents();
 	private static final Map<String, StatDefinition> STATS = loadStats();
@@ -60,6 +59,29 @@ public final class GameplayData {
 				throw new IllegalArgumentException("S08 food adaptation out of range");
 			}
 		}
+	}
+
+	private static final Map<String, Double> SKILL_SETTINGS = loadSkillSettings();
+
+	public static double skillSetting(String key, double fallback) {
+		return SKILL_SETTINGS.getOrDefault(key, fallback);
+	}
+
+	private static Map<String, Double> loadSkillSettings() {
+		JsonObject root = read(SKILLS_RESOURCE);
+		Map<String, Double> settings = new java.util.HashMap<>();
+		for (var entry : root.getAsJsonObject("mc_adaptation").entrySet()) {
+			double value = entry.getValue().getAsDouble();
+			if (!Double.isFinite(value) || ((entry.getKey().equals("damageScale")
+					|| entry.getKey().equals("staminaScale")) && value <= 0)) {
+				throw new IllegalStateException("Bad skill setting " + entry.getKey());
+			}
+			settings.put(entry.getKey(), value);
+		}
+		for (String key : List.of("damageScale", "staminaScale")) {
+			if (settings.getOrDefault(key, 0.0) <= 0) throw new IllegalStateException("Invalid " + key);
+		}
+		return Map.copyOf(settings);
 	}
 
 	private static final FoodPolicy FOOD_POLICY = loadFoodPolicy();
@@ -108,7 +130,8 @@ public final class GameplayData {
 
 	/** Skill ids in their declared order, for a given character. */
 	public static List<String> skillsOf(String characterId) {
-		return CHARACTER_SKILLS.getOrDefault(characterId, List.of());
+		CharacterDefinition character = CHARACTERS.get(characterId);
+		return character == null ? List.of() : character.skills();
 	}
 
 	public static CharacterDefinition character(String id) {
@@ -507,7 +530,7 @@ public final class GameplayData {
 
 	private static Map<String, SkillDefinition> loadSkills() {
 		JsonObject root = read(SKILLS_RESOURCE);
-		requireSchema(root, "skills.json", 1);
+		requireSchema(root, "skills.json", 2);
 		JsonArray rows = array(root, "skills", "skills.json");
 		Map<String, SkillDefinition> out = new LinkedHashMap<>();
 		for (JsonElement element : rows) {
@@ -516,6 +539,7 @@ public final class GameplayData {
 			SkillDefinition def = new SkillDefinition(
 					id,
 					string(row, "name", id),
+					string(row, "description", id),
 					string(row, "owner", id),
 					integer(row, "cooldown_ticks", id),
 					integer(row, "cost", id),
@@ -525,36 +549,19 @@ public final class GameplayData {
 					integer(row, "unlock_level", id),
 					integer(row, "skill_point_cost", id),
 					string(row, "source_asset", id));
-			if (def.cooldownTicks() <= 0) {
-				throw new IllegalStateException("skill " + id + " has a non-positive cooldown");
+			if (def.cooldownTicks() < 0) {
+				throw new IllegalStateException("skill " + id + " has a negative cooldown");
+			}
+			int tiers = id.endsWith("_ultimate") ? 3 : 1;
+			if (def.maxLevel() != tiers) {
+				throw new IllegalStateException("skill " + id + " requires " + tiers + " tiers");
+			}
+			if (def.skillPointCost() <= 0) {
+				throw new IllegalStateException("skill " + id + " has a non-positive skill point cost");
 			}
 			if (out.putIfAbsent(id, def) != null) {
 				throw new IllegalStateException("duplicate skill id in " + SKILLS_RESOURCE + ": " + id);
 			}
-		}
-		return Collections.unmodifiableMap(out);
-	}
-
-	private static Map<String, List<String>> loadCharacterSkills() {
-		JsonObject root = read(SKILLS_RESOURCE);
-		JsonArray rows = array(root, "characters", "skills.json");
-		Map<String, List<String>> out = new LinkedHashMap<>();
-		for (JsonElement element : rows) {
-			JsonObject row = element.getAsJsonObject();
-			String id = string(row, "id", "character");
-			List<String> ids = new java.util.ArrayList<>();
-			for (JsonElement skill : array(row, "skills", id)) {
-				String skillId = skill.getAsString();
-				if (!SKILLS.containsKey(skillId)) {
-					throw new IllegalStateException("character " + id + " references unknown skill " + skillId);
-				}
-				if (!SKILLS.get(skillId).owner().equals(id)) {
-					throw new IllegalStateException("skill " + skillId + " is owned by "
-							+ SKILLS.get(skillId).owner() + ", not " + id);
-				}
-				ids.add(skillId);
-			}
-			out.put(id, List.copyOf(ids));
 		}
 		return Collections.unmodifiableMap(out);
 	}
@@ -583,6 +590,13 @@ public final class GameplayData {
 					throw new IllegalStateException("skill " + skillId + " is owned by " + def.owner()
 							+ ", not " + id);
 				}
+			}
+			if (skills.size() != 2) {
+				throw new IllegalStateException("character " + id
+						+ " must declare exactly 2 skills, got " + skills.size());
+			}
+			if (new java.util.HashSet<>(skills).size() != skills.size()) {
+				throw new IllegalStateException("character " + id + " declares a duplicate skill");
 			}
 
 			List<String> assets = new java.util.ArrayList<>();
@@ -616,6 +630,17 @@ public final class GameplayData {
 			if (out.putIfAbsent(id, def) != null) {
 				throw new IllegalStateException("duplicate character id in " + CHARACTERS_RESOURCE + ": " + id);
 			}
+		}
+		Set<String> referenced = new java.util.HashSet<>();
+		for (CharacterDefinition def : out.values()) {
+			for (String skillId : def.skills()) {
+				if (!referenced.add(skillId)) {
+					throw new IllegalStateException("skill " + skillId + " is listed by more than one character");
+				}
+			}
+		}
+		if (referenced.size() != SKILLS.size() || !referenced.containsAll(SKILLS.keySet())) {
+			throw new IllegalStateException("skills.json and characters.json skill ownership do not match");
 		}
 		if (out.isEmpty()) {
 			throw new IllegalStateException(CHARACTERS_RESOURCE + " has no characters");

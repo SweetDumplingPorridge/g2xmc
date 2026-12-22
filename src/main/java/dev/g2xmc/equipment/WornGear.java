@@ -107,6 +107,18 @@ public final class WornGear {
 		return snapshot(player).attributes();
 	}
 
+	/** Number of formal defence pieces in the four mapped vanilla armour slots. */
+	public static int armorPieceCount(Player player) {
+		Objects.requireNonNull(player, "player");
+		int count = 0;
+		for (EquipmentSlot slot : VANILLA_SLOTS) {
+			if (acceptedVanillaId(slot, player.getItemBySlot(slot)) > 0) {
+				count++;
+			}
+		}
+		return count;
+	}
+
 	private static List<WornPiece> wornPieces(Player player) {
 		List<WornPiece> pieces = new ArrayList<>();
 

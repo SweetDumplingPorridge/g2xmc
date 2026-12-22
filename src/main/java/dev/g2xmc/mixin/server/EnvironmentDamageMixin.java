@@ -7,6 +7,7 @@ import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import dev.g2xmc.combat.CombatState;
 import dev.g2xmc.combat.DamageKind;
 import dev.g2xmc.combat.G2Armor;
+import dev.g2xmc.skill.KitRuntime;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.DamageTypeTags;
@@ -29,9 +30,13 @@ public abstract class EnvironmentDamageMixin {
 				|| !CombatState.isActive(player.getUUID())) {
 			return amount;
 		}
-		double multiplier = G2Armor.environmentalMultiplier(player);
+		if (KitRuntime.invulnerable(player, source)) {
+			return 0.0f;
+		}
+		double multiplier = G2Armor.environmentalMultiplier(player)
+				* dev.g2xmc.combat.DamagePipeline.incomingDamageMultiplier(player);
 		if (source.is(net.minecraft.world.damagesource.DamageTypes.FALL)) {
-			multiplier *= Math.max(0.0, 1 + dev.g2xmc.talent.TalentModifiers.effect(player, "s02_fall_DMG_gain%"));
+			multiplier *= G2Armor.fallDamageMultiplier(player);
 		}
 		return (float) (amount * multiplier);
 	}

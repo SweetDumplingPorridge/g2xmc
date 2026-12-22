@@ -1,14 +1,15 @@
 package dev.g2xmc.data;
 
 /**
- * One skill definition. Only {@code id/name/owner/cooldownTicks} are consumed by
- * the current runtime; the remaining fields mirror the original
- * {@code table_spell_data} schema so the data stays aligned with G2 while the
- * deeper progression system is still out of scope.
+ * One skill definition. Every character action resolves directly to a skill row:
+ * {@code id/name/owner/cooldownTicks} drive the runtime, {@code description}
+ * carries the plan text, and the remaining fields mirror the original
+ * {@code table_spell_data} schema.
  */
 public record SkillDefinition(
 		String id,
 		String name,
+		String description,
 		String owner,
 		int cooldownTicks,
 		int cost,

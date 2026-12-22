@@ -12,8 +12,8 @@ import java.util.List;
  * two keep {@code formula == null} instead of inventing a number — the code then
  * falls back to the documented generic formula.
  *
- * @param passive       passive implementation id (see {@code Characters.applyPassive})
- * @param skills        R/V skill ids, resolved from {@code skills.json}
+ * @param passive       passive implementation id (for example {@code aya_passive})
+ * @param skills        active/ultimate skill ids in slot order, resolved from {@code skills.json}
  * @param sidearm       weapon definition ids the sidearm slot accepts for this character
  * @param sourceAssets  original blueprint assets, for provenance only
  * @param skillDamage   decoded skill-damage formula, or {@code null} when UNKNOWN

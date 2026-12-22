@@ -1,6 +1,7 @@
 package dev.g2xmc.equipment;
 
 import dev.g2xmc.noise.NoiseKind;
+import dev.g2xmc.character.CharacterPassives;
 import dev.g2xmc.player.CharacterState;
 import dev.g2xmc.player.EffectiveStats;
 import dev.g2xmc.player.Profiles;
@@ -56,6 +57,7 @@ public final class GearAwareness {
 				+ TalentModifiers.effect(state, "S_21noise_DEF_gain%");
 		if (kind == NoiseKind.FIRE) gain += TalentModifiers.effect(state, "S_21_noise_gun_gain%");
 		if (player.isShiftKeyDown()) gain += TalentModifiers.effect(state, "S_21_noise_crouch_gain%");
+		gain -= CharacterPassives.actionNoiseReduction(player);
 		return noiseFactor(gain);
 	}
 
@@ -65,7 +67,8 @@ public final class GearAwareness {
 			return 1.0;
 		}
 		return visionFactor(GearBonus.value(serverPlayer, CONCEALMENT_CHANNEL)
-				+ TalentModifiers.effect(serverPlayer, "S_21_hide_gain%"));
+				+ TalentModifiers.effect(serverPlayer, "S_21_hide_gain%")
+				+ CharacterPassives.concealmentGain(serverPlayer));
 	}
 
 	static double noiseFactor(double rawChannelValue) {

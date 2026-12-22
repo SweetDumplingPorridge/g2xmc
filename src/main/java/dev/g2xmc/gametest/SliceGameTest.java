@@ -127,8 +127,8 @@ public final class SliceGameTest {
 		profile.active = "mmj";
 		Characters.applyPassive(player);
 		double health = player.getAttributeValue(Attributes.MAX_HEALTH);
-		if (Math.abs(health - 24.0) > 0.001) {
-			throw new AssertionError("mmj max health should be 24, was " + health);
+		if (Math.abs(health - 20.0) > 0.001) {
+			throw new AssertionError("mmj max health should be 20, was " + health);
 		}
 		helper.succeed();
 	}
@@ -136,12 +136,13 @@ public final class SliceGameTest {
 	@GameTest(maxTicks = 60)
 	public void skillRespectsCooldown(GameTestHelper helper) {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
-		Profiles.get(player).active = "aya";
-		dev.g2xmc.skill.SkillProgression.unlock(player, "wind_dash");
+		Profiles.get(player).active = "nue";
+		dev.g2xmc.skill.SkillProgression.unlock(player, "nue_active");
 
 		dev.g2xmc.skill.SkillTargetingGameTest.faceOpenLane(helper, player);
-		boolean first = SkillExecutor.cast(player, "wind_dash");
-		boolean second = SkillExecutor.cast(player, "wind_dash");
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		boolean first = SkillExecutor.cast(player, "nue_active");
+		boolean second = SkillExecutor.cast(player, "nue_active");
 
 		if (!first || second) {
 			throw new AssertionError("cooldown not enforced (first=" + first + ", second=" + second + ")");
@@ -156,18 +157,18 @@ public final class SliceGameTest {
 		PlayerProfile profile = Profiles.get(player);
 
 		int before = profile.current().skillPoints;
-		var first = dev.g2xmc.skill.SkillProgression.unlock(player, "wind_dash");
+		var first = dev.g2xmc.skill.SkillProgression.unlock(player, "aya_active");
 		if (first != dev.g2xmc.skill.SkillProgression.Result.UNLOCKED) {
 			throw new AssertionError("expected UNLOCKED, got " + first);
 		}
 		if (profile.current().skillPoints != before - 1) {
 			throw new AssertionError("skill point not spent");
 		}
-		if (!dev.g2xmc.skill.SkillProgression.isUnlocked(player, "wind_dash")) {
+		if (!dev.g2xmc.skill.SkillProgression.isUnlocked(player, "aya_active")) {
 			throw new AssertionError("skill still locked after unlock");
 		}
 
-		var again = dev.g2xmc.skill.SkillProgression.unlock(player, "wind_dash");
+		var again = dev.g2xmc.skill.SkillProgression.unlock(player, "aya_active");
 		if (again != dev.g2xmc.skill.SkillProgression.Result.ALREADY_UNLOCKED) {
 			throw new AssertionError("second unlock should be ALREADY_UNLOCKED");
 		}
@@ -651,6 +652,7 @@ public final class SliceGameTest {
 	@GameTest(maxTicks = 60)
 	public void combatWeaponSlotFiresWithoutHoldingTheGun(GameTestHelper helper) {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		useOrdinaryGunCharacter(player);
 		player.getInventory().clearContent();
 
 		ItemStack pistol = new ItemStack(G2Items.LIGHT_PISTOL);
@@ -688,6 +690,7 @@ public final class SliceGameTest {
 	@GameTest(maxTicks = 60)
 	public void combatReloadDrawsFromTheWeaponReserve(GameTestHelper helper) {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		useOrdinaryGunCharacter(player);
 		player.getInventory().clearContent();
 		// The mock player is creative, and a creative reload is free by design.
 		// Turn the flag off so the reserve accounting below is the survival path.
@@ -732,6 +735,7 @@ public final class SliceGameTest {
 	@GameTest(maxTicks = 60)
 	public void reloadTopsUpOnlyTheMissingRounds(GameTestHelper helper) {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		useOrdinaryGunCharacter(player);
 		player.getInventory().clearContent();
 		player.getAbilities().instabuild = false;
 
@@ -862,6 +866,7 @@ public final class SliceGameTest {
 	@GameTest(maxTicks = 60)
 	public void changingAWeaponUnloadsItsReserveAutomatically(GameTestHelper helper) {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		useOrdinaryGunCharacter(player);
 		player.getInventory().clearContent();
 		PlayerProfile profile = Profiles.get(player);
 		profile.scrap = 0;
@@ -1038,7 +1043,7 @@ public final class SliceGameTest {
 	/**
 	 * The sidearm never runs out of rounds (PLAN.md section 8.5).
 	 *
-	 * <p>Slot identity is what makes it unlimited, not the weapon: the same camera
+	 * <p>Slot identity is what makes it unlimited, not the weapon: the same light pistol
 	 * in a main slot does spend its reserve.
 	 */
 	@GameTest(maxTicks = 60)
@@ -1046,23 +1051,23 @@ public final class SliceGameTest {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
 		player.getInventory().clearContent();
 		player.getAbilities().instabuild = false;
-		Profiles.get(player).active = "aya";
+		useOrdinaryGunCharacter(player);
 
-		ItemStack camera = new ItemStack(G2Items.CAMERA);
-		camera.set(G2Components.MAGAZINE, 0);
-		WeaponReserve.set(camera, 0);
+		ItemStack sidearmPistol = new ItemStack(G2Items.LIGHT_PISTOL);
+		sidearmPistol.set(G2Components.MAGAZINE, 0);
+		WeaponReserve.set(sidearmPistol, 0);
 		helper.assertTrue(dev.g2xmc.combat.WeaponSlots.assign(player,
-				dev.g2xmc.combat.WeaponLoadout.SIDEARM, camera),
-				"the camera is aya's sidearm");
+				dev.g2xmc.combat.WeaponLoadout.SIDEARM, sidearmPistol),
+				"the light pistol is mmj's sidearm");
 		helper.assertTrue(dev.g2xmc.combat.WeaponSlots.reload(player,
 				dev.g2xmc.combat.WeaponLoadout.SIDEARM),
 				"the sidearm must reload from an unlimited reserve");
 		ItemStack racked = Profiles.get(player).loadout.get(dev.g2xmc.combat.WeaponLoadout.SIDEARM);
 		helper.assertTrue(racked.getOrDefault(G2Components.MAGAZINE, -1)
-				== GameplayData.weapon("camera").mc().magazine(), "the sidearm magazine must be full");
+				== GameplayData.weapon("light_pistol").mc().magazine(), "the sidearm magazine must be full");
 
 		// The same gun in a main slot obeys the finite reserve.
-		ItemStack drained = new ItemStack(G2Items.CAMERA);
+		ItemStack drained = new ItemStack(G2Items.LIGHT_PISTOL);
 		drained.set(G2Components.MAGAZINE, 0);
 		WeaponReserve.set(drained, 0);
 		helper.assertTrue(dev.g2xmc.combat.WeaponSlots.assign(player, 0, drained),
@@ -1076,6 +1081,7 @@ public final class SliceGameTest {
 	@GameTest(maxTicks = 60)
 	public void dualWieldReservesStayIndependent(GameTestHelper helper) {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		useOrdinaryGunCharacter(player);
 		player.getInventory().clearContent();
 		player.getAbilities().instabuild = false;
 
@@ -1176,6 +1182,12 @@ public final class SliceGameTest {
 	 * connection, so the snapshot send inside {@code setCombat} NPEs. This places
 	 * an explicitly-moded player the same way the stock helper does.
 	 */
+	/** Mock login already gave Aya a camera. Park it through the real normalization path. */
+	private static void useOrdinaryGunCharacter(ServerPlayer player) {
+		Profiles.get(player).active = "mmj";
+		dev.g2xmc.character.CharacterSwitch.normalizeSidearm(player);
+	}
+
 	private static ServerPlayer combatTestPlayer(GameTestHelper helper,
 			net.minecraft.world.level.GameType gameType) {
 		ServerPlayer probe = helper.makeMockServerPlayerInLevel();
@@ -1366,6 +1378,7 @@ public final class SliceGameTest {
 	@GameTest(maxTicks = 60)
 	public void cyclingAfterSheathingDrawsAndSendsExactlyOneSync(GameTestHelper helper) {
 		ServerPlayer player = combatTestPlayer(helper, net.minecraft.world.level.GameType.SURVIVAL);
+		useOrdinaryGunCharacter(player);
 		player.getInventory().clearContent();
 		dev.g2xmc.combat.WeaponSlots.assign(player, 0,
 				new net.minecraft.world.item.ItemStack(dev.g2xmc.registry.G2Items.LIGHT_PISTOL));
@@ -1941,6 +1954,7 @@ public final class SliceGameTest {
 	@GameTest(maxTicks = 40)
 	public void assigningAWeaponSlotExchangesInsteadOfDuplicating(GameTestHelper helper) {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		useOrdinaryGunCharacter(player);
 		player.getInventory().clearContent();
 
 		ItemStack first = new ItemStack(G2Items.LIGHT_PISTOL);
@@ -1949,14 +1963,14 @@ public final class SliceGameTest {
 
 		// B5 gave slots admission rules, so the exchange is exercised with a second
 		// gun rather than with ammo (ammo would now be refused by a main slot).
-		ItemStack second = new ItemStack(G2Items.CAMERA);
+		ItemStack second = new ItemStack(G2Items.AR);
 		second.set(G2Components.MAGAZINE, 3);
 		player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, second);
 		helper.assertTrue(dev.g2xmc.combat.WeaponSlots.assignHeld(player, 0), "assignHeld should swap");
 
 		helper.assertTrue(player.getMainHandItem().is(G2Items.LIGHT_PISTOL),
 				"the previous slot contents must come back to the hand");
-		helper.assertTrue(Profiles.get(player).loadout.get(0).is(G2Items.CAMERA),
+		helper.assertTrue(Profiles.get(player).loadout.get(0).is(G2Items.AR),
 				"the held item must end up in the slot");
 		helper.assertTrue(
 				Profiles.get(player).loadout.get(0).getOrDefault(G2Components.MAGAZINE, -1) == 3,
@@ -2089,8 +2103,8 @@ public final class SliceGameTest {
 		helper.assertTrue("mmj".equals(Profiles.get(player).active), "active character not updated");
 
 		double health = player.getAttributeValue(Attributes.MAX_HEALTH);
-		helper.assertTrue(Math.abs(health - 24.0) < 0.001,
-				"mmj's +4 HP passive was not applied after switching, health=" + health);
+		helper.assertTrue(Math.abs(health - 20.0) < 0.001,
+				"mmj should keep vanilla base health after switching, health=" + health);
 		helper.assertTrue(player.getAttributeValue(Attributes.MOVEMENT_SPEED) < ayaSpeed,
 				"aya's speed passive must be removed when switching away");
 		helper.succeed();
@@ -2122,8 +2136,8 @@ public final class SliceGameTest {
 
 		// Unlock both aya skills (2 points), then switch away and back.
 		Profiles.get(player).current().skillPoints = 5;
-		dev.g2xmc.skill.SkillProgression.unlock(player, "wind_dash");
-		dev.g2xmc.skill.SkillProgression.unlock(player, "wind_blade");
+		dev.g2xmc.skill.SkillProgression.unlock(player, "aya_active");
+		dev.g2xmc.skill.SkillProgression.unlock(player, "aya_ultimate");
 		int before = Profiles.get(player).of("aya").skillPoints;
 		int spent = 5 - before;
 		helper.assertTrue(spent == 2, "expected 2 points spent, was " + spent);
@@ -2134,7 +2148,7 @@ public final class SliceGameTest {
 		var aya = Profiles.get(player).of("aya");
 		helper.assertTrue(aya.skillPoints == before + 2,
 				"switching back must refund the 2 spent points, got " + aya.skillPoints + " (was " + before + ")");
-		helper.assertTrue(aya.skillLevel("wind_dash") == 0,
+		helper.assertTrue(aya.skillLevel("aya_active") == 0,
 				"the design resets skill levels on switch, so the refund is not a free unlock");
 		helper.succeed();
 	}
@@ -3542,6 +3556,7 @@ public final class SliceGameTest {
 	@GameTest(maxTicks = 60)
 	public void configuredRollSettingsChangeTheMoveAndCooldown(GameTestHelper helper) {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		useOrdinaryGunCharacter(player);
 		try {
 			dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
 			dev.g2xmc.combat.CombatResources.refill(player, true);
@@ -3902,6 +3917,7 @@ public final class SliceGameTest {
 	@GameTest(maxTicks = 60)
 	public void fullPainBarStaggersAndBlocksFiring(GameTestHelper helper) {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		useOrdinaryGunCharacter(player);
 		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
 		dev.g2xmc.combat.CombatResources.refill(player, true);
 
@@ -3960,6 +3976,7 @@ public final class SliceGameTest {
 	@GameTest(maxTicks = 80)
 	public void recoilKicksTheViewUpAndThenRecovers(GameTestHelper helper) {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		useOrdinaryGunCharacter(player);
 		player.getInventory().clearContent();
 		player.setXRot(0.0f);
 		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
@@ -4040,6 +4057,7 @@ public final class SliceGameTest {
 	@GameTest(maxTicks = 80)
 	public void swapGateBlocksFireUntilTheDrawFinishes(GameTestHelper helper) {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		useOrdinaryGunCharacter(player);
 		player.getInventory().clearContent();
 		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
 
@@ -4072,6 +4090,7 @@ public final class SliceGameTest {
 	@GameTest(maxTicks = 40)
 	public void slotsEnforceTheirAdmissionRules(GameTestHelper helper) {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		useOrdinaryGunCharacter(player);
 		player.getInventory().clearContent();
 		String character = Profiles.get(player).active;
 		java.util.List<String> sidearms = dev.g2xmc.combat.WeaponSlots.allowedSidearms(player);
@@ -4108,6 +4127,7 @@ public final class SliceGameTest {
 	@GameTest(maxTicks = 60)
 	public void rollAndSlideSpendStamina(GameTestHelper helper) {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		useOrdinaryGunCharacter(player);
 		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
 		dev.g2xmc.combat.CombatResources.refill(player, true);
 
@@ -4142,6 +4162,7 @@ public final class SliceGameTest {
 	@GameTest(maxTicks = 60)
 	public void quickMeleeHitsAndCostsStamina(GameTestHelper helper) {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		useOrdinaryGunCharacter(player);
 		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
 		dev.g2xmc.combat.CombatResources.refill(player, true);
 
@@ -4235,6 +4256,7 @@ public final class SliceGameTest {
 	@GameTest(maxTicks = 60)
 	public void disconnectExitDropsHandlingState(GameTestHelper helper) {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		useOrdinaryGunCharacter(player);
 		player.getInventory().clearContent();
 		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
 		equipAndDraw(player, 0, G2Items.LIGHT_PISTOL);
@@ -4276,6 +4298,7 @@ public final class SliceGameTest {
 	@GameTest(maxTicks = 60)
 	public void gunshotKeepsItsRangedCategory(GameTestHelper helper) {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		useOrdinaryGunCharacter(player);
 		ServerLevel level = helper.getLevel();
 
 		// 1. The mapping itself.
@@ -4391,21 +4414,21 @@ public final class SliceGameTest {
 	public void switchingCharacterReturnsAnIncompatibleSidearm(GameTestHelper helper) {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
 		player.getInventory().clearContent();
-		Profiles.get(player).active = "aya";
+		useOrdinaryGunCharacter(player);
 
-		// aya's sidearm is the camera; ten's is the revolver, so the sets disjoint.
-		ItemStack camera = new ItemStack(G2Items.CAMERA);
+		// mmj's sidearm is the pistol; ten's is the revolver, so the sets disjoint.
+		ItemStack pistol = new ItemStack(G2Items.LIGHT_PISTOL);
 		helper.assertTrue(dev.g2xmc.combat.WeaponSlots.assign(player,
-				dev.g2xmc.combat.WeaponLoadout.SIDEARM, camera), "the camera is aya's sidearm");
+				dev.g2xmc.combat.WeaponLoadout.SIDEARM, pistol), "the pistol is mmj's sidearm");
 
 		var result = dev.g2xmc.character.CharacterSwitch.switchTo(player, "ten", false);
 		helper.assertTrue(result == dev.g2xmc.character.CharacterSwitch.Result.SWITCHED,
 				"the switch should succeed when the inventory has room, got " + result);
 		helper.assertTrue("ten".equals(Profiles.get(player).active), "the character did not change");
-		helper.assertTrue(Profiles.get(player).loadout.get(dev.g2xmc.combat.WeaponLoadout.SIDEARM).isEmpty(),
+		helper.assertTrue(Profiles.get(player).loadout.get(dev.g2xmc.combat.WeaponLoadout.SIDEARM).is(G2Items.REVOLVE),
 				"the incompatible sidearm must leave the rack");
-		helper.assertTrue(player.getInventory().contains(new ItemStack(G2Items.CAMERA)),
-				"the camera must be in the inventory, not lost");
+		helper.assertTrue(player.getInventory().contains(new ItemStack(G2Items.LIGHT_PISTOL)),
+				"the pistol must be in the inventory, not lost");
 		helper.succeed();
 	}
 
@@ -4414,24 +4437,24 @@ public final class SliceGameTest {
 	public void switchingCharacterRefusesWithoutInventoryRoom(GameTestHelper helper) {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
 		player.getInventory().clearContent();
-		Profiles.get(player).active = "aya";
+		useOrdinaryGunCharacter(player);
 		Profiles.get(player).of("ten").skillPoints = 7;
-		// Fill every inventory slot so the camera has nowhere to go.
+		// Fill every inventory slot so the pistol has nowhere to go.
 		for (int i = 0; i < player.getInventory().getContainerSize(); i++) {
 			player.getInventory().setItem(i, new ItemStack(G2Items.AMMO_LIGHT, 1));
 		}
 		helper.assertTrue(player.getInventory().getFreeSlot() < 0, "the inventory should be full");
 
 		helper.assertTrue(dev.g2xmc.combat.WeaponSlots.assign(player,
-				dev.g2xmc.combat.WeaponLoadout.SIDEARM, new ItemStack(G2Items.CAMERA)),
-				"the camera is aya's sidearm");
+				dev.g2xmc.combat.WeaponLoadout.SIDEARM, new ItemStack(G2Items.LIGHT_PISTOL)),
+				"the pistol is mmj's sidearm");
 
 		var result = dev.g2xmc.character.CharacterSwitch.switchTo(player, "ten", false);
 		helper.assertTrue(result == dev.g2xmc.character.CharacterSwitch.Result.SIDEARM_NO_SPACE,
 				"the switch must be refused with a full inventory, got " + result);
-		helper.assertTrue("aya".equals(Profiles.get(player).active), "the character changed anyway");
+		helper.assertTrue("mmj".equals(Profiles.get(player).active), "the character changed anyway");
 		helper.assertTrue(Profiles.get(player).loadout.get(dev.g2xmc.combat.WeaponLoadout.SIDEARM)
-				.is(G2Items.CAMERA), "the sidearm must stay on the rack when it cannot be returned");
+				.is(G2Items.LIGHT_PISTOL), "the sidearm must stay on the rack when it cannot be returned");
 		helper.assertTrue(Profiles.get(player).of("ten").skillPoints == 7,
 				"a refused switch must not refund or spend points");
 		helper.succeed();
@@ -4472,8 +4495,9 @@ public final class SliceGameTest {
 		player.getInventory().clearContent();
 		PlayerProfile profile = Profiles.get(player);
 		profile.active = "aya";
-		helper.assertTrue(dev.g2xmc.combat.WeaponSlots.assign(player,
-				dev.g2xmc.combat.WeaponLoadout.SIDEARM, new ItemStack(G2Items.CAMERA)), "assign failed");
+		dev.g2xmc.character.CharacterSwitch.normalizeSidearm(player);
+		helper.assertTrue(profile.loadout.get(dev.g2xmc.combat.WeaponLoadout.SIDEARM).is(G2Items.CAMERA),
+				"aya must receive her locked camera");
 
 		var ops = com.mojang.serialization.JsonOps.INSTANCE;
 		var json = PlayerProfile.CODEC.encodeStart(ops, profile).getOrThrow().getAsJsonObject();
@@ -4495,18 +4519,18 @@ public final class SliceGameTest {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
 		player.getInventory().clearContent();
 		PlayerProfile profile = Profiles.get(player);
-		// ten's sidearm is the revolver; the camera is aya's.
+		// ten's sidearm is the revolver; the pistol is mmj's.
 		profile.active = "ten";
 		profile.loadout = profile.loadout.with(dev.g2xmc.combat.WeaponLoadout.SIDEARM,
-				new ItemStack(G2Items.CAMERA));
+				new ItemStack(G2Items.LIGHT_PISTOL));
 
 		var result = dev.g2xmc.character.CharacterSwitch.normalizeSidearm(player);
 		helper.assertTrue(result == dev.g2xmc.character.CharacterSwitch.NormalizeResult.RETURNED,
 				"a stale sidearm must be handed back, got " + result);
-		helper.assertTrue(profile.loadout.get(dev.g2xmc.combat.WeaponLoadout.SIDEARM).isEmpty(),
+		helper.assertTrue(profile.loadout.get(dev.g2xmc.combat.WeaponLoadout.SIDEARM).is(G2Items.REVOLVE),
 				"the rack must be clean afterwards");
-		helper.assertTrue(player.getInventory().contains(new ItemStack(G2Items.CAMERA)),
-				"the camera must be in the inventory, not lost");
+		helper.assertTrue(player.getInventory().contains(new ItemStack(G2Items.LIGHT_PISTOL)),
+				"the pistol must be in the inventory, not lost");
 		helper.succeed();
 	}
 
@@ -4518,14 +4542,14 @@ public final class SliceGameTest {
 		PlayerProfile profile = Profiles.get(player);
 		profile.active = "ten";
 		profile.loadout = profile.loadout.with(dev.g2xmc.combat.WeaponLoadout.SIDEARM,
-				new ItemStack(G2Items.CAMERA));
+				new ItemStack(G2Items.LIGHT_PISTOL));
 		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
 		helper.assertTrue(dev.g2xmc.combat.WeaponSwap.activeSlot(player) == dev.g2xmc.combat.WeaponLoadout.SIDEARM,
 				"the test needs the illegal slot to be the selected one");
 
 		helper.assertFalse(dev.g2xmc.combat.WeaponSlots.fire(player,
 				dev.g2xmc.combat.WeaponLoadout.SIDEARM), "an illegal sidearm must not fire");
-		helper.assertTrue(profile.loadout.get(dev.g2xmc.combat.WeaponLoadout.SIDEARM).isEmpty(),
+		helper.assertTrue(profile.loadout.get(dev.g2xmc.combat.WeaponLoadout.SIDEARM).is(G2Items.REVOLVE),
 				"the refused shot must hand the gun back so the rack converges");
 		helper.succeed();
 	}
@@ -5028,23 +5052,28 @@ public final class SliceGameTest {
 		helper.succeed();
 	}
 
-	/** Skill cooldowns are keyed by player UUID and would otherwise carry into the next world. */
+	/** Server cleanup must not discard player-attached cooldowns or copy them to another player. */
 	@GameTest(maxTicks = 60)
-	public void skillCooldownsDoNotOutliveTheServer(GameTestHelper helper) {
+	public void skillCooldownsSurviveRuntimeCleanupAndStayPlayerScoped(GameTestHelper helper) {
 		ServerLevel level = helper.getLevel();
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
-		Profiles.get(player).active = "aya";
-		dev.g2xmc.skill.SkillProgression.unlock(player, "wind_dash");
+		Profiles.get(player).active = "nue";
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		dev.g2xmc.skill.SkillProgression.unlock(player, "nue_active");
 
 		dev.g2xmc.skill.SkillTargetingGameTest.faceOpenLane(helper, player);
-		helper.assertTrue(SkillExecutor.cast(player, "wind_dash"), "the first cast should succeed");
-		helper.assertTrue(SkillExecutor.remaining(player, "wind_dash") > 0,
+		helper.assertTrue(SkillExecutor.cast(player, "nue_active"), "the first cast should succeed");
+		helper.assertTrue(SkillExecutor.remaining(player, "nue_active") > 0,
 				"no cooldown recorded, the reset below would pass vacuously");
 
+		long recorded = SkillExecutor.remaining(player, "nue_active");
 		ServerState.reset(level.getServer());
 
-		helper.assertTrue(SkillExecutor.remaining(player, "wind_dash") == 0,
-				"cooldown survived the server stop: a new world would start on cooldown");
+		helper.assertTrue(SkillExecutor.remaining(player, "nue_active") == recorded,
+				"runtime cleanup erased persistent cooldown");
+		ServerPlayer other = helper.makeMockServerPlayerInLevel();
+		Profiles.get(other).active = "nue";
+		helper.assertTrue(SkillExecutor.remaining(other, "nue_active") == 0, "cooldown leaked to another player");
 		helper.succeed();
 	}
 
@@ -5057,19 +5086,20 @@ public final class SliceGameTest {
 	@GameTest(maxTicks = 60)
 	public void joinResyncsLiveCooldowns(GameTestHelper helper) {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
-		Profiles.get(player).active = "aya";
-		dev.g2xmc.skill.SkillProgression.unlock(player, "wind_dash");
+		Profiles.get(player).active = "nue";
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		dev.g2xmc.skill.SkillProgression.unlock(player, "nue_active");
 
 		helper.assertTrue(SkillExecutor.remainingCooldowns(player).isEmpty(),
 				"nothing is cooling down yet, so nothing should be queued for the client");
 
 		dev.g2xmc.skill.SkillTargetingGameTest.faceOpenLane(helper, player);
-		helper.assertTrue(SkillExecutor.cast(player, "wind_dash"), "the first cast should succeed");
+		helper.assertTrue(SkillExecutor.cast(player, "nue_active"), "the first cast should succeed");
 		var pending = SkillExecutor.remainingCooldowns(player);
-		helper.assertTrue(pending.containsKey("wind_dash"),
+		helper.assertTrue(pending.containsKey("nue_active"),
 				"a live cooldown was not queued: the HUD would show it as ready after a relog");
-		helper.assertTrue(pending.get("wind_dash") > 0, "the queued cooldown carries no ticks");
-		helper.assertFalse(pending.containsKey("wind_blade"),
+		helper.assertTrue(pending.get("nue_active") > 0, "the queued cooldown carries no ticks");
+		helper.assertFalse(pending.containsKey("nue_ultimate"),
 				"a ready skill must not be queued as cooling down");
 		helper.succeed();
 	}
@@ -5078,17 +5108,18 @@ public final class SliceGameTest {
 	@GameTest(maxTicks = 60)
 	public void specialFeastFoodWithoutTalentLeavesCooldownAndClientAlone(GameTestHelper helper) {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
-		Profiles.get(player).active = "aya";
-		dev.g2xmc.skill.SkillProgression.unlock(player, "wind_dash");
+		Profiles.get(player).active = "nue";
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		dev.g2xmc.skill.SkillProgression.unlock(player, "nue_active");
 		dev.g2xmc.skill.SkillTargetingGameTest.faceOpenLane(helper, player);
-		helper.assertTrue(SkillExecutor.cast(player, "wind_dash"), "the first cast should succeed");
-		long before = SkillExecutor.remaining(player, "wind_dash");
+		helper.assertTrue(SkillExecutor.cast(player, "nue_active"), "the first cast should succeed");
+		long before = SkillExecutor.remaining(player, "nue_active");
 		helper.assertTrue(before > 0, "fixture needs a live cooldown");
 		MockConnection.drainOutbound(player);
 
 		SkillExecutor.onSpecialFoodConsumed(player);
 
-		helper.assertTrue(SkillExecutor.remaining(player, "wind_dash") == before,
+		helper.assertTrue(SkillExecutor.remaining(player, "nue_active") == before,
 				"without special_003 the food must not shorten the cooldown");
 		boolean sent = false;
 		for (Object message : MockConnection.drainOutbound(player)) {
@@ -5106,30 +5137,31 @@ public final class SliceGameTest {
 	public void specialFeastFoodShortensLiveCooldownsAndSyncs(GameTestHelper helper) {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
 		PlayerProfile profile = Profiles.get(player);
-		profile.active = "aya";
+		profile.active = "nue";
 		profile.current().talents.put(SkillExecutor.SPECIAL_FEAST_TALENT_ID, 1);
-		dev.g2xmc.skill.SkillProgression.unlock(player, "wind_dash");
-		dev.g2xmc.skill.SkillProgression.unlock(player, "wind_blade");
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		dev.g2xmc.skill.SkillProgression.unlock(player, "nue_active");
+		dev.g2xmc.skill.SkillProgression.unlock(player, "nue_ultimate");
 		dev.g2xmc.skill.SkillTargetingGameTest.faceOpenLane(helper, player);
-		helper.assertTrue(SkillExecutor.cast(player, "wind_dash"), "wind_dash cast failed");
-		helper.assertTrue(SkillExecutor.cast(player, "wind_blade"), "wind_blade cast failed");
+		helper.assertTrue(SkillExecutor.cast(player, "nue_active"), "nue_active cast failed");
+		helper.assertTrue(SkillExecutor.cast(player, "nue_ultimate"), "nue_ultimate cast failed");
 
-		long dashBefore = SkillExecutor.remaining(player, "wind_dash");
-		long bladeBefore = SkillExecutor.remaining(player, "wind_blade");
-		int dashReduction = SkillExecutor.specialFeastCooldownReduction(
-				dev.g2xmc.skill.Skills.of("wind_dash").cooldownTicks());
-		int bladeReduction = SkillExecutor.specialFeastCooldownReduction(
-				dev.g2xmc.skill.Skills.of("wind_blade").cooldownTicks());
+		long activeBefore = SkillExecutor.remaining(player, "nue_active");
+		long ultimateBefore = SkillExecutor.remaining(player, "nue_ultimate");
+		int activeReduction = SkillExecutor.specialFeastCooldownReduction(
+				dev.g2xmc.skill.Skills.of("nue_active").cooldownTicks());
+		int ultimateReduction = SkillExecutor.specialFeastCooldownReduction(
+				dev.g2xmc.skill.Skills.of("nue_ultimate").cooldownTicks());
 		MockConnection.drainOutbound(player);
 
 		SkillExecutor.onSpecialFoodConsumed(player);
 
-		long dashAfter = SkillExecutor.remaining(player, "wind_dash");
-		long bladeAfter = SkillExecutor.remaining(player, "wind_blade");
-		helper.assertTrue(dashAfter == dashBefore - dashReduction,
-				"wind_dash should shorten by " + dashReduction + ", was " + dashBefore + " -> " + dashAfter);
-		helper.assertTrue(bladeAfter == bladeBefore - bladeReduction,
-				"wind_blade should shorten by " + bladeReduction + ", was " + bladeBefore + " -> " + bladeAfter);
+		long activeAfter = SkillExecutor.remaining(player, "nue_active");
+		long ultimateAfter = SkillExecutor.remaining(player, "nue_ultimate");
+		helper.assertTrue(activeAfter == activeBefore - activeReduction,
+				"nue_active should shorten by " + activeReduction + ", was " + activeBefore + " -> " + activeAfter);
+		helper.assertTrue(ultimateAfter == ultimateBefore - ultimateReduction,
+				"nue_ultimate should shorten by " + ultimateReduction + ", was " + ultimateBefore + " -> " + ultimateAfter);
 
 		java.util.Map<String, Integer> synced = new java.util.HashMap<>();
 		for (Object message : MockConnection.drainOutbound(player)) {
@@ -5138,11 +5170,11 @@ public final class SliceGameTest {
 				synced.put(payload.skillId(), payload.ticks());
 			}
 		}
-		helper.assertTrue(synced.getOrDefault("wind_dash", -1) == (int) dashAfter,
-				"wind_dash sync ticks wrong: " + synced);
-		helper.assertTrue(synced.getOrDefault("wind_blade", -1) == (int) bladeAfter,
-				"wind_blade sync ticks wrong: " + synced);
-		helper.assertTrue(synced.size() == 2, "only the two live active skills may be synced: " + synced);
+		helper.assertTrue(synced.getOrDefault("nue_active", -1) == (int) activeAfter,
+				"nue_active sync ticks wrong: " + synced);
+		helper.assertTrue(synced.getOrDefault("nue_ultimate", -1) == (int) ultimateAfter,
+				"nue_ultimate sync ticks wrong: " + synced);
+		helper.assertTrue(synced.size() == 2, "only the two live actions may be synced: " + synced);
 		helper.succeed();
 	}
 
@@ -5151,27 +5183,32 @@ public final class SliceGameTest {
 	public void specialFeastFoodOnlyTouchesActiveCharacterCooldowns(GameTestHelper helper) {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
 		PlayerProfile profile = Profiles.get(player);
-		profile.active = "aya";
-		profile.of("aya").talents.put(SkillExecutor.SPECIAL_FEAST_TALENT_ID, 1);
-		dev.g2xmc.skill.SkillProgression.unlock(player, "wind_dash");
+		profile.active = "nue";
+		profile.of("nue").talents.put(SkillExecutor.SPECIAL_FEAST_TALENT_ID, 1);
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		dev.g2xmc.skill.SkillProgression.unlock(player, "nue_active");
 		dev.g2xmc.skill.SkillTargetingGameTest.faceOpenLane(helper, player);
-		helper.assertTrue(SkillExecutor.cast(player, "wind_dash"), "wind_dash cast failed");
-		long ayaBefore = SkillExecutor.remaining(player, "wind_dash");
+		helper.assertTrue(SkillExecutor.cast(player, "nue_active"), "nue_active cast failed");
+		long nueBefore = SkillExecutor.remaining(player, "nue_active");
 
+		dev.g2xmc.skill.KitRuntime.clear(player);
 		profile.active = "mmj";
 		profile.of("mmj").talents.put(SkillExecutor.SPECIAL_FEAST_TALENT_ID, 1);
-		dev.g2xmc.skill.SkillProgression.unlock(player, "iron_wall");
-		helper.assertTrue(SkillExecutor.cast(player, "iron_wall"), "iron_wall cast failed");
-		long mmjBefore = SkillExecutor.remaining(player, "iron_wall");
+		dev.g2xmc.skill.SkillProgression.unlock(player, "mmj_active");
+		helper.assertTrue(SkillExecutor.cast(player, "mmj_active"), "mmj_active cast failed");
+		long mmjBefore = SkillExecutor.remaining(player, "mmj_active");
 		int reduction = SkillExecutor.specialFeastCooldownReduction(
-				dev.g2xmc.skill.Skills.of("iron_wall").cooldownTicks());
+				dev.g2xmc.skill.Skills.of("mmj_active").cooldownTicks());
 		MockConnection.drainOutbound(player);
 
 		SkillExecutor.onSpecialFoodConsumed(player);
 
-		helper.assertTrue(SkillExecutor.remaining(player, "wind_dash") == ayaBefore,
+		helper.assertTrue(SkillExecutor.remaining(player, "nue_active") == 0, "inactive cooldown must be hidden");
+		profile.active = "nue";
+		helper.assertTrue(SkillExecutor.remaining(player, "nue_active") == nueBefore,
 				"inactive character cooldown was shortened");
-		long mmjAfter = SkillExecutor.remaining(player, "iron_wall");
+		profile.active = "mmj";
+		long mmjAfter = SkillExecutor.remaining(player, "mmj_active");
 		helper.assertTrue(mmjAfter == mmjBefore - reduction,
 				"active character cooldown should shorten by " + reduction + ", was "
 						+ mmjBefore + " -> " + mmjAfter);
@@ -5182,10 +5219,10 @@ public final class SliceGameTest {
 				synced.put(payload.skillId(), payload.ticks());
 			}
 		}
-		helper.assertTrue(synced.size() == 1 && synced.getOrDefault("iron_wall", -1) == (int) mmjAfter,
+		helper.assertTrue(synced.size() == 1 && synced.getOrDefault("mmj_active", -1) == (int) mmjAfter,
 				"only the active character's live cooldown may be synced: " + synced);
 		java.util.Set<String> listed = SkillExecutor.remainingCooldowns(player).keySet();
-		helper.assertTrue(listed.equals(java.util.Set.of("iron_wall")),
+		helper.assertTrue(listed.equals(java.util.Set.of("mmj_active")),
 				"no unowned or unimplemented ultimate cooldown may appear: " + listed);
 		helper.succeed();
 	}
@@ -5195,24 +5232,25 @@ public final class SliceGameTest {
 	public void specialFeastFoodCapsAtRemainingAndIgnoresExpiredCooldowns(GameTestHelper helper) {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
 		PlayerProfile profile = Profiles.get(player);
-		profile.active = "aya";
+		profile.active = "nue";
 		profile.current().talents.put(SkillExecutor.SPECIAL_FEAST_TALENT_ID, 1);
-		dev.g2xmc.skill.SkillProgression.unlock(player, "wind_dash");
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		dev.g2xmc.skill.SkillProgression.unlock(player, "nue_active");
 		dev.g2xmc.skill.SkillTargetingGameTest.faceOpenLane(helper, player);
-		helper.assertTrue(SkillExecutor.cast(player, "wind_dash"), "wind_dash cast failed");
-		int base = dev.g2xmc.skill.Skills.of("wind_dash").cooldownTicks();
+		helper.assertTrue(SkillExecutor.cast(player, "nue_active"), "nue_active cast failed");
+		int base = dev.g2xmc.skill.Skills.of("nue_active").cooldownTicks();
 		int reduction = SkillExecutor.specialFeastCooldownReduction(base);
 		int callsToLeaveReduction = (base / reduction) - 1;
 		for (int i = 0; i < callsToLeaveReduction; i++) {
 			SkillExecutor.onSpecialFoodConsumed(player);
 		}
-		long remaining = SkillExecutor.remaining(player, "wind_dash");
+		long remaining = SkillExecutor.remaining(player, "nue_active");
 		helper.assertTrue(remaining == reduction,
 				"fixture should leave exactly one reduction (" + reduction + "), was " + remaining);
 		MockConnection.drainOutbound(player);
 
 		SkillExecutor.onSpecialFoodConsumed(player);
-		helper.assertTrue(SkillExecutor.remaining(player, "wind_dash") == 0,
+		helper.assertTrue(SkillExecutor.remaining(player, "nue_active") == 0,
 				"a reduction larger than the remaining time must cap at zero");
 		java.util.Map<String, Integer> synced = new java.util.HashMap<>();
 		for (Object message : MockConnection.drainOutbound(player)) {
@@ -5221,11 +5259,11 @@ public final class SliceGameTest {
 				synced.put(payload.skillId(), payload.ticks());
 			}
 		}
-		helper.assertTrue(synced.getOrDefault("wind_dash", -1) == 0,
+		helper.assertTrue(synced.getOrDefault("nue_active", -1) == 0,
 				"expiring a cooldown must sync 0 ticks so the client clears its HUD: " + synced);
 
 		SkillExecutor.onSpecialFoodConsumed(player);
-		helper.assertTrue(SkillExecutor.remaining(player, "wind_dash") == 0, "expired cooldown changed");
+		helper.assertTrue(SkillExecutor.remaining(player, "nue_active") == 0, "expired cooldown changed");
 		boolean sent = false;
 		for (Object message : MockConnection.drainOutbound(player)) {
 			if (message instanceof net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket packet
@@ -5303,10 +5341,10 @@ public final class SliceGameTest {
 		profile.active = "aya";
 		CharacterState aya = profile.of("aya");
 		aya.skillPoints = 0;
-		aya.skills.put("wind_dash", 1);
-		aya.paid.put("wind_dash", 3);
+		aya.skills.put("aya_active", 1);
+		aya.paid.put("aya_active", 3);
 		// Reference: what the table alone would have refunded.
-		int tablePrice = Math.max(1, GameplayData.skill("wind_dash").skillPointCost());
+		int tablePrice = Math.max(1, GameplayData.skill("aya_active").skillPointCost());
 		helper.assertTrue(tablePrice != 3, "the fixture must differ from the table price");
 
 		helper.assertTrue(dev.g2xmc.character.CharacterSwitch.switchTo(player, "ten", false)
@@ -5331,10 +5369,10 @@ public final class SliceGameTest {
 		profile.active = "aya";
 		CharacterState aya = profile.of("aya");
 		aya.skillPoints = 0;
-		aya.skills.put("wind_dash", 1);
+		aya.skills.put("aya_active", 1);
 		aya.paid.clear();
 
-		int tablePrice = Math.max(1, GameplayData.skill("wind_dash").skillPointCost());
+		int tablePrice = Math.max(1, GameplayData.skill("aya_active").skillPointCost());
 		dev.g2xmc.character.CharacterSwitch.switchTo(player, "ten", false);
 		dev.g2xmc.character.CharacterSwitch.switchTo(player, "aya", false);
 		helper.assertTrue(aya.skillPoints == tablePrice,
@@ -5438,7 +5476,7 @@ public final class SliceGameTest {
 		// hides a node from completions but the tree still parses it.
 		assertRefused(helper, dispatcher, source, "g2 kit");
 		assertRefused(helper, dispatcher, source, "g2 character set aya");
-		assertRefused(helper, dispatcher, source, "g2 skill unlock wind_dash");
+		assertRefused(helper, dispatcher, source, "g2 skill unlock aya_active");
 		helper.succeed();
 	}
 
@@ -5655,7 +5693,9 @@ public final class SliceGameTest {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
 		player.getInventory().clearContent();
 		var profile = Profiles.get(player);
-		String skill = dev.g2xmc.character.Characters.of(profile.active).skills().get(0);
+		profile.active = "nue";
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		String skill = "nue_active";
 		// Unlock it first, or the cast is refused for that reason instead and the
 		// test would pass with the gate removed -- which is exactly what the first
 		// version of this test did.
@@ -5668,7 +5708,8 @@ public final class SliceGameTest {
 		helper.assertTrue(whileHealthy,
 				"the fixture must be able to cast " + skill + " while healthy, "
 						+ "otherwise the downed assertion proves nothing");
-		dev.g2xmc.skill.SkillExecutor.clearCooldowns();
+		dev.g2xmc.skill.KitRuntime.clear(player);
+		dev.g2xmc.skill.SkillTimers.begin(player, skill, 0);
 
 		dev.g2xmc.combat.Downed.enter(player);
 		boolean whileDowned = dev.g2xmc.skill.SkillExecutor.cast(player, skill);
@@ -5692,13 +5733,13 @@ public final class SliceGameTest {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
 		player.getInventory().clearContent();
 		player.getAbilities().instabuild = false;
-		Profiles.get(player).active = "aya";
+		useOrdinaryGunCharacter(player);
 
-		ItemStack camera = new ItemStack(G2Items.CAMERA);
-		camera.set(G2Components.MAGAZINE, GameplayData.weapon("camera").mc().magazine());
-		WeaponReserve.set(camera, 0);
+		ItemStack sidearmPistol = new ItemStack(G2Items.LIGHT_PISTOL);
+		sidearmPistol.set(G2Components.MAGAZINE, GameplayData.weapon("light_pistol").mc().magazine());
+		WeaponReserve.set(sidearmPistol, 0);
 		helper.assertTrue(dev.g2xmc.combat.WeaponSlots.assign(player,
-				dev.g2xmc.combat.WeaponLoadout.SIDEARM, camera), "the camera is the sidearm");
+				dev.g2xmc.combat.WeaponLoadout.SIDEARM, sidearmPistol), "the light pistol is the sidearm");
 
 		ItemStack pistol = new ItemStack(G2Items.LIGHT_PISTOL);
 		pistol.set(G2Components.MAGAZINE, GameplayData.weapon("light_pistol").mc().magazine());
@@ -5735,7 +5776,7 @@ public final class SliceGameTest {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
 		player.getInventory().clearContent();
 		player.getAbilities().instabuild = false;
-		Profiles.get(player).active = "aya";
+		useOrdinaryGunCharacter(player);
 
 		ItemStack pistol = new ItemStack(G2Items.LIGHT_PISTOL);
 		pistol.set(G2Components.MAGAZINE, GameplayData.weapon("light_pistol").mc().magazine());
@@ -5772,13 +5813,13 @@ public final class SliceGameTest {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
 		player.getInventory().clearContent();
 		player.getAbilities().instabuild = false;
-		Profiles.get(player).active = "aya";
+		useOrdinaryGunCharacter(player);
 
-		ItemStack camera = new ItemStack(G2Items.CAMERA);
-		camera.set(G2Components.MAGAZINE, GameplayData.weapon("camera").mc().magazine());
-		WeaponReserve.set(camera, 0);
+		ItemStack sidearmPistol = new ItemStack(G2Items.LIGHT_PISTOL);
+		sidearmPistol.set(G2Components.MAGAZINE, GameplayData.weapon("light_pistol").mc().magazine());
+		WeaponReserve.set(sidearmPistol, 0);
 		helper.assertTrue(dev.g2xmc.combat.WeaponSlots.assign(player,
-				dev.g2xmc.combat.WeaponLoadout.SIDEARM, camera), "the camera is the sidearm");
+				dev.g2xmc.combat.WeaponLoadout.SIDEARM, sidearmPistol), "the light pistol is the sidearm");
 
 		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
 		dev.g2xmc.combat.Downed.enter(player);
@@ -5899,7 +5940,7 @@ public final class SliceGameTest {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
 		player.getInventory().clearContent();
 		player.getAbilities().instabuild = false;
-		Profiles.get(player).active = "aya";
+		useOrdinaryGunCharacter(player);
 
 		ItemStack pistol = new ItemStack(G2Items.LIGHT_PISTOL);
 		pistol.set(G2Components.MAGAZINE, GameplayData.weapon("light_pistol").mc().magazine());
@@ -5931,7 +5972,7 @@ public final class SliceGameTest {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
 		player.getInventory().clearContent();
 		player.getAbilities().instabuild = false;
-		Profiles.get(player).active = "aya";
+		useOrdinaryGunCharacter(player);
 
 		ItemStack pistol = new ItemStack(G2Items.LIGHT_PISTOL);
 		pistol.set(G2Components.MAGAZINE, GameplayData.weapon("light_pistol").mc().magazine());
@@ -5940,11 +5981,11 @@ public final class SliceGameTest {
 		helper.assertTrue(dev.g2xmc.combat.WeaponSlots.assign(player, 0, pistol),
 				"a main slot takes the pistol");
 
-		ItemStack camera = new ItemStack(G2Items.CAMERA);
-		camera.set(G2Components.MAGAZINE, GameplayData.weapon("camera").mc().magazine());
-		WeaponReserve.set(camera, 0);
+		ItemStack sidearmPistol = new ItemStack(G2Items.LIGHT_PISTOL);
+		sidearmPistol.set(G2Components.MAGAZINE, GameplayData.weapon("light_pistol").mc().magazine());
+		WeaponReserve.set(sidearmPistol, 0);
 		helper.assertTrue(dev.g2xmc.combat.WeaponSlots.assign(player,
-				dev.g2xmc.combat.WeaponLoadout.SIDEARM, camera), "the camera is the sidearm");
+				dev.g2xmc.combat.WeaponLoadout.SIDEARM, sidearmPistol), "the light pistol is the sidearm");
 
 		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
 		// Holding the main weapon when going down is the whole point.
@@ -6050,7 +6091,7 @@ public final class SliceGameTest {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
 		player.getInventory().clearContent();
 		player.getAbilities().instabuild = false;
-		Profiles.get(player).active = "aya";
+		useOrdinaryGunCharacter(player);
 
 		ItemStack pistol = new ItemStack(G2Items.LIGHT_PISTOL);
 		pistol.set(G2Components.MAGAZINE, GameplayData.weapon("light_pistol").mc().magazine());

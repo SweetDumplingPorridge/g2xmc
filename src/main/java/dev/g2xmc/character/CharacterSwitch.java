@@ -3,6 +3,7 @@ package dev.g2xmc.character;
 import java.util.Map;
 
 import dev.g2xmc.combat.CombatState;
+import dev.g2xmc.combat.ExclusiveSidearms;
 import dev.g2xmc.combat.GunItem;
 import dev.g2xmc.combat.WeaponLoadout;
 import dev.g2xmc.data.CharacterDefinition;
@@ -46,6 +47,10 @@ public final class CharacterSwitch {
 	public enum NormalizeResult {
 		NOTHING_TO_DO,
 		RETURNED,
+		/** An exclusive sidearm was taken off the rack into its persistent slot. */
+		STOWED,
+		/** An exclusive sidearm was granted or restored into the sidearm slot. */
+		GRANTED,
 		/** Illegal for the active character, but the inventory could not take it. */
 		NO_SPACE
 	}
@@ -78,8 +83,8 @@ public final class CharacterSwitch {
 				continue;
 			}
 			SkillDefinition def = dev.g2xmc.skill.Skills.definition(entry.getKey());
-			// A skill costs its declared point cost once, at unlock; levels stay 1.
-			total += def == null ? 0 : Math.max(1, def.skillPointCost());
+			// Without a ledger, refund only tiers that could actually be purchased.
+			total += def == null ? 0 : Math.min(level, def.maxLevel()) * Math.max(1, def.skillPointCost());
 		}
 		return total;
 	}
@@ -112,8 +117,14 @@ public final class CharacterSwitch {
 		}
 		// Validation before any state change: a refused switch must not refund
 		// points or recompute stats (the refund below clears the target's skills).
-		if (!sidearmCompatible(targetId, profile.loadout.get(WeaponLoadout.SIDEARM))
-				&& !returnSidearm(player, profile)) {
+		// Exclusive sidearms are parked in their owner's persistent slot (never
+		// dropped or put in the inventory); another character's gun is returned
+		// whole, and a full inventory refuses the switch atomically.
+		ExclusiveSidearms.Plan sidearmPlan = ExclusiveSidearms.plan(
+				ExclusiveSidearms.state(player),
+				profile.loadout.get(WeaponLoadout.SIDEARM),
+				targetId);
+		if (!ExclusiveSidearms.apply(player, profile, sidearmPlan, true)) {
 			return Result.SIDEARM_NO_SPACE;
 		}
 
@@ -132,10 +143,12 @@ public final class CharacterSwitch {
 			target.paid.clear();
 		}
 
+		dev.g2xmc.skill.KitRuntime.clear(player);
 		profile.active = targetId;
 		profile.ensureDefaults();
 
 		Characters.applyPassive(player);
+		dev.g2xmc.skill.SkillExecutor.syncCooldowns(player);
 		// Progression publish: normalises the target's talent save (layer-11 auto
 		// node), applies attributes and refreshes both snapshots in one step.
 		dev.g2xmc.player.Progression.publish(player);
@@ -147,29 +160,44 @@ public final class CharacterSwitch {
 	}
 
 	/**
-	 * Makes a loaded weapon rack legal again.
+	 * Makes a loaded weapon rack legal again and supplies the active character's
+	 * locked sidearm.
 	 *
-	 * <p>The rack is persisted, but the sidearm whitelist is data: a save written
-	 * before the whitelist existed, or one written while a different character was
-	 * active, can hold a gun the current character may not carry. Nothing checked
-	 * that on load — only assigning and switching did — so a stale sidearm stayed
-	 * equippable and fireable. This runs at join and lazily on a refused shot
-	 * (see {@code WeaponSlots}).
+	 * <p>A stale exclusive sidearm is parked under its owner in the persistent
+	 * attachment (never returned to the inventory); an incompatible normal gun is
+	 * returned whole. On first join or load, Aya/Ten with an empty slot receive
+	 * their parked gun back or a fresh one if none was parked yet. This runs at
+	 * join and lazily on a refused shot (see {@code WeaponSlots}).
 	 *
 	 * <p>Quiet on failure: {@code NO_SPACE} is reported by the caller, because the
 	 * fire path calls this repeatedly and must not spam chat.
 	 *
-	 * @return {@code RETURNED} when the sidearm moved to the inventory,
-	 *         {@code NO_SPACE} when it is illegal but had nowhere to go (it stays on
-	 *         the rack and stays unusable), {@code NOTHING_TO_DO} otherwise
+	 * @return {@code RETURNED} when an incompatible player gun moved to the
+	 *         inventory, {@code STOWED} when an exclusive gun was parked or
+	 *         replaced, {@code GRANTED} when the exclusive sidearm was granted or
+	 *         restored, {@code NO_SPACE} when a gun is illegal but had nowhere to
+	 *         go (nothing changed), {@code NOTHING_TO_DO} otherwise
 	 */
 	public static NormalizeResult normalizeSidearm(ServerPlayer player) {
 		PlayerProfile profile = Profiles.get(player);
-		ItemStack sidearm = profile.loadout.get(WeaponLoadout.SIDEARM);
-		if (sidearmCompatible(profile.active, sidearm)) {
+		ExclusiveSidearms.State beforeState = ExclusiveSidearms.state(player);
+		ItemStack beforeSidearm = profile.loadout.get(WeaponLoadout.SIDEARM);
+		ExclusiveSidearms.Plan plan = ExclusiveSidearms.plan(beforeState, beforeSidearm, profile.active);
+		if (!plan.returnsToInventory() && !plan.changed(beforeState, beforeSidearm)) {
 			return NormalizeResult.NOTHING_TO_DO;
 		}
-		return returnSidearm(player, profile) ? NormalizeResult.RETURNED : NormalizeResult.NO_SPACE;
+		if (!ExclusiveSidearms.apply(player, profile, plan, true)) {
+			return NormalizeResult.NO_SPACE;
+		}
+		dev.g2xmc.net.CombatSyncPayload.send(player);
+		if (plan.returnsToInventory()) {
+			return NormalizeResult.RETURNED;
+		}
+		String beforeOwner = ExclusiveSidearms.ownerOf(beforeSidearm);
+		if (beforeOwner != null && !beforeOwner.equals(ExclusiveSidearms.ownerOf(plan.sidearm()))) {
+			return NormalizeResult.STOWED;
+		}
+		return NormalizeResult.GRANTED;
 	}
 
 	/**
@@ -188,29 +216,5 @@ public final class CharacterSwitch {
 		return def != null && def.sidearm().contains(gun.definition().id());
 	}
 
-	/**
-	 * Hands the sidearm back to the inventory.
-	 *
-	 * @return {@code false} when the inventory cannot take it; nothing is moved in
-	 *         that case, so no item, component or magazine is lost
-	 */
-	private static boolean returnSidearm(ServerPlayer player, PlayerProfile profile) {
-		ItemStack sidearm = profile.loadout.get(WeaponLoadout.SIDEARM);
-		if (sidearm.isEmpty()) {
-			return true;
-		}
-		// Guns do not stack, so one free slot is the exact condition for a clean add.
-		if (player.getInventory().getFreeSlot() < 0) {
-			return false;
-		}
-		ItemStack moving = sidearm.copy();
-		if (!player.getInventory().add(moving)) {
-			return false;
-		}
-		profile.loadout = profile.loadout.with(WeaponLoadout.SIDEARM, ItemStack.EMPTY);
-		dev.g2xmc.net.CombatSyncPayload.send(player);
-		player.sendSystemMessage(Component.literal("副武器 " + sidearm.getHoverName().getString()
-				+ " 已收回背包（当前角色不允许携带）"));
-		return true;
-	}
+
 }

@@ -77,7 +77,12 @@ public final class G2Commands {
 		dev.g2xmc.combat.WeaponSlots.fillFromInventory(player);
 	}
 
-	/** Tab completion for {@code state add}: the six attribute ids. */
+	/** Only suggest the active character’s current actions. */
+	private static com.mojang.brigadier.suggestion.SuggestionProvider<CommandSourceStack> skillIds() {
+		return (ctx, builder) -> net.minecraft.commands.SharedSuggestionProvider.suggest(
+				Characters.of(Profiles.get(ctx.getSource().getPlayerOrException()).active).skills(), builder);
+	}
+
 	private static com.mojang.brigadier.suggestion.SuggestionProvider<CommandSourceStack> statKeys() {
 		return (ctx, builder) -> {
 			for (String id : SIX_STATS) {
@@ -275,30 +280,39 @@ public final class G2Commands {
 											"技能点：" + profile.current().skillPoints), false);
 									for (String id : character.skills()) {
 										Skills.Def def = Skills.of(id);
-										boolean unlocked = profile.current().skillLevel(id) > 0;
+										int level = SkillProgression.level(player, id);
+										int maxLevel = SkillProgression.maxLevel(id);
+										int cost = SkillProgression.levelCost(id);
+										String status = level >= maxLevel
+												? "Lv." + level + "/" + maxLevel + " 已满级"
+												: "Lv." + level + "/" + maxLevel + "，下一级 " + cost + " 点";
 										ctx.getSource().sendSuccess(() -> Component.literal(
-												" - " + def.name() + " (" + id + ") "
-														+ (unlocked ? "已解锁" : "未解锁，1 点")), false);
+												" - " + def.name() + " (" + id + ") " + status), false);
 									}
 									return 1;
 								}))
 								.then(Commands.literal("unlock").requires(G2Permissions::admin)
 										.then(Commands.argument("id", StringArgumentType.word())
+												.suggests(skillIds())
 												.executes(ctx -> {
 													ServerPlayer player = ctx.getSource().getPlayerOrException();
 													String id = StringArgumentType.getString(ctx, "id");
 													SkillProgression.Result result = SkillProgression.unlock(player, id);
 													switch (result) {
 														case UNLOCKED -> ctx.getSource().sendSuccess(
-																() -> Component.literal("已解锁：" + Skills.of(id).name()), false);
+																() -> Component.literal("已解锁：" + Skills.of(id).name()
+																		+ " Lv." + SkillProgression.level(player, id) + "/"
+																		+ SkillProgression.maxLevel(id)), false);
 														case UNKNOWN_SKILL -> ctx.getSource().sendFailure(Component.literal("未知技能"));
 														case NOT_OWNER -> ctx.getSource().sendFailure(Component.literal("当前角色没有该技能"));
 														case ALREADY_UNLOCKED -> ctx.getSource().sendFailure(Component.literal("已经解锁"));
+														case MAX_LEVEL -> ctx.getSource().sendFailure(Component.literal("技能已满级"));
 														case NO_POINTS -> ctx.getSource().sendFailure(Component.literal("技能点不足"));
 													}
 													return result == SkillProgression.Result.UNLOCKED ? 1 : 0;
 												})))
 								.then(Commands.argument("id", StringArgumentType.word())
+										.suggests(skillIds())
 										.executes(ctx -> {
 											ServerPlayer player = ctx.getSource().getPlayerOrException();
 											String id = StringArgumentType.getString(ctx, "id");
@@ -569,6 +583,7 @@ public final class G2Commands {
 												.executes(ctx -> {
 													ServerPlayer player = ctx.getSource().getPlayerOrException();
 													int slot = IntegerArgumentType.getInteger(ctx, "slot");
+													if (!dev.g2xmc.combat.CombatState.isActive(player.getUUID())) return 0;
 													return dev.g2xmc.combat.WeaponSlots.reload(player, slot) ? 1 : 0;
 												})))
 								// S3a test entry only: the player-facing backpack entry is

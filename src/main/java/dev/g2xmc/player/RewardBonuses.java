@@ -1,5 +1,6 @@
 package dev.g2xmc.player;
 
+import dev.g2xmc.character.CharacterPassives;
 import dev.g2xmc.command.G2Permissions;
 import dev.g2xmc.equipment.GearBonus;
 import net.minecraft.server.level.ServerPlayer;
@@ -25,12 +26,16 @@ public final class RewardBonuses {
 
 	/** Admin-gated multiplier for one reward channel; channels are decoded fractions. */
 	public static double multiplier(ServerPlayer player, int channel) {
-		if (player == null || !G2Permissions.admin(player.createCommandSourceStack())) {
+		if (player == null) {
 			return 1.0;
+		}
+		double characterBonus = channel == 46 ? CharacterPassives.itemDropGain(player) : 0.0;
+		if (!G2Permissions.admin(player.createCommandSourceStack())) {
+			return multiplierForBonus(characterBonus);
 		}
 		double bonus = GearBonus.value(player, channel);
 		if (channel == 46) bonus += dev.g2xmc.talent.TalentModifiers.effect(player, "S16_item_loot_rate_gain%");
-		return multiplierForBonus(bonus);
+		return multiplierForBonus(bonus + characterBonus);
 	}
 
 	/** Scales integer credits, rounding down and saturating at the balance cap. */

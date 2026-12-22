@@ -21,56 +21,37 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
 /**
- * Development contract for the owner-approved 3+2 skill layout and the four
- * characters without decoded skill content.
+ * Character action table for the D188 one-active/one-ultimate layout.
  *
- * <p>GameplayData loads this resource at startup. Characters and Skills
- * use it to project the action slots and select existing effect templates.
- *
- * <p>Provenance is strict on purpose:
- * <ul>
- *   <li>{@code legacy_runtime} — one of the four existing stable ids/effects,
- *       frozen so old {@code CharacterState.skills} keys and R/V keep meaning;</li>
- *   <li>{@code decoded_asset_adapted} — the slot identity comes from a decoded
- *       aya blueprint, but name/effect/number are authored;</li>
- *   <li>{@code mc_adaptation} — no decoded original blueprint, authored and
- *       configurable, with an {@code mc_} id prefix.</li>
- * </ul>
- * Every decoded asset must be either used by an action or listed in
- * {@code unmapped_assets}; silently dropping one is a load error.
+ * <p>Every character declares exactly two actions: {@code <id>_active} in slot
+ * 0 and {@code <id>_ultimate} in slot 1. The action id is also its effect id,
+ * so {@code skills.json} and this table can be cross-checked without a
+ * compatibility template layer.
  */
 public final class CharacterActions {
 	public static final String RESOURCE = "data/g2xmc/gameplay/character_actions.json";
-	public static final int SCHEMA = 1;
-	public static final int LAYOUT_SLOTS = 3;
+	public static final int SCHEMA = 2;
+	public static final int LAYOUT_SLOTS = 2;
 
 	public static final List<String> CHARACTER_IDS = List.of("aya", "mmj", "nue", "res", "ten", "yuk");
-	public static final List<String> ADAPTATION_ONLY_CHARACTERS = List.of("nue", "res", "ten", "yuk");
-	public static final Set<String> EFFECT_IDS = Set.of("wind_dash", "wind_blade", "iron_wall", "shield_bash");
+	public static final Set<String> EFFECT_IDS = Set.of(
+			"aya_active", "aya_ultimate",
+			"mmj_active", "mmj_ultimate",
+			"nue_active", "nue_ultimate",
+			"res_active", "res_ultimate",
+			"ten_active", "ten_ultimate",
+			"yuk_active", "yuk_ultimate");
 	public static final Set<String> PASSIVE_CHANNELS = Set.of(
 			"movement_speed_percent", "max_health_flat", "armor_flat");
 	public static final Set<String> DISPLAY_ORIGINS = Set.of("decoded", "id_fallback");
-
 	public static final Map<String, Integer> SLOT_COUNTS = Map.of(
-			"aya", 3, "mmj", 2, "nue", 2, "res", 2, "ten", 2, "yuk", 2);
-
-	private static final Map<String, String> LEGACY_SLOT_IDS = Map.of(
-			"aya/0", "wind_dash",
-			"aya/1", "wind_blade",
-			"mmj/0", "iron_wall",
-			"mmj/1", "shield_bash");
-
-	private static final Map<String, String> REQUIRED_UNMAPPED = Map.of(
-			"aya", "BP_S_96_armor",
-			"mmj", "BP_MMJ_sword");
-
-	private static final Map<String, Integer> DECODED_ASSET_COUNTS = Map.of(
-			"aya", 3, "mmj", 2, "nue", 0, "res", 0, "ten", 0, "yuk", 0);
+			"aya", 2, "mmj", 2, "nue", 2, "res", 2, "ten", 2, "yuk", 2);
 
 	public enum Origin {
 		LEGACY_RUNTIME("legacy_runtime"),
 		DECODED_ASSET_ADAPTED("decoded_asset_adapted"),
-		MC_ADAPTATION("mc_adaptation");
+		MC_ADAPTATION("mc_adaptation"),
+		UI_TABLE_ABILITY("ui_table_ability");
 
 		private final String id;
 
@@ -98,16 +79,12 @@ public final class CharacterActions {
 				throw new IllegalStateException("layout slot must be 0.." + (LAYOUT_SLOTS - 1) + ", was " + slot);
 			}
 			key = requireText(key, "layout slot key");
-			String expected = switch (slot) {
-				case 0 -> "R";
-				case 1 -> "V";
-				default -> "N";
-			};
+			String expected = slot == 0 ? "Q" : "G";
 			if (!key.equals(expected)) {
 				throw new IllegalStateException("layout slot " + slot + " must be '" + expected + "', was '" + key + "'");
 			}
-			if (legacy != (slot < 2)) {
-				throw new IllegalStateException("layout slot " + slot + " has legacy=" + legacy);
+			if (legacy) {
+				throw new IllegalStateException("layout slot " + slot + " cannot be legacy");
 			}
 		}
 	}
@@ -148,28 +125,10 @@ public final class CharacterActions {
 			name = requireText(name, "passive name");
 			Objects.requireNonNull(origin, "passive origin");
 			note = requireText(note, "passive note");
-			if (effects == null || effects.isEmpty()) {
-				throw new IllegalStateException("passive " + id + " must declare at least one effect");
+			if (effects == null) {
+				throw new IllegalStateException("passive " + id + " is missing effects");
 			}
 			effects = List.copyOf(effects);
-			if (origin == Origin.DECODED_ASSET_ADAPTED) {
-				throw new IllegalStateException("passive " + id + " cannot claim a decoded asset without a source_assets field");
-			}
-			if (origin == Origin.LEGACY_RUNTIME) {
-				if (configurable) {
-					throw new IllegalStateException("legacy passive " + id + " must stay frozen");
-				}
-				if (id.startsWith("mc_")) {
-					throw new IllegalStateException("legacy passive " + id + " must not use the mc_ prefix");
-				}
-			} else {
-				if (!configurable) {
-					throw new IllegalStateException("adaptation passive " + id + " must be configurable");
-				}
-				if (!id.startsWith("mc_")) {
-					throw new IllegalStateException("adaptation passive " + id + " must start with mc_");
-				}
-			}
 		}
 	}
 
@@ -182,11 +141,11 @@ public final class CharacterActions {
 			}
 			name = requireText(name, "action name");
 			Objects.requireNonNull(origin, "action origin");
-			if (effect == null || !EFFECT_IDS.contains(effect)) {
-				throw new IllegalStateException("action " + id + " has unknown effect '" + effect + "'");
+			if (effect == null || !effect.equals(id)) {
+				throw new IllegalStateException("action " + id + " effect must equal its id, was '" + effect + "'");
 			}
-			if (cooldownTicks <= 0) {
-				throw new IllegalStateException("action " + id + " must have a positive cooldown");
+			if (cooldownTicks < 0) {
+				throw new IllegalStateException("action " + id + " must not have a negative cooldown");
 			}
 			note = requireText(note, "action note");
 			if (sourceAssets == null) {
@@ -195,42 +154,6 @@ public final class CharacterActions {
 			sourceAssets = List.copyOf(sourceAssets);
 			for (String asset : sourceAssets) {
 				requireText(asset, "source asset");
-			}
-			switch (origin) {
-				case LEGACY_RUNTIME -> {
-					if (configurable) {
-						throw new IllegalStateException("legacy action " + id + " must stay frozen");
-					}
-					if (sourceAssets.isEmpty()) {
-						throw new IllegalStateException("legacy action " + id + " must record a decoded asset");
-					}
-					if (id.startsWith("mc_")) {
-						throw new IllegalStateException("legacy action " + id + " must not use the mc_ prefix");
-					}
-				}
-				case DECODED_ASSET_ADAPTED -> {
-					if (!configurable) {
-						throw new IllegalStateException("adapted action " + id + " must be configurable");
-					}
-					if (sourceAssets.isEmpty()) {
-						throw new IllegalStateException("adapted action " + id + " must record its decoded asset");
-					}
-					if (id.startsWith("mc_")) {
-						throw new IllegalStateException("adapted action " + id + " must not use the mc_ prefix");
-					}
-				}
-				case MC_ADAPTATION -> {
-					if (!configurable) {
-						throw new IllegalStateException("adaptation action " + id + " must be configurable");
-					}
-					if (!sourceAssets.isEmpty()) {
-						throw new IllegalStateException("adaptation action " + id + " must not claim a decoded asset");
-					}
-					if (!id.startsWith("mc_")) {
-						throw new IllegalStateException("adaptation action " + id + " must start with mc_");
-					}
-				}
-				default -> throw new IllegalStateException("unhandled action origin " + origin);
 			}
 		}
 	}
@@ -249,6 +172,10 @@ public final class CharacterActions {
 				throw new IllegalStateException("character " + id + " uses id_fallback but display is '" + display + "'");
 			}
 			Objects.requireNonNull(passive, "passive");
+			if (!passive.id().equals(id + "_passive")) {
+				throw new IllegalStateException("character " + id + " passive must be " + id + "_passive, got "
+						+ passive.id());
+			}
 			note = requireText(note, "character note");
 			if (actions == null) {
 				throw new IllegalStateException("character " + id + " is missing actions");
@@ -256,12 +183,19 @@ public final class CharacterActions {
 			actions = List.copyOf(actions);
 			Integer expected = SLOT_COUNTS.get(id);
 			if (expected == null || actions.size() != expected) {
-				throw new IllegalStateException("character " + id + " must have " + expected + " actions, got " + actions.size());
+				throw new IllegalStateException("character " + id + " must have " + expected + " actions, got "
+						+ actions.size());
 			}
 			for (int index = 0; index < actions.size(); index++) {
-				if (actions.get(index).slot() != index) {
+				Action action = actions.get(index);
+				if (action.slot() != index) {
 					throw new IllegalStateException("character " + id + " action at index " + index
-							+ " has slot " + actions.get(index).slot());
+							+ " has slot " + action.slot());
+				}
+				String expectedId = id + (index == 0 ? "_active" : "_ultimate");
+				if (!action.id().equals(expectedId)) {
+					throw new IllegalStateException("character " + id + " slot " + index
+							+ " must be " + expectedId + ", got " + action.id());
 				}
 			}
 			if (unmappedAssets == null) {
@@ -349,7 +283,7 @@ public final class CharacterActions {
 			throw new IllegalStateException("unsupported character_actions.json schema " + schema);
 		}
 
-		Map<String, List<String>> decodedAssets = parseSource(obj(root, "source", "character_actions.json"));
+		parseSource(obj(root, "source", "character_actions.json"));
 		Layout layout = parseLayout(obj(root, "layout", "character_actions.json"));
 
 		JsonArray rows = requiredArray(root, "characters", "character_actions.json");
@@ -373,141 +307,22 @@ public final class CharacterActions {
 			if (!passiveIds.add(character.passive().id())) {
 				throw new IllegalStateException("duplicate passive id " + character.passive().id());
 			}
-			Set<String> accounted = new LinkedHashSet<>();
 			for (Action action : character.actions()) {
 				if (!actionIds.add(action.id())) {
 					throw new IllegalStateException("duplicate action id " + action.id());
 				}
-				accounted.addAll(action.sourceAssets());
-				String legacyId = LEGACY_SLOT_IDS.get(character.id() + "/" + action.slot());
-				if (legacyId != null) {
-					if (!action.id().equals(legacyId)) {
-						throw new IllegalStateException("character " + character.id() + " slot " + action.slot()
-								+ " must keep legacy id " + legacyId + ", got " + action.id());
-					}
-					if (action.origin() != Origin.LEGACY_RUNTIME) {
-						throw new IllegalStateException("legacy action " + action.id() + " must use legacy_runtime");
-					}
-					if (!action.effect().equals(legacyId)) {
-						throw new IllegalStateException("legacy action " + action.id() + " must keep effect " + legacyId);
-					}
-				} else if (action.origin() == Origin.LEGACY_RUNTIME) {
-					throw new IllegalStateException("character " + character.id() + " marks non-legacy slot "
-							+ action.slot() + " as legacy_runtime");
-				}
 			}
-			accounted.addAll(character.unmappedAssets());
-			if (!accounted.equals(new LinkedHashSet<>(decodedAssets.get(character.id())))) {
-				throw new IllegalStateException("character " + character.id()
-						+ " does not account for its decoded assets: " + accounted);
-			}
-			String requiredUnmapped = REQUIRED_UNMAPPED.get(character.id());
-			if (requiredUnmapped != null && !character.unmappedAssets().contains(requiredUnmapped)) {
-				throw new IllegalStateException("character " + character.id()
-						+ " must record unmapped asset " + requiredUnmapped);
-			}
-			if (requiredUnmapped == null && !character.unmappedAssets().isEmpty()) {
-				throw new IllegalStateException("character " + character.id()
-						+ " has no decoded assets to leave unmapped");
-			}
-			boolean decodedDisplay = character.displayOrigin().equals("decoded");
-			boolean knownCharacter = character.id().equals("aya") || character.id().equals("mmj");
-			if (decodedDisplay != knownCharacter) {
-				throw new IllegalStateException("character " + character.id()
-						+ " has a display_origin that does not match its decoded-name status");
-			}
-		}
-
-		for (String id : List.of("aya", "mmj")) {
-			CharacterEntry character = characters.get(CHARACTER_IDS.indexOf(id));
-			if (character.passive().origin() != Origin.LEGACY_RUNTIME) {
-				throw new IllegalStateException(id + " keeps its legacy passive");
-			}
-		}
-		for (String id : ADAPTATION_ONLY_CHARACTERS) {
-			CharacterEntry character = characters.get(CHARACTER_IDS.indexOf(id));
-			if (character.passive().origin() != Origin.MC_ADAPTATION) {
-				throw new IllegalStateException(id + " has no decoded passive and must be mc_adaptation");
-			}
-			for (Action action : character.actions()) {
-				if (action.origin() != Origin.MC_ADAPTATION) {
-					throw new IllegalStateException(id + " action " + action.id() + " must be mc_adaptation");
-				}
-			}
-		}
-
-		Action third = characters.get(0).action(2);
-		if (third.origin() != Origin.DECODED_ASSET_ADAPTED) {
-			throw new IllegalStateException("aya slot 2 must be decoded_asset_adapted");
-		}
-		if (!third.sourceAssets().equals(List.of("BP_S_96_hammer"))) {
-			throw new IllegalStateException("aya slot 2 must select BP_S_96_hammer; BP_S_96_armor stays unmapped");
 		}
 		return new CharacterActions(layout, characters);
 	}
 
-	private static Map<String, List<String>> parseSource(JsonObject source) {
-		only(source, "source", "documents", "decoded_assets", "decoded_tables", "unknowns",
-				"policy", "runtime_wiring");
-		JsonArray documents = requiredArray(source, "documents", "source");
-		if (documents.isEmpty()) {
-			throw new IllegalStateException("source.documents must not be empty");
+	private static void parseSource(JsonObject source) {
+		only(source, "source", "table", "rows", "note");
+		requireText(requiredString(source, "table", "source"), "source.table");
+		if (requiredInt(source, "rows", "source") <= 0) {
+			throw new IllegalStateException("source.rows must be positive");
 		}
-		strings(documents, "source.documents");
-		JsonArray unknowns = requiredArray(source, "unknowns", "source");
-		if (unknowns.isEmpty()) {
-			throw new IllegalStateException("source.unknowns must not be empty");
-		}
-		strings(unknowns, "source.unknowns");
-		requireText(requiredString(source, "policy", "source"), "source.policy");
-		requireText(requiredString(source, "runtime_wiring", "source"), "source.runtime_wiring");
-
-		JsonObject assets = obj(source, "decoded_assets", "source");
-		only(assets, "decoded_assets", CHARACTER_IDS);
-		Map<String, List<String>> decoded = new LinkedHashMap<>();
-		for (String id : CHARACTER_IDS) {
-			List<String> list = strings(requiredArray(assets, id, "decoded_assets"), "decoded_assets." + id);
-			int expected = DECODED_ASSET_COUNTS.get(id);
-			if (list.size() != expected) {
-				throw new IllegalStateException("decoded_assets." + id + " must have " + expected
-						+ " entries, got " + list.size());
-			}
-			if (new LinkedHashSet<>(list).size() != list.size()) {
-				throw new IllegalStateException("decoded_assets." + id + " contains a duplicate asset");
-			}
-			decoded.put(id, list);
-		}
-
-		JsonObject tables = obj(source, "decoded_tables", "source");
-		only(tables, "decoded_tables", "table_spell_data_rows", "table_skill_CD_rows",
-				"UI_table_ability_rows", "cd_seconds", "cd_ticks", "cd_mapping");
-		if (requiredInt(tables, "table_spell_data_rows", "decoded_tables") <= 0) {
-			throw new IllegalStateException("decoded_tables.table_spell_data_rows must be positive");
-		}
-		if (requiredInt(tables, "table_skill_CD_rows", "decoded_tables") <= 0) {
-			throw new IllegalStateException("decoded_tables.table_skill_CD_rows must be positive");
-		}
-		if (requiredInt(tables, "UI_table_ability_rows", "decoded_tables") <= 0) {
-			throw new IllegalStateException("decoded_tables.UI_table_ability_rows must be positive");
-		}
-		JsonArray seconds = requiredArray(tables, "cd_seconds", "decoded_tables");
-		JsonArray ticks = requiredArray(tables, "cd_ticks", "decoded_tables");
-		if (seconds.size() != 6 || ticks.size() != 6) {
-			throw new IllegalStateException("decoded_tables CD arrays must have 6 rows");
-		}
-		for (int index = 0; index < 6; index++) {
-			double value = numberAt(seconds, index, "decoded_tables.cd_seconds");
-			int tick = intAt(ticks, index, "decoded_tables.cd_ticks");
-			if (value < 0.0 || tick < 0) {
-				throw new IllegalStateException("decoded_tables CD rows must not be negative");
-			}
-			if (Math.round(value * 20.0) != tick) {
-				throw new IllegalStateException("decoded_tables CD row " + index
-						+ " must convert at 1 s = 20 ticks");
-			}
-		}
-		requireText(requiredString(tables, "cd_mapping", "decoded_tables"), "decoded_tables.cd_mapping");
-		return Collections.unmodifiableMap(decoded);
+		requireText(requiredString(source, "note", "source"), "source.note");
 	}
 
 	private static Layout parseLayout(JsonObject row) {
@@ -679,30 +494,6 @@ public final class CharacterActions {
 			out.add(requireText(element.getAsString(), context + "[" + index + "]"));
 		}
 		return List.copyOf(out);
-	}
-
-	private static double numberAt(JsonArray array, int index, String context) {
-		JsonElement element = array.get(index);
-		if (element == null || !element.isJsonPrimitive() || !element.getAsJsonPrimitive().isNumber()) {
-			throw new IllegalStateException(context + "[" + index + "] must be a number");
-		}
-		double value = element.getAsDouble();
-		if (!Double.isFinite(value)) {
-			throw new IllegalStateException(context + "[" + index + "] must be finite");
-		}
-		return value;
-	}
-
-	private static int intAt(JsonArray array, int index, String context) {
-		JsonElement element = array.get(index);
-		if (element == null || !element.isJsonPrimitive() || !element.getAsJsonPrimitive().isNumber()) {
-			throw new IllegalStateException(context + "[" + index + "] must be a number");
-		}
-		try {
-			return element.getAsJsonPrimitive().getAsBigDecimal().intValueExact();
-		} catch (ArithmeticException | NumberFormatException failure) {
-			throw new IllegalStateException(context + "[" + index + "] must be an integer", failure);
-		}
 	}
 
 	private static String requireId(String value, String context) {

@@ -124,14 +124,22 @@ public final class Hitscan {
 		if (target != null) {
 			// Where the round actually landed decides whether it was a weak point.
 			boolean weakPoint = CriticalHit.isWeakPoint(target, hit);
+			boolean guaranteedCrit = ShootingPassives.firstAttackCrit(player);
 			boolean crit = weakPoint
+					|| guaranteedCrit
 					|| player.getRandom().nextDouble() < CriticalHit.critChance(player, false) + critBonus;
 			boolean backstab = CriticalHit.backstabMultiplier(target, player.position()) > 1.0;
 			double multiplier = CriticalHit.multiplier(crit, backstab, CriticalHit.critDamageBonus(player) + critDamage
 					+ dev.g2xmc.talent.TalentModifiers.effect(player, "s12_shooting_Crit_DMG_gain%"));
-			if (applyDamage(level, player, target, (float) (damage * multiplier), armourPierce) && ammo == AmmoKind.FIRE)
-				target.igniteForSeconds((float) (3 * (1 + dev.g2xmc.talent.TalentModifiers.effect(player,
-						"S_19_S_bullet_effect_gain%"))));
+			float dealt = dev.g2xmc.skill.NueKit.againstBoss(player, target, (float) (damage * multiplier));
+			boolean landed = applyDamage(level, player, target, dealt, armourPierce);
+			if (landed) {
+				ShootingPassives.onBulletHit(player);
+				if (ammo == AmmoKind.FIRE) {
+					target.igniteForSeconds((float) (3 * (1 + dev.g2xmc.talent.TalentModifiers.effect(player,
+							"S_19_S_bullet_effect_gain%"))));
+				}
+			}
 			level.sendParticles(crit ? ParticleTypes.CRIT : ParticleTypes.DAMAGE_INDICATOR,
 					hit.x, hit.y, hit.z, crit ? 8 : 4, 0.15, 0.15, 0.15, 0.05);
 			G2xmc.LOGGER.debug("hitscan hit {} crit={} (weak={}) backstab={} x{} = {}",

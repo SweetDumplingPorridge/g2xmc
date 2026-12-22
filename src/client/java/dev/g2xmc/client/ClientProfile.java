@@ -1,21 +1,18 @@
 package dev.g2xmc.client;
 
-import java.util.LinkedHashSet;
-import java.util.List;
-import java.util.Set;
+import java.util.Map;
 
 /** Client mirror of the active character and unlocked skills, pushed by the server. */
 public final class ClientProfile {
 	private static String active = "aya";
-	private static final Set<String> UNLOCKED = new LinkedHashSet<>();
+	private static Map<String, Integer> levels = Map.of();
 
 	private ClientProfile() {
 	}
 
-	public static void apply(String activeCharacter, List<String> unlockedSkills) {
+	public static void apply(String activeCharacter, Map<String, Integer> unlockedSkills) {
 		active = activeCharacter;
-		UNLOCKED.clear();
-		UNLOCKED.addAll(unlockedSkills);
+		levels = Map.copyOf(unlockedSkills);
 	}
 
 	public static String active() {
@@ -23,11 +20,19 @@ public final class ClientProfile {
 	}
 
 	public static boolean isUnlocked(String skillId) {
-		return UNLOCKED.contains(skillId);
+		return level(skillId) > 0;
+	}
+
+	public static int level(String skillId) {
+		return levels.getOrDefault(skillId, 0);
+	}
+
+	public static Map<String, Integer> levels() {
+		return levels;
 	}
 
 	public static void reset() {
 		active = "aya";
-		UNLOCKED.clear();
+		levels = Map.of();
 	}
 }

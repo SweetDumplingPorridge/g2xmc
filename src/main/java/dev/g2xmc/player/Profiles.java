@@ -48,7 +48,7 @@ public final class Profiles {
 	}
 
 	public static void init() {
-		// Class initialisation registers the attachment types.
+		dev.g2xmc.combat.ExclusiveSidearms.init();
 	}
 
 	public static PlayerProfile get(Player player) {

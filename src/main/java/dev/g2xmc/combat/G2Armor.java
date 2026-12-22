@@ -9,6 +9,8 @@ import dev.g2xmc.talent.TalentModifiers;
 import dev.g2xmc.data.GameplayData;
 import dev.g2xmc.equipment.ArmorPlates;
 import dev.g2xmc.equipment.GearBonus;
+import dev.g2xmc.equipment.WornGear;
+import dev.g2xmc.skill.KitTools;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 
@@ -49,6 +51,7 @@ public final class G2Armor {
 		}
 		double base = ArmorMath.coverage(activeRules, points);
 		double bonus = ArmorPlates.coverageBonus(player);
+		bonus += mmjArmorPieceBonus(player);
 		if (points > 0) bonus += TalentModifiers.effect(player, "S_04_armor_cover_rate_gain%");
 		double max = Math.max(0.0, Math.min(1.0, activeRules.coverageMax()));
 		return Math.max(0.0, Math.min(max, base + bonus));
@@ -73,9 +76,10 @@ public final class G2Armor {
 
 	public static double efficiency(ServerPlayer player, DamageKind kind) {
 		double base = ArmorMath.efficiency(rules(), DamageLayer.ARMOR, kind, toughness(player));
-		return DamagePipeline.efficiencyWithBonuses(base,
-				GearBonus.value(player, DamagePipeline.CHANNEL_ARMOR_EFFICIENCY)
-						+ defense(player, kind, "s04_armor_DEF_"),
+		double layerBonus = GearBonus.value(player, DamagePipeline.CHANNEL_ARMOR_EFFICIENCY)
+				+ defense(player, kind, "s04_armor_DEF_")
+				+ mmjArmorPieceBonus(player);
+		return DamagePipeline.efficiencyWithBonuses(base, layerBonus,
 				kindEfficiencyBonus(player, kind));
 	}
 
@@ -89,10 +93,20 @@ public final class G2Armor {
 
 	public static double fleshEfficiency(ServerPlayer player, DamageKind kind) {
 		double base = ArmorMath.efficiency(rules(), DamageLayer.FLESH, kind, 0.0);
-		return DamagePipeline.efficiencyWithBonuses(base,
-				GearBonus.value(player, DamagePipeline.CHANNEL_FLESH_EFFICIENCY)
-						+ defense(player, kind, "s03_HP_DEF_"),
+		double layerBonus = GearBonus.value(player, DamagePipeline.CHANNEL_FLESH_EFFICIENCY)
+				+ defense(player, kind, "s03_HP_DEF_");
+		if (CombatState.isActive(player.getUUID()) && KitTools.is(player, "ten")) {
+			layerBonus += dev.g2xmc.skill.TenKit.fleshEfficiencyBonus(player);
+		}
+		return DamagePipeline.efficiencyWithBonuses(base, layerBonus,
 				kindEfficiencyBonus(player, kind));
+	}
+
+	private static double mmjArmorPieceBonus(ServerPlayer player) {
+		if (!CombatState.isActive(player.getUUID()) || !KitTools.is(player, "mmj")) {
+			return 0.0;
+		}
+		return WornGear.armorPieceCount(player) * 0.02;
 	}
 
 	private static double defense(ServerPlayer player, DamageKind kind, String layer) {
@@ -116,6 +130,16 @@ public final class G2Armor {
 	public static double environmentalMultiplier(ServerPlayer player) {
 		return DamagePipeline.damageTakenMultiplier(
 				GearBonus.value(player, DamagePipeline.CHANNEL_ENVIRONMENT_TAKEN));
+	}
+
+	/** Fall multiplier including talent s02 and Aya's combat-only 40% reduction. */
+	public static double fallDamageMultiplier(ServerPlayer player) {
+		double multiplier = Math.max(0.0,
+				1.0 + TalentModifiers.effect(player, "s02_fall_DMG_gain%"));
+		if (CombatState.isActive(player.getUUID()) && KitTools.is(player, "aya")) {
+			multiplier = dev.g2xmc.skill.AyaKit.fallDamage(player, multiplier);
+		}
+		return multiplier;
 	}
 
 	public static double backstabMultiplier(ServerPlayer player) {

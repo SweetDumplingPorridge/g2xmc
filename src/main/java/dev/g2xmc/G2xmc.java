@@ -43,6 +43,7 @@ public final class G2xmc implements ModInitializer {
 		// before any registry or item touches it.
 		dev.g2xmc.data.GameplayData.init();
 		G2Components.init();
+		dev.g2xmc.skill.SkillTimers.init();
 		G2Items.init();
 		dev.g2xmc.equipment.GearFactory.init();
 		dev.g2xmc.loot.GearLoot.init();
@@ -269,6 +270,7 @@ public final class G2xmc implements ModInitializer {
 							}
 						} else {
 							dev.g2xmc.combat.CombatResources.tick(player);
+							dev.g2xmc.skill.KitRuntime.tick(player);
 						}
 						// The HUD bars move with regeneration and the hunger-scaled cap, not
 						// only on actions; five ticks keeps the numbers live without

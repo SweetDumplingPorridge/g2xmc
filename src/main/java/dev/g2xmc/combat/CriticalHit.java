@@ -120,6 +120,7 @@ public final class CriticalHit {
 		double raw = StatMath.channel(stats, channel)
 				+ dev.g2xmc.talent.TalentModifiers.value(state, channel);
 		raw += dev.g2xmc.equipment.EquipmentSetBonuses.critChance(player, melee);
+		raw += ShootingPassives.critChanceBonus(player, melee);
 		return Math.max(0.0, Math.min(GameplayData.statCaps().critChance(), raw));
 	}
 

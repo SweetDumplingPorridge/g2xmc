@@ -28,6 +28,22 @@ public final class MockConnection {
 		return player;
 	}
 
+	/** Distinct scoreboard names are required for team and PvP tests. */
+	public static net.minecraft.server.level.ServerPlayer named(net.minecraft.gametest.framework.GameTestHelper helper,
+			String name) {
+		var cookie = net.minecraft.server.network.CommonListenerCookie.createInitial(
+				new com.mojang.authlib.GameProfile(java.util.UUID.randomUUID(), name), false);
+		var level = helper.getLevel();
+		var player = new net.minecraft.server.level.ServerPlayer(level.getServer(), level,
+				cookie.gameProfile(), cookie.clientInformation());
+		var connection = new net.minecraft.network.Connection(net.minecraft.network.protocol.PacketFlow.SERVERBOUND);
+		new EmbeddedChannel(connection);
+		level.getServer().getPlayerList().placeNewPlayer(connection, player, cookie);
+		player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+		new net.minecraft.network.protocol.game.ServerboundPlayerLoadedPacket().handle(player.connection);
+		return player;
+	}
+
 	private MockConnection() {
 	}
 

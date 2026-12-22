@@ -27,6 +27,9 @@ public final class CombatManualPickupGameTest {
 		new EmbeddedChannel(connection);
 		helper.getLevel().getServer().getPlayerList().placeNewPlayer(connection, player, cookie);
 		player.setGameMode(GameType.SURVIVAL);
+		// Other templates can drop items at the shared login point in this batch.
+		var at = helper.absolutePos(new net.minecraft.core.BlockPos(3, 2, 3));
+		player.setPos(at.getX() + 0.5, at.getY(), at.getZ() + 0.5);
 		return player;
 	}
 

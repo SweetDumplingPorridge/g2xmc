@@ -1,6 +1,6 @@
 package dev.g2xmc.net;
 
-import java.util.List;
+import java.util.Map;
 
 import dev.g2xmc.G2xmc;
 import net.minecraft.network.RegistryFriendlyByteBuf;
@@ -12,7 +12,7 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
  * of its skills are unlocked. Attachments are not synced by themselves, so
  * without this the HUD would always show the default character.
  */
-public record ProfileSyncPayload(String active, List<String> unlockedSkills) implements CustomPacketPayload {
+public record ProfileSyncPayload(String active, Map<String, Integer> unlockedSkills) implements CustomPacketPayload {
 	/** Upper bound on unlocked skill ids in one packet (SEC-04). */
 	private static final int MAX_IDS = 64;
 	/** Skill and character ids are short slugs. */
@@ -25,8 +25,9 @@ public record ProfileSyncPayload(String active, List<String> unlockedSkills) imp
 			(payload, buffer) -> {
 				buffer.writeUtf(payload.active());
 				buffer.writeVarInt(payload.unlockedSkills().size());
-				for (String id : payload.unlockedSkills()) {
-					buffer.writeUtf(id);
+				for (var entry : payload.unlockedSkills().entrySet()) {
+					buffer.writeUtf(entry.getKey());
+					buffer.writeVarInt(entry.getValue());
 				}
 			},
 			buffer -> {
@@ -35,9 +36,13 @@ public record ProfileSyncPayload(String active, List<String> unlockedSkills) imp
 				// itself.
 				String active = PacketBounds.string(buffer, MAX_SKILL_ID_CHARS, "active character");
 				int size = PacketBounds.count(buffer, MAX_IDS, "unlocked skill");
-				List<String> ids = new java.util.ArrayList<>(size);
+				Map<String, Integer> ids = new java.util.LinkedHashMap<>(size);
 				for (int i = 0; i < size; i++) {
-					ids.add(PacketBounds.string(buffer, MAX_SKILL_ID_CHARS, "skill id"));
+					String id = PacketBounds.string(buffer, MAX_SKILL_ID_CHARS, "skill id");
+					int level = PacketBounds.count(buffer, dev.g2xmc.skill.SkillProgression.maxLevel(id), "skill level");
+					if (level == 0 || ids.put(id, level) != null) {
+						throw new io.netty.handler.codec.DecoderException("Invalid unlocked skill " + id);
+					}
 				}
 				return new ProfileSyncPayload(active, ids);
 			});
