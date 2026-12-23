@@ -15,7 +15,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
-import dev.g2xmc.command.G2Permissions;
+
 import dev.g2xmc.data.GameplayData;
 import dev.g2xmc.registry.G2Items;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -137,8 +137,7 @@ public final class GearWorkbenchActions {
 
 	/** Applies one menu row. Returns false without consuming anything on refusal. */
 	public static boolean apply(ServerPlayer player, Bench bench, int index) {
-		if (player == null || bench == null
-				|| !G2Permissions.admin(player.createCommandSourceStack())) {
+		if (player == null || bench == null) {
 			return false;
 		}
 		ItemStack gear = player.getMainHandItem();

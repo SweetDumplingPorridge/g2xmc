@@ -3,6 +3,7 @@ package dev.g2xmc.client.screen;
 import dev.g2xmc.mixin.client.ContainerScreenAccess;
 import dev.g2xmc.client.ClientCombat;
 import dev.g2xmc.client.InventoryEmergencySlotClient;
+import dev.g2xmc.net.GearOpenPayload;
 import dev.g2xmc.net.InventoryEmergencySlotPayload;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
@@ -21,11 +22,13 @@ public final class InventoryEmergencySlotPanel {
 	private static final int VANILLA_HEIGHT = 166;
 	private static final int BUTTON_WIDTH = 36;
 	private static final int BUTTON_HEIGHT = 20;
+	private static final int GEAR_GAP = 2;
 
 	private final Minecraft client;
 	private final InventoryScreen screen;
 	private final Button button;
 	private boolean panelPress;
+	private boolean gearPress;
 	private boolean externalDrag;
 
 	public InventoryEmergencySlotPanel(Minecraft client, InventoryScreen screen) {
@@ -43,11 +46,16 @@ public final class InventoryEmergencySlotPanel {
 				(ignored, graphics, mouseX, mouseY, tickDelta) -> draw(graphics, mouseX, mouseY));
 		ScreenMouseEvents.allowMouseClick(screen).register((ignored, click) -> {
 			if (click.button() != 0) {
-				return !contains(click.x(), click.y());
+				return !contains(click.x(), click.y()) && !gearContains(click.x(), click.y());
 			}
 			externalDrag = false;
+			gearPress = false;
 			if (contains(click.x(), click.y())) {
 				panelPress = true;
+				return false;
+			}
+			if (gearContains(click.x(), click.y())) {
+				gearPress = true;
 				return false;
 			}
 			// 空光标按在原版槽上会立即拾取；此时不会进入原版 quick-craft 状态。
@@ -60,7 +68,14 @@ public final class InventoryEmergencySlotPanel {
 		});
 		ScreenMouseEvents.allowMouseRelease(screen).register((ignored, release) -> {
 			if (release.button() != 0) {
-				return !contains(release.x(), release.y());
+				return !contains(release.x(), release.y()) && !gearContains(release.x(), release.y());
+			}
+			if (gearPress) {
+				gearPress = false;
+				if (gearContains(release.x(), release.y()) && gearUsable()) {
+					ClientPlayNetworking.send(GearOpenPayload.INSTANCE);
+				}
+				return false;
 			}
 			if (panelPress) {
 				panelPress = false;
@@ -129,11 +144,35 @@ public final class InventoryEmergencySlotPanel {
 		return Math.max(2, (screen.height - VANILLA_HEIGHT) / 2 + 4);
 	}
 
-	private boolean screenUsable() {
+	private int gearX() {
+		return buttonX();
+	}
+
+	private int gearY() {
+		return buttonY() + BUTTON_HEIGHT + GEAR_GAP;
+	}
+
+	private boolean gearContains(double mouseX, double mouseY) {
+		return mouseX >= gearX() && mouseX < gearX() + buttonWidth()
+				&& mouseY >= gearY() && mouseY < gearY() + BUTTON_HEIGHT;
+	}
+
+	private boolean inventoryUsable() {
 		return client.player != null
 				&& screen.getMenu() == client.player.inventoryMenu
 				&& !ClientCombat.isActive()
+				&& client.player.isAlive()
+				&& !client.player.isSpectator();
+	}
+
+	private boolean screenUsable() {
+		return inventoryUsable()
 				&& ClientPlayNetworking.canSend(InventoryEmergencySlotPayload.TYPE);
+	}
+
+	private boolean gearUsable() {
+		return inventoryUsable()
+				&& ClientPlayNetworking.canSend(GearOpenPayload.TYPE);
 	}
 
 	private boolean canAct() {
@@ -168,7 +207,7 @@ public final class InventoryEmergencySlotPanel {
 			graphics.text(client.font, "…", x + (width - client.font.width("…")) / 2,
 					y + 6, 0xFFBAC4C4, false);
 		} else if (stack.isEmpty()) {
-			String label = Component.translatable("screen.g2xmc.emergency_slot").getString();
+			String label = Component.translatable("screen.g2xmc.aid_short").getString();
 			String clipped = client.font.width(label) <= width - 4
 					? label : client.font.plainSubstrByWidth(label, Math.max(0, width - 4));
 			graphics.text(client.font, clipped,
@@ -184,5 +223,23 @@ public final class InventoryEmergencySlotPanel {
 				graphics.setTooltipForNextFrame(client.font, stack, mouseX, mouseY);
 			}
 		}
+		drawGear(graphics, mouseX, mouseY);
+	}
+
+	private void drawGear(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
+		int x = gearX();
+		int y = gearY();
+		int width = buttonWidth();
+		boolean hover = gearContains(mouseX, mouseY);
+		boolean usable = gearUsable();
+		int fill = usable ? (hover ? 0xFFF4EFE5 : 0xFFFFB856) : 0xFF384349;
+		int text = usable ? 0xFF151B20 : 0xFFBAC4C4;
+		graphics.fill(x, y, x + width, y + BUTTON_HEIGHT, fill);
+		String label = Component.translatable("screen.g2xmc.gear_short").getString();
+		String clipped = client.font.width(label) <= width - 4
+				? label : client.font.plainSubstrByWidth(label, Math.max(0, width - 4));
+		graphics.text(client.font, clipped,
+				x + (width - client.font.width(clipped)) / 2,
+				y + 6, text, false);
 	}
 }

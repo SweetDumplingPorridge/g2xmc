@@ -10,7 +10,9 @@ import dev.g2xmc.equipment.GearChannelMath;
 import dev.g2xmc.skill.AyaKit;
 import dev.g2xmc.skill.KitTools;
 import dev.g2xmc.skill.TenKit;
+import dev.g2xmc.skill.YukKit;
 import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
@@ -20,7 +22,10 @@ import net.minecraft.world.phys.Vec3;
 /**
  * Combat roll and slide. Character passives hook here: Aya refills the current
  * gun, Mmj receives one free melee, and Ten steps at the adapted stamina cost
- * with invulnerability capped to the original 8-tick limit.
+ * with self-owned invulnerability.
+ *
+ * <p>Protection is kept as a world-tick deadline in {@link SlideState}; the
+ * vanilla {@code invulnerableTime} counter is never written.
  */
 public final class CombatRoll {
 	public static final int ROLL_INVULNERABLE_TICKS = 8;
@@ -53,14 +58,18 @@ public final class CombatRoll {
 			return false;
 		}
 		if (!CombatState.isActive(player.getUUID())) {
-			player.sendOverlayMessage(net.minecraft.network.chat.Component.literal("不在战斗模式"));
+			player.sendOverlayMessage(Component.literal("不在战斗模式"));
 			return false;
 		}
-		if (!ActionGate.canActWhileNotStunned(player) || dev.g2xmc.skill.YukKit.restricted(player)) {
+		if (!ActionGate.canActWhileNotStunned(player) || YukKit.restricted(player)
+				|| player.isPassenger()) {
 			return false;
 		}
 		long now = level.getGameTime();
 		if (remaining(player.getUUID(), now) > 0) {
+			return false;
+		}
+		if (SlideState.busy(player)) {
 			return false;
 		}
 
@@ -73,36 +82,31 @@ public final class CombatRoll {
 		}
 
 		boolean slide = slideWanted && player.isSprinting();
+		if (!SlideMotion.grounded(player)) {
+			return false;
+		}
 		ServerConfig.Combat.Resources resources = ServerConfig.current().combat().resources();
 		double cost = slide ? resources.slideCost() : resources.rollCost();
 		if (!CombatResources.spendStamina(player, cost,
 				dev.g2xmc.talent.TalentModifiers.effect(player, "s13_rolling_cost_gain%"))) {
-			player.sendOverlayMessage(net.minecraft.network.chat.Component.literal("耐力不足 — 无法翻滚"));
+			player.sendOverlayMessage(Component.literal("耐力不足 — 无法翻滚"));
 			return false;
 		}
 
 		ServerConfig.Combat.Roll config = ServerConfig.current().combat().roll();
 		READY_AT.put(player.getUUID(), now + cooldownTicks(player));
 
-		Vec3 look = player.getLookAngle();
-		Vec3 horizontal = new Vec3(look.x, 0, look.z);
-		if (horizontal.lengthSqr() < 1.0E-4) {
-			horizontal = Vec3.directionFromRotation(0, player.getYRot());
-			horizontal = new Vec3(horizontal.x, 0, horizontal.z);
-		}
-		double speed = slide ? config.slideSpeed() : config.speed();
-		horizontal = horizontal.normalize().scale(AyaKit.rollSpeed(player, speed));
-
-		double vy = slide ? Math.min(0.0, player.getDeltaMovement().y)
-				: Math.max(player.getDeltaMovement().y, 0.12);
-		player.setDeltaMovement(horizontal.x, vy, horizontal.z);
+		Vec3 direction = SlideMotion.direction(player, slide);
+		double speed = AyaKit.rollSpeed(player, slide ? config.slideSpeed() : config.speed());
+		double vy = Math.min(0.0, player.getDeltaMovement().y);
+		player.setDeltaMovement(direction.x * speed, vy, direction.z * speed);
 		player.hurtMarked = true;
 
 		int baseIFrames = slide ? config.slideInvulnerableTicks() : config.invulnerableTicks();
 		int iFrames = slide ? baseIFrames
 				: GearChannelMath.rollInvulnerableTicks(baseIFrames,
 						GearBonus.value(player, GearChannelMath.ROLL_INVULNERABILITY));
-		player.invulnerableTime = Math.max(player.invulnerableTime, iFrames);
+		SlideState.begin(player, slide, direction, speed, now, iFrames);
 
 		if (KitTools.is(player, "aya")) {
 			AyaKit.onRoll(player);
@@ -122,6 +126,32 @@ public final class CombatRoll {
 		level.playSound(null, player.blockPosition(), SoundEvents.PLAYER_ATTACK_SWEEP, SoundSource.PLAYERS,
 				slide ? 0.5f : 0.6f, slide ? 1.2f : 1.6f);
 		return true;
+	}
+
+	/**
+	 * Called by the combat tick for every active player. Advances slide posture,
+	 * wall/landing stops and low-ceiling prone recovery.
+	 */
+	public static void tick(ServerPlayer player) {
+		if (player != null) {
+			SlideState.tick(player);
+		}
+	}
+
+	/**
+	 * True while the roll/slide protection window is still active, read against
+	 * the world game time. DamagePipeline asks this after the shield resolves and
+	 * before armour and pain.
+	 */
+	public static long protectionRemaining(ServerPlayer player) {
+		return SlideState.protectionRemaining(player.getUUID(), player.level().getGameTime());
+	}
+
+	public static boolean isProtected(ServerPlayer player) {
+		if (player == null) {
+			return false;
+		}
+		return SlideState.protectedAt(player.getUUID(), player.level().getGameTime());
 	}
 
 	private static int mmjFreeMeleeTicks() {
@@ -151,13 +181,15 @@ public final class CombatRoll {
 		return Math.max(0L, READY_AT.getOrDefault(player, 0L) - gameTime);
 	}
 
-	/** Do not let toggling combat erase the roll cooldown. */
+	/** Called on combat exit/character switch: drops the pending action and free melee. */
 	public static void clearFreeStrike(UUID player) {
 		FREE_MELEE_READY_AT.remove(player);
+		SlideState.clear(player);
 	}
 
 	public static int clear(UUID player) {
 		FREE_MELEE_READY_AT.remove(player);
+		SlideState.clear(player);
 		return READY_AT.remove(player) == null ? 0 : 1;
 	}
 
@@ -165,6 +197,7 @@ public final class CombatRoll {
 		int dropped = READY_AT.size();
 		READY_AT.clear();
 		FREE_MELEE_READY_AT.clear();
+		SlideState.clearAll();
 		return dropped;
 	}
 }

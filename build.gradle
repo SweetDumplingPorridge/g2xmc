@@ -62,6 +62,14 @@ loom {
 			programArg "verify"
 		}
 
+		survivalClient {
+			client()
+			name = "Survival client test"
+			runDir "run/survival-client"
+			vmArg "-Dfabric.client.gametest"
+			vmArg "-Dfabric.client.gametest.modid=g2xmc"
+		}
+
 		// Headless GameTest run. `-Dfabric-api.gametest` swaps the dedicated
 		// server main for Fabric's GameTestServer, which exits on its own.
 		gameTest {

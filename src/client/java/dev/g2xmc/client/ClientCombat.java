@@ -22,6 +22,7 @@ public final class ClientCombat {
 	private static float stamina;
 	private static float staminaMax;
 	private static float shield;
+	private static boolean shieldEnabled;
 	private static boolean resourcesKnown;
 
 	public static final int RESERVE_UNLIMITED = WeaponHudPayload.RESERVE_UNLIMITED;
@@ -90,14 +91,26 @@ public final class ClientCombat {
 		return resourcesKnown ? shield : Float.NaN;
 	}
 
+	/** Whether the server reports an active generator shield; false when unknown/disabled. */
+	public static boolean shieldEnabled() {
+		return resourcesKnown && shieldEnabled;
+	}
+
 	/** Applies the optional resource companion; ignored for a stale packet after exit. */
 	public static void applyResources(float staminaValue, float staminaMaxValue, float shieldValue) {
+		applyResources(staminaValue, staminaMaxValue, shieldValue, false);
+	}
+
+	/** Applies the optional resource companion including the generator enabled flag. */
+	public static void applyResources(float staminaValue, float staminaMaxValue, float shieldValue,
+			boolean shieldEnabledValue) {
 		if (!active) {
 			return;
 		}
 		stamina = staminaValue;
 		staminaMax = staminaMaxValue;
 		shield = shieldValue;
+		shieldEnabled = shieldEnabledValue;
 		resourcesKnown = true;
 	}
 
@@ -105,6 +118,7 @@ public final class ClientCombat {
 		stamina = 0.0F;
 		staminaMax = 0.0F;
 		shield = 0.0F;
+		shieldEnabled = false;
 		resourcesKnown = false;
 	}
 

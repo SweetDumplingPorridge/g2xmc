@@ -16,7 +16,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.server.permissions.Permissions;
+
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
 
@@ -101,24 +101,21 @@ public final class AttachmentNetwork {
 	// ---- gate -------------------------------------------------------------
 
 	/**
-	 * True when this server has the C2S entry switched on at all. Fail-closed:
-	 * only an explicit {@code true} counts, so a typo or a missing property means
-	 * "off" rather than "on".
+	 * True unless the server explicitly set {@link #ENTRY_PROPERTY} to
+	 * {@code false}. Ordinary play is enabled by default.
 	 */
 	public static boolean entryEnabled() {
-		return "true".equalsIgnoreCase(System.getProperty(ENTRY_PROPERTY, "false"));
+		return !"false".equalsIgnoreCase(System.getProperty(ENTRY_PROPERTY, "true"));
 	}
 
 	/**
-	 * The gate the receiver applies first: opt-in flag <em>and</em> the
-	 * {@code commands/gamemaster} permission, the same bar the debug commands use.
-	 * The predicate runs on the server against the server's own permission set, so
-	 * a modified client cannot talk past it.
+	 * A connected player is allowed by default; the gate checks the server-side
+	 * explicit opt-out only. All install/remove work is still validated below.
 	 */
 	public static boolean clientEntryAllowed(ServerPlayer player) {
-		return player != null && entryEnabled()
-				&& player.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER);
+		return player != null && entryEnabled();
 	}
+
 
 	// ---- entry points -----------------------------------------------------
 

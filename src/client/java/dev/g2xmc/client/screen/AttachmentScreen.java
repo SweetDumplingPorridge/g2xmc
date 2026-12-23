@@ -235,6 +235,8 @@ public final class AttachmentScreen extends Screen {
 	}
 
 	private Attachment sampleDefinition() {
+		if (minecraft.player == null || !minecraft.player.permissions().hasPermission(
+				net.minecraft.server.permissions.Permissions.COMMANDS_GAMEMASTER)) return null;
 		if (slot == AttachmentSlot.MUZZLE) return Attachments.SUPPRESSOR;
 		if (slot == AttachmentSlot.OPTIC) return Attachments.SCOPE;
 		return null;

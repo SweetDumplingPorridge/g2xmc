@@ -1,7 +1,9 @@
 package dev.g2xmc;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.Test;
 
@@ -11,43 +13,40 @@ import io.netty.handler.codec.DecoderException;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 
-/**
- * The optional combat-resource companion.
- *
- * <p>The payload has no registry fields, so an empty registry is enough. The
- * important input distinction is outside this class: no payload means "unknown"
- * (the client shows "—"), while a payload with {@code shield = 0} is a real zero.
- * The GameTest covers both sides of that; here we pin the values and the bounds.
- */
 class CombatResourcesPayloadTest {
 	private static RegistryFriendlyByteBuf buffer() {
 		return new RegistryFriendlyByteBuf(Unpooled.buffer(), RegistryAccess.EMPTY);
 	}
 
 	@Test
-	void aSnapshotRoundTripsIncludingARealZeroShield() {
-		CombatResourcesPayload original = new CombatResourcesPayload(42.5F, 100.0F, 0.0F);
-
-		RegistryFriendlyByteBuf buffer = buffer();
-		CombatResourcesPayload.CODEC.encode(buffer, original);
-		CombatResourcesPayload decoded = CombatResourcesPayload.CODEC.decode(buffer);
-
-		assertEquals(original.stamina(), decoded.stamina(), 1e-4F);
-		assertEquals(original.staminaMax(), decoded.staminaMax(), 1e-4F);
+	void aSnapshotRoundTripsIncludingARealZeroShieldAndEnabledFlag() {
+		CombatResourcesPayload enabled = new CombatResourcesPayload(42.5F, 100.0F, 0.0F, true);
+		RegistryFriendlyByteBuf first = buffer();
+		CombatResourcesPayload.CODEC.encode(first, enabled);
+		CombatResourcesPayload decoded = CombatResourcesPayload.CODEC.decode(first);
+		assertEquals(enabled.stamina(), decoded.stamina(), 1e-4F);
+		assertEquals(enabled.staminaMax(), decoded.staminaMax(), 1e-4F);
 		assertEquals(0.0F, decoded.shield(), 1e-4F, "a real zero shield must survive the wire");
+		assertTrue(decoded.shieldEnabled(), "the enabled flag must survive the wire");
+
+		CombatResourcesPayload disabled = new CombatResourcesPayload(10.0F, 100.0F, 0.0F, false);
+		RegistryFriendlyByteBuf second = buffer();
+		CombatResourcesPayload.CODEC.encode(second, disabled);
+		CombatResourcesPayload decodedDisabled = CombatResourcesPayload.CODEC.decode(second);
+		assertFalse(decodedDisabled.shieldEnabled(), "a disabled shield must round-trip as disabled");
 	}
 
 	@Test
 	void negativeAndNonFiniteAmountsAreRejectedBeforeSending() {
 		for (float value : new float[] { -0.1F, Float.NaN, Float.POSITIVE_INFINITY }) {
 			assertThrows(IllegalArgumentException.class,
-					() -> new CombatResourcesPayload(value, 100.0F, 0.0F),
+					() -> new CombatResourcesPayload(value, 100.0F, 0.0F, false),
 					"stamina must reject " + value);
 			assertThrows(IllegalArgumentException.class,
-					() -> new CombatResourcesPayload(10.0F, value, 0.0F),
+					() -> new CombatResourcesPayload(10.0F, value, 0.0F, false),
 					"staminaMax must reject " + value);
 			assertThrows(IllegalArgumentException.class,
-					() -> new CombatResourcesPayload(10.0F, 100.0F, value),
+					() -> new CombatResourcesPayload(10.0F, 100.0F, value, false),
 					"shield must reject " + value);
 		}
 	}
@@ -58,6 +57,7 @@ class CombatResourcesPayloadTest {
 		buffer.writeFloat(10.0F);
 		buffer.writeFloat(Float.NaN);
 		buffer.writeFloat(0.0F);
+		buffer.writeBoolean(true);
 		assertThrows(DecoderException.class, () -> CombatResourcesPayload.CODEC.decode(buffer));
 	}
 }

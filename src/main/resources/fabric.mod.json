@@ -25,6 +25,7 @@
 		"client": [
 			"dev.g2xmc.client.G2xmcClient"
 		],
+		"fabric-client-gametest": ["dev.g2xmc.client.SurvivalClientGameTest"],
 		"fabric-gametest": [
 			"dev.g2xmc.gametest.SliceGameTest",
 			"dev.g2xmc.combat.EmergencyTreatmentGameTest",
@@ -103,6 +104,9 @@
       "dev.g2xmc.block.CommissionDayGameTest",
       "dev.g2xmc.combat.WeaponGearGameTest",
       "dev.g2xmc.combat.EnvironmentDamageGameTest",
+      "dev.g2xmc.combat.TacticalVaultGameTest",
+      "dev.g2xmc.combat.CombatRidingGameTest",
+      "dev.g2xmc.combat.DodgeWindowGameTest",
       "dev.g2xmc.combat.EquippedBonusesGameTest",
       "dev.g2xmc.workstation.ArmorStationActionsGameTest",
       "dev.g2xmc.block.CommissionBoardBoundaryGameTest",

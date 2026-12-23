@@ -1,6 +1,7 @@
 package dev.g2xmc.client.screen;
 
 import dev.g2xmc.equipment.GearBackpackMenu;
+import dev.g2xmc.player.BackpackStorage;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.input.MouseButtonEvent;
@@ -12,6 +13,7 @@ public final class GearBackpackScreen extends AbstractContainerScreen<GearBackpa
 	private static final int INK = 0xFFF4EFE5;
 	private static final int SUB = 0xFFBAC4C4;
 	private static final int AMBER = 0xFFFFB856;
+	private static final int WARNING = 0xFFFF9983;
 	private static final int FACE = 0xF5151B20;
 	private static final int TRACK = 0xFF384349;
 	private static final int INNER = 0xFF20282D;
@@ -127,12 +129,41 @@ public final class GearBackpackScreen extends AbstractContainerScreen<GearBackpa
 		g.text(font, title, px + 8, py + 5, INK, false);
 		int lx = mouseX - px;
 		int ly = mouseY - py;
-		String hint = storageSlotAt(lx, ly) >= 0 ? Component.translatable("menu.g2xmc.extra.take").getString()
-				: playerSlotAt(lx, ly) >= 0 ? Component.translatable("menu.g2xmc.extra.store").getString()
-				: "";
+		Component outcome = outcomeText();
+		Component status;
+		int color;
+		if (outcome != null) {
+			status = outcome;
+			color = WARNING;
+		} else {
+			status = Component.literal(
+					storageSlotAt(lx, ly) >= 0
+							? Component.translatable("menu.g2xmc.extra.take").getString()
+							: playerSlotAt(lx, ly) >= 0
+									? Component.translatable("menu.g2xmc.extra.store").getString()
+									: "");
+			color = SUB;
+		}
 		int available = GearBackpackMenu.PANEL_W - 16 - font.width(title) - 6;
-		String clipped = clip(Component.literal(hint), available);
-		g.text(font, clipped, px + GearBackpackMenu.PANEL_W - 8 - font.width(clipped), py + 5, SUB, false);
+		String clipped = clip(status, available);
+		g.text(font, clipped, px + GearBackpackMenu.PANEL_W - 8 - font.width(clipped), py + 5, color, false);
+	}
+
+	private Component outcomeText() {
+		int code = menu.outcomeCode();
+		BackpackStorage.Outcome[] outcomes = BackpackStorage.Outcome.values();
+		if (code <= 0 || code > outcomes.length) {
+			return null;
+		}
+		return switch (outcomes[code - 1]) {
+			case NO_CAPACITY -> Component.literal("未装备扩容装备");
+			case NO_ROOM -> Component.literal("扩容背包已满");
+			case INVENTORY_FULL -> Component.translatable("menu.g2xmc.combat_backpack.pickup.inventory_full");
+			case LOCKED_IN_COMBAT -> Component.literal("战斗中无法使用扩容背包");
+			case EMPTY_SOURCE, EMPTY_STORAGE -> Component.literal("该格为空");
+			case INVALID_SLOT, INVALID_SOURCE, NO_PLAYER -> Component.literal("无法移动该物品");
+			case STORED, WITHDRAWN -> null;
+		};
 	}
 
 	@Override

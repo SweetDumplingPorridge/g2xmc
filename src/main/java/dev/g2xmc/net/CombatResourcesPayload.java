@@ -15,20 +15,18 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.ServerGamePacketListenerImpl;
 
 /**
- * Optional S2C companion to {@code combat_sync}: the server's stamina, its current
- * cap (hunger-scaled in combat) and the shield.
+ * Optional S2C companion to {@code combat_sync}: stamina, its current cap, the
+ * shield value and whether the player has an enabled generator shield.
  *
- * <p>Kept in its own packet id instead of appended to {@code combat_sync} so the
- * older packet layout is untouched in both directions. A client that never receives
- * this payload shows the bars as unknown ("—"), which is also what an older server
- * means by not sending it: absent is distinguishable from a real zero shield.
+ * <p>The enabled flag is what separates "no generator / not in combat" from an
+ * enabled but empty shield: both send {@code shield = 0}, and the HUD draws an
+ * empty enabled shield as recharging instead of hiding the track.
  */
-public record CombatResourcesPayload(float stamina, float staminaMax, float shield)
+public record CombatResourcesPayload(float stamina, float staminaMax, float shield, boolean shieldEnabled)
 		implements CustomPacketPayload {
 	public static final CustomPacketPayload.Type<CombatResourcesPayload> TYPE = new CustomPacketPayload.Type<>(
 			G2xmc.id("combat_resources_v1"));
 
-	// Only accessed on the server thread; keyed by connection, not save data.
 	private static final Map<ServerGamePacketListenerImpl, CombatResourcesPayload> LAST_SENT = new WeakHashMap<>();
 
 	public CombatResourcesPayload {
@@ -42,32 +40,29 @@ public record CombatResourcesPayload(float stamina, float staminaMax, float shie
 				buffer.writeFloat(payload.stamina());
 				buffer.writeFloat(payload.staminaMax());
 				buffer.writeFloat(payload.shield());
+				buffer.writeBoolean(payload.shieldEnabled());
 			},
 			buffer -> {
 				float stamina = buffer.readFloat();
 				float staminaMax = buffer.readFloat();
 				float shield = buffer.readFloat();
-				// A hostile server must not put NaN/Infinity into the HUD arithmetic.
+				boolean shieldEnabled = buffer.readBoolean();
 				requireFinite("stamina", stamina);
 				requireFinite("staminaMax", staminaMax);
 				requireFinite("shield", shield);
-				return new CombatResourcesPayload(stamina, staminaMax, shield);
+				return new CombatResourcesPayload(stamina, staminaMax, shield, shieldEnabled);
 			});
 
 	/** Builds the snapshot from the authoritative pools; only meaningful in combat. */
 	public static CombatResourcesPayload of(ServerPlayer player) {
+		boolean enabled = CombatResources.shieldEnabled(player);
 		return new CombatResourcesPayload(
 				(float) CombatResources.stamina(player),
 				(float) CombatResources.staminaMax(player),
-				(float) CombatResources.shield(player));
+				(float) CombatResources.shield(player),
+				enabled);
 	}
 
-	/**
-	 * Sends the snapshot when it changed.
-	 *
-	 * <p>Inactive combat sends nothing and drops the cached value; the client hides
-	 * the bars, and the next entry is a fresh snapshot.
-	 */
 	public static void sendIfChanged(ServerPlayer player, boolean active) {
 		if (!active || !ServerPlayNetworking.canSend(player, TYPE)
 				|| !CombatState.isActive(player.getUUID())) {

@@ -523,26 +523,29 @@ public final class G2Commands {
 						.then(Commands.literal("combat")
 								.executes(ctx -> {
 									ServerPlayer player = ctx.getSource().getPlayerOrException();
-									boolean wasActive = dev.g2xmc.combat.CombatState.isActive(player.getUUID());
-									boolean active = dev.g2xmc.combat.WeaponSlots.toggleCombat(player);
-									if (wasActive && active) {
-										ctx.getSource().sendFailure(Component.literal("倒地中无法退出战斗"));
+									boolean desired = !dev.g2xmc.combat.CombatState.isActive(player.getUUID());
+									if (!dev.g2xmc.combat.WeaponSlots.setCombat(player, desired)) {
+										ctx.getSource().sendFailure(combatRefusal(player));
 										return 0;
 									}
+									boolean active = dev.g2xmc.combat.CombatState.isActive(player.getUUID());
 									ctx.getSource().sendSuccess(() -> Component.literal(
 											"战斗模式: " + (active ? "开" : "关")), false);
 									return 1;
 								})
 								.then(Commands.literal("on").executes(ctx -> {
 									ServerPlayer player = ctx.getSource().getPlayerOrException();
-									dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+									if (!dev.g2xmc.combat.WeaponSlots.setCombat(player, true)) {
+										ctx.getSource().sendFailure(combatRefusal(player));
+										return 0;
+									}
 									ctx.getSource().sendSuccess(() -> Component.literal("战斗模式: 开"), false);
 									return 1;
 								}))
 								.then(Commands.literal("off").executes(ctx -> {
 									ServerPlayer player = ctx.getSource().getPlayerOrException();
 									if (!dev.g2xmc.combat.WeaponSlots.setCombat(player, false)) {
-										ctx.getSource().sendFailure(Component.literal("倒地中无法退出战斗"));
+										ctx.getSource().sendFailure(combatRefusal(player));
 										return 0;
 									}
 									ctx.getSource().sendSuccess(() -> Component.literal("战斗模式: 关"), false);
@@ -796,5 +799,8 @@ public final class G2Commands {
 				yield 0;
 			}
 		};
+	}
+	private static Component combatRefusal(ServerPlayer player) {
+		return Component.literal(player.isPassenger() ? "请先下坐骑" : "倒地中无法退出战斗");
 	}
 }

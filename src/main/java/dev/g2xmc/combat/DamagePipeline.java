@@ -4,6 +4,7 @@ import dev.g2xmc.config.ServerConfig;
 import dev.g2xmc.data.ArmorRules;
 import dev.g2xmc.data.GameplayData;
 import dev.g2xmc.equipment.EquipmentSetBonuses;
+import dev.g2xmc.equipment.ShieldRules;
 import dev.g2xmc.player.EffectiveStats;
 import dev.g2xmc.player.Profiles;
 import dev.g2xmc.skill.AyaKit;
@@ -82,7 +83,16 @@ public final class DamagePipeline {
 			double armourEfficiency,
 			double fleshEfficiency,
 			double pain,
-			double painCapacity) {
+			double painCapacity,
+			boolean shieldBreakProtection) {
+		public Input(double shield, double shieldEfficiency, boolean inShieldArc,
+				double dodgeChance, double dodgeRoll, boolean inDodgeArc,
+				double coverage, double armourCapacity, double armourEfficiency,
+				double fleshEfficiency, double pain, double painCapacity) {
+			this(shield, shieldEfficiency, inShieldArc, dodgeChance, dodgeRoll, inDodgeArc,
+					coverage, armourCapacity, armourEfficiency, fleshEfficiency, pain,
+					painCapacity, false);
+		}
 	}
 
 	/**
@@ -115,6 +125,11 @@ public final class DamagePipeline {
 
 	public static Result apply(Input input, double amount, double flatReduction,
 			boolean dodgeAsReduction, double painFraction) {
+		return apply(input, amount, flatReduction, dodgeAsReduction, painFraction, false);
+	}
+
+	public static Result apply(Input input, double amount, double flatReduction,
+			boolean dodgeAsReduction, double painFraction, boolean protectedAction) {
 		double remaining = Double.isFinite(amount) ? Math.max(0.0, amount) : 0.0;
 
 		// 1. shield — only a hit arriving inside the frontal cone is caught.
@@ -123,8 +138,16 @@ public final class DamagePipeline {
 		if (input.shield() > 0 && input.inShieldArc() && remaining > 0) {
 			double shieldCapacityInDamage = input.shield() * input.shieldEfficiency();
 			absorbedByShield = Math.min(shieldCapacityInDamage, remaining);
-			shieldCost = absorbedByShield / input.shieldEfficiency();
+			boolean depleted = absorbedByShield >= shieldCapacityInDamage;
+			shieldCost = depleted ? input.shield() : absorbedByShield / input.shieldEfficiency();
+			if (depleted && input.shieldBreakProtection()) {
+				return new Result(absorbedByShield, shieldCost, false, 0, 0, 0, 0, 0);
+			}
 			remaining -= absorbedByShield;
+		}
+
+		if (protectedAction && remaining > 0) {
+			return new Result(absorbedByShield, shieldCost, false, 0, 0, 0, 0, 0);
 		}
 
 		// 2. dodge / Momiji conversion. Only what got past the shield reaches here.
@@ -237,6 +260,13 @@ public final class DamagePipeline {
 	 */
 	public static Result resolve(ServerPlayer player, DamageKind kind, double amount, double dodgeRoll,
 			Vec3 sourcePosition, boolean bypassArmour) {
+		return resolve(player, kind, amount, dodgeRoll, sourcePosition, bypassArmour,
+				ShieldRules.ruleFor(player).breakProtection());
+	}
+
+	/** Same path with an explicit policy; production resolves it from the generator model. */
+	public static Result resolve(ServerPlayer player, DamageKind kind, double amount, double dodgeRoll,
+			Vec3 sourcePosition, boolean bypassArmour, boolean breakProtection) {
 		ArmorRules rules = GameplayData.armorRules();
 		boolean combat = CombatState.isActive(player.getUUID());
 		if (combat) amount *= incomingDamageMultiplier(player);
@@ -275,9 +305,10 @@ public final class DamagePipeline {
 				G2Armor.efficiency(player, kind),
 				G2Armor.fleshEfficiency(player, kind),
 				CombatResources.pain(player),
-				CombatResources.painMax(player));
+				CombatResources.painMax(player), breakProtection);
 
-		Result result = apply(input, amount, frontalReduction, mmj, painFraction);
+		Result result = apply(input, amount, frontalReduction, mmj, painFraction,
+				combat && CombatRoll.isProtected(player));
 
 		if (result.shieldCost() > 0) {
 			CombatResources.spendShield(player, result.shieldCost());

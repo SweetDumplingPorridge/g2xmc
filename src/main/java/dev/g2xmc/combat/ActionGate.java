@@ -59,7 +59,7 @@ public final class ActionGate {
 
 	/** Alive, not downed, not a spectator: the normal case. */
 	public static boolean canAct(ServerPlayer player) {
-		return alive(player) && !Downed.isDowned(player);
+		return alive(player) && !Downed.isDowned(player) && !TacticalVault.busy(player);
 	}
 
 	/**
@@ -70,7 +70,7 @@ public final class ActionGate {
 	 */
 	public static boolean canFire(ServerPlayer player) {
 		// Firing needs to be alive; the downed flag is deliberately not consulted.
-		return alive(player);
+		return alive(player) && !TacticalVault.busy(player);
 	}
 
 	/**
@@ -83,7 +83,7 @@ public final class ActionGate {
 
 	/** Reloading: allowed while downed, since the sidearm needs it to be useful. */
 	public static boolean canReload(ServerPlayer player) {
-		return alive(player);
+		return alive(player) && !TacticalVault.busy(player);
 	}
 
 	/**
@@ -95,7 +95,7 @@ public final class ActionGate {
 	 * last-stand shot is unreachable in practice.
 	 */
 	public static boolean canSelectSlot(ServerPlayer player, int slot) {
-		if (!alive(player)) {
+		if (!alive(player) || TacticalVault.busy(player)) {
 			return false;
 		}
 		if (!Downed.isDowned(player)) {

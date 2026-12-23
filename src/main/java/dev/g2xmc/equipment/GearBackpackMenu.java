@@ -3,7 +3,7 @@ package dev.g2xmc.equipment;
 import dev.g2xmc.G2xmc;
 import dev.g2xmc.player.BackpackStorage;
 import dev.g2xmc.combat.CombatState;
-import dev.g2xmc.command.G2Permissions;
+
 import net.fabricmc.fabric.api.menu.v1.ExtendedMenuProvider;
 import net.fabricmc.fabric.api.menu.v1.ExtendedMenuType;
 import net.minecraft.core.Registry;
@@ -23,8 +23,8 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 
 /**
- * Operator-only, out-of-combat 54-slot storage page. Storage slots are a
- * read-only mirror; every move is a server-verified store/take intent.
+ * Out-of-combat 54-slot storage page. Storage slots are a read-only mirror;
+ * every move is a server-verified store/take intent.
  */
 public final class GearBackpackMenu extends AbstractContainerMenu {
 	public static final int STORAGE_SLOTS = BackpackStorage.MAX_SLOTS;
@@ -47,6 +47,7 @@ public final class GearBackpackMenu extends AbstractContainerMenu {
 					ByteBufCodecs.LONG);
 
 	private final DataSlot capacity = DataSlot.standalone();
+	private final DataSlot outcome = DataSlot.standalone();
 	private final Inventory inventory;
 	private final ServerPlayer owner;
 	private final Level openedLevel;
@@ -59,6 +60,7 @@ public final class GearBackpackMenu extends AbstractContainerMenu {
 		super(TYPE, id);
 		this.inventory = inventory;
 		addDataSlot(capacity);
+		addDataSlot(outcome);
 		if (owner != null) capacity.set(BackpackStorage.capacity(owner));
 		this.owner = owner;
 		this.openedLevel = owner == null ? null : owner.level();
@@ -81,6 +83,11 @@ public final class GearBackpackMenu extends AbstractContainerMenu {
 		return capacity.get();
 	}
 
+	/** Zero after a successful transfer, otherwise {@link BackpackStorage.Outcome} ordinal + 1. */
+	public int outcomeCode() {
+		return outcome.get();
+	}
+
 	@Override
 	public void broadcastChanges() {
 		if (owner != null) capacity.set(BackpackStorage.capacity(owner));
@@ -91,11 +98,10 @@ public final class GearBackpackMenu extends AbstractContainerMenu {
 		return player != null
 				&& player.isAlive()
 				&& !player.isSpectator()
-				&& G2Permissions.admin(player.createCommandSourceStack())
 				&& !CombatState.isActive(player.getUUID());
 	}
 
-	/** Operator-only, out-of-combat server entry. */
+	/** Out-of-combat server entry. */
 	public static boolean openFor(ServerPlayer player) {
 		if (player == null || player.level().isClientSide() || !allowed(player)) {
 			return false;
@@ -148,11 +154,19 @@ public final class GearBackpackMenu extends AbstractContainerMenu {
 				|| !getCarried().isEmpty()) {
 			return false;
 		}
+		BackpackStorage.MoveResult result;
 		if (slot < STORAGE_SLOTS) {
-			return BackpackStorage.take(owner, slot).changed();
+			result = BackpackStorage.take(owner, slot);
+		} else {
+			int source = slot < MAIN_END ? slot - PLAYER_START + 9 : slot - MAIN_END;
+			result = BackpackStorage.store(owner, source);
 		}
-		int source = slot < MAIN_END ? slot - PLAYER_START + 9 : slot - MAIN_END;
-		return BackpackStorage.store(owner, source).changed();
+		if (result.changed()) {
+			outcome.set(0);
+			return true;
+		}
+		outcome.set(result.outcome().ordinal() + 1);
+		return false;
 	}
 
 	/** Server side reads BackpackStorage directly; client side is a synced mirror. */

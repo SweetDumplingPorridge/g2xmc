@@ -1,5 +1,6 @@
 package dev.g2xmc.attachment;
 
+import net.minecraft.server.permissions.Permissions;
 import dev.g2xmc.G2xmc;
 import dev.g2xmc.net.RequestBudget;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
@@ -40,8 +41,11 @@ public record AttachmentSample(int slotCode) implements CustomPacketPayload {
 	enum Result { DENIED, INVALID, THROTTLED, PRESENT, FULL, GRANTED }
 
 	Result request(ServerPlayer player) {
-		// Recheck the live gate; the presentation hint is never an authorization.
-		if (!AttachmentAccess.availableTo(player)) return Result.DENIED;
+		// Recheck the live gates; the presentation hint is never an authorization.
+		if (!AttachmentAccess.availableTo(player)
+				|| !player.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER)) {
+			return Result.DENIED;
+		}
 		return supply(player);
 	}
 

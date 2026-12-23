@@ -172,9 +172,9 @@ public final class WorkstationGameTest {
 	}
 
 	@GameTest(maxTicks = 160)
-	public void eachWorkstationBlockOpensItsOwnMenuForARealAdmin(GameTestHelper helper) {
+	public void eachWorkstationBlockOpensItsOwnMenuForAnOrdinaryPlayer(GameTestHelper helper) {
 		BlockPos pos = helper.absolutePos(BLOCK_RELATIVE);
-		ServerPlayer player = connectedPlayer(helper, "workstation-block-admin");
+		ServerPlayer player = connectedPlayer(helper, "workstation-block-ordinary");
 		try {
 			setAdmin(helper, player, false);
 			helper.assertFalse(player.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER),
@@ -188,18 +188,9 @@ public final class WorkstationGameTest {
 				standAbove(player, pos);
 
 				player.closeContainer();
-				InteractionResult denied = state.useWithoutItem(helper.getLevel(), player, hitAt(pos));
-				helper.assertTrue(denied == InteractionResult.FAIL,
-						kind + ": a non-admin block use must be refused, got " + denied);
-				helper.assertTrue(player.containerMenu == player.inventoryMenu,
-						kind + ": a refused block use must not open a menu");
-				helper.assertTrue(helper.getLevel().getBlockState(pos).is(block),
-						kind + ": a refused block use must keep the block");
-
-				setAdmin(helper, player, true);
-				helper.assertTrue(player.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER),
-						kind + ": the fixture must hold gamemaster permission");
 				WorkstationMenu menu = openFromBlock(helper, player, pos);
+				helper.assertTrue(helper.getLevel().getBlockState(pos).is(block),
+						kind + ": an opened block use must keep the block");
 				int kindId = kind.id();
 				int count = Math.max(0, WorkstationActions.size(player, kindId));
 				helper.assertTrue(count > 0,
@@ -239,7 +230,6 @@ public final class WorkstationGameTest {
 				helper.assertFalse(menu.getSlot(0).mayPlace(new ItemStack(Items.STONE)),
 						kind + ": menu entries must not accept placed items");
 				player.closeContainer();
-				setAdmin(helper, player, false);
 			}
 			helper.succeed();
 		} finally {
@@ -299,26 +289,19 @@ public final class WorkstationGameTest {
 	}
 
 	@GameTest(maxTicks = 80)
-	public void blockUseChecksDistanceAndRevokedAdminAndInvalidatesOpenMenu(GameTestHelper helper) {
+	public void blockUseChecksDistanceAndCombatStateInvalidatesOpenMenu(GameTestHelper helper) {
 		BlockPos pos = helper.absolutePos(BLOCK_RELATIVE);
-		ServerPlayer player = connectedPlayer(helper, "workstation-distance-admin");
+		ServerPlayer player = connectedPlayer(helper, "workstation-distance-ordinary");
 		try {
 			setAdmin(helper, player, false);
 			helper.setBlock(BLOCK_RELATIVE, WorkstationBlocks.MARKET);
 			BlockState state = helper.getLevel().getBlockState(pos);
 			standAbove(player, pos);
 
-			InteractionResult denied = state.useWithoutItem(helper.getLevel(), player, hitAt(pos));
-			helper.assertTrue(denied == InteractionResult.FAIL,
-					"a non-admin must be refused by the placed workstation, got " + denied);
-			helper.assertTrue(player.containerMenu == player.inventoryMenu,
-					"a refused block use must not open a menu");
-
-			setAdmin(helper, player, true);
 			player.setPos(pos.getX() + 9.5D, pos.getY() + 1.0D, pos.getZ() + 0.5D);
 			InteractionResult tooFar = state.useWithoutItem(helper.getLevel(), player, hitAt(pos));
 			helper.assertTrue(tooFar == InteractionResult.FAIL,
-					"an administrator more than eight blocks away must be refused, got " + tooFar);
+					"a player more than eight blocks away must be refused, got " + tooFar);
 			helper.assertTrue(player.containerMenu == player.inventoryMenu,
 					"a refused far block use must not open a menu");
 			helper.assertFalse(WorkstationMenu.openFor(player, pos),
@@ -326,17 +309,20 @@ public final class WorkstationGameTest {
 
 			standAbove(player, pos);
 			WorkstationMenu menu = openFromBlock(helper, player, pos);
-			setAdmin(helper, player, false);
-			helper.assertFalse(menu.stillValid(player),
-					"revoking gamemaster permission must invalidate the open block menu");
-			player.closeContainer();
-			InteractionResult revoked = state.useWithoutItem(helper.getLevel(), player, hitAt(pos));
-			helper.assertTrue(revoked == InteractionResult.FAIL,
-					"a revoked administrator must not reopen the workstation, got " + revoked);
-			helper.assertTrue(player.containerMenu == player.inventoryMenu,
-					"a revoked administrator must not receive a menu");
+			dev.g2xmc.combat.CombatState.set(player.getUUID(), true);
+			try {
+				helper.assertFalse(menu.stillValid(player),
+						"entering combat must invalidate the open block menu");
+				player.closeContainer();
+				InteractionResult inCombat = state.useWithoutItem(helper.getLevel(), player, hitAt(pos));
+				helper.assertTrue(inCombat == InteractionResult.FAIL,
+						"an in-combat player must not open the workstation, got " + inCombat);
+				helper.assertTrue(player.containerMenu == player.inventoryMenu,
+						"an in-combat player must not receive a menu");
+			} finally {
+				dev.g2xmc.combat.CombatState.clear(player.getUUID());
+			}
 
-			setAdmin(helper, player, true);
 			menu = openFromBlock(helper, player, pos);
 			player.setPos(pos.getX() + 9.5D, pos.getY() + 1.0D, pos.getZ() + 0.5D);
 			helper.assertFalse(menu.stillValid(player),
@@ -563,9 +549,9 @@ public final class WorkstationGameTest {
 							&& helper.getLevel().getBlockState(pos).is(WorkstationBlocks.WAREHOUSE),
 					"survival placement must consume exactly one supplied warehouse");
 			player.gameMode.useItemOn(player, helper.getLevel(), ItemStack.EMPTY, main, hitAt(pos));
-			helper.assertTrue(player.containerMenu == player.inventoryMenu, "placing the station grants no permission");
-
-			setAdmin(helper, player, true);
+			helper.assertTrue(player.containerMenu instanceof WorkstationMenu,
+					"an ordinary player must be able to open the placed warehouse");
+			player.closeContainer();
 			ItemStack hand = new ItemStack(Items.IRON_INGOT, 3);
 			hand.set(net.minecraft.core.component.DataComponents.CUSTOM_NAME,
 					net.minecraft.network.chat.Component.literal("Reserve"));

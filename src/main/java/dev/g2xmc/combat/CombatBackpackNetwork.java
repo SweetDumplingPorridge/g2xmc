@@ -3,7 +3,7 @@ package dev.g2xmc.combat;
 import dev.g2xmc.G2xmc;
 import dev.g2xmc.net.RequestBudget;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
-import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
+
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.chat.Component;
@@ -21,20 +21,16 @@ public final class CombatBackpackNetwork {
 		PayloadTypeRegistry.serverboundPlay().register(EatPayload.TYPE, EatPayload.CODEC);
 		PayloadTypeRegistry.serverboundPlay().register(PickupPayload.TYPE, PickupPayload.CODEC);
 		PayloadTypeRegistry.serverboundPlay().register(EmergencyPayload.TYPE, EmergencyPayload.CODEC);
-		// Only advertise I to pilot participants at join. Recheck authorization
-		// on every request, including after a permission change.
-		ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
-			if (CombatBackpack.clientEntryAllowed(handler.player)) {
-				ServerPlayNetworking.registerReceiver(handler, OpenPayload.TYPE,
-						(payload, context) -> requestOpen(context.player()));
-				ServerPlayNetworking.registerReceiver(handler, EatPayload.TYPE,
-						(payload, context) -> requestEat(context.player(), payload));
-				ServerPlayNetworking.registerReceiver(handler, PickupPayload.TYPE,
-						(payload, context) -> requestPickup(context.player(), payload));
-				ServerPlayNetworking.registerReceiver(handler, EmergencyPayload.TYPE,
-						(payload, context) -> requestEmergency(context.player(), payload));
-			}
-		});
+		// Every connection may send; each request still rechecks combat state,
+		// action eligibility, menu identity and the shared request budget.
+		ServerPlayNetworking.registerGlobalReceiver(OpenPayload.TYPE, (payload, context) ->
+				context.server().execute(() -> requestOpen(context.player())));
+		ServerPlayNetworking.registerGlobalReceiver(EatPayload.TYPE, (payload, context) ->
+				context.server().execute(() -> requestEat(context.player(), payload)));
+		ServerPlayNetworking.registerGlobalReceiver(PickupPayload.TYPE, (payload, context) ->
+				context.server().execute(() -> requestPickup(context.player(), payload)));
+		ServerPlayNetworking.registerGlobalReceiver(EmergencyPayload.TYPE, (payload, context) ->
+				context.server().execute(() -> requestEmergency(context.player(), payload)));
 	}
 
 	public static boolean requestOpen(ServerPlayer player) {

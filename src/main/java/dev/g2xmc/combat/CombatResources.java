@@ -7,6 +7,7 @@ import java.util.UUID;
 import dev.g2xmc.config.ServerConfig;
 import dev.g2xmc.equipment.GearBonus;
 import dev.g2xmc.equipment.ShieldGenerator;
+import dev.g2xmc.equipment.ShieldRules;
 import dev.g2xmc.player.CharacterState;
 import dev.g2xmc.player.EffectiveStats;
 import dev.g2xmc.player.Profiles;
@@ -82,13 +83,14 @@ public final class CombatResources {
 		double shieldMax;
 		long shieldReadyAt;
 		boolean shieldActive;
+		int shieldModelId;
 		double pain;
 		double painMax;
 	}
 
 	private static final Map<UUID, Pool> POOLS = new HashMap<>();
 
-	private record Carried(double stamina, long staminaReadyAt, long shieldReadyAt) {
+	private record Carried(double stamina, long staminaReadyAt, long shieldReadyAt, int shieldModelId) {
 	}
 
 	private static final Map<UUID, Carried> CARRIED = new HashMap<>();
@@ -109,6 +111,7 @@ public final class CombatResources {
 			pool.shieldMax = shieldCapacity(player);
 			pool.shield = 0.0;
 			pool.shieldActive = ShieldGenerator.isActive(player);
+			pool.shieldModelId = ShieldGenerator.installedModelId(player);
 			if (pool.shieldActive) pool.shieldReadyAt = gameTime(player) + shieldDelayTicks(player);
 			pool.painMax = painCapacity(player);
 			return pool;
@@ -139,7 +142,7 @@ public final class CombatResources {
 	}
 
 	public static double shieldCapacity(ServerPlayer player) {
-		if (!ShieldGenerator.isActive(player)) {
+		if (!ShieldGenerator.isInstalled(player)) {
 			return 0.0;
 		}
 		double flat = channel(player, StatChannel.SHIELD_FLAT);
@@ -152,7 +155,7 @@ public final class CombatResources {
 	}
 
 	public static double shieldArcDegrees(ServerPlayer player) {
-		double extra = ShieldGenerator.isActive(player)
+		double extra = ShieldGenerator.isInstalled(player)
 				? channel(player, StatChannel.SHIELD_ANGLE_DEGREES)
 						+ (Profiles.get(player).current().talentLevel("survival_122") > 0 ? 30.0 : 0.0)
 				: 0.0;
@@ -189,6 +192,17 @@ public final class CombatResources {
 		Pool pool = pool(player);
 		syncShield(player, pool);
 		return pool.shieldMax;
+	}
+
+	public static boolean shieldEnabled(ServerPlayer player) {
+		Pool pool = pool(player);
+		return syncShield(player, pool);
+	}
+
+	public static long shieldReadyAt(ServerPlayer player) {
+		Pool pool = pool(player);
+		syncShield(player, pool);
+		return pool.shieldReadyAt;
 	}
 
 	public static double pain(ServerPlayer player) {
@@ -283,11 +297,25 @@ public final class CombatResources {
 	}
 
 	public static long shieldDelayTicks(ServerPlayer player) {
+		return shieldDelayTicks(player, ShieldRules.ruleFor(player).rechargeDelaySeconds());
+	}
+
+	public static long shieldDelayTicks(ServerPlayer player, Double rechargeDelaySeconds) {
+		double base = rechargeDelaySeconds != null
+				? rechargeDelaySeconds
+				: config().baseShieldDelaySeconds();
 		double percent = channel(player, StatChannel.SHIELD_RESET_DELAY_PERCENT);
 		double secondsDelta = channel(player, StatChannel.SHIELD_RESET_DELAY_SECONDS)
 				+ channel(player, StatChannel.SHIELD_RESET_DELAY_FLAT);
-		double seconds = Math.max(0.5,
-				config().baseShieldDelaySeconds() * (1.0 + percent) + secondsDelta);
+		return shieldDelayTicks(base, percent, secondsDelta);
+	}
+
+	/** Explicit zero seconds bypasses the 0.5 second floor and every modifier. */
+	public static long shieldDelayTicks(double baseSeconds, double percent, double secondsDelta) {
+		if (!Double.isFinite(baseSeconds) || baseSeconds <= 0.0) {
+			return 0L;
+		}
+		double seconds = Math.max(0.5, baseSeconds * (1.0 + percent) + secondsDelta);
 		return Math.round(seconds * 20.0);
 	}
 
@@ -301,15 +329,24 @@ public final class CombatResources {
 				pool.shieldReadyAt = now + shieldDelayTicks(player);
 			}
 			pool.shieldActive = false;
+			pool.shieldModelId = 0;
 			pool.shield = 0.0;
 			pool.shieldMax = 0.0;
 			return false;
 		}
+		int modelId = ShieldGenerator.installedModelId(player);
 		if (!pool.shieldActive) {
 			pool.shieldActive = true;
 			pool.shield = 0.0;
 			pool.shieldMax = shieldCapacity(player);
+			pool.shieldModelId = modelId;
 			pool.shieldReadyAt = now + shieldDelayTicks(player);
+		} else if (pool.shieldModelId != modelId) {
+			pool.shieldModelId = modelId;
+			pool.shieldMax = shieldCapacity(player);
+			pool.shield = Math.min(pool.shield, pool.shieldMax);
+			long delay = shieldDelayTicks(player);
+			pool.shieldReadyAt = delay <= 0L ? now : now + delay;
 		}
 		return true;
 	}
@@ -323,14 +360,18 @@ public final class CombatResources {
 	 * ordering lives in the pipeline, this method only pays the bill.
 	 */
 	public static void spendShield(ServerPlayer player, double units) {
-		if (units <= 0) {
+		if (!Double.isFinite(units) || units <= 0.0) {
 			return;
 		}
 		Pool pool = pool(player);
 		if (!syncShield(player, pool)) {
 			return;
 		}
-		pool.shield = Math.max(0.0, pool.shield - units);
+		double spent = Math.min(pool.shield, units);
+		if (spent <= 0.0) {
+			return;
+		}
+		pool.shield = Math.max(0.0, pool.shield - spent);
 		pool.shieldReadyAt = gameTime(player) + shieldDelayTicks(player);
 	}
 
@@ -479,15 +520,21 @@ public final class CombatResources {
 		boolean keepConsumed = carried != null;
 
 		pool.staminaMax = staminaCapacity(player);
-		pool.shieldMax = shieldCapacity(player);
+		pool.shieldMax = shieldActive ? shieldCapacity(player) : 0.0;
 		pool.painMax = painCapacity(player);
 		pool.pain = 0;
 		STUNNED.remove(player.getUUID());
 
+		long now = gameTime(player);
 		if (keepConsumed) {
 			pool.stamina = Math.min(staminaBefore, pool.staminaMax);
 			pool.staminaReadyAt = carried.staminaReadyAt();
-			pool.shieldReadyAt = carried.shieldReadyAt();
+			if (carried.shieldModelId() == pool.shieldModelId) {
+				pool.shieldReadyAt = carried.shieldReadyAt();
+			} else {
+				long delay = shieldActive ? shieldDelayTicks(player) : 0L;
+				pool.shieldReadyAt = delay <= 0L ? now : now + delay;
+			}
 		} else if (!fresh) {
 			pool.stamina = pool.staminaMax * CombatSession.saturationFraction(player);
 		} else {
@@ -498,7 +545,6 @@ public final class CombatResources {
 		} else {
 			pool.shield = 0.0;
 			if (!keepConsumed) {
-				long now = gameTime(player);
 				pool.staminaReadyAt = now;
 				pool.shieldReadyAt = shieldActive ? now + shieldDelayTicks(player) : now;
 			}
@@ -526,7 +572,7 @@ public final class CombatResources {
 		Pool pool = POOLS.get(player.getUUID());
 		if (pool != null && manual) {
 			CARRIED.put(player.getUUID(), new Carried(
-					pool.stamina, pool.staminaReadyAt, pool.shieldReadyAt));
+					pool.stamina, pool.staminaReadyAt, pool.shieldReadyAt, pool.shieldModelId));
 		}
 		return POOLS.remove(player.getUUID()) == null ? 0 : 1;
 	}

@@ -2,7 +2,7 @@ package dev.g2xmc.block;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
+
 
 import dev.g2xmc.equipment.GearBonus;
 import dev.g2xmc.equipment.GearSlots;
@@ -17,30 +17,23 @@ import dev.g2xmc.player.RewardBonuses;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.server.permissions.LevelBasedPermissionSet;
+
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.item.ItemStack;
 
 public final class EconomyRewardChannelsGameTest {
 	@GameTest(maxTicks = 120)
-	public void decodedRewardChannelsOnlyActForAdmins(GameTestHelper helper) {
+	public void decodedRewardChannelsActForAllPlayers(GameTestHelper helper) {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
-		var list = helper.getLevel().getServer().getPlayerList();
+		helper.assertFalse(dev.g2xmc.command.G2Permissions.admin(player.createCommandSourceStack()),
+				"the reward fixture must be an ordinary player");
 		for (int channel : new int[] {46, 47, 48}) {
 			equipChannel(helper, player, channel);
 			double bonus = GearBonus.value(player, channel);
 			helper.assertTrue(bonus > 0.0,
 					"worn gear must expose a positive decoded channel " + channel + ", got " + bonus);
-			list.op(player.nameAndId(),
-					Optional.of(LevelBasedPermissionSet.GAMEMASTER), Optional.empty());
-			try {
-				helper.assertTrue(RewardBonuses.multiplier(player, channel) > 1.0,
-						"admin gear bonus must increase reward channel " + channel);
-			} finally {
-				list.deop(player.nameAndId());
-			}
-			helper.assertTrue(RewardBonuses.multiplier(player, channel) == 1.0,
-					"non-admin reward channel " + channel + " must stay at base");
+			helper.assertTrue(RewardBonuses.multiplier(player, channel) > 1.0,
+					"ordinary player gear bonus must increase reward channel " + channel);
 		}
 		helper.succeed();
 	}
@@ -48,52 +41,46 @@ public final class EconomyRewardChannelsGameTest {
 	@GameTest(maxTicks = 200)
 	public void creditBonusFeedsChestAndCommissionClaimStaysExact(GameTestHelper helper) {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
-		var list = helper.getLevel().getServer().getPlayerList();
-		list.op(player.nameAndId(),
-				Optional.of(LevelBasedPermissionSet.GAMEMASTER), Optional.empty());
-		try {
-			equipChannel(helper, player, 48);
-			double bonus = GearBonus.value(player, 48);
-			helper.assertTrue(bonus > 0.0, "credit gear bonus must be positive");
+		equipChannel(helper, player, 48);
+		double bonus = GearBonus.value(player, 48);
+		helper.assertTrue(bonus > 0.0, "credit gear bonus must be positive");
 
-			PlayerProfile profile = Profiles.get(player);
-			profile.credits = 0L;
-			CommissionBoard.State state = CommissionBoard.state(player);
-			state.entries = new ArrayList<>(List.of(
-					new CommissionBoard.Entry(CommissionBoard.Kind.KILL_ENEMY,
-							1, 1, 300L, 0L, 0.0, false),
-					new CommissionBoard.Entry(CommissionBoard.Kind.LOOT_CREDITS,
-							1, 0, 0L, 0L, 0.0, false),
-					new CommissionBoard.Entry(CommissionBoard.Kind.SELL,
-							1, 0, 0L, 0L, 0.0, false)));
+		PlayerProfile profile = Profiles.get(player);
+		profile.credits = 0L;
+		CommissionBoard.State state = CommissionBoard.state(player);
+		state.entries = new ArrayList<>(List.of(
+				new CommissionBoard.Entry(CommissionBoard.Kind.KILL_ENEMY,
+						1, 1, 300L, 0L, 0.0, false),
+				new CommissionBoard.Entry(CommissionBoard.Kind.LOOT_CREDITS,
+						1, 0, 0L, 0L, 0.0, false),
+				new CommissionBoard.Entry(CommissionBoard.Kind.SELL,
+						1, 0, 0L, 0L, 0.0, false)));
 
-			long chosenSeed = 0L;
-			long expected = -1L;
-			for (long probe = 0L; probe < 1024L; probe++) {
-				int base = CreditDrops.chestCredits(RandomSource.create(probe));
-				long scaled = RewardBonuses.scaled(base, 1.0 + bonus);
-				if (scaled > expected) {
-					expected = scaled;
-					chosenSeed = probe;
-				}
+		long chosenSeed = 0L;
+		long expected = -1L;
+		for (long probe = 0L; probe < 1024L; probe++) {
+			int base = CreditDrops.chestCredits(RandomSource.create(probe));
+			long scaled = RewardBonuses.scaled(base, 1.0 + bonus);
+			if (scaled > expected) {
+				expected = scaled;
+				chosenSeed = probe;
 			}
-			helper.assertTrue(expected > 0L, "chest base credits must be positive");
-			long paid = CreditDrops.awardChest(player, RandomSource.create(chosenSeed));
-			helper.assertTrue(paid == expected,
-					"chest payout must use the gear-scaled amount, expected " + expected
-							+ ", got " + paid);
-			helper.assertTrue(profile.credits == expected,
-					"scaled credit payout must reach the profile");
-
-			helper.assertTrue(CommissionBoard.apply(player, 0),
-					"completed commission must remain claimable");
-			helper.assertTrue(profile.credits == expected + 300L,
-					"commission claim must pay its exact configured credits without channel 48");
-		} finally {
-			list.deop(player.nameAndId());
 		}
+		helper.assertTrue(expected > 0L, "chest base credits must be positive");
+		long paid = CreditDrops.awardChest(player, RandomSource.create(chosenSeed));
+		helper.assertTrue(paid == expected,
+				"chest payout must use the gear-scaled amount, expected " + expected
+						+ ", got " + paid);
+		helper.assertTrue(profile.credits == expected,
+				"scaled credit payout must reach the profile");
+
+		helper.assertTrue(CommissionBoard.apply(player, 0),
+				"completed commission must remain claimable");
+		helper.assertTrue(profile.credits == expected + 300L,
+				"commission claim must pay its exact configured credits without channel 48");
 		helper.succeed();
 	}
+
 
 	@GameTest(maxTicks = 100)
 	public void dropRateBonusCapsChanceAndKeepsCountRange(GameTestHelper helper) {

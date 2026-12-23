@@ -1,5 +1,6 @@
 package dev.g2xmc.attachment;
 
+import net.minecraft.server.permissions.Permissions;
 import static dev.g2xmc.attachment.AttachmentNetwork.Reply.DENIED;
 import static dev.g2xmc.attachment.AttachmentNetwork.Reply.EMPTY_ATTACHMENT;
 import static dev.g2xmc.attachment.AttachmentNetwork.Reply.INSTALLED;
@@ -365,40 +366,62 @@ public final class AttachmentNetworkGameTest {
 	 * {@code commands/gamemaster} is still refused, with nothing changed and
 	 * nothing sent back.
 	 */
+	/**
+	 * The gate, through the real receiver entry point: unset means ordinary
+	 * players are allowed, while the operator sample supply stays closed to them;
+	 * an explicit {@code false} closes install/remove silently.
+	 */
 	@GameTest(maxTicks = 40)
-	public void theC2SEntryIsClosedByDefaultAndNeverOpensForANormalPlayer(GameTestHelper helper) {
-		ServerPlayer player = prepare(helper);
+	public void theC2SEntryOpensForOrdinaryPlayersByDefaultAndClosesOnExplicitOptOut(GameTestHelper helper) {
+		ServerPlayer player = MockConnection.survival(helper);
+		RequestBudget.clear(player.getUUID());
 		ItemStack gun = bareGun();
 		player.getInventory().setItem(0, gun);
 		player.getInventory().setItem(9, new ItemStack(G2Items.SUPPRESSOR, 1));
-		InstallPayload payload = installPayload(WeaponSource.INVENTORY, 0, 9, AttachmentSlot.MUZZLE);
-		helper.assertTrue(payload.valid(), "this test must use a well-formed intent");
-
+		InstallPayload install = installPayload(WeaponSource.INVENTORY, 0, 9, AttachmentSlot.MUZZLE);
+		RemovePayload remove = removePayload(WeaponSource.INVENTORY, 0, AttachmentSlot.MUZZLE);
 		String previous = System.getProperty(AttachmentNetwork.ENTRY_PROPERTY);
 		try {
 			System.clearProperty(AttachmentNetwork.ENTRY_PROPERTY);
-			helper.assertFalse(AttachmentNetwork.entryEnabled(),
-					"an unset property must mean the C2S entry is off");
-			expect(helper, DENIED, AttachmentNetwork.requestInstall(player, payload),
-					"an unset property must refuse the install intent");
+			helper.assertFalse(player.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER),
+					"a GameTest player holds no commands/gamemaster");
+			helper.assertTrue(AttachmentNetwork.entryEnabled(),
+					"an unset property must leave the C2S entry available by default");
+			helper.assertTrue(AttachmentNetwork.clientEntryAllowed(player),
+					"an ordinary player must be allowed by default");
+			expect(helper, INSTALLED, AttachmentNetwork.requestInstall(player, install),
+					"the ordinary player install intent must reach the API");
+			helper.assertTrue(WeaponAttachments.of(gun).get(AttachmentSlot.MUZZLE)
+							.filter(Attachments.SUPPRESSOR.id()::equals).isPresent(),
+					"the ordinary install must mount the server-owned part");
+			expect(helper, REMOVED, AttachmentNetwork.requestRemove(player, remove),
+					"the ordinary player remove intent must reach the API");
+			List<String> replies = overlayTexts(player);
+			helper.assertTrue(replies.contains("g2xmc.attachment.installed")
+							&& replies.contains("g2xmc.attachment.removed"),
+					"successful ordinary requests must report, sent " + replies);
+
+			player.getInventory().setItem(9, new ItemStack(G2Items.SUPPRESSOR, 1));
 			var sample = new AttachmentSample(AttachmentSlot.OPTIC.code());
 			helper.assertTrue(sample.request(player) == AttachmentSample.Result.DENIED,
-					"disabled supplies must reject even a well-formed sample");
+					"the operator sample supply must stay closed for an ordinary player");
+			int scopes = 0;
+			for (int slot = 0; slot < Inventory.INVENTORY_SIZE; slot++) {
+				if (player.getInventory().getItem(slot).is(G2Items.SCOPE)) scopes++;
+			}
+			helper.assertTrue(scopes == 0, "a denied sample request must not grant an optic");
+			helper.assertTrue(overlayTexts(player).isEmpty(),
+					"a denied sample request must stay silent");
 
-			System.setProperty(AttachmentNetwork.ENTRY_PROPERTY, "true");
-			helper.assertTrue(AttachmentNetwork.entryEnabled(),
-					"the opt-in property must switch the flag on");
+			System.setProperty(AttachmentNetwork.ENTRY_PROPERTY, "false");
+			helper.assertFalse(AttachmentNetwork.entryEnabled(),
+					"explicit false must switch the entry off");
 			helper.assertFalse(AttachmentNetwork.clientEntryAllowed(player),
-					"a GameTest player holds no commands/gamemaster, so the entry must stay closed");
-			expect(helper, DENIED, AttachmentNetwork.requestInstall(player, payload),
-					"the opt-in flag alone must not open the entry for a normal player");
-			expect(helper, DENIED, AttachmentNetwork.requestRemove(player,
-					removePayload(WeaponSource.INVENTORY, 0, AttachmentSlot.MUZZLE)),
-					"the opt-in flag alone must not permit removal either");
-			helper.assertTrue(sample.request(player) == AttachmentSample.Result.DENIED,
-					"the property alone must not grant a sample");
-			helper.assertTrue(player.getInventory().getItem(1).isEmpty(), "no sample for a normal player");
-
+					"explicit false must close the entry for an ordinary player");
+			expect(helper, DENIED, AttachmentNetwork.requestInstall(player, install),
+					"an explicit opt-out must refuse the install intent");
+			expect(helper, DENIED, AttachmentNetwork.requestRemove(player, remove),
+					"an explicit opt-out must refuse the remove intent");
 			helper.assertTrue(WeaponAttachments.of(gun).isEmpty(),
 					"a denied intent must not touch the gun, holds " + WeaponAttachments.of(gun));
 			helper.assertTrue(player.getInventory().getItem(9).getCount() == 1,
@@ -411,6 +434,8 @@ public final class AttachmentNetworkGameTest {
 			} else {
 				System.setProperty(AttachmentNetwork.ENTRY_PROPERTY, previous);
 			}
+			player.disconnect();
+			helper.getLevel().getServer().getPlayerList().remove(player);
 		}
 		helper.succeed();
 	}

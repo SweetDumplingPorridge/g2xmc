@@ -121,12 +121,22 @@ class CombatLayerTest {
 
 	@Test
 	void shieldEfficiencyStretchesTheAbsorbedDamage() {
-		// Ranged specialisation: 10 shield units eat 12.5 damage.
-		var result = DamagePipeline.apply(
-				input(10, 1.25, true, 0.0, 1.0, true, 0, 0, 1.0, 1.0, 0, 10), 20.0);
-		assertEquals(12.5, result.absorbedByShield(), EPSILON);
-		assertEquals(10.0, result.shieldCost(), EPSILON);
-		assertEquals(5.25, result.healthDamage(), 1e-9);
+		// Control: break protection is off, so the overflow keeps flowing.
+		var control = DamagePipeline.apply(
+				input(10, 1.25, true, 0.0, 1.0, true, 0, 0, 1.0, 1.0, 0, 10, false), 20.0);
+		assertEquals(12.5, control.absorbedByShield(), EPSILON);
+		assertEquals(10.0, control.shieldCost(), EPSILON);
+		assertEquals(5.25, control.healthDamage(), 1e-9);
+
+		// Same hit with break protection on: the shield empties and the overflow is waived.
+		var protectedResult = DamagePipeline.apply(
+				input(10, 1.25, true, 0.0, 1.0, true, 0, 0, 1.0, 1.0, 0, 10, true), 20.0);
+		assertEquals(12.5, protectedResult.absorbedByShield(), EPSILON);
+		assertEquals(10.0, protectedResult.shieldCost(), EPSILON);
+		assertEquals(0.0, protectedResult.armourConsumed(), EPSILON);
+		assertEquals(0.0, protectedResult.fleshDamage(), EPSILON);
+		assertEquals(0.0, protectedResult.painAdded(), EPSILON);
+		assertEquals(0.0, protectedResult.healthDamage(), EPSILON);
 	}
 
 	@Test
@@ -230,5 +240,64 @@ class CombatLayerTest {
 		AABB flat = new AABB(0.0, 0.0, 0.0, 1.0, 0.0, 1.0);
 		assertEquals(0.0, CriticalHit.heightFraction(flat, new Vec3(0.5, 0.0, 0.5)), EPSILON);
 		assertFalse(CriticalHit.isWeakPoint(flat, new Vec3(0.5, 0.0, 0.5)));
+	}
+
+	private static DamagePipeline.Input input(double shield, double shieldEff, boolean shieldArc,
+			double dodgeChance, double dodgeRoll, boolean dodgeArc, double coverage, double capacity,
+			double armourEff, double fleshEff, double pain, double painMax, boolean breakProtection) {
+		return new DamagePipeline.Input(shield, shieldEff, shieldArc, dodgeChance, dodgeRoll, dodgeArc,
+				coverage, capacity, armourEff, fleshEff, pain, painMax, breakProtection);
+	}
+
+	@Test
+	void breakProtectionOnlyWaivesOverflowWhenTheLastPositiveShieldIsSpent() {
+		var exact = DamagePipeline.apply(
+				input(10, 1.25, true, 0, 1, true, 0, 0, 1, 1, 0, 10, true), 12.5);
+		assertEquals(12.5, exact.absorbedByShield(), EPSILON);
+		assertEquals(10.0, exact.shieldCost(), EPSILON);
+		assertEquals(0.0, exact.healthDamage(), EPSILON);
+
+		var tiny = DamagePipeline.apply(
+				input(0.001, 1.25, true, 0, 1, true, 0, 0, 1, 1, 0, 10, true), 5.0);
+		assertEquals(0.00125, tiny.absorbedByShield(), EPSILON);
+		assertEquals(0.001, tiny.shieldCost(), EPSILON);
+		assertEquals(0.0, tiny.painAdded(), EPSILON);
+		assertEquals(0.0, tiny.healthDamage(), EPSILON);
+
+		var empty = DamagePipeline.apply(
+				input(0, 1.25, true, 0, 1, true, 0, 0, 1, 1, 0, 10, true),
+				5.0, 0.0, false, 0.0);
+		assertEquals(0.0, empty.absorbedByShield(), EPSILON);
+		assertEquals(0.0, empty.shieldCost(), EPSILON);
+		assertEquals(5.0, empty.healthDamage(), EPSILON,
+				"an empty shield has no generic break protection");
+	}
+
+	@Test
+	void breakProtectionIgnoresHitsOutsideTheFrontalArc() {
+		var outside = DamagePipeline.apply(
+				input(10, 1.0, false, 0, 1, true, 0, 0, 1, 1, 0, 10, true),
+				20.0, 0.0, false, 0.0);
+		assertEquals(0.0, outside.absorbedByShield(), EPSILON);
+		assertEquals(0.0, outside.shieldCost(), EPSILON);
+		assertEquals(20.0, outside.healthDamage(), EPSILON);
+	}
+
+	@Test
+	void actionProtectionWaivesWhatIsLeftAfterTheShieldBeforeDodge() {
+		var shielded = DamagePipeline.apply(
+				input(5, 1.0, true, 1.0, 0.0, true, 0, 0, 1, 1, 0, 10, false),
+				20.0, 0.0, false, 0.3, true);
+		assertEquals(5.0, shielded.absorbedByShield(), EPSILON);
+		assertEquals(5.0, shielded.shieldCost(), EPSILON);
+		assertFalse(shielded.dodged(), "the action window replaces the dodge, it does not roll it");
+		assertEquals(0.0, shielded.painAdded(), EPSILON);
+		assertEquals(0.0, shielded.healthDamage(), EPSILON);
+
+		var noShield = DamagePipeline.apply(
+				input(0, 1.0, true, 1.0, 0.0, true, 0, 0, 1, 1, 0, 10, false),
+				20.0, 0.0, false, 0.3, true);
+		assertEquals(0.0, noShield.healthDamage(), EPSILON);
+		assertFalse(noShield.dodged(), "action protection is checked before the dodge roll");
 	}
 }

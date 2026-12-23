@@ -1,7 +1,7 @@
 package dev.g2xmc.equipment;
 
 import dev.g2xmc.G2xmc;
-import dev.g2xmc.command.G2Permissions;
+
 import net.fabricmc.fabric.api.menu.v1.ExtendedMenuProvider;
 import net.fabricmc.fabric.api.menu.v1.ExtendedMenuType;
 import net.minecraft.core.Registry;
@@ -30,7 +30,7 @@ import net.minecraft.world.level.Level;
  * closing or reopening the menu never duplicates or loses a stack.
  *
  * <p>Original menu art and any missing original interaction rules are absent;
- * this is a Minecraft-adapted, operator-only experimental menu.
+ * this is a Minecraft-adapted menu.
  */
 public final class GearMenu extends AbstractContainerMenu {
 	public static final int GEAR_SLOTS = 12;
@@ -114,11 +114,10 @@ public final class GearMenu extends AbstractContainerMenu {
 		return player != null
 				&& player.isAlive()
 				&& !player.isSpectator()
-				&& !dev.g2xmc.combat.CombatState.isActive(player.getUUID())
-				&& G2Permissions.admin(player.createCommandSourceStack());
+				&& !dev.g2xmc.combat.CombatState.isActive(player.getUUID());
 	}
 
-	/** Operator-only server entry. No ordinary-player or client entry exists. */
+	/** Out-of-combat server entry. */
 	public static boolean openFor(ServerPlayer player) {
 		if (player == null || player.level().isClientSide() || !allowed(player)) {
 			return false;

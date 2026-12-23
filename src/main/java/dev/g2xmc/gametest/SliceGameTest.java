@@ -187,7 +187,7 @@ public final class SliceGameTest {
 	 * and it is all-or-nothing: an unaffordable or full press spends nothing.
 	 */
 	@GameTest(maxTicks = 40)
-	public void ammoPressTrialControlsStayClosedForOrdinaryPlayers(GameTestHelper helper) {
+	public void ordinaryPlayersCanUpgradeAndRefillAtThePress(GameTestHelper helper) {
 		var player = helper.makeMockServerPlayerInLevel();
 		var profile = Profiles.get(player);
 		profile.tech = 3500;
@@ -201,8 +201,9 @@ public final class SliceGameTest {
 		player.setItemSlot(net.minecraft.world.entity.EquipmentSlot.OFFHAND, paper.copy());
 		player.setItemSlot(net.minecraft.world.entity.EquipmentSlot.MAINHAND, paper);
 		state.useItemOn(paper, helper.getLevel(), player, hand, hit);
-		helper.assertTrue(profile.tech == 3500 && profile.pressLevel == 0,
-				"ordinary players must not pay for trial upgrades");
+		helper.assertTrue(profile.tech == 0 && profile.pressLevel == 1,
+				"one upgrade must spend exactly 3500 tech");
+		player.setItemSlot(net.minecraft.world.entity.EquipmentSlot.OFFHAND, ItemStack.EMPTY);
 		var gun = new ItemStack(G2Items.gunItem("ar"));
 		gun.set(G2Components.MAGAZINE, 0);
 		gun.set(G2Components.RESERVE, 0);
@@ -210,7 +211,7 @@ public final class SliceGameTest {
 		state.useItemOn(gun, helper.getLevel(), player, hand, hit);
 		helper.assertTrue(WeaponReserve.active(gun) == dev.g2xmc.combat.AmmoKind.DEF
 						&& WeaponReserve.of(gun) == 6 && profile.scrap == 0,
-				"paper in the offhand must not displace the ordinary 3-to-6 transaction");
+				"ordinary players can still use the basic 3-to-6 transaction");
 		helper.succeed();
 	}
 
@@ -1985,7 +1986,9 @@ public final class SliceGameTest {
 		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
 		helper.assertTrue(dev.g2xmc.combat.CombatState.isActive(player.getUUID()), "combat mode did not turn on");
 
+		player.setOnGround(true);
 		helper.assertTrue(dev.g2xmc.combat.CombatRoll.roll(player), "the first roll should pass");
+		player.setOnGround(true);
 		helper.assertFalse(dev.g2xmc.combat.CombatRoll.roll(player), "a second roll must respect the cooldown");
 
 		dev.g2xmc.combat.CombatState.clear(player.getUUID());
@@ -1997,6 +2000,7 @@ public final class SliceGameTest {
 		// Rolling requires combat mode (B5), so the "cooldown was cleared" check
 		// re-enters combat first; otherwise it would pass for the wrong reason.
 		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		player.setOnGround(true);
 		helper.assertTrue(dev.g2xmc.combat.CombatRoll.roll(player), "the roll cooldown survived the cleanup");
 		helper.succeed();
 	}
@@ -3097,7 +3101,7 @@ public final class SliceGameTest {
 		helper.succeed();
 	}
 
-	/** Spilling past the shield puts part of the rest into the pain bar. */
+	/** Control with break protection off: the spill still reaches pain and health. */
 	@GameTest(maxTicks = 60)
 	public void overflowPastTheShieldEntersPain(GameTestHelper helper) {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
@@ -3112,7 +3116,7 @@ public final class SliceGameTest {
 		double damage = shield + 4.0;
 		Vec3 attacker = player.position().add(player.getLookAngle().scale(5.0));
 		var result = dev.g2xmc.combat.DamagePipeline.resolve(player,
-				dev.g2xmc.combat.DamageKind.MELEE, damage, 1.0, attacker);
+				dev.g2xmc.combat.DamageKind.MELEE, damage, 1.0, attacker, false, false);
 		helper.assertTrue(Math.abs(result.absorbedByShield() - shield) < 1e-6,
 				"the shield should have taken exactly its capacity, took " + result.absorbedByShield());
 		helper.assertTrue(Math.abs(result.healthDamage() + 4.0 * 0.30 - 4.0) < 1e-6,
@@ -3279,7 +3283,9 @@ public final class SliceGameTest {
 	@GameTest(maxTicks = 60)
 	public void lethalDamageDownsInsteadOfKilling(GameTestHelper helper) {
 		ServerLevel level = helper.getLevel();
-		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		ServerPlayer player = MockConnection.named(helper, "LethalMock");
+		// Momiji converts random dodge to reduction, so the hit always reaches pain.
+		dev.g2xmc.player.Profiles.get(player).active = "mmj";
 		player.getAbilities().invulnerable = false;
 		player.setInvulnerable(false);
 		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
@@ -3569,10 +3575,11 @@ public final class SliceGameTest {
 			player.setXRot(0.0f);
 			player.invulnerableTime = 0;
 			player.setDeltaMovement(0.0, 0.0, 0.0);
+			player.setOnGround(true);
 			helper.assertTrue(dev.g2xmc.combat.CombatRoll.act(player, false),
 					"the configured roll should pass");
-			helper.assertTrue(player.invulnerableTime >= 33,
-					"configured invulnerableTicks=33 must apply, was " + player.invulnerableTime);
+			helper.assertTrue(dev.g2xmc.combat.CombatRoll.protectionRemaining(player) == 33,
+					"configured invulnerableTicks=33 must apply, was " + dev.g2xmc.combat.CombatRoll.protectionRemaining(player));
 			double horizontal = Math.hypot(player.getDeltaMovement().x, player.getDeltaMovement().z);
 			helper.assertTrue(Math.abs(horizontal - 2.0) < 1e-6,
 					"configured speed=2.0 must apply, horizontal speed was " + horizontal);
@@ -3586,10 +3593,11 @@ public final class SliceGameTest {
 			player.setSprinting(true);
 			player.invulnerableTime = 0;
 			player.setDeltaMovement(0.0, 0.0, 0.0);
+			player.setOnGround(true);
 			helper.assertTrue(dev.g2xmc.combat.CombatRoll.act(player, true),
 					"the configured slide should pass");
-			helper.assertTrue(player.invulnerableTime >= 44,
-					"configured slideInvulnerableTicks=44 must apply, was " + player.invulnerableTime);
+			helper.assertTrue(dev.g2xmc.combat.CombatRoll.protectionRemaining(player) == 44,
+					"configured slideInvulnerableTicks=44 must apply, was " + dev.g2xmc.combat.CombatRoll.protectionRemaining(player));
 			horizontal = Math.hypot(player.getDeltaMovement().x, player.getDeltaMovement().z);
 			helper.assertTrue(Math.abs(horizontal - 2.5) < 1e-6,
 					"configured slideSpeed=2.5 must apply, horizontal speed was " + horizontal);
@@ -3697,6 +3705,7 @@ public final class SliceGameTest {
 					"baseShieldDelaySeconds=1.0 must cap the delay at 20 ticks");
 
 			double before = dev.g2xmc.combat.CombatResources.stamina(player);
+			player.setOnGround(true);
 			helper.assertTrue(dev.g2xmc.combat.CombatRoll.act(player, false),
 					"the configured roll should be affordable");
 			double spent = before - dev.g2xmc.combat.CombatResources.stamina(player);
@@ -4132,6 +4141,7 @@ public final class SliceGameTest {
 		dev.g2xmc.combat.CombatResources.refill(player, true);
 
 		double before = dev.g2xmc.combat.CombatResources.stamina(player);
+		player.setOnGround(true);
 		helper.assertTrue(dev.g2xmc.combat.CombatRoll.act(player, false), "a roll should pass");
 		double after = dev.g2xmc.combat.CombatResources.stamina(player);
 		helper.assertTrue(after < before, "the roll did not spend stamina: " + before + " -> " + after);
@@ -4141,6 +4151,7 @@ public final class SliceGameTest {
 		player.setSprinting(true);
 		helper.assertTrue(player.isSprinting(), "the mock player must accept the sprint flag");
 		double beforeSlide = dev.g2xmc.combat.CombatResources.stamina(player);
+		player.setOnGround(true);
 		helper.assertTrue(dev.g2xmc.combat.CombatRoll.act(player, true), "a slide should pass");
 		double spent = beforeSlide - dev.g2xmc.combat.CombatResources.stamina(player);
 		helper.assertTrue(spent > 0.0, "the slide did not spend stamina");
@@ -4153,6 +4164,7 @@ public final class SliceGameTest {
 				dev.g2xmc.combat.CombatResources.stamina(player));
 		helper.assertTrue(dev.g2xmc.combat.CombatResources.stamina(player)
 				< dev.g2xmc.combat.CombatResources.ROLL_COST, "the bar should be nearly empty");
+		player.setOnGround(true);
 		helper.assertFalse(dev.g2xmc.combat.CombatRoll.act(player, false),
 				"an empty stamina bar must refuse the roll");
 		helper.succeed();
@@ -4234,6 +4246,7 @@ public final class SliceGameTest {
 		dev.g2xmc.combat.CombatResources.refill(player, true);
 
 		// Spend some stamina and carry some pain, then ask to enter combat again.
+		player.setOnGround(true);
 		helper.assertTrue(dev.g2xmc.combat.CombatRoll.act(player, false), "the roll should pass");
 		dev.g2xmc.combat.CombatResources.addPain(player, 2.0);
 		double stamina = dev.g2xmc.combat.CombatResources.stamina(player);
@@ -6707,8 +6720,8 @@ public final class SliceGameTest {
 		player.getInventory().setItem(0, new ItemStack(Items.APPLE, 2));
 		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
 
-		helper.assertFalse(dev.g2xmc.combat.CombatBackpack.clientEntryAllowed(player),
-				"the C2S backpack entry must be closed by default");
+		helper.assertTrue(dev.g2xmc.combat.CombatBackpack.clientEntryAllowed(player),
+				"the C2S backpack entry must be open by default");
 		helper.assertTrue(dev.g2xmc.combat.CombatEating.start(player, 0, "")
 				== dev.g2xmc.combat.CombatEating.Start.NO_BACKPACK,
 				"without the C2S gate there is no session and the eat must not start");
@@ -7125,6 +7138,8 @@ public final class SliceGameTest {
 				"the transmitted stamina must match the entry value (" + seen.stamina() + ")");
 		helper.assertTrue(seen.shield() == 0.0F,
 				"a real zero shield must be sent as a value, not omitted");
+		helper.assertFalse(seen.shieldEnabled(),
+				"without a generator the companion must report the shield disabled");
 
 		dev.g2xmc.combat.WeaponSlots.setCombat(player, false);
 		dev.g2xmc.net.CombatSyncPayload.send(player);
@@ -8232,6 +8247,291 @@ public final class SliceGameTest {
 		}
 		player.connection.handlePlayerAction(swap);
 		helper.assertTrue(player.getOffhandItem().getCount() == 3, "exit restores vanilla hands");
+		helper.succeed();
+	}
+
+	private static ServerPlayer shieldFixture(GameTestHelper helper, int intPoints) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		ShieldGeneratorFixture.equipReal296(helper, player);
+		var state = Profiles.get(player).current();
+		state.stats.clear();
+		state.talents.clear();
+		state.stats.put("int", intPoints);
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		dev.g2xmc.combat.CombatResources.refill(player, true);
+		return player;
+	}
+
+	private static double shieldEfficiency(ServerPlayer player) {
+		return dev.g2xmc.combat.G2Armor.shieldEfficiency(
+				player, dev.g2xmc.combat.DamageKind.MELEE)
+				* (1.0 + dev.g2xmc.skill.SkillChannels.shieldBonus(player));
+	}
+
+	@GameTest(maxTicks = 60)
+	public void breakProtectionWaivesTheOverflowOfTheHitThatEmptiesTheShield(GameTestHelper helper) {
+		ServerPlayer player = shieldFixture(helper, 30);
+		double efficiency = shieldEfficiency(player);
+		double shield = dev.g2xmc.combat.CombatResources.shield(player);
+		helper.assertTrue(shield > 0.0, "fixture needs a shield");
+		double painBefore = dev.g2xmc.combat.CombatResources.pain(player);
+		Vec3 front = player.position().add(player.getLookAngle().scale(5.0));
+		var result = dev.g2xmc.combat.DamagePipeline.resolve(player,
+				dev.g2xmc.combat.DamageKind.MELEE, shield * efficiency + 4.0, 1.0, front);
+		helper.assertTrue(Math.abs(result.absorbedByShield() - shield * efficiency) < 1e-6,
+				"shield should have taken only its effective capacity, took "
+						+ result.absorbedByShield());
+		helper.assertTrue(Math.abs(result.shieldCost() - shield) < 1e-6,
+				"the breaking hit must spend the remaining shield, spent " + result.shieldCost());
+		helper.assertTrue(result.healthDamage() == 0.0 && result.painAdded() == 0.0
+						&& result.armourConsumed() == 0.0 && result.fleshDamage() == 0.0,
+				"the overflow of the breaking hit must be waived");
+		helper.assertTrue(dev.g2xmc.combat.CombatResources.shield(player) == 0.0,
+				"the real shield pool must be emptied");
+		helper.assertTrue(dev.g2xmc.combat.CombatResources.pain(player) == painBefore,
+				"waived damage must not add pain");
+		helper.succeed();
+	}
+
+	@GameTest(maxTicks = 60)
+	public void breakProtectionAppliesToATinyResidualShieldAndAnExactDepletion(GameTestHelper helper) {
+		ServerPlayer player = shieldFixture(helper, 30);
+		double efficiency = shieldEfficiency(player);
+		double full = dev.g2xmc.combat.CombatResources.shield(player);
+		dev.g2xmc.combat.CombatResources.spendShield(player, full - 0.01);
+		double residual = dev.g2xmc.combat.CombatResources.shield(player);
+		helper.assertTrue(residual > 0.0 && residual < 0.02,
+				"residual shield fixture was " + residual);
+		Vec3 front = player.position().add(player.getLookAngle().scale(5.0));
+		var tiny = dev.g2xmc.combat.DamagePipeline.resolve(player,
+				dev.g2xmc.combat.DamageKind.MELEE, residual * efficiency + 4.0, 1.0, front);
+		helper.assertTrue(Math.abs(tiny.absorbedByShield() - residual * efficiency) < 1e-6,
+				"the tiny shield must still absorb its full effective capacity");
+		helper.assertTrue(tiny.healthDamage() == 0.0 && tiny.painAdded() == 0.0,
+				"breaking a tiny positive shield protects the same hit");
+		helper.assertTrue(dev.g2xmc.combat.CombatResources.shield(player) == 0.0,
+				"the tiny residual shield must be fully spent");
+
+		dev.g2xmc.combat.CombatResources.refill(player, true);
+		double fullAgain = dev.g2xmc.combat.CombatResources.shield(player);
+		var exact = dev.g2xmc.combat.DamagePipeline.resolve(player,
+				dev.g2xmc.combat.DamageKind.MELEE, fullAgain * efficiency, 1.0, front);
+		helper.assertTrue(Math.abs(exact.shieldCost() - fullAgain) < 1e-6,
+				"an exact depletion must still spend the whole shield");
+		helper.assertTrue(exact.healthDamage() == 0.0,
+				"an exact depletion leaves no HP damage");
+		helper.assertTrue(dev.g2xmc.combat.CombatResources.shield(player) == 0.0,
+				"an exact depletion empties the pool");
+		helper.succeed();
+	}
+
+	@GameTest(maxTicks = 60)
+	public void eachDamageSettlementInTheSameTickIsCountedSeparately(GameTestHelper helper) {
+		ServerPlayer player = shieldFixture(helper, 30);
+		double efficiency = shieldEfficiency(player);
+		double shield = dev.g2xmc.combat.CombatResources.shield(player);
+		double painBefore = dev.g2xmc.combat.CombatResources.pain(player);
+		Vec3 front = player.position().add(player.getLookAngle().scale(5.0));
+		var breaking = dev.g2xmc.combat.DamagePipeline.resolve(player,
+				dev.g2xmc.combat.DamageKind.MELEE, shield * efficiency + 2.0, 1.0, front);
+		helper.assertTrue(breaking.healthDamage() == 0.0 && breaking.painAdded() == 0.0,
+				"the breaking projectile waives its spill");
+		helper.assertTrue(dev.g2xmc.combat.CombatResources.shield(player) == 0.0,
+				"the first settlement empties the shield");
+		var second = dev.g2xmc.combat.DamagePipeline.resolve(player,
+				dev.g2xmc.combat.DamageKind.MELEE, 4.0, 1.0, front);
+		helper.assertTrue(second.absorbedByShield() == 0.0 && second.shieldCost() == 0.0,
+				"the same-tick second hit must not reuse an empty shield");
+		helper.assertTrue(second.healthDamage() > 0.0 && second.painAdded() > 0.0,
+				"an empty shield has no generic protection, health=" + second.healthDamage());
+		helper.assertTrue(dev.g2xmc.combat.CombatResources.pain(player) > painBefore,
+				"the second settlement must add pain");
+		helper.succeed();
+	}
+
+	@GameTest(maxTicks = 80)
+	public void rechargeAfterBreakCanBreakAgainAndOnlyARealSpendResetsTheDelay(GameTestHelper helper) {
+		ServerPlayer player = shieldFixture(helper, 60);
+		long originalTime = player.level().getGameTime();
+		try {
+			double efficiency = shieldEfficiency(player);
+			double shield = dev.g2xmc.combat.CombatResources.shield(player);
+			Vec3 front = player.position().add(player.getLookAngle().scale(5.0));
+			long now = player.level().getGameTime();
+			long delay = dev.g2xmc.combat.CombatResources.shieldDelayTicks(player);
+			helper.assertTrue(delay > 0L, "the default generator must use a positive delay");
+			var first = dev.g2xmc.combat.DamagePipeline.resolve(player,
+					dev.g2xmc.combat.DamageKind.MELEE, shield * efficiency + 4.0, 1.0, front);
+			helper.assertTrue(first.healthDamage() == 0.0
+							&& dev.g2xmc.combat.CombatResources.shield(player) == 0.0,
+					"the first break must empty the shield and waive the spill");
+			long readyAfterBreak = dev.g2xmc.combat.CombatResources.shieldReadyAt(player);
+			helper.assertTrue(readyAfterBreak == now + delay,
+					"a real spend must restart the delay, ready=" + readyAfterBreak
+							+ " expected=" + (now + delay));
+			dev.g2xmc.combat.CombatResources.spendShield(player, 1.0);
+			helper.assertTrue(dev.g2xmc.combat.CombatResources.shieldReadyAt(player) == readyAfterBreak,
+					"spending an already empty shield must not restart the recharge delay");
+
+			((net.minecraft.world.level.storage.ServerLevelData) helper.getLevel().getLevelData())
+					.setGameTime(readyAfterBreak + 10L);
+			dev.g2xmc.combat.CombatResources.tick(player);
+			double recharged = dev.g2xmc.combat.CombatResources.shield(player);
+			helper.assertTrue(recharged > 0.0, "after the deadline a tick must recharge the shield");
+			var second = dev.g2xmc.combat.DamagePipeline.resolve(player,
+					dev.g2xmc.combat.DamageKind.MELEE, recharged * efficiency + 4.0, 1.0, front);
+			helper.assertTrue(second.absorbedByShield() > 0.0,
+					"the recharged shield must absorb before breaking again");
+			helper.assertTrue(second.healthDamage() == 0.0 && second.painAdded() == 0.0,
+					"the second break must protect the same hit again");
+			helper.assertTrue(dev.g2xmc.combat.CombatResources.shield(player) == 0.0,
+					"the second break empties the shield");
+		} finally {
+			((net.minecraft.world.level.storage.ServerLevelData) helper.getLevel().getLevelData())
+					.setGameTime(originalTime);
+			dev.g2xmc.combat.WeaponSlots.setCombat(player, false);
+		}
+		helper.succeed();
+	}
+
+	@GameTest(maxTicks = 80)
+	public void zeroRechargeDelayRechargesContinuouslyAndDoesNotFillOnEntryOrReequip(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		try {
+			ServerConfig.apply(ServerConfig.parse("""
+					{"combat":{"resources":{"baseStamina":100.0,"staminaRegenPerSecond":12.0,
+					"baseStaminaDelaySeconds":1.2,"rollCost":15.0,"slideCost":10.0,
+					"shieldRegenPerSecond":2.0,"baseShieldDelaySeconds":0.0,
+					"shieldArcDegrees":120.0,"painCapFraction":0.5,"painDecayPerSecond":2.0,
+					"painStunMovePenalty":-0.6,"painStunReleaseFraction":0.5}}}
+					"""));
+			ShieldGeneratorFixture.equipReal296(helper, player);
+			var state = Profiles.get(player).current();
+			state.stats.clear();
+			state.talents.clear();
+			state.stats.put("int", 60);
+			dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+			helper.assertTrue(dev.g2xmc.combat.CombatResources.shieldEnabled(player),
+					"combat plus generator must enable the shield");
+			helper.assertTrue(dev.g2xmc.combat.CombatResources.shieldDelayTicks(player) == 0L,
+					"explicit 0 seconds must bypass the 0.5 second floor");
+			helper.assertTrue(dev.g2xmc.combat.CombatResources.shield(player) == 0.0,
+					"entering combat must not instantly fill an empty shield");
+			dev.g2xmc.combat.CombatResources.tick(player);
+			double afterFirstTick = dev.g2xmc.combat.CombatResources.shield(player);
+			helper.assertTrue(afterFirstTick > 0.0
+							&& afterFirstTick
+							< dev.g2xmc.combat.CombatResources.shieldMax(player),
+					"zero delay must recharge through the normal resource tick, not fill instantly");
+			dev.g2xmc.combat.CombatResources.tick(player);
+			helper.assertTrue(dev.g2xmc.combat.CombatResources.shield(player) > afterFirstTick,
+					"continuous recharge must advance every tick");
+
+			double efficiency = shieldEfficiency(player);
+			double shield = dev.g2xmc.combat.CombatResources.shield(player);
+			Vec3 front = player.position().add(player.getLookAngle().scale(5.0));
+			long now = player.level().getGameTime();
+			var broken = dev.g2xmc.combat.DamagePipeline.resolve(player,
+					dev.g2xmc.combat.DamageKind.MELEE, shield * efficiency + 4.0, 1.0, front);
+			helper.assertTrue(broken.absorbedByShield() > 0.0 && broken.healthDamage() == 0.0
+							&& broken.painAdded() == 0.0,
+					"zero delay and break protection are independent settings");
+			helper.assertTrue(dev.g2xmc.combat.CombatResources.shield(player) == 0.0,
+					"the breaking hit still empties the shield");
+			helper.assertTrue(dev.g2xmc.combat.CombatResources.shieldReadyAt(player) == now,
+					"zero delay must not schedule a waiting window");
+			dev.g2xmc.combat.CombatResources.tick(player);
+			helper.assertTrue(dev.g2xmc.combat.CombatResources.shield(player) > 0.0,
+					"a hit must not pause zero-delay recharge");
+
+			ShieldGeneratorFixture.removeGenerator(player);
+			helper.assertFalse(dev.g2xmc.combat.CombatResources.shieldEnabled(player),
+					"removing the generator stops the shield immediately");
+			ShieldGeneratorFixture.equipReal296(helper, player);
+			helper.assertTrue(dev.g2xmc.combat.CombatResources.shieldEnabled(player),
+					"re-equipping must re-enable the shield");
+			helper.assertTrue(dev.g2xmc.combat.CombatResources.shield(player) == 0.0,
+					"re-equipping must not instantly fill the shield");
+			dev.g2xmc.combat.CombatResources.tick(player);
+			double reequipped = dev.g2xmc.combat.CombatResources.shield(player);
+			helper.assertTrue(reequipped > 0.0
+							&& reequipped < dev.g2xmc.combat.CombatResources.shieldMax(player),
+					"re-equipping recharges only through the normal tick");
+		} finally {
+			dev.g2xmc.combat.CombatResources.clear(player.getUUID());
+			dev.g2xmc.combat.WeaponSlots.setCombat(player, false);
+			ServerConfig.reset();
+		}
+		helper.succeed();
+	}
+
+	@GameTest(maxTicks = 60)
+	public void positiveRechargeDelayWorksWithBreakProtectionDisabled(GameTestHelper helper) {
+		ServerPlayer player = shieldFixture(helper, 30);
+		try {
+			double efficiency = shieldEfficiency(player);
+			double shield = dev.g2xmc.combat.CombatResources.shield(player);
+			Vec3 front = player.position().add(player.getLookAngle().scale(5.0));
+			long now = player.level().getGameTime();
+			long delay = dev.g2xmc.combat.CombatResources.shieldDelayTicks(player);
+			helper.assertTrue(delay > 0L, "the default generator must use a positive delay");
+			var result = dev.g2xmc.combat.DamagePipeline.resolve(player,
+					dev.g2xmc.combat.DamageKind.MELEE, shield * efficiency + 4.0, 1.0, front,
+					false, false);
+			helper.assertTrue(Math.abs(result.absorbedByShield() - shield * efficiency) < 1e-6,
+					"the shield still absorbs its capacity when protection is off");
+			helper.assertTrue(Math.abs(result.shieldCost() - shield) < 1e-6,
+					"the shield still spends its remaining amount");
+			helper.assertTrue(result.healthDamage() > 0.0 && result.painAdded() > 0.0,
+					"protection off must keep the overflow on later layers");
+			helper.assertTrue(dev.g2xmc.combat.CombatResources.shield(player) == 0.0,
+					"the shield pool must be emptied");
+			helper.assertTrue(dev.g2xmc.combat.CombatResources.shieldReadyAt(player) == now + delay,
+					"a positive delay restarts when the shield is actually spent");
+		} finally {
+			dev.g2xmc.combat.WeaponSlots.setCombat(player, false);
+		}
+		helper.succeed();
+	}
+
+	@GameTest(maxTicks = 60)
+	public void payloadDistinguishesAnEmptyEnabledShieldFromNoGenerator(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		try {
+			var state = Profiles.get(player).current();
+			state.stats.clear();
+			state.talents.clear();
+			state.stats.put("int", 60);
+			dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+			var noGenerator = dev.g2xmc.net.CombatResourcesPayload.of(player);
+			helper.assertFalse(noGenerator.shieldEnabled(), "no generator must report disabled");
+			helper.assertTrue(noGenerator.shield() == 0.0F, "disabled shield sends zero");
+
+			ShieldGeneratorFixture.equipReal296(helper, player);
+			var empty = dev.g2xmc.net.CombatResourcesPayload.of(player);
+			helper.assertTrue(empty.shieldEnabled(),
+					"generator in combat must enable the shield");
+			helper.assertTrue(empty.shield() == 0.0F,
+					"an enabled but empty shield still sends a real zero");
+
+			dev.g2xmc.combat.CombatResources.refill(player, true);
+			var filled = dev.g2xmc.net.CombatResourcesPayload.of(player);
+			helper.assertTrue(filled.shieldEnabled() && filled.shield() > 0.0F,
+					"a filled shield must report enabled and positive");
+			dev.g2xmc.combat.CombatResources.spendShield(player,
+					dev.g2xmc.combat.CombatResources.shield(player));
+			var spent = dev.g2xmc.net.CombatResourcesPayload.of(player);
+			helper.assertTrue(spent.shieldEnabled() && spent.shield() == 0.0F,
+					"spending to empty must stay enabled");
+
+			ShieldGeneratorFixture.removeGenerator(player);
+			var removed = dev.g2xmc.net.CombatResourcesPayload.of(player);
+			helper.assertFalse(removed.shieldEnabled(),
+					"removing the generator must disable the shield immediately");
+			helper.assertTrue(removed.shield() == 0.0F, "removed generator clears the shield");
+		} finally {
+			dev.g2xmc.combat.WeaponSlots.setCombat(player, false);
+		}
 		helper.succeed();
 	}
 }

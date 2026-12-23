@@ -43,6 +43,7 @@ public final class G2xmc implements ModInitializer {
 		// before any registry or item touches it.
 		dev.g2xmc.data.GameplayData.init();
 		G2Components.init();
+		dev.g2xmc.combat.SlidePose.init();
 		dev.g2xmc.skill.SkillTimers.init();
 		G2Items.init();
 		dev.g2xmc.equipment.GearFactory.init();
@@ -82,6 +83,7 @@ public final class G2xmc implements ModInitializer {
 				dev.g2xmc.net.DodgePayload.CODEC);
 		PayloadTypeRegistry.serverboundPlay().register(dev.g2xmc.net.TalentSpendPayload.TYPE,
 				dev.g2xmc.net.TalentSpendPayload.CODEC);
+		dev.g2xmc.net.GearOpenPayload.init();
 		dev.g2xmc.combat.CombatBackpackMenu.init();
 		dev.g2xmc.player.EmergencySlot.init();
 		dev.g2xmc.skill.EmergencyBonuses.init();
@@ -91,9 +93,6 @@ public final class G2xmc implements ModInitializer {
 		dev.g2xmc.player.DisassemblyMenu.init();
 		dev.g2xmc.player.DisassemblyNetwork.init();
 		dev.g2xmc.world.camp.CampMenu.init();
-		// S4-4b-1: install/remove intents. The channels are registered here, but the
-		// receiver refuses every request until the opt-in property and the operator
-		// permission are both present (see AttachmentNetwork#clientEntryAllowed).
 		dev.g2xmc.attachment.AttachmentNetwork.init();
 		dev.g2xmc.attachment.AttachmentChestLoot.init();
 		PayloadTypeRegistry.clientboundPlay().register(dev.g2xmc.net.SkillCooldownPayload.TYPE, dev.g2xmc.net.SkillCooldownPayload.CODEC);
@@ -269,6 +268,8 @@ public final class G2xmc implements ModInitializer {
 								dev.g2xmc.combat.Downed.kill(player);
 							}
 						} else {
+							dev.g2xmc.combat.CombatRoll.tick(player);
+							dev.g2xmc.combat.TacticalVault.tick(player);
 							dev.g2xmc.combat.CombatResources.tick(player);
 							dev.g2xmc.skill.KitRuntime.tick(player);
 						}

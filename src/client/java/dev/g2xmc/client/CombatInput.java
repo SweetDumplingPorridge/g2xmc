@@ -115,6 +115,9 @@ public final class CombatInput {
 	/** Only forward E for an allowed device or a possible teammate rescue. */
 	public static boolean handle(Minecraft client) {
 		boolean use = false;
+		// The combat dispatcher owns Minecraft.handleKeybinds, including the
+		// Gui.handleKeybinds call that would normally consume the F1 mapping.
+		while (client.options.keyToggleGui.consumeClick()) client.gui.hud.toggle();
 		int slot = ClientCombat.activeSlot();
 		for (var entry : KEYS.entrySet()) {
 			KeyMapping key = entry.getValue();

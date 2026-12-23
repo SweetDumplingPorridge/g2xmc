@@ -3,19 +3,21 @@ package dev.g2xmc.client.hud;
 import dev.g2xmc.character.Characters;
 import dev.g2xmc.client.ClientCombat;
 import dev.g2xmc.client.ClientProfile;
+import dev.g2xmc.client.SkillKeyBindings;
 import dev.g2xmc.combat.CombatHandPolicy;
 import dev.g2xmc.combat.GunItem;
 import dev.g2xmc.combat.WeaponLoadout;
+import dev.g2xmc.hud.FieldHudLayout;
 import dev.g2xmc.registry.G2Components;
-import java.util.List;
-import dev.g2xmc.client.SkillKeyBindings;
 import dev.g2xmc.skill.Skills;
+import java.util.List;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElement;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.DeathScreen;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
@@ -37,6 +39,9 @@ public final class G2Hud implements HudElement {
 	private static final int MINT = 0xFF76B6B4;
 	private static final int RED = 0xFFC86566;
 	private static final int EDGE = 0xFF7C8996;
+	private static final int XP_FILL = 0xFF7CCF7A;
+	private static final int XP_BG = 0xCC10161C;
+	private static final int XP_LEVEL = 0xFF80FF20;
 	// Original 3x5 pixel numerals and field-operator insignia, drawn on the GUI grid.
 	private static final int[] DIGITS = {
 		0b111_101_101_101_111, 0b010_110_010_010_111, 0b111_001_111_100_111,
@@ -55,10 +60,7 @@ public final class G2Hud implements HudElement {
 
 	/** Uses the same level tick as the skill HUD; visual state never affects combat. */
 	public void tickWeaponSelection(Minecraft minecraft) {
-		if (minecraft.player == null || minecraft.level == null || !ClientCombat.isActive()
-				|| !CombatHandPolicy.isManagedPlayer(minecraft.player)
-				|| minecraft.player.isDeadOrDying()
-				|| minecraft.gui.screen() instanceof DeathScreen) {
+		if (minecraft.player == null || minecraft.level == null || !CombatHudState.combatMode(minecraft)) {
 			weaponStrip.clear();
 			return;
 		}
@@ -74,13 +76,14 @@ public final class G2Hud implements HudElement {
 	@Override
 	public void extractRenderState(GuiGraphicsExtractor graphics, DeltaTracker deltaTracker) {
 		Minecraft minecraft = Minecraft.getInstance();
-		if (minecraft.player == null || minecraft.level == null) {
+		if (minecraft.player == null || minecraft.level == null || minecraft.gui.hud.isHidden()) {
 			return;
 		}
 		// The death screen is a full-screen overlay; drawing the combat HUD on top
 		// both hides the death UI and keeps a stale health/stamina readout alive.
 		// The test group reproduced this on a real client after death.
 		if (minecraft.player.isDeadOrDying()
+				|| minecraft.player.isSpectator()
 				|| minecraft.gui.screen() instanceof DeathScreen) {
 			return;
 		}
@@ -88,13 +91,14 @@ public final class G2Hud implements HudElement {
 		int width = graphics.guiWidth();
 		int height = graphics.guiHeight();
 
-		if (ClientCombat.isActive() && CombatHandPolicy.isManagedPlayer(minecraft.player)) {
+		if (CombatHudState.combatMode(minecraft)) {
+			if (!CombatHudState.visible(minecraft, width, height)) {
+				return;
+			}
 			String id = ClientProfile.active();
 			Characters.Def operator = Characters.exists(id) ? Characters.of(id) : null;
 			renderCombat(graphics, font, width, height, operator,
-					minecraft.player.getHealth(), minecraft.player.getMaxHealth(),
-					minecraft.options.getCameraType().isFirstPerson(), inventoryReadout(minecraft.player.getInventory()),
-					worldMinute(minecraft.level));
+					inventoryReadout(minecraft.player.getInventory()), worldMinute(minecraft.level), minecraft);
 		} else {
 			renderAmmo(graphics, font, minecraft.player.getMainHandItem(), width, height);
 			renderSkills(graphics, font, height);
@@ -115,42 +119,37 @@ public final class G2Hud implements HudElement {
 	private static String inventoryReadout(Inventory inventory) {
 		int occupied = 0;
 		for (int i = 0; i < Inventory.INVENTORY_SIZE; i++) {
-			if (!inventory.getItem(i).isEmpty()) occupied++;
+			if (!inventory.getItem(i).isEmpty()) {
+				occupied++;
+			}
 		}
 		return occupied + "/" + Inventory.INVENTORY_SIZE;
 	}
 
 	/** Local Overworld sky clock. Do not imply a day/night clock exists in other dimensions. */
 	private static int worldMinute(Level level) {
-		if (!Level.OVERWORLD.equals(level.dimension())) return -1;
+		if (!Level.OVERWORLD.equals(level.dimension())) {
+			return -1;
+		}
 		return (int) ((Math.floorMod(level.getDefaultClockTime(), 24000L) + 6000L)
 				% 24000L * 60L / 1000L);
 	}
 
 	/** Uses combat sync for weapons and vanilla client HP, not an inferred combat-resource pool. */
 	private void renderCombat(GuiGraphicsExtractor g, Font font, int width, int height,
-			Characters.Def operator, float health, float maxHealth, boolean firstPerson,
-			String backpack, int minuteOfDay) {
-		if (width < 142 || height < 145) {
+			Characters.Def operator, String backpack, int minuteOfDay, Minecraft minecraft) {
+		if (!FieldHudLayout.canRender(width, height)) {
 			return;
 		}
-		boolean split = width >= 310;
-		// The wide instrument needs room for the shield/clock face; at 624 px it used
-		// the wide layout and sat against the right edge. Keep the compact layout
-		// until there is real room.
-		boolean wide = width >= 900 && height >= 300;
-		boolean showDial = firstPerson && width >= 310 && height >= 160;
+		boolean split = FieldHudLayout.split(width);
+		boolean wide = FieldHudLayout.wide(width, height);
+		boolean showDial = FieldHudLayout.showDial(
+				minecraft.options.getCameraType().isFirstPerson(), width, height);
 		int margin = 10;
-		// Compact instruments leave a permanent gutter for the edge strip at peak width.
-		int gutter = wide ? width / 20 : split ? 46 : 36;
-		int panelWidth = wide ? Math.clamp(width * 31 / 100, 181, 274)
-				: Math.min(202, split ? width / 2 - 20 : width - margin - gutter);
-		int x = Math.max(margin, width - gutter - panelWidth);
-		// The original range shot places the cluster inside the right viewport edge
-		// and above the central arc. Keep the compact arrangement in short windows.
-		int y = wide ? Math.min(height * 54 / 100, height - 103)
-				: Math.max(split ? 7 : 26, height - 137);
-		int dialBaseline = wide ? height * 83 / 100 : height - 53;
+		int panelWidth = FieldHudLayout.panelWidth(width, height);
+		int x = FieldHudLayout.panelX(width, height);
+		int y = FieldHudLayout.panelY(width, height);
+		int dialBaseline = FieldHudLayout.dialBaseline(width, height);
 
 		if (wide) {
 			renderBridge(g, width, dialBaseline, showDial);
@@ -182,7 +181,7 @@ public final class G2Hud implements HudElement {
 		g.text(font, fit(font, title, panelWidth - 3), x, y + 11, INK, true);
 
 		// Ammunition uses its own three-line instrument, outside the resource face.
-		int railX = x + (panelWidth >= 128 ? 42 : 34);
+		int railX = FieldHudLayout.railX(x, panelWidth);
 		int ammoX = x + 1;
 		int ammoWidth = railX - ammoX - 4;
 		if (capacity > 0) {
@@ -202,15 +201,38 @@ public final class G2Hud implements HudElement {
 			g.text(font, status, ammoX, y + 32, DIM, true);
 		}
 
-		int railWidth = panelWidth - (railX - x) - 1;
 		int railY = y + 20;
-		FieldStatusInstrument.render(g, font, railX, railY, railWidth, health, maxHealth,
-				ClientCombat.stamina(), ClientCombat.staminaMax(), ClientCombat.shield(),
-				backpack, minuteOfDay, wide);
+		int railWidth = FieldHudLayout.railWidth(x, panelWidth);
+		boolean shieldEnabled = ClientCombat.shieldEnabled();
+		var player = minecraft.player;
+		FieldStatusInstrument.Vitals vitals = new FieldStatusInstrument.Vitals(
+				player.getHealth(), player.getMaxHealth(), player.getAbsorptionAmount(),
+				player.hasEffect(MobEffects.POISON), player.hasEffect(MobEffects.WITHER));
+		FieldStatusInstrument.Hunger hunger = new FieldStatusInstrument.Hunger(
+				player.getFoodData().getFoodLevel(), player.getFoodData().getSaturationLevel(),
+				player.hasEffect(MobEffects.HUNGER));
+		FieldHudLayout.Instrument instrument = FieldHudLayout.instrument(railY, wide, shieldEnabled);
+		FieldStatusInstrument.render(g, font, railX, railY, railWidth, vitals,
+				ClientCombat.stamina(), ClientCombat.staminaMax(), shieldEnabled, ClientCombat.shield(),
+				hunger, backpack, minuteOfDay, wide);
+		FieldHudLayout.Xp xp = FieldHudLayout.xp(width, height, instrument.bottom());
+		renderExperience(g, font, xp, player.experienceProgress, player.experienceLevel);
 		// Keep a small right margin; at 624 px the strip was flush with the edge.
 		weaponStrip.render(g, font, width - 4, height, y, wide);
 		if (showDial) {
 			renderSkillDial(g, font, operator, width / 2, dialBaseline);
+		}
+	}
+
+	private static void renderExperience(GuiGraphicsExtractor g, Font font, FieldHudLayout.Xp xp,
+			float progress, int level) {
+		g.fill(xp.barX(), xp.barY(), xp.barRight(), xp.barY() + 2, XP_BG);
+		int fill = (int) Math.round(xp.barWidth() * Math.clamp(progress, 0f, 1f));
+		if (fill > 0) {
+			g.fill(xp.barX(), xp.barY(), xp.barX() + fill, xp.barY() + 2, XP_FILL);
+		}
+		if (level > 0) {
+			g.text(font, Integer.toString(level), xp.levelX(), xp.levelY(), XP_LEVEL, true);
 		}
 	}
 
@@ -288,7 +310,9 @@ public final class G2Hud implements HudElement {
 		for (int dx = from; dx < to; ) {
 			int sy = y + bridgeDrop(dx, span);
 			int end = dx + 1;
-			while (end < to && y + bridgeDrop(end, span) == sy) end++;
+			while (end < to && y + bridgeDrop(end, span) == sy) {
+				end++;
+			}
 			g.fill(cx + dx, sy, cx + end, sy + 1, 0x7794A5AF);
 			dx = end;
 		}
@@ -313,7 +337,9 @@ public final class G2Hud implements HudElement {
 	private static void drawAmmoValue(GuiGraphicsExtractor g, Font font, String value,
 			int x, int y, int width, int color, int scale) {
 		if (!value.equals("∞") && !value.equals("—")) {
-			while (scale > 1 && pixelWidth(value, scale) > width) scale--;
+			while (scale > 1 && pixelWidth(value, scale) > width) {
+				scale--;
+			}
 			if (pixelWidth(value, scale) <= width) {
 				int span = pixelWidth(value, scale);
 				pixelNumber(g, value, x + (width - span) / 2, y + (15 - 5 * scale) / 2, color, scale);
@@ -399,7 +425,6 @@ public final class G2Hud implements HudElement {
 	private void renderSkills(GuiGraphicsExtractor graphics, Font font, int height) {
 		Characters.Def character = Characters.of(ClientProfile.active());
 		int y = height - 52;
-
 		for (int i = 0; i < character.skills().size(); i++) {
 			String id = character.skills().get(i);
 			Skills.Def def = Skills.of(id);

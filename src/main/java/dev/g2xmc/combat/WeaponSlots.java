@@ -62,6 +62,11 @@ public final class WeaponSlots {
 			CombatSyncPayload.send(player);
 			return true;
 		}
+		if (player.isPassenger()) {
+			CombatSyncPayload.send(player);
+			player.sendOverlayMessage(Component.literal("请先下坐骑"));
+			return false;
+		}
 		// Owner ruling (D83): a downed player cannot leave combat manually. Refuse
 		// before any state change so the downed timer/restrictions stay intact and
 		// no death screen is produced. Disconnect/respawn use CombatLifecycle directly.

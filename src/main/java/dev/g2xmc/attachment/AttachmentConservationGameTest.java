@@ -1,5 +1,6 @@
 package dev.g2xmc.attachment;
 
+import dev.g2xmc.gametest.MockConnection;
 import java.util.Optional;
 
 import dev.g2xmc.combat.AttachmentEffects;
@@ -198,38 +199,27 @@ public final class AttachmentConservationGameTest {
 
 	@GameTest(maxTicks = 60)
 	public void onePaymentDeliversOneItemAndSecondPurchaseNeedsPayment(GameTestHelper helper) {
-		ServerPlayer player = helper.makeMockServerPlayerInLevel();
-		player.getInventory().clearContent();
-		AttachmentMarket.Offer offer = AttachmentMarket.offers().stream()
-				.filter(candidate -> candidate.price() > 0)
-				.findFirst().orElse(null);
-		helper.assertTrue(offer != null, "a paid attachment offer is required");
-		Item item = AttachmentItems.item(Attachments.byId(offer.itemId()));
-		helper.assertTrue(item != null, "the offer must resolve to a registered item");
-
-		var profile = Profiles.get(player);
-		profile.tech = offer.price();
-		long before = Economy.get(profile, EconomyRules.Currency.TECH);
-		AttachmentMarket.Result denied = AttachmentMarket.purchase(player, offer.rowId());
-		helper.assertTrue(denied.outcome() == AttachmentMarket.Outcome.NOT_ALLOWED,
-				"a non-gamemaster must not purchase, got " + denied.outcome());
-		helper.assertTrue(!denied.delivered() && denied.charged() == 0,
-				"a denied purchase must not report delivery or charge");
-		helper.assertTrue(Economy.get(profile, EconomyRules.Currency.TECH) == before
-				&& countOf(player, item) == 0, "a denied purchase must change nothing");
-
-		var playerList = helper.getLevel().getServer().getPlayerList();
-		var identity = player.nameAndId();
-		playerList.op(identity, Optional.of(LevelBasedPermissionSet.GAMEMASTER), Optional.empty());
+		ServerPlayer player = MockConnection.survival(helper);
 		try {
-			helper.assertTrue(player.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER),
-					"the fixture must hold the gamemaster permission");
+			player.getInventory().clearContent();
+			AttachmentMarket.Offer offer = AttachmentMarket.offers().stream()
+					.filter(candidate -> candidate.price() > 0)
+					.findFirst().orElse(null);
+			helper.assertTrue(offer != null, "a paid attachment offer is required");
+			Item item = AttachmentItems.item(Attachments.byId(offer.itemId()));
+			helper.assertTrue(item != null, "the offer must resolve to a registered item");
+
+			var profile = Profiles.get(player);
+			profile.tech = offer.price();
+			long before = Economy.get(profile, EconomyRules.Currency.TECH);
+			helper.assertFalse(player.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER),
+					"an ordinary survival player must not need gamemaster permission");
 			AttachmentMarket.Result first = AttachmentMarket.purchase(player, offer.rowId());
 			helper.assertTrue(first.purchased() && first.delivered(),
 					"the paid purchase must report one completed delivery, got " + first.outcome());
 			helper.assertTrue(first.charged() == offer.price(),
 					"the purchase must charge the listed price, charged " + first.charged());
-			helper.assertTrue(Economy.get(profile, EconomyRules.Currency.TECH) == 0,
+			helper.assertTrue(Economy.get(profile, EconomyRules.Currency.TECH) == before - offer.price(),
 					"the first purchase must charge exactly once");
 			helper.assertTrue(countOf(player, item) == 1,
 					"the first purchase must insert exactly one item, has " + countOf(player, item));
@@ -239,11 +229,12 @@ public final class AttachmentConservationGameTest {
 					"a second claim without funds must fail, got " + second.outcome());
 			helper.assertTrue(!second.delivered() && second.charged() == 0,
 					"a refused second claim must not deliver or charge");
-			helper.assertTrue(Economy.get(profile, EconomyRules.Currency.TECH) == 0
-					&& countOf(player, item) == 1,
+			helper.assertTrue(Economy.get(profile, EconomyRules.Currency.TECH) == before - offer.price()
+							&& countOf(player, item) == 1,
 					"a refused second claim must not add another item");
 		} finally {
-			playerList.deop(identity);
+			player.disconnect();
+			helper.getLevel().getServer().getPlayerList().remove(player);
 		}
 		helper.succeed();
 	}

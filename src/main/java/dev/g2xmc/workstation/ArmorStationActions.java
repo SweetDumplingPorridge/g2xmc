@@ -1,7 +1,7 @@
 package dev.g2xmc.workstation;
 
 
-import dev.g2xmc.command.G2Permissions;
+
 import dev.g2xmc.data.EconomyRules;
 import dev.g2xmc.data.WorkstationRules;
 import dev.g2xmc.equipment.GearWorkbenchActions;
@@ -37,7 +37,7 @@ public final class ArmorStationActions {
 	}
 
 	public static boolean apply(ServerPlayer player, int index) {
-		if (player == null || !G2Permissions.admin(player.createCommandSourceStack())) return false;
+		if (player == null) return false;
 		if (index == ROW_REPAIR) return PlateRepair.repair(player).repaired();
 		if (index != ROW_BUY_LEVEL) {
 			return GearWorkbenchActions.apply(player, WorkstationKind.ARMOR.id(), index);

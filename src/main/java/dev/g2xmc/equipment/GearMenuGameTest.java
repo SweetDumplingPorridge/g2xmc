@@ -221,14 +221,46 @@ public final class GearMenuGameTest {
 				route + ": gear roll state must be preserved");
 	}
 
-	@GameTest(maxTicks = 100)
-	public void ordinaryPlayerIsRefusedAndAdministratorMockInteracts(GameTestHelper helper) {
-		ServerPlayer ordinary = helper.makeMockServerPlayerInLevel();
-		helper.assertFalse(ordinary.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER),
-				"ordinary fixture must not hold commands/gamemaster");
-		helper.assertFalse(GearMenu.openFor(ordinary), "ordinary player must be refused");
-		helper.assertTrue(ordinary.containerMenu == ordinary.inventoryMenu,
-				"refused player must keep the inventory menu");
+	@GameTest(maxTicks = 120)
+	public void ordinaryPlayerOpensEquipmentOutsideCombatAndGatesKeepWorking(GameTestHelper helper) {
+		ServerPlayer ordinary = joinPlayer(helper, "gear-ordinary-gate");
+		try {
+			helper.assertFalse(ordinary.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER),
+					"ordinary fixture must not hold commands/gamemaster");
+			GearMenu menu = open(helper, ordinary);
+			Item gloves = catalogue(helper, CUSTOM_ITEMS[GearSlots.GLOVES]);
+			clickPlace(helper, menu, ordinary, 0, 0, gloves);
+			helper.assertTrue(GearSlots.get(ordinary).stack(GearSlots.GLOVES).is(gloves),
+					"ordinary click must persist gloves in GearSlots");
+			helper.assertTrue(storedCopies(ordinary, gloves) == 1,
+					"ordinary placement must create exactly one glove");
+
+			CombatState.set(ordinary.getUUID(), true);
+			try {
+				helper.assertTrue(!menu.stillValid(ordinary) && !GearMenu.openFor(ordinary)
+								&& !GearBackpackMenu.openFor(ordinary),
+						"combat must invalidate and refuse both ordinary equipment routes");
+			} finally {
+				CombatState.clear(ordinary.getUUID());
+			}
+			helper.assertTrue(menu.stillValid(ordinary),
+					"leaving combat must restore the equipment menu");
+			helper.assertTrue(menu.clickMenuButton(ordinary, GearMenu.OPEN_STORAGE),
+					"ordinary player must open storage from the gear page");
+			helper.assertTrue(ordinary.containerMenu instanceof GearBackpackMenu,
+					"open-storage button must install GearBackpackMenu");
+			ordinary.closeContainer();
+			helper.assertTrue(ordinary.containerMenu == ordinary.inventoryMenu,
+					"closing the expansion page must restore the inventory menu");
+
+			ordinary.setGameMode(GameType.SPECTATOR);
+			helper.assertTrue(!GearMenu.openFor(ordinary) && !GearBackpackMenu.openFor(ordinary),
+					"spectators must be refused both equipment routes");
+			ordinary.setGameMode(GameType.SURVIVAL);
+		} finally {
+			CombatState.clear(ordinary.getUUID());
+			leave(helper, ordinary);
+		}
 
 		ServerPlayer admin = joinAdmin(helper, "gear-admin-gate");
 		try {
@@ -527,32 +559,34 @@ public final class GearMenuGameTest {
 
 	@GameTest(maxTicks = 80)
 	public void oneSharedHeadSlotAndNoLegacyBypass(GameTestHelper helper) {
-		var admin = joinAdmin(helper, "gear-shared");
+		var player = joinPlayer(helper, "gear-shared");
 		try {
+			helper.assertFalse(player.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER),
+					"shared-slot fixture must be an ordinary player");
 			ItemStack helmet = new ItemStack(Items.DIAMOND_HELMET);
-			var inventory = admin.inventoryMenu;
+			var inventory = player.inventoryMenu;
 			for (int slot = 5; slot <= 8; slot++) {
 				var legacy = inventory.getSlot(slot);
-				helper.assertTrue(!legacy.isActive() && !legacy.mayPickup(admin) && !legacy.mayPlace(helmet),
-						"legacy armor entries must be inaccessible to trial participants");
+				helper.assertTrue(!legacy.isActive() && !legacy.mayPickup(player) && !legacy.mayPlace(helmet),
+						"legacy armor entries must stay locked for ordinary players");
 			}
 			inventory.getSlot(5).setByPlayer(helmet.copy());
-			helper.assertTrue(admin.getItemBySlot(EquipmentSlot.HEAD).isEmpty(),
+			helper.assertTrue(player.getItemBySlot(EquipmentSlot.HEAD).isEmpty(),
 					"creative direct slot write must not bypass the locked menu");
 			var wearable = helmet.get(net.minecraft.core.component.DataComponents.EQUIPPABLE);
-			helper.assertTrue(wearable != null && wearable.swapWithEquipmentSlot(helmet, admin)
+			helper.assertTrue(wearable != null && wearable.swapWithEquipmentSlot(helmet, player)
 							== net.minecraft.world.InteractionResult.FAIL && helmet.getCount() == 1,
 					"right-click must not bypass the shared head slot");
-			admin.getInventory().setItem(0, helmet);
-			inventory.clicked(36, 0, ContainerInput.QUICK_MOVE, admin);
-			helper.assertTrue(admin.getItemBySlot(EquipmentSlot.HEAD).isEmpty()
-							&& backpackCount(admin, Items.DIAMOND_HELMET) == 1,
+			player.getInventory().setItem(0, helmet);
+			inventory.clicked(36, 0, ContainerInput.QUICK_MOVE, player);
+			helper.assertTrue(player.getItemBySlot(EquipmentSlot.HEAD).isEmpty()
+							&& backpackCount(player, Items.DIAMOND_HELMET) == 1,
 					"legacy quick move must leave the helmet in the backpack");
 
-			GearMenu menu = open(helper, admin);
+			GearMenu menu = open(helper, player);
 			for (int i = 0; i < BACKPACK_SIZE; i++) {
-				if (admin.getInventory().getItem(i).is(Items.DIAMOND_HELMET)) {
-					menu.clicked(findBackpackSlot(menu, i), 0, ContainerInput.QUICK_MOVE, admin);
+				if (player.getInventory().getItem(i).is(Items.DIAMOND_HELMET)) {
+					menu.clicked(findBackpackSlot(menu, i), 0, ContainerInput.QUICK_MOVE, player);
 					break;
 				}
 			}
@@ -560,37 +594,38 @@ public final class GearMenuGameTest {
 			for (int id : new int[]{265, 234}) {
 				var stack = GearFactory.create(id, id);
 				var expected = stack.copy();
-				admin.getInventory().setItem(1, stack);
+				player.getInventory().setItem(1, stack);
 				int source = findBackpackSlot(menu, 1);
-				menu.clicked(source, 0, ContainerInput.PICKUP, admin);
-				menu.clicked(0, 0, ContainerInput.PICKUP, admin);
+				menu.clicked(source, 0, ContainerInput.PICKUP, player);
+				menu.clicked(0, 0, ContainerInput.PICKUP, player);
 				helper.assertTrue(menu.getSlot(0).getItem().isEmpty()
 								&& ItemStack.isSameItemSameComponents(expected, menu.getCarried()),
 						"incompatible slot must refuse the drop and leave the cursor unchanged");
-				menu.clicked(4, 0, ContainerInput.PICKUP, admin);
+				menu.clicked(4, 0, ContainerInput.PICKUP, player);
 				helper.assertTrue(menu.getCarried().is(previous)
-								&& ItemStack.isSameItemSameComponents(expected, admin.getItemBySlot(EquipmentSlot.HEAD)),
+								&& ItemStack.isSameItemSameComponents(expected, player.getItemBySlot(EquipmentSlot.HEAD)),
 						"hood, jacket and helmet must exchange the same HEAD item");
-				menu.clicked(findBackpackSlot(menu, id == 265 ? 3 : 4), 0, ContainerInput.PICKUP, admin);
-				helper.assertTrue(menu.getCarried().isEmpty() && backpackCount(admin, previous) == 1
-								&& storedCopies(admin, expected.getItem()) == 1,
+				menu.clicked(findBackpackSlot(menu, id == 265 ? 3 : 4), 0, ContainerInput.PICKUP, player);
+				helper.assertTrue(menu.getCarried().isEmpty() && backpackCount(player, previous) == 1
+								&& storedCopies(player, expected.getItem()) == 1,
 						"every exchange must return one previous piece and equip exactly one new piece");
 				previous = expected.getItem();
 			}
-			helper.getLevel().getServer().getPlayerList().deop(admin.nameAndId());
-			helper.assertTrue(inventory.getSlot(5).isActive() && inventory.getSlot(5).mayPickup(admin),
-					"players without the trial retain vanilla access");
-			helper.assertTrue(!menu.stillValid(admin) && menu.quickMoveStack(admin, 4).isEmpty()
-							&& admin.getItemBySlot(EquipmentSlot.HEAD).is(previous),
-					"revocation must also invalidate direct quick moves");
+			helper.assertTrue(!inventory.getSlot(5).isActive() && !inventory.getSlot(5).mayPickup(player)
+							&& !inventory.getSlot(5).mayPlace(new ItemStack(Items.DIAMOND_HELMET)),
+					"vanilla armor entries must stay locked after ordinary use");
+			helper.assertTrue(menu.stillValid(player),
+					"ordinary player must keep access to the shared equipment menu");
+			helper.assertTrue(player.getItemBySlot(EquipmentSlot.HEAD).is(previous),
+					"the shared head slot must keep the last exchanged piece");
 		} finally {
-			leave(helper, admin);
+			leave(helper, player);
 		}
 		helper.succeed();
 	}
 
 	@GameTest(maxTicks = 100)
-	public void equippedCapacityProtectsOriginalStackAcrossShrinkAndRevocation(GameTestHelper helper) {
+	public void equippedCapacityProtectsOriginalStackAcrossShrinkAndCombatLock(GameTestHelper helper) {
 		ServerPlayer p = joinAdmin(helper, "ExtraSlots");
 		try {
 			var def = dev.g2xmc.data.GameplayData.items().get(60);
@@ -629,7 +664,16 @@ public final class GearMenuGameTest {
 					&& ItemStack.matches(p.getInventory().getItem(0), expected), "overflow returns unchanged exactly once");
 			helper.assertTrue(!page.clickMenuButton(p, GearBackpackMenu.MAIN_END), "no deposit after shrink");
 			helper.getLevel().getServer().getPlayerList().deop(p.nameAndId());
-			helper.assertTrue(!page.stillValid(p) && !GearBackpackMenu.openFor(p), "revoked permissions close both routes");
+			helper.assertTrue(page.stillValid(p),
+					"removing operator permission must not close an ordinary storage page");
+			CombatState.set(p.getUUID(), true);
+			try {
+				helper.assertTrue(!page.stillValid(p) && !GearBackpackMenu.openFor(p)
+								&& !GearMenu.openFor(p),
+						"combat must close and refuse both equipment routes");
+			} finally {
+				CombatState.clear(p.getUUID());
+			}
 		} finally {
 			CombatState.clear(p.getUUID());
 			leave(helper, p);
@@ -638,7 +682,7 @@ public final class GearMenuGameTest {
 	}
 
 	@GameTest(maxTicks = 120)
-	public void storageNetworkPacketsEnforceWindowCombatRevocationAndPreserveStacks(GameTestHelper helper) {
+	public void storageNetworkPacketsEnforceWindowCombatLockAndPreserveStacks(GameTestHelper helper) {
 		ServerPlayer admin = joinAdmin(helper, "PackPackets");
 		try {
 			var def = dev.g2xmc.data.GameplayData.items().get(60);
@@ -712,13 +756,29 @@ public final class GearMenuGameTest {
 			helper.assertTrue(ItemStack.matches(BackpackStorage.of(admin).stack(0), expected),
 					"second store packet must place the exact stack back");
 			helper.getLevel().getServer().getPlayerList().deop(admin.nameAndId());
+			helper.assertTrue(reopened.stillValid(admin),
+					"removing operator permission must not invalidate the ordinary storage page");
 			admin.connection.handleContainerButtonClick(
 					new net.minecraft.network.protocol.game.ServerboundContainerButtonClickPacket(reopenedWindow, 0));
-			helper.assertTrue(!reopened.stillValid(admin)
-							&& !GearBackpackMenu.openFor(admin)
-							&& admin.getInventory().getItem(0).isEmpty()
-							&& ItemStack.matches(BackpackStorage.of(admin).stack(0), expected),
-					"revoked operator must not withdraw or reopen the storage page");
+			helper.assertTrue(ItemStack.matches(admin.getInventory().getItem(0), expected)
+							&& admin.getInventory().getItem(0).getCount() == 37,
+					"an ordinary player must still withdraw the exact stack after deop");
+			admin.connection.handleContainerButtonClick(
+					new net.minecraft.network.protocol.game.ServerboundContainerButtonClickPacket(reopenedWindow, GearBackpackMenu.MAIN_END));
+			helper.assertTrue(ItemStack.matches(BackpackStorage.of(admin).stack(0), expected),
+					"an ordinary player must still store the exact stack after deop");
+			CombatState.set(admin.getUUID(), true);
+			try {
+				admin.connection.handleContainerButtonClick(
+						new net.minecraft.network.protocol.game.ServerboundContainerButtonClickPacket(reopenedWindow, 0));
+				helper.assertTrue(!reopened.stillValid(admin)
+								&& !GearBackpackMenu.openFor(admin)
+								&& admin.getInventory().getItem(0).isEmpty()
+								&& ItemStack.matches(BackpackStorage.of(admin).stack(0), expected),
+						"combat must close the storage page without withdrawing stored items");
+			} finally {
+				CombatState.clear(admin.getUUID());
+			}
 		} finally {
 			CombatState.clear(admin.getUUID());
 			leave(helper, admin);
@@ -875,6 +935,118 @@ public final class GearMenuGameTest {
 			}
 		} finally {
 			leave(helper, admin);
+		}
+		helper.succeed();
+	}
+
+	@GameTest(maxTicks = 120)
+	public void storagePageReportsOutcomesAndPreservesRefusedStacks(GameTestHelper helper) {
+		ServerPlayer p = joinPlayer(helper, "extra-feedback");
+		try {
+			helper.assertFalse(p.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER),
+					"feedback fixture must be an ordinary player");
+			helper.assertTrue(GearBackpackMenu.openFor(p),
+					"ordinary player must open storage outside combat");
+			helper.assertTrue(p.containerMenu instanceof GearBackpackMenu,
+					"storage open must install GearBackpackMenu");
+			GearBackpackMenu page = (GearBackpackMenu) p.containerMenu;
+			helper.assertTrue(page.capacity() == 0,
+					"a fresh player must have no expansion capacity");
+
+			ItemStack original = marked(helper, new ItemStack(Items.EMERALD, 37),
+					"extra-reject", 4);
+			ItemStack expected = original.copy();
+			p.getInventory().setItem(0, original);
+			helper.assertFalse(page.clickMenuButton(p, GearBackpackMenu.MAIN_END),
+					"storing without expansion capacity must be refused");
+			helper.assertTrue(page.outcomeCode() == BackpackStorage.Outcome.NO_CAPACITY.ordinal() + 1,
+					"missing capacity must report NO_CAPACITY");
+			helper.assertTrue(ItemStack.matches(p.getInventory().getItem(0), expected)
+							&& p.getInventory().getItem(0).getCount() == 37,
+					"a refused store must keep the original stack, name, enchantment, components and count");
+
+			var def = dev.g2xmc.data.GameplayData.items().get(60);
+			var capacityGear = GearFactory.create(60, 1L);
+			var vanilla = GearSlots.vanilla(def);
+			if (vanilla != null) {
+				p.setItemSlot(vanilla, capacityGear);
+			} else {
+				helper.assertTrue(GearSlots.replace(p, GearSlots.custom(def), capacityGear),
+						"capacity gear must be wearable");
+			}
+			page.broadcastChanges();
+			int capacity = page.capacity();
+			helper.assertTrue(capacity >= 1, "worn gear must grant at least one expansion slot");
+
+			helper.assertTrue(page.clickMenuButton(p, GearBackpackMenu.MAIN_END),
+					"storing with capacity must succeed");
+			helper.assertTrue(page.outcomeCode() == 0,
+					"the first success must clear the old failure hint");
+			helper.assertTrue(p.getInventory().getItem(0).isEmpty()
+							&& ItemStack.matches(BackpackStorage.of(p).stack(0), expected),
+					"the accepted store must move the exact stack");
+
+			for (int i = 0; i < 36; i++) {
+				p.getInventory().setItem(i, new ItemStack(Items.STONE, 64));
+			}
+			helper.assertFalse(page.clickMenuButton(p, 0),
+					"withdrawing into a full inventory must be refused");
+			helper.assertTrue(page.outcomeCode() == BackpackStorage.Outcome.INVENTORY_FULL.ordinal() + 1,
+					"a full inventory must report INVENTORY_FULL");
+			helper.assertTrue(ItemStack.matches(BackpackStorage.of(p).stack(0), expected),
+					"a refused withdrawal must keep the stored stack intact");
+			page.broadcastChanges();
+			helper.assertTrue(page.outcomeCode() == BackpackStorage.Outcome.INVENTORY_FULL.ordinal() + 1,
+					"outcome feedback must survive a menu refresh");
+
+			p.getInventory().setItem(5, ItemStack.EMPTY);
+			helper.assertTrue(page.clickMenuButton(p, 0),
+					"withdrawing with a free inventory slot must succeed");
+			helper.assertTrue(page.outcomeCode() == 0,
+					"the next success must clear the stale failure hint");
+			helper.assertTrue(ItemStack.matches(p.getInventory().getItem(5), expected)
+							&& p.getInventory().getItem(5).getCount() == 37
+							&& BackpackStorage.of(p).isEmpty(),
+					"the withdrawn stack must be the exact original item");
+
+			p.getInventory().setItem(5, ItemStack.EMPTY);
+			p.getInventory().setItem(0, expected.copy());
+			helper.assertTrue(page.clickMenuButton(p, GearBackpackMenu.MAIN_END),
+					"re-storing must succeed");
+			for (int i = 1; i < capacity; i++) {
+				p.getInventory().setItem(0, new ItemStack(Items.DIRT, 64));
+				helper.assertTrue(page.clickMenuButton(p, GearBackpackMenu.MAIN_END),
+						"filling expansion slot " + i + " must succeed");
+			}
+			ItemStack rejected = marked(helper, new ItemStack(Items.GOLD_INGOT, 2),
+					"extra-room", 3);
+			ItemStack rejectedExpected = rejected.copy();
+			p.getInventory().setItem(0, rejected);
+			helper.assertFalse(page.clickMenuButton(p, GearBackpackMenu.MAIN_END),
+					"storing into a full expansion backpack must be refused");
+			helper.assertTrue(page.outcomeCode() == BackpackStorage.Outcome.NO_ROOM.ordinal() + 1,
+					"a full expansion backpack must report NO_ROOM");
+			helper.assertTrue(ItemStack.matches(p.getInventory().getItem(0), rejectedExpected),
+					"a full expansion backpack must keep the rejected stack unchanged");
+
+			helper.assertTrue(page.clickMenuButton(p, 0),
+					"withdrawing after NO_ROOM must succeed");
+			helper.assertTrue(page.outcomeCode() == 0,
+					"success after NO_ROOM must clear the stale hint");
+			helper.assertTrue(ItemStack.matches(p.getInventory().getItem(5), expected)
+							&& p.getInventory().getItem(5).getCount() == 37,
+					"withdrawing slot zero must return the exact emerald stack");
+
+			CombatState.set(p.getUUID(), true);
+			try {
+				helper.assertTrue(!page.stillValid(p) && !GearBackpackMenu.openFor(p),
+						"combat must close and refuse ordinary storage routes");
+			} finally {
+				CombatState.clear(p.getUUID());
+			}
+		} finally {
+			CombatState.clear(p.getUUID());
+			leave(helper, p);
 		}
 		helper.succeed();
 	}

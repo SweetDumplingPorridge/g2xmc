@@ -5,6 +5,7 @@
   "client": [
     "ContainerScreenAccess",
     "LocalPlayerMixin",
+    "LocalPlayerVaultMixin",
     "KeyboardInputMixin",
     "KeyboardHandlerMixin",
     "MinecraftMixin"

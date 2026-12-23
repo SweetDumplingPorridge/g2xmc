@@ -1,6 +1,6 @@
 package dev.g2xmc.block;
 
-import java.util.Optional;
+
 
 import dev.g2xmc.player.Profiles;
 import dev.g2xmc.player.RecycleAmount;
@@ -11,7 +11,7 @@ import net.minecraft.nbt.NbtOps;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.server.permissions.LevelBasedPermissionSet;
+
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.Item;
@@ -19,10 +19,6 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 
 public final class PersonalStorageGameTest {
-	private static void grantAdmin(GameTestHelper helper, ServerPlayer player) {
-		var playerList = helper.getLevel().getServer().getPlayerList();
-		playerList.op(player.nameAndId(), Optional.of(LevelBasedPermissionSet.GAMEMASTER), Optional.empty());
-	}
 
 	private static void resetInventory(ServerPlayer player) {
 		player.getInventory().setSelectedSlot(0);
@@ -73,7 +69,6 @@ public final class PersonalStorageGameTest {
 	public void depositReloadWithdrawPreservesComponentsAndRejectsReplay(GameTestHelper helper) {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
 		try {
-			grantAdmin(helper, player);
 			resetInventory(player);
 			player.setAttached(PersonalStorage.ATTACHMENT, new PersonalStorage());
 			ItemStack original = marked(3);
@@ -81,7 +76,7 @@ public final class PersonalStorageGameTest {
 			player.setItemInHand(InteractionHand.MAIN_HAND, original);
 
 			helper.assertTrue(PersonalStorage.apply(player, PersonalStorage.DEPOSIT_INDEX),
-					"administrator must be able to deposit the main-hand stack");
+					"an ordinary player must be able to deposit the main-hand stack");
 			helper.assertTrue(player.getMainHandItem().isEmpty(),
 					"deposit must remove the original main-hand stack");
 			helper.assertFalse(PersonalStorage.apply(player, PersonalStorage.DEPOSIT_INDEX),
@@ -113,19 +108,17 @@ public final class PersonalStorageGameTest {
 	}
 
 	@GameTest(maxTicks = 60)
-	public void upgradeIsAdminOnlyChargesOnceAndAddsCapacity(GameTestHelper helper) {
+	public void upgradeChargesOnceAndAddsCapacity(GameTestHelper helper) {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
 		try {
 			resetInventory(player);
 			player.setAttached(PersonalStorage.ATTACHMENT, new PersonalStorage());
 			player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.STONE, 1));
 
-			helper.assertFalse(PersonalStorage.apply(player, PersonalStorage.DEPOSIT_INDEX),
-					"a non-administrator must not mutate the personal storage");
-			helper.assertTrue(player.getMainHandItem().is(Items.STONE),
-					"a refused mutation must leave the main hand untouched");
-
-			grantAdmin(helper, player);
+			helper.assertTrue(PersonalStorage.apply(player, PersonalStorage.DEPOSIT_INDEX),
+					"an ordinary player must be able to deposit the main-hand stack");
+			helper.assertTrue(player.getMainHandItem().isEmpty(),
+					"deposit must move the main-hand stack into the personal storage");
 			helper.assertTrue(PersonalStorage.maxLevel() >= 2,
 					"the upgrade test requires maxLevel >= 2");
 			int before = PersonalStorage.size(player);
@@ -136,7 +129,7 @@ public final class PersonalStorageGameTest {
 			profile.credits = funded;
 
 			helper.assertTrue(PersonalStorage.apply(player, upgradeIndex),
-					"an administrator with enough credits must upgrade once");
+					"a player with enough credits must upgrade once");
 			int step = PersonalStorage.slotsPerLevel();
 			helper.assertTrue(PersonalStorage.size(player) == before + step,
 					"one upgrade must add exactly one level of slots");
@@ -173,15 +166,13 @@ public final class PersonalStorageGameTest {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
 		ServerPlayer other = helper.makeMockServerPlayerInLevel();
 		try {
-			grantAdmin(helper, player);
-			grantAdmin(helper, other);
 			resetInventory(player);
 			resetInventory(other);
 			player.setAttached(PersonalStorage.ATTACHMENT, new PersonalStorage());
 			other.setAttached(PersonalStorage.ATTACHMENT, new PersonalStorage());
 			player.setItemInHand(InteractionHand.MAIN_HAND, marked(3));
 			helper.assertTrue(PersonalStorage.apply(player, PersonalStorage.DEPOSIT_INDEX),
-					"the first administrator must deposit successfully");
+					"the first player must deposit successfully");
 
 			helper.assertTrue(PersonalStorage.label(other, 1).getString().contains("空"),
 					"another player must not see the first player's stored stack");

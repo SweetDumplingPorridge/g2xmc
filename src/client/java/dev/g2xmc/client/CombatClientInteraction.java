@@ -1,7 +1,11 @@
 package dev.g2xmc.client;
 
+import dev.g2xmc.client.hud.CombatHudState;
+import dev.g2xmc.client.hud.FieldCompass;
+import dev.g2xmc.hud.FieldHudLayout;
 import dev.g2xmc.combat.CombatHandPolicy;
 import dev.g2xmc.combat.CombatInteractionPolicy;
+import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElement;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
 import net.fabricmc.fabric.api.event.client.player.ClientHotbarScrollEvents;
@@ -10,33 +14,16 @@ import net.fabricmc.fabric.api.event.player.AttackEntityCallback;
 import net.fabricmc.fabric.api.event.player.UseBlockCallback;
 import net.fabricmc.fabric.api.event.player.UseEntityCallback;
 import net.fabricmc.fabric.api.event.player.UseItemCallback;
+import net.minecraft.client.Minecraft;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
 
 /**
  * Client half of the combat takeover (PLAN §8.1, DECISIONS D67).
  *
- * <h2>Why the client has to answer too</h2>
- * Fabric fires these callbacks on both sides. If only the server refused, the
- * client would predict first and be rolled back: the ghost block and the
- * "Mismatch in destroy block pos" spam that issue #22 B was about. Answering
- * {@link InteractionResult#FAIL} here makes Fabric skip the prediction and the
- * packet, so there is nothing to roll back.
- *
- * <h2>Logical side matters on a hosted world</h2>
- * These four events are common: an integrated (LAN) server runs the client and
- * the server in one process, so a listener without a logical-side check would
- * answer using the <em>host's</em> {@link ClientCombat} mirror while the game is
- * deciding a guest's interaction. Every listener therefore returns {@code PASS}
- * unless {@code level.isClientSide()}, so this class only ever speaks for the
- * local player; the server half stays the authority for everyone.
- *
- * <p>The decision is not duplicated: the stance comes from {@link ClientCombat}
- * (written only by the server's snapshot), the verdict from the same
- * {@link CombatInteractionPolicy} / {@link CombatHandPolicy} functions the server
- * uses, and the creative/spectator exemption from the same rule. A tampered client
- * can therefore only make itself predict an action the server refuses; it can
- * never make the server allow one.
+ * <p>Fabric fires these callbacks on both sides. The client answers with the same
+ * {@link CombatHandPolicy} / {@link CombatInteractionPolicy} rules the server
+ * uses, so it never predicts an interaction the server refuses.
  */
 public final class CombatClientInteraction {
 	private CombatClientInteraction() {
@@ -44,6 +31,10 @@ public final class CombatClientInteraction {
 
 	public static void init() {
 		HudElementRegistry.replaceElement(VanillaHudElements.HOTBAR, vanilla -> (graphics, deltaTracker) -> {
+			Minecraft minecraft = Minecraft.getInstance();
+			if (minecraft.gui.hud.isHidden()) {
+				return;
+			}
 			// replaceElement rather than removeElement: removal is one-way in Fabric's
 			// registry (the layer keeps isRemoved forever), and the hotbar has to come
 			// back the moment combat mode ends.
@@ -51,6 +42,17 @@ public final class CombatClientInteraction {
 				vanilla.extractRenderState(graphics, deltaTracker);
 			}
 		});
+		HudElementRegistry.replaceElement(VanillaHudElements.HEALTH_BAR, CombatClientInteraction::hideDuringCombat);
+		HudElementRegistry.replaceElement(VanillaHudElements.FOOD_BAR, CombatClientInteraction::hideDuringCombat);
+		HudElementRegistry.replaceElement(VanillaHudElements.EXPERIENCE_LEVEL,
+				CombatClientInteraction::hideDuringCombat);
+		HudElementRegistry.replaceElement(VanillaHudElements.INFO_BAR, CombatClientInteraction::compassInfoBar);
+		HudElementRegistry.replaceElement(VanillaHudElements.OVERLAY_MESSAGE, vanilla -> offset(vanilla, (w, h) -> 54));
+		HudElementRegistry.replaceElement(VanillaHudElements.BOSS_BAR, vanilla -> offset(vanilla,
+				(w, h) -> FieldHudLayout.compassVisible(w, h) ? 28 : 0));
+		HudElementRegistry.replaceElement(VanillaHudElements.CHAT, vanilla -> offset(vanilla,
+				(w, h) -> w < 576 && Minecraft.getInstance().gui.screen() == null
+						? Math.max(56, FieldHudLayout.panelY(w, h) - 30) - (h - 40) : 0));
 
 		// The scroll wheel changes the held slot, and Fabric exposes this one.
 		// The nine number keys have no event, so they are swallowed in
@@ -85,11 +87,7 @@ public final class CombatClientInteraction {
 
 		// Right-clicking an entity is its own entry point, so it needs its own answer
 		// too — otherwise the client predicts an interaction the server refuses.
-		//
-		// A player target always passes: the one legitimate right-click on a player in
-		// combat mode is the revive, which only the server can judge (it owns the
-		// downed state). Passing costs nothing here — the server refuses anything that
-		// is not a rescue — and it keeps the rescue off this path entirely.
+		// A player target always passes so the server can judge the revive.
 		UseEntityCallback.EVENT.register((player, level, hand, entity, hitResult) ->
 				level.isClientSide()
 						&& !(entity instanceof net.minecraft.world.entity.player.Player)
@@ -98,12 +96,50 @@ public final class CombatClientInteraction {
 						: InteractionResult.PASS);
 	}
 
-	/**
-	 * Answers {@code PASS} for players the combat rules do not manage.
-	 *
-	 * <p>Creative and spectator must keep building; the server asks the same
-	 * function, so the two halves cannot disagree about who is exempt.
-	 */
+	private static HudElement offset(HudElement vanilla, java.util.function.IntBinaryOperator shift) {
+		return (g, dt) -> {
+			int dy = CombatHudState.visible(Minecraft.getInstance(), g.guiWidth(), g.guiHeight())
+					? shift.applyAsInt(g.guiWidth(), g.guiHeight()) : 0;
+			if (dy == 0) {
+				vanilla.extractRenderState(g, dt);
+				return;
+			}
+			g.pose().pushMatrix();
+			try {
+				g.pose().translate(0, dy);
+				vanilla.extractRenderState(g, dt);
+			} finally {
+				g.pose().popMatrix();
+			}
+		};
+	}
+
+	private static HudElement hideDuringCombat(HudElement vanilla) {
+		return (graphics, deltaTracker) -> {
+			Minecraft minecraft = Minecraft.getInstance();
+			if (minecraft.gui.hud.isHidden()) {
+				return;
+			}
+			if (!CombatHudState.visible(minecraft, graphics.guiWidth(), graphics.guiHeight())) {
+				vanilla.extractRenderState(graphics, deltaTracker);
+			}
+		};
+	}
+
+	private static HudElement compassInfoBar(HudElement vanilla) {
+		return (graphics, deltaTracker) -> {
+			Minecraft minecraft = Minecraft.getInstance();
+			if (minecraft.gui.hud.isHidden()) {
+				return;
+			}
+			if (CombatHudState.visible(minecraft, graphics.guiWidth(), graphics.guiHeight())) {
+				FieldCompass.render(graphics, deltaTracker);
+			} else {
+				vanilla.extractRenderState(graphics, deltaTracker);
+			}
+		};
+	}
+
 	private static InteractionResult refuseIfManaged(Player player, boolean refuse) {
 		if (!CombatHandPolicy.isManagedPlayer(player)) {
 			return InteractionResult.PASS;
@@ -111,27 +147,12 @@ public final class CombatClientInteraction {
 		return refuse ? InteractionResult.FAIL : InteractionResult.PASS;
 	}
 
-	/**
-	 * The client's view of the stance.
-	 *
-	 * <p>{@link ClientCombat} is written only by {@code CombatSyncPayload}, so this
-	 * is the server's own answer mirrored, not a second rule.
-	 */
 	private static CombatHandPolicy.Stance stance() {
 		return CombatHandPolicy.stance(ClientCombat.isActive(), ClientCombat.activeSlot());
 	}
 
-	/**
-	 * The stance for display, where there is no {@code Player} argument to consult.
-	 *
-	 * <p>The HUD and the scroll guard have no game mode of their own, so they ask
-	 * the local player. No player yet, or an exempt mode, reads as
-	 * {@link CombatHandPolicy.Stance#NORMAL}, which shows the vanilla hotbar — the
-	 * same "unknown means unmanaged" rule as {@code isManagedMode}, so nobody is
-	 * left with a hidden hotbar and no way to bring it back.
-	 */
 	private static CombatHandPolicy.Stance managedStance() {
-		var player = net.minecraft.client.Minecraft.getInstance().player;
+		var player = Minecraft.getInstance().player;
 		if (player == null || !CombatHandPolicy.isManagedPlayer(player)) {
 			return CombatHandPolicy.Stance.NORMAL;
 		}

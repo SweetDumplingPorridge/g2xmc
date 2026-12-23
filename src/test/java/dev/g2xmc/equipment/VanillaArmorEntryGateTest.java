@@ -13,21 +13,17 @@ class VanillaArmorEntryGateTest {
 	}
 
 	@Test
-	void ordinaryPlayerIsNeverBlockedByClientClaim() {
-		assertFalse(VanillaArmorEntryGate.shouldBlock(true, false, true));
-		assertFalse(VanillaArmorEntryGate.shouldBlock(true, false, false));
-	}
-
-	@Test
-	void logicalServerUsesOnlyOperatorPermission() {
+	void logicalServerUsesOnlyItsOwnLockFlag() {
 		assertTrue(VanillaArmorEntryGate.shouldBlock(true, true, false));
-		assertFalse(VanillaArmorEntryGate.shouldBlock(true, true, false) == false);
+		assertTrue(VanillaArmorEntryGate.shouldBlock(true, true, true));
+		assertFalse(VanillaArmorEntryGate.shouldBlock(true, false, false));
 		assertFalse(VanillaArmorEntryGate.shouldBlock(true, false, true));
 	}
 
 	@Test
 	void clientUsesSyncedState() {
 		assertFalse(VanillaArmorEntryGate.shouldBlock(false, false, false));
+		assertFalse(VanillaArmorEntryGate.shouldBlock(false, true, false));
 		assertTrue(VanillaArmorEntryGate.shouldBlock(false, false, true));
 		assertTrue(VanillaArmorEntryGate.shouldBlock(false, true, true));
 	}
