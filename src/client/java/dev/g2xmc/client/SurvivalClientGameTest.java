@@ -11,6 +11,15 @@ import net.minecraft.core.Direction;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
+import dev.g2xmc.combat.GunState;
+import dev.g2xmc.combat.WeaponLoadout;
+import dev.g2xmc.loot.ArmoryFinds;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.entity.RandomizableContainerBlockEntity;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.nbt.NbtOps;
+import net.fabricmc.fabric.api.client.gametest.v1.world.TestWorldSave;
 import dev.g2xmc.registry.G2Blocks;
 import dev.g2xmc.registry.G2Items;
 import dev.g2xmc.player.EmergencySlot;
@@ -273,9 +282,82 @@ public final class SurvivalClientGameTest implements FabricClientGameTest {
 			}
 			if (returned != 1) throw new AssertionError("named attachment not returned once");
 		});
+		context.waitFor(client -> hasFieldKit(client.player.getInventory()), 50);
+		click(context, 514, 259);
+		context.waitFor(client -> !hasFieldKit(client.player.getInventory()), 50);
+		context.waitTicks(6);
 		input.pressKey(GLFW.GLFW_KEY_ESCAPE);
 		context.waitForScreen(null);
+		searchAndTrade(context, server, terminal, vault);
 		context.waitTicks(20);
+	}
+
+	private static boolean hasFieldKit(net.minecraft.world.entity.player.Inventory inventory) {
+		for (int i = 0; i < 36; i++) {
+			if ("Field kit 07".equals(inventory.getItem(i).getHoverName().getString())) return true;
+		}
+		return false;
+	}
+
+	private static void searchAndTrade(ClientGameTestContext context, TestServerContext server,
+			BlockPos terminal, BlockPos vault) {
+		BlockPos chest = terminal.south(2).above();
+		var before = audit(server);
+		server.runOnServer(game -> {
+			var level = game.overworld();
+			level.setBlockAndUpdate(chest.above(), Blocks.AIR.defaultBlockState());
+			level.setBlockAndUpdate(chest, Blocks.CHEST.defaultBlockState());
+			var box = (RandomizableContainerBlockEntity) level.getBlockEntity(chest);
+			// Fixed field-site loot roll for a second SMG. The ordinary chest opening must grant it.
+			box.setLootTable(ResourceKey.create(Registries.LOOT_TABLE, ArmoryFinds.FIELD_SITE_LOOT_TABLE), 1587724486L);
+		});
+		context.waitFor(client -> client.level.getBlockState(chest).is(Blocks.CHEST), 80);
+		useBlock(context, chest, Direction.UP);
+		context.waitFor(client -> client.player.containerMenu instanceof net.minecraft.world.inventory.ChestMenu, 80);
+		context.takeScreenshot("searched");
+		// Field sites also pay credits on opening. Only the later sale may grant research points.
+		var opened = audit(server);
+		if (opened.credits() <= before.credits() || opened.tech() != before.tech()) {
+			throw new AssertionError("unexpected field-site payment: " + opened);
+		}
+		context.getInput().pressKey(GLFW.GLFW_KEY_ESCAPE);
+		context.waitForScreen(null);
+		server.runOnServer(game -> {
+			var guns = Profiles.get(game.getPlayerList().getPlayers().getFirst()).loadout.armory().guns();
+			if (guns.size() != 5 || guns.getLast().origin() != GunState.Origin.SEARCH
+					|| !guns.getLast().model().equals("smg")) {
+				throw new AssertionError("expected a new search SMG on page two, got " + guns);
+			}
+		});
+		useBlock(context, vault, Direction.UP);
+		context.waitFor(client -> client.gui.screen() instanceof dev.g2xmc.client.screen.ArmoryScreen, 80);
+		click(context, 425, 293);
+		context.waitTicks(6);
+		click(context, 345, 175);
+		click(context, 542, 305);
+		context.takeScreenshot("exchange-confirm");
+		if (!audit(server).equals(opened)) throw new AssertionError("premature exchange");
+		click(context, 542, 305);
+		context.waitTicks(8);
+		var after = audit(server);
+		if (!after.equals(new InventoryAudit(before.character(), opened.credits(), before.tech() + 100,
+				before.scrap(), before.loadout()))) {
+			throw new AssertionError("exchange changed more than the duplicate and its price: " + after);
+		}
+		context.getInput().pressKey(GLFW.GLFW_KEY_ESCAPE);
+		context.waitForScreen(null);
+	}
+
+	private record InventoryAudit(String character, long credits, long tech, long scrap, net.minecraft.nbt.Tag loadout) {}
+
+	private static InventoryAudit audit(TestServerContext server) {
+		return server.computeOnServer(game -> {
+			var player = game.getPlayerList().getPlayers().getFirst();
+			var profile = Profiles.get(player);
+			var ops = player.registryAccess().createSerializationContext(NbtOps.INSTANCE);
+			var inventory = WeaponLoadout.CODEC.encodeStart(ops, profile.loadout).getOrThrow();
+			return new InventoryAudit(profile.active, profile.credits, profile.tech, profile.scrap, inventory);
+		});
 	}
 
 	private static BlockPos placeStation(ClientGameTestContext context, BlockPos terminal,
@@ -335,6 +417,8 @@ public final class SurvivalClientGameTest implements FabricClientGameTest {
 
 	@Override
 	public void runTest(ClientGameTestContext context) {
+		TestWorldSave save;
+		InventoryAudit expected;
 		try (var world = context.worldBuilder().adjustSettings(settings -> {
 			settings.setGameMode(WorldCreationUiState.SelectedGameMode.SURVIVAL);
 			settings.setAllowCommands(false);
@@ -361,12 +445,12 @@ public final class SurvivalClientGameTest implements FabricClientGameTest {
 			context.waitForScreen(null);
 			world.getServer().runOnServer(server -> {
 				var player = server.getPlayerList().getPlayers().getFirst();
-				player.giveExperiencePoints(153);
+				net.minecraft.world.entity.ExperienceOrb.award(server.overworld(), player.position(), 153);
 				player.addEffect(new net.minecraft.world.effect.MobEffectInstance(
 						net.minecraft.world.effect.MobEffects.ABSORPTION, 600, 0));
 			});
 			context.getInput().pressKey(GLFW.GLFW_KEY_X);
-			context.waitFor(client -> ClientCombat.isActive() && client.player.experienceLevel > 0
+			context.waitFor(client -> ClientCombat.isActive() && client.player.experienceLevel >= 9
 					&& client.player.getAbsorptionAmount() > 0, 100);
 			context.waitTicks(10);
 			context.takeScreenshot("combat");
@@ -444,6 +528,27 @@ public final class SurvivalClientGameTest implements FabricClientGameTest {
 			context.waitTicks(5);
 			context.takeScreenshot("vanilla-restored");
 			camp(context, world.getServer());
+			expected = audit(world.getServer());
+			dev.g2xmc.G2xmc.LOGGER.info("Survival before save {}", expected);
+			save = world.getWorldSave();
+		}
+		try (var reopened = save.open()) {
+			context.waitFor(client -> client.player != null && client.gui.screen() == null, 600);
+			context.waitTicks(20);
+			var actual = audit(reopened.getServer());
+			if (!expected.equals(actual)) throw new AssertionError("changed on reload: " + actual);
+			context.takeScreenshot("reloaded");
+			reopened.getServer().runOnServer(game -> game.getPlayerList().getPlayers().getFirst().kill(game.overworld()));
+			context.waitFor(client -> client.player != null && !client.player.isAlive(), 120);
+			context.waitTicks(24);
+			context.takeScreenshot("death");
+			context.runOnClient(client -> client.player.respawn());
+			context.waitFor(client -> client.player != null && client.player.isAlive() && client.gui.screen() == null, 500);
+			context.waitTicks(20);
+			context.takeScreenshot("respawn");
+			if (context.computeOnClient(client -> ClientCombat.isActive() || ClientCombat.shieldEnabled())) {
+				throw new AssertionError("stale combat HUD after respawn");
+			}
 		}
 	}
 }

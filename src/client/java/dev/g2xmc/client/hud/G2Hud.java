@@ -388,9 +388,11 @@ public final class G2Hud implements HudElement {
 		int color = !unlocked ? DIM : seconds > 0 ? GOLD : MINT;
 		int stateWidth = font.width(state);
 		String key = SkillKeyBindings.label(slot) + " ";
+		// Keep skill names legible over snow, sky and bright particles.
+		g.fill(x - 1, y - 1, x + maxWidth + 2, y + 10, 0x99101924);
 		g.fill(x, y + 2, x + 2, y + 7, color);
-		g.text(font, fit(font, key + skillLabel(skill), maxWidth - stateWidth - 9), x + 5, y, DIM, false);
-		g.text(font, state, x + maxWidth - stateWidth, y, color, false);
+		g.text(font, fit(font, key + skillLabel(skill), maxWidth - stateWidth - 9), x + 5, y, INK, true);
+		g.text(font, state, x + maxWidth - stateWidth, y, color, true);
 	}
 
 	private static String fit(Font font, String label, int width) {

@@ -387,6 +387,9 @@ public final class ArmoryScreen extends AbstractContainerScreen<ArmoryMenu> {
 		String feedback = snapshot.message() != null && !snapshot.message().isEmpty()
 				? snapshot.message()
 				: localHint;
+		if (feedback.startsWith("g2xmc.attachment.")) {
+			feedback = Component.translatable(feedback).getString();
+		}
 		int feedbackColor = snapshot.message() != null && !snapshot.message().isEmpty() ? AMBER
 				: !localHint.isEmpty() ? MINT : SUB;
 		String shown = feedback.isEmpty()

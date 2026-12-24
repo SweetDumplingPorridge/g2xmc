@@ -226,8 +226,12 @@ public final class AttachmentNetwork {
 			return this != DENIED && this != THROTTLED && this != MALFORMED;
 		}
 
+		public String messageKey() {
+			return "g2xmc.attachment." + name().toLowerCase(Locale.ROOT);
+		}
+
 		public Component message() {
-			return Component.translatable("g2xmc.attachment." + name().toLowerCase(Locale.ROOT));
+			return Component.translatable(messageKey());
 		}
 
 		static Reply of(AttachmentInstall.Outcome outcome) {

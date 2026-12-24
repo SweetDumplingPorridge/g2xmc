@@ -173,6 +173,7 @@ public final class ArmoryFinds {
 		if (out.isEmpty()) {
 			throw new IllegalStateException("no searchable gun models in weapons.json");
 		}
+		out.sort(String::compareTo);
 		return List.copyOf(out);
 	}
 

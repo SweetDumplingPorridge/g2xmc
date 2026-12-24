@@ -104,6 +104,8 @@
       "dev.g2xmc.block.CommissionDayGameTest",
       "dev.g2xmc.combat.WeaponGearGameTest",
       "dev.g2xmc.combat.EnvironmentDamageGameTest",
+      "dev.g2xmc.gametest.SurvivalAccessGameTest",
+      "dev.g2xmc.combat.TacticalSlideGameTest",
       "dev.g2xmc.loot.NecromorphBodyLootGameTest",
       "dev.g2xmc.gametest.MemberStationGameTest",
       "dev.g2xmc.loot.FieldSiteChestSearchGameTest",

@@ -1,6 +1,8 @@
 package dev.g2xmc.gametest;
 
+import dev.g2xmc.attachment.AttachmentItems;
 import dev.g2xmc.attachment.AttachmentMarket;
+import dev.g2xmc.attachment.Attachments;
 import dev.g2xmc.attachment.WeaponAttachments;
 import dev.g2xmc.character.CharacterSwitch;
 import dev.g2xmc.combat.ArmoryService;
@@ -8,6 +10,8 @@ import dev.g2xmc.combat.GunState;
 import dev.g2xmc.combat.WeaponLoadout;
 import dev.g2xmc.combat.WeaponReserve;
 import dev.g2xmc.net.ArmoryAction;
+import dev.g2xmc.net.ArmorySnapshot;
+import dev.g2xmc.net.RequestBudget;
 import dev.g2xmc.player.Profiles;
 import dev.g2xmc.registry.G2Blocks;
 import dev.g2xmc.world.camp.ArmoryMenu;
@@ -17,10 +21,15 @@ import dev.g2xmc.world.camp.FacilityAuthorization.Facility;
 import dev.g2xmc.world.camp.FacilityBindings;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.protocol.game.ServerboundClientCommandPacket;
 import net.minecraft.network.protocol.game.ServerboundPlayerLoadedPacket;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.network.protocol.game.ClientboundContainerSetSlotPacket;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.component.CustomData;
 
 public final class ArmoryMenuGameTest {
 	private static long count(ServerPlayer player, String model) {
@@ -72,7 +81,18 @@ public final class ArmoryMenuGameTest {
 				helper.assertTrue(count(b, "smg") == 0, "facility access must not share guns");
 				var equip = new ArmoryAction(menu.containerId, menu.version(), ArmoryAction.EQUIP, smg.id(), 0);
 				helper.assertFalse(menu.accept(b, equip), "another viewer cannot submit an action");
-				helper.assertTrue(menu.accept(a, equip), "take out granted gun");
+				RequestBudget.clear(a.getUUID());
+				for (int i = 0; i < 4; i++) {
+					helper.assertTrue(RequestBudget.tryConsume(a.getUUID(), a.level().getGameTime(),
+							RequestBudget.Channel.CAMP), "budget precondition " + i);
+				}
+				helper.assertFalse(ArmoryMenu.handleRequest(a, equip),
+						"an over-budget armory click must be dropped");
+				helper.assertTrue(Profiles.get(a).loadout.slotOf(smg.id()) < 0,
+						"a throttled request must not equip the gun");
+				RequestBudget.clear(a.getUUID());
+				helper.assertTrue(ArmoryMenu.handleRequest(a, equip), "take out granted gun");
+				RequestBudget.clear(a.getUUID());
 				helper.assertFalse(menu.accept(a, equip), "double click cannot replay");
 				helper.assertTrue(menu.accept(a, new ArmoryAction(menu.containerId, menu.version(),
 						ArmoryAction.STORE, smg.id(), 0)), "store gun");
@@ -89,6 +109,18 @@ public final class ArmoryMenuGameTest {
 					helper.assertTrue(ArmoryMenu.open(b, pos) && count(b, "smg") == 1, "second player gets own grant");
 					b.closeContainer();
 					helper.assertTrue(ArmoryService.search(a, "smg").isEmpty(), "add a spare");
+					AttachmentMarket.Offer partOffer = AttachmentMarket.offers().stream()
+							.filter(offer -> offer.price() >= 10).findFirst().orElseThrow();
+					var partDefinition = Attachments.byId(partOffer.itemId());
+					helper.assertTrue(partDefinition != null, "fixture offer must have a definition");
+					ItemStack part = AttachmentItems.stackOf(partDefinition);
+					helper.assertTrue(!part.isEmpty(), "fixture part must have an item");
+					CompoundTag partTag = new CompoundTag();
+					partTag.putBoolean(ArmoryService.SEARCH_MARKER, true);
+					part.set(DataComponents.CUSTOM_DATA, CustomData.of(partTag));
+					int partPayout = ArmoryService.partPrice(part);
+					helper.assertTrue(partPayout > 0, "fixture part must have a payout");
+					a.getInventory().setItem(0, part);
 					helper.assertTrue(ArmoryMenu.open(a, pos), "reopen to preview");
 					menu = (ArmoryMenu) a.containerMenu;
 					var spare = Profiles.get(a).loadout.armory().guns().stream()
@@ -105,6 +137,18 @@ public final class ArmoryMenuGameTest {
 					helper.assertTrue(menu.accept(a, sell) && !menu.accept(a, sell), "exchange once");
 					helper.assertTrue(Profiles.get(a).tech == tech + 100 && count(a, "smg") == 1,
 							"one spare sold, starter preserved");
+					long beforePart = Profiles.get(a).tech;
+					MockConnection.drainOutbound(a);
+					var partAction = new ArmoryAction(menu.containerId, menu.version(),
+							new String(ArmoryAction.PART), ArmorySnapshot.ZERO_ID, 0);
+					helper.assertTrue(menu.accept(a, partAction), "exchange the found part");
+					helper.assertTrue(a.getInventory().getItem(0).isEmpty(), "one part is consumed");
+					helper.assertTrue(Profiles.get(a).tech == beforePart + partPayout,
+							"part exchange pays the quoted amount");
+					helper.assertTrue(MockConnection.drainOutbound(a).stream()
+							.anyMatch(packet -> packet instanceof ClientboundContainerSetSlotPacket slot
+									&& slot.getContainerId() == 0 && slot.getSlot() == net.minecraft.world.inventory.InventoryMenu.USE_ROW_SLOT_START && slot.getItem().isEmpty()),
+							"the consumed part must reach the client inventory");
 				}
 			}
 		} finally {

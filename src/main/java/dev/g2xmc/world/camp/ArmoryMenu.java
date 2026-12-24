@@ -17,12 +17,13 @@ import dev.g2xmc.attachment.WeaponAttachments;
 import dev.g2xmc.combat.AmmoReserve;
 import dev.g2xmc.combat.ArmoryService;
 import dev.g2xmc.combat.CombatState;
-import dev.g2xmc.combat.Downed;
+import dev.g2xmc.combat.ActionGate;
 import dev.g2xmc.combat.GunState;
 import dev.g2xmc.combat.WeaponLoadout;
 import dev.g2xmc.loot.ArmoryFinds;
 import dev.g2xmc.net.ArmoryAction;
 import dev.g2xmc.net.ArmorySnapshot;
+import dev.g2xmc.net.RequestBudget;
 import dev.g2xmc.player.PlayerProfile;
 import dev.g2xmc.player.Profiles;
 import dev.g2xmc.registry.G2Blocks;
@@ -77,15 +78,20 @@ public final class ArmoryMenu extends AbstractContainerMenu {
 		PayloadTypeRegistry.serverboundPlay().register(ArmoryAction.TYPE, ArmoryAction.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(ArmorySnapshot.TYPE, ArmorySnapshot.CODEC);
 		ServerPlayNetworking.registerGlobalReceiver(ArmoryAction.TYPE, (payload, context) ->
-				context.server().execute(() -> {
-					ServerPlayer player = context.player();
-					if (player == null || !payload.valid()
-							|| !(player.containerMenu instanceof ArmoryMenu menu)
-							|| menu.containerId != payload.menuId()) {
-						return;
-					}
-					menu.accept(player, payload);
-				}));
+				context.server().execute(() -> handleRequest(context.player(), payload)));
+	}
+
+	public static boolean handleRequest(ServerPlayer player, ArmoryAction request) {
+		if (player == null || request == null || !request.valid()
+				|| !(player.containerMenu instanceof ArmoryMenu menu)
+				|| menu.containerId != request.menuId()) {
+			return false;
+		}
+		if (!RequestBudget.tryConsume(player.getUUID(), player.level().getGameTime(),
+				RequestBudget.Channel.CAMP)) {
+			return false;
+		}
+		return menu.accept(player, request);
 	}
 
 	private static long newToken() {
@@ -125,6 +131,8 @@ public final class ArmoryMenu extends AbstractContainerMenu {
 		}).isPresent();
 		if (success && opened[0] != null && opened[0].stillValid(player)) {
 			String message = ArmoryService.open(player);
+			// This menu has no slots. Establish the vanilla inventory baseline before any trade.
+			player.inventoryMenu.broadcastChanges();
 			opened[0].sendSnapshot(message);
 			return true;
 		}
@@ -132,9 +140,7 @@ public final class ArmoryMenu extends AbstractContainerMenu {
 	}
 
 	private static boolean eligible(ServerPlayer player) {
-		return player != null && player.isAlive() && !player.isSpectator()
-				&& !CombatState.isActive(player.getUUID())
-				&& !Downed.isDowned(player);
+		return player != null && ActionGate.canAct(player) && !CombatState.isActive(player.getUUID());
 	}
 
 	private static boolean usable(ServerPlayer player, BlockPos pos) {
@@ -211,6 +217,9 @@ public final class ArmoryMenu extends AbstractContainerMenu {
 		}
 		if (result == null) {
 			result = "操作失败";
+		}
+		if (ArmoryAction.FIT.equals(request.action()) || ArmoryAction.PART.equals(request.action())) {
+			player.inventoryMenu.broadcastChanges();
 		}
 		sendSnapshot(result);
 		return result.isEmpty();
@@ -295,7 +304,7 @@ public final class ArmoryMenu extends AbstractContainerMenu {
 		if (!action.installed() && !ItemStack.matches(inventory.getItem(action.slot()),
 				inventoryParts.get(action.slot()))) return "配件已变化";
 		var reply = AttachmentNetwork.fitInVault(player, gun, action.slot(), action.installed());
-		return reply.changed() ? "" : reply.message().getString();
+		return reply.changed() ? "" : reply.messageKey();
 	}
 
 	public long version() {
