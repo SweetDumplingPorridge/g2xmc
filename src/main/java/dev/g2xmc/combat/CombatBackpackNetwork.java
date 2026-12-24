@@ -1,6 +1,7 @@
 package dev.g2xmc.combat;
 
 import dev.g2xmc.G2xmc;
+import dev.g2xmc.net.CombatPickupReceiptPayload;
 import dev.g2xmc.net.RequestBudget;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 
@@ -20,6 +21,7 @@ public final class CombatBackpackNetwork {
 		PayloadTypeRegistry.serverboundPlay().register(OpenPayload.TYPE, OpenPayload.CODEC);
 		PayloadTypeRegistry.serverboundPlay().register(EatPayload.TYPE, EatPayload.CODEC);
 		PayloadTypeRegistry.serverboundPlay().register(PickupPayload.TYPE, PickupPayload.CODEC);
+		PayloadTypeRegistry.clientboundPlay().register(CombatPickupReceiptPayload.TYPE, CombatPickupReceiptPayload.CODEC);
 		PayloadTypeRegistry.serverboundPlay().register(EmergencyPayload.TYPE, EmergencyPayload.CODEC);
 		// Every connection may send; each request still rechecks combat state,
 		// action eligibility, menu identity and the shared request budget.

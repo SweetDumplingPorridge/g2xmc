@@ -14,6 +14,7 @@ import dev.g2xmc.combat.CombatEating;
 import dev.g2xmc.combat.CombatManualPickup;
 import net.minecraft.world.entity.item.ItemEntity;
 import dev.g2xmc.net.CombatEatProgressPayload;
+import dev.g2xmc.net.CombatPickupReceiptPayload;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
@@ -48,6 +49,8 @@ public final class CombatBackpackScreen extends AbstractContainerScreen<CombatBa
 	private int selected = -1;
 	private int lastRequestTick = -100;
 	private int lastPickupFeedbackTick = -100;
+	private int pickupFeedbackCode;
+	private CombatBackpackNetwork.PickupPayload pendingPickup;
 	private boolean emergencyArmed;
 	private boolean emergencyHeld;
 	private int lastEmergencyTick = -100;
@@ -76,6 +79,15 @@ public final class CombatBackpackScreen extends AbstractContainerScreen<CombatBa
 				progress = null;
 			}
 		}
+	}
+
+	/** Only the newest request in this menu may publish a pickup verdict. */
+	public void acceptPickupReceipt(CombatPickupReceiptPayload receipt) {
+		if (minecraft.player == null || minecraft.player.containerMenu != menu || pendingPickup == null
+				|| !receipt.matches(pendingPickup.menuId(), pendingPickup.session(), pendingPickup.request())) return;
+		pendingPickup = null;
+		pickupFeedbackCode = receipt.outcomeCode();
+		lastPickupFeedbackTick = minecraft.player.tickCount;
 	}
 
 	/** One server intent; the client never moves the stack itself. */
@@ -241,7 +253,7 @@ public final class CombatBackpackScreen extends AbstractContainerScreen<CombatBa
 	}
 
 	private Component pickupStatusText() {
-		int code = menu.pickupResponseCode();
+		int code = pickupFeedbackCode;
 		CombatManualPickup.Outcome[] outcomes = CombatManualPickup.Outcome.values();
 		if (code <= 0 || code > outcomes.length) return null;
 		String key = "pickup." + outcomes[code - 1].name().toLowerCase(Locale.ROOT);
@@ -249,7 +261,7 @@ public final class CombatBackpackScreen extends AbstractContainerScreen<CombatBa
 	}
 
 	private int pickupStatusColor() {
-		return menu.pickupResponseCode() == CombatManualPickup.Outcome.INVENTORY_FULL.ordinal() + 1
+		return pickupFeedbackCode == CombatManualPickup.Outcome.INVENTORY_FULL.ordinal() + 1
 				? WARNING : SUB;
 	}
 
@@ -353,7 +365,9 @@ public final class CombatBackpackScreen extends AbstractContainerScreen<CombatBa
 		var request = menu.pickupRequest(entityId);
 		if (request != null) {
 			lastPickupTick = now;
-			lastPickupFeedbackTick = now;
+			pendingPickup = request;
+			pickupFeedbackCode = 0;
+			lastPickupFeedbackTick = -100;
 			ClientPlayNetworking.send(request);
 		}
 	}
