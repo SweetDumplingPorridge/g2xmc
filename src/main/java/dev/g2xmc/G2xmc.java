@@ -95,7 +95,10 @@ public final class G2xmc implements ModInitializer {
 		// D123: real disassembly workstation menu + bounded C2S intent.
 		dev.g2xmc.player.DisassemblyMenu.init();
 		dev.g2xmc.player.DisassemblyNetwork.init();
+		dev.g2xmc.registry.FacilityItems.init();
+		dev.g2xmc.world.camp.StarterCamp.init();
 		dev.g2xmc.world.camp.CampMenu.init();
+		dev.g2xmc.world.camp.SignalCompassItem.init();
 		dev.g2xmc.attachment.AttachmentNetwork.init();
 		dev.g2xmc.attachment.AttachmentChestLoot.init();
 		PayloadTypeRegistry.clientboundPlay().register(dev.g2xmc.net.SkillCooldownPayload.TYPE, dev.g2xmc.net.SkillCooldownPayload.CODEC);

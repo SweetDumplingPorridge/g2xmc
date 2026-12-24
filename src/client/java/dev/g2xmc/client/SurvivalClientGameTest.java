@@ -5,6 +5,16 @@ import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.minecraft.client.gui.screens.worldselection.WorldCreationUiState;
 import net.minecraft.server.permissions.Permissions;
 import org.lwjgl.glfw.GLFW;
+import net.fabricmc.fabric.api.client.gametest.v1.context.TestServerContext;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
+import dev.g2xmc.registry.G2Blocks;
+import dev.g2xmc.world.camp.CampMenu;
+import dev.g2xmc.world.camp.StarterCamp;
+import dev.g2xmc.world.camp.SignalCompassItem;
 
 /** Real survival client, no console commands, using the same bindings as a new installation. */
 public final class SurvivalClientGameTest implements FabricClientGameTest {
@@ -57,6 +67,85 @@ public final class SurvivalClientGameTest implements FabricClientGameTest {
 		}
 		context.getInput().pressKey(GLFW.GLFW_KEY_ESCAPE);
 		context.waitForScreen(null);
+	}
+
+	private static void useBlock(ClientGameTestContext context, BlockPos pos, Direction face) {
+		context.runOnClient(client -> {
+			var hit = new BlockHitResult(Vec3.atCenterOf(pos), face, pos, false);
+			client.gameMode.useItemOn(client.player, InteractionHand.MAIN_HAND, hit);
+		});
+		context.waitTicks(5);
+	}
+
+	private static void selectItem(ClientGameTestContext context, net.minecraft.world.item.Item item) {
+		context.waitFor(client -> {
+			var inventory = client.player.getInventory();
+			for (int i = 0; i < 9; i++) {
+				if (inventory.getItem(i).is(item)) return true;
+			}
+			return false;
+		}, 100);
+		context.runOnClient(client -> {
+			var inventory = client.player.getInventory();
+			for (int i = 0; i < 9; i++) {
+				if (inventory.getItem(i).is(item)) {
+					inventory.setSelectedSlot(i);
+					return;
+				}
+			}
+		});
+		context.waitTicks(4);
+	}
+
+	private static void camp(ClientGameTestContext context, TestServerContext server) {
+		var input = context.getInput();
+		context.runOnClient(client -> {
+			client.options.guiScale().set(1);
+			client.resizeGui();
+		});
+		input.resizeWindow(854, 480);
+		selectItem(context, SignalCompassItem.ITEM);
+		input.holdKey(GLFW.GLFW_KEY_LEFT_SHIFT);
+		context.waitTicks(5);
+		context.runOnClient(client -> client.gameMode.useItem(client.player, InteractionHand.MAIN_HAND));
+		context.waitTicks(5);
+		input.releaseKey(GLFW.GLFW_KEY_LEFT_SHIFT);
+		context.waitFor(client -> {
+			var target = SignalCompassClient.currentFor(client);
+			return target != null && target.exploring() && target.hasTarget();
+		}, 180);
+		context.takeScreenshot("signal");
+		BlockPos terminal = context.computeOnClient(client -> {
+			var target = SignalCompassClient.currentFor(client);
+			return new BlockPos(target.x(), target.y(), target.z());
+		});
+		// Skip walking on the flat fixture. Use the compass target and the generated terminal.
+		server.runOnServer(game -> {
+			var level = game.overworld();
+			if (!terminal.equals(StarterCamp.placedTerminal(level))
+					|| !level.getBlockState(terminal).is(G2Blocks.CAMP_TERMINAL)) {
+				throw new AssertionError("missing starter terminal at " + terminal);
+			}
+			var player = game.getPlayerList().getPlayers().getFirst();
+			player.teleportTo(terminal.getX() + 0.5, terminal.getY() + 1, terminal.getZ() + 0.5);
+		});
+		context.waitFor(client -> client.player.blockPosition().equals(terminal.above()), 100);
+		input.lookAt(0, 90);
+		context.waitTicks(5);
+		useBlock(context, terminal, Direction.UP);
+		context.waitFor(client -> client.player.containerMenu instanceof CampMenu menu && menu.contextValid(), 80);
+		context.takeScreenshot("first-camp");
+		for (int facility : new int[]{1, 2}) {
+			click(context, 425, 213 + facility * 34);
+			context.waitFor(client -> client.player.containerMenu instanceof CampMenu menu
+					&& menu.owned(facility), 80);
+		}
+		context.takeScreenshot("camp-authorized");
+		input.pressKey(GLFW.GLFW_KEY_ESCAPE);
+		context.waitForScreen(null);
+		selectItem(context, G2Blocks.WEAPON_VAULT_ITEM);
+		context.waitTicks(20);
+		context.takeScreenshot("camp-gifts");
 	}
 
 	@Override
@@ -171,6 +260,7 @@ public final class SurvivalClientGameTest implements FabricClientGameTest {
 			context.waitFor(client -> !ClientCombat.isActive(), 100);
 			context.waitTicks(5);
 			context.takeScreenshot("vanilla-restored");
+			camp(context, world.getServer());
 		}
 	}
 }

@@ -1,0 +1,13 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "g2xmc:facility_frame",
+    "minecraft:grindstone",
+    "minecraft:blast_furnace"
+  ],
+  "result": {
+    "id": "g2xmc:ammo_press",
+    "count": 1
+  }
+}

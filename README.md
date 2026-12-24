@@ -64,7 +64,7 @@ python tools/structures/gen_field_sites.py --check
 
 正式品质掉落已按 D178 接到侵染怪击杀和野外箱。按 D134 不引入自创保底。
 
-**营地测试**　管理员使用 `/g2 camp register` 登记营地，在营地终端测试设施购买。首免按世界和设施类型记录，付费使用信用点。仅限管理员测试。首次建账前可在 `config/g2xmc-server.json` 设置 `{"camp":{"standardFee":40}}`，同一版本重启沿用该世界首次登记时的价格。隔离验收脚本 `python tools/camp_acceptance.py` 需要 `CAMP_EULA_FILE` 指向已同意的服务器 EULA 文件。
+**营地**　开局潜行右键信号指南针，寻找未激活的通讯台。退出战斗，右键通讯台激活，选择军械库或弹药回收台。每类设施的全世界首次授权免费，以后默认每个营地花费 40 信用点，需再次确认。工作站放在已授权通讯台 16 格内，首次使用时绑定。首次建账前可在 `config/g2xmc-server.json` 设置 `{"camp":{"standardFee":40}}`，同一版本重启沿用该世界首次登记时的价格。隔离验收脚本 `python tools/camp_acceptance.py` 需要 `CAMP_EULA_FILE` 指向已同意的服务器 EULA 文件。
 
 **开发范围**　优先验证单机生存流程，调试命令仍受权限限制。美术与动画、Boss 行为框架、datapack 覆盖和新增第三方依赖不在本批交付内。客户端交互、双人和真实玩家存档需要按[实机清单](docs/验收清单-v0.1.md)复验。
 

@@ -5,6 +5,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 
+import dev.g2xmc.command.G2Permissions;
 import dev.g2xmc.data.EconomyRules;
 import dev.g2xmc.player.Economy;
 import dev.g2xmc.player.PlayerProfile;
@@ -215,6 +216,18 @@ public final class CampPurchases {
 	// --- admission ---------------------------------------------------------
 
 	/** Why a purchase request cannot even be priced. */
+	public static boolean isAvailable(ServerPlayer player, Facility facility) {
+		if (player == null || facility == null) {
+			return false;
+		}
+		if (facility == Facility.EXPEDITION_MEMBER_STATION) {
+			// The member station has no service yet; ordinary players must not spend on it.
+			// Operators keep access for acceptance fixtures.
+			return G2Permissions.admin(player.createCommandSourceStack());
+		}
+		return true;
+	}
+
 	public enum Rejection {
 		NONE,
 		UNKNOWN_CAMP,
@@ -222,6 +235,8 @@ public final class CampPurchases {
 		CAMP_IN_OTHER_DIMENSION,
 		INVALID_FACILITY,
 		PAYER_MISSING,
+		/** The facility has no service yet, so ordinary players cannot buy it. */
+		FACILITY_UNAVAILABLE,
 		/** The settlement id is already used for a different purchase. */
 		SETTLEMENT_ID_REUSED
 	}
@@ -283,6 +298,9 @@ public final class CampPurchases {
 		if (!camp.dimension().equals(player.level().dimension())) {
 			// The terminal is in another dimension; the player has to be there to use it.
 			return new Rejected(Rejection.CAMP_IN_OTHER_DIMENSION);
+		}
+		if (!isAvailable(player, facility)) {
+			return new Rejected(Rejection.FACILITY_UNAVAILABLE);
 		}
 
 		UUID payer = player.getUUID();

@@ -195,7 +195,14 @@ public final class SliceGameTest {
 		var paper = new ItemStack(net.minecraft.world.item.Items.PAPER);
 		player.setItemSlot(net.minecraft.world.entity.EquipmentSlot.OFFHAND, paper.copy());
 		player.setItemSlot(net.minecraft.world.entity.EquipmentSlot.MAINHAND, paper);
+		player.setPos(pos.getX() + 1.5, pos.getY(), pos.getZ() + 0.5);
+		helper.setBlock(new BlockPos(2, 2, 2), dev.g2xmc.registry.G2Blocks.AMMO_PRESS);
 		state.useItemOn(paper, helper.getLevel(), player, hand, hit);
+		helper.assertTrue(profile.tech == 3500 && profile.pressLevel == 0 && profile.scrap == 3,
+				"unbound press must refuse without spending");
+		try (var fixture = CampFacilityFixture.press(helper)) {
+			state.useItemOn(paper, helper.getLevel(), player, hand, hit);
+		}
 		helper.assertTrue(profile.tech == 0 && profile.pressLevel == 1,
 				"one upgrade must spend exactly 3500 tech");
 		player.setItemSlot(net.minecraft.world.entity.EquipmentSlot.OFFHAND, ItemStack.EMPTY);
@@ -7764,10 +7771,10 @@ public final class SliceGameTest {
 							dev.g2xmc.world.camp.FacilityAuthorization.Facility.AMMO_RECYCLING_STATION),
 					"a workstation already in range means no gift and no later claim");
 
-			// A facility with no item can never owe one.
-			helper.assertFalse(dev.g2xmc.world.camp.FacilityGift.isGiftDue(level.getServer(), camp,
+			// A missing vault now requires a physical workstation gift.
+			helper.assertTrue(dev.g2xmc.world.camp.FacilityGift.isGiftDue(level.getServer(), camp,
 							dev.g2xmc.world.camp.FacilityAuthorization.Facility.WEAPON_VAULT),
-					"the vault has no workstation item, so no gift obligation is created");
+					"the vault is a placeable workstation and must be supplied");
 			helper.succeed();
 		} finally {
 			if (placed) {
@@ -7866,7 +7873,37 @@ public final class SliceGameTest {
 		helper.assertFalse(dev.g2xmc.command.G2Permissions.admin(player.createCommandSourceStack()),
 				"fixture must start without operator permission");
 		helper.useBlock(relative, player);
-		helper.assertTrue(ledger.camps().size() == campsBefore, "ordinary use cannot register a paid camp");
+		var camp = dev.g2xmc.block.CampTerminalBlock.campAt(server, level, absolute).orElseThrow();
+		helper.assertTrue(ledger.camps().size() == campsBefore + 1,
+				"ordinary use activates the terminal and registers the camp");
+		helper.assertTrue(camp.active(), "right-clicking the terminal activates the camp");
+		helper.assertTrue(player.containerMenu instanceof dev.g2xmc.world.camp.CampMenu,
+				"a nearby ordinary player gets the real menu");
+		var ordinaryMenu = (dev.g2xmc.world.camp.CampMenu) player.containerMenu;
+		helper.assertTrue(ordinaryMenu.contextValid(), "ordinary player session is valid near the terminal");
+		helper.assertTrue(!ordinaryMenu.available(
+						dev.g2xmc.world.camp.FacilityAuthorization.Facility.EXPEDITION_MEMBER_STATION.ordinal()),
+				"the unserved member station is not purchasable by ordinary players");
+		helper.assertTrue(ordinaryMenu.available(
+						dev.g2xmc.world.camp.FacilityAuthorization.Facility.WEAPON_VAULT.ordinal()),
+				"the weapon vault is purchasable");
+		var blocked = ordinaryMenu.buyRequest(
+				dev.g2xmc.world.camp.FacilityAuthorization.Facility.EXPEDITION_MEMBER_STATION.ordinal(), 1);
+		ordinaryMenu.accept(player, blocked);
+		helper.assertTrue(ordinaryMenu.responseCode() == ordinaryMenu.UNAVAILABLE
+				&& balanceOf(player) == 0 && !ordinaryMenu.owned(
+						dev.g2xmc.world.camp.FacilityAuthorization.Facility.EXPEDITION_MEMBER_STATION.ordinal()),
+				"ordinary purchase of the member station is refused without charge");
+
+		// Re-opening is idempotent: the same camp id comes back and no second camp appears.
+		player.closeContainer();
+		helper.useBlock(relative, player);
+		var reopened = dev.g2xmc.block.CampTerminalBlock.campAt(server, level, absolute).orElseThrow();
+		helper.assertTrue(reopened.campId().equals(camp.campId()) && ledger.camps().size() == campsBefore + 1,
+				"re-opening returns the same camp and adds no duplicate");
+		helper.assertTrue(player.containerMenu instanceof dev.g2xmc.world.camp.CampMenu,
+				"re-opening still gives the camp menu");
+
 		var list = server.getPlayerList();
 		// GameTestServer defaults to permission level 0, even for an operator.
 		list.op(player.nameAndId(), java.util.Optional.of(
@@ -7874,12 +7911,8 @@ public final class SliceGameTest {
 		try {
 			helper.assertTrue(dev.g2xmc.command.G2Permissions.admin(player.createCommandSourceStack()),
 					"operator fixture must have the purchase permission");
+			player.closeContainer();
 			helper.useBlock(relative, player);
-
-			var camp = dev.g2xmc.block.CampTerminalBlock.campAt(server, level, absolute).orElseThrow();
-			helper.assertTrue(camp.active(), "right-clicking the terminal activates the camp");
-			helper.assertTrue(player.containerMenu instanceof dev.g2xmc.world.camp.CampMenu,
-					"a nearby operator gets the real menu");
 			var menu = (dev.g2xmc.world.camp.CampMenu) player.containerMenu;
 			var facility = dev.g2xmc.world.camp.FacilityAuthorization.Facility.EXPEDITION_MEMBER_STATION;
 			var request = menu.buyRequest(facility.ordinal(), 1);
@@ -7890,13 +7923,22 @@ public final class SliceGameTest {
 			helper.assertTrue(menu.responseCode() == menu.STALE && balanceOf(player) == 100,
 					"stale free quote must never become a charge");
 			var paid = menu.buyRequest(facility.ordinal(), 2);
+			helper.assertTrue(paid != null && !paid.free()
+							&& paid.fee() == dev.g2xmc.world.camp.CampPurchases.STANDARD_FEE,
+					"the paid quote carries the amount shown to the player");
 			player.setPos(absolute.getX() + 10, absolute.getY(), absolute.getZ());
 			menu.accept(player, paid);
 			helper.assertTrue(balanceOf(player) == 100 && !menu.stillValid(player), "out of reach");
 			player.setPos(absolute.getX() + 0.5, absolute.getY() + 1, absolute.getZ() + 0.5);
-			menu.accept(player, paid);
+			menu.accept(player, new dev.g2xmc.world.camp.CampMenu.Payload(paid.menuId(), paid.facility(),
+					paid.session(), 2, false, paid.fee() - 1));
+			helper.assertTrue(menu.responseCode() == menu.STALE && balanceOf(player) == 100
+							&& !menu.owned(facility.ordinal()),
+					"a paid request whose amount does not match the quote is refused");
+			var confirmed = menu.buyRequest(facility.ordinal(), 3);
+			menu.accept(player, confirmed);
 			helper.assertTrue(balanceOf(player) == 60 && menu.owned(facility.ordinal()), "paid once");
-			menu.accept(player, paid);
+			menu.accept(player, confirmed);
 			helper.assertTrue(balanceOf(player) == 60 && menu.responseCode() == menu.REJECTED, "reject replay");
 
 			helper.destroyBlock(relative);

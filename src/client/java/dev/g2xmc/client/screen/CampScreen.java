@@ -10,7 +10,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
 import org.lwjgl.glfw.GLFW;
 
-/** Administrator-only camp facility purchase screen. All purchases are server-owned. */
+/** Public camp facility purchase screen. All purchases are server-owned. */
 public final class CampScreen extends AbstractContainerScreen<CampMenu> {
 	private static final int PANEL_W = 288;
 	private static final int PANEL_H = 170;
@@ -33,6 +33,8 @@ public final class CampScreen extends AbstractContainerScreen<CampMenu> {
 	private boolean pending;
 	private int pendingSince;
 	private long nextRequest = 1L;
+	private int confirmingFacility = -1;
+	private long confirmingFee;
 
 	public CampScreen(CampMenu menu, Inventory inventory, Component title) {
 		super(menu, inventory, title);
@@ -71,12 +73,15 @@ public final class CampScreen extends AbstractContainerScreen<CampMenu> {
 	}
 
 	private boolean buyable(int index) {
-		return menu.contextValid() && !menu.owned(index);
+		return menu.contextValid() && menu.available(index) && !menu.owned(index);
 	}
 
 	private String priceLabel(int index) {
 		if (menu.owned(index)) {
 			return "已授权";
+		}
+		if (!menu.available(index)) {
+			return "暂未开放";
 		}
 		if (menu.firstFree(index)) {
 			return "首次免费";
@@ -86,7 +91,10 @@ public final class CampScreen extends AbstractContainerScreen<CampMenu> {
 
 	private Component statusText() {
 		if (!menu.contextValid()) {
-			return Component.literal("不可购买：需管理员权限并靠近有效通讯台");
+			return Component.literal("不可购买：请靠近已激活的通讯台");
+		}
+		if (confirmingFacility >= 0) {
+			return Component.literal("再次点击确认支付 " + confirmingFee + " 信用点");
 		}
 		return switch (menu.responseCode()) {
 			case CampMenu.SUCCESS -> Component.literal("购买成功");
@@ -96,6 +104,7 @@ public final class CampScreen extends AbstractContainerScreen<CampMenu> {
 			case CampMenu.PENDING -> Component.literal("结算处理中，请稍后重试");
 			case CampMenu.REJECTED -> Component.literal("请求无效或已重放");
 			case CampMenu.FAILED -> Component.literal("服务端结算失败，请检查日志");
+			case CampMenu.UNAVAILABLE -> Component.literal("该设施暂未开放");
 			default -> Component.literal("选择设施购买，最终报价由服务端结算");
 		};
 	}
@@ -106,10 +115,16 @@ public final class CampScreen extends AbstractContainerScreen<CampMenu> {
 		if (reply != seenReply) {
 			seenReply = reply;
 			pending = false;
+			confirmingFacility = -1;
 		}
 		if (pending && minecraft.player != null
 				&& minecraft.player.tickCount - pendingSince > 40) {
 			pending = false;
+		}
+		if (confirmingFacility >= 0 && (!buyable(confirmingFacility)
+				|| menu.firstFree(confirmingFacility)
+				|| menu.price(confirmingFacility) != confirmingFee)) {
+			confirmingFacility = -1;
 		}
 
 		int px = panelX();
@@ -124,14 +139,16 @@ public final class CampScreen extends AbstractContainerScreen<CampMenu> {
 		g.fill(px, py, px + 3, py + 14, AMBER);
 		g.fill(px + 10, py + 19, px + PANEL_W - 10, py + 20, TRACK);
 		g.text(font, title, px + 10, py + 6, INK, false);
-		g.text(font, Component.literal("管理员专用设施购买"), px + 10, py + 25, SUB, false);
+		g.text(font, Component.literal("设施授权：首次免费，后续按世界价格扣信用点"),
+				px + 10, py + 25, SUB, false);
 
 		int hover = rowAt(mouseX, mouseY);
 		for (int i = 0; i < CampMenu.FACILITY_COUNT; i++) {
 			int x = px + ROW_X;
 			int y = rowY(i);
 			boolean enabled = buyable(i);
-			int border = enabled && hover == i ? INK : TRACK;
+			boolean confirming = confirmingFacility == i;
+			int border = confirming ? AMBER : (enabled && hover == i ? INK : TRACK);
 			g.fill(x, y, x + ROW_W, y + ROW_H, border);
 			g.fill(x + 1, y + 1, x + ROW_W - 1, y + ROW_H - 1,
 					enabled ? BUTTON : FACE);
@@ -139,14 +156,17 @@ public final class CampScreen extends AbstractContainerScreen<CampMenu> {
 			String name = menu.facilityName(i);
 			String price = priceLabel(i);
 			int nameColor = enabled ? INK : DISABLED;
-			int priceColor = menu.owned(i) ? MINT : enabled ? AMBER : DISABLED;
+			int priceColor = menu.owned(i) ? MINT
+					: !menu.available(i) ? DISABLED
+					: confirming || enabled ? AMBER : DISABLED;
 			g.text(font, Component.literal(name), x + 8, y + 10, nameColor, false);
 			g.text(font, Component.literal(price),
 					x + ROW_W - 8 - font.width(price), y + 10, priceColor, false);
 		}
 
 		Component status = statusText();
-		g.text(font, status, px + ROW_X, py + 151, SUB, false);
+		int statusColor = confirmingFacility >= 0 ? AMBER : SUB;
+		g.text(font, status, px + ROW_X, py + 151, statusColor, false);
 	}
 
 	@Override
@@ -159,10 +179,35 @@ public final class CampScreen extends AbstractContainerScreen<CampMenu> {
 			return true;
 		}
 		int row = rowAt(event.x(), event.y());
-		if (row >= 0 && !doubleClick && !pending) {
-			send(row);
+		if (row < 0) {
+			confirmingFacility = -1;
+			return true;
+		}
+		if (!doubleClick && !pending) {
+			clickRow(row);
 		}
 		return true;
+	}
+
+	private void clickRow(int facility) {
+		if (pending || minecraft.player == null || minecraft.player.containerMenu != menu
+				|| !buyable(facility)) {
+			confirmingFacility = -1;
+			return;
+		}
+		if (menu.firstFree(facility)) {
+			confirmingFacility = -1;
+			send(facility);
+			return;
+		}
+		long fee = menu.price(facility);
+		if (confirmingFacility == facility && confirmingFee == fee) {
+			confirmingFacility = -1;
+			send(facility);
+		} else {
+			confirmingFacility = facility;
+			confirmingFee = fee;
+		}
 	}
 
 	private void send(int facility) {

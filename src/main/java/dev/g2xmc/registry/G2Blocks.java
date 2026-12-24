@@ -56,6 +56,22 @@ public final class G2Blocks {
 					.setId(ResourceKey.create(Registries.ITEM, G2xmc.id("ammo_press")))
 					.useBlockDescriptionPrefix()));
 
+	public static final Block WEAPON_VAULT = Registry.register(
+			BuiltInRegistries.BLOCK,
+			G2xmc.id("weapon_vault"),
+			new dev.g2xmc.block.WeaponVaultBlock(BlockBehaviour.Properties.of()
+					.setId(ResourceKey.create(Registries.BLOCK, G2xmc.id("weapon_vault")))
+					.strength(3.5f, 6.0f)
+					.requiresCorrectToolForDrops()
+					.sound(SoundType.METAL)));
+
+	public static final Item WEAPON_VAULT_ITEM = Registry.register(
+			BuiltInRegistries.ITEM,
+			G2xmc.id("weapon_vault"),
+			new BlockItem(WEAPON_VAULT, new Item.Properties()
+					.setId(ResourceKey.create(Registries.ITEM, G2xmc.id("weapon_vault")))
+					.useBlockDescriptionPrefix()));
+
 	public static final Block DISASSEMBLY_MACHINE = Registry.register(
 			BuiltInRegistries.BLOCK,
 			G2xmc.id("disassembly_machine"),

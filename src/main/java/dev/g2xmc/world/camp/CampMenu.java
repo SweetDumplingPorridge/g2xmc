@@ -5,7 +5,6 @@ import java.util.UUID;
 
 import dev.g2xmc.G2xmc;
 import dev.g2xmc.block.CampTerminalBlock;
-import dev.g2xmc.command.G2Permissions;
 import dev.g2xmc.net.RequestBudget;
 import dev.g2xmc.registry.G2Blocks;
 import dev.g2xmc.world.camp.FacilityAuthorization.Facility;
@@ -23,6 +22,7 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
@@ -35,8 +35,11 @@ import net.minecraft.world.level.Level;
 /**
  * Server-authoritative camp terminal purchase menu.
  *
- * The server checks the menu session, increasing sequence and current price tier.
- * A stale free offer cannot silently become a paid purchase.
+ * <p>Any player near an active terminal may open it. The server checks the menu session,
+ * increasing sequence and current price tier. A stale free offer cannot silently become a
+ * paid purchase, and a paid request must carry the exact amount the menu quoted to the
+ * player. Facilities with no service yet (the expedition member station) are refused for
+ * ordinary players on the server as well as in the screen.
  * <p>Minecraft adaptation: the original UI rules do not define a numeric interaction
  * radius, so this menu uses an explicit 8-block server-side limit.
  */
@@ -48,6 +51,7 @@ public final class CampMenu extends AbstractContainerMenu {
 	public static final int PENDING = 5;
 	public static final int REJECTED = 6;
 	public static final int FAILED = 7;
+	public static final int UNAVAILABLE = 8;
 	public static final double MAX_DISTANCE = 8.0;
 	public static final int FACILITY_COUNT = Facility.values().length;
 
@@ -137,15 +141,21 @@ public final class CampMenu extends AbstractContainerMenu {
 	}
 
 	private static boolean locationAllowed(ServerPlayer player, BlockPos pos, UUID campId) {
-		if (!G2Permissions.admin(player.createCommandSourceStack())) {
-			return false;
-		}
+		if (!dev.g2xmc.combat.ActionGate.canAct(player)
+				|| dev.g2xmc.combat.CombatState.isActive(player.getUUID())) return false;
 		MinecraftServer server = player.level().getServer();
 		if (server == null) {
 			return false;
 		}
 		Level level = player.level();
+		if (!(level instanceof ServerLevel serverLevel)) {
+			return false;
+		}
 		if (!level.getBlockState(pos).is(G2Blocks.CAMP_TERMINAL)) {
+			return false;
+		}
+		UUID activeCamp = FacilityBindings.campAt(serverLevel, pos);
+		if (activeCamp == null || !activeCamp.equals(campId)) {
 			return false;
 		}
 		CampSavedData data = CampPurchases.data(server);
@@ -183,6 +193,9 @@ public final class CampMenu extends AbstractContainerMenu {
 			if (!claimed.contains(FACILITIES[i])) {
 				bits |= 1 << (4 + i);
 			}
+			if (CampPurchases.isAvailable(owner, FACILITIES[i])) {
+				bits |= 1 << (7 + i);
+			}
 		}
 		state.set(bits);
 	}
@@ -198,14 +211,24 @@ public final class CampMenu extends AbstractContainerMenu {
 		if (!request.valid() || request.menuId() != containerId || request.session() != session || !stillValid(player)) {
 			return;
 		}
-		Facility facility = FACILITIES[request.facility()];
 		if (request.request() <= acceptedRequest) {
 			publish(REJECTED);
 			return;
 		}
 		acceptedRequest = request.request();
 		refreshState();
-		if (request.free() != firstFree(request.facility())) {
+		int index = request.facility();
+		Facility facility = FACILITIES[index];
+		if (!available(index)) {
+			publish(UNAVAILABLE);
+			return;
+		}
+		if (request.free() != firstFree(index)) {
+			publish(STALE);
+			return;
+		}
+		long expectedFee = request.free() ? 0L : price(index);
+		if (request.fee() != expectedFee) {
 			publish(STALE);
 			return;
 		}
@@ -232,6 +255,10 @@ public final class CampMenu extends AbstractContainerMenu {
 		}
 		if (result instanceof CampPurchases.Deferred) {
 			return PENDING;
+		}
+		if (result instanceof CampPurchases.Rejected rejected
+				&& rejected.reason() == CampPurchases.Rejection.FACILITY_UNAVAILABLE) {
+			return UNAVAILABLE;
 		}
 		return REJECTED;
 	}
@@ -273,6 +300,11 @@ public final class CampMenu extends AbstractContainerMenu {
 				&& (state.get() & (1 << (4 + facility))) != 0;
 	}
 
+	public boolean available(int facility) {
+		return facility >= 0 && facility < FACILITIES.length
+				&& (state.get() & (1 << (7 + facility))) != 0;
+	}
+
 	public long price(int facility) {
 		return firstFree(facility) ? 0L : ((long) feeHigh.get() << 16) | (feeLow.get() & 0xFFFFL);
 	}
@@ -293,11 +325,17 @@ public final class CampMenu extends AbstractContainerMenu {
 		if (session <= 0 || facility < 0 || facility >= FACILITIES.length || request <= 0) {
 			return null;
 		}
-		return new Payload(containerId, facility, session, request, firstFree(facility));
+		boolean free = firstFree(facility);
+		return new Payload(containerId, facility, session, request, free, free ? 0L : price(facility));
 	}
 
-	public record Payload(int menuId, int facility, long session, long request, boolean free)
+	public record Payload(int menuId, int facility, long session, long request, boolean free, long fee)
 			implements CustomPacketPayload {
+		/** Backward-compatible source constructor; a paid request built this way has fee 0 and is refused as stale. */
+		public Payload(int menuId, int facility, long session, long request, boolean free) {
+			this(menuId, facility, session, request, free, 0L);
+		}
+
 		public static final Type<Payload> TYPE = new Type<>(G2xmc.id("camp_buy_v1"));
 		public static final StreamCodec<RegistryFriendlyByteBuf, Payload> CODEC =
 				CustomPacketPayload.codec((payload, buffer) -> {
@@ -306,12 +344,13 @@ public final class CampMenu extends AbstractContainerMenu {
 					buffer.writeLong(payload.session());
 					buffer.writeLong(payload.request());
 					buffer.writeBoolean(payload.free());
+					buffer.writeLong(payload.fee());
 				}, buffer -> new Payload(buffer.readVarInt(), buffer.readVarInt(),
-						buffer.readLong(), buffer.readLong(), buffer.readBoolean()));
+						buffer.readLong(), buffer.readLong(), buffer.readBoolean(), buffer.readLong()));
 
 		public boolean valid() {
 			return menuId > 0 && facility >= 0 && facility < FACILITY_COUNT
-					&& session > 0 && request > 0;
+					&& session > 0 && request > 0 && fee >= 0L;
 		}
 
 		@Override

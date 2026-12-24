@@ -1,0 +1,13 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "g2xmc:facility_frame",
+    "minecraft:chest",
+    "minecraft:emerald"
+  ],
+  "result": {
+    "id": "g2xmc:raccoon_market",
+    "count": 1
+  }
+}

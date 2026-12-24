@@ -467,7 +467,7 @@ public final class WorkstationGameTest {
 	@GameTest(maxTicks = 40)
 	public void survivalPressRecyclesCastsAndLoadsOnce(GameTestHelper helper) {
 		ServerPlayer player = connectedPlayer(helper, "press-survival");
-		try {
+		try (var fixture = dev.g2xmc.gametest.CampFacilityFixture.press(helper)) {
 			player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
 			player.getInventory().clearContent();
 			helper.assertFalse(dev.g2xmc.command.G2Permissions.admin(player.createCommandSourceStack()),
@@ -554,7 +554,7 @@ public final class WorkstationGameTest {
 			setAdmin(helper, player, false);
 			player.getInventory().clearContent();
 			player.setAttached(PersonalStorage.ATTACHMENT, new PersonalStorage());
-			// An operator supplies the block item. There is no survival recipe.
+			// Supply the block item directly for the placement fixture.
 			helper.setBlock(BLOCK_RELATIVE.below(), Blocks.STONE);
 			player.setPos(pos.getX() + 1.5, pos.getY(), pos.getZ() + 0.5);
 			InteractionHand main = InteractionHand.MAIN_HAND;

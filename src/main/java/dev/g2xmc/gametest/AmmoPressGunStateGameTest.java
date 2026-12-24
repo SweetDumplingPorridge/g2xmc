@@ -33,8 +33,11 @@ public final class AmmoPressGunStateGameTest {
 		player.setItemSlot(EquipmentSlot.OFFHAND, offhand);
 		BlockPos pos = helper.absolutePos(new BlockPos(2, 2, 2));
 		BlockHitResult hit = new BlockHitResult(Vec3.atCenterOf(pos), Direction.UP, pos, false);
-		G2Blocks.AMMO_PRESS.defaultBlockState().useItemOn(main, helper.getLevel(), player,
-				InteractionHand.MAIN_HAND, hit);
+		player.setPos(pos.getX() + 1.5, pos.getY(), pos.getZ() + 0.5);
+		try (var fixture = CampFacilityFixture.press(helper)) {
+			G2Blocks.AMMO_PRESS.defaultBlockState().useItemOn(main, helper.getLevel(), player,
+					InteractionHand.MAIN_HAND, hit);
+		}
 	}
 
 	private static int countRounds(ServerPlayer player, Item item) {

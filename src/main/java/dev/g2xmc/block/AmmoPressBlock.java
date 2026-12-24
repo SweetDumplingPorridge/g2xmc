@@ -1,5 +1,8 @@
 package dev.g2xmc.block;
 
+import dev.g2xmc.world.camp.FacilityAuthorization.Facility;
+import dev.g2xmc.world.camp.FacilityBindings;
+import net.minecraft.server.level.ServerLevel;
 import dev.g2xmc.combat.AmmoKind;
 import dev.g2xmc.combat.CombatState;
 import dev.g2xmc.combat.GunState;
@@ -86,6 +89,12 @@ public class AmmoPressBlock extends Block {
 		if (!dev.g2xmc.combat.ActionGate.canAct(serverPlayer)) return InteractionResult.FAIL;
 		if (CombatState.isActive(serverPlayer.getUUID())) {
 			serverPlayer.sendOverlayMessage(Component.literal("请先退出战斗模式再使用弹药台"));
+			return InteractionResult.FAIL;
+		}
+		if (!(level instanceof ServerLevel serverLevel) || !pos.closerToCenterThan(player.position(), 8.0)
+				|| !serverLevel.getBlockState(pos).is(this)
+				|| !FacilityBindings.bind(serverLevel, pos, Facility.AMMO_RECYCLING_STATION)) {
+			serverPlayer.sendOverlayMessage(Component.literal("请在附近的通讯台激活弹药回收台信道"));
 			return InteractionResult.FAIL;
 		}
 		if (upgradeClick) {
@@ -333,5 +342,11 @@ public class AmmoPressBlock extends Block {
 		player.sendOverlayMessage(Component.literal("铸造 " + stored + " 发  "
 				+ WeaponReserve.describe(player, def, gun, -1)));
 		return true;
+	}
+	@Override
+	protected void affectNeighborsAfterRemoval(BlockState state, ServerLevel level, BlockPos pos,
+			boolean movedByPiston) {
+		FacilityBindings.unbind(level, pos);
+		super.affectNeighborsAfterRemoval(state, level, pos, movedByPiston);
 	}
 }

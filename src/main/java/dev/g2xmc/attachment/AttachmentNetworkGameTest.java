@@ -70,6 +70,7 @@ public final class AttachmentNetworkGameTest {
 	 */
 	private static ServerPlayer prepare(GameTestHelper helper) {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		player.getInventory().clearContent();
 		RequestBudget.clear(player.getUUID());
 		return player;
 	}

@@ -181,7 +181,7 @@ public final class AttachmentGameTest {
 	@GameTest(maxTicks = 40)
 	public void anIllegalCombinationCannotBeWritten(GameTestHelper helper) {
 		ServerPlayer player = equippedPlayer(helper);
-		GunState gun = equippedGun(player);
+		GunState gun = equippedGun(player).copy();
 		gun.setAttachments(new WeaponAttachments(Optional.of(Attachments.SCOPE.id()),
 				Optional.empty()));
 

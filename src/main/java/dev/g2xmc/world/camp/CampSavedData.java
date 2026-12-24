@@ -117,6 +117,28 @@ public final class CampSavedData extends SavedData {
 			Codec.BOOL.optionalFieldOf("active", true).forGetter(Camp::active)
 	).apply(i, Camp::new));
 
+	/** One workstation bound to one camp's facility channel. */
+	public record StationBinding(UUID campId, Facility facility, ResourceKey<Level> dimension,
+			int x, int y, int z) {
+		public StationBinding {
+			Objects.requireNonNull(campId, "campId");
+			Objects.requireNonNull(facility, "facility");
+			Objects.requireNonNull(dimension, "dimension");
+		}
+	}
+
+	private record BindingKey(UUID campId, Facility facility) {
+	}
+
+	private static final Codec<StationBinding> STATION_BINDING_CODEC = RecordCodecBuilder.create(i -> i.group(
+			UUIDUtil.CODEC.fieldOf("camp").forGetter(StationBinding::campId),
+			FACILITY_CODEC.fieldOf("facility").forGetter(StationBinding::facility),
+			DIMENSION_CODEC.fieldOf("dimension").forGetter(StationBinding::dimension),
+			Codec.INT.fieldOf("x").forGetter(StationBinding::x),
+			Codec.INT.fieldOf("y").forGetter(StationBinding::y),
+			Codec.INT.fieldOf("z").forGetter(StationBinding::z)
+	).apply(i, StationBinding::new));
+
 	private static final Codec<Receipt> RECEIPT_CODEC = RecordCodecBuilder.create(i -> i.group(
 			UUIDUtil.CODEC.fieldOf("settlement").forGetter(Receipt::settlementId),
 			UUIDUtil.CODEC.fieldOf("world").forGetter(Receipt::worldId),
@@ -218,6 +240,8 @@ public final class CampSavedData extends SavedData {
 					.forGetter(CampSavedData::authorizedView),
 			lenientList(RECEIPT_CODEC, "receipt").optionalFieldOf("receipts", List.of())
 					.forGetter(d -> new ArrayList<>(d.receipts.values())),
+			lenientList(STATION_BINDING_CODEC, "binding").optionalFieldOf("bindings", List.of())
+					.forGetter(CampSavedData::bindingsView),
 			Codec.LONG.comapFlatMap(value -> value > 0L && value <= Integer.MAX_VALUE
 					? com.mojang.serialization.DataResult.success(value)
 					: com.mojang.serialization.DataResult.<Long>error(() -> "invalid camp standard_fee"),
@@ -241,6 +265,7 @@ public final class CampSavedData extends SavedData {
 	private final Set<Facility> claimed = new HashSet<>();
 	private final Map<UUID, Camp> camps = new HashMap<>();
 	private final Map<UUID, Set<Facility>> authorized = new HashMap<>();
+	private final Map<BindingKey, StationBinding> stationBindings = new java.util.LinkedHashMap<>();
 	private final Map<UUID, Receipt> receipts = new java.util.LinkedHashMap<>();
 	/** Receipts that were already complete in the file this instance was loaded from. */
 	private final Set<UUID> completeAtLoad = new HashSet<>();
@@ -472,7 +497,8 @@ public final class CampSavedData extends SavedData {
 	}
 
 	private static CampSavedData fromCodec(UUID world, List<String> claimed, List<Camp> camps,
-			Map<String, List<String>> authorized, List<Receipt> receipts, long standardFee) {
+			Map<String, List<String>> authorized, List<Receipt> receipts,
+			List<StationBinding> bindings, long standardFee) {
 		CampSavedData data = new CampSavedData(standardFee);
 		// The sentinel means "the save did not carry a usable world id"; minting one keeps
 		// the ledger usable instead of discarding it.
@@ -493,6 +519,15 @@ public final class CampSavedData extends SavedData {
 			data.receipts.put(receipt.settlementId(), receipt);
 			if (receipt.complete()) {
 				data.completeAtLoad.add(receipt.settlementId());
+			}
+		}
+		for (StationBinding binding : bindings) {
+			Camp camp = data.camps.get(binding.campId());
+			if (camp == null || !camp.dimension().equals(binding.dimension())
+					|| !data.installBinding(binding)) {
+				G2xmc.LOGGER.warn("camp ledger: dropping invalid binding for camp {} in {} at {} {} {}",
+						binding.campId(), binding.dimension().identifier(),
+						binding.x(), binding.y(), binding.z());
 			}
 		}
 		return data;
@@ -541,5 +576,102 @@ public final class CampSavedData extends SavedData {
 			}
 		}
 		return out;
+	}
+	public Optional<StationBinding> binding(UUID campId, Facility facility) {
+		if (campId == null || facility == null) {
+			return Optional.empty();
+		}
+		return Optional.ofNullable(stationBindings.get(new BindingKey(campId, facility)));
+	}
+
+	public Optional<StationBinding> bindingAt(ResourceKey<Level> dimension, int x, int y, int z) {
+		if (dimension == null) {
+			return Optional.empty();
+		}
+		for (StationBinding binding : stationBindings.values()) {
+			if (binding.dimension().equals(dimension) && binding.x() == x
+					&& binding.y() == y && binding.z() == z) {
+				return Optional.of(binding);
+			}
+		}
+		return Optional.empty();
+	}
+
+	public List<StationBinding> bindings() {
+		return List.copyOf(stationBindings.values());
+	}
+
+	public boolean bindStation(UUID campId, Facility facility, ResourceKey<Level> dimension,
+			int x, int y, int z) {
+		if (campId == null || facility == null || dimension == null) {
+			return false;
+		}
+		Camp camp = camps.get(campId);
+		if (camp == null || !camp.dimension().equals(dimension)) {
+			return false;
+		}
+		if (!installBinding(new StationBinding(campId, facility, dimension, x, y, z))) {
+			return false;
+		}
+		setDirty();
+		return true;
+	}
+
+	public boolean unbindStationAt(ResourceKey<Level> dimension, int x, int y, int z) {
+		if (dimension == null) {
+			return false;
+		}
+		boolean removed = false;
+		var iterator = stationBindings.values().iterator();
+		while (iterator.hasNext()) {
+			StationBinding binding = iterator.next();
+			if (binding.dimension().equals(dimension) && binding.x() == x
+					&& binding.y() == y && binding.z() == z) {
+				iterator.remove();
+				removed = true;
+			}
+		}
+		if (removed) {
+			setDirty();
+		}
+		return removed;
+	}
+
+	public boolean unbindStation(UUID campId, Facility facility) {
+		if (campId == null || facility == null) {
+			return false;
+		}
+		boolean removed = stationBindings.remove(new BindingKey(campId, facility)) != null;
+		if (removed) {
+			setDirty();
+		}
+		return removed;
+	}
+
+	private boolean installBinding(StationBinding binding) {
+		BindingKey key = new BindingKey(binding.campId(), binding.facility());
+		if (stationBindings.containsKey(key)) {
+			return false;
+		}
+		for (StationBinding existing : stationBindings.values()) {
+			if (existing.dimension().equals(binding.dimension())
+					&& existing.x() == binding.x() && existing.y() == binding.y()
+					&& existing.z() == binding.z()) {
+				return false;
+			}
+		}
+		stationBindings.put(key, binding);
+		return true;
+	}
+
+	private List<StationBinding> bindingsView() {
+		List<StationBinding> list = new ArrayList<>(stationBindings.values());
+		list.sort(java.util.Comparator
+				.comparing((StationBinding binding) -> binding.campId().toString())
+				.thenComparingInt(binding -> binding.facility().ordinal())
+				.thenComparingInt(StationBinding::x)
+				.thenComparingInt(StationBinding::y)
+				.thenComparingInt(StationBinding::z));
+		return list;
 	}
 }
