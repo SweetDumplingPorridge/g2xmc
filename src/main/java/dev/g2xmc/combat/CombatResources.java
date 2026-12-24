@@ -301,21 +301,22 @@ public final class CombatResources {
 	}
 
 	public static long shieldDelayTicks(ServerPlayer player, Double rechargeDelaySeconds) {
-		double base = rechargeDelaySeconds != null
-				? rechargeDelaySeconds
-				: config().baseShieldDelaySeconds();
+		double base = config().baseShieldDelaySeconds();
 		double percent = channel(player, StatChannel.SHIELD_RESET_DELAY_PERCENT);
 		double secondsDelta = channel(player, StatChannel.SHIELD_RESET_DELAY_SECONDS)
 				+ channel(player, StatChannel.SHIELD_RESET_DELAY_FLAT);
-		return shieldDelayTicks(base, percent, secondsDelta);
+		return shieldDelayTicks(rechargeDelaySeconds, base, percent, secondsDelta);
 	}
 
 	/** Explicit zero seconds bypasses the 0.5 second floor and every modifier. */
 	public static long shieldDelayTicks(double baseSeconds, double percent, double secondsDelta) {
-		if (!Double.isFinite(baseSeconds) || baseSeconds <= 0.0) {
-			return 0L;
-		}
-		double seconds = Math.max(0.5, baseSeconds * (1.0 + percent) + secondsDelta);
+		return shieldDelayTicks(baseSeconds, baseSeconds, percent, secondsDelta);
+	}
+
+	public static long shieldDelayTicks(Double override, double fallback, double percent, double secondsDelta) {
+		if (override != null && override == 0.0) return 0L;
+		double base = override == null ? fallback : override;
+		double seconds = Math.max(0.5, base * (1.0 + percent) + secondsDelta);
 		return Math.round(seconds * 20.0);
 	}
 

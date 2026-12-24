@@ -5,13 +5,12 @@ import dev.g2xmc.combat.CombatResources;
 import dev.g2xmc.combat.CombatState;
 import dev.g2xmc.combat.Downed;
 import dev.g2xmc.combat.G2Armor;
+import dev.g2xmc.combat.GunState;
 import dev.g2xmc.combat.WeaponLoadout;
 import dev.g2xmc.combat.WeaponSwap;
 import dev.g2xmc.data.GameplayData;
 import dev.g2xmc.player.PlayerProfile;
 import dev.g2xmc.player.Profiles;
-import dev.g2xmc.registry.G2Components;
-import dev.g2xmc.registry.G2Items;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -82,15 +81,14 @@ public final class TenKitGameTest {
 	}
 
 	private static void equipRevolver(ServerPlayer player, int magazine) {
-		ItemStack stack = new ItemStack(G2Items.REVOLVE);
-		stack.set(G2Components.MAGAZINE, magazine);
+		GunState gun = GunState.create(REVOLVER, GunState.Origin.EXCLUSIVE);
+		gun.setMagazine(magazine);
 		PlayerProfile profile = Profiles.get(player);
-		profile.loadout = profile.loadout.with(WeaponLoadout.SIDEARM, stack);
+		profile.loadout = profile.loadout.with(WeaponLoadout.SIDEARM, gun);
 	}
 
 	private static int revolverMagazine(ServerPlayer player) {
-		return Profiles.get(player).loadout.get(WeaponLoadout.SIDEARM)
-				.getOrDefault(G2Components.MAGAZINE, -1);
+		return Profiles.get(player).loadout.get(WeaponLoadout.SIDEARM).magazine();
 	}
 
 	private static int revolverCapacity() {

@@ -12,9 +12,9 @@
 
 ### 弹药台与武器配件
 
-普通生存玩家拿到枪和弹药台后，手持弹药回收品右键回收，改拿标准弹枪械右键用 3 原料换 6 发备弹。潜行持枪右键弹药台可卸下备弹，退还原料时计损耗。回收或退弹的原料若无法全部入账，物品或备弹保持原状。
+普通生存玩家拿到枪和弹药台后，手持弹药回收品右键回收，主手持纸、副手为空时右键轮选携带槽，双手空时右键用 3 原料换 6 发备弹。潜行空手右键弹药台可卸下备弹，退还原料时计损耗。回收或退弹的原料若无法全部入账，物品或备弹保持原状。
 
-在弹药台双手持纸升级，每级 3500 科研点，最多 4 级。主手枪械，副手纸切弹种、木棍造散装实物、弹药原料按表铸造、同种子弹补入备弹。切换前清空弹匣。配件默认开放，服务端可用 `-Dg2xmc.attachments=false` 关闭。
+在弹药台双手持纸升级，每级 3500 科研点，最多 4 级。主手空，副手纸切弹种、木棍造散装实物、弹药原料按表铸造、同种子弹补入备弹。切换前清空弹匣。配件默认开放，服务端可用 `-Dg2xmc.attachments=false` 关闭。
 
 [![Build](https://github.com/SweetDumplingPorridge/g2xmc/actions/workflows/build.yml/badge.svg)](https://github.com/SweetDumplingPorridge/g2xmc/actions/workflows/build.yml)
 [![GameTest](https://github.com/SweetDumplingPorridge/g2xmc/actions/workflows/gametest.yml/badge.svg)](https://github.com/SweetDumplingPorridge/g2xmc/actions/workflows/gametest.yml)
@@ -35,11 +35,11 @@
 | 角色 | 六个角色各有主动技能和被动。战斗操作只提供两个施法入口。动作和参数见 `character_actions.json`，缺少原作脚本的部分采用 MC 适配。 |
 | 存档 | 每个角色独立等级/经验/六维/技能，死亡不掉，切换角色不丢进度（战斗中禁止切换；未知角色 id 明确失败） |
 | 成长 | 1–100 级曲线，每级 1 技能点，每 5 级 2 属性点；技能默认锁定，花 1 点解锁 |
-| 枪械 | 9 把原作枪械均注册为物品，数值全部来自 `weapons.json`（伤害/射程/弹匣/换弹/射速/散布/噪音/穿甲/后坐/瞄准散布）；备弹按枪独立 |
+| 枪械 | 9 种枪型按实例存入个人枪库，独立于物品栏，数值全部来自 `weapons.json`（伤害/射程/弹匣/换弹/射速/散布/噪音/穿甲/后坐/瞄准散布）；同型号共用玩家备弹，弹匣跟随携带槽 |
 | 战斗模式 | X 进出，战斗中独占鼠标和按键。快捷栏锁定，对准倒地队友按 E 救起，收枪后按 E 使用允许交互的设备。服务端复查物品和攻击请求。 |
 | 目录物品 | 装备 666、使用物品 105、杂项 669、强化部件 76。含原始品质、套装编号、双语名称和同名占位模型，未引入新贴图。 |
 | 装备 | 12 格装备页，666 件正式装备，75 套正式归属，逐件允许词条池和强化、重铸。头盔、兜帽和外套共用第 5 格。刀和发生器只在专用格生效。玩家可在非战斗时使用扩容背包。 |
-| 配件 | 八个槽，107 条数据，100 项进入武器台商店。枪械和槽位都需兼容。试验开关、安装和获取见[工作站使用说明](docs/工作站使用说明.md)。 |
+| 配件 | 八个槽，107 条数据，100 项进入武器台商店。枪械和槽位都需兼容。开关、安装和获取见[工作站使用说明](docs/工作站使用说明.md)。 |
 | 战斗背包 | 战斗态背包会话与进食进度、附近掉落列表手动拾取、窄屏折叠列表（C2S 默认关闭，需 `-Dg2xmc.combatBackpack=true` + GAMEMASTER） |
 | 噪音与听觉 | 可插拔 `NoiseModel`（FIRE/RELOAD/EXPLOSION 等权重，半径上限 128）、32 条有界历史；听觉记忆与 `CALM/SUSPICIOUS/SEARCHING/COMBAT/RETURN` 状态机、受击反击优先与丢失视线搜索 LKP；调试 HUD 只读列表需 `-Dg2xmc.noiseHud=true` + GAMEMASTER |
 | 敌人 | 尸变体 5 个身体类型：僵尸 / 骷髅 / 蜘蛛 / 苦力怕 / 末影人，各自保留来源 AI |
@@ -149,7 +149,7 @@ java -Dg2xmc.debugCommands=true -jar server.jar
 /g2 skill unlock mmj_active   # 以椛的主动为例，消耗技能点
 /g2 info                # 等级/点数/经济/扬升
 /g2 noise               # 上一次噪音位置与半径；/g2 noise history 查看 32 条历史
-/g2 attachment install muzzle   # 把副手消音器装到主手枪（同理 optic）
+/g2 attachment install muzzle   # 把副手消音器装到当前或首个携带的枪（同理 optic）
 /g2 combat backpack open       # 战斗背包调试会话；/g2 combat eat <slot> 开始进食
 /g2 locate              # 找最近的神印结构（worldgen 抽查用）
 ```
@@ -254,7 +254,7 @@ python tools/gameplay/export_item_catalogue.py
 - [ ] 自定义模型（双臂→触须）与动画
 - [x] HUD：弹药、技能冷却（Fabric HUD API）；战斗资源/噪音调试只读列表
 - [x] 技能点消费（`/g2 skill unlock`）
-- [x] 弹药铸造机（3 废料点 → 6 发备弹；备弹按枪独立）
+- [x] 弹药铸造机（3 废料点 → 6 发备弹；同型号共用玩家备弹，弹匣跟随携带槽）
 - [x] 货币点数化（废料 / 信用点 / 科研点；死亡不丢）
 - [x] 神印结构 worldgen 化（Jigsaw + NBT 模板）；尸变体转化与巡逻
 - [x] 战斗模式 + 4 个武器槽（主 ×2 / 副 / 近战，独立于物品栏，`X` 键）
@@ -288,3 +288,7 @@ python tools/gameplay/export_item_catalogue.py
 认证开源许可。第三方声明、Minecraft 商标与素材限制见
 [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)。
 Minecraft 是 Mojang Synergies AB 的商标，本项目与 Mojang/Microsoft 无关。
+
+## 发生器参数
+
+战斗中由第 7 格的发生器提供护盾。普通盾按全局延迟和属性修正回充，最低 10 tick。服务端可在 `config/g2xmc-server.json` 按型号覆盖。例如 `{"combat":{"generators":{"296":{"breakProtection":false,"rechargeDelaySeconds":0}}}}` 让 296 持续回充且破盾时照常结算溢出。省略延迟则沿用全局值。

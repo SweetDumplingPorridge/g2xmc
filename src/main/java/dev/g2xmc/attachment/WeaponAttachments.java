@@ -12,12 +12,11 @@ import com.mojang.serialization.Dynamic;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 
 import dev.g2xmc.player.SchemaCompat;
-import dev.g2xmc.registry.G2Components;
+import dev.g2xmc.combat.GunState;
 import io.netty.handler.codec.DecoderException;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.resources.Identifier;
-import net.minecraft.world.item.ItemStack;
 
 /**
  * The attachment state of one gun stack. All eight decoded slots coexist.
@@ -147,8 +146,8 @@ public final class WeaponAttachments {
 		this.unknownFields = Map.copyOf(Objects.requireNonNull(unknownFields, "unknownFields"));
 	}
 
-	public static WeaponAttachments of(ItemStack stack) {
-		return stack.getOrDefault(G2Components.ATTACHMENTS, EMPTY);
+	public static WeaponAttachments of(GunState gun) {
+		return gun == null || gun.isEmpty() ? EMPTY : gun.attachments();
 	}
 
 	public Optional<Identifier> muzzle() {

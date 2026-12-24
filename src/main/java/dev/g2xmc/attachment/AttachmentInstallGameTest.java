@@ -12,7 +12,7 @@ import static dev.g2xmc.attachment.AttachmentInstall.Outcome.UNKNOWN_ATTACHMENT;
 import static dev.g2xmc.attachment.AttachmentInstall.Outcome.WRONG_SLOT;
 
 import dev.g2xmc.data.GameplayData;
-import dev.g2xmc.registry.G2Components;
+import dev.g2xmc.combat.GunState;
 import dev.g2xmc.registry.G2Items;
 import io.netty.buffer.Unpooled;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
@@ -65,18 +65,18 @@ public final class AttachmentInstallGameTest {
 			helper.assertTrue(!one.isEmpty(), "registered " + row.attachId());
 			one.set(DataComponents.CUSTOM_NAME, Component.literal("part " + row.attachId()));
 			var original = one.copy();
-			for (var entry : G2Items.guns().entrySet()) {
-				boolean allowed = AttachmentCompatibility.allows(new ItemStack(entry.getValue()), definition);
+			for (var entry : GameplayData.weapons().entrySet()) {
+				boolean allowed = AttachmentCompatibility.allows(GunState.create(entry.getKey()), definition);
 				helper.assertTrue(allowed == row.weapons().contains(entry.getKey()), "compatibility " + row.attachId());
 			}
-			var gun = new ItemStack(G2Items.gunItem(row.weapons().getFirst()));
+			var gun = GunState.create(row.weapons().getFirst());
 			helper.assertTrue(AttachmentInstall.install(player, gun, one, row.slot()).changed() && one.isEmpty(), "install");
-			var restored = ItemStack.CODEC.parse(ops, ItemStack.CODEC.encodeStart(ops, gun).getOrThrow()).getOrThrow();
+			var restored = GunState.CODEC.parse(ops, GunState.CODEC.encodeStart(ops, gun).getOrThrow()).getOrThrow();
 			var buffer = new RegistryFriendlyByteBuf(Unpooled.buffer(), helper.getLevel().registryAccess());
-			ItemStack.OPTIONAL_STREAM_CODEC.encode(buffer, restored);
-			var synced = ItemStack.OPTIONAL_STREAM_CODEC.decode(buffer);
+			WeaponAttachments.STREAM_CODEC.encode(buffer, restored.attachments());
+			helper.assertTrue(restored.attachments().equals(WeaponAttachments.STREAM_CODEC.decode(buffer)), "snapshot");
 			buffer.release();
-			helper.assertTrue(AttachmentInstall.remove(player, synced, row.slot()).changed(), "remove");
+			helper.assertTrue(AttachmentInstall.remove(player, restored, row.slot()).changed(), "remove");
 			helper.assertTrue(ItemStack.isSameItemSameComponents(original, player.getInventory().getItem(0)), "return exact");
 		}
 		helper.succeed();
@@ -84,9 +84,9 @@ public final class AttachmentInstallGameTest {
 
 	private static final String GUN = "light_pistol";
 
-	private static ItemStack bareGun() {
-		ItemStack stack = new ItemStack(G2Items.LIGHT_PISTOL);
-		stack.set(G2Components.MAGAZINE, GameplayData.weapon(GUN).mc().magazine());
+	private static GunState bareGun() {
+		GunState stack = GunState.create(GUN);
+		stack.setMagazine(GameplayData.weapon(GUN).mc().magazine());
 		return stack;
 	}
 
@@ -122,9 +122,9 @@ public final class AttachmentInstallGameTest {
 	@GameTest(maxTicks = 40)
 	public void installingConsumesExactlyOnePart(GameTestHelper helper) {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
-		ItemStack gun = bareGun();
+		GunState gun = bareGun();
 		ItemStack parts = new ItemStack(G2Items.SUPPRESSOR, 2);
-		int magazine = gun.getOrDefault(G2Components.MAGAZINE, 0);
+		int magazine = gun.magazine();
 
 		expect(helper, INSTALLED, AttachmentInstall.install(player, gun, parts), "a muzzle part must install");
 		helper.assertTrue(WeaponAttachments.of(gun).get(AttachmentSlot.MUZZLE)
@@ -135,9 +135,9 @@ public final class AttachmentInstallGameTest {
 				"installing a muzzle must not fill the optic");
 		helper.assertTrue(parts.getCount() == 1,
 				"installing must consume exactly one part, the pile went to " + parts.getCount());
-		helper.assertTrue(gun.getOrDefault(G2Components.MAGAZINE, 0) == magazine,
+		helper.assertTrue(gun.magazine() == magazine,
 				"installing must not disturb the magazine, went from " + magazine + " to "
-						+ gun.getOrDefault(G2Components.MAGAZINE, 0));
+						+ gun.magazine());
 		helper.assertTrue(WeaponAttachments.of(gun).noiseMultiplier()
 				== Attachments.SUPPRESSOR.noiseMultiplier(),
 				"the mounted suppressor must be the one the shot reads, got multiplier "
@@ -150,9 +150,9 @@ public final class AttachmentInstallGameTest {
 	 * gun still round-trips through NBT and through the stack network codec.
 	 */
 	@GameTest(maxTicks = 40)
-	public void theInstalledPartSurvivesBothStackCodecs(GameTestHelper helper) {
+	public void theInstalledPartSurvivesStorageAndNetwork(GameTestHelper helper) {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
-		ItemStack gun = bareGun();
+		GunState gun = bareGun();
 		expect(helper, INSTALLED, AttachmentInstall.install(player, gun, new ItemStack(G2Items.SUPPRESSOR)),
 				"a muzzle part must install");
 		expect(helper, INSTALLED, AttachmentInstall.install(player, gun, new ItemStack(G2Items.SCOPE), AttachmentSlot.OPTIC),
@@ -160,19 +160,20 @@ public final class AttachmentInstallGameTest {
 		WeaponAttachments mounted = WeaponAttachments.of(gun);
 
 		var ops = helper.getLevel().registryAccess().createSerializationContext(NbtOps.INSTANCE);
-		Tag saved = ItemStack.CODEC.encodeStart(ops, gun).getOrThrow();
-		ItemStack reloaded = ItemStack.CODEC.parse(ops, saved).getOrThrow();
+		Tag saved = GunState.CODEC.encodeStart(ops, gun).getOrThrow();
+		GunState reloaded = GunState.CODEC.parse(ops, saved).getOrThrow();
 		helper.assertTrue(mounted.equals(WeaponAttachments.of(reloaded)),
 				"attachments installed through the API must survive persistence, reloaded "
 						+ WeaponAttachments.of(reloaded));
 
 		RegistryFriendlyByteBuf buffer = new RegistryFriendlyByteBuf(Unpooled.buffer(),
 				helper.getLevel().registryAccess());
-		ItemStack.OPTIONAL_STREAM_CODEC.encode(buffer, gun);
-		ItemStack synced = ItemStack.OPTIONAL_STREAM_CODEC.decode(buffer);
-		helper.assertTrue(mounted.equals(WeaponAttachments.of(synced)),
-				"attachments installed through the API must survive the stack's network codec, synced "
-						+ WeaponAttachments.of(synced));
+		WeaponAttachments.STREAM_CODEC.encode(buffer, mounted);
+		var synced = WeaponAttachments.STREAM_CODEC.decode(buffer);
+		buffer.release();
+		helper.assertTrue(mounted.equals(synced),
+				"attachments installed through the API must survive the attachment network codec, synced "
+						+ synced);
 		helper.succeed();
 	}
 
@@ -180,7 +181,7 @@ public final class AttachmentInstallGameTest {
 	@GameTest(maxTicks = 40)
 	public void unmountingPutsThePartBackInTheBag(GameTestHelper helper) {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
-		ItemStack gun = bareGun();
+		GunState gun = bareGun();
 		helper.assertTrue(countOf(player, G2Items.SUPPRESSOR) == 0,
 				"precondition: the mock player starts with no parts");
 		expect(helper, INSTALLED, AttachmentInstall.install(player, gun, new ItemStack(G2Items.SUPPRESSOR)),
@@ -211,7 +212,7 @@ public final class AttachmentInstallGameTest {
 	@GameTest(maxTicks = 40)
 	public void aFullBagRefusesTheUnmountInsteadOfLosingThePart(GameTestHelper helper) {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
-		ItemStack gun = bareGun();
+		GunState gun = bareGun();
 		expect(helper, INSTALLED, AttachmentInstall.install(player, gun, new ItemStack(G2Items.SUPPRESSOR)),
 				"a muzzle part must install");
 		fillBag(player);
@@ -239,7 +240,7 @@ public final class AttachmentInstallGameTest {
 	@GameTest(maxTicks = 40)
 	public void unmountingReturnsAPristineDefaultStack(GameTestHelper helper) {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
-		ItemStack gun = bareGun();
+		GunState gun = bareGun();
 		expect(helper, INSTALLED, AttachmentInstall.install(player, gun, new ItemStack(G2Items.SUPPRESSOR)),
 				"a default part must install");
 		expect(helper, REMOVED, AttachmentInstall.remove(player, gun, AttachmentSlot.MUZZLE),
@@ -269,7 +270,7 @@ public final class AttachmentInstallGameTest {
 	@GameTest(maxTicks = 40)
 	public void unmountingMergesIntoAnExistingPartialPile(GameTestHelper helper) {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
-		ItemStack gun = bareGun();
+		GunState gun = bareGun();
 		expect(helper, INSTALLED, AttachmentInstall.install(player, gun, new ItemStack(G2Items.SUPPRESSOR)),
 				"a default part must install");
 		player.getInventory().setItem(3, new ItemStack(G2Items.SUPPRESSOR, 1));
@@ -289,12 +290,12 @@ public final class AttachmentInstallGameTest {
 	@GameTest(maxTicks = 40)
 	public void theWrongSlotIsRefused(GameTestHelper helper) {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
-		ItemStack gun = bareGun();
+		GunState gun = bareGun();
 		ItemStack scope = new ItemStack(G2Items.SCOPE, 2);
 
 		expect(helper, WRONG_SLOT, AttachmentInstall.install(player, gun, scope, AttachmentSlot.MUZZLE),
 				"a scope in the muzzle slot must be refused");
-		helper.assertTrue(!gun.has(G2Components.ATTACHMENTS),
+		helper.assertTrue(gun.attachments().isEmpty(),
 				"a refused install must not create the component, the gun has "
 						+ WeaponAttachments.of(gun));
 		helper.assertTrue(scope.getCount() == 2,
@@ -311,7 +312,7 @@ public final class AttachmentInstallGameTest {
 	@GameTest(maxTicks = 40)
 	public void aSecondPartInTheSameSlotIsRefused(GameTestHelper helper) {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
-		ItemStack gun = bareGun();
+		GunState gun = bareGun();
 		expect(helper, INSTALLED, AttachmentInstall.install(player, gun, new ItemStack(G2Items.SUPPRESSOR)),
 				"the first muzzle part must install");
 		ItemStack spare = new ItemStack(G2Items.SUPPRESSOR, 3);
@@ -333,14 +334,14 @@ public final class AttachmentInstallGameTest {
 	@GameTest(maxTicks = 40)
 	public void emptyAndUnknownStacksAreRefused(GameTestHelper helper) {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
-		ItemStack gun = bareGun();
+		GunState gun = bareGun();
 
 		expect(helper, EMPTY_ATTACHMENT, AttachmentInstall.install(player, gun, ItemStack.EMPTY),
 				"an empty stack is not a part");
 		expect(helper, UNKNOWN_ATTACHMENT, AttachmentInstall.install(player, gun, new ItemStack(Items.STONE)),
 				"a stack that is not an attachment item must be refused");
 
-		helper.assertTrue(!gun.has(G2Components.ATTACHMENTS),
+		helper.assertTrue(gun.attachments().isEmpty(),
 				"no refused install may put a component on the gun, found " + WeaponAttachments.of(gun));
 		helper.assertTrue(WeaponAttachments.of(gun).isEmpty(),
 				"a gun with no accepted install must read as no attachments");
@@ -350,98 +351,56 @@ public final class AttachmentInstallGameTest {
 		helper.succeed();
 	}
 
-	/**
-	 * A renamed part is refused instead of being mounted: the gun would keep only
-	 * the id, and unmounting would then hand back a plain part — the player's
-	 * "Trophy suppressor" name would be gone. The refusal has to leave both stacks
-	 * exactly as they were, so the name and the count are still on the pile and the
-	 * gun has no component at all.
-	 */
 	@GameTest(maxTicks = 40)
-	public void aRenamedPartIsRefusedAndLeftUntouched(GameTestHelper helper) {
+	public void returnNamedPartUnchanged(GameTestHelper helper) {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
-		ItemStack gun = bareGun();
-		ItemStack named = new ItemStack(G2Items.SUPPRESSOR, 2);
-		named.set(DataComponents.CUSTOM_NAME, Component.literal("Trophy suppressor"));
-		helper.assertTrue(!AttachmentInstall.hasDefaultComponents(named),
-				"precondition: a renamed part is not a default stack");
-		helper.assertTrue(AttachmentInstall.hasDefaultComponents(new ItemStack(G2Items.SUPPRESSOR, 2)),
-				"precondition: an untouched pile is a default stack, otherwise the guard refuses everything");
-
-		expect(helper, MODIFIED_ATTACHMENT, AttachmentInstall.install(player, gun, named),
-				"a renamed part must be refused, it would come back without its name");
-		helper.assertTrue(named.getCount() == 2,
-				"a refused install must not consume the renamed part, the pile is " + named.getCount());
-		helper.assertTrue(named.has(DataComponents.CUSTOM_NAME),
-				"a refused install must leave the name on the part");
-		helper.assertTrue(!gun.has(G2Components.ATTACHMENTS),
-				"a refused install must not put a part on the gun, found " + WeaponAttachments.of(gun));
-		helper.assertTrue(WeaponAttachments.of(gun).isEmpty(),
-				"a gun that refused a modified part must read as no attachments");
-		helper.assertTrue(WeaponAttachments.of(gun).noiseMultiplier() == 1.0,
-				"a refused modified part must not make the gun quieter, multiplier "
-						+ WeaponAttachments.of(gun).noiseMultiplier());
-
-		// Naming the slot does not help either: the guard is about the stack, not the
-		// call shape.
-		expect(helper, MODIFIED_ATTACHMENT,
-				AttachmentInstall.install(player, gun, named, AttachmentSlot.MUZZLE),
-				"naming the slot must not let a renamed part through");
-		helper.assertTrue(named.getCount() == 2 && !gun.has(G2Components.ATTACHMENTS),
-				"the second refusal must not change anything either, pile " + named.getCount()
-						+ ", gun " + WeaponAttachments.of(gun));
+		player.getInventory().clearContent();
+		GunState gun = bareGun();
+		ItemStack part = new ItemStack(G2Items.SUPPRESSOR, 2);
+		part.set(DataComponents.CUSTOM_NAME, Component.literal("Trophy suppressor"));
+		ItemStack expected = part.copyWithCount(1);
+		expect(helper, INSTALLED, AttachmentInstall.install(player, gun, part), "install one part");
+		helper.assertTrue(ItemStack.matches(part, expected), "source stack must retain its components");
+		expect(helper, REMOVED, AttachmentInstall.remove(player, gun, AttachmentSlot.MUZZLE), "remove part");
+		helper.assertTrue(ItemStack.matches(player.getInventory().getItem(0), expected), "return the original components");
+		helper.assertTrue(gun.attachments().isEmpty() && WeaponAttachments.of(gun).noiseMultiplier() == 1.0,
+				"unmounted gun returns to baseline");
 		helper.succeed();
 	}
 
-	/**
-	 * The same refusal for a component that is not a name: any extra data on the
-	 * part (here {@code custom_data}) cannot survive the id-only round trip either.
-	 */
 	@GameTest(maxTicks = 40)
-	public void aPartWithExtraDataIsRefusedAndLeftUntouched(GameTestHelper helper) {
+	public void returnTaggedPartUnchanged(GameTestHelper helper) {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
-		ItemStack gun = bareGun();
-		CompoundTag extra = new CompoundTag();
-		extra.putString("g2xmc:test", "modified");
-		ItemStack tagged = new ItemStack(G2Items.SUPPRESSOR, 1);
-		tagged.set(DataComponents.CUSTOM_DATA, CustomData.of(extra));
-
-		expect(helper, MODIFIED_ATTACHMENT, AttachmentInstall.install(player, gun, tagged),
-				"a part carrying extra data must be refused");
-		helper.assertTrue(tagged.getCount() == 1,
-				"a refused install must not consume the tagged part, the stack is " + tagged.getCount());
-		helper.assertTrue(tagged.has(DataComponents.CUSTOM_DATA),
-				"a refused install must leave the extra data on the part");
-		helper.assertTrue(!gun.has(G2Components.ATTACHMENTS),
-				"a refused install must not put a part on the gun, found " + WeaponAttachments.of(gun));
-
-		// A different part in the same call shape still goes in, so the refusal above
-		// is about the stack and not about the slot or the gun.
-		expect(helper, INSTALLED, AttachmentInstall.install(player, gun, new ItemStack(G2Items.SUPPRESSOR)),
-				"a default part must still install");
+		player.getInventory().clearContent();
+		GunState gun = bareGun();
+		ItemStack part = new ItemStack(G2Items.SUPPRESSOR, 2);
+		var tag = new CompoundTag();
+		tag.putString("source", "mine");
+		part.set(DataComponents.CUSTOM_DATA, CustomData.of(tag));
+		ItemStack expected = part.copyWithCount(1);
+		expect(helper, INSTALLED, AttachmentInstall.install(player, gun, part), "install one part");
+		helper.assertTrue(ItemStack.matches(part, expected), "source stack must retain its components");
+		expect(helper, REMOVED, AttachmentInstall.remove(player, gun, AttachmentSlot.MUZZLE), "remove part");
+		helper.assertTrue(ItemStack.matches(player.getInventory().getItem(0), expected), "return the original components");
+		helper.assertTrue(gun.attachments().isEmpty() && WeaponAttachments.of(gun).noiseMultiplier() == 1.0,
+				"unmounted gun returns to baseline");
 		helper.succeed();
 	}
 
-	/**
-	 * The target must be one of this mod's guns. A stack that carries the
-	 * attachment component but is not a gun is refused too, which is the case a
-	 * literal "has the component" check would have let through.
-	 */
 	@GameTest(maxTicks = 40)
 	public void aStackThatIsNotAGunIsRefused(GameTestHelper helper) {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
 		ItemStack parts = new ItemStack(G2Items.SUPPRESSOR, 2);
 
-		expect(helper, NOT_A_GUN, AttachmentInstall.install(player, new ItemStack(Items.STONE), parts),
+		expect(helper, NOT_A_GUN, AttachmentInstall.install(player, GunState.EMPTY, parts),
 				"a non-gun stack cannot take an attachment");
-		ItemStack impostor = new ItemStack(Items.STONE);
-		impostor.set(G2Components.ATTACHMENTS, WeaponAttachments.EMPTY);
+		GunState impostor = GunState.EMPTY.copy();
 		expect(helper, NOT_A_GUN, AttachmentInstall.install(player, impostor, parts),
 				"carrying the component must not turn a non-gun into a mount");
 		helper.assertTrue(parts.getCount() == 2,
 				"refusing a non-gun must not consume the part, the pile is " + parts.getCount());
 		expect(helper, NOT_A_GUN,
-				AttachmentInstall.remove(player, new ItemStack(Items.STONE), AttachmentSlot.MUZZLE),
+				AttachmentInstall.remove(player, GunState.EMPTY, AttachmentSlot.MUZZLE),
 				"unmounting from a non-gun stack must be refused");
 		helper.succeed();
 	}
@@ -450,10 +409,10 @@ public final class AttachmentInstallGameTest {
 	@GameTest(maxTicks = 40)
 	public void unmountingAnEmptySlotIsRefused(GameTestHelper helper) {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
-		ItemStack gun = bareGun();
+		GunState gun = bareGun();
 		expect(helper, NO_ATTACHMENT, AttachmentInstall.remove(player, gun, AttachmentSlot.MUZZLE),
 				"unmounting a part that is not mounted must be refused");
-		helper.assertTrue(!gun.has(G2Components.ATTACHMENTS),
+		helper.assertTrue(gun.attachments().isEmpty(),
 				"a refused unmount must not create the component");
 		helper.assertTrue(countOf(player, G2Items.SUPPRESSOR) == 0,
 				"a refused unmount must not hand out a part");

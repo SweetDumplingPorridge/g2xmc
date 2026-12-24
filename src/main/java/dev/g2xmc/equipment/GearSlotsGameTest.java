@@ -2,6 +2,7 @@ package dev.g2xmc.equipment;
 
 import java.util.List;
 
+import dev.g2xmc.G2xmc;
 import dev.g2xmc.character.CharacterSwitch;
 import dev.g2xmc.data.GameplayData;
 import dev.g2xmc.player.PlayerProfile;
@@ -9,6 +10,7 @@ import dev.g2xmc.player.Profiles;
 import dev.g2xmc.registry.G2Components;
 import dev.g2xmc.registry.G2Items;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtOps;
@@ -129,8 +131,12 @@ public final class GearSlotsGameTest {
 				"a stack of two must be rejected");
 		helper.assertFalse(GearSlots.accepts(GearSlots.GLOVES, new ItemStack(Items.STONE)),
 				"non-catalogue item must be rejected");
-		helper.assertFalse(GearSlots.accepts(GearSlots.GLOVES, new ItemStack(G2Items.LIGHT_PISTOL)),
-				"registered non-catalogue gun must be rejected");
+		helper.assertFalse(GearSlots.accepts(GearSlots.GLOVES, new ItemStack(G2Items.AMMO_LIGHT)),
+				"registered non-catalogue non-equipment item must be rejected");
+		for (String weaponId : GameplayData.weapons().keySet()) {
+			helper.assertFalse(BuiltInRegistries.ITEM.containsKey(G2xmc.id(weaponId)),
+					"gun " + weaponId + " must not be registered as a vanilla item");
+		}
 		helper.succeed();
 	}
 

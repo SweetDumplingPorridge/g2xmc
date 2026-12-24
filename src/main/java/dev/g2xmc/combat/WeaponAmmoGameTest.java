@@ -26,8 +26,8 @@ public final class WeaponAmmoGameTest {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
 		player.getAbilities().instabuild = false;
 		Profiles.get(player).active = "mmj";
-		ItemStack gun = new ItemStack(G2Items.LIGHT_PISTOL);
-		gun.set(G2Components.MAGAZINE, 0);
+		GunState gun = GunState.create(GUN);
+		gun.setMagazine(0);
 		WeaponReserve.set(gun, 2);
 		helper.assertTrue(WeaponSlots.assign(player, SLOT, gun), "assign fixture");
 		var request = new dev.g2xmc.net.CombatActionPayload(dev.g2xmc.net.CombatActionPayload.RELOAD, SLOT);
@@ -41,7 +41,22 @@ public final class WeaponAmmoGameTest {
 			helper.assertTrue(WeaponReserve.of(Profiles.get(player).loadout.get(SLOT)) == 2, "holstered");
 			WeaponSwap.equip(player, SLOT);
 			CombatNetwork.handle(player, request);
-			helper.assertTrue(WeaponReserve.of(Profiles.get(player).loadout.get(SLOT)) == 0, "drawn");
+			var selected = Profiles.get(player).loadout.get(SLOT);
+			int delay = WeaponActions.reloadTicks(player, selected.definition().mc(),
+					AttachmentEffects.resolve(player, selected.model(), selected.attachments()));
+			helper.assertTrue(delay > 1 && WeaponReserve.of(selected) == 2, "no instant transfer");
+			WeaponSwap.tick(player);
+			WeaponSwap.equip(player, SLOT);
+			for (int tick = 0; tick < delay; tick++) WeaponSwap.tick(player);
+			helper.assertTrue(WeaponReserve.of(selected) == 2 && selected.magazine() == 0, "stale draw cannot reload");
+			CombatNetwork.handle(player, request);
+			for (int tick = 1; tick < delay; tick++) {
+				WeaponSwap.tick(player);
+				CombatNetwork.handle(player, request);
+				helper.assertTrue(!WeaponSwap.canFire(player, SLOT) && selected.magazine() == 0, "wait for full reload");
+			}
+			WeaponSwap.tick(player);
+			helper.assertTrue(WeaponReserve.of(selected) == 0 && selected.magazine() == 2, "drawn");
 		} finally {
 			WeaponSlots.setCombat(player, false);
 		}
@@ -60,17 +75,17 @@ public final class WeaponAmmoGameTest {
 		int base = def.mc().magazine();
 		helper.assertTrue(base >= 8, "the light pistol magazine must hold at least 8 rounds, got " + base);
 
-		ItemStack gun = new ItemStack(G2Items.LIGHT_PISTOL);
-		gun.set(G2Components.MAGAZINE, base - 8);
+		GunState gun = GunState.create(GUN);
+		gun.setMagazine(base - 8);
 		WeaponReserve.set(gun, 2);
 		helper.assertTrue(WeaponSlots.assign(player, SLOT, gun), "assign() rejected a valid gun");
 		helper.assertTrue(WeaponSlots.reload(player, SLOT),
 				"two rounds in reserve must load, even though eight are missing");
 
-		ItemStack reloaded = Profiles.get(player).loadout.get(SLOT);
-		helper.assertTrue(reloaded.getOrDefault(G2Components.MAGAZINE, -1) == base - 6,
+		GunState reloaded = Profiles.get(player).loadout.get(SLOT);
+		helper.assertTrue(reloaded.magazine() == base - 6,
 				"the magazine must receive exactly the two affordable rounds, got "
-						+ reloaded.getOrDefault(G2Components.MAGAZINE, -1));
+						+ reloaded.magazine());
 		helper.assertTrue(WeaponReserve.of(reloaded) == 0,
 				"the reserve must be emptied by the partial reload, got " + WeaponReserve.of(reloaded));
 		helper.succeed();
@@ -88,17 +103,17 @@ public final class WeaponAmmoGameTest {
 		int base = def.mc().magazine();
 
 		// Loaded with the +8 magazine from attach:22, then the part is gone.
-		ItemStack gun = new ItemStack(G2Items.LIGHT_PISTOL);
-		gun.set(G2Components.MAGAZINE, base + 8);
+		GunState gun = GunState.create(GUN);
+		gun.setMagazine(base + 8);
 		WeaponReserve.set(gun, 0);
 		helper.assertTrue(WeaponSlots.assign(player, SLOT, gun), "assign() rejected a valid gun");
 		helper.assertFalse(WeaponSlots.reload(player, SLOT),
 				"a clamped, full magazine must not start a reload");
 
-		ItemStack clamped = Profiles.get(player).loadout.get(SLOT);
-		helper.assertTrue(clamped.getOrDefault(G2Components.MAGAZINE, -1) == base,
+		GunState clamped = Profiles.get(player).loadout.get(SLOT);
+		helper.assertTrue(clamped.magazine() == base,
 				"the magazine must be clamped to the current capacity, got "
-						+ clamped.getOrDefault(G2Components.MAGAZINE, -1));
+						+ clamped.magazine());
 		helper.assertTrue(WeaponReserve.of(clamped) == 8,
 				"the eight surplus rounds must return to the reserve, got " + WeaponReserve.of(clamped));
 		helper.succeed();
@@ -110,7 +125,7 @@ public final class WeaponAmmoGameTest {
 		var profile = Profiles.get(player);
 		profile.active = "yuk";
 		profile.current().level = 10;
-		var gun = new ItemStack(G2Items.LIGHT_PISTOL);
+		GunState gun = GunState.create(GUN);
 		WeaponReserve.set(gun, 7);
 		var def = GameplayData.weapon(GUN);
 		int base = WeaponReserve.capacity(def, gun);

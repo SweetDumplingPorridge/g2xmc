@@ -158,7 +158,10 @@ public final class QuickMelee {
 
 	private static boolean holdsGun(ServerPlayer player) {
 		int slot = WeaponSwap.activeSlot(player);
-		return slot >= 0 && WeaponSlots.loadout(player).get(slot).getItem() instanceof GunItem;
+		if (slot < 0 || slot == WeaponLoadout.MELEE) {
+			return false;
+		}
+		return !WeaponSlots.loadout(player).get(slot).isEmpty();
 	}
 
 	/** Cooldown in ticks, scaled from the adjusted vanilla attack interval. */

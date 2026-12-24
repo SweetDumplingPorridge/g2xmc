@@ -77,6 +77,9 @@ class GearCombatChannelsTest {
 	void shieldRechargeDelayHonoursZeroAndPositiveModifiers() {
 		assertEquals(0L, CombatResources.shieldDelayTicks(0.0, -0.9, -5.0),
 				"explicit zero bypasses the 0.5 second floor and every modifier");
+		assertEquals(10L, CombatResources.shieldDelayTicks(null, 0.0, 0.0, 0.0));
+		assertEquals(20L, CombatResources.shieldDelayTicks(null, 0.0, 0.0, 1.0));
+		assertEquals(0L, CombatResources.shieldDelayTicks(0.0, 5.0, 0.0, 1.0));
 		assertEquals(100L, CombatResources.shieldDelayTicks(5.0, 0.0, 0.0));
 		assertEquals(80L, CombatResources.shieldDelayTicks(5.0, -0.2, 0.0));
 		assertEquals(10L, CombatResources.shieldDelayTicks(5.0, -0.5, -5.0),

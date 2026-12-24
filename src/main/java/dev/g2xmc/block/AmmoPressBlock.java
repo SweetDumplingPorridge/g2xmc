@@ -1,19 +1,18 @@
 package dev.g2xmc.block;
 
-import dev.g2xmc.combat.GunItem;
-import dev.g2xmc.combat.WeaponReserve;
 import dev.g2xmc.combat.AmmoKind;
+import dev.g2xmc.combat.CombatState;
+import dev.g2xmc.combat.GunState;
+import dev.g2xmc.combat.WeaponLoadout;
+import dev.g2xmc.combat.WeaponReserve;
 import dev.g2xmc.data.AmmoPressRules;
-import dev.g2xmc.registry.G2Items;
-import net.minecraft.world.item.Items;
-import dev.g2xmc.combat.WeaponSlots;
-import dev.g2xmc.combat.WeaponSwap;
 import dev.g2xmc.data.EconomyRules;
 import dev.g2xmc.data.GameplayData;
 import dev.g2xmc.data.WeaponDefinition;
 import dev.g2xmc.player.Economy;
 import dev.g2xmc.player.PlayerProfile;
 import dev.g2xmc.player.Profiles;
+import dev.g2xmc.registry.G2Items;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
@@ -26,22 +25,26 @@ import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
 
 /**
- * Ammo press: turns scrap points into a weapon's reserve rounds.
+ * Ammo press: turns scrap points into an equipped weapon's reserve rounds.
  *
  * <p>PLAN.md section 8.5 puts reserve ammo behind the press and makes currency
  * player-bound points rather than items, so the press charges points
- * ({@code economy.json#press}) and credits the <b>weapon's own</b> reserve
- * ({@link WeaponReserve}). Feeding one gun therefore never pays for another,
- * which is what "reserves are per weapon" means in practice.
+ * ({@code economy.json#press}) and credits the selected weapon's own reserve
+ * ({@link WeaponReserve}). Guns live in the player's loadout as {@link GunState}
+ * instances rather than as items in a hand.
  *
- * <p>Holding a gun feeds that gun; an empty hand feeds the gun in the active
- * combat slot, because in combat mode the weapon is not in the hand at all.
+ * <p>The press is used outside combat. With an empty main hand it targets the
+ * selected carried gun slot; a single sheet of paper in the main hand (empty
+ * offhand) cycles that selection. Sneaking with an empty main hand unloads the
+ * selected gun; the offhand keeps its existing paper/stick/material/round
+ * controls.
  *
  * <p>The transaction is all-or-nothing: when the reserve is already full or the
  * balance cannot pay, nothing is spent.
@@ -55,28 +58,23 @@ public class AmmoPressBlock extends Block {
 	protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player,
 			BlockHitResult hitResult) {
 		// Called by the game when the hand is empty, and also after useItemOn returned
-		// TRY_WITH_EMPTY_HAND. Only the empty hand means "feed the rack"; with an item
+		// TRY_WITH_EMPTY_HAND. Only the empty hand means "use the rack"; with an item
 		// in hand the item's own use must still run, so pass.
 		if (!player.getMainHandItem().isEmpty()) {
 			return InteractionResult.PASS;
 		}
-		// In combat mode no weapon is held at all, so the empty hand is the normal way
-		// to ask for ammunition.
 		return useItemOn(ItemStack.EMPTY, state, level, pos, player, InteractionHand.MAIN_HAND, hitResult);
 	}
 
 	@Override
 	protected InteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos,
 			Player player, InteractionHand hand, BlockHitResult hitResult) {
-		// The press takes a gun (fill its reserve, or unload it with sneak) or the
-		// recyclable ammo item. Anything else is not a press interaction; checked
-		// before the side split so both sides agree the click was not consumed.
-		if (hand == InteractionHand.MAIN_HAND && stack.is(Items.PAPER) && player.getOffhandItem().is(Items.PAPER)) {
-			if (level.isClientSide()) return InteractionResult.SUCCESS;
-			return player instanceof ServerPlayer sp && upgrade(sp) ? sound(level, pos) : InteractionResult.FAIL;
-		}
+		boolean mainHand = hand == InteractionHand.MAIN_HAND;
+		ItemStack offhand = player.getOffhandItem();
+		boolean upgradeClick = mainHand && stack.is(Items.PAPER) && offhand.is(Items.PAPER);
+		boolean cycleClick = mainHand && stack.is(Items.PAPER) && offhand.isEmpty();
 		boolean recyclable = !stack.isEmpty() && isRecyclable(stack);
-		if (!stack.isEmpty() && !(stack.getItem() instanceof GunItem) && !recyclable) {
+		if (!upgradeClick && !cycleClick && !recyclable && !stack.isEmpty()) {
 			return InteractionResult.TRY_WITH_EMPTY_HAND;
 		}
 		if (level.isClientSide()) {
@@ -85,50 +83,124 @@ public class AmmoPressBlock extends Block {
 		if (!(player instanceof ServerPlayer serverPlayer)) {
 			return InteractionResult.PASS;
 		}
+		if (!dev.g2xmc.combat.ActionGate.canAct(serverPlayer)) return InteractionResult.FAIL;
+		if (CombatState.isActive(serverPlayer.getUUID())) {
+			serverPlayer.sendOverlayMessage(Component.literal("请先退出战斗模式再使用弹药台"));
+			return InteractionResult.FAIL;
+		}
+		if (upgradeClick) {
+			return upgrade(serverPlayer) ? sound(level, pos) : InteractionResult.FAIL;
+		}
+		if (cycleClick) {
+			return cycleSelection(serverPlayer, level, pos);
+		}
 		if (recyclable) {
 			// Owner's rule: the ammo press recycles scavenged ammo (弹药回收品) into
 			// material (弹药原料), which is the points currency.
 			return recycle(serverPlayer, stack) ? sound(level, pos) : InteractionResult.FAIL;
 		}
-		if (!stack.isEmpty() && stack.getItem() instanceof GunItem gun) {
-			if (player.isShiftKeyDown()) {
-				// Manual unload: the same conversion the automatic 换枪 path applies.
-				// Success is "rounds left the gun", not "material was paid": one
-				// leftover round is worth less than a material at the press ratio,
-				// so a legitimate unload can pay nothing.
-				return unload(serverPlayer, stack, pos);
-			}
-			return operate(serverPlayer, stack, gun.definition())
-					? sound(level, pos)
-					: InteractionResult.FAIL;
-		}
-		// Empty hand: feed the gun in the active combat slot, then write the result
-		// back into the rack (the slot holds a copy, so mutating it alone is lost).
-		int slot = WeaponSwap.activeSlot(serverPlayer);
-		ItemStack racked = slot < 0 ? ItemStack.EMPTY : WeaponSlots.loadout(serverPlayer).get(slot);
-		if (!(racked.getItem() instanceof GunItem gun)) {
-			serverPlayer.sendOverlayMessage(Component.literal("铸造台：手持枪械，或在战斗中选中一个武器槽"));
+		PlayerProfile profile = Profiles.get(serverPlayer);
+		int slot = targetSlot(serverPlayer);
+		GunState gun = slot < 0 ? GunState.EMPTY : profile.loadout.get(slot);
+		if (gun == null || gun.isEmpty()) {
+			serverPlayer.sendOverlayMessage(Component.literal("弹药台：没有已配装的枪械"));
 			return InteractionResult.FAIL;
 		}
-		ItemStack working = racked.copy();
 		boolean changed;
 		if (player.isShiftKeyDown()) {
-			// The rack holds a copy, so unlike the held-gun path this must write the
-			// cleared reserve back even when the unload paid nothing.
-			changed = WeaponReserve.unload(serverPlayer, working).changed();
+			// Manual unload: converts the selected gun's reserve into material with
+			// the same loss rule as the automatic swap unload.
+			changed = WeaponReserve.unload(serverPlayer, gun).changed();
 		} else {
-			changed = operate(serverPlayer, working, gun.definition());
+			changed = operate(serverPlayer, gun, gun.definition(), slot);
 		}
 		if (!changed) {
 			return InteractionResult.FAIL;
 		}
-		PlayerProfile profile = Profiles.get(serverPlayer);
-		profile.loadout = profile.loadout.with(slot, working);
 		dev.g2xmc.net.CombatSyncPayload.send(serverPlayer);
 		return sound(level, pos);
 	}
 
-	public static InteractionResult unload(ServerPlayer player, ItemStack gun, BlockPos pos) {
+	/** Loadout slot the press will act on for this player, or -1 when none carries a gun. */
+	public static int targetSlot(Player player) {
+		WeaponLoadout loadout = Profiles.get(player).loadout;
+		int stored = Profiles.get(player).pressTarget;
+		if (stored >= 0 && isGun(loadout.get(stored))) {
+			return stored;
+		}
+		for (int slot = 0; slot < WeaponLoadout.SIZE; slot++) {
+			if (slot != WeaponLoadout.MELEE && isGun(loadout.get(slot))) {
+				Profiles.get(player).pressTarget = slot;
+				return slot;
+			}
+		}
+		Profiles.get(player).pressTarget = -1;
+		return -1;
+	}
+
+	/** Selects the next occupied carried gun slot; returns false when there is nothing else. */
+	public static boolean cycleTarget(ServerPlayer player) {
+		int current = targetSlot(player);
+		if (current < 0) {
+			return false;
+		}
+		WeaponLoadout loadout = Profiles.get(player).loadout;
+		for (int step = 1; step < WeaponLoadout.SIZE; step++) {
+			int candidate = (current + step) % WeaponLoadout.SIZE;
+			if (candidate == WeaponLoadout.MELEE || !isGun(loadout.get(candidate))) {
+				continue;
+			}
+			if (candidate == current) {
+				return false;
+			}
+			Profiles.get(player).pressTarget = candidate;
+			return true;
+		}
+		return false;
+	}
+
+	/** Clears a player's press selection (used by tests and session resets). */
+	public static void clearTarget(Player player) {
+		Profiles.get(player).pressTarget = -1;
+	}
+
+	private static boolean isGun(GunState gun) {
+		return gun != null && !gun.isEmpty();
+	}
+
+	private static InteractionResult cycleSelection(ServerPlayer player, Level level, BlockPos pos) {
+		int current = targetSlot(player);
+		if (current < 0) {
+			player.sendOverlayMessage(Component.literal("弹药台：没有已配装的枪械"));
+			return InteractionResult.FAIL;
+		}
+		if (!cycleTarget(player)) {
+			player.sendOverlayMessage(Component.literal("弹药台：只有" + slotName(current) + "有枪械"));
+			return InteractionResult.FAIL;
+		}
+		int next = targetSlot(player);
+		GunState gun = Profiles.get(player).loadout.get(next);
+		player.sendOverlayMessage(Component.literal("弹药台：已选中" + slotName(next) + " " + gun.model()));
+		return sound(level, pos);
+	}
+
+	private static String slotName(int slot) {
+		if (slot == WeaponLoadout.MAIN_FIRST) {
+			return "主武器1";
+		}
+		if (slot == WeaponLoadout.MAIN_FIRST + 1) {
+			return "主武器2";
+		}
+		if (slot == WeaponLoadout.SIDEARM) {
+			return "副武器";
+		}
+		return "武器槽" + (slot + 1);
+	}
+
+	public static InteractionResult unload(ServerPlayer player, GunState gun, BlockPos pos) {
+		if (gun == null || gun.isEmpty()) {
+			return InteractionResult.FAIL;
+		}
 		return WeaponReserve.unload(player, gun).changed() ? sound(player.level(), pos) : InteractionResult.FAIL;
 	}
 
@@ -179,7 +251,9 @@ public class AmmoPressBlock extends Block {
 		return true;
 	}
 
-	private static boolean operate(ServerPlayer player, ItemStack gun, WeaponDefinition def) {
+	// Offhand controls: paper cycles ammo kinds, stick casts loose rounds,
+	// material casts by the conversion table, a round item feeds its kind.
+	private static boolean operate(ServerPlayer player, GunState gun, WeaponDefinition def, int slot) {
 		ItemStack aux = player.getOffhandItem();
 		AmmoKind kind = WeaponReserve.active(gun);
 		if (aux.is(Items.PAPER)) {
@@ -187,7 +261,7 @@ public class AmmoPressBlock extends Block {
 			for (int i = 1; i < all.length; i++) {
 				AmmoKind next = all[(kind.ordinal() + i) % all.length];
 				if (WeaponReserve.select(gun, next)) {
-					player.sendOverlayMessage(Component.literal("已切换 " + WeaponReserve.describe(player, def, gun, -1)));
+					player.sendOverlayMessage(Component.literal("已切换 " + WeaponReserve.describe(player, def, gun, slot)));
 					return true;
 				}
 			}
@@ -206,13 +280,13 @@ public class AmmoPressBlock extends Block {
 		return cast(player, gun, aux.is(Items.STICK));
 	}
 
-	public static boolean cast(ServerPlayer player, ItemStack gun, boolean loose) {
-		if (!(gun.getItem() instanceof GunItem weapon)) return false;
-		var def = weapon.definition();
+	public static boolean cast(ServerPlayer player, GunState gun, boolean loose) {
+		if (gun == null || gun.isEmpty()) return false;
+		WeaponDefinition def = gun.definition();
 		var kind = WeaponReserve.active(gun);
 		var profile = Profiles.get(player);
 		int batch = GameplayData.economyRules().press().rounds();
-		int count = loose ? batch : Math.min(batch, WeaponReserve.capacity(player, def, gun) - WeaponReserve.of(gun));
+		int count = loose ? batch : Math.min(batch, WeaponReserve.capacity(player, def, gun) - WeaponReserve.of(gun) - gun.loadedForModel(true));
 		if (count <= 0) return false;
 		int cost = AmmoPressRules.cost(def.id(), kind, count, profile.pressLevel);
 		if (cost == 0 || !Economy.spend(profile, EconomyRules.Currency.SCRAP, cost)) {
@@ -239,10 +313,11 @@ public class AmmoPressBlock extends Block {
 	 * @return {@code false} (with nothing spent) when a full batch does not fit or the
 	 *         balance cannot pay
 	 */
-	public static boolean press(Player player, ItemStack gun, WeaponDefinition def) {
-		if (!(player instanceof ServerPlayer) || WeaponReserve.active(gun) != AmmoKind.DEF) return false;
+	public static boolean press(Player player, GunState gun, WeaponDefinition def) {
+		if (!(player instanceof ServerPlayer) || gun == null || gun.isEmpty()
+				|| WeaponReserve.active(gun) != AmmoKind.DEF) return false;
 		EconomyRules.Press press = GameplayData.economyRules().press();
-		int cap = WeaponReserve.capacity(player, def, gun);
+		int cap = WeaponReserve.capacity(player, def, gun) - gun.loadedForModel(true);
 		int current = WeaponReserve.of(gun);
 		if (cap - current < press.rounds()) {
 			player.sendSystemMessage(Component.literal("备弹空间不足一批（" + current + "/" + cap + "）"));

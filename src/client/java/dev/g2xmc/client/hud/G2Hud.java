@@ -5,10 +5,8 @@ import dev.g2xmc.client.ClientCombat;
 import dev.g2xmc.client.ClientProfile;
 import dev.g2xmc.client.SkillKeyBindings;
 import dev.g2xmc.combat.CombatHandPolicy;
-import dev.g2xmc.combat.GunItem;
 import dev.g2xmc.combat.WeaponLoadout;
 import dev.g2xmc.hud.FieldHudLayout;
-import dev.g2xmc.registry.G2Components;
 import dev.g2xmc.skill.Skills;
 import java.util.List;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElement;
@@ -19,7 +17,6 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.DeathScreen;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.player.Inventory;
-import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 
 /**
@@ -100,19 +97,8 @@ public final class G2Hud implements HudElement {
 			renderCombat(graphics, font, width, height, operator,
 					inventoryReadout(minecraft.player.getInventory()), worldMinute(minecraft.level), minecraft);
 		} else {
-			renderAmmo(graphics, font, minecraft.player.getMainHandItem(), width, height);
 			renderSkills(graphics, font, height);
 		}
-	}
-
-	private void renderAmmo(GuiGraphicsExtractor graphics, Font font, ItemStack held, int width, int height) {
-		if (!(held.getItem() instanceof GunItem gun)) {
-			return;
-		}
-		int rounds = held.getOrDefault(G2Components.MAGAZINE, 0);
-		String text = rounds + " / " + gun.magazine();
-		int color = rounds == 0 ? EMPTY : WHITE;
-		graphics.text(font, text, width - 12 - font.width(text), height - 52, color, true);
 	}
 
 	/** Minecraft's 36 carried slots, excluding equipment and offhand; not a camp storage counter. */

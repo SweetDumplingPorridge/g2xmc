@@ -12,14 +12,13 @@ import dev.g2xmc.attachment.WeaponAttachments;
 import dev.g2xmc.combat.AttachmentEffects;
 import dev.g2xmc.net.CombatSyncPayload;
 import dev.g2xmc.combat.DamageKind;
-import dev.g2xmc.combat.GunItem;
+import dev.g2xmc.combat.GunState;
 import dev.g2xmc.combat.WeaponLoadout;
 import dev.g2xmc.combat.WeaponReserve;
 import dev.g2xmc.combat.WeaponSwap;
 import dev.g2xmc.data.WeaponDefinition;
 import dev.g2xmc.player.PlayerProfile;
 import dev.g2xmc.player.Profiles;
-import dev.g2xmc.registry.G2Components;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.resources.Identifier;
@@ -32,7 +31,6 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
-import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.AABB;
@@ -353,16 +351,19 @@ public final class AyaKit {
 			return;
 		}
 		PlayerProfile profile = Profiles.get(player);
-		ItemStack stack = profile.loadout.get(slot);
-		if (!(stack.getItem() instanceof GunItem gun)) {
+		GunState current = profile.loadout.get(slot);
+		if (current.isEmpty()) {
 			return;
 		}
+		GunState gun = current;
 		WeaponDefinition def = gun.definition();
-		ItemStack updated = stack.copy();
-		AttachmentEffects effects = AttachmentEffects.resolve(def.id(), WeaponAttachments.of(updated));
+		if (def == null) {
+			return;
+		}
+		AttachmentEffects effects = AttachmentEffects.resolve(def.id(), WeaponAttachments.of(gun));
 		int capacity = effects.magazineCapacity(player, def.mc().magazine());
-		int current = Math.max(0, updated.getOrDefault(G2Components.MAGAZINE, 0));
-		int missing = Math.max(0, capacity - current);
+		int magazine = Math.max(0, gun.magazine());
+		int missing = Math.max(0, capacity - magazine);
 		if (missing <= 0) {
 			return;
 		}
@@ -374,14 +375,13 @@ public final class AyaKit {
 		if (rounds <= 0) {
 			return;
 		}
-		if (!WeaponReserve.unlimited(def, slot, updated)) {
-			rounds = Math.min(rounds, WeaponReserve.of(updated));
-			if (rounds <= 0 || !WeaponReserve.withdraw(def, updated, slot, rounds)) {
+		if (!WeaponReserve.unlimited(def, slot, gun)) {
+			rounds = Math.min(rounds, WeaponReserve.of(gun));
+			if (rounds <= 0 || !WeaponReserve.withdraw(def, gun, slot, rounds)) {
 				return;
 			}
 		}
-		updated.set(G2Components.MAGAZINE, current + rounds);
-		profile.loadout = profile.loadout.with(slot, updated);
+		gun.setMagazine(magazine + rounds);
 		CombatSyncPayload.send(player);
 	}
 

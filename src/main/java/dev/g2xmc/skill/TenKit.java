@@ -12,14 +12,13 @@ import dev.g2xmc.combat.AttachmentEffects;
 import dev.g2xmc.combat.CombatState;
 import dev.g2xmc.combat.DamageKind;
 import dev.g2xmc.combat.Downed;
-import dev.g2xmc.combat.GunItem;
+import dev.g2xmc.combat.GunState;
 import dev.g2xmc.combat.WeaponLoadout;
 import dev.g2xmc.combat.WeaponSwap;
 import dev.g2xmc.data.WeaponDefinition;
 import dev.g2xmc.net.CombatSyncPayload;
 import dev.g2xmc.player.PlayerProfile;
 import dev.g2xmc.player.Profiles;
-import dev.g2xmc.registry.G2Components;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -30,7 +29,6 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
-import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
@@ -182,8 +180,8 @@ public final class TenKit {
 		if (WeaponSwap.activeSlot(player) != WeaponLoadout.SIDEARM) {
 			return false;
 		}
-		ItemStack stack = Profiles.get(player).loadout.get(WeaponLoadout.SIDEARM);
-		return stack.getItem() instanceof GunItem gun && REVOLVER_ID.equals(gun.definition().id());
+		GunState gun = Profiles.get(player).loadout.get(WeaponLoadout.SIDEARM);
+		return !gun.isEmpty() && REVOLVER_ID.equals(gun.model());
 	}
 
 	/** True when no conscious other player is nearby; a downed ally does not break solitude. */
@@ -267,8 +265,8 @@ public final class TenKit {
 		if (player == null || !KitTools.is(player, CHARACTER_ID) || slot != WeaponLoadout.SIDEARM) {
 			return false;
 		}
-		ItemStack stack = Profiles.get(player).loadout.get(slot);
-		return stack.getItem() instanceof GunItem gun && REVOLVER_ID.equals(gun.definition().id());
+		GunState gun = Profiles.get(player).loadout.get(slot);
+		return !gun.isEmpty() && REVOLVER_ID.equals(gun.model());
 	}
 
 	/** Ten's step: spends stamina, moves by a clipped distance and grants at most 8 ticks invulnerability. */
@@ -493,15 +491,20 @@ public final class TenKit {
 			return;
 		}
 		PlayerProfile profile = Profiles.get(player);
-		ItemStack stack = profile.loadout.get(WeaponLoadout.SIDEARM);
-		if (!(stack.getItem() instanceof GunItem gun) || !REVOLVER_ID.equals(gun.definition().id())) {
+		GunState current = profile.loadout.get(WeaponLoadout.SIDEARM);
+		if (current.isEmpty() || !REVOLVER_ID.equals(current.model())) {
 			state.refillProgress = 0;
 			return;
 		}
-		WeaponDefinition def = gun.definition();
-		AttachmentEffects effects = AttachmentEffects.resolve(def.id(), WeaponAttachments.of(stack));
+		WeaponDefinition def = current.definition();
+		if (def == null) {
+			state.refillProgress = 0;
+			return;
+		}
+		GunState gun = current;
+		AttachmentEffects effects = AttachmentEffects.resolve(def.id(), WeaponAttachments.of(gun));
 		int capacity = effects.magazineCapacity(player, def.mc().magazine());
-		int rounds = stack.getOrDefault(G2Components.MAGAZINE, 0);
+		int rounds = gun.magazine();
 		if (rounds >= capacity) {
 			state.refillProgress = 0;
 			return;
@@ -512,9 +515,7 @@ public final class TenKit {
 			return;
 		}
 		state.refillProgress = 0;
-		ItemStack updated = stack.copy();
-		updated.set(G2Components.MAGAZINE, Math.min(capacity, rounds + 1));
-		profile.loadout = profile.loadout.with(WeaponLoadout.SIDEARM, updated);
+		gun.setMagazine(Math.min(capacity, rounds + 1));
 		CombatSyncPayload.send(player);
 	}
 

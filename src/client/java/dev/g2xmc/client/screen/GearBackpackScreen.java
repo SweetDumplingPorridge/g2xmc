@@ -156,12 +156,12 @@ public final class GearBackpackScreen extends AbstractContainerScreen<GearBackpa
 			return null;
 		}
 		return switch (outcomes[code - 1]) {
-			case NO_CAPACITY -> Component.literal("未装备扩容装备");
-			case NO_ROOM -> Component.literal("扩容背包已满");
+			case NO_CAPACITY -> Component.translatable("menu.g2xmc.gear_backpack.no_capacity");
+			case NO_ROOM -> Component.translatable("menu.g2xmc.gear_backpack.no_room");
 			case INVENTORY_FULL -> Component.translatable("menu.g2xmc.combat_backpack.pickup.inventory_full");
-			case LOCKED_IN_COMBAT -> Component.literal("战斗中无法使用扩容背包");
-			case EMPTY_SOURCE, EMPTY_STORAGE -> Component.literal("该格为空");
-			case INVALID_SLOT, INVALID_SOURCE, NO_PLAYER -> Component.literal("无法移动该物品");
+			case LOCKED_IN_COMBAT -> Component.translatable("menu.g2xmc.gear_backpack.combat");
+			case EMPTY_SOURCE, EMPTY_STORAGE -> Component.translatable("menu.g2xmc.gear_backpack.empty");
+			case INVALID_SLOT, INVALID_SOURCE, NO_PLAYER -> Component.translatable("menu.g2xmc.gear_backpack.invalid");
 			case STORED, WITHDRAWN -> null;
 		};
 	}

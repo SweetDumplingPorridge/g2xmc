@@ -20,15 +20,12 @@ import net.minecraft.server.level.ServerPlayer;
  * Moving between guns is a draw: {@link #BASE_SWAP_TICKS} scaled by the AGI
  * {@code swap_speed_percent} channel. Anything involving the melee slot reuses
  * vanilla's own attack interval halved, because the melee slot is meant to feel
- * like a vanilla weapon swap (the plan says 切枪 tick 复用原版工具
- * {@code attack_speed}，约攻击间隔一半).
+ * like a vanilla weapon swap.
  *
  * <h2>Why a countdown instead of an absolute tick</h2>
  * The delay is a countdown driven by {@link #tick}, not a {@code gameTime}
  * deadline. Two reasons: a paused single-player game must freeze the draw along
- * with everything else (same rule {@code CooldownClock} uses), and the GameTest
- * level does not advance {@code gameTime}, so a deadline could never be observed
- * as expired in a test.
+ * with everything else, and the GameTest level does not advance {@code gameTime}.
  *
  * <p>The state is session-scoped and server-authoritative: the client only names
  * a slot, the server decides whether the swap is finished.
@@ -42,6 +39,7 @@ public final class WeaponSwap {
 	private static final class Swap {
 		int slot;
 		int remaining;
+		Reload reload;
 
 		Swap(int slot, int remaining) {
 			this.slot = slot;
@@ -116,11 +114,59 @@ public final class WeaponSwap {
 		AimState.clear(player);
 	}
 
-	/** Counts the draw down. Called once per server tick for combat players. */
+	// A draw owns at most one reload. Replacing or clearing the draw also
+	// invalidates its action, even if the player immediately selects the same slot.
+	private record Reload(GunState gun, String character, int ticks, boolean downed) {
+		boolean valid(ServerPlayer player, int slot) {
+			return CombatState.isActive(player.getUUID()) && ActionGate.canReload(player)
+					&& !EmergencyTreatment.busy(player) && !CombatEating.isEating(player)
+					&& !CombatResources.isStunned(player)
+					&& downed == Downed.isDowned(player) && (!downed || slot == WeaponLoadout.SIDEARM)
+					&& !dev.g2xmc.skill.TenKit.blocksReload(player, slot)
+					&& !dev.g2xmc.skill.YukKit.restricted(player)
+					&& character.equals(dev.g2xmc.player.Profiles.get(player).active)
+					&& WeaponSlots.loadout(player).get(slot) == gun;
+		}
+	}
+
+	static void beginReload(ServerPlayer player, int slot) {
+		Swap draw = ACTIVE.get(player.getUUID());
+		if (draw == null || draw.reload != null || !canFire(player, slot)) return;
+		GunState gun = WeaponSlots.loadout(player).get(slot);
+		if (gun.isEmpty() || gun.definition() == null) return;
+		var mc = gun.definition().mc();
+		var effects = AttachmentEffects.resolve(player, gun.model(), gun.attachments());
+		if (gun.magazine() >= effects.magazineCapacity(player, mc.magazine())) return;
+		if (!player.getAbilities().instabuild && !WeaponReserve.unlimited(gun.definition(), slot, gun)
+				&& WeaponReserve.of(gun) == 0) {
+			player.sendOverlayMessage(net.minecraft.network.chat.Component.literal("没有备弹"));
+			return;
+		}
+		int ticks = WeaponActions.reloadTicks(player, mc, effects);
+		var action = new Reload(gun, dev.g2xmc.player.Profiles.get(player).active, ticks, Downed.isDowned(player));
+		if (!action.valid(player, slot)) return;
+		if (ticks <= 0) {
+			WeaponSlots.reload(player, slot);
+		} else {
+			draw.reload = action;
+			player.sendOverlayMessage(net.minecraft.network.chat.Component.literal("换弹中 " + ticks / 20.0 + " s"));
+		}
+	}
+
+	/** Called once per server tick. No delayed callbacks survive a draw change. */
 	public static void tick(ServerPlayer player) {
 		Swap swap = ACTIVE.get(player.getUUID());
-		if (swap != null && swap.remaining > 0) {
-			swap.remaining--;
+		if (swap == null) return;
+		if (swap.remaining > 0) swap.remaining--;
+		Reload action = swap.reload;
+		if (action == null) return;
+		if (!action.valid(player, swap.slot)) {
+			swap.reload = null;
+		} else if (action.ticks() <= 1) {
+			swap.reload = null;
+			WeaponSlots.reload(player, swap.slot);
+		} else {
+			swap.reload = new Reload(action.gun(), action.character(), action.ticks() - 1, action.downed());
 		}
 	}
 
@@ -138,7 +184,7 @@ public final class WeaponSwap {
 	/** True when the draw is finished and {@code slot} is the active one. */
 	public static boolean canFire(ServerPlayer player, int slot) {
 		Swap swap = ACTIVE.get(player.getUUID());
-		return swap != null && swap.slot == slot && swap.remaining <= 0;
+		return swap != null && swap.slot == slot && swap.remaining <= 0 && swap.reload == null;
 	}
 
 	/**
@@ -146,10 +192,9 @@ public final class WeaponSwap {
 	 *
 	 * <p>This must go through {@link WeaponSlots#select} rather than the low-level
 	 * {@link #select}: only that entry sends {@code CombatSyncPayload}, and a slot
-	 * change the client is not told about leaves it firing the old weapon (review
-	 * of 9dbb844). It is also the entry that applies the downed rule, so routing
-	 * through it covers dead and spectator players too -- the previous version fell
-	 * through to the unguarded setter for them.
+	 * change the client is not told about leaves it firing the old weapon. It is
+	 * also the entry that applies the downed rule, so routing through it covers
+	 * dead and spectator players too.
 	 *
 	 * <p>While downed the only reachable slot is the sidearm, so cycling jumps
 	 * straight to it instead of walking onto a main weapon that would be refused.
@@ -163,8 +208,7 @@ public final class WeaponSwap {
 		WeaponLoadout loadout = WeaponSlots.loadout(player);
 		int target;
 		if (ActionGate.canAct(player)) {
-			int current = activeSlot(player);
-			target = loadout.nextOccupied(current, reverse);
+			target = nextOccupied(loadout, activeSlot(player), reverse);
 		} else if (Downed.isDowned(player) && ActionGate.canFire(player)) {
 			// Downed and alive: the sidearm is the only candidate.
 			target = loadout.get(WeaponLoadout.SIDEARM).isEmpty()
@@ -181,6 +225,17 @@ public final class WeaponSwap {
 		return WeaponSlots.select(player, target) ? target : -1;
 	}
 
+	private static int nextOccupied(WeaponLoadout loadout, int current, boolean reverse) {
+		int start = current < 0 ? (reverse ? 0 : -1) : current;
+		for (int step = 1; step <= WeaponLoadout.SIZE; step++) {
+			int candidate = Math.floorMod(start + (reverse ? -step : step), WeaponLoadout.SIZE);
+			if (loadout.occupied(candidate)) {
+				return candidate;
+			}
+		}
+		return -1;
+	}
+
 	/**
 	 * Puts every weapon away, or takes the first one back out.
 	 *
@@ -194,10 +249,8 @@ public final class WeaponSwap {
 	 * @return the new active slot, or -1 when the weapons were sheathed
 	 */
 	public static int toggleHolster(ServerPlayer player) {
-		// A downed player does not change stance (issue #24 final review). Drawing
-		// here used to walk to firstOccupied(), which can be a main weapon -- exactly
-		// the slot ActionGate refuses while downed. The sidearm is reached with C,
-		// which already knows to jump straight to it, so X does nothing at all.
+		// A downed player does not change stance (issue #24 final review). The
+		// sidearm is reached with C, so X does nothing at all.
 		if (Downed.isDowned(player)) {
 			return activeSlot(player);
 		}
@@ -206,13 +259,22 @@ public final class WeaponSwap {
 			AimState.clear(player);
 			return -1;
 		}
-		int first = WeaponSlots.loadout(player).firstOccupied();
+		int first = firstOccupied(WeaponSlots.loadout(player));
 		if (first < 0) {
 			return -1;
 		}
 		// Drawing again is free: the gun was "out" conceptually a moment ago.
 		equip(player, first);
 		return first;
+	}
+
+	private static int firstOccupied(WeaponLoadout loadout) {
+		for (int slot = 0; slot < WeaponLoadout.SIZE; slot++) {
+			if (loadout.occupied(slot)) {
+				return slot;
+			}
+		}
+		return -1;
 	}
 
 	/** True when the player is in combat mode with every weapon put away. */

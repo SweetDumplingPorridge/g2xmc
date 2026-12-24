@@ -64,8 +64,8 @@ public final class GearGoldenGameTest {
 		assertFixed(helper, 302, 19, 1500.0);
 		assertFixed(helper, 303, 19, 2000.0);
 		assertNoFixed(helper, 1, 15);
-		helper.assertFalse(GearFactory.raw(new ItemStack(G2Items.LIGHT_PISTOL)).containsKey(15),
-				"non-catalogue gun must not expose fixed gear channel 15");
+		helper.assertFalse(GearFactory.raw(new ItemStack(G2Items.AMMO_LIGHT)).containsKey(15),
+				"non-catalogue item must not expose fixed gear channel 15");
 		helper.succeed();
 	}
 
@@ -116,8 +116,8 @@ public final class GearGoldenGameTest {
 			helper.assertTrue(probeBefore.equals(state(helper, probe, "bad part unchanged " + badPart)),
 					"out-of-range upgrade must not mutate");
 		}
-		helper.assertFalse(GearFactory.upgrade(new ItemStack(G2Items.LIGHT_PISTOL), 1440),
-				"non-catalogue gun must reject upgrade");
+		helper.assertFalse(GearFactory.upgrade(new ItemStack(G2Items.AMMO_LIGHT), 1440),
+				"non-catalogue item must reject upgrade");
 		helper.assertFalse(GearFactory.upgrade(ItemStack.EMPTY, 1440),
 				"empty stack must reject upgrade");
 		helper.succeed();
@@ -172,9 +172,9 @@ public final class GearGoldenGameTest {
 				"reroll at MAX_REROLLS must be rejected");
 		helper.assertTrue(capped.equals(state(helper, stack, "max reroll unchanged")),
 				"rejected reroll must not mutate");
-		helper.assertFalse(GearFactory.reroll(new ItemStack(G2Items.LIGHT_PISTOL),
+		helper.assertFalse(GearFactory.reroll(new ItemStack(G2Items.AMMO_LIGHT),
 						GearRolls.Mode.FULL, 1L),
-				"non-catalogue gun must reject reroll");
+				"non-catalogue item must reject reroll");
 		helper.assertFalse(GearFactory.reroll(ItemStack.EMPTY, GearRolls.Mode.FULL, 1L),
 				"empty stack must reject reroll");
 		helper.succeed();

@@ -5,11 +5,9 @@ import dev.g2xmc.data.GameplayData;
 import dev.g2xmc.data.WeaponDefinition;
 import dev.g2xmc.player.Economy;
 import dev.g2xmc.player.Profiles;
-import dev.g2xmc.registry.G2Components;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.item.ItemStack;
 
 /**
  * A weapon's reserve: the rounds a reload feeds the magazine from, and the
@@ -24,65 +22,67 @@ import net.minecraft.world.item.ItemStack;
  *   <li>the reserve holds <b>9 magazines</b> by default, and a magazine
  *       attachment must not move that cap (only ammo types or talents may);</li>
  *   <li>reserve rounds can be <b>unloaded</b> back into ammo material, losing 1%
- *       floored with a minimum of one material, and changing a weapon unloads
- *       automatically.</li>
+ *       floored with a minimum of one material.</li>
  * </ul>
  *
- * <p>The count lives in {@link G2Components#AMMO_RESERVE} on the gun stack, so two
- * identical guns have two independent reserves (dual wield) and a reserve
- * travels with the gun through the inventory and the save.
+ * <p>The count lives in {@link GunState#reserve()}, so two identical guns keep
+ * two independent reserves (dual wield) and a reserve travels with the gun
+ * through the armory and the save.
  */
 public final class WeaponReserve {
 	private WeaponReserve() {
 	}
 
-	public static AmmoReserve state(ItemStack stack) {
-		if (stack == null || stack.isEmpty()) return AmmoReserve.EMPTY;
-		AmmoReserve stored = stack.get(G2Components.AMMO_RESERVE);
-		// Old ammo_light meant a standard pistol cartridge, never a tracer.
-		return stored != null ? stored : AmmoReserve.legacy(stack.getOrDefault(G2Components.RESERVE, 0), AmmoKind.DEF);
+	public static AmmoReserve state(GunState gun) {
+		if (gun == null || gun.isEmpty()) return AmmoReserve.EMPTY;
+		AmmoReserve stored = gun.reserve();
+		return stored != null ? stored : AmmoReserve.EMPTY;
 	}
 
-	private static void write(ItemStack stack, AmmoReserve reserve) {
-		stack.set(G2Components.AMMO_RESERVE, reserve);
-		stack.set(G2Components.RESERVE, 0);
+	private static void write(GunState gun, AmmoReserve reserve) {
+		if (gun == null || gun.isEmpty()) return;
+		gun.setReserve(reserve);
 	}
 
-	public static AmmoKind active(ItemStack stack) { return state(stack).active(); }
+	public static AmmoKind active(GunState gun) {
+		return state(gun).active();
+	}
 
-	public static boolean select(ItemStack stack, AmmoKind kind) {
-		if (!(stack.getItem() instanceof GunItem gun)) return false;
-		if (active(stack) == kind) return true;
-		if (stack.getOrDefault(G2Components.MAGAZINE, 0) != 0) return false;
-		if (kind != AmmoKind.DEF && dev.g2xmc.data.AmmoPressRules.cost(gun.definition().id(), kind, 1, 0) == 0)
+	public static boolean select(GunState gun, AmmoKind kind) {
+		if (gun == null || gun.isEmpty() || kind == null) return false;
+		if (active(gun) == kind) return true;
+		if (gun.loadedForModel(false) != 0) return false;
+		WeaponDefinition def = gun.definition();
+		if (def == null) return false;
+		if (kind != AmmoKind.DEF && dev.g2xmc.data.AmmoPressRules.cost(def.id(), kind, 1, 0) == 0)
 			return false;
-		write(stack, state(stack).withActive(kind));
+		write(gun, state(gun).withActive(kind));
 		return true;
 	}
 
-	public static int of(ItemStack stack) {
-		var reserve = state(stack);
+	public static int of(GunState gun) {
+		var reserve = state(gun);
 		return reserve.count(reserve.active());
 	}
 
-	public static void set(ItemStack stack, int rounds) {
-		var reserve = state(stack);
-		write(stack, reserve.withCount(reserve.active(), rounds));
+	public static void set(GunState gun, int rounds) {
+		var reserve = state(gun);
+		write(gun, reserve.withCount(reserve.active(), rounds));
 	}
 
-	public static boolean unlimited(WeaponDefinition def, int slot, ItemStack stack) {
-		return active(stack) == AmmoKind.DEF && unlimited(def, slot);
+	public static boolean unlimited(WeaponDefinition def, int slot, GunState gun) {
+		return active(gun) == AmmoKind.DEF && unlimited(def, slot);
 	}
 
-	public static int capacity(WeaponDefinition def, ItemStack stack) {
-		return baseCapacity(def, stack);
+	public static int capacity(WeaponDefinition def, GunState gun) {
+		return baseCapacity(def, gun);
 	}
 
-	public static int capacity(Player player, WeaponDefinition def, ItemStack stack) {
+	public static int capacity(Player player, WeaponDefinition def, GunState gun) {
 		if (!(player instanceof ServerPlayer serverPlayer)) {
-			return baseCapacity(def, stack);
+			return baseCapacity(def, gun);
 		}
-		return AttachmentEffects.reserveCapacity(serverPlayer, baseCapacity(def, stack));
+		return AttachmentEffects.reserveCapacity(serverPlayer, baseCapacity(def, gun));
 	}
 
 	public static int capacity(Player player, WeaponDefinition def) {
@@ -92,16 +92,16 @@ public final class WeaponReserve {
 		return AttachmentEffects.reserveCapacity(serverPlayer, capacity(def));
 	}
 
-	private static int baseCapacity(WeaponDefinition def, ItemStack stack) {
+	private static int baseCapacity(WeaponDefinition def, GunState gun) {
 		int base = capacity(def);
-		return active(stack) == AmmoKind.NS ? base + def.mc().magazine() : base;
+		return active(gun) == AmmoKind.NS ? base + def.mc().magazine() : base;
 	}
 
 	/**
 	 * Reserve capacity for a weapon definition.
 	 *
 	 * <p>Computed from the definition's <b>base</b> magazine, never from the
-	 * stack's current magazine: the owner's ruling is that swapping in a larger or
+	 * gun's current magazine: the owner's ruling is that swapping in a larger or
 	 * shorter magazine attachment must not change the reserve, and the definition
 	 * is the only value that cannot be moved by attachments.
 	 */
@@ -112,7 +112,7 @@ public final class WeaponReserve {
 	/**
 	 * Whether this slot's reserve never depletes.
 	 *
-	 * @param slot the combat weapon slot, or a negative value for the held-item path
+	 * @param slot the combat weapon slot, or a negative value for direct calls
 	 */
 	public static boolean unlimited(WeaponDefinition def, int slot) {
 		if (slot == WeaponLoadout.SIDEARM) {
@@ -185,12 +185,11 @@ public final class WeaponReserve {
 	/**
 	 * Unloads a gun's reserve into ammo material (scrap points).
 	 *
-	 * <p>Used by two paths that must agree: the automatic unload when a weapon
-	 * leaves its slot (owner's ruling: 更换枪械时自动退弹) and the manual unload at
-	 * the press. The reserve is zeroed, so a second unload is a no-op rather than a
-	 * second payout.
+	 * <p>Used by the manual unload at the press. Stowing a gun into the armory
+	 * returns rounds to the player's reserve without this loss. The reserve is
+	 * zeroed, so a second unload is a no-op rather than a second payout.
 	 */
-	public static Unloaded unload(ServerPlayer player, ItemStack gun) {
+	public static Unloaded unload(ServerPlayer player, GunState gun) {
 		var reserve = state(gun);
 		int rounds = 0;
 		int returned = 0;
@@ -215,39 +214,39 @@ public final class WeaponReserve {
 	}
 
 	/**
-	 * Adds rounds to the stack's reserve, capped at capacity.
+	 * Adds rounds to the gun's reserve, capped at capacity.
 	 *
 	 * <p>Capping happens here rather than at the caller so no path (press, unload,
 	 * command, test) can push a reserve past the cap and make the value meaningless.
 	 *
 	 * @return how many rounds were actually stored
 	 */
-	public static int add(ItemStack stack, WeaponDefinition def, int rounds) {
-		if (rounds <= 0 || stack == null || stack.isEmpty()) {
+	public static int add(GunState gun, WeaponDefinition def, int rounds) {
+		if (rounds <= 0 || gun == null || gun.isEmpty()) {
 			return 0;
 		}
-		return add(stack, rounds, capacity(def, stack));
+		return add(gun, rounds, capacity(def, gun));
 	}
 
-	public static int add(Player player, ItemStack stack, WeaponDefinition def, int rounds) {
-		if (rounds <= 0 || stack == null || stack.isEmpty()) {
+	public static int add(Player player, GunState gun, WeaponDefinition def, int rounds) {
+		if (rounds <= 0 || gun == null || gun.isEmpty()) {
 			return 0;
 		}
-		return add(stack, rounds, capacity(player, def, stack));
+		return add(gun, rounds, capacity(player, def, gun));
 	}
 
-	private static int add(ItemStack stack, int rounds, int cap) {
-		int current = of(stack);
-		int stored = Math.min(rounds, Math.max(0, cap - current));
+	private static int add(GunState gun, int rounds, int cap) {
+		int current = of(gun);
+		int stored = Math.min(rounds, Math.max(0, cap - current - gun.loadedForModel(true)));
 		if (stored > 0) {
-			set(stack, current + stored);
+			set(gun, current + stored);
 		}
 		return stored;
 	}
 
 	/** Rounds the reload can draw; {@code unlimited} reserves never decrease. */
-	public static int withdrawable(WeaponDefinition def, ItemStack stack, int slot) {
-		return unlimited(def, slot, stack) ? def.mc().magazine() : of(stack);
+	public static int withdrawable(WeaponDefinition def, GunState gun, int slot) {
+		return unlimited(def, slot, gun) ? def.mc().magazine() : of(gun);
 	}
 
 	/**
@@ -255,34 +254,34 @@ public final class WeaponReserve {
 	 *
 	 * @return {@code false} (and no change) when the reserve cannot cover it
 	 */
-	public static boolean withdraw(WeaponDefinition def, ItemStack stack, int slot, int rounds) {
+	public static boolean withdraw(WeaponDefinition def, GunState gun, int slot, int rounds) {
 		if (rounds <= 0) {
 			return true;
 		}
-		if (unlimited(def, slot, stack)) {
+		if (unlimited(def, slot, gun)) {
 			return true;
 		}
-		int current = of(stack);
+		int current = of(gun);
 		if (current < rounds) {
 			return false;
 		}
-		set(stack, current - rounds);
+		set(gun, current - rounds);
 		return true;
 	}
 
 	/** One-line diagnostic, e.g. {@code 备弹 18/108}. */
-	public static String describe(WeaponDefinition def, ItemStack stack, int slot) {
-		if (unlimited(def, slot, stack)) {
+	public static String describe(WeaponDefinition def, GunState gun, int slot) {
+		if (unlimited(def, slot, gun)) {
 			return "备弹 无限";
 		}
-		return active(stack).id() + " 备弹 " + of(stack) + "/" + capacity(def, stack);
+		return active(gun).id() + " 备弹 " + of(gun) + "/" + capacity(def, gun);
 	}
 
-	public static String describe(Player player, WeaponDefinition def, ItemStack stack, int slot) {
-		if (unlimited(def, slot, stack)) {
+	public static String describe(Player player, WeaponDefinition def, GunState gun, int slot) {
+		if (unlimited(def, slot, gun)) {
 			return "备弹 无限";
 		}
-		return active(stack).id() + " 备弹 " + of(stack) + "/" + capacity(player, def, stack);
+		return active(gun).id() + " 备弹 " + of(gun) + "/" + capacity(player, def, gun);
 	}
 
 	/** Convenience for callers that only have the rules object (tests). */

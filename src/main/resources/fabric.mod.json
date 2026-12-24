@@ -107,6 +107,8 @@
       "dev.g2xmc.combat.TacticalVaultGameTest",
       "dev.g2xmc.combat.CombatRidingGameTest",
       "dev.g2xmc.combat.DodgeWindowGameTest",
+      "dev.g2xmc.gametest.ArmoryServiceGameTest",
+      "dev.g2xmc.gametest.AmmoPressGunStateGameTest",
       "dev.g2xmc.combat.EquippedBonusesGameTest",
       "dev.g2xmc.workstation.ArmorStationActionsGameTest",
       "dev.g2xmc.block.CommissionBoardBoundaryGameTest",

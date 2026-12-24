@@ -3,7 +3,6 @@ package dev.g2xmc.combat;
 import dev.g2xmc.event.G2Events;
 import dev.g2xmc.gametest.MockConnection;
 import dev.g2xmc.net.CombatActionPayload;
-import dev.g2xmc.registry.G2Items;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -12,7 +11,6 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityTypes;
-import net.minecraft.world.item.ItemStack;
 
 /**
  * Riding and combat mode are mutually exclusive.
@@ -96,7 +94,7 @@ public final class CombatRidingGameTest {
 		Entity boat = null;
 		Entity minecart = null;
 		try {
-			helper.assertTrue(WeaponSlots.assign(player, 0, new ItemStack(G2Items.LIGHT_PISTOL)),
+			helper.assertTrue(WeaponSlots.assign(player, 0, GunState.create("light_pistol")),
 					"assign fixture");
 			helper.assertTrue(WeaponSlots.setCombat(player, true), "enter combat fixture");
 			helper.assertTrue(CombatInteractionLock.stanceOf(player)
@@ -153,15 +151,15 @@ public final class CombatRidingGameTest {
 			CombatState.set(player.getUUID(), true);
 			CombatSession.enter(player);
 			CombatResources.refill(player, true);
-			helper.assertTrue(WeaponSlots.assign(player, 0, new ItemStack(G2Items.LIGHT_PISTOL)),
+			helper.assertTrue(WeaponSlots.assign(player, 0, GunState.create("light_pistol")),
 					"weapon fixture");
 			helper.assertTrue(CombatResources.spendStamina(player, 1.0),
 					"stamina spend fixture");
 
 			double staminaBefore = CombatResources.stamina(player);
 			long readyBefore = CombatResources.staminaReadyAt(player);
-			ItemStack weaponBefore = WeaponSlots.loadout(player).get(0);
-			int weaponCount = weaponBefore.getCount();
+			GunState weaponBefore = WeaponSlots.loadout(player).get(0);
+			int weaponCount = weaponBefore.magazine();
 			helper.assertTrue(CombatState.isActive(player.getUUID()), "precondition: active");
 			helper.assertTrue(CombatSession.inSession(player), "precondition: session");
 
@@ -175,8 +173,8 @@ public final class CombatRidingGameTest {
 					"refused exit must not reset stamina");
 			helper.assertTrue(CombatResources.staminaReadyAt(player) == readyBefore,
 					"refused exit must not reset the stamina recovery timer");
-			helper.assertTrue(WeaponSlots.loadout(player).get(0).getItem() == weaponBefore.getItem()
-					&& WeaponSlots.loadout(player).get(0).getCount() == weaponCount,
+			helper.assertTrue(WeaponSlots.loadout(player).get(0).id().equals(weaponBefore.id())
+					&& WeaponSlots.loadout(player).get(0).magazine() == weaponCount,
 					"refused exit must not reset or replace the weapon slot");
 
 			player.stopRiding();

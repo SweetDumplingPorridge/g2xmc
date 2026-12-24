@@ -70,6 +70,8 @@ public final class PlayerProfile {
 	/** ECO_bullet equivalent, kept as a counter next to the item form. */
 	public long scrap;
 	public int pressLevel;
+	/** Workstation UI choice only, never persisted. */
+	public transient int pressTarget = -1;
 	/**
 	 * Settlement ids this player has already been charged for.
 	 *
@@ -180,13 +182,15 @@ public final class PlayerProfile {
 		}
 	};
 
+	private static final WeaponLoadout DEFAULT_LOADOUT = WeaponLoadout.empty();
+
 	private static final Codec<PlayerProfile> RECORD = RecordCodecBuilder.<PlayerProfile>create(instance -> instance.group(
 			Codec.INT.optionalFieldOf("schema", UNVERSIONED_SCHEMA).forGetter(p -> p.schemaVersion),
 			Codec.STRING.optionalFieldOf("active", "aya").forGetter(p -> p.active),
 			Codec.unboundedMap(Codec.STRING, CharacterState.CODEC)
 					.optionalFieldOf("characters", Map.of())
 					.forGetter(p -> p.characters),
-			WeaponLoadout.CODEC.optionalFieldOf("loadout", WeaponLoadout.empty()).forGetter(p -> p.loadout),
+			WeaponLoadout.CODEC.optionalFieldOf("loadout", DEFAULT_LOADOUT).forGetter(p -> p.loadout),
 			Codec.INT.optionalFieldOf("ascension", 0).forGetter(p -> p.ascension),
 			Codec.LONG.optionalFieldOf("credits", 0L).forGetter(p -> p.credits),
 			Codec.LONG.optionalFieldOf("tech", 0L).forGetter(p -> p.tech),
@@ -251,7 +255,7 @@ public final class PlayerProfile {
 		profile.schemaVersion = migratedSchema(schema);
 		profile.active = active;
 		profile.characters.putAll(characters);
-		profile.loadout = loadout;
+		profile.loadout = loadout == DEFAULT_LOADOUT ? WeaponLoadout.empty() : loadout;
 		profile.ascension = ascension;
 		profile.credits = credits;
 		profile.tech = tech;

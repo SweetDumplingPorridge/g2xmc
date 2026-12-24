@@ -62,6 +62,7 @@ public final class G2xmcClient implements ClientModInitializer {
 		MenuScreens.register(dev.g2xmc.equipment.GearBackpackMenu.TYPE, dev.g2xmc.client.screen.GearBackpackScreen::new);
 		MenuScreens.register(dev.g2xmc.equipment.GearMenu.TYPE, dev.g2xmc.client.screen.GearScreen::new);
 		ClientVanillaArmorEntryNetwork.register();
+		ClientAttachments.ensureInit();
 		dev.g2xmc.workstation.WorkstationClient.init();
 		CombatBackpackInput.init();
 		InventoryEmergencySlotClient.init();

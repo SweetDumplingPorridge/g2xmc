@@ -6,7 +6,8 @@ import java.util.Map;
 import java.util.WeakHashMap;
 
 import dev.g2xmc.G2xmc;
-import dev.g2xmc.combat.GunItem;
+import dev.g2xmc.combat.AmmoKind;
+import dev.g2xmc.combat.GunState;
 import dev.g2xmc.combat.WeaponLoadout;
 import dev.g2xmc.combat.WeaponReserve;
 import dev.g2xmc.player.Profiles;
@@ -83,12 +84,23 @@ public record WeaponHudPayload(List<Slot> slots) implements CustomPacketPayload 
 	public static WeaponHudPayload of(WeaponLoadout loadout) {
 		List<Slot> slots = new ArrayList<>(WeaponLoadout.SIZE);
 		for (int i = 0; i < WeaponLoadout.SIZE; i++) {
-			ItemStack stack = loadout.get(i);
+			ItemStack melee = loadout.melee();
 			int reserve = RESERVE_NOT_APPLICABLE;
-			if (stack.getItem() instanceof GunItem gun) {
-				reserve = WeaponReserve.unlimited(gun.definition(), i, stack) ? RESERVE_UNLIMITED : WeaponReserve.of(stack);
+			Identifier visual = null;
+			if (i == WeaponLoadout.MELEE) {
+				if (!melee.isEmpty()) {
+					visual = BuiltInRegistries.ITEM.getKey(melee.getItem());
+				}
+			} else {
+				GunState gun = loadout.get(i);
+				if (!gun.isEmpty()) {
+					var ammo = gun.reserve();
+					reserve = ammo.active() == AmmoKind.DEF
+							&& WeaponReserve.unlimited(gun.definition(), i)
+							? RESERVE_UNLIMITED : ammo.count(ammo.active());
+					visual = G2xmc.id(gun.model());
+				}
 			}
-			Identifier visual = stack.isEmpty() ? null : BuiltInRegistries.ITEM.getKey(stack.getItem());
 			// A long identifier from another mod must not prevent reporting ammo.
 			if (visual != null && visual.toString().length() > MAX_ITEM_ID_CHARS) {
 				visual = null;

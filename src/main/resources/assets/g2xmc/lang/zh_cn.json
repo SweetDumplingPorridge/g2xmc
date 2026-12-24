@@ -1,4 +1,9 @@
 {
+	"menu.g2xmc.gear_backpack.invalid": "无法移动该物品",
+	"menu.g2xmc.gear_backpack.empty": "该格为空",
+	"menu.g2xmc.gear_backpack.combat": "战斗中无法使用扩容背包",
+	"menu.g2xmc.gear_backpack.no_room": "扩容背包已满",
+	"menu.g2xmc.gear_backpack.no_capacity": "未装备扩容装备",
 	"menu.g2xmc.combat_backpack.emergency.empty": "左键选中背包格装入",
 	"menu.g2xmc.combat_backpack.emergency.ready": "左键或空格交换",
 	"menu.g2xmc.combat_backpack.emergency.armed": "点击背包格交换",
@@ -357,7 +362,7 @@
 	"guide.g2xmc.test_gear.title": "枪械与技能试玩",
 	"guide.g2xmc.test_gear.body": "管理员可用 /g2 kit 领测试补给，用 /g2 gear open 检查装备。退出战斗后在背包点击装备按钮穿戴。测试护符放第 12 格，与三件野战护甲组成四件套。手持护符不提供属性。",
 	"guide.g2xmc.ammo.title": "回收和造弹",
-	"guide.g2xmc.ammo.body": "标准铸造用 3 原料换 6 发备弹。在弹药台双手持纸可升级。清空弹匣后主手拿枪、副手拿纸切弹种，副手拿木棍可造散装子弹。",
+	"guide.g2xmc.ammo.body": "标准铸造用 3 原料换 6 发备弹。在弹药台双手持纸可升级。主手拿纸、副手空时选携带槽。清空同型号弹匣后主手空、副手拿纸切弹种，副手拿木棍可造散装子弹。",
 	"guide.g2xmc.gear.title": "完整装备养成",
 	"guide.g2xmc.gear.body": "第 5 格共用头盔、兜帽和外套。刀在第 4 格，护盾发生器在第 7 格。在装备页打开扩容背包，右键存入、左键取出。卸下扩容装备后仍可取回超出容量的物品。",
 	"guide.g2xmc.economy.title": "市场和每日委托",

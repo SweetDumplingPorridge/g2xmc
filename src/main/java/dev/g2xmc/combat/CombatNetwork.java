@@ -47,7 +47,7 @@ public final class CombatNetwork {
 						|| (Downed.isDowned(player) && WeaponLoadout.isMain(slot))) {
 					return;
 				}
-				WeaponSlots.reload(player, slot);
+				WeaponSwap.beginReload(player, slot);
 			}
 			// ADS is the one part of firing the design denies while downed.
 			case CombatActionPayload.AIM -> {
@@ -62,11 +62,6 @@ public final class CombatNetwork {
 			case CombatActionPayload.TOGGLE -> {
 				if (ActionGate.canAct(player)) {
 					WeaponSlots.toggleCombat(player);
-				}
-			}
-			case CombatActionPayload.ASSIGN_HELD -> {
-				if (ActionGate.canAct(player)) {
-					WeaponSlots.assignHeld(player, slot);
 				}
 			}
 			// Sheathing is a stance change, so it belongs with the normal-mode

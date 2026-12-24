@@ -47,7 +47,8 @@ public final class ShieldRules {
 		if (player == null) {
 			return DEFAULT;
 		}
-		return ruleForId(ShieldGenerator.installedModelId(player));
+		int id = ShieldGenerator.installedModelId(player);
+		return dev.g2xmc.config.ServerConfig.current().generators().getOrDefault(id, ruleForId(id));
 	}
 
 	public static Rule ruleFor(ItemStack stack) {
@@ -75,38 +76,42 @@ public final class ShieldRules {
 			if (!generators.isJsonObject()) {
 				throw new IllegalStateException("gear_adaptation generators must be an object");
 			}
-			Map<Integer, Rule> result = new LinkedHashMap<>();
-			for (Map.Entry<String, JsonElement> entry : generators.getAsJsonObject().entrySet()) {
-				int id;
-				try {
-					id = Integer.parseInt(entry.getKey());
-				} catch (NumberFormatException failure) {
-					throw new IllegalStateException("Invalid generator id " + entry.getKey(), failure);
-				}
-				if (id < 1 || id > 666 || !entry.getValue().isJsonObject()) {
-					throw new IllegalStateException("Invalid generator rule " + entry.getKey());
-				}
-				JsonObject row = entry.getValue().getAsJsonObject();
-				JsonElement protection = row.get("breakProtection");
-				if (protection == null || !protection.isJsonPrimitive()
-						|| !protection.getAsJsonPrimitive().isBoolean()) {
-					throw new IllegalStateException("Generator " + id + " is missing breakProtection");
-				}
-				Double delay = null;
-				JsonElement delayElement = row.get("rechargeDelaySeconds");
-				if (delayElement != null && !delayElement.isJsonNull()) {
-					if (!delayElement.isJsonPrimitive()
-							|| !delayElement.getAsJsonPrimitive().isNumber()) {
-						throw new IllegalStateException(
-								"Generator " + id + " has invalid rechargeDelaySeconds");
-					}
-					delay = delayElement.getAsDouble();
-				}
-				result.put(id, new Rule(protection.getAsBoolean(), delay));
-			}
-			return Map.copyOf(result);
+			return parse(generators.getAsJsonObject());
 		} catch (IOException error) {
 			throw new IllegalStateException("Cannot read " + RESOURCE, error);
 		}
+	}
+
+	public static Map<Integer, Rule> parse(JsonObject generators) {
+		Map<Integer, Rule> result = new LinkedHashMap<>();
+		for (Map.Entry<String, JsonElement> entry : generators.entrySet()) {
+			int id;
+			try {
+				id = Integer.parseInt(entry.getKey());
+			} catch (NumberFormatException failure) {
+				throw new IllegalStateException("Invalid generator id " + entry.getKey(), failure);
+			}
+			if (id < 1 || id > 666 || !entry.getValue().isJsonObject()) {
+				throw new IllegalStateException("Invalid generator rule " + entry.getKey());
+			}
+			JsonObject row = entry.getValue().getAsJsonObject();
+			JsonElement protection = row.get("breakProtection");
+			if (protection == null || !protection.isJsonPrimitive()
+					|| !protection.getAsJsonPrimitive().isBoolean()) {
+				throw new IllegalStateException("Generator " + id + " is missing breakProtection");
+			}
+			Double delay = null;
+			JsonElement delayElement = row.get("rechargeDelaySeconds");
+			if (delayElement != null && !delayElement.isJsonNull()) {
+				if (!delayElement.isJsonPrimitive()
+						|| !delayElement.getAsJsonPrimitive().isNumber()) {
+					throw new IllegalStateException(
+							"Generator " + id + " has invalid rechargeDelaySeconds");
+				}
+				delay = delayElement.getAsDouble();
+			}
+			result.put(id, new Rule(protection.getAsBoolean(), delay));
+		}
+		return Map.copyOf(result);
 	}
 }

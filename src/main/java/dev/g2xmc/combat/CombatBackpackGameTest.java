@@ -6,7 +6,7 @@ import dev.g2xmc.loot.S08FoodItem;
 import dev.g2xmc.net.CombatActionPayload;
 import dev.g2xmc.player.EmergencySlot;
 import dev.g2xmc.player.Profiles;
-import dev.g2xmc.registry.G2Components;
+
 import dev.g2xmc.registry.G2Items;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -401,8 +401,8 @@ public final class CombatBackpackGameTest {
 			helper.assertTrue(bandage != null, "precondition: bandage item exists");
 			player.getInventory().setItem(20, new ItemStack(bandage, 2));
 			helper.assertTrue(EmergencySlot.swap(player, 20), "precondition: emergency slot holds a bandage");
-			ItemStack gun = new ItemStack(G2Items.LIGHT_PISTOL);
-			gun.set(G2Components.MAGAZINE, 1);
+			GunState gun = GunState.create("light_pistol");
+			gun.setMagazine(1);
 			WeaponReserve.set(gun, 2);
 			helper.assertTrue(WeaponSlots.assign(player, 1, gun), "precondition: slot 1 holds a pistol");
 			player.getInventory().setItem(9, new ItemStack(Items.BREAD, 2));
@@ -413,8 +413,8 @@ public final class CombatBackpackGameTest {
 			helper.assertFalse(EmergencyTreatment.busy(player), "T must be refused while eating");
 			helper.assertFalse(WeaponSlots.fire(player, 1), "fire must be refused while eating");
 			helper.assertFalse(WeaponSlots.reload(player, 1), "reload must be refused while eating");
-			ItemStack unchanged = Profiles.get(player).loadout.get(1);
-			helper.assertTrue(unchanged.getOrDefault(G2Components.MAGAZINE, -1) == 1
+			GunState unchanged = Profiles.get(player).loadout.get(1);
+			helper.assertTrue(unchanged.magazine() == 1
 							&& WeaponReserve.of(unchanged) == 2,
 					"refused fire and reload must leave the gun unchanged");
 			for (int left = CombatEating.remainingTicks(player); left > 0; left--) CombatEating.tick(player);

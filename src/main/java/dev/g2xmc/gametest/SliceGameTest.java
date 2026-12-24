@@ -6,8 +6,10 @@ import dev.g2xmc.block.AmmoPressBlock;
 import dev.g2xmc.block.MarkerBlockEntity;
 import dev.g2xmc.character.Characters;
 import dev.g2xmc.combat.BossBars;
-import dev.g2xmc.combat.GunItem;
+import dev.g2xmc.combat.ExclusiveSidearms;
+import dev.g2xmc.combat.GunState;
 import dev.g2xmc.combat.NecromorphConversion;
+import dev.g2xmc.combat.WeaponLoadout;
 import dev.g2xmc.combat.WeaponReserve;
 import dev.g2xmc.config.ServerConfig;
 import dev.g2xmc.data.GameplayData;
@@ -78,30 +80,23 @@ import net.minecraft.world.phys.Vec3;
 public final class SliceGameTest {
 	@GameTest(maxTicks = 40)
 	public void itemsAreRegistered(GameTestHelper helper) {
-		if (BuiltInRegistries.ITEM.get(G2xmc.id("light_pistol")) == null) {
-			throw new AssertionError("light_pistol missing from registry");
+		if (BuiltInRegistries.ITEM.get(G2xmc.id("light_pistol")).isPresent()) {
+			throw new AssertionError("light_pistol must not be a registered item");
 		}
-		if (BuiltInRegistries.ITEM.get(G2xmc.id("ammo_light")) == null) {
+		if (BuiltInRegistries.ITEM.get(G2xmc.id("ammo_light")).isEmpty()) {
 			throw new AssertionError("ammo_light missing from registry");
 		}
-		if (BuiltInRegistries.BLOCK.get(G2xmc.id("marker")) == null) {
+		if (BuiltInRegistries.BLOCK.get(G2xmc.id("marker")).isEmpty()) {
 			throw new AssertionError("marker block missing from registry");
 		}
-		if (G2Items.LIGHT_PISTOL == null) {
-			throw new AssertionError("static item field not initialised");
-		}
-		// The item is only a carrier: both its own capacity and the default stack
-		// component must come from weapons.json, not from hard-coded numbers.
-		if (!(G2Items.LIGHT_PISTOL instanceof GunItem gun)) {
-			throw new AssertionError("light_pistol must be a GunItem");
+		GunState fresh = GunState.create("light_pistol");
+		if (fresh.isEmpty() || !"light_pistol".equals(fresh.model())
+				|| fresh.origin() != GunState.Origin.DEBUG || fresh.magazine() != 0) {
+			throw new AssertionError("GunState.create must make an empty DEBUG gun");
 		}
 		int definitionMagazine = GameplayData.weapon("light_pistol").mc().magazine();
-		if (gun.magazine() != definitionMagazine) {
-			throw new AssertionError("light_pistol must read its magazine from the weapon definition");
-		}
-		ItemStack pistol = new ItemStack(G2Items.LIGHT_PISTOL);
-		if (pistol.getOrDefault(G2Components.MAGAZINE, -1) != definitionMagazine) {
-			throw new AssertionError("default magazine component must match the weapon definition");
+		if (fresh.definition().mc().magazine() != definitionMagazine) {
+			throw new AssertionError("a gun must read its magazine from the weapon definition");
 		}
 		helper.succeed();
 	}
@@ -204,11 +199,12 @@ public final class SliceGameTest {
 		helper.assertTrue(profile.tech == 0 && profile.pressLevel == 1,
 				"one upgrade must spend exactly 3500 tech");
 		player.setItemSlot(net.minecraft.world.entity.EquipmentSlot.OFFHAND, ItemStack.EMPTY);
-		var gun = new ItemStack(G2Items.gunItem("ar"));
-		gun.set(G2Components.MAGAZINE, 0);
-		gun.set(G2Components.RESERVE, 0);
-		player.setItemSlot(net.minecraft.world.entity.EquipmentSlot.MAINHAND, gun);
-		state.useItemOn(gun, helper.getLevel(), player, hand, hit);
+		GunState gun = GunState.create("ar");
+		gun.setMagazine(0);
+		WeaponReserve.set(gun, 0);
+		player.setItemSlot(net.minecraft.world.entity.EquipmentSlot.MAINHAND, ItemStack.EMPTY);
+		helper.assertTrue(AmmoPressBlock.press(player, gun, GameplayData.weapon("ar")),
+				"an ordinary player must still get the 3-to-6 press");
 		helper.assertTrue(WeaponReserve.active(gun) == dev.g2xmc.combat.AmmoKind.DEF
 						&& WeaponReserve.of(gun) == 6 && profile.scrap == 0,
 				"ordinary players can still use the basic 3-to-6 transaction");
@@ -221,11 +217,12 @@ public final class SliceGameTest {
 		var profile = Profiles.get(player);
 		profile.tech = 17500;
 		profile.scrap = 15;
-		var gun = new ItemStack(G2Items.gunItem("ar"));
-		gun.set(G2Components.RESERVE, 5);
+		GunState gun = GunState.create("ar");
+		gun.setMagazine(gun.definition().mc().magazine());
+		WeaponReserve.set(gun, 5);
 		var ap = dev.g2xmc.combat.AmmoKind.AP;
 		helper.assertTrue(!WeaponReserve.select(gun, ap), "never relabel a loaded magazine");
-		gun.set(G2Components.MAGAZINE, 0);
+		gun.setMagazine(0);
 		helper.assertTrue(WeaponReserve.select(gun, ap), "AP compatible");
 		helper.assertTrue(AmmoPressBlock.cast(player, gun, false) && profile.scrap == 0, "ceil paid");
 		helper.assertTrue(!AmmoPressBlock.cast(player, gun, false) && WeaponReserve.of(gun) == 6, "no free cast");
@@ -246,8 +243,8 @@ public final class SliceGameTest {
 		WeaponDefinition def = GameplayData.weapon("light_pistol");
 		int batch = GameplayData.economyRules().press().rounds();
 		int cost = GameplayData.economyRules().press().scrapCost();
-		ItemStack gun = new ItemStack(G2Items.LIGHT_PISTOL);
-		gun.set(G2Components.MAGAZINE, 0);
+		GunState gun = GunState.create("light_pistol");
+		gun.setMagazine(0);
 
 		helper.assertTrue(AmmoPressBlock.press(player, gun, def), "the press should accept 9 scrap");
 		helper.assertTrue(WeaponReserve.of(gun) == batch,
@@ -277,7 +274,7 @@ public final class SliceGameTest {
 		profile.scrap = 30;
 
 		WeaponDefinition def = GameplayData.weapon("light_pistol");
-		ItemStack gun = new ItemStack(G2Items.LIGHT_PISTOL);
+		GunState gun = GunState.create("light_pistol");
 		WeaponReserve.set(gun, WeaponReserve.capacity(def));
 
 		helper.assertFalse(AmmoPressBlock.press(player, gun, def),
@@ -656,9 +653,9 @@ public final class SliceGameTest {
 		useOrdinaryGunCharacter(player);
 		player.getInventory().clearContent();
 
-		ItemStack pistol = new ItemStack(G2Items.LIGHT_PISTOL);
+		GunState pistol = GunState.create("light_pistol");
 		int magazine = GameplayData.weapon("light_pistol").mc().magazine();
-		pistol.set(G2Components.MAGAZINE, magazine);
+		pistol.setMagazine(magazine);
 
 		helper.assertTrue(dev.g2xmc.combat.WeaponSlots.assign(player, 0, pistol),
 				"assign() rejected a valid gun");
@@ -676,7 +673,7 @@ public final class SliceGameTest {
 		helper.assertTrue(dev.g2xmc.combat.WeaponSlots.fire(player, 0), "the first shot should fire");
 		helper.assertFalse(dev.g2xmc.combat.WeaponSlots.fire(player, 0),
 				"a second shot in the same tick must be refused by the fire-rate gate");
-		helper.assertTrue(Profiles.get(player).loadout.get(0).getOrDefault(G2Components.MAGAZINE, -1) == magazine - 1,
+		helper.assertTrue(Profiles.get(player).loadout.get(0).magazine() == magazine - 1,
 				"the magazine count must be persisted back into the slot");
 		helper.succeed();
 	}
@@ -699,27 +696,27 @@ public final class SliceGameTest {
 
 		WeaponDefinition def = GameplayData.weapon("light_pistol");
 		int magazine = def.mc().magazine();
-		ItemStack pistol = new ItemStack(G2Items.LIGHT_PISTOL);
-		pistol.set(G2Components.MAGAZINE, 0);
+		GunState pistol = GunState.create("light_pistol");
+		pistol.setMagazine(0);
 		WeaponReserve.set(pistol, 0);
 		helper.assertTrue(dev.g2xmc.combat.WeaponSlots.assign(player, 1, pistol),
 				"assign() rejected a valid gun");
 
 		helper.assertFalse(dev.g2xmc.combat.WeaponSlots.reload(player, 1),
 				"reload must fail with an empty reserve");
-		helper.assertTrue(Profiles.get(player).loadout.get(1).getOrDefault(G2Components.MAGAZINE, -1) == 0,
+		helper.assertTrue(Profiles.get(player).loadout.get(1).magazine() == 0,
 				"a refused reload must leave the magazine empty");
 
 		// Two magazines in reserve: one is drawn, one remains.
-		ItemStack stocked = new ItemStack(G2Items.LIGHT_PISTOL);
-		stocked.set(G2Components.MAGAZINE, 0);
+		GunState stocked = GunState.create("light_pistol");
+		stocked.setMagazine(0);
 		WeaponReserve.set(stocked, 2 * magazine);
 		helper.assertTrue(dev.g2xmc.combat.WeaponSlots.assign(player, 1, stocked),
 				"assign() rejected the stocked gun");
 		helper.assertTrue(dev.g2xmc.combat.WeaponSlots.reload(player, 1),
 				"reload should succeed with a stocked reserve");
-		ItemStack racked = Profiles.get(player).loadout.get(1);
-		helper.assertTrue(racked.getOrDefault(G2Components.MAGAZINE, -1) == magazine,
+		GunState racked = Profiles.get(player).loadout.get(1);
+		helper.assertTrue(racked.magazine() == magazine,
 				"the magazine must be full after reloading");
 		helper.assertTrue(WeaponReserve.of(racked) == magazine,
 				"the reload must draw exactly one magazine, reserve is " + WeaponReserve.of(racked));
@@ -742,29 +739,29 @@ public final class SliceGameTest {
 
 		WeaponDefinition def = GameplayData.weapon("light_pistol");
 		int magazine = def.mc().magazine();
-		ItemStack pistol = new ItemStack(G2Items.LIGHT_PISTOL);
-		pistol.set(G2Components.MAGAZINE, magazine - 1);
+		GunState pistol = GunState.create("light_pistol");
+		pistol.setMagazine(magazine - 1);
 		WeaponReserve.set(pistol, 0);
 		helper.assertTrue(dev.g2xmc.combat.WeaponSlots.assign(player, 1, pistol),
 				"assign() rejected a valid gun");
 		helper.assertFalse(dev.g2xmc.combat.WeaponSlots.reload(player, 1),
 				"a reload with an empty reserve must be refused");
-		ItemStack refused = Profiles.get(player).loadout.get(1);
-		helper.assertTrue(refused.getOrDefault(G2Components.MAGAZINE, -1) == magazine - 1,
+		GunState refused = Profiles.get(player).loadout.get(1);
+		helper.assertTrue(refused.magazine() == magazine - 1,
 				"a refused reload must leave the magazine as it was");
 		helper.assertTrue(WeaponReserve.of(refused) == 0,
 				"a refused reload must not move rounds, reserve is " + WeaponReserve.of(refused));
 
 		// One missing round, two in reserve: exactly one is drawn, no loss.
-		ItemStack stocked = new ItemStack(G2Items.LIGHT_PISTOL);
-		stocked.set(G2Components.MAGAZINE, magazine - 1);
+		GunState stocked = GunState.create("light_pistol");
+		stocked.setMagazine(magazine - 1);
 		WeaponReserve.set(stocked, 2);
 		helper.assertTrue(dev.g2xmc.combat.WeaponSlots.assign(player, 1, stocked),
 				"assign() rejected the stocked gun");
 		helper.assertTrue(dev.g2xmc.combat.WeaponSlots.reload(player, 1),
 				"one round is affordable and the magazine is not full");
-		ItemStack reloaded = Profiles.get(player).loadout.get(1);
-		helper.assertTrue(reloaded.getOrDefault(G2Components.MAGAZINE, -1) == magazine,
+		GunState reloaded = Profiles.get(player).loadout.get(1);
+		helper.assertTrue(reloaded.magazine() == magazine,
 				"the magazine must be full");
 		helper.assertTrue(WeaponReserve.of(reloaded) == 1,
 				"exactly the missing round must be drawn, reserve is " + WeaponReserve.of(reloaded));
@@ -788,7 +785,7 @@ public final class SliceGameTest {
 		PlayerProfile profile = Profiles.get(player);
 		profile.scrap = 0;
 
-		ItemStack gun = new ItemStack(G2Items.LIGHT_PISTOL);
+		GunState gun = GunState.create("light_pistol");
 		// 100 rounds = 50 material at 3-for-6; floor(50 * 1%) = 0, so the minimum
 		// loss of one applies and 49 comes back.
 		WeaponReserve.set(gun, 100);
@@ -836,7 +833,7 @@ public final class SliceGameTest {
 		player.getInventory().clearContent();
 		PlayerProfile profile = Profiles.get(player);
 
-		ItemStack gun = new ItemStack(G2Items.LIGHT_PISTOL);
+		GunState gun = GunState.create("light_pistol");
 		var press = GameplayData.economyRules().press();
 		int cap = WeaponReserve.capacity(GameplayData.weapon("light_pistol"));
 
@@ -863,29 +860,43 @@ public final class SliceGameTest {
 	}
 
 
-	/** Changing the weapon in a slot unloads the outgoing gun automatically. */
+	/**
+	 * Guns no longer exist as items: holding a stack or filling the inventory
+	 * cannot arm a gun slot. Only the debug/armory assignment takes a GunState,
+	 * and ordinary items still reach just the melee slot.
+	 */
 	@GameTest(maxTicks = 60)
-	public void changingAWeaponUnloadsItsReserveAutomatically(GameTestHelper helper) {
+	public void heldAndInventoryItemsCannotArmGunSlots(GameTestHelper helper) {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
 		useOrdinaryGunCharacter(player);
 		player.getInventory().clearContent();
-		PlayerProfile profile = Profiles.get(player);
-		profile.scrap = 0;
+		player.getAbilities().instabuild = false;
 
-		ItemStack first = new ItemStack(G2Items.LIGHT_PISTOL);
-		WeaponReserve.set(first, 100);
-		helper.assertTrue(dev.g2xmc.combat.WeaponSlots.assign(player, 0, first),
-				"assign() rejected the first gun");
-		helper.assertTrue(profile.scrap == 0, "assigning into an empty slot must not unload");
+		for (String weaponId : GameplayData.weapons().keySet()) {
+			helper.assertTrue(BuiltInRegistries.ITEM.get(G2xmc.id(weaponId)).isEmpty(),
+					"weapon '" + weaponId + "' must not resolve to an item");
+		}
 
-		// Replacing the gun in slot 0 must unload the outgoing one. 100 rounds are
-		// worth 50 material at the 3-for-6 press, less the minimum loss of one.
-		helper.assertTrue(dev.g2xmc.combat.WeaponSlots.assign(player, 0, new ItemStack(G2Items.AR)),
-				"assign() rejected the second gun");
-		helper.assertTrue(profile.scrap == 49,
-				"changing the weapon must unload 100 rounds into 49 material, was " + profile.scrap);
-		helper.assertTrue(WeaponReserve.of(Profiles.get(player).loadout.get(0)) == 0,
-				"the new gun must not inherit the old reserve");
+		ItemStack held = new ItemStack(G2Items.AMMO_LIGHT, 1);
+		player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, held);
+		player.getInventory().add(new ItemStack(G2Items.AMMO_RECYCLABLE, 2));
+		WeaponLoadout loadout = Profiles.get(player).loadout;
+		helper.assertTrue(loadout.get(0).isEmpty() && loadout.get(1).isEmpty()
+						&& loadout.get(2).isEmpty(),
+				"holding or carrying items must not arm a gun slot");
+
+		helper.assertTrue(dev.g2xmc.combat.WeaponSlots.assignMelee(player, held.copy()),
+				"the melee slot must still accept an ordinary item stack");
+		loadout = Profiles.get(player).loadout;
+		helper.assertTrue(loadout.melee().is(G2Items.AMMO_LIGHT),
+				"the melee slot must keep the item stack");
+		helper.assertTrue(loadout.occupied(WeaponLoadout.MELEE),
+				"occupied() must count the melee slot");
+		helper.assertTrue(loadout.get(0).isEmpty() && loadout.get(1).isEmpty()
+						&& loadout.get(2).isEmpty(),
+				"a melee assignment must not arm a gun slot");
+		helper.assertTrue(player.getMainHandItem().is(G2Items.AMMO_LIGHT),
+				"assigning melee must not consume the held item");
 		helper.succeed();
 	}
 
@@ -907,7 +918,7 @@ public final class SliceGameTest {
 		WeaponDefinition def = GameplayData.weapon("light_pistol");
 		helper.assertTrue(WeaponReserve.capacity(def) == 9 * def.mc().magazine(),
 				"the default reserve must be nine magazines, was " + WeaponReserve.capacity(def));
-		ItemStack gun = new ItemStack(G2Items.LIGHT_PISTOL);
+		GunState gun = GunState.create("light_pistol");
 		helper.assertTrue(WeaponReserve.add(gun, def, 10_000) == 9 * def.mc().magazine(),
 				"the reserve must stop at the cap");
 		helper.assertTrue(WeaponReserve.of(gun) == 9 * def.mc().magazine(),
@@ -1054,8 +1065,8 @@ public final class SliceGameTest {
 		player.getAbilities().instabuild = false;
 		useOrdinaryGunCharacter(player);
 
-		ItemStack sidearmPistol = new ItemStack(G2Items.LIGHT_PISTOL);
-		sidearmPistol.set(G2Components.MAGAZINE, 0);
+		GunState sidearmPistol = GunState.create("light_pistol");
+		sidearmPistol.setMagazine(0);
 		WeaponReserve.set(sidearmPistol, 0);
 		helper.assertTrue(dev.g2xmc.combat.WeaponSlots.assign(player,
 				dev.g2xmc.combat.WeaponLoadout.SIDEARM, sidearmPistol),
@@ -1063,13 +1074,13 @@ public final class SliceGameTest {
 		helper.assertTrue(dev.g2xmc.combat.WeaponSlots.reload(player,
 				dev.g2xmc.combat.WeaponLoadout.SIDEARM),
 				"the sidearm must reload from an unlimited reserve");
-		ItemStack racked = Profiles.get(player).loadout.get(dev.g2xmc.combat.WeaponLoadout.SIDEARM);
-		helper.assertTrue(racked.getOrDefault(G2Components.MAGAZINE, -1)
+		GunState racked = Profiles.get(player).loadout.get(dev.g2xmc.combat.WeaponLoadout.SIDEARM);
+		helper.assertTrue(racked.magazine()
 				== GameplayData.weapon("light_pistol").mc().magazine(), "the sidearm magazine must be full");
 
 		// The same gun in a main slot obeys the finite reserve.
-		ItemStack drained = new ItemStack(G2Items.LIGHT_PISTOL);
-		drained.set(G2Components.MAGAZINE, 0);
+		GunState drained = GunState.create("light_pistol");
+		drained.setMagazine(0);
 		WeaponReserve.set(drained, 0);
 		helper.assertTrue(dev.g2xmc.combat.WeaponSlots.assign(player, 0, drained),
 				"a main slot takes any gun");
@@ -1088,11 +1099,11 @@ public final class SliceGameTest {
 
 		WeaponDefinition def = GameplayData.weapon("light_pistol");
 		int magazine = def.mc().magazine();
-		ItemStack left = new ItemStack(G2Items.LIGHT_PISTOL);
-		left.set(G2Components.MAGAZINE, 0);
+		GunState left = GunState.create("light_pistol");
+		left.setMagazine(0);
 		WeaponReserve.set(left, 3 * magazine);
-		ItemStack right = new ItemStack(G2Items.LIGHT_PISTOL);
-		right.set(G2Components.MAGAZINE, 0);
+		GunState right = GunState.create("ar");
+		right.setMagazine(0);
 		WeaponReserve.set(right, magazine);
 		helper.assertTrue(dev.g2xmc.combat.WeaponSlots.assign(player, 0, left), "first gun refused");
 		helper.assertTrue(dev.g2xmc.combat.WeaponSlots.assign(player, 1, right), "second gun refused");
@@ -1144,7 +1155,7 @@ public final class SliceGameTest {
 		var lever = helper.getLevel().getBlockState(leverPos);
 
 		dev.g2xmc.combat.WeaponSlots.assign(player, 0,
-				new net.minecraft.world.item.ItemStack(dev.g2xmc.registry.G2Items.LIGHT_PISTOL));
+				dev.g2xmc.combat.GunState.create("light_pistol"));
 		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
 		helper.assertTrue(dev.g2xmc.combat.CombatInteractionLock.stanceOf(player)
 				== dev.g2xmc.combat.CombatHandPolicy.Stance.COMBAT_DRAWN,
@@ -1221,7 +1232,7 @@ public final class SliceGameTest {
 		ServerPlayer player = combatTestPlayer(helper, net.minecraft.world.level.GameType.SURVIVAL);
 		player.getInventory().clearContent();
 		dev.g2xmc.combat.WeaponSlots.assign(player, 0,
-				new net.minecraft.world.item.ItemStack(dev.g2xmc.registry.G2Items.LIGHT_PISTOL));
+				dev.g2xmc.combat.GunState.create("light_pistol"));
 		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
 		dev.g2xmc.combat.WeaponSlots.holster(player);
 
@@ -1320,7 +1331,7 @@ public final class SliceGameTest {
 		ServerPlayer player = combatTestPlayer(helper, net.minecraft.world.level.GameType.SURVIVAL);
 		player.getInventory().clearContent();
 		dev.g2xmc.combat.WeaponSlots.assign(player, 0,
-				new net.minecraft.world.item.ItemStack(dev.g2xmc.registry.G2Items.LIGHT_PISTOL));
+				dev.g2xmc.combat.GunState.create("light_pistol"));
 
 		// Control, out of combat: vanilla must honour the same packet, otherwise the
 		// combat assertions below prove nothing about the refusal.
@@ -1382,7 +1393,7 @@ public final class SliceGameTest {
 		useOrdinaryGunCharacter(player);
 		player.getInventory().clearContent();
 		dev.g2xmc.combat.WeaponSlots.assign(player, 0,
-				new net.minecraft.world.item.ItemStack(dev.g2xmc.registry.G2Items.LIGHT_PISTOL));
+				dev.g2xmc.combat.GunState.create("light_pistol"));
 		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
 		dev.g2xmc.combat.WeaponSlots.holster(player);
 		helper.assertTrue(dev.g2xmc.combat.CombatInteractionLock.stanceOf(player)
@@ -1458,7 +1469,7 @@ public final class SliceGameTest {
 		// A weapon has to be equipped for the stance to be DRAWN: holster() is a
 		// toggle, so calling it while already sheathed would draw instead of sheathe.
 		dev.g2xmc.combat.WeaponSlots.assign(player, 0,
-				new net.minecraft.world.item.ItemStack(dev.g2xmc.registry.G2Items.LIGHT_PISTOL));
+				dev.g2xmc.combat.GunState.create("light_pistol"));
 		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
 		helper.assertTrue(dev.g2xmc.combat.CombatInteractionLock.stanceOf(player)
 				== dev.g2xmc.combat.CombatHandPolicy.Stance.COMBAT_DRAWN,
@@ -1510,7 +1521,7 @@ public final class SliceGameTest {
 		ServerPlayer player = combatTestPlayer(helper, net.minecraft.world.level.GameType.SURVIVAL);
 		player.getInventory().clearContent();
 		dev.g2xmc.combat.WeaponSlots.assign(player, 0,
-				new net.minecraft.world.item.ItemStack(dev.g2xmc.registry.G2Items.LIGHT_PISTOL));
+				dev.g2xmc.combat.GunState.create("light_pistol"));
 		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
 		dev.g2xmc.combat.Downed.enter(player);
 		int before = dev.g2xmc.combat.WeaponSwap.activeSlot(player);
@@ -1555,7 +1566,7 @@ public final class SliceGameTest {
 		ServerPlayer reviver = combatTestPlayer(helper, net.minecraft.world.level.GameType.SURVIVAL);
 		ServerPlayer downed = combatTestPlayer(helper, net.minecraft.world.level.GameType.SURVIVAL);
 		dev.g2xmc.combat.WeaponSlots.assign(reviver, 0,
-				new net.minecraft.world.item.ItemStack(dev.g2xmc.registry.G2Items.LIGHT_PISTOL));
+				dev.g2xmc.combat.GunState.create("light_pistol"));
 		dev.g2xmc.combat.WeaponSlots.setCombat(reviver, true);
 		dev.g2xmc.combat.WeaponSlots.setCombat(downed, true);
 		dev.g2xmc.combat.Downed.enter(downed);
@@ -1951,31 +1962,30 @@ public final class SliceGameTest {
 		helper.succeed();
 	}
 
-	/** Assigning swaps the held item with the slot, so nothing is duplicated or lost. */
+	/** A gun instance can only occupy one weapon slot at a time. */
 	@GameTest(maxTicks = 40)
-	public void assigningAWeaponSlotExchangesInsteadOfDuplicating(GameTestHelper helper) {
+	public void aGunCannotOccupyTwoWeaponSlots(GameTestHelper helper) {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
 		useOrdinaryGunCharacter(player);
 		player.getInventory().clearContent();
 
-		ItemStack first = new ItemStack(G2Items.LIGHT_PISTOL);
-		first.set(G2Components.MAGAZINE, 4);
-		dev.g2xmc.combat.WeaponSlots.assign(player, 0, first);
+		GunState gun = GunState.create("light_pistol");
+		helper.assertTrue(dev.g2xmc.combat.WeaponSlots.assign(player, 0, gun),
+				"slot 0 must accept a gun");
+		java.util.UUID gunId = Profiles.get(player).loadout.get(0).id();
+		helper.assertTrue(Profiles.get(player).loadout.slotOf(gunId) == 0,
+				"slotOf must find the gun in slot 0");
 
-		// B5 gave slots admission rules, so the exchange is exercised with a second
-		// gun rather than with ammo (ammo would now be refused by a main slot).
-		ItemStack second = new ItemStack(G2Items.AR);
-		second.set(G2Components.MAGAZINE, 3);
-		player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, second);
-		helper.assertTrue(dev.g2xmc.combat.WeaponSlots.assignHeld(player, 0), "assignHeld should swap");
-
-		helper.assertTrue(player.getMainHandItem().is(G2Items.LIGHT_PISTOL),
-				"the previous slot contents must come back to the hand");
-		helper.assertTrue(Profiles.get(player).loadout.get(0).is(G2Items.AR),
-				"the held item must end up in the slot");
-		helper.assertTrue(
-				Profiles.get(player).loadout.get(0).getOrDefault(G2Components.MAGAZINE, -1) == 3,
-				"the stack components must be preserved");
+		dev.g2xmc.combat.WeaponSlots.assign(player, 1, gun);
+		WeaponLoadout loadout = Profiles.get(player).loadout;
+		int matches = 0;
+		for (int slot = 0; slot < 3; slot++) {
+			if (!loadout.get(slot).isEmpty() && gunId.equals(loadout.get(slot).id())) {
+				matches++;
+			}
+		}
+		helper.assertTrue(matches == 1, "the same gun must occupy exactly one slot, was " + matches);
+		helper.assertTrue(loadout.slotOf(gunId) >= 0, "the gun must remain referenced somewhere");
 		helper.succeed();
 	}
 
@@ -2007,16 +2017,23 @@ public final class SliceGameTest {
 
 	// ---- P2 weapon runtime ---------------------------------------------
 
-	/** Every weapon definition must have a registered item reading the same capacity. */
+	/** Weapon definitions are no longer registered as items. */
 	@GameTest(maxTicks = 40)
-	public void everyWeaponDefinitionHasAnItem(GameTestHelper helper) {
+	public void everyWeaponDefinitionHasNoItem(GameTestHelper helper) {
 		for (String weaponId : GameplayData.weapons().keySet()) {
-			net.minecraft.world.item.Item item = G2Items.gunItem(weaponId);
-			helper.assertTrue(item != null, "weapon '" + weaponId + "' has no registered item");
-			helper.assertTrue(item instanceof GunItem, "'" + weaponId + "' must be a GunItem");
-			int definitionMagazine = GameplayData.weapon(weaponId).mc().magazine();
-			helper.assertTrue(new ItemStack(item).getOrDefault(G2Components.MAGAZINE, -1) == definitionMagazine,
-					"'" + weaponId + "' default magazine must come from its definition");
+			helper.assertTrue(BuiltInRegistries.ITEM.get(G2xmc.id(weaponId)).isEmpty(),
+					"weapon '" + weaponId + "' must not be registered as an item");
+			GunState gun = GunState.create(weaponId);
+			helper.assertTrue(!gun.isEmpty() && weaponId.equals(gun.model()),
+					"GunState.create must build '" + weaponId + "'");
+			helper.assertTrue(gun.origin() == GunState.Origin.DEBUG,
+					"GunState.create must use the DEBUG origin");
+			helper.assertTrue(gun.magazine() == 0,
+					"a created gun must start with an empty magazine");
+		}
+		for (String component : List.of("magazine", "reserve", "ammo_reserve", "attachments", "parts")) {
+			helper.assertTrue(BuiltInRegistries.DATA_COMPONENT_TYPE.get(G2xmc.id(component)).isEmpty(),
+					"gun component g2xmc:" + component + " must not be registered");
 		}
 		helper.succeed();
 	}
@@ -3943,12 +3960,12 @@ public final class SliceGameTest {
 				"the stagger did not slow the player (" + before + " -> "
 						+ player.getAttributeValue(Attributes.MOVEMENT_SPEED) + ")");
 
-		ItemStack gun = new ItemStack(G2Items.LIGHT_PISTOL);
-		gun.set(G2Components.MAGAZINE, 12);
+		GunState gun = GunState.create("light_pistol");
+		gun.setMagazine(12);
 		boolean fired = dev.g2xmc.combat.WeaponActions.shoot(helper.getLevel(), player, gun,
 				GameplayData.weapon("light_pistol"), true);
 		helper.assertFalse(fired, "a staggered player must not fire");
-		helper.assertTrue(gun.getOrDefault(G2Components.MAGAZINE, 0) == 12,
+		helper.assertTrue(gun.magazine() == 12,
 				"a refused shot must not consume a round");
 		helper.succeed();
 	}
@@ -3961,10 +3978,10 @@ public final class SliceGameTest {
 	 * <p>The swap delay is a countdown owned by {@link dev.g2xmc.combat.WeaponSwap},
 	 * so a test advances it the same way the server tick does instead of waiting.
 	 */
-	private static void equipAndDraw(ServerPlayer player, int slot, net.minecraft.world.item.Item gunItem) {
-		ItemStack gun = new ItemStack(gunItem);
-		int magazine = ((GunItem) gunItem).magazine();
-		gun.set(G2Components.MAGAZINE, magazine);
+	private static void equipAndDraw(ServerPlayer player, int slot, String model) {
+		GunState gun = GunState.create(model);
+		int magazine = gun.definition().mc().magazine();
+		gun.setMagazine(magazine);
 		if (!dev.g2xmc.combat.WeaponSlots.assign(player, slot, gun)) {
 			throw new AssertionError("slot " + slot + " refused a gun");
 		}
@@ -3989,7 +4006,7 @@ public final class SliceGameTest {
 		player.getInventory().clearContent();
 		player.setXRot(0.0f);
 		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
-		equipAndDraw(player, 0, G2Items.LIGHT_PISTOL);
+		equipAndDraw(player, 0, "light_pistol");
 
 		float before = player.getXRot();
 		helper.assertTrue(dev.g2xmc.combat.WeaponSlots.fire(player, 0), "the shot should fire");
@@ -4071,8 +4088,8 @@ public final class SliceGameTest {
 		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
 
 		for (int slot = 0; slot < 2; slot++) {
-			ItemStack pistol = new ItemStack(G2Items.LIGHT_PISTOL);
-			pistol.set(G2Components.MAGAZINE, 12);
+			GunState pistol = GunState.create("light_pistol");
+			pistol.setMagazine(pistol.definition().mc().magazine());
 			helper.assertTrue(dev.g2xmc.combat.WeaponSlots.assign(player, slot, pistol),
 					"slot " + slot + " should accept a gun");
 		}
@@ -4095,7 +4112,7 @@ public final class SliceGameTest {
 		helper.succeed();
 	}
 
-	/** Slot 2 only takes the character's sidearm; slot 3 only takes a non-gun. */
+	/** Slot 2 only takes the character's sidearm; slot 3 only takes a non-gun item. */
 	@GameTest(maxTicks = 40)
 	public void slotsEnforceTheirAdmissionRules(GameTestHelper helper) {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
@@ -4105,30 +4122,55 @@ public final class SliceGameTest {
 		java.util.List<String> sidearms = dev.g2xmc.combat.WeaponSlots.allowedSidearms(player);
 		helper.assertTrue(!sidearms.isEmpty(), "character " + character + " has no declared sidearm");
 
-		int sidearmSlot = dev.g2xmc.combat.WeaponLoadout.SIDEARM;
-		int meleeSlot = dev.g2xmc.combat.WeaponLoadout.MELEE;
+		int sidearmSlot = WeaponLoadout.SIDEARM;
+		int meleeSlot = WeaponLoadout.MELEE;
 
 		// A rifle is not a sidearm for any character in the table.
-		helper.assertFalse(dev.g2xmc.combat.WeaponSlots.assign(player, sidearmSlot, new ItemStack(G2Items.AR)),
+		GunState rifle = GunState.create("ar");
+		helper.assertTrue(dev.g2xmc.combat.WeaponSlots.refusal(sidearmSlot, rifle, sidearms) != null,
+				"a rifle must be refused by the sidearm slot");
+		helper.assertFalse(dev.g2xmc.combat.WeaponSlots.assign(player, sidearmSlot, rifle),
 				"a rifle must not enter the sidearm slot");
 		helper.assertTrue(Profiles.get(player).loadout.get(sidearmSlot).isEmpty(),
 				"a refused assign must leave the slot empty");
 
-		// The declared sidearm is accepted.
+		// The declared sidearm is accepted; exclusive sidearms are owner-locked.
 		String sidearmId = sidearms.get(0);
-		net.minecraft.world.item.Item sidearmItem = G2Items.gunItem(sidearmId);
-		helper.assertTrue(sidearmItem != null, "the declared sidearm " + sidearmId + " has no item");
-		helper.assertTrue(dev.g2xmc.combat.WeaponSlots.assign(player, sidearmSlot,
-				new ItemStack(sidearmItem)), "the declared sidearm must be accepted");
+		GunState sidearm = GunState.create(sidearmId);
+		helper.assertTrue(dev.g2xmc.combat.WeaponSlots.refusal(sidearmSlot, sidearm, sidearms) == null,
+				"the declared sidearm " + sidearmId + " must pass admission");
+		helper.assertTrue(dev.g2xmc.combat.WeaponSlots.assign(player, sidearmSlot, sidearm),
+				"the declared sidearm must be accepted");
+		helper.assertTrue(ExclusiveSidearms.isExclusiveWeapon(ExclusiveSidearms.CAMERA),
+				"camera is an exclusive weapon");
+		helper.assertTrue(ExclusiveSidearms.isExclusiveWeapon(ExclusiveSidearms.REVOLVE),
+				"revolve is an exclusive weapon");
+		helper.assertFalse(ExclusiveSidearms.isExclusiveWeapon("light_pistol"),
+				"an ordinary pistol is not exclusive");
+		GunState camera = GunState.create(ExclusiveSidearms.CAMERA, GunState.Origin.EXCLUSIVE);
+		helper.assertTrue("aya".equals(ExclusiveSidearms.ownerOf(camera)),
+				"ownerOf must name the camera's character");
+		helper.assertTrue(ExclusiveSidearms.isOwner("aya", camera),
+				"isOwner must accept camera for aya");
+		helper.assertFalse(ExclusiveSidearms.isOwner("ten", camera),
+				"isOwner must reject camera for ten");
+		helper.assertTrue(dev.g2xmc.combat.WeaponSlots.refusal(0, camera, sidearms) != null,
+				"an exclusive sidearm must not enter a main slot");
+		helper.assertTrue(dev.g2xmc.combat.WeaponSlots.refusal(sidearmSlot, camera, sidearms) != null,
+				"camera is not mmj's sidearm");
 
-		// Ammo is not a gun: refused by a main slot, accepted by the melee slot.
+		// Ordinary items only reach the melee slot; a GunState never enters it.
 		ItemStack ammo = new ItemStack(G2Items.AMMO_LIGHT, 3);
-		helper.assertFalse(dev.g2xmc.combat.WeaponSlots.assign(player, 0, ammo),
-				"a main slot must refuse a non-gun");
-		helper.assertTrue(dev.g2xmc.combat.WeaponSlots.assign(player, meleeSlot, ammo),
-				"the melee slot takes a non-gun");
-		helper.assertFalse(dev.g2xmc.combat.WeaponSlots.assign(player, meleeSlot, new ItemStack(G2Items.AR)),
+		helper.assertFalse(dev.g2xmc.combat.WeaponSlots.assign(player, meleeSlot, rifle),
 				"the melee slot must refuse a gun");
+		helper.assertTrue(dev.g2xmc.combat.WeaponSlots.refusal(meleeSlot, rifle, sidearms) != null,
+				"refusal must explain that melee takes no gun");
+		helper.assertTrue(dev.g2xmc.combat.WeaponSlots.assignMelee(player, ammo),
+				"the melee slot takes a non-gun");
+		helper.assertTrue(Profiles.get(player).loadout.melee().is(G2Items.AMMO_LIGHT),
+				"the melee slot must keep the item stack");
+		helper.assertTrue(Profiles.get(player).loadout.occupied(meleeSlot),
+				"occupied() must include the melee slot");
 		helper.succeed();
 	}
 
@@ -4272,7 +4314,7 @@ public final class SliceGameTest {
 		useOrdinaryGunCharacter(player);
 		player.getInventory().clearContent();
 		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
-		equipAndDraw(player, 0, G2Items.LIGHT_PISTOL);
+		equipAndDraw(player, 0, "light_pistol");
 		helper.assertTrue(dev.g2xmc.combat.AimState.setAiming(player, 0, true), "aiming should start");
 
 		helper.assertTrue(dev.g2xmc.combat.WeaponSlots.fire(player, 0), "the shot should fire");
@@ -4291,6 +4333,16 @@ public final class SliceGameTest {
 				"the recoil stack survived the disconnect");
 		// The client snapshot must agree, otherwise the HUD shows aim in non-combat.
 		var payload = dev.g2xmc.net.CombatSyncPayload.of(player);
+		var wire = new net.minecraft.network.RegistryFriendlyByteBuf(io.netty.buffer.Unpooled.buffer(),
+				player.level().registryAccess());
+		try {
+			dev.g2xmc.net.CombatSyncPayload.CODEC.encode(wire, payload);
+			var decoded = dev.g2xmc.net.CombatSyncPayload.CODEC.decode(wire);
+			helper.assertTrue(java.util.Arrays.equals(payload.names(), decoded.names()),
+					"empty weapon slots must round-trip over a real packet buffer");
+		} finally {
+			wire.release();
+		}
 		helper.assertFalse(payload.active(), "the snapshot still says combat mode");
 		helper.assertTrue(payload.activeSlot() == -1 && !payload.aiming(),
 				"the snapshot still carries an active slot / aiming flag");
@@ -4422,82 +4474,76 @@ public final class SliceGameTest {
 		helper.succeed();
 	}
 
-	/** Switching character hands an incompatible sidearm back instead of keeping it. */
+	/** Switching character stows an incompatible sidearm in the armory instead of keeping it equipped. */
 	@GameTest(maxTicks = 60)
-	public void switchingCharacterReturnsAnIncompatibleSidearm(GameTestHelper helper) {
+	public void switchingCharacterStowsAnIncompatibleSidearmInTheArmory(GameTestHelper helper) {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
 		player.getInventory().clearContent();
 		useOrdinaryGunCharacter(player);
 
-		// mmj's sidearm is the pistol; ten's is the revolver, so the sets disjoint.
-		ItemStack pistol = new ItemStack(G2Items.LIGHT_PISTOL);
+		// mmj's sidearm is the pistol; ten's is the revolver, so the sets are disjoint.
+		GunState pistol = GunState.create("light_pistol");
 		helper.assertTrue(dev.g2xmc.combat.WeaponSlots.assign(player,
-				dev.g2xmc.combat.WeaponLoadout.SIDEARM, pistol), "the pistol is mmj's sidearm");
+				WeaponLoadout.SIDEARM, pistol), "the pistol is mmj's sidearm");
+		PlayerProfile profile = Profiles.get(player);
+		java.util.UUID pistolId = profile.loadout.get(WeaponLoadout.SIDEARM).id();
 
 		var result = dev.g2xmc.character.CharacterSwitch.switchTo(player, "ten", false);
 		helper.assertTrue(result == dev.g2xmc.character.CharacterSwitch.Result.SWITCHED,
-				"the switch should succeed when the inventory has room, got " + result);
-		helper.assertTrue("ten".equals(Profiles.get(player).active), "the character did not change");
-		helper.assertTrue(Profiles.get(player).loadout.get(dev.g2xmc.combat.WeaponLoadout.SIDEARM).is(G2Items.REVOLVE),
-				"the incompatible sidearm must leave the rack");
-		helper.assertTrue(player.getInventory().contains(new ItemStack(G2Items.LIGHT_PISTOL)),
-				"the pistol must be in the inventory, not lost");
+				"the switch should succeed, got " + result);
+		helper.assertTrue("ten".equals(profile.active), "the character did not change");
+		GunState sidearm = profile.loadout.get(WeaponLoadout.SIDEARM);
+		helper.assertTrue(ExclusiveSidearms.REVOLVE.equals(sidearm.model()),
+				"ten's sidearm must be the revolver, was " + sidearm.model());
+		helper.assertTrue(player.getInventory().isEmpty(),
+				"guns must not be put into the inventory");
+		helper.assertTrue(profile.loadout.armory().guns().stream()
+						.anyMatch(gun -> pistolId.equals(gun.id())),
+				"the stowed pistol must remain in the armory");
 		helper.succeed();
 	}
 
-	/** With no inventory room the switch is refused and nothing moves or refunds. */
+	/** Stowing a sidearm uses the armory, so a full inventory does not block the switch. */
 	@GameTest(maxTicks = 60)
-	public void switchingCharacterRefusesWithoutInventoryRoom(GameTestHelper helper) {
+	public void switchingCharacterDoesNotNeedInventoryRoomForGuns(GameTestHelper helper) {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
 		player.getInventory().clearContent();
 		useOrdinaryGunCharacter(player);
-		Profiles.get(player).of("ten").skillPoints = 7;
-		// Fill every inventory slot so the pistol has nowhere to go.
+		PlayerProfile profile = Profiles.get(player);
+		// Fill every inventory slot: guns move to the armory, not the inventory.
 		for (int i = 0; i < player.getInventory().getContainerSize(); i++) {
 			player.getInventory().setItem(i, new ItemStack(G2Items.AMMO_LIGHT, 1));
 		}
 		helper.assertTrue(player.getInventory().getFreeSlot() < 0, "the inventory should be full");
 
+		GunState pistol = GunState.create("light_pistol");
 		helper.assertTrue(dev.g2xmc.combat.WeaponSlots.assign(player,
-				dev.g2xmc.combat.WeaponLoadout.SIDEARM, new ItemStack(G2Items.LIGHT_PISTOL)),
-				"the pistol is mmj's sidearm");
+				WeaponLoadout.SIDEARM, pistol), "the pistol is mmj's sidearm");
+		java.util.UUID pistolId = profile.loadout.get(WeaponLoadout.SIDEARM).id();
 
 		var result = dev.g2xmc.character.CharacterSwitch.switchTo(player, "ten", false);
-		helper.assertTrue(result == dev.g2xmc.character.CharacterSwitch.Result.SIDEARM_NO_SPACE,
-				"the switch must be refused with a full inventory, got " + result);
-		helper.assertTrue("mmj".equals(Profiles.get(player).active), "the character changed anyway");
-		helper.assertTrue(Profiles.get(player).loadout.get(dev.g2xmc.combat.WeaponLoadout.SIDEARM)
-				.is(G2Items.LIGHT_PISTOL), "the sidearm must stay on the rack when it cannot be returned");
-		helper.assertTrue(Profiles.get(player).of("ten").skillPoints == 7,
-				"a refused switch must not refund or spend points");
+		helper.assertTrue(result == dev.g2xmc.character.CharacterSwitch.Result.SWITCHED,
+				"a full inventory must not block stowing a gun into the armory, got " + result);
+		helper.assertTrue("ten".equals(profile.active), "the character did not change");
+		helper.assertTrue(ExclusiveSidearms.REVOLVE.equals(profile.loadout.get(WeaponLoadout.SIDEARM).model()),
+				"the incompatible sidearm must leave the rack");
+		helper.assertTrue(profile.loadout.armory().guns().stream()
+						.anyMatch(gun -> pistolId.equals(gun.id())),
+				"the pistol must stay in the armory, not be lost");
+		helper.assertTrue(player.getInventory().getFreeSlot() < 0,
+				"the switch must not consume or rearrange inventory space");
 		helper.succeed();
 	}
 
-	/**
-	 * A three-slot save loads into four slots with the order intact.
-	 *
-	 * <p>The loadout record pads short lists, so the old file must keep its weapons
-	 * in slots 0–2 and gain an empty slot 3 — not shift, not duplicate.
-	 */
+	/** Legacy gun item ids must no longer resolve to any registered item. */
 	@GameTest(maxTicks = 40)
-	public void legacyThreeSlotLoadoutIsPaddedToFour(GameTestHelper helper) {
-		var json = com.google.gson.JsonParser.parseString("""
-				{"slots": [{"id": "g2xmc:light_pistol"}, {"id": "g2xmc:ar"}, {"id": "g2xmc:camera"}]}
-				""");
-		var ops = com.mojang.serialization.JsonOps.INSTANCE;
-		dev.g2xmc.combat.WeaponLoadout decoded = dev.g2xmc.combat.WeaponLoadout.CODEC
-				.parse(ops, json).getOrThrow();
-
-		helper.assertTrue(decoded.get(0).is(G2Items.LIGHT_PISTOL), "slot 0 must keep its weapon");
-		helper.assertTrue(decoded.get(1).is(G2Items.AR), "slot 1 must keep its weapon");
-		helper.assertTrue(decoded.get(2).is(G2Items.CAMERA), "slot 2 must keep its weapon");
-		helper.assertTrue(decoded.get(3).isEmpty(), "the fourth slot must be empty, not a duplicate of a gun");
-
-		var encoded = dev.g2xmc.combat.WeaponLoadout.CODEC.encodeStart(ops, decoded).getOrThrow();
-		dev.g2xmc.combat.WeaponLoadout reloaded = dev.g2xmc.combat.WeaponLoadout.CODEC
-				.parse(ops, encoded).getOrThrow();
-		helper.assertTrue(reloaded.get(3).isEmpty() && reloaded.get(0).is(G2Items.LIGHT_PISTOL),
-				"the padded loadout must round-trip");
+	public void legacyGunItemIdsAreNotRegistered(GameTestHelper helper) {
+		for (String legacyId : List.of("light_pistol", "ar", "camera", "revolve")) {
+			helper.assertTrue(BuiltInRegistries.ITEM.get(G2xmc.id(legacyId)).isEmpty(),
+					"legacy gun item '" + legacyId + "' must not be registered");
+		}
+		helper.assertTrue(GunState.create("ar").origin() == GunState.Origin.DEBUG,
+				"a gun is a GunState, not an item");
 		helper.succeed();
 	}
 
@@ -4509,41 +4555,50 @@ public final class SliceGameTest {
 		PlayerProfile profile = Profiles.get(player);
 		profile.active = "aya";
 		dev.g2xmc.character.CharacterSwitch.normalizeSidearm(player);
-		helper.assertTrue(profile.loadout.get(dev.g2xmc.combat.WeaponLoadout.SIDEARM).is(G2Items.CAMERA),
+		GunState camera = profile.loadout.get(WeaponLoadout.SIDEARM);
+		helper.assertTrue(ExclusiveSidearms.CAMERA.equals(camera.model()),
 				"aya must receive her locked camera");
+		java.util.UUID cameraId = camera.id();
 
 		var ops = com.mojang.serialization.JsonOps.INSTANCE;
 		var json = PlayerProfile.CODEC.encodeStart(ops, profile).getOrThrow().getAsJsonObject();
 		helper.assertTrue(json.has("loadout"), "an equipped rack must be written, or it vanishes on reload");
 		PlayerProfile reloaded = PlayerProfile.CODEC.parse(ops, json).getOrThrow();
-		helper.assertTrue(reloaded.loadout.get(dev.g2xmc.combat.WeaponLoadout.SIDEARM).is(G2Items.CAMERA),
+		GunState reloadedCamera = reloaded.loadout.get(WeaponLoadout.SIDEARM);
+		helper.assertTrue(ExclusiveSidearms.CAMERA.equals(reloadedCamera.model()),
 				"the sidearm must survive the round trip");
+		helper.assertTrue(cameraId.equals(reloadedCamera.id()),
+				"the gun instance id must survive the round trip");
+		helper.assertTrue(reloaded.loadout.armory().guns().stream()
+						.anyMatch(gun -> cameraId.equals(gun.id())),
+				"the armory entry must survive the round trip");
 		helper.succeed();
 	}
 
 	/**
-	 * A sidearm that the active character may not carry is handed back on load.
-	 *
-	 * <p>Only assigning and switching re-checked the whitelist, so a rack persisted
-	 * before that check existed could keep an illegal gun forever.
+	 * A sidearm that the active character may not carry is stowed on load and the
+	 * locked sidearm takes its place; guns never go into the inventory.
 	 */
 	@GameTest(maxTicks = 40)
-	public void anIllegalSidearmOnLoadIsReturnedToTheInventory(GameTestHelper helper) {
+	public void anIllegalSidearmOnLoadIsStowedAndReplaced(GameTestHelper helper) {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
 		player.getInventory().clearContent();
 		PlayerProfile profile = Profiles.get(player);
 		// ten's sidearm is the revolver; the pistol is mmj's.
 		profile.active = "ten";
-		profile.loadout = profile.loadout.with(dev.g2xmc.combat.WeaponLoadout.SIDEARM,
-				new ItemStack(G2Items.LIGHT_PISTOL));
+		GunState stale = GunState.create("light_pistol");
+		profile.loadout = profile.loadout.with(WeaponLoadout.SIDEARM, stale);
+		java.util.UUID staleId = profile.loadout.get(WeaponLoadout.SIDEARM).id();
 
-		var result = dev.g2xmc.character.CharacterSwitch.normalizeSidearm(player);
-		helper.assertTrue(result == dev.g2xmc.character.CharacterSwitch.NormalizeResult.RETURNED,
-				"a stale sidearm must be handed back, got " + result);
-		helper.assertTrue(profile.loadout.get(dev.g2xmc.combat.WeaponLoadout.SIDEARM).is(G2Items.REVOLVE),
-				"the rack must be clean afterwards");
-		helper.assertTrue(player.getInventory().contains(new ItemStack(G2Items.LIGHT_PISTOL)),
-				"the pistol must be in the inventory, not lost");
+		dev.g2xmc.character.CharacterSwitch.normalizeSidearm(player);
+		GunState sidearm = profile.loadout.get(WeaponLoadout.SIDEARM);
+		helper.assertTrue(ExclusiveSidearms.REVOLVE.equals(sidearm.model()),
+				"the rack must be clean afterwards, was " + sidearm.model());
+		helper.assertTrue(player.getInventory().isEmpty(),
+				"guns must not be put into the inventory");
+		helper.assertTrue(profile.loadout.armory().guns().stream()
+						.anyMatch(gun -> staleId.equals(gun.id())),
+				"the stale pistol must be preserved in the armory, not lost");
 		helper.succeed();
 	}
 
@@ -4554,16 +4609,22 @@ public final class SliceGameTest {
 		player.getInventory().clearContent();
 		PlayerProfile profile = Profiles.get(player);
 		profile.active = "ten";
-		profile.loadout = profile.loadout.with(dev.g2xmc.combat.WeaponLoadout.SIDEARM,
-				new ItemStack(G2Items.LIGHT_PISTOL));
+		GunState stale = GunState.create("light_pistol");
+		stale.setMagazine(stale.definition().mc().magazine());
+		profile.loadout = profile.loadout.with(WeaponLoadout.SIDEARM, stale);
+		java.util.UUID staleId = profile.loadout.get(WeaponLoadout.SIDEARM).id();
 		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
-		helper.assertTrue(dev.g2xmc.combat.WeaponSwap.activeSlot(player) == dev.g2xmc.combat.WeaponLoadout.SIDEARM,
+		helper.assertTrue(dev.g2xmc.combat.WeaponSwap.activeSlot(player) == WeaponLoadout.SIDEARM,
 				"the test needs the illegal slot to be the selected one");
 
 		helper.assertFalse(dev.g2xmc.combat.WeaponSlots.fire(player,
-				dev.g2xmc.combat.WeaponLoadout.SIDEARM), "an illegal sidearm must not fire");
-		helper.assertTrue(profile.loadout.get(dev.g2xmc.combat.WeaponLoadout.SIDEARM).is(G2Items.REVOLVE),
+				WeaponLoadout.SIDEARM), "an illegal sidearm must not fire");
+		GunState sidearm = profile.loadout.get(WeaponLoadout.SIDEARM);
+		helper.assertTrue(ExclusiveSidearms.REVOLVE.equals(sidearm.model()),
 				"the refused shot must hand the gun back so the rack converges");
+		helper.assertTrue(profile.loadout.armory().guns().stream()
+						.anyMatch(gun -> staleId.equals(gun.id())),
+				"the stale gun must be preserved in the armory");
 		helper.succeed();
 	}
 
@@ -5748,16 +5809,15 @@ public final class SliceGameTest {
 		player.getAbilities().instabuild = false;
 		useOrdinaryGunCharacter(player);
 
-		ItemStack sidearmPistol = new ItemStack(G2Items.LIGHT_PISTOL);
-		sidearmPistol.set(G2Components.MAGAZINE, GameplayData.weapon("light_pistol").mc().magazine());
+		GunState sidearmPistol = GunState.create("light_pistol");
+		sidearmPistol.setMagazine(GameplayData.weapon("light_pistol").mc().magazine());
 		WeaponReserve.set(sidearmPistol, 0);
 		helper.assertTrue(dev.g2xmc.combat.WeaponSlots.assign(player,
-				dev.g2xmc.combat.WeaponLoadout.SIDEARM, sidearmPistol), "the light pistol is the sidearm");
+				WeaponLoadout.SIDEARM, sidearmPistol), "the light pistol is the sidearm");
 
-		ItemStack pistol = new ItemStack(G2Items.LIGHT_PISTOL);
-		pistol.set(G2Components.MAGAZINE, GameplayData.weapon("light_pistol").mc().magazine());
-		WeaponReserve.set(pistol, dev.g2xmc.combat.WeaponReserve.capacity(
-				GameplayData.weapon("light_pistol")));
+		GunState pistol = GunState.create("light_pistol");
+		pistol.setMagazine(GameplayData.weapon("light_pistol").mc().magazine());
+		WeaponReserve.set(pistol, WeaponReserve.capacity(GameplayData.weapon("light_pistol")));
 		helper.assertTrue(dev.g2xmc.combat.WeaponSlots.assign(player, 0, pistol),
 				"a main slot takes the pistol");
 
@@ -5791,8 +5851,8 @@ public final class SliceGameTest {
 		player.getAbilities().instabuild = false;
 		useOrdinaryGunCharacter(player);
 
-		ItemStack pistol = new ItemStack(G2Items.LIGHT_PISTOL);
-		pistol.set(G2Components.MAGAZINE, GameplayData.weapon("light_pistol").mc().magazine());
+		GunState pistol = GunState.create("light_pistol");
+		pistol.setMagazine(GameplayData.weapon("light_pistol").mc().magazine());
 		WeaponReserve.set(pistol, dev.g2xmc.combat.WeaponReserve.capacity(
 				GameplayData.weapon("light_pistol")));
 		helper.assertTrue(dev.g2xmc.combat.WeaponSlots.assign(player, 0, pistol),
@@ -5828,8 +5888,8 @@ public final class SliceGameTest {
 		player.getAbilities().instabuild = false;
 		useOrdinaryGunCharacter(player);
 
-		ItemStack sidearmPistol = new ItemStack(G2Items.LIGHT_PISTOL);
-		sidearmPistol.set(G2Components.MAGAZINE, GameplayData.weapon("light_pistol").mc().magazine());
+		GunState sidearmPistol = GunState.create("light_pistol");
+		sidearmPistol.setMagazine(GameplayData.weapon("light_pistol").mc().magazine());
 		WeaponReserve.set(sidearmPistol, 0);
 		helper.assertTrue(dev.g2xmc.combat.WeaponSlots.assign(player,
 				dev.g2xmc.combat.WeaponLoadout.SIDEARM, sidearmPistol), "the light pistol is the sidearm");
@@ -5844,8 +5904,8 @@ public final class SliceGameTest {
 				new dev.g2xmc.net.CombatActionPayload(dev.g2xmc.net.CombatActionPayload.FIRE,
 						dev.g2xmc.combat.WeaponLoadout.SIDEARM));
 		int afterPacket = Profiles.get(player).loadout
-				.get(dev.g2xmc.combat.WeaponLoadout.SIDEARM)
-				.getOrDefault(G2Components.MAGAZINE, -1);
+				.get(WeaponLoadout.SIDEARM)
+				.magazine();
 
 		dev.g2xmc.combat.FireRateGate.clear(player.getUUID());
 		boolean viaCommand = dev.g2xmc.combat.WeaponSlots.fire(player,
@@ -5955,8 +6015,8 @@ public final class SliceGameTest {
 		player.getAbilities().instabuild = false;
 		useOrdinaryGunCharacter(player);
 
-		ItemStack pistol = new ItemStack(G2Items.LIGHT_PISTOL);
-		pistol.set(G2Components.MAGAZINE, GameplayData.weapon("light_pistol").mc().magazine());
+		GunState pistol = GunState.create("light_pistol");
+		pistol.setMagazine(GameplayData.weapon("light_pistol").mc().magazine());
 		WeaponReserve.set(pistol, dev.g2xmc.combat.WeaponReserve.capacity(
 				GameplayData.weapon("light_pistol")));
 		helper.assertTrue(dev.g2xmc.combat.WeaponSlots.assign(player, 0, pistol),
@@ -5987,18 +6047,17 @@ public final class SliceGameTest {
 		player.getAbilities().instabuild = false;
 		useOrdinaryGunCharacter(player);
 
-		ItemStack pistol = new ItemStack(G2Items.LIGHT_PISTOL);
-		pistol.set(G2Components.MAGAZINE, GameplayData.weapon("light_pistol").mc().magazine());
-		WeaponReserve.set(pistol, dev.g2xmc.combat.WeaponReserve.capacity(
-				GameplayData.weapon("light_pistol")));
+		GunState pistol = GunState.create("light_pistol");
+		pistol.setMagazine(GameplayData.weapon("light_pistol").mc().magazine());
+		WeaponReserve.set(pistol, WeaponReserve.capacity(GameplayData.weapon("light_pistol")));
 		helper.assertTrue(dev.g2xmc.combat.WeaponSlots.assign(player, 0, pistol),
 				"a main slot takes the pistol");
 
-		ItemStack sidearmPistol = new ItemStack(G2Items.LIGHT_PISTOL);
-		sidearmPistol.set(G2Components.MAGAZINE, GameplayData.weapon("light_pistol").mc().magazine());
+		GunState sidearmPistol = GunState.create("light_pistol");
+		sidearmPistol.setMagazine(GameplayData.weapon("light_pistol").mc().magazine());
 		WeaponReserve.set(sidearmPistol, 0);
 		helper.assertTrue(dev.g2xmc.combat.WeaponSlots.assign(player,
-				dev.g2xmc.combat.WeaponLoadout.SIDEARM, sidearmPistol), "the light pistol is the sidearm");
+				WeaponLoadout.SIDEARM, sidearmPistol), "the light pistol is the sidearm");
 
 		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
 		// Holding the main weapon when going down is the whole point.
@@ -6012,8 +6071,8 @@ public final class SliceGameTest {
 
 	/** Current magazine in a slot, or -1 when the slot is empty. */
 	private static int magazine(ServerPlayer player, int slot) {
-		return Profiles.get(player).loadout.get(slot)
-				.getOrDefault(G2Components.MAGAZINE, -1);
+		GunState gun = Profiles.get(player).loadout.get(slot);
+		return gun.isEmpty() ? -1 : gun.magazine();
 	}
 
 	// ---- issue #25 review round 4: CYCLE must sync, and every state agrees ----
@@ -6106,20 +6165,18 @@ public final class SliceGameTest {
 		player.getAbilities().instabuild = false;
 		useOrdinaryGunCharacter(player);
 
-		ItemStack pistol = new ItemStack(G2Items.LIGHT_PISTOL);
-		pistol.set(G2Components.MAGAZINE, GameplayData.weapon("light_pistol").mc().magazine());
-		WeaponReserve.set(pistol, dev.g2xmc.combat.WeaponReserve.capacity(
-				GameplayData.weapon("light_pistol")));
+		GunState pistol = GunState.create("light_pistol");
+		pistol.setMagazine(GameplayData.weapon("light_pistol").mc().magazine());
+		WeaponReserve.set(pistol, WeaponReserve.capacity(GameplayData.weapon("light_pistol")));
 		helper.assertTrue(dev.g2xmc.combat.WeaponSlots.assign(player, 0, pistol),
 				"a main slot takes the pistol");
 
 		// A second occupied slot. Selecting it must be a real change, not a no-op:
 		// asking for the already-active slot returns false for an unrelated reason
 		// and would pass even with the state rule removed (review of a822c81).
-		ItemStack other = new ItemStack(G2Items.LIGHT_PISTOL);
-		other.set(G2Components.MAGAZINE, GameplayData.weapon("light_pistol").mc().magazine());
-		WeaponReserve.set(other, dev.g2xmc.combat.WeaponReserve.capacity(
-				GameplayData.weapon("light_pistol")));
+		GunState other = GunState.create("light_pistol");
+		other.setMagazine(GameplayData.weapon("light_pistol").mc().magazine());
+		WeaponReserve.set(other, WeaponReserve.capacity(GameplayData.weapon("light_pistol")));
 		helper.assertTrue(dev.g2xmc.combat.WeaponSlots.assign(player, 1, other),
 				"the second main slot takes a gun too");
 
@@ -7148,18 +7205,18 @@ public final class SliceGameTest {
 		helper.succeed();
 	}
 
-	/** The HUD reads the racked stack and follows the same infinite-reserve rule as reload. */
+	/** The HUD reads the racked gun and follows the same infinite-reserve rule as reload. */
 	@GameTest(maxTicks = 40)
 	public void theWeaponHudReadsPerStackReserveAndUnlimitedPolicy(GameTestHelper helper) {
-		var ar = new ItemStack(G2Items.AR);
-		var heavy = new ItemStack(G2Items.PISTOL_HEAVY);
-		var sidearm = new ItemStack(G2Items.CAMERA);
+		GunState ar = GunState.create("ar");
+		GunState heavy = GunState.create("pistol_heavy");
+		GunState sidearm = GunState.create("camera");
 		var sword = new ItemStack(net.minecraft.world.item.Items.IRON_SWORD);
 		WeaponReserve.set(ar, 17);
 		WeaponReserve.set(heavy, 1);
 		WeaponReserve.set(sidearm, 2);
-		ar.set(G2Components.MAGAZINE, 4);
-		var loadout = new dev.g2xmc.combat.WeaponLoadout(List.of(ar, heavy, sidearm, sword));
+		ar.setMagazine(4);
+		var loadout = WeaponLoadout.empty().with(0, ar).with(1, heavy).with(2, sidearm).withMelee(sword);
 		var snapshot = dev.g2xmc.net.WeaponHudPayload.of(loadout);
 		helper.assertTrue(snapshot.slots().get(0).reserve() == 17,
 				"HUD must read current reserve, not the magazine or the reserve cap");
@@ -7186,7 +7243,7 @@ public final class SliceGameTest {
 		helper.assertTrue(decoded.loadout.unknownFieldNames().contains("future_sight"),
 				"the loadout must retain fields from a newer build");
 
-		decoded.loadout = decoded.loadout.with(0, ItemStack.EMPTY);
+		decoded.loadout = decoded.loadout.with(0, GunState.EMPTY);
 		var encoded = PlayerProfile.CODEC.encodeStart(ops, decoded).getOrThrow().getAsJsonObject();
 		helper.assertTrue(encoded.has("loadout"),
 				"an otherwise-empty loadout with unknown fields must still be written");
@@ -8232,7 +8289,7 @@ public final class SliceGameTest {
 		helper.assertTrue(player.getOffhandItem().getCount() == 3, "control: vanilla swap before combat");
 		player.connection.handlePlayerAction(swap);
 		dev.g2xmc.combat.WeaponSlots.assign(player, 0,
-				new net.minecraft.world.item.ItemStack(dev.g2xmc.registry.G2Items.LIGHT_PISTOL));
+				dev.g2xmc.combat.GunState.create("light_pistol"));
 		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
 		try {
 			for (int i = 0; i < 2; i++) {
@@ -8399,9 +8456,10 @@ public final class SliceGameTest {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
 		try {
 			ServerConfig.apply(ServerConfig.parse("""
-					{"combat":{"resources":{"baseStamina":100.0,"staminaRegenPerSecond":12.0,
+					{"combat":{"generators":{"296":{"breakProtection":true,"rechargeDelaySeconds":0}},
+					"resources":{"baseStamina":100.0,"staminaRegenPerSecond":12.0,
 					"baseStaminaDelaySeconds":1.2,"rollCost":15.0,"slideCost":10.0,
-					"shieldRegenPerSecond":2.0,"baseShieldDelaySeconds":0.0,
+					"shieldRegenPerSecond":2.0,"baseShieldDelaySeconds":5.0,
 					"shieldArcDegrees":120.0,"painCapFraction":0.5,"painDecayPerSecond":2.0,
 					"painStunMovePenalty":-0.6,"painStunReleaseFraction":0.5}}}
 					"""));

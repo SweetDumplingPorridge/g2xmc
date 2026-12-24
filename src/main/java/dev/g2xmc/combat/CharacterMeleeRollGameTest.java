@@ -65,7 +65,7 @@ public final class CharacterMeleeRollGameTest {
 			double bareKnockback = QuickMelee.knockback(player);
 			helper.assertTrue(bareKnockback > 0.0 && bareKnockback < 0.5, "res empty-hand knockback is light");
 			helper.assertTrue(WeaponSlots.assign(player, WeaponLoadout.SIDEARM,
-					new ItemStack(G2Items.LIGHT_PISTOL)), "res must equip a selectable sidearm");
+					GunState.create("light_pistol")), "res must equip a selectable sidearm");
 			WeaponSwap.equip(player, WeaponLoadout.SIDEARM);
 			helper.assertTrue(QuickMelee.knockback(player) > bareKnockback,
 					"res must gain stronger knockback while holding a gun");
@@ -140,8 +140,8 @@ public final class CharacterMeleeRollGameTest {
 		ServerPlayer player = freshPlayer(helper, "aya");
 		WeaponSlots.setCombat(player, true);
 		try {
-			ItemStack pistol = new ItemStack(G2Items.LIGHT_PISTOL);
-			pistol.set(G2Components.MAGAZINE, 1);
+			GunState pistol = GunState.create("light_pistol");
+			pistol.setMagazine(1);
 			WeaponReserve.set(pistol, 20);
 			var profile = Profiles.get(player);
 			profile.loadout = profile.loadout.with(WeaponLoadout.MAIN_FIRST, pistol);
@@ -151,24 +151,24 @@ public final class CharacterMeleeRollGameTest {
 			helper.assertTrue(CombatRoll.act(player, false), "aya roll must succeed");
 			helper.assertTrue(Math.abs(player.getDeltaMovement().horizontalDistance() - dev.g2xmc.skill.AyaKit.rollSpeed(
 					player, ServerConfig.current().combat().roll().speed())) < EPS, "aya roll speed");
-			ItemStack rolled = profile.loadout.get(WeaponLoadout.MAIN_FIRST);
-			int rollGain = rolled.getOrDefault(G2Components.MAGAZINE, 0) - 1;
+			GunState rolled = profile.loadout.get(WeaponLoadout.MAIN_FIRST);
+			int rollGain = rolled.magazine() - 1;
 			helper.assertTrue(rollGain > 0 && rollGain <= 5,
 					"aya roll must refill up to 5 rounds from reserve, got " + rollGain);
 			helper.assertTrue(WeaponReserve.of(rolled) == 20 - rollGain,
-					"aya roll refill must come from reserve");
+					"roll refill must come from reserve");
 
 			CombatRoll.clear(player.getUUID());
-			ItemStack reset = rolled.copy();
-			reset.set(G2Components.MAGAZINE, 1);
+			GunState reset = rolled.copy();
+			reset.setMagazine(1);
 			WeaponReserve.set(reset, 20);
 			profile.loadout = profile.loadout.with(WeaponLoadout.MAIN_FIRST, reset);
 			player.setSprinting(true);
 			helper.assertTrue(CombatRoll.act(player, true), "aya slide must succeed");
 			helper.assertTrue(Math.abs(player.getDeltaMovement().horizontalDistance() - dev.g2xmc.skill.AyaKit.rollSpeed(
 					player, ServerConfig.current().combat().roll().slideSpeed())) < EPS, "aya slide speed");
-			ItemStack slid = profile.loadout.get(WeaponLoadout.MAIN_FIRST);
-			int slideGain = slid.getOrDefault(G2Components.MAGAZINE, 0) - 1;
+			GunState slid = profile.loadout.get(WeaponLoadout.MAIN_FIRST);
+			int slideGain = slid.magazine() - 1;
 			helper.assertTrue(slideGain > 0 && slideGain <= 5,
 					"aya slide must refill up to 5 rounds, got " + slideGain);
 		} finally {

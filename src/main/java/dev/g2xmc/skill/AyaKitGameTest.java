@@ -1,13 +1,12 @@
 package dev.g2xmc.skill;
 
 import dev.g2xmc.combat.CombatResources;
+import dev.g2xmc.combat.GunState;
 import dev.g2xmc.combat.WeaponLoadout;
 import dev.g2xmc.combat.WeaponReserve;
 import dev.g2xmc.combat.WeaponSwap;
 import dev.g2xmc.player.PlayerProfile;
 import dev.g2xmc.player.Profiles;
-import dev.g2xmc.registry.G2Components;
-import dev.g2xmc.registry.G2Items;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -347,72 +346,70 @@ public final class AyaKitGameTest {
 			prepareAya(player);
 			PlayerProfile profile = Profiles.get(player);
 
-			net.minecraft.world.item.ItemStack pistol = new net.minecraft.world.item.ItemStack(G2Items.LIGHT_PISTOL);
-			pistol.set(G2Components.MAGAZINE, 10);
+			GunState pistol = GunState.create("light_pistol");
+			pistol.setMagazine(10);
 			WeaponReserve.set(pistol, 20);
 			profile.loadout = profile.loadout.with(WeaponLoadout.MAIN_FIRST, pistol);
 			WeaponSwap.equip(player, WeaponLoadout.MAIN_FIRST);
 			AyaKit.onRoll(player);
-			net.minecraft.world.item.ItemStack after = Profiles.get(player).loadout.get(WeaponLoadout.MAIN_FIRST);
-			helper.assertTrue(after.getOrDefault(G2Components.MAGAZINE, -1) == 11,
-					"10% of 12 rounds floors to one, got "
-							+ after.getOrDefault(G2Components.MAGAZINE, -1));
+			GunState after = Profiles.get(player).loadout.get(WeaponLoadout.MAIN_FIRST);
+			helper.assertTrue(after.magazine() == 11,
+					"10% of 12 rounds floors to one, got " + after.magazine());
 			helper.assertTrue(WeaponReserve.of(after) == 19,
 					"roll refill must draw from reserve, left " + WeaponReserve.of(after));
 
-			net.minecraft.world.item.ItemStack emptyReserve = new net.minecraft.world.item.ItemStack(G2Items.LIGHT_PISTOL);
-			emptyReserve.set(G2Components.MAGAZINE, 11);
+			GunState emptyReserve = GunState.create("light_pistol");
+			emptyReserve.setMagazine(11);
 			WeaponReserve.set(emptyReserve, 0);
 			profile.loadout = profile.loadout.with(WeaponLoadout.MAIN_FIRST, emptyReserve);
 			AyaKit.onRoll(player);
 			after = Profiles.get(player).loadout.get(WeaponLoadout.MAIN_FIRST);
-			helper.assertTrue(after.getOrDefault(G2Components.MAGAZINE, -1) == 11
+			helper.assertTrue(after.magazine() == 11
 							&& WeaponReserve.of(after) == 0,
 					"roll refill must not exceed an empty reserve");
 
-			net.minecraft.world.item.ItemStack fullMag = new net.minecraft.world.item.ItemStack(G2Items.LIGHT_PISTOL);
-			fullMag.set(G2Components.MAGAZINE, 12);
+			GunState fullMag = GunState.create("light_pistol");
+			fullMag.setMagazine(12);
 			WeaponReserve.set(fullMag, 20);
 			profile.loadout = profile.loadout.with(WeaponLoadout.MAIN_FIRST, fullMag);
 			AyaKit.onRoll(player);
 			after = Profiles.get(player).loadout.get(WeaponLoadout.MAIN_FIRST);
-			helper.assertTrue(after.getOrDefault(G2Components.MAGAZINE, -1) == 12
+			helper.assertTrue(after.magazine() == 12
 							&& WeaponReserve.of(after) == 20,
 					"full magazine must not draw reserve");
 
-			net.minecraft.world.item.ItemStack lmg = new net.minecraft.world.item.ItemStack(G2Items.LMG);
-			lmg.set(G2Components.MAGAZINE, 0);
+			GunState lmg = GunState.create("lmg");
+			lmg.setMagazine(0);
 			WeaponReserve.set(lmg, 200);
 			profile.loadout = profile.loadout.with(WeaponLoadout.MAIN_FIRST, lmg);
 			AyaKit.onRoll(player);
 			after = Profiles.get(player).loadout.get(WeaponLoadout.MAIN_FIRST);
-			helper.assertTrue(after.getOrDefault(G2Components.MAGAZINE, -1) == 5,
-					"50-round magazine 10% is capped at five, got "
-							+ after.getOrDefault(G2Components.MAGAZINE, -1));
+			helper.assertTrue(after.magazine() == 5,
+					"50-round magazine 10% is capped at five, got " + after.magazine());
 			helper.assertTrue(WeaponReserve.of(after) == 195,
 					"cap test must withdraw exactly five, left " + WeaponReserve.of(after));
 
-			net.minecraft.world.item.ItemStack camera = new net.minecraft.world.item.ItemStack(G2Items.CAMERA);
-			camera.set(G2Components.MAGAZINE, 4);
+			GunState camera = GunState.create("camera", GunState.Origin.EXCLUSIVE);
+			camera.setMagazine(4);
 			WeaponReserve.set(camera, 0);
 			profile.loadout = profile.loadout.with(WeaponLoadout.SIDEARM, camera);
 			WeaponSwap.equip(player, WeaponLoadout.SIDEARM);
 			AyaKit.onRoll(player);
 			after = Profiles.get(player).loadout.get(WeaponLoadout.SIDEARM);
-			helper.assertTrue(after.getOrDefault(G2Components.MAGAZINE, -1) == 5,
+			helper.assertTrue(after.magazine() == 5,
 					"camera sidearm must refill one round from its unlimited reserve");
 			helper.assertTrue(WeaponReserve.of(after) == 0,
 					"unlimited sidearm refill must not write a reserve counter");
 
 			Profiles.get(player).active = "res";
-			net.minecraft.world.item.ItemStack otherGun = new net.minecraft.world.item.ItemStack(G2Items.LIGHT_PISTOL);
-			otherGun.set(G2Components.MAGAZINE, 10);
+			GunState otherGun = GunState.create("light_pistol");
+			otherGun.setMagazine(10);
 			WeaponReserve.set(otherGun, 20);
 			profile.loadout = profile.loadout.with(WeaponLoadout.MAIN_FIRST, otherGun);
 			WeaponSwap.equip(player, WeaponLoadout.MAIN_FIRST);
 			AyaKit.onRoll(player);
 			after = Profiles.get(player).loadout.get(WeaponLoadout.MAIN_FIRST);
-			helper.assertTrue(after.getOrDefault(G2Components.MAGAZINE, -1) == 10
+			helper.assertTrue(after.magazine() == 10
 							&& WeaponReserve.of(after) == 20,
 					"non-aya player must not receive the roll refill");
 		} finally {

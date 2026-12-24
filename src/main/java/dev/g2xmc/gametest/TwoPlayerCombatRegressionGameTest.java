@@ -15,6 +15,7 @@ import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.level.gamerules.GameRules;
 import dev.g2xmc.combat.WeaponLoadout;
 import dev.g2xmc.combat.ExclusiveSidearms;
+import dev.g2xmc.combat.GunState;
 import dev.g2xmc.character.Characters;
 import dev.g2xmc.combat.CombatBackpack;
 import dev.g2xmc.combat.CombatEating;
@@ -484,18 +485,22 @@ public final class TwoPlayerCombatRegressionGameTest {
 			PlayerProfile profile = Profiles.get(active);
 			profile.active = "aya";
 			profile.loadout = WeaponLoadout.empty();
-			ExclusiveSidearms.setState(active, ExclusiveSidearms.State.empty());
+			profile.loadout = WeaponLoadout.empty();
 			helper.assertTrue(CharacterSwitch.normalizeSidearm(active) == CharacterSwitch.NormalizeResult.GRANTED,
 					"fixture: aya must receive the locked camera");
-			ItemStack camera = profile.loadout.get(WeaponLoadout.SIDEARM);
-			camera.set(G2Components.MAGAZINE, 2);
+			GunState camera = profile.loadout.get(WeaponLoadout.SIDEARM);
+			helper.assertTrue(!camera.isEmpty()
+							&& ExclusiveSidearms.CAMERA.equals(camera.model()),
+					"fixture: aya's sidearm must be the locked camera");
+			camera.setMagazine(2);
 			profile.loadout = profile.loadout.with(WeaponLoadout.SIDEARM, camera);
 			helper.assertTrue(CharacterSwitch.switchTo(active, "ten", false) == CharacterSwitch.Result.SWITCHED,
 					"fixture: switching to ten must park aya's camera");
-			ItemStack parked = ExclusiveSidearms.state(active).get(ExclusiveSidearms.AYA);
-			helper.assertTrue(parked.is(G2Items.CAMERA)
-							&& parked.getOrDefault(G2Components.MAGAZINE, -1) == 2,
-					"precondition: aya's camera must be parked with its magazine");
+			GunState parked = Profiles.get(active).loadout.armory().find(camera.id());
+			helper.assertTrue(!parked.isEmpty()
+							&& ExclusiveSidearms.CAMERA.equals(parked.model())
+							&& parked.magazine() == 0,
+					"precondition: aya's camera must be parked empty without minting reserve");
 
 			ItemStack kept = bandage(2, "real-respawn-bandage");
 			active.getInventory().setItem(0, kept);
@@ -526,11 +531,16 @@ public final class TwoPlayerCombatRegressionGameTest {
 			helper.assertTrue(drops(helper, old, kept) == 0,
 					"keepInventory=true must not drop the emergency stack");
 
-			ItemStack parkedAfter = ExclusiveSidearms.state(reborn).get(ExclusiveSidearms.AYA);
-			helper.assertTrue(ItemStack.matches(parkedAfter, parked),
+			GunState parkedAfter = Profiles.get(reborn).loadout.armory().find(camera.id());
+			helper.assertTrue(!parkedAfter.isEmpty()
+							&& parkedAfter.id().equals(parked.id())
+							&& ExclusiveSidearms.CAMERA.equals(parkedAfter.model())
+							&& parkedAfter.magazine() == 0,
 					"the parked exclusive sidearm must survive real respawn with its components");
+			GunState tenSidearm = Profiles.get(reborn).loadout.get(WeaponLoadout.SIDEARM);
 			helper.assertTrue(Profiles.get(reborn).active.equals("ten")
-							&& Profiles.get(reborn).loadout.get(WeaponLoadout.SIDEARM).is(G2Items.REVOLVE),
+							&& !tenSidearm.isEmpty()
+							&& ExclusiveSidearms.REVOLVE.equals(tenSidearm.model()),
 					"the active character and ten's locked sidearm must survive real respawn");
 
 			long cooldownAfter = SkillExecutor.remaining(reborn, "ten_active");
@@ -539,9 +549,12 @@ public final class TwoPlayerCombatRegressionGameTest {
 							+ " after=" + cooldownAfter);
 			helper.assertTrue(CharacterSwitch.switchTo(reborn, "aya", false) == CharacterSwitch.Result.SWITCHED,
 					"switching back after respawn must restore the parked camera");
-			ItemStack restored = Profiles.get(reborn).loadout.get(WeaponLoadout.SIDEARM);
-			helper.assertTrue(ItemStack.matches(restored, parked),
-					"the restored exclusive sidearm must equal the parked camera with magazine 2");
+			GunState restored = Profiles.get(reborn).loadout.get(WeaponLoadout.SIDEARM);
+			helper.assertTrue(!restored.isEmpty()
+							&& restored.id().equals(parked.id())
+							&& ExclusiveSidearms.CAMERA.equals(restored.model())
+							&& restored.magazine() == 0,
+					"the restored exclusive sidearm must equal the parked camera with an empty magazine");
 		} finally {
 			rules.set(GameRules.KEEP_INVENTORY, previousKeep, level.getServer());
 			leave(helper, active);

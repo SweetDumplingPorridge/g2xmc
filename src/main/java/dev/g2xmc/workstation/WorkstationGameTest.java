@@ -7,12 +7,13 @@ import com.mojang.authlib.GameProfile;
 
 import dev.g2xmc.G2xmc;
 import dev.g2xmc.block.PersonalStorage;
+import dev.g2xmc.combat.GunState;
 import dev.g2xmc.combat.WeaponReserve;
 import dev.g2xmc.combat.WeaponSlots;
+import dev.g2xmc.combat.WeaponSwap;
 import dev.g2xmc.player.PlayerProfile;
 import dev.g2xmc.player.Profiles;
 import dev.g2xmc.registry.G2Blocks;
-import dev.g2xmc.registry.G2Components;
 import dev.g2xmc.registry.G2Items;
 import io.netty.channel.embedded.EmbeddedChannel;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
@@ -479,6 +480,8 @@ public final class WorkstationGameTest {
 			var hand = InteractionHand.MAIN_HAND;
 			Runnable click = () -> player.gameMode.useItemOn(player, helper.getLevel(), player.getItemInHand(hand), hand, hit);
 
+			helper.assertTrue(!BuiltInRegistries.ITEM.containsKey(G2xmc.id("light_pistol")),
+					"vanilla item registry must not contain a gun item");
 			PlayerProfile profile = Profiles.get(player);
 			profile.scrap = Long.MAX_VALUE - 2;
 			ItemStack batch = new ItemStack(G2Items.AMMO_RECYCLABLE, 3);
@@ -497,31 +500,44 @@ public final class WorkstationGameTest {
 			click.run();
 			helper.assertTrue(player.getItemInHand(hand).isEmpty() && profile.scrap == 3,
 					"three recyclables must pay three material");
-			ItemStack gun = new ItemStack(G2Items.LIGHT_PISTOL);
-			gun.set(G2Components.MAGAZINE, 0);
-			WeaponReserve.set(gun, 0);
-			player.setItemInHand(hand, gun);
+			GunState pistol = GunState.create("light_pistol");
+			pistol.setMagazine(0);
+			WeaponReserve.set(pistol, 0);
+			helper.assertTrue(WeaponSlots.assign(player, 1, pistol),
+					"debug assign must place the pistol in a carried slot");
+			WeaponSwap.equip(player, 1);
+			player.setItemInHand(hand, ItemStack.EMPTY);
 			click.run();
-			helper.assertTrue(profile.scrap == 0 && WeaponReserve.of(gun) == 6, "one paid batch gives six rounds");
+			GunState stored = profile.loadout.get(1);
+			helper.assertTrue(profile.scrap == 0 && WeaponReserve.of(stored) == 6,
+					"one paid batch gives six rounds");
 			click.run();
-			helper.assertTrue(profile.scrap == 0 && WeaponReserve.of(gun) == 6, "no free rounds on retry");
-			helper.assertTrue(WeaponSlots.assignHeld(player, 1)
-					&& WeaponSlots.reload(player, 1), "load the crafted rounds");
-			ItemStack loaded = profile.loadout.get(1);
-			helper.assertTrue(loaded.getOrDefault(G2Components.MAGAZINE, -1) == 6 && WeaponReserve.of(loaded) == 0,
+			stored = profile.loadout.get(1);
+			helper.assertTrue(profile.scrap == 0 && WeaponReserve.of(stored) == 6,
+					"no free rounds on retry");
+			helper.assertTrue(WeaponSlots.reload(player, 1), "load the crafted rounds");
+			GunState loaded = profile.loadout.get(1);
+			helper.assertTrue(loaded.magazine() == 6 && WeaponReserve.of(loaded) == 0,
 					"reload must consume the exact reserve once");
 
-			ItemStack spare = new ItemStack(G2Items.gunItem("ar")); // Pistol is on reload cooldown.
+			GunState spare = GunState.create("ar"); // Pistol is on reload cooldown.
 			WeaponReserve.set(spare, 6);
-			player.setItemInHand(hand, spare);
+			helper.assertTrue(WeaponSlots.assign(player, 0, spare),
+					"debug assign must place the spare gun in a carried slot");
+			WeaponSwap.equip(player, 0);
+			dev.g2xmc.block.AmmoPressBlock.clearTarget(player);
+			player.setItemInHand(hand, ItemStack.EMPTY);
 			player.setShiftKeyDown(true);
 			profile.scrap = Long.MAX_VALUE;
 			click.run();
-			helper.assertTrue(WeaponReserve.of(spare) == 6 && profile.scrap == Long.MAX_VALUE,
+			GunState spareStored = profile.loadout.get(0);
+			helper.assertTrue(WeaponReserve.of(spareStored) == 6
+							&& profile.scrap == Long.MAX_VALUE,
 					"an unpayable manual unload must leave the reserve intact");
 			profile.scrap = 0;
 			click.run();
-			helper.assertTrue(WeaponReserve.of(spare) == 0 && profile.scrap == 2,
+			spareStored = profile.loadout.get(0);
+			helper.assertTrue(WeaponReserve.of(spareStored) == 0 && profile.scrap == 2,
 					"sneak-use on the press must unload six rounds with one material lost");
 		} finally {
 			release(helper, player);

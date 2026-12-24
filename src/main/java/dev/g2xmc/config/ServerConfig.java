@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import dev.g2xmc.equipment.ShieldRules;
 import java.util.EnumMap;
 import java.util.Locale;
 import java.util.Map;
@@ -75,7 +76,7 @@ public final class ServerConfig {
 
 	/** The shipped defaults; also what {@link #reset()} restores. */
 	public static final ServerConfig DEFAULTS = new ServerConfig(Hearing.DEFAULTS, Noise.DEFAULTS,
-			Combat.DEFAULTS, 40);
+			Combat.DEFAULTS, 40, Map.of());
 
 	private static volatile ServerConfig current = DEFAULTS;
 
@@ -84,13 +85,20 @@ public final class ServerConfig {
 	private final Combat combat;
 
 	private final int initialCampFee;
+	private final Map<Integer, ShieldRules.Rule> generators;
+
+	public Map<Integer, ShieldRules.Rule> generators() {
+		return generators;
+	}
 
 	/** Consulted only when the logical server creates the world's camp ledger. */
 	public int initialCampFee() {
 		return initialCampFee;
 	}
 
-	private ServerConfig(Hearing hearing, Noise noise, Combat combat, int initialCampFee) {
+	private ServerConfig(Hearing hearing, Noise noise, Combat combat, int initialCampFee,
+			Map<Integer, ShieldRules.Rule> generators) {
+		this.generators = Map.copyOf(generators);
 		this.initialCampFee = initialCampFee;
 		this.hearing = Objects.requireNonNull(hearing, "hearing config");
 		this.noise = Objects.requireNonNull(noise, "noise config");
@@ -397,7 +405,14 @@ public final class ServerConfig {
 		JsonObject camp = objectSection(root, "camp", "camp");
 		int fee = readBoundedInt(camp, "standardFee", "camp.standardFee",
 				DEFAULTS.initialCampFee(), 1, Integer.MAX_VALUE);
-		return new ServerConfig(hearingConfig, noiseConfig, combatConfig, fee);
+		Map<Integer, ShieldRules.Rule> generators;
+		try {
+			generators = ShieldRules.parse(objectSection(combat, "generators", "combat.generators"));
+		} catch (IllegalArgumentException | IllegalStateException invalid) {
+			LOGGER.warn("[g2xmc] invalid combat.generators, using packaged generator settings", invalid);
+			generators = Map.of();
+		}
+		return new ServerConfig(hearingConfig, noiseConfig, combatConfig, fee, generators);
 	}
 
 	private static JsonObject objectSection(JsonObject parent, String key, String path) {

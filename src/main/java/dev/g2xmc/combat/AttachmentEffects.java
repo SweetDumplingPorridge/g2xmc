@@ -255,4 +255,20 @@ public record AttachmentEffects(
 			throw new IllegalArgumentException(name + " out of range");
 		}
 	}
+
+	/** Resolves the numeric effects for one gun. */
+	public static AttachmentEffects resolve(GunState gun) {
+		if (gun == null || gun.isEmpty()) {
+			return NONE;
+		}
+		return resolve(gun.definition().id(), gun.attachments());
+	}
+
+	/** Resolves effects for one gun with the active character's passive context. */
+	public static AttachmentEffects resolve(ServerPlayer player, GunState gun) {
+		if (gun == null || gun.isEmpty()) {
+			return NONE;
+		}
+		return resolve(player, gun.definition().id(), gun.attachments());
+	}
 }

@@ -290,7 +290,7 @@ public final class YukKitGameTest {
 			helper.assertFalse(dev.g2xmc.combat.WeaponSlots.holster(player), "no holstering during G");
 			helper.assertFalse(dev.g2xmc.combat.WeaponSlots.select(player, 1), "no switching during G");
 			helper.assertFalse(dev.g2xmc.combat.WeaponSlots.assign(player, 1,
-					new net.minecraft.world.item.ItemStack(dev.g2xmc.registry.G2Items.LIGHT_PISTOL)), "no swapping guns");
+					dev.g2xmc.combat.GunState.create("light_pistol")), "no swapping guns");
 			dev.g2xmc.combat.WeaponSlots.setCombat(player, false);
 			helper.assertFalse(YukKit.shooting(player), "manual exit remains available and ends G");
 		} finally {

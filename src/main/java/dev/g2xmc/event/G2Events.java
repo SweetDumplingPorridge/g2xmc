@@ -3,7 +3,7 @@ package dev.g2xmc.event;
 import dev.g2xmc.character.Characters;
 import dev.g2xmc.combat.NecromorphConversion;
 import dev.g2xmc.entity.NecromorphEntity;
-import dev.g2xmc.registry.G2Items;
+
 import net.fabricmc.fabric.api.entity.event.v1.ServerEntityLevelChangeEvents;
 import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
@@ -12,7 +12,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Mob;
-import net.minecraft.world.item.ItemStack;
+
 
 /** Gameplay hooks: passive application, exp on kill, infected loot. */
 public final class G2Events {
@@ -261,11 +261,11 @@ public final class G2Events {
 			dev.g2xmc.G2xmc.LOGGER.info("[demo] unlock {} -> {}", skillId, unlockResult);
 		}
 
-		net.minecraft.world.item.ItemStack pistol = new net.minecraft.world.item.ItemStack(dev.g2xmc.registry.G2Items.LIGHT_PISTOL);
-		pistol.set(dev.g2xmc.registry.G2Components.MAGAZINE, 12);
-		// Reserve ammo instead of an ammo item stack: the item form is retired.
-		pistol.set(dev.g2xmc.registry.G2Components.RESERVE, 48);
-		player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, pistol);
+		var demoGun = dev.g2xmc.combat.GunState.create("light_pistol");
+		demoGun.setMagazine(12);
+		demoGun.setReserve(dev.g2xmc.combat.AmmoReserve.EMPTY
+				.withCount(dev.g2xmc.combat.AmmoKind.DEF, 48));
+		dev.g2xmc.combat.WeaponSlots.assign(player, 0, demoGun);
 		dev.g2xmc.player.Economy.add(demoProfile, dev.g2xmc.data.EconomyRules.Currency.SCRAP, 64);
 
 		player.sendSystemMessage(net.minecraft.network.chat.Component.literal("[demo] marker + necromorphs spawned"));
