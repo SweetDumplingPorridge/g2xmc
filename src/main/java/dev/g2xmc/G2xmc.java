@@ -50,6 +50,7 @@ public final class G2xmc implements ModInitializer {
 		G2Items.init();
 		dev.g2xmc.equipment.GearFactory.init();
 		dev.g2xmc.loot.GearLoot.init();
+		dev.g2xmc.loot.ArmoryFinds.init();
 		// 7.5 get_ECO_map: field-site chest credits, player-only (never a hopper).
 		dev.g2xmc.loot.CreditDrops.init();
 		dev.g2xmc.block.TanukiShop.init();
@@ -99,6 +100,10 @@ public final class G2xmc implements ModInitializer {
 		dev.g2xmc.world.camp.StarterCamp.init();
 		dev.g2xmc.world.camp.CampMenu.init();
 		dev.g2xmc.world.camp.SignalCompassItem.init();
+		dev.g2xmc.world.camp.ArmoryMenu.init();
+		// S4-4b-1: install/remove intents. The channels are registered here, but the
+		// receiver refuses every request until the opt-in property and the operator
+		// permission are both present (see AttachmentNetwork#clientEntryAllowed).
 		dev.g2xmc.attachment.AttachmentNetwork.init();
 		dev.g2xmc.attachment.AttachmentChestLoot.init();
 		PayloadTypeRegistry.clientboundPlay().register(dev.g2xmc.net.SkillCooldownPayload.TYPE, dev.g2xmc.net.SkillCooldownPayload.CODEC);

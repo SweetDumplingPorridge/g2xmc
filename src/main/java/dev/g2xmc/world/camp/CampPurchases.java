@@ -5,7 +5,6 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 
-import dev.g2xmc.command.G2Permissions;
 import dev.g2xmc.data.EconomyRules;
 import dev.g2xmc.player.Economy;
 import dev.g2xmc.player.PlayerProfile;
@@ -220,12 +219,10 @@ public final class CampPurchases {
 		if (player == null || facility == null) {
 			return false;
 		}
-		if (facility == Facility.EXPEDITION_MEMBER_STATION) {
-			// The member station has no service yet; ordinary players must not spend on it.
-			// Operators keep access for acceptance fixtures.
-			return G2Permissions.admin(player.createCommandSourceStack());
-		}
-		return true;
+		return switch (facility) {
+			case WEAPON_VAULT, AMMO_RECYCLING_STATION -> true;
+			case EXPEDITION_MEMBER_STATION -> false;
+		};
 	}
 
 	public enum Rejection {
@@ -235,7 +232,7 @@ public final class CampPurchases {
 		CAMP_IN_OTHER_DIMENSION,
 		INVALID_FACILITY,
 		PAYER_MISSING,
-		/** The facility has no service yet, so ordinary players cannot buy it. */
+		/** The facility has no service yet, so it is not sold. */
 		FACILITY_UNAVAILABLE,
 		/** The settlement id is already used for a different purchase. */
 		SETTLEMENT_ID_REUSED

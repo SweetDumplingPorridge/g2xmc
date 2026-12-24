@@ -26,7 +26,7 @@ import net.minecraft.world.item.component.CustomData;
 
 /** Armory service: gift, exchange, legal slots, dupes and full-reserve stowing. */
 public final class ArmoryServiceGameTest {
-	private static ServerPlayer prepared(GameTestHelper helper) {
+	static ServerPlayer prepared(GameTestHelper helper) {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
 		player.getInventory().clearContent();
 		PlayerProfile profile = Profiles.get(player);
@@ -139,21 +139,21 @@ public final class ArmoryServiceGameTest {
 			break;
 		}
 		helper.assertTrue(chosen != null && definition != null, "an exchangeable attachment must exist");
-		long value = ArmoryService.partExchangeValue(definition, ArmoryService.PART_EXCHANGE_PERCENT);
+		long value = ArmoryService.partExchangeValue(definition, ArmoryService.partExchangePercent());
 		helper.assertTrue(value > 0, "test attachment needs a positive value");
 
 		CompoundTag tag = new CompoundTag();
 		tag.putBoolean(ArmoryService.SEARCH_MARKER, true);
 		part.set(DataComponents.CUSTOM_DATA, CustomData.of(tag));
 		player.getInventory().setItem(0, part);
-		helper.assertTrue(ArmoryService.exchangePart(player, 0, ArmoryService.PART_EXCHANGE_PERCENT).isEmpty(),
+		helper.assertTrue(ArmoryService.exchangePart(player, 0, ArmoryService.partExchangePercent()).isEmpty(),
 				"search-marked part must exchange");
 		helper.assertTrue(profile.tech == value, "research points credited from part");
 		helper.assertTrue(player.getInventory().getItem(0).isEmpty(), "one part consumed");
 
 		ItemStack unmarked = AttachmentItems.stackOf(definition);
 		player.getInventory().setItem(0, unmarked);
-		helper.assertFalse(ArmoryService.exchangePart(player, 0, ArmoryService.PART_EXCHANGE_PERCENT).isEmpty(),
+		helper.assertFalse(ArmoryService.exchangePart(player, 0, ArmoryService.partExchangePercent()).isEmpty(),
 				"unmarked part must not exchange");
 		helper.assertTrue(!unmarked.isEmpty(), "refused exchange must not consume the part");
 
@@ -161,7 +161,7 @@ public final class ArmoryServiceGameTest {
 		part.set(DataComponents.CUSTOM_DATA, CustomData.of(tag));
 		player.getInventory().setItem(0, part);
 		profile.tech = Long.MAX_VALUE;
-		helper.assertFalse(ArmoryService.exchangePart(player, 0, ArmoryService.PART_EXCHANGE_PERCENT).isEmpty(),
+		helper.assertFalse(ArmoryService.exchangePart(player, 0, ArmoryService.partExchangePercent()).isEmpty(),
 				"full balance must refuse before consuming");
 		helper.assertTrue(!part.isEmpty(), "full-balance refusal keeps the part");
 		helper.succeed();

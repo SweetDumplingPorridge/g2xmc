@@ -42,6 +42,10 @@ public class WeaponVaultBlock extends Block {
 		if (!(player instanceof ServerPlayer serverPlayer) || !(level instanceof ServerLevel serverLevel)) {
 			return InteractionResult.PASS;
 		}
+		if (!dev.g2xmc.combat.ActionGate.canAct(serverPlayer)
+				|| dev.g2xmc.combat.CombatState.isActive(serverPlayer.getUUID())
+				|| !pos.closerToCenterThan(serverPlayer.position(), 8.0)
+				|| !serverLevel.getBlockState(pos).is(this)) return InteractionResult.FAIL;
 		FacilityBindings.bind(serverLevel, pos, Facility.WEAPON_VAULT);
 		if (!FacilityBindings.valid(serverLevel, pos, Facility.WEAPON_VAULT)) {
 			serverPlayer.sendOverlayMessage(Component.literal("军械库未绑定：需要附近已激活且授权军械库的通讯台"));
@@ -50,22 +54,14 @@ public class WeaponVaultBlock extends Block {
 		return open(serverPlayer, pos) ? InteractionResult.SUCCESS_SERVER : InteractionResult.FAIL;
 	}
 
-	/**
-	 * Opens the armory page for the vault at {@code pos}.
-	 *
-	 * <p>The menu wiring is added in the next batch; this returns {@code false} so callers
-	 * never mistake the placeholder for a successful opening.
-	 */
 	public static boolean open(ServerPlayer player, BlockPos pos) {
-		return false;
+		return dev.g2xmc.world.camp.ArmoryMenu.open(player, pos);
 	}
 
 	@Override
 	protected void affectNeighborsAfterRemoval(BlockState state, ServerLevel level, BlockPos pos,
 			boolean movedByPiston) {
-		if (!movedByPiston) {
-			FacilityBindings.unbind(level, pos);
-		}
+		FacilityBindings.unbind(level, pos);
 		super.affectNeighborsAfterRemoval(state, level, pos, movedByPiston);
 	}
 }

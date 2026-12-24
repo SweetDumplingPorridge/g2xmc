@@ -112,6 +112,16 @@ public final class AttachmentNetwork {
 		return finish(player, payload.weaponSlot(), gun, result);
 	}
 
+	/** Called only after the vault has validated its session and the offered stack. */
+	public static Reply fitInVault(ServerPlayer player, GunState gun, int slot, boolean remove) {
+		if (!AttachmentAccess.availableTo(player)) return Reply.DENIED;
+		if (!consumeBudget(player)) return Reply.THROTTLED;
+		var result = remove
+				? AttachmentInstall.remove(player, gun, AttachmentSlot.byCode(slot))
+				: AttachmentInstall.install(player, gun, player.getInventory().getItem(slot));
+		return finish(player, gun.equippedSlot(), gun, result);
+	}
+
 	private static boolean consumeBudget(ServerPlayer player) {
 		return RequestBudget.tryConsume(player.getUUID(), player.level().getGameTime(),
 				RequestBudget.Channel.ATTACHMENT);

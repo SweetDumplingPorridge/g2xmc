@@ -12,6 +12,11 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import dev.g2xmc.registry.G2Blocks;
+import dev.g2xmc.registry.G2Items;
+import dev.g2xmc.player.EmergencySlot;
+import dev.g2xmc.player.Profiles;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import dev.g2xmc.world.camp.CampMenu;
 import dev.g2xmc.world.camp.StarterCamp;
 import dev.g2xmc.world.camp.SignalCompassItem;
@@ -72,7 +77,11 @@ public final class SurvivalClientGameTest implements FabricClientGameTest {
 	private static void useBlock(ClientGameTestContext context, BlockPos pos, Direction face) {
 		context.runOnClient(client -> {
 			var hit = new BlockHitResult(Vec3.atCenterOf(pos), face, pos, false);
-			client.gameMode.useItemOn(client.player, InteractionHand.MAIN_HAND, hit);
+			var using = client.player.getMainHandItem().toString();
+			var target = client.level.getBlockState(pos.relative(face));
+			var result = client.gameMode.useItemOn(client.player, InteractionHand.MAIN_HAND, hit);
+			dev.g2xmc.G2xmc.LOGGER.info("Test use {} at {} facing {} into {}, sneaking {} result {}", using, pos, face, target,
+					client.player.isSecondaryUseActive(), result);
 		});
 		context.waitTicks(5);
 	}
@@ -146,6 +155,176 @@ public final class SurvivalClientGameTest implements FabricClientGameTest {
 		selectItem(context, G2Blocks.WEAPON_VAULT_ITEM);
 		context.waitTicks(20);
 		context.takeScreenshot("camp-gifts");
+		input.holdKey(GLFW.GLFW_KEY_LEFT_SHIFT);
+		context.waitTicks(5);
+		useBlock(context, terminal, Direction.EAST);
+		input.releaseKey(GLFW.GLFW_KEY_LEFT_SHIFT);
+		BlockPos vault = terminal.east();
+		context.waitFor(client -> client.level.getBlockState(vault).is(G2Blocks.WEAPON_VAULT), 60);
+
+		BlockPos press = placeStation(context, terminal, G2Blocks.AMMO_PRESS_ITEM, G2Blocks.AMMO_PRESS);
+		input.pressKey(GLFW.GLFW_KEY_K);
+		context.waitFor(client -> client.gui.screen() instanceof dev.g2xmc.client.screen.TalentScreen, 80);
+		click(context, 357, 95);
+		selectCharacter(context, 191, "mmj", false);
+		input.pressKey(GLFW.GLFW_KEY_ESCAPE);
+		context.waitForScreen(null);
+		server.runOnServer(game -> {
+			var p = game.getPlayerList().getPlayers().getFirst();
+			var part = dev.g2xmc.attachment.AttachmentMarket.offers().stream()
+					.map(offer -> dev.g2xmc.attachment.Attachments.byId(offer.itemId()))
+					.filter(def -> def.slot() != dev.g2xmc.attachment.AttachmentSlot.MAG
+							&& dev.g2xmc.attachment.AttachmentCompatibility.allows(
+									dev.g2xmc.combat.GunState.create("smg"), def)).findFirst().orElseThrow();
+			var stack = dev.g2xmc.attachment.AttachmentItems.stackOf(part);
+			stack.set(net.minecraft.core.component.DataComponents.CUSTOM_NAME,
+					net.minecraft.network.chat.Component.literal("Field kit 07"));
+			p.getInventory().add(stack);
+		});
+		useBlock(context, vault, Direction.UP);
+		context.waitFor(client -> client.gui.screen() instanceof dev.g2xmc.client.screen.ArmoryScreen, 80);
+		int row = server.computeOnServer(game -> {
+			var p = game.getPlayerList().getPlayers().getFirst();
+			var guns = dev.g2xmc.player.Profiles.get(p).loadout.armory().guns();
+			for (int i = 0; i < guns.size(); i++) {
+				if (guns.get(i).model().equals("smg")) return i;
+			}
+			throw new AssertionError("no starter gun");
+		});
+		click(context, 345, 175 + row * 30);
+		context.takeScreenshot("armory");
+		click(context, 514, 259);
+		context.waitTicks(5);
+		server.runOnServer(game -> {
+			var gun = Profiles.get(game.getPlayerList().getPlayers().getFirst()).loadout.armory().guns().get(row);
+			if (gun.attachments().isEmpty()) throw new AssertionError("could not install on stored gun");
+		});
+		click(context, 475, 285);
+		context.waitTicks(6);
+		context.takeScreenshot("equipped");
+		input.pressKey(GLFW.GLFW_KEY_ESCAPE);
+		context.waitForScreen(null);
+		input.pressKey(GLFW.GLFW_KEY_X);
+		context.waitFor(client -> ClientCombat.isActive(), 100);
+		input.pressKey(GLFW.GLFW_KEY_1);
+		context.waitFor(client -> ClientCombat.activeSlot() == 0 && ClientCombat.reserve(0) == 35, 80);
+		context.waitTicks(25);
+		input.pressKey(GLFW.GLFW_KEY_R);
+		context.waitFor(client -> ClientCombat.magazines(0) == 35 && ClientCombat.reserve(0) == 0, 120);
+		input.lookAt(0, -20);
+		context.waitTicks(5);
+		input.holdMouse(GLFW.GLFW_MOUSE_BUTTON_LEFT);
+		context.waitFor(client -> ClientCombat.magazines(0) < 35, 40);
+		input.releaseMouse(GLFW.GLFW_MOUSE_BUTTON_LEFT);
+		context.waitTicks(10);
+		context.takeScreenshot("after-fire");
+		// Supply consumables and an injury in the fixture. Treatment still runs through T.
+		server.runOnServer(game -> {
+			var p = game.getPlayerList().getPlayers().getFirst();
+			p.setHealth(12);
+			p.getFoodData().setFoodLevel(12);
+			p.getInventory().setItem(19, new ItemStack(G2Items.catalogueItem(EmergencySlot.BANDAGE_GLOBAL_ID)));
+			if (!EmergencySlot.swap(p, 19)) throw new AssertionError("bandage fixture");
+		});
+		context.waitFor(client -> client.player.getHealth() == 12, 60);
+		input.pressKey(GLFW.GLFW_KEY_T);
+		context.waitFor(client -> client.player.hasEffect(net.minecraft.world.effect.MobEffects.REGENERATION), 100);
+		context.takeScreenshot("bandage");
+		server.runOnServer(game -> {
+			var p = game.getPlayerList().getPlayers().getFirst();
+			if (!EmergencySlot.get(p).isEmpty()) throw new AssertionError("bandage not consumed");
+		});
+		int remaining = context.computeOnClient(client -> ClientCombat.magazines(0));
+		if (remaining <= 0) throw new AssertionError("expected a partial magazine");
+		input.pressKey(GLFW.GLFW_KEY_X);
+		context.waitFor(client -> !ClientCombat.isActive(), 100);
+		recycle(context, server, press);
+		useBlock(context, vault, Direction.UP);
+		context.waitFor(client -> client.gui.screen() instanceof dev.g2xmc.client.screen.ArmoryScreen, 80);
+		click(context, 345, 175 + row * 30);
+		click(context, 479, 305);
+		context.waitTicks(10);
+		server.runOnServer(game -> {
+			var player = game.getPlayerList().getPlayers().getFirst();
+			var loadout = dev.g2xmc.player.Profiles.get(player).loadout;
+			var smgs = loadout.armory().guns().stream().filter(gun -> gun.model().equals("smg")).toList();
+			if (smgs.size() != 1 || loadout.occupied(0) || smgs.getFirst().magazine() != 0
+					|| dev.g2xmc.combat.WeaponReserve.of(smgs.getFirst()) != remaining + 6) {
+				throw new AssertionError("storing should return the " + remaining + " unfired rounds exactly once");
+			}
+		});
+		context.takeScreenshot("stored");
+		click(context, 514, 259);
+		context.waitTicks(5);
+		server.runOnServer(game -> {
+			var p = game.getPlayerList().getPlayers().getFirst();
+			var gun = Profiles.get(p).loadout.armory().guns().get(row);
+			if (!gun.attachments().isEmpty()) throw new AssertionError("could not remove from stored gun");
+			int returned = 0;
+			for (int i = 0; i < 36; i++) {
+				ItemStack stack = p.getInventory().getItem(i);
+				if ("Field kit 07".equals(stack.getHoverName().getString())) returned += stack.getCount();
+			}
+			if (returned != 1) throw new AssertionError("named attachment not returned once");
+		});
+		input.pressKey(GLFW.GLFW_KEY_ESCAPE);
+		context.waitForScreen(null);
+		context.waitTicks(20);
+	}
+
+	private static BlockPos placeStation(ClientGameTestContext context, BlockPos terminal,
+			net.minecraft.world.item.Item item, net.minecraft.world.level.block.Block block) {
+		selectItem(context, item);
+		var input = context.getInput();
+		input.holdKey(GLFW.GLFW_KEY_LEFT_SHIFT);
+		context.waitTicks(5);
+		// Find a clear surface on the camp floor, avoiding the hay bales and fence posts.
+		BlockPos pos = context.computeOnClient(client -> {
+			for (var candidate : BlockPos.betweenClosed(terminal.offset(-2, 0, -2), terminal.offset(2, 0, 2))) {
+				if (client.level.getBlockState(candidate).isAir() && !client.level.getBlockState(candidate.below()).isAir()) {
+					return candidate.immutable();
+				}
+			}
+			throw new AssertionError("no space for station");
+		});
+		useBlock(context, pos.below(), Direction.UP);
+		input.releaseKey(GLFW.GLFW_KEY_LEFT_SHIFT);
+		context.waitFor(client -> client.level.getBlockState(pos).is(block), 60);
+		return pos;
+	}
+
+	private static void recycle(ClientGameTestContext context, TestServerContext server, BlockPos press) {
+		var input = context.getInput();
+		// Real item pickup, without depending on a random mob drop during a UI test.
+		long prior = server.computeOnServer(game -> {
+			var p = game.getPlayerList().getPlayers().getFirst();
+			p.getInventory().add(new ItemStack(Items.BREAD));
+			var level = game.overworld();
+			var drop = new net.minecraft.world.entity.item.ItemEntity(level, p.getX(), p.getY(), p.getZ(),
+					new ItemStack(G2Items.AMMO_RECYCLABLE, 3));
+			drop.setNoPickUpDelay();
+			level.addFreshEntity(drop);
+			return Profiles.get(p).scrap;
+		});
+		selectItem(context, Items.BREAD);
+		input.holdMouse(GLFW.GLFW_MOUSE_BUTTON_RIGHT);
+		context.waitFor(client -> client.player.getFoodData().getFoodLevel() >= 17, 80);
+		input.releaseMouse(GLFW.GLFW_MOUSE_BUTTON_RIGHT);
+		selectItem(context, G2Items.AMMO_RECYCLABLE);
+		useBlock(context, press, Direction.UP);
+		context.waitFor(client -> client.player.getMainHandItem().isEmpty(), 60);
+		server.runOnServer(game -> {
+			var p = game.getPlayerList().getPlayers().getFirst();
+			if (Profiles.get(p).scrap != prior + 3) throw new AssertionError("recycle value");
+		});
+		useBlock(context, press, Direction.UP);
+		server.runOnServer(game -> {
+			var p = game.getPlayerList().getPlayers().getFirst();
+			if (Profiles.get(p).scrap != prior || dev.g2xmc.combat.WeaponReserve.of(Profiles.get(p).loadout.get(0)) != 6) {
+				throw new AssertionError("expected six pressed rounds for three scrap");
+			}
+		});
+		context.takeScreenshot("pressed");
 	}
 
 	@Override
@@ -163,6 +342,11 @@ public final class SurvivalClientGameTest implements FabricClientGameTest {
 			});
 			context.waitTicks(30);
 			context.takeScreenshot("survival");
+			context.getInput().pressKey(GLFW.GLFW_KEY_U);
+			context.waitFor(client -> client.gui.screen() instanceof net.minecraft.client.gui.screens.inventory.BookViewScreen, 60);
+			context.takeScreenshot("guide");
+			context.getInput().pressKey(GLFW.GLFW_KEY_ESCAPE);
+			context.waitForScreen(null);
 			growth(context);
 			world.getServer().runOnServer(server -> {
 				var player = server.getPlayerList().getPlayers().getFirst();

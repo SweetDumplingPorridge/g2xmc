@@ -38,8 +38,8 @@ import net.minecraft.world.level.Level;
  * <p>Any player near an active terminal may open it. The server checks the menu session,
  * increasing sequence and current price tier. A stale free offer cannot silently become a
  * paid purchase, and a paid request must carry the exact amount the menu quoted to the
- * player. Facilities with no service yet (the expedition member station) are refused for
- * ordinary players on the server as well as in the screen.
+ * player. Facilities with no service yet (the expedition member station) are refused on
+ * the server as well as in the screen.
  * <p>Minecraft adaptation: the original UI rules do not define a numeric interaction
  * radius, so this menu uses an explicit 8-block server-side limit.
  */

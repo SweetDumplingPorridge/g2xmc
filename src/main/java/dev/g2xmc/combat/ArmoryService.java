@@ -13,6 +13,7 @@ import dev.g2xmc.data.EconomyRules;
 import dev.g2xmc.data.GameplayData;
 import dev.g2xmc.data.WeaponDefinition;
 import dev.g2xmc.net.CombatSyncPayload;
+import dev.g2xmc.loot.ArmoryFinds;
 import dev.g2xmc.player.Economy;
 import dev.g2xmc.player.PlayerProfile;
 import dev.g2xmc.player.Profiles;
@@ -35,8 +36,8 @@ import net.minecraft.world.item.component.CustomData;
 public final class ArmoryService {
 	public static final String STARTER_MODEL = "smg";
 	public static final String PISTOL_MODEL = "light_pistol";
-	public static final long WEAPON_EXCHANGE_PRICE = 100L;
-	public static final int PART_EXCHANGE_PERCENT = 10;
+
+
 	public static final double ARMORY_RANGE = 32.0;
 	public static final String SEARCH_MARKER = "g2xmc_search";
 
@@ -183,7 +184,7 @@ public final class ArmoryService {
 		if (inventorySlot < 0 || inventorySlot >= Inventory.INVENTORY_SIZE) {
 			return "物品栏位置无效";
 		}
-		if (percent != PART_EXCHANGE_PERCENT) {
+		if (percent != partExchangePercent()) {
 			return "兑换比例已失效，请重新确认";
 		}
 		Inventory inventory = player.getInventory();
@@ -214,12 +215,26 @@ public final class ArmoryService {
 		return def == null ? 0 : def.mc().magazine();
 	}
 
+	public static int exchangePrice(ServerPlayer player, UUID id) {
+		WeaponLoadout loadout = Profiles.get(player).loadout;
+		GunState gun = loadout.armory().find(id);
+		if (gun.isEmpty() || loadout.slotOf(id) >= 0 || gun.origin() != GunState.Origin.SEARCH
+				|| !gun.attachments().isEmpty() || hasParts(gun.parts())
+				|| !hasAnotherSameModel(loadout.armory(), gun)) return 0;
+		return ArmoryFinds.gunPrice();
+	}
+
+	public static int partPrice(ItemStack stack) {
+		if (stack.isEmpty() || !isSearchFound(stack)) return 0;
+		return Math.toIntExact(partExchangeValue(AttachmentItems.of(stack), partExchangePercent()));
+	}
+
 	public static long weaponExchangePrice(String model) {
-		return WEAPON_EXCHANGE_PRICE;
+		return ArmoryFinds.gunPrice();
 	}
 
 	public static int partExchangePercent() {
-		return PART_EXCHANGE_PERCENT;
+		return ArmoryFinds.partPercent();
 	}
 
 	public static long partExchangeValue(Attachment definition, int percent) {

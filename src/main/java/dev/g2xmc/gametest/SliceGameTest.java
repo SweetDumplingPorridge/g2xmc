@@ -7914,7 +7914,10 @@ public final class SliceGameTest {
 			player.closeContainer();
 			helper.useBlock(relative, player);
 			var menu = (dev.g2xmc.world.camp.CampMenu) player.containerMenu;
-			var facility = dev.g2xmc.world.camp.FacilityAuthorization.Facility.EXPEDITION_MEMBER_STATION;
+			helper.assertTrue(!menu.available(
+							dev.g2xmc.world.camp.FacilityAuthorization.Facility.EXPEDITION_MEMBER_STATION.ordinal()),
+					"the unserved member station is not sold even with operator permission");
+			var facility = dev.g2xmc.world.camp.FacilityAuthorization.Facility.AMMO_RECYCLING_STATION;
 			var request = menu.buyRequest(facility.ordinal(), 1);
 			dev.g2xmc.player.Profiles.get(player).credits = 100;
 			ledger.claim(facility);
