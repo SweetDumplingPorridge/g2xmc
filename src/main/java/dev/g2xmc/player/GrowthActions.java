@@ -69,6 +69,10 @@ public final class GrowthActions {
 	}
 
 	private static Result switchCharacter(ServerPlayer player, String target) {
+		if (!MemberSwitchDebug.enabled(player)
+				&& !dev.g2xmc.world.camp.MemberStationMenu.validSession(player)) {
+			return Result.UNAVAILABLE;
+		}
 		CharacterSwitch.Result result = CharacterSwitch.switchTo(player, target, false);
 		return switch (result) {
 			case SWITCHED -> Result.APPLIED;

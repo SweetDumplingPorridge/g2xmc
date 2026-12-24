@@ -1,5 +1,7 @@
 package dev.g2xmc.gametest;
 
+import dev.g2xmc.attachment.AttachmentMarket;
+import dev.g2xmc.attachment.WeaponAttachments;
 import dev.g2xmc.character.CharacterSwitch;
 import dev.g2xmc.combat.ArmoryService;
 import dev.g2xmc.combat.GunState;
@@ -16,11 +18,25 @@ import dev.g2xmc.world.camp.FacilityBindings;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.network.protocol.game.ServerboundClientCommandPacket;
+import net.minecraft.network.protocol.game.ServerboundPlayerLoadedPacket;
 import net.minecraft.server.level.ServerPlayer;
 
 public final class ArmoryMenuGameTest {
 	private static long count(ServerPlayer player, String model) {
 		return Profiles.get(player).loadout.armory().guns().stream().filter(g -> model.equals(g.model())).count();
+	}
+
+	private static BlockPos placeVault(GameTestHelper helper, CampSavedData data, Facility authorized) {
+		var station = new BlockPos(2, 1, 1);
+		helper.setBlock(station, G2Blocks.WEAPON_VAULT);
+		helper.setBlock(1, 1, 1, G2Blocks.CAMP_TERMINAL);
+		var pos = helper.absolutePos(station);
+		var camp = FacilityBindings.activate(helper.getLevel(), pos.offset(-1, 0, 0));
+		if (authorized != null) {
+			data.authorize(camp, authorized);
+		}
+		return pos;
 	}
 
 	@GameTest(maxTicks = 80)
@@ -96,6 +112,145 @@ public final class ArmoryMenuGameTest {
 				player.closeContainer();
 				player.disconnect();
 				server.getPlayerList().remove(player);
+			}
+			server.getDataStorage().set(CampSavedData.TYPE, original);
+		}
+		helper.succeed();
+	}
+
+	@GameTest(maxTicks = 40)
+	public void unpermissionedCampRefusesVaultOpenAndStarterGrant(GameTestHelper helper) {
+		var level = helper.getLevel();
+		var server = level.getServer();
+		var original = CampPurchases.data(server);
+		var data = new CampSavedData();
+		var player = MockConnection.named(helper, "VaultNoAuth");
+		try {
+			server.getDataStorage().set(CampSavedData.TYPE, data);
+			var pos = placeVault(helper, data, Facility.AMMO_RECYCLING_STATION);
+			var camp = FacilityBindings.campAt(level, pos.offset(-1, 0, 0));
+			player.setPos(pos.getX() + 1.5, pos.getY(), pos.getZ() + 0.5);
+			helper.assertFalse(FacilityBindings.bind(level, pos, Facility.WEAPON_VAULT),
+					"a camp without the vault authorization cannot bind it");
+			helper.assertTrue(data.bindStation(camp, Facility.WEAPON_VAULT, level.dimension(),
+							pos.getX(), pos.getY(), pos.getZ()),
+					"fixture: seed a binding for the unauthorized channel");
+			helper.assertFalse(FacilityBindings.valid(level, pos, Facility.WEAPON_VAULT),
+					"an unauthorized binding must stay invalid");
+			helper.assertFalse(ArmoryMenu.open(player, pos),
+					"an unauthorized vault must refuse to open");
+			helper.assertTrue(!ArmoryService.open(player).isEmpty(),
+					"the service re-checks the camp authorization");
+			helper.assertTrue(count(player, "smg") == 0,
+					"a refused open must not grant a starter");
+			helper.assertFalse(Profiles.get(player).loadout.armory().claimed(),
+					"a refused open must not consume the claim");
+		} finally {
+			player.closeContainer();
+			player.disconnect();
+			server.getPlayerList().remove(player);
+			server.getDataStorage().set(CampSavedData.TYPE, original);
+		}
+		helper.succeed();
+	}
+
+	@GameTest(maxTicks = 40)
+	public void outOfRangeVaultRefusesOpenAndStarterGrant(GameTestHelper helper) {
+		var level = helper.getLevel();
+		var server = level.getServer();
+		var original = CampPurchases.data(server);
+		var data = new CampSavedData();
+		var player = MockConnection.named(helper, "ArmoryRange");
+		try {
+			server.getDataStorage().set(CampSavedData.TYPE, data);
+			var pos = placeVault(helper, data, Facility.WEAPON_VAULT);
+			helper.assertTrue(FacilityBindings.bind(level, pos, Facility.WEAPON_VAULT), "fixture vault binds");
+			player.setPos(pos.getX() + 9.5, pos.getY(), pos.getZ() + 0.5);
+			helper.assertFalse(ArmoryMenu.open(player, pos),
+					"a player nine blocks away is outside the vault menu's reach");
+			helper.assertTrue(count(player, "smg") == 0
+							&& !Profiles.get(player).loadout.armory().claimed(),
+					"a distant open must not grant or claim");
+			player.setPos(pos.getX() + 33.5, pos.getY(), pos.getZ() + 0.5);
+			helper.assertTrue(!ArmoryService.open(player).isEmpty(),
+					"the service refuses beyond its own range");
+			helper.assertTrue(count(player, "smg") == 0,
+					"a denied service open must not grant");
+			player.setPos(pos.getX() + 1.5, pos.getY(), pos.getZ() + 0.5);
+			helper.assertTrue(ArmoryMenu.open(player, pos) && count(player, "smg") == 1,
+					"the same vault grants once the player returns");
+		} finally {
+			player.closeContainer();
+			player.disconnect();
+			server.getPlayerList().remove(player);
+			server.getDataStorage().set(CampSavedData.TYPE, original);
+		}
+		helper.succeed();
+	}
+
+	@GameTest(maxTicks = 80)
+	public void respawnKeepsStarterOnceWithAttachmentsAndAmmo(GameTestHelper helper) {
+		var level = helper.getLevel();
+		var server = level.getServer();
+		var original = CampPurchases.data(server);
+		var data = new CampSavedData();
+		ServerPlayer active = MockConnection.named(helper, "ArmoryRespawn");
+		try {
+			server.getDataStorage().set(CampSavedData.TYPE, data);
+			var pos = placeVault(helper, data, Facility.WEAPON_VAULT);
+			helper.assertTrue(FacilityBindings.bind(level, pos, Facility.WEAPON_VAULT), "fixture vault binds");
+			active.setPos(pos.getX() + 1.5, pos.getY(), pos.getZ() + 0.5);
+			helper.assertTrue(ArmoryMenu.open(active, pos), "fixture: first valid open");
+			var guns = Profiles.get(active).loadout.armory().guns().stream().filter(g -> g.model().equals("smg")).toList();
+			helper.assertTrue(guns.size() == 1 && "smg".equals(guns.get(0).model()),
+					"fixture: one starter smg");
+			GunState smg = guns.get(0);
+			var offer = AttachmentMarket.offers().get(0);
+			var attachments = WeaponAttachments.EMPTY.with(offer.slot(), offer.itemId());
+			smg.setAttachments(attachments);
+			helper.assertTrue(ArmoryService.equip(active, smg.id(), WeaponLoadout.MAIN_FIRST).isEmpty(),
+					"carry the starter smg");
+			smg.setMagazine(5);
+			helper.assertTrue(Profiles.get(active).loadout.armory().pendingAmmo() == 0,
+					"starter ammo was claimed on the first open");
+			active.closeContainer();
+
+			ServerPlayer old = active;
+			new ServerboundPlayerLoadedPacket().handle(old.connection);
+			old.kill(level);
+			helper.assertFalse(old.isAlive(), "precondition: the connected player died");
+			new ServerboundClientCommandPacket(ServerboundClientCommandPacket.Action.PERFORM_RESPAWN)
+					.handle(old.connection);
+			ServerPlayer reborn = old.connection.player;
+			active = reborn;
+			helper.assertTrue(reborn != null && reborn != old && reborn.isAlive(),
+					"a real death respawn must produce a live replacement");
+			var profile = Profiles.get(reborn);
+			var armory = profile.loadout.armory();
+			helper.assertTrue(count(reborn, "smg") == 1 && armory.claimed(),
+					"respawn must neither re-grant nor lose the claim");
+			GunState survivor = armory.find(smg.id());
+			helper.assertTrue(survivor.id().equals(smg.id())
+							&& survivor.origin() == GunState.Origin.STARTER
+							&& attachments.equals(survivor.attachments()),
+					"the same starter and its attachment survive respawn");
+			helper.assertTrue(profile.loadout.slotOf(survivor.id()) == WeaponLoadout.MAIN_FIRST
+							&& survivor.magazine() == 5
+							&& WeaponReserve.of(survivor) == ArmoryService.starterAmmo(),
+					"equipped slot, magazine and reserve survive respawn");
+
+			reborn.setPos(pos.getX() + 1.5, pos.getY(), pos.getZ() + 0.5);
+			helper.assertTrue(ArmoryMenu.open(reborn, pos), "reopen after respawn");
+			var reopened = Profiles.get(reborn).loadout.armory();
+			helper.assertTrue(count(reborn, "smg") == 1
+							&& reopened.find(smg.id()).id().equals(smg.id())
+							&& WeaponReserve.of(reopened.find(smg.id())) == ArmoryService.starterAmmo(),
+					"reopening after respawn grants nothing and keeps the rounds");
+		} finally {
+			if (active != null) {
+				active.closeContainer();
+				active.disconnect();
+				server.getPlayerList().remove(active);
 			}
 			server.getDataStorage().set(CampSavedData.TYPE, original);
 		}

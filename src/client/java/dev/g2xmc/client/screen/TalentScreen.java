@@ -26,13 +26,13 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
 import org.lwjgl.glfw.GLFW;
 
 /**
- * K screen: character selection, stats, skills and the existing talent tree.
+ * K screen: stats, skills and the existing talent tree.
  *
  * <p>All mutations are requests to the server. The screen reads the published
  * profile snapshot and only sends the selected action, target, active character
  * and the snapshot version; the server validates and publishes a new snapshot.
  */
-public final class TalentScreen extends Screen implements GrowthUi.Host {
+public class TalentScreen extends Screen implements GrowthUi.Host {
 	private static final String[] CATEGORIES = { "special", "battle", "survival", "support" };
 	private static final String[] CATEGORY_LABELS = {
 			"talent.g2xmc.category.special",
@@ -73,9 +73,12 @@ public final class TalentScreen extends Screen implements GrowthUi.Host {
 	private static final String[] TIERS = { "I", "II", "III", "IV", "V", "VI", "VII",
 			"VIII", "IX", "X", "XI" };
 
-	private enum Tab {
+	protected enum Tab {
 		TALENTS, CHARACTER, STATS, SKILLS
 	}
+
+	private static final Tab[] DEFAULT_TABS = { Tab.TALENTS, Tab.STATS, Tab.SKILLS };
+	private static final Tab[] DEBUG_TABS = { Tab.TALENTS, Tab.CHARACTER, Tab.STATS, Tab.SKILLS };
 
 	private final Map<String, Integer> levels = new HashMap<>();
 	private int points;
@@ -106,7 +109,25 @@ public final class TalentScreen extends Screen implements GrowthUi.Host {
 	}
 
 	public TalentScreen() {
-		super(Component.translatable("growth.g2xmc.title"));
+		this(Component.translatable("growth.g2xmc.title"), Tab.TALENTS);
+	}
+
+	protected TalentScreen(Component title, Tab initialTab) {
+		super(title);
+		this.tab = initialTab;
+	}
+
+	protected Tab[] tabs() {
+		return dev.g2xmc.client.MemberSwitchDebug.enabled() ? DEBUG_TABS : DEFAULT_TABS;
+	}
+
+	private boolean tabVisible(Tab value) {
+		for (Tab candidate : tabs()) {
+			if (candidate == value) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/** Applies a server snapshot; called on the client thread by the packet handler. */
@@ -167,7 +188,7 @@ public final class TalentScreen extends Screen implements GrowthUi.Host {
 	}
 
 	private int tabWidth() {
-		return Math.max(1, tabBarW() / Tab.values().length);
+		return Math.max(1, tabBarW() / tabs().length);
 	}
 
 	private int tabLeft(int index) {
@@ -175,7 +196,7 @@ public final class TalentScreen extends Screen implements GrowthUi.Host {
 	}
 
 	private int tabRight(int index) {
-		return index == Tab.values().length - 1 ? tabBarX() + tabBarW() : tabBarX() + (index + 1) * tabWidth() - 1;
+		return index == tabs().length - 1 ? tabBarX() + tabBarW() : tabBarX() + (index + 1) * tabWidth() - 1;
 	}
 
 	private int tabAt(double mx, double my) {
@@ -186,7 +207,8 @@ public final class TalentScreen extends Screen implements GrowthUi.Host {
 		if (my < y || my >= y + 15) {
 			return -1;
 		}
-		for (int i = 0; i < Tab.values().length; i++) {
+		Tab[] visible = tabs();
+		for (int i = 0; i < visible.length; i++) {
 			if (mx >= tabLeft(i) && mx < tabRight(i)) {
 				return i;
 			}
@@ -206,6 +228,9 @@ public final class TalentScreen extends Screen implements GrowthUi.Host {
 			graphics.text(this.font, message, (this.width - this.font.width(message)) / 2,
 					this.height / 2, COLOR_TEXT, true);
 			return;
+		}
+		if (!tabVisible(tab)) {
+			tab = tabs()[0];
 		}
 		if (confirmTarget != null
 				&& (!Characters.exists(confirmTarget) || confirmTarget.equals(ClientProfile.active()))) {
@@ -239,17 +264,19 @@ public final class TalentScreen extends Screen implements GrowthUi.Host {
 		graphics.fill(px + pw - 1, py, px + pw, py + ph, COLOR_RAIL);
 		graphics.fill(px + 4, py + 5, px + 6, py + 14, COLOR_AMBER);
 
-		String title = tr("growth.g2xmc.title");
+		String title = this.title.getString();
 		String close = tr("talent.g2xmc.close");
 		int closeW = this.font.width(close);
 		graphics.text(this.font, fit(title, pw - closeW - 28), px + 10, py + 5, COLOR_TEXT, true);
 		graphics.text(this.font, close, px + pw - 8 - closeW, py + 5, COLOR_TEXT_DIM, true);
 
 		int tabsY = tabBarY();
-		for (int i = 0; i < TAB_KEYS.length; i++) {
+		Tab[] visible = tabs();
+		for (int i = 0; i < visible.length; i++) {
 			int left = tabLeft(i);
 			int right = tabRight(i);
-			boolean selected = Tab.values()[i] == tab;
+			Tab entry = visible[i];
+			boolean selected = entry == tab;
 			boolean hovered = mouseX >= left && mouseX < right && mouseY >= tabsY && mouseY < tabsY + 15;
 			graphics.fill(left, tabsY, right, tabsY + 15, selected ? COLOR_RAIL : COLOR_GRID);
 			if (selected) {
@@ -257,7 +284,7 @@ public final class TalentScreen extends Screen implements GrowthUi.Host {
 			} else if (hovered) {
 				graphics.fill(left, tabsY + 14, right, tabsY + 15, COLOR_TEXT_DIM);
 			}
-			String label = fit(tr(TAB_KEYS[i]), Math.max(0, right - left - 4));
+			String label = fit(tr(TAB_KEYS[entry.ordinal()]), Math.max(0, right - left - 4));
 			graphics.text(this.font, label, left + (right - left - this.font.width(label)) / 2,
 					tabsY + 4, selected ? COLOR_TEXT : COLOR_TEXT_DIM, false);
 		}
@@ -428,7 +455,7 @@ public final class TalentScreen extends Screen implements GrowthUi.Host {
 		}
 		int tabIndex = tabAt(event.x(), event.y());
 		if (tabIndex >= 0) {
-			Tab selected = Tab.values()[tabIndex];
+			Tab selected = tabs()[tabIndex];
 			if (selected != tab) {
 				tab = selected;
 				characterTab.clearHits();

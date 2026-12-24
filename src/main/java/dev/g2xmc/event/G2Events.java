@@ -130,7 +130,7 @@ public final class G2Events {
 			// directly: the only payout is the talent battle_006 (tech per kill), and
 			// the scavenged ammo that drops has to be recycled at the press before it
 			// becomes material (owner's ruling, 2026-12-06).
-			if (entity instanceof NecromorphEntity) {
+			if (entity instanceof dev.g2xmc.entity.NecromorphMob) {
 				ServerPlayer killer = source.getEntity() instanceof ServerPlayer player ? player : null;
 				dev.g2xmc.loot.NecromorphLoot.onDeath(level, entity, killer);
 			}

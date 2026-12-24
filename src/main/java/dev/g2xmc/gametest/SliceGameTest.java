@@ -7775,6 +7775,9 @@ public final class SliceGameTest {
 			helper.assertTrue(dev.g2xmc.world.camp.FacilityGift.isGiftDue(level.getServer(), camp,
 							dev.g2xmc.world.camp.FacilityAuthorization.Facility.WEAPON_VAULT),
 					"the vault is a placeable workstation and must be supplied");
+			helper.assertTrue(dev.g2xmc.world.camp.FacilityGift.isGiftDue(level.getServer(), camp,
+							dev.g2xmc.world.camp.FacilityAuthorization.Facility.EXPEDITION_MEMBER_STATION),
+					"the member station is a placeable workstation and must be supplied");
 			helper.succeed();
 		} finally {
 			if (placed) {
@@ -7859,6 +7862,18 @@ public final class SliceGameTest {
 	 */
 	@GameTest(maxTicks = 60)
 	public void demolishingTheTerminalDisablesTheCampAndReplacingItRevivesIt(GameTestHelper helper) {
+		var server = helper.getLevel().getServer();
+		var original = dev.g2xmc.world.camp.CampPurchases.data(server);
+		try {
+			server.getDataStorage().set(dev.g2xmc.world.camp.CampSavedData.TYPE,
+					new dev.g2xmc.world.camp.CampSavedData());
+			exerciseTerminal(helper);
+		} finally {
+			server.getDataStorage().set(dev.g2xmc.world.camp.CampSavedData.TYPE, original);
+		}
+	}
+
+	private void exerciseTerminal(GameTestHelper helper) {
 		var level = helper.getLevel();
 		var server = level.getServer();
 		var ledger = dev.g2xmc.world.camp.CampPurchases.data(server);
@@ -7881,19 +7896,27 @@ public final class SliceGameTest {
 				"a nearby ordinary player gets the real menu");
 		var ordinaryMenu = (dev.g2xmc.world.camp.CampMenu) player.containerMenu;
 		helper.assertTrue(ordinaryMenu.contextValid(), "ordinary player session is valid near the terminal");
-		helper.assertTrue(!ordinaryMenu.available(
+		helper.assertTrue(ordinaryMenu.available(
 						dev.g2xmc.world.camp.FacilityAuthorization.Facility.EXPEDITION_MEMBER_STATION.ordinal()),
-				"the unserved member station is not purchasable by ordinary players");
+				"the member station is purchasable by ordinary players");
 		helper.assertTrue(ordinaryMenu.available(
 						dev.g2xmc.world.camp.FacilityAuthorization.Facility.WEAPON_VAULT.ordinal()),
 				"the weapon vault is purchasable");
-		var blocked = ordinaryMenu.buyRequest(
+		var memberStation = ordinaryMenu.buyRequest(
 				dev.g2xmc.world.camp.FacilityAuthorization.Facility.EXPEDITION_MEMBER_STATION.ordinal(), 1);
-		ordinaryMenu.accept(player, blocked);
-		helper.assertTrue(ordinaryMenu.responseCode() == ordinaryMenu.UNAVAILABLE
-				&& balanceOf(player) == 0 && !ordinaryMenu.owned(
-						dev.g2xmc.world.camp.FacilityAuthorization.Facility.EXPEDITION_MEMBER_STATION.ordinal()),
-				"ordinary purchase of the member station is refused without charge");
+		helper.assertTrue(memberStation != null && memberStation.free()
+						&& memberStation.fee() == 0L,
+				"ordinary member-station purchase is quoted free");
+		ordinaryMenu.accept(player, memberStation);
+		helper.assertTrue(ordinaryMenu.responseCode() == ordinaryMenu.SUCCESS
+						&& ordinaryMenu.owned(
+						dev.g2xmc.world.camp.FacilityAuthorization.Facility.EXPEDITION_MEMBER_STATION.ordinal())
+						&& balanceOf(player) == 0,
+				"ordinary player buys the member station free");
+		helper.assertTrue(dev.g2xmc.world.camp.FacilityGift.workstationFor(
+						dev.g2xmc.world.camp.FacilityAuthorization.Facility.EXPEDITION_MEMBER_STATION)
+						.is(G2Blocks.MEMBER_STATION_ITEM),
+				"the member-station gift is the member station item");
 
 		// Re-opening is idempotent: the same camp id comes back and no second camp appears.
 		player.closeContainer();
@@ -7914,9 +7937,12 @@ public final class SliceGameTest {
 			player.closeContainer();
 			helper.useBlock(relative, player);
 			var menu = (dev.g2xmc.world.camp.CampMenu) player.containerMenu;
-			helper.assertTrue(!menu.available(
+			helper.assertTrue(menu.available(
 							dev.g2xmc.world.camp.FacilityAuthorization.Facility.EXPEDITION_MEMBER_STATION.ordinal()),
-					"the unserved member station is not sold even with operator permission");
+					"the member station is sold with operator permission too");
+			helper.assertTrue(menu.owned(
+							dev.g2xmc.world.camp.FacilityAuthorization.Facility.EXPEDITION_MEMBER_STATION.ordinal()),
+					"the member-station authorization survives re-opening");
 			var facility = dev.g2xmc.world.camp.FacilityAuthorization.Facility.AMMO_RECYCLING_STATION;
 			var request = menu.buyRequest(facility.ordinal(), 1);
 			dev.g2xmc.player.Profiles.get(player).credits = 100;

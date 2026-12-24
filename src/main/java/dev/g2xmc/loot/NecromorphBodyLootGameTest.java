@@ -1,0 +1,113 @@
+package dev.g2xmc.loot;
+
+import java.util.List;
+
+import dev.g2xmc.data.EconomyRules;
+import dev.g2xmc.entity.G2Entities;
+import dev.g2xmc.entity.NecromorphMob;
+import dev.g2xmc.entity.Necromorphs;
+import dev.g2xmc.entity.Variant;
+import dev.g2xmc.player.PlayerProfile;
+import dev.g2xmc.player.Profiles;
+import dev.g2xmc.registry.G2Items;
+import dev.g2xmc.world.NecromorphSpawner;
+import net.fabricmc.fabric.api.gametest.v1.GameTest;
+import net.minecraft.core.BlockPos;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+
+/** D59: every necromorph body type drops scavenged ammo and pays battle_006 tech. */
+public final class NecromorphBodyLootGameTest {
+
+	@GameTest(maxTicks = 120)
+	public void nonZombieBodyKillsDropRecyclableAmmoAndPayTech(GameTestHelper helper) {
+		ServerPlayer killer = helper.makeMockServerPlayerInLevel();
+		ServerLevel level = helper.getLevel();
+		BlockPos center = helper.absolutePos(new BlockPos(4, 2, 4));
+		AABB area = AABB.ofSize(Vec3.atCenterOf(center), 96.0, 48.0, 96.0);
+		try {
+			Profiles.set(killer, new PlayerProfile());
+			Profiles.setS08FoodTalent(killer, new S08FoodTalent());
+			Profiles.get(killer).current().talents.put(NecromorphLoot.TECH_TALENT, 2);
+			helper.assertTrue(NecromorphLoot.techPerKill(killer) == 2,
+					"the fixture must carry the battle_006 talent at level 2");
+
+			List<EntityType<? extends Mob>> types = List.of(
+					G2Entities.NECROMORPH_SKELETON,
+					G2Entities.NECROMORPH_SPIDER,
+					G2Entities.NECROMORPH_CREEPER,
+					G2Entities.NECROMORPH_ENDERMAN);
+			List<Variant> variants = List.of(
+					Variant.RANGED,
+					Variant.MELEE,
+					Variant.BOMBER,
+					Variant.STALKER);
+			long expectedTech = Profiles.get(killer).tech;
+
+			for (int index = 0; index < types.size(); index++) {
+				EntityType<? extends Mob> type = types.get(index);
+				BlockPos pos = center.offset((index % 2) * 3, 0, (index / 2) * 3);
+				Mob victim = NecromorphSpawner.spawnBody(level, pos, type, variants.get(index),
+						false, false);
+				helper.assertTrue(victim != null && victim instanceof NecromorphMob,
+						"the non-zombie necromorph fixture must spawn: " + type);
+				List<ItemEntity> before = level.getEntitiesOfClass(ItemEntity.class, area);
+
+				// Other death handlers consume RNG. The boss loot tier has a guaranteed
+				// roll, so exercise the event for each body without reseeding the world.
+				helper.assertTrue(NecromorphLoot.tierOf(victim) == EconomyRules.Tier.SMALL, "ordinary body tier");
+				victim.addTag(Necromorphs.TAG_BOSS);
+				helper.assertTrue(victim.hurtServer(level, level.damageSources().playerAttack(killer),
+						1000.0f), "the credited non-zombie death hurt call must succeed: " + type);
+
+				List<ItemEntity> dropped = level.getEntitiesOfClass(ItemEntity.class, area).stream()
+						.filter(item -> !before.contains(item))
+						.filter(item -> item.getItem().is(G2Items.AMMO_RECYCLABLE))
+						.toList();
+				helper.assertTrue(dropped.size() == 1,
+						"a non-zombie kill must spawn one recyclable ammo stack: " + type
+								+ ", got " + dropped.size());
+				ItemStack stack = dropped.getFirst().getItem();
+				helper.assertTrue(stack.getCount() >= 6 && stack.getCount() <= 12,
+						"the guaranteed recyclable count must stay in 6..12, was "
+								+ stack.getCount() + " for " + type);
+
+				expectedTech += 2L;
+				helper.assertTrue(Profiles.get(killer).tech == expectedTech,
+						"battle_006 level 2 must pay 2 tech per non-zombie kill: " + type
+								+ ", expected " + expectedTech + ", got "
+								+ Profiles.get(killer).tech);
+			}
+		} finally {
+			Profiles.set(killer, new PlayerProfile());
+			Profiles.setS08FoodTalent(killer, new S08FoodTalent());
+		}
+		helper.succeed();
+	}
+
+	@GameTest(maxTicks = 40)
+	public void nonZombieBodyUsesEliteAndBossLootTiers(GameTestHelper helper) {
+		ServerLevel level = helper.getLevel();
+		BlockPos pos = helper.absolutePos(new BlockPos(3, 2, 3));
+		Mob spider = NecromorphSpawner.spawnBody(level, pos, G2Entities.NECROMORPH_SPIDER,
+				Variant.MELEE, false, false);
+		helper.assertTrue(spider != null && spider instanceof NecromorphMob,
+				"the non-zombie fixture must spawn");
+		helper.assertTrue(NecromorphLoot.tierOf(spider) == EconomyRules.Tier.SMALL,
+				"an untagged non-zombie necromorph must use the small tier");
+		spider.addTag(Necromorphs.TAG_ELITE);
+		helper.assertTrue(NecromorphLoot.tierOf(spider) == EconomyRules.Tier.ELITE,
+				"an elite-tagged non-zombie necromorph must use the elite tier");
+		spider.addTag(Necromorphs.TAG_BOSS);
+		helper.assertTrue(NecromorphLoot.tierOf(spider) == EconomyRules.Tier.BOSS,
+				"a boss-tagged non-zombie necromorph must use the boss tier");
+		helper.succeed();
+	}
+}

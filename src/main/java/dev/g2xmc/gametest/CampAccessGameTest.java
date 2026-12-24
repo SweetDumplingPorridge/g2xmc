@@ -18,7 +18,7 @@ import net.minecraft.server.level.ServerPlayer;
 /** Ordinary-player camp activation, purchase permissions and paid-amount confirmation. */
 public final class CampAccessGameTest {
 	@GameTest(maxTicks = 80)
-	public void ordinaryPlayerActivatesAndMemberStationIsRefusedAndPaidAmountIsChecked(GameTestHelper helper) {
+	public void ordinaryPlayerActivatesPurchasesMemberStationAndPaidAmountIsChecked(GameTestHelper helper) {
 		ServerLevel level = helper.getLevel();
 		MinecraftServer server = level.getServer();
 		ServerPlayer player = SliceGameTest.campPayer(helper, 100L);
@@ -41,16 +41,20 @@ public final class CampAccessGameTest {
 			CampMenu menu = (CampMenu) player.containerMenu;
 			helper.assertTrue(menu.contextValid(), "menu accepts the nearby active terminal");
 			helper.assertTrue(menu.available(Facility.WEAPON_VAULT.ordinal()), "weapon vault is available");
-			helper.assertTrue(!menu.available(Facility.EXPEDITION_MEMBER_STATION.ordinal()),
-					"member station is not sold to ordinary players");
+			helper.assertTrue(menu.available(Facility.EXPEDITION_MEMBER_STATION.ordinal()),
+					"member station is sold to ordinary players");
 
-			CampMenu.Payload blocked = menu.buyRequest(Facility.EXPEDITION_MEMBER_STATION.ordinal(), 1);
-			helper.assertTrue(blocked != null, "member station request shape is formed");
-			menu.accept(player, blocked);
-			helper.assertTrue(menu.responseCode() == CampMenu.UNAVAILABLE,
-					"server refuses ordinary member-station purchase, got " + menu.responseCode());
-			helper.assertTrue(!menu.owned(Facility.EXPEDITION_MEMBER_STATION.ordinal()), "nothing was authorized");
-			helper.assertTrue(balance(player) == 100L, "no credits were taken");
+			CampMenu.Payload memberStation = menu.buyRequest(Facility.EXPEDITION_MEMBER_STATION.ordinal(), 1);
+			helper.assertTrue(memberStation != null && memberStation.free() && memberStation.fee() == 0L,
+					"first member-station purchase is quoted free");
+			menu.accept(player, memberStation);
+			helper.assertTrue(menu.responseCode() == CampMenu.SUCCESS
+							&& menu.owned(Facility.EXPEDITION_MEMBER_STATION.ordinal()),
+					"ordinary first member-station purchase succeeds, got " + menu.responseCode());
+			helper.assertTrue(balance(player) == 100L, "first member-station purchase charges nothing");
+			helper.assertTrue(FacilityGift.workstationFor(Facility.EXPEDITION_MEMBER_STATION)
+							.is(G2Blocks.MEMBER_STATION_ITEM),
+					"member-station gift is the member station item");
 
 			CampMenu.Payload free = menu.buyRequest(Facility.WEAPON_VAULT.ordinal(), 2);
 			helper.assertTrue(free != null && free.free() && free.fee() == 0L,

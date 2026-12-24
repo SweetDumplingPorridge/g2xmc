@@ -18,11 +18,7 @@ import net.minecraft.world.item.ItemStack;
  * <p>Whether the drop happened is recorded by the settlement receipt, not here, so a
  * restart can tell "not yet generated" from "already dropped".
  *
- * <p>The vault and the ammo station have workstation items; the expedition station has no
- * service yet, so {@link #isGiftDue} is always false for it and a purchase records
- * <em>no gift obligation at all</em> — not "an obligation that was recorded as given"
- * (PR #32 review, NOTE-5). It never throws, because a permanent failure would hold the
- * settlement key forever.
+ * <p>Each sold facility maps to an unbound station item.
  */
 public final class FacilityGift {
 	private FacilityGift() {
@@ -33,7 +29,7 @@ public final class FacilityGift {
 		return switch (facility) {
 			case AMMO_RECYCLING_STATION -> new ItemStack(G2Blocks.AMMO_PRESS_ITEM);
 			case WEAPON_VAULT -> new ItemStack(G2Blocks.WEAPON_VAULT_ITEM);
-			case EXPEDITION_MEMBER_STATION -> ItemStack.EMPTY;
+			case EXPEDITION_MEMBER_STATION -> new ItemStack(G2Blocks.MEMBER_STATION_ITEM);
 		};
 	}
 
@@ -87,8 +83,7 @@ public final class FacilityGift {
 		return switch (facility) {
 			case AMMO_RECYCLING_STATION -> state.is(G2Blocks.AMMO_PRESS);
 			case WEAPON_VAULT -> state.is(G2Blocks.WEAPON_VAULT);
-			// The expedition station has no service or block yet.
-			case EXPEDITION_MEMBER_STATION -> false;
+			case EXPEDITION_MEMBER_STATION -> state.is(G2Blocks.MEMBER_STATION);
 		};
 	}
 

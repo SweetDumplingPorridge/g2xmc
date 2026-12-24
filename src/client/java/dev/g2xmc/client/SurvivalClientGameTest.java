@@ -52,7 +52,7 @@ public final class SurvivalClientGameTest implements FabricClientGameTest {
 		context.waitFor(client -> client.gui.screen() instanceof dev.g2xmc.client.screen.TalentScreen, 80);
 		context.waitTicks(6);
 		context.takeScreenshot("growth-talents");
-		click(context, 495, 95);
+		click(context, 427, 95);
 		context.takeScreenshot("growth-stats");
 		click(context, 681, 127);
 		context.waitFor(client -> ClientProfile.statePoints() == 1, 50);
@@ -60,16 +60,6 @@ public final class SurvivalClientGameTest implements FabricClientGameTest {
 		context.takeScreenshot("growth-skills");
 		click(context, 657, 180);
 		context.waitFor(client -> ClientProfile.skillPoints() == 1 && !ClientProfile.skills().isEmpty(), 50);
-		click(context, 357, 95);
-		context.takeScreenshot("growth-roster");
-		for (int round = 0; round < 2; round++) {
-			selectCharacter(context, 191, "mmj", round == 0);
-			selectCharacter(context, 341, "ten", false);
-			selectCharacter(context, 291, "res", false);
-			selectCharacter(context, 141, "aya", false);
-			context.waitFor(client -> ClientProfile.statePoints() == 1 && ClientProfile.skillPoints() == 2
-					&& ClientProfile.skills().isEmpty(), 50);
-		}
 		context.getInput().pressKey(GLFW.GLFW_KEY_ESCAPE);
 		context.waitForScreen(null);
 	}
@@ -144,7 +134,7 @@ public final class SurvivalClientGameTest implements FabricClientGameTest {
 		useBlock(context, terminal, Direction.UP);
 		context.waitFor(client -> client.player.containerMenu instanceof CampMenu menu && menu.contextValid(), 80);
 		context.takeScreenshot("first-camp");
-		for (int facility : new int[]{1, 2}) {
+		for (int facility : new int[]{1, 2, 0}) {
 			click(context, 425, 213 + facility * 34);
 			context.waitFor(client -> client.player.containerMenu instanceof CampMenu menu
 					&& menu.owned(facility), 80);
@@ -163,9 +153,25 @@ public final class SurvivalClientGameTest implements FabricClientGameTest {
 		context.waitFor(client -> client.level.getBlockState(vault).is(G2Blocks.WEAPON_VAULT), 60);
 
 		BlockPos press = placeStation(context, terminal, G2Blocks.AMMO_PRESS_ITEM, G2Blocks.AMMO_PRESS);
-		input.pressKey(GLFW.GLFW_KEY_K);
-		context.waitFor(client -> client.gui.screen() instanceof dev.g2xmc.client.screen.TalentScreen, 80);
-		click(context, 357, 95);
+		BlockPos station = placeStation(context, terminal, G2Blocks.MEMBER_STATION_ITEM, G2Blocks.MEMBER_STATION);
+		useBlock(context, station, Direction.UP);
+		context.waitFor(client -> client.gui.screen() instanceof dev.g2xmc.client.screen.MemberStationScreen, 80);
+		context.takeScreenshot("growth-roster");
+		for (int round = 0; round < 2; round++) {
+			selectCharacter(context, 191, "mmj", round == 0);
+			selectCharacter(context, 341, "ten", false);
+			selectCharacter(context, 291, "res", false);
+			selectCharacter(context, 141, "aya", false);
+			context.waitFor(client -> ClientProfile.statePoints() == 1 && ClientProfile.skillPoints() == 2
+					&& ClientProfile.skills().isEmpty(), 50);
+		}
+		server.runOnServer(game -> {
+			var player = game.getPlayerList().getPlayers().getFirst();
+			var guns = dev.g2xmc.player.Profiles.get(player).loadout.armory().guns();
+			if (guns.stream().filter(gun -> gun.model().equals("light_pistol")).count() != 1) {
+				throw new AssertionError("switching through the roster granted duplicate pistols");
+			}
+		});
 		selectCharacter(context, 191, "mmj", false);
 		input.pressKey(GLFW.GLFW_KEY_ESCAPE);
 		context.waitForScreen(null);
@@ -348,13 +354,6 @@ public final class SurvivalClientGameTest implements FabricClientGameTest {
 			context.getInput().pressKey(GLFW.GLFW_KEY_ESCAPE);
 			context.waitForScreen(null);
 			growth(context);
-			world.getServer().runOnServer(server -> {
-				var player = server.getPlayerList().getPlayers().getFirst();
-				var guns = dev.g2xmc.player.Profiles.get(player).loadout.armory().guns();
-				if (guns.stream().filter(gun -> gun.model().equals("light_pistol")).count() != 1) {
-					throw new AssertionError("switching through the roster granted duplicate pistols");
-				}
-			});
 			context.getInput().pressKey(GLFW.GLFW_KEY_E);
 			context.waitTicks(6);
 			context.takeScreenshot("inventory");

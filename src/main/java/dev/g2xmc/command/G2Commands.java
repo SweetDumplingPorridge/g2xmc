@@ -24,6 +24,7 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.monster.zombie.Zombie;
 import net.minecraft.world.item.ItemStack;
 
+import com.mojang.brigadier.arguments.BoolArgumentType;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 
@@ -217,6 +218,22 @@ public final class G2Commands {
 													}
 													return result == dev.g2xmc.character.CharacterSwitch.Result.SWITCHED
 															? 1 : 0;
+												}))))
+						.then(Commands.literal("debug").requires(G2Permissions::debug)
+								.then(Commands.literal("anywhereSwitch")
+										.then(Commands.argument("enabled", BoolArgumentType.bool())
+												.executes(ctx -> {
+													ServerPlayer player = ctx.getSource()
+															.getPlayerOrException();
+													boolean enabled = BoolArgumentType.getBool(ctx, "enabled");
+													if (!dev.g2xmc.player.MemberSwitchDebug.set(player, enabled)) {
+														ctx.getSource().sendFailure(Component.literal(
+																"只有管理员可以开启该调试开关"));
+														return 0;
+													}
+													ctx.getSource().sendSuccess(() -> Component.literal(
+															"K 任意地点切换: " + (enabled ? "开" : "关")), false);
+													return 1;
 												}))))
 						.then(Commands.literal("info").executes(ctx -> {
 							ServerPlayer player = ctx.getSource().getPlayerOrException();

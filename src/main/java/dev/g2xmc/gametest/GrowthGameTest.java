@@ -10,8 +10,12 @@ import dev.g2xmc.player.CharacterState;
 import dev.g2xmc.player.GrowthActions;
 import dev.g2xmc.player.PlayerProfile;
 import dev.g2xmc.player.Profiles;
+import dev.g2xmc.registry.G2Blocks;
 import dev.g2xmc.skill.KitRuntime;
+import dev.g2xmc.world.camp.FacilityAuthorization.Facility;
+import dev.g2xmc.world.camp.MemberStationMenu;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
+import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket;
 import net.minecraft.server.level.ServerPlayer;
@@ -164,15 +168,31 @@ public final class GrowthGameTest {
 	}
 
 	@GameTest(maxTicks = 80)
-	public void characterActionSwitchesOnlyForCurrentOutOfCombatSnapshot(GameTestHelper helper) {
+	public void characterActionSwitchesOnlyThroughAnAuthorizedMemberStationMenu(GameTestHelper helper) {
 		ServerPlayer player = fresh(helper);
-		try {
+		BlockPos terminalRelative = new BlockPos(2, 1, 2);
+		BlockPos stationRelative = new BlockPos(3, 1, 2);
+		BlockPos station = helper.absolutePos(stationRelative);
+		player.setPos(station.getX() + 0.5, station.getY() + 1, station.getZ() + 0.5);
+		try (CampFacilityFixture fixture = CampFacilityFixture.bind(helper, terminalRelative,
+				stationRelative, G2Blocks.MEMBER_STATION, Facility.EXPEDITION_MEMBER_STATION)) {
 			PlayerProfile profile = Profiles.get(player);
 			helper.assertTrue("aya".equals(profile.active), "fresh player starts as aya");
 
+			GrowthActions.Result withoutMenu = GrowthActions.handle(player,
+					request(player, "character", "mmj"));
+			helper.assertTrue(withoutMenu != GrowthActions.Result.APPLIED
+							&& "aya".equals(profile.active),
+					"a character switch without the member station menu must be refused, got " + withoutMenu);
+
+			helper.assertTrue(MemberStationMenu.open(player, station),
+					"the authorized member station opens its real menu");
+			helper.assertTrue(player.containerMenu instanceof MemberStationMenu,
+					"the player owns the member station menu");
+
 			GrowthActions.Result switched = GrowthActions.handle(player, request(player, "character", "mmj"));
 			helper.assertTrue(switched == GrowthActions.Result.APPLIED,
-					"out-of-combat character switch must apply, got " + switched);
+					"out-of-combat character switch through the member station must apply, got " + switched);
 			helper.assertTrue("mmj".equals(profile.active), "active character must become mmj");
 
 			GrowthActions.Result stale = GrowthActions.handle(player,
@@ -195,6 +215,7 @@ public final class GrowthGameTest {
 			helper.assertTrue(back == GrowthActions.Result.APPLIED && "aya".equals(profile.active),
 					"switching back must apply, got " + back);
 		} finally {
+			player.closeContainer();
 			cleanup(player);
 		}
 		helper.succeed();

@@ -214,17 +214,11 @@ public final class CampPurchases {
 
 	// --- admission ---------------------------------------------------------
 
-	/** Why a purchase request cannot even be priced. */
 	public static boolean isAvailable(ServerPlayer player, Facility facility) {
-		if (player == null || facility == null) {
-			return false;
-		}
-		return switch (facility) {
-			case WEAPON_VAULT, AMMO_RECYCLING_STATION -> true;
-			case EXPEDITION_MEMBER_STATION -> false;
-		};
+		return player != null && facility != null && !FacilityGift.workstationFor(facility).isEmpty();
 	}
 
+	/** Why a purchase request cannot even be priced. */
 	public enum Rejection {
 		NONE,
 		UNKNOWN_CAMP,
