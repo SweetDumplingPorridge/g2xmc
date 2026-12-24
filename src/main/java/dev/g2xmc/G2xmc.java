@@ -13,12 +13,14 @@ import dev.g2xmc.registry.G2Components;
 import dev.g2xmc.registry.G2Items;
 import dev.g2xmc.world.PatrolSpawner;
 import dev.g2xmc.skill.SkillExecutor;
+import dev.g2xmc.net.GrowthActionPayload;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.entity.event.v1.ServerEntityLevelChangeEvents;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.resources.Identifier;
+import net.minecraft.network.chat.Component;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -84,6 +86,7 @@ public final class G2xmc implements ModInitializer {
 		PayloadTypeRegistry.serverboundPlay().register(dev.g2xmc.net.TalentSpendPayload.TYPE,
 				dev.g2xmc.net.TalentSpendPayload.CODEC);
 		dev.g2xmc.net.GearOpenPayload.init();
+		PayloadTypeRegistry.serverboundPlay().register(GrowthActionPayload.TYPE, GrowthActionPayload.CODEC);
 		dev.g2xmc.combat.CombatBackpackMenu.init();
 		dev.g2xmc.player.EmergencySlot.init();
 		dev.g2xmc.skill.EmergencyBonuses.init();
@@ -192,6 +195,14 @@ public final class G2xmc implements ModInitializer {
 							player.level().getGameTime(), dev.g2xmc.net.RequestBudget.Channel.TALENT)) {
 						return;
 					}
+					// Growth is out-of-combat only; the talent page keeps its
+					// existing packet and re-checks the same state here.
+					if (!player.isAlive() || player.isSpectator()
+							|| dev.g2xmc.combat.CombatState.isActive(player.getUUID())
+							|| dev.g2xmc.combat.Downed.isDowned(player)) {
+						player.sendSystemMessage(Component.literal("战斗外才能分配天赋"));
+						return;
+					}
 					// The catalogue lookup is business work and happens only after the
 					// token, which is the ordering the issue #25 review asked for.
 					if (!payload.isKnownTalent()) {
@@ -201,6 +212,18 @@ public final class G2xmc implements ModInitializer {
 					var def = dev.g2xmc.data.GameplayData.talent(payload.talentId());
 					dev.g2xmc.talent.TalentProgression.notify(player, result,
 							def == null ? payload.talentId() : def.name());
+				}));
+		ServerPlayNetworking.registerGlobalReceiver(GrowthActionPayload.TYPE, (payload, context) ->
+				context.server().execute(() -> {
+					if (!payload.hasValidFormat()) {
+						return;
+					}
+					var player = context.player();
+					if (!dev.g2xmc.net.RequestBudget.tryConsume(player.getUUID(),
+							player.level().getGameTime(), dev.g2xmc.net.RequestBudget.Channel.TALENT)) {
+						return;
+					}
+					dev.g2xmc.player.GrowthActions.handle(player, payload);
 				}));
 
 		dev.g2xmc.combat.CombatInteractionLock.init();

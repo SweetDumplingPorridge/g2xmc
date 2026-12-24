@@ -13,6 +13,9 @@ import dev.g2xmc.attachment.WeaponAttachments;
 import dev.g2xmc.character.CharacterSwitch;
 import dev.g2xmc.player.PlayerProfile;
 import dev.g2xmc.player.Profiles;
+import dev.g2xmc.world.camp.CampPurchases;
+import dev.g2xmc.world.camp.CampSavedData;
+import dev.g2xmc.world.camp.FacilityAuthorization.Facility;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerPlayer;
@@ -496,6 +499,133 @@ public final class ExclusiveSidearmsGameTest {
 				"reloaded references must point at the same slots");
 		helper.assertTrue(reloaded.loadout.melee().is(Items.IRON_SWORD),
 				"the melee item stack must round-trip");
+		helper.succeed();
+	}
+
+	@GameTest(maxTicks = 100)
+	public void switchCycleKeepsPreferredPistolIdsAndAttachmentsAcrossReload(GameTestHelper helper) {
+		ServerPlayer player = freshPlayer(helper, "aya");
+		helper.assertTrue(CharacterSwitch.normalizeSidearm(player) == CharacterSwitch.NormalizeResult.GRANTED,
+				"aya must receive the camera");
+		PlayerProfile profile = Profiles.get(player);
+		WeaponAttachments cameraAttachments = testAttachments();
+		GunState styledCamera = profile.loadout.get(WeaponLoadout.SIDEARM).copy();
+		styledCamera.setAttachments(cameraAttachments);
+		profile.loadout = profile.loadout.with(WeaponLoadout.SIDEARM, styledCamera);
+		UUID cameraId = styledCamera.id();
+
+		WeaponAttachments mainAttachments = WeaponAttachments.EMPTY
+				.with(AttachmentSlot.MUZZLE, Attachments.SUPPRESSOR.id());
+		GunState main = GunState.create("ar", GunState.Origin.SEARCH);
+		main.setAttachments(mainAttachments);
+		profile.loadout = profile.loadout.with(WeaponLoadout.MAIN_FIRST, main);
+		UUID mainId = main.id();
+
+		helper.assertTrue(CharacterSwitch.switchTo(player, "mmj", false) == CharacterSwitch.Result.SWITCHED,
+				"switching to mmj must succeed");
+		GunState firstPistol = profile.loadout.get(WeaponLoadout.SIDEARM);
+		helper.assertTrue(!firstPistol.isEmpty() && "light_pistol".equals(firstPistol.model()),
+				"mmj must receive a light pistol");
+		UUID firstPistolId = firstPistol.id();
+		WeaponAttachments firstAttachments = WeaponAttachments.EMPTY
+				.with(AttachmentSlot.OPTIC, Attachments.SCOPE.id());
+		GunState styledFirst = firstPistol.copy();
+		styledFirst.setAttachments(firstAttachments);
+		profile.loadout = profile.loadout.with(WeaponLoadout.SIDEARM, styledFirst);
+
+		WeaponAttachments secondAttachments = WeaponAttachments.EMPTY
+				.with(AttachmentSlot.MUZZLE, Attachments.SUPPRESSOR.id());
+		GunState secondPistol = GunState.create("light_pistol", GunState.Origin.SEARCH);
+		secondPistol.setAttachments(secondAttachments);
+		profile.loadout.armory().add(secondPistol);
+		UUID secondPistolId = secondPistol.id();
+
+		CampSavedData data = CampPurchases.data(helper.getLevel().getServer());
+		var pos = player.blockPosition();
+		var camp = data.registerCamp(helper.getLevel().dimension(), pos.getX(), pos.getY(), pos.getZ());
+		data.authorize(camp.campId(), Facility.WEAPON_VAULT);
+		helper.assertTrue(ArmoryService.equip(player, secondPistolId, WeaponLoadout.SIDEARM).isEmpty(),
+				"the second light pistol must equip as the current sidearm");
+		helper.assertTrue(profile.loadout.get(WeaponLoadout.SIDEARM).id().equals(secondPistolId),
+				"the second pistol must be the current sidearm");
+
+		helper.assertTrue(CharacterSwitch.switchTo(player, "ten", false) == CharacterSwitch.Result.SWITCHED,
+				"switching to ten must succeed");
+		helper.assertTrue(ExclusiveSidearms.REVOLVE.equals(
+						profile.loadout.get(WeaponLoadout.SIDEARM).model()),
+				"ten must carry the locked revolve");
+		GunState parkedCamera = findById(profile.loadout, cameraId);
+		helper.assertTrue(!parkedCamera.isEmpty() && parkedCamera.attachments().equals(cameraAttachments),
+				"the camera must keep its id and attachments while parked");
+		GunState parkedSecond = findById(profile.loadout, secondPistolId);
+		helper.assertTrue(!parkedSecond.isEmpty() && parkedSecond.attachments().equals(secondAttachments),
+				"the last-used pistol must keep its id and attachments while parked");
+
+		helper.assertTrue(CharacterSwitch.switchTo(player, "mmj", false) == CharacterSwitch.Result.SWITCHED,
+				"switching back to mmj must succeed");
+		GunState restored = profile.loadout.get(WeaponLoadout.SIDEARM);
+		helper.assertTrue(restored.id().equals(secondPistolId)
+						&& restored.attachments().equals(secondAttachments),
+				"mmj must restore the last-used pistol instance with its attachments");
+		GunState keptFirst = findById(profile.loadout, firstPistolId);
+		helper.assertTrue(!keptFirst.isEmpty() && keptFirst.attachments().equals(firstAttachments),
+				"the other same-model pistol must keep its own id and attachments");
+		helper.assertTrue(countModel(profile.loadout, "light_pistol") == 2,
+				"no light pistol may be duplicated or lost");
+
+		helper.assertTrue(CharacterSwitch.switchTo(player, "aya", false) == CharacterSwitch.Result.SWITCHED,
+				"switching back to aya must succeed");
+		GunState restoredCamera = profile.loadout.get(WeaponLoadout.SIDEARM);
+		helper.assertTrue(restoredCamera.id().equals(cameraId)
+						&& restoredCamera.attachments().equals(cameraAttachments),
+				"aya must restore the same camera instance with its attachments");
+		helper.assertTrue(profile.loadout.get(WeaponLoadout.MAIN_FIRST).id().equals(mainId)
+						&& profile.loadout.get(WeaponLoadout.MAIN_FIRST).attachments().equals(mainAttachments),
+				"the main weapon must keep its id and attachments across switches");
+		helper.assertTrue(countModel(profile.loadout, ExclusiveSidearms.CAMERA) == 1
+						&& countModel(profile.loadout, ExclusiveSidearms.REVOLVE) == 1,
+				"exclusive guns must keep one instance each");
+		assertNoDuplicateSlotIds(helper, profile.loadout, "after character switches");
+
+		var encoded = PlayerProfile.CODEC.encodeStart(JsonOps.INSTANCE, profile).getOrThrow();
+		PlayerProfile reloaded = PlayerProfile.CODEC.parse(JsonOps.INSTANCE, encoded).getOrThrow();
+		helper.assertTrue(reloaded.loadout.get(WeaponLoadout.SIDEARM).id().equals(cameraId),
+				"the equipped camera id must survive a save round trip");
+		helper.assertTrue(reloaded.loadout.get(WeaponLoadout.SIDEARM).attachments().equals(cameraAttachments),
+				"the equipped camera attachments must survive a save round trip");
+		helper.assertTrue(reloaded.loadout.armory().preferredLightPistol() != null
+						&& reloaded.loadout.armory().preferredLightPistol().equals(secondPistolId),
+				"the last-used pistol preference must survive a save round trip");
+		helper.assertTrue(reloaded.loadout.armory().find(firstPistolId).attachments().equals(firstAttachments),
+				"the first pistol must keep independent attachments on reload");
+		helper.assertTrue(reloaded.loadout.armory().find(secondPistolId).attachments().equals(secondAttachments),
+				"the second pistol must keep independent attachments on reload");
+		helper.assertTrue(reloaded.loadout.armory().find(cameraId).attachments().equals(cameraAttachments),
+				"the parked camera must keep attachments on reload");
+		helper.assertTrue(reloaded.loadout.armory().find(mainId).attachments().equals(mainAttachments),
+				"the main gun must keep attachments on reload");
+		helper.succeed();
+	}
+
+	@GameTest(maxTicks = 40)
+	public void normalCharacterLoginStowsIllegalNormalSidearm(GameTestHelper helper) {
+		ServerPlayer player = freshPlayer(helper, "mmj");
+		PlayerProfile profile = Profiles.get(player);
+		WeaponAttachments attachments = testAttachments();
+		GunState rifle = GunState.create("ar", GunState.Origin.SEARCH);
+		rifle.setAttachments(attachments);
+		profile.loadout = profile.loadout.with(WeaponLoadout.SIDEARM, rifle);
+		UUID rifleId = rifle.id();
+
+		helper.assertTrue(CharacterSwitch.normalizeSidearm(player) == CharacterSwitch.NormalizeResult.STOWED,
+				"an incompatible normal sidearm must be stowed on login");
+		helper.assertTrue(profile.loadout.get(WeaponLoadout.SIDEARM).isEmpty(),
+				"the incompatible normal sidearm must leave the sidearm slot");
+		GunState stowed = findById(profile.loadout, rifleId);
+		helper.assertTrue(!stowed.isEmpty() && stowed.attachments().equals(attachments),
+				"the stowed rifle must keep its id and attachments");
+		helper.assertTrue(countModel(profile.loadout, "light_pistol") == 0,
+				"login repair must not grant the switch-only light pistol");
 		helper.succeed();
 	}
 }

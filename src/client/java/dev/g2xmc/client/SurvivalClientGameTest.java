@@ -8,6 +8,57 @@ import org.lwjgl.glfw.GLFW;
 
 /** Real survival client, no console commands, using the same bindings as a new installation. */
 public final class SurvivalClientGameTest implements FabricClientGameTest {
+	private static void click(ClientGameTestContext context, int x, int y) {
+		context.runOnClient(client -> {
+			var screen = client.gui.screen();
+			if (screen == null || !screen.mouseClicked(new net.minecraft.client.input.MouseButtonEvent(
+					x, y, new net.minecraft.client.input.MouseButtonInfo(GLFW.GLFW_MOUSE_BUTTON_LEFT, 0)), false)) {
+				throw new AssertionError("click missed at " + x + ", " + y);
+			}
+		});
+		context.waitTicks(4);
+	}
+
+	private static void selectCharacter(ClientGameTestContext context, int y, String id, boolean screenshot) {
+		click(context, 423, y);
+		if (screenshot) context.takeScreenshot("growth-confirm");
+		click(context, 512, 280);
+		context.waitFor(client -> id.equals(ClientProfile.active()), 50);
+	}
+
+	private static void growth(ClientGameTestContext context) {
+		context.runOnClient(client -> {
+			client.options.guiScale().set(1);
+			client.resizeGui();
+		});
+		context.getInput().resizeWindow(854, 480);
+		context.waitTicks(5);
+		context.getInput().pressKey(GLFW.GLFW_KEY_K);
+		context.waitFor(client -> client.gui.screen() instanceof dev.g2xmc.client.screen.TalentScreen, 80);
+		context.waitTicks(6);
+		context.takeScreenshot("growth-talents");
+		click(context, 495, 95);
+		context.takeScreenshot("growth-stats");
+		click(context, 681, 127);
+		context.waitFor(client -> ClientProfile.statePoints() == 1, 50);
+		click(context, 634, 95);
+		context.takeScreenshot("growth-skills");
+		click(context, 657, 180);
+		context.waitFor(client -> ClientProfile.skillPoints() == 1 && !ClientProfile.skills().isEmpty(), 50);
+		click(context, 357, 95);
+		context.takeScreenshot("growth-roster");
+		for (int round = 0; round < 2; round++) {
+			selectCharacter(context, 191, "mmj", round == 0);
+			selectCharacter(context, 341, "ten", false);
+			selectCharacter(context, 291, "res", false);
+			selectCharacter(context, 141, "aya", false);
+			context.waitFor(client -> ClientProfile.statePoints() == 1 && ClientProfile.skillPoints() == 2
+					&& ClientProfile.skills().isEmpty(), 50);
+		}
+		context.getInput().pressKey(GLFW.GLFW_KEY_ESCAPE);
+		context.waitForScreen(null);
+	}
+
 	@Override
 	public void runTest(ClientGameTestContext context) {
 		try (var world = context.worldBuilder().adjustSettings(settings -> {
@@ -23,6 +74,14 @@ public final class SurvivalClientGameTest implements FabricClientGameTest {
 			});
 			context.waitTicks(30);
 			context.takeScreenshot("survival");
+			growth(context);
+			world.getServer().runOnServer(server -> {
+				var player = server.getPlayerList().getPlayers().getFirst();
+				var guns = dev.g2xmc.player.Profiles.get(player).loadout.armory().guns();
+				if (guns.stream().filter(gun -> gun.model().equals("light_pistol")).count() != 1) {
+					throw new AssertionError("switching through the roster granted duplicate pistols");
+				}
+			});
 			context.getInput().pressKey(GLFW.GLFW_KEY_E);
 			context.waitTicks(6);
 			context.takeScreenshot("inventory");

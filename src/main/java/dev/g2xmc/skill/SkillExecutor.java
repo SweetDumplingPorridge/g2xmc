@@ -81,7 +81,7 @@ public final class SkillExecutor {
 			return false;
 		}
 		if (!SkillProgression.isUnlocked(player, id)) {
-			player.sendSystemMessage(Component.literal("技能未解锁：" + def.name() + "（/g2 skill unlock " + id + "）"));
+			player.sendSystemMessage(Component.literal("技能未解锁：" + def.name() + "（按 K 打开成长界面分配技能点）"));
 			return false;
 		}
 		boolean release = id.equals("mmj_active") && MmjKit.guarding(player);

@@ -8,6 +8,7 @@ import dev.g2xmc.attachment.Attachment;
 import dev.g2xmc.attachment.AttachmentItems;
 import dev.g2xmc.attachment.Attachments;
 import dev.g2xmc.data.AttachmentRules;
+import dev.g2xmc.data.CharacterDefinition;
 import dev.g2xmc.data.EconomyRules;
 import dev.g2xmc.data.GameplayData;
 import dev.g2xmc.data.WeaponDefinition;
@@ -108,6 +109,9 @@ public final class ArmoryService {
 		String refusal = WeaponSlots.refusal(slot, gun, WeaponSlots.allowedSidearms(player));
 		if (refusal != null) return refusal;
 		profile.loadout = loadout.equip(slot, gun);
+		if (slot == WeaponLoadout.SIDEARM && PISTOL_MODEL.equals(gun.model())) {
+			profile.loadout.armory().preferLightPistol(gun.id());
+		}
 		sync(player);
 		return "";
 	}
@@ -232,17 +236,18 @@ public final class ArmoryService {
 	public static void normalize(ServerPlayer player, String targetId, boolean switched) {
 		if (player == null || targetId == null || targetId.isBlank()) return;
 		PlayerProfile profile = Profiles.get(player);
+		CharacterDefinition def = GameplayData.character(targetId);
+		if (def == null) return;
+		List<String> allowed = def.sidearm();
+		GunState current = profile.loadout.get(WeaponLoadout.SIDEARM);
+		if (!current.isEmpty()
+				&& WeaponSlots.refusal(WeaponLoadout.SIDEARM, current, allowed) != null) {
+			profile.loadout.store(WeaponLoadout.SIDEARM);
+			current = profile.loadout.get(WeaponLoadout.SIDEARM);
+		}
 		String exclusiveModel = ExclusiveSidearms.exclusiveWeapon(targetId);
 		if (exclusiveModel != null) {
-			GunState current = profile.loadout.get(WeaponLoadout.SIDEARM);
-			if (!current.isEmpty() && !exclusiveModel.equals(current.model())) {
-				profile.loadout.store(WeaponLoadout.SIDEARM);
-			}
-			current = profile.loadout.get(WeaponLoadout.SIDEARM);
 			if (current.isEmpty() || !exclusiveModel.equals(current.model())) {
-				if (!current.isEmpty()) {
-					profile.loadout.store(WeaponLoadout.SIDEARM);
-				}
 				GunState gun = findModel(profile.loadout.armory().guns(), exclusiveModel);
 				if (gun.isEmpty()) {
 					gun = GunState.create(exclusiveModel, GunState.Origin.EXCLUSIVE);
@@ -251,18 +256,30 @@ public final class ArmoryService {
 			}
 			return;
 		}
-		GunState current = profile.loadout.get(WeaponLoadout.SIDEARM);
-		if (!current.isEmpty() && ExclusiveSidearms.isExclusive(current)) {
-			profile.loadout.store(WeaponLoadout.SIDEARM);
-			current = profile.loadout.get(WeaponLoadout.SIDEARM);
+		if (!current.isEmpty() && PISTOL_MODEL.equals(current.model())) {
+			profile.loadout.armory().preferLightPistol(current.id());
+			return;
 		}
-		if (switched && !PISTOL_MODEL.equals(current.model())) {
-			GunState pistol = findModel(profile.loadout.armory().guns(), PISTOL_MODEL);
-			if (pistol.isEmpty()) {
-				pistol = GunState.create(PISTOL_MODEL, GunState.Origin.PISTOL);
+		if (!switched || !allowed.contains(PISTOL_MODEL)) return;
+		GunState pistol = preferredPistol(profile);
+		profile.loadout = profile.loadout.equip(WeaponLoadout.SIDEARM, pistol);
+		profile.loadout.armory().preferLightPistol(pistol.id());
+	}
+
+	private static GunState preferredPistol(PlayerProfile profile) {
+		Armory armory = profile.loadout.armory();
+		UUID preferred = armory.preferredLightPistol();
+		if (preferred != null) {
+			GunState gun = armory.find(preferred);
+			if (!gun.isEmpty() && PISTOL_MODEL.equals(gun.model())) {
+				return gun;
 			}
-			profile.loadout = profile.loadout.equip(WeaponLoadout.SIDEARM, pistol);
 		}
+		GunState gun = findModel(armory.guns(), PISTOL_MODEL);
+		if (gun.isEmpty()) {
+			gun = GunState.create(PISTOL_MODEL, GunState.Origin.PISTOL);
+		}
+		return gun;
 	}
 
 	private static String validPlayer(ServerPlayer player) {

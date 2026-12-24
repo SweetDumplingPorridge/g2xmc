@@ -129,7 +129,7 @@ public final class G2xmcClient implements ClientModInitializer {
 				context.client().execute(() -> SkillCooldownState.start(payload.skillId(), payload.ticks())));
 
 		ClientPlayNetworking.registerGlobalReceiver(dev.g2xmc.net.ProfileSyncPayload.TYPE, (payload, context) ->
-				context.client().execute(() -> ClientProfile.apply(payload.active(), payload.unlockedSkills())));
+				context.client().execute(() -> ClientProfile.apply(payload)));
 
 		ClientPlayNetworking.registerGlobalReceiver(CombatSyncPayload.TYPE, (payload, context) ->
 				context.client().execute(() -> ClientCombat.apply(payload.active(), payload.activeSlot(),

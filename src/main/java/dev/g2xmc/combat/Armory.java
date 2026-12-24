@@ -23,7 +23,7 @@ import dev.g2xmc.player.SchemaCompat;
  * player profile.
  */
 public final class Armory {
-	private static final Set<String> FIELDS = Set.of("guns", "claimed", "pending_ammo");
+	private static final Set<String> FIELDS = Set.of("guns", "claimed", "pending_ammo", "preferred_light_pistol");
 
 	private static final Codec<List<GunState>> GUN_LIST = GunState.CODEC.listOf()
 			.comapFlatMap(Armory::validateGuns, Function.identity());
@@ -32,7 +32,9 @@ public final class Armory {
 			GUN_LIST.optionalFieldOf("guns", List.<GunState>of()).forGetter(Armory::guns),
 			Codec.BOOL.optionalFieldOf("claimed", false).forGetter(Armory::claimed),
 			Codec.intRange(0, Integer.MAX_VALUE).optionalFieldOf("pending_ammo", 0)
-					.forGetter(Armory::pendingAmmo)
+					.forGetter(Armory::pendingAmmo),
+			net.minecraft.core.UUIDUtil.CODEC.optionalFieldOf("preferred_light_pistol")
+					.forGetter(a -> java.util.Optional.ofNullable(a.preferredLightPistol))
 	).apply(instance, Armory::fromCodec));
 
 	public static final Codec<Armory> CODEC = SchemaCompat.preservingUnknown(
@@ -42,6 +44,7 @@ public final class Armory {
 	private final Map<UUID, GunState> guns = new LinkedHashMap<>();
 	private boolean claimed;
 	private int pendingAmmo;
+	private UUID preferredLightPistol;
 	private WeaponLoadout owner;
 	private Map<String, Dynamic<?>> unknownFields = Map.of();
 
@@ -52,13 +55,15 @@ public final class Armory {
 		return new Armory();
 	}
 
-	private static Armory fromCodec(List<GunState> guns, boolean claimed, int pendingAmmo) {
+	private static Armory fromCodec(List<GunState> guns, boolean claimed, int pendingAmmo,
+			java.util.Optional<UUID> preferred) {
 		Armory armory = new Armory();
 		for (GunState gun : guns) {
 			armory.guns.put(gun.id(), gun);
 		}
 		armory.claimed = claimed;
 		armory.pendingAmmo = Math.max(0, pendingAmmo);
+		armory.preferredLightPistol = preferred.orElse(null);
 		return armory;
 	}
 
@@ -129,6 +134,7 @@ public final class Armory {
 		}
 		claimed = source.claimed;
 		pendingAmmo = source.pendingAmmo;
+		preferredLightPistol = source.preferredLightPistol;
 		unknownFields = source.unknownFields;
 	}
 
@@ -162,6 +168,7 @@ public final class Armory {
 			owner.detachGun(id, removed);
 		}
 		guns.remove(id);
+		if (id.equals(preferredLightPistol)) preferredLightPistol = null;
 		removed.release();
 	}
 
@@ -171,6 +178,14 @@ public final class Armory {
 
 	public void markClaimed() {
 		claimed = true;
+	}
+
+	public UUID preferredLightPistol() {
+		return preferredLightPistol;
+	}
+
+	void preferLightPistol(UUID id) {
+		preferredLightPistol = id;
 	}
 
 	public int pendingAmmo() {
@@ -216,12 +231,13 @@ public final class Armory {
 		return List.copyOf(guns.values()).equals(List.copyOf(that.guns.values()))
 				&& claimed == that.claimed
 				&& pendingAmmo == that.pendingAmmo
+				&& Objects.equals(preferredLightPistol, that.preferredLightPistol)
 				&& unknownFields.equals(that.unknownFields);
 	}
 
 	@Override
 	public int hashCode() {
-		return Objects.hash(List.copyOf(guns.values()), claimed, pendingAmmo, unknownFields);
+		return Objects.hash(List.copyOf(guns.values()), claimed, pendingAmmo, preferredLightPistol, unknownFields);
 	}
 
 	@Override
