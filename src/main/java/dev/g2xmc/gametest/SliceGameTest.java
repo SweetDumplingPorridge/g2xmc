@@ -4257,9 +4257,7 @@ public final class SliceGameTest {
 	}
 
 	/** Quick melee hits what is in front, spends stamina and uses the attack cooldown. */
-	// Other cases in this batch exercise ServerState.reset on tick zero.
-	// Start after them so they cannot erase the pending strike mid-wind-up.
-	@GameTest(maxTicks = 60, setupTicks = 2)
+	@GameTest(maxTicks = 60)
 	public void quickMeleeHitsAndCostsStamina(GameTestHelper helper) {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
 		useOrdinaryGunCharacter(player);
@@ -5124,7 +5122,9 @@ public final class SliceGameTest {
 	 * asserted, and the "live marker does convert" guard keeps the second half
 	 * from passing for the wrong reason.
 	 */
-	@GameTest(maxTicks = 120)
+	// Minecraft batches by environment. A server-wide reset would otherwise erase
+	// pending attacks and other state owned by concurrently ticking scenarios.
+	@GameTest(environment = "g2xmc:server_reset", maxTicks = 120)
 	public void markerStateDoesNotOutliveTheServer(GameTestHelper helper) {
 		ServerLevel level = helper.getLevel();
 		BlockPos center = helper.absolutePos(new BlockPos(8, 2, 8));
@@ -5162,7 +5162,7 @@ public final class SliceGameTest {
 	}
 
 	/** Same lifetime rule for boss bars: they pin their viewers, so they must not survive the server. */
-	@GameTest(maxTicks = 60)
+	@GameTest(environment = "g2xmc:server_reset", maxTicks = 60)
 	public void bossBarStateDoesNotOutliveTheServer(GameTestHelper helper) {
 		ServerLevel level = helper.getLevel();
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
@@ -5180,7 +5180,7 @@ public final class SliceGameTest {
 	}
 
 	/** Server cleanup must not discard player-attached cooldowns or copy them to another player. */
-	@GameTest(maxTicks = 60)
+	@GameTest(environment = "g2xmc:server_reset", maxTicks = 60)
 	public void skillCooldownsSurviveRuntimeCleanupAndStayPlayerScoped(GameTestHelper helper) {
 		ServerLevel level = helper.getLevel();
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
@@ -6273,7 +6273,7 @@ public final class SliceGameTest {
 	 * alternative the review explicitly ruled out — emptying every session table in a
 	 * shared GameTest — would disturb the other tests in this class.
 	 */
-	@GameTest(maxTicks = 40)
+	@GameTest(environment = "g2xmc:server_reset", maxTicks = 40)
 	public void theServerResetDropsTheNoiseRecord(GameTestHelper helper) {
 		var level = helper.getLevel();
 		dev.g2xmc.noise.NoiseBus.emit(level, new net.minecraft.world.phys.Vec3(12.0, 70.0, -30.0),
