@@ -59,9 +59,15 @@ public final class G2xmcClient implements ClientModInitializer {
 		MenuScreens.register(CombatBackpackMenu.TYPE, CombatBackpackScreen::new);
 		MenuScreens.register(DisassemblyMenu.TYPE, DisassemblyScreen::new);
 		MenuScreens.register(CampMenu.TYPE, CampScreen::new);
+		dev.g2xmc.client.screen.ArmoryScreen.register();
+		dev.g2xmc.client.screen.MemberStationScreen.register();
+		MemberSwitchDebug.init();
 		MenuScreens.register(dev.g2xmc.equipment.GearBackpackMenu.TYPE, dev.g2xmc.client.screen.GearBackpackScreen::new);
+		MenuScreens.register(dev.g2xmc.block.AmmoMenu.TYPE, dev.g2xmc.client.screen.AmmoScreen::new);
 		MenuScreens.register(dev.g2xmc.equipment.GearMenu.TYPE, dev.g2xmc.client.screen.GearScreen::new);
 		ClientVanillaArmorEntryNetwork.register();
+		ClientAttachments.ensureInit();
+		dev.g2xmc.client.SignalCompassClient.init();
 		dev.g2xmc.workstation.WorkstationClient.init();
 		CombatBackpackInput.init();
 		InventoryEmergencySlotClient.init();
@@ -124,11 +130,18 @@ public final class G2xmcClient implements ClientModInitializer {
 					}
 				}));
 
+		ClientPlayNetworking.registerGlobalReceiver(dev.g2xmc.net.CombatPickupReceiptPayload.TYPE,
+				(payload, context) -> context.client().execute(() -> {
+					if (context.client().gui.screen() instanceof CombatBackpackScreen screen) {
+						screen.acceptPickupReceipt(payload);
+					}
+				}));
+
 		ClientPlayNetworking.registerGlobalReceiver(SkillCooldownPayload.TYPE, (payload, context) ->
 				context.client().execute(() -> SkillCooldownState.start(payload.skillId(), payload.ticks())));
 
 		ClientPlayNetworking.registerGlobalReceiver(dev.g2xmc.net.ProfileSyncPayload.TYPE, (payload, context) ->
-				context.client().execute(() -> ClientProfile.apply(payload.active(), payload.unlockedSkills())));
+				context.client().execute(() -> ClientProfile.apply(payload)));
 
 		ClientPlayNetworking.registerGlobalReceiver(CombatSyncPayload.TYPE, (payload, context) ->
 				context.client().execute(() -> ClientCombat.apply(payload.active(), payload.activeSlot(),
@@ -137,10 +150,14 @@ public final class G2xmcClient implements ClientModInitializer {
 
 		ClientPlayNetworking.registerGlobalReceiver(dev.g2xmc.net.CombatResourcesPayload.TYPE,
 				(payload, context) -> context.client().execute(() -> ClientCombat.applyResources(
-						payload.stamina(), payload.staminaMax(), payload.shield())));
+						payload.stamina(), payload.staminaMax(), payload.shield(), payload.shieldEnabled(), payload.arc(), payload.shieldPercent(),
+						payload.painPercent(), payload.guarding(), payload.foodHundredths() / 100f,
+						payload.saturationHundredths() / 100f)));
 
 		ClientPlayNetworking.registerGlobalReceiver(WeaponHudPayload.TYPE, (payload, context) ->
 				context.client().execute(() -> ClientCombat.applyWeaponHud(payload)));
+		ClientPlayNetworking.registerGlobalReceiver(dev.g2xmc.net.MotionCuePayload.TYPE, (payload, context) ->
+				context.client().execute(() -> dev.g2xmc.client.MotionView.accept(payload)));
 
 		ClientPlayNetworking.registerGlobalReceiver(dev.g2xmc.net.DangerZonePayload.TYPE, (payload, context) ->
 				context.client().execute(() -> DangerZoneRenderer.apply(payload)));
@@ -156,6 +173,12 @@ public final class G2xmcClient implements ClientModInitializer {
 				}));
 
 		DangerZoneRenderer.init();
+		CameraFlash.init();
+		Flashlight.init();
+		WindStreaks.init();
+		SkillEffects.init();
+		net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientEntityEvents.ENTITY_UNLOAD.register(
+				(entity, level) -> MotionView.forget(entity.getId()));
 		// Combat mode owns the hotbar and the world: hide the hotbar, refuse hand
 		// interactions, and refuse hand attacks (PLAN §8.1, DECISIONS D67).
 		CombatClientInteraction.init();
@@ -213,6 +236,8 @@ public final class G2xmcClient implements ClientModInitializer {
 			CombatInput.reset();
 			combatHud.resetWeaponSelection();
 			NoiseHudView.clear();
+			CameraFlash.clear();
+			MotionView.clear();
 		});
 
 		ClientPlayConnectionEvents.DISCONNECT.register((listener, client) -> client.execute(() -> {
@@ -221,6 +246,8 @@ public final class G2xmcClient implements ClientModInitializer {
 			CombatInput.reset();
 			combatHud.resetWeaponSelection();
 			DangerZoneRenderer.clear();
+			CameraFlash.clear();
+			MotionView.clear();
 			NoiseHudView.clear();
 			dev.g2xmc.client.screen.ClientTalent.reset();
 		}));

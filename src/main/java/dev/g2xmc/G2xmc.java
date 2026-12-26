@@ -13,12 +13,14 @@ import dev.g2xmc.registry.G2Components;
 import dev.g2xmc.registry.G2Items;
 import dev.g2xmc.world.PatrolSpawner;
 import dev.g2xmc.skill.SkillExecutor;
+import dev.g2xmc.net.GrowthActionPayload;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.entity.event.v1.ServerEntityLevelChangeEvents;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.resources.Identifier;
+import net.minecraft.network.chat.Component;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -43,10 +45,13 @@ public final class G2xmc implements ModInitializer {
 		// before any registry or item touches it.
 		dev.g2xmc.data.GameplayData.init();
 		G2Components.init();
+		dev.g2xmc.combat.SlidePose.init();
 		dev.g2xmc.skill.SkillTimers.init();
 		G2Items.init();
+		dev.g2xmc.combat.WeaponSounds.init();
 		dev.g2xmc.equipment.GearFactory.init();
 		dev.g2xmc.loot.GearLoot.init();
+		dev.g2xmc.loot.ArmoryFinds.init();
 		// 7.5 get_ECO_map: field-site chest credits, player-only (never a hopper).
 		dev.g2xmc.loot.CreditDrops.init();
 		dev.g2xmc.block.TanukiShop.init();
@@ -67,6 +72,7 @@ public final class G2xmc implements ModInitializer {
 		dev.g2xmc.player.BackpackStorage.init();
 		dev.g2xmc.equipment.GearBackpackMenu.init();
 		dev.g2xmc.equipment.GearMenu.init();
+		dev.g2xmc.block.AmmoMenu.init();
 		dev.g2xmc.equipment.VanillaArmorEntryNetwork.init();
 		G2Events.init();
 		// S6-3 (D102): a hit gives retaliation priority over search/return via the
@@ -82,6 +88,8 @@ public final class G2xmc implements ModInitializer {
 				dev.g2xmc.net.DodgePayload.CODEC);
 		PayloadTypeRegistry.serverboundPlay().register(dev.g2xmc.net.TalentSpendPayload.TYPE,
 				dev.g2xmc.net.TalentSpendPayload.CODEC);
+		dev.g2xmc.net.GearOpenPayload.init();
+		PayloadTypeRegistry.serverboundPlay().register(GrowthActionPayload.TYPE, GrowthActionPayload.CODEC);
 		dev.g2xmc.combat.CombatBackpackMenu.init();
 		dev.g2xmc.player.EmergencySlot.init();
 		dev.g2xmc.skill.EmergencyBonuses.init();
@@ -90,7 +98,13 @@ public final class G2xmc implements ModInitializer {
 		// D123: real disassembly workstation menu + bounded C2S intent.
 		dev.g2xmc.player.DisassemblyMenu.init();
 		dev.g2xmc.player.DisassemblyNetwork.init();
+		dev.g2xmc.registry.FacilityItems.init();
+		dev.g2xmc.world.camp.StarterCamp.init();
 		dev.g2xmc.world.camp.CampMenu.init();
+		dev.g2xmc.world.camp.SignalCompassItem.init();
+		dev.g2xmc.world.camp.ArmoryMenu.init();
+		dev.g2xmc.world.camp.MemberStationMenu.init();
+		dev.g2xmc.player.MemberSwitchDebug.init();
 		// S4-4b-1: install/remove intents. The channels are registered here, but the
 		// receiver refuses every request until the opt-in property and the operator
 		// permission are both present (see AttachmentNetwork#clientEntryAllowed).
@@ -130,6 +144,7 @@ public final class G2xmc implements ModInitializer {
 				dev.g2xmc.net.TalentSyncPayload.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(dev.g2xmc.net.CombatEatProgressPayload.TYPE,
 				dev.g2xmc.net.CombatEatProgressPayload.CODEC);
+		dev.g2xmc.net.MotionCuePayload.init();
 		// Security audit SEC-03: every C2S handler checks a per-player, per-channel
 		// budget before doing any business work. A refused request is dropped
 		// silently -- the point is to stop the server spending profile and catalogue
@@ -193,6 +208,14 @@ public final class G2xmc implements ModInitializer {
 							player.level().getGameTime(), dev.g2xmc.net.RequestBudget.Channel.TALENT)) {
 						return;
 					}
+					// Growth is out-of-combat only; the talent page keeps its
+					// existing packet and re-checks the same state here.
+					if (!player.isAlive() || player.isSpectator()
+							|| dev.g2xmc.combat.CombatState.isActive(player.getUUID())
+							|| dev.g2xmc.combat.Downed.isDowned(player)) {
+						player.sendSystemMessage(Component.literal("战斗外才能分配天赋"));
+						return;
+					}
 					// The catalogue lookup is business work and happens only after the
 					// token, which is the ordering the issue #25 review asked for.
 					if (!payload.isKnownTalent()) {
@@ -202,6 +225,18 @@ public final class G2xmc implements ModInitializer {
 					var def = dev.g2xmc.data.GameplayData.talent(payload.talentId());
 					dev.g2xmc.talent.TalentProgression.notify(player, result,
 							def == null ? payload.talentId() : def.name());
+				}));
+		ServerPlayNetworking.registerGlobalReceiver(GrowthActionPayload.TYPE, (payload, context) ->
+				context.server().execute(() -> {
+					if (!payload.hasValidFormat()) {
+						return;
+					}
+					var player = context.player();
+					if (!dev.g2xmc.net.RequestBudget.tryConsume(player.getUUID(),
+							player.level().getGameTime(), dev.g2xmc.net.RequestBudget.Channel.TALENT)) {
+						return;
+					}
+					dev.g2xmc.player.GrowthActions.handle(player, payload);
 				}));
 
 		dev.g2xmc.combat.CombatInteractionLock.init();
@@ -262,6 +297,7 @@ public final class G2xmc implements ModInitializer {
 						dev.g2xmc.combat.AimState.tick(player);
 						dev.g2xmc.combat.Recoil.tick(player);
 						dev.g2xmc.combat.WeaponSwap.tick(player);
+						dev.g2xmc.combat.QuickMelee.tick(player, level.getGameTime());
 						if (dev.g2xmc.combat.Downed.isDowned(player)) {
 							// A downed player is stable: the pain drain must not finish them
 							// off while the revive window is open.
@@ -269,6 +305,8 @@ public final class G2xmc implements ModInitializer {
 								dev.g2xmc.combat.Downed.kill(player);
 							}
 						} else {
+							dev.g2xmc.combat.CombatRoll.tick(player);
+							dev.g2xmc.combat.TacticalVault.tick(player);
 							dev.g2xmc.combat.CombatResources.tick(player);
 							dev.g2xmc.skill.KitRuntime.tick(player);
 						}

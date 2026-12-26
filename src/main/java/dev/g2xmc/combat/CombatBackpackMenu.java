@@ -4,6 +4,7 @@ import java.util.UUID;
 import java.util.concurrent.atomic.AtomicLong;
 
 import dev.g2xmc.G2xmc;
+import dev.g2xmc.net.CombatPickupReceiptPayload;
 import dev.g2xmc.player.EmergencySlot;
 import net.fabricmc.fabric.api.menu.v1.ExtendedMenuProvider;
 import net.fabricmc.fabric.api.menu.v1.ExtendedMenuType;
@@ -127,6 +128,13 @@ public final class CombatBackpackMenu extends AbstractContainerMenu {
 		// This is a read-only view, not a second inventory or a vanilla click target.
 	}
 
+	public static final int EQUIP = 1;
+
+	@Override public boolean clickMenuButton(Player player, int id) {
+		return id == EQUIP && player == owner && owner != null && owner.containerMenu == this
+				&& dev.g2xmc.equipment.GearMenu.openFromBag(owner);
+	}
+
 	@Override public void removed(Player player) {
 		if (player == owner) {
 			CombatEating.menuEnded(owner, this);
@@ -170,8 +178,11 @@ public final class CombatBackpackMenu extends AbstractContainerMenu {
 		acceptedRequest = request.request();
 		UUID entityId = new UUID(request.entityMost(), request.entityLeast());
 		CombatManualPickup.Result result = CombatManualPickup.pick(player, entityId, 1);
-		pickupResponse.set(result.outcome().ordinal() + 1);
+		int outcomeCode = result.outcome().ordinal() + 1;
+		pickupResponse.set(outcomeCode);
 		player.containerMenu.broadcastChanges();
+		CombatPickupReceiptPayload.send(player, new CombatPickupReceiptPayload(
+				containerId, token, request.request(), outcomeCode));
 		return result.outcome() == CombatManualPickup.Outcome.PICKED_UP
 				|| result.outcome() == CombatManualPickup.Outcome.PARTIAL;
 	}

@@ -17,6 +17,7 @@ import dev.g2xmc.skill.KitTools;
 import dev.g2xmc.skill.MmjKit;
 import dev.g2xmc.skill.NueKit;
 import dev.g2xmc.skill.TenKit;
+import dev.g2xmc.skill.YukKit;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
@@ -24,6 +25,11 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.NeutralMob;
+import net.minecraft.world.entity.monster.Enemy;
+import net.minecraft.world.entity.monster.piglin.Piglin;
+import net.minecraft.world.entity.monster.spider.Spider;
+import dev.g2xmc.net.MotionCuePayload;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -42,6 +48,8 @@ public final class QuickMelee {
 
 	private static final double AYA_KNOCKBACK_BASE = 0.6;
 	private static final Map<UUID, Long> READY_AT = new HashMap<>();
+	private record Strike(long impact, String actor, int slot, boolean passive) {}
+	private static final Map<UUID, Strike> WINDUPS = new HashMap<>();
 
 	private record Profile(double reach, double minFacing, int maxTargets,
 			double damageMultiplier, double cooldownMultiplier, double knockback,
@@ -158,13 +166,19 @@ public final class QuickMelee {
 
 	private static boolean holdsGun(ServerPlayer player) {
 		int slot = WeaponSwap.activeSlot(player);
-		return slot >= 0 && WeaponSlots.loadout(player).get(slot).getItem() instanceof GunItem;
+		if (slot < 0 || slot == WeaponLoadout.MELEE) {
+			return false;
+		}
+		return !WeaponSlots.loadout(player).get(slot).isEmpty();
 	}
 
 	/** Cooldown in ticks, scaled from the adjusted vanilla attack interval. */
 	public static int cooldownTicks(ServerPlayer player) {
 		double delay = player.getCurrentItemAttackStrengthDelay();
-		return (int) Math.max(1, Math.round(delay * profile(player).cooldownMultiplier()));
+		double multiplier = KitTools.is(player, "res") && holdsGun(player)
+				? clamp(KitTools.tune("res.melee_gun_cooldown_multiplier", 1.25), .1, 10)
+				: profile(player).cooldownMultiplier();
+		return (int) Math.max(1, Math.round(delay * multiplier));
 	}
 
 	/**
@@ -181,6 +195,9 @@ public final class QuickMelee {
 			player.sendOverlayMessage(Component.literal("不在战斗模式"));
 			return false;
 		}
+		if (ActionGate.actionsLocked(player)) {
+			return false;
+		}
 		if (Downed.isDowned(player) || CombatResources.isStunned(player)) {
 			return false;
 		}
@@ -190,10 +207,11 @@ public final class QuickMelee {
 		}
 
 		long now = level.getGameTime();
-		if (remaining(player, now) > 0) {
+		if (remaining(player, now) > 0 || WINDUPS.containsKey(player.getUUID())) {
 			return false;
 		}
 
+		if (KitTools.is(player, "yuk") && YukKit.vineRoot(player, reach(player)) == null) return false;
 		boolean free = KitTools.is(player, "mmj") && CombatRoll.consumeFreeMelee(player, now);
 		if (!free && !CombatResources.spendStamina(player,
 				ServerConfig.current().combat().melee().staminaCost(),
@@ -201,14 +219,71 @@ public final class QuickMelee {
 			player.sendOverlayMessage(Component.literal("耐力不足 — 无法近战"));
 			return false;
 		}
-		READY_AT.put(player.getUUID(), now + cooldownTicks(player));
+		String actor = dev.g2xmc.player.Profiles.get(player).active;
+		String motion = switch (actor) {
+			case "mmj" -> MotionCuePayload.SWORD;
+			case "nue" -> MotionCuePayload.TRIDENT;
+			case "ten" -> MotionCuePayload.GUN_KATA;
+			case "yuk" -> MotionCuePayload.PLANT;
+			case "res" -> holdsGun(player) ? MotionCuePayload.ELBOW : MotionCuePayload.JAB;
+			default -> MotionCuePayload.MELEE;
+		};
+		int cooldown = cooldownTicks(player);
+		int duration = switch (motion) {
+			case MotionCuePayload.JAB -> Math.clamp(cooldown, 3, 6);
+			case MotionCuePayload.SWORD, MotionCuePayload.TRIDENT -> Math.clamp(cooldown + 4, 8, 16);
+			default -> Math.clamp(cooldown + 2, 6, 13);
+		};
+		int windup = Math.max(1, Math.round(duration * .45f));
+		READY_AT.put(player.getUUID(), now + Math.max(cooldown, windup + 2));
+		WINDUPS.put(player.getUUID(), new Strike(now + windup, actor, WeaponSwap.activeSlot(player), free));
+		MotionCuePayload.send(player, motion, duration);
+		return true;
+	}
 
+	/** Only the impact frame samples the cone, cover and current positions. Never retain a target. */
+	public static void tick(ServerPlayer player, long now) {
+		var id = player.getUUID();
+		Strike strike = WINDUPS.get(id);
+		if (strike == null) return;
+		if (!CombatState.isActive(id) || !ActionGate.canActWhileNotStunned(player)
+				|| !KitTools.is(player, strike.actor()) || WeaponSwap.activeSlot(player) != strike.slot()
+				|| ("mmj".equals(strike.actor()) && MmjKit.guarding(player))) {
+			WINDUPS.remove(id);
+			return;
+		}
+		if (now < strike.impact()) return;
+		WINDUPS.remove(id);
+		ServerLevel level = player.level();
+		dev.g2xmc.block.NecromorphSpawnerBlockEntity.strike(player,
+				player.pick(reach(player), 1, false), attackDamage(player));
+		if ("yuk".equals(strike.actor())) {
+			Vec3 root = YukKit.vineRoot(player, reach(player));
+			if (root != null) {
+				YukKit.plant(player, root);
+				NoiseBus.emit(level, NoiseEvent.ofPlayer(player, NoiseKind.MOVE, 0.4));
+			}
+			return;
+		}
+		impact(player, level, strike.passive());
+	}
+
+	/** The roll already has an entry animation. Its one automatic hit supersedes a pending attack. */
+	static void rollStrike(ServerPlayer player) {
+		if (!KitTools.is(player, "mmj") || !CombatState.isActive(player.getUUID())
+				|| !ActionGate.canActWhileNotStunned(player) || MmjKit.guarding(player)) return;
+		WINDUPS.remove(player.getUUID());
+		MotionCuePayload.send(player, MotionCuePayload.SWORD, 7);
+		impact(player, player.level(), true);
+	}
+
+	private static void impact(ServerPlayer player, ServerLevel level, boolean passive) {
 		Profile profile = profile(player);
-		List<LivingEntity> targets = findTargets(player, level, profile);
+		List<LivingEntity> targets = findTargets(player, level, profile, passive);
 		if (targets.isEmpty()) {
 			level.playSound(null, player.blockPosition(), SoundEvents.PLAYER_ATTACK_SWEEP,
 					SoundSource.PLAYERS, 0.6f, 1.0f);
-			return true;
+			return;
 		}
 
 		for (LivingEntity target : targets) {
@@ -217,7 +292,6 @@ public final class QuickMelee {
 		level.playSound(null, player.blockPosition(), SoundEvents.PLAYER_ATTACK_STRONG,
 				SoundSource.PLAYERS, 0.8f, 1.2f);
 		NoiseBus.emit(level, NoiseEvent.ofPlayer(player, NoiseKind.MOVE, 0.4));
-		return true;
 	}
 
 	private static void hit(ServerPlayer player, ServerLevel level, LivingEntity target,
@@ -277,8 +351,16 @@ public final class QuickMelee {
 		target.hurtMarked = true;
 	}
 
+	// Some neutral species implement Enemy but not NeutralMob (piglins and spiders).
+	// Converted monsters belong to the hostile faction regardless of their base class.
+	public static boolean hostile(LivingEntity target) {
+		return target instanceof dev.g2xmc.entity.NecromorphMob
+				|| (target instanceof Enemy && !(target instanceof NeutralMob)
+				&& !(target instanceof Piglin) && !(target instanceof Spider));
+	}
+
 	private static List<LivingEntity> findTargets(ServerPlayer player, ServerLevel level,
-			Profile profile) {
+			Profile profile, boolean passive) {
 		Vec3 look = player.getLookAngle();
 		Vec3 forward = new Vec3(look.x, 0.0, look.z);
 		if (forward.lengthSqr() < 1.0E-6) {
@@ -289,7 +371,7 @@ public final class QuickMelee {
 		double reach = profile.reach();
 		AABB box = player.getBoundingBox().inflate(reach);
 		List<LivingEntity> candidates = level.getEntitiesOfClass(LivingEntity.class, box,
-				e -> e != player && e.isAlive() && e.isAttackable()
+				e -> e != player && e.isAlive() && e.isAttackable() && (!passive || hostile(e))
 						&& !e.isSpectator() && !player.isAlliedTo(e)
 						&& (!(e instanceof ServerPlayer other) || player.canHarmPlayer(other))
 						&& player.hasLineOfSight(e)
@@ -318,12 +400,14 @@ public final class QuickMelee {
 	}
 
 	public static int clear(UUID player) {
+		WINDUPS.remove(player);
 		return READY_AT.remove(player) == null ? 0 : 1;
 	}
 
 	public static int clearAll() {
 		int dropped = READY_AT.size();
 		READY_AT.clear();
+		WINDUPS.clear();
 		return dropped;
 	}
 }

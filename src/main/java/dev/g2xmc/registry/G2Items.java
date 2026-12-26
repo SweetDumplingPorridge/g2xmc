@@ -8,13 +8,11 @@ import java.util.function.Function;
 
 import dev.g2xmc.G2xmc;
 import dev.g2xmc.attachment.Attachments;
-import dev.g2xmc.combat.GunItem;
 import dev.g2xmc.data.FormalRecycleTable;
 import dev.g2xmc.data.FormalS08FoodTable;
 import dev.g2xmc.data.GameplayData;
 import dev.g2xmc.data.ItemDefinitions;
 import dev.g2xmc.data.RecyclePricing;
-import dev.g2xmc.data.WeaponDefinition;
 import dev.g2xmc.equipment.EquipmentQuality;
 import dev.g2xmc.equipment.EquipmentSet;
 import dev.g2xmc.player.RecycleAmount;
@@ -38,10 +36,8 @@ import net.minecraft.world.item.Rarity;
 /**
  * Every item shipped by the mod.
  *
- * <p>All nine guns from {@code weapons.json} are registered from the definition
- * table, so adding a tenth gun is a JSON row plus an icon and a model file — no
- * item code. The light pistol keeps a named constant because commands, tests and
- * the HUD reference it directly.
+ * <p>Weapons are not items: they live in the profile as {@code GunState}
+ * instances and never enter the item registry, inventory or containers.
  */
 public final class G2Items {
 	/** Expected number of rows in {@code items.json}. */
@@ -49,22 +45,6 @@ public final class G2Items {
 	private static final String EQUIPMENT_SECTION = "equipment";
 	private static final int EQUIPMENT_STACK_SIZE = 1;
 	private static final int DEFAULT_STACK_SIZE = 64;
-
-	/** The item is a carrier: every number comes from {@code weapons.json}. */
-	public static final Item LIGHT_PISTOL = gun("light_pistol");
-
-	// The remaining eight original guns (P2). Registered from the same table.
-	public static final Item PISTOL_HEAVY = gun("pistol_heavy");
-	public static final Item SHOTGUN = gun("shotgun");
-	public static final Item SMG = gun("smg");
-	public static final Item AR = gun("ar");
-	public static final Item RF = gun("rf");
-	public static final Item LMG = gun("lmg");
-	public static final Item CAMERA = gun("camera");
-	public static final Item REVOLVE = gun("revolve");
-
-	/** weaponId -> item, in definition order, for commands and the creative tab. */
-	private static final Map<String, Item> GUNS = collectGuns();
 
 	public static final Map<dev.g2xmc.combat.AmmoKind, Item> ROUNDS = registerRounds();
 
@@ -192,16 +172,6 @@ public final class G2Items {
 		// Class initialisation registers all items.
 	}
 
-	/** Immutable view of every registered gun, keyed by weapon definition id. */
-	public static Map<String, Item> guns() {
-		return GUNS;
-	}
-
-	/** Resolves a weapon definition id to its item, or {@code null}. */
-	public static Item gunItem(String weaponId) {
-		return GUNS.get(weaponId);
-	}
-
 	/** Resolves a catalogue global id to its item, or {@code null}. */
 	public static Item catalogueItem(int globalId) {
 		return CATALOGUE.byGlobalId().get(globalId);
@@ -279,37 +249,6 @@ public final class G2Items {
 		return new CatalogueRegistration(
 				Collections.unmodifiableMap(byGlobalId),
 				Collections.unmodifiableMap(new IdentityHashMap<>(byItem)));
-	}
-
-	private static Map<String, Item> collectGuns() {
-		Map<String, Item> out = new LinkedHashMap<>();
-		out.put("light_pistol", LIGHT_PISTOL);
-		out.put("pistol_heavy", PISTOL_HEAVY);
-		out.put("shotgun", SHOTGUN);
-		out.put("smg", SMG);
-		out.put("ar", AR);
-		out.put("rf", RF);
-		out.put("lmg", LMG);
-		out.put("camera", CAMERA);
-		out.put("revolve", REVOLVE);
-		return Collections.unmodifiableMap(out);
-	}
-
-	/**
-	 * Registers one gun item from the definition table.
-	 *
-	 * <p>The default magazine component is read from {@code weapons.json}, so the
-	 * item and the definition cannot disagree about capacity.
-	 */
-	private static Item gun(String weaponId) {
-		WeaponDefinition def = GameplayData.weapon(weaponId);
-		if (def == null) {
-			throw new IllegalStateException("weapons.json has no definition for '" + weaponId + "'");
-		}
-		return register(weaponId,
-				props -> new GunItem(props, weaponId),
-				new Item.Properties().stacksTo(1)
-						.component(G2Components.MAGAZINE, def.mc().magazine()));
 	}
 
 	/**

@@ -50,6 +50,7 @@ public final class ServerState {
 		int combat = CombatState.clearAll();
 		int fireGates = FireRateGate.clearAll();
 		int rolls = CombatRoll.clearAll();
+		dev.g2xmc.combat.TacticalVault.clearAll();
 		int swaps = dev.g2xmc.combat.WeaponSwap.clearAll();
 		int aims = dev.g2xmc.combat.AimState.clearAll();
 		int recoils = dev.g2xmc.combat.Recoil.clearAll();

@@ -4,13 +4,20 @@ import java.util.ArrayList;
 import java.util.List;
 
 import dev.g2xmc.G2xmc;
+import dev.g2xmc.block.CampTerminalBlock;
 import dev.g2xmc.registry.G2Blocks;
+import dev.g2xmc.world.camp.CampPurchases;
+import dev.g2xmc.world.camp.CampSavedData;
+import dev.g2xmc.world.camp.FacilityBindings;
+import dev.g2xmc.world.camp.SignalCompassData;
+import dev.g2xmc.world.camp.SignalCompassTargets;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.RandomizableContainerBlockEntity;
@@ -29,6 +36,51 @@ public final class FieldSiteStructuresGameTest {
 	private static final String SUPPLY_CAMP_ANCHOR = "field_sites/supply_camp/root";
 	private static final String INFECTION_NEST_POOL = "field_sites/infection_nest/start";
 	private static final String INFECTION_NEST_ANCHOR = "field_sites/infection_nest/root";
+
+	@GameTest(maxTicks = 120)
+	public void naturalSupplyCampTerminalIsPersistedAndActivatable(GameTestHelper helper) {
+		ServerLevel level = helper.getLevel();
+		MinecraftServer server = level.getServer();
+		SignalCompassData originalDiscoveries = SignalCompassData.data(server);
+		CampSavedData originalLedger = CampPurchases.data(server);
+		BlockPos center = helper.absolutePos(new BlockPos(8, 2, 8));
+		try {
+			server.getDataStorage().set(SignalCompassData.TYPE, new SignalCompassData());
+			server.getDataStorage().set(CampSavedData.TYPE, new CampSavedData());
+			placeJigsaw(level, center, SUPPLY_CAMP_POOL, SUPPLY_CAMP_ANCHOR);
+
+			BlockPos terminal = null;
+			int terminals = 0;
+			for (BlockPos pos : BlockPos.betweenClosed(center.offset(-8, -2, -8),
+					center.offset(8, 4, 8))) {
+				if (level.getBlockState(pos).is(G2Blocks.CAMP_TERMINAL)) {
+					terminal = pos.immutable();
+					terminals++;
+				}
+			}
+			helper.assertTrue(terminals == 1 && terminal != null,
+					"natural supply camp must contain exactly one terminal, found " + terminals);
+			helper.assertTrue(CampTerminalBlock.campAt(server, level, terminal).isEmpty(),
+					"natural camp terminal must start unactivated");
+
+			SignalCompassData reloaded = SignalCompassData.data(server).roundTrip();
+			server.getDataStorage().set(SignalCompassData.TYPE, reloaded);
+			BlockPos origin = terminal.offset(2, 0, 0);
+			helper.assertTrue(terminal.equals(SignalCompassTargets.resolve(level, origin, true)),
+					"exploring compass must find the natural camp terminal after a save round trip");
+
+			var campId = FacilityBindings.activate(level, terminal);
+			helper.assertTrue(campId != null, "natural camp terminal must be activatable");
+			helper.assertTrue(CampTerminalBlock.campAt(server, level, terminal).isPresent(),
+					"activation must register the natural camp");
+			helper.assertFalse(terminal.equals(SignalCompassTargets.resolve(level, origin, true)),
+					"activated natural camp must not be returned as unactivated");
+		} finally {
+			server.getDataStorage().set(SignalCompassData.TYPE, originalDiscoveries);
+			server.getDataStorage().set(CampSavedData.TYPE, originalLedger);
+		}
+		helper.succeed();
+	}
 
 	@GameTest(maxTicks = 60)
 	public void arenaPlacesCacheWithoutBossOrSpawners(GameTestHelper helper) {

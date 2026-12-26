@@ -293,7 +293,8 @@ public final class CommissionTargetGameTest {
 	public void dailyTechIsPaidOncePerDayAndRerollDoesNotDuplicate(GameTestHelper helper) {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
 		PlayerProfile profile = Profiles.get(player);
-		profile.tech = 0L;
+		// JOIN has already run onDaily for this ordinary player.
+		helper.assertTrue(profile.tech >= CommissionBoard.BASE_DAILY_TECH, "login must grant daily tech");
 		profile.credits = 0L;
 		int talent = Math.max(0, Math.min(3,
 				profile.current().talentLevel(CommissionBoard.DAILY_TECH_TALENT)));

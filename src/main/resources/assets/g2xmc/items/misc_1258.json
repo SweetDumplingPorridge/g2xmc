@@ -1,6 +1,12 @@
 {
   "model": {
     "type": "minecraft:model",
-    "model": "g2xmc:item/misc_1258"
+    "model": "g2xmc:item/misc_1258",
+    "tints": [
+      {
+        "type": "minecraft:constant",
+        "value": 15419747
+      }
+    ]
   }
 }

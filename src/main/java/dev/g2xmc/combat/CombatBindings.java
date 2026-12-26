@@ -44,7 +44,8 @@ public final class CombatBindings {
 		LOOK("key.g2xmc.combat_look", 86, false),
 		SPRINT("key.g2xmc.combat_sprint", 340, false),
 		CROUCH("key.g2xmc.combat_crouch", 341, false),
-		JUMP("key.g2xmc.combat_jump", 32, false);
+		JUMP("key.g2xmc.combat_jump", 32, false),
+		VAULT("key.g2xmc.combat_vault", 342, false);
 
 		public final String id;
 		public final int key;

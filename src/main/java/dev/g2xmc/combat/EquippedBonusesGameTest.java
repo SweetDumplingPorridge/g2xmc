@@ -114,6 +114,7 @@ public final class EquippedBonusesGameTest {
 			double after = CombatResources.stamina(player);
 			helper.assertTrue(Math.abs(before - after - config.melee().staminaCost() * 0.85) < EPS,
 					"melee must use the 15% discount");
+			player.setOnGround(true);
 			helper.assertTrue(CombatRoll.act(player, false), "roll");
 			helper.assertTrue(Math.abs(after - CombatResources.stamina(player)
 					- config.resources().rollCost() * 0.95) < EPS, "roll must use only the 5% discount");

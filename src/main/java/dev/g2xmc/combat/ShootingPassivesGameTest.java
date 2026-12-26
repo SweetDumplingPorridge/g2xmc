@@ -47,7 +47,7 @@ public final class ShootingPassivesGameTest {
 		dev.g2xmc.skill.TenKit.clear(player);
 	}
 
-	private static ItemStack slot(ServerPlayer player, int slot) {
+	private static GunState slot(ServerPlayer player, int slot) {
 		return Profiles.get(player).loadout.get(slot);
 	}
 
@@ -119,36 +119,36 @@ public final class ShootingPassivesGameTest {
 		ServerPlayer player = fresh(helper, "ten");
 		try {
 			WeaponDefinition def = GameplayData.weapon("revolve");
-			ItemStack revolver = new ItemStack(G2Items.REVOLVE);
-			revolver.set(G2Components.MAGAZINE, 0);
+			GunState revolver = GunState.create("revolve");
+			revolver.setMagazine(0);
 			Profiles.get(player).loadout = Profiles.get(player).loadout.with(WeaponLoadout.SIDEARM, revolver);
 			WeaponSlots.setCombat(player, true);
 			helper.assertFalse(WeaponSlots.reload(player, WeaponLoadout.SIDEARM),
 					"ten's revolve must not reload manually");
-			helper.assertTrue(slot(player, WeaponLoadout.SIDEARM).getOrDefault(G2Components.MAGAZINE, -1) == 0,
+			helper.assertTrue(slot(player, WeaponLoadout.SIDEARM).magazine() == 0,
 					"refused manual reload must not fill the magazine");
 
 			int interval = ShootingPassives.tenRefillIntervalTicks(player);
 			for (int i = 0; i < interval - 1; i++) {
 				dev.g2xmc.skill.TenKit.tick(player);
 			}
-			helper.assertTrue(slot(player, WeaponLoadout.SIDEARM).getOrDefault(G2Components.MAGAZINE, -1) == 0,
+			helper.assertTrue(slot(player, WeaponLoadout.SIDEARM).magazine() == 0,
 					"revolve must not refill before its interval");
 			dev.g2xmc.skill.TenKit.tick(player);
-			helper.assertTrue(slot(player, WeaponLoadout.SIDEARM).getOrDefault(G2Components.MAGAZINE, -1) == 1,
+			helper.assertTrue(slot(player, WeaponLoadout.SIDEARM).magazine() == 1,
 					"revolve must gain one round on its interval");
 
 			int capacity = AttachmentEffects.resolve(player, def.id(), WeaponAttachments.EMPTY)
 					.magazineCapacity(player, def.mc().magazine());
 			WeaponLoadout loadout = Profiles.get(player).loadout;
-			ItemStack full = loadout.get(WeaponLoadout.SIDEARM).copy();
-			full.set(G2Components.MAGAZINE, capacity);
+			GunState full = loadout.get(WeaponLoadout.SIDEARM).copy();
+			full.setMagazine(capacity);
 			Profiles.get(player).loadout = loadout.with(WeaponLoadout.SIDEARM, full);
 			dev.g2xmc.skill.TenKit.clear(player);
 			for (int i = 0; i < interval * 2; i++) {
 				dev.g2xmc.skill.TenKit.tick(player);
 			}
-			helper.assertTrue(slot(player, WeaponLoadout.SIDEARM).getOrDefault(G2Components.MAGAZINE, -1) == capacity,
+			helper.assertTrue(slot(player, WeaponLoadout.SIDEARM).magazine() == capacity,
 					"auto refill must stop at magazine capacity");
 		} finally {
 			cleanup(player);
@@ -161,14 +161,16 @@ public final class ShootingPassivesGameTest {
 		ServerPlayer player = fresh(helper, "ten");
 		try {
 			WeaponDefinition def = GameplayData.weapon("light_pistol");
-			ItemStack main = new ItemStack(G2Items.LIGHT_PISTOL);
-			main.set(G2Components.MAGAZINE, def.mc().magazine());
+			GunState main = GunState.create("light_pistol");
+			main.setMagazine(def.mc().magazine());
 			WeaponReserve.set(main, 7);
 			helper.assertTrue(WeaponSlots.assign(player, 0, main), "ten must carry a main gun");
-			Profiles.get(player).loadout = Profiles.get(player).loadout.with(WeaponLoadout.SIDEARM, new ItemStack(G2Items.REVOLVE));
+			GunState revolver = GunState.create("revolve");
+			revolver.setMagazine(GameplayData.weapon("revolve").mc().magazine());
+			Profiles.get(player).loadout = Profiles.get(player).loadout.with(WeaponLoadout.SIDEARM, revolver);
 			WeaponSlots.setCombat(player, true);
 			WeaponSwap.equip(player, 0);
-			int mainMagazine = slot(player, 0).getOrDefault(G2Components.MAGAZINE, -1);
+			int mainMagazine = slot(player, 0).magazine();
 			int mainReserve = WeaponReserve.of(slot(player, 0));
 
 			helper.assertTrue(WeaponSlots.aim(player, true), "ten right click must select the sidearm");
@@ -179,9 +181,9 @@ public final class ShootingPassivesGameTest {
 			helper.assertFalse(WeaponSlots.aim(player, true), "repeated right click on sidearm is a no-op");
 			helper.assertFalse(WeaponSlots.fire(player, WeaponLoadout.SIDEARM), "must finish drawing first");
 			for (int i = 0; i < 20 && WeaponSwap.remainingTicks(player) > 0; i++) WeaponSwap.tick(player);
-			int rounds = slot(player, WeaponLoadout.SIDEARM).getOrDefault(G2Components.MAGAZINE, 0);
+			int rounds = slot(player, WeaponLoadout.SIDEARM).magazine();
 			helper.assertTrue(WeaponSlots.fire(player, WeaponLoadout.SIDEARM), "revolver must fire after draw");
-			helper.assertTrue(slot(player, WeaponLoadout.SIDEARM).getOrDefault(G2Components.MAGAZINE, 0)
+			helper.assertTrue(slot(player, WeaponLoadout.SIDEARM).magazine()
 					== rounds - 1, "ordinary revolver shot consumes one bullet");
 			player.setDeltaMovement(1.0, 0.0, 0.0);
 			var mc = GameplayData.weapon("revolve").mc();
@@ -189,8 +191,8 @@ public final class ShootingPassivesGameTest {
 					- mc.spreadDegrees() * 0.5) < EPS, "movement reduction applies without ADS");
 			helper.assertTrue(WeaponSlots.select(player, 0), "select the main gun again");
 			helper.assertTrue(WeaponSlots.aim(player, true), "right click switches back to sidearm");
-			ItemStack mainAfter = slot(player, 0);
-			helper.assertTrue(mainAfter.getOrDefault(G2Components.MAGAZINE, -1) == mainMagazine
+			GunState mainAfter = slot(player, 0);
+			helper.assertTrue(mainAfter.magazine() == mainMagazine
 							&& WeaponReserve.of(mainAfter) == mainReserve,
 					"switching repeatedly must not change the main gun's magazine or reserve");
 
@@ -267,15 +269,15 @@ public final class ShootingPassivesGameTest {
 		ServerPlayer player = fresh(helper, "aya");
 		try {
 			WeaponDefinition def = GameplayData.weapon("camera");
-			ItemStack camera = new ItemStack(G2Items.CAMERA);
-			camera.set(G2Components.MAGAZINE, def.mc().magazine());
+			GunState camera = GunState.create("camera");
+			camera.setMagazine(def.mc().magazine());
 			WeaponReserve.set(camera, 0);
 			Profiles.get(player).loadout = Profiles.get(player).loadout.with(WeaponLoadout.SIDEARM, camera);
 			WeaponSlots.setCombat(player, true);
 			WeaponSwap.equip(player, WeaponLoadout.SIDEARM);
 			helper.assertTrue(WeaponSlots.fire(player, WeaponLoadout.SIDEARM),
 					"aya camera ordinary attack must fire through the sidearm entry");
-			helper.assertTrue(slot(player, WeaponLoadout.SIDEARM).getOrDefault(G2Components.MAGAZINE, -1)
+			helper.assertTrue(slot(player, WeaponLoadout.SIDEARM).magazine()
 							== def.mc().magazine() - 1,
 					"camera ordinary attack must consume exactly one round");
 		} finally {
@@ -291,21 +293,31 @@ public final class ShootingPassivesGameTest {
 			try {
 				boolean ten = character.equals("ten");
 				int active = ten ? WeaponLoadout.SIDEARM : 0;
-				var main = new ItemStack(G2Items.AR);
-				var sidearm = new ItemStack(ten ? G2Items.REVOLVE : G2Items.LIGHT_PISTOL);
-				main.set(G2Components.MAGAZINE, 0);
+				GunState main = GunState.create("ar");
+				GunState sidearm = GunState.create(ten ? "revolve" : "light_pistol");
+				main.setMagazine(0);
 				WeaponReserve.set(main, 19);
-				sidearm.set(G2Components.MAGAZINE, 0);
+				sidearm.setMagazine(0);
 				Profiles.get(player).loadout = WeaponLoadout.empty().with(0, main.copy())
 						.with(WeaponLoadout.SIDEARM, sidearm.copy());
 				WeaponSlots.setCombat(player, true);
 				WeaponSwap.equip(player, active);
+				GunState mainBefore = slot(player, 0).copy();
+				GunState sidearmBefore = slot(player, WeaponLoadout.SIDEARM).copy();
 				helper.assertTrue(ten ? dev.g2xmc.skill.TenKit.cast(player, true)
 						: dev.g2xmc.skill.YukKit.cast(player, true), "ultimate must start for " + character);
 				helper.assertTrue(WeaponSlots.fire(player, active), "must fire on empty for " + character);
 				helper.assertFalse(WeaponSlots.fire(player, active), "same tick must be denied for " + character);
-				helper.assertTrue(ItemStack.matches(main, slot(player, 0))
-						&& ItemStack.matches(sidearm, slot(player, WeaponLoadout.SIDEARM)),
+				GunState mainAfter = slot(player, 0);
+				GunState sidearmAfter = slot(player, WeaponLoadout.SIDEARM);
+				helper.assertTrue(mainAfter.model().equals(mainBefore.model())
+								&& mainAfter.magazine() == mainBefore.magazine()
+								&& mainAfter.reserve().equals(mainBefore.reserve())
+								&& mainAfter.attachments().equals(mainBefore.attachments())
+								&& sidearmAfter.model().equals(sidearmBefore.model())
+								&& sidearmAfter.magazine() == sidearmBefore.magazine()
+								&& sidearmAfter.reserve().equals(sidearmBefore.reserve())
+								&& sidearmAfter.attachments().equals(sidearmBefore.attachments()),
 						"replacement shots must preserve both weapons for " + character);
 			} finally {
 				cleanup(player);
@@ -341,7 +353,7 @@ public final class ShootingPassivesGameTest {
 	public void forcedSwitchDropsAimAndDownedTenCanStillDrawTheRevolver(GameTestHelper helper) {
 		ServerPlayer player = fresh(helper, "mmj");
 		try {
-			helper.assertTrue(WeaponSlots.assign(player, 0, new ItemStack(G2Items.LIGHT_PISTOL)), "main gun");
+			helper.assertTrue(WeaponSlots.assign(player, 0, GunState.create("light_pistol")), "main gun");
 			WeaponSlots.setCombat(player, true);
 			WeaponSwap.equip(player, 0);
 			helper.assertTrue(WeaponSlots.aim(player, true) && AimState.isAiming(player), "raised sights");

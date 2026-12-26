@@ -177,7 +177,7 @@ public final class WorkstationMenuGameTest {
 	}
 
 	@GameTest(maxTicks = 100)
-	public void ordinaryPlayerIsRefusedByBothBlockEntrypointsAndForcedMenu(
+	public void ordinaryPlayerCanOpenAndUseBothBlockEntrypointsAndForcedMenu(
 			GameTestHelper helper) {
 		ServerPlayer player = WorkstationGameTest.connectedPlayer(helper, "menu-ordinary-entry");
 		try {
@@ -192,22 +192,27 @@ public final class WorkstationMenuGameTest {
 				BlockHitResult hit = new BlockHitResult(
 						Vec3.atCenterOf(pos), Direction.UP, pos, false);
 
+				player.closeContainer();
 				InteractionResult emptyHand = station.useWithoutItem(
 						state, helper.getLevel(), pos, player, hit);
-				helper.assertTrue(emptyHand == InteractionResult.FAIL,
-						kind + ": an ordinary empty-hand block use must be refused, got "
+				helper.assertTrue(emptyHand == InteractionResult.SUCCESS_SERVER,
+						kind + ": an ordinary empty-hand block use must open the menu, got "
 								+ emptyHand);
-				helper.assertTrue(player.containerMenu == player.inventoryMenu,
-						kind + ": a refused empty-hand use must not open a menu");
+				helper.assertTrue(player.containerMenu instanceof WorkstationMenu
+								&& player.containerMenu.stillValid(player),
+						kind + ": an ordinary empty-hand use must open a valid WorkstationMenu");
 
+				player.closeContainer();
 				InteractionResult itemInHand = station.useItemOn(
 						new ItemStack(Items.STONE), state, helper.getLevel(), pos, player,
 						InteractionHand.MAIN_HAND, hit);
-				helper.assertTrue(itemInHand == InteractionResult.FAIL,
-						kind + ": an ordinary held-item block use must be refused, got "
+				helper.assertTrue(itemInHand == InteractionResult.SUCCESS_SERVER,
+						kind + ": an ordinary held-item block use must open the menu, got "
 								+ itemInHand);
-				helper.assertTrue(player.containerMenu == player.inventoryMenu,
-						kind + ": a refused held-item use must not open a menu");
+				helper.assertTrue(player.containerMenu instanceof WorkstationMenu
+								&& player.containerMenu.stillValid(player),
+						kind + ": an ordinary held-item use must open a valid WorkstationMenu");
+				player.closeContainer();
 			}
 
 			BlockPos pos = place(helper, player, relative, WorkstationKind.MARKET);
@@ -216,21 +221,33 @@ public final class WorkstationMenuGameTest {
 			WorkstationMenu menu = own(player, pos, 61, 0x0A11L, WorkstationKind.MARKET);
 			int beforeCount = occupied(player);
 			long beforeCredits = profile.credits;
-			WorkstationNetwork.Payload page = menu.pageRequest(1);
-			WorkstationNetwork.Payload apply = menu.applyRequest(0);
-			helper.assertTrue(page != null && apply != null,
-					"a forced server menu fixture must produce fresh requests");
+			WorkstationNetwork.Payload page = menu.pageRequest(0);
+			helper.assertTrue(page != null, "an ordinary menu fixture must produce a page request");
 
-			helper.assertFalse(menu.accept(player, page),
-					"an ordinary player must not page a server-owned workstation menu");
-			helper.assertFalse(menu.accept(player, apply),
-					"an ordinary player must not apply a server-owned workstation menu action");
+			helper.assertTrue(menu.accept(player, page),
+					"an ordinary player must be able to page a server-owned workstation menu");
 			helper.assertTrue(menu.responseCode() == WorkstationMenu.RESPONSE_NONE,
-					"ordinary-player rejection must not report a successful response");
-			helper.assertTrue(occupied(player) == beforeCount,
-					"ordinary-player requests must not add items");
-			helper.assertTrue(profile.credits == beforeCredits,
-					"ordinary-player requests must not charge or credit the player");
+					"a page request must leave the response at RESPONSE_NONE");
+
+			WorkstationNetwork.Payload apply = menu.applyRequest(0);
+			helper.assertTrue(apply != null, "an ordinary menu fixture must produce an apply request");
+			helper.assertTrue(menu.accept(player, apply),
+					"an ordinary player must be able to apply a server-owned workstation menu action");
+			helper.assertTrue(menu.responseCode() == WorkstationMenu.RESPONSE_OK,
+					"a successful ordinary apply must report RESPONSE_OK");
+			helper.assertTrue(occupied(player) == beforeCount + 1,
+					"an ordinary purchase must add exactly one stack");
+			long creditsAfter = profile.credits;
+			helper.assertTrue(creditsAfter < beforeCredits,
+					"an ordinary purchase must charge the listed price");
+
+			helper.assertFalse(menu.accept(player, apply),
+					"the exact same packet must still be rejected as a replay");
+			helper.assertTrue(occupied(player) == beforeCount + 1
+							&& profile.credits == creditsAfter,
+					"a replayed ordinary request must not add items or charge again");
+			helper.assertTrue(menu.stillValid(player),
+					"the ordinary menu must remain valid after rejecting a replay");
 		} finally {
 			WorkstationGameTest.release(helper, player);
 		}
@@ -238,11 +255,11 @@ public final class WorkstationMenuGameTest {
 	}
 
 	@GameTest(maxTicks = 100)
-	public void eightBlockBoundaryAndRevokedAdminRejectFreshRequests(
+	public void eightBlockBoundaryAndCombatStateRejectFreshRequests(
 			GameTestHelper helper) {
-		ServerPlayer player = WorkstationGameTest.connectedPlayer(helper, "menu-reach-revoked");
+		ServerPlayer player = WorkstationGameTest.connectedPlayer(helper, "menu-reach-ordinary");
 		try {
-			WorkstationGameTest.setAdmin(helper, player, true);
+			WorkstationGameTest.setAdmin(helper, player, false);
 			BlockPos pos = place(helper, player, new BlockPos(3, 2, 3), WorkstationKind.MARKET);
 
 			player.setPos(pos.getX() + 8.5D, pos.getY() + 0.5D, pos.getZ() + 0.5D);
@@ -269,20 +286,24 @@ public final class WorkstationMenuGameTest {
 			int beforeCount = occupied(player);
 			long beforeCredits = profile.credits;
 
-			WorkstationGameTest.setAdmin(helper, player, false);
-			helper.assertFalse(menu.stillValid(player),
-					"revoking gamemaster permission must invalidate the existing menu");
-			WorkstationNetwork.Payload revokedApply = menu.applyRequest(0);
-			helper.assertTrue(revokedApply != null,
-					"the revoked-admin request must be created");
-			helper.assertFalse(menu.accept(player, revokedApply),
-					"a fresh apply request after admin revocation must be rejected");
-			helper.assertTrue(menu.responseCode() == WorkstationMenu.RESPONSE_NONE,
-					"a revoked-admin request must not report a successful response");
-			helper.assertTrue(occupied(player) == beforeCount,
-					"a revoked-admin request must not add items");
-			helper.assertTrue(profile.credits == beforeCredits,
-					"a revoked-admin request must not change credits");
+			dev.g2xmc.combat.CombatState.set(player.getUUID(), true);
+			try {
+				helper.assertFalse(menu.stillValid(player),
+						"entering combat must invalidate the existing menu");
+				WorkstationNetwork.Payload inCombatApply = menu.applyRequest(0);
+				helper.assertTrue(inCombatApply != null,
+						"the in-combat request must be created");
+				helper.assertFalse(menu.accept(player, inCombatApply),
+						"a fresh apply request during combat must be rejected");
+				helper.assertTrue(menu.responseCode() == WorkstationMenu.RESPONSE_NONE,
+						"an in-combat request must not report a successful response");
+				helper.assertTrue(occupied(player) == beforeCount,
+						"an in-combat request must not add items");
+				helper.assertTrue(profile.credits == beforeCredits,
+						"an in-combat request must not change credits");
+			} finally {
+				dev.g2xmc.combat.CombatState.clear(player.getUUID());
+			}
 		} finally {
 			WorkstationGameTest.release(helper, player);
 		}

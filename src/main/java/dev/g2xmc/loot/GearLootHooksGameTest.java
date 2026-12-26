@@ -63,6 +63,15 @@ public final class GearLootHooksGameTest {
 							&& NecromorphLoot.tierOf(second) == EconomyRules.Tier.BOSS,
 					"boss fixtures must map to the big (guaranteed) enemy loot cohort");
 
+			// Zombie spawn finalization may roll a baby or add equipment. Both change
+			// XP orb counts and therefore the level RNG before AFTER_DEATH runs.
+			for (Mob boss : List.of(first, second)) {
+				boss.setBaby(false);
+				for (var slot : net.minecraft.world.entity.EquipmentSlot.values()) {
+					if (!boss.getItemBySlot(slot).isEmpty()) boss.setItemSlot(slot, ItemStack.EMPTY);
+				}
+				boss.getRandom().setSeed(KILL_SEED);
+			}
 			resetKiller(killer);
 			List<ItemEntity> beforeFirst = level.getEntitiesOfClass(ItemEntity.class, area);
 			level.getRandom().setSeed(KILL_SEED);

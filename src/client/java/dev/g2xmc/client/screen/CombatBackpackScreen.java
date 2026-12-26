@@ -7,13 +7,15 @@ import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
 
-import dev.g2xmc.combat.BackpackLayout;
+import dev.g2xmc.client.ClientCombat;
+import dev.g2xmc.client.ClientProfile;
 import dev.g2xmc.combat.CombatBackpackMenu;
 import dev.g2xmc.combat.CombatBackpackNetwork;
 import dev.g2xmc.combat.CombatEating;
 import dev.g2xmc.combat.CombatManualPickup;
 import net.minecraft.world.entity.item.ItemEntity;
 import dev.g2xmc.net.CombatEatProgressPayload;
+import dev.g2xmc.net.CombatPickupReceiptPayload;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
@@ -32,22 +34,14 @@ import org.lwjgl.glfw.GLFW;
  */
 public final class CombatBackpackScreen extends AbstractContainerScreen<CombatBackpackMenu> {
 	private static final String KEY = "menu.g2xmc.combat_backpack.";
-	private static final int INK = 0xFFF4EFE5;
-	private static final int SUB = 0xFFBAC4C4;
-	private static final int AMBER = 0xFFFFB856;
-	private static final int FACE = 0xF5151B20;
-	private static final int TRACK = 0xFF384349;
 	private static final int COLD = 0xFF8BCFC2;
 	private static final int WARNING = 0xFFFF9983;
-	private static final int COMPACT_TOGGLE_WIDTH = 78;
-	private static final int COMPACT_TOGGLE_HEIGHT = 15;
-	private static final int COMPACT_ROW_HEIGHT = BackpackLayout.COMPACT_ROW_HEIGHT;
-	private static final int COMPACT_STATUS_HEIGHT = BackpackLayout.COMPACT_STATUS_HEIGHT;
 	private static final int PICKUP_FEEDBACK_TICKS = 60;
-	private static final int LEFT_PANEL_MIN_X = BackpackLayout.COMPACT_MIN_X;
 	private int selected = -1;
 	private int lastRequestTick = -100;
 	private int lastPickupFeedbackTick = -100;
+	private int pickupFeedbackCode;
+	private CombatBackpackNetwork.PickupPayload pendingPickup;
 	private boolean emergencyArmed;
 	private boolean emergencyHeld;
 	private int lastEmergencyTick = -100;
@@ -61,7 +55,90 @@ public final class CombatBackpackScreen extends AbstractContainerScreen<CombatBa
 	private List<ItemEntity> nearby = List.of();
 	private int nearbyTick = -1;
 	private int lastPickupTick = -100;
-	private boolean nearbyExpanded;
+	private boolean nearbyExpanded = true;
+
+	/** Full-screen three-column layout, 320×240 through 854×480. */
+	private record Layout(int width, int height, int margin, int gap, int barH,
+			int contentY, int contentH, int leftW, int centerW, int rightW, int pitch) {
+		private static final int MIN_WIDTH = 320;
+		private static final int MIN_HEIGHT = 240;
+
+		static Layout fit(int width, int height) {
+			int margin = width < 520 ? 6 : 8;
+			int gap = width < 520 ? 4 : 6;
+			int barH = 28;
+			int contentY = margin + barH + gap;
+			int contentH = height - margin - contentY;
+			int leftW;
+			int rightW;
+			if (width >= 620) {
+				leftW = 150;
+				rightW = 172;
+			} else if (width >= 520) {
+				leftW = 112;
+				rightW = 132;
+			} else {
+				leftW = 62;
+				rightW = 72;
+			}
+			int contentW = width - 2 * margin - 2 * gap;
+			int centerW = contentW - leftW - rightW;
+			int pitch = Math.min(26, Math.min(centerW / 9, (contentH - 88) / 4));
+			pitch = Math.max(16, pitch);
+			return new Layout(width, height, margin, gap, barH, contentY, contentH,
+					leftW, centerW, rightW, pitch);
+		}
+
+		boolean fits() {
+			return width >= MIN_WIDTH && height >= MIN_HEIGHT;
+		}
+
+		boolean compact() {
+			return width < 520;
+		}
+
+		int barX() { return margin; }
+		int barY() { return margin; }
+		int barW() { return width - 2 * margin; }
+		int leftX() { return margin; }
+		int centerX() { return leftX() + leftW + gap; }
+		int rightX() { return centerX() + centerW + gap; }
+		int gridX() { return centerX() + (centerW - 9 * pitch) / 2; }
+		int gridY() { return contentY + 22; }
+		int gridBottom() { return gridY() + 4 * pitch; }
+		int cellX(int slot) { return gridX() + slot % 9 * pitch; }
+		int cellY(int slot) { return gridY() + ((slot / 9 + 3) % 4) * pitch; }
+		int itemX(int slot) { return cellX(slot) + (pitch - 16) / 2; }
+		int itemY(int slot) { return cellY(slot) + (pitch - 16) / 2; }
+		int slotAt(double mx, double my) {
+			for (int slot = 0; slot < 36; slot++) {
+				double dx = mx - cellX(slot);
+				double dy = my - cellY(slot);
+				if (dx >= 0 && dx < pitch && dy >= 0 && dy < pitch) {
+					return slot;
+				}
+			}
+			return -1;
+		}
+		int actionX() { return centerX() + 8; }
+		int actionY() { return gridBottom() + 14; }
+		int actionW() { return centerW - 16; }
+		boolean actionAt(double mx, double my) {
+			return mx >= actionX() && mx < actionX() + actionW()
+					&& my >= actionY() && my < actionY() + 18;
+		}
+		int panelPad() { return compact() ? 5 : 8; }
+		int infoNameY() { return contentY + 31; }
+		int metricStartY() { return contentY + 43; }
+		int metricRowHeight() { return compact() ? 16 : 19; }
+		int emergencyTitleY() { return metricStartY() + 3 * metricRowHeight() + 4; }
+		int emergencyCellX() { return leftX() + panelPad(); }
+		int emergencyCellY() { return emergencyTitleY() + 12; }
+		boolean emergencyAt(double mx, double my) {
+			int ex = emergencyCellX(), ey = emergencyCellY();
+			return mx >= ex && mx < ex + 16 && my >= ey && my < ey + 16;
+		}
+	}
 
 	public void acceptProgress(CombatEatProgressPayload update) {
 		if (minecraft.player == null || minecraft.player.containerMenu != menu
@@ -76,6 +153,15 @@ public final class CombatBackpackScreen extends AbstractContainerScreen<CombatBa
 				progress = null;
 			}
 		}
+	}
+
+	/** Only the newest request in this menu may publish a pickup verdict. */
+	public void acceptPickupReceipt(CombatPickupReceiptPayload receipt) {
+		if (minecraft.player == null || minecraft.player.containerMenu != menu || pendingPickup == null
+				|| !receipt.matches(pendingPickup.menuId(), pendingPickup.session(), pendingPickup.request())) return;
+		pendingPickup = null;
+		pickupFeedbackCode = receipt.outcomeCode();
+		lastPickupFeedbackTick = minecraft.player.tickCount;
 	}
 
 	/** One server intent; the client never moves the stack itself. */
@@ -110,6 +196,10 @@ public final class CombatBackpackScreen extends AbstractContainerScreen<CombatBa
 		return Component.translatable(KEY + id);
 	}
 
+	private static Component tf(String id, String fallback) {
+		return Component.translatableWithFallback(KEY + id, fallback);
+	}
+
 	private static boolean food(ItemStack stack) {
 		return !stack.isEmpty() && stack.has(DataComponents.FOOD) && stack.has(DataComponents.CONSUMABLE);
 	}
@@ -126,15 +216,13 @@ public final class CombatBackpackScreen extends AbstractContainerScreen<CombatBa
 
 	@Override
 	public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
-		// Do not call the container's vanilla slot/tooltip renderer: all 36 slots
-		// are drawn once, directly from the synced menu, with one hit-test layout.
-		BackpackLayout p = BackpackLayout.fit(width, height);
-		g.fill(0, 0, width, height, 0x8E060B10);
+		// Vanilla owns menu sync; every slot is drawn once from the synced stack.
+		Layout p = Layout.fit(width, height);
+		StationArt.backdrop(g, width, height);
 		if (!p.fits()) {
-			g.text(font, clip(text("small"), width - 8), 4, height / 2, INK, false);
+			StationArt.label(g, font, text("small").getString(), 4, height / 2, width - 8, StationArt.INK);
 			return;
 		}
-		int x = p.x(), y = p.y(), right = x + p.width(), bottom = y + p.height();
 		int active = eatingSlot();
 		int focus = active >= 0 ? active : selected;
 		int occupied = 0;
@@ -142,34 +230,17 @@ public final class CombatBackpackScreen extends AbstractContainerScreen<CombatBa
 			if (!stack(i).isEmpty()) occupied++;
 		}
 		refreshNearby();
-		boolean compact = compactLayout(p);
-		int toggleX = compact ? compactToggleX(p, occupied) : 0;
 		int hover = p.slotAt(mouseX, mouseY);
-		if (compact && nearbyExpanded && compactPanelAt(p, mouseX, mouseY)) {
+		if (p.compact() && nearbyExpanded && nearbyRowAt(p, mouseX, mouseY) >= 0) {
 			hover = -1;
 		}
-
-		// Cut corners and the stepped amber tab echo the field HUD.
-		g.fill(x + 3, y, right, bottom - 3, FACE);
-		g.fill(x, y + 3, x + 3, bottom - 3, FACE);
-		g.fill(x, bottom - 3, right - 3, bottom, FACE);
-		g.fill(x + 3, y, right, y + 1, INK);
-		g.fill(x, bottom - 1, right - 3, bottom, SUB);
-		g.fill(x, y + 3, x + 3, y + 17, AMBER);
-		g.fill(x + 8, y + 18, right - 8, y + 19, TRACK);
-		int titleWidth = compact ? Math.max(0, toggleX - (x + 9) - 4) : p.width() - 72;
-		g.text(font, clip(title, titleWidth), x + 9, y + 6, INK, false);
-		String count = occupied + " / 36";
-		g.text(font, count, right - 9 - font.width(count), y + 6, AMBER, false);
-
-		int split = p.cellY(0) - 3;
-		g.fill(x + 8, split, x + 7 + 9 * p.pitch(), split + 1, SUB);
-		for (int i = 0; i < 36; i++) {
-			drawCell(g, p, i, i == focus, i == hover);
-		}
+		drawTopBar(g, p);
+		drawStatus(g, p);
+		drawEmergency(g, p, mouseX, mouseY);
+		StationArt.panel(g, p.centerX(), p.contentY(), p.centerW(), p.contentH(), StationArt.PANEL);
+		drawGrid(g, p, focus, hover, occupied);
 		drawAction(g, p, focus, active >= 0, p.actionAt(mouseX, mouseY));
 		drawNearby(g, p, mouseX, mouseY);
-		drawEmergency(g, p, mouseX, mouseY);
 		if (!stack(hover).isEmpty()) {
 			g.setTooltipForNextFrame(font, stack(hover), mouseX, mouseY);
 		}
@@ -192,56 +263,129 @@ public final class CombatBackpackScreen extends AbstractContainerScreen<CombatBa
 		nearby = List.copyOf(found.subList(0, Math.min(5, found.size())));
 	}
 
-	private boolean compactLayout(BackpackLayout p) {
+	private boolean compactLayout(Layout p) {
 		return p.compact();
 	}
 
-	private int compactToggleX(BackpackLayout p, int occupied) {
-		int right = p.x() + p.width() - 8;
-		String count = occupied + " / 36";
-		return right - 9 - font.width(count) - 6 - COMPACT_TOGGLE_WIDTH;
+	private boolean compactToggleAt(Layout p, double mx, double my) {
+		if (!p.compact()) return false;
+		int x = p.rightX() + 4, y = p.contentY() + 3, w = p.rightW() - 8;
+		return mx >= x && mx < x + w && my >= y && my < y + 16;
 	}
 
-	private boolean compactToggleAt(BackpackLayout p, double mx, double my) {
-		if (!compactLayout(p)) return false;
-		int occupied = 0;
-		for (int i = 0; i < 36; i++) {
-			if (!stack(i).isEmpty()) occupied++;
+	private int nearbyRowHeight(Layout p) {
+		return p.compact() ? 18 : 20;
+	}
+
+	private int nearbyMaxRows(Layout p, boolean status) {
+		int top = p.contentY() + 22;
+		int bottom = p.contentY() + p.contentH() - 6 - (status ? 11 : 0);
+		return Math.max(0, Math.min(5, (bottom - top) / nearbyRowHeight(p)));
+	}
+
+	private int nearbyVisibleRows(Layout p) {
+		return Math.min(nearby.size(), nearbyMaxRows(p, compactPickupStatus() != null));
+	}
+
+	private int nearbyRowAt(Layout p, double mx, double my) {
+		if (p.compact() && !nearbyExpanded) return -1;
+		int x = p.rightX() + 4, w = p.rightW() - 8, y = p.contentY() + 22;
+		if (mx < x || mx >= x + w || my < y) return -1;
+		int row = (int) ((my - y) / nearbyRowHeight(p));
+		return row >= 0 && row < nearbyVisibleRows(p) ? row : -1;
+	}
+
+	private boolean compactPanelAt(Layout p, double mx, double my) {
+		if (!p.compact() || !nearbyExpanded) return false;
+		int x = p.rightX() + 4, w = p.rightW() - 8, y = p.contentY() + 22;
+		int height = nearbyVisibleRows(p) * nearbyRowHeight(p)
+				+ (compactPickupStatus() != null ? 11 : 0);
+		return mx >= x && mx < x + w && my >= y && my < y + height;
+	}
+
+	private void drawTopBar(GuiGraphicsExtractor g, Layout p) {
+		StationArt.panel(g, p.barX(), p.barY(), p.barW(), p.barH(), StationArt.PANEL);
+		String tab = clip(tf("tab", "背包"), 80);
+		int tabWidth = Math.max(36, font.width(tab) + 14);
+		int tabX = p.barX() + p.barW() - tabWidth - 8;
+		int tabY = p.barY() + (p.barH() - 16) / 2;
+		StationArt.panel(g, tabX - 80, tabY, 76, 16, StationArt.LINE);
+		StationArt.label(g, font, tf("equip", "更换装备").getString(), tabX - 73, tabY + 4, 65, StationArt.INK);
+		g.fill(tabX, tabY, tabX + tabWidth, tabY + 16, StationArt.GOLD);
+		StationArt.label(g, font, tab, tabX + (tabWidth - font.width(tab)) / 2, tabY + 4,
+				tabWidth - 10, StationArt.BLACK);
+		StationArt.title(g, font, "TACTICAL", title.getString(), p.barX() + 8, p.barY() + 2,
+				Math.max(0, tabX - 84 - p.barX() - 8));
+	}
+
+	private void drawStatus(GuiGraphicsExtractor g, Layout p) {
+		int pad = p.panelPad();
+		StationArt.panel(g, p.leftX(), p.contentY(), p.leftW(), p.contentH(), StationArt.PANEL);
+		StationArt.title(g, font, "STATUS", tf("character", "角色").getString(),
+				p.leftX() + pad, p.contentY() + 4, p.leftW() - 2 * pad);
+		StationArt.label(g, font, GrowthUi.characterName(ClientProfile.active()),
+				p.leftX() + pad, p.infoNameY(), p.leftW() - 2 * pad, StationArt.GOLD);
+		if (minecraft.player == null) return;
+		var player = minecraft.player;
+		float health = player.getHealth();
+		float maxHealth = Math.max(1f, player.getMaxHealth());
+		int healthNow = (int) Math.ceil(health), healthMax = (int) Math.ceil(maxHealth);
+		String healthText = p.compact() ? Integer.toString(healthNow) : healthNow + "/" + healthMax;
+		drawMetric(g, p, 0, tf("health", "生命").getString(), healthText,
+				health / maxHealth, StationArt.GOLD);
+		float food = ClientCombat.food(player.getFoodData().getFoodLevel());
+		int tenths = Math.round(food * 10);
+		String foodText = tenths % 10 == 0 ? Integer.toString(tenths / 10) : tenths / 10 + "." + tenths % 10;
+		if (!p.compact()) foodText += "/20";
+		drawMetric(g, p, 1, tf("hunger", "饥饿").getString(), foodText, food / 20f, StationArt.INK);
+		float stamina = ClientCombat.stamina(), staminaMax = ClientCombat.staminaMax();
+		boolean known = !Float.isNaN(stamina) && !Float.isNaN(staminaMax) && staminaMax > 0;
+		String staminaText = "—";
+		float staminaFraction = 0f;
+		if (known) {
+			int now = (int) Math.ceil(stamina), max = (int) Math.ceil(staminaMax);
+			staminaText = p.compact() ? Integer.toString(now) : now + "/" + max;
+			staminaFraction = stamina / staminaMax;
 		}
-		int tx = compactToggleX(p, occupied), ty = p.y() + 2;
-		return mx >= tx && mx < tx + COMPACT_TOGGLE_WIDTH
-				&& my >= ty && my < ty + COMPACT_TOGGLE_HEIGHT;
+		drawMetric(g, p, 2, tf("stamina", "耐力").getString(), staminaText,
+				staminaFraction, StationArt.MUTED);
 	}
 
-	private int compactListX(BackpackLayout p) {
-		return p.compactListX();
+	private void drawMetric(GuiGraphicsExtractor g, Layout p, int row, String label, String value,
+			float fraction, int color) {
+		int x = p.leftX() + p.panelPad();
+		int right = p.leftX() + p.leftW() - p.panelPad();
+		int y = p.metricStartY() + row * p.metricRowHeight();
+		int valueWidth = font.width(value);
+		int labelWidth = Math.max(0, right - x - valueWidth - 2);
+		if (labelWidth > 0) {
+			StationArt.label(g, font, label, x, y, labelWidth, StationArt.MUTED);
+		}
+		if (valueWidth <= right - x) {
+			StationArt.label(g, font, value, right - valueWidth, y, valueWidth + 1,
+					value.equals("—") ? StationArt.MUTED : StationArt.INK);
+		}
+		int barY = y + 10;
+		g.fill(x, barY, right, barY + 3, StationArt.LINE);
+		int pixels = (int) Math.round(Math.max(0f, Math.min(1f, fraction)) * (right - x));
+		if (pixels > 0) g.fill(x, barY, x + pixels, barY + 3, color);
 	}
 
-	private int compactListWidth(BackpackLayout p) {
-		return p.compactListWidth();
-	}
-
-	private int compactListY(BackpackLayout p) {
-		return p.compactListY();
-	}
-
-	private int compactRows(BackpackLayout p) {
-		boolean reserveStatus = nearbyExpanded && !nearby.isEmpty() && compactPickupStatus() != null;
-		return p.compactRows(nearby.size(), reserveStatus, p.side() && progress != null);
-	}
-
-	private boolean compactPanelAt(BackpackLayout p, double mx, double my) {
-		if (!compactLayout(p) || !nearbyExpanded) return false;
-		int rows = compactRows(p);
-		if (rows <= 0) return false;
-		int height = rows * COMPACT_ROW_HEIGHT
-				+ (compactPickupStatus() != null ? COMPACT_STATUS_HEIGHT : 0);
-		int nx = compactListX(p), nw = compactListWidth(p), ny = compactListY(p);
-		return mx >= nx && mx < nx + nw && my >= ny && my < ny + height;
+	private void drawGrid(GuiGraphicsExtractor g, Layout p, int focus, int hover, int occupied) {
+		int pad = 8;
+		int headerY = p.contentY() + 6;
+		String count = occupied + " / 36";
+		StationArt.label(g, font, tf("items", "物品格").getString(), p.centerX() + pad, headerY,
+				Math.max(0, p.centerW() - 2 * pad - font.width(count) - 4), StationArt.MUTED);
+		StationArt.label(g, font, count, p.centerX() + p.centerW() - pad - font.width(count),
+				headerY, font.width(count) + 1, StationArt.GOLD);
+		for (int i = 0; i < 36; i++) {
+			drawCell(g, p, i, i == focus, i == hover);
+		}
 	}
 
 	private Component pickupStatusText() {
-		int code = menu.pickupResponseCode();
+		int code = pickupFeedbackCode;
 		CombatManualPickup.Outcome[] outcomes = CombatManualPickup.Outcome.values();
 		if (code <= 0 || code > outcomes.length) return null;
 		String key = "pickup." + outcomes[code - 1].name().toLowerCase(Locale.ROOT);
@@ -249,8 +393,11 @@ public final class CombatBackpackScreen extends AbstractContainerScreen<CombatBa
 	}
 
 	private int pickupStatusColor() {
-		return menu.pickupResponseCode() == CombatManualPickup.Outcome.INVENTORY_FULL.ordinal() + 1
-				? WARNING : SUB;
+		CombatManualPickup.Outcome[] outcomes = CombatManualPickup.Outcome.values();
+		if (pickupFeedbackCode <= 0 || pickupFeedbackCode > outcomes.length) return StationArt.MUTED;
+		CombatManualPickup.Outcome outcome = outcomes[pickupFeedbackCode - 1];
+		return outcome == CombatManualPickup.Outcome.PICKED_UP || outcome == CombatManualPickup.Outcome.PARTIAL
+				? COLD : WARNING;
 	}
 
 	private Component compactPickupStatus() {
@@ -261,83 +408,48 @@ public final class CombatBackpackScreen extends AbstractContainerScreen<CombatBa
 		return pickupStatusText();
 	}
 
-	private int nearbyX(BackpackLayout p) { return p.x() - LEFT_PANEL_MIN_X; }
-	private int nearbyY(BackpackLayout p) { return p.y() + 4; }
-	private int nearbyRowAt(BackpackLayout p, double mx, double my) {
-		if (compactLayout(p)) {
-			if (!nearbyExpanded) return -1;
-			int nx = compactListX(p), nw = compactListWidth(p), ny = compactListY(p);
-			if (mx < nx || mx >= nx + nw || my < ny) return -1;
-			int row = (int) ((my - ny) / COMPACT_ROW_HEIGHT);
-			return row >= 0 && row < compactRows(p) ? row : -1;
-		}
-		int nx = nearbyX(p), ny = nearbyY(p) + 20;
-		if (mx < nx || mx >= nx + 108 || my < ny) return -1;
-		int row = (int) ((my - ny) / 20);
-		return row >= 0 && row < nearby.size() ? row : -1;
-	}
-
-	private void drawNearby(GuiGraphicsExtractor g, BackpackLayout p, int mouseX, int mouseY) {
+	private void drawNearby(GuiGraphicsExtractor g, Layout p, int mouseX, int mouseY) {
 		if (!p.fits()) return;
 		refreshNearby();
-		if (!compactLayout(p)) {
-			int nx = nearbyX(p), ny = nearbyY(p), nw = 108;
-			int rows = Math.max(1, nearby.size());
-			g.fill(nx, ny, nx + nw, ny + 22 + rows * 20, FACE);
-			g.fill(nx, ny, nx + 3, ny + 12, AMBER);
-			g.text(font, clip(text("nearby"), nw - 12), nx + 6, ny + 4, INK, false);
-			int hover = nearbyRowAt(p, mouseX, mouseY);
-			for (int i = 0; i < nearby.size(); i++) {
-				ItemStack drop = nearby.get(i).getItem();
-				int ry = ny + 20 + i * 20;
-				g.fill(nx + 2, ry, nx + nw - 2, ry + 18, i == hover ? 0xFF2A3238 : 0xFF20282D);
-				g.item(drop, nx + 4, ry + 1);
-				String label = drop.getHoverName().getString() + " ×" + drop.getCount();
-				g.text(font, clip(Component.literal(label), nw - 28), nx + 24, ry + 5, i == hover ? INK : SUB, false);
+		StationArt.panel(g, p.rightX(), p.contentY(), p.rightW(), p.contentH(), StationArt.PANEL);
+		int listX = p.rightX() + 4;
+		int listW = p.rightW() - 8;
+		int headerY = p.contentY() + 3;
+		if (p.compact()) {
+			boolean toggleHover = compactToggleAt(p, mouseX, mouseY);
+			String toggleLabel = clip(Component.literal(text("nearby").getString() + " " + nearby.size()
+					+ (nearbyExpanded ? " v" : " >")), listW - 6);
+			StationArt.button(g, font, toggleLabel, listX, headerY, listW, 16, toggleHover, true);
+			if (!nearbyExpanded) {
+				Component pickup = compactPickupStatus();
+				if (pickup != null) {
+					StationArt.label(g, font, pickup.getString(), listX + 1, p.contentY() + 22,
+							listW - 2, pickupStatusColor());
+				}
+				return;
 			}
-			Component pickup = pickupStatusText();
-			if (pickup != null) {
-				g.text(font, clip(pickup, nw - 8), nx + 4, ny + 22 + rows * 20,
-						pickupStatusColor(), false);
-			}
-			if (hover >= 0 && hover < nearby.size()) {
-				g.setTooltipForNextFrame(font, nearby.get(hover).getItem(), mouseX, mouseY);
-			}
-			return;
+		} else {
+			StationArt.label(g, font, text("nearby").getString(), listX + 2, p.contentY() + 6,
+					listW - 4, StationArt.GOLD);
 		}
-		int occupied = 0;
-		for (int i = 0; i < 36; i++) {
-			if (!stack(i).isEmpty()) occupied++;
-		}
-		int tx = compactToggleX(p, occupied), ty = p.y() + 2;
-		boolean toggleHover = mouseX >= tx && mouseX < tx + COMPACT_TOGGLE_WIDTH
-				&& mouseY >= ty && mouseY < ty + COMPACT_TOGGLE_HEIGHT;
-		g.fill(tx, ty, tx + COMPACT_TOGGLE_WIDTH, ty + COMPACT_TOGGLE_HEIGHT,
-				toggleHover ? 0xFF2A3238 : TRACK);
-		String toggleLabel = clip(Component.literal(text("nearby").getString() + " " + nearby.size()
-				+ (nearbyExpanded ? " v" : " >")), COMPACT_TOGGLE_WIDTH - 6);
-		g.text(font, toggleLabel, tx + 3, ty + 3, INK, false);
-		if (!nearbyExpanded || nearby.isEmpty()) return;
-		int nx = compactListX(p), nw = compactListWidth(p), ny = compactListY(p);
-		int rows = compactRows(p);
 		Component pickup = compactPickupStatus();
-		int height = rows * COMPACT_ROW_HEIGHT + (pickup != null ? COMPACT_STATUS_HEIGHT : 0);
-		g.fill(nx, ny, nx + nw, ny + height, FACE);
-		g.fill(nx, ny, nx + 3, ny + 8, AMBER);
+		int rows = nearbyVisibleRows(p);
+		int listY = p.contentY() + 22;
+		int rowH = nearbyRowHeight(p);
 		int hover = nearbyRowAt(p, mouseX, mouseY);
 		for (int i = 0; i < rows; i++) {
 			ItemStack drop = nearby.get(i).getItem();
-			int ry = ny + i * COMPACT_ROW_HEIGHT;
-			g.fill(nx + 2, ry, nx + nw - 2, ry + COMPACT_ROW_HEIGHT - 1,
-					i == hover ? 0xFF2A3238 : 0xFF20282D);
-			g.item(drop, nx + 4, ry + 1);
+			int ry = listY + i * rowH;
+			StationArt.panel(g, listX, ry, listW, rowH - 2,
+					i == hover ? StationArt.LINE : StationArt.BLACK);
+			g.item(drop, listX + 2, ry + 1);
 			String label = drop.getHoverName().getString() + " ×" + drop.getCount();
-			g.text(font, clip(Component.literal(label), nw - 28), nx + 24, ry + 5, i == hover ? INK : SUB, false);
+			StationArt.label(g, font, label, listX + 20, ry + 5, listW - 22,
+					i == hover ? StationArt.INK : StationArt.MUTED);
 		}
 		if (pickup != null) {
-			int sy = ny + rows * COMPACT_ROW_HEIGHT;
-			g.fill(nx + 2, sy, nx + nw - 2, sy + COMPACT_STATUS_HEIGHT - 1, 0xFF20282D);
-			g.text(font, clip(pickup, nw - 12), nx + 4, sy + 1, pickupStatusColor(), false);
+			int sy = listY + rows * rowH;
+			StationArt.label(g, font, pickup.getString(), listX + 1, sy + 1, listW - 2, pickupStatusColor());
 		}
 		if (hover >= 0 && hover < rows) {
 			g.setTooltipForNextFrame(font, nearby.get(hover).getItem(), mouseX, mouseY);
@@ -353,72 +465,59 @@ public final class CombatBackpackScreen extends AbstractContainerScreen<CombatBa
 		var request = menu.pickupRequest(entityId);
 		if (request != null) {
 			lastPickupTick = now;
-			lastPickupFeedbackTick = now;
+			pendingPickup = request;
+			pickupFeedbackCode = 0;
+			lastPickupFeedbackTick = -100;
 			ClientPlayNetworking.send(request);
 		}
 	}
 
-	private void drawCell(GuiGraphicsExtractor g, BackpackLayout p, int index, boolean focus, boolean hover) {
-		int x = p.cellX(index), y = p.cellY(index), size = p.pitch() - 1;
+	private void drawCell(GuiGraphicsExtractor g, Layout p, int index, boolean focus, boolean hover) {
+		int x = p.itemX(index), y = p.itemY(index);
 		ItemStack item = stack(index);
-		int border = focus ? AMBER : hover ? INK : TRACK;
-		g.fill(x, y, x + size, y + size, border);
-		g.fill(x + 1, y + 1, x + size - 1, y + size - 1, focus ? 0xFF574129 : 0xFF20282D);
+		int accent = focus ? StationArt.GOLD : hover ? StationArt.INK
+				: food(item) ? COLD : StationArt.LINE;
+		if (focus) {
+			g.fill(x - 1, y - 1, x + 17, y, StationArt.GOLD);
+			g.fill(x - 1, y + 16, x + 17, y + 17, StationArt.GOLD);
+			g.fill(x - 1, y, x, y + 16, StationArt.GOLD);
+			g.fill(x + 16, y, x + 17, y + 16, StationArt.GOLD);
+		}
+		StationArt.cell(g, x, y, accent);
 		if (!item.isEmpty()) {
-			int inset = (size - 16) / 2;
-			g.item(item, x + inset, y + inset);
-			g.itemDecorations(font, item, x + inset, y + inset);
-			if (food(item)) {
-				g.fill(x, y, x + 4, y + 2, focus ? AMBER : COLD);
-			}
+			g.item(item, x, y);
+			g.itemDecorations(font, item, x, y);
 		}
 	}
 
-	private void drawAction(GuiGraphicsExtractor g, BackpackLayout p, int focus, boolean eating, boolean hover) {
+	private void drawAction(GuiGraphicsExtractor g, Layout p, int focus, boolean eating, boolean hover) {
 		ItemStack item = stack(focus);
-		int ax = p.actionX(), ay = p.actionY(), right = p.x() + p.width() - 8;
-		int left = p.side() ? ax : p.x() + 8;
-		int available = p.side() ? right - left : ax - left - 4;
-		int nameY = p.side() ? p.y() + 59 : ay - 13;
-		if (p.side()) {
-			g.fill(ax - 7, p.y() + 24, ax - 6, ay + 20, TRACK);
-			g.fill(ax, p.y() + 27, ax + 24, p.y() + 51, TRACK);
-			if (!item.isEmpty()) g.item(item, ax + 4, p.y() + 31);
-			g.text(font, clip(text("source"), available - 30), ax + 30, p.y() + 29, SUB, false);
-			g.text(font, focus < 0 ? "—" : "#" + focus, ax + 30, p.y() + 41, AMBER, false);
-			g.text(font, clip(text("hint"), 9 * p.pitch()), p.x() + 8, p.y() + 21, SUB, false);
-		}
+		int left = p.actionX(), width = p.actionW(), right = left + width;
 		Component name = item.isEmpty() ? text("choose") : item.getHoverName();
-		g.text(font, clip(name, p.side() ? available : available - 22), left, nameY, INK, false);
-
+		StationArt.label(g, font, name.getString(), left, p.gridBottom() + 3, width,
+				item.isEmpty() ? StationArt.MUTED : StationArt.INK);
 		boolean enabled = !eating && food(item);
-		int button = eating ? TRACK : enabled ? (hover ? INK : AMBER) : TRACK;
-		g.fill(ax, ay, right, ay + 19, button);
-		String label = clip(text(eating ? "eating" : "eat"), right - ax - 4);
-		g.text(font, label, ax + (right - ax - font.width(label)) / 2, ay + 6,
-				enabled ? FACE : INK, false);
-
-		int statusY = p.side() ? nameY + 13 : ay + 5;
-		int barY = p.side() ? ay - 8 : ay + 21;
+		String label = clip(text(eating ? "eating" : "eat"), width - 4);
+		StationArt.button(g, font, label, left, p.actionY(), width, 18, hover && enabled, enabled);
+		int statusY = p.actionY() + 23;
+		int closeY = p.contentY() + p.contentH() - 12;
+		StationArt.label(g, font, text(progress == null ? "close_only" : "close").getString(),
+				p.centerX() + 8, closeY, p.centerW() - 16, StationArt.MUTED);
 		if (eating && progress != null) {
-			g.fill(left, barY, right, barY + 3, TRACK);
 			int total = progress.total(), remaining = progress.remaining();
-			int done = total - remaining;
-			int pixels = (int) ((long) done * (right - left) / total);
-			if (pixels > 0) g.fill(left, barY, left + pixels, barY + 3, AMBER);
-			g.text(font, (100L * done / total) + "%", left, statusY, AMBER, false);
-			return;
-		}
-		Component compactPickup = compactLayout(p) && (!nearbyExpanded || nearby.isEmpty())
-				? compactPickupStatus() : null;
-		if (compactPickup != null) {
-			g.text(font, clip(compactPickup, available), left, statusY, pickupStatusColor(), false);
+			int done = Math.max(0, total - remaining);
+			int barY = p.actionY() + 19;
+			g.fill(left, barY, right, barY + 3, StationArt.LINE);
+			int pixels = (int) ((long) done * width / total);
+			if (pixels > 0) g.fill(left, barY, left + pixels, barY + 3, StationArt.GOLD);
+			StationArt.label(g, font, (100L * done / total) + "%", left, statusY, width, StationArt.GOLD);
 			return;
 		}
 		Component reason = refusal();
 		Component hint = eating ? text("waiting") : reason != null ? reason
 				: item.isEmpty() ? text("hint") : food(item) ? text("ready") : text("not_food");
-		g.text(font, clip(hint, available), left, statusY, !eating && reason != null ? WARNING : SUB, false);
+		StationArt.label(g, font, hint.getString(), left, statusY, width,
+				!eating && reason != null ? WARNING : StationArt.MUTED);
 	}
 
 	/** Last server swap verdict, only while its short feedback window is open. */
@@ -441,53 +540,39 @@ public final class CombatBackpackScreen extends AbstractContainerScreen<CombatBa
 	 */
 
 
-	private void drawEmergency(GuiGraphicsExtractor g, BackpackLayout p, int mouseX, int mouseY) {
+	private void drawEmergency(GuiGraphicsExtractor g, Layout p, int mouseX, int mouseY) {
+		int pad = p.panelPad();
+		StationArt.label(g, font, Component.translatable("screen.g2xmc.emergency_slot").getString(),
+				p.leftX() + pad, p.emergencyTitleY(), p.leftW() - 2 * pad, StationArt.INK);
 		ItemStack stack = menu.emergencyStack();
-		int ex = p.emergencyCellX(), ey = p.emergencyCellY(), size = BackpackLayout.EMERGENCY_CELL;
+		int ex = p.emergencyCellX(), ey = p.emergencyCellY();
 		boolean hover = p.emergencyAt(mouseX, mouseY);
-		g.fill(ex, ey, ex + size, ey + size, emergencyArmed ? AMBER : hover ? INK : TRACK);
-		g.fill(ex + 1, ey + 1, ex + size - 1, ey + size - 1,
-				emergencyArmed ? 0xFF574129 : 0xFF20282D);
+		StationArt.cell(g, ex, ey, emergencyArmed ? StationArt.GOLD : hover ? StationArt.INK : StationArt.LINE);
 		if (!stack.isEmpty()) {
-			g.item(stack, ex + 1, ey + 1);
-			g.itemDecorations(font, stack, ex + 1, ey + 1);
+			g.item(stack, ex, ey);
+			g.itemDecorations(font, stack, ex, ey);
 		}
 		boolean busy = menu.emergencyBusy();
 		int remaining = menu.emergencyRemainingTicks();
 		int total = busy ? menu.emergencyTotalTicks() : 0;
 		if (busy && total > 0 && remaining > 0) {
 			int done = Math.max(0, total - Math.min(remaining, total));
-			int pixels = (int) ((long) done * (size - 2) / total);
-			g.fill(ex + 1, ey + size - 2, ex + size - 1, ey + size, TRACK);
-			if (pixels > 0) {
-				g.fill(ex + 1, ey + size - 2, ex + 1 + pixels, ey + size, AMBER);
-			}
+			int pixels = (int) ((long) done * 16 / total);
+			g.fill(ex, ey + 14, ex + 16, ey + 16, StationArt.LINE);
+			if (pixels > 0) g.fill(ex, ey + 14, ex + pixels, ey + 16, StationArt.GOLD);
 		} else if (!busy && menu.emergencyCooldownTicks() > 0) {
-			g.fill(ex + 1, ey + size - 2, ex + size - 1, ey + size, TRACK);
+			g.fill(ex, ey + 15, ex + 16, ey + 16, StationArt.LINE);
 		}
-		if (!p.side()) {
-			// The compact band above the action button has no room for text.
-			if (hover && !stack.isEmpty()) {
-				g.setTooltipForNextFrame(font, stack, mouseX, mouseY);
-			}
-			return;
-		}
-		int tx = ex + 22, tr = p.emergencyTextRight();
-		String title = stack.isEmpty()
-				? Component.translatable("screen.g2xmc.emergency_slot").getString()
-				: stack.getHoverName().getString()
-						+ (stack.getCount() > 1 ? " ×" + stack.getCount() : "");
-		g.text(font, clip(Component.literal(title), Math.max(0, tr - tx)), tx, ey, INK, false);
 		Component reply = emergencyReply();
 		Component status;
-		int color = SUB;
+		int color = StationArt.MUTED;
 		if (reply != null) {
 			status = reply;
 			color = menu.emergencyResponseCode() == CombatBackpackMenu.EmergencySwap.SWAPPED.ordinal() + 1
 					? COLD : WARNING;
 		} else if (busy) {
 			status = text("emergency.busy");
-			color = AMBER;
+			color = StationArt.GOLD;
 		} else if (menu.emergencyCooldownTicks() > 0) {
 			status = Component.translatable(KEY + "emergency.cooldown",
 					(menu.emergencyCooldownTicks() + 19) / 20);
@@ -496,10 +581,16 @@ public final class CombatBackpackScreen extends AbstractContainerScreen<CombatBa
 		} else {
 			status = text(emergencyArmed ? "emergency.armed" : "emergency.ready");
 		}
-		g.text(font, clip(status, Math.max(0, tr - tx)), tx, ey + 9, color, false);
-		int closeX = tr + 8;
-		g.text(font, clip(text(progress == null ? "close_only" : "close"), Math.max(0, p.x() + p.width() - 8 - closeX)),
-				closeX, ey + 5, SUB, false);
+		if (p.compact()) {
+			StationArt.label(g, font, status.getString(), ex, ey + 20, p.leftW() - 2 * pad, color);
+		} else {
+			int tx = ex + 22, right = p.leftX() + p.leftW() - pad;
+			String title = stack.isEmpty() ? Component.translatable("screen.g2xmc.emergency_slot").getString()
+					: stack.getHoverName().getString()
+							+ (stack.getCount() > 1 ? " ×" + stack.getCount() : "");
+			StationArt.label(g, font, title, tx, ey, right - tx, StationArt.INK);
+			StationArt.label(g, font, status.getString(), tx, ey + 9, right - tx, color);
+		}
 		if (hover && !stack.isEmpty()) {
 			g.setTooltipForNextFrame(font, stack, mouseX, mouseY);
 		}
@@ -536,12 +627,19 @@ public final class CombatBackpackScreen extends AbstractContainerScreen<CombatBa
 
 	@Override
 	public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+		Layout header = Layout.fit(width, height);
+		int tabX = header.barX() + header.barW() - Math.max(36, font.width(clip(tf("tab", "背包"), 80)) + 14) - 8;
+		if (event.button() == 0 && header.fits() && StationArt.over(event.x(), event.y(), tabX - 80,
+				header.barY() + (header.barH() - 16) / 2, 76, 16)) {
+			if (minecraft.gameMode != null) minecraft.gameMode.handleInventoryButtonClick(menu.containerId, CombatBackpackMenu.EQUIP);
+			return true;
+		}
 		// The inventory binding may be a mouse button; keyPressed cannot see that.
 		if (dev.g2xmc.client.CombatInput.backpackKey().matchesMouse(event)) {
 			onClose();
 			return true;
 		}
-		BackpackLayout p = BackpackLayout.fit(width, height);
+		Layout p = Layout.fit(width, height);
 		if (event.button() != 0 || !p.fits() || eatingSlot() >= 0) return true;
 		// The emergency strip comes first: it is outside the 36-cell hit-test grid.
 		if (p.emergencyAt(event.x(), event.y())) {
@@ -594,7 +692,7 @@ public final class CombatBackpackScreen extends AbstractContainerScreen<CombatBa
 			onClose(); // LocalPlayer.closeContainer sends the vanilla close packet.
 			return true;
 		}
-		if (!BackpackLayout.fit(width, height).fits() || eatingSlot() >= 0) return true;
+		if (!Layout.fit(width, height).fits() || eatingSlot() >= 0) return true;
 		int index = selected < 0 ? 0 : (selected + 27) % 36;
 		switch (event.key()) {
 			case GLFW.GLFW_KEY_ENTER, GLFW.GLFW_KEY_KP_ENTER -> {

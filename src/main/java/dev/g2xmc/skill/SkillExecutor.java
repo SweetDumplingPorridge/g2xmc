@@ -71,9 +71,10 @@ public final class SkillExecutor {
 	}
 
 	public static boolean cast(ServerPlayer player, String id) {
-		if (!ActionGate.canActWhileNotStunned(player) || !CombatState.isActive(player.getUUID())
+		boolean stopBeam = "yuk_active".equals(id) && YukKit.laser(player);
+		if ((!stopBeam && !ActionGate.canActWhileNotStunned(player)) || !CombatState.isActive(player.getUUID())
 				|| dev.g2xmc.combat.EmergencyTreatment.busy(player) || dev.g2xmc.combat.CombatEating.isEating(player)
-				|| !supports(id) || YukKit.restricted(player)) return false;
+				|| !supports(id) || (!stopBeam && YukKit.restricted(player))) return false;
 		var def = Skills.of(id);
 		String character = Profiles.get(player).active;
 		if (def == null || !character.equals(def.owner()) || !Characters.of(character).skills().contains(id)) {
@@ -81,7 +82,9 @@ public final class SkillExecutor {
 			return false;
 		}
 		if (!SkillProgression.isUnlocked(player, id)) {
-			player.sendSystemMessage(Component.literal("技能未解锁：" + def.name() + "（/g2 skill unlock " + id + "）"));
+			String requirement = !Profiles.get(player).campVisited ? "首次访问营地后解锁主动技能"
+					: "在前 3 层累计投入 " + SkillProgression.tierPoints(1) + " 点解锁必杀技";
+			player.sendSystemMessage(Component.literal("技能未解锁：" + def.name() + "（" + requirement + "）"));
 			return false;
 		}
 		boolean release = id.equals("mmj_active") && MmjKit.guarding(player);
@@ -103,9 +106,15 @@ public final class SkillExecutor {
 			case "yuk" -> YukKit.cast(player, ultimate);
 			default -> false;
 		};
-		if (!ok || release) return ok;
+		if (!ok) return false;
+		KitRuntime.syncView(player);
+		if (release) return true;
 		SkillTimers.begin(player, id, SkillTimers.duration(player, id, def.cooldownTicks()));
-		if (ultimate) SkillChannels.onUltimate(player);
+		if (ultimate) {
+			SkillChannels.onUltimate(player);
+			// Aya opens the spell card at the end of her charge, not on the G key down.
+			if (!"aya".equals(character)) dev.g2xmc.combat.WeaponSounds.Skill.ULTRA.play(player);
+		}
 		sync(player, id);
 		return true;
 	}

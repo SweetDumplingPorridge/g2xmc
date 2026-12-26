@@ -259,6 +259,16 @@ public final class CommissionBoard {
 		return state(player).entries.size() + 1;
 	}
 
+	/** Snapshot for the board's bars and actions. -1 for reroll, 101 once claimed. */
+	public static int displayProgress(ServerPlayer player, int index) {
+		if (player == null) return -1;
+		var entries = state(player).entries;
+		int task = entryIndexFor(index, entries.size());
+		if (task < 0) return -1;
+		var entry = entries.get(task);
+		return entry.claimed() ? 101 : Math.clamp(entry.progress() * 100L / Math.max(1, entry.required()), 0, 100);
+	}
+
 	public static Component label(ServerPlayer player, int index) {
 		if (player == null) {
 			return Component.literal("委托板");

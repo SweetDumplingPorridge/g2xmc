@@ -8,22 +8,20 @@ import dev.g2xmc.noise.NoiseKind;
 import dev.g2xmc.player.CharacterState;
 import dev.g2xmc.player.PlayerProfile;
 import dev.g2xmc.player.Profiles;
-import dev.g2xmc.registry.G2Components;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
-import net.minecraft.world.item.ItemStack;
 
 /**
  * The single implementation of "fire one shot" and "reload".
  *
- * <p>Both entry points use it: {@link GunItem} when the gun is held in a hand
- * (legacy behaviour) and {@link WeaponSlots} when the gun lives in a combat-mode
- * weapon slot. Keeping one copy means a balancing change cannot make the two
- * paths drift apart, which is the same reason {@link Hitscan} is the only
- * damage path.
+ * <p>Both the combat weapon slots ({@link WeaponSlots}) and direct/debug callers
+ * use it. A gun lives as a {@link GunState} in the player's armory and loadout,
+ * never as a held item, so the main-hand path is gone. Keeping one copy means a
+ * balancing change cannot make two paths drift apart, which is the same reason
+ * {@link Hitscan} is the only damage path.
  */
 public final class WeaponActions {
 	private WeaponActions() {
@@ -32,61 +30,63 @@ public final class WeaponActions {
 	/**
 	 * Fires one round.
 	 *
-	 * @param rateLimited {@code true} when the caller already enforces
-	 *                    {@code fire_rate_ticks} server-side (combat mode). The
-	 *                    held-item path relies on vanilla item cooldowns instead.
+	 * @param rateLimited {@code true} when the caller already enforces the fire
+	 *                    cadence server-side (combat mode); kept for callers that
+	 *                    predate the slot parameter
 	 * @return {@code true} when a round was actually consumed
 	 */
-	public static boolean shoot(ServerLevel level, ServerPlayer player, ItemStack stack, WeaponDefinition def,
+	public static boolean shoot(ServerLevel level, ServerPlayer player, GunState gun, WeaponDefinition def,
 			boolean rateLimited) {
-		return shoot(level, player, stack, def, rateLimited, -1);
+		return shoot(level, player, gun, def, rateLimited, -1);
 	}
 
 	/**
 	 * Fires one round from a specific weapon slot.
 	 *
 	 * @param slot the combat weapon slot, which carries the aim state; {@code -1}
-	 *             for the held-item path (hip fire only)
+	 *             for direct/debug calls
 	 */
-	public static boolean shoot(ServerLevel level, ServerPlayer player, ItemStack stack, WeaponDefinition def,
+	public static boolean shoot(ServerLevel level, ServerPlayer player, GunState gun, WeaponDefinition def,
 			boolean rateLimited, int slot) {
+		if (gun == null || gun.isEmpty() || def == null || !gun.model().equals(def.id())) return false;
+		if (!sameGunInSlot(player, gun, slot)) return false;
 		if (EmergencyTreatment.busy(player) || CombatEating.isEating(player)) return false;
+		if (CombatState.isActive(player.getUUID()) && ActionGate.actionsLocked(player)) return false;
 		// A staggered player (full pain bar) cannot fire until it drains. Checked
-		// here because this is the single fire implementation both paths use.
+		// here because this is the single fire implementation.
 		if (CombatState.isActive(player.getUUID()) && CombatResources.isStunned(player)) {
 			player.sendOverlayMessage(Component.literal("忍痛满条 — 硬直中"));
 			return false;
 		}
 		WeaponDefinition.Mc mc = def.mc();
 		if (ExclusiveSidearms.isExclusiveWeapon(def.id()) && (slot != WeaponLoadout.SIDEARM
-				|| !ExclusiveSidearms.isOwner(Profiles.get(player).active, stack))) return false;
-		WeaponAttachments attachments = WeaponAttachments.of(stack);
+				|| !ExclusiveSidearms.isOwner(Profiles.get(player).active, gun))) return false;
+		WeaponAttachments attachments = WeaponAttachments.of(gun);
 		var effects = AttachmentEffects.resolve(player, def.id(), attachments);
-		if (!normalizeMagazine(player, stack, def)) return false;
-		int rounds = stack.getOrDefault(G2Components.MAGAZINE, 0);
+		if (!normalizeMagazine(player, gun, def)) return false;
+		int rounds = gun.magazine();
 		int capacity = effects.magazineCapacity(player, mc.magazine());
 		boolean unlimited = ShootingPassives.tenUnlimited(player, def.id());
 		if (rounds <= 0 && !unlimited) {
 			level.playSound(null, player.blockPosition(), SoundEvents.ITEM_BREAK.value(), SoundSource.PLAYERS,
 					0.4f, 1.8f);
-			player.sendSystemMessage(Component.literal("弹匣已空（潜行 + 右键换弹）"));
-			player.getCooldowns().addCooldown(stack, mc.emptyMagazineCooldownTicks());
+			player.sendSystemMessage(Component.literal("弹匣已空"));
 			return false;
 		}
 
 		boolean camera = ExclusiveSidearms.CAMERA.equals(def.id());
 		if (camera && !dev.g2xmc.skill.AyaKit.camera(player)) return false;
-		if (!rateLimited) {
-			player.getCooldowns().addCooldown(stack, Math.max(1, (int)Math.round(mc.fireRateTicks() / effects.fireRateWithGear(player))));
-		}
 		if (unlimited) {
 			player.sendOverlayMessage(Component.literal("弹匣 ∞/" + capacity));
 		} else {
-			stack.set(G2Components.MAGAZINE, rounds - 1);
+			gun.setMagazine(rounds - 1);
 			player.sendOverlayMessage(Component.literal("弹匣 " + (rounds - 1) + "/" + capacity));
 		}
 
-		if (camera) return true;
+		if (camera) {
+			if (CombatState.isActive(player.getUUID())) Recoil.apply(player, effects.recoil(mc));
+			return true;
+		}
 		PlayerProfile profile = Profiles.get(player);
 		CharacterState state = profile.current();
 		// Gun damage comes from the INT channel in stats.json (INT is the gun stat;
@@ -97,26 +97,16 @@ public final class WeaponActions {
 						+ dev.g2xmc.talent.TalentModifiers.value(state,
 								dev.g2xmc.stats.StatChannel.GUN_DAMAGE_PERCENT));
 
-		// Spread: hip fire uses the weapon's plain cone; a weapon fired from a slot
-		// resolves through the aim state, which also removes it entirely once the
-		// sights are fully up and the player is standing still.
-		double spread = spreadDegrees(player, stack, mc, slot);
-		spread = dev.g2xmc.stats.StatMath.scale(spread,
-				dev.g2xmc.stats.StatMath.channel(stats, dev.g2xmc.stats.StatChannel.GUN_SPREAD_PERCENT)
-						+ dev.g2xmc.talent.TalentModifiers.value(state,
-								dev.g2xmc.stats.StatChannel.GUN_SPREAD_PERCENT));
-		double range = dev.g2xmc.stats.StatMath.scale(mc.range(),
-				dev.g2xmc.stats.StatMath.channel(stats, dev.g2xmc.stats.StatChannel.GUN_RANGE_PERCENT)
-						+ dev.g2xmc.talent.TalentModifiers.value(state,
-								dev.g2xmc.stats.StatChannel.GUN_RANGE_PERCENT));
+		Ballistics cone = ballistics(player, gun, slot, state, stats, effects);
 
 		// Resolve the cartridge and part modifiers after base stats. The separate
 		// acoustic multiplier remains visible in the noise diagnostic.
-		var ammo = WeaponReserve.active(stack);
-		Hitscan.fire(player, finalDamage * ammoDamage(player, ammo) * (float) effects.damageScale(),
-				range * effects.rangeScaleWithGear(player), mc.noise() * effects.noiseScale(), attachments.noiseMultiplier(), spread * effects.spreadScale(),
+		var ammo = WeaponReserve.active(gun);
+		Hitscan.fireWithFalloff(player, finalDamage * ammoDamage(player, ammo) * (float) effects.damageScale(),
+				cone.maxRange(), mc.noise() * effects.noiseScale(), attachments.noiseMultiplier(), cone.halfAngle(),
 				ammo == AmmoKind.AP ? 1.0 : ammo == AmmoKind.HP ? 0.0 : mc.armourPierce(), ammo, effects.critChanceBonus(),
 				effects.critDamage() + ShootingPassives.critDamageBonus(player, attachments));
+		WeaponSounds.shot(player, def.id());
 		// The kick is applied after the shot so the round uses the aim the player
 		// had when the trigger was pulled.
 		if (CombatState.isActive(player.getUUID())) {
@@ -125,37 +115,64 @@ public final class WeaponActions {
 		return true;
 	}
 
+	/** Shared by the actual shot and the server's range / dispersion display. */
+	public record Ballistics(double halfAngle, double maxRange) {
+		public double effectiveRange() {
+			return dev.g2xmc.data.GameplayData.rangeModel().effectiveRange(maxRange);
+		}
+	}
+
+	public static Ballistics ballistics(ServerPlayer player, GunState gun, int slot) {
+		var state = Profiles.get(player).current();
+		return ballistics(player, gun, slot, state, dev.g2xmc.player.EffectiveStats.of(player, state),
+				AttachmentEffects.resolve(player, gun.model(), gun.attachments()));
+	}
+
+	private static Ballistics ballistics(ServerPlayer player, GunState gun, int slot,
+			CharacterState state, java.util.Map<String, Integer> stats, AttachmentEffects effects) {
+		var mc = gun.definition().mc();
+		// Spread: hip fire uses the weapon's plain cone; a weapon fired from a slot
+		// resolves through the aim state, which also removes it entirely once the
+		// sights are fully up and the player is standing still.
+		double spread = spreadDegrees(player, gun, mc, slot);
+		spread = dev.g2xmc.stats.StatMath.scale(spread,
+				dev.g2xmc.stats.StatMath.channel(stats, dev.g2xmc.stats.StatChannel.GUN_SPREAD_PERCENT)
+						+ dev.g2xmc.talent.TalentModifiers.value(state,
+								dev.g2xmc.stats.StatChannel.GUN_SPREAD_PERCENT));
+		double range = dev.g2xmc.stats.StatMath.scale(mc.range(),
+				dev.g2xmc.stats.StatMath.channel(stats, dev.g2xmc.stats.StatChannel.GUN_RANGE_PERCENT)
+						+ dev.g2xmc.talent.TalentModifiers.value(state,
+								dev.g2xmc.stats.StatChannel.GUN_RANGE_PERCENT));
+		double baseRange = range * effects.rangeScaleWithGear(player);
+		return new Ballistics(spread * effects.spreadScale(), baseRange);
+	}
+
 	/**
-	 * Cone half-angle in degrees for the next shot from {@code stack}, attachments
+	 * Cone half-angle in degrees for the next shot from {@code gun}, attachments
 	 * included.
 	 *
-	 * <p>Kept as one named function so the shot, the tests and any future install
-	 * UI read the same rule: hip fire is always {@code mc.spreadDegrees()} (an
-	 * optic may not tighten it), and only the aimed cone is scaled — by the optic
-	 * on this stack. {@code slot < 0} is the held-item path, which has no aim state
-	 * at all and therefore always hip-fires.
+	 * <p>Hip fire is always {@code mc.spreadDegrees()} (an optic may not tighten
+	 * it), and only the aimed cone is scaled — by the optic on this gun.
+	 * {@code slot < 0} has no aim state at all and therefore always hip-fires.
 	 */
-	public static double spreadDegrees(ServerPlayer player, ItemStack stack, WeaponDefinition.Mc mc, int slot) {
+	public static double spreadDegrees(ServerPlayer player, GunState gun, WeaponDefinition.Mc mc, int slot) {
 		if (slot < 0 || !CombatState.isActive(player.getUUID())) {
 			return mc.spreadDegrees();
 		}
-		return AimState.spread(player, slot, mc, WeaponAttachments.of(stack).adsSpreadMultiplier());
+		return AimState.spread(player, slot, mc, WeaponAttachments.of(gun).adsSpreadMultiplier());
 	}
 
 	/**
-	 * Refills the magazine from the weapon's own reserve.
-	 *
-	 * <p>The held-item path; combat mode passes its slot so the sidearm slot and
-	 * the unlimited-reserve guns behave correctly (see {@link WeaponReserve}).
+	 * Refills the magazine from the gun's own reserve.
 	 *
 	 * @return {@code true} when the magazine was refilled
 	 */
-	public static boolean reload(ServerLevel level, ServerPlayer player, ItemStack stack, WeaponDefinition def) {
-		return reload(level, player, stack, def, -1);
+	public static boolean reload(ServerLevel level, ServerPlayer player, GunState gun, WeaponDefinition def) {
+		return reload(level, player, gun, def, -1);
 	}
 
 	/**
-	 * Refills the magazine from the weapon's own reserve.
+	 * Refills the magazine from the gun's own reserve.
 	 *
 	 * <p>PLAN.md section 8.5: reserves are per weapon, the sidearm never runs out.
 	 * A reload draws only the <em>missing</em> rounds, so a partial magazine is
@@ -167,43 +184,72 @@ public final class WeaponActions {
 	 * <p>Finite reserves supply as many rounds as remain. No rounds are created
 	 * when the reserve runs short.
 	 *
-	 * @param slot the combat weapon slot ({@code -1} for the held-item path)
+	 * @param slot the combat weapon slot ({@code -1} for direct/debug calls)
 	 */
-	public static boolean reload(ServerLevel level, ServerPlayer player, ItemStack stack, WeaponDefinition def,
+	public static boolean reload(ServerLevel level, ServerPlayer player, GunState gun, WeaponDefinition def,
 			int slot) {
+		return reload(level, player, gun, def, slot, false);
+	}
+
+	static boolean reload(ServerLevel level, ServerPlayer player, GunState gun, WeaponDefinition def,
+			int slot, boolean singleShell) {
+		if (gun == null || gun.isEmpty() || def == null || !gun.model().equals(def.id())) return false;
+		if (!sameGunInSlot(player, gun, slot)) return false;
 		if (EmergencyTreatment.busy(player) || CombatEating.isEating(player)) return false;
+		if (CombatState.isActive(player.getUUID()) && ActionGate.actionsLocked(player)) return false;
 		WeaponDefinition.Mc mc = def.mc();
-		var effects = AttachmentEffects.resolve(player, def.id(), WeaponAttachments.of(stack));
+		var effects = AttachmentEffects.resolve(player, def.id(), WeaponAttachments.of(gun));
 		if (ExclusiveSidearms.REVOLVE.equals(def.id()) || (ExclusiveSidearms.CAMERA.equals(def.id())
-				&& (slot != WeaponLoadout.SIDEARM || !ExclusiveSidearms.isOwner(Profiles.get(player).active, stack)))) {
+				&& (slot != WeaponLoadout.SIDEARM || !ExclusiveSidearms.isOwner(Profiles.get(player).active, gun)))) {
 			player.sendSystemMessage(Component.literal("双左轮自动回弹，无法主动换弹"));
 			return false;
 		}
-		if (!normalizeMagazine(player, stack, def)) return false;
-		int rounds = stack.getOrDefault(G2Components.MAGAZINE, 0);
-		int capacity = effects.magazineCapacity(player, mc.magazine());
-		if (rounds >= capacity) {
+		int before = gun.magazine();
+		if (!normalizeMagazine(player, gun, def)) return false;
+		int rounds = gun.magazine();
+		int capacity = reloadCapacity(player, gun, effects);
+		if (before != rounds || rounds >= capacity) {
 			player.sendSystemMessage(Component.literal("弹匣已满（" + rounds + "/" + capacity + "）"));
 			return false;
 		}
-		if (!topUp(player, stack, def, slot)) {
+		// Completing a reload re-checks the owner, slot and gun instance before
+		// moving any rounds, so a stale action can never replenish a gun that left.
+		if (!sameGunInSlot(player, gun, slot)) return false;
+		if (ExclusiveSidearms.isExclusiveWeapon(def.id())
+				&& (slot != WeaponLoadout.SIDEARM
+						|| !ExclusiveSidearms.isOwner(Profiles.get(player).active, gun))) return false;
+		if (!topUp(player, gun, def, slot, singleShell)) {
 			return false;
 		}
-		int ticks = reloadTicks(player, mc, effects);
-		if (ticks > 0) {
-			player.getCooldowns().addCooldown(stack, ticks);
-		}
-		level.playSound(null, player.blockPosition(), SoundEvents.ITEM_PICKUP, SoundSource.PLAYERS, 0.7f, 0.8f);
 		// The same bus entry as a shot (S5, D94), with the factor left at exactly 1.0:
 		// a muzzle suppressor quiets the report of a shot, not the magazine going in.
 		// The reload is therefore *not* suppressed in this slice — recorded as DEFERRED
 		// in D94 so a later stealth/audio pass has one place to change.
 		NoiseBus.emit(level, NoiseEvent.ofPlayer(player, NoiseKind.RELOAD, 0.5));
-		ShootingPassives.onReloadCompleted(player);
+		// Repeated insertions belong to one reload. Only the last shell earns the passive.
+		if (!singleShell || !canInsertShell(player, gun, slot)) ShootingPassives.onReloadCompleted(player);
 		return true;
 	}
 
-	/** Server-authoritative reload cooldown for tests and the reload path. */
+	static boolean canInsertShell(ServerPlayer player, GunState gun, int slot) {
+		if (!"shotgun".equals(gun.model())) return false;
+		var effects = AttachmentEffects.resolve(player, gun.model(), gun.attachments());
+		return gun.magazine() < reloadCapacity(player, gun, effects)
+				&& (player.getAbilities().instabuild || WeaponReserve.unlimited(gun.definition(), slot, gun)
+						|| WeaponReserve.of(gun) > 0);
+	}
+
+	// The stored count includes the chamber. Empty reloads load only a magazine.
+	static int reloadCapacity(ServerPlayer player, GunState gun, AttachmentEffects effects) {
+		int base = effects.magazineCapacity(player, gun.definition().mc().magazine());
+		return base + (gun.magazine() > 0 && hasChamber(gun) ? 1 : 0);
+	}
+
+	private static boolean hasChamber(GunState gun) {
+		return !"shotgun".equals(gun.model()) && !ExclusiveSidearms.isExclusiveWeapon(gun.model());
+	}
+
+	/** Base time for a tactical reload, before the empty-weapon action. */
 	public static int reloadTicks(ServerPlayer player, WeaponDefinition.Mc mc, AttachmentEffects effects) {
 		if (mc.reloadTicks() <= 0) {
 			return 0;
@@ -224,57 +270,72 @@ public final class WeaponActions {
 	 * the existing magazine stock untouched so firing is not blocked and no round
 	 * is swallowed. Reload still stops at the current capacity.
 	 */
-	static boolean normalizeMagazine(ServerPlayer player, ItemStack stack, WeaponDefinition def) {
-		int rounds = stack.getOrDefault(G2Components.MAGAZINE, 0);
-		int capacity = AttachmentEffects.resolve(player, def.id(), WeaponAttachments.of(stack))
+	static boolean normalizeMagazine(ServerPlayer player, GunState gun, WeaponDefinition def) {
+		int rounds = gun.magazine();
+		int capacity = AttachmentEffects.resolve(player, def.id(), WeaponAttachments.of(gun))
 				.magazineCapacity(player, def.mc().magazine());
-		if (rounds <= capacity) return rounds >= 0;
+		if (rounds <= capacity || (hasChamber(gun) && rounds == capacity + 1)) return rounds >= 0;
+		if (WeaponReserve.unlimited(def, gun.equippedSlot(), gun)) {
+			gun.setMagazine(capacity);
+			return true;
+		}
 		int surplus = rounds - capacity;
-		if (surplus > WeaponReserve.capacity(player, def, stack) - WeaponReserve.of(stack)) return true;
-		WeaponReserve.set(stack, WeaponReserve.of(stack) + surplus);
-		stack.set(G2Components.MAGAZINE, capacity);
+		if (surplus > WeaponReserve.capacity(player, def, gun) - WeaponReserve.of(gun)) return true;
+		WeaponReserve.set(gun, WeaponReserve.of(gun) + surplus);
+		gun.setMagazine(capacity);
 		return true;
 	}
 
 	/**
 	 * Moves the missing rounds from the reserve into the magazine.
 	 *
-	 * <p>Checks the whole transaction before touching the stack, so a failed reload
+	 * <p>Checks the whole transaction before touching the gun, so a failed reload
 	 * leaves the magazine and the reserve exactly as they were.
 	 */
-	private static boolean topUp(ServerPlayer player, ItemStack stack, WeaponDefinition def,
-			int slot) {
-		WeaponDefinition.Mc mc = def.mc();
-		var effects = AttachmentEffects.resolve(player, def.id(), WeaponAttachments.of(stack));
+	private static boolean topUp(ServerPlayer player, GunState gun, WeaponDefinition def,
+			int slot, boolean singleShell) {
+		var effects = AttachmentEffects.resolve(player, def.id(), WeaponAttachments.of(gun));
 		boolean creative = player.getAbilities().instabuild;
-		int rounds = stack.getOrDefault(G2Components.MAGAZINE, 0);
-		int capacity = effects.magazineCapacity(player, mc.magazine());
-		int needed = capacity - rounds;
-		if (rounds == 0 && WeaponReserve.unlimited(def, slot) && WeaponReserve.of(stack) == 0) {
-			WeaponReserve.select(stack, AmmoKind.DEF);
+		int rounds = gun.magazine();
+		int capacity = reloadCapacity(player, gun, effects);
+		int needed = singleShell ? 1 : capacity - rounds;
+		if (rounds == 0 && WeaponReserve.unlimited(def, slot) && WeaponReserve.of(gun) == 0) {
+			WeaponReserve.select(gun, AmmoKind.DEF);
 		}
-		boolean unlimited = WeaponReserve.unlimited(def, slot, stack);
-		if (!creative && !unlimited && WeaponReserve.of(stack) > 0)
-			needed = Math.min(needed, WeaponReserve.of(stack));
+		boolean unlimited = WeaponReserve.unlimited(def, slot, gun);
+		if (!creative && !unlimited && WeaponReserve.of(gun) > 0)
+			needed = Math.min(needed, WeaponReserve.of(gun));
 
 		// A creative player reloads for free, exactly like an unlimited reserve.
-		if (creative || unlimited) {
-			stack.set(G2Components.MAGAZINE, capacity);
-			player.sendOverlayMessage(Component.literal(
-					"已换弹 " + capacity + "/" + capacity + "  " + WeaponReserve.describe(player, def, stack, slot)));
-			return true;
-		}
-
-		if (WeaponReserve.of(stack) < needed) {
+		if (!creative && !unlimited && WeaponReserve.of(gun) < needed) {
 			player.sendSystemMessage(Component.literal("备弹不足：需要 " + needed
-					+ "，持有 " + WeaponReserve.of(stack)));
+					+ "，持有 " + WeaponReserve.of(gun)));
 			return false;
 		}
-		WeaponReserve.set(stack, WeaponReserve.of(stack) - needed);
-		stack.set(G2Components.MAGAZINE, rounds + needed);
+		if (!creative && !unlimited) WeaponReserve.set(gun, WeaponReserve.of(gun) - needed);
+		gun.setMagazine(rounds + needed);
 		player.sendOverlayMessage(Component.literal("已换弹 " + (rounds + needed) + "/" + capacity
-				+ "  " + WeaponReserve.describe(player, def, stack, slot)));
+				+ "  " + WeaponReserve.describe(player, def, gun, slot)));
 		return true;
+	}
+
+	/**
+	 * True when {@code slot} is a direct call (negative) or the loadout slot still
+	 * references this exact gun instance. A stale action must not fire or refill a
+	 * gun that has already moved away.
+	 */
+	private static boolean sameGunInSlot(ServerPlayer player, GunState gun, int slot) {
+		if (slot < 0) {
+			return true;
+		}
+		if (slot >= WeaponLoadout.SIZE) {
+			return false;
+		}
+		GunState current = Profiles.get(player).loadout.get(slot);
+		if (current == gun) {
+			return true;
+		}
+		return !current.isEmpty() && gun.id() != null && gun.id().equals(current.id());
 	}
 
 	static float ammoDamage(ServerPlayer player, AmmoKind ammo) {

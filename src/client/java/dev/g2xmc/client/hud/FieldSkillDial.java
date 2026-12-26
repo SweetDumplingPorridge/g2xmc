@@ -1,104 +1,133 @@
 package dev.g2xmc.client.hud;
 
+import dev.g2xmc.character.Characters;
+import dev.g2xmc.client.ClientProfile;
+import dev.g2xmc.client.ShoulderCamera;
+import dev.g2xmc.client.MotionView;
 import java.util.ArrayList;
 import java.util.List;
-
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 
-/** Two nested pixel arcs at the foot of the first-person field HUD. */
+/** Two presentations of the same skill clocks. Geometry is rasterized once into horizontal spans. */
 final class FieldSkillDial {
-	static final int RADIUS = 28;
+	private static final List<Span> ARC = layout(true);
+	private static final List<Span> RING = layout(false);
+	private static final int GOLD = 0xFFF4BF56;
+	private static final int VIOLET = 0xFFDD95EB;
 
-	private static final int INNER_SEGMENTS = 13;
-	private static final int UNDERLAY = 0xB9111822;
-	private static final int OUTER_DORMANT = 0xFF695934;
-	private static final int COOLING = 0xFF483D59;
-	private static final int SKILL_FILL = 0xFFC68BD8;
-	private static final int FRAME = 0xD3AFAFA3;
-	private static final int LABEL = 0xFFE8E4D1;
+	private FieldSkillDial() {}
 
-	private static final List<Span> OUTER = ring(RADIUS, 4, 17);
-	private static final List<Span> INNER = ring(22, 3, INNER_SEGMENTS);
-	private static final List<Span> KEYLINE = ring(17, 1, 1);
-	private static final List<Span> SECOND_KEYLINE = ring(15, 1, 1);
-
-	private FieldSkillDial() {
+	static boolean ultra(Characters.Def operator) {
+		if (operator == null || operator.skills().size() < 2) return false;
+		String id = operator.skills().get(1);
+		return ClientProfile.isUnlocked(id) && SkillCooldownState.remainingSeconds(id) == 0;
 	}
 
-	/**
-	 * Draws from baseline - {@link #RADIUS} through baseline, centered on cx.
-	 * The violet ring tracks recovery towards readiness; non-finite progress paints no fill.
-	 * The muted gold ring reserves the ultimate position visually; it deliberately
-	 * has no charge, ticks, or number until ultimate state is available to the client.
-	 */
-	static void render(GuiGraphicsExtractor g, Font font, int cx, int baseline,
-			double skillProgress, String centerLabel) {
-		int ready = Double.isFinite(skillProgress)
-				? (int) Math.floor(Math.max(0.0, Math.min(1.0, skillProgress)) * INNER_SEGMENTS) : 0;
-		for (Span span : OUTER) {
-			draw(g, cx, baseline, span, OUTER_DORMANT);
-		}
-		for (Span span : INNER) {
-			draw(g, cx, baseline, span, span.segment() < ready ? SKILL_FILL : COOLING);
-		}
-		for (Span span : KEYLINE) {
-			draw(g, cx, baseline, span, FRAME);
-		}
-		for (Span span : SECOND_KEYLINE) {
-			draw(g, cx, baseline, span, UNDERLAY);
-		}
-		g.fill(cx - 33, baseline - 1, cx - 17, baseline, FRAME);
-		g.fill(cx + 17, baseline - 1, cx + 33, baseline, FRAME);
+	private static double fraction(Characters.Def operator, int slot) {
+		if (operator == null || operator.skills().size() <= slot) return 0;
+		String id = operator.skills().get(slot);
+		return ClientProfile.isUnlocked(id) ? SkillCooldownState.readyFraction(id) : 0;
+	}
 
-		int width = font.width(centerLabel);
-		if (width > 0 && width <= 26) {
-			g.text(font, centerLabel, cx - width / 2, baseline - 9, LABEL, true);
+	static void render(GuiGraphicsExtractor g, Font font, Minecraft mc, int width, int height, Characters.Def operator) {
+		float partial = mc.getDeltaTracker().getGameTimeDeltaPartialTick(false);
+		var frame = MotionView.frame(mc.player.getId(), partial);
+		if (frame != null && (frame.boosted() || frame.suit())) {
+			duration(g, font, width, height, frame);
+			return;
+		}
+		boolean first = ShoulderCamera.firstPerson() || !mc.gameRenderer.mainCamera().isDetached();
+		int x = width / 2, y = height * 82 / 100;
+		if (first) {
+			int span = width / 4;
+			for (int side = -1; side <= 1; side += 2) {
+				for (int i = 22; i < span; i += 3) {
+					int d = (i * i * 12) / (span * span);
+					int a = x + side * i;
+					g.fill(a - 1, y + d, a + 2, y + d + 1, 0x8AE2E3DF);
+				}
+			}
+		} else {
+			var back = mc.player.getPosition(partial).add(0, mc.player.isCrouching() ? 1 : 1.24, 0);
+			var projected = mc.gameRenderer.projectPointToScreen(back);
+			int side = ShoulderCamera.left() ? 1 : -1;
+			x = Math.clamp((int) Math.round((1 + projected.x) * width / 2) + side * 18, 25, width - 25);
+			y = Math.clamp((int) Math.round((1 - projected.y) * height / 2), 48, height - 40);
+			if (Math.abs(x - width / 2) < 44 && Math.abs(y - height / 2) < 35) x = width / 2 + side * 48;
+		}
+		double skill = fraction(operator, 0), ultimate = fraction(operator, 1);
+		for (var span : first ? ARC : RING) {
+			int color = switch (span.band) {
+				case 2 -> span.fraction <= ultimate ? GOLD : 0x764B3820;
+				case 1 -> span.fraction <= skill ? VIOLET : 0x84583D62;
+				case 0 -> 0xB5C1C3BA;
+				default -> 0x72101921;
+			};
+			g.fill(x + span.from, y + span.y, x + span.to, y + span.y + 1, color);
+		}
+		if (ultra(operator)) {
+			g.pose().pushMatrix();
+			g.pose().translate((float) x, (float) y);
+			float scale = first ? 1 : .9f;
+			g.pose().scale(scale, scale);
+			g.text(font, "ULTRA", -font.width("ULTRA") / 2, -4, 0xFFFFF3D8, true);
+			g.pose().popMatrix();
 		}
 	}
 
-	private static void draw(GuiGraphicsExtractor g, int cx, int baseline, Span span, int color) {
-		g.fill(cx + span.x0(), baseline + span.y(), cx + span.x1(), baseline + span.y() + 1, color);
+	// This clock measures the active effect. Its duration comes from the server after stat scaling.
+	private static void duration(GuiGraphicsExtractor g, Font font, int width, int height, MotionView.Frame frame) {
+		float ticks = Math.max(0, frame.sceneTicks() - frame.age());
+		double remaining = ticks / Math.max(1, frame.sceneTicks());
+		int x = width / 2 + 48;
+		int y = height / 2 + 18;
+		if (frame.boosted()) {
+			for (int i = 0; i < 12; i++) {
+				int color = (42 - 3 * i) << 24 | 0xff6220;
+				g.fill(i, i, width - i, i + 1, color);
+				g.fill(i, height - i - 1, width - i, height - i, color);
+				g.fill(i, i + 1, i + 1, height - i - 1, color);
+				g.fill(width - i - 1, i + 1, width - i, height - i - 1, color);
+			}
+		}
+		for (var s : RING) {
+			if (s.band == 1) continue;
+			int color = s.band == 2 ? (s.fraction <= remaining ? 0xfffdfbea : 0x66474747) : 0x7519242b;
+			g.fill(x + s.from, y + s.y, x + s.to, y + s.y + 1, color);
+		}
+		int tenths = (int) Math.ceil(ticks / 2);
+		String value = tenths < 1000 ? tenths / 10 + "." + tenths % 10 : Integer.toString(tenths / 10);
+		g.text(font, value, x - font.width(value) / 2, y - 4, 0xffffffff, true);
 	}
 
-	/** Rasterize at pixel centres, once, into runs. This keeps curves round without one draw per pixel. */
-	private static List<Span> ring(int radius, int thickness, int segments) {
+	private record Span(int y, int from, int to, int band, double fraction) {}
+
+	private static List<Span> layout(boolean first) {
+		int radius = first ? 40 : 20;
 		List<Span> spans = new ArrayList<>();
-		for (int y = -radius; y < 0; y++) {
-			int previous = -1;
-			int start = -radius;
+		for (int y = -radius; y < (first ? 0 : radius); y++) {
+			int last = -1, start = 0;
 			for (int x = -radius; x <= radius; x++) {
-				int next = segment(x, y, radius, thickness, segments);
-				if (next == previous) {
-					continue;
+				double dx = x + .5, dy = (y + .5) * (first ? 1.8 : 1);
+				double r = Math.hypot(dx, dy) / radius;
+				int band = r > 1 ? -1 : r > .86 ? 2 : r > .81 ? -1 : r > .69 ? 1
+						: r > .60 ? -1 : r > .54 ? 0 : 3;
+				int key = band * 100;
+				if (band == 1 || band == 2) {
+					double angle = first ? Math.atan2(-dy, -dx) / Math.PI
+							: (Math.atan2(dx, -dy) / (Math.PI * 2) + 1) % 1;
+					double segment = angle * (band == 1 ? 12 : 20);
+					if (segment % 1 < .08) key = -1;
+					else key += (int) segment;
 				}
-				if (previous >= 0) {
-					spans.add(new Span(start, x, y, previous));
-				}
+				if (last == key) continue;
+				if (last >= 0) spans.add(new Span(y, start, x, last / 100, (last % 100 + .5) / (last / 100 == 1 ? 12 : 20)));
+				last = key;
 				start = x;
-				previous = next;
 			}
 		}
 		return List.copyOf(spans);
-	}
-
-	private static int segment(int x, int y, int radius, int thickness, int segments) {
-		double px = x + 0.5;
-		double py = -y - 0.5;
-		double squaredDistance = px * px + py * py;
-		int innerRadius = radius - thickness;
-		if (squaredDistance < innerRadius * innerRadius || squaredDistance >= radius * radius) {
-			return -1;
-		}
-		double arc = Math.atan2(py, -px) * segments / Math.PI;
-		int segment = (int) arc;
-		double offset = arc - segment;
-		if ((segment > 0 && offset < 0.1) || (segment < segments - 1 && offset > 0.9)) {
-			return -1;
-		}
-		return segment;
-	}
-
-	private record Span(int x0, int x1, int y, int segment) {
 	}
 }

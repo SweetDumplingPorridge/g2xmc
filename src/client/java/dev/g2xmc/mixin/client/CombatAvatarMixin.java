@@ -1,0 +1,82 @@
+package dev.g2xmc.mixin.client;
+
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.math.Axis;
+import dev.g2xmc.client.CombatHands;
+import dev.g2xmc.client.MotionView;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.model.HumanoidModel;
+import net.minecraft.client.renderer.entity.player.AvatarRenderer;
+import net.minecraft.client.renderer.entity.state.AvatarRenderState;
+import net.minecraft.world.entity.Avatar;
+import net.minecraft.world.item.ItemDisplayContext;
+import net.minecraft.world.item.ItemStack;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+
+@Mixin(AvatarRenderer.class)
+abstract class CombatAvatarMixin {
+	// Vanilla prepares both held layers here. Keep the snapshot on the render state, never the entity.
+	@Inject(method = "extractRenderState(Lnet/minecraft/world/entity/Avatar;Lnet/minecraft/client/renderer/entity/state/AvatarRenderState;F)V", at = @At("TAIL"))
+	private void g2xmc$weapon(Avatar player, AvatarRenderState state, float partial, CallbackInfo ci) {
+		var frame = MotionView.frame(player.getId(), partial);
+		state.setData(CombatHands.POSE, frame);
+		if (frame == null) return;
+		state.attackTime = 0;
+		state.leftArmPose = state.rightArmPose = HumanoidModel.ArmPose.EMPTY;
+		state.leftHandItemState.clear();
+		state.rightHandItemState.clear();
+		state.leftHandItemStack = ItemStack.EMPTY;
+		state.rightHandItemStack = CombatHands.model(frame.heldModel());
+		Minecraft.getInstance().getItemModelResolver().updateForLiving(state.rightHandItemState,
+				state.rightHandItemStack, ItemDisplayContext.THIRD_PERSON_RIGHT_HAND, player);
+		if (frame.paired()) {
+			state.leftHandItemStack = state.rightHandItemStack;
+			Minecraft.getInstance().getItemModelResolver().updateForLiving(state.leftHandItemState,
+					state.leftHandItemStack, ItemDisplayContext.THIRD_PERSON_LEFT_HAND, player);
+		}
+		if (frame.slide() > 0 || frame.roll() < 1) {
+			state.swimAmount = 0;
+			state.isVisuallySwimming = false;
+		}
+	}
+
+	@Inject(method = "setupRotations(Lnet/minecraft/client/renderer/entity/state/AvatarRenderState;Lcom/mojang/blaze3d/vertex/PoseStack;FF)V", at = @At("TAIL"))
+	private void g2xmc$body(AvatarRenderState state, PoseStack pose, float yaw, float scale, CallbackInfo ci) {
+		var frame = state.getData(CombatHands.POSE);
+		if (frame == null) return;
+		if (!frame.strike().isEmpty() && frame.roll() >= 1) {
+			float drive = frame.weight() * (frame.jab() ? .45f : frame.cut());
+			pose.translate(0, -.14 * drive, -.32 * drive);
+			pose.mulPose(Axis.YP.rotationDegrees((frame.cut() - .5f) * frame.direction()
+					* frame.weight() * (frame.strike().equals("trident") ? 158 : 98)));
+		}
+		if (frame.sweep()) {
+			pose.mulPose(Axis.YP.rotationDegrees(frame.turn()));
+			return;
+		}
+		if (frame.spinning()) {
+			// LivingEntityRenderer already applied 180 - body yaw. Align local Z with the
+			// accepted horizontal dash vector, even if the player turns to look sideways.
+			pose.translate(0, .92, 0);
+			pose.mulPose(Axis.YP.rotationDegrees(yaw - frame.dashYaw()));
+			pose.mulPose(Axis.ZP.rotationDegrees(frame.spin()));
+			pose.translate(0, -.92, 0);
+			return;
+		}
+		if (frame.intro() < 1) {
+			float lift = (float) Math.sin(frame.intro() * Math.PI);
+			pose.translate(0, .24 * lift, 0);
+			pose.mulPose(Axis.YP.rotationDegrees(-32 * lift));
+		}
+		float roll = frame.escape() ? frame.castPhase() : frame.roll();
+		if (roll < 1) {
+			pose.translate(0, .87 - .16 * Math.sin(roll * Math.PI), 0);
+			pose.mulPose(Axis.XP.rotationDegrees((frame.escape() ? 360 : -360) * roll));
+			pose.translate(0, -.87, 0);
+		}
+		pose.translate(0, -.59 * frame.slide(), 0);
+	}
+}

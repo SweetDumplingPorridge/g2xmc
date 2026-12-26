@@ -89,8 +89,9 @@ public final class ArmorStationActionsGameTest {
 			helper.assertFalse(WorkstationActions.apply(player, kind, repair), "already repaired");
 			profile.tech = 100;
 			WorkstationGameTest.setAdmin(helper, player, false);
-			helper.assertFalse(WorkstationActions.apply(player, kind, level), "ordinary player");
-			helper.assertTrue(profile.tech == 100, "refused purchase preserves research");
+			helper.assertTrue(WorkstationActions.apply(player, kind, level), "ordinary player purchase");
+			helper.assertTrue(state.level == 6 && profile.tech == 0,
+					"ordinary purchase applies and charges once");
 		} finally {
 			WorkstationGameTest.release(helper, player);
 		}

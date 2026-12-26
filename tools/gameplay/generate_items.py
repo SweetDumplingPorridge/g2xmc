@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate the 1516-row item data table and placeholder resources.
+"""Generate the 1516-row item data table and inventory resources.
 
 Inputs (all committed):
   tools/gameplay/decoded/item_tables.json       decoded equipment/use/misc/upgrade_mods
@@ -460,19 +460,62 @@ def _validate_placeholder_models(items, models_dir):
             raise ValueError(f"placeholder model is missing: {path}")
 
 
+# Magic potions have only two display names for 46 different bottles.
+# Palette follows the liquid in sheet 10, keyed by global_id, never by name.
+POTION_COLORS = (
+    0x9BD51E, 0x46DB0F, 0x9CF333, 0x98E425, 0xA8E814, 0x2072F4, 0xBCDE30,
+    0xEA69CF, 0x32ADF8, 0xD82619, 0xFFC417, 0xEB4963, 0x8655DA, 0x9BDD34,
+    0xEC3241, 0x98EC32, 0xEE8A16, 0x4179EB, 0x91E937, 0x9F3CCB, 0xF253D2,
+    0xE33E49, 0x52E876, 0xED902A, 0xBC6B10, 0xE42420, 0x31DE43, 0xF4AB16,
+    0x50D6F6, 0xFB2729, 0xB7E44F, 0x68E714, 0xEA9B19, 0x2174E8, 0xEC2552,
+    0xFFC31B, 0x10AEBB, 0x45CA23, 0x71ED18, 0x49E30D, 0xC83269, 0xF8B41D,
+    0x15D6CF, 0xE5241C, 0x307CE9, 0xDA7710,
+)
+# Universal, weapon, armour, accessory. Scroll grade also changes the silhouette.
+PART_COLORS = {
+    "普通强化部件": (0xBFC1C5, 0xF17B69, 0x70ABEF, 0xF5D263),
+    "精良强化部件": (0xFFFFFF, 0xFFB096, 0x82F3FF, 0xFFF18F),
+    "低阶附魔卷轴": (0xFFFFFF, 0xFF9292, 0x94C7FF, 0xFFE878),
+    "高阶附魔卷轴": (0xFFFFFF, 0xFF7777, 0x78E3FF, 0xFFD955),
+}
+
+
+def inventory_tint(item):
+    uid = item["global_id"]
+    if 1247 <= uid <= 1292 and item["section"] == "misc":
+        return POTION_COLORS[uid - 1247]
+    if item["section"] == "upgrade_mods":
+        family, _, effect = item["name"].partition("：")
+        usage = effect.split("（")[-1].removesuffix("）")
+        return PART_COLORS[family][("通用", "武器类", "防具类", "饰品类").index(usage)]
+    return None
+
+
 def definition_for(item):
     section = item.get("section")
     if section not in SECTION_PLACEHOLDER_MODEL:
         raise ValueError(f"unknown item section: {section!r}")
-    return {
-        "model": {
-            "type": "minecraft:model",
-            "model": f"g2xmc:item/{item['id']}",
-        }
-    }
+    model = {"type": "minecraft:model", "model": f"g2xmc:item/{item['id']}"}
+    tint = inventory_tint(item)
+    if tint is not None:
+        model["tints"] = [{"type": "minecraft:constant", "value": tint}]
+    return {"model": model}
 
 
 def model_for(item):
+    texture = None
+    if item["section"] == "equipment" and 1 <= item["global_id"] <= 6:
+        texture = item["id"]
+    elif item["section"] == "upgrade_mods":
+        if "附魔卷轴" in item["name"]:
+            texture = "scroll_small" if item["name"].startswith("低阶") else "scroll_large"
+        else:
+            return {"parent": "minecraft:item/netherite_upgrade_smithing_template"}
+    elif inventory_tint(item) is not None:
+        return {"parent": "minecraft:item/potion"}
+    if texture:
+        return {"parent": "minecraft:item/generated",
+                "textures": {"layer0": "g2xmc:item/catalogue/" + texture}}
     return {"parent": f"g2xmc:item/{SECTION_PLACEHOLDER_MODEL[item['section']]}"}
 
 

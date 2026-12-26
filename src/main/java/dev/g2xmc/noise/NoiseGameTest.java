@@ -1,5 +1,7 @@
 package dev.g2xmc.noise;
 
+import dev.g2xmc.combat.GunState;
+
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -106,13 +108,13 @@ public final class NoiseGameTest {
 		return counting;
 	}
 
-	private static ItemStack gun(WeaponAttachments attachments, int magazine) {
-		ItemStack stack = new ItemStack(G2Items.LIGHT_PISTOL);
-		stack.set(G2Components.MAGAZINE, magazine);
+	private static GunState gun(WeaponAttachments attachments, int magazine) {
+		GunState gun = GunState.create(GUN);
+		gun.setMagazine(magazine);
 		if (!attachments.isEmpty()) {
-			stack.set(G2Components.ATTACHMENTS, attachments);
+			gun.setAttachments(attachments);
 		}
-		return stack;
+		return gun;
 	}
 
 	private static WeaponAttachments suppressed() {
@@ -209,7 +211,7 @@ public final class NoiseGameTest {
 		WeaponDefinition definition = GameplayData.weapon(GUN);
 		WeaponDefinition.Mc mc = definition.mc();
 
-		ItemStack bare = gun(WeaponAttachments.EMPTY, mc.magazine() - 1);
+		GunState bare = gun(WeaponAttachments.EMPTY, mc.magazine() - 1);
 		dev.g2xmc.combat.WeaponReserve.set(bare, 9);
 		helper.assertTrue(WeaponActions.reload(helper.getLevel(), player, bare, definition),
 				"a partly empty gun must reload");
@@ -225,7 +227,7 @@ public final class NoiseGameTest {
 				"the reload radius must stay the placeholder's 2.4, was " + reload.radius());
 		double bareRadius = reload.radius();
 
-		ItemStack suppressedGun = gun(suppressed(), mc.magazine() - 1);
+		GunState suppressedGun = gun(suppressed(), mc.magazine() - 1);
 		dev.g2xmc.combat.WeaponReserve.set(suppressedGun, 9);
 		helper.assertTrue(WeaponActions.reload(helper.getLevel(), player, suppressedGun, definition),
 				"a suppressed gun must still reload");

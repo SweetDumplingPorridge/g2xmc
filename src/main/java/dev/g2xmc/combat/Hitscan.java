@@ -3,6 +3,7 @@ package dev.g2xmc.combat;
 import java.util.List;
 
 import dev.g2xmc.G2xmc;
+import dev.g2xmc.data.GameplayData;
 import dev.g2xmc.noise.NoiseBus;
 import dev.g2xmc.noise.NoiseEvent;
 import dev.g2xmc.noise.NoiseKind;
@@ -12,8 +13,6 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.sounds.SoundEvents;
-import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageType;
 import net.minecraft.world.entity.LivingEntity;
@@ -38,6 +37,12 @@ public final class Hitscan {
 	/** Damage type for the armour-ignoring part; registered from data/g2xmc/damage_type. */
 	public static final ResourceKey<DamageType> AP_DAMAGE_TYPE = ResourceKey.create(
 			Registries.DAMAGE_TYPE, G2xmc.id("gunshot_ap"));
+
+	private static double falloff(double distance, double effective, double max, double minimum) {
+		if (distance <= effective) return 1;
+		if (max <= effective) return minimum;
+		return 1.0 - Math.clamp((distance - effective) / (max - effective), 0, 1) * (1.0 - minimum);
+	}
 
 	private Hitscan() {
 	}
@@ -80,11 +85,27 @@ public final class Hitscan {
 
 	public static boolean fire(ServerPlayer player, float damage, double range, double noise, double noiseMultiplier,
 			double spreadDegrees, double armourPierce, AmmoKind ammo, double critBonus, double critDamage) {
+		return resolve(player, damage, range, range, 1.0, noise, noiseMultiplier, spreadDegrees, armourPierce,
+				ammo, critBonus, critDamage);
+	}
+
+	public static boolean fireWithFalloff(ServerPlayer player, float damage, double baseRange, double noise,
+			double noiseMultiplier, double spreadDegrees, double armourPierce, AmmoKind ammo, double critBonus,
+			double critDamage) {
+		GameplayData.RangeModel model = GameplayData.rangeModel();
+		return resolve(player, damage, model.effectiveRange(baseRange), baseRange, model.farFalloffMin(), noise,
+				noiseMultiplier, spreadDegrees, armourPierce, ammo, critBonus, critDamage);
+	}
+
+	private static boolean resolve(ServerPlayer player, float damage, double effectiveRange, double maxRange,
+			double farFalloffMin, double noise, double noiseMultiplier, double spreadDegrees, double armourPierce,
+			AmmoKind ammo, double critBonus, double critDamage) {
 		ServerLevel level = (ServerLevel) player.level();
 		Vec3 eye = player.getEyePosition();
 		Vec3 look = applySpread(player, player.getLookAngle(), spreadDegrees);
-		Vec3 end = level.clip(new ClipContext(eye, eye.add(look.scale(range)),
-				ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player)).getLocation();
+		var blockHit = level.clip(new ClipContext(eye, eye.add(look.scale(maxRange)),
+				ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player));
+		Vec3 end = blockHit.getLocation();
 
 		// Broad phase only: the inflated box may include entities the ray never
 		// crosses, so the hit test below decides. Keeping the inflation means a
@@ -100,7 +121,7 @@ public final class Hitscan {
 		LivingEntity target = null;
 		Vec3 hit = null;
 		double nearest = Double.MAX_VALUE;
-		double maxRangeSqr = range * range;
+		double maxRangeSqr = maxRange * maxRange;
 		for (LivingEntity candidate : candidates) {
 			Vec3 point = candidate.getBoundingBox().clip(eye, end).orElse(null);
 			if (point == null) {
@@ -131,7 +152,10 @@ public final class Hitscan {
 			boolean backstab = CriticalHit.backstabMultiplier(target, player.position()) > 1.0;
 			double multiplier = CriticalHit.multiplier(crit, backstab, CriticalHit.critDamageBonus(player) + critDamage
 					+ dev.g2xmc.talent.TalentModifiers.effect(player, "s12_shooting_Crit_DMG_gain%"));
-			float dealt = dev.g2xmc.skill.NueKit.againstBoss(player, target, (float) (damage * multiplier));
+			double hitDistance = Math.sqrt(nearest);
+			double falloff = falloff(hitDistance, effectiveRange, maxRange, farFalloffMin);
+			float dealt = dev.g2xmc.skill.NueKit.againstBoss(player, target,
+					(float) (damage * multiplier * falloff));
 			boolean landed = applyDamage(level, player, target, dealt, armourPierce);
 			if (landed) {
 				ShootingPassives.onBulletHit(player);
@@ -145,6 +169,9 @@ public final class Hitscan {
 			G2xmc.LOGGER.debug("hitscan hit {} crit={} (weak={}) backstab={} x{} = {}",
 					target.getName().getString(), crit, weakPoint, backstab, multiplier,
 					damage * multiplier);
+		} else {
+			dev.g2xmc.block.NecromorphSpawnerBlockEntity.strike(player, blockHit,
+					damage * falloff(eye.distanceTo(end), effectiveRange, maxRange, farFalloffMin));
 		}
 
 		// Tracer particles from the muzzle towards the aim point.
@@ -156,8 +183,6 @@ public final class Hitscan {
 			level.sendParticles(ParticleTypes.END_ROD, x, y, z, 1, 0, 0, 0, 0);
 		}
 
-		level.playSound(null, player.blockPosition(), SoundEvents.GENERIC_EXPLODE.value(), SoundSource.PLAYERS,
-				0.35f, 2.0f);
 		// The single bus entry for a gunshot (S5, D94). The muzzle factor travels in
 		// the event, so a suppressed and an unsuppressed shot are the same event with
 		// a different field — not two call paths with different arithmetic.

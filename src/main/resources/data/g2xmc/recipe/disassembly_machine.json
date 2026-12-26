@@ -1,0 +1,13 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "g2xmc:facility_frame",
+    "minecraft:shears",
+    "minecraft:hopper"
+  ],
+  "result": {
+    "id": "g2xmc:disassembly_machine",
+    "count": 1
+  }
+}

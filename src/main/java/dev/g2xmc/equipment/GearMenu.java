@@ -1,7 +1,7 @@
 package dev.g2xmc.equipment;
 
 import dev.g2xmc.G2xmc;
-import dev.g2xmc.command.G2Permissions;
+
 import net.fabricmc.fabric.api.menu.v1.ExtendedMenuProvider;
 import net.fabricmc.fabric.api.menu.v1.ExtendedMenuType;
 import net.minecraft.core.Registry;
@@ -30,7 +30,7 @@ import net.minecraft.world.level.Level;
  * closing or reopening the menu never duplicates or loses a stack.
  *
  * <p>Original menu art and any missing original interaction rules are absent;
- * this is a Minecraft-adapted, operator-only experimental menu.
+ * this is a Minecraft-adapted menu.
  */
 public final class GearMenu extends AbstractContainerMenu {
 	public static final int GEAR_SLOTS = 12;
@@ -40,14 +40,13 @@ public final class GearMenu extends AbstractContainerMenu {
 	public static final int MAIN_END = PLAYER_START + MAIN_SLOTS;
 	public static final int PLAYER_END = MAIN_END + 9;
 
-	public static final int PANEL_W = 176;
-	public static final int PANEL_H = 166;
-	public static final int SLOT = 18;
-	public static final int GEAR_X = 35;
-	public static final int GEAR_Y = 20;
-	public static final int INV_X = 8;
-	public static final int INV_Y = 84;
-	public static final int HOTBAR_Y = 142;
+	public static final int PANEL_W = 312, PANEL_H = 212;
+	public static final int SLOT = 20;
+	public static final int INV_X = 123, INV_Y = 64, HOTBAR_Y = 132;
+
+	// The slot numbers stay in their save/network order, independent of their silhouette anchors.
+	private static final int[] X = {89, 89, 10, 10, 48, 48, 89, 10, 10, 27, 89, 69};
+	private static final int[] Y = {77, 102, 52, 102, 31, 156, 52, 77, 127, 156, 127, 156};
 
 	/**
 	 * Menu order: gloves, belt, weapon, knife, HEAD, FEET, generator, CHEST,
@@ -75,6 +74,9 @@ public final class GearMenu extends AbstractContainerMenu {
 	private final Inventory inventory;
 	private final ServerPlayer owner;
 	private final Level openedLevel;
+	private final boolean field;
+	private final net.minecraft.world.inventory.DataSlot rank = addDataSlot(net.minecraft.world.inventory.DataSlot.standalone());
+	public int characterLevel() { return rank.get(); }
 
 	public static void init() {
 		Registry.register(BuiltInRegistries.MENU, G2xmc.id("gear"), TYPE);
@@ -82,15 +84,17 @@ public final class GearMenu extends AbstractContainerMenu {
 
 	private GearMenu(int id, Inventory inventory, ServerPlayer owner) {
 		super(TYPE, id);
+		if (owner != null) rank.set(dev.g2xmc.player.Profiles.get(owner).current().level);
 		this.inventory = inventory;
 		this.owner = owner;
+		this.field = owner != null && dev.g2xmc.combat.CombatState.isActive(owner.getUUID());
 		this.openedLevel = owner == null ? null : owner.level();
 
 		Container custom = new GearContainer(owner);
 		Player player = inventory.player;
 		for (int menuSlot = 0; menuSlot < GEAR_SLOTS; menuSlot++) {
-			int x = GEAR_X + menuSlot % 6 * SLOT;
-			int y = GEAR_Y + menuSlot / 6 * SLOT;
+			int x = X[menuSlot];
+			int y = Y[menuSlot];
 			switch (menuSlot) {
 				case 4 -> addSlot(new ArmorSlot(inventory, player, EquipmentSlot.HEAD, 39, x, y, null));
 				case 5 -> addSlot(new ArmorSlot(inventory, player, EquipmentSlot.FEET, 36, x, y, null));
@@ -114,15 +118,24 @@ public final class GearMenu extends AbstractContainerMenu {
 		return player != null
 				&& player.isAlive()
 				&& !player.isSpectator()
-				&& !dev.g2xmc.combat.CombatState.isActive(player.getUUID())
-				&& G2Permissions.admin(player.createCommandSourceStack());
+				&& !dev.g2xmc.combat.CombatState.isActive(player.getUUID());
 	}
 
-	/** Operator-only server entry. No ordinary-player or client entry exists. */
+	/** Out-of-combat server entry. */
 	public static boolean openFor(ServerPlayer player) {
 		if (player == null || player.level().isClientSide() || !allowed(player)) {
 			return false;
 		}
+		return open(player);
+	}
+
+	public static boolean openFromBag(ServerPlayer player) {
+		return player.containerMenu instanceof dev.g2xmc.combat.CombatBackpackMenu bag
+				&& bag.stillValid(player) && bag.getCarried().isEmpty()
+				&& dev.g2xmc.combat.ActionGate.canActWhileNotStunned(player) && open(player);
+	}
+
+	private static boolean open(ServerPlayer player) {
 		return player.openMenu(new ExtendedMenuProvider<Long>() {
 			@Override
 			public Component getDisplayName() {
@@ -152,7 +165,8 @@ public final class GearMenu extends AbstractContainerMenu {
 		return player == owner
 				&& owner.containerMenu == this
 				&& owner.level() == openedLevel
-				&& allowed(owner);
+				&& (field ? dev.g2xmc.combat.CombatState.isActive(owner.getUUID())
+						&& dev.g2xmc.combat.ActionGate.canActWhileNotStunned(owner) : allowed(owner));
 	}
 
 	public static final int OPEN_STORAGE = 0;

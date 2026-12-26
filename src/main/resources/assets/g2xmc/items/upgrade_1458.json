@@ -1,6 +1,12 @@
 {
   "model": {
     "type": "minecraft:model",
-    "model": "g2xmc:item/upgrade_1458"
+    "model": "g2xmc:item/upgrade_1458",
+    "tints": [
+      {
+        "type": "minecraft:constant",
+        "value": 16110179
+      }
+    ]
   }
 }

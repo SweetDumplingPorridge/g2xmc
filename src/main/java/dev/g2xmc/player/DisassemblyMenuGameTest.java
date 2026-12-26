@@ -76,6 +76,36 @@ public final class DisassemblyMenuGameTest {
 	}
 
 	@GameTest(maxTicks = 60)
+	public void explicitTransferPreservesStacksAndRequiresSpace(GameTestHelper helper) {
+		var machine = placeMachine(helper, new BlockPos(3, 2, 3));
+		var player = DisassemblyMachineGameTest.operator(helper, machine);
+		try {
+			var pack = player.getInventory();
+			pack.clearContent();
+			var stack = marked(G2Items.JUNK_VALUABLE, 3, 7);
+			stack.set(net.minecraft.core.component.DataComponents.CUSTOM_NAME, net.minecraft.network.chat.Component.literal("tagged"));
+			pack.setItem(13, stack.copy());
+			helper.assertTrue(DisassemblyMenu.openFor(player, machine), "machine must open");
+			var menu = (DisassemblyMenu) player.containerMenu;
+			int deposit = DisassemblyMenu.SLOTS + 13;
+			helper.assertTrue(menu.clickMenuButton(player, deposit) && pack.getItem(13).isEmpty()
+					&& ItemStack.matches(machine.getItem(0), stack), "pack to machine preserves components and counts");
+			helper.assertFalse(menu.clickMenuButton(player, deposit), "empty source cannot replay");
+			for (int i = 0; i < 36; i++) pack.setItem(i, new ItemStack(net.minecraft.world.item.Items.DIRT));
+			helper.assertFalse(menu.clickMenuButton(player, 0), "cannot withdraw to a full pack");
+			helper.assertFalse(menu.clickMenuButton(player, deposit), "do not deposit unmarked items");
+			pack.setItem(13, ItemStack.EMPTY);
+			helper.assertTrue(menu.clickMenuButton(player, 0) && machine.getItem(0).isEmpty()
+					&& ItemStack.matches(pack.getItem(13), stack), "return the original stack");
+			player.closeContainer();
+			helper.assertFalse(menu.clickMenuButton(player, deposit), "stale menus cannot transfer");
+			helper.succeed();
+		} finally {
+			DisassemblyMachineGameTest.releaseOperator(player);
+		}
+	}
+
+	@GameTest(maxTicks = 60)
 	public void menuRequestUsesLedgerAndReplaysWithoutDoubleCredit(GameTestHelper helper) {
 		DisassemblyMachineBlockEntity machine = placeMachine(helper, new BlockPos(3, 2, 3));
 		ServerPlayer player = DisassemblyMachineGameTest.operator(helper, machine);

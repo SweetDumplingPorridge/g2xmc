@@ -2,7 +2,8 @@ package dev.g2xmc.loot;
 
 import dev.g2xmc.data.EconomyRules;
 import dev.g2xmc.data.GameplayData;
-import dev.g2xmc.entity.NecromorphEntity;
+import dev.g2xmc.entity.NecromorphMob;
+import dev.g2xmc.entity.Necromorphs;
 import dev.g2xmc.player.Economy;
 import dev.g2xmc.player.Profiles;
 import dev.g2xmc.player.RewardBonuses;
@@ -11,6 +12,7 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 
@@ -76,16 +78,16 @@ public final class NecromorphLoot {
 	/**
 	 * Which loot row a kill uses.
 	 *
-	 * <p>Driven by the entity tags {@code NecromorphEntity} already persists
+	 * <p>Driven by the entity tags {@code Necromorphs} writes on every body type
 	 * ({@code g2_boss} / {@code g2_elite}). A non-necromorph entity never reaches
 	 * here, so anything untagged is an ordinary one.
 	 */
 	public static EconomyRules.Tier tierOf(Entity entity) {
-		if (entity instanceof NecromorphEntity necromorph) {
-			if (necromorph.isBoss()) {
+		if (entity instanceof Mob mob && mob instanceof NecromorphMob) {
+			if (Necromorphs.isBoss(mob)) {
 				return EconomyRules.Tier.BOSS;
 			}
-			if (necromorph.isElite()) {
+			if (Necromorphs.isElite(mob)) {
 				return EconomyRules.Tier.ELITE;
 			}
 		}

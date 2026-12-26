@@ -31,6 +31,7 @@ public final class TalentProgression {
 		NO_POINTS,
 		MAXED,
 		LAYER_LOCKED,
+		ROW_LIMIT,
 		PREREQUISITE,
 		/** Layer 11: handed out by the 51-point threshold, never bought. */
 		AUTO_NODE
@@ -76,7 +77,7 @@ public final class TalentProgression {
 	 * command listing and the client screen.
 	 */
 	public static TalentRules.Refusal refusal(CharacterState state, TalentDefinition def) {
-		return TalentRules.refusal(def.layer(), def.maxLevel(), state.talentLevel(def.id()),
+		return new TalentAllocation(state.talents).refusal(def, state.talentLevel(def.id()),
 				state.skillPoints, categoryPoints(state, def.category()), prerequisiteMet(state, def));
 	}
 
@@ -142,6 +143,7 @@ public final class TalentProgression {
 		// client snapshots are refreshed by the one publish entry, so a spend that
 		// crosses 51 points also hands out the layer-11 node in the same step.
 		dev.g2xmc.player.Progression.publish(player);
+		if (talentId.equals("special_001")) dev.g2xmc.event.G2Events.reportThreat(player);
 		return Result.SPENT;
 	}
 
@@ -152,6 +154,7 @@ public final class TalentProgression {
 			case AUTO_NODE -> Result.AUTO_NODE;
 			case NO_POINTS -> Result.NO_POINTS;
 			case LAYER_LOCKED -> Result.LAYER_LOCKED;
+			case ROW_LIMIT -> Result.ROW_LIMIT;
 			case PREREQUISITE -> Result.PREREQUISITE;
 		};
 	}
@@ -164,6 +167,7 @@ public final class TalentProgression {
 			case AUTO_NODE -> "自动获得";
 			case NO_POINTS -> "点数不足";
 			case LAYER_LOCKED -> "该层未解锁";
+			case ROW_LIMIT -> "本层已满";
 			case PREREQUISITE -> "前置未满";
 		};
 	}
@@ -175,7 +179,8 @@ public final class TalentProgression {
 			case UNKNOWN_TALENT -> "未知天赋";
 			case NO_POINTS -> "技能点不足";
 			case MAXED -> "该天赋已满级";
-			case LAYER_LOCKED -> "该层尚未解锁（需要先在本类别投入点数）";
+			case LAYER_LOCKED -> "该层尚未解锁（需要先在前面层级投入点数）";
+			case ROW_LIMIT -> "每层最多 10 点，特殊 1 点，战斗、生存、辅助各 6 点";
 			case PREREQUISITE -> "需要先点满前置天赋";
 			case AUTO_NODE -> "该天赋在本类别投入 51 点后自动获得，无需花费";
 		};

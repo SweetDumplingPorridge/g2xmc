@@ -410,6 +410,15 @@ class FieldSiteRegressionTest(unittest.TestCase):
                     final_state=floor_state,
                 )
 
+    def test_supply_core_has_one_camp_terminal(self):
+        root = self.templates["structure/field_sites/supply_camp/core.nbt"]
+        terminals = [
+            tuple(block["pos"])
+            for block in root["blocks"]
+            if block_name(root, block) == "g2xmc:camp_terminal"
+        ]
+        self.assertEqual([(3, 1, 5)], terminals)
+
     def test_branch_templates_are_valid_and_terminal(self):
         for site, branches in _SIDE_BRANCHES.items():
             for _weight, kind in branches:

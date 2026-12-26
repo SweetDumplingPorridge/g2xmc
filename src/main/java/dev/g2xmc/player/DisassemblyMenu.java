@@ -5,7 +5,7 @@ import java.util.UUID;
 import dev.g2xmc.G2xmc;
 import dev.g2xmc.block.DisassemblyMachineBlockEntity;
 import dev.g2xmc.combat.ActionGate;
-import dev.g2xmc.command.G2Permissions;
+import dev.g2xmc.combat.CombatState;
 import net.fabricmc.fabric.api.menu.v1.ExtendedMenuProvider;
 import net.fabricmc.fabric.api.menu.v1.ExtendedMenuType;
 import net.minecraft.core.Registry;
@@ -28,8 +28,9 @@ import net.minecraft.world.level.Level;
  * Read-only server-owned workstation menu for the machine's built-in container
  * (D130; D123 first slice).
  *
- * <p>The 36 menu slots mirror the machine's own {@link DisassemblyMachineBlockEntity}
- * container, not the player inventory; clicking cannot move anything. A request
+ * <p>The first 36 slots mirror the machine and the next 36 mirror the pack.
+ * Cursor mutations stay disabled. Explicit transfers preserve the entire stack.
+ * A dismantling request
  * is a C2S intent resolved on the server and every request carries a
  * menu/session/sequence tuple so the D122 ledger (including machine-pending
  * entries) can make retries idempotent. The machine processes the first slot in
@@ -71,6 +72,37 @@ public final class DisassemblyMenu extends AbstractContainerMenu {
 				@Override public boolean mayPickup(Player player) { return false; }
 			});
 		}
+		for (int i = 0; i < Inventory.INVENTORY_SIZE; i++) {
+			addSlot(new Slot(inventory, i, 0, 0) {
+				@Override public boolean mayPlace(ItemStack stack) { return false; }
+				@Override public boolean mayPickup(Player player) { return false; }
+			});
+		}
+	}
+
+	/** Move one selected stack to an empty slot. A full destination leaves the source untouched. */
+	@Override public boolean clickMenuButton(Player player, int button) {
+		if (owner == null || !stillValid(player) || !getCarried().isEmpty()
+				|| button < 0 || button >= SLOTS + Inventory.INVENTORY_SIZE) return false;
+		boolean deposit = button >= SLOTS;
+		Container source = deposit ? inventory : machine;
+		Container target = deposit ? machine : inventory;
+		int from = deposit ? button - SLOTS : button;
+		var stack = source.getItem(from);
+		if (stack.isEmpty() || deposit && RecycleAmount.of(stack) <= 0
+				|| stack.getCount() > target.getMaxStackSize() || stack.getCount() > stack.getMaxStackSize()) return false;
+		int capacity = deposit ? SLOTS : Inventory.INVENTORY_SIZE;
+		for (int i = 0; i < capacity; i++) {
+			if (!target.getItem(i).isEmpty() || !target.canPlaceItem(i, stack)) continue;
+			var moved = source.removeItem(from, stack.getCount());
+			if (moved.isEmpty()) return false;
+			target.setItem(i, moved);
+			source.setChanged();
+			target.setChanged();
+			response.set(0);
+			return true;
+		}
+		return false;
 	}
 
 	private static long newToken() {
@@ -84,8 +116,13 @@ public final class DisassemblyMenu extends AbstractContainerMenu {
 		return new DisassemblyMenu(menuId, player.getInventory(), newToken(), player, machine);
 	}
 
+	private static boolean eligible(ServerPlayer player) {
+		return player != null && ActionGate.canAct(player)
+				&& !CombatState.isActive(player.getUUID());
+	}
+
 	public static boolean openFor(ServerPlayer player, DisassemblyMachineBlockEntity machine) {
-		if (machine == null || !G2Permissions.admin(player.createCommandSourceStack())) {
+		if (machine == null || !eligible(player)) {
 			return false;
 		}
 		return player.openMenu(new ExtendedMenuProvider<Long>() {
@@ -115,7 +152,7 @@ public final class DisassemblyMenu extends AbstractContainerMenu {
 			return player.getInventory() == inventory;
 		}
 		return player == owner && owner.containerMenu == this && owner.level() == openedLevel
-				&& G2Permissions.admin(owner.createCommandSourceStack()) && ActionGate.canAct(owner)
+				&& eligible(owner)
 				&& machine != null && machine.stillValid(owner)
 				&& owner.level().getBlockEntity(machine.getBlockPos()) == machine;
 	}

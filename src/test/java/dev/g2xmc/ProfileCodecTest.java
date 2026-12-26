@@ -11,6 +11,12 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.mojang.serialization.JsonOps;
 
+import dev.g2xmc.attachment.AttachmentSlot;
+import dev.g2xmc.attachment.Attachments;
+import dev.g2xmc.attachment.WeaponAttachments;
+import dev.g2xmc.combat.AmmoKind;
+import dev.g2xmc.combat.AmmoReserve;
+import dev.g2xmc.combat.GunState;
 import dev.g2xmc.combat.WeaponLoadout;
 import dev.g2xmc.player.CharacterState;
 import dev.g2xmc.player.PlayerProfile;
@@ -59,6 +65,23 @@ class ProfileCodecTest {
 		assertEquals(PlayerProfile.INITIAL_STAT_POINTS, aya.statePoints);
 		assertEquals(2, aya.statePoints);
 		assertEquals(2, aya.skillPoints);
+	}
+
+	@Test
+	void campVisitedDefaultsFalseAndRoundTrips() {
+		PlayerProfile beforeCamp = PlayerProfile.CODEC.parse(JsonOps.INSTANCE,
+				JsonParser.parseString("{\"schema\": 4, \"active\": \"aya\"}")).getOrThrow();
+		assertFalse(beforeCamp.campVisited, "a save without camp_visited must start before the first camp");
+
+		PlayerProfile profile = new PlayerProfile();
+		profile.ensureDefaults();
+		profile.campVisited = true;
+		var json = PlayerProfile.CODEC.encodeStart(JsonOps.INSTANCE, profile).getOrThrow();
+		assertTrue(PlayerProfile.CODEC.parse(JsonOps.INSTANCE, json).getOrThrow().campVisited,
+				"campVisited must survive a JSON save");
+		var tag = PlayerProfile.CODEC.encodeStart(NbtOps.INSTANCE, profile).getOrThrow();
+		assertTrue(PlayerProfile.CODEC.parse(NbtOps.INSTANCE, tag).getOrThrow().campVisited,
+				"campVisited must survive an NBT save");
 	}
 
 	@Test
@@ -187,10 +210,13 @@ class ProfileCodecTest {
 		profile.credits = 2;
 		profile.tech = 3;
 		profile.scrap = 4;
+		profile.campVisited = true;
 		Set<String> emitted = PlayerProfile.CODEC.encodeStart(JsonOps.INSTANCE, profile).getOrThrow()
 				.getAsJsonObject().keySet();
-		assertEquals(Set.of("schema", "active", "characters", "ascension", "credits", "tech", "scrap"), emitted,
+		assertEquals(Set.of("schema", "active", "characters", "ascension", "credits", "tech", "scrap",
+				"camp_visited"), emitted,
 				"PlayerProfile emits a field that is not declared (or the reverse)");
+		assertTrue(PlayerProfile.FIELDS.contains("camp_visited"), "camp_visited must be declared");
 		// The loadout field needs an ItemStack, so it is covered by a game test.
 
 		CharacterState state = new CharacterState();
@@ -401,5 +427,143 @@ class ProfileCodecTest {
 				JsonParser.parseString("{\"schema\": 4, \"credits\": 10}")).getOrThrow();
 		assertTrue(decoded.settled.isEmpty(), "an older profile must load with no settlements recorded");
 		assertEquals(10L, decoded.credits);
+	}
+
+	@Test
+	void loadoutRoundTripsSameModelGunsWithIndependentAttachmentsAndSharedReserve() {
+		PlayerProfile profile = new PlayerProfile();
+		profile.ensureDefaults();
+		GunState first = GunState.create("light_pistol", GunState.Origin.SEARCH);
+		first.setAttachments(WeaponAttachments.EMPTY
+				.with(AttachmentSlot.MUZZLE, Attachments.SUPPRESSOR.id()));
+		first.setReserve(AmmoReserve.EMPTY.withCount(AmmoKind.DEF, 20));
+		GunState second = GunState.create("light_pistol", GunState.Origin.SEARCH);
+		second.setAttachments(WeaponAttachments.EMPTY
+				.with(AttachmentSlot.OPTIC, Attachments.SCOPE.id()));
+		profile.loadout = WeaponLoadout.empty().with(0, first).with(1, second);
+		profile.loadout.get(0).setMagazine(5);
+		profile.loadout.get(1).setMagazine(7);
+
+		var json = PlayerProfile.CODEC.encodeStart(JsonOps.INSTANCE, profile).getOrThrow();
+		PlayerProfile decoded = PlayerProfile.CODEC.parse(JsonOps.INSTANCE, json).getOrThrow();
+		GunState a = decoded.loadout.get(0);
+		GunState b = decoded.loadout.get(1);
+
+		assertEquals(first.id(), a.id(), "gun A identity must round-trip");
+		assertEquals(second.id(), b.id(), "gun B identity must round-trip");
+		assertEquals(first.attachments(), a.attachments(), "A attachments must be independent");
+		assertEquals(second.attachments(), b.attachments(), "B attachments must be independent");
+		assertEquals(5, a.magazine());
+		assertEquals(7, b.magazine());
+		assertEquals(20, a.reserve().count(AmmoKind.DEF), "same-model reserve is shared");
+		assertEquals(20, b.reserve().count(AmmoKind.DEF), "same-model reserve is shared");
+		assertEquals(2, decoded.loadout.armory().guns().size());
+		assertEquals(0, decoded.loadout.slotOf(first.id()));
+		assertEquals(1, decoded.loadout.slotOf(second.id()));
+	}
+
+	@Test
+	void anInvalidLoadoutReferenceQuarantinesTheProfilePayload() {
+		String duplicate = """
+				{"schema":4,"loadout":{"armory":{"guns":[
+				 {"id":"00000000-0000-0000-0000-000000000001","model":"ar","origin":"SEARCH"}
+				]},"slots":[
+				 "00000000-0000-0000-0000-000000000001",
+				 "00000000-0000-0000-0000-000000000001",
+				 ""
+				]}}
+				""";
+		assertQuarantinedUnchanged(duplicate);
+
+		String unknown = """
+				{"schema":4,"loadout":{"armory":{"guns":[
+				 {"id":"00000000-0000-0000-0000-000000000001","model":"ar","origin":"SEARCH"}
+				]},"slots":["00000000-0000-0000-0000-000000000002"]}}
+				""";
+		assertQuarantinedUnchanged(unknown);
+	}
+
+	private static void assertQuarantinedUnchanged(String raw) {
+		var original = JsonParser.parseString(raw).getAsJsonObject();
+		PlayerProfile decoded = PlayerProfile.CODEC.parse(JsonOps.INSTANCE, original).getOrThrow();
+		assertTrue(decoded.quarantined(), "an invalid loadout reference must use the existing quarantine path");
+		JsonObject saved = PlayerProfile.CODEC.encodeStart(JsonOps.INSTANCE, decoded)
+				.getOrThrow().getAsJsonObject();
+		assertEquals(original, saved, "a quarantined payload must be written back unchanged");
+	}
+
+	@Test
+	void stowingOneSameModelGunSurvivesReloadWithoutDisturbingTheOther() {
+		PlayerProfile profile = new PlayerProfile();
+		profile.ensureDefaults();
+		GunState first = GunState.create("light_pistol", GunState.Origin.SEARCH);
+		first.setAttachments(WeaponAttachments.EMPTY
+				.with(AttachmentSlot.MUZZLE, Attachments.SUPPRESSOR.id()));
+		first.setReserve(AmmoReserve.EMPTY.withCount(AmmoKind.DEF, 18));
+		GunState second = GunState.create("light_pistol", GunState.Origin.SEARCH);
+		second.setAttachments(WeaponAttachments.EMPTY
+				.with(AttachmentSlot.OPTIC, Attachments.SCOPE.id()));
+		profile.loadout = WeaponLoadout.empty().with(0, first).with(1, second);
+		profile.loadout.get(0).setMagazine(7);
+		profile.loadout.get(1).setMagazine(2);
+		profile.tech = 11;
+		profile.scrap = 12;
+		long techBefore = profile.tech;
+		long scrapBefore = profile.scrap;
+		profile.loadout.store(0);
+
+		var json = PlayerProfile.CODEC.encodeStart(JsonOps.INSTANCE, profile).getOrThrow();
+		PlayerProfile decoded = PlayerProfile.CODEC.parse(JsonOps.INSTANCE, json).getOrThrow();
+		GunState stowed = decoded.loadout.armory().find(first.id());
+		assertEquals(25, stowed.reserve().count(AmmoKind.DEF),
+				"stowing returns the 7 loaded rounds to the 18-round shared reserve");
+		assertEquals(0, stowed.magazine());
+		assertEquals(first.attachments(), stowed.attachments());
+		GunState other = decoded.loadout.get(1);
+		assertEquals(second.id(), other.id());
+		assertEquals(2, other.magazine());
+		assertEquals(second.attachments(), other.attachments());
+		assertEquals(techBefore, decoded.tech);
+		assertEquals(scrapBefore, decoded.scrap);
+
+		decoded.loadout.equip(0, stowed);
+		GunState redrawn = decoded.loadout.get(0);
+		assertEquals(first.id(), redrawn.id());
+		assertEquals(0, redrawn.magazine(), "a stowed gun comes back empty");
+		assertEquals(25, redrawn.reserve().count(AmmoKind.DEF));
+		assertEquals(first.attachments(), redrawn.attachments());
+		assertEquals(second.attachments(), decoded.loadout.get(1).attachments());
+	}
+
+	@Test
+	void corruptArmoryAndReserveContentQuarantinesTheProfilePayload() {
+		assertQuarantinedUnchanged("""
+				{"schema":4,"loadout":{"armory":{"guns":[
+				 {"id":"00000000-0000-0000-0000-000000000001","model":"no_such_gun","origin":"SEARCH"}
+				]}}}
+				""");
+		assertQuarantinedUnchanged("""
+				{"schema":4,"loadout":{"armory":{"guns":[
+				 {"id":"00000000-0000-0000-0000-000000000001","model":"ar","origin":"SEARCH"},
+				 {"id":"00000000-0000-0000-0000-000000000001","model":"ar","origin":"SEARCH"}
+				]}}}
+				""");
+		assertQuarantinedUnchanged("""
+				{"schema":4,"loadout":{"armory":{"guns":[
+				 {"id":"00000000-0000-0000-0000-000000000001","model":"ar","origin":"SEARCH"}
+				]},"reserves":{"no_such_gun":{"active":"def","counts":{"def":5}}}}}
+				""");
+		assertQuarantinedUnchanged("""
+				{"schema":4,"loadout":{"magazines":[2]}}
+				""");
+		assertQuarantinedUnchanged("""
+				{"schema":4,"loadout":{"armory":{"guns":[
+				 {"id":"00000000-0000-0000-0000-000000000001","model":"ar","origin":"SEARCH",
+				  "attachments":{"muzzle":"g2xmc:not_an_attachment"}}
+				]}}}
+				""");
+		assertQuarantinedUnchanged("""
+				{"schema":4,"loadout":{"slots":["not-a-uuid"]}}
+				""");
 	}
 }

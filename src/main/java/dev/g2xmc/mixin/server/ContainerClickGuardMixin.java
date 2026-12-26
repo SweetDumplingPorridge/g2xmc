@@ -7,7 +7,6 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import dev.g2xmc.combat.CombatContainerPolicy;
-import dev.g2xmc.combat.CombatBackpackMenu;
 import dev.g2xmc.combat.CombatHandPolicy;
 import dev.g2xmc.combat.CombatInteractionLock;
 import net.minecraft.server.level.ServerPlayer;
@@ -25,8 +24,7 @@ import net.minecraft.server.network.ServerGamePacketListenerImpl;
  *
  * <h2>Why a Mixin (AGENTS §4)</h2>
  * Fabric has no cancellable event for vanilla container clicks. Inject after
- * thread dispatch and before vanilla mutates the menu. The combat backpack is
- * the only server menu click allowed while combat is active.
+ * thread dispatch and before vanilla mutates the menu. Only field equipment, loot and the combat backpack remain available.
  *
  */
 @Mixin(ServerGamePacketListenerImpl.class)
@@ -40,7 +38,8 @@ public abstract class ContainerClickGuardMixin {
 		boolean managed = CombatHandPolicy.isManagedPlayer(this.player);
 		CombatHandPolicy.Stance stance = CombatInteractionLock.stanceOf(this.player);
 		if (CombatContainerPolicy.allowsServerMenu(managed, stance,
-				this.player.containerMenu instanceof CombatBackpackMenu)) {
+				CombatContainerPolicy.fieldMenu(this.player.containerMenu)
+						&& dev.g2xmc.combat.ActionGate.canActWhileNotStunned(this.player))) {
 			return;
 		}
 		var menu = this.player.containerMenu;

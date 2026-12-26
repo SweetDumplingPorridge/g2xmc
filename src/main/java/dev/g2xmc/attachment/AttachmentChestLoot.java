@@ -17,20 +17,21 @@ import com.google.gson.JsonParser;
 import dev.g2xmc.G2xmc;
 import dev.g2xmc.data.AttachmentRules;
 import net.fabricmc.fabric.api.loot.v3.LootTableEvents;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
 
 /**
  * Field-site chest attachment loot (MC adaptation).
  *
- * <p>Only {@code g2xmc:chests/field_site} is targeted. A permitted gamemaster
- * opener with the attachment trial flag may receive at most one extra active
- * decoded attachment; vanilla drops are kept and no ordinary-player route is
- * opened. The chance comes from the independent
+ * <p>Only {@code g2xmc:chests/field_site} is targeted. A player opening
+ * the chest can find one extra marked attachment alongside the regular loot. The chance comes from the independent
  * {@code attachment_chest_loot.json} config.
  */
 public final class AttachmentChestLoot {
@@ -80,7 +81,7 @@ public final class AttachmentChestLoot {
 		});
 	}
 
-	/** No-player and non-gamemaster openers stay closed; reuses the admin trial gate. */
+	/** No player means no bonus. Respect the server switch for attachment access. */
 	static boolean permittedOpener(ServerPlayer opener) {
 		return AttachmentNetwork.clientEntryAllowed(opener);
 	}
@@ -91,7 +92,11 @@ public final class AttachmentChestLoot {
 		if (choices.isEmpty() || random.nextDouble() >= config.fieldSiteProbability()) {
 			return ItemStack.EMPTY;
 		}
-		return new ItemStack(choices.get(random.nextInt(choices.size())));
+		ItemStack stack = new ItemStack(choices.get(random.nextInt(choices.size())));
+		CompoundTag marker = new CompoundTag();
+		marker.putBoolean("g2xmc_search", true);
+		stack.set(DataComponents.CUSTOM_DATA, CustomData.of(marker));
+		return stack;
 	}
 
 	/** Appends at most one roll result without touching any existing drop. */

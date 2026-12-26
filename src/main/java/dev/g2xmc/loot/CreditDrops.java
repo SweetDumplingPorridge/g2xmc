@@ -29,7 +29,7 @@ import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
  * {@code get_ECO_enemy} (kill an infected enemy) and {@code get_ECO_map}
  * (loot credits from a field-site supply chest).
  *
- * <p>Server-authoritative and owner-authorised MC adaptation. The original game
+ * <p>Server-authoritative MC adaptation. The original game
  * drops pickable money; here currency is a {@code PlayerProfile} counter
  * (PLAN.md 8.5), so credits are paid directly and the amount comes from
  * {@code credit_drops.json}. Commission progress uses the amount that actually
@@ -84,9 +84,7 @@ public final class CreditDrops {
 			if (!(context.getOptionalParameter(LootContextParams.THIS_ENTITY) instanceof ServerPlayer player)) {
 				return;
 			}
-			if (dev.g2xmc.command.G2Permissions.admin(player.createCommandSourceStack())) {
-				awardChest(player, context.getRandom());
-			}
+			awardChest(player, context.getRandom());
 		});
 	}
 

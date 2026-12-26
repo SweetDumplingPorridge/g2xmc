@@ -4,8 +4,20 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.UUID;
 
+import dev.g2xmc.attachment.Attachment;
+import dev.g2xmc.attachment.AttachmentCompatibility;
+import dev.g2xmc.attachment.AttachmentInstall;
+import dev.g2xmc.attachment.AttachmentItems;
+import dev.g2xmc.attachment.AttachmentMarket;
+import dev.g2xmc.attachment.AttachmentSlot;
+import dev.g2xmc.attachment.Attachments;
+import dev.g2xmc.attachment.WeaponAttachments;
+import dev.g2xmc.combat.ArmoryService;
+import dev.g2xmc.combat.GunState;
+import dev.g2xmc.combat.WeaponReserve;
 import dev.g2xmc.player.PlayerProfile;
 import dev.g2xmc.player.Profiles;
 import dev.g2xmc.world.camp.CampPurchases;
@@ -14,12 +26,17 @@ import dev.g2xmc.world.camp.FacilityAuthorization.Facility;
 import dev.g2xmc.world.camp.FacilitySettlement;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.Connection;
+import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.PacketFlow;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.CommonListenerCookie;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.level.GameType;
 
 /**
@@ -62,6 +79,8 @@ public final class CampAcceptanceHarness {
 	private static final int CAMP_X = 8;
 	private static final int CAMP_Y = 64;
 	private static final int CAMP_Z = 8;
+	private static final String PART_NAME = "acceptance armory part";
+	private static final String PART_MARKER = "g2xmc_armory_acceptance";
 
 	private CampAcceptanceHarness() {
 	}
@@ -254,15 +273,22 @@ public final class CampAcceptanceHarness {
 				.anyMatch(p -> p.settlementId().equals(SETTLEMENT_2));
 
 		boolean pass = balance == 20 && authorized && complete && campOwns && stillPending;
-		report(dir, (pass ? "PASS" : "FAIL") + " phase4 balance=" + balance
+		if (!pass) {
+			report(dir, "FAIL phase4 balance=" + balance
+					+ " authorized=" + authorized + " complete=" + complete
+					+ " campOwns=" + campOwns + " pendingKept=" + stillPending
+					+ " (expected balance 20, all true)");
+			return;
+		}
+		ArmoryExpected expected = prepareArmory(player, data, campId);
+		Files.writeString(dir.resolve(PHASE_FILE),
+				"5\n" + campId + "\n" + expected.encode() + "\n", StandardCharsets.UTF_8);
+		report(dir, "PASS phase4 balance=" + balance
 				+ " authorized=" + authorized + " complete=" + complete
 				+ " campOwns=" + campOwns + " pendingKept=" + stillPending
+				+ " armory=prepared gun=" + expected.gunId() + " reserve=" + expected.reserve()
 				+ " (expected balance 20, all true)");
-		if (pass) {
-			Files.writeString(dir.resolve(PHASE_FILE), "5\n" + campId + "\n",
-					StandardCharsets.UTF_8);
-			report(dir, "INFO phase4 rebuilt the receipt; the next start confirms it was saved");
-		}
+		report(dir, "INFO phase4 rebuilt the receipt; the next start confirms it was saved");
 	}
 
 	/**
@@ -275,8 +301,9 @@ public final class CampAcceptanceHarness {
 	 * confirmed.
 	 */
 	private static void phaseFive(MinecraftServer server, Path dir) throws IOException {
-		UUID campId = UUID.fromString(Files.readString(dir.resolve(PHASE_FILE),
-				StandardCharsets.UTF_8).split("\\R")[1].trim());
+		String[] lines = Files.readString(dir.resolve(PHASE_FILE), StandardCharsets.UTF_8).split("\\R");
+		UUID campId = UUID.fromString(lines[1].trim());
+		ArmoryExpected expected = ArmoryExpected.decode(lines, 2);
 		ServerPlayer player = place(server, server.overworld());
 		PlayerProfile profile = Profiles.get(player);
 
@@ -288,12 +315,191 @@ public final class CampAcceptanceHarness {
 		boolean campOwns = data.authorized(campId).contains(Facility.WEAPON_VAULT);
 		boolean cleared = profile.pending.stream()
 				.noneMatch(p -> p.settlementId().equals(SETTLEMENT_2));
+		String armoryProblem = verifyArmory(player, data, campId, expected);
 
-		boolean pass = balance == 20 && authorized && complete && campOwns && cleared;
+		boolean pass = balance == 20 && authorized && complete && campOwns && cleared
+				&& armoryProblem == null;
 		report(dir, (pass ? "PASS" : "FAIL") + " phase5 balance=" + balance
 				+ " authorized=" + authorized + " complete=" + complete
 				+ " campOwns=" + campOwns + " pendingCleared=" + cleared
+				+ " armory=" + (armoryProblem == null ? "preserved" : armoryProblem)
 				+ " (expected balance 20, all true)");
+	}
+
+	private static List<GunState> ordinaryGuns(PlayerProfile profile) {
+		return profile.loadout.armory().guns().stream()
+				.filter(g -> g.origin() != GunState.Origin.EXCLUSIVE).toList();
+	}
+
+	private static ArmoryExpected prepareArmory(ServerPlayer player, CampSavedData data, UUID campId) {
+		CampSavedData.Camp camp = data.camp(campId).orElseThrow(() ->
+				new IllegalStateException("phase4: camp " + campId + " is missing"));
+		if (!camp.active() || !data.authorized(campId).contains(Facility.WEAPON_VAULT)) {
+			throw new IllegalStateException("phase4: camp is not active and authorized for WEAPON_VAULT");
+		}
+		player.setPos(camp.x() + 0.5, camp.y() + 1.0, camp.z() + 0.5);
+		PlayerProfile profile = Profiles.get(player);
+		if (!ordinaryGuns(profile).isEmpty()) {
+			throw new IllegalStateException("phase4: armory must start empty");
+		}
+		String open = ArmoryService.open(player);
+		if (!open.isEmpty()) {
+			throw new IllegalStateException("phase4: first armory open refused: " + open);
+		}
+		List<GunState> granted = ordinaryGuns(profile);
+		if (granted.size() != 1) {
+			throw new IllegalStateException("phase4: first open granted " + granted.size() + " guns");
+		}
+		GunState starter = granted.get(0);
+		if (!ArmoryService.STARTER_MODEL.equals(starter.model())
+				|| starter.origin() != GunState.Origin.STARTER) {
+			throw new IllegalStateException("phase4: starter gun has the wrong model or origin");
+		}
+		String reopen = ArmoryService.open(player);
+		if (!reopen.isEmpty() || ordinaryGuns(profile).size() != 1) {
+			throw new IllegalStateException("phase4: reopening must not grant a second gun");
+		}
+
+		AttachmentMarket.Offer offer = null;
+		Attachment definition = null;
+		for (AttachmentMarket.Offer candidate : AttachmentMarket.offers()) {
+			Attachment candidateDefinition = Attachments.byId(candidate.itemId());
+			if (candidateDefinition != null && AttachmentCompatibility.allows(starter, candidateDefinition)) {
+				offer = candidate;
+				definition = candidateDefinition;
+				break;
+			}
+		}
+		if (offer == null || definition == null) {
+			throw new IllegalStateException("phase4: no attachment is compatible with the starter gun");
+		}
+		ItemStack part = AttachmentItems.stackOf(definition);
+		if (part.isEmpty()) {
+			throw new IllegalStateException("phase4: attachment item is missing");
+		}
+		part.set(DataComponents.CUSTOM_NAME, Component.literal(PART_NAME));
+		CompoundTag marker = new CompoundTag();
+		marker.putBoolean(PART_MARKER, true);
+		part.set(DataComponents.CUSTOM_DATA, CustomData.of(marker));
+		AttachmentInstall.Result installed = AttachmentInstall.install(player, starter, part, offer.slot());
+		if (!installed.changed() || !part.isEmpty()) {
+			throw new IllegalStateException("phase4: attachment install failed: " + installed.outcome());
+		}
+		if (!WeaponAttachments.of(starter).get(offer.slot()).filter(offer.itemId()::equals).isPresent()) {
+			throw new IllegalStateException("phase4: installed attachment id is not mounted");
+		}
+		List<ItemStack> installedParts = starter.parts();
+		ItemStack keptPart = offer.slot().code() < installedParts.size()
+				? installedParts.get(offer.slot().code()) : ItemStack.EMPTY;
+		if (!keepsPartComponents(keptPart)) {
+			throw new IllegalStateException("phase4: installed part components were lost");
+		}
+
+		String equip = ArmoryService.equip(player, starter.id(), 0);
+		if (!equip.isEmpty()) {
+			throw new IllegalStateException("phase4: equipping the starter gun failed: " + equip);
+		}
+		starter.setMagazine(7);
+		long techBefore = profile.tech;
+		long scrapBefore = profile.scrap;
+		String store = ArmoryService.store(player, starter.id());
+		if (!store.isEmpty()) {
+			throw new IllegalStateException("phase4: storing the starter gun failed: " + store);
+		}
+		int expectedReserve = ArmoryService.starterAmmo() + 7;
+		if (starter.magazine() != 0 || WeaponReserve.of(starter) != expectedReserve
+				|| profile.loadout.armory().pendingAmmo() != 0
+				|| profile.tech != techBefore || profile.scrap != scrapBefore) {
+			throw new IllegalStateException("phase4: store did not unload into reserve cleanly");
+		}
+		return new ArmoryExpected(starter.id(), offer.slot().code(), offer.itemId().toString(),
+				expectedReserve, techBefore, scrapBefore);
+	}
+
+	private static String verifyArmory(ServerPlayer player, CampSavedData data, UUID campId,
+			ArmoryExpected expected) {
+		CampSavedData.Camp camp = data.camp(campId).orElse(null);
+		if (camp == null || !camp.active() || !data.authorized(campId).contains(Facility.WEAPON_VAULT)) {
+			return "camp-not-ready";
+		}
+		player.setPos(camp.x() + 0.5, camp.y() + 1.0, camp.z() + 0.5);
+		PlayerProfile profile = Profiles.get(player);
+		String reopen = ArmoryService.open(player);
+		if (!reopen.isEmpty()) {
+			return "reopen-refused:" + reopen;
+		}
+		List<GunState> guns = ordinaryGuns(profile);
+		if (guns.size() != 1) {
+			return "gun-count:" + guns.size();
+		}
+		GunState gun = guns.get(0);
+		if (!expected.gunId().equals(gun.id())) {
+			return "gun-id-changed";
+		}
+		if (!ArmoryService.STARTER_MODEL.equals(gun.model())
+				|| gun.origin() != GunState.Origin.STARTER) {
+			return "starter-changed";
+		}
+		if (profile.loadout.slotOf(gun.id()) >= 0) {
+			return "gun-still-equipped";
+		}
+		if (gun.magazine() != 0) {
+			return "magazine:" + gun.magazine();
+		}
+		if (WeaponReserve.of(gun) != expected.reserve()) {
+			return "reserve:" + WeaponReserve.of(gun);
+		}
+		if (profile.loadout.armory().pendingAmmo() != 0) {
+			return "pending-ammo:" + profile.loadout.armory().pendingAmmo();
+		}
+		if (profile.tech != expected.tech() || profile.scrap != expected.scrap()) {
+			return "points:" + profile.tech + "/" + profile.scrap;
+		}
+		AttachmentSlot slot = AttachmentSlot.byCode(expected.slotCode());
+		if (slot == null) {
+			return "slot-invalid:" + expected.slotCode();
+		}
+		String mounted = WeaponAttachments.of(gun).get(slot)
+				.map(id -> id.toString()).orElse("none");
+		if (!expected.attachmentId().equals(mounted)) {
+			return "attachment:" + mounted;
+		}
+		List<ItemStack> parts = gun.parts();
+		ItemStack part = slot.code() < parts.size() ? parts.get(slot.code()) : ItemStack.EMPTY;
+		if (!keepsPartComponents(part)) {
+			return "part-components-lost";
+		}
+		return null;
+	}
+
+	private static boolean keepsPartComponents(ItemStack part) {
+		if (part == null || part.isEmpty()) {
+			return false;
+		}
+		Component name = part.get(DataComponents.CUSTOM_NAME);
+		CustomData data = part.get(DataComponents.CUSTOM_DATA);
+		return name != null && PART_NAME.equals(name.getString())
+				&& data != null && data.copyTag().getBooleanOr(PART_MARKER, false);
+	}
+
+	private record ArmoryExpected(UUID gunId, int slotCode, String attachmentId, int reserve,
+			long tech, long scrap) {
+		String encode() {
+			return gunId + "\n" + slotCode + "\n" + attachmentId + "\n" + reserve
+					+ "\n" + tech + "\n" + scrap;
+		}
+
+		static ArmoryExpected decode(String[] lines, int start) {
+			if (lines.length < start + 6) {
+				throw new IllegalStateException("phase file is missing armory expectations");
+			}
+			return new ArmoryExpected(UUID.fromString(lines[start].trim()),
+					Integer.parseInt(lines[start + 1].trim()),
+					lines[start + 2].trim(),
+					Integer.parseInt(lines[start + 3].trim()),
+					Long.parseLong(lines[start + 4].trim()),
+					Long.parseLong(lines[start + 5].trim()));
+		}
 	}
 
 	private static java.util.function.UnaryOperator<FacilitySettlement.Effects> failingAuthorization() {

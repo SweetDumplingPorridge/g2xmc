@@ -124,9 +124,15 @@ public final class CatalogueItemsGameTest {
 				"unknown catalogue global ids must resolve to null");
 		helper.assertTrue(G2Items.catalogueId(null) == 0,
 				"null item must have catalogue id 0");
-		helper.assertTrue(G2Items.catalogueId(G2Items.LIGHT_PISTOL) == 0
+		helper.assertTrue(G2Items.catalogueId(G2Items.AMMO_SCRAP) == 0
 						&& G2Items.catalogueId(G2Items.AMMO_LIGHT) == 0,
 				"non-catalogue items must have catalogue id 0");
+		for (String weaponId : GameplayData.weapons().keySet()) {
+			Identifier gunId = G2xmc.id(weaponId);
+			helper.assertTrue(BuiltInRegistries.ITEM.get(gunId).isEmpty()
+							&& !BuiltInRegistries.ITEM.containsKey(gunId),
+					"gun " + weaponId + " must not be obtainable as a vanilla item");
+		}
 		helper.succeed();
 	}
 

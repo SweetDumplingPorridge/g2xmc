@@ -60,6 +60,8 @@ public final class ResKit {
 
 	private static final class State {
 		long smokeUntil;
+		long viewUntil;
+		boolean rocket;
 		Vec3 smokeCenter;
 		ResourceKey<Level> smokeDimension;
 		long invulnerableUntil;
@@ -87,7 +89,28 @@ public final class ResKit {
 		if (player == null || !player.isAlive() || !KitTools.is(player, CHARACTER_ID)) {
 			return false;
 		}
-		return ultimate ? castRocket(player, Math.max(1, rank)) : castEscape(player);
+		boolean cast = ultimate ? castRocket(player, Math.max(1, rank)) : castEscape(player);
+		if (cast && player.isAlive()) {
+			State state = state(player);
+			int duration = castDuration(ultimate);
+			state.rocket = ultimate;
+			state.viewUntil = KitTools.now(player) + duration;
+		}
+		return cast;
+	}
+
+	static boolean rocketPose(ServerPlayer player) {
+		State state = STATES.get(player.getUUID());
+		return state != null && state.rocket;
+	}
+
+	static int castDuration(boolean rocket) {
+		return Math.clamp(rocket ? ticks("res.g.view_ticks", 12) : ticks("res.q.view_ticks", 18), 1, 1200);
+	}
+
+	static boolean showingCast(ServerPlayer player) {
+		State state = STATES.get(player.getUUID());
+		return state != null && state.viewUntil > KitTools.now(player);
 	}
 
 	/** Per-player tick: expires the smoke cover. */
@@ -108,7 +131,7 @@ public final class ResKit {
 		if (state.invulnerableUntil > 0 && now >= state.invulnerableUntil) {
 			state.invulnerableUntil = 0;
 		}
-		if (state.smokeUntil == 0 && state.invulnerableUntil == 0) {
+		if (state.smokeUntil == 0 && state.invulnerableUntil == 0 && state.viewUntil <= now) {
 			STATES.remove(player.getUUID());
 		}
 	}

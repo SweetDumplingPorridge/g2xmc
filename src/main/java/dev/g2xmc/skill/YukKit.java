@@ -1,11 +1,19 @@
 package dev.g2xmc.skill;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
 import dev.g2xmc.combat.ActionGate;
+import dev.g2xmc.combat.WeaponSounds;
+import dev.g2xmc.combat.QuickMelee;
+import dev.g2xmc.net.MotionCuePayload;
+import net.minecraft.core.BlockPos;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.HitResult;
 import dev.g2xmc.combat.CombatResources;
 import dev.g2xmc.combat.DamageKind;
 import dev.g2xmc.player.Profiles;
@@ -17,6 +25,7 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.Vec3;
@@ -28,7 +37,12 @@ public final class YukKit {
 	private static final String CHARACTER_ID = "yuk";
 	private static final String KEY = "yuk.";
 
+	private record Thicket(Vec3 root, long until) {}
+
 	private static final class State {
+		final List<Thicket> vines = new ArrayList<>();
+		final Map<Integer, Long> stung = new HashMap<>();
+		ResourceKey<Level> garden;
 		boolean hasLast;
 		double lastX;
 		double lastY;
@@ -38,6 +52,10 @@ public final class YukKit {
 		long regenCount;
 		long retaliateReadyAt;
 		long laserNextAt;
+		long soundNextAt;
+		long recoveryUntil;
+		boolean charging;
+		Vec3 anchor;
 		long ultimateEndAt;
 		long ultimateStartAt;
 		long standReduced;
@@ -61,7 +79,7 @@ public final class YukKit {
 			return false;
 		}
 		if (ultimate) {
-			return startUltimate(player);
+			return !rooted(player) && startUltimate(player);
 		}
 		return toggleLaser(player);
 	}
@@ -77,11 +95,89 @@ public final class YukKit {
 		tickLaser(player, state, now);
 		tickUltimate(player, state, now);
 		tickPassiveRegen(player, state, now);
+		if (!state.vines.isEmpty()) tickVines(player, state, now);
 	}
 
 	public static void clear(ServerPlayer player) {
 		if (player != null) {
-			STATES.remove(player.getUUID());
+			State state = STATES.remove(player.getUUID());
+			if (state != null && !state.vines.isEmpty()) MotionCuePayload.send(player, MotionCuePayload.WITHER, 0);
+		}
+	}
+
+	static int remainingTicks(ServerPlayer player) {
+		return Math.clamp(state(player).ultimateEndAt - KitTools.now(player), 0, 1200);
+	}
+
+	public static double vineRadius() {
+		return Math.clamp(tune("vines.radius", 1.5), .5, 3);
+	}
+
+	/** Place on the near side of walls. A failed ground probe spends nothing. */
+	public static Vec3 vineRoot(ServerPlayer player, double reach) {
+		var look = player.getLookAngle();
+		Vec3 dir = new Vec3(look.x, 0, look.z).normalize();
+		Vec3 start = player.position().add(0, .8, 0);
+		Vec3 end = start.add(dir.scale(Math.max(.1, reach - vineRadius())));
+		var wall = player.level().clip(new ClipContext(start, end, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player));
+		if (wall.getType() == HitResult.Type.BLOCK) {
+			double distance = wall.getLocation().distanceTo(start) - .15;
+			if (distance < .1) return null;
+			end = start.add(dir.scale(distance));
+		}
+		var floor = player.level().clip(new ClipContext(end, end.add(0, -2.2, 0),
+				ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player));
+		return floor.getType() == HitResult.Type.BLOCK ? floor.getLocation().add(0, .02, 0) : null;
+	}
+
+	public static void plant(ServerPlayer player, Vec3 root) {
+		var state = state(player);
+		long now = KitTools.now(player);
+		int duration = Math.clamp(Math.round(tune("vines.duration_ticks", 100)), 1, 1200);
+		if (!player.level().dimension().equals(state.garden)) {
+			state.garden = player.level().dimension();
+			state.vines.clear();
+			state.stung.clear();
+		}
+		if (state.vines.size() >= 3) state.vines.removeFirst();
+		state.vines.add(new Thicket(root, now + duration));
+		MotionCuePayload.thicket(player, root, duration);
+		player.level().playSound(null, BlockPos.containing(root), SoundEvents.VINE_PLACE, SoundSource.PLAYERS, .9f, .7f);
+		tickVines(player, state, now);
+	}
+
+	private static void tickVines(ServerPlayer player, State state, long now) {
+		if (!player.level().dimension().equals(state.garden)) state.vines.clear();
+		state.vines.removeIf(patch -> patch.until <= now);
+		state.stung.values().removeIf(until -> until <= now);
+		if (state.vines.isEmpty()) {
+			state.stung.clear();
+			state.garden = null;
+			return;
+		}
+		double radius = vineRadius();
+		for (var patch : state.vines) {
+			Vec3 center = patch.root;
+			if (!player.level().isLoaded(BlockPos.containing(center))) continue;
+			var box = new AABB(center.add(-radius, -.35, -radius), center.add(radius, 1.1, radius));
+			for (var enemy : player.level().getEntitiesOfClass(LivingEntity.class, box,
+					e -> QuickMelee.hostile(e) && e.isAlive() && !player.isAlliedTo(e) && !state.stung.containsKey(e.getId()))) {
+				Vec3 away = enemy.position().subtract(center);
+				away = new Vec3(away.x, 0, away.z);
+				if (away.lengthSqr() > radius * radius) continue;
+				var path = new ClipContext(center.add(0, .22, 0), enemy.getBoundingBox().getCenter(),
+						ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player);
+				if (player.level().clip(path).getType() == HitResult.Type.BLOCK) continue;
+				var velocity = enemy.getDeltaMovement();
+				if (!KitTools.hit(player, enemy, (float) QuickMelee.attackDamage(player), DamageKind.MELEE)) continue;
+				state.stung.put(enemy.getId(), now + Math.clamp(Math.round(tune("vines.interval_ticks", 10)), 1L, 1200L));
+				if (away.lengthSqr() < 1e-6) away = player.getLookAngle();
+				away = away.normalize().scale(QuickMelee.knockback(player));
+				enemy.setDeltaMovement(velocity.add(away.x, .13, away.z));
+				enemy.hurtMarked = true;
+				player.level().sendParticles(ParticleTypes.CRIT, enemy.getX(), enemy.getY() + .4, enemy.getZ(),
+						5, .2, .25, .2, .03);
+			}
 		}
 	}
 
@@ -97,7 +193,22 @@ public final class YukKit {
 	}
 
 	public static boolean restricted(ServerPlayer player) {
-		return shooting(player);
+		return shooting(player) || rooted(player);
+	}
+
+	public static boolean rooted(ServerPlayer player) {
+		State state = STATES.get(player.getUUID());
+		return state != null && state.anchor != null && KitTools.is(player, CHARACTER_ID)
+				&& player.isAlive() && !player.isSpectator();
+	}
+
+	static boolean charging(ServerPlayer player) {
+		State state = STATES.get(player.getUUID());
+		return state != null && state.charging;
+	}
+
+	static int phaseTicks(boolean charge) {
+		return Math.clamp(Math.round(charge ? tune("laser.windup_ticks", 10) : tune("laser.recovery_ticks", 8)), 1, 1200);
 	}
 
 	public static boolean laser(ServerPlayer player) {
@@ -114,7 +225,7 @@ public final class YukKit {
 		float amount = KitTools.damage(player, tune("ultimate.base_damage", 200.0), true);
 		Vec3 eye = player.getEyePosition();
 		Vec3 look = player.getLookAngle();
-		double range = Math.max(0.0, tune("ultimate.range", 100.0));
+		double range = clearRange(player, eye, look, Math.max(0.0, tune("ultimate.range", 100.0)), amount);
 		double width = Math.max(0.1, tune("ultimate.width", 1.5));
 		List<LivingEntity> targets = KitTools.enemies(player,
 				eye.add(look.scale(range * 0.5)), range * 0.5 + width);
@@ -131,8 +242,7 @@ public final class YukKit {
 		ServerLevel level = (ServerLevel) player.level();
 		level.sendParticles(ParticleTypes.SWEEP_ATTACK, player.getX() + look.x * 4.0,
 				player.getY() + 1.2, player.getZ() + look.z * 4.0, 4, 0.2, 0.2, 0.2, 0.0);
-		level.playSound(null, player.blockPosition(), SoundEvents.PLAYER_ATTACK_SWEEP,
-				SoundSource.PLAYERS, 1.0f, 1.2f);
+		WeaponSounds.Skill.EXO.play(player);
 		return true;
 	}
 
@@ -281,37 +391,71 @@ public final class YukKit {
 		State state = state(player);
 		long now = KitTools.now(player);
 		if (state.laserNextAt > 0) {
-			state.laserNextAt = 0;
+			finishLaser(state, now);
 			return true;
 		}
-		if (shooting(player) || !ActionGate.canActWhileNotStunned(player)) {
-			return false;
-		}
-		if (!KitTools.spend(player, Math.max(0.0, tune("laser.stamina", 50.0)))) {
-			return false;
-		}
-		state.laserNextAt = now + laserIntervalTicks();
-		fireLaser(player);
+		if (restricted(player) || !ActionGate.canActWhileNotStunned(player)) return false;
+		// Prepay exactly one pulse on press. Windup never deals damage or charges twice.
+		if (!KitTools.spend(player, Math.max(0.0, tune("laser.stamina", 50.0)))) return false;
+		state.anchor = player.position();
+		state.charging = true;
+		state.laserNextAt = now + phaseTicks(true);
+		state.soundNextAt = state.laserNextAt;
+		WeaponSounds.Skill.CHARGE.play(player);
+		dev.g2xmc.combat.CombatBackpack.close(player);
 		return true;
 	}
 
+	private static void finishLaser(State state, long now) {
+		state.laserNextAt = 0;
+		state.charging = false;
+		state.recoveryUntil = now + phaseTicks(false);
+	}
+
 	private static void tickLaser(ServerPlayer player, State state, long now) {
-		if (state.laserNextAt <= 0) {
+		if (state.anchor == null) return;
+		if (state.laserNextAt == 0 && now >= state.recoveryUntil) {
+			state.anchor = null;
 			return;
 		}
-		if (!ActionGate.canActWhileNotStunned(player)) {
+		// Suppress prediction on the client as well. Only correct actual horizontal
+		// drift, never fight an external teleport or suspend gravity over a ledge.
+		Vec3 anchor = state.anchor;
+		double dx = player.getX() - anchor.x, dz = player.getZ() - anchor.z;
+		if (dx * dx + dz * dz > 16 || dev.g2xmc.combat.Downed.isDowned(player)) {
+			state.anchor = null;
 			state.laserNextAt = 0;
+			state.charging = false;
 			return;
 		}
-		if (now < state.laserNextAt) {
+		player.setDeltaMovement(0, Math.min(0, player.getDeltaMovement().y), 0);
+		if (dx * dx + dz * dz > 0.0001 || player.getY() > anchor.y + .05) {
+			player.teleportTo(anchor.x, Math.min(player.getY(), anchor.y), anchor.z);
+		}
+		if (state.laserNextAt == 0) return;
+		if (CombatResources.isStunned(player)) {
+			finishLaser(state, now);
 			return;
 		}
-		if (!KitTools.spend(player, Math.max(0.0, tune("laser.stamina", 50.0)))) {
-			state.laserNextAt = 0;
+		if (now < state.laserNextAt) return;
+		if (!state.charging && !KitTools.spend(player, Math.max(0.0, tune("laser.stamina", 50.0)))) {
+			finishLaser(state, now);
 			return;
 		}
+		state.charging = false;
 		fireLaser(player);
+		if (now >= state.soundNextAt) {
+			WeaponSounds.Skill.BEAM.play(player);
+			state.soundNextAt = now + 8;
+		}
 		state.laserNextAt = now + laserIntervalTicks();
+	}
+
+	private static double clearRange(ServerPlayer player, Vec3 eye, Vec3 look, double range, float damage) {
+		var hit = player.level().clip(new ClipContext(eye, eye.add(look.scale(range)),
+				ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player));
+		dev.g2xmc.block.NecromorphSpawnerBlockEntity.strike(player, hit, damage);
+		return hit.getLocation().distanceTo(eye);
 	}
 
 	private static void fireLaser(ServerPlayer player) {
@@ -321,7 +465,7 @@ public final class YukKit {
 		float amount = KitTools.damage(player, base + perStat * sum, false);
 		Vec3 eye = player.getEyePosition();
 		Vec3 look = player.getLookAngle();
-		double range = Math.max(0.0, tune("laser.range", 40.0));
+		double range = clearRange(player, eye, look, Math.max(0.0, tune("laser.range", 40.0)), amount);
 		double width = Math.max(0.1, tune("laser.width", 2.0));
 		List<LivingEntity> targets = KitTools.enemies(player,
 				eye.add(look.scale(range * 0.5)), range * 0.5 + width);

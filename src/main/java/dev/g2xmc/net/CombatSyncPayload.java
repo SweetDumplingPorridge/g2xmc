@@ -3,13 +3,13 @@ package dev.g2xmc.net;
 import dev.g2xmc.G2xmc;
 import dev.g2xmc.combat.AimState;
 import dev.g2xmc.combat.CombatState;
-import dev.g2xmc.combat.GunItem;
+import dev.g2xmc.combat.GunState;
 import dev.g2xmc.combat.WeaponLoadout;
 import dev.g2xmc.combat.WeaponSwap;
 import dev.g2xmc.player.Profiles;
-import dev.g2xmc.registry.G2Components;
 
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
+import net.minecraft.network.chat.Component;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
@@ -99,13 +99,21 @@ public record CombatSyncPayload(boolean active, int activeSlot, boolean aiming, 
 		String[] names = new String[size];
 		boolean[] automatic = new boolean[size];
 		for (int i = 0; i < size; i++) {
-			ItemStack stack = loadout.get(i);
-			names[i] = stack.isEmpty() ? "" : stack.getHoverName().getString();
-			if (stack.getItem() instanceof GunItem gun) {
-				magazines[i] = stack.getOrDefault(G2Components.MAGAZINE, 0);
-				capacities[i] = gun.magazine();
-				automatic[i] = gun.definition().mc().automatic();
+			if (i == WeaponLoadout.MELEE) {
+				ItemStack melee = loadout.melee();
+				names[i] = melee.isEmpty() ? "" : melee.getHoverName().getString(MAX_NAME_CHARS);
+				continue;
 			}
+			GunState gun = loadout.get(i);
+			if (gun.isEmpty()) {
+				names[i] = "";
+				continue;
+			}
+			names[i] = Component.translatable("item.g2xmc." + gun.model()).getString();
+			magazines[i] = gun.magazine();
+			capacities[i] = dev.g2xmc.combat.AttachmentEffects.resolve(player, gun.model(), gun.attachments())
+					.magazineCapacity(player, gun.definition().mc().magazine());
+			automatic[i] = gun.definition().mc().automatic();
 		}
 		int activeSlot = WeaponSwap.activeSlot(player);
 		boolean aiming = activeSlot >= 0 && AimState.isAiming(player, activeSlot);
@@ -127,6 +135,7 @@ public record CombatSyncPayload(boolean active, int activeSlot, boolean aiming, 
 		ServerPlayNetworking.send(player, payload);
 		WeaponHudPayload.sendIfChanged(player, payload.active());
 		CombatResourcesPayload.sendIfChanged(player, payload.active());
+		MotionCuePayload.sync(player);
 	}
 
 	@Override

@@ -91,6 +91,7 @@ public final class CombatLifecycle {
 		AimState.clear(player);
 		Recoil.clear(id);
 		QuickMelee.clear(id);
+		TacticalVault.clear(id);
 
 		if (Downed.isDowned(player)) {
 			// Only non-manual reasons reach here (manual was refused above):

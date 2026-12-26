@@ -63,6 +63,15 @@ final class GuideContentsTest {
 						.contains(en ? "before creating the world" : "再创建世界"), locale);
 				assertTrue(entries.get("guide.g2xmc.economy.body").getAsString()
 						.contains(en ? "Rerolls keep claimed jobs" : "重掷保留已领取项"), locale);
+				String progress = entries.get("guide.g2xmc.progress.body").getAsString();
+				assertTrue(progress.toLowerCase(java.util.Locale.ROOT).contains(en ? "camp" : "营地"),
+						locale + ": the progression guide must point at the first camp unlock");
+				assertFalse(progress.contains(en ? "spend stat, skill and talent points" : "技能页学习主动与必杀"),
+						locale + ": manual skill point allocation was removed");
+				assertFalse(progress.contains(en ? "2 skill points" : "2 点技能点"),
+						locale + ": skills unlock automatically at the camp");
+				assertFalse(progress.contains(en ? "refunds spent skill points" : "退还已投入的技能点"),
+						locale + ": camp-unlocked skills are not refunded as skill points");
 			}
 		}
 	}

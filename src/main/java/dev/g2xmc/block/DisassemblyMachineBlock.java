@@ -1,6 +1,6 @@
 package dev.g2xmc.block;
 
-import dev.g2xmc.command.G2Permissions;
+
 import dev.g2xmc.player.DisassemblyMenu;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
@@ -40,16 +40,14 @@ public class DisassemblyMachineBlock extends Block implements EntityBlock {
 		if (!(player instanceof ServerPlayer serverPlayer)) {
 			return InteractionResult.PASS;
 		}
-		if (!G2Permissions.admin(serverPlayer.createCommandSourceStack())) {
-			serverPlayer.sendOverlayMessage(Component.translatable("menu.g2xmc.disassembly.gated"));
-			return InteractionResult.FAIL;
-		}
 		if (!(level.getBlockEntity(pos) instanceof DisassemblyMachineBlockEntity machine)) {
 			return InteractionResult.FAIL;
 		}
-		return DisassemblyMenu.openFor(serverPlayer, machine)
-				? InteractionResult.SUCCESS_SERVER
-				: InteractionResult.FAIL;
+		if (!DisassemblyMenu.openFor(serverPlayer, machine)) {
+			serverPlayer.sendOverlayMessage(Component.translatable("menu.g2xmc.disassembly.gated"));
+			return InteractionResult.FAIL;
+		}
+		return InteractionResult.SUCCESS_SERVER;
 	}
 
 	@Override

@@ -2,9 +2,10 @@ package dev.g2xmc.character;
 
 import java.util.Map;
 
+import dev.g2xmc.combat.ArmoryService;
 import dev.g2xmc.combat.CombatState;
 import dev.g2xmc.combat.ExclusiveSidearms;
-import dev.g2xmc.combat.GunItem;
+import dev.g2xmc.combat.GunState;
 import dev.g2xmc.combat.WeaponLoadout;
 import dev.g2xmc.data.CharacterDefinition;
 import dev.g2xmc.data.GameplayData;
@@ -14,7 +15,6 @@ import dev.g2xmc.player.PlayerProfile;
 import dev.g2xmc.player.Profiles;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.item.ItemStack;
 
 /**
  * Server-authoritative character switching.
@@ -36,9 +36,8 @@ public final class CharacterSwitch {
 		ALREADY_ACTIVE,
 		IN_COMBAT,
 		/**
-		 * The shared weapon rack holds a sidearm the target character may not carry,
-		 * and there was no room in the inventory to hand it back. Nothing was moved
-		 * and nothing was refunded.
+		 * Kept for caller compatibility. Guns now return to the armory rather
+		 * than the inventory, so a switch no longer fails for inventory space.
 		 */
 		SIDEARM_NO_SPACE
 	}
@@ -46,12 +45,13 @@ public final class CharacterSwitch {
 	/** Outcome of {@link #normalizeSidearm}. */
 	public enum NormalizeResult {
 		NOTHING_TO_DO,
+		/** An incompatible normal gun was moved back to the armory. */
 		RETURNED,
-		/** An exclusive sidearm was taken off the rack into its persistent slot. */
+		/** An exclusive sidearm was stowed back into the armory. */
 		STOWED,
 		/** An exclusive sidearm was granted or restored into the sidearm slot. */
 		GRANTED,
-		/** Illegal for the active character, but the inventory could not take it. */
+		/** Kept for caller compatibility; the armory needs no inventory space. */
 		NO_SPACE
 	}
 
@@ -66,7 +66,7 @@ public final class CharacterSwitch {
 	 * {@code max(1, skillPointCost)} from the <em>current</em> data, so a retune
 	 * would pay back a different amount than was spent, and any skill whose
 	 * declared cost exceeded 1 would have minted points on every switch (unlock
-	 * spent one point regardless of the declared cost). A save written before the
+	 * spent one point regardless of the declared cost). Zero marks an automatic unlock. A save written before the
 	 * ledger existed has no entry for a skill, which falls back to the table value
 	 * — the historical behaviour, so old saves refund exactly what they used to.
 	 */
@@ -78,7 +78,7 @@ public final class CharacterSwitch {
 				continue;
 			}
 			Integer recorded = paid.get(entry.getKey());
-			if (recorded != null && recorded > 0) {
+			if (recorded != null && recorded >= 0) {
 				total += recorded;
 				continue;
 			}
@@ -92,14 +92,10 @@ public final class CharacterSwitch {
 	/**
 	 * Switches the active character.
 	 *
-	 * <p>The weapon rack is account-shared but the sidearm whitelist is per
-	 * character (plan v5 §4.7), so a switch can turn a legal loadout into an
-	 * illegal one — aya may carry the camera, ten may carry the revolver, and those
-	 * sets do not overlap. The rack is re-validated here with the same rule the
-	 * assign path uses: if the equipped sidearm is not allowed for the target, it
-	 * goes back to the inventory (components and magazine intact). If the inventory
-	 * has no room it is <em>not</em> dropped: the switch is refused and the player
-	 * is told why, which keeps items and points exactly where they were.
+	 * <p>All validation happens before any state change. Once the target is
+	 * valid, {@link ArmoryService#normalize} stows/regrants/equips the personal
+	 * guns for the target, then this method performs the skill refund and
+	 * character-state swap. A refused switch never reaches normalization.
 	 *
 	 * @param allowInCombat {@code false} for the normal path (design: 战斗中禁止切换);
 	 *                      tests and admin commands may pass {@code true}
@@ -115,18 +111,10 @@ public final class CharacterSwitch {
 		if (!allowInCombat && CombatState.isActive(player.getUUID())) {
 			return Result.IN_COMBAT;
 		}
-		// Validation before any state change: a refused switch must not refund
-		// points or recompute stats (the refund below clears the target's skills).
-		// Exclusive sidearms are parked in their owner's persistent slot (never
-		// dropped or put in the inventory); another character's gun is returned
-		// whole, and a full inventory refuses the switch atomically.
-		ExclusiveSidearms.Plan sidearmPlan = ExclusiveSidearms.plan(
-				ExclusiveSidearms.state(player),
-				profile.loadout.get(WeaponLoadout.SIDEARM),
-				targetId);
-		if (!ExclusiveSidearms.apply(player, profile, sidearmPlan, true)) {
-			return Result.SIDEARM_NO_SPACE;
-		}
+
+		// All validation passed. Normalize while the profile still holds the old
+		// active character so the armory can stow old guns and equip the target.
+		ArmoryService.normalize(player, targetId, true);
 
 		// Refund the target character's spent skill points before switching, so a
 		// player who switches away and back does not lose them. Levels are reset
@@ -162,61 +150,54 @@ public final class CharacterSwitch {
 	}
 
 	/**
-	 * Makes a loaded weapon rack legal again and supplies the active character's
-	 * locked sidearm.
+	 * Login/load repair for the active character's sidearm.
 	 *
-	 * <p>A stale exclusive sidearm is parked under its owner in the persistent
-	 * attachment (never returned to the inventory); an incompatible normal gun is
-	 * returned whole. On first join or load, Aya/Ten with an empty slot receive
-	 * their parked gun back or a fresh one if none was parked yet. This runs at
-	 * join and lazily on a refused shot (see {@code WeaponSlots}).
-	 *
-	 * <p>Quiet on failure: {@code NO_SPACE} is reported by the caller, because the
-	 * fire path calls this repeatedly and must not spam chat.
-	 *
-	 * @return {@code RETURNED} when an incompatible player gun moved to the
-	 *         inventory, {@code STOWED} when an exclusive gun was parked or
-	 *         replaced, {@code GRANTED} when the exclusive sidearm was granted or
-	 *         restored, {@code NO_SPACE} when a gun is illegal but had nowhere to
-	 *         go (nothing changed), {@code NOTHING_TO_DO} otherwise
+	 * <p>The armory owns every gun instance now. This delegates to
+	 * {@link ArmoryService#normalize} with {@code switched=false}, which repairs
+	 * exclusive sidearms without triggering the switch-only light-pistol grant.
+	 * The return value is derived from the before/after sidearm for callers that
+	 * still report a result; no inventory space is ever required.
 	 */
 	public static NormalizeResult normalizeSidearm(ServerPlayer player) {
 		PlayerProfile profile = Profiles.get(player);
-		ExclusiveSidearms.State beforeState = ExclusiveSidearms.state(player);
-		ItemStack beforeSidearm = profile.loadout.get(WeaponLoadout.SIDEARM);
-		ExclusiveSidearms.Plan plan = ExclusiveSidearms.plan(beforeState, beforeSidearm, profile.active);
-		if (!plan.returnsToInventory() && !plan.changed(beforeState, beforeSidearm)) {
+		GunState before = profile.loadout.get(WeaponLoadout.SIDEARM);
+		ArmoryService.normalize(player, profile.active, false);
+		GunState after = Profiles.get(player).loadout.get(WeaponLoadout.SIDEARM);
+		NormalizeResult result = classify(before, after);
+		if (result != NormalizeResult.NOTHING_TO_DO) {
+			dev.g2xmc.net.CombatSyncPayload.send(player);
+		}
+		return result;
+	}
+
+	private static NormalizeResult classify(GunState before, GunState after) {
+		boolean beforeEmpty = before == null || before.isEmpty();
+		boolean afterEmpty = after == null || after.isEmpty();
+		if (beforeEmpty && afterEmpty) {
 			return NormalizeResult.NOTHING_TO_DO;
 		}
-		if (!ExclusiveSidearms.apply(player, profile, plan, true)) {
-			return NormalizeResult.NO_SPACE;
+		if (!beforeEmpty && !afterEmpty && before.id().equals(after.id())) {
+			return NormalizeResult.NOTHING_TO_DO;
 		}
-		dev.g2xmc.net.CombatSyncPayload.send(player);
-		if (plan.returnsToInventory()) {
-			return NormalizeResult.RETURNED;
+		if (beforeEmpty) {
+			return NormalizeResult.GRANTED;
 		}
-		String beforeOwner = ExclusiveSidearms.ownerOf(beforeSidearm);
-		if (beforeOwner != null && !beforeOwner.equals(ExclusiveSidearms.ownerOf(plan.sidearm()))) {
+		if (afterEmpty || ExclusiveSidearms.isExclusive(before)) {
 			return NormalizeResult.STOWED;
 		}
-		return NormalizeResult.GRANTED;
+		return NormalizeResult.RETURNED;
 	}
 
 	/**
-	 * True when {@code stack} is empty or a sidearm the given character may carry.
+	 * True when {@code gun} is empty or a sidearm the given character may carry.
+	 * Non-gun items no longer enter this check: the melee slot remains a plain
+	 * {@code ItemStack} and is handled by {@code WeaponSlots}.
 	 */
-	public static boolean sidearmCompatible(String characterId, ItemStack stack) {
-		if (stack.isEmpty()) {
+	public static boolean sidearmCompatible(String characterId, GunState gun) {
+		if (gun == null || gun.isEmpty()) {
 			return true;
 		}
-		if (!(stack.getItem() instanceof GunItem gun)) {
-			// The sidearm slot only accepts guns (WeaponSlots.refusalReason), so a
-			// non-gun here is already illegal and must be moved out too.
-			return false;
-		}
 		CharacterDefinition def = GameplayData.character(characterId);
-		return def != null && def.sidearm().contains(gun.definition().id());
+		return def != null && gun.definition() != null && def.sidearm().contains(gun.model());
 	}
-
-
 }

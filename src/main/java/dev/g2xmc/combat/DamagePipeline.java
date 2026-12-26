@@ -4,6 +4,7 @@ import dev.g2xmc.config.ServerConfig;
 import dev.g2xmc.data.ArmorRules;
 import dev.g2xmc.data.GameplayData;
 import dev.g2xmc.equipment.EquipmentSetBonuses;
+import dev.g2xmc.equipment.ShieldRules;
 import dev.g2xmc.player.EffectiveStats;
 import dev.g2xmc.player.Profiles;
 import dev.g2xmc.skill.AyaKit;
@@ -30,8 +31,7 @@ import net.minecraft.world.phys.Vec3;
  *   -> coverage split (armour plate vs body)
  *   -> armour plate spends capacity; whatever it cannot take becomes body damage
  *   -> body damage divided by the flesh efficiency
- *   -> part of the body damage is deferred into the pain bar
- *   -> what is left is real HP damage
+ *   -> body damage reduces HP immediately and also contributes to stagger
  * </pre>
  *
  * <p>{@link #apply} is pure arithmetic over a {@link Input} snapshot and is unit
@@ -40,17 +40,12 @@ import net.minecraft.world.phys.Vec3;
  * to hand to {@code hurtServer}. Splitting it this way keeps "which layer paid
  * how much" testable without a running world.
  *
- * <h2>Why pain only counts the body share</h2>
- * The plan says pain accrues on "护甲承担 + 血肉承担". The armour share is already
- * paid by the plate, and pain is a <em>deferral</em> of HP damage that drains back
- * as real damage — deferring damage the plate already absorbed would charge the
- * player twice. So the plate share is not deferred; this is recorded in
- * {@code PROGRESS.md} as a deliberate reading of the rule.
+ * Pain can cause stagger, but is independent of health loss (D203).
  */
 public final class DamagePipeline {
 	/** Minimum share of a hit that reaches HP; keeps the arithmetic stable. */
 	private static final double EPSILON = 1e-9;
-	/** Fraction of the body damage that is deferred into the pain bar. */
+	/** Fraction of body damage that builds stagger. */
 	public static final double PAIN_FRACTION = 0.30;
 
 	/** Decoded equipment affix channels wired into the defence layers. */
@@ -82,7 +77,16 @@ public final class DamagePipeline {
 			double armourEfficiency,
 			double fleshEfficiency,
 			double pain,
-			double painCapacity) {
+			double painCapacity,
+			boolean shieldBreakProtection) {
+		public Input(double shield, double shieldEfficiency, boolean inShieldArc,
+				double dodgeChance, double dodgeRoll, boolean inDodgeArc,
+				double coverage, double armourCapacity, double armourEfficiency,
+				double fleshEfficiency, double pain, double painCapacity) {
+			this(shield, shieldEfficiency, inShieldArc, dodgeChance, dodgeRoll, inDodgeArc,
+					coverage, armourCapacity, armourEfficiency, fleshEfficiency, pain,
+					painCapacity, false);
+		}
 	}
 
 	/**
@@ -93,8 +97,8 @@ public final class DamagePipeline {
 	 * @param dodged            true when the dodge cancelled the rest of the hit
 	 * @param armourConsumed    plate units spent
 	 * @param armourOverflow    raw damage the plate could not take, moved to the body
-	 * @param fleshDamage       body damage before the pain deferral
-	 * @param painAdded         body damage deferred into the pain bar
+	 * @param fleshDamage       body damage after all defensive layers
+	 * @param painAdded         independent stagger buildup
 	 * @param healthDamage      the damage that should reach HP
 	 */
 	public record Result(
@@ -115,6 +119,11 @@ public final class DamagePipeline {
 
 	public static Result apply(Input input, double amount, double flatReduction,
 			boolean dodgeAsReduction, double painFraction) {
+		return apply(input, amount, flatReduction, dodgeAsReduction, painFraction, false);
+	}
+
+	public static Result apply(Input input, double amount, double flatReduction,
+			boolean dodgeAsReduction, double painFraction, boolean protectedAction) {
 		double remaining = Double.isFinite(amount) ? Math.max(0.0, amount) : 0.0;
 
 		// 1. shield — only a hit arriving inside the frontal cone is caught.
@@ -123,8 +132,16 @@ public final class DamagePipeline {
 		if (input.shield() > 0 && input.inShieldArc() && remaining > 0) {
 			double shieldCapacityInDamage = input.shield() * input.shieldEfficiency();
 			absorbedByShield = Math.min(shieldCapacityInDamage, remaining);
-			shieldCost = absorbedByShield / input.shieldEfficiency();
+			boolean depleted = absorbedByShield >= shieldCapacityInDamage;
+			shieldCost = depleted ? input.shield() : absorbedByShield / input.shieldEfficiency();
+			if (depleted && input.shieldBreakProtection()) {
+				return new Result(absorbedByShield, shieldCost, false, 0, 0, 0, 0, 0);
+			}
 			remaining -= absorbedByShield;
+		}
+
+		if (protectedAction && remaining > 0) {
+			return new Result(absorbedByShield, shieldCost, false, 0, 0, 0, 0, 0);
 		}
 
 		// 2. dodge / Momiji conversion. Only what got past the shield reaches here.
@@ -157,10 +174,10 @@ public final class DamagePipeline {
 		// 5. body: the uncovered share plus the plate's overflow.
 		double fleshDamage = (bodyPart + armourOverflow) / Math.max(0.1, input.fleshEfficiency());
 
-		// 6. pain: deferral capped by the free room in the bar.
+		// 6. pain: stagger buildup capped by the free room in the bar.
 		double painRoom = Math.max(0.0, input.painCapacity() - input.pain());
 		double painAdded = Math.min(painRoom, fleshDamage * clamp(finite(painFraction)));
-		double healthDamage = Math.max(0.0, fleshDamage - painAdded);
+		double healthDamage = fleshDamage;
 
 		return new Result(absorbedByShield, shieldCost, false, armourConsumed, armourOverflow,
 				fleshDamage, painAdded, healthDamage);
@@ -237,6 +254,13 @@ public final class DamagePipeline {
 	 */
 	public static Result resolve(ServerPlayer player, DamageKind kind, double amount, double dodgeRoll,
 			Vec3 sourcePosition, boolean bypassArmour) {
+		return resolve(player, kind, amount, dodgeRoll, sourcePosition, bypassArmour,
+				ShieldRules.ruleFor(player).breakProtection());
+	}
+
+	/** Same path with an explicit policy; production resolves it from the generator model. */
+	public static Result resolve(ServerPlayer player, DamageKind kind, double amount, double dodgeRoll,
+			Vec3 sourcePosition, boolean bypassArmour, boolean breakProtection) {
 		ArmorRules rules = GameplayData.armorRules();
 		boolean combat = CombatState.isActive(player.getUUID());
 		if (combat) amount *= incomingDamageMultiplier(player);
@@ -275,9 +299,14 @@ public final class DamagePipeline {
 				G2Armor.efficiency(player, kind),
 				G2Armor.fleshEfficiency(player, kind),
 				CombatResources.pain(player),
-				CombatResources.painMax(player));
+				CombatResources.painMax(player), breakProtection);
 
-		Result result = apply(input, amount, frontalReduction, mmj, painFraction);
+		// 基础创伤训练 protects an uncovered hit. A depleted or out-of-arc shield cannot intercept it.
+		if (input.shield() <= 0 || !input.inShieldArc()) {
+			amount *= 1.0 - .025 * Math.clamp(Profiles.get(player).current().talentLevel("survival_007"), 0, 3);
+		}
+		Result result = apply(input, amount, frontalReduction, mmj, painFraction,
+				combat && CombatRoll.isProtected(player));
 
 		if (result.shieldCost() > 0) {
 			CombatResources.spendShield(player, result.shieldCost());

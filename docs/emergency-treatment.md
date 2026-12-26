@@ -25,4 +25,6 @@
 
 在 JDK 25 上执行 `./gradlew build runGameTest --rerun-tasks`。重点查看 EmergencySlot、EmergencyTreatment、EmergencyBonuses、Bandage 和 CombatBackpackEmergency 的 GameTest，以及 BackpackEmergencyLayoutTest。普通生存与管理员各用一名玩家，在同版本新世界实测上述步骤。分别检查 345、352、353 × 168 和宽屏，切角色、重登、死亡、打开配方书、使用期间退出战斗，再比对物品组件和数量。
 
+普通背包应急格额外验收：首次快照暂未返回（例如正常存取后立即重开背包），保持同一界面，确认「…」在服务端恢复响应后自动刷新，无需再次关开；未点击不交换物品。正常打开仍重新取快照，收到快照或关闭屏幕后停止查询重试。重试间隔至少 20 个客户端界面 tick。此项需真人客户端验证。
+
 尚需实机确认按键、画面、拖放以及跨连接表现。玩家格、冷却和计次持久化。再生倍率按当前和被覆盖的药效顺序随玩家存档，恢复时分别生效。普通药效不继承治疗用品的倍率。

@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import dev.g2xmc.equipment.ShieldRules;
 import java.util.EnumMap;
 import java.util.Locale;
 import java.util.Map;
@@ -45,8 +46,8 @@ import net.fabricmc.loader.api.FabricLoader;
  * {@code combat} ({@code downed}/{@code session}/{@code roll}/{@code aim}/
  * {@code swap}/{@code eating}/{@code backpack}/{@code resources}/{@code damage}/
  * {@code melee}/{@code recoil}/{@code dangerZone}) modules; the remaining combat
- * parameters (the currently unused {@code SPRINT_COST_PER_SECOND}) are
- * intentionally not migrated yet.
+ * parameters (such as {@code SPRINT_COST_PER_SECOND}) are intentionally not
+ * migrated yet.
  *
  * <p><b>Missing and illegal values.</b> A missing file, missing module or
  * missing key silently means "use the default", so an empty or partial file
@@ -75,7 +76,7 @@ public final class ServerConfig {
 
 	/** The shipped defaults; also what {@link #reset()} restores. */
 	public static final ServerConfig DEFAULTS = new ServerConfig(Hearing.DEFAULTS, Noise.DEFAULTS,
-			Combat.DEFAULTS, 40);
+			Combat.DEFAULTS, 40, Map.of());
 
 	private static volatile ServerConfig current = DEFAULTS;
 
@@ -84,13 +85,20 @@ public final class ServerConfig {
 	private final Combat combat;
 
 	private final int initialCampFee;
+	private final Map<Integer, ShieldRules.Rule> generators;
+
+	public Map<Integer, ShieldRules.Rule> generators() {
+		return generators;
+	}
 
 	/** Consulted only when the logical server creates the world's camp ledger. */
 	public int initialCampFee() {
 		return initialCampFee;
 	}
 
-	private ServerConfig(Hearing hearing, Noise noise, Combat combat, int initialCampFee) {
+	private ServerConfig(Hearing hearing, Noise noise, Combat combat, int initialCampFee,
+			Map<Integer, ShieldRules.Rule> generators) {
+		this.generators = Map.copyOf(generators);
 		this.initialCampFee = initialCampFee;
 		this.hearing = Objects.requireNonNull(hearing, "hearing config");
 		this.noise = Objects.requireNonNull(noise, "noise config");
@@ -297,6 +305,10 @@ public final class ServerConfig {
 				combatDefaults.roll().slideSpeed(), 0.0, 4.0);
 		int rollCooldownTicks = readBoundedInt(roll, "cooldownTicks",
 				"combat.roll.cooldownTicks", combatDefaults.roll().cooldownTicks(), 1, 240);
+		int rollTicks = readBoundedInt(roll, "rollTicks", "combat.roll.rollTicks",
+				combatDefaults.roll().rollTicks(), 1, 100);
+		int slideTicks = readBoundedInt(roll, "slideTicks", "combat.roll.slideTicks",
+				combatDefaults.roll().slideTicks(), 1, 100);
 		int aimRaiseTicks = readBoundedInt(aim, "raiseTicks", "combat.aim.raiseTicks",
 				combatDefaults.aim().raiseTicks(), 1, 100);
 		double aimStillSpeedSqr = readBoundedDouble(aim, "stillSpeedSqr",
@@ -376,7 +388,7 @@ public final class ServerConfig {
 				new Combat.Session(reentryCooldownTicks, exitRegenWindowTicks,
 						minHungerFraction, fullHunger),
 				new Combat.Roll(rollInvulnerableTicks, slideInvulnerableTicks, rollSpeed,
-						slideSpeed, rollCooldownTicks),
+						slideSpeed, rollCooldownTicks, rollTicks, slideTicks),
 				new Combat.Aim(aimRaiseTicks, aimStillSpeedSqr),
 				new Combat.Swap(swapBaseTicks),
 				new Combat.Eating(eatingRequestTtlTicks,
@@ -397,7 +409,14 @@ public final class ServerConfig {
 		JsonObject camp = objectSection(root, "camp", "camp");
 		int fee = readBoundedInt(camp, "standardFee", "camp.standardFee",
 				DEFAULTS.initialCampFee(), 1, Integer.MAX_VALUE);
-		return new ServerConfig(hearingConfig, noiseConfig, combatConfig, fee);
+		Map<Integer, ShieldRules.Rule> generators;
+		try {
+			generators = ShieldRules.parse(objectSection(combat, "generators", "combat.generators"));
+		} catch (IllegalArgumentException | IllegalStateException invalid) {
+			LOGGER.warn("[g2xmc] invalid combat.generators, using packaged generator settings", invalid);
+			generators = Map.of();
+		}
+		return new ServerConfig(hearingConfig, noiseConfig, combatConfig, fee, generators);
 	}
 
 	private static JsonObject objectSection(JsonObject parent, String key, String path) {
@@ -560,7 +579,8 @@ public final class ServerConfig {
 						+ "combat.session.minHungerFraction={} combat.session.fullHunger={} "
 						+ "combat.roll.invulnerableTicks={} combat.roll.slideInvulnerableTicks={} "
 						+ "combat.roll.speed={} combat.roll.slideSpeed={} "
-						+ "combat.roll.cooldownTicks={} combat.aim.raiseTicks={} "
+						+ "combat.roll.cooldownTicks={} combat.roll.rollTicks={} "
+						+ "combat.roll.slideTicks={} combat.aim.raiseTicks={} "
 						+ "combat.aim.stillSpeedSqr={} combat.swap.baseTicks={} "
 						+ "combat.eating.requestTtlTicks={} combat.backpack.sessionTicks={} "
 						+ "combat.resources.baseStamina={} combat.resources.staminaRegenPerSecond={} "
@@ -586,7 +606,8 @@ public final class ServerConfig {
 				s.reentryCooldownTicks(), s.exitRegenWindowTicks(),
 				s.minHungerFraction(), s.fullHunger(),
 				r.invulnerableTicks(), r.slideInvulnerableTicks(), r.speed(), r.slideSpeed(),
-				r.cooldownTicks(), a.raiseTicks(), a.stillSpeedSqr(), w.baseTicks(),
+				r.cooldownTicks(), r.rollTicks(), r.slideTicks(), a.raiseTicks(),
+				a.stillSpeedSqr(), w.baseTicks(),
 				e.requestTtlTicks(), p.sessionTicks(),
 				res.baseStamina(), res.staminaRegenPerSecond(), res.baseStaminaDelaySeconds(),
 				res.rollCost(), res.slideCost(), res.shieldRegenPerSecond(),
@@ -711,13 +732,15 @@ public final class ServerConfig {
 
 		/** The {@code combat.roll} sub-module (D104). */
 		public record Roll(int invulnerableTicks, int slideInvulnerableTicks, double speed,
-				double slideSpeed, int cooldownTicks) {
+				double slideSpeed, int cooldownTicks, int rollTicks, int slideTicks) {
 			public static final Roll DEFAULTS = new Roll(
 					dev.g2xmc.combat.CombatRoll.ROLL_INVULNERABLE_TICKS,
 					dev.g2xmc.combat.CombatRoll.SLIDE_INVULNERABLE_TICKS,
 					dev.g2xmc.combat.CombatRoll.ROLL_SPEED,
 					dev.g2xmc.combat.CombatRoll.SLIDE_SPEED,
-					dev.g2xmc.combat.CombatRoll.COOLDOWN_TICKS);
+					dev.g2xmc.combat.CombatRoll.COOLDOWN_TICKS,
+					dev.g2xmc.combat.CombatRoll.ROLL_TICKS,
+					dev.g2xmc.combat.CombatRoll.SLIDE_TICKS);
 
 			public Roll {
 				if (invulnerableTicks < 0 || invulnerableTicks > 100) {
@@ -741,6 +764,14 @@ public final class ServerConfig {
 				if (cooldownTicks < 1 || cooldownTicks > 240) {
 					throw new IllegalArgumentException(
 							"combat.roll.cooldownTicks out of range [1, 240]: " + cooldownTicks);
+				}
+				if (rollTicks < 1 || rollTicks > 100) {
+					throw new IllegalArgumentException(
+							"combat.roll.rollTicks out of range [1, 100]: " + rollTicks);
+				}
+				if (slideTicks < 1 || slideTicks > 100) {
+					throw new IllegalArgumentException(
+							"combat.roll.slideTicks out of range [1, 100]: " + slideTicks);
 				}
 			}
 		}

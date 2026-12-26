@@ -3,7 +3,7 @@ package dev.g2xmc.event;
 import dev.g2xmc.character.Characters;
 import dev.g2xmc.combat.NecromorphConversion;
 import dev.g2xmc.entity.NecromorphEntity;
-import dev.g2xmc.registry.G2Items;
+
 import net.fabricmc.fabric.api.entity.event.v1.ServerEntityLevelChangeEvents;
 import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
@@ -12,7 +12,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Mob;
-import net.minecraft.world.item.ItemStack;
+
 
 /** Gameplay hooks: passive application, exp on kill, infected loot. */
 public final class G2Events {
@@ -24,6 +24,9 @@ public final class G2Events {
 	public static void init() {
 		net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents.END_SERVER_TICK.register(server -> {
 			if (server.getTickCount() % 200 == 0) tickCommissions(server);
+			if (server.getTickCount() % 600 == 0) {
+				for (var player : server.getPlayerList().getPlayers()) reportThreat(player);
+			}
 		});
 		ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
 			ServerPlayer player = handler.player;
@@ -34,9 +37,7 @@ public final class G2Events {
 				return;
 			}
 			Characters.applyPassive(player);
-			if (dev.g2xmc.command.G2Permissions.admin(player.createCommandSourceStack())) {
-				dev.g2xmc.block.CommissionBoard.onDaily(player);
-			}
+			dev.g2xmc.block.CommissionBoard.onDaily(player);
 			// Economy boundary: currency is player-bound points now, so any legacy
 			// item stacks in the inventory become points. This is the one-time
 			// conversion PLAN.md section 8.5 asks for, and it needs no free slot —
@@ -109,6 +110,7 @@ public final class G2Events {
 		// leave combat by itself.
 		ServerEntityLevelChangeEvents.AFTER_PLAYER_CHANGE_LEVEL.register((player, origin, destination) -> {
 			dev.g2xmc.skill.KitRuntime.clear(player);
+			dev.g2xmc.combat.QuickMelee.clear(player.getUUID());
 			dev.g2xmc.combat.CombatBackpack.close(player);
 		});
 
@@ -132,9 +134,19 @@ public final class G2Events {
 			// directly: the only payout is the talent battle_006 (tech per kill), and
 			// the scavenged ammo that drops has to be recycled at the press before it
 			// becomes material (owner's ruling, 2026-12-06).
-			if (entity instanceof NecromorphEntity) {
+			if (entity instanceof dev.g2xmc.entity.NecromorphMob) {
 				ServerPlayer killer = source.getEntity() instanceof ServerPlayer player ? player : null;
 				dev.g2xmc.loot.NecromorphLoot.onDeath(level, entity, killer);
+			} else if (dev.g2xmc.combat.QuickMelee.hostile(entity)) {
+				// Vanilla hostiles earn the two first-row kill perks, without granting mod loot twice.
+				if (source.getEntity() instanceof ServerPlayer killer) {
+					int tech = dev.g2xmc.loot.NecromorphLoot.techPerKill(killer);
+					if (tech > 0) dev.g2xmc.player.Economy.add(dev.g2xmc.player.Profiles.get(killer),
+							dev.g2xmc.data.EconomyRules.Currency.TECH, tech);
+				}
+				if (entity.getKillCredit() instanceof ServerPlayer credited) {
+					dev.g2xmc.loot.S08FoodService.handleEnemyDeath(level, entity, credited);
+				}
 			}
 			// All body types participate. Kill credit is independent of the final
 			// damage source, which still governs the original ammo/tech and XP paths.
@@ -142,10 +154,8 @@ public final class G2Events {
 					&& entity.getKillCredit() instanceof ServerPlayer credited) {
 				dev.g2xmc.loot.S08FoodService.handleEnemyDeath(level, entity, credited);
 				dev.g2xmc.loot.GearLoot.onDeath(level, entity, credited);
-				if (dev.g2xmc.command.G2Permissions.admin(credited.createCommandSourceStack())) {
-					dev.g2xmc.loot.CreditDrops.onKill(entity, credited);
-					dev.g2xmc.block.CommissionBoard.onKill(credited, entity);
-				}
+				dev.g2xmc.loot.CreditDrops.onKill(entity, credited);
+				dev.g2xmc.block.CommissionBoard.onKill(credited, entity);
 			}
 
 			// Exp only from hostile mobs killed by a player.
@@ -163,12 +173,25 @@ public final class G2Events {
 		});
 	}
 
+	/** MC bands for 简易索敌雷达. Only query already loaded entities, including those behind walls. */
+	public static int threatBand(ServerPlayer player) {
+		if (!player.isAlive() || player.isSpectator()
+				|| dev.g2xmc.player.Profiles.get(player).current().talentLevel("special_001") <= 0) return -1;
+		int count = player.level().getEntitiesOfClass(net.minecraft.world.entity.Mob.class,
+				player.getBoundingBox().inflate(50), mob -> mob.isAlive() && !player.isAlliedTo(mob)
+						&& mob.distanceToSqr(player) <= 2500 && dev.g2xmc.combat.QuickMelee.hostile(mob)).size();
+		return count < 3 ? 0 : count < 8 ? 1 : 2;
+	}
+
+	public static void reportThreat(ServerPlayer player) {
+		int band = threatBand(player);
+		if (band >= 0) player.sendOverlayMessage(Component.translatable("talent.g2xmc.threat." + band));
+	}
+
 	/** Check long-running sessions too. The ledger deduplicates awards by world day. */
 	public static void tickCommissions(net.minecraft.server.MinecraftServer server) {
 		for (ServerPlayer player : server.getPlayerList().getPlayers()) {
-			if (dev.g2xmc.command.G2Permissions.admin(player.createCommandSourceStack())) {
-				dev.g2xmc.block.CommissionBoard.onDaily(player);
-			}
+			dev.g2xmc.block.CommissionBoard.onDaily(player);
 		}
 	}
 
@@ -267,11 +290,11 @@ public final class G2Events {
 			dev.g2xmc.G2xmc.LOGGER.info("[demo] unlock {} -> {}", skillId, unlockResult);
 		}
 
-		net.minecraft.world.item.ItemStack pistol = new net.minecraft.world.item.ItemStack(dev.g2xmc.registry.G2Items.LIGHT_PISTOL);
-		pistol.set(dev.g2xmc.registry.G2Components.MAGAZINE, 12);
-		// Reserve ammo instead of an ammo item stack: the item form is retired.
-		pistol.set(dev.g2xmc.registry.G2Components.RESERVE, 48);
-		player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, pistol);
+		var demoGun = dev.g2xmc.combat.GunState.create("light_pistol");
+		demoGun.setMagazine(12);
+		demoGun.setReserve(dev.g2xmc.combat.AmmoReserve.EMPTY
+				.withCount(dev.g2xmc.combat.AmmoKind.DEF, 48));
+		dev.g2xmc.combat.WeaponSlots.assign(player, 0, demoGun);
 		dev.g2xmc.player.Economy.add(demoProfile, dev.g2xmc.data.EconomyRules.Currency.SCRAP, 64);
 
 		player.sendSystemMessage(net.minecraft.network.chat.Component.literal("[demo] marker + necromorphs spawned"));

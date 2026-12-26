@@ -29,7 +29,8 @@ import net.minecraft.core.UUIDUtil;
 public final class PlayerProfile {
 	/**
 	 * Bumped to 2 when {@link #loadout} (combat-mode weapon slots) was added, and
-	 * to 3 for {@link CharacterState#paid} and to 4 for the camp settlement ledgers.
+	 * to 3 for {@link CharacterState#paid}, to 4 for the camp settlement ledgers,
+	 * and to 5 for the camp visit flag.
 	 *
 	 * <p>Migration is additive and lossless: a version-1 save has no {@code loadout}
 	 * field and a version-2 save has no {@code paid} map, so the optional codecs
@@ -45,7 +46,7 @@ public final class PlayerProfile {
 	 * shadow an unknown one. Without that, "read leniently" would mean "silently
 	 * delete on the next autosave".
 	 */
-	public static final int SCHEMA = 4;
+	public static final int SCHEMA = 5;
 
 	// The codec omits values equal to its default. Keep this sentinel below
 	// every real version so current saves always write their schema explicitly.
@@ -54,7 +55,8 @@ public final class PlayerProfile {
 
 	/** Field names this build's codec emits; anything else is preserved verbatim. */
 	public static final Set<String> FIELDS = Set.of("schema", "active", "characters", "loadout", "ascension",
-			"credits", "tech", "scrap", "press_level", "settled", "pending", "camp_history", "camp_gifts");
+			"credits", "tech", "scrap", "press_level", "settled", "pending", "camp_history", "camp_gifts",
+			"camp_visited");
 
 	public int schemaVersion = SCHEMA;
 	public String active = "aya";
@@ -70,6 +72,8 @@ public final class PlayerProfile {
 	/** ECO_bullet equivalent, kept as a counter next to the item form. */
 	public long scrap;
 	public int pressLevel;
+	/** Workstation UI choice only, never persisted. */
+	public transient int pressTarget = -1;
 	/**
 	 * Settlement ids this player has already been charged for.
 	 *
@@ -108,6 +112,7 @@ public final class PlayerProfile {
 	public final List<PendingCharge> campHistory = new ArrayList<>();
 	/** Deterministic world/facility gift ids. Record only after successful delivery. */
 	public final List<String> campGifts = new ArrayList<>();
+	public boolean campVisited;
 
 	/**
 	 * The part of an intent a player save needs to recreate the world receipt.
@@ -180,13 +185,15 @@ public final class PlayerProfile {
 		}
 	};
 
+	private static final WeaponLoadout DEFAULT_LOADOUT = WeaponLoadout.empty();
+
 	private static final Codec<PlayerProfile> RECORD = RecordCodecBuilder.<PlayerProfile>create(instance -> instance.group(
 			Codec.INT.optionalFieldOf("schema", UNVERSIONED_SCHEMA).forGetter(p -> p.schemaVersion),
 			Codec.STRING.optionalFieldOf("active", "aya").forGetter(p -> p.active),
 			Codec.unboundedMap(Codec.STRING, CharacterState.CODEC)
 					.optionalFieldOf("characters", Map.of())
 					.forGetter(p -> p.characters),
-			WeaponLoadout.CODEC.optionalFieldOf("loadout", WeaponLoadout.empty()).forGetter(p -> p.loadout),
+			WeaponLoadout.CODEC.optionalFieldOf("loadout", DEFAULT_LOADOUT).forGetter(p -> p.loadout),
 			Codec.INT.optionalFieldOf("ascension", 0).forGetter(p -> p.ascension),
 			Codec.LONG.optionalFieldOf("credits", 0L).forGetter(p -> p.credits),
 			Codec.LONG.optionalFieldOf("tech", 0L).forGetter(p -> p.tech),
@@ -197,7 +204,8 @@ public final class PlayerProfile {
 			PENDING_LIST.optionalFieldOf("pending", List.of())
 					.forGetter(p -> p.pending),
 			PENDING_LIST.optionalFieldOf("camp_history", List.of()).forGetter(p -> p.campHistory),
-			Codec.STRING.listOf().optionalFieldOf("camp_gifts", List.of()).forGetter(p -> p.campGifts)
+			Codec.STRING.listOf().optionalFieldOf("camp_gifts", List.of()).forGetter(p -> p.campGifts),
+			Codec.BOOL.optionalFieldOf("camp_visited", false).forGetter(p -> p.campVisited)
 	).apply(instance, PlayerProfile::fromCodec));
 
 	private static final Codec<PlayerProfile> PRESERVING = SchemaCompat.preservingUnknown(RECORD, FIELDS,
@@ -243,7 +251,8 @@ public final class PlayerProfile {
 
 	private static PlayerProfile fromCodec(int schema, String active, Map<String, CharacterState> characters,
 			WeaponLoadout loadout, int ascension, long credits, long tech, long scrap, int pressLevel,
-			List<String> settled, List<PendingCharge> pending, List<PendingCharge> history, List<String> gifts) {
+			List<String> settled, List<PendingCharge> pending, List<PendingCharge> history, List<String> gifts,
+			boolean campVisited) {
 		PlayerProfile profile = new PlayerProfile();
 		// Never lower the number: after this build saves, the file really is at least
 		// SCHEMA. Never invent a higher one either, so a newer build can still see
@@ -251,7 +260,7 @@ public final class PlayerProfile {
 		profile.schemaVersion = migratedSchema(schema);
 		profile.active = active;
 		profile.characters.putAll(characters);
-		profile.loadout = loadout;
+		profile.loadout = loadout == DEFAULT_LOADOUT ? WeaponLoadout.empty() : loadout;
 		profile.ascension = ascension;
 		profile.credits = credits;
 		profile.tech = tech;
@@ -268,6 +277,7 @@ public final class PlayerProfile {
 		profile.pending.addAll(pending);
 		profile.campHistory.addAll(history);
 		profile.campGifts.addAll(gifts);
+		profile.campVisited = campVisited;
 		profile.ensureDefaults();
 		return profile;
 	}
@@ -286,6 +296,9 @@ public final class PlayerProfile {
 		}
 		if (version == 3) {
 			version = 4; // Absent camp charges, receipt history and gifts default to empty.
+		}
+		if (version == 4) {
+			version = 5; // Absent camp visit flag defaults to false.
 		}
 		return version;
 	}
@@ -349,13 +362,13 @@ public final class PlayerProfile {
 	 */
 	private static CharacterState starterState() {
 		CharacterState state = new CharacterState();
-		state.skillPoints = 2;
+		state.skillPoints = dev.g2xmc.progression.LevelCurve.talentsAt(state.level);
 		state.statePoints = INITIAL_STAT_POINTS;
 		return state;
 	}
 
 	/** Starting assignable stat points, part of the 42 in the stat cap budget. */
-	public static final int INITIAL_STAT_POINTS = 2;
+	public static final int INITIAL_STAT_POINTS = dev.g2xmc.progression.LevelCurve.statsAt(1);
 
 	public CharacterState current() {
 		ensureDefaults();

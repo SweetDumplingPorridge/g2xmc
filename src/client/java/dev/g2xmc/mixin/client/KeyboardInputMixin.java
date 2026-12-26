@@ -9,10 +9,13 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /** No Fabric event exposes the movement snapshot. Keep vanilla direction and axes. */
 @Mixin(KeyboardInput.class)
-public abstract class KeyboardInputMixin {
+public abstract class KeyboardInputMixin extends net.minecraft.client.player.ClientInput {
 	@Inject(method = "tick()V", at = @At("RETURN"))
 	private void g2xmc$combatMovement(CallbackInfo info) {
-		KeyboardInput input = (KeyboardInput) (Object) this;
-		input.keyPresses = CombatInput.movement(input.keyPresses);
+		keyPresses = CombatInput.movement(keyPresses);
+		if (dev.g2xmc.client.MotionView.rooted()) {
+			keyPresses = net.minecraft.world.entity.player.Input.EMPTY;
+			moveVector = net.minecraft.world.phys.Vec2.ZERO;
+		}
 	}
 }

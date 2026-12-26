@@ -21,8 +21,22 @@ public final class ClientCombat {
 	private static WeaponHudPayload weaponHud;
 	private static float stamina;
 	private static float staminaMax;
+	private static float food = Float.NaN, saturation = Float.NaN;
+
+	public static float food(float fallback) { return Float.isFinite(food) ? food : fallback; }
+	public static float saturation(float fallback) { return Float.isFinite(saturation) ? saturation : fallback; }
+	private static boolean exhausted;
+
+	public static boolean sprintLocked() { return active && exhausted; }
 	private static float shield;
+	private static boolean shieldEnabled;
+	private static int arc, shieldPercent;
 	private static boolean resourcesKnown;
+	private static int pain;
+	private static boolean guarding;
+
+	public static int painPercent() { return pain; }
+	public static boolean guarding() { return guarding; }
 
 	public static final int RESERVE_UNLIMITED = WeaponHudPayload.RESERVE_UNLIMITED;
 	public static final int RESERVE_UNKNOWN = WeaponHudPayload.RESERVE_UNKNOWN;
@@ -90,22 +104,48 @@ public final class ClientCombat {
 		return resourcesKnown ? shield : Float.NaN;
 	}
 
+	/** Whether the server reports an active generator shield; false when unknown/disabled. */
+	public static boolean shieldEnabled() {
+		return resourcesKnown && shieldEnabled;
+	}
+
 	/** Applies the optional resource companion; ignored for a stale packet after exit. */
 	public static void applyResources(float staminaValue, float staminaMaxValue, float shieldValue) {
+		applyResources(staminaValue, staminaMaxValue, shieldValue, false, 0, 0, 0, false, Float.NaN, Float.NaN);
+	}
+
+	/** Applies the optional resource companion including the generator enabled flag. */
+	public static void applyResources(float staminaValue, float staminaMaxValue, float shieldValue,
+			boolean shieldEnabledValue, int angle, int percent, int painValue, boolean raised, float foodValue, float saturationValue) {
 		if (!active) {
 			return;
 		}
 		stamina = staminaValue;
 		staminaMax = staminaMaxValue;
+		if (stamina <= 0) exhausted = true;
+		else if (stamina >= Math.min(staminaMax, Math.max(1.0,
+				staminaMax * dev.g2xmc.combat.CombatResources.SPRINT_RECOVERY_FRACTION))) exhausted = false;
 		shield = shieldValue;
+		shieldEnabled = shieldEnabledValue;
+		arc = angle;
+		shieldPercent = percent;
+		pain = painValue;
+		guarding = raised;
+		food = foodValue;
+		saturation = saturationValue;
 		resourcesKnown = true;
 	}
 
 	private static void resetResources() {
 		stamina = 0.0F;
 		staminaMax = 0.0F;
+		food = saturation = Float.NaN;
+		exhausted = false;
 		shield = 0.0F;
+		shieldEnabled = false;
 		resourcesKnown = false;
+		pain = 0;
+		guarding = false;
 	}
 
 	/** Read-only reserve: finite rounds, unlimited, unknown, or not applicable. */
@@ -136,6 +176,16 @@ public final class ClientCombat {
 	}
 
 	/** First slot holding a weapon, or -1. */
+	public static float spread() { return weaponHud == null ? 0 : weaponHud.spread(); }
+	public static float effectiveRange() { return weaponHud == null ? 0 : weaponHud.range(); }
+	public static int level() { return weaponHud == null ? 1 : weaponHud.level(); }
+	public static int ascension() { return weaponHud == null ? 0 : weaponHud.ascension(); }
+
+	public static int experiencePercent() { return weaponHud == null ? 0 : weaponHud.experiencePercent(); }
+	public static int aid() { return weaponHud == null ? 0 : weaponHud.aid(); }
+	public static int arc() { return shieldEnabled() ? arc : 0; }
+	public static int shieldPercent() { return shieldEnabled() ? shieldPercent : 0; }
+
 	public static int firstWeapon() {
 		for (int i = 0; i < names.length; i++) {
 			if (!names[i].isEmpty()) {

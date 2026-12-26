@@ -1,0 +1,13 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "g2xmc:facility_frame",
+    "minecraft:anvil",
+    "minecraft:leather"
+  ],
+  "result": {
+    "id": "g2xmc:armor_bench",
+    "count": 1
+  }
+}

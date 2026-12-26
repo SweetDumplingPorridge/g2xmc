@@ -12,14 +12,13 @@ import dev.g2xmc.combat.AttachmentEffects;
 import dev.g2xmc.combat.CombatState;
 import dev.g2xmc.combat.DamageKind;
 import dev.g2xmc.combat.Downed;
-import dev.g2xmc.combat.GunItem;
+import dev.g2xmc.combat.GunState;
 import dev.g2xmc.combat.WeaponLoadout;
 import dev.g2xmc.combat.WeaponSwap;
 import dev.g2xmc.data.WeaponDefinition;
 import dev.g2xmc.net.CombatSyncPayload;
 import dev.g2xmc.player.PlayerProfile;
 import dev.g2xmc.player.Profiles;
-import dev.g2xmc.registry.G2Components;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -30,7 +29,6 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
-import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
@@ -68,7 +66,9 @@ public final class TenKit {
 		long invulnerableUntil;
 		int qSegmentsRemaining;
 		long qNextTick;
+		long finishUntil;
 		long ultimateUntil;
+		long introUntil;
 		int ultimateRank;
 		boolean lethalActive;
 		long lethalUntil;
@@ -115,10 +115,11 @@ public final class TenKit {
 			endUltimate(player, state);
 		}
 		if (state.qSegmentsRemaining > 0 && now >= state.qNextTick) {
-			int interval = Math.max(1, tuneInt("ten.q.interval_ticks", 10));
+			int interval = Math.max(1, tuneInt("ten.q.interval_ticks", 4));
 			while (state.qSegmentsRemaining > 0 && now >= state.qNextTick) {
 				boolean last = state.qSegmentsRemaining == 1;
 				pulseOpenSky(player, last);
+				if (last) state.finishUntil = now + finishTicks();
 				state.qSegmentsRemaining--;
 				state.qNextTick += interval;
 			}
@@ -147,7 +148,30 @@ public final class TenKit {
 		if (state == null) {
 			return false;
 		}
-		return state.lethalActive || KitTools.now(player) < state.invulnerableUntil;
+		return state.lethalActive || KitTools.now(player) < Math.max(state.invulnerableUntil, state.introUntil);
+	}
+
+	static int introTicks() {
+		return Math.clamp(tuneInt("ten.g.intro_ticks", 16), 1, 100);
+	}
+
+	static boolean intro(ServerPlayer player) {
+		State state = STATES.get(player.getUUID());
+		return state != null && KitTools.now(player) < state.introUntil;
+	}
+
+	static int finishTicks() {
+		return Math.clamp(tuneInt("ten.q.finish_ticks", 10), 1, 40);
+	}
+
+	static boolean finishing(ServerPlayer player) {
+		State state = STATES.get(player.getUUID());
+		return state != null && state.qSegmentsRemaining == 0 && KitTools.now(player) < state.finishUntil;
+	}
+
+	static boolean openSky(ServerPlayer player) {
+		State state = STATES.get(player.getUUID());
+		return state != null && state.qSegmentsRemaining > 0;
 	}
 
 	/** Takes over a fatal enemy attack: auto 开天, then downed if enemies remain or 1% health. */
@@ -182,8 +206,8 @@ public final class TenKit {
 		if (WeaponSwap.activeSlot(player) != WeaponLoadout.SIDEARM) {
 			return false;
 		}
-		ItemStack stack = Profiles.get(player).loadout.get(WeaponLoadout.SIDEARM);
-		return stack.getItem() instanceof GunItem gun && REVOLVER_ID.equals(gun.definition().id());
+		GunState gun = Profiles.get(player).loadout.get(WeaponLoadout.SIDEARM);
+		return !gun.isEmpty() && REVOLVER_ID.equals(gun.model());
 	}
 
 	/** True when no conscious other player is nearby; a downed ally does not break solitude. */
@@ -267,8 +291,8 @@ public final class TenKit {
 		if (player == null || !KitTools.is(player, CHARACTER_ID) || slot != WeaponLoadout.SIDEARM) {
 			return false;
 		}
-		ItemStack stack = Profiles.get(player).loadout.get(slot);
-		return stack.getItem() instanceof GunItem gun && REVOLVER_ID.equals(gun.definition().id());
+		GunState gun = Profiles.get(player).loadout.get(slot);
+		return !gun.isEmpty() && REVOLVER_ID.equals(gun.model());
 	}
 
 	/** Ten's step: spends stamina, moves by a clipped distance and grants at most 8 ticks invulnerability. */
@@ -372,11 +396,12 @@ public final class TenKit {
 	}
 
 	private static void beginOpenSky(ServerPlayer player, State state, long now) {
-		int segments = Math.max(1, (int) Math.round(tune("ten.q.segments", 3.0)));
-		int interval = Math.max(1, tuneInt("ten.q.interval_ticks", 10));
+		int segments = Math.max(1, (int) Math.round(tune("ten.q.segments", 12.0)));
+		int interval = Math.max(1, tuneInt("ten.q.interval_ticks", 4));
 		pulseOpenSky(player, segments == 1);
 		state.qSegmentsRemaining = segments - 1;
 		state.qNextTick = now + interval;
+		state.finishUntil = segments == 1 ? now + finishTicks() : 0;
 		long invulnerableUntil = now + (long) (segments - 1) * interval + 1L;
 		state.invulnerableUntil = Math.max(state.invulnerableUntil, invulnerableUntil);
 	}
@@ -417,6 +442,7 @@ public final class TenKit {
 			duration += Math.max(0L, Math.round(Math.max(0.0, bonusSeconds) * 20.0));
 		}
 		state.ultimateUntil = now + duration;
+		state.introUntil = now + Math.min(duration, introTicks());
 		state.ultimateRank = rank;
 		applyUltimateModifiers(player);
 		dev.g2xmc.combat.CombatResources.restoreStamina(player, dev.g2xmc.combat.CombatResources.staminaMax(player));
@@ -466,6 +492,7 @@ public final class TenKit {
 
 	private static void endUltimate(ServerPlayer player, State state) {
 		state.ultimateUntil = 0L;
+		state.introUntil = 0L;
 		state.ultimateRank = 0;
 		removeUltimateModifiers(player);
 	}
@@ -473,6 +500,7 @@ public final class TenKit {
 	private static void finishLethal(ServerPlayer player, State state) {
 		state.lethalActive = false;
 		state.qSegmentsRemaining = 0;
+		state.finishUntil = 0;
 		state.qNextTick = 0L;
 		if (!player.isAlive()) {
 			return;
@@ -493,15 +521,20 @@ public final class TenKit {
 			return;
 		}
 		PlayerProfile profile = Profiles.get(player);
-		ItemStack stack = profile.loadout.get(WeaponLoadout.SIDEARM);
-		if (!(stack.getItem() instanceof GunItem gun) || !REVOLVER_ID.equals(gun.definition().id())) {
+		GunState current = profile.loadout.get(WeaponLoadout.SIDEARM);
+		if (current.isEmpty() || !REVOLVER_ID.equals(current.model())) {
 			state.refillProgress = 0;
 			return;
 		}
-		WeaponDefinition def = gun.definition();
-		AttachmentEffects effects = AttachmentEffects.resolve(def.id(), WeaponAttachments.of(stack));
+		WeaponDefinition def = current.definition();
+		if (def == null) {
+			state.refillProgress = 0;
+			return;
+		}
+		GunState gun = current;
+		AttachmentEffects effects = AttachmentEffects.resolve(def.id(), WeaponAttachments.of(gun));
 		int capacity = effects.magazineCapacity(player, def.mc().magazine());
-		int rounds = stack.getOrDefault(G2Components.MAGAZINE, 0);
+		int rounds = gun.magazine();
 		if (rounds >= capacity) {
 			state.refillProgress = 0;
 			return;
@@ -512,9 +545,10 @@ public final class TenKit {
 			return;
 		}
 		state.refillProgress = 0;
-		ItemStack updated = stack.copy();
-		updated.set(G2Components.MAGAZINE, Math.min(capacity, rounds + 1));
-		profile.loadout = profile.loadout.with(WeaponLoadout.SIDEARM, updated);
+		gun.setMagazine(Math.min(capacity, rounds + 1));
+		if (dev.g2xmc.combat.WeaponSwap.activeSlot(player) == WeaponLoadout.SIDEARM) {
+			dev.g2xmc.combat.WeaponSounds.reload(player, gun.model());
+		}
 		CombatSyncPayload.send(player);
 	}
 

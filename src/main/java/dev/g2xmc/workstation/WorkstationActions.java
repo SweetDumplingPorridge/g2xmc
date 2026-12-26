@@ -6,7 +6,7 @@ import dev.g2xmc.block.CommissionBoard;
 import dev.g2xmc.block.PersonalStorage;
 import dev.g2xmc.block.RespecStation;
 import dev.g2xmc.block.TanukiShop;
-import dev.g2xmc.command.G2Permissions;
+
 import dev.g2xmc.equipment.GearWorkbenchActions;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
@@ -65,7 +65,7 @@ public final class WorkstationActions {
 	}
 
 	public static boolean apply(ServerPlayer player, int kind, int index) {
-		if (player == null || !G2Permissions.admin(player.createCommandSourceStack())) {
+		if (player == null) {
 			return false;
 		}
 		WorkstationKind workbench = WorkstationKind.byId(kind);

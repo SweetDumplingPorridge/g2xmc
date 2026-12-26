@@ -5,13 +5,12 @@ import dev.g2xmc.combat.CombatResources;
 import dev.g2xmc.combat.CombatState;
 import dev.g2xmc.combat.Downed;
 import dev.g2xmc.combat.G2Armor;
+import dev.g2xmc.combat.GunState;
 import dev.g2xmc.combat.WeaponLoadout;
 import dev.g2xmc.combat.WeaponSwap;
 import dev.g2xmc.data.GameplayData;
 import dev.g2xmc.player.PlayerProfile;
 import dev.g2xmc.player.Profiles;
-import dev.g2xmc.registry.G2Components;
-import dev.g2xmc.registry.G2Items;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -82,15 +81,14 @@ public final class TenKitGameTest {
 	}
 
 	private static void equipRevolver(ServerPlayer player, int magazine) {
-		ItemStack stack = new ItemStack(G2Items.REVOLVE);
-		stack.set(G2Components.MAGAZINE, magazine);
+		GunState gun = GunState.create(REVOLVER, GunState.Origin.EXCLUSIVE);
+		gun.setMagazine(magazine);
 		PlayerProfile profile = Profiles.get(player);
-		profile.loadout = profile.loadout.with(WeaponLoadout.SIDEARM, stack);
+		profile.loadout = profile.loadout.with(WeaponLoadout.SIDEARM, gun);
 	}
 
 	private static int revolverMagazine(ServerPlayer player) {
-		return Profiles.get(player).loadout.get(WeaponLoadout.SIDEARM)
-				.getOrDefault(G2Components.MAGAZINE, -1);
+		return Profiles.get(player).loadout.get(WeaponLoadout.SIDEARM).magazine();
 	}
 
 	private static int revolverCapacity() {
@@ -137,35 +135,36 @@ public final class TenKitGameTest {
 			helper.assertTrue(TenKit.invulnerable(player), "Q must be invulnerable during its segments");
 			helper.assertFalse(player.isInvulnerable(),
 					"TenKit must not write vanilla invulnerability");
-			float beforeSecond = afterFirst;
-			runAt(helper, player, start + 11L, () -> {
+			helper.assertTrue(TenKit.openSky(player), "Q opens with the spinning stage");
+			runAt(helper, player, start + 2L, () -> {
+				TenKit.tick(player);
+				helper.assertTrue(TenKit.openSky(player) && cow.getHealth() == afterFirst,
+						"a sweep may not hit twice before its four-tick interval");
+			});
+			float[] beforeFinal = { afterFirst };
+			for (int n = 1; n <= 10; n++) {
+				int count = n + 1;
+				runAt(helper, player, start + n * 4L + 1, () -> {
+					TenKit.tick(player);
+					if (count == 11) beforeFinal[0] = cow.getHealth();
+					helper.assertTrue(Math.abs(before - cow.getHealth() - count * perSegment) < .01f,
+							"every regular pulse must land, expected " + count + " got " + (before - cow.getHealth()));
+					helper.assertTrue(TenKit.invulnerable(player) && TenKit.openSky(player),
+							"Q must remain invulnerable until the final segment");
+				});
+			}
+			runAt(helper, player, start + 45L, () -> {
 				try {
 					TenKit.tick(player);
-					float afterSecond = cow.getHealth();
-					helper.assertTrue(Math.abs((beforeSecond - afterSecond) - perSegment) < DAMAGE_EPS,
-							"second Q segment must deal " + perSegment + ", dealt "
-									+ (beforeSecond - afterSecond));
-					helper.assertTrue(TenKit.invulnerable(player),
-							"Q must stay invulnerable after the second segment");
-					float beforeFinal = afterSecond;
-					runAt(helper, player, start + 21L, () -> {
-						try {
-							TenKit.tick(player);
-							float afterFinal = cow.getHealth();
-							helper.assertTrue(Math.abs((beforeFinal - afterFinal) - finalSegment) < DAMAGE_EPS,
-									"final Q segment must triple to " + finalSegment + ", dealt "
-											+ (beforeFinal - afterFinal));
-							helper.assertFalse(TenKit.invulnerable(player),
-									"Q invulnerability must end after the final segment");
-						} finally {
-							cleanup(player);
-						}
-						helper.succeed();
-					});
-				} catch (RuntimeException | Error failure) {
+					helper.assertTrue(Math.abs(before - cow.getHealth() - 11 * perSegment - finalSegment) < .01f,
+							"Q must land eleven regular pulses and a triple finisher");
+					helper.assertTrue(Math.abs(beforeFinal[0] - cow.getHealth() - finalSegment) < DAMAGE_EPS,
+							"final Q segment must triple");
+					helper.assertFalse(TenKit.invulnerable(player), "Q immunity must end after the final hit");
+				} finally {
 					cleanup(player);
-					throw failure;
 				}
+				helper.succeed();
 			});
 			scheduled = true;
 		} finally {
@@ -202,7 +201,14 @@ public final class TenKitGameTest {
 					"sidearm revolver active reload must be blocked");
 			helper.assertFalse(TenKit.blocksReload(player, 0),
 					"main weapon slot reload must not be blocked");
-			helper.assertFalse(TenKit.invulnerable(player), "G must not grant invulnerability");
+			helper.assertTrue(TenKit.intro(player) && TenKit.invulnerable(player),
+					"G must protect its opening animation");
+			runAt(helper, player, start + TenKit.introTicks(), () -> {
+				helper.assertFalse(TenKit.intro(player) || TenKit.invulnerable(player),
+						"G must not grant invulnerability during the sustained buff");
+				helper.assertTrue(TenKit.ultimateActive(player) && TenKit.unlimited(player),
+						"ending the introduction must not end the revolver buff");
+			});
 			helper.assertTrue(speed.getValue() / speed.getBaseValue() - speedRatioBefore > 0.39,
 					"G must add +40% movement speed");
 			helper.assertTrue(attack.getValue() / attack.getBaseValue() - attackRatioBefore > 0.99,

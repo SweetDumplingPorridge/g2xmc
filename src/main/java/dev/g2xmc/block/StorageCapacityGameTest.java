@@ -322,7 +322,7 @@ public final class StorageCapacityGameTest {
 	}
 
 	@GameTest(maxTicks = 60)
-	public void upgradeIsAdminOnlyChargesOnceAndRespectsCap(GameTestHelper helper) {
+	public void ordinaryPlayerUpgradeChargesOnceAndRespectsCap(GameTestHelper helper) {
 		ServerPlayer player = joinPlayer(helper, "storage-upgrade");
 		try {
 			setAdmin(helper, player, false);
@@ -333,22 +333,17 @@ public final class StorageCapacityGameTest {
 			profile.credits = startingCredits;
 			int upgradeIndex = PersonalStorage.size(player) - 1;
 
-			helper.assertFalse(PersonalStorage.apply(player, PersonalStorage.DEPOSIT_INDEX),
-					"a non-administrator must not mutate the personal storage");
-			helper.assertFalse(PersonalStorage.apply(player, upgradeIndex),
-					"a non-administrator must not upgrade the personal storage");
-			helper.assertTrue(player.getMainHandItem().is(Items.STONE)
-							&& profile.credits == startingCredits,
-					"a refused mutation must leave the main hand and credits untouched");
-
-			setAdmin(helper, player, true);
+			helper.assertTrue(PersonalStorage.apply(player, PersonalStorage.DEPOSIT_INDEX),
+					"an ordinary player must be able to deposit the main-hand stack");
+			helper.assertTrue(player.getMainHandItem().isEmpty(),
+					"a successful deposit must move the main-hand stack into storage");
 			helper.assertTrue(PersonalStorage.maxLevel() >= 2,
 					"the upgrade test requires maxLevel >= 2");
 			int before = PersonalStorage.size(player);
 			int step = PersonalStorage.slotsPerLevel();
 
 			helper.assertTrue(PersonalStorage.apply(player, before - 1),
-					"an administrator with enough credits must upgrade once");
+					"an ordinary player with enough credits must upgrade once");
 			helper.assertTrue(PersonalStorage.size(player) == before + step,
 					"one upgrade must add exactly one level of slots");
 			helper.assertTrue(profile.credits == startingCredits - cost,

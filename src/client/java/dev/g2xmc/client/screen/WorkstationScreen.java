@@ -12,77 +12,44 @@ import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
 import org.lwjgl.glfw.GLFW;
 
-/** Paginated workstation list; labels arrive only through server-synced slot names. */
+import static dev.g2xmc.client.screen.StationArt.*;
+
+/** A selection only previews a quote. Confirmation always uses its original server revision. */
 public final class WorkstationScreen extends AbstractContainerScreen<WorkstationMenu> {
-	private static final int PANEL_W = 320;
-	private static final int PANEL_H = 210;
-	private static final int ENTRY_W = 150;
-	private static final int ENTRY_H = 12;
-	private static final int INK = 0xFFF4EFE5;
-	private static final int SUB = 0xFFBAC4C4;
-	private static final int AMBER = 0xFFFFB856;
-	private static final int FACE = 0xF5151B20;
-	private static final int TRACK = 0xFF384349;
-	private static final int DISABLED = 0xFF6B7578;
-	private int lastPageTick = -100;
-	private int lastApplyTick = -100;
+	private static final String[] GROUPS = {"MARKET", "STORAGE", "RESET", "RESEARCH", "ARMOR", "DAILY"};
+	private int lastPageTick = -100, lastApplyTick = -100;
+	private int selected = -1, revision = -1;
+	private final java.util.List<dev.g2xmc.data.AttachmentRules.Entry> parts =
+			java.util.List.copyOf(dev.g2xmc.data.AttachmentRules.entries());
 
 	public WorkstationScreen(WorkstationMenu menu, Inventory inventory, Component title) {
 		super(menu, inventory, title);
 	}
 
-	private int panelX() { return (width - PANEL_W) / 2; }
-	private int panelY() { return (height - PANEL_H) / 2; }
-	private int entryX(int slot) { return panelX() + 10 + slot % 2 * 155; }
-	private int entryY(int slot) { return panelY() + 28 + slot / 2 * 14; }
-	private int prevX() { return panelX() + 10; }
-	private int nextX() { return panelX() + PANEL_W - 10 - 88; }
-	private int navY() { return panelY() + 180; }
-	private boolean fitsPanel() { return width >= PANEL_W && height >= PANEL_H; }
-
-	private ItemStack stack(int slot) {
-		return slot < 0 || slot >= WorkstationMenu.PAGE_SIZE
-				? ItemStack.EMPTY : menu.getSlot(slot).getItem();
+	private int span() { return Math.min(width - 12, 576); }
+	private int high() { return Math.min(height - 14, 324); }
+	private int left() { return (width - span()) / 2; }
+	private int top() { return (height - high()) / 2; }
+	private boolean fitsPanel() { return width >= 312 && height >= 218; }
+	private boolean tasks() { return menu.stationKind() == WorkstationMenu.BOARD; }
+	private boolean lab() { return menu.stationKind() == WorkstationMenu.WEAPON; }
+	private int listWidth() { return tasks() ? span() / 3 : span() * 3 / 5; }
+	private int cols() { return tasks() ? 1 : lab() ? (span() >= 470 ? 4 : 3) : 2; }
+	private int cellW() { return listWidth() / cols(); }
+	private int cellH() { return (high() - 66) / (tasks() ? 7 : lab() ? (20 + cols() - 1) / cols() : 10); }
+	private int listX() { return left() + span() - listWidth(); }
+	private int entryX(int i) { return listX() + i % cols() * cellW(); }
+	private int entryY(int i) { return top() + 34 + i / cols() * cellH(); }
+	private int navY() { return top() + high() - 20; }
+	private ItemStack stack(int i) {
+		return i >= 0 && i < WorkstationMenu.PAGE_SIZE ? menu.getSlot(i).getItem() : ItemStack.EMPTY;
 	}
-
-	private int entryAt(double mx, double my) {
-		for (int i = 0; i < WorkstationMenu.PAGE_SIZE; i++) {
-			int x = entryX(i);
-			int y = entryY(i);
-			if (mx >= x && mx < x + ENTRY_W && my >= y && my < y + ENTRY_H
-					&& !stack(i).isEmpty()) {
-				return i;
-			}
-		}
-		return -1;
+	private boolean inside(double x, double y, int i) {
+		return over(x, y, entryX(i), entryY(i), cellW() - 2, cellH() - 1);
 	}
-
-	private int pageButtonAt(double mx, double my) {
-		if (my < navY() || my >= navY() + 18) {
-			return 0;
-		}
-		if (mx >= prevX() && mx < prevX() + 88) {
-			return -1;
-		}
-		if (mx >= nextX() && mx < nextX() + 88) {
-			return 1;
-		}
-		return 0;
-	}
-
-	private String clip(Component label, int available) {
-		String value = label.getString();
-		return font.width(value) <= available ? value
-				: font.plainSubstrByWidth(value, Math.max(0, available));
-	}
-
-	private void drawButton(GuiGraphicsExtractor g, int x, int y, int w,
-			Component label, boolean enabled, boolean hovered) {
-		int background = !enabled ? TRACK : hovered ? INK : AMBER;
-		int foreground = !enabled ? DISABLED : FACE;
-		g.fill(x, y, x + w, y + 18, background);
-		String text = clip(label, w - 6);
-		g.text(font, text, x + (w - font.width(text)) / 2, y + 5, foreground, false);
+	private int detailWidth() { return span() - listWidth() - 7; }
+	private boolean confirm(double x, double y) {
+		return over(x, y, left() + 7, navY() - 28, detailWidth() - 14, 21);
 	}
 
 	private Component statusMessage() {
@@ -98,62 +65,98 @@ public final class WorkstationScreen extends AbstractContainerScreen<Workstation
 	}
 
 	@Override
-	public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
-		g.fill(0, 0, width, height, 0x8E060B10);
+	public void extractRenderState(GuiGraphicsExtractor g, int mx, int my, float delta) {
+		backdrop(g, width, height);
 		if (!fitsPanel()) {
-			g.text(font, clip(Component.translatable("menu.g2xmc.workstation.small"), width - 8),
-					4, height / 2, INK, false);
+			g.text(font, Component.translatable("menu.g2xmc.workstation.small"), 4, height / 2, INK, false);
 			return;
 		}
-
-		int px = panelX();
-		int py = panelY();
-		g.fill(px, py, px + PANEL_W, py + PANEL_H, FACE);
-		g.fill(px, py, px + 3, py + 14, AMBER);
-		g.fill(px + 8, py + 17, px + PANEL_W - 8, py + 18, TRACK);
-		g.text(font, clip(title, PANEL_W - 24), px + 10, py + 7, INK, false);
-
-		int hover = entryAt(mouseX, mouseY);
-		boolean any = false;
-		for (int i = 0; i < WorkstationMenu.PAGE_SIZE; i++) {
-			ItemStack item = stack(i);
-			if (item.isEmpty()) {
-				continue;
-			}
-			any = true;
-			int x = entryX(i);
-			int y = entryY(i);
-			g.fill(x, y, x + ENTRY_W, y + ENTRY_H, i == hover ? INK : TRACK);
-			g.fill(x + 1, y + 1, x + ENTRY_W - 1, y + ENTRY_H - 1, 0xFF20282D);
-			g.text(font, clip(item.getHoverName(), ENTRY_W - 8), x + 4, y + 2,
-					i == hover ? INK : SUB, false);
+		if (revision != menu.quoteRevision()) {
+			selected = -1;
+			revision = menu.quoteRevision();
 		}
-		if (!any) {
-			Component empty = Component.translatable("menu.g2xmc.workstation.empty");
-			String text = clip(empty, PANEL_W - 20);
-			g.text(font, text, px + (PANEL_W - font.width(text)) / 2, py + 96, SUB, false);
-		}
-
+		int x = left(), y = top(), w = detailWidth();
+		int kind = menu.stationKind();
+		title(g, font, kind < 0 || kind >= GROUPS.length ? "..." : GROUPS[kind] + "   /   0" + (kind + 1),
+				this.title.getString(), x, y, w);
 		Component status = statusMessage();
-		if (status != null) {
-			g.text(font, clip(status, PANEL_W - 20), px + 10, py + 168, SUB, false);
+		if (status != null) label(g, font, status.getString(), listX(), y + 10, listWidth(), GOLD);
+		else if (lab()) label(g, font, "武器改造    /    部件研发", listX(), y + 10, listWidth(), GOLD);
+		int hover = -1, first = -1;
+		for (int i = 0; i < WorkstationMenu.PAGE_SIZE; i++) {
+			if (stack(i).isEmpty()) continue;
+			if (first < 0) first = i;
+			int u = entryX(i), v = entryY(i), cw = cellW() - 2, ch = cellH() - 1;
+			if (inside(mx, my, i)) hover = i;
+			boolean focus = i == selected || i == hover;
+			String caption = stack(i).getHoverName().getString();
+			int row = menu.page() * WorkstationMenu.PAGE_SIZE + i - menu.partsStart();
+			boolean part = lab() && row >= 0 && row < parts.size();
+			int progress = menu.taskProgress(i);
+			int base = tasks() ? (progress == 100 ? 0xFF483724 : progress < 0 ? LINE : 0xFF34232B) : PANEL;
+			panel(g, u, v, cw, ch, focus ? GOLD : base);
+			g.fill(u, v, u + 2, v + ch, focus ? INK : tasks() || part ? GOLD : LINE);
+			int color = focus ? BLACK : INK;
+			if (tasks()) {
+				int end = caption.indexOf(" · ");
+				if (end >= 0) caption = caption.substring(caption.indexOf('：') + 1, end);
+				if (progress >= 0) {
+					g.fill(u + 3, v + ch - 2, u + cw, v + ch - 1, LINE);
+					g.fill(u + 3, v + ch - 2, u + 3 + (cw - 3) * Math.min(progress, 100) / 100, v + ch - 1,
+							focus ? BLACK : progress > 100 ? MUTED : GOLD);
+				}
+			}
+			if (part) {
+				var entry = parts.get(row);
+				caption = entry.displayName();
+				if (ch >= 26) label(g, font, entry.techPrice() + " RP", u + 5, v + ch - 12, cw - 8, focus ? BLACK : GOLD);
+			}
+			label(g, font, caption, u + 5, v + (part && ch >= 26 ? 4 : (ch - 8) / 2), cw - 8, color);
 		}
+		int preview = selected >= 0 ? selected : hover >= 0 ? hover : first;
+		panel(g, x, y + 34, w, high() - 61, tasks() ? 0xFF271A20 : PANEL);
+		g.fill(x + 6, y + 31, x + w / 2, y + 35, GOLD);
+		if (preview >= 0) {
+			String full = stack(preview).getHoverName().getString();
+			String[] sections = full.split(" · 奖励 ", 2);
+			int progress = menu.taskProgress(preview);
+			boolean daily = progress >= 0;
+			label(g, font, daily ? "任务目标" : lab() ? "部件详情" : "操作详情", x + 8, y + 43, w - 16, GOLD);
+			if (daily && w >= 172) {
+				int fx = x + w - 36;
+				panel(g, fx, y + 39, 26, 23, BLACK);
+				g.fill(fx + 6, y + 39, fx + 20, y + 48, MUTED);
+				g.fill(fx + 15, y + 40, fx + 18, y + 47, BLACK);
+				g.fill(fx + 4, y + 53, fx + 22, y + 61, LINE);
+			}
+			int yy = wrap(g, sections[0], x + 8, y + 64, w - 16, INK);
+			if (daily && sections.length == 2) {
+				yy = Math.max(yy, y + high() / 3);
+				g.fill(x + 8, yy + 3, x + w - 8, yy + 5, LINE);
+				g.fill(x + 8, yy + 3, x + 8 + (w - 16) * Math.min(100, progress) / 100, yy + 5, GOLD);
+				wrap(g, "任务报酬  /  " + sections[1], x + 8, yy + 14, w - 16, 0xFFFF9C80);
+			}
+			boolean active = selected >= 0 && (!daily || progress == 100);
+			String action = daily ? (progress > 100 ? "已领取" : progress == 100 ? "领取报酬" : "执行中")
+					: tasks() ? "确认重掷" : lab() && menu.page() * 20 + preview >= menu.partsStart() ? "确认研发" : "确认操作";
+			button(g, font, action, x + 7, navY() - 28, w - 14, 21, confirm(mx, my), active);
+		} else label(g, font, Component.translatable("menu.g2xmc.workstation.empty").getString(), x + 8, y + 52, w - 16, MUTED);
+		if (hover >= 0) g.setTooltipForNextFrame(stack(hover).getHoverName(), mx, my);
+		if (menu.pages() > 1) {
+			button(g, font, "<", listX(), navY(), 35, 18, over(mx, my, listX(), navY(), 35, 18), menu.page() > 0);
+			button(g, font, ">", x + span() - 35, navY(), 35, 18, over(mx, my, x + span() - 35, navY(), 35, 18),
+					menu.page() + 1 < menu.pages());
+			g.text(font, (menu.page() + 1) + " / " + menu.pages(), listX() + listWidth() / 2 - 12, navY() + 5, INK, false);
+		}
+	}
 
-		int page = menu.page();
-		int pages = menu.pages();
-		Component previous = Component.translatable("menu.g2xmc.workstation.prev");
-		Component next = Component.translatable("menu.g2xmc.workstation.next");
-		drawButton(g, prevX(), navY(), 88, previous, page > 0,
-				mouseX >= prevX() && mouseX < prevX() + 88
-						&& mouseY >= navY() && mouseY < navY() + 18);
-		drawButton(g, nextX(), navY(), 88, next, page + 1 < pages,
-				mouseX >= nextX() && mouseX < nextX() + 88
-						&& mouseY >= navY() && mouseY < navY() + 18);
-		Component counter = Component.translatable("menu.g2xmc.workstation.page",
-				page + 1, pages);
-		String counterText = counter.getString();
-		g.text(font, counterText, px + (PANEL_W - font.width(counterText)) / 2,
-				navY() + 5, INK, false);
+	private int wrap(GuiGraphicsExtractor g, String text, int x, int y, int w, int color) {
+		for (var line : font.split(Component.literal(text), w)) {
+			if (y + 11 > navY() - 29) break;
+			g.text(font, line, x, y, color, false);
+			y += 11;
+		}
+		return y;
 	}
 
 	private void sendPage(int target) {
@@ -194,25 +197,18 @@ public final class WorkstationScreen extends AbstractContainerScreen<Workstation
 		}
 	}
 
-	@Override
-	public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
-		if (minecraft.options.keyInventory.matchesMouse(event)) {
-			onClose();
-			return true;
-		}
-		if (!fitsPanel() || event.button() != 0 || doubleClick) {
-			return true;
-		}
-		int nav = pageButtonAt(event.x(), event.y());
-		if (nav == -1) {
-			sendPage(menu.page() - 1);
-		} else if (nav == 1) {
-			sendPage(menu.page() + 1);
-		} else {
-			int slot = entryAt(event.x(), event.y());
-			if (slot >= 0) {
-				sendApply(slot);
-			}
+	@Override public boolean mouseClicked(MouseButtonEvent e, boolean twice) {
+		if (minecraft.options.keyInventory.matchesMouse(e)) { onClose(); return true; }
+		if (!fitsPanel() || twice || e.button() != 0 || revision != menu.quoteRevision()) return true;
+		double x = e.x(), y = e.y();
+		if (over(x, y, listX(), navY(), 35, 18)) sendPage(menu.page() - 1);
+		else if (over(x, y, left() + span() - 35, navY(), 35, 18)) sendPage(menu.page() + 1);
+		else if (confirm(x, y) && selected >= 0) {
+			int progress = menu.taskProgress(selected);
+			if (progress < 0 || progress == 100) sendApply(selected);
+			selected = -1;
+		} else for (int i = 0; i < WorkstationMenu.PAGE_SIZE; i++) {
+			if (inside(x, y, i) && !stack(i).isEmpty()) selected = i;
 		}
 		return true;
 	}
@@ -238,5 +234,8 @@ public final class WorkstationScreen extends AbstractContainerScreen<Workstation
 	@Override public boolean keyReleased(KeyEvent event) { return true; }
 	@Override public boolean mouseReleased(MouseButtonEvent event) { return true; }
 	@Override public boolean mouseDragged(MouseButtonEvent event, double dx, double dy) { return true; }
-	@Override public boolean mouseScrolled(double x, double y, double dx, double dy) { return true; }
+	@Override public boolean mouseScrolled(double x, double y, double dx, double dy) {
+		if (dy != 0) sendPage(menu.page() + (dy > 0 ? -1 : 1));
+		return true;
+	}
 }

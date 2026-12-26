@@ -15,6 +15,7 @@ import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.level.gamerules.GameRules;
 import dev.g2xmc.combat.WeaponLoadout;
 import dev.g2xmc.combat.ExclusiveSidearms;
+import dev.g2xmc.combat.GunState;
 import dev.g2xmc.character.Characters;
 import dev.g2xmc.combat.CombatBackpack;
 import dev.g2xmc.combat.CombatEating;
@@ -83,13 +84,7 @@ public final class TwoPlayerCombatRegressionGameTest {
 				"管理员夹具必须拿到 gamemaster 权限");
 	}
 
-	private static void restoreProperty(String key, String previous) {
-		if (previous == null) {
-			System.clearProperty(key);
-		} else {
-			System.setProperty(key, previous);
-		}
-	}
+
 
 	private static void lockCharacter(ServerPlayer player, String characterId) {
 		PlayerProfile profile = Profiles.get(player);
@@ -261,10 +256,9 @@ public final class TwoPlayerCombatRegressionGameTest {
 	}
 
 	@GameTest(maxTicks = 120)
-	public void combatBackpackIEntryIsAdminOnly(GameTestHelper helper) {
+	public void combatBackpackIEntryIsAvailableToEveryCombatPlayer(GameTestHelper helper) {
 		ServerPlayer admin = MockConnection.named(helper, "wp6-admin");
 		ServerPlayer normal = MockConnection.named(helper, "wp6-player");
-		String previous = System.getProperty(CombatBackpack.CLIENT_PROPERTY);
 		try {
 			placeApart(helper, admin, normal);
 			helper.assertTrue(WeaponSlots.setCombat(admin, true),
@@ -272,18 +266,20 @@ public final class TwoPlayerCombatRegressionGameTest {
 			helper.assertTrue(WeaponSlots.setCombat(normal, true),
 					"普通玩家必须先进入战斗态");
 			op(helper, admin);
+			helper.assertFalse(normal.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER),
+					"普通玩家夹具不得拥有管理员权限");
 
-			System.setProperty(CombatBackpack.CLIENT_PROPERTY, "true");
 			helper.assertTrue(CombatBackpack.clientEntryAllowed(admin),
-					"试验开关开启时管理员必须通过 I 页门禁");
-			helper.assertFalse(CombatBackpack.clientEntryAllowed(normal),
-					"试验开关开启时普通玩家仍不得通过 I 页门禁");
-			helper.assertFalse(CombatBackpackNetwork.requestOpen(normal),
-					"普通玩家的 I 页请求必须被拒绝");
+					"管理员必须通过 I 页门禁");
+			helper.assertTrue(CombatBackpack.clientEntryAllowed(normal),
+					"普通战斗玩家必须默认通过 I 页门禁");
+			helper.assertTrue(CombatBackpackNetwork.requestOpen(normal),
+					"普通玩家的 I 页请求必须成功");
+			helper.assertTrue(normal.containerMenu instanceof CombatBackpackMenu,
+					"普通玩家必须拿到战斗背包菜单");
+			normal.closeContainer();
 			helper.assertTrue(normal.containerMenu == normal.inventoryMenu,
-					"被拒绝的普通玩家不得打开任何菜单");
-			helper.assertFalse(normal.containerMenu instanceof CombatBackpackMenu,
-					"普通玩家不得拿到战斗背包菜单");
+					"关闭 I 页后必须恢复原版容器");
 
 			loadPotionIntoEmergency(helper, admin, 16, PotionContents.createItemStack(Items.POTION, Potions.HEALING));
 			helper.assertTrue(EmergencyTreatment.start(admin), "管理员进入 I 页之前先按 T");
@@ -325,16 +321,12 @@ public final class TwoPlayerCombatRegressionGameTest {
 					"打开 I 页时必须中止来自旧调试背包的进食");
 			admin.closeContainer();
 			helper.assertTrue(admin.getInventory().getItem(9).getCount() == 1, "已中止的进食不得扣物");
-			helper.assertFalse(CombatBackpackNetwork.requestOpen(normal),
-					"管理员关闭后普通玩家仍不得打开 I 页");
 
-			System.clearProperty(CombatBackpack.CLIENT_PROPERTY);
-			helper.assertFalse(CombatBackpack.clientEntryAllowed(admin),
-					"关闭试验开关后管理员也必须被拒绝");
-			helper.assertFalse(CombatBackpackNetwork.requestOpen(admin),
-					"关闭试验开关后 I 页必须保持不可用");
+			normal.closeContainer();
+			helper.assertTrue(CombatBackpackNetwork.requestOpen(normal),
+					"普通玩家在管理员关闭 I 页后仍可再次打开自己的 I 页");
+			normal.closeContainer();
 		} finally {
-			restoreProperty(CombatBackpack.CLIENT_PROPERTY, previous);
 			leave(helper, admin);
 			leave(helper, normal);
 		}
@@ -493,18 +485,22 @@ public final class TwoPlayerCombatRegressionGameTest {
 			PlayerProfile profile = Profiles.get(active);
 			profile.active = "aya";
 			profile.loadout = WeaponLoadout.empty();
-			ExclusiveSidearms.setState(active, ExclusiveSidearms.State.empty());
+			profile.loadout = WeaponLoadout.empty();
 			helper.assertTrue(CharacterSwitch.normalizeSidearm(active) == CharacterSwitch.NormalizeResult.GRANTED,
 					"fixture: aya must receive the locked camera");
-			ItemStack camera = profile.loadout.get(WeaponLoadout.SIDEARM);
-			camera.set(G2Components.MAGAZINE, 2);
+			GunState camera = profile.loadout.get(WeaponLoadout.SIDEARM);
+			helper.assertTrue(!camera.isEmpty()
+							&& ExclusiveSidearms.CAMERA.equals(camera.model()),
+					"fixture: aya's sidearm must be the locked camera");
+			camera.setMagazine(2);
 			profile.loadout = profile.loadout.with(WeaponLoadout.SIDEARM, camera);
 			helper.assertTrue(CharacterSwitch.switchTo(active, "ten", false) == CharacterSwitch.Result.SWITCHED,
 					"fixture: switching to ten must park aya's camera");
-			ItemStack parked = ExclusiveSidearms.state(active).get(ExclusiveSidearms.AYA);
-			helper.assertTrue(parked.is(G2Items.CAMERA)
-							&& parked.getOrDefault(G2Components.MAGAZINE, -1) == 2,
-					"precondition: aya's camera must be parked with its magazine");
+			GunState parked = Profiles.get(active).loadout.armory().find(camera.id());
+			helper.assertTrue(!parked.isEmpty()
+							&& ExclusiveSidearms.CAMERA.equals(parked.model())
+							&& parked.magazine() == 0,
+					"precondition: aya's camera must be parked empty without minting reserve");
 
 			ItemStack kept = bandage(2, "real-respawn-bandage");
 			active.getInventory().setItem(0, kept);
@@ -535,11 +531,16 @@ public final class TwoPlayerCombatRegressionGameTest {
 			helper.assertTrue(drops(helper, old, kept) == 0,
 					"keepInventory=true must not drop the emergency stack");
 
-			ItemStack parkedAfter = ExclusiveSidearms.state(reborn).get(ExclusiveSidearms.AYA);
-			helper.assertTrue(ItemStack.matches(parkedAfter, parked),
+			GunState parkedAfter = Profiles.get(reborn).loadout.armory().find(camera.id());
+			helper.assertTrue(!parkedAfter.isEmpty()
+							&& parkedAfter.id().equals(parked.id())
+							&& ExclusiveSidearms.CAMERA.equals(parkedAfter.model())
+							&& parkedAfter.magazine() == 0,
 					"the parked exclusive sidearm must survive real respawn with its components");
+			GunState tenSidearm = Profiles.get(reborn).loadout.get(WeaponLoadout.SIDEARM);
 			helper.assertTrue(Profiles.get(reborn).active.equals("ten")
-							&& Profiles.get(reborn).loadout.get(WeaponLoadout.SIDEARM).is(G2Items.REVOLVE),
+							&& !tenSidearm.isEmpty()
+							&& ExclusiveSidearms.REVOLVE.equals(tenSidearm.model()),
 					"the active character and ten's locked sidearm must survive real respawn");
 
 			long cooldownAfter = SkillExecutor.remaining(reborn, "ten_active");
@@ -548,9 +549,12 @@ public final class TwoPlayerCombatRegressionGameTest {
 							+ " after=" + cooldownAfter);
 			helper.assertTrue(CharacterSwitch.switchTo(reborn, "aya", false) == CharacterSwitch.Result.SWITCHED,
 					"switching back after respawn must restore the parked camera");
-			ItemStack restored = Profiles.get(reborn).loadout.get(WeaponLoadout.SIDEARM);
-			helper.assertTrue(ItemStack.matches(restored, parked),
-					"the restored exclusive sidearm must equal the parked camera with magazine 2");
+			GunState restored = Profiles.get(reborn).loadout.get(WeaponLoadout.SIDEARM);
+			helper.assertTrue(!restored.isEmpty()
+							&& restored.id().equals(parked.id())
+							&& ExclusiveSidearms.CAMERA.equals(restored.model())
+							&& restored.magazine() == 0,
+					"the restored exclusive sidearm must equal the parked camera with an empty magazine");
 		} finally {
 			rules.set(GameRules.KEEP_INVENTORY, previousKeep, level.getServer());
 			leave(helper, active);

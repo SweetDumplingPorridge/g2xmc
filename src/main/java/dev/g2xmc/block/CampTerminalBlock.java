@@ -3,13 +3,15 @@ package dev.g2xmc.block;
 import java.util.Optional;
 import java.util.UUID;
 
-import dev.g2xmc.world.camp.CampPurchases;
 import dev.g2xmc.world.camp.CampMenu;
+import dev.g2xmc.world.camp.CampPurchases;
 import dev.g2xmc.world.camp.CampSavedData;
+import dev.g2xmc.world.camp.FacilityBindings;
 import dev.g2xmc.world.camp.FacilityAuthorization.Facility;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
@@ -21,10 +23,12 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
 
 /**
- * Communications terminal: the camp's activation and purchase point.
+ * Communications terminal: the camp's public activation and purchase point.
  *
- * Right-click registers a camp and opens an operator-only test menu.
- * Both the command and the menu settle through {@link CampPurchases#buy}.
+ * <p>Any player may right-click to activate (or revive) the camp and open the facility
+ * menu. Activation is idempotent and goes through {@link FacilityBindings#activate}; no
+ * operator permission is required. Purchases are still settled on the server through
+ * {@link CampPurchases#buy}.
  *
  * <h2>Lifecycle: demolishing the terminal disables the camp</h2>
  * Design §2: removing the terminal stops the camp; re-placing one at the same spot turns
@@ -36,6 +40,14 @@ import net.minecraft.world.phys.BlockHitResult;
  * sets {@code noLootTable()} plus those strengths.
  */
 public class CampTerminalBlock extends Block {
+	@Override
+	protected void onPlace(BlockState state, Level level, BlockPos pos, BlockState previous, boolean moved) {
+		super.onPlace(state, level, pos, previous, moved);
+		if (level instanceof ServerLevel server) {
+			dev.g2xmc.world.camp.SignalCompassTargets.track(server, pos, true);
+		}
+	}
+
 	public CampTerminalBlock(Properties properties) {
 		super(properties);
 	}
@@ -49,7 +61,7 @@ public class CampTerminalBlock extends Block {
 	@Override
 	protected void affectNeighborsAfterRemoval(BlockState state, net.minecraft.server.level.ServerLevel level,
 			BlockPos pos, boolean movedByPiston) {
-		// A piston move is not a demolition; the player taking the block away is.
+		dev.g2xmc.world.camp.SignalCompassTargets.track(level, pos, false);
 		if (!movedByPiston) {
 			CampPurchases.data(level.getServer()).deactivateCampAt(
 					level.dimension(), pos.getX(), pos.getY(), pos.getZ());
@@ -72,20 +84,21 @@ public class CampTerminalBlock extends Block {
 		if (!(player instanceof ServerPlayer serverPlayer)) {
 			return InteractionResult.PASS;
 		}
-		if (!dev.g2xmc.command.G2Permissions.admin(serverPlayer.createCommandSourceStack())) {
-			return InteractionResult.FAIL;
-		}
-		MinecraftServer server = level.getServer();
-		if (server == null) {
+		if (!(level instanceof ServerLevel serverLevel)) {
 			return InteractionResult.PASS;
 		}
-		CampSavedData data = CampPurchases.data(server);
-		CampSavedData.Camp camp = data.registerCamp(level.dimension(), pos.getX(), pos.getY(), pos.getZ());
-		if (!camp.active()) {
-			serverPlayer.sendOverlayMessage(Component.literal("通讯台已停用"));
+		if (!dev.g2xmc.combat.ActionGate.canAct(serverPlayer)
+				|| dev.g2xmc.combat.CombatState.isActive(serverPlayer.getUUID())
+				|| !pos.closerToCenterThan(serverPlayer.position(), 8.0)
+				|| !serverLevel.getBlockState(pos).is(this)) {
 			return InteractionResult.FAIL;
 		}
-		if (!CampMenu.openFor(serverPlayer, pos, camp.campId())) {
+		UUID campId = FacilityBindings.activate(serverLevel, pos);
+		if (campId == null) {
+			serverPlayer.sendOverlayMessage(Component.literal("无法激活通讯台"));
+			return InteractionResult.FAIL;
+		}
+		if (!CampMenu.openFor(serverPlayer, pos, campId)) {
 			serverPlayer.sendOverlayMessage(Component.literal("无法打开营地购买界面"));
 			return InteractionResult.FAIL;
 		}
@@ -95,8 +108,8 @@ public class CampTerminalBlock extends Block {
 	public static String facilityName(Facility facility) {
 		return switch (facility) {
 			case EXPEDITION_MEMBER_STATION -> "出征队员更换台";
-			case WEAPON_VAULT -> "武器库";
-			case AMMO_RECYCLING_STATION -> "废料回收台";
+			case WEAPON_VAULT -> "军械库";
+			case AMMO_RECYCLING_STATION -> "弹药回收台";
 		};
 	}
 

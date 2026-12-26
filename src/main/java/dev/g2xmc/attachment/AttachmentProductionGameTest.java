@@ -12,12 +12,18 @@ import java.util.UUID;
 
 import com.mojang.authlib.GameProfile;
 
+import dev.g2xmc.attachment.AttachmentNetwork.InstallPayload;
+import dev.g2xmc.attachment.AttachmentNetwork.RemovePayload;
+import dev.g2xmc.attachment.AttachmentNetwork.Reply;
+import dev.g2xmc.attachment.AttachmentNetwork.WeaponSource;
+import dev.g2xmc.combat.GunState;
+import dev.g2xmc.combat.WeaponLoadout;
 import dev.g2xmc.data.AttachmentRules;
+import dev.g2xmc.data.GameplayData;
+import dev.g2xmc.net.RequestBudget;
 import dev.g2xmc.player.Economy;
 import dev.g2xmc.player.PlayerProfile;
 import dev.g2xmc.player.Profiles;
-import dev.g2xmc.registry.G2Components;
-import dev.g2xmc.registry.G2Items;
 import io.netty.channel.embedded.EmbeddedChannel;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.NonNullList;
@@ -37,11 +43,15 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.item.component.ItemContainerContents;
 
 /**
- * Production acceptance for the current eight-slot attachment path: install and
- * removal on real server players, exact part conservation and component
- * preservation, decoded market acquisition, and persistence round trips.
+ * Production acceptance for the eight-slot attachment path on loadout-owned
+ * {@link GunState} instances: install and removal on real server players,
+ * exact part conservation and name-component preservation, decoded market
+ * acquisition, persistence round trips, default-open non-admin gameplay with
+ * an explicit off switch, admin-only samples, and forged source rejection.
  */
 public final class AttachmentProductionGameTest {
+	private static final String GUN = "light_pistol";
+
 	private record Compatible(String weaponId, AttachmentMarket.Offer offer) {
 	}
 
@@ -73,7 +83,7 @@ public final class AttachmentProductionGameTest {
 				continue;
 			}
 			for (String weaponId : entry.weapons()) {
-				if (G2Items.guns().containsKey(weaponId)) {
+				if (GameplayData.weapon(weaponId) != null) {
 					return new Compatible(weaponId, offer);
 				}
 			}
@@ -93,9 +103,9 @@ public final class AttachmentProductionGameTest {
 		return total;
 	}
 
-	private static int countMounted(ItemStack gun, ItemStack sample) {
+	private static int countMounted(GunState gun, ItemStack sample) {
 		NonNullList<ItemStack> parts = NonNullList.withSize(AttachmentSlot.values().length, ItemStack.EMPTY);
-		gun.getOrDefault(G2Components.PARTS, ItemContainerContents.EMPTY).copyInto(parts);
+		java.util.Collections.copy(parts, gun.parts());
 		int total = 0;
 		for (ItemStack stack : parts) {
 			if (!stack.isEmpty() && ItemStack.isSameItemSameComponents(stack, sample)) {
@@ -109,6 +119,30 @@ public final class AttachmentProductionGameTest {
 		ItemStack filler = new ItemStack(Items.STONE, 64);
 		for (int slot = 0; slot < net.minecraft.world.entity.player.Inventory.INVENTORY_SIZE; slot++) {
 			player.getInventory().setItem(slot, filler.copy());
+		}
+	}
+
+	private static ServerPlayer prepare(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		RequestBudget.clear(player.getUUID());
+		return player;
+	}
+
+	private static GunState equip(ServerPlayer player, String model) {
+		PlayerProfile profile = Profiles.get(player);
+		profile.loadout = profile.loadout.equip(WeaponLoadout.MAIN_FIRST, GunState.create(model));
+		return profile.loadout.get(WeaponLoadout.MAIN_FIRST);
+	}
+
+	private static void expect(GameTestHelper helper, Reply expected, Reply actual, String what) {
+		helper.assertTrue(actual == expected, what + ": expected " + expected + ", got " + actual);
+	}
+
+	private static void restoreProperty(String previous) {
+		if (previous == null) {
+			System.clearProperty(AttachmentNetwork.ENTRY_PROPERTY);
+		} else {
+			System.setProperty(AttachmentNetwork.ENTRY_PROPERTY, previous);
 		}
 	}
 
@@ -137,34 +171,41 @@ public final class AttachmentProductionGameTest {
 	@GameTest(maxTicks = 80)
 	public void allEightSlotsInstallRemoveConservePartsAndKeepComponents(GameTestHelper helper) {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		PlayerProfile profile = Profiles.get(player);
 		for (AttachmentSlot slot : AttachmentSlot.values()) {
 			Compatible target = compatible(helper, slot);
 			player.getInventory().clearContent();
+			profile.loadout = WeaponLoadout.empty();
+			GunState gun = GunState.create(target.weaponId());
+			profile.loadout = profile.loadout.equip(WeaponLoadout.MAIN_FIRST, gun);
+			GunState stored = profile.loadout.get(WeaponLoadout.MAIN_FIRST);
 
 			Attachment definition = Attachments.byId(target.offer().itemId());
-			ItemStack gun = new ItemStack(G2Items.guns().get(target.weaponId()));
 			ItemStack original = new ItemStack(AttachmentItems.item(definition), 2);
 			original.set(DataComponents.CUSTOM_NAME, Component.literal("Production " + slot.key()));
 			player.getInventory().setItem(0, original.copy());
 
-			int before = countMatching(player, original) + countMounted(gun, original);
-			AttachmentInstall.Result installed = AttachmentInstall.install(player, gun,
+			int before = countMatching(player, original) + countMounted(stored, original);
+			AttachmentInstall.Result installed = AttachmentInstall.install(player, stored,
 					player.getInventory().getItem(0), slot);
 			helper.assertTrue(installed.outcome() == INSTALLED,
 					"install must succeed for " + slot + ", got " + installed.outcome());
-			helper.assertTrue(WeaponAttachments.of(gun).get(slot)
+			helper.assertTrue(WeaponAttachments.of(stored).get(slot)
 							.filter(definition.id()::equals).isPresent(),
 					"slot " + slot + " must hold " + definition.id());
 			helper.assertTrue(countMatching(player, original) == 1,
 					"install must consume exactly one part from the bag for " + slot);
-			helper.assertTrue(countMounted(gun, original) == 1,
+			helper.assertTrue(countMounted(stored, original) == 1,
 					"install must store exactly one component part for " + slot);
-			helper.assertTrue(countMatching(player, original) + countMounted(gun, original) == before,
+			helper.assertTrue(countMatching(player, original) + countMounted(stored, original) == before,
 					"install must conserve the total part count for " + slot);
 
 			var ops = helper.getLevel().registryAccess().createSerializationContext(NbtOps.INSTANCE);
-			Tag saved = ItemStack.CODEC.encodeStart(ops, gun).getOrThrow();
-			ItemStack loaded = ItemStack.CODEC.parse(ops, saved).getOrThrow();
+			Tag saved = WeaponLoadout.CODEC.encodeStart(ops, profile.loadout).getOrThrow();
+			profile.loadout = WeaponLoadout.CODEC.parse(ops, saved).getOrThrow();
+			GunState loaded = profile.loadout.get(WeaponLoadout.MAIN_FIRST);
+			helper.assertTrue(loaded.id().equals(stored.id()),
+					"the gun instance must survive a save round trip for " + slot);
 			helper.assertTrue(WeaponAttachments.of(loaded).get(slot)
 							.filter(definition.id()::equals).isPresent(),
 					"slot " + slot + " must survive a save round trip");
@@ -198,17 +239,218 @@ public final class AttachmentProductionGameTest {
 			mounted = mounted.with(offer.slot(), offer.itemId());
 		}
 
-		ItemStack gun = new ItemStack(G2Items.guns().values().iterator().next());
-		gun.set(G2Components.ATTACHMENTS, mounted);
-		var ops = helper.getLevel().registryAccess().createSerializationContext(NbtOps.INSTANCE);
-		Tag saved = ItemStack.CODEC.encodeStart(ops, gun).getOrThrow();
-		ItemStack loaded = ItemStack.CODEC.parse(ops, saved).getOrThrow();
+		GunState gun = GunState.create("smg");
+		gun.setAttachments(mounted);
+		WeaponLoadout loadout = WeaponLoadout.empty().with(WeaponLoadout.MAIN_FIRST, gun);
 
-		helper.assertTrue(mounted.equals(WeaponAttachments.of(loaded)),
-				"all eight mounted ids must survive persistence, reloaded " + WeaponAttachments.of(loaded));
+		var ops = helper.getLevel().registryAccess().createSerializationContext(NbtOps.INSTANCE);
+		Tag saved = WeaponLoadout.CODEC.encodeStart(ops, loadout).getOrThrow();
+		WeaponLoadout loaded = WeaponLoadout.CODEC.parse(ops, saved).getOrThrow();
+		GunState reloaded = loaded.get(WeaponLoadout.MAIN_FIRST);
+
+		helper.assertTrue(mounted.equals(WeaponAttachments.of(reloaded)),
+				"all eight mounted ids must survive persistence, reloaded " + WeaponAttachments.of(reloaded));
 		for (AttachmentSlot slot : AttachmentSlot.values()) {
-			helper.assertTrue(WeaponAttachments.of(loaded).get(slot).isPresent(),
+			helper.assertTrue(WeaponAttachments.of(reloaded).get(slot).isPresent(),
 					"slot " + slot + " must remain mounted after save round trip");
+		}
+		helper.succeed();
+	}
+
+	@GameTest(maxTicks = 60)
+	public void normalPlayerInstallsAndRemovesByLoadoutReferenceByDefault(GameTestHelper helper) {
+		ServerPlayer player = prepare(helper);
+		player.getInventory().clearContent();
+		GunState gun = equip(player, GUN);
+		ItemStack named = new ItemStack(AttachmentItems.item(Attachments.SUPPRESSOR), 2);
+		named.set(DataComponents.CUSTOM_NAME, Component.literal("Production muzzle"));
+		player.getInventory().setItem(9, named.copy());
+
+		String previous = System.getProperty(AttachmentNetwork.ENTRY_PROPERTY);
+		try {
+			System.clearProperty(AttachmentNetwork.ENTRY_PROPERTY);
+			helper.assertTrue(AttachmentNetwork.entryEnabled(),
+					"attachment gameplay must be enabled when no flag is set");
+			helper.assertTrue(AttachmentNetwork.clientEntryAllowed(player),
+					"a non-admin player must be allowed by default");
+
+			InstallPayload install = new InstallPayload(WeaponSource.LOADOUT.code(),
+					WeaponLoadout.MAIN_FIRST, gun.id(), 9, AttachmentSlot.MUZZLE.code());
+			helper.assertTrue(install.valid(), "a loadout-referenced install intent must be valid");
+			expect(helper, Reply.INSTALLED, AttachmentNetwork.requestInstall(player, install),
+					"a default-open non-admin install must succeed");
+
+			GunState stored = Profiles.get(player).loadout.get(WeaponLoadout.MAIN_FIRST);
+			helper.assertTrue(WeaponAttachments.of(stored).get(AttachmentSlot.MUZZLE)
+							.filter(Attachments.SUPPRESSOR.id()::equals).isPresent(),
+					"the loadout gun must hold the installed suppressor");
+			helper.assertTrue(countMounted(stored, named) == 1,
+					"the mounted part must keep its custom name component");
+			helper.assertTrue(countMatching(player, named) == 1,
+					"install must consume exactly one named part");
+
+			RemovePayload remove = new RemovePayload(WeaponSource.LOADOUT.code(),
+					WeaponLoadout.MAIN_FIRST, gun.id(), AttachmentSlot.MUZZLE.code());
+			expect(helper, Reply.REMOVED, AttachmentNetwork.requestRemove(player, remove),
+					"a default-open non-admin remove must succeed");
+			helper.assertTrue(WeaponAttachments.of(stored).get(AttachmentSlot.MUZZLE).isEmpty(),
+					"remove must clear the muzzle slot");
+			helper.assertTrue(countMatching(player, named) == named.getCount(),
+					"remove must return every named part");
+			helper.assertTrue(ItemStack.isSameItemSameComponents(named, player.getInventory().getItem(9)),
+					"the returned part must keep its custom name component");
+		} finally {
+			restoreProperty(previous);
+		}
+		helper.succeed();
+	}
+
+	@GameTest(maxTicks = 40)
+	public void explicitFalsePropertyClosesInstallAndRemove(GameTestHelper helper) {
+		ServerPlayer player = prepare(helper);
+		player.getInventory().clearContent();
+		GunState gun = equip(player, GUN);
+		ItemStack part = new ItemStack(AttachmentItems.item(Attachments.SUPPRESSOR), 2);
+		player.getInventory().setItem(9, part.copy());
+
+		String previous = System.getProperty(AttachmentNetwork.ENTRY_PROPERTY);
+		try {
+			System.setProperty(AttachmentNetwork.ENTRY_PROPERTY, "false");
+			helper.assertFalse(AttachmentNetwork.entryEnabled(),
+					"the explicit false flag must close attachment gameplay");
+			helper.assertFalse(AttachmentNetwork.clientEntryAllowed(player),
+					"a non-admin must be refused when explicitly disabled");
+
+			InstallPayload install = new InstallPayload(WeaponSource.LOADOUT.code(),
+					WeaponLoadout.MAIN_FIRST, gun.id(), 9, AttachmentSlot.MUZZLE.code());
+			expect(helper, Reply.DENIED, AttachmentNetwork.requestInstall(player, install),
+					"the explicit false flag must refuse install");
+			RemovePayload remove = new RemovePayload(WeaponSource.LOADOUT.code(),
+					WeaponLoadout.MAIN_FIRST, gun.id(), AttachmentSlot.MUZZLE.code());
+			expect(helper, Reply.DENIED, AttachmentNetwork.requestRemove(player, remove),
+					"the explicit false flag must refuse removal");
+
+			helper.assertTrue(WeaponAttachments.of(gun).isEmpty(),
+					"a denied intent must leave the loadout gun bare");
+			helper.assertTrue(countMatching(player, part) == part.getCount(),
+					"a denied intent must conserve every part");
+		} finally {
+			restoreProperty(previous);
+		}
+		helper.succeed();
+	}
+
+	@GameTest(maxTicks = 60)
+	public void sampleRequestsRemainAdminOnly(GameTestHelper helper) {
+		String previous = System.getProperty(AttachmentNetwork.ENTRY_PROPERTY);
+		try {
+			System.clearProperty(AttachmentNetwork.ENTRY_PROPERTY);
+			ServerPlayer normal = prepare(helper);
+			normal.getInventory().clearContent();
+			helper.assertTrue(AttachmentNetwork.clientEntryAllowed(normal),
+					"ordinary install gameplay must be open by default");
+			AttachmentSample.Result denied = new AttachmentSample(AttachmentSlot.MUZZLE.code()).request(normal);
+			helper.assertTrue(denied == AttachmentSample.Result.DENIED,
+					"a non-admin sample request must stay denied, got " + denied);
+			ItemStack expected = AttachmentItems.stackOf(Attachments.SUPPRESSOR);
+			helper.assertTrue(countMatching(normal, expected) == 0,
+					"a denied sample request must grant nothing");
+
+			ServerPlayer operator = admin(helper, "attachment-sample-admin");
+			try {
+				operator.getInventory().clearContent();
+				RequestBudget.clear(operator.getUUID());
+				AttachmentSample.Result granted =
+						new AttachmentSample(AttachmentSlot.MUZZLE.code()).request(operator);
+				helper.assertTrue(granted == AttachmentSample.Result.GRANTED,
+						"an admin sample request must succeed, got " + granted);
+				helper.assertTrue(countMatching(operator, expected) == 1,
+						"the admin sample must grant exactly one part");
+			} finally {
+				release(helper, operator);
+			}
+		} finally {
+			restoreProperty(previous);
+		}
+		helper.succeed();
+	}
+
+	@GameTest(maxTicks = 60)
+	public void forgedSourcesAndGunReferencesAreRefusedAndConserveParts(GameTestHelper helper) {
+		ServerPlayer player = prepare(helper);
+		player.getInventory().clearContent();
+		GunState gun = equip(player, GUN);
+		ItemStack part = new ItemStack(AttachmentItems.item(Attachments.SUPPRESSOR), 2);
+		ItemStack original = part.copy();
+		player.getInventory().setItem(9, part);
+		player.getInventory().setItem(20, new ItemStack(Items.STONE, 3));
+
+		String previous = System.getProperty(AttachmentNetwork.ENTRY_PROPERTY);
+		try {
+			System.clearProperty(AttachmentNetwork.ENTRY_PROPERTY);
+			for (int source : new int[] { 1, 2, 255 }) {
+				InstallPayload forged = new InstallPayload(source, WeaponLoadout.MAIN_FIRST,
+						gun.id(), 9, AttachmentSlot.MUZZLE.code());
+				helper.assertFalse(forged.valid(),
+						"old or unknown weapon source " + source + " must not be accepted");
+				expect(helper, Reply.MALFORMED, AttachmentNetwork.requestInstall(player, forged),
+						"forged source " + source + " must be malformed");
+			}
+			RemovePayload forgedRemove = new RemovePayload(1, WeaponLoadout.MAIN_FIRST,
+					gun.id(), AttachmentSlot.MUZZLE.code());
+			helper.assertFalse(forgedRemove.valid(), "old source removal must not be accepted");
+			expect(helper, Reply.MALFORMED, AttachmentNetwork.requestRemove(player, forgedRemove),
+					"forged remove source must be malformed");
+
+			RequestBudget.clear(player.getUUID());
+			GunState armoryOnly = GunState.create(GUN);
+			Profiles.get(player).loadout.armory().add(armoryOnly);
+			var before = Profiles.get(player).loadout.armory().guns().stream().map(GunState::id).toList();
+			InstallPayload unknown = new InstallPayload(WeaponSource.LOADOUT.code(),
+					WeaponLoadout.MAIN_FIRST, UUID.randomUUID(), 9, AttachmentSlot.MUZZLE.code());
+			helper.assertTrue(unknown.valid(),
+					"the shape must be valid so the forged id is what the server refuses");
+			expect(helper, Reply.NOT_A_GUN, AttachmentNetwork.requestInstall(player, unknown),
+					"an unknown gun id must be refused");
+			InstallPayload otherSlot = new InstallPayload(WeaponSource.LOADOUT.code(),
+					WeaponLoadout.MAIN_FIRST + 1, gun.id(), 9, AttachmentSlot.MUZZLE.code());
+			expect(helper, Reply.NOT_A_GUN, AttachmentNetwork.requestInstall(player, otherSlot),
+					"a gun id claimed in another slot must be refused");
+			InstallPayload inArmory = new InstallPayload(WeaponSource.LOADOUT.code(),
+					WeaponLoadout.MAIN_FIRST, armoryOnly.id(), 9, AttachmentSlot.MUZZLE.code());
+			expect(helper, Reply.NOT_A_GUN, AttachmentNetwork.requestInstall(player, inArmory),
+					"an unequipped armory gun is not addressable by slot");
+			RemovePayload wrongId = new RemovePayload(WeaponSource.LOADOUT.code(),
+					WeaponLoadout.MAIN_FIRST, UUID.randomUUID(), AttachmentSlot.MUZZLE.code());
+			expect(helper, Reply.NOT_A_GUN, AttachmentNetwork.requestRemove(player, wrongId),
+					"a forged remove id must be refused");
+
+			RequestBudget.clear(player.getUUID());
+			InstallPayload emptyPart = new InstallPayload(WeaponSource.LOADOUT.code(),
+					WeaponLoadout.MAIN_FIRST, gun.id(), 10, AttachmentSlot.MUZZLE.code());
+			expect(helper, Reply.EMPTY_ATTACHMENT, AttachmentNetwork.requestInstall(player, emptyPart),
+					"an empty part slot must be refused");
+			RequestBudget.clear(player.getUUID());
+			InstallPayload stonePart = new InstallPayload(WeaponSource.LOADOUT.code(),
+					WeaponLoadout.MAIN_FIRST, gun.id(), 20, AttachmentSlot.MUZZLE.code());
+			expect(helper, Reply.UNKNOWN_ATTACHMENT, AttachmentNetwork.requestInstall(player, stonePart),
+					"a non-attachment stack must be refused");
+
+			helper.assertTrue(WeaponAttachments.of(gun).isEmpty(),
+					"forged intents must leave the gun bare");
+			helper.assertTrue(countMounted(gun, original) == 0,
+					"forged intents must mount no part");
+			helper.assertTrue(countMatching(player, original) == original.getCount(),
+					"forged intents must conserve every part");
+			helper.assertTrue(ItemStack.isSameItemSameComponents(original,
+							player.getInventory().getItem(9)),
+					"forged intents must leave the part stack untouched");
+			helper.assertTrue(player.getInventory().getItem(20).getCount() == 3,
+					"forged intents must leave unrelated stacks untouched");
+			helper.assertTrue(Profiles.get(player).loadout.armory().guns().stream().map(GunState::id).toList().equals(before) && before.contains(gun.id()) && before.contains(armoryOnly.id()),
+					"forged intents must not mint guns");
+		} finally {
+			restoreProperty(previous);
 		}
 		helper.succeed();
 	}

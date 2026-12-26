@@ -10,16 +10,6 @@ import net.minecraft.world.entity.player.Inventory;
 /** 12-slot equipment menu screen. Vanilla slot interaction stays enabled. */
 public final class GearScreen extends AbstractContainerScreen<GearMenu> {
 	private static final String KEY = "menu.g2xmc.gear.";
-	private static final int INK = 0xFFF4EFE5;
-	private static final int SUB = 0xFFBAC4C4;
-	private static final int AMBER = 0xFFFFB856;
-	private static final int FACE = 0xF5151B20;
-	private static final int TRACK = 0xFF384349;
-	private static final int INNER = 0xFF20282D;
-	private static final int STATUS_Y = 60;
-	private static final int BACKPACK_W = 48;
-	private static final int BACKPACK_H = 14;
-
 	private static final String[] SLOT_KEYS = {
 			"gloves",
 			"belt",
@@ -36,111 +26,75 @@ public final class GearScreen extends AbstractContainerScreen<GearMenu> {
 	};
 
 	public GearScreen(GearMenu menu, Inventory inventory, Component title) {
-		super(menu, inventory, title);
-	}
-
-	private int panelX() {
-		return (width - GearMenu.PANEL_W) / 2;
-	}
-
-	private int panelY() {
-		return (height - GearMenu.PANEL_H) / 2;
-	}
-
-	private void frame(GuiGraphicsExtractor g, int x, int y) {
-		g.fill(x - 1, y - 1, x + 17, y + 17, TRACK);
-		g.fill(x, y, x + 16, y + 16, INNER);
-	}
-
-	private void drawPanel(GuiGraphicsExtractor g) {
-		int px = panelX();
-		int py = panelY();
-		g.fill(0, 0, width, height, 0x8E060B10);
-		g.fill(px, py, px + GearMenu.PANEL_W, py + GearMenu.PANEL_H, FACE);
-		g.fill(px, py, px + 3, py + 14, AMBER);
-		g.fill(px + 8, py + 17, px + GearMenu.PANEL_W - 8, py + 18, TRACK);
-
-		for (int i = 0; i < GearMenu.GEAR_SLOTS; i++) {
-			frame(g,
-					px + GearMenu.GEAR_X + i % 6 * GearMenu.SLOT,
-					py + GearMenu.GEAR_Y + i / 6 * GearMenu.SLOT);
-		}
-		for (int i = 0; i < GearMenu.MAIN_SLOTS; i++) {
-			frame(g,
-					px + GearMenu.INV_X + i % 9 * GearMenu.SLOT,
-					py + GearMenu.INV_Y + i / 9 * GearMenu.SLOT);
-		}
-		for (int i = 0; i < 9; i++) {
-			frame(g, px + GearMenu.INV_X + i * GearMenu.SLOT, py + GearMenu.HOTBAR_Y);
-		}
-		g.fill(px + 8, py + 57, px + GearMenu.PANEL_W - 8, py + 58, TRACK);
-	}
-
-	private String clip(Component label, int available) {
-		String value = label.getString();
-		return font.width(value) <= available
-				? value
-				: font.plainSubstrByWidth(value, Math.max(0, available));
-	}
-
-	private int gearSlotAt(int localX, int localY) {
-		int gridW = 6 * GearMenu.SLOT;
-		int gridH = 2 * GearMenu.SLOT;
-		if (localX < GearMenu.GEAR_X || localX >= GearMenu.GEAR_X + gridW
-				|| localY < GearMenu.GEAR_Y || localY >= GearMenu.GEAR_Y + gridH) {
-			return -1;
-		}
-		int col = (localX - GearMenu.GEAR_X) / GearMenu.SLOT;
-		int row = (localY - GearMenu.GEAR_Y) / GearMenu.SLOT;
-		return row * 6 + col;
-	}
-
-	private int backpackX() {
-		return panelX() + GearMenu.PANEL_W - 8 - BACKPACK_W;
-	}
-
-	private int backpackY() {
-		return panelY() + STATUS_Y - 2;
-	}
-
-	private boolean backpackAt(double mouseX, double mouseY) {
-		int x = backpackX();
-		int y = backpackY();
-		return mouseX >= x && mouseX < x + BACKPACK_W
-				&& mouseY >= y && mouseY < y + BACKPACK_H;
+		super(menu, inventory, title, GearMenu.PANEL_W, GearMenu.PANEL_H);
 	}
 
 	@Override
-	public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
-		if (event.button() == 0 && backpackAt(event.x(), event.y())) {
+	protected void extractLabels(GuiGraphicsExtractor g, int mx, int my) {
+		// The heading and inventory captions are drawn by the dossier, before slot tooltips.
+	}
+
+	private boolean field() { return dev.g2xmc.client.ClientCombat.isActive(); }
+
+	private boolean tabAt(double x, double y) {
+		return StationArt.over(x, y, leftPos + 216, topPos + 4, 88, 17);
+	}
+
+	@Override
+	public boolean mouseClicked(MouseButtonEvent event, boolean twice) {
+		if (event.button() == 0 && tabAt(event.x(), event.y())) {
 			if (minecraft.gameMode != null && menu.getCarried().isEmpty()) {
-				minecraft.gameMode.handleInventoryButtonClick(menu.containerId, GearMenu.OPEN_STORAGE);
+				if (field()) {
+					onClose();
+					CombatBackpackInput.open(minecraft);
+				} else minecraft.gameMode.handleInventoryButtonClick(menu.containerId, GearMenu.OPEN_STORAGE);
 			}
 			return true;
 		}
-		return super.mouseClicked(event, doubleClick);
+		return super.mouseClicked(event, twice);
 	}
 
 	@Override
-	public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
-		drawPanel(g);
-		super.extractRenderState(g, mouseX, mouseY, delta);
-
-		int slot = gearSlotAt(mouseX - panelX(), mouseY - panelY());
-		String suffix = slot >= 0 ? "slot." + SLOT_KEYS[slot] : "hint";
-		Component status = Component.translatable(KEY + suffix);
-		g.text(font, clip(status, GearMenu.PANEL_W - 16 - BACKPACK_W - 6),
-				panelX() + 8,
-				panelY() + STATUS_Y,
-				slot >= 0 ? INK : SUB,
-				false);
-
-		int bx = backpackX();
-		int by = backpackY();
-		g.fill(bx, by, bx + BACKPACK_W, by + BACKPACK_H,
-				backpackAt(mouseX, mouseY) ? INK : AMBER);
-		String label = Component.translatable("menu.g2xmc.extra").getString();
-		g.text(font, label,
-				bx + (BACKPACK_W - font.width(label)) / 2, by + 3, FACE, false);
+	public void extractRenderState(GuiGraphicsExtractor g, int mx, int my, float delta) {
+		int x = leftPos, y = topPos;
+		StationArt.backdrop(g, width, height);
+		StationArt.panel(g, x, y, imageWidth, imageHeight, 0xEF151517);
+		g.fill(x + 3, y + 4, x + 113, y + 21, StationArt.GOLD);
+		StationArt.label(g, font, title.getString(), x + 11, y + 9, 99, StationArt.BLACK);
+		StationArt.label(g, font, "01  /  LOADOUT", x + 122, y + 9, 90, StationArt.MUTED);
+		StationArt.button(g, font, Component.translatable(field() ? "menu.g2xmc.combat_backpack" :
+				"menu.g2xmc.extra").getString(), x + 216, y + 4, 88, 17, tabAt(mx, my), true);
+		g.fill(x + 114, y + 27, x + 115, y + 202, StationArt.LINE);
+		if (minecraft.player != null) {
+			var p = minecraft.player;
+			net.minecraft.client.gui.screens.inventory.InventoryScreen.extractEntityInInventoryFollowsMouse(
+					g, x + 25, y + 49, x + 89, y + 152, 48, .0625f, mx, my, p);
+			StationArt.label(g, font, GrowthUi.characterName(dev.g2xmc.client.ClientProfile.active()),
+					x + 9, y + 187, 68, StationArt.INK);
+			StationArt.label(g, font, "LV." + menu.characterLevel(),
+					x + 76, y + 187, 36, StationArt.GOLD);
+			StationArt.label(g, font, p.getName().getString(), x + 123, y + 34, 88, StationArt.INK);
+			String hp = "HP " + (int)Math.ceil(p.getHealth()) + "/" + (int)Math.ceil(p.getMaxHealth());
+			g.text(font, hp, x + 299 - font.width(hp), y + 34, StationArt.INK, false);
+			g.fill(x + 123, y + 47, x + 299, y + 51, StationArt.LINE);
+			g.fill(x + 123, y + 47, x + 123 + (int) (176 * Math.clamp(p.getHealth() / p.getMaxHealth(), 0f, 1f)),
+					y + 51, 0xFFB83823);
+		}
+		int focus = -1, used = 0, equipped = 0;
+		for (int i = 0; i < menu.slots.size(); i++) {
+			var slot = menu.getSlot(i);
+			boolean gear = i < GearMenu.GEAR_SLOTS;
+			boolean over = StationArt.over(mx, my, x + slot.x - 1, y + slot.y - 1, 18, 18);
+			if (gear && over) focus = i;
+			if (slot.hasItem()) { if (gear) equipped++; else used++; }
+			int accent = slot.hasItem() ? (gear ? 0xFFE06754 : 0xFF699774) : StationArt.LINE;
+			StationArt.cell(g, x + slot.x, y + slot.y, over ? StationArt.INK : accent);
+		}
+		StationArt.label(g, font, "GEAR   " + equipped + " / 12", x + 123, y + 157, 84, StationArt.GOLD);
+		StationArt.label(g, font, "PACK   " + used + " / 36", x + 221, y + 157, 83, StationArt.INK);
+		g.fill(x + 123, y + 172, x + 300, y + 173, StationArt.LINE);
+		String hint = Component.translatable(KEY + (focus >= 0 ? "slot." + SLOT_KEYS[focus] : "hint")).getString();
+		StationArt.label(g, font, hint, x + 123, y + 186, 177, focus < 0 ? StationArt.MUTED : StationArt.GOLD);
+		super.extractRenderState(g, mx, my, delta);
 	}
 }

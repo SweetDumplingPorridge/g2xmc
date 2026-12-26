@@ -111,8 +111,12 @@ public final class SkillTargetingGameTest {
 		helper.assertTrue(CombatResources.stamina(player) >= 30.0, "insufficient fixture stamina");
 		try {
 			helper.assertTrue(SkillExecutor.cast(player, "aya_active"), "aya_active cast failed");
+			for (int i = 1; i <= 20; i++) {
+				data.setGameTime(start + i);
+				AyaKit.tick(player);
+			}
 			helper.assertTrue(Math.abs(player.getZ() - zBefore + 2) < 0.01, "must first retreat two blocks");
-			for (int i = 1; i <= 3; i++) {
+			for (int i = 21; i <= 23; i++) {
 				data.setGameTime(start + i);
 				AyaKit.tick(player);
 			}
