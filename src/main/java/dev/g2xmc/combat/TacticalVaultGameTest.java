@@ -8,6 +8,7 @@ import dev.g2xmc.noise.NoiseSnapshot;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.network.protocol.game.ServerboundPlayerInputPacket;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityTypes;
@@ -97,6 +98,27 @@ public final class TacticalVaultGameTest {
 					"held jump must not move again");
 			helper.assertTrue(ActionGate.canAct(player), "actions must unlock after the vault");
 			helper.assertTrue(NoiseBus.history().isEmpty(), "held vault must stay silent");
+		} finally {
+			cleanup(player);
+		}
+		helper.succeed();
+	}
+
+	@GameTest(maxTicks = 60)
+	public void pressedAndReleasedBeforeTheServerTickStartsOneVault(GameTestHelper helper) {
+		ServerPlayer player = arenaPlayer(helper, true);
+		try {
+			Vec3 start = player.position();
+			for (boolean jump : new boolean[]{true, false}) {
+				player.connection.handlePlayerInput(new ServerboundPlayerInputPacket(
+						new Input(true, false, false, false, jump, true, false)));
+			}
+			helper.assertFalse(player.getLastClientInput().jump(), "last snapshot must contain the release");
+			TacticalVault.tick(player);
+			helper.assertTrue(TacticalVault.busy(player), "a tap between server ticks must still start the vault");
+			for (int tick = 0; tick < TacticalVault.TOTAL_TICKS; tick++) TacticalVault.tick(player);
+			helper.assertFalse(TacticalVault.busy(player), "one tap must finish without retriggering");
+			helper.assertTrue(Math.abs(player.getY() - start.y - 1) < 1.0E-6, "must settle on the block");
 		} finally {
 			cleanup(player);
 		}

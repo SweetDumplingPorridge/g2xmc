@@ -93,6 +93,7 @@ public final class TacticalVault {
 
 	private static final class State {
 		boolean lastJump;
+		long pressUntil = -1;
 		int jumpIntentTicks;
 		boolean jumpAirborne;
 		Vault active;
@@ -101,6 +102,14 @@ public final class TacticalVault {
 	private static final Map<UUID, State> STATES = new HashMap<>();
 
 	private TacticalVault() {
+	}
+
+	/** Save a crouch-jump edge if a release packet overwrites it before the server tick. */
+	public static void rememberPress(ServerPlayer player, Input next) {
+		if (vaultRequested(next, player.getLastClientInput().jump()) && CombatState.isActive(player.getUUID())) {
+			State state = STATES.computeIfAbsent(player.getUUID(), key -> new State());
+			state.pressUntil = player.level().getGameTime() + 1;
+		}
 	}
 
 	/** Called once per combat tick for every active, standing player. */
@@ -114,6 +123,8 @@ public final class TacticalVault {
 		boolean jumpDown = input != null && input.jump();
 		boolean jumpEdge = jumpDown && !previousJump;
 		state.lastJump = jumpDown;
+		boolean pressed = state.pressUntil >= player.level().getGameTime();
+		state.pressUntil = -1;
 
 		if (state.active != null) {
 			advance(player, state, input);
@@ -121,7 +132,7 @@ public final class TacticalVault {
 		}
 
 		trackLanding(player, state, jumpEdge);
-		if (!vaultRequested(input, previousJump)) {
+		if (!pressed && !vaultRequested(input, previousJump)) {
 			return;
 		}
 		if (!(player.level() instanceof ServerLevel level)) {

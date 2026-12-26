@@ -568,6 +568,16 @@ public final class SurvivalClientGameTest implements FabricClientGameTest {
 			context.takeScreenshot("clear");
 			input.pressKey(GLFW.GLFW_KEY_Z);
 			context.waitFor(c -> c.options.getCameraType().isFirstPerson(), 30);
+			singleBlockVault(context, world.getServer(), origin, false);
+			singleBlockVault(context, world.getServer(), origin, true);
+			world.getServer().runOnServer(server -> {
+				var p = server.getPlayerList().getPlayers().getFirst();
+				for (int z = 2; z <= 3; z++) p.level().setBlockAndUpdate(origin.offset(0, 0, z),
+						Blocks.STONE.defaultBlockState());
+				p.teleportTo(origin.getX() + 0.5, origin.getY(), origin.getZ() + 0.5);
+			});
+			input.lookAt(0f, 0f);
+			context.waitTicks(6);
 			input.holdKey(GLFW.GLFW_KEY_LEFT_CONTROL);
 			input.holdKey(GLFW.GLFW_KEY_W);
 			context.waitTicks(2);
@@ -582,6 +592,14 @@ public final class SurvivalClientGameTest implements FabricClientGameTest {
 			context.waitFor(client -> client.player.onGround()
 					&& Math.abs(client.player.getY() - origin.getY() - 1.0) < 0.01, 20);
 			context.takeScreenshot("vault-landed");
+			input.pressKey(GLFW.GLFW_KEY_SLASH);
+			context.waitFor(c -> c.gui.screen() instanceof net.minecraft.client.gui.screens.ChatScreen, 20);
+			input.typeChars("g2 help");
+			input.pressKey(GLFW.GLFW_KEY_ENTER);
+			context.waitFor(c -> c.gui.screen() == null && ClientCombat.isActive(), 20);
+			context.waitTicks(5);
+			context.takeScreenshot("combat-help");
+			context.waitTicks(2);
 			input.lookAt(180, 24);
 			input.pressKey(GLFW.GLFW_KEY_R);
 			context.waitFor(c -> ClientCombat.magazines(2) > 0, 130);
@@ -672,6 +690,47 @@ public final class SurvivalClientGameTest implements FabricClientGameTest {
 	}
 
 	/** Place the post-respawn fixture on open ground. All casts still go through Q/G. */
+	private static void singleBlockVault(ClientGameTestContext context, TestServerContext server,
+			BlockPos base, boolean tap) {
+		var input = context.getInput();
+		server.runOnServer(s -> {
+			var p = s.getPlayerList().getPlayers().getFirst();
+			for (int z = 1; z <= 3; z++) {
+				p.level().setBlockAndUpdate(base.offset(0, 0, z),
+						(z == 1 ? Blocks.STONE : Blocks.AIR).defaultBlockState());
+			}
+			p.teleportTo(base.getX() + 0.5, base.getY(), base.getZ() + 0.5);
+		});
+		input.lookAt(0f, 30f);
+		context.waitTicks(5);
+		input.holdKey(GLFW.GLFW_KEY_LEFT_CONTROL);
+		input.holdKey(GLFW.GLFW_KEY_W);
+		context.waitFor(c -> c.player.onGround() && c.player.isShiftKeyDown()
+				&& c.player.horizontalCollision, 40);
+		context.waitTicks(4);
+		context.runOnClient(c -> dev.g2xmc.G2xmc.LOGGER.info("Single vault tap={} pos={} input={} plan={}",
+				tap, c.player.position(), c.player.input.keyPresses, dev.g2xmc.combat.TacticalVault.canVault(c.player)));
+		if (tap) input.pressKey(GLFW.GLFW_KEY_SPACE);
+		else input.holdKeyFor(GLFW.GLFW_KEY_SPACE, 3);
+		context.waitTicks(2);
+		boolean accepted = server.computeOnServer(s -> {
+			var p = s.getPlayerList().getPlayers().getFirst();
+			dev.g2xmc.G2xmc.LOGGER.info("Single vault server pos={} input={} busy={}", p.position(),
+					p.getLastClientInput(), dev.g2xmc.combat.TacticalVault.busy(p));
+			return dev.g2xmc.combat.TacticalVault.busy(p);
+		});
+		context.waitTicks(11);
+		input.releaseKey(GLFW.GLFW_KEY_W);
+		input.releaseKey(GLFW.GLFW_KEY_LEFT_CONTROL);
+		context.waitTicks(3);
+		if (!accepted || !context.computeOnClient(c -> c.player.onGround() && c.player.blockPosition()
+				.equals(base.offset(0, 1, 1)))) {
+			throw new AssertionError("Ctrl+W against one block failed (tap=" + tap + ", accepted=" + accepted
+					+ ", base=" + base + ", pos=" + context.computeOnClient(c -> c.player.position()) + ")");
+		}
+		context.takeScreenshot(tap ? "vault-single-tap" : "vault-single-hold");
+	}
+
 	private static void skillViews(ClientGameTestContext context, TestServerContext server) {
 		server.runOnServer(game -> {
 			var player = game.getPlayerList().getPlayers().getFirst();

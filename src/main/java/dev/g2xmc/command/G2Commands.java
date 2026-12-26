@@ -189,6 +189,8 @@ public final class G2Commands {
 	public static void init() {
 		CommandRegistrationCallback.EVENT.register((dispatcher, registry, selection) -> dispatcher.register(
 				Commands.literal("g2")
+						.executes(ctx -> G2Help.index(ctx.getSource()))
+						.then(G2Help.command())
 						.then(Commands.literal("character").requires(G2Permissions::admin)
 								.then(Commands.literal("set")
 										.then(Commands.argument("id", StringArgumentType.word())
@@ -251,20 +253,9 @@ public final class G2Commands {
 											+ " 科研点=" + profile.tech), false);
 							return 1;
 						}))
-						.then(Commands.literal("level").requires(G2Permissions::debug)
-								.then(Commands.literal("add")
-										.then(Commands.argument("amount", IntegerArgumentType.integer(1, 100))
-												.executes(ctx -> {
-													ServerPlayer player = ctx.getSource().getPlayerOrException();
-													int amount = IntegerArgumentType.getInteger(ctx, "amount");
-													CharacterState state = Profiles.get(player).current();
-													state.level = Math.min(100, state.level + amount);
-													state.skillPoints += amount;
-													ctx.getSource().sendSuccess(() -> Component.literal(
-															"等级 → " + state.level), false);
-													dev.g2xmc.player.Progression.publish(player);
-													return 1;
-												}))))
+						.then(G2DebugCommands.level())
+						.then(G2DebugCommands.cooldown())
+						.then(G2DebugCommands.loot())
 						.then(Commands.literal("state").requires(G2Permissions::debug)
 								.then(Commands.literal("add")
 										.then(Commands.argument("key", StringArgumentType.word())
@@ -298,12 +289,12 @@ public final class G2Commands {
 										Skills.Def def = Skills.of(id);
 										int level = SkillProgression.level(player, id);
 										int maxLevel = SkillProgression.maxLevel(id);
-										int cost = SkillProgression.levelCost(id);
-										String status = level >= maxLevel
-												? "Lv." + level + "/" + maxLevel + " 已满级"
-												: "Lv." + level + "/" + maxLevel + "，下一级 " + cost + " 点";
-										ctx.getSource().sendSuccess(() -> Component.literal(
-												" - " + def.name() + " (" + id + ") " + status), false);
+										String status = "Lv." + level + "/" + maxLevel;
+										if (level >= maxLevel) status += " 已满级";
+										else if (!profile.campVisited) status += "，请先打开营地终端";
+										else status += "，角色 " + SkillProgression.tierLevel(level + 1) + " 级自动升档";
+										String line = " - " + def.name() + " (" + id + ") " + status;
+										ctx.getSource().sendSuccess(() -> Component.literal(line), false);
 									}
 									return 1;
 								}))
@@ -591,7 +582,7 @@ public final class G2Commands {
 									ctx.getSource().sendSuccess(() -> Component.literal("战斗模式: 关"), false);
 									return 1;
 								}))
-								.then(Commands.literal("assign")
+								.then(Commands.literal("assign").requires(G2Permissions::admin)
 										.then(Commands.argument("slot",
 												IntegerArgumentType.integer(0,
 														dev.g2xmc.combat.WeaponLoadout.SIDEARM))

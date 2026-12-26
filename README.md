@@ -129,22 +129,22 @@ python -m unittest discover -s tools/gameplay/tests   # Python 回归（82 项�
 
 ### 切片试玩步骤
 
-**命令权限（2026-12-07 安全整改后）**
+**[实测命令与权限速查](docs/test-commands.md)**
 
-| 命令 | 谁能用 |
+按 `/` 输入 `/g2 help`。分类链接打开对应帮助页，命令示例只填入输入栏，按回车才执行。战斗中也能使用命令键，`T` 仍然使用应急治疗品。
+
+| 权限 | 主要命令 |
 | --- | --- |
-| `/g2 info`、`/g2 combat [on\|off]`、`/g2 combat assign <0-3>`、`/g2 skill list`、`/g2 skill <id>` | 所有人（自助） |
-| `/g2 skill unlock <id>` | 管理员 |
-| `/g2 kit`、`/g2 character set <id>`、`/g2 talent …` | 管理员 |
-| `/g2 attachment install <slot>`、`/g2 attachment remove <slot>`、`/g2 combat backpack open\|close`、`/g2 combat eat <slot>` | 管理员 **且** 调试命令已开启 |
-| `/g2 spawn`、`/g2 marker`、`/g2 convert`、`/g2 locate`、`/g2 noise [history]`、`/g2 level add`、`/g2 state add` | 管理员 **且** 调试命令已开启 |
+| 所有人 | `/g2 help`、`/g2 info`、`/g2 skill list`、`/g2 skill <id>`、战斗操作 |
+| 管理员 | `/g2 kit`、`/g2 character set <id>`、`/g2 skill unlock <id>`、`/g2 combat assign <0–2> <枪型>`、天赋、装备、营地管理 |
+| 管理员且打开调试开关 | `/g2 level set 90`、`/g2 loot roll big 3`、`/g2 cooldown clear`、刷怪、神印、噪音、附件和调试背包等 |
 
 「管理员」= `commands/gamemaster` 权限（与 `/gamemode`、`/give` 同档），关闭作弊的单人世界不具备这项权限。
 
 **调试命令是 opt-in 的。** 它只在 JVM 参数 `-Dg2xmc.debugCommands=true` 时存在，
 默认关闭——这样一台没专门配置过的服务器不会带上生成结构、搜索 200 区块这类命令。
 `./gradlew runClient` / `runServer` / `runGameTest` 已经自动带上该参数，本地开发不受影响。
-自己起服务器时要手动加：
+单机在启动器的额外 JVM 参数里加入上面的开关，重启后进入允许命令的测试世界。独立服务器示例如下。
 
 ```text
 java -Dg2xmc.debugCommands=true -jar server.jar

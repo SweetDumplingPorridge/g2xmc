@@ -40,6 +40,16 @@ public abstract class ServerGamePacketListenerMixin {
 	@Shadow
 	public ServerPlayer player;
 
+	// No Fabric event exposes each vanilla input transition. Run after the thread
+	// handoff and before the previous snapshot is replaced, without mutating it.
+	@Inject(method = "handlePlayerInput(Lnet/minecraft/network/protocol/game/ServerboundPlayerInputPacket;)V",
+			at = @At(value = "INVOKE",
+					target = "Lnet/minecraft/server/level/ServerPlayer;setLastClientInput(Lnet/minecraft/world/entity/player/Input;)V"))
+	private void g2xmc$rememberVaultPress(net.minecraft.network.protocol.game.ServerboundPlayerInputPacket packet,
+			CallbackInfo info) {
+		dev.g2xmc.combat.TacticalVault.rememberPress(player, packet.input());
+	}
+
 	// Fabric has no cancellable sprint-start event. Check after vanilla's server thread handoff.
 	@Inject(method = "handlePlayerCommand(Lnet/minecraft/network/protocol/game/ServerboundPlayerCommandPacket;)V", at = @At(value = "INVOKE",
 			target = "Lnet/minecraft/network/protocol/PacketUtils;ensureRunningOnSameThread(Lnet/minecraft/network/protocol/Packet;Lnet/minecraft/network/PacketListener;Lnet/minecraft/server/level/ServerLevel;)V",

@@ -98,8 +98,11 @@ public final class CombatInput {
 
 	public static Input movement(Input old) {
 		if (!ready) return old;
+		// A tap can start and end between keyboard ticks. Drain it here, exactly once,
+		// so the local vault decision and the server input packet see the same edge.
+		KeyMapping jump = KEYS.get(Action.JUMP);
 		return new Input(old.forward(), old.backward(), old.left(), old.right(),
-				KEYS.get(Action.JUMP).isDown(), KEYS.get(Action.CROUCH).isDown(), KEYS.get(Action.SPRINT).isDown());
+				clicked(jump) || jump.isDown(), KEYS.get(Action.CROUCH).isDown(), KEYS.get(Action.SPRINT).isDown());
 	}
 
 	private static void send(int action, int slot) {
@@ -118,10 +121,18 @@ public final class CombatInput {
 		// The combat dispatcher owns Minecraft.handleKeybinds, including the
 		// Gui.handleKeybinds call that would normally consume the F1 mapping.
 		while (client.options.keyToggleGui.consumeClick()) client.gui.hud.toggle();
+		// Keep the command prompt available for /g2 help and test commands.
+		// A rebound combat action still owns a conflicting key (notably T for medicine).
+		KeyMapping command = client.options.keyCommand;
+		if (ready && clicked(command) && available(client) && client.gui.overlay() == null
+				&& KEYS.values().stream().noneMatch(command::same)) {
+			client.gui.openChatScreen(net.minecraft.client.gui.components.ChatComponent.ChatMethod.COMMAND);
+		}
 		int slot = ClientCombat.activeSlot();
 		for (var entry : KEYS.entrySet()) {
 			KeyMapping key = entry.getValue();
 			Action action = entry.getKey();
+			if (action == Action.JUMP) continue; // Consumed by movement() after key dispatch.
 			boolean first = clicked(key) && !HELD.contains(action);
 			if (!key.isDown()) HELD.remove(action);
 			else HELD.add(action);

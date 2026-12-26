@@ -38,7 +38,7 @@ import net.minecraft.server.permissions.Permissions;
  * check is {@code permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER)}.
  */
 public final class G2Permissions {
-	/** System property an operator sets to {@code false} to drop the debug commands. */
+	/** System property an operator sets to {@code true} to enable the debug commands. */
 	public static final String DEBUG_FLAG = "g2xmc.debugCommands";
 
 	private G2Permissions() {
@@ -46,8 +46,6 @@ public final class G2Permissions {
 
 	/** True when the diagnostic commands are enabled on this server. */
 	public static boolean debugEnabled() {
-		// On by default: this is a development slice and the commands are already
-		// behind the admin gate. A production server sets -Dg2xmc.debugCommands=false.
 		return "true".equalsIgnoreCase(System.getProperty(DEBUG_FLAG, "false"));
 	}
 

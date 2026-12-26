@@ -76,6 +76,7 @@
 			"dev.g2xmc.data.CatalogueItemsGameTest",
 			"dev.g2xmc.loot.QualityLootRollGameTest",
 			"dev.g2xmc.command.G2KitGameTest",
+			"dev.g2xmc.command.G2DebugCommandsGameTest",
 			"dev.g2xmc.equipment.EquipmentQualityGameTest",
 			"dev.g2xmc.equipment.EquipmentAffixGameTest",
 			"dev.g2xmc.equipment.EquipmentSetGameTest",
