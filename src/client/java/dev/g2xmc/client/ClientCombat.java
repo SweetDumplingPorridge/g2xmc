@@ -21,6 +21,10 @@ public final class ClientCombat {
 	private static WeaponHudPayload weaponHud;
 	private static float stamina;
 	private static float staminaMax;
+	private static float food = Float.NaN, saturation = Float.NaN;
+
+	public static float food(float fallback) { return Float.isFinite(food) ? food : fallback; }
+	public static float saturation(float fallback) { return Float.isFinite(saturation) ? saturation : fallback; }
 	private static boolean exhausted;
 
 	public static boolean sprintLocked() { return active && exhausted; }
@@ -107,12 +111,12 @@ public final class ClientCombat {
 
 	/** Applies the optional resource companion; ignored for a stale packet after exit. */
 	public static void applyResources(float staminaValue, float staminaMaxValue, float shieldValue) {
-		applyResources(staminaValue, staminaMaxValue, shieldValue, false, 0, 0, 0, false);
+		applyResources(staminaValue, staminaMaxValue, shieldValue, false, 0, 0, 0, false, Float.NaN, Float.NaN);
 	}
 
 	/** Applies the optional resource companion including the generator enabled flag. */
 	public static void applyResources(float staminaValue, float staminaMaxValue, float shieldValue,
-			boolean shieldEnabledValue, int angle, int percent, int painValue, boolean raised) {
+			boolean shieldEnabledValue, int angle, int percent, int painValue, boolean raised, float foodValue, float saturationValue) {
 		if (!active) {
 			return;
 		}
@@ -127,12 +131,15 @@ public final class ClientCombat {
 		shieldPercent = percent;
 		pain = painValue;
 		guarding = raised;
+		food = foodValue;
+		saturation = saturationValue;
 		resourcesKnown = true;
 	}
 
 	private static void resetResources() {
 		stamina = 0.0F;
 		staminaMax = 0.0F;
+		food = saturation = Float.NaN;
 		exhausted = false;
 		shield = 0.0F;
 		shieldEnabled = false;

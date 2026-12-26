@@ -209,7 +209,8 @@ public final class G2Hud implements HudElement {
 				player.getHealth(), player.getMaxHealth(), player.getAbsorptionAmount(),
 				player.hasEffect(MobEffects.POISON), player.hasEffect(MobEffects.WITHER));
 		FieldStatusInstrument.Hunger hunger = new FieldStatusInstrument.Hunger(
-				player.getFoodData().getFoodLevel(), player.getFoodData().getSaturationLevel(),
+				ClientCombat.food(player.getFoodData().getFoodLevel()),
+				ClientCombat.saturation(player.getFoodData().getSaturationLevel()),
 				player.hasEffect(MobEffects.HUNGER));
 		FieldHudLayout.Instrument instrument = FieldHudLayout.instrument(railY, wide, shieldEnabled);
 		var xp = FieldHudLayout.xpUnderPanel(railX, railWidth - 4, instrument.bottom());

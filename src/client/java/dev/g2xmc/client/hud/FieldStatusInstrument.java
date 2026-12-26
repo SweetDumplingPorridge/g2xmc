@@ -39,7 +39,7 @@ final class FieldStatusInstrument {
 	record Vitals(float health, float maxHealth, float absorption, boolean poison, boolean wither) {
 	}
 
-	record Hunger(int food, float saturation, boolean hungerEffect) {
+	record Hunger(float food, float saturation, boolean hungerEffect) {
 	}
 
 	static void render(GuiGraphicsExtractor g, Font font, int x, int y, int width,
@@ -107,12 +107,12 @@ final class FieldStatusInstrument {
 
 		int hungerY = layout.hungerY();
 		int hungerHeight = layout.hungerHeight();
-		int food = Math.clamp(hunger.food(), 0, 20);
+		float food = Math.clamp(hunger.food(), 0f, 20f);
 		float foodFraction = food / 20.0f;
 		int foodFilled = (int) Math.ceil((w - 2) * foodFraction);
 		rail(g, x, hungerY, w, hungerHeight, drop, HUNGER_BG, HUNGER_EDGE, foodFilled,
 				food <= 6 ? HUNGER_CRITICAL : HUNGER_FILL, Math.max(1, hungerHeight / 2 - 1));
-		String hungerText = "饥饿 " + food + "/20";
+		String hungerText = "饥饿 " + amount(food) + "/20";
 		if (hunger.hungerEffect()) {
 			hungerText += wide ? " 饥饿效果" : " 饥";
 		} else if (wide && hunger.saturation() > 0f) {

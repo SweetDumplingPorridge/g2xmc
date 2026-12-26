@@ -3061,6 +3061,70 @@ public final class SliceGameTest {
 		helper.succeed();
 	}
 
+	@GameTest(maxTicks = 40)
+	public void fractionalHungerCrossesIntegerSettlementOnce(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		var food = player.getFoodData();
+		food.setFoodLevel(20);
+		food.setSaturation(1);
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		double base = dev.g2xmc.combat.CombatResources.baseStaminaCapacity(player);
+		food.addExhaustion(2);
+		food.tick(player);
+		helper.assertTrue(dev.g2xmc.combat.CombatResources.staminaCapacity(player) == base,
+				"saturation must absorb exhaustion first");
+		food.addExhaustion(4);
+		for (int i = 0; i < 6; i++) food.tick(player);
+		helper.assertTrue(food.getFoodLevel() == 20 && food.getSaturationLevel() == 0,
+				"the vanilla hunger point has not yet been paid");
+		dev.g2xmc.combat.CombatResources.tick(player);
+		var snapshot = dev.g2xmc.net.CombatResourcesPayload.of(player);
+		helper.assertTrue(snapshot.foodHundredths() == 1950 && snapshot.saturationHundredths() == 0
+				&& Math.abs(snapshot.staminaMax() - base * .9775) < .001,
+				"half a hunger point must reduce the real cap and HUD together");
+		food.addExhaustion(2.4f);
+		for (int i = 0; i < 7; i++) food.tick(player);
+		helper.assertTrue(food.getFoodLevel() == 19 && Math.abs(dev.g2xmc.combat.CombatSession.food(player) - 18.9) < .001,
+				"crossing vanilla's 4-exhaustion boundary must not charge the same point twice");
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, false);
+		helper.assertTrue(dev.g2xmc.combat.CombatSession.food(player) == 19
+				&& dev.g2xmc.combat.CombatResources.staminaCapacity(player) == base,
+				"leaving combat must restore vanilla food and the unscaled cap");
+		helper.succeed();
+	}
+
+	@GameTest(maxTicks = 40)
+	public void exhaustionBurstsDrainContinuouslyWithoutForgivingFoodCost(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		var food = player.getFoodData();
+		food.setFoodLevel(20);
+		food.setSaturation(0);
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		double base = dev.g2xmc.combat.CombatResources.baseStaminaCapacity(player);
+		for (int start : new int[]{20, 16}) {
+			food.addExhaustion(16);
+			for (int tick = 1; tick <= 40; tick++) {
+				food.tick(player);
+				double expected = start - tick / 10.0;
+				double cap = dev.g2xmc.combat.CombatResources.staminaCapacity(player);
+				helper.assertTrue(Math.abs(cap - base * (.1 + .9 * expected / 20)) < .001,
+						"burst must lower the cap by 0.1 food per tick, expected " + expected + " at tick " + tick);
+			}
+		}
+		// Vanilla settles strictly above four, leaving exactly four pending here.
+		helper.assertTrue(food.getFoodLevel() == 13, "vanilla must still have one pending exhaustion unit");
+		food.addExhaustion(.01f);
+		food.tick(player);
+		helper.assertTrue(food.getFoodLevel() == 12, "vanilla must charge all eight hunger points");
+		double before = dev.g2xmc.combat.CombatResources.stamina(player);
+		food.setFoodLevel(20);
+		food.setSaturation(4);
+		food.tick(player);
+		helper.assertTrue(dev.g2xmc.combat.CombatResources.staminaCapacity(player) == base
+				&& dev.g2xmc.combat.CombatResources.stamina(player) == before, "food raises the cap without granting stamina");
+		helper.succeed();
+	}
+
 	/** Combat mode lets hunger drain and applies the live stamina cap (issue #38). */
 	@GameTest(maxTicks = 80)
 	public void combatModeLetsHungerDrainAndScalesTheCapLive(GameTestHelper helper) {

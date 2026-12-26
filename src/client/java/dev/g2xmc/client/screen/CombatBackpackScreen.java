@@ -333,8 +333,10 @@ public final class CombatBackpackScreen extends AbstractContainerScreen<CombatBa
 		String healthText = p.compact() ? Integer.toString(healthNow) : healthNow + "/" + healthMax;
 		drawMetric(g, p, 0, tf("health", "生命").getString(), healthText,
 				health / maxHealth, StationArt.GOLD);
-		int food = player.getFoodData().getFoodLevel();
-		String foodText = p.compact() ? Integer.toString(food) : food + "/20";
+		float food = ClientCombat.food(player.getFoodData().getFoodLevel());
+		int tenths = Math.round(food * 10);
+		String foodText = tenths % 10 == 0 ? Integer.toString(tenths / 10) : tenths / 10 + "." + tenths % 10;
+		if (!p.compact()) foodText += "/20";
 		drawMetric(g, p, 1, tf("hunger", "饥饿").getString(), foodText, food / 20f, StationArt.INK);
 		float stamina = ClientCombat.stamina(), staminaMax = ClientCombat.staminaMax();
 		boolean known = !Float.isNaN(stamina) && !Float.isNaN(staminaMax) && staminaMax > 0;

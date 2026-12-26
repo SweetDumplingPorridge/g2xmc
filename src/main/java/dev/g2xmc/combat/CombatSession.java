@@ -1,13 +1,12 @@
 package dev.g2xmc.combat;
 
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
 
 import dev.g2xmc.config.ServerConfig;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.Difficulty;
 
 /**
  * Combat modality: a per-session state, not save data.
@@ -20,7 +19,7 @@ import net.minecraft.server.level.ServerPlayer;
  *
  * <h2>Hunger to stamina</h2>
  * The stamina cap is the stat-granted cap scaled by {@code 0.10 + 0.90 * hunger / 20},
- * evaluated from the <em>current</em> hunger every time (issue #38 §4). A falling cap
+ * including fractional exhaustion while fighting (D207). A falling cap
  * clamps the current stamina down; a rising cap only enlarges the capacity and never
  * fills it for free.
  *
@@ -60,7 +59,18 @@ public final class CombatSession {
 	 */
 	public static final int EXIT_REGEN_WINDOW_TICKS = 200;
 
-	private static final Set<UUID> SESSIONS = new HashSet<>();
+	// Do not change the integer FoodData used by vanilla meals, regeneration and starvation.
+	private static final Map<UUID, FoodMeter> SESSIONS = new HashMap<>();
+	private static final double MAX_FOOD_DROP_PER_TICK = 0.1;
+
+	private static final class FoodMeter {
+		int sampled;
+		double value;
+
+		FoodMeter(int level) {
+			value = sampled = level;
+		}
+	}
 	/** When each player last left combat, in game ticks. */
 	private static final Map<UUID, Long> LEFT_AT = new HashMap<>();
 
@@ -104,7 +114,7 @@ public final class CombatSession {
 				&& !(player.containerMenu instanceof CombatBackpackMenu)) {
 			player.closeContainer();
 		}
-		SESSIONS.add(player.getUUID());
+		SESSIONS.computeIfAbsent(player.getUUID(), id -> new FoodMeter(player.getFoodData().getFoodLevel()));
 	}
 
 	/**
@@ -136,7 +146,7 @@ public final class CombatSession {
 	 */
 	public static void exit(ServerPlayer player, CombatLifecycle.Reason reason) {
 		UUID id = player.getUUID();
-		boolean wasInCombat = SESSIONS.remove(id);
+		boolean wasInCombat = SESSIONS.remove(id) != null;
 		switch (reason) {
 			case MANUAL -> LEFT_AT.put(id, player.level().getGameTime());
 			case DISCONNECT -> {
@@ -193,18 +203,46 @@ public final class CombatSession {
 	}
 
 	/**
+	 * Sample once after vanilla has paid any whole point. The remainder only costs
+	 * hunger when saturation is gone. At the next settlement the smaller remainder
+	 * cancels out the integer drop, so we never charge the same exhaustion twice.
+	 */
+	public static void sampleFood(ServerPlayer player, float exhaustion) {
+		FoodMeter meter = SESSIONS.get(player.getUUID());
+		if (meter == null) return;
+		var food = player.getFoodData();
+		int level = food.getFoodLevel();
+		boolean draining = food.getSaturationLevel() <= 0 && player.level().getDifficulty() != Difficulty.PEACEFUL;
+		double pending = draining && Float.isFinite(exhaustion) ? Math.max(0, exhaustion) / 4.0 : 0;
+		double target = Math.max(0, level - pending);
+		// Rapid costs such as several heal pulses can overlap. Meals apply immediately,
+		// and an empty vanilla bar never holds on to extra stamina capacity.
+		meter.value = level <= 0 || level > meter.sampled ? target
+				: Math.max(target, meter.value - MAX_FOOD_DROP_PER_TICK);
+		meter.sampled = level;
+	}
+
+	/** The same food reading drives both the server stamina cap and the HUD. */
+	public static double food(ServerPlayer player) {
+		FoodMeter meter = SESSIONS.get(player.getUUID());
+		int raw = player.getFoodData().getFoodLevel();
+		// Commands or meals can change food between FoodData ticks.
+		return meter == null || meter.sampled != raw ? raw : meter.value;
+	}
+
+	/**
 	 * The hunger multiplier for this player: only combat scales the cap (issue #38 §4).
 	 *
 	 * <p>Outside a session the cap must not depend on hunger; otherwise login and respawn
 	 * "full" would mean a smaller cap at low hunger.
 	 */
 	public static double staminaMultiplier(ServerPlayer player) {
-		return inSession(player) ? hungerMultiplier(player.getFoodData().getFoodLevel()
+		return inSession(player) ? hungerMultiplier(food(player)
 				/ ServerConfig.current().combat().session().fullHunger()) : 1.0;
 	}
 
 	public static boolean inSession(ServerPlayer player) {
-		return SESSIONS.contains(player.getUUID());
+		return SESSIONS.containsKey(player.getUUID());
 	}
 
 	public static void clear(UUID player) {

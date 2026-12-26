@@ -861,6 +861,23 @@ public final class SurvivalClientGameTest implements FabricClientGameTest {
 				c.options.guiScale().set(1);
 				c.resizeGui();
 			});
+			input.pressKey(GLFW.GLFW_KEY_X);
+			context.waitFor(c -> ClientCombat.isActive(), 60);
+			world.getServer().runOnServer(game -> {
+				var p = game.getPlayerList().getPlayers().getFirst();
+				var food = p.getFoodData();
+				food.setFoodLevel(20);
+				food.setSaturation(0);
+				food.addExhaustion(2);
+			});
+			context.waitFor(c -> c.player.getFoodData().getFoodLevel() == 20
+					&& Math.abs(ClientCombat.food(-1) - 19.5f) < .02f, 60);
+			context.takeScreenshot("fractional-food");
+			input.pressKey(GLFW.GLFW_KEY_X);
+			context.waitFor(c -> !ClientCombat.isActive(), 60);
+			if (context.computeOnClient(c -> ClientCombat.food(-1) != -1)) {
+				throw new AssertionError("fractional HUD leaked out of combat");
+			}
 		}
 	}
 
