@@ -606,12 +606,20 @@ public final class SurvivalClientGameTest implements FabricClientGameTest {
 			}
 			context.takeScreenshot("high-speed-flash");
 			context.waitTicks(85);
+			// Rolling off the vault ledge ends the action early. Walk off first so the
+			// screenshot and progress check cover an uninterrupted ground roll.
 			input.lookAt(180, 0);
+			input.holdKey(GLFW.GLFW_KEY_W);
+			context.waitFor(c -> c.player.onGround() && c.player.getY() < origin.getY() + .1, 60);
+			input.releaseKey(GLFW.GLFW_KEY_W);
 			input.pressKey(GLFW.GLFW_KEY_Z);
 			context.waitTicks(8);
 			input.pressKey(GLFW.GLFW_KEY_C);
 			context.waitFor(c -> MotionView.frame(c.player.getId(), 0).roll() < .5, 30);
-			context.waitTicks(5);
+			context.waitFor(c -> {
+				float roll = MotionView.frame(c.player.getId(), 0).roll();
+				return roll >= .34f && roll < .65f;
+			}, 20);
 			context.takeScreenshot("roll");
 			context.waitTicks(65);
 			input.holdKey(GLFW.GLFW_KEY_W);
