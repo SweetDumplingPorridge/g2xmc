@@ -134,6 +134,8 @@ java {
 }
 
 tasks.named("test") {
+	// DecisionsIndexTest reads this file directly, outside the test classpath.
+	inputs.file("DECISIONS.md")
 	useJUnitPlatform()
 	testLogging {
 		events "passed", "skipped", "failed"
