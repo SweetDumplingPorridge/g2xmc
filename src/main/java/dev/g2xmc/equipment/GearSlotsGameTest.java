@@ -298,6 +298,11 @@ public final class GearSlotsGameTest {
 					"character switch must succeed");
 			helper.assertTrue("mmj".equals(Profiles.get(first).active),
 					"fixture active character must be mmj");
+			helper.assertTrue(GearSlots.get(first).stack(GearSlots.GLOVES).isEmpty()
+							&& GearSlots.get(first).stack(GearSlots.PAINT).isEmpty(),
+					"Momiji must not inherit the first character's gloves or paint");
+			helper.assertTrue(CharacterSwitch.switchTo(first, "aya", true)
+							== CharacterSwitch.Result.SWITCHED, "switch back to inspect the original gear");
 			helper.assertTrue(GearSlots.get(first).stack(GearSlots.GLOVES)
 							.is(real(helper, 1).getItem())
 							&& GearSlots.get(first).stack(GearSlots.PAINT)

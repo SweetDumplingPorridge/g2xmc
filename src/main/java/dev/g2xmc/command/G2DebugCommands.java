@@ -37,11 +37,10 @@ final class G2DebugCommands {
 								int previous = state.level;
 								boolean exact = mode.equals("set");
 								int target = exact ? amount : Math.min(LevelCurve.MAX_LEVEL, previous + amount);
-								Progression.setLevel(state, target);
-								if (exact) state.exp = 0;
+								Progression.setLevel(profile, target, exact);
 								Progression.publish(player);
 								ctx.getSource().sendSuccess(() -> Component.literal(profile.active + " Lv." + previous
-										+ " → " + state.level + (target < previous ? "，已免费重置本角色分配" : "")
+										+ " → " + state.level + (target < previous ? "，已免费重置全部角色分配" : "")
 										+ "，可用属性点 " + state.statePoints + "，天赋点 " + state.skillPoints
 										+ (profile.campVisited ? "" : "。首次打开营地后自动解锁技能")), false);
 								return 1;

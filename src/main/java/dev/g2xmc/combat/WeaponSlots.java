@@ -97,7 +97,7 @@ public final class WeaponSlots {
 		return Profiles.get(player).loadout;
 	}
 
-	private static int firstOccupied(WeaponLoadout loadout) {
+	public static int firstOccupied(WeaponLoadout loadout) {
 		for (int slot = 0; slot < SIZE; slot++) {
 			if (loadout.occupied(slot)) {
 				return slot;

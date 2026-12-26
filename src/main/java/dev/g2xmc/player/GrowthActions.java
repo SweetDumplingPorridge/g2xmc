@@ -79,6 +79,7 @@ public final class GrowthActions {
 			case UNKNOWN_CHARACTER -> Result.INVALID_TARGET;
 			case ALREADY_ACTIVE -> Result.ALREADY_ACTIVE;
 			case IN_COMBAT -> Result.IN_COMBAT;
+			case BUSY -> Result.UNAVAILABLE;
 			case SIDEARM_NO_SPACE -> Result.NO_SPACE;
 		};
 	}

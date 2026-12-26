@@ -35,6 +35,7 @@ public final class CharacterSwitch {
 		UNKNOWN_CHARACTER,
 		ALREADY_ACTIVE,
 		IN_COMBAT,
+		BUSY,
 		/**
 		 * Kept for caller compatibility. Guns now return to the armory rather
 		 * than the inventory, so a switch no longer fails for inventory space.
@@ -112,9 +113,12 @@ public final class CharacterSwitch {
 			return Result.IN_COMBAT;
 		}
 
-		// All validation passed. Normalize while the profile still holds the old
-		// active character so the armory can stow old guns and equip the target.
-		ArmoryService.normalize(player, targetId, true);
+		if ((player.containerMenu != player.inventoryMenu
+				&& !(player.containerMenu instanceof dev.g2xmc.world.camp.MemberStationMenu))
+				|| !player.containerMenu.getCarried().isEmpty() || !player.inventoryMenu.getCraftSlots().isEmpty()) {
+			return Result.BUSY;
+		}
+		dev.g2xmc.player.CharacterInventory.switchTo(player, profile, targetId);
 
 		// Refund the target character's spent skill points before switching, so a
 		// player who switches away and back does not lose them. Levels are reset

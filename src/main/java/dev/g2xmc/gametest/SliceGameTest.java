@@ -4645,6 +4645,14 @@ public final class SliceGameTest {
 		helper.assertTrue(profile.loadout.armory().guns().stream()
 						.anyMatch(gun -> pistolId.equals(gun.id())),
 				"the pistol must stay in the armory, not be lost");
+		for (int i = 0; i <= net.minecraft.world.entity.player.Inventory.SLOT_OFFHAND; i++) {
+			helper.assertTrue(player.getInventory().getItem(i).isEmpty(), "Ten must not inherit Momiji's slot " + i);
+		}
+		helper.assertTrue(player.getInventory().getItem(41).is(G2Items.AMMO_LIGHT)
+						&& player.getInventory().getItem(42).is(G2Items.AMMO_LIGHT),
+				"body and saddle are outside the player's bag");
+		helper.assertTrue(dev.g2xmc.character.CharacterSwitch.switchTo(player, "mmj", false)
+						== dev.g2xmc.character.CharacterSwitch.Result.SWITCHED, "return to Momiji");
 		helper.assertTrue(player.getInventory().getFreeSlot() < 0,
 				"the switch must not consume or rearrange inventory space");
 		helper.succeed();

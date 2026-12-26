@@ -215,6 +215,8 @@ public final class G2Commands {
 																Component.literal("已经是该角色"));
 														case IN_COMBAT -> ctx.getSource().sendFailure(
 																Component.literal("战斗中无法切换角色"));
+														case BUSY -> ctx.getSource().sendFailure(
+																Component.literal("请先收好手中和合成栏中的物品并关闭容器"));
 														case SIDEARM_NO_SPACE -> ctx.getSource().sendFailure(
 																Component.literal("背包已满，无法收回当前副武器；"
 																		+ "先腾出一格再切换角色"));

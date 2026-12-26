@@ -11,7 +11,14 @@ import dev.g2xmc.attachment.AttachmentSlot;
 import dev.g2xmc.attachment.Attachments;
 import dev.g2xmc.attachment.WeaponAttachments;
 import dev.g2xmc.character.CharacterSwitch;
+import dev.g2xmc.equipment.GearFactory;
+import dev.g2xmc.equipment.GearSlots;
+import dev.g2xmc.player.BackpackStorage;
+import dev.g2xmc.player.EmergencySlot;
 import dev.g2xmc.player.PlayerProfile;
+import dev.g2xmc.player.Progression;
+import dev.g2xmc.progression.LevelCurve;
+import dev.g2xmc.registry.G2Items;
 import dev.g2xmc.player.Profiles;
 import dev.g2xmc.world.camp.CampPurchases;
 import dev.g2xmc.world.camp.CampSavedData;
@@ -167,8 +174,9 @@ public final class ExclusiveSidearmsGameTest {
 		UUID pistolId = pistol.id();
 		helper.assertTrue(countModel(profile.loadout, "light_pistol") == 1,
 				"only one light pistol may be granted");
-		helper.assertTrue(profile.loadout.get(WeaponLoadout.MAIN_FIRST).id().equals(mainId),
-				"the main weapon must not change");
+		helper.assertTrue(profile.loadout.slotOf(mainId) == -1 && !findById(profile.loadout, mainId).isEmpty()
+						&& !profile.loadout.occupied(WeaponLoadout.MAIN_FIRST),
+				"Aya's main gun must stay in the armory while another character is active");
 
 		WeaponAttachments pistolAttachments = testAttachments();
 		GunState styled = pistol.copy();
@@ -183,8 +191,9 @@ public final class ExclusiveSidearmsGameTest {
 		helper.assertTrue(countModel(profile.loadout, "light_pistol") == 1
 						&& countModel(profile.loadout, ExclusiveSidearms.CAMERA) == 1,
 				"ten's switch must not duplicate other guns");
-		helper.assertTrue(profile.loadout.get(WeaponLoadout.MAIN_FIRST).id().equals(mainId),
-				"the main weapon must not change");
+		helper.assertTrue(profile.loadout.slotOf(mainId) == -1 && !findById(profile.loadout, mainId).isEmpty()
+						&& !profile.loadout.occupied(WeaponLoadout.MAIN_FIRST),
+				"Aya's main gun must stay in the armory while another character is active");
 
 		helper.assertTrue(CharacterSwitch.switchTo(player, "nue", false) == CharacterSwitch.Result.SWITCHED,
 				"switching to nue must succeed");
@@ -232,7 +241,7 @@ public final class ExclusiveSidearmsGameTest {
 	}
 
 	@GameTest(maxTicks = 60)
-	public void normalSidearmReturnsToArmoryWithoutInventorySpaceAndMainWeaponStays(GameTestHelper helper) {
+	public void normalSidearmAndMainWeaponRoundTripWithFullInventory(GameTestHelper helper) {
 		ServerPlayer player = freshPlayer(helper, "mmj");
 		PlayerProfile profile = Profiles.get(player);
 		GunState ar = GunState.create("ar", GunState.Origin.SEARCH);
@@ -265,10 +274,15 @@ public final class ExclusiveSidearmsGameTest {
 		helper.assertTrue("aya".equals(profile.active), "the character must switch");
 		helper.assertTrue(ExclusiveSidearms.CAMERA.equals(profile.loadout.get(WeaponLoadout.SIDEARM).model()),
 				"aya must receive the camera");
-		helper.assertTrue(profile.loadout.get(WeaponLoadout.MAIN_FIRST).id().equals(arId),
-				"the main AR must stay in slot 0");
-		helper.assertTrue(profile.loadout.melee().is(Items.IRON_SWORD),
-				"the melee item must survive the switch");
+		helper.assertTrue(!profile.loadout.occupied(WeaponLoadout.MAIN_FIRST)
+						&& profile.loadout.slotOf(arId) == -1 && !findById(profile.loadout, arId).isEmpty(),
+				"the AR must stay in the armory, not in Aya's hands");
+		helper.assertTrue(profile.loadout.melee().isEmpty(), "Aya must start with a separate melee slot");
+		for (int i = 0; i <= net.minecraft.world.entity.player.Inventory.SLOT_OFFHAND; i++) {
+			helper.assertTrue(player.getInventory().getItem(i).isEmpty(), "Aya must not inherit slot " + i);
+		}
+		var reserve = profile.loadout.reserveFor("ar");
+		helper.assertTrue(reserve.count(reserve.active()) == 18, "the AR must return seven rounds exactly once");
 		helper.assertTrue(countModel(profile.loadout, "light_pistol") == 1,
 				"the returned pistol must stay in the armory once");
 		GunState stowed = findById(profile.loadout, pistolId);
@@ -276,8 +290,7 @@ public final class ExclusiveSidearmsGameTest {
 				"the returned pistol must keep its attachments");
 		helper.assertTrue(profile.loadout.slotOf(pistolId) == -1,
 				"the returned pistol must leave the sidearm slot");
-		helper.assertTrue(player.getInventory().getFreeSlot() < 0,
-				"the switch must not consume inventory room");
+
 
 		helper.assertTrue(CharacterSwitch.switchTo(player, "mmj", false) == CharacterSwitch.Result.SWITCHED,
 				"switching back to mmj must succeed");
@@ -288,6 +301,8 @@ public final class ExclusiveSidearmsGameTest {
 				"the pistol's attachments must persist");
 		helper.assertTrue(profile.loadout.get(WeaponLoadout.MAIN_FIRST).id().equals(arId),
 				"the main AR must stay untouched");
+		helper.assertTrue(player.getInventory().getFreeSlot() < 0,
+				"the switch must not consume inventory room");
 		helper.assertTrue(profile.loadout.melee().is(Items.IRON_SWORD)
 						&& profile.loadout.occupied(WeaponLoadout.MELEE),
 				"the melee item must survive the round trip");
@@ -295,6 +310,85 @@ public final class ExclusiveSidearmsGameTest {
 						&& countModel(profile.loadout, ExclusiveSidearms.CAMERA) == 1,
 				"no gun may be duplicated");
 		assertNoDuplicateSlotIds(helper, profile.loadout, "after returning to mmj");
+		helper.succeed();
+	}
+
+	@GameTest(maxTicks = 60)
+	public void restoredMainSlotHasPriorityOverAutoPistol(GameTestHelper helper) {
+		var player = freshPlayer(helper, "mmj");
+		var profile = Profiles.get(player);
+		var pistol = GunState.create("light_pistol", GunState.Origin.PISTOL);
+		helper.assertTrue(WeaponSlots.assign(player, 0, pistol), "a light pistol can occupy a main slot");
+		helper.assertTrue(CharacterSwitch.switchTo(player, "nue", false) == CharacterSwitch.Result.SWITCHED
+						&& profile.loadout.slotOf(pistol.id()) == WeaponLoadout.SIDEARM,
+				"Nue may use the same gun in her sidearm slot");
+		var optic = testAttachments();
+		profile.loadout.get(WeaponLoadout.SIDEARM).setAttachments(optic);
+		helper.assertTrue(CharacterSwitch.switchTo(player, "mmj", false) == CharacterSwitch.Result.SWITCHED
+						&& profile.loadout.slotOf(pistol.id()) == 0 && !profile.loadout.occupied(WeaponLoadout.SIDEARM)
+						&& profile.loadout.get(0).attachments().equals(optic)
+						&& countModel(profile.loadout, "light_pistol") == 1,
+				"restore the same pistol, including Nue's changes, without moving it or creating a duplicate");
+		helper.succeed();
+	}
+
+	@GameTest(maxTicks = 60)
+	public void separatePacksAndSharedProgressSurviveSaveAndRestore(GameTestHelper helper) {
+		ServerPlayer player = freshPlayer(helper, "mmj");
+		var profile = Profiles.get(player);
+		Progression.setLevel(profile, 5, true);
+		profile.current().stats.put("vit", 1);
+		profile.current().statePoints--;
+		var inv = player.getInventory();
+		var helmet = new ItemStack(Items.DIAMOND_HELMET);
+		helmet.set(net.minecraft.core.component.DataComponents.CUSTOM_NAME, net.minecraft.network.chat.Component.literal("防具 07"));
+		helmet.enchant(player.registryAccess().lookupOrThrow(net.minecraft.core.registries.Registries.ENCHANTMENT)
+				.getOrThrow(net.minecraft.world.item.enchantment.Enchantments.UNBREAKING), 2);
+		inv.setSelectedSlot(4);
+		inv.setItem(4, new ItemStack(Items.APPLE, 3));
+		inv.setItem(14, new ItemStack(Items.BREAD, 12));
+		inv.setItem(39, helmet.copy());
+		inv.setItem(40, new ItemStack(Items.SHIELD));
+		player.getEnderChestInventory().setItem(0, new ItemStack(Items.DIAMOND, 9));
+		var bag = GearFactory.create(422, 1L);
+		helper.assertTrue(GearSlots.replace(player, GearSlots.BACK, bag.copy()), "bag");
+		inv.setItem(12, new ItemStack(Items.IRON_INGOT, 4));
+		helper.assertTrue(BackpackStorage.store(player, 12).changed(), "extended bag contents");
+		var bandages = new ItemStack(G2Items.catalogueItem(EmergencySlot.BANDAGE_GLOBAL_ID), 2);
+		inv.setItem(2, bandages.copy());
+		helper.assertTrue(EmergencySlot.swap(player, 2), "bandages");
+		long version = EmergencySlot.version(player);
+		helper.assertTrue(CharacterSwitch.switchTo(player, "nue", false) == CharacterSwitch.Result.SWITCHED, "switch to Nue");
+		helper.assertTrue(inv.isEmpty() && BackpackStorage.of(player).isEmpty()
+						&& GearSlots.get(player).stack(GearSlots.BACK).isEmpty()
+						&& EmergencySlot.get(player).isEmpty() && EmergencySlot.version(player) > version,
+				"Nue must not inherit any of Momiji's possessions");
+		helper.assertTrue(player.getEnderChestInventory().getItem(0).getCount() == 9, "ender chest is shared");
+		inv.setItem(14, new ItemStack(Items.GOLD_INGOT, 8));
+		Progression.awardExp(player, LevelCurve.expToNext(5) + 23);
+		for (var state : profile.characters.values()) {
+			helper.assertTrue(state.level == 6 && Math.abs(state.exp - 23) < 0.001, "one shared experience bar");
+		}
+		var json = player.registryAccess().createSerializationContext(JsonOps.INSTANCE);
+		var stored = dev.g2xmc.player.CharacterState.CODEC.encodeStart(json, profile.of("mmj")).getOrThrow();
+		helper.assertTrue(stored.getAsJsonObject().has("stowed"), "only inactive characters serialize their bag");
+		var ops = player.registryAccess().createSerializationContext(net.minecraft.nbt.NbtOps.INSTANCE);
+		var encoded = PlayerProfile.CODEC.encodeStart(ops, profile).getOrThrow();
+		Profiles.set(player, PlayerProfile.CODEC.parse(ops, encoded).getOrThrow());
+		helper.assertTrue(CharacterSwitch.switchTo(player, "mmj", false) == CharacterSwitch.Result.SWITCHED, "return to Momiji");
+		helper.assertTrue(inv.getSelectedSlot() == 4 && inv.getItem(4).getCount() == 3
+						&& ItemStack.matches(inv.getItem(14), new ItemStack(Items.BREAD, 12))
+						&& ItemStack.matches(inv.getItem(39), helmet) && inv.getItem(40).is(Items.SHIELD),
+				"inventory, hotbar, selected index, named enchanted armor and offhand must round-trip");
+		helper.assertTrue(ItemStack.matches(GearSlots.get(player).stack(GearSlots.BACK), bag)
+						&& ItemStack.matches(BackpackStorage.of(player).stack(0), new ItemStack(Items.IRON_INGOT, 4))
+						&& ItemStack.matches(EmergencySlot.get(player), bandages), "extended gear and treatment");
+		var restored = Profiles.get(player);
+		helper.assertTrue(restored.current().stat("vit") == 1 && restored.of("nue").stat("vit") == 0
+						&& restored.current().statePoints + 1 == restored.of("nue").statePoints,
+				"each build spends its own budget");
+		helper.assertTrue(CharacterSwitch.switchTo(player, "nue", false) == CharacterSwitch.Result.SWITCHED
+						&& ItemStack.matches(inv.getItem(14), new ItemStack(Items.GOLD_INGOT, 8)), "Nue gets her own stack back");
 		helper.succeed();
 	}
 

@@ -230,7 +230,11 @@ class ProfileCodecTest {
 		state.paid.put("wind_dash", 2);
 		Set<String> emittedState = CharacterState.CODEC.encodeStart(JsonOps.INSTANCE, state).getOrThrow()
 				.getAsJsonObject().keySet();
-		assertEquals(CharacterState.FIELDS, emittedState, "CharacterState.FIELDS drifted from the codec");
+		// Only inactive characters carry stacks. The registry-backed form is exercised in ExclusiveSidearmsGameTest.
+		assertFalse(emittedState.contains("stowed"));
+		var expected = new java.util.HashSet<>(CharacterState.FIELDS);
+		assertTrue(expected.remove("stowed"));
+		assertEquals(expected, emittedState, "CharacterState.FIELDS drifted from the codec");
 	}
 
 	@Test

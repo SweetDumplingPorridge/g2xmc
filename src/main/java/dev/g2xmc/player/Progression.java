@@ -100,6 +100,7 @@ public final class Progression {
 			profile.ascension += ranks;
 			player.sendSystemMessage(Component.literal("扬升 Lv." + profile.ascension));
 		}
+		share(profile, state);
 		if (levels > 0) {
 			player.sendSystemMessage(Component.literal(
 					"等级提升 → Lv." + state.level + "（天赋点 +" + levels + "）"));
@@ -109,6 +110,34 @@ public final class Progression {
 			dev.g2xmc.net.WeaponHudPayload.sendIfChanged(player, true);
 		}
 		return levels;
+	}
+
+	/** Level/experience advance once per player. The character codecs also carry a
+	 * snapshot for existing stat/loot readers. Never copy another build's allocations. */
+	static void share(PlayerProfile profile, CharacterState source) {
+		for (String id : dev.g2xmc.character.Characters.ids()) {
+			var other = profile.characters.get(id);
+			if (other == null || other == source) continue;
+			if (other.level != source.level) setLevel(other, source.level);
+			other.exp = source.exp;
+		}
+	}
+
+	/** A test world may contain different levels. Keep the highest earned bar once. */
+	static void restoreProgress(PlayerProfile profile) {
+		var best = profile.current();
+		for (String id : dev.g2xmc.character.Characters.ids()) {
+			var other = profile.characters.get(id);
+			if (other.level > best.level || (other.level == best.level && other.exp > best.exp)) best = other;
+		}
+		share(profile, best);
+	}
+
+	public static void setLevel(PlayerProfile profile, int level, boolean exact) {
+		var state = profile.current();
+		setLevel(state, level);
+		if (exact) state.exp = 0;
+		share(profile, state);
 	}
 
 	/** Debug level changes cannot mint points by bouncing across a threshold. */

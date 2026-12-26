@@ -108,12 +108,18 @@ public final class EmergencySlot {
 		}
 	}
 
-	private static State state(ServerPlayer player) {
+	static State state(ServerPlayer player) {
 		if (player == null) {
 			return State.empty();
 		}
 		State state = player.getAttached(ATTACHMENT);
 		return state == null ? State.empty() : state;
+	}
+
+	// Do not revive a stale treatment request when restoring a different character.
+	static void restore(ServerPlayer player, State saved) {
+		long version = Math.max(saved.version, version(player));
+		player.setAttached(ATTACHMENT, new State(saved.stack, nextVersion(version)));
 	}
 
 	private static boolean canWrite(State current) {

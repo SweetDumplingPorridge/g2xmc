@@ -108,6 +108,9 @@ public final class G2DebugCommandsGameTest {
 			run(helper, op, "level set 90");
 			helper.assertTrue(state.level == 90 && state.exp == 0 && state.skillLevel("aya_ultimate") == 0,
 					"must not simulate the first camp visit");
+			helper.assertTrue(profile.of("nue").level == 90 && profile.of("nue").stat("agi") == 1
+							&& profile.of("nue").statePoints == 37,
+					"raising shared level preserves other characters' separate investments");
 			state.stats.put("vit", 2);
 			state.talents.put("battle_004", 1);
 			state.skillPoints = 90;
@@ -127,8 +130,9 @@ public final class G2DebugCommandsGameTest {
 			run(helper, op, "level add 1");
 			helper.assertTrue(state.level == 100 && state.skillPoints == 101 && state.statePoints == 42,
 					"no points above cap");
-			helper.assertTrue(profile.of("nue").stat("agi") == 1 && profile.of("nue").statePoints == 1,
-					"another character's allocation survives");
+			helper.assertTrue(profile.of("nue").stat("agi") == 0 && profile.of("nue").statePoints == 42
+							&& profile.of("nue").level == 100 && profile.of("nue").skillPoints == 101,
+					"shared downgrade includes every character's free respec");
 		} finally {
 			player.discard();
 		}
@@ -154,6 +158,10 @@ public final class G2DebugCommandsGameTest {
 			helper.assertTrue(profile.ascension == 1 && state.exp == 0, "one full bar earns one rank");
 			dev.g2xmc.player.Progression.awardExp(player, first);
 			helper.assertTrue(profile.ascension == 1 && state.exp == first, "next bar must be more expensive");
+			for (var member : profile.characters.values()) {
+				helper.assertTrue(member.level == 100 && member.exp == first,
+						"all six characters must share the same ascension bar");
+			}
 			helper.assertTrue(state.level == 100 && state.skillPoints == 101 && state.statePoints == 42,
 					"ascension is not another point source");
 		} finally {

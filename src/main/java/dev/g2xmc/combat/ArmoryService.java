@@ -275,8 +275,9 @@ public final class ArmoryService {
 			profile.loadout.armory().preferLightPistol(current.id());
 			return;
 		}
-		if (!switched || !allowed.contains(PISTOL_MODEL)) return;
+		if (!current.isEmpty() || !switched || !allowed.contains(PISTOL_MODEL)) return;
 		GunState pistol = preferredPistol(profile);
+		if (pistol.isEmpty()) return;
 		profile.loadout = profile.loadout.equip(WeaponLoadout.SIDEARM, pistol);
 		profile.loadout.armory().preferLightPistol(pistol.id());
 	}
@@ -286,15 +287,18 @@ public final class ArmoryService {
 		UUID preferred = armory.preferredLightPistol();
 		if (preferred != null) {
 			GunState gun = armory.find(preferred);
-			if (!gun.isEmpty() && PISTOL_MODEL.equals(gun.model())) {
+			if (!gun.isEmpty() && PISTOL_MODEL.equals(gun.model()) && profile.loadout.slotOf(preferred) < 0) {
 				return gun;
 			}
 		}
-		GunState gun = findModel(armory.guns(), PISTOL_MODEL);
-		if (gun.isEmpty()) {
-			gun = GunState.create(PISTOL_MODEL, GunState.Origin.PISTOL);
+		boolean owned = false;
+		for (GunState gun : armory.guns()) {
+			if (!PISTOL_MODEL.equals(gun.model())) continue;
+			if (profile.loadout.slotOf(gun.id()) < 0) return gun;
+			owned = true;
 		}
-		return gun;
+		// An existing pistol in a restored main slot must neither move nor mint a second pistol.
+		return owned ? GunState.EMPTY : GunState.create(PISTOL_MODEL, GunState.Origin.PISTOL);
 	}
 
 	private static String validPlayer(ServerPlayer player) {

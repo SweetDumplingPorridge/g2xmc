@@ -279,6 +279,7 @@ public final class PlayerProfile {
 		profile.campGifts.addAll(gifts);
 		profile.campVisited = campVisited;
 		profile.ensureDefaults();
+		Progression.restoreProgress(profile);
 		return profile;
 	}
 

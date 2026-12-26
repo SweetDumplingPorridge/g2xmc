@@ -360,6 +360,10 @@ public final class ShootingPassivesGameTest {
 			helper.assertTrue(dev.g2xmc.character.CharacterSwitch.switchTo(player, "ten", true)
 					== dev.g2xmc.character.CharacterSwitch.Result.SWITCHED, "admin switch to Ten");
 			helper.assertFalse(AimState.isAiming(player), "forced switch must drop the previous character's ADS");
+			helper.assertTrue(WeaponSwap.activeSlot(player) == WeaponLoadout.SIDEARM,
+					"Ten starts with her own sidearm selected");
+			helper.assertTrue(WeaponSlots.assign(player, 0, GunState.create("ar")), "Ten's own main gun");
+			WeaponSwap.equip(player, 0);
 			helper.assertTrue(WeaponSwap.activeSlot(player) == 0, "main weapon stays selected");
 			helper.assertTrue(Downed.enter(player), "downed");
 			CombatNetwork.handle(player, new dev.g2xmc.net.CombatActionPayload(

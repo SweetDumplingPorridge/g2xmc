@@ -52,7 +52,7 @@ public final class WeaponLoadout {
 	private static final Codec<Optional<UUID>> SLOT_ID =
 			Codec.STRING.comapFlatMap(WeaponLoadout::decodeSlotId, WeaponLoadout::encodeSlotId);
 
-	private static final Codec<List<Optional<UUID>>> SLOTS_CODEC =
+	public static final Codec<List<Optional<UUID>>> SLOTS_CODEC =
 			SLOT_ID.listOf().comapFlatMap(WeaponLoadout::checkSlotCount, Function.identity());
 
 	private static final Codec<List<Integer>> MAGAZINES_CODEC =
@@ -189,7 +189,7 @@ public final class WeaponLoadout {
 		return DataResult.success(loadout);
 	}
 
-	private List<Optional<UUID>> encodedSlots() {
+	public List<Optional<UUID>> encodedSlots() {
 		if (slotIds[0] == null && slotIds[1] == null && slotIds[2] == null) {
 			return List.of();
 		}
