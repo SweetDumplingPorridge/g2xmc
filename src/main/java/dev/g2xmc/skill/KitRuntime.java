@@ -35,6 +35,7 @@ public final class KitRuntime {
 			return MotionCuePayload.CAST_END;
 		}
 		String character = Profiles.get(player).active;
+		if ("mmj".equals(character) && MmjKit.guarding(player)) return MotionCuePayload.GUARD;
 		if ("aya".equals(character) && AyaKit.spinning(player)) return MotionCuePayload.WIND;
 		if ("aya".equals(character) && AyaKit.photographing(player)) return MotionCuePayload.PHOTO_POSE;
 		if ("ten".equals(character) && TenKit.intro(player)) return MotionCuePayload.TEN_INTRO;
@@ -47,11 +48,13 @@ public final class KitRuntime {
 			if (YukKit.laser(player)) return MotionCuePayload.BEAM;
 			if (YukKit.rooted(player)) return MotionCuePayload.RECOVER;
 		}
+		if ("res".equals(character) && ResKit.showingCast(player)) {
+			return ResKit.rocketPose(player) ? MotionCuePayload.RES_ROCKET : MotionCuePayload.RES_ESCAPE;
+		}
 		boolean showing = switch (character) {
 			case "aya" -> AyaKit.showingSkill(player);
-			case "mmj" -> MmjKit.guarding(player) || MmjKit.invulnerable(player);
+			case "mmj" -> MmjKit.invulnerable(player);
 			case "nue" -> NueKit.hidden(player) || NueKit.abyssActive(player);
-			case "res" -> ResKit.showingCast(player);
 			default -> false;
 		};
 		return showing ? MotionCuePayload.CAST : MotionCuePayload.CAST_END;
@@ -60,6 +63,8 @@ public final class KitRuntime {
 	static void syncView(ServerPlayer player) {
 		String scene = scene(player);
 		int duration = switch (scene) {
+			case MotionCuePayload.RES_ESCAPE -> ResKit.castDuration(false);
+			case MotionCuePayload.RES_ROCKET -> ResKit.castDuration(true);
 			case MotionCuePayload.TEN_INTRO -> TenKit.introTicks();
 			case MotionCuePayload.TEN_FINISH -> TenKit.finishTicks();
 			case MotionCuePayload.TEN_BOOST -> Math.clamp(TenKit.ultimateRemainingTicks(player), 1, 72000);

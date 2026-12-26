@@ -54,7 +54,7 @@ final class G2Help {
 	}
 
 	private static int skill(CommandSourceStack source) {
-		note(source, "首次打开营地终端解锁 Q。G 默认在 30、60、90 级升档。");
+		note(source, "首次打开营地终端解锁 Q。G 按前 3、6、9 层投入 30、60、90 点升档。");
 		example(source, "skill list", "查看本角色技能 ID 和等级");
 		example(source, "skill aya_active", "按 ID 释放已解锁的技能");
 		if (G2Permissions.debug(source)) {
@@ -85,7 +85,8 @@ final class G2Help {
 	}
 
 	private static int combat(CommandSourceStack source) {
-		note(source, "翻越  ·  左 Ctrl＋W 贴近障碍，点空格。最高 1.5 格。");
+		note(source, "翻越  ·  左 Ctrl＋W 贴近障碍，点空格。也可按左 Alt。最高 1.5 格。");
+		note(source, "战斗  ·  4 手电筒，E 搜刮箱桶，I 背包 → 更换装备。");
 		example(source, "combat", "切换战斗，也可追加 on 或 off");
 		example(source, "combat select 0", "选择武器槽 0–3");
 		example(source, "combat cycle", "轮换武器");
@@ -135,7 +136,7 @@ final class G2Help {
 	}
 
 	private static void debugHint(CommandSourceStack source) {
-		if (G2Permissions.admin(source) && !G2Permissions.debugEnabled()) {
+		if (G2Permissions.admin(source) && !G2Permissions.debug(source)) {
 			note(source, "调试已关闭。在单机或服务端 JVM 参数加入下行并重启");
 			note(source, "-D" + G2Permissions.DEBUG_FLAG + "=true");
 		}

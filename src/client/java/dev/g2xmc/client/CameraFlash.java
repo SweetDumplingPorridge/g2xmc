@@ -36,7 +36,7 @@ public final class CameraFlash {
 	private static final int CONE_SEGMENTS = 24;
 	private static final int RESOLUTION = 20;
 
-	private record Sample(Vec3 point, Direction face, float alpha) {
+	record Sample(Vec3 point, Direction face, float alpha) {
 	}
 
 	private record Flash(Level level, long startTick, long endTick, Vec3 apex, Vec3 axis, Vec3 right, Vec3 up,
@@ -114,9 +114,13 @@ public final class CameraFlash {
 	}
 
 	/** Project a soft spot onto visible surfaces once per shutter, never across depth discontinuities. */
-	private static List<Sample> sampleFaces(Level level, Entity source, Vec3 apex, Vec3 axis, Vec3 right,
+	static List<Sample> sampleFaces(Level level, Entity source, Vec3 apex, Vec3 axis, Vec3 right,
 			Vec3 up, double range, double halfAngle) {
-		int n = RESOLUTION;
+		return sampleFaces(level, source, apex, axis, right, up, range, halfAngle, RESOLUTION);
+	}
+
+	static List<Sample> sampleFaces(Level level, Entity source, Vec3 apex, Vec3 axis, Vec3 right,
+			Vec3 up, double range, double halfAngle, int n) {
 		Sample[][] grid = new Sample[n + 1][n + 1];
 		double tangent = Math.tan(Math.min(1.5, halfAngle));
 		List<Sample> faces = new ArrayList<>();
@@ -202,7 +206,7 @@ public final class CameraFlash {
 		}
 	}
 
-	private static void coneTriangle(PoseStack.Pose pose, VertexConsumer buffer, Vec3 first, Vec3 second,
+	static void coneTriangle(PoseStack.Pose pose, VertexConsumer buffer, Vec3 first, Vec3 second,
 			float apexAlpha, float rimAlpha) {
 		buffer.addVertex(pose, 0.0f, 0.0f, 0.0f).setColor(1.0f, 0.97f, 0.84f, apexAlpha);
 		buffer.addVertex(pose, (float) first.x, (float) first.y, (float) first.z)
@@ -212,7 +216,7 @@ public final class CameraFlash {
 		buffer.addVertex(pose, 0.0f, 0.0f, 0.0f).setColor(1.0f, 0.97f, 0.84f, apexAlpha);
 	}
 
-	private static void vertex(PoseStack.Pose pose, VertexConsumer buffer, Vec3 position, float alpha) {
+	static void vertex(PoseStack.Pose pose, VertexConsumer buffer, Vec3 position, float alpha) {
 		buffer.addVertex(pose, (float) position.x, (float) position.y, (float) position.z)
 				.setColor(1.0f, 0.94f, 0.78f, alpha);
 	}

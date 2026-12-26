@@ -3143,8 +3143,8 @@ public final class SliceGameTest {
 				dev.g2xmc.combat.DamageKind.MELEE, damage, 1.0, attacker, false, false);
 		helper.assertTrue(Math.abs(result.absorbedByShield() - shield) < 1e-6,
 				"the shield should have taken exactly its capacity, took " + result.absorbedByShield());
-		helper.assertTrue(Math.abs(result.healthDamage() + 4.0 * 0.30 - 4.0) < 1e-6,
-				"only the protected fraction of the overflow may be deferred, health damage was "
+		helper.assertTrue(Math.abs(result.healthDamage() - 4.0) < 1e-6 && Math.abs(result.painAdded() - 1.2) < 1e-6,
+				"overflow must cause immediate damage and independent pain, health damage was "
 						+ result.healthDamage());
 		helper.assertTrue(dev.g2xmc.combat.CombatResources.pain(player) > 0.0,
 				"overflow past the shield should have added pain");
@@ -3219,8 +3219,8 @@ public final class SliceGameTest {
 						+ result.armourConsumed());
 		helper.assertTrue(Math.abs((capacityBefore - dev.g2xmc.combat.G2Armor.capacity(player)) - 4.0) < 1e-6,
 				"the pool did not record the spend");
-		helper.assertTrue(Math.abs(result.healthDamage() - 3.5) < 1e-6,
-				"the uncovered half plus the 30% pain deferral should leave 3.5, was "
+		helper.assertTrue(Math.abs(result.healthDamage() - 5.0) < 1e-6 && Math.abs(result.painAdded() - 1.5) < 1e-6,
+				"the uncovered half must deal 5 immediately, was "
 						+ result.healthDamage());
 		helper.succeed();
 	}
@@ -3758,9 +3758,9 @@ public final class SliceGameTest {
 					0.0, 0.0, 1.0, 1.0, 0.0, 100.0);
 			var result = dev.g2xmc.combat.DamagePipeline.apply(input, 10.0);
 			helper.assertTrue(Math.abs(result.painAdded() - 5.0) < 1e-9,
-					"painFraction=0.5 must defer 5 of 10 body damage, was " + result.painAdded());
-			helper.assertTrue(Math.abs(result.healthDamage() - 5.0) < 1e-9,
-					"the other 5 must reach health, was " + result.healthDamage());
+					"painFraction=0.5 must add 5 pain on 10 body damage, was " + result.painAdded());
+			helper.assertTrue(Math.abs(result.healthDamage() - 10.0) < 1e-9,
+					"all 10 must reach health, was " + result.healthDamage());
 			helper.assertTrue(dev.g2xmc.combat.CriticalHit.isWeakPoint(
 					new net.minecraft.world.phys.AABB(0, 0, 0, 1, 2, 1),
 					new net.minecraft.world.phys.Vec3(0.5, 1.2, 0.5)),
@@ -4257,17 +4257,21 @@ public final class SliceGameTest {
 	}
 
 	/** Quick melee hits what is in front, spends stamina and uses the attack cooldown. */
-	@GameTest(maxTicks = 60)
+	// Other cases in this batch exercise ServerState.reset on tick zero.
+	// Start after them so they cannot erase the pending strike mid-wind-up.
+	@GameTest(maxTicks = 60, setupTicks = 2)
 	public void quickMeleeHitsAndCostsStamina(GameTestHelper helper) {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
 		useOrdinaryGunCharacter(player);
 		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
 		dev.g2xmc.combat.CombatResources.refill(player, true);
 
-		// Place the target above the floor and the player right behind it: the
-		// melee requires line of sight, and a zombie pushed into the ground would
-		// make the ray clip the floor instead of the mob.
+		// Keep both feet supported through wind-up. The embedded player has no
+		// movement packets, whereas a mob on the empty template falls every tick.
+		for (int z = 1; z <= 3; z++) helper.setBlock(1, 1, z, Blocks.STONE);
+		helper.setBlock(1, 5, 3, Blocks.STONE); // no daylight burn before impact
 		Zombie zombie = helper.spawn(EntityTypes.ZOMBIE, 1, 2, 3);
+		zombie.setNoAi(true);
 		player.setPos(zombie.getX(), zombie.getY(), zombie.getZ() - 1.6);
 		player.setYRot(0.0f);
 		player.setYHeadRot(0.0f);
@@ -4276,14 +4280,21 @@ public final class SliceGameTest {
 		double staminaBefore = dev.g2xmc.combat.CombatResources.stamina(player);
 
 		helper.assertTrue(dev.g2xmc.combat.QuickMelee.attack(player), "the swing should happen");
-		helper.assertTrue(zombie.getHealth() < healthBefore,
-				"the melee did not damage the target: " + healthBefore + " -> " + zombie.getHealth());
+		helper.assertTrue(zombie.getHealth() == healthBefore, "pressing F must not deal instant damage");
 		helper.assertTrue(dev.g2xmc.combat.CombatResources.stamina(player) < staminaBefore,
 				"the swing did not spend stamina");
 
 		helper.assertFalse(dev.g2xmc.combat.QuickMelee.attack(player),
 				"a second swing in the same tick must respect the attack cooldown");
-		helper.succeed();
+		helper.runAfterDelay(9, () -> {
+			helper.assertTrue(dev.g2xmc.combat.CombatState.isActive(player.getUUID()),
+					"combat was reset during wind-up");
+			helper.assertTrue(zombie.getHealth() < healthBefore,
+					"the melee did not damage the target: " + healthBefore + " -> " + zombie.getHealth()
+							+ " from " + player.position() + " to " + zombie.position()
+							+ " visible=" + player.hasLineOfSight(zombie));
+			helper.succeed();
+		});
 	}
 
 	// ---- architecture review P1 (docs/REVIEW-ARCH-B5-2026-12-06.md) -----
@@ -4433,9 +4444,7 @@ public final class SliceGameTest {
 				"the re-applied ballistic type must be recognised as own damage");
 
 		// 2. The real path: what Hitscan applies to a target decides the category.
-		// Each shot gets a fresh target: a second hit on the same mob inside the
-		// 10-tick window is subject to vanilla i-frames (gunshot_ap is not in
-		// #bypasses_cooldown), which would make the assertion about the wrong thing.
+		// Isolate the two armour comparisons. NecroDamageGameTest covers same-tick AP hits.
 		Zombie normalTarget = helper.spawn(EntityTypes.ZOMBIE, 1, 2, 4);
 		player.setPos(normalTarget.getX(), normalTarget.getY(), normalTarget.getZ() - 3.0);
 		player.setYRot(0.0f);
@@ -4771,7 +4780,7 @@ public final class SliceGameTest {
 
 		// Unlock its layer first (3 points per earlier layer, per TalentRules).
 		int needed = dev.g2xmc.talent.TalentRules.pointsRequiredForLayer(speedTalent.layer());
-		spendInCategory(player, speedTalent.category(), needed, speedTalent.id(), helper);
+		spendInCategory(player, "battle", needed, speedTalent.id(), helper);
 
 		var result = dev.g2xmc.talent.TalentProgression.spend(player, speedTalent.id());
 		helper.assertTrue(result == dev.g2xmc.talent.TalentProgression.Result.SPENT,

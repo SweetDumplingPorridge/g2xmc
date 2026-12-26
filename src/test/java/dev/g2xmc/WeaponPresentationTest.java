@@ -30,13 +30,13 @@ class WeaponPresentationTest {
 
 	@Test
 	void skillCuesAndCosmeticModelsResolve() throws IOException {
-		for (String id : new String[]{"sword", "trident", "melee", "exosuit", "light_pistol_open"}) {
+		for (String id : new String[]{"sword", "trident", "melee", "guard", "exosuit", "light_pistol_open"}) {
 			assertEquals("g2xmc:item/view/" + id, json("items/view/" + id)
 					.getAsJsonObject("model").get("model").getAsString());
 			assertFalse(json("models/item/view/" + id).getAsJsonArray("elements").isEmpty());
 		}
 		var sounds = json("sounds");
-		for (String id : new String[]{"ultra_burst", "laser_charge", "laser_fire", "exo_fire", "slide_release"}) {
+		for (String id : new String[]{"ultra_charge", "ultra_burst", "laser_charge", "laser_fire", "exo_fire", "slide_release"}) {
 			var cue = sounds.getAsJsonObject(id);
 			assertEquals("g2xmc:" + id, cue.getAsJsonArray("sounds").get(0).getAsString());
 			for (String language : new String[]{"zh_cn", "en_us"}) {

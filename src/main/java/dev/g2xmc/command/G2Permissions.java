@@ -54,8 +54,13 @@ public final class G2Permissions {
 		return source.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER);
 	}
 
-	/** Gate for diagnostic commands: operator only, and only when the flag is on. */
+	/** Gate for diagnostic commands: operator only, local owner by default or explicit opt-in. */
 	public static boolean debug(CommandSourceStack source) {
-		return admin(source) && debugEnabled();
+		if (!admin(source)) return false;
+		// An explicit flag wins, including false. LAN guests and dedicated servers stay opt-in.
+		if (System.getProperty(DEBUG_FLAG) != null) return debugEnabled();
+		var server = source.getServer();
+		return !server.isDedicatedServer() && source.getPlayer() != null
+				&& server.isSingleplayerOwner(source.getPlayer().nameAndId());
 	}
 }

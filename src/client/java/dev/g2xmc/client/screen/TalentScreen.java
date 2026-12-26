@@ -6,6 +6,9 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+
 import dev.g2xmc.G2xmc;
 import dev.g2xmc.character.Characters;
 import dev.g2xmc.client.ClientCombat;
@@ -33,6 +36,20 @@ import org.lwjgl.glfw.GLFW;
  * and the snapshot version; the server validates and publishes a new snapshot.
  */
 public class TalentScreen extends Screen implements GrowthUi.Host {
+	private final Map<String, ItemStack> firstLayerIcons = Map.ofEntries(
+			Map.entry("special_001", new ItemStack(Items.COMPASS)),
+			Map.entry("special_002", new ItemStack(Items.CLOCK)),
+			Map.entry("special_003", new ItemStack(Items.BREAD)),
+			Map.entry("battle_004", new ItemStack(Items.IRON_SWORD)),
+			Map.entry("battle_005", new ItemStack(Items.TARGET)),
+			Map.entry("battle_006", new ItemStack(Items.AMETHYST_SHARD)),
+			Map.entry("survival_007", new ItemStack(Items.IRON_CHESTPLATE)),
+			Map.entry("survival_008", new ItemStack(Items.COOKED_BEEF)),
+			Map.entry("survival_009", new ItemStack(Items.DAYLIGHT_DETECTOR)),
+			Map.entry("support_010", new ItemStack(Items.GOLDEN_APPLE)),
+			Map.entry("support_011", new ItemStack(Items.SPYGLASS)),
+			Map.entry("support_012", new ItemStack(Items.ARROW)));
+
 	private static final String[] CATEGORIES = { "special", "battle", "survival", "support" };
 	private static final String[] CATEGORY_LABELS = {
 			"talent.g2xmc.category.special",
@@ -62,7 +79,7 @@ public class TalentScreen extends Screen implements GrowthUi.Host {
 	private static final int COLOR_HATCH = GrowthUi.COLOR_HATCH;
 	private static final int MIN_WIDTH = 260;
 	private static final int MIN_HEIGHT = 160;
-	private static final int TIER_WIDTH = 22;
+	private static final int TIER_WIDTH = 42;
 	private static final int LINE_HEIGHT = 11;
 	private static final int[][] CATEGORY_MARKS = {
 			{ 0b00100, 0b01010, 0b10101, 0b01010, 0b00100 },
@@ -87,6 +104,7 @@ public class TalentScreen extends Screen implements GrowthUi.Host {
 
 	private final GrowthCharacterTab characterTab = new GrowthCharacterTab();
 	private final GrowthStatTab statTab = new GrowthStatTab();
+	private dev.g2xmc.talent.TalentAllocation allocation = new dev.g2xmc.talent.TalentAllocation(java.util.Map.of());
 	private final GrowthSkillTab skillTab = new GrowthSkillTab();
 
 	private final List<HitBox> boxes = new ArrayList<>();
@@ -137,6 +155,8 @@ public class TalentScreen extends Screen implements GrowthUi.Host {
 		for (TalentSyncPayload.Entry entry : payload.levels()) {
 			levels.put(entry.id(), entry.level());
 		}
+		allocation = new dev.g2xmc.talent.TalentAllocation(levels);
+		skillTab.allocation = allocation;
 	}
 
 	private int panelW() {
@@ -222,7 +242,7 @@ public class TalentScreen extends Screen implements GrowthUi.Host {
 
 	@Override
 	public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
-		graphics.fill(0, 0, this.width, this.height, COLOR_BG);
+		StationArt.backdrop(graphics, width, height);
 		if (!fits()) {
 			String message = tr("growth.g2xmc.small");
 			graphics.text(this.font, message, (this.width - this.font.width(message)) / 2,
@@ -278,7 +298,7 @@ public class TalentScreen extends Screen implements GrowthUi.Host {
 			Tab entry = visible[i];
 			boolean selected = entry == tab;
 			boolean hovered = mouseX >= left && mouseX < right && mouseY >= tabsY && mouseY < tabsY + 15;
-			graphics.fill(left, tabsY, right, tabsY + 15, selected ? COLOR_RAIL : COLOR_GRID);
+			graphics.fill(left, tabsY, right, tabsY + 15, selected ? COLOR_AMBER : COLOR_GRID);
 			if (selected) {
 				graphics.fill(left, tabsY + 13, right, tabsY + 15, COLOR_AMBER);
 			} else if (hovered) {
@@ -286,7 +306,7 @@ public class TalentScreen extends Screen implements GrowthUi.Host {
 			}
 			String label = fit(tr(TAB_KEYS[entry.ordinal()]), Math.max(0, right - left - 4));
 			graphics.text(this.font, label, left + (right - left - this.font.width(label)) / 2,
-					tabsY + 4, selected ? COLOR_TEXT : COLOR_TEXT_DIM, false);
+					tabsY + 4, selected ? StationArt.BLACK : COLOR_TEXT_DIM, false);
 		}
 
 		int infoY = py + 36;
@@ -546,7 +566,7 @@ public class TalentScreen extends Screen implements GrowthUi.Host {
 
 		for (int c = 0; c < CATEGORIES.length; c++) {
 			int x = columnLeft(c);
-			int color = c % 2 == 0 ? COLOR_AMBER : COLOR_CYAN;
+			int color = switch (c) { case 0 -> 0xFFD59CEA; case 1 -> 0xFFE98664; case 2 -> 0xFF8ACCEC; default -> COLOR_AMBER; };
 			graphics.fill(x + 2, headerTop + 1, x + columnWidth - 2, headerTop + 13, COLOR_GRID);
 			graphics.fill(x + 2, headerTop + 1, x + columnWidth - 2, headerTop + 3, color);
 			int inset = 5;
@@ -578,6 +598,13 @@ public class TalentScreen extends Screen implements GrowthUi.Host {
 			}
 			if (rowHeight >= 9) {
 				String tier = TIERS[row];
+				if (row < TalentRules.LAYERS - 1) {
+					int paid = allocation.row(row + 1);
+					tier = (row == 2 || row == 5 || row == 8)
+							? allocation.through(row + 1) + "/" + ((row + 1) * 10) : tier + " " + paid;
+					graphics.fill(boardLeft, y + rowHeight - 1, boardLeft + (TIER_WIDTH - 2) * paid / 10,
+							y + rowHeight, COLOR_AMBER);
+				}
 				int x = boardLeft + (TIER_WIDTH - this.font.width(tier)) / 2;
 				graphics.text(this.font, tier, x, y + (rowHeight - 8) / 2,
 						row == TalentRules.LAYERS - 1 ? COLOR_AMBER : COLOR_TEXT_DIM, false);
@@ -680,7 +707,7 @@ public class TalentScreen extends Screen implements GrowthUi.Host {
 		TalentDefinition.Prerequisite prereq = def.prerequisite();
 		boolean prerequisiteMet = prereq == null
 				|| TalentRules.prerequisiteMet(prereq.talentId(), prereq.level(), this::levelOf);
-		return TalentRules.refusal(def.layer(), def.maxLevel(), levelOf(def.id()), points,
+		return allocation.refusal(def, levelOf(def.id()), points,
 				spentIn(def.category()), prerequisiteMet);
 	}
 
@@ -701,7 +728,15 @@ public class TalentScreen extends Screen implements GrowthUi.Host {
 		}
 		int cx = x + box.w() / 2;
 		int cy = y + (box.h() - 2) / 2;
-		if (automatic) {
+		ItemStack icon = firstLayerIcons.get(def.id());
+		if (icon != null) {
+			float scale = (box.w() - 4) / 16f;
+			graphics.pose().pushMatrix();
+			graphics.pose().translate(x + 2f, y + 1f);
+			graphics.pose().scale(scale, scale);
+			graphics.item(icon, 0, 0);
+			graphics.pose().popMatrix();
+		} else if (automatic) {
 			graphics.fill(cx, cy - 2, cx + 1, cy - 1, ink);
 			graphics.fill(cx - 1, cy - 1, cx + 2, cy + 1, ink);
 			graphics.fill(cx, cy + 1, cx + 1, cy + 2, ink);
@@ -751,6 +786,7 @@ public class TalentScreen extends Screen implements GrowthUi.Host {
 				case AUTO_NODE -> tr("talent.g2xmc.status.auto");
 				case NO_POINTS -> tr("talent.g2xmc.status.no_points");
 				case LAYER_LOCKED -> tr("talent.g2xmc.status.layer_locked");
+				case ROW_LIMIT -> tr("talent.g2xmc.status.row_limit");
 				case PREREQUISITE -> tr("talent.g2xmc.status.prerequisite");
 			};
 		}
@@ -767,7 +803,7 @@ public class TalentScreen extends Screen implements GrowthUi.Host {
 					prereq == null ? def.prerequisite().talentId() : prereq.name(),
 					def.prerequisite().level()));
 		}
-		if (def.hasDecodedEffects()) {
+		if (def.layer() > 1 && def.hasDecodedEffects()) {
 			for (TalentDefinition.Effect effect : def.effects()) {
 				double total = effect.atLevel(level);
 				String sign = total >= 0 ? "+" : "";
@@ -783,15 +819,15 @@ public class TalentScreen extends Screen implements GrowthUi.Host {
 						effect.stat(), perLevel, current));
 			}
 		}
-		if (def.scriptDriven()) {
+		if (def.layer() > 1 && def.scriptDriven()) {
 			lines.add(tr("talent.g2xmc.script_effect"));
 		}
-		if (!def.hasDecodedEffects() && !def.scriptDriven()) {
+		if (def.layer() > 1 && !def.hasDecodedEffects() && !def.scriptDriven()) {
 			lines.add(tr("talent.g2xmc.no_effect"));
 		}
 		if (def.description() != null && !def.description().isBlank()) {
-			String first = def.description().split("\n")[0];
-			if (first.length() > 42) {
+			String first = def.description().split("\n")[0].strip();
+			if (def.layer() > 1 && first.length() > 42) {
 				first = first.substring(0, 42) + "…";
 			}
 			lines.add(first);

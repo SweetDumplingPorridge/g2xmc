@@ -108,6 +108,9 @@ public class AmmoPressBlock extends Block {
 			// material (弹药原料), which is the points currency.
 			return recycle(serverPlayer, stack) ? sound(level, pos) : InteractionResult.FAIL;
 		}
+		if (offhand.isEmpty() && !player.isShiftKeyDown()) {
+			return AmmoMenu.open(serverPlayer, pos) ? InteractionResult.SUCCESS_SERVER : InteractionResult.FAIL;
+		}
 		PlayerProfile profile = Profiles.get(serverPlayer);
 		int slot = targetSlot(serverPlayer);
 		GunState gun = slot < 0 ? GunState.EMPTY : profile.loadout.get(slot);
@@ -277,6 +280,7 @@ public class AmmoPressBlock extends Block {
 			player.sendOverlayMessage(Component.literal("请清空弹匣，或此枪仅支持标准弹"));
 			return false;
 		}
+		if (!aux.is(Items.STICK) && WeaponReserve.unlimited(def, slot, gun)) return false;
 		for (var entry : G2Items.ROUNDS.entrySet()) {
 			if (aux.is(entry.getValue())) {
 				if (kind != entry.getKey() || WeaponReserve.add(player, gun, def, 1) != 1) return false;
@@ -289,9 +293,16 @@ public class AmmoPressBlock extends Block {
 		return cast(player, gun, aux.is(Items.STICK));
 	}
 
+	private static int carriedSlot(Player player, GunState gun) {
+		var loadout = Profiles.get(player).loadout;
+		for (int i = 0; i < WeaponLoadout.MELEE; i++) if (loadout.get(i) == gun) return i;
+		return -1;
+	}
+
 	public static boolean cast(ServerPlayer player, GunState gun, boolean loose) {
 		if (gun == null || gun.isEmpty()) return false;
 		WeaponDefinition def = gun.definition();
+		if (!loose && WeaponReserve.unlimited(def, carriedSlot(player, gun), gun)) return false;
 		var kind = WeaponReserve.active(gun);
 		var profile = Profiles.get(player);
 		int batch = GameplayData.economyRules().press().rounds();
@@ -324,7 +335,7 @@ public class AmmoPressBlock extends Block {
 	 */
 	public static boolean press(Player player, GunState gun, WeaponDefinition def) {
 		if (!(player instanceof ServerPlayer) || gun == null || gun.isEmpty()
-				|| WeaponReserve.active(gun) != AmmoKind.DEF) return false;
+				|| WeaponReserve.active(gun) != AmmoKind.DEF || WeaponReserve.unlimited(def, carriedSlot(player, gun), gun)) return false;
 		EconomyRules.Press press = GameplayData.economyRules().press();
 		int cap = WeaponReserve.capacity(player, def, gun) - gun.loadedForModel(true);
 		int current = WeaponReserve.of(gun);
@@ -340,7 +351,7 @@ public class AmmoPressBlock extends Block {
 		}
 		int stored = WeaponReserve.add(player, gun, def, press.rounds());
 		player.sendOverlayMessage(Component.literal("铸造 " + stored + " 发  "
-				+ WeaponReserve.describe(player, def, gun, -1)));
+				+ WeaponReserve.describe(player, def, gun, carriedSlot(player, gun))));
 		return true;
 	}
 	@Override

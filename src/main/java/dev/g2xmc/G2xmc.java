@@ -72,6 +72,7 @@ public final class G2xmc implements ModInitializer {
 		dev.g2xmc.player.BackpackStorage.init();
 		dev.g2xmc.equipment.GearBackpackMenu.init();
 		dev.g2xmc.equipment.GearMenu.init();
+		dev.g2xmc.block.AmmoMenu.init();
 		dev.g2xmc.equipment.VanillaArmorEntryNetwork.init();
 		G2Events.init();
 		// S6-3 (D102): a hit gives retaliation priority over search/return via the
@@ -296,6 +297,7 @@ public final class G2xmc implements ModInitializer {
 						dev.g2xmc.combat.AimState.tick(player);
 						dev.g2xmc.combat.Recoil.tick(player);
 						dev.g2xmc.combat.WeaponSwap.tick(player);
+						dev.g2xmc.combat.QuickMelee.tick(player, level.getGameTime());
 						if (dev.g2xmc.combat.Downed.isDowned(player)) {
 							// A downed player is stable: the pain drain must not finish them
 							// off while the revive window is open.

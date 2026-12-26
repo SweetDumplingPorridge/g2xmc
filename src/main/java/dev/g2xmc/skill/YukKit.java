@@ -225,7 +225,7 @@ public final class YukKit {
 		float amount = KitTools.damage(player, tune("ultimate.base_damage", 200.0), true);
 		Vec3 eye = player.getEyePosition();
 		Vec3 look = player.getLookAngle();
-		double range = clearRange(player, eye, look, Math.max(0.0, tune("ultimate.range", 100.0)));
+		double range = clearRange(player, eye, look, Math.max(0.0, tune("ultimate.range", 100.0)), amount);
 		double width = Math.max(0.1, tune("ultimate.width", 1.5));
 		List<LivingEntity> targets = KitTools.enemies(player,
 				eye.add(look.scale(range * 0.5)), range * 0.5 + width);
@@ -451,9 +451,11 @@ public final class YukKit {
 		state.laserNextAt = now + laserIntervalTicks();
 	}
 
-	private static double clearRange(ServerPlayer player, Vec3 eye, Vec3 look, double range) {
-		return player.level().clip(new ClipContext(eye, eye.add(look.scale(range)),
-				ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player)).getLocation().distanceTo(eye);
+	private static double clearRange(ServerPlayer player, Vec3 eye, Vec3 look, double range, float damage) {
+		var hit = player.level().clip(new ClipContext(eye, eye.add(look.scale(range)),
+				ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player));
+		dev.g2xmc.block.NecromorphSpawnerBlockEntity.strike(player, hit, damage);
+		return hit.getLocation().distanceTo(eye);
 	}
 
 	private static void fireLaser(ServerPlayer player) {
@@ -463,7 +465,7 @@ public final class YukKit {
 		float amount = KitTools.damage(player, base + perStat * sum, false);
 		Vec3 eye = player.getEyePosition();
 		Vec3 look = player.getLookAngle();
-		double range = clearRange(player, eye, look, Math.max(0.0, tune("laser.range", 40.0)));
+		double range = clearRange(player, eye, look, Math.max(0.0, tune("laser.range", 40.0)), amount);
 		double width = Math.max(0.1, tune("laser.width", 2.0));
 		List<LivingEntity> targets = KitTools.enemies(player,
 				eye.add(look.scale(range * 0.5)), range * 0.5 + width);

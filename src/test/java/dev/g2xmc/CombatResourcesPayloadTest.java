@@ -20,7 +20,7 @@ class CombatResourcesPayloadTest {
 
 	@Test
 	void aSnapshotRoundTripsIncludingARealZeroShieldAndEnabledFlag() {
-		CombatResourcesPayload enabled = new CombatResourcesPayload(42.5F, 100.0F, 0.0F, true, 210, 0);
+		CombatResourcesPayload enabled = new CombatResourcesPayload(42.5F, 100.0F, 0.0F, true, 210, 0, 64, true);
 		RegistryFriendlyByteBuf first = buffer();
 		CombatResourcesPayload.CODEC.encode(first, enabled);
 		CombatResourcesPayload decoded = CombatResourcesPayload.CODEC.decode(first);
@@ -31,7 +31,7 @@ class CombatResourcesPayloadTest {
 		assertEquals(0.0F, decoded.shield(), 1e-4F, "a real zero shield must survive the wire");
 		assertTrue(decoded.shieldEnabled(), "the enabled flag must survive the wire");
 
-		CombatResourcesPayload disabled = new CombatResourcesPayload(10.0F, 100.0F, 0.0F, false, 0, 0);
+		CombatResourcesPayload disabled = new CombatResourcesPayload(10.0F, 100.0F, 0.0F, false, 0, 0, 0, false);
 		RegistryFriendlyByteBuf second = buffer();
 		CombatResourcesPayload.CODEC.encode(second, disabled);
 		CombatResourcesPayload decodedDisabled = CombatResourcesPayload.CODEC.decode(second);
@@ -42,13 +42,13 @@ class CombatResourcesPayloadTest {
 	void negativeAndNonFiniteAmountsAreRejectedBeforeSending() {
 		for (float value : new float[] { -0.1F, Float.NaN, Float.POSITIVE_INFINITY }) {
 			assertThrows(IllegalArgumentException.class,
-					() -> new CombatResourcesPayload(value, 100.0F, 0.0F, false, 0, 0),
+					() -> new CombatResourcesPayload(value, 100.0F, 0.0F, false, 0, 0, 0, false),
 					"stamina must reject " + value);
 			assertThrows(IllegalArgumentException.class,
-					() -> new CombatResourcesPayload(10.0F, value, 0.0F, false, 0, 0),
+					() -> new CombatResourcesPayload(10.0F, value, 0.0F, false, 0, 0, 0, false),
 					"staminaMax must reject " + value);
 			assertThrows(IllegalArgumentException.class,
-					() -> new CombatResourcesPayload(10.0F, 100.0F, value, false, 0, 0),
+					() -> new CombatResourcesPayload(10.0F, 100.0F, value, false, 0, 0, 0, false),
 					"shield must reject " + value);
 		}
 	}

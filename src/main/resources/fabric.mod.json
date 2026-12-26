@@ -114,6 +114,8 @@
       "dev.g2xmc.gametest.MemberStationGameTest",
       "dev.g2xmc.loot.FieldSiteChestSearchGameTest",
       "dev.g2xmc.combat.TacticalVaultGameTest",
+      "dev.g2xmc.combat.NecroDamageGameTest",
+      "dev.g2xmc.combat.FirstLayerGameTest",
       "dev.g2xmc.combat.CombatRidingGameTest",
       "dev.g2xmc.combat.DodgeWindowGameTest",
       "dev.g2xmc.gametest.ArmoryServiceGameTest",

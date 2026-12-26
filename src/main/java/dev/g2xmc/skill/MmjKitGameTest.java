@@ -43,6 +43,7 @@ public final class MmjKitGameTest {
 
 	private static void reset(ServerPlayer player) {
 		MmjKit.clear(player);
+		dev.g2xmc.combat.CombatState.clear(player.getUUID());
 		CombatResources.clear(player.getUUID());
 		Profiles.set(player, new PlayerProfile());
 		player.discard();
@@ -71,6 +72,16 @@ public final class MmjKitGameTest {
 			helper.assertFalse(player.isSprinting(), "sprint packets must not bypass an active guard");
 			helper.assertFalse(MmjKit.cast(player, true), "G must wait until the shield drops");
 
+			dev.g2xmc.combat.CombatState.set(player.getUUID(), true);
+			float hp = player.getHealth();
+			player.hurtServer(helper.getLevel(), player.damageSources().mobAttack(enemy), 3);
+			var update = dev.g2xmc.net.CombatResourcesPayload.of(player);
+			helper.assertTrue(update.guarding() && update.painPercent() > 0 && player.getHealth() == hp,
+					"a real monster hit must build visible pain instead of hurting the guard");
+			double held = CombatResources.pain(player);
+			CombatResources.tick(player);
+			helper.assertTrue(player.getHealth() == hp && CombatResources.pain(player) == held,
+					"guard must hold pain without reducing health");
 			for (int i = 0; i < 8 && MmjKit.guarding(player); i++) {
 				MmjKit.guardDamage(player,
 						CombatResources.painCapacity(player) * 1000.0);
@@ -80,6 +91,9 @@ public final class MmjKitGameTest {
 					"pain overflow must release the shield");
 			helper.assertTrue(CombatResources.painOverflowing(player),
 					"overflow must fill the pain bar");
+			CombatResources.tick(player);
+			helper.assertTrue(player.getHealth() == hp && !CombatResources.painOverflowing(player),
+					"after the shield drops, pain recovery must never deduct health");
 			helper.assertTrue(CombatResources.isStunned(player),
 					"overflow must stagger the player");
 			helper.assertTrue(enemy.getHealth() < before,

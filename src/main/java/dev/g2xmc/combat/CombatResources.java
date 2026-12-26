@@ -39,7 +39,7 @@ import net.minecraft.world.phys.Vec3;
  *   <tr><td>manual exit, re-enter within 30 s</td>
  *       <td>stamina kept (clamped); shield always 0 on entry; earned recovery delays kept</td>
  *       <td>kept as-is</td>
- *       <td>cleared (a deferred buffer, not a resource)</td><td>cleared</td></tr>
+ *       <td>cleared (temporary stagger meter)</td><td>cleared</td></tr>
  *   <tr><td>manual exit, re-enter after 30 s</td>
  *       <td>stamina = cap x saturation/food; shield 0</td><td>refilled</td><td>cleared</td><td>cleared</td></tr>
  *   <tr><td>disconnect, then a new login</td>
@@ -51,7 +51,7 @@ import net.minecraft.world.phys.Vec3;
  *       <td>dropped</td><td>dropped</td></tr>
  * </table>
  *
- * <p>Pain is deliberately never carried: it is damage deferred, not a resource,
+ * <p>Pain is deliberately never carried. It is a temporary stagger meter,
  * and a player who left with a full bar would otherwise be stunned the instant
  * they came back. The fire-rate gate is per session so a rate limit cannot be
  * inherited across a disconnect.
@@ -394,8 +394,11 @@ public final class CombatResources {
 	}
 
 	public static double shieldRegenPerSecond(ServerPlayer player) {
+		int rank = Profiles.get(player).current().talentLevel("survival_009");
+		double sky = rank > 0 && player.level().dimensionType().hasSkyLight()
+				&& player.level().canSeeSky(player.blockPosition()) ? .20 * rank : 0;
 		return Math.max(0.0,
-				config().shieldRegenPerSecond() * (1.0 + GearBonus.value(player, 52)));
+				config().shieldRegenPerSecond() * (1.0 + GearBonus.value(player, 52) + sky));
 	}
 
 	public static long shieldDelayTicks(ServerPlayer player) {
@@ -478,7 +481,7 @@ public final class CombatResources {
 		pool.shieldReadyAt = gameTime(player) + shieldDelayTicks(player);
 	}
 
-	/** Adds deferred damage to the pain bar, never past its capacity. */
+	/** Adds stagger buildup to the pain bar, never past its capacity. */
 	public static double addPain(ServerPlayer player, double amount) {
 		if (amount <= 0) {
 			return 0.0;
@@ -500,15 +503,11 @@ public final class CombatResources {
 		return pool.painMax > 0 && pool.pain >= pool.painMax - 1e-6;
 	}
 
-	/** Turns the pain bar into real damage over time. */
+	/** Recovery never deducts health, even after Iron Wall releases or overflows. */
 	public static void drainPain(ServerPlayer player, double amount) {
+		if (!Double.isFinite(amount) || amount <= 0) return;
 		Pool pool = pool(player);
-		double before = pool.pain;
 		pool.pain = Math.max(0.0, pool.pain - amount);
-		double released = before - pool.pain;
-		if (released > 0) {
-			player.setHealth(Math.max(0.0f, player.getHealth() - (float) released));
-		}
 	}
 
 	/** Advances regen. Called once per server tick per player. */
@@ -540,7 +539,8 @@ public final class CombatResources {
 			pool.shield = Math.min(pool.shieldMax,
 					pool.shield + shieldRegenPerSecond(player) * seconds);
 		}
-		if (pool.pain > 0) {
+		// Guard accumulates pain. Recovery after release only reduces the stagger meter.
+		if (pool.pain > 0 && !dev.g2xmc.skill.MmjKit.guarding(player)) {
 			double delay = channel(player, StatChannel.PAIN_DECAY_DELAY_PERCENT);
 			if (CombatState.isActive(player.getUUID()) && KitTools.is(player, "aya")) {
 				delay = dev.g2xmc.skill.AyaKit.painDelay(player, delay);

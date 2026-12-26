@@ -20,7 +20,7 @@ import net.minecraft.world.item.Items;
 public final class CombatHands {
 	public static final RenderStateDataKey<MotionView.Frame> POSE = RenderStateDataKey.create(() -> "g2xmc:combat_pose");
 	private static final Set<String> MODELS = Set.of("light_pistol_open", "light_pistol", "pistol_heavy", "smg", "ar", "shotgun",
-			"lmg", "rf", "revolve", "camera", "sword", "trident", "melee", "exosuit");
+			"lmg", "rf", "revolve", "camera", "sword", "trident", "melee", "exosuit", "guard", "shell");
 	private static final Map<String, ItemStack> MODELS_BY_ID = new HashMap<>();
 
 	private CombatHands() {}
@@ -38,7 +38,52 @@ public final class CombatHands {
 	public static void submit(ItemInHandRenderer renderer, MotionView.Frame frame, LocalPlayer player,
 			PoseStack pose, SubmitNodeCollector collector, int light) {
 		ItemStack weapon = model(frame.heldModel());
-		if (weapon.isEmpty() || player.isSpectator()) return;
+		if (player.isSpectator()) return;
+		if (frame.plant()) {
+			pose.pushPose();
+			pose.translate(0, -.18 + .21 * frame.windup() - .12 * frame.cut(), -.56 - .32 * frame.weight());
+			pose.mulPose(Axis.XP.rotationDegrees(30 * frame.windup() - 48 * frame.cut()));
+			if (!player.isInvisible()) {
+				arm(pose, collector, light, player, true, false, 0, true);
+				arm(pose, collector, light, player, false, false, 0, true);
+			}
+			pose.popPose();
+			return;
+		}
+		if (frame.jab() || frame.elbow()) {
+			for (int side = -1; side <= 1; side += 2) {
+				boolean lead = side == (frame.elbow() ? 1 : frame.direction());
+				float pull = lead ? frame.windup() : 0;
+				float hit = lead ? frame.weight() * (1 - .76f * pull) : 0;
+				pose.pushPose();
+				if (frame.elbow() && lead) {
+					pose.translate(.24 + .11 * pull - .55 * frame.cut(), -.34 + .14 * hit, -.61 + .10 * pull - .16 * hit);
+					pose.mulPose(Axis.YP.rotationDegrees(8 - 21 * pull + 78 * hit));
+					pose.mulPose(Axis.ZP.rotationDegrees(-65 * hit));
+					pose.scale(.58f, .58f, .58f);
+					renderer.renderItem(player, weapon, ItemDisplayContext.NONE, pose, collector, light);
+				} else {
+					pose.translate(side * (.17 - .13 * hit), -.14 + .10 * hit, -.52 + .12 * pull - .45 * hit);
+					pose.mulPose(Axis.XP.rotationDegrees(-20 + 29 * hit));
+					pose.scale(.76f, .76f, .76f);
+				}
+				if (!player.isInvisible()) arm(pose, collector, light, player, side > 0, false, 0, true);
+				pose.popPose();
+			}
+			return;
+		}
+		if (weapon.isEmpty()) return;
+		if (frame.guard()) {
+			float up = Math.clamp(frame.age() / 5, 0f, 1f);
+			pose.pushPose();
+			pose.translate(-.04, -.31 - .75 * (1 - up), -.68);
+			pose.mulPose(Axis.XP.rotationDegrees(-32 * (1 - up)));
+			pose.scale(.86f, .86f, .86f);
+			renderer.renderItem(player, weapon, ItemDisplayContext.NONE, pose, collector, light);
+			if (!player.isInvisible()) arm(pose, collector, light, player, false, true, 0, false);
+			pose.popPose();
+			return;
+		}
 		if (!frame.strike().isEmpty() && !frame.paired()) {
 			swing(renderer, frame, player, weapon, pose, collector, light);
 			return;
@@ -51,7 +96,7 @@ public final class CombatHands {
 				float strike = (float) Math.sin(Math.PI * Math.clamp(frame.swing() * 1.65 + (side > 0 ? 0 : -.65), 0, 1));
 				pose.translate(side * (.174 - .21 * strike), -.26 - .18 * Math.sin(Math.PI * frame.roll()) + .17 * strike,
 						-.68 + recoil * .12 - .32 * strike);
-				pose.mulPose(Axis.YP.rotationDegrees(side * (6 + strike * 66)));
+				pose.mulPose(Axis.YP.rotationDegrees(side * (6 - 29 * frame.windup() + strike * 66)));
 				pose.mulPose(Axis.XP.rotationDegrees(5 + recoil * 22 - frame.slide() * 13));
 				pose.scale(.62f, .62f, .62f);
 				renderer.renderItem(player, weapon, ItemDisplayContext.NONE, pose, collector, light);
@@ -87,7 +132,19 @@ public final class CombatHands {
 		if (!player.isInvisible()) {
 			arm(pose, collector, light, player, true, camera, reload, false);
 			pose.pushPose();
-			pose.translate(0, rack * .25, rack * .32);
+			float pull = Math.clamp((frame.reloadProgress() - .80f) / .11f, 0f, 1f);
+			float insert = frame.weapon().equals("shotgun") ? reload : 0;
+			pose.translate(rack * .09 + .14 * insert, rack * .49 + .24 * insert,
+					rack * (.11 + pull * .45) + frame.pump() * .39);
+			pose.mulPose(Axis.YP.rotationDegrees(29 * insert));
+			if (insert > .1f) {
+				pose.pushPose();
+				pose.translate(-.31 + .18 * insert, -.60 + .38 * insert, .23 - .25 * insert);
+				pose.mulPose(Axis.XP.rotationDegrees(26 * (1 - insert)));
+				renderer.renderItem(player, model("shell"), ItemDisplayContext.NONE, pose, collector, light);
+				pose.popPose();
+			}
+			pose.mulPose(Axis.ZP.rotationDegrees(-47 * rack));
 			arm(pose, collector, light, player, false, camera, reload, false);
 			pose.popPose();
 		}
@@ -97,18 +154,23 @@ public final class CombatHands {
 	private static void swing(ItemInHandRenderer renderer, MotionView.Frame frame, LocalPlayer player,
 			ItemStack item, PoseStack pose, SubmitNodeCollector collector, int light) {
 		boolean thrust = frame.strike().equals("trident");
-		float p = frame.swing();
-		float impact = (float) Math.sin(p * Math.PI);
-		float arc = (float) Math.sin(Math.PI * Math.clamp((p - .14f) / .86f, 0f, 1f));
+		float hit = frame.weight(), across = (2 * frame.cut() - 1) * frame.direction();
+		boolean heavy = frame.strike().equals("sword");
+		float pitch = frame.combo() == 2 ? 0 : across;
+		float prep = frame.windup();
 		pose.pushPose();
-		pose.translate(.33 - (thrust ? .27 : .62) * arc, -.32 + impact * .16,
-				-.58 - (thrust ? .61 : .14) * arc + Math.max(0, .2 - p) * .6);
-		pose.mulPose(Axis.YP.rotationDegrees(thrust ? 3 : -42 + 100 * arc));
-		pose.mulPose(Axis.XP.rotationDegrees(thrust ? 7 : 52 - 37 * arc));
-		pose.mulPose(Axis.ZP.rotationDegrees(thrust ? 0 : -54 + 109 * arc));
+		pose.translate(.35 * (1 - hit) - across * hit * .45, -.38 + .13 * prep + hit * (.24 - .22 * pitch),
+				-.54 + .18 * prep - (thrust ? .48 : .23) * hit);
+		pose.mulPose(Axis.ZP.rotationDegrees(-32 * prep * frame.direction()));
+		pose.mulPose(Axis.YP.rotationDegrees(across * (thrust ? 83 : 64)));
+		pose.mulPose(Axis.XP.rotationDegrees((heavy ? 55 : 26) - 42 * pitch));
+		pose.mulPose(Axis.ZP.rotationDegrees(across * (thrust ? -32 : 66)));
 		pose.scale(.73f, .73f, .73f);
 		renderer.renderItem(player, item, ItemDisplayContext.NONE, pose, collector, light);
-		if (!player.isInvisible()) arm(pose, collector, light, player, true, false, 0, false);
+		if (!player.isInvisible()) {
+			arm(pose, collector, light, player, true, false, 0, false);
+			if (heavy || thrust) arm(pose, collector, light, player, false, false, 0, false);
+		}
 		pose.popPose();
 	}
 

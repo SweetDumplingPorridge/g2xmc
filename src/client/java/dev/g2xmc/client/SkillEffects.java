@@ -34,11 +34,15 @@ final class SkillEffects {
 					var offset = vine.center().subtract(camera.position());
 					float age = now - vine.start() + partial;
 					float size = (float) dev.g2xmc.skill.YukKit.vineRadius()
-							* Math.clamp(Math.min(age / 5, (vine.ticks() - age) / 7), 0f, 1f);
+							* Math.clamp(Math.min(age / 10, (vine.ticks() - age) / 7), 0f, 1f);
 					pose.pushPose();
 					pose.translate(offset.x, offset.y, offset.z);
-					context.submitNodeCollector().submitCustomGeometry(pose, RenderTypes.debugQuads(),
-							(p, out) -> thicket(p, out, size));
+					var cactus = new ItemStackRenderState();
+					mc.getItemModelResolver().updateForLiving(cactus, VineModel.CACTUS, ItemDisplayContext.NONE, player);
+					var root = net.minecraft.core.BlockPos.containing(vine.center());
+					int light = LightCoordsUtil.pack(mc.level.getBrightness(net.minecraft.world.level.LightLayer.BLOCK, root),
+							mc.level.getBrightness(net.minecraft.world.level.LightLayer.SKY, root));
+					thicket(pose, context.submitNodeCollector(), cactus, size, age, light);
 					pose.popPose();
 				}
 				if (frame.photo() || frame.boosted() || frame.finishing() || frame.intro() < 1) {
@@ -46,7 +50,7 @@ final class SkillEffects {
 					pose.pushPose();
 					pose.translate(center.x, center.y, center.z);
 					pose.mulPose(Axis.YP.rotationDegrees(-player.yBodyRot));
-					context.submitNodeCollector().submitCustomGeometry(pose, RenderTypes.debugQuads(),
+					context.submitNodeCollector().submitCustomGeometry(pose, RenderTypes.lightning(),
 							(p, out) -> aura(p, out, frame));
 					if (frame.photo() && frame.age() >= 18 && (player != mc.player || camera.isDetached())) {
 						// The camera rises on its own next to the user's raised hand.
@@ -63,6 +67,15 @@ final class SkillEffects {
 				}
 				if (!(frame.laser() || frame.sweep() || frame.suit())) continue;
 				var origin = player.getPosition(partial).subtract(camera.position());
+				if (!frame.strike().isEmpty() && (player != mc.player || camera.isDetached())
+						&& (frame.strike().equals("sword") || frame.strike().equals("trident"))) {
+					pose.pushPose();
+					pose.translate(origin.x, origin.y + 1.12, origin.z);
+					pose.mulPose(Axis.YP.rotationDegrees(-player.yBodyRot));
+					context.submitNodeCollector().submitCustomGeometry(pose, RenderTypes.lightning(),
+							(p, out) -> slash(p, out, frame));
+					pose.popPose();
+				}
 				if (frame.sweep() || (frame.suit() && (player != mc.player || camera.isDetached()))) {
 					pose.pushPose();
 					pose.translate(origin.x, origin.y + 1.32, origin.z);
@@ -70,10 +83,10 @@ final class SkillEffects {
 					if (frame.sweep()) {
 						float radius = (float) GameplayData.skillSetting("ten.q.radius", 6);
 						pose.mulPose(Axis.YP.rotationDegrees(frame.turn()));
-						context.submitNodeCollector().submitCustomGeometry(pose, RenderTypes.debugQuads(),
+						context.submitNodeCollector().submitCustomGeometry(pose, RenderTypes.lightning(),
 								(p, out) -> sweep(p, out, frame.age(), radius));
 					} else {
-						context.submitNodeCollector().submitCustomGeometry(pose, RenderTypes.debugQuads(),
+						context.submitNodeCollector().submitCustomGeometry(pose, RenderTypes.lightning(),
 								(p, out) -> rig(p, out, frame.age()));
 					}
 					pose.popPose();
@@ -91,47 +104,63 @@ final class SkillEffects {
 				pose.translate(start.x, start.y, start.z);
 				pose.mulPose(Axis.YP.rotationDegrees(-player.getViewYRot(partial)));
 				pose.mulPose(Axis.XP.rotationDegrees(player.getViewXRot(partial)));
-				context.submitNodeCollector().submitCustomGeometry(pose, RenderTypes.debugQuads(),
+				context.submitNodeCollector().submitCustomGeometry(pose, RenderTypes.lightning(),
 						(p, out) -> cannon(p, out, frame, length));
 				pose.popPose();
 			}
 		});
 	}
 
-	// Opposing muzzle flashes with a short fan of tapering white afterimages.
-	private static final float[] RIB = {0, .69f, 1, .69f, 0, -.69f, -1, -.69f};
-	private static final int[] STEM = {0xff568331, 0xff365b25, 0xff244521, 0xff142e18,
-			0xff18371a, 0xff24441c, 0xff396927, 0xff4f7830};
+	private static final class VineModel {
+		static final net.minecraft.world.item.ItemStack CACTUS =
+				new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.CACTUS);
+	}
 
-	private static void thicket(PoseStack.Pose p, VertexConsumer out, float size) {
+	// Vanilla cactus segments are opaque, lit at their roots and participate in world depth.
+	private static void thicket(PoseStack pose, net.minecraft.client.renderer.SubmitNodeCollector collector,
+			ItemStackRenderState cactus, float radius, float age, int light) {
+		if (radius < .02f) return;
 		for (int branch = 0; branch < 5; branch++) {
-			double a = branch * Math.PI / 5;
-			float dx = (float) Math.cos(a), dz = (float) Math.sin(a);
-			float x = -dx * size, z = -dz * size, y = 0;
-			for (int i = 1; i <= 10; i++) {
-				float along = (i * .2f - 1) * size;
-				float bend = (float) Math.sin(i * 1.25 + branch) * .2f * size;
-				float u = dx * along + dz * bend, v = dz * along - dx * bend;
-				float h = (float) Math.sin(i * Math.PI / 10) * (.43f + bend * .66f) * size;
-				// Cross sections share vertices at each bend, like a ribbed cactus stem.
-				float w = .092f * size;
-				for (int face = 0; face < 8; face++) {
-					int tint = STEM[face];
-					float a0 = RIB[face] * w, b0 = RIB[(face + 2) % 8] * w;
-					float a1 = RIB[(face + 1) % 8] * w, b1 = RIB[(face + 3) % 8] * w;
-					out.addVertex(p, x + dz * a0, y + b0, z - dx * a0).setColor(tint);
-					out.addVertex(p, u + dz * a0, h + b0, v - dx * a0).setColor(tint);
-					out.addVertex(p, u + dz * a1, h + b1, v - dx * a1).setColor(tint);
-					out.addVertex(p, x + dz * a1, y + b1, z - dx * a1).setColor(tint);
+			pose.pushPose();
+			pose.mulPose(Axis.YP.rotationDegrees(branch * 69 + 6 * (float) Math.sin(age * .13 + branch)));
+			float rise = Math.clamp((age - branch * 1.3f) / 8, 0f, 1f);
+			float y = -.1f, step = radius / 4;
+			for (int i = 0; i < 8; i++) {
+				float peak = .47f + .17f * (float) Math.sin(branch * 2.3 + i * 1.29 - age * .31);
+				float h = (float) Math.sin((i + 1) * Math.PI / 8) * peak * radius * rise;
+				float length = (float) Math.hypot(step, h - y);
+				float thickness = (.14f + .035f * (float) Math.sin(i + age * .22)) * radius;
+				pose.pushPose();
+				pose.translate(0, (h + y) / 2, (i - 3.5f) * step);
+				pose.mulPose(Axis.XP.rotation((float) Math.atan2(step, h - y)));
+				pose.scale(thickness, length + thickness * .6f, thickness);
+				cactus.submit(pose, collector, light, OverlayTexture.NO_OVERLAY, 0);
+				pose.popPose();
+				if (i % 2 == 0) {
+					pose.pushPose();
+					pose.translate(0, h + thickness * .78, (i - 3f) * step);
+					pose.mulPose(Axis.ZP.rotationDegrees(i % 4 == 0 ? 28 : -28));
+					pose.scale(thickness * .38f, thickness * 1.89f, thickness * .38f);
+					cactus.submit(pose, collector, light, OverlayTexture.NO_OVERLAY, 0);
+					pose.popPose();
 				}
-				float spur = (i % 2 == 1 ? .16f : -.16f) * size;
-				line(p, out, u, h + w * .69f, v, u + spur * dz, h + .21f * size, v - spur * dx,
-						.035f * size, 0xebc977, 1);
-				line(p, out, x, y + w, z, u, h + w, v, .018f * size, 0x86a848, 1);
-				x = u;
-				z = v;
 				y = h;
 			}
+			pose.popPose();
+		}
+	}
+
+	private static void slash(PoseStack.Pose p, VertexConsumer out, MotionView.Frame f) {
+		boolean pole = f.strike().equals("trident");
+		double radius = pole ? 2.34 : 1.93;
+		for (int i = 0; i < 11; i++) {
+			double a = (f.cut() * 2.9 - 1.45 - .105 * i) * f.direction();
+			double b = a - .11 * f.direction();
+			float dy = f.combo() == 2 ? .07f : -.63f;
+			float fade = f.weight() * (1 - i / 11f);
+			line(p, out, (float)(Math.sin(a) * radius), (float)Math.sin(a) * dy, (float)(Math.cos(a) * radius),
+					(float)(Math.sin(b) * radius), (float)Math.sin(b) * dy, (float)(Math.cos(b) * radius),
+					fade * .094f, pole ? 0x684fa2 : 0xe0f4ff, fade * .81f);
 		}
 	}
 

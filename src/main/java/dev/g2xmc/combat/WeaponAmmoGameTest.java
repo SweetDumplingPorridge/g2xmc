@@ -22,6 +22,41 @@ public final class WeaponAmmoGameTest {
 	private static final int SLOT = 1;
 
 	@GameTest(maxTicks = 80)
+	public void shotgunTransfersOneShellPerStepAndCanFireBetweenSteps(GameTestHelper helper) {
+		var p = helper.makeMockServerPlayerInLevel();
+		p.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+		Profiles.get(p).active = "res";
+		var gun = GunState.create("shotgun");
+		gun.setMagazine(0);
+		WeaponReserve.set(gun, 5);
+		helper.assertTrue(WeaponSlots.assign(p, SLOT, gun), "assign shotgun");
+		WeaponSlots.setCombat(p, true);
+		try {
+			WeaponSwap.equip(p, SLOT);
+			var loaded = WeaponSlots.loadout(p).get(SLOT);
+			var mc = loaded.definition().mc();
+			int step = WeaponActions.reloadTicks(p, mc, AttachmentEffects.resolve(p, loaded.model(), loaded.attachments()));
+			helper.assertTrue(WeaponSwap.beginReload(p, SLOT), "start tube reload");
+			for (int i = 1; i < step + mc.emptyMagazineCooldownTicks(); i++) WeaponSwap.tick(p);
+			helper.assertTrue(loaded.magazine() == 0 && WeaponReserve.of(loaded) == 5, "empty action precedes transfer");
+			WeaponSwap.tick(p);
+			helper.assertTrue(loaded.magazine() == 1 && WeaponReserve.of(loaded) == 4, "one shell at a time");
+			for (int i = 0; i < step; i++) WeaponSwap.tick(p);
+			helper.assertTrue(loaded.magazine() == 2 && WeaponReserve.of(loaded) == 3, "no second empty surcharge");
+			helper.assertTrue(WeaponSlots.fire(p, SLOT), "interrupt reload by firing");
+			for (int i = 0; i < step * 5; i++) WeaponSwap.tick(p);
+			helper.assertTrue(loaded.magazine() == 1 && WeaponReserve.of(loaded) == 3, "no stale shell after shot");
+			helper.assertTrue(WeaponSwap.beginReload(p, SLOT), "resume");
+			for (int i = 0; i < step * 5; i++) WeaponSwap.tick(p);
+			helper.assertTrue(loaded.magazine() == 4 && WeaponReserve.of(loaded) == 0
+					&& WeaponSwap.canFire(p, SLOT), "stop when reserve runs out");
+		} finally {
+			WeaponSlots.setCombat(p, false);
+		}
+		helper.succeed();
+	}
+
+	@GameTest(maxTicks = 80)
 	public void tacticalReloadKeepsOneRoundButShotgunDoesNot(GameTestHelper helper) {
 		for (var model : java.util.List.of("light_pistol", "pistol_heavy", "smg", "ar", "rf", "lmg", "shotgun")) {
 			var player = helper.makeMockServerPlayerInLevel();

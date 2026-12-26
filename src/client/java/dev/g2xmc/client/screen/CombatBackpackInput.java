@@ -1,7 +1,6 @@
 package dev.g2xmc.client.screen;
 
 import dev.g2xmc.client.ClientCombat;
-import dev.g2xmc.combat.CombatBackpackMenu;
 import dev.g2xmc.combat.CombatBackpackNetwork;
 import dev.g2xmc.combat.CombatContainerPolicy;
 import dev.g2xmc.combat.CombatHandPolicy;
@@ -31,7 +30,7 @@ public final class CombatBackpackInput {
 		}
 		// Combat may have begun while a vanilla container screen was already open.
 		if (client.gui.screen() instanceof AbstractContainerScreen<?> screen
-				&& !(screen.getMenu() instanceof CombatBackpackMenu)) {
+				&& !CombatContainerPolicy.fieldMenu(screen.getMenu())) {
 			screen.onClose();
 		}
 	}

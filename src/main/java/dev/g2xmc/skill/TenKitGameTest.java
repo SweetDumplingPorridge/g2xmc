@@ -136,40 +136,35 @@ public final class TenKitGameTest {
 			helper.assertFalse(player.isInvulnerable(),
 					"TenKit must not write vanilla invulnerability");
 			helper.assertTrue(TenKit.openSky(player), "Q opens with the spinning stage");
-			runAt(helper, player, start + 21L, () -> {
+			runAt(helper, player, start + 2L, () -> {
 				TenKit.tick(player);
 				helper.assertTrue(TenKit.openSky(player) && cow.getHealth() == afterFirst,
-						"the spin is still in its first half at one second");
+						"a sweep may not hit twice before its four-tick interval");
 			});
-			float beforeSecond = afterFirst;
-			runAt(helper, player, start + 25L, () -> {
+			float[] beforeFinal = { afterFirst };
+			for (int n = 1; n <= 10; n++) {
+				int count = n + 1;
+				runAt(helper, player, start + n * 4L + 1, () -> {
+					TenKit.tick(player);
+					if (count == 11) beforeFinal[0] = cow.getHealth();
+					helper.assertTrue(Math.abs(before - cow.getHealth() - count * perSegment) < .01f,
+							"every regular pulse must land, expected " + count + " got " + (before - cow.getHealth()));
+					helper.assertTrue(TenKit.invulnerable(player) && TenKit.openSky(player),
+							"Q must remain invulnerable until the final segment");
+				});
+			}
+			runAt(helper, player, start + 45L, () -> {
 				try {
 					TenKit.tick(player);
-					float afterSecond = cow.getHealth();
-					helper.assertTrue(Math.abs((beforeSecond - afterSecond) - perSegment) < DAMAGE_EPS,
-							"second Q segment must deal " + perSegment + ", dealt "
-									+ (beforeSecond - afterSecond));
-					helper.assertTrue(TenKit.invulnerable(player),
-							"Q must stay invulnerable after the second segment");
-					float beforeFinal = afterSecond;
-					runAt(helper, player, start + 49L, () -> {
-						try {
-							TenKit.tick(player);
-							float afterFinal = cow.getHealth();
-							helper.assertTrue(Math.abs((beforeFinal - afterFinal) - finalSegment) < DAMAGE_EPS,
-									"final Q segment must triple to " + finalSegment + ", dealt "
-											+ (beforeFinal - afterFinal));
-							helper.assertFalse(TenKit.invulnerable(player),
-									"Q invulnerability must end after the final segment");
-						} finally {
-							cleanup(player);
-						}
-						helper.succeed();
-					});
-				} catch (RuntimeException | Error failure) {
+					helper.assertTrue(Math.abs(before - cow.getHealth() - 11 * perSegment - finalSegment) < .01f,
+							"Q must land eleven regular pulses and a triple finisher");
+					helper.assertTrue(Math.abs(beforeFinal[0] - cow.getHealth() - finalSegment) < DAMAGE_EPS,
+							"final Q segment must triple");
+					helper.assertFalse(TenKit.invulnerable(player), "Q immunity must end after the final hit");
+				} finally {
 					cleanup(player);
-					throw failure;
 				}
+				helper.succeed();
 			});
 			scheduled = true;
 		} finally {

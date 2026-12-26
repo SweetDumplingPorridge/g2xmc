@@ -37,7 +37,26 @@ public final class AmmoPressGunStateGameTest {
 		try (var fixture = CampFacilityFixture.press(helper)) {
 			G2Blocks.AMMO_PRESS.defaultBlockState().useItemOn(main, helper.getLevel(), player,
 					InteractionHand.MAIN_HAND, hit);
+			if (player.containerMenu instanceof dev.g2xmc.block.AmmoMenu menu) {
+				int slot = AmmoPressBlock.targetSlot(player);
+				menu.clickMenuButton(player, slot * 4);
+				player.closeContainer();
+			}
 		}
+	}
+
+	@GameTest(maxTicks = 40)
+	public void unlimitedSidearmDoesNotConsumeMaterial(GameTestHelper helper) {
+		ServerPlayer p = helper.makeMockServerPlayerInLevel();
+		var profile = Profiles.get(p);
+		profile.scrap = 100;
+		profile.loadout = dev.g2xmc.combat.WeaponLoadout.empty().with(2, GunState.create("light_pistol"));
+		var gun = profile.loadout.get(2);
+		click(helper, p, ItemStack.EMPTY, ItemStack.EMPTY);
+		helper.assertFalse(AmmoPressBlock.press(p, gun, gun.definition()), "direct press must check sidearm status");
+		helper.assertFalse(AmmoPressBlock.cast(p, gun, false), "unlimited sidearm cannot cast reserve");
+		helper.assertTrue(profile.scrap == 100 && WeaponReserve.of(gun) == 0, "no spend or hidden reserve");
+		helper.succeed();
 	}
 
 	private static int countRounds(ServerPlayer player, Item item) {

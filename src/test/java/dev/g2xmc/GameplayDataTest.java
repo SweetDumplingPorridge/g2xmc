@@ -151,14 +151,14 @@ class GameplayDataTest {
 		assertTrue(GameplayData.weapon("lmg").mc().armourPierce() > 0.0, "the LMG carries AP rounds");
 
 		// Automatic is an authored flag recorded per row (see weapons.json
-		// automatic_conversion): only the 0.1 s weapons are held-fire. Assert the
+		// automatic_conversion): the authored cadence allows held fire. Assert the
 		// rule on the rows the table documents as automatic.
 		assertTrue(GameplayData.weapon("smg").mc().automatic(), "the SMG is held-fire");
 		assertTrue(GameplayData.weapon("ar").mc().automatic(), "the AR is held-fire");
 		assertTrue(GameplayData.weapon("lmg").mc().automatic(), "the LMG is held-fire");
 		assertFalse(GameplayData.weapon("rf").mc().automatic(), "the rifle is per-click");
-		assertFalse(GameplayData.weapon("revolve").mc().automatic(),
-				"the revolver is per-click even though its hammer pull is fast");
+		assertTrue(GameplayData.weapon("revolve").mc().automatic(),
+				"the paired revolvers must repeat while held");
 		for (WeaponDefinition def : GameplayData.weapons().values()) {
 			if (def.mc().automatic()) {
 				assertTrue(def.original().shootingDelay() <= 0.16,

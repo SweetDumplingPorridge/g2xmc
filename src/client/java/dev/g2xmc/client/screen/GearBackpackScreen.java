@@ -31,14 +31,19 @@ public final class GearBackpackScreen extends AbstractContainerScreen<GearBackpa
 	}
 
 	private void frame(GuiGraphicsExtractor g, int x, int y) {
-		g.fill(x - 1, y - 1, x + 17, y + 17, TRACK);
-		g.fill(x, y, x + 16, y + 16, INNER);
+		StationArt.cell(g, x, y, TRACK);
 	}
 
 	private void drawPanel(GuiGraphicsExtractor g) {
 		int px = panelX();
 		int py = panelY();
-		g.fill(0, 0, width, height, 0x8E060B10);
+		StationArt.backdrop(g, width, height);
+		if (px > 96) {
+			StationArt.title(g, font, "02  /  STORAGE", "扩展背包", px - 90, py + 6, 86);
+			g.text(font, "容量   " + menu.capacity(), px - 84, py + 43, AMBER, false);
+			g.text(font, "左键   取回", px - 84, py + 68, INK, false);
+			g.text(font, "右键   存入", px - 84, py + 83, INK, false);
+		}
 		g.fill(px, py, px + GearBackpackMenu.PANEL_W, py + GearBackpackMenu.PANEL_H, FACE);
 		g.fill(px, py, px + 3, py + 14, AMBER);
 		g.fill(px + 8, py + 16, px + GearBackpackMenu.PANEL_W - 8, py + 17, TRACK);

@@ -34,6 +34,8 @@ public record CombatActionPayload(int action, int slot) implements CustomPacketP
 	public static final int MEDICINE = 9;
 	/** Eat the first eligible food in 0..35. No inventory index is accepted. */
 	public static final int FOOD = 10;
+	public static final int VAULT = 11;
+	public static final int SEARCH = 12;
 
 	public static final CustomPacketPayload.Type<CombatActionPayload> TYPE = new CustomPacketPayload.Type<>(
 			G2xmc.id("combat_action"));

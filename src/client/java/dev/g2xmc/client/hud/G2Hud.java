@@ -241,6 +241,18 @@ public final class G2Hud implements HudElement {
 			g.text(font, status, ammoX, y + 32, DIM, true);
 		}
 
+		if ("mmj".equals(ClientProfile.active())) {
+			int pct = ClientCombat.painPercent();
+			int color = pct >= 85 ? 0xFFFF694D : ClientCombat.guarding() ? 0xFFFFCA52 : 0xFFD7C799;
+			int py = railY - 16;
+			g.fill(railX, py, railX + railWidth, py + 14, 0xAF171418);
+			g.fill(railX, py + 11, railX + railWidth * pct / 100, py + 14, color);
+			for (int i = 1; i < 10; i++) {
+				int x = railX + railWidth * i / 10;
+				g.fill(x, py + 11, x + 1, py + 14, 0xBD201A17);
+			}
+			g.text(font, (ClientCombat.guarding() && railWidth > 84 ? "举盾 · " : "") + "忍痛 " + pct + "%", railX + 1, py + 1, color, true);
+		}
 		FieldStatusInstrument.render(g, font, railX, railY, railWidth, vitals,
 				ClientCombat.stamina(), ClientCombat.staminaMax(), shieldEnabled, ClientCombat.shield(),
 				hunger, backpack, minuteOfDay, wide);

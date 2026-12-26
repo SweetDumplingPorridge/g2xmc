@@ -300,7 +300,7 @@ public final class G2Commands {
 										String status = "Lv." + level + "/" + maxLevel;
 										if (level >= maxLevel) status += " 已满级";
 										else if (!profile.campVisited) status += "，请先打开营地终端";
-										else status += "，角色 " + SkillProgression.tierLevel(level + 1) + " 级自动升档";
+										else status += "，前 " + (level + 1) * 3 + " 层投入 " + SkillProgression.tierPoints(level + 1) + " 点自动升档";
 										String line = " - " + def.name() + " (" + id + ") " + status;
 										ctx.getSource().sendSuccess(() -> Component.literal(line), false);
 									}

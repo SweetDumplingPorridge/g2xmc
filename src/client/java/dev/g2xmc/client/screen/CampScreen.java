@@ -29,6 +29,8 @@ public final class CampScreen extends AbstractContainerScreen<CampMenu> {
 	private static final int TRACK = 0xFF384349;
 	private static final int DISABLED = 0xFF6E777B;
 
+	private boolean travel;
+	private int destination = -1, revision;
 	private int seenReply;
 	private boolean pending;
 	private int pendingSince;
@@ -129,13 +131,22 @@ public final class CampScreen extends AbstractContainerScreen<CampMenu> {
 
 		int px = panelX();
 		int py = panelY();
-		g.fill(0, 0, width, height, 0x8E060B10);
+		StationArt.backdrop(g, width, height);
 		if (!fitsPanel()) {
 			g.text(font, Component.literal("窗口过小"), 4, height / 2, INK, false);
 			return;
 		}
 
-		g.fill(px, py, px + PANEL_W, py + PANEL_H, FACE);
+		for (int n = 0; n < 2; n++) {
+			int x = px + n * 145;
+			StationArt.button(g, font, n == 0 ? "设施授权  [A]" : "快速旅行  [D]", x, py - 22,
+					143, 19, StationArt.over(mouseX, mouseY, x, py - 22, 143, 19), travel == (n == 1));
+		}
+		if (travel) {
+			drawTravel(g, px, py, mouseX, mouseY);
+			return;
+		}
+		StationArt.panel(g, px, py, PANEL_W, PANEL_H, FACE);
 		g.fill(px, py, px + 3, py + 14, AMBER);
 		g.fill(px + 10, py + 19, px + PANEL_W - 10, py + 20, TRACK);
 		g.text(font, title, px + 10, py + 6, INK, false);
@@ -178,6 +189,26 @@ public final class CampScreen extends AbstractContainerScreen<CampMenu> {
 		if (!fitsPanel() || event.button() != 0) {
 			return true;
 		}
+		int x = panelX(), y = panelY();
+		if (StationArt.over(event.x(), event.y(), x, y - 22, PANEL_W, 19)) {
+			travel = event.x() >= x + 145;
+			confirmingFacility = -1;
+			return true;
+		}
+		if (travel) {
+			for (int i = 0; i < menu.travelCandidateCount(); i++) {
+				if (StationArt.over(event.x(), event.y(), x, y + i * 18, 150, 17)) {
+					destination = i;
+					revision = menu.travelRevision();
+				}
+			}
+			if (!doubleClick && minecraft.gameMode != null && destination >= 0 && revision == menu.travelRevision()
+					&& StationArt.over(event.x(), event.y(), x + 166, y + 122, 107, 20)) {
+				minecraft.gameMode.handleInventoryButtonClick(menu.containerId, menu.travelButtonId(destination));
+				destination = -1;
+			}
+			return true;
+		}
 		int row = rowAt(event.x(), event.y());
 		if (row < 0) {
 			confirmingFacility = -1;
@@ -187,6 +218,46 @@ public final class CampScreen extends AbstractContainerScreen<CampMenu> {
 			clickRow(row);
 		}
 		return true;
+	}
+
+	private void drawTravel(GuiGraphicsExtractor g, int x, int y, int mx, int my) {
+		if (revision != menu.travelRevision()) destination = -1;
+		int count = menu.travelCandidateCount(), cx = x + 220, cy = y + 58;
+		StationArt.panel(g, x + 153, y, 135, 147, FACE);
+		for (int r = 16; r <= 48; r += 16) {
+			for (int angle = 0; angle < 360; angle += 4) {
+				int u = cx + (int) Math.round(r * Math.cos(Math.toRadians(angle)));
+				int v = cy + (int) Math.round(r * Math.sin(Math.toRadians(angle)));
+				g.fill(u, v, u + 1, v + 1, TRACK);
+			}
+		}
+		g.fill(cx - 50, cy, cx + 51, cy + 1, TRACK);
+		g.fill(cx, cy - 50, cx + 1, cy + 51, TRACK);
+		g.fill(cx - 1, cy - 1, cx + 2, cy + 2, INK);
+		g.text(font, "N", cx - 2, y + 1, SUB, false);
+		int far = Math.max(1, menu.travelCandidateDistance(count - 1));
+		for (int i = 0; i < count; i++) {
+			int ry = y + i * 18;
+			boolean selected = destination == i, hover = StationArt.over(mx, my, x, ry, 150, 17);
+			StationArt.panel(g, x, ry, 150, 17, selected ? AMBER : hover ? TRACK : BUTTON);
+			int distance = menu.travelCandidateDistance(i);
+			StationArt.label(g, font, "CAMP  " + menu.travelCandidateId(i) + "   " + distance + "m",
+					x + 5, ry + 4, 140, selected ? FACE : INK);
+			double angle = Math.toRadians(menu.travelBearing(i)), r = 7 + 40.0 * distance / far;
+			int px = cx + (int) Math.round(r * Math.cos(angle)), py = cy + (int) Math.round(r * Math.sin(angle));
+			int size = selected ? 4 : 2;
+			for (int n = 0; n <= size; n++) g.fill(px - n, py + n - 2, px + n + 1, py + n - 1, selected ? AMBER : MINT);
+		}
+		if (count == 0) g.text(font, "暂无其他已激活的营地", x + 7, y + 56, SUB, false);
+		StationArt.button(g, font, "出击   /   DEPLOY", x + 166, y + 122, 107, 20,
+				StationArt.over(mx, my, x + 166, y + 122, 107, 20), destination >= 0);
+		String status = switch (menu.travelResponseCode()) {
+			case CampMenu.TRAVEL_BLOCKED -> "目标营地没有安全落脚点";
+			case CampMenu.TRAVEL_UNAVAILABLE, CampMenu.TRAVEL_STALE -> "目标已变更，请重新选择";
+			case CampMenu.TRAVEL_REFUSED -> "当前无法出击";
+			default -> "战术投送    /    选择同维度内已激活的营地";
+		};
+		StationArt.label(g, font, status, x + 4, y + 154, 280, SUB);
 	}
 
 	private void clickRow(int facility) {
@@ -230,6 +301,11 @@ public final class CampScreen extends AbstractContainerScreen<CampMenu> {
 
 	@Override
 	public boolean keyPressed(KeyEvent event) {
+		if (event.key() == GLFW.GLFW_KEY_A || event.key() == GLFW.GLFW_KEY_D) {
+			travel = event.key() == GLFW.GLFW_KEY_D;
+			confirmingFacility = -1;
+			return true;
+		}
 		if (event.key() == GLFW.GLFW_KEY_ESCAPE
 				|| minecraft.options.keyInventory.matches(event)) {
 			onClose();

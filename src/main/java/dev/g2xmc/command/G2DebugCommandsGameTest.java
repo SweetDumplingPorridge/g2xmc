@@ -113,7 +113,7 @@ public final class G2DebugCommandsGameTest {
 			state.skillPoints = 90;
 			state.statePoints = 36;
 			profile.campVisited = true;
-			for (var pair : new int[][]{{90, 3}, {29, 0}, {30, 1}, {60, 2}, {100, 3}}) {
+			for (var pair : new int[][]{{90, 0}, {29, 0}, {30, 0}, {60, 0}, {100, 0}}) {
 				run(helper, op, "level set " + pair[0]);
 				if (pair[0] == 29) {
 					helper.assertTrue(state.stats.isEmpty() && state.talents.isEmpty() && profile.tech == 777,

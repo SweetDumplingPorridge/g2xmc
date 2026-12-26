@@ -59,6 +59,35 @@ public final class TacticalVaultGameTest {
 	}
 
 	@GameTest(maxTicks = 60)
+	public void approachingTapSurvivesJumpReleaseButNotReleasedMovement(GameTestHelper helper) {
+		ServerPlayer player = arenaPlayer(helper, true);
+		try {
+			Vec3 near = player.position();
+			Vec3 approach = near.add(0, 0, -.8);
+			player.setPos(approach);
+			helper.assertFalse(TacticalVault.canVault(player), "too early to lift");
+			helper.assertTrue(TacticalVault.approachingEdge(player), "the one-block obstacle is approaching");
+			for (int attempt = 0; attempt < 3; attempt++) {
+				player.setPos(approach);
+				input(player, true, true, true);
+				TacticalVault.request(player);
+				TacticalVault.tick(player);
+				helper.assertFalse(TacticalVault.busy(player), "buffer must not extend the lift distance");
+				input(player, attempt != 0, attempt != 1, false);
+				TacticalVault.tick(player);
+				player.setPos(near);
+				input(player, true, true, false);
+				TacticalVault.tick(player);
+				helper.assertTrue(TacticalVault.busy(player) == (attempt == 2),
+						"hold both movement keys, not Space, attempt " + attempt);
+			}
+		} finally {
+			cleanup(player);
+		}
+		helper.succeed();
+	}
+
+	@GameTest(maxTicks = 60)
 	public void vaultLiftsForwardSettlesAndStaysSilent(GameTestHelper helper) {
 		ServerPlayer player = arenaPlayer(helper, true);
 		NoiseBus.clear();

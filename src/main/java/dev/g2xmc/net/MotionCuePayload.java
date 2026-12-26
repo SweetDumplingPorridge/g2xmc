@@ -39,6 +39,11 @@ public record MotionCuePayload(int entityId, String weapon, String action, int t
 	public static final String RELOAD = "reload";
 	public static final String EMPTY_RELOAD = "empty_reload";
 	public static final String MELEE = "melee";
+	public static final String ELBOW = "elbow";
+	public static final String JAB = "jab";
+	public static final String PLANT = "plant";
+	public static final String RES_ESCAPE = "res_escape";
+	public static final String RES_ROCKET = "res_rocket";
 	public static final String SWORD = "sword";
 	public static final String TRIDENT = "trident";
 	public static final String GUN_KATA = "gun_kata";
@@ -59,17 +64,18 @@ public record MotionCuePayload(int entityId, String weapon, String action, int t
 	public static final String CHARGE = "charge";
 	public static final String BEAM = "beam";
 	public static final String RECOVER = "recover";
+	public static final String GUARD = "guard";
 	public static final String EXO = "exo";
 	public static final String CAST_END = "cast_end";
 
 	private static final int MAX_WEAPON_CHARS = 64;
 	private static final int MAX_ACTION_CHARS = 16;
 	private static final int MAX_TICKS = 1200;
-	private static final Set<String> ACTIONS = Set.of(NONE, FIRE, HIGH_SPEED_PHOTO, RELOAD, EMPTY_RELOAD, MELEE, SWORD, TRIDENT, GUN_KATA, AIM_IN, AIM_OUT, ROLL, SLIDE, STOP, CAST, WIND,
-			TEN_INTRO, TEN_SWEEP, TEN_FINISH, TEN_BOOST, PHOTO_POSE, VINES, WITHER, CHARGE, BEAM, RECOVER, EXO, CAST_END);
+	private static final Set<String> ACTIONS = Set.of(NONE, FIRE, HIGH_SPEED_PHOTO, RELOAD, EMPTY_RELOAD, MELEE, ELBOW, JAB, PLANT, RES_ESCAPE, RES_ROCKET, SWORD, TRIDENT, GUN_KATA, AIM_IN, AIM_OUT, ROLL, SLIDE, STOP, CAST, WIND,
+			TEN_INTRO, TEN_SWEEP, TEN_FINISH, TEN_BOOST, PHOTO_POSE, VINES, WITHER, CHARGE, BEAM, RECOVER, EXO, GUARD, CAST_END);
 
 	public static final CustomPacketPayload.Type<MotionCuePayload> TYPE = new CustomPacketPayload.Type<>(
-			G2xmc.id("motion_cue_v3"));
+			G2xmc.id("motion_cue_v4"));
 
 	private record State(String weapon, boolean active, boolean aiming) {
 		MotionCuePayload pose(int id) {

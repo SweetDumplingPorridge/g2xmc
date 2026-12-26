@@ -147,7 +147,7 @@ public final class AyaKit {
 		boolean onGround = grounded(player);
 		state.qAirDash = !onGround;
 		if (onGround) {
-			int windup = Math.max(1, ticks("q.windup_ticks", 4.0));
+			int windup = Math.max(1, ticks("q.windup_ticks", 20.0));
 			state.qWindupTicks = windup;
 			state.qWindupStep = 0;
 			state.qOriginX = player.getX();
@@ -182,12 +182,12 @@ public final class AyaKit {
 			return false;
 		}
 		int charge = Math.max(0, ticks("g.charge", 30.0));
-		state.gChargeEnd = now + charge;
-		state.gEnd = state.gChargeEnd + ultimateDurationTicks(rank(player));
+		state.gChargeEnd = charge > 0 ? now + charge : 0;
+		state.gEnd = now + charge + ultimateDurationTicks(rank(player));
 		state.activeInvulnUntil = Math.max(state.activeInvulnUntil, state.gEnd);
 		state.photoNextAt = 0L;
-		level.playSound(null, player.blockPosition(), SoundEvents.RESPAWN_ANCHOR_CHARGE,
-				SoundSource.PLAYERS, 0.7f, 1.5f);
+		if (charge > 0) dev.g2xmc.combat.WeaponSounds.Skill.SPELL_CHARGE.play(player);
+		else dev.g2xmc.combat.WeaponSounds.Skill.ULTRA.play(player);
 		level.sendParticles(ParticleTypes.END_ROD, player.getX(), player.getY() + 1.2, player.getZ(),
 				12, 0.35, 0.35, 0.35, 0.02);
 		return true;
@@ -273,6 +273,7 @@ public final class AyaKit {
 		if (state.passiveInvulnUntil > 0L && now >= state.passiveInvulnUntil) {
 			state.passiveInvulnUntil = 0L;
 		}
+		openSpellCard(player, state, now);
 		if (state.gEnd > 0L && now >= state.gEnd) {
 			state.gEnd = 0L;
 			state.gChargeEnd = 0L;
@@ -334,6 +335,14 @@ public final class AyaKit {
 		return state.gEnd > 0L && now < state.gEnd;
 	}
 
+	// A shot can arrive on the boundary before the normal player tick. Consume the
+	// same transition in either order, even when the player never presses fire.
+	private static void openSpellCard(ServerPlayer player, State state, long now) {
+		if (state.gChargeEnd == 0 || now < state.gChargeEnd || now >= state.gEnd) return;
+		state.gChargeEnd = 0;
+		dev.g2xmc.combat.WeaponSounds.Skill.ULTRA.play(player);
+	}
+
 	public static boolean camera(ServerPlayer player) {
 		if (!KitTools.is(player, "aya")) {
 			return false;
@@ -342,9 +351,8 @@ public final class AyaKit {
 		State state = state(player);
 		boolean inUltimate = state.gEnd > 0L && now < state.gEnd;
 		if (inUltimate) {
-			if (now < state.gChargeEnd) {
-				return false;
-			}
+			if (now < state.gChargeEnd) return false;
+			openSpellCard(player, state, now);
 		} else if (state.gEnd > 0L) {
 			state.gEnd = 0L;
 			state.gChargeEnd = 0L;
@@ -614,8 +622,10 @@ public final class AyaKit {
 		}
 		double progress = Math.min(1.0,
 				(double) state.qWindupStep / Math.max(1, state.qWindupTicks));
-		double back = state.qRetreat * progress;
-		double lift = state.qHopHeight * Math.sin(Math.PI * progress);
+		// Land the short retreat before the rest of the crouched wind-up.
+		double hop = Math.min(1.0, progress * 1.6);
+		double back = state.qRetreat * (1 - (1 - hop) * (1 - hop));
+		double lift = state.qHopHeight * Math.sin(Math.PI * hop);
 		Vec3 desired = new Vec3(state.qOriginX - state.qDirX * back,
 				state.qOriginY + lift, state.qOriginZ - state.qDirZ * back);
 		moveTo(player, level, desired);

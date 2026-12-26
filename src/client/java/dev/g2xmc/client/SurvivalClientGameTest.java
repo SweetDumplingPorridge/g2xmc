@@ -33,6 +33,12 @@ import dev.g2xmc.world.camp.SignalCompassItem;
 
 /** Real survival client, no console commands, using the same bindings as a new installation. */
 public final class SurvivalClientGameTest implements FabricClientGameTest {
+	private static void quickMove(ClientGameTestContext context, int index) {
+		context.runOnClient(c -> c.gameMode.handleContainerInput(c.player.containerMenu.containerId,
+				index, 0, net.minecraft.world.inventory.ContainerInput.QUICK_MOVE, c.player));
+		context.waitTicks(6);
+	}
+
 	private static void click(ClientGameTestContext context, int x, int y) {
 		context.runOnClient(client -> {
 			var screen = client.gui.screen();
@@ -147,6 +153,11 @@ public final class SurvivalClientGameTest implements FabricClientGameTest {
 		context.waitFor(client -> ClientProfile.skills().getOrDefault("aya_active", 0) == 1
 				&& ClientProfile.skills().getOrDefault("aya_ultimate", 0) == 0, 50);
 		context.takeScreenshot("first-camp");
+		input.pressKey(GLFW.GLFW_KEY_D);
+		context.waitTicks(3);
+		context.takeScreenshot("travel");
+		input.pressKey(GLFW.GLFW_KEY_A);
+		context.waitTicks(3);
 		for (int facility : new int[]{1, 2, 0}) {
 			click(context, 425, 213 + facility * 34);
 			context.waitFor(client -> client.player.containerMenu instanceof CampMenu menu
@@ -211,15 +222,15 @@ public final class SurvivalClientGameTest implements FabricClientGameTest {
 			}
 			throw new AssertionError("no starter gun");
 		});
-		click(context, 345, 175 + row * 30);
+		click(context, 345, 190 + row * 27);
 		context.takeScreenshot("armory");
-		click(context, 514, 259);
+		click(context, 500, 292);
 		context.waitTicks(5);
 		server.runOnServer(game -> {
 			var gun = Profiles.get(game.getPlayerList().getPlayers().getFirst()).loadout.armory().guns().get(row);
 			if (gun.attachments().isEmpty()) throw new AssertionError("could not install on stored gun");
 		});
-		click(context, 475, 285);
+		click(context, 455, 238);
 		context.waitTicks(6);
 		context.takeScreenshot("equipped");
 		input.pressKey(GLFW.GLFW_KEY_ESCAPE);
@@ -267,8 +278,8 @@ public final class SurvivalClientGameTest implements FabricClientGameTest {
 		recycle(context, server, press);
 		useBlock(context, vault, Direction.UP);
 		context.waitFor(client -> client.gui.screen() instanceof dev.g2xmc.client.screen.ArmoryScreen, 80);
-		click(context, 345, 175 + row * 30);
-		click(context, 479, 305);
+		click(context, 345, 190 + row * 27);
+		click(context, 451, 336);
 		context.waitTicks(10);
 		server.runOnServer(game -> {
 			var player = game.getPlayerList().getPlayers().getFirst();
@@ -280,7 +291,7 @@ public final class SurvivalClientGameTest implements FabricClientGameTest {
 			}
 		});
 		context.takeScreenshot("stored");
-		click(context, 514, 259);
+		click(context, 500, 292);
 		context.waitTicks(5);
 		server.runOnServer(game -> {
 			var p = game.getPlayerList().getPlayers().getFirst();
@@ -294,7 +305,7 @@ public final class SurvivalClientGameTest implements FabricClientGameTest {
 			if (returned != 1) throw new AssertionError("named attachment not returned once");
 		});
 		context.waitFor(client -> hasFieldKit(client.player.getInventory()), 50);
-		click(context, 514, 259);
+		click(context, 500, 292);
 		context.waitFor(client -> !hasFieldKit(client.player.getInventory()), 50);
 		context.waitTicks(6);
 		input.pressKey(GLFW.GLFW_KEY_ESCAPE);
@@ -323,9 +334,31 @@ public final class SurvivalClientGameTest implements FabricClientGameTest {
 			box.setLootTable(ResourceKey.create(Registries.LOOT_TABLE, ArmoryFinds.FIELD_SITE_LOOT_TABLE), 1587724486L);
 		});
 		context.waitFor(client -> client.level.getBlockState(chest).is(Blocks.CHEST), 80);
-		useBlock(context, chest, Direction.UP);
+		server.runOnServer(s -> {
+			var p = s.getPlayerList().getPlayers().getFirst();
+			p.teleportTo(chest.getX() + .5, chest.getY() + 1, chest.getZ() + .5);
+		});
+		var searchInput = context.getInput();
+		context.waitTicks(8);
+		searchInput.lookAt(0, 90);
+		searchInput.pressKey(GLFW.GLFW_KEY_X);
+		context.waitFor(c -> ClientCombat.isActive(), 80);
+		context.waitTicks(5);
+		searchInput.pressKey(GLFW.GLFW_KEY_E);
 		context.waitFor(client -> client.player.containerMenu instanceof net.minecraft.world.inventory.ChestMenu, 80);
+		context.waitTicks(5);
 		context.takeScreenshot("searched");
+		int loot = context.computeOnClient(c -> java.util.stream.IntStream.range(0, 27)
+				.filter(i -> c.player.containerMenu.getSlot(i).hasItem()).findFirst().orElseThrow());
+		ItemStack found = context.computeOnClient(c -> c.player.containerMenu.getSlot(loot).getItem().copy());
+		quickMove(context, loot);
+		server.runOnServer(game -> {
+			var menu = game.getPlayerList().getPlayers().getFirst().containerMenu;
+			if (!(menu instanceof net.minecraft.world.inventory.ChestMenu) || menu.getSlot(loot).hasItem()
+					|| menu.slots.stream().skip(27).noneMatch(s -> ItemStack.matches(s.getItem(), found))) {
+				throw new AssertionError("field loot did not reach inventory");
+			}
+		});
 		// Field sites also pay credits on opening. Only the later sale may grant research points.
 		var opened = audit(server);
 		if (opened.credits() <= before.credits() || opened.tech() != before.tech()) {
@@ -333,6 +366,9 @@ public final class SurvivalClientGameTest implements FabricClientGameTest {
 		}
 		context.getInput().pressKey(GLFW.GLFW_KEY_ESCAPE);
 		context.waitForScreen(null);
+		context.waitTicks(3);
+		searchInput.pressKey(GLFW.GLFW_KEY_X);
+		context.waitFor(c -> !ClientCombat.isActive(), 80);
 		server.runOnServer(game -> {
 			var guns = Profiles.get(game.getPlayerList().getPlayers().getFirst()).loadout.armory().guns();
 			if (guns.size() != 5 || guns.getLast().origin() != GunState.Origin.SEARCH
@@ -342,13 +378,13 @@ public final class SurvivalClientGameTest implements FabricClientGameTest {
 		});
 		useBlock(context, vault, Direction.UP);
 		context.waitFor(client -> client.gui.screen() instanceof dev.g2xmc.client.screen.ArmoryScreen, 80);
-		click(context, 425, 293);
+		click(context, 418, 295);
 		context.waitTicks(6);
-		click(context, 345, 175);
-		click(context, 542, 305);
+		click(context, 345, 190);
+		click(context, 542, 336);
 		context.takeScreenshot("exchange-confirm");
 		if (!audit(server).equals(opened)) throw new AssertionError("premature exchange");
-		click(context, 542, 305);
+		click(context, 542, 336);
 		context.waitTicks(8);
 		var after = audit(server);
 		if (!after.equals(new InventoryAudit(before.character(), opened.credits(), before.tech() + 100,
@@ -455,6 +491,11 @@ public final class SurvivalClientGameTest implements FabricClientGameTest {
 			if (Profiles.get(p).scrap != prior + 3) throw new AssertionError("recycle value");
 		});
 		useBlock(context, press, Direction.UP);
+		context.waitFor(c -> c.gui.screen() instanceof dev.g2xmc.client.screen.AmmoScreen, 60);
+		context.waitTicks(6);
+		context.takeScreenshot("ammo-quote");
+		click(context, 250, 230);
+		context.waitTicks(6);
 		server.runOnServer(game -> {
 			var p = game.getPlayerList().getPlayers().getFirst();
 			if (Profiles.get(p).scrap != prior || dev.g2xmc.combat.WeaponReserve.of(Profiles.get(p).loadout.get(0)) != 6) {
@@ -462,6 +503,8 @@ public final class SurvivalClientGameTest implements FabricClientGameTest {
 			}
 		});
 		context.takeScreenshot("pressed");
+		input.pressKey(GLFW.GLFW_KEY_ESCAPE);
+		context.waitForScreen(null);
 	}
 
 	@Override
@@ -582,6 +625,16 @@ public final class SurvivalClientGameTest implements FabricClientGameTest {
 			context.waitFor(c -> c.options.getCameraType().isFirstPerson(), 30);
 			singleBlockVault(context, world.getServer(), origin, false);
 			singleBlockVault(context, world.getServer(), origin, true);
+			approachVault(context, world.getServer(), origin);
+			world.getServer().runOnServer(s -> s.getPlayerList().getPlayers().getFirst()
+					.teleportTo(origin.getX() + .5, origin.getY(), origin.getZ() + .66));
+			context.waitTicks(5);
+			input.lookAt(18f, 36f);
+			context.waitTicks(4);
+			input.pressKey(GLFW.GLFW_KEY_LEFT_ALT);
+			context.waitFor(c -> c.player.onGround() && c.player.getY() > origin.getY() + .99, 30);
+			context.waitTicks(10);
+			context.takeScreenshot("vault-oblique-alt");
 			world.getServer().runOnServer(server -> {
 				var p = server.getPlayerList().getPlayers().getFirst();
 				for (int z = 2; z <= 3; z++) p.level().setBlockAndUpdate(origin.offset(0, 0, z),
@@ -611,6 +664,12 @@ public final class SurvivalClientGameTest implements FabricClientGameTest {
 			context.waitFor(c -> c.gui.screen() == null && ClientCombat.isActive(), 20);
 			context.waitTicks(5);
 			context.takeScreenshot("combat-help");
+			input.pressKey(GLFW.GLFW_KEY_4);
+			context.waitFor(c -> Flashlight.isEnabled(), 30);
+			context.waitTicks(3);
+			context.takeScreenshot("field-light");
+			input.pressKey(GLFW.GLFW_KEY_4);
+			context.waitFor(c -> !Flashlight.isEnabled(), 30);
 			context.waitTicks(2);
 			input.lookAt(180, 24);
 			input.pressKey(GLFW.GLFW_KEY_R);
@@ -667,6 +726,27 @@ public final class SurvivalClientGameTest implements FabricClientGameTest {
 			context.getInput().pressKey(GLFW.GLFW_KEY_I);
 			context.waitFor(client -> client.gui.screen() instanceof dev.g2xmc.client.screen.CombatBackpackScreen, 100);
 			context.takeScreenshot("combat-backpack");
+			click(context, context.computeOnClient(c -> c.gui.screen().width - 90), 18);
+			context.waitFor(c -> c.gui.screen() instanceof dev.g2xmc.client.screen.GearScreen, 45);
+			context.waitTicks(5);
+			context.takeScreenshot("combat-gear");
+			int worn = context.computeOnClient(c -> java.util.stream.IntStream.range(0, 12)
+					.filter(i -> c.player.containerMenu.getSlot(i).hasItem()).findFirst().orElseThrow());
+			var gear = context.computeOnClient(c -> c.player.containerMenu.getSlot(worn).getItem().copy());
+			quickMove(context, worn);
+			int packed = world.getServer().computeOnServer(game -> {
+				var menu = game.getPlayerList().getPlayers().getFirst().containerMenu;
+				if (menu.getSlot(worn).hasItem()) throw new AssertionError("field unequip");
+				return java.util.stream.IntStream.range(12, menu.slots.size())
+						.filter(i -> ItemStack.matches(menu.getSlot(i).getItem(), gear)).findFirst().orElseThrow();
+			});
+			quickMove(context, packed);
+			world.getServer().runOnServer(game -> {
+				var menu = game.getPlayerList().getPlayers().getFirst().containerMenu;
+				if (menu.getSlot(packed).hasItem() || !ItemStack.matches(menu.getSlot(worn).getItem(), gear)) {
+					throw new AssertionError("field re-equip lost stack components");
+				}
+			});
 			context.getInput().pressKey(GLFW.GLFW_KEY_ESCAPE);
 			context.waitForScreen(null);
 			context.getInput().pressKey(GLFW.GLFW_KEY_X);
@@ -696,11 +776,106 @@ public final class SurvivalClientGameTest implements FabricClientGameTest {
 				throw new AssertionError("stale combat HUD after respawn");
 			}
 			skillViews(context, reopened.getServer());
+			workstationViews(context, reopened.getServer());
 		}
 		naturalCamp(context);
+		localCommands(context);
+	}
+
+	/** Separate world. No JVM opt-in, no grants in the survival fixtures. */
+	private static void localCommands(ClientGameTestContext context) {
+		try (var world = context.worldBuilder().adjustSettings(settings -> {
+			settings.setGameMode(WorldCreationUiState.SelectedGameMode.SURVIVAL);
+			settings.setAllowCommands(true);
+			settings.setSeed("24122026");
+		}).create()) {
+			context.waitFor(c -> c.player != null && c.gui.screen() == null
+					&& c.player.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER), 600);
+			var input = context.getInput();
+			input.pressKey(GLFW.GLFW_KEY_SLASH);
+			context.waitForScreen(net.minecraft.client.gui.screens.ChatScreen.class);
+			input.typeChars("g2 level set 90");
+			input.pressKey(GLFW.GLFW_KEY_ENTER);
+			context.waitForScreen(null);
+			context.waitTicks(15);
+			world.getServer().runOnServer(game -> {
+				var p = game.getPlayerList().getPlayers().getFirst();
+				if (Profiles.get(p).current().level != 90) throw new AssertionError("local /g2 level set 90");
+			});
+			context.takeScreenshot("local-level-set");
+			context.runOnClient(client -> {
+				client.options.guiScale().set(1);
+				client.resizeGui();
+			});
+			input.resizeWindow(854, 480);
+			context.waitTicks(5);
+			input.pressKey(GLFW.GLFW_KEY_K);
+			context.waitFor(c -> c.gui.screen() instanceof dev.g2xmc.client.screen.TalentScreen, 80);
+			context.waitTicks(6);
+			input.setCursorPos(295, 142);
+			click(context, 295, 142);
+			context.waitTicks(5);
+			context.takeScreenshot("radar-learned");
+			click(context, 318, 142);
+			for (int x : new int[]{382, 469, 555}) {
+				for (int i = 0; i < 3; i++) {
+					click(context, x, 142);
+					context.waitTicks(3); // Stay within the four talent requests per second budget.
+				}
+			}
+			input.setCursorPos(469, 142);
+			context.waitTicks(7);
+			context.takeScreenshot("first-layer");
+			world.getServer().runOnServer(game -> {
+				var state = Profiles.get(game.getPlayerList().getPlayers().getFirst()).current();
+				if (state.talentLevel("special_001") != 1 || state.talentLevel("special_002") != 0
+						|| state.talentLevel("battle_004") != 3 || state.talentLevel("survival_007") != 3
+						|| state.talentLevel("support_010") != 3 || state.skillPoints != 81) {
+					throw new AssertionError("first layer clicks " + state.talents + " available " + state.skillPoints);
+				}
+			});
+			input.pressKey(GLFW.GLFW_KEY_ESCAPE);
+			context.waitForScreen(null);
+		}
 	}
 
 	/** Place the post-respawn fixture on open ground. All casts still go through Q/G. */
+	private static void approachVault(ClientGameTestContext context, TestServerContext server, BlockPos base) {
+		var input = context.getInput();
+		server.runOnServer(s -> {
+			var p = s.getPlayerList().getPlayers().getFirst();
+			p.teleportTo(base.getX() + .5, base.getY(), base.getZ() - 1.6);
+		});
+		input.lookAt(0, 0);
+		context.waitTicks(6);
+		input.holdKey(GLFW.GLFW_KEY_LEFT_CONTROL);
+		input.holdKey(GLFW.GLFW_KEY_W);
+		try {
+			context.waitFor(c -> c.player.onGround() && c.player.isShiftKeyDown()
+					&& c.player.getZ() > base.getZ() - .42 && c.player.getZ() < base.getZ(), 80);
+			context.runOnClient(c -> {
+				if (c.player.horizontalCollision || dev.g2xmc.combat.TacticalVault.canVault(c.player)
+						|| !dev.g2xmc.combat.TacticalVault.approachingEdge(c.player)) {
+					throw new AssertionError("must tap before direct vault range " + c.player.position());
+				}
+				dev.g2xmc.G2xmc.LOGGER.info("Vault approach tap at {}", c.player.position());
+			});
+			input.pressKey(GLFW.GLFW_KEY_SPACE);
+			context.waitTicks(10);
+			if (!server.computeOnServer(s -> dev.g2xmc.combat.TacticalVault.busy(s.getPlayerList().getPlayers().getFirst()))) {
+				throw new AssertionError("early tap did not start a buffered vault");
+			}
+			context.waitTicks(7);
+		} finally {
+			input.releaseKey(GLFW.GLFW_KEY_W);
+			input.releaseKey(GLFW.GLFW_KEY_LEFT_CONTROL);
+		}
+		context.runOnClient(c -> dev.g2xmc.G2xmc.LOGGER.info("Vault approach landing at {} ground={}",
+				c.player.position(), c.player.onGround()));
+		context.waitFor(c -> c.player.onGround() && c.player.blockPosition().equals(base.offset(0, 1, 1)), 20);
+		context.takeScreenshot("vault-approach");
+	}
+
 	private static void singleBlockVault(ClientGameTestContext context, TestServerContext server,
 			BlockPos base, boolean tap) {
 		var input = context.getInput();
@@ -718,7 +893,7 @@ public final class SurvivalClientGameTest implements FabricClientGameTest {
 		input.holdKey(GLFW.GLFW_KEY_W);
 		context.waitFor(c -> c.player.onGround() && c.player.isShiftKeyDown()
 				&& c.player.horizontalCollision, 40);
-		context.waitTicks(4);
+		context.waitTicks(tap ? 24 : 4);
 		context.runOnClient(c -> dev.g2xmc.G2xmc.LOGGER.info("Single vault tap={} pos={} input={} plan={}",
 				tap, c.player.position(), c.player.input.keyPresses, dev.g2xmc.combat.TacticalVault.canVault(c.player)));
 		if (tap) input.pressKey(GLFW.GLFW_KEY_SPACE);
@@ -740,6 +915,29 @@ public final class SurvivalClientGameTest implements FabricClientGameTest {
 					+ ", base=" + base + ", pos=" + context.computeOnClient(c -> c.player.position()) + ")");
 		}
 		context.takeScreenshot(tap ? "vault-single-tap" : "vault-single-hold");
+	}
+
+	private static void workstationViews(ClientGameTestContext context, TestServerContext server) {
+		for (var block : java.util.List.of(dev.g2xmc.workstation.WorkstationBlocks.BOARD,
+				dev.g2xmc.workstation.WorkstationBlocks.WEAPON, dev.g2xmc.workstation.WorkstationBlocks.MARKET,
+				G2Blocks.DISASSEMBLY_MACHINE)) {
+			server.runOnServer(game -> {
+				var p = game.getPlayerList().getPlayers().getFirst();
+				var pos = p.blockPosition().east(2);
+				p.level().setBlockAndUpdate(pos, block.defaultBlockState());
+				boolean opened = block == G2Blocks.DISASSEMBLY_MACHINE
+						? dev.g2xmc.player.DisassemblyMenu.openFor(p, (dev.g2xmc.block.DisassemblyMachineBlockEntity) p.level().getBlockEntity(pos))
+						: dev.g2xmc.workstation.WorkstationMenu.openFor(p, pos);
+				if (!opened) throw new AssertionError("station preview: " + block);
+			});
+			context.waitFor(c -> c.gui.screen() instanceof dev.g2xmc.client.screen.WorkstationScreen
+					|| c.gui.screen() instanceof dev.g2xmc.client.screen.DisassemblyScreen, 50);
+			context.waitTicks(5);
+			context.takeScreenshot("station-" + net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(block).getPath());
+			context.getInput().pressKey(GLFW.GLFW_KEY_ESCAPE);
+			context.waitForScreen(null);
+			context.waitTicks(3);
+		}
 	}
 
 	private static void skillViews(ClientGameTestContext context, TestServerContext server) {
@@ -766,7 +964,7 @@ public final class SurvivalClientGameTest implements FabricClientGameTest {
 		input.pressKey(GLFW.GLFW_KEY_Q);
 		context.waitFor(c -> MotionView.skillCamera() && c.options.getCameraType().isFirstPerson()
 				&& c.gameRenderer.mainCamera().isDetached() && !ShoulderCamera.firstPerson(), 30);
-		context.waitFor(c -> MotionView.frame(c.player.getId(), 0).spinning(), 15);
+		context.waitFor(c -> MotionView.frame(c.player.getId(), 0).spinning(), 32);
 		context.takeScreenshot("wind-spin");
 		context.waitTicks(2);
 		context.takeScreenshot("wind-trail");
@@ -787,12 +985,14 @@ public final class SurvivalClientGameTest implements FabricClientGameTest {
 				&& c.gameRenderer.mainCamera().isDetached() && MotionView.skillCamera(), 65);
 		context.takeScreenshot("wind-landing");
 		context.waitFor(c -> !MotionView.skillCamera() && !c.gameRenderer.mainCamera().isDetached(), 50);
+		ayaSpellSounds(context, server);
 		input.pressKey(GLFW.GLFW_KEY_X);
 		context.waitFor(c -> !ClientCombat.isActive(), 80);
 		server.runOnServer(game -> {
 			var p = game.getPlayerList().getPlayers().getFirst();
 			dev.g2xmc.character.CharacterSwitch.switchTo(p, "ten", false);
 			Profiles.get(p).current().level = 30;
+			dev.g2xmc.skill.CampSkillsGameTest.invest(Profiles.get(p).current(), 30);
 			dev.g2xmc.player.Progression.publish(p);
 		});
 		context.waitFor(c -> ClientProfile.skills().getOrDefault("ten_ultimate", 0) == 1, 80);
@@ -831,15 +1031,17 @@ public final class SurvivalClientGameTest implements FabricClientGameTest {
 			input.pressKey(GLFW.GLFW_KEY_R);
 			context.waitFor(c -> ClientCombat.magazines(2) >= 2, 120);
 		}
+		input.holdMouse(GLFW.GLFW_MOUSE_BUTTON_LEFT);
 		for (int shot = 0; shot < 2; shot++) {
-			input.holdMouse(GLFW.GLFW_MOUSE_BUTTON_LEFT);
-			context.waitFor(c -> MotionView.frame(c.player.getId(), 0).kick() > 0, 30);
-			input.releaseMouse(GLFW.GLFW_MOUSE_BUTTON_LEFT);
+			boolean left = shot == 0;
+			context.waitFor(c -> MotionView.frame(c.player.getId(), 0).kick() > 0
+					&& MotionView.frame(c.player.getId(), 0).leftShot() == left, 40);
+			if (!left) input.releaseMouse(GLFW.GLFW_MOUSE_BUTTON_LEFT);
 			if (context.computeOnClient(c -> MotionView.frame(c.player.getId(), 0).leftShot()) != (shot == 0)) {
 				throw new AssertionError("paired revolvers failed to alternate on accepted shot " + shot);
 			}
 			context.takeScreenshot(shot == 0 ? "ten-left" : "ten-right");
-			context.waitTicks(10);
+			if (!left) context.waitTicks(10);
 		}
 		input.pressKey(GLFW.GLFW_KEY_F);
 		context.waitFor(c -> MotionView.frame(c.player.getId(), 0).strike().equals("gun_kata"), 30);
@@ -864,13 +1066,112 @@ public final class SurvivalClientGameTest implements FabricClientGameTest {
 		moreSkills(context, server);
 	}
 
+	private static void ayaSpellSounds(ClientGameTestContext context, TestServerContext server) {
+		server.runOnServer(game -> {
+			var p = game.getPlayerList().getPlayers().getFirst();
+			Profiles.get(p).current().level = 30;
+			dev.g2xmc.skill.CampSkillsGameTest.invest(Profiles.get(p).current(), 30);
+			dev.g2xmc.player.Progression.publish(p);
+		});
+		context.waitFor(c -> ClientProfile.skills().getOrDefault("aya_ultimate", 0) == 1, 80);
+		var cues = new java.util.ArrayList<String>();
+		net.minecraft.client.sounds.SoundEventListener listener = (sound, event, range) -> {
+			String id = sound.getIdentifier().toString();
+			if (id.startsWith("g2xmc:ultra_")) {
+				cues.add(id);
+				dev.g2xmc.G2xmc.LOGGER.info("Aya spell cue {} at client tick {}", id,
+						net.minecraft.client.Minecraft.getInstance().level.getGameTime());
+			}
+		};
+		context.runOnClient(c -> c.getSoundManager().addListener(listener));
+		try {
+			context.getInput().pressKey(GLFW.GLFW_KEY_G);
+			context.waitFor(c -> MotionView.frame(c.player.getId(), 0).photo(), 40);
+			context.waitTicks(15);
+			context.runOnClient(c -> {
+				if (!cues.equals(java.util.List.of("g2xmc:ultra_charge"))) {
+					throw new AssertionError("one charge and no burst during windup " + cues);
+				}
+			});
+			// Do not fire. The charge itself must trigger exactly one burst.
+			context.waitTicks(25);
+			context.runOnClient(c -> {
+				if (!cues.equals(java.util.List.of("g2xmc:ultra_charge", "g2xmc:ultra_burst"))) {
+					throw new AssertionError("spell sound sequence " + cues);
+				}
+			});
+			context.waitFor(c -> !MotionView.skillCamera(), 110);
+		} finally {
+			context.runOnClient(c -> c.getSoundManager().removeListener(listener));
+		}
+	}
+
+	private static void reisenActions(ClientGameTestContext context, TestServerContext server) {
+		var input = context.getInput();
+		input.pressKey(GLFW.GLFW_KEY_3);
+		context.waitFor(c -> ClientCombat.activeSlot() == WeaponLoadout.SIDEARM, 40);
+		context.waitTicks(14);
+		input.pressKey(GLFW.GLFW_KEY_F);
+		context.waitFor(c -> MotionView.frame(c.player.getId(), 0).elbow(), 30);
+		context.waitTicks(2);
+		context.takeScreenshot("res-elbow");
+		context.waitTicks(10);
+		input.pressKey(GLFW.GLFW_KEY_5);
+		context.waitFor(c -> ClientCombat.activeSlot() < 0, 40);
+		input.holdKey(GLFW.GLFW_KEY_F);
+		try {
+			context.waitFor(c -> MotionView.frame(c.player.getId(), 0).jab(), 30);
+			context.waitFor(c -> MotionView.frame(c.player.getId(), 0).jab()
+					&& MotionView.frame(c.player.getId(), 0).combo() == 1, 30);
+			context.takeScreenshot("res-jabs");
+		} finally {
+			input.releaseKey(GLFW.GLFW_KEY_F);
+		}
+		context.waitTicks(10);
+		server.runOnServer(game -> {
+			var p = game.getPlayerList().getPlayers().getFirst();
+			dev.g2xmc.combat.CombatResources.refill(p, true);
+		});
+		input.pressKey(GLFW.GLFW_KEY_Q);
+		context.waitFor(c -> MotionView.frame(c.player.getId(), 0).escape(), 30);
+		context.waitTicks(7);
+		context.takeScreenshot("res-backroll");
+		context.waitFor(c -> !MotionView.skillCamera() && c.player.onGround(), 60);
+		input.pressKey(GLFW.GLFW_KEY_G);
+		context.waitFor(c -> MotionView.frame(c.player.getId(), 0).rocket(), 30);
+		context.waitTicks(3);
+		context.takeScreenshot("res-rocket");
+		context.waitFor(c -> !MotionView.skillCamera(), 40);
+		server.runOnServer(game -> {
+			var p = game.getPlayerList().getPlayers().getFirst();
+			var gun = GunState.create("shotgun");
+			gun.setMagazine(1);
+			dev.g2xmc.combat.WeaponReserve.set(gun, 5);
+			if (!dev.g2xmc.combat.WeaponSlots.assign(p, 0, gun)) throw new AssertionError("shotgun fixture");
+		});
+		input.pressKey(GLFW.GLFW_KEY_1);
+		context.waitFor(c -> ClientCombat.activeSlot() == 0 && ClientCombat.magazines(0) == 1, 40);
+		context.waitTicks(14);
+		input.pressKey(GLFW.GLFW_KEY_R);
+		context.waitFor(c -> ClientCombat.magazines(0) >= 2 && MotionView.frame(c.player.getId(), 0).reload() > .6, 35);
+		context.takeScreenshot("shotgun-shell");
+		input.holdMouse(GLFW.GLFW_MOUSE_BUTTON_LEFT);
+		try {
+			context.waitFor(c -> MotionView.frame(c.player.getId(), 0).pump() > .45f, 40);
+			context.takeScreenshot("shotgun-pump");
+		} finally {
+			input.releaseMouse(GLFW.GLFW_MOUSE_BUTTON_LEFT);
+		}
+	}
+
 	private static void moreSkills(ClientGameTestContext context, TestServerContext server) {
 		var input = context.getInput();
-		for (String id : new String[]{"mmj", "nue", "yuk"}) {
+		for (String id : new String[]{"mmj", "nue", "res", "yuk"}) {
 			server.runOnServer(game -> {
 				var p = game.getPlayerList().getPlayers().getFirst();
 				dev.g2xmc.character.CharacterSwitch.switchTo(p, id, false);
 				Profiles.get(p).current().level = 60;
+				dev.g2xmc.skill.CampSkillsGameTest.invest(Profiles.get(p).current(), 60);
 				dev.g2xmc.combat.CombatResources.refill(p, true);
 				dev.g2xmc.player.Progression.publish(p);
 			});
@@ -879,6 +1180,12 @@ public final class SurvivalClientGameTest implements FabricClientGameTest {
 			context.waitFor(c -> ClientCombat.isActive(), 80);
 			context.waitTicks(6);
 			if (id.equals("yuk")) break;
+			if (id.equals("res")) {
+				reisenActions(context, server);
+				input.pressKey(GLFW.GLFW_KEY_X);
+				context.waitFor(c -> !ClientCombat.isActive(), 80);
+				continue;
+			}
 			String model = id.equals("mmj") ? "sword" : "trident";
 			if (id.equals("mmj")) {
 				input.pressKey(GLFW.GLFW_KEY_Z);
@@ -899,6 +1206,20 @@ public final class SurvivalClientGameTest implements FabricClientGameTest {
 				context.waitTicks(2);
 				context.takeScreenshot("mmj-first-person");
 				context.waitTicks(14);
+				input.pressKey(GLFW.GLFW_KEY_Q);
+				context.waitFor(c -> ClientCombat.guarding() && MotionView.frame(c.player.getId(), 0).guard(), 40);
+				context.waitTicks(8);
+				server.runOnServer(game -> {
+					var p = game.getPlayerList().getPlayers().getFirst();
+					float hp = p.getHealth();
+					p.hurtServer(p.level(), p.damageSources().generic(), 6);
+					if (p.getHealth() != hp) throw new AssertionError("guard lost health");
+				});
+				context.waitFor(c -> ClientCombat.guarding() && ClientCombat.painPercent() > 0, 30);
+				context.waitTicks(6);
+				context.takeScreenshot("mmj-guard");
+				input.pressKey(GLFW.GLFW_KEY_Q);
+				context.waitFor(c -> !ClientCombat.guarding() && !MotionView.frame(c.player.getId(), 0).guard(), 40);
 			}
 			input.pressKey(GLFW.GLFW_KEY_X);
 			context.waitFor(c -> !ClientCombat.isActive(), 80);
@@ -938,6 +1259,11 @@ public final class SurvivalClientGameTest implements FabricClientGameTest {
 		context.waitFor(c -> ClientCombat.magazines(2) == full + 1, 90);
 		input.pressKey(GLFW.GLFW_KEY_F);
 		context.waitFor(c -> !MotionView.vines(c.player.getId(), c.level.getGameTime()).isEmpty(), 25);
+		server.runOnServer(game -> {
+			var p = game.getPlayerList().getPlayers().getFirst();
+			for (int x = -4; x <= 4; x++) for (int z = 4; z <= 8; z++)
+				p.level().setBlockAndUpdate(p.blockPosition().offset(x, -1, z), Blocks.WATER.defaultBlockState());
+		});
 		context.waitTicks(7);
 		input.lookAt(0, 27);
 		context.waitTicks(4);

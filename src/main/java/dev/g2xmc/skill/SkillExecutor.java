@@ -83,7 +83,7 @@ public final class SkillExecutor {
 		}
 		if (!SkillProgression.isUnlocked(player, id)) {
 			String requirement = !Profiles.get(player).campVisited ? "首次访问营地后解锁主动技能"
-					: "角色达到 " + SkillProgression.tierLevel(1) + " 级解锁必杀技";
+					: "在前 3 层累计投入 " + SkillProgression.tierPoints(1) + " 点解锁必杀技";
 			player.sendSystemMessage(Component.literal("技能未解锁：" + def.name() + "（" + requirement + "）"));
 			return false;
 		}
@@ -112,7 +112,8 @@ public final class SkillExecutor {
 		SkillTimers.begin(player, id, SkillTimers.duration(player, id, def.cooldownTicks()));
 		if (ultimate) {
 			SkillChannels.onUltimate(player);
-			dev.g2xmc.combat.WeaponSounds.Skill.ULTRA.play(player);
+			// Aya opens the spell card at the end of her charge, not on the G key down.
+			if (!"aya".equals(character)) dev.g2xmc.combat.WeaponSounds.Skill.ULTRA.play(player);
 		}
 		sync(player, id);
 		return true;

@@ -41,6 +41,9 @@ public final class TacticalVault {
 	private static final double EPS = 1.0E-9;
 	private static final int JUMP_INTENT_TICKS = 4;
 	private static final double NEAR_EDGE_PROBE = 0.75;
+	// At crouch speed a short tap can lead the obstacle by about another 0.4 blocks.
+	public static final int APPROACH_TICKS = 8;
+	private static final double APPROACH_PROBE = 1.15;
 	private static final double SCAN_STEP = 0.02;
 	private static final double SCAN_RANGE = 3.0;
 	private static final double PROBE_HALF = 0.01;
@@ -75,6 +78,7 @@ public final class TacticalVault {
 		final double first;
 		final double last;
 		final Vec3 line;
+		boolean fullFootprint;
 
 		WallScan(double first, double last, Vec3 line) {
 			this.first = first;
@@ -94,6 +98,8 @@ public final class TacticalVault {
 	private static final class State {
 		boolean lastJump;
 		long pressUntil = -1;
+		boolean explicit;
+		boolean approaching;
 		int jumpIntentTicks;
 		boolean jumpAirborne;
 		Vault active;
@@ -108,8 +114,18 @@ public final class TacticalVault {
 	public static void rememberPress(ServerPlayer player, Input next) {
 		if (vaultRequested(next, player.getLastClientInput().jump()) && CombatState.isActive(player.getUUID())) {
 			State state = STATES.computeIfAbsent(player.getUUID(), key -> new State());
-			state.pressUntil = player.level().getGameTime() + 1;
+			state.pressUntil = Math.max(state.pressUntil, player.level().getGameTime() + 1);
 		}
+	}
+
+	/** Separate intent for a tap or a dedicated vault key. The server still plans the entire path. */
+	public static void request(ServerPlayer player) {
+		if (!CombatState.isActive(player.getUUID()) || player.containerMenu != player.inventoryMenu
+				|| !ActionGate.canActWhileNotStunned(player)) return;
+		State state = STATES.computeIfAbsent(player.getUUID(), key -> new State());
+		state.explicit = true;
+		state.approaching = false;
+		state.pressUntil = player.level().getGameTime() + APPROACH_TICKS;
 	}
 
 	/** Called once per combat tick for every active, standing player. */
@@ -123,7 +139,12 @@ public final class TacticalVault {
 		boolean jumpDown = input != null && input.jump();
 		boolean jumpEdge = jumpDown && !previousJump;
 		state.lastJump = jumpDown;
-		boolean pressed = state.pressUntil >= player.level().getGameTime();
+		long now = player.level().getGameTime();
+		long deadline = state.pressUntil;
+		boolean explicit = state.explicit && deadline >= now;
+		boolean advancing = input != null && input.shift() && input.forward() && !input.backward();
+		boolean pressed = deadline >= now && (!state.approaching || advancing);
+		state.explicit = state.approaching = false;
 		state.pressUntil = -1;
 
 		if (state.active != null) {
@@ -143,10 +164,19 @@ public final class TacticalVault {
 				|| SlideState.busy(player) || !grounded(player) || player.isPassenger() || player.onClimbable()
 				|| player.isSleeping() || player.isInWater()
 				|| EmergencyTreatment.busy(player) || CombatEating.isEating(player)) {
+			if (explicit) player.sendOverlayMessage(net.minecraft.network.chat.Component.translatable("g2xmc.vault.busy"));
 			return;
 		}
 		Vault vault = plan(player, level);
 		if (vault == null) {
+			// The original deadline never slides forward. Releasing crouch or forward cancels
+			// the buffered request, and ordinary jump packets cannot arm it on their own.
+			if (explicit && advancing && now < deadline && approachingEdge(player)) {
+				state.explicit = state.approaching = true;
+				state.pressUntil = deadline;
+				return;
+			}
+			if (explicit) player.sendOverlayMessage(net.minecraft.network.chat.Component.translatable("g2xmc.vault.blocked"));
 			return;
 		}
 		state.jumpIntentTicks = 0;
@@ -254,13 +284,23 @@ public final class TacticalVault {
 		return plan(player, player.level()) != null;
 	}
 
+	/** Predict only a reachable obstacle, never suppress an ordinary jump on open ground. */
+	public static boolean approachingEdge(Player player) {
+		Vec3 direction = horizontalDirection(player);
+		Level level = player.level();
+		WallScan wall = scanWall(level, player, direction, player.getY(), APPROACH_PROBE);
+		if (wall == null || wall.first - projectedHalfExtent(player.getBoundingBox(), direction)
+				<= NEAR_EDGE_PROBE + EPS) return false;
+		return scanTop(level, player, wall, direction, player.getY()) > 0;
+	}
+
 	private static Vault plan(Player player, Level level) {
 		Vec3 direction = horizontalDirection(player);
 		if (direction.lengthSqr() < EPS) {
 			return null;
 		}
 		Vec3 start = player.position();
-		WallScan wall = scanWall(level, player, direction, start.y);
+		WallScan wall = scanWall(level, player, direction, start.y, NEAR_EDGE_PROBE);
 		if (wall == null) {
 			return null;
 		}
@@ -268,8 +308,8 @@ public final class TacticalVault {
 		if (topHeight < 0.0) {
 			return null;
 		}
-		Vec3 topTarget = findTopTarget(player, level, direction, topHeight);
-		if (wall.depth() < THIN_DEPTH_LIMIT) {
+		Vec3 topTarget = findTopTarget(player, level, direction, topHeight, wall);
+		if (!wall.fullFootprint && wall.depth() < THIN_DEPTH_LIMIT) {
 			Vec3 farTarget = findFarTarget(player, level, direction, wall, start.y);
 			if (farTarget == null) {
 				return null;
@@ -282,7 +322,7 @@ public final class TacticalVault {
 		return new Vault(start, topTarget, direction, topTarget.y, false, topTarget);
 	}
 
-	private static WallScan scanWall(Level level, Player player, Vec3 direction, double y0) {
+	private static WallScan scanWall(Level level, Player player, Vec3 direction, double y0, double reach) {
 		Vec3 lateral = new Vec3(-direction.z, 0.0, direction.x);
 		double halfExtent = projectedHalfExtent(player.getBoundingBox(), direction);
 		for (double offset : LATERAL_PROBES) {
@@ -290,6 +330,7 @@ public final class TacticalVault {
 			double first = -1.0;
 			double last = -1.0;
 			for (double distance = 0.0; distance <= SCAN_RANGE + EPS; distance += SCAN_STEP) {
+				if (first < 0 && distance - halfExtent > reach + EPS) break;
 				double x = line.x + direction.x * distance;
 				double z = line.z + direction.z * distance;
 				boolean hit = hits(level, player, x, y0 + NORMAL_STEP_HEIGHT + EPS,
@@ -303,7 +344,7 @@ public final class TacticalVault {
 					break;
 				}
 			}
-			if (first < 0.0 || first - halfExtent > NEAR_EDGE_PROBE + EPS) {
+			if (first < 0.0 || first - halfExtent > reach + EPS) {
 				continue;
 			}
 			return new WallScan(first, last, line);
@@ -323,17 +364,24 @@ public final class TacticalVault {
 		double height = 0;
 		for (var shape : level.getBlockCollisions(player, column)) {
 			for (AABB part : shape.toAabbs()) {
-				if (part.intersects(column)) height = Math.max(height, part.maxY - y0);
+				if (!part.intersects(column)) continue;
+				height = Math.max(height, part.maxY - y0);
+				// An oblique probe can clip a corner of an ordinary one-block step.
+				if (part.getXsize() >= 1 - EPS && part.getZsize() >= 1 - EPS) wall.fullFootprint = true;
 			}
 		}
 		return height > NORMAL_STEP_HEIGHT && height <= MAX_SURFACE_HEIGHT + EPS ? height : -1;
 	}
 
 	private static Vec3 findTopTarget(Player player, Level level,
-			Vec3 direction, double topHeight) {
+			Vec3 direction, double topHeight, WallScan wall) {
 		AABB box = player.getBoundingBox();
 		Vec3 start = player.position();
-		for (double forward = MIN_FORWARD; forward <= MAX_FORWARD + EPS; forward += FORWARD_PROBE_STEP) {
+		// On approach, centre the player on a solid ledge instead of just catching a toe.
+		// A fence only uses this point if the player interrupts the crossing. Stop at
+		// the first supported position there, without pushing farther across the rail.
+		double landing = wall.fullFootprint ? Math.clamp(wall.first + .16, MIN_FORWARD, MAX_FORWARD) : MIN_FORWARD;
+		for (double forward = landing; forward <= MAX_FORWARD + EPS; forward += FORWARD_PROBE_STEP) {
 			Vec3 target = new Vec3(start.x + direction.x * forward, start.y + topHeight,
 					start.z + direction.z * forward);
 			if (validLanding(level, player, box, start, target)) {

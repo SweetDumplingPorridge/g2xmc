@@ -75,6 +75,12 @@ public final class WeaponSwap {
 		double percent = StatMath.channel(EffectiveStats.of(player, state), StatChannel.SWAP_SPEED_PERCENT)
 				+ ShootingPassives.swapSpeedBonus(player);
 		boolean melee = from == WeaponLoadout.MELEE || to == WeaponLoadout.MELEE;
+		if (!melee && from != to && from >= 0 && to >= 0 && from < WeaponLoadout.GUN_SLOTS
+				&& to < WeaponLoadout.GUN_SLOTS && state.talentLevel("special_002") > 0) {
+			var loadout = WeaponSlots.loadout(player);
+			var previous = loadout.get(from);
+			if (!previous.isEmpty() && previous.magazine() == 0 && !loadout.get(to).isEmpty()) percent += .50;
+		}
 		return swapTicks(percent, player.getCurrentItemAttackStrengthDelay(), melee);
 	}
 
@@ -174,10 +180,22 @@ public final class WeaponSwap {
 		} else if (action.ticks() <= 1) {
 			swap.reload = null;
 			boolean lockedOpen = action.gun().magazine() == 0 && "light_pistol".equals(action.gun().model());
-			if (WeaponSlots.reload(player, swap.slot) && lockedOpen) WeaponSounds.Skill.RACK.play(player);
+			boolean shell = "shotgun".equals(action.gun().model());
+			if (!WeaponSlots.reload(player, swap.slot, shell)) return;
+			if (lockedOpen) WeaponSounds.Skill.RACK.play(player);
+			if (shell && WeaponActions.canInsertShell(player, action.gun(), swap.slot)) {
+				// Re-arm only after the validated transfer. Swapping cancels the next insertion.
+				beginReload(player, swap.slot);
+			}
 		} else {
 			swap.reload = new Reload(action.gun(), action.character(), action.ticks() - 1, action.downed());
 		}
+	}
+
+	static void interruptShells(ServerPlayer player, int slot, GunState gun) {
+		Swap swap = ACTIVE.get(player.getUUID());
+		if (swap != null && swap.slot == slot && swap.reload != null && swap.reload.gun() == gun
+				&& "shotgun".equals(gun.model()) && gun.magazine() > 0) swap.reload = null;
 	}
 
 	/** Active slot, or -1 when nothing has been selected yet. */

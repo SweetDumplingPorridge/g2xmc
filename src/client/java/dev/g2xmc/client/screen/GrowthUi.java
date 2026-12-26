@@ -16,19 +16,19 @@ import net.minecraft.network.chat.Component;
 
 /** Drawing and formatting helpers shared by the character-growth screen tabs. */
 final class GrowthUi {
-	static final int COLOR_BG = 0xE00B1119;
-	static final int COLOR_PANEL = 0xFF111822;
-	static final int COLOR_RAIL = 0xFF33414E;
-	static final int COLOR_GRID = 0xFF202B36;
-	static final int COLOR_INNER = 0xFF19222C;
-	static final int COLOR_TEXT = 0xFFE8E4D1;
-	static final int COLOR_DIM = 0xFFACB7BC;
-	static final int COLOR_AMBER = 0xFFD6AF57;
+	static final int COLOR_BG = 0xF00D0D10;
+	static final int COLOR_PANEL = StationArt.BLACK;
+	static final int COLOR_RAIL = StationArt.LINE;
+	static final int COLOR_GRID = 0xFF303034;
+	static final int COLOR_INNER = StationArt.PANEL;
+	static final int COLOR_TEXT = StationArt.INK;
+	static final int COLOR_DIM = 0xFFBCBBC0;
+	static final int COLOR_AMBER = StationArt.GOLD;
 	static final int COLOR_CYAN = 0xFF76B6B4;
 	static final int COLOR_RED = 0xFFC86566;
 	static final int COLOR_GREEN = 0xFF8FBF7A;
 	static final int COLOR_HATCH = 0xFF725D35;
-	static final int COLOR_DARK = 0xFF0B1119;
+	static final int COLOR_DARK = StationArt.BLACK;
 	static final int LINE_HEIGHT = 10;
 
 	interface Host {

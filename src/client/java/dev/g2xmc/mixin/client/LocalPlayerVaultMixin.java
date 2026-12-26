@@ -1,6 +1,7 @@
 package dev.g2xmc.mixin.client;
 
 import dev.g2xmc.client.ClientCombat;
+import dev.g2xmc.client.CombatInput;
 import dev.g2xmc.combat.TacticalVault;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.ClientInput;
@@ -70,8 +71,12 @@ public abstract class LocalPlayerVaultMixin {
 			this.g2xmc$suppressTicks--;
 			suppress = true;
 		} else if (freshJump && keys.shift() && !self.isPassenger() && !self.isInWater()
-				&& !self.onClimbable() && !self.isSleeping() && self.onGround() && TacticalVault.canVault(self)) {
-			this.g2xmc$suppressTicks = TacticalVault.TOTAL_TICKS - 1;
+				&& !self.onClimbable() && !self.isSleeping() && self.onGround()) {
+			boolean near = TacticalVault.canVault(self);
+			if (!near && !(keys.forward() && !keys.backward() && TacticalVault.approachingEdge(self))) return;
+			// Only Space needs an edge. Ctrl and forward can have been held for any duration.
+			CombatInput.requestVault();
+			this.g2xmc$suppressTicks = TacticalVault.TOTAL_TICKS - 1 + (near ? 0 : TacticalVault.APPROACH_TICKS);
 			suppress = true;
 		}
 		if (!suppress) {

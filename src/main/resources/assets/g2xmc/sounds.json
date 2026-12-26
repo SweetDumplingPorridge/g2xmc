@@ -107,6 +107,12 @@
       "g2xmc:revolve_reload"
     ]
   },
+  "ultra_charge": {
+    "subtitle": "subtitles.g2xmc.ultra_charge",
+    "sounds": [
+      "g2xmc:ultra_charge"
+    ]
+  },
   "ultra_burst": {
     "subtitle": "subtitles.g2xmc.ultra_burst",
     "sounds": [

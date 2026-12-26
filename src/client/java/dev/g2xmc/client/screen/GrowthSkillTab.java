@@ -17,6 +17,7 @@ final class GrowthSkillTab {
 	private static final int GAP = 4;
 	private static final int SCROLL_STEP = 24;
 
+	dev.g2xmc.talent.TalentAllocation allocation = new dev.g2xmc.talent.TalentAllocation(Map.of());
 	private int scroll;
 	private int maxScroll;
 	private int contentHeight;
@@ -83,7 +84,8 @@ final class GrowthSkillTab {
 					if (tierText.isEmpty()) {
 						continue;
 					}
-					tierText = "Lv." + dev.g2xmc.skill.SkillProgression.tierLevel(tier) + "  " + tierText;
+					tierText = GrowthUi.tr("growth.g2xmc.skill.tier_progress", tier * 3, allocation.progress(tier),
+							dev.g2xmc.skill.SkillProgression.tierPoints(tier)) + "  " + tierText;
 					String label = tier == 1 ? "I" : tier == 2 ? "II" : "III";
 					int color = tier <= shownLevel ? GrowthUi.COLOR_TEXT
 							: tier == shownLevel + 1 ? GrowthUi.COLOR_CYAN : GrowthUi.COLOR_DIM;
@@ -115,7 +117,7 @@ final class GrowthSkillTab {
 					status = GrowthUi.tr("growth.g2xmc.reason.unlocked");
 					statusColor = GrowthUi.COLOR_CYAN;
 				} else {
-					status = GrowthUi.tr("growth.g2xmc.skill.ultimate_auto", dev.g2xmc.skill.SkillProgression.tierLevel(1));
+					status = GrowthUi.tr("growth.g2xmc.skill.ultimate_auto", dev.g2xmc.skill.SkillProgression.tierPoints(1));
 					statusColor = GrowthUi.COLOR_DIM;
 				}
 			} else if (shownLevel > 0) {

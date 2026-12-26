@@ -1,5 +1,7 @@
 package dev.g2xmc.world.camp;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
@@ -54,8 +56,16 @@ public final class CampMenu extends AbstractContainerMenu {
 	public static final int UNAVAILABLE = 8;
 	public static final double MAX_DISTANCE = 8.0;
 	public static final int FACILITY_COUNT = Facility.values().length;
+	public static final int TRAVEL_SUCCESS = 20;
+	public static final int TRAVEL_UNAVAILABLE = 21;
+	public static final int TRAVEL_STALE = 22;
+	public static final int TRAVEL_REFUSED = 23;
+	public static final int TRAVEL_BLOCKED = 24;
+	public static final int MAX_TRAVEL_CANDIDATES = CampTravel.MAX_CANDIDATES;
 
 	private static final Facility[] FACILITIES = Facility.values();
+	private static final int TRAVEL_BUTTON_BASE = 1000;
+	private static final int TRAVEL_REVISION_MASK = 0xFF;
 
 	public static final ExtendedMenuType<CampMenu, Long> TYPE = new ExtendedMenuType<>(
 			(id, inventory, token) -> new CampMenu(id, inventory, token, null, null, null),
@@ -73,7 +83,17 @@ public final class CampMenu extends AbstractContainerMenu {
 	// ClientboundContainerSetDataPacket sends signed shorts on 26.2.
 	private final DataSlot feeLow = addDataSlot(DataSlot.standalone());
 	private final DataSlot feeHigh = addDataSlot(DataSlot.standalone());
+	private final DataSlot travelRevision = addDataSlot(DataSlot.standalone());
+	private final DataSlot travelCount = addDataSlot(DataSlot.standalone());
+	private final DataSlot travelResponse = addDataSlot(DataSlot.standalone());
+	private final DataSlot travelSerial = addDataSlot(DataSlot.standalone());
+	private final DataSlot[] travelIdLow = new DataSlot[MAX_TRAVEL_CANDIDATES];
+	private final DataSlot[] travelIdHigh = new DataSlot[MAX_TRAVEL_CANDIDATES];
+	private final DataSlot[] bearing = new DataSlot[MAX_TRAVEL_CANDIDATES];
+	private final DataSlot[] travelDistance = new DataSlot[MAX_TRAVEL_CANDIDATES];
+	private List<UUID> travelTargets = List.of();
 	private long acceptedRequest;
+	private int travelRevisionValue;
 
 	private CampMenu(int menuId, Inventory inventory, long session, ServerPlayer owner,
 			BlockPos terminalPos, UUID campId) {
@@ -84,6 +104,12 @@ public final class CampMenu extends AbstractContainerMenu {
 		this.campId = campId;
 		this.openedDimension = owner == null ? null : owner.level().dimension();
 		this.session = session;
+		for (int i = 0; i < MAX_TRAVEL_CANDIDATES; i++) {
+			travelIdLow[i] = addDataSlot(DataSlot.standalone());
+			travelIdHigh[i] = addDataSlot(DataSlot.standalone());
+			bearing[i] = addDataSlot(DataSlot.standalone());
+			travelDistance[i] = addDataSlot(DataSlot.standalone());
+		}
 		if (owner != null) {
 			refreshState();
 		}
@@ -184,9 +210,11 @@ public final class CampMenu extends AbstractContainerMenu {
 		MinecraftServer server = owner.level().getServer();
 		if (server == null) {
 			state.set(0);
+			refreshTravel(null, false);
 			return;
 		}
-		int bits = locationAllowed(owner, terminalPos, campId) ? 1 : 0;
+		boolean allowed = locationAllowed(owner, terminalPos, campId);
+		int bits = allowed ? 1 : 0;
 		CampSavedData data = CampPurchases.data(server);
 		feeLow.set((short) data.standardFee());
 		feeHigh.set((short) (data.standardFee() >>> 16));
@@ -204,6 +232,41 @@ public final class CampMenu extends AbstractContainerMenu {
 			}
 		}
 		state.set(bits);
+		refreshTravel(server, allowed);
+	}
+
+	private void refreshTravel(MinecraftServer server, boolean allowed) {
+		List<CampTravel.Candidate> candidates = List.of();
+		if (allowed && server != null && owner.level() instanceof ServerLevel level) {
+			candidates = CampTravel.candidates(level, campId, terminalPos);
+		}
+		List<UUID> ids = new ArrayList<>(candidates.size());
+		for (CampTravel.Candidate candidate : candidates) {
+			ids.add(candidate.campId());
+		}
+		if (!ids.equals(travelTargets)) {
+			travelTargets = List.copyOf(ids);
+			travelRevisionValue = (travelRevisionValue + 1) & TRAVEL_REVISION_MASK;
+			if (travelRevisionValue == 0) {
+				travelRevisionValue = 1;
+			}
+			travelRevision.set(travelRevisionValue);
+		}
+		travelCount.set(candidates.size());
+		for (int i = 0; i < MAX_TRAVEL_CANDIDATES; i++) {
+			if (i < candidates.size()) {
+				CampTravel.Candidate candidate = candidates.get(i);
+				int shortId = (int) (candidate.campId().getMostSignificantBits() >>> 32);
+				travelIdLow[i].set(shortId & 0xFFFF);
+				travelIdHigh[i].set((shortId >>> 16) & 0xFFFF);
+				bearing[i].set(candidate.bearing());
+				travelDistance[i].set(Math.min(Short.MAX_VALUE, candidate.distance()));
+			} else {
+				travelIdLow[i].set(0);
+				travelIdHigh[i].set(0);
+				travelDistance[i].set(0);
+			}
+		}
 	}
 
 	private void publish(int code) {
@@ -333,6 +396,101 @@ public final class CampMenu extends AbstractContainerMenu {
 		}
 		boolean free = firstFree(facility);
 		return new Payload(containerId, facility, session, request, free, free ? 0L : price(facility));
+	}
+
+	public int travelRevision() {
+		return travelRevision.get() & TRAVEL_REVISION_MASK;
+	}
+
+	public int travelCandidateCount() {
+		return Math.max(0, Math.min(MAX_TRAVEL_CANDIDATES, travelCount.get()));
+	}
+
+	public String travelCandidateId(int index) {
+		if (index < 0 || index >= travelCandidateCount()) {
+			return "";
+		}
+		int value = ((travelIdHigh[index].get() & 0xFFFF) << 16)
+				| (travelIdLow[index].get() & 0xFFFF);
+		return String.format("%08x", value);
+	}
+
+	public int travelBearing(int index) {
+		return index >= 0 && index < travelCandidateCount() ? bearing[index].get() : 0;
+	}
+
+	public int travelCandidateDistance(int index) {
+		if (index < 0 || index >= travelCandidateCount()) {
+			return 0;
+		}
+		return Math.max(0, travelDistance[index].get());
+	}
+
+	public int travelButtonId(int index) {
+		if (index < 0 || index >= travelCandidateCount()) {
+			return -1;
+		}
+		return TRAVEL_BUTTON_BASE + travelRevision() * MAX_TRAVEL_CANDIDATES + index;
+	}
+
+	public int travelResponseCode() {
+		return travelResponse.get();
+	}
+
+	public int travelReplySerial() {
+		return travelSerial.get();
+	}
+
+	public boolean canTravel() {
+		return contextValid() && travelCandidateCount() > 0;
+	}
+
+	@Override
+	public boolean clickMenuButton(Player player, int buttonId) {
+		if (owner == null || !(player instanceof ServerPlayer serverPlayer) || serverPlayer != owner) {
+			return false;
+		}
+		if (buttonId < TRAVEL_BUTTON_BASE || serverPlayer.containerMenu != this
+				|| buttonId >= TRAVEL_BUTTON_BASE + (TRAVEL_REVISION_MASK + 1) * MAX_TRAVEL_CANDIDATES) {
+			return false;
+		}
+		int code = buttonId - TRAVEL_BUTTON_BASE;
+		int index = code % MAX_TRAVEL_CANDIDATES;
+		int revision = (code / MAX_TRAVEL_CANDIDATES) & TRAVEL_REVISION_MASK;
+		if (!stillValid(serverPlayer)) {
+			publishTravel(TRAVEL_REFUSED, false);
+			return false;
+		}
+		if (revision != travelRevisionValue || index >= travelTargets.size()) {
+			publishTravel(TRAVEL_STALE, false);
+			return false;
+		}
+		if (!RequestBudget.tryConsume(serverPlayer.getUUID(), serverPlayer.level().getGameTime(),
+				RequestBudget.Channel.CAMP)) {
+			publishTravel(TRAVEL_REFUSED, false);
+			return false;
+		}
+		CampTravel.Result result = CampTravel.travel(serverPlayer, campId, travelTargets.get(index));
+		int response = switch (result) {
+			case SUCCESS -> TRAVEL_SUCCESS;
+			case UNAVAILABLE -> TRAVEL_UNAVAILABLE;
+			case BLOCKED -> TRAVEL_BLOCKED;
+			case REFUSED -> TRAVEL_REFUSED;
+		};
+		publishTravel(response, result == CampTravel.Result.SUCCESS);
+		return result == CampTravel.Result.SUCCESS;
+	}
+
+	private void publishTravel(int code, boolean close) {
+		travelResponse.set(code);
+		travelSerial.set(travelSerial.get() + 1);
+		if (!close) {
+			refreshState();
+		}
+		broadcastChanges();
+		if (close && owner != null) {
+			owner.closeContainer();
+		}
 	}
 
 	public record Payload(int menuId, int facility, long session, long request, boolean free, long fee)

@@ -9,7 +9,7 @@ import net.minecraft.server.level.ServerPlayer;
 
 /**
  * Skill point spending. An active action unlocks once; an ultimate upgrades
- * through three character-level tiers after a camp visit. Only debug purchases
+ * through three paid talent thresholds after a camp visit. Only debug purchases
  * before that visit use the paid ledger. Automatic unlocks always record zero.
  */
 public final class SkillProgression {
@@ -54,18 +54,18 @@ public final class SkillProgression {
 		return Math.clamp(profile.current().skillLevel(skillId), 0, maxLevel(skillId));
 	}
 
-	public static int automaticLevel(int characterLevel, SkillDefinition def) {
-		if (def == null || characterLevel < def.unlockLevel()) {
+	public static int automaticLevel(dev.g2xmc.talent.TalentAllocation points, SkillDefinition def) {
+		if (def == null) {
 			return 0;
 		}
 		if (def.maxLevel() == ACTIVE_MAX_LEVEL) return ACTIVE_MAX_LEVEL;
 		int rank = 0;
-		while (rank < def.maxLevel() && characterLevel >= tierLevel(rank + 1)) rank++;
+		while (rank < def.maxLevel() && points.progress(rank + 1) >= tierPoints(rank + 1)) rank++;
 		return rank;
 	}
 
-	public static int tierLevel(int rank) {
-		return (int) Math.max(1, KitTools.tune("ultimate.level_" + rank, 30 * rank));
+	public static int tierPoints(int rank) {
+		return 3 * rank * dev.g2xmc.talent.TalentAllocation.ROW_CAP;
 	}
 
 	public static void syncCampSkills(PlayerProfile profile) {
@@ -74,9 +74,10 @@ public final class SkillProgression {
 		}
 		for (String characterId : Characters.ids()) {
 			CharacterState state = profile.of(characterId);
+			var points = new dev.g2xmc.talent.TalentAllocation(state.talents);
 			for (String skillId : Characters.of(characterId).skills()) {
 				SkillDefinition def = Skills.definition(skillId);
-				int level = automaticLevel(state.level, def);
+				int level = automaticLevel(points, def);
 				if (level > 0) {
 					state.skills.put(skillId, level);
 					state.paid.put(skillId, 0);

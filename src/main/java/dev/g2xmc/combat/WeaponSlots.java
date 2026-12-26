@@ -274,6 +274,7 @@ public final class WeaponSlots {
 			return false;
 		}
 		long now = level.getGameTime();
+		WeaponSwap.interruptShells(player, slot, gun);
 		if (!WeaponSwap.canFire(player, slot)) {
 			if (WeaponSwap.activeSlot(player) != slot) {
 				player.sendOverlayMessage(Component.literal("该武器槽未选中"));
@@ -317,6 +318,10 @@ public final class WeaponSlots {
 
 	/** Reloads the weapon in a slot from that weapon's own reserve. */
 	public static boolean reload(ServerPlayer player, int slot) {
+		return reload(player, slot, false);
+	}
+
+	static boolean reload(ServerPlayer player, int slot, boolean singleShell) {
 		if (dev.g2xmc.skill.TenKit.blocksReload(player, slot)
 				|| dev.g2xmc.skill.YukKit.restricted(player)) return false;
 		if (EmergencyTreatment.busy(player) || CombatEating.isEating(player)) return false;
@@ -337,7 +342,7 @@ public final class WeaponSlots {
 		}
 		// The slot is passed down: the sidearm slot's reserve never depletes, and a
 		// gun listed as unlimited in economy.json ignores its reserve entirely.
-		boolean reloaded = WeaponActions.reload(level, player, gun, def, slot);
+		boolean reloaded = WeaponActions.reload(level, player, gun, def, slot, singleShell);
 		if (reloaded) {
 			CombatSyncPayload.send(player);
 		}

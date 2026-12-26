@@ -16,7 +16,7 @@ import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
 import org.lwjgl.glfw.GLFW;
 
-/** Read-only machine-container workstation screen (D123/D130/D131). */
+/** Two mirrored inventories. Explicit transfers do not share the destruction action. */
 public final class DisassemblyScreen extends AbstractContainerScreen<DisassemblyMenu> {
 	private static final int PANEL_W = DisassemblyLayout.PANEL_W;
 	private static final int PANEL_H = DisassemblyLayout.PANEL_H;
@@ -26,12 +26,24 @@ public final class DisassemblyScreen extends AbstractContainerScreen<Disassembly
 	private static final int FACE = 0xF5151B20;
 	private static final int TRACK = 0xFF384349;
 	private int lastRequestTick = -100;
+	private boolean showPack;
+
+	private int packX() { return panelX() + (width >= 438 ? PANEL_W + 12 : 0); }
+	private boolean packOnly() { return width < 438 && showPack; }
+	private int packAt(double x, double y) {
+		if (width < 438 && !showPack) return -1;
+		for (int i = 0; i < 36; i++) {
+			if (StationArt.over(x, y, packX() + 17 + i % 9 * 20,
+					panelY() + 53 + i / 9 * 20 + (i >= 27 ? 8 : 0), 16, 16)) return (i + 9) % 36;
+		}
+		return -1;
+	}
 
 	public DisassemblyScreen(DisassemblyMenu menu, Inventory inventory, Component title) {
 		super(menu, inventory, title);
 	}
 
-	private int panelX() { return (width - PANEL_W) / 2; }
+	private int panelX() { return (width - (width >= 438 ? PANEL_W * 2 + 12 : PANEL_W)) / 2; }
 	private int panelY() { return (height - PANEL_H) / 2; }
 	private int slotX(int i) { return panelX() + 16 + i % 9 * 20; }
 	private int slotY(int i) { return panelY() + (i < 9 ? 120 : 52 + (i - 9) / 9 * 20); }
@@ -75,20 +87,46 @@ public final class DisassemblyScreen extends AbstractContainerScreen<Disassembly
 	@Override
 	public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
 		int px = panelX(), py = panelY();
-		g.fill(0, 0, width, height, 0x8E060B10);
+		StationArt.backdrop(g, width, height);
 		if (!fitsPanel()) {
 			g.text(font, clip(Component.translatable("menu.g2xmc.disassembly.small"), width - 8),
 					4, height / 2, INK, false);
 			return;
 		}
-		g.fill(px, py, px + PANEL_W, py + PANEL_H, FACE);
+		StationArt.panel(g, px, py, PANEL_W, PANEL_H, 0xFF301F21);
+		if (py >= 30) {
+			StationArt.title(g, font, "02  /  DISASSEMBLY", "物品拆解", px, py - 28, PANEL_W);
+		}
+		if (width < 438) {
+			StationArt.button(g, font, showPack ? "返回拆解机" : "从背包放入", px, py + PANEL_H + 3, PANEL_W, 16,
+					StationArt.over(mouseX, mouseY, px, py + PANEL_H + 3, PANEL_W, 16), true);
+		}
+		if (width >= 438 || showPack) {
+			int rx = packX();
+			StationArt.panel(g, rx, py, PANEL_W, PANEL_H, StationArt.PANEL);
+			StationArt.title(g, font, "INVENTORY", "随身背包   /   点击放入可拆物", rx + 15, py + 10, PANEL_W - 20);
+			for (int i = 0; i < 36; i++) {
+				int x = rx + 17 + i % 9 * 20, y = py + 53 + i / 9 * 20 + (i >= 27 ? 8 : 0);
+				var item = menu.getSlot(DisassemblyMenu.SLOTS + (i + 9) % 36).getItem();
+				StationArt.cell(g, x, y, dev.g2xmc.player.RecycleAmount.of(item) > 0 ? AMBER : StationArt.LINE);
+				if (item.isEmpty()) continue;
+				g.item(item, x, y);
+				g.itemDecorations(font, item, x, y);
+				if (StationArt.over(mouseX, mouseY, x, y, 16, 16)) g.setTooltipForNextFrame(font, item, mouseX, mouseY);
+			}
+		}
+		if (packOnly()) return;
+		int next = -1;
+		for (int i = 0; i < DisassemblyMenu.SLOTS; i++) {
+			if (dev.g2xmc.player.RecycleAmount.of(stack(i)) > 0) { next = i; break; }
+		}
 		g.fill(px, py, px + 3, py + 14, AMBER);
 		g.fill(px + 8, py + 17, px + PANEL_W - 8, py + 18, TRACK);
 		g.text(font, clip(title, PANEL_W - 18), px + 9, py + 6, INK, false);
 		int hover = slotAt(mouseX, mouseY);
 		for (int i = 0; i < DisassemblyMenu.SLOTS; i++) {
 			int sx = slotX(i), sy = slotY(i);
-			int border = i == hover ? INK : TRACK;
+			int border = i == hover ? INK : i == next ? AMBER : 0xFF73474A;
 			g.fill(sx, sy, sx + 19, sy + 19, border);
 			g.fill(sx + 1, sy + 1, sx + 18, sy + 18, 0xFF20282D);
 			ItemStack item = stack(i);
@@ -99,11 +137,13 @@ public final class DisassemblyScreen extends AbstractContainerScreen<Disassembly
 		}
 		boolean hoverAction = actionAt(mouseX, mouseY);
 		g.fill(actionX(), actionY(), actionX() + actionW(), actionY() + actionH(),
-				hoverAction ? INK : AMBER);
+				next < 0 ? SUB : hoverAction ? INK : 0xFFEBA094);
 		Component action = Component.translatable("menu.g2xmc.disassembly.action");
+		if (next >= 0) action = Component.literal("拆解 1 件   /   基础 +" + dev.g2xmc.player.RecycleAmount.of(stack(next)));
 		g.text(font, clip(action, actionW() - 4),
 				actionX() + (actionW() - font.width(action)) / 2, actionY() + 5, FACE, false);
 		Component status = statusMessage();
+		if (status == null) status = Component.literal("点击取回整组   /   金框为下一件");
 		if (status != null) {
 			g.text(font, clip(status, PANEL_W - 32), actionX(), panelY() + 148, SUB, false);
 		}
@@ -133,9 +173,16 @@ public final class DisassemblyScreen extends AbstractContainerScreen<Disassembly
 			return true;
 		}
 		if (!fitsPanel() || event.button() != 0) return true;
-		if (actionAt(event.x(), event.y()) && !doubleClick) {
-			send();
+		if (doubleClick) return true;
+		if (width < 438 && StationArt.over(event.x(), event.y(), panelX(), panelY() + PANEL_H + 3, PANEL_W, 16)) {
+			showPack = !showPack;
+			return true;
 		}
+		int pack = packAt(event.x(), event.y());
+		int index = pack >= 0 ? DisassemblyMenu.SLOTS + pack : packOnly() ? -1 : slotAt(event.x(), event.y());
+		if (index >= 0 && minecraft.gameMode != null && menu.getSlot(index).hasItem()) {
+			minecraft.gameMode.handleInventoryButtonClick(menu.containerId, index);
+		} else if (!packOnly() && actionAt(event.x(), event.y())) send();
 		return true;
 	}
 

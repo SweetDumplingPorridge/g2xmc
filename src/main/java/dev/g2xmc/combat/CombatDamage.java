@@ -64,18 +64,17 @@ public final class CombatDamage {
 		if (source.is(DamageTypeTags.BYPASSES_INVULNERABILITY)) {
 			return true;
 		}
-		// Hazards stay vanilla (see the class comment).
-		if (source.getEntity() == null && source.getDirectEntity() == null) {
-			return true;
+		boolean hazard = source.getEntity() == null && source.getDirectEntity() == null;
+		// Hazards have already been scaled in ServerPlayer.hurtServer.
+		if (KitTools.is(player, "mmj") && MmjKit.guarding(player)) {
+			MmjKit.guardDamage(player, hazard ? amount : (float) (amount * DamagePipeline.incomingDamageMultiplier(player)));
+			return false;
 		}
+		if (hazard) return true;
 		if (KitRuntime.invulnerable(player, source)) {
 			return false;
 		}
 		if (KitTools.is(player, "res") && ResKit.smoke(player)) {
-			return false;
-		}
-		if (KitTools.is(player, "mmj") && MmjKit.guarding(player)) {
-			MmjKit.guardDamage(player, (float) (amount * DamagePipeline.incomingDamageMultiplier(player)));
 			return false;
 		}
 

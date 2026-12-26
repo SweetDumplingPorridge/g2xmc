@@ -38,6 +38,12 @@ public final class Hitscan {
 	public static final ResourceKey<DamageType> AP_DAMAGE_TYPE = ResourceKey.create(
 			Registries.DAMAGE_TYPE, G2xmc.id("gunshot_ap"));
 
+	private static double falloff(double distance, double effective, double max, double minimum) {
+		if (distance <= effective) return 1;
+		if (max <= effective) return minimum;
+		return 1.0 - Math.clamp((distance - effective) / (max - effective), 0, 1) * (1.0 - minimum);
+	}
+
 	private Hitscan() {
 	}
 
@@ -97,8 +103,9 @@ public final class Hitscan {
 		ServerLevel level = (ServerLevel) player.level();
 		Vec3 eye = player.getEyePosition();
 		Vec3 look = applySpread(player, player.getLookAngle(), spreadDegrees);
-		Vec3 end = level.clip(new ClipContext(eye, eye.add(look.scale(maxRange)),
-				ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player)).getLocation();
+		var blockHit = level.clip(new ClipContext(eye, eye.add(look.scale(maxRange)),
+				ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player));
+		Vec3 end = blockHit.getLocation();
 
 		// Broad phase only: the inflated box may include entities the ray never
 		// crosses, so the hit test below decides. Keeping the inflation means a
@@ -146,16 +153,7 @@ public final class Hitscan {
 			double multiplier = CriticalHit.multiplier(crit, backstab, CriticalHit.critDamageBonus(player) + critDamage
 					+ dev.g2xmc.talent.TalentModifiers.effect(player, "s12_shooting_Crit_DMG_gain%"));
 			double hitDistance = Math.sqrt(nearest);
-			double falloff = 1.0;
-			if (hitDistance > effectiveRange) {
-				if (maxRange <= effectiveRange) {
-					falloff = farFalloffMin;
-				} else {
-					double t = Math.max(0.0, Math.min(1.0,
-							(hitDistance - effectiveRange) / (maxRange - effectiveRange)));
-					falloff = 1.0 - t * (1.0 - farFalloffMin);
-				}
-			}
+			double falloff = falloff(hitDistance, effectiveRange, maxRange, farFalloffMin);
 			float dealt = dev.g2xmc.skill.NueKit.againstBoss(player, target,
 					(float) (damage * multiplier * falloff));
 			boolean landed = applyDamage(level, player, target, dealt, armourPierce);
@@ -171,6 +169,9 @@ public final class Hitscan {
 			G2xmc.LOGGER.debug("hitscan hit {} crit={} (weak={}) backstab={} x{} = {}",
 					target.getName().getString(), crit, weakPoint, backstab, multiplier,
 					damage * multiplier);
+		} else {
+			dev.g2xmc.block.NecromorphSpawnerBlockEntity.strike(player, blockHit,
+					damage * falloff(eye.distanceTo(end), effectiveRange, maxRange, farFalloffMin));
 		}
 
 		// Tracer particles from the muzzle towards the aim point.

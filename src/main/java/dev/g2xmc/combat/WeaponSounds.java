@@ -18,7 +18,7 @@ public final class WeaponSounds {
 	private WeaponSounds() {}
 
 	public enum Skill {
-		ULTRA("ultra_burst", .86f), CHARGE("laser_charge", .62f), BEAM("laser_fire", .73f), EXO("exo_fire", .64f),
+		SPELL_CHARGE("ultra_charge", .86f), ULTRA("ultra_burst", .86f), CHARGE("laser_charge", .62f), BEAM("laser_fire", .73f), EXO("exo_fire", .64f),
 		RACK("slide_release", .66f);
 		private final SoundEvent event;
 		private final float volume;

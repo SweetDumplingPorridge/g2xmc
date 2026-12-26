@@ -115,7 +115,7 @@ public final class TenKit {
 			endUltimate(player, state);
 		}
 		if (state.qSegmentsRemaining > 0 && now >= state.qNextTick) {
-			int interval = Math.max(1, tuneInt("ten.q.interval_ticks", 24));
+			int interval = Math.max(1, tuneInt("ten.q.interval_ticks", 4));
 			while (state.qSegmentsRemaining > 0 && now >= state.qNextTick) {
 				boolean last = state.qSegmentsRemaining == 1;
 				pulseOpenSky(player, last);
@@ -396,8 +396,8 @@ public final class TenKit {
 	}
 
 	private static void beginOpenSky(ServerPlayer player, State state, long now) {
-		int segments = Math.max(1, (int) Math.round(tune("ten.q.segments", 3.0)));
-		int interval = Math.max(1, tuneInt("ten.q.interval_ticks", 24));
+		int segments = Math.max(1, (int) Math.round(tune("ten.q.segments", 12.0)));
+		int interval = Math.max(1, tuneInt("ten.q.interval_ticks", 4));
 		pulseOpenSky(player, segments == 1);
 		state.qSegmentsRemaining = segments - 1;
 		state.qNextTick = now + interval;

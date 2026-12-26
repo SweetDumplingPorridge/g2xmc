@@ -179,7 +179,7 @@ public final class CombatInteractionLock {
 	/**
 	 * Closes a non-backpack container that was already open when combat began.
 	 * Packet handlers reject new clicks, but they never run if the player simply
-	 * keeps the stale screen open. The combat backpack is the sole exception.
+	 * keeps the stale screen open. Keep the same field menus as the packet handler.
 	 */
 	static void enforceNoVanillaMenu(ServerPlayer player) {
 		if (!CombatHandPolicy.isManagedPlayer(player)
@@ -187,7 +187,7 @@ public final class CombatInteractionLock {
 			return;
 		}
 		if (CombatContainerPolicy.allowsServerMenu(true, stanceOf(player),
-				player.containerMenu instanceof CombatBackpackMenu)) {
+				CombatContainerPolicy.fieldMenu(player.containerMenu))) {
 			return;
 		}
 		player.closeContainer();

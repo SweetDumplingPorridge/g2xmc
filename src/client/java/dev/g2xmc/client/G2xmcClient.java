@@ -63,6 +63,7 @@ public final class G2xmcClient implements ClientModInitializer {
 		dev.g2xmc.client.screen.MemberStationScreen.register();
 		MemberSwitchDebug.init();
 		MenuScreens.register(dev.g2xmc.equipment.GearBackpackMenu.TYPE, dev.g2xmc.client.screen.GearBackpackScreen::new);
+		MenuScreens.register(dev.g2xmc.block.AmmoMenu.TYPE, dev.g2xmc.client.screen.AmmoScreen::new);
 		MenuScreens.register(dev.g2xmc.equipment.GearMenu.TYPE, dev.g2xmc.client.screen.GearScreen::new);
 		ClientVanillaArmorEntryNetwork.register();
 		ClientAttachments.ensureInit();
@@ -149,7 +150,8 @@ public final class G2xmcClient implements ClientModInitializer {
 
 		ClientPlayNetworking.registerGlobalReceiver(dev.g2xmc.net.CombatResourcesPayload.TYPE,
 				(payload, context) -> context.client().execute(() -> ClientCombat.applyResources(
-						payload.stamina(), payload.staminaMax(), payload.shield(), payload.shieldEnabled(), payload.arc(), payload.shieldPercent())));
+						payload.stamina(), payload.staminaMax(), payload.shield(), payload.shieldEnabled(), payload.arc(), payload.shieldPercent(),
+						payload.painPercent(), payload.guarding())));
 
 		ClientPlayNetworking.registerGlobalReceiver(WeaponHudPayload.TYPE, (payload, context) ->
 				context.client().execute(() -> ClientCombat.applyWeaponHud(payload)));
@@ -171,6 +173,7 @@ public final class G2xmcClient implements ClientModInitializer {
 
 		DangerZoneRenderer.init();
 		CameraFlash.init();
+		Flashlight.init();
 		WindStreaks.init();
 		SkillEffects.init();
 		net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientEntityEvents.ENTITY_UNLOAD.register(

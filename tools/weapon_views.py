@@ -8,7 +8,7 @@ PALETTE = {
     'metal': 'polished_deepslate', 'alloy': 'polished_andesite', 'chrome': 'iron_block',
     'tan': 'brown_mushroom_block', 'sand': 'stripped_birch_log', 'brass': 'raw_gold_block',
     'walnut': 'stripped_dark_oak_log', 'amber': 'orange_concrete', 'dot': 'sea_lantern',
-    'glass': 'cyan_terracotta', 'blue': 'blue_terracotta', 'olive': 'green_terracotta',
+    'glass': 'cyan_terracotta', 'blue': 'blue_terracotta', 'olive': 'green_terracotta', 'shell': 'red_concrete',
 }
 
 
@@ -302,6 +302,31 @@ def exosuit():
     m.write('exosuit')
 
 
+def shell():
+    m = Model()
+    m.round('shell', 5.8, 9.6, 8, 1.65)
+    m.round('brass', 9.6, 10.4, 8, 1.8)
+    m.round('brass', 10.4, 10.65, 8, 2.0)
+    m.write('shell')
+
+
+def guard():
+    # A rimmed riot shield with an open vision slot, raised by the guard cue.
+    m = Model()
+    b = m.block
+    b('ink', 6, 8, -6, 11, 16)
+    b('steel', 5.7, 6, -4.8, 10, 14)
+    b('ink', 6, 8, 16, 19, 16)
+    for x in (1, 15):
+        b('metal', 5.8, 8.2, -5, 18, 2, x)
+        b('alloy', 5.6, 5.8, 11, 16, 1, x)
+        b('dot', 5.45, 5.6, 7, 10, .45, x)
+    b('glass', 5.55, 5.7, 1, 3, 12)
+    b('dot', 5.5, 5.6, 1.6, 2.4, 5)
+    b('metal', 8, 11, 4, 10, 2)
+    m.write('guard')
+
+
 def melee_views():
     # All grips lie at the hand origin. Blades and prongs point along -Z.
     for name in ('sword', 'trident', 'melee'):
@@ -344,4 +369,6 @@ if __name__ == '__main__':
     long_guns()
     rangefinder()
     melee_views()
+    guard()
+    shell()
     exosuit()

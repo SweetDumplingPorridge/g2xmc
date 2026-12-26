@@ -24,6 +24,7 @@ public final class MotionView {
 	}
 	private Pulse fire, reload, roll, slide, intro, melee, sight;
 	private String strike = "";
+	private int combo;
 	private boolean emptyReload, leftShot, aimed;
 	private float sightFrom;
 	private boolean casting, spinning;
@@ -40,7 +41,28 @@ public final class MotionView {
 
 	public record Frame(String weapon, float kick, float reload, float roll, float slide,
 			boolean spinning, float spin, float dashYaw, float intro, float aim, float rack,
-			float reloadProgress, String strike, float swing, boolean leftShot, String scene, float age, int sceneTicks) {
+			float reloadProgress, String strike, float swing, int combo, boolean leftShot, String scene, float age, int sceneTicks) {
+		public float pump() {
+			if (!"shotgun".equals(weapon) || kick <= 0) return 0;
+			return (float) Math.sin(Math.PI * Math.clamp((1 - Math.sqrt(kick) - .2) / .8, 0, 1));
+		}
+		public boolean plant() { return MotionCuePayload.PLANT.equals(strike); }
+		public float windup() {
+			float t = Math.clamp(swing / .30f, 0f, 1f);
+			return t * t * (3 - 2 * t) * (1 - cut());
+		}
+		public boolean jab() { return MotionCuePayload.JAB.equals(strike); }
+		public boolean elbow() { return MotionCuePayload.ELBOW.equals(strike); }
+		public boolean escape() { return MotionCuePayload.RES_ESCAPE.equals(scene); }
+		public boolean rocket() { return MotionCuePayload.RES_ROCKET.equals(scene); }
+		public float castPhase() { return Math.clamp(age / Math.max(1, sceneTicks), 0f, 1f); }
+		public boolean guard() { return MotionCuePayload.GUARD.equals(scene); }
+		public float cut() {
+			float t = Math.clamp((swing - .30f) / .30f, 0f, 1f);
+			return t * t * (3 - 2 * t);
+		}
+		public float weight() { return (float) Math.sin(Math.PI * swing); }
+		public float direction() { return combo == 1 ? -1 : 1; }
 		public boolean photo() { return MotionCuePayload.PHOTO_POSE.equals(scene); }
 		public boolean finishing() { return MotionCuePayload.TEN_FINISH.equals(scene); }
 		public boolean boosted() { return MotionCuePayload.TEN_BOOST.equals(scene); }
@@ -60,7 +82,10 @@ public final class MotionView {
 		public float leftKick() { return leftShot ? kick : 0; }
 		public boolean paired() { return suit() || sweep() || finishing() || weapon.equals("revolve") || strike.equals(MotionCuePayload.GUN_KATA); }
 		public String heldModel() {
+			if (jab() || plant()) return "";
+			if (guard()) return "guard";
 			if (suit()) return "exosuit";
+			if (weapon.equals("light_pistol_open") && rack > 0 && reloadProgress > .91f) return "light_pistol";
 			if (sweep() || finishing()) return "revolve";
 			if (laser() || photo()) return "";
 			return switch (strike) {
@@ -106,7 +131,7 @@ public final class MotionView {
 		switch (cue.action()) {
 			case MotionCuePayload.FIRE, MotionCuePayload.HIGH_SPEED_PHOTO -> {
 				view.reload = null;
-				view.fire = new Pulse(now, 6);
+				view.fire = new Pulse(now, "shotgun".equals(view.weapon) ? 12 : 6);
 				view.leftShot = "revolve".equals(view.weapon) && !view.leftShot;
 				boolean ultimate = MotionCuePayload.HIGH_SPEED_PHOTO.equals(cue.action());
 				if (!MotionCuePayload.EXO.equals(view.scene) && (ultimate || "camera".equals(view.weapon)) && level.getEntity(cue.entityId()) instanceof Player player) {
@@ -118,7 +143,8 @@ public final class MotionView {
 				view.garden.add(new Vine(cue.center(), now, cue.ticks()));
 			}
 			case MotionCuePayload.WITHER -> view.garden.clear();
-			case MotionCuePayload.CAST, MotionCuePayload.PHOTO_POSE, MotionCuePayload.WIND, MotionCuePayload.TEN_INTRO, MotionCuePayload.CAST_END,
+			case MotionCuePayload.RES_ESCAPE, MotionCuePayload.RES_ROCKET,
+					MotionCuePayload.GUARD, MotionCuePayload.CAST, MotionCuePayload.PHOTO_POSE, MotionCuePayload.WIND, MotionCuePayload.TEN_INTRO, MotionCuePayload.CAST_END,
 					MotionCuePayload.TEN_SWEEP, MotionCuePayload.TEN_FINISH, MotionCuePayload.TEN_BOOST,
 					MotionCuePayload.CHARGE, MotionCuePayload.BEAM,
 					MotionCuePayload.RECOVER, MotionCuePayload.EXO -> {
@@ -141,7 +167,10 @@ public final class MotionView {
 				view.emptyReload = MotionCuePayload.EMPTY_RELOAD.equals(cue.action());
 				view.reload = action;
 			}
-			case MotionCuePayload.SWORD, MotionCuePayload.TRIDENT, MotionCuePayload.MELEE, MotionCuePayload.GUN_KATA -> {
+			case MotionCuePayload.PLANT, MotionCuePayload.JAB, MotionCuePayload.ELBOW, MotionCuePayload.SWORD,
+					MotionCuePayload.TRIDENT, MotionCuePayload.MELEE, MotionCuePayload.GUN_KATA -> {
+				view.combo = view.melee != null && view.strike.equals(cue.action())
+						&& now - view.melee.start() <= view.melee.ticks() + 11 ? (view.combo + 1) % (cue.action().equals(MotionCuePayload.JAB) ? 2 : 3) : 0;
 				view.melee = action;
 				view.strike = cue.action();
 			}
@@ -177,14 +206,15 @@ public final class MotionView {
 		float kick = 1 - progress(view.fire, time);
 		float r = progress(view.reload, time);
 		float reload = (float) Math.sin(Math.PI * Math.min(1, r / (view.emptyReload ? .83f : 1f)));
-		float rack = view.emptyReload ? (float) Math.sin(Math.PI * Math.clamp((r - .76f) / .24f, 0f, 1f)) : 0;
+		float rack = view.emptyReload && !"camera".equals(view.weapon) && !"revolve".equals(view.weapon)
+				? Math.clamp(Math.min((r - .67f) / .13f, (1 - r) / .085f), 0f, 1f) : 0;
 		float swing = progress(view.melee, time);
 		float slide = progress(view.slide, time);
 		return new Frame(view.weapon, kick * kick, reload, progress(view.roll, time),
 				Math.min(1, Math.min(slide, 1 - slide) * 6), view.spinning,
 				view.spinning ? (float) ((time - view.spinStart) * 120) : 0,
 				view.dashYaw, progress(view.intro, time), view.aimAt(time) * (1 - reload),
-				rack, r, swing < 1 ? view.strike : "", swing, view.leftShot,
+				rack, r, swing < 1 ? view.strike : "", swing, view.combo, view.leftShot,
 				view.scene, (float) (time - view.spinStart), view.sceneTicks);
 	}
 

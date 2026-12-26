@@ -28,6 +28,11 @@ public final class ClientCombat {
 	private static boolean shieldEnabled;
 	private static int arc, shieldPercent;
 	private static boolean resourcesKnown;
+	private static int pain;
+	private static boolean guarding;
+
+	public static int painPercent() { return pain; }
+	public static boolean guarding() { return guarding; }
 
 	public static final int RESERVE_UNLIMITED = WeaponHudPayload.RESERVE_UNLIMITED;
 	public static final int RESERVE_UNKNOWN = WeaponHudPayload.RESERVE_UNKNOWN;
@@ -102,12 +107,12 @@ public final class ClientCombat {
 
 	/** Applies the optional resource companion; ignored for a stale packet after exit. */
 	public static void applyResources(float staminaValue, float staminaMaxValue, float shieldValue) {
-		applyResources(staminaValue, staminaMaxValue, shieldValue, false, 0, 0);
+		applyResources(staminaValue, staminaMaxValue, shieldValue, false, 0, 0, 0, false);
 	}
 
 	/** Applies the optional resource companion including the generator enabled flag. */
 	public static void applyResources(float staminaValue, float staminaMaxValue, float shieldValue,
-			boolean shieldEnabledValue, int angle, int percent) {
+			boolean shieldEnabledValue, int angle, int percent, int painValue, boolean raised) {
 		if (!active) {
 			return;
 		}
@@ -120,6 +125,8 @@ public final class ClientCombat {
 		shieldEnabled = shieldEnabledValue;
 		arc = angle;
 		shieldPercent = percent;
+		pain = painValue;
+		guarding = raised;
 		resourcesKnown = true;
 	}
 
@@ -130,6 +137,8 @@ public final class ClientCombat {
 		shield = 0.0F;
 		shieldEnabled = false;
 		resourcesKnown = false;
+		pain = 0;
+		guarding = false;
 	}
 
 	/** Read-only reserve: finite rounds, unlimited, unknown, or not applicable. */

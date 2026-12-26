@@ -105,11 +105,16 @@ public final class CombatInput {
 		// so the local vault decision and the server input packet see the same edge.
 		KeyMapping jump = KEYS.get(Action.JUMP);
 		return new Input(old.forward(), old.backward(), old.left(), old.right(),
-				clicked(jump) || jump.isDown(), KEYS.get(Action.CROUCH).isDown(), KEYS.get(Action.SPRINT).isDown());
+				clicked(jump) || jump.isDown() || (old.jump() && jump.same(Minecraft.getInstance().options.keyJump)),
+				KEYS.get(Action.CROUCH).isDown(), KEYS.get(Action.SPRINT).isDown());
 	}
 
 	private static void send(int action, int slot) {
 		ClientPlayNetworking.send(new CombatActionPayload(action, slot));
+	}
+
+	public static void requestVault() {
+		if (ready) send(CombatActionPayload.VAULT, 0);
 	}
 
 	public static boolean scroll(double y) {
@@ -154,6 +159,10 @@ public final class CombatInput {
 				}
 				continue;
 			}
+			if (!first && action == Action.MELEE && key.isDown() && "res".equals(ClientProfile.active())
+					&& ClientCombat.weaponVisual(slot) == null) {
+				send(CombatActionPayload.MELEE, 0);
+			}
 			if (!first) continue;
 			switch (action) {
 				case PRIMARY, SECONDARY, SIDEARM -> send(CombatActionPayload.SELECT,
@@ -164,6 +173,8 @@ public final class CombatInput {
 				case HOLSTER -> send(CombatActionPayload.HOLSTER, 0);
 				case SKILL, ULTIMATE -> ClientPlayNetworking.send(new SkillCastPayload(action == Action.SKILL ? 0 : 1));
 				case BACKPACK -> CombatBackpackInput.open(client);
+				case LIGHT -> Flashlight.toggle(client.player);
+				case VAULT -> send(CombatActionPayload.VAULT, 0);
 				case MEDICINE -> send(CombatActionPayload.MEDICINE, 0);
 				case FOOD -> send(CombatActionPayload.FOOD, 0);
 				case TALENT -> TalentScreen.open();
@@ -173,9 +184,14 @@ public final class CombatInput {
 							&& hit.getEntity() instanceof net.minecraft.world.entity.player.Player target) {
 						var speed = target.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MOVEMENT_SPEED);
 						use = speed != null && speed.hasModifier(dev.g2xmc.combat.Downed.SLOW_ID);
-					} else if (slot < 0 && client.level != null && client.hitResult instanceof BlockHitResult hit
+					} else if (client.level != null && client.hitResult instanceof BlockHitResult hit
 							&& hit.getType() == HitResult.Type.BLOCK) {
-						use = CombatInteractionPolicy.isDevice(client.level.getBlockState(hit.getBlockPos()));
+						var state = client.level.getBlockState(hit.getBlockPos());
+						if (dev.g2xmc.combat.CombatContainerPolicy.searchable(state)) {
+							send(CombatActionPayload.SEARCH, 0);
+						} else {
+							use = slot < 0 && CombatInteractionPolicy.isDevice(state);
+						}
 					}
 				}
 				case SIDE -> ShoulderCamera.swap();

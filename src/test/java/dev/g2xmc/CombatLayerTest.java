@@ -116,7 +116,7 @@ class CombatLayerTest {
 		var result = DamagePipeline.apply(
 				input(0, 1.0, true, 1.0, 0.0, false, 0, 0, 1.0, 1.0, 0, 10), 10.0);
 		assertFalse(result.dodged(), "an attack from behind must not be dodged");
-		assertEquals(7.0, result.healthDamage(), EPSILON);
+		assertEquals(10.0, result.healthDamage(), EPSILON);
 	}
 
 	@Test
@@ -126,7 +126,7 @@ class CombatLayerTest {
 				input(10, 1.25, true, 0.0, 1.0, true, 0, 0, 1.0, 1.0, 0, 10, false), 20.0);
 		assertEquals(12.5, control.absorbedByShield(), EPSILON);
 		assertEquals(10.0, control.shieldCost(), EPSILON);
-		assertEquals(5.25, control.healthDamage(), 1e-9);
+		assertEquals(7.5, control.healthDamage(), 1e-9);
 
 		// Same hit with break protection on: the shield empties and the overflow is waived.
 		var protectedResult = DamagePipeline.apply(
@@ -147,7 +147,7 @@ class CombatLayerTest {
 		assertEquals(0.0, result.armourOverflow(), EPSILON);
 		assertEquals(5.0, result.fleshDamage(), EPSILON);
 		assertEquals(1.5, result.painAdded(), EPSILON);
-		assertEquals(3.5, result.healthDamage(), EPSILON);
+		assertEquals(5.0, result.healthDamage(), EPSILON);
 	}
 
 	@Test
@@ -157,7 +157,7 @@ class CombatLayerTest {
 				input(0, 1.0, true, 0.0, 1.0, true, 0.5, 100, 2.0, 1.0, 0, 10), 10.0);
 		assertEquals(2.5, result.armourConsumed(), EPSILON);
 		assertEquals(5.0, result.fleshDamage(), EPSILON);
-		assertEquals(3.5, result.healthDamage(), 1e-9, "the 30% deferral still applies");
+		assertEquals(5.0, result.healthDamage(), 1e-9, "pain buildup must not reduce damage");
 	}
 
 	@Test
@@ -168,7 +168,7 @@ class CombatLayerTest {
 		assertEquals(2.0, result.armourConsumed(), EPSILON);
 		assertEquals(3.0, result.armourOverflow(), EPSILON);
 		assertEquals(8.0, result.fleshDamage(), EPSILON);
-		assertEquals(5.6, result.healthDamage(), 1e-9);
+		assertEquals(8.0, result.healthDamage(), 1e-9);
 	}
 
 	@Test
@@ -176,7 +176,7 @@ class CombatLayerTest {
 		var result = DamagePipeline.apply(
 				input(0, 1.0, true, 0.0, 1.0, true, 0, 0, 1.0, 1.25, 0, 10), 10.0);
 		assertEquals(8.0, result.fleshDamage(), EPSILON, "magic is the flesh specialty");
-		assertEquals(5.6, result.healthDamage(), 1e-9);
+		assertEquals(8.0, result.healthDamage(), 1e-9);
 	}
 
 	@Test
@@ -184,7 +184,7 @@ class CombatLayerTest {
 		var result = DamagePipeline.apply(
 				input(0, 1.0, true, 0.0, 1.0, true, 0, 0, 1.0, 1.0, 9.9, 10.0), 5.0);
 		assertEquals(0.1, result.painAdded(), EPSILON);
-		assertEquals(4.9, result.healthDamage(), 1e-9);
+		assertEquals(5.0, result.healthDamage(), 1e-9);
 	}
 
 	@Test

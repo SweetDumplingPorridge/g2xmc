@@ -33,6 +33,65 @@ public final class CampSkillsGameTest {
 		Profiles.set(player, new PlayerProfile());
 	}
 
+	private static int expectedRank(CharacterState state) {
+		int paid = 0;
+		for (int row = 1; row <= 9; row++) {
+			int sum = 0;
+			for (var def : GameplayData.talents().values()) {
+				if (def.layer() == row) sum += state.talentLevel(def.id());
+			}
+			if (sum < 10) break;
+			paid++;
+		}
+		return paid / 3;
+	}
+
+	/** Reach a given investment using valid rows, independent of experience. */
+	public static void invest(CharacterState state, int points) {
+		state.talents.clear();
+		for (int row = 1; row <= 10 && points > 0; row++) {
+			for (int offset : new int[]{1, 4, 7, 10}) {
+				int count = Math.min(points, offset == 1 ? 1 : 3);
+				if (count == 0) break;
+				int number = (row - 1) * 12 + offset;
+				var node = GameplayData.talents().values().stream()
+						.filter(d -> d.number() == number).findFirst().orElseThrow();
+				state.talents.put(node.id(), count);
+				points -= count;
+			}
+		}
+	}
+
+	@GameTest(maxTicks = 80)
+	public void campTravelUsesLiveTerminalsAndRejectsBlockedLanding(GameTestHelper helper) {
+		ServerLevel level = helper.getLevel();
+		var server = level.getServer();
+		var saved = CampPurchases.data(server);
+		var player = helper.makeMockServerPlayerInLevel();
+		try {
+			server.getDataStorage().set(CampSavedData.TYPE, new CampSavedData());
+			BlockPos a = new BlockPos(1, 3, 1), b = new BlockPos(5, 3, 5);
+			for (var at : java.util.List.of(a, b)) helper.setBlock(at, G2Blocks.CAMP_TERMINAL);
+			var source = FacilityBindings.activate(level, helper.absolutePos(a));
+			FacilityBindings.activate(level, helper.absolutePos(b));
+			player.setPos(net.minecraft.world.phys.Vec3.atCenterOf(helper.absolutePos(a).above()));
+			helper.assertTrue(CampMenu.openFor(player, helper.absolutePos(a), source), "valid terminal");
+			var menu = (CampMenu) player.containerMenu;
+			helper.assertTrue(menu.travelCandidateCount() == 1, "exclude source from destinations");
+			int choose = menu.travelButtonId(0);
+			helper.assertFalse(menu.clickMenuButton(player, choose + 8), "reject stale destination");
+			helper.assertFalse(menu.clickMenuButton(player, choose), "no solid floor beside target");
+			helper.setBlock(b.west().below(), net.minecraft.world.level.block.Blocks.STONE);
+			helper.assertTrue(menu.clickMenuButton(player, choose), "allow a safe target");
+			helper.assertTrue(player.blockPosition().equals(helper.absolutePos(b.west())), "land beside target");
+		} finally {
+			resetPlayer(player);
+			player.discard();
+			server.getDataStorage().set(CampSavedData.TYPE, saved);
+		}
+		helper.succeed();
+	}
+
 	private static void clearUnlocks(PlayerProfile profile, int points) {
 		for (String id : Characters.ids()) {
 			CharacterState state = profile.of(id);
@@ -47,7 +106,7 @@ public final class CampSkillsGameTest {
 			CharacterState state = profile.of(characterId);
 			for (String skillId : Characters.of(characterId).skills()) {
 				int expected = skillId.endsWith("_ultimate")
-						? (state.level >= 90 ? 3 : state.level >= 60 ? 2 : state.level >= 30 ? 1 : 0) : 1;
+						? expectedRank(state) : 1;
 				helper.assertTrue(state.skills.containsKey(skillId) == (expected > 0),
 						context + ": locked skills must not have entries in the skill or payment ledger");
 				helper.assertTrue(state.skillLevel(skillId) == expected,
@@ -171,9 +230,51 @@ public final class CampSkillsGameTest {
 		PlayerProfile profile = new PlayerProfile();
 		profile.campVisited = true;
 		for (int level : new int[]{1, 29, 30, 59, 60, 89, 90, 99, 1}) {
-			for (String id : Characters.ids()) profile.of(id).level = level;
+			for (String id : Characters.ids()) {
+				profile.of(id).level = 100;
+				invest(profile.of(id), level);
+			}
 			SkillProgression.syncCampSkills(profile);
-			assertCampUnlocked(helper, profile, "level " + level);
+			assertCampUnlocked(helper, profile, "points " + level);
+			helper.assertTrue(profile.current().skillLevel("aya_ultimate") == level / 30,
+					"threshold at " + level + " invested points");
+		}
+		invest(profile.current(), 90);
+		profile.current().talents.remove("special_001");
+		profile.current().talents.put("special_109", 1);
+		SkillProgression.syncCampSkills(profile);
+		helper.assertTrue(profile.current().skillLevel("aya_ultimate") == 0,
+				"a point in row ten cannot fill an earlier gap");
+		helper.succeed();
+	}
+
+	@GameTest(maxTicks = 80)
+	public void spendingEnforcesBothCapsAndPublishesTiers(GameTestHelper helper) {
+		var player = helper.makeMockServerPlayerInLevel();
+		try {
+			var profile = Profiles.get(player);
+			profile.campVisited = true;
+			var state = profile.current();
+			state.level = 100;
+			state.skillPoints = 101;
+			for (int row = 1; row <= 9; row++) {
+				int layer = row;
+				var list = GameplayData.talents().values().stream().filter(d -> d.layer() == layer)
+						.sorted(java.util.Comparator.comparingInt(TalentDefinition::number)).toList();
+				for (int index : new int[]{0,3,3,3,4,4,4,6,6,6}) {
+					var result = dev.g2xmc.talent.TalentProgression.spend(player, list.get(index).id());
+					helper.assertTrue(result == dev.g2xmc.talent.TalentProgression.Result.SPENT, "row " + row + " node " + index + " " + result);
+					int refused = index == 0 ? 1 : index == 4 && state.talentLevel(list.get(index).id()) == 3 ? 5
+							: index == 6 && state.talentLevel(list.get(index).id()) == 3 ? 9 : -1;
+					if (refused >= 0) helper.assertTrue(dev.g2xmc.talent.TalentProgression.spend(player, list.get(refused).id())
+							== dev.g2xmc.talent.TalentProgression.Result.ROW_LIMIT, "category and row caps: " + row + "/" + refused);
+				}
+				helper.assertTrue(state.skillPoints == 101 - row * 10 && state.skillLevel(profile.active + "_ultimate") == row / 3,
+						"spend must grant just the earned tier at row " + row);
+			}
+		} finally {
+			resetPlayer(player);
+			player.discard();
 		}
 		helper.succeed();
 	}

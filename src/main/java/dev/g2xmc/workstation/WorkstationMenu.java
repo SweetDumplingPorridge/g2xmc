@@ -21,6 +21,8 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.inventory.DataSlot;
+import net.minecraft.world.inventory.SimpleContainerData;
+import dev.g2xmc.block.CommissionBoard;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -76,8 +78,11 @@ public final class WorkstationMenu extends AbstractContainerMenu {
 	private TanukiShop.Quote marketQuote;
 	private final DataSlot pageSlot = addDataSlot(DataSlot.standalone());
 	private final DataSlot pagesSlot = addDataSlot(DataSlot.standalone());
+	private final DataSlot kindSlot = addDataSlot(DataSlot.standalone());
+	private final DataSlot partsStart = addDataSlot(DataSlot.standalone());
 	private final DataSlot responseSlot = addDataSlot(DataSlot.standalone());
 	private final DataSlot quoteRevisionSlot = addDataSlot(DataSlot.standalone());
+	private final SimpleContainerData tasks = new SimpleContainerData(CommissionBoard.MAX_TASKS + 1);
 	private long sentRequest;
 	private long acceptedRequest;
 	private long lastApplyTick = -100;
@@ -99,6 +104,8 @@ public final class WorkstationMenu extends AbstractContainerMenu {
 		this.pos = pos;
 		this.block = block;
 		this.kind = kind;
+		addDataSlots(tasks);
+		kindSlot.set(kind + 1);
 		this.token = token;
 		this.entries = new SimpleContainer(PAGE_SIZE);
 		for (int i = 0; i < PAGE_SIZE; i++) {
@@ -146,12 +153,14 @@ public final class WorkstationMenu extends AbstractContainerMenu {
 	}
 
 	private void refreshPage(int requestedPage) {
+		if (kind == WEAPON) partsStart.set(dev.g2xmc.equipment.GearWorkbenchActions.size(owner));
 		marketQuote = kind == MARKET && owner != null ? TanukiShop.capture(owner) : null;
 		int count = Math.max(0, WorkstationActions.size(owner, kind));
 		int pages = pageCount(count);
 		int page = Math.max(0, Math.min(requestedPage, pages - 1));
 		for (int slot = 0; slot < PAGE_SIZE; slot++) {
 			int index = page * PAGE_SIZE + slot;
+			if (kind == BOARD && slot < tasks.getCount()) tasks.set(slot, CommissionBoard.displayProgress(owner, index));
 			entries.setItem(slot, index < count ? entryStack(index) : ItemStack.EMPTY);
 		}
 		pageSlot.set(page);
@@ -246,6 +255,13 @@ public final class WorkstationMenu extends AbstractContainerMenu {
 	public void clicked(int slot, int button, ContainerInput input, Player player) {
 		// Read-only list: all changes are server-side page or apply requests.
 	}
+
+	public int stationKind() { return kindSlot.get() - 1; }
+	public int taskProgress(int slot) {
+		return stationKind() == BOARD && slot >= 0 && slot < tasks.getCount() ? tasks.get(slot) : -1;
+	}
+
+	public int partsStart() { return partsStart.get(); }
 
 	public int page() {
 		return pageSlot.get();

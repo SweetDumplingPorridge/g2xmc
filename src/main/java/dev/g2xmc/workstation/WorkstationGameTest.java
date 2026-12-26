@@ -508,10 +508,15 @@ public final class WorkstationGameTest {
 			WeaponSwap.equip(player, 1);
 			player.setItemInHand(hand, ItemStack.EMPTY);
 			click.run();
+			helper.assertTrue(player.containerMenu instanceof dev.g2xmc.block.AmmoMenu && profile.scrap == 3,
+					"opening the press must only quote prices");
+			var press = (dev.g2xmc.block.AmmoMenu) player.containerMenu;
+			helper.assertTrue(press.clickMenuButton(player, 4), "accept the standard batch on the second card");
 			GunState stored = profile.loadout.get(1);
 			helper.assertTrue(profile.scrap == 0 && WeaponReserve.of(stored) == 6,
 					"one paid batch gives six rounds");
-			click.run();
+			helper.assertFalse(press.clickMenuButton(player, 4), "retry must require the price");
+			player.closeContainer();
 			stored = profile.loadout.get(1);
 			helper.assertTrue(profile.scrap == 0 && WeaponReserve.of(stored) == 6,
 					"no free rounds on retry");

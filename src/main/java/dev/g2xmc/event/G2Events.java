@@ -24,6 +24,9 @@ public final class G2Events {
 	public static void init() {
 		net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents.END_SERVER_TICK.register(server -> {
 			if (server.getTickCount() % 200 == 0) tickCommissions(server);
+			if (server.getTickCount() % 600 == 0) {
+				for (var player : server.getPlayerList().getPlayers()) reportThreat(player);
+			}
 		});
 		ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
 			ServerPlayer player = handler.player;
@@ -107,6 +110,7 @@ public final class G2Events {
 		// leave combat by itself.
 		ServerEntityLevelChangeEvents.AFTER_PLAYER_CHANGE_LEVEL.register((player, origin, destination) -> {
 			dev.g2xmc.skill.KitRuntime.clear(player);
+			dev.g2xmc.combat.QuickMelee.clear(player.getUUID());
 			dev.g2xmc.combat.CombatBackpack.close(player);
 		});
 
@@ -133,6 +137,16 @@ public final class G2Events {
 			if (entity instanceof dev.g2xmc.entity.NecromorphMob) {
 				ServerPlayer killer = source.getEntity() instanceof ServerPlayer player ? player : null;
 				dev.g2xmc.loot.NecromorphLoot.onDeath(level, entity, killer);
+			} else if (dev.g2xmc.combat.QuickMelee.hostile(entity)) {
+				// Vanilla hostiles earn the two first-row kill perks, without granting mod loot twice.
+				if (source.getEntity() instanceof ServerPlayer killer) {
+					int tech = dev.g2xmc.loot.NecromorphLoot.techPerKill(killer);
+					if (tech > 0) dev.g2xmc.player.Economy.add(dev.g2xmc.player.Profiles.get(killer),
+							dev.g2xmc.data.EconomyRules.Currency.TECH, tech);
+				}
+				if (entity.getKillCredit() instanceof ServerPlayer credited) {
+					dev.g2xmc.loot.S08FoodService.handleEnemyDeath(level, entity, credited);
+				}
 			}
 			// All body types participate. Kill credit is independent of the final
 			// damage source, which still governs the original ammo/tech and XP paths.
@@ -157,6 +171,21 @@ public final class G2Events {
 			// Channel 47 stays on real enemy rewards, not commission or fixed-exp buys.
 			dev.g2xmc.player.Progression.awardExp(killer, EXP_PER_KILL * multiplier);
 		});
+	}
+
+	/** MC bands for 简易索敌雷达. Only query already loaded entities, including those behind walls. */
+	public static int threatBand(ServerPlayer player) {
+		if (!player.isAlive() || player.isSpectator()
+				|| dev.g2xmc.player.Profiles.get(player).current().talentLevel("special_001") <= 0) return -1;
+		int count = player.level().getEntitiesOfClass(net.minecraft.world.entity.Mob.class,
+				player.getBoundingBox().inflate(50), mob -> mob.isAlive() && !player.isAlliedTo(mob)
+						&& mob.distanceToSqr(player) <= 2500 && dev.g2xmc.combat.QuickMelee.hostile(mob)).size();
+		return count < 3 ? 0 : count < 8 ? 1 : 2;
+	}
+
+	public static void reportThreat(ServerPlayer player) {
+		int band = threatBand(player);
+		if (band >= 0) player.sendOverlayMessage(Component.translatable("talent.g2xmc.threat." + band));
 	}
 
 	/** Check long-running sessions too. The ledger deduplicates awards by world day. */

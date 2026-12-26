@@ -16,6 +16,38 @@ abstract class CombatPoseMixin {
 		var frame = state.getData(CombatHands.POSE);
 		if (frame == null) return;
 		var model = (PlayerModel) (Object) this;
+		if (frame.escape()) {
+			float curl = (float) Math.sin(frame.castPhase() * Math.PI);
+			model.head.xRot += curl * .63f;
+			model.body.xRot = curl * .6f;
+			model.rightArm.xRot = model.leftArm.xRot = -1.72f * curl;
+			model.rightLeg.xRot = -1.99f * curl;
+			model.leftLeg.xRot = -1.47f * curl;
+			return;
+		}
+		if (frame.rocket()) {
+			float kick = (float) Math.sin(Math.PI * Math.sqrt(frame.castPhase()));
+			model.head.xRot -= kick * .18f;
+			model.body.xRot = -.40f * kick;
+			model.body.yRot = .35f * kick;
+			model.rightArm.xRot = -1.53f - .89f * kick;
+			model.leftArm.xRot = -1.38f - .71f * kick;
+			model.rightArm.yRot = -.30f;
+			model.leftArm.yRot = .63f;
+			model.leftLeg.xRot = .52f * kick;
+			model.rightLeg.xRot = -.52f * kick;
+			return;
+		}
+		if (frame.guard()) {
+			float up = Math.clamp(frame.age() / 5, 0f, 1f);
+			model.body.xRot = .14f * up;
+			model.rightArm.xRot = model.leftArm.xRot = -1.43f * up;
+			model.rightArm.yRot = -.43f;
+			model.leftArm.yRot = .43f;
+			model.rightLeg.xRot += .27f;
+			model.leftLeg.xRot -= .28f;
+			return;
+		}
 		if (frame.photo()) {
 			float rise = Math.clamp((frame.age() - 16) / 12, 0f, 1f);
 			model.rightArm.xRot = -1.22f - rise * 1.87f;
@@ -91,19 +123,67 @@ abstract class CombatPoseMixin {
 			boolean paired = frame.paired();
 			model.leftArm.xRot = paired ? pitch - .36f * frame.leftKick() : pitch + .15f + .8f * reload - .65f * frame.rack();
 			model.leftArm.yRot = model.head.yRot + (paired ? .22f : .57f);
-			model.leftArm.zRot = paired ? 0 : .12f;
+			model.leftArm.zRot = paired ? 0 : .12f + frame.rack() * .57f;
+			model.leftArm.yRot += frame.rack() * .28f;
+			if ("shotgun".equals(frame.weapon())) {
+				model.leftArm.z += 3.5f * frame.pump() + 2 * reload;
+				model.leftArm.xRot -= .55f * reload;
+				model.rightArm.zRot -= .62f * reload;
+			}
+			model.leftArm.z += frame.rack() * (float) Math.clamp((frame.reloadProgress() - .8) * 26, 0, 3);
 		} else if (tuck > .001f || slide > 0) {
 			model.leftArm.xRot = model.rightArm.xRot = -2.1f * tuck + .5f * slide;
 		}
+		if (frame.plant()) {
+			model.body.xRot = .65f * frame.weight();
+			model.rightArm.xRot = model.leftArm.xRot = -1.25f - 1.15f * frame.windup() + .94f * frame.cut();
+			model.rightArm.yRot = -.18f;
+			model.leftArm.yRot = .18f;
+			model.leftLeg.xRot = -.61f * frame.weight();
+			return;
+		}
+		if (frame.jab() || frame.elbow()) {
+			float prep = frame.windup();
+			float hit = frame.weight() * (1 - .76f * prep);
+			boolean elbow = frame.elbow();
+			float side = elbow ? 1 : frame.direction();
+			var lead = side > 0 ? model.rightArm : model.leftArm;
+			var guard = side > 0 ? model.leftArm : model.rightArm;
+			model.body.yRot = side * ((elbow ? .98f : .58f) * hit - .48f * prep);
+			model.body.xRot = .26f * hit;
+			lead.xRot = -1.09f - .49f * hit + model.head.xRot;
+			lead.yRot = -side * (elbow ? .12f + 1.13f * frame.cut() : .35f - .28f * hit);
+			lead.zRot = elbow ? -.74f * hit : 0;
+			lead.z += 2.7f * prep - hit * (elbow ? 3.4f : 4.3f);
+			guard.xRot = -1.2f + (elbow ? .46f : -.55f) * hit;
+			guard.yRot = side * .48f;
+			guard.z += hit * 2;
+			model.leftLeg.xRot = side * .49f * hit;
+			model.rightLeg.xRot = -model.leftLeg.xRot;
+			return;
+		}
 		if (!frame.strike().isEmpty()) {
-			float hit = (float) Math.sin(frame.swing() * Math.PI);
-			float sweep = (float) Math.sin((frame.swing() - .5) * Math.PI);
-			boolean thrust = frame.strike().equals("trident");
-			model.body.yRot += hit * (thrust ? .38f : -.54f * sweep);
-			model.rightArm.xRot = -1.1f - (thrust ? .55f : .95f) * hit;
-			model.rightArm.yRot = thrust ? -.25f : sweep * 1.53f;
-			model.rightArm.zRot = -.48f * hit;
-			model.leftArm.xRot = -.48f + .4f * sweep;
+			float hit = frame.weight(), side = frame.direction();
+			float sweep = (frame.cut() * 2 - 1) * side;
+			boolean pole = frame.strike().equals("trident"), heavy = frame.strike().equals("sword");
+			float twist = hit * sweep * (pole ? 1.05f : .74f);
+			model.body.yRot = twist;
+			model.body.xRot = hit * (pole ? .46f : .31f);
+			model.head.yRot -= twist * .53f;
+			model.rightArm.z += 4.6f * (float) Math.sin(twist);
+			model.leftArm.z -= 4.6f * (float) Math.sin(twist);
+			model.rightArm.xRot = -1.2f - .56f * frame.windup() + (frame.combo() == 2 ? 0 : sweep * .78f) - .48f * hit;
+			model.rightArm.yRot = sweep * 1.36f - .15f;
+			model.rightArm.zRot = -.39f * hit;
+			model.leftArm.xRot = heavy || pole ? model.rightArm.xRot + .22f : -.48f + .4f * sweep;
+			model.leftArm.yRot = heavy || pole ? model.rightArm.yRot + .92f : -.55f;
+			if (frame.roll() >= 1) {
+				float knee = pole ? (float) Math.sin(Math.PI * Math.min(frame.swing() * 2.35, 1)) : 0;
+				model.leftLeg.xRot = -.68f * hit - knee * .9f;
+				model.rightLeg.xRot = .78f * hit;
+				model.leftLeg.zRot = -.22f * hit;
+				model.rightLeg.zRot = .28f * hit;
+			}
 			if (frame.paired()) {
 				model.leftArm.xRot = -1.33f + .63f * sweep;
 				model.leftArm.yRot = -sweep * 1.1f;

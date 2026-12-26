@@ -24,10 +24,10 @@ import net.minecraft.server.network.ServerGamePacketListenerImpl;
  * empty enabled shield as recharging instead of hiding the track.
  */
 public record CombatResourcesPayload(float stamina, float staminaMax, float shield, boolean shieldEnabled,
-		int arc, int shieldPercent)
+		int arc, int shieldPercent, int painPercent, boolean guarding)
 		implements CustomPacketPayload {
 	public static final CustomPacketPayload.Type<CombatResourcesPayload> TYPE = new CustomPacketPayload.Type<>(
-			G2xmc.id("combat_resources_v2"));
+			G2xmc.id("combat_resources_v3"));
 
 	private static final Map<ServerGamePacketListenerImpl, CombatResourcesPayload> LAST_SENT = new WeakHashMap<>();
 
@@ -35,8 +35,8 @@ public record CombatResourcesPayload(float stamina, float staminaMax, float shie
 		requireAmount("stamina", stamina);
 		requireAmount("staminaMax", staminaMax);
 		requireAmount("shield", shield);
-		if (arc < 0 || arc > 360 || shieldPercent < 0 || shieldPercent > 100) {
-			throw new IllegalArgumentException("Invalid shield readout");
+		if (arc < 0 || arc > 360 || shieldPercent < 0 || shieldPercent > 100 || painPercent < 0 || painPercent > 100) {
+			throw new IllegalArgumentException("Invalid resource readout");
 		}
 	}
 
@@ -48,6 +48,8 @@ public record CombatResourcesPayload(float stamina, float staminaMax, float shie
 				buffer.writeBoolean(payload.shieldEnabled());
 				buffer.writeVarInt(payload.arc());
 				buffer.writeVarInt(payload.shieldPercent());
+				buffer.writeVarInt(payload.painPercent());
+				buffer.writeBoolean(payload.guarding());
 			},
 			buffer -> {
 				float stamina = buffer.readFloat();
@@ -58,7 +60,8 @@ public record CombatResourcesPayload(float stamina, float staminaMax, float shie
 				requireFinite("staminaMax", staminaMax);
 				requireFinite("shield", shield);
 				return new CombatResourcesPayload(stamina, staminaMax, shield, shieldEnabled,
-						PacketBounds.count(buffer, 360, "generator arc"), PacketBounds.count(buffer, 100, "shield percent"));
+						PacketBounds.count(buffer, 360, "generator arc"), PacketBounds.count(buffer, 100, "shield percent"),
+						PacketBounds.count(buffer, 100, "pain percent"), buffer.readBoolean());
 			});
 
 	/** Builds the snapshot from the authoritative pools; only meaningful in combat. */
@@ -69,7 +72,9 @@ public record CombatResourcesPayload(float stamina, float staminaMax, float shie
 				(float) CombatResources.staminaMax(player),
 				(float) CombatResources.shield(player),
 				enabled, enabled ? Math.clamp(Math.round(CombatResources.shieldArcDegrees(player)), 0, 360) : 0,
-				enabled ? Math.clamp(Math.round(100 * CombatResources.shieldFraction(player)), 0, 100) : 0);
+				enabled ? Math.clamp(Math.round(100 * CombatResources.shieldFraction(player)), 0, 100) : 0,
+				(int) Math.ceil(100 * Math.clamp(CombatResources.painFraction(player), 0, 1)),
+				dev.g2xmc.skill.MmjKit.guarding(player));
 	}
 
 	public static void sendIfChanged(ServerPlayer player, boolean active) {

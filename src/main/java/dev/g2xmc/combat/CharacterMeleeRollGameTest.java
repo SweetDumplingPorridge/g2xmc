@@ -451,6 +451,8 @@ public final class CharacterMeleeRollGameTest {
 			var late = helper.spawn(EntityTypes.ZOMBIE, 2, 2, 1);
 			float hp = player.getHealth(), ally = friend.getHealth();
 			helper.assertTrue(QuickMelee.attack(player), "F plants a thicket");
+			helper.assertTrue(mob.getHealth() == mob.getMaxHealth(), "no thorns before the casting gesture");
+			QuickMelee.tick(player, player.level().getGameTime() + 10);
 			helper.assertTrue(mob.getHealth() < mob.getMaxHealth() && mob.getDeltaMovement().z > 0,
 					"thorns hurt and push away on contact");
 			float after = mob.getHealth();
@@ -488,6 +490,7 @@ public final class CharacterMeleeRollGameTest {
 		WeaponSlots.setCombat(player, true);
 		CombatResources.refillFresh(player);
 		helper.assertTrue(QuickMelee.attack(player), "planting does not require an immediate victim");
+		QuickMelee.tick(player, player.level().getGameTime() + 10);
 		helper.runAfterDelay(101, () -> {
 			try {
 				var zombie = helper.spawn(EntityTypes.ZOMBIE, 2, 2, 4);
@@ -512,6 +515,34 @@ public final class CharacterMeleeRollGameTest {
 		player.discard();
 	}
 
+	@GameTest(maxTicks = 60)
+	public void windupSamplesAtImpactAndGuardCancelsPendingHit(GameTestHelper helper) {
+		var player = arenaPlayer(helper, "mmj", Blocks.STONE);
+		try {
+			WeaponSlots.setCombat(player, true);
+			CombatResources.refillFresh(player);
+			var enemy = helper.spawn(EntityTypes.ZOMBIE, 2, 2, 4);
+			float hp = enemy.getHealth();
+			Vec3 front = enemy.position();
+			long now = player.level().getGameTime();
+			helper.assertTrue(QuickMelee.attack(player), "windup");
+			enemy.setPos(player.position().add(0, 0, -2));
+			QuickMelee.tick(player, now + 10);
+			helper.assertTrue(enemy.getHealth() == hp, "enemy walked out of cone during windup");
+			QuickMelee.clear(player.getUUID());
+			enemy.setPos(front);
+			helper.assertTrue(QuickMelee.attack(player), "windup before guard");
+			helper.assertTrue(dev.g2xmc.skill.MmjKit.cast(player, false), "guard before impact");
+			QuickMelee.tick(player, now + 1);
+			dev.g2xmc.skill.MmjKit.clear(player);
+			QuickMelee.tick(player, now + 10);
+			helper.assertTrue(enemy.getHealth() == hp, "no deferred hit after guard ends");
+		} finally {
+			cleanup(player);
+		}
+		helper.succeed();
+	}
+
 	@GameTest(maxTicks = 80)
 	public void guardBlocksMeleeAndNormalSweepPreservesMotion(GameTestHelper helper) {
 		ServerPlayer player = freshPlayer(helper, "mmj");
@@ -530,6 +561,10 @@ public final class CharacterMeleeRollGameTest {
 			helper.assertTrue(CombatResources.stamina(player) == before, "guard refusal costs nothing");
 			dev.g2xmc.skill.MmjKit.clear(player);
 			helper.assertTrue(QuickMelee.attack(player), "normal sweep must succeed");
+			QuickMelee.tick(player, player.level().getGameTime() + 1);
+			helper.assertTrue(left.getHealth() == left.getMaxHealth() && right.getHealth() == right.getMaxHealth(),
+					"the sword must wind up first");
+			QuickMelee.tick(player, player.level().getGameTime() + 10);
 			helper.assertTrue(left.getHealth() < left.getMaxHealth() && right.getHealth() < right.getMaxHealth(),
 					"both targets in the cone must take damage");
 			helper.assertTrue(left.getDeltaMovement().equals(motion), "Momiji must not push the target");

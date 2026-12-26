@@ -47,6 +47,12 @@ abstract class CombatAvatarMixin {
 	private void g2xmc$body(AvatarRenderState state, PoseStack pose, float yaw, float scale, CallbackInfo ci) {
 		var frame = state.getData(CombatHands.POSE);
 		if (frame == null) return;
+		if (!frame.strike().isEmpty() && frame.roll() >= 1) {
+			float drive = frame.weight() * (frame.jab() ? .45f : frame.cut());
+			pose.translate(0, -.14 * drive, -.32 * drive);
+			pose.mulPose(Axis.YP.rotationDegrees((frame.cut() - .5f) * frame.direction()
+					* frame.weight() * (frame.strike().equals("trident") ? 158 : 98)));
+		}
 		if (frame.sweep()) {
 			pose.mulPose(Axis.YP.rotationDegrees(frame.turn()));
 			return;
@@ -65,10 +71,10 @@ abstract class CombatAvatarMixin {
 			pose.translate(0, .24 * lift, 0);
 			pose.mulPose(Axis.YP.rotationDegrees(-32 * lift));
 		}
-		float roll = frame.roll();
+		float roll = frame.escape() ? frame.castPhase() : frame.roll();
 		if (roll < 1) {
 			pose.translate(0, .87 - .16 * Math.sin(roll * Math.PI), 0);
-			pose.mulPose(Axis.XP.rotationDegrees(-360 * roll));
+			pose.mulPose(Axis.XP.rotationDegrees((frame.escape() ? 360 : -360) * roll));
 			pose.translate(0, -.87, 0);
 		}
 		pose.translate(0, -.59 * frame.slide(), 0);

@@ -128,6 +128,13 @@ public final class CombatBackpackMenu extends AbstractContainerMenu {
 		// This is a read-only view, not a second inventory or a vanilla click target.
 	}
 
+	public static final int EQUIP = 1;
+
+	@Override public boolean clickMenuButton(Player player, int id) {
+		return id == EQUIP && player == owner && owner != null && owner.containerMenu == this
+				&& dev.g2xmc.equipment.GearMenu.openFromBag(owner);
+	}
+
 	@Override public void removed(Player player) {
 		if (player == owner) {
 			CombatEating.menuEnded(owner, this);

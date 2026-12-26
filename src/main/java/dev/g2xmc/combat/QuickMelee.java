@@ -48,6 +48,8 @@ public final class QuickMelee {
 
 	private static final double AYA_KNOCKBACK_BASE = 0.6;
 	private static final Map<UUID, Long> READY_AT = new HashMap<>();
+	private record Strike(long impact, String actor, int slot, boolean passive) {}
+	private static final Map<UUID, Strike> WINDUPS = new HashMap<>();
 
 	private record Profile(double reach, double minFacing, int maxTargets,
 			double damageMultiplier, double cooldownMultiplier, double knockback,
@@ -173,7 +175,10 @@ public final class QuickMelee {
 	/** Cooldown in ticks, scaled from the adjusted vanilla attack interval. */
 	public static int cooldownTicks(ServerPlayer player) {
 		double delay = player.getCurrentItemAttackStrengthDelay();
-		return (int) Math.max(1, Math.round(delay * profile(player).cooldownMultiplier()));
+		double multiplier = KitTools.is(player, "res") && holdsGun(player)
+				? clamp(KitTools.tune("res.melee_gun_cooldown_multiplier", 1.25), .1, 10)
+				: profile(player).cooldownMultiplier();
+		return (int) Math.max(1, Math.round(delay * multiplier));
 	}
 
 	/**
@@ -202,15 +207,11 @@ public final class QuickMelee {
 		}
 
 		long now = level.getGameTime();
-		if (remaining(player, now) > 0) {
+		if (remaining(player, now) > 0 || WINDUPS.containsKey(player.getUUID())) {
 			return false;
 		}
 
-		Vec3 root = null;
-		if (KitTools.is(player, "yuk")) {
-			root = YukKit.vineRoot(player, reach(player));
-			if (root == null) return false;
-		}
+		if (KitTools.is(player, "yuk") && YukKit.vineRoot(player, reach(player)) == null) return false;
 		boolean free = KitTools.is(player, "mmj") && CombatRoll.consumeFreeMelee(player, now);
 		if (!free && !CombatResources.spendStamina(player,
 				ServerConfig.current().combat().melee().staminaCost(),
@@ -218,37 +219,71 @@ public final class QuickMelee {
 			player.sendOverlayMessage(Component.literal("耐力不足 — 无法近战"));
 			return false;
 		}
-		READY_AT.put(player.getUUID(), now + cooldownTicks(player));
-
-		if (root != null) {
-			YukKit.plant(player, root);
-			NoiseBus.emit(level, NoiseEvent.ofPlayer(player, NoiseKind.MOVE, 0.4));
-			return true;
-		}
-		return swing(player, level, free);
-	}
-
-	/** A roll may strike even while a previous manual swing is cooling down. */
-	static void rollStrike(ServerPlayer player) {
-		if (!KitTools.is(player, "mmj") || !CombatState.isActive(player.getUUID())
-				|| !ActionGate.canActWhileNotStunned(player) || MmjKit.guarding(player)) return;
-		swing(player, player.level(), true);
-	}
-
-	private static boolean swing(ServerPlayer player, ServerLevel level, boolean passive) {
-		Profile profile = profile(player);
-		String motion = switch (dev.g2xmc.player.Profiles.get(player).active) {
+		String actor = dev.g2xmc.player.Profiles.get(player).active;
+		String motion = switch (actor) {
 			case "mmj" -> MotionCuePayload.SWORD;
 			case "nue" -> MotionCuePayload.TRIDENT;
 			case "ten" -> MotionCuePayload.GUN_KATA;
+			case "yuk" -> MotionCuePayload.PLANT;
+			case "res" -> holdsGun(player) ? MotionCuePayload.ELBOW : MotionCuePayload.JAB;
 			default -> MotionCuePayload.MELEE;
 		};
-		MotionCuePayload.send(player, motion, Math.clamp(cooldownTicks(player), 6, 13));
+		int cooldown = cooldownTicks(player);
+		int duration = switch (motion) {
+			case MotionCuePayload.JAB -> Math.clamp(cooldown, 3, 6);
+			case MotionCuePayload.SWORD, MotionCuePayload.TRIDENT -> Math.clamp(cooldown + 4, 8, 16);
+			default -> Math.clamp(cooldown + 2, 6, 13);
+		};
+		int windup = Math.max(1, Math.round(duration * .45f));
+		READY_AT.put(player.getUUID(), now + Math.max(cooldown, windup + 2));
+		WINDUPS.put(player.getUUID(), new Strike(now + windup, actor, WeaponSwap.activeSlot(player), free));
+		MotionCuePayload.send(player, motion, duration);
+		return true;
+	}
+
+	/** Only the impact frame samples the cone, cover and current positions. Never retain a target. */
+	public static void tick(ServerPlayer player, long now) {
+		var id = player.getUUID();
+		Strike strike = WINDUPS.get(id);
+		if (strike == null) return;
+		if (!CombatState.isActive(id) || !ActionGate.canActWhileNotStunned(player)
+				|| !KitTools.is(player, strike.actor()) || WeaponSwap.activeSlot(player) != strike.slot()
+				|| ("mmj".equals(strike.actor()) && MmjKit.guarding(player))) {
+			WINDUPS.remove(id);
+			return;
+		}
+		if (now < strike.impact()) return;
+		WINDUPS.remove(id);
+		ServerLevel level = player.level();
+		dev.g2xmc.block.NecromorphSpawnerBlockEntity.strike(player,
+				player.pick(reach(player), 1, false), attackDamage(player));
+		if ("yuk".equals(strike.actor())) {
+			Vec3 root = YukKit.vineRoot(player, reach(player));
+			if (root != null) {
+				YukKit.plant(player, root);
+				NoiseBus.emit(level, NoiseEvent.ofPlayer(player, NoiseKind.MOVE, 0.4));
+			}
+			return;
+		}
+		impact(player, level, strike.passive());
+	}
+
+	/** The roll already has an entry animation. Its one automatic hit supersedes a pending attack. */
+	static void rollStrike(ServerPlayer player) {
+		if (!KitTools.is(player, "mmj") || !CombatState.isActive(player.getUUID())
+				|| !ActionGate.canActWhileNotStunned(player) || MmjKit.guarding(player)) return;
+		WINDUPS.remove(player.getUUID());
+		MotionCuePayload.send(player, MotionCuePayload.SWORD, 7);
+		impact(player, player.level(), true);
+	}
+
+	private static void impact(ServerPlayer player, ServerLevel level, boolean passive) {
+		Profile profile = profile(player);
 		List<LivingEntity> targets = findTargets(player, level, profile, passive);
 		if (targets.isEmpty()) {
 			level.playSound(null, player.blockPosition(), SoundEvents.PLAYER_ATTACK_SWEEP,
 					SoundSource.PLAYERS, 0.6f, 1.0f);
-			return true;
+			return;
 		}
 
 		for (LivingEntity target : targets) {
@@ -257,7 +292,6 @@ public final class QuickMelee {
 		level.playSound(null, player.blockPosition(), SoundEvents.PLAYER_ATTACK_STRONG,
 				SoundSource.PLAYERS, 0.8f, 1.2f);
 		NoiseBus.emit(level, NoiseEvent.ofPlayer(player, NoiseKind.MOVE, 0.4));
-		return true;
 	}
 
 	private static void hit(ServerPlayer player, ServerLevel level, LivingEntity target,
@@ -366,12 +400,14 @@ public final class QuickMelee {
 	}
 
 	public static int clear(UUID player) {
+		WINDUPS.remove(player);
 		return READY_AT.remove(player) == null ? 0 : 1;
 	}
 
 	public static int clearAll() {
 		int dropped = READY_AT.size();
 		READY_AT.clear();
+		WINDUPS.clear();
 		return dropped;
 	}
 }

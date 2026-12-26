@@ -26,18 +26,7 @@ def synth(name, duration, seed):
     def tail(rate):
         return np.exp(-t * rate)
 
-    if name == 'ultra_burst':
-        # Fast shock, pitch-diving pressure wave, and an expanding, glassy wake.
-        y = (.72 * hiss(10300) + .33 * hiss(2400)) * tail(47)
-        y += 1.32 * osc(52 + 290 * tail(27)) * tail(6)
-        y += .49 * hiss(310) * tail(3.8) + .26 * hiss(3000) * tail(5)
-        for freq in [509, 811, 1163, 2117, 3149]:
-            y += .092 * osc(freq * (1.13 - .65 * tail(6)) + 37 * osc(29)) * tail(3.4)
-        y += .13 * hiss(7200) * (1 - tail(9)) * tail(2.7)
-        for lag in (.068, .123, .206):
-            n = int(RATE * lag)
-            y[n:] += .17 * y[:-n].copy()
-    elif name in ('slide_release', 'light_pistol_reload'):
+    if name in ('slide_release', 'light_pistol_reload'):
         # Dry handling transients only. Play the release separately on confirmed empty reload.
         y = np.zeros(len(t))
         def impact(at, pitch, gain):
@@ -73,7 +62,7 @@ def synth(name, duration, seed):
 
 
 if __name__ == '__main__':
-    synth('ultra_burst', 1.34, 2133)
+    # The owner supplied ultra_charge and ultra_burst. Do not synthesize or overwrite them.
     synth('laser_charge', .50, 301)
     synth('laser_fire', .46, 302)
     synth('exo_fire', .39, 303)

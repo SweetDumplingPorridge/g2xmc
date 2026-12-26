@@ -7,6 +7,10 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.level.Level;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.network.chat.Component;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.storage.ValueInput;
@@ -24,6 +28,31 @@ public class NecromorphSpawnerBlockEntity extends BlockEntity {
 	public static final int CAP = 6;
 
 	private int cooldown = PERIOD_TICKS;
+	// MC adaptation: a few aimed hits. Never store damage on ordinary blocks or vanilla spawners.
+	public static final int DURABILITY = Math.clamp(Integer.getInteger("g2xmc.spawnerHealth", 40), 1, 100000);
+	private float integrity = DURABILITY;
+
+	/** Call only for an authoritative hit, after range, occlusion and resource checks. */
+	public static void strike(ServerPlayer player, HitResult hit, double damage) {
+		if (!(hit instanceof BlockHitResult block) || hit.getType() != HitResult.Type.BLOCK
+				|| !Double.isFinite(damage) || damage <= 0 || !player.mayBuild() || !player.isAlive()
+				|| !dev.g2xmc.combat.CombatState.isActive(player.getUUID())) return;
+		ServerLevel world = player.level();
+		BlockPos pos = block.getBlockPos();
+		if (!world.hasChunkAt(pos) || !(world.getBlockEntity(pos) instanceof NecromorphSpawnerBlockEntity cage)
+				|| !world.mayInteract(player, pos) || !world.getWorldBorder().isWithinBounds(pos)) return;
+		if (damage >= cage.integrity) {
+			if (world.destroyBlock(pos, false, player)) {
+				player.sendOverlayMessage(Component.translatable("g2xmc.spawner.broken"));
+			}
+			return;
+		}
+		cage.integrity -= (float) damage;
+		cage.setChanged();
+		world.sendParticles(net.minecraft.core.particles.ParticleTypes.CRIT, hit.getLocation().x,
+				hit.getLocation().y, hit.getLocation().z, 5, .13, .13, .13, .04);
+		player.sendOverlayMessage(Component.translatable("g2xmc.spawner.hit", (int) Math.ceil(cage.integrity), DURABILITY));
+	}
 
 	public NecromorphSpawnerBlockEntity(BlockPos pos, BlockState state) {
 		super(dev.g2xmc.registry.G2Blocks.SPAWNER_BE, pos, state);
@@ -54,12 +83,15 @@ public class NecromorphSpawnerBlockEntity extends BlockEntity {
 	protected void saveAdditional(ValueOutput output) {
 		super.saveAdditional(output);
 		output.putInt("cooldown", cooldown);
+		output.putFloat("integrity", integrity);
 	}
 
 	@Override
 	protected void loadAdditional(ValueInput input) {
 		super.loadAdditional(input);
 		this.cooldown = input.getIntOr("cooldown", PERIOD_TICKS);
+		float saved = input.getFloatOr("integrity", DURABILITY);
+		integrity = Float.isFinite(saved) && saved > 0 ? Math.min(DURABILITY, saved) : DURABILITY;
 	}
 
 	@SuppressWarnings("unused")

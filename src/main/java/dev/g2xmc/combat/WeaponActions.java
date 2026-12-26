@@ -188,6 +188,11 @@ public final class WeaponActions {
 	 */
 	public static boolean reload(ServerLevel level, ServerPlayer player, GunState gun, WeaponDefinition def,
 			int slot) {
+		return reload(level, player, gun, def, slot, false);
+	}
+
+	static boolean reload(ServerLevel level, ServerPlayer player, GunState gun, WeaponDefinition def,
+			int slot, boolean singleShell) {
 		if (gun == null || gun.isEmpty() || def == null || !gun.model().equals(def.id())) return false;
 		if (!sameGunInSlot(player, gun, slot)) return false;
 		if (EmergencyTreatment.busy(player) || CombatEating.isEating(player)) return false;
@@ -213,7 +218,7 @@ public final class WeaponActions {
 		if (ExclusiveSidearms.isExclusiveWeapon(def.id())
 				&& (slot != WeaponLoadout.SIDEARM
 						|| !ExclusiveSidearms.isOwner(Profiles.get(player).active, gun))) return false;
-		if (!topUp(player, gun, def, slot)) {
+		if (!topUp(player, gun, def, slot, singleShell)) {
 			return false;
 		}
 		// The same bus entry as a shot (S5, D94), with the factor left at exactly 1.0:
@@ -221,8 +226,17 @@ public final class WeaponActions {
 		// The reload is therefore *not* suppressed in this slice — recorded as DEFERRED
 		// in D94 so a later stealth/audio pass has one place to change.
 		NoiseBus.emit(level, NoiseEvent.ofPlayer(player, NoiseKind.RELOAD, 0.5));
-		ShootingPassives.onReloadCompleted(player);
+		// Repeated insertions belong to one reload. Only the last shell earns the passive.
+		if (!singleShell || !canInsertShell(player, gun, slot)) ShootingPassives.onReloadCompleted(player);
 		return true;
+	}
+
+	static boolean canInsertShell(ServerPlayer player, GunState gun, int slot) {
+		if (!"shotgun".equals(gun.model())) return false;
+		var effects = AttachmentEffects.resolve(player, gun.model(), gun.attachments());
+		return gun.magazine() < reloadCapacity(player, gun, effects)
+				&& (player.getAbilities().instabuild || WeaponReserve.unlimited(gun.definition(), slot, gun)
+						|| WeaponReserve.of(gun) > 0);
 	}
 
 	// The stored count includes the chamber. Empty reloads load only a magazine.
@@ -279,13 +293,12 @@ public final class WeaponActions {
 	 * leaves the magazine and the reserve exactly as they were.
 	 */
 	private static boolean topUp(ServerPlayer player, GunState gun, WeaponDefinition def,
-			int slot) {
-		WeaponDefinition.Mc mc = def.mc();
+			int slot, boolean singleShell) {
 		var effects = AttachmentEffects.resolve(player, def.id(), WeaponAttachments.of(gun));
 		boolean creative = player.getAbilities().instabuild;
 		int rounds = gun.magazine();
 		int capacity = reloadCapacity(player, gun, effects);
-		int needed = capacity - rounds;
+		int needed = singleShell ? 1 : capacity - rounds;
 		if (rounds == 0 && WeaponReserve.unlimited(def, slot) && WeaponReserve.of(gun) == 0) {
 			WeaponReserve.select(gun, AmmoKind.DEF);
 		}
@@ -294,19 +307,12 @@ public final class WeaponActions {
 			needed = Math.min(needed, WeaponReserve.of(gun));
 
 		// A creative player reloads for free, exactly like an unlimited reserve.
-		if (creative || unlimited) {
-			gun.setMagazine(capacity);
-			player.sendOverlayMessage(Component.literal(
-					"已换弹 " + capacity + "/" + capacity + "  " + WeaponReserve.describe(player, def, gun, slot)));
-			return true;
-		}
-
-		if (WeaponReserve.of(gun) < needed) {
+		if (!creative && !unlimited && WeaponReserve.of(gun) < needed) {
 			player.sendSystemMessage(Component.literal("备弹不足：需要 " + needed
 					+ "，持有 " + WeaponReserve.of(gun)));
 			return false;
 		}
-		WeaponReserve.set(gun, WeaponReserve.of(gun) - needed);
+		if (!creative && !unlimited) WeaponReserve.set(gun, WeaponReserve.of(gun) - needed);
 		gun.setMagazine(rounds + needed);
 		player.sendOverlayMessage(Component.literal("已换弹 " + (rounds + needed) + "/" + capacity
 				+ "  " + WeaponReserve.describe(player, def, gun, slot)));
