@@ -171,6 +171,7 @@ public final class G2xmcClient implements ClientModInitializer {
 
 		DangerZoneRenderer.init();
 		CameraFlash.init();
+		WindStreaks.init();
 		net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientEntityEvents.ENTITY_UNLOAD.register(
 				(entity, level) -> MotionView.forget(entity.getId()));
 		// Combat mode owns the hotbar and the world: hide the hotbar, refuse hand
