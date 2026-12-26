@@ -147,7 +147,7 @@ public final class AyaKit {
 		boolean onGround = grounded(player);
 		state.qAirDash = !onGround;
 		if (onGround) {
-			int windup = Math.max(1, ticks("q.windup_ticks", 20.0));
+			int windup = Math.max(1, ticks("q.windup_ticks", 16.0));
 			state.qWindupTicks = windup;
 			state.qWindupStep = 0;
 			state.qOriginX = player.getX();
@@ -622,8 +622,9 @@ public final class AyaKit {
 		}
 		double progress = Math.min(1.0,
 				(double) state.qWindupStep / Math.max(1, state.qWindupTicks));
-		// Land the short retreat before the rest of the crouched wind-up.
-		double hop = Math.min(1.0, progress * 1.6);
+		// Reference 31.88 to 32.22: the hop ends at the white ring.
+		// Stay planted for the remaining anticipation before the dash at 32.68.
+		double hop = Math.min(1.0, progress * 16 / 7);
 		double back = state.qRetreat * (1 - (1 - hop) * (1 - hop));
 		double lift = state.qHopHeight * Math.sin(Math.PI * hop);
 		Vec3 desired = new Vec3(state.qOriginX - state.qDirX * back,

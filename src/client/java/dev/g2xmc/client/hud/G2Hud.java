@@ -288,13 +288,15 @@ public final class G2Hud implements HudElement {
 			// The frame is a composition aid. The server's wide cone is intentionally larger.
 			r = Math.clamp(r, 25, 47);
 			int lens = Math.max(10, r * 2 / 5);
+			var pixels = new HudQuads(8 * (2 * lens + 1));
 			for (int i = -lens; i <= lens; i++) {
 				int y = (int) Math.round(Math.sqrt(lens * lens - i * i));
 				for (int side = -1; side <= 1; side += 2) {
-					g.fill(cx + i, cy + side * y, cx + i + 1, cy + side * y + 1, 0xCDF4F5F5);
-					g.fill(cx + side * y, cy + i, cx + side * y + 1, cy + i + 1, 0xCDF4F5F5);
+					pixels.fill(cx + i, cy + side * y, cx + i + 1, cy + side * y + 1, 0xCDF4F5F5);
+					pixels.fill(cx + side * y, cy + i, cx + side * y + 1, cy + i + 1, 0xCDF4F5F5);
 				}
 			}
+			pixels.submit(g);
 		}
 		int length = camera ? 13 : 6;
 		for (int sign = -1; sign <= 1; sign += 2) {
@@ -356,13 +358,15 @@ public final class G2Hud implements HudElement {
 		};
 		g.text(font, title, x, y - 18, WHITE, true);
 		// Slashed field insignia. Its six bars remain readable with a pixel font.
+		var pixels = new HudQuads(64);
 		for (int i = 0; i < 6; i++) {
 			int h = 15 - Math.abs(i - 2) * 3;
 			for (int j = 0; j < h; j++) {
 				int a = x + i * 5 - j / 2, b = y - 43 + i + j;
-				g.fill(a, b, a + (j + 3 < h ? 4 : 2), b + 1, 0xDFCC4139);
+				pixels.fill(a, b, a + (j + 3 < h ? 4 : 2), b + 1, 0xDFCC4139);
 			}
 		}
+		pixels.submit(g);
 	}
 
 	private static void renderExperience(GuiGraphicsExtractor g, Font font, FieldHudLayout.Xp xp,
@@ -403,17 +407,19 @@ public final class G2Hud implements HudElement {
 	}
 
 	private static void pixelNumber(GuiGraphicsExtractor g, String digits, int x, int y, int color, int scale) {
+		var pixels = new HudQuads(digits.length() * 15);
 		for (int i = 0; i < digits.length(); i++) {
 			int glyph = DIGITS[digits.charAt(i) - '0'];
 			for (int row = 0; row < 5; row++) {
 				for (int col = 0; col < 3; col++) {
 					if ((glyph & (1 << (14 - row * 3 - col))) != 0) {
 						int px = x + i * (scale * 3 + 2) + col * scale + (4 - row) / 2;
-						g.fill(px, y + row * scale, px + scale, y + row * scale + scale, color);
+						pixels.fill(px, y + row * scale, px + scale, y + row * scale + scale, color);
 					}
 				}
 			}
 		}
+		pixels.submit(g);
 	}
 
 	private static String skillLabel(Skills.Def skill) {

@@ -40,13 +40,14 @@ final class FieldSkillDial {
 		}
 		boolean first = ShoulderCamera.firstPerson() || !mc.gameRenderer.mainCamera().isDetached();
 		int x = width / 2, y = height * 82 / 100;
+		var pixels = new HudQuads((first ? ARC : RING).size() + width / 6);
 		if (first) {
 			int span = width / 4;
 			for (int side = -1; side <= 1; side += 2) {
 				for (int i = 22; i < span; i += 3) {
 					int d = (i * i * 12) / (span * span);
 					int a = x + side * i;
-					g.fill(a - 1, y + d, a + 2, y + d + 1, 0x8AE2E3DF);
+					pixels.fill(a - 1, y + d, a + 2, y + d + 1, 0x8AE2E3DF);
 				}
 			}
 		} else {
@@ -65,8 +66,9 @@ final class FieldSkillDial {
 				case 0 -> 0xB5C1C3BA;
 				default -> 0x72101921;
 			};
-			g.fill(x + span.from, y + span.y, x + span.to, y + span.y + 1, color);
+			pixels.fill(x + span.from, y + span.y, x + span.to, y + span.y + 1, color);
 		}
+		pixels.submit(g);
 		if (ultra(operator)) {
 			g.pose().pushMatrix();
 			g.pose().translate((float) x, (float) y);
@@ -83,20 +85,22 @@ final class FieldSkillDial {
 		double remaining = ticks / Math.max(1, frame.sceneTicks());
 		int x = width / 2 + 48;
 		int y = height / 2 + 18;
+		var pixels = new HudQuads(RING.size() + 48);
 		if (frame.boosted()) {
 			for (int i = 0; i < 12; i++) {
 				int color = (42 - 3 * i) << 24 | 0xff6220;
-				g.fill(i, i, width - i, i + 1, color);
-				g.fill(i, height - i - 1, width - i, height - i, color);
-				g.fill(i, i + 1, i + 1, height - i - 1, color);
-				g.fill(width - i - 1, i + 1, width - i, height - i - 1, color);
+				pixels.fill(i, i, width - i, i + 1, color);
+				pixels.fill(i, height - i - 1, width - i, height - i, color);
+				pixels.fill(i, i + 1, i + 1, height - i - 1, color);
+				pixels.fill(width - i - 1, i + 1, width - i, height - i - 1, color);
 			}
 		}
 		for (var s : RING) {
 			if (s.band == 1) continue;
 			int color = s.band == 2 ? (s.fraction <= remaining ? 0xfffdfbea : 0x66474747) : 0x7519242b;
-			g.fill(x + s.from, y + s.y, x + s.to, y + s.y + 1, color);
+			pixels.fill(x + s.from, y + s.y, x + s.to, y + s.y + 1, color);
 		}
+		pixels.submit(g);
 		int tenths = (int) Math.ceil(ticks / 2);
 		String value = tenths < 1000 ? tenths / 10 + "." + tenths % 10 : Integer.toString(tenths / 10);
 		g.text(font, value, x - font.width(value) / 2, y - 4, 0xffffffff, true);

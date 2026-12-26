@@ -11,6 +11,7 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
  * which skill is legal.
  */
 public record SkillCastPayload(int slot) implements CustomPacketPayload {
+	public static final int RELEASE_BEAM = 2;
 	public static final CustomPacketPayload.Type<SkillCastPayload> TYPE = new CustomPacketPayload.Type<>(
 			G2xmc.id("skill_cast"));
 

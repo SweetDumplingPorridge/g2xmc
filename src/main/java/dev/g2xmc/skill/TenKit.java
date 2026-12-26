@@ -303,15 +303,7 @@ public final class TenKit {
 				|| !SkillExecutor.mayTravel(player.isPassenger(), player.isSleeping())) {
 			return false;
 		}
-		Vec3 look = player.getLookAngle();
-		Vec3 horizontal = new Vec3(look.x, 0.0, look.z);
-		if (horizontal.lengthSqr() < 1.0E-4) {
-			Vec3 facing = Vec3.directionFromRotation(0.0f, player.getYRot());
-			horizontal = new Vec3(facing.x, 0.0, facing.z);
-		}
-		if (horizontal.lengthSqr() < 1.0E-8) {
-			return false;
-		}
+		Vec3 horizontal = dev.g2xmc.combat.CombatRoll.dodgeDirection(player);
 		double distance = Math.max(0.5, tune("ten.blink.distance", 4.0));
 		int steps = Math.max(1, (int) Math.ceil(distance / 0.25));
 		Vec3 step = horizontal.normalize().scale(distance / steps);
@@ -422,8 +414,7 @@ public final class TenKit {
 		if (player.level() instanceof ServerLevel level) {
 			level.sendParticles(ParticleTypes.CLOUD, player.getX(), player.getY() + 1.0, player.getZ(),
 					16, radius * 0.3, 0.3, radius * 0.3, 0.02);
-			level.playSound(null, player.blockPosition(), SoundEvents.PLAYER_ATTACK_SWEEP,
-					SoundSource.PLAYERS, 0.8f, finalPulse ? 0.8f : 1.2f);
+			dev.g2xmc.combat.WeaponSounds.shot(player, REVOLVER_ID);
 		}
 	}
 

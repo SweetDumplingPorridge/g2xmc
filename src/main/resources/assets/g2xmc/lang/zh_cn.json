@@ -2,6 +2,7 @@
 	"talent.g2xmc.threat.0": "索敌雷达  ·  50 m  危险度低",
 	"talent.g2xmc.threat.1": "索敌雷达  ·  50 m  危险度中",
 	"talent.g2xmc.threat.2": "索敌雷达  ·  50 m  危险度高",
+	"g2xmc.vault.hint": "翻越 · 按 %s 或直接按 %s",
 	"g2xmc.vault.busy": "翻越需要站稳，且未处于其他动作中",
 	"talent.g2xmc.status.row_limit": "本层已满 · 总计 10，特殊 1，其他各 6",
 	"growth.g2xmc.skill.tier_progress": "前 %s 层  %s/%s",

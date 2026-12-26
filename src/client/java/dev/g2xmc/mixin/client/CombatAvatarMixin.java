@@ -24,6 +24,12 @@ abstract class CombatAvatarMixin {
 		var frame = MotionView.frame(player.getId(), partial);
 		state.setData(CombatHands.POSE, frame);
 		if (frame == null) return;
+		if (frame.vault() < 1) {
+			var offset = MotionView.vaultOffset(player, partial);
+			state.x += offset.x;
+			state.y += offset.y;
+			state.z += offset.z;
+		}
 		state.attackTime = 0;
 		state.leftArmPose = state.rightArmPose = HumanoidModel.ArmPose.EMPTY;
 		state.leftHandItemState.clear();
@@ -37,7 +43,7 @@ abstract class CombatAvatarMixin {
 			Minecraft.getInstance().getItemModelResolver().updateForLiving(state.leftHandItemState,
 					state.leftHandItemStack, ItemDisplayContext.THIRD_PERSON_LEFT_HAND, player);
 		}
-		if (frame.slide() > 0 || frame.roll() < 1) {
+		if (frame.slide() > 0 || frame.roll() < 1 || frame.vault() < 1) {
 			state.swimAmount = 0;
 			state.isVisuallySwimming = false;
 		}
@@ -47,6 +53,18 @@ abstract class CombatAvatarMixin {
 	private void g2xmc$body(AvatarRenderState state, PoseStack pose, float yaw, float scale, CallbackInfo ci) {
 		var frame = state.getData(CombatHands.POSE);
 		if (frame == null) return;
+		if (frame.vault() < 1) {
+			float phase = frame.vault();
+			float lift = (float) Math.sin(phase * Math.PI);
+			float turn = (float) Math.sin(Math.PI * Math.min(1, phase / .88));
+			// Pivot about the hips: the right palm stays low as the legs sweep left.
+			pose.translate(0, .84 - .13 * lift, 0);
+			pose.mulPose(Axis.YP.rotationDegrees(68 * turn));
+			pose.mulPose(Axis.ZP.rotationDegrees(39 * turn));
+			pose.mulPose(Axis.XP.rotationDegrees(-26 * lift));
+			pose.translate(0, -.84, 0);
+			return;
+		}
 		if (!frame.strike().isEmpty() && frame.roll() >= 1) {
 			float drive = frame.weight() * (frame.jab() ? .45f : frame.cut());
 			pose.translate(0, -.14 * drive, -.32 * drive);

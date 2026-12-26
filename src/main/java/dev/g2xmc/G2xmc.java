@@ -159,6 +159,11 @@ public final class G2xmc implements ModInitializer {
 		ServerPlayNetworking.registerGlobalReceiver(SkillCastPayload.TYPE, (payload, context) ->
 				context.server().execute(() -> {
 					var player = context.player();
+					// A release only ends this player's own channel. Never lose it to the cast rate limit.
+					if (payload.slot() == SkillCastPayload.RELEASE_BEAM) {
+						SkillExecutor.releaseBeam(player);
+						return;
+					}
 					if (!dev.g2xmc.combat.CombatState.isActive(player.getUUID())
 							|| payload.slot() < 0 || payload.slot() > 1) return;
 					if (!dev.g2xmc.net.RequestBudget.tryConsume(player.getUUID(),

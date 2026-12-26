@@ -190,6 +190,7 @@ public final class G2xmcClient implements ClientModInitializer {
 		EntityRendererRegistry.register(G2Entities.NECROMORPH_ENDERMAN, NecromorphEndermanRenderer::new);
 
 		ClientTickEvents.END_CLIENT_TICK.register(client -> {
+			CombatInput.afterMovement(client);
 			G2ModelExporter.tick();
 			G2SelfCheck.tick();
 			AttachmentScreen.tickAccess(client);
@@ -221,6 +222,7 @@ public final class G2xmcClient implements ClientModInitializer {
 		// `ClientTickEvents.END_CLIENT_TICK` would fire during the pause menu.
 		ClientTickEvents.END_LEVEL_TICK.register(level -> {
 			if (level.tickRateManager().runsNormally()) {
+				MotionView.sampleVault(Minecraft.getInstance());
 				SkillCooldownState.tick();
 				combatHud.tickWeaponSelection(Minecraft.getInstance());
 				NoiseHudView.tick(level.getGameTime());
@@ -237,6 +239,7 @@ public final class G2xmcClient implements ClientModInitializer {
 			combatHud.resetWeaponSelection();
 			NoiseHudView.clear();
 			CameraFlash.clear();
+			Flashlight.clear();
 			MotionView.clear();
 		});
 
@@ -247,6 +250,7 @@ public final class G2xmcClient implements ClientModInitializer {
 			combatHud.resetWeaponSelection();
 			DangerZoneRenderer.clear();
 			CameraFlash.clear();
+			Flashlight.clear();
 			MotionView.clear();
 			NoiseHudView.clear();
 			dev.g2xmc.client.screen.ClientTalent.reset();

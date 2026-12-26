@@ -52,7 +52,6 @@ public final class YukKit {
 		long regenCount;
 		long retaliateReadyAt;
 		long laserNextAt;
-		long soundNextAt;
 		long recoveryUntil;
 		boolean charging;
 		Vec3 anchor;
@@ -81,7 +80,7 @@ public final class YukKit {
 		if (ultimate) {
 			return !rooted(player) && startUltimate(player);
 		}
-		return toggleLaser(player);
+		return startLaser(player);
 	}
 
 	public static void tick(ServerPlayer player) {
@@ -387,20 +386,21 @@ public final class YukKit {
 		return Math.max(0.0, tune("night.stamina_bonus", 0.25));
 	}
 
-	private static boolean toggleLaser(ServerPlayer player) {
+	static boolean releaseLaser(ServerPlayer player) {
+		if (!laser(player)) return false;
+		finishLaser(state(player), KitTools.now(player));
+		return true;
+	}
+
+	private static boolean startLaser(ServerPlayer player) {
 		State state = state(player);
 		long now = KitTools.now(player);
-		if (state.laserNextAt > 0) {
-			finishLaser(state, now);
-			return true;
-		}
 		if (restricted(player) || !ActionGate.canActWhileNotStunned(player)) return false;
 		// Prepay exactly one pulse on press. Windup never deals damage or charges twice.
 		if (!KitTools.spend(player, Math.max(0.0, tune("laser.stamina", 50.0)))) return false;
 		state.anchor = player.position();
 		state.charging = true;
 		state.laserNextAt = now + phaseTicks(true);
-		state.soundNextAt = state.laserNextAt;
 		WeaponSounds.Skill.CHARGE.play(player);
 		dev.g2xmc.combat.CombatBackpack.close(player);
 		return true;
@@ -444,10 +444,6 @@ public final class YukKit {
 		}
 		state.charging = false;
 		fireLaser(player);
-		if (now >= state.soundNextAt) {
-			WeaponSounds.Skill.BEAM.play(player);
-			state.soundNextAt = now + 8;
-		}
 		state.laserNextAt = now + laserIntervalTicks();
 	}
 

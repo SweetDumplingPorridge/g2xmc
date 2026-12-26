@@ -16,6 +16,23 @@ abstract class CombatPoseMixin {
 		var frame = state.getData(CombatHands.POSE);
 		if (frame == null) return;
 		var model = (PlayerModel) (Object) this;
+		if (frame.vault() < 1) {
+			float t = frame.vault();
+			float reach = (float) Math.sin(Math.PI * Math.min(1, t / .56));
+			float tuck = (float) Math.sin(Math.PI * Math.clamp((t - .12) / .76, 0, 1));
+			float land = (float) Math.sin(Math.PI * Math.max(0, (t - .62) / .38));
+			model.head.yRot -= .83f * tuck;
+			model.body.xRot = .32f * reach + .19f * land;
+			model.rightArm.xRot = -1.48f * reach + .18f * tuck;
+			model.rightArm.zRot = .58f * tuck;
+			model.leftArm.xRot = -.75f * reach + .64f * tuck - .55f * land;
+			model.leftArm.zRot = -1.25f * tuck;
+			model.rightLeg.xRot = -1.74f * tuck + .46f * land;
+			model.leftLeg.xRot = -.91f * tuck - .55f * land;
+			model.rightLeg.zRot = -.32f * tuck;
+			model.leftLeg.zRot = -.7f * tuck;
+			return;
+		}
 		if (frame.escape()) {
 			float curl = (float) Math.sin(frame.castPhase() * Math.PI);
 			model.head.xRot += curl * .63f;

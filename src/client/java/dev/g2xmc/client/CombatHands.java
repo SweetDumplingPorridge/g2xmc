@@ -39,6 +39,22 @@ public final class CombatHands {
 			PoseStack pose, SubmitNodeCollector collector, int light) {
 		ItemStack weapon = model(frame.heldModel());
 		if (player.isSpectator()) return;
+		if (frame.vault() < 1) {
+			if (player.isInvisible()) return;
+			for (int side = -1; side <= 1; side += 2) {
+				double t = Math.clamp((frame.vault() - (side < 0 ? .06 : 0)) / (side < 0 ? .61 : .82), 0, 1);
+				double extend = Math.sin(Math.PI * Math.sqrt(t));
+				double push = Math.sin(Math.PI * t);
+				pose.pushPose();
+				pose.translate(side * (.17 + .05 * push) - .09 * push,
+						-.65 + .54 * extend - .09 * push, -.43 - .39 * extend + .15 * push);
+				pose.mulPose(Axis.XP.rotationDegrees((float) (26 * extend - 48 * push)));
+				pose.mulPose(Axis.ZP.rotationDegrees((float) (side * 14 * extend)));
+				arm(pose, collector, light, player, side > 0, false, 0, true);
+				pose.popPose();
+			}
+			return;
+		}
 		if (frame.plant()) {
 			pose.pushPose();
 			pose.translate(0, -.18 + .21 * frame.windup() - .12 * frame.cut(), -.56 - .32 * frame.weight());

@@ -28,6 +28,10 @@ public final class WeaponSounds {
 			this.volume = volume;
 		}
 
+		public SoundEvent event() {
+			return event;
+		}
+
 		public void play(ServerPlayer player) {
 			player.level().playSound(null, player.blockPosition(), event, SoundSource.PLAYERS, volume, 1f);
 		}

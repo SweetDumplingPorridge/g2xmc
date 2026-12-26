@@ -58,6 +58,29 @@ public final class TacticalVaultGameTest {
 		player.discard();
 	}
 
+	@GameTest(maxTicks = 40)
+	public void climbFirstStepEvenIfTerrainRisesAgain(GameTestHelper helper) {
+		var player = arenaPlayer(helper, true);
+		try {
+			for (int z = 4; z <= 5; z++) {
+				helper.setBlock(2, 2, z, Blocks.STONE);
+				helper.setBlock(2, 3, z, Blocks.STONE);
+			}
+			var start = player.position();
+			input(player, true, true, true);
+			TacticalVault.request(player);
+			TacticalVault.tick(player);
+			helper.assertTrue(TacticalVault.busy(player), "the second step must not hide the free first tread");
+			input(player, true, true, false);
+			for (int i = 1; i < TacticalVault.TOTAL_TICKS; i++) TacticalVault.tick(player);
+			helper.assertTrue(player.getY() == start.y + 1 && player.getZ() < start.z + 1.5,
+					"must settle on the first block, not tunnel through the second");
+		} finally {
+			cleanup(player);
+		}
+		helper.succeed();
+	}
+
 	@GameTest(maxTicks = 60)
 	public void approachingTapSurvivesJumpReleaseButNotReleasedMovement(GameTestHelper helper) {
 		ServerPlayer player = arenaPlayer(helper, true);
@@ -324,6 +347,27 @@ public final class TacticalVaultGameTest {
 			TacticalVault.tick(player);
 			helper.assertTrue(NoiseBus.history().size() == 1,
 					"grounded ticks must not repeat the landing noise");
+		} finally {
+			cleanup(player);
+		}
+		helper.succeed();
+	}
+
+	@GameTest(maxTicks = 60)
+	public void cliffFenceUsesTheSupportedTopWhenFarLandingIsMissing(GameTestHelper helper) {
+		ServerPlayer player = arenaPlayer(helper, false);
+		try {
+			helper.setBlock(2, 2, 3, Blocks.OAK_FENCE);
+			helper.setBlock(2, 1, 4, Blocks.AIR);
+			helper.setBlock(2, 1, 5, Blocks.AIR);
+			var start = player.position();
+			player.setPos(start.x, start.y, start.z + .56);
+			input(player, true, true, true);
+			for (int i = 0; i < TacticalVault.TOTAL_TICKS; i++) TacticalVault.tick(player);
+			helper.assertTrue(Math.abs(player.getY() - start.y - 1.5) < .01
+					&& player.level().noCollision(player, player.getBoundingBox())
+					&& !player.level().noBlockCollision(player, player.getBoundingBox().move(0, -.02, 0)),
+					"fence at the cliff edge must leave the player on a supported surface: " + player.position().subtract(start));
 		} finally {
 			cleanup(player);
 		}

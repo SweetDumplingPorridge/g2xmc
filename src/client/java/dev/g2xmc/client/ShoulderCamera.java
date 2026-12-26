@@ -14,6 +14,7 @@ public final class ShoulderCamera {
 	private static boolean tight;
 	private static double distance;
 	private static double offset;
+	private static double convergence;
 	private static long lastFrame;
 	private static Entity owner;
 
@@ -33,6 +34,7 @@ public final class ShoulderCamera {
 		lastFrame = 0;
 		distance = 0;
 		offset = 0;
+		convergence = 0;
 	}
 
 	// Clip the full diagonal (including shoulder offset), not just the vanilla rear ray.
@@ -82,12 +84,14 @@ public final class ShoulderCamera {
 			double middle = clearFraction(player, eye, back);
 			if (middle > free + .08) {
 				delta = back;
+				offset = 0;
 				free = middle;
 			}
 		}
 		double allowed = desired * free;
 		tight = allowed < (tight ? 1.05 : .78);
 		if (tight) {
+			convergence = 0;
 			distance = 0;
 			return new Pose(eye, camera.yRot(), camera.xRot());
 		}
@@ -96,7 +100,11 @@ public final class ShoulderCamera {
 		// Converge the reticle on the eye ray; keep hit detection server-side at the player.
 		var hit = player.level().clip(new ClipContext(eye, eye.add(look.scale(40)),
 				ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player));
-		Vec3 aim = hit.getLocation().subtract(pos);
+		// Smooth only the parallax correction at a foreground edge. Mouse angles and wall clipping stay immediate.
+		double depth = eye.distanceTo(hit.getLocation());
+		double inverseDepth = 1.0 / (distance + depth);
+		convergence += (inverseDepth - convergence) * (convergence == 0 ? 1 : step);
+		Vec3 aim = eye.add(look.scale(Math.max(0, 1.0 / convergence - distance))).subtract(pos);
 		float yaw = (float) Math.toDegrees(Math.atan2(-aim.x, aim.z));
 		float pitch = (float) -Math.toDegrees(Math.atan2(aim.y, aim.horizontalDistance()));
 		return new Pose(pos, yaw, pitch);

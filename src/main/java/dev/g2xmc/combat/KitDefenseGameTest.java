@@ -227,6 +227,9 @@ public final class KitDefenseGameTest {
 			double ayaBefore = CombatResources.pain(aya);
 			double otherBefore = CombatResources.pain(other);
 
+			// The control is Momiji: compare decay rates after her on-hit delay.
+			for (int tick = 0; tick < 20; tick++) CombatResources.tick(other);
+			helper.assertTrue(CombatResources.pain(other) == otherBefore, "impact must delay Momiji's recovery");
 			CombatResources.tick(aya);
 			CombatResources.tick(other);
 			double ayaDrain = ayaBefore - CombatResources.pain(aya);

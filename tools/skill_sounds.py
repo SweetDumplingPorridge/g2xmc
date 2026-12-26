@@ -47,11 +47,6 @@ def synth(name, duration, seed):
         y = .28 * hiss(2400) + .6 * osc(95 + 3100 * t * t)
         y += .38 * osc(248 + 4600 * t * t + 65 * osc(43))
         y *= np.minimum(1, .14 + 2.1 * t) * (.74 + .26 * osc(13 + t * 30))
-    elif name == 'laser_fire':
-        y = .45 * hiss(1200) + .17 * hiss(8100) + .46 * osc(71 + 105 * tail(19))
-        y += .4 * osc(185 + 77 * osc(37) + 58 * hiss(22))
-        y += .19 * osc(750 + 230 * tail(12) + 64 * osc(51))
-        y *= (.88 + .12 * osc(31)) * (.57 + .56 * tail(14))
     else:
         y = osc(81 + 1220 * tail(32)) * tail(10)
         y += (.33 * hiss(7100) + .43 * hiss(420)) * tail(8)
@@ -62,9 +57,8 @@ def synth(name, duration, seed):
 
 
 if __name__ == '__main__':
-    # The owner supplied ultra_charge and ultra_burst. Do not synthesize or overwrite them.
+    # Keep the supplied ultra_charge, ultra_burst and sustained laser_fire samples.
     synth('laser_charge', .50, 301)
-    synth('laser_fire', .46, 302)
     synth('exo_fire', .39, 303)
     synth('light_pistol_reload', 1.02, 304)
     synth('slide_release', .235, 305)

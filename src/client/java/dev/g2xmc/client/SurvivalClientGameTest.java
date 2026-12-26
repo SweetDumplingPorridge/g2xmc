@@ -606,6 +606,19 @@ public final class SurvivalClientGameTest implements FabricClientGameTest {
 			var input = context.getInput();
 			input.lookAt(0f, 0f);
 			context.waitTicks(6);
+			// Fresh lateral input and C arrive before LocalPlayer.tick in the same frame.
+			double startX = context.computeOnClient(c -> c.player.getX());
+			input.holdKey(GLFW.GLFW_KEY_A);
+			input.pressKey(GLFW.GLFW_KEY_C);
+			context.waitTicks(4);
+			input.releaseKey(GLFW.GLFW_KEY_A);
+			context.waitTicks(15);
+			if (context.computeOnClient(c -> c.player.getX() - startX < 1.5)) {
+				throw new AssertionError("A+C in one tick rolled toward the crosshair");
+			}
+			world.getServer().runOnServer(s -> s.getPlayerList().getPlayers().getFirst()
+					.teleportTo(origin.getX() + .5, origin.getY(), origin.getZ() + .5));
+			context.waitTicks(6);
 			// Stand against a two-block wall. The camera must retract and recover without changing Z.
 			world.getServer().runOnServer(server -> {
 				for (int y = 0; y <= 2; y++) server.overworld().setBlockAndUpdate(
@@ -625,6 +638,7 @@ public final class SurvivalClientGameTest implements FabricClientGameTest {
 			context.waitFor(c -> c.options.getCameraType().isFirstPerson(), 30);
 			singleBlockVault(context, world.getServer(), origin, false);
 			singleBlockVault(context, world.getServer(), origin, true);
+			recordedVault(context, world.getServer(), origin);
 			approachVault(context, world.getServer(), origin);
 			world.getServer().runOnServer(s -> s.getPlayerList().getPlayers().getFirst()
 					.teleportTo(origin.getX() + .5, origin.getY(), origin.getZ() + .66));
@@ -664,16 +678,12 @@ public final class SurvivalClientGameTest implements FabricClientGameTest {
 			context.waitFor(c -> c.gui.screen() == null && ClientCombat.isActive(), 20);
 			context.waitTicks(5);
 			context.takeScreenshot("combat-help");
-			input.pressKey(GLFW.GLFW_KEY_4);
-			context.waitFor(c -> Flashlight.isEnabled(), 30);
-			context.waitTicks(3);
-			context.takeScreenshot("field-light");
-			input.pressKey(GLFW.GLFW_KEY_4);
-			context.waitFor(c -> !Flashlight.isEnabled(), 30);
-			context.waitTicks(2);
+			testLamp(context, world.getServer());
 			input.lookAt(180, 24);
+			// The earlier lateral roll already restored one shot via the Aya passive.
+			int beforeReload = context.computeOnClient(c -> ClientCombat.magazines(2));
 			input.pressKey(GLFW.GLFW_KEY_R);
-			context.waitFor(c -> ClientCombat.magazines(2) > 0, 130);
+			context.waitFor(c -> ClientCombat.magazines(2) > beforeReload, 130);
 			input.holdMouse(GLFW.GLFW_MOUSE_BUTTON_LEFT);
 			context.waitFor(c -> MotionView.frame(c.player.getId(), 0).kick() > 0, 60);
 			input.releaseMouse(GLFW.GLFW_MOUSE_BUTTON_LEFT);
@@ -917,6 +927,97 @@ public final class SurvivalClientGameTest implements FabricClientGameTest {
 	}
 
 	/** Place the post-respawn fixture on open ground. All casts still go through Q/G. */
+	// 03:39 recording, 11.77 s: crouched against an ammo press below a dirt bank.
+	private static void recordedVault(ClientGameTestContext context, TestServerContext server, BlockPos base) {
+		var input = context.getInput();
+		server.runOnServer(s -> {
+			var p = s.getPlayerList().getPlayers().getFirst();
+			p.teleportTo(base.getX() + .5, base.getY(), base.getZ() + .5);
+			p.level().setBlockAndUpdate(base.offset(0, 0, 1), G2Blocks.AMMO_PRESS.defaultBlockState());
+			for (int y = 0; y <= 1; y++)
+				p.level().setBlockAndUpdate(base.offset(0, y, 2), Blocks.DIRT.defaultBlockState());
+		});
+		input.pressKey(GLFW.GLFW_KEY_Z);
+		context.waitFor(c -> c.gameRenderer.mainCamera().isDetached(), 35);
+		input.lookAt(3, -10);
+		input.holdKey(GLFW.GLFW_KEY_LEFT_CONTROL);
+		input.holdKey(GLFW.GLFW_KEY_W);
+		try {
+			context.waitFor(c -> c.player.horizontalCollision && c.player.isShiftKeyDown(), 40);
+			context.waitTicks(12);
+			input.pressKey(GLFW.GLFW_KEY_SPACE);
+			context.waitFor(c -> MotionView.frame(c.player.getId(), 0).vault() < .55f, 20);
+			boolean moving = false;
+			for (int i = 0; i < 6; i++) {
+				moving |= context.computeOnClient(c -> {
+					var a = c.player.getPosition(0).add(MotionView.vaultOffset(c.player, 0));
+					var b = c.player.getPosition(1).add(MotionView.vaultOffset(c.player, 1));
+					var mid = c.player.getPosition(.5f).add(MotionView.vaultOffset(c.player, .5f));
+					return a.distanceToSqr(b) > .001 && mid.distanceToSqr(a.lerp(b, .5)) < 1e-8;
+				});
+				if (i == 2) context.takeScreenshot("vault-turn");
+				context.waitTicks(1);
+			}
+			if (!moving) throw new AssertionError("vault render position must interpolate between server samples");
+			context.waitFor(c -> c.player.onGround() && c.player.blockPosition().equals(base.offset(0, 1, 1))
+					&& MotionView.frame(c.player.getId(), 0).vault() == 1, 30);
+		} finally {
+			input.releaseKey(GLFW.GLFW_KEY_W);
+			input.releaseKey(GLFW.GLFW_KEY_LEFT_CONTROL);
+		}
+		input.pressKey(GLFW.GLFW_KEY_Z);
+		context.waitFor(c -> c.options.getCameraType().isFirstPerson(), 30);
+		server.runOnServer(s -> {
+			s.overworld().setBlockAndUpdate(base.offset(0, 0, 1), Blocks.STONE.defaultBlockState());
+			for (int y = 0; y <= 1; y++)
+				s.overworld().setBlockAndUpdate(base.offset(0, y, 2), Blocks.AIR.defaultBlockState());
+		});
+	}
+
+	private static void testLamp(ClientGameTestContext context, TestServerContext server) {
+		var input = context.getInput();
+		input.lookAt(0, 0);
+		var blockLight = net.minecraft.world.level.LightLayer.BLOCK;
+		var wall = server.computeOnServer(s -> {
+			var player = s.getPlayerList().getPlayers().getFirst();
+			var target = player.blockPosition().offset(0, 1, 5);
+			for (int x = -2; x <= 2; x++) for (int y = -1; y <= 2; y++)
+				player.level().setBlockAndUpdate(target.offset(x, y, 0), Blocks.STONE.defaultBlockState());
+			return target;
+		});
+		var front = wall.offset(0, 0, -1);
+		var behind = wall.offset(0, 0, 1);
+		context.waitFor(c -> c.level.getBlockState(wall).is(Blocks.STONE), 40);
+		context.waitTicks(5);
+		int original = context.computeOnClient(c -> c.level.getBrightness(blockLight, front));
+		input.pressKey(GLFW.GLFW_KEY_4);
+		context.waitFor(c -> Flashlight.isEnabled() && c.level.getBrightness(blockLight, front) == 15, 30);
+		context.waitTicks(3);
+		context.runOnClient(c -> {
+			if (original >= 15 || !c.level.getBlockState(front).isAir()
+					|| c.level.getBrightness(blockLight, behind) >= 13
+					|| c.level.getBrightness(blockLight, front.offset(1, 0, 0)) != 14) {
+				throw new AssertionError("block light must spread around the wall without replacing air");
+			}
+		});
+		server.runOnServer(s -> {
+			if (s.overworld().getBrightness(blockLight, front) != original
+					|| !s.overworld().getBlockState(front).isAir()) throw new AssertionError("light leaked to server");
+		});
+		context.takeScreenshot("field-light");
+		input.lookAt(180, 0);
+		context.waitFor(c -> c.level.getBrightness(blockLight, front) < 15, 25);
+		input.lookAt(0, 0);
+		context.waitFor(c -> c.level.getBrightness(blockLight, front) == 15, 25);
+		input.pressKey(GLFW.GLFW_KEY_4);
+		context.waitFor(c -> !Flashlight.isEnabled() && c.level.getBrightness(blockLight, front) == original, 30);
+		server.runOnServer(s -> {
+			for (int x = -2; x <= 2; x++) for (int y = -1; y <= 2; y++)
+				s.overworld().setBlockAndUpdate(wall.offset(x, y, 0), Blocks.AIR.defaultBlockState());
+		});
+		context.waitTicks(2);
+	}
+
 	private static void approachVault(ClientGameTestContext context, TestServerContext server, BlockPos base) {
 		var input = context.getInput();
 		server.runOnServer(s -> {
@@ -976,6 +1077,7 @@ public final class SurvivalClientGameTest implements FabricClientGameTest {
 		if (tap) input.pressKey(GLFW.GLFW_KEY_SPACE);
 		else input.holdKeyFor(GLFW.GLFW_KEY_SPACE, 3);
 		context.waitTicks(2);
+		if (tap) context.takeScreenshot("vault-hands");
 		boolean accepted = server.computeOnServer(s -> {
 			var p = s.getPlayerList().getPlayers().getFirst();
 			dev.g2xmc.G2xmc.LOGGER.info("Single vault server pos={} input={} busy={}", p.position(),
@@ -1126,12 +1228,26 @@ public final class SurvivalClientGameTest implements FabricClientGameTest {
 		context.waitTicks(14);
 		input.pressKey(GLFW.GLFW_KEY_Z);
 		context.waitFor(c -> c.gameRenderer.mainCamera().isDetached(), 30);
-		input.pressKey(GLFW.GLFW_KEY_Q);
-		context.waitFor(c -> MotionView.skillCamera() && MotionView.frame(c.player.getId(), 0).sweep(), 35);
-		context.waitTicks(4);
-		context.takeScreenshot("ten-open-sky");
-		context.waitFor(c -> MotionView.frame(c.player.getId(), 0).finishing(), 60);
-		context.takeScreenshot("ten-finish");
+		var shots = new java.util.ArrayList<Long>();
+		net.minecraft.client.sounds.SoundEventListener gunListener = (sound, event, range) -> {
+			if (sound.getIdentifier().equals(dev.g2xmc.G2xmc.id("revolve_fire"))) {
+				shots.add(net.minecraft.client.Minecraft.getInstance().level.getGameTime());
+			}
+		};
+		context.runOnClient(c -> c.getSoundManager().addListener(gunListener));
+		try {
+			input.pressKey(GLFW.GLFW_KEY_Q);
+			context.waitFor(c -> MotionView.skillCamera() && MotionView.frame(c.player.getId(), 0).sweep(), 35);
+			context.waitTicks(4);
+			context.takeScreenshot("ten-open-sky");
+			context.waitFor(c -> MotionView.frame(c.player.getId(), 0).finishing(), 60);
+			context.takeScreenshot("ten-finish");
+			context.runOnClient(c -> {
+				if (shots.size() != 12) throw new AssertionError("expected one shot per Open Sky pulse " + shots);
+			});
+		} finally {
+			context.runOnClient(c -> c.getSoundManager().removeListener(gunListener));
+		}
 		context.waitFor(c -> !MotionView.skillCamera(), 65);
 		if (context.computeOnClient(c -> c.options.getCameraType().isFirstPerson() || !c.gameRenderer.mainCamera().isDetached())) {
 			throw new AssertionError("cast changed a manually selected third-person view");
@@ -1348,16 +1464,32 @@ public final class SurvivalClientGameTest implements FabricClientGameTest {
 		input.lookAt(0, 0);
 		context.waitTicks(6);
 		double start = context.computeOnClient(c -> c.player.getZ());
-		input.pressKey(GLFW.GLFW_KEY_Q);
-		context.waitFor(c -> MotionView.rooted() && c.gameRenderer.mainCamera().isDetached(), 25);
-		input.holdKey(GLFW.GLFW_KEY_W);
-		context.takeScreenshot("yuk-charge");
-		context.waitFor(c -> MotionView.frame(c.player.getId(), 0).scene().equals("beam"), 25);
-		context.waitTicks(5);
-		context.takeScreenshot("yuk-beam");
-		input.pressKey(GLFW.GLFW_KEY_Q);
-		context.waitFor(c -> MotionView.frame(c.player.getId(), 0).scene().equals("recover"), 15);
-		context.takeScreenshot("yuk-recover");
+		var sounds = new java.util.ArrayList<net.minecraft.client.resources.sounds.SoundInstance>();
+		net.minecraft.client.sounds.SoundEventListener beamListener = (sound, event, range) -> {
+			if (sound.getIdentifier().equals(dev.g2xmc.G2xmc.id("laser_fire"))) sounds.add(sound);
+		};
+		context.runOnClient(c -> c.getSoundManager().addListener(beamListener));
+		try {
+			input.holdKey(GLFW.GLFW_KEY_Q);
+			context.waitFor(c -> MotionView.rooted() && c.gameRenderer.mainCamera().isDetached(), 25);
+			input.holdKey(GLFW.GLFW_KEY_W);
+			context.takeScreenshot("yuk-charge");
+			context.waitFor(c -> MotionView.frame(c.player.getId(), 0).scene().equals("beam"), 25);
+			context.waitTicks(5);
+			context.takeScreenshot("yuk-beam");
+			context.waitTicks(7);
+			context.runOnClient(c -> {
+				if (sounds.size() != 1 || !sounds.getFirst().isLooping()) {
+					throw new AssertionError("expected one sustained beam sound, got " + sounds);
+				}
+			});
+			input.releaseKey(GLFW.GLFW_KEY_Q);
+			context.waitFor(c -> MotionView.frame(c.player.getId(), 0).scene().equals("recover"), 15);
+			context.takeScreenshot("yuk-recover");
+			context.waitFor(c -> !sounds.getFirst().isLooping(), 5);
+		} finally {
+			context.runOnClient(c -> c.getSoundManager().removeListener(beamListener));
+		}
 		input.releaseKey(GLFW.GLFW_KEY_W);
 		context.waitFor(c -> !MotionView.rooted() && !c.gameRenderer.mainCamera().isDetached(), 30);
 		if (context.computeOnClient(c -> Math.abs(c.player.getZ() - start) > .055)) {

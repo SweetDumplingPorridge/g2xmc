@@ -61,7 +61,7 @@ public final class YukKitGameTest {
 	}
 
 	@GameTest(maxTicks = 40)
-	public void laserPulsesPierceFrontAndRepressStops(GameTestHelper helper) {
+	public void laserPulsesPierceFrontAndReleaseStops(GameTestHelper helper) {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
 		prepare(player);
 		Zombie sentinel = helper.spawn(EntityTypes.ZOMBIE, 4, 2, 5);
@@ -94,8 +94,11 @@ public final class YukKitGameTest {
 			helper.assertTrue(behind.getHealth() == behindBefore, "Q beam must not hit behind");
 			helper.assertTrue(CombatResources.stamina(player) < staminaBefore, "Q must spend stamina");
 
-			helper.assertTrue(YukKit.cast(player, false), "second Q press must be accepted");
-			helper.assertFalse(YukKit.laser(player), "second Q press must terminate the beam");
+			helper.assertFalse(YukKit.cast(player, false), "repeat must not toggle an active beam");
+			helper.assertTrue(YukKit.laser(player), "repeat must preserve the channel");
+			helper.assertTrue(YukKit.releaseLaser(player), "release must be accepted");
+			helper.assertFalse(YukKit.laser(player), "release must terminate the beam");
+			helper.assertFalse(YukKit.releaseLaser(player), "duplicate release cannot extend recovery");
 
 			near.discard();
 			far.discard();
@@ -190,7 +193,7 @@ public final class YukKitGameTest {
 		DamageSource back = level.damageSources().mobAttack(attacker);
 		helper.assertFalse(YukKit.blocks(player, back), "hit from behind must not be blocked");
 
-		helper.assertTrue(YukKit.cast(player, false), "Q re-press must stop the beam");
+		helper.assertTrue(YukKit.releaseLaser(player), "Q release must cancel the charge");
 		attacker.setPos(player.getX(), player.getY(), player.getZ() + 2.0);
 		DamageSource frontAgain = level.damageSources().mobAttack(attacker);
 		helper.assertFalse(YukKit.blocks(player, frontAgain), "inactive Q must not block damage");

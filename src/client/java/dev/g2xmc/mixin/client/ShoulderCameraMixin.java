@@ -1,5 +1,6 @@
 package dev.g2xmc.mixin.client;
 
+import dev.g2xmc.client.MotionView;
 import dev.g2xmc.client.ShoulderCamera;
 import net.minecraft.client.Camera;
 import net.minecraft.world.entity.Entity;
@@ -21,7 +22,10 @@ abstract class ShoulderCameraMixin {
 	@Inject(method = "alignWithEntity(F)V", at = @At(value = "INVOKE",
 			target = "Lnet/minecraft/client/Options;getCameraType()Lnet/minecraft/client/CameraType;", ordinal = 0), cancellable = true)
 	private void shoulder(float partial, CallbackInfo ci) {
-		var pose = ShoulderCamera.resolve((Camera) (Object) this, entity);
+		Camera camera = (Camera) (Object) this;
+		var offset = MotionView.vaultOffset(entity, partial);
+		if (offset != Vec3.ZERO) setPosition(camera.position().add(offset));
+		var pose = ShoulderCamera.resolve(camera, entity);
 		if (pose == null) return;
 		detached = !ShoulderCamera.tight();
 		setPosition(pose.position());

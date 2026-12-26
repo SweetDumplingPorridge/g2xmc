@@ -7,6 +7,9 @@ import java.util.HashMap;
 import net.minecraft.world.phys.Vec3;
 import java.util.Map;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.resources.sounds.AbstractTickableSoundInstance;
+import net.minecraft.client.resources.sounds.SoundInstance;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.player.Player;
 
 /** Snapshot combat cues on the client timeline, independently of render FPS. */
@@ -22,7 +25,8 @@ public final class MotionView {
 		view.garden.removeIf(v -> now < v.start || now >= v.start + v.ticks);
 		return view.garden;
 	}
-	private Pulse fire, reload, roll, slide, intro, melee, sight;
+	private Pulse fire, reload, roll, slide, vault, intro, melee, sight;
+	private Vec3 vaultPrevious, vaultCurrent;
 	private String strike = "";
 	private int combo;
 	private boolean emptyReload, leftShot, aimed;
@@ -39,7 +43,7 @@ public final class MotionView {
 		}
 	}
 
-	public record Frame(String weapon, float kick, float reload, float roll, float slide,
+	public record Frame(String weapon, float kick, float reload, float roll, float slide, float vault,
 			boolean spinning, float spin, float dashYaw, float intro, float aim, float rack,
 			float reloadProgress, String strike, float swing, int combo, boolean leftShot, String scene, float age, int sceneTicks) {
 		public float pump() {
@@ -82,7 +86,7 @@ public final class MotionView {
 		public float leftKick() { return leftShot ? kick : 0; }
 		public boolean paired() { return suit() || sweep() || finishing() || weapon.equals("revolve") || strike.equals(MotionCuePayload.GUN_KATA); }
 		public String heldModel() {
-			if (jab() || plant()) return "";
+			if (vault < 1 || jab() || plant()) return "";
 			if (guard()) return "guard";
 			if (suit()) return "exosuit";
 			if (weapon.equals("light_pistol_open") && rack > 0 && reloadProgress > .91f) return "light_pistol";
@@ -148,7 +152,11 @@ public final class MotionView {
 					MotionCuePayload.TEN_SWEEP, MotionCuePayload.TEN_FINISH, MotionCuePayload.TEN_BOOST,
 					MotionCuePayload.CHARGE, MotionCuePayload.BEAM,
 					MotionCuePayload.RECOVER, MotionCuePayload.EXO -> {
+				boolean startBeam = MotionCuePayload.BEAM.equals(cue.action()) && !cue.action().equals(view.scene);
 				view.scene = cue.action();
+				if (startBeam && level.getEntity(cue.entityId()) instanceof Player player) {
+					Minecraft.getInstance().getSoundManager().play(new BeamSound(player, view));
+				}
 				view.sceneTicks = cue.ticks();
 				view.casting = !cue.action().equals(MotionCuePayload.CAST_END)
 						&& !cue.action().equals(MotionCuePayload.TEN_BOOST);
@@ -174,6 +182,13 @@ public final class MotionView {
 				view.melee = action;
 				view.strike = cue.action();
 			}
+			case MotionCuePayload.VAULT -> {
+				view.vault = cue.ticks() > 0 ? action : null;
+				var player = Minecraft.getInstance().player;
+				if (player != null && player.getId() == cue.entityId()) {
+					view.vaultPrevious = view.vaultCurrent = player.position();
+				}
+			}
 			case MotionCuePayload.ROLL -> { view.roll = action; view.slide = null; }
 			case MotionCuePayload.SLIDE -> { view.slide = action; view.roll = null; }
 		}
@@ -186,6 +201,30 @@ public final class MotionView {
 	private float aimAt(double time) {
 		float p = progress(sight, time);
 		return sightFrom + ((aimed ? 1 : 0) - sightFrom) * p * p * (3 - 2 * p);
+	}
+
+	// Vanilla snaps the local player's old position to each position packet. Sample
+	// accepted movement once per tick so camera and model share a smooth render path.
+	static void sampleVault(Minecraft client) {
+		if (client.player == null || client.level == null) return;
+		var view = VIEWS.get(client.player.getId());
+		if (view == null || view.vault == null) return;
+		var pos = client.player.position();
+		if (!ClientCombat.isActive() || view.vault.progress(client.level.getGameTime()) >= 1
+				|| view.vaultCurrent == null || pos.distanceToSqr(view.vaultCurrent) > 2.25) {
+			view.vault = null;
+			return;
+		}
+		view.vaultPrevious = view.vaultCurrent;
+		view.vaultCurrent = pos;
+	}
+
+	public static Vec3 vaultOffset(net.minecraft.world.entity.Entity entity, float partial) {
+		if (entity == null || entity != Minecraft.getInstance().player || !ClientCombat.isActive()) return Vec3.ZERO;
+		var view = VIEWS.get(entity.getId());
+		if (view == null || view.vault == null || view.vaultCurrent == null) return Vec3.ZERO;
+		var offset = view.vaultPrevious.lerp(view.vaultCurrent, partial).subtract(entity.getPosition(partial));
+		return offset.lengthSqr() > 2.25 ? Vec3.ZERO : offset;
 	}
 
 	public static Frame frame(int id, float partial) {
@@ -211,11 +250,39 @@ public final class MotionView {
 		float swing = progress(view.melee, time);
 		float slide = progress(view.slide, time);
 		return new Frame(view.weapon, kick * kick, reload, progress(view.roll, time),
-				Math.min(1, Math.min(slide, 1 - slide) * 6), view.spinning,
+				Math.min(1, Math.min(slide, 1 - slide) * 6), progress(view.vault, time), view.spinning,
 				view.spinning ? (float) ((time - view.spinStart) * 120) : 0,
 				view.dashYaw, progress(view.intro, time), view.aimAt(time) * (1 - reload),
 				rack, r, swing < 1 ? view.strike : "", swing, view.combo, view.leftShot,
 				view.scene, (float) (time - view.spinStart), view.sceneTicks);
+	}
+
+	// A single positional loop follows the authoritative beam phase. Losing the
+	// entity, its tracking snapshot or the level also terminates the loop.
+	private static final class BeamSound extends AbstractTickableSoundInstance {
+		private final Player player;
+		private final MotionView owner;
+
+		BeamSound(Player player, MotionView owner) {
+			super(dev.g2xmc.combat.WeaponSounds.Skill.BEAM.event(), SoundSource.PLAYERS, SoundInstance.createUnseededRandom());
+			this.player = player;
+			this.owner = owner;
+			looping = true;
+			volume = .65f;
+			tick();
+		}
+
+		@Override
+		public void tick() {
+			if (!player.isAlive() || player.isRemoved() || VIEWS.get(player.getId()) != owner
+					|| !MotionCuePayload.BEAM.equals(owner.scene)) {
+				stop();
+				return;
+			}
+			x = player.getX();
+			y = player.getEyeY();
+			z = player.getZ();
+		}
 	}
 
 	public static void forget(int id) { VIEWS.remove(id); }

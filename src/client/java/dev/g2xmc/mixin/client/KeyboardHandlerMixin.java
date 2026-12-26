@@ -15,8 +15,8 @@ public abstract class KeyboardHandlerMixin {
 	// Fabric's screen key callbacks cannot intercept the gameplay path.
 	@Inject(method = "keyPress(JILnet/minecraft/client/input/KeyEvent;)V", at = @At("HEAD"), cancellable = true)
 	private void g2xmc$ignoreRepeat(long handle, int action, KeyEvent event, CallbackInfo info) {
-		if (Minecraft.getInstance().gui.screen() == null && CombatInput.ignoreRepeat(event.key(), action)) {
-			info.cancel();
-		}
+		if (Minecraft.getInstance().gui.screen() != null) return;
+		if (action == 1) CombatInput.noteJump(event);
+		if (CombatInput.ignoreRepeat(event.key(), action)) info.cancel();
 	}
 }

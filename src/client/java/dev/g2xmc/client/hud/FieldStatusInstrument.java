@@ -223,6 +223,7 @@ final class FieldStatusInstrument {
 	}
 
 	private static void shieldTrack(GuiGraphicsExtractor g, int x, int y, int w, int drop, boolean wide) {
+		var pixels = new HudQuads(160);
 		for (int from = 0; from < w; ) {
 			int top = y + shieldTop(from, w, wide);
 			int bottom = y + slope(from, w, drop) + 8;
@@ -231,22 +232,23 @@ final class FieldStatusInstrument {
 					&& y + slope(to, w, drop) + 8 == bottom) {
 				to++;
 			}
-			g.fill(x + from, top, x + to, bottom, SHIELD_BG);
+			pixels.fill(x + from, top, x + to, bottom, SHIELD_BG);
 			int edge = Math.min(to, w * dev.g2xmc.client.ClientCombat.shieldPercent() / 100);
-			if (from < edge) g.fill(x + from, top + 1, x + edge, bottom - 1, 0x964E9696);
-			g.fill(x + from, top, x + to, top + 1, SHIELD_EDGE);
-			g.fill(x + from, bottom - 1, x + to, bottom, EDGE);
+			if (from < edge) pixels.fill(x + from, top + 1, x + edge, bottom - 1, 0x964E9696);
+			pixels.fill(x + from, top, x + to, top + 1, SHIELD_EDGE);
+			pixels.fill(x + from, bottom - 1, x + to, bottom, EDGE);
 			if (from == 0) {
-				g.fill(x, top, x + 1, bottom, SHIELD_EDGE);
+				pixels.fill(x, top, x + 1, bottom, SHIELD_EDGE);
 			} else {
 				int prevTop = y + shieldTop(from - 1, w, wide);
 				int prevBottom = y + slope(from - 1, w, drop) + 8;
-				g.fill(x + from, Math.min(top, prevTop), x + from + 1, Math.max(top, prevTop) + 1,
+				pixels.fill(x + from, Math.min(top, prevTop), x + from + 1, Math.max(top, prevTop) + 1,
 						SHIELD_EDGE);
-				g.fill(x + from, Math.min(bottom, prevBottom) - 1, x + from + 1, bottom, EDGE);
+				pixels.fill(x + from, Math.min(bottom, prevBottom) - 1, x + from + 1, bottom, EDGE);
 			}
 			from = to;
 		}
+		pixels.submit(g);
 	}
 
 	private static int shieldTop(int offset, int w, boolean wide) {
@@ -265,31 +267,34 @@ final class FieldStatusInstrument {
 
 	private static void rail(GuiGraphicsExtractor g, int x, int y, int w, int height, int drop, int bg, int edge,
 			int filled, int fillColor, int fillInset) {
+		var pixels = new HudQuads(96);
 		for (int offset = 0; offset < w; ) {
 			int dy = slope(offset, w, drop);
 			int end = offset + 1;
 			while (end < w && slope(end, w, drop) == dy) {
 				end++;
 			}
-			g.fill(x + offset, y + dy, x + end, y + dy + height, bg);
+			pixels.fill(x + offset, y + dy, x + end, y + dy + height, bg);
 			int from = Math.max(1, offset);
 			int to = Math.min(end, filled + 1);
 			if (from < to) {
-				g.fill(x + from, y + dy + fillInset, x + to, y + dy + height - 1, fillColor);
+				pixels.fill(x + from, y + dy + fillInset, x + to, y + dy + height - 1, fillColor);
 			}
-			g.fill(x + offset, y + dy, x + end, y + dy + 1, edge);
-			g.fill(x + offset, y + dy + height - 1, x + end, y + dy + height, edge);
+			pixels.fill(x + offset, y + dy, x + end, y + dy + 1, edge);
+			pixels.fill(x + offset, y + dy + height - 1, x + end, y + dy + height, edge);
 			if (offset > 0) {
-				g.fill(x + offset, y + dy - 1, x + offset + 1, y + dy + 1, edge);
-				g.fill(x + offset, y + dy + height - 2, x + offset + 1, y + dy + height, edge);
+				pixels.fill(x + offset, y + dy - 1, x + offset + 1, y + dy + 1, edge);
+				pixels.fill(x + offset, y + dy + height - 2, x + offset + 1, y + dy + height, edge);
 			}
 			offset = end;
 		}
-		g.fill(x, y, x + 1, y + height, edge);
+		pixels.fill(x, y, x + 1, y + height, edge);
+		pixels.submit(g);
 	}
 
 	private static void railFill(GuiGraphicsExtractor g, int x, int y, int w, int height, int drop,
 			int fromOffset, int toOffset, int fillInset, int fillColor) {
+		var pixels = new HudQuads(20);
 		int start = Math.max(1, fromOffset);
 		int limit = Math.min(w, toOffset);
 		for (int offset = start; offset < limit; ) {
@@ -298,32 +303,35 @@ final class FieldStatusInstrument {
 			while (end < limit && slope(end, w, drop) == dy) {
 				end++;
 			}
-			g.fill(x + offset, y + dy + fillInset, x + end, y + dy + height - 1, fillColor);
+			pixels.fill(x + offset, y + dy + fillInset, x + end, y + dy + height - 1, fillColor);
 			offset = end;
 		}
+		pixels.submit(g);
 	}
 
 	private static void armorGuide(GuiGraphicsExtractor g, int x, int y, int w, int drop, int length, int height) {
+		var pixels = new HudQuads(420);
 		for (int dx = 0; dx < length; ) {
 			int dy = slope(dx + 2, w, drop);
 			int end = dx + 1;
 			while (end < length && slope(end + 2, w, drop) == dy) {
 				end++;
 			}
-			g.fill(x + dx, y + dy, x + end, y + dy + 1, ARMOR_GUIDE);
-			g.fill(x + dx, y + dy + height - 1, x + end, y + dy + height, ARMOR_GUIDE);
+			pixels.fill(x + dx, y + dy, x + end, y + dy + 1, ARMOR_GUIDE);
+			pixels.fill(x + dx, y + dy + height - 1, x + end, y + dy + height, ARMOR_GUIDE);
 			dx = end;
 		}
 		for (int row = 1; row < height - 1; row++) {
 			for (int dx = row % 5; dx < length; dx += 5) {
 				int hatch = y + slope(dx + 2, w, drop) + row;
-				g.fill(x + dx, hatch, x + dx + 1, hatch + 1, ARMOR_GUIDE);
+				pixels.fill(x + dx, hatch, x + dx + 1, hatch + 1, ARMOR_GUIDE);
 			}
 		}
 		int leftEnd = y + slope(2, w, drop);
 		int rightEnd = y + slope(length + 1, w, drop);
-		g.fill(x, leftEnd, x + 1, leftEnd + height, ARMOR_GUIDE);
-		g.fill(x + length - 1, rightEnd, x + length, rightEnd + height, ARMOR_GUIDE);
+		pixels.fill(x, leftEnd, x + 1, leftEnd + height, ARMOR_GUIDE);
+		pixels.fill(x + length - 1, rightEnd, x + length, rightEnd + height, ARMOR_GUIDE);
+		pixels.submit(g);
 	}
 
 	private static int slope(int x, int w, int drop) {
@@ -331,13 +339,15 @@ final class FieldStatusInstrument {
 	}
 
 	private static void stencil(GuiGraphicsExtractor g, int x, int y, int[] rows) {
+		var pixels = new HudQuads(28);
 		for (int row = 0; row < rows.length; row++) {
 			for (int col = 0; col < 7; col++) {
 				if ((rows[row] & (1 << (6 - col))) != 0) {
-					g.fill(x + col, y + row, x + col + 1, y + row + 1, WHITE);
+					pixels.fill(x + col, y + row, x + col + 1, y + row + 1, WHITE);
 				}
 			}
 		}
+		pixels.submit(g);
 	}
 
 	private static void rightText(GuiGraphicsExtractor g, Font font, String text, int right, int y, int ink) {

@@ -88,6 +88,7 @@ public final class CombatResources {
 		boolean shieldActive;
 		int shieldModelId;
 		double pain;
+		int painDelayTicks;
 		double painMax;
 	}
 
@@ -491,6 +492,9 @@ public final class CombatResources {
 		double room = Math.max(0.0, pool.painMax - pool.pain);
 		double added = Math.min(room, amount);
 		pool.pain += added;
+		if (KitTools.is(player, "mmj")) {
+			pool.painDelayTicks = Math.clamp((int) Math.round(KitTools.tune("mmj.guard.painDelayTicks", 20)), 0, 1200);
+		}
 		if (pool.pain >= pool.painMax - 1e-6) {
 			STUNNED.add(player.getUUID());
 		}
@@ -539,13 +543,15 @@ public final class CombatResources {
 			pool.shield = Math.min(pool.shieldMax,
 					pool.shield + shieldRegenPerSecond(player) * seconds);
 		}
-		// Guard accumulates pain. Recovery after release only reduces the stagger meter.
-		if (pool.pain > 0 && !dev.g2xmc.skill.MmjKit.guarding(player)) {
+		// Each impact restarts the quiet interval. Holding the shield does not.
+		if (pool.painDelayTicks > 0) {
+			pool.painDelayTicks--;
+		} else if (pool.pain > 0) {
 			double delay = channel(player, StatChannel.PAIN_DECAY_DELAY_PERCENT);
 			if (CombatState.isActive(player.getUUID()) && KitTools.is(player, "aya")) {
 				delay = dev.g2xmc.skill.AyaKit.painDelay(player, delay);
 			}
-			// MC drains immediately. Express the signed seconds against a full bar,
+			// After the quiet interval, express the signed seconds against a full bar,
 			// retaining the same 10% minimum interval as equipment channel 42.
 			double base = config().painDecayPerSecond();
 			if (pool.painMax > 0) {
@@ -629,6 +635,7 @@ public final class CombatResources {
 		pool.shieldMax = shieldActive ? shieldCapacity(player) : 0.0;
 		pool.painMax = painCapacity(player);
 		pool.pain = 0;
+		pool.painDelayTicks = 0;
 		STUNNED.remove(player.getUUID());
 
 		long now = gameTime(player);

@@ -465,6 +465,27 @@ public final class TenKitGameTest {
 	}
 
 	@GameTest(maxTicks = 40)
+	public void blinkFollowsHeldMovementInsteadOfView(GameTestHelper helper) {
+		var player = ten(helper);
+		try {
+			Profiles.get(player).current().stats.put("vit", 400);
+			for (int[] axis : new int[][]{{0,-1}, {-1,0}, {1,0}, {1,-1}, {-1,1}, {0,1}}) {
+				Vec3 start = place(helper, player, 4, 60, 4);
+				CombatResources.refillFresh(player);
+				player.setLastClientInput(new net.minecraft.world.entity.player.Input(
+						axis[1] > 0, axis[1] < 0, axis[0] > 0, axis[0] < 0, false, false, false));
+				helper.assertTrue(TenKit.blink(player), "blink must execute");
+				Vec3 delta = player.position().subtract(start);
+				helper.assertTrue(delta.normalize().dot(new Vec3(axis[0], 0, axis[1]).normalize()) > .999,
+						"blink must follow movement, delta=" + delta);
+			}
+		} finally {
+			cleanup(player);
+		}
+		helper.succeed();
+	}
+
+	@GameTest(maxTicks = 40)
 	public void blinkSpendsStaminaMovesAndGrantsOwnShortInvulnerability(GameTestHelper helper) {
 		ServerPlayer player = ten(helper);
 		boolean scheduled = false;

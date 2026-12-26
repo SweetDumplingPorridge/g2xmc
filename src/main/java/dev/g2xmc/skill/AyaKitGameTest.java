@@ -132,16 +132,18 @@ public final class AyaKitGameTest {
 			helper.assertTrue(player.position().distanceToSqr(origin) < 1.0E-9,
 					"Q windup must not teleport backward instantly");
 
-			for (int i = 1; i <= 19; i++) {
+			for (int i = 1; i <= 15; i++) {
 				setGameTime(helper, start + i);
 				AyaKit.tick(player);
+				if (i == 3) helper.assertTrue(player.getY() > origin.y + .25, "retreat rises before the ring");
+				if (i == 7) assertClose(helper, player.getY(), origin.y, "retreat lands at the ring");
 			}
 			helper.assertTrue(player.getZ() < origin.z - 1.0,
 					"Q windup must hop backward, z=" + player.getZ());
 			helper.assertTrue(AyaKit.actionLocked(player), "Q windup must remain locked");
 			helper.assertTrue(AyaKit.invulnerable(player), "Q must be invulnerable through windup");
 
-			setGameTime(helper, start + 20);
+			setGameTime(helper, start + 16);
 			AyaKit.tick(player);
 			helper.assertTrue(Math.abs(player.getZ() - (origin.z - 2.0)) < 0.05,
 					"Q windup must finish two blocks behind, z=" + player.getZ());
@@ -150,7 +152,7 @@ public final class AyaKitGameTest {
 			helper.assertFalse(AyaKit.actionLocked(player), "Q dash must release the action lock");
 			helper.assertTrue(ActionGate.canAct(player), "Q dash must allow the action gate");
 
-			setGameTime(helper, start + 21);
+			setGameTime(helper, start + 17);
 			AyaKit.tick(player);
 			float afterSegment1 = enemy.getHealth();
 			helper.assertTrue(afterSegment1 < 100.0f,
@@ -161,29 +163,29 @@ public final class AyaKitGameTest {
 			helper.assertTrue(enemy.getHealth() == afterSegment1,
 					"same-segment repeat tick must not damage twice");
 
-			setGameTime(helper, start + 22);
+			setGameTime(helper, start + 18);
 			AyaKit.tick(player);
 			helper.assertTrue(enemy.getHealth() < afterSegment1 || enemy.isDeadOrDying(),
 					"second segment must damage the same enemy again");
 			helper.assertTrue(player.getZ() > origin.z,
 					"Q must lunge forward after retreat, z=" + player.getZ());
 
-			for (int i = 23; i <= 26; i++) {
+			for (int i = 19; i <= 22; i++) {
 				setGameTime(helper, start + i);
 				AyaKit.tick(player);
 			}
-			setGameTime(helper, start + 27);
+			setGameTime(helper, start + 23);
 			AyaKit.tick(player);
 			helper.assertTrue(AyaKit.actionLocked(player), "Q recovery must lock actions");
 			helper.assertFalse(ActionGate.canReload(player), "Q recovery must refuse reloading");
 			helper.assertTrue(AyaKit.invulnerable(player), "Q must stay invulnerable through recovery");
-			for (int i = 28; i <= 32; i++) {
+			for (int i = 24; i <= 28; i++) {
 				setGameTime(helper, start + i);
 				AyaKit.tick(player);
 			}
 			helper.assertFalse(AyaKit.actionLocked(player), "Q recovery must release actions");
 			helper.assertTrue(AyaKit.invulnerable(player), "Q must cover its final recovery tick");
-			setGameTime(helper, start + 33);
+			setGameTime(helper, start + 29);
 			AyaKit.tick(player);
 			helper.assertFalse(AyaKit.invulnerable(player),
 					"Q invulnerability must end after windup, dash and recovery");

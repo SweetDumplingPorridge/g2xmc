@@ -82,6 +82,15 @@ public final class MmjKitGameTest {
 			CombatResources.tick(player);
 			helper.assertTrue(player.getHealth() == hp && CombatResources.pain(player) == held,
 					"guard must hold pain without reducing health");
+			for (int i = 0; i < 10; i++) CombatResources.tick(player);
+			MmjKit.guardDamage(player, 1);
+			double refreshed = CombatResources.pain(player);
+			for (int i = 0; i < 20; i++) CombatResources.tick(player);
+			helper.assertTrue(refreshed > held && CombatResources.pain(player) == refreshed,
+					"each guarded hit restarts the full quiet interval");
+			CombatResources.tick(player);
+			helper.assertTrue(MmjKit.guarding(player) && CombatResources.pain(player) < refreshed && player.getHealth() == hp,
+					"pain must drain without releasing the shield or charging health");
 			for (int i = 0; i < 8 && MmjKit.guarding(player); i++) {
 				MmjKit.guardDamage(player,
 						CombatResources.painCapacity(player) * 1000.0);
@@ -91,6 +100,8 @@ public final class MmjKitGameTest {
 					"pain overflow must release the shield");
 			helper.assertTrue(CombatResources.painOverflowing(player),
 					"overflow must fill the pain bar");
+			for (int i = 0; i < 20; i++) CombatResources.tick(player);
+			helper.assertTrue(CombatResources.painOverflowing(player), "overflow also observes the impact delay");
 			CombatResources.tick(player);
 			helper.assertTrue(player.getHealth() == hp && !CombatResources.painOverflowing(player),
 					"after the shield drops, pain recovery must never deduct health");

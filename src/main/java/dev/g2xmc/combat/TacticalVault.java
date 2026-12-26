@@ -4,6 +4,7 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 
+import dev.g2xmc.net.MotionCuePayload;
 import dev.g2xmc.noise.NoiseBus;
 import dev.g2xmc.noise.NoiseEvent;
 import dev.g2xmc.noise.NoiseKind;
@@ -183,6 +184,7 @@ public final class TacticalVault {
 		state.jumpAirborne = false;
 		vault.moving = moving(input);
 		state.active = vault;
+		MotionCuePayload.send(player, MotionCuePayload.VAULT, TOTAL_TICKS);
 		advance(player, state, input);
 	}
 
@@ -311,10 +313,11 @@ public final class TacticalVault {
 		Vec3 topTarget = findTopTarget(player, level, direction, topHeight, wall);
 		if (!wall.fullFootprint && wall.depth() < THIN_DEPTH_LIMIT) {
 			Vec3 farTarget = findFarTarget(player, level, direction, wall, start.y);
-			if (farTarget == null) {
-				return null;
+			// At a cliff edge there is no floor beyond a fence. Prefer its supported
+			// top when possible, without silently forcing the player into the drop.
+			if (farTarget != null) {
+				return new Vault(start, farTarget, direction, start.y + topHeight + TOP_CLEARANCE, true, topTarget);
 			}
-			return new Vault(start, farTarget, direction, start.y + topHeight + TOP_CLEARANCE, true, topTarget);
 		}
 		if (topTarget == null) {
 			return null;
@@ -354,7 +357,9 @@ public final class TacticalVault {
 
 	private static double scanTop(Level level, Player player, WallScan wall,
 			Vec3 direction, double y0) {
-		double distance = (wall.first + wall.last) * 0.5;
+		// Sample the front tread. A second step beyond the landing can be taller
+		// and still belong to the same continuous run of collisions.
+		double distance = wall.first + Math.min(.06, wall.depth() * .5);
 		double x = wall.line.x + direction.x * distance;
 		double z = wall.line.z + direction.z * distance;
 		// Shape heights are world coordinates and may be negative, including the entire
@@ -380,7 +385,8 @@ public final class TacticalVault {
 		// On approach, centre the player on a solid ledge instead of just catching a toe.
 		// A fence only uses this point if the player interrupts the crossing. Stop at
 		// the first supported position there, without pushing farther across the rail.
-		double landing = wall.fullFootprint ? Math.clamp(wall.first + .16, MIN_FORWARD, MAX_FORWARD) : MIN_FORWARD;
+		double landing = wall.fullFootprint ? Math.clamp(wall.first + .16, MIN_FORWARD, MAX_FORWARD)
+				: Math.min(MIN_FORWARD, (wall.first + wall.last) * .5);
 		for (double forward = landing; forward <= MAX_FORWARD + EPS; forward += FORWARD_PROBE_STEP) {
 			Vec3 target = new Vec3(start.x + direction.x * forward, start.y + topHeight,
 					start.z + direction.z * forward);
@@ -399,7 +405,10 @@ public final class TacticalVault {
 		double minForward = wall.farDistance() + halfExtent + LANDING_MARGIN;
 		for (double forward = minForward; forward <= MAX_FAR_FORWARD + EPS; forward += FORWARD_PROBE_STEP) {
 			Vec3 target = new Vec3(start.x + direction.x * forward, y0, start.z + direction.z * forward);
-			if (validLanding(level, player, box, start, target)) {
+			// A heel still over the fence's base block does not make a safe far landing.
+			Vec3 toe = target.add(direction.scale(.22));
+			if (validLanding(level, player, box, start, target)
+					&& hits(level, player, toe.x, y0 - SUPPORT_PROBE, y0, toe.z)) {
 				return target;
 			}
 		}
@@ -588,6 +597,7 @@ public final class TacticalVault {
 	}
 
 	private static void stop(ServerPlayer player, State state) {
+		if (state.active.step < TOTAL_TICKS) MotionCuePayload.send(player, MotionCuePayload.VAULT, 0);
 		state.active = null;
 		stopMotion(player);
 	}

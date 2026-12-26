@@ -67,6 +67,8 @@ public abstract class LocalPlayerVaultMixin {
 		boolean freshJump = jump && !this.g2xmc$lastJump;
 		this.g2xmc$lastJump = jump;
 		boolean suppress = false;
+		// Suppression consumes the original hold, never a new press after a rejected approach.
+		if (freshJump && self.onGround()) this.g2xmc$suppressTicks = 0;
 		if (this.g2xmc$suppressTicks > 0) {
 			this.g2xmc$suppressTicks--;
 			suppress = true;

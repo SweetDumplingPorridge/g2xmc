@@ -56,6 +56,11 @@ public final class CombatRoll {
 	private CombatRoll() {
 	}
 
+	/** Shared by Ten's blink and ordinary directional rolls. */
+	public static Vec3 dodgeDirection(ServerPlayer player) {
+		return SlideMotion.direction(player, false);
+	}
+
 	/** Performs the plain roll. */
 	public static boolean roll(ServerPlayer player) {
 		return act(player, false);
@@ -102,7 +107,7 @@ public final class CombatRoll {
 			return false;
 		}
 
-		return startMotion(player, level, SlideMotion.direction(player, slide), slide, now);
+		return startMotion(player, level, slide ? SlideMotion.direction(player, true) : dodgeDirection(player), slide, now);
 	}
 
 	private static boolean startMotion(ServerPlayer player, ServerLevel level, Vec3 direction, boolean slide, long now) {

@@ -2,6 +2,7 @@
 	"talent.g2xmc.threat.0": "Radar  ·  50 m  Low threat",
 	"talent.g2xmc.threat.1": "Radar  ·  50 m  Moderate threat",
 	"talent.g2xmc.threat.2": "Radar  ·  50 m  High threat",
+	"g2xmc.vault.hint": "Vault · press %s or use %s",
 	"g2xmc.vault.busy": "Vault needs firm footing and a free action",
 	"talent.g2xmc.status.row_limit": "Row limit · 10 total, 1 special, 6 each other",
 	"growth.g2xmc.skill.tier_progress": "Rows 1–%s  %s/%s",
