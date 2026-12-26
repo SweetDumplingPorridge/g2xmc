@@ -855,6 +855,33 @@ public final class SurvivalClientGameTest implements FabricClientGameTest {
 			input.setCursorPos(10, 10);
 			context.waitTicks(3);
 			context.takeScreenshot("catalogue-icons");
+			context.runOnClient(c -> {
+				var atlas = c.getAtlasManager().getAtlasOrThrow(net.minecraft.data.AtlasIds.ITEMS);
+				for (int uid = 1; uid <= G2Items.CATALOGUE_ITEM_COUNT; uid++) {
+					if ((uid >= 1247 && uid <= 1292) || (uid >= 1440 && uid <= 1515)) continue;
+					var key = net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(G2Items.catalogueItem(uid));
+					checkSprite(atlas, key.withPrefix("item/catalogue/"));
+				}
+				checkSprite(atlas, dev.g2xmc.G2xmc.id("item/catalogue/scroll_small"));
+				checkSprite(atlas, dev.g2xmc.G2xmc.id("item/catalogue/scroll_large"));
+			});
+			int[][] extraIcons = {
+					{9, 16, 24, 39, 56, 92, 237, 258, 299,
+							330, 377, 390, 415, 440, 450, 472, 500, 584,
+							113, 130, 159, 185, 217, 458, 636, 1128, 1417},
+					{667, 1516, 668, 669, 681, 702, 719, 734, 739,
+							912, 943, 785, 793, 860, 865, 884, 1054, 1150,
+							1194, 1227, 1296, 1301, 1318, 1340, 1360, 1430, 1431}
+			};
+			for (int[] samples : extraIcons) {
+				world.getServer().runOnServer(game -> {
+					var inv = game.getPlayerList().getPlayers().getFirst().getInventory();
+					for (int i = 0; i < samples.length; i++) inv.setItem(i + 9, new ItemStack(G2Items.catalogueItem(samples[i])));
+				});
+				context.waitFor(c -> c.player.getInventory().getItem(35).is(G2Items.catalogueItem(samples[26])), 60);
+				context.waitTicks(3);
+				context.takeScreenshot("inventory-sprites-" + samples[0]);
+			}
 			input.pressKey(GLFW.GLFW_KEY_ESCAPE);
 			context.waitForScreen(null);
 			context.runOnClient(c -> {
@@ -878,6 +905,14 @@ public final class SurvivalClientGameTest implements FabricClientGameTest {
 			if (context.computeOnClient(c -> ClientCombat.food(-1) != -1)) {
 				throw new AssertionError("fractional HUD leaked out of combat");
 			}
+		}
+	}
+
+	private static void checkSprite(net.minecraft.client.renderer.texture.TextureAtlas atlas,
+			net.minecraft.resources.Identifier id) {
+		var sprite = atlas.getSprite(id).contents();
+		if (!sprite.name().equals(id) || sprite.width() != 64 || sprite.height() != 64) {
+			throw new AssertionError("Expected 64px item sprite " + id + ", got " + sprite.name());
 		}
 	}
 

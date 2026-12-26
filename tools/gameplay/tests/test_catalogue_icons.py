@@ -1,4 +1,5 @@
 """Check the shipped inventory assets against catalogue identities, including repeated names."""
+import hashlib
 import json
 import struct
 import unittest
@@ -46,3 +47,35 @@ class CatalogueIconTest(unittest.TestCase):
         for name in gloves | {"scroll_small", "scroll_large"}:
             png = (ASSETS / "textures/item/catalogue" / (name + ".png")).read_bytes()
             self.assertEqual((64, 64, 8, 6), struct.unpack(">IIBB", png[16:26]), name)
+
+    def test_full_catalogue_texture_contract(self):
+        from PIL import Image
+
+        catalogue = json.loads((RES / "data/g2xmc/gameplay/items.json").read_text(encoding="utf-8"))
+        directory = ASSETS / "textures/item/catalogue"
+        expected = {"scroll_large", "scroll_small"}
+        for row in catalogue["items"]:
+            uid, key = row["global_id"], row["id"]
+            if row["section"] == "upgrade_mods" or 1247 <= uid <= 1292:
+                continue  # The shared-template contract is tested above.
+            definition = json.loads((ASSETS / "items" / f"{key}.json").read_text(encoding="utf-8"))
+            self.assertEqual({"type": "minecraft:model", "model": f"g2xmc:item/{key}"}, definition["model"])
+            model = json.loads((ASSETS / "models/item" / f"{key}.json").read_text(encoding="utf-8"))
+            self.assertEqual("minecraft:item/generated", model["parent"], key)
+            self.assertEqual({"layer0": f"g2xmc:item/catalogue/{key}"}, model["textures"], key)
+            expected.add(key)
+        self.assertEqual(1396, len(expected))
+        self.assertEqual(expected, {path.stem for path in directory.glob("*.png")})
+
+        seen = {}
+        for key in sorted(expected):
+            with Image.open(directory / f"{key}.png") as sprite:
+                self.assertEqual(("PNG", "RGBA", (64, 64)), (sprite.format, sprite.mode, sprite.size), key)
+                alpha = sprite.getchannel("A")
+                self.assertEqual((0, 255), alpha.getextrema(), key)
+                x0, y0, x1, y1 = alpha.getbbox()
+                self.assertTrue(x0 > 0 and y0 > 0 and x1 < 64 and y1 < 64, key)
+                self.assertGreaterEqual(max(x1 - x0, y1 - y0), 48, key)
+                digest = hashlib.sha256(sprite.tobytes()).digest()
+                self.assertNotIn(digest, seen, f"{key} duplicates {seen.get(digest)}")
+                seen[digest] = key
