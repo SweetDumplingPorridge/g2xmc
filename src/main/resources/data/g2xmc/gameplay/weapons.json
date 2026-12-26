@@ -34,7 +34,7 @@
   "range_model": {
     "effective_scale": 0.75,
     "far_falloff_min": 0.25,
-    "note": "effective range is base range * effective_scale applied once per gun; normal guns lose damage linearly from 1 at effective range to far_falloff_min at base range and deal 0 beyond base range; the camera deals 0 beyond effective range and its base cone half-angle * 0.60 keeps attachment ratio, line of sight and skills"
+    "note": "effective range is base range * effective_scale applied once per gun; normal guns lose damage linearly from 1 at effective range to far_falloff_min at base range and retain that floor beyond base range within loaded terrain and vanilla sight distance; the camera deals 0 beyond effective range and its base cone half-angle * 0.60 keeps attachment ratio, line of sight and skills"
   },
   "weapons": [
     {

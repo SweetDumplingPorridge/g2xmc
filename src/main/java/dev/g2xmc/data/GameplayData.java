@@ -80,13 +80,11 @@ public final class GameplayData {
 			if (!Double.isFinite(distance) || distance < 0.0 || baseRange <= 0.0) {
 				return 0.0;
 			}
-			if (distance > baseRange) {
-				return 0.0;
-			}
 			double effective = effectiveRange(baseRange);
 			if (distance <= effective) {
 				return 1.0;
 			}
+			if (distance >= baseRange) return farFalloffMin;
 			double t = (distance - effective) / (baseRange - effective);
 			return 1.0 - t * (1.0 - farFalloffMin);
 		}

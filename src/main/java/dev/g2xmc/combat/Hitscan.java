@@ -7,16 +7,22 @@ import dev.g2xmc.data.GameplayData;
 import dev.g2xmc.noise.NoiseBus;
 import dev.g2xmc.noise.NoiseEvent;
 import dev.g2xmc.noise.NoiseKind;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.particles.BlockParticleOption;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
 /**
@@ -38,16 +44,28 @@ public final class Hitscan {
 	public static final ResourceKey<DamageType> AP_DAMAGE_TYPE = ResourceKey.create(
 			Registries.DAMAGE_TYPE, G2xmc.id("gunshot_ap"));
 
-	private static double falloff(double distance, double effective, double max, double minimum) {
-		if (distance <= effective) return 1;
-		if (max <= effective) return minimum;
-		return 1.0 - Math.clamp((distance - effective) / (max - effective), 0, 1) * (1.0 - minimum);
+	// Match vanilla LivingEntity.hasLineOfSight; a weapon's range only sets its damage curve.
+	private static final double SIGHT_LIMIT = 128.0;
+
+	/** Vanilla collider ray with no fluids. Never load terrain for a stray round. */
+	private static BlockHitResult trace(ServerLevel level, ServerPlayer player, Vec3 from, Vec3 to) {
+		var ray = new ClipContext(from, to, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player);
+		return BlockGetter.traverseBlocks(from, to, ray, (context, pos) -> {
+			var chunk = level.getChunkSource().getChunkNow(pos.getX() >> 4, pos.getZ() >> 4);
+			if (chunk == null) {
+				Vec3 edge = new AABB(pos).clip(from, to).orElse(from);
+				return BlockHitResult.miss(edge, Direction.UP, pos.immutable());
+			}
+			var state = chunk.getBlockState(pos);
+			if (state.isAir()) return null;
+			return level.clipWithInteractionOverride(from, to, pos, context.getBlockShape(state, level, pos), state);
+		}, context -> BlockHitResult.miss(to, Direction.UP, BlockPos.containing(to)));
 	}
 
 	private Hitscan() {
 	}
 
-	/** Straight shot, kept for callers that predate per-weapon spread. */
+	/** Explicitly bounded test/probe ray. Equipped weapons use fireWithFalloff. */
 	public static boolean fire(ServerPlayer player, float damage, double range, double noise) {
 		return fire(player, damage, range, noise, 0.0, 0.0);
 	}
@@ -85,26 +103,24 @@ public final class Hitscan {
 
 	public static boolean fire(ServerPlayer player, float damage, double range, double noise, double noiseMultiplier,
 			double spreadDegrees, double armourPierce, AmmoKind ammo, double critBonus, double critDamage) {
-		return resolve(player, damage, range, range, 1.0, noise, noiseMultiplier, spreadDegrees, armourPierce,
+		return resolve(player, damage, range, range, null, noise, noiseMultiplier, spreadDegrees, armourPierce,
 				ammo, critBonus, critDamage);
 	}
 
 	public static boolean fireWithFalloff(ServerPlayer player, float damage, double baseRange, double noise,
 			double noiseMultiplier, double spreadDegrees, double armourPierce, AmmoKind ammo, double critBonus,
 			double critDamage) {
-		GameplayData.RangeModel model = GameplayData.rangeModel();
-		return resolve(player, damage, model.effectiveRange(baseRange), baseRange, model.farFalloffMin(), noise,
+		return resolve(player, damage, baseRange, SIGHT_LIMIT, GameplayData.rangeModel(), noise,
 				noiseMultiplier, spreadDegrees, armourPierce, ammo, critBonus, critDamage);
 	}
 
-	private static boolean resolve(ServerPlayer player, float damage, double effectiveRange, double maxRange,
-			double farFalloffMin, double noise, double noiseMultiplier, double spreadDegrees, double armourPierce,
+	private static boolean resolve(ServerPlayer player, float damage, double baseRange, double maxRange,
+			GameplayData.RangeModel curve, double noise, double noiseMultiplier, double spreadDegrees, double armourPierce,
 			AmmoKind ammo, double critBonus, double critDamage) {
 		ServerLevel level = (ServerLevel) player.level();
 		Vec3 eye = player.getEyePosition();
 		Vec3 look = applySpread(player, player.getLookAngle(), spreadDegrees);
-		var blockHit = level.clip(new ClipContext(eye, eye.add(look.scale(maxRange)),
-				ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player));
+		var blockHit = trace(level, player, eye, eye.add(look.scale(maxRange)));
 		Vec3 end = blockHit.getLocation();
 
 		// Broad phase only: the inflated box may include entities the ray never
@@ -112,10 +128,10 @@ public final class Hitscan {
 		// target whose hitbox straddles the line is still found.
 		AABB box = new AABB(eye, end).inflate(1.0);
 		List<LivingEntity> candidates = level.getEntitiesOfClass(LivingEntity.class, box,
-				e -> e != player && e.isAlive() && player.hasLineOfSight(e));
+				e -> e != player && e.isAlive());
 
 		// A shot hits the nearest entity whose hitbox the ray actually crosses,
-		// measured along the ray and never past the weapon's range. Selecting by
+		// measured along the ray up to the first obstruction. Selecting by
 		// distance-to-eye (the old behaviour) let a mob 0.9 blocks off the line
 		// absorb a shot aimed down the line.
 		LivingEntity target = null;
@@ -135,7 +151,7 @@ public final class Hitscan {
 			if (along > maxRangeSqr) {
 				continue;
 			}
-			if (along < nearest) {
+			if (along < nearest && player.hasLineOfSight(candidate)) {
 				nearest = along;
 				target = candidate;
 				hit = point;
@@ -153,7 +169,7 @@ public final class Hitscan {
 			double multiplier = CriticalHit.multiplier(crit, backstab, CriticalHit.critDamageBonus(player) + critDamage
 					+ dev.g2xmc.talent.TalentModifiers.effect(player, "s12_shooting_Crit_DMG_gain%"));
 			double hitDistance = Math.sqrt(nearest);
-			double falloff = falloff(hitDistance, effectiveRange, maxRange, farFalloffMin);
+			double falloff = curve == null ? 1 : curve.falloffScale(hitDistance, baseRange);
 			float dealt = dev.g2xmc.skill.NueKit.againstBoss(player, target,
 					(float) (damage * multiplier * falloff));
 			boolean landed = applyDamage(level, player, target, dealt, armourPierce);
@@ -164,23 +180,20 @@ public final class Hitscan {
 							"S_19_S_bullet_effect_gain%"))));
 				}
 			}
-			level.sendParticles(crit ? ParticleTypes.CRIT : ParticleTypes.DAMAGE_INDICATOR,
-					hit.x, hit.y, hit.z, crit ? 8 : 4, 0.15, 0.15, 0.15, 0.05);
 			G2xmc.LOGGER.debug("hitscan hit {} crit={} (weak={}) backstab={} x{} = {}",
 					target.getName().getString(), crit, weakPoint, backstab, multiplier,
 					damage * multiplier);
-		} else {
-			dev.g2xmc.block.NecromorphSpawnerBlockEntity.strike(player, blockHit,
-					damage * falloff(eye.distanceTo(end), effectiveRange, maxRange, farFalloffMin));
-		}
-
-		// Tracer particles from the muzzle towards the aim point.
-		for (int i = 1; i <= 6; i++) {
-			double t = i / 6.0;
-			double x = eye.x + (end.x - eye.x) * t;
-			double y = eye.y + (end.y - eye.y) * t;
-			double z = eye.z + (end.z - eye.z) * t;
-			level.sendParticles(ParticleTypes.END_ROD, x, y, z, 1, 0, 0, 0, 0);
+		} else if (blockHit.getType() == HitResult.Type.BLOCK) {
+			// Use the state before a lethal shot removes a cage. Keep the chips on the exposed face.
+			var state = level.getBlockState(blockHit.getBlockPos());
+			Vec3 point = end.relative(blockHit.getDirection(), .025);
+			var chips = new BlockParticleOption(ParticleTypes.BLOCK, state);
+			level.sendParticles(chips, point.x, point.y, point.z, 5, .035, .035, .035, .09);
+			if (player.blockPosition().distToCenterSqr(point) >= 32 * 32) {
+				level.sendParticles(player, chips, true, false, point.x, point.y, point.z, 5, .035, .035, .035, .09);
+			}
+			double scale = curve == null ? 1 : curve.falloffScale(eye.distanceTo(end), baseRange);
+			dev.g2xmc.block.NecromorphSpawnerBlockEntity.strike(player, blockHit, damage * scale);
 		}
 
 		// The single bus entry for a gunshot (S5, D94). The muzzle factor travels in

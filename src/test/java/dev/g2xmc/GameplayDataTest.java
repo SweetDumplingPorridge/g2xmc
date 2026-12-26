@@ -124,12 +124,13 @@ class GameplayDataTest {
 		assertEquals(0.625, midway, 1e-9, "falloff must drop linearly across the band");
 		assertEquals(0.25, range.falloffScale(32.0, 32.0), 1e-9,
 				"the base range boundary keeps the configured floor");
-		assertEquals(0.0, range.falloffScale(32.001, 32.0), 1e-9,
-				"beyond the base range must deal no damage");
+		assertEquals(0.25, range.falloffScale(32.001, 32.0), 1e-9,
+				"crossing base range must not cut off firearm damage");
 		assertEquals(1.0, range.falloffScale(48.0, 64.0), 1e-9,
 				"scaling the base range must preserve attachment ratio");
-		assertEquals(0.0, range.falloffScale(64.001, 64.0), 1e-9,
-				"the far cutoff must scale with the base range");
+		assertEquals(0.25, range.falloffScale(64.001, 64.0), 1e-9,
+				"an extended range keeps the same floor");
+		assertEquals(0.25, range.falloffScale(120, 16.0), 1e-9, "long shot at minimum damage");
 		assertTrue(midway < 0.8, "beyond effective range must be clearly weaker");
 	}
 

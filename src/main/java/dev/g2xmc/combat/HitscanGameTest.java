@@ -87,7 +87,7 @@ public final class HitscanGameTest {
 	}
 
 	@GameTest(maxTicks = 40)
-	public void damageFallsOffBeyondEffectiveRangeAndStopsPastBaseRange(GameTestHelper helper) {
+	public void damageFallsOffAndPersistsPastBaseRange(GameTestHelper helper) {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
 		dev.g2xmc.player.Profiles.get(player).active = "mmj";
 		player.getInventory().clearContent();
@@ -122,8 +122,13 @@ public final class HitscanGameTest {
 		helper.assertTrue(midDealt > 0.0f, "the falloff band must still deal reduced damage");
 		helper.assertTrue(midDealt < nearDealt * 0.75f,
 				"damage beyond effective range must be clearly lower: " + midDealt + " vs " + nearDealt);
-		helper.assertTrue(farDealt == 0.0f,
-				"a target beyond the base range must take no damage, took " + farDealt);
+		helper.assertTrue(farDealt > 0 && farDealt < nearDealt * 0.5f,
+				"a target past base range must still take reduced damage, took " + farDealt);
+		far.setHealth(100.0f);
+		helper.setBlock(2, 3, 6, Blocks.STONE);
+		Hitscan.fireWithFalloff(player, 6.0f, 5.0, 0.0, 1.0, 0.0, 0.0, AmmoKind.DEF, 0.0, 0.0);
+		helper.assertTrue(far.getHealth() == 100 && helper.getBlockState(new net.minecraft.core.BlockPos(2, 3, 6)).is(Blocks.STONE),
+				"cover still blocks a far shot and its chips must not destroy the block");
 		helper.succeed();
 	}
 }
