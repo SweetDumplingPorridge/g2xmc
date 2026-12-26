@@ -29,10 +29,10 @@ abstract class CombatAvatarMixin {
 		state.leftHandItemState.clear();
 		state.rightHandItemState.clear();
 		state.leftHandItemStack = ItemStack.EMPTY;
-		state.rightHandItemStack = CombatHands.model(frame.weapon());
+		state.rightHandItemStack = CombatHands.model(frame.heldModel());
 		Minecraft.getInstance().getItemModelResolver().updateForLiving(state.rightHandItemState,
 				state.rightHandItemStack, ItemDisplayContext.THIRD_PERSON_RIGHT_HAND, player);
-		if (frame.weapon().equals("revolve")) {
+		if (frame.paired()) {
 			state.leftHandItemStack = state.rightHandItemStack;
 			Minecraft.getInstance().getItemModelResolver().updateForLiving(state.leftHandItemState,
 					state.leftHandItemStack, ItemDisplayContext.THIRD_PERSON_LEFT_HAND, player);
@@ -47,6 +47,10 @@ abstract class CombatAvatarMixin {
 	private void g2xmc$body(AvatarRenderState state, PoseStack pose, float yaw, float scale, CallbackInfo ci) {
 		var frame = state.getData(CombatHands.POSE);
 		if (frame == null) return;
+		if (frame.sweep()) {
+			pose.mulPose(Axis.YP.rotationDegrees(frame.turn()));
+			return;
+		}
 		if (frame.spinning()) {
 			// LivingEntityRenderer already applied 180 - body yaw. Align local Z with the
 			// accepted horizontal dash vector, even if the player turns to look sideways.

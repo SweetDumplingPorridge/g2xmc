@@ -71,9 +71,10 @@ public final class SkillExecutor {
 	}
 
 	public static boolean cast(ServerPlayer player, String id) {
-		if (!ActionGate.canActWhileNotStunned(player) || !CombatState.isActive(player.getUUID())
+		boolean stopBeam = "yuk_active".equals(id) && YukKit.laser(player);
+		if ((!stopBeam && !ActionGate.canActWhileNotStunned(player)) || !CombatState.isActive(player.getUUID())
 				|| dev.g2xmc.combat.EmergencyTreatment.busy(player) || dev.g2xmc.combat.CombatEating.isEating(player)
-				|| !supports(id) || YukKit.restricted(player)) return false;
+				|| !supports(id) || (!stopBeam && YukKit.restricted(player))) return false;
 		var def = Skills.of(id);
 		String character = Profiles.get(player).active;
 		if (def == null || !character.equals(def.owner()) || !Characters.of(character).skills().contains(id)) {
@@ -109,7 +110,10 @@ public final class SkillExecutor {
 		KitRuntime.syncView(player);
 		if (release) return true;
 		SkillTimers.begin(player, id, SkillTimers.duration(player, id, def.cooldownTicks()));
-		if (ultimate) SkillChannels.onUltimate(player);
+		if (ultimate) {
+			SkillChannels.onUltimate(player);
+			dev.g2xmc.combat.WeaponSounds.Skill.ULTRA.play(player);
+		}
 		sync(player, id);
 		return true;
 	}

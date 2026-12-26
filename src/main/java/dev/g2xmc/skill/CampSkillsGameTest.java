@@ -237,6 +237,7 @@ public final class CampSkillsGameTest {
 			}
 			helper.assertTrue(manual != null, "the formal talent table must contain a billable manual node");
 			CharacterState aya = profile.of("aya");
+			aya.level = 3 + manual.costPerLevel();
 			aya.talents.put(manual.id(), 1);
 			profile.tech = 100;
 

@@ -26,7 +26,7 @@ class WeaponHudCodecTest {
 				new Slot(24, G2xmc.id("ar")),
 				new Slot(0, G2xmc.id("rf")),
 				new Slot(WeaponHudPayload.RESERVE_UNLIMITED, G2xmc.id("light_pistol")),
-				new Slot(WeaponHudPayload.RESERVE_NOT_APPLICABLE, Identifier.tryParse("minecraft:iron_sword"))));
+				new Slot(WeaponHudPayload.RESERVE_NOT_APPLICABLE, Identifier.tryParse("minecraft:iron_sword"))), 2.75f, 36f, 55, 8, 73, 4);
 		var buffer = buffer();
 		try {
 			WeaponHudPayload.CODEC.encode(buffer, fixture);

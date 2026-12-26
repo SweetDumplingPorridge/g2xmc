@@ -102,6 +102,12 @@ public final class EmergencySlot {
 		return DataResult.success(state);
 	}
 
+	private static void syncCount(ServerPlayer player) {
+		if (dev.g2xmc.combat.CombatState.isActive(player.getUUID())) {
+			dev.g2xmc.net.WeaponHudPayload.sendIfChanged(player, true);
+		}
+	}
+
 	private static State state(ServerPlayer player) {
 		if (player == null) {
 			return State.empty();
@@ -205,6 +211,7 @@ public final class EmergencySlot {
 		}
 		inventory.setItem(inventoryIndex, outgoing);
 		player.setAttached(ATTACHMENT, new State(incoming, nextVersion(current.version)));
+		syncCount(player);
 		return true;
 	}
 
@@ -229,6 +236,7 @@ public final class EmergencySlot {
 			}
 			inventory.setItem(i, ItemStack.EMPTY);
 			player.setAttached(ATTACHMENT, new State(candidate, nextVersion(current.version)));
+			syncCount(player);
 			return true;
 		}
 		return false;
@@ -260,6 +268,7 @@ public final class EmergencySlot {
 			return false;
 		}
 		player.setAttached(ATTACHMENT, new State(next, nextVersion(current.version)));
+		syncCount(player);
 		return true;
 	}
 

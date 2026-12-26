@@ -36,14 +36,22 @@ public final class KitRuntime {
 		}
 		String character = Profiles.get(player).active;
 		if ("aya".equals(character) && AyaKit.spinning(player)) return MotionCuePayload.WIND;
+		if ("aya".equals(character) && AyaKit.photographing(player)) return MotionCuePayload.PHOTO_POSE;
 		if ("ten".equals(character) && TenKit.intro(player)) return MotionCuePayload.TEN_INTRO;
+		if ("ten".equals(character) && TenKit.openSky(player)) return MotionCuePayload.TEN_SWEEP;
+		if ("ten".equals(character) && TenKit.finishing(player)) return MotionCuePayload.TEN_FINISH;
+		if ("ten".equals(character) && TenKit.ultimateActive(player)) return MotionCuePayload.TEN_BOOST;
+		if ("yuk".equals(character)) {
+			if (YukKit.shooting(player)) return MotionCuePayload.EXO;
+			if (YukKit.charging(player)) return MotionCuePayload.CHARGE;
+			if (YukKit.laser(player)) return MotionCuePayload.BEAM;
+			if (YukKit.rooted(player)) return MotionCuePayload.RECOVER;
+		}
 		boolean showing = switch (character) {
 			case "aya" -> AyaKit.showingSkill(player);
 			case "mmj" -> MmjKit.guarding(player) || MmjKit.invulnerable(player);
 			case "nue" -> NueKit.hidden(player) || NueKit.abyssActive(player);
 			case "res" -> ResKit.showingCast(player);
-			case "ten" -> TenKit.openSky(player);
-			case "yuk" -> YukKit.laser(player) || YukKit.shooting(player);
 			default -> false;
 		};
 		return showing ? MotionCuePayload.CAST : MotionCuePayload.CAST_END;
@@ -51,9 +59,16 @@ public final class KitRuntime {
 
 	static void syncView(ServerPlayer player) {
 		String scene = scene(player);
-		MotionCuePayload.skill(player, scene,
-				MotionCuePayload.TEN_INTRO.equals(scene) ? TenKit.introTicks() : 0,
-				MotionCuePayload.WIND.equals(scene) ? AyaKit.dashYaw(player) : 0);
+		int duration = switch (scene) {
+			case MotionCuePayload.TEN_INTRO -> TenKit.introTicks();
+			case MotionCuePayload.TEN_FINISH -> TenKit.finishTicks();
+			case MotionCuePayload.TEN_BOOST -> Math.clamp(TenKit.ultimateRemainingTicks(player), 1, 72000);
+			case MotionCuePayload.EXO -> YukKit.remainingTicks(player);
+			case MotionCuePayload.CHARGE -> YukKit.phaseTicks(true);
+			case MotionCuePayload.RECOVER -> YukKit.phaseTicks(false);
+			default -> 0;
+		};
+		MotionCuePayload.skill(player, scene, duration, MotionCuePayload.WIND.equals(scene) ? AyaKit.dashYaw(player) : 0);
 	}
 
 	public static boolean invulnerable(ServerPlayer player, net.minecraft.world.damagesource.DamageSource source) {
@@ -77,6 +92,7 @@ public final class KitRuntime {
 		if (player == null || !CombatState.isActive(player.getUUID())) return false;
 		return switch (Profiles.get(player).active) {
 			case "aya" -> AyaKit.actionLocked(player);
+			case "yuk" -> YukKit.rooted(player);
 			default -> false;
 		};
 	}

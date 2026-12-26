@@ -49,7 +49,7 @@ public final class ArmorStationActions {
 		if (!Double.isFinite(state.exp) || state.exp < 0 || state.exp >= required) return false;
 		if (!Economy.spend(profile, EconomyRules.Currency.TECH, LEVEL_COST_TECH)) return false;
 		// Buy one whole level. Retain fractional progress and honour the normal
-		// fifth-level grants, rebirth and publication path.
+		// fifth-level grants, ascension and publication path.
 		return Progression.awardExp(player, required) == 1;
 	}
 }

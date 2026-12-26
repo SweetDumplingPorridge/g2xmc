@@ -149,7 +149,7 @@ public final class G2xmcClient implements ClientModInitializer {
 
 		ClientPlayNetworking.registerGlobalReceiver(dev.g2xmc.net.CombatResourcesPayload.TYPE,
 				(payload, context) -> context.client().execute(() -> ClientCombat.applyResources(
-						payload.stamina(), payload.staminaMax(), payload.shield(), payload.shieldEnabled())));
+						payload.stamina(), payload.staminaMax(), payload.shield(), payload.shieldEnabled(), payload.arc(), payload.shieldPercent())));
 
 		ClientPlayNetworking.registerGlobalReceiver(WeaponHudPayload.TYPE, (payload, context) ->
 				context.client().execute(() -> ClientCombat.applyWeaponHud(payload)));
@@ -172,6 +172,7 @@ public final class G2xmcClient implements ClientModInitializer {
 		DangerZoneRenderer.init();
 		CameraFlash.init();
 		WindStreaks.init();
+		SkillEffects.init();
 		net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientEntityEvents.ENTITY_UNLOAD.register(
 				(entity, level) -> MotionView.forget(entity.getId()));
 		// Combat mode owns the hotbar and the world: hide the hotbar, refuse hand

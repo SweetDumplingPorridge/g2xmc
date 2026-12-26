@@ -42,6 +42,7 @@ public final class CombatClientInteraction {
 				vanilla.extractRenderState(graphics, deltaTracker);
 			}
 		});
+		HudElementRegistry.replaceElement(VanillaHudElements.CROSSHAIR, CombatClientInteraction::hideDuringCombat);
 		HudElementRegistry.replaceElement(VanillaHudElements.HEALTH_BAR, CombatClientInteraction::hideDuringCombat);
 		HudElementRegistry.replaceElement(VanillaHudElements.FOOD_BAR, CombatClientInteraction::hideDuringCombat);
 		HudElementRegistry.replaceElement(VanillaHudElements.EXPERIENCE_LEVEL,
@@ -51,8 +52,8 @@ public final class CombatClientInteraction {
 		HudElementRegistry.replaceElement(VanillaHudElements.BOSS_BAR, vanilla -> offset(vanilla,
 				(w, h) -> FieldHudLayout.compassVisible(w, h) ? 28 : 0));
 		HudElementRegistry.replaceElement(VanillaHudElements.CHAT, vanilla -> offset(vanilla,
-				(w, h) -> w < 576 && Minecraft.getInstance().gui.screen() == null
-						? Math.max(56, FieldHudLayout.panelY(w, h) - 30) - (h - 40) : 0));
+				(w, h) -> Minecraft.getInstance().gui.screen() == null
+						? -Math.max(0, Math.round(106 * Math.clamp(Math.min(w / 740f, h / 405f), .35f, 1.65f)) - 34) : 0));
 
 		// The scroll wheel changes the held slot, and Fabric exposes this one.
 		// The nine number keys have no event, so they are swallowed in

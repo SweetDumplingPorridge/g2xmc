@@ -66,6 +66,7 @@ public final class TenKit {
 		long invulnerableUntil;
 		int qSegmentsRemaining;
 		long qNextTick;
+		long finishUntil;
 		long ultimateUntil;
 		long introUntil;
 		int ultimateRank;
@@ -114,10 +115,11 @@ public final class TenKit {
 			endUltimate(player, state);
 		}
 		if (state.qSegmentsRemaining > 0 && now >= state.qNextTick) {
-			int interval = Math.max(1, tuneInt("ten.q.interval_ticks", 10));
+			int interval = Math.max(1, tuneInt("ten.q.interval_ticks", 24));
 			while (state.qSegmentsRemaining > 0 && now >= state.qNextTick) {
 				boolean last = state.qSegmentsRemaining == 1;
 				pulseOpenSky(player, last);
+				if (last) state.finishUntil = now + finishTicks();
 				state.qSegmentsRemaining--;
 				state.qNextTick += interval;
 			}
@@ -156,6 +158,15 @@ public final class TenKit {
 	static boolean intro(ServerPlayer player) {
 		State state = STATES.get(player.getUUID());
 		return state != null && KitTools.now(player) < state.introUntil;
+	}
+
+	static int finishTicks() {
+		return Math.clamp(tuneInt("ten.q.finish_ticks", 10), 1, 40);
+	}
+
+	static boolean finishing(ServerPlayer player) {
+		State state = STATES.get(player.getUUID());
+		return state != null && state.qSegmentsRemaining == 0 && KitTools.now(player) < state.finishUntil;
 	}
 
 	static boolean openSky(ServerPlayer player) {
@@ -386,10 +397,11 @@ public final class TenKit {
 
 	private static void beginOpenSky(ServerPlayer player, State state, long now) {
 		int segments = Math.max(1, (int) Math.round(tune("ten.q.segments", 3.0)));
-		int interval = Math.max(1, tuneInt("ten.q.interval_ticks", 10));
+		int interval = Math.max(1, tuneInt("ten.q.interval_ticks", 24));
 		pulseOpenSky(player, segments == 1);
 		state.qSegmentsRemaining = segments - 1;
 		state.qNextTick = now + interval;
+		state.finishUntil = segments == 1 ? now + finishTicks() : 0;
 		long invulnerableUntil = now + (long) (segments - 1) * interval + 1L;
 		state.invulnerableUntil = Math.max(state.invulnerableUntil, invulnerableUntil);
 	}
@@ -488,6 +500,7 @@ public final class TenKit {
 	private static void finishLethal(ServerPlayer player, State state) {
 		state.lethalActive = false;
 		state.qSegmentsRemaining = 0;
+		state.finishUntil = 0;
 		state.qNextTick = 0L;
 		if (!player.isAlive()) {
 			return;

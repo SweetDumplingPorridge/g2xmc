@@ -18,7 +18,7 @@ public final class FieldCompass {
 	private static final int TICK_MAJOR = 0xFFF2EBDD;
 	private static final int LINE = 0x6654616D;
 	private static final int LABEL = 0xFFF2EBDD;
-	private static final String[] CARDINALS = {"北", "东", "南", "西"};
+	private static final String[] CARDINALS = {"北", "东北", "东", "东南", "南", "西南", "西", "西北"};
 
 	private FieldCompass() {
 	}
@@ -63,6 +63,9 @@ public final class FieldCompass {
 			double cameraYaw) {
 		int y = compass.tickY();
 		g.fill(compass.left(), y, compass.right(), y + 1, LINE);
+		for (int i = 0; i < 4; i++) {
+			g.fill(compass.centerX() - i, y + 6 + i, compass.centerX() + i + 1, y + 7 + i, 0xFFFFB638);
+		}
 		for (int bearing = 0; bearing < 360; bearing += 15) {
 			double relative = FieldHudLayout.relativeBearing(bearing, cameraYaw);
 			if (Math.abs(relative) > 90.0) {
@@ -73,11 +76,14 @@ public final class FieldCompass {
 			boolean major = bearing % 45 == 0;
 			int length = cardinal ? 6 : major ? 4 : 2;
 			g.fill(x, y, x + 1, y + length, cardinal ? TICK_MAJOR : TICK);
-			if (cardinal) {
-				String label = CARDINALS[bearing / 90];
+			if (major && (cardinal || compass.halfSpan() >= 95)) {
+				String label = CARDINALS[bearing / 45];
 				int labelWidth = font.width(label);
 				int labelX = Math.clamp(x - labelWidth / 2, compass.left(), compass.right() - labelWidth);
-				g.text(font, label, labelX, compass.top(), LABEL, true);
+				g.text(font, label, labelX, compass.top(), Math.abs(relative) < 6 ? 0xFFFFCA54 : LABEL, true);
+			} else if (compass.halfSpan() >= 145 && !major) {
+				String degrees = Integer.toString(bearing);
+				g.text(font, degrees, x - font.width(degrees) / 2, compass.top() + 3, 0xB9F2EBDD, true);
 			}
 		}
 	}

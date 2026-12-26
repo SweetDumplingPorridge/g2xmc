@@ -346,6 +346,13 @@ public final class WeaponSlots {
 
 	/** Raises or drops the sights on the active slot. */
 	public static boolean aim(ServerPlayer player, boolean aiming) {
+		// A release must still clear movement slowdown during a vault or cast.
+		if (!aiming) {
+			if (!AimState.isAiming(player)) return false;
+			AimState.clear(player);
+			CombatSyncPayload.send(player);
+			return true;
+		}
 		if (dev.g2xmc.skill.YukKit.restricted(player)) return false;
 		if (ActionGate.actionsLocked(player)) return false;
 		if (!CombatState.isActive(player.getUUID())) {

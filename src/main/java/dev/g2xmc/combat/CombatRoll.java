@@ -125,7 +125,7 @@ public final class CombatRoll {
 		if (KitTools.is(player, "aya")) {
 			AyaKit.onRoll(player);
 		}
-		if (KitTools.is(player, "mmj")) {
+		if (!slide && KitTools.is(player, "mmj")) {
 			int ticks = mmjFreeMeleeTicks();
 			if (ticks > 0) {
 				FREE_MELEE_READY_AT.put(player.getUUID(), now + ticks);
@@ -182,6 +182,9 @@ public final class CombatRoll {
 	public static void tick(ServerPlayer player) {
 		if (player != null) {
 			trackFall(player);
+			if (rolling(player) && consumeFreeMelee(player, player.level().getGameTime())) {
+				QuickMelee.rollStrike(player);
+			}
 			SlideState.tick(player);
 		}
 	}

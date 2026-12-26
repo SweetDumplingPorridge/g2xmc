@@ -106,5 +106,35 @@
     "sounds": [
       "g2xmc:revolve_reload"
     ]
+  },
+  "ultra_burst": {
+    "subtitle": "subtitles.g2xmc.ultra_burst",
+    "sounds": [
+      "g2xmc:ultra_burst"
+    ]
+  },
+  "laser_charge": {
+    "subtitle": "subtitles.g2xmc.laser_charge",
+    "sounds": [
+      "g2xmc:laser_charge"
+    ]
+  },
+  "laser_fire": {
+    "subtitle": "subtitles.g2xmc.laser_fire",
+    "sounds": [
+      "g2xmc:laser_fire"
+    ]
+  },
+  "slide_release": {
+    "subtitle": "subtitles.g2xmc.slide_release",
+    "sounds": [
+      "g2xmc:slide_release"
+    ]
+  },
+  "exo_fire": {
+    "subtitle": "subtitles.g2xmc.exo_fire",
+    "sounds": [
+      "g2xmc:exo_fire"
+    ]
   }
 }

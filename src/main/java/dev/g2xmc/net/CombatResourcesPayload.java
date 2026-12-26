@@ -16,16 +16,18 @@ import net.minecraft.server.network.ServerGamePacketListenerImpl;
 
 /**
  * Optional S2C companion to {@code combat_sync}: stamina, its current cap, the
- * shield value and whether the player has an enabled generator shield.
+ * shield charge and the enabled generator’s coverage. The charge percentage
+ * travels with the pool so recovery is visible while the weapon is idle.
  *
  * <p>The enabled flag is what separates "no generator / not in combat" from an
  * enabled but empty shield: both send {@code shield = 0}, and the HUD draws an
  * empty enabled shield as recharging instead of hiding the track.
  */
-public record CombatResourcesPayload(float stamina, float staminaMax, float shield, boolean shieldEnabled)
+public record CombatResourcesPayload(float stamina, float staminaMax, float shield, boolean shieldEnabled,
+		int arc, int shieldPercent)
 		implements CustomPacketPayload {
 	public static final CustomPacketPayload.Type<CombatResourcesPayload> TYPE = new CustomPacketPayload.Type<>(
-			G2xmc.id("combat_resources_v1"));
+			G2xmc.id("combat_resources_v2"));
 
 	private static final Map<ServerGamePacketListenerImpl, CombatResourcesPayload> LAST_SENT = new WeakHashMap<>();
 
@@ -33,6 +35,9 @@ public record CombatResourcesPayload(float stamina, float staminaMax, float shie
 		requireAmount("stamina", stamina);
 		requireAmount("staminaMax", staminaMax);
 		requireAmount("shield", shield);
+		if (arc < 0 || arc > 360 || shieldPercent < 0 || shieldPercent > 100) {
+			throw new IllegalArgumentException("Invalid shield readout");
+		}
 	}
 
 	public static final StreamCodec<RegistryFriendlyByteBuf, CombatResourcesPayload> CODEC = CustomPacketPayload.codec(
@@ -41,6 +46,8 @@ public record CombatResourcesPayload(float stamina, float staminaMax, float shie
 				buffer.writeFloat(payload.staminaMax());
 				buffer.writeFloat(payload.shield());
 				buffer.writeBoolean(payload.shieldEnabled());
+				buffer.writeVarInt(payload.arc());
+				buffer.writeVarInt(payload.shieldPercent());
 			},
 			buffer -> {
 				float stamina = buffer.readFloat();
@@ -50,7 +57,8 @@ public record CombatResourcesPayload(float stamina, float staminaMax, float shie
 				requireFinite("stamina", stamina);
 				requireFinite("staminaMax", staminaMax);
 				requireFinite("shield", shield);
-				return new CombatResourcesPayload(stamina, staminaMax, shield, shieldEnabled);
+				return new CombatResourcesPayload(stamina, staminaMax, shield, shieldEnabled,
+						PacketBounds.count(buffer, 360, "generator arc"), PacketBounds.count(buffer, 100, "shield percent"));
 			});
 
 	/** Builds the snapshot from the authoritative pools; only meaningful in combat. */
@@ -60,7 +68,8 @@ public record CombatResourcesPayload(float stamina, float staminaMax, float shie
 				(float) CombatResources.stamina(player),
 				(float) CombatResources.staminaMax(player),
 				(float) CombatResources.shield(player),
-				enabled);
+				enabled, enabled ? Math.clamp(Math.round(CombatResources.shieldArcDegrees(player)), 0, 360) : 0,
+				enabled ? Math.clamp(Math.round(100 * CombatResources.shieldFraction(player)), 0, 100) : 0);
 	}
 
 	public static void sendIfChanged(ServerPlayer player, boolean active) {

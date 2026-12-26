@@ -1,4 +1,4 @@
-"""Rebuild the nine cosmetic combat models. Axes are Minecraft model units, muzzle towards -Z."""
+"""Rebuild the cosmetic combat models. Axes are Minecraft model units, muzzle towards -Z."""
 import json
 from pathlib import Path
 
@@ -38,7 +38,7 @@ class Model:
     def write(self, name):
         transforms = {'thirdperson_righthand': {'translation': [0, 2, -2], 'scale': [.86] * 3},
                       'gui': {'rotation': [14, 65, 0], 'scale': [.42] * 3}}
-        if name == 'revolve':
+        if name in ('revolve', 'exosuit'):
             transforms['thirdperson_lefthand'] = transforms['thirdperson_righthand']
         root = {'textures': self.textures, 'display': transforms}
         header = json.dumps(root, indent=2).rstrip()[:-1].rstrip()
@@ -89,6 +89,20 @@ def handguns():
         b('ink', z, z + .18, 9.08, 10.53, 2.46)
     sights(m, 2, 12, 10.95)
     m.write('light_pistol')
+    # Same grip and frame, slide locked open, exposed barrel and breech.
+    m = receiver('light_pistol')
+    b = m.block
+    b('ink', 2, 12.55, 7.7, 9.2, 2.15)
+    m.round('steel', 1.48, 6.6, 9.94, 1.29)
+    m.round('ink', 1.42, 1.69, 9.94, .77)
+    b('steel', 4.45, 15.3, 8.93, 10.68, 2.4)
+    b('metal', 4.61, 15.18, 10.68, 10.95, 2.02)
+    b('ink', 7.6, 10.8, 10.77, 11, 1.65)
+    for k in range(5):
+        z = 12.51 + k * .47
+        b('ink', z, z + .18, 9.08, 10.53, 2.46)
+    sights(m, 4.85, 14.85, 10.95)
+    m.write('light_pistol_open')
 
     # Desert Eagle. Two-tone slab sides and a stepped triangular ridge.
     m = receiver('pistol_heavy')
@@ -267,8 +281,67 @@ def rangefinder():
     m.write('camera')
 
 
+def exosuit():
+    """Paired armatures with telescoping rails, a copper coil and an armoured cuff."""
+    m = Model()
+    b = m.block
+    m.round('metal', -4, 16, 8, 6.4)
+    m.round('ink', 8, 15, 8, 8.5)
+    m.round('chrome', 7.6, 9, 8, 8.9)
+    m.round('brass', 14.8, 16.2, 8, 8)
+    for i in range(5):
+        m.round('amber' if i % 2 else 'brass', i * 2 - 2.8, i * 2 - 1.8, 8, 6.9)
+    m.round('steel', -5, -3, 8, 7.3)
+    m.round('ink', -5.3, -4.8, 8, 5.7)
+    m.round('dot', -5.5, -5, 8, 3.4)
+    for side in (-1, 1):
+        b('alloy', -7, 10, 6.6, 9.4, 1.4, 8 + side * 3.8)
+        b('dot', -6, 4, 7.5, 8.5, .4, 8 + side * 4.53)
+        b('steel', 1, 13, 10, 12.7, 1.6, 8 + side * 2.6)
+        b('chrome', 6, 14, 11, 14, 1.3, 8 + side * 2.6, tilt=-15)
+    m.write('exosuit')
+
+
+def melee_views():
+    # All grips lie at the hand origin. Blades and prongs point along -Z.
+    for name in ('sword', 'trident', 'melee'):
+        m = Model()
+        b = m.block
+        b('walnut', 5, 15, 7.32, 8.68, 1.3)
+        for z in (6, 8, 10, 12, 14):
+            b('rubber', z, z + .45, 7.21, 8.79, 1.49)
+        b('brass', 15, 16, 7, 9, 2)
+        if name == 'trident':
+            b('metal', -9, 5, 7.35, 8.65, 1.35)
+            for z in (-8.4, -6, -5.3, 4):
+                b('brass', z, z + .55, 7, 9, 1.9)
+            b('blue', -9.6, -7.8, 7.12, 8.88, 7.1)
+            for side in (-1, 0, 1):
+                x = 8 + 3 * side
+                z = -16 if side == 0 else -14.8
+                b('glass', z + 1.2, -8.6, 7.28, 8.72, 1.35, x)
+                b('chrome', z, z + 1.3, 7.73, 8.27, .7, x)
+                b('dot', z + 1.8, -9.65, 8.72, 8.82, .43, x)
+            b('metal', 14, 27, 7.46, 8.54, 1.08)
+            b('brass', 26, 28, 7.18, 8.82, 1.64)
+        else:
+            length = -14 if name == 'sword' else -3
+            width = 4.6 if name == 'sword' else 2.35
+            b('metal', 3.2, 5.1, 6.8, 9.2, width * 1.8)
+            b('brass', 3.5, 4.1, 6.67, 9.33, width * 1.85)
+            b('chrome', length + 2.5, 3.4, 7.65, 8.35, width)
+            b('alloy', length + 1.5, 3.3, 7.53, 8.47, width * .71)
+            b('chrome', length + .55, length + 2.6, 7.6, 8.4, width * .56)
+            b('chrome', length, length + 1, 7.78, 8.22, width * .27)
+            b('steel', length + 3, 3.4, 7.47, 8.53, width * .24)
+            b('amber', .8, 3.51, 7.3, 8.7, .6)
+        m.write(name)
+
+
 if __name__ == '__main__':
     handguns()
     compact()
     long_guns()
     rangefinder()
+    melee_views()
+    exosuit()

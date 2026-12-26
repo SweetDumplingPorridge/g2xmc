@@ -5,6 +5,7 @@ import dev.g2xmc.noise.NoiseBus;
 import dev.g2xmc.player.CharacterState;
 import dev.g2xmc.player.PlayerProfile;
 import dev.g2xmc.player.Profiles;
+import dev.g2xmc.player.Progression;
 import dev.g2xmc.registry.G2Items;
 import dev.g2xmc.skill.SkillExecutor;
 import dev.g2xmc.skill.SkillProgression;
@@ -272,8 +273,15 @@ public final class G2Commands {
 														return 0;
 													}
 													CharacterState state = Profiles.get(player).current();
+													if (state.statePoints < 1 || Progression.allocatedStats(state)
+															>= dev.g2xmc.progression.LevelCurve.statsAt(state.level)
+															|| state.stat(key) >= dev.g2xmc.data.GameplayData.statCaps().perStat()) {
+														ctx.getSource().sendFailure(Component.literal("无可用属性点或该属性已达上限"));
+														return 0;
+													}
 													state.stats.merge(key, 1, Integer::sum);
-													Characters.applyStats(player);
+													state.statePoints--;
+													Progression.publish(player);
 													ctx.getSource().sendSuccess(() -> Component.literal(
 															key + " +1（总计 " + state.stat(key) + "）"), false);
 													return 1;
@@ -628,7 +636,7 @@ public final class G2Commands {
 													ServerPlayer player = ctx.getSource().getPlayerOrException();
 													int slot = IntegerArgumentType.getInteger(ctx, "slot");
 													if (!dev.g2xmc.combat.CombatState.isActive(player.getUUID())) return 0;
-													return dev.g2xmc.combat.WeaponSlots.reload(player, slot) ? 1 : 0;
+													return dev.g2xmc.combat.WeaponSwap.beginReload(player, slot) ? 1 : 0;
 												})))
 								// S3a test entry only: the player-facing backpack entry is
 								// S3c. Debug-gated for the same reason as the other probes.

@@ -35,17 +35,14 @@ final class G2DebugCommands {
 								var state = profile.current();
 								int amount = IntegerArgumentType.getInteger(ctx, "amount");
 								int previous = state.level;
-								if (mode.equals("set")) {
-									// Repeated threshold checks must not mint spendable points or trigger rebirth.
-									state.level = amount;
-									state.exp = 0;
-								} else {
-									state.level = Math.min(LevelCurve.MAX_LEVEL, previous + amount);
-									state.skillPoints += state.level - previous;
-								}
+								boolean exact = mode.equals("set");
+								int target = exact ? amount : Math.min(LevelCurve.MAX_LEVEL, previous + amount);
+								Progression.setLevel(state, target);
+								if (exact) state.exp = 0;
 								Progression.publish(player);
 								ctx.getSource().sendSuccess(() -> Component.literal(profile.active + " Lv." + previous
-										+ " → " + state.level + (mode.equals("set") ? "，本级经验清零，点数不变" : "")
+										+ " → " + state.level + (target < previous ? "，已免费重置本角色分配" : "")
+										+ "，可用属性点 " + state.statePoints + "，天赋点 " + state.skillPoints
 										+ (profile.campVisited ? "" : "。首次打开营地后自动解锁技能")), false);
 								return 1;
 							})));

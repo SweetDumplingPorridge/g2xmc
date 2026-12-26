@@ -22,6 +22,7 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.phys.Vec3;
 
 /**
  * Server to client combat motion cue and held-weapon state.
@@ -30,47 +31,80 @@ import net.minecraft.world.entity.Entity;
  * when the cue or the state snapshot reaches the owner and the players tracking
  * them.
  */
-public record MotionCuePayload(int entityId, String weapon, String action, int ticks, boolean active, float yaw)
+public record MotionCuePayload(int entityId, String weapon, String action, int ticks, boolean active, float yaw, Vec3 center)
 		implements CustomPacketPayload {
 	public static final String NONE = "";
 	public static final String FIRE = "fire";
 	public static final String HIGH_SPEED_PHOTO = "high_speed_photo";
 	public static final String RELOAD = "reload";
+	public static final String EMPTY_RELOAD = "empty_reload";
+	public static final String MELEE = "melee";
+	public static final String SWORD = "sword";
+	public static final String TRIDENT = "trident";
+	public static final String GUN_KATA = "gun_kata";
+	public static final String AIM_IN = "aim_in";
+	public static final String AIM_OUT = "aim_out";
 	public static final String ROLL = "roll";
 	public static final String SLIDE = "slide";
 	public static final String STOP = "stop";
 	public static final String CAST = "cast";
 	public static final String WIND = "wind";
 	public static final String TEN_INTRO = "ten_intro";
+	public static final String TEN_SWEEP = "ten_sweep";
+	public static final String TEN_FINISH = "ten_finish";
+	public static final String TEN_BOOST = "ten_boost";
+	public static final String PHOTO_POSE = "photo_pose";
+	public static final String VINES = "vines";
+	public static final String WITHER = "wither";
+	public static final String CHARGE = "charge";
+	public static final String BEAM = "beam";
+	public static final String RECOVER = "recover";
+	public static final String EXO = "exo";
 	public static final String CAST_END = "cast_end";
 
 	private static final int MAX_WEAPON_CHARS = 64;
 	private static final int MAX_ACTION_CHARS = 16;
 	private static final int MAX_TICKS = 1200;
-	private static final Set<String> ACTIONS = Set.of(NONE, FIRE, HIGH_SPEED_PHOTO, RELOAD, ROLL, SLIDE, STOP, CAST, WIND, TEN_INTRO, CAST_END);
+	private static final Set<String> ACTIONS = Set.of(NONE, FIRE, HIGH_SPEED_PHOTO, RELOAD, EMPTY_RELOAD, MELEE, SWORD, TRIDENT, GUN_KATA, AIM_IN, AIM_OUT, ROLL, SLIDE, STOP, CAST, WIND,
+			TEN_INTRO, TEN_SWEEP, TEN_FINISH, TEN_BOOST, PHOTO_POSE, VINES, WITHER, CHARGE, BEAM, RECOVER, EXO, CAST_END);
 
 	public static final CustomPacketPayload.Type<MotionCuePayload> TYPE = new CustomPacketPayload.Type<>(
-			G2xmc.id("motion_cue_v2"));
+			G2xmc.id("motion_cue_v3"));
 
-	private record State(String weapon, boolean active) {
+	private record State(String weapon, boolean active, boolean aiming) {
+		MotionCuePayload pose(int id) {
+			int ticks = dev.g2xmc.config.ServerConfig.current().combat().aim().raiseTicks();
+			return new MotionCuePayload(id, weapon, aiming ? AIM_IN : AIM_OUT, ticks, active);
+		}
 	}
 
 	private static final Map<UUID, State> LAST_STATE = new HashMap<>();
 
-	private static final Map<UUID, String> LAST_SKILL = new HashMap<>();
+	private static final Map<UUID, MotionCuePayload> LAST_SKILL = new HashMap<>();
 
 	public MotionCuePayload(int entityId, String weapon, String action, int ticks, boolean active) {
 		this(entityId, weapon, action, ticks, active, 0);
 	}
 
+	public MotionCuePayload(int entityId, String weapon, String action, int ticks, boolean active, float yaw) {
+		this(entityId, weapon, action, ticks, active, yaw, null);
+	}
+
+	private static int limit(String action) {
+		return TEN_BOOST.equals(action) ? 72000 : MAX_TICKS;
+	}
+
 	public MotionCuePayload {
+		if (VINES.equals(action) != (center != null) || center != null && !Double.isFinite(center.lengthSqr())) {
+			throw new IllegalArgumentException("Invalid thicket position");
+		}
 		if (!Float.isFinite(yaw)) throw new IllegalArgumentException("Skill direction must be finite");
 		weapon = weapon == null ? NONE : weapon;
 		action = action == null ? NONE : action;
 		if (weapon.length() > MAX_WEAPON_CHARS || !ACTIONS.contains(action)) {
 			throw new IllegalArgumentException("Invalid motion cue: " + action);
 		}
-		if (ticks < 0 || ticks > MAX_TICKS) {
+		if (ticks < 0 || ticks > limit(action)) {
 			throw new IllegalArgumentException("Invalid motion cue ticks: " + ticks);
 		}
 	}
@@ -84,6 +118,7 @@ public record MotionCuePayload(int entityId, String weapon, String action, int t
 						buffer.writeVarInt(payload.ticks());
 						buffer.writeBoolean(payload.active());
 						buffer.writeFloat(payload.yaw());
+						if (VINES.equals(payload.action())) Vec3.STREAM_CODEC.encode(buffer, payload.center());
 					},
 					buffer -> {
 						int entityId = buffer.readVarInt();
@@ -94,10 +129,11 @@ public record MotionCuePayload(int entityId, String weapon, String action, int t
 						if (!ACTIONS.contains(action)) {
 							throw new DecoderException("g2xmc: unknown motion cue action " + action);
 						}
-						if (ticks < 0 || ticks > MAX_TICKS) {
+						if (ticks < 0 || ticks > limit(action)) {
 							throw new DecoderException("g2xmc: invalid motion cue ticks " + ticks);
 						}
-						return new MotionCuePayload(entityId, weapon, action, ticks, active, buffer.readFloat());
+						return new MotionCuePayload(entityId, weapon, action, ticks, active, buffer.readFloat(),
+								VINES.equals(action) ? Vec3.STREAM_CODEC.decode(buffer) : null);
 					});
 
 	public static void init() {
@@ -128,7 +164,12 @@ public record MotionCuePayload(int entityId, String weapon, String action, int t
 		if (next.equals(previous)) {
 			return;
 		}
-		broadcast(player, new MotionCuePayload(player.getId(), next.weapon(), NONE, 0, next.active()));
+		broadcast(player, next.pose(player.getId()));
+	}
+
+	public static void thicket(ServerPlayer player, Vec3 center, int ticks) {
+		var state = currentState(player);
+		broadcast(player, new MotionCuePayload(player.getId(), state.weapon(), VINES, ticks, state.active(), 0, center));
 	}
 
 	public static MotionCuePayload of(ServerPlayer player, String action, int ticks) {
@@ -142,11 +183,13 @@ public record MotionCuePayload(int entityId, String weapon, String action, int t
 		if (action.equals(CAST_END)) {
 			if (LAST_SKILL.remove(id) == null) return;
 		} else {
-			if (action.equals(LAST_SKILL.get(id))) return;
-			LAST_SKILL.put(id, action);
+			var before = LAST_SKILL.get(id);
+			if (before != null && action.equals(before.action)) return;
 		}
 		State state = currentState(player);
-		broadcast(player, new MotionCuePayload(player.getId(), state.weapon(), action, ticks, state.active(), yaw));
+		var cue = new MotionCuePayload(player.getId(), state.weapon(), action, ticks, state.active(), yaw);
+		if (!action.equals(CAST_END)) LAST_SKILL.put(id, cue);
+		broadcast(player, cue);
 	}
 
 	private static void startTracking(Entity entity, ServerPlayer viewer) {
@@ -155,6 +198,8 @@ public record MotionCuePayload(int entityId, String weapon, String action, int t
 			return;
 		}
 		sendTo(viewer, snapshot(target));
+		var skill = LAST_SKILL.get(target.getUUID());
+		if (skill != null) sendTo(viewer, skill);
 	}
 
 	private static void broadcast(ServerPlayer player, MotionCuePayload payload) {
@@ -170,7 +215,7 @@ public record MotionCuePayload(int entityId, String weapon, String action, int t
 		if (state == null) {
 			state = currentState(player);
 		}
-		return new MotionCuePayload(player.getId(), state.weapon(), NONE, 0, state.active());
+		return state.pose(player.getId());
 	}
 
 	private static State currentState(ServerPlayer player) {
@@ -180,9 +225,11 @@ public record MotionCuePayload(int entityId, String weapon, String action, int t
 			GunState gun = WeaponSlots.loadout(player).get(slot);
 			if (!gun.isEmpty() && gun.model() != null) {
 				weapon = gun.model();
+				if (weapon.equals("light_pistol") && gun.magazine() == 0) weapon = "light_pistol_open";
 			}
 		}
-		return new State(weapon, CombatState.isActive(player.getUUID()));
+		return new State(weapon, CombatState.isActive(player.getUUID()),
+				dev.g2xmc.combat.AimState.isAiming(player, slot));
 	}
 
 	private static void forget(ServerPlayer player) {

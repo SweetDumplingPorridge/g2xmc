@@ -121,9 +121,10 @@ final class SlideState {
 	private static void advance(ServerPlayer player, State state, long now) {
 		boolean grounded = SlideMotion.grounded(player);
 		if (!grounded) {
+			// Off a ledge the client keeps the take-off velocity and gravity.
+			// Never inject a horizontal brake, another impulse, or extra i-frames.
 			if (state.kind == Kind.ROLL) {
-				SlideMotion.stopHorizontal(player);
-				finish(player, state);
+				if (now >= state.endTick) finish(player, state);
 			} else {
 				state.airborne = true;
 			}

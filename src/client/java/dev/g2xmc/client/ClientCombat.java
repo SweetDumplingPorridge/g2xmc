@@ -26,6 +26,7 @@ public final class ClientCombat {
 	public static boolean sprintLocked() { return active && exhausted; }
 	private static float shield;
 	private static boolean shieldEnabled;
+	private static int arc, shieldPercent;
 	private static boolean resourcesKnown;
 
 	public static final int RESERVE_UNLIMITED = WeaponHudPayload.RESERVE_UNLIMITED;
@@ -101,12 +102,12 @@ public final class ClientCombat {
 
 	/** Applies the optional resource companion; ignored for a stale packet after exit. */
 	public static void applyResources(float staminaValue, float staminaMaxValue, float shieldValue) {
-		applyResources(staminaValue, staminaMaxValue, shieldValue, false);
+		applyResources(staminaValue, staminaMaxValue, shieldValue, false, 0, 0);
 	}
 
 	/** Applies the optional resource companion including the generator enabled flag. */
 	public static void applyResources(float staminaValue, float staminaMaxValue, float shieldValue,
-			boolean shieldEnabledValue) {
+			boolean shieldEnabledValue, int angle, int percent) {
 		if (!active) {
 			return;
 		}
@@ -117,6 +118,8 @@ public final class ClientCombat {
 				staminaMax * dev.g2xmc.combat.CombatResources.SPRINT_RECOVERY_FRACTION))) exhausted = false;
 		shield = shieldValue;
 		shieldEnabled = shieldEnabledValue;
+		arc = angle;
+		shieldPercent = percent;
 		resourcesKnown = true;
 	}
 
@@ -157,6 +160,16 @@ public final class ClientCombat {
 	}
 
 	/** First slot holding a weapon, or -1. */
+	public static float spread() { return weaponHud == null ? 0 : weaponHud.spread(); }
+	public static float effectiveRange() { return weaponHud == null ? 0 : weaponHud.range(); }
+	public static int level() { return weaponHud == null ? 1 : weaponHud.level(); }
+	public static int ascension() { return weaponHud == null ? 0 : weaponHud.ascension(); }
+
+	public static int experiencePercent() { return weaponHud == null ? 0 : weaponHud.experiencePercent(); }
+	public static int aid() { return weaponHud == null ? 0 : weaponHud.aid(); }
+	public static int arc() { return shieldEnabled() ? arc : 0; }
+	public static int shieldPercent() { return shieldEnabled() ? shieldPercent : 0; }
+
 	public static int firstWeapon() {
 		for (int i = 0; i < names.length; i++) {
 			if (!names[i].isEmpty()) {

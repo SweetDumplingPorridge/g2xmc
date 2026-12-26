@@ -20,16 +20,18 @@ class CombatResourcesPayloadTest {
 
 	@Test
 	void aSnapshotRoundTripsIncludingARealZeroShieldAndEnabledFlag() {
-		CombatResourcesPayload enabled = new CombatResourcesPayload(42.5F, 100.0F, 0.0F, true);
+		CombatResourcesPayload enabled = new CombatResourcesPayload(42.5F, 100.0F, 0.0F, true, 210, 0);
 		RegistryFriendlyByteBuf first = buffer();
 		CombatResourcesPayload.CODEC.encode(first, enabled);
 		CombatResourcesPayload decoded = CombatResourcesPayload.CODEC.decode(first);
+		assertEquals(210, decoded.arc());
+		assertEquals(0, decoded.shieldPercent());
 		assertEquals(enabled.stamina(), decoded.stamina(), 1e-4F);
 		assertEquals(enabled.staminaMax(), decoded.staminaMax(), 1e-4F);
 		assertEquals(0.0F, decoded.shield(), 1e-4F, "a real zero shield must survive the wire");
 		assertTrue(decoded.shieldEnabled(), "the enabled flag must survive the wire");
 
-		CombatResourcesPayload disabled = new CombatResourcesPayload(10.0F, 100.0F, 0.0F, false);
+		CombatResourcesPayload disabled = new CombatResourcesPayload(10.0F, 100.0F, 0.0F, false, 0, 0);
 		RegistryFriendlyByteBuf second = buffer();
 		CombatResourcesPayload.CODEC.encode(second, disabled);
 		CombatResourcesPayload decodedDisabled = CombatResourcesPayload.CODEC.decode(second);
@@ -40,13 +42,13 @@ class CombatResourcesPayloadTest {
 	void negativeAndNonFiniteAmountsAreRejectedBeforeSending() {
 		for (float value : new float[] { -0.1F, Float.NaN, Float.POSITIVE_INFINITY }) {
 			assertThrows(IllegalArgumentException.class,
-					() -> new CombatResourcesPayload(value, 100.0F, 0.0F, false),
+					() -> new CombatResourcesPayload(value, 100.0F, 0.0F, false, 0, 0),
 					"stamina must reject " + value);
 			assertThrows(IllegalArgumentException.class,
-					() -> new CombatResourcesPayload(10.0F, value, 0.0F, false),
+					() -> new CombatResourcesPayload(10.0F, value, 0.0F, false, 0, 0),
 					"staminaMax must reject " + value);
 			assertThrows(IllegalArgumentException.class,
-					() -> new CombatResourcesPayload(10.0F, 100.0F, value, false),
+					() -> new CombatResourcesPayload(10.0F, 100.0F, value, false, 0, 0),
 					"shield must reject " + value);
 		}
 	}

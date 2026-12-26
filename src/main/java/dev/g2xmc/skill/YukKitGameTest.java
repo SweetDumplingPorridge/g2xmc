@@ -35,33 +35,80 @@ public final class YukKitGameTest {
 	}
 
 	@GameTest(maxTicks = 40)
+	public void laserCostUsesTheCharacterStaminaModifiers(GameTestHelper helper) {
+		var player = helper.makeMockServerPlayerInLevel();
+		try {
+			prepare(player);
+			var state = Profiles.get(player).current();
+			state.stats.clear();
+			double before = CombatResources.stamina(player);
+			helper.assertTrue(YukKit.cast(player, false), "base charge");
+			double base = before - CombatResources.stamina(player);
+			YukKit.clear(player);
+			state.level = 100;
+			state.stats.put("str", 40);
+			CombatResources.refill(player, true);
+			before = CombatResources.stamina(player);
+			helper.assertTrue(YukKit.cast(player, false), "charge with strength");
+			double reduced = before - CombatResources.stamina(player);
+			helper.assertTrue(reduced > 0 && reduced < base, "strength reduces the actual stamina taken by Q");
+		} finally {
+			YukKit.clear(player);
+			CombatResources.clear(player.getUUID());
+			player.discard();
+		}
+		helper.succeed();
+	}
+
+	@GameTest(maxTicks = 40)
 	public void laserPulsesPierceFrontAndRepressStops(GameTestHelper helper) {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
 		prepare(player);
-		Zombie near = helper.spawn(EntityTypes.ZOMBIE, 4, 2, 5);
-		Zombie far = helper.spawn(EntityTypes.ZOMBIE, 4, 2, 7);
-		Zombie behind = helper.spawn(EntityTypes.ZOMBIE, 4, 2, 1);
-		faceZ(player, near.getX(), near.getY(), near.getZ() - 2.0);
-		double nearBefore = near.getHealth();
-		double farBefore = far.getHealth();
-		double behindBefore = behind.getHealth();
+		Zombie sentinel = helper.spawn(EntityTypes.ZOMBIE, 4, 2, 5);
+		faceZ(player, sentinel.getX(), sentinel.getY(), sentinel.getZ() - 2.0);
+		double initial = sentinel.getHealth();
 		double staminaBefore = CombatResources.stamina(player);
 
 		helper.assertTrue(YukKit.cast(player, false), "Q must start");
 		helper.assertTrue(YukKit.laser(player), "Q must be active");
-		helper.assertTrue(near.getHealth() < nearBefore, "Q beam must hit the front enemy");
-		helper.assertTrue(far.getHealth() < farBefore, "Q beam must pierce a second enemy in line");
-		helper.assertTrue(behind.getHealth() == behindBefore, "Q beam must not hit behind");
-		helper.assertTrue(CombatResources.stamina(player) < staminaBefore, "Q must spend stamina");
+		helper.assertTrue(YukKit.restricted(player), "Q must root while charging");
+		helper.assertTrue(sentinel.getHealth() == initial, "no damage on Q press");
+		sentinel.discard();
+		double x = player.getX();
+		player.setPos(x + .2, player.getY(), player.getZ());
+		YukKit.tick(player);
+		helper.assertTrue(Math.abs(player.getX() - x) < .001, "server must prevent walking during Q");
+		helper.runAfterDelay(11, () -> {
+			// Spawn the three targets at the actual pulse. The void template has no
+			// floor or roof to shield idle zombies from falling or daytime fire.
+			Zombie near = helper.spawn(EntityTypes.ZOMBIE, 4, 2, 5);
+			Zombie far = helper.spawn(EntityTypes.ZOMBIE, 4, 2, 7);
+			Zombie behind = helper.spawn(EntityTypes.ZOMBIE, 4, 2, 1);
+			double nearBefore = near.getHealth();
+			double farBefore = far.getHealth();
+			double behindBefore = behind.getHealth();
+			helper.assertTrue(YukKit.charging(player), "Q must be charging until first pulse");
+			YukKit.tick(player);
+			helper.assertTrue(near.getHealth() < nearBefore, "Q beam must hit the front enemy");
+			helper.assertTrue(far.getHealth() < farBefore, "Q beam must pierce a second enemy in line");
+			helper.assertTrue(behind.getHealth() == behindBefore, "Q beam must not hit behind");
+			helper.assertTrue(CombatResources.stamina(player) < staminaBefore, "Q must spend stamina");
 
-		helper.assertTrue(YukKit.cast(player, false), "second Q press must be accepted");
-		helper.assertFalse(YukKit.laser(player), "second Q press must terminate the beam");
+			helper.assertTrue(YukKit.cast(player, false), "second Q press must be accepted");
+			helper.assertFalse(YukKit.laser(player), "second Q press must terminate the beam");
 
-		near.discard();
-		far.discard();
-		behind.discard();
-		YukKit.clear(player);
-		helper.succeed();
+			near.discard();
+			far.discard();
+			behind.discard();
+			helper.assertTrue(YukKit.restricted(player), "Q recovery must lock other actions");
+			helper.assertFalse(YukKit.cast(player, true), "recovery cannot be skipped with G");
+			helper.runAfterDelay(9, () -> {
+				YukKit.tick(player);
+				helper.assertFalse(YukKit.restricted(player), "recovery must finish");
+				YukKit.clear(player);
+				helper.succeed();
+			});
+		});
 	}
 
 	@GameTest(maxTicks = 80)
@@ -79,11 +126,14 @@ public final class YukKitGameTest {
 		double remaining = CombatResources.stamina(player);
 		helper.assertTrue(CombatResources.spendStamina(player, remaining), "second drain must succeed");
 
-		helper.runAfterDelay(6, () -> {
+		helper.runAfterDelay(11, () -> {
 			YukKit.tick(player);
-			helper.assertFalse(YukKit.laser(player), "Q must end when the pulse cost cannot be paid");
-			YukKit.clear(player);
-			helper.succeed();
+			helper.runAfterDelay(5, () -> {
+				YukKit.tick(player);
+				helper.assertFalse(YukKit.laser(player), "Q must end when the pulse cost cannot be paid");
+				YukKit.clear(player);
+				helper.succeed();
+			});
 		});
 	}
 

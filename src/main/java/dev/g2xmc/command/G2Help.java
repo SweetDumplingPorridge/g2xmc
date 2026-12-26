@@ -40,9 +40,9 @@ final class G2Help {
 	private static int level(CommandSourceStack source) {
 		example(source, "info", "当前角色、等级、点数与经济");
 		if (G2Permissions.debug(source)) {
-			example(source, "level set 90", "设为 1–100 级，清本级经验，点数不变");
-			example(source, "level add 1", "增加等级，每实际升一级加一点");
-			example(source, "state add vit", "指定属性加 1");
+			example(source, "level set 90", "1–100 级，降级免费重置分配");
+			example(source, "level add 1", "增加等级，按新等级结算点数");
+			example(source, "state add vit", "花 1 属性点加到指定属性");
 			note(source, "属性可选 str / vit / dex / agi / int / pow");
 		}
 		if (G2Permissions.admin(source)) {

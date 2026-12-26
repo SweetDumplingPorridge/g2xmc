@@ -17,6 +17,7 @@ import dev.g2xmc.skill.KitTools;
 import dev.g2xmc.skill.MmjKit;
 import dev.g2xmc.skill.NueKit;
 import dev.g2xmc.skill.TenKit;
+import dev.g2xmc.skill.YukKit;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
@@ -24,6 +25,11 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.NeutralMob;
+import net.minecraft.world.entity.monster.Enemy;
+import net.minecraft.world.entity.monster.piglin.Piglin;
+import net.minecraft.world.entity.monster.spider.Spider;
+import dev.g2xmc.net.MotionCuePayload;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -200,6 +206,11 @@ public final class QuickMelee {
 			return false;
 		}
 
+		Vec3 root = null;
+		if (KitTools.is(player, "yuk")) {
+			root = YukKit.vineRoot(player, reach(player));
+			if (root == null) return false;
+		}
 		boolean free = KitTools.is(player, "mmj") && CombatRoll.consumeFreeMelee(player, now);
 		if (!free && !CombatResources.spendStamina(player,
 				ServerConfig.current().combat().melee().staminaCost(),
@@ -209,8 +220,31 @@ public final class QuickMelee {
 		}
 		READY_AT.put(player.getUUID(), now + cooldownTicks(player));
 
+		if (root != null) {
+			YukKit.plant(player, root);
+			NoiseBus.emit(level, NoiseEvent.ofPlayer(player, NoiseKind.MOVE, 0.4));
+			return true;
+		}
+		return swing(player, level, free);
+	}
+
+	/** A roll may strike even while a previous manual swing is cooling down. */
+	static void rollStrike(ServerPlayer player) {
+		if (!KitTools.is(player, "mmj") || !CombatState.isActive(player.getUUID())
+				|| !ActionGate.canActWhileNotStunned(player) || MmjKit.guarding(player)) return;
+		swing(player, player.level(), true);
+	}
+
+	private static boolean swing(ServerPlayer player, ServerLevel level, boolean passive) {
 		Profile profile = profile(player);
-		List<LivingEntity> targets = findTargets(player, level, profile);
+		String motion = switch (dev.g2xmc.player.Profiles.get(player).active) {
+			case "mmj" -> MotionCuePayload.SWORD;
+			case "nue" -> MotionCuePayload.TRIDENT;
+			case "ten" -> MotionCuePayload.GUN_KATA;
+			default -> MotionCuePayload.MELEE;
+		};
+		MotionCuePayload.send(player, motion, Math.clamp(cooldownTicks(player), 6, 13));
+		List<LivingEntity> targets = findTargets(player, level, profile, passive);
 		if (targets.isEmpty()) {
 			level.playSound(null, player.blockPosition(), SoundEvents.PLAYER_ATTACK_SWEEP,
 					SoundSource.PLAYERS, 0.6f, 1.0f);
@@ -283,8 +317,16 @@ public final class QuickMelee {
 		target.hurtMarked = true;
 	}
 
+	// Some neutral species implement Enemy but not NeutralMob (piglins and spiders).
+	// Converted monsters belong to the hostile faction regardless of their base class.
+	public static boolean hostile(LivingEntity target) {
+		return target instanceof dev.g2xmc.entity.NecromorphMob
+				|| (target instanceof Enemy && !(target instanceof NeutralMob)
+				&& !(target instanceof Piglin) && !(target instanceof Spider));
+	}
+
 	private static List<LivingEntity> findTargets(ServerPlayer player, ServerLevel level,
-			Profile profile) {
+			Profile profile, boolean passive) {
 		Vec3 look = player.getLookAngle();
 		Vec3 forward = new Vec3(look.x, 0.0, look.z);
 		if (forward.lengthSqr() < 1.0E-6) {
@@ -295,7 +337,7 @@ public final class QuickMelee {
 		double reach = profile.reach();
 		AABB box = player.getBoundingBox().inflate(reach);
 		List<LivingEntity> candidates = level.getEntitiesOfClass(LivingEntity.class, box,
-				e -> e != player && e.isAlive() && e.isAttackable()
+				e -> e != player && e.isAlive() && e.isAttackable() && (!passive || hostile(e))
 						&& !e.isSpectator() && !player.isAlliedTo(e)
 						&& (!(e instanceof ServerPlayer other) || player.canHarmPlayer(other))
 						&& player.hasLineOfSight(e)

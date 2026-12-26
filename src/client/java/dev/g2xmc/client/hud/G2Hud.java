@@ -4,11 +4,11 @@ import dev.g2xmc.character.Characters;
 import dev.g2xmc.client.ClientCombat;
 import dev.g2xmc.client.ClientProfile;
 import dev.g2xmc.client.SkillKeyBindings;
-import dev.g2xmc.combat.CombatHandPolicy;
 import dev.g2xmc.combat.WeaponLoadout;
 import dev.g2xmc.hud.FieldHudLayout;
 import dev.g2xmc.skill.Skills;
-import java.util.List;
+import net.minecraft.world.entity.projectile.ProjectileUtil;
+import net.minecraft.world.phys.HitResult;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElement;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
@@ -22,7 +22,7 @@ import net.minecraft.world.level.Level;
 /**
  * Ammo counter, combat-mode weapon line and skill cooldowns.
  *
- * <p>Reads only client-visible state: the held stack's magazine component, the
+ * <p>Reads only client-visible state: the
  * server-pushed weapon slots and a client mirror of cooldowns.
  */
 public final class G2Hud implements HudElement {
@@ -32,16 +32,7 @@ public final class G2Hud implements HudElement {
 	private static final int COOLING = 0xFF9A9A9A;
 	private static final int INK = 0xFFE8E4D1;
 	private static final int DIM = 0xFFB7BCCE;
-	private static final int GOLD = 0xFFD6AF57;
-	private static final int MINT = 0xFF76B6B4;
-	private static final int RED = 0xFFC86566;
-	private static final int EDGE = 0xFF7C8996;
 	private static final int AMBER = 0xFFFFB454;
-	private static final int HOLO_BACK = 0x890B1016;
-	private static final int HOLO_BACK_TOP = 0x610F161E;
-	private static final int HOLO_EDGE_FAINT = 0x66FFB454;
-	private static final int TACTICAL_BACK = 0xA60C1219;
-	private static final int TACTICAL_EDGE = 0x99C9A15A;
 	private static final int XP_FILL = 0xFF7CCF7A;
 	private static final int XP_BG = 0xCC10161C;
 	private static final int XP_LEVEL = 0xFF80FF20;
@@ -52,15 +43,9 @@ public final class G2Hud implements HudElement {
 		0b111_100_111_101_111, 0b111_001_010_010_010, 0b111_101_111_101_111,
 		0b111_101_111_001_111
 	};
-	private static final String[] OPERATOR = {
-		"       ###   ", "      #####  ", "     ####### ", "    #########",
-		"    ##  # ## ", "    ###  ####", "     ######  ", "       ###   ",
-		"     ## ###  ", "    #### ####", "  ##### ## ##", " ###### ##  #",
-		"######  ##   ", "  ###   #    "
-	};
-
 	private final FieldWeaponStrip weaponStrip = new FieldWeaponStrip();
 
+	private double sightDistance = -1;
 	private double motionX;
 	private double motionY;
 	private double motionVx;
@@ -78,6 +63,14 @@ public final class G2Hud implements HudElement {
 			return;
 		}
 		int slot = ClientCombat.activeSlot();
+		if (slot < 0 || ClientCombat.effectiveRange() <= 0) {
+			sightDistance = -1;
+		} else if (minecraft.player.tickCount % 3 == 0) {
+			var player = minecraft.player;
+			var hit = ProjectileUtil.getHitResultOnViewVector(player,
+					e -> e != player && e.isPickable() && !e.isSpectator(), Math.min(160, ClientCombat.effectiveRange() + 32));
+			sightDistance = hit.getType() == HitResult.Type.MISS ? -1 : player.getEyePosition().distanceTo(hit.getLocation());
+		}
 		weaponStrip.tick(minecraft.level, minecraft.player, slot, ClientCombat.name(slot),
 				ClientCombat.weaponVisual(slot));
 	}
@@ -156,9 +149,12 @@ public final class G2Hud implements HudElement {
 			String id = ClientProfile.active();
 			Characters.Def operator = Characters.exists(id) ? Characters.of(id) : null;
 			// Scale the panel independently of the game's physical window at high GUI scales.
-			float scale = width < 560 && height >= 160 ? Math.max(.44f, width / 600f) : 1f;
+			float scale = Math.clamp(Math.min(width / 740f, height / 405f), .35f, 1.65f);
 			graphics.pose().pushMatrix();
 			graphics.pose().scale(scale, scale);
+			if (minecraft.gui.screen() == null) {
+				renderReticle(graphics, font, width / scale, height / scale, minecraft.gameRenderer.mainCamera().getFov());
+			}
 			renderCombat(graphics, font, Math.round(width / scale), Math.round(height / scale), operator,
 					inventoryReadout(minecraft.player.getInventory()), worldMinute(minecraft.level),
 					minecraft, motion);
@@ -169,7 +165,13 @@ public final class G2Hud implements HudElement {
 		}
 	}
 
-	/** Minecraft's 36 carried slots, excluding equipment and offhand; not a camp storage counter. */
+	/** Both camera modes must use the same live skill state. */
+	public static boolean ultraReady() {
+		String id = ClientProfile.active();
+		return Characters.exists(id) && FieldSkillDial.ultra(Characters.of(id));
+	}
+
+	/** Carried slots, excluding equipment and offhand. */
 	private static String inventoryReadout(Inventory inventory) {
 		int occupied = 0;
 		for (int i = 0; i < Inventory.INVENTORY_SIZE; i++) {
@@ -196,37 +198,12 @@ public final class G2Hud implements HudElement {
 		if (!FieldHudLayout.canRender(width, height)) {
 			return;
 		}
-		boolean split = FieldHudLayout.split(width);
-		boolean thirdPerson = !dev.g2xmc.client.ShoulderCamera.firstPerson();
-		FieldHudLayout.Holo holo = FieldHudLayout.holo(width, height, motion.x(), motion.y());
-		boolean floating = holo.floating();
-		if (thirdPerson && minecraft.gui.screen() == null) {
-			int cx = width / 2, cy = height / 2;
-			for (int side : new int[]{-1, 1}) {
-				g.fill(cx + side * 6 - 2, cy, cx + side * 6 + 2, cy + 1, INK);
-				g.fill(cx, cy + side * 6 - 2, cx + 1, cy + side * 6 + 2, INK);
-			}
-			g.fill(cx - 1, cy - 1, cx + 2, cy + 2, AMBER);
-		}
-		boolean wide = FieldHudLayout.wide(width, height) && !floating;
-		boolean showDial = FieldHudLayout.showDial(
-				dev.g2xmc.client.ShoulderCamera.firstPerson(), width, height);
-		int margin = 10;
-		int panelWidth = floating ? holo.panelWidth() : FieldHudLayout.panelWidth(width, height);
-		int x = floating ? holo.panelX() : FieldHudLayout.panelX(width, height);
-		int y = floating ? holo.panelY() : FieldHudLayout.panelY(width, height);
-		int dialBaseline = FieldHudLayout.dialBaseline(width, height);
-		if (floating && !thirdPerson) {
-			// Keep both the sight line and the right-hand weapon silhouette clear.
-			x = Math.max(14, width / 12 + (int) Math.round(motion.x()));
-			y = Math.clamp(height * 56 / 100 + (int) Math.round(motion.y()), 60, height - 124);
-		} else if (floating && dev.g2xmc.client.ShoulderCamera.left()) {
-			x = width - x - panelWidth;
-		}
-		int railX = FieldHudLayout.railX(x, panelWidth);
-		int railWidth = floating ? holo.railWidth() : FieldHudLayout.railWidth(x, panelWidth);
-		int railY = y + 20;
+		int railWidth = 138;
+		int railX = width - railWidth - 32 + (int) Math.round(motion.x() * .5);
+		boolean wide = true;
 		boolean shieldEnabled = ClientCombat.shieldEnabled();
+		int railY = height - FieldHudLayout.instrument(0, wide, shieldEnabled).bottom()
+				- 29 + (int) Math.round(motion.y() * .5);
 		var player = minecraft.player;
 		FieldStatusInstrument.Vitals vitals = new FieldStatusInstrument.Vitals(
 				player.getHealth(), player.getMaxHealth(), player.getAbsorptionAmount(),
@@ -235,60 +212,30 @@ public final class G2Hud implements HudElement {
 				player.getFoodData().getFoodLevel(), player.getFoodData().getSaturationLevel(),
 				player.hasEffect(MobEffects.HUNGER));
 		FieldHudLayout.Instrument instrument = FieldHudLayout.instrument(railY, wide, shieldEnabled);
-		FieldHudLayout.Xp xp = floating
-				? FieldHudLayout.xpUnderPanel(x, panelWidth, instrument.bottom())
-				: FieldHudLayout.xp(width, height, instrument.bottom());
-		if (floating) {
-			drawHoloFrame(g, x, y, panelWidth, xp.bottom());
-		} else {
-			drawTacticalBacking(g, width, height, split, wide, x, y, panelWidth,
-					instrument.bottom(), xp.bottom());
-		}
-
-		if (wide) {
-			renderBridge(g, width, dialBaseline, showDial);
-		}
-		String name = operator == null ? "—" : operator.display();
-		if (split && !floating) {
-			int portraitY = wide ? height * 65 / 100 - 3 : y + 21;
-			renderOperator(g, font, operator, name, wide ? width * 4 / 100 : margin, portraitY, wide);
-		} else {
-			int count = operator == null ? 0 : operator.skills().size();
-			int columns = Math.max(1, count);
-			int cell = (panelWidth - 8) / columns;
-			g.text(font, fit(font, name, panelWidth - 10), x + 5, y - 25, INK, true);
-			for (int slot = 0; slot < count; slot++) {
-				skillLine(g, font, operator, slot, x + 5 + slot * cell, y - 13, cell - 2);
-			}
-		}
-
+		var xp = FieldHudLayout.xpUnderPanel(railX, railWidth - 4, instrument.bottom());
+		int y = instrument.lifeY() - 34;
+		int ammoX = railX - 53;
+		int ammoWidth = 48;
 		int slot = ClientCombat.activeSlot();
 		String weapon = ClientCombat.name(slot);
 		boolean drawn = slot >= 0 && !weapon.isEmpty();
 		boolean equipped = ClientCombat.firstWeapon() >= 0;
 		int capacity = drawn ? ClientCombat.capacity(slot) : 0;
 		int rounds = drawn ? Math.max(0, ClientCombat.magazines(slot)) : 0;
-		String mode = !drawn ? (equipped ? "收起" : "无装备") : ClientCombat.isAiming() ? "瞄准" : "战斗";
-		int accent = !drawn ? EDGE : capacity > 0 && rounds == 0 ? RED : AMBER;
-		g.text(font, "战术 / " + mode, x, y, accent == EDGE ? DIM : accent, true);
 		String title = drawn ? weapon : equipped ? "武器已收起" : "武器槽为空";
-		g.text(font, fit(font, title, panelWidth - 3), x, y + 11, INK, true);
-
-		// Ammunition uses its own three-line instrument, outside the resource face.
-		int ammoX = x + 1;
-		int ammoWidth = railX - ammoX - 4;
+		centerAmmoText(g, font, title, ammoX - 22, y + 11, ammoWidth + 22, INK);
 		if (capacity > 0) {
 			String magazine = Integer.toString(rounds);
 			drawAmmoValue(g, font, magazine, ammoX, y + 26, ammoWidth,
-					rounds == 0 ? EMPTY : INK, panelWidth >= 128 ? 3 : 2);
-			g.fill(ammoX, y + 43, ammoX + ammoWidth, y + 44, INK);
+					rounds == 0 ? EMPTY : rounds * 5 <= capacity ? AMBER : WHITE, 4);
+			g.fill(ammoX + 4, y + 45, ammoX + ammoWidth - 4, y + 46, INK);
 			// Never substitute capacity or the held inventory stack's unrelated reserve.
 			int mirroredReserve = ClientCombat.reserve(slot);
 			String reserve = mirroredReserve >= 0 ? Integer.toString(mirroredReserve)
 					: mirroredReserve == ClientCombat.RESERVE_UNLIMITED ? "∞" : "—";
-			drawAmmoValue(g, font, reserve, ammoX, y + 47, ammoWidth, INK, 2);
+			drawAmmoValue(g, font, reserve, ammoX, y + 49, ammoWidth, INK, 3);
 			centerAmmoText(g, font, ClientCombat.isAutomatic(slot) ? "AUTO" : "SEMI",
-					ammoX, y + 63, ammoWidth, DIM);
+					ammoX, y + 67, ammoWidth, DIM);
 		} else {
 			String status = !drawn ? "—" : slot == WeaponLoadout.MELEE ? "近战" : "—";
 			g.text(font, status, ammoX, y + 32, DIM, true);
@@ -300,72 +247,109 @@ public final class G2Hud implements HudElement {
 		renderExperience(g, font, xp, player.experienceProgress, player.experienceLevel);
 		// Keep a small right margin; at 624 px the strip was flush with the edge.
 		weaponStrip.render(g, font, width - 4, height, y, wide);
-		if (showDial) {
-			renderSkillDial(g, font, operator, width / 2, dialBaseline);
-		}
+		int aidX = railX + railWidth + 1, aidY = instrument.bottom() - 10;
+		int aid = ClientCombat.aid(), tint = aid == 0 ? EMPTY : WHITE;
+		g.fill(aidX, aidY + 2, aidX + 10, aidY + 9, 0xC8292624);
+		g.fill(aidX + 4, aidY + 3, aidX + 6, aidY + 8, tint);
+		g.fill(aidX + 2, aidY + 5, aidX + 8, aidY + 6, tint);
+		g.text(font, Integer.toString(aid), aidX + 11, aidY, tint, true);
+		renderOperator(g, font, operator, 26 + (int) Math.round(motion.x() * .4), height - 50);
+		FieldSkillDial.render(g, font, minecraft, width, height, operator);
 	}
 
-	private static void drawHoloFrame(GuiGraphicsExtractor g, int x, int y, int width, int xpBottom) {
-		int left = x - 4;
-		int top = y - 29;
-		int right = x + width + 4;
-		int bottom = xpBottom + 4;
-		g.fill(left + 3, top, right - 3, top + 3, HOLO_BACK);
-		g.fill(left + 3, bottom - 3, right - 3, bottom, HOLO_BACK);
-		g.fill(left, top + 3, right, bottom - 3, HOLO_BACK);
-		g.fill(left + 3, top, right - 3, y - 4, HOLO_BACK_TOP);
-		g.fill(left + 3, y - 4, right - 3, y - 3, HOLO_EDGE_FAINT);
-		g.fill(left + 4, top, right - 4, top + 1, AMBER);
-		g.fill(left, top + 3, left + 1, bottom - 3, HOLO_EDGE_FAINT);
-		bracket(g, left + 1, top + 1, 1, 1, 12, AMBER);
-		bracket(g, right - 2, top + 1, -1, 1, 12, AMBER);
-		bracket(g, left + 1, bottom - 2, 1, -1, 8, HOLO_EDGE_FAINT);
-		bracket(g, right - 2, bottom - 2, -1, -1, 8, HOLO_EDGE_FAINT);
-		g.fill(right - 1, y + 8, right, y + 17, AMBER);
-		g.fill(right - 1, y + 21, right, y + 27, HOLO_EDGE_FAINT);
-		g.fill(left - 2, y + 12, left, y + 24, AMBER);
-	}
-
-	private static void drawTacticalBacking(GuiGraphicsExtractor g, int width, int height, boolean split,
-			boolean wide, int x, int y, int panelWidth, int instrumentBottom, int xpBottom) {
-		if (split) {
-			int portraitX = wide ? width * 4 / 100 : 10;
-			int portraitY = wide ? height * 65 / 100 - 3 : y + 21;
-			int left = Math.max(0, portraitX - 3);
-			int right = Math.min(portraitX + (wide ? 154 : 122), x - 5);
-			if (right - left >= 96) {
-				drawTacticalPlate(g, left, portraitY - 3, right, portraitY + (wide ? 88 : 60), true);
+	private void renderReticle(GuiGraphicsExtractor g, Font font, float width, float height, float fov) {
+		int cx = Math.round(width / 2), cy = Math.round(height / 2);
+		var visual = ClientCombat.weaponVisual(ClientCombat.activeSlot());
+		boolean camera = visual != null && visual.getPath().equals("camera");
+		double focal = height * .5 / Math.tan(Math.toRadians(Math.clamp(fov, 1, 175)) * .5);
+		int r = Math.clamp((int) Math.round(focal * Math.tan(Math.toRadians(ClientCombat.spread()))),
+				3, Math.max(3, (int) (height * .36)));
+		if (dev.g2xmc.client.MotionView.skillCamera() || visual == null) {
+			for (int i = 0; i < 4; i++) {
+				g.fill(cx - i, cy + i, cx - i + 1, cy + i + 1, WHITE);
+				g.fill(cx + i, cy + i, cx + i + 1, cy + i + 1, WHITE);
 			}
-		} else {
-			drawTacticalPlate(g, Math.max(0, x - 4), Math.max(0, y - 28),
-					Math.min(width, x + panelWidth + 4), Math.max(0, y - 4), false);
-		}
-		int bottom = Math.min(height, Math.max(instrumentBottom, xpBottom) + 4);
-		drawTacticalPlate(g, Math.max(0, x - 4), Math.max(0, y - 5),
-				Math.min(width, x + panelWidth + 4), bottom, true);
-	}
-
-	private static void drawTacticalPlate(GuiGraphicsExtractor g, int left, int top, int right, int bottom,
-			boolean accent) {
-		if (right - left < 4 || bottom - top < 4) {
 			return;
 		}
-		g.fill(left + 2, top, right - 2, bottom, TACTICAL_BACK);
-		g.fill(left, top + 2, right, bottom - 2, TACTICAL_BACK);
-		g.fill(left + 4, top, right - 4, top + 1, accent ? TACTICAL_EDGE : HOLO_EDGE_FAINT);
-		g.fill(left + 4, bottom - 1, right - 4, bottom, HOLO_EDGE_FAINT);
-		if (accent) {
-			bracket(g, left + 1, top + 1, 1, 1, 10, AMBER);
-			bracket(g, right - 2, bottom - 2, -1, -1, 10, AMBER);
-			g.fill(right - 1, top + 8, right, top + 16, AMBER);
+		if (camera) {
+			// The frame is a composition aid. The server's wide cone is intentionally larger.
+			r = Math.clamp(r, 25, 47);
+			int lens = Math.max(10, r * 2 / 5);
+			for (int i = -lens; i <= lens; i++) {
+				int y = (int) Math.round(Math.sqrt(lens * lens - i * i));
+				for (int side = -1; side <= 1; side += 2) {
+					g.fill(cx + i, cy + side * y, cx + i + 1, cy + side * y + 1, 0xCDF4F5F5);
+					g.fill(cx + side * y, cy + i, cx + side * y + 1, cy + i + 1, 0xCDF4F5F5);
+				}
+			}
+		}
+		int length = camera ? 13 : 6;
+		for (int sign = -1; sign <= 1; sign += 2) {
+			int inner = sign < 0 ? -r - length : r + 1;
+			if (camera) {
+				for (int side = -1; side <= 1; side += 2) {
+					int x = cx + sign * (r - length / 2);
+					int y = cy + side * (r - length / 2);
+					mark(g, x - length / 2, cy + side * r, length, 1);
+					mark(g, cx + sign * r, y - length / 2, 1, length);
+				}
+			} else {
+				mark(g, cx + inner, cy, length, 1);
+				mark(g, cx, cy + inner, 1, length);
+			}
+		}
+		if (!camera) mark(g, cx, cy, 1, 1);
+		float range = ClientCombat.effectiveRange();
+		if (range > 0) {
+			String distance = sightDistance < 0 ? "—" : Math.round(sightDistance) + "m";
+			String label = distance + "/" + Math.round(range) + "m";
+			g.text(font, label, cx + Math.min(70, Math.max(24, r + 6)), cy - 27,
+					sightDistance > range ? AMBER : WHITE, true);
 		}
 	}
 
-	private static void bracket(GuiGraphicsExtractor g, int x, int y, int dx, int dy, int length, int color) {
-		int armX = x + dx * length;
-		g.fill(Math.min(x, armX), y, Math.max(x, armX), y + 1, color);
-		int armY = y + dy * length;
-		g.fill(x, Math.min(y, armY), x + 1, Math.max(y, armY), color);
+	private static void mark(GuiGraphicsExtractor g, int x, int y, int w, int h) {
+		g.fill(x - 1, y - 1, x + w + 1, y + h + 1, 0x99171A20);
+		g.fill(x, y, x + w, y + h, WHITE);
+	}
+
+	private static void renderOperator(GuiGraphicsExtractor g, Font font, Characters.Def operator, int x, int y) {
+		if (operator == null) return;
+		int rank = ClientCombat.ascension();
+		String level = "LV." + ClientCombat.level() + (rank == 0 ? "" : "  +" + rank);
+		String name = switch (operator.id()) {
+			case "mmj" -> "MOMIJI";
+			case "ten" -> "TENSHI";
+			case "yuk" -> "YUUKA";
+			case "res" -> "REISEN";
+			default -> operator.id().toUpperCase(java.util.Locale.ROOT);
+		};
+		int red = 0xFFFF6761;
+		int pct = ClientCombat.experiencePercent();
+		g.fill(x, y - 7, x + 64, y - 4, 0x8025191B);
+		g.fill(x, y - 7, x + 64 * pct / 100, y - 4, red);
+		g.fill(x, y - 4, x + 64, y - 3, 0xCFEBD6C8);
+		g.fill(x + 63, y - 46, x + 64, y - 3, 0xCFEBD6C8);
+		String percent = pct + "%";
+		g.text(font, percent, x + 61 - font.width(percent), y - 31, WHITE, true);
+		g.text(font, name, x, y, red, true);
+		g.text(font, level, x + font.width(name) + 5, y, red, true);
+		String title = switch (operator.id()) {
+			case "ten" -> "比那名居天子";
+			case "nue" -> "封兽鵺";
+			case "yuk" -> "风见幽香";
+			case "res" -> "铃仙";
+			default -> operator.display();
+		};
+		g.text(font, title, x, y - 18, WHITE, true);
+		// Slashed field insignia. Its six bars remain readable with a pixel font.
+		for (int i = 0; i < 6; i++) {
+			int h = 15 - Math.abs(i - 2) * 3;
+			for (int j = 0; j < h; j++) {
+				int a = x + i * 5 - j / 2, b = y - 43 + i + j;
+				g.fill(a, b, a + (j + 3 < h ? 4 : 2), b + 1, 0xDFCC4139);
+			}
+		}
 	}
 
 	private static void renderExperience(GuiGraphicsExtractor g, Font font, FieldHudLayout.Xp xp,
@@ -377,104 +361,6 @@ public final class G2Hud implements HudElement {
 		}
 		if (level > 0) {
 			g.text(font, Integer.toString(level), xp.levelX(), xp.levelY(), XP_LEVEL, true);
-		}
-	}
-
-	private static void renderSkillDial(GuiGraphicsExtractor g, Font font, Characters.Def operator,
-			int center, int baseline) {
-		List<String> skills = operator == null ? List.of() : operator.skills();
-		int best = -1;
-		int time = 0;
-		for (int i = 0; i < skills.size(); i++) {
-			String id = skills.get(i);
-			if (!ClientProfile.isUnlocked(id)) {
-				continue;
-			}
-			int seconds = SkillCooldownState.remainingSeconds(id);
-			if (best < 0 || seconds > time) {
-				best = i;
-				time = seconds;
-			}
-		}
-		if (best < 0) {
-			FieldSkillDial.render(g, font, center, baseline, Double.NaN, "—");
-		} else {
-			String id = skills.get(best);
-			String key = SkillKeyBindings.label(best);
-			FieldSkillDial.render(g, font, center, baseline,
-					SkillCooldownState.readyFraction(id),
-					time > 0 ? time + "s" : key);
-		}
-	}
-
-	private static void renderOperator(GuiGraphicsExtractor g, Font font, Characters.Def operator,
-			String name, int x, int y, boolean wide) {
-		int scale = wide ? 4 : 2;
-		int end = wide ? 65 : 36;
-		int foot = wide ? 65 : 37;
-		if (operator != null && "aya".equals(operator.id())) {
-			FieldHudArt.portrait(g, x + 1, y + 3, scale * 13, scale * 14);
-		} else {
-			silhouette(g, x + 1, y + 3, scale);
-		}
-		// The elbow beside the portrait is separated from its rising name guide.
-		for (int col = 0; col < end; col++) {
-			int edgeY = y + foot - col * col * (wide ? 35 : 16) / (end * end);
-			g.fill(x + col, edgeY, x + col + 1, edgeY + 1, EDGE);
-		}
-		g.fill(x + end, y + 3, x + end + 1, y + foot - (wide ? 41 : 13), EDGE);
-		g.fill(x + end + 1, y + 3, x + end + (wide ? 7 : 4), y + 4, EDGE);
-		g.text(font, fit(font, name, 107), x + 3, y + foot + 8, INK, true);
-		for (int col = 0; col < end + 9; col++) {
-			int line = y + foot + 5 - col * (wide ? 14 : 4) / (end + 9);
-			g.fill(x + 1 + col, line, x + 2 + col, line + 1, EDGE);
-		}
-		int skills = x + end + 9;
-		List<String> ids = operator == null ? List.of() : operator.skills();
-		int visible = ids.size();
-		for (int slot = 0; slot < visible; slot++) {
-			skillLine(g, font, operator, slot, skills, y + (wide ? 11 + slot * 13 : 6 + slot * 11), wide ? 77 : 73);
-		}
-	}
-
-	/** Faint curved sight line only, without any resource semantics. */
-	private static void renderBridge(GuiGraphicsExtractor g, int width, int y, boolean leaveDialGap) {
-		int center = width / 2;
-		int span = width / 3;
-		int gap = FieldSkillDial.RADIUS + 5;
-		if (leaveDialGap) {
-			renderBridgeSegment(g, center, y, span, -span, -gap);
-			renderBridgeSegment(g, center, y, span, gap, span);
-		} else {
-			renderBridgeSegment(g, center, y, span, -span, span);
-		}
-	}
-
-	private static void renderBridgeSegment(GuiGraphicsExtractor g, int cx, int y, int span, int from, int to) {
-		for (int dx = from; dx < to; ) {
-			int sy = y + bridgeDrop(dx, span);
-			int end = dx + 1;
-			while (end < to && y + bridgeDrop(end, span) == sy) {
-				end++;
-			}
-			g.fill(cx + dx, sy, cx + end, sy + 1, 0x7794A5AF);
-			dx = end;
-		}
-	}
-
-	private static int bridgeDrop(int dx, int span) {
-		double t = (double) dx / span;
-		return (int) (t * t * 22);
-	}
-
-	private static void silhouette(GuiGraphicsExtractor g, int x, int y, int scale) {
-		for (int row = 0; row < OPERATOR.length; row++) {
-			for (int col = 0; col < OPERATOR[row].length(); col++) {
-				if (OPERATOR[row].charAt(col) == '#') {
-					g.fill(x + scale * col, y + scale * row, x + scale * (col + 1),
-							y + scale * (row + 1), INK);
-				}
-			}
 		}
 	}
 
@@ -528,29 +414,6 @@ public final class G2Hud implements HudElement {
 			case 3 -> "III ";
 			default -> "";
 		} + skill.name();
-	}
-
-	private static void skillLine(GuiGraphicsExtractor g, Font font, Characters.Def character, int slot,
-			int x, int y, int maxWidth) {
-		if (character == null || slot >= character.skills().size()) {
-			return;
-		}
-		String id = character.skills().get(slot);
-		Skills.Def skill = Skills.of(id);
-		if (skill == null) {
-			return;
-		}
-		boolean unlocked = ClientProfile.isUnlocked(id);
-		int seconds = SkillCooldownState.remainingSeconds(id);
-		String state = !unlocked ? "锁" : seconds > 0 ? seconds + "s" : "就绪";
-		int color = !unlocked ? DIM : seconds > 0 ? GOLD : MINT;
-		int stateWidth = font.width(state);
-		String key = SkillKeyBindings.label(slot) + " ";
-		// Keep skill names legible over snow, sky and bright particles.
-		g.fill(x - 1, y - 1, x + maxWidth + 2, y + 10, 0x99101924);
-		g.fill(x, y + 2, x + 2, y + 7, color);
-		g.text(font, fit(font, key + skillLabel(skill), maxWidth - stateWidth - 9), x + 5, y, INK, true);
-		g.text(font, state, x + maxWidth - stateWidth, y, color, true);
 	}
 
 	private static String fit(Font font, String label, int width) {

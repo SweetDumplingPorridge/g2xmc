@@ -1,5 +1,7 @@
 # Mod design plan (index)
 
+**Single-player retest D199–D202.** See [commands](test-commands.md), [combat and progression](character-combat.md) and [visual references](ui-reference.md). Each character keeps their allocations. Ascension continues at level 100. The combat camera and HUD use the same skill phase, with a separate countdown for timed buffs. Reference footage demonstrates endgame gear and does not set baseline damage, costs or duration.
+
 **Demo revisions D197–D198.** After the first camp visit Q unlocks for each character and G advances at character levels 30, 60 and 90. Skill cinematics temporarily use the shoulder view. Ten's ultimate restores the original view after its brief protected opening. The [playtest changes](demo-retest.md) supersede earlier descriptions of manual skill purchases, vault input, range, motion and combat views.
 
 **World lifecycle (owner, 2026-12-22).** Install before world creation. Adding the mod to an existing world and migrating older versions are outside the supported scope. Verify persistence, recovery and item integrity on worlds created with the same build. This supersedes earlier compatibility goals.

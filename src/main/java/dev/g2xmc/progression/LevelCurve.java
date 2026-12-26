@@ -24,7 +24,7 @@ public final class LevelCurve {
 
 	/** Grants exp and returns how many levels were gained. */
 	public static int addExp(CharacterState state, double amount) {
-		if (amount <= 0) {
+		if (!Double.isFinite(amount) || amount <= 0) {
 			return 0;
 		}
 		state.exp += amount;
@@ -41,16 +41,28 @@ public final class LevelCurve {
 		return gained;
 	}
 
-	/**
-	 * Full level reached: loop back to 1 and raise ascension mastery.
-	 * Skills, stat points and equipment are deliberately kept.
-	 */
-	public static boolean rebirth(CharacterState state) {
-		if (state.level < MAX_LEVEL) {
-			return false;
+	public static int statsAt(int level) {
+		return 2 + 2 * (Math.clamp(level, MIN_LEVEL, MAX_LEVEL) / 5);
+	}
+
+	public static int talentsAt(int level) {
+		return 2 + Math.clamp(level, MIN_LEVEL, MAX_LEVEL) - 1;
+	}
+
+	/** Continue the existing experience curve beyond level 100 without awarding more points. */
+	public static double ascensionCost(int rank) {
+		return Math.floor(400.0 * Math.pow(1.1, MAX_LEVEL - 1 + Math.clamp(rank, 0, ASCENSION_MAX)));
+	}
+
+	public static int ascend(CharacterState state, int rank) {
+		if (state.level != MAX_LEVEL || !Double.isFinite(state.exp)) return 0;
+		int gained = 0;
+		while (rank + gained < ASCENSION_MAX) {
+			double cost = ascensionCost(rank + gained);
+			if (state.exp < cost) break;
+			state.exp -= cost;
+			gained++;
 		}
-		state.level = MIN_LEVEL;
-		state.exp = 0;
-		return true;
+		return gained;
 	}
 }

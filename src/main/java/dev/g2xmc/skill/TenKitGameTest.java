@@ -135,8 +135,14 @@ public final class TenKitGameTest {
 			helper.assertTrue(TenKit.invulnerable(player), "Q must be invulnerable during its segments");
 			helper.assertFalse(player.isInvulnerable(),
 					"TenKit must not write vanilla invulnerability");
+			helper.assertTrue(TenKit.openSky(player), "Q opens with the spinning stage");
+			runAt(helper, player, start + 21L, () -> {
+				TenKit.tick(player);
+				helper.assertTrue(TenKit.openSky(player) && cow.getHealth() == afterFirst,
+						"the spin is still in its first half at one second");
+			});
 			float beforeSecond = afterFirst;
-			runAt(helper, player, start + 11L, () -> {
+			runAt(helper, player, start + 25L, () -> {
 				try {
 					TenKit.tick(player);
 					float afterSecond = cow.getHealth();
@@ -146,7 +152,7 @@ public final class TenKitGameTest {
 					helper.assertTrue(TenKit.invulnerable(player),
 							"Q must stay invulnerable after the second segment");
 					float beforeFinal = afterSecond;
-					runAt(helper, player, start + 21L, () -> {
+					runAt(helper, player, start + 49L, () -> {
 						try {
 							TenKit.tick(player);
 							float afterFinal = cow.getHealth();

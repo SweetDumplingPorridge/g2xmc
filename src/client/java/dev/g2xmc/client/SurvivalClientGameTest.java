@@ -233,6 +233,8 @@ public final class SurvivalClientGameTest implements FabricClientGameTest {
 		input.pressKey(GLFW.GLFW_KEY_R);
 		context.waitFor(c -> MotionView.frame(c.player.getId(), 0).reload() > .35, 40);
 		context.takeScreenshot("smg-reload");
+		context.waitFor(c -> MotionView.frame(c.player.getId(), 0).rack() > .3f && ClientCombat.magazines(0) == 0, 110);
+		context.takeScreenshot("smg-chamber");
 		context.waitFor(client -> ClientCombat.magazines(0) == 35 && ClientCombat.reserve(0) == 0, 120);
 		weaponViews(context);
 		input.lookAt(0, -20);
@@ -394,11 +396,15 @@ public final class SurvivalClientGameTest implements FabricClientGameTest {
 	private static void weaponViews(ClientGameTestContext context) {
 		var saved = context.computeOnClient(client -> new WeaponHudPayload(
 				java.util.stream.IntStream.range(0, WeaponLoadout.SIZE).mapToObj(i ->
-						new WeaponHudPayload.Slot(ClientCombat.reserve(i), ClientCombat.weaponVisual(i))).toList()));
+						new WeaponHudPayload.Slot(ClientCombat.reserve(i), ClientCombat.weaponVisual(i))).toList(),
+				ClientCombat.spread(), ClientCombat.effectiveRange(), ClientCombat.level(), ClientCombat.ascension(),
+				ClientCombat.experiencePercent(), ClientCombat.aid()));
 		var input = context.getInput();
+		if (saved.range() <= 0 || saved.spread() <= 0) throw new AssertionError("missing hip spread");
 		input.holdMouse(GLFW.GLFW_MOUSE_BUTTON_RIGHT);
-		context.waitFor(client -> ClientCombat.isAiming(), 40);
-		input.releaseMouse(GLFW.GLFW_MOUSE_BUTTON_RIGHT);
+		context.waitFor(client -> ClientCombat.isAiming() && MotionView.frame(client.player.getId(), 0).aim() > .96f
+				&& ClientCombat.spread() < saved.spread(), 40);
+		context.waitTicks(7);
 		try {
 			for (String id : new String[]{"light_pistol", "pistol_heavy", "revolve", "camera", "shotgun", "ar", "rf", "lmg", "smg"}) {
 				context.runOnClient(client -> {
@@ -417,9 +423,11 @@ public final class SurvivalClientGameTest implements FabricClientGameTest {
 		} finally {
 			context.runOnClient(client -> ClientCombat.applyWeaponHud(saved));
 		}
-		input.holdMouse(GLFW.GLFW_MOUSE_BUTTON_RIGHT);
-		context.waitFor(client -> !ClientCombat.isAiming(), 40);
 		input.releaseMouse(GLFW.GLFW_MOUSE_BUTTON_RIGHT);
+		context.waitFor(client -> !ClientCombat.isAiming() && ClientCombat.spread() >= saved.spread()
+				&& MotionView.frame(client.player.getId(), 0).aim() < .02f, 40);
+		context.waitTicks(7);
+		context.takeScreenshot("hip-after-aim");
 	}
 
 	private static void recycle(ClientGameTestContext context, TestServerContext server, BlockPos press) {
@@ -502,7 +510,11 @@ public final class SurvivalClientGameTest implements FabricClientGameTest {
 					throw new AssertionError("test generator could not be equipped");
 				}
 			});
-			context.waitFor(client -> ClientCombat.shieldEnabled(), 50);
+			context.waitFor(client -> ClientCombat.shieldEnabled() && ClientCombat.arc() > 0, 50);
+			if (context.computeOnClient(c -> ClientCombat.shieldPercent() != 0 || ClientCombat.shield() != 0)) {
+				throw new AssertionError("equipping a fresh generator must respect its delay");
+			}
+			context.waitFor(c -> ClientCombat.shieldPercent() > 0 && ClientCombat.shield() > 0, 200);
 			context.runOnClient(client -> {
 				client.options.guiScale().set(1);
 				client.resizeGui();
@@ -624,8 +636,7 @@ public final class SurvivalClientGameTest implements FabricClientGameTest {
 			}
 			context.takeScreenshot("high-speed-flash");
 			context.waitTicks(85);
-			// Rolling off the vault ledge ends the action early. Walk off first so the
-			// screenshot and progress check cover an uninterrupted ground roll.
+			// Separate the flat-ground animation from the ledge test.
 			input.lookAt(180, 0);
 			input.holdKey(GLFW.GLFW_KEY_W);
 			context.waitFor(c -> c.player.onGround() && c.player.getY() < origin.getY() + .1, 60);
@@ -810,11 +821,38 @@ public final class SurvivalClientGameTest implements FabricClientGameTest {
 				throw new AssertionError("Ten must retain the buff without opening invulnerability");
 			}
 		});
+		context.waitFor(c -> MotionView.frame(c.player.getId(), 0).boosted()
+				&& MotionView.frame(c.player.getId(), 0).sceneTicks() > 0, 25);
 		context.takeScreenshot("ten-sustained");
+		input.pressKey(GLFW.GLFW_KEY_3);
+		context.waitFor(c -> ClientCombat.activeSlot() == WeaponLoadout.SIDEARM, 35);
+		context.waitTicks(10);
+		if (context.computeOnClient(c -> ClientCombat.magazines(2) == 0)) {
+			input.pressKey(GLFW.GLFW_KEY_R);
+			context.waitFor(c -> ClientCombat.magazines(2) >= 2, 120);
+		}
+		for (int shot = 0; shot < 2; shot++) {
+			input.holdMouse(GLFW.GLFW_MOUSE_BUTTON_LEFT);
+			context.waitFor(c -> MotionView.frame(c.player.getId(), 0).kick() > 0, 30);
+			input.releaseMouse(GLFW.GLFW_MOUSE_BUTTON_LEFT);
+			if (context.computeOnClient(c -> MotionView.frame(c.player.getId(), 0).leftShot()) != (shot == 0)) {
+				throw new AssertionError("paired revolvers failed to alternate on accepted shot " + shot);
+			}
+			context.takeScreenshot(shot == 0 ? "ten-left" : "ten-right");
+			context.waitTicks(10);
+		}
+		input.pressKey(GLFW.GLFW_KEY_F);
+		context.waitFor(c -> MotionView.frame(c.player.getId(), 0).strike().equals("gun_kata"), 30);
+		context.takeScreenshot("ten-kata");
+		context.waitTicks(14);
 		input.pressKey(GLFW.GLFW_KEY_Z);
 		context.waitFor(c -> c.gameRenderer.mainCamera().isDetached(), 30);
 		input.pressKey(GLFW.GLFW_KEY_Q);
-		context.waitFor(c -> MotionView.skillCamera(), 35);
+		context.waitFor(c -> MotionView.skillCamera() && MotionView.frame(c.player.getId(), 0).sweep(), 35);
+		context.waitTicks(4);
+		context.takeScreenshot("ten-open-sky");
+		context.waitFor(c -> MotionView.frame(c.player.getId(), 0).finishing(), 60);
+		context.takeScreenshot("ten-finish");
 		context.waitFor(c -> !MotionView.skillCamera(), 65);
 		if (context.computeOnClient(c -> c.options.getCameraType().isFirstPerson() || !c.gameRenderer.mainCamera().isDetached())) {
 			throw new AssertionError("cast changed a manually selected third-person view");
@@ -823,6 +861,118 @@ public final class SurvivalClientGameTest implements FabricClientGameTest {
 		context.waitFor(c -> c.options.getCameraType().isFirstPerson(), 30);
 		input.pressKey(GLFW.GLFW_KEY_X);
 		context.waitFor(c -> !ClientCombat.isActive(), 80);
+		moreSkills(context, server);
+	}
+
+	private static void moreSkills(ClientGameTestContext context, TestServerContext server) {
+		var input = context.getInput();
+		for (String id : new String[]{"mmj", "nue", "yuk"}) {
+			server.runOnServer(game -> {
+				var p = game.getPlayerList().getPlayers().getFirst();
+				dev.g2xmc.character.CharacterSwitch.switchTo(p, id, false);
+				Profiles.get(p).current().level = 60;
+				dev.g2xmc.combat.CombatResources.refill(p, true);
+				dev.g2xmc.player.Progression.publish(p);
+			});
+			context.waitFor(c -> ClientProfile.skills().getOrDefault(id + "_ultimate", 0) == 2, 80);
+			input.pressKey(GLFW.GLFW_KEY_X);
+			context.waitFor(c -> ClientCombat.isActive(), 80);
+			context.waitTicks(6);
+			if (id.equals("yuk")) break;
+			String model = id.equals("mmj") ? "sword" : "trident";
+			if (id.equals("mmj")) {
+				input.pressKey(GLFW.GLFW_KEY_Z);
+				context.waitFor(c -> c.gameRenderer.mainCamera().isDetached(), 30);
+				input.pressKey(GLFW.GLFW_KEY_C);
+			} else {
+				input.pressKey(GLFW.GLFW_KEY_F);
+			}
+			context.waitFor(c -> MotionView.frame(c.player.getId(), 0).heldModel().equals(model), 30);
+			context.waitTicks(2);
+			context.takeScreenshot(id + "-" + model);
+			context.waitTicks(24);
+			if (id.equals("mmj")) {
+				input.pressKey(GLFW.GLFW_KEY_Z);
+				context.waitFor(c -> !c.gameRenderer.mainCamera().isDetached(), 30);
+				input.pressKey(GLFW.GLFW_KEY_F);
+				context.waitFor(c -> MotionView.frame(c.player.getId(), 0).strike().equals("sword"), 30);
+				context.waitTicks(2);
+				context.takeScreenshot("mmj-first-person");
+				context.waitTicks(14);
+			}
+			input.pressKey(GLFW.GLFW_KEY_X);
+			context.waitFor(c -> !ClientCombat.isActive(), 80);
+		}
+		input.lookAt(0, 0);
+		context.waitTicks(5);
+		if (!context.computeOnClient(c -> dev.g2xmc.client.hud.G2Hud.ultraReady())) {
+			throw new AssertionError("unlocked ultimate must read ULTRA");
+		}
+		context.takeScreenshot("ultra-ready");
+		input.pressKey(GLFW.GLFW_KEY_3);
+		context.waitFor(c -> ClientCombat.activeSlot() == WeaponLoadout.SIDEARM, 40);
+		context.waitTicks(15);
+		server.runOnServer(game -> {
+			var p = game.getPlayerList().getPlayers().getFirst();
+			var gun = dev.g2xmc.combat.WeaponSlots.loadout(p).get(WeaponLoadout.SIDEARM);
+			if (!"light_pistol".equals(gun.model())) throw new AssertionError("Yuuka sidearm must be light pistol");
+			gun.setMagazine(1);
+			dev.g2xmc.net.CombatSyncPayload.send(p);
+		});
+		context.waitFor(c -> ClientCombat.magazines(2) == 1, 50);
+		input.holdMouse(GLFW.GLFW_MOUSE_BUTTON_LEFT);
+		context.waitFor(c -> ClientCombat.magazines(2) == 0, 50);
+		input.releaseMouse(GLFW.GLFW_MOUSE_BUTTON_LEFT);
+		context.waitTicks(11);
+		context.waitFor(c -> MotionView.frame(c.player.getId(), 0).heldModel().equals("light_pistol_open"), 15);
+		context.takeScreenshot("pistol-open");
+		input.pressKey(GLFW.GLFW_KEY_R);
+		context.waitFor(c -> MotionView.frame(c.player.getId(), 0).rack() > .3f, 90);
+		context.takeScreenshot("pistol-rack");
+		context.waitFor(c -> ClientCombat.magazines(2) > 0 && MotionView.frame(c.player.getId(), 0).heldModel().equals("light_pistol"), 40);
+		int full = context.computeOnClient(c -> ClientCombat.magazines(2));
+		input.pressKey(GLFW.GLFW_KEY_R);
+		context.waitFor(c -> MotionView.frame(c.player.getId(), 0).reload() > .45f, 30);
+		context.waitTicks(3);
+		context.takeScreenshot("pistol-tactical");
+		context.waitFor(c -> ClientCombat.magazines(2) == full + 1, 90);
+		input.pressKey(GLFW.GLFW_KEY_F);
+		context.waitFor(c -> !MotionView.vines(c.player.getId(), c.level.getGameTime()).isEmpty(), 25);
+		context.waitTicks(7);
+		input.lookAt(0, 27);
+		context.waitTicks(4);
+		context.takeScreenshot("yuk-vines");
+		input.lookAt(0, 0);
+		context.waitTicks(6);
+		double start = context.computeOnClient(c -> c.player.getZ());
+		input.pressKey(GLFW.GLFW_KEY_Q);
+		context.waitFor(c -> MotionView.rooted() && c.gameRenderer.mainCamera().isDetached(), 25);
+		input.holdKey(GLFW.GLFW_KEY_W);
+		context.takeScreenshot("yuk-charge");
+		context.waitFor(c -> MotionView.frame(c.player.getId(), 0).scene().equals("beam"), 25);
+		context.waitTicks(5);
+		context.takeScreenshot("yuk-beam");
+		input.pressKey(GLFW.GLFW_KEY_Q);
+		context.waitFor(c -> MotionView.frame(c.player.getId(), 0).scene().equals("recover"), 15);
+		context.takeScreenshot("yuk-recover");
+		input.releaseKey(GLFW.GLFW_KEY_W);
+		context.waitFor(c -> !MotionView.rooted() && !c.gameRenderer.mainCamera().isDetached(), 30);
+		if (context.computeOnClient(c -> Math.abs(c.player.getZ() - start) > .055)) {
+			throw new AssertionError("laser moved while W was held");
+		}
+		input.pressKey(GLFW.GLFW_KEY_G);
+		context.waitFor(c -> MotionView.frame(c.player.getId(), 0).suit() && c.gameRenderer.mainCamera().isDetached(), 45);
+		context.waitTicks(10);
+		if (context.computeOnClient(c -> dev.g2xmc.client.hud.G2Hud.ultraReady())) {
+			throw new AssertionError("cooling ultimate must not read ULTRA");
+		}
+		context.takeScreenshot("yuk-exo");
+		input.holdMouse(GLFW.GLFW_MOUSE_BUTTON_LEFT);
+		context.waitFor(c -> MotionView.frame(c.player.getId(), 0).kick() > 0, 40);
+		input.releaseMouse(GLFW.GLFW_MOUSE_BUTTON_LEFT);
+		context.takeScreenshot("yuk-cannon");
+		input.pressKey(GLFW.GLFW_KEY_X);
+		context.waitFor(c -> !ClientCombat.isActive() && !MotionView.skillCamera(), 80);
 	}
 
 	private static void naturalCamp(ClientGameTestContext context) {

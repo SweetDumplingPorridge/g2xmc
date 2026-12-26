@@ -119,13 +119,27 @@ class WeaponHandlingTest {
 
 	@Test
 	void recoilRecoversMostOfTheKickWithinThreeTicks() {
-		double pending = 3.0;
-		double afterOne = Recoil.recover(pending);
-		double afterTwo = Recoil.recover(afterOne);
-		double afterThree = Recoil.recover(afterTwo);
-		assertTrue(afterThree < pending * 0.1,
-				"3 ticks must return more than 90% (left " + afterThree + " of " + pending + ")");
-		assertEquals(0.0, Recoil.recover(0.0), 1e-12);
+		var saved = dev.g2xmc.config.ServerConfig.current();
+		try {
+			dev.g2xmc.config.ServerConfig.apply(dev.g2xmc.config.ServerConfig.parse("""
+					{"combat":{"recoil":{"recoveryPerTick":0.65}}}
+					"""));
+			double pending = 3.0;
+			double afterOne = Recoil.recover(pending);
+			double afterTwo = Recoil.recover(afterOne);
+			double afterThree = Recoil.recover(afterTwo);
+			assertTrue(afterThree < pending * 0.1,
+					"3 ticks must return more than 90% (left " + afterThree + " of " + pending + ")");
+			assertEquals(0.0, Recoil.recover(0.0), 1e-12);
+		} finally {
+			dev.g2xmc.config.ServerConfig.apply(saved);
+		}
+	}
+
+	@Test
+	void defaultRecoveryKeepsTheShotVisible() {
+		double afterThree = Recoil.recover(Recoil.recover(Recoil.recover(1)));
+		assertEquals(0.636056, afterThree, 1e-6);
 	}
 
 	// ---- ADS spread -------------------------------------------------------

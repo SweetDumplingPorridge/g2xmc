@@ -735,7 +735,7 @@ public final class SliceGameTest {
 	 *
 	 * <p>The owner's ruling moved the 1% loss to the unload, so a reload must not
 	 * tax the same rounds twice: an 11/12 magazine with an empty reserve is refused,
-	 * and with two rounds in reserve it draws exactly one round.
+	 * and a full magazine with an empty chamber can add exactly one round.
 	 */
 	@GameTest(maxTicks = 60)
 	public void reloadTopsUpOnlyTheMissingRounds(GameTestHelper helper) {
@@ -761,14 +761,14 @@ public final class SliceGameTest {
 
 		// One missing round, two in reserve: exactly one is drawn, no loss.
 		GunState stocked = GunState.create("light_pistol");
-		stocked.setMagazine(magazine - 1);
+		stocked.setMagazine(magazine);
 		WeaponReserve.set(stocked, 2);
 		helper.assertTrue(dev.g2xmc.combat.WeaponSlots.assign(player, 1, stocked),
 				"assign() rejected the stocked gun");
 		helper.assertTrue(dev.g2xmc.combat.WeaponSlots.reload(player, 1),
-				"one round is affordable and the magazine is not full");
+				"one round is affordable and the chamber is not full");
 		GunState reloaded = Profiles.get(player).loadout.get(1);
-		helper.assertTrue(reloaded.magazine() == magazine,
+		helper.assertTrue(reloaded.magazine() == magazine + 1,
 				"the magazine must be full");
 		helper.assertTrue(WeaponReserve.of(reloaded) == 1,
 				"exactly the missing round must be drawn, reserve is " + WeaponReserve.of(reloaded));
@@ -4008,6 +4008,40 @@ public final class SliceGameTest {
 	 */
 	@GameTest(maxTicks = 80)
 	public void recoilKicksTheViewUpAndThenRecovers(GameTestHelper helper) {
+		// Retain coverage of the original fast-recovery configuration.
+		var saved = ServerConfig.current();
+		try {
+			ServerConfig.apply(ServerConfig.parse("""
+					{"combat":{"recoil":{"recoveryPerTick":0.65}}}
+					"""));
+			checkFastRecovery(helper);
+		} finally {
+			ServerConfig.apply(saved);
+		}
+	}
+
+	@GameTest(maxTicks = 80)
+	public void defaultRecoilIsStillVisibleAfterThreeTicks(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		useOrdinaryGunCharacter(player);
+		dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+		try {
+			equipAndDraw(player, 0, "light_pistol");
+			helper.assertTrue(dev.g2xmc.combat.WeaponSlots.fire(player, 0), "pistol must fire");
+			double kick = dev.g2xmc.combat.Recoil.pendingPitch(player.getUUID());
+			for (int i = 0; i < 4; i++) dev.g2xmc.combat.Recoil.tick(player);
+			double pending = dev.g2xmc.combat.Recoil.pendingPitch(player.getUUID());
+			helper.assertTrue(pending > kick * .55 && pending < kick, "three recovery ticks must retain visible recoil");
+			for (int i = 0; i < 60; i++) dev.g2xmc.combat.Recoil.tick(player);
+			helper.assertTrue(dev.g2xmc.combat.Recoil.pendingPitch(player.getUUID()) < .02, "recoil settles");
+		} finally {
+			dev.g2xmc.combat.WeaponSlots.setCombat(player, false);
+			player.discard();
+		}
+		helper.succeed();
+	}
+
+	private static void checkFastRecovery(GameTestHelper helper) {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
 		useOrdinaryGunCharacter(player);
 		player.getInventory().clearContent();

@@ -130,33 +130,36 @@ public final class WeaponSwap {
 		}
 	}
 
-	static void beginReload(ServerPlayer player, int slot) {
+	public static boolean beginReload(ServerPlayer player, int slot) {
+		if (!ActionGate.canReload(player) || !CombatState.isActive(player.getUUID())
+				|| dev.g2xmc.skill.YukKit.restricted(player) || slot < 0 || slot >= WeaponLoadout.GUN_SLOTS
+				|| (Downed.isDowned(player) && WeaponLoadout.isMain(slot))) return false;
 		Swap draw = ACTIVE.get(player.getUUID());
-		if (draw == null || draw.reload != null || !canFire(player, slot)) return;
+		if (draw == null || draw.reload != null || !canFire(player, slot)) return false;
 		GunState gun = WeaponSlots.loadout(player).get(slot);
-		if (gun.isEmpty() || gun.definition() == null) return;
+		if (gun.isEmpty() || gun.definition() == null) return false;
 		var mc = gun.definition().mc();
 		var effects = AttachmentEffects.resolve(player, gun.model(), gun.attachments());
-		if (gun.magazine() >= effects.magazineCapacity(player, mc.magazine())) return;
+		if (gun.magazine() >= WeaponActions.reloadCapacity(player, gun, effects)) return false;
 		if (!player.getAbilities().instabuild && !WeaponReserve.unlimited(gun.definition(), slot, gun)
 				&& WeaponReserve.of(gun) == 0) {
 			player.sendOverlayMessage(net.minecraft.network.chat.Component.literal("没有备弹"));
-			return;
+			return false;
 		}
-		int ticks = WeaponActions.reloadTicks(player, mc, effects);
+		boolean empty = gun.magazine() == 0;
+		int ticks = WeaponActions.reloadTicks(player, mc, effects) + (empty ? mc.emptyMagazineCooldownTicks() : 0);
+		String cue = empty ? MotionCuePayload.EMPTY_RELOAD : MotionCuePayload.RELOAD;
 		var action = new Reload(gun, dev.g2xmc.player.Profiles.get(player).active, ticks, Downed.isDowned(player));
-		if (!action.valid(player, slot)) return;
+		if (!action.valid(player, slot)) return false;
 		if (ticks <= 0) {
-			if (WeaponSlots.reload(player, slot)) {
-				WeaponSounds.reload(player, gun.model());
-				MotionCuePayload.send(player, MotionCuePayload.RELOAD, ticks);
-			}
+			if (!WeaponSlots.reload(player, slot)) return false;
 		} else {
 			draw.reload = action;
-			WeaponSounds.reload(player, gun.model());
-			MotionCuePayload.send(player, MotionCuePayload.RELOAD, ticks);
-			player.sendOverlayMessage(net.minecraft.network.chat.Component.literal("换弹中 " + ticks / 20.0 + " s"));
+			player.sendOverlayMessage(net.minecraft.network.chat.Component.literal((empty ? "空仓换弹 " : "换弹中 ") + ticks / 20.0 + " s"));
 		}
+		WeaponSounds.reload(player, gun.model());
+		MotionCuePayload.send(player, cue, ticks);
+		return true;
 	}
 
 	/** Called once per server tick. No delayed callbacks survive a draw change. */
@@ -170,7 +173,8 @@ public final class WeaponSwap {
 			swap.reload = null;
 		} else if (action.ticks() <= 1) {
 			swap.reload = null;
-			WeaponSlots.reload(player, swap.slot);
+			boolean lockedOpen = action.gun().magazine() == 0 && "light_pistol".equals(action.gun().model());
+			if (WeaponSlots.reload(player, swap.slot) && lockedOpen) WeaponSounds.Skill.RACK.play(player);
 		} else {
 			swap.reload = new Reload(action.gun(), action.character(), action.ticks() - 1, action.downed());
 		}

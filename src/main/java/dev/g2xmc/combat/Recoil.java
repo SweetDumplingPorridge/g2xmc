@@ -42,7 +42,7 @@ import net.minecraft.util.RandomSource;
  */
 public final class Recoil {
 	/** Fraction of the pending kick returned by each recovery tick. */
-	public static final double RECOVERY_PER_TICK = 0.65;
+	public static final double RECOVERY_PER_TICK = 0.14;
 	/** Below this many degrees the remaining kick is dropped instead of applied. */
 	public static final double EPSILON_DEGREES = 0.01;
 	/** Smallest permitted strength scaling, so the kick never inverts. */

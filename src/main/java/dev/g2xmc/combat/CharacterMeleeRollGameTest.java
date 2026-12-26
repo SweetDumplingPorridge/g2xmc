@@ -14,6 +14,7 @@ import dev.g2xmc.registry.G2Items;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.GameType;
@@ -382,6 +383,122 @@ public final class CharacterMeleeRollGameTest {
 			cleanup(player);
 		}
 		helper.succeed();
+	}
+
+	@GameTest(maxTicks = 60)
+	public void rollCarriesMomentumOverAnEdgeWithoutExtendingImmunity(GameTestHelper helper) {
+		ServerPlayer player = arenaPlayer(helper, "nue", Blocks.STONE);
+		try {
+			WeaponSlots.setCombat(player, true);
+			CombatResources.refillFresh(player);
+			helper.assertTrue(CombatRoll.act(player, false), "ground roll starts");
+			var velocity = player.getDeltaMovement();
+			var protection = CombatRoll.protectionRemaining(player);
+			player.setOnGround(false);
+			player.setPos(player.getX(), player.getY() + 3, player.getZ());
+			player.setDeltaMovement(velocity.x, -0.3, velocity.z);
+			CombatRoll.tick(player);
+			helper.assertTrue(player.getDeltaMovement().z > 0.01 && player.getDeltaMovement().y == -0.3,
+					"going over a ledge must carry forward momentum and preserve gravity");
+			helper.assertTrue(CombatRoll.protectionRemaining(player) <= protection, "no extra immunity");
+		} finally {
+			cleanup(player);
+		}
+		helper.succeed();
+	}
+
+	@GameTest(maxTicks = 60)
+	public void mmjAutomaticRollStrikeOnlyHitsHostileMobs(GameTestHelper helper) {
+		ServerPlayer player = arenaPlayer(helper, "mmj", Blocks.STONE);
+		try {
+			WeaponSlots.setCombat(player, true);
+			CombatResources.refillFresh(player);
+			var zombie = helper.spawn(EntityTypes.ZOMBIE, 2, 2, 5);
+			var safe = java.util.List.of(helper.spawn(EntityTypes.PIGLIN, 1, 2, 3),
+					helper.spawn(EntityTypes.ZOMBIFIED_PIGLIN, 2, 2, 3),
+					helper.spawn(EntityTypes.ENDERMAN, 3, 2, 3),
+					helper.spawn(EntityTypes.COW, 1, 2, 4),
+					helper.spawn(EntityTypes.SPIDER, 3, 2, 4));
+			for (var mob : safe) mob.setHealth(mob.getMaxHealth());
+			helper.assertTrue(CombatRoll.act(player, false), "Momiji roll starts");
+			double stamina = CombatResources.stamina(player);
+			CombatRoll.tick(player);
+			helper.assertTrue(zombie.getHealth() < zombie.getMaxHealth(), "roll must automatically hit the zombie");
+			float hit = zombie.getHealth();
+			zombie.invulnerableTime = 0;
+			CombatRoll.tick(player);
+			helper.assertTrue(hit == zombie.getHealth() && CombatResources.stamina(player) == stamina,
+					"exactly one strike at no additional stamina cost");
+			for (var mob : safe) helper.assertTrue(mob.getHealth() == mob.getMaxHealth(),
+					"automatic sweep must leave alone " + mob.getType());
+		} finally {
+			cleanup(player);
+		}
+		helper.succeed();
+	}
+
+	@GameTest(maxTicks = 50)
+	public void yuukaThornsStayOnGroundAndRejectAlliesAndWalls(GameTestHelper helper) {
+		ServerPlayer player = arenaPlayer(helper, "yuk", Blocks.STONE);
+		ServerPlayer friend = freshPlayer(helper, "aya");
+		try {
+			WeaponSlots.setCombat(player, true);
+			CombatResources.refillFresh(player);
+			Vec3 origin = player.position();
+			friend.setPos(origin.add(0, 0, 1.5));
+			var cow = helper.spawn(EntityTypes.COW, 3, 2, 4);
+			var mob = helper.spawn(EntityTypes.ZOMBIE, 2, 2, 5);
+			var late = helper.spawn(EntityTypes.ZOMBIE, 2, 2, 1);
+			float hp = player.getHealth(), ally = friend.getHealth();
+			helper.assertTrue(QuickMelee.attack(player), "F plants a thicket");
+			helper.assertTrue(mob.getHealth() < mob.getMaxHealth() && mob.getDeltaMovement().z > 0,
+					"thorns hurt and push away on contact");
+			float after = mob.getHealth();
+			mob.invulnerableTime = 0;
+			dev.g2xmc.skill.YukKit.plant(player, origin.add(0, .02, 2));
+			helper.assertTrue(mob.getHealth() == after, "overlapping thickets share the same contact cooldown");
+			helper.assertTrue(friend.getHealth() == ally && cow.getHealth() == cow.getMaxHealth(),
+					"players and non-hostiles are never melee targets");
+			player.setPos(origin.add(0, 0, 2));
+			late.setPos(origin.add(0, 0, 2.4));
+			dev.g2xmc.skill.YukKit.tick(player);
+			helper.assertTrue(late.getHealth() < late.getMaxHealth(), "a late entry contacts the original patch");
+			helper.assertTrue(player.getHealth() == hp, "caster can stand inside their own vines");
+			var blocked = helper.spawn(EntityTypes.ZOMBIE, 2, 2, 5);
+			helper.setBlock(2, 2, 4, Blocks.STONE);
+			helper.setBlock(2, 3, 4, Blocks.STONE);
+			dev.g2xmc.skill.YukKit.tick(player);
+			helper.assertTrue(blocked.getHealth() == blocked.getMaxHealth(), "solid block shields the other side");
+			dev.g2xmc.skill.YukKit.clear(player);
+			helper.setBlock(2, 2, 4, Blocks.AIR);
+			helper.setBlock(2, 3, 4, Blocks.AIR);
+			dev.g2xmc.skill.YukKit.tick(player);
+			helper.assertTrue(blocked.getHealth() == blocked.getMaxHealth(), "clearing the kit removes the field");
+		} finally {
+			dev.g2xmc.skill.YukKit.clear(player);
+			cleanup(friend);
+			cleanup(player);
+		}
+		helper.succeed();
+	}
+
+	@GameTest(maxTicks = 140)
+	public void yuukaThornsExpireEvenIfTheOwnerStaysInBattle(GameTestHelper helper) {
+		ServerPlayer player = arenaPlayer(helper, "yuk", Blocks.STONE);
+		WeaponSlots.setCombat(player, true);
+		CombatResources.refillFresh(player);
+		helper.assertTrue(QuickMelee.attack(player), "planting does not require an immediate victim");
+		helper.runAfterDelay(101, () -> {
+			try {
+				var zombie = helper.spawn(EntityTypes.ZOMBIE, 2, 2, 4);
+				dev.g2xmc.skill.YukKit.tick(player);
+				helper.assertTrue(zombie.getHealth() == zombie.getMaxHealth(), "expired patches never hit new arrivals");
+			} finally {
+				dev.g2xmc.skill.YukKit.clear(player);
+				cleanup(player);
+			}
+			helper.succeed();
+		});
 	}
 
 	private static void cleanup(ServerPlayer player) {

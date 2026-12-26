@@ -362,13 +362,13 @@ public final class PlayerProfile {
 	 */
 	private static CharacterState starterState() {
 		CharacterState state = new CharacterState();
-		state.skillPoints = 2;
+		state.skillPoints = dev.g2xmc.progression.LevelCurve.talentsAt(state.level);
 		state.statePoints = INITIAL_STAT_POINTS;
 		return state;
 	}
 
 	/** Starting assignable stat points, part of the 42 in the stat cap budget. */
-	public static final int INITIAL_STAT_POINTS = 2;
+	public static final int INITIAL_STAT_POINTS = dev.g2xmc.progression.LevelCurve.statsAt(1);
 
 	public CharacterState current() {
 		ensureDefaults();

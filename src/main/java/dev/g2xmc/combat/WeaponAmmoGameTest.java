@@ -21,6 +21,70 @@ public final class WeaponAmmoGameTest {
 	private static final String GUN = "light_pistol";
 	private static final int SLOT = 1;
 
+	@GameTest(maxTicks = 80)
+	public void tacticalReloadKeepsOneRoundButShotgunDoesNot(GameTestHelper helper) {
+		for (var model : java.util.List.of("light_pistol", "pistol_heavy", "smg", "ar", "rf", "lmg", "shotgun")) {
+			var player = helper.makeMockServerPlayerInLevel();
+			try {
+				player.getAbilities().instabuild = false;
+				Profiles.get(player).active = "mmj";
+				GunState gun = GunState.create(model);
+				int base = gun.definition().mc().magazine();
+				int expected = model.equals("shotgun") ? base : base + 1;
+				gun.setMagazine(1);
+				WeaponReserve.set(gun, base + 3);
+				helper.assertTrue(WeaponSlots.assign(player, SLOT, gun), "assign " + model);
+				helper.assertTrue(WeaponSlots.reload(player, SLOT), "reload " + model);
+				var loaded = Profiles.get(player).loadout.get(SLOT);
+				helper.assertTrue(loaded.magazine() == expected, "tactical capacity " + model);
+				int reserve = model.equals("pistol_heavy") ? base + 3 : base + 4 - expected;
+				helper.assertTrue(WeaponReserve.of(loaded) == reserve, "tactical reserve " + model);
+				helper.assertFalse(WeaponSlots.reload(player, SLOT), "no second chambered round");
+				helper.assertTrue(WeaponActions.normalizeMagazine(player, loaded, loaded.definition())
+						&& loaded.magazine() == expected, "chamber survives normalization");
+			} finally {
+				player.discard();
+			}
+		}
+		helper.succeed();
+	}
+
+	@GameTest(maxTicks = 80)
+	public void emptyReloadTakesLongerAndDoesNotCreateAChamberedRound(GameTestHelper helper) {
+		var player = helper.makeMockServerPlayerInLevel();
+		try {
+			player.getAbilities().instabuild = false;
+			Profiles.get(player).active = "mmj";
+			var gun = GunState.create(GUN);
+			int base = gun.definition().mc().magazine();
+			WeaponReserve.set(gun, base + 2);
+			helper.assertTrue(WeaponSlots.assign(player, SLOT, gun), "assign");
+			WeaponSlots.setCombat(player, true);
+			WeaponSwap.equip(player, SLOT);
+			var loaded = Profiles.get(player).loadout.get(SLOT);
+			int empty = reloadDuration(player);
+			helper.assertTrue(loaded.magazine() == base && WeaponReserve.of(loaded) == 2, "empty reload");
+			loaded.setMagazine(base - 1);
+			int partial = reloadDuration(player);
+			helper.assertTrue(empty > partial && loaded.magazine() == base + 1 && WeaponReserve.of(loaded) == 0,
+					"empty must take longer, tactical must use the chamber");
+		} finally {
+			WeaponSlots.setCombat(player, false);
+			player.discard();
+		}
+		helper.succeed();
+	}
+
+	private static int reloadDuration(ServerPlayer player) {
+		WeaponSwap.beginReload(player, SLOT);
+		int ticks = 0;
+		while (!WeaponSwap.canFire(player, SLOT) && ticks < 200) {
+			WeaponSwap.tick(player);
+			ticks++;
+		}
+		return ticks;
+	}
+
 	@GameTest(maxTicks = 60)
 	public void networkReloadRequiresDrawnWeapon(GameTestHelper helper) {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
@@ -43,7 +107,8 @@ public final class WeaponAmmoGameTest {
 			CombatNetwork.handle(player, request);
 			var selected = Profiles.get(player).loadout.get(SLOT);
 			int delay = WeaponActions.reloadTicks(player, selected.definition().mc(),
-					AttachmentEffects.resolve(player, selected.model(), selected.attachments()));
+					AttachmentEffects.resolve(player, selected.model(), selected.attachments()))
+					+ selected.definition().mc().emptyMagazineCooldownTicks();
 			helper.assertTrue(delay > 1 && WeaponReserve.of(selected) == 2, "no instant transfer");
 			WeaponSwap.tick(player);
 			WeaponSwap.equip(player, SLOT);

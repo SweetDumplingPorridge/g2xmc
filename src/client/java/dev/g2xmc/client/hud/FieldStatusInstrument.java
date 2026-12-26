@@ -10,9 +10,9 @@ final class FieldStatusInstrument {
 	private static final int WHITE = 0xFFF2EBDD;
 	private static final int EDGE = 0xFFD0D6D4;
 	private static final int SHIELD_EDGE = 0xFF9AADB9;
-	private static final int SHIELD_BG = 0x88445261;
-	private static final int HP_BG = 0xC04D282D;
-	private static final int HP_FILL = 0xD7864447;
+	private static final int SHIELD_BG = 0x9A1B3941;
+	private static final int HP_BG = 0xB3331219;
+	private static final int HP_FILL = 0xC0612A32;
 	private static final int HP_CRITICAL = 0xEDAD384C;
 	private static final int ARMOR_GUIDE = 0xCFD6B965;
 	private static final int STAMINA_EDGE = 0xFF91A184;
@@ -201,7 +201,12 @@ final class FieldStatusInstrument {
 					: x + width * (i == 0 ? 0 : i == 1 ? 3 : i == 2 ? 6 : 8) / 10;
 			int room = wide ? cell : x + width * (i == 0 ? 3 : i == 1 ? 6 : i == 2 ? 8 : 10) / 10 - start;
 			int center = start + room / 2;
-			String value = i == 0 ? backpack : i == 1 ? time : "—";
+			String value = switch (i) {
+				case 0 -> backpack;
+				case 1 -> time;
+				case 2 -> dev.g2xmc.client.ClientCombat.shieldEnabled() ? dev.g2xmc.client.ClientCombat.arc() + "°" : "—";
+				default -> dev.g2xmc.client.ClientCombat.shieldEnabled() ? dev.g2xmc.client.ClientCombat.shieldPercent() + "%" : "—";
+			};
 			if (font.width(value) > room && i == 1 && time.length() == 5) {
 				value = time.substring(0, 2) + "h";
 			}
@@ -227,6 +232,8 @@ final class FieldStatusInstrument {
 				to++;
 			}
 			g.fill(x + from, top, x + to, bottom, SHIELD_BG);
+			int edge = Math.min(to, w * dev.g2xmc.client.ClientCombat.shieldPercent() / 100);
+			if (from < edge) g.fill(x + from, top + 1, x + edge, bottom - 1, 0x964E9696);
 			g.fill(x + from, top, x + to, top + 1, SHIELD_EDGE);
 			g.fill(x + from, bottom - 1, x + to, bottom, EDGE);
 			if (from == 0) {

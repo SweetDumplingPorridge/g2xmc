@@ -29,6 +29,7 @@ public final class CombatInput {
 	private static boolean owned;
 	private static boolean ready;
 	private static boolean downed;
+	private static int sightSlot = -1;
 	private static final java.util.Set<Integer> PRESSED = new java.util.HashSet<>();
 
 	// OS repeat must never count as a fresh press after a mode or focus change.
@@ -69,6 +70,7 @@ public final class CombatInput {
 	}
 
 	public static void reset() {
+		sightSlot = -1;
 		HELD.clear();
 		PRESSED.clear();
 		owned = ready = false;
@@ -82,6 +84,7 @@ public final class CombatInput {
 		var speed = next ? client.player.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MOVEMENT_SPEED) : null;
 		boolean restricted = speed != null && speed.hasModifier(dev.g2xmc.combat.Downed.SLOW_ID);
 		if (owned != next || ready != focused || downed != restricted) {
+			if (next && sightSlot >= 0) send(CombatActionPayload.AIM, 0);
 			downed = restricted;
 			reset();
 			owned = next;
@@ -137,6 +140,14 @@ public final class CombatInput {
 			if (!key.isDown()) HELD.remove(action);
 			else HELD.add(action);
 			if (!ready || !available(client)) continue;
+			if (action == Action.AIM) {
+				int wanted = key.isDown() ? slot : -1;
+				if (wanted != sightSlot) {
+					sightSlot = wanted;
+					send(CombatActionPayload.AIM, wanted < 0 ? 0 : 1);
+				}
+				continue;
+			}
 			if (action == Action.FIRE) {
 				if (slot >= 0 && (first || (key.isDown() && ClientCombat.isAutomatic(slot)))) {
 					send(CombatActionPayload.FIRE, slot);
@@ -145,7 +156,6 @@ public final class CombatInput {
 			}
 			if (!first) continue;
 			switch (action) {
-				case AIM -> { if (slot >= 0) send(CombatActionPayload.AIM, ClientCombat.isAiming() ? 0 : 1); }
 				case PRIMARY, SECONDARY, SIDEARM -> send(CombatActionPayload.SELECT,
 						CombatBindings.selectSlot(action == Action.PRIMARY ? 1 : action == Action.SECONDARY ? 2 : 3));
 				case RELOAD -> { if (slot >= 0) send(CombatActionPayload.RELOAD, slot); }

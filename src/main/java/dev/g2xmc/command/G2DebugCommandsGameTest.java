@@ -102,19 +102,60 @@ public final class G2DebugCommandsGameTest {
 			profile.active = "aya";
 			var state = profile.current();
 			state.exp = 5;
-			int points = state.skillPoints;
+			profile.tech = 777;
+			profile.of("nue").stats.put("agi", 1);
+			profile.of("nue").statePoints = 1;
 			run(helper, op, "level set 90");
 			helper.assertTrue(state.level == 90 && state.exp == 0 && state.skillLevel("aya_ultimate") == 0,
 					"must not simulate the first camp visit");
+			state.stats.put("vit", 2);
+			state.talents.put("battle_004", 1);
+			state.skillPoints = 90;
+			state.statePoints = 36;
 			profile.campVisited = true;
 			for (var pair : new int[][]{{90, 3}, {29, 0}, {30, 1}, {60, 2}, {100, 3}}) {
 				run(helper, op, "level set " + pair[0]);
-				helper.assertTrue(state.level == pair[0] && state.skillPoints == points
+				if (pair[0] == 29) {
+					helper.assertTrue(state.stats.isEmpty() && state.talents.isEmpty() && profile.tech == 777,
+							"downgrade includes free respec: " + state.stats + ", " + state.talents + ", " + profile.tech);
+				}
+				helper.assertTrue(state.level == pair[0] && state.skillPoints == pair[0] + 1 - (pair[0] == 90 ? 1 : 0)
+						&& state.statePoints == 2 + pair[0] / 5 * 2 - (pair[0] == 90 ? 2 : 0)
 						&& state.skillLevel("aya_active") == 1 && state.skillLevel("aya_ultimate") == pair[1],
 						"wrong progression at level " + pair[0]);
 			}
 			run(helper, op, "level add 1");
-			helper.assertTrue(state.level == 100 && state.skillPoints == points, "no points above cap");
+			helper.assertTrue(state.level == 100 && state.skillPoints == 101 && state.statePoints == 42,
+					"no points above cap");
+			helper.assertTrue(profile.of("nue").stat("agi") == 1 && profile.of("nue").statePoints == 1,
+					"another character's allocation survives");
+		} finally {
+			player.discard();
+		}
+		helper.succeed();
+	}
+
+	@GameTest
+	public void fullLevelEarnsAscensionAtIncreasingIntervals(GameTestHelper helper) {
+		var player = helper.makeMockServerPlayerInLevel();
+		try {
+			var profile = Profiles.get(player);
+			var state = profile.current();
+			state.level = 99;
+			state.skillPoints = 100;
+			state.statePoints = 40;
+			profile.campVisited = true;
+			dev.g2xmc.player.Progression.awardExp(player, dev.g2xmc.progression.LevelCurve.expToNext(99));
+			helper.assertTrue(state.level == 100 && profile.ascension == 0, "100 starts the first ascension bar");
+			double first = Math.floor(400.0 * Math.pow(1.1, 99));
+			dev.g2xmc.player.Progression.awardExp(player, first - 1);
+			helper.assertTrue(profile.ascension == 0, "no early ascension");
+			dev.g2xmc.player.Progression.awardExp(player, 1);
+			helper.assertTrue(profile.ascension == 1 && state.exp == 0, "one full bar earns one rank");
+			dev.g2xmc.player.Progression.awardExp(player, first);
+			helper.assertTrue(profile.ascension == 1 && state.exp == first, "next bar must be more expensive");
+			helper.assertTrue(state.level == 100 && state.skillPoints == 101 && state.statePoints == 42,
+					"ascension is not another point source");
 		} finally {
 			player.discard();
 		}
