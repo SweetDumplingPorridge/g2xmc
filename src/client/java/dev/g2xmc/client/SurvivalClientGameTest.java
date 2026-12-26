@@ -836,6 +836,31 @@ public final class SurvivalClientGameTest implements FabricClientGameTest {
 			});
 			input.pressKey(GLFW.GLFW_KEY_ESCAPE);
 			context.waitForScreen(null);
+
+			// Inspect small/large scrolls, upgrade parts and bottles at real inventory scale.
+			int[] icons = {1, 2, 3, 4, 5, 6, 1247, 1252, 1254,
+					1478, 1485, 1489, 1493, 1497, 1504, 1508, 1512, 1256,
+					1440, 1447, 1451, 1455, 1459, 1466, 1470, 1474, 1290};
+			world.getServer().runOnServer(game -> {
+				var inv = game.getPlayerList().getPlayers().getFirst().getInventory();
+				for (int i = 0; i < icons.length; i++) inv.setItem(i + 9, new ItemStack(G2Items.catalogueItem(icons[i])));
+			});
+			context.waitFor(c -> c.player.getInventory().getItem(35).is(G2Items.catalogueItem(1290)), 60);
+			context.runOnClient(c -> {
+				c.options.guiScale().set(2);
+				c.resizeGui();
+			});
+			input.pressKey(GLFW.GLFW_KEY_E);
+			context.waitTicks(7);
+			input.setCursorPos(10, 10);
+			context.waitTicks(3);
+			context.takeScreenshot("catalogue-icons");
+			input.pressKey(GLFW.GLFW_KEY_ESCAPE);
+			context.waitForScreen(null);
+			context.runOnClient(c -> {
+				c.options.guiScale().set(1);
+				c.resizeGui();
+			});
 		}
 	}
 

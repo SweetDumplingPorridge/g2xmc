@@ -41,6 +41,9 @@ class BuildIconPackTest(unittest.TestCase):
             model = json.loads(zf.read("assets/g2xmc/models/item/eq_0001.json"))
             self.assertEqual("g2xmc:item/local/eq_0001", model["textures"]["layer0"])
             self.assertEqual(PNG, zf.read("assets/g2xmc/textures/item/local/eq_0001.png"))
+            direct = json.loads(zf.read("assets/g2xmc/items/eq_0001.json"))["model"]
+            self.assertNotIn("tints", direct)
+            self.assertEqual("g2xmc:item/eq_0001", direct["model"])
 
     def test_rejects_invalid_mapping_and_preserves_pack(self):
         self.output.write_bytes(b"old pack")

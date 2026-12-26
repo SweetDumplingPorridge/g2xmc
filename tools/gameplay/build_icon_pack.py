@@ -47,6 +47,9 @@ def build(items, icons: Path, output: Path) -> Path:
             with zipfile.ZipFile(tmp, "w") as archive:
                 archive.writestr(zipfile.ZipInfo("pack.mcmeta"), json.dumps(meta))
                 for iid, raw in sorted(entries.items()):
+                    # Local full-colour artwork must not inherit the catalogue's template dyes.
+                    direct = {"model": {"type": "minecraft:model", "model": f"g2xmc:item/{iid}"}}
+                    archive.writestr(zipfile.ZipInfo(f"assets/g2xmc/items/{iid}.json"), json.dumps(direct))
                     model = {"parent": "minecraft:item/generated",
                              "textures": {"layer0": f"g2xmc:item/local/{iid}"}}
                     archive.writestr(zipfile.ZipInfo(f"assets/g2xmc/models/item/{iid}.json"), json.dumps(model))
