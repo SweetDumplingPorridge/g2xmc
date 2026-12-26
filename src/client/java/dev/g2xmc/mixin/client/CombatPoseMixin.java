@@ -16,6 +16,17 @@ abstract class CombatPoseMixin {
 		var frame = state.getData(CombatHands.POSE);
 		if (frame == null) return;
 		var model = (PlayerModel) (Object) this;
+		if (frame.spinning()) {
+			model.head.yRot = 0;
+			model.head.xRot = -.24f;
+			model.body.xRot = .23f;
+			model.rightArm.xRot = -1.92f;
+			model.leftArm.xRot = .72f;
+			model.leftArm.zRot = .54f;
+			model.rightLeg.xRot = -.64f;
+			model.leftLeg.xRot = .55f;
+			return;
+		}
 		float tuck = (float) Math.sin(frame.roll() * Math.PI);
 		float slide = frame.slide();
 		float reload = frame.reload();
@@ -30,6 +41,14 @@ abstract class CombatPoseMixin {
 			model.leftArm.zRot = paired ? 0 : .12f;
 		} else if (tuck > .001f || slide > 0) {
 			model.leftArm.xRot = model.rightArm.xRot = -2.1f * tuck + .5f * slide;
+		}
+		if (frame.intro() < 1) {
+			float rise = (float) Math.sin(Math.PI * frame.intro());
+			model.leftArm.xRot = model.rightArm.xRot = -1.45f - rise * 1.28f;
+			model.leftArm.zRot = rise * .88f;
+			model.rightArm.zRot = -rise * .88f;
+			model.head.xRot -= rise * .45f;
+			model.leftLeg.xRot = -rise * .6f;
 		}
 		if (tuck > .001f || slide > 0) {
 			model.head.xRot += tuck * .9f;

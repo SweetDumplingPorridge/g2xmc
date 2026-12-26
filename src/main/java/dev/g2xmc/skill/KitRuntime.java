@@ -1,6 +1,7 @@
 package dev.g2xmc.skill;
 
 import dev.g2xmc.combat.CombatState;
+import dev.g2xmc.net.MotionCuePayload;
 import dev.g2xmc.player.Profiles;
 import net.minecraft.server.level.ServerPlayer;
 
@@ -24,6 +25,35 @@ public final class KitRuntime {
 			case "ten" -> TenKit.tick(player);
 			case "yuk" -> YukKit.tick(player);
 		}
+		syncView(player);
+	}
+
+	// Read the actual ability phases so releasing a guard, a windup interruption or
+	// an extended ultimate changes the view on the same tick as the gameplay state.
+	static String scene(ServerPlayer player) {
+		if (!CombatState.isActive(player.getUUID()) || !player.isAlive() || player.isSpectator()) {
+			return MotionCuePayload.CAST_END;
+		}
+		String character = Profiles.get(player).active;
+		if ("aya".equals(character) && AyaKit.spinning(player)) return MotionCuePayload.WIND;
+		if ("ten".equals(character) && TenKit.intro(player)) return MotionCuePayload.TEN_INTRO;
+		boolean showing = switch (character) {
+			case "aya" -> AyaKit.showingSkill(player);
+			case "mmj" -> MmjKit.guarding(player) || MmjKit.invulnerable(player);
+			case "nue" -> NueKit.hidden(player) || NueKit.abyssActive(player);
+			case "res" -> ResKit.showingCast(player);
+			case "ten" -> TenKit.openSky(player);
+			case "yuk" -> YukKit.laser(player) || YukKit.shooting(player);
+			default -> false;
+		};
+		return showing ? MotionCuePayload.CAST : MotionCuePayload.CAST_END;
+	}
+
+	static void syncView(ServerPlayer player) {
+		String scene = scene(player);
+		MotionCuePayload.skill(player, scene,
+				MotionCuePayload.TEN_INTRO.equals(scene) ? TenKit.introTicks() : 0,
+				MotionCuePayload.WIND.equals(scene) ? AyaKit.dashYaw(player) : 0);
 	}
 
 	public static boolean invulnerable(ServerPlayer player, net.minecraft.world.damagesource.DamageSource source) {
@@ -62,5 +92,6 @@ public final class KitRuntime {
 			case "yuk" -> YukKit.clear(player);
 		}
 		SkillChannels.clear(player);
+		MotionCuePayload.skill(player, MotionCuePayload.CAST_END, 0, 0);
 	}
 }

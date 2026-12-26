@@ -10,7 +10,10 @@ import net.minecraft.world.entity.player.Player;
 public final class MotionView {
 	private static final Map<Integer, MotionView> VIEWS = new HashMap<>();
 	private String weapon = "";
-	private Pulse fire, reload, roll, slide;
+	private Pulse fire, reload, roll, slide, intro;
+	private boolean casting, spinning;
+	private long spinStart;
+	private float dashYaw;
 
 	private record Pulse(long start, int ticks) {
 		float progress(double now) {
@@ -18,7 +21,15 @@ public final class MotionView {
 		}
 	}
 
-	public record Frame(String weapon, float kick, float reload, float roll, float slide) {}
+	public record Frame(String weapon, float kick, float reload, float roll, float slide,
+			boolean spinning, float spin, float dashYaw, float intro) {}
+
+	public static boolean skillCamera() {
+		var player = Minecraft.getInstance().player;
+		if (player == null || !ClientCombat.isActive() || !player.isAlive() || player.isSpectator()) return false;
+		var view = VIEWS.get(player.getId());
+		return view != null && view.casting;
+	}
 
 	public static void accept(MotionCuePayload cue) {
 		var level = Minecraft.getInstance().level;
@@ -39,6 +50,13 @@ public final class MotionView {
 				if ((ultimate || "camera".equals(view.weapon)) && level.getEntity(cue.entityId()) instanceof Player player) {
 					CameraFlash.fire(player, ultimate);
 				}
+			}
+			case MotionCuePayload.CAST, MotionCuePayload.WIND, MotionCuePayload.TEN_INTRO, MotionCuePayload.CAST_END -> {
+				view.casting = !cue.action().equals(MotionCuePayload.CAST_END);
+				view.spinning = cue.action().equals(MotionCuePayload.WIND);
+				view.spinStart = now;
+				view.dashYaw = cue.yaw();
+				view.intro = cue.action().equals(MotionCuePayload.TEN_INTRO) ? action : null;
 			}
 			case MotionCuePayload.STOP -> view.roll = view.slide = null;
 			case MotionCuePayload.RELOAD -> view.reload = action;
@@ -67,7 +85,9 @@ public final class MotionView {
 		float reload = (float) Math.sin(Math.PI * progress(view.reload, time));
 		float slide = progress(view.slide, time);
 		return new Frame(view.weapon, kick * kick, reload, progress(view.roll, time),
-				Math.min(1, Math.min(slide, 1 - slide) * 6));
+				Math.min(1, Math.min(slide, 1 - slide) * 6), view.spinning,
+				view.spinning ? (float) ((time - view.spinStart) * 120) : 0,
+				view.dashYaw, progress(view.intro, time));
 	}
 
 	public static void forget(int id) { VIEWS.remove(id); }

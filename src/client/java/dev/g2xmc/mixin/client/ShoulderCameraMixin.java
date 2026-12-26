@@ -17,9 +17,9 @@ abstract class ShoulderCameraMixin {
 	@Shadow protected abstract void setPosition(Vec3 pos);
 	@Shadow protected abstract void setRotation(float yaw, float pitch);
 
-	// No Fabric camera hook exposes the point between eye interpolation and vanilla zoom.
+	// No Fabric camera hook exposes the point between eye interpolation and the first-person branch.
 	@Inject(method = "alignWithEntity(F)V", at = @At(value = "INVOKE",
-			target = "Lnet/minecraft/client/Camera;move(FFF)V", ordinal = 0), cancellable = true)
+			target = "Lnet/minecraft/client/Options;getCameraType()Lnet/minecraft/client/CameraType;", ordinal = 0), cancellable = true)
 	private void shoulder(float partial, CallbackInfo ci) {
 		var pose = ShoulderCamera.resolve((Camera) (Object) this, entity);
 		if (pose == null) return;
@@ -27,12 +27,5 @@ abstract class ShoulderCameraMixin {
 		setPosition(pose.position());
 		setRotation(pose.yaw(), pose.pitch());
 		ci.cancel();
-	}
-
-	@Inject(method = "alignWithEntity(F)V", at = @At("HEAD"))
-	private void resetView(float partial, CallbackInfo ci) {
-		if (net.minecraft.client.Minecraft.getInstance().options.getCameraType().isFirstPerson()) {
-			ShoulderCamera.clear();
-		}
 	}
 }

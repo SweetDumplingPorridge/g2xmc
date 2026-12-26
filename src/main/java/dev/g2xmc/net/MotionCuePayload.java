@@ -30,7 +30,7 @@ import net.minecraft.world.entity.Entity;
  * when the cue or the state snapshot reaches the owner and the players tracking
  * them.
  */
-public record MotionCuePayload(int entityId, String weapon, String action, int ticks, boolean active)
+public record MotionCuePayload(int entityId, String weapon, String action, int ticks, boolean active, float yaw)
 		implements CustomPacketPayload {
 	public static final String NONE = "";
 	public static final String FIRE = "fire";
@@ -39,21 +39,32 @@ public record MotionCuePayload(int entityId, String weapon, String action, int t
 	public static final String ROLL = "roll";
 	public static final String SLIDE = "slide";
 	public static final String STOP = "stop";
+	public static final String CAST = "cast";
+	public static final String WIND = "wind";
+	public static final String TEN_INTRO = "ten_intro";
+	public static final String CAST_END = "cast_end";
 
 	private static final int MAX_WEAPON_CHARS = 64;
 	private static final int MAX_ACTION_CHARS = 16;
 	private static final int MAX_TICKS = 1200;
-	private static final Set<String> ACTIONS = Set.of(NONE, FIRE, HIGH_SPEED_PHOTO, RELOAD, ROLL, SLIDE, STOP);
+	private static final Set<String> ACTIONS = Set.of(NONE, FIRE, HIGH_SPEED_PHOTO, RELOAD, ROLL, SLIDE, STOP, CAST, WIND, TEN_INTRO, CAST_END);
 
 	public static final CustomPacketPayload.Type<MotionCuePayload> TYPE = new CustomPacketPayload.Type<>(
-			G2xmc.id("motion_cue_v1"));
+			G2xmc.id("motion_cue_v2"));
 
 	private record State(String weapon, boolean active) {
 	}
 
 	private static final Map<UUID, State> LAST_STATE = new HashMap<>();
 
+	private static final Map<UUID, String> LAST_SKILL = new HashMap<>();
+
+	public MotionCuePayload(int entityId, String weapon, String action, int ticks, boolean active) {
+		this(entityId, weapon, action, ticks, active, 0);
+	}
+
 	public MotionCuePayload {
+		if (!Float.isFinite(yaw)) throw new IllegalArgumentException("Skill direction must be finite");
 		weapon = weapon == null ? NONE : weapon;
 		action = action == null ? NONE : action;
 		if (weapon.length() > MAX_WEAPON_CHARS || !ACTIONS.contains(action)) {
@@ -72,6 +83,7 @@ public record MotionCuePayload(int entityId, String weapon, String action, int t
 						buffer.writeUtf(payload.action(), MAX_ACTION_CHARS);
 						buffer.writeVarInt(payload.ticks());
 						buffer.writeBoolean(payload.active());
+						buffer.writeFloat(payload.yaw());
 					},
 					buffer -> {
 						int entityId = buffer.readVarInt();
@@ -85,7 +97,7 @@ public record MotionCuePayload(int entityId, String weapon, String action, int t
 						if (ticks < 0 || ticks > MAX_TICKS) {
 							throw new DecoderException("g2xmc: invalid motion cue ticks " + ticks);
 						}
-						return new MotionCuePayload(entityId, weapon, action, ticks, active);
+						return new MotionCuePayload(entityId, weapon, action, ticks, active, buffer.readFloat());
 					});
 
 	public static void init() {
@@ -122,6 +134,19 @@ public record MotionCuePayload(int entityId, String weapon, String action, int t
 	public static MotionCuePayload of(ServerPlayer player, String action, int ticks) {
 		State state = currentState(player);
 		return new MotionCuePayload(player.getId(), state.weapon(), action, ticks, state.active());
+	}
+
+	/** Send a transition only once. Reload/roll/fire are independent of skill presentation. */
+	public static void skill(ServerPlayer player, String action, int ticks, float yaw) {
+		UUID id = player.getUUID();
+		if (action.equals(CAST_END)) {
+			if (LAST_SKILL.remove(id) == null) return;
+		} else {
+			if (action.equals(LAST_SKILL.get(id))) return;
+			LAST_SKILL.put(id, action);
+		}
+		State state = currentState(player);
+		broadcast(player, new MotionCuePayload(player.getId(), state.weapon(), action, ticks, state.active(), yaw));
 	}
 
 	private static void startTracking(Entity entity, ServerPlayer viewer) {
@@ -166,6 +191,7 @@ public record MotionCuePayload(int entityId, String weapon, String action, int t
 		}
 		UUID id = player.getUUID();
 		LAST_STATE.remove(id);
+		LAST_SKILL.remove(id);
 	}
 
 	private static void sendTo(ServerPlayer target, MotionCuePayload payload) {

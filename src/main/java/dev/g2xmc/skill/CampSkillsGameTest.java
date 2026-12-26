@@ -47,8 +47,9 @@ public final class CampSkillsGameTest {
 			CharacterState state = profile.of(characterId);
 			for (String skillId : Characters.of(characterId).skills()) {
 				int expected = skillId.endsWith("_ultimate")
-						? (state.level >= 20 ? 3 : state.level >= 10 ? 2 : 1) : 1;
-				helper.assertTrue(expected > 0, context + ": " + skillId + " must have an original level");
+						? (state.level >= 90 ? 3 : state.level >= 60 ? 2 : state.level >= 30 ? 1 : 0) : 1;
+				helper.assertTrue(state.skills.containsKey(skillId) == (expected > 0),
+						context + ": locked skills must not have entries in the skill or payment ledger");
 				helper.assertTrue(state.skillLevel(skillId) == expected,
 						context + ": " + skillId + " must be level " + expected
 								+ ", was " + state.skillLevel(skillId));
@@ -140,10 +141,12 @@ public final class CampSkillsGameTest {
 			profile.campVisited = true;
 			clearUnlocks(profile, 3);
 			profile.of("aya").paid.put("aya_active", 2);
-			profile.of("aya").level = 20;
-			profile.of("mmj").level = 10;
-			profile.of("res").level = 9;
-			profile.of("ten").level = 19;
+			profile.of("aya").level = 90;
+			profile.of("mmj").level = 60;
+			profile.of("res").level = 29;
+			profile.of("ten").level = 59;
+			profile.of("yuk").level = 30;
+			profile.of("nue").level = 89;
 			profile.of("mmj").skills.put("mmj_active", 0);
 			SkillProgression.syncCampSkills(Profiles.get(player));
 			assertCampUnlocked(helper, profile, "refresh");
@@ -159,6 +162,18 @@ public final class CampSkillsGameTest {
 			}
 		} finally {
 			resetPlayer(player);
+		}
+		helper.succeed();
+	}
+
+	@GameTest(maxTicks = 80)
+	public void allSixUltimatesAdvanceAtThirtySixtyNinety(GameTestHelper helper) {
+		PlayerProfile profile = new PlayerProfile();
+		profile.campVisited = true;
+		for (int level : new int[]{1, 29, 30, 59, 60, 89, 90, 99, 1}) {
+			for (String id : Characters.ids()) profile.of(id).level = level;
+			SkillProgression.syncCampSkills(profile);
+			assertCampUnlocked(helper, profile, "level " + level);
 		}
 		helper.succeed();
 	}

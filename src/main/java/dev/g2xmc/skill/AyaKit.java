@@ -72,6 +72,7 @@ public final class AyaKit {
 		QPhase qPhase = QPhase.NONE;
 		boolean qAirDash;
 		boolean qAirLandingPending;
+		boolean qLandingRoll;
 		boolean grounded;
 		boolean climbing;
 		long qLastTime;
@@ -217,7 +218,8 @@ public final class AyaKit {
 		state.qAirLandingPending = false;
 		state.qPhase = QPhase.NONE;
 		state.qRemainingSegments = 0;
-		return CombatRoll.land(player, true);
+		state.qLandingRoll = CombatRoll.land(player, true);
+		return state.qLandingRoll;
 	}
 
 	// ---- per-tick state ---------------------------------------------------
@@ -238,6 +240,7 @@ public final class AyaKit {
 			state.breakSpeedUntil = 0L;
 			removeModifier(player, BREAK_SPEED_PATH);
 		}
+		if (state.qLandingRoll && !CombatRoll.rolling(player)) state.qLandingRoll = false;
 		if (state.qAirLandingPending && grounded(player)) finishAirLanding(player);
 		if (state.qPhase == QPhase.WINDUP && now > state.qLastTime) {
 			state.qLastTime = now;
@@ -291,6 +294,22 @@ public final class AyaKit {
 		}
 		long now = KitTools.now(player);
 		return state.activeInvulnUntil > now || state.passiveInvulnUntil > now;
+	}
+
+	static boolean showingSkill(ServerPlayer player) {
+		State state = STATES.get(player.getUUID());
+		return state != null && (state.qPhase != QPhase.NONE || state.qAirLandingPending
+				|| state.qLandingRoll || state.gEnd > KitTools.now(player));
+	}
+
+	static boolean spinning(ServerPlayer player) {
+		State state = STATES.get(player.getUUID());
+		return state != null && state.qPhase == QPhase.DASH;
+	}
+
+	static float dashYaw(ServerPlayer player) {
+		State state = STATES.get(player.getUUID());
+		return (float) Math.toDegrees(Math.atan2(-state.qDirX, state.qDirZ));
 	}
 
 	public static boolean actionLocked(ServerPlayer player) {
@@ -639,6 +658,7 @@ public final class AyaKit {
 			Vec3 moved = travel(player, level, direction, stepDistance, !state.qAirDash);
 			if (moved.lengthSqr() > 1.0E-12) {
 				Vec3 destination = player.position().add(moved);
+				windTrail(level, player.position(), moved, direction, state.qRemainingSegments);
 				player.teleportTo(destination.x, destination.y, destination.z);
 			}
 			if (moved.lengthSqr() < stepDistance * stepDistance - 1.0E-6) {
@@ -659,6 +679,21 @@ public final class AyaKit {
 		}
 		if (blocked) {
 			state.qRemainingSegments = 0;
+		}
+	}
+
+	// Two thin spirals follow only the unblocked segment. Vanilla small gusts fade in 12–15 ticks.
+	private static void windTrail(ServerLevel level, Vec3 start, Vec3 moved, Vec3 axis, int segment) {
+		for (int i = 0; i < 3; i++) {
+			double fraction = (i + .5) / 3;
+			Vec3 center = start.add(moved.scale(fraction)).add(0, .92, 0);
+			double phase = (fraction - segment) * Math.PI * 2 / 3;
+			double side = Math.cos(phase) * .64;
+			for (int sign = -1; sign <= 1; sign += 2) {
+				level.sendParticles(ParticleTypes.SMALL_GUST, center.x + sign * axis.z * side,
+						center.y + sign * Math.sin(phase) * .64, center.z - sign * axis.x * side,
+						5, .13, .14, .13, 0);
+			}
 		}
 	}
 

@@ -9,9 +9,8 @@ import net.minecraft.server.level.ServerPlayer;
 
 /**
  * Skill point spending. An active action unlocks once; an ultimate upgrades
- * through three tiers. Every purchased level costs the action's declared skill
- * points, and the paid ledger accumulates the total so refunds return exactly
- * what was spent.
+ * through three character-level tiers after a camp visit. Only debug purchases
+ * before that visit use the paid ledger. Automatic unlocks always record zero.
  */
 public final class SkillProgression {
 	public static final int ACTIVE_MAX_LEVEL = 1;
@@ -66,7 +65,7 @@ public final class SkillProgression {
 	}
 
 	public static int tierLevel(int rank) {
-		return (int) Math.max(1, KitTools.tune("ultimate.level_" + rank, rank == 1 ? 1 : (rank - 1) * 10));
+		return (int) Math.max(1, KitTools.tune("ultimate.level_" + rank, 30 * rank));
 	}
 
 	public static void syncCampSkills(PlayerProfile profile) {

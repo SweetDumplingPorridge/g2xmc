@@ -81,7 +81,9 @@ public final class SkillExecutor {
 			return false;
 		}
 		if (!SkillProgression.isUnlocked(player, id)) {
-			player.sendSystemMessage(Component.literal("技能未解锁：" + def.name() + "（首次访问营地后自动解锁）"));
+			String requirement = !Profiles.get(player).campVisited ? "首次访问营地后解锁主动技能"
+					: "角色达到 " + SkillProgression.tierLevel(1) + " 级解锁必杀技";
+			player.sendSystemMessage(Component.literal("技能未解锁：" + def.name() + "（" + requirement + "）"));
 			return false;
 		}
 		boolean release = id.equals("mmj_active") && MmjKit.guarding(player);
@@ -103,7 +105,9 @@ public final class SkillExecutor {
 			case "yuk" -> YukKit.cast(player, ultimate);
 			default -> false;
 		};
-		if (!ok || release) return ok;
+		if (!ok) return false;
+		KitRuntime.syncView(player);
+		if (release) return true;
 		SkillTimers.begin(player, id, SkillTimers.duration(player, id, def.cooldownTicks()));
 		if (ultimate) SkillChannels.onUltimate(player);
 		sync(player, id);

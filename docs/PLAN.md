@@ -1,6 +1,6 @@
 # Mod design plan (index)
 
-**Demo revision D197.** The [playtest changes](demo-retest.md) supersede earlier descriptions of manual skill purchases, vault input, range, motion and combat views.
+**Demo revisions D197–D198.** After the first camp visit Q unlocks for each character and G advances at character levels 30, 60 and 90. Skill cinematics temporarily use the shoulder view. Ten's ultimate restores the original view after its brief protected opening. The [playtest changes](demo-retest.md) supersede earlier descriptions of manual skill purchases, vault input, range, motion and combat views.
 
 **World lifecycle (owner, 2026-12-22).** Install before world creation. Adding the mod to an existing world and migrating older versions are outside the supported scope. Verify persistence, recovery and item integrity on worlds created with the same build. This supersedes earlier compatibility goals.
 

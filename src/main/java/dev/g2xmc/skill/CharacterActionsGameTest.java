@@ -112,6 +112,8 @@ public final class CharacterActionsGameTest {
 					double pain = CombatResources.pain(player);
 					double shield = CombatResources.shield(player);
 					helper.assertTrue(SkillExecutor.cast(player, id), id + " cast");
+					helper.assertFalse(KitRuntime.scene(player).equals(dev.g2xmc.net.MotionCuePayload.CAST_END),
+							id + " accepted cast must show a skill view");
 					double cost = switch (id) {
 						case "aya_active" -> 30;
 						case "res_active" -> 20;
@@ -129,6 +131,8 @@ public final class CharacterActionsGameTest {
 							id + " wrong cooldown snapshot " + snapshot);
 					boolean toggle = id.equals("mmj_active") || id.equals("yuk_active");
 					helper.assertTrue(SkillExecutor.cast(player, id) == toggle, id + " second press");
+					helper.assertTrue(KitRuntime.scene(player).equals(dev.g2xmc.net.MotionCuePayload.CAST_END) == toggle,
+							id + " only toggle-off should end the skill view");
 					helper.assertTrue(SkillExecutor.remaining(player, id) == ticks, id + " second press changed timer");
 					if (id.equals("mmj_active")) {
 						helper.assertFalse(MmjKit.guarding(player) || SkillExecutor.cast(player, id), "guard bypassed timer");

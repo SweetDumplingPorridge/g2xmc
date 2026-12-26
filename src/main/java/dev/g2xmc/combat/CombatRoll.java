@@ -186,11 +186,12 @@ public final class CombatRoll {
 		}
 	}
 
-	/**
-	 * True while the roll/slide protection window is still active, read against
-	 * the world game time. DamagePipeline asks this after the shield resolves and
-	 * before armour and pain.
-	 */
+	/** The landing camera follows the entire roll, including the unprotected recovery. */
+	public static boolean rolling(ServerPlayer player) {
+		return SlideState.busy(player) && !SlideState.holdsLowPose(player);
+	}
+
+	/** Ticks left in the damage protection window, independent of movement duration. */
 	public static long protectionRemaining(ServerPlayer player) {
 		return SlideState.protectionRemaining(player.getUUID(), player.level().getGameTime());
 	}

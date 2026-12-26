@@ -67,6 +67,7 @@ public final class TenKit {
 		int qSegmentsRemaining;
 		long qNextTick;
 		long ultimateUntil;
+		long introUntil;
 		int ultimateRank;
 		boolean lethalActive;
 		long lethalUntil;
@@ -145,7 +146,21 @@ public final class TenKit {
 		if (state == null) {
 			return false;
 		}
-		return state.lethalActive || KitTools.now(player) < state.invulnerableUntil;
+		return state.lethalActive || KitTools.now(player) < Math.max(state.invulnerableUntil, state.introUntil);
+	}
+
+	static int introTicks() {
+		return Math.clamp(tuneInt("ten.g.intro_ticks", 16), 1, 100);
+	}
+
+	static boolean intro(ServerPlayer player) {
+		State state = STATES.get(player.getUUID());
+		return state != null && KitTools.now(player) < state.introUntil;
+	}
+
+	static boolean openSky(ServerPlayer player) {
+		State state = STATES.get(player.getUUID());
+		return state != null && state.qSegmentsRemaining > 0;
 	}
 
 	/** Takes over a fatal enemy attack: auto 开天, then downed if enemies remain or 1% health. */
@@ -415,6 +430,7 @@ public final class TenKit {
 			duration += Math.max(0L, Math.round(Math.max(0.0, bonusSeconds) * 20.0));
 		}
 		state.ultimateUntil = now + duration;
+		state.introUntil = now + Math.min(duration, introTicks());
 		state.ultimateRank = rank;
 		applyUltimateModifiers(player);
 		dev.g2xmc.combat.CombatResources.restoreStamina(player, dev.g2xmc.combat.CombatResources.staminaMax(player));
@@ -464,6 +480,7 @@ public final class TenKit {
 
 	private static void endUltimate(ServerPlayer player, State state) {
 		state.ultimateUntil = 0L;
+		state.introUntil = 0L;
 		state.ultimateRank = 0;
 		removeUltimateModifiers(player);
 	}

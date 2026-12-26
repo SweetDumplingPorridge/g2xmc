@@ -13,8 +13,11 @@ abstract class ViewOptionsMixin {
 	// Only change this frame's render snapshot, never the stored perspective or user settings.
 	@Inject(method = "extractOptions()V", at = @At("TAIL"))
 	private void crampedView(CallbackInfo ci) {
+		var options = ((GameRenderer) (Object) this).gameRenderState().optionsRenderState;
 		if (ShoulderCamera.tight()) {
-			((GameRenderer) (Object) this).gameRenderState().optionsRenderState.cameraType = CameraType.FIRST_PERSON;
+			options.cameraType = CameraType.FIRST_PERSON;
+		} else if (options.cameraType.isFirstPerson() && !ShoulderCamera.firstPerson()) {
+			options.cameraType = CameraType.THIRD_PERSON_BACK;
 		}
 	}
 }

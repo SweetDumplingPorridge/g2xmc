@@ -23,7 +23,8 @@ public final class ShoulderCamera {
 	public static boolean left() { return left; }
 	public static boolean tight() { return tight && ClientCombat.isActive(); }
 	public static boolean firstPerson() {
-		return tight() || Minecraft.getInstance().options.getCameraType().isFirstPerson();
+		return tight() || (Minecraft.getInstance().options.getCameraType().isFirstPerson()
+				&& !MotionView.skillCamera());
 	}
 
 	public static void clear() {
@@ -56,8 +57,10 @@ public final class ShoulderCamera {
 
 	public static Pose resolve(Camera camera, Entity player) {
 		Minecraft mc = Minecraft.getInstance();
+		CameraType requested = mc.options.getCameraType();
+		boolean skill = requested.isFirstPerson() && MotionView.skillCamera();
 		if (player == null || player != mc.player || !CombatInput.managed(mc)
-				|| mc.options.getCameraType() != CameraType.THIRD_PERSON_BACK) {
+				|| (requested != CameraType.THIRD_PERSON_BACK && !skill)) {
 			clear();
 			return null;
 		}
@@ -68,7 +71,7 @@ public final class ShoulderCamera {
 		lastFrame = now;
 		Vec3 eye = camera.position();
 		Vec3 look = new Vec3(camera.forwardVector());
-		double desired = ClientCombat.isAiming() ? 1.42 : 2.85;
+		double desired = skill ? 3.45 : ClientCombat.isAiming() ? 1.42 : 2.85;
 		offset += ((left ? .72 : -.72) - offset) * step;
 		Vec3 side = new Vec3(camera.leftVector()).scale(offset);
 		Vec3 back = look.scale(-desired).add(0, .12, 0);

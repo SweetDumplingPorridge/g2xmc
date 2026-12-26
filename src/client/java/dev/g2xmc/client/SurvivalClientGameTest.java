@@ -145,7 +145,7 @@ public final class SurvivalClientGameTest implements FabricClientGameTest {
 		useBlock(context, terminal, Direction.UP);
 		context.waitFor(client -> client.player.containerMenu instanceof CampMenu menu && menu.contextValid(), 80);
 		context.waitFor(client -> ClientProfile.skills().getOrDefault("aya_active", 0) == 1
-				&& ClientProfile.skills().getOrDefault("aya_ultimate", 0) == 1, 50);
+				&& ClientProfile.skills().getOrDefault("aya_ultimate", 0) == 0, 50);
 		context.takeScreenshot("first-camp");
 		for (int facility : new int[]{1, 2, 0}) {
 			click(context, 425, 213 + facility * 34);
@@ -177,7 +177,7 @@ public final class SurvivalClientGameTest implements FabricClientGameTest {
 			selectCharacter(context, 141, "aya", false);
 			context.waitFor(client -> ClientProfile.statePoints() == 1 && ClientProfile.skillPoints() == 2
 					&& ClientProfile.skills().getOrDefault("aya_active", 0) == 1
-					&& ClientProfile.skills().getOrDefault("aya_ultimate", 0) == 1, 50);
+					&& ClientProfile.skills().getOrDefault("aya_ultimate", 0) == 0, 50);
 		}
 		server.runOnServer(game -> {
 			var player = game.getPlayerList().getPlayers().getFirst();
@@ -666,8 +666,104 @@ public final class SurvivalClientGameTest implements FabricClientGameTest {
 			if (context.computeOnClient(client -> ClientCombat.isActive() || ClientCombat.shieldEnabled())) {
 				throw new AssertionError("stale combat HUD after respawn");
 			}
+			skillViews(context, reopened.getServer());
 		}
 		naturalCamp(context);
+	}
+
+	/** Place the post-respawn fixture on open ground. All casts still go through Q/G. */
+	private static void skillViews(ClientGameTestContext context, TestServerContext server) {
+		server.runOnServer(game -> {
+			var player = game.getPlayerList().getPlayers().getFirst();
+			dev.g2xmc.character.CharacterSwitch.switchTo(player, "aya", false);
+			player.teleportTo(-24.5, player.getY(), 12.5);
+			player.getFoodData().setFoodLevel(20);
+			Profiles.get(player).current().level = 29;
+			dev.g2xmc.player.Progression.publish(player);
+		});
+		var input = context.getInput();
+		input.lookAt(0, 0);
+		context.waitFor(c -> c.player.onGround() && c.player.getX() < -20
+				&& ClientProfile.skills().getOrDefault("aya_active", 0) == 1, 100);
+		input.pressKey(GLFW.GLFW_KEY_X);
+		context.waitFor(c -> ClientCombat.isActive() && ClientCombat.stamina() >= 30, 80);
+		context.waitTicks(4);
+		input.pressKey(GLFW.GLFW_KEY_G);
+		context.waitTicks(5);
+		if (context.computeOnClient(c -> MotionView.skillCamera() || c.gameRenderer.mainCamera().isDetached())) {
+			throw new AssertionError("level 29 locked ultimate changed perspective");
+		}
+		input.pressKey(GLFW.GLFW_KEY_Q);
+		context.waitFor(c -> MotionView.skillCamera() && c.options.getCameraType().isFirstPerson()
+				&& c.gameRenderer.mainCamera().isDetached() && !ShoulderCamera.firstPerson(), 30);
+		context.waitFor(c -> MotionView.frame(c.player.getId(), 0).spinning(), 15);
+		context.takeScreenshot("wind-spin");
+		context.waitTicks(2);
+		context.takeScreenshot("wind-trail");
+		context.waitFor(c -> !MotionView.skillCamera() && !c.gameRenderer.mainCamera().isDetached()
+				&& ShoulderCamera.firstPerson(), 55);
+		context.takeScreenshot("wind-return");
+		server.runOnServer(game -> {
+			var p = game.getPlayerList().getPlayers().getFirst();
+			dev.g2xmc.skill.SkillExecutor.reduce(p, "aya_active", 100000);
+			dev.g2xmc.combat.CombatResources.restoreStamina(p, 100);
+		});
+		context.waitFor(c -> c.player.onGround() && ClientCombat.stamina() >= 30, 60);
+		input.holdKeyFor(GLFW.GLFW_KEY_SPACE, 3);
+		context.waitFor(c -> !c.player.onGround(), 15);
+		input.pressKey(GLFW.GLFW_KEY_Q);
+		context.waitFor(c -> MotionView.frame(c.player.getId(), 0).spinning() && MotionView.skillCamera(), 20);
+		context.waitFor(c -> MotionView.frame(c.player.getId(), 0).roll() < .65f
+				&& c.gameRenderer.mainCamera().isDetached() && MotionView.skillCamera(), 65);
+		context.takeScreenshot("wind-landing");
+		context.waitFor(c -> !MotionView.skillCamera() && !c.gameRenderer.mainCamera().isDetached(), 50);
+		input.pressKey(GLFW.GLFW_KEY_X);
+		context.waitFor(c -> !ClientCombat.isActive(), 80);
+		server.runOnServer(game -> {
+			var p = game.getPlayerList().getPlayers().getFirst();
+			dev.g2xmc.character.CharacterSwitch.switchTo(p, "ten", false);
+			Profiles.get(p).current().level = 30;
+			dev.g2xmc.player.Progression.publish(p);
+		});
+		context.waitFor(c -> ClientProfile.skills().getOrDefault("ten_ultimate", 0) == 1, 80);
+		input.pressKey(GLFW.GLFW_KEY_X);
+		context.waitFor(c -> ClientCombat.isActive(), 80);
+		// CombatInput clears held keys when it takes ownership on the next client tick.
+		context.waitTicks(4);
+		input.pressKey(GLFW.GLFW_KEY_G);
+		context.waitTicks(2);
+		server.runOnServer(game -> {
+			var p = game.getPlayerList().getPlayers().getFirst();
+			if (!dev.g2xmc.skill.TenKit.ultimateActive(p)) {
+				throw new AssertionError("G was not accepted by server, character=" + Profiles.get(p).active
+						+ " rank=" + dev.g2xmc.skill.SkillProgression.level(p, "ten_ultimate")
+						+ " cooldown=" + dev.g2xmc.skill.SkillExecutor.remaining(p, "ten_ultimate"));
+			}
+		});
+		context.waitFor(c -> MotionView.skillCamera() && c.gameRenderer.mainCamera().isDetached()
+				&& MotionView.frame(c.player.getId(), 0).intro() < .8f, 40);
+		context.waitTicks(4);
+		context.takeScreenshot("ten-intro");
+		context.waitFor(c -> !MotionView.skillCamera() && !c.gameRenderer.mainCamera().isDetached(), 40);
+		server.runOnServer(game -> {
+			var p = game.getPlayerList().getPlayers().getFirst();
+			if (!dev.g2xmc.skill.TenKit.ultimateActive(p) || dev.g2xmc.skill.TenKit.invulnerable(p)) {
+				throw new AssertionError("Ten must retain the buff without opening invulnerability");
+			}
+		});
+		context.takeScreenshot("ten-sustained");
+		input.pressKey(GLFW.GLFW_KEY_Z);
+		context.waitFor(c -> c.gameRenderer.mainCamera().isDetached(), 30);
+		input.pressKey(GLFW.GLFW_KEY_Q);
+		context.waitFor(c -> MotionView.skillCamera(), 35);
+		context.waitFor(c -> !MotionView.skillCamera(), 65);
+		if (context.computeOnClient(c -> c.options.getCameraType().isFirstPerson() || !c.gameRenderer.mainCamera().isDetached())) {
+			throw new AssertionError("cast changed a manually selected third-person view");
+		}
+		input.pressKey(GLFW.GLFW_KEY_Z);
+		context.waitFor(c -> c.options.getCameraType().isFirstPerson(), 30);
+		input.pressKey(GLFW.GLFW_KEY_X);
+		context.waitFor(c -> !ClientCombat.isActive(), 80);
 	}
 
 	private static void naturalCamp(ClientGameTestContext context) {

@@ -200,7 +200,14 @@ public final class TenKitGameTest {
 					"sidearm revolver active reload must be blocked");
 			helper.assertFalse(TenKit.blocksReload(player, 0),
 					"main weapon slot reload must not be blocked");
-			helper.assertFalse(TenKit.invulnerable(player), "G must not grant invulnerability");
+			helper.assertTrue(TenKit.intro(player) && TenKit.invulnerable(player),
+					"G must protect its opening animation");
+			runAt(helper, player, start + TenKit.introTicks(), () -> {
+				helper.assertFalse(TenKit.intro(player) || TenKit.invulnerable(player),
+						"G must not grant invulnerability during the sustained buff");
+				helper.assertTrue(TenKit.ultimateActive(player) && TenKit.unlimited(player),
+						"ending the introduction must not end the revolver buff");
+			});
 			helper.assertTrue(speed.getValue() / speed.getBaseValue() - speedRatioBefore > 0.39,
 					"G must add +40% movement speed");
 			helper.assertTrue(attack.getValue() / attack.getBaseValue() - attackRatioBefore > 0.99,

@@ -1,8 +1,8 @@
 {
   "mc_adaptation": {
-    "ultimate.level_1": 1.0,
-    "ultimate.level_2": 10.0,
-    "ultimate.level_3": 20.0,
+    "ultimate.level_1": 30.0,
+    "ultimate.level_2": 60.0,
+    "ultimate.level_3": 90.0,
     "damageScale": 0.01,
     "staminaScale": 0.1,
     "aya.break.cooldown_ticks": 1800.0,
@@ -113,6 +113,8 @@
     "res.q.aggroStunTicks": 20.0,
     "res.q.cooldownPerStatSeconds": 0.1,
     "res.q.radius": 10.0,
+    "res.q.view_ticks": 18.0,
+    "res.g.view_ticks": 12.0,
     "res.q.rollDistance": 4.0,
     "res.q.stamina": 200.0,
     "res.q.stunTicks": 40.0,
@@ -127,6 +129,7 @@
     "ten.blink.distance": 4.0,
     "ten.blink.invulnerable_ticks": 8.0,
     "ten.blink.stamina_cost": 200.0,
+    "ten.g.intro_ticks": 16.0,
     "ten.g.base_seconds": 20.0,
     "ten.g.hit_heal": 2.0,
     "ten.g.melee_damage_bonus": 1.0,

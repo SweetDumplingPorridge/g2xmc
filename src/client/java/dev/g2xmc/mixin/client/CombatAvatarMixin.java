@@ -47,6 +47,20 @@ abstract class CombatAvatarMixin {
 	private void g2xmc$body(AvatarRenderState state, PoseStack pose, float yaw, float scale, CallbackInfo ci) {
 		var frame = state.getData(CombatHands.POSE);
 		if (frame == null) return;
+		if (frame.spinning()) {
+			// LivingEntityRenderer already applied 180 - body yaw. Align local Z with the
+			// accepted horizontal dash vector, even if the player turns to look sideways.
+			pose.translate(0, .92, 0);
+			pose.mulPose(Axis.YP.rotationDegrees(yaw - frame.dashYaw()));
+			pose.mulPose(Axis.ZP.rotationDegrees(frame.spin()));
+			pose.translate(0, -.92, 0);
+			return;
+		}
+		if (frame.intro() < 1) {
+			float lift = (float) Math.sin(frame.intro() * Math.PI);
+			pose.translate(0, .24 * lift, 0);
+			pose.mulPose(Axis.YP.rotationDegrees(-32 * lift));
+		}
 		float roll = frame.roll();
 		if (roll < 1) {
 			pose.translate(0, .87 - .16 * Math.sin(roll * Math.PI), 0);
