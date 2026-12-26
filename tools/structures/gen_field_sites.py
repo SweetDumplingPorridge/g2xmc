@@ -104,6 +104,7 @@ HAY_BLOCK = "minecraft:hay_block"
 CAMPFIRE = "minecraft:campfire"
 CRAFTING_TABLE = "minecraft:crafting_table"
 CHEST = "minecraft:chest"
+CAMP_TERMINAL = "g2xmc:camp_terminal"
 
 NETHERRACK = "minecraft:netherrack"
 SOUL_SOIL = "minecraft:soul_soil"
@@ -233,6 +234,8 @@ def build_supply_core() -> dict:
     # Camp heart and unmistakable workbench.
     b.put(3, 1, 3, CAMPFIRE)
     b.put(3, 1, 1, CRAFTING_TABLE)
+    # Shared activation point used by both natural and starter camps.
+    b.put(3, 1, 5, CAMP_TERMINAL)
 
     # South-west white/red canopy, with a bedroll and the guaranteed loot chest.
     for x in range(0, 3):

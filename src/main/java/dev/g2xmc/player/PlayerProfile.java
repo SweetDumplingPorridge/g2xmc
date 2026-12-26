@@ -29,7 +29,8 @@ import net.minecraft.core.UUIDUtil;
 public final class PlayerProfile {
 	/**
 	 * Bumped to 2 when {@link #loadout} (combat-mode weapon slots) was added, and
-	 * to 3 for {@link CharacterState#paid} and to 4 for the camp settlement ledgers.
+	 * to 3 for {@link CharacterState#paid}, to 4 for the camp settlement ledgers,
+	 * and to 5 for the camp visit flag.
 	 *
 	 * <p>Migration is additive and lossless: a version-1 save has no {@code loadout}
 	 * field and a version-2 save has no {@code paid} map, so the optional codecs
@@ -45,7 +46,7 @@ public final class PlayerProfile {
 	 * shadow an unknown one. Without that, "read leniently" would mean "silently
 	 * delete on the next autosave".
 	 */
-	public static final int SCHEMA = 4;
+	public static final int SCHEMA = 5;
 
 	// The codec omits values equal to its default. Keep this sentinel below
 	// every real version so current saves always write their schema explicitly.
@@ -54,7 +55,8 @@ public final class PlayerProfile {
 
 	/** Field names this build's codec emits; anything else is preserved verbatim. */
 	public static final Set<String> FIELDS = Set.of("schema", "active", "characters", "loadout", "ascension",
-			"credits", "tech", "scrap", "press_level", "settled", "pending", "camp_history", "camp_gifts");
+			"credits", "tech", "scrap", "press_level", "settled", "pending", "camp_history", "camp_gifts",
+			"camp_visited");
 
 	public int schemaVersion = SCHEMA;
 	public String active = "aya";
@@ -110,6 +112,7 @@ public final class PlayerProfile {
 	public final List<PendingCharge> campHistory = new ArrayList<>();
 	/** Deterministic world/facility gift ids. Record only after successful delivery. */
 	public final List<String> campGifts = new ArrayList<>();
+	public boolean campVisited;
 
 	/**
 	 * The part of an intent a player save needs to recreate the world receipt.
@@ -201,7 +204,8 @@ public final class PlayerProfile {
 			PENDING_LIST.optionalFieldOf("pending", List.of())
 					.forGetter(p -> p.pending),
 			PENDING_LIST.optionalFieldOf("camp_history", List.of()).forGetter(p -> p.campHistory),
-			Codec.STRING.listOf().optionalFieldOf("camp_gifts", List.of()).forGetter(p -> p.campGifts)
+			Codec.STRING.listOf().optionalFieldOf("camp_gifts", List.of()).forGetter(p -> p.campGifts),
+			Codec.BOOL.optionalFieldOf("camp_visited", false).forGetter(p -> p.campVisited)
 	).apply(instance, PlayerProfile::fromCodec));
 
 	private static final Codec<PlayerProfile> PRESERVING = SchemaCompat.preservingUnknown(RECORD, FIELDS,
@@ -247,7 +251,8 @@ public final class PlayerProfile {
 
 	private static PlayerProfile fromCodec(int schema, String active, Map<String, CharacterState> characters,
 			WeaponLoadout loadout, int ascension, long credits, long tech, long scrap, int pressLevel,
-			List<String> settled, List<PendingCharge> pending, List<PendingCharge> history, List<String> gifts) {
+			List<String> settled, List<PendingCharge> pending, List<PendingCharge> history, List<String> gifts,
+			boolean campVisited) {
 		PlayerProfile profile = new PlayerProfile();
 		// Never lower the number: after this build saves, the file really is at least
 		// SCHEMA. Never invent a higher one either, so a newer build can still see
@@ -272,6 +277,7 @@ public final class PlayerProfile {
 		profile.pending.addAll(pending);
 		profile.campHistory.addAll(history);
 		profile.campGifts.addAll(gifts);
+		profile.campVisited = campVisited;
 		profile.ensureDefaults();
 		return profile;
 	}
@@ -290,6 +296,9 @@ public final class PlayerProfile {
 		}
 		if (version == 3) {
 			version = 4; // Absent camp charges, receipt history and gifts default to empty.
+		}
+		if (version == 4) {
+			version = 5; // Absent camp visit flag defaults to false.
 		}
 		return version;
 	}

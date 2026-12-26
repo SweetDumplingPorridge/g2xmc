@@ -262,7 +262,7 @@ public final class G2Commands {
 													state.skillPoints += amount;
 													ctx.getSource().sendSuccess(() -> Component.literal(
 															"等级 → " + state.level), false);
-													Characters.applyStats(player);
+													dev.g2xmc.player.Progression.publish(player);
 													return 1;
 												}))))
 						.then(Commands.literal("state").requires(G2Permissions::debug)
@@ -324,6 +324,7 @@ public final class G2Commands {
 														case ALREADY_UNLOCKED -> ctx.getSource().sendFailure(Component.literal("已经解锁"));
 														case MAX_LEVEL -> ctx.getSource().sendFailure(Component.literal("技能已满级"));
 														case NO_POINTS -> ctx.getSource().sendFailure(Component.literal("技能点不足"));
+														case CAMP_AUTO -> ctx.getSource().sendFailure(Component.literal("已随营地访问自动解锁，无需加点"));
 													}
 													return result == SkillProgression.Result.UNLOCKED ? 1 : 0;
 												})))

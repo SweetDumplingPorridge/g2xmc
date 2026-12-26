@@ -1,6 +1,8 @@
 package dev.g2xmc.skill;
 
 import dev.g2xmc.character.Characters;
+import dev.g2xmc.data.SkillDefinition;
+import dev.g2xmc.player.CharacterState;
 import dev.g2xmc.player.PlayerProfile;
 import dev.g2xmc.player.Profiles;
 import net.minecraft.server.level.ServerPlayer;
@@ -21,7 +23,8 @@ public final class SkillProgression {
 		NOT_OWNER,
 		ALREADY_UNLOCKED,
 		MAX_LEVEL,
-		NO_POINTS
+		NO_POINTS,
+		CAMP_AUTO
 	}
 
 	private SkillProgression() {
@@ -52,6 +55,50 @@ public final class SkillProgression {
 		return Math.clamp(profile.current().skillLevel(skillId), 0, maxLevel(skillId));
 	}
 
+	public static int automaticLevel(int characterLevel, SkillDefinition def) {
+		if (def == null || characterLevel < def.unlockLevel()) {
+			return 0;
+		}
+		if (def.maxLevel() == ACTIVE_MAX_LEVEL) return ACTIVE_MAX_LEVEL;
+		int rank = 0;
+		while (rank < def.maxLevel() && characterLevel >= tierLevel(rank + 1)) rank++;
+		return rank;
+	}
+
+	public static int tierLevel(int rank) {
+		return (int) Math.max(1, KitTools.tune("ultimate.level_" + rank, rank == 1 ? 1 : (rank - 1) * 10));
+	}
+
+	public static void syncCampSkills(PlayerProfile profile) {
+		if (profile == null || !profile.campVisited) {
+			return;
+		}
+		for (String characterId : Characters.ids()) {
+			CharacterState state = profile.of(characterId);
+			for (String skillId : Characters.of(characterId).skills()) {
+				SkillDefinition def = Skills.definition(skillId);
+				int level = automaticLevel(state.level, def);
+				if (level > 0) {
+					state.skills.put(skillId, level);
+					state.paid.put(skillId, 0);
+				} else {
+					state.skills.remove(skillId);
+					state.paid.remove(skillId);
+				}
+			}
+		}
+	}
+
+	public static boolean grantCampVisit(ServerPlayer player) {
+		PlayerProfile profile = Profiles.get(player);
+		if (profile.campVisited) {
+			return false;
+		}
+		profile.campVisited = true;
+		syncCampSkills(profile);
+		return true;
+	}
+
 	public static Result unlock(ServerPlayer player, String skillId) {
 		Skills.Def def = Skills.of(skillId);
 		if (def == null) {
@@ -61,6 +108,9 @@ public final class SkillProgression {
 		Characters.Def character = Characters.of(profile.active);
 		if (!character.id().equals(def.owner()) || !character.skills().contains(skillId)) {
 			return Result.NOT_OWNER;
+		}
+		if (profile.campVisited) {
+			return Result.CAMP_AUTO;
 		}
 		var state = profile.current();
 		int level = level(player, skillId);

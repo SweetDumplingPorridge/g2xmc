@@ -1,16 +1,15 @@
 package dev.g2xmc.world.camp;
 
-import java.util.function.Supplier;
-import java.util.Map;
-import java.util.Set;
 import java.util.HashSet;
-import java.util.WeakHashMap;
+import java.util.Set;
+import java.util.function.Supplier;
 
 import dev.g2xmc.registry.G2Blocks;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerChunkEvents;
 import net.minecraft.world.level.Level;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 
 /**
@@ -18,9 +17,8 @@ import net.minecraft.server.level.ServerLevel;
  * exploring, with the planned starter camp as the guaranteed fallback.
  */
 public final class SignalCompassTargets {
-	// Keep unexplored structures out of the paid facilities ledger. The chunk
-	// palette lets us skip sections without a terminal, including newly generated sites.
-	private static final Map<ServerLevel, Set<BlockPos>> discovered = new WeakHashMap<>();
+	// Keep unexplored structures out of the paid facilities ledger while still
+	// preserving discovered terminals across chunk unloads and server restarts.
 
 	static void init() {
 		ServerChunkEvents.CHUNK_LOAD.register((level, chunk, generated) ->
@@ -29,9 +27,10 @@ public final class SignalCompassTargets {
 	}
 
 	public static void track(ServerLevel level, BlockPos pos, boolean present) {
-		Set<BlockPos> known = discovered.computeIfAbsent(level, key -> new HashSet<>());
-		if (present) known.add(pos.immutable());
-		else known.remove(pos);
+		if (level == null || pos == null || level.getServer() == null) {
+			return;
+		}
+		SignalCompassData.data(level.getServer()).track(level.dimension(), pos, present);
 	}
 
 	private SignalCompassTargets() {
@@ -59,15 +58,18 @@ public final class SignalCompassTargets {
 			BlockPos pos = new BlockPos(camp.x(), camp.y(), camp.z());
 			if (camp.active()) {
 				active.add(pos);
-			} else if (level.hasChunkAt(pos) && level.getBlockState(pos).is(G2Blocks.CAMP_TERMINAL)) {
+			} else if (terminalPresent(level, pos)) {
 				nearest = closest(nearest, pos, origin);
 			}
 		}
-		for (BlockPos pos : discovered.getOrDefault(level, Set.of())) {
-			if (active.contains(pos) || !terminalPresent(level, pos)) {
-				continue;
+		MinecraftServer server = level.getServer();
+		if (server != null) {
+			for (BlockPos pos : SignalCompassData.data(server).terminalPositions(level.dimension())) {
+				if (active.contains(pos) || !terminalPresent(level, pos)) {
+					continue;
+				}
+				nearest = closest(nearest, pos, origin);
 			}
-			nearest = closest(nearest, pos, origin);
 		}
 		BlockPos starter = StarterCamp.placedTerminal(level);
 		if (starter != null && !active.contains(starter) && terminalPresent(level, starter)) {

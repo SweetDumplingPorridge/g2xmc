@@ -154,8 +154,10 @@ public final class RespecStation {
 
 	private static int billableEntries(CharacterState state) {
 		long entries = 0;
-		for (Integer level : state.skills.values()) {
-			if (level != null && level > 0) {
+		for (Map.Entry<String, Integer> entry : state.skills.entrySet()) {
+			Integer level = entry.getValue();
+			Integer paid = state.paid.get(entry.getKey());
+			if (level != null && level > 0 && (paid == null || paid > 0)) {
 				entries++;
 			}
 		}

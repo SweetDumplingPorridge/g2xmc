@@ -16,10 +16,14 @@ import net.minecraft.resources.Identifier;
  * direction and distance locally from its own position.
  */
 public record SignalCompassPayload(boolean exploring, boolean hasTarget, int x, int y, int z,
-		Identifier dimension) implements CustomPacketPayload {
+		Identifier dimension, boolean approximate) implements CustomPacketPayload {
+	public SignalCompassPayload(boolean exploring, boolean hasTarget, int x, int y, int z, Identifier dimension) {
+		this(exploring, hasTarget, x, y, z, dimension, false);
+	}
+
 	public static final int MAX_DIMENSION_CHARS = 128;
 
-	public static final Type<SignalCompassPayload> TYPE = new Type<>(G2xmc.id("signal_compass_v1"));
+	public static final Type<SignalCompassPayload> TYPE = new Type<>(G2xmc.id("signal_compass_v2"));
 
 	public static final StreamCodec<RegistryFriendlyByteBuf, SignalCompassPayload> CODEC =
 			CustomPacketPayload.codec((payload, buffer) -> {
@@ -29,6 +33,7 @@ public record SignalCompassPayload(boolean exploring, boolean hasTarget, int x, 
 				buffer.writeInt(payload.y());
 				buffer.writeInt(payload.z());
 				buffer.writeUtf(payload.dimension().toString(), MAX_DIMENSION_CHARS);
+				buffer.writeBoolean(payload.approximate());
 			}, buffer -> {
 				boolean exploring = buffer.readBoolean();
 				boolean hasTarget = buffer.readBoolean();
@@ -38,9 +43,9 @@ public record SignalCompassPayload(boolean exploring, boolean hasTarget, int x, 
 				String raw = PacketBounds.string(buffer, MAX_DIMENSION_CHARS, "signal compass dimension");
 				Identifier dimension = Identifier.tryParse(raw);
 				if (dimension == null) {
-					throw new DecoderException("g2xmc: signal_compass_v1 carries an invalid dimension id");
+					throw new DecoderException("g2xmc: signal_compass_v2 carries an invalid dimension id");
 				}
-				return new SignalCompassPayload(exploring, hasTarget, x, y, z, dimension);
+				return new SignalCompassPayload(exploring, hasTarget, x, y, z, dimension, buffer.readBoolean());
 			});
 
 	public SignalCompassPayload {

@@ -24,6 +24,8 @@ public final class SignalCompassClient {
 	}
 
 	public static void init() {
+		net.minecraft.client.renderer.item.properties.numeric.RangeSelectItemModelProperties.ID_MAPPER
+				.put(G2xmc.id("signal_direction"), SignalDirection.CODEC);
 		ClientPlayNetworking.registerGlobalReceiver(SignalCompassPayload.TYPE, (payload, context) ->
 				context.client().execute(() -> current = payload));
 		ClientPlayConnectionEvents.DISCONNECT.register((listener, client) ->
@@ -50,7 +52,7 @@ public final class SignalCompassClient {
 	}
 
 	public static String hudLine(Player player, SignalCompassPayload payload) {
-		String prefix = "信号指南针 · " + modeLabel(payload.exploring());
+		String prefix = "信号指南针 · " + modeLabel(payload);
 		if (!payload.hasTarget()) {
 			return prefix + " · 暂无目标";
 		}
@@ -61,8 +63,9 @@ public final class SignalCompassClient {
 		return prefix + " · " + direction.label() + " " + distance + " 格";
 	}
 
-	private static String modeLabel(boolean exploring) {
-		return exploring ? "未激活通讯台" : "已激活通讯台";
+	private static String modeLabel(SignalCompassPayload signal) {
+		if (signal.approximate()) return "营地搜索区";
+		return signal.exploring() ? "未激活通讯台" : "已激活通讯台";
 	}
 
 	private static void appendTooltip(ItemStack stack, List<Component> lines) {
@@ -74,14 +77,14 @@ public final class SignalCompassClient {
 			lines.add(Component.literal("信号指南针：正在同步目标位置…"));
 			return;
 		}
-		lines.add(Component.literal("追踪：" + modeLabel(payload.exploring())));
+		lines.add(Component.literal("追踪：" + modeLabel(payload)));
 		Minecraft minecraft = Minecraft.getInstance();
 		if (minecraft.player == null || minecraft.level == null
 				|| !payload.dimension().equals(minecraft.level.dimension().identifier())) {
 			return;
 		}
 		if (!payload.hasTarget()) {
-			lines.add(Component.literal("附近没有" + modeLabel(payload.exploring())));
+			lines.add(Component.literal("附近没有" + modeLabel(payload)));
 			return;
 		}
 		Player player = minecraft.player;

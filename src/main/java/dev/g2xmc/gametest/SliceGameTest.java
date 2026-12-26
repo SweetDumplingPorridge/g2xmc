@@ -4023,8 +4023,11 @@ public final class SliceGameTest {
 		double pending = dev.g2xmc.combat.Recoil.pendingPitch(player.getUUID());
 		helper.assertTrue(pending > 0.0, "the shot must leave a pending recovery");
 
-		// The server loop calls Recoil.tick every tick; three of them return most of
-		// the kick, which is the plan's "2–3 tick 内回弹大部分".
+		// The server loop runs Recoil.tick in the shot's own tick; that tick holds the
+		// kick so the client sees the full raise before the three recovery ticks.
+		dev.g2xmc.combat.Recoil.tick(player);
+		helper.assertTrue(Math.abs(player.getXRot() - afterShot) < 1.0E-4f,
+				"the shot tick must hold the kick: " + afterShot + " -> " + player.getXRot());
 		for (int i = 0; i < 3; i++) {
 			dev.g2xmc.combat.Recoil.tick(player);
 		}

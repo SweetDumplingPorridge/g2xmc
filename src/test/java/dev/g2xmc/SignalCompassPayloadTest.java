@@ -20,7 +20,7 @@ class SignalCompassPayloadTest {
 	@Test
 	void targetAndModeRoundTrip() {
 		Identifier dim = Identifier.withDefaultNamespace("overworld");
-		SignalCompassPayload original = new SignalCompassPayload(true, true, -12, 64, 300, dim);
+		SignalCompassPayload original = new SignalCompassPayload(true, true, -12, 64, 300, dim, true);
 		RegistryFriendlyByteBuf buffer = buffer();
 		SignalCompassPayload.CODEC.encode(buffer, original);
 		assertEquals(original, SignalCompassPayload.CODEC.decode(buffer));

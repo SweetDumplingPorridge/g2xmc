@@ -43,6 +43,14 @@ public final class KitRuntime {
 		};
 	}
 
+	public static boolean actionLocked(ServerPlayer player) {
+		if (player == null || !CombatState.isActive(player.getUUID())) return false;
+		return switch (Profiles.get(player).active) {
+			case "aya" -> AyaKit.actionLocked(player);
+			default -> false;
+		};
+	}
+
 	public static void clear(ServerPlayer player) {
 		dev.g2xmc.combat.CombatRoll.clearFreeStrike(player.getUUID());
 		switch (Profiles.get(player).active) {

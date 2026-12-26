@@ -1,6 +1,9 @@
 package dev.g2xmc.skill;
 
+import dev.g2xmc.combat.ActionGate;
 import dev.g2xmc.combat.CombatResources;
+import dev.g2xmc.combat.CombatRoll;
+import dev.g2xmc.combat.CombatState;
 import dev.g2xmc.combat.GunState;
 import dev.g2xmc.combat.WeaponLoadout;
 import dev.g2xmc.combat.WeaponReserve;
@@ -40,6 +43,8 @@ public final class AyaKitGameTest {
 
 	private static void reset(ServerPlayer player) {
 		AyaKit.clear(player);
+		CombatRoll.clear(player.getUUID());
+		CombatState.set(player.getUUID(), false);
 		Profiles.set(player, new PlayerProfile());
 		CombatResources.clear(player.getUUID());
 		player.discard();
@@ -112,6 +117,7 @@ public final class AyaKitGameTest {
 					"precondition: boosted stamina must cover Q");
 			for (int z = 1; z <= 8; z++) helper.setBlock(new BlockPos(4, 16, z), Blocks.STONE);
 			place(player, feet(helper, 4, 2, 4));
+			CombatState.set(player.getUUID(), true);
 			Vec3 origin = player.position();
 			LivingEntity enemy = freshTarget(helper, 5, 2, 5, 100.0f);
 			double beforeCast = CombatResources.stamina(player);
@@ -119,11 +125,32 @@ public final class AyaKitGameTest {
 			helper.assertTrue(AyaKit.cast(player, false), "Q with enough stamina must cast");
 			helper.assertTrue(Math.abs(beforeCast - CombatResources.stamina(player) - 30.0) < 1e-4,
 					"Q must spend 300 stamina");
-			helper.assertTrue(AyaKit.invulnerable(player), "Q must be invulnerable while dashing");
-			helper.assertTrue(player.getZ() < origin.z - 1.0,
-					"Q must retreat before lunging, z=" + player.getZ());
+			helper.assertTrue(AyaKit.actionLocked(player), "Q windup must lock actions");
+			helper.assertFalse(ActionGate.canAct(player), "Q windup must refuse actions");
+			helper.assertFalse(ActionGate.canFire(player), "Q windup must refuse firing");
+			helper.assertTrue(AyaKit.invulnerable(player), "Q must be invulnerable through windup");
+			helper.assertTrue(player.position().distanceToSqr(origin) < 1.0E-9,
+					"Q windup must not teleport backward instantly");
 
-			setGameTime(helper, start + 1);
+			for (int i = 1; i <= 3; i++) {
+				setGameTime(helper, start + i);
+				AyaKit.tick(player);
+			}
+			helper.assertTrue(player.getZ() < origin.z - 1.0,
+					"Q windup must hop backward, z=" + player.getZ());
+			helper.assertTrue(AyaKit.actionLocked(player), "Q windup must remain locked");
+			helper.assertTrue(AyaKit.invulnerable(player), "Q must be invulnerable through windup");
+
+			setGameTime(helper, start + 4);
+			AyaKit.tick(player);
+			helper.assertTrue(Math.abs(player.getZ() - (origin.z - 2.0)) < 0.05,
+					"Q windup must finish two blocks behind, z=" + player.getZ());
+			helper.assertTrue(Math.abs(player.getY() - origin.y) < 0.05,
+					"Q windup hop must return to the ground");
+			helper.assertFalse(AyaKit.actionLocked(player), "Q dash must release the action lock");
+			helper.assertTrue(ActionGate.canAct(player), "Q dash must allow the action gate");
+
+			setGameTime(helper, start + 5);
 			AyaKit.tick(player);
 			float afterSegment1 = enemy.getHealth();
 			helper.assertTrue(afterSegment1 < 100.0f,
@@ -134,17 +161,32 @@ public final class AyaKitGameTest {
 			helper.assertTrue(enemy.getHealth() == afterSegment1,
 					"same-segment repeat tick must not damage twice");
 
-			setGameTime(helper, start + 2);
+			setGameTime(helper, start + 6);
 			AyaKit.tick(player);
 			helper.assertTrue(enemy.getHealth() < afterSegment1 || enemy.isDeadOrDying(),
 					"second segment must damage the same enemy again");
 			helper.assertTrue(player.getZ() > origin.z,
 					"Q must lunge forward after retreat, z=" + player.getZ());
 
-			setGameTime(helper, start + 8);
+			for (int i = 7; i <= 10; i++) {
+				setGameTime(helper, start + i);
+				AyaKit.tick(player);
+			}
+			setGameTime(helper, start + 11);
+			AyaKit.tick(player);
+			helper.assertTrue(AyaKit.actionLocked(player), "Q recovery must lock actions");
+			helper.assertFalse(ActionGate.canReload(player), "Q recovery must refuse reloading");
+			helper.assertTrue(AyaKit.invulnerable(player), "Q must stay invulnerable through recovery");
+			for (int i = 12; i <= 16; i++) {
+				setGameTime(helper, start + i);
+				AyaKit.tick(player);
+			}
+			helper.assertFalse(AyaKit.actionLocked(player), "Q recovery must release actions");
+			helper.assertTrue(AyaKit.invulnerable(player), "Q must cover its final recovery tick");
+			setGameTime(helper, start + 17);
 			AyaKit.tick(player);
 			helper.assertFalse(AyaKit.invulnerable(player),
-					"Q invulnerability must end with the dash");
+					"Q invulnerability must end after windup, dash and recovery");
 		} finally {
 			setGameTime(helper, originalTime);
 			reset(player);
@@ -223,6 +265,41 @@ public final class AyaKitGameTest {
 	}
 
 	@GameTest(maxTicks = 40)
+	public void openRoadAirCastSkipsWindupResetsFallDistanceAndRollsOnLanding(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		long originalTime = gameTime(helper);
+		try {
+			prepareAya(player);
+			boostStamina(player);
+			CombatState.set(player.getUUID(), true);
+			place(player, feet(helper, 4, 3, 4));
+			player.fallDistance = 5.0f;
+			long start = gameTime(helper);
+			helper.assertTrue(AyaKit.cast(player, false), "air Q must cast immediately");
+			helper.assertTrue(player.fallDistance == 0.0f,
+					"air Q must reset fall distance, got " + player.fallDistance);
+			helper.assertFalse(AyaKit.actionLocked(player), "air Q must skip the windup lock");
+			helper.assertTrue(ActionGate.canAct(player), "air Q must skip the windup gate");
+			helper.assertTrue(AyaKit.invulnerable(player), "air Q must keep its skill invulnerability");
+			for (int x = 2; x <= 6; x++) {
+				for (int z = 1; z <= 7; z++) {
+					helper.setBlock(new BlockPos(x, 17, z), Blocks.STONE);
+				}
+			}
+			setGameTime(helper, start + 1);
+			AyaKit.tick(player);
+			helper.assertTrue(CombatRoll.isProtected(player),
+					"air Q landing must start the free forward roll");
+			helper.assertFalse(AyaKit.actionLocked(player),
+					"landing must not leave the dash or recovery lock behind");
+		} finally {
+			setGameTime(helper, originalTime);
+			reset(player);
+		}
+		helper.succeed();
+	}
+
+	@GameTest(maxTicks = 40)
 	public void cameraRespectsTimingFrontAndLineOfSight(GameTestHelper helper) {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
 		long originalTime = gameTime(helper);
@@ -262,6 +339,41 @@ public final class AyaKitGameTest {
 			helper.assertTrue(AyaKit.camera(player), "kill photo must fire");
 			helper.assertTrue(Profiles.get(player).tech == techBefore + 1,
 					"normal camera kill must award one research point");
+		} finally {
+			setGameTime(helper, originalTime);
+			reset(player);
+		}
+		helper.succeed();
+	}
+
+	@GameTest(maxTicks = 40)
+	public void cameraConeAndStrictRangeBoundaries(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		long originalTime = gameTime(helper);
+		try {
+			prepareAya(player);
+			for (int z = 1; z <= 8; z++) helper.setBlock(new BlockPos(4, 16, z), Blocks.STONE);
+			place(player, feet(helper, 4, 2, 3));
+			assertClose(helper, AyaKit.cameraMinCos(), Math.cos(Math.toRadians(36.0)),
+					"the camera half-angle must be the base 60 degrees * 0.60");
+			Vec3 origin = player.position();
+			LivingEntity inside = freshTarget(helper, 4, 2, 6, 100.0f);
+			LivingEntity edgeInside = freshTarget(helper, 4, 2, 6, 100.0f);
+			LivingEntity outsideCone = freshTarget(helper, 4, 2, 6, 100.0f);
+			LivingEntity outsideRange = freshTarget(helper, 4, 2, 6, 100.0f);
+			inside.setPos(origin.x + 2.0, origin.y, origin.z + 4.0);
+			edgeInside.setPos(origin.x, origin.y, origin.z + 12.0);
+			outsideCone.setPos(origin.x + 4.0, origin.y, origin.z + 4.0);
+			outsideRange.setPos(origin.x, origin.y, origin.z + 14.0);
+			helper.assertTrue(AyaKit.camera(player), "camera photo must fire");
+			helper.assertTrue(inside.getHealth() < 100.0f,
+					"a target inside the scaled cone and effective range must take damage");
+			helper.assertTrue(edgeInside.getHealth() < 100.0f,
+					"a target at 12 blocks must stay inside the 13.5-block effective range");
+			helper.assertTrue(outsideCone.getHealth() == 100.0f,
+					"a target outside the 36-degree half-angle must take no damage");
+			helper.assertTrue(outsideRange.getHealth() == 100.0f,
+					"a target past the camera effective range must take no damage");
 		} finally {
 			setGameTime(helper, originalTime);
 			reset(player);
@@ -432,7 +544,7 @@ public final class AyaKitGameTest {
 			assertClose(helper, AyaKit.dodge(player, 0.10), 0.15, "aya dodge +5%");
 			assertClose(helper, AyaKit.fallDamage(player, 10.0f), 6.0, "aya fall damage -40%");
 			assertClose(helper, AyaKit.painDelay(player, 0.50), 0.30, "aya pain delay -20%");
-			assertClose(helper, AyaKit.rollSpeed(player, 1.0), 1.25, "aya roll/slide distance +25%");
+			helper.assertTrue(AyaKit.slideTicks(player, 37) == 43, "aya uses the longer slide montage");
 			assertClose(helper, AyaKit.jumpClimbCost(player, 10.0), 25.0,
 					"aya jump climb costs 25 stamina");
 			assertClose(helper, AyaKit.meleeReach(player, 3.0), 4.5, "aya melee reach");
@@ -443,7 +555,7 @@ public final class AyaKitGameTest {
 			assertClose(helper, AyaKit.dodge(other, 0.10), 0.10, "non-aya dodge unchanged");
 			assertClose(helper, AyaKit.fallDamage(other, 10.0f), 10.0, "non-aya fall damage unchanged");
 			assertClose(helper, AyaKit.painDelay(other, 0.50), 0.50, "non-aya pain delay unchanged");
-			assertClose(helper, AyaKit.rollSpeed(other, 1.0), 1.0, "non-aya roll speed unchanged");
+			helper.assertTrue(AyaKit.slideTicks(other, 12) == 12, "non-aya slide distance unchanged");
 			assertClose(helper, AyaKit.jumpClimbCost(other, 10.0), 10.0,
 					"non-aya jump climb unchanged");
 			assertClose(helper, AyaKit.meleeReach(other, 3.0), 3.0, "non-aya melee reach unchanged");

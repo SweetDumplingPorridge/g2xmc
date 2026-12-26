@@ -68,6 +68,23 @@ class ProfileCodecTest {
 	}
 
 	@Test
+	void campVisitedDefaultsFalseAndRoundTrips() {
+		PlayerProfile beforeCamp = PlayerProfile.CODEC.parse(JsonOps.INSTANCE,
+				JsonParser.parseString("{\"schema\": 4, \"active\": \"aya\"}")).getOrThrow();
+		assertFalse(beforeCamp.campVisited, "a save without camp_visited must start before the first camp");
+
+		PlayerProfile profile = new PlayerProfile();
+		profile.ensureDefaults();
+		profile.campVisited = true;
+		var json = PlayerProfile.CODEC.encodeStart(JsonOps.INSTANCE, profile).getOrThrow();
+		assertTrue(PlayerProfile.CODEC.parse(JsonOps.INSTANCE, json).getOrThrow().campVisited,
+				"campVisited must survive a JSON save");
+		var tag = PlayerProfile.CODEC.encodeStart(NbtOps.INSTANCE, profile).getOrThrow();
+		assertTrue(PlayerProfile.CODEC.parse(NbtOps.INSTANCE, tag).getOrThrow().campVisited,
+				"campVisited must survive an NBT save");
+	}
+
+	@Test
 	void aNewerSchemaKeepsItsFieldsAndNumber() {
 		// Simulates a save written by a future build: one schema above this build,
 		// an unknown top-level field and an unknown per-character field. Loading it
@@ -193,10 +210,13 @@ class ProfileCodecTest {
 		profile.credits = 2;
 		profile.tech = 3;
 		profile.scrap = 4;
+		profile.campVisited = true;
 		Set<String> emitted = PlayerProfile.CODEC.encodeStart(JsonOps.INSTANCE, profile).getOrThrow()
 				.getAsJsonObject().keySet();
-		assertEquals(Set.of("schema", "active", "characters", "ascension", "credits", "tech", "scrap"), emitted,
+		assertEquals(Set.of("schema", "active", "characters", "ascension", "credits", "tech", "scrap",
+				"camp_visited"), emitted,
 				"PlayerProfile emits a field that is not declared (or the reverse)");
+		assertTrue(PlayerProfile.FIELDS.contains("camp_visited"), "camp_visited must be declared");
 		// The loadout field needs an ItemStack, so it is covered by a game test.
 
 		CharacterState state = new CharacterState();

@@ -10,14 +10,14 @@ import net.minecraft.world.entity.player.Input;
 
 class TacticalVaultTest {
 	@Test
-	void vaultRequestNeedsForwardCrouchAndFreshJump() {
+	void vaultRequestNeedsCrouchAndFreshJump() {
 		Input combo = new Input(true, false, false, false, true, true, false);
 		assertTrue(TacticalVault.vaultRequested(combo, false));
+		assertTrue(TacticalVault.vaultRequested(
+				new Input(false, false, false, false, true, true, false), false), "forward not required");
 		assertFalse(TacticalVault.vaultRequested(combo, true), "holding jump must not retrigger");
 		assertFalse(TacticalVault.vaultRequested(
 				new Input(true, false, false, false, true, false, false), false), "crouch required");
-		assertFalse(TacticalVault.vaultRequested(
-				new Input(false, false, false, false, true, true, false), false), "forward required");
 		assertFalse(TacticalVault.vaultRequested(
 				new Input(true, false, false, false, false, true, false), false), "jump required");
 		assertFalse(TacticalVault.vaultRequested(null, false));

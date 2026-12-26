@@ -8,7 +8,13 @@
     "LocalPlayerVaultMixin",
     "KeyboardInputMixin",
     "KeyboardHandlerMixin",
-    "MinecraftMixin"
+    "MinecraftMixin",
+    "ShoulderCameraMixin",
+    "ViewOptionsMixin",
+    "CombatHandsMixin",
+    "CombatAvatarMixin",
+    "CombatPoseMixin",
+    "FlashLightMixin"
   ],
   "injectors": {
     "defaultRequire": 1

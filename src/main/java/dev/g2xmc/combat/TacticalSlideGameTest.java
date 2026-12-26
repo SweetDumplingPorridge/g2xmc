@@ -25,7 +25,7 @@ public final class TacticalSlideGameTest {
 	@GameTest(maxTicks = 60)
 	public void slidePassesOneBlockHighTunnel(GameTestHelper helper) {
 		ServerLevel level = helper.getLevel();
-		ServerPlayer player = arenaPlayer(helper, "mmj", Blocks.STONE, 6);
+		ServerPlayer player = arenaPlayer(helper, "mmj", Blocks.STONE, 15);
 		helper.setBlock(2, 3, 3, Blocks.STONE);
 		helper.setBlock(2, 3, 4, Blocks.STONE);
 		BlockPos origin = helper.absolutePos(new BlockPos(0, 0, 0));
@@ -51,34 +51,31 @@ public final class TacticalSlideGameTest {
 			helper.assertTrue(player.getBoundingBox().getYsize() < 1.0,
 					"low pose must shrink the hitbox before entering the tunnel");
 
-			clock.setGameTime(saved + 1);
-			Vec3 first = slideStep(player, level);
+			int ticks = SlideMotion.actionTicks(player, true);
+			boolean insideTunnel = false;
+			for (int i = 1; i < ticks; i++) {
+				clock.setGameTime(saved + i);
+				Vec3 step = slideStep(player, level);
+				player.setOnGround(true);
+				CombatRoll.tick(player);
+				double relZ = player.getZ() - origin.getZ();
+				helper.assertTrue(step.lengthSqr() > 1.0E-6,
+						"slide curve must advance on active tick " + i);
+				if (relZ > 3.3 && relZ < 4.6) {
+					insideTunnel = true;
+					helper.assertTrue(level.getBlockState(BlockPos.containing(player.getX(),
+							player.getY() + 1.5, player.getZ())).is(Blocks.STONE),
+							"player must be inside the one-block tunnel");
+				}
+			}
+			clock.setGameTime(saved + ticks);
+			Vec3 last = slideStep(player, level);
+			helper.assertTrue(last.lengthSqr() > 1.0E-6, "last curve tick must still move");
+			double finalZ = player.getZ() - origin.getZ();
+			helper.assertTrue(finalZ > 5.4, "slide must clear both ceiling blocks, was " + finalZ);
 			player.setOnGround(true);
 			CombatRoll.tick(player);
-			double relZ = player.getZ() - origin.getZ();
-			helper.assertTrue(first.lengthSqr() > 0.01, "low pose must advance into the tunnel");
-			helper.assertTrue(relZ > 3.5 && relZ < 5.0,
-					"first tick must carry the body under the ceiling, was " + relZ);
-			helper.assertTrue(level.getBlockState(BlockPos.containing(player.getX(),
-					player.getY() + 1.5, player.getZ())).is(Blocks.STONE),
-					"player must be inside the one-block tunnel");
-			helper.assertTrue(SlideState.sliding(player), "tunnel ceiling must not stop the slide");
-
-			clock.setGameTime(saved + 2);
-			Vec3 second = slideStep(player, level);
-			player.setOnGround(true);
-			CombatRoll.tick(player);
-			relZ = player.getZ() - origin.getZ();
-			helper.assertTrue(second.lengthSqr() > 0.01, "low pose must exit the tunnel");
-			helper.assertTrue(relZ > 5.0, "second tick must clear both ceiling blocks, was " + relZ);
-			helper.assertTrue(SlideState.sliding(player), "slide must continue after clearing the tunnel");
-			helper.assertTrue(level.noCollision(player,
-					player.getDimensions(Pose.STANDING).makeBoundingBox(player.position())),
-					"standing must fit again after the tunnel");
-
-			player.setDeltaMovement(Vec3.ZERO);
-			clock.setGameTime(saved + SlideMotion.SLIDE_TICKS);
-			CombatRoll.tick(player);
+			helper.assertTrue(insideTunnel, "slide must pass under the tunnel ceiling");
 			helper.assertFalse(SlideState.sliding(player), "slide must finish at its duration");
 			helper.assertTrue(player.getPose() == Pose.STANDING, "cleared tunnel must restore standing");
 			helper.assertTrue(player.getBoundingBox().getYsize() > 1.5, "standing hitbox must return");
@@ -178,6 +175,8 @@ public final class TacticalSlideGameTest {
 					"grounded ice tick must count down protection, was " + CombatRoll.protectionRemaining(player));
 
 			clock.setGameTime(saved + 2);
+			// With the longer, slower slide the first step is still on the ice.
+			slideStep(player, level);
 			slideStep(player, level);
 			player.setOnGround(false);
 			double speedBefore = Math.hypot(player.getDeltaMovement().x, player.getDeltaMovement().z);
@@ -202,6 +201,8 @@ public final class TacticalSlideGameTest {
 			helper.assertTrue(CombatRoll.protectionRemaining(player) == 0, "expired cliff protection must report zero");
 
 			helper.setBlock(2, 1, 4, Blocks.STONE);
+			BlockPos landing = helper.absolutePos(new BlockPos(2, 1, 4));
+			player.setPos(landing.getX() + 0.5, landing.getY() + 1.0, landing.getZ() + 0.5);
 			clock.setGameTime(saved + protect + 1);
 			CombatRoll.tick(player);
 			helper.assertFalse(SlideState.sliding(player), "landing off the cliff must end the slide");
@@ -215,6 +216,64 @@ public final class TacticalSlideGameTest {
 			cleanup(player);
 		}
 		helper.succeed();
+	}
+
+	@GameTest(maxTicks = 60)
+	public void slideCurveSlowsAndAyaExtendsTheDistance(GameTestHelper helper) {
+		ServerPlayer player = arenaPlayer(helper, "mmj", Blocks.STONE, 14);
+		WeaponSlots.setCombat(player, true);
+		try {
+			double mmjDistance = measureSlide(helper, player, "mmj");
+			double ayaDistance = measureSlide(helper, player, "aya");
+			helper.assertTrue(mmjDistance > ServerConfig.current().combat().roll().slideSpeed(),
+					"slide must travel farther than one first-tick impulse, was " + mmjDistance);
+			helper.assertTrue(ayaDistance > mmjDistance,
+					"aya must extend the slide distance, was " + ayaDistance + " vs " + mmjDistance);
+			double ratio = ayaDistance / mmjDistance;
+			helper.assertTrue(Math.abs(ratio - 43.0 / 37.0) < 0.01,
+					"aya slide distance must be about 16% longer, ratio was " + ratio);
+		} finally {
+			cleanup(player);
+		}
+		helper.succeed();
+	}
+
+	private static double measureSlide(GameTestHelper helper, ServerPlayer player, String id) {
+		ServerLevel level = helper.getLevel();
+		ServerLevelData clock = (ServerLevelData) level.getLevelData();
+		BlockPos corner = helper.absolutePos(new BlockPos(2, 2, 2));
+		long saved = clock.getGameTime();
+		try {
+			Profiles.get(player).active = id;
+			CombatRoll.clear(player.getUUID());
+			CombatResources.refillFresh(player);
+			player.setPos(corner.getX() + 0.5, corner.getY(), corner.getZ() + 0.5);
+			player.setYRot(0.0f);
+			player.setYHeadRot(0.0f);
+			player.setXRot(0.0f);
+			player.setOnGround(true);
+			player.setDeltaMovement(Vec3.ZERO);
+			player.setSprinting(true);
+			player.setLastClientInput(new Input(true, false, false, false, false, false, false));
+			helper.assertTrue(CombatRoll.act(player, true), "slide must start for " + id);
+			int ticks = SlideMotion.actionTicks(player, true);
+			double distance = 0.0;
+			for (int i = 1; i < ticks; i++) {
+				clock.setGameTime(saved + i);
+				distance += slideStep(player, level).length();
+				player.setOnGround(true);
+				CombatRoll.tick(player);
+			}
+			clock.setGameTime(saved + ticks);
+			distance += slideStep(player, level).length();
+			player.setOnGround(true);
+			CombatRoll.tick(player);
+			helper.assertFalse(SlideState.sliding(player), "slide must finish for " + id);
+			return distance;
+		} finally {
+			clock.setGameTime(saved);
+			player.setSprinting(false);
+		}
 	}
 
 	private static ServerPlayer arenaPlayer(GameTestHelper helper, String id, Block floor, int floorZ) {

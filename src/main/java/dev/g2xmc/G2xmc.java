@@ -48,6 +48,7 @@ public final class G2xmc implements ModInitializer {
 		dev.g2xmc.combat.SlidePose.init();
 		dev.g2xmc.skill.SkillTimers.init();
 		G2Items.init();
+		dev.g2xmc.combat.WeaponSounds.init();
 		dev.g2xmc.equipment.GearFactory.init();
 		dev.g2xmc.loot.GearLoot.init();
 		dev.g2xmc.loot.ArmoryFinds.init();
@@ -142,6 +143,7 @@ public final class G2xmc implements ModInitializer {
 				dev.g2xmc.net.TalentSyncPayload.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(dev.g2xmc.net.CombatEatProgressPayload.TYPE,
 				dev.g2xmc.net.CombatEatProgressPayload.CODEC);
+		dev.g2xmc.net.MotionCuePayload.init();
 		// Security audit SEC-03: every C2S handler checks a per-player, per-channel
 		// budget before doing any business work. A refused request is dropped
 		// silently -- the point is to stop the server spending profile and catalogue

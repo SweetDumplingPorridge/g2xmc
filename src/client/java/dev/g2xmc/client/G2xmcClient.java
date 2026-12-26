@@ -153,6 +153,8 @@ public final class G2xmcClient implements ClientModInitializer {
 
 		ClientPlayNetworking.registerGlobalReceiver(WeaponHudPayload.TYPE, (payload, context) ->
 				context.client().execute(() -> ClientCombat.applyWeaponHud(payload)));
+		ClientPlayNetworking.registerGlobalReceiver(dev.g2xmc.net.MotionCuePayload.TYPE, (payload, context) ->
+				context.client().execute(() -> dev.g2xmc.client.MotionView.accept(payload)));
 
 		ClientPlayNetworking.registerGlobalReceiver(dev.g2xmc.net.DangerZonePayload.TYPE, (payload, context) ->
 				context.client().execute(() -> DangerZoneRenderer.apply(payload)));
@@ -168,6 +170,9 @@ public final class G2xmcClient implements ClientModInitializer {
 				}));
 
 		DangerZoneRenderer.init();
+		CameraFlash.init();
+		net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientEntityEvents.ENTITY_UNLOAD.register(
+				(entity, level) -> MotionView.forget(entity.getId()));
 		// Combat mode owns the hotbar and the world: hide the hotbar, refuse hand
 		// interactions, and refuse hand attacks (PLAN §8.1, DECISIONS D67).
 		CombatClientInteraction.init();
@@ -225,6 +230,8 @@ public final class G2xmcClient implements ClientModInitializer {
 			CombatInput.reset();
 			combatHud.resetWeaponSelection();
 			NoiseHudView.clear();
+			CameraFlash.clear();
+			MotionView.clear();
 		});
 
 		ClientPlayConnectionEvents.DISCONNECT.register((listener, client) -> client.execute(() -> {
@@ -233,6 +240,8 @@ public final class G2xmcClient implements ClientModInitializer {
 			CombatInput.reset();
 			combatHud.resetWeaponSelection();
 			DangerZoneRenderer.clear();
+			CameraFlash.clear();
+			MotionView.clear();
 			NoiseHudView.clear();
 			dev.g2xmc.client.screen.ClientTalent.reset();
 		}));

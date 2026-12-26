@@ -374,7 +374,8 @@ class CharacterActionsTest {
 
 	@Test
 	void unverifiedGeometryAndTimingAreExposedForEveryKit() {
-		for (String key : List.of("aya.q.segments", "mmj.ult.frontCos", "nue.q.reveal_delay_ticks",
+		for (String key : List.of("aya.q.segments", "aya.q.windup_ticks", "aya.q.recovery_ticks",
+				"aya.q.hop_height", "mmj.ult.frontCos", "nue.q.reveal_delay_ticks",
 				"res.smoke.radius", "ten.q.segments", "yuk.ultimate.width")) {
 			assertTrue(GameplayData.skillSetting(key, 0) > 0, key);
 		}

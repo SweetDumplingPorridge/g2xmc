@@ -7,6 +7,7 @@ import dev.g2xmc.data.CharacterDefinition;
 import dev.g2xmc.data.GameplayData;
 import dev.g2xmc.data.WeaponDefinition;
 import dev.g2xmc.net.CombatSyncPayload;
+import dev.g2xmc.net.MotionCuePayload;
 import dev.g2xmc.player.PlayerProfile;
 import dev.g2xmc.player.Profiles;
 import net.minecraft.network.chat.Component;
@@ -250,6 +251,7 @@ public final class WeaponSlots {
 	 */
 	public static boolean fire(ServerPlayer player, int slot) {
 		if (EmergencyTreatment.busy(player) || CombatEating.isEating(player)) return false;
+		if (ActionGate.actionsLocked(player)) return false;
 		if (!CombatState.isActive(player.getUUID())) {
 			player.sendOverlayMessage(Component.literal("不在战斗模式"));
 			return false;
@@ -286,7 +288,12 @@ public final class WeaponSlots {
 			return false;
 		}
 		if (CombatResources.isStunned(player)) return false;
-		if (dev.g2xmc.skill.AyaKit.photographing(player)) return dev.g2xmc.skill.AyaKit.camera(player);
+		if (dev.g2xmc.skill.AyaKit.photographing(player)) {
+			// High-speed photography bypasses ordinary weapon fire and its animation cue.
+			if (!dev.g2xmc.skill.AyaKit.camera(player)) return false;
+			MotionCuePayload.send(player, MotionCuePayload.HIGH_SPEED_PHOTO, 5);
+			return true;
+		}
 		String weaponId = def.id();
 		var effects = AttachmentEffects.resolve(player, weaponId, WeaponAttachments.of(gun));
 		int cooldown = Math.max(1, (int)Math.round(def.mc().fireRateTicks() / effects.fireRateWithGear(player)));
@@ -297,11 +304,13 @@ public final class WeaponSlots {
 		if (dev.g2xmc.skill.YukKit.shooting(player)) {
 			if (!dev.g2xmc.skill.YukKit.fire(player)) return false;
 			Recoil.apply(player, effects.recoil(def.mc()));
+			MotionCuePayload.send(player, MotionCuePayload.FIRE, cooldown);
 			return true;
 		}
 		boolean fired = WeaponActions.shoot(level, player, gun, def, true, slot);
 		if (fired) {
 			CombatSyncPayload.send(player);
+			MotionCuePayload.send(player, MotionCuePayload.FIRE, cooldown);
 		}
 		return fired;
 	}
@@ -311,6 +320,7 @@ public final class WeaponSlots {
 		if (dev.g2xmc.skill.TenKit.blocksReload(player, slot)
 				|| dev.g2xmc.skill.YukKit.restricted(player)) return false;
 		if (EmergencyTreatment.busy(player) || CombatEating.isEating(player)) return false;
+		if (ActionGate.actionsLocked(player)) return false;
 		WeaponLoadout loadout = loadout(player);
 		GunState gun = loadout.get(slot);
 		if (gun == null || gun.isEmpty() || !(player.level() instanceof ServerLevel level)) {
@@ -337,6 +347,7 @@ public final class WeaponSlots {
 	/** Raises or drops the sights on the active slot. */
 	public static boolean aim(ServerPlayer player, boolean aiming) {
 		if (dev.g2xmc.skill.YukKit.restricted(player)) return false;
+		if (ActionGate.actionsLocked(player)) return false;
 		if (!CombatState.isActive(player.getUUID())) {
 			return false;
 		}
@@ -397,6 +408,7 @@ public final class WeaponSlots {
 	 */
 	public static boolean holster(ServerPlayer player) {
 		if (dev.g2xmc.skill.YukKit.restricted(player)) return false;
+		if (ActionGate.actionsLocked(player)) return false;
 		if (!CombatState.isActive(player.getUUID())) {
 			return false;
 		}

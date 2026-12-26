@@ -1,0 +1,110 @@
+{
+  "camera_shutter": {
+    "subtitle": "subtitles.g2xmc.shutter",
+    "sounds": [
+      "g2xmc:camera_shutter"
+    ]
+  },
+  "light_pistol_fire": {
+    "subtitle": "subtitles.g2xmc.fire",
+    "sounds": [
+      "g2xmc:light_pistol_fire"
+    ]
+  },
+  "light_pistol_reload": {
+    "subtitle": "subtitles.g2xmc.reload",
+    "sounds": [
+      "g2xmc:light_pistol_reload"
+    ]
+  },
+  "pistol_heavy_fire": {
+    "subtitle": "subtitles.g2xmc.fire",
+    "sounds": [
+      "g2xmc:pistol_heavy_fire"
+    ]
+  },
+  "pistol_heavy_reload": {
+    "subtitle": "subtitles.g2xmc.reload",
+    "sounds": [
+      "g2xmc:pistol_heavy_reload"
+    ]
+  },
+  "shotgun_fire": {
+    "subtitle": "subtitles.g2xmc.fire",
+    "sounds": [
+      "g2xmc:shotgun_fire"
+    ]
+  },
+  "shotgun_reload": {
+    "subtitle": "subtitles.g2xmc.reload",
+    "sounds": [
+      "g2xmc:shotgun_reload"
+    ]
+  },
+  "smg_fire": {
+    "subtitle": "subtitles.g2xmc.fire",
+    "sounds": [
+      "g2xmc:smg_fire"
+    ]
+  },
+  "smg_reload": {
+    "subtitle": "subtitles.g2xmc.reload",
+    "sounds": [
+      "g2xmc:smg_reload"
+    ]
+  },
+  "ar_fire": {
+    "subtitle": "subtitles.g2xmc.fire",
+    "sounds": [
+      "g2xmc:ar_fire"
+    ]
+  },
+  "ar_reload": {
+    "subtitle": "subtitles.g2xmc.reload",
+    "sounds": [
+      "g2xmc:ar_reload"
+    ]
+  },
+  "rf_fire": {
+    "subtitle": "subtitles.g2xmc.fire",
+    "sounds": [
+      "g2xmc:rf_fire"
+    ]
+  },
+  "rf_reload": {
+    "subtitle": "subtitles.g2xmc.reload",
+    "sounds": [
+      "g2xmc:rf_reload"
+    ]
+  },
+  "lmg_fire": {
+    "subtitle": "subtitles.g2xmc.fire",
+    "sounds": [
+      "g2xmc:lmg_fire"
+    ]
+  },
+  "lmg_reload": {
+    "subtitle": "subtitles.g2xmc.reload",
+    "sounds": [
+      "g2xmc:lmg_reload"
+    ]
+  },
+  "camera_reload": {
+    "subtitle": "subtitles.g2xmc.advance",
+    "sounds": [
+      "g2xmc:camera_reload"
+    ]
+  },
+  "revolve_fire": {
+    "subtitle": "subtitles.g2xmc.fire",
+    "sounds": [
+      "g2xmc:revolve_fire"
+    ]
+  },
+  "revolve_reload": {
+    "subtitle": "subtitles.g2xmc.reload",
+    "sounds": [
+      "g2xmc:revolve_reload"
+    ]
+  }
+}

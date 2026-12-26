@@ -1,5 +1,7 @@
 # Mod design plan (index)
 
+**Demo revision D197.** The [playtest changes](demo-retest.md) supersede earlier descriptions of manual skill purchases, vault input, range, motion and combat views.
+
 **World lifecycle (owner, 2026-12-22).** Install before world creation. Adding the mod to an existing world and migrating older versions are outside the supported scope. Verify persistence, recovery and item integrity on worlds created with the same build. This supersedes earlier compatibility goals.
 
 **Status: two milestones are authorized (both owner instructions, 2026-12-05).**
@@ -178,7 +180,7 @@ the defaults below; **each one is a contractual constraint, not a suggestion.**
 | # | Decision | Authorized default |
 | --- | --- | --- |
 | 1 | Combat mode | Key-toggled, server-authoritative; 3 weapon slots independent of the hotbar; block interaction locked in combat mode except "devices" (lever, button, door, trapdoor, fence gate, bed); **drawing a weapon locks the hotbar and all interaction, sheathing restores the device whitelist** (2026-12-07) |
-| 2 | Roll / slide | Roll only (original evidence: DEX 「翻滚无敌」); slide is **not** implemented (no original evidence) |
+| 2 | Roll / slide | C rolls, sprint + C slides. See D197 for timing and vaults. |
 | 3 | Boss / danger zone | Elite telegraph skills first; **no Boss framework** in this milestone |
 | 4 | Third-party libs | **None added.** Gun Core / GeckoLib / SmartBrainLib / YACL stay un-adopted (D1 unchanged) |
 | 5 | Data layer | Stays classpath JSON; datapack override remains out of scope |
@@ -675,11 +677,10 @@ combat.resources under D107, 2026-12-16; combat.damage under D108, 2026-12-16; c
   - `combat.roll` — migrated under **D104**:
     `combat.roll.invulnerableTicks` (default 8 tick, 0–100),
     `combat.roll.slideInvulnerableTicks` (default 6 tick, 0–100),
-    `combat.roll.speed` (default 1.2 blocks/tick, 0.0–4.0),
-    `combat.roll.slideSpeed` (default 1.55 blocks/tick, 0.0–4.0),
+    `combat.roll.speed` (default 0.39 blocks/tick, 0.0–4.0),
+    `combat.roll.slideSpeed` (default 0.46 blocks/tick, 0.0–4.0),
     `combat.roll.cooldownTicks` (default 20 tick, 1–240).
-    Defaults come from the existing public constants on `CombatRoll`; default
-    behaviour is unchanged.
+    D197 sets `rollTicks` to 18 and `slideTicks` to 37. Protection expires independently.
   - `combat.aim` + `combat.swap` — migrated under **D105**:
     `combat.aim.raiseTicks` (default 4 tick, 1–100),
     `combat.aim.stillSpeedSqr` (default 0.0025, 0.0–1.0),

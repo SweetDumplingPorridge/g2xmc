@@ -8,7 +8,6 @@ import dev.g2xmc.combat.Downed;
 import dev.g2xmc.data.GameplayData;
 import dev.g2xmc.net.GrowthActionPayload;
 import dev.g2xmc.net.ProfileSync;
-import dev.g2xmc.skill.SkillProgression;
 import dev.g2xmc.skill.Skills;
 import net.minecraft.server.level.ServerPlayer;
 
@@ -36,7 +35,8 @@ public final class GrowthActions {
 		NO_POINTS,
 		LIMIT_REACHED,
 		ALREADY_ACTIVE,
-		NO_SPACE
+		NO_SPACE,
+		SKILL_AUTOMATIC
 	}
 
 	private GrowthActions() {
@@ -63,7 +63,7 @@ public final class GrowthActions {
 		return switch (payload.action()) {
 			case GrowthActionPayload.CHARACTER -> switchCharacter(player, payload.target());
 			case GrowthActionPayload.STAT -> spendStat(player, profile, payload.target());
-			case GrowthActionPayload.SKILL -> unlockSkill(player, payload.target());
+			case GrowthActionPayload.SKILL -> unlockSkill(payload.target());
 			default -> Result.INVALID_ACTION;
 		};
 	}
@@ -100,17 +100,10 @@ public final class GrowthActions {
 		return Result.APPLIED;
 	}
 
-	private static Result unlockSkill(ServerPlayer player, String target) {
+	private static Result unlockSkill(String target) {
 		if (Skills.of(target) == null) {
 			return Result.INVALID_TARGET;
 		}
-		SkillProgression.Result result = SkillProgression.unlock(player, target);
-		return switch (result) {
-			case UNLOCKED -> Result.APPLIED;
-			case UNKNOWN_SKILL -> Result.INVALID_TARGET;
-			case NOT_OWNER -> Result.NOT_OWNER;
-			case ALREADY_UNLOCKED, MAX_LEVEL -> Result.LIMIT_REACHED;
-			case NO_POINTS -> Result.NO_POINTS;
-		};
+		return Result.SKILL_AUTOMATIC;
 	}
 }

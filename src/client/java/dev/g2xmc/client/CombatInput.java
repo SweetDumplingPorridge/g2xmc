@@ -157,6 +157,7 @@ public final class CombatInput {
 						use = CombatInteractionPolicy.isDevice(client.level.getBlockState(hit.getBlockPos()));
 					}
 				}
+				case SIDE -> ShoulderCamera.swap();
 				case CAMERA -> {
 					client.options.setCameraType(client.options.getCameraType().isFirstPerson()
 							? CameraType.THIRD_PERSON_BACK : CameraType.FIRST_PERSON);

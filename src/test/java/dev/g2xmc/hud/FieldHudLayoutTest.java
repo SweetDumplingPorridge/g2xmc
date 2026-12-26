@@ -120,4 +120,61 @@ final class FieldHudLayoutTest {
 		assertEquals(0, FieldHudLayout.verticalArrow(0.0));
 		assertEquals(0, FieldHudLayout.verticalArrow(0.25));
 	}
+
+	@Test
+	void holoLayoutStaysBesidePlayerAndInsideEdges() {
+		assertFalse(FieldHudLayout.holoVisible(559, 240));
+		assertFalse(FieldHudLayout.holoVisible(560, 199));
+		assertTrue(FieldHudLayout.holoVisible(560, 200));
+		for (int width : new int[] {560, 624, 900, 1920}) {
+			for (int height : new int[] {200, 230, 321, 1080}) {
+				FieldHudLayout.Holo base = FieldHudLayout.holo(width, height, 0.0, 0.0);
+				assertTrue(base.floating(), width + "x" + height);
+				assertTrue(base.panelX() >= 0, width + "x" + height + " left");
+				assertTrue(base.panelX() + base.panelWidth() <= width - FieldHudLayout.HOLO_RIGHT_RESERVE,
+						width + "x" + height + " right reserve");
+				assertTrue(base.panelY() - 28 >= FieldHudLayout.compass(width, height).bottom(),
+						width + "x" + height + " compass clearance");
+				assertTrue(base.panelY() + 118 <= height - 8, width + "x" + height + " bottom");
+				for (double mx : new double[] {-20.0, 0.0, 20.0}) {
+					for (double my : new double[] {-20.0, 0.0, 20.0}) {
+						FieldHudLayout.Holo shifted = FieldHudLayout.holo(width, height, mx, my);
+						assertTrue(shifted.panelX() >= 0
+								&& shifted.panelX() + shifted.panelWidth()
+										<= width - FieldHudLayout.HOLO_RIGHT_RESERVE,
+								width + "x" + height + " shifted x");
+						assertTrue(shifted.panelY() - 28 >= FieldHudLayout.compass(width, height).bottom(),
+								width + "x" + height + " shifted compass");
+						assertTrue(shifted.panelY() + 118 <= height - 8,
+								width + "x" + height + " shifted bottom");
+						assertTrue(Math.abs(shifted.panelX() - base.panelX()) <= FieldHudLayout.HOLO_LIMIT_X,
+								width + "x" + height + " x limit");
+						assertTrue(Math.abs(shifted.panelY() - base.panelY()) <= FieldHudLayout.HOLO_LIMIT_Y,
+								width + "x" + height + " y limit");
+					}
+				}
+			}
+		}
+		assertFalse(FieldHudLayout.holo(310, 200, 0.0, 0.0).floating());
+		assertFalse(FieldHudLayout.holo(559, 240, 0.0, 0.0).floating());
+	}
+
+	@Test
+	void holoMotionClampsAndSettles() {
+		FieldHudLayout.Motion motion = FieldHudLayout.Motion.ZERO;
+		for (int i = 0; i < 40; i++) {
+			motion = FieldHudLayout.settleMotion(motion, 30.0, -30.0, 0.016);
+			assertTrue(Math.abs(motion.x()) <= FieldHudLayout.HOLO_LIMIT_X);
+			assertTrue(Math.abs(motion.y()) <= FieldHudLayout.HOLO_LIMIT_Y);
+		}
+		assertTrue(Math.abs(motion.x()) > 0.0);
+		for (int i = 0; i < 240; i++) {
+			motion = FieldHudLayout.settleMotion(motion, 0.0, 0.0, 0.016);
+		}
+		assertTrue(Math.abs(motion.x()) < 0.05, "x settled " + motion.x());
+		assertTrue(Math.abs(motion.y()) < 0.05, "y settled " + motion.y());
+		assertTrue(Math.abs(motion.velocityX()) < 0.5);
+		assertTrue(Math.abs(motion.velocityY()) < 0.5);
+		assertEquals(FieldHudLayout.Motion.ZERO, FieldHudLayout.settleMotion(null, 30.0, 30.0, 0.016));
+	}
 }

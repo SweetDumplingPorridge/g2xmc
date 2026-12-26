@@ -81,7 +81,7 @@ public final class SkillExecutor {
 			return false;
 		}
 		if (!SkillProgression.isUnlocked(player, id)) {
-			player.sendSystemMessage(Component.literal("技能未解锁：" + def.name() + "（按 K 打开成长界面分配技能点）"));
+			player.sendSystemMessage(Component.literal("技能未解锁：" + def.name() + "（首次访问营地后自动解锁）"));
 			return false;
 		}
 		boolean release = id.equals("mmj_active") && MmjKit.guarding(player);

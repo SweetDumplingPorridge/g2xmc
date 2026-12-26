@@ -47,7 +47,8 @@ public abstract class ServerGamePacketListenerMixin {
 	private void g2xmc$guardPreventsSprint(net.minecraft.network.protocol.game.ServerboundPlayerCommandPacket packet,
 			CallbackInfo info) {
 		if (packet.getAction() == net.minecraft.network.protocol.game.ServerboundPlayerCommandPacket.Action.START_SPRINTING
-				&& dev.g2xmc.skill.MmjKit.guarding(player)) {
+				&& (dev.g2xmc.skill.MmjKit.guarding(player)
+						|| dev.g2xmc.combat.CombatResources.refusesSprint(player))) {
 			player.setSprinting(false);
 			info.cancel();
 		}

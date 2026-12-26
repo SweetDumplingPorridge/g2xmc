@@ -149,8 +149,9 @@ public final class CharacterMeleeRollGameTest {
 			CombatResources.refillFresh(player);
 
 			helper.assertTrue(CombatRoll.act(player, false), "aya roll must succeed");
-			helper.assertTrue(Math.abs(player.getDeltaMovement().horizontalDistance() - dev.g2xmc.skill.AyaKit.rollSpeed(
-					player, ServerConfig.current().combat().roll().speed())) < EPS, "aya roll speed");
+			helper.assertTrue(Math.abs(player.getDeltaMovement().horizontalDistance()
+					- ServerConfig.current().combat().roll().speed()) < EPS,
+					"aya roll uses the shared roll speed");
 			GunState rolled = profile.loadout.get(WeaponLoadout.MAIN_FIRST);
 			int rollGain = rolled.magazine() - 1;
 			helper.assertTrue(rollGain > 0 && rollGain <= 5,
@@ -165,8 +166,12 @@ public final class CharacterMeleeRollGameTest {
 			profile.loadout = profile.loadout.with(WeaponLoadout.MAIN_FIRST, reset);
 			player.setSprinting(true);
 			helper.assertTrue(CombatRoll.act(player, true), "aya slide must succeed");
-			helper.assertTrue(Math.abs(player.getDeltaMovement().horizontalDistance() - dev.g2xmc.skill.AyaKit.rollSpeed(
-					player, ServerConfig.current().combat().roll().slideSpeed())) < EPS, "aya slide speed");
+			helper.assertTrue(Math.abs(player.getDeltaMovement().horizontalDistance()
+					- ServerConfig.current().combat().roll().slideSpeed()) < EPS,
+					"aya slide uses the shared slide speed");
+			helper.assertTrue(SlideMotion.actionTicks(player, true)
+					> ServerConfig.current().combat().roll().slideTicks(),
+					"aya slide must last longer than the base slide");
 			GunState slid = profile.loadout.get(WeaponLoadout.MAIN_FIRST);
 			int slideGain = slid.magazine() - 1;
 			helper.assertTrue(slideGain > 0 && slideGain <= 5,

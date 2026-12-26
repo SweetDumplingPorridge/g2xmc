@@ -10,6 +10,7 @@ import java.util.UUID;
 import dev.g2xmc.G2xmc;
 import dev.g2xmc.attachment.WeaponAttachments;
 import dev.g2xmc.combat.AttachmentEffects;
+import dev.g2xmc.combat.CombatRoll;
 import dev.g2xmc.net.CombatSyncPayload;
 import dev.g2xmc.combat.DamageKind;
 import dev.g2xmc.combat.GunState;
@@ -47,12 +48,30 @@ import net.minecraft.world.phys.Vec3;
 public final class AyaKit {
 	private static final String BREAK_SPEED_PATH = "kit/aya/break_speed";
 
+	private enum QPhase {
+		NONE,
+		WINDUP,
+		DASH,
+		RECOVERY
+	}
+
 	private static final class State {
 		double qDirX;
 		double qDirZ;
 		double qStepDistance;
 		double qRadius;
+		double qRetreat;
+		double qHopHeight;
+		double qOriginX;
+		double qOriginY;
+		double qOriginZ;
 		int qRemainingSegments;
+		int qWindupTicks;
+		int qWindupStep;
+		int qRecoveryRemaining;
+		QPhase qPhase = QPhase.NONE;
+		boolean qAirDash;
+		boolean qAirLandingPending;
 		boolean grounded;
 		boolean climbing;
 		long qLastTime;
@@ -103,29 +122,46 @@ public final class AyaKit {
 		if (level == null) {
 			return false;
 		}
+		State state = state(player);
+		if (state.qPhase != QPhase.NONE || state.qAirLandingPending) {
+			return false;
+		}
 		if (!KitTools.spend(player, tune("q.stamina", 300.0))) {
 			return false;
 		}
 		long now = KitTools.now(player);
 		Vec3 direction = horizontalLook(player);
-		double retreat = Math.max(0.0, tune("q.retreat", 2.0));
-		if (retreat > 0.0) {
-			Vec3 back = travel(player, level, direction.scale(-1.0), retreat);
-			if (back.lengthSqr() > 1.0E-12) {
-				Vec3 destination = player.position().add(back);
-				player.teleportTo(destination.x, destination.y, destination.z);
-			}
-		}
 		int segments = Math.max(1, ticks("q.segments", 6.0));
 		double distance = Math.max(0.0, tune("q.distance", 12.0));
-		State state = state(player);
+		int recoveryTicks = ticks("q.recovery_ticks", 6.0);
 		state.qDirX = direction.x;
 		state.qDirZ = direction.z;
 		state.qStepDistance = distance / segments;
 		state.qRadius = Math.max(0.0, tune("q.radius", 2.5));
+		state.qRetreat = Math.max(0.0, tune("q.retreat", 2.0));
+		state.qHopHeight = Math.max(0.0, tune("q.hop_height", 0.35));
 		state.qRemainingSegments = segments;
+		state.qRecoveryRemaining = recoveryTicks;
 		state.qLastTime = now;
-		state.activeInvulnUntil = Math.max(state.activeInvulnUntil, now + segments + 1L);
+		boolean onGround = grounded(player);
+		state.qAirDash = !onGround;
+		if (onGround) {
+			int windup = Math.max(1, ticks("q.windup_ticks", 4.0));
+			state.qWindupTicks = windup;
+			state.qWindupStep = 0;
+			state.qOriginX = player.getX();
+			state.qOriginY = player.getY();
+			state.qOriginZ = player.getZ();
+			state.qPhase = QPhase.WINDUP;
+			state.activeInvulnUntil = Math.max(state.activeInvulnUntil,
+					now + windup + segments + recoveryTicks + 1L);
+		} else {
+			state.qPhase = QPhase.DASH;
+			state.qAirLandingPending = true;
+			player.resetFallDistance();
+			state.activeInvulnUntil = Math.max(state.activeInvulnUntil,
+					now + segments + recoveryTicks + 1L);
+		}
 		level.playSound(null, player.blockPosition(), SoundEvents.PLAYER_ATTACK_SWEEP,
 				SoundSource.PLAYERS, 0.9f, 1.3f);
 		level.sendParticles(ParticleTypes.SWEEP_ATTACK,
@@ -174,6 +210,16 @@ public final class AyaKit {
 				* (KitTools.stat(player, "dex") + KitTools.stat(player, "agi")));
 	}
 
+	/** Fall damage may run before the end-of-tick landing check. Consume the cue once. */
+	public static boolean finishAirLanding(ServerPlayer player) {
+		State state = STATES.get(player.getUUID());
+		if (state == null || !state.qAirLandingPending || !KitTools.is(player, "aya")) return false;
+		state.qAirLandingPending = false;
+		state.qPhase = QPhase.NONE;
+		state.qRemainingSegments = 0;
+		return CombatRoll.land(player, true);
+	}
+
 	// ---- per-tick state ---------------------------------------------------
 
 	public static void tick(ServerPlayer player) {
@@ -192,11 +238,30 @@ public final class AyaKit {
 			state.breakSpeedUntil = 0L;
 			removeModifier(player, BREAK_SPEED_PATH);
 		}
-		if (state.qRemainingSegments > 0 && now > state.qLastTime) {
+		if (state.qAirLandingPending && grounded(player)) finishAirLanding(player);
+		if (state.qPhase == QPhase.WINDUP && now > state.qLastTime) {
+			state.qLastTime = now;
+			state.qWindupStep++;
+			stepWindup(player, state);
+			if (state.qWindupStep >= state.qWindupTicks) {
+				state.qPhase = QPhase.DASH;
+			}
+		} else if (state.qPhase == QPhase.DASH && now > state.qLastTime) {
 			state.qLastTime = now;
 			stepOpenRoad(player, state);
 			if (state.qRemainingSegments > 0) {
 				state.qRemainingSegments--;
+			}
+			if (state.qRemainingSegments <= 0) {
+				beginRecovery(state);
+			}
+		} else if (state.qPhase == QPhase.RECOVERY && now > state.qLastTime) {
+			state.qLastTime = now;
+			if (state.qRecoveryRemaining > 0) {
+				state.qRecoveryRemaining--;
+			}
+			if (state.qRecoveryRemaining <= 0) {
+				state.qPhase = QPhase.NONE;
 			}
 		}
 		if (state.activeInvulnUntil > 0L && now >= state.activeInvulnUntil) {
@@ -226,6 +291,14 @@ public final class AyaKit {
 		}
 		long now = KitTools.now(player);
 		return state.activeInvulnUntil > now || state.passiveInvulnUntil > now;
+	}
+
+	public static boolean actionLocked(ServerPlayer player) {
+		if (!KitTools.is(player, "aya")) {
+			return false;
+		}
+		State state = STATES.get(player.getUUID());
+		return state != null && (state.qPhase == QPhase.WINDUP || state.qPhase == QPhase.RECOVERY);
 	}
 
 	// ---- camera and ultimate photo ---------------------------------------
@@ -289,14 +362,26 @@ public final class AyaKit {
 		return Math.max(0.0, base);
 	}
 
+	public static double cameraRange(boolean ultimate) {
+		double base = ultimate ? Math.max(0.0, tune("camera.range", 25.0))
+				: dev.g2xmc.data.GameplayData.weapon("camera").mc().range();
+		return dev.g2xmc.data.GameplayData.rangeModel().effectiveRange(base);
+	}
+
+	public static double cameraMinCos() {
+		double baseCos = Math.max(-1.0, Math.min(1.0, tune("camera.front_cos", 0.5)));
+		double angleScale = Math.max(0.0, Math.min(1.0, tune("camera.front_angle_scale", 0.6)));
+		return Math.cos(Math.toRadians(Math.toDegrees(Math.acos(baseCos)) * angleScale));
+	}
+
 	private static int photo(ServerPlayer player, boolean ultimate, int rank) {
 		ServerLevel level = serverLevel(player);
 		if (level == null) {
 			return 0;
 		}
 		var camera = dev.g2xmc.data.GameplayData.weapon("camera");
-		double range = ultimate ? Math.max(0.0, tune("camera.range", 25.0)) : camera.mc().range();
-		double minCos = tune("camera.front_cos", 0.5);
+		double range = cameraRange(ultimate);
+		double minCos = cameraMinCos();
 		double raw = cameraOriginalDamage(player, rank);
 		if (!ultimate) raw += camera.original().gunDamage() - tune("camera.damage", 400.0);
 		float amount = KitTools.damage(player, raw, ultimate);
@@ -336,8 +421,7 @@ public final class AyaKit {
 		Vec3 at = eye.add(look.scale(2.0));
 		level.sendParticles(ParticleTypes.END_ROD, at.x, at.y, at.z,
 				16, 0.35, 0.35, 0.35, 0.02);
-		level.playSound(null, player.blockPosition(), SoundEvents.GENERIC_EXPLODE.value(),
-				SoundSource.PLAYERS, 0.25f, 1.8f);
+		dev.g2xmc.combat.WeaponSounds.shot(player, "camera");
 	}
 
 	// ---- passive triggers -------------------------------------------------
@@ -432,11 +516,12 @@ public final class AyaKit {
 		return KitTools.is(player, "aya") ? original + tune("pain_delay", -0.20) : original;
 	}
 
-	public static double rollSpeed(ServerPlayer player, double original) {
+	public static int slideTicks(ServerPlayer player, int original) {
 		if (!KitTools.is(player, "aya")) {
 			return original;
 		}
-		return original * Math.max(0.0, tune("roll_speed_mult", 1.25));
+		double multiplier = Math.max(0.0, tune("slide_distance_mult", 1.25));
+		return (int) Math.max(1L, Math.round(original * multiplier));
 	}
 
 	public static double jumpClimbCost(ServerPlayer player, double original) {
@@ -489,6 +574,58 @@ public final class AyaKit {
 		return horizontal.lengthSqr() < 1.0E-8 ? new Vec3(0.0, 0.0, 1.0) : horizontal.normalize();
 	}
 
+	private static boolean grounded(ServerPlayer player) {
+		if (player.isPassenger()) {
+			return false;
+		}
+		if (player.onGround()) {
+			return true;
+		}
+		if (player.getDeltaMovement().y > 0.1 || !(player.level() instanceof ServerLevel level)) {
+			return false;
+		}
+		return !level.noCollision(player, player.getBoundingBox().move(0.0, -0.08, 0.0));
+	}
+
+	private static void stepWindup(ServerPlayer player, State state) {
+		ServerLevel level = serverLevel(player);
+		if (level == null) {
+			state.qPhase = QPhase.NONE;
+			return;
+		}
+		double progress = Math.min(1.0,
+				(double) state.qWindupStep / Math.max(1, state.qWindupTicks));
+		double back = state.qRetreat * progress;
+		double lift = state.qHopHeight * Math.sin(Math.PI * progress);
+		Vec3 desired = new Vec3(state.qOriginX - state.qDirX * back,
+				state.qOriginY + lift, state.qOriginZ - state.qDirZ * back);
+		moveTo(player, level, desired);
+	}
+
+	private static void moveTo(ServerPlayer player, ServerLevel level, Vec3 desired) {
+		Vec3 delta = desired.subtract(player.position());
+		if (delta.lengthSqr() < 1.0E-12) {
+			return;
+		}
+		AABB box = player.getBoundingBox();
+		Vec3 moved = Entity.collideBoundingBox(player, delta, box, level,
+				level.getEntityCollisions(player, box.expandTowards(delta)));
+		AABB next = box.move(moved);
+		if (!level.getWorldBorder().isWithinBounds(next)
+				|| !level.hasChunksAt((int) Math.floor(next.minX), (int) Math.floor(next.minZ),
+						(int) Math.floor(next.maxX), (int) Math.floor(next.maxZ))
+				|| !level.noCollision(player, next)) {
+			return;
+		}
+		Vec3 destination = player.position().add(moved);
+		player.teleportTo(destination.x, destination.y, destination.z);
+	}
+
+	private static void beginRecovery(State state) {
+		state.qRemainingSegments = 0;
+		state.qPhase = state.qRecoveryRemaining > 0 ? QPhase.RECOVERY : QPhase.NONE;
+	}
+
 	private static void stepOpenRoad(ServerPlayer player, State state) {
 		ServerLevel level = serverLevel(player);
 		if (level == null) {
@@ -499,7 +636,7 @@ public final class AyaKit {
 		double stepDistance = Math.max(0.0, state.qStepDistance);
 		boolean blocked = stepDistance <= 1.0E-9;
 		if (!blocked) {
-			Vec3 moved = travel(player, level, direction, stepDistance);
+			Vec3 moved = travel(player, level, direction, stepDistance, !state.qAirDash);
 			if (moved.lengthSqr() > 1.0E-12) {
 				Vec3 destination = player.position().add(moved);
 				player.teleportTo(destination.x, destination.y, destination.z);
@@ -525,7 +662,8 @@ public final class AyaKit {
 		}
 	}
 
-	private static Vec3 travel(ServerPlayer player, ServerLevel level, Vec3 direction, double distance) {
+	private static Vec3 travel(ServerPlayer player, ServerLevel level, Vec3 direction, double distance,
+			boolean requireSupport) {
 		if (distance <= 0.0 || direction.lengthSqr() < 1.0E-12) {
 			return Vec3.ZERO;
 		}
@@ -550,7 +688,8 @@ public final class AyaKit {
 			if (clipped.lengthSqr() < delta.lengthSqr() - 1.0E-12) {
 				break;
 			}
-			if (!level.noCollision(player, next) || !hasSupport(level, player, next)) {
+			if (!level.noCollision(player, next)
+					|| (requireSupport && !hasSupport(level, player, next))) {
 				break;
 			}
 			moved = moved.add(delta);

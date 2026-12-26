@@ -166,6 +166,9 @@ public final class CombatEating {
 				|| dev.g2xmc.skill.YukKit.restricted(player)) {
 			return Start.NOT_IN_COMBAT;
 		}
+		if (ActionGate.actionsLocked(player)) {
+			return Start.BUSY;
+		}
 		if (Downed.isDowned(player)) {
 			return Start.DOWNED;
 		}

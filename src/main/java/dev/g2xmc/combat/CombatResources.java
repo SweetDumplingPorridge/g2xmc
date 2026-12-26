@@ -16,6 +16,7 @@ import dev.g2xmc.stats.StatChannel;
 import dev.g2xmc.stats.StatMath;
 import dev.g2xmc.talent.TalentModifiers;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.phys.Vec3;
 
 /**
  * The three combat pools restored from G2: stamina, shield and pain tolerance.
@@ -65,6 +66,8 @@ public final class CombatResources {
 	public static final double ROLL_COST = 15.0;
 	public static final double SLIDE_COST = 10.0;
 	public static final double SPRINT_COST_PER_SECOND = 6.0;
+	/** Fraction of the stamina cap required before sprinting can resume after exhaustion. */
+	public static final double SPRINT_RECOVERY_FRACTION = 0.10;
 
 	public static final double SHIELD_REGEN_PER_SECOND = 2.0;
 	public static final double BASE_SHIELD_DELAY_SECONDS = 5.0;
@@ -95,6 +98,8 @@ public final class CombatResources {
 
 	private static final Map<UUID, Carried> CARRIED = new HashMap<>();
 	private static final java.util.Set<UUID> STUNNED = new java.util.HashSet<>();
+	private static final java.util.Set<UUID> SPRINT_EXHAUSTED = new java.util.HashSet<>();
+	private static final Map<UUID, Vec3> SPRINT_LAST_POS = new HashMap<>();
 
 	private CombatResources() {
 	}
@@ -265,6 +270,103 @@ public final class CombatResources {
 		return true;
 	}
 
+	/** True while sprinting is locked out after the stamina bar emptied. */
+	public static boolean sprintExhausted(ServerPlayer player) {
+		return SPRINT_EXHAUSTED.contains(player.getUUID());
+	}
+
+	/**
+	 * Whether a sprint-start request must be refused in combat. Outside combat
+	 * vanilla sprinting is untouched.
+	 */
+	public static boolean refusesSprint(ServerPlayer player) {
+		if (player == null || !CombatState.isActive(player.getUUID())) {
+			return false;
+		}
+		Pool pool = pool(player);
+		UUID id = player.getUUID();
+		if (SPRINT_EXHAUSTED.contains(id)) {
+			if (pool.stamina >= sprintRecoveryThreshold(pool)) {
+				SPRINT_EXHAUSTED.remove(id);
+			} else {
+				return true;
+			}
+		}
+		if (pool.stamina <= 0.0) {
+			SPRINT_EXHAUSTED.add(id);
+			return true;
+		}
+		return false;
+	}
+
+	private static double sprintRecoveryThreshold(Pool pool) {
+		if (pool.staminaMax <= 0.0) {
+			return 0.0;
+		}
+		return Math.min(pool.staminaMax, Math.max(1.0, pool.staminaMax * SPRINT_RECOVERY_FRACTION));
+	}
+
+	private static void tickSprint(ServerPlayer player, Pool pool, long now, double seconds) {
+		UUID id = player.getUUID();
+		if (!CombatState.isActive(id)) {
+			SPRINT_EXHAUSTED.remove(id);
+			SPRINT_LAST_POS.remove(id);
+			return;
+		}
+		Vec3 last = SPRINT_LAST_POS.put(id, player.position());
+		if (SPRINT_EXHAUSTED.contains(id)) {
+			if (pool.stamina >= sprintRecoveryThreshold(pool)) {
+				SPRINT_EXHAUSTED.remove(id);
+			} else {
+				if (player.isSprinting()) {
+					player.setSprinting(false);
+				}
+				return;
+			}
+		}
+		if (!player.isSprinting()) {
+			return;
+		}
+		if (pool.stamina <= 0.0) {
+			SPRINT_EXHAUSTED.add(id);
+			player.setSprinting(false);
+			return;
+		}
+		if (player.isPassenger() || !player.isAlive() || player.isSpectator()
+				|| Downed.isDowned(player) || SlideState.busy(player) || TacticalVault.busy(player)) {
+			return;
+		}
+		if (!isMovingHorizontally(player, last)) {
+			return;
+		}
+		if (dev.g2xmc.skill.TenKit.keepsStaminaFull(player)) {
+			pool.stamina = pool.staminaMax;
+			return;
+		}
+		double cost = Math.max(0.0, SPRINT_COST_PER_SECOND
+				* (1.0 + channel(player, StatChannel.STAMINA_COST_PERCENT)) * seconds);
+		if (cost > 0.0) {
+			pool.stamina = Math.max(0.0, pool.stamina - cost);
+			pool.staminaReadyAt = now + staminaDelayTicks(player);
+		}
+		if (pool.stamina <= 0.0) {
+			SPRINT_EXHAUSTED.add(id);
+			player.setSprinting(false);
+		}
+	}
+
+	private static boolean isMovingHorizontally(ServerPlayer player, Vec3 last) {
+		if (player.getDeltaMovement().horizontalDistanceSqr() > 1.0E-4) {
+			return true;
+		}
+		if (last == null) {
+			return false;
+		}
+		double dx = player.getX() - last.x;
+		double dz = player.getZ() - last.z;
+		return dx * dx + dz * dz > 1.0E-4;
+	}
+
 	public static long staminaDelayTicks(ServerPlayer player) {
 		double percent = channel(player, StatChannel.STAMINA_RESET_DELAY_PERCENT);
 		double secondsDelta = GearBonus.value(player, 37) + channel(player, StatChannel.STAMINA_RESET_DELAY_FLAT);
@@ -418,6 +520,7 @@ public final class CombatResources {
 		pool.staminaMax = staminaCapacity(player);
 		pool.stamina = dev.g2xmc.skill.TenKit.keepsStaminaFull(player) ? pool.staminaMax
 				: Math.min(pool.stamina, pool.staminaMax);
+		tickSprint(player, pool, now, seconds);
 		boolean shieldActive = syncShield(player, pool);
 		if (shieldActive) {
 			pool.shieldMax = shieldCapacity(player);
@@ -510,6 +613,8 @@ public final class CombatResources {
 	 */
 	public static void refill(ServerPlayer player, boolean fresh) {
 		Pool pool = pool(player);
+		SPRINT_EXHAUSTED.remove(player.getUUID());
+		SPRINT_LAST_POS.remove(player.getUUID());
 		boolean shieldActive = syncShield(player, pool);
 		Carried carried = (!fresh && CombatSession.withinReentryCooldown(player))
 				? CARRIED.remove(player.getUUID())
@@ -570,6 +675,8 @@ public final class CombatResources {
 			speed.removeModifier(dev.g2xmc.G2xmc.id("pain/stun"));
 		}
 		STUNNED.remove(player.getUUID());
+		SPRINT_EXHAUSTED.remove(player.getUUID());
+		SPRINT_LAST_POS.remove(player.getUUID());
 		Pool pool = POOLS.get(player.getUUID());
 		if (pool != null && manual) {
 			CARRIED.put(player.getUUID(), new Carried(
@@ -580,6 +687,8 @@ public final class CombatResources {
 
 	public static int clear(UUID player) {
 		STUNNED.remove(player);
+		SPRINT_EXHAUSTED.remove(player);
+		SPRINT_LAST_POS.remove(player);
 		CARRIED.remove(player);
 		return POOLS.remove(player) == null ? 0 : 1;
 	}
@@ -588,6 +697,8 @@ public final class CombatResources {
 		int dropped = POOLS.size();
 		POOLS.clear();
 		STUNNED.clear();
+		SPRINT_EXHAUSTED.clear();
+		SPRINT_LAST_POS.clear();
 		CARRIED.clear();
 		return dropped;
 	}

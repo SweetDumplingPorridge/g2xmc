@@ -172,11 +172,13 @@ public final class SignalCompassItem extends Item {
 		}
 		SignalCompassState state = state(player);
 		BlockPos target = target(level, player.blockPosition(), state.exploring());
+		boolean approximate = state.exploring() && target == null;
+		if (approximate) target = SignalCompassData.data(level.getServer()).search.next(level, player.blockPosition());
 		SignalCompassPayload payload = new SignalCompassPayload(state.exploring(), target != null,
 				target == null ? 0 : target.getX(),
 				target == null ? 0 : target.getY(),
 				target == null ? 0 : target.getZ(),
-				level.dimension().identifier());
+				level.dimension().identifier(), approximate && target != null);
 		if (payload.equals(LAST_SENT.get(player.getUUID()))) {
 			return;
 		}

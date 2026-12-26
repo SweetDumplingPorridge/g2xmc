@@ -6,6 +6,7 @@ import dev.g2xmc.data.TalentDefinition;
 import dev.g2xmc.net.ProfileSync;
 import dev.g2xmc.net.TalentSyncPayload;
 import dev.g2xmc.progression.LevelCurve;
+import dev.g2xmc.skill.SkillProgression;
 import dev.g2xmc.talent.TalentProgression;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
@@ -50,6 +51,7 @@ public final class Progression {
 	/** Normalises, recomputes attributes and sends both snapshots. */
 	public static Snapshot publish(ServerPlayer player) {
 		PlayerProfile profile = Profiles.get(player);
+		SkillProgression.syncCampSkills(profile);
 		CharacterState state = profile.current();
 
 		List<TalentDefinition> granted = TalentProgression.grantAutoNodes(state);

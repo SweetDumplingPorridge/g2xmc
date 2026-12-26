@@ -107,60 +107,28 @@ public final class GrowthGameTest {
 	}
 
 	@GameTest(maxTicks = 80)
-	public void skillActionUsesExistingUnlockBillingTiersAndOwnership(GameTestHelper helper) {
+	public void skillActionNoLongerSpendsSkillPointsOrManuallyUnlocks(GameTestHelper helper) {
 		ServerPlayer player = fresh(helper);
 		try {
 			PlayerProfile profile = Profiles.get(player);
 			CharacterState state = profile.current();
-			helper.assertTrue(state.skillPoints == 2,
-					"precondition: fresh character starts with 2 skill points");
+			int points = state.skillPoints;
+			helper.assertTrue(points > 0,
+					"precondition: fresh character keeps its starting skill/talent points");
 
 			GrowthActions.Result active = GrowthActions.handle(player, request(player, "skill", "aya_active"));
-			helper.assertTrue(active == GrowthActions.Result.APPLIED,
-					"active skill unlock must succeed, got " + active);
-			helper.assertTrue(state.skillPoints == 1 && state.skillLevel("aya_active") == 1
-					&& Integer.valueOf(1).equals(state.paid.get("aya_active")),
-					"active unlock must spend one point and record its paid cost");
+			helper.assertTrue(active != GrowthActions.Result.APPLIED,
+					"manual active-skill point allocation must be refused, got " + active);
+			helper.assertTrue(state.skillPoints == points && state.skillLevel("aya_active") == 0
+					&& state.paid.isEmpty(),
+					"a refused active unlock must not spend points, unlock or record a paid cost");
 
-			GrowthActions.Result duplicate = GrowthActions.handle(player, request(player, "skill", "aya_active"));
-			helper.assertTrue(duplicate == GrowthActions.Result.LIMIT_REACHED,
-					"a second active unlock must be refused, got " + duplicate);
-			helper.assertTrue(state.skillPoints == 1 && state.skillLevel("aya_active") == 1,
-					"duplicate active unlock must not spend points");
-
-			GrowthActions.Result ult1 = GrowthActions.handle(player, request(player, "skill", "aya_ultimate"));
-			helper.assertTrue(ult1 == GrowthActions.Result.APPLIED && state.skillLevel("aya_ultimate") == 1,
-					"ultimate tier 1 must unlock");
-			helper.assertTrue(state.skillPoints == 0, "ultimate tier 1 must cost the last point");
-
-			GrowthActions.Result noPoints = GrowthActions.handle(player, request(player, "skill", "aya_ultimate"));
-			helper.assertTrue(noPoints == GrowthActions.Result.NO_POINTS,
-					"ultimate tier 2 without points must be refused, got " + noPoints);
-			helper.assertTrue(state.skillLevel("aya_ultimate") == 1, "refused tier must not change skill level");
-
-			state.skillPoints = 5;
-			GrowthActions.Result ult2 = GrowthActions.handle(player, request(player, "skill", "aya_ultimate"));
-			GrowthActions.Result ult3 = GrowthActions.handle(player, request(player, "skill", "aya_ultimate"));
-			helper.assertTrue(ult2 == GrowthActions.Result.APPLIED && ult3 == GrowthActions.Result.APPLIED
-					&& state.skillLevel("aya_ultimate") == 3,
-					"ultimate must reach tier 3 through two more unlocks");
-			helper.assertTrue(state.skillPoints == 3, "tiers 2 and 3 must each cost one point");
-
-			GrowthActions.Result capped = GrowthActions.handle(player, request(player, "skill", "aya_ultimate"));
-			helper.assertTrue(capped == GrowthActions.Result.LIMIT_REACHED,
-					"a fourth ultimate tier must be refused, got " + capped);
-			helper.assertTrue(state.skillPoints == 3 && state.skillLevel("aya_ultimate") == 3,
-					"a maxed skill must not spend points");
-
-			GrowthActions.Result foreign = GrowthActions.handle(player, request(player, "skill", "mmj_active"));
-			helper.assertTrue(foreign == GrowthActions.Result.NOT_OWNER,
-					"another character's skill must be refused, got " + foreign);
-			helper.assertTrue(state.skillPoints == 3 && state.skillLevel("mmj_active") == 0,
-					"a foreign skill must not change the active character");
-
-			GrowthActions.Result unknown = GrowthActions.handle(player, request(player, "skill", "not_a_skill"));
-			helper.assertTrue(unknown == GrowthActions.Result.INVALID_TARGET,
-					"an unknown skill must be refused, got " + unknown);
+			GrowthActions.Result ultimate = GrowthActions.handle(player, request(player, "skill", "aya_ultimate"));
+			helper.assertTrue(ultimate != GrowthActions.Result.APPLIED,
+					"manual ultimate-skill point allocation must be refused, got " + ultimate);
+			helper.assertTrue(state.skillPoints == points && state.skillLevel("aya_ultimate") == 0
+					&& state.paid.isEmpty(),
+					"a refused ultimate unlock must not spend points, unlock or record a paid cost");
 		} finally {
 			cleanup(player);
 		}
@@ -311,11 +279,13 @@ public final class GrowthGameTest {
 					"a successful stat action must publish one profile snapshot via Progression.publish");
 
 			MockConnection.drainOutbound(player);
+			int pointsBeforeSkill = state.skillPoints;
 			GrowthActions.Result skill = GrowthActions.handle(player,
 					new GrowthActionPayload("skill", "aya_active", "aya", ProfileSync.version(player)));
-			helper.assertTrue(skill == GrowthActions.Result.APPLIED, "fresh skill action must apply");
-			helper.assertTrue(countProfileSync(player) == 1,
-					"a successful skill unlock must publish once through SkillProgression.unlock");
+			helper.assertTrue(skill != GrowthActions.Result.APPLIED,
+					"fresh manual skill point allocation must be refused, got " + skill);
+			helper.assertTrue(state.skillPoints == pointsBeforeSkill && state.skillLevel("aya_active") == 0,
+					"a refused skill action must not spend skill points or unlock a skill");
 		} finally {
 			cleanup(player);
 		}

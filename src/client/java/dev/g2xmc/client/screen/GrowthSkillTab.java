@@ -12,7 +12,7 @@ import dev.g2xmc.data.SkillDefinition;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 
-/** Skill tab: active and ultimate actions of the current character with tiers and refusal reasons. */
+/** Read-only skill tab: shows the synced active and ultimate actions with their unlock rules and tiers. */
 final class GrowthSkillTab {
 	private static final int GAP = 4;
 	private static final int SCROLL_STEP = 24;
@@ -20,31 +20,12 @@ final class GrowthSkillTab {
 	private int scroll;
 	private int maxScroll;
 	private int contentHeight;
-	private final List<Hit> hits = new ArrayList<>();
-
-	private record Hit(String id, int x, int y, int w, int h, boolean enabled) {
-		boolean contains(double mx, double my) {
-			return mx >= x && mx < x + w && my >= y && my < y + h;
-		}
-	}
 
 	private record Line(String text, int color, int indent) {
 	}
 
-	private record CardLayout(String id, String name, String typeLabel, String levelLabel, String line2,
-			List<Line> bodyLines, String status, int statusColor, String buttonLabel, boolean canBuy,
-			int rowTop, int height) {
-	}
-
-	void reset() {
-		scroll = 0;
-		maxScroll = 0;
-		contentHeight = 0;
-		hits.clear();
-	}
-
-	void clearHits() {
-		hits.clear();
+	private record CardLayout(String name, String typeLabel, String levelLabel, String cooldown,
+			List<Line> bodyLines, String status, int statusColor, int rowTop, int height) {
 	}
 
 	void scroll(double dy, int viewHeight) {
@@ -53,7 +34,6 @@ final class GrowthSkillTab {
 		}
 		maxScroll = Math.max(0, contentHeight - viewHeight);
 		scroll = Math.max(0, Math.min(maxScroll, scroll - (int) Math.round(dy * SCROLL_STEP)));
-		hits.clear();
 	}
 
 	private static String seconds(int ticks) {
@@ -63,7 +43,7 @@ final class GrowthSkillTab {
 		return String.format(Locale.ROOT, "%.1f", ticks / 20.0);
 	}
 
-	private List<CardLayout> buildLayouts(Font font, int cardW, GrowthUi.Host host) {
+	private List<CardLayout> buildLayouts(Font font, int cardW) {
 		List<CardLayout> layouts = new ArrayList<>();
 		CharacterDefinition character = GameplayData.character(ClientProfile.active());
 		if (character == null) {
@@ -71,8 +51,6 @@ final class GrowthSkillTab {
 		}
 		int innerW = Math.max(20, cardW - 12);
 		Map<String, Integer> levels = ClientProfile.skills();
-		int points = ClientProfile.skillPoints();
-		String blocked = host.blockedReason();
 		int tierIndent = Math.max(12, font.width("III") + 4);
 
 		for (String skillId : character.skills()) {
@@ -86,7 +64,6 @@ final class GrowthSkillTab {
 			boolean ultimate = maxLevel > 1;
 			boolean ownerMatches = definition.owner().equals(character.id())
 					&& character.skills().contains(skillId);
-			int cost = Math.max(1, definition.skillPointCost());
 			String name = GrowthUi.skillName(definition);
 			String typeLabel = GrowthUi.tr(ultimate
 					? "growth.g2xmc.skill.type.ultimate"
@@ -95,7 +72,6 @@ final class GrowthSkillTab {
 			String cooldown = definition.cooldownTicks() > 0
 					? GrowthUi.tr("growth.g2xmc.skill.cooldown", seconds(definition.cooldownTicks()))
 					: GrowthUi.tr("growth.g2xmc.skill.no_cooldown");
-			String line2 = GrowthUi.tr("growth.g2xmc.skill.cost", cost) + "  ·  " + cooldown;
 
 			List<Line> body = new ArrayList<>();
 			for (String line : GrowthUi.wrap(font, GrowthUi.skillDescription(definition), innerW, 12)) {
@@ -107,6 +83,7 @@ final class GrowthSkillTab {
 					if (tierText.isEmpty()) {
 						continue;
 					}
+					tierText = "Lv." + dev.g2xmc.skill.SkillProgression.tierLevel(tier) + "  " + tierText;
 					String label = tier == 1 ? "I" : tier == 2 ? "II" : "III";
 					int color = tier <= shownLevel ? GrowthUi.COLOR_TEXT
 							: tier == shownLevel + 1 ? GrowthUi.COLOR_CYAN : GrowthUi.COLOR_DIM;
@@ -125,53 +102,42 @@ final class GrowthSkillTab {
 				}
 			}
 
-			String actionLabel = shownLevel == 0
-					? GrowthUi.tr("growth.g2xmc.skill.learn")
-					: GrowthUi.tr("growth.g2xmc.skill.upgrade");
 			String status;
 			int statusColor;
-			String buttonLabel;
-			boolean canBuy = false;
 			if (!ownerMatches) {
 				status = GrowthUi.tr("growth.g2xmc.reason.not_owner");
 				statusColor = GrowthUi.COLOR_RED;
-				buttonLabel = GrowthUi.tr("growth.g2xmc.skill.blocked");
-			} else if (shownLevel >= maxLevel) {
-				status = GrowthUi.tr(ultimate
-						? "growth.g2xmc.reason.maxed"
-						: "growth.g2xmc.reason.unlocked");
+			} else if (ultimate) {
+				if (shownLevel >= maxLevel) {
+					status = GrowthUi.tr("growth.g2xmc.reason.maxed");
+					statusColor = GrowthUi.COLOR_CYAN;
+				} else if (shownLevel > 0) {
+					status = GrowthUi.tr("growth.g2xmc.reason.unlocked");
+					statusColor = GrowthUi.COLOR_CYAN;
+				} else {
+					status = GrowthUi.tr("growth.g2xmc.skill.ultimate_auto", dev.g2xmc.skill.SkillProgression.tierLevel(1));
+					statusColor = GrowthUi.COLOR_DIM;
+				}
+			} else if (shownLevel > 0) {
+				status = GrowthUi.tr("growth.g2xmc.reason.unlocked");
 				statusColor = GrowthUi.COLOR_CYAN;
-				buttonLabel = status;
-			} else if (blocked != null) {
-				status = blocked;
-				statusColor = GrowthUi.COLOR_RED;
-				buttonLabel = actionLabel;
-			} else if (points < cost) {
-				status = GrowthUi.tr("growth.g2xmc.reason.no_points");
-				statusColor = GrowthUi.COLOR_RED;
-				buttonLabel = actionLabel;
 			} else {
-				status = GrowthUi.tr(shownLevel == 0
-						? "growth.g2xmc.reason.available"
-						: "growth.g2xmc.reason.upgrade");
-				statusColor = GrowthUi.COLOR_GREEN;
-				buttonLabel = actionLabel;
-				canBuy = true;
+				status = GrowthUi.tr("growth.g2xmc.skill.active_auto");
+				statusColor = GrowthUi.COLOR_DIM;
 			}
 
 			int rowTop = 26 + body.size() * GrowthUi.LINE_HEIGHT + 2;
-			int height = rowTop + 16 + 4;
-			layouts.add(new CardLayout(skillId, name, typeLabel, levelLabel, line2, body,
-					status, statusColor, buttonLabel, canBuy, rowTop, height));
+			int height = rowTop + 12;
+			layouts.add(new CardLayout(name, typeLabel, levelLabel, cooldown, body,
+					status, statusColor, rowTop, height));
 		}
 		return layouts;
 	}
 
 	void render(GuiGraphicsExtractor graphics, Font font, int x, int y, int width, int height,
-			int mouseX, int mouseY, GrowthUi.Host host) {
-		hits.clear();
+			int mouseX, int mouseY) {
 		int cardW = Math.max(32, width - 8);
-		List<CardLayout> layouts = buildLayouts(font, cardW, host);
+		List<CardLayout> layouts = buildLayouts(font, cardW);
 		int content = 0;
 		for (int i = 0; i < layouts.size(); i++) {
 			content += layouts.get(i).height() + (i + 1 < layouts.size() ? GAP : 0);
@@ -184,7 +150,6 @@ final class GrowthSkillTab {
 		int cursor = y - scroll;
 		int innerX = x + 6;
 		int innerW = Math.max(20, cardW - 12);
-		int buttonW = Math.min(64, Math.max(24, innerW - 8));
 
 		for (CardLayout card : layouts) {
 			int cardTop = cursor;
@@ -207,7 +172,7 @@ final class GrowthSkillTab {
 			GrowthUi.text(graphics, font, card.levelLabel(),
 					x + cardW - 6 - font.width(card.levelLabel()), cardTop + 4, clipTop, clipBottom,
 					GrowthUi.COLOR_TEXT, false);
-			GrowthUi.text(graphics, font, GrowthUi.fit(font, card.line2(), innerW), innerX, cardTop + 15,
+			GrowthUi.text(graphics, font, GrowthUi.fit(font, card.cooldown(), innerW), innerX, cardTop + 15,
 					clipTop, clipBottom, GrowthUi.COLOR_DIM, false);
 
 			int lineY = cardTop + 26;
@@ -218,33 +183,11 @@ final class GrowthSkillTab {
 			}
 
 			int rowTop = cardTop + card.rowTop();
-			String statusText = GrowthUi.fit(font, card.status(), Math.max(0, innerW - buttonW - 6));
-			GrowthUi.text(graphics, font, statusText, innerX, rowTop + 4, clipTop, clipBottom,
+			String statusText = GrowthUi.fit(font, card.status(), innerW);
+			GrowthUi.text(graphics, font, statusText, innerX, rowTop + 2, clipTop, clipBottom,
 					card.statusColor(), false);
-			int buttonX = x + cardW - 6 - buttonW;
-			boolean hoveredButton = mouseX >= buttonX && mouseX < buttonX + buttonW
-					&& mouseY >= rowTop && mouseY < rowTop + 16;
-			GrowthUi.button(graphics, font, card.buttonLabel(), buttonX, rowTop, buttonW, 16,
-					clipTop, clipBottom, card.canBuy(), hoveredButton);
-			hits.add(new Hit(card.id(), buttonX, rowTop, buttonW, 16, card.canBuy()));
 		}
 
 		GrowthUi.scrollbar(graphics, x + width - 4, y, y + height, scroll, content, height);
-	}
-
-	boolean click(double mx, double my, GrowthUi.Host host, int viewX, int viewY, int viewW, int viewH) {
-		if (my < viewY || my >= viewY + viewH || mx < viewX || mx >= viewX + viewW) {
-			return false;
-		}
-		for (Hit hit : hits) {
-			if (!hit.contains(mx, my)) {
-				continue;
-			}
-			if (hit.enabled()) {
-				host.sendGrowth("skill", hit.id());
-			}
-			return true;
-		}
-		return false;
 	}
 }

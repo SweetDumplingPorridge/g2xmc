@@ -184,6 +184,9 @@ public final class QuickMelee {
 			player.sendOverlayMessage(Component.literal("不在战斗模式"));
 			return false;
 		}
+		if (ActionGate.actionsLocked(player)) {
+			return false;
+		}
 		if (Downed.isDowned(player) || CombatResources.isStunned(player)) {
 			return false;
 		}

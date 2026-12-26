@@ -245,7 +245,7 @@ public class TalentScreen extends Screen implements GrowthUi.Host {
 			case TALENTS -> renderTalent(graphics, cx, cy, cw, ch, mouseX, mouseY);
 			case CHARACTER -> characterTab.render(graphics, this.font, cx, cy, cw, ch, mouseX, mouseY);
 			case STATS -> statTab.render(graphics, this.font, cx, cy, cw, ch, mouseX, mouseY, this);
-			case SKILLS -> skillTab.render(graphics, this.font, cx, cy, cw, ch, mouseX, mouseY, this);
+			case SKILLS -> skillTab.render(graphics, this.font, cx, cy, cw, ch, mouseX, mouseY);
 		}
 		if (confirmTarget != null) {
 			renderConfirm(graphics, mouseX, mouseY);
@@ -311,7 +311,7 @@ public class TalentScreen extends Screen implements GrowthUi.Host {
 			case TALENTS -> tr("talent.g2xmc.footer", points);
 			case CHARACTER -> tr("growth.g2xmc.character.current", GrowthUi.characterName(ClientProfile.active()));
 			case STATS -> tr("growth.g2xmc.points.stat", ClientProfile.statePoints());
-			case SKILLS -> tr("growth.g2xmc.points.skill", ClientProfile.skillPoints());
+			case SKILLS -> tr("growth.g2xmc.skill.readonly");
 		};
 	}
 
@@ -460,7 +460,6 @@ public class TalentScreen extends Screen implements GrowthUi.Host {
 				tab = selected;
 				characterTab.clearHits();
 				statTab.clearHits();
-				skillTab.clearHits();
 			}
 			return true;
 		}
@@ -472,8 +471,7 @@ public class TalentScreen extends Screen implements GrowthUi.Host {
 					contentX(), contentY(), contentW(), contentH());
 			case STATS -> statTab.click(event.x(), event.y(), this,
 					contentX(), contentY(), contentW(), contentH());
-			case SKILLS -> skillTab.click(event.x(), event.y(), this,
-					contentX(), contentY(), contentW(), contentH());
+			case SKILLS -> { }
 			case TALENTS -> clickTalent(event.x(), event.y());
 		}
 		return true;

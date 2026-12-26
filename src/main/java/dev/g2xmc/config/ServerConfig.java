@@ -46,8 +46,8 @@ import net.fabricmc.loader.api.FabricLoader;
  * {@code combat} ({@code downed}/{@code session}/{@code roll}/{@code aim}/
  * {@code swap}/{@code eating}/{@code backpack}/{@code resources}/{@code damage}/
  * {@code melee}/{@code recoil}/{@code dangerZone}) modules; the remaining combat
- * parameters (the currently unused {@code SPRINT_COST_PER_SECOND}) are
- * intentionally not migrated yet.
+ * parameters (such as {@code SPRINT_COST_PER_SECOND}) are intentionally not
+ * migrated yet.
  *
  * <p><b>Missing and illegal values.</b> A missing file, missing module or
  * missing key silently means "use the default", so an empty or partial file
@@ -305,6 +305,10 @@ public final class ServerConfig {
 				combatDefaults.roll().slideSpeed(), 0.0, 4.0);
 		int rollCooldownTicks = readBoundedInt(roll, "cooldownTicks",
 				"combat.roll.cooldownTicks", combatDefaults.roll().cooldownTicks(), 1, 240);
+		int rollTicks = readBoundedInt(roll, "rollTicks", "combat.roll.rollTicks",
+				combatDefaults.roll().rollTicks(), 1, 100);
+		int slideTicks = readBoundedInt(roll, "slideTicks", "combat.roll.slideTicks",
+				combatDefaults.roll().slideTicks(), 1, 100);
 		int aimRaiseTicks = readBoundedInt(aim, "raiseTicks", "combat.aim.raiseTicks",
 				combatDefaults.aim().raiseTicks(), 1, 100);
 		double aimStillSpeedSqr = readBoundedDouble(aim, "stillSpeedSqr",
@@ -384,7 +388,7 @@ public final class ServerConfig {
 				new Combat.Session(reentryCooldownTicks, exitRegenWindowTicks,
 						minHungerFraction, fullHunger),
 				new Combat.Roll(rollInvulnerableTicks, slideInvulnerableTicks, rollSpeed,
-						slideSpeed, rollCooldownTicks),
+						slideSpeed, rollCooldownTicks, rollTicks, slideTicks),
 				new Combat.Aim(aimRaiseTicks, aimStillSpeedSqr),
 				new Combat.Swap(swapBaseTicks),
 				new Combat.Eating(eatingRequestTtlTicks,
@@ -575,7 +579,8 @@ public final class ServerConfig {
 						+ "combat.session.minHungerFraction={} combat.session.fullHunger={} "
 						+ "combat.roll.invulnerableTicks={} combat.roll.slideInvulnerableTicks={} "
 						+ "combat.roll.speed={} combat.roll.slideSpeed={} "
-						+ "combat.roll.cooldownTicks={} combat.aim.raiseTicks={} "
+						+ "combat.roll.cooldownTicks={} combat.roll.rollTicks={} "
+						+ "combat.roll.slideTicks={} combat.aim.raiseTicks={} "
 						+ "combat.aim.stillSpeedSqr={} combat.swap.baseTicks={} "
 						+ "combat.eating.requestTtlTicks={} combat.backpack.sessionTicks={} "
 						+ "combat.resources.baseStamina={} combat.resources.staminaRegenPerSecond={} "
@@ -601,7 +606,8 @@ public final class ServerConfig {
 				s.reentryCooldownTicks(), s.exitRegenWindowTicks(),
 				s.minHungerFraction(), s.fullHunger(),
 				r.invulnerableTicks(), r.slideInvulnerableTicks(), r.speed(), r.slideSpeed(),
-				r.cooldownTicks(), a.raiseTicks(), a.stillSpeedSqr(), w.baseTicks(),
+				r.cooldownTicks(), r.rollTicks(), r.slideTicks(), a.raiseTicks(),
+				a.stillSpeedSqr(), w.baseTicks(),
 				e.requestTtlTicks(), p.sessionTicks(),
 				res.baseStamina(), res.staminaRegenPerSecond(), res.baseStaminaDelaySeconds(),
 				res.rollCost(), res.slideCost(), res.shieldRegenPerSecond(),
@@ -726,13 +732,15 @@ public final class ServerConfig {
 
 		/** The {@code combat.roll} sub-module (D104). */
 		public record Roll(int invulnerableTicks, int slideInvulnerableTicks, double speed,
-				double slideSpeed, int cooldownTicks) {
+				double slideSpeed, int cooldownTicks, int rollTicks, int slideTicks) {
 			public static final Roll DEFAULTS = new Roll(
 					dev.g2xmc.combat.CombatRoll.ROLL_INVULNERABLE_TICKS,
 					dev.g2xmc.combat.CombatRoll.SLIDE_INVULNERABLE_TICKS,
 					dev.g2xmc.combat.CombatRoll.ROLL_SPEED,
 					dev.g2xmc.combat.CombatRoll.SLIDE_SPEED,
-					dev.g2xmc.combat.CombatRoll.COOLDOWN_TICKS);
+					dev.g2xmc.combat.CombatRoll.COOLDOWN_TICKS,
+					dev.g2xmc.combat.CombatRoll.ROLL_TICKS,
+					dev.g2xmc.combat.CombatRoll.SLIDE_TICKS);
 
 			public Roll {
 				if (invulnerableTicks < 0 || invulnerableTicks > 100) {
@@ -756,6 +764,14 @@ public final class ServerConfig {
 				if (cooldownTicks < 1 || cooldownTicks > 240) {
 					throw new IllegalArgumentException(
 							"combat.roll.cooldownTicks out of range [1, 240]: " + cooldownTicks);
+				}
+				if (rollTicks < 1 || rollTicks > 100) {
+					throw new IllegalArgumentException(
+							"combat.roll.rollTicks out of range [1, 100]: " + rollTicks);
+				}
+				if (slideTicks < 1 || slideTicks > 100) {
+					throw new IllegalArgumentException(
+							"combat.roll.slideTicks out of range [1, 100]: " + slideTicks);
 				}
 			}
 		}

@@ -5,6 +5,7 @@ import java.util.Map;
 import java.util.UUID;
 
 import dev.g2xmc.config.ServerConfig;
+import dev.g2xmc.net.MotionCuePayload;
 import dev.g2xmc.player.CharacterState;
 import dev.g2xmc.player.EffectiveStats;
 import dev.g2xmc.player.Profiles;
@@ -146,9 +147,14 @@ public final class WeaponSwap {
 		var action = new Reload(gun, dev.g2xmc.player.Profiles.get(player).active, ticks, Downed.isDowned(player));
 		if (!action.valid(player, slot)) return;
 		if (ticks <= 0) {
-			WeaponSlots.reload(player, slot);
+			if (WeaponSlots.reload(player, slot)) {
+				WeaponSounds.reload(player, gun.model());
+				MotionCuePayload.send(player, MotionCuePayload.RELOAD, ticks);
+			}
 		} else {
 			draw.reload = action;
+			WeaponSounds.reload(player, gun.model());
+			MotionCuePayload.send(player, MotionCuePayload.RELOAD, ticks);
 			player.sendOverlayMessage(net.minecraft.network.chat.Component.literal("换弹中 " + ticks / 20.0 + " s"));
 		}
 	}

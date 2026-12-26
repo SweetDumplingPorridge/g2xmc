@@ -4,6 +4,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
 
+import dev.g2xmc.combat.CombatRoll;
 import dev.g2xmc.combat.CombatState;
 import dev.g2xmc.combat.DamageKind;
 import dev.g2xmc.combat.G2Armor;
@@ -37,6 +38,9 @@ public abstract class EnvironmentDamageMixin {
 				* dev.g2xmc.combat.DamagePipeline.incomingDamageMultiplier(player);
 		if (source.is(net.minecraft.world.damagesource.DamageTypes.FALL)) {
 			multiplier *= G2Armor.fallDamageMultiplier(player);
+			if (dev.g2xmc.skill.AyaKit.finishAirLanding(player) || CombatRoll.land(player, false)) {
+				multiplier *= CombatRoll.landingDamageMultiplier();
+			}
 		}
 		return (float) (amount * multiplier);
 	}

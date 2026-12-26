@@ -51,6 +51,7 @@ public final class WeaponActions {
 		if (gun == null || gun.isEmpty() || def == null || !gun.model().equals(def.id())) return false;
 		if (!sameGunInSlot(player, gun, slot)) return false;
 		if (EmergencyTreatment.busy(player) || CombatEating.isEating(player)) return false;
+		if (CombatState.isActive(player.getUUID()) && ActionGate.actionsLocked(player)) return false;
 		// A staggered player (full pain bar) cannot fire until it drains. Checked
 		// here because this is the single fire implementation.
 		if (CombatState.isActive(player.getUUID()) && CombatResources.isStunned(player)) {
@@ -82,7 +83,10 @@ public final class WeaponActions {
 			player.sendOverlayMessage(Component.literal("弹匣 " + (rounds - 1) + "/" + capacity));
 		}
 
-		if (camera) return true;
+		if (camera) {
+			if (CombatState.isActive(player.getUUID())) Recoil.apply(player, effects.recoil(mc));
+			return true;
+		}
 		PlayerProfile profile = Profiles.get(player);
 		CharacterState state = profile.current();
 		// Gun damage comes from the INT channel in stats.json (INT is the gun stat;
@@ -105,14 +109,16 @@ public final class WeaponActions {
 				dev.g2xmc.stats.StatMath.channel(stats, dev.g2xmc.stats.StatChannel.GUN_RANGE_PERCENT)
 						+ dev.g2xmc.talent.TalentModifiers.value(state,
 								dev.g2xmc.stats.StatChannel.GUN_RANGE_PERCENT));
+		double baseRange = range * effects.rangeScaleWithGear(player);
 
 		// Resolve the cartridge and part modifiers after base stats. The separate
 		// acoustic multiplier remains visible in the noise diagnostic.
 		var ammo = WeaponReserve.active(gun);
-		Hitscan.fire(player, finalDamage * ammoDamage(player, ammo) * (float) effects.damageScale(),
-				range * effects.rangeScaleWithGear(player), mc.noise() * effects.noiseScale(), attachments.noiseMultiplier(), spread * effects.spreadScale(),
+		Hitscan.fireWithFalloff(player, finalDamage * ammoDamage(player, ammo) * (float) effects.damageScale(),
+				baseRange, mc.noise() * effects.noiseScale(), attachments.noiseMultiplier(), spread * effects.spreadScale(),
 				ammo == AmmoKind.AP ? 1.0 : ammo == AmmoKind.HP ? 0.0 : mc.armourPierce(), ammo, effects.critChanceBonus(),
 				effects.critDamage() + ShootingPassives.critDamageBonus(player, attachments));
+		WeaponSounds.shot(player, def.id());
 		// The kick is applied after the shot so the round uses the aim the player
 		// had when the trigger was pulled.
 		if (CombatState.isActive(player.getUUID())) {
@@ -165,6 +171,7 @@ public final class WeaponActions {
 		if (gun == null || gun.isEmpty() || def == null || !gun.model().equals(def.id())) return false;
 		if (!sameGunInSlot(player, gun, slot)) return false;
 		if (EmergencyTreatment.busy(player) || CombatEating.isEating(player)) return false;
+		if (CombatState.isActive(player.getUUID()) && ActionGate.actionsLocked(player)) return false;
 		WeaponDefinition.Mc mc = def.mc();
 		var effects = AttachmentEffects.resolve(player, def.id(), WeaponAttachments.of(gun));
 		if (ExclusiveSidearms.REVOLVE.equals(def.id()) || (ExclusiveSidearms.CAMERA.equals(def.id())
@@ -188,7 +195,6 @@ public final class WeaponActions {
 		if (!topUp(player, gun, def, slot)) {
 			return false;
 		}
-		level.playSound(null, player.blockPosition(), SoundEvents.ITEM_PICKUP, SoundSource.PLAYERS, 0.7f, 0.8f);
 		// The same bus entry as a shot (S5, D94), with the factor left at exactly 1.0:
 		// a muzzle suppressor quiets the report of a shot, not the magazine going in.
 		// The reload is therefore *not* suppressed in this slice — recorded as DEFERRED

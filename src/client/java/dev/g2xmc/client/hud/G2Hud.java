@@ -36,6 +36,12 @@ public final class G2Hud implements HudElement {
 	private static final int MINT = 0xFF76B6B4;
 	private static final int RED = 0xFFC86566;
 	private static final int EDGE = 0xFF7C8996;
+	private static final int AMBER = 0xFFFFB454;
+	private static final int HOLO_BACK = 0x890B1016;
+	private static final int HOLO_BACK_TOP = 0x610F161E;
+	private static final int HOLO_EDGE_FAINT = 0x66FFB454;
+	private static final int TACTICAL_BACK = 0xA60C1219;
+	private static final int TACTICAL_EDGE = 0x99C9A15A;
 	private static final int XP_FILL = 0xFF7CCF7A;
 	private static final int XP_BG = 0xCC10161C;
 	private static final int XP_LEVEL = 0xFF80FF20;
@@ -55,10 +61,20 @@ public final class G2Hud implements HudElement {
 
 	private final FieldWeaponStrip weaponStrip = new FieldWeaponStrip();
 
+	private double motionX;
+	private double motionY;
+	private double motionVx;
+	private double motionVy;
+	private float lastViewYaw;
+	private float lastViewPitch;
+	private long lastMotionNanos;
+	private boolean motionPrimed;
+
 	/** Uses the same level tick as the skill HUD; visual state never affects combat. */
 	public void tickWeaponSelection(Minecraft minecraft) {
 		if (minecraft.player == null || minecraft.level == null || !CombatHudState.combatMode(minecraft)) {
 			weaponStrip.clear();
+			resetMotion();
 			return;
 		}
 		int slot = ClientCombat.activeSlot();
@@ -68,6 +84,50 @@ public final class G2Hud implements HudElement {
 
 	public void resetWeaponSelection() {
 		weaponStrip.clear();
+		resetMotion();
+	}
+
+	private void resetMotion() {
+		motionX = 0.0;
+		motionY = 0.0;
+		motionVx = 0.0;
+		motionVy = 0.0;
+		motionPrimed = false;
+	}
+
+	private FieldHudLayout.Motion updateMotion(Minecraft minecraft) {
+		if (minecraft.player == null) {
+			resetMotion();
+			return FieldHudLayout.Motion.ZERO;
+		}
+		long now = System.nanoTime();
+		float yaw = minecraft.player.getYRot();
+		float pitch = minecraft.player.getXRot();
+		if (!motionPrimed || now - lastMotionNanos > 250_000_000L) {
+			motionPrimed = true;
+			lastViewYaw = yaw;
+			lastViewPitch = pitch;
+			lastMotionNanos = now;
+			motionX = 0.0;
+			motionY = 0.0;
+			motionVx = 0.0;
+			motionVy = 0.0;
+			return FieldHudLayout.Motion.ZERO;
+		}
+		double seconds = (now - lastMotionNanos) / 1_000_000_000.0;
+		double deltaYaw = FieldHudLayout.wrapDegrees(yaw - lastViewYaw);
+		double deltaPitch = pitch - lastViewPitch;
+		lastViewYaw = yaw;
+		lastViewPitch = pitch;
+		lastMotionNanos = now;
+		FieldHudLayout.Motion next = FieldHudLayout.settleMotion(
+				new FieldHudLayout.Motion(motionX, motionY, motionVx, motionVy),
+				deltaYaw, deltaPitch, seconds);
+		motionX = next.x();
+		motionY = next.y();
+		motionVx = next.velocityX();
+		motionVy = next.velocityY();
+		return next;
 	}
 
 	@Override
@@ -92,11 +152,19 @@ public final class G2Hud implements HudElement {
 			if (!CombatHudState.visible(minecraft, width, height)) {
 				return;
 			}
+			FieldHudLayout.Motion motion = updateMotion(minecraft);
 			String id = ClientProfile.active();
 			Characters.Def operator = Characters.exists(id) ? Characters.of(id) : null;
-			renderCombat(graphics, font, width, height, operator,
-					inventoryReadout(minecraft.player.getInventory()), worldMinute(minecraft.level), minecraft);
+			// Scale the panel independently of the game's physical window at high GUI scales.
+			float scale = width < 560 && height >= 160 ? Math.max(.44f, width / 600f) : 1f;
+			graphics.pose().pushMatrix();
+			graphics.pose().scale(scale, scale);
+			renderCombat(graphics, font, Math.round(width / scale), Math.round(height / scale), operator,
+					inventoryReadout(minecraft.player.getInventory()), worldMinute(minecraft.level),
+					minecraft, motion);
+			graphics.pose().popMatrix();
 		} else {
+			resetMotion();
 			renderSkills(graphics, font, height);
 		}
 	}
@@ -123,25 +191,65 @@ public final class G2Hud implements HudElement {
 
 	/** Uses combat sync for weapons and vanilla client HP, not an inferred combat-resource pool. */
 	private void renderCombat(GuiGraphicsExtractor g, Font font, int width, int height,
-			Characters.Def operator, String backpack, int minuteOfDay, Minecraft minecraft) {
+			Characters.Def operator, String backpack, int minuteOfDay, Minecraft minecraft,
+			FieldHudLayout.Motion motion) {
 		if (!FieldHudLayout.canRender(width, height)) {
 			return;
 		}
 		boolean split = FieldHudLayout.split(width);
-		boolean wide = FieldHudLayout.wide(width, height);
+		boolean thirdPerson = !dev.g2xmc.client.ShoulderCamera.firstPerson();
+		FieldHudLayout.Holo holo = FieldHudLayout.holo(width, height, motion.x(), motion.y());
+		boolean floating = holo.floating();
+		if (thirdPerson && minecraft.gui.screen() == null) {
+			int cx = width / 2, cy = height / 2;
+			for (int side : new int[]{-1, 1}) {
+				g.fill(cx + side * 6 - 2, cy, cx + side * 6 + 2, cy + 1, INK);
+				g.fill(cx, cy + side * 6 - 2, cx + 1, cy + side * 6 + 2, INK);
+			}
+			g.fill(cx - 1, cy - 1, cx + 2, cy + 2, AMBER);
+		}
+		boolean wide = FieldHudLayout.wide(width, height) && !floating;
 		boolean showDial = FieldHudLayout.showDial(
-				minecraft.options.getCameraType().isFirstPerson(), width, height);
+				dev.g2xmc.client.ShoulderCamera.firstPerson(), width, height);
 		int margin = 10;
-		int panelWidth = FieldHudLayout.panelWidth(width, height);
-		int x = FieldHudLayout.panelX(width, height);
-		int y = FieldHudLayout.panelY(width, height);
+		int panelWidth = floating ? holo.panelWidth() : FieldHudLayout.panelWidth(width, height);
+		int x = floating ? holo.panelX() : FieldHudLayout.panelX(width, height);
+		int y = floating ? holo.panelY() : FieldHudLayout.panelY(width, height);
 		int dialBaseline = FieldHudLayout.dialBaseline(width, height);
+		if (floating && !thirdPerson) {
+			// Keep both the sight line and the right-hand weapon silhouette clear.
+			x = Math.max(14, width / 12 + (int) Math.round(motion.x()));
+			y = Math.clamp(height * 56 / 100 + (int) Math.round(motion.y()), 60, height - 124);
+		} else if (floating && dev.g2xmc.client.ShoulderCamera.left()) {
+			x = width - x - panelWidth;
+		}
+		int railX = FieldHudLayout.railX(x, panelWidth);
+		int railWidth = floating ? holo.railWidth() : FieldHudLayout.railWidth(x, panelWidth);
+		int railY = y + 20;
+		boolean shieldEnabled = ClientCombat.shieldEnabled();
+		var player = minecraft.player;
+		FieldStatusInstrument.Vitals vitals = new FieldStatusInstrument.Vitals(
+				player.getHealth(), player.getMaxHealth(), player.getAbsorptionAmount(),
+				player.hasEffect(MobEffects.POISON), player.hasEffect(MobEffects.WITHER));
+		FieldStatusInstrument.Hunger hunger = new FieldStatusInstrument.Hunger(
+				player.getFoodData().getFoodLevel(), player.getFoodData().getSaturationLevel(),
+				player.hasEffect(MobEffects.HUNGER));
+		FieldHudLayout.Instrument instrument = FieldHudLayout.instrument(railY, wide, shieldEnabled);
+		FieldHudLayout.Xp xp = floating
+				? FieldHudLayout.xpUnderPanel(x, panelWidth, instrument.bottom())
+				: FieldHudLayout.xp(width, height, instrument.bottom());
+		if (floating) {
+			drawHoloFrame(g, x, y, panelWidth, xp.bottom());
+		} else {
+			drawTacticalBacking(g, width, height, split, wide, x, y, panelWidth,
+					instrument.bottom(), xp.bottom());
+		}
 
 		if (wide) {
 			renderBridge(g, width, dialBaseline, showDial);
 		}
 		String name = operator == null ? "—" : operator.display();
-		if (split) {
+		if (split && !floating) {
 			int portraitY = wide ? height * 65 / 100 - 3 : y + 21;
 			renderOperator(g, font, operator, name, wide ? width * 4 / 100 : margin, portraitY, wide);
 		} else {
@@ -161,13 +269,12 @@ public final class G2Hud implements HudElement {
 		int capacity = drawn ? ClientCombat.capacity(slot) : 0;
 		int rounds = drawn ? Math.max(0, ClientCombat.magazines(slot)) : 0;
 		String mode = !drawn ? (equipped ? "收起" : "无装备") : ClientCombat.isAiming() ? "瞄准" : "战斗";
-		int accent = !drawn ? EDGE : capacity > 0 && rounds == 0 ? RED : GOLD;
+		int accent = !drawn ? EDGE : capacity > 0 && rounds == 0 ? RED : AMBER;
 		g.text(font, "战术 / " + mode, x, y, accent == EDGE ? DIM : accent, true);
 		String title = drawn ? weapon : equipped ? "武器已收起" : "武器槽为空";
 		g.text(font, fit(font, title, panelWidth - 3), x, y + 11, INK, true);
 
 		// Ammunition uses its own three-line instrument, outside the resource face.
-		int railX = FieldHudLayout.railX(x, panelWidth);
 		int ammoX = x + 1;
 		int ammoWidth = railX - ammoX - 4;
 		if (capacity > 0) {
@@ -187,27 +294,78 @@ public final class G2Hud implements HudElement {
 			g.text(font, status, ammoX, y + 32, DIM, true);
 		}
 
-		int railY = y + 20;
-		int railWidth = FieldHudLayout.railWidth(x, panelWidth);
-		boolean shieldEnabled = ClientCombat.shieldEnabled();
-		var player = minecraft.player;
-		FieldStatusInstrument.Vitals vitals = new FieldStatusInstrument.Vitals(
-				player.getHealth(), player.getMaxHealth(), player.getAbsorptionAmount(),
-				player.hasEffect(MobEffects.POISON), player.hasEffect(MobEffects.WITHER));
-		FieldStatusInstrument.Hunger hunger = new FieldStatusInstrument.Hunger(
-				player.getFoodData().getFoodLevel(), player.getFoodData().getSaturationLevel(),
-				player.hasEffect(MobEffects.HUNGER));
-		FieldHudLayout.Instrument instrument = FieldHudLayout.instrument(railY, wide, shieldEnabled);
 		FieldStatusInstrument.render(g, font, railX, railY, railWidth, vitals,
 				ClientCombat.stamina(), ClientCombat.staminaMax(), shieldEnabled, ClientCombat.shield(),
 				hunger, backpack, minuteOfDay, wide);
-		FieldHudLayout.Xp xp = FieldHudLayout.xp(width, height, instrument.bottom());
 		renderExperience(g, font, xp, player.experienceProgress, player.experienceLevel);
 		// Keep a small right margin; at 624 px the strip was flush with the edge.
 		weaponStrip.render(g, font, width - 4, height, y, wide);
 		if (showDial) {
 			renderSkillDial(g, font, operator, width / 2, dialBaseline);
 		}
+	}
+
+	private static void drawHoloFrame(GuiGraphicsExtractor g, int x, int y, int width, int xpBottom) {
+		int left = x - 4;
+		int top = y - 29;
+		int right = x + width + 4;
+		int bottom = xpBottom + 4;
+		g.fill(left + 3, top, right - 3, top + 3, HOLO_BACK);
+		g.fill(left + 3, bottom - 3, right - 3, bottom, HOLO_BACK);
+		g.fill(left, top + 3, right, bottom - 3, HOLO_BACK);
+		g.fill(left + 3, top, right - 3, y - 4, HOLO_BACK_TOP);
+		g.fill(left + 3, y - 4, right - 3, y - 3, HOLO_EDGE_FAINT);
+		g.fill(left + 4, top, right - 4, top + 1, AMBER);
+		g.fill(left, top + 3, left + 1, bottom - 3, HOLO_EDGE_FAINT);
+		bracket(g, left + 1, top + 1, 1, 1, 12, AMBER);
+		bracket(g, right - 2, top + 1, -1, 1, 12, AMBER);
+		bracket(g, left + 1, bottom - 2, 1, -1, 8, HOLO_EDGE_FAINT);
+		bracket(g, right - 2, bottom - 2, -1, -1, 8, HOLO_EDGE_FAINT);
+		g.fill(right - 1, y + 8, right, y + 17, AMBER);
+		g.fill(right - 1, y + 21, right, y + 27, HOLO_EDGE_FAINT);
+		g.fill(left - 2, y + 12, left, y + 24, AMBER);
+	}
+
+	private static void drawTacticalBacking(GuiGraphicsExtractor g, int width, int height, boolean split,
+			boolean wide, int x, int y, int panelWidth, int instrumentBottom, int xpBottom) {
+		if (split) {
+			int portraitX = wide ? width * 4 / 100 : 10;
+			int portraitY = wide ? height * 65 / 100 - 3 : y + 21;
+			int left = Math.max(0, portraitX - 3);
+			int right = Math.min(portraitX + (wide ? 154 : 122), x - 5);
+			if (right - left >= 96) {
+				drawTacticalPlate(g, left, portraitY - 3, right, portraitY + (wide ? 88 : 60), true);
+			}
+		} else {
+			drawTacticalPlate(g, Math.max(0, x - 4), Math.max(0, y - 28),
+					Math.min(width, x + panelWidth + 4), Math.max(0, y - 4), false);
+		}
+		int bottom = Math.min(height, Math.max(instrumentBottom, xpBottom) + 4);
+		drawTacticalPlate(g, Math.max(0, x - 4), Math.max(0, y - 5),
+				Math.min(width, x + panelWidth + 4), bottom, true);
+	}
+
+	private static void drawTacticalPlate(GuiGraphicsExtractor g, int left, int top, int right, int bottom,
+			boolean accent) {
+		if (right - left < 4 || bottom - top < 4) {
+			return;
+		}
+		g.fill(left + 2, top, right - 2, bottom, TACTICAL_BACK);
+		g.fill(left, top + 2, right, bottom - 2, TACTICAL_BACK);
+		g.fill(left + 4, top, right - 4, top + 1, accent ? TACTICAL_EDGE : HOLO_EDGE_FAINT);
+		g.fill(left + 4, bottom - 1, right - 4, bottom, HOLO_EDGE_FAINT);
+		if (accent) {
+			bracket(g, left + 1, top + 1, 1, 1, 10, AMBER);
+			bracket(g, right - 2, bottom - 2, -1, -1, 10, AMBER);
+			g.fill(right - 1, top + 8, right, top + 16, AMBER);
+		}
+	}
+
+	private static void bracket(GuiGraphicsExtractor g, int x, int y, int dx, int dy, int length, int color) {
+		int armX = x + dx * length;
+		g.fill(Math.min(x, armX), y, Math.max(x, armX), y + 1, color);
+		int armY = y + dy * length;
+		g.fill(x, Math.min(y, armY), x + 1, Math.max(y, armY), color);
 	}
 
 	private static void renderExperience(GuiGraphicsExtractor g, Font font, FieldHudLayout.Xp xp,

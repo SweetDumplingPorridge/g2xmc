@@ -1,5 +1,6 @@
 package dev.g2xmc.combat;
 
+import dev.g2xmc.skill.KitRuntime;
 import net.minecraft.server.level.ServerPlayer;
 
 /**
@@ -59,7 +60,8 @@ public final class ActionGate {
 
 	/** Alive, not downed, not a spectator: the normal case. */
 	public static boolean canAct(ServerPlayer player) {
-		return alive(player) && !Downed.isDowned(player) && !TacticalVault.busy(player);
+		return alive(player) && !Downed.isDowned(player) && !TacticalVault.busy(player)
+				&& !actionsLocked(player);
 	}
 
 	/**
@@ -70,7 +72,7 @@ public final class ActionGate {
 	 */
 	public static boolean canFire(ServerPlayer player) {
 		// Firing needs to be alive; the downed flag is deliberately not consulted.
-		return alive(player) && !TacticalVault.busy(player);
+		return alive(player) && !TacticalVault.busy(player) && !actionsLocked(player);
 	}
 
 	/**
@@ -83,7 +85,7 @@ public final class ActionGate {
 
 	/** Reloading: allowed while downed, since the sidearm needs it to be useful. */
 	public static boolean canReload(ServerPlayer player) {
-		return alive(player) && !TacticalVault.busy(player);
+		return alive(player) && !TacticalVault.busy(player) && !actionsLocked(player);
 	}
 
 	/**
@@ -95,7 +97,7 @@ public final class ActionGate {
 	 * last-stand shot is unreachable in practice.
 	 */
 	public static boolean canSelectSlot(ServerPlayer player, int slot) {
-		if (!alive(player) || TacticalVault.busy(player)) {
+		if (!alive(player) || TacticalVault.busy(player) || actionsLocked(player)) {
 			return false;
 		}
 		if (!Downed.isDowned(player)) {
@@ -107,6 +109,10 @@ public final class ActionGate {
 	/** Same rule plus the stagger check, for the moves a stagger should forbid. */
 	public static boolean canActWhileNotStunned(ServerPlayer player) {
 		return canAct(player) && !CombatResources.isStunned(player);
+	}
+
+	public static boolean actionsLocked(ServerPlayer player) {
+		return player != null && KitRuntime.actionLocked(player);
 	}
 
 	/** Alive and not a spectator. */

@@ -35,7 +35,7 @@ public final class CharacterState {
 	 */
 	public final Map<String, Integer> talents = new HashMap<>();
 	/**
-	 * Points actually paid to unlock each skill, keyed by skill id.
+	 * Points actually paid per skill. Zero records a free camp unlock.
 	 *
 	 * <p>Recorded instead of recomputed from the definition table: the refund path
 	 * used to read {@code skillPointCost} from the <em>current</em> data, so a data

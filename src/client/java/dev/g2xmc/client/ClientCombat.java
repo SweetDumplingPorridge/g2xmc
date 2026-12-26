@@ -21,6 +21,9 @@ public final class ClientCombat {
 	private static WeaponHudPayload weaponHud;
 	private static float stamina;
 	private static float staminaMax;
+	private static boolean exhausted;
+
+	public static boolean sprintLocked() { return active && exhausted; }
 	private static float shield;
 	private static boolean shieldEnabled;
 	private static boolean resourcesKnown;
@@ -109,6 +112,9 @@ public final class ClientCombat {
 		}
 		stamina = staminaValue;
 		staminaMax = staminaMaxValue;
+		if (stamina <= 0) exhausted = true;
+		else if (stamina >= Math.min(staminaMax, Math.max(1.0,
+				staminaMax * dev.g2xmc.combat.CombatResources.SPRINT_RECOVERY_FRACTION))) exhausted = false;
 		shield = shieldValue;
 		shieldEnabled = shieldEnabledValue;
 		resourcesKnown = true;
@@ -117,6 +123,7 @@ public final class ClientCombat {
 	private static void resetResources() {
 		stamina = 0.0F;
 		staminaMax = 0.0F;
+		exhausted = false;
 		shield = 0.0F;
 		shieldEnabled = false;
 		resourcesKnown = false;

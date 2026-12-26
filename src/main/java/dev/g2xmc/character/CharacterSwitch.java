@@ -66,7 +66,7 @@ public final class CharacterSwitch {
 	 * {@code max(1, skillPointCost)} from the <em>current</em> data, so a retune
 	 * would pay back a different amount than was spent, and any skill whose
 	 * declared cost exceeded 1 would have minted points on every switch (unlock
-	 * spent one point regardless of the declared cost). A save written before the
+	 * spent one point regardless of the declared cost). Zero marks an automatic unlock. A save written before the
 	 * ledger existed has no entry for a skill, which falls back to the table value
 	 * — the historical behaviour, so old saves refund exactly what they used to.
 	 */
@@ -78,7 +78,7 @@ public final class CharacterSwitch {
 				continue;
 			}
 			Integer recorded = paid.get(entry.getKey());
-			if (recorded != null && recorded > 0) {
+			if (recorded != null && recorded >= 0) {
 				total += recorded;
 				continue;
 			}

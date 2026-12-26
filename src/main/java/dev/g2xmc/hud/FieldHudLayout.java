@@ -17,6 +17,12 @@ public final class FieldHudLayout {
 	public static final int COMPASS_HEIGHT = 21;
 	public static final int COMPASS_MAX_HALF_SPAN = 180;
 	public static final int NARROW_COMPASS_MIN_HEIGHT = 169;
+	public static final int HOLO_MIN_WIDTH = 560;
+	public static final int HOLO_MIN_HEIGHT = 200;
+	public static final int HOLO_RIGHT_RESERVE = 64;
+	public static final int HOLO_BOTTOM_RESERVE = 130;
+	public static final double HOLO_LIMIT_X = 6.0;
+	public static final double HOLO_LIMIT_Y = 4.0;
 
 	private static final int MARGIN = 10;
 	private static final int XP_BAR_MAX = 140;
@@ -46,6 +52,14 @@ public final class FieldHudLayout {
 	}
 
 	public record Compass(int centerX, int halfSpan, int left, int right, int top, int tickY, int bottom) {
+	}
+
+	public record Holo(int panelX, int panelY, int panelWidth, int railX, int railY, int railWidth,
+			boolean floating) {
+	}
+
+	public record Motion(double x, double y, double velocityX, double velocityY) {
+		public static final Motion ZERO = new Motion(0.0, 0.0, 0.0, 0.0);
 	}
 
 	public static boolean canRender(int width, int height) {
@@ -81,6 +95,69 @@ public final class FieldHudLayout {
 			boolean deathScreen, boolean hideGui, int width, int height) {
 		return combatApplies(active, managed, alive, spectator, deathScreen)
 				&& !hideGui && canRender(width, height);
+	}
+
+	public static boolean holoVisible(int width, int height) {
+		return split(width) && width >= HOLO_MIN_WIDTH && height >= HOLO_MIN_HEIGHT;
+	}
+
+	/**
+	 * Third-person holographic panel beside the player, bounded away from the
+	 * compass and the right-hand weapon strip. Falls back to the flat layout
+	 * when the window is too narrow or short.
+	 */
+	public static Holo holo(int width, int height, double motionX, double motionY) {
+		if (!holoVisible(width, height)) {
+			int x = panelX(width, height);
+			int y = panelY(width, height);
+			int w = panelWidth(width, height);
+			return new Holo(x, y, w, railX(x, w), y + 20, railWidth(x, w), false);
+		}
+		int w = Math.clamp(width * 23 / 100, 156, 214);
+		int minX = MARGIN + 4;
+		int maxX = Math.max(minX, width - HOLO_RIGHT_RESERVE - w);
+		int baseX = width / 2 + width * 11 / 100;
+		int x = Math.clamp(baseX + (int) Math.round(Math.clamp(motionX, -HOLO_LIMIT_X, HOLO_LIMIT_X)),
+				minX, maxX);
+		int top = compassVisible(width, height) ? compass(width, height).bottom() + 8 : 8;
+		int minY = top + 28;
+		int maxY = Math.max(minY, height - HOLO_BOTTOM_RESERVE);
+		int baseY = height * 40 / 100;
+		int y = Math.clamp(baseY + (int) Math.round(Math.clamp(motionY, -HOLO_LIMIT_Y, HOLO_LIMIT_Y)),
+				minY, maxY);
+		int railX = railX(x, w);
+		int railY = y + 20;
+		return new Holo(x, y, w, railX, railY, railWidth(x, w), true);
+	}
+
+	/** Small damped lag from camera rotation, clamped and returning to zero. */
+	public static Motion settleMotion(Motion motion, double deltaYaw, double deltaPitch, double seconds) {
+		if (motion == null) {
+			return Motion.ZERO;
+		}
+		double dt = Math.clamp(seconds, 0.0, 0.05);
+		if (dt <= 0.0) {
+			return motion;
+		}
+		double yawRate = deltaYaw / dt;
+		double pitchRate = deltaPitch / dt;
+		double targetX = Math.clamp(-yawRate * 0.012, -HOLO_LIMIT_X, HOLO_LIMIT_X);
+		double targetY = Math.clamp(pitchRate * 0.009, -HOLO_LIMIT_Y, HOLO_LIMIT_Y);
+		double vx = motion.velocityX()
+				+ ((targetX - motion.x()) * 90.0 - motion.velocityX() * 18.0) * dt;
+		double vy = motion.velocityY()
+				+ ((targetY - motion.y()) * 90.0 - motion.velocityY() * 18.0) * dt;
+		double x = motion.x() + vx * dt;
+		double y = motion.y() + vy * dt;
+		double clampedX = Math.clamp(x, -HOLO_LIMIT_X, HOLO_LIMIT_X);
+		double clampedY = Math.clamp(y, -HOLO_LIMIT_Y, HOLO_LIMIT_Y);
+		if (clampedX != x) {
+			vx = 0.0;
+		}
+		if (clampedY != y) {
+			vy = 0.0;
+		}
+		return new Motion(clampedX, clampedY, vx, vy);
 	}
 
 	public static int gutter(int width, int height) {
@@ -163,6 +240,10 @@ public final class FieldHudLayout {
 			int barX = center - (barWidth + XP_GAP + XP_LEVEL_RESERVE) / 2;
 			return new Xp(barX, barY, barWidth, barX + barWidth + XP_GAP, barY - 4);
 		}
+		return xpUnderPanel(panelX, panelWidth, instrumentBottom);
+	}
+
+	public static Xp xpUnderPanel(int panelX, int panelWidth, int instrumentBottom) {
 		int group = Math.clamp(panelWidth - 12, 56, XP_MAX_GROUP);
 		int barWidth = Math.max(24, group - XP_GAP - XP_LEVEL_RESERVE);
 		int barX = panelX + (panelWidth - (barWidth + XP_GAP + XP_LEVEL_RESERVE)) / 2;

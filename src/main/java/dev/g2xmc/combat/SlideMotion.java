@@ -1,5 +1,8 @@
 package dev.g2xmc.combat;
 
+import dev.g2xmc.config.ServerConfig;
+import dev.g2xmc.skill.AyaKit;
+
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -12,13 +15,38 @@ import net.minecraft.world.phys.Vec3;
 
 /** Direction, ground and collision rules for the roll and slide actions. */
 final class SlideMotion {
-	static final int ROLL_TICKS = 8;
-	static final int SLIDE_TICKS = 10;
+	static final int ROLL_TICKS = CombatRoll.ROLL_TICKS;
+	static final int SLIDE_TICKS = CombatRoll.SLIDE_TICKS;
+	/** Fraction of peak speed kept on the final active tick of the curve. */
+	static final double END_SPEED_FRACTION = 0.2;
 	private static final double GROUND_PROBE = 0.08;
 	private static final double WALL_PROBE = 0.25;
 	private static final double EPS = 1.0E-9;
 
 	private SlideMotion() {
+	}
+
+	static int actionTicks(ServerPlayer player, boolean slide) {
+		ServerConfig.Combat.Roll config = ServerConfig.current().combat().roll();
+		if (slide) return AyaKit.slideTicks(player, config.slideTicks());
+		var input = player.getLastClientInput();
+		boolean lateral = input.left() != input.right() && !input.forward() && !input.backward();
+		return lateral ? Math.max(1, Math.round(config.rollTicks() * 16f / 18f)) : config.rollTicks();
+	}
+
+	/** Decelerating per-tick speed shared by the roll and slide curves. */
+	static double curveSpeed(int elapsed, int totalTicks, double peakSpeed) {
+		if (totalTicks <= 1) {
+			return peakSpeed;
+		}
+		double progress = Math.max(0.0, Math.min(1.0, (double) elapsed / (totalTicks - 1)));
+		return peakSpeed * (1.0 - (1.0 - END_SPEED_FRACTION) * progress);
+	}
+
+	static void moveAlong(ServerPlayer player, Vec3 direction, double speed) {
+		Vec3 motion = player.getDeltaMovement();
+		player.setDeltaMovement(direction.x * speed, Math.min(0.0, motion.y), direction.z * speed);
+		player.hurtMarked = true;
 	}
 
 	/** True while standing on a surface, even before the entity's first tick. */
@@ -45,6 +73,13 @@ final class SlideMotion {
 	 */
 	static Vec3 direction(ServerPlayer player, boolean slide) {
 		Vec3 forward = yawForward(player.getYRot());
+		if (slide) {
+			Vec3 motion = player.getDeltaMovement();
+			Vec3 horizontal = new Vec3(motion.x, 0.0, motion.z);
+			if (horizontal.lengthSqr() > 1.0E-6) {
+				return horizontal.normalize();
+			}
+		}
 		Vec3 right = new Vec3(-forward.z, 0.0, forward.x);
 		Input input = player.getLastClientInput();
 		double front = input == null ? 0.0 : (input.forward() ? 1.0 : 0.0) - (input.backward() ? 1.0 : 0.0);
@@ -53,13 +88,6 @@ final class SlideMotion {
 			Vec3 chosen = forward.scale(front).add(right.scale(side));
 			if (chosen.lengthSqr() > EPS) {
 				return chosen.normalize();
-			}
-		}
-		if (slide) {
-			Vec3 motion = player.getDeltaMovement();
-			Vec3 horizontal = new Vec3(motion.x, 0.0, motion.z);
-			if (horizontal.lengthSqr() > 1.0E-6) {
-				return horizontal.normalize();
 			}
 		}
 		Vec3 look = player.getLookAngle();

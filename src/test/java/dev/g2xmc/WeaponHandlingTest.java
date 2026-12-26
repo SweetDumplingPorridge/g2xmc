@@ -59,12 +59,12 @@ class WeaponHandlingTest {
 		// The rule is stated in one readable string; the test re-derives from it so a
 		// hand-edited row cannot drift away from the anchor.
 		String rule = ruleElement.getAsString();
-		assertTrue(rule.contains("0.9"), "the anchor vertical kick must be recorded");
-		assertTrue(rule.contains("0.3"), "the anchor horizontal kick must be recorded");
+		assertTrue(rule.contains("1.8"), "the anchor vertical kick must be recorded");
+		assertTrue(rule.contains("0.6"), "the anchor horizontal kick must be recorded");
 
 		double anchorDamage = 6.0;
-		double anchorVertical = 0.9;
-		double anchorHorizontal = 0.3;
+		double anchorVertical = 1.8;
+		double anchorHorizontal = 0.6;
 		for (WeaponDefinition def : GameplayData.weapons().values()) {
 			WeaponDefinition.Mc mc = def.mc();
 			double ratio = mc.damage() / anchorDamage;

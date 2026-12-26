@@ -12,40 +12,82 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Input;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * Server-authoritative silent one-block vault. The player crouches, faces an
- * obstacle, moves forward and presses jump once; the server lifts the body over
- * six ticks and holds the landing for four ticks without immunity or noise.
+ * Server-authoritative silent vault. The player crouches, faces an obstacle and
+ * presses jump once; the server lifts the body over the obstacle and holds the
+ * landing for a short recovery without immunity or noise. Walls up to 1.5
+ * blocks are supported; thin obstacles are crossed to the far side instead of
+ * the top.
  */
 public final class TacticalVault {
 	public static final int LIFT_TICKS = 6;
 	public static final int SETTLE_TICKS = 4;
 	public static final int TOTAL_TICKS = LIFT_TICKS + SETTLE_TICKS;
 	public static final double NORMAL_STEP_HEIGHT = 0.6;
-	public static final double MAX_SURFACE_HEIGHT = 1.0;
+	public static final double MAX_SURFACE_HEIGHT = 1.5;
 	public static final double LANDING_NOISE_LOUDNESS = 0.4;
 
-	private static final int HEIGHT_STEPS = 20;
 	private static final double MIN_FORWARD = 0.75;
 	private static final double MAX_FORWARD = 1.25;
-	private static final double FORWARD_PROBE_STEP = 0.1;
-	private static final double WALL_PROBE = 0.4;
+	private static final double MAX_FAR_FORWARD = 2.25;
+	private static final double FORWARD_PROBE_STEP = 0.05;
 	private static final double SUPPORT_PROBE = 0.05;
 	private static final double GROUND_PROBE = 0.08;
 	private static final double EPS = 1.0E-9;
 	private static final int JUMP_INTENT_TICKS = 4;
+	private static final double NEAR_EDGE_PROBE = 0.75;
+	private static final double SCAN_STEP = 0.02;
+	private static final double SCAN_RANGE = 3.0;
+	private static final double PROBE_HALF = 0.01;
+	private static final double THIN_DEPTH_LIMIT = 0.95;
+	private static final double TOP_CLEARANCE = 0.02;
+	private static final double LANDING_MARGIN = 0.02;
+	private static final int HEIGHT_LEAD_STEP = 3;
+	private static final double REDIRECT_DOT = 0.5;
+	private static final double[] LATERAL_PROBES = {0.0, -0.2, 0.2};
 
 	private static final class Vault {
 		final Vec3 start;
-		final Vec3 target;
+		Vec3 target;
+		final Vec3 direction;
+		double apexY;
+		boolean overSide;
+		final Vec3 topTarget;
 		int step;
+		boolean moving;
 
-		Vault(Vec3 start, Vec3 target) {
+		Vault(Vec3 start, Vec3 target, Vec3 direction, double apexY, boolean overSide, Vec3 topTarget) {
 			this.start = start;
 			this.target = target;
+			this.direction = direction;
+			this.apexY = apexY;
+			this.overSide = overSide;
+			this.topTarget = topTarget;
+		}
+	}
+
+	private static final class WallScan {
+		final double first;
+		final double last;
+		final Vec3 line;
+
+		WallScan(double first, double last, Vec3 line) {
+			this.first = first;
+			this.last = last;
+			this.line = line;
+		}
+
+		double depth() {
+			return last - first;
+		}
+
+		double farDistance() {
+			return last + PROBE_HALF;
 		}
 	}
 
@@ -74,7 +116,7 @@ public final class TacticalVault {
 		state.lastJump = jumpDown;
 
 		if (state.active != null) {
-			advance(player, state);
+			advance(player, state, input);
 			return;
 		}
 
@@ -98,8 +140,9 @@ public final class TacticalVault {
 		}
 		state.jumpIntentTicks = 0;
 		state.jumpAirborne = false;
+		vault.moving = moving(input);
 		state.active = vault;
-		advance(player, state);
+		advance(player, state, input);
 	}
 
 	/** True while this player is inside a vault, including its settle ticks. */
@@ -131,7 +174,7 @@ public final class TacticalVault {
 	}
 
 	static boolean vaultRequested(Input input, boolean previousJump) {
-		return input != null && input.forward() && input.shift() && input.jump() && !previousJump;
+		return input != null && input.shift() && input.jump() && !previousJump;
 	}
 
 	static double liftHeightFraction(int step) {
@@ -195,42 +238,137 @@ public final class TacticalVault {
 		return !level.noCollision(player, player.getBoundingBox().move(0.0, -GROUND_PROBE, 0.0));
 	}
 
-	private static Vault plan(ServerPlayer player, ServerLevel level) {
+	/** Exactly the same collision test is used before suppressing the local jump. */
+	public static boolean canVault(Player player) {
+		return plan(player, player.level()) != null;
+	}
+
+	private static Vault plan(Player player, Level level) {
 		Vec3 direction = horizontalDirection(player);
 		if (direction.lengthSqr() < EPS) {
 			return null;
 		}
-		AABB box = player.getBoundingBox();
-		Vec3 probe = new Vec3(direction.x * WALL_PROBE, 0.0, direction.z * WALL_PROBE);
-		if (level.noCollision(player, box.move(probe))) {
+		Vec3 start = player.position();
+		WallScan wall = scanWall(level, player, direction, start.y);
+		if (wall == null) {
 			return null;
 		}
-		int minHeight = (int) Math.round(NORMAL_STEP_HEIGHT / MAX_SURFACE_HEIGHT * HEIGHT_STEPS) + 1;
-		for (int forwardIndex = 0; ; forwardIndex++) {
-			double forward = MIN_FORWARD + FORWARD_PROBE_STEP * forwardIndex;
-			if (forward > MAX_FORWARD + EPS) {
-				break;
+		double topHeight = scanTop(level, player, wall, direction, start.y);
+		if (topHeight < 0.0) {
+			return null;
+		}
+		Vec3 topTarget = findTopTarget(player, level, direction, topHeight);
+		if (wall.depth() < THIN_DEPTH_LIMIT) {
+			Vec3 farTarget = findFarTarget(player, level, direction, wall, start.y);
+			if (farTarget == null) {
+				return null;
 			}
-			for (int heightIndex = minHeight; heightIndex <= HEIGHT_STEPS; heightIndex++) {
-				double height = MAX_SURFACE_HEIGHT * heightIndex / HEIGHT_STEPS;
-				Vec3 target = new Vec3(
-						player.getX() + direction.x * forward,
-						player.getY() + height,
-						player.getZ() + direction.z * forward);
-				AABB targetBox = box.move(target.subtract(player.position()));
-				if (!withinBounds(level, targetBox)
-						|| !level.noCollision(player, targetBox)
-						|| !supported(level, player, targetBox)
-						|| occupied(level, player, targetBox)) {
-					continue;
+			return new Vault(start, farTarget, direction, start.y + topHeight + TOP_CLEARANCE, true, topTarget);
+		}
+		if (topTarget == null) {
+			return null;
+		}
+		return new Vault(start, topTarget, direction, topTarget.y, false, topTarget);
+	}
+
+	private static WallScan scanWall(Level level, Player player, Vec3 direction, double y0) {
+		Vec3 lateral = new Vec3(-direction.z, 0.0, direction.x);
+		double halfExtent = projectedHalfExtent(player.getBoundingBox(), direction);
+		for (double offset : LATERAL_PROBES) {
+			Vec3 line = new Vec3(player.getX() + lateral.x * offset, y0, player.getZ() + lateral.z * offset);
+			double first = -1.0;
+			double last = -1.0;
+			for (double distance = 0.0; distance <= SCAN_RANGE + EPS; distance += SCAN_STEP) {
+				double x = line.x + direction.x * distance;
+				double z = line.z + direction.z * distance;
+				boolean hit = hits(level, player, x, y0 + NORMAL_STEP_HEIGHT + EPS,
+						y0 + MAX_SURFACE_HEIGHT, z);
+				if (hit) {
+					if (first < 0.0) {
+						first = distance;
+					}
+					last = distance;
+				} else if (first >= 0.0) {
+					break;
 				}
-				return new Vault(player.position(), target);
+			}
+			if (first < 0.0 || first - halfExtent > NEAR_EDGE_PROBE + EPS) {
+				continue;
+			}
+			return new WallScan(first, last, line);
+		}
+		return null;
+	}
+
+	private static double scanTop(Level level, Player player, WallScan wall,
+			Vec3 direction, double y0) {
+		double distance = (wall.first + wall.last) * 0.5;
+		double x = wall.line.x + direction.x * distance;
+		double z = wall.line.z + direction.z * distance;
+		// Shape heights are world coordinates and may be negative, including the entire
+		// below-sea-level test arena. Keep the sentinel in relative coordinates.
+		AABB column = new AABB(x - PROBE_HALF, y0 + NORMAL_STEP_HEIGHT + EPS, z - PROBE_HALF,
+				x + PROBE_HALF, y0 + MAX_SURFACE_HEIGHT + EPS, z + PROBE_HALF);
+		double height = 0;
+		for (var shape : level.getBlockCollisions(player, column)) {
+			for (AABB part : shape.toAabbs()) {
+				if (part.intersects(column)) height = Math.max(height, part.maxY - y0);
+			}
+		}
+		return height > NORMAL_STEP_HEIGHT && height <= MAX_SURFACE_HEIGHT + EPS ? height : -1;
+	}
+
+	private static Vec3 findTopTarget(Player player, Level level,
+			Vec3 direction, double topHeight) {
+		AABB box = player.getBoundingBox();
+		Vec3 start = player.position();
+		for (double forward = MIN_FORWARD; forward <= MAX_FORWARD + EPS; forward += FORWARD_PROBE_STEP) {
+			Vec3 target = new Vec3(start.x + direction.x * forward, start.y + topHeight,
+					start.z + direction.z * forward);
+			if (validLanding(level, player, box, start, target)) {
+				return target;
 			}
 		}
 		return null;
 	}
 
-	private static Vec3 horizontalDirection(ServerPlayer player) {
+	private static Vec3 findFarTarget(Player player, Level level, Vec3 direction,
+			WallScan wall, double y0) {
+		AABB box = player.getBoundingBox();
+		Vec3 start = player.position();
+		double halfExtent = projectedHalfExtent(box, direction);
+		double minForward = wall.farDistance() + halfExtent + LANDING_MARGIN;
+		for (double forward = minForward; forward <= MAX_FAR_FORWARD + EPS; forward += FORWARD_PROBE_STEP) {
+			Vec3 target = new Vec3(start.x + direction.x * forward, y0, start.z + direction.z * forward);
+			if (validLanding(level, player, box, start, target)) {
+				return target;
+			}
+		}
+		return null;
+	}
+
+	private static boolean validLanding(Level level, Player player, AABB box, Vec3 start, Vec3 target) {
+		AABB targetBox = box.move(target.subtract(start));
+		return withinBounds(level, targetBox)
+				&& level.noCollision(player, targetBox)
+				&& supported(level, player, targetBox)
+				&& !occupied(level, player, targetBox);
+	}
+
+	private static boolean hits(Level level, Player player, double x,
+			double yMin, double yMax, double z) {
+		AABB probe = new AABB(x - PROBE_HALF, yMin, z - PROBE_HALF,
+				x + PROBE_HALF, yMax, z + PROBE_HALF);
+		return !level.noBlockCollision(player, probe);
+	}
+
+	private static double projectedHalfExtent(AABB box, Vec3 direction) {
+		double halfX = (box.maxX - box.minX) * 0.5;
+		double halfZ = (box.maxZ - box.minZ) * 0.5;
+		return Math.abs(direction.x) * halfX + Math.abs(direction.z) * halfZ;
+	}
+
+	private static Vec3 horizontalDirection(Player player) {
 		Vec3 look = player.getLookAngle();
 		Vec3 horizontal = new Vec3(look.x, 0.0, look.z);
 		if (horizontal.lengthSqr() < 1.0E-4) {
@@ -240,7 +378,7 @@ public final class TacticalVault {
 		return horizontal.lengthSqr() < 1.0E-8 ? Vec3.ZERO : horizontal.normalize();
 	}
 
-	private static boolean withinBounds(ServerLevel level, AABB box) {
+	private static boolean withinBounds(Level level, AABB box) {
 		if (!level.getWorldBorder().isWithinBounds(box)) {
 			return false;
 		}
@@ -248,16 +386,16 @@ public final class TacticalVault {
 				(int) Math.floor(box.maxX), (int) Math.floor(box.maxZ));
 	}
 
-	private static boolean supported(ServerLevel level, ServerPlayer player, AABB targetBox) {
-		return !level.noCollision(player, targetBox.move(0.0, -SUPPORT_PROBE, 0.0));
+	private static boolean supported(Level level, Player player, AABB targetBox) {
+		return !level.noBlockCollision(player, targetBox.move(0.0, -SUPPORT_PROBE, 0.0));
 	}
 
-	private static boolean occupied(ServerLevel level, ServerPlayer player, AABB box) {
+	private static boolean occupied(Level level, Player player, AABB box) {
 		return !level.getEntitiesOfClass(LivingEntity.class, box,
 				entity -> entity != player && entity.isAlive() && !entity.isSpectator()).isEmpty();
 	}
 
-	private static void advance(ServerPlayer player, State state) {
+	private static void advance(ServerPlayer player, State state, Input input) {
 		Vault vault = state.active;
 		if (vault == null) {
 			return;
@@ -270,13 +408,18 @@ public final class TacticalVault {
 		}
 		vault.step++;
 		if (vault.step <= LIFT_TICKS) {
-			double height = liftHeightFraction(vault.step);
-			double forward = liftForwardFraction(vault.step);
-			Vec3 desired = new Vec3(
-					vault.start.x + (vault.target.x - vault.start.x) * forward,
-					vault.start.y + (vault.target.y - vault.start.y) * height,
-					vault.start.z + (vault.target.z - vault.start.z) * forward);
-			if (!tryMove(player, level, desired)) {
+			boolean interrupt = moving(input) && (!vault.moving || redirected(player, input, vault.direction));
+			if (!moving(input)) vault.moving = false;
+			if (vault.overSide && vault.step >= HEIGHT_LEAD_STEP && interrupt) {
+				settleOnTop(player, state, vault);
+				return;
+			}
+			if (!tryMove(player, level, liftPosition(vault))) {
+				stop(player, state);
+				return;
+			}
+		} else if (vault.overSide) {
+			if (!tryMove(player, level, settlePosition(vault))) {
 				stop(player, state);
 				return;
 			}
@@ -286,6 +429,86 @@ public final class TacticalVault {
 		if (vault.step >= TOTAL_TICKS) {
 			stop(player, state);
 		}
+	}
+
+	private static Vec3 liftPosition(Vault vault) {
+		if (vault.overSide) {
+			if (vault.step <= HEIGHT_LEAD_STEP) {
+				double fraction = (double) vault.step / HEIGHT_LEAD_STEP;
+				return new Vec3(vault.start.x,
+						vault.start.y + (vault.apexY - vault.start.y) * fraction,
+						vault.start.z);
+			}
+			double progress = (double) (vault.step - HEIGHT_LEAD_STEP) / (LIFT_TICKS - HEIGHT_LEAD_STEP);
+			return new Vec3(
+					vault.start.x + (vault.target.x - vault.start.x) * progress,
+					vault.apexY,
+					vault.start.z + (vault.target.z - vault.start.z) * progress);
+		}
+		double height = liftHeightFraction(vault.step);
+		double forward = liftForwardFraction(vault.step);
+		return new Vec3(
+				vault.start.x + (vault.target.x - vault.start.x) * forward,
+				vault.start.y + (vault.target.y - vault.start.y) * height,
+				vault.start.z + (vault.target.z - vault.start.z) * forward);
+	}
+
+	private static Vec3 settlePosition(Vault vault) {
+		double progress = (double) (vault.step - LIFT_TICKS) / SETTLE_TICKS;
+		progress = Math.max(0.0, Math.min(1.0, progress));
+		double y = vault.apexY + (vault.target.y - vault.apexY) * progress;
+		return new Vec3(vault.target.x, y, vault.target.z);
+	}
+
+	private static void settleOnTop(ServerPlayer player, State state, Vault vault) {
+		if (vault.topTarget == null || !(player.level() instanceof ServerLevel level)) {
+			stop(player, state);
+			return;
+		}
+		Vec3 top = vault.topTarget;
+		AABB targetBox = player.getBoundingBox().move(top.subtract(player.position()));
+		if (!withinBounds(level, targetBox) || !level.noCollision(player, targetBox)
+				|| !supported(level, player, targetBox) || occupied(level, player, targetBox)
+				|| !tryMove(player, level, top)) {
+			stop(player, state);
+			return;
+		}
+		vault.target = top;
+		vault.apexY = top.y;
+		vault.overSide = false;
+		vault.step = LIFT_TICKS;
+		stopMotion(player);
+	}
+
+	private static boolean moving(Input input) {
+		return input != null && (input.forward() || input.backward() || input.left() || input.right());
+	}
+
+	private static boolean redirected(ServerPlayer player, Input input, Vec3 vaultDirection) {
+		if (input == null) {
+			return false;
+		}
+		double front = (input.forward() ? 1.0 : 0.0) - (input.backward() ? 1.0 : 0.0);
+		double side = (input.right() ? 1.0 : 0.0) - (input.left() ? 1.0 : 0.0);
+		if (front == 0.0 && side == 0.0) {
+			return false;
+		}
+		Vec3 forward = yawForward(player.getYRot());
+		Vec3 right = new Vec3(-forward.z, 0.0, forward.x);
+		Vec3 desired = forward.scale(front).add(right.scale(side));
+		if (desired.lengthSqr() < EPS) {
+			return false;
+		}
+		return desired.normalize().dot(vaultDirection) < REDIRECT_DOT;
+	}
+
+	private static Vec3 yawForward(float yaw) {
+		Vec3 facing = Vec3.directionFromRotation(0.0f, yaw);
+		Vec3 horizontal = new Vec3(facing.x, 0.0, facing.z);
+		if (horizontal.lengthSqr() < 1.0E-8) {
+			return new Vec3(0.0, 0.0, 1.0);
+		}
+		return horizontal.normalize();
 	}
 
 	private static boolean tryMove(ServerPlayer player, ServerLevel level, Vec3 desired) {

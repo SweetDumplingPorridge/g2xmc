@@ -516,6 +516,9 @@ public final class TenKit {
 		}
 		state.refillProgress = 0;
 		gun.setMagazine(Math.min(capacity, rounds + 1));
+		if (dev.g2xmc.combat.WeaponSwap.activeSlot(player) == WeaponLoadout.SIDEARM) {
+			dev.g2xmc.combat.WeaponSounds.reload(player, gun.model());
+		}
 		CombatSyncPayload.send(player);
 	}
 

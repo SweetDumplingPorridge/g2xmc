@@ -119,7 +119,7 @@ public final class CampMenu extends AbstractContainerMenu {
 		}
 		BlockPos terminal = pos.immutable();
 		long token = newSession();
-		return player.openMenu(new ExtendedMenuProvider<Long>() {
+		boolean opened = player.openMenu(new ExtendedMenuProvider<Long>() {
 			@Override
 			public Component getDisplayName() {
 				return Component.literal("营地通讯台");
@@ -138,6 +138,12 @@ public final class CampMenu extends AbstractContainerMenu {
 				return token;
 			}
 		}).isPresent();
+		if (opened) {
+			if (dev.g2xmc.skill.SkillProgression.grantCampVisit(player)) {
+				dev.g2xmc.player.Progression.publish(player);
+			}
+		}
+		return opened;
 	}
 
 	private static boolean locationAllowed(ServerPlayer player, BlockPos pos, UUID campId) {

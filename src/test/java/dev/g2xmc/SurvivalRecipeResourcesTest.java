@@ -239,6 +239,20 @@ class SurvivalRecipeResourcesTest {
 		assertTrue(Files.isRegularFile(definition), file + " missing items JSON for " + id);
 		JsonObject modelRef = readJson(definition).getAsJsonObject().getAsJsonObject("model");
 		assertNotNull(modelRef, definition + " model");
+		if ("signal_compass".equals(id)) {
+			assertEquals("minecraft:range_dispatch", modelRef.get("type").getAsString());
+			assertEquals("g2xmc:signal_direction", modelRef.get("property").getAsString());
+			var entries = modelRef.getAsJsonArray("entries");
+			assertEquals(33, entries.size());
+			for (int i = 0; i <= 32; i++) {
+				var entry = entries.get(i).getAsJsonObject();
+				assertEquals(Math.max(0, i - .5), entry.get("threshold").getAsDouble());
+				var frame = entry.getAsJsonObject("model");
+				assertEquals("minecraft:item/compass_%02d".formatted((i + 16) % 32), frame.get("model").getAsString());
+				assertEquals(1, frame.getAsJsonArray("tints").size());
+			}
+			return;
+		}
 		Path itemModel = modelPath(modelRef.get("model").getAsString());
 		assertTrue(Files.isRegularFile(itemModel), definition + " missing model " + itemModel);
 		if (BLOCK_RECIPES.contains(id)) {

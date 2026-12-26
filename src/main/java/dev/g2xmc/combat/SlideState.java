@@ -19,7 +19,9 @@ final class SlideState {
 		final ServerPlayer player;
 		Kind kind;
 		Vec3 direction;
-		double maxSpeed;
+		double peakSpeed;
+		int totalTicks;
+		long startTick;
 		long endTick;
 		long protectUntil;
 		boolean airborne;
@@ -49,8 +51,10 @@ final class SlideState {
 		State state = new State(player);
 		state.kind = slide ? Kind.SLIDE : Kind.ROLL;
 		state.direction = direction;
-		state.maxSpeed = speed;
-		state.endTick = now + (slide ? SlideMotion.SLIDE_TICKS : SlideMotion.ROLL_TICKS);
+		state.peakSpeed = speed;
+		state.totalTicks = SlideMotion.actionTicks(player, slide);
+		state.startTick = now;
+		state.endTick = now + state.totalTicks;
 		state.protectUntil = now + Math.max(0, protectTicks);
 		STATES.put(player.getUUID(), state);
 		if (slide) {
@@ -137,15 +141,22 @@ final class SlideState {
 			return;
 		}
 		if (now >= state.endTick) {
+			SlideMotion.stopHorizontal(player);
 			finish(player, state);
 			return;
 		}
+		int elapsed = (int) Math.max(0L, Math.min(state.totalTicks - 1L, now - state.startTick));
+		SlideMotion.moveAlong(player, state.direction,
+				SlideMotion.curveSpeed(elapsed, state.totalTicks, state.peakSpeed));
 		if (SlideMotion.onIce(player)) {
-			SlideMotion.capHorizontal(player, state.maxSpeed);
+			SlideMotion.capHorizontal(player, state.peakSpeed);
 		}
 	}
 
 	private static void finish(ServerPlayer player, State state) {
+		if (player.level().getGameTime() < state.endTick) {
+			dev.g2xmc.net.MotionCuePayload.send(player, dev.g2xmc.net.MotionCuePayload.STOP, 0);
+		}
 		boolean wasSlide = state.kind == Kind.SLIDE;
 		state.kind = null;
 		if (!wasSlide) {

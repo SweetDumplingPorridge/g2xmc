@@ -111,9 +111,9 @@ class CharacterDataTest {
 				Map.of("aya_active", 5));
 		assertEquals(6, refund, "5 recorded plus 1 from the table for the unrecorded skill");
 
-		// A zero or negative recorded amount is not a payment: it must not erase the
-		// cost of a skill the save says was unlocked.
-		assertEquals(1, CharacterSwitch.spentSkillPoints(Map.of("aya_active", 1), Map.of("aya_active", 0)));
+		// Zero explicitly records a free camp unlock. Corrupt negative entries
+		// still fall back to the table price.
+		assertEquals(0, CharacterSwitch.spentSkillPoints(Map.of("aya_active", 1), Map.of("aya_active", 0)));
 		assertEquals(1, CharacterSwitch.spentSkillPoints(Map.of("aya_active", 1), Map.of("aya_active", -4)));
 	}
 }

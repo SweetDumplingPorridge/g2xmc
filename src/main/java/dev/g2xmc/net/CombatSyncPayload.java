@@ -134,6 +134,7 @@ public record CombatSyncPayload(boolean active, int activeSlot, boolean aiming, 
 		ServerPlayNetworking.send(player, payload);
 		WeaponHudPayload.sendIfChanged(player, payload.active());
 		CombatResourcesPayload.sendIfChanged(player, payload.active());
+		MotionCuePayload.sync(player);
 	}
 
 	@Override

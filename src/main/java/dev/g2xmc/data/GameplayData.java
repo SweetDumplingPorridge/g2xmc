@@ -41,6 +41,7 @@ public final class GameplayData {
 	private static final String CATALOGUE_RESOURCE = "/data/g2xmc/gameplay/catalogue.json";
 
 	private static final Map<String, WeaponDefinition> WEAPONS = loadWeapons();
+	private static final RangeModel RANGE_MODEL = loadRangeModel();
 	private static final Map<String, SkillDefinition> SKILLS = loadSkills();
 	private static final Map<String, CharacterDefinition> CHARACTERS = loadCharacters();
 	private static final Map<String, TalentDefinition> TALENTS = loadTalents();
@@ -58,6 +59,36 @@ public final class GameplayData {
 					|| saturation > 20 || minimumCooldownTicks < 0 || minimumCooldownTicks > 1) {
 				throw new IllegalArgumentException("S08 food adaptation out of range");
 			}
+		}
+	}
+
+	public record RangeModel(double effectiveScale, double farFalloffMin) {
+		public RangeModel {
+			if (!Double.isFinite(effectiveScale) || effectiveScale <= 0.0 || effectiveScale > 1.0) {
+				throw new IllegalArgumentException("range_model.effective_scale out of range");
+			}
+			if (!Double.isFinite(farFalloffMin) || farFalloffMin < 0.0 || farFalloffMin >= 1.0) {
+				throw new IllegalArgumentException("range_model.far_falloff_min out of range");
+			}
+		}
+
+		public double effectiveRange(double baseRange) {
+			return Math.max(0.0, baseRange) * effectiveScale;
+		}
+
+		public double falloffScale(double distance, double baseRange) {
+			if (!Double.isFinite(distance) || distance < 0.0 || baseRange <= 0.0) {
+				return 0.0;
+			}
+			if (distance > baseRange) {
+				return 0.0;
+			}
+			double effective = effectiveRange(baseRange);
+			if (distance <= effective) {
+				return 1.0;
+			}
+			double t = (distance - effective) / (baseRange - effective);
+			return 1.0 - t * (1.0 - farFalloffMin);
 		}
 	}
 
@@ -118,6 +149,10 @@ public final class GameplayData {
 
 	public static Map<String, WeaponDefinition> weapons() {
 		return WEAPONS;
+	}
+
+	public static RangeModel rangeModel() {
+		return RANGE_MODEL;
 	}
 
 	public static SkillDefinition skill(String id) {
@@ -505,6 +540,14 @@ public final class GameplayData {
 			throw new IllegalStateException(WEAPONS_RESOURCE + " is missing the light_pistol anchor");
 		}
 		return Collections.unmodifiableMap(out);
+	}
+
+	private static RangeModel loadRangeModel() {
+		JsonObject root = read(WEAPONS_RESOURCE);
+		JsonObject model = obj(root, "range_model", "weapons.json");
+		return new RangeModel(
+				number(model, "effective_scale", "range_model").doubleValue(),
+				number(model, "far_falloff_min", "range_model").doubleValue());
 	}
 
 	private static void validate(String id, WeaponDefinition def) {

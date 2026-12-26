@@ -156,9 +156,6 @@ public final class TacticalVaultGameTest {
 
 			input(player, false, false, false);
 			TacticalVault.tick(player);
-			input(player, false, true, true);
-			TacticalVault.tick(player);
-			helper.assertFalse(TacticalVault.busy(player), "missing forward must be refused");
 			helper.assertTrue(player.position().distanceToSqr(start) < 1.0E-9,
 					"refused vaults must not move the player");
 		} finally {
@@ -276,6 +273,81 @@ public final class TacticalVaultGameTest {
 			TacticalVault.tick(player);
 			helper.assertTrue(NoiseBus.history().size() == 1,
 					"grounded ticks must not repeat the landing noise");
+		} finally {
+			cleanup(player);
+		}
+		helper.succeed();
+	}
+
+	@GameTest(maxTicks = 60)
+	public void fenceVaultCrossesThinObstacleToFarSide(GameTestHelper helper) {
+		ServerPlayer player = arenaPlayer(helper, false);
+		NoiseBus.clear();
+		try {
+			helper.setBlock(2, 2, 3, Blocks.OAK_FENCE);
+			Vec3 start = player.position();
+			input(player, false, true, true);
+			TacticalVault.tick(player);
+			helper.assertTrue(TacticalVault.busy(player), "fence vault must start without forward input");
+			helper.assertTrue(NoiseBus.history().isEmpty(), "fence takeoff must be silent");
+			for (int i = 0; i < TacticalVault.LIFT_TICKS - 1; i++) {
+				TacticalVault.tick(player);
+				helper.assertTrue(player.level().noCollision(player, player.getBoundingBox()),
+						"fence lift must not clip the obstacle");
+			}
+			helper.assertTrue(TacticalVault.busy(player), "fence vault must stay busy through the lift");
+			for (int i = 0; i < TacticalVault.SETTLE_TICKS - 1; i++) {
+				TacticalVault.tick(player);
+				helper.assertTrue(TacticalVault.busy(player), "fence settle recovery must remain busy");
+				helper.assertTrue(player.level().noCollision(player, player.getBoundingBox()),
+						"fence settle must not clip the obstacle");
+			}
+			TacticalVault.tick(player);
+			helper.assertFalse(TacticalVault.busy(player), "fence vault must release after recovery");
+			helper.assertTrue(Math.abs(player.getY() - start.y) < 1.0E-6,
+					"thin fence vault must land at ground level");
+			helper.assertTrue(player.getZ() > start.z + 1.0,
+					"thin fence vault must land beyond the obstacle");
+			helper.assertTrue(player.level().noCollision(player, player.getBoundingBox()),
+					"fence landing must not overlap the obstacle");
+			helper.assertTrue(NoiseBus.history().isEmpty(), "fence vault must stay silent");
+		} finally {
+			cleanup(player);
+		}
+		helper.succeed();
+	}
+
+	@GameTest(maxTicks = 60)
+	public void newDirectionInputStopsOverTopPhaseOnObstacleTop(GameTestHelper helper) {
+		ServerPlayer player = arenaPlayer(helper, false);
+		NoiseBus.clear();
+		try {
+			helper.setBlock(2, 2, 3, Blocks.OAK_FENCE);
+			Vec3 start = player.position();
+			input(player, false, true, true);
+			TacticalVault.tick(player);
+			TacticalVault.tick(player);
+			TacticalVault.tick(player);
+			helper.assertTrue(TacticalVault.busy(player), "vault must reach the over-top phase");
+			player.setLastClientInput(new Input(false, true, false, false, false, true, false));
+			TacticalVault.tick(player);
+			helper.assertTrue(TacticalVault.busy(player), "interrupted vault must enter settle recovery");
+			helper.assertTrue(Math.abs(player.getY() - (start.y + 1.5)) < 1.0E-6,
+					"interrupted vault must stop on top of the fence");
+			helper.assertTrue(Math.abs(player.getZ() - (start.z + 0.75)) < 1.0E-6,
+					"interrupted vault must hold the top landing point");
+			helper.assertTrue(player.level().noCollision(player, player.getBoundingBox()),
+					"top landing must not clip the fence");
+			helper.assertTrue(!player.level().noCollision(player, player.getBoundingBox().move(0.0, -0.05, 0.0)),
+					"top landing must be supported by the fence");
+			for (int i = 0; i < TacticalVault.SETTLE_TICKS - 1; i++) {
+				TacticalVault.tick(player);
+				helper.assertTrue(TacticalVault.busy(player), "interrupted settle recovery must remain busy");
+			}
+			TacticalVault.tick(player);
+			helper.assertFalse(TacticalVault.busy(player), "interrupted vault must release after recovery");
+			helper.assertTrue(ActionGate.canAct(player), "actions must unlock after recovery");
+			helper.assertTrue(NoiseBus.history().isEmpty(), "interrupted vault must stay silent");
 		} finally {
 			cleanup(player);
 		}

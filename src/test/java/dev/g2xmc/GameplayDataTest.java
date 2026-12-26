@@ -107,6 +107,41 @@ class GameplayDataTest {
 	}
 
 	@Test
+	void rangeModelUsesConfiguredEffectiveScaleAndFalloffBoundaries() {
+		JsonObject model = read(WEAPONS).getAsJsonObject("range_model");
+		GameplayData.RangeModel range = GameplayData.rangeModel();
+		assertEquals(0.75, model.get("effective_scale").getAsDouble(), 1e-9);
+		assertEquals(0.25, model.get("far_falloff_min").getAsDouble(), 1e-9);
+		assertEquals(0.75, range.effectiveScale(), 1e-9);
+		assertEquals(0.25, range.farFalloffMin(), 1e-9);
+		assertEquals(24.0, range.effectiveRange(GameplayData.weapon("light_pistol").mc().range()), 1e-9,
+				"the light pistol effective range must be its base range * 0.75 once");
+		assertEquals(24.0, GameplayData.weapon("light_pistol").mc().effectiveRange(), 1e-9,
+				"the weapon definition must expose the same effective range for HUD use");
+		assertEquals(1.0, range.falloffScale(24.0, 32.0), 1e-9,
+				"the effective range boundary keeps full damage");
+		double midway = range.falloffScale(28.0, 32.0);
+		assertEquals(0.625, midway, 1e-9, "falloff must drop linearly across the band");
+		assertEquals(0.25, range.falloffScale(32.0, 32.0), 1e-9,
+				"the base range boundary keeps the configured floor");
+		assertEquals(0.0, range.falloffScale(32.001, 32.0), 1e-9,
+				"beyond the base range must deal no damage");
+		assertEquals(1.0, range.falloffScale(48.0, 64.0), 1e-9,
+				"scaling the base range must preserve attachment ratio");
+		assertEquals(0.0, range.falloffScale(64.001, 64.0), 1e-9,
+				"the far cutoff must scale with the base range");
+		assertTrue(midway < 0.8, "beyond effective range must be clearly weaker");
+	}
+
+	@Test
+	void cameraConeScaleIsReadFromSkillsData() {
+		JsonObject adaptation = read(SKILLS).getAsJsonObject("mc_adaptation");
+		assertEquals(0.6, adaptation.get("aya.camera.front_angle_scale").getAsDouble(), 1e-9);
+		assertEquals(0.6, GameplayData.skillSetting("aya.camera.front_angle_scale", 0.0), 1e-9,
+				"the camera cone must scale the base angle by the configured 0.60");
+	}
+
+	@Test
 	void armourPiercingAndAutomaticFollowTheOriginalTable() {
 		// 内容清单 §2: AP ammo ignores armour. Weapons that the content list marks as
 		// AP-capable (rifle / LMG / heavy pistol) carry a non-zero fraction; the
