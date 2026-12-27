@@ -214,6 +214,7 @@ public final class G2Commands {
 						.executes(ctx -> G2Help.index(ctx.getSource()))
 						.then(G2Help.command())
 						.then(dev.g2xmc.world.HordeStorm.command())
+						.then(dev.g2xmc.world.HordeDebug.command())
 						.then(Commands.literal("character").requires(G2Permissions::admin)
 								.then(Commands.literal("set")
 										.then(Commands.argument("id", StringArgumentType.word())

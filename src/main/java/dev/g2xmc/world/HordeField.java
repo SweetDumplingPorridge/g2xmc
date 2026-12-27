@@ -71,8 +71,9 @@ public final class HordeField {
 		double base = HordePressure.threshold(config, PatrolSpawner.isPatrolNight(level) || HordeStorm.active(level),
 				PatrolSpawner.tier(level, pos));
 		double t = HordePressure.threshold(base, cell.pressure(), now, level.isRainingAt(pos), camp);
-		return String.format(java.util.Locale.ROOT, "区块 %d,%d · 尸潮 %d（迁移 %d） · 噪声 %.2f · 阈值 %.2f · 冷却 %.1f 秒",
-				key.x(), key.z(), cell.total(), cell.pack().mass(), p.total(), t, Math.max(0, cell.pressure().until() - now) / 20.0);
+		String course = cell.pack().mass() == 0 ? "" : " · " + cell.pack().mass() + " 迁移中 " + cell.pack().angle() / 10.0 + "°";
+		return String.format(java.util.Locale.ROOT, "区块 %d,%d · 尸潮 %d%s · 噪声 %.2f · 阈值 %.2f · 冷却 %.1f 秒",
+				key.x(), key.z(), cell.total(), course, p.total(), t, Math.max(0, cell.pressure().until() - now) / 20.0);
 	}
 
 	static int potential(ServerLevel level, BlockPos pos) {

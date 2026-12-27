@@ -129,6 +129,17 @@ final class G2Help {
 		example(source, "spawn brute elite", "指定类型 melee / ranged / leaper / bomber / stalker / brute，末尾可加 elite");
 		example(source, "locate", "查找最近的神印结构");
 		example(source, "noise", "查看最近一次噪音");
+		example(source, "horde status", "脚下区块的存量、航向、噪声与冷却");
+		example(source, "horde start", "跳过噪声门槛，按正常落点和数量上限引来一波");
+		example(source, "horde patrol", "立即尝试一批昼间或夜间巡逻");
+		example(source, "horde noise 5", "模拟 1～32 发枪声，不消耗弹药");
+		example(source, "horde reset", "清附近噪声、冷却和待到增援，保留活体与尸潮值");
+		example(source, "horde stock 100", "将脚下区块的潜在敌人数设为 0～256，停止该列迁移");
+		example(source, "horde move 22.5", "指定航向，东 0°，北 90°，西 180°，南 270°");
+		example(source, "horde split", "存量大于 64 时立即分出一支，默认向东推进主群");
+		example(source, "horde howl", "试听室外远吼，改用 horde echo 试听室内回声");
+		example(source, "storm siren", "只试听预警，不改变天气");
+		example(source, "storm strike", "立即引雷至脚下，可能受伤或着火，屋顶和营地会阻止");
 		example(source, "storm warn", "主世界雷暴预警，三分钟后开始");
 		example(source, "storm start", "跳过警报，立即进入雷暴");
 		example(source, "storm status", "查看剩余时间和出潮情况");

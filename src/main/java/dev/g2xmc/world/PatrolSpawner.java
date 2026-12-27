@@ -50,7 +50,15 @@ public final class PatrolSpawner {
 		return seconds <= 0 ? 0 : Math.min(1, Math.min(potential, 96) / (24.0 * seconds));
 	}
 
-	private static void spawnPatrol(ServerLevel level, ServerPlayer player, int potential, boolean night) {
+	static boolean tryDebug(ServerLevel level, ServerPlayer player) {
+		var pos = player.blockPosition();
+		int potential = HordeField.potential(level, pos);
+		if (potential == 0 || !NoiseHordes.enabled(level) || player.isSpectator() || !player.isAlive()
+				|| NoiseHordes.inCamp(level, pos) || !NoiseHordes.openColumn(level, pos)) return false;
+		return spawnPatrol(level, player, potential, isPatrolNight(level) || HordeStorm.active(level));
+	}
+
+	private static boolean spawnPatrol(ServerLevel level, ServerPlayer player, int potential, boolean night) {
 		int tier = tier(level, player.blockPosition());
 		int count = switch (tier) {
 			case 0 -> 2 + level.getRandom().nextInt(2);
@@ -62,13 +70,15 @@ public final class PatrolSpawner {
 		int cap = dev.g2xmc.config.ServerConfig.current().noise().hordeCap();
 		count = Math.clamp((int) Math.round(count * Math.sqrt(potential / 24.0) * (night ? 1 : .65)), 1, Math.min(12, potential));
 		count = Math.min(count, NoiseHordes.available(level, player.blockPosition(), cap > 0 ? cap : 18));
+		boolean arrived = false;
 		for (int i = 0; i < count; i++) {
 			boolean elite = tier >= 2 && i == 0;
 			boolean boss = tier >= 3 && i == 1;
 			Variant variant = boss ? Variant.BRUTE : i == 0 ? Variant.RANGED : NecromorphSpawner.draw(level.getRandom());
-			NecromorphSpawner.spawnNear(level, player.blockPosition(), 24, 36, variant, elite, boss,
-					feet -> NoiseHordes.safeArrival(level, feet, true));
+			if (NecromorphSpawner.spawnNear(level, player.blockPosition(), 24, 36, variant, elite, boss,
+					feet -> NoiseHordes.safeArrival(level, feet, true)) != null) arrived = true;
 		}
+		return arrived;
 	}
 
 	/** 0 = far from markers, 3 = next to a marker during a storm. */

@@ -45,6 +45,7 @@ public final class NoiseHordes {
 
 	private long quietUntil;
 	private boolean storm;
+	private boolean manual;
 	private final BlockPos center;
 	private NoiseBus.HistoryEntry call;
 	private int remaining;
@@ -158,13 +159,14 @@ public final class NoiseHordes {
 		}
 	}
 
-	/** A disaster calls once even in silence. Count it only after an actual arrival. */
-	static boolean force(ServerLevel level, BlockPos pos) {
+	/** Disasters and manual drills use the normal spawn rules. Count only an actual arrival. */
+	static boolean force(ServerLevel level, BlockPos pos, boolean storm) {
 		var config = ServerConfig.current().noise();
 		if (!enabled(level) || config.hordeCap() == 0 || inCamp(level, pos)) return false;
 		var event = NoiseEvent.of(level, NoiseKind.EXPLOSION, Vec3.atCenterOf(pos), java.util.Optional.empty(), 1, 1);
 		var area = new NoiseHordes(pos);
-		area.storm = true;
+		area.storm = storm;
+		area.manual = !storm;
 		var entry = new NoiseBus.HistoryEntry(0, level.getGameTime(), new dev.g2xmc.noise.NoiseSnapshot(event, 1, AREA));
 		area.call = entry;
 		area.remaining = Math.min(12, config.hordeCap());
@@ -173,6 +175,21 @@ public final class NoiseHordes {
 		area.cooldown(level, entry.gameTime(), config.hordeCooldownTicks());
 		level.getAttachedOrCreate(AREAS, ArrayList::new).add(area);
 		return true;
+	}
+
+	static void reset(ServerLevel level, BlockPos pos) {
+		var areas = level.getAttached(AREAS);
+		if (areas != null) {
+			areas.removeIf(area -> area.center.distSqr(pos) <= AREA * AREA);
+			if (areas.isEmpty()) level.removeAttached(AREAS);
+		}
+		new NoiseHordes(pos).cooldown(level, level.getGameTime(), 0);
+	}
+
+	static void preview(ServerPlayer player, boolean echo) {
+		var pos = player.position();
+		player.connection.send(new ClientboundSoundPacket(echo ? ECHO : HOWL, SoundSource.HOSTILE,
+				pos.x, pos.y, pos.z, 1f, 1f, player.level().getRandom().nextLong()));
 	}
 
 	static void tick(ServerLevel level) {
@@ -198,7 +215,8 @@ public final class NoiseHordes {
 	/** Spawn on loaded ground in two groups, converging on the last loud position, not the player. */
 	private void dispatch(ServerLevel level, long now) {
 		if (!level.hasChunkAt(center) || inCamp(level, center) || level.players().stream()
-				.noneMatch(p -> vulnerable(p) && p.blockPosition().closerThan(center, AREA))) {
+				.noneMatch(p -> (vulnerable(p) || manual && p.isCreative() && p.isAlive())
+						&& p.blockPosition().closerThan(center, AREA))) {
 			call = null;
 			return;
 		}
@@ -223,7 +241,7 @@ public final class NoiseHordes {
 		}
 		remaining -= spawned;
 		if (spawned == 0 || remaining <= 0 || secondGroup) {
-			if (!warned && !storm) cooldown(level, now, 60); // No viable approach. Back off without a false alarm.
+			if (!warned && !storm && !manual) cooldown(level, now, 60); // No viable approach. Back off without a false alarm.
 			call = null;
 		} else {
 			nextGroup = now + 40;

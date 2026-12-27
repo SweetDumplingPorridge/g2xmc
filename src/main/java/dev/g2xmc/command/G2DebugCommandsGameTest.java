@@ -60,16 +60,18 @@ public final class G2DebugCommandsGameTest {
 			run(helper, user, "help");
 			for (var page : List.of("level", "loot", "skill", "combat")) run(helper, user, "help " + page);
 			helper.assertTrue(out.contains("/g2 info") && out.contains("/g2 skill list"), "public help");
-			for (var args : List.of("level set", "loot roll", "combat assign", "cooldown clear", "help debug")) {
+			for (var args : List.of("level set", "loot roll", "combat assign", "cooldown clear", "help debug", "horde start", "storm warn")) {
 				helper.assertFalse(out.contains(args), "private help leaked " + args);
 			}
 			for (var args : List.of("level set 90", "loot roll big 2", "combat assign 0 smg",
-					"cooldown clear", "help gear", "help camp", "help debug")) refused(helper, user, args);
+					"cooldown clear", "help gear", "help camp", "help debug", "noise ecology", "horde start",
+					"horde stock 80", "horde move 22.5", "horde split", "horde reset", "horde noise 5",
+					"horde patrol", "storm start", "storm warn", "storm strike", "storm siren")) refused(helper, user, args);
 			out.lines.clear();
 			for (var page : List.of("level", "loot", "skill", "combat", "camp", "gear", "debug")) {
 				run(helper, op, "help " + page);
 			}
-			for (var args : List.of("level set", "loot roll", "combat assign", "cooldown clear")) {
+			for (var args : List.of("level set", "loot roll", "combat assign", "cooldown clear", "horde start", "storm warn")) {
 				helper.assertTrue(out.contains(args), "missing OP help " + args);
 			}
 			int suggestions = 0;
@@ -86,7 +88,8 @@ public final class G2DebugCommandsGameTest {
 			}
 			helper.assertTrue(suggestions > 0, "help must offer editable commands");
 			for (var args : List.of("level set 0", "level set 101", "loot roll big 101", "loot roll normal 0",
-					"loot roll unknown", "cooldown clear all")) refused(helper, op, args);
+					"loot roll unknown", "cooldown clear all", "horde stock -1", "horde stock 257",
+					"horde move 360", "horde move -1", "horde noise 33")) refused(helper, op, args);
 		} finally {
 			player.discard();
 		}

@@ -64,6 +64,69 @@ public final class NoiseRaidGameTest {
 		});
 	}
 
+	private static int command(ServerPlayer player, String args) {
+		var op = player.createCommandSourceStack().withPermission(net.minecraft.server.permissions.LevelBasedPermissionSet.GAMEMASTER);
+		try {
+			return op.getServer().getCommands().getDispatcher().execute("g2 " + args, op);
+		} catch (com.mojang.brigadier.exceptions.CommandSyntaxException e) {
+			throw new AssertionError(args, e);
+		}
+	}
+
+	@GameTest(maxTicks = 80)
+	public void hordeCommandsDriveTheRealField(GameTestHelper h) {
+		var level = h.getLevel();
+		var server = level.getServer();
+		var pos = h.absolutePos(new BlockPos(2, 1, 2)).atY(210);
+		var player = join(level, pos, "horde-debug");
+		var restore = isolate(level, pos);
+		var raids = level.removeAttached(NoiseHordes.AREAS);
+		var difficulty = level.getDifficulty();
+		boolean spawn = level.getGameRules().get(GameRules.SPAWN_MOBS);
+		var platform = BlockPos.betweenClosed(pos.offset(-27, -1, -27), pos.offset(27, -1, 27));
+		try {
+			server.setDifficulty(Difficulty.NORMAL, true);
+			level.getGameRules().set(GameRules.SPAWN_MOBS, true, server);
+			var here = HordeField.loaded(level, HordeField.tile(pos));
+			var east = HordeField.loaded(level, HordeField.tile(pos.east(16)));
+			h.assertTrue(command(player, "horde status") == 1 && here.getAttached(HordeField.CELL) == null,
+					"read-only status on an untouched column");
+			h.assertTrue(command(player, "horde noise 1") == 1 && here.getAttached(HordeField.CELL).pressure().noise() > 0,
+					"test shots enter normal hearing");
+			h.assertTrue(command(player, "horde stock 100") == 1 && command(player, "horde move 22.5") == 1,
+					"configure a heading");
+			var group = here.getAttached(HordeField.CELL).pack();
+			h.assertTrue(group.mass() == 100 && group.angle() == 225, "angle in tenths, not a four-way direction");
+			h.assertTrue(command(player, "horde split") == 1, "split into a loaded neighbour");
+			var side = here.getAttached(HordeField.CELL).pack();
+			h.assertTrue(side.hold() == 3 && side.mass() + east.getAttached(HordeField.CELL).pack().mass() == 100,
+					"preserve mass on a real two-column split");
+			h.assertTrue(command(player, "horde reset") == 1 && here.getAttached(HordeField.CELL).pressure().noise() == 0,
+					"clear sound without losing population");
+			h.assertTrue(here.getAttached(HordeField.CELL).pack().equals(side), "keep branch on reset");
+			for (var tile : platform) level.setBlock(tile, Blocks.STONE.defaultBlockState(), Block.UPDATE_CLIENTS);
+			h.assertTrue(command(player, "horde start") == 1 && !around(level, pos).isEmpty(), "real first wave");
+			h.assertTrue(command(player, "horde reset") == 1 && level.getAttached(NoiseHordes.AREAS) == null,
+					"no pending reinforcement after reset");
+			h.assertTrue(!around(level, pos).isEmpty(), "reset cannot delete living enemies");
+			h.assertTrue(command(player, "horde howl") == 1 && command(player, "horde echo") == 1
+					&& command(player, "storm siren") == 1, "preview each sound");
+			server.setDifficulty(Difficulty.PEACEFUL, true);
+			h.assertTrue(command(player, "horde start") == 0, "respect peaceful mode");
+		} finally {
+			for (var mob : around(level, pos)) mob.discard();
+			for (var tile : platform) level.setBlock(tile, Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS);
+			player.disconnect();
+			server.getPlayerList().remove(player);
+			level.removeAttached(NoiseHordes.AREAS);
+			if (raids != null) level.setAttached(NoiseHordes.AREAS, raids);
+			restore.run();
+			level.getGameRules().set(GameRules.SPAWN_MOBS, spawn, server);
+			server.setDifficulty(difficulty, true);
+		}
+		h.succeed();
+	}
+
 	@GameTest(maxTicks = 80)
 	public void crossingABorderCannotBankTwoWaves(GameTestHelper h) {
 		var level = h.getLevel();
@@ -186,6 +249,7 @@ public final class NoiseRaidGameTest {
 			level.setBlock(pos.above(4), Blocks.STONE.defaultBlockState(), Block.UPDATE_CLIENTS);
 			HordeStorm.tick(level, t + 3640);
 			h.assertTrue(!level.getAttached(HordeStorm.EXPOSED).containsKey(player.getUUID()), "roof cancels tracking");
+			h.assertTrue(command(player, "storm strike") == 0, "manual lightning respects roof too");
 			h.assertTrue(count == around(level, pos).size(), "one disaster cannot book a second wave");
 			var ops = net.minecraft.nbt.NbtOps.INSTANCE;
 			var reloaded = HordeStorm.State.CODEC.parse(ops, HordeStorm.State.CODEC.encodeStart(ops, active).getOrThrow()).getOrThrow();

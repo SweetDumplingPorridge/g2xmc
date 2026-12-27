@@ -117,7 +117,7 @@ public final class HordeStorm {
 			if (!NoiseHordes.vulnerable(player)) continue;
 			var pos = player.blockPosition();
 			if (!level.hasChunkAt(pos) || NoiseHordes.inCamp(level, pos)) continue;
-			if (!called && NoiseHordes.force(level, pos)) {
+			if (!called && NoiseHordes.force(level, pos, true)) {
 				level.setAttached(STATE, new State(false, state.end, true));
 				called = true;
 			}
@@ -137,18 +137,19 @@ public final class HordeStorm {
 		return Math.max(0, 16 - seconds / 2);
 	}
 
-	private static void strike(ServerLevel level, BlockPos pos, int seconds) {
+	private static boolean strike(ServerLevel level, BlockPos pos, int seconds) {
 		int radius = scatter(seconds);
 		var rng = level.getRandom();
 		var column = pos.offset(rng.nextInt(radius * 2 + 1) - radius, 0, rng.nextInt(radius * 2 + 1) - radius);
-		if (!level.hasChunksAt(column.offset(-4, 0, -4), column.offset(4, 0, 4))) return;
+		if (!level.hasChunksAt(column.offset(-4, 0, -4), column.offset(4, 0, 4))) return false;
 		var target = level.getHeightmapPos(Heightmap.Types.MOTION_BLOCKING, column);
-		if (!level.getWorldBorder().isWithinBounds(target) || NoiseHordes.inCamp(level, target)) return;
+		if (!level.getWorldBorder().isWithinBounds(target) || NoiseHordes.inCamp(level, target)) return false;
 		var bolt = EntityTypes.LIGHTNING_BOLT.create(level, EntitySpawnReason.EVENT);
 		if (bolt != null) {
 			bolt.snapTo(Vec3.atBottomCenterOf(target));
-			level.addFreshEntity(bolt);
+			return level.addFreshEntity(bolt);
 		}
+		return false;
 	}
 
 	private static void announce(ServerLevel level, long remaining) {
@@ -157,16 +158,20 @@ public final class HordeStorm {
 			player.sendOverlayMessage(Component.translatable("message.g2xmc.storm_alert", remaining / 20)
 					.withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD));
 			if (remaining % 400 == 0 || remaining <= 600 && remaining % 200 == 0) {
-				var pos = player.position();
-				player.connection.send(new ClientboundSoundPacket(SIREN, SoundSource.WEATHER,
-						pos.x, pos.y, pos.z, .8f, 1f, level.getRandom().nextLong()));
+				siren(player);
 			}
 		}
 	}
 
+	private static void siren(ServerPlayer player) {
+		var pos = player.position();
+		player.connection.send(new ClientboundSoundPacket(SIREN, SoundSource.WEATHER,
+				pos.x, pos.y, pos.z, .8f, 1f, player.level().getRandom().nextLong()));
+	}
+
 	public static LiteralArgumentBuilder<CommandSourceStack> command() {
 		var cmd = Commands.literal("storm").requires(G2Permissions::debug);
-		for (String action : new String[]{"warn", "start", "stop", "status"}) {
+		for (String action : new String[]{"warn", "start", "stop", "status", "siren", "strike"}) {
 			cmd.then(Commands.literal(action).executes(ctx -> run(ctx.getSource(), action)));
 		}
 		return cmd;
@@ -177,6 +182,23 @@ public final class HordeStorm {
 		if (!Level.OVERWORLD.equals(level.dimension())) {
 			source.sendFailure(Component.literal("灾难性雷暴仅在主世界生效"));
 			return 0;
+		}
+		if (action.equals("siren") || action.equals("strike")) {
+			var player = source.getPlayer();
+			if (player == null || player.level() != level) {
+				source.sendFailure(Component.literal("请在主世界以玩家身份执行"));
+				return 0;
+			}
+			if (action.equals("siren")) {
+				siren(player);
+				return 1;
+			}
+			var pos = player.blockPosition();
+			if (!outside(level, pos) || NoiseHordes.inCamp(level, pos) || !strike(level, pos, 35)) {
+				source.sendFailure(Component.literal("落雷已取消，请在营地外的露天空地测试"));
+				return 0;
+			}
+			return 1;
 		}
 		if (action.equals("stop")) stop(level, true);
 		if (action.equals("warn") || action.equals("start")) {
