@@ -4506,12 +4506,19 @@ public final class SliceGameTest {
 
 		// 2. The real path: what Hitscan applies to a target decides the category.
 		// Isolate the two armour comparisons. NecroDamageGameTest covers same-tick AP hits.
-		Zombie normalTarget = helper.spawn(EntityTypes.ZOMBIE, 1, 2, 4);
+		// Own the entire three-block firing lane inside this template. A block on the
+		// sight line stops the real ray before it can exercise either damage type.
+		for (int z = 2; z <= 5; z++) {
+			helper.setBlock(4, 2, z, net.minecraft.world.level.block.Blocks.AIR);
+			helper.setBlock(4, 3, z, net.minecraft.world.level.block.Blocks.AIR);
+		}
+		Zombie normalTarget = helper.spawn(EntityTypes.ZOMBIE, 4, 2, 5);
 		player.setPos(normalTarget.getX(), normalTarget.getY(), normalTarget.getZ() - 3.0);
 		player.setYRot(0.0f);
 		player.setYHeadRot(0.0f);
 		player.setXRot(0.0f);
 
+		helper.assertTrue(player.hasLineOfSight(normalTarget), "normal target needs an unobstructed firing lane");
 		helper.assertTrue(dev.g2xmc.combat.Hitscan.fire(player, 3.0f, 32.0, 0.0, 0.0, 0.0),
 				"the normal shot should resolve");
 		DamageSource normalHit = normalTarget.getLastDamageSource();
@@ -4528,13 +4535,14 @@ public final class SliceGameTest {
 		// Reuse the same spot for the AP shot: a second target elsewhere in the
 		// structure is not guaranteed to be in line of sight from the test origin.
 		normalTarget.discard();
-		Zombie apTarget = helper.spawn(EntityTypes.ZOMBIE, 1, 2, 4);
+		Zombie apTarget = helper.spawn(EntityTypes.ZOMBIE, 4, 2, 5);
 		player.setPos(apTarget.getX(), apTarget.getY(), apTarget.getZ() - 3.0);
 		player.setYRot(0.0f);
 		player.setYHeadRot(0.0f);
 		// 4.0 base x the crit/backstab multiplier stays a whole number, so the
 		// pierced part is the whole hit and no remainder falls back to the bullet
 		// type — otherwise the "last damage source" would be the non-AP half.
+		helper.assertTrue(player.hasLineOfSight(apTarget), "AP target needs an unobstructed firing lane");
 		helper.assertTrue(dev.g2xmc.combat.Hitscan.fire(player, 4.0f, 32.0, 0.0, 0.0, 1.0),
 				"the AP shot should resolve");
 		DamageSource apHit = apTarget.getLastDamageSource();

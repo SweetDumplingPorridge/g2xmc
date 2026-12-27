@@ -1776,6 +1776,10 @@ public final class SurvivalClientGameTest implements FabricClientGameTest {
 		});
 		context.waitFor(c -> c.player.containerMenu instanceof dev.g2xmc.workstation.WorkstationMenu m
 				&& m.dailyLimit() == 6 && m.getSlot(8).hasItem() && m.balance(true) == tech + 300 && m.paidCount() == 1, 80);
+		// The server sends a new quote before the screen lays out eight rows.
+		// A click on an unrendered revision is deliberately rejected by both views.
+		context.waitTicks(4);
+		context.takeScreenshot("daily-expanded");
 		click(context, 602, 354);
 		click(context, 280, 389);
 		context.waitFor(c -> c.player.containerMenu instanceof dev.g2xmc.workstation.WorkstationMenu m
