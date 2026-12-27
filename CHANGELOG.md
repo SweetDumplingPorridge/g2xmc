@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Stop camp station panels, warehouse stripes, markers and spawner bars from flickering as the camera turns.
+
 - Build an optional local item icon pack from a supplied icon map without including it in the mod JAR.
 
 - Apply talent bonuses to the affected actions, including rolling, aiming, eating and recovering scrap. Require worn equipment for conditional bonuses and penalties.

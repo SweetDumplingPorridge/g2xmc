@@ -40,7 +40,7 @@ def table():
     for x in (1, 13):
         for z in (2, 12):
             box("wood", x, 0, z, 2, 8, 2)
-    box("wood", 1, 1, 3, 14, 1, 10)
+    box("wood", 1, 1, 4, 14, 1, 8)
     box("oak", 0, 8, 1, 16, 1.5, 14)
 
 
@@ -53,7 +53,7 @@ def display(x, y, z, w, h, glow):
 
 # Field radio, keyboard, handset and telescoping aerial.
 box("dark", .5, 0, .5, 15, 2, 15)
-box("green", 1, 2, 2, 14, 7, 12)
+box("green", 1, 2, 2, 14, 6, 12)
 box("rubber", 0, 8, 0, 16, 1, 16)
 display(1, 9, 11, 10, 7, "mint")
 box("ink", 1, 9, 2, 10, .5, 4)
@@ -67,14 +67,14 @@ box("mint", 11, 5, 1.75, 2, 1, .25)
 export("camp_terminal", "green")
 
 # Reinforced cargo trunk and clasps.
-box("zinc", .5, .4, 2.5, 15, 8, 11)
-box("ink", .4, 7, 2.4, 15.2, .5, 11.2)
-box("gray", .5, 7.5, 2.5, 15, 2, 11)
+box("zinc", 3, .4, 2.5, 10, 6.6, 11)
+box("ink", 3, 7, 2.4, 10, .5, 11.2)
+box("gray", 3, 7.5, 2.5, 10, 2, 11)
 for x in (0, 13):
     box("dark", x, 0, 2, 3, 10, 12)
     for i in (1, 4, 7):
-        box("gold", x, i, 1.9, 3, 1, .2)
-        box("gold", x, 9.9, i+2, 3, .1, 1.25)
+        box("gold", x, i, 1.875, 3, 1, .125)
+        box("gold", x, 10, i+2, 3, .125, 1.25)
 for x in (4, 10):
     box("iron", x, 5.5, 2, 2, 3, .5)
     box("ink", x+.5, 6, 1.9, 1, 1, .1)
@@ -90,8 +90,8 @@ for y in (3, 4.5, 6):
 box("wood", 0, 9.5, 13, 16, 6.5, 2)
 box("ivory", 1, 10, 12.8, 14, 5.5, .2)
 for x, c in ((3, "red"), (6, "blue"), (11, "rubber")):
-    box(c, x, 11, 12, .7, 3, 1)
-    box("zinc", x-.7, 14, 12, 2, .7, 1)
+    box(c, x, 11, 12, .7, 3, .8)
+    box("zinc", x-.7, 14, 12, 2, .7, .8)
 box("blue", 11, 9.5, 2, 4, 2.5, 5)
 box("iron", 10, 10.5, 4, 6, .8, 1)
 export("armor_bench", "wood")
@@ -106,13 +106,13 @@ box("dark", 10, 11.5, 10, 4, .3, 3)
 box("dark", 7, 9.5, 1, 7, 1, 5)
 box("zinc", 8, 10.5, 2, 5, 2, 3)
 box("dark", 5, 12.5, 1, 10, 1.5, 5)
-box("wood", 1, 9.5, 3, 5, .7, 1)
+box("wood", 2.5, 9.5, 3, 3.5, .7, 1)
 box("iron", 1, 9.5, 2, 1.5, 1.6, 3)
 export("weapon_bench", "wood")
 
 # Notice board with a brass rail, pinned briefs and magnetic disk.
 for x in (1, 13):
-    box("wood", x, 0, 8, 2, 15, 2)
+    box("wood", x, 1, 8, 2, 4, 2)
     box("dark", x, 0, 4, 2, 1, 9)
 box("wood", 0, 5, 7, 16, 11, 3)
 box("rubber", 1, 6, 6.5, 14, 9, .5)
@@ -137,7 +137,7 @@ box("paper", 5, 8.5, 3.4, .7, 1.25, .1)
 export("respec_station", "gem")
 # Market stall: striped awning, produce, raccoon mask on the counter.
 table()
-box("wood", 1, 2, 2, 14, 6, 1)
+box("wood", 3, 2, 2, 10, 6, 1)
 for x in (1, 14):
     box("wood", x, 9.5, 12, 1, 5, 1)
 for i in range(8):
@@ -166,7 +166,8 @@ export("member_station", "teal")
 box("oak", 0, 0, 1, 16, 1, 14)
 for i, (color, x) in enumerate((("navy", 1), ("red", 2), ("teal", 0), ("ink", 1), ("navy", 1))):
     y = 1+3*i
-    box(color, x, y, 2, 14, 3, 12)
+    box(color, x, y, 2, 14, 1.8, 12)
+    box(color, x, y+2.3, 2, 14, .7, 12)
     box("rubber", x, y+1.8, 1.75, 14, .5, 12.5)
     box("ink", x+5, y+.75, 1, 4, 1, 1)
     for dx in (1, 11):
@@ -177,7 +178,7 @@ export("ammo_press", "teal")
 
 # Open ordnance case with racks and brass cartridges.
 box("green", 0, 0, 1, 16, 6, 14)
-box("dark", .5, 6, 2, 15, .5, 11)
+box("dark", .5, 6, 2, 15, .5, 10)
 box("green", 0, 6, 12, 16, 9, 3)
 box("ink", 1, 7, 11.75, 14, 7, .25)
 for x in range(2, 15, 2):
@@ -210,13 +211,13 @@ export("disassembly_machine", "zinc")
 for x, z in [(2, 2), (11, 2), (6.5, 11)]:
     box("rubber", x, 0, z, 3, 1, 3)
     for step in range(4):
-        box("blue", x + .5 + (6.5 - x) * step / 5, 1 + step, z + .5 + (6.5 - z) * step / 5, 2, 1.1, 2)
+        box("blue", x + .5 + (6.5 - x) * step / 5, 1 + step, z + .5 + (6.5 - z) * step / 5, 2, 1, 2)
 box("dark", 4, 5, 4, 8, 2, 8)
 box("brass", 5, 7, 5, 6, .5, 6)
 box("blue", 4.5, 7.5, 4.5, 7, 1.5, 7)
 box("mint", 5, 9, 5, 6, 5, 6)
-for x in (4.5, 10.5):
-    for z in (4.5, 10.5):
+for x in (4, 11):
+    for z in (4, 11):
         box("cyan", x, 9, z, 1, 5, 1)
 box("blue", 4.5, 14, 4.5, 7, 1, 7)
 box("mint", 6, 15, 6, 4, 1, 4)
