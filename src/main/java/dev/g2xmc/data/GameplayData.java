@@ -41,15 +41,16 @@ public final class GameplayData {
 	private static final String CATALOGUE_RESOURCE = "/data/g2xmc/gameplay/catalogue.json";
 
 	private static final Map<String, WeaponDefinition> WEAPONS = loadWeapons();
+	private static final RangeModel RANGE_MODEL = loadRangeModel();
 	private static final Map<String, SkillDefinition> SKILLS = loadSkills();
 	private static final Map<String, CharacterDefinition> CHARACTERS = loadCharacters();
 	private static final Map<String, TalentDefinition> TALENTS = loadTalents();
 	private static final Map<String, StatDefinition> STATS = loadStats();
 	private static final StatRules STAT_RULES = loadStatRules();
 	private static final ArmorRules ARMOR_RULES = loadArmorRules();
-	private static final EconomyRules ECONOMY_RULES = loadEconomyRules();
 	private static final Catalogue CATALOGUE = loadCatalogue();
 	private static final ItemDefinitions ITEMS = ItemDefinitions.parse(read("/data/g2xmc/gameplay/items.json"));
+	private static final EconomyRules ECONOMY_RULES = loadEconomyRules();
 
 	/** Minecraft-only choices where the source has no hunger or integer-tick equivalent. */
 	public record FoodPolicy(int nutrition, float saturation, boolean alwaysEdible, int minimumCooldownTicks) {
@@ -58,6 +59,34 @@ public final class GameplayData {
 					|| saturation > 20 || minimumCooldownTicks < 0 || minimumCooldownTicks > 1) {
 				throw new IllegalArgumentException("S08 food adaptation out of range");
 			}
+		}
+	}
+
+	public record RangeModel(double effectiveScale, double farFalloffMin) {
+		public RangeModel {
+			if (!Double.isFinite(effectiveScale) || effectiveScale <= 0.0 || effectiveScale > 1.0) {
+				throw new IllegalArgumentException("range_model.effective_scale out of range");
+			}
+			if (!Double.isFinite(farFalloffMin) || farFalloffMin < 0.0 || farFalloffMin >= 1.0) {
+				throw new IllegalArgumentException("range_model.far_falloff_min out of range");
+			}
+		}
+
+		public double effectiveRange(double baseRange) {
+			return Math.max(0.0, baseRange) * effectiveScale;
+		}
+
+		public double falloffScale(double distance, double baseRange) {
+			if (!Double.isFinite(distance) || distance < 0.0 || baseRange <= 0.0) {
+				return 0.0;
+			}
+			double effective = effectiveRange(baseRange);
+			if (distance <= effective) {
+				return 1.0;
+			}
+			if (distance >= baseRange) return farFalloffMin;
+			double t = (distance - effective) / (baseRange - effective);
+			return 1.0 - t * (1.0 - farFalloffMin);
 		}
 	}
 
@@ -118,6 +147,10 @@ public final class GameplayData {
 
 	public static Map<String, WeaponDefinition> weapons() {
 		return WEAPONS;
+	}
+
+	public static RangeModel rangeModel() {
+		return RANGE_MODEL;
 	}
 
 	public static SkillDefinition skill(String id) {
@@ -274,14 +307,13 @@ public final class GameplayData {
 		}
 
 		JsonObject loot = obj(root, "loot", "economy.json");
-		String lootItem = string(loot, "item", "loot");
-		// One row per tier. The original carried a single row for the whole table
-		// before this batch; the owner asked for the elite and boss tiers to be
-		// switched on, and the decoded table has distinct numbers for each.
-		EconomyRules.Loot parsedLoot = new EconomyRules.Loot(
-				lootTier(loot, "small", lootItem),
-				lootTier(loot, "elite", lootItem),
-				lootTier(loot, "boss", lootItem));
+		String section = string(loot, "salvage_section", "loot");
+		if (!section.equals("misc")) throw new IllegalStateException("only miscellaneous salvage may drop as ammo");
+		var salvage = ITEMS.entries().values().stream()
+				.filter(def -> def.section().equals(section) && def.bullet() > 0)
+				.map(ItemDefinitions.Entry::globalId).toList();
+		EconomyRules.Loot parsedLoot = new EconomyRules.Loot(salvage,
+				lootTier(loot, "small"), lootTier(loot, "elite"), lootTier(loot, "boss"));
 
 		return new EconomyRules(currencies, new EconomyRules.Press(scrapCost, rounds), recycleRule,
 				new EconomyRules.Reserve(magazines, infinite),
@@ -290,7 +322,7 @@ public final class GameplayData {
 	}
 
 	/** Reads one loot tier, validating that its chance and count range make sense. */
-	private static EconomyRules.LootTier lootTier(JsonObject loot, String tier, String item) {
+	private static EconomyRules.LootTier lootTier(JsonObject loot, String tier) {
 		JsonObject row = obj(loot, tier, "loot");
 		double chance = number(row, "chance", "loot." + tier).doubleValue();
 		int countMin = integer(row, "count_min", "loot." + tier);
@@ -301,7 +333,7 @@ public final class GameplayData {
 		if (countMin < 0 || countMax < countMin) {
 			throw new IllegalStateException("economy.json loot." + tier + " count range is invalid");
 		}
-		return new EconomyRules.LootTier(item, chance, countMin, countMax);
+		return new EconomyRules.LootTier(chance, countMin, countMax);
 	}
 
 	private static ArmorRules loadArmorRules() {
@@ -505,6 +537,14 @@ public final class GameplayData {
 			throw new IllegalStateException(WEAPONS_RESOURCE + " is missing the light_pistol anchor");
 		}
 		return Collections.unmodifiableMap(out);
+	}
+
+	private static RangeModel loadRangeModel() {
+		JsonObject root = read(WEAPONS_RESOURCE);
+		JsonObject model = obj(root, "range_model", "weapons.json");
+		return new RangeModel(
+				number(model, "effective_scale", "range_model").doubleValue(),
+				number(model, "far_falloff_min", "range_model").doubleValue());
 	}
 
 	private static void validate(String id, WeaponDefinition def) {

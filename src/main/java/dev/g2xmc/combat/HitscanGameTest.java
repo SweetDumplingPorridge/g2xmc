@@ -4,8 +4,10 @@ import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.EntityTypes;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.monster.zombie.Zombie;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.phys.Vec3;
 
 /**
  * Independent regression tests for hitscan aim and range.
@@ -81,6 +83,52 @@ public final class HitscanGameTest {
 		helper.setBlock(2, 3, 4, Blocks.AIR);
 		Hitscan.fire(player, 3.0f, 32.0, 0.0, 0.0, 0.0);
 		helper.assertTrue(behind.getHealth() < behind.getMaxHealth(), "same ray now reaches the target");
+		helper.succeed();
+	}
+
+	@GameTest(maxTicks = 40)
+	public void damageFallsOffAndPersistsPastBaseRange(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		dev.g2xmc.player.Profiles.get(player).active = "mmj";
+		player.getInventory().clearContent();
+		Zombie near = helper.spawn(EntityTypes.ZOMBIE, 2, 2, 3);
+		Vec3 origin = near.position();
+		Zombie mid = helper.spawn(EntityTypes.ZOMBIE, 2, 2, 3);
+		Zombie far = helper.spawn(EntityTypes.ZOMBIE, 2, 2, 3);
+		for (Zombie target : new Zombie[] {near, mid, far}) {
+			target.getAttribute(Attributes.MAX_HEALTH).setBaseValue(100.0);
+			target.setHealth(100.0f);
+			target.setYRot(180.0f);
+			target.setYHeadRot(180.0f);
+		}
+		near.setPos(origin.x, origin.y, origin.z);
+		mid.setPos(origin.x, origin.y, origin.z + 3.55);
+		far.setPos(origin.x, origin.y, origin.z + 4.5);
+		player.setPos(origin.x, origin.y, origin.z - 1.55);
+		player.setYRot(0.0f);
+		player.setYHeadRot(0.0f);
+		player.setXRot(0.0f);
+
+		Hitscan.fireWithFalloff(player, 6.0f, 5.0, 0.0, 1.0, 0.0, 0.0, AmmoKind.DEF, 0.0, 0.0);
+		float nearDealt = 100.0f - near.getHealth();
+		near.discard();
+		Hitscan.fireWithFalloff(player, 6.0f, 5.0, 0.0, 1.0, 0.0, 0.0, AmmoKind.DEF, 0.0, 0.0);
+		float midDealt = 100.0f - mid.getHealth();
+		mid.discard();
+		Hitscan.fireWithFalloff(player, 6.0f, 5.0, 0.0, 1.0, 0.0, 0.0, AmmoKind.DEF, 0.0, 0.0);
+		float farDealt = 100.0f - far.getHealth();
+
+		helper.assertTrue(nearDealt > 0.0f, "a target inside effective range must take damage");
+		helper.assertTrue(midDealt > 0.0f, "the falloff band must still deal reduced damage");
+		helper.assertTrue(midDealt < nearDealt * 0.75f,
+				"damage beyond effective range must be clearly lower: " + midDealt + " vs " + nearDealt);
+		helper.assertTrue(farDealt > 0 && farDealt < nearDealt * 0.5f,
+				"a target past base range must still take reduced damage, took " + farDealt);
+		far.setHealth(100.0f);
+		helper.setBlock(2, 3, 6, Blocks.STONE);
+		Hitscan.fireWithFalloff(player, 6.0f, 5.0, 0.0, 1.0, 0.0, 0.0, AmmoKind.DEF, 0.0, 0.0);
+		helper.assertTrue(far.getHealth() == 100 && helper.getBlockState(new net.minecraft.core.BlockPos(2, 3, 6)).is(Blocks.STONE),
+				"cover still blocks a far shot and its chips must not destroy the block");
 		helper.succeed();
 	}
 }

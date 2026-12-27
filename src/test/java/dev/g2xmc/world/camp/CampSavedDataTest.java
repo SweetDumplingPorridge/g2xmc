@@ -344,4 +344,53 @@ class CampSavedDataTest {
 		assertTrue(loaded.receipts().isEmpty());
 		assertTrue(CampPurchases.unpaidReceipts(loaded, new dev.g2xmc.player.PlayerProfile(), payer).isEmpty());
 	}
+	@Test
+	void stationBindingsSurviveARoundTripAndRespectChannelsAndPositions() {
+		CampSavedData data = new CampSavedData();
+		CampSavedData.Camp north = data.registerCamp(DIMENSION, 10, 64, 10);
+		CampSavedData.Camp south = data.registerCamp(DIMENSION, 30, 64, 30);
+		assertTrue(data.bindStation(north.campId(), Facility.WEAPON_VAULT, DIMENSION, 11, 64, 10));
+		assertFalse(data.bindStation(north.campId(), Facility.WEAPON_VAULT, DIMENSION, 11, 64, 11),
+				"one camp channel holds one binding");
+		assertFalse(data.bindStation(south.campId(), Facility.AMMO_RECYCLING_STATION,
+						DIMENSION, 11, 64, 10),
+				"one workstation position cannot bind twice");
+		assertTrue(data.bindStation(north.campId(), Facility.AMMO_RECYCLING_STATION,
+				DIMENSION, 11, 64, 11));
+		assertFalse(data.bindStation(UUID.randomUUID(), Facility.WEAPON_VAULT, DIMENSION, 5, 64, 5),
+				"a binding must target an existing camp");
+		ResourceKey<Level> otherDimension = ResourceKey.create(Registries.DIMENSION,
+				Identifier.withDefaultNamespace("the_nether"));
+		assertFalse(data.bindStation(north.campId(), Facility.EXPEDITION_MEMBER_STATION,
+						otherDimension, 10, 64, 10),
+				"a binding must be in the camp's dimension");
+
+		CampSavedData reloaded = data.roundTrip();
+		assertEquals(2, reloaded.bindings().size());
+		CampSavedData.StationBinding vault = reloaded.binding(north.campId(),
+				Facility.WEAPON_VAULT).orElseThrow();
+		assertEquals(DIMENSION, vault.dimension());
+		assertEquals(11, vault.x());
+		assertEquals(64, vault.y());
+		assertEquals(10, vault.z());
+		assertTrue(reloaded.bindingAt(DIMENSION, 11, 64, 10).isPresent());
+		assertTrue(reloaded.binding(south.campId(), Facility.WEAPON_VAULT).isEmpty());
+	}
+
+	@Test
+	void unbindingReleasesTheChannelAndPosition() {
+		CampSavedData data = new CampSavedData();
+		CampSavedData.Camp camp = data.registerCamp(DIMENSION, 10, 64, 10);
+		assertTrue(data.bindStation(camp.campId(), Facility.WEAPON_VAULT, DIMENSION, 11, 64, 10));
+		assertFalse(data.bindStation(camp.campId(), Facility.WEAPON_VAULT, DIMENSION, 12, 64, 10));
+
+		assertTrue(data.unbindStationAt(DIMENSION, 11, 64, 10));
+		assertTrue(data.bindingAt(DIMENSION, 11, 64, 10).isEmpty());
+		assertFalse(data.unbindStationAt(DIMENSION, 11, 64, 10));
+		assertTrue(data.bindStation(camp.campId(), Facility.WEAPON_VAULT, DIMENSION, 12, 64, 10),
+				"unbinding frees the channel for a new position");
+		assertTrue(data.unbindStation(camp.campId(), Facility.WEAPON_VAULT));
+		CampSavedData reloaded = data.roundTrip();
+		assertTrue(reloaded.bindings().isEmpty());
+	}
 }

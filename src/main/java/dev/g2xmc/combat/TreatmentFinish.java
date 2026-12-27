@@ -47,7 +47,16 @@ public final class TreatmentFinish {
 			return item.finishUsingItem(stack, level, entity);
 		}
 
-		if (!EmergencySlot.eligible(stack)) return item.finishUsingItem(stack, level, entity);
+		if (!EmergencySlot.eligible(stack)) {
+			boolean meal = stack.has(net.minecraft.core.component.DataComponents.FOOD)
+					&& !(item instanceof dev.g2xmc.loot.S08FoodItem);
+			int before = stack.getCount();
+			ItemStack result = item.finishUsingItem(stack, level, entity);
+			if (meal && (stack.getCount() < before || result != stack)) {
+				dev.g2xmc.talent.TalentActions.ate(player);
+			}
+			return result;
+		}
 		if (!EmergencyTreatment.busy(player) && (!player.isUsingItem() || player.getUseItem() != stack)) return stack;
 		if (!EmergencyBonuses.mayUse(player) || !player.isAlive() || player.isSpectator()
 				|| EmergencyTreatment.busy(player) && (EmergencyTreatment.remaining(player) != 0

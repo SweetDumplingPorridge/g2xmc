@@ -1,5 +1,15 @@
 # Mod design plan (index)
 
+**Chunk hordes and Overworld thunderstorms D218.** [Update plan](superpowers/plans/2026-12-28-horde-ecology.md) and [rules](../DECISIONS.md#d218--区块尸潮与主世界雷暴). Local kills, migration, acoustic adaptation and patrols share chunk state. The disaster warning precedes targeted lightning by 3600 game ticks.
+
+**Ammo salvage D214.** Infected can drop a stack from the 173 recoverable miscellaneous items. Use the disassembler or recycle a full stack at the press. The old sample is reserved for tests and admin kits. See [ammo supply](工作站使用说明.md#补充弹药).
+
+**Daily commissions D213.** [Board rules](工作站使用说明.md#每日委托) supersede the empty board, manual claims and overnight expiration. Accepted progress persists. [Marker encounters, elite resistance and audio cues (D215)](superpowers/plans/2026-12-27-marker-and-necromorphs.md).
+
+**Single-player retest D199–D202.** See [commands](test-commands.md), [combat and progression](character-combat.md) and [visual references](ui-reference.md). Each character keeps their allocations. Ascension continues at level 100. The combat camera and HUD use the same skill phase, with a separate countdown for timed buffs. Reference footage demonstrates endgame gear and does not set baseline damage, costs or duration.
+
+**Demo revisions D197–D198.** The first camp visit unlocks Q. Under D203 and D212, G advances at 30, 60 and 90 points spent in the first 3, 6 and 9 skill tiers respectively. Skill cinematics temporarily use the shoulder view. Ten's ultimate restores the original view after its brief protected opening. The [playtest changes](demo-retest.md) supersede earlier descriptions of manual skill purchases, vault input, range, motion and combat views.
+
 **World lifecycle (owner, 2026-12-22).** Install before world creation. Adding the mod to an existing world and migrating older versions are outside the supported scope. Verify persistence, recovery and item integrity on worlds created with the same build. This supersedes earlier compatibility goals.
 
 **Status: two milestones are authorized (both owner instructions, 2026-12-05).**
@@ -178,7 +188,7 @@ the defaults below; **each one is a contractual constraint, not a suggestion.**
 | # | Decision | Authorized default |
 | --- | --- | --- |
 | 1 | Combat mode | Key-toggled, server-authoritative; 3 weapon slots independent of the hotbar; block interaction locked in combat mode except "devices" (lever, button, door, trapdoor, fence gate, bed); **drawing a weapon locks the hotbar and all interaction, sheathing restores the device whitelist** (2026-12-07) |
-| 2 | Roll / slide | Roll only (original evidence: DEX 「翻滚无敌」); slide is **not** implemented (no original evidence) |
+| 2 | Roll / slide | C rolls, sprint + C slides. See D197 for timing and vaults. |
 | 3 | Boss / danger zone | Elite telegraph skills first; **no Boss framework** in this milestone |
 | 4 | Third-party libs | **None added.** Gun Core / GeckoLib / SmartBrainLib / YACL stay un-adopted (D1 unchanged) |
 | 5 | Data layer | Stays classpath JSON; datapack override remains out of scope |
@@ -668,6 +678,11 @@ combat.resources under D107, 2026-12-16; combat.damage under D108, 2026-12-16; c
     `combat.downed.timeoutTicks` (default 200 tick, 1–1200),
     `combat.downed.reviveHealthFraction` (default 0.20, 0.0–1.0),
     `combat.downed.allyRadius` (default 8.0 blocks, 0.0–64.0),
+    `combat.downed.itemLossRate` (D216, default 0.50 per eligible stack, 0.0–1.0).
+    A standing teammate in range resets the timer. Expiry recalls to the nearest safe
+    active camp in the original dimension, then the Overworld, at 1 HP. Drops stay
+    in the original dimension. Personal respawn binding is separate from recall.
+    See [the terminal guide](工作站使用说明.md#倒地召回与重生点).
     `combat.session.reentryCooldownTicks` (default 600 tick, 0–2400, 0 = off),
     `combat.session.exitRegenWindowTicks` (default 200 tick, 0–1200, 0 = off).
     Defaults come from the existing public constants on `Downed`/`CombatSession`;
@@ -675,11 +690,10 @@ combat.resources under D107, 2026-12-16; combat.damage under D108, 2026-12-16; c
   - `combat.roll` — migrated under **D104**:
     `combat.roll.invulnerableTicks` (default 8 tick, 0–100),
     `combat.roll.slideInvulnerableTicks` (default 6 tick, 0–100),
-    `combat.roll.speed` (default 1.2 blocks/tick, 0.0–4.0),
-    `combat.roll.slideSpeed` (default 1.55 blocks/tick, 0.0–4.0),
+    `combat.roll.speed` (default 0.39 blocks/tick, 0.0–4.0),
+    `combat.roll.slideSpeed` (default 0.46 blocks/tick, 0.0–4.0),
     `combat.roll.cooldownTicks` (default 20 tick, 1–240).
-    Defaults come from the existing public constants on `CombatRoll`; default
-    behaviour is unchanged.
+    D197 sets `rollTicks` to 18 and `slideTicks` to 37. Protection expires independently.
   - `combat.aim` + `combat.swap` — migrated under **D105**:
     `combat.aim.raiseTicks` (default 4 tick, 1–100),
     `combat.aim.stillSpeedSqr` (default 0.0025, 0.0–1.0),

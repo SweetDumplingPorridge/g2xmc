@@ -38,7 +38,7 @@ import net.minecraft.server.permissions.Permissions;
  * check is {@code permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER)}.
  */
 public final class G2Permissions {
-	/** System property an operator sets to {@code false} to drop the debug commands. */
+	/** System property an operator sets to {@code true} to enable the debug commands. */
 	public static final String DEBUG_FLAG = "g2xmc.debugCommands";
 
 	private G2Permissions() {
@@ -46,8 +46,6 @@ public final class G2Permissions {
 
 	/** True when the diagnostic commands are enabled on this server. */
 	public static boolean debugEnabled() {
-		// On by default: this is a development slice and the commands are already
-		// behind the admin gate. A production server sets -Dg2xmc.debugCommands=false.
 		return "true".equalsIgnoreCase(System.getProperty(DEBUG_FLAG, "false"));
 	}
 
@@ -56,8 +54,13 @@ public final class G2Permissions {
 		return source.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER);
 	}
 
-	/** Gate for diagnostic commands: operator only, and only when the flag is on. */
+	/** Gate for diagnostic commands: operator only, local owner by default or explicit opt-in. */
 	public static boolean debug(CommandSourceStack source) {
-		return admin(source) && debugEnabled();
+		if (!admin(source)) return false;
+		// An explicit flag wins, including false. LAN guests and dedicated servers stay opt-in.
+		if (System.getProperty(DEBUG_FLAG) != null) return debugEnabled();
+		var server = source.getServer();
+		return !server.isDedicatedServer() && source.getPlayer() != null
+				&& server.isSingleplayerOwner(source.getPlayer().nameAndId());
 	}
 }

@@ -51,6 +51,15 @@ public record CharacterDefinition(
 		int stat(String key);
 	}
 
+	/** Q/G scaling is known for TenKit and YukKit even though their damage tables use generic fallbacks. */
+	public List<String> primaryStats() {
+		return switch (id) {
+			case "ten" -> List.of("str", "int");
+			case "yuk" -> List.of("vit", "pow");
+			default -> skillDamageKnown() ? skillDamage.stats() : List.of();
+		};
+	}
+
 	public boolean skillDamageKnown() {
 		return skillDamage != null && !skillDamage.generic();
 	}

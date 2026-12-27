@@ -124,6 +124,26 @@ public final class EffectiveGearGameTest {
 		helper.succeed();
 	}
 
+	@GameTest(maxTicks = 60)
+	public void realGearPenaltyCannotMakeSkillStatsNegative(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		clearGear(player);
+		var state = Profiles.get(player).current();
+		state.stats.clear();
+		var gloves = GearFactory.create(1, 1);
+		helper.assertTrue(GearSlots.replace(player, GearSlots.GLOVES, gloves), "equip test gloves");
+		helper.assertTrue(WornGear.attributes(player).getOrDefault("INT", 0.0) == -1, "lost signed penalty");
+		for (int base = 0; base <= 2; base++) {
+			state.stats.put("int", base);
+			int expected = Math.max(0, base - 1);
+			helper.assertTrue(EffectiveStats.of(player, state).getOrDefault("int", 0) == expected
+					&& dev.g2xmc.skill.KitTools.stat(player, "int") == expected, "incorrect INT at " + base);
+		}
+		clearGear(player);
+		helper.assertTrue(dev.g2xmc.skill.KitTools.stat(player, "int") == 2, "penalty persisted after removal");
+		helper.succeed();
+	}
+
 	@GameTest(maxTicks = 140)
 	public void formalSetOneIsCalculatedByWornGearAndLegacyPrototypeCannotDuplicate(GameTestHelper helper) {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();

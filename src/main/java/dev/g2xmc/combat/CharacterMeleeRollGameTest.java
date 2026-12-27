@@ -1,5 +1,12 @@
 package dev.g2xmc.combat;
 
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.entity.Pose;
+import net.minecraft.world.entity.player.Input;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.storage.ServerLevelData;
+import net.minecraft.world.phys.Vec3;
 import dev.g2xmc.config.ServerConfig;
 import dev.g2xmc.player.Profiles;
 import dev.g2xmc.registry.G2Components;
@@ -7,6 +14,7 @@ import dev.g2xmc.registry.G2Items;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.GameType;
@@ -18,6 +26,7 @@ public final class CharacterMeleeRollGameTest {
 	private static ServerPlayer freshPlayer(GameTestHelper helper, String id) {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
 		player.setGameMode(GameType.SURVIVAL);
+		player.setOnGround(true);
 		player.getInventory().clearContent();
 		Profiles.get(player).active = id;
 		Profiles.get(player).loadout = WeaponLoadout.empty();
@@ -57,7 +66,7 @@ public final class CharacterMeleeRollGameTest {
 			double bareKnockback = QuickMelee.knockback(player);
 			helper.assertTrue(bareKnockback > 0.0 && bareKnockback < 0.5, "res empty-hand knockback is light");
 			helper.assertTrue(WeaponSlots.assign(player, WeaponLoadout.SIDEARM,
-					new ItemStack(G2Items.LIGHT_PISTOL)), "res must equip a selectable sidearm");
+					GunState.create("light_pistol")), "res must equip a selectable sidearm");
 			WeaponSwap.equip(player, WeaponLoadout.SIDEARM);
 			helper.assertTrue(QuickMelee.knockback(player) > bareKnockback,
 					"res must gain stronger knockback while holding a gun");
@@ -132,8 +141,8 @@ public final class CharacterMeleeRollGameTest {
 		ServerPlayer player = freshPlayer(helper, "aya");
 		WeaponSlots.setCombat(player, true);
 		try {
-			ItemStack pistol = new ItemStack(G2Items.LIGHT_PISTOL);
-			pistol.set(G2Components.MAGAZINE, 1);
+			GunState pistol = GunState.create("light_pistol");
+			pistol.setMagazine(1);
 			WeaponReserve.set(pistol, 20);
 			var profile = Profiles.get(player);
 			profile.loadout = profile.loadout.with(WeaponLoadout.MAIN_FIRST, pistol);
@@ -141,26 +150,31 @@ public final class CharacterMeleeRollGameTest {
 			CombatResources.refillFresh(player);
 
 			helper.assertTrue(CombatRoll.act(player, false), "aya roll must succeed");
-			helper.assertTrue(Math.abs(player.getDeltaMovement().horizontalDistance() - dev.g2xmc.skill.AyaKit.rollSpeed(
-					player, ServerConfig.current().combat().roll().speed())) < EPS, "aya roll speed");
-			ItemStack rolled = profile.loadout.get(WeaponLoadout.MAIN_FIRST);
-			int rollGain = rolled.getOrDefault(G2Components.MAGAZINE, 0) - 1;
+			helper.assertTrue(Math.abs(player.getDeltaMovement().horizontalDistance()
+					- ServerConfig.current().combat().roll().speed()) < EPS,
+					"aya roll uses the shared roll speed");
+			GunState rolled = profile.loadout.get(WeaponLoadout.MAIN_FIRST);
+			int rollGain = rolled.magazine() - 1;
 			helper.assertTrue(rollGain > 0 && rollGain <= 5,
 					"aya roll must refill up to 5 rounds from reserve, got " + rollGain);
 			helper.assertTrue(WeaponReserve.of(rolled) == 20 - rollGain,
-					"aya roll refill must come from reserve");
+					"roll refill must come from reserve");
 
 			CombatRoll.clear(player.getUUID());
-			ItemStack reset = rolled.copy();
-			reset.set(G2Components.MAGAZINE, 1);
+			GunState reset = rolled.copy();
+			reset.setMagazine(1);
 			WeaponReserve.set(reset, 20);
 			profile.loadout = profile.loadout.with(WeaponLoadout.MAIN_FIRST, reset);
 			player.setSprinting(true);
 			helper.assertTrue(CombatRoll.act(player, true), "aya slide must succeed");
-			helper.assertTrue(Math.abs(player.getDeltaMovement().horizontalDistance() - dev.g2xmc.skill.AyaKit.rollSpeed(
-					player, ServerConfig.current().combat().roll().slideSpeed())) < EPS, "aya slide speed");
-			ItemStack slid = profile.loadout.get(WeaponLoadout.MAIN_FIRST);
-			int slideGain = slid.getOrDefault(G2Components.MAGAZINE, 0) - 1;
+			helper.assertTrue(Math.abs(player.getDeltaMovement().horizontalDistance()
+					- ServerConfig.current().combat().roll().slideSpeed()) < EPS,
+					"aya slide uses the shared slide speed");
+			helper.assertTrue(SlideMotion.actionTicks(player, true)
+					> ServerConfig.current().combat().roll().slideTicks(),
+					"aya slide must last longer than the base slide");
+			GunState slid = profile.loadout.get(WeaponLoadout.MAIN_FIRST);
+			int slideGain = slid.magazine() - 1;
 			helper.assertTrue(slideGain > 0 && slideGain <= 5,
 					"aya slide must refill up to 5 rounds, got " + slideGain);
 		} finally {
@@ -168,6 +182,326 @@ public final class CharacterMeleeRollGameTest {
 			cleanup(player);
 		}
 		helper.succeed();
+	}
+
+	private static ServerPlayer arenaPlayer(GameTestHelper helper, String id, Block floor) {
+		ServerPlayer player = freshPlayer(helper, id);
+		for (int x = 1; x <= 4; x++) {
+			for (int z = 1; z <= 4; z++) {
+				helper.setBlock(x, 1, z, floor);
+				for (int y = 2; y <= 4; y++) {
+					helper.setBlock(x, y, z, Blocks.AIR);
+				}
+			}
+		}
+		BlockPos corner = helper.absolutePos(new BlockPos(2, 2, 2));
+		player.setPos(corner.getX() + 0.5, corner.getY(), corner.getZ() + 0.5);
+		player.setYRot(0.0f);
+		player.setYHeadRot(0.0f);
+		player.setXRot(0.0f);
+		player.setOnGround(true);
+		player.setDeltaMovement(Vec3.ZERO);
+		return player;
+	}
+
+	private static void faceForward(boolean sprint) {
+		// no-op placeholder to keep call sites readable
+	}
+
+	@GameTest(maxTicks = 60)
+	public void rollProtectionFollowsWorldTickNotVanillaCounter(GameTestHelper helper) {
+		ServerPlayer player = freshPlayer(helper, "mmj");
+		WeaponSlots.setCombat(player, true);
+		ServerLevelData data = (ServerLevelData) player.level().getLevelData();
+		long saved = data.getGameTime();
+		try {
+			CombatResources.refillFresh(player);
+			player.setYRot(0.0f);
+			player.setXRot(0.0f);
+			player.invulnerableTime = 0;
+			helper.assertTrue(CombatRoll.act(player, false), "roll must start");
+			helper.assertTrue(player.invulnerableTime == 0,
+					"roll must not write the vanilla hurt counter");
+			helper.assertTrue(CombatRoll.isProtected(player), "first tick must be protected");
+			int ticks = ServerConfig.current().combat().roll().invulnerableTicks();
+			data.setGameTime(saved + ticks - 1);
+			helper.assertTrue(CombatRoll.isProtected(player), "last tick must stay protected");
+			data.setGameTime(saved + ticks);
+			helper.assertFalse(CombatRoll.isProtected(player), "first expired tick must end protection");
+		} finally {
+			data.setGameTime(saved);
+			cleanup(player);
+		}
+		helper.succeed();
+	}
+
+	@GameTest(maxTicks = 60)
+	public void rollDirectionUsesLastMovementInput(GameTestHelper helper) {
+		ServerPlayer player = freshPlayer(helper, "mmj");
+		WeaponSlots.setCombat(player, true);
+		try {
+			CombatResources.refillFresh(player);
+			player.setYRot(0.0f);
+			player.setXRot(0.0f);
+			player.setLastClientInput(new Input(true, false, false, true, false, false, false));
+			helper.assertTrue(CombatRoll.act(player, false), "roll must start");
+			Vec3 motion = player.getDeltaMovement();
+			double speed = Math.hypot(motion.x, motion.z);
+			double expected = 1.0 / Math.sqrt(2.0);
+			helper.assertTrue(speed > 0.0, "roll must move");
+			helper.assertTrue(Math.abs(motion.x / speed + expected) < 1e-6
+					&& Math.abs(motion.z / speed - expected) < 1e-6,
+					"forward+right must roll diagonally, got " + motion);
+		} finally {
+			cleanup(player);
+		}
+		helper.succeed();
+	}
+
+	@GameTest(maxTicks = 40)
+	public void airborneRollAndSlideAreRefused(GameTestHelper helper) {
+		ServerPlayer player = freshPlayer(helper, "mmj");
+		WeaponSlots.setCombat(player, true);
+		try {
+			CombatResources.refillFresh(player);
+			BlockPos corner = helper.absolutePos(new BlockPos(2, 2, 2));
+			player.setPos(corner.getX() + 0.5, corner.getY() + 4.0, corner.getZ() + 0.5);
+			player.setOnGround(false);
+			player.setDeltaMovement(Vec3.ZERO);
+			double before = CombatResources.stamina(player);
+			helper.assertFalse(CombatRoll.act(player, false), "air roll must be refused");
+			player.setSprinting(true);
+			helper.assertFalse(CombatRoll.act(player, true), "air slide must be refused");
+			helper.assertTrue(Math.abs(CombatResources.stamina(player) - before) < EPS,
+					"refused action must not spend stamina");
+		} finally {
+			player.setSprinting(false);
+			cleanup(player);
+		}
+		helper.succeed();
+	}
+
+	@GameTest(maxTicks = 60)
+	public void slideOnIceIsSpeedCapped(GameTestHelper helper) {
+		ServerPlayer player = arenaPlayer(helper, "mmj", Blocks.ICE);
+		WeaponSlots.setCombat(player, true);
+		try {
+			CombatResources.refillFresh(player);
+			player.setSprinting(true);
+			player.setLastClientInput(new Input(true, false, false, false, false, false, false));
+			helper.assertTrue(CombatRoll.act(player, true), "grounded slide must start");
+			double cap = ServerConfig.current().combat().roll().slideSpeed();
+			Vec3 motion = player.getDeltaMovement();
+			double speed = Math.hypot(motion.x, motion.z);
+			player.setDeltaMovement(motion.x / speed * cap * 2.0, motion.y,
+					motion.z / speed * cap * 2.0);
+			CombatRoll.tick(player);
+			double after = Math.hypot(player.getDeltaMovement().x, player.getDeltaMovement().z);
+			helper.assertTrue(after <= cap + 1e-6, "ice must not exceed slide speed, was " + after);
+			helper.assertTrue(SlideState.sliding(player), "slide should still be active");
+			helper.assertTrue(player.getPose() == Pose.SWIMMING, "slide must use the low pose");
+			helper.assertTrue(player.getBoundingBox().getYsize() < 1.0,
+					"low pose must shrink the real hitbox");
+		} finally {
+			player.setSprinting(false);
+			cleanup(player);
+		}
+		helper.succeed();
+	}
+
+	@GameTest(maxTicks = 60)
+	public void slideStopsAtWallWithoutResettingCooldown(GameTestHelper helper) {
+		ServerPlayer player = arenaPlayer(helper, "mmj", Blocks.STONE);
+		WeaponSlots.setCombat(player, true);
+		try {
+			helper.setBlock(2, 2, 3, Blocks.STONE);
+			CombatResources.refillFresh(player);
+			player.setSprinting(true);
+			player.setLastClientInput(new Input(true, false, false, false, false, false, false));
+			helper.assertTrue(CombatRoll.act(player, true), "slide must start");
+			helper.assertTrue(CombatRoll.remaining(player.getUUID(), player.level().getGameTime()) > 0,
+					"cooldown must be running");
+			CombatRoll.tick(player);
+			helper.assertFalse(SlideState.sliding(player), "wall must stop the slide");
+			helper.assertTrue(Math.hypot(player.getDeltaMovement().x, player.getDeltaMovement().z) < 1e-9,
+					"wall must stop horizontal movement");
+			helper.assertTrue(CombatRoll.remaining(player.getUUID(), player.level().getGameTime()) > 0,
+					"wall must not reset the cooldown");
+		} finally {
+			player.setSprinting(false);
+			cleanup(player);
+		}
+		helper.succeed();
+	}
+
+	@GameTest(maxTicks = 60)
+	public void lowCeilingKeepsSlideProneUntilHeadroom(GameTestHelper helper) {
+		ServerPlayer player = arenaPlayer(helper, "mmj", Blocks.STONE);
+		WeaponSlots.setCombat(player, true);
+		try {
+			helper.setBlock(2, 3, 2, Blocks.STONE);
+			helper.setBlock(2, 2, 3, Blocks.STONE);
+			CombatResources.refillFresh(player);
+			player.setSprinting(true);
+			player.setLastClientInput(new Input(true, false, false, false, false, false, false));
+			helper.assertTrue(CombatRoll.act(player, true), "slide must start under the low gap");
+			helper.assertTrue(player.getPose() == Pose.SWIMMING, "slide must use the low pose");
+			helper.assertTrue(player.getEyeHeight() < 1.0, "slide must lower the eye height");
+			CombatRoll.tick(player);
+			helper.assertTrue(SlideState.prone(player), "low ceiling must keep the body prone");
+			helper.assertTrue(player.getPose() == Pose.SWIMMING, "prone must keep the low hitbox");
+			helper.setBlock(2, 3, 2, Blocks.AIR);
+			CombatRoll.tick(player);
+			helper.assertFalse(SlideState.prone(player), "headroom must release the prone pose");
+			helper.assertTrue(player.getPose() == Pose.STANDING, "standing pose must return");
+			helper.assertTrue(player.getBoundingBox().getYsize() > 1.5, "standing hitbox must return");
+		} finally {
+			player.setSprinting(false);
+			cleanup(player);
+		}
+		helper.succeed();
+	}
+
+	@GameTest(maxTicks = 60)
+	public void clearingActionRestoresPoseAndProtection(GameTestHelper helper) {
+		ServerPlayer player = arenaPlayer(helper, "mmj", Blocks.STONE);
+		WeaponSlots.setCombat(player, true);
+		try {
+			CombatResources.refillFresh(player);
+			player.setSprinting(true);
+			player.setLastClientInput(new Input(true, false, false, false, false, false, false));
+			helper.assertTrue(CombatRoll.act(player, true), "slide must start");
+			helper.assertTrue(player.getPose() == Pose.SWIMMING, "slide must lower the pose");
+			helper.assertTrue(CombatRoll.isProtected(player), "slide begins protected");
+			CombatRoll.clear(player.getUUID());
+			helper.assertFalse(CombatRoll.isProtected(player), "clear must drop protection");
+			helper.assertTrue(player.getPose() == Pose.STANDING, "clear must restore the pose");
+			helper.assertTrue(player.getBoundingBox().getYsize() > 1.5,
+					"clear must restore the standing hitbox");
+		} finally {
+			player.setSprinting(false);
+			cleanup(player);
+		}
+		helper.succeed();
+	}
+
+	@GameTest(maxTicks = 60)
+	public void rollCarriesMomentumOverAnEdgeWithoutExtendingImmunity(GameTestHelper helper) {
+		ServerPlayer player = arenaPlayer(helper, "nue", Blocks.STONE);
+		try {
+			WeaponSlots.setCombat(player, true);
+			CombatResources.refillFresh(player);
+			helper.assertTrue(CombatRoll.act(player, false), "ground roll starts");
+			var velocity = player.getDeltaMovement();
+			var protection = CombatRoll.protectionRemaining(player);
+			player.setOnGround(false);
+			player.setPos(player.getX(), player.getY() + 3, player.getZ());
+			player.setDeltaMovement(velocity.x, -0.3, velocity.z);
+			CombatRoll.tick(player);
+			helper.assertTrue(player.getDeltaMovement().z > 0.01 && player.getDeltaMovement().y == -0.3,
+					"going over a ledge must carry forward momentum and preserve gravity");
+			helper.assertTrue(CombatRoll.protectionRemaining(player) <= protection, "no extra immunity");
+		} finally {
+			cleanup(player);
+		}
+		helper.succeed();
+	}
+
+	@GameTest(maxTicks = 60)
+	public void mmjAutomaticRollStrikeOnlyHitsHostileMobs(GameTestHelper helper) {
+		ServerPlayer player = arenaPlayer(helper, "mmj", Blocks.STONE);
+		try {
+			WeaponSlots.setCombat(player, true);
+			CombatResources.refillFresh(player);
+			var zombie = helper.spawn(EntityTypes.ZOMBIE, 2, 2, 5);
+			var safe = java.util.List.of(helper.spawn(EntityTypes.PIGLIN, 1, 2, 3),
+					helper.spawn(EntityTypes.ZOMBIFIED_PIGLIN, 2, 2, 3),
+					helper.spawn(EntityTypes.ENDERMAN, 3, 2, 3),
+					helper.spawn(EntityTypes.COW, 1, 2, 4),
+					helper.spawn(EntityTypes.SPIDER, 3, 2, 4));
+			for (var mob : safe) mob.setHealth(mob.getMaxHealth());
+			helper.assertTrue(CombatRoll.act(player, false), "Momiji roll starts");
+			double stamina = CombatResources.stamina(player);
+			CombatRoll.tick(player);
+			helper.assertTrue(zombie.getHealth() < zombie.getMaxHealth(), "roll must automatically hit the zombie");
+			float hit = zombie.getHealth();
+			zombie.invulnerableTime = 0;
+			CombatRoll.tick(player);
+			helper.assertTrue(hit == zombie.getHealth() && CombatResources.stamina(player) == stamina,
+					"exactly one strike at no additional stamina cost");
+			for (var mob : safe) helper.assertTrue(mob.getHealth() == mob.getMaxHealth(),
+					"automatic sweep must leave alone " + mob.getType());
+		} finally {
+			cleanup(player);
+		}
+		helper.succeed();
+	}
+
+	@GameTest(maxTicks = 50)
+	public void yuukaThornsStayOnGroundAndRejectAlliesAndWalls(GameTestHelper helper) {
+		ServerPlayer player = arenaPlayer(helper, "yuk", Blocks.STONE);
+		ServerPlayer friend = freshPlayer(helper, "aya");
+		try {
+			WeaponSlots.setCombat(player, true);
+			CombatResources.refillFresh(player);
+			Vec3 origin = player.position();
+			friend.setPos(origin.add(0, 0, 1.5));
+			var cow = helper.spawn(EntityTypes.COW, 3, 2, 4);
+			var mob = helper.spawn(EntityTypes.ZOMBIE, 2, 2, 5);
+			var late = helper.spawn(EntityTypes.ZOMBIE, 2, 2, 1);
+			float hp = player.getHealth(), ally = friend.getHealth();
+			helper.assertTrue(QuickMelee.attack(player), "F plants a thicket");
+			helper.assertTrue(mob.getHealth() == mob.getMaxHealth(), "no thorns before the casting gesture");
+			QuickMelee.tick(player, player.level().getGameTime() + 10);
+			helper.assertTrue(mob.getHealth() < mob.getMaxHealth() && mob.getDeltaMovement().z > 0,
+					"thorns hurt and push away on contact");
+			float after = mob.getHealth();
+			mob.invulnerableTime = 0;
+			dev.g2xmc.skill.YukKit.plant(player, origin.add(0, .02, 2));
+			helper.assertTrue(mob.getHealth() == after, "overlapping thickets share the same contact cooldown");
+			helper.assertTrue(friend.getHealth() == ally && cow.getHealth() == cow.getMaxHealth(),
+					"players and non-hostiles are never melee targets");
+			player.setPos(origin.add(0, 0, 2));
+			late.setPos(origin.add(0, 0, 2.4));
+			dev.g2xmc.skill.YukKit.tick(player);
+			helper.assertTrue(late.getHealth() < late.getMaxHealth(), "a late entry contacts the original patch");
+			helper.assertTrue(player.getHealth() == hp, "caster can stand inside their own vines");
+			var blocked = helper.spawn(EntityTypes.ZOMBIE, 2, 2, 5);
+			helper.setBlock(2, 2, 4, Blocks.STONE);
+			helper.setBlock(2, 3, 4, Blocks.STONE);
+			dev.g2xmc.skill.YukKit.tick(player);
+			helper.assertTrue(blocked.getHealth() == blocked.getMaxHealth(), "solid block shields the other side");
+			dev.g2xmc.skill.YukKit.clear(player);
+			helper.setBlock(2, 2, 4, Blocks.AIR);
+			helper.setBlock(2, 3, 4, Blocks.AIR);
+			dev.g2xmc.skill.YukKit.tick(player);
+			helper.assertTrue(blocked.getHealth() == blocked.getMaxHealth(), "clearing the kit removes the field");
+		} finally {
+			dev.g2xmc.skill.YukKit.clear(player);
+			cleanup(friend);
+			cleanup(player);
+		}
+		helper.succeed();
+	}
+
+	@GameTest(maxTicks = 140)
+	public void yuukaThornsExpireEvenIfTheOwnerStaysInBattle(GameTestHelper helper) {
+		ServerPlayer player = arenaPlayer(helper, "yuk", Blocks.STONE);
+		WeaponSlots.setCombat(player, true);
+		CombatResources.refillFresh(player);
+		helper.assertTrue(QuickMelee.attack(player), "planting does not require an immediate victim");
+		QuickMelee.tick(player, player.level().getGameTime() + 10);
+		helper.runAfterDelay(101, () -> {
+			try {
+				var zombie = helper.spawn(EntityTypes.ZOMBIE, 2, 2, 4);
+				dev.g2xmc.skill.YukKit.tick(player);
+				helper.assertTrue(zombie.getHealth() == zombie.getMaxHealth(), "expired patches never hit new arrivals");
+			} finally {
+				dev.g2xmc.skill.YukKit.clear(player);
+				cleanup(player);
+			}
+			helper.succeed();
+		});
 	}
 
 	private static void cleanup(ServerPlayer player) {
@@ -179,6 +513,34 @@ public final class CharacterMeleeRollGameTest {
 		dev.g2xmc.skill.TenKit.clear(player);
 		Profiles.set(player, new dev.g2xmc.player.PlayerProfile());
 		player.discard();
+	}
+
+	@GameTest(maxTicks = 60)
+	public void windupSamplesAtImpactAndGuardCancelsPendingHit(GameTestHelper helper) {
+		var player = arenaPlayer(helper, "mmj", Blocks.STONE);
+		try {
+			WeaponSlots.setCombat(player, true);
+			CombatResources.refillFresh(player);
+			var enemy = helper.spawn(EntityTypes.ZOMBIE, 2, 2, 4);
+			float hp = enemy.getHealth();
+			Vec3 front = enemy.position();
+			long now = player.level().getGameTime();
+			helper.assertTrue(QuickMelee.attack(player), "windup");
+			enemy.setPos(player.position().add(0, 0, -2));
+			QuickMelee.tick(player, now + 10);
+			helper.assertTrue(enemy.getHealth() == hp, "enemy walked out of cone during windup");
+			QuickMelee.clear(player.getUUID());
+			enemy.setPos(front);
+			helper.assertTrue(QuickMelee.attack(player), "windup before guard");
+			helper.assertTrue(dev.g2xmc.skill.MmjKit.cast(player, false), "guard before impact");
+			QuickMelee.tick(player, now + 1);
+			dev.g2xmc.skill.MmjKit.clear(player);
+			QuickMelee.tick(player, now + 10);
+			helper.assertTrue(enemy.getHealth() == hp, "no deferred hit after guard ends");
+		} finally {
+			cleanup(player);
+		}
+		helper.succeed();
 	}
 
 	@GameTest(maxTicks = 80)
@@ -199,6 +561,10 @@ public final class CharacterMeleeRollGameTest {
 			helper.assertTrue(CombatResources.stamina(player) == before, "guard refusal costs nothing");
 			dev.g2xmc.skill.MmjKit.clear(player);
 			helper.assertTrue(QuickMelee.attack(player), "normal sweep must succeed");
+			QuickMelee.tick(player, player.level().getGameTime() + 1);
+			helper.assertTrue(left.getHealth() == left.getMaxHealth() && right.getHealth() == right.getMaxHealth(),
+					"the sword must wind up first");
+			QuickMelee.tick(player, player.level().getGameTime() + 10);
 			helper.assertTrue(left.getHealth() < left.getMaxHealth() && right.getHealth() < right.getMaxHealth(),
 					"both targets in the cone must take damage");
 			helper.assertTrue(left.getDeltaMovement().equals(motion), "Momiji must not push the target");

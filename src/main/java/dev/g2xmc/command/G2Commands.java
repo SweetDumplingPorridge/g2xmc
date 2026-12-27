@@ -5,6 +5,7 @@ import dev.g2xmc.noise.NoiseBus;
 import dev.g2xmc.player.CharacterState;
 import dev.g2xmc.player.PlayerProfile;
 import dev.g2xmc.player.Profiles;
+import dev.g2xmc.player.Progression;
 import dev.g2xmc.registry.G2Items;
 import dev.g2xmc.skill.SkillExecutor;
 import dev.g2xmc.skill.SkillProgression;
@@ -24,6 +25,7 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.monster.zombie.Zombie;
 import net.minecraft.world.item.ItemStack;
 
+import com.mojang.brigadier.arguments.BoolArgumentType;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 
@@ -35,6 +37,27 @@ public final class G2Commands {
 	 * written into the profile and never read, so the command would report success
 	 * while doing nothing.
 	 */
+	private static com.mojang.brigadier.builder.LiteralArgumentBuilder<CommandSourceStack> spawnCommand() {
+		var spawn = Commands.literal("spawn").requires(G2Permissions::debug)
+				.executes(ctx -> spawnBody(ctx.getSource(), dev.g2xmc.entity.Variant.MELEE, false));
+		for (var role : dev.g2xmc.entity.Variant.values()) {
+			spawn.then(Commands.literal(role.id()).executes(ctx -> spawnBody(ctx.getSource(), role, false))
+					.then(Commands.literal("elite").executes(ctx -> spawnBody(ctx.getSource(), role, true))));
+		}
+		return spawn;
+	}
+
+	private static int spawnBody(CommandSourceStack source, dev.g2xmc.entity.Variant role, boolean elite) {
+		BlockPos pos = BlockPos.containing(source.getPosition()).offset(2, 0, 0);
+		var body = dev.g2xmc.world.NecromorphSpawner.spawn(source.getLevel(), pos, role, elite, false);
+		if (body == null) {
+			source.sendFailure(Component.literal("生成失败"));
+			return 0;
+		}
+		source.sendSuccess(() -> Component.literal(elite ? "已生成精英 " : "已生成 ").append(body.getName()), false);
+		return 1;
+	}
+
 	private static final java.util.List<String> SIX_STATS =
 			java.util.List.of("str", "vit", "dex", "agi", "int", "pow");
 
@@ -43,14 +66,13 @@ public final class G2Commands {
 
 	/** Fixed-admin test supply; writes GOOD quality to all four anchor pieces (jacket keeps VIT+2). */
 	static void grantKit(ServerPlayer player) {
-		// A playable gun: full magazine and a full reserve, since ammo is
-		// no longer an item (the press turns scrap points into reserve).
 		var pistolDef = dev.g2xmc.data.GameplayData.weapon("light_pistol");
-		ItemStack pistol = new ItemStack(G2Items.LIGHT_PISTOL);
-		pistol.set(dev.g2xmc.registry.G2Components.MAGAZINE, pistolDef.mc().magazine());
-		pistol.set(dev.g2xmc.registry.G2Components.RESERVE,
-				dev.g2xmc.combat.WeaponReserve.capacity(pistolDef));
-		player.getInventory().add(pistol);
+		var pistol = dev.g2xmc.combat.GunState.create("light_pistol");
+		pistol.setMagazine(pistolDef.mc().magazine());
+		pistol.setReserve(dev.g2xmc.combat.AmmoReserve.EMPTY.withCount(
+				dev.g2xmc.combat.AmmoKind.DEF,
+				dev.g2xmc.data.GameplayData.economyRules()
+						.reserveCapacity(pistolDef.mc().magazine())));
 		dev.g2xmc.player.Economy.add(Profiles.get(player),
 				dev.g2xmc.data.EconomyRules.Currency.SCRAP, 64);
 		ItemStack qualityJacket = new ItemStack(G2Items.FIELD_JACKET);
@@ -74,7 +96,7 @@ public final class G2Commands {
 		player.getInventory().add(new ItemStack(G2Items.JUNK_VALUABLE, 2));
 		// Seed the combat-mode weapon slots so the module is testable
 		// without a second manual step.
-		dev.g2xmc.combat.WeaponSlots.fillFromInventory(player);
+		dev.g2xmc.combat.WeaponSlots.assign(player, 0, pistol);
 	}
 
 	/** Only suggest the active character’s current actions. */
@@ -189,6 +211,10 @@ public final class G2Commands {
 	public static void init() {
 		CommandRegistrationCallback.EVENT.register((dispatcher, registry, selection) -> dispatcher.register(
 				Commands.literal("g2")
+						.executes(ctx -> G2Help.index(ctx.getSource()))
+						.then(G2Help.command())
+						.then(dev.g2xmc.world.HordeStorm.command())
+						.then(dev.g2xmc.world.HordeDebug.command())
 						.then(Commands.literal("character").requires(G2Permissions::admin)
 								.then(Commands.literal("set")
 										.then(Commands.argument("id", StringArgumentType.word())
@@ -212,12 +238,30 @@ public final class G2Commands {
 																Component.literal("已经是该角色"));
 														case IN_COMBAT -> ctx.getSource().sendFailure(
 																Component.literal("战斗中无法切换角色"));
+														case BUSY -> ctx.getSource().sendFailure(
+																Component.literal("请先收好手中和合成栏中的物品并关闭容器"));
 														case SIDEARM_NO_SPACE -> ctx.getSource().sendFailure(
 																Component.literal("背包已满，无法收回当前副武器；"
 																		+ "先腾出一格再切换角色"));
 													}
 													return result == dev.g2xmc.character.CharacterSwitch.Result.SWITCHED
 															? 1 : 0;
+												}))))
+						.then(Commands.literal("debug").requires(G2Permissions::debug)
+								.then(Commands.literal("anywhereSwitch")
+										.then(Commands.argument("enabled", BoolArgumentType.bool())
+												.executes(ctx -> {
+													ServerPlayer player = ctx.getSource()
+															.getPlayerOrException();
+													boolean enabled = BoolArgumentType.getBool(ctx, "enabled");
+													if (!dev.g2xmc.player.MemberSwitchDebug.set(player, enabled)) {
+														ctx.getSource().sendFailure(Component.literal(
+																"只有管理员可以开启该调试开关"));
+														return 0;
+													}
+													ctx.getSource().sendSuccess(() -> Component.literal(
+															"K 任意地点切换: " + (enabled ? "开" : "关")), false);
+													return 1;
 												}))))
 						.then(Commands.literal("info").executes(ctx -> {
 							ServerPlayer player = ctx.getSource().getPlayerOrException();
@@ -235,20 +279,9 @@ public final class G2Commands {
 											+ " 科研点=" + profile.tech), false);
 							return 1;
 						}))
-						.then(Commands.literal("level").requires(G2Permissions::debug)
-								.then(Commands.literal("add")
-										.then(Commands.argument("amount", IntegerArgumentType.integer(1, 100))
-												.executes(ctx -> {
-													ServerPlayer player = ctx.getSource().getPlayerOrException();
-													int amount = IntegerArgumentType.getInteger(ctx, "amount");
-													CharacterState state = Profiles.get(player).current();
-													state.level = Math.min(100, state.level + amount);
-													state.skillPoints += amount;
-													ctx.getSource().sendSuccess(() -> Component.literal(
-															"等级 → " + state.level), false);
-													Characters.applyStats(player);
-													return 1;
-												}))))
+						.then(G2DebugCommands.level())
+						.then(G2DebugCommands.cooldown())
+						.then(G2DebugCommands.loot())
 						.then(Commands.literal("state").requires(G2Permissions::debug)
 								.then(Commands.literal("add")
 										.then(Commands.argument("key", StringArgumentType.word())
@@ -265,8 +298,15 @@ public final class G2Commands {
 														return 0;
 													}
 													CharacterState state = Profiles.get(player).current();
+													if (state.statePoints < 1 || Progression.allocatedStats(state)
+															>= dev.g2xmc.progression.LevelCurve.statsAt(state.level)
+															|| state.stat(key) >= dev.g2xmc.data.GameplayData.statCaps().perStat()) {
+														ctx.getSource().sendFailure(Component.literal("无可用属性点或该属性已达上限"));
+														return 0;
+													}
 													state.stats.merge(key, 1, Integer::sum);
-													Characters.applyStats(player);
+													state.statePoints--;
+													Progression.publish(player);
 													ctx.getSource().sendSuccess(() -> Component.literal(
 															key + " +1（总计 " + state.stat(key) + "）"), false);
 													return 1;
@@ -282,12 +322,12 @@ public final class G2Commands {
 										Skills.Def def = Skills.of(id);
 										int level = SkillProgression.level(player, id);
 										int maxLevel = SkillProgression.maxLevel(id);
-										int cost = SkillProgression.levelCost(id);
-										String status = level >= maxLevel
-												? "Lv." + level + "/" + maxLevel + " 已满级"
-												: "Lv." + level + "/" + maxLevel + "，下一级 " + cost + " 点";
-										ctx.getSource().sendSuccess(() -> Component.literal(
-												" - " + def.name() + " (" + id + ") " + status), false);
+										String status = "Lv." + level + "/" + maxLevel;
+										if (level >= maxLevel) status += " 已满级";
+										else if (!profile.campVisited) status += "，请先打开营地终端";
+										else status += "，前 " + (level + 1) * 3 + " 层投入 " + SkillProgression.tierPoints(level + 1) + " 点自动升档";
+										String line = " - " + def.name() + " (" + id + ") " + status;
+										ctx.getSource().sendSuccess(() -> Component.literal(line), false);
 									}
 									return 1;
 								}))
@@ -308,6 +348,7 @@ public final class G2Commands {
 														case ALREADY_UNLOCKED -> ctx.getSource().sendFailure(Component.literal("已经解锁"));
 														case MAX_LEVEL -> ctx.getSource().sendFailure(Component.literal("技能已满级"));
 														case NO_POINTS -> ctx.getSource().sendFailure(Component.literal("技能点不足"));
+														case CAMP_AUTO -> ctx.getSource().sendFailure(Component.literal("已随营地访问自动解锁，无需加点"));
 													}
 													return result == SkillProgression.Result.UNLOCKED ? 1 : 0;
 												})))
@@ -329,23 +370,16 @@ public final class G2Commands {
 									"已发放切片测试装备（枪械已放入武器槽）"), false);
 							return 1;
 						}))
-						.then(Commands.literal("spawn").requires(G2Permissions::debug).executes(ctx -> {
-							ServerLevel level = ctx.getSource().getLevel();
-							BlockPos pos = BlockPos.containing(ctx.getSource().getPosition()).offset(2, 0, 0);
-							var necro = dev.g2xmc.world.NecromorphSpawner.spawn(level, pos,
-									dev.g2xmc.entity.Variant.MELEE, false, false);
-							if (necro == null) {
-								ctx.getSource().sendFailure(Component.literal("生成失败"));
-								return 0;
-							}
-							ctx.getSource().sendSuccess(() -> Component.literal("已生成尸变体"), false);
-							return 1;
-						}))
+						.then(spawnCommand())
 						.then(Commands.literal("marker").requires(G2Permissions::debug).executes(ctx -> {
 							ServerLevel level = ctx.getSource().getLevel();
 							BlockPos pos = BlockPos.containing(ctx.getSource().getPosition());
-							dev.g2xmc.world.MarkerStructures.build(level, pos);
-							ctx.getSource().sendSuccess(() -> Component.literal("已在此处生成神印结构"), false);
+							// Keep the command caller outside the solid plinth.
+							if (!dev.g2xmc.world.MarkerStructures.build(level, pos.offset(0, 0, 16))) {
+								ctx.getSource().sendFailure(Component.literal("神印结构生成失败"));
+								return 0;
+							}
+							ctx.getSource().sendSuccess(() -> Component.literal("已在南侧 16 格生成神印结构"), false);
 							return 1;
 						}))
 						.then(Commands.literal("convert").requires(G2Permissions::debug).executes(ctx -> {
@@ -385,6 +419,12 @@ public final class G2Commands {
 									ctx.getSource().sendSuccess(() -> Component.literal(describeNoise()), false);
 									return 1;
 								})
+								.then(Commands.literal("ecology").executes(ctx -> {
+									var source = ctx.getSource();
+									source.sendSuccess(() -> Component.literal(dev.g2xmc.world.HordeField.describe(
+											source.getLevel(), BlockPos.containing(source.getPosition()))), false);
+									return 1;
+								}))
 								// S5-2 (D96): the bounded history, oldest first, so the last
 								// line is the same record the plain `noise` branch prints.
 								// Still behind the debug gate, like every other probe.
@@ -423,10 +463,21 @@ public final class G2Commands {
 																"未知槽位，可选 laser / grip / knife / butt / mag / optic / muzzle / tripod"));
 														return 0;
 													}
+													int weaponSlot = attachmentTarget(player);
+													if (weaponSlot < 0) {
+														ctx.getSource().sendFailure(Component.literal(
+																"武器槽没有枪械"));
+														return 0;
+													}
+													PlayerProfile profile = Profiles.get(player);
+													dev.g2xmc.combat.GunState gun =
+															profile.loadout.get(weaponSlot);
 													dev.g2xmc.attachment.AttachmentInstall.Result result =
 															dev.g2xmc.attachment.AttachmentInstall.install(player,
-																	player.getMainHandItem(),
-																	player.getOffhandItem(), slot);
+																	gun, player.getOffhandItem(), slot);
+													if (result.changed()) {
+														dev.g2xmc.net.CombatSyncPayload.send(player);
+													}
 													ctx.getSource().sendSuccess(
 															() -> Component.literal(describeAttachment(result)), false);
 													return result.changed() ? 1 : 0;
@@ -443,9 +494,21 @@ public final class G2Commands {
 																"未知槽位，可选 laser / grip / knife / butt / mag / optic / muzzle / tripod"));
 														return 0;
 													}
+													int weaponSlot = attachmentTarget(player);
+													if (weaponSlot < 0) {
+														ctx.getSource().sendFailure(Component.literal(
+																"武器槽没有枪械"));
+														return 0;
+													}
+													PlayerProfile profile = Profiles.get(player);
+													dev.g2xmc.combat.GunState gun =
+															profile.loadout.get(weaponSlot);
 													dev.g2xmc.attachment.AttachmentInstall.Result result =
 															dev.g2xmc.attachment.AttachmentInstall.remove(player,
-																	player.getMainHandItem(), slot);
+																	gun, slot);
+													if (result.changed()) {
+														dev.g2xmc.net.CombatSyncPayload.send(player);
+													}
 													ctx.getSource().sendSuccess(
 															() -> Component.literal(describeAttachment(result)), false);
 													return result.changed() ? 1 : 0;
@@ -523,54 +586,67 @@ public final class G2Commands {
 						.then(Commands.literal("combat")
 								.executes(ctx -> {
 									ServerPlayer player = ctx.getSource().getPlayerOrException();
-									boolean wasActive = dev.g2xmc.combat.CombatState.isActive(player.getUUID());
-									boolean active = dev.g2xmc.combat.WeaponSlots.toggleCombat(player);
-									if (wasActive && active) {
-										ctx.getSource().sendFailure(Component.literal("倒地中无法退出战斗"));
+									boolean desired = !dev.g2xmc.combat.CombatState.isActive(player.getUUID());
+									if (!dev.g2xmc.combat.WeaponSlots.setCombat(player, desired)) {
+										ctx.getSource().sendFailure(combatRefusal(player));
 										return 0;
 									}
+									boolean active = dev.g2xmc.combat.CombatState.isActive(player.getUUID());
 									ctx.getSource().sendSuccess(() -> Component.literal(
 											"战斗模式: " + (active ? "开" : "关")), false);
 									return 1;
 								})
 								.then(Commands.literal("on").executes(ctx -> {
 									ServerPlayer player = ctx.getSource().getPlayerOrException();
-									dev.g2xmc.combat.WeaponSlots.setCombat(player, true);
+									if (!dev.g2xmc.combat.WeaponSlots.setCombat(player, true)) {
+										ctx.getSource().sendFailure(combatRefusal(player));
+										return 0;
+									}
 									ctx.getSource().sendSuccess(() -> Component.literal("战斗模式: 开"), false);
 									return 1;
 								}))
 								.then(Commands.literal("off").executes(ctx -> {
 									ServerPlayer player = ctx.getSource().getPlayerOrException();
 									if (!dev.g2xmc.combat.WeaponSlots.setCombat(player, false)) {
-										ctx.getSource().sendFailure(Component.literal("倒地中无法退出战斗"));
+										ctx.getSource().sendFailure(combatRefusal(player));
 										return 0;
 									}
 									ctx.getSource().sendSuccess(() -> Component.literal("战斗模式: 关"), false);
 									return 1;
 								}))
-								.then(Commands.literal("assign")
-										.then(Commands.argument("slot", IntegerArgumentType.integer(0, 3))
-												.executes(ctx -> {
-													ServerPlayer player = ctx.getSource().getPlayerOrException();
-													int slot = IntegerArgumentType.getInteger(ctx, "slot");
-													boolean changed = dev.g2xmc.combat.WeaponSlots
-															.assignHeld(player, slot);
-													if (!changed) {
-														ctx.getSource().sendFailure(
-																Component.literal("主手为空且该槽位也为空"));
-														return 0;
-													}
-													ctx.getSource().sendSuccess(() -> Component.literal(
-															"已把主手物品放入武器槽 " + slot), false);
-													return 1;
-												})))
-								.then(Commands.literal("fill").executes(ctx -> {
-									ServerPlayer player = ctx.getSource().getPlayerOrException();
-									int assigned = dev.g2xmc.combat.WeaponSlots.fillFromInventory(player);
-									ctx.getSource().sendSuccess(() -> Component.literal(
-											"已装备 " + assigned + " 把枪到武器槽"), false);
-									return 1;
-								}))
+								.then(Commands.literal("assign").requires(G2Permissions::admin)
+										.then(Commands.argument("slot",
+												IntegerArgumentType.integer(0,
+														dev.g2xmc.combat.WeaponLoadout.SIDEARM))
+												.then(Commands.argument("weapon",
+														StringArgumentType.word())
+														.suggests(weaponIds())
+														.executes(ctx -> {
+															ServerPlayer player = ctx.getSource()
+																	.getPlayerOrException();
+															int slot = IntegerArgumentType.getInteger(ctx, "slot");
+															String id = StringArgumentType.getString(
+																	ctx, "weapon");
+															if (dev.g2xmc.data.GameplayData.weapon(id) == null) {
+																ctx.getSource().sendFailure(
+																		Component.literal("未知枪型: " + id));
+																return 0;
+															}
+															boolean changed = dev.g2xmc.combat.WeaponSlots
+																	.assign(player, slot,
+																			dev.g2xmc.combat.GunState
+																					.create(id));
+															if (!changed) {
+																ctx.getSource().sendFailure(
+																		Component.literal(
+																				"无法放入武器槽 " + slot));
+																return 0;
+															}
+															ctx.getSource().sendSuccess(() -> Component.literal(
+																	"已把 " + id + " 放入武器槽 " + slot),
+																	false);
+															return 1;
+														}))))
 								.then(Commands.literal("fire")
 										.then(Commands.argument("slot", IntegerArgumentType.integer(0, 3))
 												.executes(ctx -> {
@@ -584,7 +660,7 @@ public final class G2Commands {
 													ServerPlayer player = ctx.getSource().getPlayerOrException();
 													int slot = IntegerArgumentType.getInteger(ctx, "slot");
 													if (!dev.g2xmc.combat.CombatState.isActive(player.getUUID())) return 0;
-													return dev.g2xmc.combat.WeaponSlots.reload(player, slot) ? 1 : 0;
+													return dev.g2xmc.combat.WeaponSwap.beginReload(player, slot) ? 1 : 0;
 												})))
 								// S3a test entry only: the player-facing backpack entry is
 								// S3c. Debug-gated for the same reason as the other probes.
@@ -796,5 +872,23 @@ public final class G2Commands {
 				yield 0;
 			}
 		};
+	}
+	private static Component combatRefusal(ServerPlayer player) {
+		return Component.literal(player.isPassenger() ? "请先下坐骑" : "倒地中无法退出战斗");
+	}
+
+	private static int attachmentTarget(ServerPlayer player) {
+		var loadout = Profiles.get(player).loadout;
+		int active = dev.g2xmc.combat.WeaponSwap.activeSlot(player);
+		if (active >= 0 && !loadout.get(active).isEmpty()) return active;
+		for (int slot = 0; slot < dev.g2xmc.combat.WeaponLoadout.MELEE; slot++) {
+			if (!loadout.get(slot).isEmpty()) return slot;
+		}
+		return -1;
+	}
+
+	private static com.mojang.brigadier.suggestion.SuggestionProvider<CommandSourceStack> weaponIds() {
+		return (ctx, builder) -> net.minecraft.commands.SharedSuggestionProvider.suggest(
+				dev.g2xmc.data.GameplayData.weapons().keySet(), builder);
 	}
 }

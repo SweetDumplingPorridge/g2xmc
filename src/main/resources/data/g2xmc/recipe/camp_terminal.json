@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "g2xmc:facility_frame",
+    "g2xmc:communication_core"
+  ],
+  "result": {
+    "id": "g2xmc:camp_terminal",
+    "count": 1
+  }
+}

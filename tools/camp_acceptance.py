@@ -144,6 +144,14 @@ def check_result() -> list[str]:
 
 def main() -> int:
     reset()
+    if sys.argv[1:] == ["--ecology"]:
+        # Deliberately separate save from the payment/recovery protocol.
+        phases = ["ecology-write", "ecology-read"]
+        for index, phase in enumerate(phases, start=1):
+            PHASE.write_text(phase + "\n", encoding="ascii")
+            if run_start(index) != "ok":
+                return 1
+        return 0 if RESULT.read_text(encoding="utf-8").splitlines() == ["PASS " + p for p in phases] else 1
     for index, expected in enumerate(EXPECTED_PHASES, start=1):
         actual = PHASE.read_text().splitlines()[0].strip()
         if actual != expected:

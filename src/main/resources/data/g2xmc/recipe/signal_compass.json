@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "g2xmc:communication_core",
+    "minecraft:compass"
+  ],
+  "result": {
+    "id": "g2xmc:signal_compass",
+    "count": 1
+  }
+}

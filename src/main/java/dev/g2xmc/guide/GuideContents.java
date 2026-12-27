@@ -34,12 +34,12 @@ public final class GuideContents {
 			new Chapter("start", Status.AVAILABLE),
 			new Chapter("markers", Status.AVAILABLE),
 			new Chapter("infected", Status.AVAILABLE),
-			new Chapter("progress", Status.PARTIAL),
+			new Chapter("progress", Status.AVAILABLE),
 			new Chapter("combat", Status.AVAILABLE),
 			new Chapter("test_gear", Status.ADMIN),
 			new Chapter("ammo", Status.PARTIAL),
-			new Chapter("gear", Status.ADMIN),
-			new Chapter("economy", Status.ADMIN),
+			new Chapter("gear", Status.AVAILABLE),
+			new Chapter("economy", Status.AVAILABLE),
 			new Chapter("bosses", Status.UNIMPLEMENTED),
 			new Chapter("hud", Status.PARTIAL));
 

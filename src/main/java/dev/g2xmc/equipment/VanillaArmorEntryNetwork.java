@@ -14,10 +14,10 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.server.level.ServerPlayer;
 
 /**
- * Server-to-client replication of the admin trial state.
+ * Server-to-client replication of the shared vanilla armor lock.
  *
  * <p>There is deliberately no client-to-server payload. The server recomputes
- * the state from operator permissions and sends one boolean only when changed.
+ * the state for the player and sends one boolean only when changed.
  */
 public final class VanillaArmorEntryNetwork {
 

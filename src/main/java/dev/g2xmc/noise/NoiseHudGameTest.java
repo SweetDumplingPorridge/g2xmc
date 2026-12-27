@@ -286,7 +286,7 @@ public final class NoiseHudGameTest {
 	 * {@code ServerState.reset} is wired to it — a {@code clearAll()} nobody calls
 	 * would still leave the table alive in a new world.
 	 */
-	@GameTest(maxTicks = 40)
+	@GameTest(environment = "g2xmc:server_reset", maxTicks = 40)
 	public void theServerResetDropsTheRememberedWindows(GameTestHelper helper) {
 		ServerPlayer player = prepare(helper);
 		emit(helper.getLevel(), 1, NoiseKind.FIRE, 1.0);

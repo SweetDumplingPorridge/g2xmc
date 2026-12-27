@@ -1,16 +1,17 @@
 package dev.g2xmc.player;
 
 import dev.g2xmc.character.CharacterPassives;
-import dev.g2xmc.command.G2Permissions;
+
 import dev.g2xmc.equipment.GearBonus;
 import net.minecraft.server.level.ServerPlayer;
 
 /**
  * Experimental reward-only use of decoded economy affixes.
  *
- * <p>Only admins receive the bonus until the owner promotes it beyond the
- * trial. This class is deliberately not used by commission claims, shop
- * transactions, refunds, fixed-exp purchases or other balance movements.
+ * <p>All players receive the bonus from their equipped gear, plus channel-46
+ * character passives and the S16_item_loot_rate_gain% talent. This class is
+ * deliberately not used by commission claims, shop transactions, refunds,
+ * fixed-exp purchases or other balance movements.
  */
 public final class RewardBonuses {
 	private RewardBonuses() {
@@ -24,15 +25,12 @@ public final class RewardBonuses {
 		return Double.isFinite(multiplier) ? Math.max(0.0, multiplier) : 1.0;
 	}
 
-	/** Admin-gated multiplier for one reward channel; channels are decoded fractions. */
+	/** Multiplier for one reward channel; channels are decoded fractions. */
 	public static double multiplier(ServerPlayer player, int channel) {
 		if (player == null) {
 			return 1.0;
 		}
 		double characterBonus = channel == 46 ? CharacterPassives.itemDropGain(player) : 0.0;
-		if (!G2Permissions.admin(player.createCommandSourceStack())) {
-			return multiplierForBonus(characterBonus);
-		}
 		double bonus = GearBonus.value(player, channel);
 		if (channel == 46) bonus += dev.g2xmc.talent.TalentModifiers.effect(player, "S16_item_loot_rate_gain%");
 		return multiplierForBonus(bonus + characterBonus);

@@ -214,6 +214,10 @@ public final class CampPurchases {
 
 	// --- admission ---------------------------------------------------------
 
+	public static boolean isAvailable(ServerPlayer player, Facility facility) {
+		return player != null && facility != null && !FacilityGift.workstationFor(facility).isEmpty();
+	}
+
 	/** Why a purchase request cannot even be priced. */
 	public enum Rejection {
 		NONE,
@@ -222,6 +226,8 @@ public final class CampPurchases {
 		CAMP_IN_OTHER_DIMENSION,
 		INVALID_FACILITY,
 		PAYER_MISSING,
+		/** The facility has no service yet, so it is not sold. */
+		FACILITY_UNAVAILABLE,
 		/** The settlement id is already used for a different purchase. */
 		SETTLEMENT_ID_REUSED
 	}
@@ -283,6 +289,9 @@ public final class CampPurchases {
 		if (!camp.dimension().equals(player.level().dimension())) {
 			// The terminal is in another dimension; the player has to be there to use it.
 			return new Rejected(Rejection.CAMP_IN_OTHER_DIMENSION);
+		}
+		if (!isAvailable(player, facility)) {
+			return new Rejected(Rejection.FACILITY_UNAVAILABLE);
 		}
 
 		UUID payer = player.getUUID();

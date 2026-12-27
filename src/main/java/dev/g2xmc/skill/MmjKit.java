@@ -8,6 +8,7 @@ import java.util.UUID;
 
 import dev.g2xmc.combat.CombatResources;
 import dev.g2xmc.combat.DamageKind;
+import dev.g2xmc.net.MotionCuePayload;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -192,6 +193,10 @@ public final class MmjKit {
 			return;
 		}
 
+		// A timed end plays the counter only for a real burst. The server has already
+		// dropped the guard, and the next sync will not repeat this transition.
+		int releaseTicks = Math.clamp(Math.round(KitTools.tune("mmj.guard.releaseTicks", 16)), 6, 40);
+		MotionCuePayload.skill(player, MotionCuePayload.CAST_END, releaseTicks, 0);
 		double radius = KitTools.tune("mmj.guard.burstRadius", 2.0);
 		float damage = KitTools.damage(player, KitTools.tune("mmj.guard.burstDamage", 1500.0), false);
 		for (LivingEntity target : KitTools.enemies(player, player.position(), radius)) {

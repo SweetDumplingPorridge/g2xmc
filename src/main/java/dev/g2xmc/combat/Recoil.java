@@ -26,6 +26,10 @@ import net.minecraft.util.RandomSource;
  * remainder is tracked per player so a burst of shots stacks instead of each
  * shot cancelling the previous one.
  *
+ * <p>The server tick runs in the same tick as the shot, so the shot tick holds
+ * the kick before recovery starts; otherwise most of it is refunded before the
+ * client renders the raise (#11).
+ *
  * <p>Recovery is deliberately relative-only: it never snaps the view to an
  * absolute angle, so a player who pulls down while firing keeps their own aim
  * change and only loses the automatic part.
@@ -38,7 +42,7 @@ import net.minecraft.util.RandomSource;
  */
 public final class Recoil {
 	/** Fraction of the pending kick returned by each recovery tick. */
-	public static final double RECOVERY_PER_TICK = 0.65;
+	public static final double RECOVERY_PER_TICK = 0.14;
 	/** Below this many degrees the remaining kick is dropped instead of applied. */
 	public static final double EPSILON_DEGREES = 0.01;
 	/** Smallest permitted strength scaling, so the kick never inverts. */
@@ -51,6 +55,7 @@ public final class Recoil {
 	private static final class Pending {
 		double pitch;
 		double yaw;
+		boolean justKicked;
 	}
 
 	private static final Map<UUID, Pending> PENDING = new HashMap<>();
@@ -107,6 +112,7 @@ public final class Recoil {
 		Pending pending = PENDING.computeIfAbsent(player.getUUID(), key -> new Pending());
 		pending.pitch += kick.pitch();
 		pending.yaw += kick.yaw();
+		pending.justKicked = true;
 		return kick;
 	}
 
@@ -123,6 +129,10 @@ public final class Recoil {
 		}
 		if (Math.abs(pending.pitch) < EPSILON_DEGREES && Math.abs(pending.yaw) < EPSILON_DEGREES) {
 			PENDING.remove(player.getUUID());
+			return 0.0;
+		}
+		if (pending.justKicked) {
+			pending.justKicked = false;
 			return 0.0;
 		}
 		double recovery = ServerConfig.current().combat().recoil().recoveryPerTick();

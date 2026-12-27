@@ -62,6 +62,15 @@ class CharacterDataTest {
 	}
 
 	@Test
+	void primaryStatsMatchEachKitsSkillScaling() {
+		var pairs = Map.of("aya", java.util.List.of("dex", "agi"), "mmj", java.util.List.of("str", "vit"),
+				"nue", java.util.List.of("agi", "pow"), "res", java.util.List.of("int", "dex"),
+				"ten", java.util.List.of("str", "int"), "yuk", java.util.List.of("vit", "pow"));
+		assertEquals(pairs.keySet(), GameplayData.characters().keySet());
+		pairs.forEach((id, pair) -> assertEquals(pair, GameplayData.character(id).primaryStats(), id));
+	}
+
+	@Test
 	void skillDamageEvaluatesTheStatSum() {
 		// aya: 400 + 4.0 x (DEX + AGI)
 		double damage = GameplayData.character("aya").skillDamage()
@@ -111,9 +120,9 @@ class CharacterDataTest {
 				Map.of("aya_active", 5));
 		assertEquals(6, refund, "5 recorded plus 1 from the table for the unrecorded skill");
 
-		// A zero or negative recorded amount is not a payment: it must not erase the
-		// cost of a skill the save says was unlocked.
-		assertEquals(1, CharacterSwitch.spentSkillPoints(Map.of("aya_active", 1), Map.of("aya_active", 0)));
+		// Zero explicitly records a free camp unlock. Corrupt negative entries
+		// still fall back to the table price.
+		assertEquals(0, CharacterSwitch.spentSkillPoints(Map.of("aya_active", 1), Map.of("aya_active", 0)));
 		assertEquals(1, CharacterSwitch.spentSkillPoints(Map.of("aya_active", 1), Map.of("aya_active", -4)));
 	}
 }

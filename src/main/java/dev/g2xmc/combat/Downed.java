@@ -4,7 +4,18 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 
+import com.mojang.serialization.Codec;
+import com.mojang.serialization.codecs.RecordCodecBuilder;
 import dev.g2xmc.G2xmc;
+import dev.g2xmc.combat.RecallRules.Window;
+import dev.g2xmc.player.RecallLoss;
+import dev.g2xmc.world.camp.CampRecall;
+import net.fabricmc.fabric.api.attachment.v1.AttachmentRegistry;
+import net.fabricmc.fabric.api.attachment.v1.AttachmentSyncPredicate;
+import net.fabricmc.fabric.api.attachment.v1.AttachmentType;
+import net.minecraft.core.GlobalPos;
+import net.minecraft.network.codec.ByteBufCodecs;
+import net.minecraft.network.codec.StreamCodec;
 import dev.g2xmc.config.ServerConfig;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
@@ -17,13 +28,8 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
 /**
  * The downed state: at 0 HP in combat mode the player is not dead yet.
  *
- * <p>G2 rule (plan v5 §1): at 0 HP a combat-mode player becomes invulnerable,
- * cannot aim down sights, may still fire the secondary weapon, moves very
- * slowly, and dies after the configured timeout (default {@link #TIMEOUT_TICKS},
- * 10 s) unless another combat-mode player is nearby, in which case they can be
- * revived. The active timings come from
- * {@code ServerConfig.current().combat().downed()} (D103); the public constants
- * on this class are the shipped defaults.
+ * <p>A nearby standing teammate resets the timer. On expiry the player goes
+ * to the nearest usable camp with one HP. Real death is the fallback.
  *
  * <h2>Why health is set to 1 instead of 0</h2>
  * Vanilla treats {@code health <= 0} as dead and retries the death every tick, so
@@ -31,8 +37,8 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
  * the authority; health is pinned to {@link #FLOOR_HEALTH} so vanilla has nothing
  * to kill. Invulnerability then makes the remaining HP cosmetic.
  *
- * <p>Session-scoped like the other combat tables: leaving combat while downed is
- * treated as death, a respawn clears the state, and a disconnect drops it.
+ * <p>The server counts ticks. The synced attachment changes only on transitions.
+ * The original location and deadline survive a same-build save and reload.
  */
 public final class Downed {
 	public static final Identifier SLOW_ID = G2xmc.id("downed/slow");
@@ -47,7 +53,33 @@ public final class Downed {
 	/** Movement penalty while downed (additive-multiplied total); overridden by config. */
 	public static final double SLOW_AMOUNT = -0.85;
 
-	private static final Map<UUID, Integer> DOWNED = new HashMap<>();
+	private static final Map<UUID, Timer> DOWNED = new HashMap<>();
+
+	private static final class Timer {
+		int elapsed;
+		CampRecall search;
+
+		Timer(int elapsed) {
+			this.elapsed = elapsed;
+		}
+	}
+
+	private static final AttachmentType<GlobalPos> ORIGIN = AttachmentRegistry.<GlobalPos>builder()
+			.persistent(GlobalPos.CODEC).buildAndRegister(G2xmc.id("downed_origin"));
+	public static final AttachmentType<Window> WINDOW = AttachmentRegistry.<Window>builder()
+			.persistent(RecordCodecBuilder.create(i -> i.group(
+					Codec.LONG.fieldOf("start").forGetter(Window::start),
+					Codec.intRange(1, 1200).fieldOf("total").forGetter(Window::total),
+					Codec.BOOL.fieldOf("held").forGetter(Window::held),
+					Codec.LONG.fieldOf("fallen").forGetter(Window::fallen)).apply(i, Window::new)))
+			.syncWith(StreamCodec.composite(ByteBufCodecs.VAR_LONG, Window::start,
+					ByteBufCodecs.VAR_INT, Window::total, ByteBufCodecs.BOOL, Window::held,
+					ByteBufCodecs.VAR_LONG, Window::fallen, Window::new), AttachmentSyncPredicate.all())
+			.buildAndRegister(G2xmc.id("downed_clock"));
+
+	public static void init() {
+		// Register both attachments before world load, including the client registry.
+	}
 
 	private Downed() {
 	}
@@ -65,7 +97,33 @@ public final class Downed {
 		if (isDowned(player)) {
 			return false;
 		}
-		DOWNED.put(player.getUUID(), 0);
+		player.setAttached(ORIGIN, GlobalPos.of(player.level().dimension(), player.blockPosition()));
+		player.setAttached(WINDOW, new Window(player.level().getGameTime(),
+				ServerConfig.current().combat().downed().timeoutTicks(), hasNearbyAlly(player)));
+		DOWNED.put(player.getUUID(), new Timer(0));
+		dev.g2xmc.talent.TalentActions.onDowned(player);
+		restrict(player);
+		return true;
+	}
+
+	public static boolean resume(ServerPlayer player) {
+		Window window = player.getAttached(WINDOW);
+		if (window == null) return false;
+		if (!player.isAlive() || player.isSpectator() || !player.hasAttached(ORIGIN)
+				|| !WeaponSlots.setCombat(player, true)) {
+			unrestrict(player);
+			return false;
+		}
+		DOWNED.put(player.getUUID(), new Timer(window.total() - window.remaining(player.level().getGameTime())));
+		restrict(player);
+		return true;
+	}
+
+	private static void restrict(ServerPlayer player) {
+		SlideState.clear(player.getUUID());
+		TacticalVault.clear(player.getUUID());
+		QuickMelee.clear(player.getUUID());
+		SlidePose.enterLowPose(player);
 		dev.g2xmc.skill.KitRuntime.clear(player);
 		// S3: going down is an immediate cancel, not a condition the next eating
 		// tick will notice. A same-tick down -> revive must not let the old request
@@ -82,42 +140,65 @@ public final class Downed {
 					SLOW_ID, downed.slowAmount(),
 					AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
 		}
-		player.sendOverlayMessage(Component.literal("倒地 — 等待救援"));
-		return true;
 	}
 
-	/**
-	 * Advances the downed timer.
-	 *
-	 * @return {@code true} when the timeout elapsed and the caller must kill the
-	 *         player; this class never calls {@code die} on its own so the decision
-	 *         stays testable
-	 */
+	/** Returns true when the end-of-tick rescue decision is due. */
 	public static boolean tick(ServerPlayer player) {
 		return tick(player, hasNearbyAlly(player));
 	}
 
-	/**
-	 * As {@link #tick(ServerPlayer)} with the ally check passed in, so tests do not
-	 * have to reason about every other player on the server.
-	 */
 	public static boolean tick(ServerPlayer player, boolean allyNearby) {
-		Integer ticks = DOWNED.get(player.getUUID());
-		if (ticks == null) {
-			return false;
+		Timer timer = DOWNED.get(player.getUUID());
+		Window clock = player.getAttached(WINDOW);
+		if (timer == null || clock == null) return false;
+		if (clock.held() != allyNearby) {
+			player.setAttached(WINDOW, new Window(player.level().getGameTime(), clock.total(), allyNearby, clock.fallen()));
 		}
-		// An ally nearby pauses the countdown: the rule is "10 s with no help".
 		if (allyNearby) {
-			DOWNED.put(player.getUUID(), 0);
+			timer.elapsed = 0;
+			timer.search = null;
 			return false;
 		}
-		int next = ticks + 1;
-		DOWNED.put(player.getUUID(), next);
-		int timeoutTicks = ServerConfig.current().combat().downed().timeoutTicks();
-		return next >= timeoutTicks;
+		return ++timer.elapsed >= clock.total();
 	}
 
-	/** True when another combat-mode player is close enough to revive. */
+	/** Called after iterating level players, since a recall may change dimensions. */
+	public static void expire(ServerPlayer player) {
+		var window = player.getAttached(WINDOW);
+		var origin = player.getAttached(ORIGIN);
+		if (!player.isAlive() || player.isRemoved() || window == null || origin == null) return;
+		Timer timer = DOWNED.get(player.getUUID());
+		if (timer == null) return;
+		int waiting = timer.elapsed - window.total();
+		if (waiting < 0 || waiting % 5 != 0) return;
+		ServerLevel source = player.level().getServer().getLevel(origin.dimension());
+		if (source == null) {
+			kill(player);
+			return;
+		}
+		double rate = RecallLoss.rate(player);
+		if (timer.search == null) timer.search = new CampRecall();
+		switch (timer.search.travel(player, source, origin.pos(), waiting)) {
+			case LOADING -> { return; }
+			case UNAVAILABLE -> { kill(player); return; }
+			case ARRIVED -> {
+				clear(player.getUUID());
+				unrestrict(player);
+				player.setHealth(1);
+				player.setDeltaMovement(net.minecraft.world.phys.Vec3.ZERO);
+				player.resetFallDistance();
+				player.clearFire();
+				CombatSession.acceptHealth(player);
+				CombatLifecycle.exit(player, CombatLifecycle.Reason.MANUAL);
+				int lost = RecallLoss.apply(player, source, origin.pos(), rate);
+				String report = "营地召回 · 生命 1" + (lost == 0 ? " · 未损失物品"
+						: " · " + lost + " 组物品留在 " + origin.dimension().identifier() + " " + origin.pos().toShortString());
+				player.sendSystemMessage(Component.literal(report));
+			}
+		}
+	}
+
+	/** Teams use the vanilla alliance. Without teams nearby survivors cooperate. */
 	public static boolean hasNearbyAlly(ServerPlayer player) {
 		if (!(player.level() instanceof ServerLevel level)) {
 			return false;
@@ -125,17 +206,17 @@ public final class Downed {
 		double allyRadius = ServerConfig.current().combat().downed().allyRadius();
 		double radiusSquared = allyRadius * allyRadius;
 		for (ServerPlayer other : level.players()) {
-			if (other == player || !other.isAlive() || isDowned(other)) {
-				continue;
-			}
-			if (!CombatState.isActive(other.getUUID())) {
-				continue;
-			}
+			if (!canHelp(player, other)) continue;
 			if (other.distanceToSqr(player) <= radiusSquared) {
 				return true;
 			}
 		}
 		return false;
+	}
+
+	static boolean canHelp(ServerPlayer player, ServerPlayer other) {
+		return other != player && other.isAlive() && !other.isSpectator() && !isDowned(other)
+				&& ((player.getTeam() == null && other.getTeam() == null) || player.isAlliedTo(other));
 	}
 
 	/**
@@ -175,7 +256,7 @@ public final class Downed {
 
 	/** Drops the state without killing, for respawn and disconnect. */
 	public static int clear(UUID player) {
-		Integer removed = DOWNED.remove(player);
+		Timer removed = DOWNED.remove(player);
 		return removed == null ? 0 : 1;
 	}
 
@@ -187,6 +268,13 @@ public final class Downed {
 
 	/** Removes the movement penalty and invulnerability; safe to call twice. */
 	public static void unrestrict(ServerPlayer player) {
+		player.removeAttached(WINDOW);
+		player.removeAttached(ORIGIN);
+		releasePose(player);
+	}
+
+	static void releasePose(ServerPlayer player) {
+		SlidePose.release(player);
 		AttributeInstance speed = player.getAttribute(Attributes.MOVEMENT_SPEED);
 		if (speed != null) {
 			speed.removeModifier(SLOW_ID);

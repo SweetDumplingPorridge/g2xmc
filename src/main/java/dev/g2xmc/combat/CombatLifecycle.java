@@ -91,12 +91,14 @@ public final class CombatLifecycle {
 		AimState.clear(player);
 		Recoil.clear(id);
 		QuickMelee.clear(id);
+		TacticalVault.clear(id);
 
 		if (Downed.isDowned(player)) {
 			// Only non-manual reasons reach here (manual was refused above):
 			// disconnect/respawn/replacement clear the state without a kill.
 			Downed.clear(id);
-			Downed.unrestrict(player);
+			if (reason == Reason.DISCONNECT) Downed.releasePose(player);
+			else Downed.unrestrict(player);
 		}
 
 		if (wasActive && reason != Reason.DISCONNECT) {

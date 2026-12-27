@@ -70,6 +70,10 @@ public final class SkillExecutor {
 		};
 	}
 
+	public static void releaseBeam(ServerPlayer player) {
+		if (YukKit.releaseLaser(player)) KitRuntime.syncView(player);
+	}
+
 	public static boolean cast(ServerPlayer player, String id) {
 		if (!ActionGate.canActWhileNotStunned(player) || !CombatState.isActive(player.getUUID())
 				|| dev.g2xmc.combat.EmergencyTreatment.busy(player) || dev.g2xmc.combat.CombatEating.isEating(player)
@@ -81,7 +85,9 @@ public final class SkillExecutor {
 			return false;
 		}
 		if (!SkillProgression.isUnlocked(player, id)) {
-			player.sendSystemMessage(Component.literal("技能未解锁：" + def.name() + "（/g2 skill unlock " + id + "）"));
+			String requirement = !Profiles.get(player).campVisited ? "首次访问营地后解锁主动技能"
+					: "在前 3 层累计投入 " + SkillProgression.tierPoints(1) + " 点解锁必杀技";
+			player.sendSystemMessage(Component.literal("技能未解锁：" + def.name() + "（" + requirement + "）"));
 			return false;
 		}
 		boolean release = id.equals("mmj_active") && MmjKit.guarding(player);
@@ -103,9 +109,15 @@ public final class SkillExecutor {
 			case "yuk" -> YukKit.cast(player, ultimate);
 			default -> false;
 		};
-		if (!ok || release) return ok;
+		if (!ok) return false;
+		KitRuntime.syncView(player);
+		if (release) return true;
 		SkillTimers.begin(player, id, SkillTimers.duration(player, id, def.cooldownTicks()));
-		if (ultimate) SkillChannels.onUltimate(player);
+		if (ultimate) {
+			SkillChannels.onUltimate(player);
+			// Aya opens the spell card at the end of her charge, not on the G key down.
+			if (!"aya".equals(character)) dev.g2xmc.combat.WeaponSounds.Skill.ULTRA.play(player);
+		}
 		sync(player, id);
 		return true;
 	}

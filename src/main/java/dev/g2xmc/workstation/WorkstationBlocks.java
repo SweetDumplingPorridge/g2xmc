@@ -30,7 +30,6 @@ public final class WorkstationBlocks {
 						.setId(ResourceKey.create(Registries.BLOCK, id))
 						.strength(3.5f, 6.0f)
 						.requiresCorrectToolForDrops()
-						.noLootTable()
 						.sound(SoundType.METAL), kind));
 		Registry.register(BuiltInRegistries.ITEM, id,
 				new BlockItem(block, new Item.Properties()

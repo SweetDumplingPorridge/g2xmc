@@ -14,14 +14,32 @@ import net.minecraft.server.level.ServerPlayer;
 /** WP5: respec charges once, refunds the recorded points, and preserves auto nodes. */
 public final class RespecStationGameTest {
 	@GameTest(maxTicks = 60)
+	public void stoneRebuildsCorruptedBalancesFromTheCurrentCharacterLevel(GameTestHelper helper) {
+		var player = helper.makeMockServerPlayerInLevel();
+		var profile = Profiles.get(player);
+		var state = profile.current();
+		state.level = 17;
+		state.statePoints = 900;
+		state.skillPoints = 0;
+		helper.assertTrue(RespecStation.apply(player, RespecStation.STATS), "repair excess balance");
+		helper.assertTrue(state.statePoints == 8 && state.skillPoints == 0, "repair only selected balance");
+		helper.assertTrue(RespecStation.apply(player, RespecStation.TALENTS), "repair missing balance");
+		helper.assertTrue(state.skillPoints == 18, "talents depend on G2 level");
+		helper.assertFalse(RespecStation.apply(player, RespecStation.TALENTS), "repair must be idempotent");
+		player.discard();
+		helper.succeed();
+	}
+
+	@GameTest(maxTicks = 60)
 	public void statsRespecChargesOnceAndRefusesWithoutTech(GameTestHelper helper) {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
 		PlayerProfile profile = Profiles.get(player);
 		CharacterState state = profile.current();
 		state.stats.clear();
+		state.level = 5;
 		state.stats.put("vit", 2);
 		state.stats.put("pow", 1);
-		state.statePoints = 2;
+		state.statePoints = 1;
 		profile.tech = 599;
 
 		helper.assertTrue(RespecStation.size(player) == 2, "the station must expose two rows");
@@ -33,20 +51,20 @@ public final class RespecStationGameTest {
 		helper.assertTrue(state.stats.getOrDefault("vit", 0) == 2
 						&& state.stats.getOrDefault("pow", 0) == 1,
 				"a refused stat respec must leave allocated stats unchanged");
-		helper.assertTrue(state.statePoints == 2 && profile.tech == 599,
+		helper.assertTrue(state.statePoints == 1 && profile.tech == 599,
 				"a refused stat respec must not move points or tech");
 
 		profile.tech = 700;
 		helper.assertTrue(RespecStation.apply(player, RespecStation.STATS),
 				"the stat respec must succeed with enough tech");
 		helper.assertTrue(state.stats.isEmpty(), "allocated stats must be cleared");
-		helper.assertTrue(state.statePoints == 5, "all 3 allocated points must be refunded, had "
+		helper.assertTrue(state.statePoints == 4, "all 3 allocated points must be refunded, had "
 				+ state.statePoints);
 		helper.assertTrue(profile.tech == 100, "exactly 600 tech must be charged, had " + profile.tech);
 
 		helper.assertFalse(RespecStation.apply(player, RespecStation.STATS),
 				"a second stat respec must be refused");
-		helper.assertTrue(state.statePoints == 5 && profile.tech == 100,
+		helper.assertTrue(state.statePoints == 4 && profile.tech == 100,
 				"a repeated stat respec must not refund or charge again");
 		helper.assertFalse(RespecStation.apply(player, 99), "an unknown row must be refused");
 		helper.succeed();
@@ -85,6 +103,7 @@ public final class RespecStationGameTest {
 		profile.tech = 500;
 
 		int refund = 3 + 2 * Math.max(0, manual.costPerLevel());
+		state.level = 6 + refund;
 		String label = RespecStation.label(player, RespecStation.TALENTS).getString();
 		helper.assertTrue(label.contains(String.valueOf(refund)) && label.contains("200"),
 				"the talent label must show the recorded refund and two billable entries, was " + label);
@@ -122,6 +141,7 @@ public final class RespecStationGameTest {
 		CharacterState state = profile.current();
 		state.skills.clear();
 		state.paid.clear();
+		state.level = 9;
 		state.skillPoints = 10;
 		profile.tech = 100;
 

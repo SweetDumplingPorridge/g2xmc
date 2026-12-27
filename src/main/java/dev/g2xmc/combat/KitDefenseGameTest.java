@@ -162,7 +162,7 @@ public final class KitDefenseGameTest {
 					0.0, 100.0);
 			var noPain = DamagePipeline.apply(input, 10.0, 0.0, false, 0.0);
 			helper.assertTrue(Math.abs(noPain.painAdded()) < EPS,
-					"zero pain fraction must defer no damage");
+					"zero pain fraction must add no pain");
 			helper.assertTrue(Math.abs(noPain.healthDamage() - 10.0) < EPS,
 					"zero pain fraction must leave all damage on health");
 
@@ -227,6 +227,9 @@ public final class KitDefenseGameTest {
 			double ayaBefore = CombatResources.pain(aya);
 			double otherBefore = CombatResources.pain(other);
 
+			// The control is Momiji: compare decay rates after her on-hit delay.
+			for (int tick = 0; tick < 20; tick++) CombatResources.tick(other);
+			helper.assertTrue(CombatResources.pain(other) == otherBefore, "impact must delay Momiji's recovery");
 			CombatResources.tick(aya);
 			CombatResources.tick(other);
 			double ayaDrain = ayaBefore - CombatResources.pain(aya);

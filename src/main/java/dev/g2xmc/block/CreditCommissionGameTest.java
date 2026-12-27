@@ -54,36 +54,31 @@ public final class CreditCommissionGameTest {
 	@GameTest(maxTicks = 80)
 	public void infectedKillPaysCreditsAndKillProgress(GameTestHelper helper) {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
-		var list = helper.getLevel().getServer().getPlayerList();
-		list.op(player.nameAndId(), java.util.Optional.of(net.minecraft.server.permissions.LevelBasedPermissionSet.GAMEMASTER),
-				java.util.Optional.empty());
-		try {
-			ServerLevel level = helper.getLevel();
-			PlayerProfile profile = Profiles.get(player);
-			profile.credits = 0L;
-			installCommissions(player, 100);
-			CommissionBoard.State state = CommissionBoard.state(player);
+		helper.assertFalse(dev.g2xmc.command.G2Permissions.admin(player.createCommandSourceStack()),
+				"the kill fixture must be an ordinary player");
+		ServerLevel level = helper.getLevel();
+		PlayerProfile profile = Profiles.get(player);
+		profile.credits = 0L;
+		installCommissions(player, 100);
+		CommissionBoard.State state = CommissionBoard.state(player);
 
-			var mob = dev.g2xmc.entity.G2Entities.NECROMORPH_SPIDER.spawn(level,
-					helper.absolutePos(new BlockPos(2, 2, 2)),
-					net.minecraft.world.entity.EntitySpawnReason.EVENT);
-			helper.assertTrue(mob != null, "the test necromorph failed to spawn");
-			EconomyRules.Tier tier = NecromorphLoot.tierOf(mob);
-			long expected = CreditDrops.killCredits(tier);
-			helper.assertTrue(expected > 0L, "kill credits must be configured above 0");
+		var mob = dev.g2xmc.entity.G2Entities.NECROMORPH_SPIDER.spawn(level,
+				helper.absolutePos(new BlockPos(2, 2, 2)),
+				net.minecraft.world.entity.EntitySpawnReason.EVENT);
+		helper.assertTrue(mob != null, "the test necromorph failed to spawn");
+		EconomyRules.Tier tier = NecromorphLoot.tierOf(mob);
+		long expected = CreditDrops.killCredits(tier);
+		helper.assertTrue(expected > 0L, "kill credits must be configured above 0");
 
-			mob.hurtServer(level, level.damageSources().playerAttack(player), 1000.0f);
-			helper.assertTrue(!mob.isAlive(), "1000 player damage must kill the test necromorph");
-			helper.assertTrue(profile.credits == expected,
-					"kill must pay " + expected + " credits, got " + profile.credits);
-			helper.assertTrue(state.entries.get(0).progress() == Math.min(100, (int) expected),
-					"KILL_ENEMY must advance by the paid amount, got "
-							+ state.entries.get(0).progress());
-			helper.assertTrue(state.entries.get(1).progress() == 0,
-					"a kill must not advance LOOT_CREDITS");
-		} finally {
-			list.deop(player.nameAndId());
-		}
+		mob.hurtServer(level, level.damageSources().playerAttack(player), 1000.0f);
+		helper.assertTrue(!mob.isAlive(), "1000 player damage must kill the test necromorph");
+		helper.assertTrue(profile.credits == expected,
+				"kill must pay " + expected + " credits, got " + profile.credits);
+		helper.assertTrue(state.entries.get(0).progress() == Math.min(100, (int) expected),
+				"KILL_ENEMY must advance by the paid amount, got "
+						+ state.entries.get(0).progress());
+		helper.assertTrue(state.entries.get(1).progress() == 0,
+				"a kill must not advance LOOT_CREDITS");
 		helper.succeed();
 	}
 

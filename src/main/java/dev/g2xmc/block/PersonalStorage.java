@@ -12,8 +12,7 @@ import net.fabricmc.fabric.api.attachment.v1.AttachmentRegistry;
 import net.fabricmc.fabric.api.attachment.v1.AttachmentType;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.server.permissions.Permissions;
-import net.minecraft.world.InteractionHand;
+
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
 
@@ -22,7 +21,7 @@ import net.minecraft.world.item.ItemStack;
  *
  * <p>已证实规则：每级 150 格（docs/内容清单）。升级上限、费用和货币没有原作证据，
  * 这里是 owner 授权的可配置 MC 适配：默认 4 级、每级 3500 信用点，可用 JVM 属性覆盖。
- * 所有写操作默认仅管理员试验可用。
+ * 写操作对普通玩家开放，仍由服务端校验容量、空槽和扣款。
  *
  * <p>统一菜单索引：0 = 存入主手；1..capacity = 取出对应槽；capacity + 1 = 升级。
  * 每个仓库槽保存整堆物品，取出只进入主背包的空槽，不拆分、不自动合并，以避免复制。
@@ -112,14 +111,13 @@ public final class PersonalStorage {
 	}
 
 	public static boolean apply(ServerPlayer player, int index) {
-		if (player == null
-				|| !player.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER)) {
+		if (player == null) {
 			return false;
 		}
 		PersonalStorage storage = storage(player);
 		int capacity = storage.capacity();
 		if (index == DEPOSIT_INDEX) {
-			return depositMainHand(player, storage, capacity);
+			return deposit(player, player.getInventory().getSelectedSlot());
 		}
 		if (index > DEPOSIT_INDEX && index <= capacity) {
 			return withdraw(player, storage, index - 1);
@@ -134,8 +132,19 @@ public final class PersonalStorage {
 		return player.getAttachedOrCreate(ATTACHMENT, PersonalStorage::new);
 	}
 
-	private static boolean depositMainHand(ServerPlayer player, PersonalStorage storage, int capacity) {
-		ItemStack hand = player.getMainHandItem();
+	/** Display copies only. Keep the server's original name, components and stack in storage. */
+	public static ItemStack preview(ServerPlayer player, int index) {
+		PersonalStorage storage = storage(player);
+		if (index == DEPOSIT_INDEX) return new ItemStack(net.minecraft.world.item.Items.HOPPER);
+		if (index > storage.capacity()) return new ItemStack(net.minecraft.world.item.Items.CHEST);
+		return storage.item(index - 1).copy();
+	}
+
+	public static boolean deposit(ServerPlayer player, int source) {
+		if (source < 0 || source >= Inventory.INVENTORY_SIZE) return false;
+		var storage = storage(player);
+		int capacity = storage.capacity();
+		ItemStack hand = player.getInventory().getItem(source);
 		if (hand.isEmpty()) {
 			return false;
 		}
@@ -143,10 +152,8 @@ public final class PersonalStorage {
 		if (slot < 0) {
 			return false;
 		}
-		ItemStack moved = hand;
-		// 先移出主手，再放入仓库；全程移动同一实例，不从仓库复制。
-		player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
-		storage.put(slot, moved);
+		player.getInventory().setItem(source, ItemStack.EMPTY);
+		storage.put(slot, hand);
 		player.setAttached(ATTACHMENT, storage);
 		return true;
 	}

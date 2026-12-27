@@ -1,5 +1,7 @@
 package dev.g2xmc.entity;
 
+import net.minecraft.sounds.SoundEvent;
+import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.goal.SwellGoal;
@@ -56,6 +58,18 @@ public class NecromorphCreeper extends Creeper implements NecromorphMob {
 		// (HurtByTargetGoal) and every other vanilla target goal stay.
 		this.targetSelector.removeAllGoals(Necromorphs::isWideAreaTargetGoal);
 		this.goalSelector.addGoal(1, new InvestigateNoiseGoal(this));
+	}
+
+	@Override
+	public float getVoicePitch() {
+		float pitch = super.getVoicePitch();
+		return Necromorphs.isElite(this) ? Variant.BOMBER.elitePitch(pitch) : pitch;
+	}
+
+	// Vanilla uses a fixed pitch for this action instead of the voice hook.
+	@Override
+	public void playSound(SoundEvent event, float volume, float pitch) {
+		super.playSound(event, volume, event == SoundEvents.CREEPER_PRIMED && Necromorphs.isElite(this) ? .94f : pitch);
 	}
 
 	@Override

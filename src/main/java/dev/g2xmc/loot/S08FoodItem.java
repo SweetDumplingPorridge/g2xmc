@@ -1,5 +1,6 @@
 package dev.g2xmc.loot;
 
+import dev.g2xmc.talent.TalentActions;
 import dev.g2xmc.combat.CombatEating;
 import dev.g2xmc.combat.Downed;
 import dev.g2xmc.equipment.GearBonus;
@@ -90,6 +91,7 @@ public final class S08FoodItem extends Item {
 	}
 
 	private static void applyHeal(ServerPlayer player) {
+		TalentActions.ate(player);
 		double hpMax = player.getMaxHealth();
 		double amount = GearChannelMath.incomingHealing(S08FoodHeal.amount(
 				hpMax, dev.g2xmc.talent.TalentModifiers.effect(player, S08FoodHeal.FOOD_HEALING_TALENT_KEY),

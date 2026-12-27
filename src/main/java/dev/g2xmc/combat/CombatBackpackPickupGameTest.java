@@ -1,5 +1,7 @@
 package dev.g2xmc.combat;
 
+import dev.g2xmc.gametest.MockConnection;
+import net.minecraft.server.permissions.Permissions;
 import java.util.UUID;
 
 import com.mojang.authlib.GameProfile;
@@ -173,5 +175,45 @@ public final class CombatBackpackPickupGameTest {
 			player.disconnect();
 			player.level().getServer().getPlayerList().remove(player);
 		}
+	}
+
+	@GameTest(maxTicks = 60)
+	public void ordinarySurvivalOpensIAndPicksUpWithoutOperatorPermission(GameTestHelper helper) {
+		ServerPlayer player = MockConnection.named(helper, "backpack-i-survival");
+		player.getInventory().clearContent();
+		ItemEntity drop = null;
+		try {
+			CombatState.set(player.getUUID(), true);
+			helper.assertFalse(player.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER),
+					"the fixture must be an ordinary survival player");
+			helper.assertTrue(CombatBackpack.clientEntryAllowed(player),
+					"the I entry must be available to ordinary players by default");
+			helper.assertTrue(CombatBackpackNetwork.requestOpen(player),
+					"the I request must open the backpack for ordinary survival");
+			helper.assertTrue(player.containerMenu instanceof CombatBackpackMenu,
+					"the backpack menu must open");
+			helper.assertTrue(CombatManualPickup.manualPathOpen(player),
+					"the opened I menu must be the manual pickup path");
+			drop = drop(player, new ItemStack(Items.DIAMOND, 1));
+			var menu = (CombatBackpackMenu) player.containerMenu;
+			var request = menu.pickupRequest(drop.getUUID());
+			helper.assertTrue(request != null && request.valid(),
+					"the open menu must build a pickup request");
+			helper.assertTrue(CombatBackpackNetwork.requestPickup(player, request),
+					"the server pickup intent must move the nearby drop");
+			helper.assertTrue(drop.isRemoved() && count(player, Items.DIAMOND) == 1,
+					"manual pickup must deliver exactly one diamond");
+			helper.assertTrue(menu.pickupResponseCode()
+							== CombatManualPickup.Outcome.PICKED_UP.ordinal() + 1,
+					"pickup response must report PICKED_UP, got " + menu.pickupResponseCode());
+		} finally {
+			if (drop != null) drop.discard();
+			CombatBackpack.close(player);
+			CombatState.clear(player.getUUID());
+			player.getInventory().clearContent();
+			player.disconnect();
+			player.level().getServer().getPlayerList().remove(player);
+		}
+		helper.succeed();
 	}
 }

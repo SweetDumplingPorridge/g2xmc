@@ -1,5 +1,6 @@
 package dev.g2xmc.equipment;
 
+import net.minecraft.world.level.GameType;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -53,24 +54,42 @@ public final class GearWorkbenchActionsGameTest {
 	}
 
 	@GameTest(maxTicks = 80)
-	public void nonAdminIsRefusedWithoutConsuming(GameTestHelper helper) {
-		ServerPlayer player = helper.makeMockServerPlayerInLevel();
-		Item part = G2Items.catalogueItem(GearRolls.MIN_PART_ID);
-		helper.assertTrue(part != null, "the minimum upgrade part must be registered");
-		player.setItemInHand(InteractionHand.MAIN_HAND, GearFactory.create(1, 11L));
-		player.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(part, 2));
-		GearRolls.State before = player.getMainHandItem()
-				.get(G2Components.GEAR_ROLL);
+	public void ordinaryPlayerUsesBenchAndInvalidInputIsRefusedWithoutConsuming(GameTestHelper helper) {
+		ServerPlayer player = joinPlayer(helper, "gear-bench-ordinary");
+		try {
+			Item part = G2Items.catalogueItem(GearRolls.MIN_PART_ID);
+			helper.assertTrue(part != null, "the minimum upgrade part must be registered");
+			player.setItemInHand(InteractionHand.MAIN_HAND, GearFactory.create(1, 11L));
+			player.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(part, 2));
+			GearRolls.State before = player.getMainHandItem()
+					.get(G2Components.GEAR_ROLL);
 
-		helper.assertFalse(GearWorkbenchActions.apply(player,
-						GearWorkbenchActions.Bench.WEAPON,
-						GearWorkbenchActions.ROW_UPGRADE),
-				"a non-gamemaster must not use the bench");
-		helper.assertTrue(player.getOffhandItem().getCount() == 2,
-				"a refused bench action must not consume the material");
-		helper.assertTrue(Objects.equals(before,
-						player.getMainHandItem().get(G2Components.GEAR_ROLL)),
-				"a refused bench action must not change the gear component");
+			helper.assertTrue(GearWorkbenchActions.apply(player,
+							GearWorkbenchActions.Bench.WEAPON,
+							GearWorkbenchActions.ROW_UPGRADE),
+					"an ordinary player must use the bench");
+			helper.assertTrue(player.getOffhandItem().getCount() == 1,
+					"the ordinary upgrade must consume exactly one part");
+			GearRolls.State upgraded = player.getMainHandItem()
+					.get(G2Components.GEAR_ROLL);
+			helper.assertTrue(before != null && upgraded != null
+							&& upgraded.upgradeParts().contains(GearRolls.MIN_PART_ID)
+							&& upgraded.points().equals(before.points())
+							&& upgraded.rerolls() == before.rerolls(),
+					"the ordinary upgrade must be recorded without touching affixes");
+
+			player.setItemInHand(InteractionHand.MAIN_HAND,
+					new ItemStack(G2Items.JUNK_VALUABLE, 1));
+			player.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(part, 2));
+			helper.assertFalse(GearWorkbenchActions.apply(player,
+							GearWorkbenchActions.Bench.ARMOR,
+							GearWorkbenchActions.ROW_UPGRADE),
+					"a non-equipment main hand must still be refused");
+			helper.assertTrue(player.getOffhandItem().getCount() == 2,
+					"a rejected non-equipment action must not consume a material");
+		} finally {
+			leave(helper, player);
+		}
 		helper.succeed();
 	}
 
@@ -215,5 +234,22 @@ public final class GearWorkbenchActionsGameTest {
 			leave(helper, player);
 		}
 		helper.succeed();
+	}
+
+	private static ServerPlayer joinPlayer(GameTestHelper helper, String name) {
+		CommonListenerCookie cookie = CommonListenerCookie.createInitial(
+				new GameProfile(UUID.randomUUID(), name), false);
+		ServerPlayer player = new ServerPlayer(helper.getLevel().getServer(),
+				helper.getLevel(), cookie.gameProfile(), cookie.clientInformation());
+		Connection connection = new Connection(PacketFlow.SERVERBOUND);
+		new EmbeddedChannel(connection);
+		helper.getLevel().getServer().getPlayerList()
+				.placeNewPlayer(connection, player, cookie);
+		player.setGameMode(GameType.SURVIVAL);
+		player.getInventory().clearContent();
+		helper.assertFalse(player.permissions()
+						.hasPermission(Permissions.COMMANDS_GAMEMASTER),
+				"the ordinary bench fixture must not hold commands/gamemaster");
+		return player;
 	}
 }

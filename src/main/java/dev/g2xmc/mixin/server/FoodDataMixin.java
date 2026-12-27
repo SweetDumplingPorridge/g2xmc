@@ -145,6 +145,7 @@ public abstract class FoodDataMixin {
 			FoodTimers.setRegen(id, 0);
 			FoodTimers.setStarvation(id, 0);
 		}
+		if (combat) CombatSession.sampleFood(player, this.exhaustionLevel);
 	}
 
 	/** Ticks between food heals in combat: 1 HP per 100 ticks at 20 max health. */

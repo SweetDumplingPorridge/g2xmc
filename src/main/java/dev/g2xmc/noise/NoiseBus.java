@@ -139,6 +139,17 @@ public final class NoiseBus {
 	 */
 	private static final Map<Mob, HearingMemory> hearing = new WeakHashMap<>();
 
+	/** A horde heard the combined commotion. Give it one search clue, never a player target.
+	 * Do not broadcast a second event: the response cannot contribute noise of its own. */
+	public static void investigateHorde(Mob mob, HistoryEntry entry) {
+		var snapshot = entry.snapshot();
+		var memory = new HearingMemory(snapshot.event().position(), entry.gameTime(), entry.sequence(),
+				snapshot.event().kind(), Math.max(snapshot.loudness(),
+						dev.g2xmc.config.ServerConfig.current().hearing().loudnessSearching()), snapshot.radius());
+		hearing.put(mob, memory);
+		HearingController.onHeard(mob, memory, HearingController.currentTick());
+	}
+
 	/** Next sequence number; reset by {@link #clear()} so a fresh server starts at 0. */
 	private static long nextSequence;
 
@@ -154,8 +165,13 @@ public final class NoiseBus {
 		Objects.requireNonNull(level, "a noise needs the level it happens in");
 		Objects.requireNonNull(event, "a noise needs its event");
 		NoiseSnapshot snapshot = resolve(event);
+		var origin = net.minecraft.core.BlockPos.containing(event.position());
+		if (level.hasChunkAt(origin) && level.isRainingAt(origin)) {
+			snapshot = new NoiseSnapshot(event, snapshot.loudness(), snapshot.radius() * .75);
+		}
 		last = snapshot;
 		HistoryEntry entry = remember(level.getGameTime(), snapshot);
+		dev.g2xmc.world.NoiseHordes.hear(level, entry);
 
 		Vec3 position = event.position();
 		if (level.getGameTime() % 4 == 0) {

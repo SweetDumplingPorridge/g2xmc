@@ -1,15 +1,16 @@
 package dev.g2xmc.skill;
 
 import dev.g2xmc.character.Characters;
+import dev.g2xmc.data.SkillDefinition;
+import dev.g2xmc.player.CharacterState;
 import dev.g2xmc.player.PlayerProfile;
 import dev.g2xmc.player.Profiles;
 import net.minecraft.server.level.ServerPlayer;
 
 /**
  * Skill point spending. An active action unlocks once; an ultimate upgrades
- * through three tiers. Every purchased level costs the action's declared skill
- * points, and the paid ledger accumulates the total so refunds return exactly
- * what was spent.
+ * through three paid talent thresholds after a camp visit. Only debug purchases
+ * before that visit use the paid ledger. Automatic unlocks always record zero.
  */
 public final class SkillProgression {
 	public static final int ACTIVE_MAX_LEVEL = 1;
@@ -21,7 +22,8 @@ public final class SkillProgression {
 		NOT_OWNER,
 		ALREADY_UNLOCKED,
 		MAX_LEVEL,
-		NO_POINTS
+		NO_POINTS,
+		CAMP_AUTO
 	}
 
 	private SkillProgression() {
@@ -52,6 +54,51 @@ public final class SkillProgression {
 		return Math.clamp(profile.current().skillLevel(skillId), 0, maxLevel(skillId));
 	}
 
+	public static int automaticLevel(dev.g2xmc.talent.TalentAllocation points, SkillDefinition def) {
+		if (def == null) {
+			return 0;
+		}
+		if (def.maxLevel() == ACTIVE_MAX_LEVEL) return ACTIVE_MAX_LEVEL;
+		int rank = 0;
+		while (rank < def.maxLevel() && points.progress(rank + 1) >= tierPoints(rank + 1)) rank++;
+		return rank;
+	}
+
+	public static int tierPoints(int rank) {
+		return 3 * rank * dev.g2xmc.talent.TalentAllocation.ROW_CAP;
+	}
+
+	public static void syncCampSkills(PlayerProfile profile) {
+		if (profile == null || !profile.campVisited) {
+			return;
+		}
+		for (String characterId : Characters.ids()) {
+			CharacterState state = profile.of(characterId);
+			var points = new dev.g2xmc.talent.TalentAllocation(state.talents);
+			for (String skillId : Characters.of(characterId).skills()) {
+				SkillDefinition def = Skills.definition(skillId);
+				int level = automaticLevel(points, def);
+				if (level > 0) {
+					state.skills.put(skillId, level);
+					state.paid.put(skillId, 0);
+				} else {
+					state.skills.remove(skillId);
+					state.paid.remove(skillId);
+				}
+			}
+		}
+	}
+
+	public static boolean grantCampVisit(ServerPlayer player) {
+		PlayerProfile profile = Profiles.get(player);
+		if (profile.campVisited) {
+			return false;
+		}
+		profile.campVisited = true;
+		syncCampSkills(profile);
+		return true;
+	}
+
 	public static Result unlock(ServerPlayer player, String skillId) {
 		Skills.Def def = Skills.of(skillId);
 		if (def == null) {
@@ -61,6 +108,9 @@ public final class SkillProgression {
 		Characters.Def character = Characters.of(profile.active);
 		if (!character.id().equals(def.owner()) || !character.skills().contains(skillId)) {
 			return Result.NOT_OWNER;
+		}
+		if (profile.campVisited) {
+			return Result.CAMP_AUTO;
 		}
 		var state = profile.current();
 		int level = level(player, skillId);

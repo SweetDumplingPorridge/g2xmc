@@ -6,7 +6,7 @@ import dev.g2xmc.block.CommissionBoard;
 import dev.g2xmc.block.PersonalStorage;
 import dev.g2xmc.block.RespecStation;
 import dev.g2xmc.block.TanukiShop;
-import dev.g2xmc.command.G2Permissions;
+
 import dev.g2xmc.equipment.GearWorkbenchActions;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
@@ -36,7 +36,7 @@ public final class WorkstationActions {
 			case WEAPON -> GearWorkbenchActions.size(player)
 					+ (AttachmentNetwork.clientEntryAllowed(player) ? AttachmentMarket.offers().size() : 0);
 			case ARMOR -> ArmorStationActions.size(player);
-			case BOARD -> CommissionBoard.size(player);
+			case BOARD -> Induction.complete(player) ? CommissionBoard.size(player) : Induction.size(player);
 		};
 	}
 
@@ -60,12 +60,12 @@ public final class WorkstationActions {
 						offer.name(), offer.slot().key(), offer.price());
 			}
 			case ARMOR -> ArmorStationActions.label(player, index);
-			case BOARD -> CommissionBoard.label(player, index);
+			case BOARD -> Induction.complete(player) ? CommissionBoard.label(player, index) : Induction.label(player, index);
 		};
 	}
 
 	public static boolean apply(ServerPlayer player, int kind, int index) {
-		if (player == null || !G2Permissions.admin(player.createCommandSourceStack())) {
+		if (player == null) {
 			return false;
 		}
 		WorkstationKind workbench = WorkstationKind.byId(kind);
@@ -85,7 +85,7 @@ public final class WorkstationActions {
 				yield row < offers.size() && AttachmentMarket.purchase(player, offers.get(row).attachId()).delivered();
 			}
 			case ARMOR -> ArmorStationActions.apply(player, index);
-			case BOARD -> CommissionBoard.apply(player, index);
+			case BOARD -> Induction.complete(player) ? CommissionBoard.select(player, index) : Induction.apply(player, index);
 		};
 	}
 }

@@ -132,9 +132,9 @@ public final class GearFactoryGameTest {
 			assertPreserved(helper, stack, original, "reroll " + mode);
 		}
 
-		ItemStack gun = new ItemStack(G2Items.LIGHT_PISTOL);
-		helper.assertFalse(GearFactory.reroll(gun, GearRolls.Mode.VALUES, 1L),
-				"reroll must reject a non-catalogue gun");
+		helper.assertFalse(GearFactory.reroll(new ItemStack(G2Items.AMMO_LIGHT),
+						GearRolls.Mode.VALUES, 1L),
+				"reroll must reject a non-catalogue item");
 		helper.assertFalse(GearFactory.reroll(ItemStack.EMPTY, GearRolls.Mode.FULL, 1L),
 				"reroll must reject an empty stack");
 		helper.succeed();
@@ -188,9 +188,9 @@ public final class GearFactoryGameTest {
 			helper.assertTrue(probeBefore.equals(roll(helper, probe, "bad part reject " + part)),
 					"out-of-range part must not mutate the stack");
 		}
-		ItemStack gun = new ItemStack(G2Items.LIGHT_PISTOL);
-		helper.assertFalse(GearFactory.upgrade(gun, GearRolls.MIN_PART_ID),
-				"upgrade must reject a non-catalogue gun");
+		helper.assertFalse(GearFactory.upgrade(new ItemStack(G2Items.AMMO_LIGHT),
+						GearRolls.MIN_PART_ID),
+				"upgrade must reject a non-catalogue item");
 		helper.assertFalse(GearFactory.upgrade(ItemStack.EMPTY, GearRolls.MIN_PART_ID),
 				"upgrade must reject an empty stack");
 		helper.succeed();

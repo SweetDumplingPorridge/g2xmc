@@ -16,7 +16,7 @@ import dev.g2xmc.player.Disassembly;
 import dev.g2xmc.player.DisassemblyLedger;
 import dev.g2xmc.player.Profiles;
 import dev.g2xmc.player.RecycleAmount;
-import dev.g2xmc.registry.G2Components;
+
 import dev.g2xmc.registry.G2Blocks;
 import dev.g2xmc.registry.G2Items;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
@@ -41,7 +41,7 @@ public final class WeaponGearGameTest {
 		player.getAbilities().instabuild = false;
 		try {
 			WeaponDefinition def = GameplayData.weapon(GUN);
-			ItemStack gun = new ItemStack(G2Items.LIGHT_PISTOL);
+			GunState gun = GunState.create(GUN);
 			int baseMagazine = def.mc().magazine();
 			AttachmentEffects effects = AttachmentEffects.resolve(def.id(), WeaponAttachments.of(gun));
 
@@ -85,8 +85,8 @@ public final class WeaponGearGameTest {
 			helper.assertTrue(boostedMagazine > baseMagazine,
 					"fixture set must increase magazine capacity");
 
-			ItemStack gun = new ItemStack(G2Items.LIGHT_PISTOL);
-			gun.set(G2Components.MAGAZINE, boostedMagazine);
+			GunState gun = GunState.create(GUN);
+			gun.setMagazine(boostedMagazine);
 			int stuffedReserve = Math.max(
 					WeaponReserve.capacity(player, def, gun), WeaponReserve.capacity(def));
 			WeaponReserve.set(gun, stuffedReserve);
@@ -98,19 +98,19 @@ public final class WeaponGearGameTest {
 					"removing gear must lower magazine capacity below stored rounds");
 			helper.assertTrue(WeaponActions.normalizeMagazine(player, gun, def),
 					"over-capacity magazine must not block firing");
-			helper.assertTrue(gun.getOrDefault(G2Components.MAGAZINE, -1) == boostedMagazine,
+			helper.assertTrue(gun.magazine() == boostedMagazine,
 					"normalize must not swallow magazine rounds");
 			helper.assertTrue(WeaponReserve.of(gun) == stuffedReserve,
 					"normalize must not move rounds when the reserve is full");
 			helper.assertFalse(WeaponActions.reload(level, player, gun, def, -1),
 					"reload must be refused until magazine rounds fit capacity");
-			helper.assertTrue(gun.getOrDefault(G2Components.MAGAZINE, -1) == boostedMagazine,
+			helper.assertTrue(gun.magazine() == boostedMagazine,
 					"refused reload must not change magazine");
 			helper.assertTrue(WeaponReserve.of(gun) == stuffedReserve,
 					"refused reload must not change reserve");
 
 			Grant reserveGear = equipGranting(helper, player, AttachmentEffects.GEAR_RESERVE_CHANNEL);
-			ItemStack reserveGun = new ItemStack(G2Items.LIGHT_PISTOL);
+			GunState reserveGun = GunState.create(GUN);
 			int boostedReserve = WeaponReserve.capacity(player, def, reserveGun);
 			helper.assertTrue(boostedReserve > WeaponReserve.capacity(def),
 					"fixture set must increase reserve capacity");

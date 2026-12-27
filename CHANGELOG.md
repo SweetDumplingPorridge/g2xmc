@@ -1,6 +1,27 @@
 # Changelog
 
-## Unreleased
+## [0.1.0-beta.1](https://github.com/SweetDumplingPorridge/g2xmc/releases/tag/v0.1.0-beta.1) — 2026-12-28
+
+首次公开单机测试，请从[新世界开始](README.md)。当前版本不支持中途加装或迁移旧开发存档。
+
+- 接取首营引导，解锁工作站和私人枪库。六人共享等级，独立保存背包、配装与天赋。完成引导后可接跨日保留进度的委托。
+- 战斗模式接管移动、瞄准和治疗。倒地超时会尝试召回营地，随身物品可能留在倒地处。
+- 神印周围出现六种尸变体。修复其中四种在神印范围外击杀生物时漏掉转化的问题。椛解盾时持盾回旋反击，再收剑盾。
+- 区块记录潜在敌群和噪声。夜间交火可能引来增援。主世界雷暴前有警报，请及时寻找掩体。
+- 自有内容升级到 MITNC-1.1。运行包和源码包附带许可与第三方声明，排除已停用的旧尸变体贴图。
+
+### 开发记录
+
+- Draw reinforcements to sustained player noise, especially at night or near a marker. A warning and a directional howl announce arrivals. Nearby players share the cooldown.
+- Keep roaming patrols and noise reinforcements away from active camps and unsafe terrain. Both respect Peaceful difficulty and the mob spawning rule.
+
+- Highlight the active character’s two primary attributes in amber on the growth screen.
+- Show signed character attribute points separately from combat affixes on equipment tooltips, including upgrades and penalties.
+
+- Show the downed pose and rescue countdown. Recall to the nearest safe active camp at 1 HP, leaving eligible stacks at the original fall site unless keepInventory is enabled. A nearby standing ally resets the countdown.
+- Let players set a personal respawn point at an active camp terminal. A later bed or anchor can replace it.
+
+- Stop camp station panels, warehouse stripes, markers and spawner bars from flickering as the camera turns.
 
 - Build an optional local item icon pack from a supplied icon map without including it in the mod JAR.
 

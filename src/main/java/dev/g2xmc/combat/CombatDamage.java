@@ -1,5 +1,6 @@
 package dev.g2xmc.combat;
 
+import dev.g2xmc.talent.TalentActions;
 import dev.g2xmc.G2xmc;
 import dev.g2xmc.skill.KitRuntime;
 import dev.g2xmc.skill.KitTools;
@@ -45,6 +46,7 @@ public final class CombatDamage {
 	}
 
 	public static void init() {
+		GunTalents.init();
 		ServerLivingEntityEvents.ALLOW_DAMAGE.register(CombatDamage::onAllowDamage);
 		ServerLivingEntityEvents.ALLOW_DEATH.register(CombatDamage::onAllowDeath);
 		UseEntityCallback.EVENT.register(CombatDamage::onUseEntity);
@@ -64,21 +66,21 @@ public final class CombatDamage {
 		if (source.is(DamageTypeTags.BYPASSES_INVULNERABILITY)) {
 			return true;
 		}
-		// Hazards stay vanilla (see the class comment).
-		if (source.getEntity() == null && source.getDirectEntity() == null) {
-			return true;
+		boolean hazard = source.getEntity() == null && source.getDirectEntity() == null;
+		// Hazards have already been scaled in ServerPlayer.hurtServer.
+		if (KitTools.is(player, "mmj") && MmjKit.guarding(player)) {
+			MmjKit.guardDamage(player, hazard ? amount : (float) (amount * DamagePipeline.incomingDamageMultiplier(player)));
+			return false;
 		}
+		if (hazard) return true;
 		if (KitRuntime.invulnerable(player, source)) {
 			return false;
 		}
 		if (KitTools.is(player, "res") && ResKit.smoke(player)) {
 			return false;
 		}
-		if (KitTools.is(player, "mmj") && MmjKit.guarding(player)) {
-			MmjKit.guardDamage(player, (float) (amount * DamagePipeline.incomingDamageMultiplier(player)));
-			return false;
-		}
 
+		if (amount > 0 && TalentActions.intercept(player, DamageKind.of(source))) return false;
 		boolean bypassArmour = source.is(DamageTypeTags.BYPASSES_ARMOR);
 		var result = DamagePipeline.resolveFrom(player, source, amount,
 				player.getRandom().nextDouble(), bypassArmour);
@@ -97,6 +99,7 @@ public final class CombatDamage {
 		// Zero the vanilla window so the plate-owned damage is not halved by i-frames.
 		player.invulnerableTime = 0;
 		player.hurtServer(level, own, (float) result.healthDamage());
+		if (!Downed.isDowned(player)) TalentActions.checkHealth(player);
 		if (KitTools.is(player, "yuk") && player.isAlive() && !Downed.isDowned(player)) {
 			YukKit.onHurt(player);
 		}
@@ -132,7 +135,7 @@ public final class CombatDamage {
 			return InteractionResult.PASS;
 		}
 		if (dev.g2xmc.skill.YukKit.restricted(reviver)) return InteractionResult.FAIL;
-		if (!CombatState.isActive(reviver.getUUID()) || Downed.isDowned(reviver)) {
+		if (!CombatState.isActive(reviver.getUUID()) || !Downed.canHelp(target, reviver)) {
 			reviver.sendOverlayMessage(Component.literal("只有战斗态的队友能救起"));
 			return InteractionResult.SUCCESS;
 		}

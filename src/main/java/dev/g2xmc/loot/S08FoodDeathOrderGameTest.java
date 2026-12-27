@@ -198,7 +198,8 @@ public final class S08FoodDeathOrderGameTest {
 			int dropped = NecromorphLoot.onDeath(level, victim, player);
 			List<ItemEntity> after = level.getEntitiesOfClass(ItemEntity.class, area);
 			helper.assertTrue(dropped >= 1 && after.size() == beforeItems + 1
-							&& after.stream().anyMatch(item -> item.getItem().is(G2Items.AMMO_RECYCLABLE)),
+							&& after.stream().noneMatch(item -> item.getItem().is(G2Items.AMMO_RECYCLABLE))
+							&& after.stream().anyMatch(item -> dev.g2xmc.block.AmmoPressBlock.isRecyclable(item.getItem())),
 					"the original fixed hit seed must still drop scavenged ammo");
 			helper.assertTrue(s08FoodDrops(level, area).size() == beforeFood
 							&& Profiles.s08FoodTalent(player).cacheValue() == 0

@@ -170,10 +170,10 @@ class EconomyRulesTest {
 		EconomyRules broken = new EconomyRules(Map.of(), new EconomyRules.Press(1, 1),
 				new EconomyRules.Recycle("g2xmc:ammo_recyclable", 1),
 				new EconomyRules.Reserve(1, Set.of()), new EconomyRules.Unload(1.0, 1),
-				new EconomyRules.Loot(
-						new EconomyRules.LootTier("g2xmc:ammo_recyclable", 0.1, 1, 1),
-						new EconomyRules.LootTier("g2xmc:ammo_recyclable", 0.75, 1, 6),
-						new EconomyRules.LootTier("g2xmc:ammo_recyclable", 1.0, 6, 12)));
+				new EconomyRules.Loot(List.of(771),
+						new EconomyRules.LootTier(0.1, 1, 1),
+						new EconomyRules.LootTier(0.75, 1, 6),
+						new EconomyRules.LootTier(1.0, 6, 12)));
 		assertThrows(IllegalStateException.class, () -> broken.rule(EconomyRules.Currency.SCRAP));
 	}
 
@@ -186,7 +186,7 @@ class EconomyRulesTest {
 
 		// Necromorph loot: the ordinary row is a fractional chance, not a guarantee.
 		var small = rules.loot().forTier(EconomyRules.Tier.SMALL);
-		assertEquals("g2xmc:ammo_recyclable", small.item());
+		assertTrue(rules.loot().salvage().contains(771));
 		assertTrue(small.chance() > 0.0 && small.chance() < 1.0, "a guaranteed drop is not a drop chance");
 		assertTrue(small.countMin() >= 1 && small.countMax() >= small.countMin());
 	}

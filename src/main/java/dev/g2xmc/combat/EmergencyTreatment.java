@@ -12,6 +12,7 @@ public final class EmergencyTreatment {
 	public static boolean start(ServerPlayer player) {
 		if (player == null || !CombatState.isActive(player.getUUID()) || !player.isAlive()
 				|| dev.g2xmc.skill.YukKit.restricted(player)
+				|| ActionGate.actionsLocked(player)
 				|| player.isSpectator() || busy(player) || CombatEating.isEating(player)) return false;
 		ItemStack stack = EmergencySlot.get(player);
 		long version = EmergencySlot.version(player);

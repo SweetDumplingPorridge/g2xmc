@@ -7,7 +7,6 @@ import java.io.Reader;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -40,7 +39,7 @@ public final class AttachmentRules {
 	public record Gain(String key, double value, String unit) {
 	}
 
-	public record Entry(int attachId, AttachmentSlot slot, List<String> weapons, List<Gain> gains, String displayName, int techPrice) {
+	public record Entry(int attachId, AttachmentSlot slot, List<String> weapons, List<Gain> gains, String displayName, String description, int techPrice) {
 		public Entry {
 			weapons = List.copyOf(weapons);
 			gains = List.copyOf(gains);
@@ -66,7 +65,7 @@ public final class AttachmentRules {
 	}
 
 	/** All active rows, in source order. */
-	public static Collection<Entry> entries() {
+	public static List<Entry> entries() {
 		return LOADED.entries;
 	}
 
@@ -159,7 +158,7 @@ public final class AttachmentRules {
 			}
 
 			Entry entry = new Entry(attachId, slot, weapons, gains, string(row, "name", label),
-					integer(row, "research_cost_raw", label));
+					string(row, "description", label), integer(row, "research_cost_raw", label));
 			entries.add(entry);
 			for (String weaponId : weapons) {
 				Key key = new Key(weaponId, slot, attachId);

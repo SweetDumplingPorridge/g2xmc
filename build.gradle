@@ -62,6 +62,23 @@ loom {
 			programArg "verify"
 		}
 
+		survivalClient {
+			client()
+			name = "Survival client test"
+			runDir "run/survival-client"
+			vmArg "-Dfabric.client.gametest"
+			vmArg "-Dfabric.client.gametest.modid=g2xmc"
+		}
+
+		markerClient {
+			client()
+			name = "Marker encounter and render test"
+			runDir "run/marker-scenes"
+			vmArg "-Dfabric.client.gametest"
+			vmArg "-Dfabric.client.gametest.modid=g2xmc"
+			vmArg "-Dg2xmc.testMarker=true"
+		}
+
 		// Headless GameTest run. `-Dfabric-api.gametest` swaps the dedicated
 		// server main for Fabric's GameTestServer, which exits on its own.
 		gameTest {
@@ -126,6 +143,8 @@ java {
 }
 
 tasks.named("test") {
+	// DecisionsIndexTest reads this file directly, outside the test classpath.
+	inputs.file("DECISIONS.md")
 	useJUnitPlatform()
 	testLogging {
 		events "passed", "skipped", "failed"
@@ -133,12 +152,11 @@ tasks.named("test") {
 	}
 }
 
-jar {
-	def projectName = project.name
-	inputs.property "projectName", projectName
-
+tasks.withType(Jar).configureEach {
+	// D17 legacy skins and retired layers are retained for source tests only.
+	exclude("assets/g2xmc/textures/entity/necromorph.png", "assets/g2xmc/textures/entity/necromorph_*.png")
 	from("THIRD_PARTY_NOTICES.md")
 	from("LICENSE") {
-		rename { "${it}_$projectName" }
+		rename { "LICENSE_g2xmc" }
 	}
 }

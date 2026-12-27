@@ -25,9 +25,8 @@ import net.minecraft.world.phys.AABB;
 /**
  * Death-to-necromorph conversion.
  *
- * <p>The converted body keeps the source mob's model and AI (skeleton still
- * shoots, spider still leaps, creeper still fuses) because each source family
- * has its own necromorph entity type.
+ * <p>Each family gets a distinct body and attack. Keep the original equipment
+ * components and use the host's attributes as the basis for converted stats.
  */
 public final class NecromorphConversion {
 	private static final int NEARBY_CAP = 40;
@@ -87,6 +86,16 @@ public final class NecromorphConversion {
 			ItemStack stack = dead.getItemBySlot(slot);
 			if (!stack.isEmpty()) {
 				necromorph.setItemSlot(slot, stack.copy());
+			}
+		}
+		// A wither skeleton can arrive with a sword. Keep it and give the
+		// other hand a non-dropping bow so its ranged body really shoots.
+		if (necromorph instanceof dev.g2xmc.entity.NecromorphSkeleton
+				&& !necromorph.isHolding(net.minecraft.world.item.Items.BOW)) {
+			var hand = necromorph.getMainHandItem().isEmpty() ? EquipmentSlot.MAINHAND : EquipmentSlot.OFFHAND;
+			if (necromorph.getItemBySlot(hand).isEmpty()) {
+				necromorph.setItemSlot(hand, new ItemStack(net.minecraft.world.item.Items.BOW));
+				necromorph.setDropChance(hand, 0);
 			}
 		}
 		necromorph.setCustomName(Component.literal("尸变·" + dead.getName().getString()));

@@ -59,9 +59,15 @@ public final class G2xmcClient implements ClientModInitializer {
 		MenuScreens.register(CombatBackpackMenu.TYPE, CombatBackpackScreen::new);
 		MenuScreens.register(DisassemblyMenu.TYPE, DisassemblyScreen::new);
 		MenuScreens.register(CampMenu.TYPE, CampScreen::new);
+		dev.g2xmc.client.screen.ArmoryScreen.register();
+		dev.g2xmc.client.screen.MemberStationScreen.register();
+		MemberSwitchDebug.init();
 		MenuScreens.register(dev.g2xmc.equipment.GearBackpackMenu.TYPE, dev.g2xmc.client.screen.GearBackpackScreen::new);
+		MenuScreens.register(dev.g2xmc.block.AmmoMenu.TYPE, dev.g2xmc.client.screen.AmmoScreen::new);
 		MenuScreens.register(dev.g2xmc.equipment.GearMenu.TYPE, dev.g2xmc.client.screen.GearScreen::new);
 		ClientVanillaArmorEntryNetwork.register();
+		ClientAttachments.ensureInit();
+		dev.g2xmc.client.SignalCompassClient.init();
 		dev.g2xmc.workstation.WorkstationClient.init();
 		CombatBackpackInput.init();
 		InventoryEmergencySlotClient.init();
@@ -83,6 +89,15 @@ public final class G2xmcClient implements ClientModInitializer {
 		ClientPlayConnectionEvents.DISCONNECT.register((listener, client) -> AttachmentScreen.reset());
 
 		G2Hud combatHud = new G2Hud();
+		// A new ammo overlay arrives with each shot. Keep the alarm on its own timer.
+		net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents.ALLOW_GAME.register((message, overlay) -> {
+			if (overlay && message.getContents() instanceof net.minecraft.network.chat.contents.TranslatableContents key
+					&& "message.g2xmc.horde".equals(key.getKey())) {
+				combatHud.warnHorde();
+				return false;
+			}
+			return true;
+		});
 		HudElementRegistry.attachElementAfter(VanillaHudElements.HOTBAR, G2xmc.id("skill_hud"), combatHud);
 		HudElementRegistry.attachElementAfter(VanillaHudElements.HOTBAR, G2xmc.id("noise_hud"),
 				NoiseHudOverlay.create());
@@ -124,11 +139,18 @@ public final class G2xmcClient implements ClientModInitializer {
 					}
 				}));
 
+		ClientPlayNetworking.registerGlobalReceiver(dev.g2xmc.net.CombatPickupReceiptPayload.TYPE,
+				(payload, context) -> context.client().execute(() -> {
+					if (context.client().gui.screen() instanceof CombatBackpackScreen screen) {
+						screen.acceptPickupReceipt(payload);
+					}
+				}));
+
 		ClientPlayNetworking.registerGlobalReceiver(SkillCooldownPayload.TYPE, (payload, context) ->
 				context.client().execute(() -> SkillCooldownState.start(payload.skillId(), payload.ticks())));
 
 		ClientPlayNetworking.registerGlobalReceiver(dev.g2xmc.net.ProfileSyncPayload.TYPE, (payload, context) ->
-				context.client().execute(() -> ClientProfile.apply(payload.active(), payload.unlockedSkills())));
+				context.client().execute(() -> ClientProfile.apply(payload)));
 
 		ClientPlayNetworking.registerGlobalReceiver(CombatSyncPayload.TYPE, (payload, context) ->
 				context.client().execute(() -> ClientCombat.apply(payload.active(), payload.activeSlot(),
@@ -137,11 +159,19 @@ public final class G2xmcClient implements ClientModInitializer {
 
 		ClientPlayNetworking.registerGlobalReceiver(dev.g2xmc.net.CombatResourcesPayload.TYPE,
 				(payload, context) -> context.client().execute(() -> ClientCombat.applyResources(
-						payload.stamina(), payload.staminaMax(), payload.shield())));
+						payload.stamina(), payload.staminaMax(), payload.shield(), payload.shieldEnabled(), payload.arc(), payload.shieldPercent(),
+						payload.painPercent(), payload.guarding(), payload.foodHundredths() / 100f,
+						payload.saturationHundredths() / 100f)));
 
 		ClientPlayNetworking.registerGlobalReceiver(WeaponHudPayload.TYPE, (payload, context) ->
 				context.client().execute(() -> ClientCombat.applyWeaponHud(payload)));
+		ClientPlayNetworking.registerGlobalReceiver(dev.g2xmc.net.MotionCuePayload.TYPE, (payload, context) ->
+				context.client().execute(() -> dev.g2xmc.client.MotionView.accept(payload)));
 
+		ClientPlayNetworking.registerGlobalReceiver(dev.g2xmc.net.DailyTracker.TYPE, (payload, context) ->
+				context.client().execute(() -> combatHud.daily(payload)));
+		ClientPlayNetworking.registerGlobalReceiver(dev.g2xmc.net.RadarSweep.TYPE, (payload, context) ->
+				context.client().execute(() -> combatHud.receiveSweep(context.client(), payload)));
 		ClientPlayNetworking.registerGlobalReceiver(dev.g2xmc.net.DangerZonePayload.TYPE, (payload, context) ->
 				context.client().execute(() -> DangerZoneRenderer.apply(payload)));
 
@@ -156,17 +186,25 @@ public final class G2xmcClient implements ClientModInitializer {
 				}));
 
 		DangerZoneRenderer.init();
+		CameraFlash.init();
+		Flashlight.init();
+		WindStreaks.init();
+		SkillEffects.init();
+		net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientEntityEvents.ENTITY_UNLOAD.register(
+				(entity, level) -> MotionView.forget(entity.getId()));
 		// Combat mode owns the hotbar and the world: hide the hotbar, refuse hand
 		// interactions, and refuse hand attacks (PLAN §8.1, DECISIONS D67).
 		CombatClientInteraction.init();
 
-		EntityRendererRegistry.register(G2Entities.NECROMORPH, NecromorphRenderer::new);
+		EntityRendererRegistry.register(G2Entities.NECROMORPH_BRUTE, ctx -> new NecromorphRenderer<>(ctx, dev.g2xmc.entity.Variant.BRUTE, .65f));
+		EntityRendererRegistry.register(G2Entities.NECROMORPH, ctx -> new NecromorphRenderer<>(ctx, dev.g2xmc.entity.Variant.MELEE, .45f));
 		EntityRendererRegistry.register(G2Entities.NECROMORPH_SKELETON, NecromorphSkeletonRenderer::new);
 		EntityRendererRegistry.register(G2Entities.NECROMORPH_SPIDER, NecromorphSpiderRenderer::new);
 		EntityRendererRegistry.register(G2Entities.NECROMORPH_CREEPER, NecromorphCreeperRenderer::new);
 		EntityRendererRegistry.register(G2Entities.NECROMORPH_ENDERMAN, NecromorphEndermanRenderer::new);
 
 		ClientTickEvents.END_CLIENT_TICK.register(client -> {
+			CombatInput.afterMovement(client);
 			G2ModelExporter.tick();
 			G2SelfCheck.tick();
 			AttachmentScreen.tickAccess(client);
@@ -198,6 +236,7 @@ public final class G2xmcClient implements ClientModInitializer {
 		// `ClientTickEvents.END_CLIENT_TICK` would fire during the pause menu.
 		ClientTickEvents.END_LEVEL_TICK.register(level -> {
 			if (level.tickRateManager().runsNormally()) {
+				MotionView.sampleVault(Minecraft.getInstance());
 				SkillCooldownState.tick();
 				combatHud.tickWeaponSelection(Minecraft.getInstance());
 				NoiseHudView.tick(level.getGameTime());
@@ -213,16 +252,24 @@ public final class G2xmcClient implements ClientModInitializer {
 			CombatInput.reset();
 			combatHud.resetWeaponSelection();
 			NoiseHudView.clear();
+			CameraFlash.clear();
+			Flashlight.clear();
+			MotionView.clear();
 		});
 
 		ClientPlayConnectionEvents.DISCONNECT.register((listener, client) -> client.execute(() -> {
+			combatHud.daily(null);
 			SkillCooldownState.clear();
 			ClientCombat.reset();
 			CombatInput.reset();
 			combatHud.resetWeaponSelection();
 			DangerZoneRenderer.clear();
+			CameraFlash.clear();
+			Flashlight.clear();
+			MotionView.clear();
 			NoiseHudView.clear();
 			dev.g2xmc.client.screen.ClientTalent.reset();
+			combatHud.receiveSweep(client, null);
 		}));
 
 		LOGGER.info("[{}] client initialised (combat controls enabled)", G2xmc.MOD_ID);

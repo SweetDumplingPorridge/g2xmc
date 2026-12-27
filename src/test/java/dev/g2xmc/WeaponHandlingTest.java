@@ -59,12 +59,12 @@ class WeaponHandlingTest {
 		// The rule is stated in one readable string; the test re-derives from it so a
 		// hand-edited row cannot drift away from the anchor.
 		String rule = ruleElement.getAsString();
-		assertTrue(rule.contains("0.9"), "the anchor vertical kick must be recorded");
-		assertTrue(rule.contains("0.3"), "the anchor horizontal kick must be recorded");
+		assertTrue(rule.contains("1.8"), "the anchor vertical kick must be recorded");
+		assertTrue(rule.contains("0.6"), "the anchor horizontal kick must be recorded");
 
 		double anchorDamage = 6.0;
-		double anchorVertical = 0.9;
-		double anchorHorizontal = 0.3;
+		double anchorVertical = 1.8;
+		double anchorHorizontal = 0.6;
 		for (WeaponDefinition def : GameplayData.weapons().values()) {
 			WeaponDefinition.Mc mc = def.mc();
 			double ratio = mc.damage() / anchorDamage;
@@ -119,13 +119,27 @@ class WeaponHandlingTest {
 
 	@Test
 	void recoilRecoversMostOfTheKickWithinThreeTicks() {
-		double pending = 3.0;
-		double afterOne = Recoil.recover(pending);
-		double afterTwo = Recoil.recover(afterOne);
-		double afterThree = Recoil.recover(afterTwo);
-		assertTrue(afterThree < pending * 0.1,
-				"3 ticks must return more than 90% (left " + afterThree + " of " + pending + ")");
-		assertEquals(0.0, Recoil.recover(0.0), 1e-12);
+		var saved = dev.g2xmc.config.ServerConfig.current();
+		try {
+			dev.g2xmc.config.ServerConfig.apply(dev.g2xmc.config.ServerConfig.parse("""
+					{"combat":{"recoil":{"recoveryPerTick":0.65}}}
+					"""));
+			double pending = 3.0;
+			double afterOne = Recoil.recover(pending);
+			double afterTwo = Recoil.recover(afterOne);
+			double afterThree = Recoil.recover(afterTwo);
+			assertTrue(afterThree < pending * 0.1,
+					"3 ticks must return more than 90% (left " + afterThree + " of " + pending + ")");
+			assertEquals(0.0, Recoil.recover(0.0), 1e-12);
+		} finally {
+			dev.g2xmc.config.ServerConfig.apply(saved);
+		}
+	}
+
+	@Test
+	void defaultRecoveryKeepsTheShotVisible() {
+		double afterThree = Recoil.recover(Recoil.recover(Recoil.recover(1)));
+		assertEquals(0.636056, afterThree, 1e-6);
 	}
 
 	// ---- ADS spread -------------------------------------------------------

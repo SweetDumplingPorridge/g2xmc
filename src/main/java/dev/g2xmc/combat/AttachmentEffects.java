@@ -182,19 +182,28 @@ public record AttachmentEffects(
 	}
 
 	public int magazineCapacity(ServerPlayer player, int baseCapacity) {
+		return magazineCapacity(player, baseCapacity, null);
+	}
+
+	public int magazineCapacity(ServerPlayer player, int baseCapacity, GunState gun) {
 		int capacity = gearCapacity(magazineCapacity(baseCapacity),
-				GearBonus.value(player, GEAR_MAGAZINE_CHANNEL) + TalentModifiers.effect(player, "S19_ammo_max_gain%"));
+				GearBonus.value(player, GEAR_MAGAZINE_CHANNEL) + TalentModifiers.effect(player, "S19_ammo_max_gain%")
+						+ GunTalents.magazine(player, gun));
 		return Math.max(1, ShootingPassives.magazineCapacity(player, capacity));
 	}
 
 	public static int reserveCapacity(ServerPlayer player, int baseCapacity) {
+		return reserveCapacity(player, baseCapacity, null);
+	}
+
+	static int reserveCapacity(ServerPlayer player, int baseCapacity, String model) {
 		return gearCapacity(baseCapacity, GearBonus.value(player, GEAR_RESERVE_CHANNEL) + TalentModifiers.effect(player, "S19_ammo_pack_gain%")
-				+ dev.g2xmc.skill.YukKit.ammoReserveBonus(player));
+				+ GunTalents.shared(player, model) + dev.g2xmc.skill.YukKit.ammoReserveBonus(player));
 	}
 
 	public double fireRateWithGear(ServerPlayer player) {
 		double scale = fireRate * gearScale(GearBonus.value(player, GEAR_FIRE_RATE_CHANNEL)
-				+ TalentModifiers.effect(player, "s11_shooting_delay_gain%"));
+				+ GunTalents.rate(player) + TalentModifiers.effect(player, "s11_shooting_delay_gain%"));
 		return clampScale(scale * ShootingPassives.fireRateScale(player));
 	}
 
@@ -220,6 +229,12 @@ public record AttachmentEffects(
 
 	/** Copy of the weapon values with attachment recoil scaling applied. */
 	public WeaponDefinition.Mc recoil(WeaponDefinition.Mc mc) {
+		return recoil(null, mc);
+	}
+
+	public WeaponDefinition.Mc recoil(ServerPlayer player, WeaponDefinition.Mc mc) {
+		double recoilScale = player == null ? this.recoilScale : Math.max(0, this.recoilScale - Math.max(0, 1 - this.recoilScale)
+				* .4 * dev.g2xmc.talent.TalentActions.rank(player, 53));
 		if (recoilScale == 1.0) {
 			return mc;
 		}
@@ -233,7 +248,7 @@ public record AttachmentEffects(
 				mc.recoilRecoveryTicks());
 	}
 
-	private static boolean isSuppressor(String weaponId, AttachmentSlot slot, Identifier id) {
+	static boolean isSuppressor(String weaponId, AttachmentSlot slot, Identifier id) {
 		if (slot != AttachmentSlot.MUZZLE) {
 			return false;
 		}
@@ -254,5 +269,21 @@ public record AttachmentEffects(
 		if (!Double.isFinite(value) || value < MIN_SCALE || value > MAX_SCALE) {
 			throw new IllegalArgumentException(name + " out of range");
 		}
+	}
+
+	/** Resolves the numeric effects for one gun. */
+	public static AttachmentEffects resolve(GunState gun) {
+		if (gun == null || gun.isEmpty()) {
+			return NONE;
+		}
+		return resolve(gun.definition().id(), gun.attachments());
+	}
+
+	/** Resolves effects for one gun with the active character's passive context. */
+	public static AttachmentEffects resolve(ServerPlayer player, GunState gun) {
+		if (gun == null || gun.isEmpty()) {
+			return NONE;
+		}
+		return resolve(player, gun.definition().id(), gun.attachments());
 	}
 }

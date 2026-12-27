@@ -40,13 +40,30 @@ class LevelCurveTest {
 	}
 
 	@Test
-	void rebirthOnlyAtMaxLevel() {
+	void ascensionOnlyAfterMaxLevelPreservesLevelAndRemainder() {
 		CharacterState state = new CharacterState();
 		state.level = 99;
-		assertTrue(!LevelCurve.rebirth(state));
+		double first = LevelCurve.ascensionCost(0);
+		double second = LevelCurve.ascensionCost(1);
+		assertTrue(second > first && first > LevelCurve.expToNext(99));
+		state.exp = first + second + 27;
+		assertEquals(0, LevelCurve.ascend(state, 0));
 		state.level = 100;
-		assertTrue(LevelCurve.rebirth(state));
-		assertEquals(1, state.level);
+		assertEquals(2, LevelCurve.ascend(state, 0));
+		assertEquals(100, state.level);
+		assertEquals(27, state.exp);
+		assertEquals(0, LevelCurve.ascend(state, 2));
+		assertEquals(0, state.skillPoints);
+		assertEquals(0, state.statePoints);
+	}
+
+	@Test
+	void characterPointBudgetsFollowG2Level() {
+		assertEquals(2, LevelCurve.statsAt(4));
+		assertEquals(4, LevelCurve.statsAt(5));
+		assertEquals(42, LevelCurve.statsAt(100));
+		assertEquals(2, LevelCurve.talentsAt(1));
+		assertEquals(101, LevelCurve.talentsAt(100));
 	}
 
 	@Test

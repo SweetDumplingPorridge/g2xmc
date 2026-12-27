@@ -15,7 +15,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
-import dev.g2xmc.command.G2Permissions;
+
 import dev.g2xmc.data.GameplayData;
 import dev.g2xmc.registry.G2Items;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -106,7 +106,8 @@ public final class GearWorkbenchActions {
 		String benchName = bench.title();
 		ItemStack gear = player.getMainHandItem();
 		if (!isFormalGear(gear)) {
-			return Component.literal(benchName + "：请把正式装备拿在主手");
+			Operation action = operationFor(index);
+			return Component.literal((action == null ? "强化" : action.title) + " · 请把正式装备拿在主手");
 		}
 		ItemStack material = player.getOffhandItem();
 		Config current = config;
@@ -137,8 +138,7 @@ public final class GearWorkbenchActions {
 
 	/** Applies one menu row. Returns false without consuming anything on refusal. */
 	public static boolean apply(ServerPlayer player, Bench bench, int index) {
-		if (player == null || bench == null
-				|| !G2Permissions.admin(player.createCommandSourceStack())) {
+		if (player == null || bench == null) {
 			return false;
 		}
 		ItemStack gear = player.getMainHandItem();

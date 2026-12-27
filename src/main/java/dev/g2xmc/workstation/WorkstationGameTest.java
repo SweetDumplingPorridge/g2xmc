@@ -7,12 +7,13 @@ import com.mojang.authlib.GameProfile;
 
 import dev.g2xmc.G2xmc;
 import dev.g2xmc.block.PersonalStorage;
+import dev.g2xmc.combat.GunState;
 import dev.g2xmc.combat.WeaponReserve;
 import dev.g2xmc.combat.WeaponSlots;
+import dev.g2xmc.combat.WeaponSwap;
 import dev.g2xmc.player.PlayerProfile;
 import dev.g2xmc.player.Profiles;
 import dev.g2xmc.registry.G2Blocks;
-import dev.g2xmc.registry.G2Components;
 import dev.g2xmc.registry.G2Items;
 import io.netty.channel.embedded.EmbeddedChannel;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
@@ -172,9 +173,9 @@ public final class WorkstationGameTest {
 	}
 
 	@GameTest(maxTicks = 160)
-	public void eachWorkstationBlockOpensItsOwnMenuForARealAdmin(GameTestHelper helper) {
+	public void eachWorkstationBlockOpensItsOwnMenuForAnOrdinaryPlayer(GameTestHelper helper) {
 		BlockPos pos = helper.absolutePos(BLOCK_RELATIVE);
-		ServerPlayer player = connectedPlayer(helper, "workstation-block-admin");
+		ServerPlayer player = connectedPlayer(helper, "workstation-block-ordinary");
 		try {
 			setAdmin(helper, player, false);
 			helper.assertFalse(player.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER),
@@ -188,18 +189,9 @@ public final class WorkstationGameTest {
 				standAbove(player, pos);
 
 				player.closeContainer();
-				InteractionResult denied = state.useWithoutItem(helper.getLevel(), player, hitAt(pos));
-				helper.assertTrue(denied == InteractionResult.FAIL,
-						kind + ": a non-admin block use must be refused, got " + denied);
-				helper.assertTrue(player.containerMenu == player.inventoryMenu,
-						kind + ": a refused block use must not open a menu");
-				helper.assertTrue(helper.getLevel().getBlockState(pos).is(block),
-						kind + ": a refused block use must keep the block");
-
-				setAdmin(helper, player, true);
-				helper.assertTrue(player.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER),
-						kind + ": the fixture must hold gamemaster permission");
 				WorkstationMenu menu = openFromBlock(helper, player, pos);
+				helper.assertTrue(helper.getLevel().getBlockState(pos).is(block),
+						kind + ": an opened block use must keep the block");
 				int kindId = kind.id();
 				int count = Math.max(0, WorkstationActions.size(player, kindId));
 				helper.assertTrue(count > 0,
@@ -239,7 +231,6 @@ public final class WorkstationGameTest {
 				helper.assertFalse(menu.getSlot(0).mayPlace(new ItemStack(Items.STONE)),
 						kind + ": menu entries must not accept placed items");
 				player.closeContainer();
-				setAdmin(helper, player, false);
 			}
 			helper.succeed();
 		} finally {
@@ -299,26 +290,19 @@ public final class WorkstationGameTest {
 	}
 
 	@GameTest(maxTicks = 80)
-	public void blockUseChecksDistanceAndRevokedAdminAndInvalidatesOpenMenu(GameTestHelper helper) {
+	public void blockUseChecksDistanceAndCombatStateInvalidatesOpenMenu(GameTestHelper helper) {
 		BlockPos pos = helper.absolutePos(BLOCK_RELATIVE);
-		ServerPlayer player = connectedPlayer(helper, "workstation-distance-admin");
+		ServerPlayer player = connectedPlayer(helper, "workstation-distance-ordinary");
 		try {
 			setAdmin(helper, player, false);
 			helper.setBlock(BLOCK_RELATIVE, WorkstationBlocks.MARKET);
 			BlockState state = helper.getLevel().getBlockState(pos);
 			standAbove(player, pos);
 
-			InteractionResult denied = state.useWithoutItem(helper.getLevel(), player, hitAt(pos));
-			helper.assertTrue(denied == InteractionResult.FAIL,
-					"a non-admin must be refused by the placed workstation, got " + denied);
-			helper.assertTrue(player.containerMenu == player.inventoryMenu,
-					"a refused block use must not open a menu");
-
-			setAdmin(helper, player, true);
 			player.setPos(pos.getX() + 9.5D, pos.getY() + 1.0D, pos.getZ() + 0.5D);
 			InteractionResult tooFar = state.useWithoutItem(helper.getLevel(), player, hitAt(pos));
 			helper.assertTrue(tooFar == InteractionResult.FAIL,
-					"an administrator more than eight blocks away must be refused, got " + tooFar);
+					"a player more than eight blocks away must be refused, got " + tooFar);
 			helper.assertTrue(player.containerMenu == player.inventoryMenu,
 					"a refused far block use must not open a menu");
 			helper.assertFalse(WorkstationMenu.openFor(player, pos),
@@ -326,17 +310,20 @@ public final class WorkstationGameTest {
 
 			standAbove(player, pos);
 			WorkstationMenu menu = openFromBlock(helper, player, pos);
-			setAdmin(helper, player, false);
-			helper.assertFalse(menu.stillValid(player),
-					"revoking gamemaster permission must invalidate the open block menu");
-			player.closeContainer();
-			InteractionResult revoked = state.useWithoutItem(helper.getLevel(), player, hitAt(pos));
-			helper.assertTrue(revoked == InteractionResult.FAIL,
-					"a revoked administrator must not reopen the workstation, got " + revoked);
-			helper.assertTrue(player.containerMenu == player.inventoryMenu,
-					"a revoked administrator must not receive a menu");
+			dev.g2xmc.combat.CombatState.set(player.getUUID(), true);
+			try {
+				helper.assertFalse(menu.stillValid(player),
+						"entering combat must invalidate the open block menu");
+				player.closeContainer();
+				InteractionResult inCombat = state.useWithoutItem(helper.getLevel(), player, hitAt(pos));
+				helper.assertTrue(inCombat == InteractionResult.FAIL,
+						"an in-combat player must not open the workstation, got " + inCombat);
+				helper.assertTrue(player.containerMenu == player.inventoryMenu,
+						"an in-combat player must not receive a menu");
+			} finally {
+				dev.g2xmc.combat.CombatState.clear(player.getUUID());
+			}
 
-			setAdmin(helper, player, true);
 			menu = openFromBlock(helper, player, pos);
 			player.setPos(pos.getX() + 9.5D, pos.getY() + 1.0D, pos.getZ() + 0.5D);
 			helper.assertFalse(menu.stillValid(player),
@@ -480,7 +467,7 @@ public final class WorkstationGameTest {
 	@GameTest(maxTicks = 40)
 	public void survivalPressRecyclesCastsAndLoadsOnce(GameTestHelper helper) {
 		ServerPlayer player = connectedPlayer(helper, "press-survival");
-		try {
+		try (var fixture = dev.g2xmc.gametest.CampFacilityFixture.press(helper)) {
 			player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
 			player.getInventory().clearContent();
 			helper.assertFalse(dev.g2xmc.command.G2Permissions.admin(player.createCommandSourceStack()),
@@ -493,6 +480,8 @@ public final class WorkstationGameTest {
 			var hand = InteractionHand.MAIN_HAND;
 			Runnable click = () -> player.gameMode.useItemOn(player, helper.getLevel(), player.getItemInHand(hand), hand, hit);
 
+			helper.assertTrue(!BuiltInRegistries.ITEM.containsKey(G2xmc.id("light_pistol")),
+					"vanilla item registry must not contain a gun item");
 			PlayerProfile profile = Profiles.get(player);
 			profile.scrap = Long.MAX_VALUE - 2;
 			ItemStack batch = new ItemStack(G2Items.AMMO_RECYCLABLE, 3);
@@ -511,31 +500,49 @@ public final class WorkstationGameTest {
 			click.run();
 			helper.assertTrue(player.getItemInHand(hand).isEmpty() && profile.scrap == 3,
 					"three recyclables must pay three material");
-			ItemStack gun = new ItemStack(G2Items.LIGHT_PISTOL);
-			gun.set(G2Components.MAGAZINE, 0);
-			WeaponReserve.set(gun, 0);
-			player.setItemInHand(hand, gun);
+			GunState pistol = GunState.create("light_pistol");
+			pistol.setMagazine(0);
+			WeaponReserve.set(pistol, 0);
+			helper.assertTrue(WeaponSlots.assign(player, 1, pistol),
+					"debug assign must place the pistol in a carried slot");
+			WeaponSwap.equip(player, 1);
+			player.setItemInHand(hand, ItemStack.EMPTY);
 			click.run();
-			helper.assertTrue(profile.scrap == 0 && WeaponReserve.of(gun) == 6, "one paid batch gives six rounds");
-			click.run();
-			helper.assertTrue(profile.scrap == 0 && WeaponReserve.of(gun) == 6, "no free rounds on retry");
-			helper.assertTrue(WeaponSlots.assignHeld(player, 1)
-					&& WeaponSlots.reload(player, 1), "load the crafted rounds");
-			ItemStack loaded = profile.loadout.get(1);
-			helper.assertTrue(loaded.getOrDefault(G2Components.MAGAZINE, -1) == 6 && WeaponReserve.of(loaded) == 0,
+			helper.assertTrue(player.containerMenu instanceof dev.g2xmc.block.AmmoMenu && profile.scrap == 3,
+					"opening the press must only quote prices");
+			var press = (dev.g2xmc.block.AmmoMenu) player.containerMenu;
+			helper.assertTrue(press.clickMenuButton(player, 4), "accept the standard batch on the second card");
+			GunState stored = profile.loadout.get(1);
+			helper.assertTrue(profile.scrap == 0 && WeaponReserve.of(stored) == 6,
+					"one paid batch gives six rounds");
+			helper.assertFalse(press.clickMenuButton(player, 4), "retry must require the price");
+			player.closeContainer();
+			stored = profile.loadout.get(1);
+			helper.assertTrue(profile.scrap == 0 && WeaponReserve.of(stored) == 6,
+					"no free rounds on retry");
+			helper.assertTrue(WeaponSlots.reload(player, 1), "load the crafted rounds");
+			GunState loaded = profile.loadout.get(1);
+			helper.assertTrue(loaded.magazine() == 6 && WeaponReserve.of(loaded) == 0,
 					"reload must consume the exact reserve once");
 
-			ItemStack spare = new ItemStack(G2Items.gunItem("ar")); // Pistol is on reload cooldown.
+			GunState spare = GunState.create("ar"); // Pistol is on reload cooldown.
 			WeaponReserve.set(spare, 6);
-			player.setItemInHand(hand, spare);
+			helper.assertTrue(WeaponSlots.assign(player, 0, spare),
+					"debug assign must place the spare gun in a carried slot");
+			WeaponSwap.equip(player, 0);
+			dev.g2xmc.block.AmmoPressBlock.clearTarget(player);
+			player.setItemInHand(hand, ItemStack.EMPTY);
 			player.setShiftKeyDown(true);
 			profile.scrap = Long.MAX_VALUE;
 			click.run();
-			helper.assertTrue(WeaponReserve.of(spare) == 6 && profile.scrap == Long.MAX_VALUE,
+			GunState spareStored = profile.loadout.get(0);
+			helper.assertTrue(WeaponReserve.of(spareStored) == 6
+							&& profile.scrap == Long.MAX_VALUE,
 					"an unpayable manual unload must leave the reserve intact");
 			profile.scrap = 0;
 			click.run();
-			helper.assertTrue(WeaponReserve.of(spare) == 0 && profile.scrap == 2,
+			spareStored = profile.loadout.get(0);
+			helper.assertTrue(WeaponReserve.of(spareStored) == 0 && profile.scrap == 2,
 					"sneak-use on the press must unload six rounds with one material lost");
 		} finally {
 			release(helper, player);
@@ -552,7 +559,7 @@ public final class WorkstationGameTest {
 			setAdmin(helper, player, false);
 			player.getInventory().clearContent();
 			player.setAttached(PersonalStorage.ATTACHMENT, new PersonalStorage());
-			// An operator supplies the block item. There is no survival recipe.
+			// Supply the block item directly for the placement fixture.
 			helper.setBlock(BLOCK_RELATIVE.below(), Blocks.STONE);
 			player.setPos(pos.getX() + 1.5, pos.getY(), pos.getZ() + 0.5);
 			InteractionHand main = InteractionHand.MAIN_HAND;
@@ -563,9 +570,9 @@ public final class WorkstationGameTest {
 							&& helper.getLevel().getBlockState(pos).is(WorkstationBlocks.WAREHOUSE),
 					"survival placement must consume exactly one supplied warehouse");
 			player.gameMode.useItemOn(player, helper.getLevel(), ItemStack.EMPTY, main, hitAt(pos));
-			helper.assertTrue(player.containerMenu == player.inventoryMenu, "placing the station grants no permission");
-
-			setAdmin(helper, player, true);
+			helper.assertTrue(player.containerMenu instanceof WorkstationMenu,
+					"an ordinary player must be able to open the placed warehouse");
+			player.closeContainer();
 			ItemStack hand = new ItemStack(Items.IRON_INGOT, 3);
 			hand.set(net.minecraft.core.component.DataComponents.CUSTOM_NAME,
 					net.minecraft.network.chat.Component.literal("Reserve"));
@@ -603,6 +610,186 @@ public final class WorkstationGameTest {
 				player.getInventory().clearContent();
 			}
 			release(helper, player);
+		}
+	}
+
+	@GameTest
+	public void starterBoardPaysOneWorldLedgerAndSixCharacterKits(GameTestHelper helper) {
+		var p = connectedPlayer(helper, "cadet");
+		try {
+			p.getInventory().clearContent();
+			var profile = Profiles.get(p);
+			var rack = profile.loadout.armory();
+			int board = WorkstationMenu.BOARD;
+			helper.assertTrue(WorkstationActions.apply(p, board, 0), "accept");
+			helper.assertFalse(WorkstationActions.apply(p, board, 0), "cannot skip armory");
+			profile.campVisited = true;
+			rack.add(GunState.create("smg", GunState.Origin.STARTER));
+			rack.markClaimed();
+			helper.assertTrue(WorkstationActions.apply(p, board, 0), "first pair");
+			helper.assertFalse(WorkstationActions.apply(p, board, 0), "cannot skip ammo press");
+			Induction.visit(p, Induction.Visit.AMMO);
+			helper.assertTrue(WorkstationActions.apply(p, board, 0), "second pair");
+			var guns = rack.guns().stream().filter(g -> g.origin() == GunState.Origin.STARTER).toList();
+			helper.assertTrue(guns.size() == 5 && guns.stream().map(GunState::model).distinct().count() == 5
+					&& guns.stream().allMatch(g -> g.parts().stream().allMatch(ItemStack::isEmpty)), "five bare guns");
+			Induction.visit(p, Induction.Visit.ROSTER);
+			helper.assertTrue(Induction.displayProgress(p, 0) == 50, "partial checklist");
+			Induction.visit(p, Induction.Visit.STORAGE);
+			var bag = p.getInventory().getNonEquipmentItems();
+			for (int i = 0; i < bag.size(); i++) bag.set(i, new ItemStack(Items.STONE));
+			long before = profile.credits;
+			helper.assertFalse(Induction.apply(p, 0), "inventory space is checked before settlement");
+			helper.assertTrue(profile.credits == before && Induction.size(p) == 1, "no partial credit");
+			p.getInventory().clearContent();
+			var head = net.minecraft.world.entity.EquipmentSlot.HEAD;
+			p.setItemSlot(head, new ItemStack(Items.IRON_HELMET));
+			helper.assertTrue(Induction.apply(p, 0), "complete");
+			helper.assertTrue(p.getItemBySlot(head).is(Items.IRON_HELMET), "preserve existing gear");
+			helper.assertTrue(bag.stream().filter(s -> !s.isEmpty()).count() == Induction.stations().size()+1,
+					"one displaced gift goes into the backpack");
+			for (Block station : Induction.stations()) {
+				helper.assertTrue(bag.stream().filter(s -> s.is(station.asItem())).count() == 1, "station " + station);
+			}
+			helper.assertTrue(profile.credits - before ==
+					dev.g2xmc.world.camp.CampPurchases.data(p.level().getServer()).standardFee() * 3, "three fees");
+			for (var id : dev.g2xmc.data.GameplayData.characters().keySet()) {
+				if (!id.equals(profile.active)) dev.g2xmc.character.CharacterSwitch.switchTo(p, id, false);
+				helper.assertTrue(profile.active.equals(id), "switch to " + id);
+				for (var piece : dev.g2xmc.equipment.GearSlots.get(p).slots()) {
+					helper.assertTrue(dev.g2xmc.equipment.EquipmentQuality.of(piece).orElseThrow()
+							== dev.g2xmc.equipment.EquipmentQuality.BAD, "all custom slots gray including shield");
+				}
+				for (var slot : java.util.List.of(head, net.minecraft.world.entity.EquipmentSlot.CHEST,
+						net.minecraft.world.entity.EquipmentSlot.LEGS, net.minecraft.world.entity.EquipmentSlot.FEET)) {
+					helper.assertFalse(p.getItemBySlot(slot).isEmpty(), "mapped slot " + slot);
+				}
+				helper.assertFalse(Induction.deliverKit(p), "no duplicate kit");
+				helper.assertFalse(Induction.apply(p, 0), "no replay");
+				helper.assertTrue(Induction.size(p) == 0 && WorkstationActions.size(p, board) == 7
+						&& WorkstationActions.label(p, board, 0).getString().contains("每日委托"),
+						"retire induction and offer daily jobs");
+			}
+			var state = Induction.state(p);
+			var ops = com.mojang.serialization.JsonOps.INSTANCE;
+			var json = Induction.State.CODEC.encodeStart(ops, state).getOrThrow();
+			helper.assertTrue(state.issued().size() == 6 && Induction.State.CODEC.parse(ops, json).getOrThrow().equals(state),
+					"all six claims and the retired board survive persistence");
+			helper.succeed();
+		} finally {
+			release(helper, p);
+		}
+	}
+
+	@GameTest
+	public void inductionReservesOnlyOccupiedSlotsWithAFullBag(GameTestHelper helper) {
+		var p = connectedPlayer(helper, "deferred");
+		try {
+			var profile = Profiles.get(p);
+			profile.campVisited = true;
+			profile.loadout.armory().markClaimed();
+			helper.assertTrue(Induction.apply(p, 0), "accept");
+			for (var visit : Induction.Visit.values()) Induction.visit(p, visit);
+			helper.assertTrue(Induction.apply(p, 0) && Induction.apply(p, 0), "armory and press");
+			p.getInventory().clearContent();
+			var bag = p.getInventory().getNonEquipmentItems();
+			for (int i = Induction.stations().size(); i < bag.size(); i++) bag.set(i, new ItemStack(Items.STONE));
+			var head = net.minecraft.world.entity.EquipmentSlot.HEAD;
+			var helmet = new ItemStack(Items.IRON_HELMET);
+			p.setItemSlot(head, helmet);
+			helper.assertTrue(Induction.apply(p, 0), "exactly enough space for stations");
+			var state = Induction.state(p);
+			helper.assertTrue(Integer.bitCount(state.issued().get(profile.active)) == 11 && p.getItemBySlot(head) == helmet,
+					"free slots equipped and helmet left alone");
+			helper.assertFalse(Induction.deliverKit(p), "no room for the one pending gift");
+			int free = bag.size() - 1;
+			bag.set(free, ItemStack.EMPTY);
+			helper.assertTrue(Induction.deliverKit(p) && !bag.get(free).isEmpty() && p.getItemBySlot(head) == helmet,
+					"one previously pending gift goes to bag");
+			helper.assertFalse(Induction.deliverKit(p), "partial receipts cannot be repeated");
+			helper.succeed();
+		} finally {
+			release(helper, p);
+		}
+	}
+
+	@GameTest
+	public void talentItemReceiptsSurviveRepeatedActions(GameTestHelper helper) {
+		var p = connectedPlayer(helper, "retained");
+		try {
+			var profile = Profiles.get(p);
+			profile.current().talents.put("support_047", 2);
+			profile.current().talents.put("special_049", 1);
+			profile.current().talents.put("support_023", 3);
+			for (int i = 9; i <= 11; i++) p.getInventory().setItem(i, new ItemStack(Items.STONE, i));
+			p.getInventory().getItem(9).set(net.minecraft.core.component.DataComponents.CUSTOM_NAME,
+					net.minecraft.network.chat.Component.literal("named sample"));
+			var saved = p.getInventory().getItem(9).copy();
+			dev.g2xmc.talent.TalentInventory.protect(p);
+			helper.assertTrue(p.getInventory().getItem(9).isEmpty() && p.getInventory().getItem(10).isEmpty()
+					&& p.getInventory().getItem(11).getCount() == 11, "only two slots protected");
+			dev.g2xmc.talent.TalentInventory.restore(p);
+			dev.g2xmc.talent.TalentInventory.restore(p);
+			helper.assertTrue(ItemStack.matches(p.getInventory().getItem(9), saved)
+					&& p.getInventory().getItem(10).getCount() == 10, "retains exact components");
+			long tech = profile.tech;
+			dev.g2xmc.talent.TalentInventory.market(p, 1999);
+			helper.assertTrue(profile.tech == tech, "not yet");
+			dev.g2xmc.talent.TalentInventory.market(p, 2002);
+			helper.assertTrue(profile.tech == tech + 1000, "two market grants, one credit carried");
+			helper.assertTrue(dev.g2xmc.equipment.GearMenu.openFor(p), "gear menu");
+			var menu = (dev.g2xmc.equipment.GearMenu) p.containerMenu;
+			var stack = new ItemStack(Items.STONE, 4);
+			new dev.g2xmc.player.RecycleAmount(100L).setOn(stack);
+			menu.setCarried(stack);
+			long scrap = profile.scrap;
+			helper.assertTrue(menu.clickMenuButton(p, 1) && menu.proceeds() == 180, "45 percent preview");
+			stack.shrink(1);
+			helper.assertFalse(menu.clickMenuButton(p, 2), "stale quantity cannot destroy");
+			helper.assertTrue(menu.clickMenuButton(p, 1) && menu.clickMenuButton(p, 2), "confirm");
+			helper.assertTrue(menu.getCarried().isEmpty() && profile.scrap == scrap + 135
+					&& !menu.clickMenuButton(p, 2), "paid once for actual stack");
+			helper.succeed();
+		} finally {
+			release(helper, p);
+		}
+	}
+
+	@GameTest
+	public void nonHotbarStorageAndPlateReturnUseTheOriginalStacks(GameTestHelper helper) {
+		var p = connectedPlayer(helper, "transfer");
+		try {
+			var pos = helper.absolutePos(BLOCK_RELATIVE);
+			standAbove(p, pos);
+			helper.setBlock(BLOCK_RELATIVE, WorkstationBlocks.WAREHOUSE);
+			p.getInventory().clearContent();
+			var ingots = new ItemStack(Items.IRON_INGOT, 17);
+			ingots.set(net.minecraft.core.component.DataComponents.CUSTOM_NAME,
+					net.minecraft.network.chat.Component.literal("original"));
+			p.getInventory().setItem(26, ingots);
+			var menu = openFromBlock(helper, p, pos);
+			var request = menu.depositRequest(26);
+			ingots.shrink(1);
+			helper.assertFalse(menu.accept(p, request), "stale content rejected");
+			p.closeContainer();
+			menu = openFromBlock(helper, p, pos);
+			request = menu.depositRequest(26);
+			helper.assertTrue(menu.accept(p, request) && !menu.accept(p, request), "one deposit");
+			helper.assertTrue(p.getInventory().getItem(26).isEmpty(), "grid slot cleared");
+			helper.assertTrue(PersonalStorage.apply(p, 1) && p.getInventory().getItem(0) == ingots,
+					"the original stack comes back");
+			p.closeContainer();
+			helper.setBlock(BLOCK_RELATIVE, WorkstationBlocks.ARMOR);
+			var slot = net.minecraft.world.entity.EquipmentSlot.CHEST;
+			var chest = new ItemStack(Items.IRON_CHESTPLATE);
+			p.setItemSlot(slot, chest);
+			menu = openFromBlock(helper, p, pos);
+			helper.assertFalse(menu.accept(p, menu.depositRequest(0)), "not a warehouse");
+			helper.assertTrue(menu.accept(p, menu.unequipRequest()) && p.getItemBySlot(slot).isEmpty()
+					&& p.getInventory().getItem(1) == chest, "plate returned intact");
+			helper.succeed();
+		} finally {
+			release(helper, p);
 		}
 	}
 }

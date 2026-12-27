@@ -1,5 +1,7 @@
 package dev.g2xmc.attachment;
 
+import dev.g2xmc.gametest.MockConnection;
+import net.minecraft.server.permissions.Permissions;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -114,25 +116,32 @@ public final class AttachmentChestLootGameTest {
 	}
 
 	@GameTest(maxTicks = 40)
-	public void gateStaysClosedForNoPlayerAndNonAdmin(GameTestHelper helper) {
+	public void gateStaysClosedForNoPlayerAndOpensForSurvivalByDefault(GameTestHelper helper) {
 		helper.assertFalse(AttachmentChestLoot.permittedOpener(null),
 				"no player must not append field-site loot");
-		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		ServerPlayer player = MockConnection.survival(helper);
 		String previous = System.getProperty(AttachmentNetwork.ENTRY_PROPERTY);
 		try {
 			System.clearProperty(AttachmentNetwork.ENTRY_PROPERTY);
+			helper.assertFalse(player.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER),
+					"the fixture must be an ordinary survival player");
+			helper.assertTrue(AttachmentNetwork.entryEnabled(),
+					"unset property must keep the field-site roll available by default");
+			helper.assertTrue(AttachmentChestLoot.permittedOpener(player),
+					"ordinary players must be eligible for the field-site roll by default");
+			System.setProperty(AttachmentNetwork.ENTRY_PROPERTY, "false");
+			helper.assertFalse(AttachmentNetwork.entryEnabled(),
+					"explicit false must close the field-site roll");
 			helper.assertFalse(AttachmentChestLoot.permittedOpener(player),
-					"default opt-out must refuse the chest loot roll");
-			System.setProperty(AttachmentNetwork.ENTRY_PROPERTY, "true");
-			helper.assertTrue(AttachmentNetwork.entryEnabled(), "precondition: opt-in flag is on");
-			helper.assertFalse(AttachmentChestLoot.permittedOpener(player),
-					"opt-in alone must not open chest loot for a non-gamemaster");
+					"explicit opt-out must refuse the chest loot roll for a normal player");
 		} finally {
 			if (previous == null) {
 				System.clearProperty(AttachmentNetwork.ENTRY_PROPERTY);
 			} else {
 				System.setProperty(AttachmentNetwork.ENTRY_PROPERTY, previous);
 			}
+			player.disconnect();
+			helper.getLevel().getServer().getPlayerList().remove(player);
 		}
 		AttachmentChestLoot.init();
 		AttachmentChestLoot.init();
@@ -140,46 +149,63 @@ public final class AttachmentChestLootGameTest {
 	}
 
 	@GameTest(maxTicks = 60)
-	public void fieldSiteChestKeepsVanillaDropsClosedForNormalPlayer(GameTestHelper helper) {
+	public void fieldSiteChestGivesTheAttachmentBonusToOrdinaryPlayerAndKeepsVanillaDrops(GameTestHelper helper) {
 		AttachmentChestLoot.init();
-		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		ServerPlayer player = MockConnection.survival(helper);
 		String previous = System.getProperty(AttachmentNetwork.ENTRY_PROPERTY);
 		try {
 			System.clearProperty(AttachmentNetwork.ENTRY_PROPERTY);
-			unpackChest(helper, new BlockPos(2, 2, 2), 11L, player, "opt-out");
-			System.setProperty(AttachmentNetwork.ENTRY_PROPERTY, "true");
-			unpackChest(helper, new BlockPos(5, 2, 2), 22L, player, "opt-in non-admin");
+			BlockPos relative = new BlockPos(2, 2, 2);
+			helper.setBlock(relative, Blocks.CHEST);
+			var blockEntity = helper.getLevel().getBlockEntity(helper.absolutePos(relative));
+			helper.assertTrue(blockEntity instanceof RandomizableContainerBlockEntity,
+					"chest must have a randomizable container block entity");
+			RandomizableContainerBlockEntity chest = (RandomizableContainerBlockEntity) blockEntity;
+			ResourceKey<LootTable> key = ResourceKey.create(Registries.LOOT_TABLE,
+					G2xmc.id("chests/field_site"));
+			int hits = 0;
+			for (long seed = 1L; seed <= 200L && hits == 0; seed++) {
+				hits += unpackChest(helper, chest, key, seed, player, "default survival");
+			}
+			helper.assertTrue(hits > 0,
+					"an ordinary survival opener must receive the attachment bonus by default");
+			System.setProperty(AttachmentNetwork.ENTRY_PROPERTY, "false");
+			for (long seed = 1L; seed <= 32L; seed++) {
+				helper.assertTrue(unpackChest(helper, chest, key, seed, player, "explicit opt-out") == 0,
+						"explicit opt-out must not append an attachment for seed " + seed);
+			}
 		} finally {
 			if (previous == null) {
 				System.clearProperty(AttachmentNetwork.ENTRY_PROPERTY);
 			} else {
 				System.setProperty(AttachmentNetwork.ENTRY_PROPERTY, previous);
 			}
+			player.disconnect();
+			helper.getLevel().getServer().getPlayerList().remove(player);
 		}
 		helper.succeed();
 	}
 
-	private static void unpackChest(GameTestHelper helper, BlockPos relative, long seed,
-			ServerPlayer player, String what) {
-		helper.setBlock(relative, Blocks.CHEST);
-		var blockEntity = helper.getLevel().getBlockEntity(helper.absolutePos(relative));
-		helper.assertTrue(blockEntity instanceof RandomizableContainerBlockEntity,
-				what + ": chest must have a randomizable container block entity");
-		RandomizableContainerBlockEntity chest = (RandomizableContainerBlockEntity) blockEntity;
-		ResourceKey<LootTable> key = ResourceKey.create(Registries.LOOT_TABLE,
-				G2xmc.id("chests/field_site"));
+	private static int unpackChest(GameTestHelper helper, RandomizableContainerBlockEntity chest,
+			ResourceKey<LootTable> key, long seed, ServerPlayer player, String what) {
+		chest.clearContent();
 		chest.setLootTable(key, seed);
 		chest.unpackLootTable(player);
 
 		int count = 0;
 		int equipment = 0;
+		int attachments = 0;
 		for (int slot = 0; slot < chest.getContainerSize(); slot++) {
 			ItemStack stack = chest.getItem(slot);
 			if (stack.isEmpty()) {
 				continue;
 			}
-			helper.assertTrue(AttachmentItems.of(stack) == null,
-					what + ": a normal player must not receive an attachment, got " + stack);
+			if (AttachmentItems.of(stack) != null) {
+				helper.assertTrue(stack.getCount() == 1,
+						what + ": the attachment bonus must be one item, got " + stack);
+				attachments++;
+				continue;
+			}
 			// D178 adds up to two rolled pieces independently of the attachment gate.
 			if (stack.has(G2Components.GEAR_ROLL)) {
 				helper.assertTrue(stack.getCount() == 1 && EquipmentQuality.of(stack).isPresent()
@@ -192,8 +218,11 @@ public final class AttachmentChestLootGameTest {
 			helper.assertTrue(isVanillaFieldSiteDrop(stack),
 					what + ": original field-site loot must remain untouched, got " + stack);
 		}
+		helper.assertTrue(attachments <= 1,
+				what + ": at most one attachment bonus per chest, got " + attachments);
 		helper.assertTrue(count >= 2 && count <= 4,
 				what + ": vanilla 2..4 field-site drops must still be present, got " + count);
+		return attachments;
 	}
 
 	private static boolean isVanillaFieldSiteDrop(ItemStack stack) {

@@ -106,6 +106,9 @@ public final class BackpackStorage {
 				+ dev.g2xmc.talent.TalentModifiers.effect(player, "S_17_backpack_gain");
 		if (dev.g2xmc.equipment.GearSlots.hasBackpack(player)) {
 			slots += dev.g2xmc.talent.TalentModifiers.effect(player, "S_17_backpack_gain_bagequip_only");
+		} else {
+			// #14 has an unconditional +4 in its text despite sharing #36's decoded column.
+			slots += 4 * dev.g2xmc.talent.TalentActions.rank(player, 14);
 		}
 		return capacityForRaw(slots);
 	}
@@ -134,6 +137,22 @@ public final class BackpackStorage {
 		}
 		ItemStack stack = slots.get(slot);
 		return stack.isEmpty() ? ItemStack.EMPTY : stack.copy();
+	}
+
+	/** Includes overflow left after removing a capacity bonus. Only remove accepted drops. */
+	public static int dropForRecall(ServerPlayer player, java.util.function.Predicate<ItemStack> drop) {
+		var storage = of(player);
+		if (storage.isEmpty()) return 0;
+		var next = new ArrayList<>(storage.slots);
+		int dropped = 0;
+		for (int slot = 0; slot < next.size(); slot++) {
+			if (!next.get(slot).isEmpty() && drop.test(storage.stack(slot))) {
+				next.set(slot, ItemStack.EMPTY);
+				dropped++;
+			}
+		}
+		if (dropped > 0) player.setAttached(ATTACHMENT, new BackpackStorage(next));
+		return dropped;
 	}
 
 	public boolean isEmpty() {

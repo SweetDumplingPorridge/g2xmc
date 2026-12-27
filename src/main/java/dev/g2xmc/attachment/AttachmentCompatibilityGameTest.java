@@ -4,7 +4,7 @@ import static dev.g2xmc.attachment.AttachmentInstall.Outcome.INCOMPATIBLE_GUN;
 import static dev.g2xmc.attachment.AttachmentInstall.Outcome.INSTALLED;
 import static dev.g2xmc.attachment.AttachmentInstall.Outcome.REMOVED;
 
-import dev.g2xmc.registry.G2Components;
+import dev.g2xmc.combat.GunState;
 import dev.g2xmc.registry.G2Items;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -13,8 +13,8 @@ import net.minecraft.world.item.ItemStack;
 
 /** D120: per-gun server whitelist, old parts still removable, illegal install consumes nothing. */
 public final class AttachmentCompatibilityGameTest {
-	private static ItemStack gun(String id) {
-		return new ItemStack(G2Items.gunItem(id));
+	private static GunState gun(String id) {
+		return GunState.create(id);
 	}
 
 	private static int countOf(ServerPlayer player, net.minecraft.world.item.Item item) {
@@ -45,8 +45,8 @@ public final class AttachmentCompatibilityGameTest {
 
 		// An old/illegal mounted part is removable: unmounting is not blocked by
 		// the new install whitelist and returns the part to the player.
-		ItemStack oldCamera = gun("camera");
-		oldCamera.set(G2Components.ATTACHMENTS, WeaponAttachments.EMPTY
+		GunState oldCamera = gun("camera");
+		oldCamera.setAttachments(WeaponAttachments.EMPTY
 				.with(AttachmentSlot.MUZZLE, Attachments.SUPPRESSOR.id())
 				.with(AttachmentSlot.OPTIC, Attachments.SCOPE.id()));
 		player.getInventory().clearContent();
@@ -80,7 +80,7 @@ public final class AttachmentCompatibilityGameTest {
 
 	private static void checkPair(GameTestHelper helper, ServerPlayer player, String gunId,
 			net.minecraft.world.item.Item partItem, AttachmentSlot slot, boolean allowed) {
-		ItemStack gun = gun(gunId);
+		GunState gun = gun(gunId);
 		ItemStack part = new ItemStack(partItem, 2);
 		AttachmentInstall.Result result = AttachmentInstall.install(player, gun, part, slot);
 		if (allowed) {
@@ -97,7 +97,7 @@ public final class AttachmentCompatibilityGameTest {
 					"a refused install must not consume any part, left " + part.getCount());
 			helper.assertTrue(WeaponAttachments.of(gun).isEmpty(),
 					"a refused install must leave the gun without attachments");
-			helper.assertTrue(gun.get(G2Components.ATTACHMENTS) == null
+			helper.assertTrue(gun.attachments().isEmpty()
 							|| WeaponAttachments.of(gun).isEmpty(),
 					"a refused install must not write an attachments component");
 		}

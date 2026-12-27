@@ -112,6 +112,8 @@ public final class CharacterActionsGameTest {
 					double pain = CombatResources.pain(player);
 					double shield = CombatResources.shield(player);
 					helper.assertTrue(SkillExecutor.cast(player, id), id + " cast");
+					helper.assertFalse(KitRuntime.scene(player).equals(dev.g2xmc.net.MotionCuePayload.CAST_END),
+							id + " accepted cast must show a skill view");
 					double cost = switch (id) {
 						case "aya_active" -> 30;
 						case "res_active" -> 20;
@@ -127,14 +129,20 @@ public final class CharacterActionsGameTest {
 					var snapshot = SkillExecutor.remainingCooldowns(player);
 					helper.assertTrue(snapshot.equals(ticks == 0 ? java.util.Map.of() : java.util.Map.of(id, ticks)),
 							id + " wrong cooldown snapshot " + snapshot);
-					boolean toggle = id.equals("mmj_active") || id.equals("yuk_active");
+					boolean toggle = id.equals("mmj_active");
 					helper.assertTrue(SkillExecutor.cast(player, id) == toggle, id + " second press");
+					helper.assertTrue(KitRuntime.scene(player).equals(dev.g2xmc.net.MotionCuePayload.CAST_END) == id.equals("mmj_active"),
+							id + " only guard release ends the view immediately, laser must show recovery");
 					helper.assertTrue(SkillExecutor.remaining(player, id) == ticks, id + " second press changed timer");
 					if (id.equals("mmj_active")) {
 						helper.assertFalse(MmjKit.guarding(player) || SkillExecutor.cast(player, id), "guard bypassed timer");
 					}
 					if (id.equals("yuk_active")) {
+						helper.assertTrue(YukKit.laser(player), "repeat cancelled the charge");
+						SkillExecutor.releaseBeam(player);
 						helper.assertFalse(YukKit.laser(player), "laser did not turn off");
+						helper.assertTrue(KitRuntime.scene(player).equals(dev.g2xmc.net.MotionCuePayload.RECOVER),
+								"release must start recovery");
 					}
 				} finally {
 					KitRuntime.clear(player);

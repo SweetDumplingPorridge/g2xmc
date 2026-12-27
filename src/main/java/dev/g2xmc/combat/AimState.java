@@ -38,6 +38,7 @@ public final class AimState {
 		int slot = -1;
 		int elapsed;
 		boolean aiming;
+		boolean still;
 	}
 
 	private static final Map<UUID, Aim> AIM = new HashMap<>();
@@ -97,8 +98,12 @@ public final class AimState {
 			clear(player);
 			return;
 		}
-		if (aim.elapsed < ServerConfig.current().combat().aim().raiseTicks()) {
-			aim.elapsed++;
+		boolean raising = aim.elapsed < ServerConfig.current().combat().aim().raiseTicks();
+		if (raising) aim.elapsed++;
+		boolean still = isStill(player);
+		if (raising || still != aim.still) {
+			aim.still = still;
+			dev.g2xmc.net.WeaponHudPayload.sendIfChanged(player, true);
 		}
 	}
 

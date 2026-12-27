@@ -29,6 +29,11 @@ public final class CombatInput {
 	private static boolean owned;
 	private static boolean ready;
 	private static boolean downed;
+	private static int sightSlot = -1;
+	private static boolean dodgePending;
+	private static boolean jumpPressed;
+	private static int wallTicks;
+	private static boolean beamKeyDown;
 	private static final java.util.Set<Integer> PRESSED = new java.util.HashSet<>();
 
 	// OS repeat must never count as a fresh press after a mode or focus change.
@@ -69,6 +74,9 @@ public final class CombatInput {
 	}
 
 	public static void reset() {
+		sightSlot = -1;
+		dodgePending = beamKeyDown = jumpPressed = false;
+		wallTicks = 0;
 		HELD.clear();
 		PRESSED.clear();
 		owned = ready = false;
@@ -82,6 +90,8 @@ public final class CombatInput {
 		var speed = next ? client.player.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MOVEMENT_SPEED) : null;
 		boolean restricted = speed != null && speed.hasModifier(dev.g2xmc.combat.Downed.SLOW_ID);
 		if (owned != next || ready != focused || downed != restricted) {
+			if (next && sightSlot >= 0) send(CombatActionPayload.AIM, 0);
+			if (next && beamKeyDown) releaseBeam();
 			downed = restricted;
 			reset();
 			owned = next;
@@ -96,14 +106,68 @@ public final class CombatInput {
 		}
 	}
 
+	// Remember a real key-down before vanilla dispatch, including a short Ctrl+Space
+	// press whose release or another binding consumes the click in this same tick.
+	public static void noteJump(net.minecraft.client.input.KeyEvent key) {
+		if (ready && KEYS.get(Action.JUMP).matches(key)) jumpPressed = true;
+	}
+
 	public static Input movement(Input old) {
 		if (!ready) return old;
-		return new Input(old.forward(), old.backward(), old.left(), old.right(),
-				KEYS.get(Action.JUMP).isDown(), KEYS.get(Action.CROUCH).isDown(), KEYS.get(Action.SPRINT).isDown());
+		// A tap can start and end between keyboard ticks. Drain it here, exactly once,
+		// so the local vault decision and the server input packet see the same edge.
+		KeyMapping jump = KEYS.get(Action.JUMP);
+		var client = Minecraft.getInstance();
+		boolean crouch = KEYS.get(Action.CROUCH).isDown();
+		boolean pressed = clicked(jump) || jumpPressed || jump.isDown() || (old.jump() && jump.same(client.options.keyJump));
+		jumpPressed = false;
+		if (crouch && !pressed) {
+			var key = KeyMappingHelper.getBoundKeyOf(jump);
+			if (key.getType() == InputConstants.Type.KEYSYM && key.getValue() >= 0 && available(client)) {
+				pressed = InputConstants.isKeyDown(client.getWindow(), key.getValue());
+				// Windows IMEs can consume Ctrl+Space before GLFW updates its key state.
+				// Sample only Space in focused combat gameplay, never in a text field.
+				if (!pressed && key.getValue() == InputConstants.KEY_SPACE && com.sun.jna.Platform.isWindows()
+						&& org.lwjgl.glfw.GLFW.glfwGetWindowAttrib(client.getWindow().handle(),
+								org.lwjgl.glfw.GLFW.GLFW_FOCUSED) == org.lwjgl.glfw.GLFW.GLFW_TRUE
+						&& org.lwjgl.glfw.GLFW.glfwGetKey(client.getWindow().handle(), InputConstants.KEY_LCONTROL)
+								== org.lwjgl.glfw.GLFW.GLFW_PRESS) {
+					pressed = com.sun.jna.platform.win32.User32.INSTANCE.GetAsyncKeyState(0x20) < 0;
+				}
+			}
+		}
+		if (crouch && old.forward() && !old.backward() && client.player.horizontalCollision && client.player.onGround()) {
+			if (++wallTicks == 6 && !pressed && dev.g2xmc.combat.TacticalVault.canVault(client.player)) {
+				client.gui.hud.setOverlayMessage(net.minecraft.network.chat.Component.translatable("g2xmc.vault.hint",
+						jump.getTranslatedKeyMessage(), KEYS.get(Action.VAULT).getTranslatedKeyMessage()), false);
+			}
+		} else {
+			wallTicks = 0;
+		}
+		return new Input(old.forward(), old.backward(), old.left(), old.right(), pressed, crouch, KEYS.get(Action.SPRINT).isDown());
 	}
 
 	private static void send(int action, int slot) {
 		ClientPlayNetworking.send(new CombatActionPayload(action, slot));
+	}
+
+	// handleKeybinds precedes LocalPlayer.tick. Wait for vanilla to send THIS tick's
+	// movement and yaw, even when the direction and C were pressed together.
+	static void afterMovement(Minecraft client) {
+		if (dodgePending) {
+			dodgePending = false;
+			if (ready && available(client)) ClientPlayNetworking.send(new DodgePayload());
+		}
+		if (beamKeyDown && (!KEYS.get(Action.SKILL).isDown() || !available(client))) releaseBeam();
+	}
+
+	private static void releaseBeam() {
+		beamKeyDown = false;
+		ClientPlayNetworking.send(new SkillCastPayload(SkillCastPayload.RELEASE_BEAM));
+	}
+
+	public static void requestVault() {
+		if (ready) send(CombatActionPayload.VAULT, 0);
 	}
 
 	public static boolean scroll(double y) {
@@ -115,31 +179,58 @@ public final class CombatInput {
 	/** Only forward E for an allowed device or a possible teammate rescue. */
 	public static boolean handle(Minecraft client) {
 		boolean use = false;
+		// The combat dispatcher owns Minecraft.handleKeybinds, including the
+		// Gui.handleKeybinds call that would normally consume the F1 mapping.
+		while (client.options.keyToggleGui.consumeClick()) client.gui.hud.toggle();
+		// Keep the command prompt available for /g2 help and test commands.
+		// A rebound combat action still owns a conflicting key (notably T for medicine).
+		KeyMapping command = client.options.keyCommand;
+		if (ready && clicked(command) && available(client) && client.gui.overlay() == null
+				&& KEYS.values().stream().noneMatch(command::same)) {
+			client.gui.openChatScreen(net.minecraft.client.gui.components.ChatComponent.ChatMethod.COMMAND);
+		}
 		int slot = ClientCombat.activeSlot();
 		for (var entry : KEYS.entrySet()) {
 			KeyMapping key = entry.getValue();
 			Action action = entry.getKey();
+			if (action == Action.JUMP) continue; // Consumed by movement() after key dispatch.
 			boolean first = clicked(key) && !HELD.contains(action);
 			if (!key.isDown()) HELD.remove(action);
 			else HELD.add(action);
 			if (!ready || !available(client)) continue;
+			if (action == Action.AIM) {
+				int wanted = key.isDown() ? slot : -1;
+				if (wanted != sightSlot) {
+					sightSlot = wanted;
+					send(CombatActionPayload.AIM, wanted < 0 ? 0 : 1);
+				}
+				continue;
+			}
 			if (action == Action.FIRE) {
 				if (slot >= 0 && (first || (key.isDown() && ClientCombat.isAutomatic(slot)))) {
 					send(CombatActionPayload.FIRE, slot);
 				}
 				continue;
 			}
+			if (!first && action == Action.MELEE && key.isDown() && "res".equals(ClientProfile.active())
+					&& ClientCombat.weaponVisual(slot) == null) {
+				send(CombatActionPayload.MELEE, 0);
+			}
 			if (!first) continue;
 			switch (action) {
-				case AIM -> { if (slot >= 0) send(CombatActionPayload.AIM, ClientCombat.isAiming() ? 0 : 1); }
 				case PRIMARY, SECONDARY, SIDEARM -> send(CombatActionPayload.SELECT,
 						CombatBindings.selectSlot(action == Action.PRIMARY ? 1 : action == Action.SECONDARY ? 2 : 3));
 				case RELOAD -> { if (slot >= 0) send(CombatActionPayload.RELOAD, slot); }
 				case MELEE -> send(CombatActionPayload.MELEE, 0);
-				case ROLL -> ClientPlayNetworking.send(new DodgePayload());
+				case ROLL -> dodgePending = true;
 				case HOLSTER -> send(CombatActionPayload.HOLSTER, 0);
-				case SKILL, ULTIMATE -> ClientPlayNetworking.send(new SkillCastPayload(action == Action.SKILL ? 0 : 1));
+				case SKILL, ULTIMATE -> {
+					ClientPlayNetworking.send(new SkillCastPayload(action == Action.SKILL ? 0 : 1));
+					beamKeyDown |= action == Action.SKILL && "yuk".equals(ClientProfile.active());
+				}
 				case BACKPACK -> CombatBackpackInput.open(client);
+				case LIGHT -> Flashlight.toggle(client.player);
+				case VAULT -> send(CombatActionPayload.VAULT, 0);
 				case MEDICINE -> send(CombatActionPayload.MEDICINE, 0);
 				case FOOD -> send(CombatActionPayload.FOOD, 0);
 				case TALENT -> TalentScreen.open();
@@ -149,11 +240,17 @@ public final class CombatInput {
 							&& hit.getEntity() instanceof net.minecraft.world.entity.player.Player target) {
 						var speed = target.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MOVEMENT_SPEED);
 						use = speed != null && speed.hasModifier(dev.g2xmc.combat.Downed.SLOW_ID);
-					} else if (slot < 0 && client.level != null && client.hitResult instanceof BlockHitResult hit
+					} else if (client.level != null && client.hitResult instanceof BlockHitResult hit
 							&& hit.getType() == HitResult.Type.BLOCK) {
-						use = CombatInteractionPolicy.isDevice(client.level.getBlockState(hit.getBlockPos()));
+						var state = client.level.getBlockState(hit.getBlockPos());
+						if (dev.g2xmc.combat.CombatContainerPolicy.searchable(state)) {
+							send(CombatActionPayload.SEARCH, 0);
+						} else {
+							use = slot < 0 && CombatInteractionPolicy.isDevice(state);
+						}
 					}
 				}
+				case SIDE -> ShoulderCamera.swap();
 				case CAMERA -> {
 					client.options.setCameraType(client.options.getCameraType().isFirstPerson()
 							? CameraType.THIRD_PERSON_BACK : CameraType.FIRST_PERSON);

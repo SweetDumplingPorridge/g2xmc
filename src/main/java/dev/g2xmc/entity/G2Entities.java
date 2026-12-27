@@ -16,13 +16,15 @@ import net.minecraft.world.entity.monster.spider.Spider;
 import net.minecraft.world.entity.monster.zombie.Zombie;
 
 /**
- * Necromorph body types. One type per infected mob family so the vanilla model,
- * animations and AI (bow, leap, fuse, teleport) are preserved.
+ * Body IDs are shared by conversion, goals, rendering and commission matching.
+ * The two zombie hosts deliberately have different hit boxes but equal base stats.
  */
 public final class G2Entities {
 	public static final EntityType<NecromorphEntity> NECROMORPH = register("necromorph",
 			EntityType.Builder.of(NecromorphEntity::new, MobCategory.MONSTER).sized(0.6f, 1.95f));
 
+	public static final EntityType<NecromorphEntity> NECROMORPH_BRUTE = register("necromorph_brute",
+			EntityType.Builder.of(NecromorphEntity::new, MobCategory.MONSTER).sized(1.12f, 2.2f));
 	public static final EntityType<NecromorphSkeleton> NECROMORPH_SKELETON = register("necromorph_skeleton",
 			EntityType.Builder.of(NecromorphSkeleton::new, MobCategory.MONSTER).sized(0.6f, 1.99f));
 
@@ -40,6 +42,10 @@ public final class G2Entities {
 
 	public static void init() {
 		FabricDefaultAttributeRegistry.register(NECROMORPH, Zombie.createAttributes()
+				.add(Attributes.MAX_HEALTH, 40.0)
+				.add(Attributes.ATTACK_DAMAGE, 5.0)
+				.add(Attributes.FOLLOW_RANGE, 36.0));
+		FabricDefaultAttributeRegistry.register(NECROMORPH_BRUTE, Zombie.createAttributes()
 				.add(Attributes.MAX_HEALTH, 40.0)
 				.add(Attributes.ATTACK_DAMAGE, 5.0)
 				.add(Attributes.FOLLOW_RANGE, 36.0));

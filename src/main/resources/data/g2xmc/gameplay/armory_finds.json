@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "origin": "mc_adaptation_default",
+  "source_reference": "docs/superpowers/plans/2026-12-23-survival-and-armory.md#5--开军械库搜索兑换和补弹",
+  "note": "Each first effective search of a field_site chest has a 5% chance to grant one common gun directly to the private armory; an extra search gun exchanges for 100 tech; a search-found part exchanges for 10% of its current tech price, rounded down.",
+  "field_site_probability": 0.05,
+  "gun_price": 100,
+  "part_percent": 10
+}

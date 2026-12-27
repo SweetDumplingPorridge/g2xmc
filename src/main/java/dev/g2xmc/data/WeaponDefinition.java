@@ -43,6 +43,9 @@ public record WeaponDefinition(
 			double recoilVertical,
 			double recoilHorizontal,
 			int recoilRecoveryTicks) {
+		public double effectiveRange() {
+			return GameplayData.rangeModel().effectiveRange(range);
+		}
 	}
 
 	public record Original(

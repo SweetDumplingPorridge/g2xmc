@@ -43,6 +43,7 @@ import net.minecraft.network.RegistryFriendlyByteBuf;
  * {@code attachment.AttachmentNetworkGameTest}.
  */
 class AttachmentIntentCodecTest {
+	private static final java.util.UUID GUN = new java.util.UUID(17L, 42L);
 	private static final Path LANG = Path.of("src/main/resources/assets/g2xmc/lang");
 	private static final String NETWORK_GAMETEST = "dev.g2xmc.attachment.AttachmentNetworkGameTest";
 
@@ -91,9 +92,9 @@ class AttachmentIntentCodecTest {
 	@Test
 	void anInstallIntentRoundTripsThroughItsCodec() {
 		for (int[] values : List.of(
-				new int[] { WeaponSource.INVENTORY.code(), 0, 9, AttachmentSlot.MUZZLE.code() },
-				new int[] { WeaponSource.LOADOUT.code(), 3, 35, AttachmentSlot.OPTIC.code() })) {
-			InstallPayload payload = new InstallPayload(values[0], values[1], values[2], values[3]);
+				new int[] { WeaponSource.LOADOUT.code(), 0, 9, AttachmentSlot.MUZZLE.code() },
+				new int[] { WeaponSource.LOADOUT.code(), 2, 35, AttachmentSlot.OPTIC.code() })) {
+			InstallPayload payload = new InstallPayload(values[0], values[1], GUN, values[2], values[3]);
 			assertTrue(payload.valid(), "the round-trip fixtures must be legal: " + payload);
 			RegistryFriendlyByteBuf buffer = buffer();
 			InstallPayload.CODEC.encode(buffer, payload);
@@ -104,7 +105,7 @@ class AttachmentIntentCodecTest {
 
 	@Test
 	void aRemoveIntentRoundTripsThroughItsCodec() {
-		RemovePayload payload = new RemovePayload(WeaponSource.LOADOUT.code(), 2,
+		RemovePayload payload = new RemovePayload(WeaponSource.LOADOUT.code(), 2, GUN,
 				AttachmentSlot.OPTIC.code());
 		assertTrue(payload.valid(), "the round-trip fixture must be legal: " + payload);
 		RegistryFriendlyByteBuf buffer = buffer();
@@ -113,58 +114,54 @@ class AttachmentIntentCodecTest {
 				"the remove intent must survive the wire");
 	}
 
-	/**
-	 * Four bytes in, three bytes out: no length-prefixed field, no collection, no
-	 * string. That is the whole answer to "what bounds this packet" — there is
-	 * nothing to bound but four bytes, and every one of them is range-checked by
-	 * {@code valid()} before it is used.
-	 */
+	/** Original fixed-size fields plus the 16-byte gun identity. */
 	@Test
 	void theIntentsHaveAFixedWireSize() {
 		RegistryFriendlyByteBuf install = buffer();
 		InstallPayload.CODEC.encode(install,
-				new InstallPayload(WeaponSource.INVENTORY.code(), 0, 9, AttachmentSlot.MUZZLE.code()));
-		assertEquals(4, install.readableBytes(),
-				"the install intent must be exactly four bytes, was " + install.readableBytes());
+				new InstallPayload(WeaponSource.LOADOUT.code(), 0, GUN, 9, AttachmentSlot.MUZZLE.code()));
+		assertEquals(20, install.readableBytes(),
+				"the install intent must be exactly 20 bytes, was " + install.readableBytes());
 
 		RegistryFriendlyByteBuf remove = buffer();
 		RemovePayload.CODEC.encode(remove,
-				new RemovePayload(WeaponSource.INVENTORY.code(), 0, AttachmentSlot.MUZZLE.code()));
-		assertEquals(3, remove.readableBytes(),
-				"the remove intent must be exactly three bytes, was " + remove.readableBytes());
+				new RemovePayload(WeaponSource.LOADOUT.code(), 0, GUN, AttachmentSlot.MUZZLE.code()));
+		assertEquals(19, remove.readableBytes(),
+				"the remove intent must be exactly 19 bytes, was " + remove.readableBytes());
 	}
 
 	// ---- out-of-range values ---------------------------------------------
 
 	@Test
 	void anUnknownWeaponSourceIsMalformed() {
+		assertFalse(new RemovePayload(0, 0, new java.util.UUID(0, 0), 0).valid());
 		assertNull(WeaponSource.byCode(2), "a source this build does not model must not resolve");
 		assertNull(WeaponSource.byCode(-1), "a negative source must not resolve");
-		assertFalse(new InstallPayload(2, 0, 9, AttachmentSlot.MUZZLE.code()).valid(),
+		assertFalse(new InstallPayload(2, 0, GUN, 9, AttachmentSlot.MUZZLE.code()).valid(),
 				"an unknown weapon source must be malformed");
-		assertFalse(new RemovePayload(2, 0, AttachmentSlot.MUZZLE.code()).valid(),
+		assertFalse(new RemovePayload(2, 0, GUN, AttachmentSlot.MUZZLE.code()).valid(),
 				"an unknown weapon source must be malformed on both channels");
 	}
 
 	@Test
 	void aSlotOutsideItsSourceIsMalformed() {
 		// The two sources have different sizes; each bound must be applied to its own.
-		assertFalse(new InstallPayload(WeaponSource.LOADOUT.code(), 4, 9,
-				AttachmentSlot.MUZZLE.code()).valid(), "the loadout has four slots");
-		assertFalse(new InstallPayload(WeaponSource.INVENTORY.code(), 36, 9,
+		assertFalse(new InstallPayload(WeaponSource.LOADOUT.code(), 3, GUN, 9,
+				AttachmentSlot.MUZZLE.code()).valid(), "the melee slot cannot hold guns");
+		assertFalse(new InstallPayload(WeaponSource.LOADOUT.code(), 0, GUN, 36,
 				AttachmentSlot.MUZZLE.code()).valid(), "the bag has 36 addressable slots");
-		assertFalse(new InstallPayload(WeaponSource.INVENTORY.code(), -1, 9,
+		assertFalse(new InstallPayload(WeaponSource.LOADOUT.code(), -1, GUN, 9,
 				AttachmentSlot.MUZZLE.code()).valid(), "a negative slot must be malformed");
-		assertTrue(new InstallPayload(WeaponSource.INVENTORY.code(), 35, 9,
+		assertTrue(new InstallPayload(WeaponSource.LOADOUT.code(), 0, GUN, 35,
 				AttachmentSlot.MUZZLE.code()).valid(), "the last bag slot must stay legal");
 	}
 
 	@Test
 	void theGunAndThePartCannotBeTheSameBagSlot() {
-		assertFalse(new InstallPayload(WeaponSource.INVENTORY.code(), 5, 5,
+		assertFalse(new InstallPayload(1, 5, GUN, 5,
 				AttachmentSlot.MUZZLE.code()).valid(),
 				"one stack cannot be both the gun and the part");
-		assertTrue(new InstallPayload(WeaponSource.LOADOUT.code(), 2, 2,
+		assertTrue(new InstallPayload(WeaponSource.LOADOUT.code(), 2, GUN, 2,
 				AttachmentSlot.MUZZLE.code()).valid(),
 				"a loadout slot number and a bag slot number are different spaces");
 	}
@@ -172,21 +169,21 @@ class AttachmentIntentCodecTest {
 	@Test
 	void anUnknownAttachmentSlotIsMalformed() {
 		assertNull(AttachmentSlot.byCode(8), "a slot code this build does not model must not resolve");
-		assertFalse(new InstallPayload(WeaponSource.INVENTORY.code(), 0, 9, 8).valid(),
+		assertFalse(new InstallPayload(WeaponSource.LOADOUT.code(), 0, GUN, 9, 8).valid(),
 				"an unknown attachment slot must be malformed");
-		assertFalse(new RemovePayload(WeaponSource.INVENTORY.code(), 0, 8).valid(),
+		assertFalse(new RemovePayload(WeaponSource.LOADOUT.code(), 0, GUN, 8).valid(),
 				"an unknown attachment slot must be malformed on both channels");
 	}
 
 	/** Every byte at its maximum: decodes, and is then refused by {@code valid()}. */
 	@Test
 	void aMaxedOutBufferDecodesIntoAMalformedIntent() {
-		InstallPayload install = InstallPayload.CODEC.decode(bytes(255, 255, 255, 255));
-		assertEquals(new InstallPayload(255, 255, 255, 255), install,
+		InstallPayload install = InstallPayload.CODEC.decode(bytes(255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255));
+		assertEquals(new InstallPayload(255, 255, new java.util.UUID(-1L, -1L), 255, 255), install,
 				"the decoder must read raw bytes and leave the decision to valid()");
 		assertFalse(install.valid(), "an all-255 intent must be malformed");
 
-		RemovePayload remove = RemovePayload.CODEC.decode(bytes(255, 255, 255));
+		RemovePayload remove = RemovePayload.CODEC.decode(bytes(255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255));
 		assertFalse(remove.valid(), "an all-255 intent must be malformed on both channels");
 	}
 
@@ -214,12 +211,12 @@ class AttachmentIntentCodecTest {
 	@Test
 	void theWireCodesAreStable() {
 		assertEquals(0, WeaponSource.LOADOUT.code(), "loadout wire code");
-		assertEquals(1, WeaponSource.INVENTORY.code(), "inventory wire code");
+		assertNull(WeaponSource.byCode(1), "retired inventory wire code");
 		assertEquals(8, AttachmentSlot.values().length, "eight decoded slots");
 		assertEquals(0, AttachmentSlot.MUZZLE.code(), "muzzle wire code");
 		assertEquals(1, AttachmentSlot.OPTIC.code(), "optic wire code");
 		assertEquals(WeaponSource.LOADOUT, WeaponSource.byCode(0));
-		assertEquals(WeaponSource.INVENTORY, WeaponSource.byCode(1));
+		assertNull(WeaponSource.byCode(255));
 		assertEquals(AttachmentSlot.MUZZLE, AttachmentSlot.byCode(0));
 		assertEquals(AttachmentSlot.OPTIC, AttachmentSlot.byCode(1));
 	}

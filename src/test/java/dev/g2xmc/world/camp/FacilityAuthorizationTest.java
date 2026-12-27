@@ -206,6 +206,22 @@ class FacilityAuthorizationTest {
 	}
 
 	@Test
+	void memberStationIsSoldFirstFreeAndBecomesPaidAfterTheWorldClaim() {
+		Quote first = FacilityAuthorization.quote(world, north, ALICE, EXPEDITION_MEMBER_STATION,
+				STANDARD_FEE);
+		assertEquals(FeeKind.FIRST_FREE, first.kind());
+		Plan plan = assertInstanceOf(Plan.class,
+				FacilityAuthorization.plan(world, north, first, STANDARD_FEE, 0));
+		assertEquals(0L, plan.fee());
+		assertEquals(Set.of(EXPEDITION_MEMBER_STATION), plan.nextEntitlements().claimed());
+		assertEquals(Set.of(EXPEDITION_MEMBER_STATION), plan.nextAuthorizations().authorized());
+		Quote paid = FacilityAuthorization.quote(plan.nextEntitlements(), south, BOB,
+				EXPEDITION_MEMBER_STATION, STANDARD_FEE);
+		assertEquals(FeeKind.STANDARD, paid.kind());
+		assertEquals(STANDARD_FEE, paid.fee());
+	}
+
+	@Test
 	void onlyTheFacilitiesInTheFirstLoopExist() {
 		assertEquals(Set.of(EXPEDITION_MEMBER_STATION, WEAPON_VAULT, AMMO_RECYCLING_STATION),
 				Set.of(Facility.values()),

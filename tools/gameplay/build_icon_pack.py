@@ -40,15 +40,24 @@ def build(items, icons: Path, output: Path) -> Path:
     meta = {"pack": {"description": "G2xMC local development icons",
                      "min_format": [88, 0], "max_format": [88, 0]}}
     output.parent.mkdir(parents=True, exist_ok=True)
-    with NamedTemporaryFile(dir=output.parent, suffix=".part", delete=False) as tmp:
-        with zipfile.ZipFile(tmp, "w") as archive:
-            archive.writestr(zipfile.ZipInfo("pack.mcmeta"), json.dumps(meta))
-            for iid, raw in sorted(entries.items()):
-                model = {"parent": "minecraft:item/generated",
-                         "textures": {"layer0": f"g2xmc:item/local/{iid}"}}
-                archive.writestr(zipfile.ZipInfo(f"assets/g2xmc/models/item/{iid}.json"), json.dumps(model))
-                archive.writestr(zipfile.ZipInfo(f"assets/g2xmc/textures/item/local/{iid}.png"), raw)
-    Path(tmp.name).replace(output)
+    tmp_path = None
+    try:
+        with NamedTemporaryFile(dir=output.parent, suffix=".part", delete=False) as tmp:
+            tmp_path = Path(tmp.name)
+            with zipfile.ZipFile(tmp, "w") as archive:
+                archive.writestr(zipfile.ZipInfo("pack.mcmeta"), json.dumps(meta))
+                for iid, raw in sorted(entries.items()):
+                    # Local full-colour artwork must not inherit the catalogue's template dyes.
+                    direct = {"model": {"type": "minecraft:model", "model": f"g2xmc:item/{iid}"}}
+                    archive.writestr(zipfile.ZipInfo(f"assets/g2xmc/items/{iid}.json"), json.dumps(direct))
+                    model = {"parent": "minecraft:item/generated",
+                             "textures": {"layer0": f"g2xmc:item/local/{iid}"}}
+                    archive.writestr(zipfile.ZipInfo(f"assets/g2xmc/models/item/{iid}.json"), json.dumps(model))
+                    archive.writestr(zipfile.ZipInfo(f"assets/g2xmc/textures/item/local/{iid}.png"), raw)
+        tmp_path.replace(output)
+    finally:
+        if tmp_path is not None:
+            tmp_path.unlink(missing_ok=True)
     return output
 
 

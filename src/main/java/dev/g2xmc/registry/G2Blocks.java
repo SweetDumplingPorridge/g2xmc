@@ -27,8 +27,8 @@ public final class G2Blocks {
 					.strength(50.0f, 1200.0f)
 					.requiresCorrectToolForDrops()
 					.noLootTable()
-					.lightLevel(state -> 7)
-					.sound(SoundType.STONE)));
+					.lightLevel(state -> state.getValue(MarkerBlock.LIT) ? 14 : 0)
+					.noOcclusion().sound(SoundType.STONE)));
 
 	public static final Block MARKER_BASE = Registry.register(
 			BuiltInRegistries.BLOCK,
@@ -54,6 +54,55 @@ public final class G2Blocks {
 			G2xmc.id("ammo_press"),
 			new BlockItem(AMMO_PRESS, new Item.Properties()
 					.setId(ResourceKey.create(Registries.ITEM, G2xmc.id("ammo_press")))
+					.useBlockDescriptionPrefix()));
+
+	public static final Block WEAPON_VAULT = Registry.register(
+			BuiltInRegistries.BLOCK,
+			G2xmc.id("weapon_vault"),
+			new dev.g2xmc.block.WeaponVaultBlock(BlockBehaviour.Properties.of()
+					.setId(ResourceKey.create(Registries.BLOCK, G2xmc.id("weapon_vault")))
+					.strength(3.5f, 6.0f)
+					.requiresCorrectToolForDrops()
+					.sound(SoundType.METAL)));
+
+	public static final Item WEAPON_VAULT_ITEM = Registry.register(
+			BuiltInRegistries.ITEM,
+			G2xmc.id("weapon_vault"),
+			new BlockItem(WEAPON_VAULT, new Item.Properties()
+					.setId(ResourceKey.create(Registries.ITEM, G2xmc.id("weapon_vault")))
+					.useBlockDescriptionPrefix()));
+
+	public static final Block MEMBER_STATION = Registry.register(
+			BuiltInRegistries.BLOCK,
+			G2xmc.id("member_station"),
+			new dev.g2xmc.block.MemberStationBlock(BlockBehaviour.Properties.of()
+					.setId(ResourceKey.create(Registries.BLOCK, G2xmc.id("member_station")))
+					.strength(3.5f, 6.0f)
+					.requiresCorrectToolForDrops()
+					.sound(SoundType.METAL)));
+
+	public static final Item MEMBER_STATION_ITEM = Registry.register(
+			BuiltInRegistries.ITEM,
+			G2xmc.id("member_station"),
+			new BlockItem(MEMBER_STATION, new Item.Properties()
+					.setId(ResourceKey.create(Registries.ITEM, G2xmc.id("member_station")))
+					.useBlockDescriptionPrefix()));
+
+	public static final Block TRAVEL_BEACON = Registry.register(
+			BuiltInRegistries.BLOCK,
+			G2xmc.id("travel_beacon"),
+			new dev.g2xmc.block.TravelBeaconBlock(BlockBehaviour.Properties.of()
+					.setId(ResourceKey.create(Registries.BLOCK, G2xmc.id("travel_beacon")))
+					.strength(3.5f, 6.0f)
+					.lightLevel(state -> 10)
+					.requiresCorrectToolForDrops()
+					.sound(SoundType.METAL)));
+
+	public static final Item TRAVEL_BEACON_ITEM = Registry.register(
+			BuiltInRegistries.ITEM,
+			G2xmc.id("travel_beacon"),
+			new BlockItem(TRAVEL_BEACON, new Item.Properties()
+					.setId(ResourceKey.create(Registries.ITEM, G2xmc.id("travel_beacon")))
 					.useBlockDescriptionPrefix()));
 
 	public static final Block DISASSEMBLY_MACHINE = Registry.register(
@@ -87,8 +136,8 @@ public final class G2Blocks {
 					.strength(5.0f, 9.0f)
 					.requiresCorrectToolForDrops()
 					.noLootTable()
-					.lightLevel(state -> 3)
-					.sound(SoundType.METAL)));
+					.lightLevel(state -> 9)
+					.noOcclusion().sound(SoundType.METAL)));
 
 	public static final Item NECRO_SPAWNER_ITEM = Registry.register(
 			BuiltInRegistries.ITEM,

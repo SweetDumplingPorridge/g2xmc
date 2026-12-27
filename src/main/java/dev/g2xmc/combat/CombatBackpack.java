@@ -6,7 +6,7 @@ import java.util.UUID;
 
 import dev.g2xmc.config.ServerConfig;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.server.permissions.Permissions;
+
 import net.minecraft.world.entity.player.Inventory;
 
 /**
@@ -20,24 +20,15 @@ public final class CombatBackpack {
 	/** How long an open session survives without a close packet (30 s). */
 	public static final int SESSION_TICKS = 600;
 
-	/** Opt-in for the C2S entry; off by default until S3c has a real screen. */
-	public static final String CLIENT_PROPERTY = "g2xmc.combatBackpack";
-
 	/** Expiry game time per player. */
 	private static final Map<UUID, Long> OPEN = new HashMap<>();
 
 	private CombatBackpack() {
 	}
 
-	/**
-	 * The menu remains a debug-only pilot until slot-mutation coverage and live
-	 * screen cases have passed. Operators can
-	 * opt in with {@code -Dg2xmc.combatBackpack=true}; the debug commands bypass
-	 * this on purpose and remain the only test entry.
-	 */
+	/** The I entry is available to ordinary players by default; no opt-in or operator bar. */
 	public static boolean clientEntryAllowed(ServerPlayer player) {
-		return Boolean.getBoolean(CLIENT_PROPERTY)
-				&& player.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER);
+		return player != null;
 	}
 
 	static boolean openMenu(ServerPlayer player) {

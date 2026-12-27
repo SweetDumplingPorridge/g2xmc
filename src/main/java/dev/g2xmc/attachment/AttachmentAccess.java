@@ -46,6 +46,7 @@ public record AttachmentAccess(boolean available) implements CustomPacketPayload
 					if (ServerPlayNetworking.canSend(player, TYPE)) {
 						ServerPlayNetworking.send(player, new AttachmentAccess(open));
 						sent.put(player, open);
+						if (open) AttachmentGunsPayload.send(player);
 					}
 				}
 			}

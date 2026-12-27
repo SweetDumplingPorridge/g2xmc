@@ -167,6 +167,7 @@ final class FieldWeaponStrip {
 	}
 
 	private static void drawIcon(GuiGraphicsExtractor g, int x, int y, int[] rows, int color) {
+		var pixels = new HudQuads(32);
 		for (int row = 0; row < rows.length; row++) {
 			int bits = rows[row];
 			for (int start = 0; start < 14; ) {
@@ -176,9 +177,10 @@ final class FieldWeaponStrip {
 				}
 				int end = start + 1;
 				while (end < 14 && (bits & (1 << (13 - end))) != 0) end++;
-				g.fill(x + start, y + row, x + end, y + row + 1, color);
+				pixels.fill(x + start, y + row, x + end, y + row + 1, color);
 				start = end;
 			}
 		}
+		pixels.submit(g);
 	}
 }

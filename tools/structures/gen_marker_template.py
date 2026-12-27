@@ -1,60 +1,26 @@
-#!/usr/bin/env python3
-"""Generate the Marker structure templates used by the Jigsaw worldgen structure.
-
-26.2 only loads templates from data packs as gzip-compressed NBT
-(`data/<namespace>/structure/<path>.nbt`); the SNBT reader is reserved for the
-dev-only test-structure directory. Keeping the generator in the repo means the
-binary asset stays reviewable: this file is the source of truth.
-
-Three templates are emitted, because a Marker is a Jigsaw structure with a core
-piece and optional side wings:
-
-    marker/marker.nbt         core, 7 x 4 x 7
-        y=0      7x7 Marker base platform
-        y=1..3   Marker core pillar at (3, y, 3)
-        y=1      two necromorph spawners at (1, 1, 5) and (5, 1, 5)
-        y=1      supply chest at (3, 1, 6)
-        y=1..3   air everywhere else in the footprint
-        y=1      side connectors at (0, 1, 3) facing west and (6, 1, 3) facing east
-        y=0      anchor jigsaw at (3, 0, 3), name `g2xmc:marker/root`
-
-    marker/side_spawner.nbt   wing, 4 x 3 x 5, one necromorph spawner
-    marker/side_cache.nbt     wing, 4 x 3 x 5, one loot chest
-
-The air volume is not decoration: `StructureTemplate.placeInWorld` writes every
-listed block, so air entries are what clear trees, tall grass and terrain that
-would otherwise poke through a Marker placed in a forest. Dropping them (the
-first version of this template) left leaves hanging inside the pillar.
-
-Jigsaw block format was copied from a vanilla village template
-(`plains_accessory_1`): the block is `minecraft:jigsaw` with an `orientation`
-property (`<front>_<top>`), and the block entity carries `name`, `target`,
-`pool`, `joint` and `final_state`. The anchor uses `final_state:
-g2xmc:marker_base` so replacing it does not punch a hole in the platform; every
-other connector resolves to air.
-
-Usage:  python tools/structures/gen_marker_template.py
-Output: src/main/resources/data/g2xmc/structure/marker/{marker,side_spawner,side_cache}.nbt
+"""Generate the split Marker, two attachable wings and their dimension palettes.
+Run with python tools/structures/gen_marker_template.py. The root jigsaw is at
+floor height. /g2 marker therefore uses the same entrance and datum as worldgen.
 """
-
 from __future__ import annotations
 
 import gzip
+import json
 import struct
 from pathlib import Path
 
 # SharedConstants.getCurrentVersion().dataVersion() for Minecraft 26.2.
 DATA_VERSION = 4903
 
-CORE_SIZE = (7, 4, 7)
-WING_SIZE = (4, 3, 5)
+CORE_SIZE = (15, 19, 15)
+FLOOR = 3
+WING_SIZE = (6, 10, 9)
 
 # Jigsaw ids. `side` is the connector name/target pair; the wing itself points at
 # `minecraft:empty` so a wing can never grow another wing (`canAttach` requires
 # source.target == target.name), and the depth of the structure stays 2.
 SIDE = "g2xmc:marker/side"
 ROOT = "g2xmc:marker/root"
-WING_CONTENT_XZ = (1, 2)
 
 TAG_INT = 3
 TAG_STRING = 8
@@ -112,7 +78,7 @@ def write_nbt(path: Path, root: dict) -> None:
     payload = bytearray(struct.pack(">b", TAG_COMPOUND))
     _write_payload(payload, TAG_STRING, "")
     _write_payload(payload, TAG_COMPOUND, root)
-    with gzip.open(path, "wb", compresslevel=9) as handle:
+    with gzip.GzipFile(filename=str(path), mode="wb", compresslevel=9, mtime=0) as handle:
         handle.write(bytes(payload))
 
 
@@ -167,6 +133,7 @@ class Builder:
 
     def put(self, x: int, y: int, z: int, name: str, nbt: dict | None = None,
             properties: dict[str, str] | None = None) -> None:
+        assert all(0 <= n < size for n, size in zip((x, y, z), self.size)), (x, y, z)
         block = {"pos": ListTag(TAG_INT, [x, y, z]), "state": self.palette.add(name, properties)}
         if nbt is not None:
             block["nbt"] = nbt
@@ -211,72 +178,162 @@ class Builder:
         }
 
 
-def build_core() -> dict:
+# The two branches turn in opposite directions around a continuous air gap.
+# Each row is (left outer, left inner, right inner, right outer, depth offset).
+FORK = [
+    (-2, -1, 1, 2, 0), (-2, -1, 1, 2, 0), (-2, -1, 1, 2, 0),
+    (-2, -1, 1, 2, 0), (-3, -1, 1, 2, 1), (-3, -2, 1, 3, 1),
+    (-3, -2, 2, 3, 1), (-4, -2, 2, 3, 1), (-4, -3, 2, 4, 1),
+    (-4, -3, 2, 4, 0), (-4, -3, 2, 3, 0), (-4, -3, 1, 2, 0),
+    (-3, -2, 1, 1, -1), (-3, -2, None, None, -1), (-2, -1, None, None, -1),
+]
+# edge masonry, broken face, buttress, signal stripe, dark ribs
+PALETTES = {
+    "": ("deepslate_tiles", "cracked_deepslate_tiles", "chiseled_deepslate", "red_nether_bricks", "smooth_basalt"),
+    "_nether": ("polished_blackstone_bricks", "cracked_polished_blackstone_bricks", "chiseled_nether_bricks",
+                "nether_wart_block", "blackstone"),
+    "_end": ("end_stone_bricks", "end_stone", "purpur_pillar", "purpur_block", "polished_blackstone"),
+}
+
+
+def mc(name: str) -> str:
+    return name if ":" in name else "minecraft:" + name
+
+
+def plinth(b: Builder, palette: tuple[str, ...]) -> None:
+    edge, broken, foot, _, rib = palette
+    w, _, d = b.size
+    for x in range(w):
+        for z in range(d):
+            rim = min(x, z, w-1-x, d-1-z)
+            # Three courses skirt the slope and keep the wing floors supported.
+            for y in range(FLOOR):
+                wall = foot if (x + z) % 4 == 0 else rib if y == 0 else edge
+                b.put(x, y, z, mc(wall if rim == 0 else "cobbled_deepslate"))
+            surface = broken if (x*5 + z*7) % 9 < 2 else edge
+            if rim == 0 and (x+z) % 3 == 0:
+                surface = foot
+            b.put(x, FLOOR, z, mc(surface))
+
+
+def build_core(suffix: str = "") -> dict:
     b = Builder(CORE_SIZE)
-    for x in range(CORE_SIZE[0]):
-        for z in range(CORE_SIZE[2]):
-            b.put(x, 0, z, BASE)
+    edge, _, foot, vein, rib = PALETTES[suffix]
+    plinth(b, PALETTES[suffix])
 
-    for y in range(1, CORE_SIZE[1]):
-        b.put(3, y, 3, PILLAR)
+    def set_at(x, y, z, name, nbt=None, props=None):
+        b.put(7 + x, FLOOR + y, 7 + z, mc(name), nbt, props)
 
-    b.put(1, 1, 5, SPAWNER)
-    b.put(5, 1, 5, SPAWNER)
-    b.put(3, 1, 6, CHEST, CHEST_NBT)
-
-    # Connectors sit one block above the platform so an attached wing keeps its
-    # floor flush with the base layer (`deltaY == 0` for a matching local Y).
-    b.jigsaw(0, 1, 3, "west_up", SIDE, SIDE, SIDE, AIR)
-    b.jigsaw(6, 1, 3, "east_up", SIDE, SIDE, SIDE, AIR)
-
-    # Anchor used by `/g2 marker` and the dev demo to assemble the same pieces
-    # worldgen does; it resolves back to the platform block so no hole is cut.
-    b.jigsaw(3, 0, 3, "up_north", ROOT, "minecraft:empty", "minecraft:empty", BASE)
-
-    b.fill_air(1, CORE_SIZE[1])
+    # Four broken obsidian paths converge on the live eye. Entry faces -Z.
+    for i in range(-7, 8):
+        set_at(i, 0, 0, "obsidian")
+        set_at(0, 0, i, "obsidian")
+        for sign in (-1, 1):
+            if abs(i) in (2, 3, 6):
+                set_at(sign, 0, i, vein)
+            set_at(i, 0, sign * (2 + abs(i)//2), "blackstone")
+            if abs(i) in (3, 4):
+                set_at(i, 0, sign, vein)
+    for dx in (-1, 1):
+        for dz in (-1, 1):
+            # Staggered broken outriggers, with space to run past all four corners.
+            for a, h in ((6, 3), (5, 2)):
+                for y in range(1, h+1):
+                    set_at(dx*a, y, dz*6, foot if y == h else edge)
+            set_at(dx*6, 4, dz*6, "polished_blackstone_slab")
+            set_at(dx*5, 1, dz*3, foot)
+            if dx != dz:
+                set_at(dx*4, 1, dz*3, edge)
+            set_at(dx*3, 1, dz*5, "polished_blackstone_slab")
+            set_at(dx*2, 1, dz*5, edge)
+    # Exposed cages at opposite approaches. Cache and firing step remain
+    # accessible regardless of the random pair of optional wings.
+    set_at(-4, 1, -2, SPAWNER)
+    set_at(4, 1, 2, SPAWNER)
+    set_at(-5, 1, 2, CHEST, CHEST_NBT, {"facing": "east"})
+    for i in range(4, 7):
+        set_at(i, 1, -2, edge)
+    set_at(6, 1, -1, "polished_blackstone_slab")
+    for sign in (-1, 1):
+        for d in (-1, 1):
+            for i in range(1, 4):
+                for y in range(1, 5-i):
+                    set_at(sign*i, y, d*2, vein if y == 4-i else rib)
+    for y, (left, li, ri, right, twist) in enumerate(FORK, 1):
+        for outer, inner, sign in ((left, li, -1), (right, ri, 1)):
+            if outer is None:
+                continue
+            depth = 1 if y <= 11 and outer != inner else 0
+            for x in range(min(outer, inner), max(outer, inner)+1):
+                for dz in range(-depth, depth+1):
+                    mat = "obsidian" if dz == 0 else rib
+                    if x == inner and y in (3, 6, 10, 13):
+                        mat = "magma_block"
+                    elif x == inner and y not in (1, 5, 9, 12, 15):
+                        mat = vein
+                    elif x == outer and y % 4 == 0:
+                        mat = "polished_blackstone"
+                    set_at(x, y, sign*twist + dz, mat)
+            if y in (4, 7, 10):
+                set_at(outer + sign, y, sign*twist, "polished_blackstone_slab")
+            if y in (5, 8, 11):
+                set_at(outer + sign, y, sign*twist, "blackstone")
+            if y == 13:
+                set_at(inner, y, 0, "obsidian")
+    set_at(0, 1, 0, BASE)
+    set_at(0, 2, 0, PILLAR, props={"lit": "true"})
+    set_at(0, 3, 0, "chiseled_polished_blackstone")
+    for z in (-1, 1):
+        set_at(0, 1, z, "polished_blackstone_slab")
+    for x, orient in ((0, "west_up"), (14, "east_up")):
+        b.jigsaw(x, FLOOR+1, 7, orient, SIDE, SIDE, SIDE, AIR)
+    b.jigsaw(7, FLOOR, 7, "up_north", ROOT, "minecraft:empty", "minecraft:empty", BASE)
+    b.fill_air(FLOOR + 1, CORE_SIZE[1])
     return b.to_nbt()
 
 
 def build_wing(content: str, content_nbt: dict | None) -> dict:
-    """A 4x3x5 alcove that opens towards the parent on its +X edge."""
     b = Builder(WING_SIZE)
-    width, _, depth = WING_SIZE
-
-    for x in range(width):
-        for z in range(depth):
-            b.put(x, 0, z, BASE)
-
-    # One-block-high parapet on the three outer sides, open towards the Marker.
-    for x in range(width):
-        for z in range(depth):
-            if x == 0 or z == 0 or z == depth - 1:
-                b.put(x, 1, z, BASE)
-
-    cx, cz = WING_CONTENT_XZ
-    b.put(cx, 1, cz, content, content_nbt)
-
-    # The wing's own connector: front faces the parent, but its target is empty
-    # so the depth-2 structure can never chain another wing onto it.
-    b.jigsaw(width - 1, 1, depth // 2, "east_up", SIDE, "minecraft:empty",
-             "minecraft:empty", AIR)
-
-    b.fill_air(1, WING_SIZE[1])
+    plinth(b, PALETTES[""])
+    for z in (0, 8):
+        for x in (0, 1, 4):
+            b.put(x, FLOOR+1, z, BASE)
+        for y in range(2, 5 if z else 3):
+            b.put(0, FLOOR+y, z, mc("blackstone"))
+        b.put(2, FLOOR+1, z, mc("polished_blackstone_slab"))
+    for z in range(2, 7):
+        b.put(0, FLOOR+1, z, BASE)
+        b.put(3, FLOOR, z, mc("blackstone"))
+    if content == CHEST:
+        for z in (2, 6):
+            for y in range(1, 4):
+                b.put(1, FLOOR+y, z, mc("polished_blackstone_bricks"))
+        for z in range(2, 7):
+            b.put(1, FLOOR+4, z, mc("deepslate_tile_slab"))
+            b.put(2, FLOOR+4, z, mc("deepslate_tile_slab"))
+    else:
+        for z in (3, 5):
+            b.put(1, FLOOR+2, z, mc("red_nether_bricks"))
+            b.put(1, FLOOR+1, z, mc("obsidian"))
+    b.put(1, FLOOR+1, 4, content, content_nbt, {"facing": "east"} if content == CHEST else None)
+    b.jigsaw(5, FLOOR+1, 4, "east_up", SIDE, "minecraft:empty", "minecraft:empty", AIR)
+    b.fill_air(FLOOR+1, WING_SIZE[1])
     return b.to_nbt()
 
 
 def main() -> None:
-    root = Path(__file__).resolve().parents[2]
-    out_dir = root / "src/main/resources/data/g2xmc/structure/marker"
-    out_dir.mkdir(parents=True, exist_ok=True)
-
-    targets = {
-        "marker.nbt": build_core(),
-        "side_spawner.nbt": build_wing(SPAWNER, None),
-        "side_cache.nbt": build_wing(CHEST, CACHE_CHEST_NBT),
-    }
-    for name, tag in targets.items():
-        write_nbt(out_dir / name, tag)
-        print(f"wrote {(out_dir / name).relative_to(root)} ({(out_dir / name).stat().st_size} bytes)")
+    data = Path(__file__).resolve().parents[2] / "src/main/resources/data/g2xmc"
+    out = data / "structure/marker"
+    pool = data / "worldgen/template_pool/marker"
+    for suffix in PALETTES:
+        name = "marker" + suffix
+        write_nbt(out / (name + ".nbt"), build_core(suffix))
+        start = json.loads((pool / "start.json").read_text(encoding="utf8"))
+        start["elements"][0]["element"]["location"] = "g2xmc:marker/" + name
+        if suffix:
+            (pool / ("start" + suffix + ".json")).write_text(json.dumps(start, indent=2)+"\n", encoding="utf8", newline="\n")
+    write_nbt(out / "side_spawner.nbt", build_wing(SPAWNER, None))
+    write_nbt(out / "side_cache.nbt", build_wing(CHEST, CACHE_CHEST_NBT))
 
 
 if __name__ == "__main__":

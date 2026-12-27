@@ -361,6 +361,10 @@ class ServerConfigTest {
 				"combat.roll.slideSpeed default must come from the shipped constant");
 		assertEquals(dev.g2xmc.combat.CombatRoll.COOLDOWN_TICKS, roll.cooldownTicks(),
 				"combat.roll.cooldownTicks default must come from the shipped constant");
+		assertEquals(dev.g2xmc.combat.CombatRoll.ROLL_TICKS, roll.rollTicks(),
+				"combat.roll.rollTicks default must come from the shipped constant");
+		assertEquals(dev.g2xmc.combat.CombatRoll.SLIDE_TICKS, roll.slideTicks(),
+				"combat.roll.slideTicks default must come from the shipped constant");
 		assertEquals(ServerConfig.Combat.DEFAULTS, ServerConfig.parse("""
 				{"combat": {}}
 				""").combat(), "a missing combat.roll section must use defaults");

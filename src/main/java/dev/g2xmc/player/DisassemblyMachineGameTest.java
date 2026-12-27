@@ -56,7 +56,7 @@ public final class DisassemblyMachineGameTest {
 	}
 
 	@GameTest(maxTicks = 60)
-	public void placedBlockRejectsNonAdminAndOpensForGamemaster(GameTestHelper helper) {
+	public void placedBlockOpensForOrdinaryPlayerAndRejectsCombatSession(GameTestHelper helper) {
 		ServerPlayer player = survivalPlayer(helper, "disassembly-block-player");
 		BlockPos relative = new BlockPos(2, 2, 2);
 		BlockPos pos = helper.absolutePos(relative);
@@ -67,44 +67,29 @@ public final class DisassemblyMachineGameTest {
 				"the workstation block must be placed in the world");
 		BlockHitResult hit = new BlockHitResult(Vec3.atCenterOf(pos), Direction.UP, pos, false);
 		try {
-			InteractionResult denied = state.useWithoutItem(helper.getLevel(), player, hit);
-			helper.assertTrue(denied == InteractionResult.FAIL,
-					"a non-admin interaction must be refused, got " + denied);
-			helper.assertTrue(player.containerMenu == player.inventoryMenu,
-					"a refused interaction must not open a menu");
-			helper.assertTrue(helper.getLevel().getBlockState(pos).is(G2Blocks.DISASSEMBLY_MACHINE),
-					"the placed block must remain after a refused interaction");
-
-			var playerList = helper.getLevel().getServer().getPlayerList();
-			var identity = player.nameAndId();
-			DisassemblyMenu openedMenu;
-			// GameTestServer's default operator permission is ALL (level 0), so grant
-			// the gamemaster level explicitly instead of relying on the default op entry.
-			playerList.op(identity, Optional.of(LevelBasedPermissionSet.GAMEMASTER), Optional.empty());
-			try {
-				helper.assertTrue(player.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER),
-						"the operator fixture must hold the gamemaster permission");
-				InteractionResult opened = state.useWithoutItem(helper.getLevel(), player, hit);
-				helper.assertTrue(opened == InteractionResult.SUCCESS_SERVER,
-						"an administrator interaction must open the workstation, got " + opened);
-				helper.assertTrue(player.containerMenu instanceof DisassemblyMenu,
-						"the server must open the real disassembly menu");
-				helper.assertTrue(player.containerMenu.stillValid(player),
-						"the opened menu must be valid for its owner");
-				openedMenu = (DisassemblyMenu) player.containerMenu;
-			} finally {
-				playerList.deop(identity);
-			}
+			InteractionResult opened = state.useWithoutItem(helper.getLevel(), player, hit);
+			helper.assertTrue(opened == InteractionResult.SUCCESS_SERVER,
+					"an ordinary player interaction must open the workstation, got " + opened);
+			helper.assertTrue(player.containerMenu instanceof DisassemblyMenu,
+					"the server must open the real disassembly menu");
+			helper.assertTrue(player.containerMenu.stillValid(player),
+					"the opened menu must be valid for its owner");
+			DisassemblyMenu openedMenu = (DisassemblyMenu) player.containerMenu;
 			var machine = helper.getBlockEntity(relative, DisassemblyMachineBlockEntity.class);
 			var input = new ItemStack(G2Items.JUNK_VALUABLE);
 			new RecycleAmount(5).setOn(input);
 			machine.setItem(0, input);
 			long balance = Profiles.get(player).scrap;
-			helper.assertFalse(openedMenu.accept(player, openedMenu.disassembleRequest(0)),
-					"revoking operator rights must invalidate pending machine clicks");
-			helper.assertTrue(!openedMenu.stillValid(player) && machine.getItem(0) == input
-							&& input.getCount() == 1 && Profiles.get(player).scrap == balance,
-					"revocation must leave machine input and player balance untouched");
+			dev.g2xmc.combat.CombatState.set(player.getUUID(), true);
+			try {
+				helper.assertFalse(openedMenu.accept(player, openedMenu.disassembleRequest(0)),
+						"entering combat must invalidate pending machine clicks");
+				helper.assertTrue(!openedMenu.stillValid(player) && machine.getItem(0) == input
+								&& input.getCount() == 1 && Profiles.get(player).scrap == balance,
+						"combat lock must leave machine input and player balance untouched");
+			} finally {
+				dev.g2xmc.combat.CombatState.clear(player.getUUID());
+			}
 			helper.assertTrue(helper.getLevel().getBlockState(pos).is(G2Blocks.DISASSEMBLY_MACHINE),
 					"the block must remain until its own removal");
 			helper.succeed();

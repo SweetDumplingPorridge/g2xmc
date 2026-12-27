@@ -140,11 +140,16 @@ public record EconomyRules(
 	 * come from the numbers: ordinary enemies roll a fractional chance for 1-3
 	 * items, elites roll 0.75, and boss-grade rows drop 1.0 for 4 or more.
 	 *
+	 * @param salvage shared catalogue ids of recyclable junk, in stable table order
 	 * @param small ordinary necromorphs
 	 * @param elite the {@code g2_elite} tag
 	 * @param boss  the {@code g2_boss} tag
 	 */
-	public record Loot(LootTier small, LootTier elite, LootTier boss) {
+	public record Loot(List<Integer> salvage, LootTier small, LootTier elite, LootTier boss) {
+		public Loot {
+			salvage = List.copyOf(salvage);
+			if (salvage.isEmpty()) throw new IllegalArgumentException("empty salvage pool");
+		}
 
 		/** The row applied to a given tier; never {@code null}. */
 		public LootTier forTier(Tier tier) {
@@ -164,12 +169,11 @@ public record EconomyRules(
 	}
 
 	/**
-	 * @param item     item dropped
 	 * @param chance   drop chance in 0..1
 	 * @param countMin minimum items per drop
 	 * @param countMax maximum items per drop
 	 */
-	public record LootTier(String item, double chance, int countMin, int countMax) {
+	public record LootTier(double chance, int countMin, int countMax) {
 	}
 
 	public EconomyRules {

@@ -1,3 +1,6 @@
 {
-  "parent": "g2xmc:item/suppressor"
+  "parent": "minecraft:item/generated",
+  "textures": {
+    "layer0": "g2xmc:item/catalogue/scroll_large"
+  }
 }

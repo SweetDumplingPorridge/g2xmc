@@ -58,12 +58,32 @@ class GearCombatChannelsTest {
 	@Test
 	void shieldEfficiencyBonusReducesWhatTheShieldCosts() {
 		double efficiency = DamagePipeline.efficiencyWithBonuses(1.25, 0.20, 0.0);
-		var result = DamagePipeline.apply(new DamagePipeline.Input(
-				10.0, efficiency, true, 0.0, 1.0, true, 0.0, 0.0, 1.0, 1.0, 0.0, 10.0), 20.0);
-		assertEquals(15.0, result.absorbedByShield(), EPSILON);
-		assertEquals(10.0, result.shieldCost(), EPSILON);
-		assertEquals(5.0, result.fleshDamage(), EPSILON);
-		assertEquals(3.5, result.healthDamage(), EPSILON);
+		var control = DamagePipeline.apply(new DamagePipeline.Input(
+				10.0, efficiency, true, 0.0, 1.0, true, 0.0, 0.0, 1.0, 1.0, 0.0, 10.0, false), 20.0);
+		assertEquals(15.0, control.absorbedByShield(), EPSILON);
+		assertEquals(10.0, control.shieldCost(), EPSILON);
+		assertEquals(5.0, control.fleshDamage(), EPSILON);
+		assertEquals(5.0, control.healthDamage(), EPSILON);
+
+		var protectedResult = DamagePipeline.apply(new DamagePipeline.Input(
+				10.0, efficiency, true, 0.0, 1.0, true, 0.0, 0.0, 1.0, 1.0, 0.0, 10.0, true), 20.0);
+		assertEquals(15.0, protectedResult.absorbedByShield(), EPSILON);
+		assertEquals(10.0, protectedResult.shieldCost(), EPSILON);
+		assertEquals(0.0, protectedResult.painAdded(), EPSILON);
+		assertEquals(0.0, protectedResult.healthDamage(), EPSILON);
+	}
+
+	@Test
+	void shieldRechargeDelayHonoursZeroAndPositiveModifiers() {
+		assertEquals(0L, CombatResources.shieldDelayTicks(0.0, -0.9, -5.0),
+				"explicit zero bypasses the 0.5 second floor and every modifier");
+		assertEquals(10L, CombatResources.shieldDelayTicks(null, 0.0, 0.0, 0.0));
+		assertEquals(20L, CombatResources.shieldDelayTicks(null, 0.0, 0.0, 1.0));
+		assertEquals(0L, CombatResources.shieldDelayTicks(0.0, 5.0, 0.0, 1.0));
+		assertEquals(100L, CombatResources.shieldDelayTicks(5.0, 0.0, 0.0));
+		assertEquals(80L, CombatResources.shieldDelayTicks(5.0, -0.2, 0.0));
+		assertEquals(10L, CombatResources.shieldDelayTicks(5.0, -0.5, -5.0),
+				"a positive delay keeps the 0.5 second floor");
 	}
 
 	@Test
@@ -74,7 +94,7 @@ class GearCombatChannelsTest {
 		assertEquals(5.0 / 1.5, result.armourConsumed(), EPSILON);
 		assertEquals(0.0, result.armourOverflow(), EPSILON);
 		assertEquals(5.0, result.fleshDamage(), EPSILON);
-		assertEquals(3.5, result.healthDamage(), EPSILON);
+		assertEquals(5.0, result.healthDamage(), EPSILON);
 	}
 
 	@Test
@@ -83,7 +103,7 @@ class GearCombatChannelsTest {
 		var result = DamagePipeline.apply(new DamagePipeline.Input(
 				0.0, 1.0, true, 0.0, 1.0, true, 0.0, 0.0, 1.0, efficiency, 0.0, 10.0), 10.0);
 		assertEquals(10.0 / 1.3, result.fleshDamage(), EPSILON);
-		assertEquals(10.0 / 1.3 * 0.7, result.healthDamage(), 1e-9);
+		assertEquals(10.0 / 1.3, result.healthDamage(), 1e-9);
 	}
 
 	@Test
@@ -93,7 +113,7 @@ class GearCombatChannelsTest {
 		double stabbed = DamagePipeline.apply(new DamagePipeline.Input(
 				0.0, 1.0, true, 0.0, 1.0, true, 0.0, 0.0, 1.0, 1.0, 0.0, 10.0),
 				10.0 * DamagePipeline.damageTakenMultiplier(0.5)).healthDamage();
-		assertEquals(7.0, normal, EPSILON);
-		assertEquals(10.5, stabbed, 1e-9);
+		assertEquals(10.0, normal, EPSILON);
+		assertEquals(15.0, stabbed, 1e-9);
 	}
 }

@@ -1,5 +1,20 @@
 {
-	"variants": {
-		"": { "model": "g2xmc:block/ammo_press" }
-	}
+  "variants": {
+    "facing=north": {
+      "model": "g2xmc:block/disassembly_machine",
+      "y": 0
+    },
+    "facing=east": {
+      "model": "g2xmc:block/disassembly_machine",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "g2xmc:block/disassembly_machine",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "g2xmc:block/disassembly_machine",
+      "y": 270
+    }
+  }
 }

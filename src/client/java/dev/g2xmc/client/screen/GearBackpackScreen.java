@@ -1,6 +1,7 @@
 package dev.g2xmc.client.screen;
 
 import dev.g2xmc.equipment.GearBackpackMenu;
+import dev.g2xmc.player.BackpackStorage;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.input.MouseButtonEvent;
@@ -12,6 +13,7 @@ public final class GearBackpackScreen extends AbstractContainerScreen<GearBackpa
 	private static final int INK = 0xFFF4EFE5;
 	private static final int SUB = 0xFFBAC4C4;
 	private static final int AMBER = 0xFFFFB856;
+	private static final int WARNING = 0xFFFF9983;
 	private static final int FACE = 0xF5151B20;
 	private static final int TRACK = 0xFF384349;
 	private static final int INNER = 0xFF20282D;
@@ -29,14 +31,19 @@ public final class GearBackpackScreen extends AbstractContainerScreen<GearBackpa
 	}
 
 	private void frame(GuiGraphicsExtractor g, int x, int y) {
-		g.fill(x - 1, y - 1, x + 17, y + 17, TRACK);
-		g.fill(x, y, x + 16, y + 16, INNER);
+		StationArt.cell(g, x, y, TRACK);
 	}
 
 	private void drawPanel(GuiGraphicsExtractor g) {
 		int px = panelX();
 		int py = panelY();
-		g.fill(0, 0, width, height, 0x8E060B10);
+		StationArt.backdrop(g, width, height);
+		if (px > 96) {
+			StationArt.title(g, font, "02  /  STORAGE", "扩展背包", px - 90, py + 6, 86);
+			g.text(font, "容量   " + menu.capacity(), px - 84, py + 43, AMBER, false);
+			g.text(font, "左键   取回", px - 84, py + 68, INK, false);
+			g.text(font, "右键   存入", px - 84, py + 83, INK, false);
+		}
 		g.fill(px, py, px + GearBackpackMenu.PANEL_W, py + GearBackpackMenu.PANEL_H, FACE);
 		g.fill(px, py, px + 3, py + 14, AMBER);
 		g.fill(px + 8, py + 16, px + GearBackpackMenu.PANEL_W - 8, py + 17, TRACK);
@@ -127,12 +134,41 @@ public final class GearBackpackScreen extends AbstractContainerScreen<GearBackpa
 		g.text(font, title, px + 8, py + 5, INK, false);
 		int lx = mouseX - px;
 		int ly = mouseY - py;
-		String hint = storageSlotAt(lx, ly) >= 0 ? Component.translatable("menu.g2xmc.extra.take").getString()
-				: playerSlotAt(lx, ly) >= 0 ? Component.translatable("menu.g2xmc.extra.store").getString()
-				: "";
+		Component outcome = outcomeText();
+		Component status;
+		int color;
+		if (outcome != null) {
+			status = outcome;
+			color = WARNING;
+		} else {
+			status = Component.literal(
+					storageSlotAt(lx, ly) >= 0
+							? Component.translatable("menu.g2xmc.extra.take").getString()
+							: playerSlotAt(lx, ly) >= 0
+									? Component.translatable("menu.g2xmc.extra.store").getString()
+									: "");
+			color = SUB;
+		}
 		int available = GearBackpackMenu.PANEL_W - 16 - font.width(title) - 6;
-		String clipped = clip(Component.literal(hint), available);
-		g.text(font, clipped, px + GearBackpackMenu.PANEL_W - 8 - font.width(clipped), py + 5, SUB, false);
+		String clipped = clip(status, available);
+		g.text(font, clipped, px + GearBackpackMenu.PANEL_W - 8 - font.width(clipped), py + 5, color, false);
+	}
+
+	private Component outcomeText() {
+		int code = menu.outcomeCode();
+		BackpackStorage.Outcome[] outcomes = BackpackStorage.Outcome.values();
+		if (code <= 0 || code > outcomes.length) {
+			return null;
+		}
+		return switch (outcomes[code - 1]) {
+			case NO_CAPACITY -> Component.translatable("menu.g2xmc.gear_backpack.no_capacity");
+			case NO_ROOM -> Component.translatable("menu.g2xmc.gear_backpack.no_room");
+			case INVENTORY_FULL -> Component.translatable("menu.g2xmc.combat_backpack.pickup.inventory_full");
+			case LOCKED_IN_COMBAT -> Component.translatable("menu.g2xmc.gear_backpack.combat");
+			case EMPTY_SOURCE, EMPTY_STORAGE -> Component.translatable("menu.g2xmc.gear_backpack.empty");
+			case INVALID_SLOT, INVALID_SOURCE, NO_PLAYER -> Component.translatable("menu.g2xmc.gear_backpack.invalid");
+			case STORED, WITHDRAWN -> null;
+		};
 	}
 
 	@Override

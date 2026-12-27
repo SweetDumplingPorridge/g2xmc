@@ -10,7 +10,7 @@ import dev.g2xmc.player.Economy;
 import dev.g2xmc.player.Profiles;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.server.permissions.Permissions;
+
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -124,8 +124,7 @@ public final class AttachmentMarket {
 	}
 
 	private static Result purchase(ServerPlayer player, Offer offer) {
-		if (player == null
-				|| !player.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER)) {
+		if (player == null || !AttachmentNetwork.entryEnabled()) {
 			return refused(Outcome.NOT_ALLOWED, offer);
 		}
 		Item item = AttachmentItems.item(Attachments.byId(offer.itemId()));

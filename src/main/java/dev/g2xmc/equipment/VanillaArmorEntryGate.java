@@ -4,11 +4,16 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
 
 /**
- * Admin trial policy for vanilla inventory armor entries.
+ * Shared vanilla inventory armor entry policy.
  *
- * <p>The logical server never reads the client-synced value. A missing or forged
- * client state can only affect client-side interaction prediction; the server
- * still applies its own operator check.
+ * <p>Every living non-spectator player manages armor through the 12-slot
+ * equipment menu, so the four vanilla inventory armor entries are read-only and
+ * direct right-click equipping is refused. This prevents wearing a second copy
+ * of one armor piece alongside the shared menu slots.
+ *
+ * <p>The logical server never reads the client-synced value. A missing or
+ * forged client state can only affect client-side interaction prediction; the
+ * server still applies its own lock check.
  */
 public final class VanillaArmorEntryGate {
 	private static volatile boolean clientLocked;
@@ -17,12 +22,12 @@ public final class VanillaArmorEntryGate {
 	}
 
 	public static boolean trialForServer(ServerPlayer player) {
-		return dev.g2xmc.command.G2Permissions.admin(player.createCommandSourceStack());
+		return player != null && player.isAlive() && !player.isSpectator();
 	}
 
-	public static boolean shouldBlock(boolean logicalServer, boolean operator, boolean syncedClientLock) {
+	public static boolean shouldBlock(boolean logicalServer, boolean lockedForPlayer, boolean syncedClientLock) {
 		if (logicalServer) {
-			return operator;
+			return lockedForPlayer;
 		}
 		return syncedClientLock;
 	}

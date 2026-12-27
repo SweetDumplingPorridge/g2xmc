@@ -102,12 +102,24 @@ public final class EmergencySlot {
 		return DataResult.success(state);
 	}
 
-	private static State state(ServerPlayer player) {
+	private static void syncCount(ServerPlayer player) {
+		if (dev.g2xmc.combat.CombatState.isActive(player.getUUID())) {
+			dev.g2xmc.net.WeaponHudPayload.sendIfChanged(player, true);
+		}
+	}
+
+	static State state(ServerPlayer player) {
 		if (player == null) {
 			return State.empty();
 		}
 		State state = player.getAttached(ATTACHMENT);
 		return state == null ? State.empty() : state;
+	}
+
+	// Do not revive a stale treatment request when restoring a different character.
+	static void restore(ServerPlayer player, State saved) {
+		long version = Math.max(saved.version, version(player));
+		player.setAttached(ATTACHMENT, new State(saved.stack, nextVersion(version)));
 	}
 
 	private static boolean canWrite(State current) {
@@ -205,6 +217,7 @@ public final class EmergencySlot {
 		}
 		inventory.setItem(inventoryIndex, outgoing);
 		player.setAttached(ATTACHMENT, new State(incoming, nextVersion(current.version)));
+		syncCount(player);
 		return true;
 	}
 
@@ -229,6 +242,7 @@ public final class EmergencySlot {
 			}
 			inventory.setItem(i, ItemStack.EMPTY);
 			player.setAttached(ATTACHMENT, new State(candidate, nextVersion(current.version)));
+			syncCount(player);
 			return true;
 		}
 		return false;
@@ -260,6 +274,16 @@ public final class EmergencySlot {
 			return false;
 		}
 		player.setAttached(ATTACHMENT, new State(next, nextVersion(current.version)));
+		syncCount(player);
+		return true;
+	}
+
+	/** Drop without auto-refilling during the inventory draw. */
+	public static boolean dropForRecall(ServerPlayer player, java.util.function.Predicate<ItemStack> drop) {
+		State before = state(player);
+		if (before.stack.isEmpty() || !canWrite(before) || !drop.test(before.stack())) return false;
+		player.setAttached(ATTACHMENT, new State(ItemStack.EMPTY, nextVersion(before.version)));
+		syncCount(player);
 		return true;
 	}
 

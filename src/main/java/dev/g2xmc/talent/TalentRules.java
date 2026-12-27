@@ -7,7 +7,7 @@ package dev.g2xmc.talent;
  * <ul>
  *   <li>4 categories x 11 layers, 3 nodes per layer;</li>
  *   <li>each level costs 1 point, up to {@code max_level} (3);</li>
- *   <li>layer N is reachable once the category has spent at least as many points
+ *   <li>layer N is reachable once earlier rows have at least as many points
  *       as the layers below it demand;</li>
  *   <li>spending 51 points in one category auto-grants that category's layer-11
  *       node.</li>
@@ -77,6 +77,7 @@ public final class TalentRules {
 		AUTO_NODE,
 		NO_POINTS,
 		LAYER_LOCKED,
+		ROW_LIMIT,
 		PREREQUISITE
 	}
 

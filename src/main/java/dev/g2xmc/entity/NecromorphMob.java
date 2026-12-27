@@ -10,4 +10,10 @@ public interface NecromorphMob {
 	 * {@code Mob#targetSelector} is only reachable from a {@code Mob} subclass.
 	 */
 	void releaseTargetGoals();
+
+	/** A single synced game time per committed attack. Never restored from a save. */
+	interface Striker extends NecromorphMob {
+		long strikeStart();
+		void strikeStart(long time);
+	}
 }

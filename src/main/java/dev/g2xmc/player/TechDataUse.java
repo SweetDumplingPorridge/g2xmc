@@ -3,7 +3,7 @@ package dev.g2xmc.player;
 import dev.g2xmc.registry.G2Blocks;
 import dev.g2xmc.combat.CombatState;
 import dev.g2xmc.combat.Downed;
-import dev.g2xmc.command.G2Permissions;
+
 import dev.g2xmc.data.EconomyRules;
 import dev.g2xmc.data.TechDataRules;
 import dev.g2xmc.registry.G2Items;
@@ -52,9 +52,7 @@ public final class TechDataUse {
 		if (reward < MIN_REWARD || reward > MAX_REWARD) {
 			return refuse(serverPlayer, "技术资料奖励配置越界");
 		}
-		if (!G2Permissions.admin(serverPlayer.createCommandSourceStack())) {
-			return refuse(serverPlayer, "仅管理员可试验使用技术资料");
-		}
+
 		if (!serverPlayer.isAlive() || serverPlayer.isSpectator() || Downed.isDowned(serverPlayer)
 				|| CombatState.isActive(serverPlayer.getUUID())) {
 			return refuse(serverPlayer, "战斗中不可使用技术资料");

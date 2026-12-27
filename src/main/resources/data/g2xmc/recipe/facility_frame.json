@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "ISI",
+    "SCS",
+    "ISI"
+  ],
+  "key": {
+    "I": "minecraft:iron_ingot",
+    "S": "minecraft:stick",
+    "C": "minecraft:crafting_table"
+  },
+  "result": {
+    "id": "g2xmc:facility_frame",
+    "count": 1
+  }
+}

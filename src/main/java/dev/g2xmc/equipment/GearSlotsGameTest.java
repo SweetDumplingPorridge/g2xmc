@@ -2,6 +2,7 @@ package dev.g2xmc.equipment;
 
 import java.util.List;
 
+import dev.g2xmc.G2xmc;
 import dev.g2xmc.character.CharacterSwitch;
 import dev.g2xmc.data.GameplayData;
 import dev.g2xmc.player.PlayerProfile;
@@ -9,6 +10,7 @@ import dev.g2xmc.player.Profiles;
 import dev.g2xmc.registry.G2Components;
 import dev.g2xmc.registry.G2Items;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtOps;
@@ -129,8 +131,12 @@ public final class GearSlotsGameTest {
 				"a stack of two must be rejected");
 		helper.assertFalse(GearSlots.accepts(GearSlots.GLOVES, new ItemStack(Items.STONE)),
 				"non-catalogue item must be rejected");
-		helper.assertFalse(GearSlots.accepts(GearSlots.GLOVES, new ItemStack(G2Items.LIGHT_PISTOL)),
-				"registered non-catalogue gun must be rejected");
+		helper.assertFalse(GearSlots.accepts(GearSlots.GLOVES, new ItemStack(G2Items.AMMO_LIGHT)),
+				"registered non-catalogue non-equipment item must be rejected");
+		for (String weaponId : GameplayData.weapons().keySet()) {
+			helper.assertFalse(BuiltInRegistries.ITEM.containsKey(G2xmc.id(weaponId)),
+					"gun " + weaponId + " must not be registered as a vanilla item");
+		}
 		helper.succeed();
 	}
 
@@ -292,6 +298,11 @@ public final class GearSlotsGameTest {
 					"character switch must succeed");
 			helper.assertTrue("mmj".equals(Profiles.get(first).active),
 					"fixture active character must be mmj");
+			helper.assertTrue(GearSlots.get(first).stack(GearSlots.GLOVES).isEmpty()
+							&& GearSlots.get(first).stack(GearSlots.PAINT).isEmpty(),
+					"Momiji must not inherit the first character's gloves or paint");
+			helper.assertTrue(CharacterSwitch.switchTo(first, "aya", true)
+							== CharacterSwitch.Result.SWITCHED, "switch back to inspect the original gear");
 			helper.assertTrue(GearSlots.get(first).stack(GearSlots.GLOVES)
 							.is(real(helper, 1).getItem())
 							&& GearSlots.get(first).stack(GearSlots.PAINT)

@@ -30,16 +30,11 @@
 
 ## 1. 最高优先级硬约束（违反即停）
 
-### 1.1 许可与归属（本次已改动）
+### 1.1 许可与归属（2026-12-28）
 
-- 本仓库从 2026-12-20 起使用 **MIT + NO CLAUDE License (MITNC-1.0)**：
-  - 根 `LICENSE` 已替换为 MITNC-1.0 完整条款，版权行 `Copyright (c) 2026 G2xMC`；
-  - `fabric.mod.json` 的 `license` 为 `LicenseRef-MITNC-1.0`；
-  - `README.md` 有新许可声明与 badge；
-  - 第三方声明移到 `THIRD_PARTY_NOTICES.md`，**不要删除或覆盖**。
-- 核心限制：**禁止 Anthropic, PBC、其关联公司、人员、代理、Claude 及相关模型/产品/训练与评估自动化管线使用本 Work**；具体定义见 `LICENSE` §2（Excluded Party）。
-- 不要把它称为 OSI 开源/自由软件；MITNC 是 source-available 且带 Excluded Party 限制。
-- 不要更换、弱化或删掉 LICENSE 的 NO CLAUDE EXCLUSION；新增文件/子项目也继承同一许可和 NOTICE/FLOW-DOWN。
+- 从 Beta 1 起，本项目自有内容采用 **MIT + No Capture License (MITNC-1.1)**，属于源码可见许可。完整条款及排除范围见根目录 `LICENSE`。
+- `fabric.mod.json` 使用 `LicenseRef-MITNC-1.1`。使用[上游 v1.1 正文](https://github.com/the-shop/mitnc/blob/v1.1/LICENSE)，保留项目版权行。
+- 发行包保留许可全文、版权与 `THIRD_PARTY_NOTICES.md`，第三方材料各循其原有条款。
 - 遵守原作品授权边界：
   - 不使用原作的像素、字体、模型、音频、原图等未授权素材；
   - 原作数据/图标只作重绘参考；`docs/PLAN.md` 决策 8 允许占位图；

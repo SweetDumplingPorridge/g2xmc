@@ -21,6 +21,8 @@ import com.mojang.serialization.codecs.RecordCodecBuilder;
  * build adds, and dropping it would silently delete a character's progress.
  */
 public final class CharacterState {
+	// The active character has no second inventory here. Its live slots are authoritative.
+	java.util.Optional<CharacterInventory> stowed = java.util.Optional.empty();
 	public int level = 1;
 	public double exp;
 	public int skillPoints;
@@ -35,7 +37,7 @@ public final class CharacterState {
 	 */
 	public final Map<String, Integer> talents = new HashMap<>();
 	/**
-	 * Points actually paid to unlock each skill, keyed by skill id.
+	 * Points actually paid per skill. Zero records a free camp unlock.
 	 *
 	 * <p>Recorded instead of recomputed from the definition table: the refund path
 	 * used to read {@code skillPointCost} from the <em>current</em> data, so a data
@@ -50,7 +52,7 @@ public final class CharacterState {
 
 	/** Field names this build's codec emits; anything else is preserved verbatim. */
 	public static final Set<String> FIELDS = Set.of("level", "exp", "skill_points", "state_points", "stats",
-			"skills", "talents", "paid");
+			"skills", "talents", "paid", "stowed");
 
 	private static final Codec<CharacterState> RECORD = RecordCodecBuilder.<CharacterState>create(instance -> instance.group(
 			Codec.INT.optionalFieldOf("level", 1).forGetter(s -> s.level),
@@ -60,7 +62,8 @@ public final class CharacterState {
 			Codec.unboundedMap(Codec.STRING, Codec.INT).optionalFieldOf("stats", Map.of()).forGetter(s -> s.stats),
 			Codec.unboundedMap(Codec.STRING, Codec.INT).optionalFieldOf("skills", Map.of()).forGetter(s -> s.skills),
 			Codec.unboundedMap(Codec.STRING, Codec.INT).optionalFieldOf("talents", Map.of()).forGetter(s -> s.talents),
-			Codec.unboundedMap(Codec.STRING, Codec.INT).optionalFieldOf("paid", Map.of()).forGetter(s -> s.paid)
+			Codec.unboundedMap(Codec.STRING, Codec.INT).optionalFieldOf("paid", Map.of()).forGetter(s -> s.paid),
+			Codec.lazyInitialized(() -> CharacterInventory.CODEC).optionalFieldOf("stowed").forGetter(s -> s.stowed)
 	).apply(instance, CharacterState::fromCodec));
 
 	public static final Codec<CharacterState> CODEC = SchemaCompat.preservingUnknown(RECORD, FIELDS,
@@ -68,8 +71,9 @@ public final class CharacterState {
 
 	private static CharacterState fromCodec(int level, double exp, int skillPoints, int statePoints,
 			Map<String, Integer> stats, Map<String, Integer> skills, Map<String, Integer> talents,
-			Map<String, Integer> paid) {
+			Map<String, Integer> paid, java.util.Optional<CharacterInventory> stowed) {
 		CharacterState state = new CharacterState();
+		state.stowed = stowed;
 		state.level = level;
 		state.exp = exp;
 		state.skillPoints = skillPoints;
@@ -108,6 +112,7 @@ public final class CharacterState {
 
 	public CharacterState copy() {
 		CharacterState state = new CharacterState();
+		state.stowed = stowed;
 		state.level = level;
 		state.exp = exp;
 		state.skillPoints = skillPoints;

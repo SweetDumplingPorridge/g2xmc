@@ -61,7 +61,8 @@ public final class CharacterPassives {
 
 	/** Whether a low-health negative effect must be skipped for this player. */
 	public static boolean immuneToLowHealthDebuff(Player player) {
-		return active(player, RES);
+		return active(player, RES) || player instanceof ServerPlayer server
+				&& dev.g2xmc.talent.TalentActions.desperate(server);
 	}
 
 	/**

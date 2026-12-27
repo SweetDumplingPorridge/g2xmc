@@ -19,5 +19,13 @@
   "maxBonus": 0.5,
   "negativeChance": 0.125,
   "primaryPoints": 1.0,
-  "secondaryPoints": 1.0
+  "secondaryPoints": 1.0,
+  "generators": {
+    "296": { "breakProtection": true, "rechargeDelaySeconds": null },
+    "297": { "breakProtection": true, "rechargeDelaySeconds": null },
+    "298": { "breakProtection": true, "rechargeDelaySeconds": null },
+    "299": { "breakProtection": true, "rechargeDelaySeconds": null },
+    "300": { "breakProtection": true, "rechargeDelaySeconds": null },
+    "301": { "breakProtection": true, "rechargeDelaySeconds": null }
+  }
 }

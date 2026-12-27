@@ -27,6 +27,7 @@ public final class CombatNetwork {
 			return;
 		}
 		if (dev.g2xmc.skill.YukKit.restricted(player)
+				&& !(payload.action() == CombatActionPayload.AIM && payload.slot() == 0)
 				&& payload.action() != CombatActionPayload.TOGGLE
 				&& payload.action() != CombatActionPayload.FIRE && payload.action() != CombatActionPayload.MELEE) {
 			return;
@@ -41,19 +42,12 @@ public final class CombatNetwork {
 				WeaponSlots.fire(player, slot);
 			}
 			// Reloading: allowed while downed, or the sidearm runs dry for good.
-			case CombatActionPayload.RELOAD -> {
-				if (!ActionGate.canReload(player) || !CombatState.isActive(player.getUUID())
-						|| slot < 0 || !WeaponSwap.canFire(player, slot)
-						|| (Downed.isDowned(player) && WeaponLoadout.isMain(slot))) {
-					return;
-				}
-				WeaponSlots.reload(player, slot);
-			}
+			case CombatActionPayload.RELOAD -> WeaponSwap.beginReload(player, slot);
 			// ADS is the one part of firing the design denies while downed.
 			case CombatActionPayload.AIM -> {
 				// Ten's right click draws a sidearm. It never raises the sights.
 				boolean draw = slot == 1 && ShootingPassives.selectsSidearmOnAim(player);
-				if (draw ? ActionGate.canSelectSlot(player, WeaponLoadout.SIDEARM) : ActionGate.canAim(player)) {
+				if (slot == 0 || (draw ? ActionGate.canSelectSlot(player, WeaponLoadout.SIDEARM) : ActionGate.canAim(player))) {
 					WeaponSlots.aim(player, slot != 0);
 				}
 			}
@@ -62,11 +56,6 @@ public final class CombatNetwork {
 			case CombatActionPayload.TOGGLE -> {
 				if (ActionGate.canAct(player)) {
 					WeaponSlots.toggleCombat(player);
-				}
-			}
-			case CombatActionPayload.ASSIGN_HELD -> {
-				if (ActionGate.canAct(player)) {
-					WeaponSlots.assignHeld(player, slot);
 				}
 			}
 			// Sheathing is a stance change, so it belongs with the normal-mode
@@ -95,6 +84,12 @@ public final class CombatNetwork {
 			case CombatActionPayload.CYCLE -> WeaponSwap.cycle(player, slot < 0);
 			case CombatActionPayload.MEDICINE -> {
 				if (slot == 0 && CombatHandPolicy.isManagedPlayer(player)) EmergencyTreatment.start(player);
+			}
+			case CombatActionPayload.VAULT -> {
+				if (slot == 0 && CombatHandPolicy.isManagedPlayer(player)) TacticalVault.request(player);
+			}
+			case CombatActionPayload.SEARCH -> {
+				if (slot == 0) CombatContainerPolicy.search(player);
 			}
 			case CombatActionPayload.FOOD -> {
 				if (slot == 0 && CombatHandPolicy.isManagedPlayer(player)) CombatEating.startFood(player);

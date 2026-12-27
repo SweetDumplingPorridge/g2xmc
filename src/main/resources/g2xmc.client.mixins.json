@@ -5,9 +5,17 @@
   "client": [
     "ContainerScreenAccess",
     "LocalPlayerMixin",
+    "LocalPlayerVaultMixin",
     "KeyboardInputMixin",
     "KeyboardHandlerMixin",
-    "MinecraftMixin"
+    "MinecraftMixin",
+    "ShoulderCameraMixin",
+    "ViewOptionsMixin",
+    "CombatHandsMixin",
+    "CombatAvatarMixin",
+    "CombatPoseMixin",
+    "FlashlightEmissionMixin",
+    "FlashLightMixin"
   ],
   "injectors": {
     "defaultRequire": 1

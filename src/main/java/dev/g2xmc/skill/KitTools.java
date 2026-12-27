@@ -45,6 +45,11 @@ public final class KitTools {
 		return CombatResources.spendStamina(player, raw * tune("staminaScale", 0.1));
 	}
 
+	static void noise(ServerPlayer player, double loudness) {
+		dev.g2xmc.noise.NoiseBus.emit((net.minecraft.server.level.ServerLevel) player.level(),
+				dev.g2xmc.noise.NoiseEvent.ofPlayer(player, dev.g2xmc.noise.NoiseKind.SKILL, loudness));
+	}
+
 	public static void heal(ServerPlayer player, double amount) {
 		if (player.isAlive() && amount > 0 && Double.isFinite(amount)) {
 			player.heal((float) amount);
@@ -59,7 +64,14 @@ public final class KitTools {
 	public static float damage(ServerPlayer player, double raw, boolean ultimate) {
 		float base = (float) (raw * tune("damageScale", 0.01));
 		var channels = SkillChannels.of(player);
-		return ultimate ? channels.ultimateDamage(base) : channels.damage(base);
+		if (ultimate) return channels.ultimateDamage(base);
+		float active = channels.damage(base);
+		return dev.g2xmc.talent.TalentActions.rank(player, 111) > 0 ? active * .7f : active;
+	}
+
+	/** Passive triggers and regular photographs scale with skill stats but have no Q cooldown trade. */
+	public static float passiveDamage(ServerPlayer player, double raw) {
+		return SkillChannels.of(player).damage((float) (raw * tune("damageScale", 0.01)));
 	}
 
 	public static boolean front(ServerPlayer player, LivingEntity target, double minCos) {

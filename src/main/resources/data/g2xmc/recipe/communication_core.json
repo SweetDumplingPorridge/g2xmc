@@ -1,0 +1,14 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "minecraft:nether_star",
+    "minecraft:lightning_rod",
+    "minecraft:shulker_shell",
+    "minecraft:redstone"
+  ],
+  "result": {
+    "id": "g2xmc:communication_core",
+    "count": 1
+  }
+}

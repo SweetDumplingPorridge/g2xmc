@@ -138,6 +138,10 @@ public abstract class InventoryMixin {
 
 	@Inject(method = "dropAll()V", at = @At("HEAD"))
 	private void g2$bumpDropAll(CallbackInfo ci) {
+		// AFTER_DEATH is too late to retain the original stacks. Use the existing vanilla drop hook.
+		if (self().player instanceof ServerPlayer player && player.isDeadOrDying()) {
+			dev.g2xmc.talent.TalentInventory.protect(player);
+		}
 		g2$bumpAll();
 	}
 
