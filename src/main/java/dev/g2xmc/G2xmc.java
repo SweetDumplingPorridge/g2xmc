@@ -46,6 +46,7 @@ public final class G2xmc implements ModInitializer {
 		dev.g2xmc.data.GameplayData.init();
 		G2Components.init();
 		dev.g2xmc.combat.SlidePose.init();
+		dev.g2xmc.combat.Downed.init();
 		dev.g2xmc.skill.SkillTimers.init();
 		dev.g2xmc.talent.TalentActions.init();
 		G2Items.init();
@@ -292,6 +293,7 @@ public final class G2xmc implements ModInitializer {
 					}
 				}
 			}
+			java.util.List<net.minecraft.server.level.ServerPlayer> expired = null;
 			// Combat pools (stamina/shield/pain) advance every tick, but only for
 			// players actually in combat mode: outside it the bars are inert.
 			for (var level : server.getAllLevels()) {
@@ -310,7 +312,8 @@ public final class G2xmc implements ModInitializer {
 							// A downed player is stable: the pain drain must not finish them
 							// off while the revive window is open.
 							if (dev.g2xmc.combat.Downed.tick(player)) {
-								dev.g2xmc.combat.Downed.kill(player);
+								if (expired == null) expired = new java.util.ArrayList<>();
+								expired.add(player);
 							}
 						} else {
 							dev.g2xmc.combat.CombatRoll.tick(player);
@@ -328,6 +331,7 @@ public final class G2xmc implements ModInitializer {
 					}
 				}
 			}
+			if (expired != null) expired.forEach(dev.g2xmc.combat.Downed::expire);
 			if (server.getTickCount() % 10 == 0) {
 				BossBars.tick();
 			}

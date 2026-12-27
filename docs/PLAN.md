@@ -6,7 +6,7 @@
 
 **Single-player retest D199–D202.** See [commands](test-commands.md), [combat and progression](character-combat.md) and [visual references](ui-reference.md). Each character keeps their allocations. Ascension continues at level 100. The combat camera and HUD use the same skill phase, with a separate countdown for timed buffs. Reference footage demonstrates endgame gear and does not set baseline damage, costs or duration.
 
-**Demo revisions D197–D198.** After the first camp visit Q unlocks for each character and G advances at character levels 30, 60 and 90. Skill cinematics temporarily use the shoulder view. Ten's ultimate restores the original view after its brief protected opening. The [playtest changes](demo-retest.md) supersede earlier descriptions of manual skill purchases, vault input, range, motion and combat views.
+**Demo revisions D197–D198.** The first camp visit unlocks Q. Under D203 and D212, G advances at 30, 60 and 90 points spent in the first 3, 6 and 9 skill tiers respectively. Skill cinematics temporarily use the shoulder view. Ten's ultimate restores the original view after its brief protected opening. The [playtest changes](demo-retest.md) supersede earlier descriptions of manual skill purchases, vault input, range, motion and combat views.
 
 **World lifecycle (owner, 2026-12-22).** Install before world creation. Adding the mod to an existing world and migrating older versions are outside the supported scope. Verify persistence, recovery and item integrity on worlds created with the same build. This supersedes earlier compatibility goals.
 
@@ -676,6 +676,11 @@ combat.resources under D107, 2026-12-16; combat.damage under D108, 2026-12-16; c
     `combat.downed.timeoutTicks` (default 200 tick, 1–1200),
     `combat.downed.reviveHealthFraction` (default 0.20, 0.0–1.0),
     `combat.downed.allyRadius` (default 8.0 blocks, 0.0–64.0),
+    `combat.downed.itemLossRate` (D216, default 0.50 per eligible stack, 0.0–1.0).
+    A standing teammate in range resets the timer. Expiry recalls to the nearest safe
+    active camp in the original dimension, then the Overworld, at 1 HP. Drops stay
+    in the original dimension. Personal respawn binding is separate from recall.
+    See [the terminal guide](工作站使用说明.md#倒地召回与重生点).
     `combat.session.reentryCooldownTicks` (default 600 tick, 0–2400, 0 = off),
     `combat.session.exitRegenWindowTicks` (default 200 tick, 0–1200, 0 = off).
     Defaults come from the existing public constants on `Downed`/`CombatSession`;

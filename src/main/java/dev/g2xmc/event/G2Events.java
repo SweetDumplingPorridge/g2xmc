@@ -83,10 +83,9 @@ public final class G2Events {
 			// attributes, records the fingerprint and sends both snapshots.
 			dev.g2xmc.player.Progression.publish(player);
 			dev.g2xmc.block.CommissionBoard.sync(player);
-			// Combat mode is session state: a fresh connection always starts out of
-			// it, and the client needs the (empty) weapon slots to render the HUD.
+			// Only a pending rescue survives closing the world during combat.
 			dev.g2xmc.combat.CombatState.set(player.getUUID(), false);
-			dev.g2xmc.net.CombatSyncPayload.send(player);
+			if (!dev.g2xmc.combat.Downed.resume(player)) dev.g2xmc.net.CombatSyncPayload.send(player);
 			// Server cooldowns survive a relog; the client mirror does not.
 			dev.g2xmc.skill.SkillExecutor.syncCooldowns(player);
 

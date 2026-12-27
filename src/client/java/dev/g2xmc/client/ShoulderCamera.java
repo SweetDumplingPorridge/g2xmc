@@ -73,10 +73,12 @@ public final class ShoulderCamera {
 		lastFrame = now;
 		Vec3 eye = camera.position();
 		Vec3 look = new Vec3(camera.forwardVector());
-		double desired = skill ? 3.45 : ClientCombat.isAiming() ? 1.42 : 2.85;
-		offset += ((left ? .72 : -.72) - offset) * step;
+		boolean downed = player.hasAttached(dev.g2xmc.combat.Downed.WINDOW);
+		double desired = downed ? 3.25 : skill ? 3.45 : ClientCombat.isAiming() ? 1.42 : 2.85;
+		double shoulder = downed ? 1.88 : .72;
+		offset += ((left ? shoulder : -shoulder) - offset) * step;
 		Vec3 side = new Vec3(camera.leftVector()).scale(offset);
-		Vec3 back = look.scale(-desired).add(0, .12, 0);
+		Vec3 back = look.scale(-desired).add(0, downed ? .62 : .12, 0);
 		Vec3 delta = back.add(side);
 		double free = clearFraction(player, eye, delta);
 		// If just the shoulder is obstructed, centre the camera rather than passing through a corner.

@@ -19,7 +19,16 @@ abstract class CombatHandsMixin {
 			int light, CallbackInfo ci) {
 		var frame = MotionView.frame(player.getId(), partial);
 		if (frame == null) return;
+		var window = player.getAttached(dev.g2xmc.combat.Downed.WINDOW);
+		if (window != null) {
+			pose.pushPose();
+			float age = player.level().getGameTime() - window.fallen() + partial;
+			float fall = Math.clamp(age / 9, 0f, 1f);
+			pose.translate(-.04 * fall, -.06 * fall - .12 * Math.sin(Math.PI * fall), 0);
+			pose.mulPose(com.mojang.math.Axis.ZP.rotationDegrees(fall * (11 + 2 * (float) Math.sin(age * .22))));
+		}
 		CombatHands.submit((ItemInHandRenderer) (Object) this, frame, player, pose, collector, light);
+		if (window != null) pose.popPose();
 		ci.cancel();
 	}
 }

@@ -278,6 +278,15 @@ public final class EmergencySlot {
 		return true;
 	}
 
+	/** Drop without auto-refilling during the inventory draw. */
+	public static boolean dropForRecall(ServerPlayer player, java.util.function.Predicate<ItemStack> drop) {
+		State before = state(player);
+		if (before.stack.isEmpty() || !canWrite(before) || !drop.test(before.stack())) return false;
+		player.setAttached(ATTACHMENT, new State(ItemStack.EMPTY, nextVersion(before.version)));
+		syncCount(player);
+		return true;
+	}
+
 	/**
 	 * Death hook. Without keepInventory the stack is dropped exactly as a
 	 * vanilla inventory stack would be and the slot is cleared. With

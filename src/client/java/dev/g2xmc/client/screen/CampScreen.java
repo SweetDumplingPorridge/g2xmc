@@ -99,6 +99,8 @@ public final class CampScreen extends AbstractContainerScreen<CampMenu> {
 			return Component.literal("再次点击确认支付 " + confirmingFee + " 信用点");
 		}
 		return switch (menu.responseCode()) {
+			case CampMenu.SPAWN_SET -> Component.literal("已将此营地设为重生点");
+			case CampMenu.SPAWN_BLOCKED -> Component.literal("通讯台周围没有安全落脚处");
 			case CampMenu.SUCCESS -> Component.literal("购买成功");
 			case CampMenu.ALREADY -> Component.literal("该设施已经授权");
 			case CampMenu.INSUFFICIENT -> Component.literal("信用点不足");
@@ -155,6 +157,8 @@ public final class CampScreen extends AbstractContainerScreen<CampMenu> {
 		g.fill(px, py, px + 3, py + 14, AMBER);
 		g.fill(px + 10, py + 19, px + PANEL_W - 10, py + 20, TRACK);
 		g.text(font, title, px + 10, py + 6, INK, false);
+		StationArt.button(g, font, "设为重生点", px + 190, py + 2, 88, 18,
+				StationArt.over(mouseX, mouseY, px + 190, py + 2, 88, 18), menu.responseCode() == CampMenu.SPAWN_SET);
 		g.text(font, Component.literal("设施授权：首次免费，后续按世界价格扣信用点"),
 				px + 10, py + 25, SUB, false);
 
@@ -211,6 +215,13 @@ public final class CampScreen extends AbstractContainerScreen<CampMenu> {
 					&& StationArt.over(event.x(), event.y(), x + 166, y + 122, 107, 20)) {
 				minecraft.gameMode.handleInventoryButtonClick(menu.containerId, menu.travelButtonId(destination));
 				destination = -1;
+			}
+			return true;
+		}
+		if (StationArt.over(event.x(), event.y(), x + 190, y + 2, 88, 18)) {
+			confirmingFacility = -1;
+			if (!doubleClick && !pending && minecraft.gameMode != null) {
+				minecraft.gameMode.handleInventoryButtonClick(menu.containerId, CampMenu.SET_SPAWN);
 			}
 			return true;
 		}

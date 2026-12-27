@@ -97,7 +97,8 @@ public final class CombatLifecycle {
 			// Only non-manual reasons reach here (manual was refused above):
 			// disconnect/respawn/replacement clear the state without a kill.
 			Downed.clear(id);
-			Downed.unrestrict(player);
+			if (reason == Reason.DISCONNECT) Downed.releasePose(player);
+			else Downed.unrestrict(player);
 		}
 
 		if (wasActive && reason != Reason.DISCONNECT) {

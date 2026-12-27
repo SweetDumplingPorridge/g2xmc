@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Show the downed pose and rescue countdown. Recall to the nearest safe active camp at 1 HP, leaving eligible stacks at the original fall site unless keepInventory is enabled. A nearby standing ally resets the countdown.
+- Let players set a personal respawn point at an active camp terminal. A later bed or anchor can replace it.
+
 - Stop camp station panels, warehouse stripes, markers and spawner bars from flickering as the camera turns.
 
 - Build an optional local item icon pack from a supplied icon map without including it in the mod JAR.

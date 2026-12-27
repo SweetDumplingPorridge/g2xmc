@@ -197,6 +197,10 @@ public final class G2Hud implements HudElement {
 
 		if (sweep != null && minecraft.gui.screen() == null) drawSweep(graphics, minecraft);
 		if (minecraft.gui.screen() == null) drawDaily(graphics, font, width, height);
+		var rescue = minecraft.player.getAttached(dev.g2xmc.combat.Downed.WINDOW);
+		if (rescue != null && minecraft.gui.screen() == null) {
+			rescueBanner(graphics, font, width, height, rescue, minecraft.level.getGameTime());
+		}
 		if (CombatHudState.combatMode(minecraft)) {
 			if (!CombatHudState.visible(minecraft, width, height)) {
 				return;
@@ -219,6 +223,35 @@ public final class G2Hud implements HudElement {
 			resetMotion();
 			renderSkills(graphics, font, height);
 		}
+	}
+
+	private static void rescueBanner(GuiGraphicsExtractor g, Font font, int w, int h,
+			dev.g2xmc.combat.RecallRules.Window window, long now) {
+		int seconds = window.seconds(now);
+		boolean held = window.held();
+		int accent = held ? 0xff76ebcd : seconds <= 3 ? 0xffff5547 : 0xffffb354;
+		String state = held ? "队友在附近 · 等待救援" : seconds == 0 ? "正在寻找安全营地" : "倒地 · 等待救援";
+		String time = seconds + " s";
+		float scale = Math.clamp(Math.min(w / 500f, h / 282f), .65f, 1.6f);
+		g.pose().pushMatrix();
+		g.pose().scale(scale, scale);
+		int span = Math.round(w / scale);
+		int x = dev.g2xmc.client.ShoulderCamera.firstPerson() || span < 435 ? span / 2 - 88
+				: dev.g2xmc.client.ShoulderCamera.left() ? 18 : span - 194;
+		int y = Math.max(33, Math.round(.175f * h / scale));
+		g.fill(x, y, x + 176, y + 31, 0xe016161b);
+		g.fill(x, y, x + 3, y + 31, accent);
+		g.fill(x + 10, y + 11, x + 20, y + 15, accent);
+		g.fill(x + 13, y + 8, x + 17, y + 18, accent);
+		g.text(font, state, x + 26, y + 8, 0xfffaf9f7, true);
+		g.text(font, time, x + 168 - font.width(time), y + 8, accent, true);
+		g.fill(x + 10, y + 23, x + 168, y + 26, 0xff484547);
+		g.fill(x + 10, y + 23, x + 10 + 158 * window.remaining(now) / window.total(), y + 26, accent);
+		if (!held && seconds > 0) {
+			String hint = "超时召回营地 · 无可用营地将死亡";
+			g.text(font, hint, x + 88 - font.width(hint) / 2, y + 35, 0xffffffff, true);
+		}
+		g.pose().popMatrix();
 	}
 
 	/** Both camera modes must use the same live skill state. */
@@ -323,7 +356,9 @@ public final class G2Hud implements HudElement {
 		g.fill(aidX + 2, aidY + 5, aidX + 8, aidY + 6, tint);
 		g.text(font, Integer.toString(aid), aidX + 11, aidY, tint, true);
 		renderOperator(g, font, operator, 26 + (int) Math.round(motion.x() * .4), height - 50);
-		FieldSkillDial.render(g, font, minecraft, width, height, operator);
+		if (!player.hasAttached(dev.g2xmc.combat.Downed.WINDOW)) {
+			FieldSkillDial.render(g, font, minecraft, width, height, operator);
+		}
 	}
 
 	private void renderReticle(GuiGraphicsExtractor g, Font font, float width, float height, float fov) {

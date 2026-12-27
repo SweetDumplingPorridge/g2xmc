@@ -18,6 +18,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 
 public final class CombatHands {
+	public static final RenderStateDataKey<Float> DOWNED = RenderStateDataKey.create(() -> "g2xmc:downed");
 	public static final RenderStateDataKey<MotionView.Frame> POSE = RenderStateDataKey.create(() -> "g2xmc:combat_pose");
 	private static final Set<String> MODELS = Set.of("light_pistol_open", "light_pistol", "pistol_heavy", "smg", "ar", "shotgun",
 			"lmg", "rf", "revolve", "camera", "sword", "trident", "melee", "exosuit", "guard", "shell");

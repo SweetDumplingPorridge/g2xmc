@@ -38,10 +38,18 @@ abstract class CombatAvatarMixin {
 		if (g2xmc$hidden(state.chestEquipment)) state.chestEquipment = ItemStack.EMPTY;
 		if (g2xmc$hidden(state.legsEquipment)) state.legsEquipment = ItemStack.EMPTY;
 		if (g2xmc$hidden(state.feetEquipment)) state.feetEquipment = ItemStack.EMPTY;
+		var rescue = player.getAttached(dev.g2xmc.combat.Downed.WINDOW);
+		state.setData(CombatHands.DOWNED, rescue == null ? null :
+				(float) (player.level().getGameTime() - rescue.fallen()) + partial);
+		if (rescue != null) {
+			state.swimAmount = 0;
+			state.isVisuallySwimming = false;
+			state.isCrouching = false;
+		}
 		var frame = MotionView.frame(player.getId(), partial);
 		state.setData(CombatHands.POSE, frame);
 		if (frame == null) return;
-		if (frame.vault() < 1) {
+		if (rescue == null && frame.vault() < 1) {
 			var offset = MotionView.vaultOffset(player, partial);
 			state.x += offset.x;
 			state.y += offset.y;
@@ -68,6 +76,15 @@ abstract class CombatAvatarMixin {
 
 	@Inject(method = "setupRotations(Lnet/minecraft/client/renderer/entity/state/AvatarRenderState;Lcom/mojang/blaze3d/vertex/PoseStack;FF)V", at = @At("TAIL"))
 	private void g2xmc$body(AvatarRenderState state, PoseStack pose, float yaw, float scale, CallbackInfo ci) {
+		Float elapsed = state.getData(CombatHands.DOWNED);
+		if (elapsed != null) {
+			float drop = Math.clamp(elapsed / 9, 0f, 1f);
+			drop = drop * drop * (3 - 2 * drop);
+			float brace = (float) Math.sin(Math.PI * drop);
+			pose.translate(0, -.49 * drop - .07 * brace, .08 * drop);
+			pose.mulPose(Axis.ZP.rotationDegrees(-11 * drop - 12 * brace));
+			return;
+		}
 		var frame = state.getData(CombatHands.POSE);
 		if (frame == null) return;
 		if (frame.vault() < 1) {

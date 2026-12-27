@@ -113,7 +113,7 @@ public final class CampTravel {
 		return Result.SUCCESS;
 	}
 
-	private static BlockPos findLanding(ServerLevel level, BlockPos terminal) {
+	static BlockPos findLanding(ServerLevel level, BlockPos terminal) {
 		List<BlockPos> options = new ArrayList<>(HORIZONTAL.length * STAND_Y.length);
 		for (int dy : STAND_Y) {
 			for (int[] direction : HORIZONTAL) {

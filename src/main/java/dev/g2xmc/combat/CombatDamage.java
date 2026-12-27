@@ -135,7 +135,7 @@ public final class CombatDamage {
 			return InteractionResult.PASS;
 		}
 		if (dev.g2xmc.skill.YukKit.restricted(reviver)) return InteractionResult.FAIL;
-		if (!CombatState.isActive(reviver.getUUID()) || Downed.isDowned(reviver)) {
+		if (!CombatState.isActive(reviver.getUUID()) || !Downed.canHelp(target, reviver)) {
 			reviver.sendOverlayMessage(Component.literal("只有战斗态的队友能救起"));
 			return InteractionResult.SUCCESS;
 		}

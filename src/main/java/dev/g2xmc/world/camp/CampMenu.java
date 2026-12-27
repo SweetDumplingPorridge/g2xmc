@@ -64,6 +64,9 @@ public final class CampMenu extends AbstractContainerMenu {
 	public static final int MAX_TRAVEL_CANDIDATES = CampTravel.MAX_CANDIDATES;
 
 	private static final Facility[] FACILITIES = Facility.values();
+	public static final int SPAWN_SET = 9;
+	public static final int SPAWN_BLOCKED = 10;
+	public static final int SET_SPAWN = 901;
 	private static final int TRAVEL_BUTTON_BASE = 1000;
 	private static final int TRAVEL_REVISION_MASK = 0xFF;
 
@@ -482,6 +485,14 @@ public final class CampMenu extends AbstractContainerMenu {
 	public boolean clickMenuButton(Player player, int buttonId) {
 		if (owner == null || !(player instanceof ServerPlayer serverPlayer) || serverPlayer != owner) {
 			return false;
+		}
+		if (buttonId == SET_SPAWN) {
+			if (beaconPos != null || serverPlayer.containerMenu != this || !stillValid(serverPlayer)
+					|| !RequestBudget.tryConsume(serverPlayer.getUUID(), serverPlayer.level().getGameTime(),
+							RequestBudget.Channel.CAMP)) return false;
+			boolean changed = CampRecall.setSpawn(serverPlayer, terminalPos);
+			publish(changed ? SPAWN_SET : SPAWN_BLOCKED);
+			return changed;
 		}
 		if (buttonId < TRAVEL_BUTTON_BASE || serverPlayer.containerMenu != this
 				|| buttonId >= TRAVEL_BUTTON_BASE + (TRAVEL_REVISION_MASK + 1) * MAX_TRAVEL_CANDIDATES) {

@@ -14,8 +14,30 @@ abstract class CombatPoseMixin {
 	@Inject(method = "setupAnim(Lnet/minecraft/client/renderer/entity/state/AvatarRenderState;)V", at = @At("TAIL"))
 	private void g2xmc$pose(AvatarRenderState state, CallbackInfo ci) {
 		var frame = state.getData(CombatHands.POSE);
-		if (frame == null) return;
 		var model = (PlayerModel) (Object) this;
+		Float down = state.getData(CombatHands.DOWNED);
+		if (down != null) {
+			// Sink onto one hip, catch the fall with the left hand, keep the sidearm up.
+			float t = Math.clamp(down / 9, 0f, 1f);
+			t = t * t * (3 - 2 * t);
+			float catchFall = (float) Math.sin(t * Math.PI);
+			float breath = (float) Math.sin(down * .22f);
+			model.body.xRot = t * (-.23f + .045f * breath) + .44f * catchFall;
+			model.body.yRot = -.28f * t;
+			model.head.xRot = .55f * model.head.xRot + .22f * t + .48f * catchFall;
+			model.head.zRot = .13f * t;
+			model.leftArm.xRot = .64f * t - .65f * catchFall;
+			model.leftArm.zRot = -.48f * t;
+			model.rightArm.xRot = t * (-.93f + .4f * model.head.xRot + .04f * breath)
+					- (frame == null ? 0 : .62f * frame.kick() - .42f * frame.reload());
+			model.rightArm.yRot = -.23f * t;
+			model.rightLeg.xRot = -1.47f * t - .21f * catchFall;
+			model.leftLeg.xRot = -1.52f * t;
+			model.rightLeg.yRot = .22f * t;
+			model.leftLeg.yRot = -.62f * t;
+			return;
+		}
+		if (frame == null) return;
 		if (frame.vault() < 1) {
 			float t = frame.vault();
 			float reach = (float) Math.sin(Math.PI * Math.min(1, t / .56));

@@ -139,6 +139,22 @@ public final class BackpackStorage {
 		return stack.isEmpty() ? ItemStack.EMPTY : stack.copy();
 	}
 
+	/** Includes overflow left after removing a capacity bonus. Only remove accepted drops. */
+	public static int dropForRecall(ServerPlayer player, java.util.function.Predicate<ItemStack> drop) {
+		var storage = of(player);
+		if (storage.isEmpty()) return 0;
+		var next = new ArrayList<>(storage.slots);
+		int dropped = 0;
+		for (int slot = 0; slot < next.size(); slot++) {
+			if (!next.get(slot).isEmpty() && drop.test(storage.stack(slot))) {
+				next.set(slot, ItemStack.EMPTY);
+				dropped++;
+			}
+		}
+		if (dropped > 0) player.setAttached(ATTACHMENT, new BackpackStorage(next));
+		return dropped;
+	}
+
 	public boolean isEmpty() {
 		for (ItemStack stack : slots) {
 			if (!stack.isEmpty()) {

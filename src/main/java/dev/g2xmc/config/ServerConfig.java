@@ -282,6 +282,8 @@ public final class ServerConfig {
 				combatDefaults.downed().floorHealth(), 0.1, 100.0);
 		double slowAmount = readBoundedDouble(downed, "slowAmount", "combat.downed.slowAmount",
 				combatDefaults.downed().slowAmount(), -1.0, 0.0);
+		double itemLossRate = readBoundedDouble(downed, "itemLossRate", "combat.downed.itemLossRate",
+				combatDefaults.downed().itemLossRate(), 0.0, 1.0);
 		int reentryCooldownTicks = readBoundedInt(session, "reentryCooldownTicks",
 				"combat.session.reentryCooldownTicks",
 				combatDefaults.session().reentryCooldownTicks(), 0, 2400);
@@ -384,7 +386,7 @@ public final class ServerConfig {
 				combatDefaults.dangerZone().damage(), 0.0, 100.0);
 		Combat combatConfig = new Combat(
 				new Combat.Downed(timeoutTicks, reviveHealthFraction, allyRadius,
-						floorHealth, slowAmount),
+						floorHealth, slowAmount, itemLossRate),
 				new Combat.Session(reentryCooldownTicks, exitRegenWindowTicks,
 						minHungerFraction, fullHunger),
 				new Combat.Roll(rollInvulnerableTicks, slideInvulnerableTicks, rollSpeed,
@@ -574,7 +576,7 @@ public final class ServerConfig {
 						+ "noise.blocksPerLoudness={} noise.maxRadius={} "
 						+ "combat.downed.timeoutTicks={} combat.downed.reviveHealthFraction={} "
 						+ "combat.downed.allyRadius={} combat.downed.floorHealth={} "
-						+ "combat.downed.slowAmount={} combat.session.reentryCooldownTicks={} "
+						+ "combat.downed.slowAmount={} combat.downed.itemLossRate={} combat.session.reentryCooldownTicks={} "
 						+ "combat.session.exitRegenWindowTicks={} "
 						+ "combat.session.minHungerFraction={} combat.session.fullHunger={} "
 						+ "combat.roll.invulnerableTicks={} combat.roll.slideInvulnerableTicks={} "
@@ -602,7 +604,7 @@ public final class ServerConfig {
 				h.targetLossTicks(), h.visionRange(), h.visionFovDegrees(), h.visionConfirmTicks(),
 				config.noise().blocksPerLoudness(), config.noise().maxRadius(),
 				d.timeoutTicks(), d.reviveHealthFraction(), d.allyRadius(),
-				d.floorHealth(), d.slowAmount(),
+				d.floorHealth(), d.slowAmount(), d.itemLossRate(),
 				s.reentryCooldownTicks(), s.exitRegenWindowTicks(),
 				s.minHungerFraction(), s.fullHunger(),
 				r.invulnerableTicks(), r.slideInvulnerableTicks(), r.speed(), r.slideSpeed(),
@@ -663,15 +665,18 @@ public final class ServerConfig {
 
 		/** The {@code combat.downed} sub-module. */
 		public record Downed(int timeoutTicks, double reviveHealthFraction, double allyRadius,
-				double floorHealth, double slowAmount) {
+				double floorHealth, double slowAmount, double itemLossRate) {
 			public static final Downed DEFAULTS = new Downed(
 					dev.g2xmc.combat.Downed.TIMEOUT_TICKS,
 					dev.g2xmc.combat.Downed.REVIVE_HEALTH_FRACTION,
 					dev.g2xmc.combat.Downed.ALLY_RADIUS,
 					dev.g2xmc.combat.Downed.FLOOR_HEALTH,
-					dev.g2xmc.combat.Downed.SLOW_AMOUNT);
+					dev.g2xmc.combat.Downed.SLOW_AMOUNT, 0.50);
 
 			public Downed {
+				if (!Double.isFinite(itemLossRate) || itemLossRate < 0.0 || itemLossRate > 1.0) {
+					throw new IllegalArgumentException("combat.downed.itemLossRate out of range [0, 1]");
+				}
 				if (timeoutTicks < 1 || timeoutTicks > 1200) {
 					throw new IllegalArgumentException("combat.downed.timeoutTicks out of range [1, 1200]: "
 							+ timeoutTicks);

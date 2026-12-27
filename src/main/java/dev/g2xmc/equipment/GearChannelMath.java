@@ -8,6 +8,7 @@ public final class GearChannelMath {
 	public static final int HEALING_RECEIVED = 25;
 	public static final int ROLL_INVULNERABILITY = 32;
 	public static final int ULTIMATE_COOLDOWN = 45;
+	public static final int DEATH_PENALTY = 51;
 
 	private GearChannelMath() {
 	}
