@@ -45,6 +45,11 @@ public final class KitTools {
 		return CombatResources.spendStamina(player, raw * tune("staminaScale", 0.1));
 	}
 
+	static void noise(ServerPlayer player, double loudness) {
+		dev.g2xmc.noise.NoiseBus.emit((net.minecraft.server.level.ServerLevel) player.level(),
+				dev.g2xmc.noise.NoiseEvent.ofPlayer(player, dev.g2xmc.noise.NoiseKind.SKILL, loudness));
+	}
+
 	public static void heal(ServerPlayer player, double amount) {
 		if (player.isAlive() && amount > 0 && Double.isFinite(amount)) {
 			player.heal((float) amount);

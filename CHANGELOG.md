@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Draw two groups of infected to sustained player noise, especially at night or near a marker. A five-second warning and a directional howl announce arrivals. Nearby players share the cooldown.
+- Keep roaming patrols and noise reinforcements away from active camps and unsafe terrain. Both respect Peaceful difficulty and the mob spawning rule.
+
 - Highlight the active character’s two primary attributes in amber on the growth screen.
 - Show signed character attribute points separately from combat affixes on equipment tooltips, including upgrades and penalties.
 

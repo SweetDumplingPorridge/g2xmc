@@ -48,6 +48,26 @@ class WeaponPresentationTest {
 	}
 
 	@Test
+	void hordeHasDirectionalOutdoorAndEnclosedCues() throws IOException {
+		var sounds = json("sounds");
+		for (String id : new String[]{"horde", "horde_echo"}) {
+			var cue = sounds.getAsJsonObject(id);
+			var sample = cue.getAsJsonArray("sounds").get(0).getAsJsonObject();
+			assertEquals("g2xmc:" + id, sample.get("name").getAsString());
+			assertTrue(sample.get("attenuation_distance").getAsInt() >= 48 + 23);
+			for (String language : new String[]{"zh_cn", "en_us"}) {
+				var dictionary = json("lang/" + language);
+				assertTrue(dictionary.has(cue.get("subtitle").getAsString()));
+				assertTrue(dictionary.has("message.g2xmc.horde"));
+			}
+			byte[] bytes = asset("sounds/" + id + ".ogg");
+			assertEquals("OggS", new String(bytes, 0, 4, StandardCharsets.US_ASCII));
+			assertEquals("vorbis", new String(bytes, 29, 6, StandardCharsets.US_ASCII));
+			assertEquals(1, bytes[39], "positional playback needs mono audio");
+		}
+	}
+
+	@Test
 	void eachPlayableWeaponHasAModelAndTwoLocalizedSounds() throws IOException {
 		var sounds = json("sounds");
 		var zh = json("lang/zh_cn");

@@ -26,8 +26,10 @@ public final class PatrolSpawner {
 			if (!isPatrolNight(level) && !level.isThundering()) {
 				continue;
 			}
-			// Roughly one patrol every 4 minutes per player.
-			if (level.getRandom().nextInt(240) != 0) {
+			// Quiet nights still bring occasional patrols. Gunfire is handled independently.
+			if (level.getRandom().nextInt(90) != 0 || !NoiseHordes.enabled(level)
+					|| !NoiseHordes.vulnerable(player) || NoiseHordes.inCamp(level, player.blockPosition())
+					|| !NoiseHordes.openColumn(level, player.blockPosition())) {
 				continue;
 			}
 			spawnPatrol(level, player);
@@ -53,12 +55,14 @@ public final class PatrolSpawner {
 			default -> 8 + level.getRandom().nextInt(5);
 		};
 
+		int cap = dev.g2xmc.config.ServerConfig.current().noise().hordeCap();
+		count = Math.min(count, NoiseHordes.available(level, player.blockPosition(), cap > 0 ? cap : 18));
 		for (int i = 0; i < count; i++) {
-			BlockPos spawn = NecromorphSpawner.surfaceNear(level, player.blockPosition(), 32, 64, level.getRandom());
 			boolean elite = tier >= 2 && i == 0;
 			boolean boss = tier >= 3 && i == 1;
 			Variant variant = boss ? Variant.BRUTE : i == 0 ? Variant.RANGED : NecromorphSpawner.draw(level.getRandom());
-			NecromorphSpawner.spawn(level, spawn, variant, elite, boss);
+			NecromorphSpawner.spawnNear(level, player.blockPosition(), 24, 36, variant, elite, boss,
+					feet -> NoiseHordes.safeArrival(level, feet, true));
 		}
 	}
 

@@ -325,6 +325,15 @@ public final class CampSavedData extends SavedData {
 		return Optional.ofNullable(camps.get(campId));
 	}
 
+	public boolean nearActiveCamp(ResourceKey<Level> dimension, net.minecraft.core.BlockPos pos, int radius) {
+		for (Camp camp : camps.values()) {
+			if (!camp.active() || !dimension.equals(camp.dimension())) continue;
+			double dx = camp.x() - pos.getX(), dz = camp.z() - pos.getZ();
+			if (Math.abs(camp.y() - pos.getY()) <= 12 && dx * dx + dz * dz <= radius * radius) return true;
+		}
+		return false;
+	}
+
 	public List<Camp> camps() {
 		return List.copyOf(camps.values());
 	}

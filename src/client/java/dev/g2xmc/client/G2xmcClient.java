@@ -89,6 +89,15 @@ public final class G2xmcClient implements ClientModInitializer {
 		ClientPlayConnectionEvents.DISCONNECT.register((listener, client) -> AttachmentScreen.reset());
 
 		G2Hud combatHud = new G2Hud();
+		// A new ammo overlay arrives with each shot. Keep the alarm on its own timer.
+		net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents.ALLOW_GAME.register((message, overlay) -> {
+			if (overlay && message.getContents() instanceof net.minecraft.network.chat.contents.TranslatableContents key
+					&& "message.g2xmc.horde".equals(key.getKey())) {
+				combatHud.warnHorde();
+				return false;
+			}
+			return true;
+		});
 		HudElementRegistry.attachElementAfter(VanillaHudElements.HOTBAR, G2xmc.id("skill_hud"), combatHud);
 		HudElementRegistry.attachElementAfter(VanillaHudElements.HOTBAR, G2xmc.id("noise_hud"),
 				NoiseHudOverlay.create());

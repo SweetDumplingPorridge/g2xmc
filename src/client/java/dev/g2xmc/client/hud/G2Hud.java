@@ -108,9 +108,15 @@ public final class G2Hud implements HudElement {
 	private float lastViewPitch;
 	private long lastMotionNanos;
 	private boolean motionPrimed;
+	private int hordeTicks;
+
+	public void warnHorde() {
+		hordeTicks = 100;
+	}
 
 	/** Uses the same level tick as the skill HUD; visual state never affects combat. */
 	public void tickWeaponSelection(Minecraft minecraft) {
+		if (hordeTicks > 0) hordeTicks--;
 		if (minecraft.player == null || minecraft.level == null || !CombatHudState.combatMode(minecraft)) {
 			weaponStrip.clear();
 			resetMotion();
@@ -130,6 +136,7 @@ public final class G2Hud implements HudElement {
 	}
 
 	public void resetWeaponSelection() {
+		hordeTicks = 0;
 		weaponStrip.clear();
 		resetMotion();
 	}
@@ -200,6 +207,8 @@ public final class G2Hud implements HudElement {
 		var rescue = minecraft.player.getAttached(dev.g2xmc.combat.Downed.WINDOW);
 		if (rescue != null && minecraft.gui.screen() == null) {
 			rescueBanner(graphics, font, width, height, rescue, minecraft.level.getGameTime());
+		} else if (hordeTicks > 0 && minecraft.gui.screen() == null) {
+			hordeBanner(graphics, font, width, height, hordeTicks);
 		}
 		if (CombatHudState.combatMode(minecraft)) {
 			if (!CombatHudState.visible(minecraft, width, height)) {
@@ -223,6 +232,30 @@ public final class G2Hud implements HudElement {
 			resetMotion();
 			renderSkills(graphics, font, height);
 		}
+	}
+
+	private static void hordeBanner(GuiGraphicsExtractor g, Font font, int w, int h, int ticks) {
+		String text = net.minecraft.network.chat.Component.translatable("message.g2xmc.horde").getString();
+		int half = font.width(text) / 2 + 22;
+		float scale = Math.min(Math.clamp(h / 320f, .8f, 1.5f), (w - 12f) / (2 * half));
+		int mid = Math.round(w / (2 * scale));
+		int y = Math.max(34, Math.round(.165f * h / scale));
+		int color = ticks > 80 && ticks % 10 < 5 ? 0xffffb063 : 0xffff5742;
+		g.pose().pushMatrix();
+		g.pose().scale(scale, scale);
+		g.fill(mid - half, y, mid + half, y + 19, 0xd51f0c0e);
+		for (int sign = -1; sign <= 1; sign += 2) {
+			int edge = mid + sign * (half - 3);
+			g.fill(edge - 1, y, edge + 1, y + 19, color);
+			for (int i = -4; i <= 4; i++) {
+				int x = edge - sign * (11 - Math.abs(i));
+				g.fill(x - 1, y + 9 + i, x + 1, y + 10 + i, color);
+			}
+		}
+		g.text(font, text, mid - font.width(text) / 2, y + 6, 0xffffe3c9, true);
+		int bar = (half - 5) * ticks / 100;
+		g.fill(mid - bar, y + 19, mid + bar, y + 20, color);
+		g.pose().popMatrix();
 	}
 
 	private static void rescueBanner(GuiGraphicsExtractor g, Font font, int w, int h,

@@ -242,6 +242,7 @@ public final class YukKit {
 		level.sendParticles(ParticleTypes.SWEEP_ATTACK, player.getX() + look.x * 4.0,
 				player.getY() + 1.2, player.getZ() + look.z * 4.0, 4, 0.2, 0.2, 0.2, 0.0);
 		WeaponSounds.Skill.EXO.play(player);
+		KitTools.noise(player, 1.75);
 		return true;
 	}
 
@@ -444,6 +445,7 @@ public final class YukKit {
 		}
 		state.charging = false;
 		fireLaser(player);
+		KitTools.noise(player, 1.5);
 		state.laserNextAt = now + laserIntervalTicks();
 	}
 

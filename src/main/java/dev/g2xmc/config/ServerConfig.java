@@ -255,7 +255,10 @@ public final class ServerConfig {
 					maxRadius, WeightedNoiseModel.MAX_RADIUS, WeightedNoiseModel.MAX_RADIUS);
 			maxRadius = WeightedNoiseModel.MAX_RADIUS;
 		}
-		Noise noiseConfig = new Noise(weights, blocksPerLoudness, maxRadius);
+		Noise noiseConfig = new Noise(weights, blocksPerLoudness, maxRadius,
+				readBoundedDouble(noise, "hordeThreshold", "noise.hordeThreshold", noiseDefaults.hordeThreshold(), 1, 128),
+				readBoundedInt(noise, "hordeCooldownTicks", "noise.hordeCooldownTicks", noiseDefaults.hordeCooldownTicks(), 200, 7200),
+				readBoundedInt(noise, "hordeCap", "noise.hordeCap", noiseDefaults.hordeCap(), 0, 36));
 
 		JsonObject combat = objectSection(root, "combat", "combat");
 		JsonObject downed = objectSection(combat, "downed", "combat.downed");
@@ -1032,11 +1035,16 @@ public final class ServerConfig {
 	}
 
 	/** The noise module: per-kind weights plus blocks-per-loudness and the radius ceiling. */
-	public record Noise(Map<NoiseKind, Double> weights, double blocksPerLoudness, double maxRadius) {
+	public record Noise(Map<NoiseKind, Double> weights, double blocksPerLoudness, double maxRadius,
+			double hordeThreshold, int hordeCooldownTicks, int hordeCap) {
 		public static final Noise DEFAULTS = new Noise(defaultWeights(),
-				WeightedNoiseModel.BLOCKS_PER_LOUDNESS, WeightedNoiseModel.MAX_RADIUS);
+				WeightedNoiseModel.BLOCKS_PER_LOUDNESS, WeightedNoiseModel.MAX_RADIUS, 16, 900, 18);
 
 		public Noise {
+			if (!Double.isFinite(hordeThreshold) || hordeThreshold < 1 || hordeThreshold > 128
+					|| hordeCooldownTicks < 200 || hordeCooldownTicks > 7200 || hordeCap < 0 || hordeCap > 36) {
+				throw new IllegalArgumentException("invalid horde limits");
+			}
 			Objects.requireNonNull(weights, "noise weights");
 			Map<NoiseKind, Double> copy = new EnumMap<>(NoiseKind.class);
 			for (NoiseKind kind : NoiseKind.values()) {

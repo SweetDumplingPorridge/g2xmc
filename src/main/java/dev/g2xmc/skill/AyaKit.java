@@ -455,6 +455,7 @@ public final class AyaKit {
 		level.sendParticles(ParticleTypes.END_ROD, at.x, at.y, at.z,
 				16, 0.35, 0.35, 0.35, 0.02);
 		dev.g2xmc.combat.WeaponSounds.shot(player, "camera");
+		KitTools.noise(player, dev.g2xmc.data.GameplayData.weapon("camera").mc().noise());
 	}
 
 	// ---- passive triggers -------------------------------------------------

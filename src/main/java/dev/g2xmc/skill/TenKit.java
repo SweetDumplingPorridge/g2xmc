@@ -415,6 +415,7 @@ public final class TenKit {
 			level.sendParticles(ParticleTypes.CLOUD, player.getX(), player.getY() + 1.0, player.getZ(),
 					16, radius * 0.3, 0.3, radius * 0.3, 0.02);
 			dev.g2xmc.combat.WeaponSounds.shot(player, REVOLVER_ID);
+			KitTools.noise(player, finalPulse ? 2.0 : 1.3);
 		}
 	}
 

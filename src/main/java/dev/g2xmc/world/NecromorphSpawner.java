@@ -4,6 +4,7 @@ import dev.g2xmc.entity.G2Entities;
 import dev.g2xmc.entity.NecromorphMob;
 import dev.g2xmc.entity.Necromorphs;
 import dev.g2xmc.entity.Variant;
+import java.util.function.Predicate;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -86,6 +87,16 @@ public final class NecromorphSpawner {
 	/** Search next to the site, never on a canopy, the fork or the Nether roof.
 	 * Allow room for the actual scaled body before spawning the mob. */
 	public static boolean placeNear(ServerLevel level, BlockPos origin, int min, int max, Variant role, boolean elite, boolean boss) {
+		return spawnNear(level, origin, min, max, role, elite, boss, feet -> true) != null;
+	}
+
+	static Mob spawnNear(ServerLevel level, BlockPos origin, int min, int max, Variant role,
+			boolean elite, boolean boss, Predicate<BlockPos> allowed) {
+		return spawnNear(level, origin, min, max, role, elite, boss, allowed, 0, Math.PI * 2);
+	}
+
+	static Mob spawnNear(ServerLevel level, BlockPos origin, int min, int max, Variant role,
+			boolean elite, boolean boss, Predicate<BlockPos> allowed, double startAngle, double arc) {
 		double scale = boss ? 1.8 : elite ? 1.25 : 1.0;
 		double width = scale * (role == Variant.LEAPER ? 1.4 : role == Variant.BRUTE ? 1.12 : .6);
 		double height = scale * switch (role) {
@@ -95,21 +106,24 @@ public final class NecromorphSpawner {
 			default -> 2.0;
 		};
 		for (int attempt = 0; attempt < 16; attempt++) {
-			double angle = level.getRandom().nextDouble() * Math.PI * 2;
+			// Prefer different approaches, but keep looking on reachable ground at a cliff or shore.
+			double angle = attempt < 10 ? startAngle + level.getRandom().nextDouble() * arc
+					: level.getRandom().nextDouble() * Math.PI * 2;
 			double r = min + level.getRandom().nextDouble() * (max - min);
 			var column = origin.offset((int)Math.round(r*Math.cos(angle)), 0, (int)Math.round(r*Math.sin(angle)));
-			if (!level.hasChunkAt(column)) continue;
+			if (!level.hasChunksAt(column.offset(-1, 0, -1), column.offset(1, 0, 1))) continue;
 			for (int dy : GROUND_OFFSETS) {
 				BlockPos feet = column.above(dy), floor = feet.below();
 				if (!level.getBlockState(floor).isFaceSturdy(level, floor, net.minecraft.core.Direction.UP)) continue;
 				var bounds = AABB.ofSize(new net.minecraft.world.phys.Vec3(feet.getX()+.5, feet.getY()+height/2+.001,
 						feet.getZ()+.5), width, height, width);
-				if (level.noCollision(null, bounds, true) && level.getWorldBorder().isWithinBounds(feet)
+				if (level.getWorldBorder().isWithinBounds(feet) && level.noCollision(null, bounds, true)
+						&& !level.containsAnyLiquid(bounds) && allowed.test(feet)
 						&& level.getEntitiesOfClass(net.minecraft.world.entity.LivingEntity.class, bounds).isEmpty())
-					return spawn(level, feet, role, elite, boss) != null;
+					return spawn(level, feet, role, elite, boss);
 			}
 		}
-		return false;
+		return null;
 	}
 
 	private static final int[] GROUND_OFFSETS = {0, -1, 1, -2, 2, -3, -4};

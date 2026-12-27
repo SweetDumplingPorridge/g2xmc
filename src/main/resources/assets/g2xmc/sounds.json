@@ -137,6 +137,14 @@
       "g2xmc:slide_release"
     ]
   },
+  "horde": {
+    "subtitle": "subtitles.g2xmc.horde",
+    "sounds": [{"name": "g2xmc:horde", "attenuation_distance": 72}]
+  },
+  "horde_echo": {
+    "subtitle": "subtitles.g2xmc.horde",
+    "sounds": [{"name": "g2xmc:horde_echo", "attenuation_distance": 72}]
+  },
   "exo_fire": {
     "subtitle": "subtitles.g2xmc.exo_fire",
     "sounds": [

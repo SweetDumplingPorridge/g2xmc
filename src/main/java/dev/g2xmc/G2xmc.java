@@ -51,6 +51,7 @@ public final class G2xmc implements ModInitializer {
 		dev.g2xmc.talent.TalentActions.init();
 		G2Items.init();
 		dev.g2xmc.combat.WeaponSounds.init();
+		dev.g2xmc.world.NoiseHordes.init();
 		dev.g2xmc.equipment.GearFactory.init();
 		dev.g2xmc.loot.GearLoot.init();
 		dev.g2xmc.loot.ArmoryFinds.init();
