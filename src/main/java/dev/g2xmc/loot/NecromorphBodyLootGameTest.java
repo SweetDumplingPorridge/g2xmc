@@ -85,19 +85,26 @@ public final class NecromorphBodyLootGameTest {
 
 			for (int index = 0; index < types.size(); index++) {
 				EntityType<? extends Mob> type = types.get(index);
-				BlockPos pos = center.offset((index % 2) * 3, 0, (index / 2) * 3);
+				// Fabric's default structure is 8x8. The old fifth position (4,2,10)
+				// could land in a neighbouring chunk outside the fixture's tracked area.
+				BlockPos pos = helper.absolutePos(new BlockPos(2 + 2 * (index % 3), 2, 2 + 3 * (index / 3)));
 				Mob victim = NecromorphSpawner.spawnBody(level, pos, type, variants.get(index),
 						false, false);
 				helper.assertTrue(victim != null && victim instanceof NecromorphMob,
 						"the non-zombie necromorph fixture must spawn: " + type);
+				helper.assertTrue(level.getEntity(victim.getId()) == victim,
+						"loot fixture not tracked at " + pos + " for " + type);
 				List<ItemEntity> before = level.getEntitiesOfClass(ItemEntity.class, area);
 
 				// Other death handlers consume RNG. The boss loot tier has a guaranteed
 				// roll, so exercise the event for each body without reseeding the world.
 				helper.assertTrue(NecromorphLoot.tierOf(victim) == EconomyRules.Tier.SMALL, "ordinary body tier");
 				victim.addTag(Necromorphs.TAG_BOSS);
+				helper.assertTrue(NecromorphLoot.tierOf(victim) == EconomyRules.Tier.BOSS,
+						"guaranteed loot fixture must use the boss row: " + type);
 				helper.assertTrue(victim.hurtServer(level, level.damageSources().playerAttack(killer),
 						1000.0f), "the credited non-zombie death hurt call must succeed: " + type);
+				helper.assertFalse(victim.isAlive(), "credited attack did not kill " + type);
 
 				List<ItemEntity> dropped = level.getEntitiesOfClass(ItemEntity.class, area).stream()
 						.filter(item -> !before.contains(item))
