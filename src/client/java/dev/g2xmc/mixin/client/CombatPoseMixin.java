@@ -77,14 +77,22 @@ abstract class CombatPoseMixin {
 			model.rightLeg.xRot = -.52f * kick;
 			return;
 		}
-		if (frame.guard()) {
-			float up = Math.clamp(frame.age() / 5, 0f, 1f);
-			model.body.xRot = .14f * up;
-			model.rightArm.xRot = model.leftArm.xRot = -1.43f * up;
-			model.rightArm.yRot = -.43f;
-			model.leftArm.yRot = .43f;
-			model.rightLeg.xRot += .27f;
-			model.leftLeg.xRot -= .28f;
+		if (frame.guard() || frame.counter()) {
+			float up = frame.guard() ? Math.clamp(frame.age() / 5, 0f, 1f) : 1 - frame.stow();
+			float reach = frame.bladeReach();
+			float step = (float) Math.sin(Math.toRadians(frame.counterTurn())) * reach;
+			model.body.xRot = .14f * up + .13f * reach;
+			model.head.yRot -= .35f * reach;
+			model.leftArm.xRot = -1.43f * up;
+			model.leftArm.yRot = .43f * up - .78f * reach;
+			model.leftArm.zRot = -.10f * reach;
+			model.rightArm.xRot = -1.43f * up - .15f * reach;
+			model.rightArm.yRot = -.43f * up + 1.69f * reach;
+			model.rightArm.zRot = -.28f * reach;
+			model.rightLeg.xRot += .27f * up + .53f * step;
+			model.leftLeg.xRot -= .28f * up + .53f * step;
+			model.rightLeg.zRot = .27f * reach;
+			model.leftLeg.zRot = -.25f * reach;
 			return;
 		}
 		if (frame.photo()) {

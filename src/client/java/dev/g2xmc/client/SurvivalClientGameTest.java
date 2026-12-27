@@ -1510,6 +1510,27 @@ public final class SurvivalClientGameTest implements FabricClientGameTest {
 				context.takeScreenshot("mmj-guard");
 				input.pressKey(GLFW.GLFW_KEY_Q);
 				context.waitFor(c -> !ClientCombat.guarding() && !MotionView.frame(c.player.getId(), 0).guard(), 40);
+				context.waitFor(c -> MotionView.skillCamera() && c.gameRenderer.mainCamera().isDetached()
+						&& MotionView.frame(c.player.getId(), 0).heldModel().equals("sword"), 8);
+				context.waitFor(c -> {
+					var f = MotionView.frame(c.player.getId(), 0);
+					return f.counter() && f.counterTurn() > 70 && f.counterTurn() < 275
+							&& f.offhandModel().equals("guard") && f.bladeReach() > .95f && !ClientCombat.guarding();
+				}, 10);
+				context.takeScreenshot("mmj-guard-sweep");
+				context.waitFor(c -> {
+					var f = MotionView.frame(c.player.getId(), 0);
+					return f.counter() && f.counterTurn() == 360 && f.stow() > 0 && f.offhandModel().equals("guard")
+							&& f.heldModel().equals("sword") && MotionView.skillCamera();
+				}, 15);
+				context.takeScreenshot("mmj-guard-stow");
+				context.waitFor(c -> !MotionView.skillCamera() && !c.gameRenderer.mainCamera().isDetached(), 40);
+				context.runOnClient(c -> {
+					var f = MotionView.frame(c.player.getId(), 0);
+					if (f.counter() || !f.offhandModel().isEmpty() || f.heldModel().equals("sword")) {
+						throw new AssertionError("sword or shield survived the counter");
+					}
+				});
 			}
 			input.pressKey(GLFW.GLFW_KEY_X);
 			context.waitFor(c -> !ClientCombat.isActive(), 80);

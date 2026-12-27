@@ -25,7 +25,7 @@ public final class MotionView {
 		view.garden.removeIf(v -> now < v.start || now >= v.start + v.ticks);
 		return view.garden;
 	}
-	private Pulse fire, reload, roll, slide, vault, intro, melee, sight;
+	private Pulse fire, reload, roll, slide, vault, intro, melee, sight, guardRelease;
 	private Vec3 vaultPrevious, vaultCurrent;
 	private String strike = "";
 	private int combo;
@@ -44,7 +44,7 @@ public final class MotionView {
 	}
 
 	public record Frame(String weapon, float kick, float reload, float roll, float slide, float vault,
-			boolean spinning, float spin, float dashYaw, float intro, float aim, float rack,
+			boolean spinning, float spin, float dashYaw, float intro, float guardPhase, float aim, float rack,
 			float reloadProgress, String strike, float swing, int combo, boolean leftShot, String scene, float age, int sceneTicks) {
 		public float pump() {
 			if (!"shotgun".equals(weapon) || kick <= 0) return 0;
@@ -70,6 +70,19 @@ public final class MotionView {
 		public boolean rocket() { return MotionCuePayload.RES_ROCKET.equals(scene); }
 		public float castPhase() { return Math.clamp(age / Math.max(1, sceneTicks), 0f, 1f); }
 		public boolean guard() { return MotionCuePayload.GUARD.equals(scene); }
+		public boolean counter() { return guardPhase < 1; }
+		private static float ease(float t) {
+			t = Math.clamp(t, 0f, 1f);
+			return t * t * (3 - 2 * t);
+		}
+		// Finish a full turn before either arm lowers. Apply yaw to the avatar only.
+		public float counterTurn() { return 360 * ease((guardPhase - .08f) / .67f); }
+		public float stow() { return ease((guardPhase - .75f) / .25f); }
+		public float bladeReach() { return ease(guardPhase / .20f) * (1 - stow()); }
+		public String offhandModel() {
+			if (guard() || counter()) return "guard";
+			return paired() ? heldModel() : "";
+		}
 		public float cut() {
 			float t = Math.clamp((swing - .30f) / .30f, 0f, 1f);
 			return t * t * (3 - 2 * t);
@@ -96,7 +109,8 @@ public final class MotionView {
 		public boolean paired() { return suit() || sweep() || finishing() || weapon.equals("revolve") || strike.equals(MotionCuePayload.GUN_KATA); }
 		public String heldModel() {
 			if (vault < 1 || jab() || plant()) return "";
-			if (guard()) return "guard";
+			if (guard()) return "";
+			if (counter()) return "sword";
 			if (suit()) return "exosuit";
 			if (weapon.equals("light_pistol_open") && rack > 0 && reloadProgress > .91f) return "light_pistol";
 			if (sweep() || finishing()) return "revolve";
@@ -124,7 +138,7 @@ public final class MotionView {
 		var player = Minecraft.getInstance().player;
 		if (player == null || !ClientCombat.isActive() || !player.isAlive() || player.isSpectator()) return false;
 		var view = VIEWS.get(player.getId());
-		return view != null && view.casting;
+		return view != null && (view.casting || progress(view.guardRelease, player.level().getGameTime()) < 1);
 	}
 
 	public static void accept(MotionCuePayload cue) {
@@ -141,6 +155,11 @@ public final class MotionView {
 		view.weapon = cue.weapon();
 		long now = level.getGameTime();
 		Pulse action = new Pulse(now, Math.max(1, cue.ticks()));
+		// The counter is visual recovery only. Let the next accepted action take over.
+		if (view.guardRelease != null && switch (cue.action()) {
+			case MotionCuePayload.AIM_IN, MotionCuePayload.AIM_OUT, MotionCuePayload.STOP -> false;
+			default -> true;
+		}) view.guardRelease = null;
 		switch (cue.action()) {
 			case MotionCuePayload.FIRE, MotionCuePayload.HIGH_SPEED_PHOTO -> {
 				view.reload = null;
@@ -162,6 +181,8 @@ public final class MotionView {
 					MotionCuePayload.CHARGE, MotionCuePayload.BEAM,
 					MotionCuePayload.RECOVER, MotionCuePayload.EXO -> {
 				boolean startBeam = MotionCuePayload.BEAM.equals(cue.action()) && !cue.action().equals(view.scene);
+				if (MotionCuePayload.GUARD.equals(view.scene) && MotionCuePayload.CAST_END.equals(cue.action())
+						&& cue.ticks() > 0) view.guardRelease = action;
 				view.scene = cue.action();
 				if (startBeam && level.getEntity(cue.entityId()) instanceof Player player) {
 					Minecraft.getInstance().getSoundManager().play(new BeamSound(player, view));
@@ -261,7 +282,7 @@ public final class MotionView {
 		return new Frame(view.weapon, kick * kick, reload, progress(view.roll, time),
 				Math.min(1, Math.min(slide, 1 - slide) * 6), progress(view.vault, time), view.spinning,
 				view.spinning ? (float) ((time - view.spinStart) * 120) : 0,
-				view.dashYaw, progress(view.intro, time), view.aimAt(time) * (1 - reload),
+				view.dashYaw, progress(view.intro, time), progress(view.guardRelease, time), view.aimAt(time) * (1 - reload),
 				rack, r, swing < 1 ? view.strike : "", swing, view.combo, view.leftShot,
 				view.scene, (float) (time - view.spinStart), view.sceneTicks);
 	}

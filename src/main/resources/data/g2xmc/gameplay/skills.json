@@ -48,6 +48,7 @@
     "mmj.guard.painDelayTicks": 20.0,
     "mmj.guard.painDivisorBase": 6.0,
     "mmj.guard.painDivisorPerStat": 0.03,
+    "mmj.guard.releaseTicks": 16,
     "mmj.guard.speed": 0.06,
     "mmj.melee_cooldown_multiplier": 1.0,
     "mmj.melee_damage_multiplier": 1.0,

@@ -59,12 +59,11 @@ abstract class CombatAvatarMixin {
 		state.leftArmPose = state.rightArmPose = HumanoidModel.ArmPose.EMPTY;
 		state.leftHandItemState.clear();
 		state.rightHandItemState.clear();
-		state.leftHandItemStack = ItemStack.EMPTY;
+		state.leftHandItemStack = CombatHands.model(frame.offhandModel());
 		state.rightHandItemStack = CombatHands.model(frame.heldModel());
 		Minecraft.getInstance().getItemModelResolver().updateForLiving(state.rightHandItemState,
 				state.rightHandItemStack, ItemDisplayContext.THIRD_PERSON_RIGHT_HAND, player);
-		if (frame.paired()) {
-			state.leftHandItemStack = state.rightHandItemStack;
+		if (!state.leftHandItemStack.isEmpty()) {
 			Minecraft.getInstance().getItemModelResolver().updateForLiving(state.leftHandItemState,
 					state.leftHandItemStack, ItemDisplayContext.THIRD_PERSON_LEFT_HAND, player);
 		}
@@ -97,6 +96,11 @@ abstract class CombatAvatarMixin {
 			pose.mulPose(Axis.ZP.rotationDegrees(39 * turn));
 			pose.mulPose(Axis.XP.rotationDegrees(-26 * lift));
 			pose.translate(0, -.84, 0);
+			return;
+		}
+		if (frame.counter()) {
+			pose.translate(0, -.10 * frame.bladeReach(), 0);
+			pose.mulPose(Axis.YP.rotationDegrees(frame.counterTurn()));
 			return;
 		}
 		if (frame.kata() && frame.roll() >= 1) {

@@ -89,18 +89,31 @@ public final class CombatHands {
 			}
 			return;
 		}
-		if (weapon.isEmpty()) return;
-		if (frame.guard()) {
-			float up = Math.clamp(frame.age() / 5, 0f, 1f);
+		if (frame.guard() || frame.counter()) {
+			// A wall can force the skill camera back to first person. Keep the view
+			// stable and bring the blade across the shield without rotating the camera.
+			float up = frame.guard() ? Math.clamp(frame.age() / 5, 0f, 1f) : 1 - frame.stow();
 			pose.pushPose();
-			pose.translate(-.04, -.31 - .75 * (1 - up), -.68);
+			pose.translate(-.04 - .33 * frame.bladeReach(), -.31 - .75 * (1 - up), -.68);
 			pose.mulPose(Axis.XP.rotationDegrees(-32 * (1 - up)));
 			pose.scale(.86f, .86f, .86f);
-			renderer.renderItem(player, weapon, ItemDisplayContext.NONE, pose, collector, light);
+			renderer.renderItem(player, model(frame.offhandModel()), ItemDisplayContext.NONE, pose, collector, light);
 			if (!player.isInvisible()) arm(pose, collector, light, player, false, true, 0, false);
 			pose.popPose();
+			if (frame.counter()) {
+				float across = frame.counterTurn() / 180 - 1;
+				pose.pushPose();
+				pose.translate(.28 - .52 * across, -.88 + .64 * frame.bladeReach(), -.55);
+				pose.mulPose(Axis.YP.rotationDegrees(72 * across));
+				pose.mulPose(Axis.XP.rotationDegrees(19));
+				pose.scale(.72f, .72f, .72f);
+				renderer.renderItem(player, weapon, ItemDisplayContext.NONE, pose, collector, light);
+				if (!player.isInvisible()) arm(pose, collector, light, player, true, false, 0, false);
+				pose.popPose();
+			}
 			return;
 		}
+		if (weapon.isEmpty()) return;
 		if (!frame.strike().isEmpty() && !frame.paired()) {
 			swing(renderer, frame, player, weapon, pose, collector, light);
 			return;
