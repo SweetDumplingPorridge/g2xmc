@@ -14,7 +14,8 @@ public final class WorkstationRules {
 
 	public record CommissionTier(int required, long credits, long tech, double exp) {}
 
-	public record Commission(long rerollCost, long baseDailyTech,
+	public record Commission(long rerollCost, long baseDailyTech, long completionTech,
+			int enemyCredits, int lootCredits, int targetKills, int eliteKills,
 			CommissionTier simple, CommissionTier normal, CommissionTier hard) {}
 
 	public record Armor(long levelCostTech) {}
@@ -29,6 +30,11 @@ public final class WorkstationRules {
 		return new Commission(
 				positiveLong(c, "rerollCost", 200L, Integer.MAX_VALUE),
 				positiveLong(c, "baseDailyTech", 200L, Integer.MAX_VALUE),
+				positiveLong(c, "completionTech", 500L, Integer.MAX_VALUE),
+				(int) positiveLong(c, "enemyCredits", 20, Integer.MAX_VALUE),
+				(int) positiveLong(c, "lootCredits", 30, Integer.MAX_VALUE),
+				(int) positiveLong(c, "targetKills", 3, Integer.MAX_VALUE),
+				(int) positiveLong(c, "eliteKills", 3, Integer.MAX_VALUE),
 				tier(object(c, "simple"), 5, 300L, 30L, 200.0),
 				tier(object(c, "normal"), 12, 700L, 60L, 500.0),
 				tier(object(c, "hard"), 25, 1500L, 120L, 1200.0));

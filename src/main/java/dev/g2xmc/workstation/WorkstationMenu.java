@@ -5,6 +5,7 @@ import java.util.UUID;
 import dev.g2xmc.G2xmc;
 import dev.g2xmc.attachment.Attachments;
 import dev.g2xmc.attachment.AttachmentItems;
+import dev.g2xmc.block.CommissionBoard;
 import dev.g2xmc.block.TanukiShop;
 import dev.g2xmc.block.PersonalStorage;
 
@@ -84,7 +85,10 @@ public final class WorkstationMenu extends AbstractContainerMenu {
 	private final DataSlot partsStart = addDataSlot(DataSlot.standalone());
 	private final DataSlot responseSlot = addDataSlot(DataSlot.standalone());
 	private final DataSlot quoteRevisionSlot = addDataSlot(DataSlot.standalone());
-	private final SimpleContainerData tasks = new SimpleContainerData(1);
+	private final SimpleContainerData tasks = new SimpleContainerData(CommissionBoard.MAX_OFFERS + 1);
+	private final DataSlot dailyLimit = addDataSlot(DataSlot.standalone());
+	private final DataSlot paidCount = addDataSlot(DataSlot.standalone());
+	private long boardVersion;
 	private final SimpleContainerData balances = new SimpleContainerData(8);
 	private long sentRequest;
 	private long acceptedRequest;
@@ -178,6 +182,13 @@ public final class WorkstationMenu extends AbstractContainerMenu {
 	}
 
 	private void refreshPage(int requestedPage) {
+		boolean daily = kind == BOARD && Induction.complete(owner);
+		if (daily) {
+			CommissionBoard.onOpen(owner);
+			dailyLimit.set(CommissionBoard.limit(owner));
+			paidCount.set(CommissionBoard.paid(owner));
+			boardVersion = CommissionBoard.version(owner);
+		}
 		var wallet = dev.g2xmc.player.Profiles.get(owner);
 		for (int i = 0; i < 4; i++) {
 			balances.set(i, (short) (wallet.credits >>> (16 * i)));
@@ -190,7 +201,8 @@ public final class WorkstationMenu extends AbstractContainerMenu {
 		int page = Math.max(0, Math.min(requestedPage, pages - 1));
 		for (int slot = 0; slot < PAGE_SIZE; slot++) {
 			int index = page * PAGE_SIZE + slot;
-			if (kind == BOARD && slot < tasks.getCount()) tasks.set(slot, Induction.displayProgress(owner, index));
+			if (kind == BOARD && slot < tasks.getCount()) tasks.set(slot,
+					daily ? CommissionBoard.displayProgress(owner, index) : Induction.displayProgress(owner, index));
 			entries.setItem(slot, index < count ? entryStack(index) : ItemStack.EMPTY);
 		}
 		if (kind == WAREHOUSE) {
@@ -297,6 +309,24 @@ public final class WorkstationMenu extends AbstractContainerMenu {
 	}
 
 	public int stationKind() { return kindSlot.get() - 1; }
+	public int dailyLimit() { return dailyLimit.get(); }
+	public int paidCount() { return paidCount.get(); }
+
+	// The day, talent cap or a live objective can change while a board remains open.
+	private boolean staleBoard() {
+		if (owner == null || kind != BOARD) return false;
+		if (dailyLimit() == 0) return Induction.complete(owner);
+		return boardVersion != CommissionBoard.version(owner);
+	}
+
+	@Override
+	public void broadcastChanges() {
+		if (staleBoard()) {
+			refreshPage(0);
+			responseSlot.set(RESPONSE_NONE);
+		}
+		super.broadcastChanges();
+	}
 	public int taskProgress(int slot) {
 		return stationKind() == BOARD && slot >= 0 && slot < tasks.getCount() ? tasks.get(slot) : -1;
 	}
@@ -377,6 +407,12 @@ public final class WorkstationMenu extends AbstractContainerMenu {
 		}
 
 		long now = player.level().getGameTime();
+		if (staleBoard()) {
+			refreshPage(0);
+			responseSlot.set(RESPONSE_REJECTED);
+			broadcastChanges();
+			return false;
+		}
 		int revision = quoteRevisionSlot.get();
 		if (request.op() == WorkstationNetwork.PAGE) {
 			if (now - lastPageTick < PAGE_COOLDOWN_TICKS) {

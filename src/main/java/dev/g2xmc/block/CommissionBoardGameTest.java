@@ -16,8 +16,8 @@ public final class CommissionBoardGameTest {
 	@GameTest(maxTicks = 40)
 	public void boardExposesThreeCommissionsAndPaidReroll(GameTestHelper helper) {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
-		helper.assertTrue(CommissionBoard.size(player) == 4,
-				"expected three commissions plus reroll, got " + CommissionBoard.size(player));
+		helper.assertTrue(CommissionBoard.size(player) == 7 && CommissionBoard.limit(player) == 3,
+				"expected six offers, a reroll and three daily slots, got " + CommissionBoard.size(player));
 		for (int i = 0; i < CommissionBoard.ENTRIES; i++) {
 			String text = CommissionBoard.label(player, i).getString();
 			helper.assertTrue(!text.isBlank(), "commission label " + i + " is blank");
@@ -43,7 +43,7 @@ public final class CommissionBoardGameTest {
 		helper.assertTrue(profile.credits == 0L && profile.tech == 0L,
 				"a refused claim must not pay");
 
-		for (CommissionBoard.Entry entry : entries) {
+		for (CommissionBoard.Entry entry : entries.subList(0, CommissionBoard.ENTRIES)) {
 			complete(player, entry);
 		}
 		helper.assertTrue(CommissionBoard.apply(player, 0),
@@ -189,7 +189,7 @@ public final class CommissionBoardGameTest {
 		CommissionBoard.State state = CommissionBoard.state(player);
 		List<CommissionBoard.Entry> entries = List.copyOf(state.entries);
 		CommissionBoard.Entry target = entries.get(0);
-		for (CommissionBoard.Entry entry : entries) {
+		for (CommissionBoard.Entry entry : entries.subList(0, CommissionBoard.ENTRIES)) {
 			complete(player, entry);
 		}
 		helper.assertTrue(CommissionBoard.apply(player, 0),
@@ -219,6 +219,12 @@ public final class CommissionBoardGameTest {
 	}
 
 	static void complete(ServerPlayer player, CommissionBoard.Entry entry) {
+		if (!entry.accepted()) {
+			int index = CommissionBoard.state(player).entries.indexOf(entry);
+			// A duplicate claim test intentionally reports the old, already paid job again.
+			if (index >= 0 && !CommissionBoard.select(player, CommissionBoard.row(index)))
+				throw new AssertionError("Could not select offer " + index);
+		}
 		if (entry.kind() == CommissionBoard.Kind.KILL_TARGET || entry.kind() == CommissionBoard.Kind.ELITE) {
 			for (int i = 0; i < entry.required(); i++) {
 				CommissionBoard.onKillEvent(player, entry.target().isEmpty() ? "ZOMBIE" : entry.target(), true);

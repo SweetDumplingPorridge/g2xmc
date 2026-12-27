@@ -244,11 +244,16 @@ class CatalogueTest {
 	}
 
 	@Test
-	void theLootItemIsTheSameForEveryTier() {
-		EconomyRules.Loot loot = GameplayData.economyRules().loot();
-		String item = loot.forTier(EconomyRules.Tier.SMALL).item();
-		assertEquals(item, loot.forTier(EconomyRules.Tier.ELITE).item());
-		assertEquals(item, loot.forTier(EconomyRules.Tier.BOSS).item());
-		assertEquals("g2xmc:ammo_recyclable", item);
+	void everyLootTierUsesTheWholeRecoverableJunkPool() {
+		var pool = GameplayData.economyRules().loot().salvage();
+		assertEquals(173, pool.size());
+		assertEquals(GameplayData.items().entries().values().stream()
+				.filter(def -> def.section().equals("misc") && def.bullet() > 0)
+				.map(def -> def.globalId()).toList(), pool);
+		for (var id : pool) {
+			var def = GameplayData.items().get(id);
+			assertTrue(def.id().startsWith("misc_"));
+			assertTrue(def.bullet() > 0);
+		}
 	}
 }

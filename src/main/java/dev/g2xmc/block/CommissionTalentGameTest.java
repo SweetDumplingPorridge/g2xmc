@@ -30,7 +30,8 @@ public final class CommissionTalentGameTest {
 		profile.credits = 0L;
 		profile.tech = 0L;
 		CommissionBoard.State state = CommissionBoard.state(player);
-		helper.assertTrue(CommissionBoard.size(player) == 4, "base board must have three tasks plus reroll");
+		helper.assertTrue(CommissionBoard.size(player) == 7 && CommissionBoard.limit(player) == 3,
+				"base board must offer six choices for three daily slots plus reroll");
 		helper.assertTrue(CommissionBoard.label(player, CommissionBoard.REROLL_INDEX).getString()
 						.contains("重掷"),
 				"base reroll must remain at REROLL_INDEX");
@@ -69,7 +70,7 @@ public final class CommissionTalentGameTest {
 		long revision = state.revision;
 
 		CommissionBoard.extendForLevel(state, player, day, revision, 3);
-		helper.assertTrue(state.entries.size() == 6, "legacy three-row save must extend to six rows");
+		helper.assertTrue(state.entries.size() == 8 && state.limit == 6, "three rows extend to six slots with eight choices");
 		helper.assertTrue(state.entries.subList(0, 3).equals(old),
 				"extension must preserve every existing row and its progress or claim");
 		for (int i = 3; i < state.entries.size(); i++) {
@@ -93,10 +94,10 @@ public final class CommissionTalentGameTest {
 		state.entries = new ArrayList<>(List.of(
 				claimedA,
 				claimedB,
-				new CommissionBoard.Entry(CommissionBoard.Kind.KILL_ENEMY, 5, 2, 300L, 30L, 200.0, false),
-				new CommissionBoard.Entry(CommissionBoard.Kind.KILL_ENEMY, 5, 1, 300L, 30L, 200.0, false),
-				new CommissionBoard.Entry(CommissionBoard.Kind.ELITE, 5, 0, 300L, 30L, 200.0, false),
-				new CommissionBoard.Entry(CommissionBoard.Kind.LOOT_CREDITS, 5, 0, 300L, 30L, 200.0, false)));
+				new CommissionBoard.Entry(CommissionBoard.Kind.KILL_ENEMY, "", 5, 2, 300L, 30L, 200.0, false, false),
+				new CommissionBoard.Entry(CommissionBoard.Kind.KILL_ENEMY, "", 5, 1, 300L, 30L, 200.0, false, false),
+				new CommissionBoard.Entry(CommissionBoard.Kind.ELITE, "", 5, 0, 300L, 30L, 200.0, false, false),
+				new CommissionBoard.Entry(CommissionBoard.Kind.LOOT_CREDITS, "", 5, 0, 300L, 30L, 200.0, false, false)));
 		profile.credits = CommissionBoard.REROLL_COST;
 		long revision = state.revision;
 

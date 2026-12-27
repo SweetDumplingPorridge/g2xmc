@@ -380,4 +380,37 @@ public final class WorkstationMenuGameTest {
 		}
 		helper.succeed();
 	}
+
+	@GameTest(maxTicks = 80)
+	public void boardRejectsStaleOffersAndDuplicateAccepts(GameTestHelper h) {
+		ServerPlayer p = WorkstationGameTest.connectedPlayer(h, "contract");
+		try {
+			var profile = Profiles.get(p);
+			var pos = place(h, p, new BlockPos(2, 2, 2), WorkstationKind.BOARD);
+			var menu = own(p, pos, 39, 0x99L, WorkstationKind.BOARD);
+			var old = menu.applyRequest(0);
+			h.assertTrue(menu.dailyLimit() == 0 && menu.getSlot(1).getItem().isEmpty(), "induction only");
+			profile.campVisited = true;
+			profile.loadout.armory().markClaimed();
+			p.getInventory().clearContent();
+			h.assertTrue(Induction.apply(p, 0), "enroll");
+			for (var visit : Induction.Visit.values()) Induction.visit(p, visit);
+			h.assertTrue(Induction.apply(p, 0) && Induction.apply(p, 0) && Induction.apply(p, 0), "finish induction");
+			h.assertFalse(menu.accept(p, old), "an old induction click cannot take the first daily task");
+			h.assertTrue(menu.dailyLimit() == 3 && menu.taskProgress(0) == -2, "base board opened");
+			var stale = menu.applyRequest(3);
+			long credits = profile.credits;
+			profile.current().talents.put("support_035", 3);
+			h.assertFalse(menu.accept(p, stale), "a stale paid request may not roll a different board");
+			h.assertTrue(menu.dailyLimit() == 6 && menu.getSlot(8).hasItem() && menu.taskProgress(8) == -2
+					&& profile.credits == credits, "all eight offers synced with no charge");
+			var accept = menu.applyRequest(8);
+			h.assertTrue(menu.accept(p, accept) && menu.taskProgress(8) == 0, "last row accepted");
+			h.assertFalse(menu.accept(p, accept), "a duplicate accept cannot toggle a task off");
+			h.assertTrue(menu.taskProgress(8) == 0 && menu.paidCount() == 0, "still accepted");
+			h.succeed();
+		} finally {
+			WorkstationGameTest.release(h, p);
+		}
+	}
 }

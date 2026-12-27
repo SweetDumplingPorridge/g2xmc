@@ -71,6 +71,8 @@ public final class Induction {
 		return CampPurchases.data(player.level().getServer()).standardFee() * Facility.values().length;
 	}
 
+	public static boolean complete(ServerPlayer player) { return state(player).step == 4; }
+
 	static int size(ServerPlayer player) { return state(player).step == 4 ? 0 : 1; }
 
 	static int displayProgress(ServerPlayer player, int index) {

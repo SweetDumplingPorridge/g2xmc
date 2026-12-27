@@ -2,6 +2,7 @@ package dev.g2xmc.workstation;
 
 import dev.g2xmc.attachment.AttachmentMarket;
 import dev.g2xmc.attachment.AttachmentNetwork;
+import dev.g2xmc.block.CommissionBoard;
 import dev.g2xmc.block.PersonalStorage;
 import dev.g2xmc.block.RespecStation;
 import dev.g2xmc.block.TanukiShop;
@@ -35,7 +36,7 @@ public final class WorkstationActions {
 			case WEAPON -> GearWorkbenchActions.size(player)
 					+ (AttachmentNetwork.clientEntryAllowed(player) ? AttachmentMarket.offers().size() : 0);
 			case ARMOR -> ArmorStationActions.size(player);
-			case BOARD -> Induction.size(player);
+			case BOARD -> Induction.complete(player) ? CommissionBoard.size(player) : Induction.size(player);
 		};
 	}
 
@@ -59,7 +60,7 @@ public final class WorkstationActions {
 						offer.name(), offer.slot().key(), offer.price());
 			}
 			case ARMOR -> ArmorStationActions.label(player, index);
-			case BOARD -> Induction.label(player, index);
+			case BOARD -> Induction.complete(player) ? CommissionBoard.label(player, index) : Induction.label(player, index);
 		};
 	}
 
@@ -84,7 +85,7 @@ public final class WorkstationActions {
 				yield row < offers.size() && AttachmentMarket.purchase(player, offers.get(row).attachId()).delivered();
 			}
 			case ARMOR -> ArmorStationActions.apply(player, index);
-			case BOARD -> Induction.apply(player, index);
+			case BOARD -> Induction.complete(player) ? CommissionBoard.select(player, index) : Induction.apply(player, index);
 		};
 	}
 }

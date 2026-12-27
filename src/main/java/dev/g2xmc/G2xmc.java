@@ -139,6 +139,7 @@ public final class G2xmc implements ModInitializer {
 			// belongs to the old one, so the next refresh has to send a full window.
 			dev.g2xmc.noise.NoiseHud.forget(player);
 		});
+		PayloadTypeRegistry.clientboundPlay().register(dev.g2xmc.net.DailyTracker.TYPE, dev.g2xmc.net.DailyTracker.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(dev.g2xmc.net.RadarSweep.TYPE, dev.g2xmc.net.RadarSweep.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(dev.g2xmc.net.DangerZonePayload.TYPE,
 				dev.g2xmc.net.DangerZonePayload.CODEC);

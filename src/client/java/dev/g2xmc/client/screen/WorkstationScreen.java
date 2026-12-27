@@ -19,10 +19,12 @@ public final class WorkstationScreen extends AbstractContainerScreen<Workstation
 	private static final String[] GROUPS = {"MARKET", "STORAGE", "RESET", "RESEARCH", "ARMOR", "INDUCTION"};
 	private int lastPageTick = -100, lastApplyTick = -100;
 	private int selected = -1, revision = -1;
+	private final DailyBoardView daily;
 	private final java.util.List<dev.g2xmc.data.AttachmentRules.Entry> parts = dev.g2xmc.data.AttachmentRules.entries();
 
 	public WorkstationScreen(WorkstationMenu menu, Inventory inventory, Component title) {
 		super(menu, inventory, title);
+		daily = new DailyBoardView(menu);
 	}
 
 	private int span() { return Math.min(width - 12, 576); }
@@ -76,6 +78,11 @@ public final class WorkstationScreen extends AbstractContainerScreen<Workstation
 		if (revision != menu.quoteRevision()) {
 			selected = -1;
 			revision = menu.quoteRevision();
+		}
+		if (tasks() && menu.dailyLimit() > 0) {
+			daily.draw(g, font, left(), top(), span(), high(), mx, my,
+					menu.responseCode() == WorkstationMenu.RESPONSE_OK ? null : statusMessage());
+			return;
 		}
 		int x = left(), y = top(), w = detailWidth();
 		int kind = menu.stationKind();
@@ -289,6 +296,11 @@ public final class WorkstationScreen extends AbstractContainerScreen<Workstation
 		if (minecraft.options.keyInventory.matchesMouse(e)) { onClose(); return true; }
 		if (!fitsPanel() || twice || e.button() != 0 || revision != menu.quoteRevision()) return true;
 		double x = e.x(), y = e.y();
+		if (tasks() && menu.dailyLimit() > 0) {
+			int choice = daily.click(x, y);
+			if (choice >= 0) sendApply(choice);
+			return true;
+		}
 		if (storage()) { storeClick(x, y); return true; }
 		if (armor() && over(x, y, left() + 26, navY() - 53, detailWidth() - 33, 17)) {
 			submit(menu.unequipRequest());

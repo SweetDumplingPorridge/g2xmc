@@ -159,6 +159,8 @@ public final class G2xmcClient implements ClientModInitializer {
 		ClientPlayNetworking.registerGlobalReceiver(dev.g2xmc.net.MotionCuePayload.TYPE, (payload, context) ->
 				context.client().execute(() -> dev.g2xmc.client.MotionView.accept(payload)));
 
+		ClientPlayNetworking.registerGlobalReceiver(dev.g2xmc.net.DailyTracker.TYPE, (payload, context) ->
+				context.client().execute(() -> combatHud.daily(payload)));
 		ClientPlayNetworking.registerGlobalReceiver(dev.g2xmc.net.RadarSweep.TYPE, (payload, context) ->
 				context.client().execute(() -> combatHud.receiveSweep(context.client(), payload)));
 		ClientPlayNetworking.registerGlobalReceiver(dev.g2xmc.net.DangerZonePayload.TYPE, (payload, context) ->
@@ -246,6 +248,7 @@ public final class G2xmcClient implements ClientModInitializer {
 		});
 
 		ClientPlayConnectionEvents.DISCONNECT.register((listener, client) -> client.execute(() -> {
+			combatHud.daily(null);
 			SkillCooldownState.clear();
 			ClientCombat.reset();
 			CombatInput.reset();

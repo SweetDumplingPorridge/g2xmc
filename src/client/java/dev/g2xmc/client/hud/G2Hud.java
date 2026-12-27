@@ -27,6 +27,27 @@ import net.minecraft.world.level.Level;
  * server-pushed weapon slots and a client mirror of cooldowns.
  */
 public final class G2Hud implements HudElement {
+	private dev.g2xmc.net.DailyTracker daily;
+
+	public void daily(dev.g2xmc.net.DailyTracker value) { daily = value; }
+
+	private void drawDaily(GuiGraphicsExtractor g, Font font, int width, int height) {
+		if (daily == null || daily.lines().isEmpty() || width < 310 || height < 210) return;
+		int y = sweep != null ? 90 : Math.max(48, height / 4);
+		int rows = Math.min(daily.lines().size(), Math.max(0, (height - 85 - y) / 12 - 1));
+		if (rows == 0) return;
+		int max = Math.min(160, width / 3);
+		String heading = daily.paid() == daily.limit() ? "明日继续" : "每日委托";
+		String extra = rows == daily.lines().size() ? "" : "  +" + (daily.lines().size() - rows);
+		g.text(font, heading + "  " + daily.paid() + "/" + daily.limit() + extra, 9, y, AMBER, true);
+		for (int i = 0; i < rows; i++) {
+			y += 12;
+			String line = daily.lines().get(i);
+			g.fill(5, y, 6, y + 8, 0xBEFFB454);
+			g.text(font, font.plainSubstrByWidth(line, max), 9, y, WHITE, true);
+		}
+	}
+
 	private RadarSweep sweep;
 	private long sweepUntil;
 	private String sweepActor;
@@ -175,6 +196,7 @@ public final class G2Hud implements HudElement {
 		int height = graphics.guiHeight();
 
 		if (sweep != null && minecraft.gui.screen() == null) drawSweep(graphics, minecraft);
+		if (minecraft.gui.screen() == null) drawDaily(graphics, font, width, height);
 		if (CombatHudState.combatMode(minecraft)) {
 			if (!CombatHudState.visible(minecraft, width, height)) {
 				return;

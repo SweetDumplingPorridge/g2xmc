@@ -15,6 +15,7 @@ import dev.g2xmc.data.WeaponDefinition;
 import dev.g2xmc.player.Economy;
 import dev.g2xmc.player.PlayerProfile;
 import dev.g2xmc.player.Profiles;
+import dev.g2xmc.player.RecycleAmount;
 import dev.g2xmc.registry.G2Items;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -104,8 +105,6 @@ public class AmmoPressBlock extends StationBlock {
 			return cycleSelection(serverPlayer, level, pos);
 		}
 		if (recyclable) {
-			// Owner's rule: the ammo press recycles scavenged ammo (弹药回收品) into
-			// material (弹药原料), which is the points currency.
 			return recycle(serverPlayer, stack) ? sound(level, pos) : InteractionResult.FAIL;
 		}
 		if (offhand.isEmpty() && !player.isShiftKeyDown()) {
@@ -216,8 +215,12 @@ public class AmmoPressBlock extends StationBlock {
 		return WeaponReserve.unload(player, gun).changed() ? sound(player.level(), pos) : InteractionResult.FAIL;
 	}
 
-	/** Whether the stack is the recyclable ammo item declared in {@code economy.json}. */
+	/** Only salvage and the admin fixture. Never auto-disassemble equipment or upgrades. */
 	public static boolean isRecyclable(ItemStack stack) {
+		if (stack.isEmpty()) return false;
+		int catalogueId = G2Items.catalogueId(stack.getItem());
+		if (catalogueId != 0) return GameplayData.economyRules().loot().salvage().contains(catalogueId)
+				&& RecycleAmount.of(stack) > 0;
 		Identifier id = Identifier.tryParse(GameplayData.economyRules().recycle().item());
 		if (id == null) {
 			return false;
@@ -228,7 +231,7 @@ public class AmmoPressBlock extends StationBlock {
 	}
 
 	/**
-	 * Recycles one or more 弹药回收品 into material points.
+	 * Recycles one stack at the same per-piece rate as the disassembly machine.
 	 *
 	 * @return {@code false} if the stack cannot be recycled or the whole credit does not fit
 	 */
@@ -240,15 +243,19 @@ public class AmmoPressBlock extends StationBlock {
 		if (count <= 0) {
 			return false;
 		}
-		long material = count * GameplayData.economyRules().recycle().scrapPerItem();
+		boolean fixture = stack.is(G2Items.AMMO_RECYCLABLE);
+		long unit = fixture ? GameplayData.economyRules().recycle().scrapPerItem()
+				: DisassemblyMachineBlockEntity.scrapWithGear(player, stack, RecycleAmount.of(stack));
 		PlayerProfile profile = Profiles.get(player);
-		if (profile.scrap > Long.MAX_VALUE - material) {
+		if (unit <= 0 || unit > (Long.MAX_VALUE - profile.scrap) / count) {
 			player.sendOverlayMessage(Component.literal("弹药原料余额不足以容纳整组回收品"));
 			return false;
 		}
+		long material = unit * count;
 		Economy.add(profile, EconomyRules.Currency.SCRAP, material);
 		stack.setCount(0);
-		player.sendOverlayMessage(Component.literal("回收 " + count + " 件弹药回收品 → 弹药原料 +" + material));
+		if (!fixture) CommissionBoard.progress(player, CommissionBoard.Kind.DISASSEMBLE, count);
+		player.sendOverlayMessage(Component.literal("回收 " + count + " 件杂物 → 弹药原料 +" + material));
 		return true;
 	}
 

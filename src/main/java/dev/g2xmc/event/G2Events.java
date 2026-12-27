@@ -27,6 +27,7 @@ public final class G2Events {
 			int tick = server.getTickCount();
 			for (var p : server.getPlayerList().getPlayers()) {
 				TalentActions.tickMine(p);
+				dev.g2xmc.block.CommissionBoard.flush(p);
 				if (tick % 20 == 0) TalentActions.second(p, tick);
 			}
 			if (tick % 200 == 0) tickCommissions(server);
@@ -43,7 +44,7 @@ public final class G2Events {
 				return;
 			}
 			Characters.applyPassive(player);
-			dev.g2xmc.block.CommissionBoard.payDailyResearch(player);
+			dev.g2xmc.block.CommissionBoard.onDaily(player);
 			// Economy boundary: currency is player-bound points now, so any legacy
 			// item stacks in the inventory become points. This is the one-time
 			// conversion PLAN.md section 8.5 asks for, and it needs no free slot —
@@ -81,6 +82,7 @@ public final class G2Events {
 			// One publish entry: normalises the save (layer-11 auto nodes), applies
 			// attributes, records the fingerprint and sends both snapshots.
 			dev.g2xmc.player.Progression.publish(player);
+			dev.g2xmc.block.CommissionBoard.sync(player);
 			// Combat mode is session state: a fresh connection always starts out of
 			// it, and the client needs the (empty) weapon slots to render the HUD.
 			dev.g2xmc.combat.CombatState.set(player.getUUID(), false);
@@ -198,7 +200,7 @@ public final class G2Events {
 	/** Check long-running sessions too. The ledger deduplicates awards by world day. */
 	public static void tickCommissions(net.minecraft.server.MinecraftServer server) {
 		for (ServerPlayer player : server.getPlayerList().getPlayers()) {
-			dev.g2xmc.block.CommissionBoard.payDailyResearch(player);
+			dev.g2xmc.block.CommissionBoard.onDaily(player);
 		}
 	}
 
@@ -231,6 +233,7 @@ public final class G2Events {
 		dev.g2xmc.combat.CombatEating.clear(newPlayer.getUUID());
 		dev.g2xmc.combat.CombatBackpack.clear(newPlayer.getUUID());
 		dev.g2xmc.player.Progression.publish(newPlayer);
+		dev.g2xmc.block.CommissionBoard.sync(newPlayer);
 		dev.g2xmc.net.CombatSyncPayload.send(newPlayer);
 	}
 

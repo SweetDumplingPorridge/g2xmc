@@ -73,6 +73,7 @@ public final class Progression {
 			dev.g2xmc.net.WeaponHudPayload.sendIfChanged(player, true);
 		}
 		TalentSyncPayload.send(player);
+		dev.g2xmc.block.CommissionBoard.onBuildChanged(player);
 
 		if (!granted.isEmpty()) {
 			StringBuilder names = new StringBuilder();

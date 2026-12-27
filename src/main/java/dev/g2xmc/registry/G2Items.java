@@ -90,19 +90,12 @@ public final class G2Items {
 	public static final Item SCOPE = register(Attachments.SCOPE.id().getPath(),
 			Item::new, new Item.Properties().stacksTo(16));
 
-	/**
-	 * Scavenged ammunition (弹药回收品), the necromorph drop.
-	 *
-	 * <p>The owner's economy is two-tier: enemies drop this, the ammo press
-	 * recycles it into 弹药原料 (the {@code scrap} points currency), and the press
-	 * turns material back into a weapon's reserve. It is therefore a carrier, not a
-	 * currency: it can be traded or lost like any item, while the points cannot.
-	 */
 	static {
 		for (var row : dev.g2xmc.data.AttachmentRules.entries())
 			register(Attachments.original(row.attachId()).getPath(), Item::new, new Item.Properties().stacksTo(16));
 	}
 
+	/** Admin kit/test fixture only. Survival uses catalogue salvage. */
 	public static final Item AMMO_RECYCLABLE = register("ammo_recyclable",
 			Item::new, new Item.Properties().stacksTo(64));
 

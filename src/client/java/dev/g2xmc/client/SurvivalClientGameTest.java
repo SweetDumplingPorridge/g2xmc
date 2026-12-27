@@ -474,7 +474,7 @@ public final class SurvivalClientGameTest implements FabricClientGameTest {
 			p.getInventory().add(new ItemStack(Items.BREAD));
 			var level = game.overworld();
 			var drop = new net.minecraft.world.entity.item.ItemEntity(level, p.getX(), p.getY(), p.getZ(),
-					new ItemStack(G2Items.AMMO_RECYCLABLE, 3));
+					new ItemStack(G2Items.catalogueItem(787), 3));
 			drop.setNoPickUpDelay();
 			level.addFreshEntity(drop);
 			return Profiles.get(p).scrap;
@@ -483,12 +483,12 @@ public final class SurvivalClientGameTest implements FabricClientGameTest {
 		input.holdMouse(GLFW.GLFW_MOUSE_BUTTON_RIGHT);
 		context.waitFor(client -> client.player.getFoodData().getFoodLevel() >= 17, 80);
 		input.releaseMouse(GLFW.GLFW_MOUSE_BUTTON_RIGHT);
-		selectItem(context, G2Items.AMMO_RECYCLABLE);
+		selectItem(context, G2Items.catalogueItem(787));
 		useBlock(context, press, Direction.UP);
 		context.waitFor(client -> client.player.getMainHandItem().isEmpty(), 60);
 		server.runOnServer(game -> {
 			var p = game.getPlayerList().getPlayers().getFirst();
-			if (Profiles.get(p).scrap != prior + 3) throw new AssertionError("recycle value");
+			if (Profiles.get(p).scrap != prior + 225) throw new AssertionError("recycle value");
 		});
 		useBlock(context, press, Direction.UP);
 		context.waitFor(c -> c.gui.screen() instanceof dev.g2xmc.client.screen.AmmoScreen, 60);
@@ -498,7 +498,7 @@ public final class SurvivalClientGameTest implements FabricClientGameTest {
 		context.waitTicks(6);
 		server.runOnServer(game -> {
 			var p = game.getPlayerList().getPlayers().getFirst();
-			if (Profiles.get(p).scrap != prior || dev.g2xmc.combat.WeaponReserve.of(Profiles.get(p).loadout.get(0)) != 6) {
+			if (Profiles.get(p).scrap != prior + 222 || dev.g2xmc.combat.WeaponReserve.of(Profiles.get(p).loadout.get(0)) != 6) {
 				throw new AssertionError("expected six pressed rounds for three scrap");
 			}
 		});
@@ -1592,8 +1592,10 @@ public final class SurvivalClientGameTest implements FabricClientGameTest {
 		context.waitFor(c -> c.player.containerMenu instanceof dev.g2xmc.workstation.WorkstationMenu m
 				&& m.responseCode() == dev.g2xmc.workstation.WorkstationMenu.RESPONSE_OK, 70);
 		if (step == 3) {
-			context.waitFor(c -> c.player.containerMenu.getSlot(0).getItem().isEmpty(), 50);
-			context.takeScreenshot("induction-empty");
+			context.waitFor(c -> c.player.containerMenu instanceof dev.g2xmc.workstation.WorkstationMenu m
+					&& m.dailyLimit() == 3 && m.paidCount() == 0 && m.taskProgress(0) == -2
+					&& m.getSlot(6).hasItem() && !m.getSlot(7).hasItem(), 50);
+			context.takeScreenshot("daily-offers");
 		}
 		closeStation(context);
 	}
@@ -1677,6 +1679,91 @@ public final class SurvivalClientGameTest implements FabricClientGameTest {
 		closeStation(context);
 	}
 
+	private static int recyclingRow(ClientGameTestContext context) {
+		return context.computeOnClient(c -> {
+			for (int i = 0; i < 6; i++) {
+				int slot = dev.g2xmc.block.CommissionBoard.row(i);
+				if (c.player.containerMenu.getSlot(slot).getItem().getHoverName().getString().contains("旧物回收"))
+					return i;
+			}
+			throw new AssertionError("no recycling offer");
+		});
+	}
+
+	/** Controlled stack of real salvage, settled against the live character's recycling modifiers. */
+	private static long recycleSample(TestServerContext server, int amount) {
+		return server.computeOnServer(game -> {
+			var p = game.getPlayerList().getPlayers().getFirst();
+			int slot = p.getInventory().getFreeSlot();
+			if (slot < 0) throw new AssertionError("no space for recycling sample");
+			var stack = new ItemStack(G2Items.catalogueItem(787), amount);
+			p.getInventory().setItem(slot, stack);
+			if (dev.g2xmc.player.RecycleAmount.of(stack) != 75L) throw new AssertionError("copper key set");
+			long expected = dev.g2xmc.block.DisassemblyMachineBlockEntity.scrapWithGear(p, stack, 75L) * amount;
+			long before = Profiles.get(p).scrap;
+			if (!dev.g2xmc.block.AmmoPressBlock.recycle(p, p.getInventory().getItem(slot))
+					|| !p.getInventory().getItem(slot).isEmpty() || Profiles.get(p).scrap != before + expected)
+				throw new AssertionError("could not recycle salvage");
+			return expected;
+		});
+	}
+
+	private static void startDaily(ClientGameTestContext context, TestServerContext server) {
+		BlockPos board = server.computeOnServer(game -> StarterCamp.placedTerminal(game.overworld()).offset(-1, 0, 1));
+		useBlock(context, board, Direction.UP);
+		context.waitFor(c -> c.player.containerMenu instanceof dev.g2xmc.workstation.WorkstationMenu m
+				&& m.dailyLimit() == 3 && m.getSlot(6).hasItem(), 80);
+		int index = recyclingRow(context);
+		int slot = dev.g2xmc.block.CommissionBoard.row(index);
+		click(context, 602, 126 + index * 44);
+		click(context, 280, 389);
+		context.waitFor(c -> c.player.containerMenu instanceof dev.g2xmc.workstation.WorkstationMenu m
+				&& m.taskProgress(slot) == 0, 80);
+		recycleSample(server, 1);
+		context.waitFor(c -> c.player.containerMenu instanceof dev.g2xmc.workstation.WorkstationMenu m
+				&& m.taskProgress(slot) == 20, 80);
+		context.takeScreenshot("daily-active");
+		click(context, 280, 389);
+		context.takeScreenshot("daily-abandon-confirm");
+		closeStation(context);
+		context.waitTicks(12);
+		context.takeScreenshot("daily-tracker");
+	}
+
+	private static void dailyTalent(ClientGameTestContext context, TestServerContext server, long tech) {
+		server.runOnServer(game -> {
+			var p = game.getPlayerList().getPlayers().getFirst();
+			dev.g2xmc.player.Progression.setLevel(Profiles.get(p), 30, true);
+			for (var id : java.util.List.of("battle_004", "battle_005", "support_035")) {
+				for (int n = 0; n < 3; n++) {
+					if (dev.g2xmc.talent.TalentProgression.spend(p, id) != dev.g2xmc.talent.TalentProgression.Result.SPENT)
+						throw new AssertionError("cannot learn " + id);
+				}
+			}
+		});
+		context.waitFor(c -> c.player.containerMenu instanceof dev.g2xmc.workstation.WorkstationMenu m
+				&& m.dailyLimit() == 6 && m.getSlot(8).hasItem() && m.balance(true) == tech + 300 && m.paidCount() == 1, 80);
+		click(context, 602, 354);
+		click(context, 280, 389);
+		context.waitFor(c -> c.player.containerMenu instanceof dev.g2xmc.workstation.WorkstationMenu m
+				&& m.taskProgress(8) == 0, 80);
+		context.getInput().resizeWindow(1280, 720);
+		context.runOnClient(c -> {
+			c.options.guiScale().set(2);
+			c.resizeGui();
+		});
+		context.waitTicks(8);
+		context.takeScreenshot("daily-talent");
+		context.getInput().resizeWindow(854, 480);
+		context.waitTicks(8);
+		context.takeScreenshot("daily-compact");
+		context.runOnClient(c -> {
+			c.options.guiScale().set(1);
+			c.resizeGui();
+		});
+		context.waitTicks(4);
+	}
+
 	private static void naturalCamp(ClientGameTestContext context) {
 		TestWorldSave save;
 		InventoryAudit rewards;
@@ -1700,6 +1787,7 @@ public final class SurvivalClientGameTest implements FabricClientGameTest {
 			// Exercise the first activation from the player screen before the compass test
 			// marks every nearby site active to force a cold-chunk search.
 			induction(context, server);
+			startDaily(context, server);
 			rewards = audit(server);
 			save = world.getWorldSave();
 		}
@@ -1712,10 +1800,41 @@ public final class SurvivalClientGameTest implements FabricClientGameTest {
 			useBlock(context, board, Direction.UP);
 			context.waitFor(c -> c.player.containerMenu instanceof dev.g2xmc.workstation.WorkstationMenu m
 					&& m.stationKind() == dev.g2xmc.workstation.WorkstationMenu.BOARD && m.quoteRevision() > 0, 80);
-			if (!context.computeOnClient(c -> c.player.containerMenu.getSlot(0).getItem().isEmpty())
+			int index = recyclingRow(context);
+			int slot = dev.g2xmc.block.CommissionBoard.row(index);
+			if (!context.computeOnClient(c -> c.player.containerMenu instanceof dev.g2xmc.workstation.WorkstationMenu m
+					&& m.dailyLimit() == 3 && m.paidCount() == 0 && m.taskProgress(slot) == 20
+					&& m.getSlot(0).getItem().getHoverName().getString().startsWith("每日委托"))
 					|| !rewards.equals(audit(server)))
-				throw new AssertionError("completed board or armory changed on reload");
+				throw new AssertionError("completed induction, accepted job or armory changed on reload");
+			click(context, 602, 126 + index * 44);
 			context.takeScreenshot("induction-reloaded");
+			closeStation(context);
+			server.runOnServer(game -> {
+				var p = game.getPlayerList().getPlayers().getFirst();
+				long today = dev.g2xmc.block.CommissionBoard.currentDay(p);
+				var clock = game.overworld().registryAccess().get(net.minecraft.world.clock.WorldClocks.OVERWORLD).orElseThrow();
+				game.clockManager().addTicks(clock, 24000);
+				dev.g2xmc.event.G2Events.tickCommissions(game);
+				if (dev.g2xmc.block.CommissionBoard.currentDay(p) != today + 1
+						|| dev.g2xmc.block.CommissionBoard.displayProgress(p, 0) != 20
+						|| dev.g2xmc.block.CommissionBoard.paid(p) != 0)
+					throw new AssertionError("first day progress lost at rollover");
+			});
+			var tomorrow = audit(server);
+			if (tomorrow.tech != rewards.tech + 200 || tomorrow.credits != rewards.credits || tomorrow.scrap != rewards.scrap)
+				throw new AssertionError("world day bonus");
+			long material = recycleSample(server, 4);
+			context.waitTicks(12);
+			var after = audit(server);
+			if (after.credits != tomorrow.credits + 300 || after.tech != tomorrow.tech + 30 || after.scrap != tomorrow.scrap + material)
+				throw new AssertionError("daily job did not pay while away from the board " + after.credits + "/" + after.tech);
+			useBlock(context, board, Direction.UP);
+			context.waitFor(c -> c.player.containerMenu instanceof dev.g2xmc.workstation.WorkstationMenu m
+					&& m.paidCount() == 1 && m.taskProgress(0) == 101, 80);
+			click(context, 602, 126);
+			context.takeScreenshot("daily-paid");
+			dailyTalent(context, server, after.tech);
 			closeStation(context);
 			server.runOnServer(game -> {
 				var level = game.overworld();

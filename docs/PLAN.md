@@ -1,5 +1,9 @@
 # Mod design plan (index)
 
+**Ammo salvage D214.** Infected can drop a stack from the 173 recoverable miscellaneous items. Use the disassembler or recycle a full stack at the press. The old sample is reserved for tests and admin kits. See [ammo supply](工作站使用说明.md#补充弹药).
+
+**Daily commissions D213.** [Board rules](工作站使用说明.md#每日委托) supersede the empty board, manual claims and overnight expiration. Accepted progress persists. [Next phase: marker structures and necromorphs](superpowers/plans/2026-12-27-marker-and-necromorphs.md).
+
 **Single-player retest D199–D202.** See [commands](test-commands.md), [combat and progression](character-combat.md) and [visual references](ui-reference.md). Each character keeps their allocations. Ascension continues at level 100. The combat camera and HUD use the same skill phase, with a separate countdown for timed buffs. Reference footage demonstrates endgame gear and does not set baseline damage, costs or duration.
 
 **Demo revisions D197–D198.** After the first camp visit Q unlocks for each character and G advances at character levels 30, 60 and 90. Skill cinematics temporarily use the shoulder view. Ten's ultimate restores the original view after its brief protected opening. The [playtest changes](demo-retest.md) supersede earlier descriptions of manual skill purchases, vault input, range, motion and combat views.

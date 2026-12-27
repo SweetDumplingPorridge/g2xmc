@@ -63,6 +63,11 @@ final class GuideContentsTest {
 						.contains(en ? "before creating the world" : "再创建世界"), locale);
 				assertTrue(entries.get("guide.g2xmc.economy.body").getAsString()
 						.contains(en ? "Rerolls keep claimed jobs" : "重掷保留已领取项"), locale);
+				String daily = entries.get("guide.g2xmc.economy.body").getAsString();
+				assertTrue(daily.contains(en ? "Progress carries over" : "未完成进度跨日保留"), locale);
+				assertTrue(daily.contains(en ? "Rewards arrive automatically" : "达标自动发奖"), locale);
+				assertTrue(entries.get("guide.g2xmc.ammo.body").getAsString()
+						.contains(en ? "full stack of salvage" : "整组回收"), locale);
 				String progress = entries.get("guide.g2xmc.progress.body").getAsString();
 				assertTrue(progress.toLowerCase(java.util.Locale.ROOT).contains(en ? "camp" : "营地"),
 						locale + ": the progression guide must point at the first camp unlock");

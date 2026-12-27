@@ -35,7 +35,7 @@
   "recycle": {
     "item": "g2xmc:ammo_recyclable",
     "scrap_per_item": 1,
-    "note": "PLAN.md section 8.5 has the ammo press turn scavenged material into rounds; the owner's rule is two-tier: necromorphs drop 弹药回收品 (recyclable), the press recycles it into 弹药原料. One recyclable = one material is authored (the original dismantle table gives 15/30/45% for equipment, which is a different conversion)."
+    "note": "Admin fixture only. Survival salvage uses the individual misc price_bullet via RecycleAmount."
   },
   "reserve": {
     "magazines": 9,
@@ -49,7 +49,7 @@
     "note": "Owner ruling 2026-12-06: reserve rounds can be unloaded back into 弹药原料, losing 1% floored with a minimum of 1 material (so a non-empty unload always loses at least one). This replaces the earlier reading that applied the 1% loss to a reload's leftover magazine."
   },
   "loot": {
-    "note": "Decoded from table_enemy_loot_row (104 rows, extracted from G2_depart-WindowsNoEditor.pak). The names carry no elite/boss marker and monster_type_26 is empty on every row, so the tiers come from the numbers: 48 small rows roll a fractional chance for 1-4 items, 19 elite rows roll 0.75, 25 boss rows drop 1.0 for 1-18 (median 6-12). 12 rows are rate 0 / count 0 and drop nothing. Values below are the per-tier median; regenerate with tools/gameplay/decoded/decode_enemy_loot.py.",
+    "note": "Decoded from table_enemy_loot_row (104 rows, extracted from G2_depart-WindowsNoEditor.pak). The names carry no elite/boss marker and monster_type_26 is empty on every row, so the tiers come from the numbers: 48 small rows roll a fractional chance for 1-4 items, 19 elite rows roll 0.75, 25 boss rows drop 1.0 for 1-18 (median 6-12). 12 rows are rate 0 / count 0 and drop nothing. A positive price_bullet in the misc section defines the salvage pool. One type per stack, uniform selection (MC adaptation). Values below are the per-tier median; regenerate with tools/gameplay/decoded/decode_enemy_loot.py.",
     "small": {
       "chance": 0.09,
       "count_min": 1,
@@ -68,6 +68,6 @@
       "count_max": 12,
       "source_rows": 25
     },
-    "item": "g2xmc:ammo_recyclable"
+    "salvage_section": "misc"
   }
 }

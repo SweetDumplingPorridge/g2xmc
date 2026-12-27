@@ -2,7 +2,10 @@ package dev.g2xmc.loot;
 
 import java.util.List;
 
+import dev.g2xmc.block.AmmoPressBlock;
 import dev.g2xmc.data.EconomyRules;
+import dev.g2xmc.data.GameplayData;
+import dev.g2xmc.player.RecycleAmount;
 import dev.g2xmc.entity.G2Entities;
 import dev.g2xmc.entity.NecromorphMob;
 import dev.g2xmc.entity.Necromorphs;
@@ -25,6 +28,33 @@ import net.minecraft.world.phys.Vec3;
 
 /** D59: every necromorph body type drops scavenged ammo and pays battle_006 tech. */
 public final class NecromorphBodyLootGameTest {
+
+	@GameTest(maxTicks = 80)
+	public void catalogueSalvageCreditsExactValueAndCannotConsumeGear(GameTestHelper h) {
+		var p = h.makeMockServerPlayerInLevel();
+		var profile = Profiles.get(p);
+		for (var def : GameplayData.items().entries().values()) {
+			var stack = new ItemStack(G2Items.catalogueItem(def.globalId()));
+			boolean eligible = def.section().equals("misc") && def.bullet() > 0;
+			h.assertTrue(AmmoPressBlock.isRecyclable(stack) == eligible, "press eligibility " + def.id());
+			if (eligible) h.assertTrue(RecycleAmount.of(stack) == (long)def.bullet(), "salvage value " + def.id());
+		}
+		var scrap = new ItemStack(G2Items.catalogueItem(787), 3);
+		long before = profile.scrap;
+		h.assertTrue(AmmoPressBlock.recycle(p, scrap) && scrap.isEmpty() && profile.scrap == before + 225,
+				"three copper key sets should pay 3 x 75");
+		h.assertFalse(AmmoPressBlock.recycle(p, scrap), "duplicate recycle");
+		var gear = new ItemStack(G2Items.catalogueItem(1));
+		h.assertTrue(!AmmoPressBlock.recycle(p, gear) && gear.getCount() == 1, "gear must stay in hand");
+		var heavy = new ItemStack(G2Items.catalogueItem(771), 2);
+		profile.scrap = Long.MAX_VALUE - 899;
+		h.assertTrue(!AmmoPressBlock.recycle(p, heavy) && heavy.getCount() == 2 && profile.scrap == Long.MAX_VALUE - 899,
+				"reject the entire stack if one point short");
+		profile.scrap--;
+		h.assertTrue(AmmoPressBlock.recycle(p, heavy) && heavy.isEmpty() && profile.scrap == Long.MAX_VALUE,
+				"two knight helmets should pay 900");
+		h.succeed();
+	}
 
 	@GameTest(maxTicks = 120)
 	public void nonZombieBodyKillsDropRecyclableAmmoAndPayTech(GameTestHelper helper) {
@@ -69,12 +99,15 @@ public final class NecromorphBodyLootGameTest {
 
 				List<ItemEntity> dropped = level.getEntitiesOfClass(ItemEntity.class, area).stream()
 						.filter(item -> !before.contains(item))
-						.filter(item -> item.getItem().is(G2Items.AMMO_RECYCLABLE))
+						.filter(item -> AmmoPressBlock.isRecyclable(item.getItem()))
 						.toList();
 				helper.assertTrue(dropped.size() == 1,
 						"a non-zombie kill must spawn one recyclable ammo stack: " + type
 								+ ", got " + dropped.size());
 				ItemStack stack = dropped.getFirst().getItem();
+				helper.assertFalse(stack.is(G2Items.AMMO_RECYCLABLE), "admin sample leaked from " + type);
+				helper.assertTrue(GameplayData.economyRules().loot().salvage().contains(G2Items.catalogueId(stack.getItem()))
+						&& RecycleAmount.of(stack) > 0, "survival drop has no usable value");
 				helper.assertTrue(stack.getCount() >= 6 && stack.getCount() <= 12,
 						"the guaranteed recyclable count must stay in 6..12, was "
 								+ stack.getCount() + " for " + type);

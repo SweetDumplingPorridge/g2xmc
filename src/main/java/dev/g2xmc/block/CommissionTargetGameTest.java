@@ -18,8 +18,8 @@ public final class CommissionTargetGameTest {
 	@GameTest(maxTicks = 40)
 	public void boardExposesThreeCommissionsAndPaidReroll(GameTestHelper helper) {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
-		helper.assertTrue(CommissionBoard.size(player) == 4,
-				"expected three commissions plus reroll, got " + CommissionBoard.size(player));
+		helper.assertTrue(CommissionBoard.size(player) == 7 && CommissionBoard.limit(player) == 3,
+				"expected six offers, a reroll and three daily slots, got " + CommissionBoard.size(player));
 		for (int i = 0; i < CommissionBoard.ENTRIES; i++) {
 			String text = CommissionBoard.label(player, i).getString();
 			helper.assertTrue(!text.isBlank(), "commission label " + i + " is blank");
@@ -45,7 +45,7 @@ public final class CommissionTargetGameTest {
 		helper.assertTrue(profile.credits == 0L && profile.tech == 0L,
 				"a refused claim must not pay");
 
-		for (CommissionBoard.Entry entry : entries) {
+		for (CommissionBoard.Entry entry : entries.subList(0, CommissionBoard.ENTRIES)) {
 			CommissionBoardGameTest.complete(player, entry);
 		}
 		helper.assertTrue(CommissionBoard.apply(player, 0),
@@ -142,7 +142,7 @@ public final class CommissionTargetGameTest {
 		CommissionBoard.State state = CommissionBoard.state(player);
 		List<CommissionBoard.Entry> entries = List.copyOf(state.entries);
 		CommissionBoard.Entry target = entries.get(0);
-		for (CommissionBoard.Entry entry : entries) {
+		for (CommissionBoard.Entry entry : entries.subList(0, CommissionBoard.ENTRIES)) {
 			CommissionBoardGameTest.complete(player, entry);
 		}
 		helper.assertTrue(CommissionBoard.apply(player, 0),
