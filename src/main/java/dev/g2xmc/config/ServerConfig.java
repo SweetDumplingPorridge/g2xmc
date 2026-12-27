@@ -258,7 +258,10 @@ public final class ServerConfig {
 		Noise noiseConfig = new Noise(weights, blocksPerLoudness, maxRadius,
 				readBoundedDouble(noise, "hordeThreshold", "noise.hordeThreshold", noiseDefaults.hordeThreshold(), 1, 128),
 				readBoundedInt(noise, "hordeCooldownTicks", "noise.hordeCooldownTicks", noiseDefaults.hordeCooldownTicks(), 200, 7200),
-				readBoundedInt(noise, "hordeCap", "noise.hordeCap", noiseDefaults.hordeCap(), 0, 36));
+				readBoundedInt(noise, "hordeCap", "noise.hordeCap", noiseDefaults.hordeCap(), 0, 36),
+				readBoundedInt(noise, "dayPatrolSeconds", "noise.dayPatrolSeconds", noiseDefaults.dayPatrolSeconds(), 0, 3600),
+				readBoundedInt(noise, "nightPatrolSeconds", "noise.nightPatrolSeconds", noiseDefaults.nightPatrolSeconds(), 0, 3600),
+				readBoundedInt(noise, "stormTicks", "noise.stormTicks", noiseDefaults.stormTicks(), 0, 6000));
 
 		JsonObject combat = objectSection(root, "combat", "combat");
 		JsonObject downed = objectSection(combat, "downed", "combat.downed");
@@ -1036,13 +1039,16 @@ public final class ServerConfig {
 
 	/** The noise module: per-kind weights plus blocks-per-loudness and the radius ceiling. */
 	public record Noise(Map<NoiseKind, Double> weights, double blocksPerLoudness, double maxRadius,
-			double hordeThreshold, int hordeCooldownTicks, int hordeCap) {
+			double hordeThreshold, int hordeCooldownTicks, int hordeCap,
+			int dayPatrolSeconds, int nightPatrolSeconds, int stormTicks) {
 		public static final Noise DEFAULTS = new Noise(defaultWeights(),
-				WeightedNoiseModel.BLOCKS_PER_LOUDNESS, WeightedNoiseModel.MAX_RADIUS, 16, 900, 18);
+				WeightedNoiseModel.BLOCKS_PER_LOUDNESS, WeightedNoiseModel.MAX_RADIUS, 16, 900, 18, 240, 75, 1200);
 
 		public Noise {
 			if (!Double.isFinite(hordeThreshold) || hordeThreshold < 1 || hordeThreshold > 128
-					|| hordeCooldownTicks < 200 || hordeCooldownTicks > 7200 || hordeCap < 0 || hordeCap > 36) {
+					|| hordeCooldownTicks < 200 || hordeCooldownTicks > 7200 || hordeCap < 0 || hordeCap > 36
+					|| dayPatrolSeconds < 0 || dayPatrolSeconds > 3600 || nightPatrolSeconds < 0 || nightPatrolSeconds > 3600
+					|| stormTicks < 0 || stormTicks > 6000) {
 				throw new IllegalArgumentException("invalid horde limits");
 			}
 			Objects.requireNonNull(weights, "noise weights");

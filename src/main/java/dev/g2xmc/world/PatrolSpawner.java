@@ -8,7 +8,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.Level;
 
 /**
- * Night / thunderstorm patrols. Region tier is derived from the distance to the
+ * Day, night and thunderstorm patrols. Region tier is derived from the distance to the
  * nearest active marker, so the world gets more dangerous near a marker.
  */
 public final class PatrolSpawner {
@@ -23,16 +23,16 @@ public final class PatrolSpawner {
 			if (!(player.level() instanceof ServerLevel level)) {
 				continue;
 			}
-			if (!isPatrolNight(level) && !level.isThundering()) {
-				continue;
-			}
-			// Quiet nights still bring occasional patrols. Gunfire is handled independently.
-			if (level.getRandom().nextInt(90) != 0 || !NoiseHordes.enabled(level)
-					|| !NoiseHordes.vulnerable(player) || NoiseHordes.inCamp(level, player.blockPosition())
-					|| !NoiseHordes.openColumn(level, player.blockPosition())) {
-				continue;
-			}
-			spawnPatrol(level, player);
+			var config = dev.g2xmc.config.ServerConfig.current().noise();
+			boolean night = isPatrolNight(level) || HordeStorm.active(level);
+			int seconds = night ? config.nightPatrolSeconds() : config.dayPatrolSeconds();
+			if (seconds == 0 || !NoiseHordes.enabled(level)
+					|| !NoiseHordes.vulnerable(player)) continue;
+			var pos = player.blockPosition();
+			int potential = HordeField.potential(level, pos);
+			if (potential == 0 || level.getRandom().nextDouble() >= rate(seconds, potential)
+					|| NoiseHordes.inCamp(level, pos) || !NoiseHordes.openColumn(level, pos)) continue;
+			spawnPatrol(level, player, potential, night);
 		}
 	}
 
@@ -46,7 +46,11 @@ public final class PatrolSpawner {
 		return time >= 13000L && time <= 23000L;
 	}
 
-	private static void spawnPatrol(ServerLevel level, ServerPlayer player) {
+	static double rate(int seconds, int potential) {
+		return seconds <= 0 ? 0 : Math.min(1, Math.min(potential, 96) / (24.0 * seconds));
+	}
+
+	private static void spawnPatrol(ServerLevel level, ServerPlayer player, int potential, boolean night) {
 		int tier = tier(level, player.blockPosition());
 		int count = switch (tier) {
 			case 0 -> 2 + level.getRandom().nextInt(2);
@@ -56,6 +60,7 @@ public final class PatrolSpawner {
 		};
 
 		int cap = dev.g2xmc.config.ServerConfig.current().noise().hordeCap();
+		count = Math.clamp((int) Math.round(count * Math.sqrt(potential / 24.0) * (night ? 1 : .65)), 1, Math.min(12, potential));
 		count = Math.min(count, NoiseHordes.available(level, player.blockPosition(), cap > 0 ? cap : 18));
 		for (int i = 0; i < count; i++) {
 			boolean elite = tier >= 2 && i == 0;
@@ -69,7 +74,7 @@ public final class PatrolSpawner {
 	/** 0 = far from markers, 3 = next to a marker during a storm. */
 	public static int tier(ServerLevel level, BlockPos pos) {
 		double distance = MarkerRegistry.nearestDistance(level, pos);
-		boolean storm = level.isThundering();
+		boolean storm = HordeStorm.active(level);
 		if (distance <= 24 && storm) {
 			return 3;
 		}

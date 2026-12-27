@@ -35,7 +35,7 @@ import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
-/** Short-lived, shared listening areas. No saved cooldowns, global noise history scans or chunk tickets. */
+/** Short-lived reinforcements. Chunk attachments own pressure, adaptation and shared cooldowns. */
 public final class NoiseHordes {
 	private static final int AREA = 48;
 	static final AttachmentType<List<NoiseHordes>> AREAS = AttachmentRegistry
@@ -43,8 +43,9 @@ public final class NoiseHordes {
 	private static final Holder<SoundEvent> HOWL = sound("horde");
 	private static final Holder<SoundEvent> ECHO = sound("horde_echo");
 
-	private final HordePressure pressure = new HordePressure();
-	private BlockPos center;
+	private long quietUntil;
+	private boolean storm;
+	private final BlockPos center;
 	private NoiseBus.HistoryEntry call;
 	private int remaining;
 	private long nextGroup;
@@ -54,12 +55,14 @@ public final class NoiseHordes {
 		this.center = center;
 	}
 
-	private static Holder<SoundEvent> sound(String name) {
+	static Holder<SoundEvent> sound(String name) {
 		var id = G2xmc.id(name);
 		return Registry.registerForHolder(BuiltInRegistries.SOUND_EVENT, id, SoundEvent.createFixedRangeEvent(id, 72));
 	}
 
 	public static void init() {
+		HordeField.init();
+		HordeStorm.init();
 		ServerTickEvents.END_LEVEL_TICK.register(NoiseHordes::tick);
 		PlayerBlockBreakEvents.AFTER.register((world, player, pos, state, entity) -> {
 			if (world instanceof ServerLevel level && player instanceof ServerPlayer miner
@@ -93,33 +96,83 @@ public final class NoiseHordes {
 		BlockPos pos = BlockPos.containing(event.position());
 		if (!level.hasChunkAt(pos) || inCamp(level, pos)) return;
 
-		List<NoiseHordes> areas = level.getAttachedOrCreate(AREAS, ArrayList::new);
-		NoiseHordes nearest = null;
-		double distance = AREA * AREA;
-		for (var area : areas) {
-			double d = pos.distSqr(area.center);
-			if (d <= distance) {
-				nearest = area;
-				distance = d;
+		long now = entry.gameTime();
+		boolean night = PatrolSpawner.isPatrolNight(level) || HordeStorm.active(level);
+		int tier = PatrolSpawner.tier(level, pos);
+		boolean rain = level.isRainingAt(pos);
+		boolean nearCamp = HordeField.nearCamp(level, pos);
+		double base = HordePressure.threshold(config, night, tier);
+		var origin = HordeField.tile(pos);
+		boolean ready = false;
+		int potential = 0;
+		// Only the source can start a raid. Neighbours hear the same event exactly once.
+		for (int x = origin.x() - 2; x <= origin.x() + 2; x++) {
+			for (int z = origin.z() - 2; z <= origin.z() + 2; z++) {
+				double weight = HordePressure.weight(event.position().x, event.position().z, x, z);
+				if (weight == 0) continue;
+				var chunk = level.getChunkSource().getChunkNow(x, z);
+				if (chunk == null) continue;
+				var cell = HordeField.read(chunk, now);
+				var pressure = new HordePressure(cell.pressure());
+				double threshold = HordePressure.threshold(base, cell.pressure(), now, rain, nearCamp);
+				boolean trigger = pressure.hear(now, weight * snapshot.radius() / 11.2, threshold, cell.total(), nearCamp);
+				chunk.setAttached(HordeField.CELL, cell.hearing(pressure.state(), now));
+				if (x == origin.x() && z == origin.z()) {
+					ready = trigger;
+					potential = cell.total();
+				}
 			}
 		}
-		if (nearest == null) {
-			nearest = new NoiseHordes(pos);
-			areas.add(nearest);
+		if (!ready) return;
+		var areas = level.getAttachedOrCreate(AREAS, ArrayList::new);
+		for (var other : areas) {
+			if ((other.call != null || other.quietUntil > now) && pos.distSqr(other.center) <= AREA * AREA) return;
 		}
-		int tier = PatrolSpawner.tier(level, pos);
-		boolean night = PatrolSpawner.isPatrolNight(level) || level.isThundering();
-		double threshold = HordePressure.threshold(config, night, tier);
-		// The default 1.0 shot has radius 8 * 1.4. The resolved radius already includes
-		// muzzle, equipment and noise weights. Do not apply them a second time.
-		if (nearest.pressure.add(entry.gameTime(), snapshot.radius() / 11.2, threshold)) {
-			nearest.center = pos;
-			nearest.pressure.trigger(entry.gameTime(), config.hordeCooldownTicks());
-			nearest.call = entry;
-			nearest.nextGroup = entry.gameTime();
-			nearest.remaining = (night ? 10 : 6) + tier * 2;
-			nearest.warned = false;
+		int count = Math.clamp((int) Math.round(((night ? 10 : 6) + tier * 2) * Math.sqrt(potential / 24.0)),
+				1, Math.min(config.hordeCap(), potential));
+		var area = new NoiseHordes(pos);
+		area.schedule(level, entry, count);
+		areas.add(area);
+	}
+
+	private void schedule(ServerLevel level, NoiseBus.HistoryEntry entry, int count) {
+		call = entry;
+		nextGroup = entry.gameTime();
+		remaining = count;
+		cooldown(level, entry.gameTime(), ServerConfig.current().noise().hordeCooldownTicks());
+	}
+
+	private void cooldown(ServerLevel level, long now, int duration) {
+		quietUntil = now + duration;
+		var origin = HordeField.tile(center);
+		for (int x = -3; x <= 3; x++) {
+			for (int z = -3; z <= 3; z++) {
+				if (x * x + z * z > 10) continue;
+				var chunk = level.getChunkSource().getChunkNow(origin.x() + x, origin.z() + z);
+				if (chunk == null) continue;
+				var cell = HordeField.read(chunk, now);
+				var p = new HordePressure(cell.pressure());
+				p.trigger(now, duration);
+				chunk.setAttached(HordeField.CELL, cell.hearing(p.state(), now));
+			}
 		}
+	}
+
+	/** A disaster calls once even in silence. Count it only after an actual arrival. */
+	static boolean force(ServerLevel level, BlockPos pos) {
+		var config = ServerConfig.current().noise();
+		if (!enabled(level) || config.hordeCap() == 0 || inCamp(level, pos)) return false;
+		var event = NoiseEvent.of(level, NoiseKind.EXPLOSION, Vec3.atCenterOf(pos), java.util.Optional.empty(), 1, 1);
+		var area = new NoiseHordes(pos);
+		area.storm = true;
+		var entry = new NoiseBus.HistoryEntry(0, level.getGameTime(), new dev.g2xmc.noise.NoiseSnapshot(event, 1, AREA));
+		area.call = entry;
+		area.remaining = Math.min(12, config.hordeCap());
+		area.dispatch(level, entry.gameTime());
+		if (!area.warned) return false;
+		area.cooldown(level, entry.gameTime(), config.hordeCooldownTicks());
+		level.getAttachedOrCreate(AREAS, ArrayList::new).add(area);
+		return true;
 	}
 
 	static void tick(ServerLevel level) {
@@ -137,7 +190,7 @@ public final class NoiseHordes {
 			if (area.call != null && now >= area.nextGroup) area.dispatch(level, now);
 		}
 		if (now % 20 == 0) {
-			areas.removeIf(area -> area.call == null && area.pressure.expired(now));
+			areas.removeIf(area -> area.call == null && now >= area.quietUntil);
 			if (areas.isEmpty()) level.removeAttached(AREAS);
 		}
 	}
@@ -170,7 +223,7 @@ public final class NoiseHordes {
 		}
 		remaining -= spawned;
 		if (spawned == 0 || remaining <= 0 || secondGroup) {
-			if (!warned) pressure.trigger(now, 60); // No viable approach. Back off without a false alarm.
+			if (!warned && !storm) cooldown(level, now, 60); // No viable approach. Back off without a false alarm.
 			call = null;
 		} else {
 			nextGroup = now + 40;
@@ -212,8 +265,8 @@ public final class NoiseHordes {
 		return covered >= 3;
 	}
 
-	private static void warn(ServerLevel level, BlockPos origin, Vec3 source) {
-		var message = Component.translatable("message.g2xmc.horde").withStyle(ChatFormatting.RED, ChatFormatting.BOLD);
+	private void warn(ServerLevel level, BlockPos origin, Vec3 source) {
+		var message = Component.translatable(storm ? "message.g2xmc.storm_wave" : "message.g2xmc.horde").withStyle(ChatFormatting.RED, ChatFormatting.BOLD);
 		long seed = level.getRandom().nextLong();
 		for (ServerPlayer listener : level.players()) {
 			if (listener.isSpectator() || !listener.isAlive() || !listener.blockPosition().closerThan(origin, AREA)) continue;

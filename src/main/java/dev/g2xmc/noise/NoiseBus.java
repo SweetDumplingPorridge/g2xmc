@@ -165,6 +165,10 @@ public final class NoiseBus {
 		Objects.requireNonNull(level, "a noise needs the level it happens in");
 		Objects.requireNonNull(event, "a noise needs its event");
 		NoiseSnapshot snapshot = resolve(event);
+		var origin = net.minecraft.core.BlockPos.containing(event.position());
+		if (level.hasChunkAt(origin) && level.isRainingAt(origin)) {
+			snapshot = new NoiseSnapshot(event, snapshot.loudness(), snapshot.radius() * .75);
+		}
 		last = snapshot;
 		HistoryEntry entry = remember(level.getGameTime(), snapshot);
 		dev.g2xmc.world.NoiseHordes.hear(level, entry);

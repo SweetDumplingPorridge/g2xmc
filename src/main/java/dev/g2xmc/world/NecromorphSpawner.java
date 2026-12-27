@@ -65,7 +65,7 @@ public final class NecromorphSpawner {
 			return false;
 		}
 
-		boolean storm = level.isThundering();
+		boolean storm = HordeStorm.active(level);
 		if (storm) {
 			return placeNear(level, marker, 6, 12, Variant.BRUTE, true, true);
 		}

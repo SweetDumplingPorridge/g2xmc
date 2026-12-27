@@ -3565,14 +3565,11 @@ public final class SliceGameTest {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
 		ServerPlayer ally = helper.makeMockServerPlayerInLevel();
 		try {
-			for (ServerPlayer other : helper.getLevel().players()) {
-				if (other != player && other != ally) {
-					other.setPos(other.getX(), 250.0, other.getZ());
-				}
-			}
+			// Other tests can be mid-swing in this level. Isolate only this pair.
+			var origin = helper.absolutePos(new BlockPos(1, 1, 1));
 			dev.g2xmc.combat.WeaponSlots.setCombat(ally, true);
-			player.setPos(0.0, 64.0, 0.0);
-			ally.setPos(10.0, 64.0, 0.0);
+			player.setPos(origin.getX(), 186.0, origin.getZ());
+			ally.setPos(origin.getX() + 10.0, 186.0, origin.getZ());
 			helper.assertFalse(dev.g2xmc.combat.Downed.hasNearbyAlly(player),
 					"a 10-block ally must be outside the default allyRadius=8");
 

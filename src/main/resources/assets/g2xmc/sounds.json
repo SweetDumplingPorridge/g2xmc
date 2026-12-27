@@ -137,6 +137,10 @@
       "g2xmc:slide_release"
     ]
   },
+  "storm_siren": {
+    "subtitle": "subtitles.g2xmc.storm_siren",
+    "sounds": [{"name": "g2xmc:storm_siren", "attenuation_distance": 72}]
+  },
   "horde": {
     "subtitle": "subtitles.g2xmc.horde",
     "sounds": [{"name": "g2xmc:horde", "attenuation_distance": 72}]

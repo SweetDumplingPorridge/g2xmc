@@ -143,6 +143,7 @@ public final class G2Events {
 			// becomes material (owner's ruling, 2026-12-06).
 			if (entity instanceof dev.g2xmc.entity.NecromorphMob) {
 				ServerPlayer killer = source.getEntity() instanceof ServerPlayer player ? player : null;
+				dev.g2xmc.world.HordeField.death(level, entity.blockPosition());
 				dev.g2xmc.loot.NecromorphLoot.onDeath(level, entity, killer);
 			} else if (dev.g2xmc.combat.QuickMelee.hostile(entity)) {
 				// Vanilla hostiles earn the two first-row kill perks, without granting mod loot twice.

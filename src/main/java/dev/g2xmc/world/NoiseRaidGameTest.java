@@ -31,6 +31,191 @@ import net.minecraft.world.phys.Vec3;
 
 /** A shared area in an isolated vertical slice. No wall-clock or random patrol rolls. */
 public final class NoiseRaidGameTest {
+	/** Only the opt-in, two-JVM acceptance harness deliberately loads a fixed test chunk. */
+	public static void restart(ServerLevel level, boolean reload) {
+		var chunk = level.getChunk(0, 0);
+		var sample = new HordeCell(7, HordeMotion.Pack.start(13, 227, 10),
+				new HordePressure.State(2.25, 3, 905, .25, 3), 4, 2, 3);
+		if (reload) {
+			if (!sample.equals(chunk.getAttached(HordeField.CELL))) throw new AssertionError("chunk state lost at restart");
+			var storm = level.getAttached(HordeStorm.STATE);
+			if (storm == null || !storm.warning() || storm.called() || storm.end() != 3600) {
+				throw new AssertionError("warning clock lost at restart");
+			}
+		} else {
+			if (chunk.getAttached(HordeField.CELL) != null) throw new AssertionError("expected fresh world");
+			chunk.setAttached(HordeField.CELL, sample);
+			HordeStorm.begin(level, 0, true);
+		}
+	}
+
+	/** Other GameTests use the same level at different heights. Restore the column data too. */
+	private static Runnable isolate(ServerLevel level, BlockPos center) {
+		var saved = new java.util.HashMap<net.minecraft.world.level.chunk.LevelChunk, HordeCell>();
+		for (int x = -4; x <= 4; x++) {
+			for (int z = -4; z <= 4; z++) {
+				var chunk = level.getChunkSource().getChunkNow((center.getX() >> 4) + x, (center.getZ() >> 4) + z);
+				if (chunk != null) saved.put(chunk, chunk.removeAttached(HordeField.CELL));
+			}
+		}
+		return () -> saved.forEach((chunk, cell) -> {
+			chunk.removeAttached(HordeField.CELL);
+			if (cell != null) chunk.setAttached(HordeField.CELL, cell);
+		});
+	}
+
+	@GameTest(maxTicks = 80)
+	public void crossingABorderCannotBankTwoWaves(GameTestHelper h) {
+		var level = h.getLevel();
+		var server = level.getServer();
+		var difficulty = level.getDifficulty();
+		boolean spawn = level.getGameRules().get(GameRules.SPAWN_MOBS);
+		long clock = level.getDefaultClockTime();
+		var base = h.absolutePos(new BlockPos(2, 1, 2)).atY(230);
+		var pos = new BlockPos(base.getX() & ~15, base.getY(), base.getZ());
+		var old = level.removeAttached(NoiseHordes.AREAS);
+		var restore = isolate(level, pos);
+		var player = join(level, pos, "border-check");
+		try {
+			server.setDifficulty(Difficulty.NORMAL, true);
+			level.getGameRules().set(GameRules.SPAWN_MOBS, true, server);
+			h.setTime(18000);
+			var east = HordeField.loaded(level, HordeField.tile(pos));
+			var west = HordeField.loaded(level, HordeField.tile(pos.west()));
+			h.assertTrue(east != null && west != null, "both sides already loaded");
+			fire(player, 1, 1);
+			long now = level.getGameTime();
+			double near = HordeField.read(east, now).pressure().noise();
+			double other = HordeField.read(west, now).pressure().noise();
+			h.assertTrue(other > near * .99 && other < near, "falloff continuous across seam");
+			for (int i = 0; i < 20; i++) {
+				player.setPos(pos.getX() + (i % 2 == 0 ? -.5 : .5), pos.getY(), pos.getZ() + .5);
+				fire(player, 1, 1);
+			}
+			h.assertTrue(level.getAttached(NoiseHordes.AREAS).size() == 1, "both chunks share one response");
+			h.assertTrue(HordeField.read(east, now).pressure().until() > now
+					&& HordeField.read(west, now).pressure().until() > now, "both sides cooling down");
+		} finally {
+			player.disconnect();
+			server.getPlayerList().remove(player);
+			level.removeAttached(NoiseHordes.AREAS);
+			if (old != null) level.setAttached(NoiseHordes.AREAS, old);
+			h.setTime(clock);
+			level.getGameRules().set(GameRules.SPAWN_MOBS, spawn, server);
+			server.setDifficulty(difficulty, true);
+			restore.run();
+		}
+		h.succeed();
+	}
+
+	@GameTest(maxTicks = 80)
+	public void onlyTrueNecromorphDeathSpendsStock(GameTestHelper h) {
+		var level = h.getLevel();
+		var pos = h.absolutePos(new BlockPos(1, 1, 1)).atY(224);
+		var restore = isolate(level, pos);
+		try {
+			var first = NecromorphSpawner.spawn(level, pos, dev.g2xmc.entity.Variant.MELEE, false, false);
+			h.assertTrue(first instanceof NecromorphMob, "first body");
+			first.discard();
+			h.assertTrue(HordeField.potential(level, pos) == 24, "discard does not spend stock");
+			var second = NecromorphSpawner.spawn(level, pos, dev.g2xmc.entity.Variant.MELEE, false, false);
+			h.assertTrue(second instanceof NecromorphMob, "second body");
+			second.kill(level);
+			h.assertTrue(HordeField.potential(level, pos) == 23, "environmental death counted exactly once");
+			second.discard();
+			h.assertTrue(HordeField.potential(level, pos) == 23, "corpse removal cannot double charge");
+			var chunk = HordeField.loaded(level, HordeField.tile(pos));
+			var saved = chunk.removeAttached(HordeField.CELL);
+			var ops = net.minecraft.nbt.NbtOps.INSTANCE;
+			chunk.setAttached(HordeField.CELL, HordeCell.CODEC.parse(ops,
+					HordeCell.CODEC.encodeStart(ops, saved).getOrThrow()).getOrThrow());
+			h.assertTrue(HordeField.potential(level, pos) == 23, "chunk NBT attachment round trip");
+			int before = level.getChunkSource().getLoadedChunksCount();
+			h.assertTrue(HordeField.loaded(level, new HordeMigration.Tile(1700011, -1700012)) == null,
+					"field lookup may not generate distant terrain");
+			h.assertTrue(level.getChunkSource().getLoadedChunksCount() == before, "no chunk load for far lookup");
+		} finally {
+			restore.run();
+		}
+		h.succeed();
+	}
+
+	@GameTest(maxTicks = 80)
+	public void thunderWaitsForTheAlarmAndRetriesUntilRealArrival(GameTestHelper h) {
+		var level = h.getLevel();
+		var server = level.getServer();
+		var weather = level.getWeatherData();
+		boolean rain = weather.isRaining(), thunder = weather.isThundering();
+		int clear = weather.getClearWeatherTime(), wet = weather.getRainTime(), storm = weather.getThunderTime();
+		var state = level.removeAttached(HordeStorm.STATE);
+		var exposed = level.removeAttached(HordeStorm.EXPOSED);
+		var raids = level.removeAttached(NoiseHordes.AREAS);
+		var pos = h.absolutePos(new BlockPos(2, 1, 2)).atY(292);
+		var restore = isolate(level, pos);
+		var platform = BlockPos.betweenClosed(pos.offset(-26, -1, -26), pos.offset(26, -1, 26));
+		var player = join(level, pos, "weather-check");
+		boolean spawn = level.getGameRules().get(GameRules.SPAWN_MOBS);
+		var difficulty = level.getDifficulty();
+		try {
+			server.setDifficulty(Difficulty.NORMAL, true);
+			level.getGameRules().set(GameRules.SPAWN_MOBS, true, server);
+			server.setWeatherParameters(0, 12000, true, true);
+			long t = level.getGameTime();
+			HordeStorm.tick(level, t);
+			h.assertTrue(!weather.isThundering() && level.getAttached(HordeStorm.STATE).warning(), "natural warning");
+			for (var dimension : List.of(net.minecraft.world.level.Level.NETHER, net.minecraft.world.level.Level.END)) {
+				var other = server.getLevel(dimension);
+				if (other == null) continue;
+				HordeStorm.begin(other, t, false);
+				h.assertTrue(other.getAttached(HordeStorm.STATE) == null && !HordeStorm.active(other), "Overworld only");
+			}
+			HordeStorm.tick(level, t + 3599);
+			h.assertTrue(!HordeStorm.active(level), "a full three minutes of warning");
+			HordeStorm.tick(level, t + 3600);
+			h.assertTrue(HordeStorm.active(level) && weather.isThundering(), "disaster begins");
+			h.assertTrue(!level.getAttached(HordeStorm.STATE).called(), "no fake success on empty sky");
+			for (var tile : platform) level.setBlock(tile, Blocks.STONE.defaultBlockState(), Block.UPDATE_CLIENTS);
+			HordeStorm.tick(level, t + 3620);
+			h.assertTrue(HordeStorm.scatter(5) > HordeStorm.scatter(20) && HordeStorm.scatter(35) == 0,
+					"targeting narrows with consecutive time outside");
+			var active = level.getAttached(HordeStorm.STATE);
+			h.assertTrue(active.called() && !around(level, pos).isEmpty(), "forced silent wave");
+			h.assertTrue(HordeField.potential(level, pos) == 24, "triggering a wave does not spend potential");
+			int count = around(level, pos).size();
+			h.assertTrue(level.getAttached(HordeStorm.EXPOSED).containsKey(player.getUUID()), "tracking outdoors");
+			level.setBlock(pos.above(4), Blocks.STONE.defaultBlockState(), Block.UPDATE_CLIENTS);
+			HordeStorm.tick(level, t + 3640);
+			h.assertTrue(!level.getAttached(HordeStorm.EXPOSED).containsKey(player.getUUID()), "roof cancels tracking");
+			h.assertTrue(count == around(level, pos).size(), "one disaster cannot book a second wave");
+			var ops = net.minecraft.nbt.NbtOps.INSTANCE;
+			var reloaded = HordeStorm.State.CODEC.parse(ops, HordeStorm.State.CODEC.encodeStart(ops, active).getOrThrow()).getOrThrow();
+			level.setAttached(HordeStorm.STATE, reloaded);
+			HordeStorm.tick(level, active.end());
+			h.assertTrue(level.getAttached(HordeStorm.STATE) == null && !weather.isThundering(), "ends after reload");
+		} finally {
+			for (var mob : around(level, pos)) mob.discard();
+			player.disconnect();
+			server.getPlayerList().remove(player);
+			for (var tile : platform) level.setBlock(tile, Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS);
+			level.setBlock(pos.above(4), Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS);
+			level.getGameRules().set(GameRules.SPAWN_MOBS, spawn, server);
+			server.setDifficulty(difficulty, true);
+			level.removeAttached(HordeStorm.STATE);
+			level.removeAttached(HordeStorm.EXPOSED);
+			level.removeAttached(NoiseHordes.AREAS);
+			if (state != null) level.setAttached(HordeStorm.STATE, state);
+			if (exposed != null) level.setAttached(HordeStorm.EXPOSED, exposed);
+			if (raids != null) level.setAttached(NoiseHordes.AREAS, raids);
+			weather.setRaining(rain);
+			weather.setThundering(thunder);
+			weather.setClearWeatherTime(clear);
+			weather.setRainTime(wet);
+			weather.setThunderTime(storm);
+			restore.run();
+		}
+		h.succeed();
+	}
+
 	private static ServerPlayer join(ServerLevel level, BlockPos pos, String name) {
 		var cookie = CommonListenerCookie.createInitial(new GameProfile(UUID.randomUUID(), name), false);
 		var player = new ServerPlayer(level.getServer(), level, cookie.gameProfile(), cookie.clientInformation());
@@ -60,6 +245,7 @@ public final class NoiseRaidGameTest {
 		var original = CampPurchases.data(server);
 		var camps = new CampSavedData();
 		var pos = helper.absolutePos(new BlockPos(2, 1, 2)).atY(240);
+		var restore = isolate(level, pos);
 		var existing = level.removeAttached(NoiseHordes.AREAS);
 		boolean spawn = level.getGameRules().get(GameRules.SPAWN_MOBS);
 		var difficulty = level.getDifficulty();
@@ -94,6 +280,7 @@ public final class NoiseRaidGameTest {
 			level.getGameRules().set(GameRules.SPAWN_MOBS, spawn, server);
 			server.setDifficulty(difficulty, true);
 			server.getDataStorage().set(CampSavedData.TYPE, original);
+			restore.run();
 		}
 		helper.succeed();
 	}
@@ -108,6 +295,7 @@ public final class NoiseRaidGameTest {
 		boolean spawn = rules.get(GameRules.SPAWN_MOBS);
 		var saved = level.removeAttached(NoiseHordes.AREAS);
 		var pos = helper.absolutePos(new BlockPos(2, 1, 2)).atY(265);
+		var restore = isolate(level, pos);
 		var floor = BlockPos.betweenClosed(pos.offset(-27, -1, -27), pos.offset(27, -1, 27));
 		var roof = BlockPos.betweenClosed(pos.offset(-2, 4, -2), pos.offset(2, 4, 2));
 		var one = join(level, pos, "noise-one");
@@ -168,6 +356,7 @@ public final class NoiseRaidGameTest {
 			server.setDifficulty(difficulty, true);
 			level.removeAttached(NoiseHordes.AREAS);
 			if (saved != null) level.setAttached(NoiseHordes.AREAS, saved);
+			restore.run();
 		}
 		helper.succeed();
 	}

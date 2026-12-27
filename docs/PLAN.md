@@ -1,5 +1,7 @@
 # Mod design plan (index)
 
+**Chunk hordes and Overworld thunderstorms D218.** [Update plan](superpowers/plans/2026-12-28-horde-ecology.md) and [rules](../DECISIONS.md#d218--区块尸潮与主世界雷暴). Local kills, migration, acoustic adaptation and patrols share chunk state. The disaster warning precedes targeted lightning by 3600 game ticks.
+
 **Ammo salvage D214.** Infected can drop a stack from the 173 recoverable miscellaneous items. Use the disassembler or recycle a full stack at the press. The old sample is reserved for tests and admin kits. See [ammo supply](工作站使用说明.md#补充弹药).
 
 **Daily commissions D213.** [Board rules](工作站使用说明.md#每日委托) supersede the empty board, manual claims and overnight expiration. Accepted progress persists. [Marker encounters, elite resistance and audio cues (D215)](superpowers/plans/2026-12-27-marker-and-necromorphs.md).

@@ -213,6 +213,7 @@ public final class G2Commands {
 				Commands.literal("g2")
 						.executes(ctx -> G2Help.index(ctx.getSource()))
 						.then(G2Help.command())
+						.then(dev.g2xmc.world.HordeStorm.command())
 						.then(Commands.literal("character").requires(G2Permissions::admin)
 								.then(Commands.literal("set")
 										.then(Commands.argument("id", StringArgumentType.word())
@@ -417,6 +418,12 @@ public final class G2Commands {
 									ctx.getSource().sendSuccess(() -> Component.literal(describeNoise()), false);
 									return 1;
 								})
+								.then(Commands.literal("ecology").executes(ctx -> {
+									var source = ctx.getSource();
+									source.sendSuccess(() -> Component.literal(dev.g2xmc.world.HordeField.describe(
+											source.getLevel(), BlockPos.containing(source.getPosition()))), false);
+									return 1;
+								}))
 								// S5-2 (D96): the bounded history, oldest first, so the last
 								// line is the same record the plain `noise` branch prints.
 								// Still behind the debug gate, like every other probe.

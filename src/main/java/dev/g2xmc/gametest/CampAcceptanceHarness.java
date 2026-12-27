@@ -121,6 +121,10 @@ public final class CampAcceptanceHarness {
 				case "3" -> phaseThree(server, dir);
 				case "4" -> phaseFour(server, dir);
 				case "5" -> phaseFive(server, dir);
+				case "ecology-write", "ecology-read" -> {
+					dev.g2xmc.world.NoiseRaidGameTest.restart(server.overworld(), phase.equals("ecology-read"));
+					report(dir, "PASS " + phase);
+				}
 				default -> report(dir, "FAIL unknown phase '" + phase + "'");
 			}
 		} catch (Throwable t) {
