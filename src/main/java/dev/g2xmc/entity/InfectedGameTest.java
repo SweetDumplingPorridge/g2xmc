@@ -65,9 +65,12 @@ public final class InfectedGameTest {
 		for (boolean elite : List.of(false, true)) {
 			var mob = NecromorphSpawner.spawn(level, start.south(5), Variant.BRUTE, elite, false);
 			try {
+				// Zombie.finalizeSpawn can choose a 0.98-block baby, below this horizontal ray.
+				mob.setBaby(false);
 				mob.setOnGround(true);
 				mob.setDeltaMovement(Vec3.ZERO);
-				h.assertTrue(Hitscan.fire(player, 3, 10, 0), "opening round missed");
+				float initialHealth = mob.getHealth();
+				h.assertTrue(Hitscan.fire(player, 3, 10, 0) && mob.getHealth() < initialHealth, "opening round missed");
 				double impulse = mob.getDeltaMovement().z;
 				h.assertTrue(elite ? impulse > 0 && impulse < .1 : impulse > .3, "impulse " + impulse);
 				Vec3 pursuit = new Vec3(0, 0, -.2);
