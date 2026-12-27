@@ -73,7 +73,7 @@ public final class WeaponSwap {
 	public static int swapTicks(ServerPlayer player, int from, int to) {
 		CharacterState state = Profiles.get(player).current();
 		double percent = StatMath.channel(EffectiveStats.of(player, state), StatChannel.SWAP_SPEED_PERCENT)
-				+ ShootingPassives.swapSpeedBonus(player);
+				+ ShootingPassives.swapSpeedBonus(player) + (GunTalents.twins(player) && from < 2 && to < 2 ? .25 : 0);
 		boolean melee = from == WeaponLoadout.MELEE || to == WeaponLoadout.MELEE;
 		if (!melee && from != to && from >= 0 && to >= 0 && from < WeaponLoadout.GUN_SLOTS
 				&& to < WeaponLoadout.GUN_SLOTS && state.talentLevel("special_002") > 0) {

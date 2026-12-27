@@ -82,14 +82,14 @@ public final class WeaponReserve {
 		if (!(player instanceof ServerPlayer serverPlayer)) {
 			return baseCapacity(def, gun);
 		}
-		return AttachmentEffects.reserveCapacity(serverPlayer, baseCapacity(def, gun));
+		return AttachmentEffects.reserveCapacity(serverPlayer, baseCapacity(def, gun), def.id());
 	}
 
 	public static int capacity(Player player, WeaponDefinition def) {
 		if (!(player instanceof ServerPlayer serverPlayer)) {
 			return capacity(def);
 		}
-		return AttachmentEffects.reserveCapacity(serverPlayer, capacity(def));
+		return AttachmentEffects.reserveCapacity(serverPlayer, capacity(def), def.id());
 	}
 
 	private static int baseCapacity(WeaponDefinition def, GunState gun) {

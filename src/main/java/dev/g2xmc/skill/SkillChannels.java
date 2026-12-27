@@ -1,5 +1,6 @@
 package dev.g2xmc.skill;
 
+import dev.g2xmc.talent.TalentActions;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
@@ -137,9 +138,9 @@ public final class SkillChannels {
 		Map<String, Integer> stats = EffectiveStats.of(player, state);
 		Map<StatChannel, Double> setBonuses = EquipmentSetBonuses.active(player);
 		return new Modifiers(
-				channel(stats, state, setBonuses, StatChannel.SKILL_DAMAGE_PERCENT),
+				channel(stats, state, setBonuses, StatChannel.SKILL_DAMAGE_PERCENT) + TalentActions.vengeance(player),
 				channel(stats, state, setBonuses, StatChannel.SKILL_COOLDOWN_PERCENT),
-				channel(stats, state, setBonuses, StatChannel.ULT_DAMAGE_PERCENT),
+				channel(stats, state, setBonuses, StatChannel.ULT_DAMAGE_PERCENT) + TalentActions.vengeance(player),
 				channel(stats, state, setBonuses, StatChannel.ULT_COOLDOWN_PERCENT));
 	}
 

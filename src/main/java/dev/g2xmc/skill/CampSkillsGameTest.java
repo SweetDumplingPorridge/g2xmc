@@ -257,21 +257,74 @@ public final class CampSkillsGameTest {
 			var state = profile.current();
 			state.level = 100;
 			state.skillPoints = 101;
-			for (int row = 1; row <= 9; row++) {
+			for (int row = 1; row <= 10; row++) {
 				int layer = row;
 				var list = GameplayData.talents().values().stream().filter(d -> d.layer() == layer)
 						.sorted(java.util.Comparator.comparingInt(TalentDefinition::number)).toList();
-				for (int index : new int[]{0,3,3,3,4,4,4,6,6,6}) {
+				int survival = row == 9 ? 8 : 6;
+				for (int index : new int[]{0,3,3,3,4,4,4,survival,survival,survival}) {
 					var result = dev.g2xmc.talent.TalentProgression.spend(player, list.get(index).id());
 					helper.assertTrue(result == dev.g2xmc.talent.TalentProgression.Result.SPENT, "row " + row + " node " + index + " " + result);
 					int refused = index == 0 ? 1 : index == 4 && state.talentLevel(list.get(index).id()) == 3 ? 5
-							: index == 6 && state.talentLevel(list.get(index).id()) == 3 ? 9 : -1;
+							: index == survival && state.talentLevel(list.get(index).id()) == 3 ? 9 : -1;
 					if (refused >= 0) helper.assertTrue(dev.g2xmc.talent.TalentProgression.spend(player, list.get(refused).id())
 							== dev.g2xmc.talent.TalentProgression.Result.ROW_LIMIT, "category and row caps: " + row + "/" + refused);
 				}
 				helper.assertTrue(state.skillPoints == 101 - row * 10 && state.skillLevel(profile.active + "_ultimate") == row / 3,
 						"spend must grant just the earned tier at row " + row);
+				helper.assertTrue(state.talentLevel("battle_121") == (row < 9 ? 0 : 1),
+						"the 51-point specialization must be granted once without charging the player");
+				helper.assertTrue(dev.g2xmc.talent.TalentProgression.categoryPoints(state) == row * 10,
+						"automatic specialization is outside the ten paid rows");
+				if (row == 9) {
+					helper.assertTrue(SkillTimers.remaining(player, "floating_cd") == 1800, "rank three first charge");
+					SkillTimers.reduce(player, "floating_cd", 1799);
+					helper.assertFalse(dev.g2xmc.talent.TalentActions.intercept(player, dev.g2xmc.combat.DamageKind.MELEE),
+							"no block before charge");
+					SkillTimers.reduce(player, "floating_cd", 1);
+					helper.assertTrue(dev.g2xmc.talent.TalentActions.intercept(player, dev.g2xmc.combat.DamageKind.MELEE)
+							&& SkillTimers.remaining(player, "floating_cd") == 1800, "one charged block then cooldown");
+				}
 			}
+		} finally {
+			resetPlayer(player);
+			player.discard();
+		}
+		helper.succeed();
+	}
+
+	@GameTest(maxTicks = 80)
+	public void threeLegalBuildsReachEveryRankAndSpecialization(GameTestHelper helper) {
+		var player = helper.makeMockServerPlayerInLevel();
+		var seen = new java.util.HashSet<String>();
+		var nodes = GameplayData.talents().values().stream()
+				.sorted(java.util.Comparator.comparingInt(TalentDefinition::number)).toList();
+		try {
+			// Spend 1 special + 6 in one column + 3 in the next. Rotate the focused
+			// column and third node together to cover all six prerequisites as well.
+			for (int focus = 0; focus < 3; focus++) {
+				var profile = Profiles.get(player);
+				profile.campVisited = true;
+				var state = profile.current();
+				state.talents.clear();
+				state.level = 100;
+				state.skillPoints = 101;
+				for (int row = 0; row < 10; row++) {
+					int first = 3 + 3 * focus;
+					for (int col : new int[]{focus, first, first + 1, 5 + 3 * ((focus + 1) % 3)}) {
+						var def = nodes.get(row * 12 + col);
+						for (int rank = 1; rank <= def.maxLevel(); rank++) {
+							var result = dev.g2xmc.talent.TalentProgression.spend(player, def.id());
+							helper.assertTrue(result == dev.g2xmc.talent.TalentProgression.Result.SPENT
+									&& state.talentLevel(def.id()) == rank, "unreachable rank " + def.id() + " " + rank + " " + result);
+						}
+					}
+				}
+				helper.assertTrue(state.skillPoints == 1 && state.talentLevel(nodes.get(120 + focus).id()) == 1,
+						"specialization must not consume a point");
+				seen.addAll(state.talents.keySet());
+			}
+			helper.assertTrue(seen.size() == 123 && seen.equals(GameplayData.talents().keySet()), "unreachable nodes");
 		} finally {
 			resetPlayer(player);
 			player.discard();

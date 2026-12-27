@@ -112,7 +112,7 @@ public record CombatSyncPayload(boolean active, int activeSlot, boolean aiming, 
 			names[i] = Component.translatable("item.g2xmc." + gun.model()).getString();
 			magazines[i] = gun.magazine();
 			capacities[i] = dev.g2xmc.combat.AttachmentEffects.resolve(player, gun.model(), gun.attachments())
-					.magazineCapacity(player, gun.definition().mc().magazine());
+					.magazineCapacity(player, gun.definition().mc().magazine(), gun);
 			automatic[i] = gun.definition().mc().automatic();
 		}
 		int activeSlot = WeaponSwap.activeSlot(player);

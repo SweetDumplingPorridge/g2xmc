@@ -102,6 +102,19 @@ public final class CampAccessGameTest {
 			var again = dev.g2xmc.block.CampTerminalBlock.campAt(server, level, absolute).orElseThrow();
 			helper.assertTrue(again.campId().equals(camp.campId()) && ledger.camps().size() == 1,
 					"re-opening is idempotent and keeps the same camp");
+			player.closeContainer();
+			BlockPos signal = relative.east();
+			helper.setBlock(signal, G2Blocks.TRAVEL_BEACON);
+			helper.useBlock(signal, player);
+			helper.assertTrue(player.containerMenu instanceof CampMenu beacon && beacon.travelOnly()
+					&& beacon.stillValid(player), "standalone beacon opens travel only");
+			var travel = (CampMenu) player.containerMenu;
+			int reply = travel.replySerial();
+			var forged = travel.buyRequest(Facility.WEAPON_VAULT.ordinal(), 1);
+			if (forged != null) travel.accept(player, forged);
+			helper.assertTrue(travel.replySerial() == reply, "beacon cannot buy facilities");
+			helper.setBlock(signal, net.minecraft.world.level.block.Blocks.AIR);
+			helper.assertFalse(travel.stillValid(player), "breaking beacon invalidates travel");
 		} finally {
 			player.closeContainer();
 			server.getDataStorage().set(CampSavedData.TYPE, original);

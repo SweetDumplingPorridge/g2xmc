@@ -1,5 +1,6 @@
 package dev.g2xmc.combat;
 
+import dev.g2xmc.talent.TalentActions;
 import dev.g2xmc.config.ServerConfig;
 import dev.g2xmc.data.ArmorRules;
 import dev.g2xmc.data.GameplayData;
@@ -269,7 +270,8 @@ public final class DamagePipeline {
 			double angle = CriticalHit.angleFromForward(player, sourcePosition);
 			double arc = ServerConfig.current().combat().damage().backstabArcDegrees();
 			if (CriticalHit.isBehind(angle, arc)) {
-				amount = Math.max(0.0, amount) * G2Armor.backstabMultiplier(player);
+				amount = Math.max(0.0, amount) * G2Armor.backstabMultiplier(player)
+						* (1 - .10 * TalentActions.rank(player, 13));
 			}
 		}
 		double dodge = dodgeChance(player);
@@ -279,6 +281,7 @@ public final class DamagePipeline {
 			dodge = 1.0;
 			inDodgeArc = true;
 		}
+		if (combat && TalentActions.rank(player, 117) > 0) inDodgeArc = true;
 		double painFraction = ServerConfig.current().combat().damage().painFraction();
 		if (combat && KitTools.is(player, "ten") && TenKit.ignoresPain(player)) {
 			painFraction = 0.0;
@@ -287,6 +290,10 @@ public final class DamagePipeline {
 				? Math.max(0.0, finite(SkillChannels.shieldBonus(player))) : 0.0;
 		double shieldEfficiency = G2Armor.shieldEfficiency(player, kind) * (1.0 + shieldBonus);
 
+		int coil = TalentActions.rank(player, 79);
+		if (coil > 0 && CombatResources.shieldFraction(player) >= 1 - .1 * coil) shieldEfficiency /= .60;
+		if (sourcePosition != null && player.position().distanceToSqr(sourcePosition) <= 25)
+			shieldEfficiency /= 1 - .03 * TalentActions.rank(player, 116);
 		Input input = new Input(
 				CombatResources.shield(player),
 				shieldEfficiency,
@@ -303,7 +310,7 @@ public final class DamagePipeline {
 
 		// 基础创伤训练 protects an uncovered hit. A depleted or out-of-arc shield cannot intercept it.
 		if (input.shield() <= 0 || !input.inShieldArc()) {
-			amount *= 1.0 - .025 * Math.clamp(Profiles.get(player).current().talentLevel("survival_007"), 0, 3);
+			amount *= 1.0 - .025 * TalentActions.rank(player, 7) - .05 * TalentActions.rank(player, 67);
 		}
 		Result result = apply(input, amount, frontalReduction, mmj, painFraction,
 				combat && CombatRoll.isProtected(player));
@@ -343,7 +350,15 @@ public final class DamagePipeline {
 		if (position == null && source.getEntity() != null) {
 			position = source.getEntity().position();
 		}
-		return resolve(player, DamageKind.of(source), amount, dodgeRoll, position, bypassArmour);
+		var kind = DamageKind.of(source);
+		if (source.getEntity() instanceof net.minecraft.world.entity.Mob mob && QuickMelee.hostile(mob))
+			amount *= 1 - .03 * TalentActions.rank(player, 81);
+		double cap = CombatResources.shieldMax(player);
+		var result = resolve(player, kind, amount, dodgeRoll, position, bypassArmour);
+		if (result.shieldCost() > 0) TalentActions.retaliate(player,
+				source.getEntity() instanceof net.minecraft.world.entity.LivingEntity e ? e : null,
+				CombatResources.shield(player) <= EPSILON, kind == DamageKind.MELEE, cap);
+		return result;
 	}
 
 	/**

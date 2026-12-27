@@ -22,9 +22,9 @@ import net.minecraft.world.phys.BlockHitResult;
  * {@link Facility#WEAPON_VAULT}. Once bound, the armory only opens while that binding is
  * still valid; removing the block releases the channel.
  */
-public class WeaponVaultBlock extends Block {
+public class WeaponVaultBlock extends StationBlock {
 	public WeaponVaultBlock(Properties properties) {
-		super(properties);
+		super(properties, Block.box(0, 0, 1, 16, 15, 15));
 	}
 
 	@Override

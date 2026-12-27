@@ -106,6 +106,9 @@ public final class BackpackStorage {
 				+ dev.g2xmc.talent.TalentModifiers.effect(player, "S_17_backpack_gain");
 		if (dev.g2xmc.equipment.GearSlots.hasBackpack(player)) {
 			slots += dev.g2xmc.talent.TalentModifiers.effect(player, "S_17_backpack_gain_bagequip_only");
+		} else {
+			// #14 has an unconditional +4 in its text despite sharing #36's decoded column.
+			slots += 4 * dev.g2xmc.talent.TalentActions.rank(player, 14);
 		}
 		return capacityForRaw(slots);
 	}

@@ -159,6 +159,8 @@ public final class G2xmcClient implements ClientModInitializer {
 		ClientPlayNetworking.registerGlobalReceiver(dev.g2xmc.net.MotionCuePayload.TYPE, (payload, context) ->
 				context.client().execute(() -> dev.g2xmc.client.MotionView.accept(payload)));
 
+		ClientPlayNetworking.registerGlobalReceiver(dev.g2xmc.net.RadarSweep.TYPE, (payload, context) ->
+				context.client().execute(() -> combatHud.receiveSweep(context.client(), payload)));
 		ClientPlayNetworking.registerGlobalReceiver(dev.g2xmc.net.DangerZonePayload.TYPE, (payload, context) ->
 				context.client().execute(() -> DangerZoneRenderer.apply(payload)));
 
@@ -254,6 +256,7 @@ public final class G2xmcClient implements ClientModInitializer {
 			MotionView.clear();
 			NoiseHudView.clear();
 			dev.g2xmc.client.screen.ClientTalent.reset();
+			combatHud.receiveSweep(client, null);
 		}));
 
 		LOGGER.info("[{}] client initialised (combat controls enabled)", G2xmc.MOD_ID);

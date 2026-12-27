@@ -23,9 +23,9 @@ import net.minecraft.world.phys.BlockHitResult;
  * gamemaster permission check and the block is only supplied by the admin
  * kit/creative path; no ordinary crafting or loot entry exists.
  */
-public class DisassemblyMachineBlock extends Block implements EntityBlock {
+public class DisassemblyMachineBlock extends StationBlock implements EntityBlock {
 	public DisassemblyMachineBlock(Properties properties) {
-		super(properties);
+		super(properties, Block.box(0, 0, 1, 16, 13, 15));
 	}
 
 	@Override

@@ -1,5 +1,6 @@
 package dev.g2xmc.combat;
 
+import dev.g2xmc.talent.TalentActions;
 import java.util.List;
 
 import dev.g2xmc.G2xmc;
@@ -164,17 +165,18 @@ public final class Hitscan {
 			boolean guaranteedCrit = ShootingPassives.firstAttackCrit(player);
 			boolean crit = weakPoint
 					|| guaranteedCrit
-					|| player.getRandom().nextDouble() < CriticalHit.critChance(player, false) + critBonus;
-			boolean backstab = CriticalHit.backstabMultiplier(target, player.position()) > 1.0;
+					|| player.getRandom().nextDouble() < CriticalHit.critChance(player, false) + critBonus + GunTalents.openSky(player);
+			boolean backstab = TalentActions.backstab(player, target);
 			double multiplier = CriticalHit.multiplier(crit, backstab, CriticalHit.critDamageBonus(player) + critDamage
 					+ dev.g2xmc.talent.TalentModifiers.effect(player, "s12_shooting_Crit_DMG_gain%"));
 			double hitDistance = Math.sqrt(nearest);
 			double falloff = curve == null ? 1 : curve.falloffScale(hitDistance, baseRange);
 			float dealt = dev.g2xmc.skill.NueKit.againstBoss(player, target,
-					(float) (damage * multiplier * falloff));
+					(float) (damage * multiplier * falloff * GunTalents.closeDamage(player, hitDistance)));
 			boolean landed = applyDamage(level, player, target, dealt, armourPierce);
 			if (landed) {
 				ShootingPassives.onBulletHit(player);
+				GunTalents.landed(player, target, hitDistance, dealt, ammo);
 				if (ammo == AmmoKind.FIRE) {
 					target.igniteForSeconds((float) (3 * (1 + dev.g2xmc.talent.TalentModifiers.effect(player,
 							"S_19_S_bullet_effect_gain%"))));

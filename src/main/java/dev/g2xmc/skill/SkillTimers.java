@@ -1,5 +1,6 @@
 package dev.g2xmc.skill;
 
+import dev.g2xmc.talent.TalentActions;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -119,6 +120,8 @@ public final class SkillTimers {
 		Objects.requireNonNull(player, "player");
 		Objects.requireNonNull(id, "id");
 		if (!isUltimate(id)) {
+			if (id.endsWith("_active") && TalentActions.rank(player, 111) > 0)
+				baseTicks = Math.max(1, (int) Math.round(baseTicks * .6));
 			int scaled = SkillChannels.of(player).cooldownTicks(baseTicks);
 			return "res_active".equals(id) ? ResKit.activeCooldown(player, scaled) : scaled;
 		}

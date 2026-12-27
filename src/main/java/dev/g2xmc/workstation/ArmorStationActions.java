@@ -36,6 +36,20 @@ public final class ArmorStationActions {
 		return GearWorkbenchActions.label(player, WorkstationKind.ARMOR.id(), index);
 	}
 
+	/** Obey the vanilla chest slot's enchantment checks. Never dismantle or delete the plate. */
+	static boolean unequip(ServerPlayer player) {
+		var slot = net.minecraft.world.entity.EquipmentSlot.CHEST;
+		var armor = new net.minecraft.world.inventory.ArmorSlot(player.getInventory(), player, slot, 38, 0, 0, null);
+		var worn = player.getItemBySlot(slot);
+		int empty = player.getInventory().getFreeSlot();
+		if (worn.isEmpty() || empty < 0 || !armor.mayPickup(player)) return false;
+		player.setItemSlot(slot, net.minecraft.world.item.ItemStack.EMPTY);
+		player.getInventory().setItem(empty, worn);
+		dev.g2xmc.equipment.ArmorPlates.clamp(player);
+		Progression.publish(player);
+		return true;
+	}
+
 	public static boolean apply(ServerPlayer player, int index) {
 		if (player == null) return false;
 		if (index == ROW_REPAIR) return PlateRepair.repair(player).repaired();

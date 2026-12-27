@@ -242,13 +242,19 @@ public final class CommissionBoard {
 	 * including legacy three-row saves, are extended without discarding progress.
 	 */
 	public static void onDaily(ServerPlayer player) {
+		if (player == null) return;
+		ensureDay(rawState(player), player, currentDay(player));
+		payDailyResearch(player);
+	}
+
+	/** The induction board offers no daily missions. Research is an independent daily benefit. */
+	public static void payDailyResearch(ServerPlayer player) {
 		if (player == null) {
 			return;
 		}
 		dev.g2xmc.player.CreditSpendReward.tryPending(player);
 		State state = rawState(player);
 		long today = currentDay(player);
-		ensureDay(state, player, today);
 		grantDailyTech(state, player, today);
 	}
 
@@ -353,6 +359,7 @@ public final class CommissionBoard {
 		if (kind == Kind.KILL_TARGET || kind == Kind.ELITE) {
 			return;
 		}
+		if (rawState(player).entries.isEmpty()) return;
 		State state = state(player);
 		for (int i = 0; i < state.entries.size(); i++) {
 			Entry entry = state.entries.get(i);
@@ -380,7 +387,7 @@ public final class CommissionBoard {
 		if (target == null && !elite) {
 			return;
 		}
-		recordKill(state(player), target, elite);
+		if (!rawState(player).entries.isEmpty()) recordKill(state(player), target, elite);
 	}
 
 	static void onKillEvent(ServerPlayer player, String target, boolean elite) {

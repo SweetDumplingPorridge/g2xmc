@@ -68,12 +68,13 @@ public final class CampMenu extends AbstractContainerMenu {
 	private static final int TRAVEL_REVISION_MASK = 0xFF;
 
 	public static final ExtendedMenuType<CampMenu, Long> TYPE = new ExtendedMenuType<>(
-			(id, inventory, token) -> new CampMenu(id, inventory, token, null, null, null),
+			(id, inventory, token) -> new CampMenu(id, inventory, token, null, null, null, null),
 			ByteBufCodecs.LONG);
 
 	private final Inventory inventory;
 	private final ServerPlayer owner;
 	private final BlockPos terminalPos;
+	private final BlockPos beaconPos;
 	private final UUID campId;
 	private final ResourceKey<Level> openedDimension;
 	private final long session;
@@ -96,11 +97,12 @@ public final class CampMenu extends AbstractContainerMenu {
 	private int travelRevisionValue;
 
 	private CampMenu(int menuId, Inventory inventory, long session, ServerPlayer owner,
-			BlockPos terminalPos, UUID campId) {
+			BlockPos terminalPos, UUID campId, BlockPos beacon) {
 		super(TYPE, menuId);
 		this.inventory = inventory;
 		this.owner = owner;
 		this.terminalPos = terminalPos;
+		this.beaconPos = beacon;
 		this.campId = campId;
 		this.openedDimension = owner == null ? null : owner.level().dimension();
 		this.session = session;
@@ -140,6 +142,33 @@ public final class CampMenu extends AbstractContainerMenu {
 	}
 
 	public static boolean openFor(ServerPlayer player, BlockPos pos, UUID campId) {
+		return open(player, pos, campId, null);
+	}
+
+	public static boolean openBeacon(ServerPlayer player, BlockPos beacon) {
+		if (!beaconValid(player, beacon)) return false;
+		CampSavedData.Camp nearest = null;
+		double best = MAX_DISTANCE * MAX_DISTANCE;
+		for (var camp : CampPurchases.data(player.level().getServer()).camps()) {
+			if (!camp.active() || !camp.dimension().equals(player.level().dimension())) continue;
+			BlockPos terminal = new BlockPos(camp.x(), camp.y(), camp.z());
+			double distance = beacon.distSqr(terminal);
+			if (distance <= best && locationAllowed(player, terminal, camp.campId())
+					&& (nearest == null || distance < best || camp.campId().compareTo(nearest.campId()) < 0)) {
+				nearest = camp;
+				best = distance;
+			}
+		}
+		return nearest != null && open(player, new BlockPos(nearest.x(), nearest.y(), nearest.z()),
+				nearest.campId(), beacon.immutable());
+	}
+
+	private static boolean beaconValid(ServerPlayer player, BlockPos beacon) {
+		return beacon.closerToCenterThan(player.position(), MAX_DISTANCE)
+				&& player.level().getBlockState(beacon).is(G2Blocks.TRAVEL_BEACON);
+	}
+
+	private static boolean open(ServerPlayer player, BlockPos pos, UUID campId, BlockPos beacon) {
 		if (campId == null || !locationAllowed(player, pos, campId)) {
 			return false;
 		}
@@ -148,7 +177,7 @@ public final class CampMenu extends AbstractContainerMenu {
 		boolean opened = player.openMenu(new ExtendedMenuProvider<Long>() {
 			@Override
 			public Component getDisplayName() {
-				return Component.literal("营地通讯台");
+				return Component.literal(beacon == null ? "营地通讯台" : "战术投送信标");
 			}
 
 			@Override
@@ -156,7 +185,7 @@ public final class CampMenu extends AbstractContainerMenu {
 				if (viewer != player || inventory != player.getInventory()) {
 					return null;
 				}
-				return new CampMenu(id, inventory, token, player, terminal, campId);
+				return new CampMenu(id, inventory, token, player, terminal, campId, beacon);
 			}
 
 			@Override
@@ -215,6 +244,7 @@ public final class CampMenu extends AbstractContainerMenu {
 		}
 		boolean allowed = locationAllowed(owner, terminalPos, campId);
 		int bits = allowed ? 1 : 0;
+		if (beaconPos != null) bits |= 1 << 10;
 		CampSavedData data = CampPurchases.data(server);
 		feeLow.set((short) data.standardFee());
 		feeHigh.set((short) (data.standardFee() >>> 16));
@@ -277,7 +307,7 @@ public final class CampMenu extends AbstractContainerMenu {
 	}
 
 	public void accept(ServerPlayer player, Payload request) {
-		if (!request.valid() || request.menuId() != containerId || request.session() != session || !stillValid(player)) {
+		if (beaconPos != null || !request.valid() || request.menuId() != containerId || request.session() != session || !stillValid(player)) {
 			return;
 		}
 		if (request.request() <= acceptedRequest) {
@@ -342,6 +372,7 @@ public final class CampMenu extends AbstractContainerMenu {
 				&& openedDimension != null
 				&& owner.level().dimension().equals(openedDimension)
 				&& terminalPos != null
+				&& (beaconPos == null || beaconValid(owner, beaconPos))
 				&& campId != null
 				&& locationAllowed(owner, terminalPos, campId);
 	}
@@ -397,6 +428,8 @@ public final class CampMenu extends AbstractContainerMenu {
 		boolean free = firstFree(facility);
 		return new Payload(containerId, facility, session, request, free, free ? 0L : price(facility));
 	}
+
+	public boolean travelOnly() { return (state.get() & (1 << 10)) != 0; }
 
 	public int travelRevision() {
 		return travelRevision.get() & TRAVEL_REVISION_MASK;

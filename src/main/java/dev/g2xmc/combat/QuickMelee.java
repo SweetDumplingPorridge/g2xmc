@@ -1,5 +1,6 @@
 package dev.g2xmc.combat;
 
+import dev.g2xmc.talent.TalentActions;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -178,7 +179,7 @@ public final class QuickMelee {
 		double multiplier = KitTools.is(player, "res") && holdsGun(player)
 				? clamp(KitTools.tune("res.melee_gun_cooldown_multiplier", 1.25), .1, 10)
 				: profile(player).cooldownMultiplier();
-		return (int) Math.max(1, Math.round(delay * multiplier));
+		return (int) Math.max(1, Math.round(delay * multiplier / (TalentActions.desperate(player) ? 1.15 : 1)));
 	}
 
 	/**
@@ -230,12 +231,13 @@ public final class QuickMelee {
 		};
 		int cooldown = cooldownTicks(player);
 		int duration = switch (motion) {
+			case MotionCuePayload.GUN_KATA -> Math.clamp(cooldown + 11, 13, 17);
 			case MotionCuePayload.JAB -> Math.clamp(cooldown, 3, 6);
 			case MotionCuePayload.SWORD, MotionCuePayload.TRIDENT -> Math.clamp(cooldown + 4, 8, 16);
 			default -> Math.clamp(cooldown + 2, 6, 13);
 		};
 		int windup = Math.max(1, Math.round(duration * .45f));
-		READY_AT.put(player.getUUID(), now + Math.max(cooldown, windup + 2));
+		READY_AT.put(player.getUUID(), now + (motion.equals(MotionCuePayload.GUN_KATA) ? duration : Math.max(cooldown, windup + 2)));
 		WINDUPS.put(player.getUUID(), new Strike(now + windup, actor, WeaponSwap.activeSlot(player), free));
 		MotionCuePayload.send(player, motion, duration);
 		return true;
@@ -264,6 +266,13 @@ public final class QuickMelee {
 				NoiseBus.emit(level, NoiseEvent.ofPlayer(player, NoiseKind.MOVE, 0.4));
 			}
 			return;
+		}
+		if ("ten".equals(strike.actor())) {
+			// The close-range discharge is the melee hit, never another bullet or magazine transaction.
+			Vec3 muzzle = player.getEyePosition().add(player.getLookAngle().scale(1.17)).add(0, -.23, 0);
+			level.sendParticles(ParticleTypes.SMALL_FLAME, muzzle.x, muzzle.y, muzzle.z, 5, .06, .05, .06, .02);
+			level.sendParticles(ParticleTypes.CRIT, muzzle.x, muzzle.y, muzzle.z, 9, .09, .07, .09, .13);
+			WeaponSounds.shot(player, "revolve");
 		}
 		impact(player, level, strike.passive());
 	}
@@ -303,11 +312,12 @@ public final class QuickMelee {
 		boolean weak = CriticalHit.isWeakPoint(target, hit);
 		boolean confident = NueKit.firstStrikeReady(player);
 		boolean crit = confident || weak
-				|| player.getRandom().nextDouble() < CriticalHit.critChance(player, true);
-		boolean backstab = CriticalHit.backstabMultiplier(target, player.position()) > 1.0;
+				|| player.getRandom().nextDouble() < CriticalHit.critChance(player, true) + GunTalents.openSky(player);
+		boolean backstab = TalentActions.backstab(player, target);
 		double multiplier = CriticalHit.multiplier(crit, backstab,
 				CriticalHit.critDamageBonus(player));
-		float finalDamage = (float) (modifiedDamage(player, profile) * multiplier);
+		float finalDamage = (float) (modifiedDamage(player, profile) * multiplier
+				* (1 + TalentActions.vengeance(player) + (TalentActions.desperate(player) ? .15 : 0)));
 
 		boolean wasAlive = target.isAlive();
 		Vec3 beforeHit = target.getDeltaMovement();

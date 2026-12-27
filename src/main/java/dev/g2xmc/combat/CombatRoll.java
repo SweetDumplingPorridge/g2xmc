@@ -1,5 +1,6 @@
 package dev.g2xmc.combat;
 
+import dev.g2xmc.talent.TalentActions;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
@@ -123,6 +124,8 @@ public final class CombatRoll {
 		int iFrames = slide ? baseIFrames
 				: GearChannelMath.rollInvulnerableTicks(baseIFrames,
 						GearBonus.value(player, GearChannelMath.ROLL_INVULNERABILITY));
+		if (!slide) iFrames += TalentActions.rank(player, 56);
+		TalentActions.afterRoll(player);
 		SlideState.begin(player, slide, direction, speed, now, iFrames);
 		MotionCuePayload.send(player, slide ? MotionCuePayload.SLIDE : MotionCuePayload.ROLL,
 				SlideMotion.actionTicks(player, slide));

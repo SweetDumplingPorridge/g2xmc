@@ -59,7 +59,14 @@ public final class KitTools {
 	public static float damage(ServerPlayer player, double raw, boolean ultimate) {
 		float base = (float) (raw * tune("damageScale", 0.01));
 		var channels = SkillChannels.of(player);
-		return ultimate ? channels.ultimateDamage(base) : channels.damage(base);
+		if (ultimate) return channels.ultimateDamage(base);
+		float active = channels.damage(base);
+		return dev.g2xmc.talent.TalentActions.rank(player, 111) > 0 ? active * .7f : active;
+	}
+
+	/** Passive triggers and regular photographs scale with skill stats but have no Q cooldown trade. */
+	public static float passiveDamage(ServerPlayer player, double raw) {
+		return SkillChannels.of(player).damage((float) (raw * tune("damageScale", 0.01)));
 	}
 
 	public static boolean front(ServerPlayer player, LivingEntity target, double minCos) {

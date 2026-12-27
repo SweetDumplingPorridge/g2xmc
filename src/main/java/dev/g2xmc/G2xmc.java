@@ -47,6 +47,7 @@ public final class G2xmc implements ModInitializer {
 		G2Components.init();
 		dev.g2xmc.combat.SlidePose.init();
 		dev.g2xmc.skill.SkillTimers.init();
+		dev.g2xmc.talent.TalentActions.init();
 		G2Items.init();
 		dev.g2xmc.combat.WeaponSounds.init();
 		dev.g2xmc.equipment.GearFactory.init();
@@ -138,6 +139,7 @@ public final class G2xmc implements ModInitializer {
 			// belongs to the old one, so the next refresh has to send a full window.
 			dev.g2xmc.noise.NoiseHud.forget(player);
 		});
+		PayloadTypeRegistry.clientboundPlay().register(dev.g2xmc.net.RadarSweep.TYPE, dev.g2xmc.net.RadarSweep.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(dev.g2xmc.net.DangerZonePayload.TYPE,
 				dev.g2xmc.net.DangerZonePayload.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(dev.g2xmc.net.TalentSyncPayload.TYPE,

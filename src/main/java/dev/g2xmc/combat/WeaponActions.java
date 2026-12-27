@@ -65,7 +65,7 @@ public final class WeaponActions {
 		var effects = AttachmentEffects.resolve(player, def.id(), attachments);
 		if (!normalizeMagazine(player, gun, def)) return false;
 		int rounds = gun.magazine();
-		int capacity = effects.magazineCapacity(player, mc.magazine());
+		int capacity = effects.magazineCapacity(player, mc.magazine(), gun);
 		boolean unlimited = ShootingPassives.tenUnlimited(player, def.id());
 		if (rounds <= 0 && !unlimited) {
 			level.playSound(null, player.blockPosition(), SoundEvents.ITEM_BREAK.value(), SoundSource.PLAYERS,
@@ -75,16 +75,17 @@ public final class WeaponActions {
 		}
 
 		boolean camera = ExclusiveSidearms.CAMERA.equals(def.id());
-		if (camera && !dev.g2xmc.skill.AyaKit.camera(player)) return false;
+		int cost = unlimited ? 1 : GunTalents.rounds(player, rounds);
+		if (camera && !dev.g2xmc.skill.AyaKit.camera(player, cost == 2)) return false;
 		if (unlimited) {
 			player.sendOverlayMessage(Component.literal("弹匣 ∞/" + capacity));
 		} else {
-			gun.setMagazine(rounds - 1);
-			player.sendOverlayMessage(Component.literal("弹匣 " + (rounds - 1) + "/" + capacity));
+			gun.setMagazine(rounds - cost);
+			player.sendOverlayMessage(Component.literal("弹匣 " + (rounds - cost) + "/" + capacity));
 		}
 
 		if (camera) {
-			if (CombatState.isActive(player.getUUID())) Recoil.apply(player, effects.recoil(mc));
+			if (CombatState.isActive(player.getUUID())) Recoil.apply(player, effects.recoil(player, mc));
 			return true;
 		}
 		PlayerProfile profile = Profiles.get(player);
@@ -102,6 +103,7 @@ public final class WeaponActions {
 		// Resolve the cartridge and part modifiers after base stats. The separate
 		// acoustic multiplier remains visible in the noise diagnostic.
 		var ammo = WeaponReserve.active(gun);
+		finalDamage *= (float) GunTalents.shot(player, gun, rounds, capacity, cost);
 		Hitscan.fireWithFalloff(player, finalDamage * ammoDamage(player, ammo) * (float) effects.damageScale(),
 				cone.maxRange(), mc.noise() * effects.noiseScale(), attachments.noiseMultiplier(), cone.halfAngle(),
 				ammo == AmmoKind.AP ? 1.0 : ammo == AmmoKind.HP ? 0.0 : mc.armourPierce(), ammo, effects.critChanceBonus(),
@@ -110,7 +112,7 @@ public final class WeaponActions {
 		// The kick is applied after the shot so the round uses the aim the player
 		// had when the trigger was pulled.
 		if (CombatState.isActive(player.getUUID())) {
-			Recoil.apply(player, effects.recoil(mc));
+			Recoil.apply(player, effects.recoil(player, mc));
 		}
 		return true;
 	}
@@ -144,7 +146,7 @@ public final class WeaponActions {
 						+ dev.g2xmc.talent.TalentModifiers.value(state,
 								dev.g2xmc.stats.StatChannel.GUN_RANGE_PERCENT));
 		double baseRange = range * effects.rangeScaleWithGear(player);
-		return new Ballistics(spread * effects.spreadScale(), baseRange);
+		return new Ballistics(spread * effects.spreadScale() * (1 - GunTalents.teamSupport(player)), baseRange);
 	}
 
 	/**
@@ -241,7 +243,7 @@ public final class WeaponActions {
 
 	// The stored count includes the chamber. Empty reloads load only a magazine.
 	static int reloadCapacity(ServerPlayer player, GunState gun, AttachmentEffects effects) {
-		int base = effects.magazineCapacity(player, gun.definition().mc().magazine());
+		int base = effects.magazineCapacity(player, gun.definition().mc().magazine(), gun);
 		return base + (gun.magazine() > 0 && hasChamber(gun) ? 1 : 0);
 	}
 
@@ -258,11 +260,14 @@ public final class WeaponActions {
 		double reloadBonus = dev.g2xmc.stats.StatMath.channel(
 				dev.g2xmc.player.EffectiveStats.of(player, state),
 				dev.g2xmc.stats.StatChannel.RELOAD_TIME_PERCENT)
-				+ dev.g2xmc.talent.TalentModifiers.value(state,
+				- dev.g2xmc.talent.TalentModifiers.value(state,
 						dev.g2xmc.stats.StatChannel.RELOAD_TIME_PERCENT);
+		var gun = GunTalents.active(player);
+		if (!gun.isEmpty() && gun.definition() != null && gun.definition().mc().equals(mc))
+			reloadBonus -= GunTalents.reload(player, gun, effects.magazineCapacity(player, mc.magazine(), gun));
 		double timeScale = effects.reloadScale() * ShootingPassives.reloadTimeScale(player);
 		return (int) Math.max(1,
-				Math.round(dev.g2xmc.stats.StatMath.scale(mc.reloadTicks() * timeScale, reloadBonus)));
+				Math.round(dev.g2xmc.stats.StatMath.scale(mc.reloadTicks() * timeScale, Math.max(-.90, reloadBonus))));
 	}
 
 	/**
@@ -273,7 +278,7 @@ public final class WeaponActions {
 	static boolean normalizeMagazine(ServerPlayer player, GunState gun, WeaponDefinition def) {
 		int rounds = gun.magazine();
 		int capacity = AttachmentEffects.resolve(player, def.id(), WeaponAttachments.of(gun))
-				.magazineCapacity(player, def.mc().magazine());
+				.magazineCapacity(player, def.mc().magazine(), gun);
 		if (rounds <= capacity || (hasChamber(gun) && rounds == capacity + 1)) return rounds >= 0;
 		if (WeaponReserve.unlimited(def, gun.equippedSlot(), gun)) {
 			gun.setMagazine(capacity);

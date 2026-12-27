@@ -139,6 +139,7 @@ public final class TalentProgression {
 
 		state.skillPoints -= def.costPerLevel();
 		state.talents.put(talentId, state.talentLevel(talentId) + 1);
+		if (def.number() == 105) TalentActions.chargeFloatingShield(player, state.talentLevel(talentId));
 		// Attribute channels (movement speed, melee damage) are recomputed and both
 		// client snapshots are refreshed by the one publish entry, so a spend that
 		// crosses 51 points also hands out the layer-11 node in the same step.

@@ -263,7 +263,7 @@ public final class YukKit {
 			return;
 		}
 		state.retaliateReadyAt = now + Math.max(1L, Math.round(tune("retaliate.cooldown_ticks", 10.0)));
-		float amount = KitTools.damage(player, tune("retaliate.damage", 300.0), false);
+		float amount = KitTools.passiveDamage(player, tune("retaliate.damage", 300.0));
 		double knockback = tune("retaliate.knockback", 0.8);
 		Vec3 look = player.getLookAngle();
 		for (LivingEntity target : targets) {

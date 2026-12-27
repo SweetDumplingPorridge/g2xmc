@@ -60,6 +60,10 @@ public final class Progression {
 		CharacterState state = profile.current();
 
 		List<TalentDefinition> granted = TalentProgression.grantAutoNodes(state);
+		// A reset can revoke the second matching gun. Stow it with its own parts and refund its rounds.
+		var rack = profile.loadout;
+		if (state.talentLevel("special_098") == 0 && !rack.get(0).isEmpty()
+				&& rack.get(0).model().equals(rack.get(1).model())) rack.store(1);
 
 		// force() applies the attributes *and* records the fingerprint; calling
 		// Characters.applyStats separately would just do the same work twice.

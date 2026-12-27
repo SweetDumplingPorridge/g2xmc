@@ -6,6 +6,9 @@ import java.util.Objects;
 
 import dev.g2xmc.G2xmc;
 import dev.g2xmc.registry.G2Blocks;
+import dev.g2xmc.workstation.WorkstationBlocks;
+import dev.g2xmc.block.StationBlock;
+import net.minecraft.core.Direction;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.minecraft.core.BlockPos;
@@ -445,8 +448,36 @@ public final class StarterCamp {
 					Blocks.AIR.defaultBlockState());
 			level.setBlockAndUpdate(origin.offset(6, 1, 3),
 					Blocks.AIR.defaultBlockState());
+			// The original fence posts, hay and flag face the new consoles. Leave a
+			// two-block aisle and move the flag to the shelter's corner post.
+			var air = Blocks.AIR.defaultBlockState();
+			level.setBlockAndUpdate(origin.offset(0, 1, 5), air);
+			level.setBlockAndUpdate(origin.offset(2, 1, 5), air);
+			level.setBlockAndUpdate(origin.offset(4, 1, 2), air);
+			level.setBlockAndUpdate(origin.offset(5, 1, 2), air);
+			level.setBlockAndUpdate(origin.offset(5, 2, 2), air);
+			for (int h = 1; h <= 3; h++) {
+				level.setBlockAndUpdate(origin.offset(6, h, 1), air);
+				level.setBlockAndUpdate(origin.offset(6, h, 4), Blocks.OAK_LOG.defaultBlockState());
+			}
+			level.setBlockAndUpdate(origin.offset(6, 3, 5), level.getBlockState(origin.offset(6, 3, 2)));
+			level.setBlockAndUpdate(origin.offset(6, 3, 2), air);
 		}
 		level.setBlockAndUpdate(terminal, G2Blocks.CAMP_TERMINAL.defaultBlockState());
+		// Only the guaranteed camp gets this row. Keep the shared field-site template, chest,
+		// connectors and centre walkways intact. Three bound stations use the terminal's free claims.
+		Block[] north = {WorkstationBlocks.ARMOR, WorkstationBlocks.WEAPON, WorkstationBlocks.RESPEC};
+		Block[] south = {WorkstationBlocks.MARKET, WorkstationBlocks.WAREHOUSE, WorkstationBlocks.BOARD};
+		for (int i = 0; i < 3; i++) {
+			level.setBlockAndUpdate(origin.offset(4 + i, 1, 0),
+					north[i].defaultBlockState().setValue(StationBlock.FACING, Direction.SOUTH));
+			level.setBlockAndUpdate(origin.offset(i, 1, 6),
+					south[i].defaultBlockState().setValue(StationBlock.FACING, Direction.NORTH));
+		}
+		level.setBlockAndUpdate(origin.offset(0, 1, 4),
+				G2Blocks.TRAVEL_BEACON.defaultBlockState().setValue(StationBlock.FACING, Direction.EAST));
+		level.setBlockAndUpdate(origin.offset(6, 1, 2),
+				G2Blocks.DISASSEMBLY_MACHINE.defaultBlockState().setValue(StationBlock.FACING, Direction.WEST));
 		for (BlockPos step : site.rampSteps()) {
 			level.setBlockAndUpdate(step, Blocks.COARSE_DIRT.defaultBlockState());
 			for (int h = 1; h <= 2; h++) {

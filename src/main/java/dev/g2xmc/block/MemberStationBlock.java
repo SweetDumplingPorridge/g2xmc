@@ -15,9 +15,9 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
 
-public class MemberStationBlock extends Block {
+public class MemberStationBlock extends StationBlock {
 	public MemberStationBlock(Properties properties) {
-		super(properties);
+		super(properties, Block.box(2, 0, 2, 14, 16, 14));
 	}
 
 	@Override

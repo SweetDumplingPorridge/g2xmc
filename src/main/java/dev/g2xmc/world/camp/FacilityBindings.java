@@ -120,6 +120,19 @@ public final class FacilityBindings {
 		}
 		CampSavedData data = CampPurchases.data(server);
 		Camp camp = data.registerCamp(level.dimension(), pos.getX(), pos.getY(), pos.getZ());
+		if (camp.active() && pos.equals(StarterCamp.placedTerminal(level))) {
+			// An expedition may have taken the world's first free claim elsewhere. The starter
+			// site still gets its own set. Its permanent camp authorization is the receipt.
+			for (Facility facility : data.claimed()) {
+				if (data.authorized(camp.campId()).contains(facility)) continue;
+				if (FacilityGift.isGiftDue(server, camp, facility)) {
+					UUID gift = UUID.nameUUIDFromBytes((camp.campId() + "/starter/" + facility.name())
+							.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+					FacilityGift.dropBeside(server, camp, FacilityGift.workstationFor(facility), gift);
+				}
+				data.authorize(camp.campId(), facility);
+			}
+		}
 		return camp.active() ? camp.campId() : null;
 	}
 

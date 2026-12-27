@@ -26,6 +26,7 @@ public final class WorkstationBootstrap implements ModInitializer {
 		// Persistent attachments must exist before player data is loaded.
 		PersonalStorage.init();
 		CommissionBoard.init();
+		Induction.init();
 		WorkstationMenu.init();
 		WorkstationNetwork.init();
 		WorkstationBlocks.init();

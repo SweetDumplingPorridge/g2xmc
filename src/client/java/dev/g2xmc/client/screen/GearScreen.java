@@ -42,6 +42,14 @@ public final class GearScreen extends AbstractContainerScreen<GearMenu> {
 
 	@Override
 	public boolean mouseClicked(MouseButtonEvent event, boolean twice) {
+		if (event.button() == 0 && menu.proceeds() > 0
+				&& StationArt.over(event.x(), event.y(), leftPos + 116, topPos + 4, 97, 17)) {
+			if (!twice && minecraft.gameMode != null) {
+				minecraft.gameMode.handleInventoryButtonClick(menu.containerId,
+						menu.armed() ? GearMenu.SALVAGE : GearMenu.PREVIEW);
+			}
+			return true;
+		}
 		if (event.button() == 0 && tabAt(event.x(), event.y())) {
 			if (minecraft.gameMode != null && menu.getCarried().isEmpty()) {
 				if (field()) {
@@ -61,7 +69,10 @@ public final class GearScreen extends AbstractContainerScreen<GearMenu> {
 		StationArt.panel(g, x, y, imageWidth, imageHeight, 0xEF151517);
 		g.fill(x + 3, y + 4, x + 113, y + 21, StationArt.GOLD);
 		StationArt.label(g, font, title.getString(), x + 11, y + 9, 99, StationArt.BLACK);
-		StationArt.label(g, font, "01  /  LOADOUT", x + 122, y + 9, 90, StationArt.MUTED);
+		if (menu.proceeds() > 0) {
+			StationArt.button(g, font, (menu.armed() ? "确认销毁 +" : "手工拆解 +") + menu.proceeds(),
+					x + 116, y + 4, 97, 17, StationArt.over(mx, my, x + 116, y + 4, 97, 17), menu.armed());
+		} else StationArt.label(g, font, "01  /  LOADOUT", x + 122, y + 9, 90, StationArt.MUTED);
 		StationArt.button(g, font, Component.translatable(field() ? "menu.g2xmc.combat_backpack" :
 				"menu.g2xmc.extra").getString(), x + 216, y + 4, 88, 17, tabAt(mx, my), true);
 		g.fill(x + 114, y + 27, x + 115, y + 202, StationArt.LINE);

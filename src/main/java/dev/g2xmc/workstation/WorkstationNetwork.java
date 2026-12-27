@@ -12,6 +12,8 @@ import net.minecraft.server.level.ServerPlayer;
 public final class WorkstationNetwork {
 	public static final int PAGE = 1;
 	public static final int APPLY = 2;
+	public static final int DEPOSIT = 4;
+	public static final int UNEQUIP = 5;
 
 	private WorkstationNetwork() {
 	}
@@ -51,7 +53,7 @@ public final class WorkstationNetwork {
 						buffer.readVarInt()));
 
 		public boolean valid() {
-			return menuId > 0 && (op == PAGE || op == APPLY) && value >= 0
+			return menuId > 0 && (op == PAGE || op == APPLY || op == DEPOSIT || op == UNEQUIP) && value >= 0
 					&& session > 0 && request > 0 && quote >= 0;
 		}
 

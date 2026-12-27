@@ -236,4 +236,25 @@ public final class WeaponAmmoGameTest {
 				"switching must restore base capacity and preserve actual rounds");
 		helper.succeed();
 	}
+
+	@GameTest
+	public void higherTalentsRequireAnActiveRankAndRespectCooldowns(GameTestHelper helper) {
+		var p = helper.makeMockServerPlayerInLevel();
+		var levels = Profiles.get(p).current().talents;
+		helper.assertTrue(GunTalents.rounds(p, 2) == 1, "baseline single round");
+		levels.put("special_109", 1);
+		levels.put("special_014", 1);
+		levels.put("support_036", 3);
+		levels.put("survival_068", 2);
+		levels.put("survival_055", 2);
+		helper.assertTrue(GunTalents.rounds(p, 2) == 2 && GunTalents.rounds(p, 1) == 1, "last bullet is never doubled");
+		helper.assertTrue(dev.g2xmc.player.BackpackStorage.capacity(p) == 4, "extra 9 need a bag, extra 4 do not");
+		dev.g2xmc.talent.TalentActions.ate(p);
+		dev.g2xmc.talent.TalentActions.ate(p);
+		helper.assertTrue(dev.g2xmc.skill.SkillTimers.remaining(p, "field_meal") == 480, "meal duration stacks");
+		helper.assertTrue(dev.g2xmc.talent.TalentActions.intercept(p, DamageKind.RANGED), "initial reactive block");
+		dev.g2xmc.skill.SkillTimers.reduce(p, "reactive", 20);
+		helper.assertFalse(dev.g2xmc.talent.TalentActions.intercept(p, DamageKind.RANGED), "reactive cooldown");
+		helper.succeed();
+	}
 }

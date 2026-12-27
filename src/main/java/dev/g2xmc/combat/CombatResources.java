@@ -1,5 +1,6 @@
 package dev.g2xmc.combat;
 
+import dev.g2xmc.talent.TalentActions;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
@@ -156,13 +157,14 @@ public final class CombatResources {
 			flat += dev.g2xmc.equipment.GearChannels.SHIELD_SCALE
 					* TalentModifiers.effect(player, "S_05_shield_max_gain_bag_equip_only");
 		}
-		double percent = channel(player, StatChannel.SHIELD_CAPACITY_PERCENT);
+		double percent = channel(player, StatChannel.SHIELD_CAPACITY_PERCENT) + .35 * TalentActions.rank(player, 86);
 		return Math.max(0.0, flat * Math.max(0.0, 1.0 + percent));
 	}
 
 	public static double shieldArcDegrees(ServerPlayer player) {
 		double extra = ShieldGenerator.isInstalled(player)
 				? channel(player, StatChannel.SHIELD_ANGLE_DEGREES)
+						+ 15 * TalentActions.rank(player, 57) - 30 * TalentActions.rank(player, 86)
 						+ (Profiles.get(player).current().talentLevel("survival_122") > 0 ? 30.0 : 0.0)
 				: 0.0;
 		return Math.max(0.0, Math.min(360.0, config().shieldArcDegrees() + extra));
@@ -172,7 +174,7 @@ public final class CombatResources {
 		double flat = player.getMaxHealth() * config().painCapFraction()
 				+ channel(player, StatChannel.PAIN_MAX_FLAT)
 				+ GearBonus.value(player, 40);
-		return Math.max(0.0, flat * Math.max(0.0, 1.0 + GearBonus.value(player, 41) + channel(player, StatChannel.PAIN_MAX_PERCENT)));
+		return Math.max(0.0, flat * Math.max(0.0, 1.0 + GearBonus.value(player, 41) + channel(player, StatChannel.PAIN_MAX_PERCENT) - .10 * TalentActions.rank(player, 51)));
 	}
 
 	public static double stamina(ServerPlayer player) {
@@ -251,12 +253,12 @@ public final class CombatResources {
 	}
 
 	static boolean spendStamina(ServerPlayer player, double baseCost, double actionBonus) {
-		if (dev.g2xmc.skill.TenKit.keepsStaminaFull(player)) {
+		if ((dev.g2xmc.skill.TenKit.keepsStaminaFull(player) || TalentActions.active(player, 50, "adrenaline"))) {
 			Pool pool = pool(player);
 			pool.stamina = pool.staminaMax;
 			return true;
 		}
-		double percent = channel(player, StatChannel.STAMINA_COST_PERCENT) + actionBonus;
+		double percent = channel(player, StatChannel.STAMINA_COST_PERCENT) + actionBonus - TalentActions.staminaDiscount(player);
 		double cost = Math.max(0.0, baseCost * (1.0 + percent));
 		Pool pool = pool(player);
 		if (pool.stamina < cost) {
@@ -340,12 +342,12 @@ public final class CombatResources {
 		if (!isMovingHorizontally(player, last)) {
 			return;
 		}
-		if (dev.g2xmc.skill.TenKit.keepsStaminaFull(player)) {
+		if ((dev.g2xmc.skill.TenKit.keepsStaminaFull(player) || TalentActions.active(player, 50, "adrenaline"))) {
 			pool.stamina = pool.staminaMax;
 			return;
 		}
 		double cost = Math.max(0.0, SPRINT_COST_PER_SECOND
-				* (1.0 + channel(player, StatChannel.STAMINA_COST_PERCENT)) * seconds);
+				* (1.0 + channel(player, StatChannel.STAMINA_COST_PERCENT) - TalentActions.staminaDiscount(player)) * seconds);
 		if (cost > 0.0) {
 			pool.stamina = Math.max(0.0, pool.stamina - cost);
 			pool.staminaReadyAt = now + staminaDelayTicks(player);
@@ -372,7 +374,9 @@ public final class CombatResources {
 		double percent = channel(player, StatChannel.STAMINA_RESET_DELAY_PERCENT);
 		double secondsDelta = GearBonus.value(player, 37) + channel(player, StatChannel.STAMINA_RESET_DELAY_FLAT);
 		double seconds = Math.max(0.1,
-				config().baseStaminaDelaySeconds() * (1.0 + percent) + secondsDelta);
+				config().baseStaminaDelaySeconds() * (1.0 + percent) + secondsDelta
+						- (TalentActions.rank(player, 92) > 0 && dev.g2xmc.equipment.ArmorPlates.hasWorn(player)
+						&& TalentActions.plateRatio(player) < 1 ? .4 * TalentActions.rank(player, 92) : 0));
 		return Math.round(seconds * 20.0 * dev.g2xmc.skill.MmjKit.staminaDelayMultiplier(player));
 	}
 
@@ -399,7 +403,7 @@ public final class CombatResources {
 		double sky = rank > 0 && player.level().dimensionType().hasSkyLight()
 				&& player.level().canSeeSky(player.blockPosition()) ? .20 * rank : 0;
 		return Math.max(0.0,
-				config().shieldRegenPerSecond() * (1.0 + GearBonus.value(player, 52) + sky));
+				config().shieldRegenPerSecond() * (1.0 + GearBonus.value(player, 52) + sky + TalentActions.armorRecharge(player)));
 	}
 
 	public static long shieldDelayTicks(ServerPlayer player) {
@@ -466,6 +470,13 @@ public final class CombatResources {
 	 * or the body. Damage the shield ate never triggers a dodge either — the
 	 * ordering lives in the pipeline, this method only pays the bill.
 	 */
+	static void divertShield(ServerPlayer player, double units) {
+		if (units > 0 && Double.isFinite(units) && shield(player) > 0) {
+			Pool pool = pool(player);
+			pool.shield = Math.max(0, pool.shield - units);
+		}
+	}
+
 	public static void spendShield(ServerPlayer player, double units) {
 		if (!Double.isFinite(units) || units <= 0.0) {
 			return;
@@ -521,7 +532,7 @@ public final class CombatResources {
 		double seconds = 1.0 / 20.0;
 
 		pool.staminaMax = staminaCapacity(player);
-		pool.stamina = dev.g2xmc.skill.TenKit.keepsStaminaFull(player) ? pool.staminaMax
+		pool.stamina = (dev.g2xmc.skill.TenKit.keepsStaminaFull(player) || TalentActions.active(player, 50, "adrenaline")) ? pool.staminaMax
 				: Math.min(pool.stamina, pool.staminaMax);
 		tickSprint(player, pool, now, seconds);
 		boolean shieldActive = syncShield(player, pool);

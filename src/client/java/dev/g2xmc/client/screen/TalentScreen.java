@@ -36,19 +36,32 @@ import org.lwjgl.glfw.GLFW;
  * and the snapshot version; the server validates and publishes a new snapshot.
  */
 public class TalentScreen extends Screen implements GrowthUi.Host {
-	private final Map<String, ItemStack> firstLayerIcons = Map.ofEntries(
-			Map.entry("special_001", new ItemStack(Items.COMPASS)),
-			Map.entry("special_002", new ItemStack(Items.CLOCK)),
-			Map.entry("special_003", new ItemStack(Items.BREAD)),
-			Map.entry("battle_004", new ItemStack(Items.IRON_SWORD)),
-			Map.entry("battle_005", new ItemStack(Items.TARGET)),
-			Map.entry("battle_006", new ItemStack(Items.AMETHYST_SHARD)),
-			Map.entry("survival_007", new ItemStack(Items.IRON_CHESTPLATE)),
-			Map.entry("survival_008", new ItemStack(Items.COOKED_BEEF)),
-			Map.entry("survival_009", new ItemStack(Items.DAYLIGHT_DETECTOR)),
-			Map.entry("support_010", new ItemStack(Items.GOLDEN_APPLE)),
-			Map.entry("support_011", new ItemStack(Items.SPYGLASS)),
-			Map.entry("support_012", new ItemStack(Items.ARROW)));
+	// Table numbers are stable across locale and category ordering.
+	private static final net.minecraft.world.item.Item[] SYMBOLS = {
+			Items.COMPASS, Items.CLOCK, Items.BREAD, Items.IRON_SWORD, Items.TARGET, Items.AMETHYST_SHARD,
+			Items.IRON_CHESTPLATE, Items.COOKED_BEEF, Items.DAYLIGHT_DETECTOR, Items.GOLDEN_APPLE, Items.SPYGLASS, Items.ARROW,
+			Items.ENDER_EYE, Items.BOOK, Items.WHEAT, Items.CROSSBOW, Items.SPECTRAL_ARROW, Items.BONE,
+			Items.FEATHER, Items.BELL, Items.LEATHER_BOOTS, Items.HONEY_BOTTLE, Items.GRINDSTONE, Items.TRIPWIRE_HOOK,
+			Items.SMITHING_TABLE, Items.PAPER, Items.SUGAR, Items.GLOW_INK_SAC, Items.REPEATER, Items.BLAZE_ROD,
+			Items.FIREWORK_ROCKET, Items.SLIME_BALL, Items.IRON_BARS, Items.EMERALD, Items.WRITABLE_BOOK, Items.CHEST,
+			Items.SCULK_SENSOR, Items.DIAMOND_SWORD, Items.RABBIT, Items.IRON_AXE, Items.COBWEB, Items.NETHER_STAR,
+			Items.SHIELD, Items.LEATHER, Items.CHAINMAIL_CHESTPLATE, Items.ANVIL, Items.ENDER_CHEST, Items.FERMENTED_SPIDER_EYE,
+			Items.GOLD_INGOT, Items.GLISTERING_MELON_SLICE, Items.CRAFTING_TABLE, Items.BEETROOT, Items.BOW, Items.BUNDLE,
+			Items.IRON_BLOCK, Items.WIND_CHARGE, Items.PRISMARINE_SHARD, Items.LILY_PAD, Items.BRUSH, Items.RAW_IRON,
+			Items.RABBIT_FOOT, Items.LEATHER_CHESTPLATE, Items.LEATHER_LEGGINGS, Items.NETHERITE_SWORD, Items.FLETCHING_TABLE, Items.TRIDENT,
+			Items.DIAMOND_CHESTPLATE, Items.COOKED_PORKCHOP, Items.PRISMARINE_CRYSTALS, Items.GOLDEN_CARROT, Items.QUARTZ, Items.DIAMOND,
+			Items.NETHERITE_CHESTPLATE, Items.GUNPOWDER, Items.ENDER_PEARL, Items.GOLDEN_BOOTS, Items.MACE, Items.DIAMOND_AXE,
+			Items.COPPER_INGOT, Items.SOUL_SAND, Items.WITHER_SKELETON_SKULL, Items.PISTON, Items.NETHERITE_SCRAP, Items.SCAFFOLDING,
+			Items.GOLDEN_HELMET, Items.HEART_OF_THE_SEA, Items.TOTEM_OF_UNDYING, Items.NETHERITE_HELMET, Items.FIRE_CHARGE, Items.ELYTRA,
+			Items.SHULKER_BOX, Items.GOLD_BLOCK, Items.STONE_PRESSURE_PLATE, Items.DISPENSER, Items.SUGAR_CANE, Items.IRON_PICKAXE,
+			Items.DRAGON_BREATH, Items.FLOWERING_AZALEA, Items.GLASS_PANE, Items.EGG, Items.REDSTONE, Items.LODESTONE,
+			Items.GOAT_HORN, Items.CACTUS, Items.PHANTOM_MEMBRANE, Items.EMERALD_BLOCK, Items.RECOVERY_COMPASS, Items.GOLDEN_APPLE,
+			Items.TIPPED_ARROW, Items.MAGMA_CREAM, Items.DRIPSTONE_BLOCK, Items.END_CRYSTAL, Items.TNT, Items.SOUL_TORCH,
+			Items.END_ROD, Items.HONEY_BLOCK, Items.DIAMOND_BOOTS, Items.IRON_NUGGET, Items.JACK_O_LANTERN, Items.TRAPPED_CHEST,
+			Items.BEACON, Items.CONDUIT, Items.DRAGON_HEAD
+	};
+	private final ItemStack[] symbols = java.util.Arrays.stream(SYMBOLS).map(ItemStack::new).toArray(ItemStack[]::new);
+	private final Map<String, List<TalentDefinition>> columns = new HashMap<>();
 
 	private static final String[] CATEGORIES = { "special", "battle", "survival", "support" };
 	private static final String[] CATEGORY_LABELS = {
@@ -263,7 +276,11 @@ public class TalentScreen extends Screen implements GrowthUi.Host {
 		int ch = contentH();
 		switch (tab) {
 			case TALENTS -> renderTalent(graphics, cx, cy, cw, ch, mouseX, mouseY);
-			case CHARACTER -> characterTab.render(graphics, this.font, cx, cy, cw, ch, mouseX, mouseY);
+			case CHARACTER -> {
+				int closet = this instanceof MemberStationScreen station
+						? station.wardrobe(graphics, cx, cy, cw, ch, mouseX, mouseY) : 0;
+				characterTab.render(graphics, this.font, cx, cy, cw - closet, ch, mouseX, mouseY);
+			}
 			case STATS -> statTab.render(graphics, this.font, cx, cy, cw, ch, mouseX, mouseY, this);
 			case SKILLS -> skillTab.render(graphics, this.font, cx, cy, cw, ch, mouseX, mouseY);
 		}
@@ -531,19 +548,19 @@ public class TalentScreen extends Screen implements GrowthUi.Host {
 		boxes.clear();
 		int headerH = 14;
 		int available = Math.max(1, ch - headerH);
-		rowHeight = Math.min(21, Math.max(1, available / TalentRules.LAYERS));
-		int boardWidth = Math.min(cw, TIER_WIDTH + CATEGORIES.length * 86);
+		rowHeight = Math.min(25, Math.max(1, available / TalentRules.LAYERS));
+		int boardWidth = Math.min(cw, TIER_WIDTH + CATEGORIES.length * 126);
 		columnWidth = Math.max(1, (boardWidth - TIER_WIDTH) / CATEGORIES.length);
 		int usedWidth = TIER_WIDTH + columnWidth * CATEGORIES.length;
 		boardLeft = cx + Math.max(0, (cw - usedWidth) / 2);
 		headerTop = cy;
 		rowsTop = cy + headerH;
-		int nodeSize = Math.max(1, Math.min(17, Math.min(rowHeight - 2, (columnWidth - 12) / 3)));
-		int gap = Math.min(6, Math.max(1, (columnWidth - 3 * nodeSize - 4) / 2));
+		int nodeSize = Math.max(1, Math.min(22, Math.min(rowHeight - 2, (columnWidth - 12) / 3)));
+		int gap = Math.min(13, Math.max(1, (columnWidth - 3 * nodeSize - 4) / 2));
 		int rowWidth = 3 * nodeSize + 2 * gap;
 		for (int c = 0; c < CATEGORIES.length; c++) {
 			int columnX = columnLeft(c);
-			List<TalentDefinition> nodes = nodesOf(CATEGORIES[c]);
+			List<TalentDefinition> nodes = columns.computeIfAbsent(CATEGORIES[c], TalentScreen::nodesOf);
 			categoryHasAuto[c] = false;
 			for (TalentDefinition def : nodes) {
 				if (TalentRules.isAutoLayer(def.layer())) {
@@ -574,7 +591,10 @@ public class TalentScreen extends Screen implements GrowthUi.Host {
 				drawCategoryMark(graphics, c, x + inset, headerTop + 4, color);
 				inset += 8;
 			}
-			String caption = tr(CATEGORY_LABELS[c]) + " " + spentIn(CATEGORIES[c]);
+			int spent = spentIn(CATEGORIES[c]);
+			int remaining = Math.max(0, TalentRules.LAYER_11_POINTS - spent);
+			String caption = tr(CATEGORY_LABELS[c]) + " " + (c == 0 ? Integer.toString(spent)
+					: remaining == 0 ? "★" : (columnWidth >= 84 ? "专精差 " : "-") + remaining);
 			graphics.text(this.font, fit(caption, Math.max(0, columnWidth - inset - 4)),
 					x + inset, headerTop + 4, COLOR_TEXT, false);
 		}
@@ -726,30 +746,14 @@ public class TalentScreen extends Screen implements GrowthUi.Host {
 		if (box.w() < 8) {
 			return;
 		}
-		int cx = x + box.w() / 2;
-		int cy = y + (box.h() - 2) / 2;
-		ItemStack icon = firstLayerIcons.get(def.id());
-		if (icon != null) {
+		if (def.number() > 0 && def.number() <= symbols.length) {
 			float scale = (box.w() - 4) / 16f;
 			graphics.pose().pushMatrix();
 			graphics.pose().translate(x + 2f, y + 1f);
 			graphics.pose().scale(scale, scale);
-			graphics.item(icon, 0, 0);
+			graphics.item(symbols[def.number() - 1], 0, 0);
 			graphics.pose().popMatrix();
-		} else if (automatic) {
-			graphics.fill(cx, cy - 2, cx + 1, cy - 1, ink);
-			graphics.fill(cx - 1, cy - 1, cx + 2, cy + 1, ink);
-			graphics.fill(cx, cy + 1, cx + 1, cy + 2, ink);
-		} else if (maxed) {
-			graphics.fill(cx - 2, cy, cx - 1, cy + 2, ink);
-			graphics.fill(cx - 1, cy + 1, cx, cy + 2, ink);
-			graphics.fill(cx, cy, cx + 1, cy + 1, ink);
-			graphics.fill(cx + 1, cy - 2, cx + 2, cy, ink);
-		} else {
-			graphics.fill(cx - 2, cy, cx + 3, cy + 1, ink);
-			if (canSpend) {
-				graphics.fill(cx, cy - 2, cx + 1, cy + 3, ink);
-			}
+			if (level == 0 && !canSpend && !focused) graphics.fill(x, y, right, bottom, 0x9A080912);
 		}
 		int count = def.maxLevel();
 		int pipWidth = Math.max(1, (box.w() - count - 1) / Math.max(1, count));
@@ -803,34 +807,20 @@ public class TalentScreen extends Screen implements GrowthUi.Host {
 					prereq == null ? def.prerequisite().talentId() : prereq.name(),
 					def.prerequisite().level()));
 		}
-		if (def.layer() > 1 && def.hasDecodedEffects()) {
-			for (TalentDefinition.Effect effect : def.effects()) {
-				double total = effect.atLevel(level);
-				String sign = total >= 0 ? "+" : "";
-				String perLevel = sign + (effect.isPercent()
-						? String.format("%.1f%%", effect.perLevel() * 100)
-						: String.format("%.2f", effect.perLevel()));
-				String current = sign + (effect.isPercent()
-						? String.format("%.1f%%", total * 100)
-						: String.format("%.2f", total));
-				lines.add(tr(effect.isPercent()
-						? "talent.g2xmc.effect.percent"
-						: "talent.g2xmc.effect.value",
-						effect.stat(), perLevel, current));
+		if (!automatic) {
+			int paid = 0;
+			for (TalentDefinition node : columns.get(def.category())) {
+				if (node.layer() == def.layer()) paid += levels.getOrDefault(node.id(), 0);
 			}
-		}
-		if (def.layer() > 1 && def.scriptDriven()) {
-			lines.add(tr("talent.g2xmc.script_effect"));
-		}
-		if (def.layer() > 1 && !def.hasDecodedEffects() && !def.scriptDriven()) {
-			lines.add(tr("talent.g2xmc.no_effect"));
+			lines.add("本层 " + allocation.row(def.layer()) + "/10    本系 " + paid
+					+ ("special".equals(def.category()) ? "/1" : "/6"));
+			if (!"special".equals(def.category())) {
+				lines.add("专精还需 " + Math.max(0, TalentRules.LAYER_11_POINTS - spentIn(def.category())) + " 点");
+			}
 		}
 		if (def.description() != null && !def.description().isBlank()) {
-			String first = def.description().split("\n")[0].strip();
-			if (def.layer() > 1 && first.length() > 42) {
-				first = first.substring(0, 42) + "…";
-			}
-			lines.add(first);
+			String text = def.description().split("\\*", 2)[0].replace("\r", "").strip();
+			for (String line : text.split("\n")) if (!line.isBlank()) lines.add(line);
 		}
 
 		int w = Math.min(Math.min(260, this.width - 12), Math.max(126,

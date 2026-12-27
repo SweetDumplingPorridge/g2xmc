@@ -179,6 +179,24 @@ abstract class CombatPoseMixin {
 			model.rightLeg.xRot = -model.leftLeg.xRot;
 			return;
 		}
+		if (frame.kata()) {
+			float side = frame.direction(), reach = frame.extension(), wind = frame.windup();
+			var lead = side > 0 ? model.rightArm : model.leftArm;
+			var trail = side > 0 ? model.leftArm : model.rightArm;
+			model.body.xRot = .33f * reach;
+			model.head.yRot = side * (.47f * reach - .96f * wind);
+			lead.xRot = -.55f + wind * .7f - reach - .38f * frame.discharge();
+			lead.yRot = side * (.57f * reach - 1.1f * wind);
+			lead.z -= reach * 2.5f;
+			trail.xRot = -.4f - wind * .5f + reach * 1.4f;
+			trail.yRot = side * .77f * frame.weight();
+			trail.zRot = side * .66f * reach;
+			model.rightLeg.xRot = side * (.95f * reach - .33f * wind);
+			model.leftLeg.xRot = -model.rightLeg.xRot;
+			model.leftLeg.zRot = -.31f * frame.weight();
+			model.rightLeg.zRot = .31f * frame.weight();
+			return;
+		}
 		if (!frame.strike().isEmpty()) {
 			float hit = frame.weight(), side = frame.direction();
 			float sweep = (frame.cut() * 2 - 1) * side;

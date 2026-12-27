@@ -55,6 +55,15 @@ public final class MotionView {
 			float t = Math.clamp(swing / .30f, 0f, 1f);
 			return t * t * (3 - 2 * t) * (1 - cut());
 		}
+		public boolean kata() { return MotionCuePayload.GUN_KATA.equals(strike); }
+		public float extension() {
+			float out = Math.clamp((swing - .26f) / .19f, 0f, 1f);
+			float reset = Math.clamp((swing - .59f) / .41f, 0f, 1f);
+			return out * out * (3 - 2 * out) * (1 - reset * reset * (3 - 2 * reset));
+		}
+		public float discharge() {
+			return (float) Math.sin(Math.PI * Math.clamp((swing - .45) / .22, 0, 1));
+		}
 		public boolean jab() { return MotionCuePayload.JAB.equals(strike); }
 		public boolean elbow() { return MotionCuePayload.ELBOW.equals(strike); }
 		public boolean escape() { return MotionCuePayload.RES_ESCAPE.equals(scene); }

@@ -109,6 +109,8 @@ public final class ArmoryService {
 		if (gun.definition() == null) return "未知枪械";
 		String refusal = WeaponSlots.refusal(slot, gun, WeaponSlots.allowedSidearms(player));
 		if (refusal != null) return refusal;
+		if (WeaponLoadout.isMain(slot) && equippedSlot < 0 && gun.model().equals(loadout.get(1 - slot).model())
+				&& profile.current().talentLevel("special_098") == 0) return "同时装备同型号主武器需要「情有独钟」";
 		profile.loadout = loadout.equip(slot, gun);
 		if (slot == WeaponLoadout.SIDEARM && PISTOL_MODEL.equals(gun.model())) {
 			profile.loadout.armory().preferLightPistol(gun.id());

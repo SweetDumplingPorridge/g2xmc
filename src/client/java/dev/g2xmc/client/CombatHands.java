@@ -109,11 +109,15 @@ public final class CombatHands {
 			for (int side = -1; side <= 1; side += 2) {
 				pose.pushPose();
 				float recoil = side > 0 ? frame.rightKick() : frame.leftKick();
-				float strike = (float) Math.sin(Math.PI * Math.clamp(frame.swing() * 1.65 + (side > 0 ? 0 : -.65), 0, 1));
-				pose.translate(side * (.174 - .21 * strike), -.26 - .18 * Math.sin(Math.PI * frame.roll()) + .17 * strike,
-						-.68 + recoil * .12 - .32 * strike);
-				pose.mulPose(Axis.YP.rotationDegrees(side * (6 - 29 * frame.windup() + strike * 66)));
+				float lead = frame.kata() && side == frame.direction() ? frame.extension() : 0;
+				float trail = frame.kata() && side != frame.direction() ? frame.weight() : 0;
+				if (lead > 0) recoil += frame.discharge();
+				pose.translate(side * (.174 - .17 * lead + .4 * trail),
+						-.26 - .18 * Math.sin(Math.PI * frame.roll()) + .16 * lead - .42 * trail - .21 * frame.windup(),
+						-.68 + recoil * .12 - .25 * lead + .25 * trail);
+				pose.mulPose(Axis.YP.rotationDegrees(side * (6 - 6 * lead - 52 * frame.windup() + 50 * trail)));
 				pose.mulPose(Axis.XP.rotationDegrees(5 + recoil * 22 - frame.slide() * 13));
+				pose.mulPose(Axis.ZP.rotationDegrees(side * (-62 * frame.windup() + 18 * lead)));
 				pose.scale(.62f, .62f, .62f);
 				renderer.renderItem(player, weapon, ItemDisplayContext.NONE, pose, collector, light);
 				if (!player.isInvisible()) {

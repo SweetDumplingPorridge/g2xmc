@@ -88,6 +88,23 @@ public final class G2Blocks {
 					.setId(ResourceKey.create(Registries.ITEM, G2xmc.id("member_station")))
 					.useBlockDescriptionPrefix()));
 
+	public static final Block TRAVEL_BEACON = Registry.register(
+			BuiltInRegistries.BLOCK,
+			G2xmc.id("travel_beacon"),
+			new dev.g2xmc.block.TravelBeaconBlock(BlockBehaviour.Properties.of()
+					.setId(ResourceKey.create(Registries.BLOCK, G2xmc.id("travel_beacon")))
+					.strength(3.5f, 6.0f)
+					.lightLevel(state -> 10)
+					.requiresCorrectToolForDrops()
+					.sound(SoundType.METAL)));
+
+	public static final Item TRAVEL_BEACON_ITEM = Registry.register(
+			BuiltInRegistries.ITEM,
+			G2xmc.id("travel_beacon"),
+			new BlockItem(TRAVEL_BEACON, new Item.Properties()
+					.setId(ResourceKey.create(Registries.ITEM, G2xmc.id("travel_beacon")))
+					.useBlockDescriptionPrefix()));
+
 	public static final Block DISASSEMBLY_MACHINE = Registry.register(
 			BuiltInRegistries.BLOCK,
 			G2xmc.id("disassembly_machine"),

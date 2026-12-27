@@ -40,6 +40,30 @@ public final class MemberStationMenu extends AbstractContainerMenu {
 		this.owner = owner;
 		this.openedDimension = owner == null ? null : owner.level().dimension();
 		this.pos = pos == null ? null : pos.immutable();
+		var wardrobe = new net.minecraft.world.SimpleContainer(dev.g2xmc.equipment.GearMenu.GEAR_SLOTS);
+		for (int i = 0; i < wardrobe.getContainerSize(); i++) {
+			addSlot(new net.minecraft.world.inventory.Slot(wardrobe, i, 0, 0) {
+				@Override public boolean mayPlace(ItemStack stack) { return false; }
+				@Override public boolean mayPickup(Player player) { return false; }
+			});
+		}
+		refreshWardrobe();
+	}
+
+	private String actor;
+
+	private void refreshWardrobe() {
+		if (owner == null) return;
+		String id = dev.g2xmc.player.Profiles.get(owner).active;
+		if (id.equals(actor)) return;
+		actor = id;
+		for (int i = 0; i < slots.size(); i++) getSlot(i).set(dev.g2xmc.equipment.GearMenu.worn(owner, i).copy());
+	}
+
+	@Override
+	public void broadcastChanges() {
+		refreshWardrobe();
+		super.broadcastChanges();
 	}
 
 	public static void init() {
@@ -54,7 +78,7 @@ public final class MemberStationMenu extends AbstractContainerMenu {
 			return false;
 		}
 		BlockPos station = pos.immutable();
-		return player.openMenu(new ExtendedMenuProvider<Long>() {
+		boolean opened = player.openMenu(new ExtendedMenuProvider<Long>() {
 			@Override
 			public Component getDisplayName() {
 				return G2Blocks.MEMBER_STATION.getName();
@@ -73,6 +97,8 @@ public final class MemberStationMenu extends AbstractContainerMenu {
 				return 0L;
 			}
 		}).isPresent();
+		if (opened) dev.g2xmc.workstation.Induction.visit(player, dev.g2xmc.workstation.Induction.Visit.ROSTER);
+		return opened;
 	}
 
 	public static boolean validSession(ServerPlayer player) {

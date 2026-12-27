@@ -65,6 +65,12 @@ abstract class CombatAvatarMixin {
 			pose.translate(0, -.84, 0);
 			return;
 		}
+		if (frame.kata() && frame.roll() >= 1) {
+			float reach = frame.extension();
+			pose.translate(0, -.19 * reach, -.36 * reach);
+			pose.mulPose(Axis.YP.rotationDegrees(frame.direction() * (78 * frame.windup() - 32 * reach)));
+			return;
+		}
 		if (!frame.strike().isEmpty() && frame.roll() >= 1) {
 			float drive = frame.weight() * (frame.jab() ? .45f : frame.cut());
 			pose.translate(0, -.14 * drive, -.32 * drive);

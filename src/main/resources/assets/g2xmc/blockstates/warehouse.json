@@ -1,5 +1,20 @@
 {
-	"variants": {
-		"": { "model": "g2xmc:block/warehouse" }
-	}
+  "variants": {
+    "facing=north": {
+      "model": "g2xmc:block/warehouse",
+      "y": 0
+    },
+    "facing=east": {
+      "model": "g2xmc:block/warehouse",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "g2xmc:block/warehouse",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "g2xmc:block/warehouse",
+      "y": 270
+    }
+  }
 }

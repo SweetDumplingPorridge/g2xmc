@@ -43,13 +43,15 @@ public final class AmmoMenu extends AbstractContainerMenu {
 	}
 
 	public static boolean open(ServerPlayer player, BlockPos pos) {
-		return player.openMenu(new ExtendedMenuProvider<Long>() {
+		boolean opened = player.openMenu(new ExtendedMenuProvider<Long>() {
 			public Component getDisplayName() { return Component.translatable("block.g2xmc.ammo_press"); }
 			public AbstractContainerMenu createMenu(int id, Inventory inventory, Player viewer) {
 				return viewer == player ? new AmmoMenu(id, player, pos.immutable()) : null;
 			}
 			public Long getScreenOpeningData(ServerPlayer viewer) { return 0L; }
 		}).isPresent();
+		if (opened) dev.g2xmc.workstation.Induction.visit(player, dev.g2xmc.workstation.Induction.Visit.AMMO);
+		return opened;
 	}
 
 	private AmmoMenu(int id, ServerPlayer owner, BlockPos pos) {
@@ -77,7 +79,7 @@ public final class AmmoMenu extends AbstractContainerMenu {
 			int capacity = Math.max(0, WeaponReserve.capacity(owner, def, gun) - gun.loadedForModel(true));
 			int room = Math.max(0, capacity - WeaponReserve.of(gun));
 			var kind = WeaponReserve.active(gun);
-			int mag = AttachmentEffects.resolve(owner, gun).magazineCapacity(owner, def.mc().magazine());
+			int mag = AttachmentEffects.resolve(owner, gun).magazineCapacity(owner, def.mc().magazine(), gun);
 			data[base].set(models.indexOf(gun.model()) + 1);
 			data[base + 1].set(gun.magazine());
 			data[base + 2].set(free ? -1 : WeaponReserve.of(gun));

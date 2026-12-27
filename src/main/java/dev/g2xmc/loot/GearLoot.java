@@ -1,5 +1,6 @@
 package dev.g2xmc.loot;
 
+import dev.g2xmc.talent.TalentActions;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
@@ -102,6 +103,11 @@ public final class GearLoot {
 	 */
 	public static List<ItemStack> roll(String cohort, int playerLevel, long seed,
 			double dropRateMultiplier) {
+		return roll(cohort, playerLevel, seed, dropRateMultiplier, 0);
+	}
+
+	static List<ItemStack> roll(String cohort, int playerLevel, long seed,
+			double dropRateMultiplier, int bonusMax) {
 		if (cohort == null) {
 			throw new IllegalArgumentException("loot cohort must not be null");
 		}
@@ -124,7 +130,7 @@ public final class GearLoot {
 		if (random.nextDouble() >= rate) {
 			return List.of();
 		}
-		int span = row.max() - row.min();
+		int span = row.max() - row.min() + Math.clamp(bonusMax, 0, 3);
 		int count = row.min() + (span == 0 ? 0 : random.nextInt(span + 1));
 		if (count == 0) {
 			return List.of();
@@ -178,6 +184,20 @@ public final class GearLoot {
 	 * @return number of equipment stacks spawned
 	 */
 	public static int onDeath(ServerLevel level, Entity victim, ServerPlayer killer) {
+		return onDeath(level, victim, killer, false);
+	}
+
+	static int extraDrops(ServerPlayer killer, String cohort) {
+		if (killer == null || "small".equals(cohort) || CHEST_COHORT.equals(cohort)) return 0;
+		int bonus = TalentActions.rank(killer, 120);
+		for (ServerPlayer other : killer.level().players()) {
+			if (bonus >= 3) break;
+			if (TalentActions.ally(killer, other)) bonus += TalentActions.rank(other, 120);
+		}
+		return Math.min(bonus, 3);
+	}
+
+	public static int onDeath(ServerLevel level, Entity victim, ServerPlayer killer, boolean melee) {
 		if (level == null || victim == null) {
 			return 0;
 		}
@@ -189,8 +209,9 @@ public final class GearLoot {
 		int playerLevel = killer == null ? 0 : Profiles.get(killer).current().level;
 		double multiplier = killer == null ? 1.0
 				: RewardBonuses.multiplier(killer, 46);
+		if (melee) multiplier *= 1 + .5 * TalentActions.rank(killer, 72);
 		List<ItemStack> drops = roll(cohort, playerLevel, level.getRandom().nextLong(),
-				multiplier);
+				multiplier, extraDrops(killer, cohort));
 		for (ItemStack stack : drops) {
 			victim.spawnAtLocation(level, stack);
 		}

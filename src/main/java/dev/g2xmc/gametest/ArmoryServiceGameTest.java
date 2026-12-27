@@ -88,6 +88,27 @@ public final class ArmoryServiceGameTest {
 	}
 
 	@GameTest(maxTicks = 40)
+	public void twinMainGunsNeedTheTalentAndRespecStowsTheSecond(GameTestHelper helper) {
+		var player = prepared(helper);
+		var profile = Profiles.get(player);
+		var a = GunState.create("ar", GunState.Origin.SEARCH);
+		var b = GunState.create("ar", GunState.Origin.SEARCH);
+		profile.loadout.armory().add(a);
+		profile.loadout.armory().add(b);
+		helper.assertTrue(ArmoryService.equip(player, a.id(), 0).isEmpty(), "first rifle");
+		helper.assertFalse(ArmoryService.equip(player, b.id(), 1).isEmpty(), "duplicate requires twins");
+		profile.current().talents.put("special_098", 1);
+		helper.assertTrue(ArmoryService.equip(player, b.id(), 1).isEmpty(), "twins permits two rifles");
+		profile.loadout.get(1).setMagazine(4);
+		profile.current().talents.remove("special_098");
+		dev.g2xmc.player.Progression.publish(player);
+		var stored = profile.loadout.armory().find(b.id());
+		helper.assertTrue(profile.loadout.get(0).id().equals(a.id()) && profile.loadout.get(1).isEmpty()
+				&& !stored.isEmpty() && stored.magazine() == 0 && WeaponReserve.of(stored) == 4, "safe refund");
+		helper.succeed();
+	}
+
+	@GameTest(maxTicks = 40)
 	public void storeUnloadsMagazineAndCapsFullReserve(GameTestHelper helper) {
 		ServerPlayer player = prepared(helper);
 		PlayerProfile profile = Profiles.get(player);

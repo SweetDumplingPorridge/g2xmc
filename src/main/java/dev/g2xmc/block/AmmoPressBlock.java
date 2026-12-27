@@ -52,9 +52,9 @@ import net.minecraft.world.phys.BlockHitResult;
  * <p>The transaction is all-or-nothing: when the reserve is already full or the
  * balance cannot pay, nothing is spent.
  */
-public class AmmoPressBlock extends Block {
+public class AmmoPressBlock extends StationBlock {
 	public AmmoPressBlock(Properties properties) {
-		super(properties);
+		super(properties, Block.box(0, 0, 1, 16, 16, 15));
 	}
 
 	@Override

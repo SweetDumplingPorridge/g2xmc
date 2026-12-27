@@ -137,6 +137,11 @@ public final class CampScreen extends AbstractContainerScreen<CampMenu> {
 			return;
 		}
 
+		if (menu.travelOnly()) {
+			StationArt.button(g, font, "战术投送信标    /    DISPATCH", px, py - 22, PANEL_W, 19, false, true);
+			drawTravel(g, px, py, mouseX, mouseY);
+			return;
+		}
 		for (int n = 0; n < 2; n++) {
 			int x = px + n * 145;
 			StationArt.button(g, font, n == 0 ? "设施授权  [A]" : "快速旅行  [D]", x, py - 22,
@@ -191,11 +196,11 @@ public final class CampScreen extends AbstractContainerScreen<CampMenu> {
 		}
 		int x = panelX(), y = panelY();
 		if (StationArt.over(event.x(), event.y(), x, y - 22, PANEL_W, 19)) {
-			travel = event.x() >= x + 145;
+			travel = menu.travelOnly() || event.x() >= x + 145;
 			confirmingFacility = -1;
 			return true;
 		}
-		if (travel) {
+		if (menu.travelOnly() || travel) {
 			for (int i = 0; i < menu.travelCandidateCount(); i++) {
 				if (StationArt.over(event.x(), event.y(), x, y + i * 18, 150, 17)) {
 					destination = i;
@@ -302,7 +307,7 @@ public final class CampScreen extends AbstractContainerScreen<CampMenu> {
 	@Override
 	public boolean keyPressed(KeyEvent event) {
 		if (event.key() == GLFW.GLFW_KEY_A || event.key() == GLFW.GLFW_KEY_D) {
-			travel = event.key() == GLFW.GLFW_KEY_D;
+			travel = menu.travelOnly() || event.key() == GLFW.GLFW_KEY_D;
 			confirmingFacility = -1;
 			return true;
 		}

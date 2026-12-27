@@ -822,18 +822,18 @@ public final class SurvivalClientGameTest implements FabricClientGameTest {
 			input.pressKey(GLFW.GLFW_KEY_K);
 			context.waitFor(c -> c.gui.screen() instanceof dev.g2xmc.client.screen.TalentScreen, 80);
 			context.waitTicks(6);
-			input.setCursorPos(295, 142);
-			click(context, 295, 142);
+			input.setCursorPos(224, 144);
+			click(context, 224, 144);
 			context.waitTicks(5);
 			context.takeScreenshot("radar-learned");
-			click(context, 318, 142);
-			for (int x : new int[]{382, 469, 555}) {
+			click(context, 259, 144);
+			for (int x : new int[]{350, 476, 602}) {
 				for (int i = 0; i < 3; i++) {
-					click(context, x, 142);
+					click(context, x, 144);
 					context.waitTicks(3); // Stay within the four talent requests per second budget.
 				}
 			}
-			input.setCursorPos(469, 142);
+			input.setCursorPos(476, 144);
 			context.waitTicks(7);
 			context.takeScreenshot("first-layer");
 			world.getServer().runOnServer(game -> {
@@ -1099,7 +1099,8 @@ public final class SurvivalClientGameTest implements FabricClientGameTest {
 	private static void workstationViews(ClientGameTestContext context, TestServerContext server) {
 		for (var block : java.util.List.of(dev.g2xmc.workstation.WorkstationBlocks.BOARD,
 				dev.g2xmc.workstation.WorkstationBlocks.WEAPON, dev.g2xmc.workstation.WorkstationBlocks.MARKET,
-				G2Blocks.DISASSEMBLY_MACHINE)) {
+				dev.g2xmc.workstation.WorkstationBlocks.ARMOR, dev.g2xmc.workstation.WorkstationBlocks.RESPEC,
+				dev.g2xmc.workstation.WorkstationBlocks.WAREHOUSE, G2Blocks.DISASSEMBLY_MACHINE)) {
 			server.runOnServer(game -> {
 				var p = game.getPlayerList().getPlayers().getFirst();
 				var pos = p.blockPosition().east(2);
@@ -1112,11 +1113,56 @@ public final class SurvivalClientGameTest implements FabricClientGameTest {
 			context.waitFor(c -> c.gui.screen() instanceof dev.g2xmc.client.screen.WorkstationScreen
 					|| c.gui.screen() instanceof dev.g2xmc.client.screen.DisassemblyScreen, 50);
 			context.waitTicks(5);
+			if (block == dev.g2xmc.workstation.WorkstationBlocks.WEAPON) {
+				click(context, 692, 391);
+				context.waitFor(c -> c.player.containerMenu instanceof dev.g2xmc.workstation.WorkstationMenu m && m.page() == 1, 40);
+				click(context, 393, 136);
+			}
 			context.takeScreenshot("station-" + net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(block).getPath());
+			if (block == dev.g2xmc.workstation.WorkstationBlocks.MARKET) {
+				click(context, 198, 390);
+				context.waitFor(c -> c.player.containerMenu instanceof dev.g2xmc.workstation.WorkstationMenu m
+						&& m.page() > 0 && m.page() == m.pages() - 1, 40);
+				context.takeScreenshot("station-market-sale");
+			}
 			context.getInput().pressKey(GLFW.GLFW_KEY_ESCAPE);
 			context.waitForScreen(null);
 			context.waitTicks(3);
 		}
+		server.runOnServer(game -> {
+			var p = game.getPlayerList().getPlayers().getFirst();
+			var base = p.blockPosition();
+			var stations = java.util.List.of(G2Blocks.CAMP_TERMINAL, dev.g2xmc.workstation.WorkstationBlocks.BOARD,
+					G2Blocks.MEMBER_STATION, G2Blocks.TRAVEL_BEACON, dev.g2xmc.workstation.WorkstationBlocks.RESPEC,
+					dev.g2xmc.workstation.WorkstationBlocks.MARKET, G2Blocks.WEAPON_VAULT, G2Blocks.AMMO_PRESS,
+					G2Blocks.DISASSEMBLY_MACHINE, dev.g2xmc.workstation.WorkstationBlocks.ARMOR,
+					dev.g2xmc.workstation.WorkstationBlocks.WEAPON, dev.g2xmc.workstation.WorkstationBlocks.WAREHOUSE);
+			for (int x = -4; x <= 4; x++) for (int z = 1; z <= 6; z++) for (int y = -1; y < 5; y++) {
+				var b = y == -1 || z == 6 ? Blocks.POLISHED_ANDESITE : Blocks.AIR;
+				if (z == 5 && y <= 0 || z == 4 && y == -1) b = Blocks.SEA_LANTERN;
+				p.level().setBlockAndUpdate(base.offset(x, y, z), b.defaultBlockState());
+			}
+			for (int i = 0; i < stations.size(); i++) {
+				p.level().setBlockAndUpdate(base.offset(i % 6 - 3, i < 6 ? 1 : 0, i < 6 ? 5 : 4),
+						stations.get(i).defaultBlockState());
+			}
+			p.teleportTo(base.getX(), base.getY(), base.getZ() + .5);
+		});
+		context.getInput().lookAt(0, 7);
+		context.waitTicks(24);
+		context.takeScreenshot("station-gallery");
+		server.runOnServer(game -> {
+			var p = game.getPlayerList().getPlayers().getFirst();
+			for (int i : new int[]{-1, 1}) net.minecraft.world.entity.EntityTypes.ZOMBIE.spawn(p.level(),
+					p.blockPosition().offset(i * 8, 0, i * 5), net.minecraft.world.entity.EntitySpawnReason.EVENT);
+			var talents = Profiles.get(p).current().talents;
+			var previous = talents.put("special_037", 1);
+			dev.g2xmc.talent.TalentActions.second(p, 600);
+			if (previous == null) talents.remove("special_037");
+			else talents.put("special_037", previous);
+		});
+		context.waitTicks(6);
+		context.takeScreenshot("talent-radar");
 	}
 
 	private static void skillViews(ClientGameTestContext context, TestServerContext server) {
@@ -1224,10 +1270,28 @@ public final class SurvivalClientGameTest implements FabricClientGameTest {
 		}
 		input.pressKey(GLFW.GLFW_KEY_F);
 		context.waitFor(c -> MotionView.frame(c.player.getId(), 0).strike().equals("gun_kata"), 30);
+		context.waitFor(c -> MotionView.frame(c.player.getId(), 0).kata()
+				&& MotionView.frame(c.player.getId(), 0).extension() > .8, 24);
 		context.takeScreenshot("ten-kata");
-		context.waitTicks(14);
+		context.waitTicks(16);
 		input.pressKey(GLFW.GLFW_KEY_Z);
 		context.waitFor(c -> c.gameRenderer.mainCamera().isDetached(), 30);
+		// Tenshi passively inserts a round every ten ticks while alone. Start full so the
+		// melee receipt cannot be confused with the refill that happens during its recovery.
+		context.waitFor(c -> ClientCombat.magazines(2) > 0 && ClientCombat.magazines(2) == ClientCombat.capacity(2), 140);
+		int rounds = context.computeOnClient(c -> ClientCombat.magazines(2));
+		input.pressKey(GLFW.GLFW_KEY_F);
+		context.waitFor(c -> MotionView.frame(c.player.getId(), 0).kata()
+				&& MotionView.frame(c.player.getId(), 0).extension() > .8, 30);
+		context.takeScreenshot("ten-kata-body");
+		server.runOnServer(game -> {
+			var p = game.getPlayerList().getPlayers().getFirst();
+			if (Profiles.get(p).loadout.get(WeaponLoadout.SIDEARM).magazine() != rounds)
+				throw new AssertionError("gun kata spent ammo at impact");
+		});
+		context.waitTicks(18);
+		if (context.computeOnClient(c -> ClientCombat.magazines(2)) != rounds)
+			throw new AssertionError("gun kata must not consume revolver rounds");
 		var shots = new java.util.ArrayList<Long>();
 		net.minecraft.client.sounds.SoundEventListener gunListener = (sound, event, range) -> {
 			if (sound.getIdentifier().equals(dev.g2xmc.G2xmc.id("revolve_fire"))) {
@@ -1510,7 +1574,112 @@ public final class SurvivalClientGameTest implements FabricClientGameTest {
 		context.waitFor(c -> !ClientCombat.isActive() && !MotionView.skillCamera(), 80);
 	}
 
+	private static void closeStation(ClientGameTestContext context) {
+		context.getInput().pressKey(GLFW.GLFW_KEY_ESCAPE);
+		context.waitForScreen(null);
+		context.waitTicks(4);
+	}
+
+	private static void collect(ClientGameTestContext context, BlockPos board, int step) {
+		useBlock(context, board, Direction.UP);
+		context.waitFor(c -> c.player.containerMenu instanceof dev.g2xmc.workstation.WorkstationMenu m
+				&& m.stationKind() == dev.g2xmc.workstation.WorkstationMenu.BOARD && m.quoteRevision() > 0
+				&& m.taskProgress(0) == (step == 0 ? -1 : 100), 70);
+		click(context, 610, 135);
+		context.waitTicks(3);
+		context.takeScreenshot("induction-" + step);
+		click(context, 340, 365);
+		context.waitFor(c -> c.player.containerMenu instanceof dev.g2xmc.workstation.WorkstationMenu m
+				&& m.responseCode() == dev.g2xmc.workstation.WorkstationMenu.RESPONSE_OK, 70);
+		if (step == 3) {
+			context.waitFor(c -> c.player.containerMenu.getSlot(0).getItem().isEmpty(), 50);
+			context.takeScreenshot("induction-empty");
+		}
+		closeStation(context);
+	}
+
+	/** No grants or direct quest calls. Use the generated board and the three actual terminal gifts. */
+	private static void induction(ClientGameTestContext context, TestServerContext server) {
+		var input = context.getInput();
+		context.runOnClient(c -> { c.options.guiScale().set(1); c.resizeGui(); });
+		input.resizeWindow(854, 480);
+		BlockPos terminal = server.computeOnServer(game -> {
+			var pos = StarterCamp.placedTerminal(game.overworld());
+			var p = game.getPlayerList().getPlayers().getFirst();
+			p.teleportTo(pos.getX() + .5, pos.getY() + 1, pos.getZ() + .5);
+			return pos;
+		});
+		BlockPos board = terminal.offset(-1, 0, 1);
+		context.waitFor(c -> c.level.getBlockState(board).is(dev.g2xmc.workstation.WorkstationBlocks.BOARD)
+				&& c.player.blockPosition().equals(terminal.above()), 300);
+		input.pressKey(GLFW.GLFW_KEY_9);
+		input.lookAt(-22, 23);
+		context.waitTicks(12);
+		context.takeScreenshot("induction-camp");
+		collect(context, board, 0);
+		useBlock(context, terminal, Direction.UP);
+		context.waitFor(c -> c.player.containerMenu instanceof CampMenu m && m.contextValid(), 80);
+		for (int facility : new int[]{1, 2, 0}) {
+			click(context, 425, 213 + facility * 34);
+			context.waitFor(c -> c.player.containerMenu instanceof CampMenu m && m.owned(facility), 80);
+		}
+		closeStation(context);
+		var vault = placeStation(context, terminal, G2Blocks.WEAPON_VAULT_ITEM, G2Blocks.WEAPON_VAULT);
+		var press = placeStation(context, terminal, G2Blocks.AMMO_PRESS_ITEM, G2Blocks.AMMO_PRESS);
+		var roster = placeStation(context, terminal, G2Blocks.MEMBER_STATION_ITEM, G2Blocks.MEMBER_STATION);
+		input.pressKey(GLFW.GLFW_KEY_9);
+		context.waitTicks(6);
+		useBlock(context, vault, Direction.UP);
+		context.waitFor(c -> c.gui.screen() instanceof dev.g2xmc.client.screen.ArmoryScreen, 70);
+		closeStation(context);
+		collect(context, board, 1);
+		useBlock(context, press, Direction.UP);
+		context.waitFor(c -> c.gui.screen() instanceof dev.g2xmc.client.screen.AmmoScreen, 70);
+		closeStation(context);
+		collect(context, board, 2);
+		useBlock(context, roster, Direction.UP);
+		context.waitFor(c -> c.gui.screen() instanceof dev.g2xmc.client.screen.MemberStationScreen, 70);
+		closeStation(context);
+		useBlock(context, terminal.offset(-2, 0, 1), Direction.UP);
+		context.waitFor(c -> c.player.containerMenu instanceof dev.g2xmc.workstation.WorkstationMenu m
+				&& m.stationKind() == dev.g2xmc.workstation.WorkstationMenu.WAREHOUSE, 70);
+		closeStation(context);
+		long before = server.computeOnServer(g -> Profiles.get(g.getPlayerList().getPlayers().getFirst()).credits);
+		collect(context, board, 3);
+		server.runOnServer(game -> {
+			var p = game.getPlayerList().getPlayers().getFirst();
+			var profile = Profiles.get(p);
+			var guns = profile.loadout.armory().guns().stream().filter(gun ->
+					gun.origin() == dev.g2xmc.combat.GunState.Origin.STARTER).toList();
+			if (guns.size() != 5 || guns.stream().map(dev.g2xmc.combat.GunState::model).distinct().count() != 5
+					|| guns.stream().flatMap(g -> g.parts().stream()).anyMatch(s -> !s.isEmpty()))
+				throw new AssertionError("induction must leave exactly five bare starter guns");
+			if (profile.credits != before + 3 * dev.g2xmc.world.camp.CampPurchases.data(game).standardFee())
+				throw new AssertionError("wrong authorization allowance");
+			long count = p.getInventory().getNonEquipmentItems().stream().filter(s ->
+					s.getItem() instanceof net.minecraft.world.item.BlockItem b
+					&& b.getBlock() instanceof dev.g2xmc.block.StationBlock).count();
+			if (count != 12) throw new AssertionError("induction station set " + count);
+			for (int slot = 0; slot < 12; slot++) {
+				var gear = dev.g2xmc.equipment.GearMenu.worn(p, slot);
+				if (dev.g2xmc.equipment.EquipmentQuality.of(gear).orElseThrow() != dev.g2xmc.equipment.EquipmentQuality.BAD)
+					throw new AssertionError("induction tier mismatch at " + slot);
+			}
+		});
+		useBlock(context, roster, Direction.UP);
+		context.waitFor(c -> c.gui.screen() instanceof dev.g2xmc.client.screen.MemberStationScreen
+				&& !c.player.containerMenu.getSlot(6).getItem().isEmpty(), 70);
+		context.takeScreenshot("induction-outfit");
+		closeStation(context);
+		useBlock(context, terminal.offset(-3, 0, -1), Direction.UP);
+		context.waitFor(c -> c.player.containerMenu instanceof CampMenu m && m.travelOnly(), 70);
+		context.takeScreenshot("induction-beacon");
+		closeStation(context);
+	}
+
 	private static void naturalCamp(ClientGameTestContext context) {
+		TestWorldSave save;
+		InventoryAudit rewards;
 		// Fabric's default flat test world disables structures. Also exercise a real, cold generation grid.
 		try (var world = context.worldBuilder().adjustSettings(settings -> {
 			settings.setWorldType(new WorldCreationUiState.WorldTypeEntry(settings.getSettings()
@@ -1527,6 +1696,29 @@ public final class SurvivalClientGameTest implements FabricClientGameTest {
 			server.runOnServer(game -> {
 				var level = game.overworld();
 				if (!StarterCamp.ensure(level)) throw new AssertionError("starter camp unavailable");
+			});
+			// Exercise the first activation from the player screen before the compass test
+			// marks every nearby site active to force a cold-chunk search.
+			induction(context, server);
+			rewards = audit(server);
+			save = world.getWorldSave();
+		}
+		try (var reopened = save.open()) {
+			context.waitFor(c -> c.player != null && c.gui.screen() == null, 1000);
+			context.waitTicks(30);
+			var server = reopened.getServer();
+			BlockPos board = server.computeOnServer(game -> StarterCamp.placedTerminal(game.overworld()).offset(-1, 0, 1));
+			context.waitFor(c -> c.level.getBlockState(board).is(dev.g2xmc.workstation.WorkstationBlocks.BOARD), 200);
+			useBlock(context, board, Direction.UP);
+			context.waitFor(c -> c.player.containerMenu instanceof dev.g2xmc.workstation.WorkstationMenu m
+					&& m.stationKind() == dev.g2xmc.workstation.WorkstationMenu.BOARD && m.quoteRevision() > 0, 80);
+			if (!context.computeOnClient(c -> c.player.containerMenu.getSlot(0).getItem().isEmpty())
+					|| !rewards.equals(audit(server)))
+				throw new AssertionError("completed board or armory changed on reload");
+			context.takeScreenshot("induction-reloaded");
+			closeStation(context);
+			server.runOnServer(game -> {
+				var level = game.overworld();
 				var player = game.getPlayerList().getPlayers().getFirst();
 				for (var pos : dev.g2xmc.world.camp.SignalCompassData.data(game).terminalPositions(level.dimension())) {
 					dev.g2xmc.world.camp.FacilityBindings.activate(level, pos);

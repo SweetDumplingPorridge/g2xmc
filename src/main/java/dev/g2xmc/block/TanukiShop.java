@@ -192,6 +192,14 @@ public final class TanukiShop {
 				current.foodSlots());
 	}
 
+	public static ItemStack preview(ServerPlayer player, int slot) {
+		var current = rules;
+		int stock = stockSlots(player, current);
+		if (slot == DailyShopRotation.sellSlot(stock, current.foodSlots())) return player.getMainHandItem().copy();
+		Offer offer = offerAt(player, slot, current, stock);
+		return offer == null ? ItemStack.EMPTY : createOffer(offer.entry(), equipmentSeed(player, slot, offer.entry()));
+	}
+
 	public static Component label(ServerPlayer player, int slot) {
 		Objects.requireNonNull(player, "player");
 		Rules current = rules;
@@ -365,6 +373,7 @@ public final class TanukiShop {
 			return false;
 		}
 		dev.g2xmc.player.CreditSpendReward.record(player, price);
+		dev.g2xmc.talent.TalentInventory.market(player, price);
 		return true;
 	}
 

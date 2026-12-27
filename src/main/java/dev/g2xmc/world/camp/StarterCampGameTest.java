@@ -83,6 +83,7 @@ public final class StarterCampGameTest {
 
 		int terminals = 0;
 		int chests = 0;
+		var stations = new java.util.HashSet<net.minecraft.world.level.block.Block>();
 		for (BlockPos pos : BlockPos.betweenClosed(center.offset(-3, 0, -3),
 				center.offset(3, 4, 3))) {
 			var state = level.getBlockState(pos);
@@ -91,11 +92,20 @@ public final class StarterCampGameTest {
 			if (state.is(G2Blocks.CAMP_TERMINAL)) {
 				terminals++;
 			}
+			if (state.getBlock() instanceof dev.g2xmc.block.StationBlock) {
+				stations.add(state.getBlock());
+				var front = pos.relative(state.getValue(dev.g2xmc.block.StationBlock.FACING));
+				helper.assertTrue(Math.abs(front.getX() - center.getX()) <= 3
+								&& Math.abs(front.getZ() - center.getZ()) <= 3
+								&& level.getBlockState(front).isAir() && level.getBlockState(front.above()).isAir(),
+						"blocked or outward-facing console " + state + " at " + pos);
+			}
 			if (state.is(Blocks.CHEST)) {
 				chests++;
 			}
 		}
 		helper.assertTrue(terminals == 1, "expected exactly one terminal, found " + terminals);
+		helper.assertTrue(stations.size() == 9 && stations.contains(G2Blocks.TRAVEL_BEACON) && stations.contains(dev.g2xmc.workstation.WorkstationBlocks.BOARD), "terminal plus all eight unbound stations");
 		helper.assertTrue(chests == 1, "expected exactly one reused chest, found " + chests);
 
 		helper.assertTrue(StarterCamp.placeAt(level, center),
@@ -325,5 +335,32 @@ public final class StarterCampGameTest {
 				}
 			}
 		}
+	}
+
+	@GameTest
+	public void anEarlierClaimAtAnotherSiteCannotChargeTheStarter(GameTestHelper helper) {
+		var level = helper.getLevel();
+		var server = level.getServer();
+		var plan = StarterCamp.data(server);
+		var original = CampPurchases.data(server);
+		var pos = helper.absolutePos(new BlockPos(5, 3, 5));
+		try {
+			level.setBlockAndUpdate(pos, G2Blocks.CAMP_TERMINAL.defaultBlockState());
+			var fixture = new StarterCampData();
+			fixture.markPlaced(level.dimension(), pos.getX(), pos.getY(), pos.getZ(), 0);
+			server.getDataStorage().set(StarterCampData.TYPE, fixture);
+			var ledger = new CampSavedData();
+			server.getDataStorage().set(CampSavedData.TYPE, ledger);
+			for (var entry : FacilityAuthorization.Facility.values()) ledger.claim(entry);
+			var id = FacilityBindings.activate(level, pos);
+			helper.assertTrue(ledger.authorized(id).size() == 3, "all starter channels remain free");
+			var paid = FacilityBindings.activate(level, pos.east(40));
+			helper.assertTrue(ledger.authorized(paid).isEmpty(), "no free repeat on subsequent outposts");
+			helper.assertTrue(id.equals(FacilityBindings.activate(level, pos)), "same camp receipt");
+		} finally {
+			server.getDataStorage().set(StarterCampData.TYPE, plan);
+			server.getDataStorage().set(CampSavedData.TYPE, original);
+		}
+		helper.succeed();
 	}
 }

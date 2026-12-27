@@ -1,5 +1,6 @@
 package dev.g2xmc.mixin.server;
 
+import dev.g2xmc.talent.TalentActions;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
@@ -42,6 +43,6 @@ public abstract class EnvironmentDamageMixin {
 				multiplier *= CombatRoll.landingDamageMultiplier();
 			}
 		}
-		return (float) (amount * multiplier);
+		return (float) (amount * multiplier * (1 + .03 * TalentActions.rank(player, 81)));
 	}
 }

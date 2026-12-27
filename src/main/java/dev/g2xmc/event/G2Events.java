@@ -1,5 +1,6 @@
 package dev.g2xmc.event;
 
+import dev.g2xmc.talent.TalentActions;
 import dev.g2xmc.character.Characters;
 import dev.g2xmc.combat.NecromorphConversion;
 import dev.g2xmc.entity.NecromorphEntity;
@@ -23,7 +24,12 @@ public final class G2Events {
 
 	public static void init() {
 		net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents.END_SERVER_TICK.register(server -> {
-			if (server.getTickCount() % 200 == 0) tickCommissions(server);
+			int tick = server.getTickCount();
+			for (var p : server.getPlayerList().getPlayers()) {
+				TalentActions.tickMine(p);
+				if (tick % 20 == 0) TalentActions.second(p, tick);
+			}
+			if (tick % 200 == 0) tickCommissions(server);
 			if (server.getTickCount() % 600 == 0) {
 				for (var player : server.getPlayerList().getPlayers()) reportThreat(player);
 			}
@@ -37,7 +43,7 @@ public final class G2Events {
 				return;
 			}
 			Characters.applyPassive(player);
-			dev.g2xmc.block.CommissionBoard.onDaily(player);
+			dev.g2xmc.block.CommissionBoard.payDailyResearch(player);
 			// Economy boundary: currency is player-bound points now, so any legacy
 			// item stacks in the inventory become points. This is the one-time
 			// conversion PLAN.md section 8.5 asks for, and it needs no free slot —
@@ -153,7 +159,8 @@ public final class G2Events {
 			if (entity instanceof dev.g2xmc.entity.NecromorphMob
 					&& entity.getKillCredit() instanceof ServerPlayer credited) {
 				dev.g2xmc.loot.S08FoodService.handleEnemyDeath(level, entity, credited);
-				dev.g2xmc.loot.GearLoot.onDeath(level, entity, credited);
+				dev.g2xmc.loot.GearLoot.onDeath(level, entity, credited,
+						source.is(net.minecraft.world.damagesource.DamageTypes.PLAYER_ATTACK) && source.getEntity() == credited);
 				dev.g2xmc.loot.CreditDrops.onKill(entity, credited);
 				dev.g2xmc.block.CommissionBoard.onKill(credited, entity);
 			}
@@ -191,7 +198,7 @@ public final class G2Events {
 	/** Check long-running sessions too. The ledger deduplicates awards by world day. */
 	public static void tickCommissions(net.minecraft.server.MinecraftServer server) {
 		for (ServerPlayer player : server.getPlayerList().getPlayers()) {
-			dev.g2xmc.block.CommissionBoard.onDaily(player);
+			dev.g2xmc.block.CommissionBoard.payDailyResearch(player);
 		}
 	}
 
@@ -215,6 +222,7 @@ public final class G2Events {
 	 */
 	public static void afterRespawn(ServerPlayer oldPlayer, ServerPlayer newPlayer, boolean alive) {
 		dev.g2xmc.player.EmergencySlot.onRespawn(oldPlayer, newPlayer, alive);
+		if (!alive) dev.g2xmc.talent.TalentInventory.restore(newPlayer);
 		Characters.applyPassive(newPlayer);
 		dev.g2xmc.combat.CombatLifecycle.exit(newPlayer, alive
 				? dev.g2xmc.combat.CombatLifecycle.Reason.REPLACED

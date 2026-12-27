@@ -106,7 +106,8 @@ public final class GearWorkbenchActions {
 		String benchName = bench.title();
 		ItemStack gear = player.getMainHandItem();
 		if (!isFormalGear(gear)) {
-			return Component.literal(benchName + "：请把正式装备拿在主手");
+			Operation action = operationFor(index);
+			return Component.literal((action == null ? "强化" : action.title) + " · 请把正式装备拿在主手");
 		}
 		ItemStack material = player.getOffhandItem();
 		Config current = config;

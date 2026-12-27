@@ -1,5 +1,6 @@
 package dev.g2xmc.combat;
 
+import dev.g2xmc.talent.TalentActions;
 import dev.g2xmc.G2xmc;
 import dev.g2xmc.skill.KitRuntime;
 import dev.g2xmc.skill.KitTools;
@@ -45,6 +46,7 @@ public final class CombatDamage {
 	}
 
 	public static void init() {
+		GunTalents.init();
 		ServerLivingEntityEvents.ALLOW_DAMAGE.register(CombatDamage::onAllowDamage);
 		ServerLivingEntityEvents.ALLOW_DEATH.register(CombatDamage::onAllowDeath);
 		UseEntityCallback.EVENT.register(CombatDamage::onUseEntity);
@@ -78,6 +80,7 @@ public final class CombatDamage {
 			return false;
 		}
 
+		if (amount > 0 && TalentActions.intercept(player, DamageKind.of(source))) return false;
 		boolean bypassArmour = source.is(DamageTypeTags.BYPASSES_ARMOR);
 		var result = DamagePipeline.resolveFrom(player, source, amount,
 				player.getRandom().nextDouble(), bypassArmour);
@@ -96,6 +99,7 @@ public final class CombatDamage {
 		// Zero the vanilla window so the plate-owned damage is not halved by i-frames.
 		player.invulnerableTime = 0;
 		player.hurtServer(level, own, (float) result.healthDamage());
+		if (!Downed.isDowned(player)) TalentActions.checkHealth(player);
 		if (KitTools.is(player, "yuk") && player.isAlive() && !Downed.isDowned(player)) {
 			YukKit.onHurt(player);
 		}

@@ -13,7 +13,6 @@ import net.fabricmc.fabric.api.attachment.v1.AttachmentType;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 
-import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
 
@@ -118,7 +117,7 @@ public final class PersonalStorage {
 		PersonalStorage storage = storage(player);
 		int capacity = storage.capacity();
 		if (index == DEPOSIT_INDEX) {
-			return depositMainHand(player, storage, capacity);
+			return deposit(player, player.getInventory().getSelectedSlot());
 		}
 		if (index > DEPOSIT_INDEX && index <= capacity) {
 			return withdraw(player, storage, index - 1);
@@ -133,8 +132,19 @@ public final class PersonalStorage {
 		return player.getAttachedOrCreate(ATTACHMENT, PersonalStorage::new);
 	}
 
-	private static boolean depositMainHand(ServerPlayer player, PersonalStorage storage, int capacity) {
-		ItemStack hand = player.getMainHandItem();
+	/** Display copies only. Keep the server's original name, components and stack in storage. */
+	public static ItemStack preview(ServerPlayer player, int index) {
+		PersonalStorage storage = storage(player);
+		if (index == DEPOSIT_INDEX) return new ItemStack(net.minecraft.world.item.Items.HOPPER);
+		if (index > storage.capacity()) return new ItemStack(net.minecraft.world.item.Items.CHEST);
+		return storage.item(index - 1).copy();
+	}
+
+	public static boolean deposit(ServerPlayer player, int source) {
+		if (source < 0 || source >= Inventory.INVENTORY_SIZE) return false;
+		var storage = storage(player);
+		int capacity = storage.capacity();
+		ItemStack hand = player.getInventory().getItem(source);
 		if (hand.isEmpty()) {
 			return false;
 		}
@@ -142,10 +152,8 @@ public final class PersonalStorage {
 		if (slot < 0) {
 			return false;
 		}
-		ItemStack moved = hand;
-		// 先移出主手，再放入仓库；全程移动同一实例，不从仓库复制。
-		player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
-		storage.put(slot, moved);
+		player.getInventory().setItem(source, ItemStack.EMPTY);
+		storage.put(slot, hand);
 		player.setAttached(ATTACHMENT, storage);
 		return true;
 	}

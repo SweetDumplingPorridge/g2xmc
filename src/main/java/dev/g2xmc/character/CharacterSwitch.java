@@ -140,6 +140,7 @@ public final class CharacterSwitch {
 		dev.g2xmc.combat.AimState.clear(player);
 		profile.active = targetId;
 		profile.ensureDefaults();
+		dev.g2xmc.workstation.Induction.deliverKit(player);
 
 		Characters.applyPassive(player);
 		dev.g2xmc.skill.SkillExecutor.syncCooldowns(player);

@@ -344,6 +344,10 @@ public final class AyaKit {
 	}
 
 	public static boolean camera(ServerPlayer player) {
+		return camera(player, false);
+	}
+
+	public static boolean camera(ServerPlayer player, boolean doubleExposure) {
 		if (!KitTools.is(player, "aya")) {
 			return false;
 		}
@@ -361,7 +365,7 @@ public final class AyaKit {
 			return false;
 		}
 		int rank = rank(player);
-		int kills = photo(player, inUltimate, rank);
+		int kills = photo(player, inUltimate, rank, doubleExposure);
 		state.photoNextAt = now + Math.max(1, ticks("camera.interval", 3.0));
 		if (!inUltimate) {
 			int reduction = killCooldownReductionTicks(kills, false, rank);
@@ -401,7 +405,7 @@ public final class AyaKit {
 		return Math.cos(Math.toRadians(Math.toDegrees(Math.acos(baseCos)) * angleScale));
 	}
 
-	private static int photo(ServerPlayer player, boolean ultimate, int rank) {
+	private static int photo(ServerPlayer player, boolean ultimate, int rank, boolean doubleExposure) {
 		ServerLevel level = serverLevel(player);
 		if (level == null) {
 			return 0;
@@ -411,7 +415,8 @@ public final class AyaKit {
 		double minCos = cameraMinCos();
 		double raw = cameraOriginalDamage(player, rank);
 		if (!ultimate) raw += camera.original().gunDamage() - tune("camera.damage", 400.0);
-		float amount = KitTools.damage(player, raw, ultimate);
+		float amount = ultimate ? KitTools.damage(player, raw, true) : KitTools.passiveDamage(player, raw);
+		if (!ultimate && doubleExposure) amount *= 1.6f;
 		List<LivingEntity> targets = KitTools.enemies(player, player.position(), range);
 		int kills = 0;
 		for (LivingEntity target : targets) {
@@ -424,6 +429,7 @@ public final class AyaKit {
 			if (!KitTools.hit(player, target, amount, DamageKind.MAGIC)) {
 				continue;
 			}
+			if (!ultimate) dev.g2xmc.talent.TalentActions.pointBlank(player, target, player.distanceTo(target));
 			// Attribution is decided by this photo's own damage event, not by
 			// whatever state the player is in later when something settles.
 			if (target.isDeadOrDying() || target.getHealth() <= 0.0f) {

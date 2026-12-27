@@ -78,6 +78,16 @@ public final class GearMenu extends AbstractContainerMenu {
 	private final net.minecraft.world.inventory.DataSlot rank = addDataSlot(net.minecraft.world.inventory.DataSlot.standalone());
 	public int characterLevel() { return rank.get(); }
 
+	public static ItemStack worn(ServerPlayer owner, int menuSlot) {
+		return switch (menuSlot) {
+			case 4 -> owner.getItemBySlot(EquipmentSlot.HEAD);
+			case 5 -> owner.getItemBySlot(EquipmentSlot.FEET);
+			case 7 -> owner.getItemBySlot(EquipmentSlot.CHEST);
+			case 10 -> owner.getItemBySlot(EquipmentSlot.LEGS);
+			default -> GearSlots.get(owner).stack(GEAR_MAP[menuSlot]);
+		};
+	}
+
 	public static void init() {
 		Registry.register(BuiltInRegistries.MENU, G2xmc.id("gear"), TYPE);
 	}
@@ -87,6 +97,7 @@ public final class GearMenu extends AbstractContainerMenu {
 		if (owner != null) rank.set(dev.g2xmc.player.Profiles.get(owner).current().level);
 		this.inventory = inventory;
 		this.owner = owner;
+		if (owner != null) salvage.set(dev.g2xmc.talent.TalentActions.rank(owner, 23));
 		this.field = owner != null && dev.g2xmc.combat.CombatState.isActive(owner.getUUID());
 		this.openedLevel = owner == null ? null : owner.level();
 
@@ -170,10 +181,51 @@ public final class GearMenu extends AbstractContainerMenu {
 	}
 
 	public static final int OPEN_STORAGE = 0;
+	public static final int PREVIEW = 1;
+	public static final int SALVAGE = 2;
+	private final net.minecraft.world.inventory.DataSlot salvage = addDataSlot(net.minecraft.world.inventory.DataSlot.standalone());
+	private ItemStack preview = ItemStack.EMPTY;
+	private long deadline;
+
+	public boolean armed() { return salvage.get() < 0; }
+
+	public long proceeds() {
+		return dev.g2xmc.talent.TalentInventory.salvage(getCarried(), Math.abs(salvage.get()));
+	}
+
+	private void cancelSale() {
+		preview = ItemStack.EMPTY;
+		salvage.set(Math.abs(salvage.get()));
+	}
+
+	private boolean salvage(int buttonId) {
+		int level = dev.g2xmc.talent.TalentActions.rank(owner, 23);
+		long now = owner.level().getGameTime();
+		boolean confirmed = armed() && ItemStack.matches(preview, getCarried()) && now <= deadline;
+		cancelSale();
+		salvage.set(level);
+		long amount = proceeds();
+		var profile = dev.g2xmc.player.Profiles.get(owner);
+		if (amount <= 0 || profile.quarantined() || profile.scrap > Long.MAX_VALUE - amount) return false;
+		if (buttonId == PREVIEW) {
+			preview = getCarried().copy();
+			deadline = now + 100;
+			salvage.set(-level);
+			return true;
+		}
+		if (!confirmed) return false;
+		setCarried(ItemStack.EMPTY);
+		dev.g2xmc.player.Economy.add(profile, dev.g2xmc.data.EconomyRules.Currency.SCRAP, amount);
+		dev.g2xmc.player.Progression.publish(owner);
+		broadcastChanges();
+		return true;
+	}
 
 	@Override
 	public boolean clickMenuButton(Player player, int buttonId) {
-		return buttonId == OPEN_STORAGE && owner != null && stillValid(player)
+		if (owner == null || !stillValid(player)) return false;
+		if (buttonId == PREVIEW || buttonId == SALVAGE) return salvage(buttonId);
+		return buttonId == OPEN_STORAGE
 				&& getCarried().isEmpty() && GearBackpackMenu.openFor(owner);
 	}
 
@@ -182,6 +234,7 @@ public final class GearMenu extends AbstractContainerMenu {
 		if (player instanceof ServerPlayer server && !stillValid(server)) {
 			return;
 		}
+		if (owner != null) cancelSale();
 		super.clicked(slot, button, input, player);
 	}
 

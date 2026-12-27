@@ -349,6 +349,45 @@ public final class AyaKitGameTest {
 	}
 
 	@GameTest(maxTicks = 40)
+	public void doubleExposureChargesTwoFramesOnlyOnAnAcceptedShot(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		long original = gameTime(helper);
+		try {
+			prepareAya(player);
+			place(player, feet(helper, 4, 2, 4));
+			var target = freshTarget(helper, 4, 2, 8, 100.0f);
+			var profile = Profiles.get(player);
+			var camera = GunState.create("camera", GunState.Origin.EXCLUSIVE);
+			camera.setMagazine(3);
+			int slot = WeaponLoadout.SIDEARM;
+			profile.loadout = profile.loadout.with(slot, camera);
+			var gun = profile.loadout.get(slot);
+			profile.current().talents.put("special_109", 1);
+			helper.assertTrue(dev.g2xmc.combat.WeaponActions.shoot(helper.getLevel(), player, gun, gun.definition(), true, slot)
+					&& gun.magazine() == 1, "first exposure costs two");
+			float after = target.getHealth();
+			helper.assertTrue(after < 100, "camera damage");
+			helper.assertFalse(dev.g2xmc.combat.WeaponActions.shoot(helper.getLevel(), player, gun, gun.definition(), true, slot),
+					"same-tick shutter gate");
+			helper.assertTrue(gun.magazine() == 1, "refused shot cannot spend film");
+			setGameTime(helper, original + 3);
+			helper.assertTrue(dev.g2xmc.combat.WeaponActions.shoot(helper.getLevel(), player, gun, gun.definition(), true, slot)
+					&& gun.magazine() == 0, "last exposure costs one");
+			assertClose(helper, 100 - after, (after - target.getHealth()) * 1.6, "damage matches film spent");
+			profile.current().talents.clear();
+			float q = KitTools.damage(player, 100, false);
+			float passive = KitTools.passiveDamage(player, 100);
+			profile.current().talents.put("special_111", 1);
+			assertClose(helper, KitTools.damage(player, 100, false), q * .7, "cooldown trade applies to Q");
+			assertClose(helper, KitTools.passiveDamage(player, 100), passive, "passive damage unaffected");
+		} finally {
+			setGameTime(helper, original);
+			reset(player);
+		}
+		helper.succeed();
+	}
+
+	@GameTest(maxTicks = 40)
 	public void cameraConeAndStrictRangeBoundaries(GameTestHelper helper) {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
 		long originalTime = gameTime(helper);

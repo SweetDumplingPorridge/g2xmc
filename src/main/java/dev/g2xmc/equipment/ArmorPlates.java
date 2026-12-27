@@ -129,6 +129,11 @@ public final class ArmorPlates {
 	}
 
 	/** Repairs only one currently worn damaged chest piece; inventory, head and offhand are untouched. */
+	public static void fieldRepair(ServerPlayer player) {
+		double capacity = maximum(player);
+		if (capacity > 0) player.setItemSlot(CHEST, withState(chest(player), capacity, remaining(player) + capacity * .5));
+	}
+
 	public static boolean repairWorn(ServerPlayer player) {
 		return repairWorn(player, (target, slot, stack) -> target.setItemSlot(slot, stack));
 	}

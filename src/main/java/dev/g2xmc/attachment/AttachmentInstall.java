@@ -121,7 +121,7 @@ public final class AttachmentInstall {
 		ServerPlayer serverPlayer = player instanceof ServerPlayer server ? server : null;
 		WeaponDefinition weapon = gun.definition();
 		int capacity = AttachmentEffects.resolve(weapon.id(), updated)
-				.magazineCapacity(serverPlayer, weapon.mc().magazine());
+				.magazineCapacity(serverPlayer, weapon.mc().magazine(), gun);
 		int loaded = gun.magazine();
 		if (loaded <= capacity) {
 			return true;

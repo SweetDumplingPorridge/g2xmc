@@ -11,6 +11,7 @@ import net.minecraft.world.entity.projectile.ProjectileUtil;
 import net.minecraft.world.phys.HitResult;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElement;
 import net.minecraft.client.DeltaTracker;
+import dev.g2xmc.net.RadarSweep;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -26,6 +27,38 @@ import net.minecraft.world.level.Level;
  * server-pushed weapon slots and a client mirror of cooldowns.
  */
 public final class G2Hud implements HudElement {
+	private RadarSweep sweep;
+	private long sweepUntil;
+	private String sweepActor;
+
+	public void receiveSweep(Minecraft client, RadarSweep packet) {
+		sweep = client.level == null ? null : packet;
+		sweepUntil = sweep == null ? 0 : client.level.getGameTime() + 120;
+		sweepActor = ClientProfile.active();
+	}
+
+	private void drawSweep(GuiGraphicsExtractor g, Minecraft client) {
+		final int x = 41, y = 46;
+		long remaining = sweepUntil - client.level.getGameTime();
+		if (remaining <= 0 || remaining > 120 || !java.util.Objects.equals(sweepActor, ClientProfile.active())) {
+			sweep = null;
+			return;
+		}
+		g.fill(x - 33, y - 33, x + 34, y + 34, 0xA0091118);
+		g.fill(x - 31, y, x + 32, y + 1, 0x656BA997);
+		g.fill(x, y - 31, x + 1, y + 32, 0x656BA997);
+		g.fill(x - 33, y + 34, x - 33 + (int) (remaining * 67 / 120), y + 35, 0xFF68D6C8);
+		g.text(client.font, "N", x - 2, y - 43, WHITE, true);
+		g.text(client.font, "30m", x + 13, y + 23, DIM, true);
+		var dots = sweep.cells();
+		int side = RadarSweep.WIDTH;
+		for (int i = dots.nextSetBit(0); i >= 0; i = dots.nextSetBit(i + 1)) {
+			int dx = x + 2 * (i % side - side / 2), dz = y + 2 * (i / side - side / 2);
+			g.fill(dx - 1, dz - 1, dx + 2, dz + 2, 0xFFFF634D);
+		}
+		g.fill(x, y, x + 1, y + 1, AMBER);
+	}
+
 	private static final int WHITE = 0xFFFFFFFF;
 	private static final int EMPTY = 0xFFFF6060;
 	private static final int READY = 0xFF7CFC9A;
@@ -141,6 +174,7 @@ public final class G2Hud implements HudElement {
 		int width = graphics.guiWidth();
 		int height = graphics.guiHeight();
 
+		if (sweep != null && minecraft.gui.screen() == null) drawSweep(graphics, minecraft);
 		if (CombatHudState.combatMode(minecraft)) {
 			if (!CombatHudState.visible(minecraft, width, height)) {
 				return;

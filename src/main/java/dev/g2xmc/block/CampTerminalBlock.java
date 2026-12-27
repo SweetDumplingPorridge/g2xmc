@@ -39,7 +39,7 @@ import net.minecraft.world.phys.BlockHitResult;
  * The terminal must not drop even with silk touch, and must resist blasts. Registration
  * sets {@code noLootTable()} plus those strengths.
  */
-public class CampTerminalBlock extends Block {
+public class CampTerminalBlock extends StationBlock {
 	@Override
 	protected void onPlace(BlockState state, Level level, BlockPos pos, BlockState previous, boolean moved) {
 		super.onPlace(state, level, pos, previous, moved);
@@ -49,7 +49,7 @@ public class CampTerminalBlock extends Block {
 	}
 
 	public CampTerminalBlock(Properties properties) {
-		super(properties);
+		super(properties, Block.column(16, 0, 16));
 	}
 
 	/**
