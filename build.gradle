@@ -152,12 +152,11 @@ tasks.named("test") {
 	}
 }
 
-jar {
-	def projectName = project.name
-	inputs.property "projectName", projectName
-
+tasks.withType(Jar).configureEach {
+	// D17 legacy skins and retired layers are retained for source tests only.
+	exclude("assets/g2xmc/textures/entity/necromorph.png", "assets/g2xmc/textures/entity/necromorph_*.png")
 	from("THIRD_PARTY_NOTICES.md")
 	from("LICENSE") {
-		rename { "${it}_$projectName" }
+		rename { "LICENSE_g2xmc" }
 	}
 }

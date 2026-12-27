@@ -12,10 +12,14 @@
 | 安全整改组 | [`handoffs/security/HANDOFF.md`](handoffs/security/HANDOFF.md) | [`handoffs/security/PROMPT.md`](handoffs/security/PROMPT.md)；子代理 `.commandcode/agents/g2-security.md` |
 | GPT 全量实施组 | [`handoffs/gpt/HANDOFF.md`](handoffs/gpt/HANDOFF.md) | 专用一次性交接：全仓库未完成项、许可边界、实施顺序与验收/维护协议 |
 
-## 共享事实（2026-12-20，当前）
+## Beta 1 · 2026-12-28
 
-- 当前 `main` = `8737d23`：**MITNC-1.0 许可（根 `LICENSE` / `fabric.mod.json` `LicenseRef-MITNC-1.0` / `THIRD_PARTY_NOTICES.md`）与 GPT 全量交接（PR #249）**已合入；产品代码基线 `e01047d`（D172 食物候选移除字段拆分，#247）。D86–D172 均已合入主线（逐项交付/未验证见 `DECISIONS.md` 与 `handoffs/gpt/HANDOFF.md`，简表见 `PROGRESS.md` 顶部 D86–D172 索引）。
-- 当前计数：**437 单测 / 48 类、346 GameTest（required）、Python 38 tests**（`DecisionsIndexTest` 6/6）；后续新增测试总数由主控更新。
+当前安装、玩法、测试与许可见 [README](README.md)。D194–D220 记录生存测试、六人战斗、营地与区域尸潮的裁定。发行版使用 MITNC-1.1，第三方材料见 [独立声明](THIRD_PARTY_NOTICES.md)。
+
+## 2026-12-20 交接快照（历史）
+
+- 当时 `main` = `8737d23`：**MITNC-1.0 许可（根 `LICENSE` / `fabric.mod.json` `LicenseRef-MITNC-1.0` / `THIRD_PARTY_NOTICES.md`）与 GPT 全量交接（PR #249）**已合入；产品代码基线 `e01047d`（D172 食物候选移除字段拆分，#247）。D86–D172 均已合入主线（逐项交付/未验证见 `DECISIONS.md` 与 `handoffs/gpt/HANDOFF.md`，简表见 `PROGRESS.md` 顶部 D86–D172 索引）。
+- 当时计数：**437 单测 / 48 类、346 GameTest（required）、Python 38 tests**（`DecisionsIndexTest` 6/6）；后续新增测试总数由主控更新。
 - 当前进度要点：战斗模式/四槽/翻滚/伤害分层、听觉状态机/受击反击、S4 配件、战斗背包/手动拾取、噪音调试 HUD、P4 品质/单 VIT 词条/field 套装 2–4 件/固定种子掉落与品质权重原型、P5 拆解机管理员门控测试切片/正式回收与价格基数表、S08 食物只读原型已落地；**S08 食物链与掉落保底/品质权重生产接线未接**，按 D134 不引入自创保底。
 - 未验证：真实客户端/专服/多人/重登/重启/画面/配置热改仍 NOT RUN/UNVERIFIED，实机验收归测试组；战斗背包/配件 C2S/噪音 HUD 普通入口关闭，拆解机管理员门控，普通玩家入口尚未开放。
 - 新决策编号从 **D173** 起（D1–D172 已占用，只增不改）；开发期合并按 D87（合并/开放/发布是三次独立决定）。

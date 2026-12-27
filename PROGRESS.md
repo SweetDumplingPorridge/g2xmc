@@ -1,5 +1,10 @@
 # PROGRESS
 
+## 2026-12-28 · 0.1.0-beta.1
+
+- [单机新世界测试指南](README.md)涵盖首营、六人独立配装、日常委托、神印、倒地召回和区块尸潮。版本范围和历次变更见 [CHANGELOG](CHANGELOG.md)。
+- 发行归属见 [D220](DECISIONS.md#d220--首次公开测试与许可升级)。自有内容采用 MITNC-1.1。下方保留各阶段当时的版本、检查计数和判断。
+
 ## 2026-12-22 · D188 本地图标与战斗规划
 
 - 本机 1,516 个目录 ID 已逐一校验名称、模型和 PNG 原字节。客户端画面未验。[下一阶段](docs/superpowers/plans/2026-12-22-combat-and-emergency.md) 的键位、治疗格及角色改动均待实施。
@@ -105,9 +110,9 @@
 
 | 项 | 内容 |
 | --- | --- |
-| 当前基线 | `main = 8737d23`（MITNC-1.0 许可 + 全仓库 GPT 交接，PR #249）；产品代码基线 `e01047d`（D172，PR #247）。历史条目（2026-12-13 及更早，D1–D85）保留在下方不改写。 |
+| 当时基线 | `main = 8737d23`（MITNC-1.0 许可 + 全仓库 GPT 交接，PR #249）；产品代码基线 `e01047d`（D172，PR #247）。历史条目（2026-12-13 及更早，D1–D85）保留在下方不改写。 |
 | 测试基线（D172，2026-12-20 实测） | **437 单测 / 48 类、346 GameTest（required）、Python 38 tests**；`DecisionsIndexTest` 6/6。 |
-| 许可 | 根 `LICENSE` 为 MITNC-1.0（source-available，含 Excluded Party）；`fabric.mod.json` 为 `LicenseRef-MITNC-1.0`；第三方声明在 `THIRD_PARTY_NOTICES.md`。 |
+| 当时许可 | 根 `LICENSE` 为 MITNC-1.0（source-available，含 Excluded Party）；`fabric.mod.json` 为 `LicenseRef-MITNC-1.0`；第三方声明在 `THIRD_PARTY_NOTICES.md`。 |
 | 本轮文档修正（WP0 A1/A2/A9） | 只改 `README.md`、`PROGRESS.md`、根 `HANDOFF.md`；对照代码与 D86–D172 同步现状、计数、命令/键位、路线图与共享事实；不改产品代码/构建/依赖/美术/各组交接明细。 |
 | 未验证总览 | 真实客户端/专服/多人/重登/重启/画面/配置热改全部 **NOT RUN / UNVERIFIED**；战斗背包、配件 C2S、噪音 HUD 与拆解机普通玩家入口保持关闭；S08 食物链 D145–D172 为未接线只读原型；D134 撤销自创击杀保底接线。 |
 
