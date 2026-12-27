@@ -3,7 +3,7 @@ package dev.g2xmc.event;
 import dev.g2xmc.talent.TalentActions;
 import dev.g2xmc.character.Characters;
 import dev.g2xmc.combat.NecromorphConversion;
-import dev.g2xmc.entity.NecromorphEntity;
+import dev.g2xmc.entity.NecromorphMob;
 
 import net.fabricmc.fabric.api.entity.event.v1.ServerEntityLevelChangeEvents;
 import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
@@ -134,14 +134,14 @@ public final class G2Events {
 			}
 
 			// Death inside a marker radius, or killed by a necromorph, converts the mob.
-			boolean killedByNecromorph = source.getEntity() instanceof NecromorphEntity;
+			boolean killedByNecromorph = source.getEntity() instanceof NecromorphMob;
 			NecromorphConversion.tryConvert(level, entity, killedByNecromorph);
 
 			// Loot for necromorphs. Currency is player-bound, so a kill pays nothing
 			// directly: the only payout is the talent battle_006 (tech per kill), and
 			// the scavenged ammo that drops has to be recycled at the press before it
 			// becomes material (owner's ruling, 2026-12-06).
-			if (entity instanceof dev.g2xmc.entity.NecromorphMob) {
+			if (entity instanceof NecromorphMob) {
 				ServerPlayer killer = source.getEntity() instanceof ServerPlayer player ? player : null;
 				dev.g2xmc.world.HordeField.death(level, entity.blockPosition());
 				dev.g2xmc.loot.NecromorphLoot.onDeath(level, entity, killer);
@@ -158,7 +158,7 @@ public final class G2Events {
 			}
 			// All body types participate. Kill credit is independent of the final
 			// damage source, which still governs the original ammo/tech and XP paths.
-			if (entity instanceof dev.g2xmc.entity.NecromorphMob
+			if (entity instanceof NecromorphMob
 					&& entity.getKillCredit() instanceof ServerPlayer credited) {
 				dev.g2xmc.loot.S08FoodService.handleEnemyDeath(level, entity, credited);
 				dev.g2xmc.loot.GearLoot.onDeath(level, entity, credited,
@@ -171,7 +171,7 @@ public final class G2Events {
 			if (!(source.getEntity() instanceof ServerPlayer killer) || !(entity instanceof Mob)) {
 				return;
 			}
-			double multiplier = entity instanceof dev.g2xmc.entity.NecromorphMob
+			double multiplier = entity instanceof NecromorphMob
 					? dev.g2xmc.player.RewardBonuses.multiplier(killer, 47)
 					: 1.0;
 			// awardExp owns the level-up side effects *and* the single publish entry,
@@ -248,7 +248,7 @@ public final class G2Events {
 		// Clear leftovers from previous demo runs so boss bars do not stack up.
 		level.getEntitiesOfClass(net.minecraft.world.entity.Mob.class,
 				player.getBoundingBox().inflate(64.0),
-				mob -> mob instanceof dev.g2xmc.entity.NecromorphMob).forEach(net.minecraft.world.entity.Entity::discard);
+				mob -> mob instanceof NecromorphMob).forEach(net.minecraft.world.entity.Entity::discard);
 
 		boolean vanillaOnly = "vanilla".equals(System.getenv("G2XMC_DEV_DEMO"));
 		if (vanillaOnly) {

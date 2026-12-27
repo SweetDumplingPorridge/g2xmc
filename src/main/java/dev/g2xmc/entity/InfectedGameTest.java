@@ -185,6 +185,34 @@ public final class InfectedGameTest {
 	}
 
 	@GameTest(maxTicks = 60)
+	public void infectedKillsConvertOutsideMarker(GameTestHelper h) {
+		var level = h.getLevel();
+		var pos = new BlockPos(3, 146, 3);
+		h.assertFalse(MarkerRegistry.isWithinActive(level, h.absolutePos(pos), MarkerBlockEntity.RADIUS),
+				"death fixture must be outside a marker");
+		for (var type : List.of(EntityTypes.SKELETON, G2Entities.NECROMORPH_SKELETON,
+				G2Entities.NECROMORPH_SPIDER, G2Entities.NECROMORPH_CREEPER, G2Entities.NECROMORPH_ENDERMAN,
+				G2Entities.NECROMORPH, G2Entities.NECROMORPH_BRUTE)) {
+			var attacker = h.spawn(type, pos.west());
+			var host = h.spawn(EntityTypes.ZOMBIE, pos);
+			try {
+				host.hurtServer(level, level.damageSources().mobAttack(attacker), 1000f);
+				h.assertFalse(host.isAlive(), "attack must kill the host " + type);
+				var bodies = level.getEntitiesOfClass(Mob.class, AABB.ofSize(host.position(), 4, 6, 4),
+						m -> m != attacker && m.getType() == G2Entities.NECROMORPH);
+				int count = bodies.size();
+				bodies.forEach(Mob::discard);
+				h.assertTrue(count == (type == EntityTypes.SKELETON ? 0 : 1),
+						"unexpected conversion count " + count + " for killer " + type);
+			} finally {
+				host.discard();
+				attacker.discard();
+			}
+		}
+		h.succeed();
+	}
+
+	@GameTest(maxTicks = 60)
 	public void markerConversionsAndBodies(GameTestHelper h) {
 		var level = h.getLevel();
 		level.getServer().setDifficulty(Difficulty.NORMAL, true);
