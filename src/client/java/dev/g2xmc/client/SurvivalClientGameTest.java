@@ -12,6 +12,10 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import dev.g2xmc.combat.GunState;
+import dev.g2xmc.equipment.GearFactory;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.network.chat.Component;
 import dev.g2xmc.net.WeaponHudPayload;
 import dev.g2xmc.combat.WeaponLoadout;
 import dev.g2xmc.loot.ArmoryFinds;
@@ -55,6 +59,30 @@ public final class SurvivalClientGameTest implements FabricClientGameTest {
 		if (screenshot) context.takeScreenshot("growth-confirm");
 		click(context, 512, 280);
 		context.waitFor(client -> id.equals(ClientProfile.active()), 50);
+	}
+
+	private static void gearTooltip(Minecraft client) {
+		assertGearPoint(client, new ItemStack(G2Items.LUCKY_CHARM), "vit", "+4");
+		ItemStack gloves = GearFactory.create(1, 1);
+		assertGearPoint(client, gloves, "dex", "+1");
+		assertGearPoint(client, gloves, "int", "-1");
+
+		// The same formal knife's STR should change in place, without a stale +1 line.
+		ItemStack knife = GearFactory.create(112, 42);
+		assertGearPoint(client, knife, "str", "+1");
+		if (!GearFactory.upgrade(knife, 1440)) throw new AssertionError("STR upgrade refused");
+		assertGearPoint(client, knife, "str", "+2");
+		if (!GearFactory.clear(knife)) throw new AssertionError("STR upgrade not removed");
+		assertGearPoint(client, knife, "str", "+1");
+	}
+
+	private static void assertGearPoint(Minecraft client, ItemStack stack, String stat, String delta) {
+		String name = Component.translatable("growth.g2xmc.stat." + stat + ".name").getString();
+		var lines = Screen.getTooltipFromItem(client, stack).stream().map(Component::getString).toList();
+		var points = lines.stream().filter(line -> line.contains(name)).toList();
+		if (points.size() != 1 || !points.getFirst().endsWith(delta)) {
+			throw new AssertionError("Missing or duplicate " + name + " " + delta + " in " + lines);
+		}
 	}
 
 	private static void growth(ClientGameTestContext context) {
@@ -522,6 +550,7 @@ public final class SurvivalClientGameTest implements FabricClientGameTest {
 		}).create()) {
 			context.waitFor(client -> client.player != null && client.gui.screen() == null, 600);
 			context.runOnClient(client -> {
+				gearTooltip(client);
 				if (client.player.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER)) {
 					throw new AssertionError("survival fixture has command permission");
 				}

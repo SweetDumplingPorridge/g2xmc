@@ -62,6 +62,15 @@ class CharacterDataTest {
 	}
 
 	@Test
+	void primaryStatsMatchEachKitsSkillScaling() {
+		var pairs = Map.of("aya", java.util.List.of("dex", "agi"), "mmj", java.util.List.of("str", "vit"),
+				"nue", java.util.List.of("agi", "pow"), "res", java.util.List.of("int", "dex"),
+				"ten", java.util.List.of("str", "int"), "yuk", java.util.List.of("vit", "pow"));
+		assertEquals(pairs.keySet(), GameplayData.characters().keySet());
+		pairs.forEach((id, pair) -> assertEquals(pair, GameplayData.character(id).primaryStats(), id));
+	}
+
+	@Test
 	void skillDamageEvaluatesTheStatSum() {
 		// aya: 400 + 4.0 x (DEX + AGI)
 		double damage = GameplayData.character("aya").skillDamage()

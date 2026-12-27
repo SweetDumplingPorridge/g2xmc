@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Highlight the active character’s two primary attributes in amber on the growth screen.
+- Show signed character attribute points separately from combat affixes on equipment tooltips, including upgrades and penalties.
+
 - Show the downed pose and rescue countdown. Recall to the nearest safe active camp at 1 HP, leaving eligible stacks at the original fall site unless keepInventory is enabled. A nearby standing ally resets the countdown.
 - Let players set a personal respawn point at an active camp terminal. A later bed or anchor can replace it.
 

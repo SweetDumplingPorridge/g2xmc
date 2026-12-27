@@ -26,6 +26,12 @@ public final class EquipmentTooltip {
 		}
 		int itemId = G2Items.catalogueId(stack.getItem());
 		if (itemId <= 0) {
+			// The four /g2 kit pieces use fixed points instead of catalogue rolls.
+			if (stack.is(G2Items.FIELD_JACKET) || stack.is(G2Items.FIELD_PANTS)
+					|| stack.is(G2Items.FIELD_BOOTS) || stack.is(G2Items.LUCKY_CHARM)) {
+				var points = stack.get(G2Components.STAT_POINTS);
+				if (points != null) points.forEach((key, value) -> appendPoint(lines, key, value));
+			}
 			return;
 		}
 		ItemDefinitions.Entry definition = GameplayData.items().get(itemId);
@@ -49,6 +55,8 @@ public final class EquipmentTooltip {
 		int upgrades = state == null ? 0 : state.upgradeParts().size();
 		lines.add(Component.translatable("tooltip.g2xmc.gear.upgrade", upgrades));
 
+		// Use the same per-piece totals as WornGear, including attribute upgrades.
+		GearFactory.attributes(stack).forEach((key, value) -> appendPoint(lines, key, value));
 		for (var entry : new java.util.TreeMap<>(GearFactory.raw(stack)).entrySet()) {
 			int channel = entry.getKey();
 			Component name = Component.translatable("tooltip.g2xmc.gear.channel." + channel);
@@ -57,6 +65,13 @@ public final class EquipmentTooltip {
 		}
 
 		appendArmorWear(stack, lines);
+	}
+
+	private static void appendPoint(List<Component> lines, String key, double value) {
+		if (value == 0) return;
+		var name = Component.translatable("growth.g2xmc.stat." + key.toLowerCase(Locale.ROOT) + ".name");
+		lines.add(Component.translatable("tooltip.g2xmc.gear.attribute", name, signed(value))
+				.withColor(value > 0 ? 0x80E5AE : 0xFF827A));
 	}
 
 	private static Component slotName(ItemDefinitions.Entry definition) {

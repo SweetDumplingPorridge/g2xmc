@@ -64,6 +64,8 @@ final class GrowthStatTab {
 		int points = ClientProfile.statePoints();
 		int cap = GameplayData.statCaps().perStat();
 		Map<String, Integer> stats = ClientProfile.stats();
+		var character = GameplayData.character(ClientProfile.active());
+		var primary = character == null ? List.<String>of() : character.primaryStats();
 		String blocked = host.blockedReason();
 
 		for (StatDefinition definition : GameplayData.stats().values()) {
@@ -87,14 +89,15 @@ final class GrowthStatTab {
 			String valueText = String.valueOf(value);
 			int valueX = buttonX - 6 - font.width(valueText);
 			int nameMax = Math.max(0, valueX - 4 - (x + 6));
+			int color = primary.contains(definition.id()) ? GrowthUi.COLOR_AMBER : GrowthUi.COLOR_TEXT;
 			String name = GrowthUi.statName(definition);
 			if (atCap) {
 				name = name + " · " + GrowthUi.tr("growth.g2xmc.reason.cap");
 			}
 			GrowthUi.text(graphics, font, GrowthUi.fit(font, name, nameMax), x + 6, cardTop + 4,
-					clipTop, clipBottom, GrowthUi.COLOR_TEXT, false);
+					clipTop, clipBottom, color, false);
 			GrowthUi.text(graphics, font, valueText, valueX, cardTop + 4, clipTop, clipBottom,
-					atCap ? GrowthUi.COLOR_CYAN : GrowthUi.COLOR_AMBER, false);
+					atCap ? GrowthUi.COLOR_CYAN : color, false);
 
 			boolean hoveredPlus = mouseX >= buttonX && mouseX < buttonX + 16
 					&& mouseY >= buttonY && mouseY < buttonY + 14;

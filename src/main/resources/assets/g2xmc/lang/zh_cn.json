@@ -2072,6 +2072,7 @@
 	"tooltip.g2xmc.gear.slot": "槽位：%s",
 	"tooltip.g2xmc.gear.set": "套装：#%s",
 	"tooltip.g2xmc.gear.upgrade": "改造部件：%s",
+	"tooltip.g2xmc.gear.attribute": "属性：%s %s",
 	"tooltip.g2xmc.gear.affix": "词条：%s %s",
 	"tooltip.g2xmc.gear.wear": "单甲损耗（不含其他装备加成）：%s / %s（%s%%）",
 	"tooltip.g2xmc.gear.value.percent": "%s%%",

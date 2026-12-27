@@ -2072,6 +2072,7 @@
 	"tooltip.g2xmc.gear.slot": "Slot: %s",
 	"tooltip.g2xmc.gear.set": "Set: #%s",
 	"tooltip.g2xmc.gear.upgrade": "Upgrade parts: %s",
+	"tooltip.g2xmc.gear.attribute": "Attribute: %s %s",
 	"tooltip.g2xmc.gear.affix": "Affix: %s %s",
 	"tooltip.g2xmc.gear.wear": "Armor wear (item alone): %s / %s (%s%%)",
 	"tooltip.g2xmc.gear.value.percent": "%s%%",
