@@ -34,24 +34,23 @@ class MarkerTemplateTest {
 		CompoundTag tag = read(CORE);
 		assertEquals(DATA_VERSION_26_2, tag.getIntOr("DataVersion", -1),
 				"DataVersion must match 26.2, otherwise the data fixer rewrites block ids");
-		assertEquals(List.of(7, 4, 7), ints(tag.getListOrEmpty("size")), "core template size");
+		assertEquals(List.of(15, 19, 15), ints(tag.getListOrEmpty("size")), "core template size");
 
 		Map<String, Integer> counts = countsByBlock(tag);
-		// 48, not 49: the anchor connector occupies (3, 0, 3) and resolves back to
-		// g2xmc:marker_base on placement, so the world still shows a full platform.
-		assertEquals(48, counts.getOrDefault("g2xmc:marker_base", 0), "platform");
-		assertEquals(3, counts.getOrDefault("g2xmc:marker", 0), "pillar");
+		assertEquals(507, counts.getOrDefault("minecraft:cobbled_deepslate", 0), "three foundation courses");
+		assertEquals(1, counts.getOrDefault("g2xmc:marker_base", 0), "eye plinth");
+		assertEquals(1, counts.getOrDefault("g2xmc:marker", 0), "unique core");
 		assertEquals(2, counts.getOrDefault("g2xmc:necro_spawner", 0), "spawners");
 		assertEquals(1, counts.getOrDefault("minecraft:chest", 0), "supply chest");
 		assertEquals(3, counts.getOrDefault("minecraft:jigsaw", 0), "connectors");
-		assertEquals(139, counts.getOrDefault("minecraft:air", 0), "clearing volume");
-		assertEquals(196, tag.getListOrEmpty("blocks").size(), "total block entries");
+		assertEquals(3127, counts.getOrDefault("minecraft:air", 0), "clearing volume");
+		assertEquals(15 * 19 * 15, tag.getListOrEmpty("blocks").size(), "total block entries");
 	}
 
 	/** A template must name every cell once; duplicates would make the file order dependent. */
 	@Test
 	void noCellIsWrittenTwice() throws Exception {
-		for (String path : List.of(CORE, WING_SPAWNER, WING_CACHE)) {
+		for (String path : List.of(CORE, DIR + "marker_end.nbt", DIR + "marker_nether.nbt", WING_SPAWNER, WING_CACHE)) {
 			CompoundTag tag = read(path);
 			Map<List<Integer>, String> byPos = byPos(tag);
 			assertEquals(tag.getListOrEmpty("blocks").size(), byPos.size(),
@@ -61,7 +60,7 @@ class MarkerTemplateTest {
 
 	@Test
 	void everyBlockUsesAPaletteIndexThatExists() throws Exception {
-		for (String path : List.of(CORE, WING_SPAWNER, WING_CACHE)) {
+		for (String path : List.of(CORE, DIR + "marker_end.nbt", DIR + "marker_nether.nbt", WING_SPAWNER, WING_CACHE)) {
 			CompoundTag tag = read(path);
 			int paletteSize = tag.getListOrEmpty("palette").size();
 			ListTag blocks = tag.getListOrEmpty("blocks");
@@ -83,12 +82,12 @@ class MarkerTemplateTest {
 	void footprintAboveThePlatformIsClearedToAir() throws Exception {
 		Map<List<Integer>, String> byPos = byPos(read(CORE));
 
-		for (List<Integer> corner : List.of(List.of(0, 1, 0), List.of(6, 3, 6), List.of(0, 3, 6))) {
+		for (List<Integer> corner : List.of(List.of(0, 4, 0), List.of(14, 18, 14), List.of(0, 18, 14))) {
 			assertEquals("minecraft:air", byPos.get(corner), "platform volume cell " + corner + " must be air");
 		}
-		assertEquals(139, byPos.values().stream().filter("minecraft:air"::equals).count(),
-				"one air cell per empty position in the 7x3x7 volume above the platform");
-		assertEquals("g2xmc:marker", byPos.get(List.of(3, 2, 3)), "the pillar centre must stay a Marker block");
+		assertEquals(3127, byPos.values().stream().filter("minecraft:air"::equals).count(),
+				"one air cell per empty position in the 15x15x15 volume above the platform");
+		assertEquals("g2xmc:marker", byPos.get(List.of(7, 5, 7)), "the pillar centre must stay a Marker block");
 	}
 
 	/**
@@ -101,11 +100,11 @@ class MarkerTemplateTest {
 	void coreCarriesWingConnectorsAndAnAnchor() throws Exception {
 		Map<List<Integer>, CompoundTag> jigsaws = jigsaws(read(CORE));
 
-		assertJigsaw(jigsaws.get(List.of(0, 1, 3)), "west_up", "g2xmc:marker/side", "g2xmc:marker/side",
+		assertJigsaw(jigsaws.get(List.of(0, 4, 7)), "west_up", "g2xmc:marker/side", "g2xmc:marker/side",
 				"minecraft:air");
-		assertJigsaw(jigsaws.get(List.of(6, 1, 3)), "east_up", "g2xmc:marker/side", "g2xmc:marker/side",
+		assertJigsaw(jigsaws.get(List.of(14, 4, 7)), "east_up", "g2xmc:marker/side", "g2xmc:marker/side",
 				"minecraft:air");
-		assertJigsaw(jigsaws.get(List.of(3, 0, 3)), "up_north", "g2xmc:marker/root", "minecraft:empty",
+		assertJigsaw(jigsaws.get(List.of(7, 3, 7)), "up_north", "g2xmc:marker/root", "minecraft:empty",
 				"g2xmc:marker_base");
 	}
 
@@ -119,7 +118,7 @@ class MarkerTemplateTest {
 	void wingsCannotGrowFurtherWings() throws Exception {
 		for (String path : List.of(WING_SPAWNER, WING_CACHE)) {
 			CompoundTag tag = read(path);
-			assertEquals(List.of(4, 3, 5), ints(tag.getListOrEmpty("size")), path + " size");
+			assertEquals(List.of(6, 10, 9), ints(tag.getListOrEmpty("size")), path + " size");
 			Map<List<Integer>, CompoundTag> jigsaws = jigsaws(tag);
 			assertEquals(1, jigsaws.size(), path + " needs exactly one connector");
 			CompoundTag connector = jigsaws.values().iterator().next();
@@ -134,7 +133,7 @@ class MarkerTemplateTest {
 		Map<String, Integer> spawner = countsByBlock(read(WING_SPAWNER));
 		assertEquals(1, spawner.getOrDefault("g2xmc:necro_spawner", 0), "spawner wing content");
 		assertEquals(0, spawner.getOrDefault("minecraft:chest", 0), "spawner wing must not hold a chest");
-		assertEquals(31, spawner.getOrDefault("g2xmc:marker_base", 0), "wing floor 4x5 plus parapet");
+		assertEquals(11, spawner.getOrDefault("g2xmc:marker_base", 0), "wing parapet");
 
 		Map<String, Integer> cache = countsByBlock(read(WING_CACHE));
 		assertEquals(1, cache.getOrDefault("minecraft:chest", 0), "cache wing content");

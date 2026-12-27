@@ -728,7 +728,8 @@ public final class HearingStateGameTest {
 				G2Entities.NECROMORPH_SKELETON,
 				G2Entities.NECROMORPH_SPIDER,
 				G2Entities.NECROMORPH_CREEPER,
-				G2Entities.NECROMORPH_ENDERMAN);
+				G2Entities.NECROMORPH_ENDERMAN,
+				G2Entities.NECROMORPH_BRUTE);
 		for (int i = 0; i < types.size(); i++) {
 			Mob mob = NecromorphSpawner.spawnBody(level,
 					helper.absolutePos(new BlockPos(2, 2, 2 + i)), types.get(i), Variant.MELEE,
@@ -849,7 +850,8 @@ public final class HearingStateGameTest {
 				G2Entities.NECROMORPH_SKELETON,
 				G2Entities.NECROMORPH_SPIDER,
 				G2Entities.NECROMORPH_CREEPER,
-				G2Entities.NECROMORPH_ENDERMAN);
+				G2Entities.NECROMORPH_ENDERMAN,
+				G2Entities.NECROMORPH_BRUTE);
 		for (int i = 0; i < types.size(); i++) {
 			Mob mob = NecromorphSpawner.spawnBody(level,
 					helper.absolutePos(new BlockPos(2, 2, 2 + i)), types.get(i), Variant.MELEE,
@@ -1621,6 +1623,11 @@ public final class HearingStateGameTest {
 			parkForeignPlayers(level, anchor);
 			Vec3 mobPos = mob.position();
 			anchor.setPos(mobPos.x - 7.0, mobPos.y, mobPos.z);
+			// Tick only the attacker, so both actors need real ground at the same height.
+			for (int x = 2; x <= 5; x++) {
+				helper.setBlock(new BlockPos(x, 1, 3), net.minecraft.world.level.block.Blocks.STONE);
+			}
+			mob.setOnGround(true);
 			// EVENT spawns can roll an iron spear with a minimum attack distance.
 			// Exercise the default melee goal at one block with a fixed empty hand.
 			mob.setItemSlot(net.minecraft.world.entity.EquipmentSlot.MAINHAND,
@@ -1647,14 +1654,21 @@ public final class HearingStateGameTest {
 			data.setGameTime(Math.max(originalGameTime, 1000L));
 			try {
 				for (int i = 0; i < 20 && target.getHealth() == healthBefore; i++) {
+					// Manual mob ticks do not advance the server's windup clock.
+					data.setGameTime(Math.max(originalGameTime, 1000L) + i);
 					mob.tick();
+					if (i < Variant.MELEE.windup) {
+						helper.assertTrue(target.getHealth() == healthBefore, "no damage before the blade descends");
+					}
 				}
 			} finally {
 				data.setGameTime(originalGameTime);
 			}
 			helper.assertTrue(target.getHealth() < healthBefore,
-					"the vanilla melee attack goal must actually damage the confirmed target, "
-							+ "target health stayed at " + target.getHealth());
+					"the windup and melee attack goal must actually damage the confirmed target, "
+							+ "target health stayed at " + target.getHealth() + ", ground=" + mob.onGround()
+							+ ", start=" + ((NecromorphMob.Striker) mob).strikeStart() + ", position=" + mob.position()
+							+ ", target=" + target.position() + ", tracked=" + mob.getTargetUnchecked());
 			NoiseBus.clear();
 			helper.succeed();
 		} finally {
@@ -1801,7 +1815,8 @@ public final class HearingStateGameTest {
 				G2Entities.NECROMORPH_SKELETON,
 				G2Entities.NECROMORPH_SPIDER,
 				G2Entities.NECROMORPH_CREEPER,
-				G2Entities.NECROMORPH_ENDERMAN);
+				G2Entities.NECROMORPH_ENDERMAN,
+				G2Entities.NECROMORPH_BRUTE);
 		for (int i = 0; i < types.size(); i++) {
 			Mob mob = null;
 			ServerPlayer attacker = null;

@@ -37,6 +37,27 @@ public final class G2Commands {
 	 * written into the profile and never read, so the command would report success
 	 * while doing nothing.
 	 */
+	private static com.mojang.brigadier.builder.LiteralArgumentBuilder<CommandSourceStack> spawnCommand() {
+		var spawn = Commands.literal("spawn").requires(G2Permissions::debug)
+				.executes(ctx -> spawnBody(ctx.getSource(), dev.g2xmc.entity.Variant.MELEE, false));
+		for (var role : dev.g2xmc.entity.Variant.values()) {
+			spawn.then(Commands.literal(role.id()).executes(ctx -> spawnBody(ctx.getSource(), role, false))
+					.then(Commands.literal("elite").executes(ctx -> spawnBody(ctx.getSource(), role, true))));
+		}
+		return spawn;
+	}
+
+	private static int spawnBody(CommandSourceStack source, dev.g2xmc.entity.Variant role, boolean elite) {
+		BlockPos pos = BlockPos.containing(source.getPosition()).offset(2, 0, 0);
+		var body = dev.g2xmc.world.NecromorphSpawner.spawn(source.getLevel(), pos, role, elite, false);
+		if (body == null) {
+			source.sendFailure(Component.literal("生成失败"));
+			return 0;
+		}
+		source.sendSuccess(() -> Component.literal(elite ? "已生成精英 " : "已生成 ").append(body.getName()), false);
+		return 1;
+	}
+
 	private static final java.util.List<String> SIX_STATS =
 			java.util.List.of("str", "vit", "dex", "agi", "int", "pow");
 
@@ -347,23 +368,16 @@ public final class G2Commands {
 									"已发放切片测试装备（枪械已放入武器槽）"), false);
 							return 1;
 						}))
-						.then(Commands.literal("spawn").requires(G2Permissions::debug).executes(ctx -> {
-							ServerLevel level = ctx.getSource().getLevel();
-							BlockPos pos = BlockPos.containing(ctx.getSource().getPosition()).offset(2, 0, 0);
-							var necro = dev.g2xmc.world.NecromorphSpawner.spawn(level, pos,
-									dev.g2xmc.entity.Variant.MELEE, false, false);
-							if (necro == null) {
-								ctx.getSource().sendFailure(Component.literal("生成失败"));
-								return 0;
-							}
-							ctx.getSource().sendSuccess(() -> Component.literal("已生成尸变体"), false);
-							return 1;
-						}))
+						.then(spawnCommand())
 						.then(Commands.literal("marker").requires(G2Permissions::debug).executes(ctx -> {
 							ServerLevel level = ctx.getSource().getLevel();
 							BlockPos pos = BlockPos.containing(ctx.getSource().getPosition());
-							dev.g2xmc.world.MarkerStructures.build(level, pos);
-							ctx.getSource().sendSuccess(() -> Component.literal("已在此处生成神印结构"), false);
+							// Keep the command caller outside the solid plinth.
+							if (!dev.g2xmc.world.MarkerStructures.build(level, pos.offset(0, 0, 16))) {
+								ctx.getSource().sendFailure(Component.literal("神印结构生成失败"));
+								return 0;
+							}
+							ctx.getSource().sendSuccess(() -> Component.literal("已在南侧 16 格生成神印结构"), false);
 							return 1;
 						}))
 						.then(Commands.literal("convert").requires(G2Permissions::debug).executes(ctx -> {

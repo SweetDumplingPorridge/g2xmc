@@ -57,7 +57,7 @@ public final class PatrolSpawner {
 			BlockPos spawn = NecromorphSpawner.surfaceNear(level, player.blockPosition(), 32, 64, level.getRandom());
 			boolean elite = tier >= 2 && i == 0;
 			boolean boss = tier >= 3 && i == 1;
-			Variant variant = i % 3 == 0 ? Variant.RANGED : Variant.MELEE;
+			Variant variant = boss ? Variant.BRUTE : i == 0 ? Variant.RANGED : NecromorphSpawner.draw(level.getRandom());
 			NecromorphSpawner.spawn(level, spawn, variant, elite, boss);
 		}
 	}

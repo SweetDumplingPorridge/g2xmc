@@ -5,6 +5,8 @@ import java.util.List;
 
 import dev.g2xmc.G2xmc;
 import dev.g2xmc.data.GameplayData;
+import dev.g2xmc.entity.NecromorphMob;
+import dev.g2xmc.entity.Necromorphs;
 import dev.g2xmc.noise.NoiseBus;
 import dev.g2xmc.noise.NoiseEvent;
 import dev.g2xmc.noise.NoiseKind;
@@ -21,6 +23,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageType;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
@@ -221,6 +224,11 @@ public final class Hitscan {
 	 */
 	private static boolean applyDamage(ServerLevel level, ServerPlayer player, LivingEntity target, float damage,
 			double armourPierce) {
+		// Vanilla halves existing horizontal velocity even for a tiny knockback.
+		// Let the first round move an elite. While the hurt animation is playing,
+		// preserve pursuit through subsequent rounds (including both AP portions).
+		Vec3 pursuit = target.hurtTime > 0 && target instanceof Mob mob
+				&& mob instanceof NecromorphMob && Necromorphs.isElite(mob) ? mob.getDeltaMovement() : null;
 		double clamped = Math.max(0.0, Math.min(1.0, armourPierce));
 		float pierced = clamped == 1.0 ? damage : (float) Math.floor(damage * clamped);
 		float normal = damage - pierced;
@@ -237,6 +245,7 @@ public final class Hitscan {
 			DamageSource bullet = level.damageSources().source(DamageKind.BULLET, player, player);
 			hit |= target.hurtServer(level, bullet, normal);
 		}
+		if (hit && pursuit != null && target.isAlive()) target.setDeltaMovement(pursuit);
 		return hit;
 	}
 

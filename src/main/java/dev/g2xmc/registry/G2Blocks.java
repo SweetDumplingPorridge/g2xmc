@@ -27,8 +27,8 @@ public final class G2Blocks {
 					.strength(50.0f, 1200.0f)
 					.requiresCorrectToolForDrops()
 					.noLootTable()
-					.lightLevel(state -> 7)
-					.sound(SoundType.STONE)));
+					.lightLevel(state -> state.getValue(MarkerBlock.LIT) ? 14 : 0)
+					.noOcclusion().sound(SoundType.STONE)));
 
 	public static final Block MARKER_BASE = Registry.register(
 			BuiltInRegistries.BLOCK,
@@ -136,8 +136,8 @@ public final class G2Blocks {
 					.strength(5.0f, 9.0f)
 					.requiresCorrectToolForDrops()
 					.noLootTable()
-					.lightLevel(state -> 3)
-					.sound(SoundType.METAL)));
+					.lightLevel(state -> 9)
+					.noOcclusion().sound(SoundType.METAL)));
 
 	public static final Item NECRO_SPAWNER_ITEM = Registry.register(
 			BuiltInRegistries.ITEM,

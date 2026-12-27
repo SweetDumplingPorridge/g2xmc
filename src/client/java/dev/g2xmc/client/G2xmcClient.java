@@ -187,7 +187,8 @@ public final class G2xmcClient implements ClientModInitializer {
 		// interactions, and refuse hand attacks (PLAN §8.1, DECISIONS D67).
 		CombatClientInteraction.init();
 
-		EntityRendererRegistry.register(G2Entities.NECROMORPH, NecromorphRenderer::new);
+		EntityRendererRegistry.register(G2Entities.NECROMORPH_BRUTE, ctx -> new NecromorphRenderer<>(ctx, dev.g2xmc.entity.Variant.BRUTE, .65f));
+		EntityRendererRegistry.register(G2Entities.NECROMORPH, ctx -> new NecromorphRenderer<>(ctx, dev.g2xmc.entity.Variant.MELEE, .45f));
 		EntityRendererRegistry.register(G2Entities.NECROMORPH_SKELETON, NecromorphSkeletonRenderer::new);
 		EntityRendererRegistry.register(G2Entities.NECROMORPH_SPIDER, NecromorphSpiderRenderer::new);
 		EntityRendererRegistry.register(G2Entities.NECROMORPH_CREEPER, NecromorphCreeperRenderer::new);

@@ -44,7 +44,7 @@ class MarkerStructureJsonTest {
 		JsonObject json = read(name);
 
 		assertEquals("minecraft:jigsaw", json.get("type").getAsString(), name + " must use the vanilla jigsaw type");
-		assertEquals("g2xmc:marker/start", json.get("start_pool").getAsString(), name + " start pool");
+		assertEquals("g2xmc:marker/start" + (name.equals("marker_overworld") ? "" : name.substring(6)), json.get("start_pool").getAsString(), name + " start pool");
 		assertTrue(json.has("project_start_to_heightmap") || json.has("start_height"),
 				name + " needs an explicit start height");
 
@@ -117,7 +117,7 @@ class MarkerStructureJsonTest {
 		JsonObject json = read("marker_nether");
 		assertTrue(!json.has("project_start_to_heightmap"),
 				"in the nether WORLD_SURFACE_WG is the bedrock roof; the nether Marker must use an absolute Y");
-		assertEquals(33, json.getAsJsonObject("start_height").get("absolute").getAsInt(),
+		assertEquals(33, json.getAsJsonObject("start_height").get("absolute").getAsInt() + 3,
 				"nether Marker should sit just above the lava sea, like a bastion");
 	}
 

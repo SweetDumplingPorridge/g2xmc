@@ -22,8 +22,7 @@ import net.minecraft.world.entity.monster.EnderMan;
  * Shared necromorph logic: tags, variant, elite/boss scaling, the shared attack
  * predicate and the downed-target transition.
  *
- * <p>Each body type (zombie / skeleton / spider / creeper / enderman) is its own
- * entity type so the renderer and vanilla AI of the infected mob are preserved.
+ * <p>Each of the six bodies has its own entity type, renderer and host-specific AI.
  * Since S6-2 ({@code DECISIONS D101}) wide-area automatic target acquisition
  * ({@code NearestAttackableTargetGoal}) is removed; the hearing state machine and
  * weak vision confirmation (which now accepts any attackable {@link LivingEntity},
@@ -53,7 +52,8 @@ public final class Necromorphs {
 
 	public static void init(Mob mob, Variant variant) {
 		mob.addTag(TAG);
-		mob.addTag(TAG_VARIANT_PREFIX + variant.id());
+		mob.entityTags().removeIf(tag -> tag.startsWith(TAG_VARIANT_PREFIX));
+		mob.addTag(TAG_VARIANT_PREFIX + (mob instanceof NecromorphSpider ? Variant.LEAPER : variant).id());
 	}
 
 	public static Variant variant(Mob mob) {
@@ -192,8 +192,13 @@ public final class Necromorphs {
 		}
 	}
 
-	public static void makeElite(Mob mob) {
+	static void markElite(Mob mob) {
 		mob.addTag(TAG_ELITE);
+		addModifier(mob, Attributes.KNOCKBACK_RESISTANCE, "elite/poise", 0.8);
+	}
+
+	public static void makeElite(Mob mob) {
+		markElite(mob);
 		addModifier(mob, Attributes.MAX_HEALTH, "elite/health", 20.0);
 		addModifier(mob, Attributes.ATTACK_DAMAGE, "elite/damage", 4.0);
 		addModifier(mob, Attributes.SCALE, "elite/scale", 0.25);

@@ -261,33 +261,24 @@ public final class G2Events {
 			return;
 		}
 
-		net.minecraft.world.phys.Vec3 look = player.getLookAngle();
-		net.minecraft.core.BlockPos base = net.minecraft.core.BlockPos.containing(
-				player.position().add(look.x * 6.0, 0, look.z * 6.0));
+		// Keep the player outside the larger footprint even when looking straight down.
+		var base = player.blockPosition().south(16);
 		if (level.getBlockState(base).isAir()) {
 			dev.g2xmc.world.MarkerStructures.build(level, base);
 		}
-		dev.g2xmc.world.NecromorphSpawner.spawn(level, base.offset(2, 1, 2),
-				dev.g2xmc.entity.Variant.MELEE, false, false);
-		dev.g2xmc.world.NecromorphSpawner.spawn(level, base.offset(-2, 1, 2),
-				dev.g2xmc.entity.Variant.RANGED, false, false);
-		dev.g2xmc.world.NecromorphSpawner.spawn(level, base.offset(0, 1, -3),
-				dev.g2xmc.entity.Variant.BRUTE, false, true);
-		dev.g2xmc.world.NecromorphSpawner.spawnBody(level, base.offset(3, 1, -1),
-				dev.g2xmc.entity.G2Entities.NECROMORPH_SPIDER, dev.g2xmc.entity.Variant.MELEE, false, false);
-		dev.g2xmc.world.NecromorphSpawner.spawnBody(level, base.offset(-3, 1, -1),
-				dev.g2xmc.entity.G2Entities.NECROMORPH_CREEPER, dev.g2xmc.entity.Variant.BOMBER, false, false);
-		dev.g2xmc.world.NecromorphSpawner.spawnBody(level, base.offset(0, 1, 4),
-				dev.g2xmc.entity.G2Entities.NECROMORPH_ENDERMAN, dev.g2xmc.entity.Variant.STALKER, false, false);
+		for (var role : dev.g2xmc.entity.Variant.values()) {
+			dev.g2xmc.world.NecromorphSpawner.placeNear(level, base, 4, 7, role, false,
+					role == dev.g2xmc.entity.Variant.BRUTE);
+		}
 		// Controls: untouched vanilla mobs, to compare against the necromorphs.
 		var vanillaZombie = net.minecraft.world.entity.EntityTypes.ZOMBIE.spawn(level,
-				base.offset(3, 1, 5), net.minecraft.world.entity.EntitySpawnReason.EVENT);
+				base.offset(3, 0, -7), net.minecraft.world.entity.EntitySpawnReason.EVENT);
 		if (vanillaZombie != null) {
 			vanillaZombie.setCustomName(net.minecraft.network.chat.Component.literal("原版僵尸"));
 			vanillaZombie.setCustomNameVisible(true);
 		}
 		var cow = net.minecraft.world.entity.EntityTypes.COW.spawn(level,
-				base.offset(-3, 1, 5), net.minecraft.world.entity.EntitySpawnReason.EVENT);
+				base.offset(-3, 0, -7), net.minecraft.world.entity.EntitySpawnReason.EVENT);
 		if (cow != null) {
 			cow.setCustomName(net.minecraft.network.chat.Component.literal("原版牛"));
 			cow.setCustomNameVisible(true);

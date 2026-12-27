@@ -25,7 +25,9 @@ public final class NecromorphSpawner {
 			case RANGED -> G2Entities.NECROMORPH_SKELETON;
 			case BOMBER -> G2Entities.NECROMORPH_CREEPER;
 			case STALKER -> G2Entities.NECROMORPH_ENDERMAN;
-			case BRUTE, MELEE -> G2Entities.NECROMORPH;
+			case LEAPER -> G2Entities.NECROMORPH_SPIDER;
+			case BRUTE -> G2Entities.NECROMORPH_BRUTE;
+			case MELEE -> G2Entities.NECROMORPH;
 		};
 		return spawnBody(level, pos, type, variant, elite, boss);
 	}
@@ -64,18 +66,53 @@ public final class NecromorphSpawner {
 
 		boolean storm = level.isThundering();
 		if (storm) {
-			BlockPos spawn = surfaceNear(level, marker, 6, 12, random);
-			return spawn(level, spawn, Variant.BRUTE, true, true) != null;
+			return placeNear(level, marker, 6, 12, Variant.BRUTE, true, true);
 		}
-		int count = 2 + random.nextInt(3);
+		int count = Math.min(MARKER_SUMMON_CAP - existing, 2 + random.nextInt(3));
 		boolean any = false;
 		for (int i = 0; i < count; i++) {
-			BlockPos spawn = surfaceNear(level, marker, 6, 12, random);
-			Variant variant = i == 0 ? Variant.RANGED : Variant.MELEE;
-			any |= spawn(level, spawn, variant, true, false) != null;
+			Variant variant = i == 0 ? Variant.RANGED : draw(random);
+			any |= placeNear(level, marker, 6, 12, variant, true, false);
 		}
 		return any;
 	}
+
+	private static final Variant[] ROSTER = Variant.values();
+
+	public static Variant draw(RandomSource random) {
+		return ROSTER[random.nextInt(ROSTER.length)];
+	}
+
+	/** Search next to the site, never on a canopy, the fork or the Nether roof.
+	 * Allow room for the actual scaled body before spawning the mob. */
+	public static boolean placeNear(ServerLevel level, BlockPos origin, int min, int max, Variant role, boolean elite, boolean boss) {
+		double scale = boss ? 1.8 : elite ? 1.25 : 1.0;
+		double width = scale * (role == Variant.LEAPER ? 1.4 : role == Variant.BRUTE ? 1.12 : .6);
+		double height = scale * switch (role) {
+			case STALKER -> 2.9;
+			case BRUTE -> 2.2;
+			case LEAPER -> .9;
+			default -> 2.0;
+		};
+		for (int attempt = 0; attempt < 16; attempt++) {
+			double angle = level.getRandom().nextDouble() * Math.PI * 2;
+			double r = min + level.getRandom().nextDouble() * (max - min);
+			var column = origin.offset((int)Math.round(r*Math.cos(angle)), 0, (int)Math.round(r*Math.sin(angle)));
+			if (!level.hasChunkAt(column)) continue;
+			for (int dy : GROUND_OFFSETS) {
+				BlockPos feet = column.above(dy), floor = feet.below();
+				if (!level.getBlockState(floor).isFaceSturdy(level, floor, net.minecraft.core.Direction.UP)) continue;
+				var bounds = AABB.ofSize(new net.minecraft.world.phys.Vec3(feet.getX()+.5, feet.getY()+height/2+.001,
+						feet.getZ()+.5), width, height, width);
+				if (level.noCollision(null, bounds, true) && level.getWorldBorder().isWithinBounds(feet)
+						&& level.getEntitiesOfClass(net.minecraft.world.entity.LivingEntity.class, bounds).isEmpty())
+					return spawn(level, feet, role, elite, boss) != null;
+			}
+		}
+		return false;
+	}
+
+	private static final int[] GROUND_OFFSETS = {0, -1, 1, -2, 2, -3, -4};
 
 	public static BlockPos surfaceNear(ServerLevel level, BlockPos center, int min, int max, RandomSource random) {
 		double angle = random.nextDouble() * Math.PI * 2;

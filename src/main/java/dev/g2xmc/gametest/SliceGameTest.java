@@ -376,12 +376,12 @@ public final class SliceGameTest {
 			if (!(element instanceof SinglePoolElement single)) {
 				throw new AssertionError(id + " start pool must resolve to a single template element");
 			}
-			if (!G2xmc.id("marker/marker").equals(single.getTemplateLocation())) {
+			if (!G2xmc.id(id.equals("marker_overworld") ? "marker/marker" : "marker/" + id).equals(single.getTemplateLocation())) {
 				throw new AssertionError(id + " points at the wrong template: " + single.getTemplateLocation());
 			}
 			Vec3i size = single.getSize(templates, Rotation.NONE);
-			if (!new Vec3i(7, 4, 7).equals(size)) {
-				throw new AssertionError(id + " template size is " + size + ", expected 7x4x7");
+			if (!new Vec3i(15, 19, 15).equals(size)) {
+				throw new AssertionError(id + " template size is " + size + ", expected 15x19x15");
 			}
 		}
 
@@ -396,9 +396,7 @@ public final class SliceGameTest {
 		int spawners = template.filterBlocks(BlockPos.ZERO, settings, G2Blocks.NECRO_SPAWNER).size();
 		int chests = template.filterBlocks(BlockPos.ZERO, settings, Blocks.CHEST).size();
 		int jigsaws = template.filterBlocks(BlockPos.ZERO, settings, Blocks.JIGSAW).size();
-		// 48 platform blocks plus the anchor connector that occupies (3, 0, 3): the
-		// anchor resolves back to g2xmc:marker_base, so a placed Marker still shows 49.
-		if (bases != 48 || cores != 3 || spawners != 2 || chests != 1 || jigsaws != 3) {
+		if (bases != 1 || cores != 1 || spawners != 2 || chests != 1 || jigsaws != 3) {
 			throw new AssertionError("template layout drifted: base=" + bases + " core=" + cores
 					+ " spawner=" + spawners + " chest=" + chests + " jigsaw=" + jigsaws);
 		}
@@ -452,7 +450,8 @@ public final class SliceGameTest {
 	@GameTest(maxTicks = 60)
 	public void markerBuilderPlacesTheWorldgenTemplate(GameTestHelper helper) {
 		ServerLevel level = helper.getLevel();
-		BlockPos center = helper.absolutePos(new BlockPos(8, 2, 8));
+		// The 27-wide assembly otherwise intersects adjacent GameTest fixtures.
+		BlockPos center = helper.absolutePos(new BlockPos(8, 50, 8));
 
 		helper.assertTrue(MarkerStructures.build(level, center),
 				"MarkerStructures.build could not assemble g2xmc:marker/start");
@@ -461,7 +460,7 @@ public final class SliceGameTest {
 		int cores = 0;
 		int spawners = 0;
 		int chests = 0;
-		for (BlockPos pos : BlockPos.betweenClosed(center.offset(-3, -1, -3), center.offset(3, 2, 3))) {
+		for (BlockPos pos : BlockPos.betweenClosed(center.offset(-7, -1, -7), center.offset(7, 14, 7))) {
 			var block = level.getBlockState(pos).getBlock();
 			if (block == G2Blocks.MARKER_BASE) {
 				bases++;
@@ -473,14 +472,14 @@ public final class SliceGameTest {
 				chests++;
 			}
 		}
-		helper.assertTrue(bases == 49 && cores == 3 && spawners == 2 && chests == 1,
+		helper.assertTrue(bases == 2 && cores == 1 && spawners == 2 && chests == 1,
 				"builder output drifted from the core template: base=" + bases + " core=" + cores
 						+ " spawner=" + spawners + " chest=" + chests);
 
 		// The core piece is placed with a random rotation, so the chest is not at a
 		// fixed offset; locate it inside the platform footprint instead.
 		BlockPos chestPos = null;
-		for (BlockPos pos : BlockPos.betweenClosed(center.offset(-3, -1, -3), center.offset(3, 2, 3))) {
+		for (BlockPos pos : BlockPos.betweenClosed(center.offset(-7, -1, -7), center.offset(7, 14, 7))) {
 			if (level.getBlockState(pos).getBlock() == Blocks.CHEST) {
 				chestPos = pos.immutable();
 				break;
@@ -494,11 +493,11 @@ public final class SliceGameTest {
 				"the supply chest lost its loot table (hand-filled items would show a second layout)");
 
 		// Wings extend up to six blocks west/east of the platform. Count only what
-		// lies outside the 7x7 core so the assertions above stay exact.
+		// lies outside the 15x15 core so the assertions above stay exact.
 		int wingBases = 0;
 		int jigsaws = 0;
-		for (BlockPos pos : BlockPos.betweenClosed(center.offset(-8, -1, -6), center.offset(8, 2, 6))) {
-			boolean outsideCore = Math.abs(pos.getX() - center.getX()) > 3 || Math.abs(pos.getZ() - center.getZ()) > 3;
+		for (BlockPos pos : BlockPos.betweenClosed(center.offset(-13, -1, -13), center.offset(13, 14, 13))) {
+			boolean outsideCore = Math.abs(pos.getX() - center.getX()) > 7 || Math.abs(pos.getZ() - center.getZ()) > 7;
 			var block = level.getBlockState(pos).getBlock();
 			if (block == G2Blocks.MARKER_BASE && outsideCore) {
 				wingBases++;
@@ -507,7 +506,7 @@ public final class SliceGameTest {
 				jigsaws++;
 			}
 		}
-		helper.assertTrue(wingBases >= 31, "no side wing attached (found " + wingBases
+		helper.assertTrue(wingBases == 22, "expected two complete wings (found " + wingBases
 				+ " base blocks outside the core); check the g2xmc:marker/side connectors");
 		helper.assertTrue(jigsaws == 0, "jigsaw blocks survived placement (" + jigsaws
 				+ "); the connectors must resolve to their final_state");

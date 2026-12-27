@@ -39,7 +39,7 @@ public final class SurvivalClientGameTest implements FabricClientGameTest {
 		context.waitTicks(6);
 	}
 
-	private static void click(ClientGameTestContext context, int x, int y) {
+	static void click(ClientGameTestContext context, int x, int y) {
 		context.runOnClient(client -> {
 			var screen = client.gui.screen();
 			if (screen == null || !screen.mouseClicked(new net.minecraft.client.input.MouseButtonEvent(
@@ -81,7 +81,7 @@ public final class SurvivalClientGameTest implements FabricClientGameTest {
 		context.waitForScreen(null);
 	}
 
-	private static void useBlock(ClientGameTestContext context, BlockPos pos, Direction face) {
+	static void useBlock(ClientGameTestContext context, BlockPos pos, Direction face) {
 		context.runOnClient(client -> {
 			var hit = new BlockHitResult(Vec3.atCenterOf(pos), face, pos, false);
 			var using = client.player.getMainHandItem().toString();
@@ -509,6 +509,10 @@ public final class SurvivalClientGameTest implements FabricClientGameTest {
 
 	@Override
 	public void runTest(ClientGameTestContext context) {
+		if (Boolean.getBoolean("g2xmc.testMarker")) {
+			MarkerClientTest.run(context);
+			return;
+		}
 		TestWorldSave save;
 		InventoryAudit expected;
 		try (var world = context.worldBuilder().adjustSettings(settings -> {
@@ -1574,7 +1578,7 @@ public final class SurvivalClientGameTest implements FabricClientGameTest {
 		context.waitFor(c -> !ClientCombat.isActive() && !MotionView.skillCamera(), 80);
 	}
 
-	private static void closeStation(ClientGameTestContext context) {
+	static void closeStation(ClientGameTestContext context) {
 		context.getInput().pressKey(GLFW.GLFW_KEY_ESCAPE);
 		context.waitForScreen(null);
 		context.waitTicks(4);
@@ -1601,7 +1605,7 @@ public final class SurvivalClientGameTest implements FabricClientGameTest {
 	}
 
 	/** No grants or direct quest calls. Use the generated board and the three actual terminal gifts. */
-	private static void induction(ClientGameTestContext context, TestServerContext server) {
+	static void induction(ClientGameTestContext context, TestServerContext server) {
 		var input = context.getInput();
 		context.runOnClient(c -> { c.options.guiScale().set(1); c.resizeGui(); });
 		input.resizeWindow(854, 480);

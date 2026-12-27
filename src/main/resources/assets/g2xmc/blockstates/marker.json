@@ -1,5 +1,6 @@
 {
-	"variants": {
-		"": { "model": "g2xmc:block/marker" }
-	}
+  "variants": {
+    "lit=true": { "model": "g2xmc:block/marker" },
+    "lit=false": { "model": "g2xmc:block/marker_off" }
+  }
 }

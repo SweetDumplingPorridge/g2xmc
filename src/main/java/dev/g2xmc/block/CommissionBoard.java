@@ -74,7 +74,8 @@ public final class CommissionBoard {
 		SKELETON("骷髅"),
 		SPIDER("蜘蛛"),
 		CREEPER("苦力怕"),
-		ENDERMAN("末影人");
+		ENDERMAN("末影人"),
+		BRUTE("重装");
 
 		private final String display;
 
@@ -536,6 +537,7 @@ public final class CommissionBoard {
 
 	private static String targetOf(LivingEntity entity) {
 		var type = entity.getType();
+		if (type == G2Entities.NECROMORPH_BRUTE) return Target.BRUTE.name();
 		if (type == G2Entities.NECROMORPH) return Target.ZOMBIE.name();
 		if (type == G2Entities.NECROMORPH_SKELETON) return Target.SKELETON.name();
 		if (type == G2Entities.NECROMORPH_SPIDER) return Target.SPIDER.name();

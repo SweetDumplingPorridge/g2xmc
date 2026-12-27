@@ -70,6 +70,15 @@ loom {
 			vmArg "-Dfabric.client.gametest.modid=g2xmc"
 		}
 
+		markerClient {
+			client()
+			name = "Marker encounter and render test"
+			runDir "run/marker-scenes"
+			vmArg "-Dfabric.client.gametest"
+			vmArg "-Dfabric.client.gametest.modid=g2xmc"
+			vmArg "-Dg2xmc.testMarker=true"
+		}
+
 		// Headless GameTest run. `-Dfabric-api.gametest` swaps the dedicated
 		// server main for Fabric's GameTestServer, which exits on its own.
 		gameTest {

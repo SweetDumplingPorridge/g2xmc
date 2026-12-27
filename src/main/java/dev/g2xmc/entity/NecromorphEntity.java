@@ -3,38 +3,46 @@ package dev.g2xmc.entity;
 import java.util.List;
 
 import dev.g2xmc.G2xmc;
+import net.minecraft.network.syncher.EntityDataAccessor;
+import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
-import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.goal.FloatGoal;
 import net.minecraft.world.entity.ai.goal.LookAtPlayerGoal;
-import net.minecraft.world.entity.ai.goal.MeleeAttackGoal;
 import net.minecraft.world.entity.ai.goal.RandomLookAroundGoal;
-import net.minecraft.world.entity.ai.goal.RangedAttackGoal;
 import net.minecraft.world.entity.ai.goal.WaterAvoidingRandomStrollGoal;
 import dev.g2xmc.combat.Downed;
 import net.minecraft.world.entity.ai.goal.target.HurtByTargetGoal;
 import net.minecraft.world.entity.monster.zombie.Zombie;
-import net.minecraft.world.entity.monster.RangedAttackMob;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.entity.projectile.arrow.Arrow;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.phys.Vec3;
 
-/**
- * Necromorph: one entity type, several behavioural variants.
- *
- * <p>Variant and elite flag are stored as entity tags so they persist in NBT
- * without custom serialisation, and a converted skeleton can keep shooting.
- */
-public class NecromorphEntity extends Zombie implements RangedAttackMob, NecromorphMob {
+/** Blade and heavy hosts share vanilla zombie physics and the elite slam. */
+public class NecromorphEntity extends Zombie implements NecromorphMob.Striker {
+	private static final EntityDataAccessor<Long> STRIKE = SynchedEntityData.defineId(NecromorphEntity.class, EntityDataSerializers.LONG);
+
+	@Override
+	protected void defineSynchedData(SynchedEntityData.Builder builder) {
+		super.defineSynchedData(builder);
+		builder.define(STRIKE, -1L);
+	}
+
+	@Override
+	public long strikeStart() {
+		return entityData.get(STRIKE);
+	}
+
+	@Override
+	public void strikeStart(long time) {
+		entityData.set(STRIKE, time);
+	}
+
 	public static final String TAG_ELITE = "g2_elite";
 	public static final String TAG_BOSS = "g2_boss";
 	public static final String TAG_VARIANT_PREFIX = "g2_variant:";
@@ -62,12 +70,19 @@ public class NecromorphEntity extends Zombie implements RangedAttackMob, Necromo
 		// No wide-area NearestAttackableTargetGoal is registered; HurtByTargetGoal stays
 		// so a hit body still retaliates (Zombie.java registers it the same way).
 		this.goalSelector.addGoal(1, new InvestigateNoiseGoal(this));
-		this.goalSelector.addGoal(2, new MeleeAttackGoal(this, 1.0, false));
-		this.goalSelector.addGoal(3, new RangedAttackGoal(this, 1.0, 40, 15.0f));
+		this.goalSelector.addGoal(2, new InfectedStrikeGoal(this,
+				getType() == G2Entities.NECROMORPH_BRUTE ? Variant.BRUTE : Variant.MELEE));
 		this.goalSelector.addGoal(7, new WaterAvoidingRandomStrollGoal(this, 1.0));
 		this.goalSelector.addGoal(8, new LookAtPlayerGoal(this, Player.class, 8.0f));
 		this.goalSelector.addGoal(8, new RandomLookAroundGoal(this));
 		this.targetSelector.addGoal(1, new HurtByTargetGoal(this));
+	}
+
+	@Override
+	public float getVoicePitch() {
+		float pitch = super.getVoicePitch();
+		var body = getType() == G2Entities.NECROMORPH_BRUTE ? Variant.BRUTE : Variant.MELEE;
+		return Necromorphs.isElite(this) ? body.elitePitch(pitch) : pitch;
 	}
 
 	@Override
@@ -87,23 +102,6 @@ public class NecromorphEntity extends Zombie implements RangedAttackMob, Necromo
 	public void releaseTargetGoals() {
 		Necromorphs.stopRunningTargetGoals(this.targetSelector);
 	}
-
-	@Override
-	public void performRangedAttack(LivingEntity target, float power) {
-		if (variant() != Variant.RANGED) {
-			return;
-		}
-		Arrow arrow = new Arrow(this.level(), this, new ItemStack(Items.ARROW), new ItemStack(Items.BOW));
-		double dx = target.getX() - this.getX();
-		double dy = target.getY(0.33) - arrow.getY();
-		double dz = target.getZ() - this.getZ();
-		double horizontal = Math.sqrt(dx * dx + dz * dz);
-		arrow.shoot(dx, dy + horizontal * 0.2, dz, 1.6f, 8.0f);
-		this.level().addFreshEntity(arrow);
-		this.playSound(SoundEvents.SKELETON_SHOOT, 1.0f, 1.0f / (this.getRandom().nextFloat() * 0.4f + 0.8f));
-	}
-
-	// ---- variant / elite stored as tags ----
 
 	public Variant variant() {
 		for (String tag : this.entityTags()) {
@@ -130,7 +128,7 @@ public class NecromorphEntity extends Zombie implements RangedAttackMob, Necromo
 
 	public void setElite(boolean elite) {
 		if (elite) {
-			this.addTag(TAG_ELITE);
+			Necromorphs.markElite(this);
 			this.getAttribute(Attributes.MAX_HEALTH).addOrReplacePermanentModifier(
 					new net.minecraft.world.entity.ai.attributes.AttributeModifier(
 							G2xmc.id("elite/health"), 120.0,
@@ -208,15 +206,6 @@ public class NecromorphEntity extends Zombie implements RangedAttackMob, Necromo
 		// excludes downed players, but this covers the transition tick.
 		Necromorphs.dropDownedTarget(this);
 
-		// Stalker variant blinks behind its target.
-		if (variant() == Variant.STALKER && this.tickCount % 70 == 0) {
-			LivingEntity target = this.getTarget();
-			if (target != null && this.distanceToSqr(target) > 9.0) {
-				Vec3 behind = target.position().subtract(target.getLookAngle().scale(2.0));
-				this.randomTeleport(behind.x, behind.y, behind.z, true);
-			}
-		}
-
 		// Elite slam telegraph: announce a danger zone under the target, then hit it
 		// when the telegraph elapses (handled centrally by DangerZones#tick).
 		if (slamCooldown > 0) {
@@ -265,10 +254,5 @@ public class NecromorphEntity extends Zombie implements RangedAttackMob, Necromo
 			dev.g2xmc.combat.BossBars.remove(this.getUUID());
 		}
 		super.remove(reason);
-	}
-
-	@Override
-	protected void defineSynchedData(SynchedEntityData.Builder builder) {
-		super.defineSynchedData(builder);
 	}
 }

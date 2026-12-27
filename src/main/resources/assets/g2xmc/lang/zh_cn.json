@@ -1,4 +1,10 @@
 {
+	"entity.g2xmc.necromorph": "刃臂尸变体",
+	"entity.g2xmc.necromorph_skeleton": "骨弓尸变体",
+	"entity.g2xmc.necromorph_spider": "跃蛛尸变体",
+	"entity.g2xmc.necromorph_creeper": "囊爆尸变体",
+	"entity.g2xmc.necromorph_enderman": "闪袭尸变体",
+	"entity.g2xmc.necromorph_brute": "重装尸变体",
 	"talent.g2xmc.threat.0": "索敌雷达  ·  50 m  危险度低",
 	"talent.g2xmc.threat.1": "索敌雷达  ·  50 m  危险度中",
 	"talent.g2xmc.threat.2": "索敌雷达  ·  50 m  危险度高",

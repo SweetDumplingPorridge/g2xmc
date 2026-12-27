@@ -15,8 +15,17 @@ import org.jetbrains.annotations.Nullable;
  * Breaking it removes the marker from the active registry via the block entity.
  */
 public class MarkerBlock extends Block implements EntityBlock {
+	public static final net.minecraft.world.level.block.state.properties.BooleanProperty LIT =
+			net.minecraft.world.level.block.state.properties.BlockStateProperties.LIT;
+
+	@Override
+	protected void createBlockStateDefinition(net.minecraft.world.level.block.state.StateDefinition.Builder<Block, BlockState> builder) {
+		builder.add(LIT);
+	}
+
 	public MarkerBlock(Properties properties) {
 		super(properties);
+		registerDefaultState(defaultBlockState().setValue(LIT, true));
 	}
 
 	@Override

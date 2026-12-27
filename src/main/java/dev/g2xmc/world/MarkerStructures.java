@@ -1,7 +1,6 @@
 package dev.g2xmc.world;
 
 import dev.g2xmc.G2xmc;
-import dev.g2xmc.entity.Variant;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.core.Registry;
@@ -13,7 +12,7 @@ import net.minecraft.world.level.levelgen.structure.pools.StructureTemplatePool;
 /**
  * Places a Marker site in an already loaded level. Used by {@code /g2 marker},
  * the dev demo and the GameTests; natural generation goes through the jigsaw
- * structure, which loads the same {@code g2xmc:marker/start} pool.
+ * structure, which loads the same dimension-specific start pool.
  *
  * <p>This builder does not place the template itself: it calls
  * {@link JigsawPlacement#generateJigsaw}, the entry point {@code /place jigsaw}
@@ -30,31 +29,32 @@ public final class MarkerStructures {
 	/** Core piece (depth 0) plus one level of side wings (depth 1). */
 	public static final int MAX_DEPTH = 2;
 
-	private static final String START_POOL = "marker/start";
 	private static final String ANCHOR_JIGSAW = "marker/root";
 
 	private MarkerStructures() {
 	}
 
 	/**
-	 * Builds a Marker at {@code center}, which becomes the bottom block of the pillar.
+	 * Builds a Marker at {@code center}, with the active eye one block above that position.
 	 *
 	 * @return {@code false} when the template, the pool or the anchor jigsaw is missing
 	 */
 	public static boolean build(ServerLevel level, BlockPos center) {
-		if (level.getServer().getStructureManager().get(G2xmc.id("marker/marker")).isEmpty()) {
+		String suffix = level.dimension() == net.minecraft.world.level.Level.NETHER ? "_nether"
+				: level.dimension() == net.minecraft.world.level.Level.END ? "_end" : "";
+		if (level.getServer().getStructureManager().get(G2xmc.id("marker/marker" + suffix)).isEmpty()) {
 			G2xmc.LOGGER.error("structure template g2xmc:marker/marker is missing; /g2 marker is inert");
 			return false;
 		}
 
 		Registry<StructureTemplatePool> pools = level.registryAccess().lookupOrThrow(Registries.TEMPLATE_POOL);
-		Holder<StructureTemplatePool> startPool = pools.get(G2xmc.id(START_POOL)).orElse(null);
+		Holder<StructureTemplatePool> startPool = pools.get(G2xmc.id("marker/start" + suffix)).orElse(null);
 		if (startPool == null) {
 			G2xmc.LOGGER.error("template pool g2xmc:marker/start is missing; /g2 marker is inert");
 			return false;
 		}
 
-		// The core template's anchor jigsaw sits at local (3, 0, 3), the centre of
+		// The core template's anchor jigsaw sits at local (7, 3, 7), the centre of
 		// the platform layer. `StructurePoolElement.getGroundLevelDelta()` is 1 for
 		// single pool elements, and `JigsawPlacement` shifts the piece down by that
 		// delta, so anchoring on the pillar's bottom block leaves the platform
@@ -64,12 +64,7 @@ public final class MarkerStructures {
 			G2xmc.LOGGER.error("jigsaw assembly for g2xmc:marker failed at {}", center);
 			return false;
 		}
-
-		// Natural Markers only wake their guards when a player comes near; the demo
-		// command wants targets immediately.
-		BlockPos base = center.below();
-		NecromorphSpawner.spawn(level, base.offset(-2, 1, -2), Variant.BRUTE, true, false);
-		NecromorphSpawner.spawn(level, base.offset(2, 1, -2), Variant.RANGED, true, false);
+		// MarkerBlockEntity owns the first guard wave for both command and natural sites.
 		return true;
 	}
 }

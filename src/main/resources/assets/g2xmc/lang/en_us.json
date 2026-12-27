@@ -1,4 +1,10 @@
 {
+	"entity.g2xmc.necromorph": "Rift Cleaver",
+	"entity.g2xmc.necromorph_skeleton": "Marrow Archer",
+	"entity.g2xmc.necromorph_spider": "Rift Leaper",
+	"entity.g2xmc.necromorph_creeper": "Blight Sac",
+	"entity.g2xmc.necromorph_enderman": "Rift Stalker",
+	"entity.g2xmc.necromorph_brute": "Rift Bulwark",
 	"talent.g2xmc.threat.0": "Radar  ·  50 m  Low threat",
 	"talent.g2xmc.threat.1": "Radar  ·  50 m  Moderate threat",
 	"talent.g2xmc.threat.2": "Radar  ·  50 m  High threat",

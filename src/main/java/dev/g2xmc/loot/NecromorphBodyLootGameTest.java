@@ -73,12 +73,14 @@ public final class NecromorphBodyLootGameTest {
 					G2Entities.NECROMORPH_SKELETON,
 					G2Entities.NECROMORPH_SPIDER,
 					G2Entities.NECROMORPH_CREEPER,
-					G2Entities.NECROMORPH_ENDERMAN);
+					G2Entities.NECROMORPH_ENDERMAN,
+					G2Entities.NECROMORPH_BRUTE);
 			List<Variant> variants = List.of(
 					Variant.RANGED,
-					Variant.MELEE,
+					Variant.LEAPER,
 					Variant.BOMBER,
-					Variant.STALKER);
+					Variant.STALKER,
+					Variant.BRUTE);
 			long expectedTech = Profiles.get(killer).tech;
 
 			for (int index = 0; index < types.size(); index++) {

@@ -1,7 +1,6 @@
 package dev.g2xmc.block;
 
 import dev.g2xmc.entity.NecromorphMob;
-import dev.g2xmc.entity.Variant;
 import dev.g2xmc.world.NecromorphSpawner;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
@@ -73,9 +72,7 @@ public class NecromorphSpawnerBlockEntity extends BlockEntity {
 		if (server.getEntitiesOfClass(Mob.class, area, mob -> mob instanceof NecromorphMob).size() >= CAP) {
 			return;
 		}
-		BlockPos spawn = NecromorphSpawner.surfaceNear(server, this.worldPosition, 2, 6, server.getRandom());
-		Variant variant = server.getRandom().nextBoolean() ? Variant.RANGED : Variant.MELEE;
-		NecromorphSpawner.spawn(server, spawn, variant, false, false);
+		NecromorphSpawner.placeNear(server, worldPosition, 2, 6, NecromorphSpawner.draw(server.getRandom()), false, false);
 		this.setChanged();
 	}
 

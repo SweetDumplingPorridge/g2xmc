@@ -56,6 +56,13 @@ public final class SummonClock {
 		return false;
 	}
 
+	public int ticksUntilNextSecond() { return ticksUntilNextSecond; }
+
+	public void restore(int remainingSeconds, int subsecond) {
+		reset(remainingSeconds);
+		ticksUntilNextSecond = Math.clamp(subsecond, 1, TICKS_PER_SECOND);
+	}
+
 	public int seconds() {
 		return this.seconds;
 	}

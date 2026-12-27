@@ -16,7 +16,7 @@ public final class NecromorphVariants {
 			return new Profile(Variant.RANGED, 0.7, 1.0, 0.9);
 		}
 		if (type == EntityTypes.SPIDER || type == EntityTypes.CAVE_SPIDER) {
-			return new Profile(Variant.MELEE, 0.7, 1.0, 1.15);
+			return new Profile(Variant.LEAPER, 0.7, 1.0, 1.15);
 		}
 		if (type == EntityTypes.CREEPER) {
 			return new Profile(Variant.BOMBER, 0.7, 1.2, 1.0);
@@ -44,6 +44,7 @@ public final class NecromorphVariants {
 		if (source == EntityTypes.ENDERMAN) {
 			return G2Entities.NECROMORPH_ENDERMAN;
 		}
+		if (source == EntityTypes.RAVAGER || source == EntityTypes.IRON_GOLEM) return G2Entities.NECROMORPH_BRUTE;
 		return G2Entities.NECROMORPH;
 	}
 

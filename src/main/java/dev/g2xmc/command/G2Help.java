@@ -126,10 +126,11 @@ final class G2Help {
 
 	private static int debug(CommandSourceStack source) {
 		example(source, "spawn", "在 X 正方向 2 格生成近战尸变体");
+		example(source, "spawn brute elite", "指定类型 melee / ranged / leaper / bomber / stalker / brute，末尾可加 elite");
 		example(source, "locate", "查找最近的神印结构");
 		example(source, "noise", "查看最近一次噪音");
 		example(source, "noise history", "查看最近 32 条噪音");
-		example(source, "marker", "原地生成神印，会覆盖地形");
+		example(source, "marker", "南侧 16 格生成神印，会覆盖地形");
 		example(source, "convert", "重击附近 6 格内的生物，可能杀死友方");
 		page(source, "camp", "随时切换角色的测试开关");
 		return 1;

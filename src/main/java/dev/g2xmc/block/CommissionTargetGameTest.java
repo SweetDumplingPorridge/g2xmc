@@ -197,8 +197,8 @@ public final class CommissionTargetGameTest {
 
 		helper.assertTrue(CommissionBoard.Kind.values().length == 6,
 				"all six commission kinds must remain available");
-		helper.assertTrue(CommissionBoard.Target.values().length == 5,
-				"target commissions must offer the five required body types");
+		helper.assertTrue(CommissionBoard.Target.values().length == 6,
+				"target commissions must offer the six required body types");
 		Set<CommissionBoard.Kind> displayed = EnumSet.noneOf(CommissionBoard.Kind.class);
 		for (CommissionBoard.Kind kind : CommissionBoard.Kind.values()) {
 			helper.assertTrue(!kind.display().isBlank(), "kind label must not be blank: " + kind);
@@ -245,6 +245,36 @@ public final class CommissionTargetGameTest {
 				"SELL must cap at the required count");
 		helper.assertTrue(profile.credits == 0L,
 				"progress events must not issue credits");
+		helper.succeed();
+	}
+
+	@GameTest(maxTicks = 60)
+	public void realBodiesAdvanceOnlyTheirOwnHunt(GameTestHelper helper) {
+		var player = helper.makeMockServerPlayerInLevel();
+		var state = CommissionBoard.state(player);
+		var types = List.of(dev.g2xmc.entity.G2Entities.NECROMORPH, dev.g2xmc.entity.G2Entities.NECROMORPH_SKELETON,
+				dev.g2xmc.entity.G2Entities.NECROMORPH_SPIDER, dev.g2xmc.entity.G2Entities.NECROMORPH_CREEPER,
+				dev.g2xmc.entity.G2Entities.NECROMORPH_ENDERMAN, dev.g2xmc.entity.G2Entities.NECROMORPH_BRUTE);
+		var targets = List.of("ZOMBIE", "SKELETON", "SPIDER", "CREEPER", "ENDERMAN", "BRUTE");
+		var why = net.minecraft.world.entity.EntitySpawnReason.EVENT;
+		for (int i = 0; i < types.size(); i++) {
+			state.entries = new ArrayList<>(List.of(new CommissionBoard.Entry(CommissionBoard.Kind.KILL_TARGET,
+					targets.get(i), 4, 0, 300L, 30L, 200.0, false)));
+			for (var vanilla : List.of(net.minecraft.world.entity.EntityTypes.ZOMBIE,
+					net.minecraft.world.entity.EntityTypes.RAVAGER, net.minecraft.world.entity.EntityTypes.SKELETON)) {
+				var mob = vanilla.create(helper.getLevel(), why);
+				CommissionBoard.onKill(player, mob);
+				mob.discard();
+			}
+			helper.assertTrue(state.entries.getFirst().progress() == 0, "vanilla kill advanced " + targets.get(i));
+			for (int j = 0; j < types.size(); j++) {
+				var mob = types.get(j).create(helper.getLevel(), why);
+				CommissionBoard.onKill(player, mob);
+				mob.discard();
+				helper.assertTrue(state.entries.getFirst().progress() == (j < i ? 0 : 1),
+						"wrong credit for " + targets.get(j) + " on " + targets.get(i));
+			}
+		}
 		helper.succeed();
 	}
 
