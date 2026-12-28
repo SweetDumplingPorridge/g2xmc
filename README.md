@@ -1,4 +1,4 @@
-# G2 Depart × Minecraft
+# 射命丸文的寂静的麦块 G2 Depart × Minecraft
 
 [![Build](https://github.com/SweetDumplingPorridge/g2xmc/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/SweetDumplingPorridge/g2xmc/actions/workflows/build.yml)
 [![GameTest](https://github.com/SweetDumplingPorridge/g2xmc/actions/workflows/gametest.yml/badge.svg?branch=main)](https://github.com/SweetDumplingPorridge/g2xmc/actions/workflows/gametest.yml)
