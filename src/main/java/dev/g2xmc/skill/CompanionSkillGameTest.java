@@ -64,7 +64,11 @@ public final class CompanionSkillGameTest {
 				SkillTimers.begin(p,id,g,0);
 				float before = mob.getHealth();
 				h.assertTrue(ai.decide(mob,List.of(mob),1,0) && ai.action().equals(g), "G rank " + rank);
-				for (int i=0;i<60 && ai.busy();i++) ai.tick(mob,List.of(mob));
+				int duration = id.equals("mmj") ? MmjKit.chargeTicks(rank) : ResKit.castDuration(true);
+				for (int i=0; i<duration; i++) {
+					h.assertTrue(ai.busy(), "early finish " + i + "/" + duration);
+					ai.tick(mob,List.of(mob));
+				}
 				h.assertTrue(mob.getHealth() < before && !ai.busy(), "hit and finish " + rank);
 				h.assertTrue(!ai.decide(mob,List.of(mob),1,0) && SkillTimers.remaining(p,g) == 0
 						&& SkillTimers.remaining(p,id,g) > 0, "caster cooldown");
@@ -162,6 +166,50 @@ public final class CompanionSkillGameTest {
 			for (int i=0;i<20;i++) level.tickNonPassenger(unit);
 			h.assertTrue(!ai.busy() && !Downed.isDowned(p) && mob.getHealth() == hp && SkillTimers.remaining(p,id,g)>0,
 					"rescue preempts long cast");
+		});
+	}
+
+	@GameTest
+	public void sameCharacterDoesNotShareEnemiesCooldownOrRescue(GameTestHelper h) {
+		CompanionGameTest.station(h, "FirstGuard", (p, pos, menu) -> {
+			var other = dev.g2xmc.gametest.MockConnection.named(h, "OtherGuard");
+			try {
+				other.setPos(p.getX()+1, p.getY(), p.getZ());
+				int guard = MemberStationMenu.button("mmj", 0);
+				h.assertTrue(menu.clickMenuButton(p, guard) && MemberStationMenu.open(other, pos)
+						&& other.containerMenu.clickMenuButton(other, guard), "both owners deploy guards");
+				var first = FieldCompanion.active(p);
+				var second = FieldCompanion.active(other);
+				String q = "mmj_active";
+				for (var owner : List.of(p, other)) {
+					Profiles.get(owner).campVisited = true;
+					Profiles.get(owner).of("mmj").skills.put(q, 1);
+				}
+				var enemy = dev.g2xmc.world.NecromorphSpawner.spawn(h.getLevel(), h.absolutePos(new BlockPos(4,2,6)),
+						dev.g2xmc.entity.Variant.MELEE, false, false);
+				var distant = dev.g2xmc.world.NecromorphSpawner.spawn(h.getLevel(), h.absolutePos(new BlockPos(6,2,6)),
+						dev.g2xmc.entity.Variant.MELEE, false, false);
+				first.setPos(enemy.getX(), enemy.getY(), enemy.getZ()-2);
+				second.setPos(distant.getX(), distant.getY(), distant.getZ()-2);
+				HearingController.retaliate(enemy, p);
+				HearingController.retaliate(distant, other);
+				h.assertTrue(first.mayHarm(enemy) && !first.mayHarm(distant) && second.mayHarm(distant)
+						&& !second.mayHarm(enemy) && !second.mayHarm(first) && !second.mayHarm(p), "independent threats");
+				h.assertTrue(first.skills().decide(enemy, List.of(enemy), 0, 1), "first guard");
+				h.assertTrue(SkillTimers.remaining(p, "mmj", q) > 0 && SkillTimers.remaining(other, "mmj", q) == 0
+						&& !second.skills().busy(), "independent timers");
+				h.assertTrue(second.skills().decide(distant, List.of(distant), 0, 1), "second guard");
+				Downed.enter(p);
+				h.assertTrue(first.rescuing() && !second.rescuing() && second.skills().busy(), "only first interrupts");
+				for (int i=0; i<20; i++) h.getLevel().tickNonPassenger(first);
+				h.assertTrue(!Downed.isDowned(p) && second.skills().busy(), "only owner revived");
+			} finally {
+				Downed.clear(other.getUUID());
+				FieldCompanion.recall(other);
+				other.closeContainer();
+				other.disconnect();
+				h.getLevel().getServer().getPlayerList().remove(other);
+			}
 		});
 	}
 }
