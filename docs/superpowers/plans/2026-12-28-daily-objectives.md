@@ -1,5 +1,7 @@
 # 日常委托与野外目标实施计划
 
+
+**2026-12-29 进度**　D、E 已实现。D 在同一次提交切换报价、计量和发放，避免新旧单位混用。现场交互、开箱和重放检查集中在 `block/CommissionSiteGameTest`。未勾项中仍有未逐项完成的组合验证，详见[联合记录](2026-12-28-next-field-loop.md#开发包验收记录)。
 > [总计划 D、E](2026-12-28-next-field-loop.md) · 依据[负责人决定](2026-12-28-next-field-loop.md#这轮已经定下来的规则)和[现有任务板](../../工作站使用说明.md#每日委托)。实施用 `executing-plans`，逐项记录复现与结果。
 
 **目标**　让玩家能从任务板选择 12 条有真实终点的日常，在交易、战斗和探索中看到准确进度，达标后收到一次完整报酬。
@@ -99,10 +101,10 @@ D213 对 4101、4401 的目标说明与原作任务正文不符，4201、4301 �
 
 ### D1　先让任务板只开能完成的委托
 
-- [ ] 在 `block/CommissionBoardGameTest.java`、`block/CommissionDayGameTest.java`、`block/CommissionTalentGameTest.java` 和 `block/CommissionBoardBoundaryGameTest.java` 先写候选约束。测 1、14、15、19、20、29、30、40、50 级，天赋 #35 的 0 至 3 级，无地点、只有一个地点、候选不足、跨日已有 6 条执行中。跑 `.\gradlew.bat runGameTest`，基线会出现精英替代任务或件数任务。
-- [ ] 在 `src/main/resources/data/g2xmc/gameplay/workstation_rules.json` 与 `data/WorkstationRules.java` 放入允许上线的逐条定义。D 先开 45、48、49 三组九条，E 再加三条真实现场任务。17 个预留编号仅留在本文清单和排除测试。加载时检查 ID、等级、正目标量、奖励档长度、非负金额、合法种类。未识别定义不能退成默认击杀。
-- [ ] 调整 `CommissionBoard.Entry/State` 及其编解码。按玩家保留任务 ID、当次实例、接取状态、目标量、进度、锁定的奖励和可选的地点数据。不得用标题、数组下标或当前角色当作任务身份。保留菜单版本和权限检查。旧版替代项无需跨版迁移，当前版存档必须完整往返。
-- [ ] 重写 `fill/replacement/offer` 为有限候选表抽样。先选不同任务类型，再选不同 ID 或不同真实地点。每天不重复同一 ID 与同一目标的组合。新等级解锁按正常刷新时点生效，不能悄悄改掉已接报价。相同目标换序、换随机种子、仅改内部实例号都不收重掷费。没合法地点时不凑双倍假任务，显示实际条数和缺少目标的提示。调整 `size/row/entryIndexFor` 与 `workstation/WorkstationMenu.java`、客户端 `screen/DailyBoardView.java` 中固定重掷位置和空行逻辑，确保不足三条也能交互。
+- [x] 在 `block/CommissionBoardGameTest.java`、`block/CommissionDayGameTest.java`、`block/CommissionTalentGameTest.java` 和 `block/CommissionBoardBoundaryGameTest.java` 先写候选约束。测 1、14、15、19、20、29、30、40、50 级，天赋 #35 的 0 至 3 级，无地点、只有一个地点、候选不足、跨日已有 6 条执行中。跑 `.\gradlew.bat runGameTest`，基线会出现精英替代任务或件数任务。
+- [x] 在 `src/main/resources/data/g2xmc/gameplay/workstation_rules.json` 与 `data/WorkstationRules.java` 放入允许上线的逐条定义。D 先开 45、48、49 三组九条，E 再加三条真实现场任务。17 个预留编号仅留在本文清单和排除测试。加载时检查 ID、等级、正目标量、奖励档长度、非负金额、合法种类。未识别定义不能退成默认击杀。
+- [x] 调整 `CommissionBoard.Entry/State` 及其编解码。按玩家保留任务 ID、当次实例、接取状态、目标量、进度、锁定的奖励和可选的地点数据。不得用标题、数组下标或当前角色当作任务身份。保留菜单版本和权限检查。旧版替代项无需跨版迁移，当前版存档必须完整往返。
+- [x] 重写 `fill/replacement/offer` 为有限候选表抽样。先选不同任务类型，再选不同 ID 或不同真实地点。每天不重复同一 ID 与同一目标的组合。新等级解锁按正常刷新时点生效，不能悄悄改掉已接报价。相同目标换序、换随机种子、仅改内部实例号都不收重掷费。没合法地点时不凑双倍假任务，显示实际条数和缺少目标的提示。调整 `size/row/entryIndexFor` 与 `workstation/WorkstationMenu.java`、客户端 `screen/DailyBoardView.java` 中固定重掷位置和空行逻辑，确保不足三条也能交互。
 
 | 条件 | 1～14 级 | 15～19 级 | 20～29 级 | 30 级起 |
 | --- | --- | --- | --- | --- |
@@ -115,10 +117,10 @@ D213 对 4101、4401 的目标说明与原作任务正文不符，4201、4301 �
 
 ### D2　进度只来自真实行为
 
-- [ ] 先在 `block/CommissionProgressGameTest.java`、`block/CreditCommissionGameTest.java` 和 `block/CommissionTargetGameTest.java` 重现两种错误。相同件数不同单价的进度相同，以及随意击杀或开箱就能代替指定任务。保留原测试对余额、来源、防重复与拒绝输入的断言。
-- [ ] `loot/CreditDrops.java` 继续正常给击杀与开箱信用点，移除它们充当任务进度的调用。删去旧 `KILL_ENEMY/LOOT_CREDITS/KILL_TARGET/ELITE` 替代逻辑、提示与旧报价参数。在 `event/G2Events.java` 的唯一死亡归属点推进 4501～4503。玩家或其合法队员击杀计一次，卸载、自然清理、杀死原版怪、无主环境死亡都不算。队员击杀不触发玩家个人击杀天赋。
-- [ ] 单独配置任务可计入的尸变体类型。`loot/NecromorphLoot.tierOf` 将普通敌人统一归为 SMALL，该值用于掉落。首轮 MC 建议计入刃臂、骨弓、囊爆、重装、闪袭，排除跃蛛。按 `entity/G2Entities.java` 和 `entity/Variant.java` 的实体种类明确列出，精英修饰符不改变体型。不修改掉落表。确认 6 种普通和精英各自的进度与多段击杀去重。
-- [ ] 用 `CommissionBoard.progress(ServerPlayer, Kind, long)` 接受成功入账的值。替换下列七个旧计数点，不能在请求和成交两个阶段都提交。`player/Economy.add` 返回新余额且可能饱和。以成功提交后的余额减提交前余额为准，已预检不会溢出的路径可直接取实际付款额。不要全局监听钱包增加，避免任务发奖、领补给、退弹、退款或别的玩法反过来推进委托。
+- [x] 先在 `block/CommissionProgressGameTest.java`、`block/CreditCommissionGameTest.java` 和 `block/CommissionTargetGameTest.java` 重现两种错误。相同件数不同单价的进度相同，以及随意击杀或开箱就能代替指定任务。保留原测试对余额、来源、防重复与拒绝输入的断言。
+- [x] `loot/CreditDrops.java` 继续正常给击杀与开箱信用点，移除它们充当任务进度的调用。删去旧 `KILL_ENEMY/LOOT_CREDITS/KILL_TARGET/ELITE` 替代逻辑、提示与旧报价参数。在 `event/G2Events.java` 的唯一死亡归属点推进 4501～4503。玩家或其合法队员击杀计一次，卸载、自然清理、杀死原版怪、无主环境死亡都不算。队员击杀不触发玩家个人击杀天赋。
+- [x] 单独配置任务可计入的尸变体类型。`loot/NecromorphLoot.tierOf` 将普通敌人统一归为 SMALL，该值用于掉落。首轮 MC 建议计入刃臂、骨弓、囊爆、重装、闪袭，排除跃蛛。按 `entity/G2Entities.java` 和 `entity/Variant.java` 的实体种类明确列出，精英修饰符不改变体型。不修改掉落表。确认 6 种普通和精英各自的进度与多段击杀去重。
+- [x] 用 `CommissionBoard.progress(ServerPlayer, Kind, long)` 接受成功入账的值。替换下列七个旧计数点，不能在请求和成交两个阶段都提交。`player/Economy.add` 返回新余额且可能饱和。以成功提交后的余额减提交前余额为准，已预检不会溢出的路径可直接取实际付款额。不要全局监听钱包增加，避免任务发奖、领补给、退弹、退款或别的玩法反过来推进委托。
 
 | 文件与基线位置 | 原计数 | 改用的数据 |
 | --- | --- | --- |
@@ -135,25 +137,25 @@ static int advance(int current, int required, long credited) {
 }
 ```
 
-- [ ] 给 `src/test/java/dev/g2xmc/block/CommissionAmountTest.java` 加边界断言。`advance(0, 2000, 75) == 75`，`advance(75, 2000, 450) == 525`，`advance(3999, 4000, Long.MAX_VALUE) == 4000`，负数不动。再用真实堆叠、加成、折价、批量、失败、退款、重复回执、钱包上限、回放跨日验证进度与账面净到账一致。一笔只更新每条已接且匹配的任务一次。未接不计。
-- [ ] D1 与 D2 共用一版任务定义。先在本地一起跑通九条，再提交 `feat: replace proxy commissions with verified kill and trade objectives`。在 D3 完成前不作为玩家试玩包。
+- [x] 给 `src/test/java/dev/g2xmc/block/CommissionAmountTest.java` 加边界断言。`advance(0, 2000, 75) == 75`，`advance(75, 2000, 450) == 525`，`advance(3999, 4000, Long.MAX_VALUE) == 4000`，负数不动。再用真实堆叠、加成、折价、批量、失败、退款、重复回执、钱包上限、回放跨日验证进度与账面净到账一致。一笔只更新每条已接且匹配的任务一次。未接不计。
+- [x] D1 与 D2 共用一版任务定义。先在本地一起跑通九条，再提交 `feat: replace proxy commissions with verified kill and trade objectives`。在 D3 完成前不作为玩家试玩包。
 
 ### D3　按报价发放完整报酬
 
-- [ ] 在 `block/CommissionBoardBoundaryGameTest.java` 验证现有 `Entry` 无法携带原料或物品。新增报酬档、物品池、确定性抽取结果和完整状态往返断言。按上表逐行对账。选定档位后不能靠重进、升降级、切角或换营地重抽。
-- [ ] `CommissionBoard.apply/flush` 在刻末先核三种余额、经验和当日第三条奖励。金额用 `long`，先校验全部可入账再统一提交。超上限保留待结算，不先发半笔。完成回执先锁定本次实例，避免升级引起的刷新重复发放。普通收入与委托奖励来源分离。
-- [ ] 用 `equipment/GearFactory.java` 与合法装备池生成实际奖励，参照 `workstation/Induction.java` 的满包策略。货币成功后物品放不下时只暂存剩余实物及其组件，不重建词条，不把物品丢地上。暂存独立于次日清行，重开板或腾空重试不再扣名额、不再给货币。显示剩余件数。清空、领取和重连后核对数量、品质、名称及组件。
-- [ ] 更新 `workstation/WorkstationActions.java`、`net/DailyTracker.java` 和 `screen/DailyBoardView.java`，显示实际单位、门槛、进度、分项奖励与待结算原因。避免同名多档无法分辨。跑 `.\gradlew.bat test --tests "*CommissionAmountTest"`、构建和 GameTest。确认 3 条临界、6 条满额、7 条拒绝、失败重试与每条独立报价。提交 `feat: settle daily payouts and retain undelivered equipment`。
+- [x] 在 `block/CommissionBoardBoundaryGameTest.java` 验证现有 `Entry` 无法携带原料或物品。新增报酬档、物品池、确定性抽取结果和完整状态往返断言。按上表逐行对账。选定档位后不能靠重进、升降级、切角或换营地重抽。
+- [x] `CommissionBoard.apply/flush` 在刻末先核三种余额、经验和当日第三条奖励。金额用 `long`，先校验全部可入账再统一提交。超上限保留待结算，不先发半笔。完成回执先锁定本次实例，避免升级引起的刷新重复发放。普通收入与委托奖励来源分离。
+- [x] 用 `equipment/GearFactory.java` 与合法装备池生成实际奖励，参照 `workstation/Induction.java` 的满包策略。货币成功后物品放不下时只暂存剩余实物及其组件，不重建词条，不把物品丢地上。暂存独立于次日清行，重开板或腾空重试不再扣名额、不再给货币。显示剩余件数。清空、领取和重连后核对数量、品质、名称及组件。
+- [x] 更新 `workstation/WorkstationActions.java`、`net/DailyTracker.java` 和 `screen/DailyBoardView.java`，显示实际单位、门槛、进度、分项奖励与待结算原因。避免同名多档无法分辨。跑 `.\gradlew.bat test --tests "*CommissionAmountTest"`、构建和 GameTest。确认 3 条临界、6 条满额、7 条拒绝、失败重试与每条独立报价。提交 `feat: settle daily payouts and retain undelivered equipment`。
 
 ## 批次 E
 
 ### E1　只给出有真实目的地的任务
 
-- [ ] 先让 `gametest/FieldSiteStructuresGameTest.java` 覆盖旋转后的补给营和侵染巢。新增 `block/CommissionSiteGameTest.java`，测试一处合法目标、同坐标另一维度、玩家仿建、首营、已拆目标、未载入区块和第三人抢先完成。基线尚无位置与任务状态的关联。
-- [ ] 根据[现有结构生成器](../../../tools/structures/gen_field_sites.py)建立一小份地点记录。自然补给营核心有箱子、单垛和堆叠草垛，侵染巢核心有三处刷怪笼。以真实结构起点和朝向记录位置，不要求重新生成地图。仅在玩家实际探索、加载结构后识别现场，按玩家、维度和结构起点留下有限的已知候选。排除首营和玩家放置的仿制方块。需要敌人的委托避开已激活营地的安全区。标记补给点仍可在已激活的自然营地进行。
-- [ ] 新建 `block/CommissionSites.java`。拟议的 `record Site(GlobalPos origin, List<BlockPos> targets)` 只记录已确认地点与最多三处目标，进度单独留在任务实例。结构加载时查一次所属起点与实际位置，开板只用已知记录，交互时核验玩家、任务、版本、距离、视线、维度和现场。不能在开板或每刻同步搜索全图、强行加载远端区块或提前生成箱子战利品。
-- [ ] `workstation/WorkstationMenu.java`、`net/DailyTracker.java`、客户端 `screen/DailyBoardView.java` 与 `hud/FieldCompass.java` 显示任务名称、目的维度、方向、距离和剩余数。只有接任务的本人获得指引。切维度显示原目标维度，返回后恢复。营地指南针的激活与探索切换照旧，不用它的切换键充当标记键。
-- [ ] 已记录地点卸载时保留进度，不判定任务完成或目标损毁。确认目标已毁或被其他人清除时，先尝试免费换同类可用地点，保留任务、报酬和有效进度。找不到时提示原因，可立即免费解除并释放名额，不能自动领奖。替换时不复用已经标过的点。跑 GameTest 后提交 `feat: bind accepted commissions to verified field sites`。
+- [x] 先让 `gametest/FieldSiteStructuresGameTest.java` 覆盖旋转后的补给营和侵染巢。新增 `block/CommissionSiteGameTest.java`，测试一处合法目标、同坐标另一维度、玩家仿建、首营、已拆目标、未载入区块和第三人抢先完成。基线尚无位置与任务状态的关联。
+- [x] 根据[现有结构生成器](../../../tools/structures/gen_field_sites.py)建立一小份地点记录。自然补给营核心有箱子、单垛和堆叠草垛，侵染巢核心有三处刷怪笼。以真实结构起点和朝向记录位置，不要求重新生成地图。仅在玩家实际探索、加载结构后识别现场，按玩家、维度和结构起点留下有限的已知候选。排除首营和玩家放置的仿制方块。需要敌人的委托避开已激活营地的安全区。标记补给点仍可在已激活的自然营地进行。
+- [x] 新建 `block/CommissionSites.java`。拟议的 `record Site(GlobalPos origin, List<BlockPos> targets)` 只记录已确认地点与最多三处目标，进度单独留在任务实例。结构加载时查一次所属起点与实际位置，开板只用已知记录，交互时核验玩家、任务、版本、距离、视线、维度和现场。不能在开板或每刻同步搜索全图、强行加载远端区块或提前生成箱子战利品。
+- [x] `workstation/WorkstationMenu.java`、`net/DailyTracker.java`、客户端 `screen/DailyBoardView.java` 与 `hud/FieldCompass.java` 显示任务名称、目的维度、方向、距离和剩余数。只有接任务的本人获得指引。切维度显示原目标维度，返回后恢复。营地指南针的激活与探索切换照旧，不用它的切换键充当标记键。
+- [x] 已记录地点卸载时保留进度，不判定任务完成或目标损毁。确认目标已毁或被其他人清除时，先尝试免费换同类可用地点，保留任务、报酬和有效进度。找不到时提示原因，可立即免费解除并释放名额，不能自动领奖。替换时不复用已经标过的点。跑 GameTest 后提交 `feat: bind accepted commissions to verified field sites`。
 
 ### E2　逐项接通现场目标
 
@@ -165,13 +167,13 @@ static int advance(int current, int required, long credited) {
 | 4201 NST 指数富集 | 20 级起，找到标出的侵染巢异常源，击毁指定的那一座模组刷怪笼 | 在 `block/NecromorphSpawnerBlockEntity.strike` 成功摧毁后或正常合法拆除后校验实际操作者和实例。两入口去重 | 打掉旁边另一座、只造成伤害、摧毁原版刷怪笼、杀精英或他人先拆均不结算 |
 | 4401 标记贵重资源点 | 按指引分别标记同一补给营的箱子、单垛和堆叠草垛 | 任务内的三个位分别记录成功标记，达 3 个不同点结算。按结构局部位置映射，转向后仍能找到 | 重复触碰同一点、对同一堆不同方块连点、自己放置、伪造坐标不能多算 |
 
-- [ ] 在 `combat/CombatInteractionLock.java`、`combat/CombatInteractionPolicy.java` 和任务控制部分只给已接任务的合法目标一个窄交互入口。建议收枪后潜行空手右键现场目标，显示对应提示。普通右键仍能开箱，持枪瞄准照常。先与当前键位和服务端碰撞校验做实测，不能放开一般方块破坏或战斗中的全部物品使用。
+- [x] 在 `combat/CombatInteractionLock.java`、`combat/CombatInteractionPolicy.java` 和任务控制部分只给已接任务的合法目标一个窄交互入口。建议收枪后潜行空手右键现场目标，显示对应提示。普通右键仍能开箱，持枪瞄准照常。先与当前键位和服务端碰撞校验做实测，不能放开一般方块破坏或战斗中的全部物品使用。
 - [ ] 用 `loot/FieldSiteChestSearchGameTest.java` 证明勘察、标记不触发 `loot/ArmoryFinds.java` 的搜刮、枪械或信用点收益，正常搜刮仍只发一次。用 `CommissionSiteGameTest` 测正常开箱后标记、同名任务两处地点、两人同地点、多次点按、接单前动作不追溯、换人和过夜保留 2/3、旧地图回执不得推进新目标。
-- [ ] 面向玩家说明三个真实操作。候选不足时写明“探索新的补给营或侵染巢后可获得更多委托”。复查 `guide/GuideContents.java`、[工作站说明](../../工作站使用说明.md)、[项目计划](../../PLAN.md)和[决策记录](../../../DECISIONS.md)，将 D213 被取代的目标与保留的结算规则分开。跑构建、GameTest 和隔离客户端，提交 `feat: add supply checks anomaly clearance and resource marking`。
+- [x] 面向玩家说明三个真实操作。候选不足时写明“探索新的补给营或侵染巢后可获得更多委托”。复查 `guide/GuideContents.java`、[工作站说明](../../工作站使用说明.md)、[项目计划](../../PLAN.md)和[决策记录](../../../DECISIONS.md)，将 D213 被取代的目标与保留的结算规则分开。跑构建、GameTest 和隔离客户端，提交 `feat: add supply checks anomaly clearance and resource marking`。
 
 ## 联合验收
 
-- [ ] **候选与奖励**　在隔离 GameTest 中用可重复种子覆盖完整 12 条、18 档奖励。验证 29 个 ID 恰好分入 12 个可用与 17 个保留，后者即使满级、重掷、切人或跨日也从不出现。人工构造满背包及余额上限，连续重进两次核账。
+- [x] **候选与奖励**　在隔离 GameTest 中用可重复种子覆盖完整 12 条、18 档奖励。验证 29 个 ID 恰好分入 12 个可用与 17 个保留，后者即使满级、重掷、切人或跨日也从不出现。人工构造满背包及余额上限，连续重进两次核账。
 - [ ] **队员和任务**　同一个档案派遣队员，主人切枪、切弹、隐藏、交战、倒地、再倒地。让队员补掉最后一个中大型目标。任务只加一，原料、备弹不变，日常数量与科研点不读队员的 #35。重登后角色冷却与任务进度仍在。
 - [ ] **无作弊路线**　隔离客户端新建启用结构的生存档。走首营引导、派出一人、接一条交易或清剿、探索自然补给营和侵染巢、回板接可用的现场委托、前往现场，过夜后重进再完成。记录种子、发现时间、第一条委托用时、路程、任务板可选数、物资收支和失败点。把定点刷怪、等级与奖励边界验证放在独立场景，不冒充全程自然游玩。
 - [ ] **性能与范围**　对照空闲、两名玩家同时跟踪、未加载目标和出入维度。没有在场任务时不查周围敌人，任务状态不变时不重复发追踪包。记录加载区块数、查询次数和服务端刻耗时。分别列出未覆盖的实机与联机场景。

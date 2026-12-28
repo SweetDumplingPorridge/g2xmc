@@ -1940,6 +1940,17 @@ public final class SurvivalClientGameTest implements FabricClientGameTest {
 			context.takeScreenshot("camp-found");
 			var signal = context.computeOnClient(c -> SignalCompassClient.currentFor(c));
 			visitNaturalCamp(context, server, new BlockPos(signal.x(), signal.y(), signal.z()), board);
+			markUnderAwning(context, server, 1);
+			server.runOnServer(game -> {
+				var clock = game.overworld().registryAccess().get(net.minecraft.world.clock.WorldClocks.OVERWORLD).orElseThrow();
+				game.clockManager().addTicks(clock, 24000);
+				dev.g2xmc.event.G2Events.tickCommissions(game);
+			});
+		}
+		try (var resumed = save.open()) {
+			context.waitFor(c -> c.player != null && c.gui.screen() == null, 1000);
+			context.waitTicks(20);
+			markUnderAwning(context, resumed.getServer(), 0);
 		}
 	}
 
@@ -2006,5 +2017,47 @@ public final class SurvivalClientGameTest implements FabricClientGameTest {
 		} finally {
 			keys.releaseKey(GLFW.GLFW_KEY_LEFT_SHIFT);
 		}
+	}
+
+	private static void markUnderAwning(ClientGameTestContext context, TestServerContext server, int part) {
+		var target = server.computeOnServer(game -> {
+			var p = game.getPlayerList().getPlayers().getFirst();
+			var site = dev.g2xmc.block.CommissionSiteGameTest.remainingMark(p, part);
+			var feet = site.feet();
+			p.teleportTo(feet.getX()+.5, feet.getY(), feet.getZ()+.5);
+			return site;
+		});
+		var pos = target.block();
+		context.waitFor(c -> c.player.blockPosition().equals(target.feet())
+				&& c.level.getBlockState(pos).is(part == 1 ? Blocks.HAY_BLOCK : Blocks.CHEST), 120);
+		var input = context.getInput();
+		input.pressKey(GLFW.GLFW_KEY_9);
+		input.holdKey(GLFW.GLFW_KEY_LEFT_SHIFT);
+		try {
+			context.waitTicks(6);
+			input.lookAt(pos);
+			context.waitTicks(6);
+			useBlock(context, pos, Direction.UP);
+			if (!context.computeOnClient(c -> c.gui.screen() == null))
+				throw new AssertionError("mark opened a container");
+		} finally {
+			input.releaseKey(GLFW.GLFW_KEY_LEFT_SHIFT);
+		}
+		if (part == 1) {
+			server.runOnServer(game -> dev.g2xmc.block.CommissionSiteGameTest.remainingMark(
+					game.getPlayerList().getPlayers().getFirst(), 0));
+			return;
+		}
+		server.waitFor(game -> dev.g2xmc.block.CommissionBoard.paid(game.getPlayerList().getPlayers().getFirst()) == 1, 100);
+		context.waitTicks(8);
+		useBlock(context, pos, Direction.UP);
+		context.waitFor(c -> c.player.containerMenu instanceof net.minecraft.world.inventory.ChestMenu, 80);
+		context.takeScreenshot("daily-site-reloaded-chest");
+		server.runOnServer(game -> {
+			var player = game.getPlayerList().getPlayers().getFirst();
+			if (dev.g2xmc.block.CommissionBoard.paid(player) != 1 || !game.overworld().getBlockState(pos.above(2))
+					.is(Blocks.WOOL.red())) throw new AssertionError("expected one paid job and an intact canopy");
+			dev.g2xmc.G2xmc.LOGGER.info("FIELD 4401 saved at 2/3, paid once on reload, opened chest under wool at {}", pos);
+		});
 	}
 }

@@ -332,4 +332,16 @@ public final class CommissionSiteGameTest {
 		return CommissionBoard.state(p).entries.stream().filter(e -> e.active() && e.kind() == Kind.MARK)
 				.findFirst().orElseThrow().visit().orElseThrow().site().at(5,2,2);
 	}
+
+	public record Objective(BlockPos block, BlockPos feet) {}
+
+	/** Read the live contract again after a day change, since the board can move it to another row. */
+	public static Objective remainingMark(ServerPlayer p, int part) {
+		var job = CommissionBoard.state(p).entries.stream().filter(e -> e.active() && e.kind() == Kind.MARK)
+				.findFirst().orElseThrow();
+		var v = job.visit().orElseThrow();
+		if (v.marks() != (part == 1 ? 4 : 6) || job.progress() != 2 - part)
+			throw new AssertionError("mark progress " + job.progress() + " mask " + v.marks());
+		return new Objective(v.site().point(part), part == 1 ? v.site().at(4,1,5) : v.site().at(2,1,1));
+	}
 }
