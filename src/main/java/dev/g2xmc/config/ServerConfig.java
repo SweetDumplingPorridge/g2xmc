@@ -369,6 +369,8 @@ public final class ServerConfig {
 		double backstabArcDegrees = readBoundedDouble(damage, "backstabArcDegrees",
 				"combat.damage.backstabArcDegrees",
 				combatDefaults.damage().backstabArcDegrees(), 0.0, 360.0);
+		double mobRearArc = readBoundedDouble(damage, "mobRearArcDegrees",
+				"combat.damage.mobRearArcDegrees", combatDefaults.damage().mobRearArcDegrees(), 0.0, 360.0);
 		double backstabMultiplier = readBoundedDouble(damage, "backstabMultiplier",
 				"combat.damage.backstabMultiplier",
 				combatDefaults.damage().backstabMultiplier(), 1.0, 10.0);
@@ -409,7 +411,7 @@ public final class ServerConfig {
 						shieldArcDegrees, painCapFraction, painDecayPerSecond,
 						painStunMovePenalty, painStunReleaseFraction),
 				new Combat.Damage(painFraction, critMultiplier, weakPointHeight,
-						backstabArcDegrees, backstabMultiplier),
+						backstabArcDegrees, backstabMultiplier, mobRearArc),
 				new Combat.Melee(meleeReach, meleeMinFacing, meleeStaminaCost),
 				new Combat.Recoil(recoilRecoveryPerTick),
 				new Combat.DangerZone(dangerZoneTelegraphTicks, dangerZoneDefaultRadius,
@@ -599,7 +601,7 @@ public final class ServerConfig {
 						+ "combat.resources.painStunMovePenalty={} "
 						+ "combat.resources.painStunReleaseFraction={} "
 						+ "combat.damage.painFraction={} combat.damage.critMultiplier={} "
-						+ "combat.damage.weakPointHeight={} combat.damage.backstabArcDegrees={} "
+						+ "combat.damage.weakPointHeight={} combat.damage.backstabArcDegrees={} combat.damage.mobRearArcDegrees={} "
 						+ "combat.damage.backstabMultiplier={} combat.melee.reach={} "
 						+ "combat.melee.minFacing={} combat.melee.staminaCost={} "
 						+ "combat.recoil.recoveryPerTick={} "
@@ -623,7 +625,7 @@ public final class ServerConfig {
 				res.painDecayPerSecond(), res.painStunMovePenalty(),
 				res.painStunReleaseFraction(),
 				dmg.painFraction(), dmg.critMultiplier(), dmg.weakPointHeight(),
-				dmg.backstabArcDegrees(), dmg.backstabMultiplier(),
+				dmg.backstabArcDegrees(), dmg.mobRearArcDegrees(), dmg.backstabMultiplier(),
 				mel.reach(), mel.minFacing(), mel.staminaCost(), rec.recoveryPerTick(),
 				dz.telegraphTicks(), dz.defaultRadius(), dz.damage());
 	}
@@ -892,13 +894,13 @@ public final class ServerConfig {
 		/** The {@code combat.damage} sub-module (D108). */
 		public record Damage(double painFraction, double critMultiplier,
 				double weakPointHeight, double backstabArcDegrees,
-				double backstabMultiplier) {
+				double backstabMultiplier, double mobRearArcDegrees) {
 			public static final Damage DEFAULTS = new Damage(
 					dev.g2xmc.combat.DamagePipeline.PAIN_FRACTION,
 					dev.g2xmc.combat.CriticalHit.BASE_CRIT_MULTIPLIER,
 					dev.g2xmc.combat.CriticalHit.WEAK_POINT_HEIGHT,
 					dev.g2xmc.combat.CriticalHit.BASE_BACKSTAB_ARC_DEGREES,
-					dev.g2xmc.combat.CriticalHit.BACKSTAB_MULTIPLIER);
+					dev.g2xmc.combat.CriticalHit.BACKSTAB_MULTIPLIER, 120.0);
 
 			public Damage {
 				checkRange("painFraction", painFraction, 0.0, 1.0);
@@ -906,6 +908,7 @@ public final class ServerConfig {
 				checkRange("weakPointHeight", weakPointHeight, 0.0, 1.0);
 				checkRange("backstabArcDegrees", backstabArcDegrees, 0.0, 360.0);
 				checkRange("backstabMultiplier", backstabMultiplier, 1.0, 10.0);
+				checkRange("mobRearArcDegrees", mobRearArcDegrees, 0.0, 360.0);
 			}
 
 			private static void checkRange(String key, double value, double min, double max) {

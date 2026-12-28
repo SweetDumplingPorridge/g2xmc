@@ -561,4 +561,86 @@ public final class TwoPlayerCombatRegressionGameTest {
 		}
 		helper.succeed();
 	}
+
+	private static java.util.List<Integer> hitReceipts(ServerPlayer player) {
+		var out = new java.util.ArrayList<Integer>();
+		for (Object message : MockConnection.drainOutbound(player)) {
+			if (message instanceof net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket packet
+					&& packet.payload() instanceof dev.g2xmc.net.ShotHitPayload hit) out.add(hit.flags());
+		}
+		return out;
+	}
+
+	@GameTest
+	public void bodyLocalWeakPointsOnAllSixModels(GameTestHelper h) {
+		var p = MockConnection.named(h, "FieldTargets");
+		try {
+			dev.g2xmc.player.Profiles.get(p).active = "mmj";
+			p.setYRot(0);
+			p.setXRot(0);
+			p.setYHeadRot(0);
+			var types = java.util.List.of(dev.g2xmc.entity.G2Entities.NECROMORPH,
+					dev.g2xmc.entity.G2Entities.NECROMORPH_SKELETON, dev.g2xmc.entity.G2Entities.NECROMORPH_ENDERMAN,
+					dev.g2xmc.entity.G2Entities.NECROMORPH_BRUTE, dev.g2xmc.entity.G2Entities.NECROMORPH_SPIDER,
+					dev.g2xmc.entity.G2Entities.NECROMORPH_CREEPER);
+			double[] height = {.83, .85, .88, .74, .46, .46};
+			for (int i = 0; i < types.size(); i++) {
+				var mob = h.spawn(types.get(i), 2, 3, 6);
+				mob.setNoAi(true);
+				hitReceipts(p);
+				for (boolean weak : new boolean[]{true, false}) {
+					mob.yBodyRot = 180;
+					p.setPos(mob.getX(), mob.getY() + (weak ? height[i] : .22) * mob.getBbHeight() - p.getEyeHeight(),
+							mob.getZ()-4);
+					dev.g2xmc.combat.Hitscan.fire(p, 2, 20, 0, 1, 0, 0, dev.g2xmc.combat.AmmoKind.DEF, -1, 0);
+					var flags = hitReceipts(p);
+					h.assertTrue(flags.equals(java.util.List.of(weak ? 7 : 1)),
+							"real " + types.get(i) + " weak=" + weak + " received=" + flags);
+				}
+				mob.discard();
+			}
+		} finally {
+			leave(h, p);
+		}
+		h.succeed();
+	}
+
+	@GameTest
+	public void acceptedApShotsHaveOnePrivateReceiptEach(GameTestHelper h) {
+		var p = MockConnection.named(h, "FieldShooter");
+		var other = MockConnection.named(h, "FieldWatcher");
+		try {
+			placeApart(h, p, other);
+			dev.g2xmc.player.Profiles.get(p).active = "mmj";
+			var mob = h.spawn(net.minecraft.world.entity.EntityTypes.ZOMBIE, 2, 2, 6);
+			mob.setNoAi(true);
+			mob.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.ARMOR).setBaseValue(0);
+			mob.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MAX_HEALTH).setBaseValue(500);
+			mob.setHealth(500);
+			p.setPos(mob.getX(), mob.getY(), mob.getZ()-4);
+			p.setYRot(0);
+			p.setXRot(0);
+			p.setYHeadRot(0);
+			hitReceipts(p);
+			for (int i = 0; i < 20; i++) {
+				mob.yBodyRot = 0;
+				dev.g2xmc.combat.Hitscan.fire(p, 4, 20, 0, 1, 0, .5, dev.g2xmc.combat.AmmoKind.DEF, -1, 0);
+			}
+			var shots = hitReceipts(p);
+			h.assertTrue(shots.size() == 20 && shots.stream().allMatch(i -> i == 15),
+					"twenty weak rear shots / one combined AP receipt each: " + shots);
+			h.assertTrue(Math.abs(mob.getHealth() - 320) < .01, "20 x 9 actual loss, got " + mob.getHealth());
+			h.assertTrue(hitReceipts(other).isEmpty(), "the observer gets no hit packets");
+			mob.setInvulnerable(true);
+			dev.g2xmc.combat.Hitscan.fire(p, 4, 20, 0, 1, 0, .5);
+			h.setBlock(new BlockPos(2, 3, 4), net.minecraft.world.level.block.Blocks.STONE);
+			mob.setInvulnerable(false);
+			dev.g2xmc.combat.Hitscan.fire(p, 4, 20, 0, 1, 0, .5);
+			h.assertTrue(hitReceipts(p).isEmpty(), "denied and blocked shots have no receipt");
+		} finally {
+			leave(h, other);
+			leave(h, p);
+		}
+		h.succeed();
+	}
 }

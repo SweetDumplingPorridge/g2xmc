@@ -78,11 +78,15 @@ public final class TalentActions {
 	}
 
 	public static boolean backstab(ServerPlayer p, LivingEntity target) {
-		if (!(target instanceof Mob)) return CriticalHit.backstabMultiplier(target, p.position()) > 1;
+		if (!(target instanceof Mob)) return CriticalHit.isBehind(CriticalHit.angleFromForward(target, p.position()),
+				dev.g2xmc.config.ServerConfig.current().combat().damage().backstabArcDegrees());
+		return CriticalHit.behindMob(target, p.position(), rearRanks(p));
+	}
+
+	public static int rearRanks(ServerPlayer p) {
 		int count = rank(p, 75);
-		for (var ally : p.level().players()) if (ally(p, ally)) count += rank(ally, 75);
-		return count == 0 ? CriticalHit.backstabMultiplier(target, p.position()) > 1
-				: CriticalHit.isBehind(CriticalHit.angleFromForward(target, p.position()), count == 1 ? 180 : 210);
+		for (var ally : p.level().players()) if (ally(p, ally) && !Downed.isDowned(ally)) count += rank(ally, 75);
+		return count;
 	}
 
 	public static void pointBlank(ServerPlayer p, LivingEntity target, double distance) {

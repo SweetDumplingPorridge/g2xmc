@@ -13,6 +13,7 @@ import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElement;
 import net.minecraft.client.DeltaTracker;
 import dev.g2xmc.net.RadarSweep;
 import net.minecraft.client.Minecraft;
+import dev.g2xmc.net.ShotHitPayload;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.DeathScreen;
@@ -118,10 +119,13 @@ public final class G2Hud implements HudElement {
 	public void tickWeaponSelection(Minecraft minecraft) {
 		if (hordeTicks > 0) hordeTicks--;
 		if (minecraft.player == null || minecraft.level == null || !CombatHudState.combatMode(minecraft)) {
+			hitFlags = 0;
 			weaponStrip.clear();
 			resetMotion();
 			return;
 		}
+		int age = minecraft.player.tickCount - hitTick;
+		if (age < 0 || age >= 6) hitFlags = 0;
 		int slot = ClientCombat.activeSlot();
 		if (slot < 0 || ClientCombat.effectiveRange() <= 0) {
 			sightDistance = -1;
@@ -136,6 +140,7 @@ public final class G2Hud implements HudElement {
 	}
 
 	public void resetWeaponSelection() {
+		hitFlags = 0;
 		hordeTicks = 0;
 		weaponStrip.clear();
 		resetMotion();
@@ -223,6 +228,7 @@ public final class G2Hud implements HudElement {
 			graphics.pose().scale(scale, scale);
 			if (minecraft.gui.screen() == null) {
 				renderReticle(graphics, font, width / scale, height / scale, minecraft.gameRenderer.mainCamera().getFov());
+				if (hitFlags != 0) drawHit(graphics, Math.round(width / scale / 2), Math.round(height / scale / 2));
 			}
 			renderCombat(graphics, font, Math.round(width / scale), Math.round(height / scale), operator,
 					inventoryReadout(minecraft.player.getInventory()), worldMinute(minecraft.level),
@@ -391,6 +397,37 @@ public final class G2Hud implements HudElement {
 		renderOperator(g, font, operator, 26 + (int) Math.round(motion.x() * .4), height - 50);
 		if (!player.hasAttached(dev.g2xmc.combat.Downed.WINDOW)) {
 			FieldSkillDial.render(g, font, minecraft, width, height, operator);
+		}
+	}
+
+	private int hitFlags;
+	private int hitTick;
+
+	public void confirmHit(Minecraft client, ShotHitPayload packet) {
+		if (client.player == null || !CombatHudState.combatMode(client)) return;
+		int tick = client.player.tickCount;
+		hitFlags = (tick == hitTick ? hitFlags : 0) | packet.flags();
+		hitTick = tick;
+	}
+
+	private void drawHit(GuiGraphicsExtractor g, int x, int y) {
+		boolean weak = (hitFlags & ShotHitPayload.WEAK) != 0;
+		boolean crit = (hitFlags & ShotHitPayload.CRIT) != 0;
+		int color = weak ? 0xffff6351 : crit ? 0xffffcf55 : WHITE;
+		for (int s = -1; s <= 1; s += 2) {
+			for (int d = -1; d <= 1; d += 2) {
+				for (int i = 4; i < (crit ? 10 : 8); i++) {
+					int px = x + i*s, py = y + i*d;
+					g.fill(px-1, py-1, px+2, py+2, 0x73000000);
+					g.fill(px, py, px+1, py+1, color);
+				}
+				if (crit) g.fill(x+10*s-1, y+10*d-1, x+10*s+2, y+10*d+2, color);
+			}
+			for (int i = 0; i <= 4; i++) {
+				int px = x + s*i;
+				if (weak) g.fill(px, y-13+i, px+1, y-11+i, color);
+				if ((hitFlags & ShotHitPayload.REAR) != 0) g.fill(px, y+12-i, px+1, y+14-i, 0xff6bf2ed);
+			}
 		}
 	}
 

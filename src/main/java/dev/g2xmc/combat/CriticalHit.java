@@ -11,28 +11,8 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
-/**
- * Critical hits and backstabs (plan v5 §6).
- *
- * <h2>Crit sources</h2>
- * <ul>
- *   <li>base chance — DEX feeds {@code gun_crit_chance} / {@code melee_crit_chance};</li>
- *   <li>weak point — a hit inside the top of the target's bounding box
- *       ({@link #WEAK_POINT_HEIGHT}) always crits. G2 identifies limbs and sacs
- *       per mob; with no per-mob decoded data the height band is the documented
- *       approximation, and the constant is the only parameter;</li>
- *   <li>skill-guaranteed crits are a future caller responsibility.</li>
- * </ul>
- *
- * <h2>Backstab</h2>
- * Measured against the <em>target's</em> facing, not the attacker's: an attack
- * that arrives within {@link #BASE_BACKSTAB_ARC_DEGREES} of directly behind the
- * target deals {@link #BACKSTAB_MULTIPLIER}. It multiplies with a crit, so the
- * worst case is {@code 1.5 * 2.0}.
- *
- * <p>The angle maths is pure so the boundary cases are unit tested; only the
- * entity lookups need a world.
- */
+/** Weak points and guaranteed/random criticals share one multiplier. A rear strike
+ * multiplies it once. The configured height band is a fallback for unknown bodies. */
 public final class CriticalHit {
 	/** Crit multiplier before any {@code crit_damage} channel is added. */
 	public static final double BASE_CRIT_MULTIPLIER = 1.5;
@@ -88,7 +68,24 @@ public final class CriticalHit {
 	/** True when an attack arriving {@code angleFromForward} degrees off the nose is behind the target. */
 	public static boolean isBehind(double angleFromForward, double arcDegrees) {
 		double arc = Math.max(0.0, Math.min(360.0, arcDegrees));
-		return angleFromForward >= 180.0 - arc / 2.0;
+		return arc > 0 && angleFromForward >= 180.0 - arc / 2.0;
+	}
+
+	/** Talent 75 expands monsters' rear arc. Keep the player's incoming defense separate. */
+	public static double mobRearArc(int bearers) {
+		double base = ServerConfig.current().combat().damage().mobRearArcDegrees();
+		if (base == 0 || bearers <= 0) return base;
+		return Math.max(base, Math.min(210, base + 60 * Math.min(2, bearers)));
+	}
+
+	public static boolean behindMob(LivingEntity target, Vec3 source, int bearers) {
+		double x = source.x - target.getX(), z = source.z - target.getZ();
+		double length = Math.hypot(x, z);
+		if (length < 1e-8) return false;
+		double yaw = Math.toRadians(target.yBodyRot);
+		double forward = (z * Math.cos(yaw) - x * Math.sin(yaw)) / length;
+		double arc = mobRearArc(bearers);
+		return arc > 0 && forward <= -Math.cos(Math.toRadians(arc / 2)) + 1e-9;
 	}
 
 	/** Backstab multiplier for a given angle; 1.0 outside the rear arc. */

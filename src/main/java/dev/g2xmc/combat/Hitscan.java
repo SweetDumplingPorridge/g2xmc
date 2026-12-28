@@ -52,7 +52,7 @@ public final class Hitscan {
 	private static final double SIGHT_LIMIT = 128.0;
 
 	/** Vanilla collider ray with no fluids. Never load terrain for a stray round. */
-	private static BlockHitResult trace(ServerLevel level, ServerPlayer player, Vec3 from, Vec3 to) {
+	private static BlockHitResult trace(ServerLevel level, LivingEntity player, Vec3 from, Vec3 to) {
 		var ray = new ClipContext(from, to, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player);
 		return BlockGetter.traverseBlocks(from, to, ray, (context, pos) -> {
 			var chunk = level.getChunkSource().getChunkNow(pos.getX() >> 4, pos.getZ() >> 4);
@@ -127,44 +127,13 @@ public final class Hitscan {
 		var blockHit = trace(level, player, eye, eye.add(look.scale(maxRange)));
 		Vec3 end = blockHit.getLocation();
 
-		// Broad phase only: the inflated box may include entities the ray never
-		// crosses, so the hit test below decides. Keeping the inflation means a
-		// target whose hitbox straddles the line is still found.
-		AABB box = new AABB(eye, end).inflate(1.0);
-		List<LivingEntity> candidates = level.getEntitiesOfClass(LivingEntity.class, box,
-				e -> e != player && e.isAlive());
-
-		// A shot hits the nearest entity whose hitbox the ray actually crosses,
-		// measured along the ray up to the first obstruction. Selecting by
-		// distance-to-eye (the old behaviour) let a mob 0.9 blocks off the line
-		// absorb a shot aimed down the line.
-		LivingEntity target = null;
-		Vec3 hit = null;
-		double nearest = Double.MAX_VALUE;
-		double maxRangeSqr = maxRange * maxRange;
-		for (LivingEntity candidate : candidates) {
-			Vec3 point = candidate.getBoundingBox().clip(eye, end).orElse(null);
-			if (point == null) {
-				if (!candidate.getBoundingBox().contains(eye)) {
-					continue;
-				}
-				// The muzzle is already inside the hitbox: point-blank hit.
-				point = eye;
-			}
-			double along = point.distanceToSqr(eye);
-			if (along > maxRangeSqr) {
-				continue;
-			}
-			if (along < nearest && player.hasLineOfSight(candidate)) {
-				nearest = along;
-				target = candidate;
-				hit = point;
-			}
-		}
-
+		var first = firstHit(level, player, eye, end, maxRange);
+		LivingEntity target = first.target;
+		Vec3 hit = first.point;
+		double nearest = first.distanceSquared;
 		if (target != null) {
 			// Where the round actually landed decides whether it was a weak point.
-			boolean weakPoint = CriticalHit.isWeakPoint(target, hit);
+			boolean weakPoint = WeakPoints.hit(target, eye, end, hit);
 			boolean guaranteedCrit = ShootingPassives.firstAttackCrit(player);
 			boolean crit = weakPoint
 					|| guaranteedCrit
@@ -178,6 +147,7 @@ public final class Hitscan {
 					(float) (damage * multiplier * falloff * GunTalents.closeDamage(player, hitDistance)));
 			boolean landed = applyDamage(level, player, target, dealt, armourPierce);
 			if (landed) {
+				dev.g2xmc.net.ShotHitPayload.of(crit, weakPoint, backstab).send(player);
 				ShootingPassives.onBulletHit(player);
 				GunTalents.landed(player, target, hitDistance, dealt, ammo);
 				if (ammo == AmmoKind.FIRE) {
@@ -187,7 +157,7 @@ public final class Hitscan {
 			}
 			G2xmc.LOGGER.debug("hitscan hit {} crit={} (weak={}) backstab={} x{} = {}",
 					target.getName().getString(), crit, weakPoint, backstab, multiplier,
-					damage * multiplier);
+					dealt);
 		} else if (blockHit.getType() == HitResult.Type.BLOCK) {
 			// Use the state before a lethal shot removes a cage. Keep the chips on the exposed face.
 			var state = level.getBlockState(blockHit.getBlockPos());
@@ -206,7 +176,7 @@ public final class Hitscan {
 		// a different field — not two call paths with different arithmetic.
 		NoiseBus.emit(level, NoiseEvent.ofPlayer(player, NoiseKind.FIRE, noise, noiseMultiplier));
 		G2xmc.LOGGER.debug("hitscan by {} targets={} spread={} ap={}", player.getName().getString(),
-				candidates.size(), spreadDegrees, armourPierce);
+				first.candidates, spreadDegrees, armourPierce);
 		return true;
 	}
 
@@ -222,7 +192,7 @@ public final class Hitscan {
 	 * pipeline read it as melee, so the shield's ranged efficiency and the plate's
 	 * melee efficiency were applied to gunfire.
 	 */
-	private static boolean applyDamage(ServerLevel level, ServerPlayer player, LivingEntity target, float damage,
+	private static boolean applyDamage(ServerLevel level, LivingEntity player, LivingEntity target, float damage,
 			double armourPierce) {
 		// Vanilla halves existing horizontal velocity even for a tiny knockback.
 		// Let the first round move an elite. While the hurt animation is playing,
@@ -254,7 +224,7 @@ public final class Hitscan {
 	 * cone. Uses the player's own random source so the result is deterministic
 	 * per-tick in tests that seed the server random.
 	 */
-	private static Vec3 applySpread(ServerPlayer player, Vec3 look, double spreadDegrees) {
+	private static Vec3 applySpread(LivingEntity player, Vec3 look, double spreadDegrees) {
 		if (spreadDegrees <= 0.0) {
 			return look;
 		}
@@ -270,5 +240,46 @@ public final class Hitscan {
 		Vec3 offset = right.scale(Math.cos(around) * Math.sin(angle))
 				.add(realUp.scale(Math.sin(around) * Math.sin(angle)));
 		return look.scale(Math.cos(angle)).add(offset).normalize();
+	}
+
+	private record Contact(LivingEntity target, Vec3 point, double distanceSquared, int candidates) {}
+
+	private static Contact firstHit(ServerLevel level, LivingEntity player, Vec3 eye, Vec3 end, double maxRange) {
+		// Broad phase only: the inflated box may include entities the ray never
+		// crosses, so the hit test below decides. Keeping the inflation means a
+		// target whose hitbox straddles the line is still found.
+		AABB box = new AABB(eye, end).inflate(1.0);
+		List<LivingEntity> candidates = level.getEntitiesOfClass(LivingEntity.class, box,
+				e -> e != player && e.isAlive());
+
+		// A shot hits the nearest entity whose hitbox the ray actually crosses,
+		// measured along the ray up to the first obstruction. Selecting by
+		// distance-to-eye (the old behaviour) let a mob 0.9 blocks off the line
+		// absorb a shot aimed down the line.
+		LivingEntity target = null;
+		Vec3 hit = null;
+		double nearest = Double.MAX_VALUE;
+		double maxRangeSqr = maxRange * maxRange;
+		for (LivingEntity candidate : candidates) {
+			Vec3 point = candidate.getBoundingBox().clip(eye, end).orElse(null);
+			if (point == null) {
+				if (!candidate.getBoundingBox().contains(eye)) {
+					continue;
+				}
+				// The muzzle is already inside the hitbox: point-blank hit.
+				point = eye;
+			}
+			double along = point.distanceToSqr(eye);
+			if (along > maxRangeSqr) {
+				continue;
+			}
+			// The physical ray already ends at cover. Eye-to-eye visibility can reject an exposed torso.
+			if (along < nearest) {
+				nearest = along;
+				target = candidate;
+				hit = point;
+			}
+		}
+		return new Contact(target, hit, nearest, candidates.size());
 	}
 }

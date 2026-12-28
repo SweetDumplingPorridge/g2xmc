@@ -142,6 +142,7 @@ public final class G2xmc implements ModInitializer {
 			dev.g2xmc.noise.NoiseHud.forget(player);
 		});
 		PayloadTypeRegistry.clientboundPlay().register(dev.g2xmc.net.DailyTracker.TYPE, dev.g2xmc.net.DailyTracker.CODEC);
+		PayloadTypeRegistry.clientboundPlay().register(dev.g2xmc.net.ShotHitPayload.TYPE, dev.g2xmc.net.ShotHitPayload.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(dev.g2xmc.net.RadarSweep.TYPE, dev.g2xmc.net.RadarSweep.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(dev.g2xmc.net.DangerZonePayload.TYPE,
 				dev.g2xmc.net.DangerZonePayload.CODEC);
