@@ -410,6 +410,25 @@ class FieldSiteRegressionTest(unittest.TestCase):
                     final_state=floor_state,
                 )
 
+    def test_supply_canopies_clear_chests_and_standing_players(self):
+        for kind in ("core", "tent", "cache"):
+            root = self.templates[f"structure/field_sites/supply_camp/{kind}.nbt"]
+            blocks = {tuple(b["pos"]): block_name(root, b) for b in root["blocks"]}
+            frames = [(0, 0, 2), (4, 4, 6)] if kind == "core" else [(0, 0, 4)]
+            for x0, z0, end in frames:
+                for x in range(x0, x0 + 3):
+                    for z in range(z0, end + 1):
+                        with self.subTest(kind=kind, x=x, z=z):
+                            self.assertTrue(blocks[x, 3, z].endswith("_wool"))
+                            if x != x0 + 1 and z in (z0, end):
+                                for y in (1, 2):
+                                    self.assertEqual("minecraft:oak_fence", blocks[x, y, z])
+                            else:
+                                self.assertEqual(_AIR, blocks[x, 2, z])
+            for (x, y, z), name in blocks.items():
+                if name == "minecraft:chest":
+                    self.assertEqual(_AIR, blocks[x, y + 1, z])
+
     def test_supply_core_has_one_camp_terminal(self):
         root = self.templates["structure/field_sites/supply_camp/core.nbt"]
         terminals = [

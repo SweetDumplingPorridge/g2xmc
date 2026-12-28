@@ -76,6 +76,8 @@ public final class StarterCampGameTest {
 				"the reused supply-camp core floor must be present");
 		helper.assertTrue(level.getBlockState(chest).is(Blocks.CHEST),
 				"the reused supply-camp core chest must be present");
+		helper.assertTrue(level.getBlockState(chest.above()).isAir()
+				&& !net.minecraft.world.level.block.ChestBlock.isChestBlockedAt(level, chest), "starter chest lid needs clearance");
 		helper.assertTrue(level.getBlockEntity(chest) instanceof RandomizableContainerBlockEntity,
 				"the core chest must keep its container entity");
 		helper.assertTrue(CampTerminalBlock.campAt(server, level, terminal).isEmpty(),
