@@ -8,6 +8,10 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.function.Consumer;
+import net.minecraft.world.item.ItemStack;
+import dev.g2xmc.registry.G2Items;
+import dev.g2xmc.world.MarkerRegistry;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
@@ -60,7 +64,24 @@ public final class ArmoryFinds {
 	private ArmoryFinds() {
 	}
 
-	public record Config(double fieldSiteProbability, int gunPrice, int partPercent) {
+	/** Mutually exclusive chances for a single additional item. No second RNG draw from the gun stream. */
+	record Supplies(double valuable, double research, double classified) {
+		Supplies {
+			if (valuable < 0 || research < 0 || classified < 0 || !(valuable + research + classified <= 1))
+				throw new IllegalArgumentException("invalid field supply probabilities");
+		}
+
+		int roll(RandomSource random) {
+			double draw = random.nextDouble();
+			if (draw < valuable) return 944 + random.nextInt(443);
+			if (draw < valuable + research) return 1387 + random.nextInt(43);
+			if (draw < valuable + research + classified) return 1430 + random.nextInt(10);
+			return 0;
+		}
+	}
+
+	public record Config(double fieldSiteProbability, int gunPrice, int partPercent,
+			Supplies normal, Supplies infested) {
 		public Config {
 			if (!Double.isFinite(fieldSiteProbability) || fieldSiteProbability < 0.0
 					|| fieldSiteProbability > 1.0) {
@@ -110,7 +131,27 @@ public final class ArmoryFinds {
 			if (origin == null) {
 				return;
 			}
-			resolve(opener, context.getRandom(), BlockPos.containing(origin));
+			// This is a personal first-search find, like the gun. Preserve seeded chest
+			// contents (including attachment rolls) even when the inventory is full.
+			BlockPos chest = BlockPos.containing(origin);
+			resolve(opener, context.getRandom(), chest, stack -> {
+				var item = stack.getHoverName();
+				var inventory = opener.getInventory();
+				// Creative add() reports success while voiding excess. Check the one-item space first.
+				boolean stored = (inventory.getFreeSlot() >= 0 || inventory.getSlotWithRemainingSpace(stack) >= 0)
+						&& inventory.add(stack);
+				if (!stored && !stack.isEmpty()) {
+					var drop = new net.minecraft.world.entity.item.ItemEntity(opener.level(),
+							chest.getX()+.5, chest.getY()+1, chest.getZ()+.5, stack);
+					if (!opener.level().addFreshEntity(drop)) {
+						drops.add(stack);
+						opener.sendOverlayMessage(net.minecraft.network.chat.Component.literal("搜查发现物品已放入箱中"));
+						return;
+					}
+				}
+				opener.sendOverlayMessage(net.minecraft.network.chat.Component.literal(
+						stored ? "搜查发现 · " : "背包已满，物品在箱旁 · ").append(item));
+			});
 		});
 	}
 
@@ -120,6 +161,10 @@ public final class ArmoryFinds {
 	 * @return true only when a new gun was written into the armory
 	 */
 	static boolean resolve(ServerPlayer opener, RandomSource random, BlockPos containerPos) {
+		return resolve(opener, random, containerPos, stack -> {});
+	}
+
+	static boolean resolve(ServerPlayer opener, RandomSource random, BlockPos containerPos, Consumer<ItemStack> append) {
 		Objects.requireNonNull(opener, "opener");
 		Objects.requireNonNull(random, "random");
 		Objects.requireNonNull(containerPos, "containerPos");
@@ -138,8 +183,14 @@ public final class ArmoryFinds {
 		PlayerProfile profile = Profiles.get(opener);
 		String marker = playerMarker(discoveryId);
 		boolean alreadyOwned = profile.campGifts.contains(marker);
+		String supplyMarker = "field-supply:" + discoveryId;
+		if (alreadyOwned || profile.campGifts.contains(supplyMarker)) {
+			// The player file may have landed before the matching world save.
+			data.record(discoveryId, SOURCE_FIELD_SITE, alreadyOwned);
+			return false;
+		}
 		boolean granted = false;
-		if (!alreadyOwned && !MODELS.isEmpty()
+		if (!MODELS.isEmpty()
 				&& random.nextDouble() < CONFIG.fieldSiteProbability()) {
 			String model = MODELS.get(random.nextInt(MODELS.size()));
 			if (ArmoryService.search(opener, model).isEmpty()) {
@@ -147,8 +198,23 @@ public final class ArmoryFinds {
 				granted = true;
 			}
 		}
-		data.record(discoveryId, SOURCE_FIELD_SITE, granted || alreadyOwned);
+		int supply = supplyAt(level, containerPos, discoveryId);
+		if (supply != 0) {
+			append.accept(new ItemStack(G2Items.catalogueItem(supply)));
+			if (!granted) profile.campGifts.add(supplyMarker);
+		}
+		data.record(discoveryId, SOURCE_FIELD_SITE, granted);
 		return granted;
+	}
+
+	/** Preview without touching the loot RNG or either discovery ledger. */
+	public static int supplyAt(ServerLevel level, BlockPos pos) {
+		return supplyAt(level, pos, discoveryId(level.dimension(), pos));
+	}
+
+	private static int supplyAt(ServerLevel level, BlockPos pos, UUID discoveryId) {
+		var chances = MarkerRegistry.isWithinActive(level, pos, 48) ? CONFIG.infested() : CONFIG.normal();
+		return chances.roll(RandomSource.create(level.getSeed() ^ discoveryId.getLeastSignificantBits()));
 	}
 
 	/** Stable identifier of one searched container, independent of save order. */
@@ -202,10 +268,15 @@ public final class ArmoryFinds {
 		int gunPrice = integer(root, "gun_price");
 		int partPercent = integer(root, "part_percent");
 		try {
-			return new Config(probability, gunPrice, partPercent);
+			return new Config(probability, gunPrice, partPercent, supplies(root, "supply"), supplies(root, "infested"));
 		} catch (IllegalArgumentException e) {
 			throw new IllegalStateException("armory_finds.json: " + e.getMessage(), e);
 		}
+	}
+
+	private static Supplies supplies(JsonObject root, String site) {
+		return new Supplies(number(root, site + "_valuable"), number(root, site + "_research"),
+				number(root, site + "_classified"));
 	}
 
 	private static double number(JsonObject root, String name) {
