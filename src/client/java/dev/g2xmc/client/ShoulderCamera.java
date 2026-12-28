@@ -1,5 +1,6 @@
 package dev.g2xmc.client;
 
+import dev.g2xmc.combat.Hitscan;
 import net.minecraft.client.Camera;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.Minecraft;
@@ -14,7 +15,7 @@ public final class ShoulderCamera {
 	private static boolean tight;
 	private static double distance;
 	private static double offset;
-	private static double convergence;
+	private static int shotSide;
 	private static long lastFrame;
 	private static Entity owner;
 
@@ -22,6 +23,7 @@ public final class ShoulderCamera {
 
 	public static void swap() { left = !left; }
 	public static boolean left() { return left; }
+	public static int shotSide() { return firstPerson() ? 0 : shotSide; }
 	public static boolean tight() { return tight && ClientCombat.isActive(); }
 	public static boolean firstPerson() {
 		return tight() || (Minecraft.getInstance().options.getCameraType().isFirstPerson()
@@ -34,7 +36,7 @@ public final class ShoulderCamera {
 		lastFrame = 0;
 		distance = 0;
 		offset = 0;
-		convergence = 0;
+		shotSide = 0;
 	}
 
 	// Clip the full diagonal (including shoulder offset), not just the vanilla rear ray.
@@ -75,17 +77,16 @@ public final class ShoulderCamera {
 		Vec3 look = new Vec3(camera.forwardVector());
 		boolean downed = player.hasAttached(dev.g2xmc.combat.Downed.WINDOW);
 		double desired = downed ? 3.25 : skill ? 3.45 : ClientCombat.isAiming() ? 1.42 : 2.85;
-		double shoulder = downed ? 1.88 : .72;
-		offset += ((left ? shoulder : -shoulder) - offset) * step;
-		Vec3 side = new Vec3(camera.leftVector()).scale(offset);
-		Vec3 back = look.scale(-desired).add(0, downed ? .62 : .12, 0);
-		Vec3 delta = back.add(side);
+		offset += ((left ? 127 : -127) - offset) * step;
+		Vec3 back = look.scale(-desired);
+		int proposed = (int) Math.round(offset);
+		Vec3 delta = back.add(Hitscan.shoulderOffset(camera.yRot(), downed, proposed));
 		double free = clearFraction(player, eye, delta);
 		// If just the shoulder is obstructed, centre the camera rather than passing through a corner.
 		if (free < .8) {
 			double middle = clearFraction(player, eye, back);
 			if (middle > free + .08) {
-				delta = back;
+				proposed = 0;
 				offset = 0;
 				free = middle;
 			}
@@ -93,22 +94,14 @@ public final class ShoulderCamera {
 		double allowed = desired * free;
 		tight = allowed < (tight ? 1.05 : .78);
 		if (tight) {
-			convergence = 0;
+			shotSide = 0;
 			distance = 0;
 			return new Pose(eye, camera.yRot(), camera.xRot());
 		}
 		distance = Math.min(allowed, Math.max(.78, distance + (desired - distance) * step));
-		Vec3 pos = eye.add(delta.scale(distance / desired));
-		// Converge the reticle on the eye ray; keep hit detection server-side at the player.
-		var hit = player.level().clip(new ClipContext(eye, eye.add(look.scale(40)),
-				ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player));
-		// Smooth only the parallax correction at a foreground edge. Mouse angles and wall clipping stay immediate.
-		double depth = eye.distanceTo(hit.getLocation());
-		double inverseDepth = 1.0 / (distance + depth);
-		convergence += (inverseDepth - convergence) * (convergence == 0 ? 1 : step);
-		Vec3 aim = eye.add(look.scale(Math.max(0, 1.0 / convergence - distance))).subtract(pos);
-		float yaw = (float) Math.toDegrees(Math.atan2(-aim.x, aim.z));
-		float pitch = (float) -Math.toDegrees(Math.atan2(aim.y, aim.horizontalDistance()));
-		return new Pose(pos, yaw, pitch);
+		// The server can reconstruct the reticle line without knowing camera distance or a client target.
+		shotSide = (int) (proposed * (distance / desired));
+		Vec3 pos = eye.subtract(look.scale(distance)).add(Hitscan.shoulderOffset(camera.yRot(), downed, shotSide));
+		return new Pose(pos, camera.yRot(), camera.xRot());
 	}
 }

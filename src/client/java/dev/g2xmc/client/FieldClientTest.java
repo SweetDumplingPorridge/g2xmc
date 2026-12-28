@@ -427,14 +427,32 @@ final class FieldClientTest {
 					input.lookAt(0, 0);
 					c.waitTicks(12);
 					if (ads) c.waitFor(m -> ClientCombat.isAiming(), 40);
+					double dx = c.computeOnClient(m -> {
+						var camera = m.gameRenderer.mainCamera();
+						double x = camera.position().x - m.player.getX();
+						double expected = side.equals("left") ? .72 : side.equals("right") ? -.72 : 0;
+						if (Math.abs(x - expected) > .03 || Math.abs(camera.forwardVector().x()) > .01)
+							throw new AssertionError("view " + side + " offset=" + x + " forward=" + camera.forwardVector());
+						return x;
+					});
 					int bullets = c.computeOnClient(m -> ClientCombat.magazines(slot));
 					float hp = server.computeOnServer(game -> {
 						var mob = (net.minecraft.world.entity.Mob)game.overworld().getEntity(target);
 						if (mob == null) throw new AssertionError("target vanished");
-						mob.setPos(ORIGIN.getX()+.5, ORIGIN.getY(), ORIGIN.getZ()+5.5);
+						mob.setPos(ORIGIN.getX()+.5 + dx, ORIGIN.getY()+.5, ORIGIN.getZ()+3.5);
 						mob.setDeltaMovement(net.minecraft.world.phys.Vec3.ZERO);
 						mob.yBodyRot = 0;
 						return mob.getHealth();
+					});
+					c.waitTicks(6);
+					c.runOnClient(m -> {
+						var camera = m.gameRenderer.mainCamera();
+						var start = camera.position();
+						var end = start.add(new net.minecraft.world.phys.Vec3(camera.forwardVector()).scale(12));
+						boolean centred = m.level.getEntitiesOfClass(net.minecraft.world.entity.Mob.class,
+								m.player.getBoundingBox().inflate(9)).stream().anyMatch(e -> e.getUUID().equals(target)
+								&& e.getBoundingBox().clip(start, end).isPresent());
+						if (!centred) throw new AssertionError("mob not under reticle " + side);
 					});
 					input.holdMouse(GLFW.GLFW_MOUSE_BUTTON_LEFT);
 					try {
@@ -446,7 +464,7 @@ final class FieldClientTest {
 					server.runOnServer(game -> {
 						var mob = (net.minecraft.world.entity.Mob)game.overworld().getEntity(target);
 						G2xmc.LOGGER.info("FIELD shot slot={} view={} ADS={} loss={}", slot, side, ads, hp-mob.getHealth());
-						if (ads && mob.getHealth() >= hp) throw new AssertionError("stationary ADS missed");
+						if (mob.getHealth() >= hp) throw new AssertionError("stationary shot missed " + side);
 					});
 				} finally {
 					if (ads) input.releaseMouse(GLFW.GLFW_MOUSE_BUTTON_RIGHT);

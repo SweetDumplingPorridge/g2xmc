@@ -18,6 +18,7 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.damagesource.DamageSource;
@@ -52,7 +53,7 @@ public final class Hitscan {
 	private static final double SIGHT_LIMIT = 128.0;
 
 	/** Vanilla collider ray with no fluids. Never load terrain for a stray round. */
-	private static BlockHitResult trace(ServerLevel level, LivingEntity player, Vec3 from, Vec3 to) {
+	private static BlockHitResult trace(Level level, LivingEntity player, Vec3 from, Vec3 to) {
 		var ray = new ClipContext(from, to, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player);
 		return BlockGetter.traverseBlocks(from, to, ray, (context, pos) -> {
 			var chunk = level.getChunkSource().getChunkNow(pos.getX() >> 4, pos.getZ() >> 4);
@@ -67,6 +68,42 @@ public final class Hitscan {
 	}
 
 	private Hitscan() {
+	}
+
+	/** Signed 127ths of the offset. Moving the camera along its own axis leaves this line unchanged. */
+	public static Vec3 shoulderOffset(float yaw, boolean downed, int side) {
+		double amount = Math.clamp(side, -127, 127) / 127.0;
+		return Vec3.directionFromRotation(0, yaw - 90).scale((downed ? 1.88 : .72) * amount)
+				.add(0, (downed ? .62 : .12) * Math.abs(amount), 0);
+	}
+
+	private record Sight(Vec3 point, boolean hit) {}
+
+	private static Sight sight(LivingEntity player, Vec3 start, Vec3 look) {
+		var level = player.level();
+		var block = trace(level, player, start, start.add(look.scale(SIGHT_LIMIT)));
+		var first = firstHit(level, player, start, block.getLocation(), SIGHT_LIMIT);
+		return first.target != null ? new Sight(first.point, true)
+				: new Sight(block.getLocation(), block.getType() == HitResult.Type.BLOCK);
+	}
+
+	/** Only choose a direction here. The real shot still starts at the eye and must clear cover. */
+	public static Vec3 shotDirection(LivingEntity player, int shoulder) {
+		Vec3 look = player.getLookAngle();
+		if (shoulder == 0) return look;
+		Vec3 eye = player.getEyePosition();
+		Vec3 shift = shoulderOffset(player.getYRot(), player.hasAttached(Downed.WINDOW), shoulder);
+		Vec3 start = eye.add(shift).subtract(look.scale(shift.dot(look)));
+		Vec3 to = sight(player, start, look).point.subtract(eye);
+		// Bound the correction when a wall or an entity intersects the shoulder itself.
+		return to.add(look.scale(Math.max(0, .5 - to.dot(look)))).normalize();
+	}
+
+	/** HUD preview uses the same unspread shot, including intervening cover and exact hit boxes. */
+	public static double sightDistance(LivingEntity player, int shoulder) {
+		Vec3 eye = player.getEyePosition();
+		var result = sight(player, eye, shotDirection(player, shoulder));
+		return result.hit ? eye.distanceTo(result.point) : -1;
 	}
 
 	/** Explicitly bounded test/probe ray. Equipped weapons use fireWithFalloff. */
@@ -108,22 +145,29 @@ public final class Hitscan {
 	public static boolean fire(ServerPlayer player, float damage, double range, double noise, double noiseMultiplier,
 			double spreadDegrees, double armourPierce, AmmoKind ammo, double critBonus, double critDamage) {
 		return resolve(player, damage, range, range, null, noise, noiseMultiplier, spreadDegrees, armourPierce,
-				ammo, critBonus, critDamage);
+				ammo, critBonus, critDamage, 0);
 	}
 
 	public static boolean fireWithFalloff(ServerPlayer player, float damage, double baseRange, double noise,
 			double noiseMultiplier, double spreadDegrees, double armourPierce, AmmoKind ammo, double critBonus,
 			double critDamage) {
+		return fireWithFalloff(player, damage, baseRange, noise, noiseMultiplier, spreadDegrees, armourPierce,
+				ammo, critBonus, critDamage, 0);
+	}
+
+	static boolean fireWithFalloff(ServerPlayer player, float damage, double baseRange, double noise,
+			double noiseMultiplier, double spreadDegrees, double armourPierce, AmmoKind ammo, double critBonus,
+			double critDamage, int shoulder) {
 		return resolve(player, damage, baseRange, SIGHT_LIMIT, GameplayData.rangeModel(), noise,
-				noiseMultiplier, spreadDegrees, armourPierce, ammo, critBonus, critDamage);
+				noiseMultiplier, spreadDegrees, armourPierce, ammo, critBonus, critDamage, shoulder);
 	}
 
 	private static boolean resolve(ServerPlayer player, float damage, double baseRange, double maxRange,
 			GameplayData.RangeModel curve, double noise, double noiseMultiplier, double spreadDegrees, double armourPierce,
-			AmmoKind ammo, double critBonus, double critDamage) {
+			AmmoKind ammo, double critBonus, double critDamage, int shoulder) {
 		ServerLevel level = (ServerLevel) player.level();
 		Vec3 eye = player.getEyePosition();
-		Vec3 look = applySpread(player, player.getLookAngle(), spreadDegrees);
+		Vec3 look = applySpread(player, shotDirection(player, shoulder), spreadDegrees);
 		var blockHit = trace(level, player, eye, eye.add(look.scale(maxRange)));
 		Vec3 end = blockHit.getLocation();
 
@@ -245,7 +289,7 @@ public final class Hitscan {
 
 	private record Contact(LivingEntity target, Vec3 point, double distanceSquared, int candidates) {}
 
-	private static Contact firstHit(ServerLevel level, LivingEntity player, Vec3 eye, Vec3 end, double maxRange) {
+	private static Contact firstHit(Level level, LivingEntity player, Vec3 eye, Vec3 end, double maxRange) {
 		// Broad phase only: the inflated box may include entities the ray never
 		// crosses, so the hit test below decides. Keeping the inflation means a
 		// target whose hitbox straddles the line is still found.

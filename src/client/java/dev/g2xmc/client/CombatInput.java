@@ -148,7 +148,8 @@ public final class CombatInput {
 	}
 
 	private static void send(int action, int slot) {
-		ClientPlayNetworking.send(new CombatActionPayload(action, slot));
+		ClientPlayNetworking.send(new CombatActionPayload(action, slot,
+				action == CombatActionPayload.FIRE ? ShoulderCamera.shotSide() : 0));
 	}
 
 	// handleKeybinds precedes LocalPlayer.tick. Wait for vanilla to send THIS tick's

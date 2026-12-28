@@ -250,6 +250,10 @@ public final class WeaponSlots {
 	 * and finally the shot itself.
 	 */
 	public static boolean fire(ServerPlayer player, int slot) {
+		return fire(player, slot, 0);
+	}
+
+	static boolean fire(ServerPlayer player, int slot, int shoulder) {
 		if (EmergencyTreatment.busy(player) || CombatEating.isEating(player)) return false;
 		if (ActionGate.actionsLocked(player)) return false;
 		if (!CombatState.isActive(player.getUUID())) {
@@ -291,7 +295,7 @@ public final class WeaponSlots {
 		if (CombatResources.isStunned(player)) return false;
 		if (dev.g2xmc.skill.AyaKit.photographing(player)) {
 			// High-speed photography bypasses ordinary weapon fire and its animation cue.
-			if (!dev.g2xmc.skill.AyaKit.camera(player)) return false;
+			if (!dev.g2xmc.skill.AyaKit.camera(player, false, shoulder)) return false;
 			MotionCuePayload.send(player, MotionCuePayload.HIGH_SPEED_PHOTO, 5);
 			return true;
 		}
@@ -303,12 +307,12 @@ public final class WeaponSlots {
 		}
 		// Replacement fire uses the selected weapon's cadence and recoil only.
 		if (dev.g2xmc.skill.YukKit.shooting(player)) {
-			if (!dev.g2xmc.skill.YukKit.fire(player)) return false;
+			if (!dev.g2xmc.skill.YukKit.fire(player, shoulder)) return false;
 			Recoil.apply(player, effects.recoil(def.mc()));
 			MotionCuePayload.send(player, MotionCuePayload.FIRE, cooldown);
 			return true;
 		}
-		boolean fired = WeaponActions.shoot(level, player, gun, def, true, slot);
+		boolean fired = WeaponActions.shoot(level, player, gun, def, true, slot, shoulder);
 		if (fired) {
 			CombatSyncPayload.send(player);
 			MotionCuePayload.send(player, MotionCuePayload.FIRE, cooldown);

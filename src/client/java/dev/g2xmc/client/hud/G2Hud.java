@@ -7,8 +7,8 @@ import dev.g2xmc.client.SkillKeyBindings;
 import dev.g2xmc.combat.WeaponLoadout;
 import dev.g2xmc.hud.FieldHudLayout;
 import dev.g2xmc.skill.Skills;
-import net.minecraft.world.entity.projectile.ProjectileUtil;
-import net.minecraft.world.phys.HitResult;
+import dev.g2xmc.combat.Hitscan;
+import dev.g2xmc.client.ShoulderCamera;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElement;
 import net.minecraft.client.DeltaTracker;
 import dev.g2xmc.net.RadarSweep;
@@ -140,10 +140,7 @@ public final class G2Hud implements HudElement {
 		if (slot < 0 || ClientCombat.effectiveRange() <= 0) {
 			sightDistance = -1;
 		} else if (minecraft.player.tickCount % 3 == 0) {
-			var player = minecraft.player;
-			var hit = ProjectileUtil.getHitResultOnViewVector(player,
-					e -> e != player && e.isPickable() && !e.isSpectator(), Math.min(160, ClientCombat.effectiveRange() + 32));
-			sightDistance = hit.getType() == HitResult.Type.MISS ? -1 : player.getEyePosition().distanceTo(hit.getLocation());
+			sightDistance = Hitscan.sightDistance(minecraft.player, ShoulderCamera.shotSide());
 		}
 		weaponStrip.tick(minecraft.level, minecraft.player, slot, ClientCombat.name(slot),
 				ClientCombat.weaponVisual(slot));

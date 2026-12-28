@@ -351,6 +351,10 @@ public final class AyaKit {
 	}
 
 	public static boolean camera(ServerPlayer player, boolean doubleExposure) {
+		return camera(player, doubleExposure, 0);
+	}
+
+	public static boolean camera(ServerPlayer player, boolean doubleExposure, int shoulder) {
 		if (!KitTools.is(player, "aya")) {
 			return false;
 		}
@@ -368,7 +372,7 @@ public final class AyaKit {
 			return false;
 		}
 		int rank = rank(player);
-		int kills = photo(player, inUltimate, rank, doubleExposure);
+		int kills = photo(player, inUltimate, rank, doubleExposure, dev.g2xmc.combat.Hitscan.shotDirection(player, shoulder));
 		state.photoNextAt = now + Math.max(1, ticks("camera.interval", 3.0));
 		if (!inUltimate) {
 			int reduction = killCooldownReductionTicks(kills, false, rank);
@@ -411,7 +415,7 @@ public final class AyaKit {
 		return Math.cos(Math.toRadians(Math.toDegrees(Math.acos(baseCos)) * angleScale));
 	}
 
-	private static int photo(ServerPlayer player, boolean ultimate, int rank, boolean doubleExposure) {
+	private static int photo(ServerPlayer player, boolean ultimate, int rank, boolean doubleExposure, Vec3 look) {
 		ServerLevel level = serverLevel(player);
 		if (level == null) {
 			return 0;
@@ -429,7 +433,7 @@ public final class AyaKit {
 			if (target == player || !target.isAlive()) {
 				continue;
 			}
-			if (!KitTools.front(player, target, minCos)) {
+			if (look.dot(target.getEyePosition().subtract(player.getEyePosition()).normalize()) < minCos) {
 				continue;
 			}
 			if (!KitTools.hit(player, target, amount, DamageKind.MAGIC)) {
@@ -443,7 +447,7 @@ public final class AyaKit {
 				awardResearch(player);
 			}
 		}
-		flash(player, level);
+		flash(player, level, look);
 		return kills;
 	}
 
@@ -454,9 +458,8 @@ public final class AyaKit {
 		}
 	}
 
-	private static void flash(ServerPlayer player, ServerLevel level) {
+	private static void flash(ServerPlayer player, ServerLevel level, Vec3 look) {
 		Vec3 eye = player.getEyePosition();
-		Vec3 look = player.getLookAngle();
 		Vec3 at = eye.add(look.scale(2.0));
 		level.sendParticles(ParticleTypes.END_ROD, at.x, at.y, at.z,
 				16, 0.35, 0.35, 0.35, 0.02);

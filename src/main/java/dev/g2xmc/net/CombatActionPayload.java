@@ -9,7 +9,7 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
  * Client -> server combat intents.
  *
  * <p>Every action is resolved server-side: the client only names the verb and
- * the slot. It cannot set the combat flag, invent a weapon, or bypass the
+ * the slot plus a bounded shoulder offset. It cannot set the combat flag, invent a weapon, or bypass the
  * fire-rate gate.
  *
  * @param action one of {@link #TOGGLE}, {@link #FIRE}, {@link #RELOAD},
@@ -17,7 +17,15 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
  *               {@link #HOLSTER}, {@link #MEDICINE}, {@link #FOOD}
  * @param slot   weapon slot for slot-scoped actions; ignored otherwise
  */
-public record CombatActionPayload(int action, int slot) implements CustomPacketPayload {
+public record CombatActionPayload(int action, int slot, int shoulder) implements CustomPacketPayload {
+	public CombatActionPayload(int action, int slot) {
+		this(action, slot, 0);
+	}
+
+	public CombatActionPayload {
+		shoulder = action == FIRE ? Math.clamp(shoulder, -127, 127) : 0;
+	}
+
 	public static final int TOGGLE = 0;
 	public static final int FIRE = 1;
 	public static final int RELOAD = 2;
@@ -44,8 +52,12 @@ public record CombatActionPayload(int action, int slot) implements CustomPacketP
 			(payload, buffer) -> {
 				buffer.writeVarInt(payload.action());
 				buffer.writeVarInt(payload.slot());
+				if (payload.action() == FIRE) buffer.writeByte(payload.shoulder() + 127);
 			},
-			buffer -> new CombatActionPayload(buffer.readVarInt(), buffer.readVarInt()));
+			buffer -> {
+				int action = buffer.readVarInt();
+				return new CombatActionPayload(action, buffer.readVarInt(), action == FIRE ? buffer.readUnsignedByte() - 127 : 0);
+			});
 
 	@Override
 	public CustomPacketPayload.Type<? extends CustomPacketPayload> type() {

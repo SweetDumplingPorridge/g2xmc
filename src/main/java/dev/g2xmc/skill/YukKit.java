@@ -217,13 +217,17 @@ public final class YukKit {
 	}
 
 	public static boolean fire(ServerPlayer player) {
+		return fire(player, 0);
+	}
+
+	public static boolean fire(ServerPlayer player, int shoulder) {
 		if (!shooting(player)) {
 			return false;
 		}
 		int rank = KitTools.rank(player);
 		float amount = KitTools.damage(player, tune("ultimate.base_damage", 200.0), true);
 		Vec3 eye = player.getEyePosition();
-		Vec3 look = player.getLookAngle();
+		Vec3 look = dev.g2xmc.combat.Hitscan.shotDirection(player, shoulder);
 		double range = clearRange(player, eye, look, Math.max(0.0, tune("ultimate.range", 100.0)), amount);
 		double width = Math.max(0.1, tune("ultimate.width", 1.5));
 		List<LivingEntity> targets = KitTools.enemies(player,

@@ -48,6 +48,11 @@ public final class WeaponActions {
 	 */
 	public static boolean shoot(ServerLevel level, ServerPlayer player, GunState gun, WeaponDefinition def,
 			boolean rateLimited, int slot) {
+		return shoot(level, player, gun, def, rateLimited, slot, 0);
+	}
+
+	static boolean shoot(ServerLevel level, ServerPlayer player, GunState gun, WeaponDefinition def,
+			boolean rateLimited, int slot, int shoulder) {
 		if (gun == null || gun.isEmpty() || def == null || !gun.model().equals(def.id())) return false;
 		if (!sameGunInSlot(player, gun, slot)) return false;
 		if (EmergencyTreatment.busy(player) || CombatEating.isEating(player)) return false;
@@ -76,7 +81,7 @@ public final class WeaponActions {
 
 		boolean camera = ExclusiveSidearms.CAMERA.equals(def.id());
 		int cost = unlimited ? 1 : GunTalents.rounds(player, rounds);
-		if (camera && !dev.g2xmc.skill.AyaKit.camera(player, cost == 2)) return false;
+		if (camera && !dev.g2xmc.skill.AyaKit.camera(player, cost == 2, shoulder)) return false;
 		if (unlimited) {
 			player.sendOverlayMessage(Component.literal("弹匣 ∞/" + capacity));
 		} else {
@@ -107,7 +112,7 @@ public final class WeaponActions {
 		Hitscan.fireWithFalloff(player, finalDamage * ammoDamage(player, ammo) * (float) effects.damageScale(),
 				cone.maxRange(), mc.noise() * effects.noiseScale(), attachments.noiseMultiplier(), cone.halfAngle(),
 				ammo == AmmoKind.AP ? 1.0 : ammo == AmmoKind.HP ? 0.0 : mc.armourPierce(), ammo, effects.critChanceBonus(),
-				effects.critDamage() + ShootingPassives.critDamageBonus(player, attachments));
+				effects.critDamage() + ShootingPassives.critDamageBonus(player, attachments), shoulder);
 		WeaponSounds.shot(player, def.id());
 		// The kick is applied after the shot so the round uses the aim the player
 		// had when the trigger was pulled.
