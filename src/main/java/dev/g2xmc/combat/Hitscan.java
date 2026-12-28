@@ -131,6 +131,7 @@ public final class Hitscan {
 		LivingEntity target = first.target;
 		Vec3 hit = first.point;
 		double nearest = first.distanceSquared;
+		dev.g2xmc.entity.FieldCompanion.alert(player, target);
 		if (target != null) {
 			// Where the round actually landed decides whether it was a weak point.
 			boolean weakPoint = WeakPoints.hit(target, eye, end, hit);
@@ -281,5 +282,31 @@ public final class Hitscan {
 			}
 		}
 		return new Contact(target, hit, nearest, candidates.size());
+	}
+
+	/** Check the intended line before spread and the actual shot afterwards. A blocked shot
+	 * must not consume ammunition. A clear shot that misses does consume ammunition. */
+	static boolean cover(ServerLevel level, dev.g2xmc.entity.FieldCompanion unit, LivingEntity intended,
+			CompanionGun gun) {
+		Vec3 eye = unit.getEyePosition();
+		Vec3 center = intended.getBoundingBox().getCenter();
+		double reach = eye.distanceTo(center) + 1;
+		if (!level.hasChunksAt(unit.blockPosition(), intended.blockPosition())) return false;
+		Vec3 line = trace(level, unit, eye, center).getLocation();
+		if (firstHit(level, unit, eye, line, reach).target != intended) return false;
+		var look = applySpread(unit, center.subtract(eye).normalize(), gun.spread(unit));
+		Vec3 end = trace(level, unit, eye, eye.add(look.scale(reach))).getLocation();
+		var first = firstHit(level, unit, eye, end, reach);
+		if (first.target != null && first.target != intended) return false;
+		if (!gun.consume()) return false;
+		if (first.target != null) {
+			boolean critical = WeakPoints.hit(intended, eye, end, first.point)
+					|| unit.getRandom().nextDouble() < gun.critChance();
+			boolean rear = CriticalHit.behindMob(intended, unit.position(), TalentActions.rearRanks(unit.leader()));
+			double scale = CriticalHit.multiplier(critical, rear, gun.critDamage())
+					* GameplayData.rangeModel().falloffScale(Math.sqrt(first.distanceSquared), gun.range());
+			applyDamage(level, unit, intended, (float)(gun.damage() * scale), gun.pierce());
+		}
+		return true;
 	}
 }

@@ -160,6 +160,7 @@ public final class Armory {
 		if (id == null) {
 			return;
 		}
+		if (owner != null && owner.onLoan(id)) return;
 		GunState removed = guns.get(id);
 		if (removed == null) {
 			return;

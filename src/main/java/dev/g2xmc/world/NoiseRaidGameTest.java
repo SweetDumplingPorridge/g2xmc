@@ -50,6 +50,17 @@ public final class NoiseRaidGameTest {
 	}
 
 	/** Other GameTests use the same level at different heights. Restore the column data too. */
+	public static void checkOneDeath(GameTestHelper h, BlockPos pos, Runnable strike) {
+		var restore = isolate(h.getLevel(), pos);
+		try {
+			int before = HordeField.potential(h.getLevel(), pos);
+			strike.run();
+			h.assertTrue(HordeField.potential(h.getLevel(), pos) == before-1, "one death debits the cell once");
+		} finally {
+			restore.run();
+		}
+	}
+
 	private static Runnable isolate(ServerLevel level, BlockPos center) {
 		var saved = new java.util.HashMap<net.minecraft.world.level.chunk.LevelChunk, HordeCell>();
 		for (int x = -4; x <= 4; x++) {

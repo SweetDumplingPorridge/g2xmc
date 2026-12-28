@@ -27,6 +27,12 @@ public abstract class StationBlock extends Block {
 		outlines = Shapes.rotateHorizontal(shape);
 	}
 
+	// A non-full outline normally counts as open ground. The narrow gap around
+	// a station is smaller than a humanoid, so that route pins followers to the cabinet.
+	@Override protected boolean isPathfindable(BlockState state, net.minecraft.world.level.pathfinder.PathComputationType type) {
+		return false;
+	}
+
 	@Override protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
 		builder.add(FACING);
 	}

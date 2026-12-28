@@ -84,7 +84,7 @@ public final class AttachmentInstall {
 	public static Result install(Player player, GunState gun, ItemStack attachment, AttachmentSlot slot) {
 		requireServer(player);
 		Objects.requireNonNull(slot, "slot");
-		if (!isGun(gun)) {
+		if (!isGun(gun) || dev.g2xmc.player.Profiles.get(player).loadout.onLoan(gun.id())) {
 			return Result.refused(Outcome.NOT_A_GUN);
 		}
 		if (attachment == null || attachment.isEmpty()) {
@@ -147,7 +147,7 @@ public final class AttachmentInstall {
 	public static Result remove(Player player, GunState gun, AttachmentSlot slot) {
 		requireServer(player);
 		Objects.requireNonNull(slot, "slot");
-		if (!isGun(gun)) {
+		if (!isGun(gun) || dev.g2xmc.player.Profiles.get(player).loadout.onLoan(gun.id())) {
 			return Result.refused(Outcome.NOT_A_GUN);
 		}
 		WeaponAttachments mounted = WeaponAttachments.of(gun);

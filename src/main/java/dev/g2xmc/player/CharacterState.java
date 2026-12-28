@@ -23,6 +23,8 @@ import com.mojang.serialization.codecs.RecordCodecBuilder;
 public final class CharacterState {
 	// The active character has no second inventory here. Its live slots are authoritative.
 	java.util.Optional<CharacterInventory> stowed = java.util.Optional.empty();
+
+	public java.util.Optional<CharacterInventory> storedInventory() { return stowed; }
 	public int level = 1;
 	public double exp;
 	public int skillPoints;

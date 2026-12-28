@@ -43,8 +43,16 @@ final class GunTalents {
 
 	static double shared(ServerPlayer p, String model) {
 		if (model == null || rank(p, 54) == 0) return 0;
+		var unit = dev.g2xmc.entity.FieldCompanion.active(p);
+		if (unit != null && !unit.downed() && unit.weapon() != null && model.equals(unit.weapon().model())) {
+			var own = WeaponSlots.loadout(p);
+			for (int slot = 0; slot < WeaponLoadout.MAIN_COUNT; slot++) {
+				if (model.equals(own.get(slot).model()) && !unit.weapon().id().equals(own.get(slot).id()))
+					return rank(p, 54) * .075;
+			}
+		}
 		for (var other : p.level().players()) {
-			if (!TalentActions.ally(p, other)) continue;
+			if (!TalentActions.ally(p, other) || Downed.isDowned(other)) continue;
 			var rack = WeaponSlots.loadout(other);
 			for (int slot = 0; slot < WeaponLoadout.MAIN_COUNT; slot++) {
 				if (model.equals(rack.get(slot).model())) return rank(p, 54) * .075;

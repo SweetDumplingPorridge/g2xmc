@@ -20,6 +20,9 @@ import net.minecraft.world.entity.monster.zombie.Zombie;
  * The two zombie hosts deliberately have different hit boxes but equal base stats.
  */
 public final class G2Entities {
+	public static final EntityType<FieldCompanion> FIELD_COMPANION = register("field_companion",
+			EntityType.Builder.of(FieldCompanion::new, MobCategory.MISC).sized(.6f, 1.8f).noSave().noSummon());
+
 	public static final EntityType<NecromorphEntity> NECROMORPH = register("necromorph",
 			EntityType.Builder.of(NecromorphEntity::new, MobCategory.MONSTER).sized(0.6f, 1.95f));
 
@@ -41,6 +44,9 @@ public final class G2Entities {
 	}
 
 	public static void init() {
+		FieldCompanion.init();
+		FabricDefaultAttributeRegistry.register(FIELD_COMPANION, net.minecraft.world.entity.Mob.createMobAttributes()
+				.add(Attributes.MAX_HEALTH, 20).add(Attributes.MOVEMENT_SPEED, .29).add(Attributes.FOLLOW_RANGE, 28));
 		FabricDefaultAttributeRegistry.register(NECROMORPH, Zombie.createAttributes()
 				.add(Attributes.MAX_HEALTH, 40.0)
 				.add(Attributes.ATTACK_DAMAGE, 5.0)

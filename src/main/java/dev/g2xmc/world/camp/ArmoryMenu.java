@@ -300,6 +300,7 @@ public final class ArmoryMenu extends AbstractContainerMenu {
 		if (quoted == null || request.slot() >= quoted.size()) return "配件列表已变化";
 		GunState gun = Profiles.get(player).loadout.armory().find(request.id());
 		if (gun.isEmpty()) return "枪械已变化";
+		if (Profiles.get(player).loadout.onLoan(gun.id())) return "随行队员正在使用该枪，请先撤回";
 		var action = quoted.get(request.slot());
 		if (!action.installed() && !ItemStack.matches(inventory.getItem(action.slot()),
 				inventoryParts.get(action.slot()))) return "配件已变化";

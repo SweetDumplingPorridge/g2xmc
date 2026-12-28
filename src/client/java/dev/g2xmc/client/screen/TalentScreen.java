@@ -279,7 +279,8 @@ public class TalentScreen extends Screen implements GrowthUi.Host {
 			case CHARACTER -> {
 				int closet = this instanceof MemberStationScreen station
 						? station.wardrobe(graphics, cx, cy, cw, ch, mouseX, mouseY) : 0;
-				characterTab.render(graphics, this.font, cx, cy, cw - closet, ch, mouseX, mouseY);
+				characterTab.render(graphics, this.font, cx, cy, cw - closet, ch, mouseX, mouseY,
+						this instanceof MemberStationScreen members ? members : null);
 			}
 			case STATS -> statTab.render(graphics, this.font, cx, cy, cw, ch, mouseX, mouseY, this);
 			case SKILLS -> skillTab.render(graphics, this.font, cx, cy, cw, ch, mouseX, mouseY);

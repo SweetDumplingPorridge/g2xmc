@@ -28,7 +28,7 @@ import net.minecraft.world.item.ItemStack;
  * A null killer or an unlearned character neither rolls nor mutates state, so
  * the original ammo loot path stays unchanged. The six-character persistence is
  * supplied uniformly through {@code Profiles.s08FoodTalent} by the other group;
- * the friendly-AI branch and independent S8_on runtime remain unmodeled.
+ * a friendly AI uses its own slot. The independent S8_on toggle remains unverified.
  */
 public final class S08FoodService {
 	public static final String TALENT_ID = "survival_008";
@@ -78,11 +78,22 @@ public final class S08FoodService {
 	 * when not due, and no state is touched for a null killer or inactive talent.
 	 */
 	public static S08FoodDrop.Result handleEnemyDeath(ServerLevel level, Entity entity, Player killer) {
+		return handleEnemyDeath(level, entity, killer, null);
+	}
+
+	public static S08FoodDrop.Result handleEnemyDeath(ServerLevel level, Entity entity, Player killer,
+			dev.g2xmc.entity.FieldCompanion unit) {
 		if (entity == null || killer == null || entity.level() != level || killer.level() != level) {
 			return S08FoodDrop.Result.none();
 		}
-		S08FoodDrop.Result drop = foodDropDue(killer)
-				? rollFoodDrop(killer, entity.getRandom().nextLong())
+		if (unit != null && unit.leader() != killer) return S08FoodDrop.Result.none();
+		var profile = Profiles.get(killer);
+		var actor = unit == null ? profile.active : unit.character();
+		var state = profile.characters.get(actor);
+		if (state == null || state.talentLevel(TALENT_ID) <= 0) return S08FoodDrop.Result.none();
+		var counter = Profiles.s08CharacterCounts(killer).slot(actor);
+		S08FoodDrop.Result drop = counter.readyForFoodDrop()
+				? S08FoodDrop.roll(counter, true, entity.getRandom().nextLong())
 				: S08FoodDrop.Result.none();
 		if (drop.selected()) {
 			Item food = G2Items.catalogueItem(drop.foodGlobalId());
@@ -91,7 +102,7 @@ public final class S08FoodService {
 			}
 			entity.spawnAtLocation(level, new ItemStack(food));
 		}
-		recordEnemyKill(killer);
+		counter.recordEnemyKill(state.talentLevel(TALENT_ID));
 		return drop;
 	}
 

@@ -66,6 +66,10 @@ public final class Downed {
 
 	private static final AttachmentType<GlobalPos> ORIGIN = AttachmentRegistry.<GlobalPos>builder()
 			.persistent(GlobalPos.CODEC).buildAndRegister(G2xmc.id("downed_origin"));
+	/** Transient: only a live rescuer can maintain contact. Two updates per attempt. */
+	public static final AttachmentType<Long> RESCUE_START = AttachmentRegistry.<Long>builder()
+			.syncWith(ByteBufCodecs.VAR_LONG, AttachmentSyncPredicate.targetOnly())
+			.buildAndRegister(G2xmc.id("companion_rescue"));
 	public static final AttachmentType<Window> WINDOW = AttachmentRegistry.<Window>builder()
 			.persistent(RecordCodecBuilder.create(i -> i.group(
 					Codec.LONG.fieldOf("start").forGetter(Window::start),
@@ -97,6 +101,8 @@ public final class Downed {
 		if (isDowned(player)) {
 			return false;
 		}
+		var companion = dev.g2xmc.entity.FieldCompanion.active(player);
+		if (companion != null) companion.onOwnerDowned();
 		player.setAttached(ORIGIN, GlobalPos.of(player.level().dimension(), player.blockPosition()));
 		player.setAttached(WINDOW, new Window(player.level().getGameTime(),
 				ServerConfig.current().combat().downed().timeoutTicks(), hasNearbyAlly(player)));
@@ -182,6 +188,7 @@ public final class Downed {
 			case LOADING -> { return; }
 			case UNAVAILABLE -> { kill(player); return; }
 			case ARRIVED -> {
+				dev.g2xmc.entity.FieldCompanion.recall(player);
 				clear(player.getUUID());
 				unrestrict(player);
 				player.setHealth(1);
@@ -200,6 +207,8 @@ public final class Downed {
 
 	/** Teams use the vanilla alliance. Without teams nearby survivors cooperate. */
 	public static boolean hasNearbyAlly(ServerPlayer player) {
+		var unit = dev.g2xmc.entity.FieldCompanion.active(player);
+		if (unit != null && unit.rescuing()) return true;
 		if (!(player.level() instanceof ServerLevel level)) {
 			return false;
 		}
@@ -225,6 +234,15 @@ public final class Downed {
 	 * @return {@code true} when a revive actually happened
 	 */
 	public static boolean revive(ServerPlayer player, ServerPlayer reviver) {
+		return isDowned(player) && reviveNamed(player, reviver.getName().getString());
+	}
+
+	public static boolean reviveByCompanion(ServerPlayer player, dev.g2xmc.entity.FieldCompanion unit) {
+		return unit != null && unit.leader() == player && unit.readyToRevive()
+				&& reviveNamed(player, dev.g2xmc.character.Characters.of(unit.character()).display());
+	}
+
+	private static boolean reviveNamed(ServerPlayer player, String name) {
 		if (!isDowned(player)) {
 			return false;
 		}
@@ -237,7 +255,7 @@ public final class Downed {
 		// The revive is a deliberate increase: without this the combat session's
 		// per-tick regen rollback would force the player straight back to 1 HP.
 		CombatSession.acceptHealth(player);
-		player.sendOverlayMessage(Component.literal("被 " + reviver.getName().getString() + " 救起"));
+		player.sendOverlayMessage(Component.literal("被 " + name + " 救起"));
 		return true;
 	}
 
@@ -268,6 +286,7 @@ public final class Downed {
 
 	/** Removes the movement penalty and invulnerability; safe to call twice. */
 	public static void unrestrict(ServerPlayer player) {
+		player.removeAttached(RESCUE_START);
 		player.removeAttached(WINDOW);
 		player.removeAttached(ORIGIN);
 		releasePose(player);

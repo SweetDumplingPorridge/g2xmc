@@ -118,6 +118,7 @@ public final class CharacterSwitch {
 				|| !player.containerMenu.getCarried().isEmpty() || !player.inventoryMenu.getCraftSlots().isEmpty()) {
 			return Result.BUSY;
 		}
+		dev.g2xmc.entity.FieldCompanion.recall(player);
 		dev.g2xmc.player.CharacterInventory.switchTo(player, profile, targetId);
 
 		// Refund the target character's spent skill points before switching, so a

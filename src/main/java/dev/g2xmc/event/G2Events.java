@@ -26,6 +26,7 @@ public final class G2Events {
 		net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents.END_SERVER_TICK.register(server -> {
 			int tick = server.getTickCount();
 			for (var p : server.getPlayerList().getPlayers()) {
+				dev.g2xmc.entity.FieldCompanion.check(p);
 				TalentActions.tickMine(p);
 				dev.g2xmc.block.CommissionBoard.flush(p);
 				if (tick % 20 == 0) TalentActions.second(p, tick);
@@ -97,6 +98,7 @@ public final class G2Events {
 		});
 
 		ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
+			dev.g2xmc.entity.FieldCompanion.recall(handler.player);
 			// One exit path for every way a session ends (see CombatLifecycle): it
 			// clears the session tables *and* removes the effects they put on the
 			// entity, so a rejoin (or another player) cannot inherit stale state.
@@ -116,6 +118,7 @@ public final class G2Events {
 		// separate event). Close the session, which cancels the eat, but do not
 		// leave combat by itself.
 		ServerEntityLevelChangeEvents.AFTER_PLAYER_CHANGE_LEVEL.register((player, origin, destination) -> {
+			dev.g2xmc.entity.FieldCompanion.recall(player);
 			dev.g2xmc.skill.KitRuntime.clear(player);
 			dev.g2xmc.combat.QuickMelee.clear(player.getUUID());
 			dev.g2xmc.combat.CombatBackpack.close(player);
@@ -133,6 +136,14 @@ public final class G2Events {
 				return;
 			}
 
+			// Prefer the final shooter. Vanilla getKillCredit otherwise keeps an older
+			// player hit ahead of a later mob hit. Delayed damage may use its live credit.
+			var cause = source.getEntity();
+			var creditedActor = cause instanceof ServerPlayer || cause instanceof dev.g2xmc.entity.FieldCompanion
+					? cause : entity.getKillCredit();
+			var unit = creditedActor instanceof dev.g2xmc.entity.FieldCompanion field ? field : null;
+			var credited = unit != null ? unit.leader()
+					: creditedActor instanceof ServerPlayer player ? player : null;
 			// Death inside a marker radius, or killed by a necromorph, converts the mob.
 			boolean killedByNecromorph = source.getEntity() instanceof NecromorphMob;
 			NecromorphConversion.tryConvert(level, entity, killedByNecromorph);
@@ -152,15 +163,12 @@ public final class G2Events {
 					if (tech > 0) dev.g2xmc.player.Economy.add(dev.g2xmc.player.Profiles.get(killer),
 							dev.g2xmc.data.EconomyRules.Currency.TECH, tech);
 				}
-				if (entity.getKillCredit() instanceof ServerPlayer credited) {
-					dev.g2xmc.loot.S08FoodService.handleEnemyDeath(level, entity, credited);
-				}
+				if (credited != null) dev.g2xmc.loot.S08FoodService.handleEnemyDeath(level, entity, credited, unit);
 			}
 			// All body types participate. Kill credit is independent of the final
 			// damage source, which still governs the original ammo/tech and XP paths.
-			if (entity instanceof NecromorphMob
-					&& entity.getKillCredit() instanceof ServerPlayer credited) {
-				dev.g2xmc.loot.S08FoodService.handleEnemyDeath(level, entity, credited);
+			if (entity instanceof NecromorphMob && credited != null) {
+				dev.g2xmc.loot.S08FoodService.handleEnemyDeath(level, entity, credited, unit);
 				dev.g2xmc.loot.GearLoot.onDeath(level, entity, credited,
 						source.is(net.minecraft.world.damagesource.DamageTypes.PLAYER_ATTACK) && source.getEntity() == credited);
 				dev.g2xmc.loot.CreditDrops.onKill(entity, credited);
@@ -168,9 +176,12 @@ public final class G2Events {
 			}
 
 			// Exp only from hostile mobs killed by a player.
-			if (!(source.getEntity() instanceof ServerPlayer killer) || !(entity instanceof Mob)) {
+			if (!(entity instanceof Mob)) return;
+			if (unit != null && credited != null && dev.g2xmc.combat.QuickMelee.hostile(entity)) {
+				dev.g2xmc.player.Progression.awardExp(credited, EXP_PER_KILL);
 				return;
 			}
+			if (!(cause instanceof ServerPlayer killer)) return;
 			double multiplier = entity instanceof NecromorphMob
 					? dev.g2xmc.player.RewardBonuses.multiplier(killer, 47)
 					: 1.0;
@@ -206,6 +217,7 @@ public final class G2Events {
 
 	/** Death is immediate: close the session/eat before the respawn callback. */
 	public static void afterPlayerDeath(ServerPlayer player) {
+		dev.g2xmc.entity.FieldCompanion.recall(player);
 		dev.g2xmc.skill.KitRuntime.clear(player);
 		dev.g2xmc.player.EmergencySlot.onDeath(player);
 		dev.g2xmc.combat.EmergencyTreatment.cancel(player);

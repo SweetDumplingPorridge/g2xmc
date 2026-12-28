@@ -211,7 +211,8 @@ public final class G2Hud implements HudElement {
 		if (minecraft.gui.screen() == null) drawDaily(graphics, font, width, height);
 		var rescue = minecraft.player.getAttached(dev.g2xmc.combat.Downed.WINDOW);
 		if (rescue != null && minecraft.gui.screen() == null) {
-			rescueBanner(graphics, font, width, height, rescue, minecraft.level.getGameTime());
+			rescueBanner(graphics, font, width, height, rescue, minecraft.level.getGameTime(),
+					minecraft.player.getAttached(dev.g2xmc.combat.Downed.RESCUE_START));
 		} else if (hordeTicks > 0 && minecraft.gui.screen() == null) {
 			hordeBanner(graphics, font, width, height, hordeTicks);
 		}
@@ -265,12 +266,19 @@ public final class G2Hud implements HudElement {
 	}
 
 	private static void rescueBanner(GuiGraphicsExtractor g, Font font, int w, int h,
-			dev.g2xmc.combat.RecallRules.Window window, long now) {
+			dev.g2xmc.combat.RecallRules.Window window, long now, Long start) {
 		int seconds = window.seconds(now);
 		boolean held = window.held();
 		int accent = held ? 0xff76ebcd : seconds <= 3 ? 0xffff5547 : 0xffffb354;
 		String state = held ? "队友在附近 · 等待救援" : seconds == 0 ? "正在寻找安全营地" : "倒地 · 等待救援";
 		String time = seconds + " s";
+		int bar = 158 * window.remaining(now) / window.total();
+		if (start != null) {
+			int percent = Math.clamp((now - start + 1) * 100 / dev.g2xmc.entity.FieldCompanion.CONTACT_TICKS, 0, 99);
+			state = "随行队员正在救援";
+			bar = 158 * percent / 100;
+			if (held) time = percent + "%";
+		}
 		float scale = Math.clamp(Math.min(w / 500f, h / 282f), .65f, 1.6f);
 		g.pose().pushMatrix();
 		g.pose().scale(scale, scale);
@@ -285,7 +293,7 @@ public final class G2Hud implements HudElement {
 		g.text(font, state, x + 26, y + 8, 0xfffaf9f7, true);
 		g.text(font, time, x + 168 - font.width(time), y + 8, accent, true);
 		g.fill(x + 10, y + 23, x + 168, y + 26, 0xff484547);
-		g.fill(x + 10, y + 23, x + 10 + 158 * window.remaining(now) / window.total(), y + 26, accent);
+		g.fill(x + 10, y + 23, x + 10 + bar, y + 26, accent);
 		if (!held && seconds > 0) {
 			String hint = "超时召回营地 · 无可用营地将死亡";
 			g.text(font, hint, x + 88 - font.width(hint) / 2, y + 35, 0xffffffff, true);

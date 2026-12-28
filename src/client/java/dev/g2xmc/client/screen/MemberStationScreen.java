@@ -43,6 +43,11 @@ public final class MemberStationScreen extends TalentScreen implements MenuAcces
 		return w + 3;
 	}
 
+	void dispatch(String id, int action) {
+		if (minecraft.gameMode != null && minecraft.player != null && minecraft.player.containerMenu == menu)
+			minecraft.gameMode.handleInventoryButtonClick(menu.containerId, MemberStationMenu.button(id, action));
+	}
+
 	public static void register() {
 		MenuScreens.register(MemberStationMenu.TYPE, MemberStationScreen::new);
 	}

@@ -1,4 +1,10 @@
 {
+  "growth.g2xmc.recall": "撤回队员",
+  "growth.g2xmc.occupied": "已有队员",
+  "growth.g2xmc.unarmed": "徒手随行",
+  "growth.g2xmc.issue": "拨 %s 发",
+  "growth.g2xmc.no_ammo": "无可用枪弹",
+  "entity.g2xmc.field_companion": "随行队员",
 	"entity.g2xmc.necromorph": "刃臂尸变体",
 	"entity.g2xmc.necromorph_skeleton": "骨弓尸变体",
 	"entity.g2xmc.necromorph_spider": "跃蛛尸变体",
