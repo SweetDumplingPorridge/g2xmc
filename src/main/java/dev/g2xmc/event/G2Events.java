@@ -142,6 +142,7 @@ public final class G2Events {
 			var creditedActor = cause instanceof ServerPlayer || cause instanceof dev.g2xmc.entity.FieldCompanion
 					? cause : entity.getKillCredit();
 			var unit = creditedActor instanceof dev.g2xmc.entity.FieldCompanion field ? field : null;
+			if (unit != null && unit.skills() != null) unit.skills().onKill(entity);
 			var credited = unit != null ? unit.leader()
 					: creditedActor instanceof ServerPlayer player ? player : null;
 			// Death inside a marker radius, or killed by a necromorph, converts the mob.

@@ -229,7 +229,7 @@ public final class YukKit {
 		List<LivingEntity> targets = KitTools.enemies(player,
 				eye.add(look.scale(range * 0.5)), range * 0.5 + width);
 		for (LivingEntity target : targets) {
-			if (!onBeam(player, eye, look, target, range, width)) {
+			if (!onBeam(eye, look, target, range, width)) {
 				continue;
 			}
 			if (rank >= 3) {
@@ -468,7 +468,7 @@ public final class YukKit {
 		List<LivingEntity> targets = KitTools.enemies(player,
 				eye.add(look.scale(range * 0.5)), range * 0.5 + width);
 		for (LivingEntity target : targets) {
-			if (onBeam(player, eye, look, target, range, width)) {
+			if (onBeam(eye, look, target, range, width)) {
 				KitTools.hit(player, target, amount, DamageKind.MAGIC);
 			}
 		}
@@ -579,7 +579,7 @@ public final class YukKit {
 		}
 	}
 
-	private static boolean onBeam(ServerPlayer player, Vec3 eye, Vec3 look, LivingEntity target,
+	static boolean onBeam(Vec3 eye, Vec3 look, LivingEntity target,
 			double range, double width) {
 		Vec3 center = target.getBoundingBox().getCenter();
 		Vec3 relative = center.subtract(eye);

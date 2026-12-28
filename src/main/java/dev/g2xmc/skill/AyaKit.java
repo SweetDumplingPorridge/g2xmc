@@ -205,10 +205,13 @@ public final class AyaKit {
 	}
 
 	static double windOriginalDamage(ServerPlayer player) {
+		return windOriginalDamage(KitTools.stat(player, "dex") + KitTools.stat(player, "agi"));
+	}
+
+	static double windOriginalDamage(int stats) {
 		double base = tune("q.damage_base", 450.0);
 		double perStat = tune("q.damage_per_stat", 7.5);
-		return Math.max(0.0, base + perStat
-				* (KitTools.stat(player, "dex") + KitTools.stat(player, "agi")));
+		return Math.max(0.0, base + perStat * stats);
 	}
 
 	/** Fall damage may run before the end-of-tick landing check. Consume the cue once. */
@@ -385,10 +388,13 @@ public final class AyaKit {
 	}
 
 	static double cameraOriginalDamage(ServerPlayer player, int rank) {
+		return cameraOriginalDamage(KitTools.stat(player, "dex") + KitTools.stat(player, "agi"),rank);
+	}
+
+	static double cameraOriginalDamage(int stats, int rank) {
 		double base = tune("camera.damage", 400.0);
 		if (rank >= 3) {
-			base += tune("g.rank3_per_stat", 4.0)
-					* (KitTools.stat(player, "dex") + KitTools.stat(player, "agi"));
+			base += tune("g.rank3_per_stat", 4.0) * stats;
 		}
 		return Math.max(0.0, base);
 	}
@@ -701,7 +707,7 @@ public final class AyaKit {
 	}
 
 	// Two thin spirals follow only the unblocked segment. Vanilla small gusts fade in 12–15 ticks.
-	private static void windTrail(ServerLevel level, Vec3 start, Vec3 moved, Vec3 axis, int segment) {
+	static void windTrail(ServerLevel level, Vec3 start, Vec3 moved, Vec3 axis, int segment) {
 		for (int i = 0; i < 3; i++) {
 			double fraction = (i + .5) / 3;
 			Vec3 center = start.add(moved.scale(fraction)).add(0, .92, 0);

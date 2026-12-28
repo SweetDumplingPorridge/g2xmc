@@ -307,7 +307,7 @@ public final class Hitscan {
 		if (first.target != null && first.target != intended) return false;
 		if (!gun.consume()) return false;
 		if (first.target != null) {
-			boolean critical = WeakPoints.hit(intended, eye, end, first.point)
+			boolean critical = unit.skills().firstStrike() || WeakPoints.hit(intended, eye, end, first.point)
 					|| unit.getRandom().nextDouble() < gun.critChance();
 			boolean rear = CriticalHit.behindMob(intended, unit.position(), TalentActions.rearRanks(unit.leader()));
 			double scale = CriticalHit.multiplier(critical, rear, gun.critDamage())
@@ -315,6 +315,7 @@ public final class Hitscan {
 			var ammo = gun.ammo();
 			float damage = (float)(gun.damage() * scale * WeaponActions.ammoDamage(ammo, gun.ammoBonus()));
 			if (applyDamage(level, unit, intended, damage, ammo == AmmoKind.AP ? 1 : ammo == AmmoKind.HP ? 0 : gun.pierce())) {
+				if (unit.skills().firstStrike()) unit.skills().reveal();
 				if (ammo == AmmoKind.FIRE && unit.mayHarm(intended))
 					intended.igniteForSeconds((float)(3 * (1 + gun.ammoBonus())));
 				if (ammo != AmmoKind.DEF && ammo != AmmoKind.NS)

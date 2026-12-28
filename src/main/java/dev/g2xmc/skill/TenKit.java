@@ -151,6 +151,13 @@ public final class TenKit {
 		return state.lethalActive || KitTools.now(player) < Math.max(state.invulnerableUntil, state.introUntil);
 	}
 
+	static int durationTicks(int rank, int stats) {
+		double seconds = tune("ten.g.base_seconds",20);
+		if (rank >= 2) seconds += Math.max(0,tune("ten.g.rank2_base_seconds",5)
+				+ tune("ten.g.rank2_per_stat_seconds",.04)*stats);
+		return Math.max(1,(int)Math.round(seconds*20));
+	}
+
 	static int introTicks() {
 		return Math.clamp(tuneInt("ten.g.intro_ticks", 16), 1, 100);
 	}
@@ -399,13 +406,7 @@ public final class TenKit {
 	}
 
 	private static void pulseOpenSky(ServerPlayer player, boolean finalPulse) {
-		double base = tune("ten.q.base_damage", 150.0);
-		double perPoint = tune("ten.q.per_stat", 1.5);
-		double raw = base + perPoint * (KitTools.stat(player, "str") + KitTools.stat(player, "int"));
-		if (finalPulse) {
-			raw *= tune("ten.q.final_multiplier", 3.0);
-		}
-		float amount = KitTools.damage(player, Math.max(0.0, raw), false);
+		float amount = KitTools.damage(player, openSkyDamage(KitTools.stat(player, "str") + KitTools.stat(player, "int"), finalPulse), false);
 		double radius = Math.max(0.0, tune("ten.q.radius", 6.0));
 		List<LivingEntity> targets = KitTools.enemies(player, player.position(), radius);
 		for (LivingEntity target : targets) {
@@ -419,20 +420,23 @@ public final class TenKit {
 		}
 	}
 
+	static double openSkyDamage(int stats, boolean finalPulse) {
+		double base = tune("ten.q.base_damage", 150.0);
+		double perPoint = tune("ten.q.per_stat", 1.5);
+		double raw = base + perPoint * stats;
+		if (finalPulse) {
+			raw *= tune("ten.q.final_multiplier", 3.0);
+		}
+		return Math.max(0.0,raw);
+	}
+
 	private static boolean castUltimate(ServerPlayer player, State state) {
 		long now = KitTools.now(player);
 		if (state.ultimateUntil > now) {
 			return false;
 		}
 		int rank = Math.max(1, Math.min(3, KitTools.rank(player)));
-		int baseTicks = Math.max(1, (int) Math.round(tune("ten.g.base_seconds", 20.0) * 20.0));
-		long duration = baseTicks;
-		if (rank >= 2) {
-			double bonusSeconds = tune("ten.g.rank2_base_seconds", 5.0)
-					+ tune("ten.g.rank2_per_stat_seconds", 0.04)
-							* (KitTools.stat(player, "str") + KitTools.stat(player, "int"));
-			duration += Math.max(0L, Math.round(Math.max(0.0, bonusSeconds) * 20.0));
-		}
+		long duration = durationTicks(rank, KitTools.stat(player, "str") + KitTools.stat(player, "int"));
 		state.ultimateUntil = now + duration;
 		state.introUntil = now + Math.min(duration, introTicks());
 		state.ultimateRank = rank;

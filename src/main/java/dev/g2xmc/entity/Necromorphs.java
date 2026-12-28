@@ -88,7 +88,7 @@ public final class Necromorphs {
 
 	public static boolean canAttack(LivingEntity target) {
 		return !(target instanceof ServerPlayer player && Downed.isDowned(player))
-				&& !(target instanceof FieldCompanion unit && unit.downed());
+				&& !(target instanceof FieldCompanion unit && (unit.downed() || unit.isInvisible()));
 	}
 
 	/**

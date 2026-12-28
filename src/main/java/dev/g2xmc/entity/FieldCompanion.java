@@ -303,11 +303,17 @@ public final class FieldCompanion extends PathfinderMob {
 
 	/** Scripted hits keep this entity as the attacker, including all kill credit. */
 	public boolean strike(LivingEntity target, double amount) {
+		return strike(target,amount,false);
+	}
+
+	public boolean strike(LivingEntity target, double amount, boolean ballistic) {
 		if (!(amount > 0) || !Double.isFinite(amount) || !mayHarm(target) || !hasLineOfSight(target)) return false;
 		int frames = target.invulnerableTime;
 		try {
 			target.invulnerableTime = 0;
-			return target.hurtServer((ServerLevel)level(), damageSources().indirectMagic(this, this), (float)amount);
+			var source = ballistic ? damageSources().source(dev.g2xmc.combat.DamageKind.RANGED.damageType(),this,this)
+					: damageSources().indirectMagic(this, this);
+			return target.hurtServer((ServerLevel)level(),source,(float)amount);
 		} finally {
 			target.invulnerableTime = Math.max(frames, target.invulnerableTime);
 		}
