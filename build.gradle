@@ -66,6 +66,7 @@ loom {
 			client()
 			name = "Survival client test"
 			runDir "run/survival-client"
+			if (providers.gradleProperty("fieldTest").isPresent()) vmArg "-Dg2xmc.testField=true"
 			vmArg "-Dfabric.client.gametest"
 			vmArg "-Dfabric.client.gametest.modid=g2xmc"
 		}

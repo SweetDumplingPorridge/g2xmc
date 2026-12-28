@@ -121,7 +121,7 @@ public final class SurvivalClientGameTest implements FabricClientGameTest {
 		context.waitTicks(5);
 	}
 
-	private static void selectItem(ClientGameTestContext context, net.minecraft.world.item.Item item) {
+	static void selectItem(ClientGameTestContext context, net.minecraft.world.item.Item item) {
 		context.waitFor(client -> {
 			var inventory = client.player.getInventory();
 			for (int i = 0; i < 9; i++) {
@@ -537,6 +537,10 @@ public final class SurvivalClientGameTest implements FabricClientGameTest {
 
 	@Override
 	public void runTest(ClientGameTestContext context) {
+		if (Boolean.getBoolean("g2xmc.testField")) {
+			FieldClientTest.run(context);
+			return;
+		}
 		if (Boolean.getBoolean("g2xmc.testMarker")) {
 			MarkerClientTest.run(context);
 			return;
