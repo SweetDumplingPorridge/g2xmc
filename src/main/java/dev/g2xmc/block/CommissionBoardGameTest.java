@@ -241,6 +241,6 @@ public final class CommissionBoardGameTest {
 		var job = dev.g2xmc.data.WorkstationRules.COMMISSION.jobs().values().stream()
 				.filter(j -> CommissionBoard.Kind.of(j.id()) == kind).findFirst().orElseThrow();
 		var pay = new dev.g2xmc.data.WorkstationRules.Reward((int) exp, credits, tech, 0, 1, 1);
-		return new CommissionBoard.Entry(job.id(), 55L, 1, required, progress, pay, claimed, true);
+		return new CommissionBoard.Entry(job.id(), 55L, 1, required, progress, pay, claimed, true, java.util.Optional.empty());
 	}
 }

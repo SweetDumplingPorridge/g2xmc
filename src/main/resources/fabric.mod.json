@@ -90,6 +90,7 @@
       "dev.g2xmc.equipment.GearWorkbenchActionsGameTest",
       "dev.g2xmc.block.PersonalStorageGameTest",
       "dev.g2xmc.block.CommissionBoardGameTest",
+      "dev.g2xmc.block.CommissionSiteGameTest",
       "dev.g2xmc.block.TanukiShopGameTest",
       "dev.g2xmc.block.StorageCapacityGameTest",
       "dev.g2xmc.workstation.WorkstationMenuGameTest",

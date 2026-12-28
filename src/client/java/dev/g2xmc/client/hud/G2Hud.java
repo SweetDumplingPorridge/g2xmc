@@ -43,7 +43,17 @@ public final class G2Hud implements HudElement {
 		g.text(font, heading + "  " + daily.paid() + "/" + daily.limit() + extra, 9, y, AMBER, true);
 		for (int i = 0; i < rows; i++) {
 			y += 12;
-			String line = daily.lines().get(i);
+			var job = daily.lines().get(i);
+			String line = job.text();
+			if (job.destination().isPresent()) {
+				var dest = job.destination().get();
+				var p = net.minecraft.client.Minecraft.getInstance().player;
+				if (p != null) {
+					String route = FieldCompass.objective(g, width, height, p, dest);
+					int available = Math.max(0, max - font.width(route) - 4);
+					line = font.plainSubstrByWidth(line, available) + " " + route;
+				}
+			}
 			g.fill(5, y, 6, y + 8, 0xBEFFB454);
 			g.text(font, font.plainSubstrByWidth(line, max), 9, y, WHITE, true);
 		}

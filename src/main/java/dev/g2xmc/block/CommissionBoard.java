@@ -3,6 +3,9 @@ package dev.g2xmc.block;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
+import java.util.Optional;
+import dev.g2xmc.block.CommissionSites.Site;
+import dev.g2xmc.block.CommissionSites.Visit;
 
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
@@ -15,6 +18,7 @@ import dev.g2xmc.data.WorkstationRules.Reward;
 import dev.g2xmc.entity.Variant;
 import dev.g2xmc.equipment.EquipmentQuality;
 import dev.g2xmc.loot.GearLoot;
+import dev.g2xmc.net.DailyTracker;
 import net.minecraft.world.item.ItemStack;
 import dev.g2xmc.entity.NecromorphMob;
 import dev.g2xmc.entity.G2Entities;
@@ -81,7 +85,7 @@ public final class CommissionBoard {
 	).apply(i, Reward::new));
 
 	public record Entry(int id, long instance, int stars, int required, int progress, Reward pay,
-			boolean claimed, boolean accepted) {
+			boolean claimed, boolean accepted, Optional<Visit> visit) {
 		static final Codec<Entry> CODEC = RecordCodecBuilder.<Entry>create(i -> i.group(
 				Codec.INT.fieldOf("id").forGetter(Entry::id),
 				Codec.LONG.fieldOf("instance").forGetter(Entry::instance),
@@ -90,7 +94,8 @@ public final class CommissionBoard {
 				Codec.INT.fieldOf("progress").forGetter(Entry::progress),
 				PAY.fieldOf("pay").forGetter(Entry::pay),
 				Codec.BOOL.fieldOf("claimed").forGetter(Entry::claimed),
-				Codec.BOOL.fieldOf("accepted").forGetter(Entry::accepted)
+				Codec.BOOL.fieldOf("accepted").forGetter(Entry::accepted),
+				Visit.CODEC.optionalFieldOf("visit").forGetter(Entry::visit)
 		).apply(i, Entry::new)).validate(e -> WorkstationRules.COMMISSION.jobs().containsKey(e.id)
 				&& e.progress >= 0 && e.progress <= e.required && (e.accepted || (!e.claimed && e.progress == 0))
 				? com.mojang.serialization.DataResult.success(e)
@@ -111,13 +116,14 @@ public final class CommissionBoard {
 		}
 		boolean active() { return accepted && !claimed; }
 		String title() { return WorkstationRules.COMMISSION.jobs().get(id).name(); }
-		Entry select(boolean take) { return new Entry(id, instance, stars, required, 0, pay, false, take); }
-		Entry withProgress(int value) { return new Entry(id, instance, stars, required, value, pay, claimed, accepted); }
-		Entry claim() { return new Entry(id, instance, stars, required, progress, pay, true, true); }
+		Entry select(boolean take) { return new Entry(id, instance, stars, required, 0, pay, false, take, visit.map(v -> new Visit(v.site(), 0, v.blocked()))); }
+		Entry withProgress(int value) { return new Entry(id, instance, stars, required, value, pay, claimed, accepted, visit); }
+		Entry visit(Visit v) { return new Entry(id, instance, stars, required, progress, pay, claimed, accepted, Optional.of(v)); }
+		Entry claim() { return new Entry(id, instance, stars, required, progress, pay, true, true, visit); }
 	}
 
 	static Entry offer(Job job, long seed, int stars) {
-		return new Entry(job.id(), seed, stars, job.required(), 0, job.reward(stars), false, false);
+		return new Entry(job.id(), seed, stars, job.required(), 0, job.reward(stars), false, false, Optional.empty());
 	}
 
 	public static final class State {
@@ -132,6 +138,11 @@ public final class CommissionBoard {
 		long version;
 		List<Entry> entries = new ArrayList<>();
 		final List<ItemStack> pending = new ArrayList<>();
+		final List<Site> known = new ArrayList<>();
+		final java.util.Map<Long, Integer> safeTicks = new java.util.HashMap<>();
+		boolean hasSites;
+		boolean newSites;
+		DailyTracker lastTracker;
 
 		static final Codec<State> CODEC = RecordCodecBuilder.create(instance -> instance.group(
 				Codec.LONG.optionalFieldOf("day", Long.MIN_VALUE).forGetter(state -> state.day),
@@ -144,11 +155,13 @@ public final class CommissionBoard {
 				Entry.CODEC.listOf(0, MAX_OFFERS).optionalFieldOf("entries", List.of())
 						.forGetter(state -> List.copyOf(state.entries)),
 				ItemStack.CODEC.listOf(0, 108).optionalFieldOf("pending", List.of())
-						.forGetter(state -> List.copyOf(state.pending))
+						.forGetter(state -> List.copyOf(state.pending)),
+				Site.CODEC.listOf(0, CommissionSites.HISTORY).optionalFieldOf("sites", List.of())
+						.forGetter(state -> List.copyOf(state.known))
 		).apply(instance, State::fromCodec));
 
 		private static State fromCodec(long day, long revision, long dailyTechDay,
-				int techRank, int limit, boolean announced, List<Entry> entries, List<ItemStack> pending) {
+				int techRank, int limit, boolean announced, List<Entry> entries, List<ItemStack> pending, List<Site> sites) {
 			State state = new State();
 			state.day = day;
 			state.revision = revision;
@@ -159,6 +172,9 @@ public final class CommissionBoard {
 			state.dirty = true;
 			state.entries = new ArrayList<>(entries);
 			state.pending.addAll(pending);
+			state.known.addAll(sites);
+			state.hasSites = entries.stream().anyMatch(e -> e.visit.isPresent());
+			state.newSites = !sites.isEmpty();
 			return state;
 		}
 	}
@@ -178,6 +194,7 @@ public final class CommissionBoard {
 	 * player data is loaded.
 	 */
 	public static void init() {
+		CommissionSites.init();
 	}
 
 	/** Daily research is independent of induction. Do not create offers until the board unlocks. */
@@ -204,7 +221,16 @@ public final class CommissionBoard {
 	}
 
 	public static void onOpen(ServerPlayer player) {
-		State state = state(player);
+		State state = rawState(player);
+		CommissionSites.discover(player, state);
+		ensureDay(state, player, currentDay(player));
+		if (state.hasSites) CommissionSites.refresh(player, state);
+		if (state.newSites) {
+			int before = state.entries.size();
+			fill(state, state.entries, state.limit, player, seed(player, state.day, state.revision));
+			if (state.entries.size() != before) changed(state);
+			state.newSites = false;
+		}
 		deliver(player, state);
 		if (!state.announced) {
 			state.announced = true;
@@ -261,6 +287,11 @@ public final class CommissionBoard {
 		String what = e.kind().display();
 		String rank = List.of("低", "中", "高").get(e.stars - 1);
 		String brief = e.active() && e.progress == e.required ? "待结算，检查余额、今日名额和背包空间。" : e.kind().brief;
+		if (e.visit.isPresent() && e.progress < e.required) {
+			var visit = e.visit.get();
+			if (visit.blocked()) brief = "原地点已失效。探索新地点可保留进度，也可免费放弃。";
+			else brief = CommissionSites.description(player, visit, e.kind()) + " · " + brief;
+		}
 		return Component.literal("每日委托 " + e.id + "：" + e.title() + "\n" + rank + "难度 · 等级 "
 				+ WorkstationRules.COMMISSION.jobs().get(e.id).level() + "\n"
 				+ what + "  " + e.progress + "/" + e.required + "\n" + brief + "\n" + rewards(e));
@@ -285,12 +316,22 @@ public final class CommissionBoard {
 		if (task < 0) return false;
 		Entry e = state.entries.get(task);
 		if (e.claimed || e.progress >= e.required || (!e.accepted && !hasRoom(state))) return false;
-		state.entries.set(task, e.select(!e.accepted));
+		if (!e.accepted && e.visit.isPresent()) {
+			var v = e.visit.get();
+			if (v.blocked() || !CommissionSites.available(player.level(), v.site(), e.kind(), 0)) {
+				CommissionSites.refresh(player, state);
+				return false;
+			}
+		}
+		state.safeTicks.remove(e.instance);
+		if (e.visit.filter(Visit::blocked).isPresent()) state.entries.remove(task);
+		else state.entries.set(task, e.select(!e.accepted));
 		changed(state);
 		return true;
 	}
 
-	private static void changed(State state) {
+	static void changed(State state) {
+		state.hasSites = state.entries.stream().anyMatch(e -> e.visit.isPresent());
 		state.version++;
 		state.dirty = true;
 	}
@@ -300,6 +341,7 @@ public final class CommissionBoard {
 	public static void flush(ServerPlayer player) {
 		State state = player.getAttached(ATTACHMENT);
 		if (state == null || Profiles.get(player).quarantined()) return;
+		CommissionSites.tick(player, state);
 		boolean retry = player.tickCount % 20 == 0;
 		if (retry && !state.pending.isEmpty()) deliver(player, state);
 		if (!state.dirty && !retry) return;
@@ -320,13 +362,22 @@ public final class CommissionBoard {
 		if (!state.entries.isEmpty()) {
 			ensureDay(state, player, currentDay(player));
 			state.dirty = true;
+			state.lastTracker = null;
 		}
 	}
 
 	private static void sendTracker(ServerPlayer player, State state) {
-		var lines = state.entries.stream().filter(Entry::active).map(e -> e.title() + "  " + e.progress
-				+ "/" + e.required).toList();
-		dev.g2xmc.net.DailyTracker.send(player, state.limit, paid(state), lines);
+		var lines = state.entries.stream().filter(Entry::active).map(e -> {
+			var target = e.visit.filter(v -> !v.blocked() && e.progress < e.required).map(Visit::next);
+			String amount = e.visit.filter(Visit::blocked).isPresent() ? "地点已失效" :
+					e.progress == e.required ? "待结算" : e.progress + "/" + e.required;
+			return new DailyTracker.Line(e.title() + "  " + amount, target);
+		}).toList();
+		var tracker = new DailyTracker(state.limit, paid(state), lines);
+		if (!tracker.equals(state.lastTracker)) {
+			DailyTracker.send(player, state.limit, tracker.paid(), lines);
+			state.lastTracker = tracker;
+		}
 	}
 
 	public static int row(int task) { return task < ENTRIES ? task : task + 1; }
@@ -469,7 +520,7 @@ public final class CommissionBoard {
 			state.revision = 0L;
 			state.announced = false;
 			state.entries.removeIf(e -> !e.active());
-			fill(state.entries, state.limit, player, seed(player, today, 0));
+			fill(state, state.entries, state.limit, player, seed(player, today, 0));
 			changed(state);
 			return true;
 		}
@@ -521,7 +572,7 @@ public final class CommissionBoard {
 		if (limit <= state.limit) return;
 		state.limit = limit;
 		// Grow the pool without changing any already quoted task or receipt.
-		fill(state.entries, state.limit, player, seed(player, day, revision) ^ 0xD1B54A32D192ED03L);
+		fill(state, state.entries, state.limit, player, seed(player, day, revision) ^ 0xD1B54A32D192ED03L);
 		changed(state);
 	}
 
@@ -530,24 +581,32 @@ public final class CommissionBoard {
 		for (int attempt = 0; attempt < 8; attempt++) {
 			var next = new ArrayList<>(state.entries);
 			next.replaceAll(e -> e.accepted ? e : null);
-			fill(next, state.limit, player, random.nextLong());
+			fill(state, next, state.limit, player, random.nextLong());
 			if (next.stream().anyMatch(n -> state.entries.stream().noneMatch(e -> same(e, n)))) return next;
 		}
 		return null;
 	}
 
 	private static boolean same(Entry a, Entry b) {
-		return a.id == b.id;
+		return a.id == b.id && a.visit.map(v -> v.site().origin()).equals(b.visit.map(v -> v.site().origin()));
 	}
 
-	private static void fill(List<Entry> entries, int limit, ServerPlayer player, long seed) {
+	private static void fill(State state, List<Entry> entries, int limit, ServerPlayer player, long seed) {
 		int level = Profiles.get(player).current().level;
 		int count = Math.max(MAX_TASKS, limit + 2);
 		Random random = new Random(seed);
 		var pool = new ArrayList<Entry>();
 		for (var job : WorkstationRules.COMMISSION.jobs().values()) {
-			if (level < job.level() || job.id() < 4500) continue;
-			pool.add(offer(job, random.nextLong(), job.stars()));
+			if (level < job.level()) continue;
+			if (job.id() >= 4500) {
+				pool.add(offer(job, random.nextLong(), job.stars()));
+				continue;
+			}
+			// MC has no fixed G2 region rating. Use the same level bands as the trade and hunt contracts.
+			int tier = Math.max(job.stars(), level >= 30 ? 3 : level >= 15 ? 2 : 1);
+			for (var site : CommissionSites.candidates(player, state, Kind.of(job.id()))) {
+				pool.add(offer(job, random.nextLong(), tier).visit(new Visit(site, 0, false)));
+			}
 		}
 		pool.removeIf(e -> entries.stream().anyMatch(other -> other != null && same(e, other)));
 		java.util.Collections.shuffle(pool, random);
@@ -555,7 +614,9 @@ public final class CommissionBoard {
 		for (Entry e : entries) if (e != null) kinds.add(e.kind());
 		for (int i = 0; i < count && !pool.isEmpty(); i++) {
 			if (i < entries.size() && entries.get(i) != null) continue;
-			var selected = pool.stream().filter(e -> !kinds.contains(e.kind())).findFirst().orElse(pool.getFirst());
+			var selected = pool.stream().filter(e -> !kinds.contains(e.kind())).findFirst().orElseGet(() ->
+					pool.stream().filter(e -> entries.stream().noneMatch(old -> old != null && old.id == e.id))
+							.findFirst().orElse(pool.getFirst()));
 			pool.remove(selected);
 			kinds.add(selected.kind());
 			if (i == entries.size()) entries.add(selected);

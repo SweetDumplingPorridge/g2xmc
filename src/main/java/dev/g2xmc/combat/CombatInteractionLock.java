@@ -54,6 +54,9 @@ public final class CombatInteractionLock {
 			}
 			if (dev.g2xmc.skill.YukKit.restricted(serverPlayer)) return InteractionResult.FAIL;
 			BlockState state = level.getBlockState(hitResult.getBlockPos());
+			if (hand == InteractionHand.MAIN_HAND && stanceOf(serverPlayer) != CombatHandPolicy.Stance.COMBAT_DRAWN
+					&& CombatInteractionPolicy.fieldTarget(state)
+					&& dev.g2xmc.block.CommissionSites.interact(serverPlayer, hitResult)) return InteractionResult.SUCCESS;
 			if (!CombatInteractionPolicy.refuses(stanceOf(serverPlayer),
 					CombatInteractionPolicy.Action.USE, state)) {
 				return InteractionResult.PASS;

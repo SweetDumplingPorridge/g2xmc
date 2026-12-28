@@ -41,7 +41,9 @@ public class NecromorphSpawnerBlockEntity extends BlockEntity {
 		if (!world.hasChunkAt(pos) || !(world.getBlockEntity(pos) instanceof NecromorphSpawnerBlockEntity cage)
 				|| !world.mayInteract(player, pos) || !world.getWorldBorder().isWithinBounds(pos)) return;
 		if (damage >= cage.integrity) {
+			CommissionSites.beforeBreak(player, pos);
 			if (world.destroyBlock(pos, false, player)) {
+				CommissionSites.broken(player, pos);
 				player.sendOverlayMessage(Component.translatable("g2xmc.spawner.broken"));
 			}
 			return;

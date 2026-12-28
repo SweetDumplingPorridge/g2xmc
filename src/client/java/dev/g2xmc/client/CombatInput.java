@@ -246,7 +246,8 @@ public final class CombatInput {
 					} else if (client.level != null && client.hitResult instanceof BlockHitResult hit
 							&& hit.getType() == HitResult.Type.BLOCK) {
 						var state = client.level.getBlockState(hit.getBlockPos());
-						if (dev.g2xmc.combat.CombatContainerPolicy.searchable(state)) {
+						if (dev.g2xmc.combat.CombatContainerPolicy.searchable(state)
+								|| slot < 0 && CombatInteractionPolicy.fieldTarget(state)) {
 							send(CombatActionPayload.SEARCH, 0);
 						} else {
 							use = slot < 0 && CombatInteractionPolicy.isDevice(state);

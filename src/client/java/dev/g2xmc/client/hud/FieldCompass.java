@@ -87,4 +87,26 @@ public final class FieldCompass {
 			}
 		}
 	}
+
+	/** Targets stay private to the accepting player. Distance and bearing follow local movement without new packets. */
+	static String objective(GuiGraphicsExtractor g, int w, int h, net.minecraft.client.player.LocalPlayer p,
+			net.minecraft.core.GlobalPos destination) {
+		if (p.level().dimension() != destination.dimension()) {
+			return destination.dimension() == net.minecraft.world.level.Level.OVERWORLD ? "主世界" : destination.dimension().identifier().getPath();
+		}
+		var there = destination.pos();
+		Minecraft mc = Minecraft.getInstance();
+		if (CombatHudState.visible(mc, w, h) && FieldHudLayout.compassVisible(w, h)) {
+			var scale = FieldHudLayout.compass(w, h);
+			double bearing = Math.toDegrees(Math.atan2(there.getX() + .5 - p.getX(), p.getZ() - there.getZ() - .5));
+			double angle = FieldHudLayout.relativeBearing(bearing, mc.gameRenderer.mainCamera().yRot());
+			int x = FieldHudLayout.compassX(scale.centerX(), scale.halfSpan(), Math.clamp(angle, -60, 60));
+			int y = scale.tickY() + 4;
+			for (int j = -3; j <= 3; j++) {
+				int r = 3 - Math.abs(j);
+				g.fill(x - r, y + j, x + r + 1, y + j + 1, 0xFFFFC459);
+			}
+		}
+		return dev.g2xmc.net.DailyTracker.direction(p.blockPosition(), there);
+	}
 }

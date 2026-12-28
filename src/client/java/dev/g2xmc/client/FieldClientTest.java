@@ -46,7 +46,7 @@ final class FieldClientTest {
 	private static void benchmark(TestServerContext server, String stage) {
 		int[] start = server.computeOnServer(game -> new int[]{game.getTickCount(),
 				unit(game) == null ? 0 : unit(game).pathCount(), unit(game) == null ? 0 : unit(game).scanCount()});
-		server.waitFor(game -> game.getTickCount() >= start[0] + 105, 250);
+		server.waitFor(game -> game.getTickCount() >= start[0] + 200, 450);
 		server.runOnServer(game -> {
 			var times = game.getTickTimesNanos().clone();
 			Arrays.sort(times);
@@ -59,7 +59,8 @@ final class FieldClientTest {
 			G2xmc.LOGGER.info(String.format(Locale.ROOT, "FIELD %s ticks=%d median=%.3f p95=%.3f ms paths=%d scans=%d chunks=%d",
 					stage, game.getTickCount()-start[0], times[49]/1e6, times[94]/1e6, paths, scans,
 					game.overworld().getChunkSource().getLoadedChunksCount()));
-			if (paths > 12 || scans > 12) throw new AssertionError("unbounded search: " + stage);
+			int bound = (game.getTickCount() - start[0] + 9)/10 + 1;
+			if (paths > bound || scans > bound) throw new AssertionError("unbounded search: " + stage);
 		});
 	}
 
@@ -193,6 +194,41 @@ final class FieldClientTest {
 				return left;
 			});
 			c.takeScreenshot("field-encounter");
+			// Deterministic danger above the original 12-point threshold. The AI makes its normal decision.
+			server.runOnServer(game -> {
+				var p = player(game);
+				var profile = Profiles.get(p);
+				profile.campVisited = true;
+				profile.of("aya").skills.put("aya_ultimate", 1);
+				var ally = unit(game);
+				ally.setPos(p.getX()+1.8, p.getY(), p.getZ()-2);
+				var enemies = game.overworld().getEntitiesOfClass(net.minecraft.world.entity.Mob.class,
+						p.getBoundingBox().inflate(30), m -> m instanceof dev.g2xmc.entity.NecromorphMob && m.isAlive());
+				int i = 0;
+				for (var mob : enemies) {
+					mob.setNoAi(true);
+					mob.setPos(p.getX() + (i%4)*2 - 3, p.getY(), p.getZ() - 6 - 2*(i/4));
+					dev.g2xmc.entity.Necromorphs.makeElite(mob);
+					dev.g2xmc.hearing.HearingController.retaliate(mob,p);
+					i++;
+				}
+			});
+			c.getInput().lookAt(-140, 8);
+			server.waitFor(game -> "camera".equals(unit(game).heldModel()), 100);
+			c.waitTicks(4);
+			c.takeScreenshot("field-ai-camera");
+			server.runOnServer(game -> {
+				var p = player(game);
+				if (!WeaponSlots.setCombat(p, true) || !Downed.enter(p) || unit(game).skills().busy())
+					throw new AssertionError("cast must give priority to a rescue");
+			});
+			server.waitFor(game -> !Downed.isDowned(player(game)), 60);
+			server.runOnServer(game -> {
+				var p = player(game);
+				if (dev.g2xmc.skill.SkillTimers.remaining(p, "aya", "aya_ultimate") <= 0
+						|| !"ar".equals(unit(game).heldModel())) throw new AssertionError("interruption or cooldown");
+				WeaponSlots.setCombat(p, false);
+			});
 			save = world.getWorldSave();
 		}
 		try (var reopened = save.open()) {

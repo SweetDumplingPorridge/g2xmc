@@ -43,6 +43,8 @@ public final class CombatContainerPolicy {
 		if (!level.hasChunkAt(pos) || !level.mayInteract(player, pos)
 				|| !level.getWorldBorder().isWithinBounds(pos)) return;
 		var state = level.getBlockState(pos);
+		if (WeaponSwap.activeSlot(player) < 0 && CombatInteractionPolicy.fieldTarget(state)
+				&& dev.g2xmc.block.CommissionSites.interact(player, hit)) return;
 		if (searchable(state)) state.useWithoutItem(level, player, hit);
 	}
 

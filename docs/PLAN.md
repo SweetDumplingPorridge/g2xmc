@@ -1,6 +1,6 @@
 # Mod design plan (index)
 
-**Next single-player cycle (proposal, 2026-12-28).** [Scope, decisions and five batches](superpowers/plans/2026-12-28-next-field-loop.md) cover autonomous companions and twelve daily commissions. The following Beta 2 rules remain in effect until implementation.
+**Beta 3 development, D224–D225.** [Five implementation batches](superpowers/plans/2026-12-28-next-field-loop.md) cover autonomous companions, rescue and twelve eligible daily commissions. [Squad and field instructions](工作站使用说明.md#每日委托) supersede D223 ammunition and rescue rules and D213 objectives. Lunar visitors, fairies and fifteen challenges remain deferred.
 
 **Beta 2 development build, D221–D223.** [Precision hits, rear attacks and field supplies](superpowers/plans/2026-12-28-beta2-field-combat.md) and [one AI companion](superpowers/plans/2026-12-28-field-companion.md) describe the single-player implementation, test coverage and outstanding playtests. The Beta 1 tag remains unchanged.
 

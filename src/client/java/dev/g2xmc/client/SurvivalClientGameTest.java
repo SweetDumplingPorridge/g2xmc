@@ -1938,6 +1938,73 @@ public final class SurvivalClientGameTest implements FabricClientGameTest {
 						&& c.level.getBlockState(new BlockPos(signal.x(), signal.y(), signal.z())).is(G2Blocks.CAMP_TERMINAL);
 			}, 600);
 			context.takeScreenshot("camp-found");
+			var signal = context.computeOnClient(c -> SignalCompassClient.currentFor(c));
+			visitNaturalCamp(context, server, new BlockPos(signal.x(), signal.y(), signal.z()), board);
+		}
+	}
+
+	/** Real generated terrain, client picks the offer and interacts. Travel, time and the empty slot are controlled. */
+	private static void visitNaturalCamp(ClientGameTestContext context, TestServerContext server, BlockPos terminal, BlockPos board) {
+		server.runOnServer(game -> game.getPlayerList().getPlayers().getFirst()
+				.teleportTo(terminal.getX()+.5, terminal.getY()+1, terminal.getZ()+.5));
+		server.waitFor(game -> dev.g2xmc.block.CommissionSiteGameTest.learnedSupply(
+				game.getPlayerList().getPlayers().getFirst(), terminal), 160);
+		var start = server.computeOnServer(game -> StarterCamp.placedTerminal(game.overworld()));
+		server.runOnServer(game -> {
+			var p = game.getPlayerList().getPlayers().getFirst();
+			p.teleportTo(start.getX()+.5, start.getY()+1, start.getZ()+.5);
+			var clock = game.overworld().registryAccess().get(net.minecraft.world.clock.WorldClocks.OVERWORLD).orElseThrow();
+			game.clockManager().addTicks(clock, 24000);
+		});
+		context.waitFor(c -> c.player.blockPosition().equals(start.above()) && c.level.hasChunkAt(board)
+				&& c.level.getBlockState(board).is(dev.g2xmc.workstation.WorkstationBlocks.BOARD), 600);
+		useBlock(context, board, Direction.UP);
+		context.waitFor(c -> c.player.containerMenu instanceof dev.g2xmc.workstation.WorkstationMenu m
+				&& m.dailyLimit() == 6 && m.getSlot(8).hasItem() && m.quoteRevision() > 0, 100);
+		int index = context.computeOnClient(c -> {
+			for (int i = 0; i < 8; i++) {
+				var item = c.player.containerMenu.getSlot(dev.g2xmc.block.CommissionBoard.row(i)).getItem();
+				if (item.getHoverName().getString().contains("每日委托 4401")) return i;
+			}
+			throw new AssertionError("no resource contract for a known natural camp");
+		});
+		context.waitTicks(5);
+		click(context, 602, dailyRowY(context, index));
+		context.takeScreenshot("daily-site-offer");
+		click(context, 280, 389);
+		int slot = dev.g2xmc.block.CommissionBoard.row(index);
+		context.waitFor(c -> c.player.containerMenu instanceof dev.g2xmc.workstation.WorkstationMenu m
+				&& m.taskProgress(slot) == 0, 100);
+		closeStation(context);
+		var pile = server.computeOnServer(game -> {
+			var p = game.getPlayerList().getPlayers().getFirst();
+			var pos = dev.g2xmc.block.CommissionSiteGameTest.acceptedPile(p);
+			dev.g2xmc.G2xmc.LOGGER.info("FIELD natural site {} board {} pile {} seed=24122026", terminal, board, pos);
+			var inventory = p.getInventory();
+			if (!inventory.getItem(8).isEmpty()) {
+				int free = inventory.getFreeSlot();
+				if (free < 0) throw new AssertionError("no free slot");
+				inventory.setItem(free, inventory.getItem(8));
+				inventory.setItem(8, ItemStack.EMPTY);
+			}
+			p.teleportTo(pos.getX()+.5, pos.getY()+1, pos.getZ()+.5);
+			return pos;
+		});
+		context.waitFor(c -> c.player.blockPosition().equals(pile.above()) && c.level.getBlockState(pile).is(Blocks.HAY_BLOCK), 600);
+		var keys = context.getInput();
+		keys.pressKey(GLFW.GLFW_KEY_9);
+		keys.holdKey(GLFW.GLFW_KEY_LEFT_SHIFT);
+		try {
+			keys.lookAt(0, 90);
+			context.waitTicks(10);
+			useBlock(context, pile, Direction.UP);
+			server.waitFor(game -> dev.g2xmc.block.CommissionBoard.units(game.getPlayerList().getPlayers().getFirst(), slot) == 1, 80);
+			useBlock(context, pile.below(), Direction.UP);
+			if (server.computeOnServer(game -> dev.g2xmc.block.CommissionBoard.units(
+					game.getPlayerList().getPlayers().getFirst(), slot)) != 1) throw new AssertionError("pile replay");
+			context.takeScreenshot("daily-site-mark");
+		} finally {
+			keys.releaseKey(GLFW.GLFW_KEY_LEFT_SHIFT);
 		}
 	}
 }
