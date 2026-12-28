@@ -117,8 +117,9 @@ public final class Disassembly {
 			return new Result(Status.BALANCE_FULL, 0, 0);
 		}
 		stack.shrink(quote.count());
-		Economy.add(profile, EconomyRules.Currency.SCRAP, quote.scrap());
-		dev.g2xmc.block.CommissionBoard.progress(player, dev.g2xmc.block.CommissionBoard.Kind.DISASSEMBLE, quote.count());
+		long balanceBefore = profile.scrap;
+		long credited = Economy.add(profile, EconomyRules.Currency.SCRAP, quote.scrap()) - balanceBefore;
+		dev.g2xmc.block.CommissionBoard.progress(player, dev.g2xmc.block.CommissionBoard.Kind.DISASSEMBLE, credited);
 		return new Result(Status.DISMANTLED, quote.count(), quote.scrap());
 	}
 
@@ -199,10 +200,11 @@ public final class Disassembly {
 			return new Result(Status.BALANCE_FULL, 0, 0);
 		}
 		stack.shrink(pending.count());
-		Economy.add(Profiles.get(player), EconomyRules.Currency.SCRAP, pending.scrap());
+		long balanceBefore = Profiles.get(player).scrap;
+		long credited = Economy.add(Profiles.get(player), EconomyRules.Currency.SCRAP, pending.scrap()) - balanceBefore;
 		ledger.removePending(requestId);
 		ledger.complete(requestId, new DisassemblyLedger.Receipt(pending.count(), pending.scrap()));
-		dev.g2xmc.block.CommissionBoard.progress(player, dev.g2xmc.block.CommissionBoard.Kind.DISASSEMBLE, pending.count());
+		dev.g2xmc.block.CommissionBoard.progress(player, dev.g2xmc.block.CommissionBoard.Kind.DISASSEMBLE, credited);
 		return new Result(Status.DISMANTLED, pending.count(), pending.scrap());
 	}
 
@@ -298,10 +300,11 @@ public final class Disassembly {
 		}
 		stack.shrink(pending.count());
 		machine.setItem(pending.slot(), stack);
-		Economy.add(Profiles.get(player), EconomyRules.Currency.SCRAP, pending.scrap());
+		long balanceBefore = Profiles.get(player).scrap;
+		long credited = Economy.add(Profiles.get(player), EconomyRules.Currency.SCRAP, pending.scrap()) - balanceBefore;
 		ledger.removePending(requestId);
 		ledger.complete(requestId, new DisassemblyLedger.Receipt(pending.count(), pending.scrap()));
-		dev.g2xmc.block.CommissionBoard.progress(player, dev.g2xmc.block.CommissionBoard.Kind.DISASSEMBLE, pending.count());
+		dev.g2xmc.block.CommissionBoard.progress(player, dev.g2xmc.block.CommissionBoard.Kind.DISASSEMBLE, credited);
 		return new Result(Status.DISMANTLED, pending.count(), pending.scrap());
 	}
 

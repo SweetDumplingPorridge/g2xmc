@@ -9,6 +9,11 @@ import dev.g2xmc.player.Profiles;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import dev.g2xmc.data.WorkstationRules;
+import dev.g2xmc.equipment.EquipmentQuality;
+import dev.g2xmc.loot.GearLoot;
 
 public final class CommissionBoardBoundaryGameTest {
 	private static CommissionBoard.State install(ServerPlayer player,
@@ -24,15 +29,10 @@ public final class CommissionBoardBoundaryGameTest {
 
 	private static CommissionBoard.Entry entry(CommissionBoard.Kind kind, int required,
 			int progress, long credits, long tech) {
-		return new CommissionBoard.Entry(kind, required, progress, credits, tech, 0.0, false);
+		return CommissionBoardGameTest.fixture(kind, required, progress, credits, tech, 0.0, false);
 	}
 
-	private static CommissionBoard.Entry targetEntry(int required, int progress) {
-		return new CommissionBoard.Entry(CommissionBoard.Kind.KILL_TARGET, "ZOMBIE",
-				required, progress, 0L, 0L, 0.0, false);
-	}
-
-	private static long today(ServerPlayer player) {
+		private static long today(ServerPlayer player) {
 		return Math.floorDiv(player.level().getOverworldClockTime(),
 				CommissionBoard.TICKS_PER_DAY);
 	}
@@ -76,7 +76,7 @@ public final class CommissionBoardBoundaryGameTest {
 		PlayerProfile profile = Profiles.get(player);
 		CommissionBoard.State state = install(player,
 				entry(CommissionBoard.Kind.SELL, 1, 1, 300L, 30L),
-				entry(CommissionBoard.Kind.LOOT_CREDITS, 1, 0, 300L, 30L),
+				entry(CommissionBoard.Kind.SURVEY, 1, 0, 300L, 30L),
 				entry(CommissionBoard.Kind.DISASSEMBLE, 1, 0, 300L, 30L));
 
 		profile.credits = Long.MAX_VALUE;
@@ -117,58 +117,81 @@ public final class CommissionBoardBoundaryGameTest {
 	}
 
 	@GameTest(maxTicks = 60)
-	public void allSixCommissionKindsAdvanceOnlyThroughTheirOwnTriggers(
-			GameTestHelper helper) {
-		ServerPlayer player = helper.makeMockServerPlayerInLevel();
-		PlayerProfile profile = Profiles.get(player);
-		profile.credits = 0L;
-		profile.tech = 0L;
-		CommissionBoard.State state = install(player,
-				entry(CommissionBoard.Kind.KILL_ENEMY, 10, 0, 0L, 0L),
-				entry(CommissionBoard.Kind.LOOT_CREDITS, 10, 0, 0L, 0L),
-				entry(CommissionBoard.Kind.DISASSEMBLE, 10, 0, 0L, 0L));
-
-		CommissionBoard.progress(player, CommissionBoard.Kind.KILL_ENEMY, 3);
-		CommissionBoard.progress(player, CommissionBoard.Kind.LOOT_CREDITS, 4);
-		CommissionBoard.progress(player, CommissionBoard.Kind.DISASSEMBLE, 2);
-		helper.assertTrue(state.entries.get(0).progress() == 3,
-				"KILL_ENEMY must advance by obtained credits, not event count");
-		helper.assertTrue(state.entries.get(1).progress() == 4,
-				"LOOT_CREDITS must advance by obtained credits, not event count");
-		helper.assertTrue(state.entries.get(2).progress() == 2,
-				"DISASSEMBLE must advance by the dismantled item count");
-
-		state.entries = new ArrayList<>(List.of(
-				entry(CommissionBoard.Kind.SELL, 10, 0, 0L, 0L),
-				targetEntry(10, 0),
-				entry(CommissionBoard.Kind.ELITE, 10, 0, 0L, 0L)));
-
-		CommissionBoard.progress(player, CommissionBoard.Kind.SELL, 5);
-		CommissionBoard.progress(player, CommissionBoard.Kind.KILL_TARGET, 9);
-		CommissionBoard.progress(player, CommissionBoard.Kind.ELITE, 9);
-		helper.assertTrue(state.entries.get(1).progress() == 0
-						&& state.entries.get(2).progress() == 0,
-				"generic progress must not trigger target or elite kills");
-
-		CommissionBoard.onKillEvent(player, "ZOMBIE", false);
-		helper.assertTrue(state.entries.get(1).progress() == 1
-						&& state.entries.get(2).progress() == 0,
-				"a matching ordinary kill must advance only KILL_TARGET");
-		CommissionBoard.onKillEvent(player, "SKELETON", true);
-		helper.assertTrue(state.entries.get(1).progress() == 1
-						&& state.entries.get(2).progress() == 1,
-				"an elite kill of another body must advance only ELITE");
-		CommissionBoard.onKillEvent(player, "ZOMBIE", true);
-		helper.assertTrue(state.entries.get(1).progress() == 2
-						&& state.entries.get(2).progress() == 2,
-				"a matching elite kill must advance both matching kinds once");
-		helper.assertTrue(state.entries.get(0).progress() == 5,
-				"kill triggers must not advance SELL");
-		CommissionBoard.progress(player, CommissionBoard.Kind.SELL, 99);
-		helper.assertTrue(state.entries.get(0).progress() == 10,
-				"progress must cap at the commission requirement");
-		helper.assertTrue(profile.credits == 0L && profile.tech == 0L,
-				"progress triggers must never issue currency");
+	public void allSixCommissionKindsAdvanceOnlyThroughTheirOwnTriggers(GameTestHelper helper) {
+		var p = helper.makeMockServerPlayerInLevel();
+		for (var kind : CommissionBoard.Kind.values()) {
+			var state = install(p, entry(kind, 10, 0, 0, 0),
+					entry(CommissionBoard.Kind.SELL, 10, 0, 0, 0), entry(CommissionBoard.Kind.DISASSEMBLE, 10, 0, 0, 0));
+			CommissionBoard.progress(p, kind, 4);
+			int expected = kind == CommissionBoard.Kind.SELL || kind == CommissionBoard.Kind.DISASSEMBLE ? 4 : 0;
+			helper.assertTrue(state.entries.getFirst().progress() == expected, "value receipt rejected for " + kind);
+			CommissionBoard.onKillEvent(p, dev.g2xmc.entity.Variant.RANGED);
+			helper.assertTrue(state.entries.getFirst().progress() == (kind == CommissionBoard.Kind.HUNT ? 1 : expected), "kill source " + kind);
+			CommissionBoard.progress(p, CommissionBoard.Kind.SELL, Long.MAX_VALUE);
+			CommissionBoard.progress(p, CommissionBoard.Kind.DISASSEMBLE, -1);
+			helper.assertTrue(state.entries.get(1).progress() == 10 && state.entries.get(2).progress()
+					== (kind == CommissionBoard.Kind.DISASSEMBLE ? 4 : 0), "clamp and no cross-credit");
+		}
 		helper.succeed();
+	}
+
+	@GameTest(maxTicks = 80)
+	public void fullBagRetainsActualRollsAcrossTwoReloadsAndOnlyPaysOnce(GameTestHelper h) {
+		var p = h.makeMockServerPlayerInLevel();
+		var wallet = Profiles.get(p);
+		var state = CommissionBoard.state(p);
+		var job = WorkstationRules.COMMISSION.jobs().get(4503);
+		var quote = CommissionBoard.offer(job, 7717L, 3).select(true).withProgress(job.required());
+		state.entries.set(0, quote);
+		for (int i = 0; i < 36; i++) p.getInventory().setItem(i, new ItemStack(Items.STONE, 64));
+		wallet.credits = 0;
+		wallet.tech = 0;
+		wallet.scrap = Long.MAX_VALUE - quote.pay().scrap() + 1;
+		double before = wallet.current().exp;
+		h.assertFalse(CommissionBoard.apply(p, 0), "would overflow scrap");
+		h.assertTrue(state.pending.isEmpty() && state.entries.getFirst().equals(quote)
+				&& wallet.credits == 0 && wallet.tech == 0 && wallet.current().exp == before, "no partial payout");
+		wallet.scrap = 0;
+		h.assertTrue(CommissionBoard.apply(p, 0) && state.pending.size() == 3, "hold all three pieces");
+		var goods = state.pending.stream().map(ItemStack::copy).toList();
+		for (var stack : goods) h.assertTrue(EquipmentQuality.of(stack).orElseThrow() == EquipmentQuality.EPIC
+				&& !dev.g2xmc.player.RecallLoss.unique(stack), "wrong quality or unique");
+		var ops = p.registryAccess().createSerializationContext(net.minecraft.nbt.NbtOps.INSTANCE);
+		for (int i = 0; i < 2; i++) {
+			var nbt = CommissionBoard.State.CODEC.encodeStart(ops, state).getOrThrow();
+			state = CommissionBoard.State.CODEC.parse(ops, nbt).getOrThrow();
+			p.setAttached(CommissionBoard.ATTACHMENT, state);
+			h.assertFalse(CommissionBoard.apply(p, 0), "replaying a paid claim");
+			p.getInventory().setItem(i, ItemStack.EMPTY);
+			CommissionBoard.onOpen(p);
+			h.assertTrue(ItemStack.matches(goods.get(i), p.getInventory().getItem(i))
+					&& state.pending.size() == 2 - i, "changed pending stack");
+		}
+		state.day--;
+		p.getInventory().setItem(2, ItemStack.EMPTY);
+		CommissionBoard.onOpen(p);
+		h.assertTrue(ItemStack.matches(goods.getLast(), p.getInventory().getItem(2)) && state.pending.isEmpty()
+				&& CommissionBoard.paid(p) == 0, "last stack or quota lost on rollover");
+		h.assertTrue(wallet.credits == 2500 && wallet.tech == 450 && wallet.scrap == 1500, "rolled or credited twice");
+		h.succeed();
+	}
+
+	@GameTest(maxTicks = 60)
+	public void everyQuoteAndRewardSurvivesCodecAndHasALegalDeterministicItem(GameTestHelper h) {
+		var ops = h.getLevel().registryAccess().createSerializationContext(net.minecraft.nbt.NbtOps.INSTANCE);
+		int count = 0;
+		for (var job : WorkstationRules.COMMISSION.jobs().values()) {
+			for (int tier = 1; tier <= job.rewards().size(); tier++) {
+				var e = CommissionBoard.offer(job, ++count, job.rewards().size() == 1 ? job.stars() : tier);
+				var nbt = CommissionBoard.Entry.CODEC.encodeStart(ops, e).getOrThrow();
+				h.assertTrue(CommissionBoard.Entry.CODEC.parse(ops, nbt).getOrThrow().equals(e), "quote " + e.id());
+				var stack = GearLoot.dailyReward(e.quality(), e.instance());
+				h.assertTrue(!stack.isEmpty() && EquipmentQuality.of(stack).orElseThrow().code() == e.pay().item() + 1
+						&& !dev.g2xmc.player.RecallLoss.unique(stack)
+						&& ItemStack.matches(stack, GearLoot.dailyReward(e.quality(), e.instance())), "pool " + e.id());
+			}
+		}
+		h.assertTrue(count == 18, "full reward table");
+		h.succeed();
 	}
 }

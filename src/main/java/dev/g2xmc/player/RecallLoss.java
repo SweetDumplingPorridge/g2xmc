@@ -24,6 +24,8 @@ public final class RecallLoss {
 
 	private RecallLoss() {}
 
+	public static boolean unique(ItemStack stack) { return stack.is(UNIQUE); }
+
 	public static double rate(ServerPlayer player) {
 		if (player.level().getGameRules().get(GameRules.KEEP_INVENTORY)) return 0;
 		return RecallRules.lossRate(ServerConfig.current().combat().downed().itemLossRate(),
@@ -34,7 +36,7 @@ public final class RecallLoss {
 		if (rate <= 0 || origin.getGameRules().get(GameRules.KEEP_INVENTORY)) return 0;
 		int protectedSlots = TalentActions.rank(player, 47);
 		Predicate<ItemStack> drop = stack -> {
-			if (stack.isEmpty() || stack.is(UNIQUE) || player.getRandom().nextDouble() >= rate) return false;
+			if (stack.isEmpty() || unique(stack) || player.getRandom().nextDouble() >= rate) return false;
 			var entity = new ItemEntity(origin, pos.getX() + .5, pos.getY() + .25, pos.getZ() + .5, stack);
 			entity.setDefaultPickUpDelay();
 			return origin.addFreshEntity(entity);

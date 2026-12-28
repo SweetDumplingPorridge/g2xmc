@@ -11,7 +11,6 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
 import dev.g2xmc.G2xmc;
-import dev.g2xmc.block.CommissionBoard;
 import dev.g2xmc.data.EconomyRules;
 import dev.g2xmc.entity.NecromorphMob;
 import dev.g2xmc.player.Economy;
@@ -32,8 +31,7 @@ import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
  * <p>Server-authoritative MC adaptation. The original game
  * drops pickable money; here currency is a {@code PlayerProfile} counter
  * (PLAN.md 8.5), so credits are paid directly and the amount comes from
- * {@code credit_drops.json}. Commission progress uses the amount that actually
- * reached the player, as the plan requires.
+ * {@code credit_drops.json}.
  *
  * <p>Two rules keep this from paying the wrong actor:
  * <ul>
@@ -108,8 +106,7 @@ public final class CreditDrops {
 	}
 
 	/**
-	 * Pays the kill-credit loot for one infected enemy and advances
-	 * {@link CommissionBoard.Kind#KILL_ENEMY}.
+	 * Pays the kill-credit loot for one infected enemy.
 	 *
 	 * @return credits actually added (0 when nothing was paid)
 	 */
@@ -124,14 +121,11 @@ public final class CreditDrops {
 		}
 		var profile = Profiles.get(killer);
 		long before = profile.credits;
-		long paid = Economy.add(profile, EconomyRules.Currency.CREDITS, amount) - before;
-		CommissionBoard.progress(killer, CommissionBoard.Kind.KILL_ENEMY, toProgress(paid));
-		return paid;
+		return Economy.add(profile, EconomyRules.Currency.CREDITS, amount) - before;
 	}
 
 	/**
-	 * Pays one field-site chest payout and advances
-	 * {@link CommissionBoard.Kind#LOOT_CREDITS}.
+	 * Pays one field-site chest payout.
 	 *
 	 * @return credits actually added (0 when nothing was paid)
 	 */
@@ -146,14 +140,9 @@ public final class CreditDrops {
 		}
 		var profile = Profiles.get(player);
 		long before = profile.credits;
-		long paid = Economy.add(profile, EconomyRules.Currency.CREDITS, amount) - before;
-		CommissionBoard.progress(player, CommissionBoard.Kind.LOOT_CREDITS, toProgress(paid));
-		return paid;
+		return Economy.add(profile, EconomyRules.Currency.CREDITS, amount) - before;
 	}
 
-	private static int toProgress(long amount) {
-		return (int) Math.min((long) Integer.MAX_VALUE, amount);
-	}
 
 	private static Rules load() {
 		InputStream stream = CreditDrops.class.getClassLoader().getResourceAsStream(RESOURCE);

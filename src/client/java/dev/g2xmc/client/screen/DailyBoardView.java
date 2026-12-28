@@ -81,7 +81,8 @@ final class DailyBoardView {
 		String balance = "信用点 " + menu.balance(false) + "   科研点 " + menu.balance(true);
 		label(g, font, balance, x + 76, y + 12, w - 76, INK);
 		label(g, font, "完成 " + paid + "/" + limit + "    执行 " + active, list, y, side, GOLD);
-		String info = limit > 3 ? "得过且过   +" + (limit - 3) : "今日委托";
+		String info = menu.heldRewards() > 0 ? "暂存装备 " + menu.heldRewards() + " 件" : count < Math.max(6, limit + 2) ? "探索野外获取更多委托"
+				: limit > 3 ? "得过且过   +" + (limit - 3) : "今日委托";
 		label(g, font, status != null ? status.getString() : info, list, y + 13, side, MUTED);
 
 		for (int i = 0; i < count; i++) {
@@ -97,7 +98,7 @@ final class DailyBoardView {
 			g.fill(list, v, list + (focus ? 4 : 2), v + ch, done ? MINT : focus ? GOLD : MUTED);
 			String shortName = lines[0].substring(lines[0].indexOf('：') + 1);
 			boolean two = ch >= 23;
-			String state = done ? "完成" : p == 100 ? "待结算" : p >= 0 ? p + "%" : lines[1];
+			String state = done ? "完成" : p == 100 ? "待结算" : p >= 0 ? p + "%" : lines[1].split(" · ")[0];
 			int yy = two ? v + 3 : v + (ch - 8) / 2;
 			int tw = font.width(state);
 			label(g, font, shortName, list + 7, yy, side - tw - 13, focus ? GOLD : INK);
@@ -119,7 +120,7 @@ final class DailyBoardView {
 		g.fill(tx, v - 3, tx + 53, v, GOLD);
 		for (int r = 0; r < space; r += 5)
 			g.fill(tx + r, bottom() - 9 - (r % 20 == 0 ? 4 : 2), tx + r + 1, bottom() - 9, 0x6659666E);
-		g.text(font, lines[0], tx, v + (large ? 10 : 5), INK, false);
+		label(g, font, lines[0], tx, v + (large ? 10 : 5), space - (large ? 55 : 0), INK);
 		String phase = p == CommissionBoard.PAID ? "报酬已到账" : p == 100 ? "等待结算"
 				: p >= 0 ? "已接受 · 执行中" : p == CommissionBoard.LOCKED ? "无剩余名额" : "可接受";
 		label(g, font, lines[1] + "   /   " + phase, tx, v + (large ? 27 : 17), space, GOLD);
@@ -149,8 +150,9 @@ final class DailyBoardView {
 			v += 10;
 		}
 		String bonus = "第三条 +" + CommissionBoard.BONUS + " 科研点" + (paid >= 3 ? "  已领" : "");
-		if (large) label(g, font, "达标自动发奖  ·  进度跨日保留", tx, bottom() - 41, space, MUTED);
-		label(g, font, bonus, tx, bottom() - 25, space, paid >= 3 ? MINT : GOLD);
+		if (large && v < bottom() - 40) label(g, font, count < Math.max(6, limit + 2)
+				? "探索新的补给营或侵染巢后可获得更多委托" : "达标自动发奖  ·  进度跨日保留", tx, bottom() - 41, space, MUTED);
+		if (v < bottom() - 25) label(g, font, bonus, tx, bottom() - 25, space, paid >= 3 ? MINT : GOLD);
 		String action = p == CommissionBoard.PAID ? "已完成" : p == 100 ? "等待自动结算" : p >= 0 ?
 				(armed == selected ? "确认放弃并清空进度" : "放弃委托") : p == CommissionBoard.LOCKED ?
 				(paid >= limit ? "今日已完成" : "接取名额已满") : "接受委托";

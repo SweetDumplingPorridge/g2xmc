@@ -666,7 +666,7 @@ public final class WorkstationGameTest {
 				}
 				helper.assertFalse(Induction.deliverKit(p), "no duplicate kit");
 				helper.assertFalse(Induction.apply(p, 0), "no replay");
-				helper.assertTrue(Induction.size(p) == 0 && WorkstationActions.size(p, board) == 7
+				helper.assertTrue(Induction.size(p) == 0 && WorkstationActions.size(p, board) == 4
 						&& WorkstationActions.label(p, board, 0).getString().contains("每日委托"),
 						"retire induction and offer daily jobs");
 			}

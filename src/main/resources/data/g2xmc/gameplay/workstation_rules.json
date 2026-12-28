@@ -1,17 +1,145 @@
 {
   "schema": 1,
-  "note": "MC adaptation (D173/D183/D213): commission reward tiers, reroll fee, base daily tech and armor-bench level price are trial values without decoded original data. Defaults match the values previously hardcoded.",
+  "note": "Daily IDs and rewards from the original quest tables. Body sizes and field objectives are Minecraft adaptations.",
   "commission": {
     "rerollCost": 200,
     "baseDailyTech": 200,
     "completionTech": 500,
-    "enemyCredits": 20,
-    "lootCredits": 30,
-    "targetKills": 3,
-    "eliteKills": 3,
-    "simple": { "required": 5, "credits": 300, "tech": 30, "exp": 200.0 },
-    "normal": { "required": 12, "credits": 700, "tech": 60, "exp": 500.0 },
-    "hard": { "required": 25, "credits": 1500, "tech": 120, "exp": 1200.0 }
+    "hunt": [
+      "MELEE",
+      "RANGED",
+      "BOMBER",
+      "BRUTE",
+      "STALKER"
+    ],
+    "jobs": [
+      {
+        "id": 4101,
+        "name": "发现贵重物资",
+        "level": 1,
+        "stars": 1,
+        "required": 1,
+        "rewards": [
+          {"exp": 500, "credits": 1000, "tech": 300, "scrap": 500, "item": 2, "count": 1},
+          {"exp": 1000, "credits": 2000, "tech": 600, "scrap": 1000, "item": 3, "count": 1},
+          {"exp": 1500, "credits": 3000, "tech": 900, "scrap": 1500, "item": 4, "count": 1}
+        ]
+      },
+      {
+        "id": 4201,
+        "name": "NST指数富集",
+        "level": 20,
+        "stars": 2,
+        "required": 1,
+        "rewards": [
+          {"exp": 0, "credits": 0, "tech": 0, "scrap": 1000, "item": 3, "count": 1},
+          {"exp": 0, "credits": 0, "tech": 0, "scrap": 2000, "item": 3, "count": 2},
+          {"exp": 0, "credits": 0, "tech": 0, "scrap": 3000, "item": 3, "count": 3}
+        ]
+      },
+      {
+        "id": 4401,
+        "name": "标记贵重资源点",
+        "level": 1,
+        "stars": 1,
+        "required": 3,
+        "rewards": [
+          {"exp": 500, "credits": 1000, "tech": 300, "scrap": 500, "item": 2, "count": 1},
+          {"exp": 1000, "credits": 2000, "tech": 600, "scrap": 1000, "item": 3, "count": 1},
+          {"exp": 1500, "credits": 3000, "tech": 900, "scrap": 1500, "item": 4, "count": 1}
+        ]
+      },
+      {
+        "id": 4501,
+        "name": "定期削减尸变体",
+        "level": 1,
+        "stars": 1,
+        "required": 100,
+        "rewards": [
+          {"exp": 700, "credits": 1500, "tech": 150, "scrap": 500, "item": 2, "count": 1}
+        ]
+      },
+      {
+        "id": 4502,
+        "name": "定期清剿尸变体",
+        "level": 15,
+        "stars": 2,
+        "required": 200,
+        "rewards": [
+          {"exp": 1400, "credits": 2000, "tech": 300, "scrap": 1000, "item": 2, "count": 2}
+        ]
+      },
+      {
+        "id": 4503,
+        "name": "定期除灭尸变体",
+        "level": 30,
+        "stars": 3,
+        "required": 300,
+        "rewards": [
+          {"exp": 2100, "credits": 2500, "tech": 450, "scrap": 1500, "item": 3, "count": 3}
+        ]
+      },
+      {
+        "id": 4801,
+        "name": "F.A.M.原料要求三级命令",
+        "level": 1,
+        "stars": 1,
+        "required": 2000,
+        "rewards": [
+          {"exp": 250, "credits": 2000, "tech": 100, "scrap": 0, "item": 1, "count": 1}
+        ]
+      },
+      {
+        "id": 4802,
+        "name": "F.A.M.原料要求二级命令",
+        "level": 15,
+        "stars": 2,
+        "required": 4000,
+        "rewards": [
+          {"exp": 500, "credits": 4000, "tech": 200, "scrap": 0, "item": 2, "count": 1}
+        ]
+      },
+      {
+        "id": 4803,
+        "name": "F.A.M.原料要求一级命令",
+        "level": 30,
+        "stars": 3,
+        "required": 6000,
+        "rewards": [
+          {"exp": 750, "credits": 6000, "tech": 300, "scrap": 0, "item": 3, "count": 1}
+        ]
+      },
+      {
+        "id": 4901,
+        "name": "货品稀少",
+        "level": 1,
+        "stars": 1,
+        "required": 4000,
+        "rewards": [
+          {"exp": 250, "credits": 0, "tech": 100, "scrap": 1000, "item": 1, "count": 1}
+        ]
+      },
+      {
+        "id": 4902,
+        "name": "货品稀少",
+        "level": 15,
+        "stars": 2,
+        "required": 8000,
+        "rewards": [
+          {"exp": 500, "credits": 0, "tech": 200, "scrap": 2000, "item": 2, "count": 1}
+        ]
+      },
+      {
+        "id": 4903,
+        "name": "货品稀少",
+        "level": 30,
+        "stars": 3,
+        "required": 12000,
+        "rewards": [
+          {"exp": 750, "credits": 0, "tech": 300, "scrap": 3000, "item": 3, "count": 1}
+        ]
+      }
+    ]
   },
   "armor": {
     "levelCostTech": 100

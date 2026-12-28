@@ -1652,7 +1652,7 @@ public final class SurvivalClientGameTest implements FabricClientGameTest {
 		if (step == 3) {
 			context.waitFor(c -> c.player.containerMenu instanceof dev.g2xmc.workstation.WorkstationMenu m
 					&& m.dailyLimit() == 3 && m.paidCount() == 0 && m.taskProgress(0) == -2
-					&& m.getSlot(6).hasItem() && !m.getSlot(7).hasItem(), 50);
+					&& m.getSlot(2).hasItem() && !m.getSlot(7).hasItem(), 50);
 			context.takeScreenshot("daily-offers");
 		}
 		closeStation(context);
@@ -1741,7 +1741,7 @@ public final class SurvivalClientGameTest implements FabricClientGameTest {
 		return context.computeOnClient(c -> {
 			for (int i = 0; i < 6; i++) {
 				int slot = dev.g2xmc.block.CommissionBoard.row(i);
-				if (c.player.containerMenu.getSlot(slot).getItem().getHoverName().getString().contains("旧物回收"))
+				if (c.player.containerMenu.getSlot(slot).getItem().getHoverName().getString().contains("每日委托 4801"))
 					return i;
 			}
 			throw new AssertionError("no recycling offer");
@@ -1766,26 +1766,35 @@ public final class SurvivalClientGameTest implements FabricClientGameTest {
 		});
 	}
 
-	private static void startDaily(ClientGameTestContext context, TestServerContext server) {
+	private static int dailyRowY(ClientGameTestContext context, int index) {
+		return context.computeOnClient(c -> {
+			int rows = 0;
+			while (rows < 8 && c.player.containerMenu.getSlot(dev.g2xmc.block.CommissionBoard.row(rows)).hasItem()) rows++;
+			return 126 + index * (266 / rows);
+		});
+	}
+
+	private static int startDaily(ClientGameTestContext context, TestServerContext server) {
 		BlockPos board = server.computeOnServer(game -> StarterCamp.placedTerminal(game.overworld()).offset(-1, 0, 1));
 		useBlock(context, board, Direction.UP);
 		context.waitFor(c -> c.player.containerMenu instanceof dev.g2xmc.workstation.WorkstationMenu m
-				&& m.dailyLimit() == 3 && m.getSlot(6).hasItem(), 80);
+				&& m.dailyLimit() == 3 && m.getSlot(2).hasItem(), 80);
 		int index = recyclingRow(context);
 		int slot = dev.g2xmc.block.CommissionBoard.row(index);
-		click(context, 602, 126 + index * 44);
+		click(context, 602, dailyRowY(context, index));
 		click(context, 280, 389);
 		context.waitFor(c -> c.player.containerMenu instanceof dev.g2xmc.workstation.WorkstationMenu m
 				&& m.taskProgress(slot) == 0, 80);
-		recycleSample(server, 1);
+		int percent = (int) (recycleSample(server, 1) * 100 / 2000);
 		context.waitFor(c -> c.player.containerMenu instanceof dev.g2xmc.workstation.WorkstationMenu m
-				&& m.taskProgress(slot) == 20, 80);
+				&& m.taskProgress(slot) == percent, 80);
 		context.takeScreenshot("daily-active");
 		click(context, 280, 389);
 		context.takeScreenshot("daily-abandon-confirm");
 		closeStation(context);
 		context.waitTicks(12);
 		context.takeScreenshot("daily-tracker");
+		return percent;
 	}
 
 	private static void dailyTalent(ClientGameTestContext context, TestServerContext server, long tech) {
@@ -1829,6 +1838,7 @@ public final class SurvivalClientGameTest implements FabricClientGameTest {
 	private static void naturalCamp(ClientGameTestContext context) {
 		TestWorldSave save;
 		InventoryAudit rewards;
+		int percent;
 		// Fabric's default flat test world disables structures. Also exercise a real, cold generation grid.
 		try (var world = context.worldBuilder().adjustSettings(settings -> {
 			settings.setWorldType(new WorldCreationUiState.WorldTypeEntry(settings.getSettings()
@@ -1849,7 +1859,7 @@ public final class SurvivalClientGameTest implements FabricClientGameTest {
 			// Exercise the first activation from the player screen before the compass test
 			// marks every nearby site active to force a cold-chunk search.
 			induction(context, server);
-			startDaily(context, server);
+			percent = startDaily(context, server);
 			rewards = audit(server);
 			save = world.getWorldSave();
 		}
@@ -1865,11 +1875,11 @@ public final class SurvivalClientGameTest implements FabricClientGameTest {
 			int index = recyclingRow(context);
 			int slot = dev.g2xmc.block.CommissionBoard.row(index);
 			if (!context.computeOnClient(c -> c.player.containerMenu instanceof dev.g2xmc.workstation.WorkstationMenu m
-					&& m.dailyLimit() == 3 && m.paidCount() == 0 && m.taskProgress(slot) == 20
+					&& m.dailyLimit() == 3 && m.paidCount() == 0 && m.taskProgress(slot) == percent
 					&& m.getSlot(0).getItem().getHoverName().getString().startsWith("每日委托"))
 					|| !rewards.equals(audit(server)))
 				throw new AssertionError("completed induction, accepted job or armory changed on reload");
-			click(context, 602, 126 + index * 44);
+			click(context, 602, dailyRowY(context, index));
 			context.takeScreenshot("induction-reloaded");
 			closeStation(context);
 			server.runOnServer(game -> {
@@ -1879,17 +1889,18 @@ public final class SurvivalClientGameTest implements FabricClientGameTest {
 				game.clockManager().addTicks(clock, 24000);
 				dev.g2xmc.event.G2Events.tickCommissions(game);
 				if (dev.g2xmc.block.CommissionBoard.currentDay(p) != today + 1
-						|| dev.g2xmc.block.CommissionBoard.displayProgress(p, 0) != 20
+						|| dev.g2xmc.block.CommissionBoard.displayProgress(p, 0) != percent
 						|| dev.g2xmc.block.CommissionBoard.paid(p) != 0)
 					throw new AssertionError("first day progress lost at rollover");
 			});
 			var tomorrow = audit(server);
 			if (tomorrow.tech != rewards.tech + 200 || tomorrow.credits != rewards.credits || tomorrow.scrap != rewards.scrap)
 				throw new AssertionError("world day bonus");
-			long material = recycleSample(server, 4);
+			long material = 0;
+			for (int i = 0; i < 7; i++) material += recycleSample(server, 4);
 			context.waitTicks(12);
 			var after = audit(server);
-			if (after.credits != tomorrow.credits + 300 || after.tech != tomorrow.tech + 30 || after.scrap != tomorrow.scrap + material)
+			if (after.credits != tomorrow.credits + 2000 || after.tech != tomorrow.tech + 100 || after.scrap != tomorrow.scrap + material)
 				throw new AssertionError("daily job did not pay while away from the board " + after.credits + "/" + after.tech);
 			useBlock(context, board, Direction.UP);
 			context.waitFor(c -> c.player.containerMenu instanceof dev.g2xmc.workstation.WorkstationMenu m

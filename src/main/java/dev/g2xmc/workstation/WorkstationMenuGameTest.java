@@ -399,6 +399,7 @@ public final class WorkstationMenuGameTest {
 			h.assertFalse(menu.accept(p, old), "an old induction click cannot take the first daily task");
 			h.assertTrue(menu.dailyLimit() == 3 && menu.taskProgress(0) == -2, "base board opened");
 			var stale = menu.applyRequest(3);
+			profile.current().level = 30;
 			long credits = profile.credits;
 			profile.current().talents.put("support_035", 3);
 			h.assertFalse(menu.accept(p, stale), "a stale paid request may not roll a different board");

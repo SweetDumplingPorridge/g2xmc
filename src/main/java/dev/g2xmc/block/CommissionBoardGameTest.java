@@ -16,8 +16,8 @@ public final class CommissionBoardGameTest {
 	@GameTest(maxTicks = 40)
 	public void boardExposesThreeCommissionsAndPaidReroll(GameTestHelper helper) {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
-		helper.assertTrue(CommissionBoard.size(player) == 7 && CommissionBoard.limit(player) == 3,
-				"expected six offers, a reroll and three daily slots, got " + CommissionBoard.size(player));
+		helper.assertTrue(CommissionBoard.size(player) == 4 && CommissionBoard.limit(player) == 3,
+				"expected three eligible offers, a reroll and three daily slots, got " + CommissionBoard.size(player));
 		for (int i = 0; i < CommissionBoard.ENTRIES; i++) {
 			String text = CommissionBoard.label(player, i).getString();
 			helper.assertTrue(!text.isBlank(), "commission label " + i + " is blank");
@@ -68,6 +68,7 @@ public final class CommissionBoardGameTest {
 	@GameTest(maxTicks = 60)
 	public void rerollValidatesPaymentAndResetsProgress(GameTestHelper helper) {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		Profiles.get(player).current().level = 30;
 		PlayerProfile profile = Profiles.get(player);
 		CommissionBoard.state(player);
 		CommissionBoard.State state = CommissionBoard.state(player);
@@ -107,6 +108,7 @@ public final class CommissionBoardGameTest {
 	@GameTest(maxTicks = 80)
 	public void rerollPreservesClaimedEntriesAndRefusesWhenAllClaimed(GameTestHelper helper) {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		Profiles.get(player).current().level = 30;
 		PlayerProfile profile = Profiles.get(player);
 		profile.credits = 0L;
 		profile.tech = 0L;
@@ -159,11 +161,11 @@ public final class CommissionBoardGameTest {
 		state.day = 42L;
 		state.revision = 2L;
 		state.entries = new ArrayList<>(List.of(
-				new CommissionBoard.Entry(CommissionBoard.Kind.SELL,
+				CommissionBoardGameTest.fixture(CommissionBoard.Kind.SELL,
 						25, 7, 1500L, 120L, 1200.0, false),
-				new CommissionBoard.Entry(CommissionBoard.Kind.DISASSEMBLE,
+				CommissionBoardGameTest.fixture(CommissionBoard.Kind.DISASSEMBLE,
 						5, 5, 300L, 30L, 200.0, true),
-				new CommissionBoard.Entry(CommissionBoard.Kind.ELITE,
+				CommissionBoardGameTest.fixture(CommissionBoard.Kind.HUNT,
 						12, 12, 700L, 60L, 500.0, false)
 		));
 
@@ -225,12 +227,20 @@ public final class CommissionBoardGameTest {
 			if (index >= 0 && !CommissionBoard.select(player, CommissionBoard.row(index)))
 				throw new AssertionError("Could not select offer " + index);
 		}
-		if (entry.kind() == CommissionBoard.Kind.KILL_TARGET || entry.kind() == CommissionBoard.Kind.ELITE) {
+		if (entry.kind() == CommissionBoard.Kind.HUNT) {
 			for (int i = 0; i < entry.required(); i++) {
-				CommissionBoard.onKillEvent(player, entry.target().isEmpty() ? "ZOMBIE" : entry.target(), true);
+				CommissionBoard.onKillEvent(player, dev.g2xmc.entity.Variant.MELEE);
 			}
 		} else {
 			CommissionBoard.progress(player, entry.kind(), entry.required());
 		}
+	}
+
+	static CommissionBoard.Entry fixture(CommissionBoard.Kind kind, int required, int progress, long credits,
+			long tech, double exp, boolean claimed) {
+		var job = dev.g2xmc.data.WorkstationRules.COMMISSION.jobs().values().stream()
+				.filter(j -> CommissionBoard.Kind.of(j.id()) == kind).findFirst().orElseThrow();
+		var pay = new dev.g2xmc.data.WorkstationRules.Reward((int) exp, credits, tech, 0, 1, 1);
+		return new CommissionBoard.Entry(job.id(), 55L, 1, required, progress, pay, claimed, true);
 	}
 }
