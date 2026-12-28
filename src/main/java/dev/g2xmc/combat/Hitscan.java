@@ -131,7 +131,6 @@ public final class Hitscan {
 		LivingEntity target = first.target;
 		Vec3 hit = first.point;
 		double nearest = first.distanceSquared;
-		dev.g2xmc.entity.FieldCompanion.alert(player, target);
 		if (target != null) {
 			// Where the round actually landed decides whether it was a weak point.
 			boolean weakPoint = WeakPoints.hit(target, eye, end, hit);
@@ -148,6 +147,7 @@ public final class Hitscan {
 					(float) (damage * multiplier * falloff * GunTalents.closeDamage(player, hitDistance)));
 			boolean landed = applyDamage(level, player, target, dealt, armourPierce);
 			if (landed) {
+				dev.g2xmc.entity.FieldCompanion.alert(player, target);
 				dev.g2xmc.net.ShotHitPayload.of(crit, weakPoint, backstab).send(player);
 				ShootingPassives.onBulletHit(player);
 				GunTalents.landed(player, target, hitDistance, dealt, ammo);
@@ -305,7 +305,19 @@ public final class Hitscan {
 			boolean rear = CriticalHit.behindMob(intended, unit.position(), TalentActions.rearRanks(unit.leader()));
 			double scale = CriticalHit.multiplier(critical, rear, gun.critDamage())
 					* GameplayData.rangeModel().falloffScale(Math.sqrt(first.distanceSquared), gun.range());
-			applyDamage(level, unit, intended, (float)(gun.damage() * scale), gun.pierce());
+			var ammo = gun.ammo();
+			float damage = (float)(gun.damage() * scale * WeaponActions.ammoDamage(ammo, gun.ammoBonus()));
+			if (applyDamage(level, unit, intended, damage, ammo == AmmoKind.AP ? 1 : ammo == AmmoKind.HP ? 0 : gun.pierce())) {
+				if (ammo == AmmoKind.FIRE && unit.mayHarm(intended))
+					intended.igniteForSeconds((float)(3 * (1 + gun.ammoBonus())));
+				if (ammo != AmmoKind.DEF && ammo != AmmoKind.NS)
+					unit.strike(intended, .03 * damage * TalentActions.companionRank(unit.leader(), 112));
+				if (TalentActions.companionRank(unit.leader(), 97) > 0) {
+					for (var other : level.getEntitiesOfClass(Mob.class, intended.getBoundingBox().inflate(1),
+							m -> m != intended && m.distanceToSqr(intended) <= 1 && unit.mayHarm(m)))
+						unit.strike(other, damage * .05);
+				}
+			}
 		}
 		return true;
 	}

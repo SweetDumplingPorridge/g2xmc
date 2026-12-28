@@ -102,11 +102,11 @@ public final class Downed {
 			return false;
 		}
 		var companion = dev.g2xmc.entity.FieldCompanion.active(player);
+		DOWNED.put(player.getUUID(), new Timer(0));
 		if (companion != null) companion.onOwnerDowned();
 		player.setAttached(ORIGIN, GlobalPos.of(player.level().dimension(), player.blockPosition()));
 		player.setAttached(WINDOW, new Window(player.level().getGameTime(),
 				ServerConfig.current().combat().downed().timeoutTicks(), hasNearbyAlly(player)));
-		DOWNED.put(player.getUUID(), new Timer(0));
 		dev.g2xmc.talent.TalentActions.onDowned(player);
 		restrict(player);
 		return true;

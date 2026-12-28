@@ -81,6 +81,11 @@ public final class Necromorphs {
 	 * downed player is never targeted. Sound still gives a body only a position;
 	 * it never chooses a player.
 	 */
+	public static boolean canAttack(Mob mob, LivingEntity target) {
+		return canAttack(target) && (!(target instanceof FieldCompanion unit)
+				|| HearingController.engaged(mob, unit.leader()));
+	}
+
 	public static boolean canAttack(LivingEntity target) {
 		return !(target instanceof ServerPlayer player && Downed.isDowned(player))
 				&& !(target instanceof FieldCompanion unit && unit.downed());
@@ -138,6 +143,7 @@ public final class Necromorphs {
 		if (target == null) {
 			return false;
 		}
+		if (target instanceof FieldCompanion && !canAttack(mob, target)) return true;
 		HearingState state = HearingController.state(mob);
 		if (state == null) {
 			return false;
@@ -182,7 +188,7 @@ public final class Necromorphs {
 	public static void dropDownedTarget(Mob mob) {
 		// Use the raw field: getTarget() revalidates against canAttack, which already
 		// returns null for a downed player and would leave the cached target behind.
-		if (mob.getTargetUnchecked() != null && !canAttack(mob.getTargetUnchecked())) {
+		if (mob.getTargetUnchecked() != null && !canAttack(mob, mob.getTargetUnchecked())) {
 			mob.setTarget(null);
 			if (mob instanceof NecromorphCreeper creeper && !creeper.isIgnited()) {
 				if (creeper.getSwellDir() > 0) {

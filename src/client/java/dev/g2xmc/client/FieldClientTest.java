@@ -133,18 +133,15 @@ final class FieldClientTest {
 					game.overworld().setBlockAndUpdate(ORIGIN.offset(x,y,5), Blocks.STONE.defaultBlockState());
 				if (!WeaponSlots.setCombat(p, true) || !Downed.enter(p)) throw new AssertionError("downing");
 			});
-			benchmark(server, "blocked");
-			server.runOnServer(game -> {
-				if (!Downed.isDowned(player(game)) || unit(game).rescuing()) throw new AssertionError("rescue through wall");
-				for (int x = -10; x <= 10; x++) for (int y = 0; y < 3; y++)
-					game.overworld().setBlockAndUpdate(ORIGIN.offset(x,y,5), Blocks.AIR.defaultBlockState());
-			});
-			server.waitFor(game -> unit(game) != null && unit(game).rescuing(), 80);
-			c.getInput().lookAt(180, 2);
-			c.waitTicks(8);
 			c.waitFor(m -> m.player.getAttached(Downed.WINDOW) != null && m.player.getAttached(Downed.WINDOW).held()
 					&& m.player.hasAttached(Downed.RESCUE_START), 15);
 			c.takeScreenshot("field-rescue");
+			server.waitFor(game -> !Downed.isDowned(player(game)), 30);
+			server.runOnServer(game -> {
+				if (!Downed.enter(player(game)) || !unit(game).rescuing()) throw new AssertionError("repeat rescue");
+				for (int x = -10; x <= 10; x++) for (int y = 0; y < 3; y++)
+					game.overworld().setBlockAndUpdate(ORIGIN.offset(x,y,5), Blocks.AIR.defaultBlockState());
+			});
 			server.waitFor(game -> !Downed.isDowned(player(game)), 60);
 			server.runOnServer(game -> {
 				var p = player(game);
@@ -161,8 +158,8 @@ final class FieldClientTest {
 					mob.setHealth(500);
 					mob.setNoAi(true);
 					mob.setPersistenceRequired();
+					dev.g2xmc.hearing.HearingController.retaliate(mob, p);
 				}
-				FieldCompanion.alert(p, null);
 			});
 			c.getInput().lookAt(-140, 12);
 			c.waitTicks(7);
@@ -182,7 +179,6 @@ final class FieldClientTest {
 					m.setYRot(0);
 					m.setYHeadRot(0);
 				});
-				FieldCompanion.alert(player(game), null);
 			});
 			benchmark(server, "moving-crowd");
 			server.runOnServer(game -> {
@@ -192,8 +188,8 @@ final class FieldClientTest {
 			expected = server.computeOnServer(game -> {
 				var p = player(game);
 				var pool = Profiles.get(p).loadout.armory().find(rifle);
-				int left = WeaponReserve.of(pool) + unit(game).weapon().remaining();
-				if (left >= 60) throw new AssertionError("did not fire");
+				int left = WeaponReserve.of(pool);
+				if (left != 60 || unit(game).weapon().shots() == 0) throw new AssertionError("did not fire");
 				return left;
 			});
 			c.takeScreenshot("field-encounter");

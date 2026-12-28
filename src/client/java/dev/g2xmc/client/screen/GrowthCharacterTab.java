@@ -14,7 +14,6 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 final class GrowthCharacterTab {
 	private static final int CARD_H = 46;
 	private static final int ACTION_W = 62;
-	private static final int[] ISSUE = {0, 1, 3};
 	private static final int GAP = 4;
 	private static final int SCROLL_STEP = 24;
 
@@ -93,15 +92,14 @@ final class GrowthCharacterTab {
 				var menu = station.getMenu();
 				boolean deployed = menu.deployed(definition.id());
 				int left = x + cardW - ACTION_W;
-				for (int row = 0; row < (menu.occupied() ? 1 : 3); row++) {
+				for (int row = 0; row < (menu.occupied() ? 1 : 2); row++) {
 					int top = cardTop + row * 15;
-					int count = menu.rounds(definition.id(), ISSUE[row]);
-					if (!menu.occupied() && row == 2 && count == menu.rounds(definition.id(), 1)) continue;
-					boolean enabled = deployed || !menu.occupied() && (row == 0 || count > 0);
+					boolean armed = menu.armed(definition.id());
+					boolean enabled = deployed || !menu.occupied() && (row == 0 || armed);
 					String action = menu.occupied()
 							? GrowthUi.tr(deployed ? "growth.g2xmc.recall" : "growth.g2xmc.occupied")
-							: row == 0 ? GrowthUi.tr("growth.g2xmc.unarmed") : count == 0 ? GrowthUi.tr("growth.g2xmc.no_ammo")
-							: GrowthUi.tr("growth.g2xmc.issue", count);
+							: row == 0 ? GrowthUi.tr("growth.g2xmc.unarmed") : !armed ? GrowthUi.tr("growth.g2xmc.no_ammo")
+							: GrowthUi.tr("growth.g2xmc.issue");
 					boolean focus = enabled && hovered && mouseX >= left && mouseY >= top && mouseY < top + 15;
 					GrowthUi.fill(graphics, left, top + 1, x + cardW - 1, top + 15, clipTop, clipBottom,
 							focus ? GrowthUi.COLOR_AMBER : GrowthUi.COLOR_RAIL);
@@ -166,9 +164,8 @@ final class GrowthCharacterTab {
 					var menu = station.getMenu();
 					if (menu.deployed(card.id()) && my < card.y() + 15) station.dispatch(card.id(), 4);
 					int row = Math.min(2, (int)(my - card.y()) / 15);
-					int rounds = menu.rounds(card.id(), ISSUE[row]);
-					if (!menu.occupied() && (row == 0 || rounds > 0 && (row != 2 || rounds > menu.rounds(card.id(), 1))))
-						station.dispatch(card.id(), ISSUE[row]);
+					if (!menu.occupied() && (row == 0 || row == 1 && menu.armed(card.id())))
+						station.dispatch(card.id(), row);
 				} else host.requestSwitch(card.id());
 			}
 			return true;

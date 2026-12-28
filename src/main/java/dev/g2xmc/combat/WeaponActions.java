@@ -85,7 +85,6 @@ public final class WeaponActions {
 		}
 
 		if (camera) {
-			dev.g2xmc.entity.FieldCompanion.alert(player, null);
 			if (CombatState.isActive(player.getUUID())) Recoil.apply(player, effects.recoil(player, mc));
 			return true;
 		}
@@ -345,9 +344,11 @@ public final class WeaponActions {
 	}
 
 	static float ammoDamage(ServerPlayer player, AmmoKind ammo) {
+		return ammoDamage(ammo, dev.g2xmc.talent.TalentModifiers.effect(player, "S_19_S_bullet_effect_gain%"));
+	}
+
+	static float ammoDamage(AmmoKind ammo, double bonus) {
 		float factor = dev.g2xmc.data.AmmoPressRules.damage(ammo);
-		if (factor <= 1) return factor;
-		return (float) (factor + (factor - 1) * dev.g2xmc.talent.TalentModifiers.effect(player,
-				"S_19_S_bullet_effect_gain%"));
+		return factor <= 1 ? factor : (float)(factor + (factor - 1) * bonus);
 	}
 }

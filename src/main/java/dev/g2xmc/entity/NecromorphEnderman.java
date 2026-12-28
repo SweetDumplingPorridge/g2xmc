@@ -54,7 +54,7 @@ public class NecromorphEnderman extends EnderMan implements NecromorphMob.Strike
 
 	@Override
 	public boolean canAttack(LivingEntity target) {
-		return Necromorphs.canAttack(target) && super.canAttack(target);
+		return Necromorphs.canAttack(this, target) && super.canAttack(target);
 	}
 
 	@Override
