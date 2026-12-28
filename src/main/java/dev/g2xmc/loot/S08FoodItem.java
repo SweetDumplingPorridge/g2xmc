@@ -18,7 +18,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 
 /**
- * One of the 11 S08 foods ({@code s08_food_table.json}).
+ * Shared use behavior of all 103 healing foods. The S08 reward table remains restricted to 11.
  *
  * <p>By default nutrition and saturation are zero with {@code alwaysEdible}
  * set: the original table has no decoded nutrition or consume effect, so this

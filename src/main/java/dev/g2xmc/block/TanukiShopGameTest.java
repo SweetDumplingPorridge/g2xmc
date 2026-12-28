@@ -25,6 +25,29 @@ public final class TanukiShopGameTest {
 	private record Sample(int id, String section, String name, double money) {
 	}
 
+	@GameTest(maxTicks = 40)
+	public void buyUsableFoodsAndRejectInactiveServices(GameTestHelper helper) {
+		var player = helper.makeMockServerPlayerInLevel();
+		var before = TanukiShop.rules();
+		try {
+			for (int id : new int[]{668, 669, 1516, 944, 1386}) {
+				var row = GameplayData.items().get(id);
+				var sample = new Sample(id, row.section(), row.name(), row.money());
+				TanukiShop.configure(rules(sample));
+				clear(player);
+				long credits = Profiles.get(player).credits = buyPrice(sample);
+				TanukiShop.label(player, 0);
+				boolean available = id == 668 || id == 669;
+				helper.assertTrue(TanukiShop.apply(player, 0) == available, "purchase " + id);
+				helper.assertTrue(Profiles.get(player).credits == (available ? 0 : credits), "price " + id);
+				helper.assertTrue(count(player, G2Items.catalogueItem(id)) == (available ? 1 : 0), "inventory " + id);
+			}
+		} finally {
+			TanukiShop.configure(before);
+		}
+		helper.succeed();
+	}
+
 	private static Sample sample(boolean equipment) {
 		for (ItemDefinitions.Entry entry : GameplayData.items().entries().values()) {
 			boolean isEquipment = "equipment".equals(entry.section());

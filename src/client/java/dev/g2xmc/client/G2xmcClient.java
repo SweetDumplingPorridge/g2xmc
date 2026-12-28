@@ -113,13 +113,13 @@ public final class G2xmcClient implements ClientModInitializer {
 								affix.vitality())));
 			}
 			int globalId = dev.g2xmc.registry.G2Items.catalogueId(stack.getItem());
-			if (dev.g2xmc.loot.S08FoodTooltip.isListed(globalId)) {
+			if (dev.g2xmc.loot.S08FoodHeal.isHealingFood(globalId)) {
 				int special003Level = dev.g2xmc.client.screen.ClientTalent.snapshot().levels().stream()
 						.filter(entry -> dev.g2xmc.loot.S08FoodTooltip.S3_TALENT_ID.equals(entry.id()))
 						.mapToInt(entry -> entry.level())
 						.max()
 						.orElse(0);
-				dev.g2xmc.loot.S08FoodTooltip.lineFor(globalId, special003Level > 0,
+				dev.g2xmc.loot.S08FoodTooltip.healingLine(globalId, special003Level > 0,
 						dev.g2xmc.client.screen.ClientTalent.foodGain())
 						.ifPresent(line -> lines.add(
 								net.minecraft.network.chat.Component.literal(line)));

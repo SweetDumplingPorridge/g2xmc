@@ -5,7 +5,7 @@ import java.util.Optional;
 import dev.g2xmc.data.FormalS08FoodTable;
 
 /**
- * Client tooltip preview for the 11 formal S08 foods (D164).
+ * Shared food classification and tooltip preview. Only the 11 formal foods enter S08 rolls.
  *
  * <p>Only the short {@code type_text} line containing {@code {X}} is shown; the
  * remaining description lines are skipped so long text cannot flood or truncate
@@ -15,6 +15,11 @@ public final class S08FoodTooltip {
 	public static final String S3_TALENT_ID = "special_003";
 
 	private S08FoodTooltip() {
+	}
+
+	/** All 103 rows have the same first line in table_EQ_info. */
+	public static Optional<String> healingLine(int id, boolean s3On, double foodGain) {
+		return S08FoodHeal.isHealingFood(id) ? lineFor(isListed(id) ? id : 668, s3On, foodGain) : Optional.empty();
 	}
 
 	public static boolean isListed(int globalId) {

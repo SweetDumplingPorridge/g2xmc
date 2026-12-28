@@ -483,7 +483,9 @@ public final class TanukiShop {
 
 	private static void addCandidate(List<ItemDefinitions.Entry> out, Rules current,
 			ItemDefinitions.Entry entry) {
-		if (entry == null || !current.sections().contains(entry.section())
+		// Valuables are buyback-only. Do not charge for an unavailable evacuation.
+		if (entry == null || entry.globalId() == 1516 || (entry.globalId() >= 944 && entry.globalId() <= 1386)
+				|| !current.sections().contains(entry.section())
 				|| entry.money() <= 0.0 || G2Items.catalogueItem(entry.globalId()) == null) {
 			return;
 		}
