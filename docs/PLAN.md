@@ -1,5 +1,7 @@
 # Mod design plan (index)
 
+**Beta 2 development build, D221–D223.** [Precision hits, rear attacks and field supplies](superpowers/plans/2026-12-28-beta2-field-combat.md) and [one AI companion](superpowers/plans/2026-12-28-field-companion.md) describe the single-player implementation, test coverage and outstanding playtests. The Beta 1 tag remains unchanged.
+
 **Chunk hordes and Overworld thunderstorms D218.** [Update plan](superpowers/plans/2026-12-28-horde-ecology.md) and [rules](../DECISIONS.md#d218--区块尸潮与主世界雷暴). Local kills, migration, acoustic adaptation and patrols share chunk state. The disaster warning precedes targeted lightning by 3600 game ticks.
 
 **Ammo salvage D214.** Infected can drop a stack from the 173 recoverable miscellaneous items. Use the disassembler or recycle a full stack at the press. The old sample is reserved for tests and admin kits. See [ammo supply](工作站使用说明.md#补充弹药).
@@ -587,9 +589,12 @@ reserve when special ammo is spent; swapping weapons refunds 1% (rounded up) les
 
 ### 8.6 Crit and backstab
 
-Crit sources: base chance, weak-point hits (bounding-box height approximation),
-and skill-guaranteed crits. Backstab uses the target's facing: 60° behind for
-×1.5, extendable to 120°/180° with ×2 by a talent; multiplies with crit.
+A random crit, an exposed weak point on the shot ray or a guaranteed crit grants one
+critical multiplier. For the six infected forms and vanilla zombies/skeletons, the first
+contact with a body-local weak zone must precede the trunk. Other bodies use a height
+fallback. Melee has no aimed weak zone. A rear hit adds a separate ×1.5 multiplier.
+Monster body yaw and talent 75 give a 120° full arc, 180° with one bearer or 210°
+with two. Incoming player protection keeps its own 60° default. See D221.
 
 ### 8.7 Acceptance
 
@@ -714,7 +719,7 @@ combat.resources under D107, 2026-12-16; combat.damage under D108, 2026-12-16; c
     and is not migrated.
   - `combat.damage` — migrated under **D108** (5 values):
     `painFraction` 0.30, `critMultiplier` 1.5, `weakPointHeight` 0.75,
-    `backstabArcDegrees` 60, `backstabMultiplier` 1.5. Defaults come from
+    `backstabArcDegrees` 60, `mobRearArcDegrees` 120, `backstabMultiplier` 1.5. Defaults come from
     `DamagePipeline`/`CriticalHit`; armour rules remain in `armor.json`.
   - `combat.melee` + `combat.recoil` — migrated under **D109** (4 values):
     `reach` 3.0, `minFacing` 0.5, `staminaCost` 10.0,

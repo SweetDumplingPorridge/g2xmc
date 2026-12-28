@@ -240,6 +240,9 @@ public final class CombatInput {
 							&& hit.getEntity() instanceof net.minecraft.world.entity.player.Player target) {
 						var speed = target.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MOVEMENT_SPEED);
 						use = speed != null && speed.hasModifier(dev.g2xmc.combat.Downed.SLOW_ID);
+					} else if (client.hitResult instanceof net.minecraft.world.phys.EntityHitResult hit
+							&& hit.getEntity() instanceof dev.g2xmc.entity.FieldCompanion) {
+						use = true;
 					} else if (client.level != null && client.hitResult instanceof BlockHitResult hit
 							&& hit.getType() == HitResult.Type.BLOCK) {
 						var state = client.level.getBlockState(hit.getBlockPos());

@@ -19,6 +19,42 @@ import net.minecraft.world.phys.Vec3;
  */
 public final class HitscanGameTest {
 	@GameTest(maxTicks = 40)
+	public void bodyYawAndPrecisionAreIndependent(GameTestHelper helper) {
+		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		dev.g2xmc.player.Profiles.get(player).active = "mmj";
+		Zombie target = helper.spawn(EntityTypes.ZOMBIE, 2, 2, 6);
+		target.setNoAi(true);
+		target.setYHeadRot(180);
+		target.yBodyRot = 50;
+		player.setPos(target.getX(), target.getY(), target.getZ() - 4);
+		helper.assertTrue(dev.g2xmc.talent.TalentActions.backstab(player, target), "50 degrees behind body");
+		target.yBodyRot = 70;
+		helper.assertTrue(!dev.g2xmc.talent.TalentActions.backstab(player, target), "outside base rear arc");
+		helper.assertTrue(CriticalHit.behindMob(target, player.position(), 1), "single flanker");
+		target.yBodyRot = 100;
+		helper.assertTrue(!CriticalHit.behindMob(target, player.position(), 1)
+				&& CriticalHit.behindMob(target, player.position(), 2), "both flankers");
+		helper.assertTrue(!CriticalHit.behindMob(target, target.position().add(0, 4, 0), 2), "overhead");
+		player.setYRot(0);
+		player.setXRot(0);
+		player.setYHeadRot(0);
+		target.getAttribute(Attributes.ARMOR).setBaseValue(0);
+		target.yBodyRot = 180;
+		for (boolean rear : new boolean[] { false, true }) {
+			for (boolean head : new boolean[] { false, true }) {
+				target.yBodyRot = rear ? 0 : 180;
+				target.setHealth(20);
+				player.setPos(target.getX(), target.getY() - (head ? 0 : .60), target.getZ() - 4);
+				Hitscan.fire(player, 4, 20, 0, 1, 0, 0, AmmoKind.DEF, -1, 0);
+				float expected = 4 * (rear ? 1.5f : 1) * (head ? 1.5f : 1);
+				helper.assertTrue(Math.abs(target.getHealth() - (20 - expected)) < .01,
+						"rear=" + rear + " head=" + head + " actual=" + (20 - target.getHealth()));
+			}
+		}
+		helper.succeed();
+	}
+
+	@GameTest(maxTicks = 40)
 	public void offRayTargetIsNotHit(GameTestHelper helper) {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
 		dev.g2xmc.player.Profiles.get(player).active = "mmj";
@@ -130,5 +166,110 @@ public final class HitscanGameTest {
 		helper.assertTrue(far.getHealth() == 100 && helper.getBlockState(new net.minecraft.core.BlockPos(2, 3, 6)).is(Blocks.STONE),
 				"cover still blocks a far shot and its chips must not destroy the block");
 		helper.succeed();
+	}
+
+	@GameTest
+	public void critDamageIsAppliedOnceAndTorsoCanBeExposed(GameTestHelper h) {
+		var p = h.makeMockServerPlayerInLevel();
+		var profile = dev.g2xmc.player.Profiles.get(p);
+		profile.active = "mmj";
+		profile.current().talents.put("battle_078", 3);
+		var target = h.spawn(EntityTypes.ZOMBIE, 2, 2, 6);
+		target.setNoAi(true);
+		target.getAttribute(Attributes.ARMOR).setBaseValue(0);
+		target.getAttribute(Attributes.MAX_HEALTH).setBaseValue(100);
+		p.setYRot(0);
+		p.setYHeadRot(0);
+		p.setXRot(0);
+		p.setPos(target.getX(), target.getY(), target.getZ()-4);
+		for (boolean rear : new boolean[]{false, true}) {
+			for (double extra : new double[]{-1, 1}) {
+				target.setHealth(100);
+				target.yBodyRot = rear ? 0 : 180;
+				Hitscan.fire(p, 10, 24, 0, 1, 0, 0, AmmoKind.DEF, extra, 0);
+				float expected = rear ? 23.85f : 15.9f;
+				h.assertTrue(Math.abs(100-target.getHealth()-expected) < .01,
+						"rank 78 at cap, got " + (100-target.getHealth()) + " expected " + expected);
+			}
+		}
+		// Shoot flat through a gap below a lintel. The target's eyes are obscured.
+		p.setPos(target.getX(), target.getY() + .77 - p.getEyeHeight(), target.getZ()-4);
+		target.yBodyRot = 180;
+		h.setBlock(new net.minecraft.core.BlockPos(2, 3, 5), Blocks.STONE);
+		h.assertFalse(p.hasLineOfSight(target), "lintel must hide the eyes");
+		target.setHealth(100);
+		Hitscan.fire(p, 10, 24, 0, 1, 0, 0, AmmoKind.DEF, -1, 0);
+		h.assertTrue(Math.abs(target.getHealth()-90) < .01, "exposed torso below lintel");
+		Hitscan.fire(p, 10, 24, 0, 1, 0, 0, AmmoKind.DEF, 1, 0);
+		h.assertTrue(Math.abs(target.getHealth()-74.1) < .01, "random crit on torso");
+		h.succeed();
+	}
+
+	@GameTest
+	public void firstBodyBlocksFollowingTargetsAtPointBlankAndFromAbove(GameTestHelper h) {
+		var p = h.makeMockServerPlayerInLevel();
+		dev.g2xmc.player.Profiles.get(p).active = "mmj";
+		var front = h.spawn(EntityTypes.ZOMBIE, 2, 2, 4);
+		var back = h.spawn(EntityTypes.ZOMBIE, 2, 2, 6);
+		for (var zombie : java.util.List.of(front, back)) {
+			zombie.setBaby(false);
+			zombie.setNoAi(true);
+			zombie.yBodyRot = 180;
+			zombie.getAttribute(Attributes.ARMOR).setBaseValue(0);
+		}
+		p.setYRot(0);
+		p.setXRot(0);
+		p.setPos(front.getX(), front.getY(), front.getZ()-.05);
+		Hitscan.fire(p, 4, 24, 0, 1, 0, 0, AmmoKind.DEF, -1, 0);
+		h.assertTrue(front.getHealth()==14 && back.getHealth()==20, "inside nearest head");
+		front.setHealth(20);
+		p.setPos(front.getX(), front.getY()+.12, front.getZ()-2);
+		h.setBlock(new net.minecraft.core.BlockPos(2, 2, 3), Blocks.STONE);
+		Hitscan.fire(p, 4, 24, 0, 1, 0, 0, AmmoKind.DEF, -1, 0);
+		h.assertTrue(front.getHealth()==14 && back.getHealth()==20, "head above block");
+		front.setHealth(20);
+		p.setPos(front.getX(), front.getY()+2, front.getZ()-2);
+		p.setXRot(44);
+		Hitscan.fire(p, 4, 24, 0, 1, 0, 0, AmmoKind.DEF, -1, 0);
+		h.assertTrue(front.getHealth()==14 && back.getHealth()==20, "diagonal shot from above");
+		h.succeed();
+	}
+
+	@GameTest
+	public void compareFrontAndRearShotCountsAtFourBlocks(GameTestHelper h) {
+		var p = h.makeMockServerPlayerInLevel();
+		dev.g2xmc.player.Profiles.get(p).active = "mmj";
+		p.setYRot(0);
+		p.setXRot(0);
+		for (var variant : dev.g2xmc.entity.Variant.values()) {
+			for (String model : java.util.List.of("smg", "light_pistol")) {
+				var mc = dev.g2xmc.data.GameplayData.weapon(model).mc();
+				int[] costs = new int[4];
+				for (int i=0; i<costs.length; i++) {
+					var mob = dev.g2xmc.world.NecromorphSpawner.spawn(h.getLevel(),
+							h.absolutePos(new net.minecraft.core.BlockPos(3, 3, 6)), variant,
+							variant == dev.g2xmc.entity.Variant.BRUTE, false);
+					h.assertTrue(mob!=null, "spawn " + variant);
+					mob.setNoAi(true);
+					mob.setBaby(false);
+					for (var slot : net.minecraft.world.entity.EquipmentSlot.values())
+						if (slot.isArmor()) mob.setItemSlot(slot, net.minecraft.world.item.ItemStack.EMPTY);
+					double y = i%2==0 ? .23 : WeakPoints.shape(mob).exposed.y();
+					p.setPos(mob.getX(), mob.getY()+y*mob.getBbHeight()-p.getEyeHeight(), mob.getZ()-4);
+					while (mob.isAlive() && costs[i]<128) {
+						mob.yBodyRot = i < 2 ? 180 : 0;
+						Hitscan.fireWithFalloff(p, (float)mc.damage(), mc.range(), 0, 1, 0, mc.armourPierce(), AmmoKind.DEF, -1, 0);
+						costs[i]++;
+					}
+					h.assertFalse(mob.isAlive(), "unresolved hit on " + variant + " lane " + i);
+					mob.discard();
+				}
+				dev.g2xmc.G2xmc.LOGGER.info("FIELD 4m {} {} front body/head and rear body/head {}", variant, model,
+						java.util.Arrays.toString(costs));
+				h.assertTrue(costs[1] <= costs[0] && costs[2] <= costs[0] && costs[3] <= costs[2],
+						"weak point and rear hits should not cost more ammunition");
+			}
+		}
+		h.succeed();
 	}
 }

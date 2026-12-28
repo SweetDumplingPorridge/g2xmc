@@ -1,5 +1,7 @@
 package dev.g2xmc.registry;
 
+import dev.g2xmc.data.FormalS08FoodTable;
+
 import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
@@ -9,7 +11,6 @@ import java.util.function.Function;
 import dev.g2xmc.G2xmc;
 import dev.g2xmc.attachment.Attachments;
 import dev.g2xmc.data.FormalRecycleTable;
-import dev.g2xmc.data.FormalS08FoodTable;
 import dev.g2xmc.data.GameplayData;
 import dev.g2xmc.data.ItemDefinitions;
 import dev.g2xmc.data.RecyclePricing;
@@ -222,7 +223,7 @@ public final class G2Items {
 
 			Function<Item.Properties, Item> factory = dev.g2xmc.loot.BandageItem.ITEM_ID.equals(itemId)
 					? dev.g2xmc.loot.BandageItem::new
-					: FormalS08FoodTable.current().contains(globalId)
+					: dev.g2xmc.loot.S08FoodHeal.isHealingFood(globalId)
 							? dev.g2xmc.loot.S08FoodItem::new : Item::new;
 			Item item = register(itemId, factory, properties);
 			byGlobalId.put(globalId, item);

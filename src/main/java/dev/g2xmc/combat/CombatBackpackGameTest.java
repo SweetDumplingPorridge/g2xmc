@@ -31,6 +31,42 @@ public final class CombatBackpackGameTest {
 		return player;
 	}
 
+	@GameTest(maxTicks = 60)
+	public void allHealingFoodsWorkOutsideTheSpecialDropPool(GameTestHelper helper) {
+		int count = 0;
+		for (int id = 667; id <= 770; id++) {
+			Item item = G2Items.catalogueItem(id);
+			helper.assertTrue((item instanceof dev.g2xmc.loot.S08FoodItem) == (id >= 668), "food id " + id);
+			if (FormalS08FoodTable.current().contains(id)) count++;
+		}
+		helper.assertTrue(count == 11 && !(G2Items.catalogueItem(1516) instanceof dev.g2xmc.loot.S08FoodItem),
+				"only the original 11 can drop, evacuation service is not food");
+		ServerPlayer p = prepare(helper);
+		p.setHealth(10);
+		Item food = G2Items.catalogueItem(669);
+		ItemStack stack = new ItemStack(food, 2);
+		p.getInventory().setItem(9, stack);
+		helper.assertTrue(CombatBackpackMenu.openFor(p), "open backpack");
+		var menu = (CombatBackpackMenu) p.containerMenu;
+		helper.assertTrue(menu.acceptEat(p, menu.eatRequest(9)), "start ordinary food");
+		for (int i = 0; i < 40; i++) CombatEating.tick(p);
+		helper.assertTrue(p.getInventory().getItem(9).getCount() == 1 && Math.abs(p.getHealth()-11) < .001,
+				"ordinary food consumed once with the original heal");
+		p.containerMenu = p.inventoryMenu;
+		WeaponSlots.setCombat(p, false);
+		var hand = new ItemStack(food, 2);
+		p.setItemInHand(InteractionHand.MAIN_HAND, hand);
+		food.use(p.level(), p, InteractionHand.MAIN_HAND);
+		p.stopUsingItem();
+		hand.finishUsingItem(p.level(), p);
+		helper.assertTrue(hand.getCount() == 2 && Math.abs(p.getHealth()-11) < .001, "cancelled food preserved");
+		food.use(p.level(), p, InteractionHand.MAIN_HAND);
+		var result = hand.finishUsingItem(p.level(), p);
+		helper.assertTrue(result.getCount() == 1 && Math.abs(p.getHealth()-12) < .001, "hand completion");
+		p.stopUsingItem();
+		helper.succeed();
+	}
+
 	private static Item s08Food() {
 		return G2Items.catalogueItem(FormalS08FoodTable.EXPECTED_GLOBAL_IDS.get(0));
 	}

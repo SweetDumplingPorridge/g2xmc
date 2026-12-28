@@ -305,13 +305,10 @@ public final class QuickMelee {
 
 	private static void hit(ServerPlayer player, ServerLevel level, LivingEntity target,
 			Profile profile) {
-		Vec3 eye = player.getEyePosition();
-		Vec3 center = target.getBoundingBox().getCenter();
-		Vec3 hit = target.getBoundingBox().clip(eye, new Vec3(center.x, eye.y, center.z))
-				.orElse(center);
-		boolean weak = CriticalHit.isWeakPoint(target, hit);
+		// Sweeps have no aimed impact point. Eye height alone cannot confer a headshot.
+		Vec3 hit = target.getBoundingBox().getCenter();
 		boolean confident = NueKit.firstStrikeReady(player);
-		boolean crit = confident || weak
+		boolean crit = confident
 				|| player.getRandom().nextDouble() < CriticalHit.critChance(player, true) + GunTalents.openSky(player);
 		boolean backstab = TalentActions.backstab(player, target);
 		double multiplier = CriticalHit.multiplier(crit, backstab,
@@ -336,8 +333,8 @@ public final class QuickMelee {
 
 		level.sendParticles(crit ? ParticleTypes.CRIT : ParticleTypes.SWEEP_ATTACK,
 				hit.x, hit.y, hit.z, crit ? 6 : 3, 0.15, 0.15, 0.15, 0.02);
-		G2xmc.LOGGER.debug("quick melee hit {} crit={} confident={} weak={} backstab={} x{} = {}",
-				target.getName().getString(), crit, confident, weak, backstab, multiplier,
+		G2xmc.LOGGER.debug("quick melee hit {} crit={} confident={} backstab={} x{} = {}",
+				target.getName().getString(), crit, confident, backstab, multiplier,
 				finalDamage);
 	}
 

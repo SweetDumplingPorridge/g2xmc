@@ -187,9 +187,9 @@ public final class GearLoot {
 		return onDeath(level, victim, killer, false);
 	}
 
-	static int extraDrops(ServerPlayer killer, String cohort) {
+	public static int extraDrops(ServerPlayer killer, String cohort) {
 		if (killer == null || "small".equals(cohort) || CHEST_COHORT.equals(cohort)) return 0;
-		int bonus = TalentActions.rank(killer, 120);
+		int bonus = TalentActions.rank(killer, 120) + TalentActions.companionRank(killer, 120);
 		for (ServerPlayer other : killer.level().players()) {
 			if (bonus >= 3) break;
 			if (TalentActions.ally(killer, other)) bonus += TalentActions.rank(other, 120);

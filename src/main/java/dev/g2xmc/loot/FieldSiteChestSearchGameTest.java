@@ -82,6 +82,42 @@ public final class FieldSiteChestSearchGameTest {
 	}
 
 	@GameTest(maxTicks = 60)
+	public void fullPackDropsOnePersonalFindWithoutRerollingTheChest(GameTestHelper h) {
+		ServerPlayer player = MockConnection.survival(h);
+		var level = h.getLevel();
+		var data = level.getServer().getDataStorage();
+		var original = data.computeIfAbsent(ArmoryFinds.FoundData.TYPE);
+		try {
+			resetSearch(h, player);
+			for (int i = 0; i < 36; i++) player.getInventory().setItem(i, new ItemStack(Blocks.STONE, 64));
+			for (int i = 0; i < 36; i++) {
+				var relative = new BlockPos(i%6 + 1, 2, i/6 + 1);
+				var pos = h.absolutePos(relative);
+				if (ArmoryFinds.supplyAt(level, pos) == 0) continue;
+				var chest = placeChest(h, relative);
+				var bounds = new net.minecraft.world.phys.AABB(pos.above());
+				for (int attempt = 0; attempt < 3; attempt++) {
+					if (attempt == 2) data.set(ArmoryFinds.FoundData.TYPE, new ArmoryFinds.FoundData());
+					clear(chest);
+					chest.setLootTable(fieldSite(), 0x5EA2C000L);
+					chest.unpackLootTable(player);
+					h.assertTrue(hasItems(chest) && player.getInventory().getFreeSlot() < 0,
+							"chest intact, player inventory intact");
+					var items = level.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, bounds);
+					h.assertTrue(items.size() == 1 && items.getFirst().getItem().getCount() == 1,
+							"one drop at chest even after simulation of late world save, got " + items.size());
+				}
+				h.succeed();
+				return;
+			}
+			h.fail("no seeded field supply in fixture");
+		} finally {
+			data.set(ArmoryFinds.FoundData.TYPE, original);
+			remove(h, player);
+		}
+	}
+
+	@GameTest(maxTicks = 60)
 	public void normalChestOpenGrantsOneSearchGunAndSettlesTheContainer(GameTestHelper helper) {
 		ArmoryFinds.init();
 		AttachmentChestLoot.init();

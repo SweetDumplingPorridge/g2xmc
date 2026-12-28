@@ -75,10 +75,26 @@ public final class WornGear {
 		for (int i = 0; i < armor.length; i++) {
 			armor[i] = player.getItemBySlot(VANILLA_SLOTS[i]).copy();
 		}
+		var next = aggregate(custom, armor, wornPieces(player));
+		player.setAttached(CACHE, next);
+		return next;
+	}
+
+	/** Stowed characters have no live vanilla entity slots. Resolve the same catalogue/set rules once on dispatch. */
+	public record ReserveBonuses(Map<Integer, Double> raw, Map<String, Double> attributes, Map<StatChannel, Double> stats) {}
+
+	public static ReserveBonuses reserve(GearSlots slots) {
+		var pieces = new ArrayList<WornPiece>();
+		addCustom(pieces, slots);
+		var result = aggregate(slots, new ItemStack[0], pieces);
+		return new ReserveBonuses(result.raw, result.attributes, result.stats);
+	}
+
+	private static Snapshot aggregate(GearSlots custom, ItemStack[] armor, List<WornPiece> pieces) {
 		TreeMap<Integer, Double> raw = new TreeMap<>();
 		TreeMap<String, Double> attributes = new TreeMap<>();
 		List<Integer> bonusIds = new ArrayList<>();
-		for (WornPiece piece : wornPieces(player)) {
+		for (WornPiece piece : pieces) {
 			addChannels(raw, GearFactory.raw(piece.stack()), "GearFactory.raw");
 			addAttributes(attributes, GearFactory.attributes(piece.stack()), "GearFactory.attributes");
 			bonusIds.add(piece.globalId());
@@ -89,10 +105,8 @@ public final class WornGear {
 			if (!Double.isFinite(value)) throw new IllegalStateException("Non-finite channel " + channel);
 			if (value != 0.0) stats.put(channel, value);
 		});
-		var next = new Snapshot(custom, armor, Collections.unmodifiableMap(raw),
+		return new Snapshot(custom, armor, Collections.unmodifiableMap(raw),
 				Collections.unmodifiableMap(attributes), Collections.unmodifiableMap(stats));
-		player.setAttached(CACHE, next);
-		return next;
 	}
 
 	public static Map<Integer, Double> raw(Player player) {
@@ -130,7 +144,11 @@ public final class WornGear {
 			}
 		}
 
-		GearSlots custom = GearSlots.get(player);
+		addCustom(pieces, GearSlots.get(player));
+		return pieces;
+	}
+
+	private static void addCustom(List<WornPiece> pieces, GearSlots custom) {
 		for (int slot = 0; slot < GearSlots.SIZE; slot++) {
 			ItemStack stack = custom.stack(slot);
 			if (!GearSlots.accepts(slot, stack)) {
@@ -142,7 +160,6 @@ public final class WornGear {
 			}
 		}
 
-		return pieces;
 	}
 
 	private static int acceptedVanillaId(EquipmentSlot slot, ItemStack stack) {

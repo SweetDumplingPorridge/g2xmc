@@ -85,6 +85,7 @@ public final class WeaponActions {
 		}
 
 		if (camera) {
+			dev.g2xmc.entity.FieldCompanion.alert(player, null);
 			if (CombatState.isActive(player.getUUID())) Recoil.apply(player, effects.recoil(player, mc));
 			return true;
 		}

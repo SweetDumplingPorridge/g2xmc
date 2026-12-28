@@ -12,6 +12,31 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.RandomSource;
 
 public final class ArmoryFindsGameTest {
+	@GameTest(maxTicks = 60)
+	public void allFieldSuppliesReachableAndOnlyOnce(GameTestHelper helper) {
+		var draws = RandomSource.create(5467);
+		var found = new java.util.BitSet();
+		for (var table : List.of(new ArmoryFinds.Supplies(1,0,0), new ArmoryFinds.Supplies(0,1,0),
+				new ArmoryFinds.Supplies(0,0,1))) {
+			for (int i=0; i<10000; i++) found.set(table.roll(draws));
+		}
+		helper.assertTrue(found.cardinality() == 496 && found.nextSetBit(0) == 944 && found.nextClearBit(944) == 1440,
+				"443 valuables, 43 research and 10 classified documents");
+		for (int id=1387; id<=1439; id++)
+			helper.assertTrue(dev.g2xmc.data.TechDataRules.points(id) >= 250, "missing tech value " + id);
+		var p = helper.makeMockServerPlayerInLevel();
+		var drops = new java.util.ArrayList<net.minecraft.world.item.ItemStack>();
+		for (int i=0; i<32 && drops.isEmpty(); i++) {
+			BlockPos pos = helper.absolutePos(new BlockPos(5, 3+i, 6));
+			ArmoryFinds.resolve(p, draws, pos, drops::add);
+			int size = drops.size();
+			ArmoryFinds.resolve(p, draws, pos, drops::add);
+			helper.assertTrue(drops.size() == size, "re-opening must not roll supplies again");
+		}
+		helper.assertTrue(drops.size() == 1 && !drops.getFirst().isEmpty(), "one actual item");
+		helper.succeed();
+	}
+
 	private static RandomSource hit(double probability) {
 		for (long seed = 1L; seed < 100_000L; seed++) {
 			if (RandomSource.create(seed).nextDouble() < probability) {

@@ -3,6 +3,9 @@ package dev.g2xmc.world.camp;
 import dev.g2xmc.G2xmc;
 import dev.g2xmc.combat.CombatState;
 import dev.g2xmc.combat.Downed;
+import dev.g2xmc.combat.CompanionGun;
+import dev.g2xmc.player.Profiles;
+import net.minecraft.world.inventory.DataSlot;
 import dev.g2xmc.registry.G2Blocks;
 import dev.g2xmc.world.camp.FacilityAuthorization.Facility;
 import net.fabricmc.fabric.api.menu.v1.ExtendedMenuProvider;
@@ -50,13 +53,71 @@ public final class MemberStationMenu extends AbstractContainerMenu {
 		refreshWardrobe();
 	}
 
+	private static final java.util.List<String> ROSTER = dev.g2xmc.character.Characters.ids().stream().sorted().toList();
+	private final DataSlot deployed = addDataSlot(DataSlot.standalone());
+	private final CompanionGun.Offer[] offers = new CompanionGun.Offer[ROSTER.size()];
+	private final DataSlot[] amounts = java.util.stream.IntStream.range(0, ROSTER.size() * 2)
+			.mapToObj(i -> addDataSlot(DataSlot.standalone())).toArray(DataSlot[]::new);
+
+	public int rounds(String id, int magazines) {
+		int index = ROSTER.indexOf(id);
+		return index < 0 || magazines == 0 ? 0 : amounts[index * 2 + (magazines == 3 ? 1 : 0)].get();
+	}
+
 	private String actor;
+
+	public boolean occupied() { return deployed.get() != 0; }
+	public boolean deployed(String id) { return occupied() && deployed.get() == ROSTER.indexOf(id) + 1; }
+
+	/** 0 = unarmed, 1/3 = magazine allowance, 4 = targeted recall. */
+	public static int button(String id, int action) {
+		int index = ROSTER.indexOf(id);
+		return index < 0 ? -1 : action * ROSTER.size() + index;
+	}
+
+	@Override public boolean clickMenuButton(Player player, int button) {
+		if (player != owner || owner == null || owner.containerMenu != this || !isOpenFor(owner)
+				|| button < 0 || button >= 5 * ROSTER.size()) return false;
+		String id = ROSTER.get(button % ROSTER.size());
+		int action = button / ROSTER.size();
+		var unit = dev.g2xmc.entity.FieldCompanion.active(owner);
+		if (action == 4) {
+			if (unit == null || !id.equals(unit.character())) return false;
+			dev.g2xmc.entity.FieldCompanion.recall(owner);
+			owner.sendOverlayMessage(Component.literal("队员已撤回"));
+		} else {
+			if (unit != null || id.equals(Profiles.get(owner).active)) {
+				owner.sendOverlayMessage(Component.literal(unit == null ? "不能派遣当前角色" : "请先撤回随行队员"));
+				return false;
+			}
+			if (action != 0) {
+				var quoted = offers[ROSTER.indexOf(id)];
+				if (quoted == null || !quoted.equals(CompanionGun.preview(Profiles.get(owner), id))) {
+					owner.sendOverlayMessage(Component.literal("主武器或备弹已变化，请重新选择"));
+					actor = null;
+					broadcastChanges();
+					return false;
+				}
+			}
+			if (!dev.g2xmc.entity.FieldCompanion.deploy(owner, id, action)) return false;
+		}
+		owner.closeContainer(); // invalidate the whole session, including any repeated clicks
+		return true;
+	}
 
 	private void refreshWardrobe() {
 		if (owner == null) return;
-		String id = dev.g2xmc.player.Profiles.get(owner).active;
+		var unit = dev.g2xmc.entity.FieldCompanion.active(owner);
+		deployed.set(unit == null ? 0 : ROSTER.indexOf(unit.character()) + 1);
+		String id = Profiles.get(owner).active;
 		if (id.equals(actor)) return;
 		actor = id;
+		for (int i = 0; i < ROSTER.size(); i++) {
+			var offer = CompanionGun.preview(Profiles.get(owner), ROSTER.get(i));
+			offers[i] = offer;
+			amounts[i * 2].set(offer == null ? 0 : offer.one());
+			amounts[i * 2 + 1].set(offer == null ? 0 : offer.three());
+		}
 		for (int i = 0; i < slots.size(); i++) getSlot(i).set(dev.g2xmc.equipment.GearMenu.worn(owner, i).copy());
 	}
 

@@ -91,7 +91,14 @@ public final class EffectiveStats {
 	}
 
 	private static Map<String, Integer> gearAttributes(Player player) {
-		Map<String, Double> raw = WornGear.attributes(player);
+		return attributePoints(WornGear.attributes(player));
+	}
+
+	public static Map<String, Integer> reserve(CharacterState state, WornGear.ReserveBonuses gear) {
+		return new Resolved(StatMath.add(state.stats, attributePoints(gear.attributes())), gear.stats());
+	}
+
+	private static Map<String, Integer> attributePoints(Map<String, Double> raw) {
 		if (raw == null || raw.isEmpty()) {
 			return Map.of();
 		}

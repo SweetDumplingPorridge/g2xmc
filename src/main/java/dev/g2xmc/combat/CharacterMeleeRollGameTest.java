@@ -504,6 +504,40 @@ public final class CharacterMeleeRollGameTest {
 		});
 	}
 
+	@GameTest
+	public void heightAloneCannotCritOnManualOrRollSweeps(GameTestHelper h) {
+		var p = freshPlayer(h, "mmj");
+		try {
+			WeaponSlots.setCombat(p, true);
+			CombatResources.refillFresh(p);
+			for (boolean automatic : new boolean[]{false, true}) {
+				for (boolean baby : new boolean[]{false, true}) {
+					var enemy = h.spawn(EntityTypes.ZOMBIE, 3, 2, 5);
+					enemy.setNoAi(true);
+					enemy.setBaby(baby);
+					enemy.getAttribute(Attributes.ARMOR).setBaseValue(0);
+					enemy.getAttribute(Attributes.MAX_HEALTH).setBaseValue(100);
+					enemy.setHealth(100);
+					enemy.yBodyRot = 180;
+					p.setPos(enemy.getX(), enemy.getY(), enemy.getZ()-2);
+					p.setYRot(0);
+					p.setXRot(0);
+					QuickMelee.clear(p.getUUID());
+					if (!automatic) h.assertTrue(QuickMelee.attack(p), "swing requested");
+					p.getRandom().setSeed(13);
+					if (automatic) QuickMelee.rollStrike(p);
+					else QuickMelee.tick(p, p.level().getGameTime()+10);
+					h.assertTrue(Math.abs(100 - enemy.getHealth() - QuickMelee.attackDamage(p)) < .01,
+							"standing sweep baby=" + baby + " roll=" + automatic + " loss=" + (100-enemy.getHealth()));
+					enemy.discard();
+				}
+			}
+		} finally {
+			cleanup(p);
+		}
+		h.succeed();
+	}
+
 	private static void cleanup(ServerPlayer player) {
 		QuickMelee.clear(player.getUUID());
 		CombatRoll.clear(player.getUUID());

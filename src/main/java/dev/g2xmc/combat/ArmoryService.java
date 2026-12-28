@@ -102,6 +102,7 @@ public final class ArmoryService {
 		if (slot < 0 || slot >= WeaponLoadout.MELEE) return "没有这个武器槽";
 		PlayerProfile profile = Profiles.get(player);
 		WeaponLoadout loadout = profile.loadout;
+		if (loadout.onLoan(gunId)) return "随行队员正在使用该枪，请先撤回";
 		int equippedSlot = loadout.slotOf(gunId);
 		if (equippedSlot == slot) return "";
 		GunState gun = equippedSlot >= 0 ? loadout.get(equippedSlot) : loadout.armory().find(gunId);
@@ -128,6 +129,7 @@ public final class ArmoryService {
 		if (gunId == null) return "枪械不存在";
 		PlayerProfile profile = Profiles.get(player);
 		WeaponLoadout loadout = profile.loadout;
+		if (loadout.onLoan(gunId)) return "随行队员正在使用该枪，请先撤回";
 		int slot = loadout.slotOf(gunId);
 		if (slot < 0) {
 			return loadout.armory().find(gunId).isEmpty() ? "未找到该枪" : "该枪已在枪库中";
@@ -151,6 +153,7 @@ public final class ArmoryService {
 		if (price <= 0) return "兑换报价无效";
 		PlayerProfile profile = Profiles.get(player);
 		WeaponLoadout loadout = profile.loadout;
+		if (loadout.onLoan(gunId)) return "随行队员正在使用该枪，请先撤回";
 		if (loadout.slotOf(gunId) >= 0) {
 			return "已装备的枪不能兑换，请先归库";
 		}
@@ -220,7 +223,7 @@ public final class ArmoryService {
 	public static int exchangePrice(ServerPlayer player, UUID id) {
 		WeaponLoadout loadout = Profiles.get(player).loadout;
 		GunState gun = loadout.armory().find(id);
-		if (gun.isEmpty() || loadout.slotOf(id) >= 0 || gun.origin() != GunState.Origin.SEARCH
+		if (gun.isEmpty() || loadout.onLoan(id) || loadout.slotOf(id) >= 0 || gun.origin() != GunState.Origin.SEARCH
 				|| !gun.attachments().isEmpty() || hasParts(gun.parts())
 				|| !hasAnotherSameModel(loadout.armory(), gun)) return 0;
 		return ArmoryFinds.gunPrice();

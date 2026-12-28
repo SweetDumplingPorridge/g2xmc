@@ -136,6 +136,8 @@ public final class CombatInteractionLock {
 	 */
 	public static InteractionResult onUseEntity(Player player, Level level, InteractionHand hand,
 			Entity entity, EntityHitResult hitResult) {
+		if (entity instanceof dev.g2xmc.entity.FieldCompanion unit && player instanceof ServerPlayer)
+			return unit.command(player, hand);
 		if (!level.isClientSide() && player instanceof ServerPlayer serverPlayer
 				&& CombatHandPolicy.isManagedPlayer(serverPlayer)
 				&& !isReviving(serverPlayer, entity)

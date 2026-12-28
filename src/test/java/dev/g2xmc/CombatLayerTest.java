@@ -196,6 +196,22 @@ class CombatLayerTest {
 	}
 
 	// ---- crit and backstab ----
+	@Test
+	void rearArcBoundaryAndDisabledArc() {
+		assertEquals(120, CriticalHit.mobRearArc(0), EPSILON);
+		assertEquals(180, CriticalHit.mobRearArc(1), EPSILON);
+		assertEquals(210, CriticalHit.mobRearArc(2), EPSILON);
+		assertEquals(210, CriticalHit.mobRearArc(9), EPSILON);
+		assertFalse(CriticalHit.isBehind(119.99, 120));
+		assertTrue(CriticalHit.isBehind(120, 120));
+		assertFalse(CriticalHit.isBehind(89.99, 180));
+		assertTrue(CriticalHit.isBehind(90, 180));
+		assertFalse(CriticalHit.isBehind(74.99, 210));
+		assertTrue(CriticalHit.isBehind(75, 210));
+		assertFalse(CriticalHit.isBehind(180, 0));
+		assertEquals(23.85, 10 * CriticalHit.multiplier(true, true, 0.09), EPSILON);
+	}
+
 
 	@Test
 	void backstabOnlyAppliesBehindTheTarget() {

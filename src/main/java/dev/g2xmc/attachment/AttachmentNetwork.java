@@ -114,6 +114,7 @@ public final class AttachmentNetwork {
 
 	/** Called only after the vault has validated its session and the offered stack. */
 	public static Reply fitInVault(ServerPlayer player, GunState gun, int slot, boolean remove) {
+		if (gun == null || dev.g2xmc.player.Profiles.get(player).loadout.onLoan(gun.id())) return Reply.DENIED;
 		if (!AttachmentAccess.availableTo(player)) return Reply.DENIED;
 		if (!consumeBudget(player)) return Reply.THROTTLED;
 		var result = remove

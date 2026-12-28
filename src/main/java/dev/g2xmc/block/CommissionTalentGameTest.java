@@ -10,6 +10,14 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerPlayer;
 
 public final class CommissionTalentGameTest {
+	/** Expose only the observed counter to the cross-package death integration test. */
+	public static java.util.function.IntSupplier trackBladeHunt(ServerPlayer player) {
+		var board = CommissionBoard.state(player);
+		board.entries.set(0, new CommissionBoard.Entry(CommissionBoard.Kind.KILL_TARGET,
+				CommissionBoard.Target.ZOMBIE.name(), 5, 0, 10, 0, 0, false));
+		return () -> board.entries.getFirst().progress();
+	}
+
 	@GameTest(maxTicks = 40)
 	public void talentLevelMapsToThreeThroughSixTasks(GameTestHelper helper) {
 		for (int level = 0; level <= 3; level++) {

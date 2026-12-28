@@ -13,6 +13,8 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 /** Character tab: roster cards and switch confirmation entry. */
 final class GrowthCharacterTab {
 	private static final int CARD_H = 46;
+	private static final int ACTION_W = 62;
+	private static final int[] ISSUE = {0, 1, 3};
 	private static final int GAP = 4;
 	private static final int SCROLL_STEP = 24;
 
@@ -52,7 +54,7 @@ final class GrowthCharacterTab {
 	}
 
 	void render(GuiGraphicsExtractor graphics, Font font, int x, int y, int width, int height,
-			int mouseX, int mouseY) {
+			int mouseX, int mouseY, MemberStationScreen station) {
 		cards.clear();
 		int cardW = Math.max(24, width - 8);
 		int content = contentHeight();
@@ -85,14 +87,35 @@ final class GrowthCharacterTab {
 			}
 
 			int textX = x + 7;
-			int textW = Math.max(0, cardW - 14);
+			boolean dispatch = station != null && !current;
+			int textW = Math.max(0, cardW - 14 - (dispatch ? ACTION_W : 0));
+			if (dispatch) {
+				var menu = station.getMenu();
+				boolean deployed = menu.deployed(definition.id());
+				int left = x + cardW - ACTION_W;
+				for (int row = 0; row < (menu.occupied() ? 1 : 3); row++) {
+					int top = cardTop + row * 15;
+					int count = menu.rounds(definition.id(), ISSUE[row]);
+					if (!menu.occupied() && row == 2 && count == menu.rounds(definition.id(), 1)) continue;
+					boolean enabled = deployed || !menu.occupied() && (row == 0 || count > 0);
+					String action = menu.occupied()
+							? GrowthUi.tr(deployed ? "growth.g2xmc.recall" : "growth.g2xmc.occupied")
+							: row == 0 ? GrowthUi.tr("growth.g2xmc.unarmed") : count == 0 ? GrowthUi.tr("growth.g2xmc.no_ammo")
+							: GrowthUi.tr("growth.g2xmc.issue", count);
+					boolean focus = enabled && hovered && mouseX >= left && mouseY >= top && mouseY < top + 15;
+					GrowthUi.fill(graphics, left, top + 1, x + cardW - 1, top + 15, clipTop, clipBottom,
+							focus ? GrowthUi.COLOR_AMBER : GrowthUi.COLOR_RAIL);
+					GrowthUi.text(graphics, font, action, left + 4, top + 4, clipTop, clipBottom,
+							focus ? GrowthUi.COLOR_INNER : enabled ? GrowthUi.COLOR_TEXT : GrowthUi.COLOR_DIM, false);
+				}
+			}
 			String badge = GrowthUi.tr(current ? "growth.g2xmc.character.active" : "growth.g2xmc.character.switch");
 			int badgeW = font.width(badge);
 			String name = GrowthUi.fit(font, GrowthUi.characterName(definition.id()),
 					Math.max(0, textW - badgeW - 4));
 			GrowthUi.text(graphics, font, name, textX, cardTop + 4, clipTop, clipBottom,
 					current ? GrowthUi.COLOR_AMBER : GrowthUi.COLOR_TEXT, false);
-			GrowthUi.text(graphics, font, badge, x + cardW - 6 - badgeW, cardTop + 4, clipTop, clipBottom,
+			GrowthUi.text(graphics, font, badge, textX + textW - badgeW, cardTop + 4, clipTop, clipBottom,
 					current ? GrowthUi.COLOR_AMBER : hovered ? GrowthUi.COLOR_TEXT : GrowthUi.COLOR_DIM, false);
 
 			String passive = GrowthUi.tr("growth.g2xmc.character.passive",
@@ -139,7 +162,14 @@ final class GrowthCharacterTab {
 				continue;
 			}
 			if (!card.id().equals(ClientProfile.active())) {
-				host.requestSwitch(card.id());
+				if (host instanceof MemberStationScreen station && mx >= card.x() + card.w() - ACTION_W) {
+					var menu = station.getMenu();
+					if (menu.deployed(card.id()) && my < card.y() + 15) station.dispatch(card.id(), 4);
+					int row = Math.min(2, (int)(my - card.y()) / 15);
+					int rounds = menu.rounds(card.id(), ISSUE[row]);
+					if (!menu.occupied() && (row == 0 || rounds > 0 && (row != 2 || rounds > menu.rounds(card.id(), 1))))
+						station.dispatch(card.id(), ISSUE[row]);
+				} else host.requestSwitch(card.id());
 			}
 			return true;
 		}

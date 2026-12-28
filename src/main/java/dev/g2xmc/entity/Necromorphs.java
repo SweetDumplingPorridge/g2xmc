@@ -82,7 +82,8 @@ public final class Necromorphs {
 	 * it never chooses a player.
 	 */
 	public static boolean canAttack(LivingEntity target) {
-		return !(target instanceof ServerPlayer player && Downed.isDowned(player));
+		return !(target instanceof ServerPlayer player && Downed.isDowned(player))
+				&& !(target instanceof FieldCompanion unit && unit.downed());
 	}
 
 	/**
@@ -181,7 +182,7 @@ public final class Necromorphs {
 	public static void dropDownedTarget(Mob mob) {
 		// Use the raw field: getTarget() revalidates against canAttack, which already
 		// returns null for a downed player and would leave the cached target behind.
-		if (mob.getTargetUnchecked() instanceof ServerPlayer player && Downed.isDowned(player)) {
+		if (mob.getTargetUnchecked() != null && !canAttack(mob.getTargetUnchecked())) {
 			mob.setTarget(null);
 			if (mob instanceof NecromorphCreeper creeper && !creeper.isIgnited()) {
 				if (creeper.getSwellDir() > 0) {

@@ -6,6 +6,8 @@
 
 **0.1.0 Beta 1 · 单机生存测试 · Fabric 26.2**
 
+> **Beta 2 开发分支**　新增[弱点与背击反馈](docs/character-combat.md#精确射击和绕后)、[食品与野外搜查](docs/工作站使用说明.md#野外搜查与食品)、[队员站单人随行和救援](docs/工作站使用说明.md#带一名队员出发)。使用新建世界测试，已发布的 Beta 1 保持原有规则。
+
 白天沿着信号指南针找营地，整备武器、分配天赋，再出发搜刮补给。入夜后，枪声会引来附近的尸变体。听见远处的群吼时，记得给自己留一条回营的路。
 
 [下载 Beta 1 运行包](https://github.com/SweetDumplingPorridge/g2xmc/releases/download/v0.1.0-beta.1/g2xmc-0.1.0-beta.1.jar) · [版本说明与校验文件](https://github.com/SweetDumplingPorridge/g2xmc/releases/tag/v0.1.0-beta.1) · [报告问题](https://github.com/SweetDumplingPorridge/g2xmc/issues/new)

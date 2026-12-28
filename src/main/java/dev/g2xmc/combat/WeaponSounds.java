@@ -50,12 +50,12 @@ public final class WeaponSounds {
 		return Registry.register(BuiltInRegistries.SOUND_EVENT, id, SoundEvent.createVariableRangeEvent(id));
 	}
 
-	public static void shot(ServerPlayer player, String id) {
+	public static void shot(net.minecraft.world.entity.LivingEntity player, String id) {
 		player.level().playSound(null, player.blockPosition(), SOUNDS.get(id).shot(), SoundSource.PLAYERS,
 				"camera".equals(id) ? .85f : .66f, 1f);
 	}
 
-	public static void reload(ServerPlayer player, String id) {
+	public static void reload(net.minecraft.world.entity.LivingEntity player, String id) {
 		player.level().playSound(null, player.blockPosition(), SOUNDS.get(id).reload(), SoundSource.PLAYERS,
 				"revolve".equals(id) ? .28f : .76f, 1f);
 	}

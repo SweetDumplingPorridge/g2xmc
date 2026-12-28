@@ -37,7 +37,16 @@ public final class TalentActions {
 				&& other.isAlive() && !other.isSpectator();
 	}
 
+	public static int companionRank(ServerPlayer player, int number) {
+		var unit = dev.g2xmc.entity.FieldCompanion.active(player);
+		if (unit == null || unit.downed()) return 0;
+		var state = Profiles.get(player).characters.get(unit.character());
+		return state == null ? 0 : Math.clamp(state.talentLevel(IDS[number]), 0, 3);
+	}
+
 	public static boolean supported(ServerPlayer player, double distance) {
+		var unit = dev.g2xmc.entity.FieldCompanion.active(player);
+		if (unit != null && !unit.downed() && unit.distanceToSqr(player) <= distance * distance) return true;
 		for (var other : player.level().players()) {
 			if (ally(player, other) && !Downed.isDowned(other) && player.distanceToSqr(other) <= distance * distance)
 				return true;
@@ -78,11 +87,15 @@ public final class TalentActions {
 	}
 
 	public static boolean backstab(ServerPlayer p, LivingEntity target) {
-		if (!(target instanceof Mob)) return CriticalHit.backstabMultiplier(target, p.position()) > 1;
-		int count = rank(p, 75);
-		for (var ally : p.level().players()) if (ally(p, ally)) count += rank(ally, 75);
-		return count == 0 ? CriticalHit.backstabMultiplier(target, p.position()) > 1
-				: CriticalHit.isBehind(CriticalHit.angleFromForward(target, p.position()), count == 1 ? 180 : 210);
+		if (!(target instanceof Mob)) return CriticalHit.isBehind(CriticalHit.angleFromForward(target, p.position()),
+				dev.g2xmc.config.ServerConfig.current().combat().damage().backstabArcDegrees());
+		return CriticalHit.behindMob(target, p.position(), rearRanks(p));
+	}
+
+	public static int rearRanks(ServerPlayer p) {
+		int count = rank(p, 75) + companionRank(p, 75);
+		for (var ally : p.level().players()) if (ally(p, ally) && !Downed.isDowned(ally)) count += rank(ally, 75);
+		return count;
 	}
 
 	public static void pointBlank(ServerPlayer p, LivingEntity target, double distance) {
@@ -105,12 +118,15 @@ public final class TalentActions {
 	public static void onDowned(ServerPlayer casualty) {
 		for (var p : casualty.level().players()) {
 			if (!ally(p, casualty) || Downed.isDowned(p)) continue;
-			if (rank(p, 101) > 0 && trigger(p, "revenge_cd", 1200)) SkillTimers.begin(p, "vengeance", 200);
-			if (rank(p, 39) > 0 && trigger(p, "mine_cd", 2400)) {
-				p.setAttached(MINE, new Mine(casualty.position(), casualty.level().dimension(),
-						Profiles.get(p).active, KitTools.now(p) + 12));
-			}
+			onCompanionDowned(p, casualty.position());
 		}
+	}
+
+	public static void onCompanionDowned(ServerPlayer p, Vec3 location) {
+		if (Downed.isDowned(p)) return;
+		if (rank(p, 101) > 0 && trigger(p, "revenge_cd", 1200)) SkillTimers.begin(p, "vengeance", 200);
+		if (rank(p, 39) > 0 && trigger(p, "mine_cd", 2400))
+			p.setAttached(MINE, new Mine(location, p.level().dimension(), Profiles.get(p).active, KitTools.now(p) + 12));
 	}
 
 	private record Mine(Vec3 position, net.minecraft.resources.ResourceKey<net.minecraft.world.level.Level> world,

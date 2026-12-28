@@ -1,4 +1,10 @@
 {
+  "growth.g2xmc.recall": "Recall",
+  "growth.g2xmc.occupied": "In field",
+  "growth.g2xmc.unarmed": "Unarmed",
+  "growth.g2xmc.issue": "%s rounds",
+  "growth.g2xmc.no_ammo": "No ammo",
+  "entity.g2xmc.field_companion": "Field Companion",
 	"entity.g2xmc.necromorph": "Rift Cleaver",
 	"entity.g2xmc.necromorph_skeleton": "Marrow Archer",
 	"entity.g2xmc.necromorph_spider": "Rift Leaper",
