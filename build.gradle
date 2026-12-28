@@ -159,4 +159,5 @@ tasks.withType(Jar).configureEach {
 	from("LICENSE") {
 		rename { "LICENSE_g2xmc" }
 	}
+	from("THIRD_PARTY_NOTICES.md")
 }
