@@ -136,11 +136,15 @@ public final class SkillChannels {
 		PlayerProfile profile = Profiles.get(player);
 		CharacterState state = profile.current();
 		Map<String, Integer> stats = EffectiveStats.of(player, state);
-		Map<StatChannel, Double> setBonuses = EquipmentSetBonuses.active(player);
+		return resolve(state, stats, EquipmentSetBonuses.active(player), TalentActions.vengeance(player));
+	}
+
+	static Modifiers resolve(CharacterState state, Map<String, Integer> stats,
+			Map<StatChannel, Double> setBonuses, double vengeance) {
 		return new Modifiers(
-				channel(stats, state, setBonuses, StatChannel.SKILL_DAMAGE_PERCENT) + TalentActions.vengeance(player),
+				channel(stats, state, setBonuses, StatChannel.SKILL_DAMAGE_PERCENT) + vengeance,
 				channel(stats, state, setBonuses, StatChannel.SKILL_COOLDOWN_PERCENT),
-				channel(stats, state, setBonuses, StatChannel.ULT_DAMAGE_PERCENT) + TalentActions.vengeance(player),
+				channel(stats, state, setBonuses, StatChannel.ULT_DAMAGE_PERCENT) + vengeance,
 				channel(stats, state, setBonuses, StatChannel.ULT_COOLDOWN_PERCENT));
 	}
 

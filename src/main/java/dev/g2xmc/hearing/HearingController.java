@@ -323,7 +323,10 @@ public final class HearingController {
 			if (result == HearingStateMachine.CombatResult.LOST) {
 				mob.setTarget(null);
 			} else if (valid) {
-				if (visible && target instanceof ServerPlayer p && now % 10 == 0) FieldCompanion.alert(p, mob);
+				if (visible && now % 10 == 0) {
+					if (target instanceof ServerPlayer p) FieldCompanion.alert(p, mob);
+					else if (target instanceof FieldCompanion unit && unit.leader() != null) FieldCompanion.alert(unit.leader(), mob);
+				}
 				if (mob.getTargetUnchecked() != target) {
 					mob.setTarget(target);
 				}
@@ -396,6 +399,12 @@ public final class HearingController {
 			}
 		}
 		return best;
+	}
+
+	/** Dropping the vanilla target alone is undone on the next combat tick. */
+	public static void disengage(Mob mob) {
+		STATES.remove(mob);
+		dev.g2xmc.entity.Necromorphs.clearTargetForHearing(mob);
 	}
 
 	private static boolean validTarget(Mob mob, LivingEntity target) {

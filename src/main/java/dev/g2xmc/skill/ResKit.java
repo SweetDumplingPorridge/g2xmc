@@ -225,8 +225,12 @@ public final class ResKit {
 	}
 
 	static int activeCooldown(ServerPlayer player, int baseTicks) {
+		return activeCooldown(baseTicks, KitTools.stat(player, "int") + KitTools.stat(player, "dex"));
+	}
+
+	static int activeCooldown(int baseTicks, int sum) {
 		double perStat = KitTools.tune(KEY_Q_COOLDOWN_PER_STAT_SECONDS, 0.1);
-		long discount = Math.round(perStat * (KitTools.stat(player, "int") + KitTools.stat(player, "dex")) * 20);
+		long discount = Math.round(perStat * sum * 20);
 		return (int) Math.max(1L, baseTicks - discount);
 	}
 
@@ -338,7 +342,7 @@ public final class ResKit {
 		return target instanceof Mob mob && Necromorphs.isBoss(mob);
 	}
 
-	private static void applyStun(LivingEntity target, int durationTicks) {
+	static void applyStun(LivingEntity target, int durationTicks) {
 		if (durationTicks <= 0) {
 			return;
 		}

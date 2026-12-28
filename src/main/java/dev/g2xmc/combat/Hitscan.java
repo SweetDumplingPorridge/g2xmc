@@ -286,6 +286,13 @@ public final class Hitscan {
 
 	/** Check the intended line before spread and the actual shot afterwards. A blocked shot
 	 * must not consume ammunition. A clear shot that misses does consume ammunition. */
+	public static boolean clearShot(dev.g2xmc.entity.FieldCompanion unit, LivingEntity target) {
+		if (!(unit.level() instanceof ServerLevel level) || !unit.mayHarm(target)
+				|| !level.hasChunksAt(unit.blockPosition(), target.blockPosition())) return false;
+		Vec3 from = unit.getEyePosition(), to = target.getBoundingBox().getCenter();
+		return firstHit(level, unit, from, trace(level, unit, from, to).getLocation(), from.distanceTo(to) + 1).target == target;
+	}
+
 	static boolean cover(ServerLevel level, dev.g2xmc.entity.FieldCompanion unit, LivingEntity intended,
 			CompanionGun gun) {
 		Vec3 eye = unit.getEyePosition();

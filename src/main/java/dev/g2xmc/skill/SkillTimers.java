@@ -32,10 +32,14 @@ public final class SkillTimers {
 	}
 
 	public static void begin(ServerPlayer player, String id, int ticks) {
+		begin(player, characterId(player), id, ticks);
+	}
+
+	public static void begin(ServerPlayer player, String character, String id, int ticks) {
 		Objects.requireNonNull(player, "player");
 		Objects.requireNonNull(id, "id");
 		State state = state(player);
-		Map<String, Long> cooldowns = state.character(characterId(player));
+		Map<String, Long> cooldowns = state.character(character);
 		if (ticks <= 0) {
 			if (cooldowns.remove(id) != null) {
 				player.setAttached(ATTACHMENT, state);
@@ -47,9 +51,13 @@ public final class SkillTimers {
 	}
 
 	public static long remaining(ServerPlayer player, String id) {
+		return remaining(player, characterId(player), id);
+	}
+
+	public static long remaining(ServerPlayer player, String character, String id) {
 		Objects.requireNonNull(player, "player");
 		Objects.requireNonNull(id, "id");
-		Map<String, Long> cooldowns = state(player).existingCharacter(characterId(player));
+		Map<String, Long> cooldowns = state(player).existingCharacter(character);
 		if (cooldowns == null) {
 			return 0L;
 		}
@@ -62,13 +70,17 @@ public final class SkillTimers {
 	}
 
 	public static void reduce(ServerPlayer player, String id, int ticks) {
+		reduce(player, characterId(player), id, ticks);
+	}
+
+	public static void reduce(ServerPlayer player, String character, String id, int ticks) {
 		Objects.requireNonNull(player, "player");
 		Objects.requireNonNull(id, "id");
 		if (ticks <= 0) {
 			return;
 		}
 		State state = state(player);
-		Map<String, Long> cooldowns = state.existingCharacter(characterId(player));
+		Map<String, Long> cooldowns = state.existingCharacter(character);
 		if (cooldowns == null) {
 			return;
 		}

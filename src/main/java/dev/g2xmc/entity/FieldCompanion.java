@@ -51,6 +51,10 @@ public final class FieldCompanion extends PathfinderMob {
 	private int downTicks, rescueTicks, nextPath, lastUse = -10;
 	private boolean rescue;
 	private CompanionGun weapon;
+	private dev.g2xmc.skill.CompanionSkills skills;
+	private java.util.List<Mob> contacts = java.util.List.of();
+
+	public dev.g2xmc.skill.CompanionSkills skills() { return skills; }
 	private LivingEntity threat;
 	private int alertUntil, nextScan, lastAttack = -1;
 	private Vec3 goal;
@@ -71,6 +75,8 @@ public final class FieldCompanion extends PathfinderMob {
 		super.defineSynchedData(builder);
 		builder.define(MODEL, "");
 	}
+
+	public void updateLabel() { label(); }
 
 	public String heldModel() { return entityData.get(MODEL); }
 
@@ -98,6 +104,7 @@ public final class FieldCompanion extends PathfinderMob {
 	public static boolean recall(ServerPlayer p) {
 		var unit = p.getAttached(ACTIVE);
 		if (unit == null) return false;
+		if (unit.skills != null) unit.skills.interrupt();
 		p.removeAttached(ACTIVE);
 		p.removeAttached(Downed.RESCUE_START);
 		if (unit.weapon != null) unit.weapon.release();
@@ -111,6 +118,8 @@ public final class FieldCompanion extends PathfinderMob {
 	public void onOwnerDowned() {
 		rescueTicks = 0;
 		if (downed() || !valid()) return;
+		skills.interrupt();
+		contacts = java.util.List.of();
 		rescue = true;
 		getNavigation().stop();
 		bringToOwner((ServerLevel)level());
@@ -155,6 +164,7 @@ public final class FieldCompanion extends PathfinderMob {
 			}
 		}
 		p.setAttached(ACTIVE, unit);
+		unit.skills = new dev.g2xmc.skill.CompanionSkills(unit, p, id);
 		unit.lastAttack = p.getLastHurtByMobTimestamp();
 		unit.label();
 		p.sendOverlayMessage(Component.literal(Characters.of(id).display() + " 已随行 · "
@@ -188,7 +198,8 @@ public final class FieldCompanion extends PathfinderMob {
 	private static final int[] HEIGHTS = {0, 1, -1};
 
 	private void label() {
-		entityData.set(MODEL, downed() ? "down" : weapon == null || rescue ? "" : weapon.model());
+		String prop = skills == null ? "" : skills.prop();
+		entityData.set(MODEL, downed() ? "down" : rescue ? "" : !prop.isEmpty() ? prop : weapon == null ? "" : weapon.model());
 		String status = downed() ? "倒地 · " + (downTicks+19)/20 + "s"
 				: rescue ? "救援 " + rescueTicks*100/CONTACT_TICKS + "%"
 				: (hold ? "待命" : "随行") + " · " + (int)Math.ceil(getHealth()) + " HP";
@@ -233,8 +244,11 @@ public final class FieldCompanion extends PathfinderMob {
 	@Override public boolean hurtServer(ServerLevel level, DamageSource source, float damage) {
 		if (!valid() || downed() || source.getEntity() instanceof Player || source.getEntity() instanceof FieldCompanion)
 			return false;
+		if (skills != null && skills.block(source, damage)) return false;
+		float before = getHealth();
 		boolean hit = super.hurtServer(level, source, damage);
 		if (hit && !downed()) {
+			skills.tookDamage(before - getHealth());
 			if (source.getEntity() instanceof LivingEntity enemy) warn(enemy);
 			label();
 		}
@@ -247,6 +261,8 @@ public final class FieldCompanion extends PathfinderMob {
 		if (downed()) return;
 		setHealth(1);
 		clearFire();
+		skills.interrupt();
+		contacts = java.util.List.of();
 		downTicks = ServerConfig.current().combat().downed().timeoutTicks();
 		dev.g2xmc.talent.TalentActions.onCompanionDowned(owner, position());
 		if (weapon != null) weapon.interruptReload();
@@ -301,30 +317,32 @@ public final class FieldCompanion extends PathfinderMob {
 		return weapon != null && mayHarm(enemy) && distanceToSqr(enemy) <= weapon.reach() * weapon.reach();
 	}
 
-	private void cover(ServerLevel level) {
-		if (weapon == null) return;
+	private boolean cover(ServerLevel level) {
 		if (owner.getLastHurtByMobTimestamp() != lastAttack) {
 			lastAttack = owner.getLastHurtByMobTimestamp();
-			if (owner.getLastHurtByMob() != null) warn(owner.getLastHurtByMob());
+			warn(owner.getLastHurtByMob());
 		}
-		if (tickCount >= alertUntil) { threat = null; return; }
-		if (tickCount >= nextScan) {
+		if (tickCount >= alertUntil && !skills.busy()) {
+			threat = null;
+			contacts = java.util.List.of();
+		} else if (tickCount >= nextScan) {
 			nextScan = tickCount + 10;
-			if (!canCover(threat) || !hasLineOfSight(threat)) {
-				scans++;
-				threat = null;
-				double best = Double.MAX_VALUE;
-				for (var enemy : level.getEntitiesOfClass(LivingEntity.class,
-						getBoundingBox().inflate(weapon.reach()), this::canCover)) {
-					double d = enemy.distanceToSqr(owner);
-					if (d < best && hasLineOfSight(enemy)) { best = d; threat = enemy; }
-				}
+			scans++;
+			double radius = Math.clamp(dev.g2xmc.skill.KitTools.tune("ai.engage_range", 24), 4, 48);
+			contacts = level.getEntitiesOfClass(Mob.class, getBoundingBox().inflate(radius),
+					m -> distanceToSqr(m) <= radius * radius && mayHarm(m) && hasLineOfSight(m));
+			double best = Double.MAX_VALUE;
+			threat = null;
+			for (var m : contacts) {
+				double d = Math.min(m.distanceToSqr(owner), m.distanceToSqr(this));
+				if (d < best) { best = d; threat = m; }
 			}
 		}
-		if (canCover(threat)) {
-			getLookControl().setLookAt(threat);
-			if (weapon.fire(level, this, threat)) label();
-		}
+		if (!mayHarm(threat) || !hasLineOfSight(threat)) threat = null;
+		if (threat != null) getLookControl().setLookAt(threat);
+		if (skills.tick(threat, contacts)) return true;
+		if (canCover(threat) && weapon.fire(level, this, threat)) label();
+		return false;
 	}
 
 	private boolean canReachOwner() {
@@ -360,7 +378,10 @@ public final class FieldCompanion extends PathfinderMob {
 			rescueTicks = 0;
 			label();
 		}
-		if (d <= 48*48) cover(level);
+		if (d <= 48*48 && cover(level)) {
+			getNavigation().stop();
+			return;
+		}
 		if (d > 48*48) {
 			if (hold || CombatState.isActive(owner.getUUID()) || !placeNear(level, 3)) {
 				recall(owner);

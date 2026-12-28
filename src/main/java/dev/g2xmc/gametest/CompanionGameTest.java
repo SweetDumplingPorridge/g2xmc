@@ -31,11 +31,11 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.level.block.Blocks;
 
 public final class CompanionGameTest {
-	private interface Scenario {
+	public interface Scenario {
 		void run(ServerPlayer player, BlockPos station, MemberStationMenu menu);
 	}
 
-	private static void station(GameTestHelper h, String name, Scenario scenario) {
+	public static void station(GameTestHelper h, String name, Scenario scenario) {
 		var level = h.getLevel();
 		var server = level.getServer();
 		var original = CampPurchases.data(server);
