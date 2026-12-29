@@ -30,6 +30,7 @@ public final class CombatInput {
 	private static boolean ready;
 	private static boolean downed;
 	private static int sightSlot = -1;
+	private static int pendingFire = -1;
 	private static boolean dodgePending;
 	private static boolean jumpPressed;
 	private static int wallTicks;
@@ -75,6 +76,7 @@ public final class CombatInput {
 
 	public static void reset() {
 		sightSlot = -1;
+		pendingFire = -1;
 		dodgePending = beamKeyDown = jumpPressed = false;
 		wallTicks = 0;
 		HELD.clear();
@@ -152,9 +154,14 @@ public final class CombatInput {
 				action == CombatActionPayload.FIRE ? ShoulderCamera.shotSide() : 0));
 	}
 
-	// handleKeybinds precedes LocalPlayer.tick. Wait for vanilla to send THIS tick's
-	// movement and yaw, even when the direction and C were pressed together.
+	// handleKeybinds precedes LocalPlayer.tick in MC 26.2. Vanilla must send
+	// this tick's position and rotation before the shot or dodge reaches the server.
 	static void afterMovement(Minecraft client) {
+		if (pendingFire >= 0) {
+			int slot = pendingFire;
+			pendingFire = -1;
+			if (ready && available(client) && slot == ClientCombat.activeSlot()) send(CombatActionPayload.FIRE, slot);
+		}
 		if (dodgePending) {
 			dodgePending = false;
 			if (ready && available(client)) ClientPlayNetworking.send(new DodgePayload());
@@ -209,7 +216,7 @@ public final class CombatInput {
 			}
 			if (action == Action.FIRE) {
 				if (slot >= 0 && (first || (key.isDown() && ClientCombat.isAutomatic(slot)))) {
-					send(CombatActionPayload.FIRE, slot);
+					pendingFire = slot;
 				}
 				continue;
 			}

@@ -466,6 +466,33 @@ final class FieldClientTest {
 						G2xmc.LOGGER.info("FIELD shot slot={} view={} ADS={} loss={}", slot, side, ads, hp-mob.getHealth());
 						if (mob.getHealth() >= hp) throw new AssertionError("stationary shot missed " + side);
 					});
+					if (slot == 2 && side.equals("right")) {
+						// Synchronize a deliberately wrong heading. Turn onto the same target
+						// and fire a single semi-auto shot before a separate movement tick.
+						input.lookAt(60, 0);
+						c.waitTicks(16);
+						int rounds = c.computeOnClient(m -> ClientCombat.magazines(slot));
+						float prior = server.computeOnServer(game -> {
+							if (Math.abs(player(game).getYRot()-60)>1) throw new AssertionError("turn setup");
+							var mob = (net.minecraft.world.entity.Mob)game.overworld().getEntity(target);
+							mob.setPos(ORIGIN.getX()+.5+dx, ORIGIN.getY()+.5, ORIGIN.getZ()+3.5);
+							mob.setDeltaMovement(net.minecraft.world.phys.Vec3.ZERO);
+							return mob.getHealth();
+						});
+						c.waitTicks(4);
+						input.lookAt(0,0);
+						input.holdMouse(GLFW.GLFW_MOUSE_BUTTON_LEFT);
+						try {
+							c.waitFor(m -> ClientCombat.magazines(slot) < rounds, 25);
+						} finally {
+							input.releaseMouse(GLFW.GLFW_MOUSE_BUTTON_LEFT);
+						}
+						server.runOnServer(game -> {
+							var mob = (net.minecraft.world.entity.Mob)game.overworld().getEntity(target);
+							G2xmc.LOGGER.info("FIELD snap 60deg yaw={} loss={}",player(game).getYRot(),prior-mob.getHealth());
+							if (mob.getHealth()>=prior) throw new AssertionError("first shot followed stale yaw");
+						});
+					}
 				} finally {
 					if (ads) input.releaseMouse(GLFW.GLFW_MOUSE_BUTTON_RIGHT);
 				}
