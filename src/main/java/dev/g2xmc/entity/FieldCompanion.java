@@ -29,6 +29,8 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import dev.g2xmc.hearing.HearingController;
 import net.minecraft.world.entity.PathfinderMob;
+import net.minecraft.world.entity.EntityDimensions;
+import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.ai.goal.FloatGoal;
 import net.minecraft.world.entity.ai.goal.OpenDoorGoal;
 import net.minecraft.world.entity.player.Player;
@@ -123,7 +125,7 @@ public final class FieldCompanion extends PathfinderMob {
 		rescue = true;
 		getNavigation().stop();
 		bringToOwner((ServerLevel)level());
-		owner.setAttached(Downed.RESCUE_START, level().getGameTime());
+		if (rescue) owner.setAttached(Downed.RESCUE_START, level().getGameTime());
 		threat = null;
 		alertUntil = 0;
 		if (weapon != null) weapon.interruptReload();
@@ -132,9 +134,27 @@ public final class FieldCompanion extends PathfinderMob {
 		label();
 	}
 
+	// A downed player can occupy a one-block passage. Use the same synchronized
+	// vanilla low pose there, never a standing mob embedded in the ceiling.
+	@Override protected EntityDimensions getDefaultDimensions(Pose pose) {
+		return pose == Pose.SWIMMING ? EntityDimensions.scalable(.6f, .6f).withEyeHeight(.4f)
+				: super.getDefaultDimensions(pose);
+	}
+
 	private void bringToOwner(ServerLevel level) {
-		if (!placeNear(level, 1) || !canReachOwner())
-			snapTo(owner.getX(), owner.getY(), owner.getZ(), owner.getYRot(), 0);
+		if (!placeNear(level, 1) || !canReachOwner()) {
+			Vec3 feet = owner.position();
+			Pose pose = level.noBlockCollision(this, getDimensions(Pose.STANDING).makeBoundingBox(feet))
+					? Pose.STANDING : Pose.SWIMMING;
+			if (!level.noBlockCollision(this, getDimensions(pose).makeBoundingBox(feet))) {
+				// Even the player is inside solid blocks. Never stall the death timer.
+				rescue = false;
+				owner.removeAttached(Downed.RESCUE_START);
+				return;
+			}
+			if (pose == Pose.SWIMMING) setPose(pose);
+			snapTo(feet.x, feet.y, feet.z, owner.getYRot(), 0);
+		}
 		resetFallDistance();
 		setDeltaMovement(Vec3.ZERO);
 	}
@@ -365,14 +385,19 @@ public final class FieldCompanion extends PathfinderMob {
 			} else if (downTicks % 20 == 0) label();
 			return;
 		}
+		if (!Downed.isDowned(owner) && getPose() == Pose.SWIMMING) {
+			if (level.noBlockCollision(this, getDimensions(Pose.STANDING).makeBoundingBox(position()))
+					|| tickCount % 10 == 0 && placeNear(level, 2)) setPose(Pose.STANDING);
+		}
 		double d = distanceToSqr(owner);
 		if (Downed.isDowned(owner)) {
 			getNavigation().stop();
 			if (!rescue) return;
 			if (!canReachOwner()) bringToOwner(level);
+			if (!rescue) return;
 			getLookControl().setLookAt(owner);
 			if (++rescueTicks >= CONTACT_TICKS) {
-				Downed.reviveByCompanion(owner, this);
+				if (!Downed.reviveByCompanion(owner, this)) return;
 				rescueTicks = 0;
 				rescue = false;
 			}

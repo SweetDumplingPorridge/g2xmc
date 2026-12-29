@@ -22,6 +22,52 @@ public final class CompanionSkillGameTest {
 	@GameTest public void guardAndSlash(GameTestHelper h) { check(h, "mmj"); }
 	@GameTest public void escapeAndRocket(GameTestHelper h) { check(h, "res"); }
 
+	// Enter the real rescue path during a cast, without a second actor's aim or cooldown.
+	private static void interruptForOwner(GameTestHelper h, FieldCompanion unit, net.minecraft.world.entity.Mob mob,
+			String key) {
+		var p = unit.leader();
+		var actor = unit.character();
+		var ai = unit.skills();
+		boolean q = key.endsWith("_active");
+		ai.interrupt();
+		SkillTimers.begin(p,actor,key,0);
+		h.assertTrue(ai.decide(mob,List.of(mob),q?0:1,q?1:0) && key.equals(ai.action()), "begin " + key);
+		var start = unit.position();
+		long cd = SkillTimers.remaining(p,actor,key);
+		h.assertTrue(key.equals("yuk_active") ? cd==0 : cd>0, "configured cooldown " + key);
+		float hp = mob.getHealth();
+		h.assertTrue(Downed.enter(p) && unit.rescuing() && !ai.busy() && !unit.isInvisible(), "preempt " + key);
+		for (int i=0;i<20;i++) h.getLevel().tickNonPassenger(unit);
+		h.assertTrue(!Downed.isDowned(p) && !ai.busy() && mob.getHealth()==hp
+				&& SkillTimers.remaining(p,actor,key)==cd && SkillTimers.remaining(p,key)==0,
+				"no late damage or cooldown refund " + key);
+		unit.setPos(start);
+		unit.setOnGround(true);
+		if (mob instanceof dev.g2xmc.entity.NecromorphMob) {
+			HearingController.retaliate(mob,p);
+			if (q && actor.equals("nue")) HearingController.retaliate(mob,unit);
+		}
+		FieldCompanion.alert(p,mob);
+		if (cd>0) {
+			h.assertFalse(ai.decide(mob,List.of(mob),q?0:1,q?1:0), "reject on cooldown " + key);
+		} else {
+			// Yuka Q spends stamina instead of a cooldown. Breaking line of fire must stop her channel.
+			h.assertTrue(ai.decide(mob,List.of(mob),0,1), "resume clear beam");
+			var friend = h.spawn(EntityTypes.COW, 5,2,4);
+			friend.setNoAi(true);
+			friend.setPos(mob.position().add(0,.35,-2));
+			try {
+				ai.tick(mob,List.of(mob));
+				h.assertTrue(!ai.busy() && friend.getHealth()==friend.getMaxHealth() && hp==mob.getHealth(),
+						"stop on friendly obstruction");
+				ai.interrupt();
+				h.assertFalse(ai.decide(mob,List.of(mob),0,1), "do not restart through friendly");
+			} finally {
+				friend.discard();
+			}
+		}
+	}
+
 	private static void check(GameTestHelper h, String id) {
 		CompanionGameTest.station(h,"AI" + id, (p,pos,menu) -> {
 			var profile = Profiles.get(p);
@@ -40,6 +86,8 @@ public final class CompanionSkillGameTest {
 			state.skills.put(q,1);
 			h.assertFalse(ai.decide(mob,List.of(mob),0,0), "camp gate");
 			profile.campVisited = true;
+			interruptForOwner(h,unit,mob,q);
+			SkillTimers.begin(p,id,q,0);
 			h.assertTrue(ai.decide(mob,List.of(mob),0,1) && ai.action().equals(q), "Q selected");
 			h.assertFalse(ai.decide(mob,List.of(mob),0,0), "busy");
 			if (id.equals("mmj")) {
@@ -61,6 +109,7 @@ public final class CompanionSkillGameTest {
 			h.assertFalse(ai.decide(mob,List.of(mob),1,0), "locked G");
 			for (int rank = 1; rank <= 3; rank++) {
 				state.skills.put(g,rank);
+				interruptForOwner(h,unit,mob,g);
 				SkillTimers.begin(p,id,g,0);
 				float before = mob.getHealth();
 				h.assertTrue(ai.decide(mob,List.of(mob),1,0) && ai.action().equals(g), "G rank " + rank);
@@ -73,13 +122,6 @@ public final class CompanionSkillGameTest {
 				h.assertTrue(!ai.decide(mob,List.of(mob),1,0) && SkillTimers.remaining(p,g) == 0
 						&& SkillTimers.remaining(p,id,g) > 0, "caster cooldown");
 			}
-			SkillTimers.begin(p,id,g,0);
-			h.assertTrue(ai.decide(mob,List.of(mob),1,0), "before rescue");
-			Downed.enter(p);
-			float hp = mob.getHealth();
-			for (int i=0;i<20;i++) h.getLevel().tickNonPassenger(unit);
-			h.assertTrue(!Downed.isDowned(p) && !ai.busy() && mob.getHealth() == hp
-					&& SkillTimers.remaining(p,id,g) > 0, "rescue interrupts without refund");
 		});
 	}
 
@@ -134,6 +176,8 @@ public final class CompanionSkillGameTest {
 					h.assertFalse(ai.decide(mob,List.of(mob),0,1), "refuse ledge");
 					level.setBlockAndUpdate(floor.south(4),Blocks.STONE.defaultBlockState());
 				}
+				interruptForOwner(h,unit,mob,q);
+				SkillTimers.begin(p,id,q,0);
 				h.assertTrue(ai.decide(mob,List.of(mob),0,1) && q.equals(ai.action()),"Q " + id);
 				if (id.equals("nue")) {
 					h.assertTrue(ai.firstStrike() && unit.isInvisible() && !mob.canAttack(unit), "hide");
@@ -152,6 +196,7 @@ public final class CompanionSkillGameTest {
 			for (int rank=1; rank<=3;rank++) {
 				mob.setHealth(1000);
 				state.skills.put(g,rank);
+				interruptForOwner(h,unit,mob,g);
 				SkillTimers.begin(p,id,g,0);
 				h.assertTrue(ai.decide(mob,List.of(mob),1,0) && g.equals(ai.action()), "tier " + rank);
 				for (int i=0;i<900 && ai.busy();i++) ai.tick(mob,List.of(mob));
@@ -159,13 +204,6 @@ public final class CompanionSkillGameTest {
 						"normal finish " + rank);
 				h.assertFalse(ai.decide(mob,List.of(mob),1,0),"cooldown");
 			}
-			SkillTimers.begin(p,id,g,0);
-			h.assertTrue(ai.decide(mob,List.of(mob),1,0), "G before interrupt");
-			float hp = mob.getHealth();
-			Downed.enter(p);
-			for (int i=0;i<20;i++) level.tickNonPassenger(unit);
-			h.assertTrue(!ai.busy() && !Downed.isDowned(p) && mob.getHealth() == hp && SkillTimers.remaining(p,id,g)>0,
-					"rescue preempts long cast");
 		});
 	}
 

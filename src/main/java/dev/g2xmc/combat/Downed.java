@@ -246,6 +246,9 @@ public final class Downed {
 		if (!isDowned(player)) {
 			return false;
 		}
+		// Another rescuer can win during the last tick of a bandage. Do not let
+		// that pending use finish as a second, normal heal after the revival.
+		if (EmergencyTreatment.remaining(player) > 0) EmergencyTreatment.cancel(player);
 		clear(player.getUUID());
 		unrestrict(player);
 		ServerConfig.Combat.Downed downed = ServerConfig.current().combat().downed();

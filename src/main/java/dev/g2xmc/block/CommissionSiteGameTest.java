@@ -344,4 +344,33 @@ public final class CommissionSiteGameTest {
 			throw new AssertionError("mark progress " + job.progress() + " mask " + v.marks());
 		return new Objective(v.site().point(part), part == 1 ? v.site().at(4,1,5) : v.site().at(2,1,1));
 	}
+
+	@GameTest(maxTicks = 80)
+	public void trackersCoalesceIndependentlyAtTheSameSite(GameTestHelper h) {
+		var first = MockConnection.survival(h);
+		var second = MockConnection.survival(h);
+		var site = site(h,28,-1);
+		supply(h,site);
+		for (var player : List.of(first,second)) {
+			install(player,site,4401);
+			CommissionBoard.flush(player);
+		}
+		var one = CommissionBoard.state(first);
+		var two = CommissionBoard.state(second);
+		var initial = one.lastTracker;
+		var other = two.lastTracker;
+		h.assertTrue(initial!=null && initial.equals(other), "same starting objectives");
+		for (int i=0;i<200;i++) {
+			if (i%10==0) one.dirty = two.dirty = true;
+			CommissionBoard.flush(first);
+			CommissionBoard.flush(second);
+		}
+		h.assertTrue(one.lastTracker==initial && two.lastTracker==other, "unchanged HUD skipped");
+		face(first,site.point(0));
+		h.assertTrue(CommissionSites.interact(first,hit(site.point(0))), "mark");
+		CommissionBoard.flush(first);
+		CommissionBoard.flush(second);
+		h.assertTrue(!initial.equals(one.lastTracker) && two.lastTracker==other, "only the owner advances");
+		h.succeed();
+	}
 }

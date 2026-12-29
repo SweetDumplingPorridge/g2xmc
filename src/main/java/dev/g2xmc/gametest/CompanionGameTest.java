@@ -5,12 +5,19 @@ import dev.g2xmc.attachment.AttachmentItems;
 import dev.g2xmc.attachment.AttachmentSlot;
 import dev.g2xmc.attachment.Attachments;
 import dev.g2xmc.combat.Downed;
+import dev.g2xmc.combat.CombatEating;
+import dev.g2xmc.combat.CombatState;
+import dev.g2xmc.combat.EmergencyTreatment;
+import dev.g2xmc.player.EmergencySlot;
+import dev.g2xmc.skill.EmergencyBonuses;
 import dev.g2xmc.combat.AttachmentEffects;
 import dev.g2xmc.equipment.ArmorPlates;
 import dev.g2xmc.skill.SkillTimers;
 import dev.g2xmc.character.CharacterSwitch;
 import dev.g2xmc.combat.GunState;
 import dev.g2xmc.combat.WeaponReserve;
+import dev.g2xmc.combat.WeaponSwap;
+import dev.g2xmc.block.CommissionBoard;
 import dev.g2xmc.combat.AmmoKind;
 import dev.g2xmc.combat.WeaponLoadout;
 import dev.g2xmc.talent.TalentActions;
@@ -254,23 +261,47 @@ public final class CompanionGameTest {
 	@GameTest
 	public void borrowedIncendiaryShotConsumesNoPlayerStock(GameTestHelper h) {
 		station(h, "FieldFire", (p,pos,menu) -> {
-			stowRifle(h,p,0);
-			var rack = Profiles.get(p).loadout;
+			var loan = stowRifle(h,p,0);
+			var profile = Profiles.get(p);
+			var rack = profile.loadout;
 			var carried = GunState.create("ar", GunState.Origin.SEARCH);
+			var other = GunState.create("smg", GunState.Origin.SEARCH);
 			rack.armory().add(carried);
+			rack.armory().add(other);
 			rack.equip(1, carried);
-			h.assertTrue(WeaponReserve.select(rack.get(1), AmmoKind.FIRE), "switch secondary main");
+			rack.equip(0, other);
 			h.assertTrue(menu.clickMenuButton(p,MemberStationMenu.button("aya",1)), "armed");
 			var unit = FieldCompanion.active(p);
 			var gun = unit.weapon();
+			h.assertTrue(gun.id().equals(loan.id()) && !gun.id().equals(carried.id()), "distinct rifles");
 			var victim = h.spawn(EntityTypes.ZOMBIE, 1, 2, 6);
 			victim.setNoAi(true);
+			victim.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MAX_HEALTH).setBaseValue(500);
 			unit.setPos(victim.getX(), victim.getY(), victim.getZ()-2);
-			FieldCompanion.alert(p, victim);
-			var wallet = WeaponReserve.state(carried);
-			h.assertTrue(gun.ammo() == AmmoKind.FIRE && gun.fire(h.getLevel(),unit,victim)
-					&& victim.isOnFire() && wallet.equals(WeaponReserve.state(carried)), "incendiary shot with empty stock");
-			rack.equip(1, GunState.EMPTY);
+			var ops = h.getLevel().registryAccess().createSerializationContext(net.minecraft.nbt.NbtOps.INSTANCE);
+			long scrap = profile.scrap;
+			WeaponSwap.equip(p,1);
+			try {
+				for (var kind : new AmmoKind[]{AmmoKind.DEF, AmmoKind.AP, AmmoKind.AP, AmmoKind.FIRE, AmmoKind.DEF}) {
+					if (kind == AmmoKind.AP && gun.ammo() == kind) {
+						h.assertTrue(WeaponSwap.select(p,0) && WeaponSwap.activeSlot(p)==0, "switch away to SMG");
+					}
+					h.assertTrue(WeaponReserve.select(rack.get(1),kind) && gun.ammo()==kind, "mirror " + kind);
+					var saved = WeaponLoadout.CODEC.encodeStart(ops, rack).getOrThrow();
+					unit.tickCount += 100;
+					victim.clearFire();
+					victim.setHealth(500);
+					FieldCompanion.alert(p, victim);
+					h.assertTrue(gun.fire(h.getLevel(),unit,victim) && victim.getHealth()<500
+							&& victim.isOnFire()==(kind==AmmoKind.FIRE), "hit with empty stock " + kind);
+					h.assertTrue(scrap==profile.scrap && saved.equals(WeaponLoadout.CODEC.encodeStart(ops, rack).getOrThrow()),
+							"no changes to supplies, magazines, loans or attachments " + kind);
+				}
+			} finally {
+				WeaponSwap.clear(p.getUUID());
+			}
+			h.assertTrue(WeaponReserve.select(rack.get(1),AmmoKind.FIRE), "fire before storage");
+			rack.store(1);
 			h.assertTrue(gun.ammo() == AmmoKind.DEF, "no mirror from storage");
 		});
 	}
@@ -407,6 +438,7 @@ public final class CompanionGameTest {
 			var rifle = stowRifle(h, p, 10);
 			var profile = Profiles.get(p);
 			profile.current().talents.put("battle_006", 3);
+			learn(p,"aya",35,3);
 			h.assertTrue(menu.clickMenuButton(p, MemberStationMenu.button("aya", 1)), "armed");
 			var unit = FieldCompanion.active(p);
 			var level = h.getLevel();
@@ -414,6 +446,10 @@ public final class CompanionGameTest {
 					dev.g2xmc.entity.Variant.MELEE, false, false);
 			mob.setNoAi(true);
 			unit.setPos(mob.getX(), mob.getY(), mob.getZ()-2);
+			// Login paid the base daily allowance before dispatch. The companion cannot top it up.
+			long beforeDaily = profile.tech;
+			CommissionBoard.onDaily(p);
+			h.assertTrue(CommissionBoard.limit(p)==3 && profile.tech==beforeDaily, "do not borrow companion #35");
 			var hunt = dev.g2xmc.block.CommissionTalentGameTest.trackBladeHunt(p);
 			long credits = profile.credits;
 			long tech = profile.tech;
@@ -500,6 +536,99 @@ public final class CompanionGameTest {
 					MemberStationMenu.button("mmj", 0)), "redeploy");
 			FieldCompanion.active(p).hurtServer(h.getLevel(), p.damageSources().generic(), 100);
 			h.assertTrue(TalentActions.vengeance(p) == 0, "redeploy cannot bypass revenge cooldown");
+		});
+	}
+
+	@GameTest
+	public void oneBlockTunnelAndWaterRescuesKeepTheSameUnit(GameTestHelper h) {
+		station(h,"FieldTunnel",(p,pos,menu) -> {
+			h.assertTrue(menu.clickMenuButton(p, MemberStationMenu.button("mmj",0)), "deploy");
+			var unit = FieldCompanion.active(p);
+			var level = h.getLevel();
+			var feet = p.blockPosition();
+			for (int dx=-1; dx<=1; dx++) for (int dz=-1; dz<=1; dz++) {
+				level.setBlockAndUpdate(feet.offset(dx,1,dz), Blocks.STONE.defaultBlockState());
+				if (dx != 0) level.setBlockAndUpdate(feet.offset(dx,0,dz), Blocks.STONE.defaultBlockState());
+			}
+			// Low, one-wide passage, then a flooded passage. Neither allows a standing rescue.
+			for (var floor : new net.minecraft.world.level.block.Block[]{Blocks.AIR, Blocks.WATER}) {
+				level.setBlockAndUpdate(feet, floor.defaultBlockState());
+				unit.setPos(p.getX()+3, p.getY(), p.getZ());
+				h.assertTrue(Downed.enter(p), "down");
+				for (int tick=0; tick<20; tick++) {
+					h.assertTrue(unit.rescuing() && unit.distanceToSqr(p)<=4 && level.noBlockCollision(unit,unit.getBoundingBox()),
+							"rescue overlaps tunnel " + floor + " on tick " + tick);
+					level.tickNonPassenger(unit);
+				}
+				h.assertTrue(!Downed.isDowned(p) && FieldCompanion.active(p)==unit, "rescue in confined space");
+			}
+			level.setBlockAndUpdate(feet, Blocks.AIR.defaultBlockState());
+			level.setBlockAndUpdate(feet.above(), Blocks.AIR.defaultBlockState());
+			for (int i=0; i<12; i++) level.tickNonPassenger(unit);
+			h.assertTrue(unit.getBbHeight()>1.7 && level.noBlockCollision(unit,unit.getBoundingBox()), "restore height");
+		});
+	}
+
+	@GameTest
+	public void assistedReviveCancelsAPendingSelfRescue(GameTestHelper h) {
+		station(h,"FieldAid",(p,pos,menu) -> {
+			h.assertTrue(menu.clickMenuButton(p,MemberStationMenu.button("mmj",0)), "deploy");
+			var unit = FieldCompanion.active(p);
+			var helper = MockConnection.named(h,"FieldMedic");
+			try {
+				p.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+				CombatState.set(p.getUUID(), true);
+				Profiles.get(p).current().talents.put("special_087", 1);
+				var bandage = new net.minecraft.world.item.ItemStack(
+						dev.g2xmc.registry.G2Items.catalogueItem(EmergencySlot.BANDAGE_GLOBAL_ID), 2);
+				p.getInventory().setItem(8,bandage.copy());
+				h.assertTrue(EmergencySlot.swap(p,8), "equip bandages");
+				for (int winner=0;winner<3;winner++) {
+					h.assertTrue(Downed.enter(p) && EmergencyTreatment.start(p), "self rescue begins " + winner);
+					while (EmergencyTreatment.remaining(p)>1) CombatEating.tick(p);
+					for (int i=0;i<19;i++) h.getLevel().tickNonPassenger(unit);
+					if (winner==0) h.assertTrue(Downed.revive(p,helper), "human wins");
+					if (winner==2) CombatEating.tick(p);
+					h.getLevel().tickNonPassenger(unit);
+					h.assertFalse(Downed.revive(p,helper) || Downed.reviveByCompanion(p,unit), "already rescued");
+					float hp = p.getHealth();
+					CombatEating.tick(p);
+					h.assertTrue(!Downed.isDowned(p) && hp==p.getHealth() && !EmergencyTreatment.busy(p),
+							"one stand-up, no extra healing");
+					h.assertTrue(EmergencySlot.get(p).getCount()==(winner==2?1:2)
+							&& EmergencyTreatment.cooldown(p)==(winner==2?EmergencyBonuses.SELF_RESCUE_COOLDOWN_TICKS:0),
+							"only a successful self rescue may spend the item or cooldown, winner " + winner);
+				}
+			} finally {
+				EmergencyTreatment.cancel(p);
+				CombatState.clear(p.getUUID());
+				helper.disconnect();
+				h.getLevel().getServer().getPlayerList().remove(helper);
+			}
+		});
+	}
+
+	@GameTest
+	public void cliffAndLavaEdgesKeepRescueOnSolidGround(GameTestHelper h) {
+		station(h,"FieldLedge",(p,pos,menu) -> {
+			h.assertTrue(menu.clickMenuButton(p,MemberStationMenu.button("mmj",0)), "deploy");
+			var unit = FieldCompanion.active(p);
+			var level = h.getLevel();
+			var feet = p.blockPosition().above(14);
+			level.setBlockAndUpdate(feet.below(),Blocks.STONE.defaultBlockState());
+			p.setPos(feet.getX()+.5,feet.getY(),feet.getZ()+.5);
+			for (var edge : new net.minecraft.world.level.block.Block[]{Blocks.AIR,Blocks.LAVA}) {
+				for (int dx=-1;dx<=1;dx++) for (int dz=-1;dz<=1;dz++) {
+					if (dx!=0 || dz!=0) level.setBlockAndUpdate(feet.offset(dx,-1,dz),edge.defaultBlockState());
+				}
+				h.assertTrue(Downed.enter(p), "down on pillar " + edge);
+				for (int i=0;i<20;i++) {
+					h.assertTrue(unit.blockPosition().equals(feet) && !level.containsAnyLiquid(unit.getBoundingBox()),
+							"stay on sole dry block " + edge);
+					level.tickNonPassenger(unit);
+				}
+				h.assertTrue(!Downed.isDowned(p) && !unit.downed() && !unit.isOnFire(),"rescue " + edge);
+			}
 		});
 	}
 }
