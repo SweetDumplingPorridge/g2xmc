@@ -1925,7 +1925,10 @@ public final class HearingStateGameTest {
 			boolean meleeRan = false;
 			long originalGameTime = level.getLevelData().getGameTime();
 			ServerLevelData data = (ServerLevelData) level.getLevelData();
-			data.setGameTime(Math.max(originalGameTime, 1000L));
+			// The search tick above can poll MeleeAttackGoal without a target. Its next
+			// canUse check is 20 game ticks later, even in a world already past tick 1000.
+			// Calling mob.tick() manually does not advance that clock.
+			data.setGameTime(originalGameTime + 20L);
 			try {
 				for (int tick = 0; tick < 10; tick++) {
 					HearingController.tick(level.getServer());
