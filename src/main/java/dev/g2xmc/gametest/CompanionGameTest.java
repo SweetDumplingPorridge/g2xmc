@@ -184,7 +184,7 @@ public final class CompanionGameTest {
 		station(h, "FieldRescue", (p, pos, menu) -> {
 			h.assertTrue(menu.clickMenuButton(p, MemberStationMenu.button("mmj", 0)), "deploy");
 			var unit = FieldCompanion.active(p);
-			h.assertFalse(unit.hurtServer(h.getLevel(), p.damageSources().playerAttack(p), 99), "no friendly fire");
+			h.assertFalse(unit.hurtServer(h.getLevel(), unit.damageSources().indirectMagic(unit,unit), 99), "no AI friendly fire");
 			unit.command(p, InteractionHand.MAIN_HAND);
 			for (int n=0; n<2; n++) {
 				unit.setPos(p.getX()+14, p.getY(), p.getZ());
@@ -198,7 +198,7 @@ public final class CompanionGameTest {
 				h.assertTrue(!Downed.isDowned(p) && p.getHealth()>1 && !unit.rescuing() && !p.hasAttached(Downed.RESCUE_START), "20 ticks revive");
 			}
 			Downed.enter(p);
-			unit.hurtServer(h.getLevel(), p.damageSources().generic(), 99);
+			h.assertTrue(unit.hurtServer(h.getLevel(), p.damageSources().playerAttack(p), 99), "owner can down a rescuer");
 			h.assertTrue(unit.downed() && !unit.rescuing() && !Downed.hasNearbyAlly(p) && !unit.canBeSeenAsEnemy(), "fallen ally untargetable");
 			for (int i = 0; i < 200; i++) h.getLevel().tickNonPassenger(unit);
 			h.assertTrue(FieldCompanion.active(p) == null && unit.isRemoved() && Downed.isDowned(p),
@@ -629,6 +629,29 @@ public final class CompanionGameTest {
 				}
 				h.assertTrue(!Downed.isDowned(p) && !unit.downed() && !unit.isOnFire(),"rescue " + edge);
 			}
+		});
+	}
+
+	@GameTest
+	public void friendlyFireCanDownCompanionWithoutCreatingAggro(GameTestHelper h) {
+		station(h,"FieldHit",(p,pos,menu) -> {
+			h.assertTrue(menu.clickMenuButton(p,MemberStationMenu.button("mmj",0)), "deploy");
+			var unit = FieldCompanion.active(p);
+			unit.setPos(p.position().add(0,.5,2));
+			p.setYRot(0);
+			p.setXRot(0);
+			float hp = unit.getHealth();
+			dev.g2xmc.combat.Hitscan.fire(p,4,10,0,1,0,0,AmmoKind.AP,-1,0);
+			float base = hp-unit.getHealth();
+			h.assertTrue(base>0, "ordinary bullet should injure a companion");
+			unit.setHealth(hp);
+			unit.invulnerableTime = 0;
+			learn(p,"aya",112,3);
+			dev.g2xmc.combat.Hitscan.fire(p,4,10,0,1,0,0,AmmoKind.AP,-1,0);
+			h.assertTrue(Math.abs(hp-unit.getHealth()-base*1.09)<.001, "special ammo talent applies once");
+			h.assertFalse(unit.mayHarm(p) || unit.strike(p,50), "no retaliation");
+			h.assertTrue(dev.g2xmc.skill.KitTools.hit(p,unit,100,dev.g2xmc.combat.DamageKind.MAGIC)
+					&& unit.downed() && !unit.isRemoved(), "lethal player skill downs instead of killing");
 		});
 	}
 }

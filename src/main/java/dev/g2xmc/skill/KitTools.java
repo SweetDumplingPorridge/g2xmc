@@ -78,18 +78,20 @@ public final class KitTools {
 		return player.getLookAngle().dot(target.getEyePosition().subtract(player.getEyePosition()).normalize()) >= minCos;
 	}
 
-	private static boolean hostile(ServerPlayer player, LivingEntity target) {
+	/** ServerPlayer checks both the PvP rule and the team's friendly-fire flag.
+	 * Do not use this for AI target selection or hostile-only automatic attacks. */
+	public static boolean canHit(ServerPlayer player, LivingEntity target) {
 		return target != player && player.level() == target.level() && target.isAlive() && !target.isSpectator()
-				&& !player.isAlliedTo(target) && (!(target instanceof Player other) || player.canHarmPlayer(other));
+				&& (target instanceof Player other ? player.canHarmPlayer(other) : !player.isAlliedTo(target));
 	}
 
 	public static List<LivingEntity> enemies(ServerPlayer player, Vec3 center, double radius) {
 		return player.level().getEntitiesOfClass(LivingEntity.class, new AABB(center, center).inflate(radius),
-				e -> hostile(player, e) && e.position().distanceToSqr(center) <= radius * radius && player.hasLineOfSight(e));
+				e -> canHit(player, e) && e.position().distanceToSqr(center) <= radius * radius && player.hasLineOfSight(e));
 	}
 
 	public static boolean hit(ServerPlayer player, LivingEntity target, float amount, DamageKind kind) {
-		if (!hostile(player, target) || !Float.isFinite(amount) || amount <= 0
+		if (!canHit(player, target) || !Float.isFinite(amount) || amount <= 0
 				|| !(player.level() instanceof ServerLevel level)) return false;
 		var source = switch (kind) {
 			case MELEE -> level.damageSources().playerAttack(player);
@@ -104,7 +106,7 @@ public final class KitTools {
 				double bonus = CriticalHit.critDamageBonus(player) + ShootingPassives.critDamageBonus(player, null);
 				amount *= (float) CriticalHit.multiplier(true, false, bonus);
 			}
-			boolean hit = target.hurtServer(level, source, NueKit.againstBoss(player, target, amount));
+			boolean hit = dev.g2xmc.combat.CombatDamage.hurt(level, target, source, NueKit.againstBoss(player, target, amount));
 			if (hit && crit) NueKit.onAttack(player);
 			return hit;
 		} finally {

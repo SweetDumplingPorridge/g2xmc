@@ -262,7 +262,8 @@ public final class FieldCompanion extends PathfinderMob {
 	@Override public boolean canBeSeenAsEnemy() { return !downed() && super.canBeSeenAsEnemy(); }
 
 	@Override public boolean hurtServer(ServerLevel level, DamageSource source, float damage) {
-		if (!valid() || downed() || source.getEntity() instanceof Player || source.getEntity() instanceof FieldCompanion)
+		// Friendly fire is asymmetric. Player damage uses the normal guard, pain and downing path.
+		if (!valid() || downed() || source.getEntity() instanceof FieldCompanion)
 			return false;
 		if (skills != null && skills.block(source, damage)) return false;
 		float before = getHealth();

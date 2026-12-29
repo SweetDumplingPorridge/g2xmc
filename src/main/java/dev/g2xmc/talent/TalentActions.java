@@ -100,8 +100,8 @@ public final class TalentActions {
 
 	public static void pointBlank(ServerPlayer p, LivingEntity target, double distance) {
 		int r = rank(p, 77);
-		if (r > 0 && distance <= 3 && target instanceof Mob && target.isAlive() && !p.isAlliedTo(target)
-				&& trigger(p, "point_blank", 20))
+		if (r > 0 && distance <= 3 && (target instanceof Mob || target instanceof ServerPlayer)
+				&& KitTools.canHit(p, target) && trigger(p, "point_blank", 20))
 			KitTools.hit(p, target, (float) (150 * r * KitTools.tune("damageScale", .01)), DamageKind.MELEE);
 	}
 

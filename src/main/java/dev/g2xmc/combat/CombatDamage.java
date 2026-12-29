@@ -52,6 +52,18 @@ public final class CombatDamage {
 		UseEntityCallback.EVENT.register(CombatDamage::onUseEntity);
 	}
 
+	/** ALLOW_DAMAGE cancels the incoming hit after applying G2 mitigation and
+	 * nested damage. A real loss must still count for the attacker's on-hit
+	 * effects. A PvP veto, guard or dodge alone must not count. */
+	public static boolean hurt(ServerLevel level, LivingEntity target, DamageSource source, float amount) {
+		if (!(target instanceof ServerPlayer p) || !CombatState.isActive(p.getUUID())) {
+			return target.hurtServer(level, source, amount);
+		}
+		float hp = p.getHealth();
+		float absorption = p.getAbsorptionAmount();
+		return p.hurtServer(level, source, amount) || p.getHealth() < hp || p.getAbsorptionAmount() < absorption;
+	}
+
 	private static boolean onAllowDamage(LivingEntity entity, DamageSource source, float amount) {
 		if (!(entity instanceof ServerPlayer player)) {
 			return true;

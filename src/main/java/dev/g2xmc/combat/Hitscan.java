@@ -250,7 +250,7 @@ public final class Hitscan {
 		boolean hit = false;
 		if (pierced >= 1.0f) {
 			DamageSource ap = level.damageSources().source(AP_DAMAGE_TYPE, player);
-			hit |= target.hurtServer(level, ap, pierced);
+			hit |= CombatDamage.hurt(level, target, ap, pierced);
 		} else {
 			normal = damage;
 		}
@@ -258,7 +258,7 @@ public final class Hitscan {
 			// Not AP: vanilla armour still applies to non-combat targets, because
 			// g2_bullet is absent from #minecraft:bypasses_armor.
 			DamageSource bullet = level.damageSources().source(DamageKind.BULLET, player, player);
-			hit |= target.hurtServer(level, bullet, normal);
+			hit |= CombatDamage.hurt(level, target, bullet, normal);
 		}
 		if (hit && pursuit != null && target.isAlive()) target.setDeltaMovement(pursuit);
 		return hit;
