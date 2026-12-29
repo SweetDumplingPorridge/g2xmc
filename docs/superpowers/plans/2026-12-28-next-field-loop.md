@@ -90,6 +90,9 @@
 
 ### 自动检查
 
+- 最后一次玩法提交 `a005d2a7` 使用 JDK 25 通过 `build runGameTest`，共 759 项 JUnit（零跳过）、973 项服务端 GameTest。`runSurvivalClient`、`runMarkerClient`、`runSurvivalClient -PfieldTest` 分别通过。离线验证没有覆盖真人联机。一次听觉用例在世界运行超过 1000 刻时遇到原版近战目标的 20 刻重试窗口，测试现按当前时钟推进 20 刻，保留攻击与交还导航的原断言。31 项听觉专项和全量均通过。
+- `856c3077` 修正同刻转身与开枪顺序，`26feafe8` 补齐玩家误击的增伤和 PvP 限制。下一批只记录[手持武器转向方案](2026-12-30-handheld-aim.md)，本包保持即时指向。
+
 - `7267bb7d` 的本地 `build runGameTest` 使用构建参数 `'-Pversion=0.1.0-beta.3-dev.7267bb7d'`。759 项单元测试、966 项游戏测试通过，无跳过的单元测试。后半段的批次中服务端曾记录落后游戏刻的警告。单独的 Python 检查通过 90 项。
 - `runSurvivalClient -PfieldTest` 验证队员和射击，`runSurvivalClient` 验证生存及任务板，`runMarkerClient` 验证神印。前两条使用不同测试路线。离线测试账号请求在线档案返回 401，不影响本地流程，未验证在线身份服务。
 - 在同一玩法提交上补充了资源标记换日重进并打开原版箱子的客户端断言。修正 26.2 颜色集合引用后，完整 `runSurvivalClient` 通过。
