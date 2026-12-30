@@ -18,6 +18,8 @@ import dev.g2xmc.attachment.AttachmentSlot;
 import dev.g2xmc.attachment.Attachments;
 import dev.g2xmc.client.ClientAttachments;
 import dev.g2xmc.client.ClientCombat;
+import dev.g2xmc.client.ClientProfile;
+import dev.g2xmc.combat.HandheldAim;
 import dev.g2xmc.data.AttachmentRules;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.Minecraft;
@@ -663,6 +665,14 @@ public final class AttachmentScreen extends Screen {
 		String second = occupied() || !chosenValid
 				? slotName(slot).getString()
 				: slotName(slot).getString() + " · " + tr("install");
+		if (slotView != null && slotView.present() && dev.g2xmc.data.GameplayData.weapon(slotView.model()) != null) {
+			var parts = slotView.attachments();
+			boolean nue = "nue".equals(ClientProfile.active());
+			var option = chosenValid ? AttachmentItems.of(copies[chosen]) : null;
+			var after = occupied() ? parts.without(slot) : option == null ? parts : parts.with(slot, option.id());
+			second = slotName(slot).getString() + "  工效 " + HandheldAim.ergonomics(slotView.model(), parts, nue);
+			if (after != parts) second += " → " + HandheldAim.ergonomics(slotView.model(), after, nue);
+		}
 		StationArt.label(g, font, second, dx + 5, dy + 16, RIGHT_W - 10,
 				occupied() || !targetReady() ? StationArt.MUTED : StationArt.INK);
 	}

@@ -157,7 +157,7 @@ class AttachmentEffectsTest {
 		WeaponDefinition.Mc base = new WeaponDefinition.Mc(
 				6.0f, 32.0, 12, 30, 6, 10,
 				3.0, 1.0, 1.0, "g2xmc:ammo_light",
-				0.0, false, 2.0, 0.5, 20);
+				0.0, false, 2.0, 0.5, 20, 100);
 		WeaponDefinition.Mc scaled = effects.recoil(base);
 
 		assertEquals(base.recoilVertical() * effects.recoilScale(), scaled.recoilVertical(), 1e-9);

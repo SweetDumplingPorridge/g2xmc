@@ -21,7 +21,7 @@ public record ArmorySnapshot(int menuId, long version, int page, int pages, List
 	private static final int MAX_MESSAGE_CHARS = 512;
 
 	public static final CustomPacketPayload.Type<ArmorySnapshot> TYPE =
-			new CustomPacketPayload.Type<>(G2xmc.id("armory_snapshot_v1"));
+			new CustomPacketPayload.Type<>(G2xmc.id("armory_snapshot_v2"));
 
 	public static final StreamCodec<RegistryFriendlyByteBuf, ArmorySnapshot> CODEC = CustomPacketPayload.codec(
 			(payload, buffer) -> {
@@ -40,10 +40,12 @@ public record ArmorySnapshot(int menuId, long version, int page, int pages, List
 						buffer.writeBoolean(part.installed());
 						buffer.writeVarInt(part.slot());
 						buffer.writeUtf(part.label(), 96);
+						buffer.writeByte(part.ergonomics());
 					}
 					buffer.writeVarInt(row.magazine());
 					buffer.writeVarInt(row.reserve());
 					buffer.writeVarInt(row.price());
+					buffer.writeByte(row.ergonomics());
 				}
 				buffer.writeUtf(payload.message(), MAX_MESSAGE_CHARS);
 				buffer.writeLong(payload.tech());
@@ -65,21 +67,27 @@ public record ArmorySnapshot(int menuId, long version, int page, int pages, List
 					List<Part> parts = new ArrayList<>(count);
 					for (int p = 0; p < count; p++) {
 						parts.add(new Part(buffer.readBoolean(), buffer.readVarInt(),
-								PacketBounds.string(buffer, 96, "armory attachment name")));
+								PacketBounds.string(buffer, 96, "armory attachment name"), readHandling(buffer)));
 					}
 					int magazine = buffer.readVarInt();
 					int reserve = buffer.readVarInt();
 					int price = buffer.readVarInt();
 					if (magazine < 0 || reserve < 0 || price < 0) {
 						throw new DecoderException(
-								"g2xmc: armory_snapshot_v1 carries a negative ammo or price value");
+								"g2xmc: armory_snapshot_v2 carries a negative ammo or price value");
 					}
-					rows.add(new Row(id, model, origin, slot, parts, magazine, reserve, price));
+					rows.add(new Row(id, model, origin, slot, parts, magazine, reserve, price, readHandling(buffer)));
 				}
 				String message = PacketBounds.string(buffer, MAX_MESSAGE_CHARS, "armory message");
 				long tech = buffer.readLong();
 				return new ArmorySnapshot(menuId, version, page, pages, rows, message, tech);
 			});
+
+	private static int readHandling(RegistryFriendlyByteBuf buf) {
+		int value = buf.readUnsignedByte();
+		if (value > 100) throw new DecoderException("invalid handling");
+		return value;
+	}
 
 	public ArmorySnapshot {
 		rows = rows == null ? List.of() : List.copyOf(rows);
@@ -87,10 +95,10 @@ public record ArmorySnapshot(int menuId, long version, int page, int pages, List
 	}
 
 	/** A server-quoted operation. Slot is a mount code for removal or an inventory index for installation. */
-	public record Part(boolean installed, int slot, String label) {}
+	public record Part(boolean installed, int slot, String label, int ergonomics) {}
 
 	public record Row(UUID id, String model, String origin, int slot, List<Part> parts,
-			int magazine, int reserve, int price) {
+			int magazine, int reserve, int price, int ergonomics) {
 		public Row {
 			id = id == null ? ZERO_ID : id;
 			model = model == null ? "" : model;
