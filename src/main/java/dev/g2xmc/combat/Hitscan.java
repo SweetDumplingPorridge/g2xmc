@@ -331,10 +331,16 @@ public final class Hitscan {
 	/** Check the intended line before spread and the actual shot afterwards. A blocked shot
 	 * must not consume ammunition. A clear shot that misses does consume ammunition. */
 	public static boolean clearShot(dev.g2xmc.entity.FieldCompanion unit, LivingEntity target) {
+		return companionImpact(unit, target) != null;
+	}
+
+	/** First surface hit, or null if terrain, another entity or an unloaded chunk blocks this shot. */
+	public static Vec3 companionImpact(dev.g2xmc.entity.FieldCompanion unit, LivingEntity target) {
 		if (!(unit.level() instanceof ServerLevel level) || !unit.mayHarm(target)
-				|| !level.hasChunksAt(unit.blockPosition(), target.blockPosition())) return false;
+				|| !level.hasChunksAt(unit.blockPosition(), target.blockPosition())) return null;
 		Vec3 from = unit.getEyePosition(), to = target.getBoundingBox().getCenter();
-		return firstHit(level, unit, from, trace(level, unit, from, to).getLocation(), from.distanceTo(to) + 1).target == target;
+		var first = firstHit(level, unit, from, trace(level, unit, from, to).getLocation(), from.distanceTo(to) + 1);
+		return first.target == target ? first.point : null;
 	}
 
 	static boolean cover(ServerLevel level, dev.g2xmc.entity.FieldCompanion unit, LivingEntity intended,

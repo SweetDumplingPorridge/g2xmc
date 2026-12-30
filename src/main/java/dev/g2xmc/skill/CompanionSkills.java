@@ -3,6 +3,7 @@ package dev.g2xmc.skill;
 import java.util.List;
 import java.util.Map;
 
+import dev.g2xmc.combat.DamageKind;
 import dev.g2xmc.combat.Hitscan;
 import dev.g2xmc.data.GameplayData;
 import dev.g2xmc.combat.WeaponSounds;
@@ -370,7 +371,7 @@ public final class CompanionSkills {
 
 	private void guardBurst() {
 		for (var m : contacts) if (within(m,tune("mmj.guard.burstRadius",2))
-				&& unit.strike(m,damage(tune("mmj.guard.burstDamage",1500)))) MmjKit.stagger(m);
+				&& unit.strike(m, damage(tune("mmj.guard.burstDamage",1500)), DamageKind.MELEE)) MmjKit.stagger(m);
 		particles(ParticleTypes.SWEEP_ATTACK,unit.getEyePosition(),6);
 		recovery = ticks("mmj.guard.releaseTicks",16);
 		end();
@@ -381,7 +382,7 @@ public final class CompanionSkills {
 		for (var m : contacts) {
 			if (!within(m,tune("mmj.ult.nearRadius",3)) && !(within(m,tune("mmj.ult.frontRange",15))
 					&& aim(m).dot(direction) >= tune("mmj.ult.frontCos",.5))) continue;
-			if (unit.strike(m, damage(tune("mmj.ult.damage",6000)))) {
+			if (unit.strike(m, damage(tune("mmj.ult.damage",6000)), DamageKind.MELEE)) {
 				hits++;
 				MmjKit.stagger(m);
 				if (rank >= 3) unit.strike(m,damage(tune("mmj.ult.magicBase",1500)
@@ -407,8 +408,9 @@ public final class CompanionSkills {
 	}
 
 	private void rocket() {
-		if (!valid(target) || !within(target, ResKit.rocketRange(rank)) || !Hitscan.clearShot(unit,target)) return;
-		Vec3 center = target.getBoundingBox().getCenter();
+		if (!valid(target) || !within(target, ResKit.rocketRange(rank))) return;
+		Vec3 center = Hitscan.companionImpact(unit, target);
+		if (center == null) return;
 		double r = tune("res.g.radius",3);
 		float amount = damage(tune("res.g.baseDamage",2800) + (rank >= 3 ? 10 * sum("int","dex") : 0));
 		for (var m : contacts) {
@@ -416,6 +418,8 @@ public final class CompanionSkills {
 			if (away.lengthSqr() <= r*r && unit.strike(m,amount) && valid(m))
 				m.push(away.x*.2, .3, away.z*.2);
 		}
+		// Rank III fires twice, but the caster pays the point-blank penalty only once.
+		if (age == 0 && unit.distanceToSqr(center) <= r*r) ResKit.rocketRecoil(level, unit, rank, amount);
 		particles(ParticleTypes.EXPLOSION,center,3);
 	}
 
@@ -526,7 +530,7 @@ public final class CompanionSkills {
 	private void pulse() {
 		boolean last = age >= duration;
 		float amount = damage(TenKit.openSkyDamage(sum("str","int"),last));
-		for (var m : contacts) if (within(m,tune("ten.q.radius",6))) unit.strike(m,amount);
+		for (var m : contacts) if (within(m,tune("ten.q.radius",6))) unit.strike(m, amount, DamageKind.RANGED);
 		WeaponSounds.shot(unit,"revolve");
 		particles(ParticleTypes.CLOUD,unit.getEyePosition(),8);
 		if (last) {
@@ -543,7 +547,7 @@ public final class CompanionSkills {
 		for (int i=0;i<ticks("ten.g.stone_count",4);i++) {
 			boolean hit = false;
 			for (var m : contacts) if (within(m,tune("ten.g.stone_radius",3)))
-				hit |= unit.strike(m,damage(tune("ten.g.stone_damage",1000)));
+				hit |= unit.strike(m, damage(tune("ten.g.stone_damage",1000)), DamageKind.MELEE);
 			if (hit) duration += ticks("ten.g.stone_hit_extension_ticks",40);
 		}
 	}
@@ -554,7 +558,7 @@ public final class CompanionSkills {
 		if (age < TenKit.introTicks() || age % Math.max(1,gun.fireRateTicks()) != 0
 				|| !valid(focus) || !within(focus,gun.range()) || !Hitscan.clearShot(unit,focus)) return;
 		WeaponSounds.shot(unit,"revolve");
-		if (unit.strike(focus,StatMath.scale(gun.damage(),channel(StatChannel.GUN_DAMAGE_PERCENT)),true) && rank >= 2)
+		if (unit.strike(focus,StatMath.scale(gun.damage(),channel(StatChannel.GUN_DAMAGE_PERCENT)), DamageKind.RANGED) && rank >= 2)
 			unit.heal((float)tune("ten.g.hit_heal",2));
 	}
 
@@ -598,8 +602,10 @@ public final class CompanionSkills {
 		double range = ultimate ? tune("yuk.ultimate.range",100) : tune("yuk.laser.range",40);
 		float amount = damage(ultimate ? tune("yuk.ultimate.base_damage",200)
 				: tune("yuk.laser.base_damage",300) + tune("yuk.laser.per_stat",3)*sum("vit","pow"));
-		for (var m : contacts) if (YukKit.onBeam(from,aim,m,range,width))
-			unit.strike(m,amount,ultimate && rank >= 3);
+		for (var m : contacts) if (YukKit.onBeam(from,aim,m,range,width)) {
+			if (ultimate && rank >= 3) unit.piercingStrike(m, amount);
+			else unit.strike(m, amount, ultimate ? DamageKind.RANGED : DamageKind.MAGIC);
+		}
 		double distance = Math.min(range,from.distanceTo(focus.getBoundingBox().getCenter()));
 		for (double d = 1; d < distance; d+=.75) particles(ParticleTypes.END_ROD,from.add(aim.scale(d)),1);
 	}

@@ -128,11 +128,15 @@ public final class CommissionSiteGameTest {
 						h.assertTrue(CommissionSites.available(level, site, Kind.MARK, 0), "rotated supply targets");
 						var chest = (ChestBlockEntity) level.getBlockEntity(site.point(0));
 						h.assertTrue(chest != null && chest.getLootTable() != null, "discovery opened the chest");
-						install(player, site, 4401);
-						h.assertTrue(CommissionSites.interact(player, hit(site.point(0))) && chest.getLootTable() != null,
-								"mark failed or opened loot " + rotation);
 						long money = Profiles.get(player).credits;
 						int guns = Profiles.get(player).loadout.armory().guns().size();
+						var loot = chest.getLootTable();
+						install(player, site, 4101, 4401);
+						for (int t = 0; t < 40; t++) CommissionSites.tick(player, state);
+						h.assertTrue(CommissionSites.interact(player, hit(site.point(0))) && loot.equals(chest.getLootTable())
+								&& state.entries.get(0).progress() == 1 && state.entries.get(1).progress() == 1
+								&& Profiles.get(player).credits == money && Profiles.get(player).loadout.armory().guns().size() == guns,
+								"survey or mark failed or paid out chest loot " + rotation);
 						player.setShiftKeyDown(false);
 						level.getBlockState(site.point(0)).useWithoutItem(level, player, hit(site.point(0)));
 						h.assertTrue(player.containerMenu instanceof net.minecraft.world.inventory.ChestMenu

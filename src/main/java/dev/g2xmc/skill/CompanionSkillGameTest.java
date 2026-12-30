@@ -1,6 +1,7 @@
 package dev.g2xmc.skill;
 
 import java.util.List;
+import dev.g2xmc.combat.DamageKind;
 import dev.g2xmc.combat.Downed;
 import dev.g2xmc.character.CharacterSwitch;
 import dev.g2xmc.combat.GunState;
@@ -103,6 +104,7 @@ public final class CompanionSkillGameTest {
 				unit.setPos(mob.getX(),mob.getY(),mob.getZ()-1);
 				ai.tick(mob,List.of(mob));
 				h.assertTrue(!ai.busy() && mob.getHealth() < 1000, "counter");
+				h.assertTrue(DamageKind.of(mob.getLastDamageSource()) == DamageKind.MELEE, "shield burst is melee");
 			} else h.assertTrue(mob.getEffect(MobEffects.BLINDNESS) != null, "flash");
 			ai.interrupt();
 			unit.setPos(mob.getX(), mob.getY(), mob.getZ()-5);
@@ -119,6 +121,8 @@ public final class CompanionSkillGameTest {
 					ai.tick(mob,List.of(mob));
 				}
 				h.assertTrue(mob.getHealth() < before && !ai.busy(), "hit and finish " + rank);
+				var kind = id.equals("mmj") && rank < 3 ? DamageKind.MELEE : DamageKind.MAGIC;
+				h.assertTrue(DamageKind.of(mob.getLastDamageSource()) == kind, "G damage type " + rank);
 				h.assertTrue(!ai.decide(mob,List.of(mob),1,0) && SkillTimers.remaining(p,g) == 0
 						&& SkillTimers.remaining(p,id,g) > 0, "caster cooldown");
 			}
@@ -186,6 +190,7 @@ public final class CompanionSkillGameTest {
 				} else {
 					for (int i=0;i<200 && ai.busy();i++) ai.tick(mob,List.of(mob));
 					h.assertTrue(!ai.busy() && mob.getHealth() < 1000, "Q deals damage and stops " + id);
+					if (id.equals("ten")) h.assertTrue(mob.getLastDamageSource().is(DamageKind.BULLET), "open sky is ranged");
 				}
 			} finally {
 				saved.forEach(level::setBlockAndUpdate);
@@ -202,6 +207,10 @@ public final class CompanionSkillGameTest {
 				for (int i=0;i<900 && ai.busy();i++) ai.tick(mob,List.of(mob));
 				h.assertTrue(!ai.busy() && mob.getHealth()<1000 && unit.weapon().model().equals(unit.heldModel()),
 						"normal finish " + rank);
+				if (id.equals("yuk") || id.equals("ten")) {
+					var type = id.equals("yuk") && rank == 3 ? DamageKind.BALLISTIC : DamageKind.BULLET;
+					h.assertTrue(mob.getLastDamageSource().is(type), id + " G armour policy " + rank);
+				}
 				h.assertFalse(ai.decide(mob,List.of(mob),1,0),"cooldown");
 			}
 		});
@@ -248,6 +257,65 @@ public final class CompanionSkillGameTest {
 				other.disconnect();
 				h.getLevel().getServer().getPlayerList().remove(other);
 			}
+		});
+	}
+
+	@GameTest
+	public void rocketHitsNearSurfaceAndLimitsSelfDamage(GameTestHelper h) {
+		CompanionGameTest.station(h, "BlastEdge", (p, pos, menu) -> {
+			h.assertTrue(menu.clickMenuButton(p, MemberStationMenu.button("res", 0)), "dispatch");
+			var unit = FieldCompanion.active(p);
+			var ai = unit.skills();
+			var profile = Profiles.get(p);
+			profile.campVisited = true;
+			var skills = profile.of("res").skills;
+			var target = h.spawn(EntityTypes.ZOMBIE, 5, 2, 6);
+			var near = h.spawn(EntityTypes.ZOMBIE, 5, 2, 6);
+			var far = h.spawn(EntityTypes.ZOMBIE, 5, 2, 6);
+			var friend = h.spawn(EntityTypes.COW, 5, 2, 6);
+			var origin = target.position().add(0, 28, 0);
+			for (var mob : List.of(target, near, far)) {
+				mob.setBaby(false);
+				mob.setNoAi(true);
+				mob.setTarget(p);
+				mob.getAttribute(Attributes.MAX_HEALTH).setBaseValue(1000);
+				mob.setHealth(1000);
+			}
+			target.setPos(origin);
+			unit.setPos(origin.add(0, 0, -5));
+			// Move the sphere back by half a zombie width. The two flanks switch sides of its edge.
+			near.setPos(origin.add(1, 0, -2.95));
+			far.setPos(origin.add(1, 0, 2.70));
+			friend.setPos(origin.add(-1, 0, 0));
+			var velocity = friend.getDeltaMovement();
+			skills.put("res_ultimate", 2);
+			h.assertTrue(ai.decide(target, List.of(target, near, far, friend), 1, 0), "fire");
+			h.assertTrue(target.getHealth() < 1000 && near.getHealth() < 1000 && far.getHealth() == 1000,
+					"blast originates at first contact");
+			h.assertTrue(friend.getHealth() == friend.getMaxHealth() && velocity.equals(friend.getDeltaMovement()),
+					"no friendly blast damage or push");
+			ai.interrupt();
+			SkillTimers.begin(p, "res", "res_ultimate", 0);
+			unit.setPos(origin.add(0, 0, -2));
+			skills.put("res_ultimate", 1);
+			h.assertFalse(ai.decide(target, List.of(target), 1, 0), "avoid unsafe rank I shot");
+			skills.put("res_ultimate", 3);
+			float hp = unit.getHealth(), before = target.getHealth();
+			h.assertTrue(ai.decide(target, List.of(target), 1, 0), "point blank double shot");
+			float first = target.getHealth();
+			for (int t = 0; t < ResKit.castDuration(true); t++) ai.tick(target, List.of(target));
+			h.assertTrue(first < before && target.getHealth() < first, "both rockets hit");
+			h.assertTrue(Math.abs(hp - unit.getHealth() - .5f) < .001, "cap self damage once per cast");
+			SkillTimers.begin(p, "res", "res_ultimate", 0);
+			unit.setPos(origin.add(0, 0, -5));
+			h.assertTrue(ai.decide(target, List.of(target), 1, 0), "start another double shot");
+			float afterOne = target.getHealth();
+			friend.setPos(origin.add(0, .4, -2));
+			for (int t = 0; t < ResKit.castDuration(true); t++) ai.tick(target, List.of(target, friend));
+			h.assertTrue(target.getHealth() == afterOne && friend.getHealth() == friend.getMaxHealth(),
+					"recheck the firing line before the second rocket");
+			friend.discard();
+			for (var mob : List.of(target, near, far)) mob.discard();
 		});
 	}
 }

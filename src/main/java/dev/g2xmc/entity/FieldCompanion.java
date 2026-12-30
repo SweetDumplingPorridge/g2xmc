@@ -3,6 +3,7 @@ package dev.g2xmc.entity;
 import dev.g2xmc.G2xmc;
 import dev.g2xmc.character.Characters;
 import dev.g2xmc.combat.CombatState;
+import dev.g2xmc.combat.DamageKind;
 import dev.g2xmc.combat.Downed;
 import dev.g2xmc.combat.CompanionGun;
 import dev.g2xmc.combat.QuickMelee;
@@ -324,16 +325,26 @@ public final class FieldCompanion extends PathfinderMob {
 
 	/** Scripted hits keep this entity as the attacker, including all kill credit. */
 	public boolean strike(LivingEntity target, double amount) {
-		return strike(target,amount,false);
+		return strike(target, amount, DamageKind.MAGIC);
 	}
 
-	public boolean strike(LivingEntity target, double amount, boolean ballistic) {
+	public boolean strike(LivingEntity target, double amount, DamageKind kind) {
+		return applyStrike(target, amount, switch (kind) {
+			case MELEE -> damageSources().mobAttack(this);
+			case RANGED -> damageSources().source(DamageKind.BULLET, this, this);
+			case MAGIC -> damageSources().indirectMagic(this, this);
+		});
+	}
+
+	public boolean piercingStrike(LivingEntity target, double amount) {
+		return applyStrike(target, amount, damageSources().source(DamageKind.BALLISTIC, this, this));
+	}
+
+	private boolean applyStrike(LivingEntity target, double amount, DamageSource source) {
 		if (!(amount > 0) || !Double.isFinite(amount) || !mayHarm(target) || !hasLineOfSight(target)) return false;
 		int frames = target.invulnerableTime;
 		try {
 			target.invulnerableTime = 0;
-			var source = ballistic ? damageSources().source(dev.g2xmc.combat.DamageKind.RANGED.damageType(),this,this)
-					: damageSources().indirectMagic(this, this);
 			return target.hurtServer((ServerLevel)level(),source,(float)amount);
 		} finally {
 			target.invulnerableTime = Math.max(frames, target.invulnerableTime);
