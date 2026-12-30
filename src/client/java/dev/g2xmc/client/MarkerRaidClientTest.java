@@ -78,9 +78,9 @@ final class MarkerRaidClientTest {
 		int index = c.computeOnClient(m -> {
 			for (int i = 0; i < 6; i++) {
 				if (m.player.containerMenu.getSlot(CommissionBoard.row(i)).getItem()
-						.getHoverName().getString().contains("精英阻击")) return i;
+						.getHoverName().getString().contains("中大型尸变体")) return i;
 			}
-			throw new AssertionError("no elite contract");
+			throw new AssertionError("no hunt contract");
 		});
 		ticket = CommissionBoard.row(index);
 		SurvivalClientGameTest.click(c, 602, 126 + index * 44);
@@ -159,7 +159,7 @@ final class MarkerRaidClientTest {
 			var settings = new StructurePlaceSettings().addProcessor(JigsawReplacementProcessor.INSTANCE);
 			if (!template.placeInWorld(level, base, base, settings, level.getRandom(), 2)) throw new AssertionError("marker");
 			dev.g2xmc.net.CombatSyncPayload.send(p);
-			return CommissionBoard.displayProgress(p, ticket);
+			return CommissionBoard.units(p, ticket);
 		});
 		c.waitTicks(12);
 		input.pressKey(GLFW.GLFW_KEY_X);
@@ -207,8 +207,8 @@ final class MarkerRaidClientTest {
 		input.releaseMouse(GLFW.GLFW_MOUSE_BUTTON_RIGHT);
 		server.runOnServer(game -> {
 			var p = game.getPlayerList().getPlayers().getFirst();
-			int progress = CommissionBoard.displayProgress(p, ticket);
-			if (before < 100 && progress <= before) throw new AssertionError("elite commission did not advance");
+			int progress = CommissionBoard.units(p, ticket);
+			if (before < 100 && progress <= before) throw new AssertionError("hunt did not advance");
 			G2xmc.LOGGER.info("Marker raid {} elite progress {} -> {}", mode, before, progress);
 			actors(game.overworld()).forEach(Mob::discard);
 		});

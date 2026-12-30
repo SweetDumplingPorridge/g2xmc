@@ -68,6 +68,7 @@ public final class SkillTargetingGameTest {
 		var team = scoreboard.getPlayerTeam(TEAM);
 		if (team == null) {
 			team = scoreboard.addPlayerTeam(TEAM);
+			team.setAllowFriendlyFire(false);
 		}
 		scoreboard.addPlayerToTeam(entity.getScoreboardName(), team);
 		helper.assertTrue(team.equals(entity.getTeam()),
@@ -332,5 +333,66 @@ public final class SkillTargetingGameTest {
 			resetPlayer(teammate);
 		}
 		helper.succeed();
+	}
+
+	@GameTest(maxTicks = 60)
+	public void friendlyFireBulletsPerksAndSkillsRespectBothPvpSwitches(GameTestHelper h) {
+		friendlyFire(h, false);
+	}
+
+	@GameTest(maxTicks = 60)
+	public void friendlyFirePerksSurviveCombatMitigation(GameTestHelper h) {
+		friendlyFire(h, true);
+	}
+
+	private static void friendlyFire(GameTestHelper h, boolean combat) {
+		var level = h.getLevel();
+		var server = level.getServer();
+		var p = h.makeMockServerPlayerInLevel();
+		var target = h.makeMockServerPlayerInLevel();
+		boolean pvp = level.isPvpAllowed();
+		try {
+			unlock(h,p,"ten","ten_active");
+			place(p,feet(h,4,2,3));
+			place(target,feet(h,4,2,5).add(0,.5,0));
+			joinTeam(h,p);
+			joinTeam(h,target);
+			var team = server.getScoreboard().getPlayerTeam(TEAM);
+			var perk = dev.g2xmc.data.GameplayData.talents().values().stream()
+					.filter(t -> t.number()==112).findFirst().orElseThrow();
+			// A combat target goes through the G2 damage pipeline, which cancels vanilla damage
+			// and applies the surviving loss itself. Hits must still trigger the attacker's perks.
+			dev.g2xmc.combat.CombatState.set(target.getUUID(),combat);
+			float hp = target.getHealth();
+			for (boolean allowPvp : new boolean[]{false,true}) {
+				level.getGameRules().set(GameRules.PVP,allowPvp,server);
+				team.setAllowFriendlyFire(!allowPvp);
+				dev.g2xmc.combat.Hitscan.fire(p,4,10,0,1,0,0,dev.g2xmc.combat.AmmoKind.FIRE,-1,0);
+				h.assertTrue(!target.isOnFire() && target.getHealth()==hp && !KitTools.hit(p,target,1,
+						dev.g2xmc.combat.DamageKind.MAGIC), "no damage or ignition through either veto");
+			}
+			team.setAllowFriendlyFire(true);
+			h.assertTrue(p.canHarmPlayer(target), "both PvP switches allow the hit");
+			dev.g2xmc.combat.Hitscan.fire(p,4,10,0,1,0,0,dev.g2xmc.combat.AmmoKind.AP,-1,0);
+			float base = hp-target.getHealth();
+			h.assertTrue(base>0, "enabled friendly fire");
+			target.setHealth(hp);
+			target.invulnerableTime = 0;
+			Profiles.get(p).current().talents.put(perk.id(),3);
+			dev.g2xmc.combat.Hitscan.fire(p,4,10,0,1,0,0,dev.g2xmc.combat.AmmoKind.AP,-1,0);
+			// #112 adds 9% raw magic. Bare flesh has 1.25 magic efficiency only in combat.
+			double magic = base*.09 / (combat ? 1.25 : 1);
+			h.assertTrue(Math.abs(hp-target.getHealth()-base-magic)<.001,
+					"include the special ammunition bonus, base "+base+" loss "+(hp-target.getHealth()));
+			hp = target.getHealth();
+			h.assertTrue(SkillExecutor.cast(p,"ten_active") && target.getHealth()<hp, "same-team skill hit");
+		} finally {
+			dev.g2xmc.combat.CombatState.clear(target.getUUID());
+			level.getGameRules().set(GameRules.PVP,pvp,server);
+			leaveTeam(h);
+			resetPlayer(p);
+			resetPlayer(target);
+		}
+		h.succeed();
 	}
 }

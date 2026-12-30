@@ -141,4 +141,9 @@ public final class CombatInteractionPolicy {
 	public static Map<String, Boolean> describe(BlockState state) {
 		return Map.of("device", isDevice(state), "blocked", blocksInteraction(state));
 	}
+
+	/** Only a request to the server's field check. This never enables general use or breaking. */
+	public static boolean fieldTarget(BlockState state) {
+		return state.is(net.minecraft.world.level.block.Blocks.CHEST) || state.is(net.minecraft.world.level.block.Blocks.HAY_BLOCK);
+	}
 }

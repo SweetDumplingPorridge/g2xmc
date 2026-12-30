@@ -113,8 +113,9 @@ public class DisassemblyMachineBlockEntity extends BlockEntity implements Worldl
 			if (stack.isEmpty()) {
 				items.set(slot, ItemStack.EMPTY);
 			}
-			Economy.add(Profiles.get(player), EconomyRules.Currency.SCRAP, amount);
-			CommissionBoard.progress(player, CommissionBoard.Kind.DISASSEMBLE, 1);
+			long balanceBefore = Profiles.get(player).scrap;
+			long credited = Economy.add(Profiles.get(player), EconomyRules.Currency.SCRAP, amount) - balanceBefore;
+			CommissionBoard.progress(player, CommissionBoard.Kind.DISASSEMBLE, credited);
 			setChanged();
 			return new Result(Outcome.PROCESSED, slot, amount);
 		}

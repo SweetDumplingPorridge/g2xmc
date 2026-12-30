@@ -108,6 +108,10 @@ public final class FieldSiteStructuresGameTest {
 				"supply camp must not contain infection spawners, found " + scan.spawners());
 		helper.assertTrue(scan.jigsaws() == 0,
 				"supply camp left misplaced jigsaw blocks: " + scan.jigsaws());
+		for (BlockPos chest : scan.chests()) {
+			helper.assertFalse(net.minecraft.world.level.block.ChestBlock.isChestBlockedAt(level, chest),
+					"blocked supply chest " + chest);
+		}
 		assertLootChests(helper, level, scan.chests(), "supply camp");
 
 		helper.succeed();

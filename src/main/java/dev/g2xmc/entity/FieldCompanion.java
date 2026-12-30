@@ -3,6 +3,7 @@ package dev.g2xmc.entity;
 import dev.g2xmc.G2xmc;
 import dev.g2xmc.character.Characters;
 import dev.g2xmc.combat.CombatState;
+import dev.g2xmc.combat.DamageKind;
 import dev.g2xmc.combat.Downed;
 import dev.g2xmc.combat.CompanionGun;
 import dev.g2xmc.combat.QuickMelee;
@@ -26,7 +27,11 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
+import dev.g2xmc.hearing.HearingController;
 import net.minecraft.world.entity.PathfinderMob;
+import net.minecraft.world.entity.EntityDimensions;
+import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.ai.goal.FloatGoal;
 import net.minecraft.world.entity.ai.goal.OpenDoorGoal;
 import net.minecraft.world.entity.player.Player;
@@ -42,13 +47,17 @@ public final class FieldCompanion extends PathfinderMob {
 	private static final AttachmentType<FieldCompanion> ACTIVE = AttachmentRegistry.create(G2xmc.id("field_companion"));
 	private static final EntityDataAccessor<String> MODEL =
 			SynchedEntityData.defineId(FieldCompanion.class, EntityDataSerializers.STRING);
-	public static final int CONTACT_TICKS = 40;
+	public static final int CONTACT_TICKS = 20;
 	private ServerPlayer owner;
 	private String character;
 	private boolean hold;
 	private int downTicks, rescueTicks, nextPath, lastUse = -10;
-	private boolean interrupted;
+	private boolean rescue;
 	private CompanionGun weapon;
+	private dev.g2xmc.skill.CompanionSkills skills;
+	private java.util.List<Mob> contacts = java.util.List.of();
+
+	public dev.g2xmc.skill.CompanionSkills skills() { return skills; }
 	private LivingEntity threat;
 	private int alertUntil, nextScan, lastAttack = -1;
 	private Vec3 goal;
@@ -69,6 +78,8 @@ public final class FieldCompanion extends PathfinderMob {
 		super.defineSynchedData(builder);
 		builder.define(MODEL, "");
 	}
+
+	public void updateLabel() { label(); }
 
 	public String heldModel() { return entityData.get(MODEL); }
 
@@ -96,6 +107,7 @@ public final class FieldCompanion extends PathfinderMob {
 	public static boolean recall(ServerPlayer p) {
 		var unit = p.getAttached(ACTIVE);
 		if (unit == null) return false;
+		if (unit.skills != null) unit.skills.interrupt();
 		p.removeAttached(ACTIVE);
 		p.removeAttached(Downed.RESCUE_START);
 		if (unit.weapon != null) unit.weapon.release();
@@ -108,44 +120,82 @@ public final class FieldCompanion extends PathfinderMob {
 	/** Rescue progress belongs to one downing, including two downs within the same server tick. */
 	public void onOwnerDowned() {
 		rescueTicks = 0;
-		interrupted = false;
+		if (downed() || !valid()) return;
+		skills.interrupt();
+		contacts = java.util.List.of();
+		rescue = true;
+		getNavigation().stop();
+		bringToOwner((ServerLevel)level());
+		if (rescue) owner.setAttached(Downed.RESCUE_START, level().getGameTime());
 		threat = null;
+		alertUntil = 0;
 		if (weapon != null) weapon.interruptReload();
 		nextPath = 0;
 		goal = null;
 		label();
 	}
 
-	public boolean readyToRevive() { return rescueTicks >= CONTACT_TICKS && !downed() && canReachOwner(); }
+	// A downed player can occupy a one-block passage. Use the same synchronized
+	// vanilla low pose there, never a standing mob embedded in the ceiling.
+	@Override protected EntityDimensions getDefaultDimensions(Pose pose) {
+		return pose == Pose.SWIMMING ? EntityDimensions.scalable(.6f, .6f).withEyeHeight(.4f)
+				: super.getDefaultDimensions(pose);
+	}
+
+	private void bringToOwner(ServerLevel level) {
+		if (!placeNear(level, 1) || !canReachOwner()) {
+			Vec3 feet = owner.position();
+			Pose pose = level.noBlockCollision(this, getDimensions(Pose.STANDING).makeBoundingBox(feet))
+					? Pose.STANDING : Pose.SWIMMING;
+			if (!level.noBlockCollision(this, getDimensions(pose).makeBoundingBox(feet))) {
+				// Even the player is inside solid blocks. Never stall the death timer.
+				rescue = false;
+				owner.removeAttached(Downed.RESCUE_START);
+				return;
+			}
+			if (pose == Pose.SWIMMING) setPose(pose);
+			snapTo(feet.x, feet.y, feet.z, owner.getYRot(), 0);
+		}
+		resetFallDistance();
+		setDeltaMovement(Vec3.ZERO);
+	}
+
+	public boolean readyToRevive() { return rescueTicks >= CONTACT_TICKS && rescuing() && canReachOwner(); }
 	public boolean holding() { return hold; }
-	public boolean rescuing() { return rescueTicks > 0 && !interrupted && !downed() && Downed.isDowned(owner) && canReachOwner(); }
+	public boolean rescuing() { return rescue && valid() && !downed() && Downed.isDowned(owner); }
 	public ServerPlayer leader() { return valid() ? owner : null; }
 
-	public static boolean deploy(ServerPlayer p, String id, int magazines) {
+	public static boolean deploy(ServerPlayer p, String id, int action) {
 		if (!MemberStationMenu.validSession(p) || !Characters.exists(id) || id.equals(Profiles.get(p).active)
 				|| p.hasAttached(ACTIVE) || !(p.level() instanceof ServerLevel level)
-				|| (magazines != 0 && magazines != 1 && magazines != 3)) return false;
+				|| (action != 0 && action != 1)) return false;
 		var unit = G2Entities.FIELD_COMPANION.create(level, EntitySpawnReason.EVENT);
 		if (unit == null) return false;
 		unit.owner = p;
 		unit.character = id;
-		if (!unit.placeNear(level) || !level.addFreshEntity(unit)) {
+		if (!unit.placeNear(level, 3) || !level.addFreshEntity(unit)) {
 			p.sendOverlayMessage(Component.literal("队员附近没有安全落脚点"));
 			return false;
 		}
-		unit.weapon = CompanionGun.issue(Profiles.get(p), id, magazines);
+		if (action == 1) {
+			unit.weapon = CompanionGun.issue(Profiles.get(p), id);
+			if (unit.weapon == null) {
+				unit.discard();
+				return false;
+			}
+		}
 		p.setAttached(ACTIVE, unit);
+		unit.skills = new dev.g2xmc.skill.CompanionSkills(unit, p, id);
 		unit.lastAttack = p.getLastHurtByMobTimestamp();
 		unit.label();
 		p.sendOverlayMessage(Component.literal(Characters.of(id).display() + " 已随行 · "
-				+ (unit.weapon != null ? "拨出 " + unit.weapon.remaining() + " 发标准弹"
-						: magazines == 0 ? "徒手" : "没有可用主武器或标准弹，徒手随行")));
+				+ (unit.weapon != null ? "携枪随行 · 免费备弹" : "徒手")));
 		return true;
 	}
 
-	private boolean placeNear(ServerLevel level) {
+	private boolean placeNear(ServerLevel level, int limit) {
 		BlockPos origin = owner.blockPosition();
-		for (int radius = 1; radius <= 3; radius++) {
+		for (int radius = 1; radius <= limit; radius++) {
 			for (int dx = -radius; dx <= radius; dx++) {
 				for (int dz = -radius; dz <= radius; dz++) {
 					if (Math.max(Math.abs(dx), Math.abs(dz)) != radius) continue;
@@ -169,11 +219,12 @@ public final class FieldCompanion extends PathfinderMob {
 	private static final int[] HEIGHTS = {0, 1, -1};
 
 	private void label() {
-		entityData.set(MODEL, downed() ? "down" : weapon == null || rescueTicks > 0 ? "" : weapon.model());
+		String prop = skills == null ? "" : skills.prop();
+		entityData.set(MODEL, downed() ? "down" : rescue ? "" : !prop.isEmpty() ? prop : weapon == null ? "" : weapon.model());
 		String status = downed() ? "倒地 · " + (downTicks+19)/20 + "s"
-				: rescueTicks > 0 ? "救援 " + rescueTicks*100/CONTACT_TICKS + "%"
+				: rescue ? "救援 " + rescueTicks*100/CONTACT_TICKS + "%"
 				: (hold ? "待命" : "随行") + " · " + (int)Math.ceil(getHealth()) + " HP";
-		if (weapon != null && rescueTicks == 0 && !downed()) status += " · " + weapon.remaining() + " 发";
+		if (weapon != null && !rescue && !downed()) status += weapon.reloading() ? " · 换弹" : " · " + weapon.magazine() + " / ∞";
 		setCustomName(Component.literal(Characters.of(character).display() + "  " + status));
 		setCustomNameVisible(true);
 	}
@@ -212,10 +263,14 @@ public final class FieldCompanion extends PathfinderMob {
 	@Override public boolean canBeSeenAsEnemy() { return !downed() && super.canBeSeenAsEnemy(); }
 
 	@Override public boolean hurtServer(ServerLevel level, DamageSource source, float damage) {
-		if (!valid() || downed() || source.getEntity() instanceof Player || source.getEntity() instanceof FieldCompanion)
+		// Friendly fire is asymmetric. Player damage uses the normal guard, pain and downing path.
+		if (!valid() || downed() || source.getEntity() instanceof FieldCompanion)
 			return false;
+		if (skills != null && skills.block(source, damage)) return false;
+		float before = getHealth();
 		boolean hit = super.hurtServer(level, source, damage);
 		if (hit && !downed()) {
+			skills.tookDamage(before - getHealth());
 			if (source.getEntity() instanceof LivingEntity enemy) warn(enemy);
 			label();
 		}
@@ -228,10 +283,12 @@ public final class FieldCompanion extends PathfinderMob {
 		if (downed()) return;
 		setHealth(1);
 		clearFire();
+		skills.interrupt();
+		contacts = java.util.List.of();
 		downTicks = ServerConfig.current().combat().downed().timeoutTicks();
 		dev.g2xmc.talent.TalentActions.onCompanionDowned(owner, position());
 		if (weapon != null) weapon.interruptReload();
-		interrupted |= rescueTicks > 0;
+		rescue = false;
 		owner.removeAttached(Downed.RESCUE_START);
 		threat = null;
 		getNavigation().stop();
@@ -250,41 +307,80 @@ public final class FieldCompanion extends PathfinderMob {
 	}
 
 	private void warn(LivingEntity enemy) {
+		if (!(enemy instanceof Mob mob) || !QuickMelee.hostile(enemy)
+				|| enemy instanceof NecromorphMob && !HearingController.engaged(mob, owner)) return;
 		alertUntil = tickCount + 100;
-		if (canCover(enemy)) threat = enemy;
+		if (threat == null || !mayHarm(threat) || enemy.distanceToSqr(this) < threat.distanceToSqr(this)) threat = enemy;
+	}
+
+	public boolean mayHarm(LivingEntity enemy) {
+		if (!(enemy instanceof Mob mob) || !valid() || downed() || Downed.isDowned(owner)
+				|| enemy.level() != level() || !enemy.isAlive() || !enemy.isAttackable() || enemy.isSpectator()
+				|| !QuickMelee.hostile(enemy) || owner.isAlliedTo(enemy) || isAlliedTo(enemy)
+				|| owner.isInvisible() || dev.g2xmc.skill.NueKit.hidden(owner)) return false;
+		if (mob instanceof NecromorphMob) return HearingController.engaged(mob, owner);
+		return mob.getTargetUnchecked() == owner || mob.getTargetUnchecked() == this
+				|| threat == mob && tickCount < alertUntil;
+	}
+
+	/** Scripted hits keep this entity as the attacker, including all kill credit. */
+	public boolean strike(LivingEntity target, double amount) {
+		return strike(target, amount, DamageKind.MAGIC);
+	}
+
+	public boolean strike(LivingEntity target, double amount, DamageKind kind) {
+		return applyStrike(target, amount, switch (kind) {
+			case MELEE -> damageSources().mobAttack(this);
+			case RANGED -> damageSources().source(DamageKind.BULLET, this, this);
+			case MAGIC -> damageSources().indirectMagic(this, this);
+		});
+	}
+
+	public boolean piercingStrike(LivingEntity target, double amount) {
+		return applyStrike(target, amount, damageSources().source(DamageKind.BALLISTIC, this, this));
+	}
+
+	private boolean applyStrike(LivingEntity target, double amount, DamageSource source) {
+		if (!(amount > 0) || !Double.isFinite(amount) || !mayHarm(target) || !hasLineOfSight(target)) return false;
+		int frames = target.invulnerableTime;
+		try {
+			target.invulnerableTime = 0;
+			return target.hurtServer((ServerLevel)level(),source,(float)amount);
+		} finally {
+			target.invulnerableTime = Math.max(frames, target.invulnerableTime);
+		}
 	}
 
 	public boolean canCover(LivingEntity enemy) {
-		return weapon != null && enemy != null && enemy.level() == level() && enemy.isAlive()
-				&& enemy.isAttackable() && !enemy.isSpectator() && QuickMelee.hostile(enemy)
-				&& !owner.isAlliedTo(enemy) && !isAlliedTo(enemy)
-				&& distanceToSqr(enemy) <= weapon.reach() * weapon.reach();
+		return weapon != null && mayHarm(enemy) && distanceToSqr(enemy) <= weapon.reach() * weapon.reach();
 	}
 
-	private void cover(ServerLevel level) {
-		if (weapon == null || weapon.remaining() <= 0) return;
+	private boolean cover(ServerLevel level) {
 		if (owner.getLastHurtByMobTimestamp() != lastAttack) {
 			lastAttack = owner.getLastHurtByMobTimestamp();
-			if (owner.getLastHurtByMob() != null) warn(owner.getLastHurtByMob());
+			warn(owner.getLastHurtByMob());
 		}
-		if (tickCount >= alertUntil) { threat = null; return; }
-		if (tickCount >= nextScan) {
+		if (tickCount >= alertUntil && !skills.busy()) {
+			threat = null;
+			contacts = java.util.List.of();
+		} else if (tickCount >= nextScan) {
 			nextScan = tickCount + 10;
-			if (!canCover(threat) || !hasLineOfSight(threat)) {
-				scans++;
-				threat = null;
-				double best = Double.MAX_VALUE;
-				for (var enemy : level.getEntitiesOfClass(LivingEntity.class,
-						getBoundingBox().inflate(weapon.reach()), this::canCover)) {
-					double d = enemy.distanceToSqr(owner);
-					if (d < best && hasLineOfSight(enemy)) { best = d; threat = enemy; }
-				}
+			scans++;
+			double radius = Math.clamp(dev.g2xmc.skill.KitTools.tune("ai.engage_range", 24), 4, 48);
+			contacts = level.getEntitiesOfClass(Mob.class, getBoundingBox().inflate(radius),
+					m -> distanceToSqr(m) <= radius * radius && mayHarm(m) && hasLineOfSight(m));
+			double best = Double.MAX_VALUE;
+			threat = null;
+			for (var m : contacts) {
+				double d = Math.min(m.distanceToSqr(owner), m.distanceToSqr(this));
+				if (d < best) { best = d; threat = m; }
 			}
 		}
-		if (canCover(threat)) {
-			getLookControl().setLookAt(threat);
-			if (weapon.fire(level, this, threat)) label();
-		}
+		if (!mayHarm(threat) || !hasLineOfSight(threat)) threat = null;
+		if (threat != null) getLookControl().setLookAt(threat);
+		if (skills.tick(threat, contacts)) return true;
+		if (canCover(threat) && weapon.fire(level, this, threat)) label();
+		return false;
 	}
 
 	private boolean canReachOwner() {
@@ -301,33 +397,36 @@ public final class FieldCompanion extends PathfinderMob {
 			} else if (downTicks % 20 == 0) label();
 			return;
 		}
+		if (!Downed.isDowned(owner) && getPose() == Pose.SWIMMING) {
+			if (level.noBlockCollision(this, getDimensions(Pose.STANDING).makeBoundingBox(position()))
+					|| tickCount % 10 == 0 && placeNear(level, 2)) setPose(Pose.STANDING);
+		}
 		double d = distanceToSqr(owner);
-		boolean fallen = Downed.isDowned(owner);
-		if (!fallen) {
-			interrupted = false;
-			if (d <= 48*48) cover(level);
-		} else threat = null;
-		double radius = ServerConfig.current().combat().downed().allyRadius();
-		boolean helping = fallen && d <= radius*radius;
-		if (helping && canReachOwner()) {
+		if (Downed.isDowned(owner)) {
 			getNavigation().stop();
+			if (!rescue) return;
+			if (!canReachOwner()) bringToOwner(level);
+			if (!rescue) return;
 			getLookControl().setLookAt(owner);
-			if (rescueTicks == 0) owner.setAttached(Downed.RESCUE_START, level.getGameTime());
 			if (++rescueTicks >= CONTACT_TICKS) {
-				Downed.reviveByCompanion(owner, this);
+				if (!Downed.reviveByCompanion(owner, this)) return;
 				rescueTicks = 0;
+				rescue = false;
 			}
 			if (rescueTicks % 5 == 0) label();
 			return;
 		}
-		if (rescueTicks > 0) {
-			owner.removeAttached(Downed.RESCUE_START);
-			interrupted = fallen;
+		if (rescue) {
+			rescue = false;
 			rescueTicks = 0;
 			label();
 		}
+		if (d <= 48*48 && cover(level)) {
+			getNavigation().stop();
+			return;
+		}
 		if (d > 48*48) {
-			if (hold || fallen || CombatState.isActive(owner.getUUID()) || !placeNear(level)) {
+			if (hold || CombatState.isActive(owner.getUUID()) || !placeNear(level, 3)) {
 				recall(owner);
 				return;
 			}
@@ -335,14 +434,14 @@ public final class FieldCompanion extends PathfinderMob {
 			resetFallDistance();
 			return;
 		}
-		if (helping || (!hold && !fallen && d > 3*3)) {
+		if (!hold && d > 3*3) {
 			if (tickCount >= nextPath && (getNavigation().isDone() || goal == null
 					|| goal.distanceToSqr(owner.position()) >= 1)) {
 				goal = owner.position();
 				paths++;
-				boolean moved = getNavigation().moveTo(owner, helping ? 1.22 : 1.04);
+				boolean moved = getNavigation().moveTo(owner, 1.04);
 				nextPath = tickCount + (moved ? 10 : 30);
 			}
-		} else if (d < 4 || hold || fallen) getNavigation().stop();
+		} else if (d < 4 || hold) getNavigation().stop();
 	}
 }

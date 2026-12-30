@@ -100,8 +100,8 @@ public final class TalentActions {
 
 	public static void pointBlank(ServerPlayer p, LivingEntity target, double distance) {
 		int r = rank(p, 77);
-		if (r > 0 && distance <= 3 && target instanceof Mob && target.isAlive() && !p.isAlliedTo(target)
-				&& trigger(p, "point_blank", 20))
+		if (r > 0 && distance <= 3 && (target instanceof Mob || target instanceof ServerPlayer)
+				&& KitTools.canHit(p, target) && trigger(p, "point_blank", 20))
 			KitTools.hit(p, target, (float) (150 * r * KitTools.tune("damageScale", .01)), DamageKind.MELEE);
 	}
 
@@ -118,19 +118,23 @@ public final class TalentActions {
 	public static void onDowned(ServerPlayer casualty) {
 		for (var p : casualty.level().players()) {
 			if (!ally(p, casualty) || Downed.isDowned(p)) continue;
-			onCompanionDowned(p, casualty.position());
+			onCompanionDowned(p, casualty.position(), false);
 		}
 	}
 
 	public static void onCompanionDowned(ServerPlayer p, Vec3 location) {
+		onCompanionDowned(p, location, true);
+	}
+
+	private static void onCompanionDowned(ServerPlayer p, Vec3 location, boolean ai) {
 		if (Downed.isDowned(p)) return;
 		if (rank(p, 101) > 0 && trigger(p, "revenge_cd", 1200)) SkillTimers.begin(p, "vengeance", 200);
 		if (rank(p, 39) > 0 && trigger(p, "mine_cd", 2400))
-			p.setAttached(MINE, new Mine(location, p.level().dimension(), Profiles.get(p).active, KitTools.now(p) + 12));
+			p.setAttached(MINE, new Mine(location, p.level().dimension(), Profiles.get(p).active, KitTools.now(p) + 12, ai));
 	}
 
 	private record Mine(Vec3 position, net.minecraft.resources.ResourceKey<net.minecraft.world.level.Level> world,
-			String actor, long fire) {}
+			String actor, long fire, boolean ai) {}
 	private static final net.fabricmc.fabric.api.attachment.v1.AttachmentType<Mine> MINE =
 			net.fabricmc.fabric.api.attachment.v1.AttachmentRegistry.create(dev.g2xmc.G2xmc.id("bait_mine"));
 	public static void init() { TalentInventory.init(); }
@@ -140,16 +144,22 @@ public final class TalentActions {
 		if (mine == null || KitTools.now(p) < mine.fire) return;
 		p.removeAttached(MINE);
 		if (mine.world.equals(p.level().dimension()) && mine.actor.equals(Profiles.get(p).active) && rank(p, 39) > 0)
-			blast(p, mine.position, 4, KitTools.passiveDamage(p, 3000), null);
+			blast(p, mine.position, 4, KitTools.passiveDamage(p, 3000), null, mine.ai);
 	}
 
 	public static void blast(ServerPlayer p, Vec3 center, double radius, double damage, LivingEntity except) {
+		blast(p, center, radius, damage, except, false);
+	}
+
+	private static void blast(ServerPlayer p, Vec3 center, double radius, double damage, LivingEntity except, boolean ai) {
 		if (damage <= 0) return;
 		for (var mob : p.level().getEntitiesOfClass(Mob.class,
 				new net.minecraft.world.phys.AABB(center, center).inflate(radius),
 				m -> m != except && m.isAlive() && !p.isAlliedTo(m) && QuickMelee.hostile(m)
 						&& m.position().distanceToSqr(center) <= radius * radius && p.hasLineOfSight(m))) {
-			KitTools.hit(p, mob, (float) damage, DamageKind.MAGIC);
+			if (!ai || (mob instanceof dev.g2xmc.entity.NecromorphMob
+					? dev.g2xmc.hearing.HearingController.engaged(mob, p) : mob.getTargetUnchecked() == p))
+				KitTools.hit(p, mob, (float) damage, DamageKind.MAGIC);
 		}
 	}
 

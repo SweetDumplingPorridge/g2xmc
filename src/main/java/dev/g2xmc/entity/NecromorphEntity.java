@@ -87,7 +87,7 @@ public class NecromorphEntity extends Zombie implements NecromorphMob.Striker {
 
 	@Override
 	public boolean canAttack(LivingEntity target) {
-		return Necromorphs.canAttack(target) && super.canAttack(target);
+		return Necromorphs.canAttack(this, target) && super.canAttack(target);
 	}
 
 	@Override

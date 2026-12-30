@@ -39,7 +39,7 @@ public final class CombatNetwork {
 				if (!ActionGate.canFire(player)) {
 					return;
 				}
-				WeaponSlots.fire(player, slot);
+				WeaponSlots.fire(player, slot, payload.shoulder());
 			}
 			// Reloading: allowed while downed, or the sidearm runs dry for good.
 			case CombatActionPayload.RELOAD -> WeaponSwap.beginReload(player, slot);

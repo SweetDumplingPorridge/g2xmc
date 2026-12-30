@@ -240,18 +240,20 @@ def build_supply_core() -> dict:
     # South-west white/red canopy, with a bedroll and the guaranteed loot chest.
     for x in range(0, 3):
         for z in range(0, 3):
-            b.put(x, 2, z, RED_WOOL if x == 1 else WHITE_WOOL)
+            b.put(x, 3, z, RED_WOOL if x == 1 else WHITE_WOOL)
     for px, pz in ((0, 0), (2, 0), (0, 2), (2, 2)):
-        b.put(px, 1, pz, OAK_FENCE)
+        for height in (1, 2):
+            b.put(px, height, pz, OAK_FENCE)
     b.put(1, 1, 1, CHEST, chest_nbt(CHEST_FIELD_SITE))
     b.put(1, 1, 2, WHITE_WOOL)
 
     # North-east grey/white canopy holding hay and a second bedroll.
     for x in range(4, 7):
         for z in range(4, 7):
-            b.put(x, 2, z, WHITE_WOOL if x == 5 else GRAY_WOOL)
+            b.put(x, 3, z, WHITE_WOOL if x == 5 else GRAY_WOOL)
     for px, pz in ((4, 4), (6, 4), (4, 6), (6, 6)):
-        b.put(px, 1, pz, OAK_FENCE)
+        for height in (1, 2):
+            b.put(px, height, pz, OAK_FENCE)
     b.put(5, 1, 5, HAY_BLOCK)
     b.put(5, 1, 4, WHITE_WOOL)
 
@@ -287,17 +289,19 @@ def build_supply_branch(kind: str) -> dict:
     if kind == "tent":
         for x in range(3):
             for z in range(5):
-                b.put(x, 2, z, RED_WOOL if x == 1 else WHITE_WOOL)
+                b.put(x, 3, z, RED_WOOL if x == 1 else WHITE_WOOL)
         for px, pz in ((0, 0), (2, 0), (0, 4), (2, 4)):
-            b.put(px, 1, pz, OAK_FENCE)
+            for height in (1, 2):
+                b.put(px, height, pz, OAK_FENCE)
         b.put(1, 1, 1, HAY_BLOCK)
         b.put(1, 1, 2, WHITE_WOOL)
     elif kind == "cache":
         for x in range(3):
             for z in range(5):
-                b.put(x, 2, z, WHITE_WOOL if x == 1 else GRAY_WOOL)
+                b.put(x, 3, z, WHITE_WOOL if x == 1 else GRAY_WOOL)
         for px, pz in ((0, 0), (2, 0), (0, 4), (2, 4)):
-            b.put(px, 1, pz, OAK_FENCE)
+            for height in (1, 2):
+                b.put(px, height, pz, OAK_FENCE)
         b.put(1, 1, 1, HAY_BLOCK)
         b.put(1, 1, 2, CHEST, chest_nbt(CHEST_FIELD_SITE))
     else:

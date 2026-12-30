@@ -225,8 +225,12 @@ public final class ResKit {
 	}
 
 	static int activeCooldown(ServerPlayer player, int baseTicks) {
+		return activeCooldown(baseTicks, KitTools.stat(player, "int") + KitTools.stat(player, "dex"));
+	}
+
+	static int activeCooldown(int baseTicks, int sum) {
 		double perStat = KitTools.tune(KEY_Q_COOLDOWN_PER_STAT_SECONDS, 0.1);
-		long discount = Math.round(perStat * (KitTools.stat(player, "int") + KitTools.stat(player, "dex")) * 20);
+		long discount = Math.round(perStat * sum * 20);
 		return (int) Math.max(1L, baseTicks - discount);
 	}
 
@@ -272,6 +276,21 @@ public final class ResKit {
 		return true;
 	}
 
+	static void rocketRecoil(ServerLevel level, LivingEntity caster, int rank, float amount) {
+		if (rank >= 2) {
+			amount = Math.min(amount, (float) (Math.max(0.0, KitTools.tune(KEY_G_SELF_DAMAGE_CAP, 50.0))
+					* KitTools.tune("damageScale", 0.01)));
+		}
+		if (!(amount > 0)) return;
+		int frames = caster.invulnerableTime;
+		try {
+			caster.invulnerableTime = 0;
+			caster.hurtServer(level, level.damageSources().magic(), amount);
+		} finally {
+			caster.invulnerableTime = Math.max(frames, caster.invulnerableTime);
+		}
+	}
+
 	private static boolean castRocket(ServerPlayer player, int rank) {
 		ServerLevel level = (ServerLevel) player.level();
 		Vec3 eye = player.getEyePosition();
@@ -308,15 +327,7 @@ public final class ResKit {
 
 		// Point-blank detonation hurts the caster; rank II+ caps that self damage.
 		if (player.distanceToSqr(end) <= radius * radius) {
-			float self = amount;
-			if (rank >= 2) {
-				self = Math.min(self, (float) (Math.max(0.0, KitTools.tune(KEY_G_SELF_DAMAGE_CAP, 50.0))
-						* KitTools.tune("damageScale", 0.01)));
-			}
-			if (self > 0.0f) {
-				player.invulnerableTime = 0;
-				player.hurtServer(level, level.damageSources().magic(), self);
-			}
+			rocketRecoil(level, player, rank, amount);
 		}
 
 		for (int i = 1; i <= 12; i++) {
@@ -338,7 +349,7 @@ public final class ResKit {
 		return target instanceof Mob mob && Necromorphs.isBoss(mob);
 	}
 
-	private static void applyStun(LivingEntity target, int durationTicks) {
+	static void applyStun(LivingEntity target, int durationTicks) {
 		if (durationTicks <= 0) {
 			return;
 		}

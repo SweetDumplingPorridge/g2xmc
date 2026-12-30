@@ -51,8 +51,10 @@ public final class CommissionDayGameTest {
 	@GameTest(maxTicks = 80)
 	public void offersAreInertAndAnAcceptedJobSurvivesRerollAndDayChange(GameTestHelper h) {
 		var p = h.makeMockServerPlayerInLevel();
+		Profiles.get(p).current().level = 30;
 		var profile = Profiles.get(p);
 		var board = CommissionBoard.state(p);
+		if (board.entries.getFirst().kind() == Kind.HUNT) java.util.Collections.swap(board.entries, 0, 1);
 		var job = board.entries.getFirst();
 		h.assertTrue(board.entries.size() == 6 && board.limit == 3, "six offers and three base slots");
 		CommissionBoard.progress(p, job.kind(), 999);
@@ -121,6 +123,7 @@ public final class CommissionDayGameTest {
 	@GameTest(maxTicks = 80)
 	public void oneDailyBudgetAcrossCharactersAndBonusExactlyOnce(GameTestHelper h) {
 		var p = h.makeMockServerPlayerInLevel();
+		Profiles.get(p).current().level = 30;
 		var profile = Profiles.get(p);
 		var state = CommissionBoard.state(p);
 		long credits = profile.credits, tech = profile.tech;
@@ -129,7 +132,7 @@ public final class CommissionDayGameTest {
 			Entry entry = state.entries.get(i);
 			credits += entry.creditReward();
 			tech += entry.techReward();
-			CommissionBoard.progress(p, entry.kind(), entry.required());
+			CommissionBoardGameTest.complete(p, entry);
 		}
 		h.assertFalse(CommissionBoard.select(p, 4), "fourth job is locked");
 		CommissionBoard.flush(p);
@@ -143,7 +146,7 @@ public final class CommissionDayGameTest {
 			Entry entry = state.entries.get(i);
 			credits += entry.creditReward();
 			tech += entry.techReward();
-			CommissionBoard.progress(p, entry.kind(), entry.required());
+			CommissionBoardGameTest.complete(p, entry);
 			CommissionBoard.flush(p);
 		}
 		h.assertTrue(CommissionBoard.paid(p) == 6 && profile.credits == credits && profile.tech == tech + 500 + 300,
@@ -161,6 +164,7 @@ public final class CommissionDayGameTest {
 	@GameTest(maxTicks = 80)
 	public void carriedJobsCannotOverpayAfterLosingTalent(GameTestHelper h) {
 		var p = h.makeMockServerPlayerInLevel();
+		Profiles.get(p).current().level = 30;
 		var profile = Profiles.get(p);
 		profile.current().talents.put("support_035", 3);
 		var state = CommissionBoard.state(p);
@@ -169,7 +173,7 @@ public final class CommissionDayGameTest {
 		state.day--;
 		CommissionBoard.onDaily(p);
 		h.assertTrue(state.limit == 3 && state.entries.stream().filter(Entry::active).count() == 6, "all six carried");
-		for (var kind : Kind.values()) CommissionBoard.progress(p, kind, Integer.MAX_VALUE);
+		for (var e : List.copyOf(state.entries)) CommissionBoardGameTest.complete(p, e);
 		CommissionBoard.flush(p);
 		h.assertTrue(CommissionBoard.paid(p) == 3 && state.entries.stream().filter(Entry::active).count() == 3,
 				"one tick cannot exceed the shared cap");
@@ -188,7 +192,7 @@ public final class CommissionDayGameTest {
 		var state = CommissionBoard.state(p);
 		for (int i = 0; i < 3; i++) {
 			CommissionBoard.select(p, i);
-			CommissionBoard.progress(p, state.entries.get(i).kind(), Integer.MAX_VALUE);
+			CommissionBoardGameTest.complete(p, state.entries.get(i));
 		}
 		h.assertTrue(CommissionBoard.apply(p, 0) && CommissionBoard.apply(p, 1), "first two settled");
 		var last = state.entries.get(2);
@@ -205,14 +209,14 @@ public final class CommissionDayGameTest {
 	}
 
 	@GameTest(maxTicks = 80)
-	public void noFeeForPermutingAllEightBeginnerOffers(GameTestHelper h) {
+	public void noFeeForPermutingAllEligibleBeginnerOffers(GameTestHelper h) {
 		var p = h.makeMockServerPlayerInLevel();
 		var profile = Profiles.get(p);
 		profile.credits = 1000;
 		profile.current().talents.put("support_035", 3);
 		var state = CommissionBoard.state(p);
 		var before = List.copyOf(state.entries);
-		h.assertTrue(before.size() == 8, "two quantities for each of the four starter jobs");
+		h.assertTrue(before.size() == 3, "one actual ID per beginner activity");
 		h.assertFalse(CommissionBoard.select(p, CommissionBoard.REROLL_INDEX), "nothing new to offer");
 		h.assertTrue(before.equals(state.entries) && profile.credits == 1000, "nothing charged or moved");
 		h.succeed();
@@ -227,23 +231,24 @@ public final class CommissionDayGameTest {
 			profile.current().level = level;
 			state.day--;
 			CommissionBoard.onDaily(p);
-			h.assertTrue(state.entries.stream().anyMatch(e -> e.kind() == Kind.KILL_TARGET) == (level >= 20),
-					"designated enemy gate " + level);
-			h.assertTrue(state.entries.stream().anyMatch(e -> e.kind() == Kind.ELITE) == (level >= 30),
-					"elite gate " + level);
-			for (Kind kind : Kind.values()) h.assertTrue(state.entries.stream().filter(e -> e.kind() == kind).count() <= 2,
-					"at most two offers per kind");
+			h.assertTrue(state.entries.size() == (level < 15 ? 3 : 6), "offer count at " + level);
+			h.assertTrue(state.entries.stream().map(Entry::id).distinct().count() == state.entries.size(), "duplicate ID");
+			h.assertTrue(state.entries.stream().map(Entry::kind).distinct().count() == 3, "diverse candidates");
+			h.assertTrue(state.entries.stream().allMatch(e -> e.id() >= 4500 && e.id() % 100 <= (level >= 30 ? 3 : level >= 15 ? 2 : 1)),
+					"out of level or missing site");
 		}
 		var level = h.getLevel();
-		var spider = dev.g2xmc.entity.G2Entities.NECROMORPH_SPIDER.spawn(level,
+		var mob = dev.g2xmc.entity.G2Entities.NECROMORPH.spawn(level,
 				h.absolutePos(new net.minecraft.core.BlockPos(2, 2, 2)), net.minecraft.world.entity.EntitySpawnReason.EVENT);
-		h.assertTrue(spider != null, "spawn infected spider");
-		state.entries.set(0, new Entry(Kind.KILL_TARGET, "SPIDER", 1, 0, 40, 30, 20, false));
-		state.entries.set(1, new Entry(Kind.ELITE, 1, 0, 40, 30, 20, false));
-		dev.g2xmc.entity.Necromorphs.makeElite(spider);
-		spider.hurtServer(level, level.damageSources().playerAttack(p), 1000.0f);
-		h.assertTrue(!spider.isAlive() && state.entries.get(0).progress() == 1 && state.entries.get(1).progress() == 1,
-				"credit a real matching elite kill to both accepted goals");
+		h.assertTrue(mob != null, "spawn infected");
+		for (int i = 0; i < 2; i++) {
+			var job = dev.g2xmc.data.WorkstationRules.COMMISSION.jobs().get(4501 + i);
+			state.entries.set(i, CommissionBoard.offer(job, i, job.stars()).select(true).withProgress(job.required() - 1));
+		}
+		dev.g2xmc.entity.Necromorphs.makeElite(mob);
+		mob.hurtServer(level, level.damageSources().playerAttack(p), 1000.0f);
+		h.assertTrue(!mob.isAlive() && state.entries.get(0).progress() == 100 && state.entries.get(1).progress() == 200,
+				"credit a matching elite death to both accepted jobs once");
 		CommissionBoard.flush(p);
 		h.assertTrue(CommissionBoard.paid(p) == 2, "two matching rewards");
 		h.succeed();

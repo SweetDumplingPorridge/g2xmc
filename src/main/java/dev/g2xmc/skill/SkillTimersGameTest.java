@@ -33,6 +33,12 @@ public final class SkillTimersGameTest {
 				"another character must not see aya's cooldown");
 		helper.assertTrue(SkillTimers.remainingCooldowns(player).isEmpty(),
 				"the isolated character must start with no cooldowns");
+		SkillTimers.begin(player, "aya", "aya_ultimate", 900);
+		SkillTimers.reduce(player, "aya", "aya_ultimate", 10);
+		helper.assertTrue(SkillTimers.remaining(player, "aya", "aya_ultimate") == 890
+				&& SkillTimers.remaining(player, "aya_ultimate") == 0L
+				&& SkillTimers.remaining(other, "aya", "aya_ultimate") == 0L, "explicit deployment owner");
+		SkillTimers.begin(player, "aya", "aya_ultimate", 900);
 		SkillTimers.begin(player, "mmj_active", 80);
 		helper.assertTrue(SkillTimers.remainingCooldowns(player).equals(Map.of("mmj_active", 80)),
 				"remainingCooldowns must carry only the active character's live cooldown");

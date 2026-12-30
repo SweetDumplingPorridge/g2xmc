@@ -7,8 +7,8 @@ import dev.g2xmc.client.SkillKeyBindings;
 import dev.g2xmc.combat.WeaponLoadout;
 import dev.g2xmc.hud.FieldHudLayout;
 import dev.g2xmc.skill.Skills;
-import net.minecraft.world.entity.projectile.ProjectileUtil;
-import net.minecraft.world.phys.HitResult;
+import dev.g2xmc.combat.Hitscan;
+import dev.g2xmc.client.ShoulderCamera;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElement;
 import net.minecraft.client.DeltaTracker;
 import dev.g2xmc.net.RadarSweep;
@@ -43,7 +43,17 @@ public final class G2Hud implements HudElement {
 		g.text(font, heading + "  " + daily.paid() + "/" + daily.limit() + extra, 9, y, AMBER, true);
 		for (int i = 0; i < rows; i++) {
 			y += 12;
-			String line = daily.lines().get(i);
+			var job = daily.lines().get(i);
+			String line = job.text();
+			if (job.destination().isPresent()) {
+				var dest = job.destination().get();
+				var p = net.minecraft.client.Minecraft.getInstance().player;
+				if (p != null) {
+					String route = FieldCompass.objective(g, width, height, p, dest);
+					int available = Math.max(0, max - font.width(route) - 4);
+					line = font.plainSubstrByWidth(line, available) + " " + route;
+				}
+			}
 			g.fill(5, y, 6, y + 8, 0xBEFFB454);
 			g.text(font, font.plainSubstrByWidth(line, max), 9, y, WHITE, true);
 		}
@@ -130,10 +140,7 @@ public final class G2Hud implements HudElement {
 		if (slot < 0 || ClientCombat.effectiveRange() <= 0) {
 			sightDistance = -1;
 		} else if (minecraft.player.tickCount % 3 == 0) {
-			var player = minecraft.player;
-			var hit = ProjectileUtil.getHitResultOnViewVector(player,
-					e -> e != player && e.isPickable() && !e.isSpectator(), Math.min(160, ClientCombat.effectiveRange() + 32));
-			sightDistance = hit.getType() == HitResult.Type.MISS ? -1 : player.getEyePosition().distanceTo(hit.getLocation());
+			sightDistance = Hitscan.sightDistance(minecraft.player, ShoulderCamera.shotSide());
 		}
 		weaponStrip.tick(minecraft.level, minecraft.player, slot, ClientCombat.name(slot),
 				ClientCombat.weaponVisual(slot));

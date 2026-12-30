@@ -85,29 +85,16 @@ public final class WeaponLoadout {
 		return issued != null && issued.id().equals(id);
 	}
 
-	int committed(String model) {
-		return issued != null && issued.model().equals(model) ? issued.remaining() : 0;
-	}
-
 	boolean issue(CompanionGun loan) {
 		if (issued != null || slotOf(loan.id()) >= 0 || armory.find(loan.id()).isEmpty()) return false;
-		var after = reserveFor(loan.model()).withdraw(AmmoKind.DEF, loan.remaining());
-		if (after == null) return false;
-		putReserve(loan.model(), after);
 		issued = loan;
 		return true;
 	}
 
 	void release(CompanionGun loan) {
-		if (loan != issued || issued == null) return;
-		putReserve(loan.model(), returned(loan));
-		issued = null;
+		if (loan == issued) issued = null;
 	}
 
-	private AmmoReserve returned(CompanionGun loan) {
-		var pool = reserveFor(loan.model());
-		return pool.withCount(AmmoKind.DEF, Math.addExact(pool.count(AmmoKind.DEF), loan.remaining()));
-	}
 	private ItemStack melee = ItemStack.EMPTY;
 	/** Fields of a newer schema, preserved so a save cannot downgrade them away. */
 	private Map<String, Dynamic<?>> unknownFields = Map.of();
@@ -237,12 +224,7 @@ public final class WeaponLoadout {
 	}
 
 	private Map<String, AmmoReserve> encodedReserves() {
-		// Entities and deployments never persist. Write precisely the state after a recall
-		// in this same profile snapshot, even for autosave during a reload or crash.
-		if (issued == null || issued.remaining() == 0) return reserves.isEmpty() ? Map.of() : new LinkedHashMap<>(reserves);
-		var saved = new LinkedHashMap<>(reserves);
-		saved.put(issued.model(), returned(issued));
-		return saved;
+		return reserves.isEmpty() ? Map.of() : new LinkedHashMap<>(reserves);
 	}
 
 	private ItemStack encodedMelee() {

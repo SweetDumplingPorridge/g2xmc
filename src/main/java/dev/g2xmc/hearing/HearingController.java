@@ -8,6 +8,7 @@ import java.util.UUID;
 import java.util.WeakHashMap;
 
 import dev.g2xmc.config.ServerConfig;
+import dev.g2xmc.entity.FieldCompanion;
 import dev.g2xmc.entity.NecromorphMob;
 import dev.g2xmc.entity.Necromorphs;
 import dev.g2xmc.equipment.GearAwareness;
@@ -129,9 +130,25 @@ public final class HearingController {
 	public static void retaliate(Mob mob, LivingEntity attacker) {
 		Objects.requireNonNull(mob, "mob");
 		Objects.requireNonNull(attacker, "attacker");
+		if (attacker instanceof FieldCompanion unit && !engaged(mob, unit.leader())) return;
 		HearingState state = STATES.computeIfAbsent(mob, ignored -> new HearingState());
 		machine.onAttacked(state, attacker.getUUID(), attacker.position(), mob.position());
 		mob.setTarget(attacker);
+		if (attacker instanceof ServerPlayer p) FieldCompanion.alert(p, mob);
+	}
+
+	/** The hearing machine only admits a companion after detecting its owner.
+	 * The raw target avoids re-entering Mob.canAttack during target selection. */
+	public static boolean engaged(Mob mob, ServerPlayer owner) {
+		if (owner == null || owner.level() != mob.level() || owner.isInvisible()
+				|| dev.g2xmc.skill.NueKit.hidden(owner) || dev.g2xmc.combat.Downed.isDowned(owner)) return false;
+		var state = STATES.get(mob);
+		if (state == null || state.state() != AlertState.COMBAT || state.targetId() == null) return false;
+		var current = mob.getTargetUnchecked();
+		if (current != owner && !(current instanceof FieldCompanion unit && unit.leader() == owner)) return false;
+		if (owner.getUUID().equals(state.targetId())) return true;
+		var ally = FieldCompanion.active(owner);
+		return ally != null && !ally.downed() && ally.getUUID().equals(state.targetId());
 	}
 
 	/**
@@ -274,10 +291,11 @@ public final class HearingController {
 		HearingState state = new HearingState();
 		HearingStateMachine.VisionResult vision = machine.observeVision(state,
 				candidate.getUUID(), candidate.position(), true, mob.position(), now);
+		STATES.put(mob, state);
 		if (vision == HearingStateMachine.VisionResult.CONFIRMED) {
 			mob.setTarget(candidate);
+			if (candidate instanceof ServerPlayer p) FieldCompanion.alert(p, mob);
 		}
-		STATES.put(mob, state);
 	}
 
 	private static boolean isDroppableCalm(HearingState state) {
@@ -305,6 +323,10 @@ public final class HearingController {
 			if (result == HearingStateMachine.CombatResult.LOST) {
 				mob.setTarget(null);
 			} else if (valid) {
+				if (visible && now % 10 == 0) {
+					if (target instanceof ServerPlayer p) FieldCompanion.alert(p, mob);
+					else if (target instanceof FieldCompanion unit && unit.leader() != null) FieldCompanion.alert(unit.leader(), mob);
+				}
 				if (mob.getTargetUnchecked() != target) {
 					mob.setTarget(target);
 				}
@@ -324,6 +346,7 @@ public final class HearingController {
 				now);
 		if (vision == HearingStateMachine.VisionResult.CONFIRMED && candidate != null) {
 			mob.setTarget(candidate);
+			if (candidate instanceof ServerPlayer p) FieldCompanion.alert(p, mob);
 			return;
 		}
 		machine.tickInvestigation(state, currentPos);
@@ -376,6 +399,12 @@ public final class HearingController {
 			}
 		}
 		return best;
+	}
+
+	/** Dropping the vanilla target alone is undone on the next combat tick. */
+	public static void disengage(Mob mob) {
+		STATES.remove(mob);
+		dev.g2xmc.entity.Necromorphs.clearTargetForHearing(mob);
 	}
 
 	private static boolean validTarget(Mob mob, LivingEntity target) {

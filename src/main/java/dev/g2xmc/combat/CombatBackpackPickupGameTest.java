@@ -32,11 +32,16 @@ public final class CombatBackpackPickupGameTest {
 		return player;
 	}
 
-	private static ItemEntity drop(ServerPlayer player, ItemStack stack) {
+	private static ItemEntity drop(GameTestHelper helper, ServerPlayer player, ItemStack stack) {
+		// A fresh mock login starts at world zero. Only the test chunk is guaranteed
+		// to be entity-tracked when this group runs before any other game tests.
+		var feet = helper.absolutePos(new net.minecraft.core.BlockPos(1, 2, 1));
+		player.setPos(feet.getX()+.5, feet.getY(), feet.getZ()+.5);
 		ItemEntity item = new ItemEntity(player.level(), player.getX(), player.getY(), player.getZ(), stack);
 		item.setNoPickUpDelay();
 		item.setTarget(null);
-		player.level().addFreshEntity(item);
+		helper.assertTrue(player.level().addFreshEntity(item) && player.level().getEntity(item.getUUID())==item,
+				"fixture drop must be visible by UUID in the loaded test chunk");
 		return item;
 	}
 
@@ -64,7 +69,7 @@ public final class CombatBackpackPickupGameTest {
 			helper.assertTrue(CombatManualPickup.manualPathOpen(player),
 					"the open combat backpack menu must be the valid manual path");
 
-			first = drop(player, new ItemStack(Items.DIAMOND, 1));
+			first = drop(helper, player, new ItemStack(Items.DIAMOND, 1));
 			// While the menu is the manual path, vanilla instant pickup is closed.
 			first.playerTouch(player);
 			helper.assertTrue(count(player, Items.DIAMOND) == 0 && first.isAlive(),
@@ -87,7 +92,7 @@ public final class CombatBackpackPickupGameTest {
 			player.containerMenu = player.inventoryMenu;
 			CombatBackpack.close(player);
 			CombatState.set(player.getUUID(), false);
-			second = drop(player, new ItemStack(Items.DIAMOND, 1));
+			second = drop(helper, player, new ItemStack(Items.DIAMOND, 1));
 			second.playerTouch(player);
 			helper.assertTrue(second.isRemoved() && count(player, Items.DIAMOND) == 2,
 					"ordinary auto-pickup must return after leaving combat/backpack");
@@ -114,7 +119,7 @@ public final class CombatBackpackPickupGameTest {
 			player.containerMenu = menu;
 			helper.assertTrue(CombatManualPickup.manualPathOpen(player),
 					"the open backpack menu must be the manual path");
-			drop = drop(player, new ItemStack(Items.DIAMOND, 1));
+			drop = drop(helper, player, new ItemStack(Items.DIAMOND, 1));
 			drop.playerTouch(player);
 			helper.assertTrue(drop.isAlive() && count(player, Items.DIAMOND) == 0,
 					"auto-pickup must be closed while the menu is open");
@@ -153,7 +158,7 @@ public final class CombatBackpackPickupGameTest {
 			CombatState.set(player.getUUID(), true);
 			CombatBackpackMenu menu = CombatBackpackMenu.forServer(19, player);
 			player.containerMenu = menu;
-			drop = drop(player, new ItemStack(Items.DIAMOND, 1));
+			drop = drop(helper, player, new ItemStack(Items.DIAMOND, 1));
 			var request = menu.pickupRequest(drop.getUUID());
 			helper.assertTrue(request != null && request.valid(),
 					"full-inventory fixture must build a valid pickup request");
@@ -194,7 +199,7 @@ public final class CombatBackpackPickupGameTest {
 					"the backpack menu must open");
 			helper.assertTrue(CombatManualPickup.manualPathOpen(player),
 					"the opened I menu must be the manual pickup path");
-			drop = drop(player, new ItemStack(Items.DIAMOND, 1));
+			drop = drop(helper, player, new ItemStack(Items.DIAMOND, 1));
 			var menu = (CombatBackpackMenu) player.containerMenu;
 			var request = menu.pickupRequest(drop.getUUID());
 			helper.assertTrue(request != null && request.valid(),

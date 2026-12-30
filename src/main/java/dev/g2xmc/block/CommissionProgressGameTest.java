@@ -31,10 +31,10 @@ public final class CommissionProgressGameTest {
 	private static void commission(ServerPlayer player, CommissionBoard.Kind kind, int required) {
 		CommissionBoard.State state = CommissionBoard.state(player);
 		List<CommissionBoard.Entry> entries = new ArrayList<>(CommissionBoard.ENTRIES);
-		entries.add(new CommissionBoard.Entry(kind, required, 0, 300L, 30L, 200.0, false));
-		entries.add(new CommissionBoard.Entry(CommissionBoard.Kind.KILL_ENEMY, 5, 0,
+		entries.add(CommissionBoardGameTest.fixture(kind, required, 0, 300L, 30L, 200.0, false));
+		entries.add(CommissionBoardGameTest.fixture(CommissionBoard.Kind.HUNT, 5, 0,
 				300L, 30L, 200.0, false));
-		entries.add(new CommissionBoard.Entry(CommissionBoard.Kind.KILL_TARGET, 5, 0,
+		entries.add(CommissionBoardGameTest.fixture(CommissionBoard.Kind.HUNT, 5, 0,
 				300L, 30L, 200.0, false));
 		state.entries = entries;
 	}
@@ -70,13 +70,13 @@ public final class CommissionProgressGameTest {
 	}
 
 	@GameTest(maxTicks = 60)
-	public void inventoryDisassemblyCountsActualItemsExactlyOnce(GameTestHelper helper) {
+	public void inventoryDisassemblyCountsActualScrapExactlyOnce(GameTestHelper helper) {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
 		try {
 			clear(player);
 			Profiles.setLedger(player, new DisassemblyLedger());
 			Disassembly.Rule rule = new Disassembly.Rule(G2Items.JUNK_VALUABLE, 5L);
-			commission(player, CommissionBoard.Kind.DISASSEMBLE, 20);
+			commission(player, CommissionBoard.Kind.DISASSEMBLE, 20000);
 			player.getInventory().setItem(0, new ItemStack(G2Items.JUNK_VALUABLE, 2));
 			Profiles.get(player).scrap = 0L;
 
@@ -100,11 +100,11 @@ public final class CommissionProgressGameTest {
 			Disassembly.Result applied = Disassembly.dismantle(player, 0, 2, rule);
 			helper.assertTrue(applied.applied() && applied.consumed() == 2,
 					"two-item dismantle must succeed, got " + applied);
-			helper.assertTrue(progress(player, CommissionBoard.Kind.DISASSEMBLE) == 2,
-					"commission must advance by the two actually consumed items, got "
+			helper.assertTrue(progress(player, CommissionBoard.Kind.DISASSEMBLE) == Profiles.get(player).scrap,
+					"commission must advance by the actual two-item payout, got "
 							+ progress(player, CommissionBoard.Kind.DISASSEMBLE));
 
-			commission(player, CommissionBoard.Kind.DISASSEMBLE, 20);
+			commission(player, CommissionBoard.Kind.DISASSEMBLE, 20000);
 			player.getInventory().setItem(1, new ItemStack(G2Items.JUNK_VALUABLE, 2));
 			Disassembly.Result prepared = Disassembly.prepare(player, "commission-1", 1, 1, rule);
 			helper.assertTrue(prepared.status() == Disassembly.Status.PREPARED,
@@ -123,19 +123,19 @@ public final class CommissionProgressGameTest {
 			Disassembly.Result committed = Disassembly.commit(player, "commission-1");
 			helper.assertTrue(committed.applied() && committed.consumed() == 1,
 					"commit must consume once, got " + committed);
-			helper.assertTrue(progress(player, CommissionBoard.Kind.DISASSEMBLE) == 1,
+			helper.assertTrue(progress(player, CommissionBoard.Kind.DISASSEMBLE) == Profiles.get(player).scrap - 100,
 					"commit must count exactly the consumed amount");
 
 			Disassembly.Result replay = Disassembly.dismantleOnce(player, "commission-1", 1, 1, rule);
 			helper.assertTrue(replay.status() == Disassembly.Status.REPLAYED,
 					"duplicate request must replay, got " + replay);
-			helper.assertTrue(progress(player, CommissionBoard.Kind.DISASSEMBLE) == 1,
+			helper.assertTrue(progress(player, CommissionBoard.Kind.DISASSEMBLE) == Profiles.get(player).scrap - 100,
 					"a replayed request must not count again");
 
 			Disassembly.Result next = Disassembly.dismantleOnce(player, "commission-2", 1, 1, rule);
 			helper.assertTrue(next.applied(),
 					"a fresh request must consume the remaining item, got " + next);
-			helper.assertTrue(progress(player, CommissionBoard.Kind.DISASSEMBLE) == 2,
+			helper.assertTrue(progress(player, CommissionBoard.Kind.DISASSEMBLE) == Profiles.get(player).scrap - 100,
 					"the fresh request must add one, got "
 							+ progress(player, CommissionBoard.Kind.DISASSEMBLE));
 			helper.succeed();
@@ -151,7 +151,7 @@ public final class CommissionProgressGameTest {
 		try {
 			clear(player);
 			Profiles.setLedger(player, new DisassemblyLedger());
-			commission(player, CommissionBoard.Kind.DISASSEMBLE, 20);
+			commission(player, CommissionBoard.Kind.DISASSEMBLE, 20000);
 			Profiles.get(player).scrap = 0L;
 
 			BlockPos machineRel = new BlockPos(2, 2, 2);
@@ -192,24 +192,24 @@ public final class CommissionProgressGameTest {
 			helper.assertTrue(processed.outcome() == DisassemblyMachineBlockEntity.Outcome.PROCESSED
 							&& processed.scrap() == 7L && machine.isEmpty(),
 					"the hopper-inserted item must process once, got " + processed);
-			helper.assertTrue(progress(player, CommissionBoard.Kind.DISASSEMBLE) == 1,
+			helper.assertTrue(progress(player, CommissionBoard.Kind.DISASSEMBLE) == 7,
 					"one processed machine item must count as one");
 
-			commission(player, CommissionBoard.Kind.DISASSEMBLE, 20);
+			commission(player, CommissionBoard.Kind.DISASSEMBLE, 20000);
 			machine.setItem(0, marked(G2Items.JUNK_VALUABLE, 1, 7));
 			Profiles.get(player).scrap = 0L;
 			Disassembly.Result once = Disassembly.dismantleOnceMachine(
 					player, "machine-commission-1", machine.getBlockPos());
 			helper.assertTrue(once.applied() && once.consumed() == 1 && machine.isEmpty(),
 					"machine ledger path must consume one item, got " + once);
-			helper.assertTrue(progress(player, CommissionBoard.Kind.DISASSEMBLE) == 1,
+			helper.assertTrue(progress(player, CommissionBoard.Kind.DISASSEMBLE) == 7,
 					"machine ledger path must count one");
 
 			Disassembly.Result replay = Disassembly.dismantleOnceMachine(
 					player, "machine-commission-1", machine.getBlockPos());
 			helper.assertTrue(replay.status() == Disassembly.Status.REPLAYED,
 					"replayed machine request must not consume again, got " + replay);
-			helper.assertTrue(progress(player, CommissionBoard.Kind.DISASSEMBLE) == 1,
+			helper.assertTrue(progress(player, CommissionBoard.Kind.DISASSEMBLE) == 7,
 					"a replayed machine request must not count again");
 
 			machine.setItem(0, marked(G2Items.JUNK_VALUABLE, 1, 7));
@@ -218,7 +218,7 @@ public final class CommissionProgressGameTest {
 					player, "machine-commission-full", machine.getBlockPos());
 			helper.assertTrue(machineFull.status() == Disassembly.Status.BALANCE_FULL,
 					"full balance must reject the machine ledger path, got " + machineFull);
-			helper.assertTrue(progress(player, CommissionBoard.Kind.DISASSEMBLE) == 1
+			helper.assertTrue(progress(player, CommissionBoard.Kind.DISASSEMBLE) == 7
 							&& machine.getItem(0).getCount() == 1,
 					"a refused machine ledger request must not count or consume");
 			helper.succeed();
@@ -237,7 +237,7 @@ public final class CommissionProgressGameTest {
 				Set.of(sample.section()), List.of(sample.id())));
 		try {
 			clear(player);
-			commission(player, CommissionBoard.Kind.SELL, 20);
+			commission(player, CommissionBoard.Kind.SELL, 20000);
 			player.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE, 1));
 			Profiles.get(player).credits = 10L;
 			helper.assertFalse(TanukiShop.apply(player, TanukiShop.sellSlot(player)),
@@ -258,11 +258,11 @@ public final class CommissionProgressGameTest {
 					"formal single sale must succeed");
 			helper.assertTrue(player.getMainHandItem().getCount() == 1,
 					"single sale must consume exactly one item");
-			helper.assertTrue(progress(player, CommissionBoard.Kind.SELL) == 1,
-					"single sale must count exactly one sold item");
+			helper.assertTrue(progress(player, CommissionBoard.Kind.SELL) == Profiles.get(player).credits,
+					"single sale must count the single sale proceeds");
 
 			clear(player);
-			commission(player, CommissionBoard.Kind.SELL, 20);
+			commission(player, CommissionBoard.Kind.SELL, 20000);
 			player.getInventory().setItem(0, new ItemStack(item, 2));
 			player.getInventory().setItem(1, new ItemStack(item, 3));
 			Profiles.get(player).credits = 0L;
@@ -271,11 +271,11 @@ public final class CommissionProgressGameTest {
 			helper.assertTrue(player.getInventory().getItem(0).isEmpty()
 							&& player.getInventory().getItem(1).isEmpty(),
 					"bulk sale must remove every sold item");
-			helper.assertTrue(progress(player, CommissionBoard.Kind.SELL) == 5,
-					"bulk sale must count all five actually sold items, got "
+			helper.assertTrue(progress(player, CommissionBoard.Kind.SELL) == Profiles.get(player).credits,
+					"bulk sale must count the total proceeds of five items, got "
 							+ progress(player, CommissionBoard.Kind.SELL));
 
-			commission(player, CommissionBoard.Kind.SELL, 20);
+			commission(player, CommissionBoard.Kind.SELL, 20000);
 			player.getInventory().setItem(0, new ItemStack(item, 1));
 			Profiles.get(player).credits = Long.MAX_VALUE;
 			helper.assertFalse(TanukiShop.sellAll(player, "all"),

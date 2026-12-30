@@ -3,6 +3,9 @@ package dev.g2xmc.block;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
+import java.util.Optional;
+import dev.g2xmc.block.CommissionSites.Site;
+import dev.g2xmc.block.CommissionSites.Visit;
 
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
@@ -10,9 +13,15 @@ import com.mojang.serialization.codecs.RecordCodecBuilder;
 import dev.g2xmc.G2xmc;
 import dev.g2xmc.data.EconomyRules;
 import dev.g2xmc.data.WorkstationRules;
-import dev.g2xmc.entity.G2Entities;
+import dev.g2xmc.data.WorkstationRules.Job;
+import dev.g2xmc.data.WorkstationRules.Reward;
+import dev.g2xmc.entity.Variant;
+import dev.g2xmc.equipment.EquipmentQuality;
+import dev.g2xmc.loot.GearLoot;
+import dev.g2xmc.net.DailyTracker;
+import net.minecraft.world.item.ItemStack;
 import dev.g2xmc.entity.NecromorphMob;
-import dev.g2xmc.entity.Necromorphs;
+import dev.g2xmc.entity.G2Entities;
 import dev.g2xmc.player.Economy;
 import dev.g2xmc.player.PlayerProfile;
 import dev.g2xmc.player.Profiles;
@@ -40,170 +49,81 @@ public final class CommissionBoard {
 	public static final String DAILY_TECH_TALENT = "support_035";
 
 	public enum Kind {
-		KILL_ENEMY("从侵染怪获得信用点"),
-		KILL_TARGET("击杀指定侵染怪"),
-		ELITE("击杀精英侵染怪"),
-		LOOT_CREDITS("从补给点搜刮信用点"),
-		DISASSEMBLE("拆解物品"),
-		SELL("超市出售物品");
+		HUNT("中大型尸变体", "清剿刃臂、骨弓、囊爆、重装或闪袭，队员击杀也计入。"),
+		DISASSEMBLE("弹药原料", "拆解回收品或装备，按实际入账的原料累计。"),
+		SELL("信用点", "在狸猫市场出售物品，按实际入账的信用点累计。"),
+		SURVEY("确认物资", "清除箱旁 8 格内的尸变体，保持安全 2 秒后空手潜行右键。"),
+		ANOMALY("异常源", "击毁标出的侵染巢刷怪笼。"),
+		MARK("资源标记", "空手潜行右键箱子、单垛和堆叠草垛，各一次。");
 
 		private final String display;
-
-		Kind(String display) {
-			this.display = display;
-		}
-
-		public String display() {
-			return display;
-		}
-
-		static Kind byName(String name) {
-			if (name != null) {
-				for (Kind kind : values()) {
-					if (kind.name().equals(name)) {
-						return kind;
-					}
-				}
-			}
-			return KILL_ENEMY;
-		}
-	}
-
-	public enum Target {
-		ZOMBIE("僵尸"),
-		SKELETON("骷髅"),
-		SPIDER("蜘蛛"),
-		CREEPER("苦力怕"),
-		ENDERMAN("末影人"),
-		BRUTE("重装");
-
-		private final String display;
-
-		Target(String display) {
-			this.display = display;
-		}
-
-		public String display() {
-			return display;
-		}
-
-		static Target byName(String name) {
-			if (name != null) {
-				for (Target target : values()) {
-					if (target.name().equals(name)) {
-						return target;
-					}
-				}
-			}
-			return null;
-		}
-
-		static Target roll(long seed) {
-			return values()[(int) Math.floorMod(seed, (long) values().length)];
-		}
-	}
-
-	private enum Difficulty {
-		SIMPLE(WorkstationRules.COMMISSION.simple().required(),
-				WorkstationRules.COMMISSION.simple().credits(),
-				WorkstationRules.COMMISSION.simple().tech(),
-				WorkstationRules.COMMISSION.simple().exp()),
-		NORMAL(WorkstationRules.COMMISSION.normal().required(),
-				WorkstationRules.COMMISSION.normal().credits(),
-				WorkstationRules.COMMISSION.normal().tech(),
-				WorkstationRules.COMMISSION.normal().exp()),
-		HARD(WorkstationRules.COMMISSION.hard().required(),
-				WorkstationRules.COMMISSION.hard().credits(),
-				WorkstationRules.COMMISSION.hard().tech(),
-				WorkstationRules.COMMISSION.hard().exp());
-
-		private final int required;
-		private final long credits;
-		private final long tech;
-		private final double exp;
-
-		Difficulty(int required, long credits, long tech, double exp) {
-			this.required = required;
-			this.credits = credits;
-			this.tech = tech;
-			this.exp = exp;
-		}
-	}
-
-	public record Entry(Kind kind, String target, int required, int progress, long creditReward,
-			long techReward, double expReward, boolean claimed, boolean accepted) {
-		static final Codec<Entry> CODEC = RecordCodecBuilder.create(instance -> instance.group(
-				Codec.STRING.fieldOf("kind").forGetter(entry -> entry.kind().name()),
-				Codec.STRING.optionalFieldOf("target", "").forGetter(Entry::target),
-				Codec.INT.fieldOf("required").forGetter(Entry::required),
-				Codec.INT.fieldOf("progress").forGetter(Entry::progress),
-				Codec.LONG.fieldOf("credits").forGetter(Entry::creditReward),
-				Codec.LONG.fieldOf("tech").forGetter(Entry::techReward),
-				Codec.DOUBLE.fieldOf("exp").forGetter(Entry::expReward),
-				Codec.BOOL.fieldOf("claimed").forGetter(Entry::claimed),
-				Codec.BOOL.fieldOf("accepted").forGetter(Entry::accepted)
-		).apply(instance, Entry::fromCodec));
-
-		public Entry(Kind kind, int required, int progress, long creditReward,
-				long techReward, double expReward, boolean claimed) {
-			this(kind, "", required, progress, creditReward, techReward, expReward, claimed);
-		}
-
-		public Entry(Kind kind, String target, int required, int progress, long credits,
-				long tech, double exp, boolean claimed) {
-			this(kind, target, required, progress, credits, tech, exp, claimed, true);
-		}
-
-		private static Entry fromCodec(String kind, String target, int required, int progress,
-				long credits, long tech, double exp, boolean claimed, boolean accepted) {
-			Kind safeKind = Kind.byName(kind);
-			String safeTarget = "";
-			if (safeKind == Kind.KILL_TARGET) {
-				Target parsed = Target.byName(target);
-				if (parsed != null) {
-					safeTarget = parsed.name();
-				}
-			}
-			int safeRequired = Math.max(1, required);
-			int safeProgress = Math.max(0, Math.min(progress, safeRequired));
-			return new Entry(safeKind, safeTarget, safeRequired, accepted || claimed ? safeProgress : 0,
-					Math.max(0L, credits), Math.max(0L, tech), Math.max(0.0, exp), claimed, accepted || claimed);
-		}
-
-		public String targetDisplay() {
-			if (kind != Kind.KILL_TARGET) {
-				return "";
-			}
-			Target parsed = Target.byName(target);
-			return parsed == null ? "任意" : parsed.display();
-		}
-
-		boolean active() { return accepted && !claimed; }
-
-		private Entry select(boolean take) {
-			return new Entry(kind, target, required, 0, creditReward, techReward, expReward, false, take);
-		}
-
-		String title() {
-			return switch (kind) {
-				case KILL_ENEMY -> "悬赏清剿";
-				case LOOT_CREDITS -> "前线搜查";
-				case KILL_TARGET -> "追猎·" + targetDisplay();
-				case ELITE -> "精英阻击";
-				case DISASSEMBLE -> "旧物回收";
-				case SELL -> "市场周转";
+		private final String brief;
+		Kind(String display, String brief) { this.display = display; this.brief = brief; }
+		public String display() { return display; }
+		static Kind of(int id) {
+			return switch (id / 100) {
+				case 41 -> SURVEY;
+				case 42 -> ANOMALY;
+				case 44 -> MARK;
+				case 45 -> HUNT;
+				case 48 -> DISASSEMBLE;
+				case 49 -> SELL;
+				default -> throw new IllegalArgumentException("Unknown daily " + id);
 			};
 		}
+	}
 
-		private Entry withProgress(int value) {
-			return new Entry(kind, target, required, value, creditReward, techReward,
-					expReward, claimed);
-		}
+	private static final Codec<Long> AMOUNT = Codec.LONG.validate(n -> n >= 0
+			? com.mojang.serialization.DataResult.success(n) : com.mojang.serialization.DataResult.error(() -> "Negative payout"));
+	private static final Codec<Reward> PAY = RecordCodecBuilder.create(i -> i.group(
+			Codec.intRange(0, Integer.MAX_VALUE).fieldOf("exp").forGetter(Reward::exp),
+			AMOUNT.fieldOf("credits").forGetter(Reward::credits),
+			AMOUNT.fieldOf("tech").forGetter(Reward::tech),
+			AMOUNT.fieldOf("scrap").forGetter(Reward::scrap),
+			Codec.intRange(1, 4).fieldOf("item").forGetter(Reward::item),
+			Codec.intRange(1, 3).fieldOf("count").forGetter(Reward::count)
+	).apply(i, Reward::new));
 
-		private Entry claim() {
-			return new Entry(kind, target, required, progress, creditReward, techReward,
-					expReward, true);
+	public record Entry(int id, long instance, int stars, int required, int progress, Reward pay,
+			boolean claimed, boolean accepted, Optional<Visit> visit) {
+		static final Codec<Entry> CODEC = RecordCodecBuilder.<Entry>create(i -> i.group(
+				Codec.INT.fieldOf("id").forGetter(Entry::id),
+				Codec.LONG.fieldOf("instance").forGetter(Entry::instance),
+				Codec.intRange(1, 3).fieldOf("stars").forGetter(Entry::stars),
+				Codec.intRange(1, Integer.MAX_VALUE).fieldOf("required").forGetter(Entry::required),
+				Codec.INT.fieldOf("progress").forGetter(Entry::progress),
+				PAY.fieldOf("pay").forGetter(Entry::pay),
+				Codec.BOOL.fieldOf("claimed").forGetter(Entry::claimed),
+				Codec.BOOL.fieldOf("accepted").forGetter(Entry::accepted),
+				Visit.CODEC.optionalFieldOf("visit").forGetter(Entry::visit)
+		).apply(i, Entry::new)).validate(e -> WorkstationRules.COMMISSION.jobs().containsKey(e.id)
+				&& e.progress >= 0 && e.progress <= e.required && (e.accepted || (!e.claimed && e.progress == 0))
+				? com.mojang.serialization.DataResult.success(e)
+				: com.mojang.serialization.DataResult.error(() -> "Invalid daily " + e.id));
+
+		public Kind kind() { return Kind.of(id); }
+		public long creditReward() { return pay.credits(); }
+		public long techReward() { return pay.tech(); }
+		public int expReward() { return pay.exp(); }
+		EquipmentQuality quality() {
+			return switch (pay.item()) {
+				case 1 -> EquipmentQuality.GOOD;
+				case 2 -> EquipmentQuality.VERY_GOOD;
+				case 3 -> EquipmentQuality.EPIC;
+				case 4 -> EquipmentQuality.FORGET;
+				default -> throw new IllegalArgumentException("Unknown reward pool " + pay.item());
+			};
 		}
+		boolean active() { return accepted && !claimed; }
+		String title() { return WorkstationRules.COMMISSION.jobs().get(id).name(); }
+		Entry select(boolean take) { return new Entry(id, instance, stars, required, 0, pay, false, take, visit.map(v -> new Visit(v.site(), 0, v.blocked()))); }
+		Entry withProgress(int value) { return new Entry(id, instance, stars, required, value, pay, claimed, accepted, visit); }
+		Entry visit(Visit v) { return new Entry(id, instance, stars, required, progress, pay, claimed, accepted, Optional.of(v)); }
+		Entry claim() { return new Entry(id, instance, stars, required, progress, pay, true, true, visit); }
+	}
+
+	static Entry offer(Job job, long seed, int stars) {
+		return new Entry(job.id(), seed, stars, job.required(), 0, job.reward(stars), false, false, Optional.empty());
 	}
 
 	public static final class State {
@@ -217,6 +137,12 @@ public final class CommissionBoard {
 		boolean dirty;
 		long version;
 		List<Entry> entries = new ArrayList<>();
+		final List<ItemStack> pending = new ArrayList<>();
+		final List<Site> known = new ArrayList<>();
+		final java.util.Map<Long, Integer> safeTicks = new java.util.HashMap<>();
+		boolean hasSites;
+		boolean newSites;
+		DailyTracker lastTracker;
 
 		static final Codec<State> CODEC = RecordCodecBuilder.create(instance -> instance.group(
 				Codec.LONG.optionalFieldOf("day", Long.MIN_VALUE).forGetter(state -> state.day),
@@ -227,11 +153,15 @@ public final class CommissionBoard {
 				Codec.intRange(ENTRIES, MAX_TASKS).fieldOf("limit").forGetter(state -> state.limit),
 				Codec.BOOL.fieldOf("announced").forGetter(state -> state.announced),
 				Entry.CODEC.listOf(0, MAX_OFFERS).optionalFieldOf("entries", List.of())
-						.forGetter(state -> List.copyOf(state.entries))
+						.forGetter(state -> List.copyOf(state.entries)),
+				ItemStack.CODEC.listOf(0, 108).optionalFieldOf("pending", List.of())
+						.forGetter(state -> List.copyOf(state.pending)),
+				Site.CODEC.listOf(0, CommissionSites.HISTORY).optionalFieldOf("sites", List.of())
+						.forGetter(state -> List.copyOf(state.known))
 		).apply(instance, State::fromCodec));
 
 		private static State fromCodec(long day, long revision, long dailyTechDay,
-				int techRank, int limit, boolean announced, List<Entry> entries) {
+				int techRank, int limit, boolean announced, List<Entry> entries, List<ItemStack> pending, List<Site> sites) {
 			State state = new State();
 			state.day = day;
 			state.revision = revision;
@@ -241,6 +171,10 @@ public final class CommissionBoard {
 			state.announced = announced;
 			state.dirty = true;
 			state.entries = new ArrayList<>(entries);
+			state.pending.addAll(pending);
+			state.known.addAll(sites);
+			state.hasSites = entries.stream().anyMatch(e -> e.visit.isPresent());
+			state.newSites = !sites.isEmpty();
 			return state;
 		}
 	}
@@ -260,6 +194,7 @@ public final class CommissionBoard {
 	 * player data is loaded.
 	 */
 	public static void init() {
+		CommissionSites.init();
 	}
 
 	/** Daily research is independent of induction. Do not create offers until the board unlocks. */
@@ -267,6 +202,7 @@ public final class CommissionBoard {
 		if (player == null || Profiles.get(player).quarantined()) return;
 		dev.g2xmc.player.CreditSpendReward.tryPending(player);
 		State state = rawState(player);
+		deliver(player, state);
 		long today = currentDay(player);
 		grantDailyTech(state, player, today);
 		if (!state.entries.isEmpty()) {
@@ -285,14 +221,25 @@ public final class CommissionBoard {
 	}
 
 	public static void onOpen(ServerPlayer player) {
-		State state = state(player);
+		State state = rawState(player);
+		CommissionSites.discover(player, state);
+		ensureDay(state, player, currentDay(player));
+		if (state.hasSites) CommissionSites.refresh(player, state);
+		if (state.newSites) {
+			int before = state.entries.size();
+			fill(state, state.entries, state.limit, player, seed(player, state.day, state.revision));
+			if (state.entries.size() != before) changed(state);
+			state.newSites = false;
+		}
+		deliver(player, state);
 		if (!state.announced) {
 			state.announced = true;
-			player.sendSystemMessage(Component.literal("今日委托 · 可完成 " + state.limit
+			player.sendSystemMessage(Component.literal("今日委托 · 候选 " + state.entries.size() + " 条，可完成 " + state.limit
 					+ " 条，已接进度跨日保留。完成自动发奖，第三条额外获得 " + BONUS + " 科研点。"));
 		}
 	}
 
+	public static int held(ServerPlayer player) { return rawState(player).pending.size(); }
 	public static int limit(ServerPlayer player) { return state(player).limit; }
 	public static long version(ServerPlayer player) { return state(player).version; }
 
@@ -309,7 +256,13 @@ public final class CommissionBoard {
 		if (player == null) {
 			return 0;
 		}
-		return state(player).entries.size() + 1;
+		return Math.max(REROLL_INDEX, state(player).entries.size()) + 1;
+	}
+
+	public static int units(ServerPlayer player, int index) {
+		var board = state(player);
+		int task = entryIndexFor(index, board.entries.size());
+		return task < 0 ? 0 : board.entries.get(task).progress;
 	}
 
 	/** Progress 0..100 for accepted tasks. Negative values represent unaccepted offers. */
@@ -331,19 +284,27 @@ public final class CommissionBoard {
 		int task = entryIndexFor(index, entries.size());
 		if (task < 0) return Component.empty();
 		Entry e = entries.get(task);
-		String what = e.kind.display() + (e.kind == Kind.KILL_TARGET ? "·" + e.targetDisplay() : "");
-		String brief = switch (e.kind) {
-			case KILL_ENEMY -> "击杀尸变体，按实际到账的信用点累计。";
-			case KILL_TARGET -> "只计指定类型的尸变体，普通生物不计。";
-			case ELITE -> "神印附近会出现精英。首领不计入。";
-			case LOOT_CREDITS -> "开启未搜刮的野外补给箱，按到账信用点累计。";
-			case DISASSEMBLE -> "在拆解机回收物品，按成功拆解的件数累计。";
-			case SELL -> "在狸猫市场出售物品，按实际成交件数累计。";
-		};
-		String rank = e.expReward >= Difficulty.HARD.exp ? "高" : e.expReward >= Difficulty.NORMAL.exp ? "中" : "低";
-		return Component.literal("每日委托 " + (task + 1) + "：" + e.title() + "\n" + rank + "难度\n"
-				+ what + "  " + e.progress + "/" + e.required + "\n" + brief + "\n"
-				+ e.creditReward + " 信用点   " + e.techReward + " 科研点   " + (long) e.expReward + " 经验");
+		String what = e.kind().display();
+		String rank = List.of("低", "中", "高").get(e.stars - 1);
+		String brief = e.active() && e.progress == e.required ? "待结算，检查余额、今日名额和背包空间。" : e.kind().brief;
+		if (e.visit.isPresent() && e.progress < e.required) {
+			var visit = e.visit.get();
+			if (visit.blocked()) brief = "原地点已失效。探索新地点可保留进度，也可免费放弃。";
+			else brief = CommissionSites.description(player, visit, e.kind()) + " · " + brief;
+		}
+		return Component.literal("每日委托 " + e.id + "：" + e.title() + "\n" + rank + "难度 · 等级 "
+				+ WorkstationRules.COMMISSION.jobs().get(e.id).level() + "\n"
+				+ what + "  " + e.progress + "/" + e.required + "\n" + brief + "\n" + rewards(e));
+	}
+
+	private static String rewards(Entry e) {
+		var parts = new ArrayList<String>();
+		if (e.creditReward() > 0) parts.add(e.creditReward() + " 信用点");
+		if (e.techReward() > 0) parts.add(e.techReward() + " 科研点");
+		if (e.expReward() > 0) parts.add(e.expReward() + " 经验");
+		if (e.pay.scrap() > 0) parts.add(e.pay.scrap() + " 原料");
+		parts.add(e.quality().display() + "装备 ×" + e.pay.count());
+		return String.join("   ", parts);
 	}
 
 	/** Only the menu submits choices. A payout cannot be requested by a client. */
@@ -355,12 +316,22 @@ public final class CommissionBoard {
 		if (task < 0) return false;
 		Entry e = state.entries.get(task);
 		if (e.claimed || e.progress >= e.required || (!e.accepted && !hasRoom(state))) return false;
-		state.entries.set(task, e.select(!e.accepted));
+		if (!e.accepted && e.visit.isPresent()) {
+			var v = e.visit.get();
+			if (v.blocked() || !CommissionSites.available(player.level(), v.site(), e.kind(), 0)) {
+				CommissionSites.refresh(player, state);
+				return false;
+			}
+		}
+		state.safeTicks.remove(e.instance);
+		if (e.visit.filter(Visit::blocked).isPresent()) state.entries.remove(task);
+		else state.entries.set(task, e.select(!e.accepted));
 		changed(state);
 		return true;
 	}
 
-	private static void changed(State state) {
+	static void changed(State state) {
+		state.hasSites = state.entries.stream().anyMatch(e -> e.visit.isPresent());
 		state.version++;
 		state.dirty = true;
 	}
@@ -369,12 +340,19 @@ public final class CommissionBoard {
 	 * see only their own proceeds. Coalesce progress and settlement into a single HUD update. */
 	public static void flush(ServerPlayer player) {
 		State state = player.getAttached(ATTACHMENT);
-		if (state == null || !state.dirty || Profiles.get(player).quarantined()) return;
+		if (state == null || Profiles.get(player).quarantined()) return;
+		CommissionSites.tick(player, state);
+		boolean retry = player.tickCount % 20 == 0;
+		if (retry && !state.pending.isEmpty()) deliver(player, state);
+		if (!state.dirty && !retry) return;
+		if (!state.dirty && (state.entries.isEmpty() || paid(state) >= state.limit
+				|| state.entries.stream().noneMatch(e -> e.active() && e.progress >= e.required))) return;
 		ensureDay(state, player, currentDay(player));
 		for (int i = 0; i < state.entries.size(); i++) {
 			Entry e = state.entries.get(i);
 			if (e.active() && e.progress >= e.required) apply(player, row(i));
 		}
+		if (!state.dirty) return;
 		state.dirty = false;
 		sendTracker(player, state);
 	}
@@ -384,13 +362,22 @@ public final class CommissionBoard {
 		if (!state.entries.isEmpty()) {
 			ensureDay(state, player, currentDay(player));
 			state.dirty = true;
+			state.lastTracker = null;
 		}
 	}
 
 	private static void sendTracker(ServerPlayer player, State state) {
-		var lines = state.entries.stream().filter(Entry::active).map(e -> e.title() + "  " + e.progress
-				+ "/" + e.required).toList();
-		dev.g2xmc.net.DailyTracker.send(player, state.limit, paid(state), lines);
+		var lines = state.entries.stream().filter(Entry::active).map(e -> {
+			var target = e.visit.filter(v -> !v.blocked() && e.progress < e.required).map(Visit::next);
+			String amount = e.visit.filter(Visit::blocked).isPresent() ? "地点已失效" :
+					e.progress == e.required ? "待结算" : e.progress + "/" + e.required;
+			return new DailyTracker.Line(e.title() + "  " + amount, target);
+		}).toList();
+		var tracker = new DailyTracker(state.limit, paid(state), lines);
+		if (!tracker.equals(state.lastTracker)) {
+			DailyTracker.send(player, state.limit, tracker.paid(), lines);
+			state.lastTracker = tracker;
+		}
 	}
 
 	public static int row(int task) { return task < ENTRIES ? task : task + 1; }
@@ -446,104 +433,72 @@ public final class CommissionBoard {
 				|| entry.techReward() > Long.MAX_VALUE - profile.tech - bonus) {
 			return false;
 		}
+		if (entry.pay.scrap() > Long.MAX_VALUE - profile.scrap
+				|| !Double.isFinite(profile.current().exp + entry.expReward())
+				|| state.pending.size() + entry.pay.count() > 108) return false;
+		var goods = new ArrayList<ItemStack>();
+		for (int i = 0; i < entry.pay.count(); i++) {
+			var stack = GearLoot.dailyReward(entry.quality(), entry.instance + i * 0x9E3779B97F4A7C15L);
+			if (stack.isEmpty()) return false;
+			goods.add(stack);
+		}
+		// Seal before awarding experience. Level-up callbacks can synchronously revisit the board.
 		state.entries.set(entryIndex, entry.claim());
+		state.pending.addAll(goods);
+		Economy.add(profile, EconomyRules.Currency.SCRAP, entry.pay.scrap());
 		Economy.add(profile, EconomyRules.Currency.CREDITS, entry.creditReward());
 		changed(state);
 		Economy.add(profile, EconomyRules.Currency.TECH, entry.techReward() + bonus);
+		deliver(player, state);
 		Progression.awardExp(player, entry.expReward());
-		player.sendSystemMessage(Component.literal("委托完成 · " + entry.title() + "   +" + entry.creditReward()
-				+ " 信用点   +" + entry.techReward() + " 科研点   +" + (long) entry.expReward() + " 经验"
-				+ (bonus == 0 ? "" : "   今日第三条 +" + bonus + " 科研点")));
+		player.sendSystemMessage(Component.literal("委托完成 · " + entry.title() + "   " + rewards(entry)
+				+ (bonus == 0 ? "" : "   今日第三条 +" + bonus + " 科研点")
+				+ (state.pending.isEmpty() ? "" : "   背包已满，暂存 " + state.pending.size() + " 件")));
 		return true;
 	}
 
-	/**
-	 * Reports actual gameplay amounts for KILL_ENEMY (credits obtained from
-	 * necromorph kills), LOOT_CREDITS (credits obtained from field supply chests),
-	 * DISASSEMBLE (successfully dismantled count) and SELL (successfully sold count).
-	 * KILL_TARGET and ELITE are accepted only through {@link #onKill}.
-	 */
-	public static void progress(ServerPlayer player, Kind kind, int amount) {
-		if (player == null || kind == null || amount <= 0) {
-			return;
-		}
-		if (kind == Kind.KILL_TARGET || kind == Kind.ELITE) {
-			return;
-		}
-		if (rawState(player).entries.isEmpty()) return;
-		State state = state(player);
-		if (paid(state) >= state.limit) return;
-		for (int i = 0; i < state.entries.size(); i++) {
-			Entry entry = state.entries.get(i);
-			if (!entry.active() || entry.kind() != kind || entry.progress() >= entry.required()) {
-				continue;
-			}
-			int next = (int) Math.min((long) entry.required(), (long) entry.progress() + amount);
-			state.entries.set(i, entry.withProgress(next));
-			changed(state);
+	private static void deliver(ServerPlayer player, State state) {
+		// Each rolled equipment stack is unique. Creative Inventory.add can silently void overflow.
+		while (!state.pending.isEmpty()) {
+			int slot = player.getInventory().getFreeSlot();
+			if (slot < 0) break;
+			player.getInventory().setItem(slot, state.pending.getFirst());
+			state.pending.removeFirst();
+			state.version++;
 		}
 	}
 
-	/**
-	 * Reports one dead necromorph. Only KILL_TARGET and ELITE entries advance.
-	 * ELITE excludes bosses and counts only the double-health elite variant.
-	 */
+	/** Only call from committed trade receipts. Kills and field actions use their own verified events. */
+	public static void progress(ServerPlayer player, Kind kind, long credited) {
+		if (kind == Kind.SELL || kind == Kind.DISASSEMBLE) recordProgress(player, kind, credited);
+	}
+
 	public static void onKill(ServerPlayer player, LivingEntity entity) {
-		if (player == null || entity == null || !(entity instanceof NecromorphMob)) {
-			return;
-		}
-		if (!(entity instanceof Mob mob)) {
-			return;
-		}
-		String target = targetOf(entity);
-		boolean elite = Necromorphs.isElite(mob) && !Necromorphs.isBoss(mob);
-		if (target == null && !elite) {
-			return;
-		}
-		if (!rawState(player).entries.isEmpty()) recordKill(state(player), target, elite);
+		if (!(entity instanceof NecromorphMob) || !(entity instanceof Mob mob) || mob.isAlive()) return;
+		var type = mob.getType();
+		if (type == G2Entities.NECROMORPH) onKillEvent(player, Variant.MELEE);
+		else if (type == G2Entities.NECROMORPH_SKELETON) onKillEvent(player, Variant.RANGED);
+		else if (type == G2Entities.NECROMORPH_CREEPER) onKillEvent(player, Variant.BOMBER);
+		else if (type == G2Entities.NECROMORPH_SPIDER) onKillEvent(player, Variant.LEAPER);
+		else if (type == G2Entities.NECROMORPH_ENDERMAN) onKillEvent(player, Variant.STALKER);
+		else if (type == G2Entities.NECROMORPH_BRUTE) onKillEvent(player, Variant.BRUTE);
 	}
 
-	static void onKillEvent(ServerPlayer player, String target, boolean elite) {
-		if (player == null) {
-			return;
-		}
-		Target parsed = Target.byName(target);
-		String safeTarget = parsed == null ? null : parsed.name();
-		if (safeTarget == null && !elite) {
-			return;
-		}
-		recordKill(state(player), safeTarget, elite);
+	static void onKillEvent(ServerPlayer player, Variant variant) {
+		if (variant != null && WorkstationRules.COMMISSION.hunt().contains(variant)) recordProgress(player, Kind.HUNT, 1);
 	}
 
-	private static void recordKill(State state, String target, boolean elite) {
-		if (paid(state) >= state.limit) return;
+	private static void recordProgress(ServerPlayer player, Kind kind, long amount) {
+		if (player == null || amount <= 0 || Profiles.get(player).quarantined()) return;
+		State state = player.getAttached(ATTACHMENT);
+		if (state == null || state.entries.isEmpty()) return;
+		ensureDay(state, player, currentDay(player));
 		for (int i = 0; i < state.entries.size(); i++) {
-			Entry entry = state.entries.get(i);
-			if (!entry.active() || entry.progress() >= entry.required()) {
-				continue;
-			}
-			boolean anyTarget = entry.target().isEmpty() || Target.byName(entry.target()) == null;
-			boolean targetHit = target != null && entry.kind() == Kind.KILL_TARGET
-					&& (anyTarget || entry.target().equals(target));
-			boolean eliteHit = elite && entry.kind() == Kind.ELITE;
-			if (!targetHit && !eliteHit) {
-				continue;
-			}
-			int next = (int) Math.min((long) entry.required(), (long) entry.progress() + 1L);
-			state.entries.set(i, entry.withProgress(next));
+			Entry e = state.entries.get(i);
+			if (!e.active() || e.kind() != kind || e.progress >= e.required) continue;
+			state.entries.set(i, e.withProgress(Job.advance(e.progress, e.required, amount)));
 			changed(state);
 		}
-	}
-
-	private static String targetOf(LivingEntity entity) {
-		var type = entity.getType();
-		if (type == G2Entities.NECROMORPH_BRUTE) return Target.BRUTE.name();
-		if (type == G2Entities.NECROMORPH) return Target.ZOMBIE.name();
-		if (type == G2Entities.NECROMORPH_SKELETON) return Target.SKELETON.name();
-		if (type == G2Entities.NECROMORPH_SPIDER) return Target.SPIDER.name();
-		if (type == G2Entities.NECROMORPH_CREEPER) return Target.CREEPER.name();
-		if (type == G2Entities.NECROMORPH_ENDERMAN) return Target.ENDERMAN.name();
-		return null;
 	}
 
 	static State state(ServerPlayer player) {
@@ -565,7 +520,7 @@ public final class CommissionBoard {
 			state.revision = 0L;
 			state.announced = false;
 			state.entries.removeIf(e -> !e.active());
-			fill(state.entries, state.limit, player, seed(player, today, 0));
+			fill(state, state.entries, state.limit, player, seed(player, today, 0));
 			changed(state);
 			return true;
 		}
@@ -617,64 +572,57 @@ public final class CommissionBoard {
 		if (limit <= state.limit) return;
 		state.limit = limit;
 		// Grow the pool without changing any already quoted task or receipt.
-		fill(state.entries, state.limit, player, seed(player, day, revision) ^ 0xD1B54A32D192ED03L);
+		fill(state, state.entries, state.limit, player, seed(player, day, revision) ^ 0xD1B54A32D192ED03L);
 		changed(state);
 	}
 
 	private static List<Entry> replacement(State state, ServerPlayer player) {
-		var original = new java.util.HashSet<>(state.entries);
 		Random random = new Random(seed(player, state.day, state.revision + 1));
 		for (int attempt = 0; attempt < 8; attempt++) {
 			var next = new ArrayList<>(state.entries);
 			next.replaceAll(e -> e.accepted ? e : null);
-			fill(next, state.limit, player, random.nextLong());
-			if (!original.equals(new java.util.HashSet<>(next))) return next;
+			fill(state, next, state.limit, player, random.nextLong());
+			if (next.stream().anyMatch(n -> state.entries.stream().noneMatch(e -> same(e, n)))) return next;
 		}
 		return null;
 	}
 
-	/** Original pool gates 4201/4301 and 480x/490x. No unavailable faction or boss jobs.
-	 * Fill the remaining choice slots with a second, distinct quantity per kind. */
-	private static void fill(List<Entry> entries, int limit, ServerPlayer player, long seed) {
-		int level = Profiles.get(player).current().level;
-		int count = Math.max(MAX_TASKS, limit + 2);
-		while (entries.size() < count) entries.add(null);
-		Random random = new Random(seed);
-		for (int i = 0; i < entries.size(); i++) {
-			if (entries.get(i) != null) continue;
-			List<Kind> fresh = new ArrayList<>(), extra = new ArrayList<>();
-			for (Kind kind : Kind.values()) {
-				if ((kind == Kind.KILL_TARGET && level < 20) || (kind == Kind.ELITE && level < 30)) continue;
-				long used = entries.stream().filter(e -> e != null && e.kind == kind).count();
-				if (used == 0) fresh.add(kind);
-				if (used == 1) extra.add(kind);
-			}
-			var choices = fresh.isEmpty() ? extra : fresh;
-			Kind kind = choices.get(random.nextInt(choices.size()));
-			Entry prior = entries.stream().filter(e -> e != null && e.kind == kind).findFirst().orElse(null);
-			entries.set(i, offer(kind, prior, level, random));
-		}
+	private static boolean same(Entry a, Entry b) {
+		return a.id == b.id && a.visit.map(v -> v.site().origin()).equals(b.visit.map(v -> v.site().origin()));
 	}
 
-	private static Entry offer(Kind kind, Entry prior, int level, Random random) {
-		var rules = WorkstationRules.COMMISSION;
-		Difficulty tier = switch (kind) {
-			case KILL_TARGET -> Difficulty.NORMAL;
-			case ELITE -> Difficulty.HARD;
-			case LOOT_CREDITS, KILL_ENEMY -> Difficulty.SIMPLE;
-			case SELL, DISASSEMBLE -> Difficulty.values()[random.nextInt(level >= 30 ? 3 : level >= 15 ? 2 : 1)];
-		};
-		int amount = switch (kind) {
-			case ELITE -> rules.eliteKills();
-			case KILL_TARGET -> rules.targetKills();
-			case LOOT_CREDITS -> rules.lootCredits();
-			case KILL_ENEMY -> rules.enemyCredits();
-			default -> tier.required;
-		};
-		int factor = prior != null && prior.required == amount ? 2 : 1;
-		String target = kind == Kind.KILL_TARGET ? Target.roll(random.nextLong()).name() : "";
-		return new Entry(kind, target, (int) Math.min(Integer.MAX_VALUE, (long) amount * factor), 0,
-				tier.credits * factor, tier.tech * factor, tier.exp * factor, false, false);
+	private static void fill(State state, List<Entry> entries, int limit, ServerPlayer player, long seed) {
+		int level = Profiles.get(player).current().level;
+		int count = Math.max(MAX_TASKS, limit + 2);
+		Random random = new Random(seed);
+		var pool = new ArrayList<Entry>();
+		for (var job : WorkstationRules.COMMISSION.jobs().values()) {
+			if (level < job.level()) continue;
+			if (job.id() >= 4500) {
+				pool.add(offer(job, random.nextLong(), job.stars()));
+				continue;
+			}
+			// MC has no fixed G2 region rating. Use the same level bands as the trade and hunt contracts.
+			int tier = Math.max(job.stars(), level >= 30 ? 3 : level >= 15 ? 2 : 1);
+			for (var site : CommissionSites.candidates(player, state, Kind.of(job.id()))) {
+				pool.add(offer(job, random.nextLong(), tier).visit(new Visit(site, 0, false)));
+			}
+		}
+		pool.removeIf(e -> entries.stream().anyMatch(other -> other != null && same(e, other)));
+		java.util.Collections.shuffle(pool, random);
+		var kinds = java.util.EnumSet.noneOf(Kind.class);
+		for (Entry e : entries) if (e != null) kinds.add(e.kind());
+		for (int i = 0; i < count && !pool.isEmpty(); i++) {
+			if (i < entries.size() && entries.get(i) != null) continue;
+			var selected = pool.stream().filter(e -> !kinds.contains(e.kind())).findFirst().orElseGet(() ->
+					pool.stream().filter(e -> entries.stream().noneMatch(old -> old != null && old.id == e.id))
+							.findFirst().orElse(pool.getFirst()));
+			pool.remove(selected);
+			kinds.add(selected.kind());
+			if (i == entries.size()) entries.add(selected);
+			else entries.set(i, selected);
+		}
+		entries.removeIf(java.util.Objects::isNull);
 	}
 
 	private static long seed(ServerPlayer player, long day, long revision) {

@@ -86,6 +86,7 @@ public final class WorkstationMenu extends AbstractContainerMenu {
 	private final DataSlot responseSlot = addDataSlot(DataSlot.standalone());
 	private final DataSlot quoteRevisionSlot = addDataSlot(DataSlot.standalone());
 	private final SimpleContainerData tasks = new SimpleContainerData(CommissionBoard.MAX_OFFERS + 1);
+	private final DataSlot heldRewards = addDataSlot(DataSlot.standalone());
 	private final DataSlot dailyLimit = addDataSlot(DataSlot.standalone());
 	private final DataSlot paidCount = addDataSlot(DataSlot.standalone());
 	private long boardVersion;
@@ -185,6 +186,7 @@ public final class WorkstationMenu extends AbstractContainerMenu {
 		boolean daily = kind == BOARD && Induction.complete(owner);
 		if (daily) {
 			CommissionBoard.onOpen(owner);
+			heldRewards.set(CommissionBoard.held(owner));
 			dailyLimit.set(CommissionBoard.limit(owner));
 			paidCount.set(CommissionBoard.paid(owner));
 			boardVersion = CommissionBoard.version(owner);
@@ -309,6 +311,7 @@ public final class WorkstationMenu extends AbstractContainerMenu {
 	}
 
 	public int stationKind() { return kindSlot.get() - 1; }
+	public int heldRewards() { return heldRewards.get(); }
 	public int dailyLimit() { return dailyLimit.get(); }
 	public int paidCount() { return paidCount.get(); }
 

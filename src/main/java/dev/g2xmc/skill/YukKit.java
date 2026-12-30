@@ -217,19 +217,23 @@ public final class YukKit {
 	}
 
 	public static boolean fire(ServerPlayer player) {
+		return fire(player, 0);
+	}
+
+	public static boolean fire(ServerPlayer player, int shoulder) {
 		if (!shooting(player)) {
 			return false;
 		}
 		int rank = KitTools.rank(player);
 		float amount = KitTools.damage(player, tune("ultimate.base_damage", 200.0), true);
 		Vec3 eye = player.getEyePosition();
-		Vec3 look = player.getLookAngle();
+		Vec3 look = dev.g2xmc.combat.Hitscan.shotDirection(player, shoulder);
 		double range = clearRange(player, eye, look, Math.max(0.0, tune("ultimate.range", 100.0)), amount);
 		double width = Math.max(0.1, tune("ultimate.width", 1.5));
 		List<LivingEntity> targets = KitTools.enemies(player,
 				eye.add(look.scale(range * 0.5)), range * 0.5 + width);
 		for (LivingEntity target : targets) {
-			if (!onBeam(player, eye, look, target, range, width)) {
+			if (!onBeam(eye, look, target, range, width)) {
 				continue;
 			}
 			if (rank >= 3) {
@@ -468,7 +472,7 @@ public final class YukKit {
 		List<LivingEntity> targets = KitTools.enemies(player,
 				eye.add(look.scale(range * 0.5)), range * 0.5 + width);
 		for (LivingEntity target : targets) {
-			if (onBeam(player, eye, look, target, range, width)) {
+			if (onBeam(eye, look, target, range, width)) {
 				KitTools.hit(player, target, amount, DamageKind.MAGIC);
 			}
 		}
@@ -579,7 +583,7 @@ public final class YukKit {
 		}
 	}
 
-	private static boolean onBeam(ServerPlayer player, Vec3 eye, Vec3 look, LivingEntity target,
+	static boolean onBeam(Vec3 eye, Vec3 look, LivingEntity target,
 			double range, double width) {
 		Vec3 center = target.getBoundingBox().getCenter();
 		Vec3 relative = center.subtract(eye);

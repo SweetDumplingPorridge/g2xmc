@@ -16,7 +16,7 @@ import org.junit.jupiter.api.Test;
 final class GuideContentsTest {
 	@Test
 	void chapterIdsAreUniqueAndStartWithOnboarding() {
-		assertEquals(11, GuideContents.CHAPTERS.size());
+		assertEquals(13, GuideContents.CHAPTERS.size());
 		var ids = new HashSet<String>();
 		for (var chapter : GuideContents.CHAPTERS) {
 			assertTrue(chapter.id().matches("[a-z][a-z_]*"), chapter.id());

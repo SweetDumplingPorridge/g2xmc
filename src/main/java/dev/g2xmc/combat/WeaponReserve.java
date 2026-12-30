@@ -82,16 +82,14 @@ public final class WeaponReserve {
 		if (!(player instanceof ServerPlayer serverPlayer)) {
 			return baseCapacity(def, gun);
 		}
-		int held = active(gun) == AmmoKind.DEF ? dev.g2xmc.player.Profiles.get(serverPlayer).loadout.committed(def.id()) : 0;
-		return Math.max(0, AttachmentEffects.reserveCapacity(serverPlayer, baseCapacity(def, gun), def.id()) - held);
+		return Math.max(0, AttachmentEffects.reserveCapacity(serverPlayer, baseCapacity(def, gun), def.id()));
 	}
 
 	public static int capacity(Player player, WeaponDefinition def) {
 		if (!(player instanceof ServerPlayer serverPlayer)) {
 			return capacity(def);
 		}
-		return Math.max(0, AttachmentEffects.reserveCapacity(serverPlayer, capacity(def), def.id())
-				- dev.g2xmc.player.Profiles.get(serverPlayer).loadout.committed(def.id()));
+		return Math.max(0, AttachmentEffects.reserveCapacity(serverPlayer, capacity(def), def.id()));
 	}
 
 	private static int baseCapacity(WeaponDefinition def, GunState gun) {

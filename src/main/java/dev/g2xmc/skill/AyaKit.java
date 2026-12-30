@@ -205,10 +205,13 @@ public final class AyaKit {
 	}
 
 	static double windOriginalDamage(ServerPlayer player) {
+		return windOriginalDamage(KitTools.stat(player, "dex") + KitTools.stat(player, "agi"));
+	}
+
+	static double windOriginalDamage(int stats) {
 		double base = tune("q.damage_base", 450.0);
 		double perStat = tune("q.damage_per_stat", 7.5);
-		return Math.max(0.0, base + perStat
-				* (KitTools.stat(player, "dex") + KitTools.stat(player, "agi")));
+		return Math.max(0.0, base + perStat * stats);
 	}
 
 	/** Fall damage may run before the end-of-tick landing check. Consume the cue once. */
@@ -348,6 +351,10 @@ public final class AyaKit {
 	}
 
 	public static boolean camera(ServerPlayer player, boolean doubleExposure) {
+		return camera(player, doubleExposure, 0);
+	}
+
+	public static boolean camera(ServerPlayer player, boolean doubleExposure, int shoulder) {
 		if (!KitTools.is(player, "aya")) {
 			return false;
 		}
@@ -365,7 +372,7 @@ public final class AyaKit {
 			return false;
 		}
 		int rank = rank(player);
-		int kills = photo(player, inUltimate, rank, doubleExposure);
+		int kills = photo(player, inUltimate, rank, doubleExposure, dev.g2xmc.combat.Hitscan.shotDirection(player, shoulder));
 		state.photoNextAt = now + Math.max(1, ticks("camera.interval", 3.0));
 		if (!inUltimate) {
 			int reduction = killCooldownReductionTicks(kills, false, rank);
@@ -385,10 +392,13 @@ public final class AyaKit {
 	}
 
 	static double cameraOriginalDamage(ServerPlayer player, int rank) {
+		return cameraOriginalDamage(KitTools.stat(player, "dex") + KitTools.stat(player, "agi"),rank);
+	}
+
+	static double cameraOriginalDamage(int stats, int rank) {
 		double base = tune("camera.damage", 400.0);
 		if (rank >= 3) {
-			base += tune("g.rank3_per_stat", 4.0)
-					* (KitTools.stat(player, "dex") + KitTools.stat(player, "agi"));
+			base += tune("g.rank3_per_stat", 4.0) * stats;
 		}
 		return Math.max(0.0, base);
 	}
@@ -405,7 +415,7 @@ public final class AyaKit {
 		return Math.cos(Math.toRadians(Math.toDegrees(Math.acos(baseCos)) * angleScale));
 	}
 
-	private static int photo(ServerPlayer player, boolean ultimate, int rank, boolean doubleExposure) {
+	private static int photo(ServerPlayer player, boolean ultimate, int rank, boolean doubleExposure, Vec3 look) {
 		ServerLevel level = serverLevel(player);
 		if (level == null) {
 			return 0;
@@ -423,7 +433,7 @@ public final class AyaKit {
 			if (target == player || !target.isAlive()) {
 				continue;
 			}
-			if (!KitTools.front(player, target, minCos)) {
+			if (look.dot(target.getEyePosition().subtract(player.getEyePosition()).normalize()) < minCos) {
 				continue;
 			}
 			if (!KitTools.hit(player, target, amount, DamageKind.MAGIC)) {
@@ -437,7 +447,7 @@ public final class AyaKit {
 				awardResearch(player);
 			}
 		}
-		flash(player, level);
+		flash(player, level, look);
 		return kills;
 	}
 
@@ -448,9 +458,8 @@ public final class AyaKit {
 		}
 	}
 
-	private static void flash(ServerPlayer player, ServerLevel level) {
+	private static void flash(ServerPlayer player, ServerLevel level, Vec3 look) {
 		Vec3 eye = player.getEyePosition();
-		Vec3 look = player.getLookAngle();
 		Vec3 at = eye.add(look.scale(2.0));
 		level.sendParticles(ParticleTypes.END_ROD, at.x, at.y, at.z,
 				16, 0.35, 0.35, 0.35, 0.02);
@@ -701,7 +710,7 @@ public final class AyaKit {
 	}
 
 	// Two thin spirals follow only the unblocked segment. Vanilla small gusts fade in 12–15 ticks.
-	private static void windTrail(ServerLevel level, Vec3 start, Vec3 moved, Vec3 axis, int segment) {
+	static void windTrail(ServerLevel level, Vec3 start, Vec3 moved, Vec3 axis, int segment) {
 		for (int i = 0; i < 3; i++) {
 			double fraction = (i + .5) / 3;
 			Vec3 center = start.add(moved.scale(fraction)).add(0, .92, 0);

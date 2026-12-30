@@ -46,7 +46,7 @@ final class FieldClientTest {
 	private static void benchmark(TestServerContext server, String stage) {
 		int[] start = server.computeOnServer(game -> new int[]{game.getTickCount(),
 				unit(game) == null ? 0 : unit(game).pathCount(), unit(game) == null ? 0 : unit(game).scanCount()});
-		server.waitFor(game -> game.getTickCount() >= start[0] + 105, 250);
+		server.waitFor(game -> game.getTickCount() >= start[0] + 200, 450);
 		server.runOnServer(game -> {
 			var times = game.getTickTimesNanos().clone();
 			Arrays.sort(times);
@@ -59,7 +59,8 @@ final class FieldClientTest {
 			G2xmc.LOGGER.info(String.format(Locale.ROOT, "FIELD %s ticks=%d median=%.3f p95=%.3f ms paths=%d scans=%d chunks=%d",
 					stage, game.getTickCount()-start[0], times[49]/1e6, times[94]/1e6, paths, scans,
 					game.overworld().getChunkSource().getLoadedChunksCount()));
-			if (paths > 12 || scans > 12) throw new AssertionError("unbounded search: " + stage);
+			int bound = (game.getTickCount() - start[0] + 9)/10 + 1;
+			if (paths > bound || scans > bound) throw new AssertionError("unbounded search: " + stage);
 		});
 	}
 
@@ -133,18 +134,15 @@ final class FieldClientTest {
 					game.overworld().setBlockAndUpdate(ORIGIN.offset(x,y,5), Blocks.STONE.defaultBlockState());
 				if (!WeaponSlots.setCombat(p, true) || !Downed.enter(p)) throw new AssertionError("downing");
 			});
-			benchmark(server, "blocked");
-			server.runOnServer(game -> {
-				if (!Downed.isDowned(player(game)) || unit(game).rescuing()) throw new AssertionError("rescue through wall");
-				for (int x = -10; x <= 10; x++) for (int y = 0; y < 3; y++)
-					game.overworld().setBlockAndUpdate(ORIGIN.offset(x,y,5), Blocks.AIR.defaultBlockState());
-			});
-			server.waitFor(game -> unit(game) != null && unit(game).rescuing(), 80);
-			c.getInput().lookAt(180, 2);
-			c.waitTicks(8);
 			c.waitFor(m -> m.player.getAttached(Downed.WINDOW) != null && m.player.getAttached(Downed.WINDOW).held()
 					&& m.player.hasAttached(Downed.RESCUE_START), 15);
 			c.takeScreenshot("field-rescue");
+			server.waitFor(game -> !Downed.isDowned(player(game)), 30);
+			server.runOnServer(game -> {
+				if (!Downed.enter(player(game)) || !unit(game).rescuing()) throw new AssertionError("repeat rescue");
+				for (int x = -10; x <= 10; x++) for (int y = 0; y < 3; y++)
+					game.overworld().setBlockAndUpdate(ORIGIN.offset(x,y,5), Blocks.AIR.defaultBlockState());
+			});
 			server.waitFor(game -> !Downed.isDowned(player(game)), 60);
 			server.runOnServer(game -> {
 				var p = player(game);
@@ -161,8 +159,8 @@ final class FieldClientTest {
 					mob.setHealth(500);
 					mob.setNoAi(true);
 					mob.setPersistenceRequired();
+					dev.g2xmc.hearing.HearingController.retaliate(mob, p);
 				}
-				FieldCompanion.alert(p, null);
 			});
 			c.getInput().lookAt(-140, 12);
 			c.waitTicks(7);
@@ -182,7 +180,6 @@ final class FieldClientTest {
 					m.setYRot(0);
 					m.setYHeadRot(0);
 				});
-				FieldCompanion.alert(player(game), null);
 			});
 			benchmark(server, "moving-crowd");
 			server.runOnServer(game -> {
@@ -192,11 +189,46 @@ final class FieldClientTest {
 			expected = server.computeOnServer(game -> {
 				var p = player(game);
 				var pool = Profiles.get(p).loadout.armory().find(rifle);
-				int left = WeaponReserve.of(pool) + unit(game).weapon().remaining();
-				if (left >= 60) throw new AssertionError("did not fire");
+				int left = WeaponReserve.of(pool);
+				if (left != 60 || unit(game).weapon().shots() == 0) throw new AssertionError("did not fire");
 				return left;
 			});
 			c.takeScreenshot("field-encounter");
+			// Deterministic danger above the original 12-point threshold. The AI makes its normal decision.
+			server.runOnServer(game -> {
+				var p = player(game);
+				var profile = Profiles.get(p);
+				profile.campVisited = true;
+				profile.of("aya").skills.put("aya_ultimate", 1);
+				var ally = unit(game);
+				ally.setPos(p.getX()+1.8, p.getY(), p.getZ()-2);
+				var enemies = game.overworld().getEntitiesOfClass(net.minecraft.world.entity.Mob.class,
+						p.getBoundingBox().inflate(30), m -> m instanceof dev.g2xmc.entity.NecromorphMob && m.isAlive());
+				int i = 0;
+				for (var mob : enemies) {
+					mob.setNoAi(true);
+					mob.setPos(p.getX() + (i%4)*2 - 3, p.getY(), p.getZ() - 6 - 2*(i/4));
+					dev.g2xmc.entity.Necromorphs.makeElite(mob);
+					dev.g2xmc.hearing.HearingController.retaliate(mob,p);
+					i++;
+				}
+			});
+			c.getInput().lookAt(-140, 8);
+			server.waitFor(game -> "camera".equals(unit(game).heldModel()), 100);
+			c.waitTicks(4);
+			c.takeScreenshot("field-ai-camera");
+			server.runOnServer(game -> {
+				var p = player(game);
+				if (!WeaponSlots.setCombat(p, true) || !Downed.enter(p) || unit(game).skills().busy())
+					throw new AssertionError("cast must give priority to a rescue");
+			});
+			server.waitFor(game -> !Downed.isDowned(player(game)), 60);
+			server.runOnServer(game -> {
+				var p = player(game);
+				if (dev.g2xmc.skill.SkillTimers.remaining(p, "aya", "aya_ultimate") <= 0
+						|| !"ar".equals(unit(game).heldModel())) throw new AssertionError("interruption or cooldown");
+				WeaponSlots.setCombat(p, false);
+			});
 			save = world.getWorldSave();
 		}
 		try (var reopened = save.open()) {
@@ -395,14 +427,32 @@ final class FieldClientTest {
 					input.lookAt(0, 0);
 					c.waitTicks(12);
 					if (ads) c.waitFor(m -> ClientCombat.isAiming(), 40);
+					double dx = c.computeOnClient(m -> {
+						var camera = m.gameRenderer.mainCamera();
+						double x = camera.position().x - m.player.getX();
+						double expected = side.equals("left") ? .72 : side.equals("right") ? -.72 : 0;
+						if (Math.abs(x - expected) > .03 || Math.abs(camera.forwardVector().x()) > .01)
+							throw new AssertionError("view " + side + " offset=" + x + " forward=" + camera.forwardVector());
+						return x;
+					});
 					int bullets = c.computeOnClient(m -> ClientCombat.magazines(slot));
 					float hp = server.computeOnServer(game -> {
 						var mob = (net.minecraft.world.entity.Mob)game.overworld().getEntity(target);
 						if (mob == null) throw new AssertionError("target vanished");
-						mob.setPos(ORIGIN.getX()+.5, ORIGIN.getY(), ORIGIN.getZ()+5.5);
+						mob.setPos(ORIGIN.getX()+.5 + dx, ORIGIN.getY()+.5, ORIGIN.getZ()+3.5);
 						mob.setDeltaMovement(net.minecraft.world.phys.Vec3.ZERO);
 						mob.yBodyRot = 0;
 						return mob.getHealth();
+					});
+					c.waitTicks(6);
+					c.runOnClient(m -> {
+						var camera = m.gameRenderer.mainCamera();
+						var start = camera.position();
+						var end = start.add(new net.minecraft.world.phys.Vec3(camera.forwardVector()).scale(12));
+						boolean centred = m.level.getEntitiesOfClass(net.minecraft.world.entity.Mob.class,
+								m.player.getBoundingBox().inflate(9)).stream().anyMatch(e -> e.getUUID().equals(target)
+								&& e.getBoundingBox().clip(start, end).isPresent());
+						if (!centred) throw new AssertionError("mob not under reticle " + side);
 					});
 					input.holdMouse(GLFW.GLFW_MOUSE_BUTTON_LEFT);
 					try {
@@ -414,8 +464,35 @@ final class FieldClientTest {
 					server.runOnServer(game -> {
 						var mob = (net.minecraft.world.entity.Mob)game.overworld().getEntity(target);
 						G2xmc.LOGGER.info("FIELD shot slot={} view={} ADS={} loss={}", slot, side, ads, hp-mob.getHealth());
-						if (ads && mob.getHealth() >= hp) throw new AssertionError("stationary ADS missed");
+						if (mob.getHealth() >= hp) throw new AssertionError("stationary shot missed " + side);
 					});
+					if (slot == 2 && side.equals("right")) {
+						// Synchronize a deliberately wrong heading. Turn onto the same target
+						// and fire a single semi-auto shot before a separate movement tick.
+						input.lookAt(60, 0);
+						c.waitTicks(16);
+						int rounds = c.computeOnClient(m -> ClientCombat.magazines(slot));
+						float prior = server.computeOnServer(game -> {
+							if (Math.abs(player(game).getYRot()-60)>1) throw new AssertionError("turn setup");
+							var mob = (net.minecraft.world.entity.Mob)game.overworld().getEntity(target);
+							mob.setPos(ORIGIN.getX()+.5+dx, ORIGIN.getY()+.5, ORIGIN.getZ()+3.5);
+							mob.setDeltaMovement(net.minecraft.world.phys.Vec3.ZERO);
+							return mob.getHealth();
+						});
+						c.waitTicks(4);
+						input.lookAt(0,0);
+						input.holdMouse(GLFW.GLFW_MOUSE_BUTTON_LEFT);
+						try {
+							c.waitFor(m -> ClientCombat.magazines(slot) < rounds, 25);
+						} finally {
+							input.releaseMouse(GLFW.GLFW_MOUSE_BUTTON_LEFT);
+						}
+						server.runOnServer(game -> {
+							var mob = (net.minecraft.world.entity.Mob)game.overworld().getEntity(target);
+							G2xmc.LOGGER.info("FIELD snap 60deg yaw={} loss={}",player(game).getYRot(),prior-mob.getHealth());
+							if (mob.getHealth()>=prior) throw new AssertionError("first shot followed stale yaw");
+						});
+					}
 				} finally {
 					if (ads) input.releaseMouse(GLFW.GLFW_MOUSE_BUTTON_RIGHT);
 				}

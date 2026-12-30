@@ -56,12 +56,12 @@ public final class MemberStationMenu extends AbstractContainerMenu {
 	private static final java.util.List<String> ROSTER = dev.g2xmc.character.Characters.ids().stream().sorted().toList();
 	private final DataSlot deployed = addDataSlot(DataSlot.standalone());
 	private final CompanionGun.Offer[] offers = new CompanionGun.Offer[ROSTER.size()];
-	private final DataSlot[] amounts = java.util.stream.IntStream.range(0, ROSTER.size() * 2)
+	private final DataSlot[] available = java.util.stream.IntStream.range(0, ROSTER.size())
 			.mapToObj(i -> addDataSlot(DataSlot.standalone())).toArray(DataSlot[]::new);
 
-	public int rounds(String id, int magazines) {
+	public boolean armed(String id) {
 		int index = ROSTER.indexOf(id);
-		return index < 0 || magazines == 0 ? 0 : amounts[index * 2 + (magazines == 3 ? 1 : 0)].get();
+		return index >= 0 && available[index].get() != 0;
 	}
 
 	private String actor;
@@ -69,7 +69,7 @@ public final class MemberStationMenu extends AbstractContainerMenu {
 	public boolean occupied() { return deployed.get() != 0; }
 	public boolean deployed(String id) { return occupied() && deployed.get() == ROSTER.indexOf(id) + 1; }
 
-	/** 0 = unarmed, 1/3 = magazine allowance, 4 = targeted recall. */
+	/** 0 = unarmed, 1 = borrow gun, 4 = targeted recall. */
 	public static int button(String id, int action) {
 		int index = ROSTER.indexOf(id);
 		return index < 0 ? -1 : action * ROSTER.size() + index;
@@ -90,10 +90,11 @@ public final class MemberStationMenu extends AbstractContainerMenu {
 				owner.sendOverlayMessage(Component.literal(unit == null ? "不能派遣当前角色" : "请先撤回随行队员"));
 				return false;
 			}
-			if (action != 0) {
+			if (action != 0 && action != 1) return false;
+			if (action == 1) {
 				var quoted = offers[ROSTER.indexOf(id)];
 				if (quoted == null || !quoted.equals(CompanionGun.preview(Profiles.get(owner), id))) {
-					owner.sendOverlayMessage(Component.literal("主武器或备弹已变化，请重新选择"));
+					owner.sendOverlayMessage(Component.literal("主武器已变化，请重新选择"));
 					actor = null;
 					broadcastChanges();
 					return false;
@@ -115,8 +116,7 @@ public final class MemberStationMenu extends AbstractContainerMenu {
 		for (int i = 0; i < ROSTER.size(); i++) {
 			var offer = CompanionGun.preview(Profiles.get(owner), ROSTER.get(i));
 			offers[i] = offer;
-			amounts[i * 2].set(offer == null ? 0 : offer.one());
-			amounts[i * 2 + 1].set(offer == null ? 0 : offer.three());
+			available[i].set(offer == null ? 0 : 1);
 		}
 		for (int i = 0; i < slots.size(); i++) getSlot(i).set(dev.g2xmc.equipment.GearMenu.worn(owner, i).copy());
 	}

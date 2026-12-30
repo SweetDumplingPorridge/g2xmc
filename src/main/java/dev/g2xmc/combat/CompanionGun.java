@@ -1,14 +1,10 @@
 package dev.g2xmc.combat;
 
-import java.util.Optional;
 import java.util.UUID;
 
 import dev.g2xmc.data.GameplayData;
 import dev.g2xmc.entity.FieldCompanion;
 import dev.g2xmc.equipment.WornGear;
-import dev.g2xmc.noise.NoiseBus;
-import dev.g2xmc.noise.NoiseEvent;
-import dev.g2xmc.noise.NoiseKind;
 import dev.g2xmc.player.CharacterState;
 import dev.g2xmc.player.EffectiveStats;
 import dev.g2xmc.player.PlayerProfile;
@@ -18,30 +14,31 @@ import dev.g2xmc.talent.TalentModifiers;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.LivingEntity;
 
-/** A lease on a real vault UUID. Remaining includes the clip, including while reloading. */
+/** A lease on a real vault UUID with a private, ephemeral magazine. */
 public final class CompanionGun {
 	private final WeaponLoadout rack;
 	private final GunState gun;
 	private final int capacity, reloadTicks;
 	private final double rateBase, rateGear;
-	private final double damage, spread, range, critChance, critDamage, noise;
-	private int remaining, magazine, ready;
+	private final double damage, spread, range, critChance, critDamage, ammoBonus;
+	private final CharacterState state;
+	private int shots, magazine, ready;
 	private boolean reloading;
 
-	public record Offer(UUID id, int one, int three) {}
+	public record Offer(UUID id, int capacity) {}
 
 	public static Offer preview(PlayerProfile profile, String id) {
-		var gun = candidate(profile, id, 3);
-		return gun == null ? null : new Offer(gun.id(), gun.magazine, gun.remaining);
+		var gun = candidate(profile, id);
+		return gun == null ? null : new Offer(gun.id(), gun.capacity);
 	}
 
-	public static CompanionGun issue(PlayerProfile profile, String id, int magazines) {
-		var gun = candidate(profile, id, magazines);
+	public static CompanionGun issue(PlayerProfile profile, String id) {
+		var gun = candidate(profile, id);
 		return gun != null && profile.loadout.issue(gun) ? gun : null;
 	}
 
-	private static CompanionGun candidate(PlayerProfile profile, String id, int magazines) {
-		if (magazines != 1 && magazines != 3 || profile.active.equals(id)) return null;
+	private static CompanionGun candidate(PlayerProfile profile, String id) {
+		if (profile.active.equals(id)) return null;
 		var state = profile.characters.get(id);
 		if (state == null || state.storedInventory().isEmpty()) return null;
 		var stored = state.storedInventory().get();
@@ -51,16 +48,16 @@ public final class CompanionGun {
 			if (ref.isEmpty() || rack.slotOf(ref.get()) >= 0) continue;
 			var gun = rack.armory().find(ref.get());
 			if (gun.isEmpty() || gun.definition() == null || WeaponReserve.unlimited(gun.definition(), slot)
-					|| WeaponSlots.refusal(slot, gun, GameplayData.character(id).sidearm()) != null
-					|| gun.reserve().count(AmmoKind.DEF) <= 0) continue;
-			return new CompanionGun(rack, gun, state, magazines);
+					|| WeaponSlots.refusal(slot, gun, GameplayData.character(id).sidearm()) != null) continue;
+			return new CompanionGun(rack, gun, state);
 		}
 		return null;
 	}
 
-	private CompanionGun(WeaponLoadout rack, GunState gun, CharacterState state, int magazines) {
+	private CompanionGun(WeaponLoadout rack, GunState gun, CharacterState state) {
 		this.rack = rack;
 		this.gun = gun;
+		this.state = state;
 		var gear = WornGear.reserve(state.storedInventory().orElseThrow().gear());
 		var stats = EffectiveStats.reserve(state, gear);
 		var mc = gun.definition().mc();
@@ -68,8 +65,7 @@ public final class CompanionGun {
 		capacity = Math.max(1, AttachmentEffects.gearCapacity(fx.magazineCapacity(mc.magazine()),
 				gear.raw().getOrDefault(AttachmentEffects.GEAR_MAGAZINE_CHANNEL, 0d)
 						+ TalentModifiers.effect(state, "S19_ammo_max_gain%")));
-		remaining = Math.min(gun.reserve().count(AmmoKind.DEF), Math.multiplyExact(capacity, magazines));
-		magazine = Math.min(remaining, capacity);
+		magazine = capacity;
 		rateBase = fx.fireRate();
 		rateGear = gear.raw().getOrDefault(AttachmentEffects.GEAR_FIRE_RATE_CHANNEL, 0d)
 				+ TalentModifiers.effect(state, "s11_shooting_delay_gain%");
@@ -84,12 +80,21 @@ public final class CompanionGun {
 				0, GameplayData.statCaps().critChance());
 		critDamage = Math.max(0, StatMath.channel(stats, StatChannel.CRIT_DAMAGE_PERCENT))
 				+ fx.critDamage() + TalentModifiers.effect(state, "s12_shooting_Crit_DMG_gain%");
-		noise = mc.noise() * fx.noiseScale();
+		ammoBonus = TalentModifiers.effect(state, "S_19_S_bullet_effect_gain%");
 	}
 
 	public UUID id() { return gun.id(); }
 	public String model() { return gun.model(); }
-	public int remaining() { return remaining; }
+	public int shots() { return shots; }
+	public CharacterState state() { return state; }
+	double ammoBonus() { return ammoBonus; }
+	public AmmoKind ammo() {
+		for (int i = 0; i < WeaponLoadout.GUN_SLOTS; i++) {
+			var carried = rack.get(i);
+			if (!carried.isEmpty() && model().equals(carried.model())) return WeaponReserve.active(carried);
+		}
+		return AmmoKind.DEF;
+	}
 	public int magazine() { return magazine; }
 	public boolean reloading() { return reloading; }
 	public void interruptReload() {
@@ -114,8 +119,8 @@ public final class CompanionGun {
 
 	public void release() { rack.release(this); }
 	boolean consume() {
-		if (remaining <= 0 || magazine <= 0 || !rack.onLoan(id())) return false;
-		remaining--;
+		if (magazine <= 0 || !rack.onLoan(id())) return false;
+		shots++;
 		magazine--;
 		return true;
 	}
@@ -123,7 +128,7 @@ public final class CompanionGun {
 	public boolean fire(ServerLevel level, FieldCompanion unit, LivingEntity target) {
 		var leader = unit.leader();
 		if (leader == null || unit.weapon() != this || unit.downed() || Downed.isDowned(leader)
-				|| unit.tickCount < ready || remaining == 0 || !rack.onLoan(id()) || !unit.canCover(target)) return false;
+				|| unit.tickCount < ready || !rack.onLoan(id()) || !unit.canCover(target)) return false;
 		if (magazine == 0) {
 			if (!reloading) {
 				reloading = true;
@@ -131,7 +136,7 @@ public final class CompanionGun {
 				WeaponSounds.reload(unit, model());
 				return false;
 			}
-			magazine = Math.min(remaining, capacity);
+			magazine = capacity;
 			reloading = false;
 		}
 		if (!Hitscan.cover(level, unit, target, this)) return false;
@@ -139,8 +144,6 @@ public final class CompanionGun {
 		double rate = AttachmentEffects.clampScale(rateBase * AttachmentEffects.gearScale(speed));
 		ready = unit.tickCount + Math.max(1, (int)Math.round(gun.definition().mc().fireRateTicks() / rate));
 		WeaponSounds.shot(unit, model());
-		NoiseBus.emit(level, NoiseEvent.of(level, NoiseKind.FIRE, unit.getEyePosition(),
-				Optional.of(leader.getUUID()), noise, gun.attachments().noiseMultiplier()));
 		return true;
 	}
 }

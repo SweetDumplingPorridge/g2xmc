@@ -168,7 +168,7 @@ final class MarkerClientTest {
 			for (int i = 0; i < CommissionBoard.size(p)-1; i++) {
 				int row = CommissionBoard.row(i);
 				String text = CommissionBoard.label(p, row).getString();
-				if ((text.contains("击杀指定") || text.contains("击杀精英")) && CommissionBoard.select(p, row)) {
+				if (text.contains("中大型尸变体") && CommissionBoard.select(p, row)) {
 					taken = true;
 					G2xmc.LOGGER.info("Marker route accepted {}", text);
 					break;

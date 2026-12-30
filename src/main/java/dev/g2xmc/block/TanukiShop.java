@@ -301,8 +301,9 @@ public final class TanukiShop {
 			inventory.setItem(sale.slot(), remaining.isEmpty()
 					? ItemStack.EMPTY : remaining);
 		}
-		Economy.add(profile, EconomyRules.Currency.CREDITS, total);
-		CommissionBoard.progress(player, CommissionBoard.Kind.SELL, sales.stream().mapToInt(Sale::count).sum());
+		long balanceBefore = profile.credits;
+		long credited = Economy.add(profile, EconomyRules.Currency.CREDITS, total) - balanceBefore;
+		CommissionBoard.progress(player, CommissionBoard.Kind.SELL, credited);
 		return true;
 	}
 
@@ -396,8 +397,9 @@ public final class TanukiShop {
 		remaining.shrink(1);
 		player.setItemSlot(EquipmentSlot.MAINHAND, remaining.isEmpty()
 				? ItemStack.EMPTY : remaining);
-		Economy.add(profile, EconomyRules.Currency.CREDITS, payout);
-		CommissionBoard.progress(player, CommissionBoard.Kind.SELL, 1);
+		long balanceBefore = profile.credits;
+		long credited = Economy.add(profile, EconomyRules.Currency.CREDITS, payout) - balanceBefore;
+		CommissionBoard.progress(player, CommissionBoard.Kind.SELL, credited);
 		return true;
 	}
 

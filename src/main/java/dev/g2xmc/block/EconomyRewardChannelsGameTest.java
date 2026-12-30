@@ -49,11 +49,11 @@ public final class EconomyRewardChannelsGameTest {
 		profile.credits = 0L;
 		CommissionBoard.State state = CommissionBoard.state(player);
 		state.entries = new ArrayList<>(List.of(
-				new CommissionBoard.Entry(CommissionBoard.Kind.KILL_ENEMY,
+				CommissionBoardGameTest.fixture(CommissionBoard.Kind.HUNT,
 						1, 1, 300L, 0L, 0.0, false),
-				new CommissionBoard.Entry(CommissionBoard.Kind.LOOT_CREDITS,
+				CommissionBoardGameTest.fixture(CommissionBoard.Kind.SURVEY,
 						1, 0, 0L, 0L, 0.0, false),
-				new CommissionBoard.Entry(CommissionBoard.Kind.SELL,
+				CommissionBoardGameTest.fixture(CommissionBoard.Kind.SELL,
 						1, 0, 0L, 0L, 0.0, false)));
 
 		long chosenSeed = 0L;

@@ -89,10 +89,21 @@ public final class GearLoot {
 		initialized = true;
 	}
 
-	/**
-	 * Deterministic loot roll for one cohort. Only {@code small}, {@code normal},
-	 * {@code big} and {@code chest} are accepted.
-	 */
+	/** A daily receipt fixes the item and all component rolls independently of later character changes. */
+	public static ItemStack dailyReward(EquipmentQuality quality, long seed) {
+		var ids = POLICY.equipmentByQuality().get(quality);
+		var random = new java.util.Random(seed);
+		int start = random.nextInt(ids.size());
+		for (int offset = 0; offset < ids.size(); offset++) {
+			var stack = GearFactory.create(ids.get((start + offset) % ids.size()), random.nextLong());
+			if (!stack.isEmpty() && !dev.g2xmc.player.RecallLoss.unique(stack)) {
+				quality.setOn(stack);
+				return stack;
+			}
+		}
+		return ItemStack.EMPTY;
+	}
+
 	public static List<ItemStack> roll(String cohort, int playerLevel, long seed) {
 		return roll(cohort, playerLevel, seed, 1.0);
 	}

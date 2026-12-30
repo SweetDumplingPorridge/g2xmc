@@ -32,7 +32,7 @@ public final class WeaponSounds {
 			return event;
 		}
 
-		public void play(ServerPlayer player) {
+		public void play(net.minecraft.world.entity.LivingEntity player) {
 			player.level().playSound(null, player.blockPosition(), event, SoundSource.PLAYERS, volume, 1f);
 		}
 	}

@@ -20,11 +20,11 @@ public final class CreditCommissionGameTest {
 	private static void installCommissions(ServerPlayer player, int required) {
 		CommissionBoard.State state = CommissionBoard.state(player);
 		state.entries = new ArrayList<>(List.of(
-				new CommissionBoard.Entry(CommissionBoard.Kind.KILL_ENEMY,
+				CommissionBoardGameTest.fixture(CommissionBoard.Kind.HUNT,
 						required, 0, 0L, 0L, 0.0, false),
-				new CommissionBoard.Entry(CommissionBoard.Kind.LOOT_CREDITS,
+				CommissionBoardGameTest.fixture(CommissionBoard.Kind.SURVEY,
 						required, 0, 0L, 0L, 0.0, false),
-				new CommissionBoard.Entry(CommissionBoard.Kind.SELL,
+				CommissionBoardGameTest.fixture(CommissionBoard.Kind.SELL,
 						required, 0, 0L, 0L, 0.0, false)));
 	}
 
@@ -42,8 +42,8 @@ public final class CreditCommissionGameTest {
 				"chest payout must follow credit_drops.json, expected " + expected + ", got " + paid);
 		helper.assertTrue(profile.credits == expected,
 				"credits must actually reach the profile, got " + profile.credits);
-		helper.assertTrue(state.entries.get(1).progress() == Math.min(100, expected),
-				"LOOT_CREDITS must advance by the paid amount, got "
+		helper.assertTrue(state.entries.get(1).progress() == 0,
+				"chest payout must not advance survey, got "
 						+ state.entries.get(1).progress());
 		helper.assertTrue(state.entries.get(0).progress() == 0
 						&& state.entries.get(2).progress() == 0,
@@ -52,7 +52,7 @@ public final class CreditCommissionGameTest {
 	}
 
 	@GameTest(maxTicks = 80)
-	public void infectedKillPaysCreditsAndKillProgress(GameTestHelper helper) {
+	public void smallKillPaysCreditsWithoutHuntProgress(GameTestHelper helper) {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
 		helper.assertFalse(dev.g2xmc.command.G2Permissions.admin(player.createCommandSourceStack()),
 				"the kill fixture must be an ordinary player");
@@ -74,11 +74,11 @@ public final class CreditCommissionGameTest {
 		helper.assertTrue(!mob.isAlive(), "1000 player damage must kill the test necromorph");
 		helper.assertTrue(profile.credits == expected,
 				"kill must pay " + expected + " credits, got " + profile.credits);
-		helper.assertTrue(state.entries.get(0).progress() == Math.min(100, (int) expected),
-				"KILL_ENEMY must advance by the paid amount, got "
+		helper.assertTrue(state.entries.get(0).progress() == 0,
+				"small bodies pay credits but do not count, got "
 						+ state.entries.get(0).progress());
 		helper.assertTrue(state.entries.get(1).progress() == 0,
-				"a kill must not advance LOOT_CREDITS");
+				"a kill must not advance a survey");
 		helper.succeed();
 	}
 
@@ -100,7 +100,7 @@ public final class CreditCommissionGameTest {
 		helper.assertTrue(profile.credits == 0L,
 				"a kill without a credited player must pay nothing, got " + profile.credits);
 		helper.assertTrue(state.entries.get(0).progress() == 0,
-				"a kill without a credited player must not advance KILL_ENEMY");
+				"a kill without a credited player must not advance a hunt");
 		helper.succeed();
 	}
 

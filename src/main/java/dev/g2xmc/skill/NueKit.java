@@ -37,7 +37,7 @@ import net.minecraft.world.phys.Vec3;
  */
 public final class NueKit {
 	private static final String KEY_PREFIX = "nue.";
-	private static final int PULSE_TICKS = 20;
+	static final int PULSE_TICKS = 20;
 
 	private static final class State {
 		int hiddenTicks;

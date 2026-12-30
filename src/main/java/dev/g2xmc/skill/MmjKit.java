@@ -133,10 +133,7 @@ public final class MmjKit {
 		if (!guarding(player) || mcAmount <= 0.0) {
 			return;
 		}
-		double divisor = KitTools.tune("mmj.guard.painDivisorBase", 6.0)
-				+ KitTools.tune("mmj.guard.painDivisorPerStat", 0.03)
-						* (KitTools.stat(player, "str") + KitTools.stat(player, "vit"));
-		CombatResources.addPain(player, mcAmount / Math.max(1.0, divisor));
+		CombatResources.addPain(player, guardPain(mcAmount, KitTools.stat(player, "str") + KitTools.stat(player, "vit")));
 		if (CombatResources.painOverflowing(player)) {
 			releaseGuard(player, true);
 		}
@@ -162,6 +159,18 @@ public final class MmjKit {
 
 	private static State state(ServerPlayer player) {
 		return STATES.computeIfAbsent(player.getUUID(), key -> new State());
+	}
+
+	static double guardPain(double damage, int stats) {
+		double divisor = KitTools.tune("mmj.guard.painDivisorBase", 6)
+				+ KitTools.tune("mmj.guard.painDivisorPerStat", .03) * stats;
+		return damage / Math.max(1, divisor);
+	}
+
+	static int chargeTicks(int rank) {
+		double windup = KitTools.tune("mmj.ult.windupTicks", 50);
+		if (rank >= 2) windup -= KitTools.tune("mmj.ult.rank2WindupReductionTicks", 20);
+		return Math.max(1, (int)Math.round(windup));
 	}
 
 	private static boolean toggleGuard(ServerPlayer player) {
@@ -215,7 +224,7 @@ public final class MmjKit {
 		}
 	}
 
-	private static void stagger(LivingEntity target) {
+	static void stagger(LivingEntity target) {
 		if (target instanceof ServerPlayer other) {
 			CombatResources.addPain(other, CombatResources.painCapacity(other));
 		} else {
@@ -231,13 +240,9 @@ public final class MmjKit {
 			return false;
 		}
 		int rank = KitTools.rank(player);
-		double windup = KitTools.tune("mmj.ult.windupTicks", 50.0);
-		if (rank >= 2) {
-			windup -= KitTools.tune("mmj.ult.rank2WindupReductionTicks", 20.0);
-		}
 		long now = KitTools.now(player);
 		state.charging = true;
-		state.strikeAt = now + Math.max(1L, Math.round(windup));
+		state.strikeAt = now + chargeTicks(rank);
 		state.invulnerableUntil = state.strikeAt;
 		if (player.level() instanceof ServerLevel level) {
 			Vec3 at = player.position();

@@ -141,7 +141,9 @@ final class GunTalents {
 	}
 
 	static void landed(ServerPlayer p, LivingEntity target, double distance, float damage, AmmoKind ammo) {
-		if (!(target instanceof Mob) || p.isAlliedTo(target)) return;
+		if (target instanceof ServerPlayer) {
+			if (!KitTools.canHit(p, target)) return;
+		} else if (!(target instanceof Mob) || p.isAlliedTo(target)) return;
 		if (rank(p, 97) > 0) TalentActions.blast(p, target.position(), 1, damage * .05, target);
 		TalentActions.pointBlank(p, target, distance);
 		if (target.isAlive()) {

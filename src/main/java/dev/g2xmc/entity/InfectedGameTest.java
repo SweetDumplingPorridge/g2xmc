@@ -70,7 +70,10 @@ public final class InfectedGameTest {
 				mob.setOnGround(true);
 				mob.setDeltaMovement(Vec3.ZERO);
 				float initialHealth = mob.getHealth();
-				h.assertTrue(Hitscan.fire(player, 3, 10, 0) && mob.getHealth() < initialHealth, "opening round missed");
+				h.assertTrue(Hitscan.fire(player, 3, 10, 0) && mob.getHealth() < initialHealth, "opening round missed, elite=" + elite
+						+ " eye=" + player.getEyePosition() + " bounds=" + mob.getBoundingBox()
+						+ " nearby=" + level.getEntitiesOfClass(net.minecraft.world.entity.LivingEntity.class,
+								new net.minecraft.world.phys.AABB(player.getEyePosition(), mob.getEyePosition()).inflate(.5)));
 				double impulse = mob.getDeltaMovement().z;
 				h.assertTrue(elite ? impulse > 0 && impulse < .1 : impulse > .3, "impulse " + impulse);
 				Vec3 pursuit = new Vec3(0, 0, -.2);

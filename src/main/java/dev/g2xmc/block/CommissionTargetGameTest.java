@@ -18,8 +18,8 @@ public final class CommissionTargetGameTest {
 	@GameTest(maxTicks = 40)
 	public void boardExposesThreeCommissionsAndPaidReroll(GameTestHelper helper) {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
-		helper.assertTrue(CommissionBoard.size(player) == 7 && CommissionBoard.limit(player) == 3,
-				"expected six offers, a reroll and three daily slots, got " + CommissionBoard.size(player));
+		helper.assertTrue(CommissionBoard.size(player) == 4 && CommissionBoard.limit(player) == 3,
+				"expected three eligible offers, a reroll and three daily slots, got " + CommissionBoard.size(player));
 		for (int i = 0; i < CommissionBoard.ENTRIES; i++) {
 			String text = CommissionBoard.label(player, i).getString();
 			helper.assertTrue(!text.isBlank(), "commission label " + i + " is blank");
@@ -70,6 +70,7 @@ public final class CommissionTargetGameTest {
 	@GameTest(maxTicks = 60)
 	public void rerollValidatesPaymentAndResetsProgress(GameTestHelper helper) {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		Profiles.get(player).current().level = 30;
 		PlayerProfile profile = Profiles.get(player);
 		CommissionBoard.state(player);
 		CommissionBoard.State state = CommissionBoard.state(player);
@@ -112,11 +113,11 @@ public final class CommissionTargetGameTest {
 		state.day = 42L;
 		state.revision = 2L;
 		state.entries = new ArrayList<>(List.of(
-				new CommissionBoard.Entry(CommissionBoard.Kind.SELL,
+				CommissionBoardGameTest.fixture(CommissionBoard.Kind.SELL,
 						25, 7, 1500L, 120L, 1200.0, false),
-				new CommissionBoard.Entry(CommissionBoard.Kind.DISASSEMBLE,
+				CommissionBoardGameTest.fixture(CommissionBoard.Kind.DISASSEMBLE,
 						5, 5, 300L, 30L, 200.0, true),
-				new CommissionBoard.Entry(CommissionBoard.Kind.ELITE,
+				CommissionBoardGameTest.fixture(CommissionBoard.Kind.HUNT,
 						12, 12, 700L, 60L, 500.0, false)
 		));
 
@@ -172,42 +173,22 @@ public final class CommissionTargetGameTest {
 	}
 
 	@GameTest(maxTicks = 40)
-	public void legacyEntryKeepsTargetCompatibilityAndAllSixKindsExist(GameTestHelper helper) {
-		ServerPlayer player = helper.makeMockServerPlayerInLevel();
-		CommissionBoard.State state = CommissionBoard.state(player);
-		CommissionBoard.Entry legacy = new CommissionBoard.Entry(
-				CommissionBoard.Kind.KILL_TARGET, 5, 0, 300L, 30L, 200.0, false);
-		helper.assertTrue(legacy.target().isEmpty(),
-				"legacy seven-argument entry must default to an empty target");
-		state.entries.set(0, legacy);
-		helper.assertTrue(CommissionBoard.label(player, 0).getString().contains("指定侵染怪"),
-				"legacy target commission must remain visible");
-		Tag legacyTag = CommissionBoard.State.CODEC.encodeStart(NbtOps.INSTANCE, state)
-				.getOrThrow();
-		CommissionBoard.State legacyDecoded = CommissionBoard.State.CODEC
-				.parse(NbtOps.INSTANCE, legacyTag).getOrThrow();
-		helper.assertTrue(legacyDecoded.entries.get(0).kind() == CommissionBoard.Kind.KILL_TARGET
-						&& legacyDecoded.entries.get(0).target().isEmpty(),
-				"legacy target commission must survive codec without being dropped");
-
-		state.entries.set(0, new CommissionBoard.Entry(CommissionBoard.Kind.KILL_TARGET,
-				"ENDERMAN", 5, 0, 300L, 30L, 200.0, false));
-		helper.assertTrue(CommissionBoard.label(player, 0).getString().contains("末影人"),
-				"explicit target must be displayed on the commission");
-
-		helper.assertTrue(CommissionBoard.Kind.values().length == 6,
-				"all six commission kinds must remain available");
-		helper.assertTrue(CommissionBoard.Target.values().length == 6,
-				"target commissions must offer the six required body types");
-		Set<CommissionBoard.Kind> displayed = EnumSet.noneOf(CommissionBoard.Kind.class);
-		for (CommissionBoard.Kind kind : CommissionBoard.Kind.values()) {
-			helper.assertTrue(!kind.display().isBlank(), "kind label must not be blank: " + kind);
-			displayed.add(kind);
+	public void onlyOriginalJobsDecodeAndSixDistinctKindsHaveLabels(GameTestHelper helper) {
+		var rules = dev.g2xmc.data.WorkstationRules.COMMISSION;
+		var displayed = new java.util.HashSet<String>();
+		for (var kind : CommissionBoard.Kind.values()) {
+			helper.assertTrue(!kind.display().isBlank(), "blank objective " + kind);
+			displayed.add(kind.display());
 		}
-		for (CommissionBoard.Target target : CommissionBoard.Target.values()) {
-			helper.assertTrue(!target.display().isBlank(), "target label must not be blank: " + target);
+		helper.assertTrue(displayed.size() == 6, "six distinct kinds");
+		var job = rules.jobs().get(4501);
+		var e = CommissionBoard.offer(job, 25, job.stars()).select(true).withProgress(5);
+		var encoded = CommissionBoard.Entry.CODEC.encodeStart(NbtOps.INSTANCE, e).getOrThrow().asCompound().orElseThrow();
+		helper.assertTrue(CommissionBoard.Entry.CODEC.parse(NbtOps.INSTANCE, encoded).getOrThrow().equals(e), "quote and type retained");
+		for (int id : List.of(0, 4301, 4601, 47031, 47032, 9999)) {
+			encoded.putInt("id", id);
+			helper.assertTrue(CommissionBoard.Entry.CODEC.parse(NbtOps.INSTANCE, encoded).error().isPresent(), "invalid job " + id);
 		}
-		helper.assertTrue(displayed.size() == 6, "every commission kind must have a distinct entry");
 		helper.succeed();
 	}
 
@@ -218,28 +199,26 @@ public final class CommissionTargetGameTest {
 		profile.credits = 0L;
 		CommissionBoard.State state = CommissionBoard.state(player);
 		state.entries = new ArrayList<>(List.of(
-				new CommissionBoard.Entry(CommissionBoard.Kind.KILL_ENEMY,
+				CommissionBoardGameTest.fixture(CommissionBoard.Kind.HUNT,
 						10, 0, 300L, 30L, 200.0, false),
-				new CommissionBoard.Entry(CommissionBoard.Kind.LOOT_CREDITS,
+				CommissionBoardGameTest.fixture(CommissionBoard.Kind.SURVEY,
 						10, 0, 300L, 30L, 200.0, false),
-				new CommissionBoard.Entry(CommissionBoard.Kind.DISASSEMBLE,
+				CommissionBoardGameTest.fixture(CommissionBoard.Kind.DISASSEMBLE,
 						3, 0, 300L, 30L, 200.0, false)
 		));
 
-		CommissionBoard.progress(player, CommissionBoard.Kind.KILL_ENEMY, 4);
-		helper.assertTrue(state.entries.get(0).progress() == 4,
-				"KILL_ENEMY must advance by reported kill-credit amount");
-		CommissionBoard.progress(player, CommissionBoard.Kind.LOOT_CREDITS, 20);
-		helper.assertTrue(state.entries.get(1).progress() == 10,
-				"LOOT_CREDITS must advance by looted credit amount and cap at required");
+		CommissionBoard.progress(player, CommissionBoard.Kind.HUNT, 4);
+		CommissionBoard.progress(player, CommissionBoard.Kind.SURVEY, 20);
+		helper.assertTrue(state.entries.get(0).progress() == 0 && state.entries.get(1).progress() == 0,
+				"trade events cannot imitate a confirmed site or a kill");
 		CommissionBoard.progress(player, CommissionBoard.Kind.DISASSEMBLE, 2);
 		helper.assertTrue(state.entries.get(2).progress() == 2,
-				"DISASSEMBLE must advance by dismantled item count");
+				"DISASSEMBLE must advance by credited scrap");
 
-		state.entries.set(0, new CommissionBoard.Entry(CommissionBoard.Kind.SELL,
+		state.entries.set(0, CommissionBoardGameTest.fixture(CommissionBoard.Kind.SELL,
 				2, 0, 300L, 30L, 200.0, false));
 		CommissionBoard.progress(player, CommissionBoard.Kind.SELL, 1);
-		helper.assertTrue(state.entries.get(0).progress() == 1, "SELL must advance by sold count");
+		helper.assertTrue(state.entries.get(0).progress() == 1, "SELL must advance by credited proceeds");
 		CommissionBoard.progress(player, CommissionBoard.Kind.SELL, 5);
 		helper.assertTrue(state.entries.get(0).progress() == 2,
 				"SELL must cap at the required count");
@@ -255,73 +234,52 @@ public final class CommissionTargetGameTest {
 		var types = List.of(dev.g2xmc.entity.G2Entities.NECROMORPH, dev.g2xmc.entity.G2Entities.NECROMORPH_SKELETON,
 				dev.g2xmc.entity.G2Entities.NECROMORPH_SPIDER, dev.g2xmc.entity.G2Entities.NECROMORPH_CREEPER,
 				dev.g2xmc.entity.G2Entities.NECROMORPH_ENDERMAN, dev.g2xmc.entity.G2Entities.NECROMORPH_BRUTE);
-		var targets = List.of("ZOMBIE", "SKELETON", "SPIDER", "CREEPER", "ENDERMAN", "BRUTE");
 		var why = net.minecraft.world.entity.EntitySpawnReason.EVENT;
-		for (int i = 0; i < types.size(); i++) {
-			state.entries = new ArrayList<>(List.of(new CommissionBoard.Entry(CommissionBoard.Kind.KILL_TARGET,
-					targets.get(i), 4, 0, 300L, 30L, 200.0, false)));
-			for (var vanilla : List.of(net.minecraft.world.entity.EntityTypes.ZOMBIE,
-					net.minecraft.world.entity.EntityTypes.RAVAGER, net.minecraft.world.entity.EntityTypes.SKELETON)) {
-				var mob = vanilla.create(helper.getLevel(), why);
-				CommissionBoard.onKill(player, mob);
-				mob.discard();
-			}
-			helper.assertTrue(state.entries.getFirst().progress() == 0, "vanilla kill advanced " + targets.get(i));
-			for (int j = 0; j < types.size(); j++) {
-				var mob = types.get(j).create(helper.getLevel(), why);
-				CommissionBoard.onKill(player, mob);
-				mob.discard();
-				helper.assertTrue(state.entries.getFirst().progress() == (j < i ? 0 : 1),
-						"wrong credit for " + targets.get(j) + " on " + targets.get(i));
-			}
+		state.entries = new ArrayList<>(List.of(CommissionBoardGameTest.fixture(CommissionBoard.Kind.HUNT, 20, 0, 300, 30, 200, false)));
+		for (var vanilla : List.of(net.minecraft.world.entity.EntityTypes.ZOMBIE,
+				net.minecraft.world.entity.EntityTypes.RAVAGER, net.minecraft.world.entity.EntityTypes.SKELETON)) {
+			var mob = vanilla.create(helper.getLevel(), why);
+			mob.setHealth(0);
+			CommissionBoard.onKill(player, mob);
+			mob.discard();
+		}
+		int counted = 0;
+		for (var type : types) for (boolean elite : List.of(false, true)) {
+			var mob = type.create(helper.getLevel(), why);
+			if (elite) dev.g2xmc.entity.Necromorphs.makeElite(mob);
+			CommissionBoard.onKill(player, mob);
+			helper.assertTrue(state.entries.getFirst().progress() == counted, "live mob or vanilla credited " + type);
+			mob.setHealth(0);
+			CommissionBoard.onKill(player, mob);
+			mob.discard();
+			if (type != dev.g2xmc.entity.G2Entities.NECROMORPH_SPIDER) counted++;
+			helper.assertTrue(state.entries.getFirst().progress() == counted, "wrong size class " + type + " elite " + elite);
 		}
 		helper.succeed();
 	}
 
 	@GameTest(maxTicks = 60)
-	public void onKillOnlyAdvancesMatchingTargetAndElite(GameTestHelper helper) {
-		ServerPlayer player = helper.makeMockServerPlayerInLevel();
-		CommissionBoard.State state = CommissionBoard.state(player);
+	public void onKillOnlyAdvancesHuntsOncePerConfirmedDeath(GameTestHelper helper) {
+		var player = helper.makeMockServerPlayerInLevel();
+		var state = CommissionBoard.state(player);
 		state.entries = new ArrayList<>(List.of(
-				new CommissionBoard.Entry(CommissionBoard.Kind.KILL_TARGET,
-						"ZOMBIE", 2, 0, 300L, 30L, 200.0, false),
-				new CommissionBoard.Entry(CommissionBoard.Kind.ELITE,
-						2, 0, 300L, 30L, 200.0, false),
-				new CommissionBoard.Entry(CommissionBoard.Kind.SELL,
-						2, 0, 300L, 30L, 200.0, false)
-		));
-
-		CommissionBoard.progress(player, CommissionBoard.Kind.KILL_TARGET, 9);
-		CommissionBoard.progress(player, CommissionBoard.Kind.ELITE, 9);
-		helper.assertTrue(state.entries.get(0).progress() == 0
-						&& state.entries.get(1).progress() == 0,
-				"generic progress must not bypass kill-specific reporting");
-
-		CommissionBoard.onKillEvent(player, "ZOMBIE", false);
-		helper.assertTrue(state.entries.get(0).progress() == 1
-						&& state.entries.get(1).progress() == 0
-						&& state.entries.get(2).progress() == 0,
-				"ordinary zombie kill must advance only the matching target entry");
-		CommissionBoard.onKillEvent(player, "SKELETON", true);
-		helper.assertTrue(state.entries.get(0).progress() == 1
-						&& state.entries.get(1).progress() == 1,
-				"wrong-body elite must advance only the elite entry");
-		CommissionBoard.onKillEvent(player, "ZOMBIE", true);
-		helper.assertTrue(state.entries.get(0).progress() == 2
-						&& state.entries.get(1).progress() == 2,
-				"matching elite must advance target and elite once each");
-		CommissionBoard.onKillEvent(player, "ZOMBIE", true);
-		helper.assertTrue(state.entries.get(0).progress() == 2
-						&& state.entries.get(1).progress() == 2,
-				"completed kill entries must remain capped");
-		helper.assertTrue(state.entries.get(2).progress() == 0,
-				"kill events must not advance a sell entry");
+				CommissionBoardGameTest.fixture(CommissionBoard.Kind.HUNT, 2, 0, 0, 0, 0, false),
+				CommissionBoardGameTest.fixture(CommissionBoard.Kind.ANOMALY, 1, 0, 0, 0, 0, false),
+				CommissionBoardGameTest.fixture(CommissionBoard.Kind.SELL, 100, 0, 0, 0, 0, false)));
+		CommissionBoard.onKillEvent(player, dev.g2xmc.entity.Variant.LEAPER);
+		helper.assertTrue(state.entries.getFirst().progress() == 0, "small target");
+		for (int n = 1; n <= 3; n++) {
+			CommissionBoard.onKillEvent(player, dev.g2xmc.entity.Variant.BRUTE);
+			helper.assertTrue(state.entries.getFirst().progress() == Math.min(n, 2), "one unit and capped");
+			helper.assertTrue(state.entries.get(1).progress() == 0 && state.entries.get(2).progress() == 0, "isolated trigger");
+		}
 		helper.succeed();
 	}
 
 	@GameTest(maxTicks = 60)
 	public void dailyTechIsPaidOncePerDayAndRerollDoesNotDuplicate(GameTestHelper helper) {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
+		Profiles.get(player).current().level = 30;
 		PlayerProfile profile = Profiles.get(player);
 		// JOIN has already run onDaily for this ordinary player.
 		helper.assertTrue(profile.tech >= CommissionBoard.BASE_DAILY_TECH, "login must grant daily tech");

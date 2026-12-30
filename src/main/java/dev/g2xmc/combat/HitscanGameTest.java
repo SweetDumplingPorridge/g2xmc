@@ -272,4 +272,33 @@ public final class HitscanGameTest {
 		}
 		h.succeed();
 	}
+
+	@GameTest(maxTicks = 40)
+	public void shouldersConvergeAtReticleWithoutFiringFromCover(GameTestHelper helper) {
+		ServerPlayer p = helper.makeMockServerPlayerInLevel();
+		dev.g2xmc.player.Profiles.get(p).active = "mmj";
+		Zombie mob = helper.spawn(EntityTypes.ZOMBIE, 3, 2, 6);
+		mob.setNoAi(true);
+		var center = mob.position();
+		p.setPos(center.x, center.y, center.z - 5);
+		p.setYRot(0);
+		p.setXRot(0);
+		var wall = p.blockPosition().above().south();
+		for (int side : new int[]{127, -127}) {
+			for (int depth : new int[]{2, 5}) {
+				mob.setPos(p.getX() + Math.copySign(.72, side), p.getY(), p.getZ() + depth);
+				mob.setHealth(20);
+				Hitscan.fireWithFalloff(p, 2, 10, 0, 1, 0, 0, AmmoKind.DEF, -1, 0, 0);
+				helper.assertTrue(mob.getHealth() == 20, "eye ray should miss off-axis mob");
+				Hitscan.fireWithFalloff(p, 2, 10, 0, 1, 0, 0, AmmoKind.DEF, -1, 0, side);
+				helper.assertTrue(mob.getHealth() < 20, "reticle missed side " + side + " depth " + depth);
+			}
+			p.level().setBlockAndUpdate(wall, net.minecraft.world.level.block.Blocks.STONE.defaultBlockState());
+			mob.setHealth(20);
+			Hitscan.fireWithFalloff(p, 2, 10, 0, 1, 0, 0, AmmoKind.DEF, -1, 0, side);
+			helper.assertTrue(mob.getHealth() == 20, "camera must not shoot around a corner");
+			p.level().setBlockAndUpdate(wall, net.minecraft.world.level.block.Blocks.AIR.defaultBlockState());
+		}
+		helper.succeed();
+	}
 }

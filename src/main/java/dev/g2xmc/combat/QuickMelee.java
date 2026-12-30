@@ -318,7 +318,7 @@ public final class QuickMelee {
 
 		boolean wasAlive = target.isAlive();
 		Vec3 beforeHit = target.getDeltaMovement();
-		boolean hurt = target.hurtServer(level, player.damageSources().playerAttack(player),
+		boolean hurt = CombatDamage.hurt(level, target, player.damageSources().playerAttack(player),
 				dev.g2xmc.skill.NueKit.againstBoss(player, target, finalDamage));
 		if (hurt) {
 			if (confident) NueKit.onAttack(player);
@@ -378,9 +378,7 @@ public final class QuickMelee {
 		double reach = profile.reach();
 		AABB box = player.getBoundingBox().inflate(reach);
 		List<LivingEntity> candidates = level.getEntitiesOfClass(LivingEntity.class, box,
-				e -> e != player && e.isAlive() && e.isAttackable() && (!passive || hostile(e))
-						&& !e.isSpectator() && !player.isAlliedTo(e)
-						&& (!(e instanceof ServerPlayer other) || player.canHarmPlayer(other))
+				e -> e.isAttackable() && (!passive || hostile(e)) && KitTools.canHit(player, e)
 						&& player.hasLineOfSight(e)
 						&& e.distanceToSqr(player) <= reach * reach);
 		candidates.sort(Comparator.comparingDouble(e -> e.distanceToSqr(player)));

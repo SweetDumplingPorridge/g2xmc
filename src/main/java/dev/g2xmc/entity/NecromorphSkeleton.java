@@ -36,7 +36,7 @@ public class NecromorphSkeleton extends Skeleton implements NecromorphMob {
 
 	@Override
 	public boolean canAttack(LivingEntity target) {
-		return Necromorphs.canAttack(target) && super.canAttack(target);
+		return Necromorphs.canAttack(this, target) && super.canAttack(target);
 	}
 
 	@Override

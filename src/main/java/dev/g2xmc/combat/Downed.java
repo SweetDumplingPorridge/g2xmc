@@ -102,11 +102,11 @@ public final class Downed {
 			return false;
 		}
 		var companion = dev.g2xmc.entity.FieldCompanion.active(player);
+		DOWNED.put(player.getUUID(), new Timer(0));
 		if (companion != null) companion.onOwnerDowned();
 		player.setAttached(ORIGIN, GlobalPos.of(player.level().dimension(), player.blockPosition()));
 		player.setAttached(WINDOW, new Window(player.level().getGameTime(),
 				ServerConfig.current().combat().downed().timeoutTicks(), hasNearbyAlly(player)));
-		DOWNED.put(player.getUUID(), new Timer(0));
 		dev.g2xmc.talent.TalentActions.onDowned(player);
 		restrict(player);
 		return true;
@@ -246,6 +246,9 @@ public final class Downed {
 		if (!isDowned(player)) {
 			return false;
 		}
+		// Another rescuer can win during the last tick of a bandage. Do not let
+		// that pending use finish as a second, normal heal after the revival.
+		if (EmergencyTreatment.remaining(player) > 0) EmergencyTreatment.cancel(player);
 		clear(player.getUUID());
 		unrestrict(player);
 		ServerConfig.Combat.Downed downed = ServerConfig.current().combat().downed();

@@ -252,9 +252,10 @@ public class AmmoPressBlock extends StationBlock {
 			return false;
 		}
 		long material = unit * count;
-		Economy.add(profile, EconomyRules.Currency.SCRAP, material);
+		long balanceBefore = profile.scrap;
+		long credited = Economy.add(profile, EconomyRules.Currency.SCRAP, material) - balanceBefore;
 		stack.setCount(0);
-		if (!fixture) CommissionBoard.progress(player, CommissionBoard.Kind.DISASSEMBLE, count);
+		if (!fixture) CommissionBoard.progress(player, CommissionBoard.Kind.DISASSEMBLE, credited);
 		player.sendOverlayMessage(Component.literal("回收 " + count + " 件杂物 → 弹药原料 +" + material));
 		return true;
 	}
