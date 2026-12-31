@@ -22,6 +22,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.CommonListenerCookie;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
@@ -31,7 +32,7 @@ import net.minecraft.world.phys.Vec3;
 
 /** A shared area in an isolated vertical slice. No wall-clock or random patrol rolls. */
 public final class NoiseRaidGameTest {
-	/** Only the opt-in, two-JVM acceptance harness deliberately loads a fixed test chunk. */
+	/** The opt-in, two-JVM acceptance harness uses a fixed test chunk. */
 	public static void restart(ServerLevel level, boolean reload) {
 		var chunk = level.getChunk(0, 0);
 		var sample = new HordeCell(7, HordeMotion.Pack.start(13, 227, 10),
@@ -363,13 +364,31 @@ public final class NoiseRaidGameTest {
 	@GameTest(maxTicks = 80)
 	public void twoShootersOneAlarmWithDelayedReinforcements(GameTestHelper helper) {
 		var level = helper.getLevel();
+		var pos = helper.absolutePos(new BlockPos(2, 1, 2)).atY(265);
+		// GameTestInfo waits only for the tiny structure. A random 23-block approach
+		// can leave it: a stone floor alone does not make entities there queryable.
+		var area = ChunkPos.rangeClosed(ChunkPos.containing(pos.offset(-27, 0, -27)),
+				ChunkPos.containing(pos.offset(27, 0, 27))).toList();
+		var forced = area.stream().filter(c -> level.setChunkForced(c.x(), c.z(), true)).toList();
+		helper.startSequence().thenWaitUntil(() -> helper.assertTrue(
+				area.stream().allMatch(level::areEntitiesActuallyLoadedAndTicking), "raid grounds not entity-ticking"))
+				.thenExecute(() -> {
+					try {
+						checkDelayedReinforcements(helper, pos);
+					} finally {
+						for (var c : forced) level.setChunkForced(c.x(), c.z(), false);
+					}
+				}).thenSucceed();
+	}
+
+	private static void checkDelayedReinforcements(GameTestHelper helper, BlockPos pos) {
+		var level = helper.getLevel();
 		var server = level.getServer();
 		long clock = level.getDefaultClockTime();
 		var difficulty = level.getDifficulty();
 		var rules = level.getGameRules();
 		boolean spawn = rules.get(GameRules.SPAWN_MOBS);
 		var saved = level.removeAttached(NoiseHordes.AREAS);
-		var pos = helper.absolutePos(new BlockPos(2, 1, 2)).atY(265);
 		var restore = isolate(level, pos);
 		var floor = BlockPos.betweenClosed(pos.offset(-27, -1, -27), pos.offset(27, -1, 27));
 		var roof = BlockPos.betweenClosed(pos.offset(-2, 4, -2), pos.offset(2, 4, 2));
@@ -433,6 +452,5 @@ public final class NoiseRaidGameTest {
 			if (saved != null) level.setAttached(NoiseHordes.AREAS, saved);
 			restore.run();
 		}
-		helper.succeed();
 	}
 }
