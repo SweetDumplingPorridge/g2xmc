@@ -45,7 +45,7 @@ public final class MotionView {
 
 	public record Frame(String weapon, float kick, float reload, float roll, float slide, float vault,
 			boolean spinning, float spin, float dashYaw, float intro, float guardPhase, float aim, float rack,
-			float reloadProgress, String strike, float swing, int combo, boolean leftShot, String scene, float age, int sceneTicks) {
+			float reloadProgress, String strike, float swing, int combo, boolean leftShot, String scene, float age, int sceneTicks, ClientAim.Frame muzzle) {
 		public float pump() {
 			if (!"shotgun".equals(weapon) || kick <= 0) return 0;
 			return (float) Math.sin(Math.PI * Math.clamp((1 - Math.sqrt(kick) - .2) / .8, 0, 1));
@@ -144,7 +144,7 @@ public final class MotionView {
 	public static void accept(MotionCuePayload cue) {
 		var level = Minecraft.getInstance().level;
 		if (!cue.active() || level == null) {
-			VIEWS.remove(cue.entityId());
+			forget(cue.entityId());
 			return;
 		}
 		MotionView view = VIEWS.computeIfAbsent(cue.entityId(), id -> new MotionView());
@@ -164,10 +164,11 @@ public final class MotionView {
 			case MotionCuePayload.FIRE, MotionCuePayload.HIGH_SPEED_PHOTO -> {
 				view.reload = null;
 				view.fire = new Pulse(now, "shotgun".equals(view.weapon) ? 12 : 6);
-				view.leftShot = "revolve".equals(view.weapon) && !view.leftShot;
+				var shot = ClientAim.consumeShot(cue.entityId());
+				view.leftShot = "revolve".equals(view.weapon) && (shot != null ? !shot.nextLeft() : !view.leftShot);
 				boolean ultimate = MotionCuePayload.HIGH_SPEED_PHOTO.equals(cue.action());
 				if (!MotionCuePayload.EXO.equals(view.scene) && (ultimate || "camera".equals(view.weapon)) && level.getEntity(cue.entityId()) instanceof Player player) {
-					CameraFlash.fire(player, ultimate);
+					CameraFlash.fire(player, ultimate, shot);
 				}
 			}
 			case MotionCuePayload.VINES -> {
@@ -284,7 +285,9 @@ public final class MotionView {
 				view.spinning ? (float) ((time - view.spinStart) * 120) : 0,
 				view.dashYaw, progress(view.intro, time), progress(view.guardRelease, time), view.aimAt(time) * (1 - reload),
 				rack, r, swing < 1 ? view.strike : "", swing, view.combo, view.leftShot,
-				view.scene, (float) (time - view.spinStart), view.sceneTicks);
+				view.scene, (float) (time - view.spinStart), view.sceneTicks,
+				view.casting || MotionCuePayload.EXO.equals(view.scene) || MotionCuePayload.TEN_BOOST.equals(view.scene)
+						|| swing < 1 ? null : ClientAim.frame(id, view.weapon, partial));
 	}
 
 	// A single positional loop follows the authoritative beam phase. Losing the
@@ -315,6 +318,6 @@ public final class MotionView {
 		}
 	}
 
-	public static void forget(int id) { VIEWS.remove(id); }
-	public static void clear() { VIEWS.clear(); }
+	public static void forget(int id) { VIEWS.remove(id); ClientAim.forget(id); }
+	public static void clear() { VIEWS.clear(); ClientAim.clear(); }
 }

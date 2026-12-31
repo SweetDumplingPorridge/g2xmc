@@ -8,6 +8,7 @@ import net.fabricmc.fabric.api.attachment.v1.AttachmentRegistry;
 import net.fabricmc.fabric.api.attachment.v1.AttachmentType;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.Vec3;
 
 /** A transient, server-only attachment. No persisted aim and no reference from the armory. */
 public final class WeaponAimState {
@@ -19,11 +20,12 @@ public final class WeaponAimState {
 	private UUID gun;
 	private String model;
 	private int slot, ergonomics, shoulder;
-	private long tick = Long.MIN_VALUE;
+	private long tick = Long.MIN_VALUE, lastEnd = Long.MIN_VALUE;
 	private HandheldAim.Axes axes;
 	private boolean nextLeft;
 	private UUID revolvers;
 	private AimPayload snapshot;
+	private int sequence;
 
 	public static void init() {} // Register before play starts.
 
@@ -51,6 +53,14 @@ public final class WeaponAimState {
 		current(player).shoulder = side;
 	}
 
+	/** Vanilla also runs network tasks between tickServer() calls. Those requests belong to
+	 * the next interval, whose budget they share with its upcoming END_SERVER_TICK. */
+	public static void endTick(ServerPlayer player) {
+		tick(player);
+		var state = player.getAttached(KEY);
+		if (state != null) state.lastEnd = player.level().getServer().getTickCount();
+	}
+
 	public static void tick(ServerPlayer player) {
 		int slot = WeaponSwap.activeSlot(player);
 		if (slot < 0 || slot > WeaponLoadout.SIDEARM) return;
@@ -73,35 +83,36 @@ public final class WeaponAimState {
 			s.nextLeft = true;
 		}
 		long now = s.level.getServer().getTickCount();
+		if (now == s.lastEnd) now++;
 		if (s.tick != now) {
 			s.tick = now;
 			s.axes = HandheldAim.advance(s.axes, player.getEyePosition(), player.getYRot(), low, s.model,
 					Hitscan.aimPoint(player, s.shoulder), e);
 		}
 		if (changed || s.snapshot == null || s.axes.right().distanceToSqr(s.snapshot.axes().right()) > 1e-9
-				|| s.dual() && s.axes.left().distanceToSqr(s.snapshot.axes().left()) > 1e-9) s.sync(player, false);
+				|| s.dual() && s.axes.left().distanceToSqr(s.snapshot.axes().left()) > 1e-9) s.sync(player, null);
 		return s.axes.muzzle(player.getEyePosition(), player.getYRot(), low, s.model, s.dual() && s.nextLeft);
 	}
 
 	private boolean dual() { return "revolve".equals(model); }
 
-	static void fired(ServerPlayer player) {
+	static void fired(ServerPlayer player, Vec3 point) {
 		var s = player.getAttached(KEY);
 		if (s == null || s.axes == null) return;
 		if (s.dual()) s.nextLeft = !s.nextLeft;
-		s.sync(player, true);
+		s.sync(player, point);
 	}
 
-	private void sync(ServerPlayer player, boolean shot) {
-		snapshot = new AimPayload(player.getId(), tick, slot, gun, model, ergonomics, axes, dual() && nextLeft, shot);
+	private void sync(ServerPlayer player, Vec3 shot) {
+		snapshot = new AimPayload(player.getId(), tick, ++sequence, slot, gun, model, ergonomics, axes, dual() && nextLeft, shot);
 		snapshot.broadcast(player);
 	}
 
 	public static void track(ServerPlayer target, ServerPlayer viewer) {
 		var s = target.getAttached(KEY);
 		if (s != null && s.snapshot != null && s.slot == WeaponSwap.activeSlot(target)) {
-			new AimPayload(target.getId(), s.tick, s.slot, s.gun, s.model, s.ergonomics, s.axes,
-					s.dual() && s.nextLeft, false).send(viewer);
+			new AimPayload(target.getId(), s.tick, s.sequence, s.slot, s.gun, s.model, s.ergonomics, s.axes,
+					s.dual() && s.nextLeft, null).send(viewer);
 		}
 	}
 }

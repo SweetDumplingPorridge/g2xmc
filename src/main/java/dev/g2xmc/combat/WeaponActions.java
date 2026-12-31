@@ -84,7 +84,7 @@ public final class WeaponActions {
 		var muzzle = slot >= 0 && !unlimited && CombatState.isActive(player.getUUID())
 				? WeaponAimState.advanceOnce(player, gun, slot, shoulder) : null;
 		if (camera && !dev.g2xmc.skill.AyaKit.camera(player, cost == 2, shoulder, muzzle)) return false;
-		if (muzzle != null) WeaponAimState.fired(player);
+		if (camera && muzzle != null) WeaponAimState.fired(player, Hitscan.preview(player, muzzle).point());
 		if (unlimited) {
 			player.sendOverlayMessage(Component.literal("弹匣 ∞/" + capacity));
 		} else {

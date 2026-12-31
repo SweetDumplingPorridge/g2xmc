@@ -162,6 +162,7 @@ public final class CombatInput {
 		int held = ClientCombat.isActive() ? ClientCombat.activeSlot() : -1;
 		if (held >= 0 && held <= 2 && client.player != null) {
 			int side = ShoulderCamera.shotSide();
+			ClientAim.predict(client.player, held, side);
 			if (held != lastHeld || side != lastShoulder) {
 				send(CombatActionPayload.SHOULDER, held);
 				lastShoulder = side;

@@ -59,10 +59,21 @@ public final class CameraFlash {
 	}
 
 	public static void fire(Player shooter, boolean ultimate) {
-		fire(shooter, AyaKit.cameraRange(ultimate), AyaKit.cameraMinCos());
+		fire(shooter, ultimate, null);
+	}
+
+	static void fire(Player shooter, boolean ultimate, dev.g2xmc.net.AimPayload shot) {
+		var lens = ultimate || shot == null ? null : shot.axes().muzzle(shooter.getEyePosition(),
+				shooter.getYRot(), shooter.hasAttached(dev.g2xmc.combat.Downed.WINDOW), "camera", false);
+		if (lens != null && !dev.g2xmc.combat.Hitscan.clearLens(shooter, lens)) return;
+		fire(shooter, AyaKit.cameraRange(ultimate), AyaKit.cameraMinCos(), lens);
 	}
 
 	public static void fire(Player shooter, double range, double minCos) {
+		fire(shooter, range, minCos, null);
+	}
+
+	private static void fire(Player shooter, double range, double minCos, dev.g2xmc.combat.HandheldAim.Muzzle lens) {
 		if (shooter == null) {
 			return;
 		}
@@ -74,12 +85,12 @@ public final class CameraFlash {
 		if (!Double.isFinite(range) || range <= 0.0 || !Double.isFinite(minCos)) {
 			return;
 		}
-		Vec3 axis = shooter.getLookAngle();
+		Vec3 axis = lens == null ? shooter.getLookAngle() : lens.forward();
 		if (axis.lengthSqr() < 1.0E-8) {
 			return;
 		}
 		axis = axis.normalize();
-		Vec3 apex = shooter.getEyePosition();
+		Vec3 apex = lens == null ? shooter.getEyePosition() : lens.tip();
 		Vec3 upHint = Math.abs(axis.y) > 0.999 ? new Vec3(0.0, 0.0, 1.0) : new Vec3(0.0, 1.0, 0.0);
 		Vec3 right = axis.cross(upHint).normalize();
 		Vec3 up = right.cross(axis).normalize();
@@ -89,7 +100,7 @@ public final class CameraFlash {
 		for (Entity mob : level.getEntities(shooter, shooter.getBoundingBox().inflate(range))) {
 			Vec3 to = mob.getEyePosition().subtract(apex);
 			if (to.lengthSqr() <= range * range && to.normalize().dot(axis) >= minCos
-					&& shooter.hasLineOfSight(mob)) lit.add(mob.getId());
+					&& (lens == null ? shooter.hasLineOfSight(mob) : dev.g2xmc.combat.Hitscan.clear(shooter, apex, mob.getEyePosition()))) lit.add(mob.getId());
 		}
 		Vec3 centerEnd = apex.add(axis.scale(range));
 		BlockHitResult centerHit = level.clip(new ClipContext(apex, centerEnd, ClipContext.Block.COLLIDER,

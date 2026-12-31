@@ -487,4 +487,51 @@ public final class HitscanGameTest {
 		}
 		h.succeed();
 	}
+
+	@GameTest(maxTicks = 40)
+	public void pivotInsideSideWallStopsBeforeTheBarrel(GameTestHelper h) {
+		var p = h.makeMockServerPlayerInLevel();
+		var pos = h.absolutePos(new net.minecraft.core.BlockPos(3, 2, 3));
+		p.setPos(pos.getX()+.05, pos.getY(), pos.getZ()+.5);
+		var axis = new Vec3(0,0,1);
+		var muzzle = new HandheldAim.Axes(axis,axis).muzzle(p.getEyePosition(), 0, false, "ar", false);
+		var wall = pos.west().above();
+		p.level().setBlockAndUpdate(wall, Blocks.STONE.defaultBlockState());
+		h.assertTrue(Hitscan.clear(p, muzzle.eye(), muzzle.eye().add(0,0,2)), "unobstructed sight");
+		var contact = Hitscan.preview(p, muzzle);
+		h.assertTrue(contact.blocked() && Math.abs(contact.point().x - pos.getX()) < 1e-5,
+				"the eye-to-grip segment must stop at the side wall");
+		h.assertTrue(!Hitscan.clearLens(p, muzzle), "lens cannot cross the same wall");
+		h.succeed();
+	}
+
+	@GameTest(maxTicks = 40)
+	public void normalPhotoUsesTheLensAxisAndItsOwnRange(GameTestHelper h) {
+		var p = h.makeMockServerPlayerInLevel();
+		dev.g2xmc.player.Profiles.get(p).active = "aya";
+		var pos = h.absolutePos(new net.minecraft.core.BlockPos(3, 52, 3));
+		p.setPos(pos.getX()+.5, pos.getY(), pos.getZ()+.5);
+		p.setYRot(90); // The player has already turned left of the shot.
+		p.setXRot(0);
+		var axis = new Vec3(0,0,1);
+		var lens = new HandheldAim.Axes(axis,axis).muzzle(p.getEyePosition(), 90, false, "camera", false);
+		double limit = dev.g2xmc.skill.AyaKit.cameraRange(false);
+		double edge = Math.acos(dev.g2xmc.skill.AyaKit.cameraMinCos());
+		var targets = new java.util.ArrayList<Zombie>();
+		try {
+			for (double[] sample : new double[][]{{0,limit-.1},{edge-.01,3},{edge+.01,3},{0,limit+.1},{-Math.PI/2,3}}) {
+				var mob = h.spawn(EntityTypes.ZOMBIE, 3, 2, 4);
+				targets.add(mob);
+				mob.setNoAi(true);
+				var at = lens.tip().add(Math.sin(sample[0])*sample[1], 0, Math.cos(sample[0])*sample[1]);
+				mob.setPos(at.x, at.y-mob.getEyeHeight(), at.z);
+			}
+			h.assertTrue(dev.g2xmc.skill.AyaKit.camera(p, false, 0, lens), "accepted photo");
+			for (int i=0; i<targets.size(); i++)
+				h.assertTrue((targets.get(i).getHealth()<20) == (i<2), "lens sample " + i);
+		} finally {
+			for (var mob : targets) mob.discard();
+		}
+		h.succeed();
+	}
 }

@@ -179,4 +179,14 @@ class RequestBudgetTest {
 						RequestBudget.Channel.ATTACHMENT),
 				"a new window must restore the attachment budget");
 	}
+
+	@Test void shoulderBlendDoesNotDropAimOrHeldFire() {
+		var id = java.util.UUID.randomUUID();
+		var shoulder = new dev.g2xmc.net.CombatActionPayload(dev.g2xmc.net.CombatActionPayload.SHOULDER, 0, 127);
+		for (int tick = 0; tick < 60; tick++) {
+			assertTrue(RequestBudget.tryConsume(id, tick, shoulder.channel()));
+			assertTrue(RequestBudget.tryConsume(id, tick, RequestBudget.Channel.FIRE));
+			if (tick % 5 == 4) assertTrue(RequestBudget.tryConsume(id,tick,RequestBudget.Channel.CONTROL));
+		}
+	}
 }

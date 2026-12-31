@@ -28,7 +28,8 @@ public final class HandheldAim {
 		return Math.clamp(e, 0, 100);
 	}
 
-	/** Distance from the item origin to the last voxel along -Z, scaled as in the third person model. */
+	/** ItemInHandLayer advances 10/16 from the shoulder. The item display adds 2/16,
+	 * then scales the authored distance from the model centre to the front face. */
 	public static double barrel(String model) {
 		double pixels = switch (model) {
 			case "rf" -> 23.74;
@@ -40,7 +41,7 @@ public final class HandheldAim {
 			case "pistol_heavy" -> 8.99;
 			default -> 6.52;
 		};
-		return pixels * .86 / 16;
+		return (12 + pixels * .86) / 16;
 	}
 
 	public static double offset(String model) {
@@ -67,14 +68,25 @@ public final class HandheldAim {
 	}
 
 	public static Axes advance(Axes last, Vec3 eye, float yaw, boolean low, String model, Vec3 goal, int e) {
+		return advance(last, eye, yaw, low, model, goal, e, null);
+	}
+
+	/** Local prediction may use an authoritative pose to catch up, but a delayed shot
+	 * receipt describes the past. Never pull the next reticle backward or spend two turns. */
+	public static Axes advance(Axes last, Vec3 eye, float yaw, boolean low, String model, Vec3 goal, int e, Axes correction) {
 		Vec3 right = goal.subtract(pivot(eye, yaw, low, model, false)).normalize();
 		Vec3 left = goal.subtract(pivot(eye, yaw, low, model, true)).normalize();
 		if (last == null) return new Axes(right, left);
-		return new Axes(turn(last.right, right, e), turn(last.left, left, e));
+		return new Axes(turn(last.right, right, e, correction == null ? null : correction.right),
+				turn(last.left, left, e, correction == null || !"revolve".equals(model) ? null : correction.left));
 	}
 
-	private static Vec3 turn(Vec3 last, Vec3 target, int e) {
-		return target.lengthSqr() < .5 ? last : step(last, target, e);
+	private static Vec3 turn(Vec3 last, Vec3 target, int e, Vec3 correction) {
+		if (target.lengthSqr() < .5) return last;
+		var next = step(last, target, e);
+		if (correction != null && correction.dot(target) > next.dot(target) + 1e-6
+				&& last.dot(correction) >= Math.cos(Math.toRadians(degreesPerTick(e)))) return correction;
+		return next;
 	}
 
 	public static double degreesPerTick(int e) {
@@ -96,5 +108,20 @@ public final class HandheldAim {
 			tangent = axis.cross(from);
 		}
 		return from.scale(Math.cos(step)).add(tangent.normalize().scale(Math.sin(step))).normalize();
+	}
+
+	public record ScreenPoint(double x, double y, boolean outside) {}
+
+	/** Camera-space coordinates. A point behind the viewer gives an edge cue, never a mirrored hit. */
+	public static ScreenPoint project(double x, double y, double z, double width, double height, float verticalFov) {
+		double cx = width * .5, cy = height * .5;
+		double f = cy / Math.tan(Math.toRadians(Math.clamp(verticalFov, 1, 175)) * .5);
+		if (z > 1e-4 && Math.abs(x*f) <= (cx-8)*z && Math.abs(y*f) <= (cy-8)*z)
+			return new ScreenPoint(cx + x*f/z, cy + y*f/z, false);
+		if (Math.abs(x) + Math.abs(y) < 1e-9) y = 1;
+		double maxX = Math.max(1,cx-8), maxY = Math.max(1,cy-8);
+		if (Math.abs(x)*maxY >= Math.abs(y)*maxX)
+			return new ScreenPoint(cx + Math.copySign(maxX,x), cy + maxX*y/Math.abs(x), true);
+		return new ScreenPoint(cx + maxY*x/Math.abs(y), cy + Math.copySign(maxY,y), true);
 	}
 }

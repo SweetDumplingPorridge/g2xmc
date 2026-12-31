@@ -12,13 +12,14 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.phys.Vec3;
 
 /** A direction correction, never an input. Only revolvers need the second axis. */
-public record AimPayload(int actor, long tick, int slot, UUID gun, String model, int ergonomics,
-		HandheldAim.Axes axes, boolean nextLeft, boolean shot) implements CustomPacketPayload {
+public record AimPayload(int actor, long tick, int sequence, int slot, UUID gun, String model, int ergonomics,
+		HandheldAim.Axes axes, boolean nextLeft, Vec3 impact) implements CustomPacketPayload {
 	public static final Type<AimPayload> TYPE = new Type<>(G2xmc.id("aim"));
 	public static final StreamCodec<RegistryFriendlyByteBuf, AimPayload> CODEC = CustomPacketPayload.codec(
 			(p, b) -> {
 				b.writeVarInt(p.actor);
 				b.writeLong(p.tick);
+				b.writeVarInt(p.sequence);
 				b.writeByte(p.slot);
 				b.writeUUID(p.gun);
 				b.writeUtf(p.model);
@@ -26,18 +27,33 @@ public record AimPayload(int actor, long tick, int slot, UUID gun, String model,
 				write(b, p.axes.right());
 				if ("revolve".equals(p.model)) write(b, p.axes.left());
 				b.writeBoolean(p.nextLeft);
-				b.writeBoolean(p.shot);
+				b.writeBoolean(p.shot());
+				if (p.shot()) {
+					b.writeDouble(p.impact.x);
+					b.writeDouble(p.impact.y);
+					b.writeDouble(p.impact.z);
+				}
 			}, b -> {
 				int actor = b.readVarInt();
 				long tick = b.readLong();
+				int sequence = b.readVarInt();
 				int slot = b.readUnsignedByte();
 				var gun = b.readUUID();
 				String model = b.readUtf(64);
 				int e = b.readUnsignedByte();
 				Vec3 right = read(b);
 				var axes = new HandheldAim.Axes(right, "revolve".equals(model) ? read(b) : right);
-				return new AimPayload(actor, tick, slot, gun, model, e, axes, b.readBoolean(), b.readBoolean());
+				boolean left = b.readBoolean();
+				var point = b.readBoolean() ? new Vec3(b.readDouble(), b.readDouble(), b.readDouble()) : null;
+				return new AimPayload(actor, tick, sequence, slot, gun, model, e, axes, left, point);
 			});
+
+	public boolean shot() { return impact != null; }
+
+	/** A gun can change and fire in one tick. Drop earlier updates including old gun IDs. */
+	public boolean newerThan(AimPayload last) {
+		return last == null || tick > last.tick || tick == last.tick && sequence > last.sequence;
+	}
 
 	private static void write(RegistryFriendlyByteBuf b, Vec3 v) {
 		b.writeFloat((float) v.x);

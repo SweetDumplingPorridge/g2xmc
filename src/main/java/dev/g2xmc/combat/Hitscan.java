@@ -228,6 +228,7 @@ public final class Hitscan {
 		Vec3 eye = player.getEyePosition();
 		Vec3 axis = muzzle == null ? shotDirection(player, shoulder) : muzzle.forward();
 		var ray = flight(player, muzzle, applySpread(player, axis, spreadDegrees), maxRange);
+		if (muzzle != null) WeaponAimState.fired(player, ray.point());
 		var blockHit = ray.block;
 		Vec3 end = blockHit.getLocation();
 		var first = ray.first;

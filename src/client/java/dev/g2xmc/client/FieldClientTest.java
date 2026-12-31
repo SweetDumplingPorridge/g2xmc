@@ -13,6 +13,9 @@ import dev.g2xmc.loot.S08FoodItem;
 import dev.g2xmc.client.screen.MemberStationScreen;
 import dev.g2xmc.combat.Downed;
 import dev.g2xmc.combat.GunState;
+import dev.g2xmc.combat.HandheldAim;
+import dev.g2xmc.net.AimPayload;
+import net.minecraft.world.phys.Vec3;
 import dev.g2xmc.combat.WeaponReserve;
 import dev.g2xmc.combat.WeaponSlots;
 import org.lwjgl.glfw.GLFW;
@@ -426,7 +429,11 @@ final class FieldClientTest {
 				try {
 					input.lookAt(0, 0);
 					c.waitTicks(12);
-					if (ads) c.waitFor(m -> ClientCombat.isAiming(), 40);
+					if (ads) {
+						c.runOnClient(m -> G2xmc.LOGGER.info("FIELD ADS {} requested={} focus={} gui={} held={}",
+								side, ClientCombat.isAiming(), m.isWindowActive(), m.gui.screen(), ClientCombat.activeSlot()));
+						c.waitFor(m -> ClientCombat.isAiming() && ClientCombat.spread() < .001, 40);
+					}
 					double dx = c.computeOnClient(m -> {
 						var camera = m.gameRenderer.mainCamera();
 						double x = camera.position().x - m.player.getX();
@@ -445,7 +452,7 @@ final class FieldClientTest {
 						return mob.getHealth();
 					});
 					c.waitTicks(6);
-					c.runOnClient(m -> {
+					var sample = c.computeOnClient(m -> {
 						var camera = m.gameRenderer.mainCamera();
 						var start = camera.position();
 						var end = start.add(new net.minecraft.world.phys.Vec3(camera.forwardVector()).scale(12));
@@ -453,6 +460,13 @@ final class FieldClientTest {
 								m.player.getBoundingBox().inflate(9)).stream().anyMatch(e -> e.getUUID().equals(target)
 								&& e.getBoundingBox().clip(start, end).isPresent());
 						if (!centred) throw new AssertionError("mob not under reticle " + side);
+						var marker = cursor(m, "steady " + slot + " " + side);
+						if (marker > 2) throw new AssertionError("unsettled indicator " + marker);
+						lastShot = null;
+						var predicted = MotionView.frame(m.player.getId(), 1).muzzle().hit().point();
+						return new Sample(start, new Vec3(camera.leftVector()), new Vec3(camera.upVector()),
+								new Vec3(camera.forwardVector()), camera.getFov(), m.getWindow().getGuiScaledWidth(),
+								m.getWindow().getGuiScaledHeight(), predicted);
 					});
 					input.holdMouse(GLFW.GLFW_MOUSE_BUTTON_LEFT);
 					try {
@@ -460,6 +474,8 @@ final class FieldClientTest {
 					} finally {
 						input.releaseMouse(GLFW.GLFW_MOUSE_BUTTON_LEFT);
 					}
+					c.waitFor(m -> lastShot != null, 20);
+					c.runOnClient(m -> sample.check(slot, side, ads));
 					c.takeScreenshot("field-hit-" + slot + "-" + side);
 					server.runOnServer(game -> {
 						var mob = (net.minecraft.world.entity.Mob)game.overworld().getEntity(target);
@@ -469,8 +485,23 @@ final class FieldClientTest {
 					if (slot == 2 && side.equals("right")) {
 						// Synchronize a deliberately wrong heading. Turn onto the same target
 						// and fire a single semi-auto shot before a separate movement tick.
+						input.holdMouse(GLFW.GLFW_MOUSE_BUTTON_RIGHT);
 						input.lookAt(60, 0);
 						c.waitTicks(16);
+						c.waitFor(m -> ClientCombat.isAiming() && ClientCombat.spread() < .001, 40);
+						var mid = server.computeOnServer(game -> {
+							var path = NecromorphSpawner.spawnBody(game.overworld(), ORIGIN.offset(-2,0,4),
+									G2Entities.NECROMORPH, Variant.MELEE, false, false);
+							if (path == null) throw new AssertionError("missing intermediate target");
+							path.setNoAi(true);
+							path.setBaby(false);
+							path.setSilent(true);
+							path.setNoGravity(true);
+							path.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MAX_HEALTH).setBaseValue(500);
+							path.setHealth(500);
+							path.setPos(ORIGIN.getX()+.5-2, ORIGIN.getY()+.5, ORIGIN.getZ()+4.5);
+							return path.getUUID();
+						});
 						int rounds = c.computeOnClient(m -> ClientCombat.magazines(slot));
 						float prior = server.computeOnServer(game -> {
 							if (Math.abs(player(game).getYRot()-60)>1) throw new AssertionError("turn setup");
@@ -480,8 +511,13 @@ final class FieldClientTest {
 							return mob.getHealth();
 						});
 						c.waitTicks(4);
+						c.runOnClient(m -> cursor(m, "before snap"));
 						input.lookAt(0,0);
 						input.holdMouse(GLFW.GLFW_MOUSE_BUTTON_LEFT);
+						c.waitTicks(1);
+						c.runOnClient(m -> cursor(m, "first tick"));
+						c.waitTicks(1);
+						c.runOnClient(m -> cursor(m, "following"));
 						try {
 							c.waitFor(m -> ClientCombat.magazines(slot) < rounds, 25);
 						} finally {
@@ -489,8 +525,27 @@ final class FieldClientTest {
 						}
 						server.runOnServer(game -> {
 							var mob = (net.minecraft.world.entity.Mob)game.overworld().getEntity(target);
-							G2xmc.LOGGER.info("FIELD snap 60deg yaw={} loss={}",player(game).getYRot(),prior-mob.getHealth());
-							if (mob.getHealth()>=prior) throw new AssertionError("first shot followed stale yaw");
+							var path = (net.minecraft.world.entity.Mob)game.overworld().getEntity(mid);
+							G2xmc.LOGGER.info("FIELD snap 60deg yaw={} pathLoss={} centreLoss={}",player(game).getYRot(),
+									500-path.getHealth(),prior-mob.getHealth());
+							if (Math.abs(player(game).getYRot()) > 2 || path.getHealth() >= 500 || mob.getHealth() < prior)
+								throw new AssertionError("first bullet must follow the turning barrel");
+							path.discard();
+						});
+						c.waitTicks(16);
+						c.runOnClient(m -> {
+							if (cursor(m, "settled") > 2) throw new AssertionError("post-turn centre");
+						});
+						input.holdMouse(GLFW.GLFW_MOUSE_BUTTON_LEFT);
+						try {
+							c.waitFor(m -> ClientCombat.magazines(slot) == rounds-2, 25);
+						} finally {
+							input.releaseMouse(GLFW.GLFW_MOUSE_BUTTON_LEFT);
+							input.releaseMouse(GLFW.GLFW_MOUSE_BUTTON_RIGHT);
+						}
+						server.runOnServer(game -> {
+							var mob = (net.minecraft.world.entity.Mob)game.overworld().getEntity(target);
+							if (mob.getHealth() >= prior) throw new AssertionError("settled shot missed");
 						});
 					}
 				} finally {
@@ -512,5 +567,43 @@ final class FieldClientTest {
 				game.overworld().setBlockAndUpdate(ORIGIN.offset(x,y,-1),
 						(blocked ? Blocks.STONE : Blocks.AIR).defaultBlockState());
 		});
+	}
+
+	private static double cursor(net.minecraft.client.Minecraft m, String name) {
+		var frame = MotionView.frame(m.player.getId(), 1);
+		if (frame == null || frame.muzzle() == null) throw new AssertionError("missing aim " + name);
+		var hit = frame.muzzle().hit();
+		int width = m.getWindow().getGuiScaledWidth(), height = m.getWindow().getGuiScaledHeight();
+		var mark = ClientAim.project(m.gameRenderer.mainCamera(), hit.point(), width, height);
+		double error = Math.hypot(mark.x()-width*.5, mark.y()-height*.5);
+		G2xmc.LOGGER.info("FIELD cursor {} model={} err={} point={} blocked={}", name, frame.weapon(), error,
+				hit.point(), hit.blocked());
+		return error;
+	}
+
+	// Written and read on the client thread only. The test freezes the pre-recoil camera
+	// so the next frame's kick cannot be mistaken for a shot prediction error.
+	private static AimPayload lastShot;
+
+	static void shot(AimPayload p) {
+		lastShot = p;
+		G2xmc.LOGGER.info("FIELD muzzle tick={} model={} E={} dir={} point={}", p.tick(), p.model(), p.ergonomics(),
+				"revolve".equals(p.model()) && !p.nextLeft() ? p.axes().left() : p.axes().right(), p.impact());
+	}
+
+	private record Sample(Vec3 eye, Vec3 left, Vec3 up, Vec3 forward, float fov, int width, int height, Vec3 prediction) {
+		private HandheldAim.ScreenPoint project(Vec3 point) {
+			var d = point.subtract(eye);
+			return HandheldAim.project(-d.dot(left), -d.dot(up), d.dot(forward), width, height, fov);
+		}
+
+		void check(int slot, String view, boolean ads) {
+			var predicted = project(prediction);
+			var confirmed = project(lastShot.impact());
+			double error = Math.hypot(predicted.x() - confirmed.x(), predicted.y() - confirmed.y());
+			G2xmc.LOGGER.info("FIELD projection slot={} view={} zeroSpread={} error={}", slot, view, ads, error);
+			if (lastShot.slot() != slot || confirmed.outside() || ads && error > 2)
+				throw new AssertionError("shot outside expected projection " + view + " " + error);
+		}
 	}
 }

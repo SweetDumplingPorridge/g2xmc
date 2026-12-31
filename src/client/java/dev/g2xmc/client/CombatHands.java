@@ -126,7 +126,8 @@ public final class CombatHands {
 				float lead = frame.kata() && side == frame.direction() ? frame.extension() : 0;
 				float trail = frame.kata() && side != frame.direction() ? frame.weight() : 0;
 				if (lead > 0) recoil += frame.discharge();
-				pose.translate(side * (.174 - .17 * lead + .4 * trail),
+				follow(pose, frame.muzzle(), side < 0);
+				pose.translate(side * (dev.g2xmc.combat.HandheldAim.offset("revolve") * .6 - .17 * lead + .4 * trail),
 						-.26 - .18 * Math.sin(Math.PI * frame.roll()) + .16 * lead - .42 * trail - .21 * frame.windup(),
 						-.68 + recoil * .12 - .25 * lead + .25 * trail);
 				pose.mulPose(Axis.YP.rotationDegrees(side * (6 - 6 * lead - 52 * frame.windup() + 50 * trail)));
@@ -155,7 +156,8 @@ public final class CombatHands {
 		};
 		pose.pushPose();
 		boolean compact = frame.weapon().equals("light_pistol") || frame.weapon().equals("light_pistol_open") || camera;
-		pose.translate((compact ? .15 : .24) * (1 - aim) - rack * .09 - reload * .061, -.27 + (.27 - sight) * aim - .25 * roll - .06 * frame.slide() + rack * .045,
+		follow(pose, frame.muzzle(), false);
+		pose.translate(dev.g2xmc.combat.HandheldAim.offset(frame.weapon()) * (1 - aim) - rack * .09 - reload * .061, -.27 + (.27 - sight) * aim - .25 * roll - .06 * frame.slide() + rack * .045,
 				-.67 + aim * .03 + kick * .09 - reload * .08 + rack * .12);
 		pose.mulPose(Axis.YP.rotationDegrees((compact ? 6 : 10) * (1 - aim) + reload * 33 + rack * 17));
 		pose.mulPose(Axis.ZP.rotationDegrees(-reload * 38 + roll * 52 - frame.slide() * 16));
@@ -222,5 +224,25 @@ public final class CombatHands {
 		if (right) avatar.renderRightHand(pose, collector, light, skin, player.isModelPartShown(PlayerModelPart.RIGHT_SLEEVE));
 		else avatar.renderLeftHand(pose, collector, light, skin, player.isModelPartShown(PlayerModelPart.LEFT_SLEEVE));
 		pose.popPose();
+	}
+
+	/** The hand pass uses hudFov, even during ADS. Map the world impact into that projection. */
+	private static void follow(PoseStack pose, ClientAim.Frame frame, boolean left) {
+		if (frame == null || frame.hit() == null) return;
+		var renderer = net.minecraft.client.Minecraft.getInstance().gameRenderer;
+		var camera = renderer.mainCamera();
+		var barrel = left ? frame.left() : frame.right();
+		var hit = barrel == frame.next() ? frame.hit().point() : barrel.tip().add(barrel.forward().scale(20));
+		var d = hit.subtract(camera.position());
+		if (d.lengthSqr() < .01) d = barrel.forward();
+		double hand = renderer.gameRenderState().levelRenderState.cameraRenderState.hudFov;
+		double scale = Math.tan(Math.toRadians(hand > 0 ? hand : 70)*.5)
+				/ Math.tan(Math.toRadians(Math.clamp(camera.getFov(), 1, 175))*.5);
+		double x = d.dot(new net.minecraft.world.phys.Vec3(camera.leftVector())) * scale;
+		double y = d.dot(new net.minecraft.world.phys.Vec3(camera.upVector())) * scale;
+		double z = d.dot(new net.minecraft.world.phys.Vec3(camera.forwardVector()));
+		// Once the gun goes off screen keep it out of the near clip plane.
+		pose.mulPose(Axis.YP.rotation((float)Math.clamp(Math.atan2(x,z), -1.38, 1.38)));
+		pose.mulPose(Axis.XP.rotation((float)Math.clamp(Math.atan2(y, Math.hypot(x,z)), -1.25, 1.25)));
 	}
 }

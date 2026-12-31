@@ -31,6 +31,17 @@ abstract class CombatPoseMixin {
 			model.rightArm.xRot = t * (-.93f + .4f * model.head.xRot + .04f * breath)
 					- (frame == null ? 0 : .62f * frame.kick() - .42f * frame.reload());
 			model.rightArm.yRot = -.23f * t;
+			if (frame != null && frame.muzzle() != null && t >= 1) {
+				var direction = frame.muzzle().right().forward().rotation();
+				model.rightArm.yRot = (float)Math.toRadians(direction.y - state.bodyRot);
+				model.rightArm.xRot = -1.57f + (float)Math.toRadians(direction.x) - .62f * frame.rightKick() + .42f * frame.reload();
+				if (frame.paired()) {
+					var other = frame.muzzle().left().forward().rotation();
+					model.leftArm.yRot = (float)Math.toRadians(other.y - state.bodyRot);
+					model.leftArm.xRot = -1.57f + (float)Math.toRadians(other.x) - .62f * frame.leftKick() + .42f * frame.reload();
+					model.leftArm.zRot = 0;
+				}
+			}
 			model.rightLeg.xRot = -1.47f * t - .21f * catchFall;
 			model.leftLeg.xRot = -1.52f * t;
 			model.rightLeg.yRot = .22f * t;
@@ -172,6 +183,15 @@ abstract class CombatPoseMixin {
 			model.leftArm.yRot = model.head.yRot + (paired ? .22f : .57f);
 			model.leftArm.zRot = paired ? 0 : .12f + frame.rack() * .57f;
 			model.leftArm.yRot += frame.rack() * .28f;
+			// Use body-relative world axes rather than clamping gun rotation to the head.
+			if (frame.muzzle() != null && tuck < .001f) {
+				var right = frame.muzzle().right().forward().rotation();
+				var left = frame.muzzle().left().forward().rotation();
+				model.rightArm.yRot = (float)Math.toRadians(right.y - state.bodyRot) - .37f * reload;
+				model.rightArm.xRot += -1.57f + (float)Math.toRadians(right.x) - pitch;
+				model.leftArm.yRot = (float)Math.toRadians(left.y - state.bodyRot) + (paired ? 0 : .57f) + frame.rack() * .28f;
+				model.leftArm.xRot += -1.57f + (float)Math.toRadians(left.x) - pitch;
+			}
 			if ("shotgun".equals(frame.weapon())) {
 				model.leftArm.z += 3.5f * frame.pump() + 2 * reload;
 				model.leftArm.xRot -= .55f * reload;

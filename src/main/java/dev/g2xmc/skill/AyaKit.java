@@ -446,8 +446,10 @@ public final class AyaKit {
 			if (target == player || !target.isAlive()) {
 				continue;
 			}
-			if (look.dot(target.getEyePosition().subtract(origin).normalize()) < minCos
-					|| lens != null && !Hitscan.clear(player, origin, target.getEyePosition())) {
+			boolean touching = lens != null && (target.getBoundingBox().contains(origin)
+					|| target.getBoundingBox().clip(lens.pivot(), origin).isPresent());
+			if (!touching && (look.dot(target.getEyePosition().subtract(origin).normalize()) < minCos
+					|| lens != null && !Hitscan.clear(player, origin, target.getEyePosition()))) {
 				continue;
 			}
 			if (!KitTools.hit(player, target, amount, DamageKind.MAGIC)) {

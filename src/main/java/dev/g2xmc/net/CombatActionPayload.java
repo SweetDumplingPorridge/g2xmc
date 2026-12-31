@@ -14,7 +14,7 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
  *
  * @param action one of {@link #TOGGLE}, {@link #FIRE}, {@link #RELOAD},
  *               {@link #SELECT}, {@link #AIM}, {@link #MELEE}, {@link #CYCLE},
- *               {@link #HOLSTER}, {@link #MEDICINE}, {@link #FOOD}
+ *               {@link #HOLSTER}, {@link #MEDICINE}, {@link #FOOD}, {@link #SHOULDER}
  * @param slot   weapon slot for slot-scoped actions; ignored otherwise
  */
 public record CombatActionPayload(int action, int slot, int shoulder) implements CustomPacketPayload {
@@ -46,6 +46,14 @@ public record CombatActionPayload(int action, int slot, int shoulder) implements
 	public static final int VAULT = 11;
 	public static final int SEARCH = 12;
 	public static final int SHOULDER = 13;
+
+	public RequestBudget.Channel channel() {
+		return switch (action) {
+			case FIRE -> RequestBudget.Channel.FIRE;
+			case SHOULDER -> RequestBudget.Channel.SHOULDER;
+			default -> RequestBudget.Channel.CONTROL;
+		};
+	}
 
 	public static final CustomPacketPayload.Type<CombatActionPayload> TYPE = new CustomPacketPayload.Type<>(
 			G2xmc.id("combat_action"));
