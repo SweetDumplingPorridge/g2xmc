@@ -83,7 +83,7 @@ public final class WeaponActions {
 		int cost = unlimited ? 1 : GunTalents.rounds(player, rounds);
 		var muzzle = slot >= 0 && !unlimited && CombatState.isActive(player.getUUID())
 				? WeaponAimState.advanceOnce(player, gun, slot, shoulder) : null;
-		if (camera && !dev.g2xmc.skill.AyaKit.camera(player, cost == 2, shoulder)) return false;
+		if (camera && !dev.g2xmc.skill.AyaKit.camera(player, cost == 2, shoulder, muzzle)) return false;
 		if (muzzle != null) WeaponAimState.fired(player);
 		if (unlimited) {
 			player.sendOverlayMessage(Component.literal("弹匣 ∞/" + capacity));
@@ -115,7 +115,7 @@ public final class WeaponActions {
 		Hitscan.fireWithFalloff(player, finalDamage * ammoDamage(player, ammo) * (float) effects.damageScale(),
 				cone.maxRange(), mc.noise() * effects.noiseScale(), attachments.noiseMultiplier(), cone.halfAngle(),
 				ammo == AmmoKind.AP ? 1.0 : ammo == AmmoKind.HP ? 0.0 : mc.armourPierce(), ammo, effects.critChanceBonus(),
-				effects.critDamage() + ShootingPassives.critDamageBonus(player, attachments), shoulder);
+				effects.critDamage() + ShootingPassives.critDamageBonus(player, attachments), shoulder, muzzle);
 		WeaponSounds.shot(player, def.id());
 		// The kick is applied after the shot so the round uses the aim the player
 		// had when the trigger was pulled.

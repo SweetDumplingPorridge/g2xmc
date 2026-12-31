@@ -335,4 +335,156 @@ public final class HitscanGameTest {
 			h.succeed();
 		});
 	}
+
+	@GameTest(maxTicks = 40)
+	public void everyBarrelStopsAtCoverAndTracksBothShoulders(GameTestHelper h) {
+		var p = h.makeMockServerPlayerInLevel();
+		var target = h.spawn(EntityTypes.ZOMBIE, 3, 2, 6);
+		target.setNoAi(true);
+		p.setPos(target.getX(), target.getY(), target.getZ()-4);
+		p.setYRot(0);
+		p.setXRot(0);
+		Vec3 eye = p.getEyePosition();
+		var wall = p.blockPosition().above().south();
+		for (String model : new String[]{"ar","smg","rf","shotgun","lmg","light_pistol","pistol_heavy","camera","revolve"}) {
+			for (int side : new int[]{0,-127,127}) {
+				target.setPos(p.getX() + .72*side/127, p.getY(), p.getZ()+4);
+				Vec3 goal = Hitscan.aimPoint(p, side);
+				var axes = HandheldAim.advance(null, eye, 0, false, model, goal, 0);
+				for (boolean left : new boolean[]{true, false}) {
+					var m = axes.muzzle(eye, 0, false, model, left);
+					var preview = Hitscan.preview(p, m);
+					h.assertTrue(preview.hit() && preview.point().distanceTo(goal) < .001, "steady " + model + side);
+					var low = HandheldAim.advance(null, eye, 0, true, model, goal, 0).muzzle(eye, 0, true, model, left);
+					h.assertTrue(Hitscan.preview(p, low).point().distanceTo(goal) < .001, "low " + model + side);
+					var turn = HandheldAim.advance(axes, eye, 90, false, model, eye.add(-20,0,0),
+							dev.g2xmc.data.GameplayData.weapon(model).mc().ergonomics());
+					h.assertTrue(turn.right().x > -.94, "instant turn " + model);
+					p.level().setBlockAndUpdate(wall, Blocks.STONE.defaultBlockState());
+					var blocked = Hitscan.preview(p, m);
+					h.assertTrue(blocked.hit() && blocked.point().distanceTo(eye) < 1.2, "wall " + model);
+					if (HandheldAim.barrel(model) > .7) h.assertTrue(blocked.blocked(), "inside barrel " + model);
+					p.level().setBlockAndUpdate(wall, Blocks.AIR.defaultBlockState());
+				}
+			}
+		}
+		h.succeed();
+	}
+
+	@GameTest(maxTicks = 40)
+	public void lowSlabCatchesBarrelBelowClearEyeAndPointBlankStillHits(GameTestHelper h) {
+		var p = h.makeMockServerPlayerInLevel();
+		var target = h.spawn(EntityTypes.ZOMBIE, 3, 2, 6);
+		target.setNoAi(true);
+		p.setPos(target.getX(), target.getY(), target.getZ()-4);
+		p.setYRot(0);
+		p.setXRot(0);
+		Vec3 eye = p.getEyePosition();
+		var wall = p.blockPosition().above().south();
+		var axes = HandheldAim.advance(null, eye, 0, false, "rf", Hitscan.aimPoint(p, 0), 31);
+		var m = axes.muzzle(eye, 0, false, "rf", false);
+		for (var block : new net.minecraft.world.level.block.Block[]{Blocks.STONE_SLAB, Blocks.OAK_FENCE}) {
+			if (block == Blocks.OAK_FENCE) {
+				// Centre the offset barrel on the narrow fence post.
+				Vec3 origin = eye.add(.24, 0, 0);
+				m = new HandheldAim.Axes(new Vec3(0,0,1), new Vec3(0,0,1)).muzzle(origin, 0, false, "rf", false);
+			}
+			p.level().setBlockAndUpdate(wall, block.defaultBlockState());
+			if (block == Blocks.STONE_SLAB) h.assertTrue(Hitscan.clear(p, eye, eye.add(0,0,3)), "eye sees over slab");
+			h.assertTrue(Hitscan.preview(p, m).blocked(), "barrel cannot tunnel through " + block);
+			Hitscan.fireWithFalloff(p, 2, 10, 0, 1, 0, 0, AmmoKind.DEF, -1, 0, 0, m);
+			h.assertTrue(target.getHealth() == 20, "cover leaked");
+		}
+		p.level().setBlockAndUpdate(wall, Blocks.AIR.defaultBlockState());
+		target.setPos(p.getX(), p.getY(), p.getZ()+.55);
+		Hitscan.fireWithFalloff(p, 2, 10, 0, 1, 0, 0, AmmoKind.DEF, -1, 0, 0, m);
+		h.assertTrue(target.getHealth() < 20, "point blank target behind muzzle");
+		h.succeed();
+	}
+
+	@GameTest(maxTicks = 40)
+	public void blockedLensCannotExposeTargetsEvenWithADoubleShot(GameTestHelper h) {
+		var p = h.makeMockServerPlayerInLevel();
+		dev.g2xmc.player.Profiles.get(p).active = "aya";
+		var target = h.spawn(EntityTypes.ZOMBIE, 3, 2, 6);
+		target.setNoAi(true);
+		p.setPos(target.getX(), target.getY(), target.getZ()-3.65);
+		p.setYRot(0);
+		p.setXRot(0);
+		var wall = p.blockPosition().above().south();
+		Vec3 eye = p.getEyePosition();
+		var axes = HandheldAim.advance(null, eye, 0, false, "camera", Hitscan.aimPoint(p, 0), 90);
+		var lens = axes.muzzle(eye, 0, false, "camera", false);
+		p.level().setBlockAndUpdate(wall, Blocks.STONE_SLAB.defaultBlockState());
+		h.assertTrue(!Hitscan.clearLens(p, lens), "lens inside slab");
+		h.assertTrue(dev.g2xmc.skill.AyaKit.camera(p, true, 0, lens), "accepted flash");
+		h.assertTrue(target.getHealth() == 20, "flash bypassed wall");
+		h.succeed();
+	}
+
+	@GameTest(maxTicks = 40)
+	public void pairedRevolversAlternateOnlyWhenARealRoundLeaves(GameTestHelper h) {
+		var one = h.makeMockServerPlayerInLevel();
+		var two = h.makeMockServerPlayerInLevel();
+		try {
+			for (var player : new ServerPlayer[]{one,two}) {
+				var profile = dev.g2xmc.player.Profiles.get(player);
+				profile.active = "ten";
+				profile.loadout = profile.loadout.with(2, GunState.create("revolve"));
+				CombatState.set(player.getUUID(), true);
+				WeaponSwap.equip(player, 2);
+				player.setYRot(0);
+				player.setXRot(0);
+				profile.loadout.get(2).setMagazine(6);
+				var left = WeaponAimState.advanceOnce(player, profile.loadout.get(2), 2, 0);
+				h.assertTrue(left.pivot().x > player.getX(), "each player starts left");
+			}
+			var gun = WeaponSlots.loadout(one).get(2);
+			h.assertTrue(WeaponSlots.fire(one, 2, 127) && gun.magazine() == 5, "accepted first shot");
+			h.assertTrue(!WeaponSlots.fire(one, 2, -127) && gun.magazine() == 5, "cadence");
+			gun.setMagazine(0);
+			h.assertTrue(!WeaponActions.shoot((net.minecraft.server.level.ServerLevel)one.level(), one,
+					gun, gun.definition(), false, 2, -127), "empty");
+			h.assertTrue(WeaponAimState.advanceOnce(one,gun,2,-127).pivot().x < one.getX(), "still right");
+			h.assertTrue(WeaponAimState.advanceOnce(two,WeaponSlots.loadout(two).get(2),2,-127).pivot().x > two.getX(),
+					"other player did not fire");
+		} finally {
+			for (var player : new ServerPlayer[]{one,two}) {
+				WeaponAimState.clear(player);
+				WeaponSwap.clear(player.getUUID());
+				CombatState.clear(player.getUUID());
+				FireRateGate.clear(player.getUUID());
+				Recoil.clear(player.getUUID());
+			}
+		}
+		h.succeed();
+	}
+
+	@GameTest(maxTicks = 40)
+	public void eachGunHitsTheNearTargetOnceThenCoverAbsorbsTheRound(GameTestHelper h) {
+		var p = h.makeMockServerPlayerInLevel();
+		var target = h.spawn(EntityTypes.ZOMBIE, 3, 2, 6);
+		target.setNoAi(true);
+		target.yBodyRot = 180;
+		target.setYHeadRot(180);
+		target.getAttribute(Attributes.ARMOR).setBaseValue(0);
+		p.setPos(target.getX(), target.getY(), target.getZ()-4);
+		p.setYRot(0);
+		p.setXRot(0);
+		Vec3 eye = p.getEyePosition();
+		var wall = p.blockPosition().above().south();
+		for (String model : new String[]{"ar","smg","rf","shotgun","lmg","light_pistol","pistol_heavy","revolve"}) {
+			target.setHealth(20);
+			var goal = target.position().add(0,1,0);
+			var axes = HandheldAim.advance(null, eye, 0, false, model, goal, 100);
+			var m = axes.muzzle(eye, 0, false, model, false);
+			p.level().setBlockAndUpdate(wall, Blocks.STONE.defaultBlockState());
+			Hitscan.fireWithFalloff(p, 2, 10, 0, 1, 0, 0, AmmoKind.DEF, -1, 0, 0, m);
+			h.assertTrue(target.getHealth() == 20, "covered " + model);
+			p.level().setBlockAndUpdate(wall, Blocks.AIR.defaultBlockState());
+			Hitscan.fireWithFalloff(p, 2, 10, 0, 1, 0, 0, AmmoKind.DEF, -1, 0, 0, m);
+			h.assertTrue(Math.abs(target.getHealth()-18) < .01, "single torso hit " + model + " hp " + target.getHealth());
+		}
+		h.succeed();
+	}
 }
