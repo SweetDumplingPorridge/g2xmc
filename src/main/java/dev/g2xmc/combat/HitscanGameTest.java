@@ -301,4 +301,38 @@ public final class HitscanGameTest {
 		}
 		helper.succeed();
 	}
+
+	@GameTest(maxTicks = 40)
+	public void turnBudgetIsSharedByFireAndShoulderAndDoesNotResetOnSwap(GameTestHelper h) {
+		var p = h.makeMockServerPlayerInLevel();
+		var profile = dev.g2xmc.player.Profiles.get(p);
+		var rifle = GunState.create("rf");
+		var other = GunState.create("smg");
+		profile.loadout = profile.loadout.with(0, rifle).with(1, other);
+		p.setPos(Vec3.atCenterOf(h.absolutePos(new net.minecraft.core.BlockPos(3, 4, 3))));
+		p.setYRot(0);
+		p.setXRot(0);
+		CombatState.set(p.getUUID(), true);
+		WeaponSwap.equip(p, 0);
+		var initial = WeaponAimState.advanceOnce(p, rifle, 0, 0);
+		p.setYRot(90);
+		h.runAfterDelay(1, () -> {
+			try {
+				var shot = WeaponAimState.advanceOnce(p, rifle, 0, 127);
+				double turn = Math.toDegrees(Math.acos(shot.forward().dot(initial.forward())));
+				h.assertTrue(Math.abs(turn - 13.832) < .01, "rifle must only advance one tick: " + turn);
+				WeaponAimState.shoulder(p, 0, -127);
+				h.assertTrue(WeaponAimState.advanceOnce(p, rifle, 0, -127).forward().equals(shot.forward()), "repeat");
+				WeaponSwap.equip(p, 1);
+				h.assertTrue(WeaponAimState.advanceOnce(p, other, 1, 0).forward().equals(shot.forward()), "swap");
+				WeaponAimState.clear(p);
+				h.assertTrue(WeaponAimState.advanceOnce(p, other, 1, 0).forward().dot(p.getLookAngle()) > .9, "fresh life");
+			} finally {
+				WeaponAimState.clear(p);
+				WeaponSwap.clear(p.getUUID());
+				CombatState.clear(p.getUUID());
+			}
+			h.succeed();
+		});
+	}
 }

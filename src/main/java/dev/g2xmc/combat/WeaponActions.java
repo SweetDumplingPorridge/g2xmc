@@ -81,7 +81,10 @@ public final class WeaponActions {
 
 		boolean camera = ExclusiveSidearms.CAMERA.equals(def.id());
 		int cost = unlimited ? 1 : GunTalents.rounds(player, rounds);
+		var muzzle = slot >= 0 && !unlimited && CombatState.isActive(player.getUUID())
+				? WeaponAimState.advanceOnce(player, gun, slot, shoulder) : null;
 		if (camera && !dev.g2xmc.skill.AyaKit.camera(player, cost == 2, shoulder)) return false;
+		if (muzzle != null) WeaponAimState.fired(player);
 		if (unlimited) {
 			player.sendOverlayMessage(Component.literal("弹匣 ∞/" + capacity));
 		} else {

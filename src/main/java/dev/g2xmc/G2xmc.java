@@ -150,6 +150,8 @@ public final class G2xmc implements ModInitializer {
 				dev.g2xmc.net.TalentSyncPayload.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(dev.g2xmc.net.CombatEatProgressPayload.TYPE,
 				dev.g2xmc.net.CombatEatProgressPayload.CODEC);
+		dev.g2xmc.combat.WeaponAimState.init();
+		PayloadTypeRegistry.clientboundPlay().register(dev.g2xmc.net.AimPayload.TYPE, dev.g2xmc.net.AimPayload.CODEC);
 		dev.g2xmc.net.MotionCuePayload.init();
 		// Security audit SEC-03: every C2S handler checks a per-player, per-channel
 		// budget before doing any business work. A refused request is dropped
@@ -309,6 +311,7 @@ public final class G2xmc implements ModInitializer {
 						dev.g2xmc.combat.AimState.tick(player);
 						dev.g2xmc.combat.Recoil.tick(player);
 						dev.g2xmc.combat.WeaponSwap.tick(player);
+						dev.g2xmc.combat.WeaponAimState.tick(player);
 						dev.g2xmc.combat.QuickMelee.tick(player, level.getGameTime());
 						if (dev.g2xmc.combat.Downed.isDowned(player)) {
 							// A downed player is stable: the pain drain must not finish them

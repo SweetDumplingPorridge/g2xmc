@@ -91,12 +91,17 @@ public final class Hitscan {
 	public static Vec3 shotDirection(LivingEntity player, int shoulder) {
 		Vec3 look = player.getLookAngle();
 		if (shoulder == 0) return look;
+		return aimPoint(player, shoulder).subtract(player.getEyePosition()).normalize();
+	}
+
+	public static Vec3 aimPoint(LivingEntity player, int shoulder) {
+		Vec3 look = player.getLookAngle().normalize();
 		Vec3 eye = player.getEyePosition();
 		Vec3 shift = shoulderOffset(player.getYRot(), player.hasAttached(Downed.WINDOW), shoulder);
 		Vec3 start = eye.add(shift).subtract(look.scale(shift.dot(look)));
 		Vec3 to = sight(player, start, look).point.subtract(eye);
 		// Bound the correction when a wall or an entity intersects the shoulder itself.
-		return to.add(look.scale(Math.max(0, .5 - to.dot(look)))).normalize();
+		return eye.add(to).add(look.scale(Math.max(0, .5 - to.dot(look))));
 	}
 
 	/** HUD preview uses the same unspread shot, including intervening cover and exact hit boxes. */
