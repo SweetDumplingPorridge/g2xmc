@@ -505,6 +505,21 @@ public final class SurvivalClientGameTest implements FabricClientGameTest {
 		input.releaseMouse(GLFW.GLFW_MOUSE_BUTTON_RIGHT);
 		selectItem(context, G2Items.catalogueItem(787));
 		useBlock(context, press, Direction.UP);
+		context.waitFor(c -> c.gui.screen() instanceof dev.g2xmc.client.screen.TradeScreen
+				&& c.player.containerMenu instanceof dev.g2xmc.block.TradeMenu t
+				&& t.kind() == dev.g2xmc.block.TradeMenu.Kind.PRESS && t.revision() > 0, 60);
+		context.waitTicks(4);
+		int selected = context.computeOnClient(c -> c.player.getInventory().getSelectedSlot());
+		click(context, 216 + selected * 26, 264);
+		server.runOnServer(game -> {
+			var p = game.getPlayerList().getPlayers().getFirst();
+			if (p.getMainHandItem().getCount() != 3 || Profiles.get(p).scrap != prior)
+				throw new AssertionError("recycling preview mutated inventory");
+		});
+		click(context, 536, 329);
+		context.waitFor(c -> c.player.containerMenu instanceof dev.g2xmc.block.TradeMenu t && t.receipt() == 225, 60);
+		input.pressKey(GLFW.GLFW_KEY_ESCAPE);
+		context.waitForScreen(null);
 		context.waitFor(client -> client.player.getMainHandItem().isEmpty(), 60);
 		server.runOnServer(game -> {
 			var p = game.getPlayerList().getPlayers().getFirst();
