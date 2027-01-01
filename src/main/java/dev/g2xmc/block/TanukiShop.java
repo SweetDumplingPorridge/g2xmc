@@ -329,6 +329,11 @@ public final class TanukiShop {
 		return ShopPricing.buyPrice(entry, current.buyMultiplier());
 	}
 
+	public static long sellValue(ItemStack stack) {
+		var entry = formalEntry(stack);
+		return entry == null || dev.g2xmc.player.RecallLoss.unique(stack) ? 0 : sellPrice(entry, rules);
+	}
+
 	static long sellPrice(ItemDefinitions.Entry entry, Rules current) {
 		return ShopPricing.sellPrice(entry, current.sellMultiplier(), current.minSell());
 	}

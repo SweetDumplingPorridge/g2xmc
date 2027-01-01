@@ -33,7 +33,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import dev.g2xmc.world.camp.CampMenu;
 import dev.g2xmc.world.camp.StarterCamp;
-import dev.g2xmc.world.camp.SignalCompassItem;
+import dev.g2xmc.world.camp.FieldScan;
 
 /** Real survival client, no console commands, using the same bindings as a new installation. */
 public final class SurvivalClientGameTest implements FabricClientGameTest {
@@ -148,22 +148,14 @@ public final class SurvivalClientGameTest implements FabricClientGameTest {
 			client.resizeGui();
 		});
 		input.resizeWindow(854, 480);
-		selectItem(context, SignalCompassItem.ITEM);
-		input.holdKey(GLFW.GLFW_KEY_LEFT_SHIFT);
-		context.waitTicks(5);
-		context.runOnClient(client -> client.gameMode.useItem(client.player, InteractionHand.MAIN_HAND));
-		context.waitTicks(5);
-		input.releaseKey(GLFW.GLFW_KEY_LEFT_SHIFT);
+		input.pressKey(GLFW.GLFW_KEY_V);
 		context.waitFor(client -> {
 			var target = SignalCompassClient.currentFor(client);
-			return target != null && target.exploring() && target.hasTarget();
+			return target != null && target.mode() == dev.g2xmc.world.camp.SignalCompassState.Mode.UNEXPLORED && target.hasTarget();
 		}, 180);
 		context.takeScreenshot("signal");
-		BlockPos terminal = context.computeOnClient(client -> {
-			var target = SignalCompassClient.currentFor(client);
-			return new BlockPos(target.x(), target.y(), target.z());
-		});
-		// Skip walking on the flat fixture. Use the compass target and the generated terminal.
+		BlockPos terminal = server.computeOnServer(game -> StarterCamp.placedTerminal(game.overworld()));
+		// Only the test server reads coordinates. The player follows an approximate bearing.
 		server.runOnServer(game -> {
 			var level = game.overworld();
 			if (!terminal.equals(StarterCamp.placedTerminal(level))
@@ -513,6 +505,21 @@ public final class SurvivalClientGameTest implements FabricClientGameTest {
 		input.releaseMouse(GLFW.GLFW_MOUSE_BUTTON_RIGHT);
 		selectItem(context, G2Items.catalogueItem(787));
 		useBlock(context, press, Direction.UP);
+		context.waitFor(c -> c.gui.screen() instanceof dev.g2xmc.client.screen.TradeScreen
+				&& c.player.containerMenu instanceof dev.g2xmc.block.TradeMenu t
+				&& t.kind() == dev.g2xmc.block.TradeMenu.Kind.PRESS && t.revision() > 0, 60);
+		context.waitTicks(4);
+		int selected = context.computeOnClient(c -> c.player.getInventory().getSelectedSlot());
+		click(context, 216 + selected * 26, 264);
+		server.runOnServer(game -> {
+			var p = game.getPlayerList().getPlayers().getFirst();
+			if (p.getMainHandItem().getCount() != 3 || Profiles.get(p).scrap != prior)
+				throw new AssertionError("recycling preview mutated inventory");
+		});
+		click(context, 536, 329);
+		context.waitFor(c -> c.player.containerMenu instanceof dev.g2xmc.block.TradeMenu t && t.receipt() == 225, 60);
+		input.pressKey(GLFW.GLFW_KEY_ESCAPE);
+		context.waitForScreen(null);
 		context.waitFor(client -> client.player.getMainHandItem().isEmpty(), 60);
 		server.runOnServer(game -> {
 			var p = game.getPlayerList().getPlayers().getFirst();
@@ -537,6 +544,10 @@ public final class SurvivalClientGameTest implements FabricClientGameTest {
 
 	@Override
 	public void runTest(ClientGameTestContext context) {
+		if (Boolean.getBoolean("g2xmc.testScanTrade")) {
+			ScanTradeClientTest.run(context);
+			return;
+		}
 		if (Boolean.getBoolean("g2xmc.testField")) {
 			FieldClientTest.run(context);
 			return;
@@ -568,7 +579,7 @@ public final class SurvivalClientGameTest implements FabricClientGameTest {
 			context.waitForScreen(null);
 			growth(context);
 			context.getInput().pressKey(GLFW.GLFW_KEY_E);
-			context.waitTicks(6);
+			context.waitFor(c -> c.gui.screen() instanceof dev.g2xmc.client.screen.GearScreen, 60);
 			context.takeScreenshot("inventory");
 			context.getInput().pressKey(GLFW.GLFW_KEY_ESCAPE);
 			context.waitForScreen(null);
@@ -1158,8 +1169,9 @@ public final class SurvivalClientGameTest implements FabricClientGameTest {
 			context.takeScreenshot("station-" + net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(block).getPath());
 			if (block == dev.g2xmc.workstation.WorkstationBlocks.MARKET) {
 				click(context, 198, 390);
-				context.waitFor(c -> c.player.containerMenu instanceof dev.g2xmc.workstation.WorkstationMenu m
-						&& m.page() > 0 && m.page() == m.pages() - 1, 40);
+				context.waitFor(c -> c.gui.screen() instanceof dev.g2xmc.client.screen.TradeScreen
+						&& c.player.containerMenu instanceof dev.g2xmc.block.TradeMenu m
+						&& m.kind() == dev.g2xmc.block.TradeMenu.Kind.SALE && m.revision() > 0, 40);
 				context.takeScreenshot("station-market-sale");
 			}
 			context.getInput().pressKey(GLFW.GLFW_KEY_ESCAPE);
@@ -1971,31 +1983,34 @@ public final class SurvivalClientGameTest implements FabricClientGameTest {
 				for (var pos : dev.g2xmc.world.camp.SignalCompassData.data(game).terminalPositions(level.dimension())) {
 					dev.g2xmc.world.camp.FacilityBindings.activate(level, pos);
 				}
-				SignalCompassItem.toggle(player);
+				if (!FieldScan.scan(player)) throw new AssertionError("unavailable scanner");
 			});
 			context.waitFor(c -> {
 				var signal = SignalCompassClient.currentFor(c);
 				return signal != null && signal.approximate();
 			}, 580);
 			context.takeScreenshot("camp-search");
-			var anchor = context.computeOnClient(c -> {
-				var signal = SignalCompassClient.currentFor(c);
-				return new BlockPos(signal.x(), signal.y(), signal.z());
-			});
-			server.runOnServer(game -> {
-				if (game.overworld().hasChunkAt(anchor)) throw new AssertionError("search loaded a cold chunk");
+			if (context.computeOnClient(c -> SignalCompassClient.currentFor(c).highlight() != null))
+				throw new AssertionError("remote scan leaked a position");
+			var anchor = server.computeOnServer(game -> {
 				var player = game.getPlayerList().getPlayers().getFirst();
-				player.teleportTo(anchor.getX() + .5, anchor.getY() + 3, anchor.getZ() + .5);
+				var candidate = dev.g2xmc.world.camp.SignalCompassData.data(game).searchAnchor(game.overworld(), player.blockPosition());
+				if (candidate == null || game.overworld().hasChunkAt(candidate)) throw new AssertionError("search loaded a cold chunk");
+				player.teleportTo(candidate.getX() + .5, candidate.getY() + 3, candidate.getZ() + .5);
+				return candidate;
 			});
-			context.waitFor(c -> {
-				var signal = SignalCompassClient.currentFor(c);
-				return signal != null && signal.exploring() && signal.hasTarget() && !signal.approximate()
-						&& Math.abs(signal.x() - anchor.getX()) <= 12 && Math.abs(signal.z() - anchor.getZ()) <= 12
-						&& c.level.getBlockState(new BlockPos(signal.x(), signal.y(), signal.z())).is(G2Blocks.CAMP_TERMINAL);
+			context.waitFor(c -> c.player.blockPosition().distSqr(anchor) < 100, 600);
+			server.waitFor(game -> {
+				var target = dev.g2xmc.world.camp.SignalCompassTargets.resolve(game.overworld(), anchor, true);
+				return target != null && Math.abs(target.getX() - anchor.getX()) <= 12
+						&& Math.abs(target.getZ() - anchor.getZ()) <= 12 && game.overworld().hasChunkAt(target);
 			}, 600);
+			var found = server.computeOnServer(game -> dev.g2xmc.world.camp.SignalCompassTargets.resolve(game.overworld(), anchor, true));
+			if (found == null || Math.abs(found.getX() - anchor.getX()) > 12 || Math.abs(found.getZ() - anchor.getZ()) > 12)
+				throw new AssertionError("no camp near bearing");
+			context.waitFor(c -> c.level.getBlockState(found).is(G2Blocks.CAMP_TERMINAL), 600);
 			context.takeScreenshot("camp-found");
-			var signal = context.computeOnClient(c -> SignalCompassClient.currentFor(c));
-			visitNaturalCamp(context, server, new BlockPos(signal.x(), signal.y(), signal.z()), board);
+			visitNaturalCamp(context, server, found, board);
 			markUnderAwning(context, server, 1);
 			server.runOnServer(game -> {
 				var clock = game.overworld().registryAccess().get(net.minecraft.world.clock.WorldClocks.OVERWORLD).orElseThrow();

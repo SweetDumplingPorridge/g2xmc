@@ -6,6 +6,9 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import org.junit.jupiter.api.Test;
 
 import dev.g2xmc.net.SignalCompassPayload;
+import dev.g2xmc.world.camp.SignalCompassState.Mode;
+import dev.g2xmc.world.camp.SignalCompassGeometry.Direction;
+import net.minecraft.core.BlockPos;
 import io.netty.buffer.Unpooled;
 import io.netty.handler.codec.DecoderException;
 import net.minecraft.core.RegistryAccess;
@@ -17,39 +20,37 @@ class SignalCompassPayloadTest {
 		return new RegistryFriendlyByteBuf(Unpooled.buffer(), RegistryAccess.EMPTY);
 	}
 
+	private void check(SignalCompassPayload p) {
+		var buffer = buffer();
+		SignalCompassPayload.CODEC.encode(buffer, p);
+		assertEquals(p, SignalCompassPayload.CODEC.decode(buffer));
+		assertEquals(0, buffer.readableBytes());
+	}
+
 	@Test
 	void targetAndModeRoundTrip() {
-		Identifier dim = Identifier.withDefaultNamespace("overworld");
-		SignalCompassPayload original = new SignalCompassPayload(true, true, -12, 64, 300, dim, true);
-		RegistryFriendlyByteBuf buffer = buffer();
-		SignalCompassPayload.CODEC.encode(buffer, original);
-		assertEquals(original, SignalCompassPayload.CODEC.decode(buffer));
-
-		SignalCompassPayload none = new SignalCompassPayload(false, false, 0, 0, 0, dim);
-		buffer = buffer();
-		SignalCompassPayload.CODEC.encode(buffer, none);
-		assertEquals(none, SignalCompassPayload.CODEC.decode(buffer));
+		var dim = Identifier.withDefaultNamespace("overworld");
+		check(new SignalCompassPayload(dim, Mode.UNEXPLORED, 600, Direction.NORTH, null, true, false));
+		check(new SignalCompassPayload(dim, Mode.ACTIVE, 0, null, null, false, false));
+		check(new SignalCompassPayload(dim, Mode.MARKER, 680, Direction.WEST, new BlockPos(-12,64,300), false, false));
 	}
 
 	@Test
 	void invalidDimensionIdOnWireIsRejected() {
-		RegistryFriendlyByteBuf buffer = buffer();
-		buffer.writeBoolean(false);
-		buffer.writeBoolean(false);
-		buffer.writeInt(0);
-		buffer.writeInt(0);
-		buffer.writeInt(0);
-		buffer.writeUtf("not a valid id", SignalCompassPayload.MAX_DIMENSION_CHARS);
-		assertThrows(DecoderException.class, () -> SignalCompassPayload.CODEC.decode(buffer));
+		var b = buffer();
+		b.writeUtf("not a valid id");
+		b.writeByte(0).writeLong(0).writeByte(0);
+		assertThrows(DecoderException.class, () -> SignalCompassPayload.CODEC.decode(b));
 	}
 
 	@Test
-	void constructorRejectsMissingOrOverlongDimension() {
+	void constructorRejectsMissingOrOverlongDimensionAndFalsePrecision() {
 		assertThrows(NullPointerException.class,
-				() -> new SignalCompassPayload(false, false, 0, 0, 0, null));
-		Identifier overlong = Identifier.fromNamespaceAndPath("g2xmc",
-				"a".repeat(SignalCompassPayload.MAX_DIMENSION_CHARS));
+				() -> new SignalCompassPayload(null, Mode.ACTIVE, 0, null, null, false, false));
+		var overlong = Identifier.fromNamespaceAndPath("g2xmc", "a".repeat(SignalCompassPayload.MAX_DIMENSION_CHARS));
 		assertThrows(IllegalArgumentException.class,
-				() -> new SignalCompassPayload(false, false, 0, 0, 0, overlong));
+				() -> new SignalCompassPayload(overlong, Mode.ACTIVE, 0, null, null, false, false));
+		assertThrows(IllegalArgumentException.class, () -> new SignalCompassPayload(
+				Identifier.withDefaultNamespace("overworld"), Mode.UNEXPLORED, 600, Direction.EAST, BlockPos.ZERO, true, false));
 	}
 }

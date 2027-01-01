@@ -2,7 +2,7 @@
   "schema": 1,
   "source": {
     "status": "mixed",
-    "decoded": "Refund loss (1%, floor, minimum 1), reserve size (9 magazines), enemy drop chance/count and the tech-per-kill talent come from the owner's ruling and from decoded data: table_enemy_loot_row (104 enemies, extracted from G2_depart-WindowsNoEditor.pak) and talents.json battle_006 ('每当杀死一个怪物后，获得1点/2点/3点科研点').",
+    "decoded": "Refund loss (1%, floor, minimum 1), reserve size (18 magazines), enemy drop chance/count and the tech-per-kill talent come from the owner's ruling and from decoded data: table_enemy_loot_row (104 enemies, extracted from G2_depart-WindowsNoEditor.pak) and talents.json battle_006 ('每当杀死一个怪物后，获得1点/2点/3点科研点').",
     "authored": "The legacy-item conversion rates, the press price/yield and the recyclable-to-material rate are authored: the original economy tables are not decoded (ammo_pack is still not decoded either).",
     "note": "Currency is player-bound points; the item forms below only exist so an old save can be converted exactly once."
   },
@@ -38,9 +38,9 @@
     "note": "Admin fixture only. Survival salvage uses the individual misc price_bullet via RecycleAmount."
   },
   "reserve": {
-    "magazines": 9,
+    "magazines": 18,
     "infinite_weapons": ["pistol_heavy"],
-    "note": "Owner ruling 2026-12-06: the default reserve is 9 magazines. The cap is computed from the weapon definition's BASE magazine, so a larger/smaller magazine attachment must not move it (only ammo types or talents may). ammo_pack is still not decoded. infinite_weapons lists the guns whose default round is unlimited in the original content list (heavy pistol, ultra_ammo). The sidearm slot is always unlimited (PLAN.md section 8.5)."
+    "note": "The doubled default reserve is 18 magazines. The cap is computed from the weapon definition's BASE magazine, so a larger/smaller magazine attachment must not move it (only ammo types or talents may). ammo_pack is still not decoded. infinite_weapons lists the guns whose default round is unlimited in the original content list (heavy pistol, ultra_ammo). The sidearm slot is always unlimited (PLAN.md section 8.5)."
   },
   "unload": {
     "loss_percent": 1,

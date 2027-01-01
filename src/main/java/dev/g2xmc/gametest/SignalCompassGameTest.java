@@ -5,7 +5,7 @@ import dev.g2xmc.net.SignalCompassPayload;
 import dev.g2xmc.registry.G2Blocks;
 import dev.g2xmc.world.camp.CampPurchases;
 import dev.g2xmc.world.camp.CampSavedData;
-import dev.g2xmc.world.camp.SignalCompassItem;
+import dev.g2xmc.world.camp.FieldScan;
 import dev.g2xmc.world.camp.SignalCompassState;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
@@ -15,65 +15,67 @@ import net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.InteractionHand;
-import net.minecraft.world.InteractionResult;
-import net.minecraft.world.entity.player.Inventory;
-import net.minecraft.world.item.ItemStack;
+import dev.g2xmc.world.camp.SignalCompassTargets;
+import dev.g2xmc.world.camp.SignalCompassState.Mode;
 
 public final class SignalCompassGameTest {
 	@GameTest(maxTicks = 40)
-	public void itemIsRegisteredAsSignalCompass(GameTestHelper helper) {
-		helper.assertTrue(BuiltInRegistries.ITEM.getValue(G2xmc.id("signal_compass")) == SignalCompassItem.ITEM,
-				"signal_compass item must be registered");
-		helper.assertTrue(G2xmc.id("signal_compass").equals(BuiltInRegistries.ITEM.getKey(SignalCompassItem.ITEM)),
-				"item key must be g2xmc:signal_compass");
-		helper.succeed();
+	public void scannerReplacesCompassItem(GameTestHelper h) {
+		h.assertFalse(BuiltInRegistries.ITEM.containsKey(G2xmc.id("signal_compass")), "no inventory compass");
+		var p = MockConnection.named(h, "scanner-default");
+		p.getInventory().clearContent();
+		FieldScan.sync(p);
+		h.assertTrue(p.getInventory().isEmpty(), "join or dimension sync must not grant anything");
+		var initial = lastPayload(p);
+		h.assertTrue(initial != null && initial.mode() == Mode.UNEXPLORED && initial.readyAt() == 0
+				&& initial.dimension().equals(h.getLevel().dimension().identifier()), "ready for first camp");
+		h.succeed();
 	}
 
 	@GameTest(maxTicks = 60)
-	public void firstJoinGrantsOneCompassAndKeepsModeActive(GameTestHelper helper) {
-		ServerPlayer player = MockConnection.named(helper, "signal-compass-join");
-		helper.assertTrue(SignalCompassItem.hasCompass(player), "first join must grant a signal compass");
-		helper.assertTrue(countCompass(player) == 1, "exactly one compass is granted, got " + countCompass(player));
-		SignalCompassState state = SignalCompassItem.state(player);
-		helper.assertTrue(state.granted(), "gift marker must persist");
-		helper.assertFalse(state.exploring(), "default target mode must track activated terminals");
-
-		player.getInventory().clearContent();
-		SignalCompassItem.ensureJoined(player);
-		helper.assertTrue(countCompass(player) == 0, "a granted player must not receive a second compass");
-		helper.succeed();
+	public void backpackSwitchKeepsSharedCooldown(GameTestHelper h) {
+		var p = MockConnection.named(h, "scanner-modes");
+		h.assertFalse(FieldScan.cycle(p), "no menu");
+		h.assertTrue(FieldScan.scan(p), "first scan");
+		long end = FieldScan.state(p).readyAt();
+		h.assertTrue(end == p.level().getGameTime() + 600, "30s cooldown");
+		h.assertTrue(dev.g2xmc.equipment.GearMenu.openFor(p), "open bag");
+		for (Mode mode : new Mode[]{ Mode.ACTIVE, Mode.MARKER, Mode.UNEXPLORED }) {
+			h.assertTrue(FieldScan.cycle(p), "cycle");
+			var packet = lastPayload(p);
+			h.assertTrue(packet != null && packet.mode() == mode && packet.readyAt() == end, "mode " + mode);
+		}
+		p.closeContainer();
+		h.assertFalse(FieldScan.scan(p), "no second pulse by toggling");
+		h.succeed();
 	}
 
 	@GameTest(maxTicks = 60)
-	public void sneakRightClickTogglesBetweenActivatedAndUnactivatedTracking(GameTestHelper helper) {
-		ServerPlayer player = MockConnection.named(helper, "signal-compass-toggle");
-		ServerLevel level = helper.getLevel();
-		SignalCompassPayload joined = lastPayload(player);
-		helper.assertTrue(joined != null && !joined.exploring(), "join must send an activated-mode snapshot");
-		helper.assertTrue(level.dimension().identifier().equals(joined.dimension()),
-				"join snapshot must carry the current dimension");
-
-		player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(SignalCompassItem.ITEM));
-		player.setShiftKeyDown(true);
-		InteractionResult first = SignalCompassItem.ITEM.use(player.level(), player, InteractionHand.MAIN_HAND);
-		helper.assertTrue(first == InteractionResult.CONSUME, "sneak right click must consume the action");
-		helper.assertTrue(SignalCompassItem.state(player).exploring(),
-				"sneak right click must switch to exploring unactivated terminals");
-		SignalCompassPayload exploring = lastPayload(player);
-		helper.assertTrue(exploring != null && exploring.exploring(),
-				"toggling must send the unactivated target snapshot");
-		assertMatchesTarget(helper, level, player, exploring, true);
-
-		InteractionResult second = SignalCompassItem.ITEM.use(player.level(), player, InteractionHand.MAIN_HAND);
-		helper.assertTrue(second == InteractionResult.CONSUME, "a second sneak right click must consume the action");
-		helper.assertFalse(SignalCompassItem.state(player).exploring(),
-				"a second sneak right click must switch back to activated terminals");
-		SignalCompassPayload restored = lastPayload(player);
-		helper.assertTrue(restored != null && !restored.exploring(),
-				"switching back must send the activated target snapshot");
-		assertMatchesTarget(helper, level, player, restored, false);
-		helper.succeed();
+	public void markerSearchOnlyHighlightsVerifiedTargetsInRange(GameTestHelper h) {
+		var level = h.getLevel();
+		var pos = new BlockPos(1, 1, 1);
+		h.setBlock(pos, G2Blocks.MARKER);
+		var eye = (dev.g2xmc.block.MarkerBlockEntity) level.getBlockEntity(h.absolutePos(pos));
+		var target = eye.getBlockPos();
+		var state = new SignalCompassState(Mode.MARKER, 610);
+		h.assertTrue(target.equals(SignalCompassTargets.marker(level, target)), "nearest active eye");
+		var registry = dev.g2xmc.world.camp.SignalCompassData.data(level.getServer());
+		var restored = registry.roundTrip();
+		h.assertTrue(restored.markerPositions(level.dimension()).contains(target)
+				&& !restored.markerPositions(net.minecraft.world.level.Level.NETHER).contains(target),
+				"marker is saved only in its own dimension");
+		var mid = net.minecraft.world.phys.Vec3.atCenterOf(target);
+		var near = FieldScan.result(level, state, mid.x + 32, mid.y, mid.z, target, false, false);
+		var far = FieldScan.result(level, state, mid.x + 32, mid.y + .1, mid.z, target, false, false);
+		h.assertTrue(target.equals(near.highlight()) && near.started() == 10 && SignalCompassState.GLOW == 100, "5s glow");
+		h.assertTrue(far.highlight() == null && far.hasTarget(), "far target sends only bearing");
+		eye.setActivated(false);
+		h.assertFalse(registry.roundTrip().markerPositions(level.dimension()).contains(target), "deactivation persists");
+		h.assertFalse(target.equals(SignalCompassTargets.marker(level, target)), "inactive");
+		eye.setActivated(true);
+		h.setBlock(pos, net.minecraft.world.level.block.Blocks.AIR);
+		h.assertFalse(target.equals(SignalCompassTargets.marker(level, target)), "removed");
+		h.succeed();
 	}
 
 	@GameTest(maxTicks = 60)
@@ -95,28 +97,16 @@ public final class SignalCompassGameTest {
 			data.setCampActive(inactiveCamp.campId(), false);
 			server.getDataStorage().set(CampSavedData.TYPE, data);
 
-			BlockPos nearestActive = SignalCompassItem.target(level, home, false);
+			BlockPos nearestActive = SignalCompassTargets.resolve(level, home, false);
 			helper.assertTrue(active.equals(nearestActive),
 					"expected nearest active camp " + active + ", got " + nearestActive);
-			BlockPos nearestInactive = SignalCompassItem.target(level, home, true);
+			BlockPos nearestInactive = SignalCompassTargets.resolve(level, home, true);
 			helper.assertTrue(inactive.equals(nearestInactive),
 					"expected nearest inactive camp " + inactive + ", got " + nearestInactive);
 		} finally {
 			server.getDataStorage().set(CampSavedData.TYPE, original);
 		}
 		helper.succeed();
-	}
-
-	private static int countCompass(ServerPlayer player) {
-		int count = 0;
-		Inventory inventory = player.getInventory();
-		for (int slot = 0; slot < inventory.getContainerSize(); slot++) {
-			ItemStack stack = inventory.getItem(slot);
-			if (stack.is(SignalCompassItem.ITEM)) {
-				count += stack.getCount();
-			}
-		}
-		return count;
 	}
 
 	private static SignalCompassPayload lastPayload(ServerPlayer player) {
@@ -130,20 +120,4 @@ public final class SignalCompassGameTest {
 		return found;
 	}
 
-	private static void assertMatchesTarget(GameTestHelper helper, ServerLevel level, ServerPlayer player,
-			SignalCompassPayload payload, boolean exploring) {
-		BlockPos expected = SignalCompassItem.target(level, player.blockPosition(), exploring);
-		helper.assertTrue(payload.exploring() == exploring, "payload mode must be exploring=" + exploring);
-		helper.assertTrue(level.dimension().identifier().equals(payload.dimension()),
-				"payload dimension must match the player's level");
-		if (expected == null) {
-			helper.assertFalse(payload.hasTarget(), "no resolved target must be marked as absent");
-		} else {
-			helper.assertTrue(payload.hasTarget(), "resolved target must be marked present");
-			helper.assertTrue(payload.x() == expected.getX() && payload.y() == expected.getY()
-							&& payload.z() == expected.getZ(),
-					"payload target must match resolved terminal " + expected + ", got "
-							+ payload.x() + "," + payload.y() + "," + payload.z());
-		}
-	}
 }

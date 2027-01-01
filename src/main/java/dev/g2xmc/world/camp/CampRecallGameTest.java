@@ -230,7 +230,11 @@ public final class CampRecallGameTest {
 			var expected = named.copy();
 			inventory.setItem(0, named);
 			inventory.setItem(9, new ItemStack(Items.DIAMOND, 4));
-			inventory.setItem(10, new ItemStack(SignalCompassItem.ITEM));
+			var unique = new ItemStack(Items.WRITTEN_BOOK);
+			var tag = new net.minecraft.nbt.CompoundTag();
+			tag.putBoolean("g2xmc:unique", true);
+			unique.set(net.minecraft.core.component.DataComponents.CUSTOM_DATA, net.minecraft.world.item.component.CustomData.of(tag));
+			inventory.setItem(10, unique);
 			inventory.setItem(11, new ItemStack(Items.GOLD_INGOT, 3));
 			inventory.setItem(Inventory.SLOT_OFFHAND, new ItemStack(Items.STICK, 7));
 			inventory.setItem(12, new ItemStack(Items.APPLE, 2));
@@ -252,7 +256,7 @@ public final class CampRecallGameTest {
 					"nearest valid camp expected, got " + p.blockPosition());
 			h.assertFalse(Downed.isDowned(p) || p.hasAttached(Downed.WINDOW)
 					|| CombatState.isActive(p.getUUID()) || p.isInvulnerable(), "stale combat state");
-			h.assertTrue(inventory.getItem(9).getCount() == 4 && inventory.getItem(10).is(SignalCompassItem.ITEM), "protected");
+			h.assertTrue(inventory.getItem(9).getCount() == 4 && ItemStack.matches(inventory.getItem(10), unique) && RecallLoss.unique(inventory.getItem(10)), "protected");
 			h.assertTrue(inventory.getItem(0).isEmpty() && inventory.getItem(11).isEmpty()
 					&& inventory.getItem(Inventory.SLOT_OFFHAND).isEmpty() && BackpackStorage.of(p).isEmpty()
 					&& EmergencySlot.get(p).isEmpty(), "lost stacks still in inventory");

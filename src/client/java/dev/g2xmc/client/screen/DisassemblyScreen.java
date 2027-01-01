@@ -5,8 +5,7 @@ import java.util.Locale;
 import dev.g2xmc.player.Disassembly;
 import dev.g2xmc.player.DisassemblyLayout;
 import dev.g2xmc.player.DisassemblyMenu;
-import dev.g2xmc.player.DisassemblyNetwork;
-import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import dev.g2xmc.block.TradeMenu;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.input.KeyEvent;
@@ -23,9 +22,7 @@ public final class DisassemblyScreen extends AbstractContainerScreen<Disassembly
 	private static final int INK = 0xFFF4EFE5;
 	private static final int SUB = 0xFFBAC4C4;
 	private static final int AMBER = 0xFFFFB856;
-	private static final int FACE = 0xF5151B20;
 	private static final int TRACK = 0xFF384349;
-	private int lastRequestTick = -100;
 	private boolean showPack;
 
 	private int packX() { return panelX() + (width >= 438 ? PANEL_W + 12 : 0); }
@@ -135,15 +132,13 @@ public final class DisassemblyScreen extends AbstractContainerScreen<Disassembly
 				g.itemDecorations(font, item, sx + 1, sy + 1);
 			}
 		}
-		boolean hoverAction = actionAt(mouseX, mouseY);
-		g.fill(actionX(), actionY(), actionX() + actionW(), actionY() + actionH(),
-				next < 0 ? SUB : hoverAction ? INK : 0xFFEBA094);
-		Component action = Component.translatable("menu.g2xmc.disassembly.action");
-		if (next >= 0) action = Component.literal("拆解 1 件   /   基础 +" + dev.g2xmc.player.RecycleAmount.of(stack(next)));
-		g.text(font, clip(action, actionW() - 4),
-				actionX() + (actionW() - font.width(action)) / 2, actionY() + 5, FACE, false);
+		int half = actionW() / 2;
+		StationArt.button(g, font, "拆解机内物品", actionX(), actionY(), half - 1, actionH(),
+				actionAt(mouseX, mouseY) && mouseX < actionX() + half, next >= 0);
+		StationArt.button(g, font, "直接拆背包", actionX() + half + 1, actionY(), half - 1, actionH(),
+				actionAt(mouseX, mouseY) && mouseX >= actionX() + half, true);
 		Component status = statusMessage();
-		if (status == null) status = Component.literal("点击取回整组   /   金框为下一件");
+		if (status == null) status = Component.literal("点击整组取回   /   拆解前可多选");
 		if (status != null) {
 			g.text(font, clip(status, PANEL_W - 32), actionX(), panelY() + 148, SUB, false);
 		}
@@ -152,18 +147,9 @@ public final class DisassemblyScreen extends AbstractContainerScreen<Disassembly
 		}
 	}
 
-	private void send() {
-		if (!fitsPanel()) return;
-		if (minecraft.player == null || minecraft.player.containerMenu != menu) return;
-		int now = minecraft.player.tickCount;
-		if (now - lastRequestTick < 5 || !ClientPlayNetworking.canSend(DisassemblyNetwork.Payload.TYPE)) return;
-		// The server processes the first recyclable machine slot; the request's
-		// slot field is a valid index it ignores, not a player selection.
-		DisassemblyNetwork.Payload request = menu.disassembleRequest(0);
-		if (request != null) {
-			lastRequestTick = now;
-			ClientPlayNetworking.send(request);
-		}
+	private void preview(boolean stored) {
+		if (fitsPanel() && minecraft.gameMode != null)
+			minecraft.gameMode.handleInventoryButtonClick(menu.containerId, stored ? TradeMenu.STORED : TradeMenu.OPEN);
 	}
 
 	@Override
@@ -182,7 +168,7 @@ public final class DisassemblyScreen extends AbstractContainerScreen<Disassembly
 		int index = pack >= 0 ? DisassemblyMenu.SLOTS + pack : packOnly() ? -1 : slotAt(event.x(), event.y());
 		if (index >= 0 && minecraft.gameMode != null && menu.getSlot(index).hasItem()) {
 			minecraft.gameMode.handleInventoryButtonClick(menu.containerId, index);
-		} else if (!packOnly() && actionAt(event.x(), event.y())) send();
+		} else if (!packOnly() && actionAt(event.x(), event.y())) preview(event.x() < actionX() + actionW() / 2);
 		return true;
 	}
 
@@ -193,7 +179,7 @@ public final class DisassemblyScreen extends AbstractContainerScreen<Disassembly
 			return true;
 		}
 		if (event.key() == GLFW.GLFW_KEY_ENTER || event.key() == GLFW.GLFW_KEY_KP_ENTER) {
-			send();
+			preview(!packOnly());
 			return true;
 		}
 		return true;

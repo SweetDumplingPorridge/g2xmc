@@ -12,7 +12,7 @@ import java.util.Set;
  * weapon's reserve is, how much an unload loses and what a necromorph drops.
  *
  * <p>Kept as data rather than constants because the numbers come from three
- * different places: the owner's rulings (9-magazine reserve, 1% floored unload
+ * different places: the owner's rulings (18-magazine reserve, 1% floored unload
  * loss with a minimum of one), decoded game data (the enemy loot row and the
  * tech-per-kill talent) and authored fallbacks (legacy conversion rates, press
  * price). The {@code source} block in the JSON says which is which, so a data

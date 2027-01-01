@@ -906,9 +906,9 @@ public final class SliceGameTest {
 		helper.succeed();
 	}
 
-	/** The press recycles scavenged ammo into material, and the cap is nine magazines. */
+	/** The press recycles scavenged ammo into material, and the cap is eighteen magazines. */
 	@GameTest(maxTicks = 60)
-	public void pressRecyclesScavengedAmmoAndCapsTheReserveAtNineMagazines(GameTestHelper helper) {
+	public void pressRecyclesScavengedAmmoAndCapsTheReserveAtEighteenMagazines(GameTestHelper helper) {
 		ServerPlayer player = helper.makeMockServerPlayerInLevel();
 		player.getInventory().clearContent();
 		PlayerProfile profile = Profiles.get(player);
@@ -922,12 +922,12 @@ public final class SliceGameTest {
 				"the recycle must credit " + (7 * perItem) + ", was " + profile.scrap);
 
 		WeaponDefinition def = GameplayData.weapon("light_pistol");
-		helper.assertTrue(WeaponReserve.capacity(def) == 9 * def.mc().magazine(),
-				"the default reserve must be nine magazines, was " + WeaponReserve.capacity(def));
+		helper.assertTrue(WeaponReserve.capacity(def) == 18 * def.mc().magazine(),
+				"the default reserve must be eighteen magazines, was " + WeaponReserve.capacity(def));
 		GunState gun = GunState.create("light_pistol");
-		helper.assertTrue(WeaponReserve.add(gun, def, 10_000) == 9 * def.mc().magazine(),
+		helper.assertTrue(WeaponReserve.add(gun, def, 10_000) == 18 * def.mc().magazine(),
 				"the reserve must stop at the cap");
-		helper.assertTrue(WeaponReserve.of(gun) == 9 * def.mc().magazine(),
+		helper.assertTrue(WeaponReserve.of(gun) == 18 * def.mc().magazine(),
 				"the reserve must not exceed the cap");
 		helper.succeed();
 	}

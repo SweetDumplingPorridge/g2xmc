@@ -4,6 +4,7 @@ import java.util.UUID;
 
 import dev.g2xmc.G2xmc;
 import dev.g2xmc.block.DisassemblyMachineBlockEntity;
+import dev.g2xmc.block.TradeMenu;
 import dev.g2xmc.combat.ActionGate;
 import dev.g2xmc.combat.CombatState;
 import net.fabricmc.fabric.api.menu.v1.ExtendedMenuProvider;
@@ -82,8 +83,10 @@ public final class DisassemblyMenu extends AbstractContainerMenu {
 
 	/** Move one selected stack to an empty slot. A full destination leaves the source untouched. */
 	@Override public boolean clickMenuButton(Player player, int button) {
-		if (owner == null || !stillValid(player) || !getCarried().isEmpty()
-				|| button < 0 || button >= SLOTS + Inventory.INVENTORY_SIZE) return false;
+		if (owner == null || !stillValid(player) || !getCarried().isEmpty()) return false;
+		if (button == TradeMenu.OPEN || button == TradeMenu.STORED)
+			return TradeMenu.open(owner, machine.getBlockPos(), button == TradeMenu.OPEN ? TradeMenu.Kind.PACK : TradeMenu.Kind.MACHINE);
+		if (button < 0 || button >= SLOTS + Inventory.INVENTORY_SIZE) return false;
 		boolean deposit = button >= SLOTS;
 		Container source = deposit ? inventory : machine;
 		Container target = deposit ? machine : inventory;

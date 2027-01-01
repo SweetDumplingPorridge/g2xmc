@@ -63,6 +63,7 @@ public final class G2xmcClient implements ClientModInitializer {
 		dev.g2xmc.client.screen.MemberStationScreen.register();
 		MemberSwitchDebug.init();
 		MenuScreens.register(dev.g2xmc.equipment.GearBackpackMenu.TYPE, dev.g2xmc.client.screen.GearBackpackScreen::new);
+		MenuScreens.register(dev.g2xmc.block.TradeMenu.TYPE, dev.g2xmc.client.screen.TradeScreen::new);
 		MenuScreens.register(dev.g2xmc.block.AmmoMenu.TYPE, dev.g2xmc.client.screen.AmmoScreen::new);
 		MenuScreens.register(dev.g2xmc.equipment.GearMenu.TYPE, dev.g2xmc.client.screen.GearScreen::new);
 		ClientVanillaArmorEntryNetwork.register();
@@ -113,6 +114,15 @@ public final class G2xmcClient implements ClientModInitializer {
 								affix.vitality())));
 			}
 			int globalId = dev.g2xmc.registry.G2Items.catalogueId(stack.getItem());
+			long base = dev.g2xmc.player.RecycleAmount.of(stack);
+			if (globalId > 0 || base > 0) {
+				long sale = dev.g2xmc.block.TanukiShop.sellValue(stack);
+				if (dev.g2xmc.player.RecallLoss.unique(stack)) base = 0;
+				lines.add(Component.literal(sale > 0 ? "出售  " + price(sale, stack.getCount()) + " 信用点" : "不可出售")
+						.withStyle(sale > 0 ? net.minecraft.ChatFormatting.GOLD : net.minecraft.ChatFormatting.GRAY));
+				lines.add(Component.literal(base > 0 ? "基础回收  " + price(base, stack.getCount()) + " 弹药原料" : "不可回收")
+						.withStyle(base > 0 ? net.minecraft.ChatFormatting.AQUA : net.minecraft.ChatFormatting.GRAY));
+			}
 			if (dev.g2xmc.loot.S08FoodHeal.isHealingFood(globalId)) {
 				int special003Level = dev.g2xmc.client.screen.ClientTalent.snapshot().levels().stream()
 						.filter(entry -> dev.g2xmc.loot.S08FoodTooltip.S3_TALENT_ID.equals(entry.id()))
@@ -278,5 +288,10 @@ public final class G2xmcClient implements ClientModInitializer {
 		}));
 
 		LOGGER.info("[{}] client initialised (combat controls enabled)", G2xmc.MOD_ID);
+	}
+
+	private static String price(long unit, int count) {
+		return count <= 1 ? Long.toString(unit) : unit + " / 件   整组 "
+				+ (unit > Long.MAX_VALUE / count ? "超限" : Long.toString(unit * count));
 	}
 }

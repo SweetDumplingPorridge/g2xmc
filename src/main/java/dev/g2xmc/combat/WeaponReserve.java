@@ -19,7 +19,7 @@ import net.minecraft.world.entity.player.Player;
  *   <li>reserves are <b>per weapon</b> and filled at the ammo press;</li>
  *   <li>the sidearm never runs out and the heavy pistol falls back to an
  *       unlimited reserve once its special rounds are spent;</li>
- *   <li>the reserve holds <b>9 magazines</b> by default, and a magazine
+ *   <li>the reserve holds <b>18 magazines</b> by default, and a magazine
  *       attachment must not move that cap (only ammo types or talents may);</li>
  *   <li>reserve rounds can be <b>unloaded</b> back into ammo material, losing 1%
  *       floored with a minimum of one material.</li>
@@ -269,7 +269,7 @@ public final class WeaponReserve {
 		return true;
 	}
 
-	/** One-line diagnostic, e.g. {@code 备弹 18/108}. */
+	/** One-line diagnostic, e.g. {@code 备弹 18/216}. */
 	public static String describe(WeaponDefinition def, GunState gun, int slot) {
 		if (unlimited(def, slot, gun)) {
 			return "备弹 无限";

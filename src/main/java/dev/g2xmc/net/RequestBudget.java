@@ -82,6 +82,8 @@ public final class RequestBudget {
 		/** D124 combat backpack manual pickup click. */
 		/** 普通背包里应急格快照/交换请求。 */
 		EMERGENCY_SLOT,
+		SCAN,
+		TRADE,
 		PICKUP,
 		/** WP5 camp terminal purchase click. */
 		CAMP
@@ -106,6 +108,8 @@ public final class RequestBudget {
 	 */
 	private static final Map<Channel, Integer> PER_WINDOW = Map.ofEntries(
 			Map.entry(Channel.FIRE, 24),
+			Map.entry(Channel.SCAN, 6),
+			Map.entry(Channel.TRADE, 6),
 			Map.entry(Channel.SHOULDER, 24),
 			Map.entry(Channel.CONTROL, 8),
 			Map.entry(Channel.SKILL, 4),

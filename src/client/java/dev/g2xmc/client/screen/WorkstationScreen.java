@@ -182,9 +182,9 @@ public final class WorkstationScreen extends AbstractContainerScreen<Workstation
 			button(g, font, action, x + 7, navY() - 28, w - 14, 21, confirm(mx, my), active);
 		} else label(g, font, tasks() ? "引导已完成，暂无委托" : Component.translatable("menu.g2xmc.workstation.empty").getString(), x + 8, y + 52, w - 16, MUTED);
 		if (hover >= 0) g.setTooltipForNextFrame(font, stack(hover), mx, my);
+		if (market()) button(g, font, "出售背包物品",
+				x + 7, navY(), w - 14, 18, over(mx, my, x + 7, navY(), w - 14, 18), true);
 		if (menu.pages() > 1) {
-			if (market()) button(g, font, menu.page() == menu.pages() - 1 ? "返回首页" : "前往出售",
-					x + 7, navY(), w - 14, 18, over(mx, my, x + 7, navY(), w - 14, 18), true);
 			button(g, font, "<", listX(), navY(), 35, 18, over(mx, my, listX(), navY(), 35, 18), menu.page() > 0);
 			button(g, font, ">", x + span() - 35, navY(), 35, 18, over(mx, my, x + span() - 35, navY(), 35, 18),
 					menu.page() + 1 < menu.pages());
@@ -306,8 +306,8 @@ public final class WorkstationScreen extends AbstractContainerScreen<Workstation
 			submit(menu.unequipRequest());
 			return true;
 		}
-		if (market() && menu.pages() > 1 && over(x, y, left() + 7, navY(), detailWidth() - 14, 18))
-			sendPage(menu.page() == menu.pages() - 1 ? 0 : menu.pages() - 1);
+		if (market() && minecraft.gameMode != null && over(x, y, left() + 7, navY(), detailWidth() - 14, 18))
+			minecraft.gameMode.handleInventoryButtonClick(menu.containerId, dev.g2xmc.block.TradeMenu.OPEN);
 		else if (over(x, y, listX(), navY(), 35, 18)) sendPage(menu.page() - 1);
 		else if (over(x, y, left() + span() - 35, navY(), 35, 18)) sendPage(menu.page() + 1);
 		else if (confirm(x, y) && selected >= 0) {

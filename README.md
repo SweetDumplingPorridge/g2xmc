@@ -4,17 +4,20 @@
 [![GameTest](https://github.com/SweetDumplingPorridge/g2xmc/actions/workflows/gametest.yml/badge.svg?branch=main)](https://github.com/SweetDumplingPorridge/g2xmc/actions/workflows/gametest.yml)
 [![MITNC 1.1](https://img.shields.io/badge/License-MITNC--1.1-b45a32)](LICENSE)
 
-**0.1.0 Beta 1 · 单机生存测试 · Fabric 26.2**
+**单机生存测试 · Fabric 26.2**　[下载 Beta 4](https://github.com/SweetDumplingPorridge/g2xmc/releases/tag/v0.1.0-beta.4)
 
-> **Beta 4 开发分支**　[枪口跟随与人机工效](docs/character-combat.md#枪口跟随与人机工效)适用于玩家手里的八种枪和普通照相机。转身时看亮环，贴墙时看橙红挡线，换配件时可预览工效。客户端和服务端需使用同一开发版。
+> **当前开发分支**　新增小地图扫描、整合背包和批量交易，有限备弹基础上限翻倍。以下操作说明对应本分支。已发布的 Beta 4 仍用手持信号指南针。
+>
+
+> **Beta 4 内容**　[枪口跟随与人机工效](docs/character-combat.md#枪口跟随与人机工效)适用于玩家手里的八种枪和普通照相机。转身时看亮环，贴墙时看橙红挡线，换配件时可预览工效。客户端和服务端需使用同一开发版。
 >
 > **Beta 3 内容**　队员免费同步同型号弹种，自动使用[主动和必杀](docs/character-combat.md#队员何时出招)，每次倒地可在一秒后救起主人。[六类日常](docs/工作站使用说明.md#每日委托)共 12 条，包含天然补给营和侵染巢的现场任务。请新建世界测试。
 >
 > **Beta 2 内容**　新增[弱点与背击反馈](docs/character-combat.md#精确射击和绕后)、[食品与野外搜查](docs/工作站使用说明.md#野外搜查与食品)、[队员站单人随行和救援](docs/工作站使用说明.md#带一名队员出发)。使用新建世界测试，已发布的 Beta 1 保持原有规则。
 
-白天沿着信号指南针找营地，整备武器、分配天赋，再出发搜刮补给。入夜后，枪声会引来附近的尸变体。听见远处的群吼时，记得给自己留一条回营的路。
+白天用小地图扫描营地，整备武器、分配天赋，再出发搜刮补给。入夜后，枪声会引来附近的尸变体。听见远处的群吼时，记得给自己留一条回营的路。
 
-[下载 Beta 1 运行包](https://github.com/SweetDumplingPorridge/g2xmc/releases/download/v0.1.0-beta.1/g2xmc-0.1.0-beta.1.jar) · [版本说明与校验文件](https://github.com/SweetDumplingPorridge/g2xmc/releases/tag/v0.1.0-beta.1) · [报告问题](https://github.com/SweetDumplingPorridge/g2xmc/issues/new)
+[下载 Beta 4 运行包](https://github.com/SweetDumplingPorridge/g2xmc/releases/download/v0.1.0-beta.4/g2xmc-0.1.0-beta.4.jar) · [版本说明与校验文件](https://github.com/SweetDumplingPorridge/g2xmc/releases/tag/v0.1.0-beta.4) · [报告问题](https://github.com/SweetDumplingPorridge/g2xmc/issues/new)
 
 > [!IMPORTANT]
 > 请先安装模组，再创建**启用结构生成的新世界**。当前版本不支持在已有世界中途加装，也不保证能读取早期开发存档。建议建立独立实例并备份存档。
@@ -29,12 +32,12 @@
 | [Fabric API](https://modrinth.com/mod/fabric-api/versions) | 0.161.0+26.2 |
 
 1. 在启动器中建立上表对应的 Fabric 实例，确认使用 Java 25。
-2. 把 Fabric API 和 `g2xmc-0.1.0-beta.1.jar` 放进该实例的 `mods` 文件夹。只保留一份 G2xMC，GitHub 的源码压缩包无需安装。
+2. 把 Fabric API 和本次测试的 `g2xmc-*.jar` 放进该实例的 `mods` 文件夹。只保留一份 G2xMC，GitHub 的源码压缩包无需安装。
 3. 启动游戏，创建普通生存世界。正常游玩无需开启作弊。建议首次测试只安装上述两个模组。
 
 ## 第一次出击
 
-1. **找到首营**。战斗外手持信号指南针，潜行右键可以切换目标。先到任务板接取「初到营地」，再右键通讯台激活营地，解锁六人的主动技能。
+1. **找到首营**。按 `V` 扫描未激活的营地。左上小地图的色弧指示大概方向，按键时已在 32 格内的通讯台发光 5 秒。先到任务板接取「初到营地」，再右键通讯台激活营地，解锁六人的主动技能。
 2. **开通设施**。首营已摆好通讯台和八个工作站。在通讯台免费开通军械库、弹药台和队员站，捡起方块并放在通讯台 16 格内。
 3. **装好第一把枪**。首次打开激活的军械库，冲锋枪和起始弹药会进入私人枪库。将枪装入第一主武器槽，按 `X` 进入战斗，按 `1` 选枪，按 `R` 装填。枪械独立于原版物品栏。
 4. **回板领奖**。按引导访问弹药台、队员站和仓库，每步回任务板领取。连同首枪，共有五种无配件主武器。最后一步请在原版背包和快捷栏合计留出 12 个空格，领取第二套营地设施和开通信道的费用。
@@ -51,6 +54,7 @@
 | 按键 | 用途 |
 | --- | --- |
 | `X` / `K` | 切换战斗模式 / 战斗外查看成长、加点 |
+| `V` | 扫描未激活营地、已激活营地或活跃神印。在背包切换，三种模式共用 30 秒冷却 |
 | 左键 / 按住右键 / `R` / `B` | 开火 / 瞄准 / 换弹 / 切换射击模式，部分专属武器有独立规则 |
 | `1` / `2` / `3` / `4` / `5` | 两个长枪槽 / 专属或备用武器 / 手电筒 / 收枪 |
 | `F` / `Q` / `G` | 近战 / 主动技能 / 必杀技 |
@@ -58,6 +62,8 @@
 | 左 Ctrl + `W`，接近障碍时按空格 | 翻越最高 1.5 格的障碍，也可使用左 Alt 专用键 |
 | `E` / `I` / `T` / `Y` | 交互或救援 / 战斗背包 / 应急治疗 / 进食 |
 | `Z` / Tab | 切换第一、第三人称 / 切换肩位 |
+
+战斗外按 `E` 直接打开整合背包。按住 Shift 点装备即可换穿，旧装备回到原格。战斗时按 `I` 也能换装。将指针移到物品上可查看出售和基础回收价。到狸猫超市、弹药台或拆解机[勾选交易清单](docs/工作站使用说明.md#批量出售和回收)，确认前可检查实际总额。
 
 应急格接受绷带和可饮用的治疗、再生药水。用完时按原版槽位顺序自动补入第一组符合条件的物品。护盾发生器只在战斗模式生效，要把受击方向纳入护盾覆盖角度。
 
@@ -82,7 +88,7 @@
 - **主世界响起防空警报**。默认有 3 分钟预警。寻找有屋顶的掩体，雷暴期间持续露天活动会招来越来越准的落雷。
 - **倒地倒计时**。默认 8 格内没有站立的存活队友才倒数 10 秒。超时以 1 点生命召回最近可用的激活营地，优先当前维度，其次主世界。没有可用营地才死亡。通讯台设置的个人重生点与自动召回独立。
 
-召回时每组符合条件的随身物品默认有 50% 概率留在原维度的倒地处。已穿装备、枪库、信号指南针、野外手册和唯一道具受保护。开启 `keepInventory` 后召回不掉物品。
+召回时每组符合条件的随身物品默认有 50% 概率留在原维度的倒地处。已穿装备、枪库、野外手册和唯一道具受保护。开启 `keepInventory` 后召回不掉物品。
 
 ## 参与测试
 
@@ -99,6 +105,7 @@
 ./gradlew build
 ./gradlew runGameTest
 ./gradlew runSurvivalClient
+./gradlew runSurvivalClient -PscanTradeTest
 ```
 
 运行包位于 `build/libs/`。手动联调使用 `./gradlew runClient` 和 `./gradlew runServer`。Python 工具先安装 `tools/requirements.txt` 中的依赖，再执行 `python -m unittest discover -s tools/gameplay/tests`。

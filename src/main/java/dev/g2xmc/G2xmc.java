@@ -76,6 +76,7 @@ public final class G2xmc implements ModInitializer {
 		dev.g2xmc.equipment.GearBackpackMenu.init();
 		dev.g2xmc.equipment.GearMenu.init();
 		dev.g2xmc.block.AmmoMenu.init();
+		dev.g2xmc.block.TradeMenu.init();
 		dev.g2xmc.equipment.VanillaArmorEntryNetwork.init();
 		G2Events.init();
 		// S6-3 (D102): a hit gives retaliation priority over search/return via the
@@ -104,7 +105,7 @@ public final class G2xmc implements ModInitializer {
 		dev.g2xmc.registry.FacilityItems.init();
 		dev.g2xmc.world.camp.StarterCamp.init();
 		dev.g2xmc.world.camp.CampMenu.init();
-		dev.g2xmc.world.camp.SignalCompassItem.init();
+		dev.g2xmc.world.camp.FieldScan.init();
 		dev.g2xmc.world.camp.ArmoryMenu.init();
 		dev.g2xmc.world.camp.MemberStationMenu.init();
 		dev.g2xmc.player.MemberSwitchDebug.init();

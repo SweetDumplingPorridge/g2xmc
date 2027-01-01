@@ -315,7 +315,9 @@ public final class CombatBackpackScreen extends AbstractContainerScreen<CombatBa
 		StationArt.label(g, font, tab, tabX + (tabWidth - font.width(tab)) / 2, tabY + 4,
 				tabWidth - 10, StationArt.BLACK);
 		StationArt.title(g, font, "TACTICAL", title.getString(), p.barX() + 8, p.barY() + 2,
-				Math.max(0, tabX - 84 - p.barX() - 8));
+				Math.max(0, tabX - 177 - p.barX() - 8));
+		StationArt.button(g, font, "扫描  " + dev.g2xmc.client.SignalCompassClient.target(),
+				tabX - 170, tabY, 86, 16, false, true);
 	}
 
 	private void drawStatus(GuiGraphicsExtractor g, Layout p) {
@@ -629,6 +631,11 @@ public final class CombatBackpackScreen extends AbstractContainerScreen<CombatBa
 	public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
 		Layout header = Layout.fit(width, height);
 		int tabX = header.barX() + header.barW() - Math.max(36, font.width(clip(tf("tab", "背包"), 80)) + 14) - 8;
+		if (event.button() == 0 && header.fits() && StationArt.over(event.x(), event.y(), tabX - 170,
+				header.barY() + (header.barH() - 16) / 2, 86, 16)) {
+			if (!doubleClick) dev.g2xmc.client.SignalCompassClient.request(true);
+			return true;
+		}
 		if (event.button() == 0 && header.fits() && StationArt.over(event.x(), event.y(), tabX - 80,
 				header.barY() + (header.barH() - 16) / 2, 76, 16)) {
 			if (minecraft.gameMode != null) minecraft.gameMode.handleInventoryButtonClick(menu.containerId, CombatBackpackMenu.EQUIP);
@@ -677,6 +684,11 @@ public final class CombatBackpackScreen extends AbstractContainerScreen<CombatBa
 			}
 		}
 		int slot = p.slotAt(event.x(), event.y());
+		if (slot >= 0 && event.hasShiftDown()) {
+			if (!doubleClick && minecraft.gameMode != null)
+				minecraft.gameMode.handleInventoryButtonClick(menu.containerId, CombatBackpackMenu.WEAR + slot);
+			return true;
+		}
 		if (slot >= 0) {
 			selected = slot;
 			showResponse = false;

@@ -7,6 +7,7 @@ import dev.g2xmc.attachment.Attachments;
 import dev.g2xmc.attachment.AttachmentItems;
 import dev.g2xmc.block.CommissionBoard;
 import dev.g2xmc.block.TanukiShop;
+import dev.g2xmc.block.TradeMenu;
 import dev.g2xmc.block.PersonalStorage;
 
 import net.fabricmc.fabric.api.menu.v1.ExtendedMenuProvider;
@@ -483,5 +484,10 @@ public final class WorkstationMenu extends AbstractContainerMenu {
 		refreshPage(pageSlot.get());
 		broadcastChanges();
 		return applied;
+	}
+
+	@Override public boolean clickMenuButton(Player player, int button) {
+		return button == TradeMenu.OPEN && owner != null && kind == MARKET && stillValid(player)
+				&& getCarried().isEmpty() && TradeMenu.open(owner, pos, TradeMenu.Kind.SALE);
 	}
 }

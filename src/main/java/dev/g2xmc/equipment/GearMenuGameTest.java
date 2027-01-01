@@ -1050,4 +1050,57 @@ public final class GearMenuGameTest {
 		}
 		helper.succeed();
 	}
+
+	@GameTest(maxTicks = 100)
+	public void shiftReplacesOnceInFullPackAndHonorsBinding(GameTestHelper helper) {
+		var player = joinPlayer(helper, "shift-full");
+		try {
+			var menu = open(helper, player);
+			var pack = player.getInventory();
+			for (int i = 0; i < BACKPACK_SIZE; i++) pack.setItem(i, new ItemStack(Items.STONE, 64));
+			int from = findBackpackSlot(menu, 12);
+			for (int id : new int[]{0, 112, 296}) {
+				int slot = id == 0 ? 4 : id == 112 ? 3 : 6;
+				var a = marked(helper, id == 0 ? new ItemStack(Items.IRON_HELMET) : GearFactory.create(id, 7L), "A", 2);
+				var b = marked(helper, id == 0 ? new ItemStack(Items.IRON_HELMET) : GearFactory.create(id, 8L), "B", 3);
+				menu.getSlot(slot).setByPlayer(a.copy());
+				pack.setItem(12, b.copy());
+				menu.clicked(from, 0, ContainerInput.QUICK_MOVE, player);
+				helper.assertTrue(ItemStack.matches(a, pack.getItem(12)) && ItemStack.matches(b, menu.getSlot(slot).getItem())
+						&& menu.getCarried().isEmpty(), "exact in-place exchange " + id);
+				if (id == 0) {
+					b.enchant(helper.getLevel().registryAccess().lookupOrThrow(Registries.ENCHANTMENT)
+							.getOrThrow(Enchantments.BINDING_CURSE), 1);
+					menu.getSlot(slot).setByPlayer(b.copy());
+					menu.clicked(from, 0, ContainerInput.QUICK_MOVE, player);
+					helper.assertTrue(ItemStack.matches(a, pack.getItem(12)) && ItemStack.matches(b, menu.getSlot(slot).getItem()),
+							"binding prevents replacement");
+				}
+			}
+		} finally {
+			leave(helper, player);
+		}
+		helper.succeed();
+	}
+
+	@GameTest(maxTicks = 100)
+	public void survivalPackCraftsAndReturnsIngredientsOnClose(GameTestHelper helper) {
+		var player = joinPlayer(helper, "pack-craft");
+		try {
+			var menu = open(helper, player);
+			menu.getSlot(GearMenu.OFFHAND).setByPlayer(new ItemStack(Items.TORCH));
+			menu.getInputGridSlots().getFirst().set(new ItemStack(Items.OAK_LOG, 2));
+			var result = menu.getResultSlot();
+			helper.assertTrue(result.getItem().is(Items.OAK_PLANKS) && result.getItem().getCount() == 4, "2x2 output");
+			menu.clicked(result.index, 0, ContainerInput.PICKUP, player);
+			helper.assertTrue(menu.getCarried().getCount() == 4, "take result");
+			player.closeContainer();
+			helper.assertTrue(player.getInventory().countItem(Items.OAK_LOG) == 1
+					&& player.getInventory().countItem(Items.OAK_PLANKS) == 4
+					&& player.getOffhandItem().is(Items.TORCH), "craft once, return leftovers, preserve offhand");
+		} finally {
+			leave(helper, player);
+		}
+		helper.succeed();
+	}
 }

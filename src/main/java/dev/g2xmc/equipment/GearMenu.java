@@ -1,6 +1,12 @@
 package dev.g2xmc.equipment;
 
 import dev.g2xmc.G2xmc;
+import java.util.List;
+import net.minecraft.world.inventory.AbstractCraftingMenu;
+import net.minecraft.world.inventory.RecipeBookType;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.item.crafting.RecipeHolder;
+import net.minecraft.world.item.crafting.RecipeType;
 
 import net.fabricmc.fabric.api.menu.v1.ExtendedMenuProvider;
 import net.fabricmc.fabric.api.menu.v1.ExtendedMenuType;
@@ -32,13 +38,14 @@ import net.minecraft.world.level.Level;
  * <p>Original menu art and any missing original interaction rules are absent;
  * this is a Minecraft-adapted menu.
  */
-public final class GearMenu extends AbstractContainerMenu {
+public final class GearMenu extends AbstractCraftingMenu {
 	public static final int GEAR_SLOTS = 12;
 	public static final int CUSTOM_SLOTS = GearSlots.SIZE;
 	public static final int PLAYER_START = GEAR_SLOTS;
 	public static final int MAIN_SLOTS = 27;
 	public static final int MAIN_END = PLAYER_START + MAIN_SLOTS;
 	public static final int PLAYER_END = MAIN_END + 9;
+	public static final int OFFHAND = PLAYER_END, RESULT = OFFHAND + 1, GRID = RESULT + 1;
 
 	public static final int PANEL_W = 312, PANEL_H = 212;
 	public static final int SLOT = 20;
@@ -68,7 +75,7 @@ public final class GearMenu extends AbstractContainerMenu {
 	};
 
 	public static final ExtendedMenuType<GearMenu, Long> TYPE =
-			new ExtendedMenuType<>((id, inventory, token) -> new GearMenu(id, inventory, null),
+			new ExtendedMenuType<>((id, inventory, token) -> new GearMenu(id, inventory, null, token == 1),
 					ByteBufCodecs.LONG);
 
 	private final Inventory inventory;
@@ -92,27 +99,19 @@ public final class GearMenu extends AbstractContainerMenu {
 		Registry.register(BuiltInRegistries.MENU, G2xmc.id("gear"), TYPE);
 	}
 
-	private GearMenu(int id, Inventory inventory, ServerPlayer owner) {
-		super(TYPE, id);
+	private GearMenu(int id, Inventory inventory, ServerPlayer owner, boolean field) {
+		super(TYPE, id, 2, 2);
 		if (owner != null) rank.set(dev.g2xmc.player.Profiles.get(owner).current().level);
 		this.inventory = inventory;
 		this.owner = owner;
 		if (owner != null) salvage.set(dev.g2xmc.talent.TalentActions.rank(owner, 23));
-		this.field = owner != null && dev.g2xmc.combat.CombatState.isActive(owner.getUUID());
+		this.field = field;
 		this.openedLevel = owner == null ? null : owner.level();
 
 		Container custom = new GearContainer(owner);
 		Player player = inventory.player;
 		for (int menuSlot = 0; menuSlot < GEAR_SLOTS; menuSlot++) {
-			int x = X[menuSlot];
-			int y = Y[menuSlot];
-			switch (menuSlot) {
-				case 4 -> addSlot(new ArmorSlot(inventory, player, EquipmentSlot.HEAD, 39, x, y, null));
-				case 5 -> addSlot(new ArmorSlot(inventory, player, EquipmentSlot.FEET, 36, x, y, null));
-				case 7 -> addSlot(new ArmorSlot(inventory, player, EquipmentSlot.CHEST, 38, x, y, null));
-				case 10 -> addSlot(new ArmorSlot(inventory, player, EquipmentSlot.LEGS, 37, x, y, null));
-				default -> addSlot(new GearSlot(custom, GEAR_MAP[menuSlot], x, y));
-			}
+			addSlot(wearable(inventory, custom, menuSlot));
 		}
 
 		for (int i = 0; i < MAIN_SLOTS; i++) {
@@ -123,6 +122,63 @@ public final class GearMenu extends AbstractContainerMenu {
 		for (int i = 0; i < 9; i++) {
 			addSlot(new Slot(inventory, i, INV_X + i * SLOT, HOTBAR_Y));
 		}
+		if (!field) {
+			addSlot(new Slot(inventory, Inventory.SLOT_OFFHAND, 234, 174) {
+				@Override public void setByPlayer(ItemStack next, ItemStack old) {
+					player.onEquipItem(EquipmentSlot.OFFHAND, old, next);
+					super.setByPlayer(next, old);
+				}
+			});
+			addResultSlot(player, 173, 171);
+			addCraftingGridSlots(123, 162);
+		}
+	}
+
+	public boolean field() { return field; }
+
+	private static Slot wearable(Inventory inventory, Container custom, int slot) {
+		int x = X[slot], y = Y[slot];
+		return switch (slot) {
+			case 4 -> new ArmorSlot(inventory, inventory.player, EquipmentSlot.HEAD, 39, x, y, null);
+			case 5 -> new ArmorSlot(inventory, inventory.player, EquipmentSlot.FEET, 36, x, y, null);
+			case 7 -> new ArmorSlot(inventory, inventory.player, EquipmentSlot.CHEST, 38, x, y, null);
+			case 10 -> new ArmorSlot(inventory, inventory.player, EquipmentSlot.LEGS, 37, x, y, null);
+			default -> new GearSlot(custom, GEAR_MAP[slot], x, y);
+		};
+	}
+
+	@Override public Slot getResultSlot() { return slots.get(RESULT); }
+	@Override public List<Slot> getInputGridSlots() { return field ? List.of() : slots.subList(GRID, GRID + 4); }
+	@Override public RecipeBookType getRecipeBookType() { return RecipeBookType.CRAFTING; }
+	@Override protected Player owner() { return inventory.player; }
+
+	@Override public PostPlaceAction handlePlacement(boolean max, boolean drop, RecipeHolder<?> recipe,
+			ServerLevel level, Inventory pack) {
+		if (field || pack != inventory || !stillValid(pack.player)) return PostPlaceAction.NOTHING;
+		return super.handlePlacement(max, drop, recipe, level, pack);
+	}
+
+	@Override public void slotsChanged(Container changed) {
+		if (owner == null || field || changed != craftSlots || !(owner.level() instanceof ServerLevel level)) return;
+		// Vanilla CraftingMenu.slotChangedCraftingGrid hardcodes menu slot zero, our gloves.
+		var input = craftSlots.asCraftInput();
+		var recipe = level.getServer().getRecipeManager().getRecipeFor(RecipeType.CRAFTING, input, level);
+		ItemStack output = ItemStack.EMPTY;
+		if (recipe.isPresent() && resultSlots.setRecipeUsed(owner, recipe.get())) {
+			var made = recipe.get().value().assemble(input);
+			if (made.isItemEnabled(level.enabledFeatures())) output = made;
+		}
+		resultSlots.setItem(0, output);
+	}
+
+	@Override public boolean canTakeItemForPickAll(ItemStack carried, Slot target) {
+		return target.container != resultSlots && super.canTakeItemForPickAll(carried, target);
+	}
+
+	@Override public void removed(Player player) {
+		super.removed(player);
+		resultSlots.clearContent();
+		if (owner != null && !field) clearContainer(owner, craftSlots);
 	}
 
 	private static boolean allowed(ServerPlayer player) {
@@ -147,6 +203,7 @@ public final class GearMenu extends AbstractContainerMenu {
 	}
 
 	private static boolean open(ServerPlayer player) {
+		boolean field = dev.g2xmc.combat.CombatState.isActive(player.getUUID());
 		return player.openMenu(new ExtendedMenuProvider<Long>() {
 			@Override
 			public Component getDisplayName() {
@@ -158,12 +215,12 @@ public final class GearMenu extends AbstractContainerMenu {
 				if (viewer != player || menuInventory != player.getInventory()) {
 					return null;
 				}
-				return new GearMenu(id, menuInventory, player);
+				return new GearMenu(id, menuInventory, player, field);
 			}
 
 			@Override
 			public Long getScreenOpeningData(ServerPlayer viewer) {
-				return 0L;
+				return field ? 1L : 0L;
 			}
 		}).isPresent();
 	}
@@ -250,10 +307,16 @@ public final class GearMenu extends AbstractContainerMenu {
 		}
 		ItemStack original = stack.copy();
 
-		if (index < GEAR_SLOTS) {
+		if (index >= PLAYER_START && index < PLAYER_END && exchange(slot, player, i -> slots.get(i))) {
+			// QUICK_MOVE repeats while the same item id remains at the source. A replacement
+			// of the same type with another roll must never immediately swap back.
+			return ItemStack.EMPTY;
+		}
+		if (index < GEAR_SLOTS || index >= PLAYER_END) {
 			if (!moveItemStackTo(stack, PLAYER_START, PLAYER_END, true)) {
 				return ItemStack.EMPTY;
 			}
+			if (index == RESULT) slot.onQuickCraft(stack, original);
 		} else {
 			if (!moveItemStackTo(stack, 0, GEAR_SLOTS, false)) {
 				if (index < MAIN_END) {
@@ -272,7 +335,33 @@ public final class GearMenu extends AbstractContainerMenu {
 			slot.setChanged();
 		}
 		slot.onTake(player, stack);
+		if (index == RESULT) player.drop(stack, false);
 		return original;
+	}
+
+	private static boolean exchange(Slot source, Player player, java.util.function.IntFunction<Slot> targets) {
+		var item = source.getItem();
+		if (item.getCount() != 1 || !source.mayPickup(player)) return false;
+		for (int i = 0; i < GEAR_SLOTS; i++) {
+			var dest = targets.apply(i);
+			if (!dest.isActive() || !dest.mayPlace(item)) continue;
+			var old = dest.getItem();
+			if (!dest.mayPickup(player) || !old.isEmpty() && !source.mayPlace(old)) return true;
+			dest.setByPlayer(item, old);
+			source.setByPlayer(old, item);
+			return true;
+		}
+		return false;
+	}
+
+	public static boolean equipFromFieldPack(ServerPlayer player, int index) {
+		if (!(player.containerMenu instanceof dev.g2xmc.combat.CombatBackpackMenu menu)
+				|| !menu.stillValid(player) || !menu.getCarried().isEmpty()
+				|| !dev.g2xmc.combat.ActionGate.canActWhileNotStunned(player)
+				|| player.isUsingItem() || index < 0 || index >= Inventory.INVENTORY_SIZE) return false;
+		var inventory = player.getInventory();
+		var custom = new GearContainer(player);
+		return exchange(new Slot(inventory, index, 0, 0), player, i -> wearable(inventory, custom, i));
 	}
 
 	/** Server side uses GearSlots directly; client side is a synced display mirror. */

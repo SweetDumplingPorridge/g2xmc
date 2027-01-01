@@ -12,7 +12,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
 
 /**
- * 服务端入口：只接受本人打开的真实原版背包菜单。
+ * 服务端入口：只接受本人的生存背包和非战斗装备菜单。
  * 光标与空位都由服务端读取。
  */
 public final class InventoryEmergencySlotServer {
@@ -48,14 +48,14 @@ public final class InventoryEmergencySlotServer {
 			return;
 		}
 
-		var menu = player.inventoryMenu;
+		var menu = player.containerMenu;
 		exchange(player, payload.menuSlot());
 		menu.broadcastChanges();
 		sendState(player);
 	}
 
 	static boolean exchange(ServerPlayer player, int action) {
-		var menu = player.inventoryMenu;
+		var menu = player.containerMenu;
 		ItemStack outgoing = EmergencySlot.get(player);
 		ItemStack carried = menu.getCarried();
 		if (action >= 0) return carried.isEmpty() && EmergencySlot.swap(player, action);
@@ -74,8 +74,9 @@ public final class InventoryEmergencySlotServer {
 		return ActionGate.canAct(player)
 				&& !CombatState.isActive(player.getUUID())
 				&& !EmergencyTreatment.busy(player)
-				&& player.containerMenu == player.inventoryMenu
-				&& player.inventoryMenu.stillValid(player)
+				&& (player.containerMenu == player.inventoryMenu
+					|| player.containerMenu instanceof dev.g2xmc.equipment.GearMenu gear && !gear.field())
+				&& player.containerMenu.stillValid(player)
 				&& !player.isUsingItem();
 	}
 
