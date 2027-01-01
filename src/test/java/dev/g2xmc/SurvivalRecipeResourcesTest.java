@@ -36,7 +36,7 @@ class SurvivalRecipeResourcesTest {
 	private static final Pattern TAG = Pattern.compile("#[a-z0-9_]+:[a-z0-9_/]+");
 
 	private static final List<String> REQUIRED_RECIPES = List.of(
-			"facility_frame", "communication_core", "camp_terminal", "signal_compass",
+			"facility_frame", "communication_core", "camp_terminal",
 			"weapon_vault", "ammo_press", "disassembly_machine",
 			"raccoon_market", "warehouse", "respec_station", "weapon_bench",
 			"armor_bench", "commission_board");
@@ -45,7 +45,7 @@ class SurvivalRecipeResourcesTest {
 			"raccoon_market", "warehouse", "respec_station", "weapon_bench",
 			"armor_bench", "commission_board");
 	private static final Set<String> ITEM_ONLY_RECIPES = Set.of(
-			"facility_frame", "communication_core", "signal_compass");
+			"facility_frame", "communication_core");
 	private static final Set<String> DROPPING_BLOCKS = Set.of(
 			"ammo_press", "disassembly_machine", "weapon_vault",
 			"raccoon_market", "warehouse", "respec_station", "weapon_bench",
@@ -95,8 +95,8 @@ class SurvivalRecipeResourcesTest {
 				"minecraft:shulker_shell", "minecraft:redstone"), recipeIds("communication_core"));
 		assertEquals(Set.of("g2xmc:facility_frame", "g2xmc:communication_core"),
 				recipeIds("camp_terminal"));
-		assertEquals(Set.of("g2xmc:communication_core", "minecraft:compass"),
-				recipeIds("signal_compass"));
+		assertFalse(Files.exists(RECIPES.resolve("signal_compass.json")));
+		assertFalse(Files.exists(ASSETS.resolve("items/signal_compass.json")));
 		assertEquals(Set.of("g2xmc:facility_frame", "minecraft:iron_ingot",
 				"minecraft:gunpowder"), recipeIds("weapon_vault"));
 		assertEquals(Set.of("g2xmc:facility_frame", "minecraft:grindstone",
@@ -239,20 +239,6 @@ class SurvivalRecipeResourcesTest {
 		assertTrue(Files.isRegularFile(definition), file + " missing items JSON for " + id);
 		JsonObject modelRef = readJson(definition).getAsJsonObject().getAsJsonObject("model");
 		assertNotNull(modelRef, definition + " model");
-		if ("signal_compass".equals(id)) {
-			assertEquals("minecraft:range_dispatch", modelRef.get("type").getAsString());
-			assertEquals("g2xmc:signal_direction", modelRef.get("property").getAsString());
-			var entries = modelRef.getAsJsonArray("entries");
-			assertEquals(33, entries.size());
-			for (int i = 0; i <= 32; i++) {
-				var entry = entries.get(i).getAsJsonObject();
-				assertEquals(Math.max(0, i - .5), entry.get("threshold").getAsDouble());
-				var frame = entry.getAsJsonObject("model");
-				assertEquals("minecraft:item/compass_%02d".formatted((i + 16) % 32), frame.get("model").getAsString());
-				assertEquals(1, frame.getAsJsonArray("tints").size());
-			}
-			return;
-		}
 		Path itemModel = modelPath(modelRef.get("model").getAsString());
 		assertTrue(Files.isRegularFile(itemModel), definition + " missing model " + itemModel);
 		if (BLOCK_RECIPES.contains(id)) {

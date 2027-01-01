@@ -124,6 +124,9 @@ public final class AmmoMenu extends AbstractContainerMenu {
 	@Override public ItemStack quickMoveStack(Player player, int slot) { return ItemStack.EMPTY; }
 
 	@Override public boolean clickMenuButton(Player player, int button) {
+		if (button == TradeMenu.OPEN && owner != null && stillValid(player) && owner.containerMenu == this
+				&& FacilityBindings.bind(level, pos, Facility.AMMO_RECYCLING_STATION))
+			return TradeMenu.open(owner, pos, TradeMenu.Kind.PRESS);
 		if (button < 0 || button >= 12 || !stillValid(player) || owner.containerMenu != this
 				|| !FacilityBindings.bind(level, pos, Facility.AMMO_RECYCLING_STATION)) return false;
 		int i = button / 4, action = button % 4;

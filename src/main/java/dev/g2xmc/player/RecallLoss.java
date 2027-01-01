@@ -24,7 +24,10 @@ public final class RecallLoss {
 
 	private RecallLoss() {}
 
-	public static boolean unique(ItemStack stack) { return stack.is(UNIQUE); }
+	public static boolean unique(ItemStack stack) {
+		var data = stack.get(net.minecraft.core.component.DataComponents.CUSTOM_DATA);
+		return stack.is(UNIQUE) || data != null && data.copyTag().getBooleanOr("g2xmc:unique", false);
+	}
 
 	public static double rate(ServerPlayer player) {
 		if (player.level().getGameRules().get(GameRules.KEEP_INVENTORY)) return 0;

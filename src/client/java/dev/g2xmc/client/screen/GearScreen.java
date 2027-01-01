@@ -1,6 +1,16 @@
 package dev.g2xmc.client.screen;
 
 import dev.g2xmc.equipment.GearMenu;
+import dev.g2xmc.client.InventoryEmergencySlotClient;
+import dev.g2xmc.client.SignalCompassClient;
+import dev.g2xmc.net.InventoryEmergencySlotPayload;
+import net.minecraft.client.gui.screens.recipebook.CraftingRecipeBookComponent;
+import net.minecraft.client.gui.screens.recipebook.RecipeUpdateListener;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.CharacterEvent;
+import net.minecraft.world.inventory.ContainerInput;
+import net.minecraft.world.inventory.Slot;
+import net.minecraft.world.item.crafting.display.RecipeDisplay;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.input.MouseButtonEvent;
@@ -8,7 +18,11 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
 
 /** 12-slot equipment menu screen. Vanilla slot interaction stays enabled. */
-public final class GearScreen extends AbstractContainerScreen<GearMenu> {
+public final class GearScreen extends AbstractContainerScreen<GearMenu> implements RecipeUpdateListener {
+	private final CraftingRecipeBookComponent book;
+	private int snapshotRetry;
+	private boolean aidHeld;
+	private boolean draggingAid;
 	private static final String KEY = "menu.g2xmc.gear.";
 	private static final String[] SLOT_KEYS = {
 			"gloves",
@@ -27,6 +41,7 @@ public final class GearScreen extends AbstractContainerScreen<GearMenu> {
 
 	public GearScreen(GearMenu menu, Inventory inventory, Component title) {
 		super(menu, inventory, title, GearMenu.PANEL_W, GearMenu.PANEL_H);
+		book = menu.field() ? null : new CraftingRecipeBookComponent(menu);
 	}
 
 	@Override
@@ -34,7 +49,71 @@ public final class GearScreen extends AbstractContainerScreen<GearMenu> {
 		// The heading and inventory captions are drawn by the dossier, before slot tooltips.
 	}
 
-	private boolean field() { return dev.g2xmc.client.ClientCombat.isActive(); }
+	private boolean field() { return menu.field(); }
+	private boolean recipes() { return book != null && book.isVisible(); }
+
+	@Override protected void init() {
+		super.init();
+		if (book != null) {
+			// Use the vanilla compact recipe book as a modal, even on wide displays.
+			book.init(width, height, minecraft, true);
+			addWidget(book);
+			InventoryEmergencySlotClient.requestSnapshot();
+			snapshotRetry = 20;
+		}
+	}
+
+	@Override protected void containerTick() {
+		super.containerTick();
+		if (book != null) {
+			book.tick();
+			if (!InventoryEmergencySlotClient.known() && --snapshotRetry <= 0) {
+				InventoryEmergencySlotClient.requestSnapshot();
+				snapshotRetry = 20;
+			}
+		}
+	}
+
+	@Override public void recipesUpdated() { if (book != null) book.recipesUpdated(); }
+	@Override public void fillGhostRecipe(RecipeDisplay display) { if (book != null) book.fillGhostRecipe(display); }
+	@Override protected void slotClicked(Slot slot, int index, int button, ContainerInput op) {
+		super.slotClicked(slot, index, button, op);
+		if (book != null) book.slotClicked(slot);
+	}
+	@Override protected void extractSlots(GuiGraphicsExtractor g, int mx, int my) {
+		super.extractSlots(g, mx, my);
+		if (book != null) book.extractGhostRecipe(g, false);
+	}
+	@Override public boolean keyPressed(KeyEvent event) {
+		return recipes() && book.keyPressed(event) || super.keyPressed(event);
+	}
+	@Override public boolean charTyped(CharacterEvent event) {
+		return recipes() && book.charTyped(event) || super.charTyped(event);
+	}
+
+	private boolean aidAt(double x, double y) {
+		return !field() && StationArt.over(x, y, leftPos + 273, topPos + 173, 18, 18);
+	}
+
+	@Override public boolean mouseReleased(MouseButtonEvent event) {
+		if (aidHeld) {
+			aidHeld = false;
+			if (aidAt(event.x(), event.y())) InventoryEmergencySlotClient.sendSwap(event.hasShiftDown()
+					? InventoryEmergencySlotPayload.QUICK_MOVE : InventoryEmergencySlotPayload.CURSOR);
+			else if (draggingAid && menu.getCarried().isEmpty()) {
+				for (int i = GearMenu.PLAYER_START; i < GearMenu.PLAYER_END; i++) {
+					var s = menu.getSlot(i);
+					if (StationArt.over(event.x(), event.y(), leftPos + s.x, topPos + s.y, 16, 16))
+						InventoryEmergencySlotClient.sendSwap(s.getContainerSlot());
+				}
+			}
+			return true;
+		}
+		return super.mouseReleased(event);
+	}
+	@Override public boolean mouseDragged(MouseButtonEvent event, double dx, double dy) {
+		return aidHeld || (recipes() ? book.mouseDragged(event, dx, dy) : super.mouseDragged(event, dx, dy));
+	}
 
 	private boolean tabAt(double x, double y) {
 		return StationArt.over(x, y, leftPos + 216, topPos + 4, 88, 17);
@@ -42,6 +121,26 @@ public final class GearScreen extends AbstractContainerScreen<GearMenu> {
 
 	@Override
 	public boolean mouseClicked(MouseButtonEvent event, boolean twice) {
+		if (recipes()) {
+			if (!book.mouseClicked(event, twice) && !StationArt.over(event.x(), event.y(),
+					(width - 147) / 2, (height - 166) / 2, 147, 166)) book.toggleVisibility();
+			return true;
+		}
+		if (event.button() == 0 && aidAt(event.x(), event.y())) {
+			aidHeld = true;
+			draggingAid = !InventoryEmergencySlotClient.stack().isEmpty();
+			return true;
+		}
+		if (event.button() == 0 && book != null && StationArt.over(event.x(), event.y(),
+				leftPos + 196, topPos + 171, 28, 17)) {
+			if (menu.getCarried().isEmpty()) book.toggleVisibility();
+			return true;
+		}
+		if (event.button() == 0 && menu.getCarried().isEmpty()
+				&& StationArt.over(event.x(), event.y(), leftPos + 116, topPos + 4, 97, 17)) {
+			if (!twice) SignalCompassClient.request(true);
+			return true;
+		}
 		if (event.button() == 0 && menu.proceeds() > 0
 				&& StationArt.over(event.x(), event.y(), leftPos + 116, topPos + 4, 97, 17)) {
 			if (!twice && minecraft.gameMode != null) {
@@ -69,10 +168,17 @@ public final class GearScreen extends AbstractContainerScreen<GearMenu> {
 		StationArt.panel(g, x, y, imageWidth, imageHeight, 0xEF151517);
 		g.fill(x + 3, y + 4, x + 113, y + 21, StationArt.GOLD);
 		StationArt.label(g, font, title.getString(), x + 11, y + 9, 99, StationArt.BLACK);
+		if (recipes()) {
+			g.nextStratum();
+			book.extractRenderState(g, mx, my, delta);
+			book.extractTooltip(g, mx, my, null);
+			return;
+		}
 		if (menu.proceeds() > 0) {
 			StationArt.button(g, font, (menu.armed() ? "确认销毁 +" : "手工拆解 +") + menu.proceeds(),
 					x + 116, y + 4, 97, 17, StationArt.over(mx, my, x + 116, y + 4, 97, 17), menu.armed());
-		} else StationArt.label(g, font, "01  /  LOADOUT", x + 122, y + 9, 90, StationArt.MUTED);
+		} else StationArt.button(g, font, "扫描  " + SignalCompassClient.target(), x + 116, y + 4, 97, 17,
+				StationArt.over(mx, my, x + 116, y + 4, 97, 17), menu.getCarried().isEmpty());
 		StationArt.button(g, font, Component.translatable(field() ? "menu.g2xmc.combat_backpack" :
 				"menu.g2xmc.extra").getString(), x + 216, y + 4, 88, 17, tabAt(mx, my), true);
 		g.fill(x + 114, y + 27, x + 115, y + 202, StationArt.LINE);
@@ -97,15 +203,31 @@ public final class GearScreen extends AbstractContainerScreen<GearMenu> {
 			boolean gear = i < GearMenu.GEAR_SLOTS;
 			boolean over = StationArt.over(mx, my, x + slot.x - 1, y + slot.y - 1, 18, 18);
 			if (gear && over) focus = i;
-			if (slot.hasItem()) { if (gear) equipped++; else used++; }
+			if (slot.hasItem()) { if (gear) equipped++; else if (i < GearMenu.PLAYER_END) used++; }
 			int accent = slot.hasItem() ? (gear ? 0xFFE06754 : 0xFF699774) : StationArt.LINE;
 			StationArt.cell(g, x + slot.x, y + slot.y, over ? StationArt.INK : accent);
 		}
-		StationArt.label(g, font, "GEAR   " + equipped + " / 12", x + 123, y + 157, 84, StationArt.GOLD);
-		StationArt.label(g, font, "PACK   " + used + " / 36", x + 221, y + 157, 83, StationArt.INK);
-		g.fill(x + 123, y + 172, x + 300, y + 173, StationArt.LINE);
-		String hint = Component.translatable(KEY + (focus >= 0 ? "slot." + SLOT_KEYS[focus] : "hint")).getString();
-		StationArt.label(g, font, hint, x + 123, y + 186, 177, focus < 0 ? StationArt.MUTED : StationArt.GOLD);
+		String hint = focus >= 0 ? Component.translatable(KEY + "slot." + SLOT_KEYS[focus]).getString()
+				: "Shift + 点击换装";
+		StationArt.label(g, font, hint, x + 9, y + 199, 102, focus < 0 ? StationArt.MUTED : StationArt.GOLD);
+		if (field()) {
+			StationArt.label(g, font, "装备  " + equipped + " / 12", x + 123, y + 163, 84, StationArt.GOLD);
+			StationArt.label(g, font, "背包  " + used + " / 36", x + 221, y + 163, 83, StationArt.INK);
+		} else {
+			g.fill(x + 123, y + 154, x + 300, y + 155, StationArt.LINE);
+			g.text(font, ">", x + 162, y + 175, StationArt.GOLD, false);
+			StationArt.button(g, font, "配方", x + 196, y + 171, 28, 17,
+					StationArt.over(mx, my, x + 196, y + 171, 28, 17), menu.getCarried().isEmpty());
+			g.text(font, "副手", x + 233, y + 161, StationArt.MUTED, false);
+			g.text(font, "应急", x + 273, y + 161, 0xff72dfc2, false);
+			StationArt.cell(g, x + 274, y + 174, aidAt(mx, my) ? StationArt.INK : 0xff56bf92);
+			var aid = InventoryEmergencySlotClient.stack();
+			if (InventoryEmergencySlotClient.known() && !aid.isEmpty()) {
+				g.item(aid, x + 274, y + 174);
+				g.itemDecorations(font, aid, x + 274, y + 174);
+				if (aidAt(mx, my)) g.setTooltipForNextFrame(font, aid, mx, my);
+			}
+		}
 		super.extractRenderState(g, mx, my, delta);
 	}
 }

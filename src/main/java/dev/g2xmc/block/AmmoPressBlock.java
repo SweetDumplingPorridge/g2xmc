@@ -104,6 +104,9 @@ public class AmmoPressBlock extends StationBlock {
 		if (cycleClick) {
 			return cycleSelection(serverPlayer, level, pos);
 		}
+		if (recyclable && !stack.is(G2Items.AMMO_RECYCLABLE)) {
+			return TradeMenu.open(serverPlayer, pos, TradeMenu.Kind.PRESS) ? InteractionResult.SUCCESS_SERVER : InteractionResult.FAIL;
+		}
 		if (recyclable) {
 			return recycle(serverPlayer, stack) ? sound(level, pos) : InteractionResult.FAIL;
 		}
@@ -244,8 +247,7 @@ public class AmmoPressBlock extends StationBlock {
 			return false;
 		}
 		boolean fixture = stack.is(G2Items.AMMO_RECYCLABLE);
-		long unit = fixture ? GameplayData.economyRules().recycle().scrapPerItem()
-				: DisassemblyMachineBlockEntity.scrapWithGear(player, stack, RecycleAmount.of(stack));
+		long unit = recycleUnit(player, stack);
 		PlayerProfile profile = Profiles.get(player);
 		if (unit <= 0 || unit > (Long.MAX_VALUE - profile.scrap) / count) {
 			player.sendOverlayMessage(Component.literal("弹药原料余额不足以容纳整组回收品"));
@@ -367,5 +369,10 @@ public class AmmoPressBlock extends StationBlock {
 			boolean movedByPiston) {
 		FacilityBindings.unbind(level, pos);
 		super.affectNeighborsAfterRemoval(state, level, pos, movedByPiston);
+	}
+
+	static long recycleUnit(ServerPlayer player, ItemStack stack) {
+		return stack.is(G2Items.AMMO_RECYCLABLE) ? GameplayData.economyRules().recycle().scrapPerItem()
+				: DisassemblyMachineBlockEntity.scrapWithGear(player, stack, RecycleAmount.of(stack));
 	}
 }

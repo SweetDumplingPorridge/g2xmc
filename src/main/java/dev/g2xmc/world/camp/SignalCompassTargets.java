@@ -47,6 +47,22 @@ public final class SignalCompassTargets {
 						? StarterCamp.planned(level) : null);
 	}
 
+	public static BlockPos marker(ServerLevel level, BlockPos origin) {
+		var data = SignalCompassData.data(level.getServer());
+		BlockPos nearest = null;
+		for (var pos : data.markerPositions(level.dimension())) {
+			if (level.hasChunkAt(pos)) {
+				if (!(level.getBlockEntity(pos) instanceof dev.g2xmc.block.MarkerBlockEntity eye) || !eye.isActivated()) {
+					data.marker(level.dimension(), pos, false);
+					continue;
+				}
+				if (!dev.g2xmc.block.MarkerBlockEntity.isCore(level, pos)) continue;
+			}
+			nearest = closest(nearest, pos, origin);
+		}
+		return nearest;
+	}
+
 	private static BlockPos unexplored(ServerLevel level, BlockPos origin) {
 		var ledger = CampPurchases.data(level.getServer());
 		Set<BlockPos> active = new HashSet<>();

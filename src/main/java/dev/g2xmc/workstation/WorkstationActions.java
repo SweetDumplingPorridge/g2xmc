@@ -30,7 +30,8 @@ public final class WorkstationActions {
 			return 0;
 		}
 		return switch (workbench) {
-			case MARKET -> TanukiShop.size(player);
+			// One-off main-hand sale used to be the last row. The separate cart owns sales now.
+			case MARKET -> TanukiShop.sellSlot(player);
 			case WAREHOUSE -> PersonalStorage.size(player);
 			case RESPEC -> RespecStation.size(player);
 			case WEAPON -> GearWorkbenchActions.size(player)
@@ -46,7 +47,7 @@ public final class WorkstationActions {
 			return Component.empty();
 		}
 		return switch (workbench) {
-			case MARKET -> TanukiShop.label(player, index);
+			case MARKET -> index < TanukiShop.sellSlot(player) ? TanukiShop.label(player, index) : Component.empty();
 			case WAREHOUSE -> PersonalStorage.label(player, index);
 			case RESPEC -> RespecStation.label(player, index);
 			case WEAPON -> {
@@ -73,7 +74,7 @@ public final class WorkstationActions {
 			return false;
 		}
 		return switch (workbench) {
-			case MARKET -> TanukiShop.apply(player, index);
+			case MARKET -> index < TanukiShop.sellSlot(player) && TanukiShop.apply(player, index);
 			case WAREHOUSE -> PersonalStorage.apply(player, index);
 			case RESPEC -> RespecStation.apply(player, index);
 			case WEAPON -> {

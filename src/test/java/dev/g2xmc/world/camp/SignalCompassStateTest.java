@@ -15,29 +15,23 @@ class SignalCompassStateTest {
 	}
 
 	@Test
-	void defaultsTrackActivatedTerminalsAndStayUngranted() {
-		assertEquals(false, SignalCompassState.DEFAULT.granted());
-		assertEquals(false, SignalCompassState.DEFAULT.exploring());
-		assertEquals(SignalCompassState.DEFAULT, roundTrip(SignalCompassState.DEFAULT));
+	void defaultsToTheFirstCampSearchWithoutCharging() {
+		var fresh = SignalCompassState.CODEC.parse(NbtOps.INSTANCE, new CompoundTag()).getOrThrow();
+		assertEquals(SignalCompassState.DEFAULT, fresh);
+		assertEquals(SignalCompassState.Mode.UNEXPLORED, fresh.mode());
+		assertEquals(true, fresh.ready(0));
 	}
 
 	@Test
-	void roundTripPreservesGrantedAndExploring() {
-		assertEquals(new SignalCompassState(true, true), roundTrip(new SignalCompassState(true, true)));
-		assertEquals(new SignalCompassState(true, false), roundTrip(new SignalCompassState(true, false)));
-	}
-
-	@Test
-	void missingFieldsDecodeToDefaults() {
-		SignalCompassState parsed = SignalCompassState.CODEC.parse(NbtOps.INSTANCE, new CompoundTag()).getOrThrow();
-		assertEquals(SignalCompassState.DEFAULT, parsed);
-	}
-
-	@Test
-	void toggledFlipsOnlyExploring() {
-		assertEquals(new SignalCompassState(false, true), SignalCompassState.DEFAULT.toggled());
-		assertEquals(new SignalCompassState(true, false), new SignalCompassState(true, true).toggled());
-		assertEquals(new SignalCompassState(true, true), new SignalCompassState(false, true).withGranted(true));
-		assertEquals(new SignalCompassState(false, true), new SignalCompassState(true, true).withGranted(false));
+	void allThreeModesPersistAndKeepTheSameCooldown() {
+		var state = SignalCompassState.DEFAULT.start(73);
+		for (var mode : SignalCompassState.Mode.values()) {
+			assertEquals(mode, state.mode());
+			assertEquals(state, roundTrip(state));
+			assertEquals(false, state.ready(672));
+			assertEquals(true, state.ready(673));
+			state = state.nextMode();
+		}
+		assertEquals(SignalCompassState.DEFAULT.start(73), state);
 	}
 }

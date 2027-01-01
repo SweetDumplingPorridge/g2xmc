@@ -1,6 +1,5 @@
 {
   "values": [
-    "g2xmc:signal_compass",
     { "id": "g2xmc:field_guide", "required": false }
   ]
 }

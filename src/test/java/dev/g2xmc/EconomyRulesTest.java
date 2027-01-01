@@ -79,7 +79,10 @@ class EconomyRulesTest {
 		var rules = GameplayData.economyRules();
 		assertTrue(rules.press().scrapCost() > 0, "a free press would print ammunition");
 		assertTrue(rules.press().rounds() > 0, "a press that pays nothing is not a press");
-		assertTrue(rules.reserve().magazines() > 0, "a zero-magazine reserve would make reloads impossible");
+		assertEquals(18, rules.reserve().magazines(), "double the original nine-magazine base");
+		for (var weapon : GameplayData.weapons().values()) {
+			assertEquals(18 * weapon.mc().magazine(), WeaponReserve.capacity(weapon), weapon.id());
+		}
 
 		WeaponDefinition light = GameplayData.weapon("light_pistol");
 		assertEquals(light.mc().magazine() * rules.reserve().magazines(),

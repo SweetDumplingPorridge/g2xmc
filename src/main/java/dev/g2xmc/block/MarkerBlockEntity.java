@@ -1,6 +1,7 @@
 package dev.g2xmc.block;
 
 import dev.g2xmc.world.MarkerRegistry;
+import dev.g2xmc.world.camp.SignalCompassData;
 import dev.g2xmc.world.NecromorphSpawner;
 import dev.g2xmc.world.SummonClock;
 import net.minecraft.core.BlockPos;
@@ -31,9 +32,19 @@ public class MarkerBlockEntity extends BlockEntity {
 	@Override
 	public void setLevel(Level level) {
 		super.setLevel(level);
-		if (level != null && !level.isClientSide() && activated) {
-			MarkerRegistry.add(level, this.worldPosition);
+		if (level instanceof ServerLevel server) {
+			if (activated) MarkerRegistry.add(server, worldPosition);
+			SignalCompassData.data(server.getServer()).marker(server.dimension(), worldPosition, activated);
 		}
+	}
+
+	@Override
+	public void preRemoveSideEffects(BlockPos pos, BlockState old) {
+		// Actual destruction only. A normal chunk unload must retain the known location.
+		if (level instanceof ServerLevel server) {
+			SignalCompassData.data(server.getServer()).marker(server.dimension(), pos, false);
+		}
+		super.preRemoveSideEffects(pos, old);
 	}
 
 	@Override
@@ -57,6 +68,7 @@ public class MarkerBlockEntity extends BlockEntity {
 		if (this.level != null && this.level.isClientSide()) return;
 		this.activated = activated;
 		if (level instanceof ServerLevel server) {
+			SignalCompassData.data(server.getServer()).marker(server.dimension(), worldPosition, activated);
 			if (activated) MarkerRegistry.add(server, worldPosition);
 			else MarkerRegistry.remove(server, worldPosition);
 			server.setBlock(worldPosition, getBlockState().setValue(MarkerBlock.LIT, activated), 2);

@@ -6,6 +6,8 @@ import dev.g2xmc.net.InventoryEmergencySlotStatePayload;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import dev.g2xmc.net.GearOpenPayload;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.world.item.ItemStack;
 
@@ -24,6 +26,19 @@ public final class InventoryEmergencySlotClient {
 						() -> apply(payload.stack(), payload.version())));
 		ClientPlayConnectionEvents.DISCONNECT.register(
 				(listener, client) -> client.execute(InventoryEmergencySlotClient::clear));
+		// Preserve creative browsing and the mount inventory. Ordinary E (including a
+		// rebound mouse button) goes straight to the server-owned twelve-slot bag.
+		ClientTickEvents.START_CLIENT_TICK.register(client -> {
+			var p = client.player;
+			if (p == null || client.gameMode == null || client.gui.screen() != null
+					|| client.gameMode.isServerControlledInventory() || p.hasInfiniteMaterials()
+					|| p.isSpectator() || ClientCombat.isActive() || p.containerMenu != p.inventoryMenu
+					|| !ClientPlayNetworking.canSend(GearOpenPayload.TYPE)) return;
+			if (client.options.keyInventory.consumeClick()) {
+				client.getTutorial().onOpenInventory();
+				ClientPlayNetworking.send(GearOpenPayload.INSTANCE);
+			}
+		});
 		ScreenEvents.AFTER_INIT.register((client, screen, scaledWidth, scaledHeight) -> {
 			if (screen instanceof InventoryScreen inventory) {
 				new InventoryEmergencySlotPanel(client, inventory).install();

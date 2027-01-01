@@ -442,4 +442,80 @@ public final class TanukiShopGameTest {
 		}
 		helper.succeed();
 	}
+
+	@GameTest(maxTicks = 60)
+	public void mixedOrderIsAtomicAndCannotReplay(GameTestHelper helper) {
+		var p = dev.g2xmc.gametest.MockConnection.survival(helper);
+		var pos = new net.minecraft.core.BlockPos(1, 1, 1);
+		helper.setBlock(pos, dev.g2xmc.workstation.WorkstationBlocks.MARKET);
+		var market = helper.absolutePos(pos);
+		p.setPos(net.minecraft.world.phys.Vec3.atCenterOf(market).add(0, 1, 0));
+		clear(p);
+		var pack = p.getInventory();
+		var first = new ItemStack(G2Items.catalogueItem(787), 3);
+		var second = new ItemStack(G2Items.catalogueItem(805), 2);
+		pack.setItem(0, first);
+		pack.setItem(11, second);
+		pack.setItem(12, new ItemStack(net.minecraft.world.item.Items.NETHERITE_SWORD));
+		var profile = Profiles.get(p);
+		profile.credits = 1L << 44;
+		helper.assertTrue(dev.g2xmc.workstation.WorkstationMenu.openFor(p, market)
+				&& p.containerMenu.clickMenuButton(p, TradeMenu.OPEN), "open multi-sale from first page");
+		var menu = (TradeMenu)p.containerMenu;
+		long start = profile.credits;
+		helper.assertTrue(menu.balance() == start && menu.unit(0) == TanukiShop.sellValue(first)
+				&& menu.unit(11) > 0 && menu.unit(12) == 0, "prices and full balance");
+		var amounts = new byte[36];
+		amounts[0] = 1;
+		amounts[11] = 2;
+		var stale = menu.order(amounts);
+		second.set(net.minecraft.core.component.DataComponents.CUSTOM_NAME, net.minecraft.network.chat.Component.literal("changed"));
+		helper.assertFalse(menu.confirm(p, stale), "component change invalidates entire order");
+		helper.assertTrue(profile.credits == start && first.getCount() == 3 && second.getCount() == 2, "no partial mutation");
+		profile.credits = Long.MAX_VALUE;
+		helper.assertFalse(menu.confirm(p, menu.order(amounts)), "overflow");
+		helper.assertTrue(first.getCount() == 3 && second.getCount() == 2, "overflow leaves both stacks");
+		profile.credits = start;
+		long expected = menu.unit(0) + 2 * menu.unit(11);
+		var order = menu.order(amounts);
+		helper.assertTrue(menu.confirm(p, order) && menu.receipt() == expected, "one unit and one stack");
+		helper.assertFalse(menu.confirm(p, order), "reject replay");
+		helper.assertTrue(pack.getItem(0).getCount() == 2 && pack.getItem(11).isEmpty()
+				&& profile.credits == start + expected && pack.getItem(12).getCount() == 1, "exact debit and credit");
+		helper.setBlock(pos, net.minecraft.world.level.block.Blocks.AIR);
+		amounts[11] = 0;
+		helper.assertFalse(menu.confirm(p, menu.order(amounts)), "lost market");
+		p.closeContainer();
+		helper.succeed();
+	}
+
+	@GameTest(maxTicks = 60)
+	public void batchRecyclingChecksMachineAndBackpackSeparately(GameTestHelper helper) {
+		var p = dev.g2xmc.gametest.MockConnection.survival(helper);
+		var pos = new net.minecraft.core.BlockPos(1, 1, 1);
+		helper.setBlock(pos, dev.g2xmc.registry.G2Blocks.DISASSEMBLY_MACHINE);
+		var at = helper.absolutePos(pos);
+		p.setPos(net.minecraft.world.phys.Vec3.atCenterOf(at).add(0, 1, 0));
+		var machine = (DisassemblyMachineBlockEntity) p.level().getBlockEntity(at);
+		var stack = new ItemStack(G2Items.catalogueItem(787), 4);
+		machine.setItem(9, stack.copy());
+		p.getInventory().setItem(9, stack.copy());
+		long amount = DisassemblyMachineBlockEntity.scrapWithGear(p, stack, 75);
+		long start = Profiles.get(p).scrap;
+		helper.assertTrue(dev.g2xmc.player.DisassemblyMenu.openFor(p, machine)
+				&& p.containerMenu.clickMenuButton(p, TradeMenu.STORED), "machine cart");
+		var cart = (TradeMenu)p.containerMenu;
+		var counts = new byte[36];
+		counts[9] = 3;
+		machine.removeItem(9, 1);
+		helper.assertFalse(cart.confirm(p, cart.order(counts)), "hopper changed stack");
+		helper.assertTrue(cart.confirm(p, cart.order(counts)) && machine.getItem(9).isEmpty()
+				&& p.getInventory().getItem(9).getCount() == 4, "only machine inventory");
+		helper.assertTrue(cart.clickMenuButton(p, 0) && p.containerMenu.clickMenuButton(p, TradeMenu.OPEN), "backpack cart");
+		cart = (TradeMenu)p.containerMenu;
+		helper.assertTrue(cart.confirm(p, cart.order(counts)) && p.getInventory().getItem(9).getCount() == 1
+				&& Profiles.get(p).scrap == start + 6 * amount, "six items with actual bonus");
+		p.closeContainer();
+		helper.succeed();
+	}
 }

@@ -59,7 +59,11 @@ public final class InfectedGameTest {
 	public void elitePursuitUnderFire(GameTestHelper h) {
 		var level = h.getLevel();
 		level.getServer().setDifficulty(Difficulty.NORMAL, true);
-		var start = h.absolutePos(new BlockPos(2, 62, 3));
+		var anchor = h.absolutePos(new BlockPos(2, 62, 3));
+		// GameTest randomizes the arena's chunk alignment. An adjacent entity section can
+		// still be HIDDEN at tick zero. Keep shooter, brute (+5 Z) and bait (+4 X) together.
+		var start = anchor.offset(-Math.max(0, (anchor.getX() & 15) - 11), 0,
+				-Math.max(0, (anchor.getZ() & 15) - 10));
 		var player = h.makeMockServerPlayerInLevel();
 		player.snapTo(start.getX()+.5, start.getY(), start.getZ()+.5, 0, 0);
 		for (boolean elite : List.of(false, true)) {

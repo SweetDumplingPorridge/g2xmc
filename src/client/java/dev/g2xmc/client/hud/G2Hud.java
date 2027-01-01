@@ -33,7 +33,7 @@ public final class G2Hud implements HudElement {
 
 	private void drawDaily(GuiGraphicsExtractor g, Font font, int width, int height) {
 		if (daily == null || daily.lines().isEmpty() || width < 310 || height < 210) return;
-		int y = sweep != null ? 90 : Math.max(48, height / 4);
+		int y = Math.max(98, height / 4);
 		int rows = Math.min(daily.lines().size(), Math.max(0, (height - 85 - y) / 12 - 1));
 		if (rows == 0) return;
 		int max = Math.min(160, width / 3);
@@ -58,6 +58,7 @@ public final class G2Hud implements HudElement {
 		}
 	}
 
+	private final SignalCompassHud map = new SignalCompassHud();
 	private RadarSweep sweep;
 	private long sweepUntil;
 	private String sweepActor;
@@ -75,12 +76,7 @@ public final class G2Hud implements HudElement {
 			sweep = null;
 			return;
 		}
-		g.fill(x - 33, y - 33, x + 34, y + 34, 0xA0091118);
-		g.fill(x - 31, y, x + 32, y + 1, 0x656BA997);
-		g.fill(x, y - 31, x + 1, y + 32, 0x656BA997);
-		g.fill(x - 33, y + 34, x - 33 + (int) (remaining * 67 / 120), y + 35, 0xFF68D6C8);
-		g.text(client.font, "N", x - 2, y - 43, WHITE, true);
-		g.text(client.font, "30m", x + 13, y + 23, DIM, true);
+		g.fill(x - 33, y + 32, x - 33 + (int) (remaining * 67 / 120), y + 33, 0xFF68D6C8);
 		var dots = sweep.cells();
 		int side = RadarSweep.WIDTH;
 		for (int i = dots.nextSetBit(0); i >= 0; i = dots.nextSetBit(i + 1)) {
@@ -207,7 +203,10 @@ public final class G2Hud implements HudElement {
 		int width = graphics.guiWidth();
 		int height = graphics.guiHeight();
 
-		if (sweep != null && minecraft.gui.screen() == null) drawSweep(graphics, minecraft);
+		if (minecraft.gui.screen() == null) {
+			map.draw(graphics, minecraft);
+			if (sweep != null) drawSweep(graphics, minecraft);
+		}
 		if (minecraft.gui.screen() == null) drawDaily(graphics, font, width, height);
 		var rescue = minecraft.player.getAttached(dev.g2xmc.combat.Downed.WINDOW);
 		if (rescue != null && minecraft.gui.screen() == null) {

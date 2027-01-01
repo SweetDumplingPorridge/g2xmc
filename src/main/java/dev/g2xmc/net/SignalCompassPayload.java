@@ -1,62 +1,52 @@
 package dev.g2xmc.net;
 
 import java.util.Objects;
-
 import dev.g2xmc.G2xmc;
+import dev.g2xmc.world.camp.SignalCompassGeometry.Direction;
+import dev.g2xmc.world.camp.SignalCompassState;
+import dev.g2xmc.world.camp.SignalCompassState.Mode;
 import io.netty.handler.codec.DecoderException;
+import net.minecraft.core.BlockPos;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.Identifier;
 
-/**
- * Server-to-client target snapshot for the signal compass.
- *
- * <p>Only the resolved target and mode travel; the client computes the live
- * direction and distance locally from its own position.
- */
-public record SignalCompassPayload(boolean exploring, boolean hasTarget, int x, int y, int z,
-		Identifier dimension, boolean approximate) implements CustomPacketPayload {
-	public SignalCompassPayload(boolean exploring, boolean hasTarget, int x, int y, int z, Identifier dimension) {
-		this(exploring, hasTarget, x, y, z, dimension, false);
-	}
-
+/** An exact position is sent only for a close, verified target on the scan tick. */
+public record SignalCompassPayload(Identifier dimension, Mode mode, long readyAt, Direction bearing,
+		BlockPos highlight, boolean approximate, boolean searching) implements CustomPacketPayload {
 	public static final int MAX_DIMENSION_CHARS = 128;
-
-	public static final Type<SignalCompassPayload> TYPE = new Type<>(G2xmc.id("signal_compass_v2"));
-
+	public static final Type<SignalCompassPayload> TYPE = new Type<>(G2xmc.id("field_scan"));
 	public static final StreamCodec<RegistryFriendlyByteBuf, SignalCompassPayload> CODEC =
-			CustomPacketPayload.codec((payload, buffer) -> {
-				buffer.writeBoolean(payload.exploring());
-				buffer.writeBoolean(payload.hasTarget());
-				buffer.writeInt(payload.x());
-				buffer.writeInt(payload.y());
-				buffer.writeInt(payload.z());
-				buffer.writeUtf(payload.dimension().toString(), MAX_DIMENSION_CHARS);
-				buffer.writeBoolean(payload.approximate());
-			}, buffer -> {
-				boolean exploring = buffer.readBoolean();
-				boolean hasTarget = buffer.readBoolean();
-				int x = buffer.readInt();
-				int y = buffer.readInt();
-				int z = buffer.readInt();
-				String raw = PacketBounds.string(buffer, MAX_DIMENSION_CHARS, "signal compass dimension");
-				Identifier dimension = Identifier.tryParse(raw);
-				if (dimension == null) {
-					throw new DecoderException("g2xmc: signal_compass_v2 carries an invalid dimension id");
-				}
-				return new SignalCompassPayload(exploring, hasTarget, x, y, z, dimension, buffer.readBoolean());
+			CustomPacketPayload.codec((p, b) -> {
+				b.writeUtf(p.dimension.toString(), MAX_DIMENSION_CHARS);
+				b.writeByte(p.mode.ordinal());
+				b.writeLong(p.readyAt);
+				b.writeByte(p.bearing == null ? 0 : p.bearing.ordinal() + 1);
+				b.writeBoolean(p.highlight != null);
+				if (p.highlight != null) b.writeBlockPos(p.highlight);
+				b.writeBoolean(p.approximate);
+				b.writeBoolean(p.searching);
+			}, b -> {
+				var dim = Identifier.tryParse(PacketBounds.string(b, MAX_DIMENSION_CHARS, "field scan dimension"));
+				int mode = b.readUnsignedByte();
+				long time = b.readLong();
+				int dir = b.readUnsignedByte();
+				if (dim == null || mode >= Mode.values().length || dir > Direction.values().length)
+					throw new DecoderException("invalid scan snapshot");
+				return new SignalCompassPayload(dim, Mode.values()[mode], time,
+						dir == 0 ? null : Direction.values()[dir - 1], b.readBoolean() ? b.readBlockPos() : null,
+						b.readBoolean(), b.readBoolean());
 			});
 
 	public SignalCompassPayload {
-		Objects.requireNonNull(dimension, "dimension");
-		if (dimension.toString().length() > MAX_DIMENSION_CHARS) {
-			throw new IllegalArgumentException("signal compass dimension id is too long");
-		}
+		Objects.requireNonNull(mode);
+		if (Objects.requireNonNull(dimension).toString().length() > MAX_DIMENSION_CHARS
+				|| highlight != null && (approximate || bearing == null) || searching && bearing != null)
+			throw new IllegalArgumentException("invalid scan result");
 	}
 
-	@Override
-	public Type<? extends CustomPacketPayload> type() {
-		return TYPE;
-	}
+	public boolean hasTarget() { return bearing != null; }
+	public long started() { return readyAt - SignalCompassState.COOLDOWN; }
+	@Override public Type<? extends CustomPacketPayload> type() { return TYPE; }
 }

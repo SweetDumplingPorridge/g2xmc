@@ -23,7 +23,8 @@ public final class AmmoScreen extends AbstractContainerScreen<AmmoMenu> {
 		backdrop(g, width, height);
 		int span = col(), w = span - 6, y = top();
 		int end = start() + span * 3 - 3;
-		panel(g, start() + 3, y, span * 3 - 6, 18, GOLD);
+		panel(g, start() + 3, y, span * 3 - 100, 18, GOLD);
+		button(g, font, "回收物品  >", end - 90, y, 90, 18, over(mx, my, end - 90, y, 90, 18), true);
 		g.text(font, "01    弹药箱     /     AMMUNITION", start() + 10, y + 5, BLACK, false);
 		for (int i = 0; i < 3; i++) {
 			int x = start() + i * span + 3;
@@ -65,6 +66,10 @@ public final class AmmoScreen extends AbstractContainerScreen<AmmoMenu> {
 
 	@Override public boolean mouseClicked(MouseButtonEvent e, boolean twice) {
 		if (e.button() != 0 || twice || minecraft.gameMode == null) return true;
+		if (over(e.x(), e.y(), start() + col() * 3 - 93, top(), 90, 18)) {
+			minecraft.gameMode.handleInventoryButtonClick(menu.containerId, dev.g2xmc.block.TradeMenu.OPEN);
+			return true;
+		}
 		for (int i = 0; i < 3; i++) for (int a = 0; a < 4; a++) {
 			if (menu.enabled(i, a) && over(e.x(), e.y(), start() + i * col() + 7, top() + 88 + 22 * a, col() - 14, 19)) {
 				minecraft.gameMode.handleInventoryButtonClick(menu.containerId, i * 4 + a);
