@@ -245,7 +245,7 @@ public record AttachmentEffects(
 				mc.armourPierce(), mc.automatic(),
 				mc.recoilVertical() * recoilScale,
 				mc.recoilHorizontal() * recoilScale,
-				mc.recoilRecoveryTicks());
+				mc.recoilRecoveryTicks(), mc.ergonomics());
 	}
 
 	static boolean isSuppressor(String weaponId, AttachmentSlot slot, Identifier id) {

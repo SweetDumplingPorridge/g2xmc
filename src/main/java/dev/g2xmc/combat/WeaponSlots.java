@@ -84,6 +84,7 @@ public final class WeaponSlots {
 			int first = firstOccupied(loadout(player));
 			if (first >= 0) {
 				WeaponSwap.equip(player, first);
+				WeaponAimState.tick(player);
 			}
 		} else {
 			CombatLifecycle.exit(player, CombatLifecycle.Reason.MANUAL);

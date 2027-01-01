@@ -165,6 +165,8 @@ public final class G2xmcClient implements ClientModInitializer {
 
 		ClientPlayNetworking.registerGlobalReceiver(WeaponHudPayload.TYPE, (payload, context) ->
 				context.client().execute(() -> ClientCombat.applyWeaponHud(payload)));
+		ClientPlayNetworking.registerGlobalReceiver(dev.g2xmc.net.AimPayload.TYPE, (payload, context) ->
+				context.client().execute(() -> ClientAim.accept(context.client(), payload)));
 		ClientPlayNetworking.registerGlobalReceiver(dev.g2xmc.net.MotionCuePayload.TYPE, (payload, context) ->
 				context.client().execute(() -> dev.g2xmc.client.MotionView.accept(payload)));
 

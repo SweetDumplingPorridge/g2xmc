@@ -73,7 +73,8 @@ public final class WeaponActions {
 		int capacity = effects.magazineCapacity(player, mc.magazine(), gun);
 		boolean unlimited = ShootingPassives.tenUnlimited(player, def.id());
 		if (rounds <= 0 && !unlimited) {
-			level.playSound(null, player.blockPosition(), SoundEvents.ITEM_BREAK.value(), SoundSource.PLAYERS,
+			if ("light_pistol".equals(def.id())) WeaponSounds.Skill.PISTOL_DRY.play(player);
+			else level.playSound(null, player.blockPosition(), SoundEvents.ITEM_BREAK.value(), SoundSource.PLAYERS,
 					0.4f, 1.8f);
 			player.sendSystemMessage(Component.literal("弹匣已空"));
 			return false;
@@ -81,7 +82,10 @@ public final class WeaponActions {
 
 		boolean camera = ExclusiveSidearms.CAMERA.equals(def.id());
 		int cost = unlimited ? 1 : GunTalents.rounds(player, rounds);
-		if (camera && !dev.g2xmc.skill.AyaKit.camera(player, cost == 2, shoulder)) return false;
+		var muzzle = slot >= 0 && !unlimited && CombatState.isActive(player.getUUID())
+				? WeaponAimState.advanceOnce(player, gun, slot, shoulder) : null;
+		if (camera && !dev.g2xmc.skill.AyaKit.camera(player, cost == 2, shoulder, muzzle)) return false;
+		if (camera && muzzle != null) WeaponAimState.fired(player, Hitscan.preview(player, muzzle).point());
 		if (unlimited) {
 			player.sendOverlayMessage(Component.literal("弹匣 ∞/" + capacity));
 		} else {
@@ -112,8 +116,8 @@ public final class WeaponActions {
 		Hitscan.fireWithFalloff(player, finalDamage * ammoDamage(player, ammo) * (float) effects.damageScale(),
 				cone.maxRange(), mc.noise() * effects.noiseScale(), attachments.noiseMultiplier(), cone.halfAngle(),
 				ammo == AmmoKind.AP ? 1.0 : ammo == AmmoKind.HP ? 0.0 : mc.armourPierce(), ammo, effects.critChanceBonus(),
-				effects.critDamage() + ShootingPassives.critDamageBonus(player, attachments), shoulder);
-		WeaponSounds.shot(player, def.id());
+				effects.critDamage() + ShootingPassives.critDamageBonus(player, attachments), shoulder, muzzle);
+		WeaponSounds.shot(player, gun);
 		// The kick is applied after the shot so the round uses the aim the player
 		// had when the trigger was pulled.
 		if (CombatState.isActive(player.getUUID())) {

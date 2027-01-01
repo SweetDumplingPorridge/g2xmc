@@ -26,24 +26,7 @@ def synth(name, duration, seed):
     def tail(rate):
         return np.exp(-t * rate)
 
-    if name in ('slide_release', 'light_pistol_reload'):
-        # Dry handling transients only. Play the release separately on confirmed empty reload.
-        y = np.zeros(len(t))
-        def impact(at, pitch, gain):
-            d = np.maximum(0, t - at)
-            click = .52 * hiss(10400) + .43 * hiss(2400)
-            metal = np.sin(2 * np.pi * (pitch * d + 7 * (1 - np.exp(-74 * d))))
-            return gain * (t >= at) * (click * np.exp(-134*d) + metal * .54 * np.exp(-60*d)
-                + .26 * np.sin(2*np.pi*pitch*3.08*d) * np.exp(-41*d))
-        if name == 'slide_release':
-            y += impact(.007, 714, .54) + impact(.051, 422, 1) + impact(.067, 926, .48)
-            y += .14 * hiss(5200) * np.exp(-((t - .033) / .017)**2)
-        else:
-            y += impact(.059, 510, .55) + impact(.118, 700, .67) + impact(.201, 282, .55)
-            y += .109 * hiss(2800) * np.exp(-((t - .182)/.08)**2)
-            y += .17 * hiss(2700) * np.exp(-((t - .714)/.086)**2)
-            y += impact(.765, 268, .86) + impact(.796, 500, 1.) + impact(.848, 735, .32)
-    elif name == 'laser_charge':
+    if name == 'laser_charge':
         y = .28 * hiss(2400) + .6 * osc(95 + 3100 * t * t)
         y += .38 * osc(248 + 4600 * t * t + 65 * osc(43))
         y *= np.minimum(1, .14 + 2.1 * t) * (.74 + .26 * osc(13 + t * 30))
@@ -60,5 +43,3 @@ if __name__ == '__main__':
     # Keep the supplied ultra_charge, ultra_burst and sustained laser_fire samples.
     synth('laser_charge', .50, 301)
     synth('exo_fire', .39, 303)
-    synth('light_pistol_reload', 1.02, 304)
-    synth('slide_release', .235, 305)

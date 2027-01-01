@@ -58,6 +58,8 @@ public final class RequestBudget {
 		 * the control actions behind the fire stream.
 		 */
 		FIRE,
+		/** Camera interpolation can change shoulder distance every tick. Never starve ADS or shots. */
+		SHOULDER,
 		/** Reload, aim toggle, weapon swap, slot select, melee. */
 		CONTROL,
 		/** Roll / slide. */
@@ -95,7 +97,7 @@ public final class RequestBudget {
 	/**
 	 * Requests allowed per window per channel.
 	 *
-	 * <p>FIRE is the loosest by a wide margin: an automatic weapon legitimately
+	 * <p>FIRE and SHOULDER can both arrive every tick: an automatic weapon legitimately
 	 * sends 20 per second (one per client tick), so the budget must sit above that
 	 * or normal held fire is throttled. The server's {@code FireRateGate} decides
 	 * the real cadence; this budget only bounds the packet rate. CONTROL gets 8 --
@@ -104,6 +106,7 @@ public final class RequestBudget {
 	 */
 	private static final Map<Channel, Integer> PER_WINDOW = Map.ofEntries(
 			Map.entry(Channel.FIRE, 24),
+			Map.entry(Channel.SHOULDER, 24),
 			Map.entry(Channel.CONTROL, 8),
 			Map.entry(Channel.SKILL, 4),
 			Map.entry(Channel.DODGE, 4),

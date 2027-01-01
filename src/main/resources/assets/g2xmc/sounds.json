@@ -8,7 +8,22 @@
   "light_pistol_fire": {
     "subtitle": "subtitles.g2xmc.fire",
     "sounds": [
-      "g2xmc:light_pistol_fire"
+      "g2xmc:light_pistol_fire",
+      "g2xmc:light_pistol_fire_2",
+      "g2xmc:light_pistol_fire_3"
+    ]
+  },
+  "light_pistol_suppressed": {
+    "subtitle": "subtitles.g2xmc.pistol_suppressed",
+    "sounds": [
+      "g2xmc:light_pistol_suppressed",
+      "g2xmc:light_pistol_suppressed_2"
+    ]
+  },
+  "light_pistol_dry": {
+    "subtitle": "subtitles.g2xmc.pistol_dry",
+    "sounds": [
+      "g2xmc:light_pistol_dry"
     ]
   },
   "light_pistol_reload": {

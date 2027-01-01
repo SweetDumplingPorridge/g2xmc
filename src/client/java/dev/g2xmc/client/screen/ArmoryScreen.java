@@ -478,12 +478,17 @@ public final class ArmoryScreen extends AbstractContainerScreen<ArmoryMenu> {
 			}
 		}
 
-		StationArt.label(g, font, "配件", tx, py + DETAIL_Y + 72, maxW, StationArt.MUTED);
+		String handling = "人机工效  " + row.ergonomics();
+		if (!row.parts().isEmpty()) {
+			partIndex = Math.clamp(partIndex, 0, row.parts().size() - 1);
+			int after = row.parts().get(partIndex).ergonomics();
+			handling += " → " + after;
+		}
+		StationArt.label(g, font, handling, tx, py + DETAIL_Y + 72, maxW, StationArt.GOLD);
 		if (row.parts().isEmpty()) {
 			StationArt.label(g, font, "无可装卸配件", tx, py + DETAIL_Y + 86, maxW, StationArt.MUTED);
 			return;
 		}
-		partIndex = Math.max(0, Math.min(partIndex, row.parts().size() - 1));
 		var part = row.parts().get(partIndex);
 		String source = part.installed() ? "已安装" : "背包 " + (part.slot() + 1);
 		String counter = (partIndex + 1) + "/" + row.parts().size();

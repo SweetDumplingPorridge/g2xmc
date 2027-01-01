@@ -14,7 +14,7 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
  *
  * @param action one of {@link #TOGGLE}, {@link #FIRE}, {@link #RELOAD},
  *               {@link #SELECT}, {@link #AIM}, {@link #MELEE}, {@link #CYCLE},
- *               {@link #HOLSTER}, {@link #MEDICINE}, {@link #FOOD}
+ *               {@link #HOLSTER}, {@link #MEDICINE}, {@link #FOOD}, {@link #SHOULDER}
  * @param slot   weapon slot for slot-scoped actions; ignored otherwise
  */
 public record CombatActionPayload(int action, int slot, int shoulder) implements CustomPacketPayload {
@@ -23,7 +23,8 @@ public record CombatActionPayload(int action, int slot, int shoulder) implements
 	}
 
 	public CombatActionPayload {
-		shoulder = action == FIRE ? Math.clamp(shoulder, -127, 127) : 0;
+		if (action != FIRE && action != SHOULDER) shoulder = 0;
+		else if (shoulder < -127 || shoulder > 127) throw new IllegalArgumentException("Invalid shoulder");
 	}
 
 	public static final int TOGGLE = 0;
@@ -44,6 +45,15 @@ public record CombatActionPayload(int action, int slot, int shoulder) implements
 	public static final int FOOD = 10;
 	public static final int VAULT = 11;
 	public static final int SEARCH = 12;
+	public static final int SHOULDER = 13;
+
+	public RequestBudget.Channel channel() {
+		return switch (action) {
+			case FIRE -> RequestBudget.Channel.FIRE;
+			case SHOULDER -> RequestBudget.Channel.SHOULDER;
+			default -> RequestBudget.Channel.CONTROL;
+		};
+	}
 
 	public static final CustomPacketPayload.Type<CombatActionPayload> TYPE = new CustomPacketPayload.Type<>(
 			G2xmc.id("combat_action"));
@@ -52,11 +62,11 @@ public record CombatActionPayload(int action, int slot, int shoulder) implements
 			(payload, buffer) -> {
 				buffer.writeVarInt(payload.action());
 				buffer.writeVarInt(payload.slot());
-				if (payload.action() == FIRE) buffer.writeByte(payload.shoulder() + 127);
+				if (payload.action() == FIRE || payload.action() == SHOULDER) buffer.writeByte(payload.shoulder() + 127);
 			},
 			buffer -> {
 				int action = buffer.readVarInt();
-				return new CombatActionPayload(action, buffer.readVarInt(), action == FIRE ? buffer.readUnsignedByte() - 127 : 0);
+				return new CombatActionPayload(action, buffer.readVarInt(), action == FIRE || action == SHOULDER ? buffer.readUnsignedByte() - 127 : 0);
 			});
 
 	@Override

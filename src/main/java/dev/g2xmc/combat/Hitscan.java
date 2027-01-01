@@ -91,12 +91,17 @@ public final class Hitscan {
 	public static Vec3 shotDirection(LivingEntity player, int shoulder) {
 		Vec3 look = player.getLookAngle();
 		if (shoulder == 0) return look;
+		return aimPoint(player, shoulder).subtract(player.getEyePosition()).normalize();
+	}
+
+	public static Vec3 aimPoint(LivingEntity player, int shoulder) {
+		Vec3 look = player.getLookAngle().normalize();
 		Vec3 eye = player.getEyePosition();
 		Vec3 shift = shoulderOffset(player.getYRot(), player.hasAttached(Downed.WINDOW), shoulder);
 		Vec3 start = eye.add(shift).subtract(look.scale(shift.dot(look)));
 		Vec3 to = sight(player, start, look).point.subtract(eye);
 		// Bound the correction when a wall or an entity intersects the shoulder itself.
-		return to.add(look.scale(Math.max(0, .5 - to.dot(look)))).normalize();
+		return eye.add(to).add(look.scale(Math.max(0, .5 - to.dot(look))));
 	}
 
 	/** HUD preview uses the same unspread shot, including intervening cover and exact hit boxes. */
@@ -145,7 +150,7 @@ public final class Hitscan {
 	public static boolean fire(ServerPlayer player, float damage, double range, double noise, double noiseMultiplier,
 			double spreadDegrees, double armourPierce, AmmoKind ammo, double critBonus, double critDamage) {
 		return resolve(player, damage, range, range, null, noise, noiseMultiplier, spreadDegrees, armourPierce,
-				ammo, critBonus, critDamage, 0);
+				ammo, critBonus, critDamage, 0, null);
 	}
 
 	public static boolean fireWithFalloff(ServerPlayer player, float damage, double baseRange, double noise,
@@ -158,41 +163,95 @@ public final class Hitscan {
 	static boolean fireWithFalloff(ServerPlayer player, float damage, double baseRange, double noise,
 			double noiseMultiplier, double spreadDegrees, double armourPierce, AmmoKind ammo, double critBonus,
 			double critDamage, int shoulder) {
+		return fireWithFalloff(player, damage, baseRange, noise, noiseMultiplier, spreadDegrees, armourPierce,
+				ammo, critBonus, critDamage, shoulder, null);
+	}
+
+	static boolean fireWithFalloff(ServerPlayer player, float damage, double baseRange, double noise,
+			double noiseMultiplier, double spreadDegrees, double armourPierce, AmmoKind ammo, double critBonus,
+			double critDamage, int shoulder, HandheldAim.Muzzle muzzle) {
 		return resolve(player, damage, baseRange, SIGHT_LIMIT, GameplayData.rangeModel(), noise,
-				noiseMultiplier, spreadDegrees, armourPierce, ammo, critBonus, critDamage, shoulder);
+				noiseMultiplier, spreadDegrees, armourPierce, ammo, critBonus, critDamage, shoulder, muzzle);
+	}
+
+	public record Preview(Vec3 point, boolean hit, boolean blocked) {}
+
+	private record Flight(Vec3 start, BlockHitResult block, Contact first, boolean obstructed) {
+		Vec3 point() { return first.target == null ? block.getLocation() : first.point; }
+	}
+
+	private static Flight segment(LivingEntity player, Vec3 start, Vec3 end, boolean near) {
+		var level = player.level();
+		var block = trace(level, player, start, end);
+		var first = firstHit(level, player, start, block.getLocation(), start.distanceTo(end) + 1e-7);
+		boolean clipped = block.getType() == HitResult.Type.BLOCK || block.getLocation().distanceToSqr(end) > 1e-10;
+		return new Flight(start, block, first, near && clipped && first.target == null);
+	}
+
+	/** Check both short segments before applying dispersion. Never start a ray beyond cover. */
+	private static Flight flight(LivingEntity player, HandheldAim.Muzzle m, Vec3 dir, double range) {
+		if (m == null) {
+			Vec3 eye = player.getEyePosition();
+			return segment(player, eye, eye.add(dir.scale(range)), false);
+		}
+		var grip = segment(player, m.eye(), m.pivot(), true);
+		if (grip.obstructed || grip.first.target != null) return grip;
+		var barrel = segment(player, m.pivot(), m.tip(), true);
+		if (barrel.obstructed || barrel.first.target != null) return barrel;
+		// Intersect the displaced muzzle ray with the old eye-centred sight sphere.
+		Vec3 delta = m.tip().subtract(m.eye());
+		double b = delta.dot(dir);
+		double distance = Math.sqrt(Math.max(0, b*b + range*range - delta.lengthSqr())) - b;
+		return segment(player, m.tip(), m.tip().add(dir.scale(distance)), false);
+	}
+
+	public static Preview preview(LivingEntity player, HandheldAim.Muzzle m) {
+		var ray = flight(player, m, m.forward(), SIGHT_LIMIT);
+		return new Preview(ray.point(), ray.first.target != null || ray.block.getType() == HitResult.Type.BLOCK,
+				ray.obstructed);
+	}
+
+	public static boolean clear(LivingEntity player, Vec3 start, Vec3 end) {
+		var block = trace(player.level(), player, start, end);
+		return block.getType() == HitResult.Type.MISS && block.getLocation().distanceToSqr(end) < 1e-10;
+	}
+
+	/** A photo is an area attack. Only solid obstacles stop the lens, never the first face in view. */
+	public static boolean clearLens(LivingEntity player, HandheldAim.Muzzle lens) {
+		return clear(player, lens.eye(), lens.pivot()) && clear(player, lens.pivot(), lens.tip());
 	}
 
 	private static boolean resolve(ServerPlayer player, float damage, double baseRange, double maxRange,
 			GameplayData.RangeModel curve, double noise, double noiseMultiplier, double spreadDegrees, double armourPierce,
-			AmmoKind ammo, double critBonus, double critDamage, int shoulder) {
+			AmmoKind ammo, double critBonus, double critDamage, int shoulder, HandheldAim.Muzzle muzzle) {
 		ServerLevel level = (ServerLevel) player.level();
 		Vec3 eye = player.getEyePosition();
-		Vec3 look = applySpread(player, shotDirection(player, shoulder), spreadDegrees);
-		var blockHit = trace(level, player, eye, eye.add(look.scale(maxRange)));
+		Vec3 axis = muzzle == null ? shotDirection(player, shoulder) : muzzle.forward();
+		var ray = flight(player, muzzle, applySpread(player, axis, spreadDegrees), maxRange);
+		if (muzzle != null) WeaponAimState.fired(player, ray.point());
+		var blockHit = ray.block;
 		Vec3 end = blockHit.getLocation();
-
-		var first = firstHit(level, player, eye, end, maxRange);
+		var first = ray.first;
 		LivingEntity target = first.target;
 		Vec3 hit = first.point;
-		double nearest = first.distanceSquared;
 		if (target != null) {
 			// Where the round actually landed decides whether it was a weak point.
-			boolean weakPoint = WeakPoints.hit(target, eye, end, hit);
+			boolean weakPoint = WeakPoints.hit(target, ray.start, end, hit);
 			boolean guaranteedCrit = ShootingPassives.firstAttackCrit(player);
 			boolean crit = weakPoint
 					|| guaranteedCrit
 					|| player.getRandom().nextDouble() < CriticalHit.critChance(player, false) + critBonus + GunTalents.openSky(player);
-			boolean backstab = TalentActions.backstab(player, target);
+			boolean backstab = TalentActions.backstab(player, target, muzzle == null ? player.position() : ray.start);
 			double multiplier = CriticalHit.multiplier(crit, backstab, CriticalHit.critDamageBonus(player) + critDamage
 					+ dev.g2xmc.talent.TalentModifiers.effect(player, "s12_shooting_Crit_DMG_gain%"));
-			double hitDistance = Math.sqrt(nearest);
+			double hitDistance = eye.distanceTo(hit);
 			double falloff = curve == null ? 1 : curve.falloffScale(hitDistance, baseRange);
 			float dealt = dev.g2xmc.skill.NueKit.againstBoss(player, target,
 					(float) (damage * multiplier * falloff * GunTalents.closeDamage(player, hitDistance)));
 			boolean landed = applyDamage(level, player, target, dealt, armourPierce);
 			if (landed) {
 				dev.g2xmc.entity.FieldCompanion.alert(player, target);
-				dev.g2xmc.net.ShotHitPayload.of(crit, weakPoint, backstab).send(player);
+				dev.g2xmc.net.ShotHitPayload.of(crit, weakPoint, backstab, hit).send(player);
 				ShootingPassives.onBulletHit(player);
 				GunTalents.landed(player, target, hitDistance, dealt, ammo);
 				if (ammo == AmmoKind.FIRE) {

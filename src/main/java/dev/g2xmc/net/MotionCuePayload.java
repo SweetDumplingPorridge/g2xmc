@@ -205,6 +205,7 @@ public record MotionCuePayload(int entityId, String weapon, String action, int t
 			return;
 		}
 		sendTo(viewer, snapshot(target));
+		dev.g2xmc.combat.WeaponAimState.track(target, viewer);
 		var skill = LAST_SKILL.get(target.getUUID());
 		if (skill != null) sendTo(viewer, skill);
 	}

@@ -150,6 +150,8 @@ public final class G2xmc implements ModInitializer {
 				dev.g2xmc.net.TalentSyncPayload.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(dev.g2xmc.net.CombatEatProgressPayload.TYPE,
 				dev.g2xmc.net.CombatEatProgressPayload.CODEC);
+		dev.g2xmc.combat.WeaponAimState.init();
+		PayloadTypeRegistry.clientboundPlay().register(dev.g2xmc.net.AimPayload.TYPE, dev.g2xmc.net.AimPayload.CODEC);
 		dev.g2xmc.net.MotionCuePayload.init();
 		// Security audit SEC-03: every C2S handler checks a per-player, per-channel
 		// budget before doing any business work. A refused request is dropped
@@ -186,12 +188,8 @@ public final class G2xmc implements ModInitializer {
 		ServerPlayNetworking.registerGlobalReceiver(dev.g2xmc.net.CombatActionPayload.TYPE, (payload, context) ->
 				context.server().execute(() -> {
 					var player = context.player();
-					// Fire has its own, much larger budget: an automatic weapon sends one
-					// intent per client tick, and sharing a bucket with the control
-					// actions would drop shots and starve reload/aim/swap (review SEC-03).
-					var channel = payload.action() == dev.g2xmc.net.CombatActionPayload.FIRE
-							? dev.g2xmc.net.RequestBudget.Channel.FIRE
-							: dev.g2xmc.net.RequestBudget.Channel.CONTROL;
+					// Per-tick shoulder changes and held fire must not consume the ADS/reload quota.
+					var channel = payload.channel();
 					if (!dev.g2xmc.net.RequestBudget.tryConsume(player.getUUID(),
 							player.level().getGameTime(), channel)) {
 						return;
@@ -309,6 +307,7 @@ public final class G2xmc implements ModInitializer {
 						dev.g2xmc.combat.AimState.tick(player);
 						dev.g2xmc.combat.Recoil.tick(player);
 						dev.g2xmc.combat.WeaponSwap.tick(player);
+						dev.g2xmc.combat.WeaponAimState.endTick(player);
 						dev.g2xmc.combat.QuickMelee.tick(player, level.getGameTime());
 						if (dev.g2xmc.combat.Downed.isDowned(player)) {
 							// A downed player is stable: the pain drain must not finish them

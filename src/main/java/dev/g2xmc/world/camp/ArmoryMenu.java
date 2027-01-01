@@ -255,7 +255,7 @@ public final class ArmoryMenu extends AbstractContainerMenu {
 				ItemStack stack = inventory.getItem(slot);
 				Attachment attachment = AttachmentItems.of(stack);
 				rows.add(new ArmorySnapshot.Row(ArmorySnapshot.ZERO_ID, attachment.id().toString(),
-						ArmorySnapshot.PART_ORIGIN, slot, List.of(), 0, 0, ArmoryService.partPrice(stack)));
+						ArmorySnapshot.PART_ORIGIN, slot, List.of(), 0, 0, ArmoryService.partPrice(stack), 0));
 				partSlots.put(slot, stack.copy());
 				continue;
 			}
@@ -265,10 +265,15 @@ public final class ArmoryMenu extends AbstractContainerMenu {
 			AmmoReserve reserve = gun.reserve();
 			rows.add(new ArmorySnapshot.Row(gun.id(), gun.model(), gun.origin().name(),
 					profile.loadout.slotOf(gun.id()), partOptions(gun), gun.magazine(),
-					reserve.count(reserve.active()), price));
+					reserve.count(reserve.active()), price, handling(gun, WeaponAttachments.of(gun))));
 		}
 		ServerPlayNetworking.send(owner, new ArmorySnapshot(containerId, version, page, pages, rows,
 				message == null ? "" : message, profile.tech));
+	}
+
+	private int handling(GunState gun, WeaponAttachments parts) {
+		return dev.g2xmc.combat.HandheldAim.ergonomics(gun.model(), parts,
+				dev.g2xmc.combat.ShootingPassives.ignoresSuppressorPenalties(owner));
 	}
 
 	private List<ArmorySnapshot.Part> partOptions(GunState gun) {
@@ -276,14 +281,14 @@ public final class ArmoryMenu extends AbstractContainerMenu {
 		var mounted = WeaponAttachments.of(gun);
 		for (var slot : AttachmentSlot.values()) {
 			mounted.get(slot).ifPresent(id -> parts.add(new ArmorySnapshot.Part(true, slot.code(),
-					label(AttachmentItems.stackOf(Attachments.byId(id))))));
+					label(AttachmentItems.stackOf(Attachments.byId(id))), handling(gun, mounted.without(slot)))));
 		}
 		for (int i = 0; i < Inventory.INVENTORY_SIZE; i++) {
 			ItemStack part = inventoryParts.get(i);
 			if (part == null) continue;
 			Attachment def = AttachmentItems.of(part);
 			if (mounted.get(def.slot()).isEmpty() && AttachmentCompatibility.allows(gun, def)) {
-				parts.add(new ArmorySnapshot.Part(false, i, label(part)));
+				parts.add(new ArmorySnapshot.Part(false, i, label(part), handling(gun, mounted.with(def.slot(), def.id()))));
 			}
 		}
 		options.put(gun.id(), parts);

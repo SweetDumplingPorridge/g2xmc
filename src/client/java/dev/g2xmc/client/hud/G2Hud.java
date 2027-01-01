@@ -7,8 +7,7 @@ import dev.g2xmc.client.SkillKeyBindings;
 import dev.g2xmc.combat.WeaponLoadout;
 import dev.g2xmc.hud.FieldHudLayout;
 import dev.g2xmc.skill.Skills;
-import dev.g2xmc.combat.Hitscan;
-import dev.g2xmc.client.ShoulderCamera;
+import dev.g2xmc.client.ClientAim;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElement;
 import net.minecraft.client.DeltaTracker;
 import dev.g2xmc.net.RadarSweep;
@@ -110,7 +109,6 @@ public final class G2Hud implements HudElement {
 	};
 	private final FieldWeaponStrip weaponStrip = new FieldWeaponStrip();
 
-	private double sightDistance = -1;
 	private double motionX;
 	private double motionY;
 	private double motionVx;
@@ -137,11 +135,6 @@ public final class G2Hud implements HudElement {
 		int age = minecraft.player.tickCount - hitTick;
 		if (age < 0 || age >= 6) hitFlags = 0;
 		int slot = ClientCombat.activeSlot();
-		if (slot < 0 || ClientCombat.effectiveRange() <= 0) {
-			sightDistance = -1;
-		} else if (minecraft.player.tickCount % 3 == 0) {
-			sightDistance = Hitscan.sightDistance(minecraft.player, ShoulderCamera.shotSide());
-		}
 		weaponStrip.tick(minecraft.level, minecraft.player, slot, ClientCombat.name(slot),
 				ClientCombat.weaponVisual(slot));
 	}
@@ -235,8 +228,15 @@ public final class G2Hud implements HudElement {
 			graphics.pose().pushMatrix();
 			graphics.pose().scale(scale, scale);
 			if (minecraft.gui.screen() == null) {
-				renderReticle(graphics, font, width / scale, height / scale, minecraft.gameRenderer.mainCamera().getFov());
-				if (hitFlags != 0) drawHit(graphics, Math.round(width / scale / 2), Math.round(height / scale / 2));
+				var camera = minecraft.gameRenderer.mainCamera();
+				float w = width / scale, h = height / scale;
+				var frame = dev.g2xmc.client.MotionView.frame(minecraft.player.getId(),
+						deltaTracker.getGameTimeDeltaPartialTick(false));
+				renderReticle(graphics, font, w, h, camera, frame == null ? null : frame.muzzle());
+				if (hitFlags != 0 && hitPoint != null) {
+					var hit = ClientAim.project(camera, hitPoint, w, h);
+					if (!hit.outside()) drawHit(graphics, (int)Math.round(hit.x()), (int)Math.round(hit.y()));
+				}
 			}
 			renderCombat(graphics, font, Math.round(width / scale), Math.round(height / scale), operator,
 					inventoryReadout(minecraft.player.getInventory()), worldMinute(minecraft.level),
@@ -417,12 +417,14 @@ public final class G2Hud implements HudElement {
 
 	private int hitFlags;
 	private int hitTick;
+	private net.minecraft.world.phys.Vec3 hitPoint;
 
 	public void confirmHit(Minecraft client, ShotHitPayload packet) {
 		if (client.player == null || !CombatHudState.combatMode(client)) return;
 		int tick = client.player.tickCount;
 		hitFlags = (tick == hitTick ? hitFlags : 0) | packet.flags();
 		hitTick = tick;
+		hitPoint = packet.point();
 	}
 
 	private void drawHit(GuiGraphicsExtractor g, int x, int y) {
@@ -446,56 +448,62 @@ public final class G2Hud implements HudElement {
 		}
 	}
 
-	private void renderReticle(GuiGraphicsExtractor g, Font font, float width, float height, float fov) {
+	private void renderReticle(GuiGraphicsExtractor g, Font font, float width, float height,
+			net.minecraft.client.Camera view, ClientAim.Frame aim) {
 		int cx = Math.round(width / 2), cy = Math.round(height / 2);
 		var visual = ClientCombat.weaponVisual(ClientCombat.activeSlot());
-		boolean camera = visual != null && visual.getPath().equals("camera");
-		double focal = height * .5 / Math.tan(Math.toRadians(Math.clamp(fov, 1, 175)) * .5);
-		int r = Math.clamp((int) Math.round(focal * Math.tan(Math.toRadians(ClientCombat.spread()))),
-				3, Math.max(3, (int) (height * .36)));
-		if (dev.g2xmc.client.MotionView.skillCamera() || visual == null) {
+		if (aim == null || aim.hit() == null || visual == null || dev.g2xmc.client.MotionView.skillCamera()) {
 			for (int i = 0; i < 4; i++) {
 				g.fill(cx - i, cy + i, cx - i + 1, cy + i + 1, WHITE);
 				g.fill(cx + i, cy + i, cx + i + 1, cy + i + 1, WHITE);
 			}
 			return;
 		}
+		g.fill(cx-1, cy-1, cx+2, cy+2, 0x60000000);
+		g.fill(cx, cy, cx+1, cy+1, 0xbfffffff);
+		var hit = aim.hit();
+		var screen = ClientAim.project(view, hit.point(), width, height);
+		int x = (int)Math.round(screen.x()), y = (int)Math.round(screen.y());
+		if (screen.outside()) {
+			int dx = Integer.signum(cx-x), dy = Integer.signum(cy-y);
+			boolean horizontal = Math.abs(x-cx)*height >= Math.abs(y-cy)*width;
+			for (int i=0; i<6; i++) {
+				if (horizontal) g.fill(x+dx*i,y-i,x+dx*i+1,y+i+1,AMBER);
+				else g.fill(x-i,y+dy*i,x+i+1,y+dy*i+1,AMBER);
+			}
+			return;
+		}
+		boolean camera = "camera".equals(visual.getPath());
+		double f = height * .5 / Math.tan(Math.toRadians(Math.clamp(view.getFov(), 1, 175)) * .5);
+		double half = camera ? Math.acos(dev.g2xmc.skill.AyaKit.cameraMinCos()) : Math.toRadians(ClientCombat.spread());
+		int r = Math.clamp((int)Math.round(f * Math.tan(half)), camera ? 16 : 4, Math.max(16,(int)(height*.36)));
+		// Keep a readable circular aim point even inside the wider viewfinder.
+		int ring = camera ? Math.clamp(r/5, 8, 19) : r;
+		var pixels = new HudQuads(16 * (2 * ring + 1));
+		for (int i = -ring; i <= ring; i++) {
+			int j = (int)Math.round(Math.sqrt(ring*ring - i*i));
+			for (int sign = -1; sign <= 1; sign += 2) {
+				int a = x+sign*j, b = y+sign*j;
+				pixels.fill(x+i, b+sign, x+i+1, b+sign+1, 0x89000000);
+				pixels.fill(a+sign, y+i, a+sign+1, y+i+1, 0x89000000);
+				pixels.fill(x+i, b, x+i+1, b+1, WHITE);
+				pixels.fill(a, y+i, a+1, y+i+1, WHITE);
+			}
+		}
+		pixels.submit(g);
 		if (camera) {
-			// The frame is a composition aid. The server's wide cone is intentionally larger.
-			r = Math.clamp(r, 25, 47);
-			int lens = Math.max(10, r * 2 / 5);
-			var pixels = new HudQuads(8 * (2 * lens + 1));
-			for (int i = -lens; i <= lens; i++) {
-				int y = (int) Math.round(Math.sqrt(lens * lens - i * i));
-				for (int side = -1; side <= 1; side += 2) {
-					pixels.fill(cx + i, cy + side * y, cx + i + 1, cy + side * y + 1, 0xCDF4F5F5);
-					pixels.fill(cx + side * y, cy + i, cx + side * y + 1, cy + i + 1, 0xCDF4F5F5);
-				}
-			}
-			pixels.submit(g);
-		}
-		int length = camera ? 13 : 6;
-		for (int sign = -1; sign <= 1; sign += 2) {
-			int inner = sign < 0 ? -r - length : r + 1;
-			if (camera) {
-				for (int side = -1; side <= 1; side += 2) {
-					int x = cx + sign * (r - length / 2);
-					int y = cy + side * (r - length / 2);
-					mark(g, x - length / 2, cy + side * r, length, 1);
-					mark(g, cx + sign * r, y - length / 2, 1, length);
-				}
-			} else {
-				mark(g, cx + inner, cy, length, 1);
-				mark(g, cx, cy + inner, 1, length);
+			for (int a : new int[]{-1,1}) for (int b : new int[]{-1,1}) {
+				mark(g, x+a*r-(a>0?12:0), y+b*r, 13, 1);
+				mark(g, x+a*r, y+b*r-(b>0?12:0), 1, 13);
 			}
 		}
-		if (!camera) mark(g, cx, cy, 1, 1);
+		if (hit.blocked()) g.fill(x-6, y-1, x+7, y+2, 0xffff7047);
 		float range = ClientCombat.effectiveRange();
 		if (range > 0) {
-			String distance = sightDistance < 0 ? "—" : Math.round(sightDistance) + "m";
-			String label = distance + "/" + Math.round(range) + "m";
-			g.text(font, label, cx + Math.min(70, Math.max(24, r + 6)), cy - 27,
-					sightDistance > range ? AMBER : WHITE, true);
+			double distance = hit.hit() ? (camera ? aim.next().tip() : aim.next().eye()).distanceTo(hit.point()) : -1;
+			String label = (distance < 0 ? "—" : Math.round(distance)+"m") + "/" + Math.round(range)+"m";
+			int px = Math.clamp(x + Math.clamp(r+6,24,70), 0, Math.max(0,(int)width-font.width(label)-4));
+			g.text(font, label, px, Math.max(3, y-27), distance > range || hit.blocked() ? AMBER : WHITE, true);
 		}
 	}
 

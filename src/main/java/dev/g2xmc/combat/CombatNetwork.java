@@ -35,6 +35,7 @@ public final class CombatNetwork {
 		int slot = payload.slot();
 		switch (payload.action()) {
 			// Firing: allowed while downed; WeaponSlots#fire refuses a main weapon.
+			case CombatActionPayload.SHOULDER -> WeaponAimState.shoulder(player, slot, payload.shoulder());
 			case CombatActionPayload.FIRE -> {
 				if (!ActionGate.canFire(player)) {
 					return;

@@ -87,9 +87,13 @@ public final class TalentActions {
 	}
 
 	public static boolean backstab(ServerPlayer p, LivingEntity target) {
-		if (!(target instanceof Mob)) return CriticalHit.isBehind(CriticalHit.angleFromForward(target, p.position()),
+		return backstab(p, target, p.position());
+	}
+
+	public static boolean backstab(ServerPlayer p, LivingEntity target, net.minecraft.world.phys.Vec3 origin) {
+		if (!(target instanceof Mob)) return CriticalHit.isBehind(CriticalHit.angleFromForward(target, origin),
 				dev.g2xmc.config.ServerConfig.current().combat().damage().backstabArcDegrees());
-		return CriticalHit.behindMob(target, p.position(), rearRanks(p));
+		return CriticalHit.behindMob(target, origin, rearRanks(p));
 	}
 
 	public static int rearRanks(ServerPlayer p) {

@@ -59,4 +59,46 @@ class WeaponHudCodecTest {
 			buffer.release();
 		}
 	}
+
+	@Test void muzzleAndReceiptPacketsKeepIdentityAndActualHit() {
+		var buffer = buffer();
+		try {
+			var axes = new dev.g2xmc.combat.HandheldAim.Axes(new net.minecraft.world.phys.Vec3(1,0,0),
+					new net.minecraft.world.phys.Vec3(0,0,1));
+			var snapshot = new dev.g2xmc.net.AimPayload(4, 500, 2, 2, java.util.UUID.randomUUID(),
+					"revolve", 75, axes, false, new net.minecraft.world.phys.Vec3(45.25,57,-23.5));
+			dev.g2xmc.net.AimPayload.CODEC.encode(buffer, snapshot);
+			assertEquals(snapshot, dev.g2xmc.net.AimPayload.CODEC.decode(buffer));
+			var old = new dev.g2xmc.net.AimPayload(4,500,1,2,java.util.UUID.randomUUID(),
+					"light_pistol",100,axes,false,null);
+			assertEquals(false, old.newerThan(snapshot));
+			assertEquals(true, snapshot.newerThan(old));
+			var hit = dev.g2xmc.net.ShotHitPayload.of(true, true, false, new net.minecraft.world.phys.Vec3(30_000_000.125,70,-57));
+			dev.g2xmc.net.ShotHitPayload.CODEC.encode(buffer, hit);
+			assertEquals(hit, dev.g2xmc.net.ShotHitPayload.CODEC.decode(buffer));
+			assertEquals(0, buffer.readableBytes());
+		} finally {
+			buffer.release();
+		}
+	}
+
+	@Test void shoulderHasNoReservedWireValue() {
+		var buffer = buffer();
+		try {
+			for (int action : new int[]{dev.g2xmc.net.CombatActionPayload.FIRE, dev.g2xmc.net.CombatActionPayload.SHOULDER}) {
+				for (int side : new int[]{-127,0,127}) {
+					var payload = new dev.g2xmc.net.CombatActionPayload(action,2,side);
+					dev.g2xmc.net.CombatActionPayload.CODEC.encode(buffer, payload);
+					assertEquals(payload, dev.g2xmc.net.CombatActionPayload.CODEC.decode(buffer));
+				}
+				buffer.writeVarInt(action);
+				buffer.writeVarInt(2);
+				buffer.writeByte(255);
+				assertThrows(IllegalArgumentException.class, () -> dev.g2xmc.net.CombatActionPayload.CODEC.decode(buffer));
+				assertThrows(IllegalArgumentException.class, () -> new dev.g2xmc.net.CombatActionPayload(action,2,-128));
+			}
+		} finally {
+			buffer.release();
+		}
+	}
 }

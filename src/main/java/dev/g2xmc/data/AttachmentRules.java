@@ -85,6 +85,10 @@ public final class AttachmentRules {
 		return entry == null ? List.of() : entry.gains;
 	}
 
+	public static boolean matches(String weapon, AttachmentSlot slot, int id) {
+		return LOADED.byKey.containsKey(new Key(weapon, slot, id));
+	}
+
 	private static AttachmentRules load() {
 		JsonObject root;
 		try (InputStream in = AttachmentRules.class.getResourceAsStream(RESOURCE)) {

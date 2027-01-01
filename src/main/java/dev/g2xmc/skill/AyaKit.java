@@ -16,6 +16,8 @@ import dev.g2xmc.combat.DamageKind;
 import dev.g2xmc.combat.GunState;
 import dev.g2xmc.combat.WeaponLoadout;
 import dev.g2xmc.combat.WeaponReserve;
+import dev.g2xmc.combat.HandheldAim;
+import dev.g2xmc.combat.Hitscan;
 import dev.g2xmc.combat.WeaponSwap;
 import dev.g2xmc.data.WeaponDefinition;
 import dev.g2xmc.player.PlayerProfile;
@@ -355,6 +357,10 @@ public final class AyaKit {
 	}
 
 	public static boolean camera(ServerPlayer player, boolean doubleExposure, int shoulder) {
+		return camera(player, doubleExposure, shoulder, null);
+	}
+
+	public static boolean camera(ServerPlayer player, boolean doubleExposure, int shoulder, HandheldAim.Muzzle lens) {
 		if (!KitTools.is(player, "aya")) {
 			return false;
 		}
@@ -372,7 +378,9 @@ public final class AyaKit {
 			return false;
 		}
 		int rank = rank(player);
-		int kills = photo(player, inUltimate, rank, doubleExposure, dev.g2xmc.combat.Hitscan.shotDirection(player, shoulder));
+		if (inUltimate) lens = null;
+		Vec3 axis = lens == null ? Hitscan.shotDirection(player, shoulder) : lens.forward();
+		int kills = photo(player, inUltimate, rank, doubleExposure, axis, lens);
 		state.photoNextAt = now + Math.max(1, ticks("camera.interval", 3.0));
 		if (!inUltimate) {
 			int reduction = killCooldownReductionTicks(kills, false, rank);
@@ -415,7 +423,7 @@ public final class AyaKit {
 		return Math.cos(Math.toRadians(Math.toDegrees(Math.acos(baseCos)) * angleScale));
 	}
 
-	private static int photo(ServerPlayer player, boolean ultimate, int rank, boolean doubleExposure, Vec3 look) {
+	private static int photo(ServerPlayer player, boolean ultimate, int rank, boolean doubleExposure, Vec3 look, HandheldAim.Muzzle lens) {
 		ServerLevel level = serverLevel(player);
 		if (level == null) {
 			return 0;
@@ -427,13 +435,21 @@ public final class AyaKit {
 		if (!ultimate) raw += camera.original().gunDamage() - tune("camera.damage", 400.0);
 		float amount = ultimate ? KitTools.damage(player, raw, true) : KitTools.passiveDamage(player, raw);
 		if (!ultimate && doubleExposure) amount *= 1.6f;
-		List<LivingEntity> targets = KitTools.enemies(player, player.position(), range);
+		Vec3 origin = lens == null ? player.getEyePosition() : lens.tip();
+		boolean covered = lens != null && !Hitscan.clearLens(player, lens);
+		List<LivingEntity> targets = lens == null ? KitTools.enemies(player, player.position(), range)
+				: covered ? List.of() : level.getEntitiesOfClass(LivingEntity.class,
+						new net.minecraft.world.phys.AABB(origin, origin).inflate(range),
+						e -> KitTools.canHit(player, e) && e.getEyePosition().distanceToSqr(origin) <= range * range);
 		int kills = 0;
 		for (LivingEntity target : targets) {
 			if (target == player || !target.isAlive()) {
 				continue;
 			}
-			if (look.dot(target.getEyePosition().subtract(player.getEyePosition()).normalize()) < minCos) {
+			boolean touching = lens != null && (target.getBoundingBox().contains(origin)
+					|| target.getBoundingBox().clip(lens.pivot(), origin).isPresent());
+			if (!touching && (look.dot(target.getEyePosition().subtract(origin).normalize()) < minCos
+					|| lens != null && !Hitscan.clear(player, origin, target.getEyePosition()))) {
 				continue;
 			}
 			if (!KitTools.hit(player, target, amount, DamageKind.MAGIC)) {
@@ -447,7 +463,9 @@ public final class AyaKit {
 				awardResearch(player);
 			}
 		}
-		flash(player, level, look);
+		Vec3 at = origin.add(look.scale(2));
+		if (lens != null && (covered || !Hitscan.clear(player, origin, at))) at = covered ? lens.eye() : origin;
+		flash(player, level, at);
 		return kills;
 	}
 
@@ -458,9 +476,7 @@ public final class AyaKit {
 		}
 	}
 
-	private static void flash(ServerPlayer player, ServerLevel level, Vec3 look) {
-		Vec3 eye = player.getEyePosition();
-		Vec3 at = eye.add(look.scale(2.0));
+	private static void flash(ServerPlayer player, ServerLevel level, Vec3 at) {
 		level.sendParticles(ParticleTypes.END_ROD, at.x, at.y, at.z,
 				16, 0.35, 0.35, 0.35, 0.02);
 		dev.g2xmc.combat.WeaponSounds.shot(player, "camera");

@@ -1458,6 +1458,85 @@ public final class SurvivalClientGameTest implements FabricClientGameTest {
 		}
 	}
 
+	private static void pistolSounds(ClientGameTestContext context, TestServerContext server) {
+		var input = context.getInput();
+		var heard = new java.util.ArrayList<String>();
+		net.minecraft.client.sounds.SoundEventListener listener = (sound, event, range) -> {
+			String name = sound.getIdentifier().toString();
+			if (name.startsWith("g2xmc:light_pistol_") || name.equals("g2xmc:slide_release")) heard.add(name.substring(6));
+		};
+		context.runOnClient(c -> c.getSoundManager().addListener(listener));
+		var muzzle = dev.g2xmc.attachment.AttachmentSlot.MUZZLE;
+		var original = server.computeOnServer(game -> {
+			var p = game.getPlayerList().getPlayers().getFirst();
+			return dev.g2xmc.combat.WeaponSlots.loadout(p).get(WeaponLoadout.SIDEARM).attachments();
+		});
+		try {
+			for (var part : java.util.List.of(dev.g2xmc.attachment.Attachments.SUPPRESSOR.id(),
+					dev.g2xmc.attachment.Attachments.original(26))) {
+				server.runOnServer(game -> {
+					var p = game.getPlayerList().getPlayers().getFirst();
+					var gun = dev.g2xmc.combat.WeaponSlots.loadout(p).get(WeaponLoadout.SIDEARM);
+					gun.setAttachments(original.without(muzzle).with(muzzle, part));
+					gun.setMagazine(2);
+					dev.g2xmc.net.CombatSyncPayload.send(p);
+				});
+				context.waitFor(c -> ClientCombat.magazines(2) == 2, 50);
+				input.holdMouse(GLFW.GLFW_MOUSE_BUTTON_LEFT);
+				context.waitFor(c -> ClientCombat.magazines(2) == 1, 50);
+				input.releaseMouse(GLFW.GLFW_MOUSE_BUTTON_LEFT);
+				context.waitTicks(11);
+			}
+			server.runOnServer(game -> {
+				var p = game.getPlayerList().getPlayers().getFirst();
+				var gun = dev.g2xmc.combat.WeaponSlots.loadout(p).get(WeaponLoadout.SIDEARM);
+				if (!"light_pistol".equals(gun.model())) throw new AssertionError("Yuuka sidearm must be light pistol");
+				gun.setAttachments(original.without(muzzle));
+				gun.setMagazine(1);
+				dev.g2xmc.net.CombatSyncPayload.send(p);
+			});
+			context.waitFor(c -> ClientCombat.magazines(2) == 1, 50);
+			input.holdMouse(GLFW.GLFW_MOUSE_BUTTON_LEFT);
+			context.waitFor(c -> ClientCombat.magazines(2) == 0, 50);
+			input.releaseMouse(GLFW.GLFW_MOUSE_BUTTON_LEFT);
+			context.waitTicks(11);
+			context.waitFor(c -> MotionView.frame(c.player.getId(), 0).heldModel().equals("light_pistol_open"), 15);
+			context.takeScreenshot("pistol-open");
+			input.holdMouse(GLFW.GLFW_MOUSE_BUTTON_LEFT);
+			context.waitFor(c -> heard.contains("light_pistol_dry"), 25);
+			input.releaseMouse(GLFW.GLFW_MOUSE_BUTTON_LEFT);
+			context.waitTicks(8);
+			context.runOnClient(c -> {
+				if (ClientCombat.magazines(2) != 0) throw new AssertionError("dry trigger changed ammunition");
+			});
+			input.pressKey(GLFW.GLFW_KEY_R);
+			context.waitFor(c -> MotionView.frame(c.player.getId(), 0).rack() > .3f, 90);
+			context.takeScreenshot("pistol-rack");
+			context.waitFor(c -> ClientCombat.magazines(2) > 0 && MotionView.frame(c.player.getId(), 0).heldModel().equals("light_pistol"), 40);
+			int full = context.computeOnClient(c -> ClientCombat.magazines(2));
+			input.pressKey(GLFW.GLFW_KEY_R);
+			context.waitFor(c -> MotionView.frame(c.player.getId(), 0).reload() > .45f, 30);
+			context.waitTicks(3);
+			context.takeScreenshot("pistol-tactical");
+			context.waitFor(c -> ClientCombat.magazines(2) == full + 1, 90);
+			context.waitTicks(4);
+			context.runOnClient(c -> {
+				dev.g2xmc.G2xmc.LOGGER.info("Pistol audio events {}", heard);
+				if (!heard.equals(java.util.List.of("light_pistol_suppressed", "light_pistol_suppressed",
+						"light_pistol_fire", "light_pistol_dry", "light_pistol_reload", "slide_release",
+						"light_pistol_reload"))) throw new AssertionError("pistol sound sequence " + heard);
+			});
+		} finally {
+			input.releaseMouse(GLFW.GLFW_MOUSE_BUTTON_LEFT);
+			context.runOnClient(c -> c.getSoundManager().removeListener(listener));
+			server.runOnServer(game -> {
+				var p = game.getPlayerList().getPlayers().getFirst();
+				dev.g2xmc.combat.WeaponSlots.loadout(p).get(WeaponLoadout.SIDEARM).setAttachments(original);
+				dev.g2xmc.net.CombatSyncPayload.send(p);
+			});
+		}
+	}
+
 	private static void moreSkills(ClientGameTestContext context, TestServerContext server) {
 		var input = context.getInput();
 		for (String id : new String[]{"mmj", "nue", "res", "yuk"}) {
@@ -1548,30 +1627,7 @@ public final class SurvivalClientGameTest implements FabricClientGameTest {
 		input.pressKey(GLFW.GLFW_KEY_3);
 		context.waitFor(c -> ClientCombat.activeSlot() == WeaponLoadout.SIDEARM, 40);
 		context.waitTicks(15);
-		server.runOnServer(game -> {
-			var p = game.getPlayerList().getPlayers().getFirst();
-			var gun = dev.g2xmc.combat.WeaponSlots.loadout(p).get(WeaponLoadout.SIDEARM);
-			if (!"light_pistol".equals(gun.model())) throw new AssertionError("Yuuka sidearm must be light pistol");
-			gun.setMagazine(1);
-			dev.g2xmc.net.CombatSyncPayload.send(p);
-		});
-		context.waitFor(c -> ClientCombat.magazines(2) == 1, 50);
-		input.holdMouse(GLFW.GLFW_MOUSE_BUTTON_LEFT);
-		context.waitFor(c -> ClientCombat.magazines(2) == 0, 50);
-		input.releaseMouse(GLFW.GLFW_MOUSE_BUTTON_LEFT);
-		context.waitTicks(11);
-		context.waitFor(c -> MotionView.frame(c.player.getId(), 0).heldModel().equals("light_pistol_open"), 15);
-		context.takeScreenshot("pistol-open");
-		input.pressKey(GLFW.GLFW_KEY_R);
-		context.waitFor(c -> MotionView.frame(c.player.getId(), 0).rack() > .3f, 90);
-		context.takeScreenshot("pistol-rack");
-		context.waitFor(c -> ClientCombat.magazines(2) > 0 && MotionView.frame(c.player.getId(), 0).heldModel().equals("light_pistol"), 40);
-		int full = context.computeOnClient(c -> ClientCombat.magazines(2));
-		input.pressKey(GLFW.GLFW_KEY_R);
-		context.waitFor(c -> MotionView.frame(c.player.getId(), 0).reload() > .45f, 30);
-		context.waitTicks(3);
-		context.takeScreenshot("pistol-tactical");
-		context.waitFor(c -> ClientCombat.magazines(2) == full + 1, 90);
+		pistolSounds(context, server);
 		input.pressKey(GLFW.GLFW_KEY_F);
 		context.waitFor(c -> !MotionView.vines(c.player.getId(), c.level.getGameTime()).isEmpty(), 25);
 		server.runOnServer(game -> {

@@ -41,6 +41,7 @@ public final class GameplayData {
 	private static final String CATALOGUE_RESOURCE = "/data/g2xmc/gameplay/catalogue.json";
 
 	private static final Map<String, WeaponDefinition> WEAPONS = loadWeapons();
+	private static final Map<Integer, Integer> ERGONOMICS = loadHandling();
 	private static final RangeModel RANGE_MODEL = loadRangeModel();
 	private static final Map<String, SkillDefinition> SKILLS = loadSkills();
 	private static final Map<String, CharacterDefinition> CHARACTERS = loadCharacters();
@@ -491,6 +492,36 @@ public final class GameplayData {
 		return Collections.unmodifiableMap(out);
 	}
 
+	public static int attachmentErgonomics(int id) {
+		return ERGONOMICS.getOrDefault(id, 0);
+	}
+
+	static int boundedInteger(JsonObject row, String key, String context, int min, int max) {
+		integer(row, key, context);
+		int value;
+		try {
+			value = row.get(key).getAsBigDecimal().intValueExact();
+		} catch (ArithmeticException invalid) {
+			throw new IllegalStateException(context + " invalid " + key, invalid);
+		}
+		if (value < min || value > max) throw new IllegalStateException(context + " invalid " + key);
+		return value;
+	}
+
+	private static Map<Integer, Integer> loadHandling() {
+		var out = new LinkedHashMap<Integer, Integer>();
+		for (var item : array(read(WEAPONS_RESOURCE), "attachment_ergonomics", "weapons.json")) {
+			var row = item.getAsJsonObject();
+			String part = string(row, "part", "attachment_ergonomics");
+			int delta = boundedInteger(row, "delta", part, -100, 100);
+			for (var element : array(row, "ids", part)) {
+				int id = element.getAsBigDecimal().intValueExact();
+				if (id <= 0 || out.putIfAbsent(id, delta) != null) throw new IllegalStateException("invalid mount " + id);
+			}
+		}
+		return Map.copyOf(out);
+	}
+
 	private static Map<String, WeaponDefinition> loadWeapons() {
 		JsonObject root = read(WEAPONS_RESOURCE);
 		requireSchema(root, "weapons.json", 1);
@@ -520,7 +551,8 @@ public final class GameplayData {
 							bool(mc, "automatic", id),
 							number(mc, "recoil_vertical", id).doubleValue(),
 							number(mc, "recoil_horizontal", id).doubleValue(),
-							integer(mc, "recoil_recovery_ticks", id)),
+							integer(mc, "recoil_recovery_ticks", id),
+							boundedInteger(mc, "ergonomics", id, 0, 100)),
 					new WeaponDefinition.Original(
 							number(source, "gun_damage", id).doubleValue(),
 							number(source, "shooting_delay", id).doubleValue(),
