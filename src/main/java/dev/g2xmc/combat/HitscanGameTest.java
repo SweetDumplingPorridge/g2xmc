@@ -534,4 +534,58 @@ public final class HitscanGameTest {
 		}
 		h.succeed();
 	}
+
+	@GameTest(maxTicks = 40)
+	public void everyFirstShotFollowsTheBarrelBeforeItSettles(GameTestHelper h) {
+		var p = h.makeMockServerPlayerInLevel();
+		dev.g2xmc.player.Profiles.get(p).active = "aya";
+		var pos = h.absolutePos(new net.minecraft.core.BlockPos(3, 52, 3));
+		p.setPos(pos.getX()+.5, pos.getY(), pos.getZ()+.5);
+		p.setYRot(0);
+		p.setXRot(0);
+		Vec3 eye = p.getEyePosition();
+		var centre = h.spawn(EntityTypes.ZOMBIE, 3, 2, 6);
+		var path = h.spawn(EntityTypes.ZOMBIE, 3, 2, 4);
+		try {
+			centre.setNoAi(true);
+			path.setNoAi(true);
+			centre.setBaby(false);
+			path.setBaby(false);
+			centre.setPos(eye.x, eye.y-1, eye.z+5);
+			var goal = new Vec3(eye.x, eye.y, centre.getBoundingBox().minZ);
+			for (var model : new String[]{"light_pistol","pistol_heavy","smg","revolve","ar","shotgun","lmg","rf","camera"}) {
+				int e = dev.g2xmc.data.GameplayData.weapon(model).mc().ergonomics();
+				boolean left = model.equals("revolve");
+				var settled = HandheldAim.advance(null, eye, 0, false, model, goal, e);
+				var target = left ? settled.left() : settled.right();
+				// A ninety-degree turn, measured at the actual grip for each model.
+				var prior = new Vec3(target.z, 0, -target.x).normalize();
+				var axes = HandheldAim.advance(new HandheldAim.Axes(prior, prior), eye, 0, false, model, goal, e);
+				var first = axes.muzzle(eye, 0, false, model, left);
+				double lag = Math.toDegrees(Math.acos(first.forward().dot(target)));
+				h.assertTrue(Math.abs(lag - (90 - HandheldAim.degreesPerTick(e))) < 1e-5, "first angle " + model);
+				var at = first.pivot().add(first.forward().scale(4));
+				path.setPos(at.x, at.y - 1, at.z);
+				path.setHealth(20);
+				var preview = Hitscan.preview(p, first);
+				var expect = path.getBoundingBox().clip(first.tip(), at).orElseThrow();
+				h.assertTrue(preview.point().distanceTo(expect) < 1e-6, "path marker " + model);
+				if (model.equals("camera")) {
+					h.assertTrue(dev.g2xmc.skill.AyaKit.camera(p, false, 0, first), "normal shutter");
+				} else {
+					Hitscan.fireWithFalloff(p, 2, 10, 0, 1, 0, 0, AmmoKind.DEF, -1, 0, 0, first);
+				}
+				h.assertTrue(path.getHealth() < 20 && centre.getHealth() == 20, "early shot " + model);
+				for (int i = 1; i < 20; i++) axes = HandheldAim.advance(axes, eye, 0, false, model, goal, e);
+				var point = Hitscan.preview(p, axes.muzzle(eye, 0, false, model, left)).point();
+				h.assertTrue(point.distanceTo(goal) < 1e-6, "settled " + model);
+				dev.g2xmc.G2xmc.LOGGER.info("AIM turn {} E={} lag={} settled={} pathError={}", model, e,
+						lag, point.distanceTo(goal), preview.point().distanceTo(expect));
+			}
+		} finally {
+			centre.discard();
+			path.discard();
+		}
+		h.succeed();
+	}
 }
