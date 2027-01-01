@@ -5,4 +5,4 @@
 # Pinning a floor rather than an exact version because this runs on a developer
 # machine against whatever Python 3 is current.
 
-Pillow>=10,<13
+Pillow>=13.0.0,<14
