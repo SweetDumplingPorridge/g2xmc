@@ -1,6 +1,7 @@
 package dev.g2xmc.world.camp;
 
 import dev.g2xmc.registry.G2Blocks;
+import dev.g2xmc.workstation.WorkstationBlocks;
 import dev.g2xmc.world.camp.FacilityAuthorization.Facility;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.MinecraftServer;
@@ -26,10 +27,21 @@ public final class FacilityGift {
 
 	/** The unbound workstation stack for a facility, or {@code ItemStack.EMPTY}. */
 	public static ItemStack workstationFor(Facility facility) {
+		return new ItemStack(block(facility));
+	}
+
+	public static net.minecraft.world.level.block.Block block(Facility facility) {
 		return switch (facility) {
-			case AMMO_RECYCLING_STATION -> new ItemStack(G2Blocks.AMMO_PRESS_ITEM);
-			case WEAPON_VAULT -> new ItemStack(G2Blocks.WEAPON_VAULT_ITEM);
-			case EXPEDITION_MEMBER_STATION -> new ItemStack(G2Blocks.MEMBER_STATION_ITEM);
+			case AMMO_RECYCLING_STATION -> G2Blocks.AMMO_PRESS;
+			case WEAPON_VAULT -> G2Blocks.WEAPON_VAULT;
+			case EXPEDITION_MEMBER_STATION -> G2Blocks.MEMBER_STATION;
+			case MARKET -> WorkstationBlocks.MARKET;
+			case WAREHOUSE -> WorkstationBlocks.WAREHOUSE;
+			case BOARD -> WorkstationBlocks.BOARD;
+			case WEAPON -> WorkstationBlocks.WEAPON;
+			case ARMOR -> WorkstationBlocks.ARMOR;
+			case RESPEC -> WorkstationBlocks.RESPEC;
+			case BEACON -> G2Blocks.TRAVEL_BEACON;
 		};
 	}
 
@@ -77,14 +89,7 @@ public final class FacilityGift {
 
 	private static boolean isSameWorkstation(net.minecraft.world.level.block.state.BlockState state,
 			Facility facility) {
-		if (state.isAir()) {
-			return false;
-		}
-		return switch (facility) {
-			case AMMO_RECYCLING_STATION -> state.is(G2Blocks.AMMO_PRESS);
-			case WEAPON_VAULT -> state.is(G2Blocks.WEAPON_VAULT);
-			case EXPEDITION_MEMBER_STATION -> state.is(G2Blocks.MEMBER_STATION);
-		};
+		return state.is(block(facility));
 	}
 
 	/**

@@ -132,7 +132,7 @@ public final class TradeMenu extends AbstractContainerMenu {
 		if (stack.isEmpty() || stack.getCount() > stack.getMaxStackSize() || RecallLoss.unique(stack)) return 0;
 		return switch (kind()) {
 			case SALE -> TanukiShop.sellValue(stack);
-			case PRESS -> AmmoPressBlock.isRecyclable(stack) ? AmmoPressBlock.recycleUnit(owner, stack) : 0;
+			case PRESS -> AmmoPressBlock.recycleUnit(owner, stack);
 			case PACK, MACHINE -> DisassemblyMachineBlockEntity.scrapWithGear(owner, stack, RecycleAmount.of(stack));
 		};
 	}
@@ -158,14 +158,20 @@ public final class TradeMenu extends AbstractContainerMenu {
 		return switch (kind()) {
 			case SALE -> level.getBlockState(pos).is(WorkstationBlocks.MARKET);
 			case PRESS -> level.getBlockState(pos).is(G2Blocks.AMMO_PRESS);
-			case PACK, MACHINE -> machine != null && machine.stillValid(owner) && level.getBlockEntity(pos) == machine;
+			case PACK, MACHINE -> machine != null && machine.stillValid(owner) && level.getBlockEntity(pos) == machine
+					&& machine.canOperate(owner);
 		};
 	}
 
 	@Override public void clicked(int slot, int button, ContainerInput input, Player player) {}
 	@Override public ItemStack quickMoveStack(Player player, int slot) { return ItemStack.EMPTY; }
 	@Override public boolean clickMenuButton(Player player, int button) {
-		if (button != 0 || owner == null || !stillValid(player)) return false;
+		if (owner == null || !stillValid(player) || player.containerMenu != this) return false;
+		if (button == STORED && kind() == Kind.PRESS)
+			return FacilityBindings.bind(level, pos, Facility.AMMO_RECYCLING_STATION)
+					&& level.getBlockEntity(pos) instanceof DisassemblyMachineBlockEntity stored
+					&& DisassemblyMenu.openFor(owner, stored);
+		if (button != 0) return false;
 		return switch (kind()) {
 			case SALE -> WorkstationMenu.openFor(owner, pos);
 			case PRESS -> AmmoMenu.open(owner, pos);
@@ -184,6 +190,7 @@ public final class TradeMenu extends AbstractContainerMenu {
 
 	private long settle(byte[] counts) {
 		if (kind() == Kind.PRESS && !FacilityBindings.bind(level, pos, Facility.AMMO_RECYCLING_STATION)) return -1;
+		if (kind() == Kind.SALE && !WorkstationMenu.licensed(owner, pos, WorkstationBlocks.MARKET)) return -1;
 		if (kind() == Kind.SALE && day != DailyShopRotation.day(level.getOverworldClockTime())) return -1;
 		Container source = source();
 		long total = 0, progress = 0;

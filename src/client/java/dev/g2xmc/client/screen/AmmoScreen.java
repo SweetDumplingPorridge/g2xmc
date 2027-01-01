@@ -4,6 +4,8 @@ import dev.g2xmc.block.AmmoMenu;
 import dev.g2xmc.combat.AmmoKind;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.client.input.KeyEvent;
+import org.lwjgl.glfw.GLFW;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
@@ -23,9 +25,7 @@ public final class AmmoScreen extends AbstractContainerScreen<AmmoMenu> {
 		backdrop(g, width, height);
 		int span = col(), w = span - 6, y = top();
 		int end = start() + span * 3 - 3;
-		panel(g, start() + 3, y, span * 3 - 100, 18, GOLD);
-		button(g, font, "回收物品  >", end - 90, y, 90, 18, over(mx, my, end - 90, y, 90, 18), true);
-		g.text(font, "01    弹药箱     /     AMMUNITION", start() + 10, y + 5, BLACK, false);
+		workshopTabs(g, font, start() + 3, y, span * 3 - 6, false, mx, my);
 		for (int i = 0; i < 3; i++) {
 			int x = start() + i * span + 3;
 			boolean empty = menu.model(i).isEmpty(), infinite = menu.value(i, 2) < 0;
@@ -59,14 +59,22 @@ public final class AmmoScreen extends AbstractContainerScreen<AmmoMenu> {
 				button(g, font, text, x + 4, ay, w - 8, 19, over(mx, my, x + 4, ay, w - 8, 19), menu.enabled(i, a));
 			}
 		}
-		title(g, font, "SUPPLY  /  LV." + menu.upgrade(), "弹药铸造机", start() + 3, y + 190, span + 10);
+		title(g, font, "SUPPLY  /  LV." + menu.upgrade(), "弹药工坊", start() + 3, y + 190, span + 10);
 		String balance = "弹药原料    " + String.format(java.util.Locale.ROOT, "%,d", menu.balance());
 		g.text(font, balance, end - font.width(balance), y + 201, INK, false);
 	}
 
+	@Override public boolean keyPressed(KeyEvent e) {
+		if (e.key() == GLFW.GLFW_KEY_D && minecraft.gameMode != null) {
+			minecraft.gameMode.handleInventoryButtonClick(menu.containerId, dev.g2xmc.block.TradeMenu.OPEN);
+			return true;
+		}
+		return super.keyPressed(e);
+	}
+
 	@Override public boolean mouseClicked(MouseButtonEvent e, boolean twice) {
 		if (e.button() != 0 || twice || minecraft.gameMode == null) return true;
-		if (over(e.x(), e.y(), start() + col() * 3 - 93, top(), 90, 18)) {
+		if (over(e.x(), e.y(), start() + col() * 3 / 2, top(), col() * 3 / 2 - 3, 20)) {
 			minecraft.gameMode.handleInventoryButtonClick(menu.containerId, dev.g2xmc.block.TradeMenu.OPEN);
 			return true;
 		}

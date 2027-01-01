@@ -234,4 +234,11 @@ public class DisassemblyMachineBlockEntity extends BlockEntity implements Worldl
 		}
 		ContainerHelper.loadAllItems(input, items);
 	}
+
+	/** A hopper may fill the buffer. Only a licensed workshop may process its contents. */
+	public boolean canOperate(net.minecraft.server.level.ServerPlayer player) {
+		return !getBlockState().is(G2Blocks.AMMO_PRESS)
+				|| dev.g2xmc.world.camp.FacilityBindings.valid((net.minecraft.server.level.ServerLevel) player.level(),
+						getBlockPos(), dev.g2xmc.world.camp.FacilityAuthorization.Facility.AMMO_RECYCLING_STATION);
+	}
 }

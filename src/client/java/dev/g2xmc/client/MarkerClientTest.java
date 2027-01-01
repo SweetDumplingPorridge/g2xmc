@@ -36,6 +36,7 @@ final class MarkerClientTest {
 	private static final BlockPos ORIGIN = new BlockPos(24, -60, 24);
 
 	static void run(ClientGameTestContext c) {
+		InfectedGeometryTest.check();
 		if (Boolean.getBoolean("g2xmc.recordRaid")) {
 			MarkerRaidClientTest.run(c);
 			return;

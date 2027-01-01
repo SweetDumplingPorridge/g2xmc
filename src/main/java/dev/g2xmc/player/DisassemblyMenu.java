@@ -156,7 +156,7 @@ public final class DisassemblyMenu extends AbstractContainerMenu {
 		}
 		return player == owner && owner.containerMenu == this && owner.level() == openedLevel
 				&& eligible(owner)
-				&& machine != null && machine.stillValid(owner)
+				&& machine != null && machine.stillValid(owner) && machine.canOperate(owner)
 				&& owner.level().getBlockEntity(machine.getBlockPos()) == machine;
 	}
 

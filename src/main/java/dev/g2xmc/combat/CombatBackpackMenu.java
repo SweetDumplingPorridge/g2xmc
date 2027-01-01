@@ -14,6 +14,8 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.SimpleContainer;
+import dev.g2xmc.equipment.GearMenu;
+import dev.g2xmc.equipment.PackExtension;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
@@ -43,6 +45,8 @@ public final class CombatBackpackMenu extends AbstractContainerMenu {
 		UNAVAILABLE
 	}
 
+	public final PackExtension extra;
+	private final net.minecraft.world.SimpleContainer worn = new net.minecraft.world.SimpleContainer(GearMenu.GEAR_SLOTS);
 	private final Inventory inventory;
 	private final ServerPlayer owner;
 	private final Level openedLevel;
@@ -84,6 +88,18 @@ public final class CombatBackpackMenu extends AbstractContainerMenu {
 			@Override public boolean mayPlace(ItemStack stack) { return false; }
 			@Override public boolean mayPickup(Player player) { return false; }
 		});
+		for (int i = 0; i < GearMenu.GEAR_SLOTS; i++) addSlot(PackExtension.display(worn, i));
+		extra = new PackExtension(owner, this::addSlot, this::addDataSlot);
+		updateWorn();
+	}
+
+	public ItemStack worn(int index) { return worn.getItem(index); }
+	private void updateWorn() {
+		if (owner == null) return;
+		for (int i = 0; i < GearMenu.GEAR_SLOTS; i++) {
+			var item = GearMenu.worn(owner, i);
+			if (!ItemStack.matches(item, worn(i))) worn.setItem(i, item.copy());
+		}
 	}
 
 	static CombatBackpackMenu forServer(int menuId, ServerPlayer player) {
@@ -128,9 +144,12 @@ public final class CombatBackpackMenu extends AbstractContainerMenu {
 		// This is a read-only view, not a second inventory or a vanilla click target.
 	}
 
-	public static final int EQUIP = 1, WEAR = 10;
+	public static final int EQUIP = 1, WEAR = 10, REMOVE = 50;
 
 	@Override public boolean clickMenuButton(Player player, int id) {
+		if (owner == null || !stillValid(player) || !getCarried().isEmpty() || CombatEating.isEating(owner)) return false;
+		if (id >= PackExtension.TAKE) return extra.click(id);
+		if (id >= REMOVE && id < REMOVE + GearMenu.GEAR_SLOTS) return GearMenu.unequipFromFieldPack(owner, id - REMOVE);
 		if (id >= WEAR && id < WEAR + Inventory.INVENTORY_SIZE && owner != null && owner == player)
 			return dev.g2xmc.equipment.GearMenu.equipFromFieldPack(owner, id - WEAR);
 		return id == EQUIP && player == owner && owner != null && owner.containerMenu == this
@@ -196,6 +215,8 @@ public final class CombatBackpackMenu extends AbstractContainerMenu {
 	/** Refreshes the mirrored stack plus the version/progress/gate data slots. */
 	@Override
 	public void broadcastChanges() {
+		extra.refresh();
+		updateWorn();
 		if (owner != null) {
 			long version = EmergencySlot.version(owner);
 			emergencyVersionLow.set((int) version);

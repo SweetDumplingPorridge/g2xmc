@@ -179,7 +179,7 @@ public final class SurvivalClientGameTest implements FabricClientGameTest {
 		input.pressKey(GLFW.GLFW_KEY_A);
 		context.waitTicks(3);
 		for (int facility : new int[]{1, 2, 0}) {
-			click(context, 425, 213 + facility * 34);
+			click(context, 349, 200 + facility * 26);
 			context.waitFor(client -> client.player.containerMenu instanceof CampMenu menu
 					&& menu.owned(facility), 80);
 		}
@@ -538,6 +538,15 @@ public final class SurvivalClientGameTest implements FabricClientGameTest {
 			}
 		});
 		context.takeScreenshot("pressed");
+		input.pressKey(GLFW.GLFW_KEY_D);
+		context.waitFor(c -> c.player.containerMenu instanceof dev.g2xmc.block.TradeMenu t
+				&& t.kind() == dev.g2xmc.block.TradeMenu.Kind.PRESS, 60);
+		input.pressKey(GLFW.GLFW_KEY_A);
+		context.waitFor(c -> c.gui.screen() instanceof dev.g2xmc.client.screen.AmmoScreen, 60);
+		server.runOnServer(game -> {
+			if (!(game.overworld().getBlockEntity(press) instanceof dev.g2xmc.block.DisassemblyMachineBlockEntity))
+				throw new AssertionError("press lacks its hopper input");
+		});
 		input.pressKey(GLFW.GLFW_KEY_ESCAPE);
 		context.waitForScreen(null);
 	}
@@ -784,26 +793,28 @@ public final class SurvivalClientGameTest implements FabricClientGameTest {
 			context.getInput().pressKey(GLFW.GLFW_KEY_I);
 			context.waitFor(client -> client.gui.screen() instanceof dev.g2xmc.client.screen.CombatBackpackScreen, 100);
 			context.takeScreenshot("combat-backpack");
-			click(context, context.computeOnClient(c -> c.gui.screen().width - 90), 18);
-			context.waitFor(c -> c.gui.screen() instanceof dev.g2xmc.client.screen.GearScreen, 45);
 			context.waitTicks(5);
 			context.takeScreenshot("combat-gear");
 			int worn = context.computeOnClient(c -> java.util.stream.IntStream.range(0, 12)
-					.filter(i -> c.player.containerMenu.getSlot(i).hasItem()).findFirst().orElseThrow());
-			var gear = context.computeOnClient(c -> c.player.containerMenu.getSlot(worn).getItem().copy());
-			quickMove(context, worn);
+					.filter(i -> !((dev.g2xmc.combat.CombatBackpackMenu)c.player.containerMenu).worn(i).isEmpty()).findFirst().orElseThrow());
+			var gear = context.computeOnClient(c -> ((dev.g2xmc.combat.CombatBackpackMenu)c.player.containerMenu).worn(worn).copy());
+			// At 854 × 480 with GUI scale 2 the compact 427 × 240 layout uses three equipment columns.
+			click(context, 17 + 20*(worn % 3), 137 + 20*(worn / 3));
+			context.waitFor(c -> ((dev.g2xmc.combat.CombatBackpackMenu)c.player.containerMenu).worn(worn).isEmpty(), 40);
 			int packed = world.getServer().computeOnServer(game -> {
 				var menu = game.getPlayerList().getPlayers().getFirst().containerMenu;
-				if (menu.getSlot(worn).hasItem()) throw new AssertionError("field unequip");
-				return java.util.stream.IntStream.range(12, menu.slots.size())
+				return java.util.stream.IntStream.range(0, 36)
 						.filter(i -> ItemStack.matches(menu.getSlot(i).getItem(), gear)).findFirst().orElseThrow();
 			});
-			quickMove(context, packed);
+			context.runOnClient(c -> c.gui.screen().mouseClicked(new net.minecraft.client.input.MouseButtonEvent(
+					124 + packed % 9 * 21, 70 + (packed / 9 + 3) % 4 * 21,
+					new net.minecraft.client.input.MouseButtonInfo(GLFW.GLFW_MOUSE_BUTTON_LEFT, GLFW.GLFW_MOD_SHIFT)), false));
+			context.waitFor(c -> ItemStack.matches(((dev.g2xmc.combat.CombatBackpackMenu)c.player.containerMenu).worn(worn), gear)
+					&& c.player.containerMenu.getSlot(packed).getItem().isEmpty(), 45);
 			world.getServer().runOnServer(game -> {
-				var menu = game.getPlayerList().getPlayers().getFirst().containerMenu;
-				if (menu.getSlot(packed).hasItem() || !ItemStack.matches(menu.getSlot(worn).getItem(), gear)) {
-					throw new AssertionError("field re-equip lost stack components");
-				}
+				var p = game.getPlayerList().getPlayers().getFirst();
+				if (!ItemStack.matches(dev.g2xmc.equipment.GearMenu.worn(p, worn), gear)
+						|| !p.getInventory().getItem(packed).isEmpty()) throw new AssertionError("field re-equip lost stack components");
 			});
 			context.getInput().pressKey(GLFW.GLFW_KEY_ESCAPE);
 			context.waitForScreen(null);
@@ -1748,7 +1759,7 @@ public final class SurvivalClientGameTest implements FabricClientGameTest {
 		useBlock(context, terminal, Direction.UP);
 		context.waitFor(c -> c.player.containerMenu instanceof CampMenu m && m.contextValid(), 80);
 		for (int facility : new int[]{1, 2, 0}) {
-			click(context, 425, 213 + facility * 34);
+			click(context, 349, 200 + facility * 26);
 			context.waitFor(c -> c.player.containerMenu instanceof CampMenu m && m.owned(facility), 80);
 		}
 		closeStation(context);
@@ -1782,12 +1793,12 @@ public final class SurvivalClientGameTest implements FabricClientGameTest {
 			if (guns.size() != 5 || guns.stream().map(dev.g2xmc.combat.GunState::model).distinct().count() != 5
 					|| guns.stream().flatMap(g -> g.parts().stream()).anyMatch(s -> !s.isEmpty()))
 				throw new AssertionError("induction must leave exactly five bare starter guns");
-			if (profile.credits != before + 3 * dev.g2xmc.world.camp.CampPurchases.data(game).standardFee())
+			if (profile.credits != before + 10 * dev.g2xmc.world.camp.CampPurchases.data(game).standardFee())
 				throw new AssertionError("wrong authorization allowance");
 			long count = p.getInventory().getNonEquipmentItems().stream().filter(s ->
 					s.getItem() instanceof net.minecraft.world.item.BlockItem b
 					&& b.getBlock() instanceof dev.g2xmc.block.StationBlock).count();
-			if (count != 12) throw new AssertionError("induction station set " + count);
+			if (count != 11) throw new AssertionError("induction station set " + count);
 			for (int slot = 0; slot < 12; slot++) {
 				var gear = dev.g2xmc.equipment.GearMenu.worn(p, slot);
 				if (dev.g2xmc.equipment.EquipmentQuality.of(gear).orElseThrow() != dev.g2xmc.equipment.EquipmentQuality.BAD)

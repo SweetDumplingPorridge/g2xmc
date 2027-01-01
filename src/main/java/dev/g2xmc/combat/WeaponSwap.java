@@ -99,26 +99,22 @@ public final class WeaponSwap {
 			return false;
 		}
 		int from = current < 0 ? WeaponLoadout.MAIN_FIRST : current;
-		ACTIVE.put(player.getUUID(), new Swap(slot, swapTicks(player, from, slot)));
-		// The sights always come down when the weapon changes.
-		AimState.clear(player);
+		activate(player, slot, swapTicks(player, from, slot), false);
 		return true;
 	}
 
-	/**
-	 * Prepares a slot without a draw.
-	 *
-	 * <p>Entering combat is not a weapon swap: the player already had the gun
-	 * "out" conceptually, so making the first shot wait six ticks would only be a
-	 * tax on toggling the mode. Every change after that goes through
-	 * {@link #select} and pays the draw.
-	 */
+	/** Combat entry and unholstering play the draw without adding a new firing lock. */
 	public static void equip(ServerPlayer player, int slot) {
-		if (slot < 0 || slot >= WeaponLoadout.SIZE) {
-			return;
-		}
-		ACTIVE.put(player.getUUID(), new Swap(slot, 0));
+		if (slot >= 0 && slot < WeaponLoadout.SIZE) activate(player, slot, 0, false);
+	}
+
+	private static void activate(ServerPlayer player, int slot, int delay, boolean skipDraw) {
+		ACTIVE.put(player.getUUID(), new Swap(slot, delay));
 		AimState.clear(player);
+		QuickMelee.interrupt(player);
+		if (CombatState.isActive(player.getUUID()))
+			MotionCuePayload.send(player, MotionCuePayload.DRAW,
+					skipDraw ? 0 : delay > 0 ? delay : swapTicks(player, slot, slot));
 	}
 
 	// A draw owns at most one reload. Replacing or clearing the draw also
@@ -283,8 +279,7 @@ public final class WeaponSwap {
 			return activeSlot(player);
 		}
 		if (activeSlot(player) >= 0) {
-			ACTIVE.put(player.getUUID(), new Swap(-1, 0));
-			AimState.clear(player);
+			activate(player, -1, 0, true);
 			return -1;
 		}
 		int first = firstOccupied(WeaponSlots.loadout(player));

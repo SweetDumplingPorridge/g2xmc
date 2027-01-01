@@ -61,10 +61,10 @@ public final class Induction {
 
 	/** Same set as the starter camp, including a new terminal for the second site. */
 	static List<Block> stations() {
-		return List.of(G2Blocks.CAMP_TERMINAL, WorkstationBlocks.BOARD, WorkstationBlocks.WAREHOUSE,
-				WorkstationBlocks.MARKET, WorkstationBlocks.ARMOR, WorkstationBlocks.WEAPON,
-				WorkstationBlocks.RESPEC, G2Blocks.DISASSEMBLY_MACHINE, G2Blocks.AMMO_PRESS,
-				G2Blocks.MEMBER_STATION, G2Blocks.WEAPON_VAULT, G2Blocks.TRAVEL_BEACON);
+		var blocks = new java.util.ArrayList<Block>();
+		blocks.add(G2Blocks.CAMP_TERMINAL);
+		for (Facility f : Facility.values()) blocks.add(dev.g2xmc.world.camp.FacilityGift.block(f));
+		return List.copyOf(blocks);
 	}
 
 	private static long cost(ServerPlayer player) {

@@ -33,7 +33,7 @@ public record CombatActionPayload(int action, int slot, int shoulder) implements
 	public static final int SELECT = 4;
 	/** Raise or drop the sights; {@code slot} carries 1 = raise, 0 = drop. */
 	public static final int AIM = 5;
-	/** Quick melee with the melee slot. */
+	/** Quick melee. Slot 0 is a tap, 1 repeats while held. Neither chooses the combo phase. */
 	public static final int MELEE = 6;
 	/** Cycle to the next occupied slot. */
 	public static final int CYCLE = 7;
@@ -50,6 +50,7 @@ public record CombatActionPayload(int action, int slot, int shoulder) implements
 	public RequestBudget.Channel channel() {
 		return switch (action) {
 			case FIRE -> RequestBudget.Channel.FIRE;
+			case MELEE -> RequestBudget.Channel.MELEE;
 			case SHOULDER -> RequestBudget.Channel.SHOULDER;
 			default -> RequestBudget.Channel.CONTROL;
 		};

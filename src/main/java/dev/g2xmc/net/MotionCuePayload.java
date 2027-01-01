@@ -31,13 +31,15 @@ import net.minecraft.world.phys.Vec3;
  * when the cue or the state snapshot reaches the owner and the players tracking
  * them.
  */
-public record MotionCuePayload(int entityId, String weapon, String action, int ticks, boolean active, float yaw, Vec3 center)
+public record MotionCuePayload(int entityId, String weapon, String action, int ticks, boolean active, float yaw, Vec3 center, int impact, boolean linked)
 		implements CustomPacketPayload {
 	public static final String NONE = "";
 	public static final String FIRE = "fire";
 	public static final String HIGH_SPEED_PHOTO = "high_speed_photo";
 	public static final String RELOAD = "reload";
 	public static final String EMPTY_RELOAD = "empty_reload";
+	public static final String DRAW = "draw";
+	public static final String CLEAVE = "cleave";
 	public static final String MELEE = "melee";
 	public static final String ELBOW = "elbow";
 	public static final String JAB = "jab";
@@ -72,11 +74,11 @@ public record MotionCuePayload(int entityId, String weapon, String action, int t
 	private static final int MAX_WEAPON_CHARS = 64;
 	private static final int MAX_ACTION_CHARS = 16;
 	private static final int MAX_TICKS = 1200;
-	private static final Set<String> ACTIONS = Set.of(NONE, FIRE, HIGH_SPEED_PHOTO, RELOAD, EMPTY_RELOAD, MELEE, ELBOW, JAB, PLANT, RES_ESCAPE, RES_ROCKET, SWORD, TRIDENT, GUN_KATA, AIM_IN, AIM_OUT, ROLL, SLIDE, VAULT, STOP, CAST, WIND,
+	private static final Set<String> ACTIONS = Set.of(NONE, DRAW, CLEAVE, FIRE, HIGH_SPEED_PHOTO, RELOAD, EMPTY_RELOAD, MELEE, ELBOW, JAB, PLANT, RES_ESCAPE, RES_ROCKET, SWORD, TRIDENT, GUN_KATA, AIM_IN, AIM_OUT, ROLL, SLIDE, VAULT, STOP, CAST, WIND,
 			TEN_INTRO, TEN_SWEEP, TEN_FINISH, TEN_BOOST, PHOTO_POSE, VINES, WITHER, CHARGE, BEAM, RECOVER, EXO, GUARD, CAST_END);
 
 	public static final CustomPacketPayload.Type<MotionCuePayload> TYPE = new CustomPacketPayload.Type<>(
-			G2xmc.id("motion_cue_v5"));
+			G2xmc.id("motion_cue_v6"));
 
 	private record State(String weapon, boolean active, boolean aiming) {
 		MotionCuePayload pose(int id) {
@@ -94,7 +96,7 @@ public record MotionCuePayload(int entityId, String weapon, String action, int t
 	}
 
 	public MotionCuePayload(int entityId, String weapon, String action, int ticks, boolean active, float yaw) {
-		this(entityId, weapon, action, ticks, active, yaw, null);
+		this(entityId, weapon, action, ticks, active, yaw, null, 0, false);
 	}
 
 	private static int limit(String action) {
@@ -111,7 +113,7 @@ public record MotionCuePayload(int entityId, String weapon, String action, int t
 		if (weapon.length() > MAX_WEAPON_CHARS || !ACTIONS.contains(action)) {
 			throw new IllegalArgumentException("Invalid motion cue: " + action);
 		}
-		if (ticks < 0 || ticks > limit(action)) {
+		if (impact < 0 || impact > ticks || ticks < 0 || ticks > limit(action)) {
 			throw new IllegalArgumentException("Invalid motion cue ticks: " + ticks);
 		}
 	}
@@ -125,6 +127,8 @@ public record MotionCuePayload(int entityId, String weapon, String action, int t
 						buffer.writeVarInt(payload.ticks());
 						buffer.writeBoolean(payload.active());
 						buffer.writeFloat(payload.yaw());
+						buffer.writeVarInt(payload.impact());
+						buffer.writeBoolean(payload.linked());
 						if (VINES.equals(payload.action())) Vec3.STREAM_CODEC.encode(buffer, payload.center());
 					},
 					buffer -> {
@@ -139,8 +143,11 @@ public record MotionCuePayload(int entityId, String weapon, String action, int t
 						if (ticks < 0 || ticks > limit(action)) {
 							throw new DecoderException("g2xmc: invalid motion cue ticks " + ticks);
 						}
-						return new MotionCuePayload(entityId, weapon, action, ticks, active, buffer.readFloat(),
-								VINES.equals(action) ? Vec3.STREAM_CODEC.decode(buffer) : null);
+						float yaw = buffer.readFloat();
+						int impact = buffer.readVarInt();
+						boolean linked = buffer.readBoolean();
+						return new MotionCuePayload(entityId, weapon, action, ticks, active, yaw,
+								VINES.equals(action) ? Vec3.STREAM_CODEC.decode(buffer) : null, impact, linked);
 					});
 
 	public static void init() {
@@ -154,6 +161,8 @@ public record MotionCuePayload(int entityId, String weapon, String action, int t
 		if (player == null) {
 			return;
 		}
+		if (action.equals(FIRE) || action.equals(RELOAD) || action.equals(EMPTY_RELOAD) || action.equals(VAULT))
+			dev.g2xmc.combat.QuickMelee.interrupt(player);
 		broadcast(player, of(player, action, ticks));
 	}
 
@@ -176,7 +185,13 @@ public record MotionCuePayload(int entityId, String weapon, String action, int t
 
 	public static void thicket(ServerPlayer player, Vec3 center, int ticks) {
 		var state = currentState(player);
-		broadcast(player, new MotionCuePayload(player.getId(), state.weapon(), VINES, ticks, state.active(), 0, center));
+		broadcast(player, new MotionCuePayload(player.getId(), state.weapon(), VINES, ticks, state.active(), 0, center, 0, false));
+	}
+
+	public static void melee(ServerPlayer player, String action, int ticks, int impact, boolean linked) {
+		State state = currentState(player);
+		broadcast(player, new MotionCuePayload(player.getId(), state.weapon(), action, ticks,
+				state.active(), 0, null, impact, linked));
 	}
 
 	public static MotionCuePayload of(ServerPlayer player, String action, int ticks) {
@@ -192,6 +207,7 @@ public record MotionCuePayload(int entityId, String weapon, String action, int t
 		} else {
 			var before = LAST_SKILL.get(id);
 			if (before != null && action.equals(before.action)) return;
+			if (before == null) dev.g2xmc.combat.QuickMelee.interrupt(player);
 		}
 		State state = currentState(player);
 		var cue = new MotionCuePayload(player.getId(), state.weapon(), action, ticks, state.active(), yaw);

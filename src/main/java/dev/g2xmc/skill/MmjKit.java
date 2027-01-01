@@ -157,6 +157,13 @@ public final class MmjKit {
 				? KitTools.tune("mmj.ult.staminaDelayMultiplier", 0.01) : 1.0;
 	}
 
+	public static boolean charging(ServerPlayer player) {
+		var state = STATES.get(player.getUUID());
+		return state != null && state.charging && KitTools.is(player, CHARACTER_ID);
+	}
+
+	static int duration(ServerPlayer player) { return chargeTicks(KitTools.rank(player)); }
+
 	private static State state(ServerPlayer player) {
 		return STATES.computeIfAbsent(player.getUUID(), key -> new State());
 	}
@@ -182,6 +189,7 @@ public final class MmjKit {
 		if (state.charging) {
 			return false;
 		}
+		dev.g2xmc.combat.QuickMelee.interrupt(player);
 		state.guarding = true;
 		lockSpeed(player);
 		if (player.level() instanceof ServerLevel level) {
@@ -206,6 +214,7 @@ public final class MmjKit {
 		// dropped the guard, and the next sync will not repeat this transition.
 		int releaseTicks = Math.clamp(Math.round(KitTools.tune("mmj.guard.releaseTicks", 16)), 6, 40);
 		MotionCuePayload.skill(player, MotionCuePayload.CAST_END, releaseTicks, 0);
+		dev.g2xmc.combat.QuickMelee.swordFinish(player, releaseTicks, Math.round(.75f * releaseTicks));
 		double radius = KitTools.tune("mmj.guard.burstRadius", 2.0);
 		float damage = KitTools.damage(player, KitTools.tune("mmj.guard.burstDamage", 1500.0), false);
 		for (LivingEntity target : KitTools.enemies(player, player.position(), radius)) {
@@ -241,6 +250,7 @@ public final class MmjKit {
 		}
 		int rank = KitTools.rank(player);
 		long now = KitTools.now(player);
+		dev.g2xmc.combat.QuickMelee.interrupt(player);
 		state.charging = true;
 		state.strikeAt = now + chargeTicks(rank);
 		state.invulnerableUntil = state.strikeAt;
@@ -259,6 +269,9 @@ public final class MmjKit {
 	}
 
 	private static void strike(ServerPlayer player, State state) {
+		// The downswing lands now. The blade remains available through the recovery.
+		MotionCuePayload.skill(player, MotionCuePayload.CAST_END, 8, 0);
+		dev.g2xmc.combat.QuickMelee.swordFinish(player, 8, 3);
 		int rank = KitTools.rank(player);
 		double frontRange = KitTools.tune("mmj.ult.frontRange", 15.0);
 		double nearRadius = KitTools.tune("mmj.ult.nearRadius", 3.0);

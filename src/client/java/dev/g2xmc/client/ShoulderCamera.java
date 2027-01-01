@@ -12,7 +12,7 @@ import net.minecraft.world.phys.Vec3;
 /** The requested perspective stays unchanged when a wall forces a temporary eye view. */
 public final class ShoulderCamera {
 	private static boolean left;
-	private static boolean tight;
+	private static boolean tight, centred;
 	private static double distance;
 	private static double offset;
 	private static int shotSide;
@@ -31,7 +31,7 @@ public final class ShoulderCamera {
 	}
 
 	public static void clear() {
-		tight = false;
+		tight = centred = false;
 		owner = null;
 		lastFrame = 0;
 		distance = 0;
@@ -83,14 +83,16 @@ public final class ShoulderCamera {
 		Vec3 delta = back.add(Hitscan.shoulderOffset(camera.yRot(), downed, proposed));
 		double free = clearFraction(player, eye, delta);
 		// If just the shoulder is obstructed, centre the camera rather than passing through a corner.
-		if (free < .8) {
+		// Probe the requested shoulder every frame. Never feed the fallback pose back
+		// into the probe, or an unmoving wall repeatedly appears and disappears.
+		if (free < (centred ? .90 : .80)) {
 			double middle = clearFraction(player, eye, back);
-			if (middle > free + .08) {
+			centred = middle > free + (centred ? .025 : .08);
+			if (centred) {
 				proposed = 0;
-				offset = 0;
 				free = middle;
 			}
-		}
+		} else centred = false;
 		double allowed = desired * free;
 		tight = allowed < (tight ? 1.05 : .78);
 		if (tight) {

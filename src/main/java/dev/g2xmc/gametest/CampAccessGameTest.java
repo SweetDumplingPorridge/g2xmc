@@ -105,6 +105,25 @@ public final class CampAccessGameTest {
 			player.closeContainer();
 			BlockPos signal = relative.east();
 			helper.setBlock(signal, G2Blocks.TRAVEL_BEACON);
+			var market = relative.north();
+			helper.setBlock(market, dev.g2xmc.workstation.WorkstationBlocks.MARKET);
+			helper.assertFalse(dev.g2xmc.workstation.WorkstationMenu.openFor(player, helper.absolutePos(market)),
+					"a station in an active camp must check its license");
+			helper.assertFalse(CampMenu.openBeacon(player, helper.absolutePos(signal)), "a nearby beacon needs its own authorization");
+			helper.useBlock(relative, player);
+			var catalog = (CampMenu) player.containerMenu;
+			for (int i = 3; i < 10; i++) {
+				helper.assertTrue(catalog.available(i) && catalog.firstFree(i) && !catalog.owned(i)
+						&& !catalog.travelOnly(), "independent license flags for " + i);
+				catalog.accept(player, catalog.buyRequest(i, i + 1L));
+				helper.assertTrue(catalog.owned(i) && catalog.responseCode() == CampMenu.SUCCESS
+						&& !catalog.firstFree(i) && catalog.owned(1) && catalog.owned(2)
+						&& !catalog.travelOnly(), "other licenses and terminal mode survive purchase " + i);
+			}
+			player.closeContainer();
+			helper.assertTrue(dev.g2xmc.workstation.WorkstationMenu.openFor(player, helper.absolutePos(market)),
+					"buying a license unlocks the actual station");
+			player.closeContainer();
 			helper.useBlock(signal, player);
 			helper.assertTrue(player.containerMenu instanceof CampMenu beacon && beacon.travelOnly()
 					&& beacon.stillValid(player), "standalone beacon opens travel only");

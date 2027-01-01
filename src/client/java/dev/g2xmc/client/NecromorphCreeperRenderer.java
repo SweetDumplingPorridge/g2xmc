@@ -21,7 +21,8 @@ final class NecromorphCreeperRenderer extends NecromorphRenderer<NecromorphCreep
 		for (int i=0; i<4; i++) {
 			new Piece().box(i==1 ? SINEW : ROT, 0, 2.7f, 0, 3.86f, 5.4f, 3.92f)
 					.box(BRUISE, 0, 5, 0, 4.2f, 2, 4.2f).box(BONE, .5f, 4, -1.73f, 1.21f, 3, .97f)
-					.on(root, "leg"+i, i%2==0 ? -2.2f : 2.2f, 18, i<2 ? -2.5f : 2.5f);
+					.on(root, "leg"+i, (i%2 == 0 ? -1 : 1) * (i < 2 ? 2.2f : 2.45f), 18,
+							i < 2 ? -2.82f : 2.82f, i < 2 ? .17f : -.17f, 0, 0);
 		}
 		var b = new Piece().box(ROT, 0, -5, 0, 6, 12, 5).box(SINEW, 0, -2, 0, 7, 2, 5.5f)
 				.on(root, "body", 0, 18, 0);

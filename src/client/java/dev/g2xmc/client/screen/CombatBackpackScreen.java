@@ -37,6 +37,7 @@ public final class CombatBackpackScreen extends AbstractContainerScreen<CombatBa
 	private static final int COLD = 0xFF8BCFC2;
 	private static final int WARNING = 0xFFFF9983;
 	private static final int PICKUP_FEEDBACK_TICKS = 60;
+	private final ExtraGrid extension;
 	private int selected = -1;
 	private int lastRequestTick = -100;
 	private int lastPickupFeedbackTick = -100;
@@ -83,7 +84,7 @@ public final class CombatBackpackScreen extends AbstractContainerScreen<CombatBa
 			}
 			int contentW = width - 2 * margin - 2 * gap;
 			int centerW = contentW - leftW - rightW;
-			int pitch = Math.min(26, Math.min(centerW / 9, (contentH - 88) / 4));
+			int pitch = Math.min(26, Math.min(centerW / 9, (contentH - 112) / 4));
 			pitch = Math.max(16, pitch);
 			return new Layout(width, height, margin, gap, barH, contentY, contentH,
 					leftW, centerW, rightW, pitch);
@@ -131,7 +132,11 @@ public final class CombatBackpackScreen extends AbstractContainerScreen<CombatBa
 		int infoNameY() { return contentY + 31; }
 		int metricStartY() { return contentY + 43; }
 		int metricRowHeight() { return compact() ? 16 : 19; }
-		int emergencyTitleY() { return metricStartY() + 3 * metricRowHeight() + 4; }
+		boolean shortPanel() { return contentH < 228; }
+		int emergencyTitleY() { return metricStartY() + (shortPanel() ? 0 : 3 * metricRowHeight()) + 4; }
+		int columns() { return compact() ? 3 : leftW < 144 ? 4 : 6; }
+		int wornX(int i) { return leftX() + (leftW() - 20 * columns()) / 2 + 2 + 20 * (i % columns()); }
+		int wornY(int i) { return emergencyCellY() + 32 + 20 * (i / columns()); }
 		int emergencyCellX() { return leftX() + panelPad(); }
 		int emergencyCellY() { return emergencyTitleY() + 12; }
 		boolean emergencyAt(double mx, double my) {
@@ -190,6 +195,7 @@ public final class CombatBackpackScreen extends AbstractContainerScreen<CombatBa
 
 	public CombatBackpackScreen(CombatBackpackMenu menu, Inventory inventory, Component title) {
 		super(menu, inventory, title);
+		extension = new ExtraGrid(menu.extra);
 	}
 
 	private static Component text(String id) {
@@ -240,6 +246,10 @@ public final class CombatBackpackScreen extends AbstractContainerScreen<CombatBa
 		StationArt.panel(g, p.centerX(), p.contentY(), p.centerW(), p.contentH(), StationArt.PANEL);
 		drawGrid(g, p, focus, hover, occupied);
 		drawAction(g, p, focus, active >= 0, p.actionAt(mouseX, mouseY));
+		int top = p.actionY() + 36;
+		extension.fit(p.centerX() + p.centerW()/2, top, p.centerW() - 4, p.contentY() + p.contentH() - top);
+		extension.draw(g, font, mouseX, mouseY);
+		drawWorn(g, p, mouseX, mouseY);
 		drawNearby(g, p, mouseX, mouseY);
 		if (!stack(hover).isEmpty()) {
 			g.setTooltipForNextFrame(font, stack(hover), mouseX, mouseY);
@@ -310,7 +320,7 @@ public final class CombatBackpackScreen extends AbstractContainerScreen<CombatBa
 		int tabX = p.barX() + p.barW() - tabWidth - 8;
 		int tabY = p.barY() + (p.barH() - 16) / 2;
 		StationArt.panel(g, tabX - 80, tabY, 76, 16, StationArt.LINE);
-		StationArt.label(g, font, tf("equip", "更换装备").getString(), tabX - 73, tabY + 4, 65, StationArt.INK);
+		StationArt.label(g, font, "Ctrl 存入 +" + menu.extra.capacity(), tabX - 73, tabY + 4, 65, StationArt.INK);
 		g.fill(tabX, tabY, tabX + tabWidth, tabY + 16, StationArt.GOLD);
 		StationArt.label(g, font, tab, tabX + (tabWidth - font.width(tab)) / 2, tabY + 4,
 				tabWidth - 10, StationArt.BLACK);
@@ -327,7 +337,7 @@ public final class CombatBackpackScreen extends AbstractContainerScreen<CombatBa
 				p.leftX() + pad, p.contentY() + 4, p.leftW() - 2 * pad);
 		StationArt.label(g, font, GrowthUi.characterName(ClientProfile.active()),
 				p.leftX() + pad, p.infoNameY(), p.leftW() - 2 * pad, StationArt.GOLD);
-		if (minecraft.player == null) return;
+		if (minecraft.player == null || p.shortPanel()) return;
 		var player = minecraft.player;
 		float health = player.getHealth();
 		float maxHealth = Math.max(1f, player.getMaxHealth());
@@ -636,11 +646,6 @@ public final class CombatBackpackScreen extends AbstractContainerScreen<CombatBa
 			if (!doubleClick) dev.g2xmc.client.SignalCompassClient.request(true);
 			return true;
 		}
-		if (event.button() == 0 && header.fits() && StationArt.over(event.x(), event.y(), tabX - 80,
-				header.barY() + (header.barH() - 16) / 2, 76, 16)) {
-			if (minecraft.gameMode != null) minecraft.gameMode.handleInventoryButtonClick(menu.containerId, CombatBackpackMenu.EQUIP);
-			return true;
-		}
 		// The inventory binding may be a mouse button; keyPressed cannot see that.
 		if (dev.g2xmc.client.CombatInput.backpackKey().matchesMouse(event)) {
 			onClose();
@@ -683,7 +688,21 @@ public final class CombatBackpackScreen extends AbstractContainerScreen<CombatBa
 				return true;
 			}
 		}
+		if (extension.click(event, id -> {
+			if (!doubleClick && minecraft.gameMode != null) minecraft.gameMode.handleInventoryButtonClick(menu.containerId, id);
+		})) return true;
+		for (int i = 0; i < dev.g2xmc.equipment.GearMenu.GEAR_SLOTS; i++) {
+			if (!StationArt.over(event.x(), event.y(), p.wornX(i)-1, p.wornY(i)-1, 18, 18)) continue;
+			if (!doubleClick && minecraft.gameMode != null && !menu.worn(i).isEmpty())
+				minecraft.gameMode.handleInventoryButtonClick(menu.containerId, CombatBackpackMenu.REMOVE + i);
+			return true;
+		}
 		int slot = p.slotAt(event.x(), event.y());
+		if (slot >= 0 && event.hasControlDown() && menu.extra.capacity() > 0) {
+			if (!doubleClick && minecraft.gameMode != null) minecraft.gameMode.handleInventoryButtonClick(menu.containerId,
+					dev.g2xmc.equipment.PackExtension.STORE + slot);
+			return true;
+		}
 		if (slot >= 0 && event.hasShiftDown()) {
 			if (!doubleClick && minecraft.gameMode != null)
 				minecraft.gameMode.handleInventoryButtonClick(menu.containerId, CombatBackpackMenu.WEAR + slot);
@@ -749,6 +768,25 @@ public final class CombatBackpackScreen extends AbstractContainerScreen<CombatBa
 
 	@Override
 	public boolean mouseScrolled(double x, double y, double dx, double dy) {
+		extension.scroll(x, y, dy);
 		return true;
+	}
+
+	private void drawWorn(GuiGraphicsExtractor g, Layout p, int mx, int my) {
+		for (int i = 0; i < dev.g2xmc.equipment.GearMenu.GEAR_SLOTS; i++) {
+			int u = p.wornX(i), v = p.wornY(i);
+			var item = menu.worn(i);
+			boolean hover = StationArt.over(mx, my, u-1, v-1, 18, 18);
+			StationArt.cell(g, u, v, hover ? StationArt.INK : item.isEmpty() ? StationArt.LINE : 0xFFE06754);
+			if (!item.isEmpty()) {
+				g.item(item, u, v);
+				g.itemDecorations(font, item, u, v);
+				if (hover) g.setTooltipForNextFrame(font, item, mx, my);
+			} else if (hover) g.setTooltipForNextFrame(Component.literal(GearScreen.slotName(i)), mx, my);
+		}
+		int y = p.wornY(11) + 23;
+		if (y + 9 <= p.contentY() + p.contentH())
+			StationArt.label(g, font, p.compact() ? "点击卸下" : "点击卸下 · Shift 换装",
+					p.leftX() + p.panelPad(), y, p.leftW() - 2*p.panelPad(), StationArt.MUTED);
 	}
 }

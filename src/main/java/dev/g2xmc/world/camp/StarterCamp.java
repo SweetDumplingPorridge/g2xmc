@@ -476,8 +476,6 @@ public final class StarterCamp {
 		}
 		level.setBlockAndUpdate(origin.offset(0, 1, 4),
 				G2Blocks.TRAVEL_BEACON.defaultBlockState().setValue(StationBlock.FACING, Direction.EAST));
-		level.setBlockAndUpdate(origin.offset(6, 1, 2),
-				G2Blocks.DISASSEMBLY_MACHINE.defaultBlockState().setValue(StationBlock.FACING, Direction.WEST));
 		for (BlockPos step : site.rampSteps()) {
 			level.setBlockAndUpdate(step, Blocks.COARSE_DIRT.defaultBlockState());
 			for (int h = 1; h <= 2; h++) {

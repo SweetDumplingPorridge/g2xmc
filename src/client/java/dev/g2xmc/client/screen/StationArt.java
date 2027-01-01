@@ -62,4 +62,16 @@ final class StationArt {
 	static boolean over(double mx, double my, int x, int y, int w, int h) {
 		return mx >= x && mx < x + w && my >= y && my < y + h;
 	}
+
+	static void workshopTabs(GuiGraphicsExtractor g, Font f, int x, int y, int w, boolean recycle, int mx, int my) {
+		int half = w / 2;
+		for (int i = 0; i < 2; i++) {
+			int left = x + i * half;
+			boolean active = recycle == (i == 1);
+			int bg = active ? GOLD : over(mx, my, left, y, half - 1, 20) ? LINE : PANEL;
+			String tab = i == 0 ? "补给 [A]" : "回收 [D]";
+			panel(g, left, y, half - 1, 20, bg);
+			label(g, f, tab, left + (half - f.width(tab)) / 2, y + 6, half - 2, active ? BLACK : INK);
+		}
+	}
 }

@@ -121,6 +121,14 @@ public final class FacilityBindings {
 		CampSavedData data = CampPurchases.data(server);
 		Camp camp = data.registerCamp(level.dimension(), pos.getX(), pos.getY(), pos.getZ());
 		if (camp.active() && pos.equals(StarterCamp.placedTerminal(level))) {
+			// The starter's installed stations are already paid for. Claim their
+			// global first-use price here without dropping duplicate workbenches.
+			for (Facility facility : Facility.values()) {
+				if (facility == Facility.WEAPON_VAULT || facility == Facility.AMMO_RECYCLING_STATION
+						|| facility == Facility.EXPEDITION_MEMBER_STATION) continue;
+				data.claim(facility);
+				data.authorize(camp.campId(), facility);
+			}
 			// An expedition may have taken the world's first free claim elsewhere. The starter
 			// site still gets its own set. Its permanent camp authorization is the receipt.
 			for (Facility facility : data.claimed()) {
@@ -214,5 +222,23 @@ public final class FacilityBindings {
 		long dy = (long) y1 - y2;
 		long dz = (long) z1 - z2;
 		return dx * dx + dy * dy + dz * dz;
+	}
+
+	/** Standalone benches still work in the field. Inside an active camp the closest terminal licenses them. */
+	public static boolean permits(ServerLevel level, BlockPos pos, Facility facility) {
+		CampSavedData data = CampPurchases.data(level.getServer());
+		Camp closest = null;
+		long best = BIND_RADIUS_SQ;
+		for (Camp camp : data.camps()) {
+			if (!camp.active() || !camp.dimension().equals(level.dimension())) continue;
+			long distance = distanceSquared(pos.getX(), pos.getY(), pos.getZ(), camp.x(), camp.y(), camp.z());
+			if (distance > best || distance == best && closest != null
+					&& camp.campId().compareTo(closest.campId()) >= 0) continue;
+			BlockPos terminal = new BlockPos(camp.x(), camp.y(), camp.z());
+			if (level.hasChunkAt(terminal) && !level.getBlockState(terminal).is(G2Blocks.CAMP_TERMINAL)) continue;
+			closest = camp;
+			best = distance;
+		}
+		return closest == null || data.authorized(closest.campId()).contains(facility);
 	}
 }

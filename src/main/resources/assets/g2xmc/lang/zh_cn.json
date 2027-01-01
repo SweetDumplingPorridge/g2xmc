@@ -488,7 +488,7 @@
 	"growth.g2xmc.skill.yuk_ultimate.tier3": "持续再延长 100 tick（共 15 秒）；穿透射击无视受伤无敌间隔，可连续命中。",
 	"block.g2xmc.marker": "神印结构方块",
 	"block.g2xmc.marker_base": "神印基座",
-	"block.g2xmc.ammo_press": "弹药铸造机",
+	"block.g2xmc.ammo_press": "弹药工坊",
 	"block.g2xmc.disassembly_machine": "拆解机",
 	"block.g2xmc.necro_spawner": "尸变体刷怪笼",
 	"block.g2xmc.camp_terminal": "通讯台",

@@ -107,7 +107,7 @@ public final class StarterCampGameTest {
 			}
 		}
 		helper.assertTrue(terminals == 1, "expected exactly one terminal, found " + terminals);
-		helper.assertTrue(stations.size() == 9 && stations.contains(G2Blocks.TRAVEL_BEACON) && stations.contains(dev.g2xmc.workstation.WorkstationBlocks.BOARD), "terminal plus all eight unbound stations");
+		helper.assertTrue(stations.size() == 8 && !stations.contains(G2Blocks.DISASSEMBLY_MACHINE) && stations.contains(G2Blocks.TRAVEL_BEACON) && stations.contains(dev.g2xmc.workstation.WorkstationBlocks.BOARD), "terminal and seven preinstalled stations, no duplicate recycler");
 		helper.assertTrue(chests == 1, "expected exactly one reused chest, found " + chests);
 
 		helper.assertTrue(StarterCamp.placeAt(level, center),
@@ -355,7 +355,7 @@ public final class StarterCampGameTest {
 			server.getDataStorage().set(CampSavedData.TYPE, ledger);
 			for (var entry : FacilityAuthorization.Facility.values()) ledger.claim(entry);
 			var id = FacilityBindings.activate(level, pos);
-			helper.assertTrue(ledger.authorized(id).size() == 3, "all starter channels remain free");
+			helper.assertTrue(ledger.authorized(id).equals(java.util.Set.of(FacilityAuthorization.Facility.values())), "all starter channels remain free");
 			var paid = FacilityBindings.activate(level, pos.east(40));
 			helper.assertTrue(ledger.authorized(paid).isEmpty(), "no free repeat on subsequent outposts");
 			helper.assertTrue(id.equals(FacilityBindings.activate(level, pos)), "same camp receipt");

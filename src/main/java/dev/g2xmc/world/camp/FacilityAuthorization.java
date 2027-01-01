@@ -34,11 +34,12 @@ public final class FacilityAuthorization {
 	private FacilityAuthorization() {
 	}
 
-	/** Facilities needed for the first playable camp loop. */
+	/** Append only. Ordinals also identify rows in the terminal purchase protocol. */
 	public enum Facility {
 		EXPEDITION_MEMBER_STATION,
 		WEAPON_VAULT,
-		AMMO_RECYCLING_STATION
+		AMMO_RECYCLING_STATION,
+		MARKET, WAREHOUSE, RESPEC, WEAPON, ARMOR, BOARD, BEACON
 	}
 
 	public enum FeeKind {
