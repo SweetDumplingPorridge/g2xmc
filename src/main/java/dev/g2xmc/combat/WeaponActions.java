@@ -73,7 +73,8 @@ public final class WeaponActions {
 		int capacity = effects.magazineCapacity(player, mc.magazine(), gun);
 		boolean unlimited = ShootingPassives.tenUnlimited(player, def.id());
 		if (rounds <= 0 && !unlimited) {
-			level.playSound(null, player.blockPosition(), SoundEvents.ITEM_BREAK.value(), SoundSource.PLAYERS,
+			if ("light_pistol".equals(def.id())) WeaponSounds.Skill.PISTOL_DRY.play(player);
+			else level.playSound(null, player.blockPosition(), SoundEvents.ITEM_BREAK.value(), SoundSource.PLAYERS,
 					0.4f, 1.8f);
 			player.sendSystemMessage(Component.literal("弹匣已空"));
 			return false;
@@ -116,7 +117,7 @@ public final class WeaponActions {
 				cone.maxRange(), mc.noise() * effects.noiseScale(), attachments.noiseMultiplier(), cone.halfAngle(),
 				ammo == AmmoKind.AP ? 1.0 : ammo == AmmoKind.HP ? 0.0 : mc.armourPierce(), ammo, effects.critChanceBonus(),
 				effects.critDamage() + ShootingPassives.critDamageBonus(player, attachments), shoulder, muzzle);
-		WeaponSounds.shot(player, def.id());
+		WeaponSounds.shot(player, gun);
 		// The kick is applied after the shot so the round uses the aim the player
 		// had when the trigger was pulled.
 		if (CombatState.isActive(player.getUUID())) {

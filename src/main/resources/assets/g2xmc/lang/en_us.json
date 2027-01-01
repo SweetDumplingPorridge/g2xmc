@@ -33,6 +33,8 @@
 	"message.g2xmc.horde": "Your noise has drawn a horde of infected. Get ready!",
 	"subtitles.g2xmc.horde": "A horde howls in the distance",
 	"subtitles.g2xmc.exo_fire": "Exosuit fires",
+	"subtitles.g2xmc.pistol_suppressed": "Suppressed pistol fires",
+	"subtitles.g2xmc.pistol_dry": "Empty pistol clicks",
 	"subtitles.g2xmc.fire": "Gun fires",
 	"subtitles.g2xmc.reload": "Weapon reloads",
 	"subtitles.g2xmc.advance": "Film winds",

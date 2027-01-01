@@ -88,4 +88,28 @@ class WeaponPresentationTest {
 			}
 		}
 	}
+
+	@Test
+	void lightPistolClipsAreDistinctLocalizedPositionalSounds() throws IOException {
+		var sounds = json("sounds");
+		var ids = java.util.Set.of("light_pistol_fire", "light_pistol_suppressed", "light_pistol_dry",
+				"light_pistol_reload", "slide_release");
+		var clips = new java.util.HashSet<java.nio.ByteBuffer>();
+		for (String id : ids) {
+			var event = sounds.getAsJsonObject(id);
+			assertNotNull(event, id);
+			String subtitle = event.get("subtitle").getAsString();
+			assertTrue(json("lang/zh_cn").has(subtitle) && json("lang/en_us").has(subtitle), id);
+			var samples = event.getAsJsonArray("sounds");
+			assertFalse(samples.isEmpty(), id);
+			for (var sample : samples) {
+				String name = sample.getAsString();
+				assertTrue(name.startsWith("g2xmc:"), name);
+				byte[] data = asset("sounds/" + name.substring(6) + ".ogg");
+				assertEquals("vorbis", new String(data, 29, 6, StandardCharsets.US_ASCII), name);
+				assertEquals(1, data[39], name);
+				assertTrue(clips.add(java.nio.ByteBuffer.wrap(data)), name);
+			}
+		}
+	}
 }

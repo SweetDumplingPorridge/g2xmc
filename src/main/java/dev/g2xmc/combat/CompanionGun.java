@@ -143,7 +143,7 @@ public final class CompanionGun {
 		double speed = rateGear + .02 * dev.g2xmc.talent.TalentActions.companionRank(leader, 16) + closeSupport(unit);
 		double rate = AttachmentEffects.clampScale(rateBase * AttachmentEffects.gearScale(speed));
 		ready = unit.tickCount + Math.max(1, (int)Math.round(gun.definition().mc().fireRateTicks() / rate));
-		WeaponSounds.shot(unit, model());
+		WeaponSounds.shot(unit, gun);
 		return true;
 	}
 }
