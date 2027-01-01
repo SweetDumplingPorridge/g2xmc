@@ -488,7 +488,7 @@
 	"growth.g2xmc.skill.yuk_ultimate.tier3": "Duration +100 ticks (15 s total); piercing shots ignore hurt invulnerability frames and can hit repeatedly.",
 	"block.g2xmc.marker": "Marker Core",
 	"block.g2xmc.marker_base": "Marker Base",
-	"block.g2xmc.ammo_press": "Ammo Press",
+	"block.g2xmc.ammo_press": "Ammunition Workshop",
 	"block.g2xmc.disassembly_machine": "Disassembly Machine",
 	"block.g2xmc.necro_spawner": "Necromorph Spawner",
 	"block.g2xmc.camp_terminal": "Communications Terminal",

@@ -652,7 +652,7 @@ public final class WorkstationGameTest {
 				helper.assertTrue(bag.stream().filter(s -> s.is(station.asItem())).count() == 1, "station " + station);
 			}
 			helper.assertTrue(profile.credits - before ==
-					dev.g2xmc.world.camp.CampPurchases.data(p.level().getServer()).standardFee() * 3, "three fees");
+					dev.g2xmc.world.camp.CampPurchases.data(p.level().getServer()).standardFee() * 10, "ten distinct license fees");
 			for (var id : dev.g2xmc.data.GameplayData.characters().keySet()) {
 				if (!id.equals(profile.active)) dev.g2xmc.character.CharacterSwitch.switchTo(p, id, false);
 				helper.assertTrue(profile.active.equals(id), "switch to " + id);

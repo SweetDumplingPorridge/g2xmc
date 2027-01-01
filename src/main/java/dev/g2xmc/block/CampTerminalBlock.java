@@ -109,7 +109,14 @@ public class CampTerminalBlock extends StationBlock {
 		return switch (facility) {
 			case EXPEDITION_MEMBER_STATION -> "出征队员更换台";
 			case WEAPON_VAULT -> "军械库";
-			case AMMO_RECYCLING_STATION -> "弹药回收台";
+			case AMMO_RECYCLING_STATION -> "弹药工坊";
+			case MARKET -> "狸猫超市";
+			case WAREHOUSE -> "营地仓库";
+			case RESPEC -> "洗点台";
+			case WEAPON -> "武器工作台";
+			case ARMOR -> "护甲工作台";
+			case BOARD -> "任务板";
+			case BEACON -> "战术投送信标";
 		};
 	}
 

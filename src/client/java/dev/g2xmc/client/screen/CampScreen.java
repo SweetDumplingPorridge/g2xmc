@@ -13,12 +13,12 @@ import org.lwjgl.glfw.GLFW;
 /** Public camp facility purchase screen. All purchases are server-owned. */
 public final class CampScreen extends AbstractContainerScreen<CampMenu> {
 	private static final int PANEL_W = 288;
-	private static final int PANEL_H = 170;
-	private static final int ROW_X = 14;
-	private static final int ROW_Y = 44;
-	private static final int ROW_H = 28;
-	private static final int ROW_GAP = 6;
-	private static final int ROW_W = PANEL_W - ROW_X * 2;
+	private static final int PANEL_H = 194;
+	private static final int ROW_X = 8, ROW_Y = 44, ROW_H = 23, ROW_GAP = 3;
+	private int catalogWidth() { return Math.min(440, width - 12); }
+	private int catalogX() { return (width - catalogWidth()) / 2; }
+	private int rowWidth() { return (catalogWidth() - 2 * ROW_X - 6) / 2; }
+	private int rowX(int i) { return catalogX() + ROW_X + i / 5 * (rowWidth() + 6); }
 
 	private static final int INK = 0xFFF4EFE5;
 	private static final int SUB = 0xFFBAC4C4;
@@ -56,17 +56,17 @@ public final class CampScreen extends AbstractContainerScreen<CampMenu> {
 	}
 
 	private int rowY(int index) {
-		return panelY() + ROW_Y + index * (ROW_H + ROW_GAP);
+		return panelY() + ROW_Y + index % 5 * (ROW_H + ROW_GAP);
 	}
 
 	private int rowAt(double mouseX, double mouseY) {
 		if (!fitsPanel()) {
 			return -1;
 		}
-		int x = panelX() + ROW_X;
 		for (int i = 0; i < CampMenu.FACILITY_COUNT; i++) {
+			int x = rowX(i);
 			int y = rowY(i);
-			if (mouseX >= x && mouseX < x + ROW_W
+			if (mouseX >= x && mouseX < x + rowWidth()
 					&& mouseY >= y && mouseY < y + ROW_H) {
 				return i;
 			}
@@ -153,24 +153,25 @@ public final class CampScreen extends AbstractContainerScreen<CampMenu> {
 			drawTravel(g, px, py, mouseX, mouseY);
 			return;
 		}
-		StationArt.panel(g, px, py, PANEL_W, PANEL_H, FACE);
+		px = catalogX();
+		StationArt.panel(g, px, py, catalogWidth(), PANEL_H, FACE);
 		g.fill(px, py, px + 3, py + 14, AMBER);
-		g.fill(px + 10, py + 19, px + PANEL_W - 10, py + 20, TRACK);
+		g.fill(px + 10, py + 19, px + catalogWidth() - 10, py + 20, TRACK);
 		g.text(font, title, px + 10, py + 6, INK, false);
-		StationArt.button(g, font, "设为重生点", px + 190, py + 2, 88, 18,
-				StationArt.over(mouseX, mouseY, px + 190, py + 2, 88, 18), menu.responseCode() == CampMenu.SPAWN_SET);
-		g.text(font, Component.literal("设施授权：首次免费，后续按世界价格扣信用点"),
+		StationArt.button(g, font, "设为重生点", px + catalogWidth() - 98, py + 2, 88, 18,
+				StationArt.over(mouseX, mouseY, px + catalogWidth() - 98, py + 2, 88, 18), menu.responseCode() == CampMenu.SPAWN_SET);
+		g.text(font, Component.literal("设施许可    /    同类首次免费，其他营地单独授权"),
 				px + 10, py + 25, SUB, false);
 
 		int hover = rowAt(mouseX, mouseY);
 		for (int i = 0; i < CampMenu.FACILITY_COUNT; i++) {
-			int x = px + ROW_X;
+			int x = rowX(i);
 			int y = rowY(i);
 			boolean enabled = buyable(i);
 			boolean confirming = confirmingFacility == i;
 			int border = confirming ? AMBER : (enabled && hover == i ? INK : TRACK);
-			g.fill(x, y, x + ROW_W, y + ROW_H, border);
-			g.fill(x + 1, y + 1, x + ROW_W - 1, y + ROW_H - 1,
+			g.fill(x, y, x + rowWidth(), y + ROW_H, border);
+			g.fill(x + 1, y + 1, x + rowWidth() - 1, y + ROW_H - 1,
 					enabled ? BUTTON : FACE);
 
 			String name = menu.facilityName(i);
@@ -179,14 +180,15 @@ public final class CampScreen extends AbstractContainerScreen<CampMenu> {
 			int priceColor = menu.owned(i) ? MINT
 					: !menu.available(i) ? DISABLED
 					: confirming || enabled ? AMBER : DISABLED;
-			g.text(font, Component.literal(name), x + 8, y + 10, nameColor, false);
-			g.text(font, Component.literal(price),
-					x + ROW_W - 8 - font.width(price), y + 10, priceColor, false);
+			int costWidth = Math.min(rowWidth() / 2, font.width(price));
+			g.fill(x + 2, y + 3, x + 4, y + ROW_H - 3, priceColor);
+			StationArt.label(g, font, name, x + 8, y + 7, rowWidth() - 18 - costWidth, nameColor);
+			StationArt.label(g, font, price, x + rowWidth() - 6 - costWidth, y + 7, costWidth, priceColor);
 		}
 
 		Component status = statusText();
 		int statusColor = confirmingFacility >= 0 ? AMBER : SUB;
-		g.text(font, status, px + ROW_X, py + 151, statusColor, false);
+		StationArt.label(g, font, status.getString(), px + ROW_X, py + 176, catalogWidth() - 16, statusColor);
 	}
 
 	@Override
@@ -218,7 +220,7 @@ public final class CampScreen extends AbstractContainerScreen<CampMenu> {
 			}
 			return true;
 		}
-		if (StationArt.over(event.x(), event.y(), x + 190, y + 2, 88, 18)) {
+		if (StationArt.over(event.x(), event.y(), catalogX() + catalogWidth() - 98, y + 2, 88, 18)) {
 			confirmingFacility = -1;
 			if (!doubleClick && !pending && minecraft.gameMode != null) {
 				minecraft.gameMode.handleInventoryButtonClick(menu.containerId, CampMenu.SET_SPAWN);

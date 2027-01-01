@@ -25,7 +25,20 @@ public final class MotionView {
 		view.garden.removeIf(v -> now < v.start || now >= v.start + v.ticks);
 		return view.garden;
 	}
-	private Pulse fire, reload, roll, slide, vault, intro, melee, sight, guardRelease;
+	private Pulse fire, reload, roll, slide, vault, intro, melee, sight, guardRelease, draw, cleaveEnd;
+	private int impact;
+	private boolean linked;
+
+	// Every return to a held weapon uses the same visual entry, including timed
+	// recoveries. A later action may supersede it, never a periodic HUD snapshot.
+	private void enterWeapon(long start, int duration, boolean skip) {
+		draw = skip || weapon.isEmpty() ? null : new Pulse(start, Math.max(1, duration));
+	}
+
+	private void cancelAttack() {
+		melee = cleaveEnd = guardRelease = null;
+		strike = "";
+	}
 	private Vec3 vaultPrevious, vaultCurrent;
 	private String strike = "";
 	private int combo;
@@ -45,13 +58,22 @@ public final class MotionView {
 
 	public record Frame(String weapon, float kick, float reload, float roll, float slide, float vault,
 			boolean spinning, float spin, float dashYaw, float intro, float guardPhase, float aim, float rack,
-			float reloadProgress, String strike, float swing, int combo, boolean leftShot, String scene, float age, int sceneTicks, ClientAim.Frame muzzle) {
+			float reloadProgress, String strike, float swing, int combo, boolean linked, float draw, float cleaveEnd, boolean leftShot, String scene, float age, int sceneTicks, ClientAim.Frame muzzle) {
+		public boolean cleaving() { return MotionCuePayload.CLEAVE.equals(scene) || cleaveEnd < 1; }
+		public float overhead() {
+			if (cleaveEnd < 1) return 0;
+			return ease(castPhase() / .4f) * (1 - ease((castPhase() - .86f) / .14f));
+		}
+		public float drawBlade() {
+			return linked || strike.isEmpty() ? 0 : 1 - ease(swing / .30f);
+		}
 		public float pump() {
 			if (!"shotgun".equals(weapon) || kick <= 0) return 0;
 			return (float) Math.sin(Math.PI * Math.clamp((1 - Math.sqrt(kick) - .2) / .8, 0, 1));
 		}
 		public boolean plant() { return MotionCuePayload.PLANT.equals(strike); }
 		public float windup() {
+			if (linked) return 0;
 			float t = Math.clamp(swing / .30f, 0f, 1f);
 			return t * t * (3 - 2 * t) * (1 - cut());
 		}
@@ -110,7 +132,7 @@ public final class MotionView {
 		public String heldModel() {
 			if (vault < 1 || jab() || plant()) return "";
 			if (guard()) return "";
-			if (counter()) return "sword";
+			if (counter() || cleaving()) return "sword";
 			if (suit()) return "exosuit";
 			if (weapon.equals("light_pistol_open") && rack > 0 && reloadProgress > .91f) return "light_pistol";
 			if (sweep() || finishing()) return "revolve";
@@ -138,7 +160,8 @@ public final class MotionView {
 		var player = Minecraft.getInstance().player;
 		if (player == null || !ClientCombat.isActive() || !player.isAlive() || player.isSpectator()) return false;
 		var view = VIEWS.get(player.getId());
-		return view != null && (view.casting || progress(view.guardRelease, player.level().getGameTime()) < 1);
+		return view != null && (view.casting || progress(view.guardRelease, player.level().getGameTime()) < 1
+				|| progress(view.cleaveEnd, player.level().getGameTime()) < 1);
 	}
 
 	public static void accept(MotionCuePayload cue) {
@@ -161,7 +184,14 @@ public final class MotionView {
 			default -> true;
 		}) view.guardRelease = null;
 		switch (cue.action()) {
+			case MotionCuePayload.DRAW -> {
+				view.cancelAttack();
+				view.fire = view.reload = null;
+				view.enterWeapon(now, cue.ticks(), cue.ticks() == 0);
+			}
 			case MotionCuePayload.FIRE, MotionCuePayload.HIGH_SPEED_PHOTO -> {
+				view.cancelAttack();
+				view.draw = null;
 				view.reload = null;
 				view.fire = new Pulse(now, "shotgun".equals(view.weapon) ? 12 : 6);
 				var shot = ClientAim.consumeShot(cue.entityId());
@@ -176,11 +206,17 @@ public final class MotionView {
 				view.garden.add(new Vine(cue.center(), now, cue.ticks()));
 			}
 			case MotionCuePayload.WITHER -> view.garden.clear();
-			case MotionCuePayload.RES_ESCAPE, MotionCuePayload.RES_ROCKET,
+			case MotionCuePayload.CLEAVE, MotionCuePayload.RES_ESCAPE, MotionCuePayload.RES_ROCKET,
 					MotionCuePayload.GUARD, MotionCuePayload.CAST, MotionCuePayload.PHOTO_POSE, MotionCuePayload.WIND, MotionCuePayload.TEN_INTRO, MotionCuePayload.CAST_END,
 					MotionCuePayload.TEN_SWEEP, MotionCuePayload.TEN_FINISH, MotionCuePayload.TEN_BOOST,
 					MotionCuePayload.CHARGE, MotionCuePayload.BEAM,
 					MotionCuePayload.RECOVER, MotionCuePayload.EXO -> {
+				view.cancelAttack();
+				boolean end = MotionCuePayload.CAST_END.equals(cue.action());
+				boolean boost = MotionCuePayload.TEN_BOOST.equals(cue.action());
+				view.enterWeapon(now + (end ? cue.ticks() : 0), 6, !end && !boost);
+				if (end && MotionCuePayload.CLEAVE.equals(view.scene) && cue.ticks() > 0)
+					view.cleaveEnd = action;
 				boolean startBeam = MotionCuePayload.BEAM.equals(cue.action()) && !cue.action().equals(view.scene);
 				if (MotionCuePayload.GUARD.equals(view.scene) && MotionCuePayload.CAST_END.equals(cue.action())
 						&& cue.ticks() > 0) view.guardRelease = action;
@@ -203,17 +239,24 @@ public final class MotionView {
 				view.sight = action;
 			}
 			case MotionCuePayload.RELOAD, MotionCuePayload.EMPTY_RELOAD -> {
+				view.cancelAttack();
+				view.draw = null;
 				view.emptyReload = MotionCuePayload.EMPTY_RELOAD.equals(cue.action());
 				view.reload = action;
 			}
 			case MotionCuePayload.PLANT, MotionCuePayload.JAB, MotionCuePayload.ELBOW, MotionCuePayload.SWORD,
 					MotionCuePayload.TRIDENT, MotionCuePayload.MELEE, MotionCuePayload.GUN_KATA -> {
-				view.combo = view.melee != null && view.strike.equals(cue.action())
-						&& now - view.melee.start() <= view.melee.ticks() + 11 ? (view.combo + 1) % (cue.action().equals(MotionCuePayload.JAB) ? 2 : 3) : 0;
+				view.linked = cue.linked();
+				view.cleaveEnd = null;
+				view.combo = cue.linked() ? (view.combo + 1) % (cue.action().equals(MotionCuePayload.JAB) ? 2 : 3) : 0;
+				view.impact = cue.impact();
+				view.enterWeapon(now + cue.ticks(), 5, false);
 				view.melee = action;
 				view.strike = cue.action();
 			}
 			case MotionCuePayload.VAULT -> {
+				view.cancelAttack();
+				view.enterWeapon(now + cue.ticks(), 5, false);
 				view.vault = cue.ticks() > 0 ? action : null;
 				var player = Minecraft.getInstance().player;
 				if (player != null && player.getId() == cue.entityId()) {
@@ -279,12 +322,20 @@ public final class MotionView {
 		float rack = view.emptyReload && !"camera".equals(view.weapon) && !"revolve".equals(view.weapon)
 				? Math.clamp(Math.min((r - .67f) / .13f, (1 - r) / .085f), 0f, 1f) : 0;
 		float swing = progress(view.melee, time);
+		if (swing < 1) {
+			float age = Math.max(0, (float)(time - view.melee.start()));
+			// Align the contact pose with the actual server impact for both entries.
+			float lead = view.linked ? .29f : 0;
+			swing = age < view.impact ? lead + (.45f - lead) * age / view.impact
+					: .45f + .55f * (age - view.impact) / Math.max(1, view.melee.ticks() - view.impact);
+		}
+		float draw = view.draw == null || time < view.draw.start() ? 0 : 1 - Frame.ease(progress(view.draw, time));
 		float slide = progress(view.slide, time);
 		return new Frame(view.weapon, kick * kick, reload, progress(view.roll, time),
 				Math.min(1, Math.min(slide, 1 - slide) * 6), progress(view.vault, time), view.spinning,
 				view.spinning ? (float) ((time - view.spinStart) * 120) : 0,
 				view.dashYaw, progress(view.intro, time), progress(view.guardRelease, time), view.aimAt(time) * (1 - reload),
-				rack, r, swing < 1 ? view.strike : "", swing, view.combo, view.leftShot,
+				rack, r, swing < 1 ? view.strike : "", swing, view.combo, view.linked, draw, progress(view.cleaveEnd, time), view.leftShot,
 				view.scene, (float) (time - view.spinStart), view.sceneTicks,
 				view.casting || MotionCuePayload.EXO.equals(view.scene) || MotionCuePayload.TEN_BOOST.equals(view.scene)
 						|| swing < 1 ? null : ClientAim.frame(id, view.weapon, partial));

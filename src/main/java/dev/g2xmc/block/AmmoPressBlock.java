@@ -53,7 +53,12 @@ import net.minecraft.world.phys.BlockHitResult;
  * <p>The transaction is all-or-nothing: when the reserve is already full or the
  * balance cannot pay, nothing is spent.
  */
-public class AmmoPressBlock extends StationBlock {
+public class AmmoPressBlock extends StationBlock implements net.minecraft.world.level.block.EntityBlock {
+	@Override
+	public DisassemblyMachineBlockEntity newBlockEntity(BlockPos pos, BlockState state) {
+		return new DisassemblyMachineBlockEntity(pos, state);
+	}
+
 	public AmmoPressBlock(Properties properties) {
 		super(properties, Block.box(0, 0, 1, 16, 16, 15));
 	}
@@ -95,7 +100,7 @@ public class AmmoPressBlock extends StationBlock {
 		if (!(level instanceof ServerLevel serverLevel) || !pos.closerToCenterThan(player.position(), 8.0)
 				|| !serverLevel.getBlockState(pos).is(this)
 				|| !FacilityBindings.bind(serverLevel, pos, Facility.AMMO_RECYCLING_STATION)) {
-			serverPlayer.sendOverlayMessage(Component.literal("请在附近的通讯台激活弹药回收台信道"));
+			serverPlayer.sendOverlayMessage(Component.literal("请在附近的通讯台激活弹药工坊信道"));
 			return InteractionResult.FAIL;
 		}
 		if (upgradeClick) {

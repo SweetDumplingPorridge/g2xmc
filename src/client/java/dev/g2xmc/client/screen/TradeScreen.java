@@ -5,6 +5,8 @@ import dev.g2xmc.block.TradeMenu;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.client.input.KeyEvent;
+import org.lwjgl.glfw.GLFW;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
@@ -91,11 +93,14 @@ public final class TradeScreen extends AbstractContainerScreen<TradeMenu> {
 		String currency = sale() ? "信用点" : "弹药原料";
 		String from = switch (menu.kind()) {
 			case SALE -> "狸猫市场   /   出售背包物品";
-			case PRESS -> "弹药铸造机   /   回收物品";
+			case PRESS -> "弹药工坊   /   回收物品";
 			case PACK -> "拆解机   /   随身背包";
 			case MACHINE -> "拆解机   /   机内物品";
 		};
-		title(g, font, sale() ? "MARKET    /    SELL" : "WORKSHOP    /    RECYCLE", from, x, y, grid());
+		if (menu.kind() == TradeMenu.Kind.PRESS) {
+			workshopTabs(g, font, x, y, grid() - 48, true, mx, my);
+			button(g, font, "机内", x + grid() - 45, y, 45, 20, over(mx,my,x+grid()-45,y,45,20), waiting == 0);
+		} else title(g, font, sale() ? "MARKET    /    SELL" : "WORKSHOP    /    RECYCLE", from, x, y, grid());
 		label(g, font, currency, split, y, right, MUTED);
 		label(g, font, Long.toString(menu.balance()), split, y + 12, right, INK);
 		panel(g, x, y + 29, grid(), 150, PANEL);
@@ -152,6 +157,14 @@ public final class TradeScreen extends AbstractContainerScreen<TradeMenu> {
 
 	@Override protected void containerTick() { if (waiting > 0) waiting--; }
 
+	@Override public boolean keyPressed(KeyEvent e) {
+		if (menu.kind() == TradeMenu.Kind.PRESS && waiting == 0 && e.key() == GLFW.GLFW_KEY_A && minecraft.gameMode != null) {
+			minecraft.gameMode.handleInventoryButtonClick(menu.containerId, 0);
+			return true;
+		}
+		return super.keyPressed(e);
+	}
+
 	@Override public boolean mouseClicked(MouseButtonEvent e, boolean twice) {
 		if (waiting > 0 || revision != menu.revision() || revision == 0) return true;
 		double mx = e.x(), my = e.y();
@@ -162,6 +175,10 @@ public final class TradeScreen extends AbstractContainerScreen<TradeMenu> {
 			return true;
 		}
 		if (e.button() != 0 || twice) return true;
+		if (menu.kind() == TradeMenu.Kind.PRESS && minecraft.gameMode != null) {
+			if (over(mx,my,x,y(),(grid()-48)/2,20)) minecraft.gameMode.handleInventoryButtonClick(menu.containerId, 0);
+			if (over(mx,my,x+grid()-45,y(),45,20)) minecraft.gameMode.handleInventoryButtonClick(menu.containerId, TradeMenu.STORED);
+		}
 		if (over(mx,my,x,y,42,21) && minecraft.gameMode != null) minecraft.gameMode.handleInventoryButtonClick(menu.containerId, 0);
 		if (over(mx,my,split - 47,y,42,21)) clear();
 		if (over(mx,my,x + 46,y,grid() - 92,21)) {

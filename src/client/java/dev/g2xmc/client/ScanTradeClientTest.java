@@ -35,6 +35,7 @@ final class ScanTradeClientTest {
 	}
 
 	static void run(ClientGameTestContext c) {
+		InfectedGeometryTest.check();
 		try (var world = c.worldBuilder().adjustSettings(settings -> {
 			settings.setGameMode(WorldCreationUiState.SelectedGameMode.SURVIVAL);
 			settings.setAllowCommands(false);
@@ -48,6 +49,9 @@ final class ScanTradeClientTest {
 			var server = world.getServer();
 			var marker = server.computeOnServer(game -> {
 				var p = game.getPlayerList().getPlayers().getFirst();
+				// A live marker can spawn archers while the order screen is open.
+				p.setInvulnerable(true);
+				Profiles.get(p).current().talents.put("special_014", 1);
 				var pos = p.blockPosition().south(5).above();
 				p.level().setBlockAndUpdate(pos, G2Blocks.MARKER.defaultBlockState());
 				p.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.IRON_HELMET));
@@ -82,6 +86,27 @@ final class ScanTradeClientTest {
 				if (text.stream().noneMatch(s -> s.contains("25 / 件") && s.contains("125 信用点"))
 						|| text.stream().noneMatch(s -> s.contains("75 / 件") && s.contains("375 弹药原料")))
 					throw new AssertionError("price tooltip missing " + text);
+			});
+			// Ctrl deposits into the open extension and Shift exchanges directly with the worn helmet.
+			c.waitFor(m -> ((dev.g2xmc.equipment.GearMenu)m.player.containerMenu).extra.capacity() >= 4, 40);
+			modifiedClick(c, 422, 206, GLFW.GLFW_MOD_CONTROL);
+			c.waitFor(m -> ((dev.g2xmc.equipment.GearMenu)m.player.containerMenu).extra.stack(0).is(Items.IRON_HELMET), 50);
+			c.takeScreenshot("pack-extension");
+			modifiedClick(c, 599, 187, GLFW.GLFW_MOD_SHIFT);
+			c.waitFor(m -> ((dev.g2xmc.equipment.GearMenu)m.player.containerMenu).extra.stack(0).is(Items.DIAMOND_HELMET), 50);
+			modifiedClick(c, 599, 187, GLFW.GLFW_MOD_SHIFT);
+			c.waitFor(m -> ((dev.g2xmc.equipment.GearMenu)m.player.containerMenu).extra.stack(0).is(Items.IRON_HELMET), 50);
+			modifiedClick(c, 599, 187, 0);
+			server.runOnServer(game -> {
+				var p = game.getPlayerList().getPlayers().getFirst();
+				var inventory = p.getInventory();
+				if (!dev.g2xmc.player.BackpackStorage.of(p).isEmpty() || !p.getItemBySlot(EquipmentSlot.HEAD).is(Items.DIAMOND_HELMET))
+					throw new AssertionError("extension exchange");
+				for (int i=0; i<36; i++) if (inventory.getItem(i).is(Items.IRON_HELMET) && i!=10) {
+					inventory.setItem(10, inventory.getItem(i));
+					inventory.setItem(i, ItemStack.EMPTY);
+					break;
+				}
 			});
 			keys.setCursorPos(804, 410);
 			c.waitTicks(2);
@@ -168,6 +193,7 @@ final class ScanTradeClientTest {
 			c.waitForScreen(null);
 			keys.pressKey(GLFW.GLFW_KEY_X);
 			c.waitFor(m -> ClientCombat.isActive(), 80);
+			c.waitFor(m -> MotionView.frame(m.player.getId(), 0).draw() > 0, 10);
 			// The first combat tick deliberately clears keys held on entry.
 			c.waitTicks(5);
 			keys.pressKey(GLFW.GLFW_KEY_I);
@@ -181,9 +207,108 @@ final class ScanTradeClientTest {
 				return p.getItemBySlot(EquipmentSlot.HEAD).is(Items.IRON_HELMET)
 						&& p.getInventory().getItem(10).is(Items.DIAMOND_HELMET);
 			}, 60);
+			modifiedClick(c, 338, 76, GLFW.GLFW_MOD_CONTROL);
+			c.waitFor(m -> ((dev.g2xmc.combat.CombatBackpackMenu)m.player.containerMenu).extra.stack(0).is(Items.DIAMOND_HELMET), 50);
 			c.takeScreenshot("scan-combat-pack");
+			modifiedClick(c, 336, 243, GLFW.GLFW_MOD_SHIFT);
+			c.waitFor(m -> ((dev.g2xmc.combat.CombatBackpackMenu)m.player.containerMenu).worn(4).is(Items.DIAMOND_HELMET), 50);
 			keys.pressKey(GLFW.GLFW_KEY_ESCAPE);
 			c.waitForScreen(null);
+
+			// A wall clips just the right shoulder. The centre ray remains completely free.
+			server.runOnServer(game -> {
+				var p = game.getPlayerList().getPlayers().getFirst();
+				var base = new BlockPos(0, 201, 0);
+				for (int dx = -2; dx <= 2; dx++)
+					for (int dz = -4; dz <= 1; dz++)
+						game.overworld().setBlockAndUpdate(base.offset(dx, -1, dz),
+								net.minecraft.world.level.block.Blocks.STONE.defaultBlockState());
+				for (int dy = 0; dy <= 2; dy++)
+					for (int dz = -4; dz <= 0; dz++)
+						game.overworld().setBlockAndUpdate(base.offset(-1, dy, dz),
+								net.minecraft.world.level.block.Blocks.STONE.defaultBlockState());
+				p.teleportTo(.5, 201, .5);
+				p.setInvulnerable(false);
+			});
+			c.waitFor(m -> m.player.getY() > 200 && m.player.onGround(), 80);
+			keys.lookAt(0, 0);
+			keys.pressKey(GLFW.GLFW_KEY_Z);
+			c.waitFor(m -> m.gameRenderer.mainCamera().isDetached(), 60);
+			c.waitTicks(24);
+			var anchor = c.computeOnClient(m -> m.gameRenderer.mainCamera().position());
+			double drift = 0, nearest = anchor.z;
+			for (int i = 0; i < 24; i++) {
+				c.waitTicks(1);
+				var pos = c.computeOnClient(m -> m.gameRenderer.mainCamera().position());
+				nearest = Math.max(nearest, pos.z);
+				if (pos.x < .14) throw new AssertionError("stationary camera clipped wall or collapsed " + pos);
+				drift = Math.max(drift, anchor.distanceTo(pos));
+			}
+			keys.holdKey(GLFW.GLFW_KEY_F);
+			long first;
+			long next;
+			try {
+				c.waitTicks(4);
+				first = server.computeOnServer(game -> game.overworld().getGameTime()
+						+ dev.g2xmc.combat.QuickMelee.remaining(game.getPlayerList().getPlayers().getFirst(), game.overworld().getGameTime()));
+				c.waitFor(m -> {
+					var f = MotionView.frame(m.player.getId(), 0);
+					return !f.strike().isEmpty() && f.linked() && f.windup() == 0;
+				}, 28);
+				c.waitTicks(6);
+				next = 0;
+				for (int i = 0; i < 10; i++) {
+					c.waitTicks(1);
+					next = Math.max(next, server.computeOnServer(game -> dev.g2xmc.combat.QuickMelee.remaining(
+							game.getPlayerList().getPlayers().getFirst(), game.overworld().getGameTime())));
+				}
+			} finally {
+				keys.releaseKey(GLFW.GLFW_KEY_F);
+			}
+			c.waitTicks(30);
+			long after = server.computeOnServer(game -> dev.g2xmc.combat.QuickMelee.remaining(
+					game.getPlayerList().getPlayers().getFirst(), game.overworld().getGameTime()));
+			if (drift > .015 || nearest > -2 || next <= 0 || after != 0)
+				throw new AssertionError("wall drift " + drift + ", held F first deadline " + first
+						+ ", later cooldown " + next + ", released " + after);
+			for (boolean ultimate : new boolean[]{false, true}) {
+				server.runOnServer(game -> {
+					var p = game.getPlayerList().getPlayers().getFirst();
+					Profiles.get(p).active = "mmj";
+					if (!dev.g2xmc.skill.MmjKit.cast(p, ultimate)) throw new AssertionError("sword skill setup");
+				});
+				c.waitFor(m -> {
+					var f = MotionView.frame(m.player.getId(), 0);
+					return ultimate ? f.cleaving() : f.guard();
+				}, 50);
+				if (!ultimate) server.runOnServer(game -> {
+					if (!dev.g2xmc.skill.MmjKit.cast(game.getPlayerList().getPlayers().getFirst(), false))
+						throw new AssertionError("release guard");
+				});
+				keys.holdKey(GLFW.GLFW_KEY_F);
+				try {
+					c.waitFor(m -> {
+						var f = MotionView.frame(m.player.getId(), 0);
+						if (!f.strike().equals("sword")) return false;
+						if (!f.linked() || f.windup() > 0 || f.counter() || f.cleaving() || f.draw() > 0)
+							throw new AssertionError("sword redrawn after ultimate=" + ultimate + " " + f);
+						return true;
+					}, 130);
+					c.takeScreenshot(ultimate ? "cleave-link" : "counter-link");
+				} finally {
+					keys.releaseKey(GLFW.GLFW_KEY_F);
+				}
+				c.waitTicks(45);
+			}
 		}
+	}
+
+	private static void modifiedClick(ClientGameTestContext c, int x, int y, int mods) {
+		c.runOnClient(m -> {
+			var e = new MouseButtonEvent(x, y, new MouseButtonInfo(GLFW.GLFW_MOUSE_BUTTON_LEFT, mods));
+			m.gui.screen().mouseClicked(e, false);
+			m.gui.screen().mouseReleased(e);
+		});
+		c.waitTicks(4);
 	}
 }

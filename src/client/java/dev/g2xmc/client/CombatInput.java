@@ -232,16 +232,15 @@ public final class CombatInput {
 				}
 				continue;
 			}
-			if (!first && action == Action.MELEE && key.isDown() && "res".equals(ClientProfile.active())
-					&& ClientCombat.weaponVisual(slot) == null) {
-				send(CombatActionPayload.MELEE, 0);
+			if (action == Action.MELEE) {
+				if (first || key.isDown()) send(CombatActionPayload.MELEE, first ? 0 : 1);
+				continue;
 			}
 			if (!first) continue;
 			switch (action) {
 				case PRIMARY, SECONDARY, SIDEARM -> send(CombatActionPayload.SELECT,
 						CombatBindings.selectSlot(action == Action.PRIMARY ? 1 : action == Action.SECONDARY ? 2 : 3));
 				case RELOAD -> { if (slot >= 0) send(CombatActionPayload.RELOAD, slot); }
-				case MELEE -> send(CombatActionPayload.MELEE, 0);
 				case ROLL -> dodgePending = true;
 				case HOLSTER -> send(CombatActionPayload.HOLSTER, 0);
 				case SKILL, ULTIMATE -> {

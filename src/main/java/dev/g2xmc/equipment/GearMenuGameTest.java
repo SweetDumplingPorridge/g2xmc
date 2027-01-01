@@ -1103,4 +1103,35 @@ public final class GearMenuGameTest {
 		}
 		helper.succeed();
 	}
+
+	@GameTest(maxTicks = 100)
+	public void expansionAndArmorExchangeUseTheSameWindow(GameTestHelper helper) {
+		var p = joinPlayer(helper, "InlinePack");
+		try {
+			var def = dev.g2xmc.data.GameplayData.items().get(60);
+			var capacity = GearFactory.create(60, 1L);
+			var vanilla = GearSlots.vanilla(def);
+			if (vanilla != null) p.setItemSlot(vanilla, capacity);
+			else helper.assertTrue(GearSlots.replace(p, GearSlots.custom(def), capacity), "equip storage bonus");
+			var menu = open(helper, p);
+			var worn = marked(helper, new ItemStack(Items.IRON_HELMET), "prior", 2);
+			var spare = marked(helper, new ItemStack(Items.IRON_HELMET), "swap", 3);
+			p.setItemSlot(EquipmentSlot.HEAD, worn.copy());
+			p.getInventory().setItem(9, spare.copy());
+			helper.assertTrue(menu.clickMenuButton(p, PackExtension.STORE + 9)
+					&& p.getInventory().getItem(9).isEmpty() && ItemStack.matches(menu.extra.stack(0), spare), "store inline");
+			helper.assertTrue(menu.clickMenuButton(p, PackExtension.EQUIP)
+					&& ItemStack.matches(p.getItemBySlot(EquipmentSlot.HEAD), spare)
+					&& ItemStack.matches(menu.extra.stack(0), worn), "swap metadata without a free inventory slot");
+			if (vanilla != null) p.setItemSlot(vanilla, ItemStack.EMPTY);
+			else GearSlots.replace(p, GearSlots.custom(def), ItemStack.EMPTY);
+			helper.assertTrue(BackpackStorage.capacity(p) == 0 && !menu.clickMenuButton(p, PackExtension.EQUIP)
+					&& menu.clickMenuButton(p, PackExtension.TAKE) && !menu.clickMenuButton(p, PackExtension.TAKE)
+					&& p.containerMenu == menu && BackpackStorage.of(p).isEmpty()
+					&& ItemStack.matches(backpackStack(p, Items.IRON_HELMET), worn), "overflow only withdraws once");
+		} finally {
+			leave(helper, p);
+		}
+		helper.succeed();
+	}
 }

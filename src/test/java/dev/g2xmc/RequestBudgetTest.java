@@ -189,4 +189,13 @@ class RequestBudgetTest {
 			if (tick % 5 == 4) assertTrue(RequestBudget.tryConsume(id,tick,RequestBudget.Channel.CONTROL));
 		}
 	}
+
+	@Test void holdingMeleeDoesNotBlockWeaponSwitches() {
+		var id = java.util.UUID.randomUUID();
+		var melee = new dev.g2xmc.net.CombatActionPayload(dev.g2xmc.net.CombatActionPayload.MELEE, 0);
+		for (int tick = 0; tick < 40; tick++) {
+			assertTrue(RequestBudget.tryConsume(id, tick, melee.channel()));
+			if (tick % 5 == 4) assertTrue(RequestBudget.tryConsume(id, tick, RequestBudget.Channel.CONTROL));
+		}
+	}
 }

@@ -60,7 +60,9 @@ public final class RequestBudget {
 		FIRE,
 		/** Camera interpolation can change shoulder distance every tick. Never starve ADS or shots. */
 		SHOULDER,
-		/** Reload, aim toggle, weapon swap, slot select, melee. */
+		/** A held melee input may arrive once per tick. The server controls the actual strike. */
+		MELEE,
+		/** Reload, aim toggle, weapon swap, slot select. */
 		CONTROL,
 		/** Roll / slide. */
 		DODGE,
@@ -108,6 +110,7 @@ public final class RequestBudget {
 	 */
 	private static final Map<Channel, Integer> PER_WINDOW = Map.ofEntries(
 			Map.entry(Channel.FIRE, 24),
+			Map.entry(Channel.MELEE, 24),
 			Map.entry(Channel.SCAN, 6),
 			Map.entry(Channel.TRADE, 6),
 			Map.entry(Channel.SHOULDER, 24),

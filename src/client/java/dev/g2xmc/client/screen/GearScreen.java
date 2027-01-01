@@ -20,6 +20,10 @@ import net.minecraft.world.entity.player.Inventory;
 /** 12-slot equipment menu screen. Vanilla slot interaction stays enabled. */
 public final class GearScreen extends AbstractContainerScreen<GearMenu> implements RecipeUpdateListener {
 	private final CraftingRecipeBookComponent book;
+	private final ExtraGrid extension;
+	static String slotName(int index) {
+		return Component.translatable(KEY + "slot." + SLOT_KEYS[index]).getString();
+	}
 	private int snapshotRetry;
 	private boolean aidHeld;
 	private boolean draggingAid;
@@ -41,6 +45,7 @@ public final class GearScreen extends AbstractContainerScreen<GearMenu> implemen
 
 	public GearScreen(GearMenu menu, Inventory inventory, Component title) {
 		super(menu, inventory, title, GearMenu.PANEL_W, GearMenu.PANEL_H);
+		extension = new ExtraGrid(menu.extra);
 		book = menu.field() ? null : new CraftingRecipeBookComponent(menu);
 	}
 
@@ -115,8 +120,26 @@ public final class GearScreen extends AbstractContainerScreen<GearMenu> implemen
 		return aidHeld || (recipes() ? book.mouseDragged(event, dx, dy) : super.mouseDragged(event, dx, dy));
 	}
 
-	private boolean tabAt(double x, double y) {
-		return StationArt.over(x, y, leftPos + 216, topPos + 4, 88, 17);
+	private void layoutPack() {
+		leftPos = (width - imageWidth) / 2;
+		topPos = (height - imageHeight) / 2;
+		if (menu.extra.extent() == 0 || width >= imageWidth + 194) {
+			if (menu.extra.extent() != 0) leftPos = Math.min(leftPos, width - imageWidth - 192);
+			extension.fit(leftPos + imageWidth + 96, topPos + 28, 184, 170);
+		} else {
+			int room = Math.min(138, height - imageHeight - 4);
+			topPos = Math.max(1, (height - imageHeight - room - 2) / 2);
+			extension.fit(width / 2, topPos + imageHeight + 2, 184, room);
+		}
+	}
+
+	@Override public boolean mouseScrolled(double mx, double my, double dx, double dy) {
+		return !recipes() && extension.scroll(mx, my, dy) || super.mouseScrolled(mx, my, dx, dy);
+	}
+
+	private void moveButton(int button) {
+		if (minecraft.gameMode != null && menu.getCarried().isEmpty())
+			minecraft.gameMode.handleInventoryButtonClick(menu.containerId, button);
 	}
 
 	@Override
@@ -149,20 +172,22 @@ public final class GearScreen extends AbstractContainerScreen<GearMenu> implemen
 			}
 			return true;
 		}
-		if (event.button() == 0 && tabAt(event.x(), event.y())) {
-			if (minecraft.gameMode != null && menu.getCarried().isEmpty()) {
-				if (field()) {
-					onClose();
-					CombatBackpackInput.open(minecraft);
-				} else minecraft.gameMode.handleInventoryButtonClick(menu.containerId, GearMenu.OPEN_STORAGE);
+		if (extension.click(event, id -> { if (!twice) moveButton(id); })) return true;
+		if (event.button() == 0 && event.hasControlDown() && menu.extra.capacity() > 0) {
+			for (int i = GearMenu.PLAYER_START; i < GearMenu.PLAYER_END; i++) {
+				var source = menu.getSlot(i);
+				if (StationArt.over(event.x(), event.y(), leftPos + source.x, topPos + source.y, 16, 16)) {
+					if (!twice) moveButton(dev.g2xmc.equipment.PackExtension.STORE + source.getContainerSlot());
+					return true;
+				}
 			}
-			return true;
 		}
 		return super.mouseClicked(event, twice);
 	}
 
 	@Override
 	public void extractRenderState(GuiGraphicsExtractor g, int mx, int my, float delta) {
+		layoutPack();
 		int x = leftPos, y = topPos;
 		StationArt.backdrop(g, width, height);
 		StationArt.panel(g, x, y, imageWidth, imageHeight, 0xEF151517);
@@ -179,8 +204,8 @@ public final class GearScreen extends AbstractContainerScreen<GearMenu> implemen
 					x + 116, y + 4, 97, 17, StationArt.over(mx, my, x + 116, y + 4, 97, 17), menu.armed());
 		} else StationArt.button(g, font, "扫描  " + SignalCompassClient.target(), x + 116, y + 4, 97, 17,
 				StationArt.over(mx, my, x + 116, y + 4, 97, 17), menu.getCarried().isEmpty());
-		StationArt.button(g, font, Component.translatable(field() ? "menu.g2xmc.combat_backpack" :
-				"menu.g2xmc.extra").getString(), x + 216, y + 4, 88, 17, tabAt(mx, my), true);
+		StationArt.label(g, font, menu.extra.extent() == 0 ? "扩容  +0" : "Ctrl 存入  +" + menu.extra.capacity(),
+				x + 222, y + 9, 82, StationArt.GOLD);
 		g.fill(x + 114, y + 27, x + 115, y + 202, StationArt.LINE);
 		if (minecraft.player != null) {
 			var p = minecraft.player;
@@ -200,6 +225,7 @@ public final class GearScreen extends AbstractContainerScreen<GearMenu> implemen
 		int focus = -1, used = 0, equipped = 0;
 		for (int i = 0; i < menu.slots.size(); i++) {
 			var slot = menu.getSlot(i);
+			if (!slot.isActive()) continue;
 			boolean gear = i < GearMenu.GEAR_SLOTS;
 			boolean over = StationArt.over(mx, my, x + slot.x - 1, y + slot.y - 1, 18, 18);
 			if (gear && over) focus = i;
@@ -207,7 +233,7 @@ public final class GearScreen extends AbstractContainerScreen<GearMenu> implemen
 			int accent = slot.hasItem() ? (gear ? 0xFFE06754 : 0xFF699774) : StationArt.LINE;
 			StationArt.cell(g, x + slot.x, y + slot.y, over ? StationArt.INK : accent);
 		}
-		String hint = focus >= 0 ? Component.translatable(KEY + "slot." + SLOT_KEYS[focus]).getString()
+		String hint = focus >= 0 ? slotName(focus)
 				: "Shift + 点击换装";
 		StationArt.label(g, font, hint, x + 9, y + 199, 102, focus < 0 ? StationArt.MUTED : StationArt.GOLD);
 		if (field()) {
@@ -228,6 +254,7 @@ public final class GearScreen extends AbstractContainerScreen<GearMenu> implemen
 				if (aidAt(mx, my)) g.setTooltipForNextFrame(font, aid, mx, my);
 			}
 		}
+		extension.draw(g, font, mx, my);
 		super.extractRenderState(g, mx, my, delta);
 	}
 }

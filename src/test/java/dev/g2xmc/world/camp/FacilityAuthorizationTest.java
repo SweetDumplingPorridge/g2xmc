@@ -222,9 +222,9 @@ class FacilityAuthorizationTest {
 	}
 
 	@Test
-	void onlyTheFacilitiesInTheFirstLoopExist() {
-		assertEquals(Set.of(EXPEDITION_MEMBER_STATION, WEAPON_VAULT, AMMO_RECYCLING_STATION),
-				Set.of(Facility.values()),
-				"the design scopes the first slice to these three; adding a fourth is a design change");
+	void channelsCoverTheWholeCampAndUseOneAmmoWorkshop() {
+		assertEquals(Set.of("EXPEDITION_MEMBER_STATION", "WEAPON_VAULT", "AMMO_RECYCLING_STATION",
+				"MARKET", "WAREHOUSE", "RESPEC", "WEAPON", "ARMOR", "BOARD", "BEACON"),
+				java.util.Arrays.stream(Facility.values()).map(Enum::name).collect(java.util.stream.Collectors.toSet()));
 	}
 }

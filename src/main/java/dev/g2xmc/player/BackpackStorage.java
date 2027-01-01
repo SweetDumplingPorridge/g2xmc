@@ -205,6 +205,13 @@ public final class BackpackStorage {
 		return copy;
 	}
 
+	/** The server has validated the swap against the previous capacity. Shrinking a bag can leave overflow. */
+	public BackpackStorage withSwap(int index, ItemStack replacement) {
+		var next = new ArrayList<>(slots);
+		next.set(index, replacement);
+		return new BackpackStorage(next);
+	}
+
 	public static MoveResult store(ServerPlayer player, int inventorySlot) {
 		if (player == null || !player.isAlive()) {
 			return new MoveResult(Outcome.NO_PLAYER, 0);

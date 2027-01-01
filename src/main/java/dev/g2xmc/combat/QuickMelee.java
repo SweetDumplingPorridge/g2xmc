@@ -48,7 +48,12 @@ public final class QuickMelee {
 	public static final double STAMINA_COST = 10.0;
 
 	private static final double AYA_KNOCKBACK_BASE = 0.6;
-	private static final Map<UUID, Long> READY_AT = new HashMap<>();
+	private record Recovery(long ready, long stowed, String actor, int slot) {
+		boolean linked(String current, int held, long now) {
+			return now < stowed && current.equals(actor) && held == slot;
+		}
+	}
+	private static final Map<UUID, Recovery> READY_AT = new HashMap<>();
 	private record Strike(long impact, String actor, int slot, boolean passive) {}
 	private static final Map<UUID, Strike> WINDUPS = new HashMap<>();
 
@@ -188,7 +193,9 @@ public final class QuickMelee {
 	 * @return {@code true} when a swing happened (hit or whiff); {@code false}
 	 *         when refused
 	 */
-	public static boolean attack(ServerPlayer player) {
+	public static boolean attack(ServerPlayer player) { return attack(player, false); }
+
+	static boolean attack(ServerPlayer player, boolean repeated) {
 		if (!(player.level() instanceof ServerLevel level)) {
 			return false;
 		}
@@ -202,8 +209,9 @@ public final class QuickMelee {
 		if (Downed.isDowned(player) || CombatResources.isStunned(player)) {
 			return false;
 		}
+		if (MmjKit.charging(player)) return false;
 		if (KitTools.is(player, "mmj") && MmjKit.guarding(player)) {
-			player.sendOverlayMessage(Component.literal("铁壁中无法近战"));
+			if (!repeated) player.sendOverlayMessage(Component.literal("铁壁中无法近战"));
 			return false;
 		}
 
@@ -217,7 +225,7 @@ public final class QuickMelee {
 		if (!free && !CombatResources.spendStamina(player,
 				ServerConfig.current().combat().melee().staminaCost(),
 				dev.g2xmc.talent.TalentModifiers.effect(player, "s13_melee_cost_gain%"))) {
-			player.sendOverlayMessage(Component.literal("耐力不足 — 无法近战"));
+			if (!repeated) player.sendOverlayMessage(Component.literal("耐力不足 — 无法近战"));
 			return false;
 		}
 		String actor = dev.g2xmc.player.Profiles.get(player).active;
@@ -236,10 +244,22 @@ public final class QuickMelee {
 			case MotionCuePayload.SWORD, MotionCuePayload.TRIDENT -> Math.clamp(cooldown + 4, 8, 16);
 			default -> Math.clamp(cooldown + 2, 6, 13);
 		};
+		int slot = WeaponSwap.activeSlot(player);
+		Recovery last = READY_AT.get(player.getUUID());
+		boolean linked = last != null && last.linked(actor, slot, now);
 		int windup = Math.max(1, Math.round(duration * .45f));
-		READY_AT.put(player.getUUID(), now + (motion.equals(MotionCuePayload.GUN_KATA) ? duration : Math.max(cooldown, windup + 2)));
-		WINDUPS.put(player.getUUID(), new Strike(now + windup, actor, WeaponSwap.activeSlot(player), free));
-		MotionCuePayload.send(player, motion, duration);
+		int interval = motion.equals(MotionCuePayload.GUN_KATA) ? duration : Math.max(cooldown, windup + 2);
+		// Only the draw goes away. Keep the impact, follow-through and cost of every hit.
+		if (linked) {
+			int saved = Math.min(windup - 1, Math.max(1, Math.round(duration * .25f)));
+			windup -= saved;
+			duration -= saved;
+			interval = Math.max(windup + 2, interval - saved);
+		}
+		duration = Math.max(duration, interval + 3);
+		READY_AT.put(player.getUUID(), new Recovery(now + interval, now + duration, actor, slot));
+		WINDUPS.put(player.getUUID(), new Strike(now + windup, actor, slot, free));
+		MotionCuePayload.melee(player, motion, duration, windup, linked);
 		return true;
 	}
 
@@ -282,7 +302,8 @@ public final class QuickMelee {
 		if (!KitTools.is(player, "mmj") || !CombatState.isActive(player.getUUID())
 				|| !ActionGate.canActWhileNotStunned(player) || MmjKit.guarding(player)) return;
 		WINDUPS.remove(player.getUUID());
-		MotionCuePayload.send(player, MotionCuePayload.SWORD, 7);
+		swordFinish(player, 7, 4);
+		MotionCuePayload.melee(player, MotionCuePayload.SWORD, 7, 0, true);
 		impact(player, player.level(), true);
 	}
 
@@ -401,7 +422,21 @@ public final class QuickMelee {
 	}
 
 	public static long remaining(ServerPlayer player, long gameTime) {
-		return Math.max(0L, READY_AT.getOrDefault(player.getUUID(), 0L) - gameTime);
+		Recovery recovery = READY_AT.get(player.getUUID());
+		return recovery == null ? 0 : Math.max(0, recovery.ready() - gameTime);
+	}
+
+	/** The end of the strike opens a short continuation window before the blade is sheathed. */
+	public static void swordFinish(ServerPlayer player, int duration, int locked) {
+		long now = player.level().getGameTime();
+		READY_AT.put(player.getUUID(), new Recovery(now + Math.max(locked, remaining(player, now)),
+				now + duration, "mmj", WeaponSwap.activeSlot(player)));
+	}
+
+	public static void interrupt(ServerPlayer player) {
+		var id = player.getUUID();
+		WINDUPS.remove(id);
+		READY_AT.computeIfPresent(id, (key, r) -> new Recovery(r.ready(), 0, "", -1));
 	}
 
 	public static int clear(UUID player) {

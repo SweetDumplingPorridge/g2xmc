@@ -82,6 +82,10 @@ public final class CampMenu extends AbstractContainerMenu {
 	private final ResourceKey<Level> openedDimension;
 	private final long session;
 	private final DataSlot state = addDataSlot(DataSlot.standalone());
+	// Each network DataSlot is a signed short. Keep the three license masks independent.
+	private final DataSlot licensed = addDataSlot(DataSlot.standalone());
+	private final DataSlot free = addDataSlot(DataSlot.standalone());
+	private final DataSlot offered = addDataSlot(DataSlot.standalone());
 	private final DataSlot response = addDataSlot(DataSlot.standalone());
 	private final DataSlot replySerial = addDataSlot(DataSlot.standalone());
 	// ClientboundContainerSetDataPacket sends signed shorts on 26.2.
@@ -153,7 +157,8 @@ public final class CampMenu extends AbstractContainerMenu {
 		CampSavedData.Camp nearest = null;
 		double best = MAX_DISTANCE * MAX_DISTANCE;
 		for (var camp : CampPurchases.data(player.level().getServer()).camps()) {
-			if (!camp.active() || !camp.dimension().equals(player.level().dimension())) continue;
+			if (!camp.active() || !camp.dimension().equals(player.level().dimension())
+					|| !CampPurchases.data(player.level().getServer()).authorized(camp.campId()).contains(Facility.BEACON)) continue;
 			BlockPos terminal = new BlockPos(camp.x(), camp.y(), camp.z());
 			double distance = beacon.distSqr(terminal);
 			if (distance <= best && locationAllowed(player, terminal, camp.campId())
@@ -253,17 +258,15 @@ public final class CampMenu extends AbstractContainerMenu {
 		feeHigh.set((short) (data.standardFee() >>> 16));
 		Set<Facility> owned = data.authorized(campId);
 		Set<Facility> claimed = data.claimed();
+		int ownedMask = 0, freeMask = 0, offerMask = 0;
 		for (int i = 0; i < FACILITIES.length; i++) {
-			if (owned.contains(FACILITIES[i])) {
-				bits |= 1 << (1 + i);
-			}
-			if (!claimed.contains(FACILITIES[i])) {
-				bits |= 1 << (4 + i);
-			}
-			if (CampPurchases.isAvailable(owner, FACILITIES[i])) {
-				bits |= 1 << (7 + i);
-			}
+			if (owned.contains(FACILITIES[i])) ownedMask |= 1 << i;
+			if (!claimed.contains(FACILITIES[i])) freeMask |= 1 << i;
+			if (CampPurchases.isAvailable(owner, FACILITIES[i])) offerMask |= 1 << i;
 		}
+		licensed.set(ownedMask);
+		free.set(freeMask);
+		offered.set(offerMask);
 		state.set(bits);
 		refreshTravel(server, allowed);
 	}
@@ -395,17 +398,17 @@ public final class CampMenu extends AbstractContainerMenu {
 
 	public boolean owned(int facility) {
 		return facility >= 0 && facility < FACILITIES.length
-				&& (state.get() & (1 << (1 + facility))) != 0;
+				&& (licensed.get() & (1 << facility)) != 0;
 	}
 
 	public boolean firstFree(int facility) {
 		return facility >= 0 && facility < FACILITIES.length
-				&& (state.get() & (1 << (4 + facility))) != 0;
+				&& (free.get() & (1 << facility)) != 0;
 	}
 
 	public boolean available(int facility) {
 		return facility >= 0 && facility < FACILITIES.length
-				&& (state.get() & (1 << (7 + facility))) != 0;
+				&& (offered.get() & (1 << facility)) != 0;
 	}
 
 	public long price(int facility) {

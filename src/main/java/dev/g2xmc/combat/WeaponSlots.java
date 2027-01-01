@@ -80,7 +80,7 @@ public final class WeaponSlots {
 			// (security audit SEC-02). See CombatResources#refill(player, boolean).
 			CombatResources.refill(player, false);
 			G2Armor.refill(player, false);
-			// Entering combat equips without a draw; see WeaponSwap#equip.
+			// Equip plays the draw animation without delaying the first shot.
 			int first = firstOccupied(loadout(player));
 			if (first >= 0) {
 				WeaponSwap.equip(player, first);

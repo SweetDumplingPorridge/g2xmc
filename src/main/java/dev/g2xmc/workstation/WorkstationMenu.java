@@ -245,6 +245,12 @@ public final class WorkstationMenu extends AbstractContainerMenu {
 				&& !dev.g2xmc.combat.Downed.isDowned(player);
 	}
 
+	public static boolean licensed(ServerPlayer player, BlockPos pos, Block block) {
+		return block instanceof WorkstationBlock station && dev.g2xmc.world.camp.FacilityBindings.permits(
+				(net.minecraft.server.level.ServerLevel)player.level(), pos,
+				dev.g2xmc.world.camp.FacilityAuthorization.Facility.valueOf(station.kind().name()));
+	}
+
 	public static boolean openFor(ServerPlayer player, BlockPos pos) {
 		if (player == null || pos == null || !eligible(player)) {
 			return false;
@@ -259,6 +265,10 @@ public final class WorkstationMenu extends AbstractContainerMenu {
 			return false;
 		}
 		Block block = state.getBlock();
+		if (!licensed(player, pos, block)) {
+			player.sendOverlayMessage(Component.literal("请先在附近的通讯台购入该设施许可"));
+			return false;
+		}
 		long token = newToken();
 		boolean opened = player.openMenu(new ExtendedMenuProvider<Long>() {
 			private WorkstationMenu menu;
@@ -406,7 +416,7 @@ public final class WorkstationMenu extends AbstractContainerMenu {
 		// stillValid re-checks owner identity, eligibility, dimension, distance and
 		// block/kind identity on every request, so a menu that closed, moved or was
 		// replaced silently stops accepting traffic.
-		if (!stillValid(player)) {
+		if (!stillValid(player) || !licensed(owner, pos, block)) {
 			return false;
 		}
 
@@ -487,7 +497,7 @@ public final class WorkstationMenu extends AbstractContainerMenu {
 	}
 
 	@Override public boolean clickMenuButton(Player player, int button) {
-		return button == TradeMenu.OPEN && owner != null && kind == MARKET && stillValid(player)
+		return button == TradeMenu.OPEN && owner != null && kind == MARKET && stillValid(player) && licensed(owner, pos, block)
 				&& getCarried().isEmpty() && TradeMenu.open(owner, pos, TradeMenu.Kind.SALE);
 	}
 }

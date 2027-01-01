@@ -39,8 +39,8 @@ final class NecromorphSpiderRenderer extends NecromorphRenderer<NecromorphSpider
 			int s = i % 2 == 0 ? -1 : 1;
 			int pair = i / 2;
 			int span = pair == 0 ? 10 : 7;
-			var knee = new Piece().box(SINEW, s*span*.5f, 0, 0, span, 2, 2.4f)
-					.box(pair == 0 ? BONE : SCAB, s*(span-1), 0, 0, 3, 3, 3)
+			var knee = new Piece().box(SINEW, s*span*.5f, 0, 0, span, 2 + pair * .09f, 2.4f)
+					.box(pair == 0 ? BONE : SCAB, s*(span-1), 0, 0, 3, 3 - pair * .10f, 3)
 					.on(root, "leg"+i, 3*s, 17, (pair-1.5f)*2, 0, s*(.93f-.59f*pair), -s*.41f);
 			new Piece().box(TENDON, 0, 3, 0, 2, 7, 2).box(CHITIN, 0, 8, 0, 1.6f, 6, 1.6f)
 					.box(pair == 0 ? TOOTH : SCAB, 0, 10.6f, 0, 1, 3, 1)

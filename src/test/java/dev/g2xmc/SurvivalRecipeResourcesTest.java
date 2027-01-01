@@ -37,11 +37,11 @@ class SurvivalRecipeResourcesTest {
 
 	private static final List<String> REQUIRED_RECIPES = List.of(
 			"facility_frame", "communication_core", "camp_terminal",
-			"weapon_vault", "ammo_press", "disassembly_machine",
+			"weapon_vault", "ammo_press",
 			"raccoon_market", "warehouse", "respec_station", "weapon_bench",
 			"armor_bench", "commission_board");
 	private static final Set<String> BLOCK_RECIPES = Set.of(
-			"camp_terminal", "weapon_vault", "ammo_press", "disassembly_machine",
+			"camp_terminal", "weapon_vault", "ammo_press",
 			"raccoon_market", "warehouse", "respec_station", "weapon_bench",
 			"armor_bench", "commission_board");
 	private static final Set<String> ITEM_ONLY_RECIPES = Set.of(
@@ -96,13 +96,14 @@ class SurvivalRecipeResourcesTest {
 		assertEquals(Set.of("g2xmc:facility_frame", "g2xmc:communication_core"),
 				recipeIds("camp_terminal"));
 		assertFalse(Files.exists(RECIPES.resolve("signal_compass.json")));
+		assertFalse(Files.exists(RECIPES.resolve("disassembly_machine.json")));
 		assertFalse(Files.exists(ASSETS.resolve("items/signal_compass.json")));
 		assertEquals(Set.of("g2xmc:facility_frame", "minecraft:iron_ingot",
 				"minecraft:gunpowder"), recipeIds("weapon_vault"));
 		assertEquals(Set.of("g2xmc:facility_frame", "minecraft:grindstone",
 				"minecraft:blast_furnace"), recipeIds("ammo_press"));
 		for (String station : List.of("raccoon_market", "warehouse", "respec_station",
-				"weapon_bench", "armor_bench", "commission_board", "disassembly_machine")) {
+				"weapon_bench", "armor_bench", "commission_board")) {
 			assertTrue(recipeIds(station).contains("g2xmc:facility_frame"),
 					station + " must be crafted from facility_frame");
 		}

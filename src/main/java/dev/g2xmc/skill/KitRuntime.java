@@ -35,6 +35,7 @@ public final class KitRuntime {
 			return MotionCuePayload.CAST_END;
 		}
 		String character = Profiles.get(player).active;
+		if (MmjKit.charging(player)) return MotionCuePayload.CLEAVE;
 		if ("mmj".equals(character) && MmjKit.guarding(player)) return MotionCuePayload.GUARD;
 		if ("aya".equals(character) && AyaKit.spinning(player)) return MotionCuePayload.WIND;
 		if ("aya".equals(character) && AyaKit.photographing(player)) return MotionCuePayload.PHOTO_POSE;
@@ -63,6 +64,7 @@ public final class KitRuntime {
 	static void syncView(ServerPlayer player) {
 		String scene = scene(player);
 		int duration = switch (scene) {
+			case MotionCuePayload.CLEAVE -> MmjKit.duration(player);
 			case MotionCuePayload.RES_ESCAPE -> ResKit.castDuration(false);
 			case MotionCuePayload.RES_ROCKET -> ResKit.castDuration(true);
 			case MotionCuePayload.TEN_INTRO -> TenKit.introTicks();

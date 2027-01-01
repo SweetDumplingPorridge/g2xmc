@@ -126,7 +126,7 @@ public final class G2Blocks {
 					BuiltInRegistries.BLOCK_ENTITY_TYPE,
 					G2xmc.id("disassembly_machine"),
 					new BlockEntityType<>(dev.g2xmc.block.DisassemblyMachineBlockEntity::new,
-							Set.of(DISASSEMBLY_MACHINE)));
+							Set.of(DISASSEMBLY_MACHINE, AMMO_PRESS)));
 
 	public static final Block NECRO_SPAWNER = Registry.register(
 			BuiltInRegistries.BLOCK,

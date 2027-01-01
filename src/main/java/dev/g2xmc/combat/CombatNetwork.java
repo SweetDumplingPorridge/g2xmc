@@ -77,7 +77,7 @@ public final class CombatNetwork {
 			}
 			case CombatActionPayload.MELEE -> {
 				if (ActionGate.canAct(player)) {
-					QuickMelee.attack(player);
+					if (slot == 0 || slot == 1) QuickMelee.attack(player, slot == 1);
 				}
 			}
 			// Cycle itself decides which slots are reachable while downed, so the

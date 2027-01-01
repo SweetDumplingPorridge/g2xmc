@@ -81,6 +81,7 @@ public final class GearMenu extends AbstractCraftingMenu {
 	private final Inventory inventory;
 	private final ServerPlayer owner;
 	private final Level openedLevel;
+	public final PackExtension extra;
 	private final boolean field;
 	private final net.minecraft.world.inventory.DataSlot rank = addDataSlot(net.minecraft.world.inventory.DataSlot.standalone());
 	public int characterLevel() { return rank.get(); }
@@ -132,6 +133,12 @@ public final class GearMenu extends AbstractCraftingMenu {
 			addResultSlot(player, 173, 171);
 			addCraftingGridSlots(123, 162);
 		}
+		extra = new PackExtension(owner, this::addSlot, this::addDataSlot);
+	}
+
+	@Override public void broadcastChanges() {
+		extra.refresh();
+		super.broadcastChanges();
 	}
 
 	public boolean field() { return field; }
@@ -281,6 +288,7 @@ public final class GearMenu extends AbstractCraftingMenu {
 	@Override
 	public boolean clickMenuButton(Player player, int buttonId) {
 		if (owner == null || !stillValid(player)) return false;
+		if (buttonId >= PackExtension.TAKE) return getCarried().isEmpty() && extra.click(buttonId);
 		if (buttonId == PREVIEW || buttonId == SALVAGE) return salvage(buttonId);
 		return buttonId == OPEN_STORAGE
 				&& getCarried().isEmpty() && GearBackpackMenu.openFor(owner);
@@ -291,6 +299,7 @@ public final class GearMenu extends AbstractCraftingMenu {
 		if (player instanceof ServerPlayer server && !stillValid(server)) {
 			return;
 		}
+		if (slot >= 0 && slot < slots.size() && !slots.get(slot).isActive()) return;
 		if (owner != null) cancelSale();
 		super.clicked(slot, button, input, player);
 	}
@@ -359,9 +368,28 @@ public final class GearMenu extends AbstractCraftingMenu {
 				|| !menu.stillValid(player) || !menu.getCarried().isEmpty()
 				|| !dev.g2xmc.combat.ActionGate.canActWhileNotStunned(player)
 				|| player.isUsingItem() || index < 0 || index >= Inventory.INVENTORY_SIZE) return false;
-		var inventory = player.getInventory();
+		return equip(player, new Slot(player.getInventory(), index, 0, 0));
+	}
+
+	static boolean equip(ServerPlayer player, Slot source) {
 		var custom = new GearContainer(player);
-		return exchange(new Slot(inventory, index, 0, 0), player, i -> wearable(inventory, custom, i));
+		return exchange(source, player, i -> wearable(player.getInventory(), custom, i));
+	}
+
+	public static boolean unequipFromFieldPack(ServerPlayer player, int index) {
+		if (!(player.containerMenu instanceof dev.g2xmc.combat.CombatBackpackMenu menu)
+				|| !menu.stillValid(player) || !menu.getCarried().isEmpty() || player.isUsingItem()
+				|| dev.g2xmc.combat.CombatEating.isEating(player)
+				|| !dev.g2xmc.combat.ActionGate.canActWhileNotStunned(player)
+				|| index < 0 || index >= GEAR_SLOTS) return false;
+		var inventory = player.getInventory();
+		int free = inventory.getFreeSlot();
+		var source = wearable(inventory, new GearContainer(player), index);
+		if (free < 0 || !source.mayPickup(player) || !source.hasItem()) return false;
+		var old = source.getItem();
+		source.setByPlayer(ItemStack.EMPTY, old);
+		inventory.setItem(free, old);
+		return true;
 	}
 
 	/** Server side uses GearSlots directly; client side is a synced display mirror. */

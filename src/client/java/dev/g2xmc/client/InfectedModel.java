@@ -21,9 +21,12 @@ final class InfectedModel extends EntityModel<NecromorphRenderer.State> {
 	/** Each box is centred at the given point in its joint's local space. */
 	static final class Piece {
 		private final CubeListBuilder cubes = CubeListBuilder.create();
+		private int layer;
 
 		Piece box(int ink, float x, float y, float z, float w, float h, float d) {
-			cubes.texOffs((ink % 4) * 64, (ink / 4) * 64).addBox(x-w/2, y-h/2, z-d/2, w, h, d);
+			// Offset successive tissue layers at bake time. Vanilla deformation leaves UVs intact.
+			var skin = new net.minecraft.client.model.geom.builders.CubeDeformation(.013f * layer++);
+			cubes.texOffs((ink % 4) * 64, (ink / 4) * 64).addBox(x-w/2, y-h/2, z-d/2, w, h, d, skin);
 			return this;
 		}
 
@@ -75,7 +78,7 @@ final class InfectedModel extends EntityModel<NecromorphRenderer.State> {
 
 	static void stride(PartDefinition root, int length, int width, int tissue) {
 		for (int s : SIDES) {
-			float offset = s*(width*.5f + (width == 2 ? .82f : .12f));
+			float offset = s*(width*.5f + (width == 2 ? .82f : .35f));
 			var leg = new Piece().box(s < 0 ? tissue : MUSCLE, 0, length*.25f, 0, width, length*.51f, width)
 					.box(BONE, 0, length*.54f, -.48f, width-.18f, 3, width)
 					.box(s < 0 ? SINEW : tissue, 0, length*.75f, .25f, width*.76f, length*.47f, width*.79f)
@@ -189,7 +192,8 @@ final class InfectedModel extends EntityModel<NecromorphRenderer.State> {
 			for (int i = 0; i < 8; i++) {
 				float p = step + i * 2.34f;
 				float s = i % 2 == 0 ? -1 : 1;
-				legs[i].yRot += (float) Math.sin(p) * state.walkAnimationSpeed * .35f;
+				// Keep adjacent knees apart even at the widest stride.
+				legs[i].yRot += (float) Math.sin(p) * Math.min(1, state.walkAnimationSpeed) * .21f;
 				legs[i].zRot += s * (.16f * (brace - attack) - .25f * state.walkAnimationSpeed * Math.max(0, (float) Math.cos(p)));
 				legs[i].y += 2 * (brace - attack);
 			}
@@ -199,7 +203,10 @@ final class InfectedModel extends EntityModel<NecromorphRenderer.State> {
 			body.getChild("abdomen").xRot -= .55f * (brace - attack) + .05f * breath;
 			return;
 		}
-		for (int i = 0; i < legs.length; i++) legs[i].xRot += (i == 0 || i == 3 ? 1 : -1) * gait * .87f;
+		// Four short legs share the same track. Limit the inward sweep so the opposing
+		// feet cannot pass through each other and expose coincident side faces.
+		float stride = role == Variant.BOMBER ? Math.clamp(gait, -1f, 1f) * .26f : gait * .87f;
+		for (int i = 0; i < legs.length; i++) legs[i].xRot += (i == 0 || i == 3 ? 1 : -1) * stride;
 		if (role == Variant.BOMBER) {
 			float bulge = state.fuse * (.23f + .31f * state.pulse()) + breath * .025f;
 			var sac = body.getChild("sac");

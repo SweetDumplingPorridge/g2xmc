@@ -89,6 +89,17 @@ public final class CombatHands {
 			}
 			return;
 		}
+		if (frame.cleaving()) {
+			float up = frame.overhead();
+			pose.pushPose();
+			pose.translate(.22, -.38 + up * .82, -.84 + .42 * up);
+			pose.mulPose(Axis.XP.rotationDegrees(18 + 130 * up));
+			pose.scale(.86f, .86f, .86f);
+			renderer.renderItem(player, weapon, ItemDisplayContext.NONE, pose, collector, light);
+			if (!player.isInvisible()) arm(pose, collector, light, player, true, false, 0, false);
+			pose.popPose();
+			return;
+		}
 		if (frame.guard() || frame.counter()) {
 			// A wall can force the skill camera back to first person. Keep the view
 			// stable and bring the blade across the shield without rotating the camera.
@@ -126,6 +137,7 @@ public final class CombatHands {
 				float lead = frame.kata() && side == frame.direction() ? frame.extension() : 0;
 				float trail = frame.kata() && side != frame.direction() ? frame.weight() : 0;
 				if (lead > 0) recoil += frame.discharge();
+				raise(pose, frame.draw(), side);
 				follow(pose, frame.muzzle(), side < 0);
 				pose.translate(side * (dev.g2xmc.combat.HandheldAim.offset("revolve") * .6 - .17 * lead + .4 * trail),
 						-.26 - .18 * Math.sin(Math.PI * frame.roll()) + .16 * lead - .42 * trail - .21 * frame.windup(),
@@ -156,6 +168,7 @@ public final class CombatHands {
 		};
 		pose.pushPose();
 		boolean compact = frame.weapon().equals("light_pistol") || frame.weapon().equals("light_pistol_open") || camera;
+		raise(pose, frame.draw(), 1);
 		follow(pose, frame.muzzle(), false);
 		pose.translate(dev.g2xmc.combat.HandheldAim.offset(frame.weapon()) * (1 - aim) - rack * .09 - reload * .061, -.27 + (.27 - sight) * aim - .25 * roll - .06 * frame.slide() + rack * .045,
 				-.67 + aim * .03 + kick * .09 - reload * .08 + rack * .12);
@@ -187,6 +200,13 @@ public final class CombatHands {
 		pose.popPose();
 	}
 
+	private static void raise(PoseStack pose, float draw, int side) {
+		if (draw <= 0) return;
+		pose.translate(side * .12 * draw, -.52 * draw, .19 * draw);
+		pose.mulPose(Axis.XP.rotationDegrees(-48 * draw));
+		pose.mulPose(Axis.ZP.rotationDegrees(side * -27 * draw));
+	}
+
 	private static void swing(ItemInHandRenderer renderer, MotionView.Frame frame, LocalPlayer player,
 			ItemStack item, PoseStack pose, SubmitNodeCollector collector, int light) {
 		boolean thrust = frame.strike().equals("trident");
@@ -195,6 +215,9 @@ public final class CombatHands {
 		float pitch = frame.combo() == 2 ? 0 : across;
 		float prep = frame.windup();
 		pose.pushPose();
+		float entry = frame.drawBlade();
+		pose.translate(.27 * entry, (heavy ? .47 : -.34) * entry, .44 * entry);
+		pose.mulPose(Axis.XP.rotationDegrees((heavy ? 104 : -40) * entry));
 		pose.translate(.35 * (1 - hit) - across * hit * .45, -.38 + .13 * prep + hit * (.24 - .22 * pitch),
 				-.54 + .18 * prep - (thrust ? .48 : .23) * hit);
 		pose.mulPose(Axis.ZP.rotationDegrees(-32 * prep * frame.direction()));

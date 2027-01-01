@@ -89,7 +89,6 @@ public final class G2Commands {
 		dev.g2xmc.equipment.EquipmentQuality.GOOD.setOn(qualityCharm);
 		player.getInventory().add(qualityCharm);
 		player.getInventory().add(new net.minecraft.world.item.ItemStack(dev.g2xmc.registry.G2Blocks.AMMO_PRESS_ITEM));
-		player.getInventory().add(new net.minecraft.world.item.ItemStack(dev.g2xmc.registry.G2Blocks.DISASSEMBLY_MACHINE_ITEM));
 		ItemStack recyclableFixture = new ItemStack(G2Items.AMMO_RECYCLABLE, 3);
 		new dev.g2xmc.player.RecycleAmount(5).setOn(recyclableFixture);
 		player.getInventory().add(recyclableFixture);

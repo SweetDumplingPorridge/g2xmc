@@ -88,6 +88,17 @@ abstract class CombatPoseMixin {
 			model.rightLeg.xRot = -.52f * kick;
 			return;
 		}
+		if (frame.cleaving()) {
+			float up = frame.overhead();
+			model.body.xRot = .63f - .99f * up;
+			model.head.xRot += .22f * (1 - up);
+			model.rightArm.xRot = model.leftArm.xRot = -.96f - 2.38f * up;
+			model.rightArm.yRot = -.23f;
+			model.leftArm.yRot = .28f;
+			model.leftLeg.xRot = -.78f * (1 - up);
+			model.rightLeg.xRot = .58f * (1 - up);
+			return;
+		}
 		if (frame.guard() || frame.counter()) {
 			float up = frame.guard() ? Math.clamp(frame.age() / 5, 0f, 1f) : 1 - frame.stow();
 			float reach = frame.bladeReach();
@@ -274,6 +285,20 @@ abstract class CombatPoseMixin {
 				model.leftArm.yRot = -sweep * 1.1f;
 				model.leftArm.zRot = .5f * hit;
 			}
+		}
+		if (frame.drawBlade() > 0) {
+			float t = frame.drawBlade();
+			// Reach behind the right shoulder, then pull the blade forward into the cut.
+			model.rightArm.xRot += ((frame.strike().equals("sword") ? -3.65f : .52f) - model.rightArm.xRot) * t;
+			model.rightArm.yRot *= 1 - t;
+			model.rightArm.zRot -= t * .62f;
+			model.body.yRot += t * .38f;
+		}
+		if (frame.draw() > 0) {
+			model.rightArm.xRot += 1.42f * frame.draw();
+			model.leftArm.xRot += 1.33f * frame.draw();
+			model.rightArm.zRot -= .42f * frame.draw();
+			model.leftArm.zRot += .42f * frame.draw();
 		}
 		if (frame.intro() < 1) {
 			float rise = (float) Math.sin(Math.PI * frame.intro());
